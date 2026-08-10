@@ -88,3 +88,41 @@ Experimental constants and observed equilibrium behavior must not be promoted to
 ## Known scope limits
 
 The current model uses a region-level exchange reduction rather than neighbors or transport. It also keeps population aggregates static during the economy benchmark; population simulation remains a separate authoritative system and retains its own regression suite. The next useful measurement is a coupled population/economy run after the standalone economy invariants and LOD error curve are established.
+
+## Fidelity and stability correction
+
+The original benchmark exposed a batching-order error. Warm/Cold chunks were batching demand, sales, inventory, price, and trade together, so the same interval was cleared as one impulse. Price was then fed back from the batched result. The feedback drove most sectors to the price floor, inflated price-elastic demand, and produced a misleading near-zero inventory relative error because the All-Hot reference inventory was itself almost zero.
+
+The corrected semantics are explicit:
+
+- `production` and `demand` are per-tick rates.
+- `inventory` is a carried stock. Each tick adds the current production rate, constrains sales by available stock, and retains unsold stock.
+- `sales` is the realized per-tick flow; `unmet_demand` is the residual after local sales and imports.
+- Warm/Cold cadence now batches labor, productivity, and production-target response only. Demand, income, sales/market clearing, inventory, price, and trade are evaluated every tick using the carried stock.
+- Trade remains a deterministic proportional surplus/deficit reduction and reports a conservation residual. Conservation is not treated as fidelity: cumulative trade volume is also measured against All-Hot.
+- `warm_substeps` and `cold_substeps` are explicit configuration parameters. They are retained for production-target experiments; the default `1/1` is the best measured Pareto point because the market loop is already tick-based.
+
+The benchmark now emits checkpoints at `1, 100, 250, 500, 1,000, 2,000, 5,000, 10,000, 25,000, 50,000` when applicable, with sector fields for employment, production, demand, sales, inventory, price, income, imports, exports, unmet demand, and cumulative trade. It also emits Food/Manufacturing/Services attribution, stage attribution, price-floor/ceiling counters, and shock response extrema. Inventory error is normalized by the larger of reference stock, one percent of reference production, and one unit; this avoids treating a few units of numerical stock against a near-zero reference as a 100% economy failure.
+
+Corrected Release measurement, 10M / 4,096 / 10,000 / seed 12345 / Warm 4 / Cold 16 / substeps 1 / 1:
+
+| All-Hot ms/tick | LOD ms/tick | Employment | Production | Inventory | Demand | Price | Income | Trade | Max trade residual |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1.363254 | 0.996289 | 0.000% | 0.000% | 0.000% | 0.000% | 0.000% | 0.000% | 8.413% | 2.25e-9 |
+
+The LOD path remains faster than All-Hot. The remaining cumulative-trade difference is caused by stale Warm/Cold production rates changing the timing of surplus/deficit transfers; the transfer itself remains conserved.
+
+Frequency and substep checks, 1M / 1,024 / 1,000:
+
+| Warm / Cold | Substeps | LOD ms/tick | Inventory | Demand | Price | Trade |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| 2 / 8 | 1 / 1 | 0.266505 | 0.013% | 0.001% | 0.002% | 5.699% |
+| 4 / 16 | 1 / 1 | 0.259106 | 0.035% | 0.002% | 0.007% | 7.611% |
+| 8 / 32 | 1 / 1 | 0.271121 | 0.229% | 0.014% | 0.043% | 116.268% |
+| 16 / 64 | 1 / 1 | 0.260636 | 0.776% | 0.043% | 0.134% | 168.870% |
+| 4 / 16 | 2 / 4 | 0.298247 | 0.026% | 0.002% | 0.006% | 5.658% |
+| 4 / 16 | 4 / 8 | 0.340969 | 0.035% | 0.002% | 0.008% | 18.324% |
+
+The first material divergence in the corrected run is the production-target/income path during the transient warm-up; at the 10K steady checkpoint the labor, production, demand, price, and income errors are below the target. Price clamp counts are reported because a bounded price is a safety mechanism, not evidence of fidelity.
+
+Shock runs use the existing supply/demand shock flags and now report peak price, minimum inventory, production response, and peak tick for both LOD and All-Hot. Long-run 25K/50K checkpoints are available by increasing `--ticks`; the economy state remains finite and deterministic for the tested ranges.

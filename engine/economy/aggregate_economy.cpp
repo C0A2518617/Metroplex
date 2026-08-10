@@ -50,6 +50,8 @@ AggregateEconomy::AggregateEconomy(const world::ChunkWorld& world, EconomyConfig
     : world_(world), config_(config), states_(world.chunks().size()), last_local_tick_(world.chunks().size(), std::numeric_limits<std::uint64_t>::max()) {
     config_.warm_period = std::max<std::uint32_t>(1, config_.warm_period);
     config_.cold_period = std::max(config_.warm_period, std::max<std::uint32_t>(1, config_.cold_period));
+    config_.warm_substeps = std::max<std::uint32_t>(1, config_.warm_substeps);
+    config_.cold_substeps = std::max(config_.warm_substeps, std::max<std::uint32_t>(1, config_.cold_substeps));
 
     for (std::size_t chunk_index = 0; chunk_index < states_.size(); ++chunk_index) {
         const auto& aggregate = world_.chunks()[chunk_index].aggregate();
@@ -87,12 +89,23 @@ EconomyTickMetrics AggregateEconomy::tick(std::uint64_t tick_value, EconomyMode 
     const auto chunk_count = states_.size();
     std::vector<bool> due(chunk_count, false);
     std::vector<std::uint64_t> deltas(chunk_count, 1);
+    std::vector<std::uint32_t> substeps(chunk_count, 1);
+    std::uint32_t maximum_substeps = 1;
     for (std::size_t chunk_index = 0; chunk_index < chunk_count; ++chunk_index) {
         due[chunk_index] = local_update_due(chunk_index, tick_value, mode);
         if (due[chunk_index]) {
             const auto previous = last_local_tick_[chunk_index];
             deltas[chunk_index] = previous == std::numeric_limits<std::uint64_t>::max() || tick_value <= previous ?
                 1ULL : std::max<std::uint64_t>(1, tick_value - previous);
+            if (mode == EconomyMode::AllHotReference) {
+                substeps[chunk_index] = 1;
+            } else {
+                const auto state = world_.chunks()[chunk_index].state();
+                const auto requested = state == world::ChunkState::Warm ? config_.warm_substeps : config_.cold_substeps;
+                substeps[chunk_index] = std::min<std::uint32_t>(requested, static_cast<std::uint32_t>(std::min<std::uint64_t>(deltas[chunk_index], std::numeric_limits<std::uint32_t>::max())));
+                substeps[chunk_index] = std::max<std::uint32_t>(1, substeps[chunk_index]);
+            }
+            maximum_substeps = std::max(maximum_substeps, substeps[chunk_index]);
         }
         if (due[chunk_index]) {
             ++metrics.local_chunks_processed;
@@ -100,100 +113,142 @@ EconomyTickMetrics AggregateEconomy::tick(std::uint64_t tick_value, EconomyMode 
         }
     }
 
-    auto phase_start = std::chrono::steady_clock::now();
-    for (std::size_t chunk_index = 0; chunk_index < chunk_count; ++chunk_index) {
-        if (!due[chunk_index]) continue;
-        const auto& aggregate = world_.chunks()[chunk_index].aggregate();
-        const auto labor = static_cast<double>(aggregate.working_age_population);
-        const auto employed = std::min(labor, static_cast<double>(aggregate.employed));
-        double signal_total = 0.0;
-        for (std::size_t sector_index = 0; sector_index < SectorCount; ++sector_index) {
-            const auto& sector = states_[chunk_index].sectors[sector_index];
-            signal_total += safe_ratio(sector.demand + 1.0, sector.inventory + 1.0, 1.0);
+    for (std::uint32_t substep = 0; substep < maximum_substeps; ++substep) {
+        auto phase_start = std::chrono::steady_clock::now();
+        for (std::size_t chunk_index = 0; chunk_index < chunk_count; ++chunk_index) {
+            if (!due[chunk_index] || substep >= substeps[chunk_index]) continue;
+            const auto& aggregate = world_.chunks()[chunk_index].aggregate();
+            const auto labor = static_cast<double>(aggregate.working_age_population);
+            const auto employed = std::min(labor, static_cast<double>(aggregate.employed));
+            double signal_total = 0.0;
+            for (std::size_t sector_index = 0; sector_index < SectorCount; ++sector_index) {
+                const auto& sector = states_[chunk_index].sectors[sector_index];
+                const auto inventory = config_.enable_inventory_feedback ? sector.inventory : sector.demand;
+                signal_total += safe_ratio(sector.demand + 1.0, inventory + 1.0, 1.0);
+            }
+            const auto market_signal = std::clamp(signal_total / static_cast<double>(SectorCount), 0.25, 2.0);
+            const auto desired_employment = std::min(labor, employed * std::clamp(0.88 + market_signal * 0.06, 0.88, 1.0));
+            for (std::size_t sector_index = 0; sector_index < SectorCount; ++sector_index) {
+                auto& sector = states_[chunk_index].sectors[sector_index];
+                sector.labor_supply = labor * kLaborShares[sector_index];
+                const auto inventory = config_.enable_inventory_feedback ? sector.inventory : sector.demand;
+                const auto sector_signal = std::clamp(safe_ratio(sector.demand + 1.0, inventory + 1.0, 1.0), 0.25, 2.0);
+                const auto request = desired_employment * kLaborShares[sector_index] * std::clamp(0.80 + sector_signal * 0.10, 0.80, 1.0);
+                sector.employment = std::min(sector.labor_supply, std::max(0.0, request));
+            }
         }
-        const auto market_signal = std::clamp(signal_total / static_cast<double>(SectorCount), 0.25, 2.0);
-        const auto desired_employment = std::min(labor, employed * std::clamp(0.88 + market_signal * 0.06, 0.88, 1.0));
-        for (std::size_t sector_index = 0; sector_index < SectorCount; ++sector_index) {
-            auto& sector = states_[chunk_index].sectors[sector_index];
-            sector.labor_supply = labor * kLaborShares[sector_index];
-            const auto sector_signal = std::clamp(safe_ratio(sector.demand + 1.0, sector.inventory + 1.0, 1.0), 0.25, 2.0);
-            const auto request = desired_employment * kLaborShares[sector_index] * std::clamp(0.80 + sector_signal * 0.10, 0.80, 1.0);
-            sector.employment = std::min(sector.labor_supply, std::max(0.0, request));
-        }
-    }
-    metrics.labor_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - phase_start).count();
+        metrics.labor_ms += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - phase_start).count();
+        if (config_.diagnostic_tick == tick_value + 1U) { capture_stage(EconomyStage::LaborAllocation); }
 
-    phase_start = std::chrono::steady_clock::now();
-    for (std::size_t chunk_index = 0; chunk_index < chunk_count; ++chunk_index) {
-        if (!due[chunk_index]) continue;
-        const auto delta = static_cast<double>(deltas[chunk_index]);
-        for (std::size_t sector_index = 0; sector_index < SectorCount; ++sector_index) {
-            auto& sector = states_[chunk_index].sectors[sector_index];
-            const auto pressure = std::clamp(safe_ratio(sector.demand - sector.inventory, sector.demand + sector.inventory + 1.0), -1.0, 1.0);
-            const auto target_productivity = std::clamp(sector.productivity * (1.0 + pressure * 0.18), kMinimumProductivity, kMaximumProductivity);
-            const auto adjustment = 1.0 - std::exp(-0.08 * delta);
-            sector.productivity = clamp_finite(sector.productivity + (target_productivity - sector.productivity) * adjustment, kMinimumProductivity, kMaximumProductivity, 1.0);
-            const auto supply_multiplier = shock_multiplier(shock, chunk_index, static_cast<Sector>(sector_index), tick_value);
-            const auto production_batch = sector.employment * sector.productivity * kProductivity[sector_index] * delta * supply_multiplier;
-            sector.production = clamp_finite(production_batch / std::max(1.0, delta), 0.0, 1.0e15, 0.0);
+        phase_start = std::chrono::steady_clock::now();
+        for (std::size_t chunk_index = 0; chunk_index < chunk_count; ++chunk_index) {
+            if (!due[chunk_index] || substep >= substeps[chunk_index]) continue;
+            const auto delta = static_cast<double>(deltas[chunk_index]) / static_cast<double>(substeps[chunk_index]);
+            for (std::size_t sector_index = 0; sector_index < SectorCount; ++sector_index) {
+                auto& sector = states_[chunk_index].sectors[sector_index];
+                const auto pressure = config_.enable_inventory_feedback ?
+                    std::clamp(safe_ratio(sector.demand - sector.inventory, sector.demand + sector.inventory + 1.0), -1.0, 1.0) : 0.0;
+                if (config_.enable_production_response) {
+                    const auto target_productivity = std::clamp(sector.productivity * (1.0 + pressure * 0.18), kMinimumProductivity, kMaximumProductivity);
+                    const auto adjustment = 1.0 - std::exp(-0.08 * delta);
+                    sector.productivity = clamp_finite(sector.productivity + (target_productivity - sector.productivity) * adjustment, kMinimumProductivity, kMaximumProductivity, 1.0);
+                }
+                const auto supply_multiplier = shock_multiplier(shock, chunk_index, static_cast<Sector>(sector_index), tick_value);
+                const auto production_batch = sector.employment * sector.productivity * kProductivity[sector_index] * delta * supply_multiplier;
+                sector.production = clamp_finite(production_batch / std::max(1.0, delta), 0.0, 1.0e15, 0.0);
+            }
         }
-    }
-    metrics.production_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - phase_start).count();
+        metrics.production_ms += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - phase_start).count();
+        if (config_.diagnostic_tick == tick_value + 1U) { capture_stage(EconomyStage::ProductionTarget); }
 
-    phase_start = std::chrono::steady_clock::now();
-    for (std::size_t chunk_index = 0; chunk_index < chunk_count; ++chunk_index) {
-        if (!due[chunk_index]) continue;
-        const auto& aggregate = world_.chunks()[chunk_index].aggregate();
-        const auto households = static_cast<double>(aggregate.households);
-        auto& chunk = states_[chunk_index];
-        chunk.household_income = 0.0;
-        for (std::size_t sector_index = 0; sector_index < SectorCount; ++sector_index) {
-            auto& sector = chunk.sectors[sector_index];
-            chunk.household_income += sector.employment * (0.80 + 0.20 * sector.price);
+        phase_start = std::chrono::steady_clock::now();
+        for (std::size_t chunk_index = 0; chunk_index < chunk_count; ++chunk_index) {
+            if (substep != 0U) continue;
+            const auto& aggregate = world_.chunks()[chunk_index].aggregate();
+            const auto households = static_cast<double>(aggregate.households);
+            auto& chunk = states_[chunk_index];
+            chunk.household_income = 0.0;
+            for (std::size_t sector_index = 0; sector_index < SectorCount; ++sector_index) {
+                auto& sector = chunk.sectors[sector_index];
+                chunk.household_income += sector.employment * (0.80 + 0.20 * sector.price);
+            }
+            const auto income_per_household = safe_ratio(chunk.household_income, households, 1.0);
+            chunk.household_demand = 0.0;
+            for (std::size_t sector_index = 0; sector_index < SectorCount; ++sector_index) {
+                auto& sector = chunk.sectors[sector_index];
+                const auto demand_multiplier = shock.kind == ShockKind::Demand ?
+                    shock_multiplier(shock, chunk_index, static_cast<Sector>(sector_index), tick_value) : 1.0;
+                const auto income_factor = std::clamp(0.75 + income_per_household * 0.25, 0.50, 1.50);
+                const auto price_factor = std::clamp(std::pow(std::max(kMinimumPrice, sector.price), -0.35), 0.65, 1.60);
+                const auto delta = 1.0;
+                const auto demand_batch = households * kDemandShares[sector_index] * income_factor * price_factor * delta * demand_multiplier;
+                sector.demand = clamp_finite(demand_batch / std::max(1.0, delta), 0.0, 1.0e15, 0.0);
+                chunk.household_demand += sector.demand;
+            }
         }
-        const auto income_per_household = safe_ratio(chunk.household_income, households, 1.0);
-        chunk.household_demand = 0.0;
-        for (std::size_t sector_index = 0; sector_index < SectorCount; ++sector_index) {
-            auto& sector = chunk.sectors[sector_index];
-            const auto demand_multiplier = shock.kind == ShockKind::Demand ?
-                shock_multiplier(shock, chunk_index, static_cast<Sector>(sector_index), tick_value) : 1.0;
-            const auto income_factor = std::clamp(0.75 + income_per_household * 0.25, 0.50, 1.50);
-            const auto price_factor = std::clamp(std::pow(std::max(kMinimumPrice, sector.price), -0.35), 0.65, 1.60);
-            const auto delta = static_cast<double>(deltas[chunk_index]);
-            const auto demand_batch = households * kDemandShares[sector_index] * income_factor * price_factor * delta * demand_multiplier;
-            sector.demand = clamp_finite(demand_batch / std::max(1.0, delta), 0.0, 1.0e15, 0.0);
-            chunk.household_demand += sector.demand;
+        metrics.demand_ms += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - phase_start).count();
+        if (config_.diagnostic_tick == tick_value + 1U) {
+            capture_stage(EconomyStage::Income);
+            capture_stage(EconomyStage::Demand);
         }
-    }
-    metrics.demand_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - phase_start).count();
 
-    phase_start = std::chrono::steady_clock::now();
+        phase_start = std::chrono::steady_clock::now();
+        for (std::size_t chunk_index = 0; chunk_index < chunk_count; ++chunk_index) {
+            if (substep != 0U) continue;
+            for (auto& sector : states_[chunk_index].sectors) {
+                sector.exports = 0.0;
+                sector.imports = 0.0;
+                const auto delta = 1.0;
+                const auto available = sector.inventory + sector.production * delta;
+                const auto demand_batch = sector.demand * delta;
+                const auto sales_batch = std::min(available, demand_batch);
+                sector.sales = sales_batch / std::max(1.0, delta);
+                sector.pending_surplus = std::max(0.0, available - sales_batch);
+                sector.pending_deficit = std::max(0.0, demand_batch - sales_batch);
+                sector.inventory = sector.pending_surplus;
+            }
+        }
+        metrics.market_ms += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - phase_start).count();
+        if (config_.diagnostic_tick == tick_value + 1U) { capture_stage(EconomyStage::Sales); }
+        capture_stage(EconomyStage::Inventory);
+
+        phase_start = std::chrono::steady_clock::now();
+        if (config_.enable_price_feedback) {
+            for (std::size_t chunk_index = 0; chunk_index < chunk_count; ++chunk_index) {
+                if (substep != 0U) continue;
+                for (std::size_t sector_index = 0; sector_index < SectorCount; ++sector_index) {
+                    auto& sector = states_[chunk_index].sectors[sector_index];
+                    const auto delta = 1.0;
+                    const auto available = sector.inventory + sector.sales * delta;
+                    const auto pressure = std::clamp(safe_ratio(sector.demand - available, sector.demand + available + 1.0), -1.0, 1.0);
+                    const auto response = 1.0 - std::exp(-0.06 * delta);
+                    const auto raw_price = sector.price * std::exp(response * pressure);
+                    if (raw_price < kMinimumPrice) ++clamp_stats_.price_floor_hits[sector_index];
+                    if (raw_price > kMaximumPrice) ++clamp_stats_.price_ceiling_hits[sector_index];
+                    ++clamp_stats_.price_update_events[sector_index];
+                    sector.price = clamp_finite(raw_price, kMinimumPrice, kMaximumPrice, 1.0);
+                }
+            }
+        }
+        metrics.market_ms += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - phase_start).count();
+        if (config_.diagnostic_tick == tick_value + 1U) { capture_stage(EconomyStage::Price); }
+
+        phase_start = std::chrono::steady_clock::now();
+        const auto trade_metrics = exchange_trade();
+        metrics.trade_ms += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - phase_start).count();
+        metrics.trade_conservation_error = std::max(metrics.trade_conservation_error, trade_metrics.trade_conservation_error);
+        if (config_.diagnostic_tick == tick_value + 1U) { capture_stage(EconomyStage::Trade); }
+    }
     for (std::size_t chunk_index = 0; chunk_index < chunk_count; ++chunk_index) {
         if (!due[chunk_index]) continue;
-        for (auto& sector : states_[chunk_index].sectors) {
-            sector.exports = 0.0;
-            sector.imports = 0.0;
-            const auto delta = static_cast<double>(deltas[chunk_index]);
-            const auto available = sector.inventory + sector.production * delta;
-            const auto demand_batch = sector.demand * delta;
-            const auto sales_batch = std::min(available, demand_batch);
-            sector.sales = sales_batch / std::max(1.0, delta);
-            sector.pending_surplus = std::max(0.0, available - sales_batch);
-            sector.pending_deficit = std::max(0.0, demand_batch - sales_batch);
-            sector.inventory = sector.pending_surplus;
-            const auto pressure = std::clamp(safe_ratio(sector.demand - available, sector.demand + available + 1.0), -1.0, 1.0);
-            const auto response = 1.0 - std::exp(-0.06 * delta);
-            sector.price = clamp_finite(sector.price * std::exp(response * pressure), kMinimumPrice, kMaximumPrice, 1.0);
-        }
         ++states_[chunk_index].local_update_count;
         last_local_tick_[chunk_index] = tick_value;
     }
-    metrics.market_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - phase_start).count();
 
-    phase_start = std::chrono::steady_clock::now();
-    const auto trade_metrics = exchange_trade();
-    metrics.trade_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - phase_start).count();
-    metrics.trade_conservation_error = trade_metrics.trade_conservation_error;
+    auto phase_start = std::chrono::steady_clock::now();
+    apply_lod_market_signal(mode);
+    metrics.market_ms += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - phase_start).count();
+    if (config_.diagnostic_tick == tick_value + 1U) { capture_stage(EconomyStage::Price); }
 
     phase_start = std::chrono::steady_clock::now();
     metrics.stable = validate_invariants();
@@ -204,6 +259,19 @@ EconomyTickMetrics AggregateEconomy::tick(std::uint64_t tick_value, EconomyMode 
 
 EconomyTickMetrics AggregateEconomy::exchange_trade() noexcept {
     EconomyTickMetrics result{};
+    if (!config_.enable_trade) {
+        for (auto& chunk : states_) {
+            for (auto& sector : chunk.sectors) {
+                sector.exports = 0.0;
+                sector.imports = 0.0;
+                sector.unmet_demand = std::max(0.0, sector.pending_deficit);
+                sector.pending_surplus = 0.0;
+                sector.pending_deficit = 0.0;
+            }
+            ++chunk.trade_update_count;
+        }
+        return result;
+    }
     std::array<double, SectorCount> total_surplus{};
     std::array<double, SectorCount> total_deficit{};
     for (const auto& chunk : states_) {
@@ -248,6 +316,31 @@ EconomyTickMetrics AggregateEconomy::exchange_trade() noexcept {
     return result;
 }
 
+void AggregateEconomy::apply_lod_market_signal(EconomyMode mode) noexcept {
+    if (mode == EconomyMode::AllHotReference || !config_.enable_macro_price_feedback || !config_.enable_price_feedback) return;
+    std::array<double, SectorCount> demand{};
+    std::array<double, SectorCount> supply{};
+    for (const auto& chunk : states_) {
+        for (std::size_t sector_index = 0; sector_index < SectorCount; ++sector_index) {
+            const auto& sector = chunk.sectors[sector_index];
+            demand[sector_index] += sector.demand;
+            supply[sector_index] += sector.production + sector.inventory;
+        }
+    }
+    for (auto& chunk : states_) {
+        if (world_.chunks()[static_cast<std::size_t>(&chunk - states_.data())].state() == world::ChunkState::Hot) continue;
+        for (std::size_t sector_index = 0; sector_index < SectorCount; ++sector_index) {
+            auto& sector = chunk.sectors[sector_index];
+            const auto pressure = std::clamp(safe_ratio(demand[sector_index] - supply[sector_index], demand[sector_index] + supply[sector_index] + 1.0), -1.0, 1.0);
+            const auto raw_price = sector.price * std::exp(0.50 * pressure);
+            if (raw_price < kMinimumPrice) ++clamp_stats_.price_floor_hits[sector_index];
+            if (raw_price > kMaximumPrice) ++clamp_stats_.price_ceiling_hits[sector_index];
+            ++clamp_stats_.price_update_events[sector_index];
+            sector.price = clamp_finite(raw_price, kMinimumPrice, kMaximumPrice, 1.0);
+        }
+    }
+}
+
 EconomyTotals AggregateEconomy::totals() const noexcept {
     EconomyTotals result{};
     for (std::size_t chunk_index = 0; chunk_index < states_.size(); ++chunk_index) {
@@ -263,10 +356,12 @@ EconomyTotals AggregateEconomy::totals() const noexcept {
             result.production[sector_index] += sector.production;
             result.inventory[sector_index] += sector.inventory;
             result.demand[sector_index] += sector.demand;
+            result.sales[sector_index] += sector.sales;
             result.unmet_demand[sector_index] += sector.unmet_demand;
             result.price[sector_index] += sector.price;
             result.imports[sector_index] += sector.imports;
             result.exports[sector_index] += sector.exports;
+            result.cumulative_trade[sector_index] += sector.cumulative_trade_volume;
             result.trade_volume += sector.cumulative_trade_volume;
         }
     }
@@ -274,6 +369,15 @@ EconomyTotals AggregateEconomy::totals() const noexcept {
     result.unemployment_rate = labor > 0.0 ? std::clamp((labor - result.employment) / labor, 0.0, 1.0) : 0.0;
     for (auto& price : result.price) price /= states_.empty() ? 1.0 : static_cast<double>(states_.size());
     return result;
+}
+
+void AggregateEconomy::capture_stage(EconomyStage stage) noexcept {
+    if (config_.diagnostic_tick == std::numeric_limits<std::uint64_t>::max()) return;
+    const auto index = static_cast<std::size_t>(stage);
+    if (index < stage_totals_.size()) {
+        stage_totals_[index] = totals();
+        stage_totals_valid_ = true;
+    }
 }
 
 std::uint64_t AggregateEconomy::state_hash() const noexcept {

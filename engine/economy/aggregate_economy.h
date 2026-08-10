@@ -5,6 +5,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <span>
 #include <vector>
 
@@ -52,10 +53,12 @@ struct EconomyTotals {
     std::array<double, SectorCount> production{};
     std::array<double, SectorCount> inventory{};
     std::array<double, SectorCount> demand{};
+    std::array<double, SectorCount> sales{};
     std::array<double, SectorCount> unmet_demand{};
     std::array<double, SectorCount> price{};
     std::array<double, SectorCount> imports{};
     std::array<double, SectorCount> exports{};
+    std::array<double, SectorCount> cumulative_trade{};
     double household_income = 0.0;
     double trade_volume = 0.0;
 };
@@ -77,6 +80,33 @@ struct EconomyTickMetrics {
 struct EconomyConfig {
     std::uint32_t warm_period = 4;
     std::uint32_t cold_period = 16;
+    std::uint32_t warm_substeps = 1;
+    std::uint32_t cold_substeps = 1;
+    bool enable_trade = true;
+    bool enable_price_feedback = true;
+    bool enable_inventory_feedback = true;
+    bool enable_production_response = true;
+    bool enable_macro_price_feedback = false;
+    std::uint64_t diagnostic_tick = std::numeric_limits<std::uint64_t>::max();
+};
+
+enum class EconomyStage : std::uint8_t {
+    LaborAllocation = 0,
+    ProductionTarget,
+    Income,
+    Demand,
+    Sales,
+    Inventory,
+    Price,
+    Trade,
+};
+
+inline constexpr std::size_t EconomyStageCount = 8;
+
+struct EconomyClampStats {
+    std::array<std::uint64_t, SectorCount> price_floor_hits{};
+    std::array<std::uint64_t, SectorCount> price_ceiling_hits{};
+    std::array<std::uint64_t, SectorCount> price_update_events{};
 };
 
 enum class EconomyMode : std::uint8_t {
@@ -107,6 +137,9 @@ public:
     [[nodiscard]] std::span<const EconomyChunkState> chunks() const noexcept { return states_; }
     [[nodiscard]] std::span<EconomyChunkState> chunks() noexcept { return states_; }
     [[nodiscard]] EconomyTotals totals() const noexcept;
+    [[nodiscard]] const std::array<EconomyTotals, EconomyStageCount>& stage_totals() const noexcept { return stage_totals_; }
+    [[nodiscard]] bool has_stage_totals() const noexcept { return stage_totals_valid_; }
+    [[nodiscard]] const EconomyClampStats& clamp_stats() const noexcept { return clamp_stats_; }
     [[nodiscard]] std::uint64_t state_hash() const noexcept;
     [[nodiscard]] bool validate_invariants() const noexcept;
     [[nodiscard]] std::size_t bytes_per_chunk() const noexcept { return sizeof(EconomyChunkState); }
@@ -126,11 +159,16 @@ private:
         Sector sector,
         std::uint64_t tick) const noexcept;
     EconomyTickMetrics exchange_trade() noexcept;
+    void apply_lod_market_signal(EconomyMode mode) noexcept;
+    void capture_stage(EconomyStage stage) noexcept;
 
     const world::ChunkWorld& world_;
     EconomyConfig config_{};
     std::vector<EconomyChunkState> states_;
     std::vector<std::uint64_t> last_local_tick_;
+    std::array<EconomyTotals, EconomyStageCount> stage_totals_{};
+    EconomyClampStats clamp_stats_{};
+    bool stage_totals_valid_ = false;
 };
 
 } // namespace metroplex::economy
