@@ -1,4 +1,5 @@
 #include "engine/core/profiling.h"
+#include "engine/economy/aggregate_economy.h"
 #include "engine/jobs/job_system.h"
 #include "engine/simulation/population_lod.h"
 #include "engine/world/chunk_coords.h"
@@ -542,12 +543,217 @@ void print_population_fidelity(const PopulationFidelityResult& result, bool json
     }
 }
 
+struct EconomyPassResult {
+    metroplex::economy::EconomyTotals totals{};
+    double ms_per_tick = 0.0;
+    double labor_ms = 0.0;
+    double production_ms = 0.0;
+    double demand_ms = 0.0;
+    double market_ms = 0.0;
+    double trade_ms = 0.0;
+    double reconciliation_ms = 0.0;
+    double max_trade_conservation_error = 0.0;
+    std::uint64_t state_hash = 0;
+    bool stable = true;
+    std::size_t state_bytes = 0;
+    std::size_t bytes_per_chunk = 0;
+    std::size_t bytes_per_chunk_sector = 0;
+    double min_employment = std::numeric_limits<double>::max();
+    double max_employment = 0.0;
+    double min_inventory = std::numeric_limits<double>::max();
+    double max_inventory = 0.0;
+    std::array<double, metroplex::economy::SectorCount> min_price{};
+    std::array<double, metroplex::economy::SectorCount> max_price{};
+};
+
+void update_economy_extrema(EconomyPassResult& result, const metroplex::economy::EconomyTotals& totals) {
+    result.min_employment = std::min(result.min_employment, totals.employment);
+    result.max_employment = std::max(result.max_employment, totals.employment);
+    const auto inventory = totals.inventory[0] + totals.inventory[1] + totals.inventory[2];
+    result.min_inventory = std::min(result.min_inventory, inventory);
+    result.max_inventory = std::max(result.max_inventory, inventory);
+    for (std::size_t sector_index = 0; sector_index < metroplex::economy::SectorCount; ++sector_index) {
+        if (result.min_price[sector_index] == 0.0) result.min_price[sector_index] = totals.price[sector_index];
+        else result.min_price[sector_index] = std::min(result.min_price[sector_index], totals.price[sector_index]);
+        result.max_price[sector_index] = std::max(result.max_price[sector_index], totals.price[sector_index]);
+    }
+}
+
+EconomyPassResult run_economy_pass(
+    metroplex::world::ChunkWorld& world,
+    std::uint32_t ticks,
+    std::size_t threads,
+    metroplex::economy::EconomyMode mode,
+    metroplex::economy::EconomyConfig config,
+    const metroplex::economy::EconomyShock& shock) {
+    (void)threads;
+    metroplex::economy::AggregateEconomy economy(world, config);
+    EconomyPassResult result{};
+    for (std::uint32_t tick = 0; tick < ticks; ++tick) {
+        const auto metrics = economy.tick(tick, mode, shock);
+        result.labor_ms += metrics.labor_ms;
+        result.production_ms += metrics.production_ms;
+        result.demand_ms += metrics.demand_ms;
+        result.market_ms += metrics.market_ms;
+        result.trade_ms += metrics.trade_ms;
+        result.reconciliation_ms += metrics.reconciliation_ms;
+        result.max_trade_conservation_error = std::max(result.max_trade_conservation_error, metrics.trade_conservation_error);
+        result.stable = result.stable && metrics.stable;
+        result.ms_per_tick += metrics.total_ms;
+        const auto completed_tick = tick + 1U;
+        if (completed_tick == 1U || completed_tick == 100U || completed_tick == 500U || completed_tick == 1'000U ||
+            completed_tick == 2'000U || completed_tick == 5'000U || completed_tick == 10'000U || completed_tick == ticks) {
+            update_economy_extrema(result, economy.totals());
+        }
+    }
+    result.totals = economy.totals();
+    result.ms_per_tick /= static_cast<double>(ticks);
+    result.labor_ms /= static_cast<double>(ticks);
+    result.production_ms /= static_cast<double>(ticks);
+    result.demand_ms /= static_cast<double>(ticks);
+    result.market_ms /= static_cast<double>(ticks);
+    result.trade_ms /= static_cast<double>(ticks);
+    result.reconciliation_ms /= static_cast<double>(ticks);
+    result.state_hash = economy.state_hash();
+    result.stable = result.stable && economy.validate_invariants();
+    result.state_bytes = economy.state_bytes();
+    result.bytes_per_chunk = economy.bytes_per_chunk();
+    result.bytes_per_chunk_sector = economy.bytes_per_chunk_sector();
+    return result;
+}
+
+double relative_double(double actual, double reference) noexcept {
+    return std::abs(actual - reference) / std::max(std::abs(reference), 1.0e-9) * 100.0;
+}
+
+struct EconomyBenchmarkResult {
+    std::uint64_t population = 0;
+    std::uint32_t chunks = 0;
+    std::uint32_t ticks = 0;
+    std::uint64_t seed = 0;
+    std::size_t threads = 1;
+    std::uint32_t hot_chunks = 0;
+    std::uint32_t warm_chunks = 0;
+    std::uint32_t cold_chunks = 0;
+    std::uint32_t warm_period = 4;
+    std::uint32_t cold_period = 16;
+    EconomyPassResult all_hot{};
+    EconomyPassResult lod{};
+    double employment_error_pct = 0.0;
+    double production_error_pct = 0.0;
+    double inventory_error_pct = 0.0;
+    double demand_error_pct = 0.0;
+    double price_error_pct = 0.0;
+    double income_error_pct = 0.0;
+    double trade_error_pct = 0.0;
+    std::string shock = "none";
+    std::uint32_t shock_chunk = 0;
+    std::string shock_sector = "food";
+    double shock_multiplier = 1.0;
+};
+
+EconomyBenchmarkResult run_economy_benchmark(
+    std::uint64_t population,
+    std::uint32_t chunk_count,
+    std::uint32_t ticks,
+    std::uint64_t seed,
+    std::size_t threads,
+    std::uint32_t warm_period,
+    std::uint32_t cold_period,
+    std::uint32_t hot_count,
+    std::uint32_t warm_count,
+    metroplex::economy::EconomyShock shock) {
+    if (population > 100'000'000ULL) throw std::runtime_error("population is capped at 100,000,000 for a safe local run");
+    if (chunk_count == 0 || ticks == 0) throw std::invalid_argument("economy requires positive chunks and ticks");
+    if (shock.chunk_index >= chunk_count) throw std::invalid_argument("shock chunk is outside the world");
+
+    metroplex::world::ChunkWorld reference({population, chunk_count, seed});
+    metroplex::world::ChunkWorld lod({population, chunk_count, seed});
+    const auto bounded_hot = std::min(hot_count, chunk_count);
+    const auto bounded_warm = std::min(warm_count, chunk_count - bounded_hot);
+    for (std::uint32_t index = 0; index < bounded_hot; ++index) lod.set_state(lod.chunks()[index].coord(), metroplex::world::ChunkState::Hot);
+    for (std::uint32_t index = bounded_hot; index < bounded_hot + bounded_warm; ++index) lod.set_state(lod.chunks()[index].coord(), metroplex::world::ChunkState::Warm);
+
+    const metroplex::economy::EconomyConfig config{warm_period, cold_period};
+    auto all_hot = run_economy_pass(reference, ticks, threads, metroplex::economy::EconomyMode::AllHotReference, config, shock);
+    auto approximate = run_economy_pass(lod, ticks, threads, metroplex::economy::EconomyMode::Lod, config, shock);
+    EconomyBenchmarkResult result{};
+    result.population = population;
+    result.chunks = chunk_count;
+    result.ticks = ticks;
+    result.seed = seed;
+    result.threads = threads;
+    result.hot_chunks = bounded_hot;
+    result.warm_chunks = bounded_warm;
+    result.cold_chunks = chunk_count - bounded_hot - bounded_warm;
+    result.warm_period = warm_period;
+    result.cold_period = cold_period;
+    result.all_hot = std::move(all_hot);
+    result.lod = std::move(approximate);
+    result.employment_error_pct = relative_double(result.lod.totals.employment, result.all_hot.totals.employment);
+    for (std::size_t sector_index = 0; sector_index < metroplex::economy::SectorCount; ++sector_index) {
+        result.production_error_pct = std::max(result.production_error_pct, relative_double(result.lod.totals.production[sector_index], result.all_hot.totals.production[sector_index]));
+        result.inventory_error_pct = std::max(result.inventory_error_pct, relative_double(result.lod.totals.inventory[sector_index], result.all_hot.totals.inventory[sector_index]));
+        result.demand_error_pct = std::max(result.demand_error_pct, relative_double(result.lod.totals.demand[sector_index], result.all_hot.totals.demand[sector_index]));
+        result.price_error_pct = std::max(result.price_error_pct, relative_double(result.lod.totals.price[sector_index], result.all_hot.totals.price[sector_index]));
+    }
+    result.income_error_pct = relative_double(result.lod.totals.household_income, result.all_hot.totals.household_income);
+    result.trade_error_pct = relative_double(result.lod.totals.trade_volume, result.all_hot.totals.trade_volume);
+    if (shock.kind == metroplex::economy::ShockKind::Supply) result.shock = "supply";
+    else if (shock.kind == metroplex::economy::ShockKind::Demand) result.shock = "demand";
+    result.shock_chunk = shock.chunk_index;
+    result.shock_multiplier = shock.multiplier;
+    return result;
+}
+
+void print_economy_result(const EconomyBenchmarkResult& result, bool json) {
+    const auto& lod = result.lod.totals;
+    if (json) {
+        std::cout << std::format(
+            "{{\"workload\":\"economy\",\"population\":{},\"chunks\":{},\"ticks\":{},\"seed\":{},\"threads\":{},\"hot_chunks\":{},\"warm_chunks\":{},\"cold_chunks\":{},\"warm_period\":{},\"cold_period\":{},\"all_hot_ms_per_tick\":{:.6f},\"lod_ms_per_tick\":{:.6f},\"employment\":{:.6f},\"unemployment_rate\":{:.6f},\"production\":[{:.6f},{:.6f},{:.6f}],\"inventory\":[{:.6f},{:.6f},{:.6f}],\"demand\":[{:.6f},{:.6f},{:.6f}],\"prices\":[{:.6f},{:.6f},{:.6f}],\"income\":{:.6f},\"trade\":{:.6f},\"all_hot_baseline\":{{\"employment\":{:.6f},\"production\":[{:.6f},{:.6f},{:.6f}],\"inventory\":[{:.6f},{:.6f},{:.6f}],\"demand\":[{:.6f},{:.6f},{:.6f}],\"prices\":[{:.6f},{:.6f},{:.6f}],\"income\":{:.6f},\"trade\":{:.6f}}},\"lod_reference_errors_pct\":{{\"employment\":{:.6f},\"production\":{:.6f},\"inventory\":{:.6f},\"demand\":{:.6f},\"prices\":{:.6f},\"income\":{:.6f},\"trade\":{:.6f}}},\"state_hash\":\"{:016x}\",\"reference_state_hash\":\"{:016x}\",\"stability\":{{\"all_hot\":{},\"lod\":{},\"max_trade_conservation_error\":{:.12f},\"min_employment\":{:.6f},\"max_employment\":{:.6f},\"min_inventory\":{:.6f},\"max_inventory\":{:.6f},\"price_min\":[{:.6f},{:.6f},{:.6f}],\"price_max\":[{:.6f},{:.6f},{:.6f}]}},\"performance_ms\":{{\"lod\":{{\"labor\":{:.6f},\"production\":{:.6f},\"demand\":{:.6f},\"market\":{:.6f},\"trade\":{:.6f},\"reconciliation\":{:.6f}}},\"all_hot\":{{\"labor\":{:.6f},\"production\":{:.6f},\"demand\":{:.6f},\"market\":{:.6f},\"trade\":{:.6f},\"reconciliation\":{:.6f}}}}},\"memory\":{{\"bytes_per_chunk\":{},\"bytes_per_chunk_sector\":{},\"economy_state_bytes\":{}}},\"shock\":{{\"kind\":\"{}\",\"chunk\":{},\"sector\":\"{}\",\"multiplier\":{:.6f}}}}}\n",
+            result.population, result.chunks, result.ticks, result.seed, result.threads, result.hot_chunks, result.warm_chunks, result.cold_chunks,
+            result.warm_period, result.cold_period, result.all_hot.ms_per_tick, result.lod.ms_per_tick,
+            lod.employment, lod.unemployment_rate, lod.production[0], lod.production[1], lod.production[2], lod.inventory[0], lod.inventory[1], lod.inventory[2],
+            lod.demand[0], lod.demand[1], lod.demand[2], lod.price[0], lod.price[1], lod.price[2], lod.household_income, lod.trade_volume,
+            result.all_hot.totals.employment, result.all_hot.totals.production[0], result.all_hot.totals.production[1], result.all_hot.totals.production[2],
+            result.all_hot.totals.inventory[0], result.all_hot.totals.inventory[1], result.all_hot.totals.inventory[2], result.all_hot.totals.demand[0], result.all_hot.totals.demand[1], result.all_hot.totals.demand[2],
+            result.all_hot.totals.price[0], result.all_hot.totals.price[1], result.all_hot.totals.price[2], result.all_hot.totals.household_income, result.all_hot.totals.trade_volume,
+            result.employment_error_pct, result.production_error_pct, result.inventory_error_pct, result.demand_error_pct, result.price_error_pct, result.income_error_pct, result.trade_error_pct,
+            result.lod.state_hash, result.all_hot.state_hash, result.all_hot.stable, result.lod.stable, std::max(result.all_hot.max_trade_conservation_error, result.lod.max_trade_conservation_error),
+            result.lod.min_employment, result.lod.max_employment, result.lod.min_inventory, result.lod.max_inventory,
+            result.lod.min_price[0], result.lod.min_price[1], result.lod.min_price[2], result.lod.max_price[0], result.lod.max_price[1], result.lod.max_price[2],
+            result.lod.labor_ms, result.lod.production_ms, result.lod.demand_ms, result.lod.market_ms, result.lod.trade_ms, result.lod.reconciliation_ms,
+            result.all_hot.labor_ms, result.all_hot.production_ms, result.all_hot.demand_ms, result.all_hot.market_ms, result.all_hot.trade_ms, result.all_hot.reconciliation_ms,
+            result.lod.bytes_per_chunk, result.lod.bytes_per_chunk_sector, result.lod.state_bytes, result.shock, result.shock_chunk, result.shock_sector, result.shock_multiplier);
+    } else {
+        std::cout << "workload: economy\n"
+                  << "population: " << result.population << " chunks: " << result.chunks << " ticks: " << result.ticks << '\n'
+                  << "Warm period: " << result.warm_period << " Cold period: " << result.cold_period << '\n'
+                  << "All-Hot ms/tick: " << result.all_hot.ms_per_tick << " LOD ms/tick: " << result.lod.ms_per_tick << '\n'
+                  << "employment: " << lod.employment << " unemployment rate: " << lod.unemployment_rate << '\n'
+                  << "income: " << lod.household_income << " trade volume: " << lod.trade_volume << '\n'
+                  << "LOD errors (%): employment " << result.employment_error_pct << " production " << result.production_error_pct
+                  << " inventory " << result.inventory_error_pct << " demand " << result.demand_error_pct << " prices " << result.price_error_pct
+                  << " income " << result.income_error_pct << " trade " << result.trade_error_pct << '\n'
+                  << std::format("state hash: {:016x}\nreference state hash: {:016x}\n", result.lod.state_hash, result.all_hot.state_hash)
+                  << "stable: " << (result.all_hot.stable && result.lod.stable ? "yes" : "no") << '\n'
+                  << "max trade conservation error: " << std::max(result.all_hot.max_trade_conservation_error, result.lod.max_trade_conservation_error) << '\n'
+                  << "LOD extrema: employment " << result.lod.min_employment << ".." << result.lod.max_employment
+                  << ", inventory " << result.lod.min_inventory << ".." << result.lod.max_inventory
+                  << ", prices " << result.lod.min_price[0] << ".." << result.lod.max_price[0] << "/"
+                  << result.lod.min_price[1] << ".." << result.lod.max_price[1] << "/"
+                  << result.lod.min_price[2] << ".." << result.lod.max_price[2] << '\n'
+                  << "memory: " << result.lod.bytes_per_chunk << " bytes/chunk, " << result.lod.bytes_per_chunk_sector << " bytes/chunk-sector, " << result.lod.state_bytes << " bytes total\n";
+    }
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
     if (argc < 3) {
         std::cout << "Usage: metroplex_benchmark <population|buildings|roads|chunks|economy|chunk_lookup|population_fidelity> <count> [--json] [--threads N]\n"
                      "       metroplex_benchmark chunks 1024 --population 10000000 [--ticks N] [--hot N] [--warm N]\n"
+                     "       metroplex_benchmark economy 10000000 --chunks 4096 --ticks 10000 --warm-period 4 --cold-period 16 [--supply-shock|--demand-shock]\n"
                      "       metroplex_benchmark population_fidelity 10000000 --chunks 4096 --ticks 10000 --warm-period 4 --cold-period 16 [--disable-migration|--disable-employment|--disable-income]\n";
         return 2;
     }
@@ -558,6 +764,7 @@ int main(int argc, char** argv) {
         bool json = false;
         std::size_t threads = 1;
         std::uint64_t population = 10'000'000ULL;
+        bool population_override = false;
         std::uint32_t fidelity_chunks = 1024;
         std::uint64_t seed = 12345;
         std::uint32_t ticks = 16;
@@ -566,12 +773,18 @@ int main(int argc, char** argv) {
         bool enable_migration = true;
         bool enable_employment = true;
         bool enable_income = true;
+        bool supply_shock = false;
+        bool demand_shock = false;
+        std::uint32_t shock_chunk = 0;
+        std::uint32_t shock_start = 0;
+        std::uint32_t shock_end = 0;
+        double shock_multiplier = 1.0;
         std::uint32_t hot_count = count <= 1024 ? 1U : 9U;
         std::uint32_t warm_count = count <= 1024 ? 8U : 40U;
         for (int i = 3; i < argc; ++i) {
             if (std::string(argv[i]) == "--json") json = true;
             else if (std::string(argv[i]) == "--threads" && i + 1 < argc) threads = std::stoull(argv[++i]);
-            else if (std::string(argv[i]) == "--population" && i + 1 < argc) population = std::stoull(argv[++i]);
+            else if (std::string(argv[i]) == "--population" && i + 1 < argc) { population = std::stoull(argv[++i]); population_override = true; }
             else if (std::string(argv[i]) == "--ticks" && i + 1 < argc) ticks = std::stoul(argv[++i]);
             else if (std::string(argv[i]) == "--hot" && i + 1 < argc) hot_count = std::stoul(argv[++i]);
             else if (std::string(argv[i]) == "--warm" && i + 1 < argc) warm_count = std::stoul(argv[++i]);
@@ -582,6 +795,12 @@ int main(int argc, char** argv) {
             else if (std::string(argv[i]) == "--disable-migration") enable_migration = false;
             else if (std::string(argv[i]) == "--disable-employment") enable_employment = false;
             else if (std::string(argv[i]) == "--disable-income") enable_income = false;
+            else if (std::string(argv[i]) == "--supply-shock") { supply_shock = true; shock_multiplier = 0.35; }
+            else if (std::string(argv[i]) == "--demand-shock") { demand_shock = true; shock_multiplier = 1.80; }
+            else if (std::string(argv[i]) == "--shock-chunk" && i + 1 < argc) shock_chunk = std::stoul(argv[++i]);
+            else if (std::string(argv[i]) == "--shock-start" && i + 1 < argc) shock_start = std::stoul(argv[++i]);
+            else if (std::string(argv[i]) == "--shock-end" && i + 1 < argc) shock_end = std::stoul(argv[++i]);
+            else if (std::string(argv[i]) == "--shock-multiplier" && i + 1 < argc) shock_multiplier = std::stod(argv[++i]);
             else throw std::runtime_error(std::string("unknown option: ") + argv[i]);
         }
         const std::string workload = argv[1];
@@ -596,6 +815,16 @@ int main(int argc, char** argv) {
                 warm_period, cold_period, enable_migration, enable_employment, enable_income), json);
         } else if (workload == "chunks") {
             print_chunk_result(run_chunk_benchmark(static_cast<std::uint32_t>(count), population, hot_count, warm_count, ticks, threads), json);
+        } else if (workload == "economy") {
+            metroplex::economy::EconomyShock shock{};
+            shock.kind = supply_shock ? metroplex::economy::ShockKind::Supply : demand_shock ? metroplex::economy::ShockKind::Demand : metroplex::economy::ShockKind::None;
+            shock.chunk_index = shock_chunk;
+            shock.first_tick = shock_start;
+            shock.last_tick = shock_end == 0 ? std::max<std::uint32_t>(shock_start, ticks / 2) : shock_end;
+            shock.multiplier = shock_multiplier;
+            const auto economy_population = population_override ? population : count;
+            print_economy_result(run_economy_benchmark(economy_population, fidelity_chunks, ticks, seed, threads, warm_period, cold_period,
+                fidelity_chunks <= 1024U ? 1U : 9U, fidelity_chunks <= 1024U ? 8U : 40U, shock), json);
         } else {
             print_result(run_simple_benchmark(workload, count, threads), json);
         }
