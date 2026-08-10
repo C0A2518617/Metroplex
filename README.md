@@ -23,6 +23,7 @@ The repository currently contains:
 - Git and Git LFS
 - Python 3.11+ (development helpers only)
 - DXC (optional; the Windows SDK normally provides it)
+- Tracy, Microsoft PIX, or NVIDIA Nsight are recommended for profiling
 - VSCode and Blender are useful but not required for CLI builds
 
 Use a Visual Studio Developer PowerShell, or run `VsDevCmd.bat` once in the shell, so MSVC's `PATH`, `INCLUDE`, and `LIB` variables are available to Ninja.

@@ -45,7 +45,25 @@ $sdk = if (Test-Path $sdkRoot) { Get-ChildItem -LiteralPath $sdkRoot -Directory 
 $results += [PSCustomObject]@{ Tool = 'Windows SDK'; Status = $(if ($sdk) { 'FOUND' } else { 'MISSING' }); Path = $(if ($sdk) { $sdk.FullName } else { '' }); Version = $(if ($sdk) { $sdk.Name } else { '' }) }
 
 $results += Show-Tool 'pix' 'pixtool' @('--help') @('C:\Program Files\Microsoft PIX\2603.25\pixtool.exe')
-$results += Show-Tool 'nsight'
+
+# NVIDIA installs several products with different executable names. Accept any
+# installed Nsight command-line entry point, including the .bat launcher used by
+# older Nsight Compute releases.
+$nsightCandidates = @(
+    'nsight', 'nsightgfx', 'nsight-systems', 'nsys',
+    'nv-nsight-cu-cli', 'nv-nsight-cu-cli.bat'
+)
+$nsightCommand = $null
+foreach ($candidate in $nsightCandidates) {
+    $nsightCommand = Get-Command $candidate -ErrorAction SilentlyContinue
+    if ($nsightCommand) { break }
+}
+if ($nsightCommand) {
+    $nsightPath = if ($nsightCommand.PSObject.Properties.Name -contains 'Source') { $nsightCommand.Source } else { $nsightCommand.FullName }
+    $results += [PSCustomObject]@{ Tool = 'nsight'; Status = 'FOUND'; Path = $nsightPath; Version = 'launcher detected' }
+} else {
+    $results += [PSCustomObject]@{ Tool = 'nsight'; Status = 'MISSING'; Path = ''; Version = '' }
+}
 
 $results | Format-Table -AutoSize
 if (($results | Where-Object Status -eq 'MISSING').Count -gt 0) {

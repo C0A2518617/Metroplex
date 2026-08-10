@@ -1,5 +1,6 @@
 #include "engine/graphics/dx12/dx12_renderer.h"
 
+#include "engine/core/assertions.h"
 #include "engine/core/log.h"
 
 #include <array>
@@ -47,6 +48,8 @@ struct Vertex {
 
 Dx12Buffer::Dx12Buffer(ID3D12Device* device, const rhi::BufferDesc& description, std::span<const std::byte> initial_data)
     : size_bytes_(description.size_bytes) {
+    METROPLEX_ASSERT(device != nullptr);
+    METROPLEX_ASSERT(size_bytes_ > 0);
     if (device == nullptr || size_bytes_ == 0) throw std::invalid_argument("DX12 buffer requires a device and non-zero size");
     if (!description.cpu_visible && !initial_data.empty()) throw std::invalid_argument("initial data requires a CPU-visible upload buffer");
     if (initial_data.size_bytes() > size_bytes_) throw std::invalid_argument("initial data exceeds buffer size");
@@ -90,6 +93,8 @@ void Dx12Renderer::throw_if_failed(HRESULT result, const char* operation) {
 }
 
 void Dx12Renderer::initialize(HWND window, std::uint32_t width, std::uint32_t height) {
+    METROPLEX_ASSERT(window != nullptr);
+    METROPLEX_ASSERT(width > 0 && height > 0);
     if (initialized_) return;
     window_ = window;
     extent_ = {width, height};
@@ -268,6 +273,7 @@ void Dx12Renderer::render_frame() {
     command_list_->RSSetScissorRects(1, &scissor);
     command_list_->SetGraphicsRootSignature(root_signature_.Get());
     command_list_->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+    METROPLEX_ASSERT(vertex_buffer_ != nullptr);
     const auto vertex_view = vertex_buffer_->vertex_buffer_view(sizeof(Vertex));
     command_list_->IASetVertexBuffers(0, 1, &vertex_view);
     command_list_->DrawInstanced(3, 1, 0, 0);

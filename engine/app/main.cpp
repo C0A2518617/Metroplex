@@ -32,6 +32,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
             METROPLEX_ZONE_SCOPED("frame");
             {
                 METROPLEX_ZONE_SCOPED("simulation");
+                METROPLEX_ZONE_SCOPED("world update");
             }
             {
                 METROPLEX_ZONE_SCOPED("rendering");
