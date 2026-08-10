@@ -66,6 +66,7 @@ The tests cover math, chunk hashing, simulation LOD helpers, job-system shutdown
 ```powershell
 build\dev\bin\metroplex_benchmark.exe population 10000000
 build\dev\bin\metroplex_benchmark.exe population 10000000 --json --threads 12
+build\dev\bin\metroplex_benchmark.exe chunks 1024 --population 10000000 --json --threads 12
 ```
 
 Supported workloads are `population`, `buildings`, `roads`, `chunks`, and `economy`. Output includes workload, entity count, elapsed time, operations/sec, approximate memory, and thread count.

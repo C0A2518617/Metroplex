@@ -49,21 +49,28 @@ $results += Show-Tool 'pix' 'pixtool' @('--help') @('C:\Program Files\Microsoft 
 # NVIDIA installs several products with different executable names. Accept any
 # installed Nsight command-line entry point, including the .bat launcher used by
 # older Nsight Compute releases.
-$nsightCandidates = @(
-    'nsight', 'nsightgfx', 'nsight-systems', 'nsys',
-    'nv-nsight-cu-cli', 'nv-nsight-cu-cli.bat'
-)
-$nsightCommand = $null
-foreach ($candidate in $nsightCandidates) {
-    $nsightCommand = Get-Command $candidate -ErrorAction SilentlyContinue
-    if ($nsightCommand) { break }
-}
-if ($nsightCommand) {
-    $nsightPath = if ($nsightCommand.PSObject.Properties.Name -contains 'Source') { $nsightCommand.Source } else { $nsightCommand.FullName }
-    $results += [PSCustomObject]@{ Tool = 'nsight'; Status = 'FOUND'; Path = $nsightPath; Version = 'launcher detected' }
+$nsightRoot = 'C:\Program Files\NVIDIA Corporation'
+$nsightGraphics = if (Test-Path -LiteralPath $nsightRoot) {
+    Get-ChildItem -LiteralPath $nsightRoot -Directory -Filter 'Nsight Graphics *' -ErrorAction SilentlyContinue |
+        ForEach-Object { Get-ChildItem -LiteralPath $_.FullName -Recurse -File -Filter 'ngfx.exe' -ErrorAction SilentlyContinue } |
+        Select-Object -First 1
+} else { $null }
+$nsightCompute = Get-Command 'nv-nsight-cu-cli.bat' -ErrorAction SilentlyContinue
+$nsightSystems = if (Test-Path -LiteralPath $nsightRoot) {
+    Get-ChildItem -LiteralPath $nsightRoot -Directory -Filter 'Nsight Systems *' -ErrorAction SilentlyContinue |
+        ForEach-Object { Get-ChildItem -LiteralPath $_.FullName -Recurse -File -Filter 'nsight-sys.exe' -ErrorAction SilentlyContinue } |
+        Select-Object -First 1
+} else { $null }
+$nsightAny = @($nsightGraphics, $nsightCompute, $nsightSystems) | Where-Object { $_ } | Select-Object -First 1
+if ($nsightAny) {
+    $nsightPath = if ($nsightAny.PSObject.Properties.Name -contains 'Source') { $nsightAny.Source } else { $nsightAny.FullName }
+    $results += [PSCustomObject]@{ Tool = 'nsight'; Status = 'FOUND'; Path = $nsightPath; Version = 'NVIDIA Nsight detected' }
 } else {
     $results += [PSCustomObject]@{ Tool = 'nsight'; Status = 'MISSING'; Path = ''; Version = '' }
 }
+$results += [PSCustomObject]@{ Tool = 'nsight-graphics'; Status = $(if ($nsightGraphics) { 'FOUND' } else { 'MISSING' }); Path = $(if ($nsightGraphics) { $nsightGraphics.FullName } else { '' }); Version = '' }
+$results += [PSCustomObject]@{ Tool = 'nsight-compute'; Status = $(if ($nsightCompute) { 'FOUND' } else { 'MISSING' }); Path = $(if ($nsightCompute) { $nsightCompute.Source } else { '' }); Version = '' }
+$results += [PSCustomObject]@{ Tool = 'nsight-systems'; Status = $(if ($nsightSystems) { 'FOUND' } else { 'MISSING' }); Path = $(if ($nsightSystems) { $nsightSystems.FullName } else { '' }); Version = '' }
 
 $results | Format-Table -AutoSize
 if (($results | Where-Object Status -eq 'MISSING').Count -gt 0) {

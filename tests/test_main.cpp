@@ -1,8 +1,10 @@
 #include "engine/assets/runtime_asset.h"
 #include "engine/jobs/job_system.h"
 #include "engine/math/vector2.h"
+#include "engine/simulation/population_lod.h"
 #include "engine/simulation/simulation_utils.h"
 #include "engine/world/chunk_coords.h"
+#include "engine/world/chunk_world.h"
 
 #include <atomic>
 #include <filesystem>
@@ -53,6 +55,86 @@ void job_tests() {
     jobs.wait_idle();
     CHECK(counter == 32);
 }
+
+void chunk_world_tests() {
+    using metroplex::world::ChunkState;
+    using metroplex::world::ChunkWorld;
+    const metroplex::world::WorldConfig config{10'000, 4, 0x1234};
+    ChunkWorld world(config);
+    CHECK(world.chunks().size() == 4);
+    CHECK(world.total_population() == config.population);
+    CHECK(world.validate_invariants());
+
+    const auto coord = world.chunks()[0].coord();
+    CHECK(world.chunks()[0].state() == ChunkState::Cold);
+    CHECK(world.set_state(coord, ChunkState::Hot));
+    CHECK(world.chunks()[0].detail().size() == world.chunks()[0].aggregate().population);
+    const std::vector<metroplex::world::PopulationRecord> original_detail(world.chunks()[0].detail().begin(), world.chunks()[0].detail().end());
+    const auto original_aggregate = world.chunks()[0].aggregate();
+    CHECK(world.set_state(coord, ChunkState::Warm));
+    CHECK(world.chunks()[0].detail().empty());
+    CHECK(world.chunks()[0].aggregate().population == original_aggregate.population);
+    CHECK(world.chunks()[0].aggregate().employed == original_aggregate.employed);
+    CHECK(world.set_state(coord, ChunkState::Hot));
+    CHECK(std::vector<metroplex::world::PopulationRecord>(world.chunks()[0].detail().begin(), world.chunks()[0].detail().end()) == original_detail);
+
+    ChunkWorld same_world(config);
+    CHECK(same_world.set_state(coord, ChunkState::Hot));
+    CHECK(std::vector<metroplex::world::PopulationRecord>(same_world.chunks()[0].detail().begin(), same_world.chunks()[0].detail().end()) == original_detail);
+    CHECK(!world.set_state(coord, static_cast<ChunkState>(255)));
+    CHECK(!world.set_state({999, 999}, ChunkState::Hot));
+    CHECK(world.set_resident(coord, false));
+    CHECK(world.chunks()[0].detail().empty());
+    CHECK(world.validate_invariants());
+    CHECK(world.set_resident(coord, true));
+    CHECK(world.chunks()[0].detail().size() == original_detail.size());
+    CHECK(world.total_population() == config.population);
+}
+
+void population_lod_tests() {
+    using metroplex::world::ChunkState;
+    metroplex::world::ChunkWorld world({1'000, 3, 0x9876});
+    const auto hot = world.chunks()[0].coord();
+    const auto warm = world.chunks()[1].coord();
+    const auto cold = world.chunks()[2].coord();
+    CHECK(world.set_state(hot, ChunkState::Hot));
+    CHECK(world.set_state(warm, ChunkState::Warm));
+    metroplex::simulation::PopulationScheduler scheduler(world);
+    std::uint64_t hot_updates = 0;
+    std::uint64_t warm_updates = 0;
+    std::uint64_t cold_updates = 0;
+    for (std::uint64_t tick = 0; tick < 16; ++tick) {
+        const auto metrics = scheduler.update(tick);
+        hot_updates += metrics.hot_chunks_updated;
+        warm_updates += metrics.warm_chunks_updated;
+        cold_updates += metrics.cold_chunks_updated;
+    }
+    CHECK(hot_updates == 16);
+    CHECK(warm_updates == 4);
+    CHECK(cold_updates == 1);
+    CHECK(world.chunks()[0].hot_update_count() == 16);
+    CHECK(world.chunks()[1].aggregate_update_count() == 4);
+    CHECK(world.chunks()[2].aggregate_update_count() == 1);
+    CHECK(world.find(cold)->state() == ChunkState::Cold);
+    CHECK(world.validate_invariants());
+}
+
+void transition_stress_tests() {
+    metroplex::world::ChunkWorld world({20'000, 16, 0xCAFE});
+    const auto coord = world.chunks()[0].coord();
+    const auto expected_population = world.total_population();
+    for (int iteration = 0; iteration < 2'000; ++iteration) {
+        using metroplex::world::ChunkState;
+        CHECK(world.set_state(coord, iteration % 3 == 0 ? ChunkState::Hot : iteration % 3 == 1 ? ChunkState::Warm : ChunkState::Cold));
+        if (iteration % 5 == 0) {
+            CHECK(world.set_resident(coord, false));
+            CHECK(world.set_resident(coord, true));
+        }
+        CHECK(world.validate_invariants());
+    }
+    CHECK(world.total_population() == expected_population);
+    CHECK(world.transition_count() > 0);
+}
 }
 
 int main() {
@@ -60,6 +142,9 @@ int main() {
     utility_tests();
     asset_tests();
     job_tests();
+    chunk_world_tests();
+    population_lod_tests();
+    transition_stress_tests();
     if (failures == 0) std::cout << "metroplex_tests: all checks passed\n";
     else std::cout << "metroplex_tests: " << failures << " failure(s)\n";
     return failures == 0 ? 0 : 1;

@@ -32,7 +32,9 @@ set(METROPLEX_ENGINE_SOURCES
     engine/assets/runtime_asset.cpp
     engine/graphics/rhi/rhi.cpp
     engine/world/chunk_coords.cpp
+    engine/world/chunk_world.cpp
     engine/simulation/simulation_utils.cpp
+    engine/simulation/population_lod.cpp
 )
 
 add_library(metroplex_engine STATIC ${METROPLEX_ENGINE_SOURCES})
@@ -78,6 +80,9 @@ target_link_libraries(metroplex_tests PRIVATE metroplex_engine)
 
 add_executable(metroplex_benchmark tools/benchmark/main.cpp)
 target_link_libraries(metroplex_benchmark PRIVATE metroplex_engine)
+if(WIN32)
+    target_link_libraries(metroplex_benchmark PRIVATE psapi)
+endif()
 
 add_executable(metroplex_asset_compiler tools/asset_compiler/main.cpp)
 target_link_libraries(metroplex_asset_compiler PRIVATE metroplex_engine)
