@@ -1,6 +1,6 @@
 # Simulation
 
-Metroplex does not update ten million fully detailed agents every tick. Large populations are represented with aggregates, statistics, batches, and simulation LOD. Chunks are the ownership and streaming boundary.
+Metroplex does not update ten million fully detailed agents every tick. Large populations are represented with aggregates, statistics, batches, and simulation LOD. Chunks are the primary spatial partition and streaming boundary. Systems may own data spanning multiple chunks where appropriate.
 
 The first LOD contract is:
 
