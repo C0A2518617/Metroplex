@@ -1,4 +1,5 @@
 #include "engine/assets/runtime_asset.h"
+#include "engine/economy/aggregate_economy.h"
 #include "engine/jobs/job_system.h"
 #include "engine/math/vector2.h"
 #include "engine/simulation/population_lod.h"
@@ -187,6 +188,71 @@ void transition_stress_tests() {
     CHECK(world.total_population() == expected_population);
     CHECK(world.transition_count() > 0);
 }
+
+void economy_tests() {
+    using metroplex::economy::AggregateEconomy;
+    using metroplex::economy::EconomyMode;
+    using metroplex::economy::EconomyShock;
+    using metroplex::economy::Sector;
+    using metroplex::economy::ShockKind;
+    using metroplex::world::ChunkState;
+
+    metroplex::world::ChunkWorld world({12'000, 6, 0xEC0123});
+    CHECK(world.set_state(world.chunks()[0].coord(), ChunkState::Hot));
+    CHECK(world.set_state(world.chunks()[1].coord(), ChunkState::Warm));
+    AggregateEconomy economy(world);
+    for (std::uint64_t tick = 0; tick < 256; ++tick) {
+        const auto metrics = economy.tick(tick, EconomyMode::Lod);
+        CHECK(metrics.stable);
+        CHECK(metrics.trade_conservation_error < 1.0e-6);
+        CHECK(economy.validate_invariants());
+    }
+    const auto totals = economy.totals();
+    CHECK(totals.labor_supply > 0);
+    CHECK(totals.employment > 0.0);
+    CHECK(totals.household_income > 0.0);
+    CHECK(totals.demand[0] > 0.0);
+    CHECK(totals.price[0] > 0.0);
+
+    metroplex::world::ChunkWorld deterministic_world({12'000, 6, 0xEC0123});
+    deterministic_world.set_state(deterministic_world.chunks()[0].coord(), ChunkState::Hot);
+    deterministic_world.set_state(deterministic_world.chunks()[1].coord(), ChunkState::Warm);
+    AggregateEconomy deterministic_economy(deterministic_world);
+    for (std::uint64_t tick = 0; tick < 256; ++tick) deterministic_economy.tick(tick, EconomyMode::Lod);
+    CHECK(economy.state_hash() == deterministic_economy.state_hash());
+
+    metroplex::world::ChunkWorld trade_world({3'000, 3, 0xEC0456});
+    trade_world.set_state(trade_world.chunks()[0].coord(), ChunkState::Hot);
+    trade_world.set_state(trade_world.chunks()[1].coord(), ChunkState::Warm);
+    AggregateEconomy trade_economy(trade_world);
+    for (auto& chunk : trade_economy.chunks()) {
+        for (auto& sector : chunk.sectors) sector.inventory = 0.0;
+    }
+    trade_economy.chunks()[0].sectors[static_cast<std::size_t>(Sector::Food)].inventory = 100'000.0;
+    const auto trade_metrics = trade_economy.tick(0, EconomyMode::Lod);
+    CHECK(trade_metrics.trade_conservation_error < 1.0e-6);
+    CHECK(trade_economy.totals().trade_volume > 0.0);
+    CHECK(trade_economy.chunks()[1].sectors[static_cast<std::size_t>(Sector::Food)].imports > 0.0);
+
+    metroplex::world::ChunkWorld zero_world({0, 4, 0xEC0789});
+    AggregateEconomy zero_economy(zero_world);
+    for (std::uint64_t tick = 0; tick < 64; ++tick) {
+        CHECK(zero_economy.tick(tick, EconomyMode::AllHotReference).stable);
+        CHECK(zero_economy.validate_invariants());
+    }
+
+    metroplex::world::ChunkWorld shock_world({12'000, 6, 0xEC0999});
+    metroplex::world::ChunkWorld base_world({12'000, 6, 0xEC0999});
+    AggregateEconomy shock_economy(shock_world);
+    AggregateEconomy base_economy(base_world);
+    const EconomyShock shock{ShockKind::Supply, 0, Sector::Food, 0, 32, 0.25};
+    for (std::uint64_t tick = 0; tick < 64; ++tick) {
+        shock_economy.tick(tick, EconomyMode::AllHotReference, shock);
+        base_economy.tick(tick, EconomyMode::AllHotReference);
+    }
+    CHECK(shock_economy.state_hash() != base_economy.state_hash());
+    CHECK(shock_economy.validate_invariants());
+}
 }
 
 int main() {
@@ -199,6 +265,7 @@ int main() {
     population_fidelity_tests();
     population_lod_tests();
     transition_stress_tests();
+    economy_tests();
     if (failures == 0) std::cout << "metroplex_tests: all checks passed\n";
     else std::cout << "metroplex_tests: " << failures << " failure(s)\n";
     return failures == 0 ? 0 : 1;

@@ -1,0 +1,136 @@
+#pragma once
+
+#include "engine/world/chunk_world.h"
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <span>
+#include <vector>
+
+namespace metroplex::economy {
+
+enum class Sector : std::uint8_t {
+    Food = 0,
+    Manufacturing = 1,
+    Services = 2,
+};
+
+inline constexpr std::size_t SectorCount = 3;
+
+struct SectorState {
+    double labor_supply = 0.0;
+    double employment = 0.0;
+    double productivity = 1.0;
+    double production = 0.0;
+    double inventory = 0.0;
+    double demand = 0.0;
+    double price = 1.0;
+    double sales = 0.0;
+    double unmet_demand = 0.0;
+    double exports = 0.0;
+    double imports = 0.0;
+    double pending_surplus = 0.0;
+    double pending_deficit = 0.0;
+    double cumulative_trade_volume = 0.0;
+};
+
+struct EconomyChunkState {
+    std::array<SectorState, SectorCount> sectors{};
+    double household_income = 0.0;
+    double household_demand = 0.0;
+    std::uint64_t local_update_count = 0;
+    std::uint64_t trade_update_count = 0;
+};
+
+struct EconomyTotals {
+    std::uint64_t population = 0;
+    std::uint64_t labor_supply = 0;
+    std::uint64_t population_employed = 0;
+    double employment = 0.0;
+    double unemployment_rate = 0.0;
+    std::array<double, SectorCount> production{};
+    std::array<double, SectorCount> inventory{};
+    std::array<double, SectorCount> demand{};
+    std::array<double, SectorCount> unmet_demand{};
+    std::array<double, SectorCount> price{};
+    std::array<double, SectorCount> imports{};
+    std::array<double, SectorCount> exports{};
+    double household_income = 0.0;
+    double trade_volume = 0.0;
+};
+
+struct EconomyTickMetrics {
+    double labor_ms = 0.0;
+    double production_ms = 0.0;
+    double demand_ms = 0.0;
+    double market_ms = 0.0;
+    double trade_ms = 0.0;
+    double reconciliation_ms = 0.0;
+    double total_ms = 0.0;
+    std::uint64_t local_chunks_processed = 0;
+    std::uint64_t sectors_processed = 0;
+    double trade_conservation_error = 0.0;
+    bool stable = true;
+};
+
+struct EconomyConfig {
+    std::uint32_t warm_period = 4;
+    std::uint32_t cold_period = 16;
+};
+
+enum class EconomyMode : std::uint8_t {
+    AllHotReference,
+    Lod,
+};
+
+enum class ShockKind : std::uint8_t {
+    None,
+    Supply,
+    Demand,
+};
+
+struct EconomyShock {
+    ShockKind kind = ShockKind::None;
+    std::uint32_t chunk_index = 0;
+    Sector sector = Sector::Food;
+    std::uint64_t first_tick = 0;
+    std::uint64_t last_tick = 0;
+    double multiplier = 1.0;
+};
+
+class AggregateEconomy {
+public:
+    explicit AggregateEconomy(const world::ChunkWorld& world, EconomyConfig config = {});
+
+    [[nodiscard]] const EconomyConfig& config() const noexcept { return config_; }
+    [[nodiscard]] std::span<const EconomyChunkState> chunks() const noexcept { return states_; }
+    [[nodiscard]] std::span<EconomyChunkState> chunks() noexcept { return states_; }
+    [[nodiscard]] EconomyTotals totals() const noexcept;
+    [[nodiscard]] std::uint64_t state_hash() const noexcept;
+    [[nodiscard]] bool validate_invariants() const noexcept;
+    [[nodiscard]] std::size_t bytes_per_chunk() const noexcept { return sizeof(EconomyChunkState); }
+    [[nodiscard]] std::size_t bytes_per_chunk_sector() const noexcept { return sizeof(SectorState); }
+    [[nodiscard]] std::size_t state_bytes() const noexcept { return states_.capacity() * sizeof(EconomyChunkState); }
+
+    EconomyTickMetrics tick(
+        std::uint64_t tick,
+        EconomyMode mode,
+        const EconomyShock& shock = {});
+
+private:
+    [[nodiscard]] bool local_update_due(std::size_t chunk_index, std::uint64_t tick, EconomyMode mode) const noexcept;
+    [[nodiscard]] double shock_multiplier(
+        const EconomyShock& shock,
+        std::size_t chunk_index,
+        Sector sector,
+        std::uint64_t tick) const noexcept;
+    EconomyTickMetrics exchange_trade() noexcept;
+
+    const world::ChunkWorld& world_;
+    EconomyConfig config_{};
+    std::vector<EconomyChunkState> states_;
+    std::vector<std::uint64_t> last_local_tick_;
+};
+
+} // namespace metroplex::economy

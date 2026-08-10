@@ -33,6 +33,7 @@ set(METROPLEX_ENGINE_SOURCES
     engine/graphics/rhi/rhi.cpp
     engine/world/chunk_coords.cpp
     engine/world/chunk_world.cpp
+    engine/economy/aggregate_economy.cpp
     engine/simulation/simulation_utils.cpp
     engine/simulation/population_lod.cpp
 )
