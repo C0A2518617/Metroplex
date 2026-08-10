@@ -21,6 +21,13 @@ function(metroplex_add_shader_targets)
             VERBATIM
         )
         add_custom_target(metroplex_shaders ALL DEPENDS "${SHADER_OUTPUT_DIR}/basic_vs.cso" "${SHADER_OUTPUT_DIR}/basic_ps.cso")
+        add_dependencies(metroplex metroplex_shaders)
+        add_custom_command(TARGET metroplex POST_BUILD
+            COMMAND "${CMAKE_COMMAND}" -E make_directory "$<TARGET_FILE_DIR:metroplex>/shaders"
+            COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${SHADER_OUTPUT_DIR}/basic_vs.cso" "$<TARGET_FILE_DIR:metroplex>/shaders/basic_vs.cso"
+            COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${SHADER_OUTPUT_DIR}/basic_ps.cso" "$<TARGET_FILE_DIR:metroplex>/shaders/basic_ps.cso"
+            VERBATIM
+        )
         message(STATUS "DXC: ${METROPLEX_DXC_EXECUTABLE}")
     else()
         add_custom_target(metroplex_shaders ALL

@@ -8,8 +8,24 @@
 #include <wrl/client.h>
 
 #include <cstdint>
+#include <memory>
+#include <span>
 
 namespace metroplex::graphics::dx12 {
+
+class Dx12Buffer final : public rhi::Buffer {
+public:
+    Dx12Buffer(ID3D12Device* device, const rhi::BufferDesc& description, std::span<const std::byte> initial_data);
+    ~Dx12Buffer() override = default;
+
+    [[nodiscard]] std::uint64_t size_bytes() const noexcept override { return size_bytes_; }
+    [[nodiscard]] ID3D12Resource* native_resource() const noexcept { return resource_.Get(); }
+    [[nodiscard]] D3D12_VERTEX_BUFFER_VIEW vertex_buffer_view(std::uint32_t stride_bytes) const noexcept;
+
+private:
+    Microsoft::WRL::ComPtr<ID3D12Resource> resource_;
+    std::uint64_t size_bytes_ = 0;
+};
 
 class Dx12Renderer final : public rhi::RenderDevice {
 public:
@@ -25,13 +41,16 @@ public:
     void shutdown() noexcept;
     void render_frame();
     void resize(std::uint32_t width, std::uint32_t height);
+    [[nodiscard]] std::unique_ptr<rhi::Buffer> create_buffer(const rhi::BufferDesc& description, std::span<const std::byte> initial_data = {}) override;
     void wait_idle() override;
     [[nodiscard]] std::string_view backend_name() const noexcept override { return "DirectX 12"; }
 
 private:
+    friend class Dx12Buffer;
     void create_device();
     void create_swapchain(HWND window, std::uint32_t width, std::uint32_t height);
     void create_render_targets();
+    void create_graphics_pipeline();
     void release_render_targets() noexcept;
     void wait_for_frame(std::uint32_t frame);
     static void throw_if_failed(HRESULT result, const char* operation);
@@ -43,6 +62,9 @@ private:
     Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> rtv_heap_;
     Microsoft::WRL::ComPtr<ID3D12GraphicsCommandList> command_list_;
     Microsoft::WRL::ComPtr<ID3D12Fence> fence_;
+    Microsoft::WRL::ComPtr<ID3D12RootSignature> root_signature_;
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> pipeline_state_;
+    std::unique_ptr<Dx12Buffer> vertex_buffer_;
     Microsoft::WRL::ComPtr<ID3D12Resource> render_targets_[frame_count];
     Microsoft::WRL::ComPtr<ID3D12CommandAllocator> command_allocators_[frame_count];
     std::uint64_t fence_values_[frame_count]{};

@@ -2,6 +2,7 @@
 
 #include "engine/core/log.h"
 
+#include <exception>
 #include <string>
 
 namespace metroplex::platform::windows {
@@ -67,7 +68,18 @@ LRESULT CALLBACK Win32Window::window_proc(HWND hwnd, UINT message, WPARAM wparam
         SetWindowLongPtrW(hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(window));
         window->hwnd_ = hwnd;
     }
-    return window ? window->handle_message(message, wparam, lparam) : DefWindowProcW(hwnd, message, wparam, lparam);
+    if (!window) return DefWindowProcW(hwnd, message, wparam, lparam);
+    try {
+        return window->handle_message(message, wparam, lparam);
+    } catch (const std::exception& error) {
+        core::log_format(core::LogLevel::Error, "Win32 window callback failed: {}", error.what());
+        PostMessageW(hwnd, WM_CLOSE, 0, 0);
+        return 0;
+    } catch (...) {
+        core::log(core::LogLevel::Error, "Win32 window callback failed with an unknown exception");
+        PostMessageW(hwnd, WM_CLOSE, 0, 0);
+        return 0;
+    }
 }
 
 LRESULT Win32Window::handle_message(UINT message, WPARAM wparam, LPARAM lparam) {
@@ -83,6 +95,12 @@ LRESULT Win32Window::handle_message(UINT message, WPARAM wparam, LPARAM lparam) 
     case WM_DESTROY:
         PostQuitMessage(0);
         return 0;
+    case WM_NCDESTROY: {
+        const HWND destroyed_window = hwnd_;
+        SetWindowLongPtrW(destroyed_window, GWLP_USERDATA, 0);
+        hwnd_ = nullptr;
+        return DefWindowProcW(destroyed_window, message, wparam, lparam);
+    }
     default:
         return DefWindowProcW(hwnd_, message, wparam, lparam);
     }

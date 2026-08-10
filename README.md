@@ -8,7 +8,7 @@ The repository currently contains:
 
 - CMake + Ninja Debug and Release presets.
 - C++20 core library with logging, profiling zones, job-system skeleton, chunk coordinates, and runtime asset I/O.
-- Win32 window and DirectX 12 clear/present loop with debug-layer support in Debug builds.
+- Win32 window and DirectX 12 triangle pipeline with debug-layer support in Debug builds.
 - Thin RHI interfaces which keep gameplay code independent of DirectX 12.
 - HLSL shader sources with optional DXC compilation.
 - `metroplex_tests`, `metroplex_benchmark`, and `metroplex_asset_compiler` executables.
@@ -49,7 +49,7 @@ Executables are placed in `build/dev/bin` or `build/release/bin`.
 build\dev\bin\metroplex.exe
 ```
 
-The app opens a Win32 window, initializes a DirectX 12 device and swapchain, clears the back buffer, presents, and exits cleanly when the window is closed. Press Escape to close it.
+The app opens a Win32 window, initializes a DirectX 12 device and swapchain, creates a small RHI-backed upload buffer and graphics pipeline, draws a colored triangle, and exits cleanly when the window is closed. Press Escape to close it.
 
 ## Tests
 

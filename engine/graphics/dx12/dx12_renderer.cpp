@@ -2,12 +2,84 @@
 
 #include "engine/core/log.h"
 
+#include <array>
+#include <cstring>
+#include <filesystem>
 #include <format>
+#include <fstream>
+#include <iterator>
+#include <limits>
 #include <stdexcept>
 #include <string_view>
+#include <vector>
 
 namespace metroplex::graphics::dx12 {
 using Microsoft::WRL::ComPtr;
+
+namespace {
+
+std::vector<std::byte> read_binary_file(const std::filesystem::path& path) {
+    std::ifstream stream(path, std::ios::binary | std::ios::ate);
+    if (!stream) throw std::runtime_error("failed to open shader: " + path.string());
+    const auto size = stream.tellg();
+    if (size <= 0) throw std::runtime_error("shader is empty: " + path.string());
+    stream.seekg(0);
+    std::vector<std::byte> bytes(static_cast<std::size_t>(size));
+    stream.read(reinterpret_cast<char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+    if (!stream) throw std::runtime_error("failed to read shader: " + path.string());
+    return bytes;
+}
+
+std::filesystem::path executable_directory() {
+    std::wstring path(MAX_PATH, L'\0');
+    const DWORD length = GetModuleFileNameW(nullptr, path.data(), static_cast<DWORD>(path.size()));
+    if (length == 0) throw std::runtime_error("GetModuleFileNameW failed");
+    path.resize(length);
+    return std::filesystem::path(path).parent_path();
+}
+
+struct Vertex {
+    float position[3];
+    float color[4];
+};
+
+} // namespace
+
+Dx12Buffer::Dx12Buffer(ID3D12Device* device, const rhi::BufferDesc& description, std::span<const std::byte> initial_data)
+    : size_bytes_(description.size_bytes) {
+    if (device == nullptr || size_bytes_ == 0) throw std::invalid_argument("DX12 buffer requires a device and non-zero size");
+    if (!description.cpu_visible && !initial_data.empty()) throw std::invalid_argument("initial data requires a CPU-visible upload buffer");
+    if (initial_data.size_bytes() > size_bytes_) throw std::invalid_argument("initial data exceeds buffer size");
+
+    D3D12_HEAP_PROPERTIES heap_properties{};
+    heap_properties.Type = description.cpu_visible ? D3D12_HEAP_TYPE_UPLOAD : D3D12_HEAP_TYPE_DEFAULT;
+    D3D12_RESOURCE_DESC resource_description{};
+    resource_description.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
+    resource_description.Width = size_bytes_;
+    resource_description.Height = 1;
+    resource_description.DepthOrArraySize = 1;
+    resource_description.MipLevels = 1;
+    resource_description.SampleDesc.Count = 1;
+    resource_description.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+    const auto initial_state = description.cpu_visible ? D3D12_RESOURCE_STATE_GENERIC_READ : D3D12_RESOURCE_STATE_COMMON;
+    Dx12Renderer::throw_if_failed(device->CreateCommittedResource(&heap_properties, D3D12_HEAP_FLAG_NONE, &resource_description, initial_state, nullptr, IID_PPV_ARGS(&resource_)), "CreateCommittedResource(buffer)");
+
+    if (!initial_data.empty()) {
+        void* mapped = nullptr;
+        D3D12_RANGE read_range{0, 0};
+        Dx12Renderer::throw_if_failed(resource_->Map(0, &read_range, &mapped), "Map(buffer)");
+        std::memcpy(mapped, initial_data.data(), initial_data.size_bytes());
+        resource_->Unmap(0, nullptr);
+    }
+}
+
+D3D12_VERTEX_BUFFER_VIEW Dx12Buffer::vertex_buffer_view(std::uint32_t stride_bytes) const noexcept {
+    D3D12_VERTEX_BUFFER_VIEW view{};
+    view.BufferLocation = resource_->GetGPUVirtualAddress();
+    view.SizeInBytes = static_cast<UINT>(size_bytes_);
+    view.StrideInBytes = stride_bytes;
+    return view;
+}
 
 Dx12Renderer::~Dx12Renderer() { shutdown(); }
 
@@ -24,6 +96,7 @@ void Dx12Renderer::initialize(HWND window, std::uint32_t width, std::uint32_t he
     create_device();
     create_swapchain(window, width, height);
     create_render_targets();
+    create_graphics_pipeline();
     initialized_ = true;
     core::log(core::LogLevel::Info, "DirectX 12 device, swapchain, render targets, and synchronization initialized");
 }
@@ -102,6 +175,64 @@ void Dx12Renderer::create_render_targets() {
     }
 }
 
+std::unique_ptr<rhi::Buffer> Dx12Renderer::create_buffer(const rhi::BufferDesc& description, std::span<const std::byte> initial_data) {
+    return std::make_unique<Dx12Buffer>(device_.Get(), description, initial_data);
+}
+
+void Dx12Renderer::create_graphics_pipeline() {
+    const auto shader_directory = executable_directory() / "shaders";
+    const auto vertex_shader = read_binary_file(shader_directory / "basic_vs.cso");
+    const auto pixel_shader = read_binary_file(shader_directory / "basic_ps.cso");
+
+    D3D12_ROOT_SIGNATURE_DESC root_description{};
+    root_description.Flags = D3D12_ROOT_SIGNATURE_FLAG_ALLOW_INPUT_ASSEMBLER_INPUT_LAYOUT;
+    ComPtr<ID3DBlob> serialized_root;
+    ComPtr<ID3DBlob> root_errors;
+    throw_if_failed(D3D12SerializeRootSignature(&root_description, D3D_ROOT_SIGNATURE_VERSION_1, &serialized_root, &root_errors), "D3D12SerializeRootSignature");
+    throw_if_failed(device_->CreateRootSignature(0, serialized_root->GetBufferPointer(), serialized_root->GetBufferSize(), IID_PPV_ARGS(&root_signature_)), "CreateRootSignature");
+
+    constexpr Vertex vertices[] = {
+        {{0.0f, 0.55f, 0.0f}, {1.0f, 0.25f, 0.2f, 1.0f}},
+        {{0.55f, -0.45f, 0.0f}, {0.2f, 1.0f, 0.35f, 1.0f}},
+        {{-0.55f, -0.45f, 0.0f}, {0.2f, 0.45f, 1.0f, 1.0f}}
+    };
+    const auto vertex_bytes = std::span<const std::byte>(reinterpret_cast<const std::byte*>(vertices), sizeof(vertices));
+    const rhi::BufferDesc buffer_description{sizeof(vertices), true};
+    auto buffer = create_buffer(buffer_description, vertex_bytes);
+    vertex_buffer_.reset(static_cast<Dx12Buffer*>(buffer.release()));
+
+    constexpr D3D12_INPUT_ELEMENT_DESC input_elements[] = {
+        {"POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 0, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0},
+        {"COLOR", 0, DXGI_FORMAT_R32G32B32A32_FLOAT, 0, 12, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0}
+    };
+    D3D12_GRAPHICS_PIPELINE_STATE_DESC pipeline_description{};
+    pipeline_description.InputLayout = {input_elements, static_cast<UINT>(std::size(input_elements))};
+    pipeline_description.pRootSignature = root_signature_.Get();
+    pipeline_description.VS = {vertex_shader.data(), vertex_shader.size()};
+    pipeline_description.PS = {pixel_shader.data(), pixel_shader.size()};
+    pipeline_description.RasterizerState.FillMode = D3D12_FILL_MODE_SOLID;
+    pipeline_description.RasterizerState.CullMode = D3D12_CULL_MODE_NONE;
+    pipeline_description.RasterizerState.FrontCounterClockwise = FALSE;
+    pipeline_description.RasterizerState.DepthBias = D3D12_DEFAULT_DEPTH_BIAS;
+    pipeline_description.RasterizerState.DepthBiasClamp = D3D12_DEFAULT_DEPTH_BIAS_CLAMP;
+    pipeline_description.RasterizerState.SlopeScaledDepthBias = D3D12_DEFAULT_SLOPE_SCALED_DEPTH_BIAS;
+    pipeline_description.RasterizerState.DepthClipEnable = TRUE;
+    pipeline_description.RasterizerState.MultisampleEnable = FALSE;
+    pipeline_description.RasterizerState.AntialiasedLineEnable = FALSE;
+    pipeline_description.RasterizerState.ForcedSampleCount = 0;
+    pipeline_description.RasterizerState.ConservativeRaster = D3D12_CONSERVATIVE_RASTERIZATION_MODE_OFF;
+    pipeline_description.BlendState.RenderTarget[0].RenderTargetWriteMask = D3D12_COLOR_WRITE_ENABLE_ALL;
+    pipeline_description.DepthStencilState.DepthEnable = FALSE;
+    pipeline_description.DepthStencilState.StencilEnable = FALSE;
+    pipeline_description.SampleMask = UINT_MAX;
+    pipeline_description.PrimitiveTopologyType = D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE;
+    pipeline_description.NumRenderTargets = 1;
+    pipeline_description.RTVFormats[0] = DXGI_FORMAT_R8G8B8A8_UNORM;
+    pipeline_description.SampleDesc.Count = 1;
+    throw_if_failed(device_->CreateGraphicsPipelineState(&pipeline_description, IID_PPV_ARGS(&pipeline_state_)), "CreateGraphicsPipelineState");
+    core::log(core::LogLevel::Info, "DirectX 12 graphics pipeline and triangle vertex buffer initialized");
+}
+
 void Dx12Renderer::release_render_targets() noexcept {
     for (auto& target : render_targets_) target.Reset();
 }
@@ -117,7 +248,7 @@ void Dx12Renderer::render_frame() {
     if (!initialized_ || extent_.width == 0 || extent_.height == 0) return;
     wait_for_frame(frame_index_);
     throw_if_failed(command_allocators_[frame_index_]->Reset(), "Reset command allocator");
-    throw_if_failed(command_list_->Reset(command_allocators_[frame_index_].Get(), nullptr), "Reset command list");
+    throw_if_failed(command_list_->Reset(command_allocators_[frame_index_].Get(), pipeline_state_.Get()), "Reset command list");
 
     D3D12_RESOURCE_BARRIER barrier_to_render{};
     barrier_to_render.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
@@ -131,6 +262,15 @@ void Dx12Renderer::render_frame() {
     constexpr float clear_color[] = {0.035f, 0.055f, 0.10f, 1.0f};
     command_list_->OMSetRenderTargets(1, &rtv, FALSE, nullptr);
     command_list_->ClearRenderTargetView(rtv, clear_color, 0, nullptr);
+    const D3D12_VIEWPORT viewport{0.0f, 0.0f, static_cast<float>(extent_.width), static_cast<float>(extent_.height), 0.0f, 1.0f};
+    const D3D12_RECT scissor{0, 0, static_cast<LONG>(extent_.width), static_cast<LONG>(extent_.height)};
+    command_list_->RSSetViewports(1, &viewport);
+    command_list_->RSSetScissorRects(1, &scissor);
+    command_list_->SetGraphicsRootSignature(root_signature_.Get());
+    command_list_->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+    const auto vertex_view = vertex_buffer_->vertex_buffer_view(sizeof(Vertex));
+    command_list_->IASetVertexBuffers(0, 1, &vertex_view);
+    command_list_->DrawInstanced(3, 1, 0, 0);
     D3D12_RESOURCE_BARRIER barrier_to_present{};
     barrier_to_present.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
     barrier_to_present.Transition.pResource = render_targets_[frame_index_].Get();
@@ -171,6 +311,9 @@ void Dx12Renderer::shutdown() noexcept {
     if (!initialized_ && !device_) return;
     try { wait_idle(); } catch (...) { core::log(core::LogLevel::Error, "DirectX 12 wait during shutdown failed"); }
     release_render_targets();
+    vertex_buffer_.reset();
+    pipeline_state_.Reset();
+    root_signature_.Reset();
     command_list_.Reset();
     for (auto& allocator : command_allocators_) allocator.Reset();
     if (fence_event_) { CloseHandle(fence_event_); fence_event_ = nullptr; }
