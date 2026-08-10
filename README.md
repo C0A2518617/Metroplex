@@ -69,9 +69,12 @@ build\dev\bin\metroplex_benchmark.exe population 10000000 --json --threads 12
 build\dev\bin\metroplex_benchmark.exe chunks 1024 --population 10000000 --json --threads 12
 build\dev\bin\metroplex_benchmark.exe chunk_lookup 65536 --json
 build\dev\bin\metroplex_benchmark.exe population_fidelity 10000000 --chunks 1024 --ticks 1000 --seed 12345 --json
+build\dev\bin\metroplex_benchmark.exe population_fidelity 10000000 --chunks 4096 --ticks 10000 --seed 12345 --warm-period 4 --cold-period 16 --json
 ```
 
 Supported workloads are `population`, `buildings`, `roads`, `chunks`, `economy`, `chunk_lookup`, and `population_fidelity`. Lookup output includes sequential/random/failed ns per lookup and an index checksum. Fidelity output includes All-Hot vs LOD timing, population/employment errors, records touched, state hashes, transition preservation, and memory.
+
+Fidelity supports `--warm-period`, `--cold-period`, and diagnostic `--disable-migration`, `--disable-employment`, and `--disable-income` options. Its JSON includes the long-run error curve and the reconciliation/conservation result.
 
 ## Asset compiler
 

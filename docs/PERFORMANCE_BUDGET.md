@@ -59,8 +59,19 @@ The population fidelity command uses the same seed for All-Hot reference and Hot
 
 | Scenario | LOD ms/tick | All-Hot reference ms/tick | Population distribution error | Employment error | Detailed records touched | Aggregate records touched |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| 10M / 1,024 / 1,000 ticks | 0.009621 | 0.245608 | 0.328560% | 0.316623% | 19,539,152 | 65,945 |
-| 10M / 4,096 / 1,000 ticks | 0.033625 | 0.309196 | 1.324920% | 1.320354% | 31,845,104 | 264,961 |
-| 10M / 4,096 / 10,000 ticks | 0.034422 | 0.319090 | 13.135660% | 6.286169% | 318,874,208 | 2,629,375 |
+| 10M / 1,024 / 1,000 ticks | 0.013327 | 0.271542 | 0.000000% | 0.159482% | 19,544,918 | 581,791 |
+| 10M / 4,096 / 1,000 ticks | 0.052779 | 0.345836 | 0.000000% | 0.664643% | 31,782,006 | 2,327,095 |
+| 10M / 4,096 / 10,000 ticks | 0.051573 | 0.355501 | 0.000000% | 2.015201% | 317,820,012 | 23,250,715 |
 
-These are measured prototype results, not targets. They show the central trade-off: aggregate LOD is substantially cheaper, while long-running approximation error must be bounded by simulation rules or reconciliation policy before shipping. The fidelity JSON also includes state hashes and `reconstruction_population_preserved`.
+Frequency sweep at 10M / 4,096 / 10,000 ticks (primary population error was 0.000000% for every row):
+
+| Warm / Cold period | LOD ms/tick | 1K employment error | 10K employment error | 10K income error |
+| --- | ---: | ---: | ---: | ---: |
+| 4 / 32 | 0.048411 | 0.664643% | 2.015201% | 5.515000% |
+| 8 / 64 | 0.048042 | 0.598457% | 2.029121% | 5.515755% |
+| 16 / 128 | 0.048345 | 0.619934% | 2.021271% | 5.516168% |
+| 32 / 256 | 0.049749 | 0.502896% | 2.019440% | 5.515910% |
+
+These are measured prototype results, not targets. The previous implementation reached 13.135660% population distribution error in the 10K scenario because it dropped cross-LOD migration. The corrected implementation preserves migration and uses conservation reconciliation; the measured primary population distribution error is now below the `<1%` prototype target. Employment and income remain approximate and are reported separately in the error curve. The fidelity JSON also includes state hashes and `reconstruction_population_preserved`.
+
+Long-run conservation checks on the same 10M / 4,096 configuration remained at `0.000000%` population distribution error: 25,000 ticks averaged 0.052011 ms/tick LOD and 0.346875 ms/tick reference; 50,000 ticks averaged 0.062487 ms/tick LOD and 0.375286 ms/tick reference. Employment and income error continue to grow, so the current `<1%` target is specifically the primary population distribution metric, not every category metric.

@@ -5,6 +5,7 @@
 #include "engine/world/chunk_world.h"
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cstdint>
 #include <format>
@@ -304,6 +305,8 @@ struct PopulationFidelityResult {
     std::uint32_t hot_chunks = 0;
     std::uint32_t warm_chunks = 0;
     std::uint32_t cold_chunks = 0;
+    std::uint32_t warm_period = 4;
+    std::uint32_t cold_period = 16;
     double average_tick_ms = 0.0;
     double reference_average_tick_ms = 0.0;
     double population_error_pct = 0.0;
@@ -316,6 +319,17 @@ struct PopulationFidelityResult {
     std::uint64_t reference_state_hash = 0;
     std::uint64_t moving_transitions = 0;
     bool reconstruction_population_preserved = true;
+    struct ErrorPoint {
+        std::uint32_t tick = 0;
+        double total_population_error_pct = 0.0;
+        double population_distribution_error_pct = 0.0;
+        double age_distribution_error_pct = 0.0;
+        double employment_distribution_error_pct = 0.0;
+        double income_distribution_error_pct = 0.0;
+    };
+    std::vector<ErrorPoint> error_curve;
+    metroplex::world::PopulationEventCounts reference_events{};
+    metroplex::world::PopulationEventCounts lod_events{};
     metroplex::world::MemoryBreakdown memory{};
 };
 
@@ -337,13 +351,65 @@ std::uint64_t distribution_error(const metroplex::world::ChunkWorld& actual, con
     return error;
 }
 
+template <typename Getter>
+std::uint64_t category_distribution_error(
+    const metroplex::world::ChunkWorld& actual,
+    const metroplex::world::ChunkWorld& reference,
+    Getter getter) {
+    std::uint64_t error = 0;
+    for (std::size_t index = 0; index < actual.chunks().size(); ++index) {
+        const auto left = getter(actual.chunks()[index].aggregate());
+        const auto right = getter(reference.chunks()[index].aggregate());
+        error += left > right ? left - right : right - left;
+    }
+    return error;
+}
+
+PopulationFidelityResult::ErrorPoint make_error_point(
+    std::uint32_t tick,
+    const metroplex::world::ChunkWorld& actual,
+    const metroplex::world::ChunkWorld& reference) {
+    const auto actual_population = actual.total_population();
+    const auto reference_population = reference.total_population();
+    std::uint64_t reference_employed = 0;
+    std::uint64_t age_error = 0;
+    std::uint64_t income_error = 0;
+    for (std::size_t index = 0; index < actual.chunks().size(); ++index) {
+        const auto& left = actual.chunks()[index].aggregate();
+        const auto& right = reference.chunks()[index].aggregate();
+        reference_employed += right.employed;
+        const auto add_difference = [](std::uint64_t a, std::uint64_t b) { return a > b ? a - b : b - a; };
+        age_error += add_difference(left.child_population, right.child_population) +
+            add_difference(left.working_age_population, right.working_age_population) +
+            add_difference(left.senior_population, right.senior_population);
+        income_error += add_difference(left.low_income, right.low_income) +
+            add_difference(left.middle_income, right.middle_income) +
+            add_difference(left.high_income, right.high_income);
+    }
+    const auto population_denominator = std::max<std::uint64_t>(1, reference_population);
+    return {
+        tick,
+        relative_error(actual_population, reference_population),
+        static_cast<double>(distribution_error(actual, reference)) / static_cast<double>(population_denominator) * 100.0,
+        static_cast<double>(age_error) / static_cast<double>(population_denominator) * 100.0,
+        static_cast<double>(category_distribution_error(actual, reference, [](const auto& aggregate) { return aggregate.employed; })) /
+            static_cast<double>(std::max<std::uint64_t>(1, reference_employed)) * 100.0,
+        static_cast<double>(income_error) / static_cast<double>(population_denominator) * 100.0,
+    };
+}
+
 PopulationFidelityResult run_population_fidelity(
     std::uint64_t population,
     std::uint32_t chunk_count,
     std::uint32_t ticks,
     std::uint64_t seed,
     std::uint32_t hot_count,
-    std::uint32_t warm_count) {
+    std::uint32_t warm_count,
+    std::uint32_t warm_period,
+    std::uint32_t cold_period,
+    bool enable_migration,
+    bool enable_employment,
+    bool enable_income) {
     if (population > 100'000'000ULL) throw std::runtime_error("population is capped at 100,000,000 for a safe local run");
     if (chunk_count == 0 || ticks == 0) throw std::invalid_argument("population fidelity requires positive chunks and ticks");
     metroplex::world::ChunkWorld reference({population, chunk_count, seed});
@@ -361,9 +427,12 @@ PopulationFidelityResult run_population_fidelity(
     std::uint64_t aggregates = 0;
     std::uint64_t moving_transitions = 0;
     bool reconstruction_preserved = true;
+    std::vector<PopulationFidelityResult::ErrorPoint> error_curve;
+    const std::array<std::uint32_t, 7> curve_ticks{0, 100, 500, 1'000, 2'000, 5'000, 10'000};
+    error_curve.push_back(make_error_point(0, lod, reference));
     for (std::uint32_t tick = 0; tick < ticks; ++tick) {
         auto begin = std::chrono::steady_clock::now();
-        detailed += reference.simulate_reference_tick(tick);
+        detailed += reference.simulate_reference_tick(tick, enable_migration, enable_employment, enable_income);
         reference_ms += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - begin).count();
 
         if (tick != 0 && tick % 64U == 0U) {
@@ -378,7 +447,7 @@ PopulationFidelityResult run_population_fidelity(
             }
         }
         begin = std::chrono::steady_clock::now();
-        aggregates += lod.simulate_approximate_tick(tick);
+        aggregates += lod.simulate_approximate_tick(tick, warm_period, cold_period, enable_migration, enable_employment, enable_income);
         for (const auto& chunk : lod.chunks()) {
             if (chunk.state() == metroplex::world::ChunkState::Hot) detailed += chunk.detail().size();
         }
@@ -386,6 +455,10 @@ PopulationFidelityResult run_population_fidelity(
         if (!reference.validate_invariants() || !lod.validate_invariants() || reference.total_population() != population || lod.total_population() != population) {
             reconstruction_preserved = false;
             throw std::runtime_error("population fidelity invariant failed");
+        }
+        const auto completed_tick = tick + 1U;
+        if (std::find(curve_ticks.begin(), curve_ticks.end(), completed_tick) != curve_ticks.end()) {
+            error_curve.push_back(make_error_point(completed_tick, lod, reference));
         }
     }
 
@@ -406,29 +479,45 @@ PopulationFidelityResult run_population_fidelity(
         lod_income += lod_aggregate.low_income + lod_aggregate.middle_income * 2ULL + lod_aggregate.high_income * 3ULL;
     }
     const auto memory = lod.memory_breakdown();
-    return {
-        population, chunk_count, ticks, bounded_hot, bounded_warm, chunk_count - bounded_hot - bounded_warm,
+    PopulationFidelityResult result{
+        population, chunk_count, ticks, bounded_hot, bounded_warm, chunk_count - bounded_hot - bounded_warm, warm_period, cold_period,
         lod_ms / ticks, reference_ms / ticks,
         static_cast<double>(distribution_error(lod, reference)) / static_cast<double>(population) * 100.0,
         relative_error(lod_employed, reference_employed),
         relative_error(lod_households, reference_households),
         relative_error(lod_income, reference_income),
-        detailed, aggregates, lod.state_hash(), reference.state_hash(), moving_transitions, reconstruction_preserved, memory,
+        detailed, aggregates, lod.state_hash(), reference.state_hash(), moving_transitions, reconstruction_preserved, std::move(error_curve),
+        reference.event_counts(), lod.event_counts(), memory,
     };
+    return result;
 }
 
 void print_population_fidelity(const PopulationFidelityResult& result, bool json) {
     if (json) {
         std::cout << std::format(
-            "{{\"workload\":\"population_fidelity\",\"population\":{},\"chunks\":{},\"ticks\":{},\"hot_chunks\":{},\"warm_chunks\":{},\"cold_chunks\":{},\"average_tick_ms\":{:.6f},\"reference_average_tick_ms\":{:.6f},\"population_error_pct\":{:.6f},\"employment_error_pct\":{:.6f},\"households_error_pct\":{:.6f},\"income_error_pct\":{:.6f},\"detailed_records_touched\":{},\"aggregate_records_touched\":{},\"state_hash\":\"{:016x}\",\"reference_state_hash\":\"{:016x}\",\"moving_transitions\":{},\"reconstruction_population_preserved\":{},\"chunk_index_bytes\":{},\"aggregate_bytes\":{},\"working_set_bytes\":{}}}\n",
-            result.population, result.chunks, result.ticks, result.hot_chunks, result.warm_chunks, result.cold_chunks,
+            "{{\"workload\":\"population_fidelity\",\"population\":{},\"chunks\":{},\"ticks\":{},\"hot_chunks\":{},\"warm_chunks\":{},\"cold_chunks\":{},\"warm_period\":{},\"cold_period\":{},\"average_tick_ms\":{:.6f},\"reference_average_tick_ms\":{:.6f},\"population_error_pct\":{:.6f},\"employment_error_pct\":{:.6f},\"households_error_pct\":{:.6f},\"income_error_pct\":{:.6f},\"detailed_records_touched\":{},\"aggregate_records_touched\":{},\"state_hash\":\"{:016x}\",\"reference_state_hash\":\"{:016x}\",\"moving_transitions\":{},\"reconstruction_population_preserved\":{},\"chunk_index_bytes\":{},\"aggregate_bytes\":{},\"working_set_bytes\":{},\"event_attribution\":{{\"aging\":{{\"reference\":{},\"lod\":{},\"absolute_difference\":{},\"relative_difference_pct\":{:.6f}}},\"employment\":{{\"reference\":{},\"lod\":{},\"absolute_difference\":{},\"relative_difference_pct\":{:.6f}}},\"income\":{{\"reference\":{},\"lod\":{},\"absolute_difference\":{},\"relative_difference_pct\":{:.6f}}},\"migration\":{{\"reference\":{},\"lod\":{},\"absolute_difference\":{},\"relative_difference_pct\":{:.6f}}}}},\"error_curve\":[",
+            result.population, result.chunks, result.ticks, result.hot_chunks, result.warm_chunks, result.cold_chunks, result.warm_period, result.cold_period,
             result.average_tick_ms, result.reference_average_tick_ms, result.population_error_pct, result.employment_error_pct,
             result.households_error_pct, result.income_error_pct, result.detailed_records_touched, result.aggregate_records_touched,
             result.state_hash, result.reference_state_hash, result.moving_transitions, result.reconstruction_population_preserved,
-            result.memory.chunk_index_bytes, result.memory.population_aggregate_bytes, result.memory.working_set_bytes);
+            result.memory.chunk_index_bytes, result.memory.population_aggregate_bytes, result.memory.working_set_bytes,
+            result.reference_events.aging, result.lod_events.aging, result.lod_events.aging > result.reference_events.aging ? result.lod_events.aging - result.reference_events.aging : result.reference_events.aging - result.lod_events.aging, relative_error(result.lod_events.aging, result.reference_events.aging),
+            result.reference_events.employment, result.lod_events.employment, result.lod_events.employment > result.reference_events.employment ? result.lod_events.employment - result.reference_events.employment : result.reference_events.employment - result.lod_events.employment, relative_error(result.lod_events.employment, result.reference_events.employment),
+            result.reference_events.income, result.lod_events.income, result.lod_events.income > result.reference_events.income ? result.lod_events.income - result.reference_events.income : result.reference_events.income - result.lod_events.income, relative_error(result.lod_events.income, result.reference_events.income),
+            result.reference_events.migration, result.lod_events.migration, result.lod_events.migration > result.reference_events.migration ? result.lod_events.migration - result.reference_events.migration : result.reference_events.migration - result.lod_events.migration, relative_error(result.lod_events.migration, result.reference_events.migration));
+        for (std::size_t index = 0; index < result.error_curve.size(); ++index) {
+            const auto& point = result.error_curve[index];
+            if (index != 0) std::cout << ',';
+            std::cout << std::format(
+                "{{\"tick\":{},\"total_population_error_pct\":{:.6f},\"population_distribution_error_pct\":{:.6f},\"age_distribution_error_pct\":{:.6f},\"employment_distribution_error_pct\":{:.6f},\"income_distribution_error_pct\":{:.6f}}}",
+                point.tick, point.total_population_error_pct, point.population_distribution_error_pct,
+                point.age_distribution_error_pct, point.employment_distribution_error_pct, point.income_distribution_error_pct);
+        }
+        std::cout << "]}\n";
     } else {
         std::cout << "workload: population_fidelity\n"
                   << "population: " << result.population << " chunks: " << result.chunks << " ticks: " << result.ticks << '\n'
+                  << "Warm period: " << result.warm_period << " Cold period: " << result.cold_period << '\n'
                   << "All-Hot reference ms/tick: " << result.reference_average_tick_ms << '\n'
                   << "LOD ms/tick: " << result.average_tick_ms << '\n'
                   << "population distribution error: " << result.population_error_pct << "%\n"
@@ -437,9 +526,19 @@ void print_population_fidelity(const PopulationFidelityResult& result, bool json
                   << "income error: " << result.income_error_pct << "%\n"
                   << "detailed records touched: " << result.detailed_records_touched << '\n'
                   << "aggregate records touched: " << result.aggregate_records_touched << '\n'
+                  << "events (reference/lod): aging " << result.reference_events.aging << '/' << result.lod_events.aging
+                  << ", employment " << result.reference_events.employment << '/' << result.lod_events.employment
+                  << ", income " << result.reference_events.income << '/' << result.lod_events.income
+                  << ", migration " << result.reference_events.migration << '/' << result.lod_events.migration << '\n'
                   << std::format("state hash: {:016x}\nreference state hash: {:016x}\n", result.state_hash, result.reference_state_hash)
                   << "moving transitions: " << result.moving_transitions << '\n'
-                  << "reconstruction population preserved: " << (result.reconstruction_population_preserved ? "yes" : "no") << '\n';
+                  << "reconstruction population preserved: " << (result.reconstruction_population_preserved ? "yes" : "no") << '\n'
+                  << "error curve:\n";
+        for (const auto& point : result.error_curve) {
+            std::cout << "  tick " << point.tick << ": population " << point.population_distribution_error_pct
+                      << "% age " << point.age_distribution_error_pct << "% employment "
+                      << point.employment_distribution_error_pct << "% income " << point.income_distribution_error_pct << "%\n";
+        }
     }
 }
 
@@ -448,7 +547,8 @@ void print_population_fidelity(const PopulationFidelityResult& result, bool json
 int main(int argc, char** argv) {
     if (argc < 3) {
         std::cout << "Usage: metroplex_benchmark <population|buildings|roads|chunks|economy|chunk_lookup|population_fidelity> <count> [--json] [--threads N]\n"
-                     "       metroplex_benchmark chunks 1024 --population 10000000 [--ticks N] [--hot N] [--warm N]\n";
+                     "       metroplex_benchmark chunks 1024 --population 10000000 [--ticks N] [--hot N] [--warm N]\n"
+                     "       metroplex_benchmark population_fidelity 10000000 --chunks 4096 --ticks 10000 --warm-period 4 --cold-period 16 [--disable-migration|--disable-employment|--disable-income]\n";
         return 2;
     }
     try {
@@ -461,6 +561,11 @@ int main(int argc, char** argv) {
         std::uint32_t fidelity_chunks = 1024;
         std::uint64_t seed = 12345;
         std::uint32_t ticks = 16;
+        std::uint32_t warm_period = 4;
+        std::uint32_t cold_period = 16;
+        bool enable_migration = true;
+        bool enable_employment = true;
+        bool enable_income = true;
         std::uint32_t hot_count = count <= 1024 ? 1U : 9U;
         std::uint32_t warm_count = count <= 1024 ? 8U : 40U;
         for (int i = 3; i < argc; ++i) {
@@ -472,6 +577,11 @@ int main(int argc, char** argv) {
             else if (std::string(argv[i]) == "--warm" && i + 1 < argc) warm_count = std::stoul(argv[++i]);
             else if (std::string(argv[i]) == "--chunks" && i + 1 < argc) fidelity_chunks = std::stoul(argv[++i]);
             else if (std::string(argv[i]) == "--seed" && i + 1 < argc) seed = std::stoull(argv[++i]);
+            else if (std::string(argv[i]) == "--warm-period" && i + 1 < argc) warm_period = std::stoul(argv[++i]);
+            else if (std::string(argv[i]) == "--cold-period" && i + 1 < argc) cold_period = std::stoul(argv[++i]);
+            else if (std::string(argv[i]) == "--disable-migration") enable_migration = false;
+            else if (std::string(argv[i]) == "--disable-employment") enable_employment = false;
+            else if (std::string(argv[i]) == "--disable-income") enable_income = false;
             else throw std::runtime_error(std::string("unknown option: ") + argv[i]);
         }
         const std::string workload = argv[1];
@@ -482,7 +592,8 @@ int main(int argc, char** argv) {
         } else if (workload == "population_fidelity") {
             const auto fidelity_hot = fidelity_chunks <= 1024U ? 1U : 9U;
             const auto fidelity_warm = fidelity_chunks <= 1024U ? 8U : 40U;
-            print_population_fidelity(run_population_fidelity(count, fidelity_chunks, ticks, seed, fidelity_hot, fidelity_warm), json);
+            print_population_fidelity(run_population_fidelity(count, fidelity_chunks, ticks, seed, fidelity_hot, fidelity_warm,
+                warm_period, cold_period, enable_migration, enable_employment, enable_income), json);
         } else if (workload == "chunks") {
             print_chunk_result(run_chunk_benchmark(static_cast<std::uint32_t>(count), population, hot_count, warm_count, ticks, threads), json);
         } else {

@@ -44,6 +44,8 @@ struct PopulationAggregate {
     std::uint64_t middle_income = 0;
     std::uint64_t high_income = 0;
     std::uint64_t generation = 0;
+
+    auto operator<=>(const PopulationAggregate&) const = default;
 };
 
 struct WorldConfig {
@@ -59,6 +61,13 @@ struct MemoryBreakdown {
     std::uint64_t chunk_index_bytes = 0;
     std::uint64_t world_manager_bytes = 0;
     std::uint64_t working_set_bytes = 0;
+};
+
+struct PopulationEventCounts {
+    std::uint64_t aging = 0;
+    std::uint64_t employment = 0;
+    std::uint64_t income = 0;
+    std::uint64_t migration = 0;
 };
 
 class Chunk {
@@ -87,7 +96,12 @@ private:
     void remove_record_from_aggregate(const PopulationRecord& record) noexcept;
     void add_record_to_aggregate(const PopulationRecord& record) noexcept;
     void apply_record_change(const PopulationRecord& before, const PopulationRecord& after) noexcept;
-    void update_approximate_aggregate(std::uint64_t tick, std::uint64_t seed) noexcept;
+    void reconcile_aggregate() noexcept;
+    void update_approximate_aggregate(
+        std::uint64_t tick,
+        std::uint64_t seed,
+        bool enable_employment,
+        bool enable_income) noexcept;
     ChunkCoord coord_{};
     ChunkState state_ = ChunkState::Cold;
     bool resident_ = true;
@@ -114,8 +128,19 @@ public:
     [[nodiscard]] bool validate_invariants() const noexcept;
     [[nodiscard]] std::uint64_t state_hash() const noexcept;
     [[nodiscard]] std::uint64_t population_distribution_hash() const noexcept;
-    [[nodiscard]] std::uint64_t simulate_reference_tick(std::uint64_t tick);
-    [[nodiscard]] std::uint64_t simulate_approximate_tick(std::uint64_t tick);
+    [[nodiscard]] PopulationEventCounts event_counts() const noexcept { return event_counts_; }
+    [[nodiscard]] std::uint64_t simulate_reference_tick(
+        std::uint64_t tick,
+        bool enable_migration = true,
+        bool enable_employment = true,
+        bool enable_income = true);
+    [[nodiscard]] std::uint64_t simulate_approximate_tick(
+        std::uint64_t tick,
+        std::uint32_t warm_period = 4,
+        std::uint32_t cold_period = 16,
+        bool enable_migration = true,
+        bool enable_employment = true,
+        bool enable_income = true);
     [[nodiscard]] std::uint64_t transition_count() const noexcept { return transition_count_; }
     [[nodiscard]] MemoryBreakdown memory_breakdown() const noexcept;
 
@@ -125,6 +150,7 @@ private:
     using ChunkIndex = std::uint32_t;
     std::unordered_map<ChunkCoord, ChunkIndex, ChunkCoordHash> index_;
     std::uint64_t transition_count_ = 0;
+    PopulationEventCounts event_counts_{};
 };
 
 } // namespace metroplex::world

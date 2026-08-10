@@ -78,6 +78,7 @@ void chunk_world_tests() {
     CHECK(world.chunks()[0].aggregate().employed == original_aggregate.employed);
     CHECK(world.set_state(coord, ChunkState::Hot));
     CHECK(std::vector<metroplex::world::PopulationRecord>(world.chunks()[0].detail().begin(), world.chunks()[0].detail().end()) == original_detail);
+    CHECK(world.chunks()[0].aggregate() == original_aggregate);
 
     ChunkWorld same_world(config);
     CHECK(same_world.set_state(coord, ChunkState::Hot));
@@ -130,6 +131,16 @@ void population_fidelity_tests() {
     CHECK(lod_a.state_hash() == lod_b.state_hash());
     CHECK(lod_a.total_population() == 20'000);
     CHECK(lod_a.validate_invariants());
+
+    metroplex::world::ChunkWorld cross_lod({8'000, 3, 0xBEEF});
+    CHECK(cross_lod.set_state(cross_lod.chunks()[0].coord(), metroplex::world::ChunkState::Hot));
+    const auto before_cross_lod = cross_lod.total_population();
+    for (std::uint64_t tick = 0; tick < 64; ++tick) {
+        const auto aggregate_records = cross_lod.simulate_approximate_tick(tick);
+        (void)aggregate_records;
+        CHECK(cross_lod.validate_invariants());
+    }
+    CHECK(cross_lod.total_population() == before_cross_lod);
 }
 
 void population_lod_tests() {

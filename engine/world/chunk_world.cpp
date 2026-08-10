@@ -1,5 +1,6 @@
 #include "engine/world/chunk_world.h"
 
+#include <algorithm>
 #include <limits>
 #include <stdexcept>
 
@@ -34,39 +35,6 @@ PopulationAggregate make_aggregate(std::uint64_t population) noexcept {
     return aggregate;
 }
 
-void remove_one(PopulationAggregate& aggregate) noexcept {
-    if (aggregate.population == 0) return;
-    --aggregate.population;
-    if (aggregate.child_population > 0) --aggregate.child_population;
-    else if (aggregate.working_age_population > 0) {
-        --aggregate.working_age_population;
-        if (aggregate.employed > 0) --aggregate.employed;
-        else if (aggregate.unemployed > 0) --aggregate.unemployed;
-    } else if (aggregate.senior_population > 0) {
-        --aggregate.senior_population;
-    }
-    if (aggregate.low_income > 0) --aggregate.low_income;
-    else if (aggregate.middle_income > 0) --aggregate.middle_income;
-    else if (aggregate.high_income > 0) --aggregate.high_income;
-    aggregate.households = (aggregate.population + 2ULL) / 3ULL;
-}
-
-void add_one(PopulationAggregate& aggregate, std::uint64_t seed) noexcept {
-    ++aggregate.population;
-    const auto bucket = splitmix64(seed) % 100ULL;
-    if (bucket < 20ULL) ++aggregate.child_population;
-    else if (bucket < 85ULL) ++aggregate.working_age_population;
-    else ++aggregate.senior_population;
-    if (bucket < 50ULL) ++aggregate.low_income;
-    else if (bucket < 85ULL) ++aggregate.middle_income;
-    else ++aggregate.high_income;
-    if (bucket >= 20ULL && bucket < 85ULL) {
-        if (bucket % 3ULL == 0) ++aggregate.employed;
-        else ++aggregate.unemployed;
-    }
-    aggregate.households = (aggregate.population + 2ULL) / 3ULL;
-}
-
 void add_record(PopulationAggregate& aggregate, const PopulationRecord& record) noexcept {
     ++aggregate.population;
     if (record.age_band == 0U) ++aggregate.child_population;
@@ -98,10 +66,36 @@ void remove_record(PopulationAggregate& aggregate, const PopulationRecord& recor
     aggregate.households = (aggregate.population + 2ULL) / 3ULL;
 }
 
-bool should_update(ChunkState state, std::uint64_t tick) noexcept {
-    if (state == ChunkState::Hot) return true;
-    if (state == ChunkState::Warm) return tick % 4ULL == 0;
-    return tick % 16ULL == 0;
+PopulationRecord take_aggregate_record(PopulationAggregate& aggregate, std::uint64_t seed) noexcept {
+    PopulationRecord record{};
+    record.id = splitmix64(seed);
+    if (aggregate.child_population > 0) {
+        record.age_band = 0;
+        --aggregate.child_population;
+    } else if (aggregate.working_age_population > 0) {
+        record.age_band = 1;
+        --aggregate.working_age_population;
+        record.employed = aggregate.employed > 0;
+        if (record.employed) --aggregate.employed;
+        else if (aggregate.unemployed > 0) --aggregate.unemployed;
+    } else {
+        record.age_band = 2;
+        if (aggregate.senior_population > 0) --aggregate.senior_population;
+    }
+    record.working_age = record.age_band == 1U;
+    if (aggregate.low_income > 0) {
+        record.income_band = 0;
+        --aggregate.low_income;
+    } else if (aggregate.middle_income > 0) {
+        record.income_band = 1;
+        --aggregate.middle_income;
+    } else {
+        record.income_band = 2;
+        if (aggregate.high_income > 0) --aggregate.high_income;
+    }
+    if (aggregate.population > 0) --aggregate.population;
+    aggregate.households = (aggregate.population + 2ULL) / 3ULL;
+    return record;
 }
 
 } // namespace
@@ -187,16 +181,38 @@ void Chunk::apply_record_change(const PopulationRecord& before, const Population
     add_record_to_aggregate(after);
 }
 
-void Chunk::update_approximate_aggregate(std::uint64_t tick, std::uint64_t seed) noexcept {
+void Chunk::reconcile_aggregate() noexcept {
+    if (!detail_.empty()) {
+        rebuild_aggregate();
+        return;
+    }
+    const auto age_total = aggregate_.child_population + aggregate_.working_age_population + aggregate_.senior_population;
+    if (age_total < aggregate_.population) aggregate_.senior_population += aggregate_.population - age_total;
+    else if (age_total > aggregate_.population) {
+        const auto excess = age_total - aggregate_.population;
+        aggregate_.senior_population = aggregate_.senior_population > excess ? aggregate_.senior_population - excess : 0;
+    }
+    const auto income_total = aggregate_.low_income + aggregate_.middle_income + aggregate_.high_income;
+    if (income_total < aggregate_.population) aggregate_.high_income += aggregate_.population - income_total;
+    else if (income_total > aggregate_.population) {
+        const auto excess = income_total - aggregate_.population;
+        aggregate_.high_income = aggregate_.high_income > excess ? aggregate_.high_income - excess : 0;
+    }
+    aggregate_.employed = std::min(aggregate_.employed, aggregate_.working_age_population);
+    aggregate_.unemployed = aggregate_.working_age_population - aggregate_.employed;
+    aggregate_.households = (aggregate_.population + 2ULL) / 3ULL;
+}
+
+void Chunk::update_approximate_aggregate(std::uint64_t tick, std::uint64_t seed, bool enable_employment, bool enable_income) noexcept {
     aggregate_.generation = tick;
     const auto phase = splitmix64(seed ^ population_id(seed, coord_, tick)) % 9ULL;
     const auto rate = 56ULL + phase;
-    aggregate_.employed = aggregate_.working_age_population * rate / 100ULL;
+    if (enable_employment) aggregate_.employed = aggregate_.working_age_population * rate / 100ULL;
     aggregate_.unemployed = aggregate_.working_age_population - aggregate_.employed;
-    if (phase == 0ULL && aggregate_.middle_income > 0) {
+    if (enable_income && phase == 0ULL && aggregate_.middle_income > 0) {
         --aggregate_.middle_income;
         ++aggregate_.high_income;
-    } else if (phase == 1ULL && aggregate_.high_income > 0) {
+    } else if (enable_income && phase == 1ULL && aggregate_.high_income > 0) {
         --aggregate_.high_income;
         ++aggregate_.middle_income;
     }
@@ -337,7 +353,7 @@ std::uint64_t ChunkWorld::population_distribution_hash() const noexcept {
     return hash;
 }
 
-std::uint64_t ChunkWorld::simulate_reference_tick(std::uint64_t tick) {
+std::uint64_t ChunkWorld::simulate_reference_tick(std::uint64_t tick, bool enable_migration, bool enable_employment, bool enable_income) {
     std::uint64_t detailed_records = 0;
     for (auto& chunk : chunks_) {
         if (!chunk.resident_) chunk.resident_ = true;
@@ -351,20 +367,24 @@ std::uint64_t ChunkWorld::simulate_reference_tick(std::uint64_t tick) {
                 if (record.age_band < 2U) ++record.age_band;
                 record.working_age = record.age_band == 1U;
             }
-            if (record.working_age) {
+            if (enable_employment && record.working_age) {
                 record.employed = splitmix64(record.id ^ config_.seed ^ tick) % 100ULL < 58ULL + (tick % 5ULL);
-            } else {
+            } else if (record.age_band != 1U) {
                 record.employed = false;
             }
-            if (splitmix64(record.id ^ (tick / 16ULL)) % 100ULL < 2ULL) {
+            if (enable_income && splitmix64(record.id ^ (tick / 16ULL)) % 100ULL < 2ULL) {
                 record.income_band = static_cast<std::uint8_t>((record.income_band + 1U) % 3U);
             }
             record.aggregate_generation = static_cast<std::uint32_t>(tick);
+            event_counts_.aging += before.age_band != record.age_band ? 1ULL : 0ULL;
+            event_counts_.employment += before.employed != record.employed ? 1ULL : 0ULL;
+            event_counts_.income += before.income_band != record.income_band ? 1ULL : 0ULL;
             chunk.apply_record_change(before, record);
             ++detailed_records;
         }
     }
 
+    if (!enable_migration) return detailed_records;
     for (std::size_t index = 0; index < chunks_.size(); ++index) {
         auto& source = chunks_[index];
         const auto destination_index = (index + 1U) % chunks_.size();
@@ -376,47 +396,73 @@ std::uint64_t ChunkWorld::simulate_reference_tick(std::uint64_t tick) {
         destination.detail_.push_back(record);
         source.remove_record_from_aggregate(record);
         destination.add_record_to_aggregate(record);
+        ++event_counts_.migration;
     }
     return detailed_records;
 }
 
-std::uint64_t ChunkWorld::simulate_approximate_tick(std::uint64_t tick) {
+std::uint64_t ChunkWorld::simulate_approximate_tick(std::uint64_t tick, std::uint32_t warm_period, std::uint32_t cold_period, bool enable_migration, bool enable_employment, bool enable_income) {
+    warm_period = std::max(1U, warm_period);
+    cold_period = std::max(warm_period, cold_period);
     std::uint64_t aggregate_records = 0;
     for (auto& chunk : chunks_) {
-        if (!should_update(chunk.state_, tick)) continue;
+        const auto due = chunk.state_ == ChunkState::Hot ||
+            (chunk.state_ == ChunkState::Warm && tick % warm_period == 0) ||
+            (chunk.state_ == ChunkState::Cold && tick % cold_period == 0);
+        if (!due) continue;
         if (chunk.state_ == ChunkState::Hot && chunk.resident_) {
             chunk.update_hot(tick, config_.seed);
             const auto start = static_cast<std::size_t>(tick % 1024ULL);
             for (std::size_t index = start; index < chunk.detail_.size(); index += 1024U) {
                 auto& record = chunk.detail_[index];
                 const auto before = record;
-                if (record.working_age) record.employed = splitmix64(record.id ^ tick ^ config_.seed) % 100ULL < 60ULL;
+                if (enable_employment && record.working_age) record.employed = splitmix64(record.id ^ tick ^ config_.seed) % 100ULL < 60ULL;
+                event_counts_.employment += before.employed != record.employed ? 1ULL : 0ULL;
                 chunk.apply_record_change(before, record);
             }
         } else {
-            chunk.update_approximate_aggregate(tick, config_.seed);
+            const auto before = chunk.aggregate_;
+            chunk.update_approximate_aggregate(tick, config_.seed, enable_employment, enable_income);
+            const auto difference = [](std::uint64_t left, std::uint64_t right) { return left > right ? left - right : right - left; };
+            event_counts_.employment += difference(before.employed, chunk.aggregate_.employed);
+            event_counts_.income += (difference(before.low_income, chunk.aggregate_.low_income) +
+                difference(before.middle_income, chunk.aggregate_.middle_income) +
+                difference(before.high_income, chunk.aggregate_.high_income)) / 2ULL;
             ++aggregate_records;
         }
     }
 
+    if (!enable_migration) return aggregate_records;
     for (std::size_t index = 0; index < chunks_.size(); ++index) {
         auto& source = chunks_[index];
         auto& destination = chunks_[(index + 1U) % chunks_.size()];
-        if (!should_update(source.state_, tick) || !should_update(destination.state_, tick) || ((tick + index + config_.seed) % 4ULL) != 0ULL) continue;
-        if (source.detail_.empty() != destination.detail_.empty()) continue;
+        // Migration is an aggregate transition in its own right. The previous
+        // implementation skipped transfers whenever either endpoint was not due
+        // for a demographic update, which caused long-run distribution drift.
+        if (((tick + index + config_.seed) % 4ULL) != 0ULL) continue;
         if (source.detail_.empty()) {
             if (source.aggregate_.population <= 1) continue;
-            remove_one(source.aggregate_);
-            add_one(destination.aggregate_, config_.seed ^ tick ^ index);
+            auto record = take_aggregate_record(source.aggregate_, config_.seed ^ tick ^ index);
+            record.home_chunk = destination.coord_;
+            if (!destination.detail_.empty()) destination.detail_.push_back(record);
+            destination.add_record_to_aggregate(record);
+            ++event_counts_.migration;
+            aggregate_records += 2;
         } else {
             if (source.detail_.size() <= 1) continue;
             auto record = source.detail_.back();
             source.detail_.pop_back();
             record.home_chunk = destination.coord_;
-            destination.detail_.push_back(record);
             source.remove_record_from_aggregate(record);
+            if (!destination.detail_.empty()) destination.detail_.push_back(record);
             destination.add_record_to_aggregate(record);
+            ++event_counts_.migration;
+            ++aggregate_records;
         }
+    }
+    if (tick % 256ULL == 0ULL) {
+        for (auto& chunk : chunks_) chunk.reconcile_aggregate();
+        aggregate_records += chunks_.size();
     }
     return aggregate_records;
 }
