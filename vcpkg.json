@@ -1,0 +1,6 @@
+{
+  "name": "metroplex",
+  "version-string": "0.1.0",
+  "description": "Small, dependency-light simulation engine foundation",
+  "dependencies": []
+}

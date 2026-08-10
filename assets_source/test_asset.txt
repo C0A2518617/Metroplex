@@ -1,0 +1,1 @@
+Metroplex runtime asset compiler smoke-test payload.

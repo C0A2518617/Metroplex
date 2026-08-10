@@ -1,0 +1,91 @@
+# Metroplex
+
+Metroplex is a small, dependency-light C++20 game-engine foundation for a large-region city simulation. The first vertical slice targets Windows 11, MSVC, Ninja, and DirectX 12. The code is intentionally modest: it provides a clean seam for future backends and simulation growth without prematurely building an editor, networking layer, scripting language, or custom ECS.
+
+## Current stage
+
+The repository currently contains:
+
+- CMake + Ninja Debug and Release presets.
+- C++20 core library with logging, profiling zones, job-system skeleton, chunk coordinates, and runtime asset I/O.
+- Win32 window and DirectX 12 clear/present loop with debug-layer support in Debug builds.
+- Thin RHI interfaces which keep gameplay code independent of DirectX 12.
+- HLSL shader sources with optional DXC compilation.
+- `metroplex_tests`, `metroplex_benchmark`, and `metroplex_asset_compiler` executables.
+
+## Requirements
+
+- Windows 11 64-bit
+- Visual Studio 2022 Build Tools or Community with Desktop C++ workload
+- Windows 10/11 SDK with DirectX 12 headers and libraries
+- CMake 3.25+
+- Ninja 1.13+
+- Git and Git LFS
+- Python 3.11+ (development helpers only)
+- DXC (optional; the Windows SDK normally provides it)
+- VSCode and Blender are useful but not required for CLI builds
+
+Use a Visual Studio Developer PowerShell, or run `VsDevCmd.bat` once in the shell, so MSVC's `PATH`, `INCLUDE`, and `LIB` variables are available to Ninja.
+
+## Configure and build
+
+```powershell
+cmake --preset dev
+cmake --build --preset dev
+```
+
+Release:
+
+```powershell
+cmake --preset release
+cmake --build --preset release
+```
+
+Executables are placed in `build/dev/bin` or `build/release/bin`.
+
+## Run
+
+```powershell
+build\dev\bin\metroplex.exe
+```
+
+The app opens a Win32 window, initializes a DirectX 12 device and swapchain, clears the back buffer, presents, and exits cleanly when the window is closed. Press Escape to close it.
+
+## Tests
+
+```powershell
+ctest --preset dev
+build\dev\bin\metroplex_tests.exe
+```
+
+The tests cover math, chunk hashing, simulation LOD helpers, job-system shutdown/work completion, and runtime asset serialization.
+
+## Benchmark
+
+```powershell
+build\dev\bin\metroplex_benchmark.exe population 10000000
+build\dev\bin\metroplex_benchmark.exe population 10000000 --json --threads 12
+```
+
+Supported workloads are `population`, `buildings`, `roads`, `chunks`, and `economy`. Output includes workload, entity count, elapsed time, operations/sec, approximate memory, and thread count.
+
+## Asset compiler
+
+Source assets belong in `assets_source/`; compiled runtime assets belong in `assets/` and are ignored by Git.
+
+```powershell
+build\dev\bin\metroplex_asset_compiler.exe assets_source\test_asset.txt assets\test_asset.masset
+build\dev\bin\metroplex_asset_compiler.exe --inspect assets\test_asset.masset
+```
+
+The versioned binary header contains `MPLX` magic, version, type, and payload size. The current compiler copies the source payload; format-specific conversion is intentionally deferred.
+
+## Profiling and dependencies
+
+CPU zones use a no-op backend by default. Configure with `-DMETROPLEX_ENABLE_TRACY=ON` after making Tracy headers available to CMake. The same zone names (`frame`, `simulation`, `rendering`) remain valid in either mode. PIX and Nsight are external development tools and are not runtime dependencies.
+
+The project has no required third-party runtime library. `vcpkg.json` is present for future, explicit dependencies; see [THIRD_PARTY.md](THIRD_PARTY.md) before adding one.
+
+## Layout
+
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the dependency direction, [docs/BUILDING.md](docs/BUILDING.md) for toolchain setup, and the other files under `docs/` for simulation, rendering, asset, world, and performance rules.

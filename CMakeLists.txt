@@ -1,0 +1,93 @@
+cmake_minimum_required(VERSION 3.25)
+
+project(Metroplex VERSION 0.1.0 LANGUAGES CXX)
+
+option(METROPLEX_ENABLE_TRACY "Enable Tracy profiling integration when headers are available" OFF)
+option(METROPLEX_ENABLE_DX12_DEBUG_LAYER "Enable the DirectX 12 debug layer in Debug builds" ON)
+option(METROPLEX_ENABLE_GPU_VALIDATION "Enable DirectX 12 GPU-based validation" OFF)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
+set(CMAKE_LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib")
+set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib")
+
+if(MSVC)
+    add_compile_options(/W4 /WX /permissive- /EHsc /Zc:__cplusplus)
+    add_compile_definitions(NOMINMAX WIN32_LEAN_AND_MEAN UNICODE _UNICODE)
+    add_link_options(/WX)
+elseif(CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
+    add_compile_options(-Wall -Wextra -Wpedantic -Wconversion -Wshadow)
+endif()
+
+include(CTest)
+include(cmake/MetroplexShaders.cmake)
+
+set(METROPLEX_ENGINE_SOURCES
+    engine/core/log.cpp
+    engine/core/profiling.cpp
+    engine/memory/allocations.cpp
+    engine/jobs/job_system.cpp
+    engine/assets/runtime_asset.cpp
+    engine/graphics/rhi/rhi.cpp
+    engine/world/chunk_coords.cpp
+    engine/simulation/simulation_utils.cpp
+)
+
+add_library(metroplex_engine STATIC ${METROPLEX_ENGINE_SOURCES})
+target_include_directories(metroplex_engine PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
+target_compile_definitions(metroplex_engine PUBLIC
+    $<$<CONFIG:Debug>:METROPLEX_DEBUG_BUILD=1>
+    $<$<BOOL:${METROPLEX_ENABLE_TRACY}>:METROPLEX_ENABLE_TRACY=1>
+)
+
+if(METROPLEX_ENABLE_TRACY)
+    find_path(TRACY_INCLUDE_DIR tracy/Tracy.hpp)
+    if(TRACY_INCLUDE_DIR)
+        target_include_directories(metroplex_engine PUBLIC "${TRACY_INCLUDE_DIR}")
+        target_compile_definitions(metroplex_engine PUBLIC METROPLEX_TRACY_AVAILABLE=1)
+        message(STATUS "Tracy headers: ${TRACY_INCLUDE_DIR}")
+    else()
+        message(WARNING "METROPLEX_ENABLE_TRACY=ON but Tracy headers were not found; using the no-op profiler backend")
+    endif()
+endif()
+
+if(WIN32)
+    add_library(metroplex_dx12 STATIC
+        engine/platform/windows/win32_window.cpp
+        engine/graphics/dx12/dx12_renderer.cpp
+    )
+    target_include_directories(metroplex_dx12 PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
+    target_link_libraries(metroplex_dx12 PUBLIC metroplex_engine d3d12 dxgi dxguid)
+    target_compile_definitions(metroplex_dx12 PUBLIC
+        $<$<BOOL:${METROPLEX_ENABLE_DX12_DEBUG_LAYER}>:METROPLEX_ENABLE_DX12_DEBUG_LAYER=1>
+        $<$<BOOL:${METROPLEX_ENABLE_GPU_VALIDATION}>:METROPLEX_ENABLE_GPU_VALIDATION=1>
+    )
+endif()
+
+add_executable(metroplex engine/app/main.cpp)
+target_link_libraries(metroplex PRIVATE metroplex_engine)
+if(WIN32)
+    target_link_libraries(metroplex PRIVATE metroplex_dx12)
+    set_target_properties(metroplex PROPERTIES WIN32_EXECUTABLE TRUE)
+endif()
+
+add_executable(metroplex_tests tests/test_main.cpp)
+target_link_libraries(metroplex_tests PRIVATE metroplex_engine)
+
+add_executable(metroplex_benchmark tools/benchmark/main.cpp)
+target_link_libraries(metroplex_benchmark PRIVATE metroplex_engine)
+
+add_executable(metroplex_asset_compiler tools/asset_compiler/main.cpp)
+target_link_libraries(metroplex_asset_compiler PRIVATE metroplex_engine)
+
+if(BUILD_TESTING)
+    add_test(NAME metroplex_tests COMMAND metroplex_tests)
+endif()
+
+metroplex_add_shader_targets()
+
+install(TARGETS metroplex metroplex_tests metroplex_benchmark metroplex_asset_compiler
+    RUNTIME DESTINATION bin
+)

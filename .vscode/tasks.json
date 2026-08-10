@@ -1,0 +1,26 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Metroplex: configure Debug",
+      "type": "shell",
+      "command": "cmake --preset dev",
+      "problemMatcher": "$msCompile"
+    },
+    {
+      "label": "Metroplex: build Debug",
+      "type": "shell",
+      "command": "cmake --build --preset dev",
+      "dependsOn": "Metroplex: configure Debug",
+      "group": { "kind": "build", "isDefault": true },
+      "problemMatcher": "$msCompile"
+    },
+    {
+      "label": "Metroplex: test Debug",
+      "type": "shell",
+      "command": "ctest --preset dev",
+      "dependsOn": "Metroplex: build Debug",
+      "problemMatcher": []
+    }
+  ]
+}

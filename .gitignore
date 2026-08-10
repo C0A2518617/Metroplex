@@ -1,0 +1,34 @@
+# CMake and build output
+/build/
+/out/
+/cmake-build-*/
+CMakeUserPresets.json
+CMakeCache.txt
+cmake_install.cmake
+compile_commands.json
+
+# Generated runtime assets and profiling output
+/assets/*.masset
+/assets/*.mtex
+/assets/*.mmesh
+/assets/*.mtx
+/assets/*.mmap
+/cache/
+/logs/
+/*.log
+/profiler/
+/build/**/generated/
+
+# IDE files
+.vs/
+*.suo
+*.user
+*.VC.db
+.vscode/*.log
+
+# Python caches
+__pycache__/
+*.pyc
+
+# Local environment files
+.env

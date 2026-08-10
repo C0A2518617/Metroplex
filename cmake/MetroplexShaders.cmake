@@ -1,0 +1,31 @@
+function(metroplex_add_shader_targets)
+    if(NOT WIN32)
+        return()
+    endif()
+
+    find_program(METROPLEX_DXC_EXECUTABLE NAMES dxc
+        PATHS
+            "$ENV{WindowsSdkDir}bin/10.0.26100.0/x64"
+            "$ENV{WindowsSdkDir}bin/10.0.22621.0/x64"
+            "C:/Program Files (x86)/Windows Kits/10/bin/10.0.26100.0/x64"
+            "C:/Program Files (x86)/Windows Kits/10/bin/10.0.22621.0/x64"
+    )
+
+    set(SHADER_OUTPUT_DIR "${CMAKE_BINARY_DIR}/generated/shaders")
+    file(MAKE_DIRECTORY "${SHADER_OUTPUT_DIR}")
+    if(METROPLEX_DXC_EXECUTABLE)
+        add_custom_command(OUTPUT "${SHADER_OUTPUT_DIR}/basic_vs.cso" "${SHADER_OUTPUT_DIR}/basic_ps.cso"
+            COMMAND "${METROPLEX_DXC_EXECUTABLE}" -T vs_6_0 -E main "${CMAKE_CURRENT_SOURCE_DIR}/shaders/basic.hlsl" -Fo "${SHADER_OUTPUT_DIR}/basic_vs.cso"
+            COMMAND "${METROPLEX_DXC_EXECUTABLE}" -T ps_6_0 -E mainPS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/basic.hlsl" -Fo "${SHADER_OUTPUT_DIR}/basic_ps.cso"
+            DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/basic.hlsl"
+            VERBATIM
+        )
+        add_custom_target(metroplex_shaders ALL DEPENDS "${SHADER_OUTPUT_DIR}/basic_vs.cso" "${SHADER_OUTPUT_DIR}/basic_ps.cso")
+        message(STATUS "DXC: ${METROPLEX_DXC_EXECUTABLE}")
+    else()
+        add_custom_target(metroplex_shaders ALL
+            COMMAND "${CMAKE_COMMAND}" -E echo "DXC was not found; shader compilation skipped"
+        )
+        message(WARNING "DXC was not found; shader compilation will be skipped")
+    endif()
+endfunction()

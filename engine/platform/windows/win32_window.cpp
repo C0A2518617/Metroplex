@@ -1,0 +1,91 @@
+#include "engine/platform/windows/win32_window.h"
+
+#include "engine/core/log.h"
+
+#include <string>
+
+namespace metroplex::platform::windows {
+namespace {
+constexpr wchar_t window_class_name[] = L"MetroplexWindowClass";
+}
+
+Win32Window::~Win32Window() { destroy(); }
+
+bool Win32Window::create(const wchar_t* title, std::uint32_t width, std::uint32_t height, ResizeCallback on_resize) {
+    const HINSTANCE instance = GetModuleHandleW(nullptr);
+    WNDCLASSEXW window_class{};
+    window_class.cbSize = sizeof(window_class);
+    window_class.hInstance = instance;
+    window_class.lpfnWndProc = &Win32Window::window_proc;
+    window_class.lpszClassName = window_class_name;
+    window_class.hCursor = LoadCursorW(nullptr, IDC_ARROW);
+    window_class.style = CS_HREDRAW | CS_VREDRAW;
+    if (!RegisterClassExW(&window_class) && GetLastError() != ERROR_CLASS_ALREADY_EXISTS) {
+        core::log(core::LogLevel::Error, "RegisterClassExW failed");
+        return false;
+    }
+
+    RECT rectangle{0, 0, static_cast<LONG>(width), static_cast<LONG>(height)};
+    AdjustWindowRect(&rectangle, WS_OVERLAPPEDWINDOW, FALSE);
+    width_ = width;
+    height_ = height;
+    on_resize_ = std::move(on_resize);
+    hwnd_ = CreateWindowExW(0, window_class_name, title, WS_OVERLAPPEDWINDOW,
+        CW_USEDEFAULT, CW_USEDEFAULT, rectangle.right - rectangle.left, rectangle.bottom - rectangle.top,
+        nullptr, nullptr, instance, this);
+    if (!hwnd_) {
+        core::log(core::LogLevel::Error, "CreateWindowExW failed");
+        return false;
+    }
+    return true;
+}
+
+void Win32Window::destroy() noexcept {
+    if (hwnd_) {
+        DestroyWindow(hwnd_);
+        hwnd_ = nullptr;
+    }
+}
+
+bool Win32Window::pump_messages() {
+    MSG message{};
+    while (PeekMessageW(&message, nullptr, 0, 0, PM_REMOVE)) {
+        if (message.message == WM_QUIT) return false;
+        TranslateMessage(&message);
+        DispatchMessageW(&message);
+    }
+    return true;
+}
+
+void Win32Window::show(int command) { ShowWindow(hwnd_, command); UpdateWindow(hwnd_); }
+
+LRESULT CALLBACK Win32Window::window_proc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam) {
+    Win32Window* window = reinterpret_cast<Win32Window*>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
+    if (message == WM_NCCREATE) {
+        const auto* create = reinterpret_cast<const CREATESTRUCTW*>(lparam);
+        window = static_cast<Win32Window*>(create->lpCreateParams);
+        SetWindowLongPtrW(hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(window));
+        window->hwnd_ = hwnd;
+    }
+    return window ? window->handle_message(message, wparam, lparam) : DefWindowProcW(hwnd, message, wparam, lparam);
+}
+
+LRESULT Win32Window::handle_message(UINT message, WPARAM wparam, LPARAM lparam) {
+    switch (message) {
+    case WM_SIZE:
+        width_ = LOWORD(lparam);
+        height_ = HIWORD(lparam);
+        if (on_resize_ && width_ != 0 && height_ != 0) on_resize_(width_, height_);
+        return 0;
+    case WM_KEYDOWN:
+        if (wparam == VK_ESCAPE) PostMessageW(hwnd_, WM_CLOSE, 0, 0);
+        return 0;
+    case WM_DESTROY:
+        PostQuitMessage(0);
+        return 0;
+    default:
+        return DefWindowProcW(hwnd_, message, wparam, lparam);
+    }
+}
+
+} // namespace metroplex::platform::windows
