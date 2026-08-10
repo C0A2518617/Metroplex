@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <span>
+#include <unordered_map>
 #include <vector>
 
 namespace metroplex::world {
@@ -23,6 +24,8 @@ struct PopulationRecord {
     std::uint64_t id = 0;
     ChunkCoord home_chunk{};
     std::uint32_t aggregate_generation = 0;
+    std::uint8_t age_band = 0;
+    std::uint8_t income_band = 0;
     bool working_age = false;
     bool employed = false;
 
@@ -31,10 +34,15 @@ struct PopulationRecord {
 
 struct PopulationAggregate {
     std::uint64_t population = 0;
+    std::uint64_t child_population = 0;
     std::uint64_t working_age_population = 0;
+    std::uint64_t senior_population = 0;
     std::uint64_t employed = 0;
     std::uint64_t unemployed = 0;
     std::uint64_t households = 0;
+    std::uint64_t low_income = 0;
+    std::uint64_t middle_income = 0;
+    std::uint64_t high_income = 0;
     std::uint64_t generation = 0;
 };
 
@@ -48,6 +56,7 @@ struct MemoryBreakdown {
     std::uint64_t population_detail_bytes = 0;
     std::uint64_t population_aggregate_bytes = 0;
     std::uint64_t chunk_metadata_bytes = 0;
+    std::uint64_t chunk_index_bytes = 0;
     std::uint64_t world_manager_bytes = 0;
     std::uint64_t working_set_bytes = 0;
 };
@@ -75,6 +84,10 @@ private:
     void materialize(std::uint64_t seed);
     void dematerialize();
     void rebuild_aggregate();
+    void remove_record_from_aggregate(const PopulationRecord& record) noexcept;
+    void add_record_to_aggregate(const PopulationRecord& record) noexcept;
+    void apply_record_change(const PopulationRecord& before, const PopulationRecord& after) noexcept;
+    void update_approximate_aggregate(std::uint64_t tick, std::uint64_t seed) noexcept;
     ChunkCoord coord_{};
     ChunkState state_ = ChunkState::Cold;
     bool resident_ = true;
@@ -99,12 +112,18 @@ public:
     bool set_resident(ChunkCoord coord, bool resident);
     [[nodiscard]] std::uint64_t total_population() const noexcept;
     [[nodiscard]] bool validate_invariants() const noexcept;
+    [[nodiscard]] std::uint64_t state_hash() const noexcept;
+    [[nodiscard]] std::uint64_t population_distribution_hash() const noexcept;
+    [[nodiscard]] std::uint64_t simulate_reference_tick(std::uint64_t tick);
+    [[nodiscard]] std::uint64_t simulate_approximate_tick(std::uint64_t tick);
     [[nodiscard]] std::uint64_t transition_count() const noexcept { return transition_count_; }
     [[nodiscard]] MemoryBreakdown memory_breakdown() const noexcept;
 
 private:
     WorldConfig config_{};
     std::vector<Chunk> chunks_;
+    using ChunkIndex = std::uint32_t;
+    std::unordered_map<ChunkCoord, ChunkIndex, ChunkCoordHash> index_;
     std::uint64_t transition_count_ = 0;
 };
 

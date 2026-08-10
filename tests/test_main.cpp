@@ -9,6 +9,7 @@
 #include <atomic>
 #include <filesystem>
 #include <iostream>
+#include <limits>
 #include <string>
 #include <unordered_set>
 #include <vector>
@@ -91,6 +92,46 @@ void chunk_world_tests() {
     CHECK(world.total_population() == config.population);
 }
 
+void chunk_index_tests() {
+    metroplex::world::ChunkWorld world({65'536, 65'536, 0x55AA});
+    CHECK(world.find(world.chunks().front().coord()) == &world.chunks().front());
+    CHECK(world.find(world.chunks().back().coord()) == &world.chunks().back());
+    CHECK(world.find({-1, -1}) == nullptr);
+    CHECK(world.find({std::numeric_limits<std::int32_t>::max(), 0}) == nullptr);
+    CHECK(world.validate_invariants());
+    CHECK(world.memory_breakdown().chunk_index_bytes > 0);
+}
+
+void population_fidelity_tests() {
+    metroplex::world::ChunkWorld reference({20'000, 8, 0x12345});
+    metroplex::world::ChunkWorld replay({20'000, 8, 0x12345});
+    for (const auto& chunk : reference.chunks()) reference.set_state(chunk.coord(), metroplex::world::ChunkState::Hot);
+    for (std::uint64_t tick = 0; tick < 128; ++tick) {
+        CHECK(reference.simulate_reference_tick(tick) > 0);
+        CHECK(replay.simulate_reference_tick(tick) > 0);
+        CHECK(reference.validate_invariants());
+        CHECK(replay.validate_invariants());
+        CHECK(reference.total_population() == 20'000);
+        CHECK(replay.total_population() == 20'000);
+    }
+    CHECK(reference.state_hash() == replay.state_hash());
+
+    metroplex::world::ChunkWorld lod_a({20'000, 8, 0x12345});
+    metroplex::world::ChunkWorld lod_b({20'000, 8, 0x12345});
+    for (std::uint32_t index = 0; index < 1; ++index) {
+        CHECK(lod_a.set_state(lod_a.chunks()[index].coord(), metroplex::world::ChunkState::Hot));
+        CHECK(lod_b.set_state(lod_b.chunks()[index].coord(), metroplex::world::ChunkState::Hot));
+    }
+    for (std::uint64_t tick = 0; tick < 128; ++tick) {
+        const auto aggregate_a = lod_a.simulate_approximate_tick(tick);
+        const auto aggregate_b = lod_b.simulate_approximate_tick(tick);
+        CHECK(aggregate_a == aggregate_b);
+    }
+    CHECK(lod_a.state_hash() == lod_b.state_hash());
+    CHECK(lod_a.total_population() == 20'000);
+    CHECK(lod_a.validate_invariants());
+}
+
 void population_lod_tests() {
     using metroplex::world::ChunkState;
     metroplex::world::ChunkWorld world({1'000, 3, 0x9876});
@@ -143,6 +184,8 @@ int main() {
     asset_tests();
     job_tests();
     chunk_world_tests();
+    chunk_index_tests();
+    population_fidelity_tests();
     population_lod_tests();
     transition_stress_tests();
     if (failures == 0) std::cout << "metroplex_tests: all checks passed\n";

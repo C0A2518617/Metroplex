@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <format>
 #include <iostream>
+#include <limits>
 #include <stdexcept>
 #include <string>
 #include <thread>
@@ -204,12 +205,12 @@ void print_chunk_result(const ChunkBenchmarkResult& result, bool json) {
         static_cast<double>(result.population) * static_cast<double>(result.hot_chunks + result.warm_chunks) / static_cast<double>(result.chunks));
     if (json) {
         std::cout << std::format(
-            "{{\"workload\":\"chunks\",\"population\":{},\"chunks\":{},\"hot_chunks\":{},\"warm_chunks\":{},\"cold_chunks\":{},\"ticks\":{},\"all_hot_ms_per_tick\":{:.6f},\"lod_ms_per_tick\":{:.6f},\"reduction_percent\":{:.3f},\"hot_update_ms\":{:.6f},\"warm_update_ms\":{:.6f},\"cold_update_ms\":{:.6f},\"detailed_records_per_tick\":{},\"aggregate_records_per_tick\":{},\"all_hot_detailed_records_per_tick\":{},\"population_detail_bytes\":{},\"population_aggregate_bytes\":{},\"chunk_metadata_bytes\":{},\"world_manager_bytes\":{},\"working_set_bytes\":{},\"bytes_per_resident_detailed_person\":{:.3f},\"bytes_per_cold_population\":{:.6f},\"bytes_per_chunk\":{}}}\n",
+            "{{\"workload\":\"chunks\",\"population\":{},\"chunks\":{},\"hot_chunks\":{},\"warm_chunks\":{},\"cold_chunks\":{},\"ticks\":{},\"all_hot_ms_per_tick\":{:.6f},\"lod_ms_per_tick\":{:.6f},\"reduction_percent\":{:.3f},\"hot_update_ms\":{:.6f},\"warm_update_ms\":{:.6f},\"cold_update_ms\":{:.6f},\"detailed_records_per_tick\":{},\"aggregate_records_per_tick\":{},\"all_hot_detailed_records_per_tick\":{},\"population_detail_bytes\":{},\"population_aggregate_bytes\":{},\"chunk_metadata_bytes\":{},\"chunk_index_bytes\":{},\"world_manager_bytes\":{},\"working_set_bytes\":{},\"bytes_per_resident_detailed_person\":{:.3f},\"bytes_per_cold_population\":{:.6f},\"bytes_per_chunk\":{}}}\n",
             result.population, result.chunks, result.hot_chunks, result.warm_chunks, result.cold_chunks, result.ticks,
             result.all_hot_ms_per_tick, result.lod_ms_per_tick, result.reduction_percent,
             result.hot_update_ms, result.warm_update_ms, result.cold_update_ms,
             result.detailed_records_per_tick, result.aggregate_records_per_tick, result.all_hot_detailed_records_per_tick,
-            memory.population_detail_bytes, memory.population_aggregate_bytes, memory.chunk_metadata_bytes,
+            memory.population_detail_bytes, memory.population_aggregate_bytes, memory.chunk_metadata_bytes, memory.chunk_index_bytes,
             memory.world_manager_bytes, memory.working_set_bytes,
             memory.population_detail_bytes / static_cast<double>(detailed_people == 0 ? 1ULL : detailed_people),
             memory.population_aggregate_bytes / static_cast<double>(cold_people == 0 ? 1ULL : cold_people),
@@ -230,6 +231,7 @@ void print_chunk_result(const ChunkBenchmarkResult& result, bool json) {
                   << "All-Hot detailed records/tick: " << result.all_hot_detailed_records_per_tick << '\n'
                   << "population detail: " << memory.population_detail_bytes << " bytes\n"
                   << "population aggregates: " << memory.population_aggregate_bytes << " bytes\n"
+                  << "chunk index: " << memory.chunk_index_bytes << " bytes\n"
                   << "bytes/resident detailed person: " << memory.population_detail_bytes / static_cast<double>(detailed_people == 0 ? 1ULL : detailed_people) << '\n'
                   << "bytes/cold population: " << memory.population_aggregate_bytes / static_cast<double>(cold_people == 0 ? 1ULL : cold_people) << '\n'
                   << "chunk metadata: " << memory.chunk_metadata_bytes << " bytes\n"
@@ -238,11 +240,214 @@ void print_chunk_result(const ChunkBenchmarkResult& result, bool json) {
     }
 }
 
+struct LookupPass {
+    double ns_per_lookup = 0.0;
+    std::uint64_t hits = 0;
+    std::uint64_t checksum = 1469598103934665603ULL;
+};
+
+LookupPass run_lookup_pass(
+    const metroplex::world::ChunkWorld& world,
+    std::uint64_t lookups,
+    bool successful,
+    bool random_order) {
+    std::uint64_t checksum = 1469598103934665603ULL;
+    std::uint64_t hits = 0;
+    const auto chunks = world.chunks();
+    const auto begin = std::chrono::steady_clock::now();
+    for (std::uint64_t index = 0; index < lookups; ++index) {
+        const auto selected = random_order ? (index * 2654435761ULL) % chunks.size() : index % chunks.size();
+        const auto coord = successful ? chunks[static_cast<std::size_t>(selected)].coord() :
+            metroplex::world::ChunkCoord{std::numeric_limits<std::int32_t>::max(), static_cast<std::int32_t>(index % 1024ULL)};
+        const auto* chunk = world.find(coord);
+        if (chunk != nullptr) {
+            ++hits;
+            checksum = (checksum * 1099511628211ULL) ^ (chunk->aggregate().population + chunk->aggregate().generation + index + 1ULL);
+        }
+    }
+    const auto elapsed = std::chrono::duration<double, std::nano>(std::chrono::steady_clock::now() - begin).count();
+    return {lookups == 0 ? 0.0 : elapsed / static_cast<double>(lookups), hits, checksum};
+}
+
+void run_chunk_lookup_benchmark(std::uint32_t chunk_count, bool json) {
+    if (chunk_count == 0) throw std::invalid_argument("chunk count must be positive");
+    metroplex::world::ChunkWorld world({chunk_count, chunk_count, 0xC001D00DULL});
+    const auto lookups = std::max<std::uint64_t>(1'000'000ULL, static_cast<std::uint64_t>(chunk_count) * 16ULL);
+    const auto sequential = run_lookup_pass(world, lookups, true, false);
+    const auto random = run_lookup_pass(world, lookups, true, true);
+    const auto failed = run_lookup_pass(world, lookups, false, true);
+    const auto memory = world.memory_breakdown();
+    const auto checksum = sequential.checksum + random.checksum * 3ULL + failed.checksum * 5ULL;
+    if (sequential.hits != lookups || random.hits != lookups || failed.hits != 0 || !world.validate_invariants()) {
+        throw std::runtime_error("chunk lookup correctness check failed");
+    }
+    if (json) {
+        std::cout << std::format(
+            "{{\"workload\":\"chunk_lookup\",\"chunks\":{},\"lookups_per_pattern\":{},\"sequential_ns_per_lookup\":{:.3f},\"random_ns_per_lookup\":{:.3f},\"failed_ns_per_lookup\":{:.3f},\"index_bytes\":{},\"checksum\":{}}}\n",
+            chunk_count, lookups, sequential.ns_per_lookup, random.ns_per_lookup, failed.ns_per_lookup, memory.chunk_index_bytes, checksum);
+    } else {
+        std::cout << "workload: chunk_lookup\n"
+                  << "chunks: " << chunk_count << '\n'
+                  << "lookups/pattern: " << lookups << '\n'
+                  << "sequential ns/lookup: " << sequential.ns_per_lookup << '\n'
+                  << "random ns/lookup: " << random.ns_per_lookup << '\n'
+                  << "failed ns/lookup: " << failed.ns_per_lookup << '\n'
+                  << "index bytes: " << memory.chunk_index_bytes << '\n'
+                  << "checksum: " << checksum << '\n';
+    }
+}
+
+struct PopulationFidelityResult {
+    std::uint64_t population = 0;
+    std::uint32_t chunks = 0;
+    std::uint32_t ticks = 0;
+    std::uint32_t hot_chunks = 0;
+    std::uint32_t warm_chunks = 0;
+    std::uint32_t cold_chunks = 0;
+    double average_tick_ms = 0.0;
+    double reference_average_tick_ms = 0.0;
+    double population_error_pct = 0.0;
+    double employment_error_pct = 0.0;
+    double households_error_pct = 0.0;
+    double income_error_pct = 0.0;
+    std::uint64_t detailed_records_touched = 0;
+    std::uint64_t aggregate_records_touched = 0;
+    std::uint64_t state_hash = 0;
+    std::uint64_t reference_state_hash = 0;
+    std::uint64_t moving_transitions = 0;
+    bool reconstruction_population_preserved = true;
+    metroplex::world::MemoryBreakdown memory{};
+};
+
+double relative_error(std::uint64_t actual, std::uint64_t reference) noexcept {
+    if (reference == 0) return actual == 0 ? 0.0 : 100.0;
+    const auto difference = actual > reference ? actual - reference : reference - actual;
+    return static_cast<double>(difference) / static_cast<double>(reference) * 100.0;
+}
+
+std::uint64_t distribution_error(const metroplex::world::ChunkWorld& actual, const metroplex::world::ChunkWorld& reference) {
+    std::uint64_t error = 0;
+    const auto actual_chunks = actual.chunks();
+    const auto reference_chunks = reference.chunks();
+    for (std::size_t index = 0; index < actual_chunks.size(); ++index) {
+        const auto left = actual_chunks[index].aggregate().population;
+        const auto right = reference_chunks[index].aggregate().population;
+        error += left > right ? left - right : right - left;
+    }
+    return error;
+}
+
+PopulationFidelityResult run_population_fidelity(
+    std::uint64_t population,
+    std::uint32_t chunk_count,
+    std::uint32_t ticks,
+    std::uint64_t seed,
+    std::uint32_t hot_count,
+    std::uint32_t warm_count) {
+    if (population > 100'000'000ULL) throw std::runtime_error("population is capped at 100,000,000 for a safe local run");
+    if (chunk_count == 0 || ticks == 0) throw std::invalid_argument("population fidelity requires positive chunks and ticks");
+    metroplex::world::ChunkWorld reference({population, chunk_count, seed});
+    metroplex::world::ChunkWorld lod({population, chunk_count, seed});
+    for (const auto& chunk : reference.chunks()) reference.set_state(chunk.coord(), metroplex::world::ChunkState::Hot);
+    const auto bounded_hot = std::min(hot_count, chunk_count);
+    const auto bounded_warm = std::min(warm_count, chunk_count - bounded_hot);
+    const auto lod_chunks = lod.chunks();
+    for (std::uint32_t index = 0; index < bounded_hot; ++index) lod.set_state(lod_chunks[index].coord(), metroplex::world::ChunkState::Hot);
+    for (std::uint32_t index = bounded_hot; index < bounded_hot + bounded_warm; ++index) lod.set_state(lod_chunks[index].coord(), metroplex::world::ChunkState::Warm);
+
+    double reference_ms = 0.0;
+    double lod_ms = 0.0;
+    std::uint64_t detailed = 0;
+    std::uint64_t aggregates = 0;
+    std::uint64_t moving_transitions = 0;
+    bool reconstruction_preserved = true;
+    for (std::uint32_t tick = 0; tick < ticks; ++tick) {
+        auto begin = std::chrono::steady_clock::now();
+        detailed += reference.simulate_reference_tick(tick);
+        reference_ms += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - begin).count();
+
+        if (tick != 0 && tick % 64U == 0U) {
+            for (const auto& chunk : lod.chunks()) {
+                if (lod.set_state(chunk.coord(), metroplex::world::ChunkState::Cold)) ++moving_transitions;
+            }
+            const auto start = (tick / 64U) % chunk_count;
+            for (std::uint32_t offset = 0; offset < bounded_hot + bounded_warm; ++offset) {
+                const auto index = static_cast<std::uint32_t>((start + offset) % chunk_count);
+                const auto state = offset < bounded_hot ? metroplex::world::ChunkState::Hot : metroplex::world::ChunkState::Warm;
+                if (lod.set_state(lod.chunks()[index].coord(), state)) ++moving_transitions;
+            }
+        }
+        begin = std::chrono::steady_clock::now();
+        aggregates += lod.simulate_approximate_tick(tick);
+        for (const auto& chunk : lod.chunks()) {
+            if (chunk.state() == metroplex::world::ChunkState::Hot) detailed += chunk.detail().size();
+        }
+        lod_ms += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - begin).count();
+        if (!reference.validate_invariants() || !lod.validate_invariants() || reference.total_population() != population || lod.total_population() != population) {
+            reconstruction_preserved = false;
+            throw std::runtime_error("population fidelity invariant failed");
+        }
+    }
+
+    std::uint64_t reference_employed = 0;
+    std::uint64_t lod_employed = 0;
+    std::uint64_t reference_households = 0;
+    std::uint64_t lod_households = 0;
+    std::uint64_t reference_income = 0;
+    std::uint64_t lod_income = 0;
+    for (std::size_t index = 0; index < chunk_count; ++index) {
+        const auto& reference_aggregate = reference.chunks()[index].aggregate();
+        const auto& lod_aggregate = lod.chunks()[index].aggregate();
+        reference_employed += reference_aggregate.employed;
+        lod_employed += lod_aggregate.employed;
+        reference_households += reference_aggregate.households;
+        lod_households += lod_aggregate.households;
+        reference_income += reference_aggregate.low_income + reference_aggregate.middle_income * 2ULL + reference_aggregate.high_income * 3ULL;
+        lod_income += lod_aggregate.low_income + lod_aggregate.middle_income * 2ULL + lod_aggregate.high_income * 3ULL;
+    }
+    const auto memory = lod.memory_breakdown();
+    return {
+        population, chunk_count, ticks, bounded_hot, bounded_warm, chunk_count - bounded_hot - bounded_warm,
+        lod_ms / ticks, reference_ms / ticks,
+        static_cast<double>(distribution_error(lod, reference)) / static_cast<double>(population) * 100.0,
+        relative_error(lod_employed, reference_employed),
+        relative_error(lod_households, reference_households),
+        relative_error(lod_income, reference_income),
+        detailed, aggregates, lod.state_hash(), reference.state_hash(), moving_transitions, reconstruction_preserved, memory,
+    };
+}
+
+void print_population_fidelity(const PopulationFidelityResult& result, bool json) {
+    if (json) {
+        std::cout << std::format(
+            "{{\"workload\":\"population_fidelity\",\"population\":{},\"chunks\":{},\"ticks\":{},\"hot_chunks\":{},\"warm_chunks\":{},\"cold_chunks\":{},\"average_tick_ms\":{:.6f},\"reference_average_tick_ms\":{:.6f},\"population_error_pct\":{:.6f},\"employment_error_pct\":{:.6f},\"households_error_pct\":{:.6f},\"income_error_pct\":{:.6f},\"detailed_records_touched\":{},\"aggregate_records_touched\":{},\"state_hash\":\"{:016x}\",\"reference_state_hash\":\"{:016x}\",\"moving_transitions\":{},\"reconstruction_population_preserved\":{},\"chunk_index_bytes\":{},\"aggregate_bytes\":{},\"working_set_bytes\":{}}}\n",
+            result.population, result.chunks, result.ticks, result.hot_chunks, result.warm_chunks, result.cold_chunks,
+            result.average_tick_ms, result.reference_average_tick_ms, result.population_error_pct, result.employment_error_pct,
+            result.households_error_pct, result.income_error_pct, result.detailed_records_touched, result.aggregate_records_touched,
+            result.state_hash, result.reference_state_hash, result.moving_transitions, result.reconstruction_population_preserved,
+            result.memory.chunk_index_bytes, result.memory.population_aggregate_bytes, result.memory.working_set_bytes);
+    } else {
+        std::cout << "workload: population_fidelity\n"
+                  << "population: " << result.population << " chunks: " << result.chunks << " ticks: " << result.ticks << '\n'
+                  << "All-Hot reference ms/tick: " << result.reference_average_tick_ms << '\n'
+                  << "LOD ms/tick: " << result.average_tick_ms << '\n'
+                  << "population distribution error: " << result.population_error_pct << "%\n"
+                  << "employment error: " << result.employment_error_pct << "%\n"
+                  << "households error: " << result.households_error_pct << "%\n"
+                  << "income error: " << result.income_error_pct << "%\n"
+                  << "detailed records touched: " << result.detailed_records_touched << '\n'
+                  << "aggregate records touched: " << result.aggregate_records_touched << '\n'
+                  << std::format("state hash: {:016x}\nreference state hash: {:016x}\n", result.state_hash, result.reference_state_hash)
+                  << "moving transitions: " << result.moving_transitions << '\n'
+                  << "reconstruction population preserved: " << (result.reconstruction_population_preserved ? "yes" : "no") << '\n';
+    }
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
     if (argc < 3) {
-        std::cout << "Usage: metroplex_benchmark <population|buildings|roads|chunks|economy> <count> [--json] [--threads N]\n"
+        std::cout << "Usage: metroplex_benchmark <population|buildings|roads|chunks|economy|chunk_lookup|population_fidelity> <count> [--json] [--threads N]\n"
                      "       metroplex_benchmark chunks 1024 --population 10000000 [--ticks N] [--hot N] [--warm N]\n";
         return 2;
     }
@@ -253,6 +458,8 @@ int main(int argc, char** argv) {
         bool json = false;
         std::size_t threads = 1;
         std::uint64_t population = 10'000'000ULL;
+        std::uint32_t fidelity_chunks = 1024;
+        std::uint64_t seed = 12345;
         std::uint32_t ticks = 16;
         std::uint32_t hot_count = count <= 1024 ? 1U : 9U;
         std::uint32_t warm_count = count <= 1024 ? 8U : 40U;
@@ -263,11 +470,20 @@ int main(int argc, char** argv) {
             else if (std::string(argv[i]) == "--ticks" && i + 1 < argc) ticks = std::stoul(argv[++i]);
             else if (std::string(argv[i]) == "--hot" && i + 1 < argc) hot_count = std::stoul(argv[++i]);
             else if (std::string(argv[i]) == "--warm" && i + 1 < argc) warm_count = std::stoul(argv[++i]);
+            else if (std::string(argv[i]) == "--chunks" && i + 1 < argc) fidelity_chunks = std::stoul(argv[++i]);
+            else if (std::string(argv[i]) == "--seed" && i + 1 < argc) seed = std::stoull(argv[++i]);
             else throw std::runtime_error(std::string("unknown option: ") + argv[i]);
         }
         const std::string workload = argv[1];
-        if (workload != "population" && workload != "buildings" && workload != "roads" && workload != "chunks" && workload != "economy") throw std::runtime_error("unknown workload");
-        if (workload == "chunks") {
+        if (workload != "population" && workload != "buildings" && workload != "roads" && workload != "chunks" && workload != "economy" && workload != "chunk_lookup" && workload != "population_fidelity") throw std::runtime_error("unknown workload");
+        if (workload == "chunk_lookup") {
+            if (count > std::numeric_limits<std::uint32_t>::max()) throw std::runtime_error("chunk count exceeds uint32 range");
+            run_chunk_lookup_benchmark(static_cast<std::uint32_t>(count), json);
+        } else if (workload == "population_fidelity") {
+            const auto fidelity_hot = fidelity_chunks <= 1024U ? 1U : 9U;
+            const auto fidelity_warm = fidelity_chunks <= 1024U ? 8U : 40U;
+            print_population_fidelity(run_population_fidelity(count, fidelity_chunks, ticks, seed, fidelity_hot, fidelity_warm), json);
+        } else if (workload == "chunks") {
             print_chunk_result(run_chunk_benchmark(static_cast<std::uint32_t>(count), population, hot_count, warm_count, ticks, threads), json);
         } else {
             print_result(run_simple_benchmark(workload, count, threads), json);

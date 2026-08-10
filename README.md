@@ -67,9 +67,11 @@ The tests cover math, chunk hashing, simulation LOD helpers, job-system shutdown
 build\dev\bin\metroplex_benchmark.exe population 10000000
 build\dev\bin\metroplex_benchmark.exe population 10000000 --json --threads 12
 build\dev\bin\metroplex_benchmark.exe chunks 1024 --population 10000000 --json --threads 12
+build\dev\bin\metroplex_benchmark.exe chunk_lookup 65536 --json
+build\dev\bin\metroplex_benchmark.exe population_fidelity 10000000 --chunks 1024 --ticks 1000 --seed 12345 --json
 ```
 
-Supported workloads are `population`, `buildings`, `roads`, `chunks`, and `economy`. Output includes workload, entity count, elapsed time, operations/sec, approximate memory, and thread count.
+Supported workloads are `population`, `buildings`, `roads`, `chunks`, `economy`, `chunk_lookup`, and `population_fidelity`. Lookup output includes sequential/random/failed ns per lookup and an index checksum. Fidelity output includes All-Hot vs LOD timing, population/employment errors, records touched, state hashes, transition preservation, and memory.
 
 ## Asset compiler
 
