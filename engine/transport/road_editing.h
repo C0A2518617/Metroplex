@@ -20,6 +20,8 @@ struct RoadPlacementRequest {
     double free_flow_cost = 1.0;
     bool connect_at_grade_intersections = true;
     std::optional<RoadCubicBezier> curve;
+    RoadElevationMode elevation_mode = RoadElevationMode::FollowTerrain;
+    double fixed_elevation = 0.0;
 };
 
 struct RoadEditResult {

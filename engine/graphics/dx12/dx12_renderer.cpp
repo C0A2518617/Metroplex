@@ -277,6 +277,7 @@ void Dx12Renderer::set_road_mesh(const RoadRenderMesh& mesh) {
     index_buffer_.reset();
     traffic_buffer_.reset();
     road_pages_.clear();
+    terrain_pages_.clear();
     for (auto& buffer : preview_vertex_buffers_) buffer.reset();
     for (auto& buffer : preview_index_buffers_) buffer.reset();
     for (auto& buffer : preview_traffic_buffers_) buffer.reset();
@@ -360,6 +361,62 @@ void Dx12Renderer::update_road_pages(std::span<const RoadRenderPage* const> page
         (void)id;
         frame_metrics_.allocated_buffer_bytes += static_cast<std::size_t>(
             page.vertices->size_bytes() + page.indices->size_bytes() + page.traffic->size_bytes());
+        frame_metrics_.used_buffer_bytes += page.used_bytes;
+    }
+    for (const auto& [id, page] : terrain_pages_) {
+        (void)id;
+        frame_metrics_.allocated_buffer_bytes += static_cast<std::size_t>(
+            page.vertices->size_bytes() + page.indices->size_bytes() + page.visual_values->size_bytes());
+        frame_metrics_.used_buffer_bytes += page.used_bytes;
+    }
+}
+
+void Dx12Renderer::update_terrain_pages(std::span<const TerrainRenderPage* const> pages) {
+    if (!initialized_) throw std::logic_error("terrain page upload requires an initialized renderer");
+    bool changed = terrain_pages_.size() != pages.size();
+    for (const auto* page : pages) {
+        const auto found = terrain_pages_.find(page->id);
+        if (found == terrain_pages_.end() || found->second.source_version != page->source_version) changed = true;
+    }
+    if (!changed) return;
+    wait_idle();
+    std::unordered_set<terrain::TerrainPageCoord, terrain::TerrainPageCoordHash> active;
+    active.reserve(pages.size());
+    for (const auto* page : pages) {
+        active.insert(page->id);
+        auto& gpu = terrain_pages_[page->id];
+        if (gpu.source_version != page->source_version) {
+            const auto vertex_bytes = std::span<const std::byte>(reinterpret_cast<const std::byte*>(page->mesh.vertices.data()),
+                page->mesh.vertices.size() * sizeof(TerrainRenderVertex));
+            const auto index_bytes = std::span<const std::byte>(reinterpret_cast<const std::byte*>(page->mesh.indices.data()),
+                page->mesh.indices.size() * sizeof(std::uint32_t));
+            const auto visual_bytes = std::as_bytes(std::span<const std::uint8_t>(page->visual_values));
+            auto vertices = create_buffer({vertex_bytes.size_bytes(), true}, vertex_bytes);
+            auto indices = create_buffer({index_bytes.size_bytes(), true}, index_bytes);
+            auto visual = create_buffer({visual_bytes.size_bytes(), true}, visual_bytes);
+            gpu.vertices.reset(static_cast<Dx12Buffer*>(vertices.release()));
+            gpu.indices.reset(static_cast<Dx12Buffer*>(indices.release()));
+            gpu.visual_values.reset(static_cast<Dx12Buffer*>(visual.release()));
+            gpu.index_count = static_cast<std::uint32_t>(page->mesh.indices.size());
+            gpu.used_bytes = vertex_bytes.size_bytes() + index_bytes.size_bytes() + visual_bytes.size_bytes();
+            gpu.source_version = page->source_version;
+            frame_metrics_.last_upload_bytes += gpu.used_bytes;
+        }
+        gpu.bounds = page->bounds;
+    }
+    for (auto iterator = terrain_pages_.begin(); iterator != terrain_pages_.end();) {
+        if (!active.contains(iterator->first)) iterator = terrain_pages_.erase(iterator);
+        else ++iterator;
+    }
+    frame_metrics_.allocated_buffer_bytes = 0U; frame_metrics_.used_buffer_bytes = 0U;
+    for (const auto& [id, page] : road_pages_) {
+        (void)id; frame_metrics_.allocated_buffer_bytes += static_cast<std::size_t>(
+            page.vertices->size_bytes() + page.indices->size_bytes() + page.traffic->size_bytes());
+        frame_metrics_.used_buffer_bytes += page.used_bytes;
+    }
+    for (const auto& [id, page] : terrain_pages_) {
+        (void)id; frame_metrics_.allocated_buffer_bytes += static_cast<std::size_t>(
+            page.vertices->size_bytes() + page.indices->size_bytes() + page.visual_values->size_bytes());
         frame_metrics_.used_buffer_bytes += page.used_bytes;
     }
 }
@@ -463,9 +520,21 @@ void Dx12Renderer::render_frame() {
     command_list_->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
     frame_metrics_.draw_calls = 0U;
     frame_metrics_.visible_pages = 0U;
+    frame_metrics_.visible_terrain_pages = 0U;
+    const double half_height = camera_.world_height * 0.5;
+    const double half_width = half_height * static_cast<double>(aspect);
+    for (const auto& [id, page] : terrain_pages_) {
+        (void)id;
+        if (page.bounds.maximum_x < camera_.center_x - half_width || page.bounds.minimum_x > camera_.center_x + half_width ||
+            page.bounds.maximum_y < camera_.center_y - half_height || page.bounds.minimum_y > camera_.center_y + half_height) continue;
+        const D3D12_VERTEX_BUFFER_VIEW vertex_views[] = {
+            page.vertices->vertex_buffer_view(sizeof(TerrainRenderVertex)), page.visual_values->vertex_buffer_view(sizeof(std::uint8_t))};
+        const auto index_view = page.indices->index_buffer_view();
+        command_list_->IASetVertexBuffers(0, 2, vertex_views); command_list_->IASetIndexBuffer(&index_view);
+        command_list_->DrawIndexedInstanced(page.index_count, 1, 0, 0, 0);
+        ++frame_metrics_.draw_calls; ++frame_metrics_.visible_terrain_pages;
+    }
     if (!road_pages_.empty()) {
-        const double half_height = camera_.world_height * 0.5;
-        const double half_width = half_height * static_cast<double>(aspect);
         for (const auto& [id, page] : road_pages_) {
             (void)id;
             if (page.bounds.maximum_x < camera_.center_x - half_width || page.bounds.minimum_x > camera_.center_x + half_width ||
@@ -547,6 +616,7 @@ void Dx12Renderer::shutdown() noexcept {
     index_buffer_.reset();
     traffic_buffer_.reset();
     road_pages_.clear();
+    terrain_pages_.clear();
     for (auto& buffer : preview_vertex_buffers_) buffer.reset();
     for (auto& buffer : preview_index_buffers_) buffer.reset();
     for (auto& buffer : preview_traffic_buffers_) buffer.reset();

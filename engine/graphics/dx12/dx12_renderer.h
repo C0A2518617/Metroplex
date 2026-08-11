@@ -2,6 +2,7 @@
 
 #include "engine/graphics/rhi/rhi.h"
 #include "engine/graphics/road_render.h"
+#include "engine/graphics/terrain_render.h"
 
 #include <Windows.h>
 #include <d3d12.h>
@@ -46,6 +47,7 @@ public:
     void render_frame();
     void set_road_mesh(const RoadRenderMesh& mesh);
     void update_road_pages(std::span<const RoadRenderPage* const> pages);
+    void update_terrain_pages(std::span<const TerrainRenderPage* const> pages);
     void set_preview_mesh(const RoadRenderMesh& mesh);
     void set_camera(const RoadCamera& camera) noexcept { camera_ = camera; }
     void resize(std::uint32_t width, std::uint32_t height);
@@ -58,6 +60,7 @@ public:
         double gpu_frame_ms = 0.0;
         std::size_t draw_calls = 0;
         std::size_t visible_pages = 0;
+        std::size_t visible_terrain_pages = 0;
         std::size_t allocated_buffer_bytes = 0;
         std::size_t used_buffer_bytes = 0;
         std::size_t last_upload_bytes = 0;
@@ -98,6 +101,16 @@ private:
         std::uint64_t traffic_revision = 0;
     };
     std::unordered_map<RoadRenderPageId, GpuRoadPage, RoadRenderPageIdHash> road_pages_;
+    struct GpuTerrainPage {
+        std::unique_ptr<Dx12Buffer> vertices;
+        std::unique_ptr<Dx12Buffer> indices;
+        std::unique_ptr<Dx12Buffer> visual_values;
+        RoadRenderBounds bounds{};
+        std::uint32_t index_count = 0;
+        std::size_t used_bytes = 0;
+        std::uint64_t source_version = 0;
+    };
+    std::unordered_map<terrain::TerrainPageCoord, GpuTerrainPage, terrain::TerrainPageCoordHash> terrain_pages_;
     std::unique_ptr<Dx12Buffer> preview_vertex_buffers_[frame_count];
     std::unique_ptr<Dx12Buffer> preview_index_buffers_[frame_count];
     std::unique_ptr<Dx12Buffer> preview_traffic_buffers_[frame_count];

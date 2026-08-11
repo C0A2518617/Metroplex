@@ -1,0 +1,109 @@
+#pragma once
+
+#include <cstddef>
+#include <cstdint>
+#include <span>
+#include <unordered_map>
+#include <vector>
+
+namespace metroplex::terrain {
+
+struct TerrainPageCoord {
+    std::int32_t x = 0;
+    std::int32_t z = 0;
+    friend bool operator==(const TerrainPageCoord&, const TerrainPageCoord&) = default;
+};
+
+struct TerrainPageCoordHash {
+    [[nodiscard]] std::size_t operator()(TerrainPageCoord coord) const noexcept;
+};
+
+enum class TerrainFixture : std::uint8_t { Flat, Rolling, Ridge };
+enum class TerrainSampleStatus : std::uint8_t { Resident, NotResident, InvalidCoordinate };
+
+struct TerrainConfig {
+    std::uint32_t resolution = 33;
+    double sample_spacing = 1.0;
+    TerrainFixture fixture = TerrainFixture::Rolling;
+    std::uint64_t seed = 0x4D4554524F504C58ULL;
+    double amplitude = 4.0;
+    double frequency = 0.08;
+};
+
+struct TerrainPage {
+    TerrainPageCoord coord{};
+    std::uint32_t resolution = 0;
+    double sample_spacing = 0.0;
+    std::vector<float> heights;
+    std::uint64_t version = 1;
+    bool dirty = true;
+
+    [[nodiscard]] bool validate() const noexcept;
+    [[nodiscard]] std::size_t height_bytes() const noexcept { return heights.capacity() * sizeof(float); }
+    [[nodiscard]] std::uint64_t state_hash() const noexcept;
+};
+
+struct TerrainHeightSample {
+    TerrainSampleStatus status = TerrainSampleStatus::NotResident;
+    double height = 0.0;
+    [[nodiscard]] explicit operator bool() const noexcept { return status == TerrainSampleStatus::Resident; }
+};
+
+struct TerrainGradientSample {
+    TerrainSampleStatus status = TerrainSampleStatus::NotResident;
+    double dx = 0.0;
+    double dz = 0.0;
+    double normal_x = 0.0;
+    double normal_y = 1.0;
+    double normal_z = 0.0;
+    [[nodiscard]] explicit operator bool() const noexcept { return status == TerrainSampleStatus::Resident; }
+};
+
+struct TerrainResidencyMetrics {
+    std::size_t resident_pages = 0;
+    std::size_t pages_created = 0;
+    std::size_t pages_destroyed = 0;
+    std::size_t height_bytes = 0;
+    double update_ms = 0.0;
+};
+
+class TerrainHeightfield {
+public:
+    explicit TerrainHeightfield(TerrainConfig config = {});
+
+    TerrainPage& ensure_resident(TerrainPageCoord coord);
+    bool release(TerrainPageCoord coord);
+    const TerrainResidencyMetrics& update_residency(double world_x, double world_z, std::uint32_t radius_pages);
+
+    [[nodiscard]] TerrainHeightSample sample_height(double world_x, double world_z) const noexcept;
+    [[nodiscard]] TerrainGradientSample sample_gradient(double world_x, double world_z) const noexcept;
+    [[nodiscard]] TerrainPageCoord page_coord(double world_x, double world_z) const noexcept;
+    [[nodiscard]] const TerrainPage* find_page(TerrainPageCoord coord) const noexcept;
+    [[nodiscard]] std::span<const TerrainPage* const> resident_pages() const noexcept { return page_views_; }
+    [[nodiscard]] const TerrainConfig& config() const noexcept { return config_; }
+    [[nodiscard]] double page_extent() const noexcept { return page_extent_; }
+    [[nodiscard]] const TerrainResidencyMetrics& residency_metrics() const noexcept { return residency_metrics_; }
+    [[nodiscard]] std::uint64_t state_hash() const noexcept;
+
+private:
+    [[nodiscard]] TerrainPage generate_page(TerrainPageCoord coord) const;
+    [[nodiscard]] float generated_height(std::int64_t sample_x, std::int64_t sample_z) const noexcept;
+    void publish_pages();
+
+    TerrainConfig config_{};
+    double page_extent_ = 0.0;
+    std::unordered_map<TerrainPageCoord, TerrainPage, TerrainPageCoordHash> pages_;
+    std::vector<const TerrainPage*> page_views_;
+    TerrainResidencyMetrics residency_metrics_{};
+};
+
+struct TerrainQuantizationMetrics {
+    std::size_t float32_bytes = 0;
+    std::size_t uint16_bytes = 0;
+    double max_error = 0.0;
+    double mean_error = 0.0;
+};
+
+[[nodiscard]] TerrainQuantizationMetrics compare_uint16_quantization(std::span<const float> heights) noexcept;
+
+} // namespace metroplex::terrain

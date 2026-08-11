@@ -39,6 +39,11 @@ enum class RoadProfile : std::uint8_t {
     HighCapacity,
 };
 
+enum class RoadElevationMode : std::uint8_t {
+    FollowTerrain,
+    Fixed,
+};
+
 struct RoadProfileDefinition {
     double free_flow_cost = 1.0;
     double capacity = 128.0;
@@ -91,6 +96,8 @@ struct RoadSourceSegment {
     std::vector<RoadGeometryPoint> geometry;
     RoadGrade grade = RoadGrade::AtGrade;
     std::optional<RoadCubicBezier> curve;
+    RoadElevationMode elevation_mode = RoadElevationMode::FollowTerrain;
+    double fixed_elevation = 0.0;
 };
 
 struct RoadSpatialIndexUpdateMetrics {

@@ -3,6 +3,8 @@
 #include "engine/transport/road_geometry.h"
 #include "engine/transport/road_network.h"
 
+namespace metroplex::terrain { class TerrainHeightfield; }
+
 #include <chrono>
 #include <cstdint>
 #include <optional>
@@ -100,10 +102,12 @@ struct RoadDebugColor {
 [[nodiscard]] RoadRenderMesh build_road_segment_mesh(
     const transport::RoadNetworkSource& source,
     const transport::RoadSourceSegment& segment,
-    const transport::RoadSegmentTrafficStats* traffic = nullptr);
+    const transport::RoadSegmentTrafficStats* traffic = nullptr,
+    const terrain::TerrainHeightfield* terrain = nullptr);
 
 class RoadRenderCache {
 public:
+    void set_terrain(const terrain::TerrainHeightfield* terrain) noexcept { terrain_ = terrain; }
     void mark_created(transport::RoadSegmentId segment);
     void mark_modified(transport::RoadSegmentId segment);
     void mark_removed(transport::RoadSegmentId segment);
@@ -121,11 +125,13 @@ private:
     std::unordered_set<transport::RoadSegmentId> removed_;
     RoadRenderMesh combined_;
     RoadRenderMetrics metrics_{};
+    const terrain::TerrainHeightfield* terrain_ = nullptr;
 };
 
 class RoadRenderPageCache {
 public:
     explicit RoadRenderPageCache(double page_size = 64.0);
+    void set_terrain(const terrain::TerrainHeightfield* terrain) noexcept { terrain_ = terrain; }
 
     void mark_created(transport::RoadSegmentId segment);
     void mark_modified(transport::RoadSegmentId segment);
@@ -168,6 +174,7 @@ private:
     RoadPagedRenderMetrics metrics_{};
     std::optional<transport::RoadSegmentId> selected_;
     std::uint64_t next_revision_ = 1;
+    const terrain::TerrainHeightfield* terrain_ = nullptr;
 };
 
 struct RoadCamera {

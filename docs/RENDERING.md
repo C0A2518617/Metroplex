@@ -57,3 +57,13 @@ With the separated traffic stream, the same Release machine measured 15.29 ms an
 ## Known prototype limitations
 
 Page construction uses CPU hash maps and full per-page concatenation, so initial page construction is slower than the old single global build. Traffic values are one byte per generated vertex rather than one per segment; this keeps shader binding simple but duplicates a class over each segment's vertex range. Junction overlap and bounded bevel-like joins remain accepted prototype behavior. Page sizing is fixed rather than adaptive, and selection diagnostics are logged rather than rendered as detailed UI.
+
+## Terrain page rendering
+
+`TerrainRenderPageCache` derives one regular indexed grid from each resident authoritative terrain page. The current 33 x 33 topology produces 1,089 vertices and 6,144 indices per page. DX12 owns one vertex/index/visual-value buffer set per resident page and releases it when the CPU render page leaves residency. Terrain is submitted before roads, one draw per visible page, using the same camera constants and CPU orthographic bounds culling as road pages. Rendering never owns or modifies height samples.
+
+The initial material is a small height-based green ramp. Normals are available from terrain gradients but are not stored in the mesh because the current unlit visual does not consume them. The existing shader projects vertex height into the screen view; terrain picking iteratively inverts that projection against the heightfield rather than committing interaction to the old flat plane.
+
+Measured Release CPU results on 2026-08-11 for rolling terrain were approximately 0.026 ms procedural generation and 0.028-0.034 ms CPU mesh generation per page. A page uses 4,356 bytes of authoritative float heights and 38,733 bytes of used GPU position/index/value data; terrain vertices deliberately do not carry the road vertex color payload. A radius of two pages holds 25 pages: 108,900 height bytes and about 0.97 MB of terrain GPU data before allocator padding. In the default terrain/road fixture, six terrain and six road pages were visible (12 draws); after terrain vertex compaction the D3D12 timestamp measured 0.046 ms GPU frame time, CPU submission measured 0.690 ms, and terrain plus road buffers used 971,003 bytes. These are local smoke measurements, not budgets.
+
+There is one resolution and no quadtree, stitching, skirts, texture layers, depth buffer, or occlusion culling yet. The page boundary and ownership model leaves lower-resolution distant pages possible without making them part of the authoritative source.

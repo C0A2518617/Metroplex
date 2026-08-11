@@ -2,6 +2,8 @@
 #include "engine/economy/aggregate_economy.h"
 #include "engine/jobs/job_system.h"
 #include "engine/graphics/road_render.h"
+#include "engine/graphics/terrain_render.h"
+#include "engine/terrain/road_elevation.h"
 #include "engine/simulation/population_lod.h"
 #include "engine/transport/mobility_demand.h"
 #include "engine/transport/congestion_assignment.h"
@@ -551,7 +553,7 @@ RoadMeshBenchmarkResult run_road_mesh_benchmark(std::uint64_t count, std::uint32
     const auto preview_start = std::chrono::steady_clock::now();
     for (std::size_t iteration = 0; iteration < preview_iterations; ++iteration) {
         preview_vertices += metroplex::graphics::build_road_segment_mesh(
-            preview_source, *preview_source.find_segment(1U)).vertices.size();
+            preview_source, *preview_source.find_segment(1U), nullptr, nullptr).vertices.size();
     }
     if (preview_vertices == 0U) throw std::runtime_error("road preview benchmark produced no vertices");
     const auto preview_ms = std::chrono::duration<double, std::milli>(
@@ -2107,11 +2109,139 @@ void print_congestion_result(const CongestionBenchmarkResult& result, bool json)
               << "state hash: " << std::format("{:016x}", metrics.state_hash) << " stable: " << (result.stable ? "yes" : "no") << '\n';
 }
 
+struct TerrainBenchmarkResult {
+    std::string fixture;
+    std::uint64_t sample_count = 0;
+    std::uint64_t addressable_pages = 0;
+    double sample_ms = 0.0;
+    double ns_per_sample = 0.0;
+    double samples_per_second = 0.0;
+    double generation_ms_per_page = 0.0;
+    double mesh_ms_per_page = 0.0;
+    std::size_t samples_per_page = 0;
+    std::size_t vertices_per_page = 0;
+    std::size_t indices_per_page = 0;
+    std::size_t height_bytes_per_page = 0;
+    std::size_t cpu_metadata_bytes_per_page = 0;
+    std::size_t gpu_bytes_per_page = 0;
+    std::size_t resident_pages = 0;
+    std::size_t resident_height_bytes = 0;
+    std::size_t streaming_created = 0;
+    std::size_t streaming_destroyed = 0;
+    double streaming_ms = 0.0;
+    std::uint64_t road_count = 0;
+    std::uint64_t road_height_samples = 0;
+    double road_elevation_ms = 0.0;
+    double quantization_max_error = 0.0;
+    double quantization_mean_error = 0.0;
+    std::uint64_t state_hash = 0;
+    double checksum = 0.0;
+};
+
+TerrainBenchmarkResult run_terrain_benchmark(std::uint64_t count, std::uint64_t seed, const std::string& fixture) {
+    using namespace metroplex;
+    if (count == 0U || count > 10'000'000U) throw std::invalid_argument("terrain sample count must be in [1, 10000000]");
+    terrain::TerrainFixture terrain_fixture{};
+    if (fixture == "flat") terrain_fixture = terrain::TerrainFixture::Flat;
+    else if (fixture == "rolling" || fixture == "benchmark") terrain_fixture = terrain::TerrainFixture::Rolling;
+    else if (fixture == "ridge") terrain_fixture = terrain::TerrainFixture::Ridge;
+    else throw std::invalid_argument("terrain fixture must be flat, rolling, or ridge");
+    terrain::TerrainConfig config{};
+    config.fixture = terrain_fixture; config.seed = seed;
+    terrain::TerrainHeightfield heightfield(config);
+    heightfield.update_residency(0.0, 0.0, 2U);
+    TerrainBenchmarkResult result{};
+    result.fixture = fixture == "benchmark" ? "rolling" : fixture;
+    result.sample_count = count;
+    result.addressable_pages = count;
+    const auto sample_start = std::chrono::steady_clock::now();
+    for (std::uint64_t index = 0; index < count; ++index) {
+        const double x = static_cast<double>((index * 17U) % 150U) * 0.2 - 15.0;
+        const double z = static_cast<double>((index * 29U) % 150U) * 0.2 - 15.0;
+        const auto sample = heightfield.sample_height(x, z);
+        if (!sample) throw std::runtime_error("terrain benchmark sampled a non-resident page");
+        result.checksum += sample.height;
+    }
+    result.sample_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - sample_start).count();
+    result.ns_per_sample = result.sample_ms * 1.0e6 / static_cast<double>(count);
+    result.samples_per_second = static_cast<double>(count) * 1000.0 / result.sample_ms;
+
+    terrain::TerrainHeightfield generation(config);
+    constexpr std::int32_t generation_pages = 100;
+    const auto generation_start = std::chrono::steady_clock::now();
+    for (std::int32_t index = 0; index < generation_pages; ++index) generation.ensure_resident({index, 100});
+    result.generation_ms_per_page = std::chrono::duration<double, std::milli>(
+        std::chrono::steady_clock::now() - generation_start).count() / generation_pages;
+
+    graphics::TerrainRenderPageCache render_cache;
+    const auto render = render_cache.synchronize(heightfield);
+    result.mesh_ms_per_page = render.pages == 0U ? 0.0 : render.mesh_generation_ms / static_cast<double>(render.pages);
+    result.samples_per_page = static_cast<std::size_t>(config.resolution) * config.resolution;
+    result.vertices_per_page = render.pages == 0U ? 0U : render.vertices / render.pages;
+    result.indices_per_page = render.pages == 0U ? 0U : render.indices / render.pages;
+    result.height_bytes_per_page = result.samples_per_page * sizeof(float);
+    result.cpu_metadata_bytes_per_page = sizeof(terrain::TerrainPage);
+    result.gpu_bytes_per_page = render.pages == 0U ? 0U : render.gpu_bytes / render.pages;
+    result.resident_pages = heightfield.resident_pages().size();
+    result.resident_height_bytes = heightfield.residency_metrics().height_bytes;
+    const auto* first_page = heightfield.resident_pages().front();
+    const auto quantization = terrain::compare_uint16_quantization(first_page->heights);
+    result.quantization_max_error = quantization.max_error;
+    result.quantization_mean_error = quantization.mean_error;
+
+    const auto streaming_start = std::chrono::steady_clock::now();
+    for (std::uint32_t step = 1; step <= 200U; ++step) {
+        const auto& metrics = heightfield.update_residency(step * heightfield.page_extent(), 0.0, 2U);
+        result.streaming_created += metrics.pages_created; result.streaming_destroyed += metrics.pages_destroyed;
+    }
+    result.streaming_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - streaming_start).count();
+
+    terrain::TerrainHeightfield road_terrain(config);
+    road_terrain.update_residency(0.0, 0.0, 2U);
+    transport::RoadNetworkSource source;
+    source.add_node({1U, {-12.0, -4.0}, {}}); source.add_node({2U, {12.0, 4.0}, {}});
+    source.add_segment({1U, 1U, 2U});
+    result.road_count = std::min<std::uint64_t>(count, 100'000U);
+    const auto road_start = std::chrono::steady_clock::now();
+    for (std::uint64_t index = 0; index < result.road_count; ++index) {
+        const auto profile = terrain::build_road_elevation_profile(road_terrain, source, *source.find_segment(1U));
+        if (!profile.complete) throw std::runtime_error("terrain road elevation profile was incomplete");
+        result.road_height_samples += profile.terrain_queries;
+        result.checksum += profile.max_grade;
+    }
+    result.road_elevation_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - road_start).count();
+    result.state_hash = generation.state_hash();
+    return result;
+}
+
+void print_terrain_result(const TerrainBenchmarkResult& result, bool json) {
+    if (json) {
+        std::cout << std::format(
+            "{{\"workload\":\"terrain\",\"fixture\":\"{}\",\"addressable_pages\":{},\"height_query\":{{\"samples\":{},\"ms\":{:.6f},\"ns_per_sample\":{:.3f},\"samples_per_second\":{:.3f}}},\"page\":{{\"samples\":{},\"vertices\":{},\"indices\":{},\"height_bytes\":{},\"normal_bytes\":0,\"cpu_metadata_bytes\":{},\"gpu_bytes\":{},\"generation_ms\":{:.6f},\"mesh_ms\":{:.6f}}},\"quantization\":{{\"float32_bytes_per_sample\":4,\"uint16_bytes_per_sample\":2,\"max_error\":{:.9f},\"mean_error\":{:.9f}}},\"streaming\":{{\"resident_pages\":{},\"resident_height_bytes\":{},\"created\":{},\"destroyed\":{},\"traversal_ms\":{:.6f}}},\"road_elevation\":{{\"roads\":{},\"height_samples\":{},\"ms\":{:.6f}}},\"state_hash\":\"{:016x}\",\"checksum\":{:.6f}}}\n",
+            result.fixture, result.addressable_pages, result.sample_count, result.sample_ms, result.ns_per_sample, result.samples_per_second,
+            result.samples_per_page, result.vertices_per_page, result.indices_per_page, result.height_bytes_per_page,
+            result.cpu_metadata_bytes_per_page, result.gpu_bytes_per_page, result.generation_ms_per_page, result.mesh_ms_per_page,
+            result.quantization_max_error, result.quantization_mean_error, result.resident_pages, result.resident_height_bytes,
+            result.streaming_created, result.streaming_destroyed, result.streaming_ms, result.road_count,
+            result.road_height_samples, result.road_elevation_ms, result.state_hash, result.checksum);
+    } else {
+        std::cout << "workload: terrain\nfixture: " << result.fixture << "\naddressable pages: " << result.addressable_pages << "\nheight samples: " << result.sample_count
+                  << "\nheight query ms/ns per sample/samples per sec: " << result.sample_ms << '/' << result.ns_per_sample << '/' << result.samples_per_second
+                  << "\npage samples/vertices/indices: " << result.samples_per_page << '/' << result.vertices_per_page << '/' << result.indices_per_page
+                  << "\npage height/metadata/GPU bytes: " << result.height_bytes_per_page << '/' << result.cpu_metadata_bytes_per_page << '/' << result.gpu_bytes_per_page
+                  << "\ngeneration/mesh ms per page: " << result.generation_ms_per_page << '/' << result.mesh_ms_per_page
+                  << "\nquantization max/mean error: " << result.quantization_max_error << '/' << result.quantization_mean_error
+                  << "\nstreaming resident/created/destroyed/ms: " << result.resident_pages << '/' << result.streaming_created << '/' << result.streaming_destroyed << '/' << result.streaming_ms
+                  << "\nroad elevation roads/samples/ms: " << result.road_count << '/' << result.road_height_samples << '/' << result.road_elevation_ms
+                  << "\nstate hash: " << std::format("{:016x}\n", result.state_hash);
+    }
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
     if (argc < 3) {
-        std::cout << "Usage: metroplex_benchmark <population|buildings|roads|chunks|economy|mobility|road_network|road_edit|road_mesh|network_assignment|congestion_assignment|chunk_lookup|population_fidelity> <count> [--json] [--threads N]\n"
+        std::cout << "Usage: metroplex_benchmark <population|buildings|roads|chunks|economy|mobility|road_network|road_edit|road_mesh|terrain|network_assignment|congestion_assignment|chunk_lookup|population_fidelity> <count> [--json] [--threads N]\n"
                      "       metroplex_benchmark chunks 1024 --population 10000000 [--ticks N] [--hot N] [--warm N]\n"
                      "       metroplex_benchmark economy 10000000 --chunks 4096 --ticks 10000 --warm-period 4 --cold-period 16 [--warm-substeps N --cold-substeps N] [--supply-shock|--demand-shock]\n"
                      "       metroplex_benchmark mobility 10000000 --chunks 4096 --ticks 1000 --refresh-period 8 --top-k 8 [--local-assignment-ratio 0.70] [--employment-shock|--population-shock|--trade-shock]\n"
@@ -2120,6 +2250,7 @@ int main(int argc, char** argv) {
                      "       metroplex_benchmark road_network 100000 --fixture benchmark|irregular|bridge [--seed N] [--json]\n"
                      "       metroplex_benchmark road_edit 100000 --pattern sequential|many|intersection-heavy|long|curve [--operations N] [--crossings 1..1000] [--seed N] [--json]\n"
                      "       metroplex_benchmark road_mesh 100000 --pattern straight|curve-heavy|churn [--operations 1..10000] [--json]\n"
+                     "       metroplex_benchmark terrain 1000000 --fixture flat|rolling|ridge [--seed N] [--json]\n"
                      "         [--road-mode-share N --vehicle-occupancy N --freight-road-factor N --transport-interval-ticks N]\n"
                      "       metroplex_benchmark population_fidelity 10000000 --chunks 4096 --ticks 10000 --warm-period 4 --cold-period 16 [--disable-migration|--disable-employment|--disable-income]\n";
         return 2;
@@ -2249,7 +2380,7 @@ int main(int argc, char** argv) {
             else throw std::runtime_error(std::string("unknown option: ") + argv[i]);
         }
         const std::string workload = argv[1];
-        if (workload != "population" && workload != "buildings" && workload != "roads" && workload != "chunks" && workload != "economy" && workload != "mobility" && workload != "road_network" && workload != "road_edit" && workload != "road_mesh" && workload != "network_assignment" && workload != "congestion_assignment" && workload != "chunk_lookup" && workload != "population_fidelity") throw std::runtime_error("unknown workload");
+        if (workload != "population" && workload != "buildings" && workload != "roads" && workload != "chunks" && workload != "economy" && workload != "mobility" && workload != "road_network" && workload != "road_edit" && workload != "road_mesh" && workload != "terrain" && workload != "network_assignment" && workload != "congestion_assignment" && workload != "chunk_lookup" && workload != "population_fidelity") throw std::runtime_error("unknown workload");
         if (workload == "chunk_lookup") {
             if (count > std::numeric_limits<std::uint32_t>::max()) throw std::runtime_error("chunk count exceeds uint32 range");
             run_chunk_lookup_benchmark(static_cast<std::uint32_t>(count), json);
@@ -2312,6 +2443,8 @@ int main(int argc, char** argv) {
             print_road_edit_result(run_road_edit_benchmark(count, seed, road_edit_operations, road_edit_pattern, road_edit_crossings), json);
         } else if (workload == "road_mesh") {
             print_road_mesh_result(run_road_mesh_benchmark(count, road_edit_operations, road_edit_pattern), json);
+        } else if (workload == "terrain") {
+            print_terrain_result(run_terrain_benchmark(count, seed, road_fixture), json);
         } else if (workload == "network_assignment") {
             const auto network_population = population_override ? population : count;
             print_network_assignment_result(run_network_assignment_benchmark(network_population, fidelity_chunks, ticks, seed, threads,

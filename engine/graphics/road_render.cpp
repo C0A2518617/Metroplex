@@ -1,4 +1,5 @@
 #include "engine/graphics/road_render.h"
+#include "engine/terrain/road_elevation.h"
 
 #include <algorithm>
 #include <chrono>
@@ -64,16 +65,31 @@ std::size_t RoadRenderPageIdHash::operator()(RoadRenderPageId page) const noexce
 }
 
 RoadRenderMesh build_road_segment_mesh(const transport::RoadNetworkSource& source,
-    const transport::RoadSourceSegment& segment, const transport::RoadSegmentTrafficStats* traffic) {
+    const transport::RoadSourceSegment& segment, const transport::RoadSegmentTrafficStats* traffic,
+    const terrain::TerrainHeightfield* terrain_heightfield) {
     RoadRenderMesh mesh;
     const auto* from = source.find_node(segment.from_node);
     const auto* to = source.find_node(segment.to_node);
     if (!from || !to) return mesh;
-    const auto points = transport::segment_centerline(segment, from->position, to->position);
+    auto points = transport::segment_centerline(segment, from->position, to->position);
     if (points.size() < 2) return mesh;
     const auto color = traffic ? road_traffic_color(traffic->combined_vc) : road_traffic_color(0.0);
     const double half_width = road_visual_width(segment.profile) * 0.5;
-    const float elevation = segment.grade == transport::RoadGrade::GradeSeparated ? 0.18f : 0.0f;
+    std::vector<double> elevations(points.size(), segment.fixed_elevation);
+    if (terrain_heightfield != nullptr) {
+        const auto profile = terrain::build_road_elevation_profile(*terrain_heightfield, source, segment);
+        if (profile.complete && profile.samples.size() == points.size()) {
+            for (std::size_t index = 0; index < points.size(); ++index) elevations[index] = profile.samples[index].elevation;
+        } else if (profile.complete) {
+            points.clear(); elevations.clear(); points.reserve(profile.samples.size()); elevations.reserve(profile.samples.size());
+            for (const auto& sample : profile.samples) { points.push_back(sample.position); elevations.push_back(sample.elevation); }
+        }
+    } else if (segment.elevation_mode == transport::RoadElevationMode::FollowTerrain) {
+        const double offset = segment.grade == transport::RoadGrade::GradeSeparated ? 0.18 : 0.0;
+        std::fill(elevations.begin(), elevations.end(), offset);
+    } else if (segment.grade == transport::RoadGrade::GradeSeparated) {
+        for (auto& elevation : elevations) elevation += 0.18;
+    }
     mesh.vertices.reserve(points.size() * 2U);
     mesh.indices.reserve((points.size() - 1U) * 6U);
     for (std::size_t i = 0; i < points.size(); ++i) {
@@ -86,7 +102,7 @@ RoadRenderMesh build_road_segment_mesh(const transport::RoadNetworkSource& sourc
         const double nx = -ty * half_width;
         const double ny = tx * half_width;
         const auto append = [&](double side) {
-            mesh.vertices.push_back({{static_cast<float>(points[i].x + nx * side), elevation,
+            mesh.vertices.push_back({{static_cast<float>(points[i].x + nx * side), static_cast<float>(elevations[i]),
                 static_cast<float>(points[i].y + ny * side)}, {color.r, color.g, color.b, color.a}});
         };
         append(-1.0);
@@ -116,7 +132,7 @@ const RoadRenderMetrics& RoadRenderCache::rebuild(const transport::RoadNetworkSo
         if (!segment) { segment_meshes_.erase(id); continue; }
         transport::RoadSegmentTrafficStats stats{};
         const auto* stats_ptr = network ? &(stats = network->segment_statistics(id)) : nullptr;
-        segment_meshes_[id] = build_road_segment_mesh(source, *segment, stats_ptr);
+        segment_meshes_[id] = build_road_segment_mesh(source, *segment, stats_ptr, terrain_);
     }
     dirty_.clear();
     removed_.clear();
@@ -246,7 +262,7 @@ const RoadPagedRenderMetrics& RoadRenderPageCache::rebuild_geometry(const transp
             auto old_page = page_entries_.find(old->second.page);
             if (old_page != page_entries_.end()) { old_page->second.segments.erase(id); old_page->second.dirty = true; }
         }
-        auto mesh = build_road_segment_mesh(source, *segment);
+        auto mesh = build_road_segment_mesh(source, *segment, nullptr, terrain_);
         segment_entries_[id] = {std::move(mesh), page_id};
         auto& page = ensure_page(page_id);
         page.segments.insert(id);

@@ -2,6 +2,7 @@
 #include "engine/economy/aggregate_economy.h"
 #include "engine/jobs/job_system.h"
 #include "engine/graphics/road_render.h"
+#include "engine/graphics/terrain_render.h"
 #include "engine/math/vector2.h"
 #include "engine/simulation/population_lod.h"
 #include "engine/simulation/simulation_utils.h"
@@ -11,6 +12,7 @@
 #include "engine/transport/road_editing.h"
 #include "engine/transport/road_tool.h"
 #include "engine/transport/road_network.h"
+#include "engine/terrain/road_elevation.h"
 #include "engine/world/chunk_coords.h"
 #include "engine/world/chunk_world.h"
 
@@ -110,6 +112,140 @@ void chunk_index_tests() {
     CHECK(world.find({std::numeric_limits<std::int32_t>::max(), 0}) == nullptr);
     CHECK(world.validate_invariants());
     CHECK(world.memory_breakdown().chunk_index_bytes > 0);
+}
+
+void terrain_tests() {
+    using namespace metroplex;
+    using namespace terrain;
+    TerrainConfig config{};
+    config.resolution = 5U;
+    config.sample_spacing = 2.0;
+    config.fixture = TerrainFixture::Rolling;
+    config.seed = 12345U;
+    TerrainHeightfield first(config);
+    TerrainHeightfield second(config);
+    first.update_residency(4.0, 4.0, 1U);
+    second.update_residency(4.0, 4.0, 1U);
+    CHECK(first.resident_pages().size() == 9U);
+    CHECK(first.state_hash() == second.state_hash());
+    CHECK(first.find_page({0, 0}) != nullptr);
+    CHECK(first.find_page({1, 0}) != nullptr);
+    const auto* left = first.find_page({0, 0});
+    const auto* right = first.find_page({1, 0});
+    for (std::uint32_t z = 0; z < config.resolution; ++z) {
+        CHECK(left->heights[static_cast<std::size_t>(z) * config.resolution + config.resolution - 1U] ==
+            right->heights[static_cast<std::size_t>(z) * config.resolution]);
+    }
+    const auto exact = first.sample_height(2.0, 2.0);
+    CHECK(static_cast<bool>(exact));
+    CHECK(std::abs(exact.height - left->heights[config.resolution + 1U]) < 1.0e-7);
+    const auto midpoint = first.sample_height(1.0, 1.0);
+    const double expected_midpoint = (left->heights[0] + left->heights[1] +
+        left->heights[config.resolution] + left->heights[config.resolution + 1U]) * 0.25;
+    CHECK(static_cast<bool>(midpoint));
+    CHECK(std::abs(midpoint.height - expected_midpoint) < 1.0e-6);
+    const auto gradient = first.sample_gradient(3.0, 3.0);
+    CHECK(static_cast<bool>(gradient));
+    CHECK(std::abs(std::sqrt(gradient.normal_x * gradient.normal_x + gradient.normal_y * gradient.normal_y +
+        gradient.normal_z * gradient.normal_z) - 1.0) < 1.0e-9);
+    CHECK(first.sample_height(1000.0, 1000.0).status == TerrainSampleStatus::NotResident);
+    CHECK(first.sample_height(std::numeric_limits<double>::quiet_NaN(), 0.0).status == TerrainSampleStatus::InvalidCoordinate);
+    CHECK(first.sample_height(std::numeric_limits<double>::max(), 0.0).status == TerrainSampleStatus::InvalidCoordinate);
+    const auto quantization = compare_uint16_quantization(left->heights);
+    CHECK(quantization.uint16_bytes * 2U == quantization.float32_bytes);
+    CHECK(quantization.max_error < 0.001);
+
+    TerrainHeightfield large(config);
+    constexpr double large_coordinate = 1'000'000'000.0;
+    large.update_residency(large_coordinate, -large_coordinate, 0U);
+    CHECK(static_cast<bool>(large.sample_height(large_coordinate, -large_coordinate)));
+    const auto large_page = large.page_coord(large_coordinate, -large_coordinate);
+    CHECK(large_page.x != 0);
+    const double large_origin_x = static_cast<double>(large_page.x) * large.page_extent();
+    const double large_origin_z = static_cast<double>(large_page.z) * large.page_extent();
+    transport::RoadNetworkSource large_road;
+    CHECK(large_road.add_node({1U, {large_origin_x + 2.0, large_origin_z + 2.0}, {}}));
+    CHECK(large_road.add_node({2U, {large_origin_x + 6.0, large_origin_z + 6.0}, {}}));
+    CHECK(large_road.add_segment({1U, 1U, 2U}));
+    CHECK(build_road_elevation_profile(large, large_road, *large_road.find_segment(1U)).complete);
+
+    TerrainHeightfield flat({.resolution = 5U, .sample_spacing = 1.0, .fixture = TerrainFixture::Flat});
+    flat.update_residency(0.0, 0.0, 1U);
+    CHECK(flat.sample_height(1.25, 2.75).height == 0.0);
+    const auto flat_gradient = flat.sample_gradient(1.25, 2.75);
+    CHECK(flat_gradient.dx == 0.0 && flat_gradient.dz == 0.0 && flat_gradient.normal_y == 1.0);
+    auto& invalid_page = flat.ensure_resident({0, 0});
+    invalid_page.heights[0] = std::numeric_limits<float>::infinity();
+    CHECK(!invalid_page.validate());
+    invalid_page.heights[0] = 0.0f;
+
+    graphics::TerrainRenderPageCache render_cache;
+    const auto initial_render = render_cache.synchronize(first);
+    CHECK(initial_render.pages == first.resident_pages().size());
+    CHECK(initial_render.vertices == initial_render.pages * config.resolution * config.resolution);
+    CHECK(initial_render.indices == initial_render.pages * (config.resolution - 1U) * (config.resolution - 1U) * 6U);
+    first.update_residency(80.0, 0.0, 1U);
+    const auto moved_render = render_cache.synchronize(first);
+    CHECK(moved_render.pages == 9U);
+    CHECK(moved_render.pages_created > 0U && moved_render.pages_destroyed > 0U);
+
+    TerrainHeightfield roads(config);
+    roads.update_residency(4.0, 4.0, 1U);
+    transport::RoadNetworkSource source;
+    CHECK(source.add_node({1U, {0.0, 0.0}, {}}));
+    CHECK(source.add_node({2U, {7.0, 7.0}, {}}));
+    CHECK(source.add_segment({1U, 1U, 2U}));
+    const auto terrain_profile = build_road_elevation_profile(roads, source, *source.find_segment(1U));
+    CHECK(terrain_profile.complete);
+    CHECK(terrain_profile.samples.size() > 2U);
+    CHECK(terrain_profile.terrain_queries == terrain_profile.samples.size());
+    CHECK(std::isfinite(terrain_profile.max_grade));
+    const auto terrain_mesh = graphics::build_road_segment_mesh(source, *source.find_segment(1U), nullptr, &roads);
+    CHECK(!terrain_mesh.vertices.empty());
+    CHECK(terrain_mesh.vertices.front().position[1] != 0.0f);
+    auto fixed_segment = *source.find_segment(1U);
+    fixed_segment.elevation_mode = transport::RoadElevationMode::Fixed;
+    fixed_segment.fixed_elevation = 12.0;
+    CHECK(source.remove_segment(1U));
+    CHECK(source.add_segment(fixed_segment));
+    const auto fixed_profile = build_road_elevation_profile(roads, source, *source.find_segment(1U));
+    CHECK(fixed_profile.complete && fixed_profile.terrain_queries == 0U);
+    CHECK(fixed_profile.samples.front().elevation == 12.0);
+    const auto routing_edges = transport::RoadNetwork::compile(source).edges().size();
+    fixed_segment.grade = transport::RoadGrade::GradeSeparated;
+    CHECK(source.remove_segment(1U)); CHECK(source.add_segment(fixed_segment));
+    CHECK(transport::RoadNetwork::compile(source).edges().size() == routing_edges);
+    const auto raised = build_road_elevation_profile(roads, source, *source.find_segment(1U));
+    CHECK(std::abs(raised.samples.front().elevation - 12.18) < 1.0e-9);
+
+    const auto pick = graphics::pick_projected_terrain(roads, 3.0, 3.0, 16.0);
+    CHECK(pick.status == TerrainSampleStatus::Resident);
+    CHECK(std::isfinite(pick.world_z) && std::isfinite(pick.height));
+
+    TerrainHeightfield slope_terrain({.resolution = 5U, .sample_spacing = 1.0, .fixture = TerrainFixture::Flat});
+    auto& slope_page = slope_terrain.ensure_resident({0, 0});
+    for (std::uint32_t z = 0; z < 5U; ++z) for (std::uint32_t x = 0; x < 5U; ++x) {
+        slope_page.heights[static_cast<std::size_t>(z) * 5U + x] = static_cast<float>(x) * 0.2f;
+    }
+    transport::RoadNetworkSource slope_source;
+    CHECK(slope_source.add_node({1U, {0.5, 0.5}, {}})); CHECK(slope_source.add_node({2U, {3.5, 0.5}, {}}));
+    CHECK(slope_source.add_segment({1U, 1U, 2U}));
+    const auto slope = build_road_elevation_profile(slope_terrain, slope_source, *slope_source.find_segment(1U));
+    CHECK(slope.complete);
+    CHECK(std::abs(slope.max_grade - 0.2) < 1.0e-6);
+    CHECK(slope.slope_class == RoadSlopeClass::Extreme);
+
+    bool rejected = false;
+    try { TerrainHeightfield bad({.resolution = 1U}); } catch (const std::invalid_argument&) { rejected = true; }
+    CHECK(rejected);
+    rejected = false;
+    try { TerrainHeightfield bad({.sample_spacing = std::numeric_limits<double>::quiet_NaN()}); }
+    catch (const std::invalid_argument&) { rejected = true; }
+    CHECK(rejected);
+    rejected = false;
+    try { TerrainHeightfield bad({.amplitude = std::numeric_limits<double>::infinity()}); }
+    catch (const std::invalid_argument&) { rejected = true; }
+    CHECK(rejected);
 }
 
 void population_fidelity_tests() {
@@ -1103,6 +1239,7 @@ int main() {
     job_tests();
     chunk_world_tests();
     chunk_index_tests();
+    terrain_tests();
     population_fidelity_tests();
     population_lod_tests();
     transition_stress_tests();

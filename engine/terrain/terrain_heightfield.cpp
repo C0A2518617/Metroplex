@@ -1,0 +1,241 @@
+#include "engine/terrain/terrain_heightfield.h"
+
+#include <algorithm>
+#include <bit>
+#include <chrono>
+#include <cmath>
+#include <limits>
+#include <stdexcept>
+#include <unordered_set>
+
+namespace metroplex::terrain {
+namespace {
+std::uint64_t mix(std::uint64_t hash, std::uint64_t value) noexcept {
+    hash ^= value + 0x9E3779B97F4A7C15ULL + (hash << 6U) + (hash >> 2U);
+    return hash;
+}
+
+double seed_phase(std::uint64_t seed, std::uint64_t shift) noexcept {
+    const auto bits = (seed >> shift) & 0xFFFFU;
+    return static_cast<double>(bits) * (6.283185307179586 / 65536.0);
+}
+}
+
+std::size_t TerrainPageCoordHash::operator()(TerrainPageCoord coord) const noexcept {
+    std::uint64_t value = (static_cast<std::uint64_t>(static_cast<std::uint32_t>(coord.x)) << 32U) ^
+        static_cast<std::uint32_t>(coord.z);
+    value ^= value >> 30U; value *= 0xBF58476D1CE4E5B9ULL; value ^= value >> 27U;
+    return static_cast<std::size_t>(value);
+}
+
+bool TerrainPage::validate() const noexcept {
+    if (resolution < 2U || !std::isfinite(sample_spacing) || sample_spacing <= 0.0 ||
+        heights.size() != static_cast<std::size_t>(resolution) * resolution) return false;
+    return std::all_of(heights.begin(), heights.end(), [](float value) { return std::isfinite(value); });
+}
+
+std::uint64_t TerrainPage::state_hash() const noexcept {
+    std::uint64_t hash = 0x5445525241494E50ULL;
+    hash = mix(hash, static_cast<std::uint32_t>(coord.x));
+    hash = mix(hash, static_cast<std::uint32_t>(coord.z));
+    hash = mix(hash, resolution);
+    hash = mix(hash, std::bit_cast<std::uint64_t>(sample_spacing));
+    hash = mix(hash, version);
+    for (const auto height : heights) hash = mix(hash, std::bit_cast<std::uint32_t>(height));
+    return hash;
+}
+
+TerrainHeightfield::TerrainHeightfield(TerrainConfig config) : config_(config) {
+    if (config_.resolution < 2U || config_.resolution > 4097U || !std::isfinite(config_.sample_spacing) ||
+        config_.sample_spacing <= 0.0 || !std::isfinite(config_.amplitude) || !std::isfinite(config_.frequency) ||
+        config_.frequency < 0.0) throw std::invalid_argument("invalid terrain heightfield configuration");
+    page_extent_ = static_cast<double>(config_.resolution - 1U) * config_.sample_spacing;
+    if (!std::isfinite(page_extent_) || page_extent_ <= 0.0) throw std::invalid_argument("terrain page extent is not representable");
+}
+
+float TerrainHeightfield::generated_height(std::int64_t sample_x, std::int64_t sample_z) const noexcept {
+    if (config_.fixture == TerrainFixture::Flat) return 0.0f;
+    const double x = static_cast<double>(sample_x) * config_.sample_spacing;
+    const double z = static_cast<double>(sample_z) * config_.sample_spacing;
+    const double p0 = seed_phase(config_.seed, 0U);
+    const double p1 = seed_phase(config_.seed, 16U);
+    double value = 0.0;
+    if (config_.fixture == TerrainFixture::Rolling) {
+        value = config_.amplitude * (0.62 * std::sin(x * config_.frequency + p0) +
+            0.38 * std::cos(z * config_.frequency * 0.73 + p1));
+    } else {
+        const double center = std::sin(x * config_.frequency * 0.45 + p0) * 12.0;
+        const double distance = (z - center) * config_.frequency;
+        value = config_.amplitude * (1.35 * std::exp(-distance * distance * 1.8) - 0.25 +
+            0.12 * std::sin(x * config_.frequency * 1.7 + p1));
+    }
+    return static_cast<float>(value);
+}
+
+TerrainPage TerrainHeightfield::generate_page(TerrainPageCoord coord) const {
+    TerrainPage page{coord, config_.resolution, config_.sample_spacing};
+    const auto count = static_cast<std::size_t>(config_.resolution) * config_.resolution;
+    page.heights.resize(count);
+    const auto stride = static_cast<std::int64_t>(config_.resolution - 1U);
+    const auto base_x = static_cast<std::int64_t>(coord.x) * stride;
+    const auto base_z = static_cast<std::int64_t>(coord.z) * stride;
+    for (std::uint32_t z = 0; z < config_.resolution; ++z) {
+        for (std::uint32_t x = 0; x < config_.resolution; ++x) {
+            page.heights[static_cast<std::size_t>(z) * config_.resolution + x] =
+                generated_height(base_x + x, base_z + z);
+        }
+    }
+    if (!page.validate()) throw std::runtime_error("procedural terrain generator produced an invalid page");
+    return page;
+}
+
+TerrainPage& TerrainHeightfield::ensure_resident(TerrainPageCoord coord) {
+    auto [iterator, inserted] = pages_.try_emplace(coord);
+    if (inserted) {
+        iterator->second = generate_page(coord);
+        publish_pages();
+    }
+    return iterator->second;
+}
+
+bool TerrainHeightfield::release(TerrainPageCoord coord) {
+    if (pages_.erase(coord) == 0U) return false;
+    publish_pages();
+    return true;
+}
+
+TerrainPageCoord TerrainHeightfield::page_coord(double world_x, double world_z) const noexcept {
+    if (!std::isfinite(world_x) || !std::isfinite(world_z)) return {};
+    const double px = std::floor(world_x / page_extent_);
+    const double pz = std::floor(world_z / page_extent_);
+    if (px < static_cast<double>(std::numeric_limits<std::int32_t>::min()) || px > static_cast<double>(std::numeric_limits<std::int32_t>::max()) ||
+        pz < static_cast<double>(std::numeric_limits<std::int32_t>::min()) || pz > static_cast<double>(std::numeric_limits<std::int32_t>::max())) return {};
+    return {static_cast<std::int32_t>(px), static_cast<std::int32_t>(pz)};
+}
+
+const TerrainPage* TerrainHeightfield::find_page(TerrainPageCoord coord) const noexcept {
+    const auto found = pages_.find(coord);
+    return found == pages_.end() ? nullptr : &found->second;
+}
+
+TerrainHeightSample TerrainHeightfield::sample_height(double world_x, double world_z) const noexcept {
+    if (!std::isfinite(world_x) || !std::isfinite(world_z)) return {TerrainSampleStatus::InvalidCoordinate, 0.0};
+    const double page_x = std::floor(world_x / page_extent_);
+    const double page_z = std::floor(world_z / page_extent_);
+    if (page_x < static_cast<double>(std::numeric_limits<std::int32_t>::min()) ||
+        page_x > static_cast<double>(std::numeric_limits<std::int32_t>::max()) ||
+        page_z < static_cast<double>(std::numeric_limits<std::int32_t>::min()) ||
+        page_z > static_cast<double>(std::numeric_limits<std::int32_t>::max())) {
+        return {TerrainSampleStatus::InvalidCoordinate, 0.0};
+    }
+    const auto coord = page_coord(world_x, world_z);
+    const auto* page = find_page(coord);
+    if (page == nullptr) return {TerrainSampleStatus::NotResident, 0.0};
+    const double origin_x = static_cast<double>(coord.x) * page_extent_;
+    const double origin_z = static_cast<double>(coord.z) * page_extent_;
+    const double gx = std::clamp((world_x - origin_x) / config_.sample_spacing, 0.0, static_cast<double>(config_.resolution - 1U));
+    const double gz = std::clamp((world_z - origin_z) / config_.sample_spacing, 0.0, static_cast<double>(config_.resolution - 1U));
+    const auto x0 = static_cast<std::uint32_t>(std::floor(gx));
+    const auto z0 = static_cast<std::uint32_t>(std::floor(gz));
+    const auto x1 = std::min(x0 + 1U, config_.resolution - 1U);
+    const auto z1 = std::min(z0 + 1U, config_.resolution - 1U);
+    const double tx = gx - x0;
+    const double tz = gz - z0;
+    const auto at = [&](std::uint32_t x, std::uint32_t z) { return static_cast<double>(page->heights[static_cast<std::size_t>(z) * config_.resolution + x]); };
+    const double a = at(x0, z0) + (at(x1, z0) - at(x0, z0)) * tx;
+    const double b = at(x0, z1) + (at(x1, z1) - at(x0, z1)) * tx;
+    return {TerrainSampleStatus::Resident, a + (b - a) * tz};
+}
+
+TerrainGradientSample TerrainHeightfield::sample_gradient(double world_x, double world_z) const noexcept {
+    if (!std::isfinite(world_x) || !std::isfinite(world_z)) return {TerrainSampleStatus::InvalidCoordinate};
+    const double page_x = std::floor(world_x / page_extent_);
+    const double page_z = std::floor(world_z / page_extent_);
+    if (page_x < static_cast<double>(std::numeric_limits<std::int32_t>::min()) ||
+        page_x > static_cast<double>(std::numeric_limits<std::int32_t>::max()) ||
+        page_z < static_cast<double>(std::numeric_limits<std::int32_t>::min()) ||
+        page_z > static_cast<double>(std::numeric_limits<std::int32_t>::max())) return {TerrainSampleStatus::InvalidCoordinate};
+    const auto coord = page_coord(world_x, world_z);
+    const auto* page = find_page(coord);
+    if (page == nullptr) return {TerrainSampleStatus::NotResident};
+    const double origin_x = static_cast<double>(coord.x) * page_extent_;
+    const double origin_z = static_cast<double>(coord.z) * page_extent_;
+    const double gx = std::clamp((world_x - origin_x) / config_.sample_spacing, 0.0, static_cast<double>(config_.resolution - 1U));
+    const double gz = std::clamp((world_z - origin_z) / config_.sample_spacing, 0.0, static_cast<double>(config_.resolution - 1U));
+    const auto x0 = std::min(static_cast<std::uint32_t>(std::floor(gx)), config_.resolution - 2U);
+    const auto z0 = std::min(static_cast<std::uint32_t>(std::floor(gz)), config_.resolution - 2U);
+    const double tx = std::clamp(gx - x0, 0.0, 1.0);
+    const double tz = std::clamp(gz - z0, 0.0, 1.0);
+    const auto at = [&](std::uint32_t x, std::uint32_t z) { return static_cast<double>(page->heights[static_cast<std::size_t>(z) * config_.resolution + x]); };
+    const double dx = ((at(x0 + 1U, z0) - at(x0, z0)) * (1.0 - tz) +
+        (at(x0 + 1U, z0 + 1U) - at(x0, z0 + 1U)) * tz) / config_.sample_spacing;
+    const double dz = ((at(x0, z0 + 1U) - at(x0, z0)) * (1.0 - tx) +
+        (at(x0 + 1U, z0 + 1U) - at(x0 + 1U, z0)) * tx) / config_.sample_spacing;
+    const double length = std::sqrt(dx * dx + 1.0 + dz * dz);
+    return {TerrainSampleStatus::Resident, dx, dz, -dx / length, 1.0 / length, -dz / length};
+}
+
+const TerrainResidencyMetrics& TerrainHeightfield::update_residency(double world_x, double world_z, std::uint32_t radius_pages) {
+    const auto start = std::chrono::steady_clock::now();
+    if (!std::isfinite(world_x) || !std::isfinite(world_z) || radius_pages > 1024U) throw std::invalid_argument("invalid terrain residency request");
+    const auto center = page_coord(world_x, world_z);
+    std::vector<TerrainPageCoord> desired;
+    std::unordered_set<TerrainPageCoord, TerrainPageCoordHash> desired_set;
+    const auto diameter = static_cast<std::size_t>(radius_pages) * 2U + 1U;
+    desired.reserve(diameter * diameter);
+    desired_set.reserve(diameter * diameter);
+    for (std::int64_t z = static_cast<std::int64_t>(center.z) - radius_pages; z <= static_cast<std::int64_t>(center.z) + radius_pages; ++z) {
+        for (std::int64_t x = static_cast<std::int64_t>(center.x) - radius_pages; x <= static_cast<std::int64_t>(center.x) + radius_pages; ++x) {
+            if (x < std::numeric_limits<std::int32_t>::min() || x > std::numeric_limits<std::int32_t>::max() ||
+                z < std::numeric_limits<std::int32_t>::min() || z > std::numeric_limits<std::int32_t>::max()) continue;
+            const TerrainPageCoord coord{static_cast<std::int32_t>(x), static_cast<std::int32_t>(z)};
+            desired.push_back(coord); desired_set.insert(coord);
+        }
+    }
+    std::size_t created = 0;
+    for (const auto coord : desired) if (!pages_.contains(coord)) { pages_.emplace(coord, generate_page(coord)); ++created; }
+    std::size_t destroyed = 0;
+    for (auto iterator = pages_.begin(); iterator != pages_.end();) {
+        if (!desired_set.contains(iterator->first)) { iterator = pages_.erase(iterator); ++destroyed; }
+        else ++iterator;
+    }
+    publish_pages();
+    residency_metrics_ = {};
+    residency_metrics_.resident_pages = pages_.size();
+    residency_metrics_.pages_created = created;
+    residency_metrics_.pages_destroyed = destroyed;
+    for (const auto& [coord, page] : pages_) { (void)coord; residency_metrics_.height_bytes += page.height_bytes(); }
+    residency_metrics_.update_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+    return residency_metrics_;
+}
+
+void TerrainHeightfield::publish_pages() {
+    page_views_.clear(); page_views_.reserve(pages_.size());
+    std::vector<TerrainPageCoord> coords; coords.reserve(pages_.size());
+    for (const auto& [coord, page] : pages_) { (void)page; coords.push_back(coord); }
+    std::sort(coords.begin(), coords.end(), [](auto a, auto b) { return a.z != b.z ? a.z < b.z : a.x < b.x; });
+    for (const auto coord : coords) page_views_.push_back(&pages_.at(coord));
+}
+
+std::uint64_t TerrainHeightfield::state_hash() const noexcept {
+    std::uint64_t hash = 0x5445525241494E48ULL;
+    for (const auto* page : page_views_) hash = mix(hash, page->state_hash());
+    return hash;
+}
+
+TerrainQuantizationMetrics compare_uint16_quantization(std::span<const float> heights) noexcept {
+    TerrainQuantizationMetrics metrics{heights.size_bytes(), heights.size() * sizeof(std::uint16_t), 0.0, 0.0};
+    if (heights.empty()) return metrics;
+    const auto [minimum, maximum] = std::minmax_element(heights.begin(), heights.end());
+    const double range = static_cast<double>(*maximum) - *minimum;
+    for (const auto value : heights) {
+        const auto quantized = range <= 0.0 ? 0U : static_cast<std::uint16_t>(std::lround((static_cast<double>(value) - *minimum) * 65535.0 / range));
+        const double restored = range <= 0.0 ? *minimum : static_cast<double>(*minimum) + static_cast<double>(quantized) * range / 65535.0;
+        const double error = std::abs(restored - value);
+        metrics.max_error = std::max(metrics.max_error, error); metrics.mean_error += error;
+    }
+    metrics.mean_error /= static_cast<double>(heights.size());
+    return metrics;
+}
+
+} // namespace metroplex::terrain

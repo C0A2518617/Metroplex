@@ -123,9 +123,10 @@ tolerance. T-junctions, four-way junctions, multiple crossings, endpoint hits,
 and tessellated curve crossings use the same path. Ambiguous collinear overlap
 is rejected instead of guessed.
 
-Complex placements are transactional. Work is applied to a staged source,
-validated, and committed only on success, so invalid geometry, short slivers,
-ID exhaustion, or ambiguous overlap leaves the original source hash unchanged.
+Complex placements are transactional. Work is applied to the authoritative source
+under a local undo journal, validated, and committed only on success, so invalid
+geometry, short slivers, ID exhaustion, or ambiguous overlap leaves the original
+source hash unchanged without cloning the complete source.
 Removing a segment also removes newly orphaned degree-zero endpoint nodes.
 Degree-two nodes remain unless `merge_segments()` is requested; merge accepts
 only matching profile, directionality, grade, capacity, and free-flow cost.
@@ -475,3 +476,11 @@ stale interval selection and rendering continue to use stable
 `RoadSegmentId`s and the previous known-valid CSR. New or changed traffic
 metadata is neutral until reassignment, and compact routing IDs are never
 mixed across generations.
+
+## Terrain elevation prototype
+
+Road topology remains two-dimensional. `RoadElevationMode::FollowTerrain` derives a transient elevation profile by sampling each deterministic centerline point; `Fixed` uses the segment's explicit fixed elevation and performs no terrain query. Grade-separated segments retain their topology semantics and receive the existing prototype visual offset above either base profile. Routing cost continues to use horizontal centerline length in this phase, so adding terrain does not silently change assignment calibration.
+
+The profile reports mean and maximum absolute grade (`elevation change / horizontal distance`) and classifies prototype thresholds as acceptable (up to 8%), steep (up to 15%), or extreme. Zero-length horizontal pieces are skipped safely. These are diagnostics, not final placement rejection rules. The profile also records the terrain page coordinates it sampled, providing a local future invalidation query for terrain editing without a generic dependency graph.
+
+At-grade roads meeting at one source node sample the same world coordinate and therefore share the same junction elevation. Road ribbons retain the existing horizontal centerline frame and apply sampled centerline elevation to both sides, avoiding orientation flips. Flat terrain produces the previous zero-height ribbons. Follow-terrain profiles densify each source-centerline interval to at most two world units (or the terrain sample spacing when larger), while fixed-elevation profiles preserve the source points and perform no terrain queries. Terrain sampling is local to those profile points and does not scan terrain or rebuild CSR. With the benchmark's 14 samples per road, measured Release generation was 1.91 ms/1K, 14.84 ms/10K, and 126.75 ms/100K roads on the development machine. These are full uncached profile builds; page-version dependencies are recorded for future local invalidation.

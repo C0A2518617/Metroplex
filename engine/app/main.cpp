@@ -2,9 +2,11 @@
 #include "engine/core/profiling.h"
 #include "engine/graphics/dx12/dx12_renderer.h"
 #include "engine/graphics/road_render.h"
+#include "engine/graphics/terrain_render.h"
 #include "engine/platform/windows/win32_window.h"
 #include "engine/transport/congestion_assignment.h"
 #include "engine/transport/road_tool.h"
+#include "engine/terrain/terrain_heightfield.h"
 
 #include <Windows.h>
 
@@ -21,7 +23,8 @@
 #include <vector>
 
 namespace {
-metroplex::graphics::RoadRenderMesh preview_mesh(const metroplex::transport::RoadPlacementRequest& request) {
+metroplex::graphics::RoadRenderMesh preview_mesh(const metroplex::transport::RoadPlacementRequest& request,
+    const metroplex::terrain::TerrainHeightfield* terrain) {
     using namespace metroplex::transport;
     if (request.points.size() < 2U) return {};
     RoadNetworkSource preview;
@@ -30,7 +33,7 @@ metroplex::graphics::RoadRenderMesh preview_mesh(const metroplex::transport::Roa
     RoadSourceSegment segment{1, 1, 2, request.profile, request.directionality, request.capacity,
         request.free_flow_cost, {}, request.grade, request.curve};
     preview.add_segment(segment);
-    auto mesh = metroplex::graphics::build_road_segment_mesh(preview, *preview.find_segment(1));
+    auto mesh = metroplex::graphics::build_road_segment_mesh(preview, *preview.find_segment(1), nullptr, terrain);
     for (auto& vertex : mesh.vertices) { vertex.color[0] = 0.15f; vertex.color[1] = 0.85f; vertex.color[2] = 1.0f; }
     return mesh;
 }
@@ -57,6 +60,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         const std::wstring arguments = command_line ? command_line : L"";
         const bool smoke_test = arguments.find(L"--smoke-test") != std::wstring::npos;
         const bool curve_benchmark = arguments.find(L"--curve-heavy") != std::wstring::npos;
+        const bool flat_terrain = arguments.find(L"--flat-terrain") != std::wstring::npos;
         std::uint64_t road_benchmark_count = 0U;
         if (const auto position = arguments.find(L"--road-count="); position != std::wstring::npos) {
             road_benchmark_count = std::stoull(arguments.substr(position + 13U));
@@ -78,15 +82,24 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             make_render_fixture(road_benchmark_count, curve_benchmark) : transport::RoadNetworkSource::make_irregular_fixture();
         transport::RoadNetwork routing;
         graphics::RoadRenderPageCache road_cache(road_benchmark_count > 0U ? 512.0 : 4.0);
+        terrain::TerrainConfig terrain_config{};
+        terrain_config.fixture = flat_terrain ? terrain::TerrainFixture::Flat : terrain::TerrainFixture::Rolling;
+        terrain_config.sample_spacing = 0.5;
+        terrain::TerrainHeightfield terrain_heightfield(terrain_config);
+        graphics::TerrainRenderPageCache terrain_cache;
         road_cache.mark_all_dirty(road_source);
         transport::RoadPlacementTool road_tool;
         graphics::RoadCamera camera = road_benchmark_count > 0U ?
             graphics::RoadCamera{static_cast<double>(road_benchmark_count) * 0.5, 0.0,
                 std::max(16.0, static_cast<double>(road_benchmark_count) * 0.60)} : graphics::RoadCamera{5.5, 4.0, 16.0};
+        terrain_heightfield.update_residency(camera.center_x, camera.center_y, 2U);
+        terrain_cache.synchronize(terrain_heightfield);
+        road_cache.set_terrain(&terrain_heightfield);
         std::optional<transport::RoadSegmentId> selected;
         bool geometry_dirty = true;
         bool page_upload_required = true;
         bool preview_upload_required = true;
+        bool terrain_upload_required = true;
         std::vector<transport::RoadSegmentId> pending_traffic_invalidation;
         transport::RoadNetworkCompileWorkspace routing_workspace;
         transport::RoadRoutingRebuildDebounce routing_debounce;
@@ -131,7 +144,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             {
                 METROPLEX_ZONE_SCOPED("simulation");
                 METROPLEX_ZONE_SCOPED("world update");
-                const auto cursor = camera.screen_to_world(window.mouse_x(), window.mouse_y(), window.width(), window.height());
+                const auto projected_cursor = camera.screen_to_world(window.mouse_x(), window.mouse_y(), window.width(), window.height());
+                const auto terrain_pick = graphics::pick_projected_terrain(
+                    terrain_heightfield, projected_cursor.x, projected_cursor.y, camera.world_height);
+                const transport::RoadWorldPosition cursor{terrain_pick.status == terrain::TerrainSampleStatus::Resident ? terrain_pick.world_x : projected_cursor.x,
+                    terrain_pick.status == terrain::TerrainSampleStatus::Resident ? terrain_pick.world_z : projected_cursor.y};
                 const auto previous_preview = road_tool.preview_request();
                 road_tool.move(cursor);
                 if (road_tool.placing() && (previous_preview.points.empty() || previous_preview.points.back().x != cursor.x || previous_preview.points.back().y != cursor.y)) preview_upload_required = true;
@@ -171,6 +188,18 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 }
                 if (window.consume_key('Q')) camera.world_height *= 1.2;
                 if (window.consume_key('E')) camera.world_height = std::max(2.0, camera.world_height / 1.2);
+                const auto& residency = terrain_heightfield.update_residency(camera.center_x, camera.center_y, 2U);
+                if (residency.pages_created != 0U || residency.pages_destroyed != 0U) {
+                    terrain_cache.synchronize(terrain_heightfield);
+                    terrain_upload_required = true;
+                    for (const auto* page : terrain_heightfield.resident_pages()) {
+                        const double extent = terrain_heightfield.page_extent();
+                        const transport::RoadWorldPosition minimum{page->coord.x * extent, page->coord.z * extent};
+                        const transport::RoadWorldPosition maximum{(page->coord.x + 1) * extent, (page->coord.z + 1) * extent};
+                        for (const auto id : road_source.segments_in_bounds(minimum, maximum)) road_cache.mark_modified(id);
+                    }
+                    geometry_dirty = true;
+                }
                 if (window.consume_key(VK_DELETE) && selected) {
                     const auto edit = transport::remove_segment_edit(road_source, *selected);
                     if (edit.success) {
@@ -210,6 +239,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             {
                 METROPLEX_ZONE_SCOPED("rendering");
                 renderer.set_camera(camera);
+                if (terrain_upload_required) { renderer.update_terrain_pages(terrain_cache.pages()); terrain_upload_required = false; }
                 if (geometry_dirty) {
                     const auto& update = road_cache.rebuild_geometry(road_source);
                     core::log_format(core::LogLevel::Info, "Road render update: {} dirty segments, {} pages, {:.3f} ms, {} upload bytes",
@@ -223,15 +253,15 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 }
                 if (page_upload_required) { renderer.update_road_pages(road_cache.pages()); page_upload_required = false; }
                 if (preview_upload_required) {
-                    renderer.set_preview_mesh(road_tool.placing() ? preview_mesh(road_tool.preview_request()) : graphics::RoadRenderMesh{});
+                    renderer.set_preview_mesh(road_tool.placing() ? preview_mesh(road_tool.preview_request(), &terrain_heightfield) : graphics::RoadRenderMesh{});
                     preview_upload_required = false;
                 }
                 renderer.render_frame();
             }
             if (smoke_test && ++rendered_frames >= 8U) {
                 const auto& metrics = renderer.frame_metrics();
-                core::log_format(core::LogLevel::Info, "DX12 road frame: CPU {:.3f} ms GPU {:.3f} ms draws {} visible pages {} buffers {}/{} bytes",
-                    metrics.cpu_submission_ms, metrics.gpu_frame_ms, metrics.draw_calls, metrics.visible_pages,
+                core::log_format(core::LogLevel::Info, "DX12 terrain/road frame: CPU {:.3f} ms GPU {:.3f} ms draws {} terrain pages {} road pages {} buffers {}/{} bytes",
+                    metrics.cpu_submission_ms, metrics.gpu_frame_ms, metrics.draw_calls, metrics.visible_terrain_pages, metrics.visible_pages,
                     metrics.used_buffer_bytes, metrics.allocated_buffer_bytes);
                 break;
             }

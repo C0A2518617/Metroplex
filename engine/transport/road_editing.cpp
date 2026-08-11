@@ -31,6 +31,9 @@ bool valid_directionality(RoadDirectionality directionality) noexcept {
 }
 
 bool valid_grade(RoadGrade grade) noexcept { return grade == RoadGrade::AtGrade || grade == RoadGrade::GradeSeparated; }
+bool valid_elevation_mode(RoadElevationMode mode) noexcept {
+    return mode == RoadElevationMode::FollowTerrain || mode == RoadElevationMode::Fixed;
+}
 
 bool valid_geometry_config(const RoadGeometryConfig& config) noexcept {
     return std::isfinite(config.minimum_segment_length) && config.minimum_segment_length > 0.0 &&
@@ -210,7 +213,7 @@ RoadEditResult split_impl(
         std::vector<RoadGeometryPoint> interior;
         if (line.size() > 2U) interior.assign(line.begin() + 1, line.end() - 1);
         return RoadSourceSegment{id, from, to, segment.profile, segment.directionality, segment.capacity, segment.free_flow_cost,
-            std::move(interior), segment.grade, std::nullopt};
+            std::move(interior), segment.grade, std::nullopt, segment.elevation_mode, segment.fixed_elevation};
     };
     if (!source.add_segment(make_segment(first_id, segment.from_node, new_node_id, first_geometry)) ||
         !source.add_segment(make_segment(second_id, new_node_id, segment.to_node, second_geometry))) {
@@ -306,7 +309,8 @@ RoadEditResult place_road(RoadNetworkSource& source, const RoadPlacementRequest&
     const auto geometry_start = std::chrono::steady_clock::now();
     if (!valid_geometry_config(config) || request.points.size() < 2U ||
         !valid_profile(request.profile) || !valid_directionality(request.directionality) ||
-        !valid_grade(request.grade) || !std::isfinite(request.capacity) || request.capacity <= 0.0 ||
+        !valid_grade(request.grade) || !valid_elevation_mode(request.elevation_mode) || !std::isfinite(request.fixed_elevation) ||
+        !std::isfinite(request.capacity) || request.capacity <= 0.0 ||
         !std::isfinite(request.free_flow_cost) || request.free_flow_cost <= 0.0 ||
         (request.curve.has_value() && !finite_curve(*request.curve))) {
         result.error = "invalid road placement request";
@@ -497,7 +501,8 @@ RoadEditResult place_road(RoadNetworkSource& source, const RoadPlacementRequest&
             curve = adjusted;
         }
         RoadSourceSegment segment{segment_id++, mark_nodes[mark_index - 1U], mark_nodes[mark_index], request.profile,
-            request.directionality, request.capacity, request.free_flow_cost, std::move(interior), request.grade, curve};
+            request.directionality, request.capacity, request.free_flow_cost, std::move(interior), request.grade, curve,
+            request.elevation_mode, request.fixed_elevation};
         if (!staged.add_segment(std::move(segment))) { result.error = "failed to add placed road segment"; return result; }
         result.created_segments.push_back(segment_id - 1U);
     }
@@ -642,6 +647,7 @@ RoadEditResult merge_segments(RoadNetworkSource& source, RoadSegmentId first, Ro
     const auto a = *first_ptr;
     const auto b = *second_ptr;
     if (a.profile != b.profile || a.directionality != b.directionality || a.grade != b.grade ||
+        a.elevation_mode != b.elevation_mode || a.fixed_elevation != b.fixed_elevation ||
         a.capacity != b.capacity || a.free_flow_cost != b.free_flow_cost) { result.error = "segments are not compatible"; return result; }
     RoadSourceNodeId shared = 0;
     RoadSourceNodeId start = 0;
@@ -683,7 +689,8 @@ RoadEditResult merge_segments(RoadNetworkSource& source, RoadSegmentId first, Ro
     }
     std::vector<RoadGeometryPoint> interior;
     if (merged.size() > 2U) interior.assign(merged.begin() + 1, merged.end() - 1);
-    if (!staged.add_segment({new_id, start, end, a.profile, a.directionality, a.capacity, a.free_flow_cost, std::move(interior), a.grade, std::nullopt})) {
+    if (!staged.add_segment({new_id, start, end, a.profile, a.directionality, a.capacity, a.free_flow_cost,
+            std::move(interior), a.grade, std::nullopt, a.elevation_mode, a.fixed_elevation})) {
         result.error = "failed to add merged segment"; return result;
     }
     result.success = true;

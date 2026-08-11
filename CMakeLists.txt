@@ -32,6 +32,9 @@ set(METROPLEX_ENGINE_SOURCES
     engine/assets/runtime_asset.cpp
     engine/graphics/rhi/rhi.cpp
     engine/graphics/road_render.cpp
+    engine/graphics/terrain_render.cpp
+    engine/terrain/terrain_heightfield.cpp
+    engine/terrain/road_elevation.cpp
     engine/world/chunk_coords.cpp
     engine/world/chunk_world.cpp
     engine/economy/aggregate_economy.cpp

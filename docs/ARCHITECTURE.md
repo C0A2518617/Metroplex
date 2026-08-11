@@ -26,3 +26,5 @@ are future consumers of that flow state. See
 [docs/TRANSPORT.md](TRANSPORT.md).
 
 The initial architecture favors contiguous data, batches, chunk boundaries, simulation LOD, and measurement. New abstractions should earn their place through a concrete use case.
+
+Terrain follows the same ownership rule. `TerrainHeightfield` owns sparse height pages and deterministic queries, `TerrainRenderPageCache` derives disposable CPU meshes, and DX12 owns only resident GPU buffers. Terrain page coordinates are not simulation chunk coordinates. Road source topology remains horizontal and stable-ID based; road elevation profiles are derived consumers of terrain rather than terrain or rendering becoming transport authority.
