@@ -11,6 +11,7 @@
 #include "engine/land_use/residential_housing.h"
 #include "engine/land_use/generalized_land_use.h"
 #include "engine/land_use/land_value.h"
+#include "engine/civic/civic_services.h"
 #include "engine/land_use/zoning.h"
 #include "engine/persistence/world_save.h"
 #include "engine/simulation/simulation_utils.h"
@@ -2283,6 +2284,55 @@ void land_value_tests() {
         land_use_system.chunks()[1].land_value_density_feedback != 1.0);
 }
 
+void civic_service_tests() {
+    using namespace metroplex;
+    world::ChunkWorld world({16'000, 16, 0xC1A1C});
+    economy::AggregateEconomy economy(world);
+    (void)economy.tick(0, economy::EconomyMode::AllHotReference);
+    land_use::ResidentialHousingConfig housing_config{};
+    housing_config.update_period = 1;
+    land_use::ResidentialHousingSystem housing(world, housing_config);
+    (void)housing.update(0, economy, {}, {}, {}, {});
+    land_use::GeneralizedLandUseSystem land_use_system(world, housing, economy);
+    transport::RoadNetwork road = transport::RoadNetwork::make_grid(16, 1, 0xC1A1C, transport::SyntheticNetworkProfile::HighCapacity, 1.0);
+    civic::CivicServiceConfig config{};
+    config.update_period = 8;
+    config.maximum_travel_cost.fill(64.0);
+    config.impedance_scale.fill(8.0);
+    civic::CivicServiceSystem civic_system(world, economy, housing, land_use_system, config);
+    civic_system.set_road_network(&road);
+    const auto fire_id = civic_system.create_facility(civic::CivicServiceType::Fire, world.chunks()[0].coord(), 1.0);
+    const auto police_id = civic_system.create_facility(civic::CivicServiceType::Police, world.chunks()[0].coord(), 10'000.0);
+    const auto healthcare_id = civic_system.create_facility(civic::CivicServiceType::Healthcare, world.chunks()[15].coord(), 10'000.0);
+    const auto education_id = civic_system.create_facility(civic::CivicServiceType::Education, world.chunks()[8].coord(), 10'000.0);
+    CHECK(fire_id != 0 && police_id != 0 && healthcare_id != 0 && education_id != 0);
+    const auto first = civic_system.update(0);
+    CHECK(first.updated && first.stable);
+    CHECK(civic_system.validate_invariants());
+    const auto fire_slot = static_cast<std::size_t>(civic::CivicServiceType::Fire);
+    CHECK(civic_system.chunks()[0].coverage_ratio[fire_slot] > 0.0);
+    CHECK(civic_system.chunks()[0].accessible_capacity[fire_slot] >= civic_system.chunks()[0].delivered[fire_slot]);
+    CHECK(civic_system.chunks()[0].service_ratio[fire_slot] < civic_system.chunks()[0].coverage_ratio[fire_slot]);
+    CHECK(first.services[fire_slot].unused_capacity == 0.0);
+    CHECK(first.services[static_cast<std::size_t>(civic::CivicServiceType::Education)].total_demand ==
+        static_cast<double>(world.chunks()[0].aggregate().child_population) * 16.0);
+
+    CHECK(civic_system.set_enabled(police_id, false));
+    const auto outage = civic_system.update(8);
+    CHECK(outage.services[static_cast<std::size_t>(civic::CivicServiceType::Police)].total_delivered == 0.0);
+    CHECK(civic_system.set_enabled(police_id, true));
+    const auto recovered = civic_system.update(16);
+    CHECK(recovered.services[static_cast<std::size_t>(civic::CivicServiceType::Police)].total_delivered > 0.0);
+
+    CHECK(road.remove_edge(road.find_edge(7, 8)));
+    CHECK(road.remove_edge(road.find_edge(8, 7)));
+    const auto severed = civic_system.update(24);
+    const auto police_slot = static_cast<std::size_t>(civic::CivicServiceType::Police);
+    CHECK(civic_system.chunks()[15].coverage_ratio[police_slot] == 0.0);
+    CHECK(severed.services[police_slot].unused_capacity > 0.0);
+    CHECK(civic_system.validate_invariants());
+}
+
 void persistence_tests() {
     using namespace metroplex;
     const auto path = std::filesystem::temp_directory_path() / "metroplex_persistence_test.mplxsave";
@@ -2314,11 +2364,20 @@ void persistence_tests() {
     state.land_use = land_use.capture_persistent_state(); state.land_value = land_value.capture_persistent_state(); state.migration = migration.capture_persistent_state(); state.water = water.capture_persistent_state();
     state.sewage = sewage.capture_persistent_state(); state.water_loop = water_loop.capture_persistent_state(); state.power = power.capture_persistent_state();
     state.power_loop = power_loop.capture_persistent_state();
+    transport::RoadNetwork routing = transport::RoadNetwork::compile_trusted(roads);
+    civic::CivicServiceSystem civic_system(world, economy, housing, land_use);
+    civic_system.set_road_network(&routing);
+    CHECK(civic_system.create_facility(civic::CivicServiceType::Fire, world.chunks()[0].coord(), 100.0) != 0);
+    CHECK(civic_system.update(0).stable);
+    state.civic = civic_system.capture_persistent_state();
     persistence::SaveError error{};
     CHECK(persistence::save_world(path, state, nullptr, &error));
     persistence::WorldSaveState loaded{};
     CHECK(persistence::load_world(path, loaded, nullptr, &error));
     CHECK(persistence::authoritative_state_hash(state) == persistence::authoritative_state_hash(loaded));
+    auto malformed_civic = state.civic;
+    malformed_civic.facilities.push_back(malformed_civic.facilities.front());
+    CHECK(!civic_system.restore_persistent_state(malformed_civic, nullptr));
     std::ifstream input(path, std::ios::binary);
     std::vector<char> bytes((std::istreambuf_iterator<char>(input)), {});
     CHECK(!bytes.empty());
@@ -2360,6 +2419,7 @@ int main() {
     generalized_land_use_tests();
     zoning_tests();
     land_value_tests();
+    civic_service_tests();
     persistence_tests();
     if (failures == 0) std::cout << "metroplex_tests: all checks passed\n";
     else std::cout << "metroplex_tests: " << failures << " failure(s)\n";

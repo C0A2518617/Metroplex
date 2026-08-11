@@ -56,6 +56,7 @@ set(METROPLEX_ENGINE_SOURCES
     engine/land_use/residential_housing.cpp
     engine/land_use/generalized_land_use.cpp
     engine/land_use/land_value.cpp
+    engine/civic/civic_services.cpp
     engine/land_use/zoning.cpp
     engine/persistence/world_save.cpp
     engine/graphics/generalized_buildings.cpp

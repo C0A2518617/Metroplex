@@ -43,8 +43,15 @@ ChunkWorld population aggregates
        congested costs and V/C diagnostics
                     |
                     v
-       Future detailed traffic / vehicles
+Future detailed traffic / vehicles
 ```
+
+Public services consume the compiled `RoadNetwork` as another aggregate
+consumer. Civic accessibility uses bounded multi-source searches over CSR and
+free-flow edge costs, with deterministic top-K facility labels. It does not
+use Euclidean distance and it does not treat network reachability as delivered
+service: coverage is calculated first, then facility capacity is allocated
+separately.
 
 The road model has two layers. `RoadNetworkSource` owns stable authoring/runtime
 entities: `RoadSourceNode` uses a stable `uint64` ID and arbitrary world

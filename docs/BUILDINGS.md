@@ -13,6 +13,12 @@ and zoning permissions update that composition gradually. A colored zoning
 rectangle can contain no buildings when demand is absent, and a high-pressure
 use can remain absent when the player has not permitted it.
 
+Civic facilities follow the same authority boundary. Facility IDs, service
+types, capacities, enabled state, and chunk locations belong to the civic
+simulation and are saved. Civic heatmap geometry and placement previews are
+renderer/UI projections; they do not replace the facility records or the
+capacity-constrained service solve.
+
 In the debug app, keys `4` through `9` select the designation types, `0`
 removes the designation under the cursor, and `Tab` toggles the intent overlay.
 Left click paints a small rectangle; `Esc` returns to road/tool mode. The

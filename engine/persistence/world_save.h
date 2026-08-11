@@ -1,6 +1,7 @@
 #pragma once
 
 #include "engine/economy/aggregate_economy.h"
+#include "engine/civic/civic_services.h"
 #include "engine/land_use/generalized_land_use.h"
 #include "engine/land_use/land_value.h"
 #include "engine/land_use/residential_housing.h"
@@ -36,6 +37,7 @@ enum class SaveSectionId : std::uint32_t {
     Sewage = 9,
     Power = 10,
     LandValue = 11,
+    Civic = 12,
 };
 
 enum class SaveErrorCode : std::uint8_t {
@@ -100,6 +102,7 @@ struct WorldSaveState {
     power::PowerNetworkPersistentState power;
     power::PopulationPowerPersistentState power_loop;
     land_use::LandValuePersistentState land_value;
+    civic::CivicPersistentState civic;
 };
 
 [[nodiscard]] std::uint64_t authoritative_state_hash(const WorldSaveState& state) noexcept;

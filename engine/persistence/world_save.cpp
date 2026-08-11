@@ -249,6 +249,102 @@ bool read_land_value(Reader& r, land_use::LandValuePersistentState& s) {
     return true;
 }
 
+void write_civic_config(Writer& w, const civic::CivicServiceConfig& c) {
+    w.boolean(c.enabled); w.u32(c.update_period); w.u32(c.max_access_labels_per_node);
+    for (const auto value : c.maximum_travel_cost) w.f64(value);
+    for (const auto value : c.impedance_scale) w.f64(value);
+    for (const auto value : c.impedance_exponent) w.f64(value);
+    const auto& d = c.demand;
+    w.f64(d.fire_population); w.f64(d.fire_developed_land); w.f64(d.fire_built_capacity); w.f64(d.fire_industrial_share);
+    w.f64(d.police_population); w.f64(d.police_commercial_activity); w.f64(d.police_developed_land);
+    w.f64(d.healthcare_population); w.f64(d.education_child_population); w.f64(d.education_fallback_child_fraction); w.u64(c.seed);
+}
+bool read_civic_config(Reader& r, civic::CivicServiceConfig& c) {
+    if (!r.boolean(c.enabled) || !r.u32(c.update_period) || !r.u32(c.max_access_labels_per_node)) return false;
+    for (auto& value : c.maximum_travel_cost) if (!r.f64(value)) return false;
+    for (auto& value : c.impedance_scale) if (!r.f64(value)) return false;
+    for (auto& value : c.impedance_exponent) if (!r.f64(value)) return false;
+    auto& d = c.demand;
+    return r.f64(d.fire_population) && r.f64(d.fire_developed_land) && r.f64(d.fire_built_capacity) && r.f64(d.fire_industrial_share) &&
+        r.f64(d.police_population) && r.f64(d.police_commercial_activity) && r.f64(d.police_developed_land) &&
+        r.f64(d.healthcare_population) && r.f64(d.education_child_population) && r.f64(d.education_fallback_child_fraction) && r.u64(c.seed);
+}
+void write_civic(Writer& w, const civic::CivicPersistentState& s) {
+    write_civic_config(w, s.config); write_count(w, s.facilities);
+    for (const auto& f : s.facilities) {
+        w.u64(f.id); w.u8(static_cast<std::uint8_t>(f.service)); w.i32(f.chunk.x); w.i32(f.chunk.y); w.f64(f.capacity);
+        w.boolean(f.enabled); w.u8(static_cast<std::uint8_t>(f.archetype));
+    }
+    write_count(w, s.chunks);
+    for (const auto& c : s.chunks) {
+        for (const auto value : c.demand) w.f64(value);
+        for (const auto value : c.delivered) w.f64(value);
+        for (const auto value : c.unmet) w.f64(value);
+        for (const auto value : c.service_ratio) w.f64(value);
+        for (const auto value : c.coverage_ratio) w.f64(value);
+        for (const auto value : c.accessible_capacity) w.f64(value);
+        for (const auto value : c.primary_facility) w.u64(value);
+    }
+    write_count(w, s.facility_diagnostics);
+    for (const auto& d : s.facility_diagnostics) {
+        w.u64(d.id); w.u8(static_cast<std::uint8_t>(d.service)); w.u64(d.reachable_chunks); w.f64(d.allocated_capacity);
+        w.f64(d.unused_capacity); w.f64(d.mean_travel_cost); w.f64(d.max_served_travel_cost);
+    }
+    for (const auto& summary : s.services) {
+        w.f64(summary.total_demand); w.f64(summary.total_capacity); w.f64(summary.total_accessible_capacity); w.f64(summary.total_delivered);
+        w.f64(summary.total_unmet); w.f64(summary.mean_service_ratio); w.f64(summary.minimum_service_ratio); w.f64(summary.maximum_service_ratio);
+        w.f64(summary.mean_coverage_ratio); w.f64(summary.allocated_capacity); w.f64(summary.unused_capacity);
+        w.f64(summary.capacity_conservation_residual); w.f64(summary.demand_accounting_residual); w.u64(summary.facility_count); w.u64(summary.reachable_chunks);
+    }
+    w.u64(s.next_facility_id); w.u64(s.facility_generation); w.u64(s.demand_generation); w.u64(s.accessibility_generation); w.u64(s.solve_generation);
+    w.u64(s.last_demand_fingerprint); w.u64(s.last_network_revision); w.u64(s.last_cost_revision); w.u64(s.last_solve_tick); w.u64(s.service_state_age); w.boolean(s.dirty);
+}
+bool read_civic(Reader& r, civic::CivicPersistentState& s) {
+    if (!read_civic_config(r, s.config) || s.config.update_period == 0U || s.config.max_access_labels_per_node == 0U || s.config.max_access_labels_per_node > 32U) return false;
+    for (std::size_t service = 0; service < civic::CivicServiceTypeCount; ++service) {
+        if (s.config.maximum_travel_cost[service] <= 0.0 || s.config.impedance_scale[service] <= 0.0 || s.config.impedance_exponent[service] <= 0.0) return false;
+    }
+    const auto& d = s.config.demand;
+    for (const auto value : std::array<double, 10>{d.fire_population, d.fire_developed_land, d.fire_built_capacity,
+        d.fire_industrial_share, d.police_population, d.police_commercial_activity, d.police_developed_land,
+        d.healthcare_population, d.education_child_population, d.education_fallback_child_fraction}) {
+        if (value < 0.0) return false;
+    }
+    if (!read_vector(r, s.facilities, 10'000'000ULL, [&r](Reader&, civic::CivicFacility& f) {
+        std::uint8_t service{}, archetype{};
+        return r.u64(f.id) && r.u8(service) && service < static_cast<std::uint8_t>(civic::CivicServiceTypeCount) &&
+            r.i32(f.chunk.x) && r.i32(f.chunk.y) && r.f64(f.capacity) && r.boolean(f.enabled) && r.u8(archetype) &&
+            archetype <= static_cast<std::uint8_t>(civic::CivicFacilityArchetype::Major) &&
+            (f.service = static_cast<civic::CivicServiceType>(service), f.archetype = static_cast<civic::CivicFacilityArchetype>(archetype), true);
+    })) return false;
+    std::unordered_set<civic::CivicFacilityId> ids;
+    for (const auto& f : s.facilities) if (f.id == 0 || !ids.insert(f.id).second || f.capacity < 0.0) return false;
+    if (!read_vector(r, s.chunks, 10'000'000ULL, [&r](Reader&, civic::CivicChunkServiceState& c) {
+        for (auto& value : c.demand) if (!r.f64(value)) return false;
+        for (auto& value : c.delivered) if (!r.f64(value)) return false;
+        for (auto& value : c.unmet) if (!r.f64(value)) return false;
+        for (auto& value : c.service_ratio) if (!r.f64(value)) return false;
+        for (auto& value : c.coverage_ratio) if (!r.f64(value)) return false;
+        for (auto& value : c.accessible_capacity) if (!r.f64(value)) return false;
+        for (auto& value : c.primary_facility) if (!r.u64(value)) return false;
+        return true;
+    }) || !read_vector(r, s.facility_diagnostics, 10'000'000ULL, [&r](Reader&, civic::CivicFacilityDiagnostic& d) {
+        std::uint8_t service{};
+        return r.u64(d.id) && r.u8(service) && service < static_cast<std::uint8_t>(civic::CivicServiceTypeCount) && r.u64(d.reachable_chunks) &&
+            r.f64(d.allocated_capacity) && r.f64(d.unused_capacity) && r.f64(d.mean_travel_cost) && r.f64(d.max_served_travel_cost) &&
+            (d.service = static_cast<civic::CivicServiceType>(service), true);
+    })) return false;
+    for (auto& summary : s.services) {
+        if (!r.f64(summary.total_demand) || !r.f64(summary.total_capacity) || !r.f64(summary.total_accessible_capacity) || !r.f64(summary.total_delivered) ||
+            !r.f64(summary.total_unmet) || !r.f64(summary.mean_service_ratio) || !r.f64(summary.minimum_service_ratio) || !r.f64(summary.maximum_service_ratio) ||
+            !r.f64(summary.mean_coverage_ratio) || !r.f64(summary.allocated_capacity) || !r.f64(summary.unused_capacity) ||
+            !r.f64(summary.capacity_conservation_residual) || !r.f64(summary.demand_accounting_residual) || !r.u64(summary.facility_count) || !r.u64(summary.reachable_chunks)) return false;
+    }
+    return r.u64(s.next_facility_id) && r.u64(s.facility_generation) && r.u64(s.demand_generation) && r.u64(s.accessibility_generation) &&
+        r.u64(s.solve_generation) && r.u64(s.last_demand_fingerprint) && r.u64(s.last_network_revision) && r.u64(s.last_cost_revision) &&
+        r.u64(s.last_solve_tick) && r.u64(s.service_state_age) && r.boolean(s.dirty);
+}
+
 void write_zoning(Writer& w, const land_use::ZoningPersistentState& s) {
     w.f64(s.config.chunk_world_size); w.u64(s.config.seed); w.u64(s.next_serial); write_count(w, s.designations);
     for (const auto& d : s.designations) { w.u64(d.id); w.f64(d.area.minimum_x); w.f64(d.area.minimum_z); w.f64(d.area.maximum_x); w.f64(d.area.maximum_z); w.u8(static_cast<std::uint8_t>(d.type)); w.u32(std::bit_cast<std::uint32_t>(d.priority)); }
@@ -387,6 +483,7 @@ std::vector<SectionBytes> build_sections(const WorldSaveState& state) {
     add(SaveSectionId::Sewage, [&state](Writer& w) { write_sewage(w, state.sewage); });
     add(SaveSectionId::Power, [&state](Writer& w) { write_power(w, state.power); write_power_loop(w, state.power_loop); });
     add(SaveSectionId::LandValue, [&state](Writer& w) { write_land_value(w, state.land_value); });
+    add(SaveSectionId::Civic, [&state](Writer& w) { write_civic(w, state.civic); });
     return sections;
 }
 
@@ -414,7 +511,7 @@ bool decode_sections(const std::vector<std::uint8_t>& bytes, WorldSaveState& sta
         entry.id = static_cast<SaveSectionId>(id); entry.version = section_version; directory.push_back(entry);
         if (report != nullptr) report->sections.push_back({entry.id, entry.version, entry.size});
     }
-    bool world_seen = false, economy_seen = false, terrain_seen = false, roads_seen = false, zoning_seen = false, land_use_seen = false, migration_seen = false, water_seen = false, sewage_seen = false, power_seen = false, land_value_seen = false;
+    bool world_seen = false, economy_seen = false, terrain_seen = false, roads_seen = false, zoning_seen = false, land_use_seen = false, migration_seen = false, water_seen = false, sewage_seen = false, power_seen = false, land_value_seen = false, civic_seen = false;
     for (const auto& entry : directory) {
         const auto payload = std::span<const std::uint8_t>(bytes).subspan(static_cast<std::size_t>(entry.offset), static_cast<std::size_t>(entry.size));
         if (hash_bytes(payload) != entry.checksum) { error(error_out, SaveErrorCode::ChecksumMismatch, "section checksum mismatch"); return false; }
@@ -431,11 +528,16 @@ bool decode_sections(const std::vector<std::uint8_t>& bytes, WorldSaveState& sta
         case SaveSectionId::Sewage: sewage_seen = true; ok = read_sewage(reader, state.sewage); break;
         case SaveSectionId::Power: power_seen = true; ok = read_power(reader, state.power) && read_power_loop(reader, state.power_loop); break;
         case SaveSectionId::LandValue: land_value_seen = true; ok = read_land_value(reader, state.land_value); break;
+        case SaveSectionId::Civic: civic_seen = true; ok = read_civic(reader, state.civic); break;
         default: ok = true; break;
         }
         if (!ok || reader.remaining() != 0U) { error(error_out, SaveErrorCode::InvalidRecord, "invalid save section payload"); return false; }
     }
-    if (!(world_seen && economy_seen && terrain_seen && roads_seen && zoning_seen && land_use_seen && migration_seen && water_seen && sewage_seen && power_seen && land_value_seen)) { error(error_out, SaveErrorCode::MissingSection, "mandatory save section is missing"); return false; }
+    if (!(world_seen && economy_seen && terrain_seen && roads_seen && zoning_seen && land_use_seen && migration_seen && water_seen && sewage_seen && power_seen && land_value_seen && civic_seen)) { error(error_out, SaveErrorCode::MissingSection, "mandatory save section is missing"); return false; }
+    for (const auto& facility : state.civic.facilities) {
+        const auto found = std::find_if(state.world.chunks.begin(), state.world.chunks.end(), [&](const auto& chunk) { return chunk.coord == facility.chunk; });
+        if (found == state.world.chunks.end()) { error(error_out, SaveErrorCode::InvalidReference, "civic facility references unknown chunk"); return false; }
+    }
     return true;
 }
 

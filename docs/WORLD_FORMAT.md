@@ -47,6 +47,7 @@ Version 1 contains the following mandatory sections:
 | Water | network topology, sources, demands, generation, network generation | network lookup maps |
 | Sewage | topology, treatment, generation, network generation | network lookup maps |
 | Power | network topology/generators/lines and population service snapshots | network lookup maps |
+| Civic | stable facility records, demand/results, coverage, accessible capacity, delivery, diagnostics, generations, cadence state | road accessibility labels and heatmap geometry |
 
 CSR routing graphs, building/lot projections, hydrology solutions, render
 meshes, GPU buffers, and terrain page residency are derived. Roads are the
