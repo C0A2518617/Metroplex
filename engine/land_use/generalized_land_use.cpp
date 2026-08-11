@@ -1,4 +1,5 @@
 #include "engine/land_use/generalized_land_use.h"
+#include "engine/land_use/land_value.h"
 #include "engine/land_use/zoning.h"
 
 #include <algorithm>
@@ -53,6 +54,7 @@ GeneralizedLandUseSystem::GeneralizedLandUseSystem(
     config_.development_rate = clamp01(config_.development_rate);
     config_.conversion_rate = clamp01(config_.conversion_rate);
     config_.pressure_smoothing = clamp01(config_.pressure_smoothing);
+    config_.land_value_density_rate = clamp01(config_.land_value_density_rate);
     for (std::size_t index = 0; index < states_.size(); ++index) {
         auto& state = states_[index];
         const auto noise = static_cast<double>(splitmix64(config_.seed ^ static_cast<std::uint64_t>(index)) & 0xFFFFU) / 65535.0;
@@ -102,7 +104,7 @@ void GeneralizedLandUseSystem::refresh_capacity(std::size_t chunk_index) noexcep
     const auto& housing_state = housing_.chunks()[chunk_index];
     state.capacity[static_cast<std::size_t>(LandUseComponent::Residential)] =
         static_cast<double>(housing_state.residential_capacity);
-    const auto scale = density_multiplier(housing_state.density_class) * state.suitability;
+    const auto scale = density_multiplier(housing_state.density_class) * state.suitability * state.land_value_density_feedback;
     state.capacity[static_cast<std::size_t>(LandUseComponent::Commercial)] =
         static_cast<double>(config_.base_non_residential_capacity_per_chunk) * state.existing[LandUseComponent::Commercial] * scale;
     state.capacity[static_cast<std::size_t>(LandUseComponent::Industrial)] =
@@ -150,6 +152,18 @@ GeneralizedLandUseTickMetrics GeneralizedLandUseSystem::update(std::uint64_t tic
     metrics.updated = true;
     for (std::size_t index = 0; index < states_.size(); ++index) {
         auto& state = states_[index];
+        if (land_value_ != nullptr && config_.land_value_density_rate > 0.0) {
+            double weighted_preference = 0.0;
+            double weighted_share = 0.0;
+            for (std::size_t component = 0; component < 3U; ++component) {
+                weighted_preference += state.existing.shares[component] *
+                    land_value_->density_preference(index, static_cast<LandValueUse>(component));
+                weighted_share += state.existing.shares[component];
+            }
+            const auto target = weighted_share > 1.0e-9 ? weighted_preference / weighted_share : 1.0;
+            state.land_value_density_feedback += std::clamp(target - state.land_value_density_feedback,
+                -config_.land_value_density_rate, config_.land_value_density_rate);
+        }
         const auto old_existing = state.existing;
         const ZoningChunkPolicy unrestricted_policy{};
         const auto& policy = zoning_ != nullptr && index < zoning_->policies().size() ? zoning_->policies()[index] : unrestricted_policy;
@@ -176,7 +190,10 @@ GeneralizedLandUseTickMetrics GeneralizedLandUseSystem::update(std::uint64_t tic
             state.blocked_development_pressure[component] = state.development_pressure[component] * (1.0 - allowed);
             metrics.blocked_development_pressure[component] = std::max(metrics.blocked_development_pressure[component],
                 state.blocked_development_pressure[component]);
-            const auto signal = std::max(0.0, state.development_pressure[component] - config_.pressure_threshold) * weights[component];
+            const auto land_value_modifier = land_value_ != nullptr && component < 3U ?
+                land_value_->development_modifier(index, static_cast<LandValueUse>(component)) : 1.0;
+            const auto signal = std::max(0.0, state.development_pressure[component] - config_.pressure_threshold) *
+                weights[component] * land_value_modifier;
             if (zoning_ != nullptr && policy.designated_fraction > 0.0) {
                 const auto preference = preferred_total > 1.0e-9 ?
                     clamp01(policy.preferred_shares[component] / preferred_total) : 0.25;
@@ -224,6 +241,11 @@ void GeneralizedLandUseSystem::set_zoning_system(const ZoningSystem* zoning) noe
     std::fill(dirty_chunks_.begin(), dirty_chunks_.end(), static_cast<std::uint8_t>(1U));
 }
 
+void GeneralizedLandUseSystem::set_land_value_system(const LandValueSystem* land_value) noexcept {
+    land_value_ = land_value;
+    std::fill(dirty_chunks_.begin(), dirty_chunks_.end(), static_cast<std::uint8_t>(1U));
+}
+
 GeneralizedLandUsePersistentState GeneralizedLandUseSystem::capture_persistent_state() const {
     return {config_, states_, suitability_inputs_};
 }
@@ -264,7 +286,9 @@ bool GeneralizedLandUseSystem::validate_invariants() const noexcept {
                 !std::isfinite(state.blocked_development_pressure[component]) ||
                 state.blocked_development_pressure[component] < 0.0) return false;
         }
-        if (!std::isfinite(state.zoned_fraction) || state.zoned_fraction < 0.0 || state.zoned_fraction > 1.0 ||
+        if (!std::isfinite(state.land_value_density_feedback) || state.land_value_density_feedback < 0.5 ||
+            state.land_value_density_feedback > 1.5 ||
+            !std::isfinite(state.zoned_fraction) || state.zoned_fraction < 0.0 || state.zoned_fraction > 1.0 ||
             !std::isfinite(state.no_development_fraction) || state.no_development_fraction < 0.0 || state.no_development_fraction > 1.0 ||
             !std::isfinite(state.unused_zoned_fraction) || state.unused_zoned_fraction < 0.0 ||
             !std::isfinite(state.zoning_saturation) || state.zoning_saturation < 0.0 || state.zoning_saturation > 1.0) return false;
@@ -280,6 +304,7 @@ std::uint64_t GeneralizedLandUseSystem::state_hash() const noexcept {
         for (const auto value : state.capacity) hash ^= std::bit_cast<std::uint64_t>(value) + (hash << 6U) + (hash >> 2U);
         for (const auto value : state.blocked_development_pressure) hash ^= std::bit_cast<std::uint64_t>(value) + (hash << 6U) + (hash >> 2U);
         hash ^= std::bit_cast<std::uint64_t>(state.zoned_fraction) + (hash << 6U) + (hash >> 2U);
+        hash ^= std::bit_cast<std::uint64_t>(state.land_value_density_feedback) + (hash << 6U) + (hash >> 2U);
         hash ^= state.development_update_count + (hash << 6U) + (hash >> 2U);
     }
     return hash;

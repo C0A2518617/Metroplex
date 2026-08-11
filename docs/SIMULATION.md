@@ -94,6 +94,11 @@ rate cap, delayed smoothing, and world-owned conservation contract are
 described in [MIGRATION.md](MIGRATION.md). External migration is disabled; an
 internal flow batch must leave `ChunkWorld::total_population()` unchanged.
 
+The land-value market follows economy and housing updates, then feeds
+generalized land-use development and density with bounded modifiers. Its
+smoothed per-use values are authoritative continuation state; heatmaps and
+building projections remain derived.
+
 The reported population error is therefore a measured per-chunk distribution error, not merely a total-population conservation check.
 
 ## Fidelity diagnostics

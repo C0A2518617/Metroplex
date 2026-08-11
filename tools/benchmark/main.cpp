@@ -14,6 +14,7 @@
 #include "engine/simulation/migration_feedback.h"
 #include "engine/land_use/residential_housing.h"
 #include "engine/land_use/generalized_land_use.h"
+#include "engine/land_use/land_value.h"
 #include "engine/land_use/zoning.h"
 #include "engine/persistence/world_save.h"
 #include "engine/graphics/generalized_buildings.h"
@@ -3193,6 +3194,7 @@ struct SaveLoadRuntime {
     metroplex::land_use::ResidentialHousingSystem housing;
     metroplex::land_use::ZoningSystem zoning;
     metroplex::land_use::GeneralizedLandUseSystem land_use;
+    metroplex::land_use::LandValueSystem land_value;
     metroplex::terrain::TerrainHeightfield terrain;
     metroplex::transport::RoadNetworkSource roads;
     std::uint64_t tick = 0;
@@ -3204,7 +3206,21 @@ struct SaveLoadRuntime {
         const metroplex::terrain::TerrainConfig& tc)
         : world(wc), economy(world, ec), water(), sewage(), power(), water_loop(world, water, sewage, wlc),
           power_loop(world, power, &economy, pc), migration(world.chunks().size(), mc), housing(world, hc), zoning(world, zc),
-          land_use(world, housing, economy, luc), terrain(tc) { land_use.set_zoning_system(&zoning); }
+          land_use(world, housing, economy, luc), land_value(world, economy, housing), terrain(tc) {
+        std::vector<metroplex::land_use::LandValueExternalInput> inputs(world.chunks().size());
+        for (std::size_t i = 0; i < inputs.size(); ++i) {
+            const auto x = static_cast<double>(world.chunks()[i].coord().x);
+            inputs[i].passenger_accessibility = 0.35 + 0.55 / (1.0 + x * 0.25);
+            inputs[i].customer_accessibility = 0.30 + 0.60 / (1.0 + x * 0.35);
+            inputs[i].freight_accessibility = 0.30 + 0.60 * std::min(1.0, x / 8.0);
+            inputs[i].road_access = 0.40 + 0.50 / (1.0 + x * 0.20);
+            inputs[i].terrain_suitability = 0.92;
+            inputs[i].congestion = std::min(0.75, 0.05 + x * 0.04);
+        }
+        land_value.set_external_inputs(inputs);
+        land_use.set_zoning_system(&zoning);
+        land_use.set_land_value_system(&land_value);
+    }
 
     static SaveLoadRuntime make_initial(std::uint64_t population, std::uint32_t chunks, std::uint64_t seed) {
         using namespace metroplex;
@@ -3241,17 +3257,18 @@ void run_save_load_tick(SaveLoadRuntime& r) {
     std::vector<economy::InfrastructureServiceInput> services(r.world.chunks().size());
     for (std::size_t i = 0; i < services.size(); ++i) { services[i].chunk = r.world.chunks()[i].coord(); services[i].power_service_ratio = r.power_loop.services()[i].service_ratio; services[i].water_service_ratio = r.water_loop.services()[i].water_service_ratio; services[i].sewage_service_ratio = r.water_loop.services()[i].sewage_service_ratio; }
     r.economy.set_infrastructure_services(services, r.power_loop.metrics().state_hash ^ r.water_loop.metrics().state_hash, std::max(r.power_loop.metrics().service_state_age, r.water_loop.metrics().service_state_age));
+    (void)r.land_value.update(r.tick);
     (void)r.land_use.update(r.tick); ++r.tick;
 }
 
 metroplex::persistence::WorldSaveState capture_save_load_state(const SaveLoadRuntime& r) {
-    metroplex::persistence::WorldSaveState s{}; s.simulation_tick = r.tick; s.world = r.world.capture_persistent_state(); s.economy = r.economy.capture_persistent_state(); s.terrain = r.terrain.capture_persistent_state(); s.roads = r.roads.capture_persistent_state(); s.zoning = r.zoning.capture_persistent_state(); s.housing = r.housing.capture_persistent_state(); s.land_use = r.land_use.capture_persistent_state(); s.migration = r.migration.capture_persistent_state(); s.water = r.water.capture_persistent_state(); s.sewage = r.sewage.capture_persistent_state(); s.water_loop = r.water_loop.capture_persistent_state(); s.power = r.power.capture_persistent_state(); s.power_loop = r.power_loop.capture_persistent_state(); return s;
+    metroplex::persistence::WorldSaveState s{}; s.simulation_tick = r.tick; s.world = r.world.capture_persistent_state(); s.economy = r.economy.capture_persistent_state(); s.terrain = r.terrain.capture_persistent_state(); s.roads = r.roads.capture_persistent_state(); s.zoning = r.zoning.capture_persistent_state(); s.housing = r.housing.capture_persistent_state(); s.land_use = r.land_use.capture_persistent_state(); s.land_value = r.land_value.capture_persistent_state(); s.migration = r.migration.capture_persistent_state(); s.water = r.water.capture_persistent_state(); s.sewage = r.sewage.capture_persistent_state(); s.water_loop = r.water_loop.capture_persistent_state(); s.power = r.power.capture_persistent_state(); s.power_loop = r.power_loop.capture_persistent_state(); return s;
 }
 
 SaveLoadRuntime restore_save_load_runtime(const metroplex::persistence::WorldSaveState& s) {
     SaveLoadRuntime r(s.world.config, s.economy.config, s.water_loop.config, s.power_loop.config, s.migration.config, s.housing.config, s.zoning.config, s.land_use.config, s.terrain.config); std::string error;
     const auto restore = [&error](bool ok, const char* name) { if (!ok) throw std::runtime_error(std::string("restore ") + name + ": " + error); };
-    restore(r.world.restore_persistent_state(s.world, &error), "world"); restore(r.economy.restore_persistent_state(s.economy, &error), "economy"); restore(r.terrain.restore_persistent_state(s.terrain, &error), "terrain"); restore(r.roads.restore_persistent_state(s.roads, &error), "roads"); restore(r.zoning.restore_persistent_state(s.zoning, &error), "zoning"); restore(r.housing.restore_persistent_state(s.housing, &error), "housing"); restore(r.land_use.restore_persistent_state(s.land_use, &error), "land_use"); restore(r.migration.restore_persistent_state(s.migration, &error), "migration"); restore(r.water.restore_persistent_state(s.water, &error), "water"); restore(r.sewage.restore_persistent_state(s.sewage, &error), "sewage"); restore(r.water_loop.restore_persistent_state(s.water_loop, &error), "water_loop"); restore(r.power.restore_persistent_state(s.power, &error), "power"); restore(r.power_loop.restore_persistent_state(s.power_loop, &error), "power_loop"); r.tick = s.simulation_tick; return r;
+    restore(r.world.restore_persistent_state(s.world, &error), "world"); restore(r.economy.restore_persistent_state(s.economy, &error), "economy"); restore(r.terrain.restore_persistent_state(s.terrain, &error), "terrain"); restore(r.roads.restore_persistent_state(s.roads, &error), "roads"); restore(r.zoning.restore_persistent_state(s.zoning, &error), "zoning"); restore(r.housing.restore_persistent_state(s.housing, &error), "housing"); restore(r.land_use.restore_persistent_state(s.land_use, &error), "land_use"); restore(r.land_value.restore_persistent_state(s.land_value, &error), "land_value"); restore(r.migration.restore_persistent_state(s.migration, &error), "migration"); restore(r.water.restore_persistent_state(s.water, &error), "water"); restore(r.sewage.restore_persistent_state(s.sewage, &error), "sewage"); restore(r.water_loop.restore_persistent_state(s.water_loop, &error), "water_loop"); restore(r.power.restore_persistent_state(s.power, &error), "power"); restore(r.power_loop.restore_persistent_state(s.power_loop, &error), "power_loop"); r.land_use.set_land_value_system(&r.land_value); r.tick = s.simulation_tick; return r;
 }
 
 struct SaveLoadBenchmarkResult {
@@ -3590,6 +3607,162 @@ void print_land_use_result(const LandUseBenchmarkResult& result, bool json) {
     }
 }
 
+struct LandValueBenchmarkResult {
+    std::uint64_t population = 0;
+    std::uint32_t chunks = 0;
+    std::uint32_t ticks = 0;
+    std::array<double, metroplex::land_use::LandValueUseCount> minimum{};
+    std::array<double, metroplex::land_use::LandValueUseCount> mean{};
+    std::array<double, metroplex::land_use::LandValueUseCount> maximum{};
+    std::array<std::array<double, metroplex::land_use::LandValueUseCount>, 4> districts{};
+    double land_value_ms_per_tick = 0.0;
+    double closed_loop_ms_per_tick = 0.0;
+    std::size_t memory_bytes = 0;
+    std::uint64_t state_hash = 0;
+    bool geographically_distinct = false;
+    bool stable = true;
+};
+
+std::vector<metroplex::land_use::LandValueExternalInput> make_land_value_inputs(const metroplex::world::ChunkWorld& world) {
+    using metroplex::land_use::LandValueExternalInput;
+    std::vector<LandValueExternalInput> inputs(world.chunks().size());
+    double maximum_x = 1.0;
+    for (const auto& chunk : world.chunks()) maximum_x = std::max(maximum_x, static_cast<double>(chunk.coord().x));
+    const auto gaussian = [](double value, double center, double width) {
+        const auto distance = (value - center) / std::max(1.0, width);
+        return std::exp(-distance * distance);
+    };
+    for (std::size_t index = 0; index < inputs.size(); ++index) {
+        const auto x = static_cast<double>(world.chunks()[index].coord().x);
+        const auto center = gaussian(x, maximum_x * 0.48, maximum_x * 0.16);
+        const auto suburb = gaussian(x, maximum_x * 0.18, maximum_x * 0.13);
+        const auto industrial = gaussian(x, maximum_x * 0.78, maximum_x * 0.10);
+        const auto distressed = gaussian(x, maximum_x * 0.94, maximum_x * 0.06);
+        const auto corridor = std::max(center, industrial);
+        inputs[index] = {
+            std::clamp(0.18 + 0.78 * std::max(center, suburb) - 0.20 * distressed, 0.0, 1.0),
+            std::clamp(0.16 + 0.84 * center - 0.18 * distressed, 0.0, 1.0),
+            std::clamp(0.12 + 0.88 * industrial, 0.0, 1.0),
+            std::clamp(0.18 + 0.76 * corridor - 0.20 * distressed, 0.0, 1.0),
+            std::clamp(0.92 - 0.42 * distressed, 0.0, 1.0),
+            std::clamp(0.08 + 0.58 * center + 0.16 * industrial + 0.28 * distressed, 0.0, 1.0),
+        };
+    }
+    return inputs;
+}
+
+LandValueBenchmarkResult run_land_value_benchmark(
+    std::uint64_t population, std::uint32_t chunk_count, std::uint32_t ticks, std::uint64_t seed,
+    bool demand_shock, bool supply_shock, std::uint32_t shock_chunk, double shock_multiplier) {
+    if (population == 0 || chunk_count == 0 || ticks == 0) throw std::invalid_argument("land_value requires positive population, chunks, and ticks");
+    metroplex::world::ChunkWorld world({population, chunk_count, seed});
+    metroplex::economy::AggregateEconomy economy(world);
+    metroplex::land_use::ResidentialHousingConfig housing_config{};
+    housing_config.update_period = 8;
+    metroplex::land_use::ResidentialHousingSystem housing(world, housing_config);
+    metroplex::land_use::LandValueConfig land_value_config{};
+    land_value_config.update_period = 8;
+    metroplex::land_use::LandValueSystem land_value(world, economy, housing, land_value_config);
+    const auto inputs = make_land_value_inputs(world);
+    land_value.set_external_inputs(inputs);
+    metroplex::land_use::GeneralizedLandUseConfig land_use_config{};
+    land_use_config.update_period = 8;
+    metroplex::land_use::GeneralizedLandUseSystem land_use(world, housing, economy, land_use_config);
+    land_use.set_land_value_system(&land_value);
+    double land_value_ms = 0.0;
+    double closed_loop_ms = 0.0;
+    for (std::uint32_t tick = 0; tick < ticks; ++tick) {
+        const auto loop_start = std::chrono::steady_clock::now();
+        metroplex::economy::EconomyShock shock{};
+        if (demand_shock || supply_shock) {
+            shock.kind = demand_shock ? metroplex::economy::ShockKind::Demand : metroplex::economy::ShockKind::Supply;
+            shock.sector = demand_shock ? metroplex::economy::Sector::Services : metroplex::economy::Sector::Manufacturing;
+            shock.chunk_index = shock_chunk;
+            shock.first_tick = 0;
+            shock.last_tick = ticks;
+            shock.multiplier = shock_multiplier;
+        }
+        const auto economy_metrics = economy.tick(tick, metroplex::economy::EconomyMode::Lod, shock);
+        (void)housing.update(tick, economy);
+        const auto land_value_start = std::chrono::steady_clock::now();
+        (void)land_value.update(tick);
+        land_value_ms += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - land_value_start).count();
+        (void)land_use.update(tick);
+        closed_loop_ms += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - loop_start).count();
+        if (!economy_metrics.stable || !economy.validate_invariants() || !housing.validate_invariants() ||
+            !land_value.validate_invariants() || !land_use.validate_invariants() || !world.validate_invariants()) {
+            throw std::runtime_error("land_value benchmark invariant failure");
+        }
+    }
+    LandValueBenchmarkResult result{};
+    result.population = population;
+    result.chunks = chunk_count;
+    result.ticks = ticks;
+    result.minimum.fill(1.0);
+    std::array<std::size_t, 4> district_indices{};
+    const auto select_nearest = [&world](double fraction) {
+        std::size_t selected = 0;
+        double best = std::numeric_limits<double>::max();
+        for (std::size_t index = 0; index < world.chunks().size(); ++index) {
+            const auto distance = std::abs(static_cast<double>(world.chunks()[index].coord().x) - fraction);
+            if (distance < best) { best = distance; selected = index; }
+        }
+        return selected;
+    };
+    double maximum_x = 1.0;
+    for (const auto& chunk : world.chunks()) maximum_x = std::max(maximum_x, static_cast<double>(chunk.coord().x));
+    district_indices[0] = select_nearest(maximum_x * 0.48);
+    district_indices[1] = select_nearest(maximum_x * 0.18);
+    district_indices[2] = select_nearest(maximum_x * 0.78);
+    district_indices[3] = select_nearest(maximum_x * 0.94);
+    for (std::size_t index = 0; index < land_value.chunks().size(); ++index) {
+        const auto& state = land_value.chunks()[index];
+        for (std::size_t use = 0; use < metroplex::land_use::LandValueUseCount; ++use) {
+            result.minimum[use] = std::min(result.minimum[use], state.value[use]);
+            result.maximum[use] = std::max(result.maximum[use], state.value[use]);
+            result.mean[use] += state.value[use];
+        }
+    }
+    for (auto& value : result.mean) value /= static_cast<double>(std::max<std::size_t>(1U, land_value.chunks().size()));
+    for (std::size_t district = 0; district < district_indices.size(); ++district) result.districts[district] = land_value.chunks()[district_indices[district]].value;
+    result.land_value_ms_per_tick = land_value_ms / static_cast<double>(ticks);
+    result.closed_loop_ms_per_tick = closed_loop_ms / static_cast<double>(ticks);
+    result.memory_bytes = land_value.state_bytes();
+    result.state_hash = land_value.state_hash() ^ land_use.state_hash() ^ economy.state_hash() ^ housing.state_hash();
+    result.geographically_distinct = result.districts[0][1] > result.districts[2][1] &&
+        result.districts[2][2] > result.districts[0][2] && result.districts[1][0] > result.districts[3][0];
+    return result;
+}
+
+void print_land_value_result(const LandValueBenchmarkResult& result, bool json) {
+    if (json) {
+        std::cout << std::format(
+            "{{\"workload\":\"land_value\",\"population\":{},\"chunks\":{},\"ticks\":{},\"minimum\":[{:.6f},{:.6f},{:.6f},{:.6f}],\"mean\":[{:.6f},{:.6f},{:.6f},{:.6f}],\"maximum\":[{:.6f},{:.6f},{:.6f},{:.6f}],\"districts\":{{\"central_commercial\":[{:.6f},{:.6f},{:.6f},{:.6f}],\"residential_suburb\":[{:.6f},{:.6f},{:.6f},{:.6f}],\"industrial_corridor\":[{:.6f},{:.6f},{:.6f},{:.6f}],\"distressed\":[{:.6f},{:.6f},{:.6f},{:.6f}]}},\"timing_ms_per_tick\":{{\"land_value\":{:.6f},\"closed_loop\":{:.6f}}},\"memory_bytes\":{},\"geographically_distinct\":{},\"stable\":{},\"state_hash\":\"{:016x}\"}}\n",
+            result.population, result.chunks, result.ticks,
+            result.minimum[0], result.minimum[1], result.minimum[2], result.minimum[3],
+            result.mean[0], result.mean[1], result.mean[2], result.mean[3],
+            result.maximum[0], result.maximum[1], result.maximum[2], result.maximum[3],
+            result.districts[0][0], result.districts[0][1], result.districts[0][2], result.districts[0][3],
+            result.districts[1][0], result.districts[1][1], result.districts[1][2], result.districts[1][3],
+            result.districts[2][0], result.districts[2][1], result.districts[2][2], result.districts[2][3],
+            result.districts[3][0], result.districts[3][1], result.districts[3][2], result.districts[3][3],
+            result.land_value_ms_per_tick, result.closed_loop_ms_per_tick, result.memory_bytes,
+            result.geographically_distinct, result.stable, result.state_hash);
+    } else {
+        std::cout << "workload: land_value\npopulation/chunks/ticks: " << result.population << '/' << result.chunks << '/' << result.ticks
+            << "\nminimum R/C/I/Mixed: " << result.minimum[0] << '/' << result.minimum[1] << '/' << result.minimum[2] << '/' << result.minimum[3]
+            << "\nmean R/C/I/Mixed: " << result.mean[0] << '/' << result.mean[1] << '/' << result.mean[2] << '/' << result.mean[3]
+            << "\nmaximum R/C/I/Mixed: " << result.maximum[0] << '/' << result.maximum[1] << '/' << result.maximum[2] << '/' << result.maximum[3]
+            << "\ncentral commercial: " << result.districts[0][0] << '/' << result.districts[0][1] << '/' << result.districts[0][2] << '/' << result.districts[0][3]
+            << "\nresidential suburb: " << result.districts[1][0] << '/' << result.districts[1][1] << '/' << result.districts[1][2] << '/' << result.districts[1][3]
+            << "\nindustrial corridor: " << result.districts[2][0] << '/' << result.districts[2][1] << '/' << result.districts[2][2] << '/' << result.districts[2][3]
+            << "\ndistressed: " << result.districts[3][0] << '/' << result.districts[3][1] << '/' << result.districts[3][2] << '/' << result.districts[3][3]
+            << "\nland-value/closed-loop ms per tick: " << result.land_value_ms_per_tick << '/' << result.closed_loop_ms_per_tick
+            << "\nmemory bytes: " << result.memory_bytes << " geographically distinct: " << result.geographically_distinct
+            << " stable: " << result.stable << " state hash: " << std::format("{:016x}\n", result.state_hash);
+    }
+}
+
 struct ZoningBenchmarkResult {
     std::uint64_t population = 0;
     std::uint32_t chunks = 0;
@@ -3690,7 +3863,7 @@ void print_zoning_result(const ZoningBenchmarkResult& result, bool json) {
 
 int main(int argc, char** argv) {
     if (argc < 3) {
-        std::cout << "Usage: metroplex_benchmark <population|buildings|roads|chunks|economy|land_use|zoning|mobility|road_network|road_edit|road_mesh|terrain|terrain_edit|structures|hydrology|water|sewage|power|combined_utility|integrated_utility|infrastructure_feedback|housing|network_assignment|congestion_assignment|chunk_lookup|population_fidelity> <count> [--json] [--threads N]\n"
+        std::cout << "Usage: metroplex_benchmark <population|buildings|roads|chunks|economy|land_use|land_value|zoning|mobility|road_network|road_edit|road_mesh|terrain|terrain_edit|structures|hydrology|water|sewage|power|combined_utility|integrated_utility|infrastructure_feedback|housing|network_assignment|congestion_assignment|chunk_lookup|population_fidelity> <count> [--json] [--threads N]\n"
                      "       metroplex_benchmark chunks 1024 --population 10000000 [--ticks N] [--hot N] [--warm N]\n"
                      "       metroplex_benchmark economy 10000000 --chunks 4096 --ticks 10000 --warm-period 4 --cold-period 16 [--warm-substeps N --cold-substeps N] [--supply-shock|--demand-shock]\n"
                      "       metroplex_benchmark mobility 10000000 --chunks 4096 --ticks 1000 --refresh-period 8 --top-k 8 [--local-assignment-ratio 0.70] [--employment-shock|--population-shock|--trade-shock]\n"
@@ -3711,6 +3884,7 @@ int main(int argc, char** argv) {
                      "       metroplex_benchmark buildings 10000000 --chunks 4096 --ticks 1 [--json]\n"
                      "       metroplex_benchmark housing 10000000 --chunks 4096 --ticks 10000 [--json]\n"
                      "       metroplex_benchmark land_use 10000000 --chunks 4096 --ticks 10000 [--demand-shock|--supply-shock] [--json]\n"
+                     "       metroplex_benchmark land_value 10000000 --chunks 4096 --ticks 10000 [--demand-shock|--supply-shock] [--json]\n"
                      "       metroplex_benchmark zoning 10000000 --chunks 4096 --ticks 10000 --designations 1024 [--demand-shock|--supply-shock] [--json]\n"
                      "       metroplex_benchmark save_load 100000 --population 100000 --chunks 64 --ticks 1000 [--json]\n"
                      "       metroplex_benchmark integrated_utility 10000000 --chunks 4096 --ticks 128 --utility-period 8 [--json]\n"
@@ -3853,7 +4027,7 @@ int main(int argc, char** argv) {
             else throw std::runtime_error(std::string("unknown option: ") + argv[i]);
         }
         const std::string workload = argv[1];
-        if (workload != "population" && workload != "buildings" && workload != "roads" && workload != "chunks" && workload != "economy" && workload != "land_use" && workload != "zoning" && workload != "save_load" && workload != "mobility" && workload != "road_network" && workload != "road_edit" && workload != "road_mesh" && workload != "terrain" && workload != "terrain_edit" && workload != "structures" && workload != "hydrology" && workload != "water" && workload != "sewage" && workload != "power" && workload != "combined_utility" && workload != "integrated_utility" && workload != "infrastructure_feedback" && workload != "housing" && workload != "network_assignment" && workload != "congestion_assignment" && workload != "chunk_lookup" && workload != "population_fidelity") throw std::runtime_error("unknown workload");
+        if (workload != "population" && workload != "buildings" && workload != "roads" && workload != "chunks" && workload != "economy" && workload != "land_use" && workload != "land_value" && workload != "zoning" && workload != "save_load" && workload != "mobility" && workload != "road_network" && workload != "road_edit" && workload != "road_mesh" && workload != "terrain" && workload != "terrain_edit" && workload != "structures" && workload != "hydrology" && workload != "water" && workload != "sewage" && workload != "power" && workload != "combined_utility" && workload != "integrated_utility" && workload != "infrastructure_feedback" && workload != "housing" && workload != "network_assignment" && workload != "congestion_assignment" && workload != "chunk_lookup" && workload != "population_fidelity") throw std::runtime_error("unknown workload");
         if (workload == "chunk_lookup") {
             if (count > std::numeric_limits<std::uint32_t>::max()) throw std::runtime_error("chunk count exceeds uint32 range");
             run_chunk_lookup_benchmark(static_cast<std::uint32_t>(count), json);
@@ -3880,6 +4054,11 @@ int main(int argc, char** argv) {
             const auto land_use_shock_multiplier = demand_shock || supply_shock ? shock_multiplier : 1.0;
             print_land_use_result(run_land_use_benchmark(land_use_population, fidelity_chunks, ticks, seed,
                 demand_shock, supply_shock, shock_chunk, land_use_shock_multiplier), json);
+        } else if (workload == "land_value") {
+            const auto land_value_population = population_override ? population : count;
+            const auto land_value_shock_multiplier = demand_shock || supply_shock ? shock_multiplier : 1.0;
+            print_land_value_result(run_land_value_benchmark(land_value_population, fidelity_chunks, ticks, seed,
+                demand_shock, supply_shock, shock_chunk, land_value_shock_multiplier), json);
         } else if (workload == "zoning") {
             const auto zoning_population = population_override ? population : count;
             const auto zoning_shock_multiplier = demand_shock || supply_shock ? shock_multiplier : 1.0;

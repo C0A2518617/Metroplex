@@ -10,6 +10,7 @@
 #include "engine/simulation/migration_feedback.h"
 #include "engine/land_use/residential_housing.h"
 #include "engine/land_use/generalized_land_use.h"
+#include "engine/land_use/land_value.h"
 #include "engine/land_use/zoning.h"
 #include "engine/persistence/world_save.h"
 #include "engine/simulation/simulation_utils.h"
@@ -2229,6 +2230,59 @@ void zoning_tests() {
     CHECK(land_use.validate_invariants());
 }
 
+void land_value_tests() {
+    using namespace metroplex;
+    world::ChunkWorld world({12'000, 4, 0x4C56U});
+    economy::AggregateEconomy economy(world);
+    (void)economy.tick(0, economy::EconomyMode::AllHotReference);
+    land_use::ResidentialHousingConfig housing_config{};
+    housing_config.update_period = 1;
+    housing_config.development_pressure_smoothing = 1.0;
+    land_use::ResidentialHousingSystem housing(world, housing_config);
+    (void)housing.update(0, economy, {}, {}, {}, {});
+    land_use::LandValueConfig value_config{};
+    value_config.update_period = 4;
+    value_config.smoothing_rate = 1.0;
+    land_use::LandValueSystem values(world, economy, housing, value_config);
+    std::vector<land_use::LandValueExternalInput> inputs(world.chunks().size());
+    inputs[0] = {0.98, 0.28, 0.20, 0.55, 0.95, 0.05};
+    inputs[1] = {0.38, 0.98, 0.25, 0.82, 0.90, 0.10};
+    inputs[2] = {0.28, 0.30, 0.98, 0.98, 0.90, 0.08};
+    inputs[3] = {0.10, 0.10, 0.10, 0.12, 0.30, 0.90};
+    values.set_external_inputs(inputs);
+    CHECK(values.validate_invariants());
+    const auto before = values.state_hash();
+    CHECK(!values.update(1).updated);
+    CHECK(values.state_hash() == before);
+    CHECK(values.update(4).updated);
+    CHECK(values.validate_invariants());
+    const auto& chunks = values.chunks();
+    CHECK(chunks[1].value[static_cast<std::size_t>(land_use::LandValueUse::Commercial)] >
+        chunks[2].value[static_cast<std::size_t>(land_use::LandValueUse::Commercial)]);
+    CHECK(chunks[2].value[static_cast<std::size_t>(land_use::LandValueUse::Industrial)] >
+        chunks[1].value[static_cast<std::size_t>(land_use::LandValueUse::Industrial)]);
+    CHECK(chunks[0].value[static_cast<std::size_t>(land_use::LandValueUse::Residential)] >
+        chunks[3].value[static_cast<std::size_t>(land_use::LandValueUse::Residential)]);
+    for (std::size_t index = 0; index < chunks.size(); ++index) {
+        for (std::size_t use = 0; use < land_use::LandValueUseCount; ++use) {
+            CHECK(values.development_modifier(index, static_cast<land_use::LandValueUse>(use)) >= 0.70);
+            CHECK(values.development_modifier(index, static_cast<land_use::LandValueUse>(use)) <= 1.30);
+            CHECK(values.density_preference(index, static_cast<land_use::LandValueUse>(use)) >= 0.85);
+            CHECK(values.density_preference(index, static_cast<land_use::LandValueUse>(use)) <= 1.25);
+        }
+    }
+
+    land_use::GeneralizedLandUseConfig land_use_config{};
+    land_use_config.update_period = 1;
+    land_use_config.conversion_rate = 0.05;
+    land_use::GeneralizedLandUseSystem land_use_system(world, housing, economy, land_use_config);
+    land_use_system.set_land_value_system(&values);
+    (void)land_use_system.update(0);
+    CHECK(land_use_system.validate_invariants());
+    CHECK(land_use_system.chunks()[0].land_value_density_feedback != 1.0 ||
+        land_use_system.chunks()[1].land_value_density_feedback != 1.0);
+}
+
 void persistence_tests() {
     using namespace metroplex;
     const auto path = std::filesystem::temp_directory_path() / "metroplex_persistence_test.mplxsave";
@@ -2245,13 +2299,19 @@ void persistence_tests() {
     land_use::ZoningSystem zoning(world);
     land_use::GeneralizedLandUseSystem land_use(world, housing, economy);
     land_use.set_zoning_system(&zoning);
+    land_use::LandValueSystem land_value(world, economy, housing);
+    std::vector<land_use::LandValueExternalInput> land_value_inputs(world.chunks().size());
+    for (std::size_t index = 0; index < land_value_inputs.size(); ++index) land_value_inputs[index].customer_accessibility = 0.25 + 0.10 * static_cast<double>(index);
+    land_value.set_external_inputs(land_value_inputs);
+    (void)land_value.update(0);
+    land_use.set_land_value_system(&land_value);
     terrain::TerrainHeightfield terrain;
     transport::RoadNetworkSource roads = transport::RoadNetworkSource::make_irregular_fixture();
     persistence::WorldSaveState state{};
     state.simulation_tick = 7;
     state.world = world.capture_persistent_state(); state.economy = economy.capture_persistent_state(); state.terrain = terrain.capture_persistent_state();
     state.roads = roads.capture_persistent_state(); state.zoning = zoning.capture_persistent_state(); state.housing = housing.capture_persistent_state();
-    state.land_use = land_use.capture_persistent_state(); state.migration = migration.capture_persistent_state(); state.water = water.capture_persistent_state();
+    state.land_use = land_use.capture_persistent_state(); state.land_value = land_value.capture_persistent_state(); state.migration = migration.capture_persistent_state(); state.water = water.capture_persistent_state();
     state.sewage = sewage.capture_persistent_state(); state.water_loop = water_loop.capture_persistent_state(); state.power = power.capture_persistent_state();
     state.power_loop = power_loop.capture_persistent_state();
     persistence::SaveError error{};
@@ -2299,6 +2359,7 @@ int main() {
     residential_visual_projection_tests();
     generalized_land_use_tests();
     zoning_tests();
+    land_value_tests();
     persistence_tests();
     if (failures == 0) std::cout << "metroplex_tests: all checks passed\n";
     else std::cout << "metroplex_tests: " << failures << " failure(s)\n";

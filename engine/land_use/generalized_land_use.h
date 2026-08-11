@@ -14,6 +14,7 @@
 namespace metroplex::land_use {
 
 class ZoningSystem;
+class LandValueSystem;
 
 enum class LandUseComponent : std::uint8_t {
     Residential = 0,
@@ -56,6 +57,7 @@ struct GeneralizedLandUseConfig {
     double commercial_weight = 1.0;
     double industrial_weight = 1.0;
     double civic_weight = 0.35;
+    double land_value_density_rate = 0.05;
     std::uint64_t seed = 0x4D4554524F504C58ULL;
 };
 
@@ -73,6 +75,7 @@ struct GeneralizedLandUseChunkState {
     std::array<double, LandUseComponentCount> blocked_development_pressure{};
     double unused_zoned_fraction = 0.0;
     double zoning_saturation = 0.0;
+    double land_value_density_feedback = 1.0;
     std::uint64_t development_update_count = 0;
     std::uint64_t conversion_update_count = 0;
 };
@@ -114,6 +117,8 @@ public:
     [[nodiscard]] std::size_t dirty_chunk_count() const noexcept;
 
     void set_zoning_system(const ZoningSystem* zoning) noexcept;
+    void set_land_value_system(const LandValueSystem* land_value) noexcept;
+    [[nodiscard]] const LandValueSystem* land_value_system() const noexcept { return land_value_; }
     [[nodiscard]] const ZoningSystem* zoning_system() const noexcept { return zoning_; }
     [[nodiscard]] GeneralizedLandUsePersistentState capture_persistent_state() const;
     bool restore_persistent_state(const GeneralizedLandUsePersistentState& state, std::string* error = nullptr);
@@ -136,6 +141,7 @@ private:
     std::vector<LandUseSuitabilityInput> suitability_inputs_;
     std::vector<std::uint8_t> dirty_chunks_;
     const ZoningSystem* zoning_ = nullptr;
+    const LandValueSystem* land_value_ = nullptr;
 };
 
 } // namespace metroplex::land_use

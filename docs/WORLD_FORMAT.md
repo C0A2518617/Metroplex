@@ -42,6 +42,7 @@ Version 1 contains the following mandatory sections:
 | Roads | source nodes/segments, stable IDs, geometry, topology/cost versions | spatial lookup maps |
 | Zoning | designation rectangles, type, priority, next ID | per-chunk policies/permissions |
 | Housing/LandUse | housing and generalized land-use state, suitability, pressure inputs | dirty flags and links |
+| LandValue | smoothed R/C/I/Mixed values, contributions, external inputs, update phase/config | heatmaps and renderer overlays |
 | Migration | smoothed attractiveness, last flows, destination arrays, metrics | none required |
 | Water | network topology, sources, demands, generation, network generation | network lookup maps |
 | Sewage | topology, treatment, generation, network generation | network lookup maps |

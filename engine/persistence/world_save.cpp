@@ -174,19 +174,79 @@ bool read_housing(Reader& r, land_use::ResidentialHousingPersistentState& s) {
 }
 
 void write_land_use_config(Writer& w, const land_use::GeneralizedLandUseConfig& c) {
-    w.boolean(c.enabled); w.u32(c.update_period); w.u64(c.base_non_residential_capacity_per_chunk); w.f64(c.max_developable_fraction); w.f64(c.development_rate); w.f64(c.conversion_rate); w.f64(c.pressure_smoothing); w.f64(c.pressure_threshold); w.f64(c.civic_reserve_share); w.f64(c.residential_weight); w.f64(c.commercial_weight); w.f64(c.industrial_weight); w.f64(c.civic_weight); w.u64(c.seed);
+    w.boolean(c.enabled); w.u32(c.update_period); w.u64(c.base_non_residential_capacity_per_chunk); w.f64(c.max_developable_fraction); w.f64(c.development_rate); w.f64(c.conversion_rate); w.f64(c.pressure_smoothing); w.f64(c.pressure_threshold); w.f64(c.civic_reserve_share); w.f64(c.residential_weight); w.f64(c.commercial_weight); w.f64(c.industrial_weight); w.f64(c.civic_weight); w.f64(c.land_value_density_rate); w.u64(c.seed);
 }
 bool read_land_use_config(Reader& r, land_use::GeneralizedLandUseConfig& c) {
-    return r.boolean(c.enabled) && r.u32(c.update_period) && r.u64(c.base_non_residential_capacity_per_chunk) && r.f64(c.max_developable_fraction) && r.f64(c.development_rate) && r.f64(c.conversion_rate) && r.f64(c.pressure_smoothing) && r.f64(c.pressure_threshold) && r.f64(c.civic_reserve_share) && r.f64(c.residential_weight) && r.f64(c.commercial_weight) && r.f64(c.industrial_weight) && r.f64(c.civic_weight) && r.u64(c.seed);
+    return r.boolean(c.enabled) && r.u32(c.update_period) && r.u64(c.base_non_residential_capacity_per_chunk) && r.f64(c.max_developable_fraction) && r.f64(c.development_rate) && r.f64(c.conversion_rate) && r.f64(c.pressure_smoothing) && r.f64(c.pressure_threshold) && r.f64(c.civic_reserve_share) && r.f64(c.residential_weight) && r.f64(c.commercial_weight) && r.f64(c.industrial_weight) && r.f64(c.civic_weight) && r.f64(c.land_value_density_rate) && r.u64(c.seed);
 }
 void write_land_use(Writer& w, const land_use::GeneralizedLandUsePersistentState& s) {
     write_land_use_config(w, s.config); write_count(w, s.states);
-    for (const auto& c : s.states) { for (const auto v : c.desired.shares) w.f64(v); for (const auto v : c.existing.shares) w.f64(v); for (const auto v : c.capacity) w.f64(v); for (const auto v : c.occupied) w.f64(v); for (const auto v : c.development_pressure) w.f64(v); w.f64(c.developed_fraction); w.f64(c.max_developable_fraction); w.f64(c.suitability); w.f64(c.zoned_fraction); w.f64(c.no_development_fraction); for (const auto v : c.blocked_development_pressure) w.f64(v); w.f64(c.unused_zoned_fraction); w.f64(c.zoning_saturation); w.u64(c.development_update_count); w.u64(c.conversion_update_count); }
+    for (const auto& c : s.states) { for (const auto v : c.desired.shares) w.f64(v); for (const auto v : c.existing.shares) w.f64(v); for (const auto v : c.capacity) w.f64(v); for (const auto v : c.occupied) w.f64(v); for (const auto v : c.development_pressure) w.f64(v); w.f64(c.developed_fraction); w.f64(c.max_developable_fraction); w.f64(c.suitability); w.f64(c.zoned_fraction); w.f64(c.no_development_fraction); for (const auto v : c.blocked_development_pressure) w.f64(v); w.f64(c.unused_zoned_fraction); w.f64(c.zoning_saturation); w.f64(c.land_value_density_feedback); w.u64(c.development_update_count); w.u64(c.conversion_update_count); }
     write_count(w, s.suitability_inputs); for (const auto& v : s.suitability_inputs) { w.f64(v.terrain_suitability); w.f64(v.road_access); w.f64(v.structural_exclusion); }
 }
 bool read_land_use(Reader& r, land_use::GeneralizedLandUsePersistentState& s) {
-    if (!read_land_use_config(r, s.config) || !read_vector(r, s.states, 10'000'000ULL, [&r](Reader&, land_use::GeneralizedLandUseChunkState& c) { auto read_array = [&r](auto& values) { for (auto& v : values) if (!r.f64(v)) return false; return true; }; return read_array(c.desired.shares) && read_array(c.existing.shares) && read_array(c.capacity) && read_array(c.occupied) && read_array(c.development_pressure) && r.f64(c.developed_fraction) && r.f64(c.max_developable_fraction) && r.f64(c.suitability) && r.f64(c.zoned_fraction) && r.f64(c.no_development_fraction) && read_array(c.blocked_development_pressure) && r.f64(c.unused_zoned_fraction) && r.f64(c.zoning_saturation) && r.u64(c.development_update_count) && r.u64(c.conversion_update_count); })) return false;
+    if (!read_land_use_config(r, s.config) || !read_vector(r, s.states, 10'000'000ULL, [&r](Reader&, land_use::GeneralizedLandUseChunkState& c) { auto read_array = [&r](auto& values) { for (auto& v : values) if (!r.f64(v)) return false; return true; }; return read_array(c.desired.shares) && read_array(c.existing.shares) && read_array(c.capacity) && read_array(c.occupied) && read_array(c.development_pressure) && r.f64(c.developed_fraction) && r.f64(c.max_developable_fraction) && r.f64(c.suitability) && r.f64(c.zoned_fraction) && r.f64(c.no_development_fraction) && read_array(c.blocked_development_pressure) && r.f64(c.unused_zoned_fraction) && r.f64(c.zoning_saturation) && r.f64(c.land_value_density_feedback) && r.u64(c.development_update_count) && r.u64(c.conversion_update_count); })) return false;
     return read_vector(r, s.suitability_inputs, 10'000'000ULL, [&r](Reader&, land_use::LandUseSuitabilityInput& v) { return r.f64(v.terrain_suitability) && r.f64(v.road_access) && r.f64(v.structural_exclusion); });
+}
+
+void write_land_value_config(Writer& w, const land_use::LandValueConfig& c) {
+    w.boolean(c.enabled); w.u32(c.update_period); w.f64(c.smoothing_rate); w.f64(c.development_modifier_strength);
+    w.f64(c.minimum_development_modifier); w.f64(c.maximum_development_modifier); w.f64(c.density_modifier_strength);
+    w.f64(c.minimum_density_preference); w.f64(c.maximum_density_preference); w.u64(c.seed);
+    for (const auto& weights : c.weights) {
+        w.f64(weights.accessibility); w.f64(weights.employment); w.f64(weights.demand); w.f64(weights.income);
+        w.f64(weights.infrastructure); w.f64(weights.housing_pressure); w.f64(weights.congestion); w.f64(weights.terrain);
+        w.f64(weights.road); w.f64(weights.freight);
+    }
+}
+bool read_land_value_config(Reader& r, land_use::LandValueConfig& c) {
+    if (!r.boolean(c.enabled) || !r.u32(c.update_period) || !r.f64(c.smoothing_rate) || !r.f64(c.development_modifier_strength) ||
+        !r.f64(c.minimum_development_modifier) || !r.f64(c.maximum_development_modifier) || !r.f64(c.density_modifier_strength) ||
+        !r.f64(c.minimum_density_preference) || !r.f64(c.maximum_density_preference) || !r.u64(c.seed)) return false;
+    for (auto& weights : c.weights) {
+        if (!r.f64(weights.accessibility) || !r.f64(weights.employment) || !r.f64(weights.demand) || !r.f64(weights.income) ||
+            !r.f64(weights.infrastructure) || !r.f64(weights.housing_pressure) || !r.f64(weights.congestion) || !r.f64(weights.terrain) ||
+            !r.f64(weights.road) || !r.f64(weights.freight)) return false;
+    }
+    return true;
+}
+void write_land_value(Writer& w, const land_use::LandValuePersistentState& s) {
+    write_land_value_config(w, s.config); w.u64(s.last_update_tick); write_count(w, s.external_inputs);
+    for (const auto& input : s.external_inputs) {
+        w.f64(input.passenger_accessibility); w.f64(input.customer_accessibility); w.f64(input.freight_accessibility);
+        w.f64(input.road_access); w.f64(input.terrain_suitability); w.f64(input.congestion);
+    }
+    write_count(w, s.states);
+    for (const auto& state : s.states) {
+        for (const auto value : state.instantaneous_signal) w.f64(value);
+        for (const auto value : state.value) w.f64(value);
+        for (const auto& contribution : state.contributions) {
+            w.f64(contribution.accessibility); w.f64(contribution.employment); w.f64(contribution.demand); w.f64(contribution.income);
+            w.f64(contribution.infrastructure); w.f64(contribution.housing_pressure); w.f64(contribution.congestion); w.f64(contribution.terrain);
+            w.f64(contribution.road); w.f64(contribution.freight);
+        }
+        w.f64(state.general_value); w.u8(static_cast<std::uint8_t>(state.dominant_use)); w.u64(state.update_count);
+    }
+}
+bool read_land_value(Reader& r, land_use::LandValuePersistentState& s) {
+    if (!read_land_value_config(r, s.config) || !r.u64(s.last_update_tick) ||
+        !read_vector(r, s.external_inputs, 10'000'000ULL, [&r](Reader&, land_use::LandValueExternalInput& input) {
+            return r.f64(input.passenger_accessibility) && r.f64(input.customer_accessibility) && r.f64(input.freight_accessibility) &&
+                r.f64(input.road_access) && r.f64(input.terrain_suitability) && r.f64(input.congestion);
+        }) || !read_vector(r, s.states, 10'000'000ULL, [&r](Reader&, land_use::LandValueChunkState& state) {
+            for (auto& value : state.instantaneous_signal) if (!r.f64(value)) return false;
+            for (auto& value : state.value) if (!r.f64(value)) return false;
+            for (auto& contribution : state.contributions) {
+                if (!r.f64(contribution.accessibility) || !r.f64(contribution.employment) || !r.f64(contribution.demand) || !r.f64(contribution.income) ||
+                    !r.f64(contribution.infrastructure) || !r.f64(contribution.housing_pressure) || !r.f64(contribution.congestion) || !r.f64(contribution.terrain) ||
+                    !r.f64(contribution.road) || !r.f64(contribution.freight)) return false;
+            }
+            std::uint8_t dominant{};
+            if (!r.f64(state.general_value) || !r.u8(dominant) || dominant > static_cast<std::uint8_t>(land_use::LandValueUse::Mixed) || !r.u64(state.update_count)) return false;
+            state.dominant_use = static_cast<land_use::LandValueUse>(dominant);
+            return true;
+        })) return false;
+    return true;
 }
 
 void write_zoning(Writer& w, const land_use::ZoningPersistentState& s) {
@@ -326,6 +386,7 @@ std::vector<SectionBytes> build_sections(const WorldSaveState& state) {
     add(SaveSectionId::Water, [&state](Writer& w) { write_water(w, state.water); write_water_loop(w, state.water_loop); });
     add(SaveSectionId::Sewage, [&state](Writer& w) { write_sewage(w, state.sewage); });
     add(SaveSectionId::Power, [&state](Writer& w) { write_power(w, state.power); write_power_loop(w, state.power_loop); });
+    add(SaveSectionId::LandValue, [&state](Writer& w) { write_land_value(w, state.land_value); });
     return sections;
 }
 
@@ -353,7 +414,7 @@ bool decode_sections(const std::vector<std::uint8_t>& bytes, WorldSaveState& sta
         entry.id = static_cast<SaveSectionId>(id); entry.version = section_version; directory.push_back(entry);
         if (report != nullptr) report->sections.push_back({entry.id, entry.version, entry.size});
     }
-    bool world_seen = false, economy_seen = false, terrain_seen = false, roads_seen = false, zoning_seen = false, land_use_seen = false, migration_seen = false, water_seen = false, sewage_seen = false, power_seen = false;
+    bool world_seen = false, economy_seen = false, terrain_seen = false, roads_seen = false, zoning_seen = false, land_use_seen = false, migration_seen = false, water_seen = false, sewage_seen = false, power_seen = false, land_value_seen = false;
     for (const auto& entry : directory) {
         const auto payload = std::span<const std::uint8_t>(bytes).subspan(static_cast<std::size_t>(entry.offset), static_cast<std::size_t>(entry.size));
         if (hash_bytes(payload) != entry.checksum) { error(error_out, SaveErrorCode::ChecksumMismatch, "section checksum mismatch"); return false; }
@@ -369,11 +430,12 @@ bool decode_sections(const std::vector<std::uint8_t>& bytes, WorldSaveState& sta
         case SaveSectionId::Water: water_seen = true; ok = read_water(reader, state.water) && read_water_loop(reader, state.water_loop); break;
         case SaveSectionId::Sewage: sewage_seen = true; ok = read_sewage(reader, state.sewage); break;
         case SaveSectionId::Power: power_seen = true; ok = read_power(reader, state.power) && read_power_loop(reader, state.power_loop); break;
+        case SaveSectionId::LandValue: land_value_seen = true; ok = read_land_value(reader, state.land_value); break;
         default: ok = true; break;
         }
         if (!ok || reader.remaining() != 0U) { error(error_out, SaveErrorCode::InvalidRecord, "invalid save section payload"); return false; }
     }
-    if (!(world_seen && economy_seen && terrain_seen && roads_seen && zoning_seen && land_use_seen && migration_seen && water_seen && sewage_seen && power_seen)) { error(error_out, SaveErrorCode::MissingSection, "mandatory save section is missing"); return false; }
+    if (!(world_seen && economy_seen && terrain_seen && roads_seen && zoning_seen && land_use_seen && migration_seen && water_seen && sewage_seen && power_seen && land_value_seen)) { error(error_out, SaveErrorCode::MissingSection, "mandatory save section is missing"); return false; }
     return true;
 }
 
