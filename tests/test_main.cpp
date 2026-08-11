@@ -5,6 +5,8 @@
 #include "engine/simulation/population_lod.h"
 #include "engine/simulation/simulation_utils.h"
 #include "engine/transport/mobility_demand.h"
+#include "engine/transport/network_assignment.h"
+#include "engine/transport/road_network.h"
 #include "engine/world/chunk_coords.h"
 #include "engine/world/chunk_world.h"
 
@@ -320,6 +322,115 @@ void mobility_demand_tests() {
     CHECK(zero_distance_mobility.validate_invariants());
     CHECK(std::isfinite(zero_distance_mobility.metrics().mean_commute_distance));
 }
+
+void network_assignment_tests() {
+    using metroplex::transport::AggregateNetworkAssignment;
+    using metroplex::transport::ChunkAccessMapping;
+    using metroplex::transport::FreightODFlow;
+    using metroplex::transport::NetworkAssignmentConfig;
+    using metroplex::transport::RoadNetwork;
+    using metroplex::transport::RoutingStrategy;
+    using metroplex::transport::PassengerODFlow;
+    using metroplex::world::ChunkWorld;
+
+    auto network = RoadNetwork::make_grid(3, 2, 0xA11CE);
+    CHECK(network.nodes().size() == 6);
+    CHECK(network.edges().size() == 14);
+    CHECK(network.outgoing_edges(0).size() == 2);
+    CHECK(network.find_edge(0, 1) != std::numeric_limits<std::uint32_t>::max());
+    ChunkWorld world({1'000, 6, 0xA11CE});
+    const auto mapping = metroplex::transport::map_chunks_to_network(world, network);
+    CHECK(mapping.access_nodes.size() == world.chunks().size());
+
+    const std::vector<PassengerODFlow> passenger{{0, 2, 10.0, 0.0}};
+    const std::vector<FreightODFlow> freight{{3, 5, metroplex::economy::Sector::Food, 5.0, 0.0}};
+    NetworkAssignmentConfig grouped_config{};
+    grouped_config.enable_path_cache = false;
+    AggregateNetworkAssignment grouped(grouped_config);
+    grouped.assign(network, mapping, passenger, freight);
+    CHECK(grouped.validate_invariants(network));
+    CHECK(grouped.metrics().routed_passenger_pairs == 1);
+    CHECK(grouped.metrics().routed_freight_pairs == 1);
+    CHECK(grouped.metrics().unrouted_passenger_pairs == 0);
+    CHECK(grouped.metrics().passenger_conservation_residual == 0.0);
+    CHECK(grouped.metrics().freight_conservation_residual == 0.0);
+    CHECK(grouped.metrics().routing_searches == 2);
+    CHECK(grouped.metrics().mean_path_edges == 2.0);
+    CHECK(network.edges()[network.find_edge(0, 1)].passenger_flow == 10.0);
+    CHECK(network.edges()[network.find_edge(1, 2)].passenger_flow == 10.0);
+
+    auto per_od_network = RoadNetwork::make_grid(3, 2, 0xA11CE);
+    NetworkAssignmentConfig per_od_config{};
+    per_od_config.strategy = RoutingStrategy::PerOD;
+    per_od_config.enable_path_cache = false;
+    AggregateNetworkAssignment per_od(per_od_config);
+    per_od.assign(per_od_network, mapping, passenger, freight);
+    CHECK(per_od.validate_invariants(per_od_network));
+    CHECK(per_od.state_hash() == grouped.state_hash());
+
+    auto disconnected_network = RoadNetwork::make_grid(2, 1, 0xA11CE);
+    const auto disconnected_mapping = metroplex::transport::map_chunks_to_network(world, disconnected_network);
+    const auto disconnected_edge = disconnected_network.find_edge(0, 1);
+    CHECK(disconnected_network.remove_edge(disconnected_edge));
+    const std::vector<PassengerODFlow> disconnected_demand{{0, 1, 7.0, 0.0}};
+    AggregateNetworkAssignment disconnected;
+    disconnected.assign(disconnected_network, disconnected_mapping, disconnected_demand, {});
+    CHECK(disconnected.validate_invariants(disconnected_network));
+    CHECK(disconnected.metrics().unrouted_passenger_pairs == 1);
+    CHECK(disconnected.metrics().unrouted_passenger_volume == 7.0);
+
+    auto cached_network = RoadNetwork::make_grid(3, 1, 0xA11CE);
+    const auto cached_mapping = metroplex::transport::map_chunks_to_network(world, cached_network);
+    AggregateNetworkAssignment cached;
+    const std::vector<PassengerODFlow> cached_demand{{0, 2, 4.0, 0.0}};
+    cached.assign(cached_network, cached_mapping, cached_demand, {});
+    CHECK(cached.metrics().cache_misses == 1);
+    cached.assign(cached_network, cached_mapping, cached_demand, {});
+    CHECK(cached.metrics().cache_hits == 1);
+    CHECK(cached_network.remove_edge(cached_network.find_edge(1, 2)));
+    cached.assign(cached_network, cached_mapping, cached_demand, {});
+    CHECK(cached.metrics().cache_hits == 0);
+    CHECK(cached.metrics().unrouted_passenger_pairs == 1);
+
+    auto alternate_network = RoadNetwork::make_grid(2, 2, 0xA11CE);
+    const auto alternate_mapping = metroplex::transport::map_chunks_to_network(world, alternate_network);
+    const std::vector<PassengerODFlow> alternate_demand{{0, 3, 4.0, 0.0}};
+    NetworkAssignmentConfig alternate_config{};
+    alternate_config.enable_path_cache = false;
+    AggregateNetworkAssignment alternate(alternate_config);
+    alternate.assign(alternate_network, alternate_mapping, alternate_demand, {});
+    const auto alternate_hash = alternate.state_hash();
+    CHECK(alternate.metrics().routed_passenger_pairs == 1);
+    CHECK(alternate_network.remove_edge(alternate_network.find_edge(0, 1)));
+    alternate.assign(alternate_network, alternate_mapping, alternate_demand, {});
+    CHECK(alternate.validate_invariants(alternate_network));
+    CHECK(alternate.metrics().routed_passenger_pairs == 1);
+    CHECK(alternate_network.edges()[alternate_network.find_edge(0, 2)].passenger_flow == 4.0);
+    CHECK(alternate.state_hash() != alternate_hash);
+
+    AggregateNetworkAssignment empty;
+    empty.assign(network, mapping, {}, {});
+    CHECK(empty.validate_invariants(network));
+    CHECK(empty.metrics().routing_searches == 0);
+
+    auto deterministic_network_a = RoadNetwork::make_grid(8, 8, 0xD37);
+    auto deterministic_network_b = RoadNetwork::make_grid(8, 8, 0xD37);
+    ChunkWorld deterministic_world({10'000, 64, 0xD37});
+    const auto deterministic_mapping = metroplex::transport::map_chunks_to_network(deterministic_world, deterministic_network_a);
+    const auto deterministic_mapping_b = metroplex::transport::map_chunks_to_network(deterministic_world, deterministic_network_b);
+    std::vector<PassengerODFlow> deterministic_demand;
+    deterministic_demand.push_back({0, 63, 12.0, 0.0});
+    deterministic_demand.push_back({5, 42, 8.0, 0.0});
+    NetworkAssignmentConfig one_thread_config{};
+    one_thread_config.threads = 1;
+    NetworkAssignmentConfig twelve_thread_config{};
+    twelve_thread_config.threads = 12;
+    AggregateNetworkAssignment one_thread(one_thread_config);
+    AggregateNetworkAssignment twelve_thread(twelve_thread_config);
+    one_thread.assign(deterministic_network_a, deterministic_mapping, deterministic_demand, {});
+    twelve_thread.assign(deterministic_network_b, deterministic_mapping_b, deterministic_demand, {});
+    CHECK(one_thread.state_hash() == twelve_thread.state_hash());
+}
 }
 
 int main() {
@@ -334,6 +445,7 @@ int main() {
     transition_stress_tests();
     economy_tests();
     mobility_demand_tests();
+    network_assignment_tests();
     if (failures == 0) std::cout << "metroplex_tests: all checks passed\n";
     else std::cout << "metroplex_tests: " << failures << " failure(s)\n";
     return failures == 0 ? 0 : 1;

@@ -74,15 +74,16 @@ build\dev\bin\metroplex_benchmark.exe economy 1000000 --chunks 1024 --ticks 1000
 build\dev\bin\metroplex_benchmark.exe economy 10000000 --chunks 4096 --ticks 10000 --seed 12345 --warm-period 4 --cold-period 16 --json
 build\dev\bin\metroplex_benchmark.exe economy 10000000 --chunks 4096 --ticks 10000 --supply-shock --shock-chunk 0 --json
 build\dev\bin\metroplex_benchmark.exe mobility 10000000 --chunks 4096 --ticks 1000 --refresh-period 8 --top-k 8 --json
+build\dev\bin\metroplex_benchmark.exe network_assignment 10000000 --chunks 4096 --grid 128 --ticks 16 --refresh-period 8 --json
 ```
 
-Supported workloads are `population`, `buildings`, `roads`, `chunks`, `economy`, `mobility`, `chunk_lookup`, and `population_fidelity`. Lookup output includes sequential/random/failed ns per lookup and an index checksum. Fidelity output includes All-Hot vs LOD timing, population/employment errors, records touched, state hashes, transition preservation, and memory.
+Supported workloads are `population`, `buildings`, `roads`, `chunks`, `economy`, `mobility`, `network_assignment`, `chunk_lookup`, and `population_fidelity`. Lookup output includes sequential/random/failed ns per lookup and an index checksum. Fidelity output includes All-Hot vs LOD timing, population/employment errors, records touched, state hashes, transition preservation, and memory.
 
 Fidelity supports `--warm-period`, `--cold-period`, and diagnostic `--disable-migration`, `--disable-employment`, and `--disable-income` options. Its JSON includes the long-run error curve and the reconciliation/conservation result.
 
 The economy workload is an **Experimental Aggregate Economy Prototype**. It reports All-Hot versus Hot/Warm/Cold timing and fidelity for employment, production, inventory, demand, prices, income, and trade. See [docs/ECONOMY.md](docs/ECONOMY.md) for ownership, tick ordering, invariants, and scope limits.
 
-The mobility workload is an **Experimental Aggregate Mobility Demand Prototype**. It reports sparse passenger/freight OD demand, candidate scaling, conservation residuals, refresh amortization, and deterministic state hashes. It does not perform route choice or vehicle simulation. See [docs/TRANSPORT.md](docs/TRANSPORT.md).
+The mobility workload is an **Experimental Aggregate Mobility Demand Prototype**. It reports sparse passenger/freight OD demand, candidate scaling, conservation residuals, refresh amortization, and deterministic state hashes. The `network_assignment` workload continues from those OD flows through a synthetic CSR road grid and reports aggregate link-flow assignment, capacity diagnostics, cache behavior, and determinism. Neither workload simulates vehicles. See [docs/TRANSPORT.md](docs/TRANSPORT.md).
 
 ## Asset compiler
 

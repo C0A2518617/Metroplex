@@ -19,9 +19,10 @@ Game / simulation / tools
 
 The aggregate simulation pipeline is intentionally one-way: population chunk
 aggregates provide residents, the economy provides jobs and current trade, and
-the transport demand layer emits sparse passenger/freight OD flows. Transport
-demand is not a second population or trade ledger; route assignment, vehicles,
-and congestion are future consumers of that flow state. See
+the transport demand layer emits sparse passenger/freight OD flows, and the
+network-assignment layer converts those flows into aggregate link flows.
+Transport is not a second population or trade ledger; vehicles and congestion
+are future consumers of that flow state. See
 [docs/TRANSPORT.md](TRANSPORT.md).
 
 The initial architecture favors contiguous data, batches, chunk boundaries, simulation LOD, and measurement. New abstractions should earn their place through a concrete use case.

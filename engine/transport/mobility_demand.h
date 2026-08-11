@@ -91,6 +91,10 @@ struct MobilityMetrics {
     std::uint64_t freight_matching_pairs_evaluated = 0;
     double dropped_freight_quantity = 0.0;
     double generation_ms = 0.0;
+    double candidate_generation_ms = 0.0;
+    double candidate_scoring_ms = 0.0;
+    double normalization_ms = 0.0;
+    double merging_ms = 0.0;
     double generation_ms_per_tick = 0.0;
     std::size_t passenger_memory_bytes = 0;
     std::size_t freight_memory_bytes = 0;

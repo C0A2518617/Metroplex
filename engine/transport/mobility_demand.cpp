@@ -150,7 +150,9 @@ void AggregateMobilityDemand::generate_passenger(
 
     for (std::size_t origin_index = 0; origin_index < chunk_count; ++origin_index) {
         const auto origin = static_cast<ChunkIndex>(origin_index);
+        const auto candidate_start = std::chrono::steady_clock::now();
         const auto candidates = build_candidates(world, origin, major_centers);
+        metrics_.candidate_generation_ms += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - candidate_start).count();
         metrics_.candidate_pairs_evaluated += candidates.size();
         struct ScoredCandidate {
             ChunkIndex destination = 0;
@@ -159,6 +161,7 @@ void AggregateMobilityDemand::generate_passenger(
         };
         std::vector<ScoredCandidate> scored;
         scored.reserve(candidates.size());
+        const auto scoring_start = std::chrono::steady_clock::now();
         for (const auto destination : candidates) {
             const auto distance = chunk_distance(world.chunks()[origin].coord(), world.chunks()[destination].coord());
             const auto denominator = std::pow(1.0 + distance, config_.distance_decay);
@@ -170,8 +173,10 @@ void AggregateMobilityDemand::generate_passenger(
             return left.destination < right.destination;
         });
         if (scored.size() > config_.top_k_destinations) scored.resize(config_.top_k_destinations);
+        metrics_.candidate_scoring_ms += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - scoring_start).count();
 
         std::vector<double> assigned(scored.size(), 0.0);
+        const auto normalization_start = std::chrono::steady_clock::now();
         double remaining_workers = residual_workers[origin_index];
         double total_weight = 0.0;
         for (const auto& candidate : scored) total_weight += candidate.weight;
@@ -196,7 +201,9 @@ void AggregateMobilityDemand::generate_passenger(
             remaining_jobs[candidate.destination] -= amount;
         }
         residual_workers[origin_index] = remaining_workers;
+        metrics_.normalization_ms += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - normalization_start).count();
         unmatched += remaining_workers;
+        const auto merging_start = std::chrono::steady_clock::now();
         for (std::size_t candidate_index = 0; candidate_index < scored.size(); ++candidate_index) {
             const auto amount = assigned[candidate_index];
             if (amount <= 0.0) continue;
@@ -208,6 +215,7 @@ void AggregateMobilityDemand::generate_passenger(
             maximum_distance = std::max(maximum_distance, candidate.distance);
             distance_samples.emplace_back(candidate.distance, amount);
         }
+        metrics_.merging_ms += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - merging_start).count();
     }
 
     metrics_.unmatched_workers = unmatched;
