@@ -1,6 +1,7 @@
 #pragma once
 
 #include "engine/graphics/rhi/rhi.h"
+#include "engine/graphics/road_render.h"
 
 #include <Windows.h>
 #include <d3d12.h>
@@ -21,6 +22,7 @@ public:
     [[nodiscard]] std::uint64_t size_bytes() const noexcept override { return size_bytes_; }
     [[nodiscard]] ID3D12Resource* native_resource() const noexcept { return resource_.Get(); }
     [[nodiscard]] D3D12_VERTEX_BUFFER_VIEW vertex_buffer_view(std::uint32_t stride_bytes) const noexcept;
+    [[nodiscard]] D3D12_INDEX_BUFFER_VIEW index_buffer_view() const noexcept;
 
 private:
     Microsoft::WRL::ComPtr<ID3D12Resource> resource_;
@@ -40,6 +42,7 @@ public:
     void initialize(HWND window, std::uint32_t width, std::uint32_t height);
     void shutdown() noexcept;
     void render_frame();
+    void set_road_mesh(const RoadRenderMesh& mesh);
     void resize(std::uint32_t width, std::uint32_t height);
     [[nodiscard]] std::unique_ptr<rhi::Buffer> create_buffer(const rhi::BufferDesc& description, std::span<const std::byte> initial_data = {}) override;
     void wait_idle() override;
@@ -65,6 +68,7 @@ private:
     Microsoft::WRL::ComPtr<ID3D12RootSignature> root_signature_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> pipeline_state_;
     std::unique_ptr<Dx12Buffer> vertex_buffer_;
+    std::unique_ptr<Dx12Buffer> index_buffer_;
     Microsoft::WRL::ComPtr<ID3D12Resource> render_targets_[frame_count];
     Microsoft::WRL::ComPtr<ID3D12CommandAllocator> command_allocators_[frame_count];
     std::uint64_t fence_values_[frame_count]{};
@@ -75,6 +79,7 @@ private:
     std::uint64_t next_fence_value_ = 1;
     std::uint32_t rtv_descriptor_size_ = 0;
     bool initialized_ = false;
+    std::uint32_t index_count_ = 0;
 };
 
 } // namespace metroplex::graphics::dx12

@@ -3,6 +3,7 @@
 #include <Windows.h>
 
 #include <cstdint>
+#include <array>
 #include <functional>
 
 namespace metroplex::platform::windows {
@@ -21,10 +22,14 @@ public:
     void destroy() noexcept;
     [[nodiscard]] bool pump_messages();
     void show(int command = SW_SHOW);
+    [[nodiscard]] bool consume_left_click() noexcept;
+    [[nodiscard]] bool consume_key(std::uint8_t virtual_key) noexcept;
 
     [[nodiscard]] HWND native_handle() const noexcept { return hwnd_; }
     [[nodiscard]] std::uint32_t width() const noexcept { return width_; }
     [[nodiscard]] std::uint32_t height() const noexcept { return height_; }
+    [[nodiscard]] std::int32_t mouse_x() const noexcept { return mouse_x_; }
+    [[nodiscard]] std::int32_t mouse_y() const noexcept { return mouse_y_; }
 
 private:
     static LRESULT CALLBACK window_proc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam);
@@ -34,6 +39,10 @@ private:
     std::uint32_t width_ = 0;
     std::uint32_t height_ = 0;
     ResizeCallback on_resize_;
+    std::array<bool, 256> pressed_keys_{};
+    std::int32_t mouse_x_ = 0;
+    std::int32_t mouse_y_ = 0;
+    bool left_click_ = false;
 };
 
 } // namespace metroplex::platform::windows

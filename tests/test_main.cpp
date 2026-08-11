@@ -1,6 +1,7 @@
 #include "engine/assets/runtime_asset.h"
 #include "engine/economy/aggregate_economy.h"
 #include "engine/jobs/job_system.h"
+#include "engine/graphics/road_render.h"
 #include "engine/math/vector2.h"
 #include "engine/simulation/population_lod.h"
 #include "engine/simulation/simulation_utils.h"
@@ -8,6 +9,7 @@
 #include "engine/transport/congestion_assignment.h"
 #include "engine/transport/network_assignment.h"
 #include "engine/transport/road_editing.h"
+#include "engine/transport/road_tool.h"
 #include "engine/transport/road_network.h"
 #include "engine/world/chunk_coords.h"
 #include "engine/world/chunk_world.h"
@@ -927,6 +929,72 @@ void road_editing_tests() {
     CHECK(fuzz.validate_spatial_index());
     CHECK(RoadNetwork::compile(fuzz).nodes().size() == fuzz.nodes().size());
 }
+
+void road_render_and_interactive_edit_tests() {
+    using namespace metroplex;
+    using namespace transport;
+    auto source = RoadNetworkSource::make_irregular_fixture();
+    graphics::RoadRenderCache cache;
+    cache.mark_all_dirty(source);
+    const auto& metrics = cache.rebuild(source);
+    CHECK(metrics.segments == source.segments().size());
+    CHECK(metrics.draw_calls == 1U);
+    CHECK(metrics.vertices > 0U);
+    CHECK(metrics.indices > 0U);
+    CHECK(metrics.upload_bytes == metrics.vertices * sizeof(graphics::RoadRenderVertex) + metrics.indices * sizeof(std::uint32_t));
+    for (const auto& vertex : cache.mesh().vertices) {
+        CHECK(std::isfinite(vertex.position[0]));
+        CHECK(std::isfinite(vertex.position[1]));
+        CHECK(std::isfinite(vertex.position[2]));
+    }
+    for (const auto index : cache.mesh().indices) CHECK(index < cache.mesh().vertices.size());
+    CHECK(graphics::road_visual_width(RoadProfile::HighCapacity) > graphics::road_visual_width(RoadProfile::Local));
+    const graphics::RoadCamera camera{5.0, 5.0, 10.0};
+    const auto center = camera.screen_to_world(500.0, 500.0, 1000U, 1000U);
+    CHECK(std::abs(center.x - 5.0) < 1.0e-9);
+    CHECK(std::abs(center.y - 5.0) < 1.0e-9);
+    CHECK(graphics::pick_road_segment(source, {2.0, 0.5}, 1.0).has_value());
+
+    RoadPlacementTool tool;
+    const auto topology_before_preview = source.topology_version();
+    tool.begin({20.0, 20.0});
+    tool.move({30.0, 22.0});
+    CHECK(tool.preview_request().points.size() == 2U);
+    CHECK(source.topology_version() == topology_before_preview);
+    tool.toggle_mode();
+    CHECK(tool.preview_request().curve.has_value());
+    const auto commit = tool.commit(source, {30.0, 22.0});
+    CHECK(commit.network_dirty);
+    CHECK(commit.edit.success);
+    CHECK(source.topology_version() != topology_before_preview);
+
+    RoadNetworkSource corridor;
+    CHECK(corridor.add_node({1, {0.0, 0.0}, {}}));
+    CHECK(corridor.add_node({2, {5.0, 0.0}, {}}));
+    CHECK(corridor.add_node({3, {10.0, 0.0}, {}}));
+    CHECK(corridor.add_segment({1, 1, 2, RoadProfile::Local, RoadDirectionality::TwoWay, 35.0, 1.0, {}}));
+    CHECK(corridor.add_segment({2, 2, 3, RoadProfile::Local, RoadDirectionality::TwoWay, 35.0, 1.0, {}}));
+    ChunkAccessMapping mapping{{0U, 2U}, 1U};
+    const PassengerODFlow demand{0U, 1U, 300.0, 0.0};
+    CongestionConfig config{};
+    config.max_iterations = 8U;
+    AggregateCongestionAssignment before(config);
+    auto initial_network = RoadNetwork::compile(corridor);
+    before.assign(initial_network, mapping, std::span<const PassengerODFlow>(&demand, 1U), {});
+    const auto initial_edges = initial_network.edges().size();
+    const auto initial_max_vc = before.metrics().max_volume_capacity;
+    const std::array<RoadWorldPosition, 3> alternate{{{0.0, 0.0}, {5.0, 4.0}, {10.0, 0.0}}};
+    const auto alternate_edit = place_polyline_road(corridor, alternate, RoadProfile::HighCapacity, RoadDirectionality::TwoWay);
+    CHECK(alternate_edit.success);
+    auto rebuilt = RoadNetwork::compile(corridor);
+    AggregateCongestionAssignment after(config);
+    after.assign(rebuilt, mapping, std::span<const PassengerODFlow>(&demand, 1U), {});
+    CHECK(rebuilt.edges().size() > initial_edges);
+    CHECK(after.metrics().max_volume_capacity < initial_max_vc);
+    double alternate_flow = 0.0;
+    for (const auto id : alternate_edit.created_segments) alternate_flow += rebuilt.segment_statistics(id).combined_flow;
+    CHECK(alternate_flow > 0.0);
+}
 }
 
 int main() {
@@ -944,6 +1012,7 @@ int main() {
     network_assignment_tests();
     road_network_source_tests();
     road_editing_tests();
+    road_render_and_interactive_edit_tests();
     congestion_assignment_tests();
     if (failures == 0) std::cout << "metroplex_tests: all checks passed\n";
     else std::cout << "metroplex_tests: " << failures << " failure(s)\n";

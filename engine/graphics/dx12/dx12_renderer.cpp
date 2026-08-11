@@ -39,11 +39,6 @@ std::filesystem::path executable_directory() {
     return std::filesystem::path(path).parent_path();
 }
 
-struct Vertex {
-    float position[3];
-    float color[4];
-};
-
 } // namespace
 
 Dx12Buffer::Dx12Buffer(ID3D12Device* device, const rhi::BufferDesc& description, std::span<const std::byte> initial_data)
@@ -81,6 +76,14 @@ D3D12_VERTEX_BUFFER_VIEW Dx12Buffer::vertex_buffer_view(std::uint32_t stride_byt
     view.BufferLocation = resource_->GetGPUVirtualAddress();
     view.SizeInBytes = static_cast<UINT>(size_bytes_);
     view.StrideInBytes = stride_bytes;
+    return view;
+}
+
+D3D12_INDEX_BUFFER_VIEW Dx12Buffer::index_buffer_view() const noexcept {
+    D3D12_INDEX_BUFFER_VIEW view{};
+    view.BufferLocation = resource_->GetGPUVirtualAddress();
+    view.SizeInBytes = static_cast<UINT>(size_bytes_);
+    view.Format = DXGI_FORMAT_R32_UINT;
     return view;
 }
 
@@ -196,16 +199,6 @@ void Dx12Renderer::create_graphics_pipeline() {
     throw_if_failed(D3D12SerializeRootSignature(&root_description, D3D_ROOT_SIGNATURE_VERSION_1, &serialized_root, &root_errors), "D3D12SerializeRootSignature");
     throw_if_failed(device_->CreateRootSignature(0, serialized_root->GetBufferPointer(), serialized_root->GetBufferSize(), IID_PPV_ARGS(&root_signature_)), "CreateRootSignature");
 
-    constexpr Vertex vertices[] = {
-        {{0.0f, 0.55f, 0.0f}, {1.0f, 0.25f, 0.2f, 1.0f}},
-        {{0.55f, -0.45f, 0.0f}, {0.2f, 1.0f, 0.35f, 1.0f}},
-        {{-0.55f, -0.45f, 0.0f}, {0.2f, 0.45f, 1.0f, 1.0f}}
-    };
-    const auto vertex_bytes = std::span<const std::byte>(reinterpret_cast<const std::byte*>(vertices), sizeof(vertices));
-    const rhi::BufferDesc buffer_description{sizeof(vertices), true};
-    auto buffer = create_buffer(buffer_description, vertex_bytes);
-    vertex_buffer_.reset(static_cast<Dx12Buffer*>(buffer.release()));
-
     constexpr D3D12_INPUT_ELEMENT_DESC input_elements[] = {
         {"POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 0, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0},
         {"COLOR", 0, DXGI_FORMAT_R32G32B32A32_FLOAT, 0, 12, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0}
@@ -235,7 +228,25 @@ void Dx12Renderer::create_graphics_pipeline() {
     pipeline_description.RTVFormats[0] = DXGI_FORMAT_R8G8B8A8_UNORM;
     pipeline_description.SampleDesc.Count = 1;
     throw_if_failed(device_->CreateGraphicsPipelineState(&pipeline_description, IID_PPV_ARGS(&pipeline_state_)), "CreateGraphicsPipelineState");
-    core::log(core::LogLevel::Info, "DirectX 12 graphics pipeline and triangle vertex buffer initialized");
+    core::log(core::LogLevel::Info, "DirectX 12 indexed road pipeline initialized");
+}
+
+void Dx12Renderer::set_road_mesh(const RoadRenderMesh& mesh) {
+    if (!initialized_) throw std::logic_error("road mesh upload requires an initialized renderer");
+    wait_idle();
+    vertex_buffer_.reset();
+    index_buffer_.reset();
+    index_count_ = 0;
+    if (mesh.vertices.empty() || mesh.indices.empty()) return;
+    const auto vertex_bytes = std::span<const std::byte>(reinterpret_cast<const std::byte*>(mesh.vertices.data()),
+        mesh.vertices.size() * sizeof(RoadRenderVertex));
+    const auto index_bytes = std::span<const std::byte>(reinterpret_cast<const std::byte*>(mesh.indices.data()),
+        mesh.indices.size() * sizeof(std::uint32_t));
+    auto vertices = create_buffer({vertex_bytes.size_bytes(), true}, vertex_bytes);
+    auto indices = create_buffer({index_bytes.size_bytes(), true}, index_bytes);
+    vertex_buffer_.reset(static_cast<Dx12Buffer*>(vertices.release()));
+    index_buffer_.reset(static_cast<Dx12Buffer*>(indices.release()));
+    index_count_ = static_cast<std::uint32_t>(mesh.indices.size());
 }
 
 void Dx12Renderer::release_render_targets() noexcept {
@@ -273,10 +284,13 @@ void Dx12Renderer::render_frame() {
     command_list_->RSSetScissorRects(1, &scissor);
     command_list_->SetGraphicsRootSignature(root_signature_.Get());
     command_list_->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
-    METROPLEX_ASSERT(vertex_buffer_ != nullptr);
-    const auto vertex_view = vertex_buffer_->vertex_buffer_view(sizeof(Vertex));
-    command_list_->IASetVertexBuffers(0, 1, &vertex_view);
-    command_list_->DrawInstanced(3, 1, 0, 0);
+    if (vertex_buffer_ && index_buffer_ && index_count_ > 0U) {
+        const auto vertex_view = vertex_buffer_->vertex_buffer_view(sizeof(RoadRenderVertex));
+        const auto index_view = index_buffer_->index_buffer_view();
+        command_list_->IASetVertexBuffers(0, 1, &vertex_view);
+        command_list_->IASetIndexBuffer(&index_view);
+        command_list_->DrawIndexedInstanced(index_count_, 1, 0, 0, 0);
+    }
     D3D12_RESOURCE_BARRIER barrier_to_present{};
     barrier_to_present.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
     barrier_to_present.Transition.pResource = render_targets_[frame_index_].Get();
@@ -318,6 +332,8 @@ void Dx12Renderer::shutdown() noexcept {
     try { wait_idle(); } catch (...) { core::log(core::LogLevel::Error, "DirectX 12 wait during shutdown failed"); }
     release_render_targets();
     vertex_buffer_.reset();
+    index_buffer_.reset();
+    index_count_ = 0;
     pipeline_state_.Reset();
     root_signature_.Reset();
     command_list_.Reset();

@@ -1,6 +1,7 @@
 #include "engine/core/profiling.h"
 #include "engine/economy/aggregate_economy.h"
 #include "engine/jobs/job_system.h"
+#include "engine/graphics/road_render.h"
 #include "engine/simulation/population_lod.h"
 #include "engine/transport/mobility_demand.h"
 #include "engine/transport/congestion_assignment.h"
@@ -273,6 +274,76 @@ void print_road_edit_result(const RoadEditBenchmarkResult& result, bool json) {
                   << result.spatial_index_update_ms
                   << "\nCSR rebuild/total ms: " << result.csr_rebuild_ms << '/' << result.total_ms
                   << "\nsource hash: " << std::format("{:016x}\n", result.source_state_hash);
+    }
+}
+
+struct RoadMeshBenchmarkResult {
+    std::string pattern;
+    std::uint64_t segments = 0;
+    std::uint32_t dirty_updates = 0;
+    std::size_t vertices = 0;
+    std::size_t indices = 0;
+    std::size_t buffer_bytes = 0;
+    std::size_t draw_calls = 0;
+    double full_build_ms = 0.0;
+    double cpu_frame_prep_ms = 0.0;
+    double dirty_build_ms = 0.0;
+};
+
+RoadMeshBenchmarkResult run_road_mesh_benchmark(std::uint64_t count, std::uint32_t dirty_updates, const std::string& pattern) {
+    using namespace metroplex::transport;
+    if (count == 0U || count > 1'000'000U) throw std::invalid_argument("road mesh count must be in [1, 1000000]");
+    if (pattern != "straight" && pattern != "curve-heavy") throw std::invalid_argument("road mesh pattern must be straight or curve-heavy");
+    RoadNetworkSource source;
+    for (std::uint64_t index = 0; index <= count; ++index) {
+        const double x = static_cast<double>(index);
+        const double y = 0.0;
+        if (!source.add_node({index + 1U, {x, y}, {}})) throw std::runtime_error("road mesh node fixture failed");
+    }
+    for (std::uint64_t index = 0; index < count; ++index) {
+        const auto* from = source.find_node(index + 1U);
+        const auto* to = source.find_node(index + 2U);
+        std::optional<RoadCubicBezier> curve;
+        if (pattern == "curve-heavy") {
+            const double dx = to->position.x - from->position.x;
+            const double dy = to->position.y - from->position.y;
+            curve = RoadCubicBezier{{from->position.x, from->position.y},
+                {from->position.x + dx * 0.33 - dy * 0.2, from->position.y + dy * 0.33 + dx * 0.2},
+                {from->position.x + dx * 0.66 + dy * 0.2, from->position.y + dy * 0.66 - dx * 0.2},
+                {to->position.x, to->position.y}};
+        }
+        if (!source.add_segment({index + 1U, index + 1U, index + 2U,
+            index % 5U == 0U ? RoadProfile::Arterial : RoadProfile::Local,
+            RoadDirectionality::TwoWay, 128.0, 1.0, {}, RoadGrade::AtGrade, curve})) {
+            throw std::runtime_error("road mesh segment fixture failed");
+        }
+    }
+    metroplex::graphics::RoadRenderCache cache;
+    cache.mark_all_dirty(source);
+    const auto full = cache.rebuild(source);
+    const auto frame_start = std::chrono::steady_clock::now();
+    const auto clip_mesh = metroplex::graphics::road_mesh_to_clip(cache.mesh(), {static_cast<double>(count) * 0.5, 0.0, 1000.0}, 1920U, 1080U);
+    const auto frame_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - frame_start).count();
+    if (clip_mesh.vertices.size() != cache.mesh().vertices.size()) throw std::runtime_error("road mesh frame preparation failed");
+    const auto bounded_dirty = static_cast<std::uint32_t>(std::min<std::uint64_t>(dirty_updates, count));
+    for (std::uint32_t index = 0; index < bounded_dirty; ++index) cache.mark_modified(index + 1U);
+    const auto dirty = cache.rebuild(source);
+    return {pattern, count, bounded_dirty, full.vertices, full.indices, full.upload_bytes, full.draw_calls,
+        full.cpu_mesh_build_ms, frame_ms, dirty.cpu_mesh_build_ms};
+}
+
+void print_road_mesh_result(const RoadMeshBenchmarkResult& result, bool json) {
+    if (json) {
+        std::cout << std::format(
+            "{{\"workload\":\"road_mesh\",\"pattern\":\"{}\",\"segments\":{},\"vertices\":{},\"indices\":{},\"buffer_bytes\":{},\"draw_calls\":{},\"full_build_ms\":{:.6f},\"cpu_frame_prep_ms\":{:.6f},\"dirty\":{{\"segments\":{},\"build_ms\":{:.6f}}}}}\n",
+            result.pattern, result.segments, result.vertices, result.indices, result.buffer_bytes,
+            result.draw_calls, result.full_build_ms, result.cpu_frame_prep_ms, result.dirty_updates, result.dirty_build_ms);
+    } else {
+        std::cout << "workload: road_mesh\npattern: " << result.pattern << "\nsegments: " << result.segments
+                  << "\nvertices/indices: " << result.vertices << '/' << result.indices
+                  << "\nbuffer bytes/draw calls: " << result.buffer_bytes << '/' << result.draw_calls
+                  << "\nfull mesh/cpu frame prep ms: " << result.full_build_ms << '/' << result.cpu_frame_prep_ms << "\ndirty segments/ms: "
+                  << result.dirty_updates << '/' << result.dirty_build_ms << '\n';
     }
 }
 
@@ -1760,7 +1831,7 @@ void print_congestion_result(const CongestionBenchmarkResult& result, bool json)
 
 int main(int argc, char** argv) {
     if (argc < 3) {
-        std::cout << "Usage: metroplex_benchmark <population|buildings|roads|chunks|economy|mobility|road_network|road_edit|network_assignment|congestion_assignment|chunk_lookup|population_fidelity> <count> [--json] [--threads N]\n"
+        std::cout << "Usage: metroplex_benchmark <population|buildings|roads|chunks|economy|mobility|road_network|road_edit|road_mesh|network_assignment|congestion_assignment|chunk_lookup|population_fidelity> <count> [--json] [--threads N]\n"
                      "       metroplex_benchmark chunks 1024 --population 10000000 [--ticks N] [--hot N] [--warm N]\n"
                      "       metroplex_benchmark economy 10000000 --chunks 4096 --ticks 10000 --warm-period 4 --cold-period 16 [--warm-substeps N --cold-substeps N] [--supply-shock|--demand-shock]\n"
                      "       metroplex_benchmark mobility 10000000 --chunks 4096 --ticks 1000 --refresh-period 8 --top-k 8 [--local-assignment-ratio 0.70] [--employment-shock|--population-shock|--trade-shock]\n"
@@ -1768,6 +1839,7 @@ int main(int argc, char** argv) {
                      "       metroplex_benchmark congestion_assignment 10000000 --chunks 4096 --grid 128 --ticks 16 --refresh-period 8 --iterations 8 [--threads 1|4|12] [--capacity-profile extreme|low|balanced|high|hierarchical] [--capacity-scale N]\n"
                      "       metroplex_benchmark road_network 100000 --fixture benchmark|irregular|bridge [--seed N] [--json]\n"
                      "       metroplex_benchmark road_edit 100000 --pattern sequential|many|intersection-heavy|long|curve [--operations N] [--seed N] [--json]\n"
+                     "       metroplex_benchmark road_mesh 100000 --pattern straight|curve-heavy [--operations 1|10|100] [--json]\n"
                      "         [--road-mode-share N --vehicle-occupancy N --freight-road-factor N --transport-interval-ticks N]\n"
                      "       metroplex_benchmark population_fidelity 10000000 --chunks 4096 --ticks 10000 --warm-period 4 --cold-period 16 [--disable-migration|--disable-employment|--disable-income]\n";
         return 2;
@@ -1895,7 +1967,7 @@ int main(int argc, char** argv) {
             else throw std::runtime_error(std::string("unknown option: ") + argv[i]);
         }
         const std::string workload = argv[1];
-        if (workload != "population" && workload != "buildings" && workload != "roads" && workload != "chunks" && workload != "economy" && workload != "mobility" && workload != "road_network" && workload != "road_edit" && workload != "network_assignment" && workload != "congestion_assignment" && workload != "chunk_lookup" && workload != "population_fidelity") throw std::runtime_error("unknown workload");
+        if (workload != "population" && workload != "buildings" && workload != "roads" && workload != "chunks" && workload != "economy" && workload != "mobility" && workload != "road_network" && workload != "road_edit" && workload != "road_mesh" && workload != "network_assignment" && workload != "congestion_assignment" && workload != "chunk_lookup" && workload != "population_fidelity") throw std::runtime_error("unknown workload");
         if (workload == "chunk_lookup") {
             if (count > std::numeric_limits<std::uint32_t>::max()) throw std::runtime_error("chunk count exceeds uint32 range");
             run_chunk_lookup_benchmark(static_cast<std::uint32_t>(count), json);
@@ -1956,6 +2028,8 @@ int main(int argc, char** argv) {
             print_road_network_result(run_road_network_benchmark(count, seed, road_fixture), json);
         } else if (workload == "road_edit") {
             print_road_edit_result(run_road_edit_benchmark(count, seed, road_edit_operations, road_edit_pattern), json);
+        } else if (workload == "road_mesh") {
+            print_road_mesh_result(run_road_mesh_benchmark(count, road_edit_operations, road_edit_pattern), json);
         } else if (workload == "network_assignment") {
             const auto network_population = population_override ? population : count;
             print_network_assignment_result(run_network_assignment_benchmark(network_population, fidelity_chunks, ticks, seed, threads,

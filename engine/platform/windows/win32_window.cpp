@@ -4,6 +4,7 @@
 
 #include <exception>
 #include <string>
+#include <windowsx.h>
 
 namespace metroplex::platform::windows {
 namespace {
@@ -60,6 +61,9 @@ bool Win32Window::pump_messages() {
 
 void Win32Window::show(int command) { ShowWindow(hwnd_, command); UpdateWindow(hwnd_); }
 
+bool Win32Window::consume_left_click() noexcept { const bool value = left_click_; left_click_ = false; return value; }
+bool Win32Window::consume_key(std::uint8_t key) noexcept { const bool value = pressed_keys_[key]; pressed_keys_[key] = false; return value; }
+
 LRESULT CALLBACK Win32Window::window_proc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam) {
     Win32Window* window = reinterpret_cast<Win32Window*>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
     if (message == WM_NCCREATE) {
@@ -90,7 +94,17 @@ LRESULT Win32Window::handle_message(UINT message, WPARAM wparam, LPARAM lparam) 
         if (on_resize_ && width_ != 0 && height_ != 0) on_resize_(width_, height_);
         return 0;
     case WM_KEYDOWN:
+        if ((lparam & (1LL << 30)) == 0 && wparam < pressed_keys_.size()) pressed_keys_[wparam] = true;
         if (wparam == VK_ESCAPE) PostMessageW(hwnd_, WM_CLOSE, 0, 0);
+        return 0;
+    case WM_MOUSEMOVE:
+        mouse_x_ = GET_X_LPARAM(lparam);
+        mouse_y_ = GET_Y_LPARAM(lparam);
+        return 0;
+    case WM_LBUTTONDOWN:
+        mouse_x_ = GET_X_LPARAM(lparam);
+        mouse_y_ = GET_Y_LPARAM(lparam);
+        left_click_ = true;
         return 0;
     case WM_DESTROY:
         PostQuitMessage(0);

@@ -393,3 +393,19 @@ Use `--grid 64`, `--grid 128`, and `--grid 256` for graph scaling, and
 OD/search counts, routed and unrouted volumes, timing decomposition, path
 length percentiles, capacity thresholds, cache behavior, memory breakdown,
 network-change information, and deterministic state hash.
+
+## Interactive road placement and rendering bridge
+
+The interactive path preserves the authority chain:
+
+```text
+Win32 input -> RoadPlacementTool -> road editing kernel -> RoadNetworkSource
+            -> RoadNetwork::compile -> aggregate congestion assignment
+RoadNetworkSource + segment traffic statistics -> RoadRenderCache -> DX12
+```
+
+The first click records a start point, mouse movement changes only preview geometry, and the second click submits one `RoadPlacementRequest`. Straight and basic cubic-curve modes share the editing kernel's snapping and intersection rules. Profile, one-way, and grade are request attributes. The preview does not compile CSR, route demand, or run congestion. A successful commit is the only trigger for a controlled CSR rebuild and traffic reassignment. Selection and removal use source spatial buckets and stable segment IDs.
+
+The executable controls are: click-click to place, `1`/`2`/`3` for local/arterial/high-capacity profile, `O` for one-way, `G` for grade separation, `C` for curve mode, `F` to select under the cursor, `Delete` to remove the selected segment, `WASD` to pan, and `Q`/`E` to zoom. Selected diagnostics are written to the log with ID, profile, direction, centerline length, capacity, passenger/freight flow, and V/C.
+
+The regression vertical slice starts with a constrained corridor, assigns aggregate demand, adds a high-capacity alternate route through the editing API, recompiles CSR, and reassigns. It requires a larger routing topology, nonzero flow on newly created segment IDs, and a lower maximum V/C. This validates source edit -> routing compile -> traffic statistics without introducing vehicle entities.

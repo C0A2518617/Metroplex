@@ -31,12 +31,14 @@ set(METROPLEX_ENGINE_SOURCES
     engine/jobs/job_system.cpp
     engine/assets/runtime_asset.cpp
     engine/graphics/rhi/rhi.cpp
+    engine/graphics/road_render.cpp
     engine/world/chunk_coords.cpp
     engine/world/chunk_world.cpp
     engine/economy/aggregate_economy.cpp
     engine/transport/mobility_demand.cpp
     engine/transport/road_geometry.cpp
     engine/transport/road_editing.cpp
+    engine/transport/road_tool.cpp
     engine/transport/road_network_source.cpp
     engine/transport/road_network.cpp
     engine/transport/network_assignment.cpp
