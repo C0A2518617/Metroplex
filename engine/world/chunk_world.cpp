@@ -279,6 +279,19 @@ bool ChunkWorld::set_resident(ChunkCoord coord, bool resident) {
     return true;
 }
 
+bool ChunkWorld::set_chunk_population(ChunkCoord coord, std::uint64_t population) {
+    auto* chunk = find(coord);
+    if (chunk == nullptr) return false;
+    if (!chunk->detail_.empty()) chunk->dematerialize();
+    chunk->aggregate_ = {};
+    chunk->aggregate_.population = population;
+    chunk->aggregate_.senior_population = population;
+    chunk->aggregate_.households = (population + 2ULL) / 3ULL;
+    chunk->aggregate_.generation += 1U;
+    config_.population = total_population();
+    return true;
+}
+
 std::uint64_t ChunkWorld::total_population() const noexcept {
     std::uint64_t total = 0;
     for (const auto& chunk : chunks_) total += chunk.aggregate_.population;

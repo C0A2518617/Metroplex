@@ -106,6 +106,15 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         terrain::HydrologySystem hydrology;
         water::WaterNetwork water_network;
         water::SewageNetwork sewage_network;
+        world::ChunkWorld utility_world({1'000, 4, 0xC175EED});
+        for (const auto& chunk : utility_world.chunks()) {
+            const auto node = water::chunk_utility_node_id(chunk.coord());
+            water_network.add_node({node, static_cast<double>(chunk.coord().x), static_cast<double>(chunk.coord().y)});
+            sewage_network.add_node({node, static_cast<double>(chunk.coord().x), static_cast<double>(chunk.coord().y)});
+        }
+        water::PopulationUtilityLoop utility_loop(utility_world, water_network, sewage_network,
+            {.water_per_person = 1.0, .sewage_return_fraction = 0.8, .solve_period_ticks = 8});
+        std::uint64_t utility_tick = 0U;
         struct UtilityPlacement { std::uint64_t id; double x; double z; };
         std::vector<UtilityPlacement> utility_placements;
         std::uint64_t next_utility_node_id = 1U;
@@ -115,14 +124,16 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         enum class UtilityMode : std::uint8_t { Road, Water, Sewage };
         UtilityMode utility_mode = UtilityMode::Road;
         const auto log_utility_service = [&] {
+            (void)utility_loop.update(utility_tick, true);
             if (utility_mode == UtilityMode::Water) {
-                const auto metrics = water_network.solve();
-                core::log_format(core::LogLevel::Info, "Water utility: demand {:.1f}, supply {:.1f}, delivered {:.1f}, unmet {:.1f}, served population {}, solve {:.3f} ms",
-                    metrics.total_demand, metrics.available_supply, metrics.delivered, metrics.unmet_demand, metrics.served_population, metrics.solve_ms);
+                const auto& metrics = water_network.metrics();
+                core::log_format(core::LogLevel::Info, "Water utility: population {}, chunks {}, demand {:.1f}, supply {:.1f}, delivered {:.1f}, unmet {:.1f}, served population {}, solve {:.3f} ms",
+                    utility_world.total_population(), utility_loop.services().size(), metrics.total_demand, metrics.available_supply,
+                    metrics.delivered, metrics.unmet_demand, metrics.served_population, metrics.solve_ms);
             } else if (utility_mode == UtilityMode::Sewage) {
-                const auto metrics = sewage_network.solve();
-                core::log_format(core::LogLevel::Info, "Sewage utility: generated {:.1f}, collected {:.1f}, treated {:.1f}, unhandled {:.1f}, solve {:.3f} ms",
-                    metrics.generated, metrics.collected, metrics.treated, metrics.unhandled, metrics.solve_ms);
+                const auto& metrics = sewage_network.metrics();
+                core::log_format(core::LogLevel::Info, "Sewage utility: generated {:.1f}, collected {:.1f}, treated {:.1f}, unhandled {:.1f}, chunks {}, solve {:.3f} ms",
+                    metrics.generated, metrics.collected, metrics.treated, metrics.unhandled, utility_loop.services().size(), metrics.solve_ms);
             }
         };
         road_cache.mark_all_dirty(road_source);
@@ -132,9 +143,17 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 std::max(16.0, static_cast<double>(road_benchmark_count) * 0.60)} : graphics::RoadCamera{5.5, 4.0, 16.0};
         camera.pitch = road_benchmark_count > 0U ? 0.45 : 0.72;
         camera.distance = std::max(8.0, camera.world_height * 1.8);
+        const auto utility_chunk_at = [&](double x, double z) -> const world::Chunk* {
+            const auto tolerance = std::max(0.35, camera.world_height * 0.012);
+            for (const auto& chunk : utility_world.chunks()) {
+                if (std::hypot(static_cast<double>(chunk.coord().x) - x, static_cast<double>(chunk.coord().y) - z) <= tolerance) return &chunk;
+            }
+            return nullptr;
+        };
         const auto utility_node_at = [&](double x, double z) {
             const auto tolerance = std::max(0.5, camera.world_height * 0.02);
             for (const auto& placement : utility_placements) if (std::hypot(placement.x - x, placement.z - z) <= tolerance) return placement.id;
+            if (const auto* chunk = utility_chunk_at(x, z)) return water::chunk_utility_node_id(chunk->coord());
             const auto id = next_utility_node_id++;
             utility_placements.push_back({id, x, z});
             water_network.add_node({id, x, z});
@@ -238,10 +257,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     utility_mode = UtilityMode::Water; log_utility_service();
                 }
                 if (window.consume_key('P')) {
-                    const auto node = utility_node_at(cursor.x, cursor.y);
-                    water_network.add_demand({next_utility_record_id++, node, 100U, 100.0});
-                    sewage_network.add_generation(next_utility_record_id++, node, 80.0);
-                    core::log_format(core::LogLevel::Info, "Placed debug population demand at utility node {}", node);
+                    if (const auto* chunk = utility_chunk_at(cursor.x, cursor.y)) {
+                        const auto population = chunk->aggregate().population;
+                        utility_world.set_chunk_population(chunk->coord(), population + 100U);
+                        core::log_format(core::LogLevel::Info, "Increased debug population at chunk ({}, {}) to {}", chunk->coord().x, chunk->coord().y, population + 100U);
+                    } else {
+                        core::log(core::LogLevel::Warning, "Population debug input must target an automatic chunk utility endpoint");
+                    }
                     utility_mode = UtilityMode::Water; log_utility_service();
                 }
                 if (window.consume_key('K')) {
@@ -420,6 +442,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 }
                 renderer.render_frame();
             }
+            ++utility_tick;
             if (smoke_test && ++rendered_frames >= 8U) {
                 const auto& metrics = renderer.frame_metrics();
                 core::log_format(core::LogLevel::Info, "DX12 terrain/road frame: CPU {:.3f} ms GPU {:.3f} ms draws {} terrain pages {} road pages {} buffers {}/{} bytes",

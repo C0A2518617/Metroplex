@@ -1,0 +1,104 @@
+# Population-Coupled Utilities
+
+The population-coupled utility loop is an aggregate service system. Population
+remains authoritative in `ChunkWorld`; utilities do not create a second person
+ledger and never allocate per-person plumbing state.
+
+## End-to-end flow
+
+```text
+Chunk PopulationAggregate
+        -> water demand
+        -> capacity/connection constrained water delivery
+        -> chunk water service ratio
+        -> delivered water * return fraction
+        -> sewage collection
+        -> treatment capacity
+        -> chunk sewage statistics
+```
+
+The prototype utility interval is one aggregate demand unit per person per
+utility update. The default sewage return fraction is `0.8`. These are
+simulation units, not liters or real-world engineering values.
+
+`chunk_utility_node_id(ChunkCoord)` is a deterministic stable mapping used by
+the prototype endpoint layer. It is an implementation mapping, not a permanent
+rule that every future chunk must own exactly one pipe node. Population demand
+is rebuilt from current `PopulationAggregate` values; a zero-population chunk
+has zero demand and zero sewage generation.
+
+## Water service
+
+`PopulationUtilityLoop` clears and rebuilds aggregate demand records, solves
+`WaterNetwork`, and stores per-chunk:
+
+```text
+water_demand
+water_delivered
+water_service_ratio
+Served / PartiallyServed / Unserved
+```
+
+Delivery is clamped by demand and can never exceed available source output or
+residual pipe capacity. Disconnected endpoints receive no delivery. Service
+shortage is diagnostic only in this phase; it does not yet affect migration,
+health, land value, economy, or population.
+
+## Sewage service
+
+Sewage generation is derived only from actual delivered water:
+
+```text
+sewage_generated = water_delivered * sewage_return_fraction
+```
+
+The sewage graph then reports collected, treated, and unhandled quantities.
+The current no-storage conservation rule is:
+
+```text
+generated = treated + unhandled
+```
+
+Collection connectivity/capacity and treatment capacity can independently
+produce unhandled sewage. Water service is unchanged by a treatment outage.
+
+## Cadence and generations
+
+The loop supports a configurable solve period in world ticks. It solves early
+when population demand, water-network generation, or sewage-network generation
+changes, otherwise the previous service state remains visible until the next
+period. Metrics expose solve count, last solve tick, service-state age, and
+maximum observed age. Derived service state is disposable and not serialized.
+
+The integrated benchmark is:
+
+```text
+metroplex_benchmark integrated_utility 10000000 --chunks 4096 --ticks 128 --utility-period 8 --json
+```
+
+It includes population demand derivation, water solve, sewage generation,
+sewage solve, source-outage and treatment-outage checks, memory, conservation,
+and cadence statistics. The existing `water` and `sewage` workloads remain
+network-only scale tests.
+
+The interactive debug application also creates a small four-chunk `ChunkWorld`
+and automatically registers those chunk utility endpoints. `V` places a water
+source, `K` places a sewage treatment facility, and `U`/`Y` connect water or
+sewage pipes. Selecting a chunk endpoint makes that infrastructure serve the
+real aggregate population. `P` increases the selected chunk population by 100,
+which exercises demand invalidation; the service result is logged with chunk
+count, demand, delivery, and sewage statistics. Manual non-chunk nodes remain
+available as fixtures.
+
+Allocation uses deterministic breadth-first route trees and capacity-aware
+greedy flow. The common one-source/many-demand and many-generation/one-treatment
+shapes share route work; the latter also uses a single-sink candidate order so
+large aggregate sewage solves do not allocate a temporary path for every
+candidate scan.
+
+Reported utility memory includes vector capacities, chunk service state, result
+vectors, and an estimate for hash-index storage; it is an implementation
+diagnostic rather than a serialized-format size.
+
+No pressure hydraulics, pumps, final utility UI, dynamic flooding, health
+feedback, or savegame schema is implemented in this phase.

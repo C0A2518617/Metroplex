@@ -124,6 +124,7 @@ public:
 
     bool set_state(ChunkCoord coord, ChunkState state);
     bool set_resident(ChunkCoord coord, bool resident);
+    bool set_chunk_population(ChunkCoord coord, std::uint64_t population);
     [[nodiscard]] std::uint64_t total_population() const noexcept;
     [[nodiscard]] bool validate_invariants() const noexcept;
     [[nodiscard]] std::uint64_t state_hash() const noexcept;

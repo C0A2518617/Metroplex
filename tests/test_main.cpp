@@ -1438,6 +1438,98 @@ void hydrology_and_water_tests() {
     CHECK(std::abs(sewage_result.treated - 20.0) < 1.0e-9);
     CHECK(std::abs(sewage_result.unhandled - 5.0) < 1.0e-9);
     CHECK(std::abs(sewage_result.conservation_residual) < 1.0e-9);
+
+    water::WaterNetwork disconnected_water;
+    CHECK(disconnected_water.add_node({1, 0.0, 0.0}));
+    CHECK(disconnected_water.add_node({2, 1.0, 0.0}));
+    CHECK(disconnected_water.add_source({1, 1, water::WaterSourceType::Reservoir, 100.0, 1.0}));
+    CHECK(disconnected_water.add_demand({1, 2, 50, 50.0}));
+    CHECK(disconnected_water.solve().delivered == 0.0);
+    water::SewageNetwork disconnected_sewage;
+    CHECK(disconnected_sewage.add_node({1, 0.0, 0.0}));
+    CHECK(disconnected_sewage.add_node({2, 1.0, 0.0}));
+    CHECK(disconnected_sewage.add_treatment({1, 2, 100.0}));
+    CHECK(disconnected_sewage.add_generation(1, 1, 50.0));
+    CHECK(disconnected_sewage.solve().collected == 0.0);
+
+    world::ChunkWorld population_world({1'000, 4, 0xBADA55});
+    water::WaterNetwork population_water;
+    water::SewageNetwork population_sewage;
+    const std::uint64_t source_node = 0xF000000000000001ULL;
+    const std::uint64_t treatment_node = 0xF000000000000002ULL;
+    CHECK(population_water.add_node({source_node, -1.0, -1.0}));
+    CHECK(population_sewage.add_node({treatment_node, 2.0, 2.0}));
+    CHECK(population_water.add_source({1, source_node, water::WaterSourceType::Reservoir, 600.0, 1.0}));
+    CHECK(population_sewage.add_treatment({1, treatment_node, 400.0}));
+    for (const auto& chunk : population_world.chunks()) {
+        const auto node = water::chunk_utility_node_id(chunk.coord());
+        CHECK(population_water.add_node({node, static_cast<double>(chunk.coord().x), static_cast<double>(chunk.coord().y)}));
+        CHECK(population_sewage.add_node({node, static_cast<double>(chunk.coord().x), static_cast<double>(chunk.coord().y)}));
+        CHECK(population_water.add_pipe({node, source_node, node, 1'000.0, true}));
+        CHECK(population_sewage.add_pipe({node, node, treatment_node, 1'000.0, true}));
+    }
+    water::PopulationUtilityLoop population_loop(population_world, population_water, population_sewage,
+        {.water_per_person = 1.0, .sewage_return_fraction = 0.8, .solve_period_ticks = 8});
+    CHECK(population_loop.update(0, true));
+    CHECK(population_loop.services().size() == population_world.chunks().size());
+    CHECK(std::abs(population_water.metrics().total_demand - 1'000.0) < 1.0e-9);
+    CHECK(std::abs(population_water.metrics().delivered - 600.0) < 1.0e-9);
+    CHECK(std::abs(population_sewage.metrics().generated - 480.0) < 1.0e-9);
+    CHECK(std::abs(population_sewage.metrics().treated - 400.0) < 1.0e-9);
+    CHECK(std::abs(population_sewage.metrics().unhandled - 80.0) < 1.0e-9);
+    std::size_t served_chunks = 0U; std::size_t partial_chunks = 0U; std::size_t unserved_chunks = 0U;
+    for (const auto& service : population_loop.services()) {
+        if (service.water_category == water::WaterServiceCategory::Served) ++served_chunks;
+        else if (service.water_category == water::WaterServiceCategory::PartiallyServed) ++partial_chunks;
+        else ++unserved_chunks;
+    }
+    CHECK(served_chunks > 0U && partial_chunks > 0U && unserved_chunks > 0U);
+    const auto before_population_hash = population_loop.state_hash();
+    CHECK(!population_loop.update(1));
+    CHECK(population_loop.metrics().service_state_age == 1U);
+    CHECK(population_loop.update(8));
+    CHECK(population_loop.state_hash() == before_population_hash);
+    CHECK(population_world.set_chunk_population({0, 0}, 500));
+    CHECK(population_loop.update(9));
+    CHECK(population_water.metrics().total_demand > 1'000.0);
+    CHECK(population_water.metrics().delivered <= population_water.metrics().total_demand + 1.0e-9);
+    CHECK(population_sewage.metrics().generated <= population_water.metrics().delivered * 0.8 + 1.0e-9);
+    CHECK(population_loop.metrics().state_hash == population_loop.state_hash());
+    CHECK(population_world.set_chunk_population({0, 0}, 0));
+    CHECK(population_loop.update(10));
+    for (const auto& service : population_loop.services()) if (service.chunk == world::ChunkCoord{0, 0}) {
+        CHECK(service.water_demand == 0.0);
+        CHECK(service.water_service_ratio == 1.0);
+        CHECK(service.sewage_generated == 0.0);
+    }
+    CHECK(water::chunk_utility_node_id({3, -7}) == water::chunk_utility_node_id({3, -7}));
+    CHECK(population_water.set_source_capacity(1, 0.0));
+    CHECK(population_loop.update(11, true));
+    CHECK(population_water.metrics().delivered == 0.0);
+    CHECK(population_sewage.metrics().generated == 0.0);
+    CHECK(population_water.set_source_capacity(1, 600.0));
+    CHECK(population_sewage.set_treatment_capacity(1, 400.0));
+    CHECK(population_loop.update(12, true));
+    const auto stable_water_memory = population_water.memory_bytes();
+    const auto stable_sewage_memory = population_sewage.memory_bytes();
+    for (std::uint64_t tick = 13; tick < 10'013; ++tick) {
+        if (tick % 512U == 0U) CHECK(population_world.set_chunk_population({1, 0}, (tick / 512U) % 2U == 0U ? 300U : 100U));
+        (void)population_loop.update(tick);
+    }
+    CHECK(population_loop.metrics().solve_count > 1U);
+    CHECK(population_loop.metrics().max_service_state_age <= 7U);
+    CHECK(population_water.memory_bytes() == stable_water_memory);
+    CHECK(population_sewage.memory_bytes() == stable_sewage_memory);
+    CHECK(population_water.metrics().conservation_residual < 1.0e-9);
+    CHECK(population_sewage.metrics().conservation_residual < 1.0e-9);
+    for (const auto& service : population_loop.services()) {
+        CHECK(std::isfinite(service.water_demand) && std::isfinite(service.water_delivered));
+        CHECK(std::isfinite(service.sewage_generated) && std::isfinite(service.sewage_collected));
+    }
+    CHECK(population_sewage.set_treatment_capacity(1, 0.0));
+    CHECK(population_loop.update(10'014, true));
+    CHECK(population_water.metrics().delivered > 0.0);
+    CHECK(population_sewage.metrics().unhandled > 0.0);
 }
 }
 
