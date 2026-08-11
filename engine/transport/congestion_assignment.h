@@ -32,6 +32,7 @@ struct CongestionCostResult {
 
 struct CongestedEdgeMetric {
     RoadEdgeId edge = 0;
+    RoadSegmentId source_segment_id = 0;
     double road_equivalent_flow = 0.0;
     double volume_capacity = 0.0;
     double congested_cost = 0.0;

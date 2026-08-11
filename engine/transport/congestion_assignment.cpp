@@ -366,7 +366,7 @@ void AggregateCongestionAssignment::assign(
     for (RoadEdgeId edge_id = 0; edge_id < network.edges().size(); ++edge_id) {
         const auto& edge = network.edges()[edge_id];
         if (!edge.enabled || !std::isfinite(edge.capacity) || edge.capacity <= 0.0) continue;
-        top_edges.push_back({edge_id, equivalent_flow(edge, config_), equivalent_flow(edge, config_) / edge.capacity, edge.congested_cost});
+        top_edges.push_back({edge_id, edge.source_segment_id, equivalent_flow(edge, config_), equivalent_flow(edge, config_) / edge.capacity, edge.congested_cost});
     }
     std::sort(top_edges.begin(), top_edges.end(), [](const auto& left, const auto& right) {
         if (left.volume_capacity != right.volume_capacity) return left.volume_capacity > right.volume_capacity;

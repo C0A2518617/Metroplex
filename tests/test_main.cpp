@@ -504,8 +504,8 @@ void congestion_assignment_tests() {
     std::unordered_set<double> hierarchical_costs;
     for (const auto& edge : hierarchical_profile.edges()) hierarchical_costs.insert(edge.free_flow_cost);
     CHECK(hierarchical_costs.size() >= 2);
-    CHECK(hierarchical_profile.edges()[0].capacity != hierarchical_profile.edges()[1].capacity ||
-        hierarchical_profile.edges()[0].free_flow_cost != hierarchical_profile.edges()[1].free_flow_cost);
+    CHECK(hierarchical_profile.edges()[0].capacity != hierarchical_profile.edges()[2].capacity ||
+        hierarchical_profile.edges()[0].free_flow_cost != hierarchical_profile.edges()[2].free_flow_cost);
 
     auto alternate_network = RoadNetwork::make_grid(2, 2, 0xC0A9);
     const auto alternate_mapping = map_chunks_to_network(ChunkWorld({100, 4, 0xC0A9}), alternate_network);
@@ -591,6 +591,81 @@ void congestion_assignment_tests() {
     CHECK(twelve_thread.validate_invariants(deterministic_network_b));
     CHECK(one_thread.state_hash() == twelve_thread.state_hash());
 }
+
+void road_network_source_tests() {
+    using metroplex::transport::RoadDirectionality;
+    using metroplex::transport::RoadNetwork;
+    using metroplex::transport::RoadNetworkSource;
+    using metroplex::transport::RoadProfile;
+    using metroplex::transport::RoadSpatialBucket;
+
+    auto irregular = RoadNetworkSource::make_irregular_fixture();
+    CHECK(irregular.validate());
+    CHECK(irregular.nodes().size() == 7);
+    CHECK(irregular.segments().size() == 8);
+    CHECK(irregular.nodes()[1].connected_segments.size() >= 2);
+    const auto irregular_a = RoadNetwork::compile(irregular);
+    const auto irregular_b = RoadNetwork::compile(irregular);
+    CHECK(irregular_a.nodes().size() == irregular.nodes().size());
+    CHECK(irregular_a.edges().size() == 14);
+    CHECK(irregular_a.state_hash() == irregular_b.state_hash());
+    CHECK(irregular_a.find_edge(1, 2) != std::numeric_limits<std::uint32_t>::max());
+    CHECK(irregular_a.find_edge(2, 1) == std::numeric_limits<std::uint32_t>::max());
+    CHECK(irregular_a.edges()[irregular_a.find_edge(1, 2)].source_segment_id == 2);
+    CHECK(irregular_a.segment_statistics(1).routing_edge_count == 2);
+    CHECK(irregular_a.segment_statistics(2).routing_edge_count == 1);
+
+    auto bridge = RoadNetworkSource::make_bridge_fixture();
+    CHECK(bridge.validate());
+    const auto bridge_network = RoadNetwork::compile(bridge);
+    CHECK(bridge_network.nodes().size() == 7);
+    CHECK(bridge_network.edges().size() == 13);
+    CHECK(bridge_network.outgoing_edges(6).empty());
+    const auto bridge_mapping = metroplex::transport::map_chunks_to_network(metroplex::world::ChunkWorld({16, 10, 0xB17D}), bridge_network);
+    CHECK(bridge_mapping.access_nodes.size() == 10);
+    CHECK(bridge_mapping.access_nodes.back() == 2);
+
+    RoadNetworkSource long_segment;
+    CHECK(long_segment.add_node({10, {0.0, 0.0}, {}}));
+    CHECK(long_segment.add_node({20, {1000.0, 0.0}, {}}));
+    long_segment.set_spatial_bucket_size(64.0);
+    CHECK(long_segment.add_segment({99, 10, 20, RoadProfile::Arterial, RoadDirectionality::TwoWay, 256.0, 1.1, {}}));
+    CHECK(long_segment.segments_in_bucket(RoadSpatialBucket{0, 0}).size() == 1);
+    CHECK(long_segment.segments_in_bucket(RoadSpatialBucket{15, 0}).size() == 1);
+    const auto long_network = RoadNetwork::compile(long_segment);
+    CHECK(long_network.nodes().size() == 2);
+    CHECK(long_network.edges().size() == 2);
+    CHECK(long_network.edges()[0].length == 1000.0);
+
+    const auto initial_topology = irregular.topology_version();
+    const auto initial_cost = irregular.cost_capacity_version();
+    const auto initial_hash = RoadNetwork::compile(irregular).state_hash();
+    CHECK(irregular.update_segment_capacity(1, 512.0));
+    CHECK(irregular.topology_version() == initial_topology);
+    CHECK(irregular.cost_capacity_version() > initial_cost);
+    CHECK(RoadNetwork::compile(irregular).state_hash() != initial_hash);
+    CHECK(irregular.update_segment_directionality(2, RoadDirectionality::TwoWay));
+    CHECK(irregular.topology_version() > initial_topology);
+    CHECK(RoadNetwork::compile(irregular).edges().size() == 15);
+    CHECK(irregular.add_node({99, {20.0, 20.0}, {}}));
+    CHECK(irregular.add_segment({99, 7, 99, RoadProfile::Local, RoadDirectionality::OneWay, 128.0, 1.5, {}}));
+    CHECK(RoadNetwork::compile(irregular).edges().size() == 16);
+    CHECK(irregular.remove_segment(99));
+    CHECK(irregular.remove_node(99));
+
+    RoadNetworkSource invalid;
+    CHECK(invalid.add_node({1, {0.0, 0.0}, {}}));
+    CHECK(!invalid.add_node({1, {1.0, 1.0}, {}}));
+    CHECK(!invalid.add_segment({1, 1, 2, RoadProfile::Local, RoadDirectionality::TwoWay, 128.0, 1.0, {}}));
+    CHECK(invalid.add_node({2, {1.0, 0.0}, {}}));
+    CHECK(!invalid.add_segment({1, 1, 2, RoadProfile::Local, RoadDirectionality::TwoWay, 0.0, 1.0, {}}));
+    CHECK(!invalid.add_segment({1, 1, 1, RoadProfile::Local, RoadDirectionality::TwoWay, 128.0, 1.0, {}}));
+    CHECK(invalid.add_segment({1, 1, 2, RoadProfile::Local, RoadDirectionality::TwoWay, 128.0, 1.0, {}}));
+    CHECK(!invalid.remove_node(1));
+    CHECK(invalid.remove_segment(1));
+    CHECK(invalid.remove_node(1));
+    CHECK(invalid.validate());
+}
 }
 
 int main() {
@@ -606,6 +681,7 @@ int main() {
     economy_tests();
     mobility_demand_tests();
     network_assignment_tests();
+    road_network_source_tests();
     congestion_assignment_tests();
     if (failures == 0) std::cout << "metroplex_tests: all checks passed\n";
     else std::cout << "metroplex_tests: " << failures << " failure(s)\n";

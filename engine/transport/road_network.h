@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/transport/road_network_source.h"
 #include "engine/world/chunk_world.h"
 
 #include <cstddef>
@@ -9,25 +10,18 @@
 
 namespace metroplex::transport {
 
-using RoadNodeId = std::uint32_t;
 using RoadEdgeId = std::uint32_t;
-
-enum class SyntheticNetworkProfile : std::uint8_t {
-    ExtremeOverload,
-    LowCapacity,
-    Balanced,
-    HighCapacity,
-    Hierarchical,
-};
+using RoadNodeId = std::uint32_t;
 
 struct RoadNode {
-    std::int32_t x = 0;
-    std::int32_t y = 0;
+    double x = 0.0;
+    double y = 0.0;
 };
 
 struct RoadEdge {
     RoadNodeId from = 0;
     RoadNodeId to = 0;
+    RoadSegmentId source_segment_id = 0;
     double length = 0.0;
     double capacity = 0.0;
     double free_flow_cost = 0.0;
@@ -44,8 +38,20 @@ struct RoadEdge {
     }
 };
 
+struct RoadSegmentTrafficStats {
+    RoadSegmentId segment_id = 0;
+    std::uint32_t routing_edge_count = 0;
+    double direction_a_flow = 0.0;
+    double direction_b_flow = 0.0;
+    double combined_flow = 0.0;
+    double direction_a_vc = 0.0;
+    double direction_b_vc = 0.0;
+    double combined_vc = 0.0;
+};
+
 class RoadNetwork {
 public:
+    static RoadNetwork compile(const RoadNetworkSource& source);
     static RoadNetwork make_grid(
         std::uint32_t width,
         std::uint32_t height,
@@ -68,8 +74,10 @@ public:
     [[nodiscard]] RoadNodeId node_at(std::uint32_t x, std::uint32_t y) const noexcept;
     [[nodiscard]] RoadEdgeId find_edge(RoadNodeId from, RoadNodeId to) const noexcept;
     [[nodiscard]] std::uint64_t revision() const noexcept { return revision_; }
+    [[nodiscard]] std::uint64_t cost_capacity_revision() const noexcept { return cost_capacity_revision_; }
     [[nodiscard]] std::uint64_t state_hash() const noexcept;
     [[nodiscard]] std::size_t graph_memory_bytes() const noexcept;
+    [[nodiscard]] RoadSegmentTrafficStats segment_statistics(RoadSegmentId segment_id) const noexcept;
 
     void reset_flows() noexcept;
     bool remove_edge(RoadEdgeId edge) noexcept;
@@ -83,6 +91,7 @@ private:
     std::vector<std::uint32_t> adjacency_offsets_;
     std::vector<RoadEdgeId> adjacency_edges_;
     std::uint64_t revision_ = 1;
+    std::uint64_t cost_capacity_revision_ = 1;
 };
 
 struct ChunkAccessMapping {

@@ -46,15 +46,49 @@ ChunkWorld population aggregates
        Future detailed traffic / vehicles
 ```
 
-`RoadNetwork` uses stable `uint32` node and edge IDs. The grid prototype keeps
-nodes and edges in contiguous storage and stores outgoing edge IDs in CSR
-adjacency. Each directed edge has length, free-flow cost, capacity, enabled
-state, separate passenger/freight aggregate flows, and the latest congested
-cost. Free-flow assignment remains available as the reference mode; capacity
-aware assignment is an aggregate prototype described below.
+The road model has two layers. `RoadNetworkSource` owns stable authoring/runtime
+entities: `RoadSourceNode` uses a stable `uint64` ID and arbitrary world
+position, while `RoadSourceSegment` stores a stable `RoadSegmentId`, endpoints,
+straight or polyline geometry, directionality, profile, capacity, and free-flow
+cost. The source layer maintains connected-segment references and a bucketed
+spatial index; a segment is inserted into every bucket crossed by its bounds, so
+long segments are not forced to fit one chunk.
+
+`RoadNetwork::compile()` deterministically sorts source IDs and emits the
+separate routing representation. Routing nodes and directed `RoadEdgeId`s are
+compact `uint32` IDs, with CSR adjacency and a reverse `RoadSegmentId` on every
+edge. Two-way source segments emit two directed edges; one-way segments emit
+one. `RoadProfile::Local`, `Arterial`, and `HighCapacity` provide the initial
+profile presets. The compiler validates duplicate IDs, missing endpoints,
+self-segments, invalid geometry, and non-positive capacity/cost before building
+the CSR graph.
+
+Source topology and cost/capacity mutations have separate monotonic versions.
+Callers can mutate a source through the programmatic add/remove/update APIs and
+recompile the complete graph. The existing Dijkstra/MSA assignment code keeps
+consuming only the compiled `RoadNetwork`, so source identity does not leak into
+the routing algorithm. `RoadNetwork::segment_statistics()` aggregates directed
+edge flow and V/C back to a stable segment ID, preserving directional values
+and a combined diagnostic for two-way segments.
 
 The current chunk-to-node mapping is a deterministic benchmark mapping. It is
 an access-point seam, not a final rule that one chunk must equal one road node.
+For non-grid graphs it uses a deterministic compact-node fallback until a
+world-to-road access-point association is supplied by a future streaming layer.
+
+Source/compile smoke benchmarks are available at 1K, 10K, and 100K segments:
+
+```text
+metroplex_benchmark road_network 1000 --fixture benchmark --json
+metroplex_benchmark road_network 10000 --fixture benchmark --json
+metroplex_benchmark road_network 100000 --fixture benchmark --json
+metroplex_benchmark road_network 0 --fixture irregular --json
+metroplex_benchmark road_network 0 --fixture bridge --json
+```
+
+The JSON reports source and compiled node/edge counts, compile time, source,
+spatial-index, routing-relevant, and CSR memory estimates, version counters,
+deterministic state hashes, and a simple spatial bucket hit count.
 
 ## Flow lifecycle
 
@@ -279,8 +313,9 @@ document, because timings depend on the machine and build configuration.
 
 Manhattan distance is a spatial proxy, the local assignment ratio and gravity
 score are heuristics, and freight matching is an ordered accounting prototype.
-The graph is currently a deterministic synthetic grid and the access mapping
-is temporary. The congestion function and MSA iteration count are experimental;
+Source fixtures and deterministic source-to-CSR compilation now exist, while
+the default benchmark still uses a synthetic grid and the access mapping is
+temporary. The congestion function and MSA iteration count are experimental;
 the large stress case can oscillate or clamp at the safety ceiling. There is no
 mode split, vehicle capacity, or vehicle entity simulation. The next transport
 phase should calibrate a hierarchical synthetic network and use measured

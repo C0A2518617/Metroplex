@@ -86,6 +86,66 @@ void print_result(const Result& result, bool json) {
     }
 }
 
+struct RoadNetworkBenchmarkResult {
+    std::string fixture;
+    std::uint64_t requested_segments = 0;
+    std::size_t source_nodes = 0;
+    std::size_t source_segments = 0;
+    std::size_t routing_nodes = 0;
+    std::size_t routing_edges = 0;
+    double compile_ms = 0.0;
+    std::size_t source_memory_bytes = 0;
+    std::size_t spatial_index_memory_bytes = 0;
+    std::size_t routing_relevant_memory_bytes = 0;
+    std::size_t csr_memory_bytes = 0;
+    std::uint64_t topology_version = 0;
+    std::uint64_t cost_capacity_version = 0;
+    std::uint64_t state_hash = 0;
+    std::uint64_t deterministic_state_hash = 0;
+    std::size_t bucket_hit_count = 0;
+};
+
+RoadNetworkBenchmarkResult run_road_network_benchmark(
+    std::uint64_t segment_count,
+    std::uint64_t seed,
+    const std::string& fixture) {
+    using metroplex::transport::RoadNetwork;
+    using metroplex::transport::RoadNetworkSource;
+    using metroplex::transport::RoadSpatialBucket;
+    RoadNetworkSource source;
+    if (fixture == "irregular") source = RoadNetworkSource::make_irregular_fixture();
+    else if (fixture == "bridge") source = RoadNetworkSource::make_bridge_fixture();
+    else if (fixture == "benchmark") source = RoadNetworkSource::make_benchmark(segment_count, seed);
+    else throw std::invalid_argument("road fixture must be irregular, bridge, or benchmark");
+    const auto start = std::chrono::steady_clock::now();
+    const auto network = RoadNetwork::compile(source);
+    const auto compile_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+    const auto deterministic = RoadNetwork::compile(source);
+    const auto lookup = source.segments_in_bucket(RoadSpatialBucket{0, 0});
+    if (network.state_hash() != deterministic.state_hash() || network.nodes().size() != source.nodes().size() ||
+        !source.validate()) throw std::runtime_error("road network compile validation failed");
+    return {fixture, segment_count, source.nodes().size(), source.segments().size(), network.nodes().size(), network.edges().size(),
+        compile_ms, source.source_memory_bytes(), source.spatial_index_memory_bytes(), source.routing_relevant_memory_bytes(),
+        network.graph_memory_bytes(), source.topology_version(), source.cost_capacity_version(), network.state_hash(), deterministic.state_hash(), lookup.size()};
+}
+
+void print_road_network_result(const RoadNetworkBenchmarkResult& result, bool json) {
+    if (json) {
+        std::cout << std::format(
+            "{{\"workload\":\"road_network\",\"fixture\":\"{}\",\"requested_segments\":{},\"source_nodes\":{},\"source_segments\":{},\"routing_nodes\":{},\"routing_edges\":{},\"compile_ms\":{:.6f},\"memory\":{{\"source_bytes\":{},\"spatial_index_bytes\":{},\"routing_relevant_bytes\":{},\"csr_bytes\":{}}},\"topology_version\":{},\"cost_capacity_version\":{},\"state_hash\":\"{:016x}\",\"deterministic_state_hash\":\"{:016x}\",\"bucket_hit_count\":{}}}\n",
+            result.fixture, result.requested_segments, result.source_nodes, result.source_segments, result.routing_nodes, result.routing_edges,
+            result.compile_ms, result.source_memory_bytes, result.spatial_index_memory_bytes, result.routing_relevant_memory_bytes, result.csr_memory_bytes,
+            result.topology_version, result.cost_capacity_version, result.state_hash, result.deterministic_state_hash, result.bucket_hit_count);
+    } else {
+        std::cout << "workload: road_network\nfixture: " << result.fixture << "\nsource segments: " << result.source_segments
+                  << "\nsource nodes: " << result.source_nodes << "\nrouting nodes: " << result.routing_nodes
+                  << "\nrouting edges: " << result.routing_edges << "\ncompile ms: " << result.compile_ms
+                  << "\nsource memory: " << result.source_memory_bytes << " bytes\nspatial index: " << result.spatial_index_memory_bytes
+                  << " bytes\nCSR memory: " << result.csr_memory_bytes << " bytes\nstate hash: "
+                  << std::format("{:016x}\n", result.state_hash);
+    }
+}
+
 struct ScenarioMetrics {
     double hot_update_ms = 0.0;
     double warm_update_ms = 0.0;
@@ -1535,7 +1595,7 @@ void print_congestion_result(const CongestionBenchmarkResult& result, bool json)
         for (std::size_t index = 0; index < metrics.top_congested_edges.size(); ++index) {
             if (index != 0) std::cout << ',';
             const auto& edge = metrics.top_congested_edges[index];
-            std::cout << "{\"edge\":" << edge.edge << ",\"road_equivalent_flow\":" << number(edge.road_equivalent_flow)
+            std::cout << "{\"edge\":" << edge.edge << ",\"source_segment_id\":" << edge.source_segment_id << ",\"road_equivalent_flow\":" << number(edge.road_equivalent_flow)
                       << ",\"vc\":" << number(edge.volume_capacity) << ",\"congested_cost\":" << number(edge.congested_cost) << "}";
         }
         std::cout << "],\"state_hash\":\"" << std::format("{:016x}", metrics.state_hash) << "\",\"stable\":" << (result.stable ? "true" : "false")
@@ -1570,12 +1630,13 @@ void print_congestion_result(const CongestionBenchmarkResult& result, bool json)
 
 int main(int argc, char** argv) {
     if (argc < 3) {
-        std::cout << "Usage: metroplex_benchmark <population|buildings|roads|chunks|economy|mobility|network_assignment|congestion_assignment|chunk_lookup|population_fidelity> <count> [--json] [--threads N]\n"
+        std::cout << "Usage: metroplex_benchmark <population|buildings|roads|chunks|economy|mobility|road_network|network_assignment|congestion_assignment|chunk_lookup|population_fidelity> <count> [--json] [--threads N]\n"
                      "       metroplex_benchmark chunks 1024 --population 10000000 [--ticks N] [--hot N] [--warm N]\n"
                      "       metroplex_benchmark economy 10000000 --chunks 4096 --ticks 10000 --warm-period 4 --cold-period 16 [--warm-substeps N --cold-substeps N] [--supply-shock|--demand-shock]\n"
                      "       metroplex_benchmark mobility 10000000 --chunks 4096 --ticks 1000 --refresh-period 8 --top-k 8 [--local-assignment-ratio 0.70] [--employment-shock|--population-shock|--trade-shock]\n"
                      "       metroplex_benchmark network_assignment 10000000 --chunks 4096 --grid 128 --ticks 16 --refresh-period 8 [--routing-strategy per-od|origin-grouped] [--network-change-tick N]\n"
                      "       metroplex_benchmark congestion_assignment 10000000 --chunks 4096 --grid 128 --ticks 16 --refresh-period 8 --iterations 8 [--threads 1|4|12] [--capacity-profile extreme|low|balanced|high|hierarchical] [--capacity-scale N]\n"
+                     "       metroplex_benchmark road_network 100000 --fixture benchmark|irregular|bridge [--seed N] [--json]\n"
                      "         [--road-mode-share N --vehicle-occupancy N --freight-road-factor N --transport-interval-ticks N]\n"
                      "       metroplex_benchmark population_fidelity 10000000 --chunks 4096 --ticks 10000 --warm-period 4 --cold-period 16 [--disable-migration|--disable-employment|--disable-income]\n";
         return 2;
@@ -1597,6 +1658,7 @@ int main(int argc, char** argv) {
         std::uint32_t cold_substeps = 1;
         std::uint32_t refresh_period = 1;
         std::uint32_t network_grid = 64;
+        std::string road_fixture = "benchmark";
         std::uint32_t network_change_tick = std::numeric_limits<std::uint32_t>::max();
         metroplex::transport::RoutingStrategy network_strategy = metroplex::transport::RoutingStrategy::OriginGrouped;
         bool network_path_cache = true;
@@ -1651,6 +1713,7 @@ int main(int argc, char** argv) {
             else if (std::string(argv[i]) == "--cold-substeps" && i + 1 < argc) cold_substeps = std::stoul(argv[++i]);
             else if (std::string(argv[i]) == "--refresh-period" && i + 1 < argc) refresh_period = std::stoul(argv[++i]);
             else if (std::string(argv[i]) == "--grid" && i + 1 < argc) network_grid = std::stoul(argv[++i]);
+            else if (std::string(argv[i]) == "--fixture" && i + 1 < argc) road_fixture = argv[++i];
             else if (std::string(argv[i]) == "--network-change-tick" && i + 1 < argc) network_change_tick = std::stoul(argv[++i]);
             else if (std::string(argv[i]) == "--routing-strategy" && i + 1 < argc) {
                 const auto value = std::string(argv[++i]);
@@ -1697,7 +1760,7 @@ int main(int argc, char** argv) {
             else throw std::runtime_error(std::string("unknown option: ") + argv[i]);
         }
         const std::string workload = argv[1];
-        if (workload != "population" && workload != "buildings" && workload != "roads" && workload != "chunks" && workload != "economy" && workload != "mobility" && workload != "network_assignment" && workload != "congestion_assignment" && workload != "chunk_lookup" && workload != "population_fidelity") throw std::runtime_error("unknown workload");
+        if (workload != "population" && workload != "buildings" && workload != "roads" && workload != "chunks" && workload != "economy" && workload != "mobility" && workload != "road_network" && workload != "network_assignment" && workload != "congestion_assignment" && workload != "chunk_lookup" && workload != "population_fidelity") throw std::runtime_error("unknown workload");
         if (workload == "chunk_lookup") {
             if (count > std::numeric_limits<std::uint32_t>::max()) throw std::runtime_error("chunk count exceeds uint32 range");
             run_chunk_lookup_benchmark(static_cast<std::uint32_t>(count), json);
@@ -1754,6 +1817,8 @@ int main(int argc, char** argv) {
             const auto mobility_population = population_override ? population : count;
             print_mobility_result(run_mobility_benchmark(mobility_population, fidelity_chunks, ticks, seed, threads, mobility_config,
                 fidelity_chunks <= 1024U ? 1U : 9U, fidelity_chunks <= 1024U ? 8U : 40U, mobility_shock, economy_shock, mobility_shock_name), json);
+        } else if (workload == "road_network") {
+            print_road_network_result(run_road_network_benchmark(count, seed, road_fixture), json);
         } else if (workload == "network_assignment") {
             const auto network_population = population_override ? population : count;
             print_network_assignment_result(run_network_assignment_benchmark(network_population, fidelity_chunks, ticks, seed, threads,
