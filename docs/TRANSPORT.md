@@ -147,11 +147,37 @@ reused as if it were a free-flow path.
 separate and does not change the economy's trade quantities. It performs an
 all-or-nothing assignment using the current edge costs, updates aggregate
 link flows with MSA blending, and repeats for a bounded number of iterations.
+### Units and assignment interval
+
+The assignment interval is explicit in CongestionConfig::transport_interval_ticks
+and the benchmark option --transport-interval-ticks (default 1). It is the
+number of simulation ticks represented by one generated OD state and one
+capacity comparison. refresh_period controls when mobility regenerates OD;
+it does not silently change the units of an existing OD record.
+
+* Passenger OD quantity is aggregate person-trips for the represented interval;
+  it is not a vehicle count.
+* Freight OD quantity is economy trade/goods units for the represented interval;
+  it is not a truck count.
+* Raw passenger and freight OD quantities are preserved in their own vectors.
+  Congestion derives a separate road-equivalent load:
+
+  passenger_road_equivalent = passenger_quantity * road_mode_share / vehicle_occupancy
+  freight_road_equivalent = freight_quantity * freight_road_factor
+  total_road_load = passenger_road_equivalent + freight_road_equivalent
+
+  Defaults are road_mode_share=0.65, vehicle_occupancy=1.25, and
+  freight_road_factor=0.25. Converted values are stored on each edge for
+  diagnostics; they do not feed back into the economy or create vehicles.
+* Edge capacity is effective road-equivalent capacity for the same assignment
+  interval. It is a congestion-onset measure, not a hard flow limit, so V/C
+  above 1.0 remains valid and observable.
+
 The default experimental cost is BPR-style:
 
 ```text
-cost = free_flow_cost * (1 + 0.15 * (equivalent_flow / capacity)^4)
-equivalent_flow = passenger_flow + freight_equivalent_factor * freight_flow
+cost = free_flow_cost * (1 + 0.15 * (total_road_load / capacity)^4)
+total_road_load = passenger_road_equivalent + freight_road_equivalent
 ```
 
 The defaults are benchmark parameters, not final gameplay rules. Costs are
@@ -161,7 +187,26 @@ an effective congestion-onset measure, not a hard flow limit, so V/C may
 exceed 1.0 and persistent bottlenecks remain observable. JSON reports
 flow/cost changes, normalized convergence error, free-flow and congested total
 cost, travel-cost index, V/C thresholds through 2.0, rerouted OD volume, and
-cost-clamping/invalid-capacity counts.
+cost-clamping/invalid-capacity counts. It also reports relative flow movement,
+V/C p50/p75/p90/p95/p99, flow-share buckets, and the top congested edges.
+
+### Synthetic capacity profiles
+
+The grid generator supports reproducible capacity regimes. --capacity-scale
+multiplies the selected profile without changing raw OD demand.
+
+| Profile | Purpose | Relative capacity/cost |
+| --- | --- | --- |
+| extreme | preserve the original stress case and extreme overload | smallest uniform capacity |
+| low | intentionally congested low-capacity case | low uniform capacity |
+| balanced | default calibration target with meaningful mixed V/C | intermediate uniform capacity |
+| high | lightly loaded reference | high uniform capacity |
+| hierarchical | local/arterial/major corridors with different costs and capacities | spatially structured |
+
+The hierarchical profile is synthetic: major corridors receive lower free-flow
+cost and higher capacity, arterials are intermediate, and local links are
+slower and smaller. It exposes redundancy and critical-edge behavior before a
+real road graph exists.
 
 Free-flow origin trees can terminate after requested destinations settle.
 Dynamic-cost iterations use complete origin trees while the cost-state path
@@ -176,14 +221,17 @@ Use the congestion benchmark as follows:
 ```text
 metroplex_benchmark congestion_assignment 10000000 --chunks 4096 --grid 128 --ticks 16 --refresh-period 8 --iterations 8 --threads 1 --json
 metroplex_benchmark congestion_assignment 10000000 --chunks 4096 --grid 128 --iterations 4 --threads 1|4|12 --json
+metroplex_benchmark congestion_assignment 10000000 --chunks 4096 --grid 128 --capacity-profile balanced --road-mode-share 0.65 --vehicle-occupancy 1.25 --freight-road-factor 0.25 --json
+metroplex_benchmark congestion_assignment 10000000 --chunks 4096 --grid 128 --capacity-profile hierarchical --capacity-scale 1.0 --json
 metroplex_benchmark congestion_assignment 10000000 --chunks 4096 --grid 128 --ticks 16 --refresh-period 8 --capacity-change-tick 8 --capacity-multiplier 0.5 --json
 metroplex_benchmark congestion_assignment 10000000 --chunks 4096 --grid 128 --ticks 16 --refresh-period 8 --network-change-tick 8 --json
 ```
 
-The large synthetic grid intentionally has aggregate demand far above its
-prototype capacities. High travel-cost indices, V/C above 1, cost clamping,
-and incomplete MSA convergence are expected stress results rather than final
-city traffic calibration.
+Use --iterations 1|2|4|8|16|32 to compare MSA effort. Runs above four
+iterations include a 4-iteration fidelity reference: relative flow error, V/C
+category agreement, and top-20 congested-edge overlap. The extreme profile
+intentionally preserves overload and clamping stress; balanced is the
+recommended regime for convergence and calibration discussions.
 
 ## Determinism and complexity
 

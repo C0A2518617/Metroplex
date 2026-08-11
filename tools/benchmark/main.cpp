@@ -1291,16 +1291,59 @@ struct CongestionBenchmarkResult {
     double access_mapping_ms = 0.0;
     double assignment_ms_total = 0.0;
     double assignment_ms_per_tick = 0.0;
+    metroplex::transport::SyntheticNetworkProfile profile = metroplex::transport::SyntheticNetworkProfile::ExtremeOverload;
+    double capacity_scale = 1.0;
     std::string network_change = "none";
     std::string capacity_change = "none";
     bool network_change_applied = false;
     bool capacity_change_applied = false;
     std::uint32_t change_tick = 0;
     metroplex::transport::RoadEdgeId changed_edge = std::numeric_limits<metroplex::transport::RoadEdgeId>::max();
+    double pre_change_edge_flow = 0.0;
+    double pre_change_edge_vc = 0.0;
+    double pre_change_max_vc = 0.0;
+    double pre_change_travel_cost_index = 1.0;
+    double post_change_edge_flow = 0.0;
+    double post_change_edge_vc = 0.0;
     metroplex::transport::CongestionConfig config{};
     metroplex::transport::CongestionMetrics metrics{};
     bool stable = true;
 };
+
+std::string synthetic_profile_name(metroplex::transport::SyntheticNetworkProfile profile) {
+    switch (profile) {
+    case metroplex::transport::SyntheticNetworkProfile::ExtremeOverload: return "extreme-overload";
+    case metroplex::transport::SyntheticNetworkProfile::LowCapacity: return "low";
+    case metroplex::transport::SyntheticNetworkProfile::Balanced: return "balanced";
+    case metroplex::transport::SyntheticNetworkProfile::HighCapacity: return "high";
+    case metroplex::transport::SyntheticNetworkProfile::Hierarchical: return "hierarchical";
+    }
+    return "unknown";
+}
+
+metroplex::transport::SyntheticNetworkProfile parse_synthetic_profile(const std::string& value) {
+    if (value == "extreme" || value == "extreme-overload") return metroplex::transport::SyntheticNetworkProfile::ExtremeOverload;
+    if (value == "low") return metroplex::transport::SyntheticNetworkProfile::LowCapacity;
+    if (value == "balanced") return metroplex::transport::SyntheticNetworkProfile::Balanced;
+    if (value == "high") return metroplex::transport::SyntheticNetworkProfile::HighCapacity;
+    if (value == "hierarchical") return metroplex::transport::SyntheticNetworkProfile::Hierarchical;
+    throw std::runtime_error("capacity profile must be extreme, low, balanced, high, or hierarchical");
+}
+
+metroplex::transport::RoadEdgeId select_important_edge(const metroplex::transport::RoadNetwork& network) {
+    auto selected = std::numeric_limits<metroplex::transport::RoadEdgeId>::max();
+    double best_score = -1.0;
+    for (metroplex::transport::RoadEdgeId edge_id = 0; edge_id < network.edges().size(); ++edge_id) {
+        const auto& edge = network.edges()[edge_id];
+        if (!edge.enabled) continue;
+        const auto score = edge.capacity > 0.0 ? edge.road_equivalent_flow() / edge.capacity : edge.road_equivalent_flow();
+        if (score > best_score || (score == best_score && edge_id < selected)) {
+            best_score = score;
+            selected = edge_id;
+        }
+    }
+    return selected;
+}
 
 CongestionBenchmarkResult run_congestion_benchmark(
     std::uint64_t population,
@@ -1313,7 +1356,9 @@ CongestionBenchmarkResult run_congestion_benchmark(
     metroplex::transport::CongestionConfig congestion_config,
     std::uint32_t network_change_tick,
     std::uint32_t capacity_change_tick,
-    double capacity_multiplier) {
+    double capacity_multiplier,
+    metroplex::transport::SyntheticNetworkProfile profile,
+    double capacity_scale) {
     if (population > 100'000'000ULL) throw std::runtime_error("population is capped at 100,000,000 for a safe local run");
     if (chunk_count == 0 || ticks == 0 || grid == 0) throw std::invalid_argument("congestion assignment requires positive chunks, ticks, and grid");
     if (!std::isfinite(capacity_multiplier) || capacity_multiplier <= 0.0) throw std::invalid_argument("capacity multiplier must be finite and positive");
@@ -1327,9 +1372,10 @@ CongestionBenchmarkResult run_congestion_benchmark(
     metroplex::economy::AggregateEconomy economy(world);
     metroplex::transport::MobilityConfig mobility_config{};
     mobility_config.refresh_period = std::max<std::uint32_t>(1, refresh_period);
+    mobility_config.flow_interval_ticks = congestion_config.transport_interval_ticks;
     metroplex::transport::AggregateMobilityDemand mobility(mobility_config);
     const auto network_start = std::chrono::steady_clock::now();
-    auto network = metroplex::transport::RoadNetwork::make_grid(grid, grid, seed);
+    auto network = metroplex::transport::RoadNetwork::make_grid(grid, grid, seed, profile, capacity_scale);
     const auto network_generation_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - network_start).count();
     const auto mapping_start = std::chrono::steady_clock::now();
     const auto mapping = metroplex::transport::map_chunks_to_network(world, network);
@@ -1346,6 +1392,8 @@ CongestionBenchmarkResult run_congestion_benchmark(
     result.threads = congestion_config.threads;
     result.grid = grid;
     result.refresh_period = mobility.config().refresh_period;
+    result.profile = profile;
+    result.capacity_scale = capacity_scale;
     result.network_generation_ms = network_generation_ms;
     result.access_mapping_ms = access_mapping_ms;
     result.config = congestion_config;
@@ -1358,9 +1406,13 @@ CongestionBenchmarkResult run_congestion_benchmark(
         const auto mobility_refreshed = mobility.generate(world, economy, tick);
         bool changed = false;
         if (!result.network_change_applied && tick == network_change_tick) {
-            const auto x = grid > 1 ? grid / 2 - 1 : 0;
-            const auto y = grid / 2;
-            const auto edge = network.find_edge(network.node_at(x, y), network.node_at(std::min(grid - 1, x + 1), y));
+            const auto edge = select_important_edge(network);
+            if (edge < network.edges().size()) {
+                result.pre_change_edge_flow = network.edges()[edge].road_equivalent_flow();
+                result.pre_change_edge_vc = network.edges()[edge].capacity > 0.0 ? result.pre_change_edge_flow / network.edges()[edge].capacity : 0.0;
+                result.pre_change_max_vc = congestion.metrics().max_volume_capacity;
+                result.pre_change_travel_cost_index = congestion.metrics().travel_cost_index;
+            }
             if (network.remove_edge(edge)) {
                 result.network_change_applied = true;
                 result.changed_edge = edge;
@@ -1369,10 +1421,12 @@ CongestionBenchmarkResult run_congestion_benchmark(
             }
         }
         if (!result.capacity_change_applied && tick == capacity_change_tick) {
-            const auto x = grid > 1 ? grid / 2 - 1 : 0;
-            const auto y = grid / 2;
-            const auto edge = network.find_edge(network.node_at(x, y), network.node_at(std::min(grid - 1, x + 1), y));
+            const auto edge = select_important_edge(network);
             if (edge < network.edges().size()) {
+                result.pre_change_edge_flow = network.edges()[edge].road_equivalent_flow();
+                result.pre_change_edge_vc = network.edges()[edge].capacity > 0.0 ? result.pre_change_edge_flow / network.edges()[edge].capacity : 0.0;
+                result.pre_change_max_vc = congestion.metrics().max_volume_capacity;
+                result.pre_change_travel_cost_index = congestion.metrics().travel_cost_index;
                 result.capacity_change_applied = network.set_capacity(edge, network.edges()[edge].capacity * capacity_multiplier);
                 result.changed_edge = edge;
                 result.change_tick = tick;
@@ -1381,6 +1435,11 @@ CongestionBenchmarkResult run_congestion_benchmark(
         }
         if (mobility_refreshed || changed) {
             congestion.assign(network, mapping, mobility.passenger_od().commuting, mobility.freight_od().trade);
+            if (result.changed_edge < network.edges().size()) {
+                result.post_change_edge_flow = network.edges()[result.changed_edge].road_equivalent_flow();
+                result.post_change_edge_vc = network.edges()[result.changed_edge].capacity > 0.0 ?
+                    result.post_change_edge_flow / network.edges()[result.changed_edge].capacity : 0.0;
+            }
             ++result.assignment_refresh_count;
             result.assignment_ms_total += congestion.metrics().total_ms;
             result.stable = result.stable && congestion.validate_invariants(network);
@@ -1404,7 +1463,11 @@ void print_congestion_result(const CongestionBenchmarkResult& result, bool json)
                   << ",\"iterations\":" << metrics.iterations_performed << ",\"iterations_requested\":" << metrics.iterations_requested
                   << ",\"alpha\":" << number(result.config.alpha) << ",\"beta\":" << number(result.config.beta)
                   << ",\"cost_ceiling\":" << number(result.config.cost_ceiling)
+                  << ",\"transport_interval_ticks\":" << result.config.transport_interval_ticks
+                  << ",\"road_mode_share\":" << number(result.config.road_mode_share)
+                  << ",\"vehicle_occupancy\":" << number(result.config.vehicle_occupancy)
                   << ",\"freight_equivalent_factor\":" << number(result.config.freight_equivalent_factor)
+                  << ",\"capacity_profile\":\"" << synthetic_profile_name(result.profile) << "\",\"capacity_scale\":" << number(result.capacity_scale)
                   << ",\"total_assignment_ms\":" << number(result.assignment_ms_total)
                   << ",\"last_assignment_ms\":" << number(metrics.total_ms)
                   << ",\"assignment_ms_per_tick\":" << number(result.assignment_ms_per_tick)
@@ -1426,11 +1489,15 @@ void print_congestion_result(const CongestionBenchmarkResult& result, bool json)
                   << ",\"edges_relaxed\":" << metrics.edges_relaxed
                   << ",\"path_reconstruction_failures\":" << metrics.path_reconstruction_failures
                   << ",\"unreachable_destinations\":" << metrics.unreachable_destinations
+                  << ",\"passenger_road_equivalent_volume\":" << number(metrics.passenger_road_equivalent_volume)
+                  << ",\"freight_road_equivalent_volume\":" << number(metrics.freight_road_equivalent_volume)
+                  << ",\"total_road_equivalent_volume\":" << number(metrics.total_road_equivalent_volume)
                   << ",\"convergence\":{\"converged\":" << (metrics.converged ? "true" : "false")
                   << ",\"max_edge_flow_change\":" << number(metrics.max_edge_flow_change)
                   << ",\"mean_weighted_edge_flow_change\":" << number(metrics.mean_weighted_edge_flow_change)
                   << ",\"max_edge_cost_change\":" << number(metrics.max_edge_cost_change)
                   << ",\"mean_weighted_edge_cost_change\":" << number(metrics.mean_weighted_edge_cost_change)
+                  << ",\"relative_flow_movement\":" << number(metrics.relative_flow_movement)
                   << ",\"normalized_error\":" << number(metrics.normalized_convergence_error) << "}"
                   << ",\"free_flow_total_cost\":" << number(metrics.free_flow_total_cost)
                   << ",\"congested_total_cost\":" << number(metrics.congested_total_cost)
@@ -1443,12 +1510,35 @@ void print_congestion_result(const CongestionBenchmarkResult& result, bool json)
                   << ",\"edges_vc_gt_0_5\":" << metrics.edges_over_50_percent << ",\"edges_vc_gt_0_8\":" << metrics.edges_over_80_percent
                   << ",\"edges_vc_gt_1\":" << metrics.edges_over_100_percent << ",\"edges_vc_gt_1_5\":" << metrics.edges_over_150_percent
                   << ",\"edges_vc_gt_2\":" << metrics.edges_over_200_percent << ",\"cost_clamped_edges\":" << metrics.cost_clamped_edges
-                  << ",\"invalid_capacity_edges\":" << metrics.invalid_capacity_edges
+                  << ",\"invalid_capacity_edges\":" << metrics.invalid_capacity_edges << ",\"cost_clamped_flow\":" << number(metrics.cost_clamped_flow)
+                  << ",\"vc_percentiles\":{\"p50\":" << number(metrics.vc_p50) << ",\"p75\":" << number(metrics.vc_p75)
+                  << ",\"p90\":" << number(metrics.vc_p90) << ",\"p95\":" << number(metrics.vc_p95) << ",\"p99\":" << number(metrics.vc_p99) << "}"
+                  << ",\"flow_share_vc\":{\"lt_0_5\":" << number(metrics.flow_share_vc_lt_0_5)
+                  << ",\"0_5_to_0_8\":" << number(metrics.flow_share_vc_0_5_to_0_8) << ",\"0_8_to_1\":" << number(metrics.flow_share_vc_0_8_to_1)
+                  << ",\"1_to_1_5\":" << number(metrics.flow_share_vc_1_to_1_5) << ",\"1_5_to_2\":" << number(metrics.flow_share_vc_1_5_to_2)
+                  << ",\"gt_2\":" << number(metrics.flow_share_vc_gt_2) << "}"
+                  << ",\"quality\":{\"reference_available\":" << (metrics.iteration4_quality_reference_available ? "true" : "false")
+                  << ",\"iteration4_vs_final_flow_relative_error\":" << number(metrics.iteration4_vs_final_flow_relative_error)
+                  << ",\"iteration4_vs_final_vc_category_agreement\":" << number(metrics.iteration4_vs_final_vc_category_agreement)
+                  << ",\"iteration4_vs_final_top20_overlap\":" << number(metrics.iteration4_vs_final_top20_overlap) << "}"
                   << ",\"memory\":{\"graph_bytes\":" << metrics.graph_memory_bytes << ",\"routing_workspace_bytes\":" << metrics.routing_workspace_memory_bytes
-                  << ",\"worker_flow_buffer_bytes\":" << metrics.worker_flow_buffer_memory_bytes << ",\"link_flow_bytes\":" << metrics.link_flow_memory_bytes << "}"
+                  << ",\"worker_flow_buffer_bytes\":" << metrics.worker_flow_buffer_memory_bytes << ",\"link_flow_bytes\":" << metrics.link_flow_memory_bytes
+                  << ",\"congestion_state_bytes\":" << metrics.congestion_state_memory_bytes << "}"
                   << ",\"network_change\":\"" << result.network_change << "\",\"capacity_change\":\"" << result.capacity_change << "\""
                   << ",\"changed_edge\":" << result.changed_edge << ",\"change_tick\":" << result.change_tick
-                  << ",\"state_hash\":\"" << std::format("{:016x}", metrics.state_hash) << "\",\"stable\":" << (result.stable ? "true" : "false")
+                  << ",\"change_diagnostics\":{\"pre_edge_flow\":" << number(result.pre_change_edge_flow)
+                  << ",\"pre_edge_vc\":" << number(result.pre_change_edge_vc) << ",\"pre_max_vc\":" << number(result.pre_change_max_vc)
+                  << ",\"pre_travel_cost_index\":" << number(result.pre_change_travel_cost_index)
+                  << ",\"post_edge_flow\":" << number(result.post_change_edge_flow)
+                  << ",\"post_edge_vc\":" << number(result.post_change_edge_vc) << "}"
+                  << ",\"top_congested_edges\":[";
+        for (std::size_t index = 0; index < metrics.top_congested_edges.size(); ++index) {
+            if (index != 0) std::cout << ',';
+            const auto& edge = metrics.top_congested_edges[index];
+            std::cout << "{\"edge\":" << edge.edge << ",\"road_equivalent_flow\":" << number(edge.road_equivalent_flow)
+                      << ",\"vc\":" << number(edge.volume_capacity) << ",\"congested_cost\":" << number(edge.congested_cost) << "}";
+        }
+        std::cout << "],\"state_hash\":\"" << std::format("{:016x}", metrics.state_hash) << "\",\"stable\":" << (result.stable ? "true" : "false")
                   << ",\"iteration_metrics\":[";
         for (std::size_t index = 0; index < metrics.iterations.size(); ++index) {
             if (index != 0) std::cout << ',';
@@ -1457,6 +1547,7 @@ void print_congestion_result(const CongestionBenchmarkResult& result, bool json)
                       << ",\"routing_ms\":" << number(item.routing_ms) << ",\"cost_update_ms\":" << number(item.cost_update_ms)
                       << ",\"flow_blend_ms\":" << number(item.flow_blend_ms)
                       << ",\"normalized_error\":" << number(item.normalized_convergence_error)
+                      << ",\"relative_flow_movement\":" << number(item.relative_flow_movement)
                       << ",\"max_vc\":" << number(item.max_volume_capacity) << ",\"travel_cost_index\":" << number(item.travel_cost_index)
                       << ",\"rerouted_od_pairs\":" << item.rerouted_od_pairs << ",\"rerouted_volume\":" << number(item.rerouted_volume)
                       << ",\"routing_searches\":" << item.routing_searches
@@ -1479,12 +1570,13 @@ void print_congestion_result(const CongestionBenchmarkResult& result, bool json)
 
 int main(int argc, char** argv) {
     if (argc < 3) {
-        std::cout << "Usage: metroplex_benchmark <population|buildings|roads|chunks|economy|mobility|network_assignment|chunk_lookup|population_fidelity> <count> [--json] [--threads N]\n"
+        std::cout << "Usage: metroplex_benchmark <population|buildings|roads|chunks|economy|mobility|network_assignment|congestion_assignment|chunk_lookup|population_fidelity> <count> [--json] [--threads N]\n"
                      "       metroplex_benchmark chunks 1024 --population 10000000 [--ticks N] [--hot N] [--warm N]\n"
                      "       metroplex_benchmark economy 10000000 --chunks 4096 --ticks 10000 --warm-period 4 --cold-period 16 [--warm-substeps N --cold-substeps N] [--supply-shock|--demand-shock]\n"
                      "       metroplex_benchmark mobility 10000000 --chunks 4096 --ticks 1000 --refresh-period 8 --top-k 8 [--local-assignment-ratio 0.70] [--employment-shock|--population-shock|--trade-shock]\n"
                      "       metroplex_benchmark network_assignment 10000000 --chunks 4096 --grid 128 --ticks 16 --refresh-period 8 [--routing-strategy per-od|origin-grouped] [--network-change-tick N]\n"
-                     "       metroplex_benchmark congestion_assignment 10000000 --chunks 4096 --grid 128 --ticks 16 --refresh-period 8 --iterations 8 [--threads 1|4|12]\n"
+                     "       metroplex_benchmark congestion_assignment 10000000 --chunks 4096 --grid 128 --ticks 16 --refresh-period 8 --iterations 8 [--threads 1|4|12] [--capacity-profile extreme|low|balanced|high|hierarchical] [--capacity-scale N]\n"
+                     "         [--road-mode-share N --vehicle-occupancy N --freight-road-factor N --transport-interval-ticks N]\n"
                      "       metroplex_benchmark population_fidelity 10000000 --chunks 4096 --ticks 10000 --warm-period 4 --cold-period 16 [--disable-migration|--disable-employment|--disable-income]\n";
         return 2;
     }
@@ -1512,7 +1604,12 @@ int main(int argc, char** argv) {
         double congestion_alpha = 0.15;
         double congestion_beta = 4.0;
         double congestion_cost_ceiling = 1.0e6;
-        double freight_equivalent_factor = 1.0;
+        double road_mode_share = 0.65;
+        double vehicle_occupancy = 1.25;
+        double freight_equivalent_factor = 0.25;
+        std::uint32_t transport_interval_ticks = 1;
+        metroplex::transport::SyntheticNetworkProfile capacity_profile = metroplex::transport::SyntheticNetworkProfile::ExtremeOverload;
+        double capacity_scale = 1.0;
         double convergence_threshold = 0.0;
         std::uint32_t capacity_change_tick = std::numeric_limits<std::uint32_t>::max();
         double capacity_multiplier = 0.5;
@@ -1567,6 +1664,12 @@ int main(int argc, char** argv) {
             else if (std::string(argv[i]) == "--beta" && i + 1 < argc) congestion_beta = std::stod(argv[++i]);
             else if (std::string(argv[i]) == "--cost-ceiling" && i + 1 < argc) congestion_cost_ceiling = std::stod(argv[++i]);
             else if (std::string(argv[i]) == "--freight-equivalent" && i + 1 < argc) freight_equivalent_factor = std::stod(argv[++i]);
+            else if (std::string(argv[i]) == "--freight-road-factor" && i + 1 < argc) freight_equivalent_factor = std::stod(argv[++i]);
+            else if (std::string(argv[i]) == "--road-mode-share" && i + 1 < argc) road_mode_share = std::stod(argv[++i]);
+            else if (std::string(argv[i]) == "--vehicle-occupancy" && i + 1 < argc) vehicle_occupancy = std::stod(argv[++i]);
+            else if (std::string(argv[i]) == "--transport-interval-ticks" && i + 1 < argc) transport_interval_ticks = std::stoul(argv[++i]);
+            else if (std::string(argv[i]) == "--capacity-profile" && i + 1 < argc) capacity_profile = parse_synthetic_profile(argv[++i]);
+            else if (std::string(argv[i]) == "--capacity-scale" && i + 1 < argc) capacity_scale = std::stod(argv[++i]);
             else if (std::string(argv[i]) == "--convergence-threshold" && i + 1 < argc) convergence_threshold = std::stod(argv[++i]);
             else if (std::string(argv[i]) == "--capacity-change-tick" && i + 1 < argc) capacity_change_tick = std::stoul(argv[++i]);
             else if (std::string(argv[i]) == "--capacity-multiplier" && i + 1 < argc) capacity_multiplier = std::stod(argv[++i]);
@@ -1661,13 +1764,16 @@ int main(int argc, char** argv) {
             congestion_config.alpha = congestion_alpha;
             congestion_config.beta = congestion_beta;
             congestion_config.cost_ceiling = congestion_cost_ceiling;
+            congestion_config.road_mode_share = road_mode_share;
+            congestion_config.vehicle_occupancy = vehicle_occupancy;
             congestion_config.freight_equivalent_factor = freight_equivalent_factor;
+            congestion_config.transport_interval_ticks = transport_interval_ticks;
             congestion_config.max_iterations = congestion_iterations;
             congestion_config.convergence_threshold = convergence_threshold;
             congestion_config.threads = threads;
             congestion_config.enable_path_cache = network_path_cache;
             print_congestion_result(run_congestion_benchmark(congestion_population, fidelity_chunks, ticks, seed, threads, network_grid,
-                refresh_period, congestion_config, network_change_tick, capacity_change_tick, capacity_multiplier), json);
+                refresh_period, congestion_config, network_change_tick, capacity_change_tick, capacity_multiplier, capacity_profile, capacity_scale), json);
         } else {
             print_result(run_simple_benchmark(workload, count, threads), json);
         }

@@ -27,8 +27,21 @@ std::uint64_t double_bits(double value) noexcept {
 
 } // namespace
 
-RoadNetwork RoadNetwork::make_grid(std::uint32_t width, std::uint32_t height, std::uint64_t seed) {
+RoadNetwork RoadNetwork::make_grid(
+    std::uint32_t width,
+    std::uint32_t height,
+    std::uint64_t seed) {
+    return make_grid(width, height, seed, SyntheticNetworkProfile::ExtremeOverload, 1.0);
+}
+
+RoadNetwork RoadNetwork::make_grid(
+    std::uint32_t width,
+    std::uint32_t height,
+    std::uint64_t seed,
+    SyntheticNetworkProfile profile,
+    double capacity_scale) {
     if (width == 0 || height == 0) throw std::invalid_argument("road grid dimensions must be positive");
+    if (!std::isfinite(capacity_scale) || capacity_scale <= 0.0) throw std::invalid_argument("road capacity scale must be finite and positive");
     const auto node_count = static_cast<std::uint64_t>(width) * height;
     if (node_count > std::numeric_limits<std::uint32_t>::max()) throw std::invalid_argument("road grid is too large");
 
@@ -44,7 +57,30 @@ RoadNetwork RoadNetwork::make_grid(std::uint32_t width, std::uint32_t height, st
     const auto add_edge = [&](RoadNodeId from, RoadNodeId to) {
         const auto edge_id = static_cast<RoadEdgeId>(network.edges_.size());
         const auto variation = splitmix64(seed ^ edge_id) % 5ULL;
-        network.edges_.push_back({from, to, 1.0, 128.0 + static_cast<double>(variation * 16ULL), 1.0, 1.0, 0.0, 0.0, true});
+        const auto base_capacity = 128.0 + static_cast<double>(variation * 16ULL);
+        const auto from_node = network.nodes_[from];
+        const auto to_node = network.nodes_[to];
+        double profile_scale = 1.0;
+        double free_flow_cost = 1.0;
+        if (profile == SyntheticNetworkProfile::LowCapacity) profile_scale = 2.0;
+        else if (profile == SyntheticNetworkProfile::Balanced) profile_scale = 8.0;
+        else if (profile == SyntheticNetworkProfile::HighCapacity) profile_scale = 64.0;
+        else if (profile == SyntheticNetworkProfile::Hierarchical) {
+            const auto horizontal = from_node.y == to_node.y;
+            const auto corridor = horizontal ? from_node.y : from_node.x;
+            const auto major = horizontal ? height / 2U : width / 2U;
+            if (static_cast<std::uint32_t>(corridor) == major) {
+                profile_scale = 32.0;
+                free_flow_cost = 0.85;
+            } else if (static_cast<std::uint32_t>(corridor) % 8U == 0U) {
+                profile_scale = 16.0;
+                free_flow_cost = 1.10;
+            } else {
+                profile_scale = 8.0;
+                free_flow_cost = 1.50;
+            }
+        }
+        network.edges_.push_back({from, to, 1.0, base_capacity * profile_scale * capacity_scale, free_flow_cost, free_flow_cost, 0.0, 0.0, 0.0, 0.0, true});
         outgoing[from].push_back(edge_id);
     };
     for (std::uint32_t y = 0; y < height; ++y) {
@@ -93,6 +129,8 @@ void RoadNetwork::reset_flows() noexcept {
     for (auto& edge : edges_) {
         edge.passenger_flow = 0.0;
         edge.freight_flow = 0.0;
+        edge.passenger_road_equivalent_flow = 0.0;
+        edge.freight_road_equivalent_flow = 0.0;
     }
 }
 
@@ -123,6 +161,8 @@ std::uint64_t RoadNetwork::state_hash() const noexcept {
         hash = mix(hash, double_bits(edge.congested_cost));
         hash = mix(hash, double_bits(edge.passenger_flow));
         hash = mix(hash, double_bits(edge.freight_flow));
+        hash = mix(hash, double_bits(edge.passenger_road_equivalent_flow));
+        hash = mix(hash, double_bits(edge.freight_road_equivalent_flow));
         hash = mix(hash, edge.enabled ? 1ULL : 0ULL);
     }
     return hash;

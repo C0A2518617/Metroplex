@@ -113,6 +113,7 @@ void AggregateMobilityDemand::generate_passenger(
     std::uint64_t tick,
     const MobilityShock& shock) {
     const auto chunk_count = world.chunks().size();
+    const auto interval_ticks = static_cast<double>(config_.flow_interval_ticks);
     std::vector<double> workers(chunk_count, 0.0);
     std::vector<double> remaining_jobs(chunk_count, 0.0);
     std::vector<ChunkIndex> major_centers(chunk_count);
@@ -121,8 +122,8 @@ void AggregateMobilityDemand::generate_passenger(
     for (std::size_t index = 0; index < chunk_count; ++index) {
         const auto population_multiplier = shock.kind == MobilityShockKind::Population ? shock_multiplier(shock, tick, static_cast<ChunkIndex>(index)) : 1.0;
         const auto employment_multiplier = shock.kind == MobilityShockKind::Employment ? shock_multiplier(shock, tick, static_cast<ChunkIndex>(index)) : 1.0;
-        workers[index] = static_cast<double>(world.chunks()[index].aggregate().employed) * population_multiplier;
-        for (const auto& sector : economy.chunks()[index].sectors) remaining_jobs[index] += sector.employment * employment_multiplier;
+        workers[index] = static_cast<double>(world.chunks()[index].aggregate().employed) * interval_ticks * population_multiplier;
+        for (const auto& sector : economy.chunks()[index].sectors) remaining_jobs[index] += sector.employment * interval_ticks * employment_multiplier;
         metrics_.employed_population += workers[index];
         metrics_.job_capacity += remaining_jobs[index];
     }
@@ -237,14 +238,15 @@ void AggregateMobilityDemand::generate_freight(
         ChunkIndex chunk = 0;
         double quantity = 0.0;
     };
+    const auto interval_ticks = static_cast<double>(config_.flow_interval_ticks);
     for (std::size_t sector_index = 0; sector_index < economy::SectorCount; ++sector_index) {
         std::vector<FreightNode> exporters;
         std::vector<FreightNode> importers;
         for (std::size_t chunk_index = 0; chunk_index < world.chunks().size(); ++chunk_index) {
             const auto export_multiplier = shock.kind == MobilityShockKind::Trade ? shock_multiplier(shock, tick, static_cast<ChunkIndex>(chunk_index)) : 1.0;
             const auto& sector = economy.chunks()[chunk_index].sectors[sector_index];
-            const auto exports = sector.exports * export_multiplier;
-            const auto imports = sector.imports * export_multiplier;
+            const auto exports = sector.exports * interval_ticks * export_multiplier;
+            const auto imports = sector.imports * interval_ticks * export_multiplier;
             if (exports > config_.minimum_flow) exporters.push_back({static_cast<ChunkIndex>(chunk_index), exports});
             if (imports > config_.minimum_flow) importers.push_back({static_cast<ChunkIndex>(chunk_index), imports});
             metrics_.economic_trade_volume += exports;
@@ -291,6 +293,7 @@ void AggregateMobilityDemand::recompute_metrics(const world::ChunkWorld& world) 
     hash = mix(hash, config_.candidate_radius);
     hash = mix(hash, config_.top_k_destinations);
     hash = mix(hash, config_.major_center_count);
+    hash = mix(hash, config_.flow_interval_ticks);
     hash = mix(hash, double_bits(config_.local_assignment_ratio));
     for (const auto& flow : passenger_.commuting) {
         hash = mix(hash, flow.origin);

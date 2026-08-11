@@ -12,6 +12,14 @@ namespace metroplex::transport {
 using RoadNodeId = std::uint32_t;
 using RoadEdgeId = std::uint32_t;
 
+enum class SyntheticNetworkProfile : std::uint8_t {
+    ExtremeOverload,
+    LowCapacity,
+    Balanced,
+    HighCapacity,
+    Hierarchical,
+};
+
 struct RoadNode {
     std::int32_t x = 0;
     std::int32_t y = 0;
@@ -26,14 +34,28 @@ struct RoadEdge {
     double congested_cost = 0.0;
     double passenger_flow = 0.0;
     double freight_flow = 0.0;
+    double passenger_road_equivalent_flow = 0.0;
+    double freight_road_equivalent_flow = 0.0;
     bool enabled = true;
 
     [[nodiscard]] double total_flow() const noexcept { return passenger_flow + freight_flow; }
+    [[nodiscard]] double road_equivalent_flow() const noexcept {
+        return passenger_road_equivalent_flow + freight_road_equivalent_flow;
+    }
 };
 
 class RoadNetwork {
 public:
-    static RoadNetwork make_grid(std::uint32_t width, std::uint32_t height, std::uint64_t seed = 0);
+    static RoadNetwork make_grid(
+        std::uint32_t width,
+        std::uint32_t height,
+        std::uint64_t seed = 0);
+    static RoadNetwork make_grid(
+        std::uint32_t width,
+        std::uint32_t height,
+        std::uint64_t seed,
+        SyntheticNetworkProfile profile,
+        double capacity_scale);
 
     [[nodiscard]] std::uint32_t width() const noexcept { return width_; }
     [[nodiscard]] std::uint32_t height() const noexcept { return height_; }

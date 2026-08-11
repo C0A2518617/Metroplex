@@ -1,9 +1,11 @@
 #include "engine/transport/congestion_assignment.h"
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <limits>
+#include <numeric>
 
 namespace metroplex::transport {
 namespace {
@@ -12,8 +14,35 @@ double finite_nonnegative(double value, double fallback = 0.0) noexcept {
     return std::isfinite(value) && value >= 0.0 ? value : fallback;
 }
 
+double passenger_road_factor(const CongestionConfig& config) noexcept {
+    if (!std::isfinite(config.road_mode_share) || !std::isfinite(config.vehicle_occupancy) || config.vehicle_occupancy <= 0.0) return 0.0;
+    return std::clamp(config.road_mode_share, 0.0, 1.0) / config.vehicle_occupancy;
+}
+
 double equivalent_flow(const RoadEdge& edge, const CongestionConfig& config) noexcept {
-    return edge.passenger_flow + config.freight_equivalent_factor * edge.freight_flow;
+    return edge.passenger_flow * passenger_road_factor(config) + config.freight_equivalent_factor * edge.freight_flow;
+}
+
+void update_road_loads(RoadNetwork& network, const CongestionConfig& config) noexcept {
+    const auto passenger_factor = passenger_road_factor(config);
+    for (auto& edge : network.edges()) {
+        edge.passenger_road_equivalent_flow = edge.passenger_flow * passenger_factor;
+        edge.freight_road_equivalent_flow = edge.freight_flow * config.freight_equivalent_factor;
+    }
+}
+
+double weighted_percentile(std::vector<std::pair<double, double>> samples, double percentile) {
+    if (samples.empty()) return 0.0;
+    std::sort(samples.begin(), samples.end(), [](const auto& left, const auto& right) { return left.first < right.first; });
+    const auto total = std::accumulate(samples.begin(), samples.end(), 0.0, [](double sum, const auto& item) { return sum + item.second; });
+    if (total <= 0.0) return 0.0;
+    const auto target = total * percentile;
+    double accumulated = 0.0;
+    for (const auto& item : samples) {
+        accumulated += item.second;
+        if (accumulated >= target) return item.first;
+    }
+    return samples.back().first;
 }
 
 struct FlowDiagnostics {
@@ -29,6 +58,9 @@ struct FlowDiagnostics {
     std::uint64_t over_200 = 0;
     std::uint64_t clamped = 0;
     std::uint64_t invalid_capacity = 0;
+    double clamped_flow = 0.0;
+    std::vector<std::pair<double, double>> vc_samples;
+    std::array<double, 6> flow_buckets{};
 };
 
 FlowDiagnostics diagnose_flows(const RoadNetwork& network, const CongestionConfig& config, bool congested) {
@@ -41,7 +73,10 @@ FlowDiagnostics diagnose_flows(const RoadNetwork& network, const CongestionConfi
         diagnostics.total_cost += flow * cost;
         const auto cost_result = calculate_congested_cost(edge, flow, config);
         if (cost_result.invalid_capacity) ++diagnostics.invalid_capacity;
-        if (congested && cost_result.clamped) ++diagnostics.clamped;
+        if (congested && cost_result.clamped) {
+            ++diagnostics.clamped;
+            diagnostics.clamped_flow += flow;
+        }
         if (edge.capacity <= 0.0 || !std::isfinite(edge.capacity)) continue;
         const auto ratio = flow / edge.capacity;
         if (!std::isfinite(ratio) || ratio < 0.0) continue;
@@ -54,6 +89,13 @@ FlowDiagnostics diagnose_flows(const RoadNetwork& network, const CongestionConfi
         if (flow > 0.0) {
             diagnostics.weighted_ratio_sum += ratio * flow;
             diagnostics.weighted_ratio_volume += flow;
+            diagnostics.vc_samples.emplace_back(ratio, flow);
+            if (ratio < 0.5) diagnostics.flow_buckets[0] += flow;
+            else if (ratio < 0.8) diagnostics.flow_buckets[1] += flow;
+            else if (ratio < 1.0) diagnostics.flow_buckets[2] += flow;
+            else if (ratio < 1.5) diagnostics.flow_buckets[3] += flow;
+            else if (ratio < 2.0) diagnostics.flow_buckets[4] += flow;
+            else diagnostics.flow_buckets[5] += flow;
         }
     }
     return diagnostics;
@@ -89,7 +131,10 @@ AggregateCongestionAssignment::AggregateCongestionAssignment(CongestionConfig co
     config_.alpha = std::isfinite(config_.alpha) ? std::clamp(config_.alpha, 0.0, 100.0) : 0.15;
     config_.beta = std::isfinite(config_.beta) ? std::clamp(config_.beta, 0.1, 16.0) : 4.0;
     config_.cost_ceiling = std::isfinite(config_.cost_ceiling) ? std::clamp(config_.cost_ceiling, 1.0, 1.0e12) : 1.0e6;
-    config_.freight_equivalent_factor = std::isfinite(config_.freight_equivalent_factor) ? std::clamp(config_.freight_equivalent_factor, 0.0, 16.0) : 1.0;
+    config_.road_mode_share = std::isfinite(config_.road_mode_share) ? std::clamp(config_.road_mode_share, 0.0, 1.0) : 0.65;
+    config_.vehicle_occupancy = std::isfinite(config_.vehicle_occupancy) ? std::clamp(config_.vehicle_occupancy, 0.1, 8.0) : 1.25;
+    config_.freight_equivalent_factor = std::isfinite(config_.freight_equivalent_factor) ? std::clamp(config_.freight_equivalent_factor, 0.0, 16.0) : 0.25;
+    config_.transport_interval_ticks = std::max<std::uint32_t>(1, config_.transport_interval_ticks);
     config_.max_iterations = std::max<std::uint32_t>(1, config_.max_iterations);
     config_.convergence_threshold = std::isfinite(config_.convergence_threshold) ? std::max(0.0, config_.convergence_threshold) : 0.0;
     config_.threads = std::max<std::size_t>(1, config_.threads);
@@ -109,6 +154,7 @@ void AggregateCongestionAssignment::assign(
     metrics_.link_flow_memory_bytes = network.edges().size() * sizeof(double) * 2U;
     metrics_.routing_workspace_memory_bytes = network.nodes().size() * (sizeof(double) + sizeof(RoadEdgeId)) * config_.threads;
     metrics_.worker_flow_buffer_memory_bytes = 0;
+    metrics_.congestion_state_memory_bytes = network.edges().size() * (sizeof(double) * 3U);
 
     std::vector<double> costs(network.edges().size(), 0.0);
     std::vector<double> previous_costs(network.edges().size(), 0.0);
@@ -116,6 +162,9 @@ void AggregateCongestionAssignment::assign(
     std::vector<double> previous_freight(network.edges().size(), 0.0);
     std::vector<double> candidate_passenger(network.edges().size(), 0.0);
     std::vector<double> candidate_freight(network.edges().size(), 0.0);
+    std::vector<double> previous_road_flows(network.edges().size(), 0.0);
+    std::vector<double> iteration4_flows;
+    std::vector<double> iteration4_vc;
     for (std::size_t edge_index = 0; edge_index < network.edges().size(); ++edge_index) {
         costs[edge_index] = network.edges()[edge_index].free_flow_cost;
         previous_costs[edge_index] = costs[edge_index];
@@ -143,6 +192,7 @@ void AggregateCongestionAssignment::assign(
             candidate_passenger[edge_index] = network.edges()[edge_index].passenger_flow;
             candidate_freight[edge_index] = network.edges()[edge_index].freight_flow;
         }
+        update_road_loads(network, config_);
         if (!have_free_flow) {
             free_flow_routes.assign(assignment.route_hashes().begin(), assignment.route_hashes().end());
             const auto free_flow_diagnostics = diagnose_flows(network, config_, false);
@@ -187,26 +237,32 @@ void AggregateCongestionAssignment::assign(
             network.edges()[edge_index].passenger_flow = previous_passenger[edge_index];
             network.edges()[edge_index].freight_flow = previous_freight[edge_index];
         }
+        update_road_loads(network, config_);
         iteration_metrics.flow_blend_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - blend_start).count();
 
         const auto cost_start = std::chrono::steady_clock::now();
         double flow_change_sum = 0.0;
         double flow_change_weight = 0.0;
+        double flow_change_l1 = 0.0;
+        double flow_total = 0.0;
         double cost_change_sum = 0.0;
         double cost_change_weight = 0.0;
         for (std::size_t edge_index = 0; edge_index < network.edges().size(); ++edge_index) {
             const auto& edge = network.edges()[edge_index];
             const auto flow = equivalent_flow(edge, config_);
-            const auto previous_flow = previous_passenger[edge_index] + config_.freight_equivalent_factor * previous_freight[edge_index];
+            const auto previous_flow = previous_road_flows[edge_index];
             const auto flow_change = std::abs(flow - previous_flow);
             iteration_metrics.max_edge_flow_change = std::max(iteration_metrics.max_edge_flow_change, flow_change);
             const auto flow_weight = std::max({flow, previous_flow, 1.0});
             flow_change_sum += flow_change * flow_weight;
             flow_change_weight += flow_weight;
+            flow_change_l1 += flow_change;
+            flow_total += flow;
 
             const auto cost_result = calculate_congested_cost(edge, flow, config_);
             costs[edge_index] = edge.enabled && !cost_result.invalid_capacity ? cost_result.cost : std::numeric_limits<double>::infinity();
             network.edges()[edge_index].congested_cost = cost_result.cost;
+            previous_road_flows[edge_index] = flow;
             if (cost_result.clamped) ++iteration_metrics.cost_clamped_edges;
             const auto current_cost = costs[edge_index];
             const auto previous_cost = previous_costs[edge_index];
@@ -224,6 +280,7 @@ void AggregateCongestionAssignment::assign(
         }
         iteration_metrics.cost_update_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - cost_start).count();
         iteration_metrics.mean_weighted_edge_flow_change = flow_change_weight > 0.0 ? flow_change_sum / flow_change_weight : 0.0;
+        iteration_metrics.relative_flow_movement = flow_total > 0.0 ? flow_change_l1 / flow_total : 0.0;
         iteration_metrics.mean_weighted_edge_cost_change = cost_change_weight > 0.0 ? cost_change_sum / cost_change_weight : 0.0;
         iteration_metrics.normalized_convergence_error = std::max(
             iteration_metrics.max_edge_flow_change / std::max(1.0, metrics_.free_flow_max_flow),
@@ -234,6 +291,14 @@ void AggregateCongestionAssignment::assign(
         iteration_metrics.free_flow_total_cost = free_flow_total_cost;
         iteration_metrics.congested_total_cost = diagnostics.total_cost;
         iteration_metrics.travel_cost_index = free_flow_total_cost > 0.0 ? diagnostics.total_cost / free_flow_total_cost : 1.0;
+        if (iteration + 1U == 4U) {
+            iteration4_flows.resize(network.edges().size());
+            iteration4_vc.resize(network.edges().size());
+            for (std::size_t edge_index = 0; edge_index < network.edges().size(); ++edge_index) {
+                iteration4_flows[edge_index] = equivalent_flow(network.edges()[edge_index], config_);
+                iteration4_vc[edge_index] = network.edges()[edge_index].capacity > 0.0 ? iteration4_flows[edge_index] / network.edges()[edge_index].capacity : 0.0;
+            }
+        }
         iteration_metrics.stable = assignment_metrics.stable && std::isfinite(iteration_metrics.travel_cost_index);
         metrics_.iterations.push_back(iteration_metrics);
 
@@ -250,6 +315,7 @@ void AggregateCongestionAssignment::assign(
         metrics_.max_edge_cost_change = iteration_metrics.max_edge_cost_change;
         metrics_.mean_weighted_edge_cost_change = iteration_metrics.mean_weighted_edge_cost_change;
         metrics_.normalized_convergence_error = iteration_metrics.normalized_convergence_error;
+        metrics_.relative_flow_movement = iteration_metrics.relative_flow_movement;
         metrics_.stable = metrics_.stable && iteration_metrics.stable;
         ++metrics_.iterations_performed;
         previous_costs = costs;
@@ -273,10 +339,81 @@ void AggregateCongestionAssignment::assign(
     metrics_.edges_over_200_percent = final_diagnostics.over_200;
     metrics_.cost_clamped_edges = final_diagnostics.clamped;
     metrics_.invalid_capacity_edges = final_diagnostics.invalid_capacity;
+    metrics_.cost_clamped_flow = final_diagnostics.clamped_flow;
+    metrics_.vc_p50 = weighted_percentile(final_diagnostics.vc_samples, 0.50);
+    metrics_.vc_p75 = weighted_percentile(final_diagnostics.vc_samples, 0.75);
+    metrics_.vc_p90 = weighted_percentile(final_diagnostics.vc_samples, 0.90);
+    metrics_.vc_p95 = weighted_percentile(final_diagnostics.vc_samples, 0.95);
+    metrics_.vc_p99 = weighted_percentile(final_diagnostics.vc_samples, 0.99);
+    if (final_diagnostics.weighted_ratio_volume > 0.0) {
+        metrics_.flow_share_vc_lt_0_5 = final_diagnostics.flow_buckets[0] / final_diagnostics.weighted_ratio_volume;
+        metrics_.flow_share_vc_0_5_to_0_8 = final_diagnostics.flow_buckets[1] / final_diagnostics.weighted_ratio_volume;
+        metrics_.flow_share_vc_0_8_to_1 = final_diagnostics.flow_buckets[2] / final_diagnostics.weighted_ratio_volume;
+        metrics_.flow_share_vc_1_to_1_5 = final_diagnostics.flow_buckets[3] / final_diagnostics.weighted_ratio_volume;
+        metrics_.flow_share_vc_1_5_to_2 = final_diagnostics.flow_buckets[4] / final_diagnostics.weighted_ratio_volume;
+        metrics_.flow_share_vc_gt_2 = final_diagnostics.flow_buckets[5] / final_diagnostics.weighted_ratio_volume;
+    }
     metrics_.passenger_volume = 0.0;
     metrics_.freight_volume = 0.0;
     for (const auto& flow : passenger) metrics_.passenger_volume += finite_nonnegative(flow.quantity);
     for (const auto& flow : freight) metrics_.freight_volume += finite_nonnegative(flow.quantity);
+    metrics_.passenger_road_equivalent_volume = metrics_.passenger_volume * passenger_road_factor(config_);
+    metrics_.freight_road_equivalent_volume = metrics_.freight_volume * config_.freight_equivalent_factor;
+    metrics_.total_road_equivalent_volume = metrics_.passenger_road_equivalent_volume + metrics_.freight_road_equivalent_volume;
+
+    std::vector<CongestedEdgeMetric> top_edges;
+    top_edges.reserve(network.edges().size());
+    for (RoadEdgeId edge_id = 0; edge_id < network.edges().size(); ++edge_id) {
+        const auto& edge = network.edges()[edge_id];
+        if (!edge.enabled || !std::isfinite(edge.capacity) || edge.capacity <= 0.0) continue;
+        top_edges.push_back({edge_id, equivalent_flow(edge, config_), equivalent_flow(edge, config_) / edge.capacity, edge.congested_cost});
+    }
+    std::sort(top_edges.begin(), top_edges.end(), [](const auto& left, const auto& right) {
+        if (left.volume_capacity != right.volume_capacity) return left.volume_capacity > right.volume_capacity;
+        return left.edge < right.edge;
+    });
+    if (top_edges.size() > 20) top_edges.resize(20);
+    metrics_.top_congested_edges = std::move(top_edges);
+
+    if (iteration4_flows.size() == network.edges().size() && metrics_.iterations_performed > 4) {
+        double difference = 0.0;
+        double final_flow = 0.0;
+        std::uint64_t category_matches = 0;
+        std::vector<RoadEdgeId> iteration4_top(network.edges().size());
+        std::vector<RoadEdgeId> final_top(network.edges().size());
+        std::iota(iteration4_top.begin(), iteration4_top.end(), 0U);
+        std::iota(final_top.begin(), final_top.end(), 0U);
+        const auto category = [](double value) {
+            if (value < 0.5) return 0;
+            if (value < 0.8) return 1;
+            if (value < 1.0) return 2;
+            if (value < 1.5) return 3;
+            if (value < 2.0) return 4;
+            return 5;
+        };
+        for (RoadEdgeId edge_id = 0; edge_id < network.edges().size(); ++edge_id) {
+            const auto final_edge_flow = equivalent_flow(network.edges()[edge_id], config_);
+            const auto final_vc = network.edges()[edge_id].capacity > 0.0 ? final_edge_flow / network.edges()[edge_id].capacity : 0.0;
+            difference += std::abs(iteration4_flows[edge_id] - final_edge_flow);
+            if (category(iteration4_vc[edge_id]) == category(final_vc)) ++category_matches;
+        }
+        final_flow = 0.0;
+        for (RoadEdgeId edge_id = 0; edge_id < network.edges().size(); ++edge_id) final_flow += equivalent_flow(network.edges()[edge_id], config_);
+        std::sort(iteration4_top.begin(), iteration4_top.end(), [&iteration4_vc](RoadEdgeId left, RoadEdgeId right) { return iteration4_vc[left] > iteration4_vc[right]; });
+        std::sort(final_top.begin(), final_top.end(), [&network, &config = config_](RoadEdgeId left, RoadEdgeId right) {
+            const auto left_vc = network.edges()[left].capacity > 0.0 ? equivalent_flow(network.edges()[left], config) / network.edges()[left].capacity : 0.0;
+            const auto right_vc = network.edges()[right].capacity > 0.0 ? equivalent_flow(network.edges()[right], config) / network.edges()[right].capacity : 0.0;
+            return left_vc > right_vc;
+        });
+        std::uint64_t overlap = 0;
+        for (std::size_t i = 0; i < std::min<std::size_t>(20, iteration4_top.size()); ++i) {
+            if (std::find(final_top.begin(), final_top.begin() + std::min<std::size_t>(20, final_top.size()), iteration4_top[i]) != final_top.begin() + std::min<std::size_t>(20, final_top.size())) ++overlap;
+        }
+        metrics_.iteration4_vs_final_flow_relative_error = final_flow > 0.0 ? difference / final_flow : 0.0;
+        metrics_.iteration4_vs_final_vc_category_agreement = network.edges().empty() ? 1.0 : static_cast<double>(category_matches) / network.edges().size();
+        metrics_.iteration4_vs_final_top20_overlap = static_cast<double>(overlap) / 20.0;
+        metrics_.iteration4_quality_reference_available = true;
+    }
     metrics_.stable = metrics_.stable && std::isfinite(metrics_.travel_cost_index) && std::isfinite(metrics_.congested_total_cost);
     metrics_.state_hash = network.state_hash();
     metrics_.total_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();

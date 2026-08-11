@@ -291,6 +291,14 @@ void mobility_demand_tests() {
     CHECK(mobility.metrics().candidate_pairs_evaluated < static_cast<std::uint64_t>(world.chunks().size() * world.chunks().size()));
     for (const auto& flow : mobility.passenger_od().commuting) CHECK(flow.origin != flow.destination);
 
+    MobilityConfig interval_config = config;
+    interval_config.flow_interval_ticks = 4;
+    AggregateMobilityDemand interval_mobility(interval_config);
+    CHECK(interval_mobility.generate(world, economy, 31));
+    CHECK(std::abs(interval_mobility.metrics().commuter_volume - mobility.metrics().commuter_volume * 4.0) < 1.0e-6);
+    CHECK(std::abs(interval_mobility.metrics().economic_trade_volume - mobility.metrics().economic_trade_volume * 4.0) < 1.0e-6);
+    CHECK(interval_mobility.validate_invariants());
+
     ChunkWorld same_world({24'000, 16, 0xD0D0});
     same_world.set_state(same_world.chunks()[0].coord(), ChunkState::Hot);
     same_world.set_state(same_world.chunks()[1].coord(), ChunkState::Warm);
@@ -437,8 +445,10 @@ void congestion_assignment_tests() {
     using metroplex::transport::AggregateNetworkAssignment;
     using metroplex::transport::AggregateCongestionAssignment;
     using metroplex::transport::CongestionConfig;
+    using metroplex::transport::FreightODFlow;
     using metroplex::transport::PassengerODFlow;
     using metroplex::transport::RoadNetwork;
+    using metroplex::transport::SyntheticNetworkProfile;
     using metroplex::transport::calculate_congested_cost;
     using metroplex::transport::map_chunks_to_network;
     using metroplex::world::ChunkWorld;
@@ -458,6 +468,44 @@ void congestion_assignment_tests() {
     const auto invalid_capacity_cost = calculate_congested_cost(invalid_capacity_edge, 10.0, cost_config);
     CHECK(invalid_capacity_cost.invalid_capacity);
     CHECK(std::isfinite(invalid_capacity_cost.cost));
+
+    auto conversion_network = RoadNetwork::make_grid(2, 1, 0xC0A1);
+    const auto conversion_mapping = map_chunks_to_network(ChunkWorld({100, 2, 0xC0A1}), conversion_network);
+    const std::vector<PassengerODFlow> conversion_passenger{{0, 1, 10.0, 0.0}};
+    const std::vector<FreightODFlow> conversion_freight{{0, 1, metroplex::economy::Sector::Food, 8.0, 0.0}};
+    CongestionConfig conversion_config{};
+    conversion_config.road_mode_share = 0.5;
+    conversion_config.vehicle_occupancy = 2.0;
+    conversion_config.freight_equivalent_factor = 0.25;
+    conversion_config.transport_interval_ticks = 4;
+    conversion_config.max_iterations = 1;
+    AggregateCongestionAssignment conversion(conversion_config);
+    conversion.assign(conversion_network, conversion_mapping, conversion_passenger, conversion_freight);
+    const auto conversion_edge = conversion_network.find_edge(0, 1);
+    CHECK(conversion.config().transport_interval_ticks == 4);
+    CHECK(conversion_passenger[0].quantity == 10.0);
+    CHECK(conversion_freight[0].quantity == 8.0);
+    CHECK(conversion_network.edges()[conversion_edge].passenger_flow == 10.0);
+    CHECK(conversion_network.edges()[conversion_edge].freight_flow == 8.0);
+    CHECK(conversion_network.edges()[conversion_edge].passenger_road_equivalent_flow == 2.5);
+    CHECK(conversion_network.edges()[conversion_edge].freight_road_equivalent_flow == 2.0);
+    CHECK(conversion.metrics().total_road_equivalent_volume == 4.5);
+    CHECK(conversion.metrics().vc_p99 >= conversion.metrics().vc_p50);
+    CHECK(std::abs(conversion.metrics().flow_share_vc_lt_0_5 + conversion.metrics().flow_share_vc_0_5_to_0_8 +
+        conversion.metrics().flow_share_vc_0_8_to_1 + conversion.metrics().flow_share_vc_1_to_1_5 +
+        conversion.metrics().flow_share_vc_1_5_to_2 + conversion.metrics().flow_share_vc_gt_2 - 1.0) < 1.0e-9);
+
+    const auto extreme_profile = RoadNetwork::make_grid(8, 8, 0xC411, SyntheticNetworkProfile::ExtremeOverload, 1.0);
+    const auto balanced_profile = RoadNetwork::make_grid(8, 8, 0xC411, SyntheticNetworkProfile::Balanced, 1.0);
+    const auto high_profile = RoadNetwork::make_grid(8, 8, 0xC411, SyntheticNetworkProfile::HighCapacity, 1.0);
+    const auto hierarchical_profile = RoadNetwork::make_grid(8, 8, 0xC411, SyntheticNetworkProfile::Hierarchical, 1.0);
+    CHECK(balanced_profile.edges()[0].capacity > extreme_profile.edges()[0].capacity);
+    CHECK(high_profile.edges()[0].capacity > balanced_profile.edges()[0].capacity);
+    std::unordered_set<double> hierarchical_costs;
+    for (const auto& edge : hierarchical_profile.edges()) hierarchical_costs.insert(edge.free_flow_cost);
+    CHECK(hierarchical_costs.size() >= 2);
+    CHECK(hierarchical_profile.edges()[0].capacity != hierarchical_profile.edges()[1].capacity ||
+        hierarchical_profile.edges()[0].free_flow_cost != hierarchical_profile.edges()[1].free_flow_cost);
 
     auto alternate_network = RoadNetwork::make_grid(2, 2, 0xC0A9);
     const auto alternate_mapping = map_chunks_to_network(ChunkWorld({100, 4, 0xC0A9}), alternate_network);
