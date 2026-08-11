@@ -114,6 +114,10 @@ target_link_libraries(metroplex_asset_compiler PRIVATE metroplex_engine)
 
 if(BUILD_TESTING)
     add_test(NAME metroplex_tests COMMAND metroplex_tests)
+    if(WIN32)
+        add_test(NAME metroplex_dx12_smoke COMMAND $<TARGET_FILE:metroplex> --smoke-test --flat-terrain)
+        set_tests_properties(metroplex_dx12_smoke PROPERTIES TIMEOUT 30 LABELS "dx12;smoke")
+    endif()
 endif()
 
 metroplex_add_shader_targets()
