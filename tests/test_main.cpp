@@ -4,10 +4,12 @@
 #include "engine/math/vector2.h"
 #include "engine/simulation/population_lod.h"
 #include "engine/simulation/simulation_utils.h"
+#include "engine/transport/mobility_demand.h"
 #include "engine/world/chunk_coords.h"
 #include "engine/world/chunk_world.h"
 
 #include <atomic>
+#include <cmath>
 #include <filesystem>
 #include <iostream>
 #include <limits>
@@ -253,6 +255,71 @@ void economy_tests() {
     CHECK(shock_economy.state_hash() != base_economy.state_hash());
     CHECK(shock_economy.validate_invariants());
 }
+
+void mobility_demand_tests() {
+    using metroplex::economy::AggregateEconomy;
+    using metroplex::economy::EconomyMode;
+    using metroplex::transport::AggregateMobilityDemand;
+    using metroplex::transport::MobilityConfig;
+    using metroplex::transport::MobilityShock;
+    using metroplex::transport::MobilityShockKind;
+    using metroplex::world::ChunkState;
+    using metroplex::world::ChunkWorld;
+
+    MobilityConfig config{};
+    config.candidate_radius = 2;
+    config.top_k_destinations = 4;
+    config.major_center_count = 4;
+    ChunkWorld world({24'000, 16, 0xD0D0});
+    world.set_state(world.chunks()[0].coord(), ChunkState::Hot);
+    world.set_state(world.chunks()[1].coord(), ChunkState::Warm);
+    AggregateEconomy economy(world);
+    for (std::uint64_t tick = 0; tick < 32; ++tick) {
+        CHECK(economy.tick(tick, EconomyMode::AllHotReference).stable);
+    }
+    AggregateMobilityDemand mobility(config);
+    CHECK(mobility.generate(world, economy, 31));
+    CHECK(mobility.validate_invariants());
+    CHECK(mobility.metrics().passenger_od_pairs == mobility.passenger_od().commuting.size());
+    CHECK(mobility.metrics().freight_od_pairs == mobility.freight_od().trade.size());
+    CHECK(mobility.metrics().passenger_conservation_residual < 1.0e-6);
+    CHECK(mobility.metrics().destination_capacity_residual < 1.0e-6);
+    CHECK(mobility.metrics().freight_conservation_residual < 1.0e-6);
+    CHECK(mobility.metrics().candidate_pairs_evaluated < static_cast<std::uint64_t>(world.chunks().size() * world.chunks().size()));
+    for (const auto& flow : mobility.passenger_od().commuting) CHECK(flow.origin != flow.destination);
+
+    ChunkWorld same_world({24'000, 16, 0xD0D0});
+    same_world.set_state(same_world.chunks()[0].coord(), ChunkState::Hot);
+    same_world.set_state(same_world.chunks()[1].coord(), ChunkState::Warm);
+    AggregateEconomy same_economy(same_world);
+    for (std::uint64_t tick = 0; tick < 32; ++tick) same_economy.tick(tick, EconomyMode::AllHotReference);
+    AggregateMobilityDemand same_mobility(config);
+    CHECK(same_mobility.generate(same_world, same_economy, 31));
+    CHECK(mobility.state_hash() == same_mobility.state_hash());
+
+    MobilityShock employment_shock{MobilityShockKind::Employment, 0, 0, 31, 0.35};
+    AggregateMobilityDemand shocked_mobility(config);
+    CHECK(shocked_mobility.generate(world, economy, 31, employment_shock));
+    CHECK(shocked_mobility.metrics().job_capacity < mobility.metrics().job_capacity);
+    CHECK(shocked_mobility.state_hash() != mobility.state_hash());
+
+    ChunkWorld zero_world({0, 4, 0xD0D1});
+    AggregateEconomy zero_economy(zero_world);
+    zero_economy.tick(0, EconomyMode::AllHotReference);
+    AggregateMobilityDemand zero_mobility(config);
+    CHECK(zero_mobility.generate(zero_world, zero_economy, 0));
+    CHECK(zero_mobility.validate_invariants());
+    CHECK(zero_mobility.passenger_od().commuting.empty());
+    CHECK(zero_mobility.freight_od().trade.empty());
+
+    MobilityConfig zero_distance_config = config;
+    zero_distance_config.candidate_radius = 0;
+    zero_distance_config.major_center_count = 0;
+    AggregateMobilityDemand zero_distance_mobility(zero_distance_config);
+    CHECK(zero_distance_mobility.generate(world, economy, 31));
+    CHECK(zero_distance_mobility.validate_invariants());
+    CHECK(std::isfinite(zero_distance_mobility.metrics().mean_commute_distance));
+}
 }
 
 int main() {
@@ -266,6 +333,7 @@ int main() {
     population_lod_tests();
     transition_stress_tests();
     economy_tests();
+    mobility_demand_tests();
     if (failures == 0) std::cout << "metroplex_tests: all checks passed\n";
     else std::cout << "metroplex_tests: " << failures << " failure(s)\n";
     return failures == 0 ? 0 : 1;

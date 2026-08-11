@@ -2,6 +2,7 @@
 #include "engine/economy/aggregate_economy.h"
 #include "engine/jobs/job_system.h"
 #include "engine/simulation/population_lod.h"
+#include "engine/transport/mobility_demand.h"
 #include "engine/world/chunk_coords.h"
 #include "engine/world/chunk_world.h"
 
@@ -959,13 +960,147 @@ void print_economy_result_detailed(const EconomyBenchmarkResult& result, bool js
               << "state hash: " << std::format("{:016x}", result.lod.state_hash) << "\nreference state hash: " << std::format("{:016x}", result.all_hot.state_hash) << '\n';
 }
 
+struct MobilityBenchmarkResult {
+    std::uint64_t population = 0;
+    std::uint32_t chunks = 0;
+    std::uint32_t ticks = 0;
+    std::uint64_t seed = 0;
+    std::size_t threads = 1;
+    metroplex::transport::MobilityConfig config{};
+    metroplex::transport::MobilityMetrics metrics{};
+    std::uint64_t refresh_count = 0;
+    double generation_ms_total = 0.0;
+    bool stable = true;
+    std::string shock = "none";
+    std::uint32_t shock_chunk = 0;
+    double shock_multiplier = 1.0;
+    bool shock_observed = false;
+    std::uint32_t shock_tick = 0;
+    metroplex::transport::MobilityMetrics shock_metrics{};
+};
+
+MobilityBenchmarkResult run_mobility_benchmark(
+    std::uint64_t population,
+    std::uint32_t chunk_count,
+    std::uint32_t ticks,
+    std::uint64_t seed,
+    std::size_t threads,
+    metroplex::transport::MobilityConfig mobility_config,
+    std::uint32_t hot_count,
+    std::uint32_t warm_count,
+    metroplex::transport::MobilityShock mobility_shock,
+    metroplex::economy::EconomyShock economy_shock,
+    std::string shock_name) {
+    if (population > 100'000'000ULL) throw std::runtime_error("population is capped at 100,000,000 for a safe local run");
+    if (chunk_count == 0 || ticks == 0) throw std::invalid_argument("mobility requires positive chunks and ticks");
+    if (mobility_shock.chunk_index >= chunk_count || economy_shock.chunk_index >= chunk_count) throw std::invalid_argument("shock chunk is outside the world");
+
+    metroplex::world::ChunkWorld world({population, chunk_count, seed});
+    const auto bounded_hot = std::min(hot_count, chunk_count);
+    const auto bounded_warm = std::min(warm_count, chunk_count - bounded_hot);
+    for (std::uint32_t index = 0; index < bounded_hot; ++index) world.set_state(world.chunks()[index].coord(), metroplex::world::ChunkState::Hot);
+    for (std::uint32_t index = bounded_hot; index < bounded_hot + bounded_warm; ++index) world.set_state(world.chunks()[index].coord(), metroplex::world::ChunkState::Warm);
+
+    metroplex::economy::EconomyConfig economy_config{};
+    metroplex::economy::AggregateEconomy economy(world, economy_config);
+    metroplex::transport::AggregateMobilityDemand mobility(mobility_config);
+    MobilityBenchmarkResult result{};
+    result.population = population;
+    result.chunks = chunk_count;
+    result.ticks = ticks;
+    result.seed = seed;
+    result.threads = threads;
+    result.config = mobility.config();
+    result.shock = std::move(shock_name);
+    result.shock_chunk = mobility_shock.chunk_index;
+    result.shock_multiplier = mobility_shock.multiplier != 1.0 ? mobility_shock.multiplier : economy_shock.multiplier;
+
+    for (std::uint32_t tick = 0; tick < ticks; ++tick) {
+        const auto economy_metrics = economy.tick(tick, metroplex::economy::EconomyMode::Lod, economy_shock);
+        result.stable = result.stable && economy_metrics.stable;
+        if (mobility.generate(world, economy, tick, mobility_shock)) {
+            ++result.refresh_count;
+            result.generation_ms_total += mobility.metrics().generation_ms;
+            const bool shock_active = result.shock != "none" && tick >= mobility_shock.first_tick && tick <= mobility_shock.last_tick;
+            if (shock_active) {
+                if (!result.shock_observed) {
+                    result.shock_observed = true;
+                    result.shock_tick = tick;
+                    result.shock_metrics = mobility.metrics();
+                }
+            }
+        }
+        result.stable = result.stable && mobility.validate_invariants();
+    }
+    result.metrics = mobility.metrics();
+    result.metrics.generation_ms_per_tick = result.generation_ms_total / static_cast<double>(ticks);
+    result.stable = result.stable && economy.validate_invariants();
+    return result;
+}
+
+void print_mobility_result(const MobilityBenchmarkResult& result, bool json) {
+    const auto& metrics = result.metrics;
+    const auto number = [](double value) { return std::format("{:.6f}", value); };
+    const auto total_memory = metrics.passenger_memory_bytes + metrics.freight_memory_bytes + metrics.candidate_index_memory_bytes;
+    if (json) {
+        std::cout << "{\"workload\":\"mobility\",\"population\":" << result.population
+                  << ",\"chunks\":" << result.chunks << ",\"ticks\":" << result.ticks << ",\"seed\":" << result.seed
+                  << ",\"threads\":" << result.threads << ",\"flow_interval_ticks\":" << result.config.flow_interval_ticks
+                  << ",\"refresh_period\":" << result.config.refresh_period << ",\"candidate_radius\":" << result.config.candidate_radius
+                  << ",\"top_k_destinations\":" << result.config.top_k_destinations << ",\"major_center_count\":" << result.config.major_center_count
+                  << ",\"local_assignment_ratio\":" << number(result.config.local_assignment_ratio)
+                  << ",\"population_total\":" << metrics.population << ",\"employed_population\":" << number(metrics.employed_population)
+                  << ",\"job_capacity\":" << number(metrics.job_capacity) << ",\"local_workers\":" << number(metrics.local_worker_volume)
+                  << ",\"cross_chunk_commuters\":" << number(metrics.cross_chunk_commuters) << ",\"commuter_volume\":" << number(metrics.commuter_volume)
+                  << ",\"unmatched_workers\":" << number(metrics.unmatched_workers) << ",\"unfilled_jobs\":" << number(metrics.unfilled_jobs)
+                  << ",\"passenger_conservation_residual\":" << number(metrics.passenger_conservation_residual)
+                  << ",\"destination_capacity_residual\":" << number(metrics.destination_capacity_residual)
+                  << ",\"passenger_od_pairs\":" << metrics.passenger_od_pairs << ",\"mean_distance\":" << number(metrics.mean_commute_distance)
+                  << ",\"p90_distance\":" << number(metrics.p90_commute_distance) << ",\"maximum_distance\":" << number(metrics.maximum_commute_distance)
+                  << ",\"candidate_pairs_evaluated\":" << metrics.candidate_pairs_evaluated
+                  << ",\"candidate_pairs_per_origin\":" << number(result.chunks == 0 ? 0.0 : static_cast<double>(metrics.candidate_pairs_evaluated) / static_cast<double>(result.chunks))
+                  << ",\"dropped_passenger_quantity\":" << number(metrics.dropped_passenger_quantity)
+                  << ",\"economic_trade_volume\":" << number(metrics.economic_trade_volume) << ",\"freight_volume\":" << number(metrics.freight_volume)
+                  << ",\"freight_od_pairs\":" << metrics.freight_od_pairs << ",\"freight_unmatched\":" << number(metrics.freight_unmatched)
+                  << ",\"freight_conservation_residual\":" << number(metrics.freight_conservation_residual)
+                  << ",\"mean_freight_distance\":" << number(metrics.mean_freight_distance) << ",\"largest_freight_flow\":" << number(metrics.largest_freight_flow)
+                  << ",\"freight_matching_pairs_evaluated\":" << metrics.freight_matching_pairs_evaluated
+                  << ",\"dropped_freight_quantity\":" << number(metrics.dropped_freight_quantity)
+                  << ",\"generation_ms\":" << number(metrics.generation_ms) << ",\"generation_ms_per_tick\":" << number(metrics.generation_ms_per_tick)
+                  << ",\"refresh_count\":" << result.refresh_count << ",\"memory_bytes\":" << total_memory
+                  << ",\"passenger_memory_bytes\":" << metrics.passenger_memory_bytes << ",\"freight_memory_bytes\":" << metrics.freight_memory_bytes
+                  << ",\"candidate_index_memory_bytes\":" << metrics.candidate_index_memory_bytes
+                  << ",\"bytes_per_passenger_pair\":" << sizeof(metroplex::transport::PassengerODFlow)
+                  << ",\"bytes_per_freight_pair\":" << sizeof(metroplex::transport::FreightODFlow)
+                  << ",\"state_hash\":\"" << std::format("{:016x}", metrics.state_hash) << "\",\"stable\":" << (result.stable ? "true" : "false")
+                  << ",\"shock\":{\"kind\":\"" << result.shock << "\",\"chunk\":" << result.shock_chunk << ",\"multiplier\":" << number(result.shock_multiplier)
+                  << ",\"observed\":" << (result.shock_observed ? "true" : "false")
+                  << ",\"tick\":" << result.shock_tick
+                  << ",\"employed_population\":" << number(result.shock_metrics.employed_population)
+                  << ",\"job_capacity\":" << number(result.shock_metrics.job_capacity)
+                  << ",\"commuter_volume\":" << number(result.shock_metrics.commuter_volume)
+                  << ",\"freight_volume\":" << number(result.shock_metrics.freight_volume)
+                  << ",\"state_hash\":\"" << std::format("{:016x}", result.shock_metrics.state_hash) << "\"}}\n";
+        return;
+    }
+    std::cout << "workload: mobility\npopulation: " << result.population << " chunks: " << result.chunks << " ticks: " << result.ticks << '\n'
+              << "workers/jobs: " << metrics.employed_population << '/' << metrics.job_capacity << " local/cross: " << metrics.local_worker_volume << '/' << metrics.cross_chunk_commuters << '\n'
+              << "passenger OD pairs: " << metrics.passenger_od_pairs << " commuters: " << metrics.commuter_volume << " unmatched: " << metrics.unmatched_workers << '\n'
+              << "distance mean/p90/max: " << metrics.mean_commute_distance << '/' << metrics.p90_commute_distance << '/' << metrics.maximum_commute_distance << '\n'
+              << "freight trade/OD volume: " << metrics.economic_trade_volume << '/' << metrics.freight_volume << " pairs: " << metrics.freight_od_pairs << '\n'
+              << "candidate pairs: " << metrics.candidate_pairs_evaluated << " generation ms/refresh: " << metrics.generation_ms << "\n"
+              << "memory bytes: " << total_memory << " state hash: " << std::format("{:016x}", metrics.state_hash) << '\n'
+              << "stable: " << (result.stable ? "yes" : "no") << '\n';
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
     if (argc < 3) {
-        std::cout << "Usage: metroplex_benchmark <population|buildings|roads|chunks|economy|chunk_lookup|population_fidelity> <count> [--json] [--threads N]\n"
+        std::cout << "Usage: metroplex_benchmark <population|buildings|roads|chunks|economy|mobility|chunk_lookup|population_fidelity> <count> [--json] [--threads N]\n"
                      "       metroplex_benchmark chunks 1024 --population 10000000 [--ticks N] [--hot N] [--warm N]\n"
                      "       metroplex_benchmark economy 10000000 --chunks 4096 --ticks 10000 --warm-period 4 --cold-period 16 [--warm-substeps N --cold-substeps N] [--supply-shock|--demand-shock]\n"
+                     "       metroplex_benchmark mobility 10000000 --chunks 4096 --ticks 1000 --refresh-period 8 --top-k 8 [--local-assignment-ratio 0.70] [--employment-shock|--population-shock|--trade-shock]\n"
                      "       metroplex_benchmark population_fidelity 10000000 --chunks 4096 --ticks 10000 --warm-period 4 --cold-period 16 [--disable-migration|--disable-employment|--disable-income]\n";
         return 2;
     }
@@ -984,6 +1119,12 @@ int main(int argc, char** argv) {
         std::uint32_t cold_period = 16;
         std::uint32_t warm_substeps = 1;
         std::uint32_t cold_substeps = 1;
+        std::uint32_t refresh_period = 1;
+        std::uint32_t candidate_radius = 4;
+        std::uint32_t top_k_destinations = 8;
+        std::uint32_t major_center_count = 16;
+        bool include_major_centers = true;
+        double local_assignment_ratio = 0.70;
         bool enable_trade = true;
         bool enable_price_feedback = true;
         bool enable_inventory_feedback = true;
@@ -993,6 +1134,9 @@ int main(int argc, char** argv) {
         bool enable_income = true;
         bool supply_shock = false;
         bool demand_shock = false;
+        bool employment_shock = false;
+        bool population_shock = false;
+        bool trade_shock = false;
         std::uint32_t shock_chunk = 0;
         std::uint32_t shock_start = 0;
         std::uint32_t shock_end = 0;
@@ -1012,6 +1156,12 @@ int main(int argc, char** argv) {
             else if (std::string(argv[i]) == "--cold-period" && i + 1 < argc) cold_period = std::stoul(argv[++i]);
             else if (std::string(argv[i]) == "--warm-substeps" && i + 1 < argc) warm_substeps = std::stoul(argv[++i]);
             else if (std::string(argv[i]) == "--cold-substeps" && i + 1 < argc) cold_substeps = std::stoul(argv[++i]);
+            else if (std::string(argv[i]) == "--refresh-period" && i + 1 < argc) refresh_period = std::stoul(argv[++i]);
+            else if (std::string(argv[i]) == "--candidate-radius" && i + 1 < argc) candidate_radius = std::stoul(argv[++i]);
+            else if (std::string(argv[i]) == "--top-k" && i + 1 < argc) top_k_destinations = std::stoul(argv[++i]);
+            else if (std::string(argv[i]) == "--major-centers" && i + 1 < argc) major_center_count = std::stoul(argv[++i]);
+            else if (std::string(argv[i]) == "--disable-major-centers") include_major_centers = false;
+            else if (std::string(argv[i]) == "--local-assignment-ratio" && i + 1 < argc) local_assignment_ratio = std::stod(argv[++i]);
             else if (std::string(argv[i]) == "--disable-trade") enable_trade = false;
             else if (std::string(argv[i]) == "--disable-price-feedback") enable_price_feedback = false;
             else if (std::string(argv[i]) == "--disable-inventory-feedback") enable_inventory_feedback = false;
@@ -1021,6 +1171,9 @@ int main(int argc, char** argv) {
             else if (std::string(argv[i]) == "--disable-income") enable_income = false;
             else if (std::string(argv[i]) == "--supply-shock") { supply_shock = true; shock_multiplier = 0.35; }
             else if (std::string(argv[i]) == "--demand-shock") { demand_shock = true; shock_multiplier = 1.80; }
+            else if (std::string(argv[i]) == "--employment-shock") { employment_shock = true; shock_multiplier = 0.35; }
+            else if (std::string(argv[i]) == "--population-shock") { population_shock = true; shock_multiplier = 1.80; }
+            else if (std::string(argv[i]) == "--trade-shock") { trade_shock = true; shock_multiplier = 0.35; }
             else if (std::string(argv[i]) == "--shock-chunk" && i + 1 < argc) shock_chunk = std::stoul(argv[++i]);
             else if (std::string(argv[i]) == "--shock-start" && i + 1 < argc) shock_start = std::stoul(argv[++i]);
             else if (std::string(argv[i]) == "--shock-end" && i + 1 < argc) shock_end = std::stoul(argv[++i]);
@@ -1028,7 +1181,7 @@ int main(int argc, char** argv) {
             else throw std::runtime_error(std::string("unknown option: ") + argv[i]);
         }
         const std::string workload = argv[1];
-        if (workload != "population" && workload != "buildings" && workload != "roads" && workload != "chunks" && workload != "economy" && workload != "chunk_lookup" && workload != "population_fidelity") throw std::runtime_error("unknown workload");
+        if (workload != "population" && workload != "buildings" && workload != "roads" && workload != "chunks" && workload != "economy" && workload != "mobility" && workload != "chunk_lookup" && workload != "population_fidelity") throw std::runtime_error("unknown workload");
         if (workload == "chunk_lookup") {
             if (count > std::numeric_limits<std::uint32_t>::max()) throw std::runtime_error("chunk count exceeds uint32 range");
             run_chunk_lookup_benchmark(static_cast<std::uint32_t>(count), json);
@@ -1050,6 +1203,41 @@ int main(int argc, char** argv) {
             print_economy_result_detailed(run_economy_benchmark(economy_population, fidelity_chunks, ticks, seed, threads, warm_period, cold_period,
                 warm_substeps, cold_substeps, enable_trade, enable_price_feedback, enable_inventory_feedback, enable_production_response,
                 fidelity_chunks <= 1024U ? 1U : 9U, fidelity_chunks <= 1024U ? 8U : 40U, shock), json);
+        } else if (workload == "mobility") {
+            if ((employment_shock ? 1 : 0) + (population_shock ? 1 : 0) + (trade_shock ? 1 : 0) > 1) throw std::runtime_error("mobility accepts only one shock kind");
+            metroplex::transport::MobilityConfig mobility_config{};
+            mobility_config.refresh_period = refresh_period;
+            mobility_config.candidate_radius = candidate_radius;
+            mobility_config.top_k_destinations = top_k_destinations;
+            mobility_config.major_center_count = major_center_count;
+            mobility_config.include_major_centers = include_major_centers;
+            mobility_config.local_assignment_ratio = local_assignment_ratio;
+            const auto effective_shock_end = shock_end == 0 ? std::max<std::uint32_t>(shock_start, ticks / 2) : shock_end;
+            metroplex::transport::MobilityShock mobility_shock{};
+            metroplex::economy::EconomyShock economy_shock{};
+            std::string mobility_shock_name = "none";
+            if (employment_shock) {
+                mobility_shock.kind = metroplex::transport::MobilityShockKind::Employment;
+                mobility_shock_name = "employment";
+            } else if (population_shock) {
+                mobility_shock.kind = metroplex::transport::MobilityShockKind::Population;
+                mobility_shock_name = "population";
+            } else if (trade_shock) {
+                economy_shock.kind = metroplex::economy::ShockKind::Supply;
+                economy_shock.sector = metroplex::economy::Sector::Food;
+                mobility_shock_name = "trade";
+            }
+            mobility_shock.chunk_index = shock_chunk;
+            mobility_shock.first_tick = shock_start;
+            mobility_shock.last_tick = effective_shock_end;
+            mobility_shock.multiplier = shock_multiplier;
+            economy_shock.chunk_index = shock_chunk;
+            economy_shock.first_tick = shock_start;
+            economy_shock.last_tick = effective_shock_end;
+            economy_shock.multiplier = shock_multiplier;
+            const auto mobility_population = population_override ? population : count;
+            print_mobility_result(run_mobility_benchmark(mobility_population, fidelity_chunks, ticks, seed, threads, mobility_config,
+                fidelity_chunks <= 1024U ? 1U : 9U, fidelity_chunks <= 1024U ? 8U : 40U, mobility_shock, economy_shock, mobility_shock_name), json);
         } else {
             print_result(run_simple_benchmark(workload, count, threads), json);
         }

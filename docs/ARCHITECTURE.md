@@ -17,4 +17,11 @@ Game / simulation / tools
 
 `engine/platform/windows` owns Win32 types. `engine/graphics/dx12` owns DirectX 12 types. World, economy, transport, and simulation code must not include Windows or DX12 headers. A future backend can implement the RHI without changing those systems.
 
+The aggregate simulation pipeline is intentionally one-way: population chunk
+aggregates provide residents, the economy provides jobs and current trade, and
+the transport demand layer emits sparse passenger/freight OD flows. Transport
+demand is not a second population or trade ledger; route assignment, vehicles,
+and congestion are future consumers of that flow state. See
+[docs/TRANSPORT.md](TRANSPORT.md).
+
 The initial architecture favors contiguous data, batches, chunk boundaries, simulation LOD, and measurement. New abstractions should earn their place through a concrete use case.
