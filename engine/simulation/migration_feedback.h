@@ -43,6 +43,7 @@ struct MigrationTickMetrics {
     std::uint64_t flows_generated = 0;
     std::uint64_t desired_population = 0;
     std::uint64_t realized_population = 0;
+    std::uint64_t housing_blocked_population = 0;
     std::uint64_t outbound_population = 0;
     std::uint64_t inbound_population = 0;
     std::uint64_t bidirectional_churn = 0;
@@ -57,6 +58,9 @@ public:
     [[nodiscard]] const MigrationAttractivenessConfig& config() const noexcept { return config_; }
     [[nodiscard]] std::span<const MigrationChunkState> states() const noexcept { return states_; }
     [[nodiscard]] std::span<const world::PopulationMigrationFlow> last_flows() const noexcept { return last_flows_; }
+    [[nodiscard]] std::span<const std::uint64_t> last_destination_desired() const noexcept { return last_destination_desired_; }
+    [[nodiscard]] std::span<const std::uint64_t> last_destination_realized() const noexcept { return last_destination_realized_; }
+    [[nodiscard]] std::span<const std::uint64_t> last_destination_housing_blocked() const noexcept { return last_destination_housing_blocked_; }
     [[nodiscard]] const MigrationTickMetrics& last_metrics() const noexcept { return last_metrics_; }
     [[nodiscard]] std::uint64_t state_hash() const noexcept;
 
@@ -64,6 +68,12 @@ public:
         std::uint64_t tick,
         world::ChunkWorld& world,
         const economy::AggregateEconomy& economy);
+
+    MigrationTickMetrics tick(
+        std::uint64_t tick,
+        world::ChunkWorld& world,
+        const economy::AggregateEconomy& economy,
+        std::span<const std::uint64_t> housing_capacity_people);
 
 private:
     [[nodiscard]] double score_chunk(
@@ -75,6 +85,9 @@ private:
     MigrationAttractivenessConfig config_{};
     std::vector<MigrationChunkState> states_;
     std::vector<world::PopulationMigrationFlow> last_flows_;
+    std::vector<std::uint64_t> last_destination_desired_;
+    std::vector<std::uint64_t> last_destination_realized_;
+    std::vector<std::uint64_t> last_destination_housing_blocked_;
     MigrationTickMetrics last_metrics_{};
 };
 

@@ -36,7 +36,8 @@ struct Candidate {
 MigrationAttractivenessSystem::MigrationAttractivenessSystem(
     std::size_t chunk_count,
     MigrationAttractivenessConfig config)
-    : config_(config), states_(chunk_count) {
+    : config_(config), states_(chunk_count), last_destination_desired_(chunk_count),
+      last_destination_realized_(chunk_count), last_destination_housing_blocked_(chunk_count) {
     config_.update_period = std::max(1U, config_.update_period);
     config_.candidate_radius = std::clamp(config_.candidate_radius, 1U, 64U);
     config_.maximum_destinations = std::clamp(config_.maximum_destinations, 1U, 64U);
@@ -92,12 +93,25 @@ MigrationTickMetrics MigrationAttractivenessSystem::tick(
     std::uint64_t tick_value,
     world::ChunkWorld& world,
     const economy::AggregateEconomy& economy) {
+    return tick(tick_value, world, economy, {});
+}
+
+MigrationTickMetrics MigrationAttractivenessSystem::tick(
+    std::uint64_t tick_value,
+    world::ChunkWorld& world,
+    const economy::AggregateEconomy& economy,
+    std::span<const std::uint64_t> housing_capacity_people) {
     last_metrics_ = {};
     last_flows_.clear();
+    std::fill(last_destination_desired_.begin(), last_destination_desired_.end(), 0);
+    std::fill(last_destination_realized_.begin(), last_destination_realized_.end(), 0);
+    std::fill(last_destination_housing_blocked_.begin(), last_destination_housing_blocked_.end(), 0);
     if (!config_.enabled || tick_value % config_.update_period != 0 || states_.size() != world.chunks().size() ||
-        economy.chunks().size() != world.chunks().size()) {
+        economy.chunks().size() != world.chunks().size() ||
+        (!housing_capacity_people.empty() && housing_capacity_people.size() != world.chunks().size())) {
         return last_metrics_;
     }
+    const bool housing_constraint_active = !housing_capacity_people.empty();
 
     const auto generation_start = std::chrono::steady_clock::now();
     double income_total = 0.0;
@@ -134,10 +148,14 @@ MigrationTickMetrics MigrationAttractivenessSystem::tick(
     for (std::size_t index = 0; index < world.chunks().size(); ++index) {
         outbound_remaining[index] = bounded_population(
             static_cast<double>(world.chunks()[index].aggregate().population), config_.maximum_outbound_fraction);
-        const auto& aggregate = world.chunks()[index].aggregate();
-        const auto capacity = bounded_population(static_cast<double>(aggregate.population), config_.maximum_inbound_fraction) +
-            bounded_population(static_cast<double>(aggregate.working_age_population), config_.working_capacity_fraction);
-        inbound_remaining[index] = std::max<std::uint64_t>(1ULL, capacity);
+        if (housing_constraint_active) {
+            inbound_remaining[index] = housing_capacity_people[index];
+        } else {
+            const auto& aggregate = world.chunks()[index].aggregate();
+            const auto capacity = bounded_population(static_cast<double>(aggregate.population), config_.maximum_inbound_fraction) +
+                bounded_population(static_cast<double>(aggregate.working_age_population), config_.working_capacity_fraction);
+            inbound_remaining[index] = std::max<std::uint64_t>(1ULL, capacity);
+        }
     }
 
     std::uint64_t candidate_pairs = 0;
@@ -172,7 +190,7 @@ MigrationTickMetrics MigrationAttractivenessSystem::tick(
         }), candidates.end());
         for (auto& candidate : candidates) {
             const auto score_delta = states_[candidate.index].smoothed_attractiveness - states_[origin].smoothed_attractiveness;
-            if (score_delta <= config_.migration_threshold || inbound_remaining[candidate.index] == 0) continue;
+            if (score_delta <= config_.migration_threshold || (!housing_constraint_active && inbound_remaining[candidate.index] == 0)) continue;
             candidate.utility = (score_delta - config_.migration_threshold) *
                 std::exp(-config_.distance_decay * static_cast<double>(candidate.distance));
         }
@@ -187,12 +205,19 @@ MigrationTickMetrics MigrationAttractivenessSystem::tick(
             const auto origin_population = static_cast<double>(world.chunks()[origin].aggregate().population);
             const auto desired = bounded_population(origin_population,
                 config_.maximum_outbound_fraction * std::min(1.0, candidate.utility));
-            const auto amount = std::min(desired, std::min(outbound_remaining[origin], inbound_remaining[candidate.index]));
+            const auto rate_limited = std::min(desired, outbound_remaining[origin]);
+            const auto amount = std::min(rate_limited, inbound_remaining[candidate.index]);
+            last_metrics_.desired_population += rate_limited;
+            last_destination_desired_[candidate.index] += rate_limited;
+            if (housing_constraint_active) {
+                const auto blocked = rate_limited - amount;
+                last_metrics_.housing_blocked_population += blocked;
+                last_destination_housing_blocked_[candidate.index] += blocked;
+            }
             if (amount == 0) continue;
             last_flows_.push_back({static_cast<std::uint32_t>(origin), static_cast<std::uint32_t>(candidate.index), amount});
             outbound_remaining[origin] -= amount;
             inbound_remaining[candidate.index] -= amount;
-            last_metrics_.desired_population += amount;
             ++accepted;
         }
     }
@@ -206,6 +231,7 @@ MigrationTickMetrics MigrationAttractivenessSystem::tick(
     for (const auto& flow : last_flows_) {
         last_metrics_.outbound_population += flow.population;
         last_metrics_.inbound_population += flow.population;
+        last_destination_realized_[flow.destination_index] += flow.population;
     }
 
     const auto application_start = std::chrono::steady_clock::now();

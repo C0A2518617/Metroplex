@@ -6,6 +6,7 @@
 #include "engine/math/vector2.h"
 #include "engine/simulation/population_lod.h"
 #include "engine/simulation/migration_feedback.h"
+#include "engine/land_use/residential_housing.h"
 #include "engine/simulation/simulation_utils.h"
 #include "engine/transport/mobility_demand.h"
 #include "engine/transport/congestion_assignment.h"
@@ -1840,6 +1841,120 @@ void migration_feedback_tests() {
     }
 }
 
+void residential_housing_tests() {
+    using namespace metroplex;
+    using land_use::DensityClass;
+    using land_use::ResidentialHousingConfig;
+    using land_use::ResidentialHousingSystem;
+    using simulation::MigrationAttractivenessConfig;
+    using simulation::MigrationAttractivenessSystem;
+
+    ResidentialHousingConfig housing_config{};
+    housing_config.update_period = 1;
+    housing_config.base_capacity_per_chunk = 32;
+    housing_config.development_pressure_smoothing = 1.0;
+    housing_config.development_threshold = 0.25;
+    housing_config.maximum_development_units_per_update = 64;
+
+    world::ChunkWorld world({4'000, 4, 0xB0U});
+    economy::AggregateEconomy economy(world);
+    economy.tick(0, economy::EconomyMode::AllHotReference);
+    ResidentialHousingSystem housing(world, housing_config);
+    CHECK(housing.chunks().size() == world.chunks().size());
+    CHECK(housing.validate_invariants());
+    for (std::size_t index = 0; index < housing.chunks().size(); ++index) {
+        CHECK(housing.chunks()[index].occupied_units == world.chunks()[index].aggregate().households);
+        CHECK(housing.chunks()[index].vacant_units + housing.chunks()[index].occupied_units == housing.chunks()[index].residential_capacity);
+    }
+    CHECK(housing.set_density_class(0, DensityClass::High));
+    CHECK(housing.chunks()[0].max_developable_capacity >= housing.chunks()[0].residential_capacity);
+    CHECK(!housing.set_residential_capacity(99, 1));
+
+    MigrationAttractivenessConfig migration_config{};
+    migration_config.enabled = true;
+    migration_config.update_period = 1;
+    migration_config.global_candidates = 0;
+    migration_config.candidate_radius = 3;
+    migration_config.maximum_destinations = 2;
+    migration_config.employment_weight = 0.0;
+    migration_config.income_weight = 0.0;
+    migration_config.infrastructure_weight = 1.0;
+    migration_config.recovery_rate = 1.0;
+    migration_config.degradation_rate = 1.0;
+    migration_config.hysteresis_threshold = 0.0;
+    migration_config.migration_threshold = 0.05;
+    migration_config.maximum_outbound_fraction = 0.25;
+    migration_config.maximum_inbound_fraction = 0.50;
+    migration_config.working_capacity_fraction = 0.50;
+    for (auto& chunk : economy.chunks()) chunk.infrastructure_condition = 0.0;
+    economy.chunks()[3].infrastructure_condition = 1.0;
+    const auto occupied_before = housing.chunks()[3].occupied_units;
+    CHECK(housing.set_residential_capacity(3, occupied_before));
+    const auto constrained_update = housing.update(0, economy, {});
+    CHECK(constrained_update.updated);
+    MigrationAttractivenessSystem migration(world.chunks().size(), migration_config);
+    const auto migration_metrics = migration.tick(0, world, economy, housing.receiving_capacity_people());
+    CHECK(migration_metrics.population_conserved);
+    CHECK(migration_metrics.housing_blocked_population > 0);
+    CHECK(migration.last_destination_housing_blocked()[3] > 0);
+    housing.update(1, economy, migration.states(), migration.last_destination_desired(), migration.last_destination_housing_blocked());
+    const auto capacity_before_development = housing.chunks()[3].residential_capacity;
+    housing.update(2, economy, migration.states(), migration.last_destination_desired(), migration.last_destination_housing_blocked());
+    CHECK(housing.chunks()[3].residential_capacity >= capacity_before_development);
+    CHECK(housing.chunks()[3].residential_capacity <= housing.chunks()[3].max_developable_capacity);
+    CHECK(housing.validate_invariants());
+
+    const auto capacity_after_development = housing.chunks()[3].residential_capacity;
+    CHECK(world.set_chunk_population(world.chunks()[3].coord(), world.chunks()[3].aggregate().population / 2));
+    housing.sync_after_migration();
+    CHECK(housing.chunks()[3].residential_capacity == capacity_after_development);
+    CHECK(housing.chunks()[3].vacant_units > 0);
+    CHECK(housing.receiving_capacity_people()[3] > 0);
+    const auto color = housing.debug_color(3);
+    CHECK(color.red >= 0.0 && color.red <= 1.0);
+    CHECK(color.green >= 0.0 && color.green <= 1.0);
+    CHECK(color.blue >= 0.0 && color.blue <= 1.0);
+
+    world::ChunkWorld empty_world({0, 1, 0xE0U});
+    economy::AggregateEconomy empty_economy(empty_world);
+    ResidentialHousingSystem empty_housing(empty_world, housing_config);
+    CHECK(empty_housing.set_residential_capacity(0, 0));
+    empty_economy.tick(0, economy::EconomyMode::AllHotReference);
+    empty_housing.update(0, empty_economy);
+    CHECK(empty_housing.chunks()[0].residential_capacity == 0);
+    CHECK(empty_housing.chunks()[0].occupied_units == 0);
+    CHECK(empty_housing.chunks()[0].vacant_units == 0);
+    CHECK(empty_housing.receiving_capacity_people()[0] == 0);
+    CHECK(empty_housing.validate_invariants());
+
+    world::ChunkWorld deterministic_world({4'000, 4, 0xA11CE});
+    world::ChunkWorld deterministic_world_copy({4'000, 4, 0xA11CE});
+    economy::AggregateEconomy deterministic_economy(deterministic_world);
+    economy::AggregateEconomy deterministic_economy_copy(deterministic_world_copy);
+    ResidentialHousingSystem deterministic_housing(deterministic_world, housing_config);
+    ResidentialHousingSystem deterministic_housing_copy(deterministic_world_copy, housing_config);
+    for (std::uint64_t tick = 0; tick < 256; ++tick) {
+        deterministic_economy.tick(tick, economy::EconomyMode::Lod);
+        deterministic_economy_copy.tick(tick, economy::EconomyMode::Lod);
+        deterministic_housing.update(tick, deterministic_economy);
+        deterministic_housing_copy.update(tick, deterministic_economy_copy);
+        CHECK(deterministic_housing.validate_invariants());
+        CHECK(deterministic_housing_copy.validate_invariants());
+    }
+    CHECK(deterministic_housing.state_hash() == deterministic_housing_copy.state_hash());
+
+    for (const auto source_state : {world::ChunkState::Hot, world::ChunkState::Warm, world::ChunkState::Cold}) {
+        world::ChunkWorld lod_world({3'000, 3, 0xC055U});
+        CHECK(lod_world.set_state(lod_world.chunks()[0].coord(), source_state));
+        economy::AggregateEconomy lod_economy(lod_world);
+        ResidentialHousingSystem lod_housing(lod_world, housing_config);
+        lod_economy.tick(0, economy::EconomyMode::Lod);
+        lod_housing.update(0, lod_economy);
+        CHECK(lod_housing.validate_invariants());
+        CHECK(lod_housing.chunks()[0].occupied_units == lod_world.chunks()[0].aggregate().households);
+    }
+}
+
 int main() {
     math_tests();
     utility_tests();
@@ -1863,6 +1978,7 @@ int main() {
     power_utility_tests();
     infrastructure_feedback_tests();
     migration_feedback_tests();
+    residential_housing_tests();
     if (failures == 0) std::cout << "metroplex_tests: all checks passed\n";
     else std::cout << "metroplex_tests: " << failures << " failure(s)\n";
     return failures == 0 ? 0 : 1;
