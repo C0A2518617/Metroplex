@@ -86,7 +86,7 @@ metroplex_benchmark road_network 0 --fixture irregular --json
 metroplex_benchmark road_network 0 --fixture bridge --json
 ```
 
-The JSON reports source and compiled node/edge counts, compile time, source,
+The JSON reports source and compiled node/edge counts, compile time split into validation/input traversal, allocation, deterministic sorting, node mapping, directed-edge generation, and adjacency construction, source,
 spatial-index, routing-relevant, and CSR memory estimates, version counters,
 deterministic state hashes, and a simple spatial bucket hit count.
 
@@ -132,13 +132,19 @@ only matching profile, directionality, grade, capacity, and free-flow cost.
 Profile, capacity, and directionality can still be changed after a split.
 
 Intersection candidates come from the bucketed spatial index instead of a
-whole-network scan. The prototype rebuilds the complete compact CSR graph after
-a committed edit. This keeps stable source identity separate from routing IDs
+whole-network scan. Segment insertion and removal update only crossed buckets;
+small edits do not rebuild the complete spatial index. Metrics report buckets
+touched, entries inserted/removed, and index time. Long and curved roads remain
+proportional to bucket coverage and candidate volume. The prototype rebuilds the
+complete compact CSR graph once after a completed source transaction, not after
+each split. This keeps stable source identity separate from routing IDs
 and preserves aggregate assignment and congestion compatibility.
 
 The `road_edit` benchmark accepts 1K, 10K, and 100K input segments and reports
-candidate/intersection counts, successful/failed mutations, geometry,
-candidate-query, intersection, mutation, CSR-rebuild, and total timings plus
+candidate/intersection counts, successful/failed mutations, geometry, source
+copy, validation, stable-ID bookkeeping, candidate-query, intersection,
+mutation, local spatial-index work, render update, traffic invalidation, dirty
+scheduling, CSR-rebuild, and total timings plus
 source and CSR hashes:
 
 ```text
@@ -148,6 +154,14 @@ metroplex_benchmark road_edit 100000 --pattern intersection-heavy --operations 1
 metroplex_benchmark road_edit 100000 --pattern long --operations 1 --json
 metroplex_benchmark road_edit 100000 --pattern curve --operations 1 --json
 ```
+
+Measured Release compilation on the development machine (2026-08-11) was
+0.73 ms at 1K segments, 7.20 ms at 10K, and 92.06 ms at 100K. At 100K,
+validation/input traversal (38.54 ms) and directed-edge generation (33.99 ms)
+dominated; sorting was 5.11 ms, mapping 11.61 ms, allocation 1.21 ms, and
+adjacency construction 1.60 ms. Full CSR is retained for simplicity, but it is
+not yet within the 16 ms interactive target at 100K. Incremental CSR mutation
+was therefore not introduced without a simpler transaction/copy optimization first.
 
 ## Flow lifecycle
 
@@ -404,7 +418,7 @@ Win32 input -> RoadPlacementTool -> road editing kernel -> RoadNetworkSource
 RoadNetworkSource + segment traffic statistics -> RoadRenderCache -> DX12
 ```
 
-The first click records a start point, mouse movement changes only preview geometry, and the second click submits one `RoadPlacementRequest`. Straight and basic cubic-curve modes share the editing kernel's snapping and intersection rules. Profile, one-way, and grade are request attributes. The preview does not compile CSR, route demand, or run congestion. A successful commit rebuilds the CSR immediately; aggregate assignment is scheduled independently a few frames later so it is not part of the input mutation path. Selection and removal use source spatial buckets and stable segment IDs.
+The first click records a start point, mouse movement changes only preview geometry, and the second click submits one `RoadPlacementRequest`. Straight and basic cubic-curve modes share the editing kernel's snapping and intersection rules. Profile, one-way, and grade are request attributes. The preview does not compile CSR, route demand, or run congestion. A successful commit completes one source transaction, updates render pages, rebuilds CSR once, and marks transport dirty. Aggregate assignment is scheduled independently a few frames later and is reported separately from interactive latency. During that stale interval, render statistics remain keyed by stable `RoadSegmentId`: unchanged roads retain their last display value, while changed/new roads are invalidated to the neutral class. No stale compact `RoadEdgeId` is mapped into the rebuilt graph. Selection and removal use source spatial buckets and stable segment IDs.
 
 The executable controls are: click-click to place, `1`/`2`/`3` for local/arterial/high-capacity profile, `O` for one-way, `G` for grade separation, `C` for curve mode, `F` to select under the cursor, `Delete` to remove the selected segment, `WASD` to pan, and `Q`/`E` to zoom. Selected diagnostics are written to the log with ID, profile, direction, centerline length, capacity, passenger/freight flow, and V/C.
 

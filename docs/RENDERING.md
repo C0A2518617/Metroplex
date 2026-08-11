@@ -15,8 +15,8 @@ The old `RoadRenderCache` remains only as a benchmark reference. It rebuilt dirt
 Runtime rendering now uses `RoadRenderPageCache`:
 
 - A segment is assigned to a stable spatial page from its midpoint, while page bounds include the complete generated ribbon.
-- Each page owns its combined CPU mesh, segment vertex ranges, bounds, capacity accounting, and independent geometry and traffic revisions.
-- DX12 keeps one persistent vertex/index-buffer pair per page. Buffer capacity has 25% slack and is rounded to 4 KiB; reallocation occurs only when capacity is exceeded.
+- Each page owns its combined CPU mesh, segment vertex ranges, bounds, compact traffic values, capacity accounting, and independent geometry and traffic revisions.
+- DX12 keeps persistent static vertex/index buffers plus a dynamic `R8_UINT` traffic stream per page. Geometry capacity has 25% slack and is rounded to 4 KiB; reallocation occurs only when capacity is exceeded.
 - Only pages whose revision changed are uploaded. Empty pages remove their GPU allocation.
 - Camera center and scale are root constants. Vertices remain in world space, so pan and zoom do not rebuild or upload road geometry.
 - CPU frustum tests skip pages outside the orthographic camera. Visible pages produce one indexed draw each.
@@ -24,7 +24,9 @@ Runtime rendering now uses `RoadRenderPageCache`:
 
 Created, modified, and removed IDs dirty only their segment entries and the old/new containing pages. A geometry edit can therefore rebuild one or a few pages instead of concatenating all 100K segments. Selection recolors only the selected segment's range and increments that page's traffic revision.
 
-Traffic statistics follow `RoadSegmentId -> page vertex range`. They update colors without tessellating geometry or rebuilding indices. Color is currently interleaved in `RoadRenderVertex`, so a changed traffic value uploads the complete vertex portion of each affected page. A future split scalar/color stream would reduce this bandwidth.
+Traffic statistics follow `RoadSegmentId -> page vertex range`. Precise simulation V/C is quantized only for display into five `uint8` congestion classes; this exactly preserves the five colors previously selected on the CPU. The vertex shader maps the one-byte value to a color. Updates compare the previous class, modify only changed ranges, increment only affected traffic revisions, and upload only affected traffic buffers. Geometry positions, tessellation, and indices are untouched. Selection uses reserved value `255` in the same stream.
+
+After a topology rebuild and before delayed reassignment, unchanged stable IDs retain their last display class. Changed and newly created IDs are explicitly invalidated to class zero through `invalidate_traffic`; routing-edge IDs are never used as visualization keys.
 
 ## Timing and resource metrics
 
@@ -47,8 +49,11 @@ metroplex_benchmark road_mesh 100000 --pattern straight --operations 1 --json
 metroplex_benchmark road_mesh 100000 --pattern straight --operations 10 --json
 metroplex_benchmark road_mesh 100000 --pattern straight --operations 100 --json
 metroplex_benchmark road_mesh 100000 --pattern curve-heavy --operations 100 --json
+metroplex_benchmark road_mesh 100000 --pattern churn --operations 10000 --json
 ```
+
+With the separated traffic stream, the same Release machine measured 15.29 ms and 400,000 upload bytes for a full 100K refresh, versus the previous 25-30 ms and 11.2 MB baseline. Distributed 1%, 5%, and 10% changes measured 0.38, 1.28, and 2.52 ms. Those samples intentionally span the city, so all 196 pages become dirty; spatially local changes upload fewer pages. A 100-segment geometry edit measured 0.33 ms and 69,632 bytes, and straight preview generation measured 0.00026 ms. These 2026-08-11 measurements are observations, not budgets.
 
 ## Known prototype limitations
 
-Page construction uses CPU hash maps and full per-page concatenation, so initial page construction is slower than the old single global build. Traffic colors share the geometry vertex stream. Junction overlap and bounded bevel-like joins remain accepted prototype behavior. Page sizing is fixed rather than adaptive, and selection diagnostics are logged rather than rendered as detailed UI.
+Page construction uses CPU hash maps and full per-page concatenation, so initial page construction is slower than the old single global build. Traffic values are one byte per generated vertex rather than one per segment; this keeps shader binding simple but duplicates a class over each segment's vertex range. Junction overlap and bounded bevel-like joins remain accepted prototype behavior. Page sizing is fixed rather than adaptive, and selection diagnostics are logged rather than rendered as detailed UI.

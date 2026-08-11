@@ -18,6 +18,7 @@
 #include <string_view>
 #include <thread>
 #include <optional>
+#include <vector>
 
 namespace {
 metroplex::graphics::RoadRenderMesh preview_mesh(const metroplex::transport::RoadPlacementRequest& request) {
@@ -86,6 +87,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         bool geometry_dirty = true;
         bool page_upload_required = true;
         bool preview_upload_required = true;
+        std::vector<transport::RoadSegmentId> pending_traffic_invalidation;
         std::uint32_t assignment_delay_frames = 0U;
         const auto compile_routing = [&] {
             const auto start = std::chrono::steady_clock::now();
@@ -180,6 +182,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         for (const auto id : result.edit.created_segments) road_cache.mark_created(id);
                         for (const auto id : result.edit.removed_segments) road_cache.mark_removed(id);
                         for (const auto id : result.edit.replaced_segments) road_cache.mark_modified(id);
+                        pending_traffic_invalidation.insert(pending_traffic_invalidation.end(),
+                            result.edit.created_segments.begin(), result.edit.created_segments.end());
+                        pending_traffic_invalidation.insert(pending_traffic_invalidation.end(),
+                            result.edit.replaced_segments.begin(), result.edit.replaced_segments.end());
                         compile_routing();
                         assignment_delay_frames = 2U;
                         geometry_dirty = true;
@@ -195,6 +201,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     const auto& update = road_cache.rebuild_geometry(road_source);
                     core::log_format(core::LogLevel::Info, "Road render update: {} dirty segments, {} pages, {:.3f} ms, {} upload bytes",
                         update.dirty_segments, update.rebuilt_pages, update.total_update_ms, update.geometry_upload_bytes);
+                    if (!pending_traffic_invalidation.empty()) {
+                        road_cache.invalidate_traffic(pending_traffic_invalidation);
+                        pending_traffic_invalidation.clear();
+                    }
                     page_upload_required = true;
                     geometry_dirty = false;
                 }

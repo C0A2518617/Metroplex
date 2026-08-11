@@ -49,9 +49,19 @@ struct RoadSegmentTrafficStats {
     double combined_vc = 0.0;
 };
 
+struct RoadNetworkCompileMetrics {
+    double validation_input_ms = 0.0;
+    double allocation_ms = 0.0;
+    double sorting_ms = 0.0;
+    double mapping_ms = 0.0;
+    double directed_edge_generation_ms = 0.0;
+    double adjacency_ms = 0.0;
+    double total_ms = 0.0;
+};
+
 class RoadNetwork {
 public:
-    static RoadNetwork compile(const RoadNetworkSource& source);
+    static RoadNetwork compile(const RoadNetworkSource& source, RoadNetworkCompileMetrics* metrics = nullptr);
     static RoadNetwork make_grid(
         std::uint32_t width,
         std::uint32_t height,

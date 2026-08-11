@@ -843,7 +843,9 @@ void road_editing_tests() {
     RoadNetworkSource removable;
     const auto removable_result = place_straight_road(removable, {0.0, 0.0}, {10.0, 0.0});
     CHECK(removable_result.success);
-    CHECK(remove_segment_edit(removable, removable_result.created_segments.front()).success);
+    const auto removed_edit = remove_segment_edit(removable, removable_result.created_segments.front());
+    CHECK(removed_edit.success);
+    CHECK(removed_edit.spatial_entries_removed > 0U);
     CHECK(removable.nodes().empty());
     CHECK(removable.segments().empty());
 
@@ -878,6 +880,16 @@ void road_editing_tests() {
     const auto edit_b = place_straight_road(deterministic_b, {0.0, 0.0}, {10.0, 0.0});
     CHECK(edit_a.success && edit_b.success);
     CHECK(deterministic_a.state_hash() == deterministic_b.state_hash());
+    metroplex::transport::RoadNetworkCompileMetrics compile_metrics{};
+    const auto compiled_a = RoadNetwork::compile(deterministic_a, &compile_metrics);
+    const auto compiled_b = RoadNetwork::compile(deterministic_b);
+    CHECK(compiled_a.state_hash() == compiled_b.state_hash());
+    CHECK(compile_metrics.total_ms >= compile_metrics.directed_edge_generation_ms);
+    deterministic_a.reset_spatial_update_metrics();
+    const auto local_remove = deterministic_a.segments().front().id;
+    CHECK(deterministic_a.remove_segment(local_remove));
+    CHECK(deterministic_a.spatial_update_metrics().entries_removed > 0U);
+    CHECK(deterministic_a.validate_spatial_index());
     RoadPlacementRequest invalid{};
     invalid.points = {{0.0, 0.0}, {std::numeric_limits<double>::quiet_NaN(), 1.0}};
     const auto invalid_result = place_road(deterministic_a, invalid);
@@ -970,8 +982,29 @@ void road_render_and_interactive_edit_tests() {
     std::vector<RoadSegmentTrafficStats> traffic_stats;
     for (const auto& segment : source.segments()) traffic_stats.push_back({.segment_id = segment.id, .combined_vc = 1.25});
     const auto traffic_update = page_cache.update_traffic(traffic_stats);
+    CHECK(traffic_update.changed_traffic_segments == source.segments().size());
+    CHECK(traffic_update.dirty_traffic_pages == page_full.pages);
     CHECK(traffic_update.traffic_upload_bytes > 0U);
     CHECK(traffic_update.traffic_upload_bytes < page_full.geometry_upload_bytes);
+    const auto unchanged_traffic = page_cache.update_traffic(traffic_stats);
+    CHECK(unchanged_traffic.changed_traffic_segments == 0U);
+    CHECK(unchanged_traffic.dirty_traffic_pages == 0U);
+    CHECK(unchanged_traffic.traffic_upload_bytes == 0U);
+    const auto invalidated_id = source.segments().front().id;
+    const std::array<RoadSegmentId, 1> invalidated{invalidated_id};
+    const auto invalidated_traffic = page_cache.invalidate_traffic(invalidated);
+    CHECK(invalidated_traffic.changed_traffic_segments == 1U);
+    CHECK(invalidated_traffic.dirty_traffic_pages == 1U);
+    page_cache.mark_modified(invalidated_id);
+    page_cache.rebuild_geometry(source);
+    bool found_invalidated = false;
+    for (const auto* page : page_cache.pages()) {
+        CHECK(page->traffic_values.size() == page->mesh.vertices.size());
+        if (std::find(page->traffic_values.begin(), page->traffic_values.end(), std::uint8_t{0U}) != page->traffic_values.end()) {
+            found_invalidated = true;
+        }
+    }
+    CHECK(found_invalidated);
     page_cache.set_selected(source.segments().front().id);
     page_cache.set_selected({});
 

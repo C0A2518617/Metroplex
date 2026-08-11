@@ -33,7 +33,14 @@ struct RoadEditResult {
     RoadSegmentId snap_segment = 0;
     std::size_t candidate_segments = 0;
     std::size_t intersection_count = 0;
+    std::size_t spatial_buckets_touched = 0;
+    std::size_t spatial_entries_inserted = 0;
+    std::size_t spatial_entries_removed = 0;
     double geometry_ms = 0.0;
+    double staging_copy_ms = 0.0;
+    double validation_ms = 0.0;
+    double stable_id_ms = 0.0;
+    double commit_ms = 0.0;
     double intersection_ms = 0.0;
     double mutation_ms = 0.0;
     double candidate_query_ms = 0.0;

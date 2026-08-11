@@ -86,9 +86,11 @@ private:
     Microsoft::WRL::ComPtr<ID3D12PipelineState> pipeline_state_;
     std::unique_ptr<Dx12Buffer> vertex_buffer_;
     std::unique_ptr<Dx12Buffer> index_buffer_;
+    std::unique_ptr<Dx12Buffer> traffic_buffer_;
     struct GpuRoadPage {
         std::unique_ptr<Dx12Buffer> vertices;
         std::unique_ptr<Dx12Buffer> indices;
+        std::unique_ptr<Dx12Buffer> traffic;
         RoadRenderBounds bounds{};
         std::uint32_t index_count = 0;
         std::size_t used_bytes = 0;
@@ -98,6 +100,7 @@ private:
     std::unordered_map<RoadRenderPageId, GpuRoadPage, RoadRenderPageIdHash> road_pages_;
     std::unique_ptr<Dx12Buffer> preview_vertex_buffers_[frame_count];
     std::unique_ptr<Dx12Buffer> preview_index_buffers_[frame_count];
+    std::unique_ptr<Dx12Buffer> preview_traffic_buffers_[frame_count];
     std::uint64_t preview_buffer_revisions_[frame_count]{};
     RoadRenderMesh pending_preview_;
     std::uint64_t preview_revision_ = 1;

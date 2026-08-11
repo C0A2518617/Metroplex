@@ -107,18 +107,20 @@ NodeMatch nearest_node(const RoadNetworkSource& source, Point point, double tole
     return best;
 }
 
-RoadSegmentId next_segment_id(const RoadNetworkSource& source) noexcept {
-    RoadSegmentId maximum = 0;
-    for (const auto& segment : source.segments()) maximum = std::max(maximum, segment.id);
-    if (maximum == std::numeric_limits<RoadSegmentId>::max()) return 0;
-    return maximum + 1U;
+RoadSegmentId next_segment_id(const RoadNetworkSource& source, double* elapsed_ms = nullptr) noexcept {
+    const auto start = std::chrono::steady_clock::now();
+    const auto result = source.next_segment_id();
+    if (elapsed_ms) *elapsed_ms += std::chrono::duration<double, std::milli>(
+        std::chrono::steady_clock::now() - start).count();
+    return result;
 }
 
-RoadSourceNodeId next_node_id(const RoadNetworkSource& source) noexcept {
-    RoadSourceNodeId maximum = 0;
-    for (const auto& node : source.nodes()) maximum = std::max(maximum, node.id);
-    if (maximum == std::numeric_limits<RoadSourceNodeId>::max()) return 0;
-    return maximum + 1U;
+RoadSourceNodeId next_node_id(const RoadNetworkSource& source, double* elapsed_ms = nullptr) noexcept {
+    const auto start = std::chrono::steady_clock::now();
+    const auto result = source.next_node_id();
+    if (elapsed_ms) *elapsed_ms += std::chrono::duration<double, std::milli>(
+        std::chrono::steady_clock::now() - start).count();
+    return result;
 }
 
 bool split_polyline(
@@ -185,8 +187,8 @@ RoadEditResult split_impl(
         result.error = "split would create a geometry sliver";
         return result;
     }
-    const auto new_node_id = next_node_id(source);
-    auto first_id = next_segment_id(source);
+    const auto new_node_id = next_node_id(source, &result.stable_id_ms);
+    auto first_id = next_segment_id(source, &result.stable_id_ms);
     if (new_node_id == 0 || first_id == 0 || first_id == std::numeric_limits<RoadSegmentId>::max()) {
         result.error = "stable ID space exhausted";
         return result;
@@ -255,7 +257,7 @@ LineIntersection intersect_lines(Point a, Point b, Point c, Point d, double tole
 RoadSourceNodeId node_at_or_create(RoadNetworkSource& source, Point point, RoadEditResult& result, const RoadGeometryConfig& config) {
     const auto match = nearest_node(source, point, config.intersection_tolerance * 10.0);
     if (match.id != 0) return match.id;
-    const auto id = next_node_id(source);
+    const auto id = next_node_id(source, &result.stable_id_ms);
     if (id == 0 || !source.add_node({id, {point.x, point.y}, {}})) return 0;
     result.created_nodes.push_back(id);
     return id;
@@ -322,7 +324,11 @@ RoadEditResult place_road(RoadNetworkSource& source, const RoadPlacementRequest&
     if (polyline_length(path) < config.minimum_segment_length) { result.error = "road is shorter than minimum length"; return result; }
     result.geometry_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - geometry_start).count();
 
+    const auto copy_start = std::chrono::steady_clock::now();
     RoadNetworkSource staged = source;
+    result.staging_copy_ms = std::chrono::duration<double, std::milli>(
+        std::chrono::steady_clock::now() - copy_start).count();
+    staged.reset_spatial_update_metrics();
     const auto snap_endpoint = [&](std::size_t index) -> bool {
         const auto point = path[index];
         const auto node = nearest_node(staged, point, config.node_snap_tolerance);
@@ -352,6 +358,7 @@ RoadEditResult place_road(RoadNetworkSource& source, const RoadPlacementRequest&
         const auto split = split_impl(staged, segment.id, segment.projection.point, config);
         result.mutation_ms += std::chrono::duration<double, std::milli>(
             std::chrono::steady_clock::now() - split_start).count();
+        result.stable_id_ms += split.stable_id_ms;
         if (!split.success || split.created_nodes.empty()) return false;
         append_unique(result.removed_segments, split.removed_segments);
         append_unique(result.replaced_segments, split.replaced_segments);
@@ -431,6 +438,7 @@ RoadEditResult place_road(RoadNetworkSource& source, const RoadPlacementRequest&
         const auto split = split_impl(staged, match.id, match.projection.point, config);
         result.mutation_ms += std::chrono::duration<double, std::milli>(
             std::chrono::steady_clock::now() - split_start).count();
+        result.stable_id_ms += split.stable_id_ms;
         if (!split.success || split.created_nodes.empty()) { result.error = "failed to split crossing segment"; return result; }
         result.created_nodes.insert(result.created_nodes.end(), split.created_nodes.begin(), split.created_nodes.end());
         result.created_segments.insert(result.created_segments.end(), split.created_segments.begin(), split.created_segments.end());
@@ -459,7 +467,7 @@ RoadEditResult place_road(RoadNetworkSource& source, const RoadPlacementRequest&
     result.mutation_ms += std::chrono::duration<double, std::milli>(
         std::chrono::steady_clock::now() - node_mutation_start).count();
     const auto mutation_start = std::chrono::steady_clock::now();
-    auto segment_id = next_segment_id(staged);
+    auto segment_id = next_segment_id(staged, &result.stable_id_ms);
     if (segment_id == 0) { result.error = "stable segment ID space exhausted"; return result; }
     std::vector<double> vertex_along(path.size(), 0.0);
     for (std::size_t index = 1; index < path.size(); ++index) vertex_along[index] = vertex_along[index - 1U] +
@@ -490,12 +498,19 @@ RoadEditResult place_road(RoadNetworkSource& source, const RoadPlacementRequest&
     }
     result.mutation_ms += std::chrono::duration<double, std::milli>(
         std::chrono::steady_clock::now() - mutation_start).count();
+    const auto validation_start = std::chrono::steady_clock::now();
     if (!staged.validate(&result.error)) return result;
-    const auto spatial_update_start = std::chrono::steady_clock::now();
-    staged.refresh_spatial_index();
-    result.spatial_index_update_ms = std::chrono::duration<double, std::milli>(
-        std::chrono::steady_clock::now() - spatial_update_start).count();
+    result.validation_ms = std::chrono::duration<double, std::milli>(
+        std::chrono::steady_clock::now() - validation_start).count();
+    const auto& spatial = staged.spatial_update_metrics();
+    result.spatial_index_update_ms = spatial.update_ms;
+    result.spatial_buckets_touched = spatial.buckets_touched;
+    result.spatial_entries_inserted = spatial.entries_inserted;
+    result.spatial_entries_removed = spatial.entries_removed;
+    const auto commit_start = std::chrono::steady_clock::now();
     source = std::move(staged);
+    result.commit_ms = std::chrono::duration<double, std::milli>(
+        std::chrono::steady_clock::now() - commit_start).count();
     result.success = true;
     return result;
 }
@@ -530,26 +545,62 @@ RoadEditResult split_segment(RoadNetworkSource& source, RoadSegmentId segment_id
         result.error = "invalid road geometry configuration";
         return result;
     }
+    const auto copy_start = std::chrono::steady_clock::now();
     RoadNetworkSource staged = source;
+    const auto copy_ms = std::chrono::duration<double, std::milli>(
+        std::chrono::steady_clock::now() - copy_start).count();
+    staged.reset_spatial_update_metrics();
     auto result = split_impl(staged, segment_id, {position.x, position.y}, config);
-    if (result.success && staged.validate(&result.error)) source = std::move(staged);
-    else if (result.success) result.success = false;
+    result.staging_copy_ms = copy_ms;
+    const auto validation_start = std::chrono::steady_clock::now();
+    const auto valid = result.success && staged.validate(&result.error);
+    result.validation_ms = std::chrono::duration<double, std::milli>(
+        std::chrono::steady_clock::now() - validation_start).count();
+    const auto& spatial = staged.spatial_update_metrics();
+    result.spatial_index_update_ms = spatial.update_ms;
+    result.spatial_buckets_touched = spatial.buckets_touched;
+    result.spatial_entries_inserted = spatial.entries_inserted;
+    result.spatial_entries_removed = spatial.entries_removed;
+    if (valid) {
+        const auto commit_start = std::chrono::steady_clock::now();
+        source = std::move(staged);
+        result.commit_ms = std::chrono::duration<double, std::milli>(
+            std::chrono::steady_clock::now() - commit_start).count();
+    } else if (result.success) result.success = false;
     return result;
 }
 
 RoadEditResult remove_segment_edit(RoadNetworkSource& source, RoadSegmentId segment_id) {
     RoadEditResult result{};
+    const auto copy_start = std::chrono::steady_clock::now();
     RoadNetworkSource staged = source;
+    result.staging_copy_ms = std::chrono::duration<double, std::milli>(
+        std::chrono::steady_clock::now() - copy_start).count();
+    staged.reset_spatial_update_metrics();
     const auto* segment = staged.find_segment(segment_id);
     if (segment == nullptr) { result.error = "segment not found"; return result; }
     const auto endpoints = std::array<RoadSourceNodeId, 2>{segment->from_node, segment->to_node};
+    const auto mutation_start = std::chrono::steady_clock::now();
     if (!staged.remove_segment(segment_id)) { result.error = "failed to remove segment"; return result; }
     result.removed_segments.push_back(segment_id);
     for (const auto node_id : endpoints) {
         if (staged.node_degree(node_id) == 0U && staged.remove_node(node_id)) result.removed_nodes.push_back(node_id);
     }
+    result.mutation_ms = std::chrono::duration<double, std::milli>(
+        std::chrono::steady_clock::now() - mutation_start).count();
+    const auto validation_start = std::chrono::steady_clock::now();
     if (!staged.validate(&result.error)) return result;
+    result.validation_ms = std::chrono::duration<double, std::milli>(
+        std::chrono::steady_clock::now() - validation_start).count();
+    const auto& spatial = staged.spatial_update_metrics();
+    result.spatial_index_update_ms = spatial.update_ms;
+    result.spatial_buckets_touched = spatial.buckets_touched;
+    result.spatial_entries_inserted = spatial.entries_inserted;
+    result.spatial_entries_removed = spatial.entries_removed;
+    const auto commit_start = std::chrono::steady_clock::now();
     source = std::move(staged);
+    result.commit_ms = std::chrono::duration<double, std::milli>(
+        std::chrono::steady_clock::now() - commit_start).count();
     result.success = true;
     return result;
 }
@@ -557,7 +608,11 @@ RoadEditResult remove_segment_edit(RoadNetworkSource& source, RoadSegmentId segm
 RoadEditResult merge_segments(RoadNetworkSource& source, RoadSegmentId first, RoadSegmentId second, const RoadGeometryConfig& config) {
     RoadEditResult result{};
     if (!valid_geometry_config(config)) { result.error = "invalid road geometry configuration"; return result; }
+    const auto copy_start = std::chrono::steady_clock::now();
     RoadNetworkSource staged = source;
+    result.staging_copy_ms = std::chrono::duration<double, std::milli>(
+        std::chrono::steady_clock::now() - copy_start).count();
+    staged.reset_spatial_update_metrics();
     const auto* first_ptr = staged.find_segment(first);
     const auto* second_ptr = staged.find_segment(second);
     if (first_ptr == nullptr || second_ptr == nullptr || first == second) { result.error = "merge segment not found"; return result; }
@@ -598,7 +653,8 @@ RoadEditResult merge_segments(RoadNetworkSource& source, RoadSegmentId first, Ro
     std::vector<Point> tail = line_b;
     if (b.from_node != shared) std::reverse(tail.begin(), tail.end());
     merged.insert(merged.end(), tail.begin() + 1, tail.end());
-    const auto new_id = next_segment_id(staged);
+    const auto mutation_start = std::chrono::steady_clock::now();
+    const auto new_id = next_segment_id(staged, &result.stable_id_ms);
     if (new_id == 0 || !staged.remove_segment(first) || !staged.remove_segment(second) || !staged.remove_node(shared)) {
         result.error = "failed to stage merge"; return result;
     }
@@ -611,8 +667,21 @@ RoadEditResult merge_segments(RoadNetworkSource& source, RoadSegmentId first, Ro
     result.created_segments.push_back(new_id);
     result.removed_segments = {first, second};
     result.replaced_segments = {first, second};
+    result.mutation_ms = std::chrono::duration<double, std::milli>(
+        std::chrono::steady_clock::now() - mutation_start).count();
+    const auto validation_start = std::chrono::steady_clock::now();
     if (!staged.validate(&result.error)) { result.success = false; return result; }
+    result.validation_ms = std::chrono::duration<double, std::milli>(
+        std::chrono::steady_clock::now() - validation_start).count();
+    const auto& spatial = staged.spatial_update_metrics();
+    result.spatial_index_update_ms = spatial.update_ms;
+    result.spatial_buckets_touched = spatial.buckets_touched;
+    result.spatial_entries_inserted = spatial.entries_inserted;
+    result.spatial_entries_removed = spatial.entries_removed;
+    const auto commit_start = std::chrono::steady_clock::now();
     source = std::move(staged);
+    result.commit_ms = std::chrono::duration<double, std::milli>(
+        std::chrono::steady_clock::now() - commit_start).count();
     return result;
 }
 

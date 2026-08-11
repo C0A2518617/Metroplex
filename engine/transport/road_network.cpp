@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <bit>
+#include <chrono>
 #include <cmath>
 #include <limits>
 #include <numeric>
@@ -24,13 +25,20 @@ std::uint64_t double_bits(double value) noexcept {
 
 } // namespace
 
-RoadNetwork RoadNetwork::compile(const RoadNetworkSource& source) {
+RoadNetwork RoadNetwork::compile(const RoadNetworkSource& source, RoadNetworkCompileMetrics* metrics) {
+    RoadNetworkCompileMetrics measured{};
+    const auto total_start = std::chrono::steady_clock::now();
+    const auto elapsed = [](const auto start) {
+        return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+    };
+    const auto validation_start = std::chrono::steady_clock::now();
     std::string error;
     if (!source.validate(&error)) throw std::invalid_argument("invalid road source: " + error);
     if (source.nodes().size() > std::numeric_limits<RoadNodeId>::max() ||
         source.segments().size() > std::numeric_limits<RoadEdgeId>::max()) {
         throw std::invalid_argument("road source exceeds compact routing ID range");
     }
+    measured.validation_input_ms = elapsed(validation_start);
 
     RoadNetwork network;
     network.width_ = source.grid_width();
@@ -38,27 +46,37 @@ RoadNetwork RoadNetwork::compile(const RoadNetworkSource& source) {
     network.revision_ = source.topology_version();
     network.cost_capacity_revision_ = source.cost_capacity_version();
 
+    const auto allocation_start = std::chrono::steady_clock::now();
     std::vector<std::size_t> node_order(source.nodes().size());
+    std::vector<std::size_t> segment_order(source.segments().size());
+    std::unordered_map<RoadSourceNodeId, RoadNodeId> node_ids;
+    node_ids.reserve(node_order.size());
+    network.nodes_.reserve(node_order.size());
+    network.edges_.reserve(source.segments().size() * 2U);
+    std::vector<std::vector<RoadEdgeId>> outgoing(source.nodes().size());
+    measured.allocation_ms = elapsed(allocation_start);
+
+    const auto sorting_start = std::chrono::steady_clock::now();
     std::iota(node_order.begin(), node_order.end(), 0U);
     std::sort(node_order.begin(), node_order.end(), [&source](std::size_t left, std::size_t right) {
         return source.nodes()[left].id < source.nodes()[right].id;
     });
-    std::unordered_map<RoadSourceNodeId, RoadNodeId> node_ids;
-    node_ids.reserve(node_order.size());
-    network.nodes_.reserve(node_order.size());
+    std::iota(segment_order.begin(), segment_order.end(), 0U);
+    std::sort(segment_order.begin(), segment_order.end(), [&source](std::size_t left, std::size_t right) {
+        return source.segments()[left].id < source.segments()[right].id;
+    });
+    measured.sorting_ms = elapsed(sorting_start);
+
+    const auto mapping_start = std::chrono::steady_clock::now();
     for (const auto source_index : node_order) {
         const auto& source_node = source.nodes()[source_index];
         const auto routing_id = static_cast<RoadNodeId>(network.nodes_.size());
         node_ids.emplace(source_node.id, routing_id);
         network.nodes_.push_back({source_node.position.x, source_node.position.y});
     }
+    measured.mapping_ms = elapsed(mapping_start);
 
-    std::vector<std::size_t> segment_order(source.segments().size());
-    std::iota(segment_order.begin(), segment_order.end(), 0U);
-    std::sort(segment_order.begin(), segment_order.end(), [&source](std::size_t left, std::size_t right) {
-        return source.segments()[left].id < source.segments()[right].id;
-    });
-    std::vector<std::vector<RoadEdgeId>> outgoing(network.nodes_.size());
+    const auto edge_start = std::chrono::steady_clock::now();
     const auto add_edge = [&](const RoadSourceSegment& segment, RoadNodeId from, RoadNodeId to, double length) {
         if (network.edges_.size() >= std::numeric_limits<RoadEdgeId>::max()) {
             throw std::invalid_argument("road source produces too many routing edges");
@@ -89,6 +107,8 @@ RoadNetwork RoadNetwork::compile(const RoadNetworkSource& source) {
         add_edge(segment, from, to, length);
         if (segment.directionality == RoadDirectionality::TwoWay) add_edge(segment, to, from, length);
     }
+    measured.directed_edge_generation_ms = elapsed(edge_start);
+    const auto adjacency_start = std::chrono::steady_clock::now();
     if (network.edges_.size() > std::numeric_limits<std::uint32_t>::max()) {
         throw std::invalid_argument("road source adjacency exceeds compact offset range");
     }
@@ -97,6 +117,9 @@ RoadNetwork RoadNetwork::compile(const RoadNetworkSource& source) {
         network.adjacency_offsets_[node + 1U] = network.adjacency_offsets_[node] + static_cast<std::uint32_t>(outgoing[node].size());
         network.adjacency_edges_.insert(network.adjacency_edges_.end(), outgoing[node].begin(), outgoing[node].end());
     }
+    measured.adjacency_ms = elapsed(adjacency_start);
+    measured.total_ms = elapsed(total_start);
+    if (metrics) *metrics = measured;
     return network;
 }
 

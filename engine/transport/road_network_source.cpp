@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <bit>
+#include <chrono>
 #include <cmath>
 #include <limits>
 #include <stdexcept>
@@ -273,6 +274,8 @@ bool RoadNetworkSource::add_node(RoadSourceNode node) {
     node.connected_segments.clear();
     node_indices_[node.id] = nodes_.size();
     nodes_.push_back(std::move(node));
+    next_node_id_ = nodes_.back().id == std::numeric_limits<RoadSourceNodeId>::max() ? 0U :
+        std::max(next_node_id_, nodes_.back().id + 1U);
     ++topology_version_;
     return true;
 }
@@ -280,8 +283,13 @@ bool RoadNetworkSource::add_node(RoadSourceNode node) {
 bool RoadNetworkSource::remove_node(RoadSourceNodeId node_id) {
     const auto index = find_node_index(node_id);
     if (index == std::numeric_limits<std::size_t>::max() || !nodes_[index].connected_segments.empty()) return false;
-    nodes_.erase(nodes_.begin() + static_cast<std::ptrdiff_t>(index));
-    rebuild_maps();
+    const auto last = nodes_.size() - 1U;
+    node_indices_.erase(node_id);
+    if (index != last) {
+        nodes_[index] = std::move(nodes_[last]);
+        node_indices_[nodes_[index].id] = index;
+    }
+    nodes_.pop_back();
     ++topology_version_;
     return true;
 }
@@ -314,6 +322,8 @@ bool RoadNetworkSource::add_segment(RoadSourceSegment segment) {
     nodes_[from_index].connected_segments.push_back(segment_id);
     nodes_[to_index].connected_segments.push_back(segment_id);
     index_segment(segments_.back());
+    next_segment_id_ = segment_id == std::numeric_limits<RoadSegmentId>::max() ? 0U :
+        std::max(next_segment_id_, segment_id + 1U);
     ++topology_version_;
     return true;
 }
@@ -322,14 +332,19 @@ bool RoadNetworkSource::remove_segment(RoadSegmentId segment_id) {
     const auto index = find_segment_index(segment_id);
     if (index == std::numeric_limits<std::size_t>::max()) return false;
     const auto segment = segments_[index];
+    unindex_segment(segment);
     for (const auto node_id : {segment.from_node, segment.to_node}) {
         const auto node_index = find_node_index(node_id);
         auto& connected = nodes_[node_index].connected_segments;
         connected.erase(std::remove(connected.begin(), connected.end(), segment_id), connected.end());
     }
-    segments_.erase(segments_.begin() + static_cast<std::ptrdiff_t>(index));
-    rebuild_maps();
-    rebuild_spatial_index();
+    const auto last = segments_.size() - 1U;
+    segment_indices_.erase(segment_id);
+    if (index != last) {
+        segments_[index] = std::move(segments_[last]);
+        segment_indices_[segments_[index].id] = index;
+    }
+    segments_.pop_back();
     ++topology_version_;
     return true;
 }
@@ -431,7 +446,7 @@ bool RoadNetworkSource::validate_spatial_index(std::string* error) const {
     return true;
 }
 
-void RoadNetworkSource::index_segment(const RoadSourceSegment& segment) {
+std::vector<RoadSpatialBucket> RoadNetworkSource::segment_buckets(const RoadSourceSegment& segment) const {
     const auto from = nodes_[find_node_index(segment.from_node)].position;
     const auto to = nodes_[find_node_index(segment.to_node)].position;
     double min_x = std::min(from.x, to.x);
@@ -456,21 +471,58 @@ void RoadNetworkSource::index_segment(const RoadSourceSegment& segment) {
     const auto max_bucket_x = bucket_coordinate(max_x, spatial_bucket_size_);
     const auto min_bucket_y = bucket_coordinate(min_y, spatial_bucket_size_);
     const auto max_bucket_y = bucket_coordinate(max_y, spatial_bucket_size_);
+    std::vector<RoadSpatialBucket> result;
+    const auto width = static_cast<std::uint64_t>(static_cast<std::int64_t>(max_bucket_x) - min_bucket_x + 1);
+    const auto height = static_cast<std::uint64_t>(static_cast<std::int64_t>(max_bucket_y) - min_bucket_y + 1);
+    if (width <= std::numeric_limits<std::size_t>::max() / std::max<std::uint64_t>(1U, height)) {
+        result.reserve(static_cast<std::size_t>(width * height));
+    }
     for (std::int64_t x = min_bucket_x; x <= max_bucket_x; ++x) {
         for (std::int64_t y = min_bucket_y; y <= max_bucket_y; ++y) {
-            auto& bucket = spatial_index_[{static_cast<std::int32_t>(x), static_cast<std::int32_t>(y)}];
-            bucket.push_back(segment.id);
+            result.push_back({static_cast<std::int32_t>(x), static_cast<std::int32_t>(y)});
         }
     }
+    return result;
+}
+
+void RoadNetworkSource::index_segment(const RoadSourceSegment& segment) {
+    const auto start = std::chrono::steady_clock::now();
+    const auto buckets = segment_buckets(segment);
+    spatial_update_metrics_.buckets_touched += buckets.size();
+    for (const auto bucket_id : buckets) {
+        auto& bucket = spatial_index_[bucket_id];
+        const auto position = std::lower_bound(bucket.begin(), bucket.end(), segment.id);
+        if (position == bucket.end() || *position != segment.id) {
+            bucket.insert(position, segment.id);
+            ++spatial_update_metrics_.entries_inserted;
+        }
+    }
+    spatial_update_metrics_.update_ms += std::chrono::duration<double, std::milli>(
+        std::chrono::steady_clock::now() - start).count();
+}
+
+void RoadNetworkSource::unindex_segment(const RoadSourceSegment& segment) {
+    const auto start = std::chrono::steady_clock::now();
+    const auto buckets = segment_buckets(segment);
+    spatial_update_metrics_.buckets_touched += buckets.size();
+    for (const auto bucket_id : buckets) {
+        auto found = spatial_index_.find(bucket_id);
+        if (found == spatial_index_.end()) continue;
+        const auto position = std::lower_bound(found->second.begin(), found->second.end(), segment.id);
+        if (position != found->second.end() && *position == segment.id) {
+            found->second.erase(position);
+            ++spatial_update_metrics_.entries_removed;
+        }
+        if (found->second.empty()) spatial_index_.erase(found);
+    }
+    spatial_update_metrics_.update_ms += std::chrono::duration<double, std::milli>(
+        std::chrono::steady_clock::now() - start).count();
 }
 
 void RoadNetworkSource::rebuild_spatial_index() {
     spatial_index_.clear();
+    reset_spatial_update_metrics();
     for (const auto& segment : segments_) index_segment(segment);
-    for (auto& [bucket, segment_ids] : spatial_index_) {
-        std::sort(segment_ids.begin(), segment_ids.end());
-        segment_ids.erase(std::unique(segment_ids.begin(), segment_ids.end()), segment_ids.end());
-    }
 }
 
 void RoadNetworkSource::rebuild_maps() {

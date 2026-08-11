@@ -93,6 +93,13 @@ struct RoadSourceSegment {
     std::optional<RoadCubicBezier> curve;
 };
 
+struct RoadSpatialIndexUpdateMetrics {
+    std::size_t buckets_touched = 0;
+    std::size_t entries_inserted = 0;
+    std::size_t entries_removed = 0;
+    double update_ms = 0.0;
+};
+
 class RoadNetworkSource {
 public:
     static RoadNetworkSource make_grid(
@@ -132,9 +139,13 @@ public:
     [[nodiscard]] std::uint64_t cost_capacity_version() const noexcept { return cost_capacity_version_; }
     [[nodiscard]] std::uint32_t grid_width() const noexcept { return grid_width_; }
     [[nodiscard]] std::uint32_t grid_height() const noexcept { return grid_height_; }
+    [[nodiscard]] RoadSourceNodeId next_node_id() const noexcept { return next_node_id_; }
+    [[nodiscard]] RoadSegmentId next_segment_id() const noexcept { return next_segment_id_; }
+    [[nodiscard]] const RoadSpatialIndexUpdateMetrics& spatial_update_metrics() const noexcept { return spatial_update_metrics_; }
 
     void set_spatial_bucket_size(double world_units);
     void refresh_spatial_index();
+    void reset_spatial_update_metrics() noexcept { spatial_update_metrics_ = {}; }
 
 private:
     using NodeIndexMap = std::unordered_map<RoadSourceNodeId, std::size_t>;
@@ -145,6 +156,8 @@ private:
     [[nodiscard]] std::size_t find_segment_index(RoadSegmentId segment_id) const noexcept;
     void rebuild_spatial_index();
     void index_segment(const RoadSourceSegment& segment);
+    void unindex_segment(const RoadSourceSegment& segment);
+    [[nodiscard]] std::vector<RoadSpatialBucket> segment_buckets(const RoadSourceSegment& segment) const;
     void rebuild_maps();
     void set_error(std::string* error, const char* message) const;
 
@@ -158,6 +171,9 @@ private:
     std::uint32_t grid_height_ = 0;
     std::uint64_t topology_version_ = 1;
     std::uint64_t cost_capacity_version_ = 1;
+    RoadSourceNodeId next_node_id_ = 1;
+    RoadSegmentId next_segment_id_ = 1;
+    RoadSpatialIndexUpdateMetrics spatial_update_metrics_{};
 };
 
 } // namespace metroplex::transport

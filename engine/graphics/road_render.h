@@ -54,6 +54,7 @@ struct RoadRenderPage {
     RoadRenderPageId id{};
     RoadRenderBounds bounds{};
     RoadRenderMesh mesh;
+    std::vector<std::uint8_t> traffic_values;
     std::size_t segment_count = 0;
     std::size_t allocated_bytes = 0;
     std::uint64_t geometry_revision = 0;
@@ -70,6 +71,8 @@ struct RoadPagedRenderMetrics {
     std::size_t rebuilt_pages = 0;
     std::size_t geometry_upload_bytes = 0;
     std::size_t traffic_upload_bytes = 0;
+    std::size_t changed_traffic_segments = 0;
+    std::size_t dirty_traffic_pages = 0;
     std::size_t used_bytes = 0;
     std::size_t allocated_bytes = 0;
     std::size_t wasted_bytes = 0;
@@ -78,6 +81,10 @@ struct RoadPagedRenderMetrics {
     double page_rebuild_ms = 0.0;
     double total_update_ms = 0.0;
     double traffic_update_ms = 0.0;
+    double traffic_conversion_ms = 0.0;
+    double traffic_mapping_ms = 0.0;
+    double traffic_dirty_detection_ms = 0.0;
+    double traffic_packing_ms = 0.0;
 };
 
 struct RoadDebugColor {
@@ -89,6 +96,7 @@ struct RoadDebugColor {
 
 [[nodiscard]] double road_visual_width(transport::RoadProfile profile) noexcept;
 [[nodiscard]] RoadDebugColor road_traffic_color(double volume_capacity) noexcept;
+[[nodiscard]] std::uint8_t road_traffic_class(double volume_capacity) noexcept;
 [[nodiscard]] RoadRenderMesh build_road_segment_mesh(
     const transport::RoadNetworkSource& source,
     const transport::RoadSourceSegment& segment,
@@ -125,6 +133,7 @@ public:
     void mark_all_dirty(const transport::RoadNetworkSource& source);
     const RoadPagedRenderMetrics& rebuild_geometry(const transport::RoadNetworkSource& source);
     const RoadPagedRenderMetrics& update_traffic(std::span<const transport::RoadSegmentTrafficStats> statistics);
+    const RoadPagedRenderMetrics& invalidate_traffic(std::span<const transport::RoadSegmentId> segments);
     void set_selected(std::optional<transport::RoadSegmentId> segment);
 
     [[nodiscard]] std::span<const RoadRenderPage* const> pages() const noexcept { return page_views_; }
@@ -151,7 +160,7 @@ private:
 
     double page_size_ = 64.0;
     std::unordered_map<transport::RoadSegmentId, SegmentEntry> segment_entries_;
-    std::unordered_map<transport::RoadSegmentId, RoadDebugColor> traffic_colors_;
+    std::unordered_map<transport::RoadSegmentId, std::uint8_t> traffic_classes_;
     std::unordered_map<RoadRenderPageId, PageEntry, RoadRenderPageIdHash> page_entries_;
     std::unordered_set<transport::RoadSegmentId> dirty_;
     std::unordered_set<transport::RoadSegmentId> removed_;

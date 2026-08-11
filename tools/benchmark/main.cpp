@@ -96,6 +96,7 @@ struct RoadNetworkBenchmarkResult {
     std::size_t routing_nodes = 0;
     std::size_t routing_edges = 0;
     double compile_ms = 0.0;
+    metroplex::transport::RoadNetworkCompileMetrics compile{};
     std::size_t source_memory_bytes = 0;
     std::size_t spatial_index_memory_bytes = 0;
     std::size_t routing_relevant_memory_bytes = 0;
@@ -119,29 +120,50 @@ RoadNetworkBenchmarkResult run_road_network_benchmark(
     else if (fixture == "bridge") source = RoadNetworkSource::make_bridge_fixture();
     else if (fixture == "benchmark") source = RoadNetworkSource::make_benchmark(segment_count, seed);
     else throw std::invalid_argument("road fixture must be irregular, bridge, or benchmark");
-    const auto start = std::chrono::steady_clock::now();
-    const auto network = RoadNetwork::compile(source);
-    const auto compile_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+    metroplex::transport::RoadNetworkCompileMetrics compile_metrics{};
+    const auto network = RoadNetwork::compile(source, &compile_metrics);
     const auto deterministic = RoadNetwork::compile(source);
     const auto lookup = source.segments_in_bucket(RoadSpatialBucket{0, 0});
     if (network.state_hash() != deterministic.state_hash() || network.nodes().size() != source.nodes().size() ||
         !source.validate()) throw std::runtime_error("road network compile validation failed");
-    return {fixture, segment_count, source.nodes().size(), source.segments().size(), network.nodes().size(), network.edges().size(),
-        compile_ms, source.source_memory_bytes(), source.spatial_index_memory_bytes(), source.routing_relevant_memory_bytes(),
-        network.graph_memory_bytes(), source.topology_version(), source.cost_capacity_version(), network.state_hash(), deterministic.state_hash(), lookup.size()};
+    RoadNetworkBenchmarkResult result{};
+    result.fixture = fixture;
+    result.requested_segments = segment_count;
+    result.source_nodes = source.nodes().size();
+    result.source_segments = source.segments().size();
+    result.routing_nodes = network.nodes().size();
+    result.routing_edges = network.edges().size();
+    result.compile_ms = compile_metrics.total_ms;
+    result.compile = compile_metrics;
+    result.source_memory_bytes = source.source_memory_bytes();
+    result.spatial_index_memory_bytes = source.spatial_index_memory_bytes();
+    result.routing_relevant_memory_bytes = source.routing_relevant_memory_bytes();
+    result.csr_memory_bytes = network.graph_memory_bytes();
+    result.topology_version = source.topology_version();
+    result.cost_capacity_version = source.cost_capacity_version();
+    result.state_hash = network.state_hash();
+    result.deterministic_state_hash = deterministic.state_hash();
+    result.bucket_hit_count = lookup.size();
+    return result;
 }
 
 void print_road_network_result(const RoadNetworkBenchmarkResult& result, bool json) {
     if (json) {
         std::cout << std::format(
-            "{{\"workload\":\"road_network\",\"fixture\":\"{}\",\"requested_segments\":{},\"source_nodes\":{},\"source_segments\":{},\"routing_nodes\":{},\"routing_edges\":{},\"compile_ms\":{:.6f},\"memory\":{{\"source_bytes\":{},\"spatial_index_bytes\":{},\"routing_relevant_bytes\":{},\"csr_bytes\":{}}},\"topology_version\":{},\"cost_capacity_version\":{},\"state_hash\":\"{:016x}\",\"deterministic_state_hash\":\"{:016x}\",\"bucket_hit_count\":{}}}\n",
+            "{{\"workload\":\"road_network\",\"fixture\":\"{}\",\"requested_segments\":{},\"source_nodes\":{},\"source_segments\":{},\"routing_nodes\":{},\"routing_edges\":{},\"compile_ms\":{:.6f},\"compile_profile_ms\":{{\"validation_input\":{:.6f},\"allocation\":{:.6f},\"sorting\":{:.6f},\"mapping\":{:.6f},\"directed_edge_generation\":{:.6f},\"adjacency\":{:.6f}}},\"memory\":{{\"source_bytes\":{},\"spatial_index_bytes\":{},\"routing_relevant_bytes\":{},\"csr_bytes\":{}}},\"topology_version\":{},\"cost_capacity_version\":{},\"state_hash\":\"{:016x}\",\"deterministic_state_hash\":\"{:016x}\",\"bucket_hit_count\":{}}}\n",
             result.fixture, result.requested_segments, result.source_nodes, result.source_segments, result.routing_nodes, result.routing_edges,
-            result.compile_ms, result.source_memory_bytes, result.spatial_index_memory_bytes, result.routing_relevant_memory_bytes, result.csr_memory_bytes,
+            result.compile_ms, result.compile.validation_input_ms, result.compile.allocation_ms, result.compile.sorting_ms,
+            result.compile.mapping_ms, result.compile.directed_edge_generation_ms, result.compile.adjacency_ms,
+            result.source_memory_bytes, result.spatial_index_memory_bytes, result.routing_relevant_memory_bytes, result.csr_memory_bytes,
             result.topology_version, result.cost_capacity_version, result.state_hash, result.deterministic_state_hash, result.bucket_hit_count);
     } else {
         std::cout << "workload: road_network\nfixture: " << result.fixture << "\nsource segments: " << result.source_segments
                   << "\nsource nodes: " << result.source_nodes << "\nrouting nodes: " << result.routing_nodes
                   << "\nrouting edges: " << result.routing_edges << "\ncompile ms: " << result.compile_ms
+                  << "\ncompile validation/allocation/sorting/mapping/edges/adjacency ms: "
+                  << result.compile.validation_input_ms << '/' << result.compile.allocation_ms << '/'
+                  << result.compile.sorting_ms << '/' << result.compile.mapping_ms << '/'
+                  << result.compile.directed_edge_generation_ms << '/' << result.compile.adjacency_ms
                   << "\nsource memory: " << result.source_memory_bytes << " bytes\nspatial index: " << result.spatial_index_memory_bytes
                   << " bytes\nCSR memory: " << result.csr_memory_bytes << " bytes\nstate hash: "
                   << std::format("{:016x}\n", result.state_hash);
@@ -160,10 +182,22 @@ struct RoadEditBenchmarkResult {
     std::size_t output_segments = 0;
     std::size_t routing_edges = 0;
     double geometry_ms = 0.0;
+    double staging_copy_ms = 0.0;
+    double validation_ms = 0.0;
+    double stable_id_ms = 0.0;
+    double commit_ms = 0.0;
     double candidate_query_ms = 0.0;
     double intersection_ms = 0.0;
     double mutation_ms = 0.0;
     double spatial_index_update_ms = 0.0;
+    std::size_t spatial_buckets_touched = 0;
+    std::size_t spatial_entries_inserted = 0;
+    std::size_t spatial_entries_removed = 0;
+    double render_update_ms = 0.0;
+    std::size_t render_upload_bytes = 0;
+    double traffic_invalidation_ms = 0.0;
+    std::size_t traffic_invalidation_upload_bytes = 0;
+    double dirty_scheduling_ms = 0.0;
     double csr_rebuild_ms = 0.0;
     double total_ms = 0.0;
     std::uint64_t source_state_hash = 0;
@@ -205,6 +239,10 @@ RoadEditBenchmarkResult run_road_edit_benchmark(
     result.pattern = pattern;
     result.input_segments = segment_count;
     result.requested_operations = operations;
+    metroplex::graphics::RoadRenderPageCache pages(512.0);
+    pages.mark_all_dirty(source);
+    pages.rebuild_geometry(source);
+    std::vector<RoadSegmentId> invalidated_segments;
     const auto total_start = std::chrono::steady_clock::now();
     for (std::uint32_t operation = 0; operation < operations; ++operation) {
         RoadPlacementRequest request{};
@@ -230,17 +268,43 @@ RoadEditBenchmarkResult run_road_edit_benchmark(
         result.candidate_segments += edit.candidate_segments;
         result.intersections += edit.intersection_count;
         result.geometry_ms += edit.geometry_ms;
+        result.staging_copy_ms += edit.staging_copy_ms;
+        result.validation_ms += edit.validation_ms;
+        result.stable_id_ms += edit.stable_id_ms;
+        result.commit_ms += edit.commit_ms;
         result.candidate_query_ms += edit.candidate_query_ms;
         result.intersection_ms += edit.intersection_ms;
         result.mutation_ms += edit.mutation_ms;
         result.spatial_index_update_ms += edit.spatial_index_update_ms;
-        if (edit.success) ++result.successful_operations;
+        result.spatial_buckets_touched += edit.spatial_buckets_touched;
+        result.spatial_entries_inserted += edit.spatial_entries_inserted;
+        result.spatial_entries_removed += edit.spatial_entries_removed;
+        if (edit.success) {
+            ++result.successful_operations;
+            for (const auto id : edit.removed_segments) pages.mark_removed(id);
+            for (const auto id : edit.created_segments) { pages.mark_created(id); invalidated_segments.push_back(id); }
+            for (const auto id : edit.replaced_segments) {
+                if (source.find_segment(id)) pages.mark_modified(id);
+                invalidated_segments.push_back(id);
+            }
+        }
         else ++result.failed_operations;
     }
+    const auto& render = pages.rebuild_geometry(source);
+    result.render_update_ms = render.total_update_ms;
+    result.render_upload_bytes = render.geometry_upload_bytes;
     const auto compile_start = std::chrono::steady_clock::now();
     const auto network = RoadNetwork::compile(source);
     result.csr_rebuild_ms = std::chrono::duration<double, std::milli>(
         std::chrono::steady_clock::now() - compile_start).count();
+    const auto& invalidation = pages.invalidate_traffic(invalidated_segments);
+    result.traffic_invalidation_ms = invalidation.traffic_update_ms;
+    result.traffic_invalidation_upload_bytes = invalidation.traffic_upload_bytes;
+    const auto schedule_start = std::chrono::steady_clock::now();
+    volatile std::uint64_t transport_dirty_generation = source.topology_version();
+    (void)transport_dirty_generation;
+    result.dirty_scheduling_ms = std::chrono::duration<double, std::milli>(
+        std::chrono::steady_clock::now() - schedule_start).count();
     result.total_ms = std::chrono::duration<double, std::milli>(
         std::chrono::steady_clock::now() - total_start).count();
     if (!source.validate() || !source.validate_spatial_index()) {
@@ -257,27 +321,48 @@ RoadEditBenchmarkResult run_road_edit_benchmark(
 void print_road_edit_result(const RoadEditBenchmarkResult& result, bool json) {
     if (json) {
         std::cout << std::format(
-            "{{\"workload\":\"road_edit\",\"pattern\":\"{}\",\"input_segments\":{},\"requested_operations\":{},\"successful_operations\":{},\"failed_operations\":{},\"candidate_segments\":{},\"intersections\":{},\"output_nodes\":{},\"output_segments\":{},\"routing_edges\":{},\"timing_ms\":{{\"geometry\":{:.6f},\"candidate_query\":{:.6f},\"intersection\":{:.6f},\"mutation\":{:.6f},\"spatial_index_update\":{:.6f},\"csr_rebuild\":{:.6f},\"total\":{:.6f}}},\"source_state_hash\":\"{:016x}\",\"csr_state_hash\":\"{:016x}\"}}\n",
+            "{{\"workload\":\"road_edit\",\"pattern\":\"{}\",\"input_segments\":{},\"requested_operations\":{},\"successful_operations\":{},\"failed_operations\":{},\"candidate_segments\":{},\"intersections\":{},\"output_nodes\":{},\"output_segments\":{},\"routing_edges\":{},\"timing_ms\":{{\"geometry\":{:.6f},\"staging_copy\":{:.6f},\"validation\":{:.6f},\"stable_id\":{:.6f},\"commit\":{:.6f},\"candidate_query\":{:.6f},\"intersection\":{:.6f},\"mutation\":{:.6f},\"spatial_index_update\":{:.6f},\"render_update\":{:.6f},\"traffic_invalidation\":{:.6f},\"dirty_scheduling\":{:.6f},\"csr_rebuild\":{:.6f},\"total\":{:.6f}}},\"spatial\":{{\"buckets_touched\":{},\"entries_inserted\":{},\"entries_removed\":{}}},\"upload_bytes\":{{\"render\":{},\"traffic_invalidation\":{}}},\"source_state_hash\":\"{:016x}\",\"csr_state_hash\":\"{:016x}\"}}\n",
             result.pattern, result.input_segments, result.requested_operations, result.successful_operations,
             result.failed_operations, result.candidate_segments, result.intersections, result.output_nodes,
-            result.output_segments, result.routing_edges, result.geometry_ms, result.candidate_query_ms,
+            result.output_segments, result.routing_edges, result.geometry_ms, result.staging_copy_ms,
+            result.validation_ms, result.stable_id_ms, result.commit_ms, result.candidate_query_ms,
             result.intersection_ms, result.mutation_ms, result.spatial_index_update_ms,
-            result.csr_rebuild_ms, result.total_ms,
+            result.render_update_ms, result.traffic_invalidation_ms, result.dirty_scheduling_ms,
+            result.csr_rebuild_ms, result.total_ms, result.spatial_buckets_touched,
+            result.spatial_entries_inserted, result.spatial_entries_removed, result.render_upload_bytes,
+            result.traffic_invalidation_upload_bytes,
             result.source_state_hash, result.csr_state_hash);
     } else {
         std::cout << "workload: road_edit\npattern: " << result.pattern
                   << "\ninput/output segments: " << result.input_segments << '/' << result.output_segments
                   << "\noperations successful/failed: " << result.successful_operations << '/' << result.failed_operations
                   << "\ncandidates/intersections: " << result.candidate_segments << '/' << result.intersections
+                  << "\ncopy/validation/stable-ID/commit ms: " << result.staging_copy_ms << '/'
+                  << result.validation_ms << '/' << result.stable_id_ms << '/' << result.commit_ms
                   << "\ngeometry/candidate/intersection/mutation/spatial-index ms: " << result.geometry_ms << '/'
                   << result.candidate_query_ms << '/' << result.intersection_ms << '/' << result.mutation_ms << '/'
                   << result.spatial_index_update_ms
-                  << "\nCSR rebuild/total ms: " << result.csr_rebuild_ms << '/' << result.total_ms
+                  << "\nspatial buckets/inserted/removed: " << result.spatial_buckets_touched << '/'
+                  << result.spatial_entries_inserted << '/' << result.spatial_entries_removed
+                  << "\nrender/traffic invalidation/scheduling ms: " << result.render_update_ms << '/'
+                  << result.traffic_invalidation_ms << '/' << result.dirty_scheduling_ms
+                  << "\nCSR rebuild/interactive total ms: " << result.csr_rebuild_ms << '/' << result.total_ms
                   << "\nsource hash: " << std::format("{:016x}\n", result.source_state_hash);
     }
 }
 
 struct RoadMeshBenchmarkResult {
+    struct TrafficScaleResult {
+        std::uint32_t percent = 0;
+        std::size_t changed_segments = 0;
+        std::size_t dirty_pages = 0;
+        double cpu_ms = 0.0;
+        std::size_t upload_bytes = 0;
+        double conversion_ms = 0.0;
+        double mapping_ms = 0.0;
+        double dirty_detection_ms = 0.0;
+        double packing_ms = 0.0;
+    };
     std::string pattern;
     std::uint64_t segments = 0;
     std::uint32_t dirty_updates = 0;
@@ -295,6 +380,9 @@ struct RoadMeshBenchmarkResult {
     std::size_t page_allocated_bytes = 0;
     std::size_t page_wasted_bytes = 0;
     double page_fragmentation_percent = 0.0;
+    double churn_final_fragmentation_percent = 0.0;
+    std::size_t churn_final_used_bytes = 0;
+    std::size_t churn_final_allocated_bytes = 0;
     double page_full_build_ms = 0.0;
     std::size_t page_full_upload_bytes = 0;
     double page_dirty_segment_ms = 0.0;
@@ -304,13 +392,19 @@ struct RoadMeshBenchmarkResult {
     std::size_t rebuilt_pages = 0;
     double traffic_update_ms = 0.0;
     std::size_t traffic_upload_bytes = 0;
+    std::vector<TrafficScaleResult> traffic_scaling;
+    double traffic_float32_conversion_ms = 0.0;
+    double traffic_uint16_conversion_ms = 0.0;
+    double traffic_uint8_conversion_ms = 0.0;
     double preview_cpu_ms = 0.0;
 };
 
 RoadMeshBenchmarkResult run_road_mesh_benchmark(std::uint64_t count, std::uint32_t dirty_updates, const std::string& pattern) {
     using namespace metroplex::transport;
     if (count == 0U || count > 1'000'000U) throw std::invalid_argument("road mesh count must be in [1, 1000000]");
-    if (pattern != "straight" && pattern != "curve-heavy") throw std::invalid_argument("road mesh pattern must be straight or curve-heavy");
+    if (pattern != "straight" && pattern != "curve-heavy" && pattern != "churn") {
+        throw std::invalid_argument("road mesh pattern must be straight, curve-heavy, or churn");
+    }
     RoadNetworkSource source;
     for (std::uint64_t index = 0; index <= count; ++index) {
         const double x = static_cast<double>(index);
@@ -348,12 +442,70 @@ RoadMeshBenchmarkResult run_road_mesh_benchmark(std::uint64_t count, std::uint32
     metroplex::graphics::RoadRenderPageCache pages(512.0);
     pages.mark_all_dirty(source);
     const auto page_full = pages.rebuild_geometry(source);
-    for (std::uint32_t index = 0; index < bounded_dirty; ++index) pages.mark_modified(index + 1U);
+    if (pattern == "churn") {
+        for (std::uint32_t operation = 0; operation < dirty_updates; ++operation) {
+            const auto existing_id = static_cast<RoadSegmentId>(operation % count + 1U);
+            if (operation % 3U == 0U) {
+                if (source.find_segment(existing_id)) {
+                    source.update_segment_profile(existing_id, operation % 2U == 0U ? RoadProfile::Arterial : RoadProfile::Local);
+                    pages.mark_modified(existing_id);
+                }
+            } else if (operation % 3U == 1U) {
+                if (source.remove_segment(existing_id)) pages.mark_removed(existing_id);
+            } else {
+                const auto from = source.next_node_id();
+                const auto to = from + 1U;
+                const auto segment = source.next_segment_id();
+                const auto y = 100.0 + static_cast<double>(operation);
+                if (from != 0U && to != 0U && segment != 0U &&
+                    source.add_node({from, {0.0, y}, {}}) && source.add_node({to, {1.0, y}, {}}) &&
+                    source.add_segment({segment, from, to, RoadProfile::Local, RoadDirectionality::TwoWay,
+                        128.0, 1.0, {}})) pages.mark_created(segment);
+            }
+        }
+    } else {
+        for (std::uint32_t index = 0; index < bounded_dirty; ++index) pages.mark_modified(index + 1U);
+    }
     const auto page_dirty = pages.rebuild_geometry(source);
-    std::vector<RoadSegmentTrafficStats> traffic;
-    traffic.reserve(static_cast<std::size_t>(count));
-    for (std::uint64_t index = 0; index < count; ++index) traffic.push_back({.segment_id = index + 1U, .combined_vc = static_cast<double>(index % 20U) * 0.1});
-    const auto traffic_metrics = pages.update_traffic(traffic);
+    std::vector<RoadSegmentTrafficStats> traffic(static_cast<std::size_t>(count));
+    for (std::uint64_t index = 0; index < count; ++index) traffic[static_cast<std::size_t>(index)].segment_id = index + 1U;
+    pages.update_traffic(traffic);
+    std::vector<RoadMeshBenchmarkResult::TrafficScaleResult> traffic_scaling;
+    constexpr std::array<std::uint32_t, 5> traffic_percentages{1U, 5U, 10U, 25U, 100U};
+    constexpr std::array<double, 5> traffic_values{0.6, 1.2, 0.9, 1.8, 0.7};
+    for (std::size_t scenario = 0; scenario < traffic_percentages.size(); ++scenario) {
+        const auto percent = traffic_percentages[scenario];
+        const auto changed = std::max<std::size_t>(1U, static_cast<std::size_t>(count * percent / 100U));
+        std::vector<RoadSegmentTrafficStats> changed_stats;
+        changed_stats.reserve(changed);
+        for (std::size_t index = 0; index < changed; ++index) {
+            const auto segment = static_cast<RoadSegmentId>((index * static_cast<std::size_t>(count)) / changed + 1U);
+            changed_stats.push_back({.segment_id = segment, .combined_vc = traffic_values[scenario]});
+        }
+        const auto& measured = pages.update_traffic(changed_stats);
+        traffic_scaling.push_back({percent, measured.changed_traffic_segments, measured.dirty_traffic_pages,
+            measured.traffic_update_ms, measured.traffic_upload_bytes, measured.traffic_conversion_ms,
+            measured.traffic_mapping_ms, measured.traffic_dirty_detection_ms, measured.traffic_packing_ms});
+    }
+    const auto& traffic_metrics = pages.metrics();
+    std::vector<double> experiment_vc(static_cast<std::size_t>(count));
+    for (std::size_t index = 0; index < experiment_vc.size(); ++index) experiment_vc[index] = static_cast<double>(index % 201U) * 0.01;
+    const auto float_start = std::chrono::steady_clock::now();
+    std::vector<float> float_values; float_values.reserve(experiment_vc.size());
+    for (const auto vc : experiment_vc) float_values.push_back(static_cast<float>(vc));
+    const auto float_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - float_start).count();
+    const auto uint16_start = std::chrono::steady_clock::now();
+    std::vector<std::uint16_t> uint16_values; uint16_values.reserve(experiment_vc.size());
+    for (const auto vc : experiment_vc) uint16_values.push_back(static_cast<std::uint16_t>(
+        std::clamp(vc / 2.0, 0.0, 1.0) * static_cast<double>(std::numeric_limits<std::uint16_t>::max())));
+    const auto uint16_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - uint16_start).count();
+    const auto uint8_start = std::chrono::steady_clock::now();
+    std::vector<std::uint8_t> uint8_values; uint8_values.reserve(experiment_vc.size());
+    for (const auto vc : experiment_vc) uint8_values.push_back(metroplex::graphics::road_traffic_class(vc));
+    const auto uint8_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - uint8_start).count();
+    if (float_values.size() != uint16_values.size() || uint16_values.size() != uint8_values.size()) {
+        throw std::runtime_error("traffic representation experiment failed");
+    }
     RoadNetworkSource preview_source;
     preview_source.add_node({1U, {0.0, 0.0}, {}});
     preview_source.add_node({2U, {12.0, 4.0}, {}});
@@ -371,26 +523,53 @@ RoadMeshBenchmarkResult run_road_mesh_benchmark(std::uint64_t count, std::uint32
     if (preview_vertices == 0U) throw std::runtime_error("road preview benchmark produced no vertices");
     const auto preview_ms = std::chrono::duration<double, std::milli>(
         std::chrono::steady_clock::now() - preview_start).count() / static_cast<double>(preview_iterations);
-    return {pattern, count, bounded_dirty, full.vertices, full.indices, full.upload_bytes, full.draw_calls,
-        full.cpu_mesh_build_ms, frame_ms, dirty.cpu_mesh_build_ms, page_full.pages, page_full.pages, page_full.draw_calls,
-        page_full.used_bytes, page_full.allocated_bytes, page_full.wasted_bytes, page_full.fragmentation_percent,
-        page_full.total_update_ms, page_full.geometry_upload_bytes, page_dirty.segment_mesh_ms, page_dirty.page_rebuild_ms, page_dirty.total_update_ms,
-        page_dirty.geometry_upload_bytes, page_dirty.rebuilt_pages, traffic_metrics.traffic_update_ms,
-        traffic_metrics.traffic_upload_bytes, preview_ms};
+    RoadMeshBenchmarkResult result{};
+    result.pattern = pattern; result.segments = count; result.dirty_updates = bounded_dirty;
+    result.vertices = full.vertices; result.indices = full.indices; result.buffer_bytes = full.upload_bytes;
+    result.draw_calls = full.draw_calls; result.full_build_ms = full.cpu_mesh_build_ms;
+    result.cpu_frame_prep_ms = frame_ms; result.dirty_build_ms = dirty.cpu_mesh_build_ms;
+    result.page_count = page_full.pages; result.visible_pages = page_full.pages; result.page_draw_calls = page_full.draw_calls;
+    result.page_used_bytes = page_full.used_bytes; result.page_allocated_bytes = page_full.allocated_bytes;
+    result.page_wasted_bytes = page_full.wasted_bytes; result.page_fragmentation_percent = page_full.fragmentation_percent;
+    result.churn_final_fragmentation_percent = page_dirty.fragmentation_percent;
+    result.churn_final_used_bytes = page_dirty.used_bytes;
+    result.churn_final_allocated_bytes = page_dirty.allocated_bytes;
+    result.page_full_build_ms = page_full.total_update_ms; result.page_full_upload_bytes = page_full.geometry_upload_bytes;
+    result.page_dirty_segment_ms = page_dirty.segment_mesh_ms; result.page_dirty_rebuild_ms = page_dirty.page_rebuild_ms;
+    result.page_dirty_total_ms = page_dirty.total_update_ms; result.page_dirty_upload_bytes = page_dirty.geometry_upload_bytes;
+    result.rebuilt_pages = page_dirty.rebuilt_pages; result.traffic_update_ms = traffic_metrics.traffic_update_ms;
+    result.traffic_upload_bytes = traffic_metrics.traffic_upload_bytes; result.traffic_scaling = std::move(traffic_scaling);
+    result.traffic_float32_conversion_ms = float_ms; result.traffic_uint16_conversion_ms = uint16_ms;
+    result.traffic_uint8_conversion_ms = uint8_ms;
+    result.preview_cpu_ms = preview_ms;
+    return result;
 }
 
 void print_road_mesh_result(const RoadMeshBenchmarkResult& result, bool json) {
     if (json) {
         std::cout << std::format(
-            "{{\"workload\":\"road_mesh\",\"pattern\":\"{}\",\"segments\":{},\"vertices\":{},\"indices\":{},\"buffer_bytes\":{},\"global\":{{\"draw_calls\":{},\"full_build_ms\":{:.6f},\"cpu_frame_prep_ms\":{:.6f},\"dirty_ms\":{:.6f}}},\"paged\":{{\"pages\":{},\"visible_pages\":{},\"draw_calls\":{},\"full_build_ms\":{:.6f},\"full_upload_bytes\":{},\"used_bytes\":{},\"allocated_bytes\":{},\"wasted_bytes\":{},\"fragmentation_percent\":{:.6f},\"dirty\":{{\"segments\":{},\"segment_mesh_ms\":{:.6f},\"page_rebuild_ms\":{:.6f},\"total_ms\":{:.6f},\"upload_bytes\":{},\"rebuilt_pages\":{}}},\"traffic\":{{\"cpu_ms\":{:.6f},\"upload_bytes\":{}}},\"preview_cpu_ms\":{:.6f}}}}}\n",
+            "{{\"workload\":\"road_mesh\",\"pattern\":\"{}\",\"segments\":{},\"vertices\":{},\"indices\":{},\"buffer_bytes\":{},\"global\":{{\"draw_calls\":{},\"full_build_ms\":{:.6f},\"cpu_frame_prep_ms\":{:.6f},\"dirty_ms\":{:.6f}}},\"paged\":{{\"pages\":{},\"visible_pages\":{},\"draw_calls\":{},\"full_build_ms\":{:.6f},\"full_upload_bytes\":{},\"used_bytes\":{},\"allocated_bytes\":{},\"wasted_bytes\":{},\"fragmentation_percent\":{:.6f},\"churn_final\":{{\"fragmentation_percent\":{:.6f},\"used_bytes\":{},\"allocated_bytes\":{}}},\"dirty\":{{\"segments\":{},\"segment_mesh_ms\":{:.6f},\"page_rebuild_ms\":{:.6f},\"total_ms\":{:.6f},\"upload_bytes\":{},\"rebuilt_pages\":{}}},\"traffic_representation\":{{\"selected_format\":\"uint8_congestion_class\",\"class_count\":5,\"float32\":{{\"bytes\":{},\"conversion_ms\":{:.6f},\"precision\":\"full_display_scalar\"}},\"uint16\":{{\"bytes\":{},\"conversion_ms\":{:.6f},\"precision\":\"65536_levels_0_to_2_vc\"}},\"uint8\":{{\"bytes\":{},\"conversion_ms\":{:.6f},\"precision\":\"five_existing_color_classes\"}}}},\"traffic_scaling\":[",
             result.pattern, result.segments, result.vertices, result.indices, result.buffer_bytes,
             result.draw_calls, result.full_build_ms, result.cpu_frame_prep_ms, result.dirty_build_ms,
             result.page_count, result.visible_pages, result.page_draw_calls, result.page_full_build_ms,
             result.page_full_upload_bytes, result.page_used_bytes,
             result.page_allocated_bytes, result.page_wasted_bytes, result.page_fragmentation_percent,
+            result.churn_final_fragmentation_percent, result.churn_final_used_bytes, result.churn_final_allocated_bytes,
             result.dirty_updates, result.page_dirty_segment_ms, result.page_dirty_rebuild_ms,
             result.page_dirty_total_ms, result.page_dirty_upload_bytes, result.rebuilt_pages,
-            result.traffic_update_ms, result.traffic_upload_bytes, result.preview_cpu_ms);
+            result.vertices * sizeof(float), result.traffic_float32_conversion_ms,
+            result.vertices * sizeof(std::uint16_t), result.traffic_uint16_conversion_ms,
+            result.vertices * sizeof(std::uint8_t), result.traffic_uint8_conversion_ms);
+        for (std::size_t index = 0; index < result.traffic_scaling.size(); ++index) {
+            const auto& traffic = result.traffic_scaling[index];
+            if (index != 0U) std::cout << ',';
+            std::cout << std::format(
+                "{{\"percent\":{},\"changed_segments\":{},\"dirty_pages\":{},\"cpu_ms\":{:.6f},\"upload_bytes\":{},\"stages_ms\":{{\"conversion\":{:.6f},\"mapping\":{:.6f},\"dirty_detection\":{:.6f},\"packing\":{:.6f}}}}}",
+                traffic.percent, traffic.changed_segments, traffic.dirty_pages, traffic.cpu_ms,
+                traffic.upload_bytes, traffic.conversion_ms, traffic.mapping_ms,
+                traffic.dirty_detection_ms, traffic.packing_ms);
+        }
+        std::cout << std::format("],\"preview_cpu_ms\":{:.6f}}}}}\n", result.preview_cpu_ms);
     } else {
         std::cout << "workload: road_mesh\npattern: " << result.pattern << "\nsegments: " << result.segments
                   << "\nvertices/indices: " << result.vertices << '/' << result.indices
@@ -400,8 +579,18 @@ void print_road_mesh_result(const RoadMeshBenchmarkResult& result, bool json) {
                   << result.visible_pages << '/' << result.page_draw_calls
                   << "\npaged full/dirty ms: " << result.page_full_build_ms << '/' << result.page_dirty_total_ms
                   << "\npaged full/dirty upload bytes: " << result.page_full_upload_bytes << '/' << result.page_dirty_upload_bytes
+                  << "\nfragmentation initial/final: " << result.page_fragmentation_percent << '/'
+                  << result.churn_final_fragmentation_percent << "%"
                   << "\ntraffic ms/upload bytes: " << result.traffic_update_ms << '/' << result.traffic_upload_bytes
-                  << "\npreview CPU ms: " << result.preview_cpu_ms << '\n';
+                  << "\ntraffic format: uint8 congestion class, 1 byte/vertex, 5 visual classes"
+                  << "\ntraffic conversion float32/uint16/uint8 ms: " << result.traffic_float32_conversion_ms << '/'
+                  << result.traffic_uint16_conversion_ms << '/' << result.traffic_uint8_conversion_ms << '\n';
+        for (const auto& traffic : result.traffic_scaling) {
+            std::cout << "traffic " << traffic.percent << "% changed/pages/ms/upload: "
+                      << traffic.changed_segments << '/' << traffic.dirty_pages << '/'
+                      << traffic.cpu_ms << '/' << traffic.upload_bytes << '\n';
+        }
+        std::cout << "preview CPU ms: " << result.preview_cpu_ms << '\n';
     }
 }
 
@@ -1897,7 +2086,7 @@ int main(int argc, char** argv) {
                      "       metroplex_benchmark congestion_assignment 10000000 --chunks 4096 --grid 128 --ticks 16 --refresh-period 8 --iterations 8 [--threads 1|4|12] [--capacity-profile extreme|low|balanced|high|hierarchical] [--capacity-scale N]\n"
                      "       metroplex_benchmark road_network 100000 --fixture benchmark|irregular|bridge [--seed N] [--json]\n"
                      "       metroplex_benchmark road_edit 100000 --pattern sequential|many|intersection-heavy|long|curve [--operations N] [--seed N] [--json]\n"
-                     "       metroplex_benchmark road_mesh 100000 --pattern straight|curve-heavy [--operations 1|10|100] [--json]\n"
+                     "       metroplex_benchmark road_mesh 100000 --pattern straight|curve-heavy|churn [--operations 1..10000] [--json]\n"
                      "         [--road-mode-share N --vehicle-occupancy N --freight-road-factor N --transport-interval-ticks N]\n"
                      "       metroplex_benchmark population_fidelity 10000000 --chunks 4096 --ticks 10000 --warm-period 4 --cold-period 16 [--disable-migration|--disable-employment|--disable-income]\n";
         return 2;

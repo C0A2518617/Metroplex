@@ -240,7 +240,7 @@ void Dx12Renderer::create_graphics_pipeline() {
 
     constexpr D3D12_INPUT_ELEMENT_DESC input_elements[] = {
         {"POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 0, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0},
-        {"COLOR", 0, DXGI_FORMAT_R32G32B32A32_FLOAT, 0, 12, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0}
+        {"TRAFFIC", 0, DXGI_FORMAT_R8_UINT, 1, 0, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0}
     };
     D3D12_GRAPHICS_PIPELINE_STATE_DESC pipeline_description{};
     pipeline_description.InputLayout = {input_elements, static_cast<UINT>(std::size(input_elements))};
@@ -275,9 +275,11 @@ void Dx12Renderer::set_road_mesh(const RoadRenderMesh& mesh) {
     wait_idle();
     vertex_buffer_.reset();
     index_buffer_.reset();
+    traffic_buffer_.reset();
     road_pages_.clear();
     for (auto& buffer : preview_vertex_buffers_) buffer.reset();
     for (auto& buffer : preview_index_buffers_) buffer.reset();
+    for (auto& buffer : preview_traffic_buffers_) buffer.reset();
     pending_preview_ = {};
     index_count_ = 0;
     if (mesh.vertices.empty() || mesh.indices.empty()) return;
@@ -287,8 +289,12 @@ void Dx12Renderer::set_road_mesh(const RoadRenderMesh& mesh) {
         mesh.indices.size() * sizeof(std::uint32_t));
     auto vertices = create_buffer({vertex_bytes.size_bytes(), true}, vertex_bytes);
     auto indices = create_buffer({index_bytes.size_bytes(), true}, index_bytes);
+    const std::vector<std::uint8_t> traffic_values(mesh.vertices.size(), 0U);
+    const auto traffic_bytes = std::as_bytes(std::span<const std::uint8_t>(traffic_values));
+    auto traffic = create_buffer({traffic_bytes.size_bytes(), true}, traffic_bytes);
     vertex_buffer_.reset(static_cast<Dx12Buffer*>(vertices.release()));
     index_buffer_.reset(static_cast<Dx12Buffer*>(indices.release()));
+    traffic_buffer_.reset(static_cast<Dx12Buffer*>(traffic.release()));
     index_count_ = static_cast<std::uint32_t>(mesh.indices.size());
 }
 
@@ -312,6 +318,7 @@ void Dx12Renderer::update_road_pages(std::span<const RoadRenderPage* const> page
             page->mesh.vertices.size() * sizeof(RoadRenderVertex));
         const auto index_bytes = std::span<const std::byte>(reinterpret_cast<const std::byte*>(page->mesh.indices.data()),
             page->mesh.indices.size() * sizeof(std::uint32_t));
+        const auto traffic_bytes = std::as_bytes(std::span<const std::uint8_t>(page->traffic_values));
         if (gpu.geometry_revision != page->geometry_revision) {
             const auto vertex_capacity = align_up(std::max<std::size_t>(4096U, vertex_bytes.size_bytes() + vertex_bytes.size_bytes() / 4U), 4096U);
             const auto index_capacity = align_up(std::max<std::size_t>(4096U, index_bytes.size_bytes() + index_bytes.size_bytes() / 4U), 4096U);
@@ -323,19 +330,25 @@ void Dx12Renderer::update_road_pages(std::span<const RoadRenderPage* const> page
                 auto buffer = create_buffer({index_capacity, true});
                 gpu.indices.reset(static_cast<Dx12Buffer*>(buffer.release()));
             }
+            const auto traffic_capacity = align_up(std::max<std::size_t>(4096U, traffic_bytes.size_bytes() + traffic_bytes.size_bytes() / 4U), 4096U);
+            if (!gpu.traffic || gpu.traffic->size_bytes() < traffic_bytes.size_bytes()) {
+                auto buffer = create_buffer({traffic_capacity, true});
+                gpu.traffic.reset(static_cast<Dx12Buffer*>(buffer.release()));
+            }
             gpu.vertices->update(vertex_bytes);
             gpu.indices->update(index_bytes);
-            frame_metrics_.last_upload_bytes += vertex_bytes.size_bytes() + index_bytes.size_bytes();
+            gpu.traffic->update(traffic_bytes);
+            frame_metrics_.last_upload_bytes += vertex_bytes.size_bytes() + index_bytes.size_bytes() + traffic_bytes.size_bytes();
             gpu.geometry_revision = page->geometry_revision;
             gpu.traffic_revision = page->traffic_revision;
         } else if (gpu.traffic_revision != page->traffic_revision) {
-            gpu.vertices->update(vertex_bytes);
-            frame_metrics_.last_upload_bytes += vertex_bytes.size_bytes();
+            gpu.traffic->update(traffic_bytes);
+            frame_metrics_.last_upload_bytes += traffic_bytes.size_bytes();
             gpu.traffic_revision = page->traffic_revision;
         }
         gpu.bounds = page->bounds;
         gpu.index_count = static_cast<std::uint32_t>(page->mesh.indices.size());
-        gpu.used_bytes = vertex_bytes.size_bytes() + index_bytes.size_bytes();
+        gpu.used_bytes = vertex_bytes.size_bytes() + index_bytes.size_bytes() + traffic_bytes.size_bytes();
     }
     for (auto iterator = road_pages_.begin(); iterator != road_pages_.end();) {
         if (!active.contains(iterator->first)) iterator = road_pages_.erase(iterator);
@@ -345,7 +358,8 @@ void Dx12Renderer::update_road_pages(std::span<const RoadRenderPage* const> page
     frame_metrics_.used_buffer_bytes = 0U;
     for (const auto& [id, page] : road_pages_) {
         (void)id;
-        frame_metrics_.allocated_buffer_bytes += static_cast<std::size_t>(page.vertices->size_bytes() + page.indices->size_bytes());
+        frame_metrics_.allocated_buffer_bytes += static_cast<std::size_t>(
+            page.vertices->size_bytes() + page.indices->size_bytes() + page.traffic->size_bytes());
         frame_metrics_.used_buffer_bytes += page.used_bytes;
     }
 }
@@ -389,14 +403,18 @@ void Dx12Renderer::render_frame() {
     if (preview_buffer_revisions_[frame_index_] != preview_revision_) {
         auto& vertices = preview_vertex_buffers_[frame_index_];
         auto& indices = preview_index_buffers_[frame_index_];
+        auto& traffic = preview_traffic_buffers_[frame_index_];
         if (pending_preview_.vertices.empty() || pending_preview_.indices.empty()) {
             vertices.reset();
             indices.reset();
+            traffic.reset();
         } else {
             const auto vertex_bytes = std::span<const std::byte>(reinterpret_cast<const std::byte*>(pending_preview_.vertices.data()),
                 pending_preview_.vertices.size() * sizeof(RoadRenderVertex));
             const auto index_bytes = std::span<const std::byte>(reinterpret_cast<const std::byte*>(pending_preview_.indices.data()),
                 pending_preview_.indices.size() * sizeof(std::uint32_t));
+            const std::vector<std::uint8_t> traffic_values(pending_preview_.vertices.size(), 255U);
+            const auto traffic_bytes = std::as_bytes(std::span<const std::uint8_t>(traffic_values));
             if (!vertices || vertices->size_bytes() < vertex_bytes.size_bytes()) {
                 auto buffer = create_buffer({align_up(std::max<std::size_t>(4096U, vertex_bytes.size_bytes()), 4096U), true});
                 vertices.reset(static_cast<Dx12Buffer*>(buffer.release()));
@@ -405,8 +423,13 @@ void Dx12Renderer::render_frame() {
                 auto buffer = create_buffer({align_up(std::max<std::size_t>(4096U, index_bytes.size_bytes()), 4096U), true});
                 indices.reset(static_cast<Dx12Buffer*>(buffer.release()));
             }
+            if (!traffic || traffic->size_bytes() < traffic_bytes.size_bytes()) {
+                auto buffer = create_buffer({align_up(std::max<std::size_t>(4096U, traffic_bytes.size_bytes()), 4096U), true});
+                traffic.reset(static_cast<Dx12Buffer*>(buffer.release()));
+            }
             vertices->update(vertex_bytes);
             indices->update(index_bytes);
+            traffic->update(traffic_bytes);
         }
         preview_buffer_revisions_[frame_index_] = preview_revision_;
     }
@@ -447,26 +470,30 @@ void Dx12Renderer::render_frame() {
             (void)id;
             if (page.bounds.maximum_x < camera_.center_x - half_width || page.bounds.minimum_x > camera_.center_x + half_width ||
                 page.bounds.maximum_y < camera_.center_y - half_height || page.bounds.minimum_y > camera_.center_y + half_height) continue;
-            const auto vertex_view = page.vertices->vertex_buffer_view(sizeof(RoadRenderVertex));
+            const D3D12_VERTEX_BUFFER_VIEW vertex_views[] = {
+                page.vertices->vertex_buffer_view(sizeof(RoadRenderVertex)), page.traffic->vertex_buffer_view(sizeof(std::uint8_t))};
             const auto index_view = page.indices->index_buffer_view();
-            command_list_->IASetVertexBuffers(0, 1, &vertex_view);
+            command_list_->IASetVertexBuffers(0, 2, vertex_views);
             command_list_->IASetIndexBuffer(&index_view);
             command_list_->DrawIndexedInstanced(page.index_count, 1, 0, 0, 0);
             ++frame_metrics_.draw_calls;
             ++frame_metrics_.visible_pages;
         }
-    } else if (vertex_buffer_ && index_buffer_ && index_count_ > 0U) {
-        const auto vertex_view = vertex_buffer_->vertex_buffer_view(sizeof(RoadRenderVertex));
+    } else if (vertex_buffer_ && index_buffer_ && traffic_buffer_ && index_count_ > 0U) {
+        const D3D12_VERTEX_BUFFER_VIEW vertex_views[] = {
+            vertex_buffer_->vertex_buffer_view(sizeof(RoadRenderVertex)), traffic_buffer_->vertex_buffer_view(sizeof(std::uint8_t))};
         const auto index_view = index_buffer_->index_buffer_view();
-        command_list_->IASetVertexBuffers(0, 1, &vertex_view);
+        command_list_->IASetVertexBuffers(0, 2, vertex_views);
         command_list_->IASetIndexBuffer(&index_view);
         command_list_->DrawIndexedInstanced(index_count_, 1, 0, 0, 0);
         ++frame_metrics_.draw_calls;
     }
-    if (preview_vertex_buffers_[frame_index_] && preview_index_buffers_[frame_index_] && !pending_preview_.indices.empty()) {
-        const auto vertex_view = preview_vertex_buffers_[frame_index_]->vertex_buffer_view(sizeof(RoadRenderVertex));
+    if (preview_vertex_buffers_[frame_index_] && preview_index_buffers_[frame_index_] &&
+        preview_traffic_buffers_[frame_index_] && !pending_preview_.indices.empty()) {
+        const D3D12_VERTEX_BUFFER_VIEW vertex_views[] = {preview_vertex_buffers_[frame_index_]->vertex_buffer_view(sizeof(RoadRenderVertex)),
+            preview_traffic_buffers_[frame_index_]->vertex_buffer_view(sizeof(std::uint8_t))};
         const auto index_view = preview_index_buffers_[frame_index_]->index_buffer_view();
-        command_list_->IASetVertexBuffers(0, 1, &vertex_view);
+        command_list_->IASetVertexBuffers(0, 2, vertex_views);
         command_list_->IASetIndexBuffer(&index_view);
         command_list_->DrawIndexedInstanced(static_cast<UINT>(pending_preview_.indices.size()), 1, 0, 0, 0);
         ++frame_metrics_.draw_calls;
@@ -518,9 +545,11 @@ void Dx12Renderer::shutdown() noexcept {
     release_render_targets();
     vertex_buffer_.reset();
     index_buffer_.reset();
+    traffic_buffer_.reset();
     road_pages_.clear();
     for (auto& buffer : preview_vertex_buffers_) buffer.reset();
     for (auto& buffer : preview_index_buffers_) buffer.reset();
+    for (auto& buffer : preview_traffic_buffers_) buffer.reset();
     pending_preview_ = {};
     index_count_ = 0;
     pipeline_state_.Reset();
