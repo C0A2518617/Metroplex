@@ -3,11 +3,13 @@
 #include "engine/jobs/job_system.h"
 #include "engine/graphics/road_render.h"
 #include "engine/graphics/residential_buildings.h"
+#include "engine/graphics/generalized_buildings.h"
 #include "engine/graphics/terrain_render.h"
 #include "engine/math/vector2.h"
 #include "engine/simulation/population_lod.h"
 #include "engine/simulation/migration_feedback.h"
 #include "engine/land_use/residential_housing.h"
+#include "engine/land_use/generalized_land_use.h"
 #include "engine/simulation/simulation_utils.h"
 #include "engine/transport/mobility_demand.h"
 #include "engine/transport/congestion_assignment.h"
@@ -2041,6 +2043,80 @@ void residential_visual_projection_tests() {
     CHECK(first_hash != 0);
 }
 
+void generalized_land_use_tests() {
+    using namespace metroplex;
+    using land_use::GeneralizedLandUseConfig;
+    using land_use::GeneralizedLandUseSystem;
+    using land_use::LandUseComponent;
+
+    land_use::LandUseComposition composition{{2.0, 1.0, 1.0, 0.5}};
+    composition.normalize(0.90);
+    CHECK(std::abs(composition.total() - 0.90) < 1.0e-9);
+    CHECK(composition.undeveloped() > 0.09);
+    CHECK(composition.is_mixed(0.10));
+
+    world::ChunkWorld world({12'000, 4, 0xA55AULL});
+    economy::AggregateEconomy economy(world);
+    economy.tick(0, economy::EconomyMode::AllHotReference);
+    land_use::ResidentialHousingConfig housing_config{};
+    housing_config.update_period = 1;
+    housing_config.base_capacity_per_chunk = 128;
+    land_use::ResidentialHousingSystem housing(world, housing_config);
+    housing.update(0, economy);
+    GeneralizedLandUseConfig config{};
+    config.update_period = 1;
+    config.conversion_rate = 1.0;
+    config.pressure_smoothing = 1.0;
+    GeneralizedLandUseSystem land_use_system(world, housing, economy, config);
+    CHECK(land_use_system.bytes_per_chunk() == sizeof(land_use::GeneralizedLandUseChunkState));
+    CHECK(land_use_system.set_composition(0, composition));
+    CHECK(land_use_system.chunks()[0].desired.is_mixed());
+    CHECK(land_use_system.validate_invariants());
+    const auto update = land_use_system.update(0);
+    CHECK(update.updated);
+    CHECK(update.chunks_processed == world.chunks().size());
+    CHECK(land_use_system.chunks()[0].capacity[static_cast<std::size_t>(LandUseComponent::Commercial)] >= 0.0);
+    CHECK(land_use_system.chunks()[0].capacity[static_cast<std::size_t>(LandUseComponent::Industrial)] >= 0.0);
+    CHECK(land_use_system.validate_invariants());
+    land_use_system.chunks()[0].existing = composition;
+
+    transport::RoadNetworkSource roads;
+    CHECK(roads.add_node({1, {0.0, 64.0}, {10}}));
+    CHECK(roads.add_node({2, {120.0, 64.0}, {10}}));
+    CHECK(roads.add_segment({10, 1, 2, transport::RoadProfile::Local, transport::RoadDirectionality::TwoWay,
+        128.0, 1.0, {{0.0, 64.0}, {120.0, 64.0}}}));
+    graphics::GeneralizedLandUseVisualProjection projection(world, land_use_system,
+        {.maximum_lots_per_page = 256, .maximum_buildings_per_page = 256});
+    projection.set_road_source(&roads);
+    projection.project_all();
+    CHECK(projection.assets().archetypes().size() >= 10U);
+    CHECK(projection.lots(0).size() > 0U);
+    CHECK(projection.page(0)->target_use_capacity[static_cast<std::size_t>(LandUseComponent::Commercial)] > 0.0);
+    CHECK(projection.state_hash() != 0U);
+    const auto projection_hash = projection.state_hash();
+    const auto first_lot_id = projection.lots(0).front().stable_id;
+    CHECK(first_lot_id != 0U);
+    CHECK(projection.evict_chunk(0));
+    CHECK(projection.reload_chunk(0));
+    CHECK(projection.state_hash() == projection_hash);
+
+    world::ChunkWorld copy_world({12'000, 4, 0xA55AULL});
+    economy::AggregateEconomy copy_economy(copy_world);
+    copy_economy.tick(0, economy::EconomyMode::AllHotReference);
+    land_use::ResidentialHousingSystem copy_housing(copy_world, housing_config);
+    copy_housing.update(0, copy_economy);
+    GeneralizedLandUseSystem copy_land_use(copy_world, copy_housing, copy_economy, config);
+    CHECK(copy_land_use.set_composition(0, composition));
+    copy_land_use.update(0);
+    copy_land_use.chunks()[0].existing = composition;
+    graphics::GeneralizedLandUseVisualProjection copy_projection(copy_world, copy_land_use,
+        {.maximum_lots_per_page = 256, .maximum_buildings_per_page = 256});
+    copy_projection.set_road_source(&roads);
+    copy_projection.project_all();
+    CHECK(copy_land_use.state_hash() == land_use_system.state_hash());
+    CHECK(copy_projection.state_hash() == projection_hash);
+}
+
 int main() {
     math_tests();
     utility_tests();
@@ -2066,6 +2142,7 @@ int main() {
     migration_feedback_tests();
     residential_housing_tests();
     residential_visual_projection_tests();
+    generalized_land_use_tests();
     if (failures == 0) std::cout << "metroplex_tests: all checks passed\n";
     else std::cout << "metroplex_tests: " << failures << " failure(s)\n";
     return failures == 0 ? 0 : 1;

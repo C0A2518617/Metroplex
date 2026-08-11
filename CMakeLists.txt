@@ -54,6 +54,8 @@ set(METROPLEX_ENGINE_SOURCES
     engine/simulation/population_lod.cpp
     engine/simulation/migration_feedback.cpp
     engine/land_use/residential_housing.cpp
+    engine/land_use/generalized_land_use.cpp
+    engine/graphics/generalized_buildings.cpp
     engine/power/power_utility.cpp
     engine/water/water_utility.cpp
 )

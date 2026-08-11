@@ -1,10 +1,12 @@
 #pragma once
 
 #include "engine/land_use/residential_housing.h"
+#include "engine/land_use/generalized_land_use.h"
 #include "engine/terrain/terrain_heightfield.h"
 #include "engine/transport/road_network_source.h"
 #include "engine/world/chunk_world.h"
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <span>
@@ -47,11 +49,16 @@ struct BuildingArchetype {
     float height = 1.0F;
     std::uint16_t material_id = 0;
     std::uint16_t triangle_count = 12;
+    float residential_visual_capacity = 0.0F;
+    float commercial_visual_capacity = 0.0F;
+    float industrial_visual_capacity = 0.0F;
+    float civic_visual_capacity = 0.0F;
 };
 
 class BuildingAssetCatalog {
 public:
     [[nodiscard]] static BuildingAssetCatalog make_procedural_residential();
+    [[nodiscard]] static BuildingAssetCatalog make_procedural_generalized();
     [[nodiscard]] std::span<const BuildingArchetype> archetypes() const noexcept { return archetypes_; }
     [[nodiscard]] const BuildingArchetype* find(std::uint16_t id) const noexcept;
     [[nodiscard]] bool validate() const noexcept;
@@ -74,6 +81,10 @@ struct BuildingInstance {
     float position_z = 0.0F;
     float rotation = 0.0F;
     float scale = 1.0F;
+    float residential_capacity = 0.0F;
+    float commercial_capacity = 0.0F;
+    float industrial_capacity = 0.0F;
+    float civic_capacity = 0.0F;
 };
 
 struct BuildingVisualPage {
@@ -85,6 +96,8 @@ struct BuildingVisualPage {
     std::uint64_t projection_hash = 0;
     std::uint64_t target_capacity = 0;
     std::uint64_t visual_capacity = 0;
+    std::array<double, land_use::LandUseComponentCount> target_use_capacity{};
+    std::array<double, land_use::LandUseComponentCount> visual_use_capacity{};
     std::uint64_t rejected_slope = 0;
     std::uint64_t rejected_overlap = 0;
     std::uint64_t rejected_intersection = 0;

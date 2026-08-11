@@ -88,6 +88,17 @@ emits bounded sparse internal flows. Only `ChunkWorld` applies the flows, so
 the economy cannot directly remove residents. The default is disabled until a
 scenario explicitly opts into the feedback.
 
+## Land-use integration
+
+`GeneralizedLandUseSystem` reads aggregate Services and Manufacturing state.
+Services demand/unmet demand becomes bounded Commercial development pressure;
+Manufacturing demand/unmet demand plus production versus inventory becomes
+bounded Industrial pressure. This does not create individual firms or
+per-building jobs. Housing remains the Residential authority, so Commercial
+and Industrial capacity cannot increase migration receiving capacity. A Mixed
+visual building only represents the Residential and Commercial portions already
+allocated by its chunk and does not duplicate either capacity.
+
 ## Ownership and accounting
 
 | Quantity | Owner | Kind | Rule across LOD |

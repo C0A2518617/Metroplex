@@ -153,7 +153,13 @@ bool BuildingAssetCatalog::validate() const noexcept {
     for (std::size_t i = 0; i < archetypes_.size(); ++i) {
         const auto& asset = archetypes_[i];
         if (asset.id == 0 || asset.name == nullptr || asset.name[0] == '\0' || asset.density_mask == 0 || asset.usage_mask == 0 ||
-            !std::isfinite(asset.visual_capacity) || asset.visual_capacity <= 0.0F ||
+            !std::isfinite(asset.visual_capacity) || asset.visual_capacity < 0.0F ||
+            (!std::isfinite(asset.residential_visual_capacity) || asset.residential_visual_capacity < 0.0F) ||
+            (!std::isfinite(asset.commercial_visual_capacity) || asset.commercial_visual_capacity < 0.0F) ||
+            (!std::isfinite(asset.industrial_visual_capacity) || asset.industrial_visual_capacity < 0.0F) ||
+            (!std::isfinite(asset.civic_visual_capacity) || asset.civic_visual_capacity < 0.0F) ||
+            (asset.visual_capacity <= 0.0F && asset.residential_visual_capacity <= 0.0F &&
+                asset.commercial_visual_capacity <= 0.0F && asset.industrial_visual_capacity <= 0.0F && asset.civic_visual_capacity <= 0.0F) ||
             !std::isfinite(asset.footprint_width) || asset.footprint_width <= 0.0F ||
             !std::isfinite(asset.footprint_depth) || asset.footprint_depth <= 0.0F ||
             !std::isfinite(asset.height) || asset.height <= 0.0F || asset.triangle_count == 0) return false;
@@ -174,6 +180,10 @@ std::uint64_t BuildingAssetCatalog::state_hash() const noexcept {
         hash = mix(hash, std::bit_cast<std::uint32_t>(asset.height));
         hash = mix(hash, asset.material_id);
         hash = mix(hash, asset.triangle_count);
+        hash = mix(hash, std::bit_cast<std::uint32_t>(asset.residential_visual_capacity));
+        hash = mix(hash, std::bit_cast<std::uint32_t>(asset.commercial_visual_capacity));
+        hash = mix(hash, std::bit_cast<std::uint32_t>(asset.industrial_visual_capacity));
+        hash = mix(hash, std::bit_cast<std::uint32_t>(asset.civic_visual_capacity));
     }
     return hash;
 }

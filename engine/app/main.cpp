@@ -3,6 +3,7 @@
 #include "engine/graphics/dx12/dx12_renderer.h"
 #include "engine/graphics/road_render.h"
 #include "engine/graphics/residential_buildings.h"
+#include "engine/graphics/generalized_buildings.h"
 #include "engine/graphics/terrain_render.h"
 #include "engine/economy/aggregate_economy.h"
 #include "engine/land_use/residential_housing.h"
@@ -115,7 +116,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         economy::AggregateEconomy visual_economy(utility_world);
         visual_economy.tick(0, economy::EconomyMode::Lod);
         land_use::ResidentialHousingSystem visual_housing(utility_world);
-        graphics::ResidentialVisualProjection building_projection(utility_world, visual_housing);
+        land_use::GeneralizedLandUseSystem visual_land_use(utility_world, visual_housing, visual_economy);
+        graphics::GeneralizedVisualProjectionConfig building_config{};
+        building_config.lots.minimum_frontage = 20.0;
+        building_config.lots.intersection_exclusion_radius = 0.5;
+        graphics::GeneralizedLandUseVisualProjection building_projection(utility_world, visual_land_use, building_config);
         building_projection.set_road_source(&road_source);
         building_projection.set_terrain(&terrain_heightfield);
         building_projection.project_all();

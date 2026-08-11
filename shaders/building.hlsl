@@ -22,6 +22,9 @@ float4 assetColor(uint assetId) {
     if (assetId == 1) return float4(0.32f, 0.62f, 0.30f, 1.0f);
     if (assetId == 2) return float4(0.56f, 0.52f, 0.30f, 1.0f);
     if (assetId == 3) return float4(0.48f, 0.48f, 0.62f, 1.0f);
+    if (assetId >= 10 && assetId <= 12) return float4(0.20f, 0.48f, 0.82f, 1.0f);
+    if (assetId >= 20 && assetId <= 22) return float4(0.52f, 0.52f, 0.55f, 1.0f);
+    if (assetId >= 30 && assetId <= 31) return float4(0.76f, 0.32f, 0.68f, 1.0f);
     return float4(0.68f, 0.42f, 0.28f, 1.0f);
 }
 

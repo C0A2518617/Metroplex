@@ -55,3 +55,27 @@ The output includes population conservation, capacity/occupancy/vacancy/growth, 
 ## Next phase
 
 The next natural layer is not per-apartment simulation. It is a visible residential asset projection that samples this aggregate state, chooses a density/asset tier, and places renderer-owned building instances with stable chunk-local identities. That projection must not write back to population or housing capacity.
+
+## Generalized land-use prototype
+
+`GeneralizedLandUseSystem` adds four non-exclusive fractional shares per chunk:
+Residential, Commercial, Industrial, and Civic. Their sum is bounded by
+`max_developable_fraction`; the remainder is undeveloped/open land. Mixed-use
+means meaningful Residential and Commercial shares at the same time, not a
+fifth authoritative zone enum.
+
+Residential capacity remains housing units owned by `ResidentialHousingSystem`.
+Commercial capacity is prototype service job-space, Industrial capacity is
+prototype manufacturing employment/production-space, and Civic is reserved
+area/capacity only. Services demand drives Commercial pressure and Manufacturing
+demand/production/inventory drives Industrial pressure. Pressure is bounded and
+smoothed; development and conversion are gradual. Shares are normalized so
+uses compete for finite developable land. Food remains an economy sector and is
+not automatically rendered as urban Industrial land.
+
+The benchmark is:
+
+```powershell
+metroplex_benchmark land_use 10000000 --chunks 4096 --ticks 10000 --json
+metroplex_benchmark land_use 10000000 --chunks 4096 --ticks 10000 --demand-shock --json
+```

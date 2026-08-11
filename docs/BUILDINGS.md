@@ -1,5 +1,26 @@
 # Residential visual projection
 
+## Generalized projection prototype
+
+`GeneralizedLandUseVisualProjection` reuses the existing page-local GPU
+instancing path and projects aggregate land-use state into visual-only
+`BuildingInstance` records. Building instances do not own residents, jobs,
+firms, inventory, or other simulation state.
+
+`BuildingArchetype` carries optional per-use visual capacities. Mixed assets
+expose Residential and Commercial visual capacity independently; these values
+are prototype visual units and are reported separately from authoritative
+simulation capacity. The generalized catalog contains residential, commercial,
+industrial, and mixed low-poly archetypes.
+
+`VisualLot` is a compact projection helper, not a legal parcel. It stores a
+stable ID/seed, road frontage interval, width, bounded depth, setback,
+orientation, allowed-use mask, and road ID. Lots reconstruct deterministically
+from road geometry, terrain, configuration, and seed. Grade-separated spans and
+junction exclusion zones are rejected, while buildings must fit their lot and
+align to its road-facing orientation. Commercial and Industrial lots require
+road frontage. There is no ownership, rent, land value, tax, or zoning UI.
+
 住宅の建物は `ResidentialHousingSystem` の統計状態を視覚化する投影層です。建物インスタンスは人口・経済・上下水道のシミュレーション主体ではありません。
 
 ```text

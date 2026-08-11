@@ -13,6 +13,7 @@
 #include "engine/simulation/population_lod.h"
 #include "engine/simulation/migration_feedback.h"
 #include "engine/land_use/residential_housing.h"
+#include "engine/land_use/generalized_land_use.h"
 #include "engine/transport/mobility_demand.h"
 #include "engine/transport/congestion_assignment.h"
 #include "engine/transport/network_assignment.h"
@@ -3386,11 +3387,106 @@ void print_housing_result(const HousingBenchmarkResult& result, bool json) {
     }
 }
 
+struct LandUseBenchmarkResult {
+    std::uint64_t population = 0;
+    std::uint32_t chunks = 0;
+    std::uint32_t ticks = 0;
+    std::array<double, metroplex::land_use::LandUseComponentCount> shares{};
+    std::array<double, metroplex::land_use::LandUseComponentCount> capacity{};
+    std::uint64_t converted_chunks = 0;
+    double economy_ms_per_tick = 0.0;
+    double housing_ms_per_tick = 0.0;
+    double land_use_ms_per_tick = 0.0;
+    std::size_t land_use_bytes = 0;
+    std::uint64_t state_hash = 0;
+    bool stable = true;
+};
+
+LandUseBenchmarkResult run_land_use_benchmark(
+    std::uint64_t population, std::uint32_t chunk_count, std::uint32_t ticks, std::uint64_t seed,
+    bool demand_shock, bool supply_shock, std::uint32_t shock_chunk, double shock_multiplier) {
+    if (population == 0 || chunk_count == 0 || ticks == 0) throw std::invalid_argument("land_use requires positive population, chunks, and ticks");
+    metroplex::world::ChunkWorld world({population, chunk_count, seed});
+    metroplex::economy::AggregateEconomy economy(world);
+    metroplex::land_use::ResidentialHousingConfig housing_config{};
+    housing_config.update_period = 32;
+    metroplex::land_use::ResidentialHousingSystem housing(world, housing_config);
+    metroplex::land_use::GeneralizedLandUseConfig land_use_config{};
+    land_use_config.update_period = 32;
+    metroplex::land_use::GeneralizedLandUseSystem land_use(world, housing, economy, land_use_config);
+    double economy_ms = 0.0;
+    double housing_ms = 0.0;
+    double land_use_ms = 0.0;
+    std::uint64_t converted = 0;
+    for (std::uint32_t tick = 0; tick < ticks; ++tick) {
+        metroplex::economy::EconomyShock shock{};
+        if (demand_shock) {
+            shock.kind = metroplex::economy::ShockKind::Demand;
+            shock.sector = metroplex::economy::Sector::Services;
+        } else if (supply_shock) {
+            shock.kind = metroplex::economy::ShockKind::Supply;
+            shock.sector = metroplex::economy::Sector::Manufacturing;
+        }
+        shock.chunk_index = shock_chunk;
+        shock.first_tick = 0;
+        shock.last_tick = ticks;
+        shock.multiplier = shock_multiplier;
+        const auto economy_metrics = economy.tick(tick, metroplex::economy::EconomyMode::Lod, shock);
+        economy_ms += economy_metrics.total_ms;
+        const auto housing_start = std::chrono::steady_clock::now();
+        (void)housing.update(tick, economy);
+        housing_ms += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - housing_start).count();
+        const auto land_use_start = std::chrono::steady_clock::now();
+        const auto land_use_metrics = land_use.update(tick);
+        land_use_ms += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - land_use_start).count();
+        converted += land_use_metrics.converted_chunks;
+        const auto stable = economy_metrics.stable && economy.validate_invariants() && housing.validate_invariants() &&
+            land_use.validate_invariants() && world.validate_invariants();
+        if (!stable) throw std::runtime_error("land_use benchmark invariant failure");
+    }
+    LandUseBenchmarkResult result{};
+    result.population = population;
+    result.chunks = chunk_count;
+    result.ticks = ticks;
+    for (const auto& state : land_use.chunks()) {
+        for (std::size_t component = 0; component < metroplex::land_use::LandUseComponentCount; ++component) {
+            result.shares[component] += state.existing.shares[component];
+            result.capacity[component] += state.capacity[component];
+        }
+    }
+    for (auto& share : result.shares) share /= static_cast<double>(chunk_count);
+    result.converted_chunks = converted;
+    result.economy_ms_per_tick = economy_ms / static_cast<double>(ticks);
+    result.housing_ms_per_tick = housing_ms / static_cast<double>(ticks);
+    result.land_use_ms_per_tick = land_use_ms / static_cast<double>(ticks);
+    result.land_use_bytes = land_use.state_bytes();
+    result.state_hash = land_use.state_hash() ^ economy.state_hash() ^ housing.state_hash();
+    result.stable = true;
+    return result;
+}
+
+void print_land_use_result(const LandUseBenchmarkResult& result, bool json) {
+    if (json) {
+        std::cout << std::format(
+            "{{\"workload\":\"land_use\",\"population\":{},\"chunks\":{},\"ticks\":{},\"shares\":[{:.6f},{:.6f},{:.6f},{:.6f}],\"capacity\":[{:.3f},{:.3f},{:.3f},{:.3f}],\"converted_chunks\":{},\"timing_ms_per_tick\":{{\"economy\":{:.6f},\"housing\":{:.6f},\"land_use\":{:.6f}}},\"memory_bytes\":{},\"stable\":{},\"state_hash\":\"{:016x}\"}}\n",
+            result.population, result.chunks, result.ticks, result.shares[0], result.shares[1], result.shares[2], result.shares[3],
+            result.capacity[0], result.capacity[1], result.capacity[2], result.capacity[3], result.converted_chunks,
+            result.economy_ms_per_tick, result.housing_ms_per_tick, result.land_use_ms_per_tick, result.land_use_bytes, result.stable, result.state_hash);
+    } else {
+        std::cout << "workload: land_use\npopulation/chunks/ticks: " << result.population << '/' << result.chunks << '/' << result.ticks
+                  << "\nshares R/C/I/Civic: " << result.shares[0] << '/' << result.shares[1] << '/' << result.shares[2] << '/' << result.shares[3]
+                  << "\ncapacity R/C/I/Civic: " << result.capacity[0] << '/' << result.capacity[1] << '/' << result.capacity[2] << '/' << result.capacity[3]
+                  << "\nconverted chunks: " << result.converted_chunks << "\neconomy/housing/land-use ms per tick: "
+                  << result.economy_ms_per_tick << '/' << result.housing_ms_per_tick << '/' << result.land_use_ms_per_tick
+                  << "\nstate bytes: " << result.land_use_bytes << "\nstate hash: " << std::format("{:016x}\n", result.state_hash);
+    }
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
     if (argc < 3) {
-        std::cout << "Usage: metroplex_benchmark <population|buildings|roads|chunks|economy|mobility|road_network|road_edit|road_mesh|terrain|terrain_edit|structures|hydrology|water|sewage|power|combined_utility|integrated_utility|infrastructure_feedback|housing|network_assignment|congestion_assignment|chunk_lookup|population_fidelity> <count> [--json] [--threads N]\n"
+        std::cout << "Usage: metroplex_benchmark <population|buildings|roads|chunks|economy|land_use|mobility|road_network|road_edit|road_mesh|terrain|terrain_edit|structures|hydrology|water|sewage|power|combined_utility|integrated_utility|infrastructure_feedback|housing|network_assignment|congestion_assignment|chunk_lookup|population_fidelity> <count> [--json] [--threads N]\n"
                      "       metroplex_benchmark chunks 1024 --population 10000000 [--ticks N] [--hot N] [--warm N]\n"
                      "       metroplex_benchmark economy 10000000 --chunks 4096 --ticks 10000 --warm-period 4 --cold-period 16 [--warm-substeps N --cold-substeps N] [--supply-shock|--demand-shock]\n"
                      "       metroplex_benchmark mobility 10000000 --chunks 4096 --ticks 1000 --refresh-period 8 --top-k 8 [--local-assignment-ratio 0.70] [--employment-shock|--population-shock|--trade-shock]\n"
@@ -3410,6 +3506,7 @@ int main(int argc, char** argv) {
                      "       metroplex_benchmark infrastructure_feedback 10000000 --chunks 4096 --ticks 512 --utility-period 8 [--feedback-floor 0.40 --degradation-rate 0.12 --recovery-rate 0.05] [--json]\n"
                      "       metroplex_benchmark buildings 10000000 --chunks 4096 --ticks 1 [--json]\n"
                      "       metroplex_benchmark housing 10000000 --chunks 4096 --ticks 10000 [--json]\n"
+                     "       metroplex_benchmark land_use 10000000 --chunks 4096 --ticks 10000 [--demand-shock|--supply-shock] [--json]\n"
                      "       metroplex_benchmark integrated_utility 10000000 --chunks 4096 --ticks 128 --utility-period 8 [--json]\n"
                      "         [--road-mode-share N --vehicle-occupancy N --freight-road-factor N --transport-interval-ticks N]\n"
                      "       metroplex_benchmark population_fidelity 10000000 --chunks 4096 --ticks 10000 --warm-period 4 --cold-period 16 [--disable-migration|--disable-employment|--disable-income]\n";
@@ -3548,7 +3645,7 @@ int main(int argc, char** argv) {
             else throw std::runtime_error(std::string("unknown option: ") + argv[i]);
         }
         const std::string workload = argv[1];
-        if (workload != "population" && workload != "buildings" && workload != "roads" && workload != "chunks" && workload != "economy" && workload != "mobility" && workload != "road_network" && workload != "road_edit" && workload != "road_mesh" && workload != "terrain" && workload != "terrain_edit" && workload != "structures" && workload != "hydrology" && workload != "water" && workload != "sewage" && workload != "power" && workload != "combined_utility" && workload != "integrated_utility" && workload != "infrastructure_feedback" && workload != "housing" && workload != "network_assignment" && workload != "congestion_assignment" && workload != "chunk_lookup" && workload != "population_fidelity") throw std::runtime_error("unknown workload");
+        if (workload != "population" && workload != "buildings" && workload != "roads" && workload != "chunks" && workload != "economy" && workload != "land_use" && workload != "mobility" && workload != "road_network" && workload != "road_edit" && workload != "road_mesh" && workload != "terrain" && workload != "terrain_edit" && workload != "structures" && workload != "hydrology" && workload != "water" && workload != "sewage" && workload != "power" && workload != "combined_utility" && workload != "integrated_utility" && workload != "infrastructure_feedback" && workload != "housing" && workload != "network_assignment" && workload != "congestion_assignment" && workload != "chunk_lookup" && workload != "population_fidelity") throw std::runtime_error("unknown workload");
         if (workload == "chunk_lookup") {
             if (count > std::numeric_limits<std::uint32_t>::max()) throw std::runtime_error("chunk count exceeds uint32 range");
             run_chunk_lookup_benchmark(static_cast<std::uint32_t>(count), json);
@@ -3570,6 +3667,11 @@ int main(int argc, char** argv) {
             print_economy_result_detailed(run_economy_benchmark(economy_population, fidelity_chunks, ticks, seed, threads, warm_period, cold_period,
                 warm_substeps, cold_substeps, enable_trade, enable_price_feedback, enable_inventory_feedback, enable_production_response,
                 fidelity_chunks <= 1024U ? 1U : 9U, fidelity_chunks <= 1024U ? 8U : 40U, shock), json);
+        } else if (workload == "land_use") {
+            const auto land_use_population = population_override ? population : count;
+            const auto land_use_shock_multiplier = demand_shock || supply_shock ? shock_multiplier : 1.0;
+            print_land_use_result(run_land_use_benchmark(land_use_population, fidelity_chunks, ticks, seed,
+                demand_shock, supply_shock, shock_chunk, land_use_shock_multiplier), json);
         } else if (workload == "mobility") {
             if ((employment_shock ? 1 : 0) + (population_shock ? 1 : 0) + (trade_shock ? 1 : 0) > 1) throw std::runtime_error("mobility accepts only one shock kind");
             metroplex::transport::MobilityConfig mobility_config{};
