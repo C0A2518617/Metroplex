@@ -20,6 +20,18 @@ using Microsoft::WRL::ComPtr;
 
 namespace {
 
+struct BuildingVertex {
+    float position[3]{};
+};
+
+constexpr std::array<BuildingVertex, 8> building_vertices = {{
+    {{-0.5F, 0.0F, -0.5F}}, {{0.5F, 0.0F, -0.5F}}, {{0.5F, 1.0F, -0.5F}}, {{-0.5F, 1.0F, -0.5F}},
+    {{-0.5F, 0.0F, 0.5F}}, {{0.5F, 0.0F, 0.5F}}, {{0.5F, 1.0F, 0.5F}}, {{-0.5F, 1.0F, 0.5F}}}};
+constexpr std::array<std::uint32_t, 36> building_indices{{
+    0, 1, 2, 0, 2, 3, 4, 6, 5, 4, 7, 6,
+    0, 4, 5, 0, 5, 1, 3, 2, 6, 3, 6, 7,
+    1, 5, 6, 1, 6, 2, 0, 3, 7, 0, 7, 4}};
+
 std::size_t align_up(std::size_t value, std::size_t alignment) noexcept {
     return ((value + alignment - 1U) / alignment) * alignment;
 }
@@ -118,7 +130,10 @@ void Dx12Renderer::initialize(HWND window, std::uint32_t width, std::uint32_t he
     create_device();
     create_swapchain(window, width, height);
     create_render_targets();
+    create_depth_buffer();
     create_graphics_pipeline();
+    create_building_pipeline();
+    create_building_mesh();
     initialized_ = true;
     core::log(core::LogLevel::Info, "DirectX 12 device, swapchain, render targets, and synchronization initialized");
 }
@@ -214,6 +229,37 @@ void Dx12Renderer::create_render_targets() {
     }
 }
 
+void Dx12Renderer::create_depth_buffer() {
+    D3D12_DESCRIPTOR_HEAP_DESC heap_description{};
+    heap_description.Type = D3D12_DESCRIPTOR_HEAP_TYPE_DSV;
+    heap_description.NumDescriptors = 1;
+    throw_if_failed(device_->CreateDescriptorHeap(&heap_description, IID_PPV_ARGS(&dsv_heap_)), "CreateDescriptorHeap(DSV)");
+    dsv_descriptor_size_ = device_->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_DSV);
+    D3D12_HEAP_PROPERTIES heap_properties{};
+    heap_properties.Type = D3D12_HEAP_TYPE_DEFAULT;
+    D3D12_RESOURCE_DESC resource_description{};
+    resource_description.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D;
+    resource_description.Width = extent_.width;
+    resource_description.Height = extent_.height;
+    resource_description.DepthOrArraySize = 1;
+    resource_description.MipLevels = 1;
+    resource_description.Format = DXGI_FORMAT_D32_FLOAT;
+    resource_description.SampleDesc.Count = 1;
+    resource_description.Layout = D3D12_TEXTURE_LAYOUT_UNKNOWN;
+    resource_description.Flags = D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL;
+    D3D12_CLEAR_VALUE clear_value{};
+    clear_value.Format = DXGI_FORMAT_D32_FLOAT;
+    clear_value.DepthStencil.Depth = 1.0F;
+    clear_value.DepthStencil.Stencil = 0;
+    throw_if_failed(device_->CreateCommittedResource(&heap_properties, D3D12_HEAP_FLAG_NONE, &resource_description,
+        D3D12_RESOURCE_STATE_DEPTH_WRITE, &clear_value, IID_PPV_ARGS(&depth_buffer_)), "CreateCommittedResource(depth)");
+    D3D12_DEPTH_STENCIL_VIEW_DESC view{};
+    view.Format = DXGI_FORMAT_D32_FLOAT;
+    view.ViewDimension = D3D12_DSV_DIMENSION_TEXTURE2D;
+    view.Flags = D3D12_DSV_FLAG_NONE;
+    device_->CreateDepthStencilView(depth_buffer_.Get(), &view, dsv_heap_->GetCPUDescriptorHandleForHeapStart());
+}
+
 std::unique_ptr<rhi::Buffer> Dx12Renderer::create_buffer(const rhi::BufferDesc& description, std::span<const std::byte> initial_data) {
     return std::make_unique<Dx12Buffer>(device_.Get(), description, initial_data);
 }
@@ -259,15 +305,63 @@ void Dx12Renderer::create_graphics_pipeline() {
     pipeline_description.RasterizerState.ForcedSampleCount = 0;
     pipeline_description.RasterizerState.ConservativeRaster = D3D12_CONSERVATIVE_RASTERIZATION_MODE_OFF;
     pipeline_description.BlendState.RenderTarget[0].RenderTargetWriteMask = D3D12_COLOR_WRITE_ENABLE_ALL;
-    pipeline_description.DepthStencilState.DepthEnable = FALSE;
+    pipeline_description.DepthStencilState.DepthEnable = TRUE;
     pipeline_description.DepthStencilState.StencilEnable = FALSE;
+    pipeline_description.DepthStencilState.DepthWriteMask = D3D12_DEPTH_WRITE_MASK_ALL;
+    pipeline_description.DepthStencilState.DepthFunc = D3D12_COMPARISON_FUNC_LESS_EQUAL;
     pipeline_description.SampleMask = UINT_MAX;
     pipeline_description.PrimitiveTopologyType = D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE;
     pipeline_description.NumRenderTargets = 1;
     pipeline_description.RTVFormats[0] = DXGI_FORMAT_R8G8B8A8_UNORM;
+    pipeline_description.DSVFormat = DXGI_FORMAT_D32_FLOAT;
     pipeline_description.SampleDesc.Count = 1;
     throw_if_failed(device_->CreateGraphicsPipelineState(&pipeline_description, IID_PPV_ARGS(&pipeline_state_)), "CreateGraphicsPipelineState");
     core::log(core::LogLevel::Info, "DirectX 12 indexed road pipeline initialized");
+}
+
+void Dx12Renderer::create_building_pipeline() {
+    const auto shader_directory = executable_directory() / "shaders";
+    const auto vertex_shader = read_binary_file(shader_directory / "building_vs.cso");
+    const auto pixel_shader = read_binary_file(shader_directory / "building_ps.cso");
+    constexpr D3D12_INPUT_ELEMENT_DESC input_elements[] = {
+        {"POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 0, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0},
+        {"INSTANCE_POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 1, 0, D3D12_INPUT_CLASSIFICATION_PER_INSTANCE_DATA, 1},
+        {"INSTANCE_ROTATION", 0, DXGI_FORMAT_R32G32_FLOAT, 1, 12, D3D12_INPUT_CLASSIFICATION_PER_INSTANCE_DATA, 1},
+        {"INSTANCE_SIZE", 0, DXGI_FORMAT_R32G32B32_FLOAT, 1, 20, D3D12_INPUT_CLASSIFICATION_PER_INSTANCE_DATA, 1},
+        {"INSTANCE_ASSET", 0, DXGI_FORMAT_R32_UINT, 1, 32, D3D12_INPUT_CLASSIFICATION_PER_INSTANCE_DATA, 1},
+    };
+    D3D12_GRAPHICS_PIPELINE_STATE_DESC description{};
+    description.InputLayout = {input_elements, static_cast<UINT>(std::size(input_elements))};
+    description.pRootSignature = root_signature_.Get();
+    description.VS = {vertex_shader.data(), vertex_shader.size()};
+    description.PS = {pixel_shader.data(), pixel_shader.size()};
+    description.RasterizerState.FillMode = D3D12_FILL_MODE_SOLID;
+    description.RasterizerState.CullMode = D3D12_CULL_MODE_BACK;
+    description.RasterizerState.FrontCounterClockwise = FALSE;
+    description.RasterizerState.DepthClipEnable = TRUE;
+    description.BlendState.RenderTarget[0].RenderTargetWriteMask = D3D12_COLOR_WRITE_ENABLE_ALL;
+    description.DepthStencilState.DepthEnable = TRUE;
+    description.DepthStencilState.DepthWriteMask = D3D12_DEPTH_WRITE_MASK_ALL;
+    description.DepthStencilState.DepthFunc = D3D12_COMPARISON_FUNC_LESS_EQUAL;
+    description.SampleMask = UINT_MAX;
+    description.PrimitiveTopologyType = D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE;
+    description.NumRenderTargets = 1;
+    description.RTVFormats[0] = DXGI_FORMAT_R8G8B8A8_UNORM;
+    description.DSVFormat = DXGI_FORMAT_D32_FLOAT;
+    description.SampleDesc.Count = 1;
+    throw_if_failed(device_->CreateGraphicsPipelineState(&description, IID_PPV_ARGS(&building_pipeline_state_)), "CreateGraphicsPipelineState(buildings)");
+}
+
+void Dx12Renderer::create_building_mesh() {
+    const auto vertex_bytes = std::span<const std::byte>(reinterpret_cast<const std::byte*>(building_vertices.data()),
+        building_vertices.size() * sizeof(BuildingVertex));
+    const auto index_bytes = std::span<const std::byte>(reinterpret_cast<const std::byte*>(building_indices.data()),
+        building_indices.size() * sizeof(std::uint32_t));
+    auto vertices = create_buffer({vertex_bytes.size_bytes(), true}, vertex_bytes);
+    auto indices = create_buffer({index_bytes.size_bytes(), true}, index_bytes);
+    building_vertex_buffer_.reset(static_cast<Dx12Buffer*>(vertices.release()));
+    building_index_buffer_.reset(static_cast<Dx12Buffer*>(indices.release()));
+    building_index_count_ = static_cast<std::uint32_t>(building_indices.size());
 }
 
 void Dx12Renderer::set_road_mesh(const RoadRenderMesh& mesh) {
@@ -421,6 +515,76 @@ void Dx12Renderer::update_terrain_pages(std::span<const TerrainRenderPage* const
     }
 }
 
+void Dx12Renderer::update_building_pages(
+    std::span<const BuildingVisualPage> pages,
+    const BuildingAssetCatalog& assets) {
+    if (!initialized_) throw std::logic_error("building page upload requires an initialized renderer");
+    std::size_t active_count = 0;
+    bool changed = false;
+    for (const auto& page : pages) {
+        if (!page.resident) continue;
+        ++active_count;
+        const auto found = building_pages_.find(page.chunk_index);
+        if (found == building_pages_.end() || found->second.projection_hash != page.projection_hash ||
+            found->second.instance_count != page.instances.size()) changed = true;
+    }
+    if (active_count != building_pages_.size()) changed = true;
+    if (!changed) { frame_metrics_.last_upload_bytes = 0U; return; }
+    wait_idle();
+    frame_metrics_.last_upload_bytes = 0U;
+    std::unordered_set<std::uint32_t> active;
+    active.reserve(active_count);
+    for (const auto& page : pages) {
+        if (!page.resident) continue;
+        active.insert(page.chunk_index);
+        std::vector<BuildingGpuInstance> gpu_instances;
+        gpu_instances.reserve(page.instances.size());
+        for (const auto& instance : page.instances) {
+            const auto* asset = assets.find(instance.asset_id);
+            if (asset == nullptr) continue;
+            gpu_instances.push_back({instance.position_x, instance.position_y, instance.position_z,
+                instance.rotation, instance.scale, asset->footprint_width, asset->height, asset->footprint_depth, instance.asset_id});
+        }
+        auto& gpu = building_pages_[page.chunk_index];
+        const auto bytes = std::as_bytes(std::span<const BuildingGpuInstance>(gpu_instances));
+        if (bytes.empty()) gpu.instances.reset();
+        else {
+            const auto capacity = align_up(std::max<std::size_t>(4096U, bytes.size_bytes() + bytes.size_bytes() / 4U), 4096U);
+            if (!gpu.instances || gpu.instances->size_bytes() < bytes.size_bytes()) {
+                auto buffer = create_buffer({capacity, true});
+                gpu.instances.reset(static_cast<Dx12Buffer*>(buffer.release()));
+            }
+            gpu.instances->update(bytes);
+        }
+        gpu.bounds = {page.minimum_x, page.minimum_z, page.maximum_x, page.maximum_z};
+        gpu.used_bytes = bytes.size_bytes();
+        gpu.instance_count = static_cast<std::uint32_t>(gpu_instances.size());
+        gpu.projection_hash = page.projection_hash;
+        frame_metrics_.last_upload_bytes += bytes.size_bytes();
+    }
+    for (auto iterator = building_pages_.begin(); iterator != building_pages_.end();) {
+        if (!active.contains(iterator->first)) iterator = building_pages_.erase(iterator);
+        else ++iterator;
+    }
+    frame_metrics_.allocated_buffer_bytes = 0U;
+    frame_metrics_.used_buffer_bytes = 0U;
+    for (const auto& [id, page] : road_pages_) {
+        (void)id;
+        frame_metrics_.allocated_buffer_bytes += page.vertices->size_bytes() + page.indices->size_bytes() + page.traffic->size_bytes();
+        frame_metrics_.used_buffer_bytes += page.used_bytes;
+    }
+    for (const auto& [id, page] : terrain_pages_) {
+        (void)id;
+        frame_metrics_.allocated_buffer_bytes += page.vertices->size_bytes() + page.indices->size_bytes() + page.visual_values->size_bytes();
+        frame_metrics_.used_buffer_bytes += page.used_bytes;
+    }
+    for (const auto& [id, page] : building_pages_) {
+        (void)id;
+        if (page.instances) frame_metrics_.allocated_buffer_bytes += page.instances->size_bytes();
+        frame_metrics_.used_buffer_bytes += page.used_bytes;
+    }
+}
+
 void Dx12Renderer::set_preview_mesh(const RoadRenderMesh& mesh) {
     if (!initialized_) return;
     pending_preview_ = mesh;
@@ -505,8 +669,10 @@ void Dx12Renderer::render_frame() {
     auto rtv = rtv_heap_->GetCPUDescriptorHandleForHeapStart();
     rtv.ptr += static_cast<SIZE_T>(frame_index_) * rtv_descriptor_size_;
     constexpr float clear_color[] = {0.035f, 0.055f, 0.10f, 1.0f};
-    command_list_->OMSetRenderTargets(1, &rtv, FALSE, nullptr);
+    const auto dsv = dsv_heap_->GetCPUDescriptorHandleForHeapStart();
+    command_list_->OMSetRenderTargets(1, &rtv, FALSE, &dsv);
     command_list_->ClearRenderTargetView(rtv, clear_color, 0, nullptr);
+    command_list_->ClearDepthStencilView(dsv, D3D12_CLEAR_FLAG_DEPTH, 1.0F, 0, 0, nullptr);
     const D3D12_VIEWPORT viewport{0.0f, 0.0f, static_cast<float>(extent_.width), static_cast<float>(extent_.height), 0.0f, 1.0f};
     const D3D12_RECT scissor{0, 0, static_cast<LONG>(extent_.width), static_cast<LONG>(extent_.height)};
     command_list_->RSSetViewports(1, &viewport);
@@ -519,6 +685,10 @@ void Dx12Renderer::render_frame() {
     frame_metrics_.draw_calls = 0U;
     frame_metrics_.visible_pages = 0U;
     frame_metrics_.visible_terrain_pages = 0U;
+    frame_metrics_.visible_building_pages = 0U;
+    frame_metrics_.visible_buildings = 0U;
+    frame_metrics_.building_instance_bytes = 0U;
+    for (const auto& [id, page] : building_pages_) { (void)id; frame_metrics_.building_instance_bytes += page.used_bytes; }
     const double half_height = camera_.world_height * 0.5;
     const double half_width = half_height * static_cast<double>(aspect);
     for (const auto& [id, page] : terrain_pages_) {
@@ -565,6 +735,25 @@ void Dx12Renderer::render_frame() {
         command_list_->DrawIndexedInstanced(static_cast<UINT>(pending_preview_.indices.size()), 1, 0, 0, 0);
         ++frame_metrics_.draw_calls;
     }
+    if (!building_pages_.empty() && building_vertex_buffer_ && building_index_buffer_ && building_index_count_ > 0U) {
+        command_list_->SetPipelineState(building_pipeline_state_.Get());
+        const auto building_vertices_view = building_vertex_buffer_->vertex_buffer_view(sizeof(BuildingVertex));
+        const auto building_index_view = building_index_buffer_->index_buffer_view();
+        command_list_->IASetVertexBuffers(0, 1, &building_vertices_view);
+        command_list_->IASetIndexBuffer(&building_index_view);
+        for (const auto& [id, page] : building_pages_) {
+            (void)id;
+            if (!page.instances || page.instance_count == 0U ||
+                page.bounds.maximum_x < camera_.center_x - half_width || page.bounds.minimum_x > camera_.center_x + half_width ||
+                page.bounds.maximum_y < camera_.center_y - half_height || page.bounds.minimum_y > camera_.center_y + half_height) continue;
+            const auto instance_view = page.instances->vertex_buffer_view(sizeof(BuildingGpuInstance));
+            command_list_->IASetVertexBuffers(1, 1, &instance_view);
+            command_list_->DrawIndexedInstanced(building_index_count_, page.instance_count, 0, 0, 0);
+            ++frame_metrics_.draw_calls;
+            ++frame_metrics_.visible_building_pages;
+            frame_metrics_.visible_buildings += page.instance_count;
+        }
+    }
     D3D12_RESOURCE_BARRIER barrier_to_present{};
     barrier_to_present.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
     barrier_to_present.Transition.pResource = render_targets_[frame_index_].Get();
@@ -592,10 +781,13 @@ void Dx12Renderer::resize(std::uint32_t width, std::uint32_t height) {
     if (extent_.width == width && extent_.height == height) return;
     wait_idle();
     release_render_targets();
+    depth_buffer_.Reset();
+    dsv_heap_.Reset();
     throw_if_failed(swapchain_->ResizeBuffers(frame_count, width, height, DXGI_FORMAT_R8G8B8A8_UNORM, 0), "ResizeBuffers");
     extent_ = {width, height};
     frame_index_ = swapchain_->GetCurrentBackBufferIndex();
     create_render_targets();
+    create_depth_buffer();
 }
 
 void Dx12Renderer::wait_idle() {
@@ -615,11 +807,18 @@ void Dx12Renderer::shutdown() noexcept {
     traffic_buffer_.reset();
     road_pages_.clear();
     terrain_pages_.clear();
+    building_pages_.clear();
+    building_vertex_buffer_.reset();
+    building_index_buffer_.reset();
     for (auto& buffer : preview_vertex_buffers_) buffer.reset();
     for (auto& buffer : preview_index_buffers_) buffer.reset();
     for (auto& buffer : preview_traffic_buffers_) buffer.reset();
     pending_preview_ = {};
     index_count_ = 0;
+    building_index_count_ = 0;
+    building_pipeline_state_.Reset();
+    depth_buffer_.Reset();
+    dsv_heap_.Reset();
     pipeline_state_.Reset();
     root_signature_.Reset();
     command_list_.Reset();

@@ -46,6 +46,8 @@ capacity error         mean 7.82%, median 7.37%, P95 16.96%, max 41.05%
 
 ## 既知の範囲
 
-現段階では、インスタンス生成とページ管理までが実装済みです。既存のDX12 rendererは道路・地形の頂点/インデックスページを描く段階なので、建物の共有メッシュ + GPU instancing 用の専用 input layout / instance buffer は次の描画統合タスクです。したがって、DX12の実画面での建物の見た目やGPU timeについては、まだ合格判定していません。
+DX12 renderer には、共有 unit-cube mesh、36-byte `BuildingGpuInstance`、ページ単位の persistent upload buffer、専用 instanced pipeline、深度テスト、ページ境界のCPU cullingを接続済みです。Release smokeでは実際に建物ページ1、建物20棟、13 draws、GPU 0.036 msを確認しました。これは小規模fixtureの結果であり、145K棟のGPU性能・見た目の合格判定ではありません。実画面の人手確認は別途必要です。
 
-asset compiler の `.masset` 形式にも建物専用メタデータはまだ追加していません。現在は、無効な archetype metadata を `BuildingAssetCatalog::validate()` で拒否し、procedural catalog を使っています。
+GPUインスタンスのレイアウトは position(3 floats)、rotation/scale(2 floats)、archetype footprint/height/depth(3 floats)、asset id(1 uint)で、36 bytes/instanceです。現在はページ単位1 drawで、asset idに応じた簡易色を使います。shared meshは8 vertices / 36 indices / 336 bytesです。
+
+asset compiler の `.masset` 形式には建物専用mesh payloadをまだ追加していません。現在はprocedural catalogを使い、`BuildingAssetCatalog::validate()` で無効なarchetype metadataを拒否します。用途タグは `Residential / Commercial / Industrial / Mixed / Civic` を保持でき、現在のcatalogはResidentialだけを有効化しています。

@@ -1974,6 +1974,11 @@ void residential_visual_projection_tests() {
     ResidentialVisualProjection projection(world, housing, projection_config);
     CHECK(projection.assets().validate());
     CHECK(projection.assets().archetypes().size() >= 3U);
+    CHECK(sizeof(graphics::BuildingGpuInstance) == 36U);
+    CHECK(!graphics::BuildingAssetCatalog{}.validate());
+    for (const auto& asset : projection.assets().archetypes()) {
+        CHECK((asset.usage_mask & static_cast<std::uint8_t>(graphics::BuildingUse::Residential)) != 0U);
+    }
     projection.project_all();
     const auto first_hash = projection.state_hash();
     const auto first_metrics = projection.metrics();

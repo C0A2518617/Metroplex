@@ -62,7 +62,7 @@ Page construction uses CPU hash maps and full per-page concatenation, so initial
 
 `TerrainRenderPageCache` derives one regular indexed grid from each resident authoritative terrain page. The current 33 x 33 topology produces 1,089 vertices and 6,144 indices per page. DX12 owns one vertex/index/visual-value buffer set per resident page and releases it when the CPU render page leaves residency. Terrain is submitted before roads, one draw per visible page, using the same camera constants and CPU orthographic bounds culling as road pages. Rendering never owns or modifies height samples.
 
-Residential building projection is page-local CPU instance data in `ResidentialVisualProjection`; its renderer-facing GPU instancing path is intentionally separate from the road/terrain vertex pipeline and remains the next DX12 integration task.
+Residential building projection is page-local CPU instance data in `ResidentialVisualProjection`. DX12 uploads resident pages to persistent instance buffers and draws them with the shared building mesh and a separate instanced pipeline. Buildings use the same camera constants and depth buffer as terrain/roads; page bounds are culled before `DrawIndexedInstanced`. Building upload memory is included in the renderer buffer metrics.
 
 The initial material is a small height-based green ramp. Normals are available from terrain gradients but are not stored in the mesh because the current unlit visual does not consume them. The existing shader projects vertex height into the screen view; terrain picking iteratively inverts that projection against the heightfield rather than committing interaction to the old flat plane.
 

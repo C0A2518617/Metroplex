@@ -2,6 +2,7 @@
 
 #include "engine/graphics/rhi/rhi.h"
 #include "engine/graphics/road_render.h"
+#include "engine/graphics/residential_buildings.h"
 #include "engine/graphics/terrain_render.h"
 
 #include <Windows.h>
@@ -48,6 +49,9 @@ public:
     void set_road_mesh(const RoadRenderMesh& mesh);
     void update_road_pages(std::span<const RoadRenderPage* const> pages);
     void update_terrain_pages(std::span<const TerrainRenderPage* const> pages);
+    void update_building_pages(
+        std::span<const BuildingVisualPage> pages,
+        const BuildingAssetCatalog& assets);
     void set_preview_mesh(const RoadRenderMesh& mesh);
     void set_camera(const RoadCamera& camera) noexcept { camera_ = camera; }
     void resize(std::uint32_t width, std::uint32_t height);
@@ -61,6 +65,9 @@ public:
         std::size_t draw_calls = 0;
         std::size_t visible_pages = 0;
         std::size_t visible_terrain_pages = 0;
+        std::size_t visible_building_pages = 0;
+        std::size_t visible_buildings = 0;
+        std::size_t building_instance_bytes = 0;
         std::size_t allocated_buffer_bytes = 0;
         std::size_t used_buffer_bytes = 0;
         std::size_t last_upload_bytes = 0;
@@ -73,6 +80,9 @@ private:
     void create_swapchain(HWND window, std::uint32_t width, std::uint32_t height);
     void create_render_targets();
     void create_graphics_pipeline();
+    void create_building_pipeline();
+    void create_building_mesh();
+    void create_depth_buffer();
     void release_render_targets() noexcept;
     void wait_for_frame(std::uint32_t frame);
     void read_gpu_timestamp(std::uint32_t frame);
@@ -87,6 +97,10 @@ private:
     Microsoft::WRL::ComPtr<ID3D12Fence> fence_;
     Microsoft::WRL::ComPtr<ID3D12RootSignature> root_signature_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> pipeline_state_;
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> building_pipeline_state_;
+    Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> dsv_heap_;
+    Microsoft::WRL::ComPtr<ID3D12Resource> depth_buffer_;
+    std::uint32_t dsv_descriptor_size_ = 0;
     std::unique_ptr<Dx12Buffer> vertex_buffer_;
     std::unique_ptr<Dx12Buffer> index_buffer_;
     std::unique_ptr<Dx12Buffer> traffic_buffer_;
@@ -111,6 +125,17 @@ private:
         std::uint64_t source_version = 0;
     };
     std::unordered_map<terrain::TerrainPageCoord, GpuTerrainPage, terrain::TerrainPageCoordHash> terrain_pages_;
+    struct GpuBuildingPage {
+        std::unique_ptr<Dx12Buffer> instances;
+        RoadRenderBounds bounds{};
+        std::size_t used_bytes = 0;
+        std::uint32_t instance_count = 0;
+        std::uint64_t projection_hash = 0;
+    };
+    std::unordered_map<std::uint32_t, GpuBuildingPage> building_pages_;
+    std::unique_ptr<Dx12Buffer> building_vertex_buffer_;
+    std::unique_ptr<Dx12Buffer> building_index_buffer_;
+    std::uint32_t building_index_count_ = 0;
     std::unique_ptr<Dx12Buffer> preview_vertex_buffers_[frame_count];
     std::unique_ptr<Dx12Buffer> preview_index_buffers_[frame_count];
     std::unique_ptr<Dx12Buffer> preview_traffic_buffers_[frame_count];

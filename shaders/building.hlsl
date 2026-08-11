@@ -1,0 +1,44 @@
+struct VertexInput {
+    float3 position : POSITION;
+    float3 instancePosition : INSTANCE_POSITION;
+    float2 rotationScale : INSTANCE_ROTATION;
+    float3 instanceSize : INSTANCE_SIZE;
+    uint assetId : INSTANCE_ASSET;
+};
+
+struct PixelInput {
+    float4 position : SV_POSITION;
+    float4 color : COLOR0;
+};
+
+cbuffer CameraConstants : register(b0) {
+    float4 cameraRow0;
+    float4 cameraRow1;
+    float4 cameraRow2;
+    float4 cameraRow3;
+};
+
+float4 assetColor(uint assetId) {
+    if (assetId == 1) return float4(0.32f, 0.62f, 0.30f, 1.0f);
+    if (assetId == 2) return float4(0.56f, 0.52f, 0.30f, 1.0f);
+    if (assetId == 3) return float4(0.48f, 0.48f, 0.62f, 1.0f);
+    return float4(0.68f, 0.42f, 0.28f, 1.0f);
+}
+
+PixelInput main(VertexInput input) {
+    PixelInput output;
+    const float rotation = input.rotationScale.x;
+    const float scale = input.rotationScale.y;
+    const float c = cos(rotation);
+    const float s = sin(rotation);
+    const float3 local = input.position * input.instanceSize * scale;
+    const float3 rotated = float3(local.x * c - local.z * s, local.y, local.x * s + local.z * c);
+    const float4 world = float4(input.instancePosition + rotated, 1.0f);
+    output.position = float4(dot(cameraRow0, world), dot(cameraRow1, world), dot(cameraRow2, world), dot(cameraRow3, world));
+    output.color = assetColor(input.assetId);
+    return output;
+}
+
+float4 mainPS(PixelInput input) : SV_TARGET {
+    return input.color;
+}

@@ -73,15 +73,72 @@ std::int64_t cell_key(std::int64_t x, std::int64_t z) noexcept {
         static_cast<std::uint32_t>(z));
 }
 
+std::uint64_t local_road_hash(
+    const transport::RoadNetworkSource* roads,
+    double minimum_x,
+    double minimum_z,
+    double maximum_x,
+    double maximum_z) noexcept {
+    if (roads == nullptr) return 0;
+    const transport::RoadWorldPosition minimum{minimum_x - 8.0, minimum_z - 8.0};
+    const transport::RoadWorldPosition maximum{maximum_x + 8.0, maximum_z + 8.0};
+    auto segment_ids = roads->segments_in_bounds(minimum, maximum);
+    std::sort(segment_ids.begin(), segment_ids.end());
+    segment_ids.erase(std::unique(segment_ids.begin(), segment_ids.end()), segment_ids.end());
+    std::uint64_t hash = 0x524F414450414745ULL;
+    for (const auto id : segment_ids) {
+        const auto* segment = roads->find_segment(id);
+        if (segment == nullptr) continue;
+        hash = mix(hash, segment->id);
+        hash = mix(hash, static_cast<std::uint8_t>(segment->profile));
+        hash = mix(hash, static_cast<std::uint8_t>(segment->grade));
+        hash = mix(hash, static_cast<std::uint8_t>(segment->elevation_mode));
+        for (const auto& point : segment->geometry) {
+            hash = mix(hash, std::bit_cast<std::uint64_t>(point.x));
+            hash = mix(hash, std::bit_cast<std::uint64_t>(point.y));
+        }
+    }
+    auto node_ids = roads->nodes_in_bounds(minimum, maximum);
+    std::sort(node_ids.begin(), node_ids.end());
+    for (const auto id : node_ids) {
+        const auto* node = roads->find_node(id);
+        if (node == nullptr) continue;
+        hash = mix(hash, node->id);
+        hash = mix(hash, std::bit_cast<std::uint64_t>(node->position.x));
+        hash = mix(hash, std::bit_cast<std::uint64_t>(node->position.y));
+    }
+    return hash;
+}
+
+std::uint64_t local_terrain_hash(
+    const terrain::TerrainHeightfield* terrain,
+    double minimum_x,
+    double minimum_z,
+    double maximum_x,
+    double maximum_z) noexcept {
+    if (terrain == nullptr) return 0;
+    const auto first = terrain->page_coord(minimum_x, minimum_z);
+    const auto last = terrain->page_coord(maximum_x, maximum_z);
+    std::uint64_t hash = 0x5445525241494E50ULL;
+    for (std::int64_t z = first.z; z <= last.z; ++z) {
+        for (std::int64_t x = first.x; x <= last.x; ++x) {
+            if (x < std::numeric_limits<std::int32_t>::min() || x > std::numeric_limits<std::int32_t>::max() ||
+                z < std::numeric_limits<std::int32_t>::min() || z > std::numeric_limits<std::int32_t>::max()) continue;
+            if (const auto* page = terrain->find_page({static_cast<std::int32_t>(x), static_cast<std::int32_t>(z)})) hash = mix(hash, page->state_hash());
+        }
+    }
+    return hash;
+}
+
 } // namespace
 
 BuildingAssetCatalog BuildingAssetCatalog::make_procedural_residential() {
     BuildingAssetCatalog catalog;
     catalog.archetypes_ = {
-        {1, "detached", static_cast<std::uint8_t>(BuildingDensityMask::Low), 8.0F, 5.0F, 6.0F, 4.0F, 1, 12},
-        {2, "row_house", static_cast<std::uint8_t>(BuildingDensityMask::Low) | static_cast<std::uint8_t>(BuildingDensityMask::Medium), 18.0F, 5.0F, 12.0F, 7.0F, 2, 12},
-        {3, "walkup", static_cast<std::uint8_t>(BuildingDensityMask::Medium) | static_cast<std::uint8_t>(BuildingDensityMask::High), 36.0F, 12.0F, 16.0F, 14.0F, 3, 12},
-        {4, "apartment_tower", static_cast<std::uint8_t>(BuildingDensityMask::High), 90.0F, 18.0F, 22.0F, 34.0F, 4, 12},
+        {1, "detached", static_cast<std::uint8_t>(BuildingDensityMask::Low), static_cast<std::uint8_t>(BuildingUseMask::Residential), 8.0F, 5.0F, 6.0F, 4.0F, 1, 12},
+        {2, "row_house", static_cast<std::uint8_t>(BuildingDensityMask::Low) | static_cast<std::uint8_t>(BuildingDensityMask::Medium), static_cast<std::uint8_t>(BuildingUseMask::Residential), 18.0F, 5.0F, 12.0F, 7.0F, 2, 12},
+        {3, "walkup", static_cast<std::uint8_t>(BuildingDensityMask::Medium) | static_cast<std::uint8_t>(BuildingDensityMask::High), static_cast<std::uint8_t>(BuildingUseMask::Residential), 36.0F, 12.0F, 16.0F, 14.0F, 3, 12},
+        {4, "apartment_tower", static_cast<std::uint8_t>(BuildingDensityMask::High), static_cast<std::uint8_t>(BuildingUseMask::Residential), 90.0F, 18.0F, 22.0F, 34.0F, 4, 12},
     };
     return catalog;
 }
@@ -95,7 +152,7 @@ bool BuildingAssetCatalog::validate() const noexcept {
     if (archetypes_.empty()) return false;
     for (std::size_t i = 0; i < archetypes_.size(); ++i) {
         const auto& asset = archetypes_[i];
-        if (asset.id == 0 || asset.name == nullptr || asset.name[0] == '\0' || asset.density_mask == 0 ||
+        if (asset.id == 0 || asset.name == nullptr || asset.name[0] == '\0' || asset.density_mask == 0 || asset.usage_mask == 0 ||
             !std::isfinite(asset.visual_capacity) || asset.visual_capacity <= 0.0F ||
             !std::isfinite(asset.footprint_width) || asset.footprint_width <= 0.0F ||
             !std::isfinite(asset.footprint_depth) || asset.footprint_depth <= 0.0F ||
@@ -110,6 +167,7 @@ std::uint64_t BuildingAssetCatalog::state_hash() const noexcept {
     for (const auto& asset : archetypes_) {
         hash = mix(hash, asset.id);
         hash = mix(hash, asset.density_mask);
+        hash = mix(hash, asset.usage_mask);
         hash = mix(hash, std::bit_cast<std::uint32_t>(asset.visual_capacity));
         hash = mix(hash, std::bit_cast<std::uint32_t>(asset.footprint_width));
         hash = mix(hash, std::bit_cast<std::uint32_t>(asset.footprint_depth));
@@ -145,6 +203,10 @@ ResidentialVisualProjection::ResidentialVisualProjection(
     for (std::size_t index = 0; index < pages_.size(); ++index) {
         pages_[index].chunk_index = static_cast<std::uint32_t>(index);
         pages_[index].coord = world_.chunks()[index].coord();
+        pages_[index].minimum_x = static_cast<double>(pages_[index].coord.x) * config_.chunk_world_size;
+        pages_[index].minimum_z = static_cast<double>(pages_[index].coord.y) * config_.chunk_world_size;
+        pages_[index].maximum_x = pages_[index].minimum_x + config_.chunk_world_size;
+        pages_[index].maximum_z = pages_[index].minimum_z + config_.chunk_world_size;
     }
 }
 
@@ -166,8 +228,10 @@ std::uint64_t ResidentialVisualProjection::page_input_hash(std::size_t chunk_ind
     hash = mix(hash, state.residential_capacity);
     hash = mix(hash, std::bit_cast<std::uint64_t>(state.developed_fraction));
     hash = mix(hash, static_cast<std::uint8_t>(state.density_class));
-    hash = mix(hash, roads_ == nullptr ? 0ULL : roads_->state_hash());
-    hash = mix(hash, terrain_ == nullptr ? 0ULL : terrain_->state_hash());
+    hash = mix(hash, local_road_hash(roads_, pages_[chunk_index].minimum_x, pages_[chunk_index].minimum_z,
+        pages_[chunk_index].maximum_x, pages_[chunk_index].maximum_z));
+    hash = mix(hash, local_terrain_hash(terrain_, pages_[chunk_index].minimum_x, pages_[chunk_index].minimum_z,
+        pages_[chunk_index].maximum_x, pages_[chunk_index].maximum_z));
     return hash;
 }
 
@@ -177,8 +241,10 @@ std::uint64_t ResidentialVisualProjection::page_placement_hash(std::size_t chunk
     std::uint64_t hash = mix(config_.seed, hash_coord(pages_[chunk_index].coord));
     hash = mix(hash, config_.asset_version);
     hash = mix(hash, static_cast<std::uint8_t>(state.density_class));
-    hash = mix(hash, roads_ == nullptr ? 0ULL : roads_->state_hash());
-    hash = mix(hash, terrain_ == nullptr ? 0ULL : terrain_->state_hash());
+    hash = mix(hash, local_road_hash(roads_, pages_[chunk_index].minimum_x, pages_[chunk_index].minimum_z,
+        pages_[chunk_index].maximum_x, pages_[chunk_index].maximum_z));
+    hash = mix(hash, local_terrain_hash(terrain_, pages_[chunk_index].minimum_x, pages_[chunk_index].minimum_z,
+        pages_[chunk_index].maximum_x, pages_[chunk_index].maximum_z));
     return hash;
 }
 
@@ -201,6 +267,12 @@ bool ResidentialVisualProjection::project_chunk(std::size_t chunk_index) {
     page.input_hash = input_hash;
     page.placement_hash = new_placement_hash;
     page.target_capacity = housing_state.residential_capacity;
+    const auto chunk_origin_x = static_cast<double>(page.coord.x) * config_.chunk_world_size;
+    const auto chunk_origin_z = static_cast<double>(page.coord.y) * config_.chunk_world_size;
+    page.minimum_x = chunk_origin_x;
+    page.minimum_z = chunk_origin_z;
+    page.maximum_x = chunk_origin_x + config_.chunk_world_size;
+    page.maximum_z = chunk_origin_z + config_.chunk_world_size;
     page.rejected_slope = 0;
     page.rejected_overlap = 0;
     page.rejected_intersection = 0;
@@ -224,8 +296,6 @@ bool ResidentialVisualProjection::project_chunk(std::size_t chunk_index) {
         return true;
     }
 
-    const auto chunk_origin_x = static_cast<double>(page.coord.x) * config_.chunk_world_size;
-    const auto chunk_origin_z = static_cast<double>(page.coord.y) * config_.chunk_world_size;
     const auto coverage = 0.20 + 0.80 * clamp01(housing_state.developed_fraction);
     const auto grid_side = std::max<std::uint32_t>(1U, config_.candidate_grid_side);
     const auto cell = config_.chunk_world_size / static_cast<double>(grid_side);

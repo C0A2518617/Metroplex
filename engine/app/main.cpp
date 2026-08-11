@@ -2,7 +2,10 @@
 #include "engine/core/profiling.h"
 #include "engine/graphics/dx12/dx12_renderer.h"
 #include "engine/graphics/road_render.h"
+#include "engine/graphics/residential_buildings.h"
 #include "engine/graphics/terrain_render.h"
+#include "engine/economy/aggregate_economy.h"
+#include "engine/land_use/residential_housing.h"
 #include "engine/platform/windows/win32_window.h"
 #include "engine/transport/congestion_assignment.h"
 #include "engine/transport/road_tool.h"
@@ -109,6 +112,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         water::SewageNetwork sewage_network;
         power::PowerNetwork power_network;
         world::ChunkWorld utility_world({1'000, 4, 0xC175EED});
+        economy::AggregateEconomy visual_economy(utility_world);
+        visual_economy.tick(0, economy::EconomyMode::Lod);
+        land_use::ResidentialHousingSystem visual_housing(utility_world);
+        graphics::ResidentialVisualProjection building_projection(utility_world, visual_housing);
+        building_projection.set_road_source(&road_source);
+        building_projection.set_terrain(&terrain_heightfield);
+        building_projection.project_all();
         for (const auto& chunk : utility_world.chunks()) {
             const auto node = water::chunk_utility_node_id(chunk.coord());
             water_network.add_node({node, static_cast<double>(chunk.coord().x), static_cast<double>(chunk.coord().y)});
@@ -187,6 +197,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         bool page_upload_required = true;
         bool preview_upload_required = true;
         bool terrain_upload_required = true;
+        bool building_upload_required = true;
         std::vector<transport::RoadSegmentId> pending_traffic_invalidation;
         transport::RoadNetworkCompileWorkspace routing_workspace;
         transport::RoadRoutingRebuildDebounce routing_debounce;
@@ -439,6 +450,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     assignment_delay_frames = 2U;
                 }
                 if (assignment_delay_frames > 0U && --assignment_delay_frames == 0U) run_assignment();
+                const auto building_hash_before = building_projection.state_hash();
+                building_projection.synchronize();
+                building_upload_required = building_upload_required || building_hash_before != building_projection.state_hash();
             }
             {
                 METROPLEX_ZONE_SCOPED("rendering");
@@ -456,6 +470,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     geometry_dirty = false;
                 }
                 if (page_upload_required) { renderer.update_road_pages(road_cache.pages()); page_upload_required = false; }
+                if (building_upload_required) {
+                    renderer.update_building_pages(building_projection.pages(), building_projection.assets());
+                    building_upload_required = false;
+                }
                 if (preview_upload_required) {
                     renderer.set_preview_mesh(road_tool.placing() ? preview_mesh(road_tool.preview_request(), &terrain_heightfield) : graphics::RoadRenderMesh{});
                     preview_upload_required = false;
@@ -465,9 +483,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             ++utility_tick;
             if (smoke_test && ++rendered_frames >= 8U) {
                 const auto& metrics = renderer.frame_metrics();
-                core::log_format(core::LogLevel::Info, "DX12 terrain/road frame: CPU {:.3f} ms GPU {:.3f} ms draws {} terrain pages {} road pages {} buffers {}/{} bytes",
+                core::log_format(core::LogLevel::Info, "DX12 terrain/road/building frame: CPU {:.3f} ms GPU {:.3f} ms draws {} terrain pages {} road pages {} building pages {} buildings {} buffers {}/{} bytes",
                     metrics.cpu_submission_ms, metrics.gpu_frame_ms, metrics.draw_calls, metrics.visible_terrain_pages, metrics.visible_pages,
-                    metrics.used_buffer_bytes, metrics.allocated_buffer_bytes);
+                    metrics.visible_building_pages, metrics.visible_buildings, metrics.used_buffer_bytes, metrics.allocated_buffer_bytes);
                 break;
             }
             std::this_thread::sleep_for(std::chrono::milliseconds(1));

@@ -19,10 +19,28 @@ enum class BuildingDensityMask : std::uint8_t {
     Any = 7U,
 };
 
+enum class BuildingUse : std::uint8_t {
+    Residential = 1U,
+    Commercial = 2U,
+    Industrial = 4U,
+    Mixed = 8U,
+    Civic = 16U,
+};
+
+enum class BuildingUseMask : std::uint8_t {
+    Residential = static_cast<std::uint8_t>(BuildingUse::Residential),
+    Any = static_cast<std::uint8_t>(BuildingUse::Residential) |
+        static_cast<std::uint8_t>(BuildingUse::Commercial) |
+        static_cast<std::uint8_t>(BuildingUse::Industrial) |
+        static_cast<std::uint8_t>(BuildingUse::Mixed) |
+        static_cast<std::uint8_t>(BuildingUse::Civic),
+};
+
 struct BuildingArchetype {
     std::uint16_t id = 0;
     const char* name = "";
     std::uint8_t density_mask = static_cast<std::uint8_t>(BuildingDensityMask::Any);
+    std::uint8_t usage_mask = static_cast<std::uint8_t>(BuildingUseMask::Residential);
     float visual_capacity = 1.0F;
     float footprint_width = 1.0F;
     float footprint_depth = 1.0F;
@@ -71,8 +89,25 @@ struct BuildingVisualPage {
     std::uint64_t rejected_overlap = 0;
     std::uint64_t rejected_intersection = 0;
     std::uint64_t rejected_grade_separated = 0;
+    double minimum_x = 0.0;
+    double minimum_z = 0.0;
+    double maximum_x = 0.0;
+    double maximum_z = 0.0;
     std::vector<BuildingInstance> instances;
 };
+
+struct BuildingGpuInstance {
+    float position_x = 0.0F;
+    float position_y = 0.0F;
+    float position_z = 0.0F;
+    float rotation = 0.0F;
+    float scale = 1.0F;
+    float size_x = 1.0F;
+    float size_y = 1.0F;
+    float size_z = 1.0F;
+    std::uint32_t asset_id = 0;
+};
+static_assert(sizeof(BuildingGpuInstance) == 36U);
 
 struct ResidentialVisualProjectionConfig {
     bool enabled = true;
