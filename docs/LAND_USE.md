@@ -79,3 +79,32 @@ The benchmark is:
 metroplex_benchmark land_use 10000000 --chunks 4096 --ticks 10000 --json
 metroplex_benchmark land_use 10000000 --chunks 4096 --ticks 10000 --demand-shock --json
 ```
+
+## Player zoning intent
+
+`ZoningSystem` is a player/debug planning layer. It stores stable rectangle
+designations for Residential, Commercial, Industrial, Mixed, Civic, and
+NoDevelopment. It does not replace built land-use composition and does not
+manufacture demand.
+
+The default state is unrestricted. Rectangle coverage is evaluated by exact
+area breakpoints, so a designation may cover only part of a chunk. Overlaps
+use higher priority first; equal priorities use the larger stable designation
+ID. The resulting policy exposes allowed area fractions and preferred shares
+separately. A permitted use with no economic signal therefore remains unused,
+while pressure for a disallowed use is reported as blocked development
+pressure.
+
+The policy constrains new development and conversion remains gradual. Existing
+built shares are not deleted immediately. `unused_zoned_fraction` and
+`zoning_saturation` make over-zoning visible to tools and benchmarks. A
+NoDevelopment area stops new housing capacity without deleting occupied or
+existing units.
+
+The normal building projection continues to show actual built land use; the
+interactive app's Tab overlay shows zoning intent separately.
+
+```powershell
+metroplex_benchmark zoning 10000000 --chunks 4096 --ticks 10000 --designations 6 --json
+metroplex_benchmark zoning 10000000 --chunks 4096 --ticks 10000 --designations 1024 --demand-shock --json
+```

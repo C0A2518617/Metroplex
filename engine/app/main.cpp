@@ -7,6 +7,7 @@
 #include "engine/graphics/terrain_render.h"
 #include "engine/economy/aggregate_economy.h"
 #include "engine/land_use/residential_housing.h"
+#include "engine/land_use/zoning.h"
 #include "engine/platform/windows/win32_window.h"
 #include "engine/transport/congestion_assignment.h"
 #include "engine/transport/road_tool.h"
@@ -55,6 +56,49 @@ metroplex::graphics::RoadRenderMesh preview_mesh(const metroplex::transport::Roa
         else if (diagnostic.classification == metroplex::terrain::RoadConstructionClass::SurfaceWithEarthwork) color = {1.0f, 0.68f, 0.12f};
     }
     for (auto& vertex : mesh.vertices) { vertex.color[0] = color[0]; vertex.color[1] = color[1]; vertex.color[2] = color[2]; }
+    return mesh;
+}
+
+std::array<float, 4> zoning_color(metroplex::land_use::ZoningDesignationType type) noexcept {
+    using metroplex::land_use::ZoningDesignationType;
+    switch (type) {
+    case ZoningDesignationType::Residential: return {0.22f, 0.72f, 0.36f, 0.72f};
+    case ZoningDesignationType::Commercial: return {0.98f, 0.72f, 0.16f, 0.72f};
+    case ZoningDesignationType::Industrial: return {0.78f, 0.44f, 0.18f, 0.72f};
+    case ZoningDesignationType::Mixed: return {0.76f, 0.30f, 0.78f, 0.72f};
+    case ZoningDesignationType::Civic: return {0.28f, 0.58f, 0.96f, 0.72f};
+    case ZoningDesignationType::NoDevelopment: return {0.82f, 0.20f, 0.24f, 0.72f};
+    case ZoningDesignationType::Unrestricted: return {0.50f, 0.50f, 0.50f, 0.45f};
+    }
+    return {0.50f, 0.50f, 0.50f, 0.45f};
+}
+
+metroplex::graphics::RoadRenderMesh zoning_overlay_mesh(
+    std::span<const metroplex::land_use::ZoningDesignation> designations,
+    const std::optional<metroplex::land_use::ZoningRect>& preview,
+    metroplex::land_use::ZoningDesignationType preview_type,
+    const metroplex::terrain::TerrainHeightfield* terrain) {
+    metroplex::graphics::RoadRenderMesh mesh;
+    const auto append_rect = [&mesh, terrain](const metroplex::land_use::ZoningRect& raw_area,
+        metroplex::land_use::ZoningDesignationType type) {
+        auto area = raw_area;
+        if (area.minimum_x > area.maximum_x) std::swap(area.minimum_x, area.maximum_x);
+        if (area.minimum_z > area.maximum_z) std::swap(area.minimum_z, area.maximum_z);
+        if (area.minimum_x >= area.maximum_x || area.minimum_z >= area.maximum_z) return;
+        const auto base = static_cast<std::uint32_t>(mesh.vertices.size());
+        const auto color = zoning_color(type);
+        double height = 0.0;
+        if (terrain != nullptr) height = terrain->sample_height(
+            (area.minimum_x + area.maximum_x) * 0.5, (area.minimum_z + area.maximum_z) * 0.5).height;
+        const auto y = static_cast<float>(height + 0.08);
+        mesh.vertices.push_back({{static_cast<float>(area.minimum_x), y, static_cast<float>(area.minimum_z)}, {color[0], color[1], color[2], color[3]}});
+        mesh.vertices.push_back({{static_cast<float>(area.maximum_x), y, static_cast<float>(area.minimum_z)}, {color[0], color[1], color[2], color[3]}});
+        mesh.vertices.push_back({{static_cast<float>(area.maximum_x), y, static_cast<float>(area.maximum_z)}, {color[0], color[1], color[2], color[3]}});
+        mesh.vertices.push_back({{static_cast<float>(area.minimum_x), y, static_cast<float>(area.maximum_z)}, {color[0], color[1], color[2], color[3]}});
+        mesh.indices.insert(mesh.indices.end(), {base, base + 1U, base + 2U, base, base + 2U, base + 3U});
+    };
+    for (const auto& designation : designations) append_rect(designation.area, designation.type);
+    if (preview) append_rect(*preview, preview_type);
     return mesh;
 }
 
@@ -115,8 +159,14 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         world::ChunkWorld utility_world({1'000, 4, 0xC175EED});
         economy::AggregateEconomy visual_economy(utility_world);
         visual_economy.tick(0, economy::EconomyMode::Lod);
-        land_use::ResidentialHousingSystem visual_housing(utility_world);
-        land_use::GeneralizedLandUseSystem visual_land_use(utility_world, visual_housing, visual_economy);
+        land_use::ResidentialHousingConfig visual_housing_config{};
+        visual_housing_config.update_period = 1;
+        land_use::ResidentialHousingSystem visual_housing(utility_world, visual_housing_config);
+        land_use::ZoningSystem zoning(utility_world);
+        land_use::GeneralizedLandUseConfig visual_land_use_config{};
+        visual_land_use_config.update_period = 1;
+        land_use::GeneralizedLandUseSystem visual_land_use(utility_world, visual_housing, visual_economy, visual_land_use_config);
+        visual_land_use.set_zoning_system(&zoning);
         graphics::GeneralizedVisualProjectionConfig building_config{};
         building_config.lots.minimum_frontage = 20.0;
         building_config.lots.intersection_exclusion_radius = 0.5;
@@ -142,6 +192,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         std::uint64_t pending_utility_node = 0U;
         enum class UtilityMode : std::uint8_t { Road, Water, Sewage, Power };
         UtilityMode utility_mode = UtilityMode::Road;
+        bool zoning_mode = false;
+        bool zoning_erase = false;
+        bool zoning_view = false;
+        land_use::ZoningDesignationType zoning_type = land_use::ZoningDesignationType::Residential;
         const auto log_utility_service = [&] {
             (void)utility_loop.update(utility_tick, true);
             (void)power_loop.update(utility_tick, true);
@@ -248,11 +302,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         road_cache.rebuild_geometry(road_source);
         if (road_benchmark_count == 0U) run_assignment();
         double terrain_brush_radius = 2.0;
-        core::log(core::LogLevel::Info, "Road: click-click place; 1/2/3 profile; O one-way; G grade; C curve; B bridge profile; T tunnel profile; N terrain profile; F select; Delete remove. Terrain: R/L raise/lower; H flatten; J smooth; [/ ] radius. WASD pan; Q/E zoom; right-drag orbit; Z/X yaw. Hydrology debug: --hydrology-debug. Utilities: U water line, Y sewage line, M power line, V water source, I power generator, P population, K treatment, Esc road mode.");
+        core::log(core::LogLevel::Info, "Road: click-click place; 1/2/3 profile; O one-way; G grade; C curve; B bridge profile; T tunnel profile; N terrain profile; F select; Delete remove. Zoning: 4 residential, 5 commercial, 6 industrial, 7 mixed, 8 civic, 9 no-development, 0 erase, Tab overlay. Terrain: R/L raise/lower; H flatten; J smooth; [/ ] radius. WASD pan; Q/E zoom; right-drag orbit; Z/X yaw. Hydrology debug: --hydrology-debug. Utilities: U water line, Y sewage line, M power line, V water source, I power generator, P population, K treatment, Esc road mode.");
 
         std::uint32_t rendered_frames = 0;
         while (window.pump_messages()) {
             METROPLEX_ZONE_SCOPED("frame");
+            transport::RoadWorldPosition cursor{};
             {
                 METROPLEX_ZONE_SCOPED("simulation");
                 METROPLEX_ZONE_SCOPED("world update");
@@ -260,11 +315,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 camera.screen_ray(window.mouse_x(), window.mouse_y(), window.width(), window.height(), ray_origin, ray_direction);
                 const auto terrain_pick = graphics::pick_terrain_ray(terrain_heightfield, ray_origin, ray_direction);
                 const auto projected_cursor = camera.screen_to_world(window.mouse_x(), window.mouse_y(), window.width(), window.height());
-                const transport::RoadWorldPosition cursor{terrain_pick.status == terrain::TerrainSampleStatus::Resident ? terrain_pick.world_x : projected_cursor.x,
+                cursor = {terrain_pick.status == terrain::TerrainSampleStatus::Resident ? terrain_pick.world_x : projected_cursor.x,
                     terrain_pick.status == terrain::TerrainSampleStatus::Resident ? terrain_pick.world_z : projected_cursor.y};
                 const auto previous_preview = road_tool.preview_request();
                 road_tool.move(cursor);
                 if (road_tool.placing() && (previous_preview.points.empty() || previous_preview.points.back().x != cursor.x || previous_preview.points.back().y != cursor.y)) preview_upload_required = true;
+                if (zoning_mode) preview_upload_required = true;
                 if (window.consume_key('1')) { road_tool.set_profile(transport::RoadProfile::Local); preview_upload_required = true; }
                 if (window.consume_key('2')) { road_tool.set_profile(transport::RoadProfile::Arterial); preview_upload_required = true; }
                 if (window.consume_key('3')) { road_tool.set_profile(transport::RoadProfile::HighCapacity); preview_upload_required = true; }
@@ -274,10 +330,18 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 if (window.consume_key('B')) { road_tool.set_fixed_profile(3.0, 3.0); preview_upload_required = true; }
                 if (window.consume_key('T')) { road_tool.set_fixed_profile(-3.0, -3.0); preview_upload_required = true; }
                 if (window.consume_key('N')) { road_tool.set_follow_terrain(); preview_upload_required = true; }
+                if (window.consume_key('4')) { zoning_mode = true; zoning_erase = false; zoning_type = land_use::ZoningDesignationType::Residential; zoning_view = true; preview_upload_required = true; }
+                if (window.consume_key('5')) { zoning_mode = true; zoning_erase = false; zoning_type = land_use::ZoningDesignationType::Commercial; zoning_view = true; preview_upload_required = true; }
+                if (window.consume_key('6')) { zoning_mode = true; zoning_erase = false; zoning_type = land_use::ZoningDesignationType::Industrial; zoning_view = true; preview_upload_required = true; }
+                if (window.consume_key('7')) { zoning_mode = true; zoning_erase = false; zoning_type = land_use::ZoningDesignationType::Mixed; zoning_view = true; preview_upload_required = true; }
+                if (window.consume_key('8')) { zoning_mode = true; zoning_erase = false; zoning_type = land_use::ZoningDesignationType::Civic; zoning_view = true; preview_upload_required = true; }
+                if (window.consume_key('9')) { zoning_mode = true; zoning_erase = false; zoning_type = land_use::ZoningDesignationType::NoDevelopment; zoning_view = true; preview_upload_required = true; }
+                if (window.consume_key('0')) { zoning_mode = true; zoning_erase = true; zoning_view = true; preview_upload_required = true; }
+                if (window.consume_key(VK_TAB)) { zoning_view = !zoning_view; preview_upload_required = true; }
                 if (window.consume_key('U')) { utility_mode = UtilityMode::Water; pending_utility_node = 0U; }
                 if (window.consume_key('Y')) { utility_mode = UtilityMode::Sewage; pending_utility_node = 0U; }
                 if (window.consume_key('M')) { utility_mode = UtilityMode::Power; pending_utility_node = 0U; }
-                if (window.consume_key(VK_ESCAPE)) { utility_mode = UtilityMode::Road; pending_utility_node = 0U; }
+                if (window.consume_key(VK_ESCAPE)) { utility_mode = UtilityMode::Road; pending_utility_node = 0U; zoning_mode = false; zoning_view = false; preview_upload_required = true; }
                 if (window.consume_key('V')) {
                     const auto node = utility_node_at(cursor.x, cursor.y);
                     water_network.add_source({next_utility_record_id++, node, water::WaterSourceType::Reservoir, 250.0, 1.0});
@@ -396,7 +460,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     }
                     geometry_dirty = true;
                 }
-                if (window.consume_key(VK_DELETE) && selected) {
+                if (window.consume_key(VK_DELETE) && zoning_mode) {
+                    if (zoning.remove_at(cursor.x, cursor.y)) {
+                        core::log_format(core::LogLevel::Info, "Removed zoning designation at ({:.1f}, {:.1f})", cursor.x, cursor.y);
+                        preview_upload_required = true;
+                    }
+                } else if (window.consume_key(VK_DELETE) && selected) {
                     const auto edit = transport::remove_segment_edit(road_source, *selected);
                     if (edit.success) {
                         core::log_format(core::LogLevel::Info,
@@ -409,7 +478,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     }
                 }
                 if (window.consume_left_click()) {
-                    if (utility_mode != UtilityMode::Road) {
+                    if (zoning_mode) {
+                        const auto radius = std::max(2.0, terrain_brush_radius * 4.0);
+                        const land_use::ZoningRect area{cursor.x - radius, cursor.y - radius, cursor.x + radius, cursor.y + radius};
+                        if (zoning_erase) zoning.remove_at(cursor.x, cursor.y);
+                        else zoning.create_rectangle(area, zoning_type);
+                        preview_upload_required = true;
+                    } else if (utility_mode != UtilityMode::Road) {
                         const auto node = utility_node_at(cursor.x, cursor.y);
                         if (pending_utility_node == 0U) pending_utility_node = node;
                         else if (pending_utility_node != node) {
@@ -425,7 +500,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             pending_utility_node = 0U;
                         }
                     }
-                    if (utility_mode == UtilityMode::Road) {
+                    if (!zoning_mode && utility_mode == UtilityMode::Road) {
                         const auto result = road_tool.commit(road_source, cursor);
                         if (!result.network_dirty) {
                             preview_upload_required = true;
@@ -455,6 +530,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     assignment_delay_frames = 2U;
                 }
                 if (assignment_delay_frames > 0U && --assignment_delay_frames == 0U) run_assignment();
+                (void)visual_economy.tick(utility_tick, economy::EconomyMode::Lod);
+                (void)visual_housing.update(utility_tick, visual_economy, {}, {}, {}, zoning.residential_development_permissions());
+                (void)visual_land_use.update(utility_tick);
                 const auto building_hash_before = building_projection.state_hash();
                 building_projection.synchronize();
                 building_upload_required = building_upload_required || building_hash_before != building_projection.state_hash();
@@ -480,7 +558,14 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     building_upload_required = false;
                 }
                 if (preview_upload_required) {
-                    renderer.set_preview_mesh(road_tool.placing() ? preview_mesh(road_tool.preview_request(), &terrain_heightfield) : graphics::RoadRenderMesh{});
+                    if (zoning_view) {
+                        std::optional<land_use::ZoningRect> preview;
+                        if (zoning_mode && !zoning_erase) {
+                            const auto radius = std::max(2.0, terrain_brush_radius * 4.0);
+                            preview = land_use::ZoningRect{cursor.x - radius, cursor.y - radius, cursor.x + radius, cursor.y + radius};
+                        }
+                        renderer.set_preview_mesh(zoning_overlay_mesh(zoning.designations(), preview, zoning_type, &terrain_heightfield));
+                    } else renderer.set_preview_mesh(road_tool.placing() ? preview_mesh(road_tool.preview_request(), &terrain_heightfield) : graphics::RoadRenderMesh{});
                     preview_upload_required = false;
                 }
                 renderer.render_frame();

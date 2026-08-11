@@ -1,5 +1,23 @@
 # Residential visual projection
 
+## Zoning overlay and actual buildings
+
+The player zoning layer is separate from the renderer-owned building page. The
+overlay draws rectangle intent with distinct colors for Residential,
+Commercial, Industrial, Mixed, Civic, and NoDevelopment. It is not uploaded
+as if it were a built building.
+
+The building projection reads `GeneralizedLandUseSystem`'s `existing`
+composition and therefore shows what has actually developed. Economic pressure
+and zoning permissions update that composition gradually. A colored zoning
+rectangle can contain no buildings when demand is absent, and a high-pressure
+use can remain absent when the player has not permitted it.
+
+In the debug app, keys `4` through `9` select the designation types, `0`
+removes the designation under the cursor, and `Tab` toggles the intent overlay.
+Left click paints a small rectangle; `Esc` returns to road/tool mode. The
+overlay is a debug aid and is not a second simulation authority.
+
 ## Generalized projection prototype
 
 `GeneralizedLandUseVisualProjection` reuses the existing page-local GPU

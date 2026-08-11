@@ -12,6 +12,8 @@
 
 namespace metroplex::land_use {
 
+class ZoningSystem;
+
 enum class LandUseComponent : std::uint8_t {
     Residential = 0,
     Commercial = 1,
@@ -65,6 +67,11 @@ struct GeneralizedLandUseChunkState {
     double developed_fraction = 0.0;
     double max_developable_fraction = 0.90;
     double suitability = 1.0;
+    double zoned_fraction = 0.0;
+    double no_development_fraction = 0.0;
+    std::array<double, LandUseComponentCount> blocked_development_pressure{};
+    double unused_zoned_fraction = 0.0;
+    double zoning_saturation = 0.0;
     std::uint64_t development_update_count = 0;
     std::uint64_t conversion_update_count = 0;
 };
@@ -76,6 +83,8 @@ struct GeneralizedLandUseTickMetrics {
     double maximum_residential_pressure = 0.0;
     double maximum_commercial_pressure = 0.0;
     double maximum_industrial_pressure = 0.0;
+    std::array<double, LandUseComponentCount> blocked_development_pressure{};
+    double unused_zoned_fraction = 0.0;
     double update_ms = 0.0;
 };
 
@@ -97,6 +106,9 @@ public:
     [[nodiscard]] bool dirty(std::size_t chunk_index) const noexcept;
     [[nodiscard]] std::size_t dirty_chunk_count() const noexcept;
 
+    void set_zoning_system(const ZoningSystem* zoning) noexcept;
+    [[nodiscard]] const ZoningSystem* zoning_system() const noexcept { return zoning_; }
+
     void set_suitability_inputs(std::span<const LandUseSuitabilityInput> inputs);
     bool set_composition(std::size_t chunk_index, LandUseComposition composition);
     GeneralizedLandUseTickMetrics update(std::uint64_t tick);
@@ -114,6 +126,7 @@ private:
     std::vector<GeneralizedLandUseChunkState> states_;
     std::vector<LandUseSuitabilityInput> suitability_inputs_;
     std::vector<std::uint8_t> dirty_chunks_;
+    const ZoningSystem* zoning_ = nullptr;
 };
 
 } // namespace metroplex::land_use

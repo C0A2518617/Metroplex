@@ -1,0 +1,100 @@
+#pragma once
+
+#include "engine/land_use/generalized_land_use.h"
+#include "engine/world/chunk_world.h"
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <span>
+#include <vector>
+
+namespace metroplex::land_use {
+
+enum class ZoningDesignationType : std::uint8_t {
+    Unrestricted,
+    Residential,
+    Commercial,
+    Industrial,
+    Mixed,
+    Civic,
+    NoDevelopment,
+};
+
+struct ZoningRect {
+    double minimum_x = 0.0;
+    double minimum_z = 0.0;
+    double maximum_x = 0.0;
+    double maximum_z = 0.0;
+};
+
+struct ZoningDesignation {
+    std::uint64_t id = 0;
+    ZoningRect area{};
+    ZoningDesignationType type = ZoningDesignationType::Unrestricted;
+    std::int32_t priority = 0;
+};
+
+struct ZoningChunkPolicy {
+    std::array<double, LandUseComponentCount> allowed_fraction{1.0, 1.0, 1.0, 1.0};
+    std::array<double, LandUseComponentCount> preferred_shares{};
+    double designated_fraction = 0.0;
+    double unrestricted_fraction = 1.0;
+    double no_development_fraction = 0.0;
+    double civic_reservation_fraction = 0.0;
+    std::uint64_t policy_hash = 0;
+};
+
+struct ZoningEditMetrics {
+    std::uint64_t affected_chunks = 0;
+    std::uint64_t coverage_intersections = 0;
+    double coverage_update_ms = 0.0;
+};
+
+class ZoningSystem {
+public:
+    struct Config {
+        double chunk_world_size = 128.0;
+        std::uint64_t seed = 0x5A4F4E494E47504FULL;
+    };
+
+    explicit ZoningSystem(const world::ChunkWorld& world, Config config = {});
+
+    [[nodiscard]] const Config& config() const noexcept { return config_; }
+    [[nodiscard]] std::span<const ZoningDesignation> designations() const noexcept { return designations_; }
+    [[nodiscard]] std::span<const ZoningChunkPolicy> policies() const noexcept { return policies_; }
+    [[nodiscard]] std::span<const double> residential_development_permissions() const noexcept { return residential_permissions_; }
+    [[nodiscard]] const ZoningEditMetrics& last_edit_metrics() const noexcept { return last_edit_metrics_; }
+    [[nodiscard]] std::size_t bytes_per_chunk() const noexcept { return sizeof(ZoningChunkPolicy); }
+    [[nodiscard]] std::size_t memory_bytes() const noexcept;
+    [[nodiscard]] std::uint64_t state_hash() const noexcept;
+    [[nodiscard]] bool validate_invariants() const noexcept;
+    [[nodiscard]] bool dirty(std::size_t chunk_index) const noexcept;
+    [[nodiscard]] std::size_t dirty_chunk_count() const noexcept;
+
+    std::uint64_t create_rectangle(
+        ZoningRect area, ZoningDesignationType type, std::int32_t priority = 0);
+    bool modify_rectangle(
+        std::uint64_t id, ZoningRect area, ZoningDesignationType type, std::int32_t priority = 0);
+    bool remove(std::uint64_t id);
+    bool remove_at(double x, double z);
+    void rebuild_all();
+    void clear_dirty() noexcept;
+
+private:
+    [[nodiscard]] std::vector<std::size_t> affected_chunks(const ZoningRect& area) const;
+    void refresh_chunks(std::span<const std::size_t> chunk_indices);
+    void refresh_chunk(std::size_t chunk_index);
+    void mark_dirty(std::span<const std::size_t> chunk_indices) noexcept;
+
+    const world::ChunkWorld& world_;
+    Config config_{};
+    std::vector<ZoningDesignation> designations_;
+    std::vector<ZoningChunkPolicy> policies_;
+    std::vector<double> residential_permissions_;
+    std::vector<std::uint8_t> dirty_chunks_;
+    std::uint64_t next_serial_ = 1;
+    ZoningEditMetrics last_edit_metrics_{};
+};
+
+} // namespace metroplex::land_use

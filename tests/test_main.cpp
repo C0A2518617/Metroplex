@@ -10,6 +10,7 @@
 #include "engine/simulation/migration_feedback.h"
 #include "engine/land_use/residential_housing.h"
 #include "engine/land_use/generalized_land_use.h"
+#include "engine/land_use/zoning.h"
 #include "engine/simulation/simulation_utils.h"
 #include "engine/transport/mobility_demand.h"
 #include "engine/transport/congestion_assignment.h"
@@ -2117,6 +2118,115 @@ void generalized_land_use_tests() {
     CHECK(copy_projection.state_hash() == projection_hash);
 }
 
+void zoning_tests() {
+    using namespace metroplex;
+    using land_use::LandUseComponent;
+    using land_use::ZoningDesignationType;
+    using land_use::ZoningRect;
+    using land_use::ZoningSystem;
+
+    world::ChunkWorld world({6'000, 6, 0xA011U});
+    ZoningSystem zoning(world);
+    CHECK(zoning.validate_invariants());
+    for (const auto& policy : zoning.policies()) {
+        CHECK(policy.designated_fraction == 0.0);
+        for (const auto value : policy.allowed_fraction) CHECK(value == 1.0);
+    }
+    const auto full_chunk = [&world](std::size_t index) {
+        const auto coord = world.chunks()[index].coord();
+        return ZoningRect{static_cast<double>(coord.x) * 128.0, static_cast<double>(coord.y) * 128.0,
+            static_cast<double>(coord.x + 1) * 128.0, static_cast<double>(coord.y + 1) * 128.0};
+    };
+    const auto component = [](LandUseComponent value) { return static_cast<std::size_t>(value); };
+    const auto residential_id = zoning.create_rectangle(full_chunk(0), ZoningDesignationType::Residential);
+    const auto& residential_policy = zoning.policies()[0];
+    CHECK(residential_id != 0U);
+    CHECK(residential_policy.allowed_fraction[component(LandUseComponent::Residential)] == 1.0);
+    CHECK(residential_policy.allowed_fraction[component(LandUseComponent::Commercial)] == 0.0);
+    CHECK(zoning.residential_development_permissions()[0] == 1.0);
+
+    auto partial = full_chunk(1);
+    partial.maximum_x = partial.minimum_x + 64.0;
+    const auto partial_id = zoning.create_rectangle(partial, ZoningDesignationType::Commercial);
+    CHECK(partial_id != 0U);
+    const auto& partial_policy = zoning.policies()[1];
+    CHECK(std::abs(partial_policy.preferred_shares[component(LandUseComponent::Commercial)] - 0.5) < 1.0e-9);
+    CHECK(partial_policy.allowed_fraction[component(LandUseComponent::Residential)] == 0.5);
+    CHECK(partial_policy.allowed_fraction[component(LandUseComponent::Commercial)] == 1.0);
+
+    CHECK(zoning.create_rectangle(full_chunk(2), ZoningDesignationType::Residential, 0) != 0U);
+    const auto overlap_id = zoning.create_rectangle(full_chunk(2), ZoningDesignationType::Commercial, 4);
+    CHECK(overlap_id != 0U);
+    CHECK(zoning.policies()[2].allowed_fraction[component(LandUseComponent::Residential)] == 0.0);
+    CHECK(zoning.policies()[2].allowed_fraction[component(LandUseComponent::Commercial)] == 1.0);
+    CHECK(zoning.modify_rectangle(overlap_id, full_chunk(2), ZoningDesignationType::Industrial, 5));
+    CHECK(zoning.policies()[2].allowed_fraction[component(LandUseComponent::Industrial)] == 1.0);
+    CHECK(zoning.remove(overlap_id));
+    CHECK(zoning.policies()[2].allowed_fraction[component(LandUseComponent::Residential)] == 1.0);
+
+    CHECK(zoning.create_rectangle(full_chunk(3), ZoningDesignationType::Mixed) != 0U);
+    CHECK(zoning.policies()[3].allowed_fraction[component(LandUseComponent::Residential)] == 1.0);
+    CHECK(zoning.policies()[3].allowed_fraction[component(LandUseComponent::Commercial)] == 1.0);
+    CHECK(zoning.policies()[3].allowed_fraction[component(LandUseComponent::Industrial)] == 0.0);
+    CHECK(zoning.create_rectangle(full_chunk(4), ZoningDesignationType::Civic) != 0U);
+    CHECK(zoning.policies()[4].civic_reservation_fraction == 1.0);
+    CHECK(zoning.create_rectangle(full_chunk(5), ZoningDesignationType::NoDevelopment) != 0U);
+    CHECK(zoning.policies()[5].no_development_fraction == 1.0);
+    CHECK(zoning.dirty_chunk_count() == world.chunks().size());
+    zoning.clear_dirty();
+    CHECK(zoning.dirty_chunk_count() == 0U);
+    CHECK(zoning.remove_at(world.chunks()[0].coord().x * 128.0 + 1.0, world.chunks()[0].coord().y * 128.0 + 1.0));
+    CHECK(zoning.dirty(0));
+    CHECK(zoning.create_rectangle(full_chunk(0), ZoningDesignationType::Residential) != 0U);
+
+    world::ChunkWorld copy_world({6'000, 6, 0xA011U});
+    ZoningSystem copy(copy_world);
+    const auto apply_sequence = [&full_chunk](ZoningSystem& target) {
+        target.create_rectangle(full_chunk(1), ZoningDesignationType::Commercial);
+        target.create_rectangle(full_chunk(2), ZoningDesignationType::Residential, 0);
+        target.create_rectangle(full_chunk(2), ZoningDesignationType::Commercial, 4);
+        const auto id = target.designations().back().id;
+        target.modify_rectangle(id, full_chunk(2), ZoningDesignationType::Industrial, 5);
+        target.remove(id);
+        target.create_rectangle(full_chunk(3), ZoningDesignationType::Mixed);
+        target.create_rectangle(full_chunk(4), ZoningDesignationType::Civic);
+        target.create_rectangle(full_chunk(5), ZoningDesignationType::NoDevelopment);
+    };
+    apply_sequence(copy);
+    world::ChunkWorld copy_world_again({6'000, 6, 0xA011U});
+    ZoningSystem copy_again(copy_world_again);
+    apply_sequence(copy_again);
+    CHECK(copy.state_hash() == copy_again.state_hash());
+
+    economy::AggregateEconomy economy(world);
+    economy.tick(0, economy::EconomyMode::AllHotReference);
+    auto& services = economy.chunks()[0].sectors[static_cast<std::size_t>(economy::Sector::Services)];
+    services.demand = 100.0;
+    services.unmet_demand = 100.0;
+    land_use::ResidentialHousingConfig housing_config{};
+    housing_config.update_period = 1;
+    housing_config.development_pressure_smoothing = 1.0;
+    land_use::ResidentialHousingSystem housing(world, housing_config);
+    (void)housing.update(0, economy, {}, {}, {}, zoning.residential_development_permissions());
+    land_use::GeneralizedLandUseConfig land_use_config{};
+    land_use_config.update_period = 1;
+    land_use_config.pressure_smoothing = 1.0;
+    land_use_config.conversion_rate = 1.0;
+    land_use::GeneralizedLandUseSystem land_use(world, housing, economy, land_use_config);
+    land_use.set_zoning_system(&zoning);
+    (void)land_use.update(0);
+    CHECK(land_use.chunks()[0].blocked_development_pressure[component(LandUseComponent::Commercial)] > 0.0);
+    CHECK(land_use.chunks()[0].desired[LandUseComponent::Commercial] == 0.0);
+    CHECK(land_use.chunks()[1].unused_zoned_fraction > 0.0);
+    CHECK(land_use.chunks()[5].unused_zoned_fraction > 0.0);
+
+    const auto no_development_capacity = housing.chunks()[5].residential_capacity;
+    const std::array<double, 6> no_development_permissions{1.0, 1.0, 1.0, 1.0, 1.0, 0.0};
+    (void)housing.update(1, economy, {}, {}, {}, no_development_permissions);
+    CHECK(housing.chunks()[5].residential_capacity == no_development_capacity);
+    CHECK(land_use.validate_invariants());
+}
+
 int main() {
     math_tests();
     utility_tests();
@@ -2143,6 +2253,7 @@ int main() {
     residential_housing_tests();
     residential_visual_projection_tests();
     generalized_land_use_tests();
+    zoning_tests();
     if (failures == 0) std::cout << "metroplex_tests: all checks passed\n";
     else std::cout << "metroplex_tests: " << failures << " failure(s)\n";
     return failures == 0 ? 0 : 1;

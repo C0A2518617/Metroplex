@@ -94,6 +94,13 @@ public:
         std::span<const simulation::MigrationChunkState> attractiveness = {},
         std::span<const std::uint64_t> desired_inbound = {},
         std::span<const std::uint64_t> housing_blocked_inbound = {});
+    HousingTickMetrics update(
+        std::uint64_t tick,
+        const economy::AggregateEconomy& economy,
+        std::span<const simulation::MigrationChunkState> attractiveness,
+        std::span<const std::uint64_t> desired_inbound,
+        std::span<const std::uint64_t> housing_blocked_inbound,
+        std::span<const double> development_permissions);
 
     void sync_after_migration() noexcept;
     [[nodiscard]] HousingDebugColor debug_color(std::size_t chunk_index) const noexcept;

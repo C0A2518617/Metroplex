@@ -147,11 +147,22 @@ HousingTickMetrics ResidentialHousingSystem::update(
     std::span<const simulation::MigrationChunkState> attractiveness,
     std::span<const std::uint64_t> desired_inbound,
     std::span<const std::uint64_t> housing_blocked_inbound) {
+    return update(tick, economy, attractiveness, desired_inbound, housing_blocked_inbound, {});
+}
+
+HousingTickMetrics ResidentialHousingSystem::update(
+    std::uint64_t tick,
+    const economy::AggregateEconomy& economy,
+    std::span<const simulation::MigrationChunkState> attractiveness,
+    std::span<const std::uint64_t> desired_inbound,
+    std::span<const std::uint64_t> housing_blocked_inbound,
+    std::span<const double> development_permissions) {
     HousingTickMetrics metrics{};
     if (economy.chunks().size() != states_.size() ||
         (!attractiveness.empty() && attractiveness.size() != states_.size()) ||
         (!desired_inbound.empty() && desired_inbound.size() != states_.size()) ||
-        (!housing_blocked_inbound.empty() && housing_blocked_inbound.size() != states_.size())) {
+        (!housing_blocked_inbound.empty() && housing_blocked_inbound.size() != states_.size()) ||
+        (!development_permissions.empty() && development_permissions.size() != states_.size())) {
         return metrics;
     }
     const auto have_desired = desired_inbound.size() == states_.size();
@@ -192,7 +203,8 @@ HousingTickMetrics ResidentialHousingSystem::update(
             state.residential_capacity < state.max_developable_capacity) {
             const auto headroom = state.max_developable_capacity - state.residential_capacity;
             const auto requested = ceil_to_u64(static_cast<double>(state.max_developable_capacity) * config_.development_rate *
-                state.development_pressure);
+                state.development_pressure * (development_permissions.empty() ? 1.0 :
+                    std::clamp(std::isfinite(development_permissions[index]) ? development_permissions[index] : 0.0, 0.0, 1.0)));
             const auto growth = std::min(headroom, std::min<std::uint64_t>(
                 config_.maximum_development_units_per_update, std::max<std::uint64_t>(1ULL, requested)));
             state.residential_capacity += growth;

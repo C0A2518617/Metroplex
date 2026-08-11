@@ -1,4 +1,5 @@
 #include "engine/land_use/generalized_land_use.h"
+#include "engine/land_use/zoning.h"
 
 #include <algorithm>
 #include <bit>
@@ -150,16 +151,43 @@ GeneralizedLandUseTickMetrics GeneralizedLandUseSystem::update(std::uint64_t tic
     for (std::size_t index = 0; index < states_.size(); ++index) {
         auto& state = states_[index];
         const auto old_existing = state.existing;
+        const ZoningChunkPolicy unrestricted_policy{};
+        const auto& policy = zoning_ != nullptr && index < zoning_->policies().size() ? zoning_->policies()[index] : unrestricted_policy;
+        state.zoned_fraction = policy.designated_fraction;
+        state.no_development_fraction = policy.no_development_fraction;
+        double zoned_occupied_fraction = 0.0;
+        for (std::size_t component = 0; component < LandUseComponentCount; ++component) {
+            zoned_occupied_fraction += std::min(state.existing.shares[component], policy.preferred_shares[component]);
+        }
+        state.unused_zoned_fraction = std::max(0.0, policy.designated_fraction - zoned_occupied_fraction);
+        state.zoning_saturation = policy.designated_fraction > 1.0e-9 ?
+            clamp01(zoned_occupied_fraction / policy.designated_fraction) : 0.0;
         LandUseShares target{};
         const std::array<double, LandUseComponentCount> weights{
             config_.residential_weight, config_.commercial_weight, config_.industrial_weight, config_.civic_weight};
         double total = 0.0;
+        double preferred_total = 0.0;
+        for (const auto value : policy.preferred_shares) preferred_total += value;
         for (std::size_t component = 0; component < LandUseComponentCount; ++component) {
             const auto pressure = pressure_signal(index, static_cast<LandUseComponent>(component));
             state.development_pressure[component] = state.development_pressure[component] * (1.0 - config_.pressure_smoothing) +
                 pressure * config_.pressure_smoothing;
-            target[component] = std::max(0.0, state.development_pressure[component] - config_.pressure_threshold) * weights[component] +
-                (component == static_cast<std::size_t>(LandUseComponent::Civic) ? config_.civic_reserve_share : 0.01);
+            const auto allowed = clamp01(policy.allowed_fraction[component]);
+            state.blocked_development_pressure[component] = state.development_pressure[component] * (1.0 - allowed);
+            metrics.blocked_development_pressure[component] = std::max(metrics.blocked_development_pressure[component],
+                state.blocked_development_pressure[component]);
+            const auto signal = std::max(0.0, state.development_pressure[component] - config_.pressure_threshold) * weights[component];
+            if (zoning_ != nullptr && policy.designated_fraction > 0.0) {
+                const auto preference = preferred_total > 1.0e-9 ?
+                    clamp01(policy.preferred_shares[component] / preferred_total) : 0.25;
+                target[component] = signal * allowed * (0.25 + 0.75 * preference);
+                if (component == static_cast<std::size_t>(LandUseComponent::Civic)) {
+                    target[component] += config_.civic_reserve_share * policy.civic_reservation_fraction;
+                }
+            } else {
+                target[component] = signal +
+                    (component == static_cast<std::size_t>(LandUseComponent::Civic) ? config_.civic_reserve_share : 0.01);
+            }
             total += target[component];
         }
         if (total > 0.0) for (auto& share : target) share = share / total * state.max_developable_fraction;
@@ -179,6 +207,7 @@ GeneralizedLandUseTickMetrics GeneralizedLandUseSystem::update(std::uint64_t tic
             dirty_chunks_[index] = 1U;
         }
         ++metrics.chunks_processed;
+        metrics.unused_zoned_fraction += state.unused_zoned_fraction;
         metrics.maximum_residential_pressure = std::max(metrics.maximum_residential_pressure,
             state.development_pressure[static_cast<std::size_t>(LandUseComponent::Residential)]);
         metrics.maximum_commercial_pressure = std::max(metrics.maximum_commercial_pressure,
@@ -188,6 +217,11 @@ GeneralizedLandUseTickMetrics GeneralizedLandUseSystem::update(std::uint64_t tic
     }
     metrics.update_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
     return metrics;
+}
+
+void GeneralizedLandUseSystem::set_zoning_system(const ZoningSystem* zoning) noexcept {
+    zoning_ = zoning;
+    std::fill(dirty_chunks_.begin(), dirty_chunks_.end(), static_cast<std::uint8_t>(1U));
 }
 
 bool GeneralizedLandUseSystem::dirty(std::size_t chunk_index) const noexcept {
@@ -209,8 +243,14 @@ bool GeneralizedLandUseSystem::validate_invariants() const noexcept {
         for (std::size_t component = 0; component < LandUseComponentCount; ++component) {
             if (!std::isfinite(state.capacity[component]) || state.capacity[component] < 0.0 ||
                 !std::isfinite(state.occupied[component]) || state.occupied[component] < 0.0 ||
-                state.occupied[component] > state.capacity[component] + 1.0e-6) return false;
+                state.occupied[component] > state.capacity[component] + 1.0e-6 ||
+                !std::isfinite(state.blocked_development_pressure[component]) ||
+                state.blocked_development_pressure[component] < 0.0) return false;
         }
+        if (!std::isfinite(state.zoned_fraction) || state.zoned_fraction < 0.0 || state.zoned_fraction > 1.0 ||
+            !std::isfinite(state.no_development_fraction) || state.no_development_fraction < 0.0 || state.no_development_fraction > 1.0 ||
+            !std::isfinite(state.unused_zoned_fraction) || state.unused_zoned_fraction < 0.0 ||
+            !std::isfinite(state.zoning_saturation) || state.zoning_saturation < 0.0 || state.zoning_saturation > 1.0) return false;
     }
     return true;
 }
@@ -221,6 +261,8 @@ std::uint64_t GeneralizedLandUseSystem::state_hash() const noexcept {
         for (const auto value : state.desired.shares) hash ^= std::bit_cast<std::uint64_t>(value) + (hash << 6U) + (hash >> 2U);
         for (const auto value : state.existing.shares) hash ^= std::bit_cast<std::uint64_t>(value) + (hash << 6U) + (hash >> 2U);
         for (const auto value : state.capacity) hash ^= std::bit_cast<std::uint64_t>(value) + (hash << 6U) + (hash >> 2U);
+        for (const auto value : state.blocked_development_pressure) hash ^= std::bit_cast<std::uint64_t>(value) + (hash << 6U) + (hash >> 2U);
+        hash ^= std::bit_cast<std::uint64_t>(state.zoned_fraction) + (hash << 6U) + (hash >> 2U);
         hash ^= state.development_update_count + (hash << 6U) + (hash >> 2U);
     }
     return hash;
