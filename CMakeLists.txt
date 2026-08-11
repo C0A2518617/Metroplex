@@ -37,6 +37,7 @@ set(METROPLEX_ENGINE_SOURCES
     engine/transport/mobility_demand.cpp
     engine/transport/road_network.cpp
     engine/transport/network_assignment.cpp
+    engine/transport/congestion_assignment.cpp
     engine/simulation/simulation_utils.cpp
     engine/simulation/population_lod.cpp
 )

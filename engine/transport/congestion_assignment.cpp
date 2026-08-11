@@ -1,0 +1,296 @@
+#include "engine/transport/congestion_assignment.h"
+
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <limits>
+
+namespace metroplex::transport {
+namespace {
+
+double finite_nonnegative(double value, double fallback = 0.0) noexcept {
+    return std::isfinite(value) && value >= 0.0 ? value : fallback;
+}
+
+double equivalent_flow(const RoadEdge& edge, const CongestionConfig& config) noexcept {
+    return edge.passenger_flow + config.freight_equivalent_factor * edge.freight_flow;
+}
+
+struct FlowDiagnostics {
+    double total_cost = 0.0;
+    double max_flow = 0.0;
+    double max_volume_capacity = 0.0;
+    double weighted_ratio_sum = 0.0;
+    double weighted_ratio_volume = 0.0;
+    std::uint64_t over_50 = 0;
+    std::uint64_t over_80 = 0;
+    std::uint64_t over_100 = 0;
+    std::uint64_t over_150 = 0;
+    std::uint64_t over_200 = 0;
+    std::uint64_t clamped = 0;
+    std::uint64_t invalid_capacity = 0;
+};
+
+FlowDiagnostics diagnose_flows(const RoadNetwork& network, const CongestionConfig& config, bool congested) {
+    FlowDiagnostics diagnostics{};
+    for (const auto& edge : network.edges()) {
+        if (!edge.enabled) continue;
+        const auto flow = equivalent_flow(edge, config);
+        const auto cost = congested ? edge.congested_cost : edge.free_flow_cost;
+        diagnostics.max_flow = std::max(diagnostics.max_flow, flow);
+        diagnostics.total_cost += flow * cost;
+        const auto cost_result = calculate_congested_cost(edge, flow, config);
+        if (cost_result.invalid_capacity) ++diagnostics.invalid_capacity;
+        if (congested && cost_result.clamped) ++diagnostics.clamped;
+        if (edge.capacity <= 0.0 || !std::isfinite(edge.capacity)) continue;
+        const auto ratio = flow / edge.capacity;
+        if (!std::isfinite(ratio) || ratio < 0.0) continue;
+        diagnostics.max_volume_capacity = std::max(diagnostics.max_volume_capacity, ratio);
+        if (ratio > 0.5) ++diagnostics.over_50;
+        if (ratio > 0.8) ++diagnostics.over_80;
+        if (ratio > 1.0) ++diagnostics.over_100;
+        if (ratio > 1.5) ++diagnostics.over_150;
+        if (ratio > 2.0) ++diagnostics.over_200;
+        if (flow > 0.0) {
+            diagnostics.weighted_ratio_sum += ratio * flow;
+            diagnostics.weighted_ratio_volume += flow;
+        }
+    }
+    return diagnostics;
+}
+
+} // namespace
+
+CongestionCostResult calculate_congested_cost(
+    const RoadEdge& edge,
+    double flow,
+    const CongestionConfig& config) {
+    const auto free_flow = std::isfinite(edge.free_flow_cost) && edge.free_flow_cost > 0.0 ? edge.free_flow_cost : 1.0;
+    const auto ceiling = std::isfinite(config.cost_ceiling) && config.cost_ceiling >= free_flow ? config.cost_ceiling : std::max(1.0e6, free_flow);
+    if (!edge.enabled) return {free_flow, 0.0, false, false};
+    if (!std::isfinite(edge.capacity) || edge.capacity <= 0.0) return {ceiling, 0.0, true, true};
+
+    const auto safe_flow = std::isfinite(flow) && flow >= 0.0 ? flow : 0.0;
+    const auto ratio = safe_flow / edge.capacity;
+    const auto alpha = std::isfinite(config.alpha) && config.alpha >= 0.0 ? config.alpha : 0.15;
+    const auto beta = std::isfinite(config.beta) && config.beta > 0.0 ? config.beta : 4.0;
+    if (alpha == 0.0 || ratio == 0.0) return {free_flow, ratio, !std::isfinite(flow) || flow < 0.0, false};
+
+    const auto log_multiplier = std::log(alpha) + beta * std::log(std::max(ratio, 1.0e-300));
+    const auto max_log_multiplier = std::log(std::max(ceiling / free_flow, 1.0));
+    if (!std::isfinite(log_multiplier) || log_multiplier >= max_log_multiplier) return {ceiling, ratio, true, false};
+    const auto multiplier = 1.0 + std::exp(log_multiplier);
+    const auto cost = free_flow * multiplier;
+    if (!std::isfinite(cost) || cost >= ceiling) return {ceiling, ratio, true, false};
+    return {std::max(free_flow, cost), ratio, !std::isfinite(flow) || flow < 0.0, false};
+}
+
+AggregateCongestionAssignment::AggregateCongestionAssignment(CongestionConfig config) : config_(config) {
+    config_.alpha = std::isfinite(config_.alpha) ? std::clamp(config_.alpha, 0.0, 100.0) : 0.15;
+    config_.beta = std::isfinite(config_.beta) ? std::clamp(config_.beta, 0.1, 16.0) : 4.0;
+    config_.cost_ceiling = std::isfinite(config_.cost_ceiling) ? std::clamp(config_.cost_ceiling, 1.0, 1.0e12) : 1.0e6;
+    config_.freight_equivalent_factor = std::isfinite(config_.freight_equivalent_factor) ? std::clamp(config_.freight_equivalent_factor, 0.0, 16.0) : 1.0;
+    config_.max_iterations = std::max<std::uint32_t>(1, config_.max_iterations);
+    config_.convergence_threshold = std::isfinite(config_.convergence_threshold) ? std::max(0.0, config_.convergence_threshold) : 0.0;
+    config_.threads = std::max<std::size_t>(1, config_.threads);
+}
+
+void AggregateCongestionAssignment::assign(
+    RoadNetwork& network,
+    const ChunkAccessMapping& mapping,
+    std::span<const PassengerODFlow> passenger,
+    std::span<const FreightODFlow> freight) {
+    const auto start = std::chrono::steady_clock::now();
+    metrics_ = {};
+    metrics_.iterations_requested = config_.max_iterations;
+    metrics_.passenger_od_pairs = passenger.size();
+    metrics_.freight_od_pairs = freight.size();
+    metrics_.graph_memory_bytes = network.graph_memory_bytes();
+    metrics_.link_flow_memory_bytes = network.edges().size() * sizeof(double) * 2U;
+    metrics_.routing_workspace_memory_bytes = network.nodes().size() * (sizeof(double) + sizeof(RoadEdgeId)) * config_.threads;
+    metrics_.worker_flow_buffer_memory_bytes = 0;
+
+    std::vector<double> costs(network.edges().size(), 0.0);
+    std::vector<double> previous_costs(network.edges().size(), 0.0);
+    std::vector<double> previous_passenger(network.edges().size(), 0.0);
+    std::vector<double> previous_freight(network.edges().size(), 0.0);
+    std::vector<double> candidate_passenger(network.edges().size(), 0.0);
+    std::vector<double> candidate_freight(network.edges().size(), 0.0);
+    for (std::size_t edge_index = 0; edge_index < network.edges().size(); ++edge_index) {
+        costs[edge_index] = network.edges()[edge_index].free_flow_cost;
+        previous_costs[edge_index] = costs[edge_index];
+        network.edges()[edge_index].congested_cost = costs[edge_index];
+    }
+    network.reset_flows();
+
+    std::vector<std::uint64_t> free_flow_routes;
+    double free_flow_total_cost = 0.0;
+    bool have_free_flow = false;
+    const auto assignment_config = NetworkAssignmentConfig{RoutingStrategy::OriginGrouped, config_.enable_path_cache, config_.threads};
+    AggregateNetworkAssignment assignment(assignment_config);
+
+    for (std::uint32_t iteration = 0; iteration < config_.max_iterations; ++iteration) {
+        const auto routing_costs = iteration == 0 ? std::span<const double>{} : std::span<const double>(costs);
+        assignment.assign(network, mapping, passenger, freight, routing_costs);
+        const auto assignment_metrics = assignment.metrics();
+        metrics_.routed_passenger_volume = assignment_metrics.routed_passenger_volume;
+        metrics_.routed_freight_volume = assignment_metrics.routed_freight_volume;
+        metrics_.unrouted_passenger_volume = assignment_metrics.unrouted_passenger_volume;
+        metrics_.unrouted_freight_volume = assignment_metrics.unrouted_freight_volume;
+        metrics_.passenger_conservation_residual = assignment_metrics.passenger_conservation_residual;
+        metrics_.freight_conservation_residual = assignment_metrics.freight_conservation_residual;
+        for (std::size_t edge_index = 0; edge_index < network.edges().size(); ++edge_index) {
+            candidate_passenger[edge_index] = network.edges()[edge_index].passenger_flow;
+            candidate_freight[edge_index] = network.edges()[edge_index].freight_flow;
+        }
+        if (!have_free_flow) {
+            free_flow_routes.assign(assignment.route_hashes().begin(), assignment.route_hashes().end());
+            const auto free_flow_diagnostics = diagnose_flows(network, config_, false);
+            free_flow_total_cost = free_flow_diagnostics.total_cost;
+            metrics_.free_flow_max_flow = free_flow_diagnostics.max_flow;
+            metrics_.free_flow_max_volume_capacity = free_flow_diagnostics.max_volume_capacity;
+            have_free_flow = true;
+        }
+
+        CongestionIterationMetrics iteration_metrics{};
+        iteration_metrics.iteration = iteration + 1;
+        iteration_metrics.assignment_ms = assignment_metrics.assignment_ms;
+        iteration_metrics.routing_ms = assignment_metrics.routing_wall_ms;
+        iteration_metrics.routing_searches = assignment_metrics.routing_searches;
+        iteration_metrics.nodes_settled = assignment_metrics.nodes_settled;
+        iteration_metrics.edges_relaxed = assignment_metrics.edges_relaxed;
+        iteration_metrics.path_reconstruction_failures = assignment_metrics.path_reconstruction_failures;
+        iteration_metrics.unreachable_destinations = assignment_metrics.unreachable_destinations;
+        metrics_.rerouted_passenger_pairs = 0;
+        metrics_.rerouted_freight_pairs = 0;
+        metrics_.rerouted_passenger_volume = 0.0;
+        metrics_.rerouted_freight_volume = 0.0;
+        for (std::size_t route_index = 0; route_index < assignment.route_hashes().size() && route_index < free_flow_routes.size(); ++route_index) {
+            if (assignment.route_hashes()[route_index] == free_flow_routes[route_index]) continue;
+            ++iteration_metrics.rerouted_od_pairs;
+            const auto quantity = route_index < passenger.size() ? passenger[route_index].quantity : freight[route_index - passenger.size()].quantity;
+            iteration_metrics.rerouted_volume += quantity;
+            if (route_index < passenger.size()) {
+                ++metrics_.rerouted_passenger_pairs;
+                metrics_.rerouted_passenger_volume += quantity;
+            } else {
+                ++metrics_.rerouted_freight_pairs;
+                metrics_.rerouted_freight_volume += quantity;
+            }
+        }
+
+        const auto blend_start = std::chrono::steady_clock::now();
+        const auto step = 1.0 / static_cast<double>(iteration + 1U);
+        for (std::size_t edge_index = 0; edge_index < network.edges().size(); ++edge_index) {
+            previous_passenger[edge_index] += step * (candidate_passenger[edge_index] - previous_passenger[edge_index]);
+            previous_freight[edge_index] += step * (candidate_freight[edge_index] - previous_freight[edge_index]);
+            network.edges()[edge_index].passenger_flow = previous_passenger[edge_index];
+            network.edges()[edge_index].freight_flow = previous_freight[edge_index];
+        }
+        iteration_metrics.flow_blend_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - blend_start).count();
+
+        const auto cost_start = std::chrono::steady_clock::now();
+        double flow_change_sum = 0.0;
+        double flow_change_weight = 0.0;
+        double cost_change_sum = 0.0;
+        double cost_change_weight = 0.0;
+        for (std::size_t edge_index = 0; edge_index < network.edges().size(); ++edge_index) {
+            const auto& edge = network.edges()[edge_index];
+            const auto flow = equivalent_flow(edge, config_);
+            const auto previous_flow = previous_passenger[edge_index] + config_.freight_equivalent_factor * previous_freight[edge_index];
+            const auto flow_change = std::abs(flow - previous_flow);
+            iteration_metrics.max_edge_flow_change = std::max(iteration_metrics.max_edge_flow_change, flow_change);
+            const auto flow_weight = std::max({flow, previous_flow, 1.0});
+            flow_change_sum += flow_change * flow_weight;
+            flow_change_weight += flow_weight;
+
+            const auto cost_result = calculate_congested_cost(edge, flow, config_);
+            costs[edge_index] = edge.enabled && !cost_result.invalid_capacity ? cost_result.cost : std::numeric_limits<double>::infinity();
+            network.edges()[edge_index].congested_cost = cost_result.cost;
+            if (cost_result.clamped) ++iteration_metrics.cost_clamped_edges;
+            const auto current_cost = costs[edge_index];
+            const auto previous_cost = previous_costs[edge_index];
+            if (std::isfinite(current_cost) && std::isfinite(previous_cost)) {
+                const auto cost_change = std::abs(current_cost - previous_cost);
+                iteration_metrics.max_edge_cost_change = std::max(iteration_metrics.max_edge_cost_change, cost_change);
+                const auto cost_weight = std::max({current_cost, previous_cost, 1.0});
+                cost_change_sum += cost_change * cost_weight;
+                cost_change_weight += cost_weight;
+            } else if (std::isfinite(current_cost) != std::isfinite(previous_cost)) {
+                iteration_metrics.max_edge_cost_change = std::max(iteration_metrics.max_edge_cost_change, config_.cost_ceiling);
+                cost_change_sum += config_.cost_ceiling;
+                cost_change_weight += config_.cost_ceiling;
+            }
+        }
+        iteration_metrics.cost_update_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - cost_start).count();
+        iteration_metrics.mean_weighted_edge_flow_change = flow_change_weight > 0.0 ? flow_change_sum / flow_change_weight : 0.0;
+        iteration_metrics.mean_weighted_edge_cost_change = cost_change_weight > 0.0 ? cost_change_sum / cost_change_weight : 0.0;
+        iteration_metrics.normalized_convergence_error = std::max(
+            iteration_metrics.max_edge_flow_change / std::max(1.0, metrics_.free_flow_max_flow),
+            iteration_metrics.max_edge_cost_change / std::max(1.0, config_.cost_ceiling));
+        const auto diagnostics = diagnose_flows(network, config_, true);
+        iteration_metrics.max_volume_capacity = diagnostics.max_volume_capacity;
+        iteration_metrics.mean_weighted_volume_capacity = diagnostics.weighted_ratio_volume > 0.0 ? diagnostics.weighted_ratio_sum / diagnostics.weighted_ratio_volume : 0.0;
+        iteration_metrics.free_flow_total_cost = free_flow_total_cost;
+        iteration_metrics.congested_total_cost = diagnostics.total_cost;
+        iteration_metrics.travel_cost_index = free_flow_total_cost > 0.0 ? diagnostics.total_cost / free_flow_total_cost : 1.0;
+        iteration_metrics.stable = assignment_metrics.stable && std::isfinite(iteration_metrics.travel_cost_index);
+        metrics_.iterations.push_back(iteration_metrics);
+
+        metrics_.routing_ms += iteration_metrics.routing_ms;
+        metrics_.cost_update_ms += iteration_metrics.cost_update_ms;
+        metrics_.flow_blend_ms += iteration_metrics.flow_blend_ms;
+        metrics_.routing_searches += iteration_metrics.routing_searches;
+        metrics_.nodes_settled += iteration_metrics.nodes_settled;
+        metrics_.edges_relaxed += iteration_metrics.edges_relaxed;
+        metrics_.path_reconstruction_failures += iteration_metrics.path_reconstruction_failures;
+        metrics_.unreachable_destinations += iteration_metrics.unreachable_destinations;
+        metrics_.max_edge_flow_change = iteration_metrics.max_edge_flow_change;
+        metrics_.mean_weighted_edge_flow_change = iteration_metrics.mean_weighted_edge_flow_change;
+        metrics_.max_edge_cost_change = iteration_metrics.max_edge_cost_change;
+        metrics_.mean_weighted_edge_cost_change = iteration_metrics.mean_weighted_edge_cost_change;
+        metrics_.normalized_convergence_error = iteration_metrics.normalized_convergence_error;
+        metrics_.stable = metrics_.stable && iteration_metrics.stable;
+        ++metrics_.iterations_performed;
+        previous_costs = costs;
+        if (config_.convergence_threshold > 0.0 && iteration_metrics.normalized_convergence_error <= config_.convergence_threshold) {
+            metrics_.converged = true;
+            break;
+        }
+    }
+
+    const auto final_diagnostics = diagnose_flows(network, config_, true);
+    metrics_.free_flow_total_cost = free_flow_total_cost;
+    metrics_.congested_total_cost = final_diagnostics.total_cost;
+    metrics_.travel_cost_index = free_flow_total_cost > 0.0 ? final_diagnostics.total_cost / free_flow_total_cost : 1.0;
+    metrics_.congested_max_flow = final_diagnostics.max_flow;
+    metrics_.max_volume_capacity = final_diagnostics.max_volume_capacity;
+    metrics_.mean_weighted_volume_capacity = final_diagnostics.weighted_ratio_volume > 0.0 ? final_diagnostics.weighted_ratio_sum / final_diagnostics.weighted_ratio_volume : 0.0;
+    metrics_.edges_over_50_percent = final_diagnostics.over_50;
+    metrics_.edges_over_80_percent = final_diagnostics.over_80;
+    metrics_.edges_over_100_percent = final_diagnostics.over_100;
+    metrics_.edges_over_150_percent = final_diagnostics.over_150;
+    metrics_.edges_over_200_percent = final_diagnostics.over_200;
+    metrics_.cost_clamped_edges = final_diagnostics.clamped;
+    metrics_.invalid_capacity_edges = final_diagnostics.invalid_capacity;
+    metrics_.passenger_volume = 0.0;
+    metrics_.freight_volume = 0.0;
+    for (const auto& flow : passenger) metrics_.passenger_volume += finite_nonnegative(flow.quantity);
+    for (const auto& flow : freight) metrics_.freight_volume += finite_nonnegative(flow.quantity);
+    metrics_.stable = metrics_.stable && std::isfinite(metrics_.travel_cost_index) && std::isfinite(metrics_.congested_total_cost);
+    metrics_.state_hash = network.state_hash();
+    metrics_.total_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+}
+
+bool AggregateCongestionAssignment::validate_invariants(const RoadNetwork& network) const noexcept {
+    if (!metrics_.stable || metrics_.iterations_performed == 0 || !std::isfinite(metrics_.travel_cost_index) || metrics_.travel_cost_index < 1.0 ||
+        !std::isfinite(metrics_.passenger_conservation_residual) || !std::isfinite(metrics_.freight_conservation_residual) ||
+        metrics_.passenger_conservation_residual > 1.0e-5 || metrics_.freight_conservation_residual > 1.0e-5) return false;
+    for (const auto& edge : network.edges()) {
+        if (!std::isfinite(edge.passenger_flow) || !std::isfinite(edge.freight_flow) || edge.passenger_flow < 0.0 || edge.freight_flow < 0.0) return false;
+        if (edge.enabled && (!std::isfinite(edge.congested_cost) || edge.congested_cost <= 0.0 || edge.congested_cost < edge.free_flow_cost)) return false;
+    }
+    return true;
+}
+
+} // namespace metroplex::transport

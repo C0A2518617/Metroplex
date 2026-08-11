@@ -44,7 +44,7 @@ RoadNetwork RoadNetwork::make_grid(std::uint32_t width, std::uint32_t height, st
     const auto add_edge = [&](RoadNodeId from, RoadNodeId to) {
         const auto edge_id = static_cast<RoadEdgeId>(network.edges_.size());
         const auto variation = splitmix64(seed ^ edge_id) % 5ULL;
-        network.edges_.push_back({from, to, 1.0, 128.0 + static_cast<double>(variation * 16ULL), 1.0, 0.0, 0.0, true});
+        network.edges_.push_back({from, to, 1.0, 128.0 + static_cast<double>(variation * 16ULL), 1.0, 1.0, 0.0, 0.0, true});
         outgoing[from].push_back(edge_id);
     };
     for (std::uint32_t y = 0; y < height; ++y) {
@@ -120,6 +120,7 @@ std::uint64_t RoadNetwork::state_hash() const noexcept {
         hash = mix(hash, double_bits(edge.length));
         hash = mix(hash, double_bits(edge.capacity));
         hash = mix(hash, double_bits(edge.free_flow_cost));
+        hash = mix(hash, double_bits(edge.congested_cost));
         hash = mix(hash, double_bits(edge.passenger_flow));
         hash = mix(hash, double_bits(edge.freight_flow));
         hash = mix(hash, edge.enabled ? 1ULL : 0ULL);

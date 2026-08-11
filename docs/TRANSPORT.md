@@ -15,8 +15,8 @@ The ownership boundary is:
 | Jobs and sector employment | `AggregateEconomy` sector aggregates |
 | Current freight trade | `AggregateEconomy` `exports` and `imports` |
 | Passenger and freight OD demand | `AggregateMobilityDemand` |
-| Sparse road graph and aggregate link flows | `RoadNetwork` and `AggregateNetworkAssignment` |
-| Vehicles and congestion feedback | Future transport phases |
+| Sparse road graph, aggregate link flows, and congestion cost | `RoadNetwork`, `AggregateNetworkAssignment`, and `AggregateCongestionAssignment` |
+| Vehicles and detailed traffic feedback | Future transport phases |
 
 Freight therefore consumes the economy's current-interval exports/imports. It
 does not reinterpret or duplicate the economy's cumulative trade volume.
@@ -39,15 +39,19 @@ ChunkWorld population aggregates
        passenger/freight link flows
                     |
                     v
+       AggregateCongestionAssignment
+       congested costs and V/C diagnostics
+                    |
+                    v
        Future detailed traffic / vehicles
 ```
 
 `RoadNetwork` uses stable `uint32` node and edge IDs. The grid prototype keeps
 nodes and edges in contiguous storage and stores outgoing edge IDs in CSR
 adjacency. Each directed edge has length, free-flow cost, capacity, enabled
-state, and separate passenger/freight aggregate flows. Assignment is
-free-flow all-or-nothing: capacity is reported diagnostically but does not
-change route cost yet.
+state, separate passenger/freight aggregate flows, and the latest congested
+cost. Free-flow assignment remains available as the reference mode; capacity
+aware assignment is an aggregate prototype described below.
 
 The current chunk-to-node mapping is a deterministic benchmark mapping. It is
 an access-point seam, not a final rule that one chunk must equal one road node.
@@ -133,15 +137,62 @@ The assignment metrics include mean/p90/max path length, shortest-path,
 reconstruction, and flow-accumulation timings, cache hits/misses, and capacity
 diagnostics. Capacity does not impose a hard cutoff in this phase; the output
 reports edge counts above 50%, 80%, and 100% utilization, maximum V/C, and
-flow-weighted mean V/C.
+flow-weighted mean V/C. A path cache is invalidated by both topology revision
+and the hash of the supplied edge-cost state, so a congested path is never
+reused as if it were a free-flow path.
+
+## Aggregate congestion assignment
+
+`AggregateCongestionAssignment` keeps passenger and freight OD demand
+separate and does not change the economy's trade quantities. It performs an
+all-or-nothing assignment using the current edge costs, updates aggregate
+link flows with MSA blending, and repeats for a bounded number of iterations.
+The default experimental cost is BPR-style:
+
+```text
+cost = free_flow_cost * (1 + 0.15 * (equivalent_flow / capacity)^4)
+equivalent_flow = passenger_flow + freight_equivalent_factor * freight_flow
+```
+
+The defaults are benchmark parameters, not final gameplay rules. Costs are
+finite, positive, and never below free-flow cost; invalid/non-positive
+capacity is reported and receives the configured safety ceiling. Capacity is
+an effective congestion-onset measure, not a hard flow limit, so V/C may
+exceed 1.0 and persistent bottlenecks remain observable. JSON reports
+flow/cost changes, normalized convergence error, free-flow and congested total
+cost, travel-cost index, V/C thresholds through 2.0, rerouted OD volume, and
+cost-clamping/invalid-capacity counts.
+
+Free-flow origin trees can terminate after requested destinations settle.
+Dynamic-cost iterations use complete origin trees while the cost-state path
+cache is rebuilt, avoiding stale or prematurely terminated paths when extreme
+prototype costs are present. Origin jobs use the existing Job System; flow
+accumulation is an ordered deterministic reduction, and worker-local flow
+buffer bytes are reported. Between refreshes, the last assigned link flows
+remain the latest known aggregate estimate; they are not reset to zero.
+
+Use the congestion benchmark as follows:
+
+```text
+metroplex_benchmark congestion_assignment 10000000 --chunks 4096 --grid 128 --ticks 16 --refresh-period 8 --iterations 8 --threads 1 --json
+metroplex_benchmark congestion_assignment 10000000 --chunks 4096 --grid 128 --iterations 4 --threads 1|4|12 --json
+metroplex_benchmark congestion_assignment 10000000 --chunks 4096 --grid 128 --ticks 16 --refresh-period 8 --capacity-change-tick 8 --capacity-multiplier 0.5 --json
+metroplex_benchmark congestion_assignment 10000000 --chunks 4096 --grid 128 --ticks 16 --refresh-period 8 --network-change-tick 8 --json
+```
+
+The large synthetic grid intentionally has aggregate demand far above its
+prototype capacities. High travel-cost indices, V/C above 1, cost clamping,
+and incomplete MSA convergence are expected stress results rather than final
+city traffic calibration.
 
 ## Determinism and complexity
 
 The prototype uses stable chunk order, stable tie-breaking, fixed-point-style
-ordered allocation, and deterministic hashing. The current implementation is
-single-threaded; the benchmark accepts `--threads` so the workload contract
-can be compared with other benchmarks, but thread count does not alter the
-result. A future parallel implementation must preserve the same state hash.
+ordered allocation, and deterministic hashing. Origin-grouped assignment can
+run its searches through the existing Job System; the final link-flow
+accumulation and reduction remain ordered, so 1-, 4-, and 12-thread runs use
+the same state hash. Per-OD remains a reference strategy rather than the
+production path.
 
 Passenger candidate work is bounded by the configured local radius, number of
 major centers, and top K. Freight matching is linear in the sorted exporter
@@ -181,11 +232,11 @@ document, because timings depend on the machine and build configuration.
 Manhattan distance is a spatial proxy, the local assignment ratio and gravity
 score are heuristics, and freight matching is an ordered accounting prototype.
 The graph is currently a deterministic synthetic grid and the access mapping
-is temporary. Route costs are free-flow only, there is no congestion feedback,
-mode split, or vehicle capacity, and the accepted thread count is diagnostic
-because assignment remains single-threaded. The next transport phase should
-replace the synthetic access mapping with world-network access points and then
-add detailed traffic only after aggregate link-flow measurements justify it.
+is temporary. The congestion function and MSA iteration count are experimental;
+the large stress case can oscillate or clamp at the safety ceiling. There is no
+mode split, vehicle capacity, or vehicle entity simulation. The next transport
+phase should calibrate a hierarchical synthetic network and use measured
+aggregate link-flow stability before considering any detailed traffic layer.
 
 ## Network benchmark protocol
 

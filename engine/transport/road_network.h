@@ -23,6 +23,7 @@ struct RoadEdge {
     double length = 0.0;
     double capacity = 0.0;
     double free_flow_cost = 0.0;
+    double congested_cost = 0.0;
     double passenger_flow = 0.0;
     double freight_flow = 0.0;
     bool enabled = true;

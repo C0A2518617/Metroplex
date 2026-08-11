@@ -5,6 +5,7 @@
 #include "engine/simulation/population_lod.h"
 #include "engine/simulation/simulation_utils.h"
 #include "engine/transport/mobility_demand.h"
+#include "engine/transport/congestion_assignment.h"
 #include "engine/transport/network_assignment.h"
 #include "engine/transport/road_network.h"
 #include "engine/world/chunk_coords.h"
@@ -431,6 +432,117 @@ void network_assignment_tests() {
     twelve_thread.assign(deterministic_network_b, deterministic_mapping_b, deterministic_demand, {});
     CHECK(one_thread.state_hash() == twelve_thread.state_hash());
 }
+
+void congestion_assignment_tests() {
+    using metroplex::transport::AggregateNetworkAssignment;
+    using metroplex::transport::AggregateCongestionAssignment;
+    using metroplex::transport::CongestionConfig;
+    using metroplex::transport::PassengerODFlow;
+    using metroplex::transport::RoadNetwork;
+    using metroplex::transport::calculate_congested_cost;
+    using metroplex::transport::map_chunks_to_network;
+    using metroplex::world::ChunkWorld;
+
+    auto cost_network = RoadNetwork::make_grid(2, 1, 0xC0A9);
+    const auto cost_edge = cost_network.find_edge(0, 1);
+    CongestionConfig cost_config{};
+    const auto zero_cost = calculate_congested_cost(cost_network.edges()[cost_edge], 0.0, cost_config);
+    const auto loaded_cost = calculate_congested_cost(cost_network.edges()[cost_edge], cost_network.edges()[cost_edge].capacity * 2.0, cost_config);
+    const auto extreme_cost = calculate_congested_cost(cost_network.edges()[cost_edge], 1.0e300, cost_config);
+    CHECK(zero_cost.cost == cost_network.edges()[cost_edge].free_flow_cost);
+    CHECK(loaded_cost.cost > zero_cost.cost);
+    CHECK(extreme_cost.cost == cost_config.cost_ceiling);
+    CHECK(std::isfinite(extreme_cost.cost));
+    auto invalid_capacity_edge = cost_network.edges()[cost_edge];
+    invalid_capacity_edge.capacity = 0.0;
+    const auto invalid_capacity_cost = calculate_congested_cost(invalid_capacity_edge, 10.0, cost_config);
+    CHECK(invalid_capacity_cost.invalid_capacity);
+    CHECK(std::isfinite(invalid_capacity_cost.cost));
+
+    auto alternate_network = RoadNetwork::make_grid(2, 2, 0xC0A9);
+    const auto alternate_mapping = map_chunks_to_network(ChunkWorld({100, 4, 0xC0A9}), alternate_network);
+    const auto short_a = alternate_network.find_edge(0, 1);
+    const auto short_b = alternate_network.find_edge(1, 3);
+    const auto long_a = alternate_network.find_edge(0, 2);
+    const auto long_b = alternate_network.find_edge(2, 3);
+    alternate_network.edges()[short_a].capacity = 5.0;
+    alternate_network.edges()[short_b].capacity = 5.0;
+    alternate_network.edges()[long_a].capacity = 1000.0;
+    alternate_network.edges()[long_b].capacity = 1000.0;
+    alternate_network.edges()[long_a].free_flow_cost = 1.5;
+    alternate_network.edges()[long_b].free_flow_cost = 1.5;
+    const std::vector<PassengerODFlow> alternate_demand{{0, 3, 100.0, 0.0}};
+    AggregateCongestionAssignment alternate;
+    alternate.assign(alternate_network, alternate_mapping, alternate_demand, {});
+    CHECK(alternate.validate_invariants(alternate_network));
+    CHECK(alternate.metrics().rerouted_passenger_volume > 0.0);
+    CHECK(alternate_network.edges()[long_a].passenger_flow > 0.0);
+    CHECK(alternate.metrics().max_volume_capacity > 1.0);
+    CHECK(alternate.metrics().travel_cost_index > 1.0);
+
+    auto high_capacity_network = RoadNetwork::make_grid(2, 1, 0xC411);
+    auto low_capacity_network = RoadNetwork::make_grid(2, 1, 0xC411);
+    const auto capacity_mapping = map_chunks_to_network(ChunkWorld({100, 2, 0xC411}), high_capacity_network);
+    low_capacity_network.edges()[low_capacity_network.find_edge(0, 1)].capacity = 1.0;
+    low_capacity_network.edges()[low_capacity_network.find_edge(1, 0)].capacity = 1.0;
+    const auto high_capacity_mapping = map_chunks_to_network(ChunkWorld({100, 2, 0xC411}), high_capacity_network);
+    CongestionConfig capacity_config{};
+    capacity_config.max_iterations = 2;
+    AggregateCongestionAssignment high_capacity(capacity_config);
+    AggregateCongestionAssignment low_capacity(capacity_config);
+    const std::vector<PassengerODFlow> capacity_demand{{0, 1, 10.0, 0.0}};
+    high_capacity.assign(high_capacity_network, high_capacity_mapping, capacity_demand, {});
+    low_capacity.assign(low_capacity_network, capacity_mapping, capacity_demand, {});
+    CHECK(high_capacity.validate_invariants(high_capacity_network));
+    CHECK(low_capacity.validate_invariants(low_capacity_network));
+    CHECK(low_capacity.metrics().travel_cost_index > high_capacity.metrics().travel_cost_index);
+
+    auto bottleneck_network = RoadNetwork::make_grid(3, 1, 0xB077);
+    const auto bottleneck_mapping = map_chunks_to_network(ChunkWorld({100, 3, 0xB077}), bottleneck_network);
+    for (const auto edge_id : bottleneck_network.adjacency_edges()) bottleneck_network.edges()[edge_id].capacity = 2.0;
+    const std::vector<PassengerODFlow> bottleneck_demand{{0, 2, 100.0, 0.0}};
+    AggregateCongestionAssignment bottleneck;
+    bottleneck.assign(bottleneck_network, bottleneck_mapping, bottleneck_demand, {});
+    CHECK(bottleneck.validate_invariants(bottleneck_network));
+    CHECK(bottleneck.metrics().unrouted_passenger_volume == 0.0);
+    CHECK(bottleneck.metrics().max_volume_capacity > 1.0);
+    CHECK(bottleneck_network.edges()[bottleneck_network.find_edge(0, 1)].passenger_flow == 100.0);
+
+    auto cache_network = RoadNetwork::make_grid(2, 2, 0xCAFE);
+    const auto cache_mapping = map_chunks_to_network(ChunkWorld({100, 4, 0xCAFE}), cache_network);
+    const std::vector<PassengerODFlow> cache_demand{{0, 3, 10.0, 0.0}};
+    std::vector<double> free_cost(cache_network.edges().size());
+    std::vector<double> reroute_cost(cache_network.edges().size());
+    for (std::size_t edge_index = 0; edge_index < cache_network.edges().size(); ++edge_index) {
+        free_cost[edge_index] = cache_network.edges()[edge_index].free_flow_cost;
+        reroute_cost[edge_index] = free_cost[edge_index];
+    }
+    reroute_cost[cache_network.find_edge(0, 1)] = 100.0;
+    AggregateNetworkAssignment cost_assignment;
+    cost_assignment.assign(cache_network, cache_mapping, cache_demand, {}, free_cost);
+    const auto free_route_hash = cost_assignment.route_hashes()[0];
+    cost_assignment.assign(cache_network, cache_mapping, cache_demand, {}, reroute_cost);
+    CHECK(cost_assignment.route_hashes()[0] != free_route_hash);
+
+    auto deterministic_network_a = RoadNetwork::make_grid(8, 8, 0xD37);
+    auto deterministic_network_b = RoadNetwork::make_grid(8, 8, 0xD37);
+    ChunkWorld deterministic_world({10'000, 64, 0xD37});
+    const auto deterministic_mapping_a = map_chunks_to_network(deterministic_world, deterministic_network_a);
+    const auto deterministic_mapping_b = map_chunks_to_network(deterministic_world, deterministic_network_b);
+    std::vector<PassengerODFlow> deterministic_demand{{0, 63, 100.0, 0.0}, {5, 42, 80.0, 0.0}};
+    CongestionConfig one_thread_config{};
+    one_thread_config.max_iterations = 4;
+    one_thread_config.threads = 1;
+    CongestionConfig twelve_thread_config = one_thread_config;
+    twelve_thread_config.threads = 12;
+    AggregateCongestionAssignment one_thread(one_thread_config);
+    AggregateCongestionAssignment twelve_thread(twelve_thread_config);
+    one_thread.assign(deterministic_network_a, deterministic_mapping_a, deterministic_demand, {});
+    twelve_thread.assign(deterministic_network_b, deterministic_mapping_b, deterministic_demand, {});
+    CHECK(one_thread.validate_invariants(deterministic_network_a));
+    CHECK(twelve_thread.validate_invariants(deterministic_network_b));
+    CHECK(one_thread.state_hash() == twelve_thread.state_hash());
+}
 }
 
 int main() {
@@ -446,6 +558,7 @@ int main() {
     economy_tests();
     mobility_demand_tests();
     network_assignment_tests();
+    congestion_assignment_tests();
     if (failures == 0) std::cout << "metroplex_tests: all checks passed\n";
     else std::cout << "metroplex_tests: " << failures << " failure(s)\n";
     return failures == 0 ? 0 : 1;

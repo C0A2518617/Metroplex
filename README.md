@@ -77,7 +77,7 @@ build\dev\bin\metroplex_benchmark.exe mobility 10000000 --chunks 4096 --ticks 10
 build\dev\bin\metroplex_benchmark.exe network_assignment 10000000 --chunks 4096 --grid 128 --ticks 16 --refresh-period 8 --json
 ```
 
-Supported workloads are `population`, `buildings`, `roads`, `chunks`, `economy`, `mobility`, `network_assignment`, `chunk_lookup`, and `population_fidelity`. Lookup output includes sequential/random/failed ns per lookup and an index checksum. Fidelity output includes All-Hot vs LOD timing, population/employment errors, records touched, state hashes, transition preservation, and memory.
+Supported workloads are `population`, `buildings`, `roads`, `chunks`, `economy`, `mobility`, `network_assignment`, `congestion_assignment`, `chunk_lookup`, and `population_fidelity`. Lookup output includes sequential/random/failed ns per lookup and an index checksum. Fidelity output includes All-Hot vs LOD timing, population/employment errors, records touched, state hashes, transition preservation, and memory. Congestion output includes bounded MSA iterations, BPR cost diagnostics, V/C thresholds, rerouting, routing profile, memory, and deterministic state hashes.
 
 Fidelity supports `--warm-period`, `--cold-period`, and diagnostic `--disable-migration`, `--disable-employment`, and `--disable-income` options. Its JSON includes the long-run error curve and the reconciliation/conservation result.
 

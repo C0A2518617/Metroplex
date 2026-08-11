@@ -1,6 +1,8 @@
 #include "engine/transport/network_assignment.h"
+#include "engine/jobs/job_system.h"
 
 #include <algorithm>
+#include <bit>
 #include <chrono>
 #include <cmath>
 #include <limits>
@@ -21,6 +23,8 @@ std::uint64_t path_key(RoadNodeId origin, RoadNodeId destination) noexcept {
 struct TreeResult {
     std::vector<double> distance;
     std::vector<RoadEdgeId> predecessor;
+    std::uint64_t nodes_settled = 0;
+    std::uint64_t edges_relaxed = 0;
 };
 
 struct QueueItem {
@@ -33,21 +37,48 @@ struct QueueItem {
     }
 };
 
-TreeResult dijkstra(const RoadNetwork& network, RoadNodeId origin) {
+std::uint64_t mix(std::uint64_t hash, std::uint64_t value) noexcept {
+    hash ^= value + 0x9E3779B97F4A7C15ULL + (hash << 6U) + (hash >> 2U);
+    return hash * 0x100000001B3ULL;
+}
+
+std::uint64_t double_bits(double value) noexcept { return std::bit_cast<std::uint64_t>(value); }
+
+std::uint64_t route_hash(std::span<const RoadEdgeId> edges, bool routable) noexcept {
+    std::uint64_t hash = 1469598103934665603ULL;
+    hash = mix(hash, routable ? 1ULL : 0ULL);
+    for (const auto edge : edges) hash = mix(hash, edge);
+    return hash;
+}
+
+TreeResult dijkstra(
+    const RoadNetwork& network,
+    RoadNodeId origin,
+    std::span<const double> edge_costs,
+    std::span<const std::uint8_t> target_nodes) {
     TreeResult result;
     result.distance.assign(network.nodes().size(), infinity);
     result.predecessor.assign(network.nodes().size(), invalid_edge);
     result.distance[origin] = 0.0;
     std::priority_queue<QueueItem, std::vector<QueueItem>, std::greater<>> queue;
     queue.push({0.0, origin});
+    std::size_t remaining_targets = 0;
+    for (const auto target : target_nodes) remaining_targets += target != 0 ? 1U : 0U;
     while (!queue.empty()) {
         const auto current = queue.top();
         queue.pop();
         if (current.distance != result.distance[current.node]) continue;
+        ++result.nodes_settled;
+        if (current.node < target_nodes.size() && target_nodes[current.node] != 0) {
+            if (remaining_targets > 0) --remaining_targets;
+            if (remaining_targets == 0) break;
+        }
         for (const auto edge_id : network.outgoing_edges(current.node)) {
             const auto& edge = network.edges()[edge_id];
-            if (!edge.enabled || !std::isfinite(edge.free_flow_cost) || edge.free_flow_cost < 0.0) continue;
-            const auto candidate = current.distance + edge.free_flow_cost;
+            const auto cost = edge_costs.empty() ? edge.free_flow_cost : edge_costs[edge_id];
+            if (!edge.enabled || !std::isfinite(cost) || cost < 0.0) continue;
+            ++result.edges_relaxed;
+            const auto candidate = current.distance + cost;
             if (candidate < result.distance[edge.to] ||
                 (candidate == result.distance[edge.to] && edge_id < result.predecessor[edge.to])) {
                 result.distance[edge.to] = candidate;
@@ -100,7 +131,8 @@ void AggregateNetworkAssignment::assign(
     RoadNetwork& network,
     const ChunkAccessMapping& mapping,
     std::span<const PassengerODFlow> passenger,
-    std::span<const FreightODFlow> freight) {
+    std::span<const FreightODFlow> freight,
+    std::span<const double> edge_costs) {
     struct Request {
         RoadNodeId origin = 0;
         RoadNodeId destination = 0;
@@ -114,9 +146,20 @@ void AggregateNetworkAssignment::assign(
     };
 
     const auto assignment_start = std::chrono::steady_clock::now();
-    if (cache_revision_ != network.revision()) {
+    if (edge_costs.size() != 0 && edge_costs.size() != network.edges().size()) {
+        metrics_ = {};
+        metrics_.stable = false;
+        return;
+    }
+    std::uint64_t cost_hash = 1469598103934665603ULL;
+    for (std::size_t edge_index = 0; edge_index < network.edges().size(); ++edge_index) {
+        const auto cost = edge_costs.empty() ? network.edges()[edge_index].free_flow_cost : edge_costs[edge_index];
+        cost_hash = mix(cost_hash, double_bits(cost));
+    }
+    if (cache_revision_ != network.revision() || cache_cost_hash_ != cost_hash) {
         path_cache_.clear();
         cache_revision_ = network.revision();
+        cache_cost_hash_ = cost_hash;
     }
     network.reset_flows();
     metrics_ = {};
@@ -153,6 +196,8 @@ void AggregateNetworkAssignment::assign(
         append_request(mapping.access_nodes[flow.origin], mapping.access_nodes[flow.destination], flow.quantity, true);
     }
 
+    route_hashes_.assign(requests.size(), 0);
+
     std::vector<bool> origin_seen(network.nodes().size(), false);
     for (const auto& request : requests) {
         if (!origin_seen[request.origin]) {
@@ -167,6 +212,7 @@ void AggregateNetworkAssignment::assign(
         const auto& request = requests[request_index];
         auto path = reconstruct_path(network, request.origin, request.destination, tree.predecessor);
         metrics_.path_reconstruction_ms += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - reconstruction_start).count();
+        if (request.origin != request.destination && std::isfinite(tree.distance[request.destination]) && path.empty()) ++metrics_.path_reconstruction_failures;
         resolved[request_index].resolved = true;
         resolved[request_index].routable = request.origin == request.destination ||
             (request.destination < tree.distance.size() && std::isfinite(tree.distance[request.destination]) &&
@@ -174,6 +220,7 @@ void AggregateNetworkAssignment::assign(
         resolved[request_index].edges = std::move(path);
     };
 
+    const auto routing_wall_start = std::chrono::steady_clock::now();
     if (config_.strategy == RoutingStrategy::PerOD) {
         for (std::size_t request_index = 0; request_index < requests.size(); ++request_index) {
             auto& resolved_path = resolved[request_index];
@@ -193,11 +240,98 @@ void AggregateNetworkAssignment::assign(
                 ++metrics_.cache_misses;
             }
             const auto shortest_start = std::chrono::steady_clock::now();
-            const auto tree = dijkstra(network, request.origin);
+            const auto tree = dijkstra(network, request.origin, edge_costs, {});
             metrics_.shortest_path_ms += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - shortest_start).count();
             ++metrics_.routing_searches;
+            metrics_.nodes_settled += tree.nodes_settled;
+            metrics_.edges_relaxed += tree.edges_relaxed;
             resolve_from_tree(request_index, tree);
             if (config_.enable_path_cache) path_cache_[key] = {resolved_path.routable, resolved_path.edges};
+        }
+    } else if (config_.threads > 1) {
+        struct OriginStats {
+            std::uint64_t routing_searches = 0;
+            std::uint64_t nodes_settled = 0;
+            std::uint64_t edges_relaxed = 0;
+            double shortest_path_ms = 0.0;
+            double path_reconstruction_ms = 0.0;
+            std::uint64_t path_reconstruction_failures = 0;
+            std::uint64_t unreachable_destinations = 0;
+        };
+        std::vector<std::vector<std::size_t>> by_origin(network.nodes().size());
+        for (std::size_t request_index = 0; request_index < requests.size(); ++request_index) by_origin[requests[request_index].origin].push_back(request_index);
+        std::vector<std::vector<RoadNodeId>> missing_by_origin(network.nodes().size());
+        for (RoadNodeId origin = 0; origin < by_origin.size(); ++origin) {
+            if (by_origin[origin].empty()) continue;
+            std::vector<std::uint8_t> destination_seen(network.nodes().size(), 0);
+            for (const auto request_index : by_origin[origin]) {
+                auto& resolved_path = resolved[request_index];
+                const auto& request = requests[request_index];
+                if (request.origin == request.destination) {
+                    resolved_path = {true, true, {}};
+                    continue;
+                }
+                const auto key = path_key(request.origin, request.destination);
+                if (config_.enable_path_cache) {
+                    const auto found = path_cache_.find(key);
+                    if (found != path_cache_.end()) {
+                        ++metrics_.cache_hits;
+                        resolved_path = {true, found->second.routable, found->second.edges};
+                        continue;
+                    }
+                    ++metrics_.cache_misses;
+                }
+                if (destination_seen[request.destination] == 0) {
+                    destination_seen[request.destination] = 1;
+                    missing_by_origin[origin].push_back(request.destination);
+                }
+            }
+        }
+        std::vector<OriginStats> origin_stats(network.nodes().size());
+        jobs::JobSystem jobs(config_.threads);
+        for (RoadNodeId origin = 0; origin < by_origin.size(); ++origin) {
+            if (missing_by_origin[origin].empty()) continue;
+            jobs.submit([&, origin] {
+                auto& stats = origin_stats[origin];
+                std::vector<std::uint8_t> targets(network.nodes().size(), 0);
+                for (const auto destination : missing_by_origin[origin]) targets[destination] = 1;
+                const auto shortest_start = std::chrono::steady_clock::now();
+                const auto target_span = edge_costs.empty() ? std::span<const std::uint8_t>(targets) : std::span<const std::uint8_t>{};
+                const auto tree = dijkstra(network, origin, edge_costs, target_span);
+                stats.shortest_path_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - shortest_start).count();
+                stats.routing_searches = 1;
+                stats.nodes_settled = tree.nodes_settled;
+                stats.edges_relaxed = tree.edges_relaxed;
+                for (const auto request_index : by_origin[origin]) {
+                    const auto& request = requests[request_index];
+                    if (resolved[request_index].resolved) continue;
+                    const auto reconstruction_start = std::chrono::steady_clock::now();
+                    auto path = reconstruct_path(network, origin, request.destination, tree.predecessor);
+                    stats.path_reconstruction_ms += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - reconstruction_start).count();
+                    if (request.origin != request.destination && !std::isfinite(tree.distance[request.destination])) ++stats.unreachable_destinations;
+                    if (request.origin != request.destination && std::isfinite(tree.distance[request.destination]) && path.empty()) ++stats.path_reconstruction_failures;
+                    const auto routable = std::isfinite(tree.distance[request.destination]) && !path.empty();
+                    resolved[request_index] = {true, routable, std::move(path)};
+                }
+            });
+        }
+        jobs.wait_idle();
+        for (const auto& stats : origin_stats) {
+            metrics_.routing_searches += stats.routing_searches;
+            metrics_.nodes_settled += stats.nodes_settled;
+            metrics_.edges_relaxed += stats.edges_relaxed;
+            metrics_.shortest_path_ms += stats.shortest_path_ms;
+            metrics_.path_reconstruction_ms += stats.path_reconstruction_ms;
+            metrics_.path_reconstruction_failures += stats.path_reconstruction_failures;
+            metrics_.unreachable_destinations += stats.unreachable_destinations;
+        }
+        if (config_.enable_path_cache) {
+            for (std::size_t request_index = 0; request_index < requests.size(); ++request_index) {
+                const auto& request = requests[request_index];
+                if (request.origin != request.destination && resolved[request_index].resolved) {
+                    path_cache_[path_key(request.origin, request.destination)] = {resolved[request_index].routable, resolved[request_index].edges};
+                }
+            }
         }
     } else {
         std::vector<std::vector<std::size_t>> by_origin(network.nodes().size());
@@ -232,13 +366,20 @@ void AggregateNetworkAssignment::assign(
             }
             if (missing_destinations.empty()) continue;
             const auto shortest_start = std::chrono::steady_clock::now();
-            const auto tree = dijkstra(network, origin);
+            std::vector<std::uint8_t> targets(network.nodes().size(), 0);
+            for (const auto destination : missing_destinations) targets[destination] = 1;
+            const auto target_span = edge_costs.empty() ? std::span<const std::uint8_t>(targets) : std::span<const std::uint8_t>{};
+            const auto tree = dijkstra(network, origin, edge_costs, target_span);
             metrics_.shortest_path_ms += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - shortest_start).count();
             ++metrics_.routing_searches;
+            metrics_.nodes_settled += tree.nodes_settled;
+            metrics_.edges_relaxed += tree.edges_relaxed;
             for (const auto destination : missing_destinations) {
                 const auto reconstruction_start = std::chrono::steady_clock::now();
                 auto path = reconstruct_path(network, origin, destination, tree.predecessor);
                 metrics_.path_reconstruction_ms += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - reconstruction_start).count();
+                if (destination != origin && !std::isfinite(tree.distance[destination])) ++metrics_.unreachable_destinations;
+                if (destination != origin && std::isfinite(tree.distance[destination]) && path.empty()) ++metrics_.path_reconstruction_failures;
                 const auto routable = destination == origin || (std::isfinite(tree.distance[destination]) && !path.empty());
                 local_group_paths[path_key(origin, destination)] = {routable, path};
                 if (config_.enable_path_cache) path_cache_[path_key(origin, destination)] = {routable, path};
@@ -257,6 +398,7 @@ void AggregateNetworkAssignment::assign(
             }
         }
     }
+    metrics_.routing_wall_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - routing_wall_start).count();
 
     std::vector<std::pair<double, double>> path_samples;
     path_samples.reserve(requests.size());
@@ -276,6 +418,7 @@ void AggregateNetworkAssignment::assign(
             }
             continue;
         }
+        route_hashes_[request_index] = route_hash(path.edges, true);
         if (request.is_freight) {
             ++metrics_.routed_freight_pairs;
             metrics_.routed_freight_volume += request.quantity;

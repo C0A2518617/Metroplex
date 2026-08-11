@@ -28,10 +28,14 @@ struct NetworkAssignmentMetrics {
     std::size_t freight_od_pairs = 0;
     std::size_t unique_origins = 0;
     std::uint64_t routing_searches = 0;
+    std::uint64_t nodes_settled = 0;
+    std::uint64_t edges_relaxed = 0;
     std::uint64_t routed_passenger_pairs = 0;
     std::uint64_t routed_freight_pairs = 0;
     std::uint64_t unrouted_passenger_pairs = 0;
     std::uint64_t unrouted_freight_pairs = 0;
+    std::uint64_t path_reconstruction_failures = 0;
+    std::uint64_t unreachable_destinations = 0;
     double passenger_volume = 0.0;
     double freight_volume = 0.0;
     double routed_passenger_volume = 0.0;
@@ -47,6 +51,7 @@ struct NetworkAssignmentMetrics {
     double access_mapping_ms = 0.0;
     double shortest_path_ms = 0.0;
     double path_reconstruction_ms = 0.0;
+    double routing_wall_ms = 0.0;
     double flow_accumulation_ms = 0.0;
     double assignment_ms = 0.0;
     std::uint64_t cache_hits = 0;
@@ -72,23 +77,27 @@ public:
     [[nodiscard]] const NetworkAssignmentConfig& config() const noexcept { return config_; }
     [[nodiscard]] const NetworkAssignmentMetrics& metrics() const noexcept { return metrics_; }
     [[nodiscard]] std::uint64_t state_hash() const noexcept { return metrics_.state_hash; }
+    [[nodiscard]] std::span<const std::uint64_t> route_hashes() const noexcept { return route_hashes_; }
     [[nodiscard]] bool validate_invariants(const RoadNetwork& network) const noexcept;
 
     void assign(
         RoadNetwork& network,
         const ChunkAccessMapping& mapping,
         std::span<const PassengerODFlow> passenger,
-        std::span<const FreightODFlow> freight);
+        std::span<const FreightODFlow> freight,
+        std::span<const double> edge_costs = {});
 
 private:
     NetworkAssignmentConfig config_{};
     NetworkAssignmentMetrics metrics_{};
     std::uint64_t cache_revision_ = 0;
+    std::uint64_t cache_cost_hash_ = 0;
     struct CachedPath {
         bool routable = false;
         std::vector<RoadEdgeId> edges;
     };
     std::unordered_map<std::uint64_t, CachedPath> path_cache_;
+    std::vector<std::uint64_t> route_hashes_;
 };
 
 } // namespace metroplex::transport
