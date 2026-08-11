@@ -1,12 +1,17 @@
 #include "engine/graphics/road_render.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <limits>
 
 namespace metroplex::graphics {
 namespace {
 constexpr double epsilon = 1.0e-9;
+
+std::size_t align_up(std::size_t value, std::size_t alignment) noexcept {
+    return ((value + alignment - 1U) / alignment) * alignment;
+}
 
 double distance_squared_to_segment(transport::RoadWorldPosition p, transport::RoadGeometryPoint a, transport::RoadGeometryPoint b) {
     const double dx = b.x - a.x;
@@ -36,6 +41,16 @@ RoadDebugColor road_traffic_color(double vc) noexcept {
     if (vc <= 1.0) return {0.98f, 0.66f, 0.12f, 1.0f};
     if (vc <= 1.5) return {0.96f, 0.30f, 0.12f, 1.0f};
     return {0.72f, 0.08f, 0.16f, 1.0f};
+}
+
+std::size_t RoadRenderPageIdHash::operator()(RoadRenderPageId page) const noexcept {
+    const auto x = static_cast<std::uint64_t>(static_cast<std::uint32_t>(page.x));
+    const auto y = static_cast<std::uint64_t>(static_cast<std::uint32_t>(page.y));
+    std::uint64_t value = (x << 32U) ^ y;
+    value ^= value >> 30U;
+    value *= 0xBF58476D1CE4E5B9ULL;
+    value ^= value >> 27U;
+    return static_cast<std::size_t>(value);
 }
 
 RoadRenderMesh build_road_segment_mesh(const transport::RoadNetworkSource& source,
@@ -114,6 +129,208 @@ const RoadRenderMetrics& RoadRenderCache::rebuild(const transport::RoadNetworkSo
     metrics_.dirty_segments = dirty_count;
     metrics_.cpu_mesh_build_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
     return metrics_;
+}
+
+RoadRenderPageCache::RoadRenderPageCache(double page_size) : page_size_(page_size) {
+    if (!std::isfinite(page_size_) || page_size_ <= 0.0) throw std::invalid_argument("road render page size must be finite and positive");
+}
+
+void RoadRenderPageCache::mark_created(transport::RoadSegmentId id) { dirty_.insert(id); removed_.erase(id); }
+void RoadRenderPageCache::mark_modified(transport::RoadSegmentId id) { dirty_.insert(id); }
+void RoadRenderPageCache::mark_removed(transport::RoadSegmentId id) { removed_.insert(id); dirty_.erase(id); }
+void RoadRenderPageCache::mark_all_dirty(const transport::RoadNetworkSource& source) {
+    for (const auto& segment : source.segments()) dirty_.insert(segment.id);
+    for (const auto& [id, entry] : segment_entries_) { (void)entry; if (!source.find_segment(id)) removed_.insert(id); }
+}
+
+RoadRenderPageId RoadRenderPageCache::page_for_segment(const transport::RoadNetworkSource& source,
+    const transport::RoadSourceSegment& segment) const noexcept {
+    const auto* from = source.find_node(segment.from_node);
+    const auto* to = source.find_node(segment.to_node);
+    if (!from || !to) return {};
+    const double x = (from->position.x + to->position.x) * 0.5;
+    const double y = (from->position.y + to->position.y) * 0.5;
+    return {static_cast<std::int32_t>(std::floor(x / page_size_)), static_cast<std::int32_t>(std::floor(y / page_size_))};
+}
+
+RoadRenderPageCache::PageEntry& RoadRenderPageCache::ensure_page(RoadRenderPageId id) {
+    auto [iterator, inserted] = page_entries_.try_emplace(id);
+    if (inserted) {
+        iterator->second.page.id = id;
+        iterator->second.page.bounds = {static_cast<double>(id.x) * page_size_, static_cast<double>(id.y) * page_size_,
+            static_cast<double>(id.x + 1) * page_size_, static_cast<double>(id.y + 1) * page_size_};
+    }
+    return iterator->second;
+}
+
+void RoadRenderPageCache::rebuild_page(PageEntry& entry) {
+    auto& page = entry.page;
+    page.mesh = {};
+    entry.vertex_ranges.clear();
+    std::vector<transport::RoadSegmentId> ids(entry.segments.begin(), entry.segments.end());
+    std::sort(ids.begin(), ids.end());
+    for (const auto id : ids) {
+        const auto found = segment_entries_.find(id);
+        if (found == segment_entries_.end()) continue;
+        const auto& part = found->second.mesh;
+        const auto vertex_base = page.mesh.vertices.size();
+        const auto index_base = static_cast<std::uint32_t>(vertex_base);
+        page.mesh.vertices.insert(page.mesh.vertices.end(), part.vertices.begin(), part.vertices.end());
+        for (const auto index : part.indices) page.mesh.indices.push_back(index_base + index);
+        entry.vertex_ranges.emplace(id, std::pair{vertex_base, part.vertices.size()});
+    }
+    page.segment_count = entry.segments.size();
+    if (!page.mesh.vertices.empty()) {
+        page.bounds = {page.mesh.vertices.front().position[0], page.mesh.vertices.front().position[2],
+            page.mesh.vertices.front().position[0], page.mesh.vertices.front().position[2]};
+        for (const auto& vertex : page.mesh.vertices) {
+            page.bounds.minimum_x = std::min(page.bounds.minimum_x, static_cast<double>(vertex.position[0]));
+            page.bounds.minimum_y = std::min(page.bounds.minimum_y, static_cast<double>(vertex.position[2]));
+            page.bounds.maximum_x = std::max(page.bounds.maximum_x, static_cast<double>(vertex.position[0]));
+            page.bounds.maximum_y = std::max(page.bounds.maximum_y, static_cast<double>(vertex.position[2]));
+        }
+    }
+    const std::size_t used = page.mesh.vertices.size() * sizeof(RoadRenderVertex) + page.mesh.indices.size() * sizeof(std::uint32_t);
+    const std::size_t requested = std::max<std::size_t>(4096U, used + used / 4U);
+    page.allocated_bytes = align_up(requested, 4096U);
+    page.geometry_revision = next_revision_++;
+    entry.dirty = false;
+}
+
+void RoadRenderPageCache::publish_pages() {
+    page_views_.clear();
+    page_views_.reserve(page_entries_.size());
+    std::vector<RoadRenderPageId> ids;
+    ids.reserve(page_entries_.size());
+    for (const auto& [id, entry] : page_entries_) { (void)entry; ids.push_back(id); }
+    std::sort(ids.begin(), ids.end(), [](RoadRenderPageId left, RoadRenderPageId right) {
+        return left.y != right.y ? left.y < right.y : left.x < right.x;
+    });
+    for (const auto id : ids) page_views_.push_back(&page_entries_.at(id).page);
+}
+
+const RoadPagedRenderMetrics& RoadRenderPageCache::rebuild_geometry(const transport::RoadNetworkSource& source) {
+    const auto total_start = std::chrono::steady_clock::now();
+    metrics_ = {};
+    metrics_.dirty_segments = dirty_.size() + removed_.size();
+    for (const auto id : removed_) {
+        const auto found = segment_entries_.find(id);
+        if (found == segment_entries_.end()) continue;
+        const auto page_id = found->second.page;
+        auto page = page_entries_.find(page_id);
+        if (page != page_entries_.end()) { page->second.segments.erase(id); page->second.dirty = true; }
+        segment_entries_.erase(found);
+        traffic_colors_.erase(id);
+    }
+    const auto mesh_start = std::chrono::steady_clock::now();
+    for (const auto id : dirty_) {
+        const auto* segment = source.find_segment(id);
+        if (!segment) continue;
+        const auto page_id = page_for_segment(source, *segment);
+        const auto old = segment_entries_.find(id);
+        if (old != segment_entries_.end() && old->second.page != page_id) {
+            auto old_page = page_entries_.find(old->second.page);
+            if (old_page != page_entries_.end()) { old_page->second.segments.erase(id); old_page->second.dirty = true; }
+        }
+        auto mesh = build_road_segment_mesh(source, *segment);
+        if (const auto color = traffic_colors_.find(id); color != traffic_colors_.end()) {
+            for (auto& vertex : mesh.vertices) vertex.color[0] = color->second.r, vertex.color[1] = color->second.g,
+                vertex.color[2] = color->second.b, vertex.color[3] = color->second.a;
+        }
+        segment_entries_[id] = {std::move(mesh), page_id};
+        auto& page = ensure_page(page_id);
+        page.segments.insert(id);
+        page.dirty = true;
+    }
+    metrics_.segment_mesh_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - mesh_start).count();
+    dirty_.clear();
+    removed_.clear();
+    const auto page_start = std::chrono::steady_clock::now();
+    std::vector<RoadRenderPageId> empty;
+    for (auto& [id, entry] : page_entries_) {
+        if (entry.segments.empty()) { empty.push_back(id); continue; }
+        if (entry.dirty) { rebuild_page(entry); ++metrics_.rebuilt_pages; metrics_.geometry_upload_bytes +=
+            entry.page.mesh.vertices.size() * sizeof(RoadRenderVertex) + entry.page.mesh.indices.size() * sizeof(std::uint32_t); }
+    }
+    for (const auto id : empty) page_entries_.erase(id);
+    metrics_.page_rebuild_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - page_start).count();
+    publish_pages();
+    metrics_.segments = segment_entries_.size();
+    metrics_.pages = page_entries_.size();
+    metrics_.draw_calls = metrics_.pages;
+    for (const auto* page : page_views_) {
+        metrics_.vertices += page->mesh.vertices.size();
+        metrics_.indices += page->mesh.indices.size();
+        const auto used = page->mesh.vertices.size() * sizeof(RoadRenderVertex) + page->mesh.indices.size() * sizeof(std::uint32_t);
+        metrics_.used_bytes += used;
+        metrics_.allocated_bytes += page->allocated_bytes;
+    }
+    metrics_.wasted_bytes = metrics_.allocated_bytes - metrics_.used_bytes;
+    metrics_.fragmentation_percent = metrics_.allocated_bytes == 0U ? 0.0 :
+        static_cast<double>(metrics_.wasted_bytes) * 100.0 / static_cast<double>(metrics_.allocated_bytes);
+    metrics_.total_update_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - total_start).count();
+    return metrics_;
+}
+
+const RoadPagedRenderMetrics& RoadRenderPageCache::update_traffic(std::span<const transport::RoadSegmentTrafficStats> statistics) {
+    const auto start = std::chrono::steady_clock::now();
+    metrics_.traffic_upload_bytes = 0U;
+    std::unordered_set<RoadRenderPageId, RoadRenderPageIdHash> changed_pages;
+    changed_pages.reserve(std::min(statistics.size(), page_entries_.size()));
+    for (const auto& stats : statistics) {
+        const auto segment = segment_entries_.find(stats.segment_id);
+        if (segment == segment_entries_.end()) continue;
+        auto page = page_entries_.find(segment->second.page);
+        if (page == page_entries_.end()) continue;
+        const auto range = page->second.vertex_ranges.find(stats.segment_id);
+        if (range == page->second.vertex_ranges.end()) continue;
+
+        const auto base_color = road_traffic_color(stats.combined_vc);
+        traffic_colors_[stats.segment_id] = base_color;
+        const auto color = selected_ && *selected_ == stats.segment_id
+            ? RoadDebugColor{0.15f, 0.85f, 1.0f, 1.0f}
+            : base_color;
+        bool changed = false;
+        for (std::size_t index = range->second.first; index < range->second.first + range->second.second; ++index) {
+            auto& vertex = page->second.page.mesh.vertices[index];
+            changed |= vertex.color[0] != color.r || vertex.color[1] != color.g ||
+                vertex.color[2] != color.b || vertex.color[3] != color.a;
+            vertex.color[0] = color.r;
+            vertex.color[1] = color.g;
+            vertex.color[2] = color.b;
+            vertex.color[3] = color.a;
+        }
+        if (changed) changed_pages.insert(segment->second.page);
+    }
+    for (const auto page_id : changed_pages) {
+        auto& page = page_entries_.at(page_id).page;
+        page.traffic_revision = next_revision_++;
+        metrics_.traffic_upload_bytes += page.mesh.vertices.size() * sizeof(RoadRenderVertex);
+    }
+    metrics_.traffic_update_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+    return metrics_;
+}
+
+void RoadRenderPageCache::set_selected(std::optional<transport::RoadSegmentId> segment) {
+    if (selected_ == segment) return;
+    const auto recolor = [&](transport::RoadSegmentId id, bool selected) {
+        const auto found = segment_entries_.find(id);
+        if (found == segment_entries_.end()) return;
+        auto page = page_entries_.find(found->second.page);
+        if (page == page_entries_.end()) return;
+        const auto range = page->second.vertex_ranges.find(id);
+        if (range == page->second.vertex_ranges.end()) return;
+        const auto base = traffic_colors_.contains(id) ? traffic_colors_.at(id) : road_traffic_color(0.0);
+        const auto color = selected ? RoadDebugColor{0.15f, 0.85f, 1.0f, 1.0f} : base;
+        for (std::size_t index = range->second.first; index < range->second.first + range->second.second; ++index) {
+            auto& vertex = page->second.page.mesh.vertices[index];
+            vertex.color[0] = color.r; vertex.color[1] = color.g; vertex.color[2] = color.b; vertex.color[3] = color.a;
+        }
+        page->second.page.traffic_revision = next_revision_++;
+    };
+    if (selected_) recolor(*selected_, false);
+    selected_ = segment;
+    if (selected_) recolor(*selected_, true);
 }
 
 transport::RoadWorldPosition RoadCamera::screen_to_world(double x, double y, std::uint32_t width, std::uint32_t height) const noexcept {

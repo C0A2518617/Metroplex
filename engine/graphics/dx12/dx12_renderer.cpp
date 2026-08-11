@@ -12,12 +12,17 @@
 #include <limits>
 #include <stdexcept>
 #include <string_view>
+#include <unordered_set>
 #include <vector>
 
 namespace metroplex::graphics::dx12 {
 using Microsoft::WRL::ComPtr;
 
 namespace {
+
+std::size_t align_up(std::size_t value, std::size_t alignment) noexcept {
+    return ((value + alignment - 1U) / alignment) * alignment;
+}
 
 std::vector<std::byte> read_binary_file(const std::filesystem::path& path) {
     std::ifstream stream(path, std::ios::binary | std::ios::ate);
@@ -87,6 +92,15 @@ D3D12_INDEX_BUFFER_VIEW Dx12Buffer::index_buffer_view() const noexcept {
     return view;
 }
 
+void Dx12Buffer::update(std::span<const std::byte> data) {
+    if (data.size_bytes() > size_bytes_) throw std::invalid_argument("buffer update exceeds allocation");
+    void* mapped = nullptr;
+    D3D12_RANGE read_range{0, 0};
+    Dx12Renderer::throw_if_failed(resource_->Map(0, &read_range, &mapped), "Map(buffer update)");
+    std::memcpy(mapped, data.data(), data.size_bytes());
+    resource_->Unmap(0, nullptr);
+}
+
 Dx12Renderer::~Dx12Renderer() { shutdown(); }
 
 void Dx12Renderer::throw_if_failed(HRESULT result, const char* operation) {
@@ -151,6 +165,23 @@ void Dx12Renderer::create_device() {
     throw_if_failed(device_->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&fence_)), "CreateFence");
     fence_event_ = CreateEventW(nullptr, FALSE, FALSE, nullptr);
     if (!fence_event_) throw std::runtime_error("CreateEventW failed");
+    throw_if_failed(command_queue_->GetTimestampFrequency(&timestamp_frequency_), "GetTimestampFrequency");
+    D3D12_QUERY_HEAP_DESC timestamp_heap{};
+    timestamp_heap.Type = D3D12_QUERY_HEAP_TYPE_TIMESTAMP;
+    timestamp_heap.Count = frame_count * 2U;
+    throw_if_failed(device_->CreateQueryHeap(&timestamp_heap, IID_PPV_ARGS(&timestamp_query_heap_)), "CreateQueryHeap(timestamp)");
+    D3D12_HEAP_PROPERTIES readback_heap{};
+    readback_heap.Type = D3D12_HEAP_TYPE_READBACK;
+    D3D12_RESOURCE_DESC readback_desc{};
+    readback_desc.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
+    readback_desc.Width = sizeof(std::uint64_t) * frame_count * 2U;
+    readback_desc.Height = 1;
+    readback_desc.DepthOrArraySize = 1;
+    readback_desc.MipLevels = 1;
+    readback_desc.SampleDesc.Count = 1;
+    readback_desc.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+    throw_if_failed(device_->CreateCommittedResource(&readback_heap, D3D12_HEAP_FLAG_NONE, &readback_desc,
+        D3D12_RESOURCE_STATE_COPY_DEST, nullptr, IID_PPV_ARGS(&timestamp_readback_)), "CreateCommittedResource(timestamp readback)");
     rtv_descriptor_size_ = device_->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_RTV);
 }
 
@@ -192,7 +223,15 @@ void Dx12Renderer::create_graphics_pipeline() {
     const auto vertex_shader = read_binary_file(shader_directory / "basic_vs.cso");
     const auto pixel_shader = read_binary_file(shader_directory / "basic_ps.cso");
 
+    D3D12_ROOT_PARAMETER camera_parameter{};
+    camera_parameter.ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS;
+    camera_parameter.Constants.ShaderRegister = 0;
+    camera_parameter.Constants.RegisterSpace = 0;
+    camera_parameter.Constants.Num32BitValues = 4;
+    camera_parameter.ShaderVisibility = D3D12_SHADER_VISIBILITY_VERTEX;
     D3D12_ROOT_SIGNATURE_DESC root_description{};
+    root_description.NumParameters = 1;
+    root_description.pParameters = &camera_parameter;
     root_description.Flags = D3D12_ROOT_SIGNATURE_FLAG_ALLOW_INPUT_ASSEMBLER_INPUT_LAYOUT;
     ComPtr<ID3DBlob> serialized_root;
     ComPtr<ID3DBlob> root_errors;
@@ -236,6 +275,10 @@ void Dx12Renderer::set_road_mesh(const RoadRenderMesh& mesh) {
     wait_idle();
     vertex_buffer_.reset();
     index_buffer_.reset();
+    road_pages_.clear();
+    for (auto& buffer : preview_vertex_buffers_) buffer.reset();
+    for (auto& buffer : preview_index_buffers_) buffer.reset();
+    pending_preview_ = {};
     index_count_ = 0;
     if (mesh.vertices.empty() || mesh.indices.empty()) return;
     const auto vertex_bytes = std::span<const std::byte>(reinterpret_cast<const std::byte*>(mesh.vertices.data()),
@@ -249,6 +292,70 @@ void Dx12Renderer::set_road_mesh(const RoadRenderMesh& mesh) {
     index_count_ = static_cast<std::uint32_t>(mesh.indices.size());
 }
 
+void Dx12Renderer::update_road_pages(std::span<const RoadRenderPage* const> pages) {
+    if (!initialized_) throw std::logic_error("road page upload requires an initialized renderer");
+    bool changed = road_pages_.size() != pages.size();
+    for (const auto* page : pages) {
+        const auto found = road_pages_.find(page->id);
+        if (found == road_pages_.end() || found->second.geometry_revision != page->geometry_revision ||
+            found->second.traffic_revision != page->traffic_revision) changed = true;
+    }
+    if (!changed) { frame_metrics_.last_upload_bytes = 0U; return; }
+    wait_idle();
+    frame_metrics_.last_upload_bytes = 0U;
+    std::unordered_set<RoadRenderPageId, RoadRenderPageIdHash> active;
+    active.reserve(pages.size());
+    for (const auto* page : pages) {
+        active.insert(page->id);
+        auto& gpu = road_pages_[page->id];
+        const auto vertex_bytes = std::span<const std::byte>(reinterpret_cast<const std::byte*>(page->mesh.vertices.data()),
+            page->mesh.vertices.size() * sizeof(RoadRenderVertex));
+        const auto index_bytes = std::span<const std::byte>(reinterpret_cast<const std::byte*>(page->mesh.indices.data()),
+            page->mesh.indices.size() * sizeof(std::uint32_t));
+        if (gpu.geometry_revision != page->geometry_revision) {
+            const auto vertex_capacity = align_up(std::max<std::size_t>(4096U, vertex_bytes.size_bytes() + vertex_bytes.size_bytes() / 4U), 4096U);
+            const auto index_capacity = align_up(std::max<std::size_t>(4096U, index_bytes.size_bytes() + index_bytes.size_bytes() / 4U), 4096U);
+            if (!gpu.vertices || gpu.vertices->size_bytes() < vertex_bytes.size_bytes()) {
+                auto buffer = create_buffer({vertex_capacity, true});
+                gpu.vertices.reset(static_cast<Dx12Buffer*>(buffer.release()));
+            }
+            if (!gpu.indices || gpu.indices->size_bytes() < index_bytes.size_bytes()) {
+                auto buffer = create_buffer({index_capacity, true});
+                gpu.indices.reset(static_cast<Dx12Buffer*>(buffer.release()));
+            }
+            gpu.vertices->update(vertex_bytes);
+            gpu.indices->update(index_bytes);
+            frame_metrics_.last_upload_bytes += vertex_bytes.size_bytes() + index_bytes.size_bytes();
+            gpu.geometry_revision = page->geometry_revision;
+            gpu.traffic_revision = page->traffic_revision;
+        } else if (gpu.traffic_revision != page->traffic_revision) {
+            gpu.vertices->update(vertex_bytes);
+            frame_metrics_.last_upload_bytes += vertex_bytes.size_bytes();
+            gpu.traffic_revision = page->traffic_revision;
+        }
+        gpu.bounds = page->bounds;
+        gpu.index_count = static_cast<std::uint32_t>(page->mesh.indices.size());
+        gpu.used_bytes = vertex_bytes.size_bytes() + index_bytes.size_bytes();
+    }
+    for (auto iterator = road_pages_.begin(); iterator != road_pages_.end();) {
+        if (!active.contains(iterator->first)) iterator = road_pages_.erase(iterator);
+        else ++iterator;
+    }
+    frame_metrics_.allocated_buffer_bytes = 0U;
+    frame_metrics_.used_buffer_bytes = 0U;
+    for (const auto& [id, page] : road_pages_) {
+        (void)id;
+        frame_metrics_.allocated_buffer_bytes += static_cast<std::size_t>(page.vertices->size_bytes() + page.indices->size_bytes());
+        frame_metrics_.used_buffer_bytes += page.used_bytes;
+    }
+}
+
+void Dx12Renderer::set_preview_mesh(const RoadRenderMesh& mesh) {
+    if (!initialized_) return;
+    pending_preview_ = mesh;
+    ++preview_revision_;
+}
+
 void Dx12Renderer::release_render_targets() noexcept {
     for (auto& target : render_targets_) target.Reset();
 }
@@ -260,11 +367,53 @@ void Dx12Renderer::wait_for_frame(std::uint32_t frame) {
     WaitForSingleObject(fence_event_, INFINITE);
 }
 
+void Dx12Renderer::read_gpu_timestamp(std::uint32_t frame) {
+    if (!timestamp_pending_[frame] || timestamp_frequency_ == 0U) return;
+    const std::size_t offset = static_cast<std::size_t>(frame) * 2U * sizeof(std::uint64_t);
+    const D3D12_RANGE range{offset, offset + 2U * sizeof(std::uint64_t)};
+    void* mapped = nullptr;
+    throw_if_failed(timestamp_readback_->Map(0, &range, &mapped), "Map(timestamp readback)");
+    const auto* values = reinterpret_cast<const std::uint64_t*>(static_cast<const std::byte*>(mapped) + offset);
+    frame_metrics_.gpu_frame_ms = values[1] >= values[0] ?
+        static_cast<double>(values[1] - values[0]) * 1000.0 / static_cast<double>(timestamp_frequency_) : 0.0;
+    const D3D12_RANGE written{0, 0};
+    timestamp_readback_->Unmap(0, &written);
+    timestamp_pending_[frame] = false;
+}
+
 void Dx12Renderer::render_frame() {
     if (!initialized_ || extent_.width == 0 || extent_.height == 0) return;
+    const auto cpu_start = std::chrono::steady_clock::now();
     wait_for_frame(frame_index_);
+    read_gpu_timestamp(frame_index_);
+    if (preview_buffer_revisions_[frame_index_] != preview_revision_) {
+        auto& vertices = preview_vertex_buffers_[frame_index_];
+        auto& indices = preview_index_buffers_[frame_index_];
+        if (pending_preview_.vertices.empty() || pending_preview_.indices.empty()) {
+            vertices.reset();
+            indices.reset();
+        } else {
+            const auto vertex_bytes = std::span<const std::byte>(reinterpret_cast<const std::byte*>(pending_preview_.vertices.data()),
+                pending_preview_.vertices.size() * sizeof(RoadRenderVertex));
+            const auto index_bytes = std::span<const std::byte>(reinterpret_cast<const std::byte*>(pending_preview_.indices.data()),
+                pending_preview_.indices.size() * sizeof(std::uint32_t));
+            if (!vertices || vertices->size_bytes() < vertex_bytes.size_bytes()) {
+                auto buffer = create_buffer({align_up(std::max<std::size_t>(4096U, vertex_bytes.size_bytes()), 4096U), true});
+                vertices.reset(static_cast<Dx12Buffer*>(buffer.release()));
+            }
+            if (!indices || indices->size_bytes() < index_bytes.size_bytes()) {
+                auto buffer = create_buffer({align_up(std::max<std::size_t>(4096U, index_bytes.size_bytes()), 4096U), true});
+                indices.reset(static_cast<Dx12Buffer*>(buffer.release()));
+            }
+            vertices->update(vertex_bytes);
+            indices->update(index_bytes);
+        }
+        preview_buffer_revisions_[frame_index_] = preview_revision_;
+    }
     throw_if_failed(command_allocators_[frame_index_]->Reset(), "Reset command allocator");
     throw_if_failed(command_list_->Reset(command_allocators_[frame_index_].Get(), pipeline_state_.Get()), "Reset command list");
+    const UINT timestamp_start = frame_index_ * 2U;
+    command_list_->EndQuery(timestamp_query_heap_.Get(), D3D12_QUERY_TYPE_TIMESTAMP, timestamp_start);
 
     D3D12_RESOURCE_BARRIER barrier_to_render{};
     barrier_to_render.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
@@ -283,13 +432,44 @@ void Dx12Renderer::render_frame() {
     command_list_->RSSetViewports(1, &viewport);
     command_list_->RSSetScissorRects(1, &scissor);
     command_list_->SetGraphicsRootSignature(root_signature_.Get());
+    const float aspect = static_cast<float>(extent_.width) / static_cast<float>(extent_.height);
+    const float constants[] = {static_cast<float>(camera_.center_x), static_cast<float>(camera_.center_y),
+        static_cast<float>(2.0 / (camera_.world_height * static_cast<double>(aspect))),
+        static_cast<float>(2.0 / camera_.world_height)};
+    command_list_->SetGraphicsRoot32BitConstants(0, 4, constants, 0);
     command_list_->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
-    if (vertex_buffer_ && index_buffer_ && index_count_ > 0U) {
+    frame_metrics_.draw_calls = 0U;
+    frame_metrics_.visible_pages = 0U;
+    if (!road_pages_.empty()) {
+        const double half_height = camera_.world_height * 0.5;
+        const double half_width = half_height * static_cast<double>(aspect);
+        for (const auto& [id, page] : road_pages_) {
+            (void)id;
+            if (page.bounds.maximum_x < camera_.center_x - half_width || page.bounds.minimum_x > camera_.center_x + half_width ||
+                page.bounds.maximum_y < camera_.center_y - half_height || page.bounds.minimum_y > camera_.center_y + half_height) continue;
+            const auto vertex_view = page.vertices->vertex_buffer_view(sizeof(RoadRenderVertex));
+            const auto index_view = page.indices->index_buffer_view();
+            command_list_->IASetVertexBuffers(0, 1, &vertex_view);
+            command_list_->IASetIndexBuffer(&index_view);
+            command_list_->DrawIndexedInstanced(page.index_count, 1, 0, 0, 0);
+            ++frame_metrics_.draw_calls;
+            ++frame_metrics_.visible_pages;
+        }
+    } else if (vertex_buffer_ && index_buffer_ && index_count_ > 0U) {
         const auto vertex_view = vertex_buffer_->vertex_buffer_view(sizeof(RoadRenderVertex));
         const auto index_view = index_buffer_->index_buffer_view();
         command_list_->IASetVertexBuffers(0, 1, &vertex_view);
         command_list_->IASetIndexBuffer(&index_view);
         command_list_->DrawIndexedInstanced(index_count_, 1, 0, 0, 0);
+        ++frame_metrics_.draw_calls;
+    }
+    if (preview_vertex_buffers_[frame_index_] && preview_index_buffers_[frame_index_] && !pending_preview_.indices.empty()) {
+        const auto vertex_view = preview_vertex_buffers_[frame_index_]->vertex_buffer_view(sizeof(RoadRenderVertex));
+        const auto index_view = preview_index_buffers_[frame_index_]->index_buffer_view();
+        command_list_->IASetVertexBuffers(0, 1, &vertex_view);
+        command_list_->IASetIndexBuffer(&index_view);
+        command_list_->DrawIndexedInstanced(static_cast<UINT>(pending_preview_.indices.size()), 1, 0, 0, 0);
+        ++frame_metrics_.draw_calls;
     }
     D3D12_RESOURCE_BARRIER barrier_to_present{};
     barrier_to_present.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
@@ -298,6 +478,9 @@ void Dx12Renderer::render_frame() {
     barrier_to_present.Transition.StateAfter = D3D12_RESOURCE_STATE_PRESENT;
     barrier_to_present.Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
     command_list_->ResourceBarrier(1, &barrier_to_present);
+    command_list_->EndQuery(timestamp_query_heap_.Get(), D3D12_QUERY_TYPE_TIMESTAMP, timestamp_start + 1U);
+    command_list_->ResolveQueryData(timestamp_query_heap_.Get(), D3D12_QUERY_TYPE_TIMESTAMP, timestamp_start, 2U,
+        timestamp_readback_.Get(), static_cast<UINT64>(timestamp_start) * sizeof(std::uint64_t));
     throw_if_failed(command_list_->Close(), "Close command list");
     ID3D12CommandList* lists[] = {command_list_.Get()};
     command_queue_->ExecuteCommandLists(1, lists);
@@ -305,7 +488,9 @@ void Dx12Renderer::render_frame() {
     const auto submitted_value = next_fence_value_++;
     throw_if_failed(command_queue_->Signal(fence_.Get(), submitted_value), "Signal fence");
     fence_values_[frame_index_] = submitted_value;
+    timestamp_pending_[frame_index_] = true;
     frame_index_ = swapchain_->GetCurrentBackBufferIndex();
+    frame_metrics_.cpu_submission_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - cpu_start).count();
 }
 
 void Dx12Renderer::resize(std::uint32_t width, std::uint32_t height) {
@@ -333,6 +518,10 @@ void Dx12Renderer::shutdown() noexcept {
     release_render_targets();
     vertex_buffer_.reset();
     index_buffer_.reset();
+    road_pages_.clear();
+    for (auto& buffer : preview_vertex_buffers_) buffer.reset();
+    for (auto& buffer : preview_index_buffers_) buffer.reset();
+    pending_preview_ = {};
     index_count_ = 0;
     pipeline_state_.Reset();
     root_signature_.Reset();
@@ -340,6 +529,8 @@ void Dx12Renderer::shutdown() noexcept {
     for (auto& allocator : command_allocators_) allocator.Reset();
     if (fence_event_) { CloseHandle(fence_event_); fence_event_ = nullptr; }
     fence_.Reset();
+    timestamp_readback_.Reset();
+    timestamp_query_heap_.Reset();
     rtv_heap_.Reset();
     swapchain_.Reset();
     command_queue_.Reset();

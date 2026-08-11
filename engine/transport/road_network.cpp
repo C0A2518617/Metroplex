@@ -210,6 +210,33 @@ RoadSegmentTrafficStats RoadNetwork::segment_statistics(RoadSegmentId segment_id
     return stats;
 }
 
+std::vector<RoadSegmentTrafficStats> RoadNetwork::all_segment_statistics() const {
+    std::vector<RoadSegmentTrafficStats> result;
+    std::unordered_map<RoadSegmentId, std::size_t> indices;
+    indices.reserve(edges_.size());
+    for (const auto& edge : edges_) {
+        auto [iterator, inserted] = indices.try_emplace(edge.source_segment_id, result.size());
+        if (inserted) result.push_back({.segment_id = edge.source_segment_id});
+        auto& stats = result[iterator->second];
+        const auto flow = edge.road_equivalent_flow();
+        const auto vc = edge.capacity > 0.0 ? flow / edge.capacity : 0.0;
+        if (stats.routing_edge_count == 0U) {
+            stats.direction_a_flow = flow;
+            stats.direction_a_vc = vc;
+        } else {
+            stats.direction_b_flow += flow;
+            stats.direction_b_vc = std::max(stats.direction_b_vc, vc);
+        }
+        ++stats.routing_edge_count;
+    }
+    for (auto& stats : result) {
+        stats.combined_flow = stats.direction_a_flow + stats.direction_b_flow;
+        stats.combined_vc = std::max(stats.direction_a_vc, stats.direction_b_vc);
+    }
+    std::sort(result.begin(), result.end(), [](const auto& left, const auto& right) { return left.segment_id < right.segment_id; });
+    return result;
+}
+
 ChunkAccessMapping map_chunks_to_network(const world::ChunkWorld& world, const RoadNetwork& network) {
     ChunkAccessMapping mapping;
     if (network.nodes().empty()) return mapping;

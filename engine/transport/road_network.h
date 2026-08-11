@@ -78,6 +78,7 @@ public:
     [[nodiscard]] std::uint64_t state_hash() const noexcept;
     [[nodiscard]] std::size_t graph_memory_bytes() const noexcept;
     [[nodiscard]] RoadSegmentTrafficStats segment_statistics(RoadSegmentId segment_id) const noexcept;
+    [[nodiscard]] std::vector<RoadSegmentTrafficStats> all_segment_statistics() const;
 
     void reset_flows() noexcept;
     bool remove_edge(RoadEdgeId edge) noexcept;

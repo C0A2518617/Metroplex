@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <memory>
 #include <span>
+#include <unordered_map>
 
 namespace metroplex::graphics::dx12 {
 
@@ -23,6 +24,7 @@ public:
     [[nodiscard]] ID3D12Resource* native_resource() const noexcept { return resource_.Get(); }
     [[nodiscard]] D3D12_VERTEX_BUFFER_VIEW vertex_buffer_view(std::uint32_t stride_bytes) const noexcept;
     [[nodiscard]] D3D12_INDEX_BUFFER_VIEW index_buffer_view() const noexcept;
+    void update(std::span<const std::byte> data);
 
 private:
     Microsoft::WRL::ComPtr<ID3D12Resource> resource_;
@@ -43,10 +45,24 @@ public:
     void shutdown() noexcept;
     void render_frame();
     void set_road_mesh(const RoadRenderMesh& mesh);
+    void update_road_pages(std::span<const RoadRenderPage* const> pages);
+    void set_preview_mesh(const RoadRenderMesh& mesh);
+    void set_camera(const RoadCamera& camera) noexcept { camera_ = camera; }
     void resize(std::uint32_t width, std::uint32_t height);
     [[nodiscard]] std::unique_ptr<rhi::Buffer> create_buffer(const rhi::BufferDesc& description, std::span<const std::byte> initial_data = {}) override;
     void wait_idle() override;
     [[nodiscard]] std::string_view backend_name() const noexcept override { return "DirectX 12"; }
+
+    struct FrameMetrics {
+        double cpu_submission_ms = 0.0;
+        double gpu_frame_ms = 0.0;
+        std::size_t draw_calls = 0;
+        std::size_t visible_pages = 0;
+        std::size_t allocated_buffer_bytes = 0;
+        std::size_t used_buffer_bytes = 0;
+        std::size_t last_upload_bytes = 0;
+    };
+    [[nodiscard]] const FrameMetrics& frame_metrics() const noexcept { return frame_metrics_; }
 
 private:
     friend class Dx12Buffer;
@@ -56,6 +72,7 @@ private:
     void create_graphics_pipeline();
     void release_render_targets() noexcept;
     void wait_for_frame(std::uint32_t frame);
+    void read_gpu_timestamp(std::uint32_t frame);
     static void throw_if_failed(HRESULT result, const char* operation);
 
     Microsoft::WRL::ComPtr<IDXGIFactory7> factory_;
@@ -69,6 +86,23 @@ private:
     Microsoft::WRL::ComPtr<ID3D12PipelineState> pipeline_state_;
     std::unique_ptr<Dx12Buffer> vertex_buffer_;
     std::unique_ptr<Dx12Buffer> index_buffer_;
+    struct GpuRoadPage {
+        std::unique_ptr<Dx12Buffer> vertices;
+        std::unique_ptr<Dx12Buffer> indices;
+        RoadRenderBounds bounds{};
+        std::uint32_t index_count = 0;
+        std::size_t used_bytes = 0;
+        std::uint64_t geometry_revision = 0;
+        std::uint64_t traffic_revision = 0;
+    };
+    std::unordered_map<RoadRenderPageId, GpuRoadPage, RoadRenderPageIdHash> road_pages_;
+    std::unique_ptr<Dx12Buffer> preview_vertex_buffers_[frame_count];
+    std::unique_ptr<Dx12Buffer> preview_index_buffers_[frame_count];
+    std::uint64_t preview_buffer_revisions_[frame_count]{};
+    RoadRenderMesh pending_preview_;
+    std::uint64_t preview_revision_ = 1;
+    Microsoft::WRL::ComPtr<ID3D12QueryHeap> timestamp_query_heap_;
+    Microsoft::WRL::ComPtr<ID3D12Resource> timestamp_readback_;
     Microsoft::WRL::ComPtr<ID3D12Resource> render_targets_[frame_count];
     Microsoft::WRL::ComPtr<ID3D12CommandAllocator> command_allocators_[frame_count];
     std::uint64_t fence_values_[frame_count]{};
@@ -78,8 +112,12 @@ private:
     std::uint32_t frame_index_ = 0;
     std::uint64_t next_fence_value_ = 1;
     std::uint32_t rtv_descriptor_size_ = 0;
+    std::uint64_t timestamp_frequency_ = 0;
+    bool timestamp_pending_[frame_count]{};
     bool initialized_ = false;
     std::uint32_t index_count_ = 0;
+    RoadCamera camera_{};
+    FrameMetrics frame_metrics_{};
 };
 
 } // namespace metroplex::graphics::dx12

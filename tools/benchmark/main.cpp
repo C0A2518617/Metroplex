@@ -288,6 +288,23 @@ struct RoadMeshBenchmarkResult {
     double full_build_ms = 0.0;
     double cpu_frame_prep_ms = 0.0;
     double dirty_build_ms = 0.0;
+    std::size_t page_count = 0;
+    std::size_t visible_pages = 0;
+    std::size_t page_draw_calls = 0;
+    std::size_t page_used_bytes = 0;
+    std::size_t page_allocated_bytes = 0;
+    std::size_t page_wasted_bytes = 0;
+    double page_fragmentation_percent = 0.0;
+    double page_full_build_ms = 0.0;
+    std::size_t page_full_upload_bytes = 0;
+    double page_dirty_segment_ms = 0.0;
+    double page_dirty_rebuild_ms = 0.0;
+    double page_dirty_total_ms = 0.0;
+    std::size_t page_dirty_upload_bytes = 0;
+    std::size_t rebuilt_pages = 0;
+    double traffic_update_ms = 0.0;
+    std::size_t traffic_upload_bytes = 0;
+    double preview_cpu_ms = 0.0;
 };
 
 RoadMeshBenchmarkResult run_road_mesh_benchmark(std::uint64_t count, std::uint32_t dirty_updates, const std::string& pattern) {
@@ -328,22 +345,63 @@ RoadMeshBenchmarkResult run_road_mesh_benchmark(std::uint64_t count, std::uint32
     const auto bounded_dirty = static_cast<std::uint32_t>(std::min<std::uint64_t>(dirty_updates, count));
     for (std::uint32_t index = 0; index < bounded_dirty; ++index) cache.mark_modified(index + 1U);
     const auto dirty = cache.rebuild(source);
+    metroplex::graphics::RoadRenderPageCache pages(512.0);
+    pages.mark_all_dirty(source);
+    const auto page_full = pages.rebuild_geometry(source);
+    for (std::uint32_t index = 0; index < bounded_dirty; ++index) pages.mark_modified(index + 1U);
+    const auto page_dirty = pages.rebuild_geometry(source);
+    std::vector<RoadSegmentTrafficStats> traffic;
+    traffic.reserve(static_cast<std::size_t>(count));
+    for (std::uint64_t index = 0; index < count; ++index) traffic.push_back({.segment_id = index + 1U, .combined_vc = static_cast<double>(index % 20U) * 0.1});
+    const auto traffic_metrics = pages.update_traffic(traffic);
+    RoadNetworkSource preview_source;
+    preview_source.add_node({1U, {0.0, 0.0}, {}});
+    preview_source.add_node({2U, {12.0, 4.0}, {}});
+    const std::optional<RoadCubicBezier> preview_curve = pattern == "curve-heavy" ?
+        std::optional<RoadCubicBezier>{{{0.0, 0.0}, {4.0, 5.0}, {8.0, -1.0}, {12.0, 4.0}}} : std::nullopt;
+    preview_source.add_segment({1U, 1U, 2U, RoadProfile::Arterial, RoadDirectionality::TwoWay,
+        128.0, 1.0, {}, RoadGrade::AtGrade, preview_curve});
+    std::size_t preview_vertices = 0U;
+    constexpr std::size_t preview_iterations = 1000U;
+    const auto preview_start = std::chrono::steady_clock::now();
+    for (std::size_t iteration = 0; iteration < preview_iterations; ++iteration) {
+        preview_vertices += metroplex::graphics::build_road_segment_mesh(
+            preview_source, *preview_source.find_segment(1U)).vertices.size();
+    }
+    if (preview_vertices == 0U) throw std::runtime_error("road preview benchmark produced no vertices");
+    const auto preview_ms = std::chrono::duration<double, std::milli>(
+        std::chrono::steady_clock::now() - preview_start).count() / static_cast<double>(preview_iterations);
     return {pattern, count, bounded_dirty, full.vertices, full.indices, full.upload_bytes, full.draw_calls,
-        full.cpu_mesh_build_ms, frame_ms, dirty.cpu_mesh_build_ms};
+        full.cpu_mesh_build_ms, frame_ms, dirty.cpu_mesh_build_ms, page_full.pages, page_full.pages, page_full.draw_calls,
+        page_full.used_bytes, page_full.allocated_bytes, page_full.wasted_bytes, page_full.fragmentation_percent,
+        page_full.total_update_ms, page_full.geometry_upload_bytes, page_dirty.segment_mesh_ms, page_dirty.page_rebuild_ms, page_dirty.total_update_ms,
+        page_dirty.geometry_upload_bytes, page_dirty.rebuilt_pages, traffic_metrics.traffic_update_ms,
+        traffic_metrics.traffic_upload_bytes, preview_ms};
 }
 
 void print_road_mesh_result(const RoadMeshBenchmarkResult& result, bool json) {
     if (json) {
         std::cout << std::format(
-            "{{\"workload\":\"road_mesh\",\"pattern\":\"{}\",\"segments\":{},\"vertices\":{},\"indices\":{},\"buffer_bytes\":{},\"draw_calls\":{},\"full_build_ms\":{:.6f},\"cpu_frame_prep_ms\":{:.6f},\"dirty\":{{\"segments\":{},\"build_ms\":{:.6f}}}}}\n",
+            "{{\"workload\":\"road_mesh\",\"pattern\":\"{}\",\"segments\":{},\"vertices\":{},\"indices\":{},\"buffer_bytes\":{},\"global\":{{\"draw_calls\":{},\"full_build_ms\":{:.6f},\"cpu_frame_prep_ms\":{:.6f},\"dirty_ms\":{:.6f}}},\"paged\":{{\"pages\":{},\"visible_pages\":{},\"draw_calls\":{},\"full_build_ms\":{:.6f},\"full_upload_bytes\":{},\"used_bytes\":{},\"allocated_bytes\":{},\"wasted_bytes\":{},\"fragmentation_percent\":{:.6f},\"dirty\":{{\"segments\":{},\"segment_mesh_ms\":{:.6f},\"page_rebuild_ms\":{:.6f},\"total_ms\":{:.6f},\"upload_bytes\":{},\"rebuilt_pages\":{}}},\"traffic\":{{\"cpu_ms\":{:.6f},\"upload_bytes\":{}}},\"preview_cpu_ms\":{:.6f}}}}}\n",
             result.pattern, result.segments, result.vertices, result.indices, result.buffer_bytes,
-            result.draw_calls, result.full_build_ms, result.cpu_frame_prep_ms, result.dirty_updates, result.dirty_build_ms);
+            result.draw_calls, result.full_build_ms, result.cpu_frame_prep_ms, result.dirty_build_ms,
+            result.page_count, result.visible_pages, result.page_draw_calls, result.page_full_build_ms,
+            result.page_full_upload_bytes, result.page_used_bytes,
+            result.page_allocated_bytes, result.page_wasted_bytes, result.page_fragmentation_percent,
+            result.dirty_updates, result.page_dirty_segment_ms, result.page_dirty_rebuild_ms,
+            result.page_dirty_total_ms, result.page_dirty_upload_bytes, result.rebuilt_pages,
+            result.traffic_update_ms, result.traffic_upload_bytes, result.preview_cpu_ms);
     } else {
         std::cout << "workload: road_mesh\npattern: " << result.pattern << "\nsegments: " << result.segments
                   << "\nvertices/indices: " << result.vertices << '/' << result.indices
                   << "\nbuffer bytes/draw calls: " << result.buffer_bytes << '/' << result.draw_calls
                   << "\nfull mesh/cpu frame prep ms: " << result.full_build_ms << '/' << result.cpu_frame_prep_ms << "\ndirty segments/ms: "
-                  << result.dirty_updates << '/' << result.dirty_build_ms << '\n';
+                  << result.dirty_updates << '/' << result.dirty_build_ms << "\npaged pages/visible/draws: " << result.page_count << '/'
+                  << result.visible_pages << '/' << result.page_draw_calls
+                  << "\npaged full/dirty ms: " << result.page_full_build_ms << '/' << result.page_dirty_total_ms
+                  << "\npaged full/dirty upload bytes: " << result.page_full_upload_bytes << '/' << result.page_dirty_upload_bytes
+                  << "\ntraffic ms/upload bytes: " << result.traffic_update_ms << '/' << result.traffic_upload_bytes
+                  << "\npreview CPU ms: " << result.preview_cpu_ms << '\n';
     }
 }
 

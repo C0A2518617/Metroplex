@@ -404,7 +404,7 @@ Win32 input -> RoadPlacementTool -> road editing kernel -> RoadNetworkSource
 RoadNetworkSource + segment traffic statistics -> RoadRenderCache -> DX12
 ```
 
-The first click records a start point, mouse movement changes only preview geometry, and the second click submits one `RoadPlacementRequest`. Straight and basic cubic-curve modes share the editing kernel's snapping and intersection rules. Profile, one-way, and grade are request attributes. The preview does not compile CSR, route demand, or run congestion. A successful commit is the only trigger for a controlled CSR rebuild and traffic reassignment. Selection and removal use source spatial buckets and stable segment IDs.
+The first click records a start point, mouse movement changes only preview geometry, and the second click submits one `RoadPlacementRequest`. Straight and basic cubic-curve modes share the editing kernel's snapping and intersection rules. Profile, one-way, and grade are request attributes. The preview does not compile CSR, route demand, or run congestion. A successful commit rebuilds the CSR immediately; aggregate assignment is scheduled independently a few frames later so it is not part of the input mutation path. Selection and removal use source spatial buckets and stable segment IDs.
 
 The executable controls are: click-click to place, `1`/`2`/`3` for local/arterial/high-capacity profile, `O` for one-way, `G` for grade separation, `C` for curve mode, `F` to select under the cursor, `Delete` to remove the selected segment, `WASD` to pan, and `Q`/`E` to zoom. Selected diagnostics are written to the log with ID, profile, direction, centerline length, capacity, passenger/freight flow, and V/C.
 

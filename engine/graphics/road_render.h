@@ -33,6 +33,53 @@ struct RoadRenderMetrics {
     double cpu_mesh_build_ms = 0.0;
 };
 
+struct RoadRenderPageId {
+    std::int32_t x = 0;
+    std::int32_t y = 0;
+    friend bool operator==(const RoadRenderPageId&, const RoadRenderPageId&) = default;
+};
+
+struct RoadRenderPageIdHash {
+    [[nodiscard]] std::size_t operator()(RoadRenderPageId page) const noexcept;
+};
+
+struct RoadRenderBounds {
+    double minimum_x = 0.0;
+    double minimum_y = 0.0;
+    double maximum_x = 0.0;
+    double maximum_y = 0.0;
+};
+
+struct RoadRenderPage {
+    RoadRenderPageId id{};
+    RoadRenderBounds bounds{};
+    RoadRenderMesh mesh;
+    std::size_t segment_count = 0;
+    std::size_t allocated_bytes = 0;
+    std::uint64_t geometry_revision = 0;
+    std::uint64_t traffic_revision = 0;
+};
+
+struct RoadPagedRenderMetrics {
+    std::size_t segments = 0;
+    std::size_t pages = 0;
+    std::size_t vertices = 0;
+    std::size_t indices = 0;
+    std::size_t draw_calls = 0;
+    std::size_t dirty_segments = 0;
+    std::size_t rebuilt_pages = 0;
+    std::size_t geometry_upload_bytes = 0;
+    std::size_t traffic_upload_bytes = 0;
+    std::size_t used_bytes = 0;
+    std::size_t allocated_bytes = 0;
+    std::size_t wasted_bytes = 0;
+    double fragmentation_percent = 0.0;
+    double segment_mesh_ms = 0.0;
+    double page_rebuild_ms = 0.0;
+    double total_update_ms = 0.0;
+    double traffic_update_ms = 0.0;
+};
+
 struct RoadDebugColor {
     float r = 0.35f;
     float g = 0.65f;
@@ -66,6 +113,52 @@ private:
     std::unordered_set<transport::RoadSegmentId> removed_;
     RoadRenderMesh combined_;
     RoadRenderMetrics metrics_{};
+};
+
+class RoadRenderPageCache {
+public:
+    explicit RoadRenderPageCache(double page_size = 64.0);
+
+    void mark_created(transport::RoadSegmentId segment);
+    void mark_modified(transport::RoadSegmentId segment);
+    void mark_removed(transport::RoadSegmentId segment);
+    void mark_all_dirty(const transport::RoadNetworkSource& source);
+    const RoadPagedRenderMetrics& rebuild_geometry(const transport::RoadNetworkSource& source);
+    const RoadPagedRenderMetrics& update_traffic(std::span<const transport::RoadSegmentTrafficStats> statistics);
+    void set_selected(std::optional<transport::RoadSegmentId> segment);
+
+    [[nodiscard]] std::span<const RoadRenderPage* const> pages() const noexcept { return page_views_; }
+    [[nodiscard]] const RoadPagedRenderMetrics& metrics() const noexcept { return metrics_; }
+    [[nodiscard]] double page_size() const noexcept { return page_size_; }
+
+private:
+    struct SegmentEntry {
+        RoadRenderMesh mesh;
+        RoadRenderPageId page{};
+    };
+    struct PageEntry {
+        std::unordered_set<transport::RoadSegmentId> segments;
+        std::unordered_map<transport::RoadSegmentId, std::pair<std::size_t, std::size_t>> vertex_ranges;
+        RoadRenderPage page;
+        bool dirty = false;
+    };
+
+    [[nodiscard]] RoadRenderPageId page_for_segment(
+        const transport::RoadNetworkSource& source, const transport::RoadSourceSegment& segment) const noexcept;
+    PageEntry& ensure_page(RoadRenderPageId id);
+    void rebuild_page(PageEntry& page);
+    void publish_pages();
+
+    double page_size_ = 64.0;
+    std::unordered_map<transport::RoadSegmentId, SegmentEntry> segment_entries_;
+    std::unordered_map<transport::RoadSegmentId, RoadDebugColor> traffic_colors_;
+    std::unordered_map<RoadRenderPageId, PageEntry, RoadRenderPageIdHash> page_entries_;
+    std::unordered_set<transport::RoadSegmentId> dirty_;
+    std::unordered_set<transport::RoadSegmentId> removed_;
+    std::vector<const RoadRenderPage*> page_views_;
+    RoadPagedRenderMetrics metrics_{};
+    std::optional<transport::RoadSegmentId> selected_;
+    std::uint64_t next_revision_ = 1;
 };
 
 struct RoadCamera {

@@ -954,6 +954,26 @@ void road_render_and_interactive_edit_tests() {
     CHECK(std::abs(center.x - 5.0) < 1.0e-9);
     CHECK(std::abs(center.y - 5.0) < 1.0e-9);
     CHECK(graphics::pick_road_segment(source, {2.0, 0.5}, 1.0).has_value());
+    graphics::RoadRenderPageCache page_cache(4.0);
+    page_cache.mark_all_dirty(source);
+    const auto page_full = page_cache.rebuild_geometry(source);
+    CHECK(page_full.pages > 1U);
+    CHECK(page_full.draw_calls == page_full.pages);
+    CHECK(page_full.vertices == metrics.vertices);
+    CHECK(page_full.indices == metrics.indices);
+    CHECK(page_full.used_bytes == metrics.upload_bytes);
+    page_cache.mark_modified(source.segments().front().id);
+    const auto page_dirty = page_cache.rebuild_geometry(source);
+    CHECK(page_dirty.dirty_segments == 1U);
+    CHECK(page_dirty.rebuilt_pages == 1U);
+    CHECK(page_dirty.geometry_upload_bytes < page_full.geometry_upload_bytes);
+    std::vector<RoadSegmentTrafficStats> traffic_stats;
+    for (const auto& segment : source.segments()) traffic_stats.push_back({.segment_id = segment.id, .combined_vc = 1.25});
+    const auto traffic_update = page_cache.update_traffic(traffic_stats);
+    CHECK(traffic_update.traffic_upload_bytes > 0U);
+    CHECK(traffic_update.traffic_upload_bytes < page_full.geometry_upload_bytes);
+    page_cache.set_selected(source.segments().front().id);
+    page_cache.set_selected({});
 
     RoadPlacementTool tool;
     const auto topology_before_preview = source.topology_version();
@@ -989,6 +1009,8 @@ void road_render_and_interactive_edit_tests() {
     auto rebuilt = RoadNetwork::compile(corridor);
     AggregateCongestionAssignment after(config);
     after.assign(rebuilt, mapping, std::span<const PassengerODFlow>(&demand, 1U), {});
+    const auto all_stats = rebuilt.all_segment_statistics();
+    CHECK(all_stats.size() == corridor.segments().size());
     CHECK(rebuilt.edges().size() > initial_edges);
     CHECK(after.metrics().max_volume_capacity < initial_max_vc);
     double alternate_flow = 0.0;

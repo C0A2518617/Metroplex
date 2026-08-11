@@ -14,17 +14,12 @@
 #include <algorithm>
 #include <cstdint>
 #include <span>
+#include <string>
 #include <string_view>
 #include <thread>
 #include <optional>
 
 namespace {
-void append_mesh(metroplex::graphics::RoadRenderMesh& target, const metroplex::graphics::RoadRenderMesh& source) {
-    const auto base = static_cast<std::uint32_t>(target.vertices.size());
-    target.vertices.insert(target.vertices.end(), source.vertices.begin(), source.vertices.end());
-    for (const auto index : source.indices) target.indices.push_back(base + index);
-}
-
 metroplex::graphics::RoadRenderMesh preview_mesh(const metroplex::transport::RoadPlacementRequest& request) {
     using namespace metroplex::transport;
     if (request.points.size() < 2U) return {};
@@ -38,13 +33,33 @@ metroplex::graphics::RoadRenderMesh preview_mesh(const metroplex::transport::Roa
     for (auto& vertex : mesh.vertices) { vertex.color[0] = 0.15f; vertex.color[1] = 0.85f; vertex.color[2] = 1.0f; }
     return mesh;
 }
+
+metroplex::transport::RoadNetworkSource make_render_fixture(std::uint64_t count, bool curves) {
+    using namespace metroplex::transport;
+    RoadNetworkSource source;
+    for (std::uint64_t index = 0; index <= count; ++index) source.add_node({index + 1U, {static_cast<double>(index), 0.0}, {}});
+    for (std::uint64_t index = 0; index < count; ++index) {
+        std::optional<RoadCubicBezier> curve;
+        if (curves) curve = RoadCubicBezier{{static_cast<double>(index), 0.0}, {static_cast<double>(index) + 0.33, 0.2},
+            {static_cast<double>(index) + 0.66, -0.2}, {static_cast<double>(index + 1U), 0.0}};
+        source.add_segment({index + 1U, index + 1U, index + 2U, index % 5U == 0U ? RoadProfile::Arterial : RoadProfile::Local,
+            RoadDirectionality::TwoWay, 128.0, 1.0, {}, RoadGrade::AtGrade, curve});
+    }
+    return source;
+}
 }
 
 int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
     using namespace metroplex;
     core::initialize_logging();
     try {
-        const bool smoke_test = command_line != nullptr && std::wstring_view(command_line).find(L"--smoke-test") != std::wstring_view::npos;
+        const std::wstring arguments = command_line ? command_line : L"";
+        const bool smoke_test = arguments.find(L"--smoke-test") != std::wstring::npos;
+        const bool curve_benchmark = arguments.find(L"--curve-heavy") != std::wstring::npos;
+        std::uint64_t road_benchmark_count = 0U;
+        if (const auto position = arguments.find(L"--road-count="); position != std::wstring::npos) {
+            road_benchmark_count = std::stoull(arguments.substr(position + 13U));
+        }
         platform::windows::Win32Window window;
         graphics::dx12::Dx12Renderer renderer;
         if (!window.create(L"Metroplex", 1280, 720, [&renderer](std::uint32_t width, std::uint32_t height) {
@@ -58,28 +73,44 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         window.show();
         core::log_format(core::LogLevel::Info, "Metroplex started with {} backend", renderer.backend_name());
 
-        transport::RoadNetworkSource road_source = transport::RoadNetworkSource::make_irregular_fixture();
-        transport::RoadNetwork routing = transport::RoadNetwork::compile(road_source);
-        graphics::RoadRenderCache road_cache;
+        transport::RoadNetworkSource road_source = road_benchmark_count > 0U ?
+            make_render_fixture(road_benchmark_count, curve_benchmark) : transport::RoadNetworkSource::make_irregular_fixture();
+        transport::RoadNetwork routing;
+        graphics::RoadRenderPageCache road_cache(road_benchmark_count > 0U ? 512.0 : 4.0);
         road_cache.mark_all_dirty(road_source);
         transport::RoadPlacementTool road_tool;
-        graphics::RoadCamera camera{5.5, 4.0, 16.0};
+        graphics::RoadCamera camera = road_benchmark_count > 0U ?
+            graphics::RoadCamera{static_cast<double>(road_benchmark_count) * 0.5, 0.0,
+                std::max(16.0, static_cast<double>(road_benchmark_count) * 0.60)} : graphics::RoadCamera{5.5, 4.0, 16.0};
         std::optional<transport::RoadSegmentId> selected;
-        bool upload_required = true;
-        const auto rebuild_traffic = [&] {
+        bool geometry_dirty = true;
+        bool page_upload_required = true;
+        bool preview_upload_required = true;
+        std::uint32_t assignment_delay_frames = 0U;
+        const auto compile_routing = [&] {
+            const auto start = std::chrono::steady_clock::now();
             routing = transport::RoadNetwork::compile(road_source);
+            const auto elapsed = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+            core::log_format(core::LogLevel::Info, "Road CSR rebuilt in {:.3f} ms: {} nodes, {} edges", elapsed,
+                routing.nodes().size(), routing.edges().size());
+        };
+        const auto run_assignment = [&] {
+            const auto start = std::chrono::steady_clock::now();
             if (routing.nodes().size() >= 2U) {
                 transport::ChunkAccessMapping mapping{{0U, static_cast<transport::RoadNodeId>(routing.nodes().size() - 1U)}, 1U};
                 const transport::PassengerODFlow demand{0U, 1U, 420.0, 0.0};
                 transport::AggregateCongestionAssignment assignment({.max_iterations = 4U});
                 assignment.assign(routing, mapping, std::span<const transport::PassengerODFlow>(&demand, 1U), {});
-                core::log_format(core::LogLevel::Info, "Road routing rebuilt: {} nodes, {} edges, max V/C {:.3f}",
-                    routing.nodes().size(), routing.edges().size(), assignment.metrics().max_volume_capacity);
+                road_cache.update_traffic(routing.all_segment_statistics());
+                page_upload_required = true;
+                core::log_format(core::LogLevel::Info, "Deferred traffic assignment completed in {:.3f} ms, max V/C {:.3f}",
+                    std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count(),
+                    assignment.metrics().max_volume_capacity);
             }
-            road_cache.mark_all_dirty(road_source);
-            upload_required = true;
         };
-        rebuild_traffic();
+        compile_routing();
+        road_cache.rebuild_geometry(road_source);
+        if (road_benchmark_count == 0U) run_assignment();
         core::log(core::LogLevel::Info, "Road tool: click-click place; 1/2/3 profile; O one-way; G grade; C curve; F select; Delete remove; WASD pan; Q/E zoom");
 
         std::uint32_t rendered_frames = 0;
@@ -89,20 +120,24 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 METROPLEX_ZONE_SCOPED("simulation");
                 METROPLEX_ZONE_SCOPED("world update");
                 const auto cursor = camera.screen_to_world(window.mouse_x(), window.mouse_y(), window.width(), window.height());
+                const auto previous_preview = road_tool.preview_request();
                 road_tool.move(cursor);
-                if (window.consume_key('1')) { road_tool.set_profile(transport::RoadProfile::Local); upload_required = true; }
-                if (window.consume_key('2')) { road_tool.set_profile(transport::RoadProfile::Arterial); upload_required = true; }
-                if (window.consume_key('3')) { road_tool.set_profile(transport::RoadProfile::HighCapacity); upload_required = true; }
-                if (window.consume_key('O')) road_tool.toggle_one_way();
-                if (window.consume_key('G')) road_tool.toggle_grade();
-                if (window.consume_key('C')) road_tool.toggle_mode();
+                if (road_tool.placing() && (previous_preview.points.empty() || previous_preview.points.back().x != cursor.x || previous_preview.points.back().y != cursor.y)) preview_upload_required = true;
+                if (window.consume_key('1')) { road_tool.set_profile(transport::RoadProfile::Local); preview_upload_required = true; }
+                if (window.consume_key('2')) { road_tool.set_profile(transport::RoadProfile::Arterial); preview_upload_required = true; }
+                if (window.consume_key('3')) { road_tool.set_profile(transport::RoadProfile::HighCapacity); preview_upload_required = true; }
+                if (window.consume_key('O')) { road_tool.toggle_one_way(); preview_upload_required = true; }
+                if (window.consume_key('G')) { road_tool.toggle_grade(); preview_upload_required = true; }
+                if (window.consume_key('C')) { road_tool.toggle_mode(); preview_upload_required = true; }
                 const double pan = camera.world_height * 0.08;
-                if (window.consume_key('A')) { camera.center_x -= pan; upload_required = true; }
-                if (window.consume_key('D')) { camera.center_x += pan; upload_required = true; }
-                if (window.consume_key('W')) { camera.center_y += pan; upload_required = true; }
-                if (window.consume_key('S')) { camera.center_y -= pan; upload_required = true; }
+                if (window.consume_key('A')) camera.center_x -= pan;
+                if (window.consume_key('D')) camera.center_x += pan;
+                if (window.consume_key('W')) camera.center_y += pan;
+                if (window.consume_key('S')) camera.center_y -= pan;
                 if (window.consume_key('F')) {
                     selected = graphics::pick_road_segment(road_source, cursor, camera.world_height * 0.015);
+                    road_cache.set_selected(selected);
+                    page_upload_required = true;
                     if (selected) {
                         const auto* segment = road_source.find_segment(*selected);
                         const auto stats = routing.segment_statistics(*selected);
@@ -122,35 +157,61 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             segment->capacity, passenger, freight, stats.combined_vc);
                     }
                 }
-                if (window.consume_key('Q')) { camera.world_height *= 1.2; upload_required = true; }
-                if (window.consume_key('E')) { camera.world_height = std::max(2.0, camera.world_height / 1.2); upload_required = true; }
+                if (window.consume_key('Q')) camera.world_height *= 1.2;
+                if (window.consume_key('E')) camera.world_height = std::max(2.0, camera.world_height / 1.2);
                 if (window.consume_key(VK_DELETE) && selected) {
                     const auto edit = transport::remove_segment_edit(road_source, *selected);
-                    if (edit.success) { for (const auto id : edit.removed_segments) road_cache.mark_removed(id); selected.reset(); rebuild_traffic(); }
+                    if (edit.success) {
+                        core::log_format(core::LogLevel::Info,
+                            "Road source removal: mutation {:.3f} ms, spatial index {:.3f} ms",
+                            edit.mutation_ms, edit.spatial_index_update_ms);
+                        for (const auto id : edit.removed_segments) road_cache.mark_removed(id);
+                        selected.reset(); road_cache.set_selected({}); compile_routing(); assignment_delay_frames = 2U;
+                        geometry_dirty = true; preview_upload_required = true;
+                    }
                 }
                 if (window.consume_left_click()) {
                     const auto result = road_tool.commit(road_source, cursor);
                     if (result.network_dirty) {
+                        core::log_format(core::LogLevel::Info,
+                            "Road source commit: geometry {:.3f} ms, candidates {:.3f} ms, intersections {:.3f} ms, mutation {:.3f} ms, spatial index {:.3f} ms",
+                            result.edit.geometry_ms, result.edit.candidate_query_ms, result.edit.intersection_ms,
+                            result.edit.mutation_ms, result.edit.spatial_index_update_ms);
                         for (const auto id : result.edit.created_segments) road_cache.mark_created(id);
                         for (const auto id : result.edit.removed_segments) road_cache.mark_removed(id);
                         for (const auto id : result.edit.replaced_segments) road_cache.mark_modified(id);
-                        rebuild_traffic();
+                        compile_routing();
+                        assignment_delay_frames = 2U;
+                        geometry_dirty = true;
                     }
-                    upload_required = true;
+                    preview_upload_required = true;
                 }
+                if (assignment_delay_frames > 0U && --assignment_delay_frames == 0U) run_assignment();
             }
             {
                 METROPLEX_ZONE_SCOPED("rendering");
-                if (upload_required || road_tool.placing()) {
-                    road_cache.rebuild(road_source, &routing);
-                    auto world_mesh = road_cache.mesh();
-                    if (road_tool.placing()) append_mesh(world_mesh, preview_mesh(road_tool.preview_request()));
-                    renderer.set_road_mesh(graphics::road_mesh_to_clip(world_mesh, camera, window.width(), window.height()));
-                    upload_required = false;
+                renderer.set_camera(camera);
+                if (geometry_dirty) {
+                    const auto& update = road_cache.rebuild_geometry(road_source);
+                    core::log_format(core::LogLevel::Info, "Road render update: {} dirty segments, {} pages, {:.3f} ms, {} upload bytes",
+                        update.dirty_segments, update.rebuilt_pages, update.total_update_ms, update.geometry_upload_bytes);
+                    page_upload_required = true;
+                    geometry_dirty = false;
+                }
+                if (page_upload_required) { renderer.update_road_pages(road_cache.pages()); page_upload_required = false; }
+                if (preview_upload_required) {
+                    renderer.set_preview_mesh(road_tool.placing() ? preview_mesh(road_tool.preview_request()) : graphics::RoadRenderMesh{});
+                    preview_upload_required = false;
                 }
                 renderer.render_frame();
             }
-            if (smoke_test && ++rendered_frames >= 3U) break;
+            if (smoke_test && ++rendered_frames >= 8U) {
+                const auto& metrics = renderer.frame_metrics();
+                core::log_format(core::LogLevel::Info, "DX12 road frame: CPU {:.3f} ms GPU {:.3f} ms draws {} visible pages {} buffers {}/{} bytes",
+                    metrics.cpu_submission_ms, metrics.gpu_frame_ms, metrics.draw_calls, metrics.visible_pages,
+                    metrics.used_buffer_bytes, metrics.allocated_buffer_bytes);
+                break;
+            }
             std::this_thread::sleep_for(std::chrono::milliseconds(1));
         }
         renderer.shutdown();
