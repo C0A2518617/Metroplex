@@ -5,7 +5,9 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <algorithm>
 #include <span>
+#include <string>
 #include <unordered_set>
 #include <vector>
 
@@ -90,6 +92,14 @@ struct PowerServiceMetrics {
     std::uint64_t state_hash = 0;
 };
 
+struct PowerNetworkPersistentState {
+    std::vector<PowerNode> nodes;
+    std::vector<PowerLine> lines;
+    std::vector<PowerGenerator> generators;
+    std::vector<PowerDemand> demands;
+    std::uint64_t network_generation = 1;
+};
+
 class PowerNetwork {
 public:
     bool add_node(PowerNode node);
@@ -107,6 +117,9 @@ public:
     [[nodiscard]] PowerServiceMetrics solve();
     [[nodiscard]] std::size_t memory_bytes() const noexcept;
     [[nodiscard]] std::uint64_t network_generation() const noexcept { return network_generation_; }
+    [[nodiscard]] PowerNetworkPersistentState capture_persistent_state() const;
+    bool restore_persistent_state(const PowerNetworkPersistentState& state, std::string* error = nullptr);
+    void set_persistent_generation(std::uint64_t generation) noexcept { network_generation_ = std::max<std::uint64_t>(1U, generation); }
 
     bool set_generator_capacity(std::uint64_t generator_id, double capacity);
     bool set_generator_enabled(std::uint64_t generator_id, bool enabled);
@@ -161,6 +174,14 @@ struct ChunkPowerService {
     PowerServiceCategory category = PowerServiceCategory::Powered;
 };
 
+struct PopulationPowerPersistentState {
+    PowerDemandConfig config{};
+    std::vector<ChunkPowerService> services;
+    PowerDemandMetrics metrics{};
+    std::uint64_t last_demand_hash = 0;
+    std::uint64_t last_power_network_generation = 0;
+};
+
 class PopulationPowerLoop {
 public:
     PopulationPowerLoop(world::ChunkWorld& world, PowerNetwork& power,
@@ -171,6 +192,8 @@ public:
     [[nodiscard]] const PowerDemandMetrics& metrics() const noexcept { return metrics_; }
     [[nodiscard]] const PowerDemandConfig& config() const noexcept { return config_; }
     [[nodiscard]] std::uint64_t state_hash() const noexcept { return metrics_.state_hash; }
+    [[nodiscard]] PopulationPowerPersistentState capture_persistent_state() const;
+    bool restore_persistent_state(const PopulationPowerPersistentState& state, std::string* error = nullptr);
 
 private:
     [[nodiscard]] std::uint64_t demand_hash() const noexcept;

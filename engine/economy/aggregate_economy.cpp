@@ -504,6 +504,34 @@ void AggregateEconomy::capture_stage(EconomyStage stage) noexcept {
     }
 }
 
+AggregateEconomyPersistentState AggregateEconomy::capture_persistent_state() const {
+    return {config_, states_, last_local_tick_, stage_totals_, clamp_stats_, infrastructure_services_,
+        infrastructure_input_generation_, infrastructure_service_age_, last_infrastructure_update_tick_, stage_totals_valid_};
+}
+
+bool AggregateEconomy::restore_persistent_state(const AggregateEconomyPersistentState& state, std::string* error) {
+    const auto fail = [error](const char* message) {
+        if (error != nullptr) *error = message;
+        return false;
+    };
+    if (state.states.size() != world_.chunks().size() || state.last_local_tick.size() != state.states.size() ||
+        (!state.infrastructure_services.empty() && state.infrastructure_services.size() != state.states.size())) return fail("economy state size mismatch");
+    for (const auto& chunk : state.states) for (const auto& sector : chunk.sectors) {
+        if (!std::isfinite(sector.inventory) || !std::isfinite(sector.price) || sector.inventory < 0.0 || sector.price <= 0.0) return fail("invalid economy state");
+    }
+    config_ = state.config;
+    states_ = state.states;
+    last_local_tick_ = state.last_local_tick;
+    stage_totals_ = state.stage_totals;
+    clamp_stats_ = state.clamp_stats;
+    infrastructure_services_ = state.infrastructure_services;
+    infrastructure_input_generation_ = state.infrastructure_input_generation;
+    infrastructure_service_age_ = state.infrastructure_service_age;
+    last_infrastructure_update_tick_ = state.last_infrastructure_update_tick;
+    stage_totals_valid_ = state.stage_totals_valid;
+    return validate_invariants() ? true : fail("restored economy invariant failure");
+}
+
 std::uint64_t AggregateEconomy::state_hash() const noexcept {
     std::uint64_t hash = 1469598103934665603ULL;
     for (const auto& chunk : states_) {

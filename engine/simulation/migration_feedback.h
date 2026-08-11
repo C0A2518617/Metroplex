@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <span>
+#include <string>
 #include <vector>
 
 namespace metroplex::simulation {
@@ -51,6 +52,16 @@ struct MigrationTickMetrics {
     double application_ms = 0.0;
 };
 
+struct MigrationAttractivenessPersistentState {
+    MigrationAttractivenessConfig config{};
+    std::vector<MigrationChunkState> states;
+    std::vector<world::PopulationMigrationFlow> last_flows;
+    std::vector<std::uint64_t> last_destination_desired;
+    std::vector<std::uint64_t> last_destination_realized;
+    std::vector<std::uint64_t> last_destination_housing_blocked;
+    MigrationTickMetrics last_metrics{};
+};
+
 class MigrationAttractivenessSystem {
 public:
     explicit MigrationAttractivenessSystem(std::size_t chunk_count, MigrationAttractivenessConfig config = {});
@@ -63,6 +74,8 @@ public:
     [[nodiscard]] std::span<const std::uint64_t> last_destination_housing_blocked() const noexcept { return last_destination_housing_blocked_; }
     [[nodiscard]] const MigrationTickMetrics& last_metrics() const noexcept { return last_metrics_; }
     [[nodiscard]] std::uint64_t state_hash() const noexcept;
+    [[nodiscard]] MigrationAttractivenessPersistentState capture_persistent_state() const;
+    bool restore_persistent_state(const MigrationAttractivenessPersistentState& state, std::string* error = nullptr);
 
     MigrationTickMetrics tick(
         std::uint64_t tick,

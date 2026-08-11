@@ -310,6 +310,32 @@ std::uint64_t RoadNetworkSource::state_hash() const {
     return hash;
 }
 
+RoadNetworkSourcePersistentState RoadNetworkSource::capture_persistent_state() const {
+    return {nodes_, segments_, spatial_bucket_size_, grid_width_, grid_height_, topology_version_, cost_capacity_version_, next_node_id_, next_segment_id_};
+}
+
+bool RoadNetworkSource::restore_persistent_state(const RoadNetworkSourcePersistentState& state, std::string* error) {
+    const auto fail = [error](const char* message) {
+        if (error != nullptr) *error = message;
+        return false;
+    };
+    if (!std::isfinite(state.spatial_bucket_size) || state.spatial_bucket_size <= 0.0 || state.next_node_id == 0 || state.next_segment_id == 0) return fail("invalid road source metadata");
+    RoadNetworkSource rebuilt;
+    rebuilt.set_spatial_bucket_size(state.spatial_bucket_size);
+    for (const auto& node : state.nodes) if (!rebuilt.add_node({node.id, node.position, {}})) return fail("invalid road source node");
+    for (const auto& segment : state.segments) if (!rebuilt.add_segment(segment)) return fail("invalid road source segment");
+    rebuilt.grid_width_ = state.grid_width;
+    rebuilt.grid_height_ = state.grid_height;
+    rebuilt.topology_version_ = state.topology_version;
+    rebuilt.cost_capacity_version_ = state.cost_capacity_version;
+    rebuilt.next_node_id_ = state.next_node_id;
+    rebuilt.next_segment_id_ = state.next_segment_id;
+    std::string validation_error;
+    if (!rebuilt.validate(&validation_error)) return fail("restored road source validation failed");
+    *this = std::move(rebuilt);
+    return true;
+}
+
 std::size_t RoadNetworkSource::find_node_index(RoadSourceNodeId node_id) const noexcept {
     const auto found = node_indices_.find(node_id);
     return found == node_indices_.end() ? std::numeric_limits<std::size_t>::max() : found->second;

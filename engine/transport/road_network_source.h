@@ -108,6 +108,18 @@ struct RoadSourceSegment {
     double fixed_elevation_end = 0.0;
 };
 
+struct RoadNetworkSourcePersistentState {
+    std::vector<RoadSourceNode> nodes;
+    std::vector<RoadSourceSegment> segments;
+    double spatial_bucket_size = 64.0;
+    std::uint32_t grid_width = 0;
+    std::uint32_t grid_height = 0;
+    std::uint64_t topology_version = 1;
+    std::uint64_t cost_capacity_version = 1;
+    RoadSourceNodeId next_node_id = 1;
+    RoadSegmentId next_segment_id = 1;
+};
+
 struct RoadSpatialIndexUpdateMetrics {
     std::size_t buckets_touched = 0;
     std::size_t entries_inserted = 0;
@@ -174,6 +186,8 @@ public:
     [[nodiscard]] RoadSourceNodeId next_node_id() const noexcept { return next_node_id_; }
     [[nodiscard]] RoadSegmentId next_segment_id() const noexcept { return next_segment_id_; }
     [[nodiscard]] const RoadSpatialIndexUpdateMetrics& spatial_update_metrics() const noexcept { return spatial_update_metrics_; }
+    [[nodiscard]] RoadNetworkSourcePersistentState capture_persistent_state() const;
+    bool restore_persistent_state(const RoadNetworkSourcePersistentState& state, std::string* error = nullptr);
 
     void set_spatial_bucket_size(double world_units);
     void refresh_spatial_index();

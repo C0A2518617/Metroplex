@@ -77,3 +77,8 @@ they are not final UI or serialized world content yet.
 
 Full dynamic rivers, flood waves, rainfall, erosion, sediment, pumps,
 contamination, and animated water remain out of scope.
+# Persistence boundary
+
+Hydrology solutions are derived from authoritative terrain configuration and
+edited pages. They are reconstructed after load and are not stored as a
+second source of truth.

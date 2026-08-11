@@ -4,7 +4,9 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <algorithm>
 #include <span>
+#include <string>
 #include <unordered_set>
 #include <vector>
 
@@ -74,6 +76,28 @@ struct SewageGenerationService {
     double collected = 0.0;
 };
 
+struct SewageGeneration {
+    std::uint64_t id = 0;
+    std::uint64_t node = 0;
+    double generated = 0.0;
+};
+
+struct WaterNetworkPersistentState {
+    std::vector<UtilityNode> nodes;
+    std::vector<UtilityPipe> pipes;
+    std::vector<WaterSource> sources;
+    std::vector<WaterDemand> demands;
+    std::uint64_t network_generation = 1;
+};
+
+struct SewageNetworkPersistentState {
+    std::vector<UtilityNode> nodes;
+    std::vector<UtilityPipe> pipes;
+    std::vector<SewageTreatment> treatments;
+    std::vector<SewageGeneration> generation;
+    std::uint64_t network_generation = 1;
+};
+
 struct SewageMetrics {
     double generated = 0.0;
     double collected = 0.0;
@@ -102,6 +126,9 @@ public:
     [[nodiscard]] WaterServiceMetrics solve();
     [[nodiscard]] std::size_t memory_bytes() const noexcept;
     [[nodiscard]] std::uint64_t network_generation() const noexcept { return network_generation_; }
+    [[nodiscard]] WaterNetworkPersistentState capture_persistent_state() const;
+    bool restore_persistent_state(const WaterNetworkPersistentState& state, std::string* error = nullptr);
+    void set_persistent_generation(std::uint64_t generation) noexcept { network_generation_ = std::max<std::uint64_t>(1U, generation); }
     bool set_source_capacity(std::uint64_t source_id, double capacity);
 
 private:
@@ -130,14 +157,20 @@ public:
     [[nodiscard]] SewageMetrics solve();
     [[nodiscard]] std::size_t memory_bytes() const noexcept;
     [[nodiscard]] std::uint64_t network_generation() const noexcept { return network_generation_; }
+    [[nodiscard]] std::span<const UtilityNode> nodes() const noexcept { return nodes_; }
+    [[nodiscard]] std::span<const UtilityPipe> pipes() const noexcept { return pipes_; }
+    [[nodiscard]] std::span<const SewageTreatment> treatments() const noexcept { return treatments_; }
+    [[nodiscard]] std::span<const SewageGeneration> generation() const noexcept { return generation_; }
+    [[nodiscard]] SewageNetworkPersistentState capture_persistent_state() const;
+    bool restore_persistent_state(const SewageNetworkPersistentState& state, std::string* error = nullptr);
+    void set_persistent_generation(std::uint64_t generation) noexcept { network_generation_ = std::max<std::uint64_t>(1U, generation); }
     bool set_treatment_capacity(std::uint64_t treatment_id, double capacity);
 
 private:
-    struct Generation { std::uint64_t id; std::uint64_t node; double generated; };
     std::vector<UtilityNode> nodes_;
     std::vector<UtilityPipe> pipes_;
     std::vector<SewageTreatment> treatments_;
-    std::vector<Generation> generation_;
+    std::vector<SewageGeneration> generation_;
     std::unordered_set<std::uint64_t> node_ids_;
     std::unordered_set<std::uint64_t> pipe_ids_;
     std::unordered_set<std::uint64_t> treatment_ids_;
@@ -189,6 +222,15 @@ struct PopulationUtilityMetrics {
     std::uint64_t state_hash = 0;
 };
 
+struct PopulationUtilityPersistentState {
+    PopulationUtilityConfig config{};
+    std::vector<ChunkUtilityService> services;
+    PopulationUtilityMetrics metrics{};
+    std::uint64_t last_demand_hash = 0;
+    std::uint64_t last_water_network_generation = 0;
+    std::uint64_t last_sewage_network_generation = 0;
+};
+
 class PopulationUtilityLoop {
 public:
     PopulationUtilityLoop(world::ChunkWorld& world, WaterNetwork& water, SewageNetwork& sewage,
@@ -199,6 +241,8 @@ public:
     [[nodiscard]] const PopulationUtilityMetrics& metrics() const noexcept { return metrics_; }
     [[nodiscard]] const PopulationUtilityConfig& config() const noexcept { return config_; }
     [[nodiscard]] std::uint64_t state_hash() const noexcept { return metrics_.state_hash; }
+    [[nodiscard]] PopulationUtilityPersistentState capture_persistent_state() const;
+    bool restore_persistent_state(const PopulationUtilityPersistentState& state, std::string* error = nullptr);
 
 private:
     [[nodiscard]] std::uint64_t demand_hash() const noexcept;

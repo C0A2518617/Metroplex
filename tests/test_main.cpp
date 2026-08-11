@@ -11,6 +11,7 @@
 #include "engine/land_use/residential_housing.h"
 #include "engine/land_use/generalized_land_use.h"
 #include "engine/land_use/zoning.h"
+#include "engine/persistence/world_save.h"
 #include "engine/simulation/simulation_utils.h"
 #include "engine/transport/mobility_demand.h"
 #include "engine/transport/congestion_assignment.h"
@@ -32,6 +33,7 @@
 #include <atomic>
 #include <cmath>
 #include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <limits>
 #include <string>
@@ -2227,6 +2229,49 @@ void zoning_tests() {
     CHECK(land_use.validate_invariants());
 }
 
+void persistence_tests() {
+    using namespace metroplex;
+    const auto path = std::filesystem::temp_directory_path() / "metroplex_persistence_test.mplxsave";
+    const auto bad_path = std::filesystem::temp_directory_path() / "metroplex_persistence_test_bad.mplxsave";
+    world::ChunkWorld world({1'000, 4, 0x515A7E});
+    economy::AggregateEconomy economy(world);
+    water::WaterNetwork water;
+    water::SewageNetwork sewage;
+    power::PowerNetwork power;
+    water::PopulationUtilityLoop water_loop(world, water, sewage);
+    power::PopulationPowerLoop power_loop(world, power, &economy);
+    simulation::MigrationAttractivenessSystem migration(world.chunks().size());
+    land_use::ResidentialHousingSystem housing(world);
+    land_use::ZoningSystem zoning(world);
+    land_use::GeneralizedLandUseSystem land_use(world, housing, economy);
+    land_use.set_zoning_system(&zoning);
+    terrain::TerrainHeightfield terrain;
+    transport::RoadNetworkSource roads = transport::RoadNetworkSource::make_irregular_fixture();
+    persistence::WorldSaveState state{};
+    state.simulation_tick = 7;
+    state.world = world.capture_persistent_state(); state.economy = economy.capture_persistent_state(); state.terrain = terrain.capture_persistent_state();
+    state.roads = roads.capture_persistent_state(); state.zoning = zoning.capture_persistent_state(); state.housing = housing.capture_persistent_state();
+    state.land_use = land_use.capture_persistent_state(); state.migration = migration.capture_persistent_state(); state.water = water.capture_persistent_state();
+    state.sewage = sewage.capture_persistent_state(); state.water_loop = water_loop.capture_persistent_state(); state.power = power.capture_persistent_state();
+    state.power_loop = power_loop.capture_persistent_state();
+    persistence::SaveError error{};
+    CHECK(persistence::save_world(path, state, nullptr, &error));
+    persistence::WorldSaveState loaded{};
+    CHECK(persistence::load_world(path, loaded, nullptr, &error));
+    CHECK(persistence::authoritative_state_hash(state) == persistence::authoritative_state_hash(loaded));
+    std::ifstream input(path, std::ios::binary);
+    std::vector<char> bytes((std::istreambuf_iterator<char>(input)), {});
+    CHECK(!bytes.empty());
+    bytes[0] ^= 0x7f;
+    std::ofstream output(bad_path, std::ios::binary);
+    output.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
+    persistence::WorldSaveState ignored{};
+    CHECK(!persistence::load_world(bad_path, ignored, nullptr, &error));
+    std::error_code fs_error;
+    std::filesystem::remove(path, fs_error);
+    std::filesystem::remove(bad_path, fs_error);
+}
+
 int main() {
     math_tests();
     utility_tests();
@@ -2254,6 +2299,7 @@ int main() {
     residential_visual_projection_tests();
     generalized_land_use_tests();
     zoning_tests();
+    persistence_tests();
     if (failures == 0) std::cout << "metroplex_tests: all checks passed\n";
     else std::cout << "metroplex_tests: " << failures << " failure(s)\n";
     return failures == 0 ? 0 : 1;

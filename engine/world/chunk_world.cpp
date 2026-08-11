@@ -426,6 +426,55 @@ MemoryBreakdown ChunkWorld::memory_breakdown() const noexcept {
     return breakdown;
 }
 
+ChunkWorldPersistentState ChunkWorld::capture_persistent_state() const {
+    ChunkWorldPersistentState result{};
+    result.config = config_;
+    result.transition_count = transition_count_;
+    result.event_counts = event_counts_;
+    result.chunks.reserve(chunks_.size());
+    for (const auto& chunk : chunks_) {
+        result.chunks.push_back({chunk.coord_, chunk.state_, chunk.resident_, chunk.aggregate_, chunk.detail_,
+            chunk.hot_update_count_, chunk.aggregate_update_count_, chunk.seed_});
+    }
+    return result;
+}
+
+bool ChunkWorld::restore_persistent_state(const ChunkWorldPersistentState& state, std::string* error) {
+    const auto fail = [error](const char* message) {
+        if (error != nullptr) *error = message;
+        return false;
+    };
+    if (state.config.chunk_count == 0 || state.chunks.size() != state.config.chunk_count) return fail("world chunk count mismatch");
+    if (state.config.chunk_count > static_cast<std::uint32_t>(std::numeric_limits<std::int32_t>::max())) return fail("world chunk count out of range");
+    std::unordered_map<ChunkCoord, std::uint32_t, ChunkCoordHash> seen;
+    seen.reserve(state.chunks.size());
+    for (const auto& saved : state.chunks) {
+        if (!is_valid_chunk_state(saved.state) || saved.aggregate.population == 0 &&
+            saved.aggregate.child_population + saved.aggregate.working_age_population + saved.aggregate.senior_population != 0) {
+            return fail("invalid world chunk record");
+        }
+        if (!seen.emplace(saved.coord, 1U).second) return fail("duplicate world chunk coordinate");
+        if (saved.detail.size() > saved.aggregate.population) return fail("world detail count exceeds population");
+    }
+    config_ = state.config;
+    chunks_.clear();
+    index_.clear();
+    chunks_.reserve(state.chunks.size());
+    index_.reserve(state.chunks.size());
+    for (const auto& saved : state.chunks) {
+        chunks_.emplace_back(saved.coord, saved.state, saved.resident, saved.aggregate);
+        auto& chunk = chunks_.back();
+        chunk.detail_ = saved.detail;
+        chunk.hot_update_count_ = saved.hot_update_count;
+        chunk.aggregate_update_count_ = saved.aggregate_update_count;
+        chunk.seed_ = saved.seed;
+        index_.emplace(saved.coord, static_cast<ChunkIndex>(chunks_.size() - 1U));
+    }
+    transition_count_ = state.transition_count;
+    event_counts_ = state.event_counts;
+    return validate_invariants() ? true : fail("restored world invariant failure");
+}
+
 std::uint64_t ChunkWorld::state_hash() const noexcept {
     std::uint64_t hash = 1469598103934665603ULL;
     const auto mix = [&hash](std::uint64_t value) {

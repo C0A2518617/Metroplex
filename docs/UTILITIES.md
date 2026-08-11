@@ -162,3 +162,10 @@ production back into utility demand directly.
 
 No pressure hydraulics, pumps, final utility UI, dynamic flooding, health
 feedback, or savegame schema is implemented in this phase.
+# Persistence boundary
+
+Water, sewage, and power save source topology, stable IDs, capacities,
+network generations, and population service snapshots. Network lookup maps
+and solver workspaces are rebuilt. Scheduler generations and service age are
+retained because they affect the next solve tick; wall-clock solve timings
+are not saved.

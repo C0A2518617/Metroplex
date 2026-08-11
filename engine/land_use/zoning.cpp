@@ -229,6 +229,34 @@ void ZoningSystem::rebuild_all() {
 
 void ZoningSystem::clear_dirty() noexcept { std::fill(dirty_chunks_.begin(), dirty_chunks_.end(), static_cast<std::uint8_t>(0U)); }
 
+ZoningPersistentState ZoningSystem::capture_persistent_state() const {
+    return {config_, designations_, next_serial_};
+}
+
+bool ZoningSystem::restore_persistent_state(const ZoningPersistentState& state, std::string* error) {
+    const auto fail = [error](const char* message) {
+        if (error != nullptr) *error = message;
+        return false;
+    };
+    if (!std::isfinite(state.config.chunk_world_size) || state.config.chunk_world_size <= 0.0 || state.next_serial == 0) return fail("invalid zoning state");
+    std::vector<std::uint64_t> ids;
+    ids.reserve(state.designations.size());
+    for (const auto& designation : state.designations) {
+        if (designation.id == 0 || designation.area.minimum_x >= designation.area.maximum_x || designation.area.minimum_z >= designation.area.maximum_z) return fail("invalid zoning designation");
+        ids.push_back(designation.id);
+    }
+    std::sort(ids.begin(), ids.end());
+    if (std::adjacent_find(ids.begin(), ids.end()) != ids.end()) return fail("duplicate zoning designation ID");
+    config_ = state.config;
+    designations_ = state.designations;
+    next_serial_ = state.next_serial;
+    policies_.assign(world_.chunks().size(), {});
+    residential_permissions_.assign(world_.chunks().size(), 1.0);
+    dirty_chunks_.assign(world_.chunks().size(), static_cast<std::uint8_t>(1U));
+    rebuild_all();
+    return validate_invariants() ? true : fail("restored zoning invariant failure");
+}
+
 bool ZoningSystem::dirty(std::size_t chunk_index) const noexcept { return chunk_index < dirty_chunks_.size() && dirty_chunks_[chunk_index] != 0U; }
 
 std::size_t ZoningSystem::dirty_chunk_count() const noexcept {

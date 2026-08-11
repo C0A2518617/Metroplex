@@ -90,3 +90,8 @@ DX12 renderer には、共有 unit-cube mesh、36-byte `BuildingGpuInstance`、�
 GPUインスタンスのレイアウトは position(3 floats)、rotation/scale(2 floats)、archetype footprint/height/depth(3 floats)、asset id(1 uint)で、36 bytes/instanceです。現在はページ単位1 drawで、asset idに応じた簡易色を使います。shared meshは8 vertices / 36 indices / 336 bytesです。
 
 asset compiler の `.masset` 形式には建物専用mesh payloadをまだ追加していません。現在はprocedural catalogを使い、`BuildingAssetCatalog::validate()` で無効なarchetype metadataを拒否します。用途タグは `Residential / Commercial / Industrial / Mixed / Civic` を保持でき、現在のcatalogはResidentialだけを有効化しています。
+# Persistence boundary
+
+Building and lot projections are derived from world, generalized land use,
+roads, zoning, and terrain. They are regenerated after load rather than
+serialized as authoritative simulation state.

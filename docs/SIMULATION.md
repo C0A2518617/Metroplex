@@ -236,3 +236,9 @@ production per employed worker: it does not directly change employment,
 population, births, deaths, migration, health, or utility demand. Those slower
 feedbacks require a separate measured model and must be added after outage and
 recovery stability is established.
+# Persistence boundary
+
+Simulation continuation saves the tick and the state required to reproduce
+the next tick, including population transition counters, migration smoothing,
+destination flows, and scheduler phase. Reconstructed indexes and diagnostic
+timings are not simulation authority. See [WORLD_FORMAT.md](WORLD_FORMAT.md).

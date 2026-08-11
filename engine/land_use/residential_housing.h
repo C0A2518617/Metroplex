@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <span>
+#include <string>
 #include <vector>
 
 namespace metroplex::land_use {
@@ -69,6 +70,15 @@ struct HousingTickMetrics {
     double maximum_development_pressure = 0.0;
 };
 
+struct ResidentialHousingPersistentState {
+    ResidentialHousingConfig config{};
+    std::vector<HousingChunkState> states;
+    std::vector<HousingSuitabilityInput> suitability_inputs;
+    std::vector<std::uint64_t> receiving_capacity_people;
+    std::vector<std::uint64_t> last_desired_inbound;
+    std::vector<std::uint64_t> last_housing_blocked_inbound;
+};
+
 class ResidentialHousingSystem {
 public:
     explicit ResidentialHousingSystem(
@@ -83,6 +93,8 @@ public:
     [[nodiscard]] std::size_t state_bytes() const noexcept { return states_.capacity() * sizeof(HousingChunkState); }
     [[nodiscard]] std::uint64_t state_hash() const noexcept;
     [[nodiscard]] bool validate_invariants() const noexcept;
+    [[nodiscard]] ResidentialHousingPersistentState capture_persistent_state() const;
+    bool restore_persistent_state(const ResidentialHousingPersistentState& state, std::string* error = nullptr);
 
     void set_suitability_inputs(std::span<const HousingSuitabilityInput> inputs);
     bool set_residential_capacity(std::size_t chunk_index, std::uint64_t capacity);

@@ -1,0 +1,109 @@
+#pragma once
+
+#include "engine/economy/aggregate_economy.h"
+#include "engine/land_use/generalized_land_use.h"
+#include "engine/land_use/residential_housing.h"
+#include "engine/land_use/zoning.h"
+#include "engine/power/power_utility.h"
+#include "engine/simulation/migration_feedback.h"
+#include "engine/terrain/terrain_heightfield.h"
+#include "engine/transport/road_network_source.h"
+#include "engine/water/water_utility.h"
+#include "engine/world/chunk_world.h"
+
+#include <cstddef>
+#include <cstdint>
+#include <filesystem>
+#include <string>
+#include <vector>
+
+namespace metroplex::persistence {
+
+inline constexpr std::uint32_t SaveFormatVersion = 1;
+inline constexpr std::uint32_t SaveEndianMarker = 0x01020304U;
+inline constexpr std::uint64_t SaveMagic = 0x4D504C5853415645ULL; // MPLXSAVE
+
+enum class SaveSectionId : std::uint32_t {
+    World = 1,
+    Economy = 2,
+    Terrain = 3,
+    Roads = 4,
+    Zoning = 5,
+    HousingLandUse = 6,
+    Migration = 7,
+    Water = 8,
+    Sewage = 9,
+    Power = 10,
+};
+
+enum class SaveErrorCode : std::uint8_t {
+    None,
+    Io,
+    BadMagic,
+    UnsupportedVersion,
+    InvalidHeader,
+    Truncated,
+    Bounds,
+    ChecksumMismatch,
+    DuplicateSection,
+    MissingSection,
+    InvalidRecord,
+    InvalidReference,
+    AssetVersionMismatch,
+};
+
+struct SaveError {
+    SaveErrorCode code = SaveErrorCode::None;
+    std::string message;
+};
+
+struct SaveSectionReport {
+    SaveSectionId id{};
+    std::uint32_t version = 1;
+    std::uint64_t bytes = 0;
+};
+
+struct SaveReport {
+    std::uint32_t format_version = SaveFormatVersion;
+    std::uint64_t file_size = 0;
+    double snapshot_ms = 0.0;
+    double serialization_ms = 0.0;
+    double disk_write_ms = 0.0;
+    double file_read_ms = 0.0;
+    double decode_ms = 0.0;
+    double validation_ms = 0.0;
+    double reconstruction_ms = 0.0;
+    double total_load_ms = 0.0;
+    std::uint64_t authoritative_hash_before = 0;
+    std::uint64_t authoritative_hash_after = 0;
+    std::uint64_t checksum = 0;
+    std::vector<SaveSectionReport> sections;
+};
+
+struct WorldSaveState {
+    std::uint64_t simulation_tick = 0;
+    std::uint32_t asset_schema_version = 1;
+    std::uint32_t projection_version = 1;
+    world::ChunkWorldPersistentState world;
+    economy::AggregateEconomyPersistentState economy;
+    terrain::TerrainPersistentState terrain;
+    transport::RoadNetworkSourcePersistentState roads;
+    land_use::ZoningPersistentState zoning;
+    land_use::ResidentialHousingPersistentState housing;
+    land_use::GeneralizedLandUsePersistentState land_use;
+    simulation::MigrationAttractivenessPersistentState migration;
+    water::WaterNetworkPersistentState water;
+    water::SewageNetworkPersistentState sewage;
+    water::PopulationUtilityPersistentState water_loop;
+    power::PowerNetworkPersistentState power;
+    power::PopulationPowerPersistentState power_loop;
+};
+
+[[nodiscard]] std::uint64_t authoritative_state_hash(const WorldSaveState& state) noexcept;
+
+bool save_world(const std::filesystem::path& path, const WorldSaveState& state,
+    SaveReport* report = nullptr, SaveError* error = nullptr);
+bool load_world(const std::filesystem::path& path, WorldSaveState& state,
+    SaveReport* report = nullptr, SaveError* error = nullptr);
+
+} // namespace metroplex::persistence

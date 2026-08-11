@@ -277,7 +277,7 @@ std::size_t SewageNetwork::memory_bytes() const noexcept {
         return set.bucket_count() * sizeof(void*) + set.size() * (sizeof(std::uint64_t) + 2U * sizeof(void*));
     };
     return nodes_.capacity() * sizeof(UtilityNode) + pipes_.capacity() * sizeof(UtilityPipe) +
-        treatments_.capacity() * sizeof(SewageTreatment) + generation_.capacity() * sizeof(Generation) +
+        treatments_.capacity() * sizeof(SewageTreatment) + generation_.capacity() * sizeof(SewageGeneration) +
         metrics_.generation_services.capacity() * sizeof(SewageGenerationService) + hash_bytes(node_ids_) + hash_bytes(pipe_ids_) +
         hash_bytes(treatment_ids_) + hash_bytes(generation_ids_);
 }
@@ -390,6 +390,61 @@ bool PopulationUtilityLoop::update(std::uint64_t tick, bool force) {
         return false;
     }
     solve(tick, current_hash);
+    return true;
+}
+
+WaterNetworkPersistentState WaterNetwork::capture_persistent_state() const {
+    return {nodes_, pipes_, sources_, demands_, network_generation_};
+}
+
+bool WaterNetwork::restore_persistent_state(const WaterNetworkPersistentState& state, std::string* error) {
+    const auto fail = [error](const char* message) { if (error != nullptr) *error = message; return false; };
+    WaterNetwork rebuilt;
+    for (const auto& value : state.nodes) if (!rebuilt.add_node(value)) return fail("invalid water node");
+    for (const auto& value : state.pipes) if (!rebuilt.add_pipe(value)) return fail("invalid water pipe");
+    for (const auto& value : state.sources) if (!rebuilt.add_source(value)) return fail("invalid water source");
+    for (const auto& value : state.demands) if (!rebuilt.add_demand(value)) return fail("invalid water demand");
+    rebuilt.network_generation_ = std::max<std::uint64_t>(1U, state.network_generation);
+    if (!rebuilt.validate()) return fail("restored water invariant failure");
+    *this = std::move(rebuilt);
+    return true;
+}
+
+SewageNetworkPersistentState SewageNetwork::capture_persistent_state() const {
+    return {nodes_, pipes_, treatments_, generation_, network_generation_};
+}
+
+bool SewageNetwork::restore_persistent_state(const SewageNetworkPersistentState& state, std::string* error) {
+    const auto fail = [error](const char* message) { if (error != nullptr) *error = message; return false; };
+    SewageNetwork rebuilt;
+    for (const auto& value : state.nodes) if (!rebuilt.add_node(value)) return fail("invalid sewage node");
+    for (const auto& value : state.pipes) if (!rebuilt.add_pipe(value)) return fail("invalid sewage pipe");
+    for (const auto& value : state.treatments) if (!rebuilt.add_treatment(value)) return fail("invalid sewage treatment");
+    for (const auto& value : state.generation) if (!rebuilt.add_generation(value.id, value.node, value.generated)) return fail("invalid sewage generation");
+    rebuilt.network_generation_ = std::max<std::uint64_t>(1U, state.network_generation);
+    if (!rebuilt.validate()) return fail("restored sewage invariant failure");
+    *this = std::move(rebuilt);
+    return true;
+}
+
+PopulationUtilityPersistentState PopulationUtilityLoop::capture_persistent_state() const {
+    auto persistent_metrics = metrics_;
+    // Wall-clock timings are diagnostics, not simulation state. Excluding them is
+    // required for continuation hashes to be independent of machine load.
+    persistent_metrics.demand_derivation_ms = 0.0;
+    persistent_metrics.water_solve_ms = 0.0;
+    persistent_metrics.sewage_generation_ms = 0.0;
+    persistent_metrics.sewage_solve_ms = 0.0;
+    persistent_metrics.full_solve_ms = 0.0;
+    return {config_, services_, persistent_metrics, last_demand_hash_, last_water_network_generation_, last_sewage_network_generation_};
+}
+
+bool PopulationUtilityLoop::restore_persistent_state(const PopulationUtilityPersistentState& state, std::string* error) {
+    const auto fail = [error](const char* message) { if (error != nullptr) *error = message; return false; };
+    if (state.services.size() != world_.chunks().size()) return fail("water loop state size mismatch");
+    config_ = state.config; services_ = state.services; metrics_ = state.metrics;
+    last_demand_hash_ = state.last_demand_hash; last_water_network_generation_ = state.last_water_network_generation;
+    last_sewage_network_generation_ = state.last_sewage_network_generation;
     return true;
 }
 

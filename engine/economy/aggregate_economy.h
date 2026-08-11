@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <limits>
 #include <span>
+#include <string>
 #include <vector>
 
 namespace metroplex::economy {
@@ -160,6 +161,19 @@ struct EconomyShock {
     double multiplier = 1.0;
 };
 
+struct AggregateEconomyPersistentState {
+    EconomyConfig config{};
+    std::vector<EconomyChunkState> states;
+    std::vector<std::uint64_t> last_local_tick;
+    std::array<EconomyTotals, EconomyStageCount> stage_totals{};
+    EconomyClampStats clamp_stats{};
+    std::vector<InfrastructureServiceInput> infrastructure_services;
+    std::uint64_t infrastructure_input_generation = 0;
+    std::uint64_t infrastructure_service_age = 0;
+    std::uint64_t last_infrastructure_update_tick = std::numeric_limits<std::uint64_t>::max();
+    bool stage_totals_valid = false;
+};
+
 class AggregateEconomy {
 public:
     explicit AggregateEconomy(const world::ChunkWorld& world, EconomyConfig config = {});
@@ -176,6 +190,8 @@ public:
     [[nodiscard]] std::size_t bytes_per_chunk() const noexcept { return sizeof(EconomyChunkState); }
     [[nodiscard]] std::size_t bytes_per_chunk_sector() const noexcept { return sizeof(SectorState); }
     [[nodiscard]] std::size_t state_bytes() const noexcept { return states_.capacity() * sizeof(EconomyChunkState); }
+    [[nodiscard]] AggregateEconomyPersistentState capture_persistent_state() const;
+    bool restore_persistent_state(const AggregateEconomyPersistentState& state, std::string* error = nullptr);
 
     void set_infrastructure_services(
         std::span<const InfrastructureServiceInput> services,

@@ -1,39 +1,86 @@
 # World format
 
-The world is chunk based. A chunk coordinate is a signed 32-bit `(x, y)` pair with a stable hash so it can be used in unordered containers. The on-disk `.mmap` format is reserved; no speculative map schema is committed until streaming and world-edit requirements are known.
-# World format
+Metroplex uses a versioned binary world-save container for simulation
+continuation. The format is intentionally independent of renderer visibility
+and platform ABI. It is not a memory dump and never serializes pointers,
+unordered-container layout, GPU objects, CSR adjacency, hydrology caches, or
+wall-clock timings.
 
-The current chunk prototype deliberately does not freeze a `.mmap` binary schema. `ChunkWorld` keeps stable chunk coordinates, aggregate population data, optional detailed records, state, and residency separate so these pieces can later be serialized independently.
+## Container
 
-The runtime asset `MPLX` container remains the only versioned binary format in the repository. Future chunk serialization should add aggregate, detail, and metadata records without coupling world streaming to rendering visibility.
+The current format version is `1`. All integer and floating-point fields are
+written explicitly in little-endian form. The fixed header is 40 bytes:
 
-## Terrain pages
+| offset | size | field |
+|---:|---:|---|
+| 0 | 8 | magic `MPLXSAVE` |
+| 8 | 4 | format version |
+| 12 | 4 | endian marker `0x01020304` |
+| 16 | 4 | header size |
+| 20 | 4 | section count |
+| 24 | 8 | total file size |
+| 32 | 8 | whole-file checksum |
 
-Terrain uses a sparse signed `TerrainPageCoord (x, z)` namespace independent from `ChunkCoord`. A resident `TerrainPage` contains its coordinate, resolution, sample spacing, contiguous row-major float32 heights, version, and dirty state. The prototype configuration is 33 x 33 samples; with spacing 1.0 this covers 32 x 32 world units. These are measured prototype values, not final world dimensions.
+The directory follows the header. Each 32-byte entry contains section ID,
+section version, byte offset, byte size, and a section checksum. Section data
+is length-delimited, so unknown optional sections can be skipped by a newer
+reader. The loader validates bounds, duplicate IDs, mandatory sections,
+section checksums, the whole-file checksum, finite numeric values, IDs,
+references, counts, and cross-module sizes before changing the destination
+world. Decode is transactional: malformed input cannot partially replace a
+live world.
 
-Page borders duplicate one sample row/column for local bilinear queries. The procedural generator evaluates a global integer sample coordinate, so duplicates are deterministic and equal. Pages contain no pointers or renderer handles and can later be serialized as coordinate/config/version/sample records. No `.mmap` terrain schema is frozen yet.
+## Sections and authority
 
-The address space is sparse: 1K, 10K, or 100K-page extents do not allocate absent pages. Runtime residency currently keeps a camera-local square radius and generates/releases pages in memory; simulation LOD remains a separate concern.
+Version 1 contains the following mandatory sections:
 
-## Terrain edits
+| section | authoritative contents | reconstructed after load |
+|---|---|---|
+| World | chunk coordinates/state, aggregate/detail population, counters, seed/config | chunk index maps |
+| Economy | sector ledgers, local tick phase, feedback age/generation, stage totals | none required |
+| Terrain | terrain config and edited sparse pages | procedural untouched pages |
+| Roads | source nodes/segments, stable IDs, geometry, topology/cost versions | spatial lookup maps |
+| Zoning | designation rectangles, type, priority, next ID | per-chunk policies/permissions |
+| Housing/LandUse | housing and generalized land-use state, suitability, pressure inputs | dirty flags and links |
+| Migration | smoothed attractiveness, last flows, destination arrays, metrics | none required |
+| Water | network topology, sources, demands, generation, network generation | network lookup maps |
+| Sewage | topology, treatment, generation, network generation | network lookup maps |
+| Power | network topology/generators/lines and population service snapshots | network lookup maps |
 
-Procedural generation initializes a page, but a successful raise/lower, flatten, or smooth brush makes its changed float samples authoritative. A local transaction records each changed `(page, sample index)` and previous float value plus the previous page version/flags. Validation failure restores those values and metadata exactly. No full-world terrain copy is made.
+CSR routing graphs, building/lot projections, hydrology solutions, render
+meshes, GPU buffers, and terrain page residency are derived. Roads are the
+source of truth; `RoadNetwork::compile_trusted` rebuilds CSR. Zoning
+designations are the source of truth; policies and permissions are rebuilt.
+Procedural terrain is the source for untouched samples, while edited samples
+are authoritative sparse overrides.
 
-Samples on page edges and corners are logically shared. The edit transaction derives ownership from global integer sample coordinates and writes the identical float result to every resident representation, up to four pages at a corner. Each changed page increments its version once. Edited pages leaving render residency move to sparse nonresident backing storage instead of being regenerated from the seed; this is an in-memory prototype and does not yet define the `.mmap` representation.
+Utility service arrays and scheduler generations are retained because they
+affect the next simulation tick. Diagnostic durations such as solve time are
+not authoritative and are normalized out of persistent state. This prevents
+machine load from changing a continuation hash.
 
-Prototype numerical safety rejects non-finite values and elevations outside `[-1,000,000, +1,000,000]`. This is an engineering bound, not a gameplay elevation limit.
+## Determinism contract
 
-Road vertical profiles and structural spans are derived runtime state. The
-source preserves fixed-profile endpoints and the deterministic terrain
-dependency model, but bridge decks, piers, tunnel portals, and span caches are
-disposable render/construction data. Persistence of edited terrain and
-structural road state remains a future world-format phase.
+For a fixed initial world, configuration, seed, and input sequence:
 
-## Hydrology and utilities
+```text
+run 1000 ticks -> save -> load into a fresh world -> run 1000 ticks
+run 2000 ticks uninterrupted
+```
 
-Hydrology, river candidates, water-service metrics, and sewage-service metrics
-are derived runtime state. Terrain heights remain the only authority for
-drainage. Utility nodes, pipes, sources, demands, and treatment capacities use
-stable runtime IDs but are not yet serialized into a frozen `.mmap` schema.
-The current prototype rebuilds the active resident hydrology region after
-terrain edits and keeps aggregate utility flows disposable.
+must produce the same authoritative state hash. The benchmark also compares
+reconstructed CSR and generalized building projections. Saving the same
+authoritative state twice produces byte-identical files. This contract makes
+the save boundary a useful audit of hidden smoothing state, scheduler phase,
+RNG counters, and other continuation-critical state.
+
+## File safety and compatibility
+
+Unknown format versions are rejected. Unknown optional sections may be
+ignored, but all sections required by the current runtime must be present.
+Corruption is rejected before module restoration. Save writes a temporary
+file, flushes the complete container, then replaces the target path; callers
+should still use normal filesystem backup policy for long-lived saves.
+
+The older `.mmap` name remains reserved for a future streaming map format. The
+current continuation file is the `.mplxsave` container described here.

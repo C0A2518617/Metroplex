@@ -108,3 +108,8 @@ interactive app's Tab overlay shows zoning intent separately.
 metroplex_benchmark zoning 10000000 --chunks 4096 --ticks 10000 --designations 6 --json
 metroplex_benchmark zoning 10000000 --chunks 4096 --ticks 10000 --designations 1024 --demand-shock --json
 ```
+# Persistence boundary
+
+Zoning rectangles, next designation ID, housing state, suitability inputs,
+land-use composition, pressure, and smoothing state are authoritative. Per-
+chunk permissions, dirty flags, and zoning links are rebuilt on load.

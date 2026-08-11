@@ -8,6 +8,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <span>
+#include <string>
 #include <vector>
 
 namespace metroplex::land_use {
@@ -88,6 +89,12 @@ struct GeneralizedLandUseTickMetrics {
     double update_ms = 0.0;
 };
 
+struct GeneralizedLandUsePersistentState {
+    GeneralizedLandUseConfig config{};
+    std::vector<GeneralizedLandUseChunkState> states;
+    std::vector<LandUseSuitabilityInput> suitability_inputs;
+};
+
 class GeneralizedLandUseSystem {
 public:
     GeneralizedLandUseSystem(
@@ -108,6 +115,8 @@ public:
 
     void set_zoning_system(const ZoningSystem* zoning) noexcept;
     [[nodiscard]] const ZoningSystem* zoning_system() const noexcept { return zoning_; }
+    [[nodiscard]] GeneralizedLandUsePersistentState capture_persistent_state() const;
+    bool restore_persistent_state(const GeneralizedLandUsePersistentState& state, std::string* error = nullptr);
 
     void set_suitability_inputs(std::span<const LandUseSuitabilityInput> inputs);
     bool set_composition(std::size_t chunk_index, LandUseComposition composition);

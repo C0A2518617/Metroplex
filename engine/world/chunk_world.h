@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <span>
+#include <string>
 #include <unordered_map>
 #include <vector>
 
@@ -84,6 +85,24 @@ struct PopulationMigrationResult {
     std::uint64_t population_after = 0;
 };
 
+struct ChunkPersistentState {
+    ChunkCoord coord{};
+    ChunkState state = ChunkState::Cold;
+    bool resident = true;
+    PopulationAggregate aggregate{};
+    std::vector<PopulationRecord> detail;
+    std::uint64_t hot_update_count = 0;
+    std::uint64_t aggregate_update_count = 0;
+    std::uint64_t seed = 0;
+};
+
+struct ChunkWorldPersistentState {
+    WorldConfig config{};
+    std::vector<ChunkPersistentState> chunks;
+    std::uint64_t transition_count = 0;
+    PopulationEventCounts event_counts{};
+};
+
 class Chunk {
 public:
     Chunk(ChunkCoord coord, ChunkState state, bool resident, PopulationAggregate aggregate)
@@ -161,6 +180,8 @@ public:
         bool enable_income = true);
     [[nodiscard]] std::uint64_t transition_count() const noexcept { return transition_count_; }
     [[nodiscard]] MemoryBreakdown memory_breakdown() const noexcept;
+    [[nodiscard]] ChunkWorldPersistentState capture_persistent_state() const;
+    bool restore_persistent_state(const ChunkWorldPersistentState& state, std::string* error = nullptr);
 
 private:
     WorldConfig config_{};

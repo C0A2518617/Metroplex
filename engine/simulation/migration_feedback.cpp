@@ -269,4 +269,31 @@ std::uint64_t MigrationAttractivenessSystem::state_hash() const noexcept {
     return hash;
 }
 
+MigrationAttractivenessPersistentState MigrationAttractivenessSystem::capture_persistent_state() const {
+    auto persistent_metrics = last_metrics_;
+    // Profiling durations are diagnostics, not continuation state.
+    persistent_metrics.generation_ms = 0.0;
+    persistent_metrics.application_ms = 0.0;
+    return {config_, states_, last_flows_, last_destination_desired_, last_destination_realized_, last_destination_housing_blocked_, persistent_metrics};
+}
+
+bool MigrationAttractivenessSystem::restore_persistent_state(const MigrationAttractivenessPersistentState& state, std::string* error) {
+    const auto fail = [error](const char* message) {
+        if (error != nullptr) *error = message;
+        return false;
+    };
+    const auto count = states_.size();
+    if (state.states.size() != count || state.last_destination_desired.size() != count ||
+        state.last_destination_realized.size() != count || state.last_destination_housing_blocked.size() != count) return fail("migration state size mismatch");
+    for (const auto& value : state.states) if (!std::isfinite(value.raw_attractiveness) || !std::isfinite(value.smoothed_attractiveness)) return fail("invalid migration state");
+    config_ = state.config;
+    states_ = state.states;
+    last_flows_ = state.last_flows;
+    last_destination_desired_ = state.last_destination_desired;
+    last_destination_realized_ = state.last_destination_realized;
+    last_destination_housing_blocked_ = state.last_destination_housing_blocked;
+    last_metrics_ = state.last_metrics;
+    return true;
+}
+
 } // namespace metroplex::simulation

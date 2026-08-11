@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <span>
+#include <string>
 #include <vector>
 
 namespace metroplex::land_use {
@@ -51,6 +52,8 @@ struct ZoningEditMetrics {
     double coverage_update_ms = 0.0;
 };
 
+struct ZoningPersistentState;
+
 class ZoningSystem {
 public:
     struct Config {
@@ -71,6 +74,8 @@ public:
     [[nodiscard]] bool validate_invariants() const noexcept;
     [[nodiscard]] bool dirty(std::size_t chunk_index) const noexcept;
     [[nodiscard]] std::size_t dirty_chunk_count() const noexcept;
+    [[nodiscard]] ZoningPersistentState capture_persistent_state() const;
+    bool restore_persistent_state(const ZoningPersistentState& state, std::string* error = nullptr);
 
     std::uint64_t create_rectangle(
         ZoningRect area, ZoningDesignationType type, std::int32_t priority = 0);
@@ -95,6 +100,16 @@ private:
     std::vector<std::uint8_t> dirty_chunks_;
     std::uint64_t next_serial_ = 1;
     ZoningEditMetrics last_edit_metrics_{};
+};
+
+} // namespace metroplex::land_use
+
+namespace metroplex::land_use {
+
+struct ZoningPersistentState {
+    ZoningSystem::Config config{};
+    std::vector<ZoningDesignation> designations;
+    std::uint64_t next_serial = 1;
 };
 
 } // namespace metroplex::land_use

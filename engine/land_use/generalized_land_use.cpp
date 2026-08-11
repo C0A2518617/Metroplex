@@ -224,6 +224,23 @@ void GeneralizedLandUseSystem::set_zoning_system(const ZoningSystem* zoning) noe
     std::fill(dirty_chunks_.begin(), dirty_chunks_.end(), static_cast<std::uint8_t>(1U));
 }
 
+GeneralizedLandUsePersistentState GeneralizedLandUseSystem::capture_persistent_state() const {
+    return {config_, states_, suitability_inputs_};
+}
+
+bool GeneralizedLandUseSystem::restore_persistent_state(const GeneralizedLandUsePersistentState& state, std::string* error) {
+    const auto fail = [error](const char* message) {
+        if (error != nullptr) *error = message;
+        return false;
+    };
+    if (state.states.size() != world_.chunks().size() || state.suitability_inputs.size() != state.states.size()) return fail("land-use state size mismatch");
+    config_ = state.config;
+    states_ = state.states;
+    suitability_inputs_ = state.suitability_inputs;
+    dirty_chunks_.assign(states_.size(), static_cast<std::uint8_t>(1U));
+    return validate_invariants() ? true : fail("restored land-use invariant failure");
+}
+
 bool GeneralizedLandUseSystem::dirty(std::size_t chunk_index) const noexcept {
     return chunk_index < dirty_chunks_.size() && dirty_chunks_[chunk_index] != 0U;
 }

@@ -513,3 +513,9 @@ Bridge and tunnel spans retain the same stable segment ID, directed CSR edges,
 intersection rules, and 3D cost semantics. They are rendering/construction
 state, not routing authority. Thresholds and geometry are prototype values;
 structural span caches are not yet serialized.
+# Persistence boundary
+
+Road source nodes, stable segment IDs, geometry, profiles, and topology/cost
+versions are authoritative. Spatial indexes and CSR routing data are rebuilt
+from the source after load; their hashes are checked by the save/load
+benchmark.

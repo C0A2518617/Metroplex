@@ -75,9 +75,10 @@ build\dev\bin\metroplex_benchmark.exe economy 10000000 --chunks 4096 --ticks 100
 build\dev\bin\metroplex_benchmark.exe economy 10000000 --chunks 4096 --ticks 10000 --supply-shock --shock-chunk 0 --json
 build\dev\bin\metroplex_benchmark.exe mobility 10000000 --chunks 4096 --ticks 1000 --refresh-period 8 --top-k 8 --json
 build\dev\bin\metroplex_benchmark.exe network_assignment 10000000 --chunks 4096 --grid 128 --ticks 16 --refresh-period 8 --json
+build\dev\bin\metroplex_benchmark.exe save_load 100000 --population 100000 --chunks 64 --ticks 1000 --json
 ```
 
-Supported workloads are `population`, `buildings`, `roads`, `chunks`, `economy`, `mobility`, `network_assignment`, `congestion_assignment`, `chunk_lookup`, and `population_fidelity`. Lookup output includes sequential/random/failed ns per lookup and an index checksum. Fidelity output includes All-Hot vs LOD timing, population/employment errors, records touched, state hashes, transition preservation, and memory. Congestion output includes bounded MSA iterations, BPR cost diagnostics, V/C thresholds, rerouting, routing profile, memory, and deterministic state hashes.
+Supported workloads include `population`, `buildings`, `roads`, `chunks`, `economy`, `mobility`, `network_assignment`, `congestion_assignment`, `chunk_lookup`, `population_fidelity`, and `save_load`. The save/load workload reports sectioned file size, save/load timings, deterministic byte output, corruption rejection, derived CSR/building reconstruction hashes, and the 1000 -> save/load -> 1000 versus 2000 uninterrupted continuation result.
 
 Fidelity supports `--warm-period`, `--cold-period`, and diagnostic `--disable-migration`, `--disable-employment`, and `--disable-income` options. Its JSON includes the long-run error curve and the reconciliation/conservation result.
 

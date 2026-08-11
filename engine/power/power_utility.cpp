@@ -364,4 +364,38 @@ bool PopulationPowerLoop::update(std::uint64_t tick, bool force) {
     solve(tick, current_hash); return true;
 }
 
+PowerNetworkPersistentState PowerNetwork::capture_persistent_state() const {
+    return {nodes_, lines_, generators_, demands_, network_generation_};
+}
+
+bool PowerNetwork::restore_persistent_state(const PowerNetworkPersistentState& state, std::string* error) {
+    const auto fail = [error](const char* message) { if (error != nullptr) *error = message; return false; };
+    PowerNetwork rebuilt;
+    for (const auto& value : state.nodes) if (!rebuilt.add_node(value)) return fail("invalid power node");
+    for (const auto& value : state.lines) if (!rebuilt.add_line(value)) return fail("invalid power line");
+    for (const auto& value : state.generators) if (!rebuilt.add_generator(value)) return fail("invalid power generator");
+    for (const auto& value : state.demands) if (!rebuilt.add_demand(value)) return fail("invalid power demand");
+    rebuilt.network_generation_ = std::max<std::uint64_t>(1U, state.network_generation);
+    if (!rebuilt.validate()) return fail("restored power invariant failure");
+    *this = std::move(rebuilt);
+    return true;
+}
+
+PopulationPowerPersistentState PopulationPowerLoop::capture_persistent_state() const {
+    auto persistent_metrics = metrics_;
+    // Wall-clock timings are diagnostics, not simulation state.
+    persistent_metrics.demand_derivation_ms = 0.0;
+    persistent_metrics.power_solve_ms = 0.0;
+    persistent_metrics.full_solve_ms = 0.0;
+    return {config_, services_, persistent_metrics, last_demand_hash_, last_power_network_generation_};
+}
+
+bool PopulationPowerLoop::restore_persistent_state(const PopulationPowerPersistentState& state, std::string* error) {
+    const auto fail = [error](const char* message) { if (error != nullptr) *error = message; return false; };
+    if (state.services.size() != world_.chunks().size()) return fail("power loop state size mismatch");
+    config_ = state.config; services_ = state.services; metrics_ = state.metrics;
+    last_demand_hash_ = state.last_demand_hash; last_power_network_generation_ = state.last_power_network_generation;
+    return true;
+}
+
 } // namespace metroplex::power

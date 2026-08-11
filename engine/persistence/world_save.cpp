@@ -1,0 +1,429 @@
+#include "engine/persistence/world_save.h"
+
+#include <algorithm>
+#include <bit>
+#include <chrono>
+#include <cmath>
+#include <fstream>
+#include <limits>
+#include <map>
+#include <unordered_set>
+
+namespace metroplex::persistence {
+namespace {
+
+class Writer {
+public:
+    void u8(std::uint8_t value) { bytes.push_back(value); }
+    void u32(std::uint32_t value) { for (unsigned shift = 0; shift < 32; shift += 8) u8(static_cast<std::uint8_t>(value >> shift)); }
+    void u64(std::uint64_t value) { for (unsigned shift = 0; shift < 64; shift += 8) u8(static_cast<std::uint8_t>(value >> shift)); }
+    void i32(std::int32_t value) { u32(std::bit_cast<std::uint32_t>(value)); }
+    void f32(float value) { u32(std::bit_cast<std::uint32_t>(value)); }
+    void f64(double value) { u64(std::bit_cast<std::uint64_t>(value)); }
+    void boolean(bool value) { u8(value ? 1U : 0U); }
+    void bytes_raw(std::span<const std::uint8_t> value) { bytes.insert(bytes.end(), value.begin(), value.end()); }
+    std::vector<std::uint8_t> bytes;
+};
+
+class Reader {
+public:
+    explicit Reader(std::span<const std::uint8_t> input) : input_(input) {}
+    bool u8(std::uint8_t& value) { if (!take(1U)) return false; value = input_[position_++]; return true; }
+    bool u32(std::uint32_t& value) { value = 0; for (unsigned shift = 0; shift < 32; shift += 8) { std::uint8_t part{}; if (!u8(part)) return false; value |= static_cast<std::uint32_t>(part) << shift; } return true; }
+    bool u64(std::uint64_t& value) { value = 0; for (unsigned shift = 0; shift < 64; shift += 8) { std::uint8_t part{}; if (!u8(part)) return false; value |= static_cast<std::uint64_t>(part) << shift; } return true; }
+    bool i32(std::int32_t& value) { std::uint32_t raw{}; if (!u32(raw)) return false; value = std::bit_cast<std::int32_t>(raw); return true; }
+    bool f32(float& value) { std::uint32_t raw{}; if (!u32(raw)) return false; value = std::bit_cast<float>(raw); return std::isfinite(value); }
+    bool f64(double& value) { std::uint64_t raw{}; if (!u64(raw)) return false; value = std::bit_cast<double>(raw); return std::isfinite(value); }
+    bool boolean(bool& value) { std::uint8_t raw{}; if (!u8(raw) || raw > 1U) return false; value = raw != 0U; return true; }
+    bool raw(std::span<const std::uint8_t>& value, std::size_t count) { if (!take(count)) return false; value = input_.subspan(position_, count); position_ += count; return true; }
+    [[nodiscard]] std::size_t remaining() const noexcept { return input_.size() - position_; }
+private:
+    bool take(std::size_t count) const noexcept { return count <= input_.size() - position_; }
+    std::span<const std::uint8_t> input_;
+    std::size_t position_ = 0;
+};
+
+void error(SaveError* destination, SaveErrorCode code, const char* message) {
+    if (destination != nullptr) { destination->code = code; destination->message = message; }
+}
+
+std::uint64_t hash_bytes(std::span<const std::uint8_t> bytes) noexcept {
+    std::uint64_t hash = 1469598103934665603ULL;
+    for (const auto value : bytes) { hash ^= value; hash *= 1099511628211ULL; }
+    return hash;
+}
+
+template <typename T>
+void write_count(Writer& writer, const std::vector<T>& values) { writer.u64(static_cast<std::uint64_t>(values.size())); }
+
+bool read_count(Reader& reader, std::uint64_t& count, std::uint64_t maximum) {
+    return reader.u64(count) && count <= maximum;
+}
+
+template <typename T, typename F>
+bool read_vector(Reader& reader, std::vector<T>& values, std::uint64_t maximum, F&& read_value) {
+    std::uint64_t count{};
+    if (!read_count(reader, count, maximum)) return false;
+    values.clear(); values.reserve(static_cast<std::size_t>(count));
+    for (std::uint64_t index = 0; index < count; ++index) { T value{}; if (!read_value(reader, value)) return false; values.push_back(std::move(value)); }
+    return true;
+}
+
+void write_world_config(Writer& w, const world::WorldConfig& c) { w.u64(c.population); w.u32(c.chunk_count); w.u64(c.seed); }
+bool read_world_config(Reader& r, world::WorldConfig& c) { return r.u64(c.population) && r.u32(c.chunk_count) && r.u64(c.seed); }
+
+void write_aggregate(Writer& w, const world::PopulationAggregate& a) {
+    w.u64(a.population); w.u64(a.child_population); w.u64(a.working_age_population); w.u64(a.senior_population);
+    w.u64(a.employed); w.u64(a.unemployed); w.u64(a.households); w.u64(a.low_income); w.u64(a.middle_income); w.u64(a.high_income); w.u64(a.generation);
+}
+bool read_aggregate(Reader& r, world::PopulationAggregate& a) {
+    return r.u64(a.population) && r.u64(a.child_population) && r.u64(a.working_age_population) && r.u64(a.senior_population) &&
+        r.u64(a.employed) && r.u64(a.unemployed) && r.u64(a.households) && r.u64(a.low_income) && r.u64(a.middle_income) && r.u64(a.high_income) && r.u64(a.generation);
+}
+void write_population_record(Writer& w, const world::PopulationRecord& p) {
+    w.u64(p.id); w.i32(p.home_chunk.x); w.i32(p.home_chunk.y); w.u32(p.aggregate_generation); w.u8(p.age_band); w.u8(p.income_band); w.boolean(p.working_age); w.boolean(p.employed);
+}
+bool read_population_record(Reader& r, world::PopulationRecord& p) {
+    return r.u64(p.id) && r.i32(p.home_chunk.x) && r.i32(p.home_chunk.y) && r.u32(p.aggregate_generation) && r.u8(p.age_band) && r.u8(p.income_band) && r.boolean(p.working_age) && r.boolean(p.employed);
+}
+
+void write_world(Writer& w, const WorldSaveState& s) {
+    w.u64(s.simulation_tick); w.u32(s.asset_schema_version); w.u32(s.projection_version); write_world_config(w, s.world.config);
+    w.u64(s.world.transition_count); w.u64(s.world.event_counts.aging); w.u64(s.world.event_counts.employment); w.u64(s.world.event_counts.income); w.u64(s.world.event_counts.migration);
+    write_count(w, s.world.chunks);
+    for (const auto& c : s.world.chunks) {
+        w.i32(c.coord.x); w.i32(c.coord.y); w.u8(static_cast<std::uint8_t>(c.state)); w.boolean(c.resident); write_aggregate(w, c.aggregate);
+        w.u64(c.hot_update_count); w.u64(c.aggregate_update_count); w.u64(c.seed); write_count(w, c.detail);
+        for (const auto& p : c.detail) write_population_record(w, p);
+    }
+}
+bool read_world(Reader& r, WorldSaveState& s) {
+    if (!r.u64(s.simulation_tick) || !r.u32(s.asset_schema_version) || !r.u32(s.projection_version) || !read_world_config(r, s.world.config) ||
+        !r.u64(s.world.transition_count) || !r.u64(s.world.event_counts.aging) || !r.u64(s.world.event_counts.employment) ||
+        !r.u64(s.world.event_counts.income) || !r.u64(s.world.event_counts.migration)) return false;
+    if (!read_vector(r, s.world.chunks, 10'000'000ULL, [&r](Reader&, world::ChunkPersistentState& c) {
+        std::uint8_t state{}; std::uint64_t detail_count{};
+        if (!r.i32(c.coord.x) || !r.i32(c.coord.y) || !r.u8(state) || state > static_cast<std::uint8_t>(world::ChunkState::Cold) || !r.boolean(c.resident) ||
+            !read_aggregate(r, c.aggregate) || !r.u64(c.hot_update_count) || !r.u64(c.aggregate_update_count) || !r.u64(c.seed) || !read_count(r, detail_count, 100'000'000ULL)) return false;
+        c.state = static_cast<world::ChunkState>(state); c.detail.reserve(static_cast<std::size_t>(detail_count));
+        for (std::uint64_t i = 0; i < detail_count; ++i) { world::PopulationRecord p{}; if (!read_population_record(r, p)) return false; c.detail.push_back(p); }
+        return true;
+    })) return false;
+    return true;
+}
+
+void write_sector(Writer& w, const economy::SectorState& s) {
+    w.f64(s.labor_supply); w.f64(s.employment); w.f64(s.productivity); w.f64(s.effective_productivity); w.f64(s.production); w.f64(s.inventory);
+    w.f64(s.demand); w.f64(s.price); w.f64(s.sales); w.f64(s.unmet_demand); w.f64(s.exports); w.f64(s.imports); w.f64(s.pending_surplus); w.f64(s.pending_deficit); w.f64(s.cumulative_trade_volume);
+}
+bool read_sector(Reader& r, economy::SectorState& s) {
+    return r.f64(s.labor_supply) && r.f64(s.employment) && r.f64(s.productivity) && r.f64(s.effective_productivity) && r.f64(s.production) && r.f64(s.inventory) &&
+        r.f64(s.demand) && r.f64(s.price) && r.f64(s.sales) && r.f64(s.unmet_demand) && r.f64(s.exports) && r.f64(s.imports) && r.f64(s.pending_surplus) && r.f64(s.pending_deficit) && r.f64(s.cumulative_trade_volume);
+}
+void write_economy_config(Writer& w, const economy::EconomyConfig& c) {
+    w.u32(c.warm_period); w.u32(c.cold_period); w.u32(c.warm_substeps); w.u32(c.cold_substeps); w.boolean(c.enable_trade); w.boolean(c.enable_price_feedback); w.boolean(c.enable_inventory_feedback); w.boolean(c.enable_production_response); w.boolean(c.enable_macro_price_feedback); w.u64(c.diagnostic_tick);
+    const auto& f = c.infrastructure_feedback; w.boolean(f.enabled); w.f64(f.minimum_productivity); w.f64(f.degradation_rate); w.f64(f.recovery_rate); w.f64(f.power_weight); w.f64(f.water_weight); w.f64(f.sewage_weight); for (const auto v : f.sector_sensitivity) w.f64(v);
+}
+bool read_economy_config(Reader& r, economy::EconomyConfig& c) {
+    auto& f = c.infrastructure_feedback;
+    return r.u32(c.warm_period) && r.u32(c.cold_period) && r.u32(c.warm_substeps) && r.u32(c.cold_substeps) && r.boolean(c.enable_trade) && r.boolean(c.enable_price_feedback) && r.boolean(c.enable_inventory_feedback) && r.boolean(c.enable_production_response) && r.boolean(c.enable_macro_price_feedback) && r.u64(c.diagnostic_tick) &&
+        r.boolean(f.enabled) && r.f64(f.minimum_productivity) && r.f64(f.degradation_rate) && r.f64(f.recovery_rate) && r.f64(f.power_weight) && r.f64(f.water_weight) && r.f64(f.sewage_weight) && r.f64(f.sector_sensitivity[0]) && r.f64(f.sector_sensitivity[1]) && r.f64(f.sector_sensitivity[2]);
+}
+
+void write_economy(Writer& w, const economy::AggregateEconomyPersistentState& s) {
+    write_economy_config(w, s.config); write_count(w, s.states);
+    for (const auto& c : s.states) { for (const auto& sector : c.sectors) write_sector(w, sector); w.f64(c.household_income); w.f64(c.household_demand); w.f64(c.infrastructure_condition); for (const auto v : c.infrastructure_target) w.f64(v); for (const auto v : c.infrastructure_modifier) w.f64(v); w.u64(c.local_update_count); w.u64(c.trade_update_count); }
+    write_count(w, s.last_local_tick); for (const auto v : s.last_local_tick) w.u64(v);
+    w.boolean(s.stage_totals_valid); for (const auto& total : s.stage_totals) { w.u64(total.population); w.u64(total.labor_supply); w.u64(total.population_employed); w.f64(total.employment); w.f64(total.unemployment_rate); for (const auto v : total.production) w.f64(v); for (const auto v : total.inventory) w.f64(v); for (const auto v : total.demand) w.f64(v); for (const auto v : total.sales) w.f64(v); for (const auto v : total.unmet_demand) w.f64(v); for (const auto v : total.price) w.f64(v); for (const auto v : total.imports) w.f64(v); for (const auto v : total.exports) w.f64(v); for (const auto v : total.cumulative_trade) w.f64(v); w.f64(total.household_income); w.f64(total.trade_volume); w.f64(total.infrastructure_condition); for (const auto v : total.infrastructure_target) w.f64(v); for (const auto v : total.infrastructure_modifier) w.f64(v); for (const auto v : total.effective_productivity) w.f64(v); }
+    for (const auto v : s.clamp_stats.price_floor_hits) w.u64(v); for (const auto v : s.clamp_stats.price_ceiling_hits) w.u64(v); for (const auto v : s.clamp_stats.price_update_events) w.u64(v);
+    write_count(w, s.infrastructure_services); for (const auto& service : s.infrastructure_services) { w.i32(service.chunk.x); w.i32(service.chunk.y); w.f64(service.power_service_ratio); w.f64(service.water_service_ratio); w.f64(service.sewage_service_ratio); }
+    w.u64(s.infrastructure_input_generation); w.u64(s.infrastructure_service_age); w.u64(s.last_infrastructure_update_tick);
+}
+
+bool read_economy(Reader& r, economy::AggregateEconomyPersistentState& s) {
+    if (!read_economy_config(r, s.config) || !read_vector(r, s.states, 10'000'000ULL, [&r](Reader&, economy::EconomyChunkState& c) { for (auto& sector : c.sectors) if (!read_sector(r, sector)) return false; return r.f64(c.household_income) && r.f64(c.household_demand) && r.f64(c.infrastructure_condition) && r.f64(c.infrastructure_target[0]) && r.f64(c.infrastructure_target[1]) && r.f64(c.infrastructure_target[2]) && r.f64(c.infrastructure_modifier[0]) && r.f64(c.infrastructure_modifier[1]) && r.f64(c.infrastructure_modifier[2]) && r.u64(c.local_update_count) && r.u64(c.trade_update_count); })) return false;
+    if (!read_vector(r, s.last_local_tick, 10'000'000ULL, [](Reader& r, std::uint64_t& v) { return r.u64(v); }) || !r.boolean(s.stage_totals_valid)) return false;
+    for (auto& total : s.stage_totals) { if (!r.u64(total.population) || !r.u64(total.labor_supply) || !r.u64(total.population_employed) || !r.f64(total.employment) || !r.f64(total.unemployment_rate)) return false; auto read_array = [&r](auto& values) { for (auto& v : values) if (!r.f64(v)) return false; return true; }; if (!read_array(total.production) || !read_array(total.inventory) || !read_array(total.demand) || !read_array(total.sales) || !read_array(total.unmet_demand) || !read_array(total.price) || !read_array(total.imports) || !read_array(total.exports) || !read_array(total.cumulative_trade) || !r.f64(total.household_income) || !r.f64(total.trade_volume) || !r.f64(total.infrastructure_condition) || !read_array(total.infrastructure_target) || !read_array(total.infrastructure_modifier) || !read_array(total.effective_productivity)) return false; }
+    for (auto& v : s.clamp_stats.price_floor_hits) if (!r.u64(v)) return false; for (auto& v : s.clamp_stats.price_ceiling_hits) if (!r.u64(v)) return false; for (auto& v : s.clamp_stats.price_update_events) if (!r.u64(v)) return false;
+    if (!read_vector(r, s.infrastructure_services, 10'000'000ULL, [&r](Reader&, economy::InfrastructureServiceInput& value) { return r.i32(value.chunk.x) && r.i32(value.chunk.y) && r.f64(value.power_service_ratio) && r.f64(value.water_service_ratio) && r.f64(value.sewage_service_ratio); }) || !r.u64(s.infrastructure_input_generation) || !r.u64(s.infrastructure_service_age) || !r.u64(s.last_infrastructure_update_tick)) return false;
+    return true;
+}
+
+void write_housing_config(Writer& w, const land_use::ResidentialHousingConfig& c) {
+    w.boolean(c.enabled); w.u32(c.update_period); w.f64(c.initial_capacity_per_household); w.u64(c.base_capacity_per_chunk); w.f64(c.maximum_capacity_per_household);
+    w.f64(c.density_capacity_multiplier_low); w.f64(c.density_capacity_multiplier_medium); w.f64(c.density_capacity_multiplier_high); w.f64(c.residents_per_unit); w.f64(c.development_pressure_smoothing); w.f64(c.development_threshold); w.f64(c.development_rate); w.u64(c.maximum_development_units_per_update); w.boolean(c.allow_overcrowding);
+}
+bool read_housing_config(Reader& r, land_use::ResidentialHousingConfig& c) {
+    return r.boolean(c.enabled) && r.u32(c.update_period) && r.f64(c.initial_capacity_per_household) && r.u64(c.base_capacity_per_chunk) && r.f64(c.maximum_capacity_per_household) && r.f64(c.density_capacity_multiplier_low) && r.f64(c.density_capacity_multiplier_medium) && r.f64(c.density_capacity_multiplier_high) && r.f64(c.residents_per_unit) && r.f64(c.development_pressure_smoothing) && r.f64(c.development_threshold) && r.f64(c.development_rate) && r.u64(c.maximum_development_units_per_update) && r.boolean(c.allow_overcrowding);
+}
+void write_housing(Writer& w, const land_use::ResidentialHousingPersistentState& s) {
+    write_housing_config(w, s.config); write_count(w, s.states);
+    for (const auto& c : s.states) { w.u64(c.residential_capacity); w.u64(c.occupied_units); w.u64(c.vacant_units); w.u64(c.max_developable_capacity); w.f64(c.residential_demand); w.f64(c.development_pressure); w.f64(c.developed_fraction); w.f64(c.suitability); w.u8(static_cast<std::uint8_t>(c.density_class)); w.u64(c.development_update_count); }
+    write_count(w, s.suitability_inputs); for (const auto& v : s.suitability_inputs) { w.f64(v.terrain_suitability); w.f64(v.road_access); w.f64(v.utility_service); }
+    write_count(w, s.receiving_capacity_people); for (const auto v : s.receiving_capacity_people) w.u64(v);
+    write_count(w, s.last_desired_inbound); for (const auto v : s.last_desired_inbound) w.u64(v);
+    write_count(w, s.last_housing_blocked_inbound); for (const auto v : s.last_housing_blocked_inbound) w.u64(v);
+}
+bool read_housing(Reader& r, land_use::ResidentialHousingPersistentState& s) {
+    if (!read_housing_config(r, s.config) || !read_vector(r, s.states, 10'000'000ULL, [&r](Reader&, land_use::HousingChunkState& c) { std::uint8_t density{}; return r.u64(c.residential_capacity) && r.u64(c.occupied_units) && r.u64(c.vacant_units) && r.u64(c.max_developable_capacity) && r.f64(c.residential_demand) && r.f64(c.development_pressure) && r.f64(c.developed_fraction) && r.f64(c.suitability) && r.u8(density) && density <= static_cast<std::uint8_t>(land_use::DensityClass::High) && (c.density_class = static_cast<land_use::DensityClass>(density), true) && r.u64(c.development_update_count); })) return false;
+    if (!read_vector(r, s.suitability_inputs, 10'000'000ULL, [&r](Reader&, land_use::HousingSuitabilityInput& v) { return r.f64(v.terrain_suitability) && r.f64(v.road_access) && r.f64(v.utility_service); }) ||
+        !read_vector(r, s.receiving_capacity_people, 10'000'000ULL, [](Reader& r, std::uint64_t& v) { return r.u64(v); }) ||
+        !read_vector(r, s.last_desired_inbound, 10'000'000ULL, [](Reader& r, std::uint64_t& v) { return r.u64(v); }) ||
+        !read_vector(r, s.last_housing_blocked_inbound, 10'000'000ULL, [](Reader& r, std::uint64_t& v) { return r.u64(v); })) return false;
+    return true;
+}
+
+void write_land_use_config(Writer& w, const land_use::GeneralizedLandUseConfig& c) {
+    w.boolean(c.enabled); w.u32(c.update_period); w.u64(c.base_non_residential_capacity_per_chunk); w.f64(c.max_developable_fraction); w.f64(c.development_rate); w.f64(c.conversion_rate); w.f64(c.pressure_smoothing); w.f64(c.pressure_threshold); w.f64(c.civic_reserve_share); w.f64(c.residential_weight); w.f64(c.commercial_weight); w.f64(c.industrial_weight); w.f64(c.civic_weight); w.u64(c.seed);
+}
+bool read_land_use_config(Reader& r, land_use::GeneralizedLandUseConfig& c) {
+    return r.boolean(c.enabled) && r.u32(c.update_period) && r.u64(c.base_non_residential_capacity_per_chunk) && r.f64(c.max_developable_fraction) && r.f64(c.development_rate) && r.f64(c.conversion_rate) && r.f64(c.pressure_smoothing) && r.f64(c.pressure_threshold) && r.f64(c.civic_reserve_share) && r.f64(c.residential_weight) && r.f64(c.commercial_weight) && r.f64(c.industrial_weight) && r.f64(c.civic_weight) && r.u64(c.seed);
+}
+void write_land_use(Writer& w, const land_use::GeneralizedLandUsePersistentState& s) {
+    write_land_use_config(w, s.config); write_count(w, s.states);
+    for (const auto& c : s.states) { for (const auto v : c.desired.shares) w.f64(v); for (const auto v : c.existing.shares) w.f64(v); for (const auto v : c.capacity) w.f64(v); for (const auto v : c.occupied) w.f64(v); for (const auto v : c.development_pressure) w.f64(v); w.f64(c.developed_fraction); w.f64(c.max_developable_fraction); w.f64(c.suitability); w.f64(c.zoned_fraction); w.f64(c.no_development_fraction); for (const auto v : c.blocked_development_pressure) w.f64(v); w.f64(c.unused_zoned_fraction); w.f64(c.zoning_saturation); w.u64(c.development_update_count); w.u64(c.conversion_update_count); }
+    write_count(w, s.suitability_inputs); for (const auto& v : s.suitability_inputs) { w.f64(v.terrain_suitability); w.f64(v.road_access); w.f64(v.structural_exclusion); }
+}
+bool read_land_use(Reader& r, land_use::GeneralizedLandUsePersistentState& s) {
+    if (!read_land_use_config(r, s.config) || !read_vector(r, s.states, 10'000'000ULL, [&r](Reader&, land_use::GeneralizedLandUseChunkState& c) { auto read_array = [&r](auto& values) { for (auto& v : values) if (!r.f64(v)) return false; return true; }; return read_array(c.desired.shares) && read_array(c.existing.shares) && read_array(c.capacity) && read_array(c.occupied) && read_array(c.development_pressure) && r.f64(c.developed_fraction) && r.f64(c.max_developable_fraction) && r.f64(c.suitability) && r.f64(c.zoned_fraction) && r.f64(c.no_development_fraction) && read_array(c.blocked_development_pressure) && r.f64(c.unused_zoned_fraction) && r.f64(c.zoning_saturation) && r.u64(c.development_update_count) && r.u64(c.conversion_update_count); })) return false;
+    return read_vector(r, s.suitability_inputs, 10'000'000ULL, [&r](Reader&, land_use::LandUseSuitabilityInput& v) { return r.f64(v.terrain_suitability) && r.f64(v.road_access) && r.f64(v.structural_exclusion); });
+}
+
+void write_zoning(Writer& w, const land_use::ZoningPersistentState& s) {
+    w.f64(s.config.chunk_world_size); w.u64(s.config.seed); w.u64(s.next_serial); write_count(w, s.designations);
+    for (const auto& d : s.designations) { w.u64(d.id); w.f64(d.area.minimum_x); w.f64(d.area.minimum_z); w.f64(d.area.maximum_x); w.f64(d.area.maximum_z); w.u8(static_cast<std::uint8_t>(d.type)); w.u32(std::bit_cast<std::uint32_t>(d.priority)); }
+}
+bool read_zoning(Reader& r, land_use::ZoningPersistentState& s) {
+    if (!r.f64(s.config.chunk_world_size) || !r.u64(s.config.seed) || !r.u64(s.next_serial)) return false;
+    return read_vector(r, s.designations, 1'000'000ULL, [&r](Reader&, land_use::ZoningDesignation& d) { std::uint8_t type{}; std::uint32_t priority{}; return r.u64(d.id) && r.f64(d.area.minimum_x) && r.f64(d.area.minimum_z) && r.f64(d.area.maximum_x) && r.f64(d.area.maximum_z) && r.u8(type) && type <= static_cast<std::uint8_t>(land_use::ZoningDesignationType::NoDevelopment) && r.u32(priority) && (d.type = static_cast<land_use::ZoningDesignationType>(type), d.priority = std::bit_cast<std::int32_t>(priority), true); });
+}
+
+void write_migration_config(Writer& w, const simulation::MigrationAttractivenessConfig& c) {
+    w.boolean(c.enabled); w.u32(c.update_period); w.u32(c.candidate_radius); w.u32(c.maximum_destinations); w.u32(c.global_candidates); w.f64(c.employment_weight); w.f64(c.income_weight); w.f64(c.infrastructure_weight); w.f64(c.smoothing_rate); w.f64(c.recovery_rate); w.f64(c.degradation_rate); w.f64(c.hysteresis_threshold); w.f64(c.migration_threshold); w.f64(c.maximum_outbound_fraction); w.f64(c.maximum_inbound_fraction); w.f64(c.working_capacity_fraction); w.f64(c.distance_decay);
+}
+bool read_migration_config(Reader& r, simulation::MigrationAttractivenessConfig& c) {
+    return r.boolean(c.enabled) && r.u32(c.update_period) && r.u32(c.candidate_radius) && r.u32(c.maximum_destinations) && r.u32(c.global_candidates) && r.f64(c.employment_weight) && r.f64(c.income_weight) && r.f64(c.infrastructure_weight) && r.f64(c.smoothing_rate) && r.f64(c.recovery_rate) && r.f64(c.degradation_rate) && r.f64(c.hysteresis_threshold) && r.f64(c.migration_threshold) && r.f64(c.maximum_outbound_fraction) && r.f64(c.maximum_inbound_fraction) && r.f64(c.working_capacity_fraction) && r.f64(c.distance_decay);
+}
+void write_migration(Writer& w, const simulation::MigrationAttractivenessPersistentState& s) {
+    write_migration_config(w, s.config); write_count(w, s.states); for (const auto& v : s.states) { w.f64(v.raw_attractiveness); w.f64(v.smoothed_attractiveness); }
+    write_count(w, s.last_flows); for (const auto& v : s.last_flows) { w.u32(v.origin_index); w.u32(v.destination_index); w.u64(v.population); }
+    auto write_u64_vector = [&w](const auto& values) { write_count(w, values); for (const auto v : values) w.u64(v); };
+    write_u64_vector(s.last_destination_desired); write_u64_vector(s.last_destination_realized); write_u64_vector(s.last_destination_housing_blocked);
+    const auto& m = s.last_metrics; w.boolean(m.updated); w.boolean(m.population_conserved); w.u64(m.chunks_scored); w.u64(m.candidate_pairs_evaluated); w.u64(m.flows_generated); w.u64(m.desired_population); w.u64(m.realized_population); w.u64(m.housing_blocked_population); w.u64(m.outbound_population); w.u64(m.inbound_population); w.u64(m.bidirectional_churn); w.f64(m.generation_ms); w.f64(m.application_ms);
+}
+bool read_migration(Reader& r, simulation::MigrationAttractivenessPersistentState& s) {
+    if (!read_migration_config(r, s.config) || !read_vector(r, s.states, 10'000'000ULL, [&r](Reader&, simulation::MigrationChunkState& v) { return r.f64(v.raw_attractiveness) && r.f64(v.smoothed_attractiveness); }) || !read_vector(r, s.last_flows, 100'000'000ULL, [&r](Reader&, world::PopulationMigrationFlow& v) { return r.u32(v.origin_index) && r.u32(v.destination_index) && r.u64(v.population); })) return false;
+    auto read_u64_vector = [&r](std::vector<std::uint64_t>& values) { return read_vector(r, values, 10'000'000ULL, [](Reader& r, std::uint64_t& v) { return r.u64(v); }); };
+    if (!read_u64_vector(s.last_destination_desired) || !read_u64_vector(s.last_destination_realized) || !read_u64_vector(s.last_destination_housing_blocked)) return false;
+    auto& m = s.last_metrics; return r.boolean(m.updated) && r.boolean(m.population_conserved) && r.u64(m.chunks_scored) && r.u64(m.candidate_pairs_evaluated) && r.u64(m.flows_generated) && r.u64(m.desired_population) && r.u64(m.realized_population) && r.u64(m.housing_blocked_population) && r.u64(m.outbound_population) && r.u64(m.inbound_population) && r.u64(m.bidirectional_churn) && r.f64(m.generation_ms) && r.f64(m.application_ms);
+}
+
+void write_terrain_config(Writer& w, const terrain::TerrainConfig& c) { w.u32(c.resolution); w.f64(c.sample_spacing); w.u8(static_cast<std::uint8_t>(c.fixture)); w.u64(c.seed); w.f64(c.amplitude); w.f64(c.frequency); }
+bool read_terrain_config(Reader& r, terrain::TerrainConfig& c) { std::uint8_t fixture{}; if (!r.u32(c.resolution) || !r.f64(c.sample_spacing) || !r.u8(fixture) || fixture > static_cast<std::uint8_t>(terrain::TerrainFixture::Ridge) || !r.u64(c.seed) || !r.f64(c.amplitude) || !r.f64(c.frequency)) return false; c.fixture = static_cast<terrain::TerrainFixture>(fixture); return true; }
+void write_terrain(Writer& w, const terrain::TerrainPersistentState& s) {
+    write_terrain_config(w, s.config); write_count(w, s.edited_pages);
+    for (const auto& p : s.edited_pages) { w.i32(p.coord.x); w.i32(p.coord.z); w.u32(p.resolution); w.f64(p.sample_spacing); w.u64(p.version); w.boolean(p.dirty); w.boolean(p.edited); w.u64(static_cast<std::uint64_t>(p.heights.size())); for (const auto v : p.heights) w.f32(v); }
+}
+bool read_terrain(Reader& r, terrain::TerrainPersistentState& s) {
+    if (!read_terrain_config(r, s.config)) return false;
+    return read_vector(r, s.edited_pages, 100'000ULL, [&r](Reader&, terrain::TerrainPage& p) { std::uint64_t count{}; if (!r.i32(p.coord.x) || !r.i32(p.coord.z) || !r.u32(p.resolution) || !r.f64(p.sample_spacing) || !r.u64(p.version) || !r.boolean(p.dirty) || !r.boolean(p.edited) || !read_count(r, count, 20'000'000ULL)) return false; p.heights.resize(static_cast<std::size_t>(count)); for (auto& v : p.heights) if (!r.f32(v)) return false; return p.validate(); });
+}
+
+void write_road_position(Writer& w, const transport::RoadWorldPosition& p) { w.f64(p.x); w.f64(p.y); }
+bool read_road_position(Reader& r, transport::RoadWorldPosition& p) { return r.f64(p.x) && r.f64(p.y); }
+void write_road_point(Writer& w, const transport::RoadGeometryPoint& p) { w.f64(p.x); w.f64(p.y); }
+bool read_road_point(Reader& r, transport::RoadGeometryPoint& p) { return r.f64(p.x) && r.f64(p.y); }
+void write_road_segment(Writer& w, const transport::RoadSourceSegment& s) {
+    w.u64(s.id); w.u64(s.from_node); w.u64(s.to_node); w.u8(static_cast<std::uint8_t>(s.profile)); w.u8(static_cast<std::uint8_t>(s.directionality)); w.f64(s.capacity); w.f64(s.free_flow_cost); w.u8(static_cast<std::uint8_t>(s.grade)); w.u8(static_cast<std::uint8_t>(s.elevation_mode)); w.f64(s.fixed_elevation); w.boolean(s.linear_vertical_profile); w.f64(s.fixed_elevation_end); write_count(w, s.geometry); for (const auto& p : s.geometry) write_road_point(w, p); w.boolean(s.curve.has_value()); if (s.curve) { write_road_point(w, s.curve->p0); write_road_point(w, s.curve->p1); write_road_point(w, s.curve->p2); write_road_point(w, s.curve->p3); }
+}
+bool read_road_segment(Reader& r, transport::RoadSourceSegment& s) {
+    std::uint8_t profile{}, direction{}, grade{}, elevation{}; bool has_curve{};
+    if (!r.u64(s.id) || !r.u64(s.from_node) || !r.u64(s.to_node) || !r.u8(profile) || profile > static_cast<std::uint8_t>(transport::RoadProfile::HighCapacity) || !r.u8(direction) || direction > static_cast<std::uint8_t>(transport::RoadDirectionality::OneWay) || !r.f64(s.capacity) || !r.f64(s.free_flow_cost) || !r.u8(grade) || grade > static_cast<std::uint8_t>(transport::RoadGrade::GradeSeparated) || !r.u8(elevation) || elevation > static_cast<std::uint8_t>(transport::RoadElevationMode::Fixed) || !r.f64(s.fixed_elevation) || !r.boolean(s.linear_vertical_profile) || !r.f64(s.fixed_elevation_end)) return false;
+    s.profile = static_cast<transport::RoadProfile>(profile); s.directionality = static_cast<transport::RoadDirectionality>(direction); s.grade = static_cast<transport::RoadGrade>(grade); s.elevation_mode = static_cast<transport::RoadElevationMode>(elevation);
+    if (!read_vector(r, s.geometry, 10'000'000ULL, [&r](Reader&, transport::RoadGeometryPoint& p) { return read_road_point(r, p); }) || !r.boolean(has_curve)) return false;
+    if (has_curve) { transport::RoadCubicBezier curve{}; if (!read_road_point(r, curve.p0) || !read_road_point(r, curve.p1) || !read_road_point(r, curve.p2) || !read_road_point(r, curve.p3)) return false; s.curve = curve; }
+    return true;
+}
+void write_roads(Writer& w, const transport::RoadNetworkSourcePersistentState& s) {
+    w.f64(s.spatial_bucket_size); w.u32(s.grid_width); w.u32(s.grid_height); w.u64(s.topology_version); w.u64(s.cost_capacity_version); w.u64(s.next_node_id); w.u64(s.next_segment_id); write_count(w, s.nodes);
+    for (const auto& n : s.nodes) { w.u64(n.id); write_road_position(w, n.position); write_count(w, n.connected_segments); for (const auto id : n.connected_segments) w.u64(id); }
+    write_count(w, s.segments); for (const auto& segment : s.segments) write_road_segment(w, segment);
+}
+bool read_roads(Reader& r, transport::RoadNetworkSourcePersistentState& s) {
+    if (!r.f64(s.spatial_bucket_size) || !r.u32(s.grid_width) || !r.u32(s.grid_height) || !r.u64(s.topology_version) || !r.u64(s.cost_capacity_version) || !r.u64(s.next_node_id) || !r.u64(s.next_segment_id) || !read_vector(r, s.nodes, 10'000'000ULL, [&r](Reader&, transport::RoadSourceNode& n) { std::uint64_t count{}; if (!r.u64(n.id) || !read_road_position(r, n.position) || !read_count(r, count, 10'000'000ULL)) return false; n.connected_segments.resize(static_cast<std::size_t>(count)); for (auto& id : n.connected_segments) if (!r.u64(id)) return false; return true; }) || !read_vector(r, s.segments, 10'000'000ULL, [&r](Reader&, transport::RoadSourceSegment& v) { return read_road_segment(r, v); })) return false;
+    return true;
+}
+
+void write_utility_node(Writer& w, const water::UtilityNode& n) { w.u64(n.id); w.f64(n.x); w.f64(n.z); }
+bool read_utility_node(Reader& r, water::UtilityNode& n) { return r.u64(n.id) && r.f64(n.x) && r.f64(n.z); }
+void write_utility_pipe(Writer& w, const water::UtilityPipe& p) { w.u64(p.id); w.u64(p.from); w.u64(p.to); w.f64(p.capacity); w.boolean(p.bidirectional); }
+bool read_utility_pipe(Reader& r, water::UtilityPipe& p) { return r.u64(p.id) && r.u64(p.from) && r.u64(p.to) && r.f64(p.capacity) && r.boolean(p.bidirectional); }
+void write_water(Writer& w, const water::WaterNetworkPersistentState& s) {
+    write_count(w, s.nodes); for (const auto& v : s.nodes) write_utility_node(w, v); write_count(w, s.pipes); for (const auto& v : s.pipes) write_utility_pipe(w, v);
+    write_count(w, s.sources); for (const auto& v : s.sources) { w.u64(v.id); w.u64(v.node); w.u8(static_cast<std::uint8_t>(v.type)); w.f64(v.capacity); w.f64(v.quality); }
+    write_count(w, s.demands); for (const auto& v : s.demands) { w.u64(v.id); w.u64(v.node); w.u64(v.population); w.f64(v.demand); } w.u64(s.network_generation);
+}
+bool read_water(Reader& r, water::WaterNetworkPersistentState& s) {
+    if (!read_vector(r, s.nodes, 10'000'000ULL, [&r](Reader&, water::UtilityNode& v) { return read_utility_node(r, v); }) || !read_vector(r, s.pipes, 10'000'000ULL, [&r](Reader&, water::UtilityPipe& v) { return read_utility_pipe(r, v); })) return false;
+    if (!read_vector(r, s.sources, 10'000'000ULL, [&r](Reader&, water::WaterSource& v) { std::uint8_t type{}; return r.u64(v.id) && r.u64(v.node) && r.u8(type) && type <= static_cast<std::uint8_t>(water::WaterSourceType::Reservoir) && (v.type = static_cast<water::WaterSourceType>(type), true) && r.f64(v.capacity) && r.f64(v.quality); }) || !read_vector(r, s.demands, 10'000'000ULL, [&r](Reader&, water::WaterDemand& v) { return r.u64(v.id) && r.u64(v.node) && r.u64(v.population) && r.f64(v.demand); }) || !r.u64(s.network_generation)) return false;
+    return true;
+}
+void write_sewage(Writer& w, const water::SewageNetworkPersistentState& s) {
+    write_count(w, s.nodes); for (const auto& v : s.nodes) write_utility_node(w, v); write_count(w, s.pipes); for (const auto& v : s.pipes) write_utility_pipe(w, v);
+    write_count(w, s.treatments); for (const auto& v : s.treatments) { w.u64(v.id); w.u64(v.node); w.f64(v.capacity); }
+    write_count(w, s.generation); for (const auto& v : s.generation) { w.u64(v.id); w.u64(v.node); w.f64(v.generated); } w.u64(s.network_generation);
+}
+bool read_sewage(Reader& r, water::SewageNetworkPersistentState& s) {
+    if (!read_vector(r, s.nodes, 10'000'000ULL, [&r](Reader&, water::UtilityNode& v) { return read_utility_node(r, v); }) || !read_vector(r, s.pipes, 10'000'000ULL, [&r](Reader&, water::UtilityPipe& v) { return read_utility_pipe(r, v); }) || !read_vector(r, s.treatments, 10'000'000ULL, [&r](Reader&, water::SewageTreatment& v) { return r.u64(v.id) && r.u64(v.node) && r.f64(v.capacity); }) || !read_vector(r, s.generation, 10'000'000ULL, [&r](Reader&, water::SewageGeneration& v) { return r.u64(v.id) && r.u64(v.node) && r.f64(v.generated); }) || !r.u64(s.network_generation)) return false;
+    return true;
+}
+
+void write_power(Writer& w, const power::PowerNetworkPersistentState& s) {
+    write_count(w, s.nodes); for (const auto& v : s.nodes) { w.u64(v.id); w.f64(v.x); w.f64(v.z); }
+    write_count(w, s.lines); for (const auto& v : s.lines) { w.u64(v.id); w.u64(v.from); w.u64(v.to); w.f64(v.capacity); w.boolean(v.bidirectional); w.boolean(v.enabled); }
+    write_count(w, s.generators); for (const auto& v : s.generators) { w.u64(v.id); w.u64(v.node); w.u8(static_cast<std::uint8_t>(v.type)); w.f64(v.capacity); w.boolean(v.enabled); }
+    write_count(w, s.demands); for (const auto& v : s.demands) { w.u64(v.id); w.u64(v.node); w.u64(v.population); w.f64(v.residential); w.f64(v.services); w.f64(v.manufacturing); w.f64(v.demand); } w.u64(s.network_generation);
+}
+bool read_power(Reader& r, power::PowerNetworkPersistentState& s) {
+    if (!read_vector(r, s.nodes, 10'000'000ULL, [&r](Reader&, power::PowerNode& v) { return r.u64(v.id) && r.f64(v.x) && r.f64(v.z); }) || !read_vector(r, s.lines, 10'000'000ULL, [&r](Reader&, power::PowerLine& v) { return r.u64(v.id) && r.u64(v.from) && r.u64(v.to) && r.f64(v.capacity) && r.boolean(v.bidirectional) && r.boolean(v.enabled); })) return false;
+    if (!read_vector(r, s.generators, 10'000'000ULL, [&r](Reader&, power::PowerGenerator& v) { std::uint8_t type{}; return r.u64(v.id) && r.u64(v.node) && r.u8(type) && type <= static_cast<std::uint8_t>(power::PowerGeneratorType::Variable) && (v.type = static_cast<power::PowerGeneratorType>(type), true) && r.f64(v.capacity) && r.boolean(v.enabled); }) || !read_vector(r, s.demands, 10'000'000ULL, [&r](Reader&, power::PowerDemand& v) { return r.u64(v.id) && r.u64(v.node) && r.u64(v.population) && r.f64(v.residential) && r.f64(v.services) && r.f64(v.manufacturing) && r.f64(v.demand); }) || !r.u64(s.network_generation)) return false;
+    return true;
+}
+
+void write_water_loop(Writer& w, const water::PopulationUtilityPersistentState& s) {
+    w.f64(s.config.water_per_person); w.f64(s.config.sewage_return_fraction); w.u32(s.config.solve_period_ticks); write_count(w, s.services);
+    for (const auto& v : s.services) { w.i32(v.chunk.x); w.i32(v.chunk.y); w.u64(v.population); w.f64(v.water_demand); w.f64(v.water_delivered); w.f64(v.water_service_ratio); w.u8(static_cast<std::uint8_t>(v.water_category)); w.f64(v.sewage_generated); w.f64(v.sewage_collected); w.f64(v.sewage_treated); w.f64(v.sewage_unhandled); w.f64(v.sewage_service_ratio); }
+    const auto& m = s.metrics; w.f64(m.demand_derivation_ms); w.f64(m.water_solve_ms); w.f64(m.sewage_generation_ms); w.f64(m.sewage_solve_ms); w.f64(m.full_solve_ms); w.u64(m.solve_count); w.u64(m.last_solve_tick); w.u64(m.service_state_age); w.u64(m.max_service_state_age); w.u64(m.demand_generation); w.u64(m.water_solve_generation); w.u64(m.sewage_solve_generation); w.u64(m.state_hash); w.u64(s.last_demand_hash); w.u64(s.last_water_network_generation); w.u64(s.last_sewage_network_generation);
+}
+bool read_water_loop(Reader& r, water::PopulationUtilityPersistentState& s) {
+    if (!r.f64(s.config.water_per_person) || !r.f64(s.config.sewage_return_fraction) || !r.u32(s.config.solve_period_ticks) || !read_vector(r, s.services, 10'000'000ULL, [&r](Reader&, water::ChunkUtilityService& v) { std::uint8_t category{}; return r.i32(v.chunk.x) && r.i32(v.chunk.y) && r.u64(v.population) && r.f64(v.water_demand) && r.f64(v.water_delivered) && r.f64(v.water_service_ratio) && r.u8(category) && category <= static_cast<std::uint8_t>(water::WaterServiceCategory::Served) && (v.water_category = static_cast<water::WaterServiceCategory>(category), true) && r.f64(v.sewage_generated) && r.f64(v.sewage_collected) && r.f64(v.sewage_treated) && r.f64(v.sewage_unhandled) && r.f64(v.sewage_service_ratio); })) return false;
+    auto& m = s.metrics; return r.f64(m.demand_derivation_ms) && r.f64(m.water_solve_ms) && r.f64(m.sewage_generation_ms) && r.f64(m.sewage_solve_ms) && r.f64(m.full_solve_ms) && r.u64(m.solve_count) && r.u64(m.last_solve_tick) && r.u64(m.service_state_age) && r.u64(m.max_service_state_age) && r.u64(m.demand_generation) && r.u64(m.water_solve_generation) && r.u64(m.sewage_solve_generation) && r.u64(m.state_hash) && r.u64(s.last_demand_hash) && r.u64(s.last_water_network_generation) && r.u64(s.last_sewage_network_generation);
+}
+void write_power_loop(Writer& w, const power::PopulationPowerPersistentState& s) {
+    w.f64(s.config.residential_per_person); w.f64(s.config.services_per_employment); w.f64(s.config.manufacturing_per_employment); w.u32(s.config.solve_period_ticks); write_count(w, s.services);
+    for (const auto& v : s.services) { w.i32(v.chunk.x); w.i32(v.chunk.y); w.u64(v.population); w.f64(v.residential_demand); w.f64(v.services_demand); w.f64(v.manufacturing_demand); w.f64(v.demand); w.f64(v.delivered); w.f64(v.unserved); w.f64(v.service_ratio); w.u64(v.island_id); w.u8(static_cast<std::uint8_t>(v.category)); }
+    const auto& m = s.metrics; w.f64(m.demand_derivation_ms); w.f64(m.power_solve_ms); w.f64(m.full_solve_ms); w.u64(m.solve_count); w.u64(m.last_solve_tick); w.u64(m.service_state_age); w.u64(m.max_service_state_age); w.u64(m.demand_generation); w.u64(m.power_solve_generation); w.u64(m.state_hash); w.u64(s.last_demand_hash); w.u64(s.last_power_network_generation);
+}
+bool read_power_loop(Reader& r, power::PopulationPowerPersistentState& s) {
+    if (!r.f64(s.config.residential_per_person) || !r.f64(s.config.services_per_employment) || !r.f64(s.config.manufacturing_per_employment) || !r.u32(s.config.solve_period_ticks) || !read_vector(r, s.services, 10'000'000ULL, [&r](Reader&, power::ChunkPowerService& v) { std::uint8_t category{}; return r.i32(v.chunk.x) && r.i32(v.chunk.y) && r.u64(v.population) && r.f64(v.residential_demand) && r.f64(v.services_demand) && r.f64(v.manufacturing_demand) && r.f64(v.demand) && r.f64(v.delivered) && r.f64(v.unserved) && r.f64(v.service_ratio) && r.u64(v.island_id) && r.u8(category) && category <= static_cast<std::uint8_t>(power::PowerServiceCategory::Powered) && (v.category = static_cast<power::PowerServiceCategory>(category), true); })) return false;
+    auto& m = s.metrics; return r.f64(m.demand_derivation_ms) && r.f64(m.power_solve_ms) && r.f64(m.full_solve_ms) && r.u64(m.solve_count) && r.u64(m.last_solve_tick) && r.u64(m.service_state_age) && r.u64(m.max_service_state_age) && r.u64(m.demand_generation) && r.u64(m.power_solve_generation) && r.u64(m.state_hash) && r.u64(s.last_demand_hash) && r.u64(s.last_power_network_generation);
+}
+
+using SectionBytes = std::pair<SaveSectionId, std::vector<std::uint8_t>>;
+
+std::vector<SectionBytes> build_sections(const WorldSaveState& state) {
+    std::vector<SectionBytes> sections;
+    const auto add = [&sections](SaveSectionId id, auto&& function) {
+        Writer writer; function(writer); sections.emplace_back(id, std::move(writer.bytes));
+    };
+    add(SaveSectionId::World, [&state](Writer& w) { write_world(w, state); });
+    add(SaveSectionId::Economy, [&state](Writer& w) { write_economy(w, state.economy); });
+    add(SaveSectionId::Terrain, [&state](Writer& w) { write_terrain(w, state.terrain); });
+    add(SaveSectionId::Roads, [&state](Writer& w) { write_roads(w, state.roads); });
+    add(SaveSectionId::Zoning, [&state](Writer& w) { write_zoning(w, state.zoning); });
+    add(SaveSectionId::HousingLandUse, [&state](Writer& w) { write_housing(w, state.housing); write_land_use(w, state.land_use); });
+    add(SaveSectionId::Migration, [&state](Writer& w) { write_migration(w, state.migration); });
+    add(SaveSectionId::Water, [&state](Writer& w) { write_water(w, state.water); write_water_loop(w, state.water_loop); });
+    add(SaveSectionId::Sewage, [&state](Writer& w) { write_sewage(w, state.sewage); });
+    add(SaveSectionId::Power, [&state](Writer& w) { write_power(w, state.power); write_power_loop(w, state.power_loop); });
+    return sections;
+}
+
+void write_header(Writer& w, std::uint32_t section_count, std::uint64_t file_size, std::uint64_t checksum) {
+    w.u64(SaveMagic); w.u32(SaveFormatVersion); w.u32(SaveEndianMarker); w.u32(40U); w.u32(section_count); w.u64(file_size); w.u64(checksum);
+}
+
+bool decode_sections(const std::vector<std::uint8_t>& bytes, WorldSaveState& state, SaveReport* report, SaveError* error_out) {
+    Reader header_reader(bytes);
+    std::uint64_t magic{}, file_size{}, whole_checksum{}; std::uint32_t version{}, endian{}, header_size{}, section_count{};
+    if (!header_reader.u64(magic) || !header_reader.u32(version) || !header_reader.u32(endian) || !header_reader.u32(header_size) || !header_reader.u32(section_count) || !header_reader.u64(file_size) || !header_reader.u64(whole_checksum)) { error(error_out, SaveErrorCode::Truncated, "save header is truncated"); return false; }
+    if (magic != SaveMagic) { error(error_out, SaveErrorCode::BadMagic, "save magic mismatch"); return false; }
+    if (version != SaveFormatVersion) { error(error_out, SaveErrorCode::UnsupportedVersion, "unsupported save format version"); return false; }
+    if (endian != SaveEndianMarker || header_size != 40U || section_count == 0U || section_count > 64U || file_size != bytes.size()) { error(error_out, SaveErrorCode::InvalidHeader, "invalid save header"); return false; }
+    if (bytes.size() < 40U + static_cast<std::size_t>(section_count) * 32U) { error(error_out, SaveErrorCode::Truncated, "save directory is truncated"); return false; }
+    auto checksum_bytes = bytes; for (std::size_t i = 32; i < 40; ++i) checksum_bytes[i] = 0;
+    if (hash_bytes(checksum_bytes) != whole_checksum) { error(error_out, SaveErrorCode::ChecksumMismatch, "whole-file checksum mismatch"); return false; }
+    struct DirectoryEntry { SaveSectionId id{}; std::uint32_t version = 0; std::uint64_t offset = 0; std::uint64_t size = 0; std::uint64_t checksum = 0; };
+    std::vector<DirectoryEntry> directory; directory.reserve(section_count);
+    std::unordered_set<std::uint32_t> seen;
+    Reader directory_reader(std::span<const std::uint8_t>(bytes).subspan(40));
+    for (std::uint32_t i = 0; i < section_count; ++i) {
+        std::uint32_t id{}, section_version{}; DirectoryEntry entry{};
+        if (!directory_reader.u32(id) || !directory_reader.u32(section_version) || !directory_reader.u64(entry.offset) || !directory_reader.u64(entry.size) || !directory_reader.u64(entry.checksum) || !seen.insert(id).second || entry.offset > bytes.size() || entry.size > bytes.size() - entry.offset) { error(error_out, SaveErrorCode::Bounds, "invalid save section directory"); return false; }
+        entry.id = static_cast<SaveSectionId>(id); entry.version = section_version; directory.push_back(entry);
+        if (report != nullptr) report->sections.push_back({entry.id, entry.version, entry.size});
+    }
+    bool world_seen = false, economy_seen = false, terrain_seen = false, roads_seen = false, zoning_seen = false, land_use_seen = false, migration_seen = false, water_seen = false, sewage_seen = false, power_seen = false;
+    for (const auto& entry : directory) {
+        const auto payload = std::span<const std::uint8_t>(bytes).subspan(static_cast<std::size_t>(entry.offset), static_cast<std::size_t>(entry.size));
+        if (hash_bytes(payload) != entry.checksum) { error(error_out, SaveErrorCode::ChecksumMismatch, "section checksum mismatch"); return false; }
+        Reader reader(payload); bool ok = true;
+        switch (entry.id) {
+        case SaveSectionId::World: world_seen = true; ok = read_world(reader, state); break;
+        case SaveSectionId::Economy: economy_seen = true; ok = read_economy(reader, state.economy); break;
+        case SaveSectionId::Terrain: terrain_seen = true; ok = read_terrain(reader, state.terrain); break;
+        case SaveSectionId::Roads: roads_seen = true; ok = read_roads(reader, state.roads); break;
+        case SaveSectionId::Zoning: zoning_seen = true; ok = read_zoning(reader, state.zoning); break;
+        case SaveSectionId::HousingLandUse: land_use_seen = true; ok = read_housing(reader, state.housing) && read_land_use(reader, state.land_use); break;
+        case SaveSectionId::Migration: migration_seen = true; ok = read_migration(reader, state.migration); break;
+        case SaveSectionId::Water: water_seen = true; ok = read_water(reader, state.water) && read_water_loop(reader, state.water_loop); break;
+        case SaveSectionId::Sewage: sewage_seen = true; ok = read_sewage(reader, state.sewage); break;
+        case SaveSectionId::Power: power_seen = true; ok = read_power(reader, state.power) && read_power_loop(reader, state.power_loop); break;
+        default: ok = true; break;
+        }
+        if (!ok || reader.remaining() != 0U) { error(error_out, SaveErrorCode::InvalidRecord, "invalid save section payload"); return false; }
+    }
+    if (!(world_seen && economy_seen && terrain_seen && roads_seen && zoning_seen && land_use_seen && migration_seen && water_seen && sewage_seen && power_seen)) { error(error_out, SaveErrorCode::MissingSection, "mandatory save section is missing"); return false; }
+    return true;
+}
+
+} // namespace
+
+std::uint64_t authoritative_state_hash(const WorldSaveState& state) noexcept {
+    const auto sections = build_sections(state);
+    std::uint64_t hash = 1469598103934665603ULL;
+    for (const auto& section : sections) { hash ^= static_cast<std::uint32_t>(section.first); hash *= 1099511628211ULL; hash ^= hash_bytes(section.second); hash *= 1099511628211ULL; }
+    return hash;
+}
+
+bool save_world(const std::filesystem::path& path, const WorldSaveState& state, SaveReport* report, SaveError* error_out) {
+    const auto total_start = std::chrono::steady_clock::now();
+    if (report != nullptr) *report = {};
+    const auto sections = build_sections(state);
+    const auto serialization_end = std::chrono::steady_clock::now();
+    const std::uint64_t directory_bytes = static_cast<std::uint64_t>(sections.size()) * 32U;
+    const std::uint64_t header_size = 40U + directory_bytes;
+    std::uint64_t payload_size = 0; for (const auto& section : sections) payload_size += section.second.size();
+    const auto file_size = header_size + payload_size;
+    Writer file_writer; write_header(file_writer, static_cast<std::uint32_t>(sections.size()), file_size, 0);
+    std::uint64_t offset = header_size;
+    for (const auto& section : sections) { file_writer.u32(static_cast<std::uint32_t>(section.first)); file_writer.u32(1U); file_writer.u64(offset); file_writer.u64(section.second.size()); file_writer.u64(hash_bytes(section.second)); offset += section.second.size(); }
+    for (const auto& section : sections) file_writer.bytes_raw(section.second);
+    auto checksum_bytes = file_writer.bytes; const auto checksum = hash_bytes(checksum_bytes); file_writer.bytes.clear(); write_header(file_writer, static_cast<std::uint32_t>(sections.size()), file_size, checksum);
+    offset = header_size;
+    for (const auto& section : sections) { file_writer.u32(static_cast<std::uint32_t>(section.first)); file_writer.u32(1U); file_writer.u64(offset); file_writer.u64(section.second.size()); file_writer.u64(hash_bytes(section.second)); offset += section.second.size(); }
+    for (const auto& section : sections) file_writer.bytes_raw(section.second);
+    const auto temporary = path.string() + ".tmp";
+    const auto write_start = std::chrono::steady_clock::now();
+    { std::ofstream output(temporary, std::ios::binary | std::ios::trunc); if (!output) { error(error_out, SaveErrorCode::Io, "cannot open temporary save file"); return false; } output.write(reinterpret_cast<const char*>(file_writer.bytes.data()), static_cast<std::streamsize>(file_writer.bytes.size())); output.flush(); if (!output) { error(error_out, SaveErrorCode::Io, "cannot write save file"); return false; } }
+    std::error_code filesystem_error; std::filesystem::remove(path, filesystem_error); filesystem_error.clear(); std::filesystem::rename(temporary, path, filesystem_error); if (filesystem_error) { std::filesystem::remove(temporary); error(error_out, SaveErrorCode::Io, "cannot replace save file"); return false; }
+    if (report != nullptr) { report->file_size = file_writer.bytes.size(); report->serialization_ms = std::chrono::duration<double, std::milli>(serialization_end - total_start).count(); report->disk_write_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - write_start).count(); report->checksum = checksum; report->sections.clear(); for (const auto& section : sections) report->sections.push_back({section.first, 1, section.second.size()}); report->authoritative_hash_before = authoritative_state_hash(state); }
+    return true;
+}
+
+bool load_world(const std::filesystem::path& path, WorldSaveState& state, SaveReport* report, SaveError* error_out) {
+    const auto total_start = std::chrono::steady_clock::now();
+    if (report != nullptr) *report = {};
+    const auto read_start = std::chrono::steady_clock::now();
+    std::ifstream input(path, std::ios::binary | std::ios::ate); if (!input) { error(error_out, SaveErrorCode::Io, "cannot open save file"); return false; }
+    const auto end = input.tellg(); if (end < 0 || static_cast<std::uint64_t>(end) > 2ULL * 1024ULL * 1024ULL * 1024ULL) { error(error_out, SaveErrorCode::Bounds, "save file is too large"); return false; }
+    std::vector<std::uint8_t> bytes(static_cast<std::size_t>(end)); input.seekg(0); input.read(reinterpret_cast<char*>(bytes.data()), static_cast<std::streamsize>(bytes.size())); if (!input && !bytes.empty()) { error(error_out, SaveErrorCode::Truncated, "save file read failed"); return false; }
+    const auto read_end = std::chrono::steady_clock::now();
+    WorldSaveState decoded{}; const auto decode_start = read_end; if (!decode_sections(bytes, decoded, report, error_out)) return false; const auto decode_end = std::chrono::steady_clock::now();
+    if (decoded.asset_schema_version != 1U || decoded.projection_version != 1U) { error(error_out, SaveErrorCode::AssetVersionMismatch, "save requires an unsupported asset or projection version"); return false; }
+    state = std::move(decoded);
+    if (report != nullptr) { report->file_size = bytes.size(); report->file_read_ms = std::chrono::duration<double, std::milli>(read_end - read_start).count(); report->decode_ms = std::chrono::duration<double, std::milli>(decode_end - decode_start).count(); report->authoritative_hash_after = authoritative_state_hash(state); report->total_load_ms = std::chrono::duration<double, std::milli>(decode_end - total_start).count(); }
+    return true;
+}
+
+} // namespace metroplex::persistence

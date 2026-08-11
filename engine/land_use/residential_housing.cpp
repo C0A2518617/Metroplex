@@ -227,6 +227,27 @@ void ResidentialHousingSystem::sync_after_migration() noexcept {
     refresh_receiving_capacity();
 }
 
+ResidentialHousingPersistentState ResidentialHousingSystem::capture_persistent_state() const {
+    return {config_, states_, suitability_inputs_, receiving_capacity_people_, last_desired_inbound_, last_housing_blocked_inbound_};
+}
+
+bool ResidentialHousingSystem::restore_persistent_state(const ResidentialHousingPersistentState& state, std::string* error) {
+    const auto fail = [error](const char* message) {
+        if (error != nullptr) *error = message;
+        return false;
+    };
+    const auto count = world_.chunks().size();
+    if (state.states.size() != count || state.suitability_inputs.size() != count || state.receiving_capacity_people.size() != count ||
+        state.last_desired_inbound.size() != count || state.last_housing_blocked_inbound.size() != count) return fail("housing state size mismatch");
+    config_ = state.config;
+    states_ = state.states;
+    suitability_inputs_ = state.suitability_inputs;
+    receiving_capacity_people_ = state.receiving_capacity_people;
+    last_desired_inbound_ = state.last_desired_inbound;
+    last_housing_blocked_inbound_ = state.last_housing_blocked_inbound;
+    return validate_invariants() ? true : fail("restored housing invariant failure");
+}
+
 HousingDebugColor ResidentialHousingSystem::debug_color(std::size_t chunk_index) const noexcept {
     if (chunk_index >= states_.size()) return {};
     const auto& state = states_[chunk_index];

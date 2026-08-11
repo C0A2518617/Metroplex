@@ -57,6 +57,40 @@ TerrainHeightfield::TerrainHeightfield(TerrainConfig config) : config_(config) {
     if (!std::isfinite(page_extent_) || page_extent_ <= 0.0) throw std::invalid_argument("terrain page extent is not representable");
 }
 
+TerrainPersistentState TerrainHeightfield::capture_persistent_state() const {
+    TerrainPersistentState result{};
+    result.config = config_;
+    result.edited_pages.reserve(pages_.size() + stored_pages_.size());
+    for (const auto& [coord, page] : pages_) { (void)coord; if (page.edited) result.edited_pages.push_back(page); }
+    for (const auto& [coord, page] : stored_pages_) { (void)coord; if (page.edited) result.edited_pages.push_back(page); }
+    std::sort(result.edited_pages.begin(), result.edited_pages.end(), [](const auto& left, const auto& right) {
+        return left.coord.z != right.coord.z ? left.coord.z < right.coord.z : left.coord.x < right.coord.x;
+    });
+    return result;
+}
+
+bool TerrainHeightfield::restore_persistent_state(const TerrainPersistentState& state, std::string* error) {
+    const auto fail = [error](const char* message) {
+        if (error != nullptr) *error = message;
+        return false;
+    };
+    if (state.config.resolution < 2U || state.config.resolution > 4097U || !std::isfinite(state.config.sample_spacing) || state.config.sample_spacing <= 0.0 ||
+        !std::isfinite(state.config.amplitude) || !std::isfinite(state.config.frequency) || state.config.frequency < 0.0) return fail("invalid terrain configuration");
+    config_ = state.config;
+    page_extent_ = static_cast<double>(config_.resolution - 1U) * config_.sample_spacing;
+    pages_.clear();
+    stored_pages_.clear();
+    for (const auto& saved : state.edited_pages) {
+        if (!saved.edited || !saved.validate() || saved.resolution != config_.resolution ||
+            std::abs(saved.sample_spacing - config_.sample_spacing) > 1.0e-12) return fail("invalid edited terrain page");
+        auto& page = ensure_resident(saved.coord);
+        page = saved;
+        release(saved.coord);
+    }
+    publish_pages();
+    return true;
+}
+
 float TerrainHeightfield::generated_height(std::int64_t sample_x, std::int64_t sample_z) const noexcept {
     if (config_.fixture == TerrainFixture::Flat) return 0.0f;
     const double x = static_cast<double>(sample_x) * config_.sample_spacing;

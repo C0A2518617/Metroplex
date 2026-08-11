@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <span>
+#include <string>
 #include <unordered_map>
 #include <vector>
 
@@ -42,6 +43,11 @@ struct TerrainPage {
     [[nodiscard]] bool validate() const noexcept;
     [[nodiscard]] std::size_t height_bytes() const noexcept { return heights.capacity() * sizeof(float); }
     [[nodiscard]] std::uint64_t state_hash() const noexcept;
+};
+
+struct TerrainPersistentState {
+    TerrainConfig config{};
+    std::vector<TerrainPage> edited_pages;
 };
 
 struct TerrainHeightSample {
@@ -86,6 +92,8 @@ public:
     [[nodiscard]] const TerrainResidencyMetrics& residency_metrics() const noexcept { return residency_metrics_; }
     [[nodiscard]] std::uint64_t state_hash() const noexcept;
     [[nodiscard]] std::size_t stored_edited_pages() const noexcept { return stored_pages_.size(); }
+    [[nodiscard]] TerrainPersistentState capture_persistent_state() const;
+    bool restore_persistent_state(const TerrainPersistentState& state, std::string* error = nullptr);
 
 private:
     [[nodiscard]] TerrainPage generate_page(TerrainPageCoord coord) const;

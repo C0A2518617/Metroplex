@@ -200,3 +200,8 @@ Frequency and substep checks, 1M / 1,024 / 1,000:
 The first material divergence in the corrected run is the production-target/income path during the transient warm-up; at the 10K steady checkpoint the labor, production, demand, price, and income errors are below the target. Price clamp counts are reported because a bounded price is a safety mechanism, not evidence of fidelity.
 
 Shock runs use the existing supply/demand shock flags and now report peak price, minimum inventory, production response, and peak tick for both LOD and All-Hot. Long-run 25K/50K checkpoints are available by increasing `--ticks`; the economy state remains finite and deterministic for the tested ranges.
+# Persistence boundary
+
+Economy saves sector ledgers, local update phase, infrastructure feedback
+state, service age/generation, and stage totals. Performance timings are
+diagnostic only and are excluded from the authoritative continuation hash.
