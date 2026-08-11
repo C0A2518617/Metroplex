@@ -1531,6 +1531,13 @@ void hydrology_and_water_tests() {
     CHECK(population_loop.update(10'014, true));
     CHECK(population_water.metrics().delivered > 0.0);
     CHECK(population_sewage.metrics().unhandled > 0.0);
+    bool saw_sewage_service_shortage = false;
+    for (const auto& service : population_loop.services()) {
+        if (service.sewage_generated <= 0.0) continue;
+        CHECK(service.sewage_service_ratio >= 0.0 && service.sewage_service_ratio <= 1.0);
+        if (service.sewage_service_ratio < 1.0) saw_sewage_service_shortage = true;
+    }
+    CHECK(saw_sewage_service_shortage);
 }
 }
 
@@ -1620,6 +1627,104 @@ void power_utility_tests() {
     }
 }
 
+void infrastructure_feedback_tests() {
+    using namespace metroplex;
+    using economy::EconomyMode;
+    const world::WorldConfig world_config{4'000, 4, 1234};
+    world::ChunkWorld world(world_config);
+    std::vector<economy::InfrastructureServiceInput> full_services(world.chunks().size());
+    for (std::size_t index = 0; index < full_services.size(); ++index) full_services[index].chunk = world.chunks()[index].coord();
+
+    auto feedback_config = economy::EconomyConfig{};
+    feedback_config.infrastructure_feedback.enabled = true;
+    feedback_config.infrastructure_feedback.minimum_productivity = 0.40;
+    feedback_config.infrastructure_feedback.degradation_rate = 0.25;
+    feedback_config.infrastructure_feedback.recovery_rate = 0.10;
+    economy::AggregateEconomy baseline(world);
+    economy::AggregateEconomy full_service(world, feedback_config);
+    full_service.set_infrastructure_services(full_services, 1, 0);
+    baseline.tick(0, EconomyMode::AllHotReference);
+    full_service.tick(0, EconomyMode::AllHotReference);
+    const auto baseline_totals = baseline.totals();
+    const auto full_totals = full_service.totals();
+    CHECK(std::abs(baseline_totals.household_income - full_totals.household_income) < 1.0e-9);
+    CHECK(baseline.state_hash() == full_service.state_hash());
+    for (std::size_t sector = 0; sector < economy::SectorCount; ++sector) {
+        CHECK(std::abs(baseline_totals.production[sector] - full_totals.production[sector]) < 1.0e-9);
+        CHECK(std::abs(full_totals.infrastructure_modifier[sector] - 1.0) < 1.0e-9);
+        CHECK(full_totals.effective_productivity[sector] > 0.0);
+    }
+
+    auto shocked_services = full_services;
+    for (auto& service : shocked_services) service.power_service_ratio = 0.0;
+    full_service.set_infrastructure_services(shocked_services, 2, 8);
+    full_service.tick(1, EconomyMode::AllHotReference);
+    const auto first_shock = full_service.totals();
+    CHECK(first_shock.infrastructure_condition < 1.0);
+    CHECK(first_shock.infrastructure_modifier[static_cast<std::size_t>(economy::Sector::Manufacturing)] < 1.0);
+    CHECK(first_shock.infrastructure_modifier[static_cast<std::size_t>(economy::Sector::Manufacturing)] >= 0.40);
+    const auto first_modifier = first_shock.infrastructure_modifier[static_cast<std::size_t>(economy::Sector::Manufacturing)];
+    full_service.tick(2, EconomyMode::AllHotReference);
+    const auto second_modifier = full_service.totals().infrastructure_modifier[static_cast<std::size_t>(economy::Sector::Manufacturing)];
+    CHECK(second_modifier <= first_modifier + 1.0e-12);
+    CHECK(second_modifier >= 0.40);
+
+    full_service.set_infrastructure_services(full_services, 3, 0);
+    full_service.tick(3, EconomyMode::AllHotReference);
+    const auto recovering_modifier = full_service.totals().infrastructure_modifier[static_cast<std::size_t>(economy::Sector::Manufacturing)];
+    CHECK(recovering_modifier >= second_modifier - 1.0e-12);
+    CHECK(recovering_modifier <= 1.0 + 1.0e-12);
+
+    auto partial_services = full_services;
+    partial_services[0].power_service_ratio = 0.5;
+    partial_services[0].water_service_ratio = 0.5;
+    partial_services[0].sewage_service_ratio = 0.25;
+    economy::AggregateEconomy partial_service_economy(world, feedback_config);
+    partial_service_economy.set_infrastructure_services(partial_services, 4, 2);
+    partial_service_economy.tick(0, EconomyMode::AllHotReference);
+    const auto partial_chunk = partial_service_economy.chunks()[0];
+    const auto expected_condition = std::min(0.45, 0.35 + 0.65 * 0.25);
+    CHECK(std::abs(partial_chunk.infrastructure_condition - expected_condition) < 1.0e-12);
+    CHECK(partial_chunk.infrastructure_target[static_cast<std::size_t>(economy::Sector::Manufacturing)] <
+        partial_chunk.infrastructure_target[static_cast<std::size_t>(economy::Sector::Food)]);
+    CHECK(partial_chunk.infrastructure_modifier[static_cast<std::size_t>(economy::Sector::Manufacturing)] >= 0.40);
+    CHECK(partial_service_economy.totals().infrastructure_modifier[static_cast<std::size_t>(economy::Sector::Manufacturing)] >
+        partial_chunk.infrastructure_modifier[static_cast<std::size_t>(economy::Sector::Manufacturing)]);
+
+    auto zero_services = full_services;
+    zero_services[0].water_service_ratio = 0.0;
+    zero_services[0].sewage_service_ratio = 0.0;
+    economy::AggregateEconomy zero_service_economy(world, feedback_config);
+    zero_service_economy.set_infrastructure_services(zero_services, 5, 3);
+    zero_service_economy.tick(0, EconomyMode::AllHotReference);
+    const auto zero_chunk = zero_service_economy.chunks()[0];
+    CHECK(std::abs(zero_chunk.infrastructure_condition - 0.35) < 1.0e-12);
+    CHECK(zero_chunk.infrastructure_modifier[static_cast<std::size_t>(economy::Sector::Manufacturing)] >= 0.40);
+    CHECK(zero_service_economy.validate_invariants());
+
+    std::vector<economy::InfrastructureServiceInput> mixed_services = full_services;
+    mixed_services[0].power_service_ratio = 0.5;
+    mixed_services[0].water_service_ratio = 0.5;
+    mixed_services[0].sewage_service_ratio = 0.5;
+    economy::AggregateEconomy deterministic_a(world, feedback_config);
+    economy::AggregateEconomy deterministic_b(world, feedback_config);
+    deterministic_a.set_infrastructure_services(mixed_services, 4, 2);
+    deterministic_b.set_infrastructure_services(mixed_services, 4, 2);
+    for (std::uint64_t tick = 0; tick < 10'000; ++tick) {
+        if (tick == 2'000) {
+            for (auto& service : mixed_services) service.power_service_ratio = 1.0;
+            deterministic_a.set_infrastructure_services(mixed_services, 5, 0);
+            deterministic_b.set_infrastructure_services(mixed_services, 5, 0);
+        }
+        deterministic_a.tick(tick, EconomyMode::Lod);
+        deterministic_b.tick(tick, EconomyMode::Lod);
+        CHECK(deterministic_a.validate_invariants());
+        CHECK(deterministic_b.validate_invariants());
+    }
+    CHECK(deterministic_a.state_hash() == deterministic_b.state_hash());
+    CHECK(deterministic_a.totals().infrastructure_modifier[0] <= 1.0);
+}
+
 int main() {
     math_tests();
     utility_tests();
@@ -1641,6 +1746,7 @@ int main() {
     congestion_assignment_tests();
     hydrology_and_water_tests();
     power_utility_tests();
+    infrastructure_feedback_tests();
     if (failures == 0) std::cout << "metroplex_tests: all checks passed\n";
     else std::cout << "metroplex_tests: " << failures << " failure(s)\n";
     return failures == 0 ? 0 : 1;

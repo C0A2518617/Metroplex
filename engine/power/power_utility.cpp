@@ -350,7 +350,7 @@ void PopulationPowerLoop::solve(std::uint64_t tick, std::uint64_t population_has
     for (std::size_t index = 0; index < services_.size(); ++index) service_index.emplace(chunk_power_node_id(services_[index].chunk), index);
     for (const auto& demand : result.demand_services) {
         const auto found = service_index.find(demand.id); if (found == service_index.end()) continue;
-        auto& service = services_[found->second]; service.delivered = std::clamp(demand.delivered, 0.0, service.demand); service.unserved = std::max(0.0, service.demand - service.delivered); service.service_ratio = service.demand > 0.0 ? service.delivered / service.demand : 1.0; service.island_id = demand.island_id; service.category = demand.category;
+        auto& service = services_[found->second]; service.delivered = std::clamp(demand.delivered, 0.0, service.demand); service.unserved = std::max(0.0, service.demand - service.delivered); service.service_ratio = service.demand > 0.0 ? std::clamp(service.delivered / service.demand, 0.0, 1.0) : 1.0; service.island_id = demand.island_id; service.category = demand.category;
     }
     metrics_.full_solve_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count(); ++metrics_.solve_count; metrics_.last_solve_tick = tick; metrics_.service_state_age = 0; metrics_.demand_generation = population_hash; metrics_.power_solve_generation = power_.network_generation();
     metrics_.state_hash = 0x504F575F53544154ULL;

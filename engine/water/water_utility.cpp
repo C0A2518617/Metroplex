@@ -344,7 +344,7 @@ void PopulationUtilityLoop::solve(std::uint64_t tick, std::uint64_t population_h
         if (found == service_index.end()) continue;
         auto& service = services_[found->second];
         service.water_delivered = std::clamp(demand_service.delivered, 0.0, service.water_demand);
-        service.water_service_ratio = service.water_demand > 0.0 ? service.water_delivered / service.water_demand : 1.0;
+        service.water_service_ratio = service.water_demand > 0.0 ? std::clamp(service.water_delivered / service.water_demand, 0.0, 1.0) : 1.0;
         service.water_category = service.water_service_ratio >= 1.0 - 1.0e-9 ? WaterServiceCategory::Served :
             service.water_service_ratio > 1.0e-9 ? WaterServiceCategory::PartiallyServed : WaterServiceCategory::Unserved;
         service.sewage_generated = service.water_delivered * config_.sewage_return_fraction;
@@ -360,6 +360,8 @@ void PopulationUtilityLoop::solve(std::uint64_t tick, std::uint64_t population_h
         service.sewage_collected = generation.collected;
         service.sewage_treated = generation.collected;
         service.sewage_unhandled = std::max(0.0, service.sewage_generated - service.sewage_collected);
+        service.sewage_service_ratio = service.sewage_generated > 0.0 ?
+            std::clamp(service.sewage_treated / service.sewage_generated, 0.0, 1.0) : 1.0;
     }
     metrics_.full_solve_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
     ++metrics_.solve_count; metrics_.last_solve_tick = tick; metrics_.service_state_age = 0;

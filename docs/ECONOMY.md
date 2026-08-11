@@ -25,6 +25,59 @@ For each locally scheduled chunk:
 
 Warm/Cold updates batch the elapsed local interval for production and demand flows. The public `production` and `demand` fields are per-tick rates; inventory and trade flows are stocks/flows for the batch interval.
 
+## Infrastructure service feedback (experimental)
+
+The aggregate economy can consume the latest per-chunk Power/Water/Sewage
+service snapshot. Utilities publish service state; they do not mutate sector
+state. The feedback prototype is disabled by default in `EconomyConfig` so
+existing economy runs retain their baseline behavior.
+
+For each chunk, the service inputs are clamped to `[0, 1]` and interpreted as:
+
+```text
+power  = delivered power / power demand
+water  = delivered water / water demand
+sewage = treated sewage / generated sewage
+```
+
+Zero demand or zero sewage generation is a full-service result (`1.0`). The
+combined condition is deterministic and monotonic:
+
+```text
+weighted = 0.50 * power + 0.30 * water + 0.20 * sewage
+critical = min(power, water, sewage)
+condition = min(weighted, 0.35 + 0.65 * critical)
+```
+
+The coefficients are experimental diagnostics, not calibrated urban economics.
+Sector sensitivities are Food `0.55`, Manufacturing `0.85`, and Services
+`0.50`. The sector target is:
+
+```text
+target = clamp(1 - sensitivity * (1 - condition), minimum_productivity, 1)
+```
+
+The effective modifier approaches that target with separate degradation and
+recovery rates. Defaults are a `0.40` floor, `0.12` degradation rate, and
+`0.05` recovery rate. Production uses exactly one multiplier:
+
+```text
+effective_productivity = base_productivity * effective_modifier
+production_per_worker   = effective_productivity * sector_output_factor
+```
+
+Employment and population are not directly reduced in this phase. Sector and
+regional diagnostics expose the instantaneous condition, service-weighted
+target, smoothed modifier, and effective productivity. Regional values are
+weighted by sector employment; empty chunks therefore do not dilute an active
+sector's service result.
+
+The economy consumes the previous completed utility snapshot at the start of
+its tick. A utility solve may be stale; input generation and service age are
+carried with the snapshot. The benchmark stages the loop as economy tick,
+utility capacity changes/solve, service aggregation, then input publication
+for the next economy tick. This prevents a same-tick economy/utility loop.
+
 ## Ownership and accounting
 
 | Quantity | Owner | Kind | Rule across LOD |

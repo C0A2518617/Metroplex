@@ -47,22 +47,117 @@ double coordinate_factor(world::ChunkCoord coord) noexcept {
 } // namespace
 
 AggregateEconomy::AggregateEconomy(const world::ChunkWorld& world, EconomyConfig config)
-    : world_(world), config_(config), states_(world.chunks().size()), last_local_tick_(world.chunks().size(), std::numeric_limits<std::uint64_t>::max()) {
+    : world_(world), config_(config), states_(world.chunks().size()), last_local_tick_(world.chunks().size(), std::numeric_limits<std::uint64_t>::max()),
+      infrastructure_services_(world.chunks().size()) {
     config_.warm_period = std::max<std::uint32_t>(1, config_.warm_period);
     config_.cold_period = std::max(config_.warm_period, std::max<std::uint32_t>(1, config_.cold_period));
     config_.warm_substeps = std::max<std::uint32_t>(1, config_.warm_substeps);
     config_.cold_substeps = std::max(config_.warm_substeps, std::max<std::uint32_t>(1, config_.cold_substeps));
+    config_.infrastructure_feedback.minimum_productivity = std::clamp(
+        clamp_finite(config_.infrastructure_feedback.minimum_productivity, 0.01, 1.0, 0.40), 0.01, 1.0);
+    config_.infrastructure_feedback.degradation_rate = std::clamp(
+        clamp_finite(config_.infrastructure_feedback.degradation_rate, 0.0, 1.0, 0.12), 0.0, 1.0);
+    config_.infrastructure_feedback.recovery_rate = std::clamp(
+        clamp_finite(config_.infrastructure_feedback.recovery_rate, 0.0, 1.0, 0.05), 0.0, 1.0);
+    config_.infrastructure_feedback.power_weight = std::max(
+        0.0, clamp_finite(config_.infrastructure_feedback.power_weight, 0.0, 1.0, 0.50));
+    config_.infrastructure_feedback.water_weight = std::max(
+        0.0, clamp_finite(config_.infrastructure_feedback.water_weight, 0.0, 1.0, 0.30));
+    config_.infrastructure_feedback.sewage_weight = std::max(
+        0.0, clamp_finite(config_.infrastructure_feedback.sewage_weight, 0.0, 1.0, 0.20));
+    const auto weight_total = config_.infrastructure_feedback.power_weight +
+        config_.infrastructure_feedback.water_weight + config_.infrastructure_feedback.sewage_weight;
+    if (weight_total <= 0.0) {
+        config_.infrastructure_feedback.power_weight = 0.50;
+        config_.infrastructure_feedback.water_weight = 0.30;
+        config_.infrastructure_feedback.sewage_weight = 0.20;
+    } else {
+        config_.infrastructure_feedback.power_weight /= weight_total;
+        config_.infrastructure_feedback.water_weight /= weight_total;
+        config_.infrastructure_feedback.sewage_weight /= weight_total;
+    }
+    for (auto& sensitivity : config_.infrastructure_feedback.sector_sensitivity) {
+        sensitivity = std::clamp(clamp_finite(sensitivity, 0.0, 1.0, 0.5), 0.0, 1.0);
+    }
 
     for (std::size_t chunk_index = 0; chunk_index < states_.size(); ++chunk_index) {
         const auto& aggregate = world_.chunks()[chunk_index].aggregate();
+        infrastructure_services_[chunk_index].chunk = world_.chunks()[chunk_index].coord();
         const auto factor = coordinate_factor(world_.chunks()[chunk_index].coord());
         for (std::size_t sector_index = 0; sector_index < SectorCount; ++sector_index) {
             auto& sector = states_[chunk_index].sectors[sector_index];
             sector.productivity = clamp_finite(factor * (0.95 + static_cast<double>(sector_index) * 0.025), kMinimumProductivity, kMaximumProductivity, 1.0);
+            sector.effective_productivity = sector.productivity;
             sector.price = 1.0;
             sector.inventory = static_cast<double>(aggregate.households) * kDemandShares[sector_index] * 0.15 * factor;
         }
     }
+}
+
+void AggregateEconomy::set_infrastructure_services(
+    std::span<const InfrastructureServiceInput> services,
+    std::uint64_t generation,
+    std::uint64_t service_age) {
+    const auto default_input = InfrastructureServiceInput{};
+    std::fill(infrastructure_services_.begin(), infrastructure_services_.end(), default_input);
+    if (services.size() == infrastructure_services_.size()) {
+        for (std::size_t index = 0; index < services.size(); ++index) {
+            infrastructure_services_[index] = services[index];
+            infrastructure_services_[index].chunk = world_.chunks()[index].coord();
+        }
+    } else {
+        for (const auto& input : services) {
+            for (std::size_t index = 0; index < world_.chunks().size(); ++index) {
+                if (world_.chunks()[index].coord() != input.chunk) continue;
+                infrastructure_services_[index] = input;
+                break;
+            }
+        }
+    }
+    for (auto& input : infrastructure_services_) {
+        input.power_service_ratio = std::clamp(clamp_finite(input.power_service_ratio, 0.0, 1.0, 1.0), 0.0, 1.0);
+        input.water_service_ratio = std::clamp(clamp_finite(input.water_service_ratio, 0.0, 1.0, 1.0), 0.0, 1.0);
+        input.sewage_service_ratio = std::clamp(clamp_finite(input.sewage_service_ratio, 0.0, 1.0, 1.0), 0.0, 1.0);
+    }
+    infrastructure_input_generation_ = generation;
+    infrastructure_service_age_ = service_age;
+}
+
+void AggregateEconomy::update_infrastructure_feedback(std::uint64_t tick_value, EconomyTickMetrics& metrics) noexcept {
+    if (last_infrastructure_update_tick_ == tick_value) return;
+    const auto start = std::chrono::steady_clock::now();
+    const auto& feedback = config_.infrastructure_feedback;
+    for (std::size_t chunk_index = 0; chunk_index < states_.size(); ++chunk_index) {
+        auto& chunk = states_[chunk_index];
+        const auto& input = infrastructure_services_[chunk_index];
+        if (!feedback.enabled) {
+            chunk.infrastructure_condition = 1.0;
+            chunk.infrastructure_target.fill(1.0);
+            chunk.infrastructure_modifier.fill(1.0);
+            ++metrics.infrastructure_chunks_processed;
+            continue;
+        }
+        const auto weighted = feedback.power_weight * input.power_service_ratio +
+            feedback.water_weight * input.water_service_ratio + feedback.sewage_weight * input.sewage_service_ratio;
+        const auto critical = std::min({input.power_service_ratio, input.water_service_ratio, input.sewage_service_ratio});
+        const auto condition = std::clamp(std::min(weighted, 0.35 + 0.65 * critical), 0.0, 1.0);
+        chunk.infrastructure_condition = condition;
+        for (std::size_t sector_index = 0; sector_index < SectorCount; ++sector_index) {
+            const auto target = std::clamp(
+                1.0 - feedback.sector_sensitivity[sector_index] * (1.0 - condition),
+                feedback.minimum_productivity, 1.0);
+            const auto previous = std::clamp(chunk.infrastructure_modifier[sector_index], feedback.minimum_productivity, 1.0);
+            const auto rate = target < previous ? feedback.degradation_rate : feedback.recovery_rate;
+            chunk.infrastructure_target[sector_index] = target;
+            chunk.infrastructure_modifier[sector_index] = std::clamp(previous + (target - previous) * rate,
+                feedback.minimum_productivity, 1.0);
+        }
+        ++metrics.infrastructure_chunks_processed;
+    }
+    last_infrastructure_update_tick_ = tick_value;
+    metrics.infrastructure_input_generation = infrastructure_input_generation_;
+    metrics.infrastructure_service_age = infrastructure_service_age_;
+    metrics.infrastructure_feedback_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
 }
 
 bool AggregateEconomy::local_update_due(std::size_t chunk_index, std::uint64_t tick, EconomyMode mode) const noexcept {
@@ -86,6 +181,7 @@ double AggregateEconomy::shock_multiplier(
 EconomyTickMetrics AggregateEconomy::tick(std::uint64_t tick_value, EconomyMode mode, const EconomyShock& shock) {
     EconomyTickMetrics metrics{};
     const auto total_start = std::chrono::steady_clock::now();
+    update_infrastructure_feedback(tick_value, metrics);
     const auto chunk_count = states_.size();
     std::vector<bool> due(chunk_count, false);
     std::vector<std::uint64_t> deltas(chunk_count, 1);
@@ -153,8 +249,11 @@ EconomyTickMetrics AggregateEconomy::tick(std::uint64_t tick_value, EconomyMode 
                     const auto adjustment = 1.0 - std::exp(-0.08 * delta);
                     sector.productivity = clamp_finite(sector.productivity + (target_productivity - sector.productivity) * adjustment, kMinimumProductivity, kMaximumProductivity, 1.0);
                 }
+                sector.effective_productivity = clamp_finite(
+                    sector.productivity * states_[chunk_index].infrastructure_modifier[sector_index],
+                    0.0, kMaximumProductivity, 1.0);
                 const auto supply_multiplier = shock_multiplier(shock, chunk_index, static_cast<Sector>(sector_index), tick_value);
-                const auto production_batch = sector.employment * sector.productivity * kProductivity[sector_index] * delta * supply_multiplier;
+                const auto production_batch = sector.employment * sector.effective_productivity * kProductivity[sector_index] * delta * supply_multiplier;
                 sector.production = clamp_finite(production_batch / std::max(1.0, delta), 0.0, 1.0e15, 0.0);
             }
         }
@@ -343,6 +442,10 @@ void AggregateEconomy::apply_lod_market_signal(EconomyMode mode) noexcept {
 
 EconomyTotals AggregateEconomy::totals() const noexcept {
     EconomyTotals result{};
+    result.infrastructure_condition = 0.0;
+    result.infrastructure_target.fill(0.0);
+    result.infrastructure_modifier.fill(0.0);
+    result.effective_productivity.fill(0.0);
     for (std::size_t chunk_index = 0; chunk_index < states_.size(); ++chunk_index) {
         const auto& aggregate = world_.chunks()[chunk_index].aggregate();
         result.population += aggregate.population;
@@ -363,11 +466,32 @@ EconomyTotals AggregateEconomy::totals() const noexcept {
             result.exports[sector_index] += sector.exports;
             result.cumulative_trade[sector_index] += sector.cumulative_trade_volume;
             result.trade_volume += sector.cumulative_trade_volume;
+            const auto weight = sector.employment;
+            result.infrastructure_condition += chunk.infrastructure_condition * weight;
+            result.infrastructure_target[sector_index] += chunk.infrastructure_target[sector_index] * weight;
+            result.infrastructure_modifier[sector_index] += chunk.infrastructure_modifier[sector_index] * weight;
+            result.effective_productivity[sector_index] += sector.effective_productivity * weight;
         }
     }
     const auto labor = static_cast<double>(result.labor_supply);
     result.unemployment_rate = labor > 0.0 ? std::clamp((labor - result.employment) / labor, 0.0, 1.0) : 0.0;
     for (auto& price : result.price) price /= states_.empty() ? 1.0 : static_cast<double>(states_.size());
+    double condition_weight = 0.0;
+    std::array<double, SectorCount> sector_weights{};
+    for (const auto& chunk : states_) {
+        for (std::size_t sector_index = 0; sector_index < SectorCount; ++sector_index) {
+            const auto weight = chunk.sectors[sector_index].employment;
+            condition_weight += weight;
+            sector_weights[sector_index] += weight;
+        }
+    }
+    result.infrastructure_condition = condition_weight > 0.0 ? result.infrastructure_condition / condition_weight : 1.0;
+    for (std::size_t sector_index = 0; sector_index < SectorCount; ++sector_index) {
+        const auto weight = sector_weights[sector_index];
+        result.infrastructure_target[sector_index] = weight > 0.0 ? result.infrastructure_target[sector_index] / weight : 1.0;
+        result.infrastructure_modifier[sector_index] = weight > 0.0 ? result.infrastructure_modifier[sector_index] / weight : 1.0;
+        result.effective_productivity[sector_index] = weight > 0.0 ? result.effective_productivity[sector_index] / weight : 1.0;
+    }
     return result;
 }
 
@@ -387,6 +511,7 @@ std::uint64_t AggregateEconomy::state_hash() const noexcept {
             hash = mix(hash, double_bits(sector.labor_supply));
             hash = mix(hash, double_bits(sector.employment));
             hash = mix(hash, double_bits(sector.productivity));
+            hash = mix(hash, double_bits(sector.effective_productivity));
             hash = mix(hash, double_bits(sector.production));
             hash = mix(hash, double_bits(sector.inventory));
             hash = mix(hash, double_bits(sector.demand));
@@ -399,6 +524,9 @@ std::uint64_t AggregateEconomy::state_hash() const noexcept {
         }
         hash = mix(hash, double_bits(chunk.household_income));
         hash = mix(hash, double_bits(chunk.household_demand));
+        hash = mix(hash, double_bits(chunk.infrastructure_condition));
+        for (const auto value : chunk.infrastructure_target) hash = mix(hash, double_bits(value));
+        for (const auto value : chunk.infrastructure_modifier) hash = mix(hash, double_bits(value));
         hash = mix(hash, chunk.local_update_count);
         hash = mix(hash, chunk.trade_update_count);
     }
@@ -411,16 +539,26 @@ bool AggregateEconomy::validate_invariants() const noexcept {
         double total_employment = 0.0;
         for (const auto& sector : states_[chunk_index].sectors) {
             if (!std::isfinite(sector.labor_supply) || !std::isfinite(sector.employment) || !std::isfinite(sector.productivity) ||
+                !std::isfinite(sector.effective_productivity) ||
                 !std::isfinite(sector.production) || !std::isfinite(sector.inventory) || !std::isfinite(sector.demand) ||
                 !std::isfinite(sector.price) || !std::isfinite(sector.sales) || !std::isfinite(sector.unmet_demand) ||
                 !std::isfinite(sector.exports) || !std::isfinite(sector.imports)) return false;
             if (sector.labor_supply < 0.0 || sector.employment < 0.0 || sector.employment > sector.labor_supply ||
-                sector.production < 0.0 || sector.inventory < 0.0 || sector.demand < 0.0 || sector.price <= 0.0 ||
+                sector.effective_productivity < 0.0 || sector.production < 0.0 || sector.inventory < 0.0 || sector.demand < 0.0 || sector.price <= 0.0 ||
                 sector.unmet_demand < 0.0 || sector.exports < 0.0 || sector.imports < 0.0) return false;
             total_employment += sector.employment;
         }
-        if (!std::isfinite(states_[chunk_index].household_income) || states_[chunk_index].household_income < 0.0 ||
-            !std::isfinite(states_[chunk_index].household_demand) || states_[chunk_index].household_demand < 0.0 ||
+        const auto& chunk = states_[chunk_index];
+        if (!std::isfinite(chunk.infrastructure_condition) || chunk.infrastructure_condition < 0.0 || chunk.infrastructure_condition > 1.0) return false;
+        for (std::size_t sector_index = 0; sector_index < SectorCount; ++sector_index) {
+            if (!std::isfinite(chunk.infrastructure_target[sector_index]) || !std::isfinite(chunk.infrastructure_modifier[sector_index]) ||
+                chunk.infrastructure_target[sector_index] < config_.infrastructure_feedback.minimum_productivity ||
+                chunk.infrastructure_target[sector_index] > 1.0 ||
+                chunk.infrastructure_modifier[sector_index] < config_.infrastructure_feedback.minimum_productivity ||
+                chunk.infrastructure_modifier[sector_index] > 1.0) return false;
+        }
+        if (!std::isfinite(chunk.household_income) || chunk.household_income < 0.0 ||
+            !std::isfinite(chunk.household_demand) || chunk.household_demand < 0.0 ||
             total_employment > labor + 1.0e-6) return false;
     }
     return true;

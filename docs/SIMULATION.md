@@ -204,3 +204,28 @@ Population migration demonstrated why this distinction matters.
 Future economy, freight, commuting, utilities, and other cross-chunk systems should explicitly define their conservation or accounting invariants before being integrated with Hot/Warm/Cold scheduling.
 
 The current economy experiment follows this rule: local chunk-sector production and demand use Hot/Warm/Cold cadence, while aggregate trade is processed independently and records exports/imports for every sector. See [ECONOMY.md](ECONOMY.md) for the prototype ownership and conservation rules.
+
+## Utility-to-economy staged feedback
+
+The first infrastructure feedback prototype uses an explicit staged boundary:
+
+```text
+population/economy state
+    -> utility demand and latest completed utility solve
+    -> chunk Power/Water/Sewage service ratios
+    -> economy condition and smoothed sector modifiers
+    -> production per employed worker
+```
+
+The economy reads the previous completed service snapshot at the beginning of
+its tick. Utility capacity changes and solves happen after that economy step;
+the newly aggregated service snapshot is published for the next tick. A
+utility period of 1, 8, 32, or 128 therefore changes result age and measured
+response timing, but cannot create repeated same-tick economy/utility updates.
+
+The service result carries a generation and age. Consuming a stale result is
+valid and deterministic. This phase intentionally stops the feedback path at
+production per employed worker: it does not directly change employment,
+population, births, deaths, migration, health, or utility demand. Those slower
+feedbacks require a separate measured model and must be added after outage and
+recovery stability is established.

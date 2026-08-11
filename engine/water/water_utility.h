@@ -164,6 +164,7 @@ struct ChunkUtilityService {
     double sewage_collected = 0.0;
     double sewage_treated = 0.0;
     double sewage_unhandled = 0.0;
+    double sewage_service_ratio = 1.0;
 };
 
 struct PopulationUtilityConfig {

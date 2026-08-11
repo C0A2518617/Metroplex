@@ -19,10 +19,29 @@ enum class Sector : std::uint8_t {
 
 inline constexpr std::size_t SectorCount = 3;
 
+struct InfrastructureServiceInput {
+    world::ChunkCoord chunk{};
+    double power_service_ratio = 1.0;
+    double water_service_ratio = 1.0;
+    double sewage_service_ratio = 1.0;
+};
+
+struct InfrastructureFeedbackConfig {
+    bool enabled = false;
+    double minimum_productivity = 0.40;
+    double degradation_rate = 0.12;
+    double recovery_rate = 0.05;
+    double power_weight = 0.50;
+    double water_weight = 0.30;
+    double sewage_weight = 0.20;
+    std::array<double, SectorCount> sector_sensitivity{0.55, 0.85, 0.50};
+};
+
 struct SectorState {
     double labor_supply = 0.0;
     double employment = 0.0;
     double productivity = 1.0;
+    double effective_productivity = 1.0;
     double production = 0.0;
     double inventory = 0.0;
     double demand = 0.0;
@@ -40,6 +59,9 @@ struct EconomyChunkState {
     std::array<SectorState, SectorCount> sectors{};
     double household_income = 0.0;
     double household_demand = 0.0;
+    double infrastructure_condition = 1.0;
+    std::array<double, SectorCount> infrastructure_target{1.0, 1.0, 1.0};
+    std::array<double, SectorCount> infrastructure_modifier{1.0, 1.0, 1.0};
     std::uint64_t local_update_count = 0;
     std::uint64_t trade_update_count = 0;
 };
@@ -61,6 +83,10 @@ struct EconomyTotals {
     std::array<double, SectorCount> cumulative_trade{};
     double household_income = 0.0;
     double trade_volume = 0.0;
+    double infrastructure_condition = 1.0;
+    std::array<double, SectorCount> infrastructure_target{1.0, 1.0, 1.0};
+    std::array<double, SectorCount> infrastructure_modifier{1.0, 1.0, 1.0};
+    std::array<double, SectorCount> effective_productivity{1.0, 1.0, 1.0};
 };
 
 struct EconomyTickMetrics {
@@ -70,10 +96,14 @@ struct EconomyTickMetrics {
     double market_ms = 0.0;
     double trade_ms = 0.0;
     double reconciliation_ms = 0.0;
+    double infrastructure_feedback_ms = 0.0;
     double total_ms = 0.0;
     std::uint64_t local_chunks_processed = 0;
     std::uint64_t sectors_processed = 0;
     double trade_conservation_error = 0.0;
+    std::uint64_t infrastructure_chunks_processed = 0;
+    std::uint64_t infrastructure_input_generation = 0;
+    std::uint64_t infrastructure_service_age = 0;
     bool stable = true;
 };
 
@@ -88,6 +118,7 @@ struct EconomyConfig {
     bool enable_production_response = true;
     bool enable_macro_price_feedback = false;
     std::uint64_t diagnostic_tick = std::numeric_limits<std::uint64_t>::max();
+    InfrastructureFeedbackConfig infrastructure_feedback{};
 };
 
 enum class EconomyStage : std::uint8_t {
@@ -146,6 +177,14 @@ public:
     [[nodiscard]] std::size_t bytes_per_chunk_sector() const noexcept { return sizeof(SectorState); }
     [[nodiscard]] std::size_t state_bytes() const noexcept { return states_.capacity() * sizeof(EconomyChunkState); }
 
+    void set_infrastructure_services(
+        std::span<const InfrastructureServiceInput> services,
+        std::uint64_t generation = 0,
+        std::uint64_t service_age = 0);
+    [[nodiscard]] std::span<const InfrastructureServiceInput> infrastructure_services() const noexcept { return infrastructure_services_; }
+    [[nodiscard]] std::uint64_t infrastructure_input_generation() const noexcept { return infrastructure_input_generation_; }
+    [[nodiscard]] std::uint64_t infrastructure_service_age() const noexcept { return infrastructure_service_age_; }
+
     EconomyTickMetrics tick(
         std::uint64_t tick,
         EconomyMode mode,
@@ -161,6 +200,7 @@ private:
     EconomyTickMetrics exchange_trade() noexcept;
     void apply_lod_market_signal(EconomyMode mode) noexcept;
     void capture_stage(EconomyStage stage) noexcept;
+    void update_infrastructure_feedback(std::uint64_t tick_value, EconomyTickMetrics& metrics) noexcept;
 
     const world::ChunkWorld& world_;
     EconomyConfig config_{};
@@ -168,6 +208,10 @@ private:
     std::vector<std::uint64_t> last_local_tick_;
     std::array<EconomyTotals, EconomyStageCount> stage_totals_{};
     EconomyClampStats clamp_stats_{};
+    std::vector<InfrastructureServiceInput> infrastructure_services_;
+    std::uint64_t infrastructure_input_generation_ = 0;
+    std::uint64_t infrastructure_service_age_ = 0;
+    std::uint64_t last_infrastructure_update_tick_ = std::numeric_limits<std::uint64_t>::max();
     bool stage_totals_valid_ = false;
 };
 

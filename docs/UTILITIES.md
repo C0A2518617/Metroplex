@@ -131,9 +131,34 @@ refresh interval trigger a solve. `power` and `combined_utility` benchmark
 workloads report dispatch, islands, outages, timing, memory, and deterministic
 state hashes.
 
-The current phase deliberately keeps shortages diagnostic. Power does not yet
-reduce production, employment, income, health, or population; that feedback
-belongs after the aggregate utility correctness and outage tests are stable.
+The utility modules themselves keep shortages diagnostic and never mutate
+production, employment, income, health, or population. The optional aggregate
+economy consumer described below applies a bounded production-per-worker
+modifier; it is a separate experimental coupling layer.
+
+## Economy service publication (experimental)
+
+The utility loops publish compact chunk service ratios for the aggregate
+economy. They do not own or mutate economic state:
+
+```text
+Power  : delivered / demand
+Water  : delivered / demand
+Sewage : treated / generated
+```
+
+Each ratio is clamped to `[0, 1]`. A chunk with zero demand receives `1.0` for
+that service, and a chunk with zero sewage generation receives `1.0` sewage
+service. This avoids creating an artificial penalty for an unused utility.
+Treatment shortage is therefore independent from water delivery: water can be
+fully delivered while sewage service is below `1.0`.
+
+`PopulationPowerLoop` and `PopulationUtilityLoop` expose their latest service
+state and service age. The economy consumes the latest completed result, so a
+solve cadence such as eight ticks intentionally produces stale-but-valid input
+between solves. Service generation/age is diagnostic metadata and does not
+create a second demand authority. This phase does not feed reduced economic
+production back into utility demand directly.
 
 No pressure hydraulics, pumps, final utility UI, dynamic flooding, health
 feedback, or savegame schema is implemented in this phase.
