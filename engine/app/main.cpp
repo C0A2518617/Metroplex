@@ -10,6 +10,7 @@
 #include "engine/terrain/terrain_edit.h"
 #include "engine/terrain/road_construction.h"
 #include "engine/terrain/hydrology.h"
+#include "engine/power/power_utility.h"
 #include "engine/water/water_utility.h"
 
 #include <Windows.h>
@@ -106,14 +107,17 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         terrain::HydrologySystem hydrology;
         water::WaterNetwork water_network;
         water::SewageNetwork sewage_network;
+        power::PowerNetwork power_network;
         world::ChunkWorld utility_world({1'000, 4, 0xC175EED});
         for (const auto& chunk : utility_world.chunks()) {
             const auto node = water::chunk_utility_node_id(chunk.coord());
             water_network.add_node({node, static_cast<double>(chunk.coord().x), static_cast<double>(chunk.coord().y)});
             sewage_network.add_node({node, static_cast<double>(chunk.coord().x), static_cast<double>(chunk.coord().y)});
+            power_network.add_node({node, static_cast<double>(chunk.coord().x), static_cast<double>(chunk.coord().y)});
         }
         water::PopulationUtilityLoop utility_loop(utility_world, water_network, sewage_network,
             {.water_per_person = 1.0, .sewage_return_fraction = 0.8, .solve_period_ticks = 8});
+        power::PopulationPowerLoop power_loop(utility_world, power_network);
         std::uint64_t utility_tick = 0U;
         struct UtilityPlacement { std::uint64_t id; double x; double z; };
         std::vector<UtilityPlacement> utility_placements;
@@ -121,10 +125,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         std::uint64_t next_utility_record_id = 1U;
         std::uint64_t next_utility_pipe_id = 1U;
         std::uint64_t pending_utility_node = 0U;
-        enum class UtilityMode : std::uint8_t { Road, Water, Sewage };
+        enum class UtilityMode : std::uint8_t { Road, Water, Sewage, Power };
         UtilityMode utility_mode = UtilityMode::Road;
         const auto log_utility_service = [&] {
             (void)utility_loop.update(utility_tick, true);
+            (void)power_loop.update(utility_tick, true);
             if (utility_mode == UtilityMode::Water) {
                 const auto& metrics = water_network.metrics();
                 core::log_format(core::LogLevel::Info, "Water utility: population {}, chunks {}, demand {:.1f}, supply {:.1f}, delivered {:.1f}, unmet {:.1f}, served population {}, solve {:.3f} ms",
@@ -134,6 +139,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 const auto& metrics = sewage_network.metrics();
                 core::log_format(core::LogLevel::Info, "Sewage utility: generated {:.1f}, collected {:.1f}, treated {:.1f}, unhandled {:.1f}, chunks {}, solve {:.3f} ms",
                     metrics.generated, metrics.collected, metrics.treated, metrics.unhandled, utility_loop.services().size(), metrics.solve_ms);
+            } else if (utility_mode == UtilityMode::Power) {
+                const auto& metrics = power_network.metrics();
+                core::log_format(core::LogLevel::Info, "Power utility: population {}, chunks {}, demand {:.1f}, generation {:.1f}, delivered {:.1f}, unserved {:.1f}, islands {}, served population {}, solve {:.3f} ms",
+                    utility_world.total_population(), power_loop.services().size(), metrics.total_demand, metrics.available_generation,
+                    metrics.delivered, metrics.unserved, metrics.islands.size(), metrics.served_population, metrics.solve_ms);
             }
         };
         road_cache.mark_all_dirty(road_source);
@@ -158,6 +168,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             utility_placements.push_back({id, x, z});
             water_network.add_node({id, x, z});
             sewage_network.add_node({id, x, z});
+            power_network.add_node({id, x, z});
             return id;
         };
         terrain_heightfield.update_residency(camera.center_x, camera.center_y, 2U);
@@ -221,7 +232,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         road_cache.rebuild_geometry(road_source);
         if (road_benchmark_count == 0U) run_assignment();
         double terrain_brush_radius = 2.0;
-        core::log(core::LogLevel::Info, "Road: click-click place; 1/2/3 profile; O one-way; G grade; C curve; B bridge profile; T tunnel profile; N terrain profile; F select; Delete remove. Terrain: R/L raise/lower; H flatten; J smooth; [/ ] radius. WASD pan; Q/E zoom; right-drag orbit; Z/X yaw. Hydrology debug: --hydrology-debug. Utilities: U water pipe, Y sewage pipe, V source, P demand, K treatment, Esc road mode.");
+        core::log(core::LogLevel::Info, "Road: click-click place; 1/2/3 profile; O one-way; G grade; C curve; B bridge profile; T tunnel profile; N terrain profile; F select; Delete remove. Terrain: R/L raise/lower; H flatten; J smooth; [/ ] radius. WASD pan; Q/E zoom; right-drag orbit; Z/X yaw. Hydrology debug: --hydrology-debug. Utilities: U water line, Y sewage line, M power line, V water source, I power generator, P population, K treatment, Esc road mode.");
 
         std::uint32_t rendered_frames = 0;
         while (window.pump_messages()) {
@@ -249,12 +260,19 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 if (window.consume_key('N')) { road_tool.set_follow_terrain(); preview_upload_required = true; }
                 if (window.consume_key('U')) { utility_mode = UtilityMode::Water; pending_utility_node = 0U; }
                 if (window.consume_key('Y')) { utility_mode = UtilityMode::Sewage; pending_utility_node = 0U; }
+                if (window.consume_key('M')) { utility_mode = UtilityMode::Power; pending_utility_node = 0U; }
                 if (window.consume_key(VK_ESCAPE)) { utility_mode = UtilityMode::Road; pending_utility_node = 0U; }
                 if (window.consume_key('V')) {
                     const auto node = utility_node_at(cursor.x, cursor.y);
                     water_network.add_source({next_utility_record_id++, node, water::WaterSourceType::Reservoir, 250.0, 1.0});
                     core::log_format(core::LogLevel::Info, "Placed debug water source at utility node {}", node);
                     utility_mode = UtilityMode::Water; log_utility_service();
+                }
+                if (window.consume_key('I')) {
+                    const auto node = utility_node_at(cursor.x, cursor.y);
+                    power_network.add_generator({next_utility_record_id++, node, power::PowerGeneratorType::Generic, 250.0, true});
+                    core::log_format(core::LogLevel::Info, "Placed debug power generator at utility node {}", node);
+                    utility_mode = UtilityMode::Power; log_utility_service();
                 }
                 if (window.consume_key('P')) {
                     if (const auto* chunk = utility_chunk_at(cursor.x, cursor.y)) {
@@ -380,10 +398,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         if (pending_utility_node == 0U) pending_utility_node = node;
                         else if (pending_utility_node != node) {
                             const auto pipe = water::UtilityPipe{next_utility_pipe_id++, pending_utility_node, node, 100.0, true};
-                            const bool placed = utility_mode == UtilityMode::Water ? water_network.add_pipe(pipe) : sewage_network.add_pipe(pipe);
+                            const bool placed = utility_mode == UtilityMode::Water ? water_network.add_pipe(pipe) :
+                                utility_mode == UtilityMode::Sewage ? sewage_network.add_pipe(pipe) :
+                                power_network.add_line({pipe.id, pipe.from, pipe.to, pipe.capacity, pipe.bidirectional, true});
                             if (placed) {
-                                core::log_format(core::LogLevel::Info, "Placed {} utility pipe {}: {} -> {}",
-                                    utility_mode == UtilityMode::Water ? "water" : "sewage", pipe.id, pipe.from, pipe.to);
+                                core::log_format(core::LogLevel::Info, "Placed {} utility line {}: {} -> {}",
+                                    utility_mode == UtilityMode::Water ? "water" : utility_mode == UtilityMode::Sewage ? "sewage" : "power", pipe.id, pipe.from, pipe.to);
                                 log_utility_service();
                             }
                             pending_utility_node = 0U;

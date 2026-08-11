@@ -15,6 +15,7 @@
 #include "engine/terrain/road_elevation.h"
 #include "engine/terrain/road_construction.h"
 #include "engine/terrain/hydrology.h"
+#include "engine/power/power_utility.h"
 #include "engine/water/water_utility.h"
 #include "engine/terrain/terrain_edit.h"
 #include "engine/world/chunk_coords.h"
@@ -1533,6 +1534,92 @@ void hydrology_and_water_tests() {
 }
 }
 
+void power_utility_tests() {
+    using namespace metroplex;
+    power::PowerNetwork network;
+    for (std::uint64_t id = 1; id <= 4; ++id) CHECK(network.add_node({id, static_cast<double>(id), 0.0}));
+    CHECK(network.add_line({1, 1, 2, 100.0, true, true}));
+    CHECK(network.add_line({2, 2, 3, 40.0, true, true}));
+    CHECK(network.add_generator({1, 1, power::PowerGeneratorType::Baseload, 100.0, true}));
+    CHECK(network.add_demand({1, 3, 60, 60.0, 0.0, 0.0, 60.0}));
+    CHECK(network.add_demand({2, 4, 50, 50.0, 0.0, 0.0, 50.0}));
+    CHECK(network.validate());
+    const auto line_bottleneck = network.solve();
+    CHECK(std::abs(line_bottleneck.delivered - 40.0) < 1.0e-9);
+    CHECK(std::abs(line_bottleneck.unserved - 70.0) < 1.0e-9);
+    CHECK(line_bottleneck.islands.size() == 2U);
+    CHECK(line_bottleneck.max_line_utilization <= 1.0 + 1.0e-9);
+    CHECK(line_bottleneck.generation_residual < 1.0e-9);
+    CHECK(line_bottleneck.demand_residual < 1.0e-9);
+    const auto first_hash = line_bottleneck.state_hash;
+    CHECK(network.solve().state_hash == first_hash);
+    CHECK(network.add_generator({2, 4, power::PowerGeneratorType::Variable, 50.0, true}));
+    CHECK(network.solve().delivered == 90.0);
+    CHECK(network.set_line_enabled(2, false));
+    const auto split = network.solve();
+    CHECK(split.islands.size() == 3U);
+    CHECK(split.delivered == 50.0);
+    CHECK(network.set_line_enabled(2, true));
+    CHECK(network.set_generator_enabled(1, false));
+    const auto generator_outage = network.solve();
+    CHECK(generator_outage.available_generation == 50.0);
+    CHECK(generator_outage.delivered == 50.0);
+    CHECK(generator_outage.unserved == 60.0);
+    CHECK(network.set_generator_enabled(1, true));
+
+    world::ChunkWorld world({1'000, 4, 0xE1EC7});
+    economy::AggregateEconomy economy(world);
+    CHECK(economy.tick(0, economy::EconomyMode::Lod).stable);
+    power::PowerNetwork population_power;
+    const auto generator_node = 0xE000000000000001ULL;
+    CHECK(population_power.add_node({generator_node, -1.0, -1.0}));
+    CHECK(population_power.add_generator({1, generator_node, power::PowerGeneratorType::Generic, 1'500.0, true}));
+    for (const auto& chunk : world.chunks()) {
+        const auto node = power::chunk_power_node_id(chunk.coord());
+        CHECK(population_power.add_node({node, static_cast<double>(chunk.coord().x), static_cast<double>(chunk.coord().y)}));
+        CHECK(population_power.add_line({node, generator_node, node, 1'500.0, true, true}));
+    }
+    power::PopulationPowerLoop population_loop(world, population_power, &economy,
+        {.residential_per_person = 1.0, .services_per_employment = 0.25, .manufacturing_per_employment = 0.30, .solve_period_ticks = 8});
+    CHECK(population_loop.update(0, true));
+    CHECK(population_power.metrics().total_demand >= 1'000.0);
+    CHECK(population_power.metrics().delivered <= population_power.metrics().total_demand + 1.0e-9);
+    const auto before_demand = population_power.metrics().total_demand;
+    CHECK(!population_loop.update(1));
+    CHECK(population_loop.metrics().service_state_age == 1U);
+    CHECK(world.set_chunk_population({0, 0}, 500));
+    CHECK(population_loop.update(2));
+    CHECK(population_power.metrics().total_demand > before_demand);
+    CHECK(world.set_chunk_population({0, 0}, 0));
+    CHECK(population_loop.update(3));
+    for (const auto& service : population_loop.services()) if (service.chunk == world::ChunkCoord{0, 0}) {
+        CHECK(service.residential_demand == 0.0);
+        CHECK(service.service_ratio >= 0.0 && service.service_ratio <= 1.0);
+    }
+    CHECK(population_power.set_line_enabled(1, false));
+    CHECK(population_loop.update(4));
+    CHECK(population_power.metrics().unserved > 0.0);
+    CHECK(population_power.set_line_enabled(1, true));
+    CHECK(population_loop.update(5));
+    CHECK(population_power.metrics().unserved < population_power.metrics().total_demand);
+    const auto before_memory = population_power.memory_bytes();
+    for (std::uint64_t tick = 6; tick < 10'006; ++tick) {
+        if (tick % 512U == 0U) CHECK(world.set_chunk_population({1, 0}, (tick / 512U) % 2U == 0U ? 300U : 100U));
+        if (tick % 1'024U == 0U) CHECK(population_power.set_generator_enabled(1, false));
+        if (tick % 1'024U == 16U) CHECK(population_power.set_generator_enabled(1, true));
+        (void)population_loop.update(tick);
+    }
+    CHECK(population_loop.metrics().solve_count > 1U);
+    CHECK(population_loop.metrics().max_service_state_age <= 7U);
+    CHECK(population_power.memory_bytes() == before_memory);
+    CHECK(population_power.metrics().generation_residual < 1.0e-9);
+    CHECK(population_power.metrics().demand_residual < 1.0e-9);
+    for (const auto& service : population_loop.services()) {
+        CHECK(std::isfinite(service.demand) && std::isfinite(service.delivered));
+        CHECK(service.delivered >= 0.0 && service.delivered <= service.demand + 1.0e-9);
+    }
+}
+
 int main() {
     math_tests();
     utility_tests();
@@ -1553,6 +1640,7 @@ int main() {
     road_render_and_interactive_edit_tests();
     congestion_assignment_tests();
     hydrology_and_water_tests();
+    power_utility_tests();
     if (failures == 0) std::cout << "metroplex_tests: all checks passed\n";
     else std::cout << "metroplex_tests: " << failures << " failure(s)\n";
     return failures == 0 ? 0 : 1;

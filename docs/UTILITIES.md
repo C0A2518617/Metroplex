@@ -100,5 +100,40 @@ Reported utility memory includes vector capacities, chunk service state, result
 vectors, and an estimate for hash-index storage; it is an implementation
 diagnostic rather than a serialized-format size.
 
+Power debug bindings are `I` for a generic generator and `M` for power-line
+placement. Power service is logged with population, demand, generation,
+delivery, unserved power, island count, and served population. The prototype
+does not yet draw final power lines or generators as world assets.
+
+## Aggregate power
+
+`PowerNetwork` is a separate aggregate network. Population is always the base
+authority for residential demand. When an `AggregateEconomy` is supplied, the
+published services and manufacturing employment values add simple economic
+demand:
+
+```text
+residential = population * 1.0
+services = services employment * 0.25
+manufacturing = manufacturing employment * 0.30
+```
+
+These are abstract power units per utility interval, not MW/MWh. Generators
+dispatch in stable ID order through enabled bidirectional lines. Line capacity
+and connectivity constrain delivery; no AC load flow, voltage, frequency, or
+loss model is present. Islands are identified by the minimum stable node ID,
+and surplus capacity in one island cannot serve another.
+
+Power exposes per-chunk demand, delivered power, unserved power, service ratio,
+category, and island ID. The same dirty/cadence model is used as water/sewage:
+population or economy demand changes, generator/line changes, and the maximum
+refresh interval trigger a solve. `power` and `combined_utility` benchmark
+workloads report dispatch, islands, outages, timing, memory, and deterministic
+state hashes.
+
+The current phase deliberately keeps shortages diagnostic. Power does not yet
+reduce production, employment, income, health, or population; that feedback
+belongs after the aggregate utility correctness and outage tests are stable.
+
 No pressure hydraulics, pumps, final utility UI, dynamic flooding, health
 feedback, or savegame schema is implemented in this phase.

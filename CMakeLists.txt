@@ -51,6 +51,7 @@ set(METROPLEX_ENGINE_SOURCES
     engine/transport/congestion_assignment.cpp
     engine/simulation/simulation_utils.cpp
     engine/simulation/population_lod.cpp
+    engine/power/power_utility.cpp
     engine/water/water_utility.cpp
 )
 

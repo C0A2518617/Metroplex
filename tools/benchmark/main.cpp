@@ -7,6 +7,7 @@
 #include "engine/terrain/road_construction.h"
 #include "engine/terrain/hydrology.h"
 #include "engine/terrain/terrain_edit.h"
+#include "engine/power/power_utility.h"
 #include "engine/water/water_utility.h"
 #include "engine/simulation/population_lod.h"
 #include "engine/transport/mobility_demand.h"
@@ -2683,11 +2684,161 @@ void print_integrated_utility_result(const IntegratedUtilityResult& result, bool
     }
 }
 
+struct PowerBenchmarkResult {
+    std::uint64_t population = 0;
+    std::uint32_t chunks = 0;
+    std::uint32_t ticks = 0;
+    std::uint32_t solve_period = 0;
+    std::uint64_t solve_count = 0;
+    double demand = 0.0;
+    double available_generation = 0.0;
+    double dispatched_generation = 0.0;
+    double delivered = 0.0;
+    double unserved = 0.0;
+    std::uint64_t served_population = 0;
+    std::size_t islands = 0;
+    double max_line_utilization = 0.0;
+    double demand_ms = 0.0;
+    double power_ms = 0.0;
+    double full_solve_ms = 0.0;
+    double amortized_ms_per_tick = 0.0;
+    std::uint64_t max_service_age = 0;
+    std::size_t memory_bytes = 0;
+    double generation_residual = 0.0;
+    double demand_residual = 0.0;
+    double generator_outage_delivered = 0.0;
+    double generator_outage_unserved = 0.0;
+    double line_outage_unserved = 0.0;
+    std::uint64_t state_hash = 0;
+};
+
+PowerBenchmarkResult run_power_benchmark(std::uint64_t population, std::uint32_t chunks,
+    std::uint32_t ticks, std::uint32_t solve_period, std::uint64_t seed) {
+    using namespace metroplex;
+    if (population == 0 || chunks == 0 || ticks == 0 || solve_period == 0) throw std::invalid_argument("power requires positive population, chunks, ticks, and period");
+    world::ChunkWorld world({population, chunks, seed});
+    economy::AggregateEconomy economy(world);
+    (void)economy.tick(0, economy::EconomyMode::Lod);
+    power::PowerNetwork network;
+    constexpr std::uint64_t generator_node = 0xE000000000000001ULL;
+    network.add_node({generator_node, -1.0, -1.0});
+    const auto generation_capacity = static_cast<double>(population) * 0.75;
+    network.add_generator({1, generator_node, power::PowerGeneratorType::Baseload, generation_capacity, true});
+    std::uint64_t first_line_id = 0;
+    for (const auto& chunk : world.chunks()) {
+        const auto node = power::chunk_power_node_id(chunk.coord());
+        network.add_node({node, static_cast<double>(chunk.coord().x), static_cast<double>(chunk.coord().y)});
+        network.add_line({node, generator_node, node, static_cast<double>(population), true, true});
+        if (first_line_id == 0) first_line_id = node;
+    }
+    power::PopulationPowerLoop loop(world, network, &economy,
+        {.residential_per_person = 1.0, .services_per_employment = 0.25, .manufacturing_per_employment = 0.30, .solve_period_ticks = solve_period});
+    PowerBenchmarkResult result{};
+    result.population = population; result.chunks = chunks; result.ticks = ticks; result.solve_period = solve_period;
+    for (std::uint32_t tick = 0; tick < ticks; ++tick) {
+        if (loop.update(tick, tick == 0U)) {
+            ++result.solve_count;
+            result.demand_ms += loop.metrics().demand_derivation_ms;
+            result.power_ms += loop.metrics().power_solve_ms;
+            result.full_solve_ms += loop.metrics().full_solve_ms;
+        }
+        result.max_service_age = std::max(result.max_service_age, loop.metrics().service_state_age);
+    }
+    const auto& metrics = network.metrics();
+    result.demand = metrics.total_demand; result.available_generation = metrics.available_generation;
+    result.dispatched_generation = metrics.dispatched_generation; result.delivered = metrics.delivered; result.unserved = metrics.unserved;
+    result.served_population = metrics.served_population; result.islands = metrics.islands.size(); result.max_line_utilization = metrics.max_line_utilization;
+    result.amortized_ms_per_tick = result.full_solve_ms / static_cast<double>(ticks);
+    result.memory_bytes = network.memory_bytes() + loop.services().size() * sizeof(power::ChunkPowerService);
+    result.generation_residual = metrics.generation_residual; result.demand_residual = metrics.demand_residual;
+    result.state_hash = loop.state_hash() ^ metrics.state_hash;
+    network.set_generator_enabled(1, false); (void)loop.update(ticks, true);
+    result.generator_outage_delivered = network.metrics().delivered; result.generator_outage_unserved = network.metrics().unserved;
+    network.set_generator_enabled(1, true); network.set_generator_capacity(1, static_cast<double>(population) * 2.0); network.set_line_enabled(first_line_id, false); (void)loop.update(ticks + 1U, true);
+    result.line_outage_unserved = network.metrics().unserved;
+    return result;
+}
+
+void print_power_result(const PowerBenchmarkResult& result, bool json) {
+    if (json) {
+        std::cout << std::format("{{\"workload\":\"power\",\"population\":{},\"chunks\":{},\"ticks\":{},\"solve_period\":{},\"solve_count\":{},\"demand\":{:.6f},\"available_generation\":{:.6f},\"dispatched_generation\":{:.6f},\"delivered\":{:.6f},\"unserved\":{:.6f},\"served_population\":{},\"islands\":{},\"max_line_utilization\":{:.6f},\"timing_ms\":{{\"demand\":{:.6f},\"power\":{:.6f},\"full_solve\":{:.6f},\"amortized_per_tick\":{:.6f}}},\"max_service_age\":{},\"memory_bytes\":{},\"conservation\":{{\"generation\":{:.12f},\"demand\":{:.12f}}},\"shocks\":{{\"generator_outage_delivered\":{:.6f},\"generator_outage_unserved\":{:.6f},\"line_outage_unserved\":{:.6f}}},\"state_hash\":\"{:016x}\"}}\n",
+            result.population, result.chunks, result.ticks, result.solve_period, result.solve_count, result.demand, result.available_generation,
+            result.dispatched_generation, result.delivered, result.unserved, result.served_population, result.islands, result.max_line_utilization,
+            result.demand_ms, result.power_ms, result.full_solve_ms, result.amortized_ms_per_tick, result.max_service_age, result.memory_bytes,
+            result.generation_residual, result.demand_residual, result.generator_outage_delivered, result.generator_outage_unserved,
+            result.line_outage_unserved, result.state_hash);
+    } else {
+        std::cout << "workload: power\npopulation/chunks: " << result.population << '/' << result.chunks
+            << "\ndemand/generation/delivered/unserved: " << result.demand << '/' << result.available_generation << '/' << result.delivered << '/' << result.unserved
+            << "\nislands/solves/full ms/amortized ms per tick: " << result.islands << '/' << result.solve_count << '/' << result.full_solve_ms << '/' << result.amortized_ms_per_tick << '\n';
+    }
+}
+
+struct CombinedUtilityResult {
+    std::uint64_t population = 0;
+    std::uint32_t chunks = 0;
+    std::uint32_t ticks = 0;
+    std::uint32_t solve_period = 0;
+    std::uint64_t power_solves = 0;
+    std::uint64_t water_solves = 0;
+    double power_demand = 0.0;
+    double power_delivered = 0.0;
+    double power_unserved = 0.0;
+    double water_delivered = 0.0;
+    double sewage_generated = 0.0;
+    double sewage_treated = 0.0;
+    double sewage_unhandled = 0.0;
+    double full_combined_ms = 0.0;
+    double amortized_ms_per_tick = 0.0;
+    std::size_t memory_bytes = 0;
+    std::uint64_t state_hash = 0;
+};
+
+CombinedUtilityResult run_combined_utility_benchmark(std::uint64_t population, std::uint32_t chunks,
+    std::uint32_t ticks, std::uint32_t solve_period, std::uint64_t seed) {
+    using namespace metroplex;
+    world::ChunkWorld world({population, chunks, seed});
+    economy::AggregateEconomy economy(world);
+    water::WaterNetwork water_network; water::SewageNetwork sewage_network; power::PowerNetwork power_network;
+    constexpr std::uint64_t water_source_node = 0xF000000000000001ULL;
+    constexpr std::uint64_t treatment_node = 0xF000000000000002ULL;
+    constexpr std::uint64_t power_generator_node = 0xE000000000000001ULL;
+    water_network.add_node({water_source_node, -1.0, -1.0}); sewage_network.add_node({treatment_node, 2.0, 2.0}); power_network.add_node({power_generator_node, -1.0, -1.0});
+    water_network.add_source({1, water_source_node, water::WaterSourceType::Reservoir, static_cast<double>(population) * 0.75, 1.0});
+    sewage_network.add_treatment({1, treatment_node, static_cast<double>(population) * 0.60});
+    power_network.add_generator({1, power_generator_node, power::PowerGeneratorType::Baseload, static_cast<double>(population) * 0.75, true});
+    for (const auto& chunk : world.chunks()) {
+        const auto water_node = water::chunk_utility_node_id(chunk.coord()); const auto power_node = power::chunk_power_node_id(chunk.coord());
+        water_network.add_node({water_node, static_cast<double>(chunk.coord().x), static_cast<double>(chunk.coord().y)}); sewage_network.add_node({water_node, static_cast<double>(chunk.coord().x), static_cast<double>(chunk.coord().y)}); power_network.add_node({power_node, static_cast<double>(chunk.coord().x), static_cast<double>(chunk.coord().y)});
+        water_network.add_pipe({water_node, water_source_node, water_node, static_cast<double>(population), true}); sewage_network.add_pipe({water_node, water_node, treatment_node, static_cast<double>(population), true}); power_network.add_line({power_node, power_generator_node, power_node, static_cast<double>(population), true, true});
+    }
+    (void)economy.tick(0, economy::EconomyMode::Lod);
+    water::PopulationUtilityLoop water_loop(world, water_network, sewage_network, {.water_per_person = 1.0, .sewage_return_fraction = 0.8, .solve_period_ticks = solve_period});
+    power::PopulationPowerLoop power_loop(world, power_network, &economy, {.residential_per_person = 1.0, .services_per_employment = 0.25, .manufacturing_per_employment = 0.30, .solve_period_ticks = solve_period});
+    CombinedUtilityResult result{}; result.population = population; result.chunks = chunks; result.ticks = ticks; result.solve_period = solve_period;
+    for (std::uint32_t tick = 0; tick < ticks; ++tick) {
+        (void)economy.tick(tick, economy::EconomyMode::Lod);
+        if (water_loop.update(tick, tick == 0U)) { ++result.water_solves; result.full_combined_ms += water_loop.metrics().full_solve_ms; }
+        if (power_loop.update(tick, tick == 0U)) { ++result.power_solves; result.full_combined_ms += power_loop.metrics().full_solve_ms; }
+    }
+    result.power_demand = power_network.metrics().total_demand; result.power_delivered = power_network.metrics().delivered; result.power_unserved = power_network.metrics().unserved;
+    result.water_delivered = water_network.metrics().delivered; result.sewage_generated = sewage_network.metrics().generated; result.sewage_treated = sewage_network.metrics().treated; result.sewage_unhandled = sewage_network.metrics().unhandled;
+    result.amortized_ms_per_tick = result.full_combined_ms / static_cast<double>(ticks);
+    result.memory_bytes = power_network.memory_bytes() + water_network.memory_bytes() + sewage_network.memory_bytes() + power_loop.services().size() * sizeof(power::ChunkPowerService) + water_loop.services().size() * sizeof(water::ChunkUtilityService);
+    result.state_hash = power_loop.state_hash() ^ water_loop.state_hash() ^ economy.state_hash();
+    return result;
+}
+
+void print_combined_utility_result(const CombinedUtilityResult& result, bool json) {
+    if (json) std::cout << std::format("{{\"workload\":\"combined_utility\",\"population\":{},\"chunks\":{},\"ticks\":{},\"solve_period\":{},\"power_solves\":{},\"water_solves\":{},\"power\":{{\"demand\":{:.6f},\"delivered\":{:.6f},\"unserved\":{:.6f}}},\"water_delivered\":{:.6f},\"sewage\":{{\"generated\":{:.6f},\"treated\":{:.6f},\"unhandled\":{:.6f}}},\"timing_ms\":{{\"full_combined\":{:.6f},\"amortized_per_tick\":{:.6f}}},\"memory_bytes\":{},\"state_hash\":\"{:016x}\"}}\n", result.population, result.chunks, result.ticks, result.solve_period, result.power_solves, result.water_solves, result.power_demand, result.power_delivered, result.power_unserved, result.water_delivered, result.sewage_generated, result.sewage_treated, result.sewage_unhandled, result.full_combined_ms, result.amortized_ms_per_tick, result.memory_bytes, result.state_hash);
+    else std::cout << "workload: combined_utility\npower/water solves: " << result.power_solves << '/' << result.water_solves << "\npower demand/delivered/unserved: " << result.power_demand << '/' << result.power_delivered << '/' << result.power_unserved << "\nfull combined ms/amortized ms per tick: " << result.full_combined_ms << '/' << result.amortized_ms_per_tick << '\n';
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
     if (argc < 3) {
-        std::cout << "Usage: metroplex_benchmark <population|buildings|roads|chunks|economy|mobility|road_network|road_edit|road_mesh|terrain|terrain_edit|structures|hydrology|water|sewage|integrated_utility|network_assignment|congestion_assignment|chunk_lookup|population_fidelity> <count> [--json] [--threads N]\n"
+        std::cout << "Usage: metroplex_benchmark <population|buildings|roads|chunks|economy|mobility|road_network|road_edit|road_mesh|terrain|terrain_edit|structures|hydrology|water|sewage|power|combined_utility|integrated_utility|network_assignment|congestion_assignment|chunk_lookup|population_fidelity> <count> [--json] [--threads N]\n"
                      "       metroplex_benchmark chunks 1024 --population 10000000 [--ticks N] [--hot N] [--warm N]\n"
                      "       metroplex_benchmark economy 10000000 --chunks 4096 --ticks 10000 --warm-period 4 --cold-period 16 [--warm-substeps N --cold-substeps N] [--supply-shock|--demand-shock]\n"
                      "       metroplex_benchmark mobility 10000000 --chunks 4096 --ticks 1000 --refresh-period 8 --top-k 8 [--local-assignment-ratio 0.70] [--employment-shock|--population-shock|--trade-shock]\n"
@@ -2702,6 +2853,8 @@ int main(int argc, char** argv) {
                      "       metroplex_benchmark hydrology 100000 [--json]\n"
                      "       metroplex_benchmark water 100000 [--json]\n"
                      "       metroplex_benchmark sewage 100000 [--json]\n"
+                     "       metroplex_benchmark power 10000000 --chunks 4096 --ticks 128 --utility-period 8 [--json]\n"
+                     "       metroplex_benchmark combined_utility 10000000 --chunks 4096 --ticks 128 --utility-period 8 [--json]\n"
                      "       metroplex_benchmark integrated_utility 10000000 --chunks 4096 --ticks 128 --utility-period 8 [--json]\n"
                      "         [--road-mode-share N --vehicle-occupancy N --freight-road-factor N --transport-interval-ticks N]\n"
                      "       metroplex_benchmark population_fidelity 10000000 --chunks 4096 --ticks 10000 --warm-period 4 --cold-period 16 [--disable-migration|--disable-employment|--disable-income]\n";
@@ -2834,7 +2987,7 @@ int main(int argc, char** argv) {
             else throw std::runtime_error(std::string("unknown option: ") + argv[i]);
         }
         const std::string workload = argv[1];
-        if (workload != "population" && workload != "buildings" && workload != "roads" && workload != "chunks" && workload != "economy" && workload != "mobility" && workload != "road_network" && workload != "road_edit" && workload != "road_mesh" && workload != "terrain" && workload != "terrain_edit" && workload != "structures" && workload != "hydrology" && workload != "water" && workload != "sewage" && workload != "integrated_utility" && workload != "network_assignment" && workload != "congestion_assignment" && workload != "chunk_lookup" && workload != "population_fidelity") throw std::runtime_error("unknown workload");
+        if (workload != "population" && workload != "buildings" && workload != "roads" && workload != "chunks" && workload != "economy" && workload != "mobility" && workload != "road_network" && workload != "road_edit" && workload != "road_mesh" && workload != "terrain" && workload != "terrain_edit" && workload != "structures" && workload != "hydrology" && workload != "water" && workload != "sewage" && workload != "power" && workload != "combined_utility" && workload != "integrated_utility" && workload != "network_assignment" && workload != "congestion_assignment" && workload != "chunk_lookup" && workload != "population_fidelity") throw std::runtime_error("unknown workload");
         if (workload == "chunk_lookup") {
             if (count > std::numeric_limits<std::uint32_t>::max()) throw std::runtime_error("chunk count exceeds uint32 range");
             run_chunk_lookup_benchmark(static_cast<std::uint32_t>(count), json);
@@ -2914,6 +3067,12 @@ int main(int argc, char** argv) {
         } else if (workload == "integrated_utility") {
             const auto integrated_population = population_override ? population : count;
             print_integrated_utility_result(run_integrated_utility_benchmark(integrated_population, fidelity_chunks, ticks, utility_solve_period, seed), json);
+        } else if (workload == "power") {
+            const auto power_population = population_override ? population : count;
+            print_power_result(run_power_benchmark(power_population, fidelity_chunks, ticks, utility_solve_period, seed), json);
+        } else if (workload == "combined_utility") {
+            const auto combined_population = population_override ? population : count;
+            print_combined_utility_result(run_combined_utility_benchmark(combined_population, fidelity_chunks, ticks, utility_solve_period, seed), json);
         } else if (workload == "network_assignment") {
             const auto network_population = population_override ? population : count;
             print_network_assignment_result(run_network_assignment_benchmark(network_population, fidelity_chunks, ticks, seed, threads,

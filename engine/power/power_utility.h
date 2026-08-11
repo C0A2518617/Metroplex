@@ -1,0 +1,189 @@
+#pragma once
+
+#include "engine/economy/aggregate_economy.h"
+#include "engine/world/chunk_world.h"
+
+#include <cstddef>
+#include <cstdint>
+#include <span>
+#include <unordered_set>
+#include <vector>
+
+namespace metroplex::power {
+
+enum class PowerGeneratorType : std::uint8_t { Generic, Baseload, Variable };
+enum class PowerServiceCategory : std::uint8_t { Unpowered, PartiallyServed, Powered };
+
+struct PowerNode {
+    std::uint64_t id = 0;
+    double x = 0.0;
+    double z = 0.0;
+};
+
+struct PowerLine {
+    std::uint64_t id = 0;
+    std::uint64_t from = 0;
+    std::uint64_t to = 0;
+    double capacity = 0.0;
+    bool bidirectional = true;
+    bool enabled = true;
+};
+
+struct PowerGenerator {
+    std::uint64_t id = 0;
+    std::uint64_t node = 0;
+    PowerGeneratorType type = PowerGeneratorType::Generic;
+    double capacity = 0.0;
+    bool enabled = true;
+};
+
+struct PowerDemand {
+    std::uint64_t id = 0;
+    std::uint64_t node = 0;
+    std::uint64_t population = 0;
+    double residential = 0.0;
+    double services = 0.0;
+    double manufacturing = 0.0;
+    double demand = 0.0;
+};
+
+struct PowerDemandService {
+    std::uint64_t id = 0;
+    std::uint64_t population = 0;
+    double residential = 0.0;
+    double services = 0.0;
+    double manufacturing = 0.0;
+    double demand = 0.0;
+    double delivered = 0.0;
+    double unserved = 0.0;
+    double service_ratio = 1.0;
+    std::uint64_t island_id = 0;
+    PowerServiceCategory category = PowerServiceCategory::Powered;
+};
+
+struct PowerIslandMetrics {
+    std::uint64_t id = 0;
+    std::uint64_t node_count = 0;
+    double available_generation = 0.0;
+    double demand = 0.0;
+    double dispatched_generation = 0.0;
+    double delivered = 0.0;
+    double unserved = 0.0;
+};
+
+struct PowerServiceMetrics {
+    double total_demand = 0.0;
+    double available_generation = 0.0;
+    double dispatched_generation = 0.0;
+    double delivered = 0.0;
+    double unserved = 0.0;
+    double unused_generation = 0.0;
+    double max_line_utilization = 0.0;
+    double solve_ms = 0.0;
+    std::size_t memory_bytes = 0;
+    double generation_residual = 0.0;
+    double demand_residual = 0.0;
+    std::uint64_t served_population = 0;
+    std::uint64_t unserved_population = 0;
+    std::vector<PowerDemandService> demand_services;
+    std::vector<PowerIslandMetrics> islands;
+    std::uint64_t state_hash = 0;
+};
+
+class PowerNetwork {
+public:
+    bool add_node(PowerNode node);
+    bool add_line(PowerLine line);
+    bool add_generator(PowerGenerator generator);
+    bool add_demand(PowerDemand demand);
+    void clear_demands() noexcept { demands_.clear(); demand_ids_.clear(); ++network_generation_; }
+
+    [[nodiscard]] std::span<const PowerNode> nodes() const noexcept { return nodes_; }
+    [[nodiscard]] std::span<const PowerLine> lines() const noexcept { return lines_; }
+    [[nodiscard]] std::span<const PowerGenerator> generators() const noexcept { return generators_; }
+    [[nodiscard]] std::span<const PowerDemand> demands() const noexcept { return demands_; }
+    [[nodiscard]] const PowerServiceMetrics& metrics() const noexcept { return metrics_; }
+    [[nodiscard]] bool validate() const noexcept;
+    [[nodiscard]] PowerServiceMetrics solve();
+    [[nodiscard]] std::size_t memory_bytes() const noexcept;
+    [[nodiscard]] std::uint64_t network_generation() const noexcept { return network_generation_; }
+
+    bool set_generator_capacity(std::uint64_t generator_id, double capacity);
+    bool set_generator_enabled(std::uint64_t generator_id, bool enabled);
+    bool set_line_enabled(std::uint64_t line_id, bool enabled);
+
+private:
+    std::vector<PowerNode> nodes_;
+    std::vector<PowerLine> lines_;
+    std::vector<PowerGenerator> generators_;
+    std::vector<PowerDemand> demands_;
+    std::unordered_set<std::uint64_t> node_ids_;
+    std::unordered_set<std::uint64_t> line_ids_;
+    std::unordered_set<std::uint64_t> generator_ids_;
+    std::unordered_set<std::uint64_t> demand_ids_;
+    PowerServiceMetrics metrics_{};
+    std::uint64_t network_generation_ = 1;
+};
+
+[[nodiscard]] std::uint64_t chunk_power_node_id(world::ChunkCoord coord) noexcept;
+
+struct PowerDemandConfig {
+    double residential_per_person = 1.0;
+    double services_per_employment = 0.25;
+    double manufacturing_per_employment = 0.30;
+    std::uint32_t solve_period_ticks = 8;
+};
+
+struct PowerDemandMetrics {
+    double demand_derivation_ms = 0.0;
+    double power_solve_ms = 0.0;
+    double full_solve_ms = 0.0;
+    std::uint64_t solve_count = 0;
+    std::uint64_t last_solve_tick = 0;
+    std::uint64_t service_state_age = 0;
+    std::uint64_t max_service_state_age = 0;
+    std::uint64_t demand_generation = 0;
+    std::uint64_t power_solve_generation = 0;
+    std::uint64_t state_hash = 0;
+};
+
+struct ChunkPowerService {
+    world::ChunkCoord chunk{};
+    std::uint64_t population = 0;
+    double residential_demand = 0.0;
+    double services_demand = 0.0;
+    double manufacturing_demand = 0.0;
+    double demand = 0.0;
+    double delivered = 0.0;
+    double unserved = 0.0;
+    double service_ratio = 1.0;
+    std::uint64_t island_id = 0;
+    PowerServiceCategory category = PowerServiceCategory::Powered;
+};
+
+class PopulationPowerLoop {
+public:
+    PopulationPowerLoop(world::ChunkWorld& world, PowerNetwork& power,
+        const economy::AggregateEconomy* economy = nullptr, PowerDemandConfig config = {});
+
+    [[nodiscard]] bool update(std::uint64_t tick, bool force = false);
+    [[nodiscard]] std::span<const ChunkPowerService> services() const noexcept { return services_; }
+    [[nodiscard]] const PowerDemandMetrics& metrics() const noexcept { return metrics_; }
+    [[nodiscard]] const PowerDemandConfig& config() const noexcept { return config_; }
+    [[nodiscard]] std::uint64_t state_hash() const noexcept { return metrics_.state_hash; }
+
+private:
+    [[nodiscard]] std::uint64_t demand_hash() const noexcept;
+    void solve(std::uint64_t tick, std::uint64_t demand_hash);
+
+    world::ChunkWorld& world_;
+    PowerNetwork& power_;
+    const economy::AggregateEconomy* economy_ = nullptr;
+    PowerDemandConfig config_{};
+    std::vector<ChunkPowerService> services_;
+    PowerDemandMetrics metrics_{};
+    std::uint64_t last_demand_hash_ = 0;
+    std::uint64_t last_power_network_generation_ = 0;
+};
+
+} // namespace metroplex::power
