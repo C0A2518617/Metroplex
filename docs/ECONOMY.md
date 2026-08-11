@@ -78,6 +78,16 @@ carried with the snapshot. The benchmark stages the loop as economy tick,
 utility capacity changes/solve, service aggregation, then input publication
 for the next economy tick. This prevents a same-tick economy/utility loop.
 
+## Delayed migration feedback
+
+The next experimental layer is documented in [MIGRATION.md](MIGRATION.md).
+Economy remains read-only with respect to population: employment, household
+income, and infrastructure condition are published as attractiveness signals.
+The migration system smooths and hysteretically filters those signals, then
+emits bounded sparse internal flows. Only `ChunkWorld` applies the flows, so
+the economy cannot directly remove residents. The default is disabled until a
+scenario explicitly opts into the feedback.
+
 ## Ownership and accounting
 
 | Quantity | Owner | Kind | Rule across LOD |

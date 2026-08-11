@@ -1,6 +1,7 @@
 #include "engine/world/chunk_world.h"
 
 #include <algorithm>
+#include <array>
 #include <limits>
 #include <stdexcept>
 
@@ -96,6 +97,39 @@ PopulationRecord take_aggregate_record(PopulationAggregate& aggregate, std::uint
     if (aggregate.population > 0) --aggregate.population;
     aggregate.households = (aggregate.population + 2ULL) / 3ULL;
     return record;
+}
+
+std::array<std::uint64_t, 3> proportional_counts(
+    std::uint64_t total,
+    std::uint64_t amount,
+    std::array<std::uint64_t, 3> counts) noexcept {
+    std::array<std::uint64_t, 3> result{};
+    if (total == 0 || amount == 0) return result;
+
+    std::uint64_t assigned = 0;
+    std::array<long double, 3> remainders{};
+    for (std::size_t index = 0; index < counts.size(); ++index) {
+        const auto exact = static_cast<long double>(amount) * static_cast<long double>(counts[index]) /
+            static_cast<long double>(total);
+        const auto base = static_cast<std::uint64_t>(exact);
+        result[index] = std::min(base, counts[index]);
+        assigned += result[index];
+        remainders[index] = exact - static_cast<long double>(base);
+    }
+
+    while (assigned < amount) {
+        std::size_t best = counts.size();
+        for (std::size_t index = 0; index < counts.size(); ++index) {
+            if (result[index] >= counts[index]) continue;
+            if (best == counts.size() || remainders[index] > remainders[best] ||
+                (remainders[index] == remainders[best] && index < best)) best = index;
+        }
+        if (best == counts.size()) break;
+        ++result[best];
+        remainders[best] = -1.0L;
+        ++assigned;
+    }
+    return result;
 }
 
 } // namespace
@@ -201,6 +235,71 @@ void Chunk::reconcile_aggregate() noexcept {
     aggregate_.employed = std::min(aggregate_.employed, aggregate_.working_age_population);
     aggregate_.unemployed = aggregate_.working_age_population - aggregate_.employed;
     aggregate_.households = (aggregate_.population + 2ULL) / 3ULL;
+}
+
+void Chunk::migrate_population_to(Chunk& destination, std::uint64_t amount, std::uint64_t seed) {
+    if (amount == 0) return;
+    if (amount > aggregate_.population) throw std::invalid_argument("migration exceeds source population");
+
+    if (!destination.detail_.empty()) {
+        if (amount > static_cast<std::uint64_t>(std::numeric_limits<std::size_t>::max() - destination.detail_.size())) {
+            throw std::overflow_error("migration detail exceeds addressable memory");
+        }
+        destination.detail_.reserve(destination.detail_.size() + static_cast<std::size_t>(amount));
+    }
+
+    if (detail_.empty() && destination.detail_.empty()) {
+        const auto moved_age = proportional_counts(
+            aggregate_.population,
+            amount,
+            {aggregate_.child_population, aggregate_.working_age_population, aggregate_.senior_population});
+        const auto moved_income = proportional_counts(
+            aggregate_.population,
+            amount,
+            {aggregate_.low_income, aggregate_.middle_income, aggregate_.high_income});
+        const auto moved_working = moved_age[1];
+        const auto moved_employed = proportional_counts(
+            aggregate_.working_age_population,
+            moved_working,
+            {aggregate_.employed, aggregate_.unemployed, 0})[0];
+
+        aggregate_.population -= amount;
+        aggregate_.child_population -= moved_age[0];
+        aggregate_.working_age_population -= moved_age[1];
+        aggregate_.senior_population -= moved_age[2];
+        aggregate_.employed -= moved_employed;
+        aggregate_.unemployed -= moved_working - moved_employed;
+        aggregate_.low_income -= moved_income[0];
+        aggregate_.middle_income -= moved_income[1];
+        aggregate_.high_income -= moved_income[2];
+        aggregate_.households = (aggregate_.population + 2ULL) / 3ULL;
+
+        destination.aggregate_.population += amount;
+        destination.aggregate_.child_population += moved_age[0];
+        destination.aggregate_.working_age_population += moved_age[1];
+        destination.aggregate_.senior_population += moved_age[2];
+        destination.aggregate_.employed += moved_employed;
+        destination.aggregate_.unemployed += moved_working - moved_employed;
+        destination.aggregate_.low_income += moved_income[0];
+        destination.aggregate_.middle_income += moved_income[1];
+        destination.aggregate_.high_income += moved_income[2];
+        destination.aggregate_.households = (destination.aggregate_.population + 2ULL) / 3ULL;
+        return;
+    }
+
+    for (std::uint64_t index = 0; index < amount; ++index) {
+        PopulationRecord record{};
+        if (detail_.empty()) {
+            record = take_aggregate_record(aggregate_, seed ^ index);
+        } else {
+            record = detail_.back();
+            detail_.pop_back();
+            remove_record_from_aggregate(record);
+        }
+        record.home_chunk = destination.coord_;
+        if (!destination.detail_.empty()) destination.detail_.push_back(record);
+        destination.add_record_to_aggregate(record);
+    }
 }
 
 void Chunk::update_approximate_aggregate(std::uint64_t tick, std::uint64_t seed, bool enable_employment, bool enable_income) noexcept {
@@ -364,6 +463,53 @@ std::uint64_t ChunkWorld::population_distribution_hash() const noexcept {
             static_cast<std::uint32_t>(chunk.coord_.y) ^ chunk.aggregate_.population);
     }
     return hash;
+}
+
+PopulationMigrationResult ChunkWorld::apply_internal_migration(std::span<const PopulationMigrationFlow> flows) {
+    PopulationMigrationResult result{};
+    result.population_before = total_population();
+    std::vector<std::uint64_t> outgoing(chunks_.size(), 0);
+    for (const auto& flow : flows) {
+        result.requested_population += flow.population;
+        if (flow.origin_index >= chunks_.size() || flow.destination_index >= chunks_.size() ||
+            flow.origin_index == flow.destination_index || flow.population == 0) {
+            return result;
+        }
+        if (outgoing[flow.origin_index] > std::numeric_limits<std::uint64_t>::max() - flow.population) {
+            return result;
+        }
+        outgoing[flow.origin_index] += flow.population;
+    }
+    for (std::size_t index = 0; index < chunks_.size(); ++index) {
+        if (outgoing[index] > chunks_[index].aggregate_.population) return result;
+    }
+
+    std::vector<std::uint64_t> incoming(chunks_.size(), 0);
+    for (const auto& flow : flows) {
+        if (incoming[flow.destination_index] > std::numeric_limits<std::uint64_t>::max() - flow.population) {
+            return result;
+        }
+        incoming[flow.destination_index] += flow.population;
+    }
+    for (std::size_t index = 0; index < chunks_.size(); ++index) {
+        if (incoming[index] == 0 || chunks_[index].detail_.empty()) continue;
+        if (incoming[index] > static_cast<std::uint64_t>(std::numeric_limits<std::size_t>::max() - chunks_[index].detail_.size())) {
+            return result;
+        }
+        chunks_[index].detail_.reserve(chunks_[index].detail_.size() + static_cast<std::size_t>(incoming[index]));
+    }
+
+    for (const auto& flow : flows) {
+        auto& source = chunks_[flow.origin_index];
+        auto& destination = chunks_[flow.destination_index];
+        source.migrate_population_to(destination, flow.population, config_.seed ^ result.applied_population);
+        result.applied_population += flow.population;
+    }
+    result.population_after = total_population();
+    result.valid = result.applied_population == result.requested_population &&
+        result.population_before == result.population_after;
+    event_counts_.migration += result.applied_population;
+    return result;
 }
 
 std::uint64_t ChunkWorld::simulate_reference_tick(std::uint64_t tick, bool enable_migration, bool enable_employment, bool enable_income) {

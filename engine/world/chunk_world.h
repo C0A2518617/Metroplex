@@ -70,6 +70,20 @@ struct PopulationEventCounts {
     std::uint64_t migration = 0;
 };
 
+struct PopulationMigrationFlow {
+    std::uint32_t origin_index = 0;
+    std::uint32_t destination_index = 0;
+    std::uint64_t population = 0;
+};
+
+struct PopulationMigrationResult {
+    bool valid = false;
+    std::uint64_t requested_population = 0;
+    std::uint64_t applied_population = 0;
+    std::uint64_t population_before = 0;
+    std::uint64_t population_after = 0;
+};
+
 class Chunk {
 public:
     Chunk(ChunkCoord coord, ChunkState state, bool resident, PopulationAggregate aggregate)
@@ -97,6 +111,7 @@ private:
     void add_record_to_aggregate(const PopulationRecord& record) noexcept;
     void apply_record_change(const PopulationRecord& before, const PopulationRecord& after) noexcept;
     void reconcile_aggregate() noexcept;
+    void migrate_population_to(Chunk& destination, std::uint64_t amount, std::uint64_t seed);
     void update_approximate_aggregate(
         std::uint64_t tick,
         std::uint64_t seed,
@@ -129,6 +144,8 @@ public:
     [[nodiscard]] bool validate_invariants() const noexcept;
     [[nodiscard]] std::uint64_t state_hash() const noexcept;
     [[nodiscard]] std::uint64_t population_distribution_hash() const noexcept;
+    [[nodiscard]] PopulationMigrationResult apply_internal_migration(
+        std::span<const PopulationMigrationFlow> flows);
     [[nodiscard]] PopulationEventCounts event_counts() const noexcept { return event_counts_; }
     [[nodiscard]] std::uint64_t simulate_reference_tick(
         std::uint64_t tick,

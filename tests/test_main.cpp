@@ -5,6 +5,7 @@
 #include "engine/graphics/terrain_render.h"
 #include "engine/math/vector2.h"
 #include "engine/simulation/population_lod.h"
+#include "engine/simulation/migration_feedback.h"
 #include "engine/simulation/simulation_utils.h"
 #include "engine/transport/mobility_demand.h"
 #include "engine/transport/congestion_assignment.h"
@@ -1725,6 +1726,120 @@ void infrastructure_feedback_tests() {
     CHECK(deterministic_a.totals().infrastructure_modifier[0] <= 1.0);
 }
 
+void migration_feedback_tests() {
+    using namespace metroplex;
+    using simulation::MigrationAttractivenessConfig;
+    using simulation::MigrationAttractivenessSystem;
+
+    for (const auto source_state : {world::ChunkState::Hot, world::ChunkState::Warm, world::ChunkState::Cold}) {
+        for (const auto destination_state : {world::ChunkState::Hot, world::ChunkState::Warm, world::ChunkState::Cold}) {
+            world::ChunkWorld world({900, 9, 0xA162026ULL});
+            CHECK(world.set_state(world.chunks()[0].coord(), source_state));
+            CHECK(world.set_state(world.chunks()[1].coord(), destination_state));
+            const auto before = world.total_population();
+            const world::PopulationMigrationFlow flow{0, 1, 17};
+            const auto result = world.apply_internal_migration(std::span<const world::PopulationMigrationFlow>(&flow, 1));
+            CHECK(result.valid);
+            CHECK(result.requested_population == 17);
+            CHECK(result.applied_population == 17);
+            CHECK(result.population_before == before);
+            CHECK(result.population_after == before);
+            CHECK(world.chunks()[0].aggregate().population + 17 ==
+                world::ChunkWorld({900, 9, 0xA162026ULL}).chunks()[0].aggregate().population);
+            CHECK(world.validate_invariants());
+        }
+    }
+
+    world::ChunkWorld invalid_world({100, 2, 0xBADC0DEULL});
+    const world::PopulationMigrationFlow invalid_flow{0, 1, 101};
+    CHECK(!invalid_world.apply_internal_migration(std::span<const world::PopulationMigrationFlow>(&invalid_flow, 1)).valid);
+    CHECK(invalid_world.total_population() == 100);
+
+    MigrationAttractivenessConfig config{};
+    config.enabled = true;
+    config.update_period = 1;
+    config.global_candidates = 0;
+    config.candidate_radius = 3;
+    config.maximum_destinations = 2;
+    config.employment_weight = 0.0;
+    config.income_weight = 0.0;
+    config.infrastructure_weight = 1.0;
+    config.recovery_rate = 0.50;
+    config.degradation_rate = 0.50;
+    config.hysteresis_threshold = 0.0;
+    config.migration_threshold = 0.05;
+    config.maximum_outbound_fraction = 0.25;
+    config.maximum_inbound_fraction = 0.50;
+    config.working_capacity_fraction = 0.50;
+
+    world::ChunkWorld equal_world({4'000, 4, 0xA77AC7ULL});
+    economy::AggregateEconomy equal_economy(equal_world);
+    equal_economy.tick(0, economy::EconomyMode::AllHotReference);
+    for (auto& chunk : equal_economy.chunks()) chunk.infrastructure_condition = 1.0;
+    MigrationAttractivenessSystem equal_system(equal_world.chunks().size(), config);
+    const auto equal_metrics = equal_system.tick(0, equal_world, equal_economy);
+    CHECK(equal_metrics.updated);
+    CHECK(equal_system.last_flows().empty());
+    CHECK(equal_metrics.population_conserved);
+
+    world::ChunkWorld attractive_world({4'000, 4, 0xA77AC7ULL});
+    economy::AggregateEconomy attractive_economy(attractive_world);
+    attractive_economy.tick(0, economy::EconomyMode::AllHotReference);
+    for (auto& chunk : attractive_economy.chunks()) chunk.infrastructure_condition = 0.0;
+    attractive_economy.chunks()[3].infrastructure_condition = 1.0;
+    MigrationAttractivenessSystem attractive_system(attractive_world.chunks().size(), config);
+    const auto before_population = attractive_world.total_population();
+    const auto attractive_metrics = attractive_system.tick(0, attractive_world, attractive_economy);
+    CHECK(attractive_metrics.updated);
+    CHECK(attractive_metrics.realized_population == attractive_metrics.desired_population);
+    CHECK(attractive_metrics.population_conserved);
+    CHECK(attractive_world.total_population() == before_population);
+    bool moved_to_attractive = false;
+    for (const auto& flow : attractive_system.last_flows()) moved_to_attractive |= flow.destination_index == 3;
+    CHECK(moved_to_attractive);
+    CHECK(attractive_world.chunks()[3].aggregate().population > 1'000);
+    CHECK(attractive_world.validate_invariants());
+
+    MigrationAttractivenessSystem deterministic_system(attractive_world.chunks().size(), config);
+    world::ChunkWorld deterministic_world({4'000, 4, 0xA77AC7ULL});
+    economy::AggregateEconomy deterministic_economy(deterministic_world);
+    deterministic_economy.tick(0, economy::EconomyMode::AllHotReference);
+    for (auto& chunk : deterministic_economy.chunks()) chunk.infrastructure_condition = 0.0;
+    deterministic_economy.chunks()[3].infrastructure_condition = 1.0;
+    const auto deterministic_metrics = deterministic_system.tick(0, deterministic_world, deterministic_economy);
+    CHECK(deterministic_metrics.population_conserved);
+    CHECK(attractive_world.state_hash() == deterministic_world.state_hash());
+    CHECK(attractive_system.state_hash() == deterministic_system.state_hash());
+
+    MigrationAttractivenessConfig delayed_config = config;
+    delayed_config.update_period = 8;
+    MigrationAttractivenessSystem delayed_system(4, delayed_config);
+    world::ChunkWorld delayed_world({4'000, 4, 0xD31A9EDULL});
+    economy::AggregateEconomy delayed_economy(delayed_world);
+    delayed_economy.tick(0, economy::EconomyMode::AllHotReference);
+    for (auto& chunk : delayed_economy.chunks()) chunk.infrastructure_condition = 0.0;
+    delayed_economy.chunks()[3].infrastructure_condition = 1.0;
+    CHECK(delayed_system.tick(1, delayed_world, delayed_economy).updated == false);
+    CHECK(delayed_system.tick(8, delayed_world, delayed_economy).updated);
+    CHECK(delayed_world.validate_invariants());
+
+    for (std::uint32_t count : {1U, 4U, 16U, 64U}) {
+        world::ChunkWorld fuzz_world({10'000, count, 0xF022ULL + count});
+        economy::AggregateEconomy fuzz_economy(fuzz_world);
+        MigrationAttractivenessSystem fuzz_system(fuzz_world.chunks().size(), config);
+        for (std::uint64_t tick = 0; tick < 128; ++tick) {
+            fuzz_economy.tick(tick, economy::EconomyMode::Lod);
+            for (std::size_t index = 0; index < fuzz_economy.chunks().size(); ++index) {
+                fuzz_economy.chunks()[index].infrastructure_condition =
+                    ((tick + index) % 7U == 0U) ? 0.0 : 1.0;
+            }
+            const auto metrics = fuzz_system.tick(tick, fuzz_world, fuzz_economy);
+            CHECK(metrics.population_conserved);
+            CHECK(fuzz_world.validate_invariants());
+        }
+    }
+}
+
 int main() {
     math_tests();
     utility_tests();
@@ -1747,6 +1862,7 @@ int main() {
     hydrology_and_water_tests();
     power_utility_tests();
     infrastructure_feedback_tests();
+    migration_feedback_tests();
     if (failures == 0) std::cout << "metroplex_tests: all checks passed\n";
     else std::cout << "metroplex_tests: " << failures << " failure(s)\n";
     return failures == 0 ? 0 : 1;

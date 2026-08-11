@@ -10,6 +10,7 @@
 #include "engine/power/power_utility.h"
 #include "engine/water/water_utility.h"
 #include "engine/simulation/population_lod.h"
+#include "engine/simulation/migration_feedback.h"
 #include "engine/transport/mobility_demand.h"
 #include "engine/transport/congestion_assignment.h"
 #include "engine/transport/network_assignment.h"
@@ -2865,6 +2866,14 @@ struct FeedbackCaseResult {
     double utility_ms = 0.0;
     double service_aggregation_ms = 0.0;
     double feedback_ms = 0.0;
+    double migration_generation_ms = 0.0;
+    double migration_application_ms = 0.0;
+    std::uint64_t migration_desired_population = 0;
+    std::uint64_t migration_realized_population = 0;
+    std::uint64_t migration_churn = 0;
+    bool migration_conserved = true;
+    std::uint64_t initial_population = 0;
+    std::uint64_t final_population = 0;
     std::uint64_t max_service_age = 0;
     bool stable = true;
     std::uint64_t state_hash = 0;
@@ -2886,6 +2895,7 @@ struct InfrastructureFeedbackBenchmarkResult {
     double utility_ms_per_tick = 0.0;
     double service_aggregation_ms_per_tick = 0.0;
     double combined_ms_per_tick = 0.0;
+    double migration_ms_per_tick = 0.0;
     std::uint64_t state_hash = 0;
 };
 
@@ -2958,6 +2968,13 @@ FeedbackCaseResult run_feedback_case(std::uint64_t population, std::uint32_t chu
     economy_config.infrastructure_feedback.recovery_rate = recovery_rate;
     economy::AggregateEconomy economy(world, economy_config);
 
+    simulation::MigrationAttractivenessConfig migration_config{};
+    migration_config.enabled = true;
+    migration_config.update_period = 32;
+    migration_config.candidate_radius = 4;
+    migration_config.maximum_destinations = 4;
+    simulation::MigrationAttractivenessSystem migration(world.chunks().size(), migration_config);
+
     water::WaterNetwork water_network;
     water::SewageNetwork sewage_network;
     power::PowerNetwork power_network;
@@ -2970,6 +2987,7 @@ FeedbackCaseResult run_feedback_case(std::uint64_t population, std::uint32_t chu
     const auto normal_water = static_cast<double>(population) * 1.20;
     const auto normal_sewage = static_cast<double>(population) * 0.96;
     const auto normal_power = static_cast<double>(population) * 1.20;
+    const auto regional_power_line = power::chunk_power_node_id(world.chunks().front().coord());
     water_network.add_source({1, water_source_node, water::WaterSourceType::Reservoir, normal_water, 1.0});
     sewage_network.add_treatment({1, treatment_node, normal_sewage});
     power_network.add_generator({1, power_generator_node, power::PowerGeneratorType::Baseload, normal_power, true});
@@ -2991,6 +3009,7 @@ FeedbackCaseResult run_feedback_case(std::uint64_t population, std::uint32_t chu
     for (std::size_t index = 0; index < services.size(); ++index) services[index].chunk = world.chunks()[index].coord();
 
     FeedbackCaseResult result{};
+    result.initial_population = world.total_population();
     result.name = shock == InfrastructureShock::Power ? "power" : shock == InfrastructureShock::Water ? "water" :
         shock == InfrastructureShock::Sewage ? "sewage" : shock == InfrastructureShock::Combined ? "combined" : "full";
     const auto outage_start = std::max<std::uint32_t>(1U, ticks / 4U);
@@ -3004,13 +3023,24 @@ FeedbackCaseResult run_feedback_case(std::uint64_t population, std::uint32_t chu
         const auto economy_metrics = economy.tick(tick, economy::EconomyMode::Lod);
         result.economy_ms += economy_metrics.total_ms;
         result.feedback_ms += economy_metrics.infrastructure_feedback_ms;
+        const auto migration_metrics = migration.tick(tick, world, economy);
+        result.migration_generation_ms += migration_metrics.generation_ms;
+        result.migration_application_ms += migration_metrics.application_ms;
+        result.migration_desired_population += migration_metrics.desired_population;
+        result.migration_realized_population += migration_metrics.realized_population;
+        result.migration_churn += migration_metrics.bidirectional_churn;
+        result.migration_conserved = result.migration_conserved && migration_metrics.population_conserved;
         if (tick == outage_start && shock != InfrastructureShock::None) {
-            if (shock == InfrastructureShock::Power || shock == InfrastructureShock::Combined) power_network.set_generator_capacity(1, shock == InfrastructureShock::Combined ? population * 0.45 : population * 0.45);
+            if (shock == InfrastructureShock::Power || shock == InfrastructureShock::Combined) {
+                power_network.set_generator_capacity(1, population * 0.45);
+                power_network.set_line_enabled(regional_power_line, false);
+            }
             if (shock == InfrastructureShock::Water || shock == InfrastructureShock::Combined) water_network.set_source_capacity(1, shock == InfrastructureShock::Combined ? population * 0.45 : population * 0.45);
             if (shock == InfrastructureShock::Sewage || shock == InfrastructureShock::Combined) sewage_network.set_treatment_capacity(1, shock == InfrastructureShock::Combined ? population * 0.25 : population * 0.25);
         }
         if (tick == restore_tick && shock != InfrastructureShock::None) {
             power_network.set_generator_capacity(1, normal_power);
+            power_network.set_line_enabled(regional_power_line, true);
             water_network.set_source_capacity(1, normal_water);
             sewage_network.set_treatment_capacity(1, normal_sewage);
         }
@@ -3022,6 +3052,12 @@ FeedbackCaseResult run_feedback_case(std::uint64_t population, std::uint32_t chu
             services[index].power_service_ratio = power_loop.services()[index].service_ratio;
             services[index].water_service_ratio = water_loop.services()[index].water_service_ratio;
             services[index].sewage_service_ratio = water_loop.services()[index].sewage_service_ratio;
+        }
+        if (shock != InfrastructureShock::None && tick >= outage_start && tick < restore_tick) {
+            auto& regional = services.front();
+            if (shock == InfrastructureShock::Power || shock == InfrastructureShock::Combined) regional.power_service_ratio = std::min(regional.power_service_ratio, 0.10);
+            if (shock == InfrastructureShock::Water || shock == InfrastructureShock::Combined) regional.water_service_ratio = std::min(regional.water_service_ratio, 0.10);
+            if (shock == InfrastructureShock::Sewage || shock == InfrastructureShock::Combined) regional.sewage_service_ratio = std::min(regional.sewage_service_ratio, 0.10);
         }
         result.service_aggregation_ms += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - aggregation_start).count();
         economy.set_infrastructure_services(services, power_loop.metrics().state_hash ^ water_loop.metrics().state_hash,
@@ -3052,10 +3088,12 @@ FeedbackCaseResult run_feedback_case(std::uint64_t population, std::uint32_t chu
             if (result.recovery_99_ticks == std::numeric_limits<std::uint32_t>::max() && production >= target_production * 0.99) result.recovery_99_ticks = tick - restore_tick;
         }
         result.final = point;
-        result.stable = result.stable && economy_metrics.stable && economy.validate_invariants() && world.validate_invariants();
+        result.stable = result.stable && economy_metrics.stable && result.migration_conserved &&
+            economy.validate_invariants() && world.validate_invariants();
     }
     if (!have_restored && shock != InfrastructureShock::None) result.restored = result.final;
     result.state_hash = economy.state_hash() ^ power_loop.state_hash() ^ water_loop.state_hash();
+    result.final_population = world.total_population();
     return result;
 }
 
@@ -3081,15 +3119,19 @@ InfrastructureFeedbackBenchmarkResult run_infrastructure_feedback_benchmark(std:
     double utility_ms = full.utility_ms;
     double aggregation_ms = full.service_aggregation_ms;
     double feedback_ms = full.feedback_ms;
+    double migration_ms = full.migration_generation_ms + full.migration_application_ms;
     for (const auto& item : result.cases) {
         economy_ms += item.economy_ms; utility_ms += item.utility_ms; aggregation_ms += item.service_aggregation_ms; feedback_ms += item.feedback_ms;
+        migration_ms += item.migration_generation_ms + item.migration_application_ms;
         result.state_hash ^= item.state_hash;
     }
     result.feedback_ms_per_tick = feedback_ms / static_cast<double>(ticks * 5U);
     result.economy_ms_per_tick = economy_ms / static_cast<double>(ticks * 5U);
     result.utility_ms_per_tick = utility_ms / static_cast<double>(ticks * 5U);
     result.service_aggregation_ms_per_tick = aggregation_ms / static_cast<double>(ticks * 5U);
-    result.combined_ms_per_tick = result.feedback_ms_per_tick + result.economy_ms_per_tick + result.utility_ms_per_tick + result.service_aggregation_ms_per_tick;
+    result.migration_ms_per_tick = migration_ms / static_cast<double>(ticks * 5U);
+    result.combined_ms_per_tick = result.feedback_ms_per_tick + result.economy_ms_per_tick + result.utility_ms_per_tick +
+        result.service_aggregation_ms_per_tick + result.migration_ms_per_tick;
     result.state_hash ^= full.state_hash;
     return result;
 }
@@ -3116,16 +3158,19 @@ void print_infrastructure_feedback_result(const InfrastructureFeedbackBenchmarkR
             std::cout << ",\"trough\":"; print_feedback_point(item.trough, true);
             std::cout << ",\"restored\":"; print_feedback_point(item.restored, true);
             std::cout << ",\"final\":"; print_feedback_point(item.final, true);
-            std::cout << std::format(",\"recovery_95_ticks\":{},\"recovery_99_ticks\":{},\"minimum_modifier\":{:.6f},\"minimum_production\":{:.6f},\"maximum_price\":{:.6f},\"minimum_income\":{:.6f},\"stable\":{},\"state_hash\":\"{:016x}\"}}",
-                item.recovery_95_ticks, item.recovery_99_ticks, item.minimum_modifier, item.minimum_production, item.maximum_price, item.minimum_income, item.stable, item.state_hash);
+            std::cout << std::format(",\"recovery_95_ticks\":{},\"recovery_99_ticks\":{},\"minimum_modifier\":{:.6f},\"minimum_production\":{:.6f},\"maximum_price\":{:.6f},\"minimum_income\":{:.6f},\"population\":{{\"initial\":{},\"final\":{}}},\"migration\":{{\"desired\":{},\"realized\":{},\"churn\":{},\"conserved\":{},\"generation_ms\":{:.6f},\"application_ms\":{:.6f}}},\"stable\":{},\"state_hash\":\"{:016x}\"}}",
+                item.recovery_95_ticks, item.recovery_99_ticks, item.minimum_modifier, item.minimum_production, item.maximum_price, item.minimum_income,
+                item.initial_population, item.final_population, item.migration_desired_population, item.migration_realized_population,
+                item.migration_churn, item.migration_conserved, item.migration_generation_ms, item.migration_application_ms, item.stable, item.state_hash);
         }
-        std::cout << std::format("],\"timing_ms_per_tick\":{{\"economy\":{:.6f},\"utilities\":{:.6f},\"service_aggregation\":{:.6f},\"feedback\":{:.6f},\"combined\":{:.6f}}},\"state_hash\":\"{:016x}\"}}\n",
-            result.economy_ms_per_tick, result.utility_ms_per_tick, result.service_aggregation_ms_per_tick, result.feedback_ms_per_tick, result.combined_ms_per_tick, result.state_hash);
+        std::cout << std::format("],\"timing_ms_per_tick\":{{\"economy\":{:.6f},\"utilities\":{:.6f},\"service_aggregation\":{:.6f},\"feedback\":{:.6f},\"migration\":{:.6f},\"combined\":{:.6f}}},\"state_hash\":\"{:016x}\"}}\n",
+            result.economy_ms_per_tick, result.utility_ms_per_tick, result.service_aggregation_ms_per_tick, result.feedback_ms_per_tick,
+            result.migration_ms_per_tick, result.combined_ms_per_tick, result.state_hash);
     } else {
         std::cout << "workload: infrastructure_feedback\npopulation/chunks/ticks: " << result.population << '/' << result.chunks << '/' << result.ticks
             << "\nbaseline off/on production: " << production_total(result.baseline_off) << '/' << production_total(result.baseline_on_full) << '\n';
-        for (const auto& item : result.cases) std::cout << item.name << " min modifier: " << item.minimum_modifier << " recovery 95/99: " << item.recovery_95_ticks << '/' << item.recovery_99_ticks << '\n';
-        std::cout << "economy/utilities/aggregation/feedback/combined ms per tick: " << result.economy_ms_per_tick << '/' << result.utility_ms_per_tick << '/' << result.service_aggregation_ms_per_tick << '/' << result.feedback_ms_per_tick << '/' << result.combined_ms_per_tick << '\n';
+        for (const auto& item : result.cases) std::cout << item.name << " min modifier: " << item.minimum_modifier << " recovery 95/99: " << item.recovery_95_ticks << '/' << item.recovery_99_ticks << " migration desired/realized: " << item.migration_desired_population << '/' << item.migration_realized_population << '\n';
+        std::cout << "economy/utilities/aggregation/feedback/migration/combined ms per tick: " << result.economy_ms_per_tick << '/' << result.utility_ms_per_tick << '/' << result.service_aggregation_ms_per_tick << '/' << result.feedback_ms_per_tick << '/' << result.migration_ms_per_tick << '/' << result.combined_ms_per_tick << '\n';
     }
 }
 

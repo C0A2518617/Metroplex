@@ -87,6 +87,13 @@ The fidelity command rotates the Hot/Warm region every 64 ticks. State transitio
 
 Migration supports every Hot/Warm/Cold endpoint combination. Periodic reconciliation normalizes aggregate category totals without forcing them to match All-Hot.
 
+The economy-to-population feedback prototype uses a separate migration cadence
+and does not replace the deterministic population migration used by the
+population-fidelity reference/LOD comparison. Its score, candidate generation,
+rate cap, delayed smoothing, and world-owned conservation contract are
+described in [MIGRATION.md](MIGRATION.md). External migration is disabled; an
+internal flow batch must leave `ChunkWorld::total_population()` unchanged.
+
 The reported population error is therefore a measured per-chunk distribution error, not merely a total-population conservation check.
 
 ## Fidelity diagnostics
