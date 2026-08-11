@@ -2,10 +2,13 @@
 
 #include "engine/terrain/terrain_heightfield.h"
 #include "engine/transport/road_geometry.h"
+#include "engine/transport/road_network.h"
 
 #include <cstddef>
 #include <cstdint>
 #include <vector>
+#include <unordered_map>
+#include <unordered_set>
 
 namespace metroplex::terrain {
 
@@ -25,11 +28,41 @@ struct RoadElevationProfile {
     double max_grade = 0.0;
     RoadSlopeClass slope_class = RoadSlopeClass::Acceptable;
     std::size_t terrain_queries = 0;
+    double horizontal_length = 0.0;
+    double spatial_length = 0.0;
 };
 
 [[nodiscard]] RoadElevationProfile build_road_elevation_profile(
     const TerrainHeightfield& terrain,
     const transport::RoadNetworkSource& source,
     const transport::RoadSourceSegment& segment);
+
+struct RoadTerrainRefreshMetrics {
+    std::size_t affected_roads = 0;
+    std::size_t height_samples = 0;
+    std::size_t routing_cost_updates = 0;
+    double dependency_lookup_ms = 0.0;
+    double elevation_refresh_ms = 0.0;
+    double routing_cost_ms = 0.0;
+};
+
+class RoadTerrainDependencyIndex {
+public:
+    void rebuild(const TerrainHeightfield& terrain, const transport::RoadNetworkSource& source);
+    void update_segment(const TerrainHeightfield& terrain, const transport::RoadNetworkSource& source, transport::RoadSegmentId id);
+    void remove_segment(transport::RoadSegmentId id);
+    [[nodiscard]] std::vector<transport::RoadSegmentId> dependent_roads(std::span<const TerrainPageCoord> pages) const;
+    const RoadTerrainRefreshMetrics& refresh(const TerrainHeightfield& terrain, const transport::RoadNetworkSource& source,
+        std::span<const TerrainPageCoord> pages, transport::RoadNetwork* routing = nullptr);
+    [[nodiscard]] const RoadElevationProfile* profile(transport::RoadSegmentId id) const noexcept;
+    [[nodiscard]] bool validate() const noexcept;
+    [[nodiscard]] const RoadTerrainRefreshMetrics& metrics() const noexcept { return metrics_; }
+
+private:
+    void set_profile(transport::RoadSegmentId id, RoadElevationProfile profile);
+    std::unordered_map<transport::RoadSegmentId, RoadElevationProfile> profiles_;
+    std::unordered_map<TerrainPageCoord, std::unordered_set<transport::RoadSegmentId>, TerrainPageCoordHash> reverse_;
+    RoadTerrainRefreshMetrics metrics_{};
+};
 
 } // namespace metroplex::terrain

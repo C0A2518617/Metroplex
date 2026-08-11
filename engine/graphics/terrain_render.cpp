@@ -47,6 +47,9 @@ const TerrainRenderMetrics& TerrainRenderPageCache::synchronize(const terrain::T
             }
         }
         pages_[source->coord] = std::move(page);
+        const auto& created = pages_.at(source->coord);
+        metrics_.gpu_upload_bytes += created.mesh.vertices.size() * sizeof(TerrainRenderVertex) +
+            created.mesh.indices.size() * sizeof(std::uint32_t) + created.visual_values.size();
         ++metrics_.pages_created;
     }
     for (auto iterator = pages_.begin(); iterator != pages_.end();) {

@@ -28,3 +28,5 @@ are future consumers of that flow state. See
 The initial architecture favors contiguous data, batches, chunk boundaries, simulation LOD, and measurement. New abstractions should earn their place through a concrete use case.
 
 Terrain follows the same ownership rule. `TerrainHeightfield` owns sparse height pages and deterministic queries, `TerrainRenderPageCache` derives disposable CPU meshes, and DX12 owns only resident GPU buffers. Terrain page coordinates are not simulation chunk coordinates. Road source topology remains horizontal and stable-ID based; road elevation profiles are derived consumers of terrain rather than terrain or rendering becoming transport authority.
+
+Local terrain edits use a sample-level undo journal. Edited pages remain authoritative in a nonresident backing map when streaming moves away; procedural generation is only initialization. Page versions drive disposable terrain-mesh refresh, and `RoadTerrainDependencyIndex` maps changed terrain pages back to stable road segment IDs. Terrain deformation can update those segments' 3D length and free-flow cost in the existing CSR without changing adjacency or its topology revision.

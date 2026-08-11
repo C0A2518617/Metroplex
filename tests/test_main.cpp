@@ -13,9 +13,13 @@
 #include "engine/transport/road_tool.h"
 #include "engine/transport/road_network.h"
 #include "engine/terrain/road_elevation.h"
+#include "engine/terrain/road_construction.h"
+#include "engine/terrain/terrain_edit.h"
 #include "engine/world/chunk_coords.h"
 #include "engine/world/chunk_world.h"
 
+#include <algorithm>
+#include <array>
 #include <atomic>
 #include <cmath>
 #include <filesystem>
@@ -234,6 +238,9 @@ void terrain_tests() {
     CHECK(slope.complete);
     CHECK(std::abs(slope.max_grade - 0.2) < 1.0e-6);
     CHECK(slope.slope_class == RoadSlopeClass::Extreme);
+    const auto slope_diagnostic = evaluate_road_construction(slope_terrain, slope_source, *slope_source.find_segment(1U));
+    CHECK(slope_diagnostic.classification == RoadConstructionClass::RequiresIntervention);
+    CHECK(slope_diagnostic.minimum_transition_length > slope_diagnostic.horizontal_length / 3.0);
 
     bool rejected = false;
     try { TerrainHeightfield bad({.resolution = 1U}); } catch (const std::invalid_argument&) { rejected = true; }
@@ -246,6 +253,104 @@ void terrain_tests() {
     try { TerrainHeightfield bad({.amplitude = std::numeric_limits<double>::infinity()}); }
     catch (const std::invalid_argument&) { rejected = true; }
     CHECK(rejected);
+}
+
+void terrain_edit_tests() {
+    using namespace metroplex;
+    using namespace terrain;
+    TerrainConfig config{.resolution = 5U, .sample_spacing = 1.0, .fixture = TerrainFixture::Flat};
+    TerrainHeightfield edited(config);
+    edited.update_residency(4.0, 4.0, 2U);
+    graphics::TerrainRenderPageCache terrain_render;
+    terrain_render.synchronize(edited);
+    const auto raise = apply_terrain_brush(edited, {TerrainEditOperation::RaiseLower, 4.0, 4.0, 2.25, 2.0, 0.0, TerrainBrushFalloff::Smooth});
+    CHECK(raise.success);
+    CHECK(raise.changed_pages.size() >= 4U);
+    CHECK(raise.changed_samples > 0U && raise.rollback_bytes > 0U);
+    CHECK(edited.sample_height(4.0, 4.0).height == 2.0);
+    CHECK(validate_terrain_seams(edited));
+    const auto localized_mesh = terrain_render.synchronize(edited);
+    CHECK(localized_mesh.pages_created == raise.changed_pages.size());
+    CHECK(localized_mesh.gpu_upload_bytes == raise.changed_pages.size() * 5U * 5U * sizeof(graphics::TerrainRenderVertex) +
+        raise.changed_pages.size() * 4U * 4U * 6U * sizeof(std::uint32_t) + raise.changed_pages.size() * 5U * 5U);
+
+    const auto flatten = apply_terrain_brush(edited, {TerrainEditOperation::Flatten, 4.0, 4.0, 1.5, 0.5, -2.0, TerrainBrushFalloff::Constant});
+    CHECK(flatten.success);
+    CHECK(std::abs(edited.sample_height(4.0, 4.0).height) < 1.0e-7);
+    const auto smooth = apply_terrain_brush(edited, {TerrainEditOperation::Smooth, 4.0, 4.0, 2.0, 1.0, 0.0, TerrainBrushFalloff::Smooth});
+    CHECK(smooth.success && validate_terrain_seams(edited));
+
+    const auto before_failure = edited.state_hash();
+    const auto failed = apply_terrain_brush(edited, {TerrainEditOperation::Flatten, 4.0, 4.0, 1.0, 1.0, 2'000'000.0, TerrainBrushFalloff::Constant});
+    CHECK(!failed.success);
+    CHECK(edited.state_hash() == before_failure);
+    CHECK(validate_terrain_seams(edited));
+
+    const auto persisted_height = edited.sample_height(4.0, 4.0).height;
+    edited.update_residency(100.0, 100.0, 1U);
+    CHECK(edited.stored_edited_pages() > 0U);
+    edited.update_residency(4.0, 4.0, 2U);
+    CHECK(edited.sample_height(4.0, 4.0).height == persisted_height);
+
+    TerrainHeightfield dependency_terrain(config);
+    dependency_terrain.update_residency(4.0, 2.0, 3U);
+    transport::RoadNetworkSource roads;
+    CHECK(roads.add_node({1U, {0.5, 2.0}, {}})); CHECK(roads.add_node({2U, {3.5, 2.0}, {}}));
+    CHECK(roads.add_node({3U, {8.5, 2.0}, {}})); CHECK(roads.add_node({4U, {11.5, 2.0}, {}}));
+    CHECK(roads.add_segment({1U, 1U, 2U})); CHECK(roads.add_segment({2U, 3U, 4U}));
+    RoadTerrainDependencyIndex dependencies;
+    dependencies.rebuild(dependency_terrain, roads);
+    CHECK(dependencies.validate());
+    const auto road_edit = apply_terrain_brush(dependency_terrain,
+        {TerrainEditOperation::RaiseLower, 2.0, 2.0, 1.25, 3.0, 0.0, TerrainBrushFalloff::Smooth});
+    CHECK(road_edit.success);
+    const auto dependent = dependencies.dependent_roads(road_edit.changed_pages);
+    CHECK(std::find(dependent.begin(), dependent.end(), 1U) != dependent.end());
+    CHECK(std::find(dependent.begin(), dependent.end(), 2U) == dependent.end());
+    auto routing = transport::RoadNetwork::compile(roads);
+    const auto topology_revision = routing.revision();
+    const auto cost_revision = routing.cost_capacity_revision();
+    const auto& refresh = dependencies.refresh(dependency_terrain, roads, road_edit.changed_pages, &routing);
+    CHECK(refresh.affected_roads == 1U);
+    CHECK(refresh.height_samples > 0U && refresh.routing_cost_updates == 1U);
+    CHECK(routing.revision() == topology_revision);
+    CHECK(routing.cost_capacity_revision() == cost_revision + 1U);
+    CHECK(dependencies.validate());
+    graphics::RoadRenderPageCache road_render(4.0);
+    road_render.set_terrain(&dependency_terrain); road_render.mark_all_dirty(roads); road_render.rebuild_geometry(roads);
+    for (const auto id : dependent) road_render.mark_modified(id);
+    const auto road_refresh = road_render.rebuild_geometry(roads);
+    CHECK(road_refresh.dirty_segments == 1U);
+
+    auto fixed = *roads.find_segment(1U);
+    fixed.elevation_mode = transport::RoadElevationMode::Fixed; fixed.fixed_elevation = 3.0;
+    CHECK(roads.remove_segment(1U)); CHECK(roads.add_segment(fixed));
+    TerrainHeightfield construction_terrain(config); construction_terrain.update_residency(2.0, 2.0, 1U);
+    const auto bridge = evaluate_road_construction(construction_terrain, roads, *roads.find_segment(1U));
+    CHECK(bridge.classification == RoadConstructionClass::BridgeCandidate);
+    CHECK(bridge.fill > 0.0 && bridge.bridge_span >= 2.0);
+    fixed.fixed_elevation = -3.0;
+    CHECK(roads.remove_segment(1U)); CHECK(roads.add_segment(fixed));
+    const auto tunnel = evaluate_road_construction(construction_terrain, roads, *roads.find_segment(1U));
+    CHECK(tunnel.classification == RoadConstructionClass::TunnelCandidate);
+    CHECK(tunnel.cut > 0.0 && tunnel.tunnel_span >= 2.0);
+
+    TerrainHeightfield fuzz(config); fuzz.update_residency(0.0, 0.0, 2U);
+    std::uint64_t random = 0xC0FFEEU;
+    for (std::uint32_t operation = 0; operation < 10'000U; ++operation) {
+        random = random * 6364136223846793005ULL + 1442695040888963407ULL;
+        const double x = static_cast<double>(static_cast<int>((random >> 16U) % 13U) - 6) * 0.5;
+        const double z = static_cast<double>(static_cast<int>((random >> 24U) % 13U) - 6) * 0.5;
+        const double strength = (random & 1U) != 0U ? 0.01 : -0.01;
+        CHECK(apply_terrain_brush(fuzz, {TerrainEditOperation::RaiseLower, x, z, 0.8, strength, 0.0, TerrainBrushFalloff::Constant}).success);
+        if (operation % 500U == 0U) CHECK(validate_terrain_seams(fuzz));
+        if (operation % 997U == 0U) {
+            const auto hash = fuzz.state_hash();
+            CHECK(!apply_terrain_brush(fuzz, {TerrainEditOperation::Flatten, x, z, 0.8, 1.0, 2'000'000.0, TerrainBrushFalloff::Constant}).success);
+            CHECK(fuzz.state_hash() == hash);
+        }
+    }
+    CHECK(validate_terrain_seams(fuzz));
 }
 
 void population_fidelity_tests() {
@@ -1240,6 +1345,7 @@ int main() {
     chunk_world_tests();
     chunk_index_tests();
     terrain_tests();
+    terrain_edit_tests();
     population_fidelity_tests();
     population_lod_tests();
     transition_stress_tests();

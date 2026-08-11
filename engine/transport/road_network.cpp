@@ -75,6 +75,7 @@ RoadNetwork RoadNetwork::compile_internal(const RoadNetworkSource& source, bool 
     auto& segment_order = scratch.segment_order;
     network.nodes_.reserve(node_order.size());
     network.edges_.reserve(source.segments().size() * 2U);
+    network.segment_edge_ranges_.reserve(segment_order.size());
     measured.allocation_ms = elapsed(allocation_start);
 
     const auto sorting_start = std::chrono::steady_clock::now();
@@ -116,6 +117,7 @@ RoadNetwork RoadNetwork::compile_internal(const RoadNetworkSource& source, bool 
     };
     for (const auto source_index : segment_order) {
         const auto& segment = source.segments()[source_index];
+        const auto first_edge = static_cast<RoadEdgeId>(network.edges_.size());
         const auto from_index = source.node_storage_index(segment.from_node);
         const auto to_index = source.node_storage_index(segment.to_node);
         if (from_index >= scratch.source_to_routing_node.size() || to_index >= scratch.source_to_routing_node.size()) {
@@ -142,6 +144,8 @@ RoadNetwork RoadNetwork::compile_internal(const RoadNetworkSource& source, bool 
         if (!std::isfinite(length) || length <= 0.0) length = 1.0;
         add_edge(segment, from, to, length);
         if (segment.directionality == RoadDirectionality::TwoWay) add_edge(segment, to, from, length);
+        network.segment_edge_ranges_.push_back({segment.id, first_edge,
+            static_cast<std::uint32_t>(network.edges_.size() - first_edge)});
     }
     measured.directed_edge_generation_ms = elapsed(edge_start);
     const auto adjacency_start = std::chrono::steady_clock::now();
@@ -222,6 +226,31 @@ bool RoadNetwork::set_capacity(RoadEdgeId edge, double capacity) noexcept {
     return true;
 }
 
+std::size_t RoadNetwork::update_segment_costs(std::span<const RoadSegmentCostUpdate> updates) noexcept {
+    std::size_t changed = 0;
+    for (const auto& update : updates) {
+        if (update.segment_id == 0U || !std::isfinite(update.length) || update.length <= 0.0 ||
+            !std::isfinite(update.free_flow_cost) || update.free_flow_cost <= 0.0) continue;
+        const auto found = std::lower_bound(segment_edge_ranges_.begin(), segment_edge_ranges_.end(), update.segment_id,
+            [](const RoadSegmentEdgeRange& range, RoadSegmentId id) { return range.segment_id < id; });
+        if (found == segment_edge_ranges_.end() || found->segment_id != update.segment_id) continue;
+        bool segment_changed = false;
+        for (std::uint32_t offset = 0; offset < found->edge_count; ++offset) {
+            const auto edge_id = found->first_edge + offset;
+            if (edge_id >= edges_.size()) continue;
+            auto& edge = edges_[edge_id];
+            if (edge.length == update.length && edge.free_flow_cost == update.free_flow_cost) continue;
+            edge.length = update.length;
+            edge.free_flow_cost = update.free_flow_cost;
+            edge.congested_cost = update.free_flow_cost;
+            segment_changed = true;
+        }
+        if (segment_changed) ++changed;
+    }
+    if (changed != 0U) ++cost_capacity_revision_;
+    return changed;
+}
+
 std::uint64_t RoadNetwork::state_hash() const noexcept {
     std::uint64_t hash = 1469598103934665603ULL;
     hash = mix(hash, width_);
@@ -246,7 +275,8 @@ std::uint64_t RoadNetwork::state_hash() const noexcept {
 }
 
 std::size_t RoadNetwork::graph_memory_bytes() const noexcept {
-    return nodes_.capacity() * sizeof(RoadNode) + edges_.capacity() * sizeof(RoadEdge) +
+    const std::size_t segment_index_bytes = segment_edge_ranges_.capacity() * sizeof(RoadSegmentEdgeRange);
+    return nodes_.capacity() * sizeof(RoadNode) + edges_.capacity() * sizeof(RoadEdge) + segment_index_bytes +
         adjacency_offsets_.capacity() * sizeof(std::uint32_t) + adjacency_edges_.capacity() * sizeof(RoadEdgeId);
 }
 

@@ -67,6 +67,12 @@ struct RoadNetworkCompileWorkspace {
     std::vector<std::uint32_t> adjacency_cursors;
 };
 
+struct RoadSegmentCostUpdate {
+    RoadSegmentId segment_id = 0;
+    double length = 0.0;
+    double free_flow_cost = 0.0;
+};
+
 class RoadRoutingRebuildDebounce {
 public:
     void notify_edit(std::uint32_t delay_frames = 3U) noexcept { remaining_frames_ = delay_frames; }
@@ -119,8 +125,14 @@ public:
     void reset_flows() noexcept;
     bool remove_edge(RoadEdgeId edge) noexcept;
     bool set_capacity(RoadEdgeId edge, double capacity) noexcept;
+    std::size_t update_segment_costs(std::span<const RoadSegmentCostUpdate> updates) noexcept;
 
 private:
+    struct RoadSegmentEdgeRange {
+        RoadSegmentId segment_id = 0;
+        RoadEdgeId first_edge = 0;
+        std::uint32_t edge_count = 0;
+    };
     static RoadNetwork compile_internal(const RoadNetworkSource& source, bool checked,
         RoadNetworkCompileMetrics* metrics, RoadNetworkCompileWorkspace* workspace);
     std::uint32_t width_ = 0;
@@ -129,6 +141,7 @@ private:
     std::vector<RoadEdge> edges_;
     std::vector<std::uint32_t> adjacency_offsets_;
     std::vector<RoadEdgeId> adjacency_edges_;
+    std::vector<RoadSegmentEdgeRange> segment_edge_ranges_;
     std::uint64_t revision_ = 1;
     std::uint64_t cost_capacity_revision_ = 1;
 };

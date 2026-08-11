@@ -37,6 +37,7 @@ struct TerrainPage {
     std::vector<float> heights;
     std::uint64_t version = 1;
     bool dirty = true;
+    bool edited = false;
 
     [[nodiscard]] bool validate() const noexcept;
     [[nodiscard]] std::size_t height_bytes() const noexcept { return heights.capacity() * sizeof(float); }
@@ -84,6 +85,7 @@ public:
     [[nodiscard]] double page_extent() const noexcept { return page_extent_; }
     [[nodiscard]] const TerrainResidencyMetrics& residency_metrics() const noexcept { return residency_metrics_; }
     [[nodiscard]] std::uint64_t state_hash() const noexcept;
+    [[nodiscard]] std::size_t stored_edited_pages() const noexcept { return stored_pages_.size(); }
 
 private:
     [[nodiscard]] TerrainPage generate_page(TerrainPageCoord coord) const;
@@ -93,6 +95,7 @@ private:
     TerrainConfig config_{};
     double page_extent_ = 0.0;
     std::unordered_map<TerrainPageCoord, TerrainPage, TerrainPageCoordHash> pages_;
+    std::unordered_map<TerrainPageCoord, TerrainPage, TerrainPageCoordHash> stored_pages_;
     std::vector<const TerrainPage*> page_views_;
     TerrainResidencyMetrics residency_metrics_{};
 };

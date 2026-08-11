@@ -6,4 +6,6 @@ The current prototype uses 33 x 33 float32 samples at configurable spacing. Adja
 
 `update_residency` simulates camera-relative streaming by generating deterministic pages entering a square radius and releasing pages leaving it. There is no disk format yet. Each page carries a version and dirty flag so future local editing can invalidate render meshes, road elevation profiles, and water consumers without making rendering authoritative.
 
-`road_elevation` consumes terrain queries without changing road topology. Follow-terrain roads record page dependencies and slope diagnostics; fixed-elevation roads do not query terrain. Terrain editing, earthworks, hydrology, and final bridge/tunnel design remain later phases.
+`terrain_edit` applies journaled raise/lower, flatten, and two-pass smooth brushes in global sample space. Shared borders are updated identically, changed page versions invalidate only derived meshes, and edited pages survive nonresident streaming in sparse backing storage.
+
+`road_elevation` consumes terrain queries without changing road topology. `RoadTerrainDependencyIndex` performs changed-page-to-road invalidation and updates 3D traversal costs without rebuilding CSR adjacency. `road_construction` reports prototype slope, cut/fill, difficulty, and advisory surface/bridge/tunnel classifications. Structural bridges, tunnel geometry, hydrology, final thresholds, and persistent terrain serialization remain later phases.

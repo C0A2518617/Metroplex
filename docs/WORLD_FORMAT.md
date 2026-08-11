@@ -14,3 +14,11 @@ Terrain uses a sparse signed `TerrainPageCoord (x, z)` namespace independent fro
 Page borders duplicate one sample row/column for local bilinear queries. The procedural generator evaluates a global integer sample coordinate, so duplicates are deterministic and equal. Pages contain no pointers or renderer handles and can later be serialized as coordinate/config/version/sample records. No `.mmap` terrain schema is frozen yet.
 
 The address space is sparse: 1K, 10K, or 100K-page extents do not allocate absent pages. Runtime residency currently keeps a camera-local square radius and generates/releases pages in memory; simulation LOD remains a separate concern.
+
+## Terrain edits
+
+Procedural generation initializes a page, but a successful raise/lower, flatten, or smooth brush makes its changed float samples authoritative. A local transaction records each changed `(page, sample index)` and previous float value plus the previous page version/flags. Validation failure restores those values and metadata exactly. No full-world terrain copy is made.
+
+Samples on page edges and corners are logically shared. The edit transaction derives ownership from global integer sample coordinates and writes the identical float result to every resident representation, up to four pages at a corner. Each changed page increments its version once. Edited pages leaving render residency move to sparse nonresident backing storage instead of being regenerated from the seed; this is an in-memory prototype and does not yet define the `.mmap` representation.
+
+Prototype numerical safety rejects non-finite values and elevations outside `[-1,000,000, +1,000,000]`. This is an engineering bound, not a gameplay elevation limit.

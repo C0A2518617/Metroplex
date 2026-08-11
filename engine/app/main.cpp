@@ -7,6 +7,8 @@
 #include "engine/transport/congestion_assignment.h"
 #include "engine/transport/road_tool.h"
 #include "engine/terrain/terrain_heightfield.h"
+#include "engine/terrain/terrain_edit.h"
+#include "engine/terrain/road_construction.h"
 
 #include <Windows.h>
 
@@ -14,6 +16,7 @@
 #include <format>
 #include <chrono>
 #include <algorithm>
+#include <array>
 #include <cstdint>
 #include <span>
 #include <string>
@@ -31,10 +34,18 @@ metroplex::graphics::RoadRenderMesh preview_mesh(const metroplex::transport::Roa
     preview.add_node({1, request.points.front(), {}});
     preview.add_node({2, request.points.back(), {}});
     RoadSourceSegment segment{1, 1, 2, request.profile, request.directionality, request.capacity,
-        request.free_flow_cost, {}, request.grade, request.curve};
+        request.free_flow_cost, {}, request.grade, request.curve, request.elevation_mode, request.fixed_elevation};
     preview.add_segment(segment);
     auto mesh = metroplex::graphics::build_road_segment_mesh(preview, *preview.find_segment(1), nullptr, terrain);
-    for (auto& vertex : mesh.vertices) { vertex.color[0] = 0.15f; vertex.color[1] = 0.85f; vertex.color[2] = 1.0f; }
+    auto color = std::array{0.15f, 0.85f, 1.0f};
+    if (terrain != nullptr) {
+        const auto diagnostic = metroplex::terrain::evaluate_road_construction(*terrain, preview, *preview.find_segment(1));
+        if (diagnostic.classification == metroplex::terrain::RoadConstructionClass::BridgeCandidate) color = {0.25f, 0.65f, 1.0f};
+        else if (diagnostic.classification == metroplex::terrain::RoadConstructionClass::TunnelCandidate) color = {0.65f, 0.30f, 0.85f};
+        else if (diagnostic.classification == metroplex::terrain::RoadConstructionClass::RequiresIntervention) color = {1.0f, 0.18f, 0.12f};
+        else if (diagnostic.classification == metroplex::terrain::RoadConstructionClass::SurfaceWithEarthwork) color = {1.0f, 0.68f, 0.12f};
+    }
+    for (auto& vertex : mesh.vertices) { vertex.color[0] = color[0]; vertex.color[1] = color[1]; vertex.color[2] = color[2]; }
     return mesh;
 }
 
@@ -94,6 +105,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 std::max(16.0, static_cast<double>(road_benchmark_count) * 0.60)} : graphics::RoadCamera{5.5, 4.0, 16.0};
         terrain_heightfield.update_residency(camera.center_x, camera.center_y, 2U);
         terrain_cache.synchronize(terrain_heightfield);
+        terrain::RoadTerrainDependencyIndex terrain_road_dependencies;
+        if (road_benchmark_count == 0U) terrain_road_dependencies.rebuild(terrain_heightfield, road_source);
         road_cache.set_terrain(&terrain_heightfield);
         std::optional<transport::RoadSegmentId> selected;
         bool geometry_dirty = true;
@@ -105,9 +118,16 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         transport::RoadRoutingRebuildDebounce routing_debounce;
         std::uint32_t assignment_delay_frames = 0U;
         std::uint64_t assignment_generation = 0U;
+        std::uint64_t assignment_cost_generation = 0U;
         const auto compile_routing = [&] {
             const auto start = std::chrono::steady_clock::now();
             routing = transport::RoadNetwork::compile_trusted(road_source, nullptr, &routing_workspace);
+            if (road_benchmark_count == 0U) {
+                std::vector<terrain::TerrainPageCoord> resident_pages;
+                resident_pages.reserve(terrain_heightfield.resident_pages().size());
+                for (const auto* page : terrain_heightfield.resident_pages()) resident_pages.push_back(page->coord);
+                terrain_road_dependencies.refresh(terrain_heightfield, road_source, resident_pages, &routing);
+            }
             const auto elapsed = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
             core::log_format(core::LogLevel::Info, "Road CSR rebuilt in {:.3f} ms: {} nodes, {} edges", elapsed,
                 routing.nodes().size(), routing.edges().size());
@@ -122,9 +142,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 assignment.assign(routing, mapping, std::span<const transport::PassengerODFlow>(&demand, 1U), {});
                 road_cache.update_traffic(routing.all_segment_statistics());
                 assignment_generation = routing.revision();
+                assignment_cost_generation = routing.cost_capacity_revision();
                 page_upload_required = true;
-                core::log_format(core::LogLevel::Info, "Deferred traffic assignment generation {} completed in {:.3f} ms, max V/C {:.3f}",
-                    assignment_generation,
+                core::log_format(core::LogLevel::Info, "Deferred traffic assignment topology/cost generation {}/{} completed in {:.3f} ms, max V/C {:.3f}",
+                    assignment_generation, assignment_cost_generation,
                     std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count(),
                     assignment.metrics().max_volume_capacity);
             }
@@ -136,7 +157,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         compile_routing();
         road_cache.rebuild_geometry(road_source);
         if (road_benchmark_count == 0U) run_assignment();
-        core::log(core::LogLevel::Info, "Road tool: click-click place; 1/2/3 profile; O one-way; G grade; C curve; F select; Delete remove; WASD pan; Q/E zoom");
+        double terrain_brush_radius = 2.0;
+        core::log(core::LogLevel::Info, "Road: click-click place; 1/2/3 profile; O one-way; G grade; C curve; F select; Delete remove. Terrain: R/L raise/lower; H flatten; J smooth; [/ ] radius. WASD pan; Q/E zoom");
 
         std::uint32_t rendered_frames = 0;
         while (window.pump_messages()) {
@@ -158,6 +180,32 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 if (window.consume_key('O')) { road_tool.toggle_one_way(); preview_upload_required = true; }
                 if (window.consume_key('G')) { road_tool.toggle_grade(); preview_upload_required = true; }
                 if (window.consume_key('C')) { road_tool.toggle_mode(); preview_upload_required = true; }
+                if (window.consume_key(VK_OEM_4)) terrain_brush_radius = std::max(0.5, terrain_brush_radius * 0.75);
+                if (window.consume_key(VK_OEM_6)) terrain_brush_radius = std::min(12.0, terrain_brush_radius * 1.25);
+                std::optional<terrain::TerrainBrush> terrain_brush;
+                if (window.consume_key('R')) terrain_brush = terrain::TerrainBrush{terrain::TerrainEditOperation::RaiseLower,
+                    cursor.x, cursor.y, terrain_brush_radius, 0.8, 0.0, terrain::TerrainBrushFalloff::Smooth};
+                if (window.consume_key('L')) terrain_brush = terrain::TerrainBrush{terrain::TerrainEditOperation::RaiseLower,
+                    cursor.x, cursor.y, terrain_brush_radius, -0.8, 0.0, terrain::TerrainBrushFalloff::Smooth};
+                if (window.consume_key('H')) terrain_brush = terrain::TerrainBrush{terrain::TerrainEditOperation::Flatten,
+                    cursor.x, cursor.y, terrain_brush_radius, 0.65, terrain_pick.height, terrain::TerrainBrushFalloff::Smooth};
+                if (window.consume_key('J')) terrain_brush = terrain::TerrainBrush{terrain::TerrainEditOperation::Smooth,
+                    cursor.x, cursor.y, terrain_brush_radius, 0.65, 0.0, terrain::TerrainBrushFalloff::Smooth};
+                if (terrain_brush) {
+                    const auto edit = terrain::apply_terrain_brush(terrain_heightfield, *terrain_brush);
+                    if (edit.success) {
+                        const auto terrain_render = terrain_cache.synchronize(terrain_heightfield);
+                        const auto& refresh = terrain_road_dependencies.refresh(terrain_heightfield, road_source, edit.changed_pages, &routing);
+                        for (const auto id : terrain_road_dependencies.dependent_roads(edit.changed_pages)) road_cache.mark_modified(id);
+                        geometry_dirty = geometry_dirty || refresh.affected_roads != 0U;
+                        terrain_upload_required = true; preview_upload_required = true;
+                        if (refresh.routing_cost_updates != 0U) assignment_delay_frames = 1U;
+                        core::log_format(core::LogLevel::Info,
+                            "Terrain edit: {} pages, {} samples, {:.3f} ms mutation, {:.3f} ms mesh, {} roads/{:.3f} ms, {} terrain upload bytes",
+                            edit.changed_pages.size(), edit.changed_samples, edit.mutation_ms, terrain_render.mesh_generation_ms,
+                            refresh.affected_roads, refresh.elevation_refresh_ms, terrain_render.gpu_upload_bytes);
+                    }
+                }
                 const double pan = camera.world_height * 0.08;
                 if (window.consume_key('A')) camera.center_x -= pan;
                 if (window.consume_key('D')) camera.center_x += pan;
@@ -207,6 +255,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             "Road source removal: mutation {:.3f} ms, spatial index {:.3f} ms",
                             edit.mutation_ms, edit.spatial_index_update_ms);
                         for (const auto id : edit.removed_segments) road_cache.mark_removed(id);
+                        for (const auto id : edit.removed_segments) terrain_road_dependencies.remove_segment(id);
                         selected.reset(); road_cache.set_selected({}); schedule_routing_rebuild();
                         geometry_dirty = true; preview_upload_required = true;
                     }
@@ -221,6 +270,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         for (const auto id : result.edit.created_segments) road_cache.mark_created(id);
                         for (const auto id : result.edit.removed_segments) road_cache.mark_removed(id);
                         for (const auto id : result.edit.replaced_segments) road_cache.mark_modified(id);
+                        for (const auto id : result.edit.removed_segments) terrain_road_dependencies.remove_segment(id);
+                        for (const auto id : result.edit.created_segments) terrain_road_dependencies.update_segment(terrain_heightfield, road_source, id);
+                        for (const auto id : result.edit.replaced_segments) terrain_road_dependencies.update_segment(terrain_heightfield, road_source, id);
                         pending_traffic_invalidation.insert(pending_traffic_invalidation.end(),
                             result.edit.created_segments.begin(), result.edit.created_segments.end());
                         pending_traffic_invalidation.insert(pending_traffic_invalidation.end(),

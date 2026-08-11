@@ -10,6 +10,7 @@
 
 namespace metroplex::terrain {
 namespace {
+constexpr float maximum_safe_height = 1'000'000.0f;
 std::uint64_t mix(std::uint64_t hash, std::uint64_t value) noexcept {
     hash ^= value + 0x9E3779B97F4A7C15ULL + (hash << 6U) + (hash >> 2U);
     return hash;
@@ -31,7 +32,9 @@ std::size_t TerrainPageCoordHash::operator()(TerrainPageCoord coord) const noexc
 bool TerrainPage::validate() const noexcept {
     if (resolution < 2U || !std::isfinite(sample_spacing) || sample_spacing <= 0.0 ||
         heights.size() != static_cast<std::size_t>(resolution) * resolution) return false;
-    return std::all_of(heights.begin(), heights.end(), [](float value) { return std::isfinite(value); });
+    return std::all_of(heights.begin(), heights.end(), [](float value) {
+        return std::isfinite(value) && std::abs(value) <= maximum_safe_height;
+    });
 }
 
 std::uint64_t TerrainPage::state_hash() const noexcept {
@@ -41,6 +44,7 @@ std::uint64_t TerrainPage::state_hash() const noexcept {
     hash = mix(hash, resolution);
     hash = mix(hash, std::bit_cast<std::uint64_t>(sample_spacing));
     hash = mix(hash, version);
+    hash = mix(hash, edited ? 1U : 0U);
     for (const auto height : heights) hash = mix(hash, std::bit_cast<std::uint32_t>(height));
     return hash;
 }
@@ -90,6 +94,13 @@ TerrainPage TerrainHeightfield::generate_page(TerrainPageCoord coord) const {
 }
 
 TerrainPage& TerrainHeightfield::ensure_resident(TerrainPageCoord coord) {
+    if (const auto stored = stored_pages_.find(coord); stored != stored_pages_.end()) {
+        auto [iterator, inserted] = pages_.emplace(coord, std::move(stored->second));
+        (void)inserted;
+        stored_pages_.erase(stored);
+        publish_pages();
+        return iterator->second;
+    }
     auto [iterator, inserted] = pages_.try_emplace(coord);
     if (inserted) {
         iterator->second = generate_page(coord);
@@ -99,7 +110,10 @@ TerrainPage& TerrainHeightfield::ensure_resident(TerrainPageCoord coord) {
 }
 
 bool TerrainHeightfield::release(TerrainPageCoord coord) {
-    if (pages_.erase(coord) == 0U) return false;
+    const auto found = pages_.find(coord);
+    if (found == pages_.end()) return false;
+    if (found->second.edited) stored_pages_[coord] = std::move(found->second);
+    pages_.erase(found);
     publish_pages();
     return true;
 }
@@ -193,10 +207,18 @@ const TerrainResidencyMetrics& TerrainHeightfield::update_residency(double world
         }
     }
     std::size_t created = 0;
-    for (const auto coord : desired) if (!pages_.contains(coord)) { pages_.emplace(coord, generate_page(coord)); ++created; }
+    for (const auto coord : desired) if (!pages_.contains(coord)) {
+        if (const auto stored = stored_pages_.find(coord); stored != stored_pages_.end()) {
+            pages_.emplace(coord, std::move(stored->second)); stored_pages_.erase(stored);
+        } else pages_.emplace(coord, generate_page(coord));
+        ++created;
+    }
     std::size_t destroyed = 0;
     for (auto iterator = pages_.begin(); iterator != pages_.end();) {
-        if (!desired_set.contains(iterator->first)) { iterator = pages_.erase(iterator); ++destroyed; }
+        if (!desired_set.contains(iterator->first)) {
+            if (iterator->second.edited) stored_pages_[iterator->first] = std::move(iterator->second);
+            iterator = pages_.erase(iterator); ++destroyed;
+        }
         else ++iterator;
     }
     publish_pages();
@@ -219,7 +241,14 @@ void TerrainHeightfield::publish_pages() {
 
 std::uint64_t TerrainHeightfield::state_hash() const noexcept {
     std::uint64_t hash = 0x5445525241494E48ULL;
-    for (const auto* page : page_views_) hash = mix(hash, page->state_hash());
+    std::vector<const TerrainPage*> pages;
+    pages.reserve(pages_.size() + stored_pages_.size());
+    for (const auto& [coord, page] : pages_) { (void)coord; pages.push_back(&page); }
+    for (const auto& [coord, page] : stored_pages_) { (void)coord; pages.push_back(&page); }
+    std::sort(pages.begin(), pages.end(), [](const auto* left, const auto* right) {
+        return left->coord.z != right->coord.z ? left->coord.z < right->coord.z : left->coord.x < right->coord.x;
+    });
+    for (const auto* page : pages) hash = mix(hash, page->state_hash());
     return hash;
 }
 

@@ -36,6 +36,7 @@ struct TerrainRenderMetrics {
     std::size_t indices = 0;
     std::size_t cpu_bytes = 0;
     std::size_t gpu_bytes = 0;
+    std::size_t gpu_upload_bytes = 0;
     double mesh_generation_ms = 0.0;
 };
 

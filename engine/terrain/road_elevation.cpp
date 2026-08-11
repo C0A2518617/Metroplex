@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <chrono>
+#include <limits>
 
 namespace metroplex::terrain {
 
@@ -21,7 +23,9 @@ RoadElevationProfile build_road_elevation_profile(const TerrainHeightfield& terr
         for (std::size_t index = 1; index < points.size(); ++index) {
             const auto a = points[index - 1U]; const auto b = points[index];
             const double horizontal = std::hypot(b.x - a.x, b.y - a.y);
-            const auto pieces = std::max<std::uint32_t>(1U, static_cast<std::uint32_t>(std::ceil(horizontal / interval)));
+            const double piece_count = std::ceil(horizontal / interval);
+            if (!std::isfinite(piece_count) || piece_count > std::numeric_limits<std::uint32_t>::max()) return profile;
+            const auto pieces = std::max<std::uint32_t>(1U, static_cast<std::uint32_t>(piece_count));
             for (std::uint32_t piece = 1; piece <= pieces; ++piece) {
                 const double t = static_cast<double>(piece) / pieces;
                 sampled.push_back({a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t});
@@ -53,6 +57,8 @@ RoadElevationProfile build_road_elevation_profile(const TerrainHeightfield& terr
         const double horizontal = std::hypot(b.position.x - a.position.x, b.position.y - a.position.y);
         if (horizontal <= 1.0e-12) continue;
         const double grade = std::abs(b.elevation - a.elevation) / horizontal;
+        profile.horizontal_length += horizontal;
+        profile.spatial_length += std::hypot(horizontal, b.elevation - a.elevation);
         grade_sum += grade; ++grade_count; profile.max_grade = std::max(profile.max_grade, grade);
     }
     profile.mean_grade = grade_count == 0U ? 0.0 : grade_sum / static_cast<double>(grade_count);
@@ -60,6 +66,92 @@ RoadElevationProfile build_road_elevation_profile(const TerrainHeightfield& terr
         (profile.max_grade <= 0.15 ? RoadSlopeClass::Steep : RoadSlopeClass::Extreme);
     profile.complete = true;
     return profile;
+}
+
+void RoadTerrainDependencyIndex::set_profile(transport::RoadSegmentId id, RoadElevationProfile profile) {
+    remove_segment(id);
+    for (const auto page : profile.dependencies) reverse_[page].insert(id);
+    profiles_[id] = std::move(profile);
+}
+
+void RoadTerrainDependencyIndex::rebuild(const TerrainHeightfield& terrain, const transport::RoadNetworkSource& source) {
+    profiles_.clear(); reverse_.clear();
+    for (const auto& segment : source.segments()) set_profile(segment.id, build_road_elevation_profile(terrain, source, segment));
+}
+
+void RoadTerrainDependencyIndex::update_segment(const TerrainHeightfield& terrain,
+    const transport::RoadNetworkSource& source, transport::RoadSegmentId id) {
+    const auto* segment = source.find_segment(id);
+    if (segment == nullptr) { remove_segment(id); return; }
+    set_profile(id, build_road_elevation_profile(terrain, source, *segment));
+}
+
+void RoadTerrainDependencyIndex::remove_segment(transport::RoadSegmentId id) {
+    const auto found = profiles_.find(id);
+    if (found == profiles_.end()) return;
+    for (const auto page : found->second.dependencies) {
+        const auto reverse = reverse_.find(page);
+        if (reverse == reverse_.end()) continue;
+        reverse->second.erase(id);
+        if (reverse->second.empty()) reverse_.erase(reverse);
+    }
+    profiles_.erase(found);
+}
+
+std::vector<transport::RoadSegmentId> RoadTerrainDependencyIndex::dependent_roads(
+    std::span<const TerrainPageCoord> pages) const {
+    std::unordered_set<transport::RoadSegmentId> unique;
+    for (const auto page : pages) {
+        const auto found = reverse_.find(page);
+        if (found != reverse_.end()) unique.insert(found->second.begin(), found->second.end());
+    }
+    std::vector<transport::RoadSegmentId> result(unique.begin(), unique.end());
+    std::sort(result.begin(), result.end());
+    return result;
+}
+
+const RoadTerrainRefreshMetrics& RoadTerrainDependencyIndex::refresh(const TerrainHeightfield& terrain,
+    const transport::RoadNetworkSource& source, std::span<const TerrainPageCoord> pages, transport::RoadNetwork* routing) {
+    metrics_ = {};
+    const auto lookup_start = std::chrono::steady_clock::now();
+    const auto roads = dependent_roads(pages);
+    metrics_.dependency_lookup_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - lookup_start).count();
+    metrics_.affected_roads = roads.size();
+    std::vector<transport::RoadSegmentCostUpdate> costs;
+    costs.reserve(roads.size());
+    const auto elevation_start = std::chrono::steady_clock::now();
+    for (const auto id : roads) {
+        const auto* segment = source.find_segment(id);
+        if (segment == nullptr) { remove_segment(id); continue; }
+        auto refreshed = build_road_elevation_profile(terrain, source, *segment);
+        metrics_.height_samples += refreshed.terrain_queries;
+        if (refreshed.complete && refreshed.horizontal_length > 0.0) {
+            costs.push_back({id, refreshed.spatial_length,
+                segment->free_flow_cost * refreshed.spatial_length / refreshed.horizontal_length});
+        }
+        set_profile(id, std::move(refreshed));
+    }
+    metrics_.elevation_refresh_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - elevation_start).count();
+    const auto routing_start = std::chrono::steady_clock::now();
+    if (routing != nullptr) metrics_.routing_cost_updates = routing->update_segment_costs(costs);
+    metrics_.routing_cost_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - routing_start).count();
+    return metrics_;
+}
+
+const RoadElevationProfile* RoadTerrainDependencyIndex::profile(transport::RoadSegmentId id) const noexcept {
+    const auto found = profiles_.find(id); return found == profiles_.end() ? nullptr : &found->second;
+}
+
+bool RoadTerrainDependencyIndex::validate() const noexcept {
+    for (const auto& [id, profile_value] : profiles_) for (const auto page : profile_value.dependencies) {
+        const auto found = reverse_.find(page);
+        if (found == reverse_.end() || !found->second.contains(id)) return false;
+    }
+    for (const auto& [page, ids] : reverse_) for (const auto id : ids) {
+        const auto found = profiles_.find(id);
+        if (found == profiles_.end() || std::find(found->second.dependencies.begin(), found->second.dependencies.end(), page) == found->second.dependencies.end()) return false;
+    }
+    return true;
 }
 
 } // namespace metroplex::terrain

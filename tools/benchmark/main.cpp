@@ -4,6 +4,8 @@
 #include "engine/graphics/road_render.h"
 #include "engine/graphics/terrain_render.h"
 #include "engine/terrain/road_elevation.h"
+#include "engine/terrain/road_construction.h"
+#include "engine/terrain/terrain_edit.h"
 #include "engine/simulation/population_lod.h"
 #include "engine/transport/mobility_demand.h"
 #include "engine/transport/congestion_assignment.h"
@@ -16,6 +18,7 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <cmath>
 #include <cstdint>
 #include <format>
 #include <iostream>
@@ -2237,6 +2240,110 @@ void print_terrain_result(const TerrainBenchmarkResult& result, bool json) {
     }
 }
 
+struct TerrainEditBenchmarkSample {
+    std::size_t target_pages = 0;
+    std::size_t changed_pages = 0;
+    std::size_t changed_samples = 0;
+    double mutation_ms = 0.0;
+    double validation_ms = 0.0;
+    double terrain_mesh_ms = 0.0;
+    std::size_t terrain_upload_bytes = 0;
+    std::size_t affected_roads = 0;
+    std::size_t road_height_samples = 0;
+    double dependency_lookup_ms = 0.0;
+    double road_elevation_ms = 0.0;
+    double routing_cost_ms = 0.0;
+    std::size_t routing_cost_updates = 0;
+    double road_render_ms = 0.0;
+    std::size_t road_upload_bytes = 0;
+    double total_visual_ready_ms = 0.0;
+};
+
+struct TerrainEditBenchmarkResult {
+    std::uint64_t roads = 0;
+    double full_regeneration_reference_ms = 126.75;
+    std::vector<TerrainEditBenchmarkSample> samples;
+};
+
+TerrainEditBenchmarkResult run_terrain_edit_benchmark(std::uint64_t road_count) {
+    using namespace metroplex;
+    if (road_count == 0U || road_count > 100'000U) throw std::invalid_argument("terrain_edit road count must be in [1, 100000]");
+    transport::RoadNetworkSource source;
+    const auto side = static_cast<std::uint64_t>(std::ceil(std::sqrt(static_cast<double>(road_count))));
+    const double spacing = 300.0 / static_cast<double>(side);
+    const double road_length = std::min(2.0, spacing * 0.7);
+    for (std::uint64_t index = 0; index < road_count; ++index) {
+        const double x = -150.0 + (static_cast<double>(index % side) + 0.15) * spacing;
+        const double z = -150.0 + (static_cast<double>(index / side) + 0.5) * spacing;
+        const auto first = index * 2U + 1U; const auto second = first + 1U;
+        if (!source.add_node({first, {x, z}, {}}) || !source.add_node({second, {x + road_length, z}, {}}) ||
+            !source.add_segment({index + 1U, first, second})) throw std::runtime_error("terrain_edit fixture construction failed");
+    }
+    TerrainEditBenchmarkResult result{}; result.roads = road_count;
+    struct Scenario { std::size_t pages; double radius_pages; bool centered_on_boundary; };
+    constexpr std::array scenarios{Scenario{1U, 0.20, false}, Scenario{4U, 0.20, true},
+        Scenario{16U, 1.40, true}, Scenario{64U, 4.00, true}};
+    for (const auto scenario : scenarios) {
+        terrain::TerrainHeightfield heightfield({.fixture = terrain::TerrainFixture::Rolling});
+        heightfield.update_residency(0.0, 0.0, 6U);
+        terrain::RoadTerrainDependencyIndex dependencies; dependencies.rebuild(heightfield, source);
+        auto routing = transport::RoadNetwork::compile_trusted(source);
+        graphics::TerrainRenderPageCache terrain_render; terrain_render.synchronize(heightfield);
+        graphics::RoadRenderPageCache road_render(32.0); road_render.set_terrain(&heightfield);
+        road_render.mark_all_dirty(source); road_render.rebuild_geometry(source);
+        const double center = scenario.centered_on_boundary ? 0.0 : heightfield.page_extent() * 0.5;
+        const auto total_start = std::chrono::steady_clock::now();
+        const auto edit = terrain::apply_terrain_brush(heightfield, {terrain::TerrainEditOperation::RaiseLower,
+            center, center, heightfield.page_extent() * scenario.radius_pages, 0.75, 0.0, terrain::TerrainBrushFalloff::Smooth});
+        if (!edit.success) throw std::runtime_error("terrain_edit brush failed: " + edit.error);
+        const auto terrain_metrics = terrain_render.synchronize(heightfield);
+        const auto affected = dependencies.dependent_roads(edit.changed_pages);
+        const auto refresh = dependencies.refresh(heightfield, source, edit.changed_pages, &routing);
+        for (const auto id : affected) road_render.mark_modified(id);
+        const auto road_metrics = road_render.rebuild_geometry(source);
+        TerrainEditBenchmarkSample sample{};
+        sample.target_pages = scenario.pages; sample.changed_pages = edit.changed_pages.size(); sample.changed_samples = edit.changed_samples;
+        sample.mutation_ms = edit.mutation_ms; sample.validation_ms = edit.validation_ms;
+        sample.terrain_mesh_ms = terrain_metrics.mesh_generation_ms; sample.terrain_upload_bytes = terrain_metrics.gpu_upload_bytes;
+        sample.affected_roads = refresh.affected_roads; sample.road_height_samples = refresh.height_samples;
+        sample.dependency_lookup_ms = refresh.dependency_lookup_ms; sample.road_elevation_ms = refresh.elevation_refresh_ms;
+        sample.routing_cost_ms = refresh.routing_cost_ms; sample.routing_cost_updates = refresh.routing_cost_updates;
+        sample.road_render_ms = road_metrics.total_update_ms; sample.road_upload_bytes = road_metrics.geometry_upload_bytes;
+        sample.total_visual_ready_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - total_start).count();
+        result.samples.push_back(sample);
+    }
+    return result;
+}
+
+void print_terrain_edit_result(const TerrainEditBenchmarkResult& result, bool json) {
+    const auto number = [](double value) { return std::format("{:.6f}", value); };
+    if (json) {
+        std::cout << "{\"workload\":\"terrain_edit\",\"roads\":" << result.roads
+                  << ",\"full_regeneration_reference_ms\":" << number(result.full_regeneration_reference_ms) << ",\"samples\":[";
+        for (std::size_t index = 0; index < result.samples.size(); ++index) {
+            if (index != 0U) std::cout << ',';
+            const auto& sample = result.samples[index];
+            std::cout << "{\"target_pages\":" << sample.target_pages << ",\"changed_pages\":" << sample.changed_pages
+                      << ",\"changed_samples\":" << sample.changed_samples << ",\"mutation_ms\":" << number(sample.mutation_ms)
+                      << ",\"validation_ms\":" << number(sample.validation_ms) << ",\"terrain_mesh_ms\":" << number(sample.terrain_mesh_ms)
+                      << ",\"terrain_upload_bytes\":" << sample.terrain_upload_bytes << ",\"affected_roads\":" << sample.affected_roads
+                      << ",\"road_height_samples\":" << sample.road_height_samples << ",\"dependency_lookup_ms\":" << number(sample.dependency_lookup_ms)
+                      << ",\"road_elevation_ms\":" << number(sample.road_elevation_ms) << ",\"routing_cost_ms\":" << number(sample.routing_cost_ms)
+                      << ",\"routing_cost_updates\":" << sample.routing_cost_updates << ",\"road_render_ms\":" << number(sample.road_render_ms)
+                      << ",\"road_upload_bytes\":" << sample.road_upload_bytes << ",\"total_visual_ready_ms\":" << number(sample.total_visual_ready_ms) << '}';
+        }
+        std::cout << "]}\n";
+        return;
+    }
+    std::cout << "workload: terrain_edit\nroads: " << result.roads << " full regeneration reference ms: " << result.full_regeneration_reference_ms << '\n';
+    for (const auto& sample : result.samples) {
+        std::cout << "target/changed pages: " << sample.target_pages << '/' << sample.changed_pages
+                  << " mutation/mesh/road/total ms: " << sample.mutation_ms << '/' << sample.terrain_mesh_ms << '/'
+                  << sample.road_elevation_ms << '/' << sample.total_visual_ready_ms << " affected roads: " << sample.affected_roads
+                  << " terrain/road upload: " << sample.terrain_upload_bytes << '/' << sample.road_upload_bytes << '\n';
+    }
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -2251,6 +2358,7 @@ int main(int argc, char** argv) {
                      "       metroplex_benchmark road_edit 100000 --pattern sequential|many|intersection-heavy|long|curve [--operations N] [--crossings 1..1000] [--seed N] [--json]\n"
                      "       metroplex_benchmark road_mesh 100000 --pattern straight|curve-heavy|churn [--operations 1..10000] [--json]\n"
                      "       metroplex_benchmark terrain 1000000 --fixture flat|rolling|ridge [--seed N] [--json]\n"
+                     "       metroplex_benchmark terrain_edit 100000 [--json]\n"
                      "         [--road-mode-share N --vehicle-occupancy N --freight-road-factor N --transport-interval-ticks N]\n"
                      "       metroplex_benchmark population_fidelity 10000000 --chunks 4096 --ticks 10000 --warm-period 4 --cold-period 16 [--disable-migration|--disable-employment|--disable-income]\n";
         return 2;
@@ -2380,7 +2488,7 @@ int main(int argc, char** argv) {
             else throw std::runtime_error(std::string("unknown option: ") + argv[i]);
         }
         const std::string workload = argv[1];
-        if (workload != "population" && workload != "buildings" && workload != "roads" && workload != "chunks" && workload != "economy" && workload != "mobility" && workload != "road_network" && workload != "road_edit" && workload != "road_mesh" && workload != "terrain" && workload != "network_assignment" && workload != "congestion_assignment" && workload != "chunk_lookup" && workload != "population_fidelity") throw std::runtime_error("unknown workload");
+        if (workload != "population" && workload != "buildings" && workload != "roads" && workload != "chunks" && workload != "economy" && workload != "mobility" && workload != "road_network" && workload != "road_edit" && workload != "road_mesh" && workload != "terrain" && workload != "terrain_edit" && workload != "network_assignment" && workload != "congestion_assignment" && workload != "chunk_lookup" && workload != "population_fidelity") throw std::runtime_error("unknown workload");
         if (workload == "chunk_lookup") {
             if (count > std::numeric_limits<std::uint32_t>::max()) throw std::runtime_error("chunk count exceeds uint32 range");
             run_chunk_lookup_benchmark(static_cast<std::uint32_t>(count), json);
@@ -2445,6 +2553,8 @@ int main(int argc, char** argv) {
             print_road_mesh_result(run_road_mesh_benchmark(count, road_edit_operations, road_edit_pattern), json);
         } else if (workload == "terrain") {
             print_terrain_result(run_terrain_benchmark(count, seed, road_fixture), json);
+        } else if (workload == "terrain_edit") {
+            print_terrain_edit_result(run_terrain_edit_benchmark(count), json);
         } else if (workload == "network_assignment") {
             const auto network_population = population_override ? population : count;
             print_network_assignment_result(run_network_assignment_benchmark(network_population, fidelity_chunks, ticks, seed, threads,

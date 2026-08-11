@@ -484,3 +484,21 @@ Road topology remains two-dimensional. `RoadElevationMode::FollowTerrain` derive
 The profile reports mean and maximum absolute grade (`elevation change / horizontal distance`) and classifies prototype thresholds as acceptable (up to 8%), steep (up to 15%), or extreme. Zero-length horizontal pieces are skipped safely. These are diagnostics, not final placement rejection rules. The profile also records the terrain page coordinates it sampled, providing a local future invalidation query for terrain editing without a generic dependency graph.
 
 At-grade roads meeting at one source node sample the same world coordinate and therefore share the same junction elevation. Road ribbons retain the existing horizontal centerline frame and apply sampled centerline elevation to both sides, avoiding orientation flips. Flat terrain produces the previous zero-height ribbons. Follow-terrain profiles densify each source-centerline interval to at most two world units (or the terrain sample spacing when larger), while fixed-elevation profiles preserve the source points and perform no terrain queries. Terrain sampling is local to those profile points and does not scan terrain or rebuild CSR. With the benchmark's 14 samples per road, measured Release generation was 1.91 ms/1K, 14.84 ms/10K, and 126.75 ms/100K roads on the development machine. These are full uncached profile builds; page-version dependencies are recorded for future local invalidation.
+
+## Terrain edits and road construction diagnostics
+
+`RoadTerrainDependencyIndex` stores each terrain-following road's sampled page set and a deterministic reverse `TerrainPageCoord -> RoadSegmentId` index. A changed brush performs lookup from only its changed pages, refreshes only those elevation profiles, and marks only their persistent road-render pages. Created/replaced/removed source segments update this index directly; it is deliberately not a generic dependency graph.
+
+Refreshed profiles report horizontal and 3D lengths. A terrain-only change updates matching CSR edges through the stable segment-to-edge index, scaling prototype free-flow cost by `3D length / horizontal length`. `cost_capacity_revision` increments once for the batch while topology `revision` and adjacency remain unchanged. Assignment can therefore be invalidated without a CSR topology rebuild.
+
+`RoadConstructionDiagnostic` separates sampled terrain height from desired road height. Follow-terrain desired height initially equals terrain. Fixed mode is the prototype constant vertical profile used to exercise earthwork and structure classification. Cut/fill integrates the trapezoidal height difference along the centerline times prototype road width; the quantities are abstract volume-like units. It also reports maximum cut/fill depth and a diagnostic difficulty proxy based on length, earthwork, and grade.
+
+Prototype advisory thresholds classify maximum desired grade up to 8% as normal and up to 15% as steep; higher values require intervention. The diagnostic reports the minimum horizontal transition length that each sampled elevation step would need to meet the normal-grade threshold, but it does not generate switchbacks or rewrite alignment. A continuous desired-minus-terrain span at least 1.0 high and 2.0 long is a bridge candidate, while the corresponding negative difference is a tunnel candidate. These values are test parameters, not final balance, and classification does not alter crossing topology or force placement rejection.
+
+The Release `terrain_edit` workload at 100K roads measured a one-page edit at 0.036 ms mutation, 0.063 ms terrain mesh, 0.108 ms reverse lookup, 1.49 ms elevation refresh for 1,190 roads, 0.10 ms cost-only update, and 3.34 ms road render refresh: 5.54 ms visual-ready total versus the 126.75 ms full elevation reference. A 60-page edit touched 68,817 roads and took 276 ms, demonstrating scaling with the affected local population rather than a fixed world scan.
+
+```text
+metroplex_benchmark terrain_edit 1000 --json
+metroplex_benchmark terrain_edit 10000 --json
+metroplex_benchmark terrain_edit 100000 --json
+```
