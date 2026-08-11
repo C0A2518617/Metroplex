@@ -22,6 +22,8 @@ struct RoadPlacementRequest {
     std::optional<RoadCubicBezier> curve;
     RoadElevationMode elevation_mode = RoadElevationMode::FollowTerrain;
     double fixed_elevation = 0.0;
+    bool linear_vertical_profile = false;
+    double fixed_elevation_end = 0.0;
 };
 
 struct RoadEditResult {

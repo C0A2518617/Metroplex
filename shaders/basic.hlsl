@@ -4,6 +4,8 @@ struct VertexInput {
 };
 
 float4 trafficColor(uint value) {
+    if (value == 20) return float4(0.18f, 0.52f, 0.98f, 1.0f);
+    if (value == 21) return float4(0.66f, 0.30f, 0.88f, 1.0f);
     if (value >= 10 && value <= 16) {
         float t = (value - 10) / 6.0f;
         return float4(0.10f + 0.18f * t, 0.22f + 0.30f * t, 0.12f + 0.12f * t, 1.0f);
@@ -22,19 +24,16 @@ struct PixelInput {
 };
 
 cbuffer CameraConstants : register(b0) {
-    float cameraCenterX;
-    float cameraCenterY;
-    float inverseHalfWidth;
-    float inverseHalfHeight;
+    float4 cameraRow0;
+    float4 cameraRow1;
+    float4 cameraRow2;
+    float4 cameraRow3;
 };
 
 PixelInput main(VertexInput input) {
     PixelInput output;
-    output.position = float4(
-        (input.position.x - cameraCenterX) * inverseHalfWidth,
-        (input.position.z - cameraCenterY) * inverseHalfHeight + input.position.y * 0.03f,
-        0.0f,
-        1.0f);
+    const float4 world = float4(input.position, 1.0f);
+    output.position = float4(dot(cameraRow0, world), dot(cameraRow1, world), dot(cameraRow2, world), dot(cameraRow3, world));
     output.color = trafficColor(input.traffic);
     return output;
 }

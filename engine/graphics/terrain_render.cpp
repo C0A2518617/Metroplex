@@ -100,4 +100,34 @@ TerrainPickResult pick_projected_terrain(const terrain::TerrainHeightfield& heig
     return result;
 }
 
+TerrainPickResult pick_terrain_ray(const terrain::TerrainHeightfield& heightfield,
+    const double origin[3], const double direction[3], std::uint32_t max_iterations) noexcept {
+    TerrainPickResult result{};
+    result.status = terrain::TerrainSampleStatus::InvalidCoordinate;
+    if (origin == nullptr || direction == nullptr || max_iterations == 0U) return result;
+    result.world_x = origin[0]; result.world_z = origin[2];
+    if (!std::isfinite(origin[0]) ||
+        !std::isfinite(origin[1]) || !std::isfinite(origin[2]) || !std::isfinite(direction[0]) ||
+        !std::isfinite(direction[1]) || !std::isfinite(direction[2]) || std::abs(direction[1]) <= 1.0e-9) return result;
+    double distance = std::max(0.0, -origin[1] / direction[1]);
+    for (std::uint32_t iteration = 0; iteration < max_iterations; ++iteration) {
+        const double x = origin[0] + direction[0] * distance;
+        const double z = origin[2] + direction[2] * distance;
+        const auto sample = heightfield.sample_height(x, z);
+        result.status = sample.status; result.iterations = iteration + 1U;
+        if (!sample) return result;
+        const double next = (sample.height - origin[1]) / direction[1];
+        if (!std::isfinite(next) || next < 0.0) return result;
+        result.world_x = origin[0] + direction[0] * next;
+        result.world_z = origin[2] + direction[2] * next;
+        result.height = sample.height;
+        if (std::abs(next - distance) < 1.0e-6) { distance = next; break; }
+        distance = next;
+    }
+    const auto final_sample = heightfield.sample_height(result.world_x, result.world_z);
+    result.status = final_sample.status;
+    if (final_sample) result.height = final_sample.height;
+    return result;
+}
+
 } // namespace metroplex::graphics

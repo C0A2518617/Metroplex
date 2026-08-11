@@ -213,7 +213,7 @@ void terrain_tests() {
     CHECK(source.remove_segment(1U));
     CHECK(source.add_segment(fixed_segment));
     const auto fixed_profile = build_road_elevation_profile(roads, source, *source.find_segment(1U));
-    CHECK(fixed_profile.complete && fixed_profile.terrain_queries == 0U);
+    CHECK(fixed_profile.complete && fixed_profile.terrain_queries == fixed_profile.samples.size());
     CHECK(fixed_profile.samples.front().elevation == 12.0);
     const auto routing_edges = transport::RoadNetwork::compile(source).edges().size();
     fixed_segment.grade = transport::RoadGrade::GradeSeparated;
@@ -307,6 +307,7 @@ void terrain_edit_tests() {
     const auto dependent = dependencies.dependent_roads(road_edit.changed_pages);
     CHECK(std::find(dependent.begin(), dependent.end(), 1U) != dependent.end());
     CHECK(std::find(dependent.begin(), dependent.end(), 2U) == dependent.end());
+    CHECK(roads.validate());
     auto routing = transport::RoadNetwork::compile(roads);
     const auto topology_revision = routing.revision();
     const auto cost_revision = routing.cost_capacity_revision();
@@ -334,6 +335,35 @@ void terrain_edit_tests() {
     const auto tunnel = evaluate_road_construction(construction_terrain, roads, *roads.find_segment(1U));
     CHECK(tunnel.classification == RoadConstructionClass::TunnelCandidate);
     CHECK(tunnel.cut > 0.0 && tunnel.tunnel_span >= 2.0);
+    const auto tunnel_elevation = build_road_elevation_profile(construction_terrain, roads, *roads.find_segment(1U));
+    const auto tunnel_structure = build_road_structural_profile(construction_terrain, roads, *roads.find_segment(1U), tunnel_elevation);
+    CHECK(tunnel_structure.complete && tunnel_structure.tunnel_length >= 2.0);
+    const auto tunnel_mesh = graphics::build_road_segment_mesh(roads, *roads.find_segment(1U), nullptr, &construction_terrain);
+    CHECK(tunnel_mesh.tunnel_portal_count == 2U);
+    fixed.fixed_elevation = 3.0; fixed.fixed_elevation_end = -3.0; fixed.linear_vertical_profile = true;
+    fixed.geometry = {{1.5, 2.0}, {2.5, 2.0}};
+    CHECK(roads.remove_segment(1U)); CHECK(roads.add_segment(fixed));
+    const auto mixed_elevation = build_road_elevation_profile(construction_terrain, roads, *roads.find_segment(1U));
+    const auto mixed_structure = build_road_structural_profile(construction_terrain, roads, *roads.find_segment(1U), mixed_elevation,
+        RoadConstructionConfig{.minimum_structure_span = 0.5});
+    CHECK(mixed_structure.complete && mixed_structure.spans.size() >= 2U);
+
+    graphics::RoadCamera orbit{0.0, 0.0, 20.0};
+    orbit.target_height = 0.0;
+    for (const double yaw : {0.0, 1.5707963267948966, 3.141592653589793, 4.71238898038469, 6.283185307179586}) {
+        for (const double pitch : {0.14, 0.72, 1.25}) {
+            orbit.yaw = yaw; orbit.pitch = pitch;
+            const auto center = orbit.screen_to_world(640.0, 360.0, 1280U, 720U);
+            CHECK(std::abs(center.x) < 1.0e-6 && std::abs(center.y) < 1.0e-6);
+            double origin[3]{}; double direction[3]{};
+            orbit.screen_ray(640.0, 360.0, 1280U, 720U, origin, direction);
+            const auto picked = graphics::pick_terrain_ray(construction_terrain, origin, direction);
+            CHECK(picked.status == TerrainSampleStatus::Resident);
+            CHECK(std::abs(picked.world_x) < 1.0e-6 && std::abs(picked.world_z) < 1.0e-6);
+            const auto rows = orbit.clip_rows(1280.0 / 720.0);
+            for (const auto value : rows) CHECK(std::isfinite(value));
+        }
+    }
 
     TerrainHeightfield fuzz(config); fuzz.update_residency(0.0, 0.0, 2U);
     std::uint64_t random = 0xC0FFEEU;

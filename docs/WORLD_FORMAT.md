@@ -22,3 +22,9 @@ Procedural generation initializes a page, but a successful raise/lower, flatten,
 Samples on page edges and corners are logically shared. The edit transaction derives ownership from global integer sample coordinates and writes the identical float result to every resident representation, up to four pages at a corner. Each changed page increments its version once. Edited pages leaving render residency move to sparse nonresident backing storage instead of being regenerated from the seed; this is an in-memory prototype and does not yet define the `.mmap` representation.
 
 Prototype numerical safety rejects non-finite values and elevations outside `[-1,000,000, +1,000,000]`. This is an engineering bound, not a gameplay elevation limit.
+
+Road vertical profiles and structural spans are derived runtime state. The
+source preserves fixed-profile endpoints and the deterministic terrain
+dependency model, but bridge decks, piers, tunnel portals, and span caches are
+disposable render/construction data. Persistence of edited terrain and
+structural road state remains a future world-format phase.

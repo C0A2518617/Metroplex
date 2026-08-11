@@ -63,6 +63,10 @@ void Win32Window::show(int command) { ShowWindow(hwnd_, command); UpdateWindow(h
 
 bool Win32Window::consume_left_click() noexcept { const bool value = left_click_; left_click_ = false; return value; }
 bool Win32Window::consume_key(std::uint8_t key) noexcept { const bool value = pressed_keys_[key]; pressed_keys_[key] = false; return value; }
+bool Win32Window::consume_right_drag(std::int32_t& delta_x, std::int32_t& delta_y) noexcept {
+    delta_x = drag_delta_x_; delta_y = drag_delta_y_; drag_delta_x_ = 0; drag_delta_y_ = 0;
+    return delta_x != 0 || delta_y != 0;
+}
 
 LRESULT CALLBACK Win32Window::window_proc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam) {
     Win32Window* window = reinterpret_cast<Win32Window*>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
@@ -98,6 +102,10 @@ LRESULT Win32Window::handle_message(UINT message, WPARAM wparam, LPARAM lparam) 
         if (wparam == VK_ESCAPE) PostMessageW(hwnd_, WM_CLOSE, 0, 0);
         return 0;
     case WM_MOUSEMOVE:
+        if (right_dragging_) {
+            drag_delta_x_ += GET_X_LPARAM(lparam) - mouse_x_;
+            drag_delta_y_ += GET_Y_LPARAM(lparam) - mouse_y_;
+        }
         mouse_x_ = GET_X_LPARAM(lparam);
         mouse_y_ = GET_Y_LPARAM(lparam);
         return 0;
@@ -106,6 +114,11 @@ LRESULT Win32Window::handle_message(UINT message, WPARAM wparam, LPARAM lparam) 
         mouse_y_ = GET_Y_LPARAM(lparam);
         left_click_ = true;
         return 0;
+    case WM_RBUTTONDOWN:
+        mouse_x_ = GET_X_LPARAM(lparam); mouse_y_ = GET_Y_LPARAM(lparam); right_dragging_ = true;
+        SetCapture(hwnd_); return 0;
+    case WM_RBUTTONUP:
+        right_dragging_ = false; ReleaseCapture(); return 0;
     case WM_DESTROY:
         PostQuitMessage(0);
         return 0;

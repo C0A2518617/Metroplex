@@ -35,17 +35,26 @@ RoadElevationProfile build_road_elevation_profile(const TerrainHeightfield& terr
     }
     profile.samples.reserve(points.size());
     profile.dependencies.reserve(points.size());
-    for (const auto point : points) {
+    double total_horizontal = 0.0;
+    std::vector<double> distances(points.size(), 0.0);
+    for (std::size_t index = 1; index < points.size(); ++index) {
+        total_horizontal += std::hypot(points[index].x - points[index - 1U].x, points[index].y - points[index - 1U].y);
+        distances[index] = total_horizontal;
+    }
+    for (std::size_t index = 0; index < points.size(); ++index) {
+        const auto point = points[index];
+        const auto sample = terrain.sample_height(point.x, point.y);
+        ++profile.terrain_queries;
+        if (!sample) return profile;
         double elevation = segment.fixed_elevation;
-        if (segment.elevation_mode == transport::RoadElevationMode::FollowTerrain) {
-            const auto sample = terrain.sample_height(point.x, point.y);
-            ++profile.terrain_queries;
-            if (!sample) return profile;
-            elevation = sample.height;
-            profile.dependencies.push_back(terrain.page_coord(point.x, point.y));
+        if (segment.elevation_mode == transport::RoadElevationMode::FollowTerrain) elevation = sample.height;
+        else if (segment.linear_vertical_profile && total_horizontal > 1.0e-12) {
+            const double t = distances[index] / total_horizontal;
+            elevation += (segment.fixed_elevation_end - segment.fixed_elevation) * t;
         }
         if (segment.grade == transport::RoadGrade::GradeSeparated) elevation += 0.18;
         profile.samples.push_back({point, elevation});
+        profile.dependencies.push_back(terrain.page_coord(point.x, point.y));
     }
     std::sort(profile.dependencies.begin(), profile.dependencies.end(), [](auto a, auto b) { return a.z != b.z ? a.z < b.z : a.x < b.x; });
     profile.dependencies.erase(std::unique(profile.dependencies.begin(), profile.dependencies.end()), profile.dependencies.end());

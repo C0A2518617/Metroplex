@@ -73,3 +73,19 @@ There is one resolution and no quadtree, stitching, skirts, texture layers, dept
 `TerrainRenderPageCache::synchronize` compares authoritative page versions. After a brush it rebuilds only changed resident pages; DX12 likewise replaces only GPU page buffers whose source version changed. The metrics distinguish total resident GPU bytes from `gpu_upload_bytes` for this dirty refresh. At the current topology one changed page uploads 38,733 bytes, four pages upload 154,932 bytes, twelve pages upload 464,796 bytes, and sixty pages upload 2,323,980 bytes.
 
 Terrain-dependent road IDs are marked through the terrain-page reverse index. `RoadRenderPageCache` then regenerates only those segment ribbons and the containing persistent road pages. Placement preview uses diagnostic colors: cyan surface, amber earthwork, blue bridge candidate, purple tunnel candidate, and red intervention. This is temporary debug visualization, not final construction UX or structural bridge/tunnel rendering.
+
+## Orbit camera and structural geometry
+
+The development camera is an orbit camera with target `(center_x, center_y)`,
+`yaw`, `pitch`, `distance`, and terrain-relative target height. WASD pans in
+the current yaw basis, Q/E changes zoom distance and world scale, and a right
+mouse drag changes yaw/pitch. Pitch is clamped to `0.12..1.42` radians and yaw
+wraps continuously. Screen picking uses the same ray basis as the DX12 clip
+rows, so road placement and terrain editing do not assume a flat `y=0` plane.
+
+Road pages contain bridge deck ribbons, simple bridge piers, and tunnel portal
+placeholder boxes in the same page mesh. Structural marker values reuse the
+existing per-vertex stream and do not add one draw call per pier. Tunnel terrain
+remains opaque in normal rendering; the road and portals are inspectable in the
+development view. These are placeholder geometry, not final art or engineering
+models.

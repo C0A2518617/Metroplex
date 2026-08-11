@@ -30,6 +30,10 @@ RoadPlacementRequest RoadPlacementTool::preview_request() const {
     request.capacity = definition.capacity;
     request.free_flow_cost = definition.free_flow_cost;
     request.connect_at_grade_intersections = grade_ == RoadGrade::AtGrade;
+    request.elevation_mode = elevation_mode_;
+    request.fixed_elevation = fixed_elevation_;
+    request.linear_vertical_profile = linear_vertical_profile_;
+    request.fixed_elevation_end = fixed_elevation_end_;
     if (mode_ == RoadToolMode::Curve) {
         const double dx = cursor_.x - start_->x;
         const double dy = cursor_.y - start_->y;

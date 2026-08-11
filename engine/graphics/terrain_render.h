@@ -68,4 +68,9 @@ struct TerrainPickResult {
     double camera_world_height,
     std::uint32_t max_iterations = 8U) noexcept;
 
+[[nodiscard]] TerrainPickResult pick_terrain_ray(
+    const terrain::TerrainHeightfield& heightfield,
+    const double origin[3], const double direction[3],
+    std::uint32_t max_iterations = 12U) noexcept;
+
 } // namespace metroplex::graphics

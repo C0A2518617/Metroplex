@@ -227,7 +227,7 @@ void Dx12Renderer::create_graphics_pipeline() {
     camera_parameter.ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS;
     camera_parameter.Constants.ShaderRegister = 0;
     camera_parameter.Constants.RegisterSpace = 0;
-    camera_parameter.Constants.Num32BitValues = 4;
+    camera_parameter.Constants.Num32BitValues = 16;
     camera_parameter.ShaderVisibility = D3D12_SHADER_VISIBILITY_VERTEX;
     D3D12_ROOT_SIGNATURE_DESC root_description{};
     root_description.NumParameters = 1;
@@ -513,10 +513,8 @@ void Dx12Renderer::render_frame() {
     command_list_->RSSetScissorRects(1, &scissor);
     command_list_->SetGraphicsRootSignature(root_signature_.Get());
     const float aspect = static_cast<float>(extent_.width) / static_cast<float>(extent_.height);
-    const float constants[] = {static_cast<float>(camera_.center_x), static_cast<float>(camera_.center_y),
-        static_cast<float>(2.0 / (camera_.world_height * static_cast<double>(aspect))),
-        static_cast<float>(2.0 / camera_.world_height)};
-    command_list_->SetGraphicsRoot32BitConstants(0, 4, constants, 0);
+    const auto camera_rows = camera_.clip_rows(static_cast<double>(aspect));
+    command_list_->SetGraphicsRoot32BitConstants(0, 16, camera_rows.data(), 0);
     command_list_->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
     frame_metrics_.draw_calls = 0U;
     frame_metrics_.visible_pages = 0U;

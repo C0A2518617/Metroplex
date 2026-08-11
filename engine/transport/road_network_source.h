@@ -44,6 +44,12 @@ enum class RoadElevationMode : std::uint8_t {
     Fixed,
 };
 
+enum class RoadStructuralType : std::uint8_t {
+    Surface,
+    Bridge,
+    Tunnel,
+};
+
 struct RoadProfileDefinition {
     double free_flow_cost = 1.0;
     double capacity = 128.0;
@@ -98,6 +104,8 @@ struct RoadSourceSegment {
     std::optional<RoadCubicBezier> curve;
     RoadElevationMode elevation_mode = RoadElevationMode::FollowTerrain;
     double fixed_elevation = 0.0;
+    bool linear_vertical_profile = false;
+    double fixed_elevation_end = 0.0;
 };
 
 struct RoadSpatialIndexUpdateMetrics {

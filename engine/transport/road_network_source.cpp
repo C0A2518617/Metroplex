@@ -98,6 +98,10 @@ RoadNetworkSource& RoadNetworkSource::operator=(const RoadNetworkSource& other) 
     next_segment_id_ = other.next_segment_id_;
     spatial_update_metrics_ = other.spatial_update_metrics_;
     active_transaction_ = nullptr;
+    // Rebuild index maps after moving the owning vectors. This keeps the source
+    // self-consistent across optimized MSVC return-value/move paths.
+    rebuild_maps();
+    rebuild_spatial_index();
     return *this;
 }
 
@@ -125,6 +129,8 @@ RoadNetworkSource& RoadNetworkSource::operator=(RoadNetworkSource&& other) {
     next_segment_id_ = other.next_segment_id_;
     spatial_update_metrics_ = other.spatial_update_metrics_;
     active_transaction_ = nullptr;
+    rebuild_maps();
+    rebuild_spatial_index();
     return *this;
 }
 
@@ -284,6 +290,8 @@ std::uint64_t RoadNetworkSource::state_hash() const {
         hash = mix(hash, static_cast<std::uint8_t>(segment.grade));
         hash = mix(hash, static_cast<std::uint8_t>(segment.elevation_mode));
         hash = mix(hash, double_bits(segment.fixed_elevation));
+        hash = mix(hash, segment.linear_vertical_profile);
+        hash = mix(hash, double_bits(segment.fixed_elevation_end));
         hash = mix(hash, double_bits(segment.capacity));
         hash = mix(hash, double_bits(segment.free_flow_cost));
         hash = mix(hash, segment.geometry.size());
@@ -366,6 +374,7 @@ bool RoadNetworkSource::add_segment(RoadSourceSegment segment) {
         find_node_index(segment.to_node) == std::numeric_limits<std::size_t>::max() ||
         !valid_profile(segment.profile) || !valid_directionality(segment.directionality) || !valid_grade(segment.grade) ||
         !valid_elevation_mode(segment.elevation_mode) || !std::isfinite(segment.fixed_elevation) ||
+        !std::isfinite(segment.fixed_elevation_end) ||
         !std::isfinite(segment.capacity) || segment.capacity <= 0.0 ||
         !std::isfinite(segment.free_flow_cost) || segment.free_flow_cost <= 0.0 ||
         (segment.curve.has_value() && !segment.geometry.empty())) return false;
@@ -468,6 +477,7 @@ bool RoadNetworkSource::validate(std::string* error) const {
             segment.from_node == segment.to_node || !valid_profile(segment.profile) ||
             !valid_directionality(segment.directionality) || !valid_grade(segment.grade) ||
             !valid_elevation_mode(segment.elevation_mode) || !std::isfinite(segment.fixed_elevation) ||
+            !std::isfinite(segment.fixed_elevation_end) ||
             !std::isfinite(segment.capacity) || segment.capacity <= 0.0 ||
             !std::isfinite(segment.free_flow_cost) || segment.free_flow_cost <= 0.0 ||
             (segment.curve.has_value() && !segment.geometry.empty())) {

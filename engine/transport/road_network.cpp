@@ -39,6 +39,9 @@ RoadNetwork RoadNetwork::compile_trusted(const RoadNetworkSource& source, RoadNe
     return compile_internal(source, false, metrics, workspace);
 }
 
+#if defined(_MSC_VER)
+__declspec(noinline)
+#endif
 RoadNetwork RoadNetwork::compile_internal(const RoadNetworkSource& source, bool checked,
     RoadNetworkCompileMetrics* metrics, RoadNetworkCompileWorkspace* workspace) {
     RoadNetworkCompileMetrics measured{};

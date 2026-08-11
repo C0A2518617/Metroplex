@@ -2344,6 +2344,108 @@ void print_terrain_edit_result(const TerrainEditBenchmarkResult& result, bool js
     }
 }
 
+struct StructureBenchmarkSample {
+    std::uint64_t roads = 0;
+    std::size_t surface = 0;
+    std::size_t bridge = 0;
+    std::size_t tunnel = 0;
+    double classification_ms = 0.0;
+    double profile_ms = 0.0;
+    double bridge_geometry_ms = 0.0;
+    double tunnel_geometry_ms = 0.0;
+    double render_update_ms = 0.0;
+    std::size_t bridge_vertices = 0;
+    std::size_t piers = 0;
+    std::size_t portals = 0;
+    std::size_t memory_bytes = 0;
+};
+
+std::vector<StructureBenchmarkSample> run_structure_benchmark(std::uint64_t requested_roads) {
+    using namespace metroplex;
+    if (requested_roads == 0U || requested_roads > 100'000U) throw std::invalid_argument("structures road count must be in [1, 100000]");
+    std::vector<StructureBenchmarkSample> result;
+    const auto counts = std::array<std::uint64_t, 3>{std::min<std::uint64_t>(requested_roads, 1'000U),
+        std::min<std::uint64_t>(requested_roads, 10'000U), requested_roads};
+    for (const auto count : counts) {
+        terrain::TerrainHeightfield terrain({.fixture = terrain::TerrainFixture::Flat});
+        terrain.update_residency(512.0, 50.0, 20U);
+        transport::RoadNetworkSource source;
+        for (std::uint64_t index = 0; index <= count; ++index) {
+            const double x = static_cast<double>(index % 1024U);
+            const double z = static_cast<double>(index / 1024U);
+            if (!source.add_node({index + 1U, {x, z}, {}})) throw std::runtime_error("structures node creation failed");
+        }
+        for (std::uint64_t index = 0; index < count; ++index) {
+            transport::RoadSourceSegment segment{index + 1U, index + 1U, index + 2U};
+            if (index % 5U == 0U) { segment.elevation_mode = transport::RoadElevationMode::Fixed; segment.fixed_elevation = 3.0; }
+            else if (index % 5U == 1U) { segment.elevation_mode = transport::RoadElevationMode::Fixed; segment.fixed_elevation = -3.0; }
+            if (!source.add_segment(segment)) throw std::runtime_error("structures segment creation failed");
+        }
+        StructureBenchmarkSample sample{}; sample.roads = count;
+        std::vector<terrain::RoadElevationProfile> profiles;
+        profiles.reserve(static_cast<std::size_t>(count));
+        const auto profile_start = std::chrono::steady_clock::now();
+        for (const auto& segment : source.segments()) profiles.push_back(terrain::build_road_elevation_profile(terrain, source, segment));
+        sample.profile_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - profile_start).count();
+        const auto classification_start = std::chrono::steady_clock::now();
+        std::vector<terrain::RoadStructuralProfile> structures;
+        structures.reserve(profiles.size());
+        for (std::size_t index = 0; index < profiles.size(); ++index) {
+            auto profile = terrain::build_road_structural_profile(terrain, source, source.segments()[index], profiles[index]);
+            structures.push_back(std::move(profile));
+            const auto& structure = structures.back();
+            bool has_bridge = false; bool has_tunnel = false;
+            for (const auto span : structure.spans) {
+                has_bridge = has_bridge || span.type == transport::RoadStructuralType::Bridge;
+                has_tunnel = has_tunnel || span.type == transport::RoadStructuralType::Tunnel;
+            }
+            if (has_bridge) ++sample.bridge; else if (has_tunnel) ++sample.tunnel; else ++sample.surface;
+        }
+        sample.classification_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - classification_start).count();
+        graphics::RoadRenderPageCache render(64.0); render.set_terrain(&terrain); render.mark_all_dirty(source);
+        const auto render_start = std::chrono::steady_clock::now();
+        render.rebuild_geometry(source);
+        sample.render_update_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - render_start).count();
+        for (std::size_t index = 0; index < source.segments().size(); ++index) {
+            const auto geometry_start = std::chrono::steady_clock::now();
+            const auto mesh = graphics::build_road_segment_mesh(source, source.segments()[index], nullptr, &terrain);
+            const bool has_bridge = std::any_of(structures[index].spans.begin(), structures[index].spans.end(), [](const auto span) {
+                return span.type == transport::RoadStructuralType::Bridge;
+            });
+            const bool has_tunnel = std::any_of(structures[index].spans.begin(), structures[index].spans.end(), [](const auto span) {
+                return span.type == transport::RoadStructuralType::Tunnel;
+            });
+            if (has_bridge) { sample.bridge_geometry_ms += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - geometry_start).count();
+                sample.bridge_vertices += mesh.vertices.size(); sample.piers += mesh.pier_count; }
+            if (has_tunnel) { sample.tunnel_geometry_ms += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - geometry_start).count();
+                sample.portals += mesh.tunnel_portal_count; }
+        }
+        for (const auto* page : render.pages()) sample.memory_bytes += page->mesh.vertices.size() * sizeof(graphics::RoadRenderVertex) +
+            page->mesh.indices.size() * sizeof(std::uint32_t) + page->traffic_values.size();
+        result.push_back(sample);
+    }
+    return result;
+}
+
+void print_structure_result(const std::vector<StructureBenchmarkSample>& result, bool json) {
+    if (json) {
+        std::cout << "{\"workload\":\"structures\",\"samples\":[";
+        for (std::size_t index = 0; index < result.size(); ++index) {
+            if (index != 0U) std::cout << ',';
+            const auto& sample = result[index];
+            std::cout << std::format("{{\"roads\":{},\"surface\":{},\"bridge\":{},\"tunnel\":{},\"classification_ms\":{:.6f},\"profile_ms\":{:.6f},\"bridge_geometry_ms\":{:.6f},\"tunnel_geometry_ms\":{:.6f},\"render_update_ms\":{:.6f},\"bridge_vertices\":{},\"piers\":{},\"portals\":{},\"memory_bytes\":{}}}",
+                sample.roads, sample.surface, sample.bridge, sample.tunnel, sample.classification_ms, sample.profile_ms,
+                sample.bridge_geometry_ms, sample.tunnel_geometry_ms, sample.render_update_ms, sample.bridge_vertices,
+                sample.piers, sample.portals, sample.memory_bytes);
+        }
+        std::cout << "]}\n";
+        return;
+    }
+    for (const auto& sample : result) std::cout << "roads/surface/bridge/tunnel: " << sample.roads << '/' << sample.surface << '/' << sample.bridge << '/' << sample.tunnel
+        << " classification/profile/bridge/tunnel/render ms: " << sample.classification_ms << '/' << sample.profile_ms << '/' << sample.bridge_geometry_ms << '/' << sample.tunnel_geometry_ms << '/' << sample.render_update_ms
+        << " bridge vertices/piers/portals/memory: " << sample.bridge_vertices << '/' << sample.piers << '/' << sample.portals << '/' << sample.memory_bytes << '\n';
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -2359,6 +2461,7 @@ int main(int argc, char** argv) {
                      "       metroplex_benchmark road_mesh 100000 --pattern straight|curve-heavy|churn [--operations 1..10000] [--json]\n"
                      "       metroplex_benchmark terrain 1000000 --fixture flat|rolling|ridge [--seed N] [--json]\n"
                      "       metroplex_benchmark terrain_edit 100000 [--json]\n"
+                     "       metroplex_benchmark structures 100000 [--json]\n"
                      "         [--road-mode-share N --vehicle-occupancy N --freight-road-factor N --transport-interval-ticks N]\n"
                      "       metroplex_benchmark population_fidelity 10000000 --chunks 4096 --ticks 10000 --warm-period 4 --cold-period 16 [--disable-migration|--disable-employment|--disable-income]\n";
         return 2;
@@ -2488,7 +2591,7 @@ int main(int argc, char** argv) {
             else throw std::runtime_error(std::string("unknown option: ") + argv[i]);
         }
         const std::string workload = argv[1];
-        if (workload != "population" && workload != "buildings" && workload != "roads" && workload != "chunks" && workload != "economy" && workload != "mobility" && workload != "road_network" && workload != "road_edit" && workload != "road_mesh" && workload != "terrain" && workload != "terrain_edit" && workload != "network_assignment" && workload != "congestion_assignment" && workload != "chunk_lookup" && workload != "population_fidelity") throw std::runtime_error("unknown workload");
+        if (workload != "population" && workload != "buildings" && workload != "roads" && workload != "chunks" && workload != "economy" && workload != "mobility" && workload != "road_network" && workload != "road_edit" && workload != "road_mesh" && workload != "terrain" && workload != "terrain_edit" && workload != "structures" && workload != "network_assignment" && workload != "congestion_assignment" && workload != "chunk_lookup" && workload != "population_fidelity") throw std::runtime_error("unknown workload");
         if (workload == "chunk_lookup") {
             if (count > std::numeric_limits<std::uint32_t>::max()) throw std::runtime_error("chunk count exceeds uint32 range");
             run_chunk_lookup_benchmark(static_cast<std::uint32_t>(count), json);
@@ -2555,6 +2658,8 @@ int main(int argc, char** argv) {
             print_terrain_result(run_terrain_benchmark(count, seed, road_fixture), json);
         } else if (workload == "terrain_edit") {
             print_terrain_edit_result(run_terrain_edit_benchmark(count), json);
+        } else if (workload == "structures") {
+            print_structure_result(run_structure_benchmark(count), json);
         } else if (workload == "network_assignment") {
             const auto network_population = population_override ? population : count;
             print_network_assignment_result(run_network_assignment_benchmark(network_population, fidelity_chunks, ticks, seed, threads,

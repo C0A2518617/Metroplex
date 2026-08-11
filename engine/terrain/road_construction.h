@@ -3,6 +3,7 @@
 #include "engine/terrain/road_elevation.h"
 
 #include <cstdint>
+#include <span>
 #include <vector>
 
 namespace metroplex::terrain {
@@ -41,6 +42,29 @@ struct RoadConstructionDiagnostic {
     std::size_t terrain_queries = 0;
     std::vector<TerrainPageCoord> affected_pages;
 };
+
+struct RoadStructuralSpan {
+    transport::RoadStructuralType type = transport::RoadStructuralType::Surface;
+    double start_distance = 0.0;
+    double end_distance = 0.0;
+};
+
+struct RoadStructuralProfile {
+    bool complete = false;
+    std::vector<RoadStructuralSpan> spans;
+    double minimum_bridge_clearance = 0.0;
+    double maximum_tunnel_cover = 0.0;
+    double bridge_length = 0.0;
+    double tunnel_length = 0.0;
+    std::size_t terrain_queries = 0;
+};
+
+[[nodiscard]] RoadStructuralProfile build_road_structural_profile(
+    const TerrainHeightfield& terrain,
+    const transport::RoadNetworkSource& source,
+    const transport::RoadSourceSegment& segment,
+    const RoadElevationProfile& elevation,
+    const RoadConstructionConfig& config = {});
 
 [[nodiscard]] RoadConstructionDiagnostic evaluate_road_construction(const TerrainHeightfield& terrain,
     const transport::RoadNetworkSource& source, const transport::RoadSourceSegment& segment,

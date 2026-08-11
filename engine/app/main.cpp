@@ -34,7 +34,8 @@ metroplex::graphics::RoadRenderMesh preview_mesh(const metroplex::transport::Roa
     preview.add_node({1, request.points.front(), {}});
     preview.add_node({2, request.points.back(), {}});
     RoadSourceSegment segment{1, 1, 2, request.profile, request.directionality, request.capacity,
-        request.free_flow_cost, {}, request.grade, request.curve, request.elevation_mode, request.fixed_elevation};
+        request.free_flow_cost, {}, request.grade, request.curve, request.elevation_mode, request.fixed_elevation,
+        request.linear_vertical_profile, request.fixed_elevation_end};
     preview.add_segment(segment);
     auto mesh = metroplex::graphics::build_road_segment_mesh(preview, *preview.find_segment(1), nullptr, terrain);
     auto color = std::array{0.15f, 0.85f, 1.0f};
@@ -103,7 +104,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         graphics::RoadCamera camera = road_benchmark_count > 0U ?
             graphics::RoadCamera{static_cast<double>(road_benchmark_count) * 0.5, 0.0,
                 std::max(16.0, static_cast<double>(road_benchmark_count) * 0.60)} : graphics::RoadCamera{5.5, 4.0, 16.0};
+        camera.pitch = road_benchmark_count > 0U ? 0.45 : 0.72;
+        camera.distance = std::max(8.0, camera.world_height * 1.8);
         terrain_heightfield.update_residency(camera.center_x, camera.center_y, 2U);
+        if (const auto target_sample = terrain_heightfield.sample_height(camera.center_x, camera.center_y)) camera.target_height = target_sample.height;
         terrain_cache.synchronize(terrain_heightfield);
         terrain::RoadTerrainDependencyIndex terrain_road_dependencies;
         if (road_benchmark_count == 0U) terrain_road_dependencies.rebuild(terrain_heightfield, road_source);
@@ -158,7 +162,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         road_cache.rebuild_geometry(road_source);
         if (road_benchmark_count == 0U) run_assignment();
         double terrain_brush_radius = 2.0;
-        core::log(core::LogLevel::Info, "Road: click-click place; 1/2/3 profile; O one-way; G grade; C curve; F select; Delete remove. Terrain: R/L raise/lower; H flatten; J smooth; [/ ] radius. WASD pan; Q/E zoom");
+        core::log(core::LogLevel::Info, "Road: click-click place; 1/2/3 profile; O one-way; G grade; C curve; B bridge profile; T tunnel profile; N terrain profile; F select; Delete remove. Terrain: R/L raise/lower; H flatten; J smooth; [/ ] radius. WASD pan; Q/E zoom; right-drag orbit; Z/X yaw");
 
         std::uint32_t rendered_frames = 0;
         while (window.pump_messages()) {
@@ -166,9 +170,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             {
                 METROPLEX_ZONE_SCOPED("simulation");
                 METROPLEX_ZONE_SCOPED("world update");
+                double ray_origin[3]{}; double ray_direction[3]{};
+                camera.screen_ray(window.mouse_x(), window.mouse_y(), window.width(), window.height(), ray_origin, ray_direction);
+                const auto terrain_pick = graphics::pick_terrain_ray(terrain_heightfield, ray_origin, ray_direction);
                 const auto projected_cursor = camera.screen_to_world(window.mouse_x(), window.mouse_y(), window.width(), window.height());
-                const auto terrain_pick = graphics::pick_projected_terrain(
-                    terrain_heightfield, projected_cursor.x, projected_cursor.y, camera.world_height);
                 const transport::RoadWorldPosition cursor{terrain_pick.status == terrain::TerrainSampleStatus::Resident ? terrain_pick.world_x : projected_cursor.x,
                     terrain_pick.status == terrain::TerrainSampleStatus::Resident ? terrain_pick.world_z : projected_cursor.y};
                 const auto previous_preview = road_tool.preview_request();
@@ -180,6 +185,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 if (window.consume_key('O')) { road_tool.toggle_one_way(); preview_upload_required = true; }
                 if (window.consume_key('G')) { road_tool.toggle_grade(); preview_upload_required = true; }
                 if (window.consume_key('C')) { road_tool.toggle_mode(); preview_upload_required = true; }
+                if (window.consume_key('B')) { road_tool.set_fixed_profile(3.0, 3.0); preview_upload_required = true; }
+                if (window.consume_key('T')) { road_tool.set_fixed_profile(-3.0, -3.0); preview_upload_required = true; }
+                if (window.consume_key('N')) { road_tool.set_follow_terrain(); preview_upload_required = true; }
                 if (window.consume_key(VK_OEM_4)) terrain_brush_radius = std::max(0.5, terrain_brush_radius * 0.75);
                 if (window.consume_key(VK_OEM_6)) terrain_brush_radius = std::min(12.0, terrain_brush_radius * 1.25);
                 std::optional<terrain::TerrainBrush> terrain_brush;
@@ -207,10 +215,21 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     }
                 }
                 const double pan = camera.world_height * 0.08;
-                if (window.consume_key('A')) camera.center_x -= pan;
-                if (window.consume_key('D')) camera.center_x += pan;
-                if (window.consume_key('W')) camera.center_y += pan;
-                if (window.consume_key('S')) camera.center_y -= pan;
+                const double sin_yaw = std::sin(camera.yaw); const double cos_yaw = std::cos(camera.yaw);
+                const double right_x = cos_yaw; const double right_z = -sin_yaw;
+                const double forward_x = sin_yaw; const double forward_z = cos_yaw;
+                if (window.consume_key('A')) { camera.center_x -= right_x * pan; camera.center_y -= right_z * pan; }
+                if (window.consume_key('D')) { camera.center_x += right_x * pan; camera.center_y += right_z * pan; }
+                if (window.consume_key('W')) { camera.center_x += forward_x * pan; camera.center_y += forward_z * pan; }
+                if (window.consume_key('S')) { camera.center_x -= forward_x * pan; camera.center_y -= forward_z * pan; }
+                if (window.consume_key('Z')) camera.yaw -= 0.18;
+                if (window.consume_key('X')) camera.yaw += 0.18;
+                std::int32_t drag_x = 0; std::int32_t drag_y = 0;
+                if (window.consume_right_drag(drag_x, drag_y)) {
+                    camera.yaw += static_cast<double>(drag_x) * 0.008;
+                    camera.pitch = std::clamp(camera.pitch + static_cast<double>(drag_y) * 0.008, 0.12, 1.42);
+                }
+                camera.yaw = std::remainder(camera.yaw, 6.2831853071795864769);
                 if (window.consume_key('F')) {
                     selected = graphics::pick_road_segment(road_source, cursor, camera.world_height * 0.015);
                     road_cache.set_selected(selected);
@@ -234,8 +253,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             segment->capacity, passenger, freight, stats.combined_vc);
                     }
                 }
-                if (window.consume_key('Q')) camera.world_height *= 1.2;
-                if (window.consume_key('E')) camera.world_height = std::max(2.0, camera.world_height / 1.2);
+                if (window.consume_key('Q')) { camera.world_height *= 1.2; camera.distance *= 1.2; }
+                if (window.consume_key('E')) { camera.world_height = std::max(2.0, camera.world_height / 1.2); camera.distance = std::max(4.0, camera.distance / 1.2); }
+                if (const auto target_sample = terrain_heightfield.sample_height(camera.center_x, camera.center_y)) camera.target_height = target_sample.height;
                 const auto& residency = terrain_heightfield.update_residency(camera.center_x, camera.center_y, 2U);
                 if (residency.pages_created != 0U || residency.pages_destroyed != 0U) {
                     terrain_cache.synchronize(terrain_heightfield);

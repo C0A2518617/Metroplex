@@ -1,5 +1,6 @@
 #include "engine/graphics/road_render.h"
 #include "engine/terrain/road_elevation.h"
+#include "engine/terrain/road_construction.h"
 
 #include <algorithm>
 #include <chrono>
@@ -24,6 +25,36 @@ double distance_squared_to_segment(transport::RoadWorldPosition p, transport::Ro
     const double px = p.x - x;
     const double py = p.y - y;
     return px * px + py * py;
+}
+
+std::uint8_t structural_value(transport::RoadStructuralType type) noexcept {
+    switch (type) {
+    case transport::RoadStructuralType::Bridge: return 20U;
+    case transport::RoadStructuralType::Tunnel: return 21U;
+    case transport::RoadStructuralType::Surface: return 0U;
+    }
+    return 0U;
+}
+
+transport::RoadStructuralType structure_at(const terrain::RoadStructuralProfile& profile, double distance) noexcept {
+    for (const auto span : profile.spans) {
+        if (distance >= span.start_distance - 1.0e-7 && distance <= span.end_distance + 1.0e-7) return span.type;
+    }
+    return transport::RoadStructuralType::Surface;
+}
+
+void append_box(RoadRenderMesh& mesh, double center_x, double center_y, double center_z,
+    double half_x, double half_y, double half_z, std::uint8_t value) {
+    const auto base = static_cast<std::uint32_t>(mesh.vertices.size());
+    const float x0 = static_cast<float>(center_x - half_x); const float x1 = static_cast<float>(center_x + half_x);
+    const float y0 = static_cast<float>(center_y - half_y); const float y1 = static_cast<float>(center_y + half_y);
+    const float z0 = static_cast<float>(center_z - half_z); const float z1 = static_cast<float>(center_z + half_z);
+    mesh.vertices.insert(mesh.vertices.end(), {{{x0, y0, z0}, {}}, {{x1, y0, z0}, {}}, {{x1, y1, z0}, {}}, {{x0, y1, z0},
+        {}}, {{x0, y0, z1}, {}}, {{x1, y0, z1}, {}}, {{x1, y1, z1}, {}}, {{x0, y1, z1}, {}}});
+    mesh.structural_values.insert(mesh.structural_values.end(), 8U, value);
+    constexpr std::uint32_t faces[] = {0,1,2, 0,2,3, 4,6,5, 4,7,6, 0,4,5, 0,5,1,
+        1,5,6, 1,6,2, 2,6,7, 2,7,3, 3,7,4, 3,4,0};
+    for (const auto index : faces) mesh.indices.push_back(base + index);
 }
 }
 
@@ -74,6 +105,11 @@ RoadRenderMesh build_road_segment_mesh(const transport::RoadNetworkSource& sourc
     auto points = transport::segment_centerline(segment, from->position, to->position);
     if (points.size() < 2) return mesh;
     const auto color = traffic ? road_traffic_color(traffic->combined_vc) : road_traffic_color(0.0);
+    const auto elevation_profile = terrain_heightfield != nullptr ?
+        terrain::build_road_elevation_profile(*terrain_heightfield, source, segment) : terrain::RoadElevationProfile{};
+    const auto structural_profile = terrain_heightfield != nullptr &&
+        (segment.elevation_mode == transport::RoadElevationMode::Fixed || segment.grade == transport::RoadGrade::GradeSeparated) ?
+        terrain::build_road_structural_profile(*terrain_heightfield, source, segment, elevation_profile) : terrain::RoadStructuralProfile{};
     const double half_width = road_visual_width(segment.profile) * 0.5;
     std::vector<double> elevations(points.size(), segment.fixed_elevation);
     if (terrain_heightfield != nullptr) {
@@ -101,9 +137,13 @@ RoadRenderMesh build_road_segment_mesh(const transport::RoadNetworkSource& sourc
         if (length <= epsilon) { tx = 1.0; ty = 0.0; } else { tx /= length; ty /= length; }
         const double nx = -ty * half_width;
         const double ny = tx * half_width;
+        double distance = 0.0;
+        for (std::size_t j = 1; j <= i; ++j) distance += std::hypot(points[j].x - points[j - 1U].x, points[j].y - points[j - 1U].y);
+        const auto structure = structural_profile.complete ? structure_at(structural_profile, distance) : transport::RoadStructuralType::Surface;
         const auto append = [&](double side) {
             mesh.vertices.push_back({{static_cast<float>(points[i].x + nx * side), static_cast<float>(elevations[i]),
                 static_cast<float>(points[i].y + ny * side)}, {color.r, color.g, color.b, color.a}});
+            mesh.structural_values.push_back(structural_value(structure));
         };
         append(-1.0);
         append(1.0);
@@ -111,6 +151,48 @@ RoadRenderMesh build_road_segment_mesh(const transport::RoadNetworkSource& sourc
     for (std::uint32_t i = 0; i + 1U < static_cast<std::uint32_t>(points.size()); ++i) {
         const std::uint32_t base = i * 2U;
         mesh.indices.insert(mesh.indices.end(), {base, base + 2U, base + 1U, base + 1U, base + 2U, base + 3U});
+    }
+    if (structural_profile.complete) {
+        for (const auto span : structural_profile.spans) {
+            if (span.type == transport::RoadStructuralType::Surface) continue;
+            const double spacing = span.type == transport::RoadStructuralType::Bridge ? 8.0 : 0.0;
+            const double start = span.start_distance + 0.5;
+            const double end = span.end_distance - 0.5;
+            if (span.type == transport::RoadStructuralType::Bridge && end >= start) {
+                for (double distance = start; distance <= end + 1.0e-9; distance += spacing) {
+                    std::size_t index = 1U;
+                    double walked = 0.0;
+                    for (; index < points.size(); ++index) {
+                        walked += std::hypot(points[index].x - points[index - 1U].x, points[index].y - points[index - 1U].y);
+                        if (walked >= distance) break;
+                    }
+                    index = std::min(index, points.size() - 1U);
+                    const auto& point = points[index];
+                    const auto height = terrain_heightfield->sample_height(point.x, point.y);
+                    if (!height) continue;
+                    append_box(mesh, point.x, (height.height + elevations[index]) * 0.5, point.y,
+                        0.22, std::abs(elevations[index] - height.height) * 0.5, 0.22, 20U);
+                    ++mesh.pier_count;
+                }
+            } else if (span.type == transport::RoadStructuralType::Tunnel) {
+                for (const double distance : {span.start_distance, span.end_distance}) {
+                    std::size_t index = 1U; double walked = 0.0;
+                    for (; index < points.size(); ++index) {
+                        walked += std::hypot(points[index].x - points[index - 1U].x, points[index].y - points[index - 1U].y);
+                        if (walked >= distance) break;
+                    }
+                    index = std::min(index, points.size() - 1U);
+                    const auto& point = points[index];
+                    const auto& previous = points[index == 0U ? 0U : index - 1U];
+                    const auto& next = points[index + 1U < points.size() ? index + 1U : index];
+                    const double angle = std::atan2(next.y - previous.y, next.x - previous.x);
+                    const double portal_half_width = road_visual_width(segment.profile) * 0.75;
+                    append_box(mesh, point.x, elevations[index] + 1.0, point.y, portal_half_width, 1.0, 0.25, 21U);
+                    (void)angle;
+                    ++mesh.tunnel_portal_count;
+                }
+            }
+        }
     }
     return mesh;
 }
@@ -145,6 +227,7 @@ const RoadRenderMetrics& RoadRenderCache::rebuild(const transport::RoadNetworkSo
         const auto& part = segment_meshes_.at(id);
         const auto base = static_cast<std::uint32_t>(combined_.vertices.size());
         combined_.vertices.insert(combined_.vertices.end(), part.vertices.begin(), part.vertices.end());
+        combined_.structural_values.insert(combined_.structural_values.end(), part.structural_values.begin(), part.structural_values.end());
         for (const auto index : part.indices) combined_.indices.push_back(base + index);
     }
     metrics_.segments = segment_meshes_.size();
@@ -193,6 +276,7 @@ void RoadRenderPageCache::rebuild_page(PageEntry& entry) {
     auto& page = entry.page;
     page.mesh = {};
     page.traffic_values.clear();
+    page.structural_values.clear();
     entry.vertex_ranges.clear();
     std::vector<transport::RoadSegmentId> ids(entry.segments.begin(), entry.segments.end());
     std::sort(ids.begin(), ids.end());
@@ -203,6 +287,7 @@ void RoadRenderPageCache::rebuild_page(PageEntry& entry) {
         const auto vertex_base = page.mesh.vertices.size();
         const auto index_base = static_cast<std::uint32_t>(vertex_base);
         page.mesh.vertices.insert(page.mesh.vertices.end(), part.vertices.begin(), part.vertices.end());
+        page.structural_values.insert(page.structural_values.end(), part.structural_values.begin(), part.structural_values.end());
         const auto traffic = selected_ && *selected_ == id ? std::uint8_t{255U} :
             (traffic_classes_.contains(id) ? traffic_classes_.at(id) : std::uint8_t{0U});
         page.traffic_values.insert(page.traffic_values.end(), part.vertices.size(), traffic);
@@ -210,6 +295,9 @@ void RoadRenderPageCache::rebuild_page(PageEntry& entry) {
         entry.vertex_ranges.emplace(id, std::pair{vertex_base, part.vertices.size()});
     }
     page.segment_count = entry.segments.size();
+    for (std::size_t index = 0; index < page.traffic_values.size(); ++index) {
+        if (page.traffic_values[index] == 0U && index < page.structural_values.size()) page.traffic_values[index] = page.structural_values[index];
+    }
     if (!page.mesh.vertices.empty()) {
         page.bounds = {page.mesh.vertices.front().position[0], page.mesh.vertices.front().position[2],
             page.mesh.vertices.front().position[0], page.mesh.vertices.front().position[2]};
@@ -354,7 +442,8 @@ const RoadPagedRenderMetrics& RoadRenderPageCache::update_traffic(std::span<cons
     for (const auto& value : changed) {
         const auto display_value = selected_ && *selected_ == value.segment_id ? std::uint8_t{255U} : value.value;
         for (std::size_t index = value.range.first; index < value.range.first + value.range.second; ++index) {
-            value.page->page.traffic_values[index] = display_value;
+            value.page->page.traffic_values[index] = display_value != 0U ? display_value :
+                (index < value.page->page.structural_values.size() ? value.page->page.structural_values[index] : 0U);
         }
         changed_pages.insert(value.page_id);
     }
@@ -390,7 +479,8 @@ void RoadRenderPageCache::set_selected(std::optional<transport::RoadSegmentId> s
         const auto value = selected ? std::uint8_t{255U} :
             (traffic_classes_.contains(id) ? traffic_classes_.at(id) : std::uint8_t{0U});
         for (std::size_t index = range->second.first; index < range->second.first + range->second.second; ++index) {
-            page->second.page.traffic_values[index] = value;
+            page->second.page.traffic_values[index] = value != 0U ? value :
+                (index < page->second.page.structural_values.size() ? page->second.page.structural_values[index] : 0U);
         }
         page->second.page.traffic_revision = next_revision_++;
     };
@@ -400,10 +490,54 @@ void RoadRenderPageCache::set_selected(std::optional<transport::RoadSegmentId> s
 }
 
 transport::RoadWorldPosition RoadCamera::screen_to_world(double x, double y, std::uint32_t width, std::uint32_t height) const noexcept {
-    if (width == 0U || height == 0U) return {center_x, center_y};
-    const double aspect = static_cast<double>(width) / static_cast<double>(height);
-    return {center_x + (x / static_cast<double>(width) - 0.5) * world_height * aspect,
-        center_y + (0.5 - y / static_cast<double>(height)) * world_height};
+    double origin[3]{}; double direction[3]{};
+    screen_ray(x, y, width, height, origin, direction);
+    if (std::abs(direction[1]) <= epsilon) return {center_x, center_y};
+    const double t = (target_height - origin[1]) / direction[1];
+    if (!std::isfinite(t)) return {center_x, center_y};
+    return {origin[0] + direction[0] * t, origin[2] + direction[2] * t};
+}
+
+std::array<float, 16> RoadCamera::clip_rows(double aspect) const noexcept {
+    const double safe_aspect = std::isfinite(aspect) && aspect > 0.0 ? aspect : 1.0;
+    const double safe_height = std::isfinite(world_height) && world_height > 1.0e-6 ? world_height : 1.0;
+    const double half_height = safe_height * 0.5;
+    const double half_width = half_height * safe_aspect;
+    const double sin_pitch = std::sin(pitch); const double cos_pitch = std::cos(pitch);
+    const double sin_yaw = std::sin(yaw); const double cos_yaw = std::cos(yaw);
+    const double forward[3] = {sin_yaw * sin_pitch, -cos_pitch, cos_yaw * sin_pitch};
+    const double right[3] = {cos_yaw, 0.0, -sin_yaw};
+    const double up[3] = {sin_yaw * cos_pitch, sin_pitch, cos_yaw * cos_pitch};
+    const double target[3] = {center_x, target_height, center_y};
+    const auto translation = [&target](const double basis[3]) {
+        return -(basis[0] * target[0] + basis[1] * target[1] + basis[2] * target[2]);
+    };
+    return {static_cast<float>(right[0] / half_width), static_cast<float>(right[1] / half_width),
+        static_cast<float>(right[2] / half_width), static_cast<float>(translation(right) / half_width),
+        static_cast<float>(up[0] / half_height), static_cast<float>(up[1] / half_height),
+        static_cast<float>(up[2] / half_height), static_cast<float>(translation(up) / half_height),
+        0.0f, 0.0f, 0.0f, 0.5f, 0.0f, 0.0f, 0.0f, 1.0f};
+}
+
+void RoadCamera::screen_ray(double x, double y, std::uint32_t width, std::uint32_t height,
+    double origin[3], double direction[3]) const noexcept {
+    const double safe_width = width == 0U ? 1.0 : static_cast<double>(width);
+    const double safe_height = height == 0U ? 1.0 : static_cast<double>(height);
+    const double aspect = safe_width / safe_height;
+    const double half_height = (std::isfinite(world_height) && world_height > 1.0e-6 ? world_height : 1.0) * 0.5;
+    const double half_width = half_height * aspect;
+    const double sin_pitch = std::sin(pitch); const double cos_pitch = std::cos(pitch);
+    const double sin_yaw = std::sin(yaw); const double cos_yaw = std::cos(yaw);
+    const double forward[3] = {sin_yaw * sin_pitch, -cos_pitch, cos_yaw * sin_pitch};
+    const double right[3] = {cos_yaw, 0.0, -sin_yaw};
+    const double up[3] = {sin_yaw * cos_pitch, sin_pitch, cos_yaw * cos_pitch};
+    const double nx = (x / safe_width - 0.5) * 2.0;
+    const double ny = (0.5 - y / safe_height) * 2.0;
+    const double safe_distance = std::isfinite(distance) && distance > 1.0 ? distance : 80.0;
+    origin[0] = center_x - forward[0] * safe_distance + right[0] * nx * half_width + up[0] * ny * half_height;
+    origin[1] = target_height - forward[1] * safe_distance + right[1] * nx * half_width + up[1] * ny * half_height;
+    origin[2] = center_y - forward[2] * safe_distance + right[2] * nx * half_width + up[2] * ny * half_height;
+    direction[0] = forward[0]; direction[1] = forward[1]; direction[2] = forward[2];
 }
 
 RoadRenderMesh road_mesh_to_clip(const RoadRenderMesh& world, const RoadCamera& camera, std::uint32_t width, std::uint32_t height) {

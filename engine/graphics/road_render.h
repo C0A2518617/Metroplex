@@ -6,6 +6,7 @@
 namespace metroplex::terrain { class TerrainHeightfield; }
 
 #include <chrono>
+#include <array>
 #include <cstdint>
 #include <optional>
 #include <span>
@@ -23,6 +24,10 @@ struct RoadRenderVertex {
 struct RoadRenderMesh {
     std::vector<RoadRenderVertex> vertices;
     std::vector<std::uint32_t> indices;
+    std::vector<std::uint8_t> structural_values;
+    std::size_t bridge_deck_vertices = 0;
+    std::size_t pier_count = 0;
+    std::size_t tunnel_portal_count = 0;
 };
 
 struct RoadRenderMetrics {
@@ -57,6 +62,7 @@ struct RoadRenderPage {
     RoadRenderBounds bounds{};
     RoadRenderMesh mesh;
     std::vector<std::uint8_t> traffic_values;
+    std::vector<std::uint8_t> structural_values;
     std::size_t segment_count = 0;
     std::size_t allocated_bytes = 0;
     std::uint64_t geometry_revision = 0;
@@ -87,6 +93,9 @@ struct RoadPagedRenderMetrics {
     double traffic_mapping_ms = 0.0;
     double traffic_dirty_detection_ms = 0.0;
     double traffic_packing_ms = 0.0;
+    std::size_t bridge_deck_vertices = 0;
+    std::size_t pier_count = 0;
+    std::size_t tunnel_portal_count = 0;
 };
 
 struct RoadDebugColor {
@@ -181,9 +190,16 @@ struct RoadCamera {
     double center_x = 0.0;
     double center_y = 0.0;
     double world_height = 80.0;
+    double yaw = 0.0;
+    double pitch = 0.0;
+    double distance = 80.0;
+    double target_height = 0.0;
 
     [[nodiscard]] transport::RoadWorldPosition screen_to_world(
         double pixel_x, double pixel_y, std::uint32_t width, std::uint32_t height) const noexcept;
+    [[nodiscard]] std::array<float, 16> clip_rows(double aspect) const noexcept;
+    void screen_ray(double pixel_x, double pixel_y, std::uint32_t width, std::uint32_t height,
+        double origin[3], double direction[3]) const noexcept;
 };
 
 [[nodiscard]] RoadRenderMesh road_mesh_to_clip(

@@ -23,6 +23,10 @@ public:
     void toggle_one_way() noexcept;
     void toggle_grade() noexcept;
     void toggle_mode() noexcept;
+    void set_follow_terrain() noexcept { elevation_mode_ = RoadElevationMode::FollowTerrain; }
+    void set_fixed_profile(double start, double end) noexcept {
+        elevation_mode_ = RoadElevationMode::Fixed; fixed_elevation_ = start; fixed_elevation_end_ = end; linear_vertical_profile_ = start != end;
+    }
 
     void begin(RoadWorldPosition position) noexcept;
     void move(RoadWorldPosition position) noexcept;
@@ -41,6 +45,10 @@ private:
     RoadDirectionality directionality_ = RoadDirectionality::TwoWay;
     RoadGrade grade_ = RoadGrade::AtGrade;
     RoadToolMode mode_ = RoadToolMode::Straight;
+    RoadElevationMode elevation_mode_ = RoadElevationMode::FollowTerrain;
+    double fixed_elevation_ = 0.0;
+    double fixed_elevation_end_ = 0.0;
+    bool linear_vertical_profile_ = false;
     std::optional<RoadWorldPosition> start_;
     RoadWorldPosition cursor_{};
 };

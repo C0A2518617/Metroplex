@@ -213,7 +213,8 @@ RoadEditResult split_impl(
         std::vector<RoadGeometryPoint> interior;
         if (line.size() > 2U) interior.assign(line.begin() + 1, line.end() - 1);
         return RoadSourceSegment{id, from, to, segment.profile, segment.directionality, segment.capacity, segment.free_flow_cost,
-            std::move(interior), segment.grade, std::nullopt, segment.elevation_mode, segment.fixed_elevation};
+            std::move(interior), segment.grade, std::nullopt, segment.elevation_mode, segment.fixed_elevation,
+            segment.linear_vertical_profile, segment.fixed_elevation_end};
     };
     if (!source.add_segment(make_segment(first_id, segment.from_node, new_node_id, first_geometry)) ||
         !source.add_segment(make_segment(second_id, new_node_id, segment.to_node, second_geometry))) {
@@ -310,6 +311,7 @@ RoadEditResult place_road(RoadNetworkSource& source, const RoadPlacementRequest&
     if (!valid_geometry_config(config) || request.points.size() < 2U ||
         !valid_profile(request.profile) || !valid_directionality(request.directionality) ||
         !valid_grade(request.grade) || !valid_elevation_mode(request.elevation_mode) || !std::isfinite(request.fixed_elevation) ||
+        !std::isfinite(request.fixed_elevation_end) ||
         !std::isfinite(request.capacity) || request.capacity <= 0.0 ||
         !std::isfinite(request.free_flow_cost) || request.free_flow_cost <= 0.0 ||
         (request.curve.has_value() && !finite_curve(*request.curve))) {
@@ -502,7 +504,7 @@ RoadEditResult place_road(RoadNetworkSource& source, const RoadPlacementRequest&
         }
         RoadSourceSegment segment{segment_id++, mark_nodes[mark_index - 1U], mark_nodes[mark_index], request.profile,
             request.directionality, request.capacity, request.free_flow_cost, std::move(interior), request.grade, curve,
-            request.elevation_mode, request.fixed_elevation};
+            request.elevation_mode, request.fixed_elevation, request.linear_vertical_profile, request.fixed_elevation_end};
         if (!staged.add_segment(std::move(segment))) { result.error = "failed to add placed road segment"; return result; }
         result.created_segments.push_back(segment_id - 1U);
     }
@@ -690,7 +692,8 @@ RoadEditResult merge_segments(RoadNetworkSource& source, RoadSegmentId first, Ro
     std::vector<RoadGeometryPoint> interior;
     if (merged.size() > 2U) interior.assign(merged.begin() + 1, merged.end() - 1);
     if (!staged.add_segment({new_id, start, end, a.profile, a.directionality, a.capacity, a.free_flow_cost,
-            std::move(interior), a.grade, std::nullopt, a.elevation_mode, a.fixed_elevation})) {
+            std::move(interior), a.grade, std::nullopt, a.elevation_mode, a.fixed_elevation,
+            a.linear_vertical_profile, a.fixed_elevation_end})) {
         result.error = "failed to add merged segment"; return result;
     }
     result.success = true;
