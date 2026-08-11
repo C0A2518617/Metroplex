@@ -2,6 +2,7 @@
 #include "engine/economy/aggregate_economy.h"
 #include "engine/jobs/job_system.h"
 #include "engine/graphics/road_render.h"
+#include "engine/graphics/residential_buildings.h"
 #include "engine/graphics/terrain_render.h"
 #include "engine/terrain/road_elevation.h"
 #include "engine/terrain/road_construction.h"
@@ -3175,6 +3176,91 @@ struct HousingBenchmarkResult {
     std::uint64_t state_hash = 0;
 };
 
+struct BuildingProjectionBenchmarkResult {
+    std::uint64_t population = 0;
+    std::uint32_t chunks = 0;
+    std::uint32_t ticks = 0;
+    std::uint64_t housing_capacity = 0;
+    std::uint64_t building_instances = 0;
+    std::uint64_t visual_capacity = 0;
+    std::uint64_t resident_buildings = 0;
+    std::uint64_t units_per_building_numerator = 0;
+    std::uint64_t units_per_building_denominator = 1;
+    std::size_t cpu_instance_bytes = 0;
+    std::size_t gpu_instance_bytes = 0;
+    std::size_t shared_mesh_bytes = 0;
+    std::size_t draw_count = 0;
+    double projection_ms = 0.0;
+    double mean_capacity_error = 0.0;
+    double median_capacity_error = 0.0;
+    double p95_capacity_error = 0.0;
+    double maximum_capacity_error = 0.0;
+    std::uint64_t state_hash = 0;
+};
+
+BuildingProjectionBenchmarkResult run_building_projection_benchmark(
+    std::uint64_t population,
+    std::uint32_t chunks,
+    std::uint32_t ticks,
+    std::uint64_t seed) {
+    using namespace metroplex;
+    if (population == 0 || chunks == 0 || ticks == 0) throw std::invalid_argument("buildings requires positive population, chunks, and ticks");
+    world::ChunkWorld world({population, chunks, seed});
+    economy::AggregateEconomy economy(world);
+    land_use::ResidentialHousingConfig housing_config{};
+    housing_config.update_period = std::max<std::uint32_t>(1U, ticks);
+    housing_config.initial_capacity_per_household = 1.05;
+    land_use::ResidentialHousingSystem housing(world, housing_config);
+    economy.tick(0, economy::EconomyMode::Lod);
+    housing.update(0, economy);
+    graphics::ResidentialVisualProjection projection(world, housing);
+    const auto start = std::chrono::steady_clock::now();
+    projection.project_all();
+    const auto elapsed = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+    const auto metrics = projection.metrics();
+    BuildingProjectionBenchmarkResult result{};
+    result.population = population;
+    result.chunks = chunks;
+    result.ticks = ticks;
+    result.housing_capacity = metrics.target_capacity;
+    result.building_instances = metrics.building_instances;
+    result.visual_capacity = metrics.visual_capacity;
+    result.resident_buildings = metrics.resident_buildings;
+    result.units_per_building_numerator = metrics.building_instances == 0 ? 0 : metrics.target_capacity;
+    result.units_per_building_denominator = metrics.building_instances == 0 ? 1 : metrics.building_instances;
+    result.cpu_instance_bytes = metrics.cpu_instance_bytes;
+    result.gpu_instance_bytes = metrics.gpu_instance_bytes;
+    result.shared_mesh_bytes = projection.assets().shared_mesh_bytes();
+    result.draw_count = metrics.draw_count;
+    result.projection_ms = elapsed;
+    result.mean_capacity_error = metrics.mean_capacity_error;
+    result.median_capacity_error = metrics.median_capacity_error;
+    result.p95_capacity_error = metrics.p95_capacity_error;
+    result.maximum_capacity_error = metrics.maximum_capacity_error;
+    result.state_hash = projection.state_hash() ^ housing.state_hash() ^ world.population_distribution_hash();
+    return result;
+}
+
+void print_building_projection_result(const BuildingProjectionBenchmarkResult& result, bool json) {
+    if (json) {
+        std::cout << std::format(
+            "{{\"workload\":\"buildings\",\"population\":{},\"chunks\":{},\"ticks\":{},\"housing_capacity\":{},\"building_instances\":{},\"visual_capacity\":{},\"units_per_building\":{:.6f},\"resident_buildings\":{},\"memory_bytes\":{{\"cpu_instances\":{},\"gpu_instances\":{},\"shared_mesh\":{}}},\"draw_count\":{},\"projection_ms\":{:.6f},\"capacity_error\":{{\"mean\":{:.6f},\"median\":{:.6f},\"p95\":{:.6f},\"max\":{:.6f}}},\"state_hash\":\"{:016x}\"}}\n",
+            result.population, result.chunks, result.ticks, result.housing_capacity, result.building_instances, result.visual_capacity,
+            result.building_instances == 0 ? 0.0 : static_cast<double>(result.units_per_building_numerator) / static_cast<double>(result.units_per_building_denominator),
+            result.resident_buildings, result.cpu_instance_bytes, result.gpu_instance_bytes, result.shared_mesh_bytes, result.draw_count,
+            result.projection_ms, result.mean_capacity_error, result.median_capacity_error, result.p95_capacity_error, result.maximum_capacity_error,
+            result.state_hash);
+    } else {
+        std::cout << "workload: buildings\npopulation/chunks/ticks: " << result.population << '/' << result.chunks << '/' << result.ticks
+            << "\nhousing capacity/building instances/visual capacity: " << result.housing_capacity << '/' << result.building_instances << '/' << result.visual_capacity
+            << "\nunits per building: " << (result.building_instances == 0 ? 0.0 : static_cast<double>(result.units_per_building_numerator) / static_cast<double>(result.units_per_building_denominator))
+            << "\nresident buildings/draws: " << result.resident_buildings << '/' << result.draw_count
+            << "\nCPU/GPU/shared mesh bytes: " << result.cpu_instance_bytes << '/' << result.gpu_instance_bytes << '/' << result.shared_mesh_bytes
+            << "\nprojection ms: " << result.projection_ms << "\ncapacity error mean/median/p95/max: " << result.mean_capacity_error << '/' << result.median_capacity_error << '/' << result.p95_capacity_error << '/' << result.maximum_capacity_error
+            << "\nstate hash: " << std::format("{:016x}\n", result.state_hash);
+    }
+}
+
 HousingBenchmarkResult run_housing_benchmark(
     std::uint64_t population,
     std::uint32_t chunks,
@@ -3322,6 +3408,7 @@ int main(int argc, char** argv) {
                      "       metroplex_benchmark power 10000000 --chunks 4096 --ticks 128 --utility-period 8 [--json]\n"
                      "       metroplex_benchmark combined_utility 10000000 --chunks 4096 --ticks 128 --utility-period 8 [--json]\n"
                      "       metroplex_benchmark infrastructure_feedback 10000000 --chunks 4096 --ticks 512 --utility-period 8 [--feedback-floor 0.40 --degradation-rate 0.12 --recovery-rate 0.05] [--json]\n"
+                     "       metroplex_benchmark buildings 10000000 --chunks 4096 --ticks 1 [--json]\n"
                      "       metroplex_benchmark housing 10000000 --chunks 4096 --ticks 10000 [--json]\n"
                      "       metroplex_benchmark integrated_utility 10000000 --chunks 4096 --ticks 128 --utility-period 8 [--json]\n"
                      "         [--road-mode-share N --vehicle-occupancy N --freight-road-factor N --transport-interval-ticks N]\n"
@@ -3551,6 +3638,9 @@ int main(int argc, char** argv) {
             const auto feedback_population = population_override ? population : count;
             print_infrastructure_feedback_result(run_infrastructure_feedback_benchmark(feedback_population, fidelity_chunks, ticks, utility_solve_period, seed,
                 feedback_floor, feedback_degradation_rate, feedback_recovery_rate), json);
+        } else if (workload == "buildings") {
+            const auto building_population = population_override ? population : count;
+            print_building_projection_result(run_building_projection_benchmark(building_population, fidelity_chunks, ticks, seed), json);
         } else if (workload == "housing") {
             const auto housing_population = population_override ? population : count;
             print_housing_result(run_housing_benchmark(housing_population, fidelity_chunks, ticks, seed), json);

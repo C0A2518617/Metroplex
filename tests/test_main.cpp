@@ -2,6 +2,7 @@
 #include "engine/economy/aggregate_economy.h"
 #include "engine/jobs/job_system.h"
 #include "engine/graphics/road_render.h"
+#include "engine/graphics/residential_buildings.h"
 #include "engine/graphics/terrain_render.h"
 #include "engine/math/vector2.h"
 #include "engine/simulation/population_lod.h"
@@ -1955,6 +1956,86 @@ void residential_housing_tests() {
     }
 }
 
+void residential_visual_projection_tests() {
+    using namespace metroplex;
+    using graphics::ResidentialVisualProjection;
+    using graphics::ResidentialVisualProjectionConfig;
+    using land_use::ResidentialHousingConfig;
+    using land_use::ResidentialHousingSystem;
+
+    world::ChunkWorld world({12'000, 4, 0xB17D1A});
+    economy::AggregateEconomy economy(world);
+    economy.tick(0, economy::EconomyMode::Lod);
+    ResidentialHousingConfig housing_config{};
+    housing_config.base_capacity_per_chunk = 64;
+    ResidentialHousingSystem housing(world, housing_config);
+    ResidentialVisualProjectionConfig projection_config{};
+    projection_config.units_per_building = 9.0;
+    ResidentialVisualProjection projection(world, housing, projection_config);
+    CHECK(projection.assets().validate());
+    CHECK(projection.assets().archetypes().size() >= 3U);
+    projection.project_all();
+    const auto first_hash = projection.state_hash();
+    const auto first_metrics = projection.metrics();
+    CHECK(first_metrics.building_instances > 0);
+    CHECK(first_metrics.building_instances < first_metrics.target_capacity);
+    CHECK(first_metrics.visual_capacity > 0);
+    CHECK(first_metrics.visual_capacity < first_metrics.target_capacity * 2U);
+    CHECK(first_metrics.draw_count == projection.resident_page_count() * projection.assets().archetypes().size());
+
+    const auto old_page = *projection.page(0);
+    const auto old_capacity = housing.chunks()[0].residential_capacity;
+    CHECK(housing.set_residential_capacity(0, std::min(housing.chunks()[0].max_developable_capacity, old_capacity + 100U)));
+    projection.synchronize();
+    const auto* grown_page = projection.page(0);
+    CHECK(grown_page != nullptr);
+    CHECK(grown_page->instances.size() >= old_page.instances.size());
+    for (std::size_t index = 0; index < old_page.instances.size(); ++index) {
+        CHECK(grown_page->instances[index].stable_id == old_page.instances[index].stable_id);
+        CHECK(grown_page->instances[index].position_x == old_page.instances[index].position_x);
+        CHECK(grown_page->instances[index].position_z == old_page.instances[index].position_z);
+    }
+
+    const auto before_population_change_hash = projection.state_hash();
+    CHECK(world.set_chunk_population(world.chunks()[0].coord(), world.chunks()[0].aggregate().population / 2U));
+    housing.sync_after_migration();
+    projection.synchronize();
+    CHECK(projection.state_hash() == before_population_change_hash);
+
+    const auto streamed_hash = projection.state_hash();
+    CHECK(projection.evict_chunk(0));
+    CHECK(projection.state_hash() == streamed_hash);
+    CHECK(projection.reload_chunk(0));
+    CHECK(projection.state_hash() == streamed_hash);
+
+    CHECK(housing.set_density_class(0, land_use::DensityClass::High));
+    projection.synchronize();
+    CHECK(projection.page(0)->instances.size() == grown_page->instances.size());
+    for (const auto& instance : projection.page(0)->instances) CHECK(projection.assets().find(instance.asset_id) != nullptr);
+
+    terrain::TerrainHeightfield flat_terrain({33, 1.0, terrain::TerrainFixture::Flat});
+    flat_terrain.ensure_resident({0, 0});
+    projection.set_terrain(&flat_terrain);
+    projection.project_all();
+    for (const auto& page : projection.pages()) for (const auto& instance : page.instances) CHECK(std::isfinite(instance.position_y));
+
+    transport::RoadNetworkSource roads;
+    CHECK(roads.add_node({1, {0.0, 32.0}, {11}}));
+    CHECK(roads.add_node({2, {100.0, 32.0}, {11}}));
+    transport::RoadSourceSegment segment{};
+    segment.id = 11;
+    segment.from_node = 1;
+    segment.to_node = 2;
+    segment.geometry = {{0.0, 32.0}, {100.0, 32.0}};
+    CHECK(roads.add_segment(segment));
+    projection.set_road_source(&roads);
+    projection.project_all();
+    bool found_frontage = false;
+    for (const auto& instance : projection.page(0)->instances) found_frontage = found_frontage || ((instance.flags & 1U) != 0U);
+    CHECK(found_frontage);
+    CHECK(first_hash != 0);
+}
+
 int main() {
     math_tests();
     utility_tests();
@@ -1979,6 +2060,7 @@ int main() {
     infrastructure_feedback_tests();
     migration_feedback_tests();
     residential_housing_tests();
+    residential_visual_projection_tests();
     if (failures == 0) std::cout << "metroplex_tests: all checks passed\n";
     else std::cout << "metroplex_tests: " << failures << " failure(s)\n";
     return failures == 0 ? 0 : 1;

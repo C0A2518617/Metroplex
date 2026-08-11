@@ -1,5 +1,7 @@
 # Land use and housing capacity prototype
 
+The aggregate housing state now feeds a separate residential visual projection. See [BUILDINGS.md](BUILDINGS.md). The projection is renderer-owned and does not become a simulation authority.
+
 This phase adds a chunk-level residential aggregate. It is deliberately not a building renderer: the state is the input contract for a later `capacity -> developed fraction -> density -> residential asset` projection.
 
 ## Authority and state

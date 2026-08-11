@@ -32,6 +32,7 @@ set(METROPLEX_ENGINE_SOURCES
     engine/assets/runtime_asset.cpp
     engine/graphics/rhi/rhi.cpp
     engine/graphics/road_render.cpp
+    engine/graphics/residential_buildings.cpp
     engine/graphics/terrain_render.cpp
     engine/terrain/terrain_heightfield.cpp
     engine/terrain/terrain_edit.cpp

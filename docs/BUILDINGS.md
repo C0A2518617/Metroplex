@@ -1,0 +1,51 @@
+# Residential visual projection
+
+住宅の建物は `ResidentialHousingSystem` の統計状態を視覚化する投影層です。建物インスタンスは人口・経済・上下水道のシミュレーション主体ではありません。
+
+```text
+ResidentialHousingSystem
+        |
+        v
+ResidentialVisualProjection -> BuildingVisualPage -> renderer upload
+```
+
+## 現在の実装
+
+`engine/graphics/residential_buildings.*` に、チャンク単位の決定的な CPU 投影を実装しています。
+
+- 4 種類の procedural residential archetype（detached / row house / walkup / apartment tower）を共有メッシュのメタデータとして持つ
+- `visual_capacity` を使って、住宅戸数を建物棟数へ圧縮する
+- チャンクごとに `BuildingVisualPage` を所有し、GPUへ送る前のインスタンス配列をページ境界で管理する
+- IDは world seed、チャンク座標、候補スロット、asset version から決定し、候補列の先頭から採用する
+- 容量増加は既存の候補スロットを維持して末尾へ追加する。人口減少・空室変化だけでは建物を再配置しない
+- 道路の frontage 候補、道路幅・交差点除外、grade-separated 道路除外、地形高低差・斜度拒否を扱う
+- `evict_chunk` / `reload_chunk` でページを破棄・再生成でき、投影ハッシュを再現する
+- `buildings` ベンチマークで棟数、戸数、戸/棟、容量誤差、CPU/GPUインスタンス想定メモリ、共有メッシュ、draw数を出力する
+
+`developed_fraction` は候補探索の許容量へ反映します。座標アンカーそのものには掛けず、容量の小さな変化で街区全体が再配置されないことを優先しています。今後、土地被覆を細分化する場合も、既存候補スロットを保存する方式を維持します。
+
+## 代表値
+
+Release benchmark の一例（2026-08-11、ローカル実行）:
+
+```text
+population             10,000,000
+chunks                 4,096
+housing capacity       3,502,080
+building instances     144,750
+visual capacity        3,445,580
+units per building     24.19
+projection             75.28 ms
+CPU instance bytes     8,127,504
+GPU instance bytes     6,948,000
+draw count             16,384 (page x archetype upper-bound)
+capacity error         mean 7.82%, median 7.37%, P95 16.96%, max 41.05%
+```
+
+この数値は「1戸=1棟」ではなく、複数戸を1つの visual instance へ圧縮していることを確認するためのものです。密度ごとの asset 容量差と、候補の重なり拒否により、誤差はチャンクごとに異なります。
+
+## 既知の範囲
+
+現段階では、インスタンス生成とページ管理までが実装済みです。既存のDX12 rendererは道路・地形の頂点/インデックスページを描く段階なので、建物の共有メッシュ + GPU instancing 用の専用 input layout / instance buffer は次の描画統合タスクです。したがって、DX12の実画面での建物の見た目やGPU timeについては、まだ合格判定していません。
+
+asset compiler の `.masset` 形式にも建物専用メタデータはまだ追加していません。現在は、無効な archetype metadata を `BuildingAssetCatalog::validate()` で拒否し、procedural catalog を使っています。
