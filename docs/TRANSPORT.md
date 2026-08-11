@@ -49,8 +49,8 @@ ChunkWorld population aggregates
 The road model has two layers. `RoadNetworkSource` owns stable authoring/runtime
 entities: `RoadSourceNode` uses a stable `uint64` ID and arbitrary world
 position, while `RoadSourceSegment` stores a stable `RoadSegmentId`, endpoints,
-straight or polyline geometry, directionality, profile, capacity, and free-flow
-cost. The source layer maintains connected-segment references and a bucketed
+straight, polyline, or cubic-Bezier geometry, 2D grade connectivity,
+directionality, profile, capacity, and free-flow cost. The source layer maintains connected-segment references and a bucketed
 spatial index; a segment is inserted into every bucket crossed by its bounds, so
 long segments are not forced to fit one chunk.
 
@@ -89,6 +89,65 @@ metroplex_benchmark road_network 0 --fixture bridge --json
 The JSON reports source and compiled node/edge counts, compile time, source,
 spatial-index, routing-relevant, and CSR memory estimates, version counters,
 deterministic state hashes, and a simple spatial bucket hit count.
+
+## Road geometry and editing kernel
+
+The editing kernel operates in double-precision world XY. Topology remains 2D:
+an at-grade geometric crossing creates a shared node, while
+`RoadGrade::GradeSeparated` explicitly keeps crossing roads disconnected. No
+height, terrain, rendering, or lane model is implied by this flag.
+
+Placement supports straight roads, polylines, and cubic Bezier curves. Curves
+are tessellated deterministically with adaptive de Casteljau subdivision; the
+default chord-error tolerance is `0.05` world units and the maximum recursion
+depth is `10`. Routing edge length is measured along the resulting centerline,
+not as endpoint distance. Curves split at intersections become deterministic
+polyline pieces so edited topology and compiled length remain stable.
+
+Default edit tolerances are:
+
+| Parameter | Default |
+| --- | ---: |
+| Minimum segment length | `0.25` |
+| Node snap tolerance | `0.35` |
+| Segment snap tolerance | `0.35` |
+| Intersection tolerance | `1e-7` |
+| Curve tessellation tolerance | `0.05` |
+
+Endpoint placement first tries a node snap, then a segment snap. An interior
+segment snap replaces the old segment with a new node and two new stable
+segment IDs. The old ID disappears and is reported as removed and replaced;
+IDs are allocated deterministically above the current maximum. At-grade
+intersections are sorted by distance along the new road and deduplicated within
+tolerance. T-junctions, four-way junctions, multiple crossings, endpoint hits,
+and tessellated curve crossings use the same path. Ambiguous collinear overlap
+is rejected instead of guessed.
+
+Complex placements are transactional. Work is applied to a staged source,
+validated, and committed only on success, so invalid geometry, short slivers,
+ID exhaustion, or ambiguous overlap leaves the original source hash unchanged.
+Removing a segment also removes newly orphaned degree-zero endpoint nodes.
+Degree-two nodes remain unless `merge_segments()` is requested; merge accepts
+only matching profile, directionality, grade, capacity, and free-flow cost.
+Profile, capacity, and directionality can still be changed after a split.
+
+Intersection candidates come from the bucketed spatial index instead of a
+whole-network scan. The prototype rebuilds the complete compact CSR graph after
+a committed edit. This keeps stable source identity separate from routing IDs
+and preserves aggregate assignment and congestion compatibility.
+
+The `road_edit` benchmark accepts 1K, 10K, and 100K input segments and reports
+candidate/intersection counts, successful/failed mutations, geometry,
+candidate-query, intersection, mutation, CSR-rebuild, and total timings plus
+source and CSR hashes:
+
+```text
+metroplex_benchmark road_edit 1000 --pattern sequential --operations 16 --json
+metroplex_benchmark road_edit 10000 --pattern many --operations 16 --json
+metroplex_benchmark road_edit 100000 --pattern intersection-heavy --operations 1 --json
+metroplex_benchmark road_edit 100000 --pattern long --operations 1 --json
+metroplex_benchmark road_edit 100000 --pattern curve --operations 1 --json
+```
 
 ## Flow lifecycle
 

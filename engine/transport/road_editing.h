@@ -1,0 +1,87 @@
+#pragma once
+
+#include "engine/transport/road_geometry.h"
+
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <span>
+#include <string>
+#include <vector>
+
+namespace metroplex::transport {
+
+struct RoadPlacementRequest {
+    std::vector<RoadWorldPosition> points;
+    RoadProfile profile = RoadProfile::Local;
+    RoadDirectionality directionality = RoadDirectionality::TwoWay;
+    RoadGrade grade = RoadGrade::AtGrade;
+    double capacity = 128.0;
+    double free_flow_cost = 1.0;
+    bool connect_at_grade_intersections = true;
+    std::optional<RoadCubicBezier> curve;
+};
+
+struct RoadEditResult {
+    bool success = false;
+    std::vector<RoadSourceNodeId> created_nodes;
+    std::vector<RoadSourceNodeId> removed_nodes;
+    std::vector<RoadSegmentId> created_segments;
+    std::vector<RoadSegmentId> removed_segments;
+    std::vector<RoadSegmentId> replaced_segments;
+    RoadSourceNodeId snap_node = 0;
+    RoadSegmentId snap_segment = 0;
+    std::size_t candidate_segments = 0;
+    std::size_t intersection_count = 0;
+    double geometry_ms = 0.0;
+    double intersection_ms = 0.0;
+    double mutation_ms = 0.0;
+    double candidate_query_ms = 0.0;
+    double spatial_index_update_ms = 0.0;
+    std::string error;
+};
+
+[[nodiscard]] RoadEditResult place_road(
+    RoadNetworkSource& source,
+    const RoadPlacementRequest& request,
+    const RoadGeometryConfig& config = {});
+
+[[nodiscard]] RoadEditResult place_straight_road(
+    RoadNetworkSource& source,
+    RoadWorldPosition from,
+    RoadWorldPosition to,
+    RoadProfile profile = RoadProfile::Local,
+    RoadDirectionality directionality = RoadDirectionality::TwoWay,
+    const RoadGeometryConfig& config = {});
+
+[[nodiscard]] RoadEditResult place_polyline_road(
+    RoadNetworkSource& source,
+    std::span<const RoadWorldPosition> points,
+    RoadProfile profile = RoadProfile::Local,
+    RoadDirectionality directionality = RoadDirectionality::TwoWay,
+    const RoadGeometryConfig& config = {});
+
+[[nodiscard]] RoadEditResult place_curve_road(
+    RoadNetworkSource& source,
+    const RoadCubicBezier& curve,
+    RoadProfile profile = RoadProfile::Local,
+    RoadDirectionality directionality = RoadDirectionality::TwoWay,
+    const RoadGeometryConfig& config = {});
+
+[[nodiscard]] RoadEditResult split_segment(
+    RoadNetworkSource& source,
+    RoadSegmentId segment_id,
+    RoadWorldPosition position,
+    const RoadGeometryConfig& config = {});
+
+[[nodiscard]] RoadEditResult remove_segment_edit(
+    RoadNetworkSource& source,
+    RoadSegmentId segment_id);
+
+[[nodiscard]] RoadEditResult merge_segments(
+    RoadNetworkSource& source,
+    RoadSegmentId first,
+    RoadSegmentId second,
+    const RoadGeometryConfig& config = {});
+
+} // namespace metroplex::transport

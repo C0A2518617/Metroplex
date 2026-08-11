@@ -35,6 +35,8 @@ set(METROPLEX_ENGINE_SOURCES
     engine/world/chunk_world.cpp
     engine/economy/aggregate_economy.cpp
     engine/transport/mobility_demand.cpp
+    engine/transport/road_geometry.cpp
+    engine/transport/road_editing.cpp
     engine/transport/road_network_source.cpp
     engine/transport/road_network.cpp
     engine/transport/network_assignment.cpp

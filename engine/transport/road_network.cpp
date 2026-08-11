@@ -1,4 +1,5 @@
 #include "engine/transport/road_network.h"
+#include "engine/transport/road_geometry.h"
 
 #include <algorithm>
 #include <bit>
@@ -82,15 +83,8 @@ RoadNetwork RoadNetwork::compile(const RoadNetworkSource& source) {
         const auto& from_position = network.nodes_[from];
         const auto& to_position = network.nodes_[to];
         double length = std::hypot(to_position.x - from_position.x, to_position.y - from_position.y);
-        if (segment.geometry.size() >= 2U) {
-            length = 0.0;
-            RoadGeometryPoint previous{from_position.x, from_position.y};
-            for (const auto& point : segment.geometry) {
-                length += std::hypot(point.x - previous.x, point.y - previous.y);
-                previous = point;
-            }
-            length += std::hypot(to_position.x - previous.x, to_position.y - previous.y);
-        }
+        const auto centerline = segment_centerline(segment, {from_position.x, from_position.y}, {to_position.x, to_position.y});
+        if (centerline.size() >= 2U) length = polyline_length(centerline);
         if (!std::isfinite(length) || length <= 0.0) length = 1.0;
         add_edge(segment, from, to, length);
         if (segment.directionality == RoadDirectionality::TwoWay) add_edge(segment, to, from, length);

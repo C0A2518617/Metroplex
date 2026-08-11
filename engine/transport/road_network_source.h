@@ -4,6 +4,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <string>
 #include <unordered_map>
@@ -27,6 +28,11 @@ enum class RoadDirectionality : std::uint8_t {
     OneWay,
 };
 
+enum class RoadGrade : std::uint8_t {
+    AtGrade,
+    GradeSeparated,
+};
+
 enum class RoadProfile : std::uint8_t {
     Local,
     Arterial,
@@ -48,6 +54,13 @@ struct RoadWorldPosition {
 struct RoadGeometryPoint {
     double x = 0.0;
     double y = 0.0;
+};
+
+struct RoadCubicBezier {
+    RoadGeometryPoint p0{};
+    RoadGeometryPoint p1{};
+    RoadGeometryPoint p2{};
+    RoadGeometryPoint p3{};
 };
 
 struct RoadSpatialBucket {
@@ -76,6 +89,8 @@ struct RoadSourceSegment {
     double capacity = 128.0;
     double free_flow_cost = 1.0;
     std::vector<RoadGeometryPoint> geometry;
+    RoadGrade grade = RoadGrade::AtGrade;
+    std::optional<RoadCubicBezier> curve;
 };
 
 class RoadNetworkSource {
@@ -99,9 +114,16 @@ public:
     bool update_segment_directionality(RoadSegmentId segment_id, RoadDirectionality directionality);
 
     [[nodiscard]] bool validate(std::string* error = nullptr) const;
+    [[nodiscard]] bool validate_spatial_index(std::string* error = nullptr) const;
+    [[nodiscard]] std::uint64_t state_hash() const;
     [[nodiscard]] std::span<const RoadSourceNode> nodes() const noexcept { return nodes_; }
     [[nodiscard]] std::span<const RoadSourceSegment> segments() const noexcept { return segments_; }
+    [[nodiscard]] const RoadSourceNode* find_node(RoadSourceNodeId node_id) const noexcept;
+    [[nodiscard]] const RoadSourceSegment* find_segment(RoadSegmentId segment_id) const noexcept;
+    [[nodiscard]] std::size_t node_degree(RoadSourceNodeId node_id) const noexcept;
     [[nodiscard]] std::vector<RoadSegmentId> segments_in_bucket(RoadSpatialBucket bucket) const;
+    [[nodiscard]] RoadSpatialBucket spatial_bucket_for_position(RoadWorldPosition position) const noexcept;
+    [[nodiscard]] std::vector<RoadSegmentId> segments_in_bounds(RoadWorldPosition minimum, RoadWorldPosition maximum) const;
     [[nodiscard]] std::size_t source_memory_bytes() const noexcept;
     [[nodiscard]] std::size_t spatial_index_memory_bytes() const noexcept;
     [[nodiscard]] std::size_t routing_relevant_memory_bytes() const noexcept;
@@ -112,6 +134,7 @@ public:
     [[nodiscard]] std::uint32_t grid_height() const noexcept { return grid_height_; }
 
     void set_spatial_bucket_size(double world_units);
+    void refresh_spatial_index();
 
 private:
     using NodeIndexMap = std::unordered_map<RoadSourceNodeId, std::size_t>;

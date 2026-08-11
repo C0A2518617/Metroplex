@@ -6,6 +6,7 @@
 #include <limits>
 #include <stdexcept>
 #include <unordered_set>
+#include <numeric>
 
 namespace metroplex::transport {
 namespace {
@@ -39,6 +40,17 @@ bool valid_profile(RoadProfile profile) noexcept {
 bool valid_directionality(RoadDirectionality directionality) noexcept {
     return directionality == RoadDirectionality::TwoWay || directionality == RoadDirectionality::OneWay;
 }
+
+bool valid_grade(RoadGrade grade) noexcept {
+    return grade == RoadGrade::AtGrade || grade == RoadGrade::GradeSeparated;
+}
+
+std::uint64_t mix(std::uint64_t hash, std::uint64_t value) noexcept {
+    hash ^= value + 0x9E3779B97F4A7C15ULL + (hash << 6U) + (hash >> 2U);
+    return hash * 0x100000001B3ULL;
+}
+
+std::uint64_t double_bits(double value) noexcept { return std::bit_cast<std::uint64_t>(value); }
 
 } // namespace
 
@@ -180,6 +192,53 @@ RoadNetworkSource RoadNetworkSource::make_benchmark(std::uint64_t segment_count,
     return source;
 }
 
+std::uint64_t RoadNetworkSource::state_hash() const {
+    std::uint64_t hash = 1469598103934665603ULL;
+    hash = mix(hash, topology_version_);
+    hash = mix(hash, cost_capacity_version_);
+    hash = mix(hash, grid_width_);
+    hash = mix(hash, grid_height_);
+    hash = mix(hash, double_bits(spatial_bucket_size_));
+    std::vector<std::size_t> node_order(nodes_.size());
+    std::iota(node_order.begin(), node_order.end(), 0U);
+    std::sort(node_order.begin(), node_order.end(), [this](auto left, auto right) { return nodes_[left].id < nodes_[right].id; });
+    for (const auto index : node_order) {
+        const auto& node = nodes_[index];
+        hash = mix(hash, node.id);
+        hash = mix(hash, double_bits(node.position.x));
+        hash = mix(hash, double_bits(node.position.y));
+        hash = mix(hash, node.connected_segments.size());
+        for (const auto segment_id : node.connected_segments) hash = mix(hash, segment_id);
+    }
+    std::vector<std::size_t> segment_order(segments_.size());
+    std::iota(segment_order.begin(), segment_order.end(), 0U);
+    std::sort(segment_order.begin(), segment_order.end(), [this](auto left, auto right) { return segments_[left].id < segments_[right].id; });
+    for (const auto index : segment_order) {
+        const auto& segment = segments_[index];
+        hash = mix(hash, segment.id);
+        hash = mix(hash, segment.from_node);
+        hash = mix(hash, segment.to_node);
+        hash = mix(hash, static_cast<std::uint8_t>(segment.profile));
+        hash = mix(hash, static_cast<std::uint8_t>(segment.directionality));
+        hash = mix(hash, static_cast<std::uint8_t>(segment.grade));
+        hash = mix(hash, double_bits(segment.capacity));
+        hash = mix(hash, double_bits(segment.free_flow_cost));
+        hash = mix(hash, segment.geometry.size());
+        for (const auto point : segment.geometry) {
+            hash = mix(hash, double_bits(point.x));
+            hash = mix(hash, double_bits(point.y));
+        }
+        if (segment.curve.has_value()) {
+            hash = mix(hash, 1U);
+            for (const auto point : {segment.curve->p0, segment.curve->p1, segment.curve->p2, segment.curve->p3}) {
+                hash = mix(hash, double_bits(point.x));
+                hash = mix(hash, double_bits(point.y));
+            }
+        } else hash = mix(hash, 0U);
+    }
+    return hash;
+}
+
 std::size_t RoadNetworkSource::find_node_index(RoadSourceNodeId node_id) const noexcept {
     const auto found = node_indices_.find(node_id);
     return found == node_indices_.end() ? std::numeric_limits<std::size_t>::max() : found->second;
@@ -188,6 +247,21 @@ std::size_t RoadNetworkSource::find_node_index(RoadSourceNodeId node_id) const n
 std::size_t RoadNetworkSource::find_segment_index(RoadSegmentId segment_id) const noexcept {
     const auto found = segment_indices_.find(segment_id);
     return found == segment_indices_.end() ? std::numeric_limits<std::size_t>::max() : found->second;
+}
+
+const RoadSourceNode* RoadNetworkSource::find_node(RoadSourceNodeId node_id) const noexcept {
+    const auto index = find_node_index(node_id);
+    return index == std::numeric_limits<std::size_t>::max() ? nullptr : &nodes_[index];
+}
+
+const RoadSourceSegment* RoadNetworkSource::find_segment(RoadSegmentId segment_id) const noexcept {
+    const auto index = find_segment_index(segment_id);
+    return index == std::numeric_limits<std::size_t>::max() ? nullptr : &segments_[index];
+}
+
+std::size_t RoadNetworkSource::node_degree(RoadSourceNodeId node_id) const noexcept {
+    const auto* node = find_node(node_id);
+    return node == nullptr ? 0U : node->connected_segments.size();
 }
 
 void RoadNetworkSource::set_error(std::string* error, const char* message) const {
@@ -216,16 +290,25 @@ bool RoadNetworkSource::add_segment(RoadSourceSegment segment) {
     if (segment.id == 0 || segment_indices_.contains(segment.id) || segment.from_node == segment.to_node ||
         find_node_index(segment.from_node) == std::numeric_limits<std::size_t>::max() ||
         find_node_index(segment.to_node) == std::numeric_limits<std::size_t>::max() ||
-        !valid_profile(segment.profile) || !valid_directionality(segment.directionality) ||
+        !valid_profile(segment.profile) || !valid_directionality(segment.directionality) || !valid_grade(segment.grade) ||
         !std::isfinite(segment.capacity) || segment.capacity <= 0.0 ||
         !std::isfinite(segment.free_flow_cost) || segment.free_flow_cost <= 0.0 ||
-        (segment.geometry.size() == 1U)) return false;
+        (segment.curve.has_value() && !segment.geometry.empty())) return false;
     for (const auto& point : segment.geometry) {
         if (!finite_position(point.x) || !finite_position(point.y)) return false;
     }
-    const auto segment_id = segment.id;
     const auto from_index = find_node_index(segment.from_node);
     const auto to_index = find_node_index(segment.to_node);
+    if (segment.curve.has_value()) {
+        for (const auto& point : {segment.curve->p0, segment.curve->p1, segment.curve->p2, segment.curve->p3}) {
+            if (!finite_position(point.x) || !finite_position(point.y)) return false;
+        }
+        const auto& from_position = nodes_[from_index].position;
+        const auto& to_position = nodes_[to_index].position;
+        if (std::hypot(segment.curve->p0.x - from_position.x, segment.curve->p0.y - from_position.y) > 1.0e-6 ||
+            std::hypot(segment.curve->p3.x - to_position.x, segment.curve->p3.y - to_position.y) > 1.0e-6) return false;
+    }
+    const auto segment_id = segment.id;
     segment_indices_[segment_id] = segments_.size();
     segments_.push_back(std::move(segment));
     nodes_[from_index].connected_segments.push_back(segment_id);
@@ -291,8 +374,9 @@ bool RoadNetworkSource::validate(std::string* error) const {
         if (segment.id == 0 || !segment_ids.insert(segment.id).second ||
             !node_ids.contains(segment.from_node) || !node_ids.contains(segment.to_node) ||
             segment.from_node == segment.to_node || !valid_profile(segment.profile) ||
-            !valid_directionality(segment.directionality) || !std::isfinite(segment.capacity) || segment.capacity <= 0.0 ||
-            !std::isfinite(segment.free_flow_cost) || segment.free_flow_cost <= 0.0 || segment.geometry.size() == 1U) {
+            !valid_directionality(segment.directionality) || !valid_grade(segment.grade) || !std::isfinite(segment.capacity) || segment.capacity <= 0.0 ||
+            !std::isfinite(segment.free_flow_cost) || segment.free_flow_cost <= 0.0 ||
+            (segment.curve.has_value() && !segment.geometry.empty())) {
             set_error(error, "source contains an invalid segment");
             return false;
         }
@@ -301,6 +385,46 @@ bool RoadNetworkSource::validate(std::string* error) const {
                 set_error(error, "source contains invalid segment geometry");
                 return false;
             }
+        }
+        if (segment.curve.has_value()) {
+            for (const auto& point : {segment.curve->p0, segment.curve->p1, segment.curve->p2, segment.curve->p3}) {
+                if (!finite_position(point.x) || !finite_position(point.y)) {
+                    set_error(error, "source contains invalid curve geometry");
+                    return false;
+                }
+            }
+            const auto& from_position = node_ids.contains(segment.from_node) ? nodes_[node_indices_.at(segment.from_node)].position : RoadWorldPosition{};
+            const auto& to_position = node_ids.contains(segment.to_node) ? nodes_[node_indices_.at(segment.to_node)].position : RoadWorldPosition{};
+            if (std::hypot(segment.curve->p0.x - from_position.x, segment.curve->p0.y - from_position.y) > 1.0e-6 ||
+                std::hypot(segment.curve->p3.x - to_position.x, segment.curve->p3.y - to_position.y) > 1.0e-6) {
+                set_error(error, "curve endpoints do not match segment nodes");
+                return false;
+            }
+        }
+    }
+    set_error(error, "");
+    return true;
+}
+
+bool RoadNetworkSource::validate_spatial_index(std::string* error) const {
+    RoadNetworkSource expected = *this;
+    expected.rebuild_spatial_index();
+    if (expected.spatial_index_.size() != spatial_index_.size()) {
+        set_error(error, "spatial index bucket count mismatch");
+        return false;
+    }
+    for (const auto& [bucket, expected_ids] : expected.spatial_index_) {
+        const auto found = spatial_index_.find(bucket);
+        if (found == spatial_index_.end()) {
+            set_error(error, "spatial index is missing a segment bucket");
+            return false;
+        }
+        auto actual_ids = found->second;
+        std::sort(actual_ids.begin(), actual_ids.end());
+        actual_ids.erase(std::unique(actual_ids.begin(), actual_ids.end()), actual_ids.end());
+        if (actual_ids != expected_ids) {
+            set_error(error, "spatial index segment membership mismatch");
+            return false;
         }
     }
     set_error(error, "");
@@ -319,6 +443,14 @@ void RoadNetworkSource::index_segment(const RoadSourceSegment& segment) {
         max_x = std::max(max_x, point.x);
         min_y = std::min(min_y, point.y);
         max_y = std::max(max_y, point.y);
+    }
+    if (segment.curve.has_value()) {
+        for (const auto& point : {segment.curve->p0, segment.curve->p1, segment.curve->p2, segment.curve->p3}) {
+            min_x = std::min(min_x, point.x);
+            max_x = std::max(max_x, point.x);
+            min_y = std::min(min_y, point.y);
+            max_y = std::max(max_y, point.y);
+        }
     }
     const auto min_bucket_x = bucket_coordinate(min_x, spatial_bucket_size_);
     const auto max_bucket_x = bucket_coordinate(max_x, spatial_bucket_size_);
@@ -354,6 +486,28 @@ std::vector<RoadSegmentId> RoadNetworkSource::segments_in_bucket(RoadSpatialBuck
     return found->second;
 }
 
+RoadSpatialBucket RoadNetworkSource::spatial_bucket_for_position(RoadWorldPosition position) const noexcept {
+    return {bucket_coordinate(position.x, spatial_bucket_size_), bucket_coordinate(position.y, spatial_bucket_size_)};
+}
+
+std::vector<RoadSegmentId> RoadNetworkSource::segments_in_bounds(RoadWorldPosition minimum, RoadWorldPosition maximum) const {
+    if (!finite_position(minimum.x) || !finite_position(minimum.y) || !finite_position(maximum.x) || !finite_position(maximum.y)) return {};
+    if (minimum.x > maximum.x) std::swap(minimum.x, maximum.x);
+    if (minimum.y > maximum.y) std::swap(minimum.y, maximum.y);
+    const auto min_bucket = spatial_bucket_for_position(minimum);
+    const auto max_bucket = spatial_bucket_for_position(maximum);
+    std::vector<RoadSegmentId> result;
+    for (std::int64_t x = min_bucket.x; x <= max_bucket.x; ++x) {
+        for (std::int64_t y = min_bucket.y; y <= max_bucket.y; ++y) {
+            const auto found = spatial_index_.find({static_cast<std::int32_t>(x), static_cast<std::int32_t>(y)});
+            if (found != spatial_index_.end()) result.insert(result.end(), found->second.begin(), found->second.end());
+        }
+    }
+    std::sort(result.begin(), result.end());
+    result.erase(std::unique(result.begin(), result.end()), result.end());
+    return result;
+}
+
 std::size_t RoadNetworkSource::source_memory_bytes() const noexcept {
     std::size_t bytes = nodes_.capacity() * sizeof(RoadSourceNode) + segments_.capacity() * sizeof(RoadSourceSegment);
     for (const auto& node : nodes_) bytes += node.connected_segments.capacity() * sizeof(RoadSegmentId);
@@ -377,6 +531,10 @@ std::size_t RoadNetworkSource::routing_relevant_memory_bytes() const noexcept {
 void RoadNetworkSource::set_spatial_bucket_size(double world_units) {
     if (!std::isfinite(world_units) || world_units <= 0.0) throw std::invalid_argument("road spatial bucket size must be finite and positive");
     spatial_bucket_size_ = world_units;
+    rebuild_spatial_index();
+}
+
+void RoadNetworkSource::refresh_spatial_index() {
     rebuild_spatial_index();
 }
 

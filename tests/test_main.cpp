@@ -7,6 +7,7 @@
 #include "engine/transport/mobility_demand.h"
 #include "engine/transport/congestion_assignment.h"
 #include "engine/transport/network_assignment.h"
+#include "engine/transport/road_editing.h"
 #include "engine/transport/road_network.h"
 #include "engine/world/chunk_coords.h"
 #include "engine/world/chunk_world.h"
@@ -666,6 +667,266 @@ void road_network_source_tests() {
     CHECK(invalid.remove_node(1));
     CHECK(invalid.validate());
 }
+
+void road_editing_tests() {
+    using metroplex::transport::RoadCubicBezier;
+    using metroplex::transport::RoadDirectionality;
+    using metroplex::transport::RoadGrade;
+    using metroplex::transport::RoadGeometryPoint;
+    using metroplex::transport::RoadNetwork;
+    using metroplex::transport::RoadNetworkSource;
+    using metroplex::transport::RoadPlacementRequest;
+    using metroplex::transport::RoadProfile;
+    using metroplex::transport::place_curve_road;
+    using metroplex::transport::place_polyline_road;
+    using metroplex::transport::place_road;
+    using metroplex::transport::place_straight_road;
+    using metroplex::transport::merge_segments;
+    using metroplex::transport::remove_segment_edit;
+    using metroplex::transport::split_segment;
+
+    RoadNetworkSource straight;
+    const auto placed = place_straight_road(straight, {0.0, 0.0}, {10.0, 0.0}, RoadProfile::Arterial,
+        RoadDirectionality::OneWay);
+    CHECK(placed.success);
+    CHECK(straight.validate());
+    CHECK(straight.nodes().size() == 2);
+    CHECK(straight.segments().size() == 1);
+    const auto straight_network = RoadNetwork::compile(straight);
+    CHECK(straight_network.edges().size() == 1);
+    CHECK(straight_network.edges()[0].length == 10.0);
+    CHECK(straight.segments()[0].profile == RoadProfile::Arterial);
+    CHECK(straight.segments()[0].directionality == RoadDirectionality::OneWay);
+
+    RoadNetworkSource node_snap_source;
+    CHECK(place_straight_road(node_snap_source, {0.0, 0.0}, {10.0, 0.0}).success);
+    const auto node_snap = place_straight_road(node_snap_source, {10.1, 0.0}, {15.0, 0.0});
+    CHECK(node_snap.success);
+    CHECK(node_snap.snap_node != 0);
+    CHECK(node_snap_source.nodes().size() == 3);
+
+    RoadNetworkSource segment_snap_source;
+    CHECK(place_straight_road(segment_snap_source, {0.0, 0.0}, {10.0, 0.0}).success);
+    const auto segment_snap = place_straight_road(segment_snap_source, {5.0, 0.1}, {5.0, 5.0});
+    CHECK(segment_snap.success);
+    CHECK(segment_snap.snap_segment != 0);
+    CHECK(segment_snap_source.segments().size() == 3);
+    CHECK(segment_snap_source.validate());
+
+    RoadNetworkSource polyline;
+    const std::vector<metroplex::transport::RoadWorldPosition> points{{0.0, 0.0}, {3.0, 4.0}, {6.0, 4.0}};
+    const auto polyline_result = place_polyline_road(polyline, points, RoadProfile::Local, RoadDirectionality::TwoWay);
+    CHECK(polyline_result.success);
+    CHECK(polyline.segments().size() == 1);
+    CHECK(RoadNetwork::compile(polyline).edges()[0].length == 8.0);
+
+    RoadNetworkSource curve_source;
+    const RoadCubicBezier curve{{0.0, 0.0}, {2.0, 4.0}, {8.0, 4.0}, {10.0, 0.0}};
+    const auto curve_result = place_curve_road(curve_source, curve);
+    CHECK(curve_result.success);
+    CHECK(curve_source.segments().size() == 1);
+    CHECK(curve_source.segments()[0].curve.has_value());
+    CHECK(RoadNetwork::compile(curve_source).edges()[0].length > 10.0);
+
+    RoadNetworkSource junction;
+    CHECK(place_straight_road(junction, {0.0, 0.0}, {10.0, 0.0}).success);
+    const auto crossing = place_straight_road(junction, {5.0, -5.0}, {5.0, 5.0});
+    CHECK(crossing.success);
+    CHECK(crossing.intersection_count == 1);
+    CHECK(junction.nodes().size() == 5);
+    CHECK(junction.segments().size() == 4);
+    CHECK(junction.node_degree(3) == 4 || junction.node_degree(4) == 4 || junction.node_degree(5) == 4);
+    CHECK(junction.validate());
+    CHECK(RoadNetwork::compile(junction).edges().size() == 8);
+
+    RoadNetworkSource multi;
+    CHECK(place_straight_road(multi, {0.0, 0.0}, {10.0, 0.0}).success);
+    CHECK(place_straight_road(multi, {0.0, 10.0}, {10.0, 10.0}).success);
+    RoadPlacementRequest vertical{};
+    vertical.points = {{5.0, -5.0}, {5.0, 15.0}};
+    const auto multi_result = place_road(multi, vertical);
+    CHECK(multi_result.success);
+    CHECK(multi_result.intersection_count == 2);
+    CHECK(multi.validate());
+    CHECK(multi.segments().size() == 7);
+
+    RoadNetworkSource separated;
+    CHECK(place_straight_road(separated, {0.0, 0.0}, {10.0, 0.0}).success);
+    RoadPlacementRequest overpass{};
+    overpass.points = {{5.0, -5.0}, {5.0, 5.0}};
+    overpass.grade = RoadGrade::GradeSeparated;
+    const auto overpass_result = place_road(separated, overpass);
+    CHECK(overpass_result.success);
+    CHECK(overpass_result.intersection_count == 0);
+    CHECK(separated.segments().size() == 2);
+    CHECK(separated.node_degree(3) != 4);
+    CHECK(separated.validate());
+
+    RoadNetworkSource disconnected_crossing;
+    CHECK(place_straight_road(disconnected_crossing, {0.0, 0.0}, {10.0, 0.0}).success);
+    RoadPlacementRequest disconnected_vertical{};
+    disconnected_vertical.points = {{5.0, -5.0}, {5.0, 5.0}};
+    disconnected_vertical.connect_at_grade_intersections = false;
+    const auto disconnected_result = place_road(disconnected_crossing, disconnected_vertical);
+    CHECK(disconnected_result.success);
+    CHECK(disconnected_result.intersection_count == 0);
+    CHECK(disconnected_crossing.nodes().size() == 4);
+    CHECK(disconnected_crossing.segments().size() == 2);
+
+    auto connected_network = RoadNetwork::compile(junction);
+    metroplex::transport::ChunkAccessMapping connected_mapping{};
+    connected_mapping.access_nodes = {0, 4};
+    const std::vector<metroplex::transport::PassengerODFlow> route_demand{{0, 1, 10.0, 0.0}};
+    metroplex::transport::AggregateNetworkAssignment connected_assignment;
+    connected_assignment.assign(connected_network, connected_mapping, route_demand, {});
+    CHECK(connected_assignment.metrics().routed_passenger_pairs == 1);
+    auto disconnected_network = RoadNetwork::compile(separated);
+    metroplex::transport::ChunkAccessMapping disconnected_mapping{};
+    disconnected_mapping.access_nodes = {0, 3};
+    metroplex::transport::AggregateNetworkAssignment disconnected_assignment;
+    disconnected_assignment.assign(disconnected_network, disconnected_mapping, route_demand, {});
+    CHECK(disconnected_assignment.metrics().unrouted_passenger_pairs == 1);
+    CHECK(remove_segment_edit(separated, overpass_result.created_segments.front()).success);
+    const auto connected_after_edit = place_straight_road(separated, {5.0, -5.0}, {5.0, 5.0});
+    CHECK(connected_after_edit.success);
+    auto rebuilt_connected_network = RoadNetwork::compile(separated);
+    metroplex::transport::ChunkAccessMapping rebuilt_mapping{};
+    rebuilt_mapping.access_nodes = {0, 4};
+    metroplex::transport::AggregateNetworkAssignment rebuilt_assignment;
+    rebuilt_assignment.assign(rebuilt_connected_network, rebuilt_mapping, route_demand, {});
+    CHECK(rebuilt_assignment.metrics().routed_passenger_pairs == 1);
+
+    metroplex::transport::AggregateCongestionAssignment geometry_congestion;
+    geometry_congestion.assign(connected_network, connected_mapping, route_demand, {});
+    CHECK(geometry_congestion.validate_invariants(connected_network));
+    CHECK(geometry_congestion.metrics().routed_passenger_volume == 10.0);
+    bool mapped_segment_flow = false;
+    for (const auto& segment : junction.segments()) {
+        mapped_segment_flow = mapped_segment_flow || connected_network.segment_statistics(segment.id).combined_flow > 0.0;
+    }
+    CHECK(mapped_segment_flow);
+
+    RoadNetworkSource curve_crossing;
+    CHECK(place_straight_road(curve_crossing, {-1.0, 2.0}, {11.0, 2.0}).success);
+    const RoadCubicBezier crossing_curve{{0.0, 0.0}, {2.0, 4.0}, {8.0, 4.0}, {10.0, 0.0}};
+    const auto curve_crossing_result = place_curve_road(curve_crossing, crossing_curve);
+    CHECK(curve_crossing_result.success);
+    CHECK(curve_crossing_result.intersection_count == 2);
+    CHECK(curve_crossing.validate());
+
+    RoadNetworkSource overlap;
+    CHECK(place_straight_road(overlap, {0.0, 0.0}, {10.0, 0.0}).success);
+    const auto before_overlap = overlap.state_hash();
+    CHECK(!place_straight_road(overlap, {5.0, 0.0}, {15.0, 0.0}).success);
+    CHECK(overlap.state_hash() == before_overlap);
+
+    RoadNetworkSource split_source;
+    const auto original = place_straight_road(split_source, {0.0, 0.0}, {10.0, 0.0}, RoadProfile::Arterial,
+        RoadDirectionality::OneWay);
+    CHECK(original.success);
+    const auto old_id = original.created_segments.front();
+    const auto split = split_segment(split_source, old_id, {4.0, 0.0});
+    CHECK(split.success);
+    CHECK(split_source.segments().size() == 2);
+    CHECK(split_source.find_segment(old_id) == nullptr);
+    CHECK(split_source.validate());
+    for (const auto& segment : split_source.segments()) {
+        CHECK(segment.profile == RoadProfile::Arterial);
+        CHECK(segment.directionality == RoadDirectionality::OneWay);
+    }
+    CHECK(split_source.update_segment_profile(split.created_segments.front(), RoadProfile::HighCapacity));
+    CHECK(split_source.update_segment_directionality(split.created_segments.back(), RoadDirectionality::TwoWay));
+    CHECK(RoadNetwork::compile(split_source).edges().size() == 3);
+
+    RoadNetworkSource removable;
+    const auto removable_result = place_straight_road(removable, {0.0, 0.0}, {10.0, 0.0});
+    CHECK(removable_result.success);
+    CHECK(remove_segment_edit(removable, removable_result.created_segments.front()).success);
+    CHECK(removable.nodes().empty());
+    CHECK(removable.segments().empty());
+
+    RoadNetworkSource merge_source;
+    CHECK(merge_source.add_node({1, {0.0, 0.0}, {}}));
+    CHECK(merge_source.add_node({2, {5.0, 0.0}, {}}));
+    CHECK(merge_source.add_node({3, {10.0, 0.0}, {}}));
+    CHECK(merge_source.add_segment({10, 1, 2, RoadProfile::Local, RoadDirectionality::TwoWay, 128.0, 1.0, {}}));
+    CHECK(merge_source.add_segment({20, 2, 3, RoadProfile::Local, RoadDirectionality::TwoWay, 128.0, 1.0, {}}));
+    const auto merged = merge_segments(merge_source, 10, 20);
+    CHECK(merged.success);
+    CHECK(merge_source.segments().size() == 1);
+    CHECK(merge_source.find_node(2) == nullptr);
+    CHECK(RoadNetwork::compile(merge_source).edges()[0].length == 10.0);
+
+    RoadNetworkSource reversed_merge_source;
+    CHECK(reversed_merge_source.add_node({1, {0.0, 0.0}, {}}));
+    CHECK(reversed_merge_source.add_node({2, {5.0, 1.0}, {}}));
+    CHECK(reversed_merge_source.add_node({3, {10.0, 0.0}, {}}));
+    CHECK(reversed_merge_source.add_segment({10, 2, 1, RoadProfile::Local, RoadDirectionality::TwoWay,
+        128.0, 1.0, {{2.5, 0.5}}}));
+    CHECK(reversed_merge_source.add_segment({20, 3, 2, RoadProfile::Local, RoadDirectionality::TwoWay,
+        128.0, 1.0, {{7.5, 0.5}}}));
+    CHECK(merge_segments(reversed_merge_source, 10, 20).success);
+    CHECK(reversed_merge_source.validate());
+    CHECK(std::abs(RoadNetwork::compile(reversed_merge_source).edges()[0].length -
+        (4.0 * std::hypot(2.5, 0.5))) < 1.0e-9);
+
+    RoadNetworkSource deterministic_a;
+    RoadNetworkSource deterministic_b;
+    const auto edit_a = place_straight_road(deterministic_a, {0.0, 0.0}, {10.0, 0.0});
+    const auto edit_b = place_straight_road(deterministic_b, {0.0, 0.0}, {10.0, 0.0});
+    CHECK(edit_a.success && edit_b.success);
+    CHECK(deterministic_a.state_hash() == deterministic_b.state_hash());
+    RoadPlacementRequest invalid{};
+    invalid.points = {{0.0, 0.0}, {std::numeric_limits<double>::quiet_NaN(), 1.0}};
+    const auto invalid_result = place_road(deterministic_a, invalid);
+    CHECK(!invalid_result.success);
+    CHECK(deterministic_a.validate());
+    CHECK(!place_straight_road(deterministic_a, {0.0, 0.0}, {0.01, 0.01}).success);
+    CHECK(!place_straight_road(deterministic_a, {0.0, 0.0},
+        {std::numeric_limits<double>::infinity(), 1.0}).success);
+    RoadPlacementRequest duplicate{};
+    duplicate.points = {{0.0, 0.0}, {1.0, 1.0}, {1.0, 1.0}, {2.0, 2.0}};
+    CHECK(!place_road(deterministic_a, duplicate).success);
+    const RoadCubicBezier invalid_curve{{0.0, 0.0}, {1.0, 1.0},
+        {std::numeric_limits<double>::quiet_NaN(), 2.0}, {3.0, 0.0}};
+    CHECK(!place_curve_road(deterministic_a, invalid_curve).success);
+
+    RoadNetworkSource large_coordinates;
+    CHECK(place_straight_road(large_coordinates, {1.0e9, -1.0e9}, {1.0e9 + 10.0, -1.0e9}).success);
+    CHECK(large_coordinates.validate());
+    CHECK(std::abs(RoadNetwork::compile(large_coordinates).edges()[0].length - 10.0) < 1.0e-9);
+
+    RoadNetworkSource fuzz;
+    std::uint64_t fuzz_state = 0x5EED1234ULL;
+    const auto next_random = [&fuzz_state]() {
+        fuzz_state ^= fuzz_state >> 12U;
+        fuzz_state ^= fuzz_state << 25U;
+        fuzz_state ^= fuzz_state >> 27U;
+        return fuzz_state * 0x2545F4914F6CDD1DULL;
+    };
+    for (std::uint32_t iteration = 0; iteration < 10'000; ++iteration) {
+        if (iteration != 0U && iteration % 50U == 0U) {
+            CHECK(fuzz.validate());
+            CHECK(fuzz.validate_spatial_index());
+            CHECK(RoadNetwork::compile(fuzz).nodes().size() == fuzz.nodes().size());
+            fuzz = RoadNetworkSource{};
+        }
+        const auto x = static_cast<double>(next_random() % 10'000U) * 0.01;
+        const auto y = static_cast<double>(next_random() % 10'000U) * 0.01;
+        const auto dx = 0.5 + static_cast<double>(next_random() % 500U) * 0.01;
+        const auto dy = -2.5 + static_cast<double>(next_random() % 500U) * 0.01;
+        RoadPlacementRequest request{};
+        request.points = {{x, y}, {x + dx, y + dy}};
+        (void)place_road(fuzz, request);
+        if (iteration % 10U == 0U) {
+            CHECK(fuzz.validate());
+            CHECK(fuzz.validate_spatial_index());
+        }
+    }
+    CHECK(fuzz.validate());
+    CHECK(fuzz.validate_spatial_index());
+    CHECK(RoadNetwork::compile(fuzz).nodes().size() == fuzz.nodes().size());
+}
 }
 
 int main() {
@@ -682,6 +943,7 @@ int main() {
     mobility_demand_tests();
     network_assignment_tests();
     road_network_source_tests();
+    road_editing_tests();
     congestion_assignment_tests();
     if (failures == 0) std::cout << "metroplex_tests: all checks passed\n";
     else std::cout << "metroplex_tests: " << failures << " failure(s)\n";
