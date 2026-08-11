@@ -37,6 +37,7 @@ set(METROPLEX_ENGINE_SOURCES
     engine/terrain/terrain_edit.cpp
     engine/terrain/road_elevation.cpp
     engine/terrain/road_construction.cpp
+    engine/terrain/hydrology.cpp
     engine/world/chunk_coords.cpp
     engine/world/chunk_world.cpp
     engine/economy/aggregate_economy.cpp
@@ -50,6 +51,7 @@ set(METROPLEX_ENGINE_SOURCES
     engine/transport/congestion_assignment.cpp
     engine/simulation/simulation_utils.cpp
     engine/simulation/population_lod.cpp
+    engine/water/water_utility.cpp
 )
 
 add_library(metroplex_engine STATIC ${METROPLEX_ENGINE_SOURCES})

@@ -2,6 +2,7 @@
 
 #include "engine/graphics/road_render.h"
 #include "engine/terrain/terrain_heightfield.h"
+#include "engine/terrain/hydrology.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -42,7 +43,8 @@ struct TerrainRenderMetrics {
 
 class TerrainRenderPageCache {
 public:
-    const TerrainRenderMetrics& synchronize(const terrain::TerrainHeightfield& heightfield);
+    const TerrainRenderMetrics& synchronize(const terrain::TerrainHeightfield& heightfield,
+        const terrain::HydrologySnapshot* hydrology = nullptr);
     [[nodiscard]] std::span<const TerrainRenderPage* const> pages() const noexcept { return page_views_; }
     [[nodiscard]] const TerrainRenderMetrics& metrics() const noexcept { return metrics_; }
 

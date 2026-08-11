@@ -9,6 +9,8 @@
 #include "engine/terrain/terrain_heightfield.h"
 #include "engine/terrain/terrain_edit.h"
 #include "engine/terrain/road_construction.h"
+#include "engine/terrain/hydrology.h"
+#include "engine/water/water_utility.h"
 
 #include <Windows.h>
 
@@ -17,6 +19,7 @@
 #include <chrono>
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstdint>
 #include <span>
 #include <string>
@@ -73,6 +76,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         const bool smoke_test = arguments.find(L"--smoke-test") != std::wstring::npos;
         const bool curve_benchmark = arguments.find(L"--curve-heavy") != std::wstring::npos;
         const bool flat_terrain = arguments.find(L"--flat-terrain") != std::wstring::npos;
+        const bool hydrology_debug = arguments.find(L"--hydrology-debug") != std::wstring::npos;
         std::uint64_t road_benchmark_count = 0U;
         if (const auto position = arguments.find(L"--road-count="); position != std::wstring::npos) {
             road_benchmark_count = std::stoull(arguments.substr(position + 13U));
@@ -99,6 +103,28 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         terrain_config.sample_spacing = 0.5;
         terrain::TerrainHeightfield terrain_heightfield(terrain_config);
         graphics::TerrainRenderPageCache terrain_cache;
+        terrain::HydrologySystem hydrology;
+        water::WaterNetwork water_network;
+        water::SewageNetwork sewage_network;
+        struct UtilityPlacement { std::uint64_t id; double x; double z; };
+        std::vector<UtilityPlacement> utility_placements;
+        std::uint64_t next_utility_node_id = 1U;
+        std::uint64_t next_utility_record_id = 1U;
+        std::uint64_t next_utility_pipe_id = 1U;
+        std::uint64_t pending_utility_node = 0U;
+        enum class UtilityMode : std::uint8_t { Road, Water, Sewage };
+        UtilityMode utility_mode = UtilityMode::Road;
+        const auto log_utility_service = [&] {
+            if (utility_mode == UtilityMode::Water) {
+                const auto metrics = water_network.solve();
+                core::log_format(core::LogLevel::Info, "Water utility: demand {:.1f}, supply {:.1f}, delivered {:.1f}, unmet {:.1f}, served population {}, solve {:.3f} ms",
+                    metrics.total_demand, metrics.available_supply, metrics.delivered, metrics.unmet_demand, metrics.served_population, metrics.solve_ms);
+            } else if (utility_mode == UtilityMode::Sewage) {
+                const auto metrics = sewage_network.solve();
+                core::log_format(core::LogLevel::Info, "Sewage utility: generated {:.1f}, collected {:.1f}, treated {:.1f}, unhandled {:.1f}, solve {:.3f} ms",
+                    metrics.generated, metrics.collected, metrics.treated, metrics.unhandled, metrics.solve_ms);
+            }
+        };
         road_cache.mark_all_dirty(road_source);
         transport::RoadPlacementTool road_tool;
         graphics::RoadCamera camera = road_benchmark_count > 0U ?
@@ -106,9 +132,23 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 std::max(16.0, static_cast<double>(road_benchmark_count) * 0.60)} : graphics::RoadCamera{5.5, 4.0, 16.0};
         camera.pitch = road_benchmark_count > 0U ? 0.45 : 0.72;
         camera.distance = std::max(8.0, camera.world_height * 1.8);
+        const auto utility_node_at = [&](double x, double z) {
+            const auto tolerance = std::max(0.5, camera.world_height * 0.02);
+            for (const auto& placement : utility_placements) if (std::hypot(placement.x - x, placement.z - z) <= tolerance) return placement.id;
+            const auto id = next_utility_node_id++;
+            utility_placements.push_back({id, x, z});
+            water_network.add_node({id, x, z});
+            sewage_network.add_node({id, x, z});
+            return id;
+        };
         terrain_heightfield.update_residency(camera.center_x, camera.center_y, 2U);
         if (const auto target_sample = terrain_heightfield.sample_height(camera.center_x, camera.center_y)) camera.target_height = target_sample.height;
-        terrain_cache.synchronize(terrain_heightfield);
+        if (hydrology_debug) {
+            const auto& snapshot = hydrology.rebuild(terrain_heightfield);
+            terrain_cache.synchronize(terrain_heightfield, &snapshot);
+            core::log_format(core::LogLevel::Info, "Hydrology debug: {} cells, {} watersheds, {} river segments, {:.3f} ms",
+                snapshot.metrics().cells, snapshot.metrics().watersheds, snapshot.metrics().river_segments, hydrology.update_metrics().update_ms);
+        } else terrain_cache.synchronize(terrain_heightfield);
         terrain::RoadTerrainDependencyIndex terrain_road_dependencies;
         if (road_benchmark_count == 0U) terrain_road_dependencies.rebuild(terrain_heightfield, road_source);
         road_cache.set_terrain(&terrain_heightfield);
@@ -162,7 +202,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         road_cache.rebuild_geometry(road_source);
         if (road_benchmark_count == 0U) run_assignment();
         double terrain_brush_radius = 2.0;
-        core::log(core::LogLevel::Info, "Road: click-click place; 1/2/3 profile; O one-way; G grade; C curve; B bridge profile; T tunnel profile; N terrain profile; F select; Delete remove. Terrain: R/L raise/lower; H flatten; J smooth; [/ ] radius. WASD pan; Q/E zoom; right-drag orbit; Z/X yaw");
+        core::log(core::LogLevel::Info, "Road: click-click place; 1/2/3 profile; O one-way; G grade; C curve; B bridge profile; T tunnel profile; N terrain profile; F select; Delete remove. Terrain: R/L raise/lower; H flatten; J smooth; [/ ] radius. WASD pan; Q/E zoom; right-drag orbit; Z/X yaw. Hydrology debug: --hydrology-debug. Utilities: U water pipe, Y sewage pipe, V source, P demand, K treatment, Esc road mode.");
 
         std::uint32_t rendered_frames = 0;
         while (window.pump_messages()) {
@@ -188,6 +228,28 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 if (window.consume_key('B')) { road_tool.set_fixed_profile(3.0, 3.0); preview_upload_required = true; }
                 if (window.consume_key('T')) { road_tool.set_fixed_profile(-3.0, -3.0); preview_upload_required = true; }
                 if (window.consume_key('N')) { road_tool.set_follow_terrain(); preview_upload_required = true; }
+                if (window.consume_key('U')) { utility_mode = UtilityMode::Water; pending_utility_node = 0U; }
+                if (window.consume_key('Y')) { utility_mode = UtilityMode::Sewage; pending_utility_node = 0U; }
+                if (window.consume_key(VK_ESCAPE)) { utility_mode = UtilityMode::Road; pending_utility_node = 0U; }
+                if (window.consume_key('V')) {
+                    const auto node = utility_node_at(cursor.x, cursor.y);
+                    water_network.add_source({next_utility_record_id++, node, water::WaterSourceType::Reservoir, 250.0, 1.0});
+                    core::log_format(core::LogLevel::Info, "Placed debug water source at utility node {}", node);
+                    utility_mode = UtilityMode::Water; log_utility_service();
+                }
+                if (window.consume_key('P')) {
+                    const auto node = utility_node_at(cursor.x, cursor.y);
+                    water_network.add_demand({next_utility_record_id++, node, 100U, 100.0});
+                    sewage_network.add_generation(next_utility_record_id++, node, 80.0);
+                    core::log_format(core::LogLevel::Info, "Placed debug population demand at utility node {}", node);
+                    utility_mode = UtilityMode::Water; log_utility_service();
+                }
+                if (window.consume_key('K')) {
+                    const auto node = utility_node_at(cursor.x, cursor.y);
+                    sewage_network.add_treatment({next_utility_record_id++, node, 250.0});
+                    core::log_format(core::LogLevel::Info, "Placed debug sewage treatment at utility node {}", node);
+                    utility_mode = UtilityMode::Sewage; log_utility_service();
+                }
                 if (window.consume_key(VK_OEM_4)) terrain_brush_radius = std::max(0.5, terrain_brush_radius * 0.75);
                 if (window.consume_key(VK_OEM_6)) terrain_brush_radius = std::min(12.0, terrain_brush_radius * 1.25);
                 std::optional<terrain::TerrainBrush> terrain_brush;
@@ -202,7 +264,14 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 if (terrain_brush) {
                     const auto edit = terrain::apply_terrain_brush(terrain_heightfield, *terrain_brush);
                     if (edit.success) {
-                        const auto terrain_render = terrain_cache.synchronize(terrain_heightfield);
+                        if (hydrology_debug) {
+                            const auto& snapshot = hydrology.rebuild_after_terrain_edit(terrain_heightfield, edit.changed_pages);
+                            terrain_cache.synchronize(terrain_heightfield, &snapshot);
+                            core::log_format(core::LogLevel::Info, "Hydrology edit: {} changed pages, {} affected cells, {} recomputed, {:.3f} ms",
+                                edit.changed_pages.size(), hydrology.update_metrics().affected_cells,
+                                hydrology.update_metrics().recomputed_cells, hydrology.update_metrics().update_ms);
+                        }
+                        const auto terrain_render = hydrology_debug ? terrain_cache.metrics() : terrain_cache.synchronize(terrain_heightfield);
                         const auto& refresh = terrain_road_dependencies.refresh(terrain_heightfield, road_source, edit.changed_pages, &routing);
                         for (const auto id : terrain_road_dependencies.dependent_roads(edit.changed_pages)) road_cache.mark_modified(id);
                         geometry_dirty = geometry_dirty || refresh.affected_roads != 0U;
@@ -258,7 +327,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 if (const auto target_sample = terrain_heightfield.sample_height(camera.center_x, camera.center_y)) camera.target_height = target_sample.height;
                 const auto& residency = terrain_heightfield.update_residency(camera.center_x, camera.center_y, 2U);
                 if (residency.pages_created != 0U || residency.pages_destroyed != 0U) {
-                    terrain_cache.synchronize(terrain_heightfield);
+                    if (hydrology_debug) {
+                        const auto& snapshot = hydrology.rebuild(terrain_heightfield);
+                        terrain_cache.synchronize(terrain_heightfield, &snapshot);
+                    } else terrain_cache.synchronize(terrain_heightfield);
                     terrain_upload_required = true;
                     for (const auto* page : terrain_heightfield.resident_pages()) {
                         const double extent = terrain_heightfield.page_extent();
@@ -281,8 +353,25 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     }
                 }
                 if (window.consume_left_click()) {
-                    const auto result = road_tool.commit(road_source, cursor);
-                    if (result.network_dirty) {
+                    if (utility_mode != UtilityMode::Road) {
+                        const auto node = utility_node_at(cursor.x, cursor.y);
+                        if (pending_utility_node == 0U) pending_utility_node = node;
+                        else if (pending_utility_node != node) {
+                            const auto pipe = water::UtilityPipe{next_utility_pipe_id++, pending_utility_node, node, 100.0, true};
+                            const bool placed = utility_mode == UtilityMode::Water ? water_network.add_pipe(pipe) : sewage_network.add_pipe(pipe);
+                            if (placed) {
+                                core::log_format(core::LogLevel::Info, "Placed {} utility pipe {}: {} -> {}",
+                                    utility_mode == UtilityMode::Water ? "water" : "sewage", pipe.id, pipe.from, pipe.to);
+                                log_utility_service();
+                            }
+                            pending_utility_node = 0U;
+                        }
+                    }
+                    if (utility_mode == UtilityMode::Road) {
+                        const auto result = road_tool.commit(road_source, cursor);
+                        if (!result.network_dirty) {
+                            preview_upload_required = true;
+                        } else {
                         core::log_format(core::LogLevel::Info,
                             "Road source commit: geometry {:.3f} ms, candidates {:.3f} ms, intersections {:.3f} ms, mutation {:.3f} ms, spatial index {:.3f} ms",
                             result.edit.geometry_ms, result.edit.candidate_query_ms, result.edit.intersection_ms,
@@ -299,6 +388,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             result.edit.replaced_segments.begin(), result.edit.replaced_segments.end());
                         schedule_routing_rebuild();
                         geometry_dirty = true;
+                        }
                     }
                     preview_upload_required = true;
                 }

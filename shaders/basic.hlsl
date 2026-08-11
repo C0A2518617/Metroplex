@@ -4,6 +4,9 @@ struct VertexInput {
 };
 
 float4 trafficColor(uint value) {
+    if (value == 29) return float4(0.08f, 0.42f, 0.90f, 1.0f);
+    if (value == 30) return float4(0.02f, 0.16f, 0.72f, 1.0f);
+    if (value == 31) return float4(0.82f, 0.10f, 0.10f, 1.0f);
     if (value == 20) return float4(0.18f, 0.52f, 0.98f, 1.0f);
     if (value == 21) return float4(0.66f, 0.30f, 0.88f, 1.0f);
     if (value >= 10 && value <= 16) {

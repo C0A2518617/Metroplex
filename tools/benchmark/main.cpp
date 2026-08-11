@@ -5,7 +5,9 @@
 #include "engine/graphics/terrain_render.h"
 #include "engine/terrain/road_elevation.h"
 #include "engine/terrain/road_construction.h"
+#include "engine/terrain/hydrology.h"
 #include "engine/terrain/terrain_edit.h"
+#include "engine/water/water_utility.h"
 #include "engine/simulation/population_lod.h"
 #include "engine/transport/mobility_demand.h"
 #include "engine/transport/congestion_assignment.h"
@@ -2446,11 +2448,138 @@ void print_structure_result(const std::vector<StructureBenchmarkSample>& result,
         << " bridge vertices/piers/portals/memory: " << sample.bridge_vertices << '/' << sample.piers << '/' << sample.portals << '/' << sample.memory_bytes << '\n';
 }
 
+struct HydrologyBenchmarkSample {
+    std::uint64_t addressable_pages = 0;
+    std::size_t resident_pages = 0;
+    std::size_t cells = 0;
+    metroplex::terrain::HydrologyMetrics metrics{};
+    std::size_t memory_bytes = 0;
+    std::array<metroplex::terrain::HydrologyUpdateMetrics, 4> edits{};
+};
+
+HydrologyBenchmarkSample run_hydrology_sample(std::uint64_t addressable_pages) {
+    using namespace metroplex::terrain;
+    const auto resident_target = static_cast<std::size_t>(std::min<std::uint64_t>(addressable_pages, 256U));
+    const auto side = static_cast<std::int32_t>(std::ceil(std::sqrt(static_cast<double>(resident_target))));
+    TerrainConfig config{};
+    config.fixture = TerrainFixture::Rolling;
+    config.sample_spacing = 1.0;
+    TerrainHeightfield terrain(config);
+    std::vector<TerrainPageCoord> pages;
+    pages.reserve(static_cast<std::size_t>(side) * side);
+    for (std::int32_t z = 0; z < side; ++z) for (std::int32_t x = 0; x < side; ++x) {
+        if (pages.size() >= resident_target) break;
+        terrain.ensure_resident({x, z}); pages.push_back({x, z});
+    }
+    HydrologySystem hydrology;
+    const auto& snapshot = hydrology.rebuild(terrain);
+    HydrologyBenchmarkSample result{};
+    result.addressable_pages = addressable_pages;
+    result.resident_pages = pages.size();
+    result.cells = snapshot.cells().size();
+    result.metrics = snapshot.metrics();
+    result.memory_bytes = snapshot.cells().size() * sizeof(HydrologyCell) + snapshot.river_nodes().size() * sizeof(RiverNode) +
+        snapshot.river_segments().size() * sizeof(RiverSegment);
+    const std::array<std::size_t, 4> edit_counts{{1U, 4U, 16U, 64U}};
+    const auto extent = terrain.page_extent();
+    for (std::size_t edit_index = 0; edit_index < edit_counts.size(); ++edit_index) {
+        TerrainHeightfield edited(config);
+        for (const auto page : pages) edited.ensure_resident(page);
+        std::vector<TerrainPageCoord> changed;
+        for (std::size_t index = 0; index < std::min(edit_counts[edit_index], pages.size()); ++index) {
+            const auto page = pages[index];
+            const auto edit = apply_terrain_brush(edited, {TerrainEditOperation::RaiseLower,
+                static_cast<double>(page.x) * extent + extent * 0.5,
+                static_cast<double>(page.z) * extent + extent * 0.5,
+                0.75, 0.25, 0.0, TerrainBrushFalloff::Constant});
+            if (edit.success) changed.insert(changed.end(), edit.changed_pages.begin(), edit.changed_pages.end());
+        }
+        std::sort(changed.begin(), changed.end(), [](auto left, auto right) { return left.z != right.z ? left.z < right.z : left.x < right.x; });
+        changed.erase(std::unique(changed.begin(), changed.end()), changed.end());
+        hydrology.rebuild_after_terrain_edit(edited, changed);
+        result.edits[edit_index] = hydrology.update_metrics();
+    }
+    return result;
+}
+
+void print_hydrology_result(const std::vector<HydrologyBenchmarkSample>& result, bool json) {
+    if (json) {
+        std::cout << "{\"workload\":\"hydrology\",\"samples\":[";
+        for (std::size_t i = 0; i < result.size(); ++i) {
+            const auto& sample = result[i];
+            if (i != 0U) std::cout << ',';
+            std::cout << std::format("{{\"addressable_pages\":{},\"resident_pages\":{},\"cells\":{},\"drainage_cells\":{},\"sinks\":{},\"outlets\":{},\"watersheds\":{},\"river_cells\":{},\"river_segments\":{},\"flow_direction_ms\":{:.6f},\"accumulation_ms\":{:.6f},\"watershed_ms\":{:.6f},\"river_extraction_ms\":{:.6f},\"total_ms\":{:.6f},\"memory_bytes\":{},\"edits\":[",
+                sample.addressable_pages, sample.resident_pages, sample.cells, sample.metrics.drainage_cells, sample.metrics.sinks,
+                sample.metrics.outlets, sample.metrics.watersheds, sample.metrics.river_cells, sample.metrics.river_segments,
+                sample.metrics.flow_direction_ms, sample.metrics.accumulation_ms, sample.metrics.watershed_ms,
+                sample.metrics.river_extraction_ms, sample.metrics.total_ms, sample.memory_bytes);
+            for (std::size_t edit = 0; edit < sample.edits.size(); ++edit) {
+                if (edit != 0U) std::cout << ',';
+                std::cout << std::format("{{\"target_pages\":{},\"changed_pages\":{},\"affected_cells\":{},\"downstream_cells\":{},\"recomputed_cells\":{},\"update_ms\":{:.6f}}}",
+                    std::array<std::size_t, 4>{{1U, 4U, 16U, 64U}}[edit], sample.edits[edit].changed_pages, sample.edits[edit].affected_cells,
+                    sample.edits[edit].downstream_cells, sample.edits[edit].recomputed_cells, sample.edits[edit].update_ms);
+            }
+            std::cout << "]}";
+        }
+        std::cout << "]}\n";
+    } else {
+        for (const auto& sample : result) std::cout << "hydrology addressable/resident pages: " << sample.addressable_pages << '/' << sample.resident_pages
+            << " cells: " << sample.cells << " river segments: " << sample.metrics.river_segments << " total ms: " << sample.metrics.total_ms << '\n';
+    }
+}
+
+struct UtilityBenchmarkSample { std::uint64_t nodes = 0; metroplex::water::WaterServiceMetrics water{}; metroplex::water::SewageMetrics sewage{}; };
+
+UtilityBenchmarkSample run_utility_sample(std::uint64_t count, bool sewage) {
+    using namespace metroplex::water;
+    UtilityBenchmarkSample result{}; result.nodes = count;
+    if (!sewage) {
+        WaterNetwork network;
+        network.add_node({1, 0.0, 0.0}); network.add_node({2, 1.0, 0.0});
+        network.add_pipe({1, 1, 2, 5000.0, true});
+        for (std::uint64_t index = 3; index <= count; ++index) {
+            network.add_node({index, static_cast<double>(index), 0.0});
+            network.add_pipe({index, index - 1U, index, 100.0, true});
+        }
+        network.add_source({1, 1, WaterSourceType::Reservoir, 10'000.0, 1.0});
+        network.add_demand({1, 2, count * 10U, static_cast<double>(count) * 20.0});
+        result.water = network.solve();
+    } else {
+        SewageNetwork network;
+        network.add_node({1, 0.0, 0.0}); network.add_node({2, 1.0, 0.0});
+        network.add_pipe({1, 1, 2, 5000.0, true});
+        for (std::uint64_t index = 3; index <= count; ++index) {
+            network.add_node({index, static_cast<double>(index), 0.0});
+            network.add_pipe({index, index - 1U, index, 100.0, true});
+        }
+        network.add_treatment({1, 2, 7'500.0});
+        network.add_generation(1, 1, static_cast<double>(count) * 20.0);
+        result.sewage = network.solve();
+    }
+    return result;
+}
+
+void print_utility_result(const std::vector<UtilityBenchmarkSample>& result, bool sewage, bool json) {
+    if (json) {
+        std::cout << std::format("{{\"workload\":\"{}\",\"samples\":[", sewage ? "sewage" : "water");
+        for (std::size_t i = 0; i < result.size(); ++i) {
+            if (i != 0U) std::cout << ',';
+            if (!sewage) std::cout << std::format("{{\"nodes\":{},\"demand\":{:.6f},\"available_supply\":{:.6f},\"delivered\":{:.6f},\"unmet\":{:.6f},\"served_population\":{},\"solve_ms\":{:.6f},\"memory_bytes\":{}}}",
+                result[i].nodes, result[i].water.total_demand, result[i].water.available_supply, result[i].water.delivered,
+                result[i].water.unmet_demand, result[i].water.served_population, result[i].water.solve_ms, result[i].water.memory_bytes);
+            else std::cout << std::format("{{\"nodes\":{},\"generated\":{:.6f},\"collected\":{:.6f},\"treated\":{:.6f},\"unhandled\":{:.6f},\"solve_ms\":{:.6f},\"memory_bytes\":{}}}",
+                result[i].nodes, result[i].sewage.generated, result[i].sewage.collected, result[i].sewage.treated,
+                result[i].sewage.unhandled, result[i].sewage.solve_ms, result[i].sewage.memory_bytes);
+        }
+        std::cout << "]}\n";
+    } else for (const auto& sample : result) std::cout << (sewage ? "sewage" : "water") << " nodes: " << sample.nodes << '\n';
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
     if (argc < 3) {
-        std::cout << "Usage: metroplex_benchmark <population|buildings|roads|chunks|economy|mobility|road_network|road_edit|road_mesh|terrain|network_assignment|congestion_assignment|chunk_lookup|population_fidelity> <count> [--json] [--threads N]\n"
+        std::cout << "Usage: metroplex_benchmark <population|buildings|roads|chunks|economy|mobility|road_network|road_edit|road_mesh|terrain|terrain_edit|structures|hydrology|water|sewage|network_assignment|congestion_assignment|chunk_lookup|population_fidelity> <count> [--json] [--threads N]\n"
                      "       metroplex_benchmark chunks 1024 --population 10000000 [--ticks N] [--hot N] [--warm N]\n"
                      "       metroplex_benchmark economy 10000000 --chunks 4096 --ticks 10000 --warm-period 4 --cold-period 16 [--warm-substeps N --cold-substeps N] [--supply-shock|--demand-shock]\n"
                      "       metroplex_benchmark mobility 10000000 --chunks 4096 --ticks 1000 --refresh-period 8 --top-k 8 [--local-assignment-ratio 0.70] [--employment-shock|--population-shock|--trade-shock]\n"
@@ -2462,6 +2591,9 @@ int main(int argc, char** argv) {
                      "       metroplex_benchmark terrain 1000000 --fixture flat|rolling|ridge [--seed N] [--json]\n"
                      "       metroplex_benchmark terrain_edit 100000 [--json]\n"
                      "       metroplex_benchmark structures 100000 [--json]\n"
+                     "       metroplex_benchmark hydrology 100000 [--json]\n"
+                     "       metroplex_benchmark water 100000 [--json]\n"
+                     "       metroplex_benchmark sewage 100000 [--json]\n"
                      "         [--road-mode-share N --vehicle-occupancy N --freight-road-factor N --transport-interval-ticks N]\n"
                      "       metroplex_benchmark population_fidelity 10000000 --chunks 4096 --ticks 10000 --warm-period 4 --cold-period 16 [--disable-migration|--disable-employment|--disable-income]\n";
         return 2;
@@ -2591,7 +2723,7 @@ int main(int argc, char** argv) {
             else throw std::runtime_error(std::string("unknown option: ") + argv[i]);
         }
         const std::string workload = argv[1];
-        if (workload != "population" && workload != "buildings" && workload != "roads" && workload != "chunks" && workload != "economy" && workload != "mobility" && workload != "road_network" && workload != "road_edit" && workload != "road_mesh" && workload != "terrain" && workload != "terrain_edit" && workload != "structures" && workload != "network_assignment" && workload != "congestion_assignment" && workload != "chunk_lookup" && workload != "population_fidelity") throw std::runtime_error("unknown workload");
+        if (workload != "population" && workload != "buildings" && workload != "roads" && workload != "chunks" && workload != "economy" && workload != "mobility" && workload != "road_network" && workload != "road_edit" && workload != "road_mesh" && workload != "terrain" && workload != "terrain_edit" && workload != "structures" && workload != "hydrology" && workload != "water" && workload != "sewage" && workload != "network_assignment" && workload != "congestion_assignment" && workload != "chunk_lookup" && workload != "population_fidelity") throw std::runtime_error("unknown workload");
         if (workload == "chunk_lookup") {
             if (count > std::numeric_limits<std::uint32_t>::max()) throw std::runtime_error("chunk count exceeds uint32 range");
             run_chunk_lookup_benchmark(static_cast<std::uint32_t>(count), json);
@@ -2660,6 +2792,14 @@ int main(int argc, char** argv) {
             print_terrain_edit_result(run_terrain_edit_benchmark(count), json);
         } else if (workload == "structures") {
             print_structure_result(run_structure_benchmark(count), json);
+        } else if (workload == "hydrology") {
+            std::vector<HydrologyBenchmarkSample> samples;
+            for (const auto pages : std::array<std::uint64_t, 3>{{1'000U, 10'000U, 100'000U}}) samples.push_back(run_hydrology_sample(pages));
+            print_hydrology_result(samples, json);
+        } else if (workload == "water" || workload == "sewage") {
+            std::vector<UtilityBenchmarkSample> samples;
+            for (const auto nodes : std::array<std::uint64_t, 3>{{1'000U, 10'000U, 100'000U}}) samples.push_back(run_utility_sample(nodes, workload == "sewage"));
+            print_utility_result(samples, workload == "sewage", json);
         } else if (workload == "network_assignment") {
             const auto network_population = population_override ? population : count;
             print_network_assignment_result(run_network_assignment_benchmark(network_population, fidelity_chunks, ticks, seed, threads,

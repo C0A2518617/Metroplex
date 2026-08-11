@@ -14,6 +14,8 @@
 #include "engine/transport/road_network.h"
 #include "engine/terrain/road_elevation.h"
 #include "engine/terrain/road_construction.h"
+#include "engine/terrain/hydrology.h"
+#include "engine/water/water_utility.h"
 #include "engine/terrain/terrain_edit.h"
 #include "engine/world/chunk_coords.h"
 #include "engine/world/chunk_world.h"
@@ -1365,6 +1367,78 @@ void road_render_and_interactive_edit_tests() {
     for (const auto id : alternate_edit.created_segments) alternate_flow += rebuilt.segment_statistics(id).combined_flow;
     CHECK(alternate_flow > 0.0);
 }
+
+void hydrology_and_water_tests() {
+    using namespace metroplex;
+    using namespace terrain;
+    TerrainConfig flat_config{};
+    flat_config.fixture = TerrainFixture::Flat;
+    flat_config.sample_spacing = 1.0;
+    TerrainHeightfield flat(flat_config);
+    flat.ensure_resident({0, 0});
+    flat.ensure_resident({1, 0});
+    flat.ensure_resident({0, 1});
+    flat.ensure_resident({1, 1});
+    const std::array<TerrainPageCoord, 4> pages{{{0, 0}, {1, 0}, {0, 1}, {1, 1}}};
+    const auto hydrology_a = HydrologySnapshot::build(flat, pages);
+    const auto hydrology_b = HydrologySnapshot::build(flat, pages);
+    CHECK(hydrology_a.validate());
+    CHECK(hydrology_a.state_hash() == hydrology_b.state_hash());
+    CHECK(hydrology_a.find(32, 8) != nullptr);
+    CHECK(hydrology_a.find(33, 8) != nullptr);
+    CHECK(hydrology_a.find(32, 8)->downstream >= 0 || hydrology_a.find(32, 8)->sink != HydrologySinkKind::Draining);
+    CHECK(hydrology_a.metrics().watersheds > 0U);
+
+    TerrainConfig rolling_config{};
+    rolling_config.fixture = TerrainFixture::Rolling;
+    rolling_config.sample_spacing = 1.0;
+    TerrainHeightfield rolling(rolling_config);
+    rolling.ensure_resident({0, 0});
+    rolling.ensure_resident({1, 0});
+    const auto rolling_hydrology = HydrologySnapshot::build(rolling);
+    CHECK(rolling_hydrology.validate());
+    CHECK(rolling_hydrology.metrics().cells == 65U * 33U);
+    for (const auto& segment : rolling_hydrology.river_segments()) {
+        CHECK(segment.accumulation >= rolling_hydrology.config().stream_accumulation);
+    }
+    HydrologySystem system;
+    system.rebuild(rolling);
+    const auto edit = apply_terrain_brush(rolling, {TerrainEditOperation::RaiseLower, 8.0, 8.0, 2.0, 1.0, 0.0, TerrainBrushFalloff::Constant});
+    CHECK(edit.success);
+    system.rebuild_after_terrain_edit(rolling, edit.changed_pages);
+    CHECK(system.snapshot().validate());
+    CHECK(system.update_metrics().changed_pages == edit.changed_pages.size());
+    CHECK(system.update_metrics().recomputed_cells > 0U);
+
+    water::WaterNetwork water_network;
+    CHECK(water_network.add_node({1, 0.0, 0.0}));
+    CHECK(water_network.add_node({2, 1.0, 0.0}));
+    CHECK(water_network.add_node({3, 2.0, 0.0}));
+    CHECK(water_network.add_pipe({1, 1, 2, 100.0, true}));
+    CHECK(water_network.add_pipe({2, 2, 3, 25.0, true}));
+    CHECK(water_network.add_source({1, 1, water::WaterSourceType::Reservoir, 100.0, 1.0}));
+    CHECK(water_network.add_demand({1, 3, 100, 40.0}));
+    CHECK(water_network.validate());
+    const auto water_result = water_network.solve();
+    CHECK(std::abs(water_result.delivered - 25.0) < 1.0e-9);
+    CHECK(std::abs(water_result.unmet_demand - 15.0) < 1.0e-9);
+    CHECK(water_result.served_population == 0U);
+    CHECK(std::abs(water_result.conservation_residual) < 1.0e-9);
+
+    water::SewageNetwork sewage;
+    CHECK(sewage.add_node({1, 0.0, 0.0}));
+    CHECK(sewage.add_node({2, 1.0, 0.0}));
+    CHECK(sewage.add_pipe({1, 1, 2, 30.0, true}));
+    CHECK(sewage.add_treatment({1, 2, 20.0}));
+    CHECK(sewage.add_generation(1, 1, 25.0));
+    CHECK(sewage.validate());
+    const auto sewage_result = sewage.solve();
+    CHECK(std::abs(sewage_result.generated - 25.0) < 1.0e-9);
+    CHECK(std::abs(sewage_result.collected - 20.0) < 1.0e-9);
+    CHECK(std::abs(sewage_result.treated - 20.0) < 1.0e-9);
+    CHECK(std::abs(sewage_result.unhandled - 5.0) < 1.0e-9);
+    CHECK(std::abs(sewage_result.conservation_residual) < 1.0e-9);
+}
 }
 
 int main() {
@@ -1386,6 +1460,7 @@ int main() {
     road_editing_tests();
     road_render_and_interactive_edit_tests();
     congestion_assignment_tests();
+    hydrology_and_water_tests();
     if (failures == 0) std::cout << "metroplex_tests: all checks passed\n";
     else std::cout << "metroplex_tests: " << failures << " failure(s)\n";
     return failures == 0 ? 0 : 1;

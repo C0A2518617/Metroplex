@@ -28,3 +28,12 @@ source preserves fixed-profile endpoints and the deterministic terrain
 dependency model, but bridge decks, piers, tunnel portals, and span caches are
 disposable render/construction data. Persistence of edited terrain and
 structural road state remains a future world-format phase.
+
+## Hydrology and utilities
+
+Hydrology, river candidates, water-service metrics, and sewage-service metrics
+are derived runtime state. Terrain heights remain the only authority for
+drainage. Utility nodes, pipes, sources, demands, and treatment capacities use
+stable runtime IDs but are not yet serialized into a frozen `.mmap` schema.
+The current prototype rebuilds the active resident hydrology region after
+terrain edits and keeps aggregate utility flows disposable.

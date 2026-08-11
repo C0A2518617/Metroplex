@@ -7,7 +7,8 @@
 
 namespace metroplex::graphics {
 
-const TerrainRenderMetrics& TerrainRenderPageCache::synchronize(const terrain::TerrainHeightfield& heightfield) {
+const TerrainRenderMetrics& TerrainRenderPageCache::synchronize(const terrain::TerrainHeightfield& heightfield,
+    const terrain::HydrologySnapshot* hydrology) {
     const auto start = std::chrono::steady_clock::now();
     metrics_ = {};
     std::unordered_set<terrain::TerrainPageCoord, terrain::TerrainPageCoordHash> active;
@@ -33,7 +34,16 @@ const TerrainRenderMetrics& TerrainRenderPageCache::synchronize(const terrain::T
                 const float world_x = static_cast<float>(static_cast<double>(source->coord.x) * extent + x * spacing);
                 const float world_z = static_cast<float>(static_cast<double>(source->coord.z) * extent + z * spacing);
                 page.mesh.vertices.push_back({{world_x, height, world_z}});
-                const auto shade = static_cast<std::uint8_t>(10U + std::clamp(static_cast<int>(std::lround(height * 0.35f)) + 3, 0, 6));
+                auto shade = static_cast<std::uint8_t>(10U + std::clamp(static_cast<int>(std::lround(height * 0.35f)) + 3, 0, 6));
+                if (hydrology != nullptr) {
+                    const auto global_x = static_cast<std::int64_t>(source->coord.x) * static_cast<std::int64_t>(resolution - 1U) + x;
+                    const auto global_z = static_cast<std::int64_t>(source->coord.z) * static_cast<std::int64_t>(resolution - 1U) + z;
+                    if (const auto* cell = hydrology->find(global_x, global_z)) {
+                        if (cell->sink != terrain::HydrologySinkKind::Draining) shade = 31U;
+                        else if (cell->accumulation >= hydrology->config().major_river_accumulation) shade = 30U;
+                        else if (cell->accumulation >= hydrology->config().stream_accumulation) shade = 29U;
+                    }
+                }
                 page.visual_values.push_back(shade);
             }
         }
