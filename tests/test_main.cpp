@@ -677,6 +677,8 @@ void road_editing_tests() {
     using metroplex::transport::RoadGeometryPoint;
     using metroplex::transport::RoadNetwork;
     using metroplex::transport::RoadNetworkSource;
+    using metroplex::transport::RoadNetworkCompileWorkspace;
+    using metroplex::transport::RoadSourceEditTransaction;
     using metroplex::transport::RoadPlacementRequest;
     using metroplex::transport::RoadProfile;
     using metroplex::transport::place_curve_road;
@@ -885,6 +887,48 @@ void road_editing_tests() {
     const auto compiled_b = RoadNetwork::compile(deterministic_b);
     CHECK(compiled_a.state_hash() == compiled_b.state_hash());
     CHECK(compile_metrics.total_ms >= compile_metrics.directed_edge_generation_ms);
+    RoadNetworkCompileWorkspace compile_workspace;
+    const auto trusted_a = RoadNetwork::compile_trusted(deterministic_b, nullptr, &compile_workspace);
+    const auto trusted_b = RoadNetwork::compile_trusted(deterministic_b, nullptr, &compile_workspace);
+    CHECK(trusted_a.state_hash() == compiled_b.state_hash());
+    CHECK(trusted_b.state_hash() == compiled_b.state_hash());
+
+    RoadNetworkSource transaction_source = deterministic_b;
+    const auto transaction_hash = transaction_source.state_hash();
+    const auto transaction_next_node = transaction_source.next_node_id();
+    const auto transaction_next_segment = transaction_source.next_segment_id();
+    {
+        RoadSourceEditTransaction transaction(transaction_source);
+        CHECK(transaction_source.remove_segment(transaction_source.segments().front().id));
+        CHECK(transaction_source.add_node({transaction_source.next_node_id(), {25.0, 25.0}, {}}));
+        CHECK(transaction.validate_local());
+    }
+    CHECK(transaction_source.state_hash() == transaction_hash);
+    CHECK(transaction_source.next_node_id() == transaction_next_node);
+    CHECK(transaction_source.next_segment_id() == transaction_next_segment);
+    CHECK(transaction_source.validate());
+    CHECK(transaction_source.validate_spatial_index());
+    {
+        RoadSourceEditTransaction transaction(transaction_source);
+        CHECK(transaction_source.update_segment_capacity(transaction_source.segments().front().id, 321.0));
+        CHECK(transaction.validate_local());
+        CHECK(transaction.metrics().journal_entries == 1U);
+        transaction.commit();
+    }
+    CHECK(transaction_source.segments().front().capacity == 321.0);
+    const auto stale_routing = RoadNetwork::compile_trusted(transaction_source);
+    CHECK(place_straight_road(transaction_source, {30.0, 0.0}, {40.0, 0.0}).success);
+    CHECK(transaction_source.topology_version() > stale_routing.revision());
+    const auto current_routing = RoadNetwork::compile_trusted(transaction_source, nullptr, &compile_workspace);
+    CHECK(current_routing.revision() == transaction_source.topology_version());
+    metroplex::transport::RoadRoutingRebuildDebounce debounce;
+    debounce.notify_edit();
+    CHECK(!debounce.advance_frame());
+    debounce.notify_edit();
+    CHECK(!debounce.advance_frame());
+    CHECK(!debounce.advance_frame());
+    CHECK(debounce.advance_frame());
+    CHECK(!debounce.pending());
     deterministic_a.reset_spatial_update_metrics();
     const auto local_remove = deterministic_a.segments().front().id;
     CHECK(deterministic_a.remove_segment(local_remove));

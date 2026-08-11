@@ -140,28 +140,38 @@ complete compact CSR graph once after a completed source transaction, not after
 each split. This keeps stable source identity separate from routing IDs
 and preserves aggregate assignment and congestion compatibility.
 
-The `road_edit` benchmark accepts 1K, 10K, and 100K input segments and reports
-candidate/intersection counts, successful/failed mutations, geometry, source
-copy, validation, stable-ID bookkeeping, candidate-query, intersection,
-mutation, local spatial-index work, render update, traffic invalidation, dirty
-scheduling, CSR-rebuild, and total timings plus
-source and CSR hashes:
+The `road_edit` benchmark accepts up to 1M input segments and reports
+candidate/intersection counts, successful/failed mutations, transaction setup,
+copy bytes, local and optional full validation, journal creation and rollback
+metadata, stable-ID bookkeeping, mutation, local spatial-index work, render and
+traffic updates, visual-ready latency, one coalesced trusted CSR rebuild,
+routing-ready latency, and final source and CSR hashes:
 
 ```text
 metroplex_benchmark road_edit 1000 --pattern sequential --operations 16 --json
 metroplex_benchmark road_edit 10000 --pattern many --operations 16 --json
 metroplex_benchmark road_edit 100000 --pattern intersection-heavy --operations 1 --json
+metroplex_benchmark road_edit 100000 --pattern intersection-heavy --crossings 100 --operations 1 --json
 metroplex_benchmark road_edit 100000 --pattern long --operations 1 --json
 metroplex_benchmark road_edit 100000 --pattern curve --operations 1 --json
+metroplex_benchmark road_edit 1000000 --pattern sequential --operations 1 --json
 ```
 
-Measured Release compilation on the development machine (2026-08-11) was
-0.73 ms at 1K segments, 7.20 ms at 10K, and 92.06 ms at 100K. At 100K,
-validation/input traversal (38.54 ms) and directed-edge generation (33.99 ms)
-dominated; sorting was 5.11 ms, mapping 11.61 ms, allocation 1.21 ms, and
-adjacency construction 1.60 ms. Full CSR is retained for simplicity, but it is
-not yet within the 16 ms interactive target at 100K. Incremental CSR mutation
-was therefore not introduced without a simpler transaction/copy optimization first.
+Measured Release results on the development machine (2026-08-11) after local
+transactions were 0.128 ms visual-ready and 29.21 ms routing-ready for one
+ordinary edit in the 100K edit fixture. Its transaction setup, local
+validation, mutation, and commit were 0.002, 0.004, 0.007, and less than
+0.001 ms; copied source bytes were zero. The same local edit was 0.064 ms
+visual-ready at 10K and 0.405 ms at 1M. The 1M routing rebuild remained
+383.51 ms, which is intentionally not hidden by incremental graph mutation.
+
+For the representative 100K-node/100K-segment routing fixture, trusted full
+CSR compilation measured 19.64 ms versus 85.71 ms for the checked path with
+the strengthened full validator. Trusted stages were 0.54 ms allocation,
+4.40 ms sorting, 0.67 ms mapping, 12.47 ms edge generation, and 1.56 ms
+adjacency. Full deterministic CSR is retained: the 100K interactive target is
+met without incremental graph patching, and the controlled frame debounce
+allows routing to trail immediate visual commit safely.
 
 ## Flow lifecycle
 
@@ -423,3 +433,45 @@ The first click records a start point, mouse movement changes only preview geome
 The executable controls are: click-click to place, `1`/`2`/`3` for local/arterial/high-capacity profile, `O` for one-way, `G` for grade separation, `C` for curve mode, `F` to select under the cursor, `Delete` to remove the selected segment, `WASD` to pan, and `Q`/`E` to zoom. Selected diagnostics are written to the log with ID, profile, direction, centerline length, capacity, passenger/freight flow, and V/C.
 
 The regression vertical slice starts with a constrained corridor, assigns aggregate demand, adds a high-capacity alternate route through the editing API, recompiles CSR, and reassigns. It requires a larger routing topology, nonzero flow on newly created segment IDs, and a lower maximum V/C. This validates source edit -> routing compile -> traffic statistics without introducing vehicle entities.
+
+## Local source transactions
+
+Interactive edits mutate the authoritative `RoadNetworkSource` through one
+`RoadSourceEditTransaction`. The transaction records only created, removed, or
+updated nodes and segments, their affected endpoint adjacency, stable-ID
+counters, source generations, and spatial buckets. A successful edit checks
+the affected maps, records, adjacency, values, and bucket membership before a
+constant-time commit. An early return or failed local check replays the undo
+journal in reverse and restores generations and next-ID counters; it does not
+clone or swap the complete source.
+
+`RoadNetworkSource::validate()` remains the heavyweight structural validator,
+and `validate_spatial_index()` reconstructs and compares the complete index.
+Tests, imports, and diagnostics use those full checks periodically. The Release
+interactive path always performs local validation but does not repeat an O(N)
+full validation for every placement. One placement, including all of its
+intersection splits, is one transaction and emits its created, replaced, and
+removed stable IDs directly to rendering and traffic invalidation.
+
+## Routing rebuild contract and generations
+
+`RoadNetwork::compile()` is the checked boundary for imported, loaded, or
+otherwise untrusted sources. `RoadNetwork::compile_trusted()` is for sources
+whose mutations succeeded through the validated source APIs; it omits the
+duplicate full-source scan while retaining compact-ID range checks. Both paths
+sort by stable IDs and must produce the same CSR hash. A reusable compile
+workspace retains sorting, source-to-routing mapping, and adjacency scratch
+capacity across rebuilds. Straight and polyline lengths are accumulated
+without constructing a temporary centerline; curves retain deterministic
+tessellation.
+
+The source topology generation is `RoadNetworkSource::topology_version()`, the
+routing generation is `RoadNetwork::revision()`, and the latest traffic
+assignment records the routing revision it consumed. Runtime road geometry is
+committed immediately. Routing rebuild is debounced for two complete frames
+after the latest edit, so rapid edits coalesce into one trusted full rebuild;
+assignment follows only when routing and source generations match. During the
+stale interval selection and rendering continue to use stable
+`RoadSegmentId`s and the previous known-valid CSR. New or changed traffic
+metadata is neutral until reassignment, and compact routing IDs are never
+mixed across generations.

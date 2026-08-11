@@ -88,15 +88,19 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         bool page_upload_required = true;
         bool preview_upload_required = true;
         std::vector<transport::RoadSegmentId> pending_traffic_invalidation;
+        transport::RoadNetworkCompileWorkspace routing_workspace;
+        transport::RoadRoutingRebuildDebounce routing_debounce;
         std::uint32_t assignment_delay_frames = 0U;
+        std::uint64_t assignment_generation = 0U;
         const auto compile_routing = [&] {
             const auto start = std::chrono::steady_clock::now();
-            routing = transport::RoadNetwork::compile(road_source);
+            routing = transport::RoadNetwork::compile_trusted(road_source, nullptr, &routing_workspace);
             const auto elapsed = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
             core::log_format(core::LogLevel::Info, "Road CSR rebuilt in {:.3f} ms: {} nodes, {} edges", elapsed,
                 routing.nodes().size(), routing.edges().size());
         };
         const auto run_assignment = [&] {
+            if (routing.revision() != road_source.topology_version()) return;
             const auto start = std::chrono::steady_clock::now();
             if (routing.nodes().size() >= 2U) {
                 transport::ChunkAccessMapping mapping{{0U, static_cast<transport::RoadNodeId>(routing.nodes().size() - 1U)}, 1U};
@@ -104,11 +108,17 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 transport::AggregateCongestionAssignment assignment({.max_iterations = 4U});
                 assignment.assign(routing, mapping, std::span<const transport::PassengerODFlow>(&demand, 1U), {});
                 road_cache.update_traffic(routing.all_segment_statistics());
+                assignment_generation = routing.revision();
                 page_upload_required = true;
-                core::log_format(core::LogLevel::Info, "Deferred traffic assignment completed in {:.3f} ms, max V/C {:.3f}",
+                core::log_format(core::LogLevel::Info, "Deferred traffic assignment generation {} completed in {:.3f} ms, max V/C {:.3f}",
+                    assignment_generation,
                     std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count(),
                     assignment.metrics().max_volume_capacity);
             }
+        };
+        const auto schedule_routing_rebuild = [&] {
+            routing_debounce.notify_edit();
+            assignment_delay_frames = 0U;
         };
         compile_routing();
         road_cache.rebuild_geometry(road_source);
@@ -168,7 +178,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             "Road source removal: mutation {:.3f} ms, spatial index {:.3f} ms",
                             edit.mutation_ms, edit.spatial_index_update_ms);
                         for (const auto id : edit.removed_segments) road_cache.mark_removed(id);
-                        selected.reset(); road_cache.set_selected({}); compile_routing(); assignment_delay_frames = 2U;
+                        selected.reset(); road_cache.set_selected({}); schedule_routing_rebuild();
                         geometry_dirty = true; preview_upload_required = true;
                     }
                 }
@@ -186,11 +196,14 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             result.edit.created_segments.begin(), result.edit.created_segments.end());
                         pending_traffic_invalidation.insert(pending_traffic_invalidation.end(),
                             result.edit.replaced_segments.begin(), result.edit.replaced_segments.end());
-                        compile_routing();
-                        assignment_delay_frames = 2U;
+                        schedule_routing_rebuild();
                         geometry_dirty = true;
                     }
                     preview_upload_required = true;
+                }
+                if (routing_debounce.advance_frame()) {
+                    compile_routing();
+                    assignment_delay_frames = 2U;
                 }
                 if (assignment_delay_frames > 0U && --assignment_delay_frames == 0U) run_assignment();
             }

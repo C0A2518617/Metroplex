@@ -100,8 +100,23 @@ struct RoadSpatialIndexUpdateMetrics {
     double update_ms = 0.0;
 };
 
+struct RoadSourceTransactionMetrics {
+    std::size_t journal_entries = 0;
+    std::size_t rollback_metadata_bytes = 0;
+    std::size_t copied_source_bytes = 0;
+    double journal_creation_ms = 0.0;
+};
+
+class RoadSourceEditTransaction;
+
 class RoadNetworkSource {
 public:
+    RoadNetworkSource() = default;
+    RoadNetworkSource(const RoadNetworkSource& other);
+    RoadNetworkSource& operator=(const RoadNetworkSource& other);
+    RoadNetworkSource(RoadNetworkSource&& other);
+    RoadNetworkSource& operator=(RoadNetworkSource&& other);
+
     static RoadNetworkSource make_grid(
         std::uint32_t width,
         std::uint32_t height,
@@ -127,8 +142,10 @@ public:
     [[nodiscard]] std::span<const RoadSourceSegment> segments() const noexcept { return segments_; }
     [[nodiscard]] const RoadSourceNode* find_node(RoadSourceNodeId node_id) const noexcept;
     [[nodiscard]] const RoadSourceSegment* find_segment(RoadSegmentId segment_id) const noexcept;
+    [[nodiscard]] std::size_t node_storage_index(RoadSourceNodeId node_id) const noexcept { return find_node_index(node_id); }
     [[nodiscard]] std::size_t node_degree(RoadSourceNodeId node_id) const noexcept;
     [[nodiscard]] std::vector<RoadSegmentId> segments_in_bucket(RoadSpatialBucket bucket) const;
+    [[nodiscard]] std::vector<RoadSourceNodeId> nodes_in_bounds(RoadWorldPosition minimum, RoadWorldPosition maximum) const;
     [[nodiscard]] RoadSpatialBucket spatial_bucket_for_position(RoadWorldPosition position) const noexcept;
     [[nodiscard]] std::vector<RoadSegmentId> segments_in_bounds(RoadWorldPosition minimum, RoadWorldPosition maximum) const;
     [[nodiscard]] std::size_t source_memory_bytes() const noexcept;
@@ -148,15 +165,19 @@ public:
     void reset_spatial_update_metrics() noexcept { spatial_update_metrics_ = {}; }
 
 private:
+    friend class RoadSourceEditTransaction;
     using NodeIndexMap = std::unordered_map<RoadSourceNodeId, std::size_t>;
     using SegmentIndexMap = std::unordered_map<RoadSegmentId, std::size_t>;
     using SpatialIndex = std::unordered_map<RoadSpatialBucket, std::vector<RoadSegmentId>, RoadSpatialBucketHash>;
+    using NodeSpatialIndex = std::unordered_map<RoadSpatialBucket, std::vector<RoadSourceNodeId>, RoadSpatialBucketHash>;
 
     [[nodiscard]] std::size_t find_node_index(RoadSourceNodeId node_id) const noexcept;
     [[nodiscard]] std::size_t find_segment_index(RoadSegmentId segment_id) const noexcept;
     void rebuild_spatial_index();
     void index_segment(const RoadSourceSegment& segment);
     void unindex_segment(const RoadSourceSegment& segment);
+    void index_node(const RoadSourceNode& node);
+    void unindex_node(const RoadSourceNode& node);
     [[nodiscard]] std::vector<RoadSpatialBucket> segment_buckets(const RoadSourceSegment& segment) const;
     void rebuild_maps();
     void set_error(std::string* error, const char* message) const;
@@ -166,6 +187,7 @@ private:
     NodeIndexMap node_indices_;
     SegmentIndexMap segment_indices_;
     SpatialIndex spatial_index_;
+    NodeSpatialIndex node_spatial_index_;
     double spatial_bucket_size_ = 64.0;
     std::uint32_t grid_width_ = 0;
     std::uint32_t grid_height_ = 0;
@@ -174,6 +196,55 @@ private:
     RoadSourceNodeId next_node_id_ = 1;
     RoadSegmentId next_segment_id_ = 1;
     RoadSpatialIndexUpdateMetrics spatial_update_metrics_{};
+    RoadSourceEditTransaction* active_transaction_ = nullptr;
+};
+
+class RoadSourceEditTransaction {
+public:
+    explicit RoadSourceEditTransaction(RoadNetworkSource& source);
+    ~RoadSourceEditTransaction();
+    RoadSourceEditTransaction(const RoadSourceEditTransaction&) = delete;
+    RoadSourceEditTransaction& operator=(const RoadSourceEditTransaction&) = delete;
+
+    [[nodiscard]] bool validate_local(std::string* error = nullptr) const;
+    void commit() noexcept;
+    void rollback() noexcept;
+    [[nodiscard]] const RoadSourceTransactionMetrics& metrics() const noexcept { return metrics_; }
+
+private:
+    friend class RoadNetworkSource;
+    enum class UndoKind : std::uint8_t {
+        RemoveNode,
+        RestoreNode,
+        RemoveSegment,
+        RestoreSegment,
+        RestoreSegmentValue,
+    };
+    struct UndoRecord {
+        UndoKind kind = UndoKind::RemoveNode;
+        RoadSourceNode node{};
+        RoadSourceSegment segment{};
+    };
+
+    void record_node_created(const RoadSourceNode& node);
+    void record_node_removed(const RoadSourceNode& node);
+    void record_segment_created(const RoadSourceSegment& segment);
+    void record_segment_removed(const RoadSourceSegment& segment);
+    void record_segment_updated(const RoadSourceSegment& segment);
+    void touch_segment(const RoadSourceSegment& segment);
+
+    RoadNetworkSource* source_ = nullptr;
+    std::vector<UndoRecord> journal_;
+    std::vector<RoadSourceNodeId> affected_nodes_;
+    std::vector<RoadSegmentId> affected_segments_;
+    std::vector<RoadSpatialBucket> affected_buckets_;
+    std::uint64_t topology_version_ = 0;
+    std::uint64_t cost_capacity_version_ = 0;
+    RoadSourceNodeId next_node_id_ = 0;
+    RoadSegmentId next_segment_id_ = 0;
+    RoadSpatialIndexUpdateMetrics spatial_metrics_{};
+    RoadSourceTransactionMetrics metrics_{};
+    bool replaying_ = false;
 };
 
 } // namespace metroplex::transport

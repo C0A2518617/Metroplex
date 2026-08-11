@@ -70,6 +70,60 @@ RoadProfileDefinition road_profile_definition(RoadProfile profile) noexcept {
     return {1.0, 128.0};
 }
 
+RoadNetworkSource::RoadNetworkSource(const RoadNetworkSource& other) {
+    *this = other;
+}
+
+RoadNetworkSource& RoadNetworkSource::operator=(const RoadNetworkSource& other) {
+    if (this == &other) return *this;
+    if (active_transaction_ != nullptr || other.active_transaction_ != nullptr) {
+        throw std::logic_error("cannot copy a road source with an active transaction");
+    }
+    nodes_ = other.nodes_;
+    segments_ = other.segments_;
+    node_indices_ = other.node_indices_;
+    segment_indices_ = other.segment_indices_;
+    spatial_index_ = other.spatial_index_;
+    node_spatial_index_ = other.node_spatial_index_;
+    spatial_bucket_size_ = other.spatial_bucket_size_;
+    grid_width_ = other.grid_width_;
+    grid_height_ = other.grid_height_;
+    topology_version_ = other.topology_version_;
+    cost_capacity_version_ = other.cost_capacity_version_;
+    next_node_id_ = other.next_node_id_;
+    next_segment_id_ = other.next_segment_id_;
+    spatial_update_metrics_ = other.spatial_update_metrics_;
+    active_transaction_ = nullptr;
+    return *this;
+}
+
+RoadNetworkSource::RoadNetworkSource(RoadNetworkSource&& other) {
+    *this = std::move(other);
+}
+
+RoadNetworkSource& RoadNetworkSource::operator=(RoadNetworkSource&& other) {
+    if (this == &other) return *this;
+    if (active_transaction_ != nullptr || other.active_transaction_ != nullptr) {
+        throw std::logic_error("cannot move a road source with an active transaction");
+    }
+    nodes_ = std::move(other.nodes_);
+    segments_ = std::move(other.segments_);
+    node_indices_ = std::move(other.node_indices_);
+    segment_indices_ = std::move(other.segment_indices_);
+    spatial_index_ = std::move(other.spatial_index_);
+    node_spatial_index_ = std::move(other.node_spatial_index_);
+    spatial_bucket_size_ = other.spatial_bucket_size_;
+    grid_width_ = other.grid_width_;
+    grid_height_ = other.grid_height_;
+    topology_version_ = other.topology_version_;
+    cost_capacity_version_ = other.cost_capacity_version_;
+    next_node_id_ = other.next_node_id_;
+    next_segment_id_ = other.next_segment_id_;
+    spatial_update_metrics_ = other.spatial_update_metrics_;
+    active_transaction_ = nullptr;
+    return *this;
+}
+
 RoadNetworkSource RoadNetworkSource::make_grid(
     std::uint32_t width,
     std::uint32_t height,
@@ -208,8 +262,10 @@ std::uint64_t RoadNetworkSource::state_hash() const {
         hash = mix(hash, node.id);
         hash = mix(hash, double_bits(node.position.x));
         hash = mix(hash, double_bits(node.position.y));
-        hash = mix(hash, node.connected_segments.size());
-        for (const auto segment_id : node.connected_segments) hash = mix(hash, segment_id);
+        auto connected_segments = node.connected_segments;
+        std::sort(connected_segments.begin(), connected_segments.end());
+        hash = mix(hash, connected_segments.size());
+        for (const auto segment_id : connected_segments) hash = mix(hash, segment_id);
     }
     std::vector<std::size_t> segment_order(segments_.size());
     std::iota(segment_order.begin(), segment_order.end(), 0U);
@@ -272,8 +328,10 @@ void RoadNetworkSource::set_error(std::string* error, const char* message) const
 bool RoadNetworkSource::add_node(RoadSourceNode node) {
     if (node.id == 0 || !finite_position(node.position.x) || !finite_position(node.position.y) || node_indices_.contains(node.id)) return false;
     node.connected_segments.clear();
+    if (active_transaction_ != nullptr && !active_transaction_->replaying_) active_transaction_->record_node_created(node);
     node_indices_[node.id] = nodes_.size();
     nodes_.push_back(std::move(node));
+    index_node(nodes_.back());
     next_node_id_ = nodes_.back().id == std::numeric_limits<RoadSourceNodeId>::max() ? 0U :
         std::max(next_node_id_, nodes_.back().id + 1U);
     ++topology_version_;
@@ -283,6 +341,8 @@ bool RoadNetworkSource::add_node(RoadSourceNode node) {
 bool RoadNetworkSource::remove_node(RoadSourceNodeId node_id) {
     const auto index = find_node_index(node_id);
     if (index == std::numeric_limits<std::size_t>::max() || !nodes_[index].connected_segments.empty()) return false;
+    if (active_transaction_ != nullptr && !active_transaction_->replaying_) active_transaction_->record_node_removed(nodes_[index]);
+    unindex_node(nodes_[index]);
     const auto last = nodes_.size() - 1U;
     node_indices_.erase(node_id);
     if (index != last) {
@@ -316,6 +376,7 @@ bool RoadNetworkSource::add_segment(RoadSourceSegment segment) {
         if (std::hypot(segment.curve->p0.x - from_position.x, segment.curve->p0.y - from_position.y) > 1.0e-6 ||
             std::hypot(segment.curve->p3.x - to_position.x, segment.curve->p3.y - to_position.y) > 1.0e-6) return false;
     }
+    if (active_transaction_ != nullptr && !active_transaction_->replaying_) active_transaction_->record_segment_created(segment);
     const auto segment_id = segment.id;
     segment_indices_[segment_id] = segments_.size();
     segments_.push_back(std::move(segment));
@@ -332,6 +393,7 @@ bool RoadNetworkSource::remove_segment(RoadSegmentId segment_id) {
     const auto index = find_segment_index(segment_id);
     if (index == std::numeric_limits<std::size_t>::max()) return false;
     const auto segment = segments_[index];
+    if (active_transaction_ != nullptr && !active_transaction_->replaying_) active_transaction_->record_segment_removed(segment);
     unindex_segment(segment);
     for (const auto node_id : {segment.from_node, segment.to_node}) {
         const auto node_index = find_node_index(node_id);
@@ -352,6 +414,7 @@ bool RoadNetworkSource::remove_segment(RoadSegmentId segment_id) {
 bool RoadNetworkSource::update_segment_profile(RoadSegmentId segment_id, RoadProfile profile) {
     const auto index = find_segment_index(segment_id);
     if (index == std::numeric_limits<std::size_t>::max() || !valid_profile(profile)) return false;
+    if (active_transaction_ != nullptr && !active_transaction_->replaying_) active_transaction_->record_segment_updated(segments_[index]);
     const auto definition = road_profile_definition(profile);
     segments_[index].profile = profile;
     segments_[index].capacity = definition.capacity;
@@ -363,6 +426,7 @@ bool RoadNetworkSource::update_segment_profile(RoadSegmentId segment_id, RoadPro
 bool RoadNetworkSource::update_segment_capacity(RoadSegmentId segment_id, double capacity) {
     const auto index = find_segment_index(segment_id);
     if (index == std::numeric_limits<std::size_t>::max() || !std::isfinite(capacity) || capacity <= 0.0) return false;
+    if (active_transaction_ != nullptr && !active_transaction_->replaying_) active_transaction_->record_segment_updated(segments_[index]);
     segments_[index].capacity = capacity;
     ++cost_capacity_version_;
     return true;
@@ -371,6 +435,7 @@ bool RoadNetworkSource::update_segment_capacity(RoadSegmentId segment_id, double
 bool RoadNetworkSource::update_segment_directionality(RoadSegmentId segment_id, RoadDirectionality directionality) {
     const auto index = find_segment_index(segment_id);
     if (index == std::numeric_limits<std::size_t>::max() || !valid_directionality(directionality)) return false;
+    if (active_transaction_ != nullptr && !active_transaction_->replaying_) active_transaction_->record_segment_updated(segments_[index]);
     segments_[index].directionality = directionality;
     ++topology_version_;
     return true;
@@ -384,6 +449,11 @@ bool RoadNetworkSource::validate(std::string* error) const {
             set_error(error, "source contains an invalid or duplicate node");
             return false;
         }
+        const auto found = node_indices_.find(node.id);
+        if (found == node_indices_.end() || found->second >= nodes_.size() || nodes_[found->second].id != node.id) {
+            set_error(error, "source node ID map is inconsistent");
+            return false;
+        }
     }
     for (const auto& segment : segments_) {
         if (segment.id == 0 || !segment_ids.insert(segment.id).second ||
@@ -394,6 +464,18 @@ bool RoadNetworkSource::validate(std::string* error) const {
             (segment.curve.has_value() && !segment.geometry.empty())) {
             set_error(error, "source contains an invalid segment");
             return false;
+        }
+        const auto found = segment_indices_.find(segment.id);
+        if (found == segment_indices_.end() || found->second >= segments_.size() || segments_[found->second].id != segment.id) {
+            set_error(error, "source segment ID map is inconsistent");
+            return false;
+        }
+        for (const auto node_id : {segment.from_node, segment.to_node}) {
+            const auto* node = find_node(node_id);
+            if (node == nullptr || std::count(node->connected_segments.begin(), node->connected_segments.end(), segment.id) != 1) {
+                set_error(error, "source segment endpoint adjacency is inconsistent");
+                return false;
+            }
         }
         for (const auto& point : segment.geometry) {
             if (!finite_position(point.x) || !finite_position(point.y)) {
@@ -413,6 +495,25 @@ bool RoadNetworkSource::validate(std::string* error) const {
             if (std::hypot(segment.curve->p0.x - from_position.x, segment.curve->p0.y - from_position.y) > 1.0e-6 ||
                 std::hypot(segment.curve->p3.x - to_position.x, segment.curve->p3.y - to_position.y) > 1.0e-6) {
                 set_error(error, "curve endpoints do not match segment nodes");
+                return false;
+            }
+        }
+    }
+    if (node_indices_.size() != nodes_.size() || segment_indices_.size() != segments_.size()) {
+        set_error(error, "source ID map size is inconsistent");
+        return false;
+    }
+    for (const auto& node : nodes_) {
+        auto adjacency = node.connected_segments;
+        std::sort(adjacency.begin(), adjacency.end());
+        if (std::adjacent_find(adjacency.begin(), adjacency.end()) != adjacency.end()) {
+            set_error(error, "source node contains duplicate adjacency");
+            return false;
+        }
+        for (const auto segment_id : adjacency) {
+            const auto* segment = find_segment(segment_id);
+            if (segment == nullptr || (segment->from_node != node.id && segment->to_node != node.id)) {
+                set_error(error, "source node adjacency is inconsistent");
                 return false;
             }
         }
@@ -439,6 +540,17 @@ bool RoadNetworkSource::validate_spatial_index(std::string* error) const {
         actual_ids.erase(std::unique(actual_ids.begin(), actual_ids.end()), actual_ids.end());
         if (actual_ids != expected_ids) {
             set_error(error, "spatial index segment membership mismatch");
+            return false;
+        }
+    }
+    if (expected.node_spatial_index_.size() != node_spatial_index_.size()) {
+        set_error(error, "node spatial index bucket count mismatch");
+        return false;
+    }
+    for (const auto& [bucket, expected_ids] : expected.node_spatial_index_) {
+        const auto found = node_spatial_index_.find(bucket);
+        if (found == node_spatial_index_.end() || found->second != expected_ids) {
+            set_error(error, "node spatial index membership mismatch");
             return false;
         }
     }
@@ -519,9 +631,27 @@ void RoadNetworkSource::unindex_segment(const RoadSourceSegment& segment) {
         std::chrono::steady_clock::now() - start).count();
 }
 
+void RoadNetworkSource::index_node(const RoadSourceNode& node) {
+    const auto bucket_id = spatial_bucket_for_position(node.position);
+    auto& bucket = node_spatial_index_[bucket_id];
+    const auto position = std::lower_bound(bucket.begin(), bucket.end(), node.id);
+    if (position == bucket.end() || *position != node.id) bucket.insert(position, node.id);
+}
+
+void RoadNetworkSource::unindex_node(const RoadSourceNode& node) {
+    const auto bucket_id = spatial_bucket_for_position(node.position);
+    const auto found = node_spatial_index_.find(bucket_id);
+    if (found == node_spatial_index_.end()) return;
+    const auto position = std::lower_bound(found->second.begin(), found->second.end(), node.id);
+    if (position != found->second.end() && *position == node.id) found->second.erase(position);
+    if (found->second.empty()) node_spatial_index_.erase(found);
+}
+
 void RoadNetworkSource::rebuild_spatial_index() {
     spatial_index_.clear();
+    node_spatial_index_.clear();
     reset_spatial_update_metrics();
+    for (const auto& node : nodes_) index_node(node);
     for (const auto& segment : segments_) index_segment(segment);
 }
 
@@ -536,6 +666,24 @@ std::vector<RoadSegmentId> RoadNetworkSource::segments_in_bucket(RoadSpatialBuck
     const auto found = spatial_index_.find(bucket);
     if (found == spatial_index_.end()) return {};
     return found->second;
+}
+
+std::vector<RoadSourceNodeId> RoadNetworkSource::nodes_in_bounds(RoadWorldPosition minimum, RoadWorldPosition maximum) const {
+    if (!finite_position(minimum.x) || !finite_position(minimum.y) || !finite_position(maximum.x) || !finite_position(maximum.y)) return {};
+    if (minimum.x > maximum.x) std::swap(minimum.x, maximum.x);
+    if (minimum.y > maximum.y) std::swap(minimum.y, maximum.y);
+    const auto min_bucket = spatial_bucket_for_position(minimum);
+    const auto max_bucket = spatial_bucket_for_position(maximum);
+    std::vector<RoadSourceNodeId> result;
+    for (std::int64_t x = min_bucket.x; x <= max_bucket.x; ++x) {
+        for (std::int64_t y = min_bucket.y; y <= max_bucket.y; ++y) {
+            const auto found = node_spatial_index_.find({static_cast<std::int32_t>(x), static_cast<std::int32_t>(y)});
+            if (found != node_spatial_index_.end()) result.insert(result.end(), found->second.begin(), found->second.end());
+        }
+    }
+    std::sort(result.begin(), result.end());
+    result.erase(std::unique(result.begin(), result.end()), result.end());
+    return result;
 }
 
 RoadSpatialBucket RoadNetworkSource::spatial_bucket_for_position(RoadWorldPosition position) const noexcept {
@@ -572,6 +720,8 @@ std::size_t RoadNetworkSource::source_memory_bytes() const noexcept {
 std::size_t RoadNetworkSource::spatial_index_memory_bytes() const noexcept {
     std::size_t bytes = spatial_index_.size() * sizeof(RoadSpatialBucket);
     for (const auto& [bucket, segment_ids] : spatial_index_) bytes += segment_ids.capacity() * sizeof(RoadSegmentId);
+    bytes += node_spatial_index_.size() * sizeof(RoadSpatialBucket);
+    for (const auto& [bucket, node_ids] : node_spatial_index_) bytes += node_ids.capacity() * sizeof(RoadSourceNodeId);
     return bytes;
 }
 
@@ -588,6 +738,237 @@ void RoadNetworkSource::set_spatial_bucket_size(double world_units) {
 
 void RoadNetworkSource::refresh_spatial_index() {
     rebuild_spatial_index();
+}
+
+RoadSourceEditTransaction::RoadSourceEditTransaction(RoadNetworkSource& source)
+    : source_(&source), topology_version_(source.topology_version_),
+      cost_capacity_version_(source.cost_capacity_version_), next_node_id_(source.next_node_id_),
+      next_segment_id_(source.next_segment_id_), spatial_metrics_(source.spatial_update_metrics_) {
+    if (source.active_transaction_ != nullptr) throw std::logic_error("nested road source transactions are not supported");
+    journal_.reserve(32U);
+    affected_nodes_.reserve(32U);
+    affected_segments_.reserve(32U);
+    affected_buckets_.reserve(32U);
+    source.active_transaction_ = this;
+}
+
+RoadSourceEditTransaction::~RoadSourceEditTransaction() {
+    rollback();
+}
+
+void RoadSourceEditTransaction::touch_segment(const RoadSourceSegment& segment) {
+    affected_segments_.push_back(segment.id);
+    affected_nodes_.push_back(segment.from_node);
+    affected_nodes_.push_back(segment.to_node);
+    const auto buckets = source_->segment_buckets(segment);
+    affected_buckets_.insert(affected_buckets_.end(), buckets.begin(), buckets.end());
+}
+
+void RoadSourceEditTransaction::record_node_created(const RoadSourceNode& node) {
+    const auto start = std::chrono::steady_clock::now();
+    UndoRecord record{};
+    record.kind = UndoKind::RemoveNode;
+    record.node.id = node.id;
+    journal_.push_back(std::move(record));
+    metrics_.journal_entries = journal_.size();
+    metrics_.rollback_metadata_bytes += sizeof(UndoRecord);
+    affected_nodes_.push_back(node.id);
+    affected_buckets_.push_back(source_->spatial_bucket_for_position(node.position));
+    metrics_.journal_creation_ms += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+}
+
+void RoadSourceEditTransaction::record_node_removed(const RoadSourceNode& node) {
+    const auto start = std::chrono::steady_clock::now();
+    UndoRecord record{};
+    record.kind = UndoKind::RestoreNode;
+    record.node = node;
+    journal_.push_back(std::move(record));
+    metrics_.journal_entries = journal_.size();
+    affected_nodes_.push_back(node.id);
+    affected_buckets_.push_back(source_->spatial_bucket_for_position(node.position));
+    metrics_.rollback_metadata_bytes += sizeof(UndoRecord) + node.connected_segments.capacity() * sizeof(RoadSegmentId);
+    metrics_.journal_creation_ms += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+}
+
+void RoadSourceEditTransaction::record_segment_created(const RoadSourceSegment& segment) {
+    const auto start = std::chrono::steady_clock::now();
+    UndoRecord record{};
+    record.kind = UndoKind::RemoveSegment;
+    record.segment.id = segment.id;
+    journal_.push_back(std::move(record));
+    metrics_.journal_entries = journal_.size();
+    metrics_.rollback_metadata_bytes += sizeof(UndoRecord);
+    touch_segment(segment);
+    metrics_.journal_creation_ms += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+}
+
+void RoadSourceEditTransaction::record_segment_removed(const RoadSourceSegment& segment) {
+    const auto start = std::chrono::steady_clock::now();
+    UndoRecord record{};
+    record.kind = UndoKind::RestoreSegment;
+    record.segment = segment;
+    journal_.push_back(std::move(record));
+    metrics_.journal_entries = journal_.size();
+    touch_segment(segment);
+    metrics_.rollback_metadata_bytes += sizeof(UndoRecord) + segment.geometry.capacity() * sizeof(RoadGeometryPoint);
+    metrics_.journal_creation_ms += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+}
+
+void RoadSourceEditTransaction::record_segment_updated(const RoadSourceSegment& segment) {
+    const auto start = std::chrono::steady_clock::now();
+    UndoRecord record{};
+    record.kind = UndoKind::RestoreSegmentValue;
+    record.segment = segment;
+    journal_.push_back(std::move(record));
+    metrics_.journal_entries = journal_.size();
+    touch_segment(segment);
+    metrics_.rollback_metadata_bytes += sizeof(UndoRecord) + segment.geometry.capacity() * sizeof(RoadGeometryPoint);
+    metrics_.journal_creation_ms += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+}
+
+bool RoadSourceEditTransaction::validate_local(std::string* error) const {
+    if (source_ == nullptr) {
+        if (error) *error = "road source transaction is not active";
+        return false;
+    }
+    auto nodes = affected_nodes_;
+    auto segments = affected_segments_;
+    auto buckets = affected_buckets_;
+    std::sort(nodes.begin(), nodes.end());
+    nodes.erase(std::unique(nodes.begin(), nodes.end()), nodes.end());
+    std::sort(segments.begin(), segments.end());
+    segments.erase(std::unique(segments.begin(), segments.end()), segments.end());
+    std::sort(buckets.begin(), buckets.end(), [](const auto& a, const auto& b) { return a.x != b.x ? a.x < b.x : a.y < b.y; });
+    buckets.erase(std::unique(buckets.begin(), buckets.end()), buckets.end());
+
+    for (const auto id : nodes) {
+        const auto* node = source_->find_node(id);
+        if (node == nullptr) continue;
+        if (node->id == 0 || !finite_position(node->position.x) || !finite_position(node->position.y) ||
+            source_->find_node_index(id) >= source_->nodes_.size() || &source_->nodes_[source_->find_node_index(id)] != node) {
+            if (error) *error = "local validation found an invalid node or node map";
+            return false;
+        }
+        const auto node_bucket = source_->spatial_bucket_for_position(node->position);
+        const auto node_bucket_found = source_->node_spatial_index_.find(node_bucket);
+        if (node_bucket_found == source_->node_spatial_index_.end() ||
+            std::count(node_bucket_found->second.begin(), node_bucket_found->second.end(), id) != 1) {
+            if (error) *error = "local validation found missing node spatial membership";
+            return false;
+        }
+        auto adjacency = node->connected_segments;
+        std::sort(adjacency.begin(), adjacency.end());
+        if (std::adjacent_find(adjacency.begin(), adjacency.end()) != adjacency.end()) {
+            if (error) *error = "local validation found duplicate node adjacency";
+            return false;
+        }
+        for (const auto segment_id : adjacency) {
+            const auto* segment = source_->find_segment(segment_id);
+            if (segment == nullptr || (segment->from_node != id && segment->to_node != id)) {
+                if (error) *error = "local validation found inconsistent node adjacency";
+                return false;
+            }
+        }
+    }
+    for (const auto id : segments) {
+        const auto* segment = source_->find_segment(id);
+        if (segment == nullptr) continue;
+        if (segment->id == 0 || segment->from_node == segment->to_node || !valid_profile(segment->profile) ||
+            !valid_directionality(segment->directionality) || !valid_grade(segment->grade) ||
+            !std::isfinite(segment->capacity) || segment->capacity <= 0.0 ||
+            !std::isfinite(segment->free_flow_cost) || segment->free_flow_cost <= 0.0 ||
+            source_->find_segment_index(id) >= source_->segments_.size() ||
+            &source_->segments_[source_->find_segment_index(id)] != segment) {
+            if (error) *error = "local validation found an invalid segment or segment map";
+            return false;
+        }
+        for (const auto node_id : {segment->from_node, segment->to_node}) {
+            const auto* node = source_->find_node(node_id);
+            if (node == nullptr || std::count(node->connected_segments.begin(), node->connected_segments.end(), id) != 1) {
+                if (error) *error = "local validation found inconsistent segment adjacency";
+                return false;
+            }
+        }
+        const auto expected = source_->segment_buckets(*segment);
+        for (const auto bucket : expected) {
+            const auto found = source_->spatial_index_.find(bucket);
+            if (found == source_->spatial_index_.end() ||
+                std::count(found->second.begin(), found->second.end(), id) != 1) {
+                if (error) *error = "local validation found missing spatial membership";
+                return false;
+            }
+        }
+    }
+    for (const auto bucket : buckets) {
+        const auto found = source_->spatial_index_.find(bucket);
+        if (found != source_->spatial_index_.end()) {
+            if (!std::is_sorted(found->second.begin(), found->second.end()) ||
+                std::adjacent_find(found->second.begin(), found->second.end()) != found->second.end()) {
+                if (error) *error = "local validation found invalid spatial bucket ordering";
+                return false;
+            }
+            for (const auto id : found->second) {
+                const auto* segment = source_->find_segment(id);
+                if (segment == nullptr) {
+                    if (error) *error = "local validation found stale spatial membership";
+                    return false;
+                }
+                const auto expected = source_->segment_buckets(*segment);
+                if (std::find(expected.begin(), expected.end(), bucket) == expected.end()) {
+                    if (error) *error = "local validation found incorrect spatial membership";
+                    return false;
+                }
+            }
+        }
+        const auto node_found = source_->node_spatial_index_.find(bucket);
+        if (node_found == source_->node_spatial_index_.end()) continue;
+        if (!std::is_sorted(node_found->second.begin(), node_found->second.end()) ||
+            std::adjacent_find(node_found->second.begin(), node_found->second.end()) != node_found->second.end()) {
+            if (error) *error = "local validation found invalid node spatial bucket ordering";
+            return false;
+        }
+        for (const auto id : node_found->second) {
+            const auto* node = source_->find_node(id);
+            if (node == nullptr || source_->spatial_bucket_for_position(node->position) != bucket) {
+                if (error) *error = "local validation found stale node spatial membership";
+                return false;
+            }
+        }
+    }
+    if (error) error->clear();
+    return true;
+}
+
+void RoadSourceEditTransaction::commit() noexcept {
+    if (source_ == nullptr) return;
+    metrics_.journal_entries = journal_.size();
+    source_->active_transaction_ = nullptr;
+    source_ = nullptr;
+}
+
+void RoadSourceEditTransaction::rollback() noexcept {
+    if (source_ == nullptr) return;
+    replaying_ = true;
+    for (auto iterator = journal_.rbegin(); iterator != journal_.rend(); ++iterator) {
+        switch (iterator->kind) {
+        case UndoKind::RemoveNode: (void)source_->remove_node(iterator->node.id); break;
+        case UndoKind::RestoreNode: (void)source_->add_node(iterator->node); break;
+        case UndoKind::RemoveSegment: (void)source_->remove_segment(iterator->segment.id); break;
+        case UndoKind::RestoreSegment: (void)source_->add_segment(iterator->segment); break;
+        case UndoKind::RestoreSegmentValue: {
+            const auto index = source_->find_segment_index(iterator->segment.id);
+            if (index < source_->segments_.size()) source_->segments_[index] = iterator->segment;
+            break;
+        }
+        }
+    }
+    source_->topology_version_ = topology_version_;
+    source_->cost_capacity_version_ = cost_capacity_version_;
+    source_->next_node_id_ = next_node_id_;
+    source_->next_segment_id_ = next_segment_id_;
+    source_->spatial_update_metrics_ = spatial_metrics_;
+    source_->active_transaction_ = nullptr;
+    source_ = nullptr;
 }
 
 } // namespace metroplex::transport

@@ -37,8 +37,14 @@ struct RoadEditResult {
     std::size_t spatial_entries_inserted = 0;
     std::size_t spatial_entries_removed = 0;
     double geometry_ms = 0.0;
+    double transaction_setup_ms = 0.0;
     double staging_copy_ms = 0.0;
     double validation_ms = 0.0;
+    double full_validation_ms = 0.0;
+    double journal_creation_ms = 0.0;
+    std::size_t copied_source_bytes = 0;
+    std::size_t rollback_metadata_bytes = 0;
+    std::size_t journal_entries = 0;
     double stable_id_ms = 0.0;
     double commit_ms = 0.0;
     double intersection_ms = 0.0;

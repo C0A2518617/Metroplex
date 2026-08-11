@@ -59,9 +59,35 @@ struct RoadNetworkCompileMetrics {
     double total_ms = 0.0;
 };
 
+struct RoadNetworkCompileWorkspace {
+    std::vector<std::size_t> node_order;
+    std::vector<std::size_t> segment_order;
+    std::vector<RoadNodeId> source_to_routing_node;
+    std::vector<std::uint32_t> adjacency_counts;
+    std::vector<std::uint32_t> adjacency_cursors;
+};
+
+class RoadRoutingRebuildDebounce {
+public:
+    void notify_edit(std::uint32_t delay_frames = 3U) noexcept { remaining_frames_ = delay_frames; }
+    [[nodiscard]] bool advance_frame() noexcept {
+        if (remaining_frames_ == 0U) return false;
+        --remaining_frames_;
+        return remaining_frames_ == 0U;
+    }
+    [[nodiscard]] bool pending() const noexcept { return remaining_frames_ != 0U; }
+
+private:
+    std::uint32_t remaining_frames_ = 0U;
+};
+
 class RoadNetwork {
 public:
     static RoadNetwork compile(const RoadNetworkSource& source, RoadNetworkCompileMetrics* metrics = nullptr);
+    static RoadNetwork compile(const RoadNetworkSource& source, RoadNetworkCompileMetrics* metrics,
+        RoadNetworkCompileWorkspace* workspace);
+    static RoadNetwork compile_trusted(const RoadNetworkSource& source, RoadNetworkCompileMetrics* metrics = nullptr,
+        RoadNetworkCompileWorkspace* workspace = nullptr);
     static RoadNetwork make_grid(
         std::uint32_t width,
         std::uint32_t height,
@@ -95,6 +121,8 @@ public:
     bool set_capacity(RoadEdgeId edge, double capacity) noexcept;
 
 private:
+    static RoadNetwork compile_internal(const RoadNetworkSource& source, bool checked,
+        RoadNetworkCompileMetrics* metrics, RoadNetworkCompileWorkspace* workspace);
     std::uint32_t width_ = 0;
     std::uint32_t height_ = 0;
     std::vector<RoadNode> nodes_;
