@@ -38,6 +38,8 @@ struct TransportChunkState {
     double congestion_exposure = 0.0;
     double unreachable_commute_demand = 0.0;
     double traffic_volume = 0.0;
+    double freight_road_equivalent_volume = 0.0;
+    double combined_traffic_volume = 0.0;
     double volume_capacity_ratio = 0.0;
 };
 
@@ -55,12 +57,14 @@ struct TransportDemandMetrics {
     std::uint64_t unique_origins = 0;
     std::uint64_t candidate_pairs_evaluated = 0;
     std::uint64_t path_searches = 0;
+    std::uint64_t freight_od_pairs = 0;
     double average_commute_cost = 0.0;
     double average_free_flow_cost = 0.0;
     double congestion_delay = 0.0;
     double passenger_conservation_residual = 0.0;
     double job_capacity_residual = 0.0;
     double max_volume_capacity_ratio = 0.0;
+    double total_freight_road_equivalent_volume = 0.0;
     double generation_ms = 0.0;
     double assignment_ms = 0.0;
     double accessibility_ms = 0.0;
@@ -95,6 +99,14 @@ public:
         const economy::AggregateEconomy& economy,
         RoadNetwork& network,
         const ChunkAccessMapping& mapping);
+
+    TransportDemandMetrics tick(
+        std::uint64_t tick,
+        const world::ChunkWorld& world,
+        const economy::AggregateEconomy& economy,
+        RoadNetwork& network,
+        const ChunkAccessMapping& mapping,
+        std::span<const FreightODFlow> freight);
 
 private:
     TransportDemandConfig config_{};

@@ -22,6 +22,7 @@
 #include "engine/graphics/generalized_buildings.h"
 #include "engine/transport/mobility_demand.h"
 #include "engine/transport/transport_demand.h"
+#include "engine/transport/goods_flow.h"
 #include "engine/transport/congestion_assignment.h"
 #include "engine/transport/network_assignment.h"
 #include "engine/transport/road_editing.h"
@@ -3273,6 +3274,7 @@ struct SaveLoadRuntime {
     metroplex::transport::RoadNetworkSource roads;
     metroplex::transport::RoadNetwork routing;
     metroplex::transport::AggregateTransportDemand transport;
+    metroplex::transport::AggregateGoodsFlow goods;
     metroplex::civic::CivicServiceSystem civic;
     metroplex::civic::CivicOutcomeSystem outcomes;
     std::uint64_t tick = 0;
@@ -3286,6 +3288,7 @@ struct SaveLoadRuntime {
           power_loop(world, power, &economy, pc), migration(world.chunks().size(), mc), housing(world, hc), zoning(world, zc),
           land_use(world, housing, economy, luc), land_value(world, economy, housing), terrain(tc), routing(),
           transport(world.chunks().size()),
+          goods(world.chunks().size()),
           civic(world, economy, housing, land_use), outcomes(world, civic, economy) {
         std::vector<metroplex::land_use::LandValueExternalInput> inputs(world.chunks().size());
         for (std::size_t i = 0; i < inputs.size(); ++i) {
@@ -3325,6 +3328,7 @@ struct SaveLoadRuntime {
         if (r.world.chunks().size() > 2) r.zoning.create_rectangle(area(r.world.chunks()[2].coord()), land_use::ZoningDesignationType::Industrial);
         r.roads = transport::RoadNetworkSource::make_irregular_fixture();
         r.routing = transport::RoadNetwork::compile_trusted(r.roads);
+        if (!r.world.chunks().empty()) r.goods.add_gateway({1U, 0U, static_cast<double>(population), static_cast<double>(population), static_cast<double>(population), static_cast<double>(population), 1.0, 1.0, true});
         r.civic.set_road_network(&r.routing);
         if (!r.world.chunks().empty()) {
             r.civic.create_facility(civic::CivicServiceType::Fire, r.world.chunks()[0].coord(), static_cast<double>(population) * 0.0004);
@@ -3360,7 +3364,7 @@ void run_save_load_tick(SaveLoadRuntime& r) {
     r.land_value.set_external_inputs(land_value_inputs);
     (void)r.housing.update(r.tick, r.economy, r.migration.states(), r.migration.last_destination_desired(), r.migration.last_destination_housing_blocked(), r.zoning.residential_development_permissions());
     const auto transport_mapping = transport::map_chunks_to_network(r.world, r.routing);
-    (void)r.transport.tick(r.tick, r.world, r.economy, r.routing, transport_mapping);
+    (void)r.goods.tick(r.tick, r.world, r.economy, r.land_use, r.transport, r.routing, transport_mapping);
     std::vector<simulation::MigrationResidentialInput> migration_inputs(r.world.chunks().size());
     for (std::size_t i = 0; i < migration_inputs.size(); ++i) {
         const auto& housing = r.housing.chunks()[i];
@@ -3390,13 +3394,13 @@ void run_save_load_tick(SaveLoadRuntime& r) {
 }
 
 metroplex::persistence::WorldSaveState capture_save_load_state(const SaveLoadRuntime& r) {
-    metroplex::persistence::WorldSaveState s{}; s.simulation_tick = r.tick; s.world = r.world.capture_persistent_state(); s.economy = r.economy.capture_persistent_state(); s.terrain = r.terrain.capture_persistent_state(); s.roads = r.roads.capture_persistent_state(); s.zoning = r.zoning.capture_persistent_state(); s.housing = r.housing.capture_persistent_state(); s.land_use = r.land_use.capture_persistent_state(); s.land_value = r.land_value.capture_persistent_state(); s.migration = r.migration.capture_persistent_state(); s.transport_demand = r.transport.capture_persistent_state(); s.water = r.water.capture_persistent_state(); s.sewage = r.sewage.capture_persistent_state(); s.water_loop = r.water_loop.capture_persistent_state(); s.power = r.power.capture_persistent_state(); s.power_loop = r.power_loop.capture_persistent_state(); s.civic = r.civic.capture_persistent_state(); s.outcomes = r.outcomes.capture_persistent_state(); return s;
+    metroplex::persistence::WorldSaveState s{}; s.simulation_tick = r.tick; s.world = r.world.capture_persistent_state(); s.economy = r.economy.capture_persistent_state(); s.terrain = r.terrain.capture_persistent_state(); s.roads = r.roads.capture_persistent_state(); s.zoning = r.zoning.capture_persistent_state(); s.housing = r.housing.capture_persistent_state(); s.land_use = r.land_use.capture_persistent_state(); s.land_value = r.land_value.capture_persistent_state(); s.migration = r.migration.capture_persistent_state(); s.transport_demand = r.transport.capture_persistent_state(); s.goods_flow = r.goods.capture_persistent_state(); s.water = r.water.capture_persistent_state(); s.sewage = r.sewage.capture_persistent_state(); s.water_loop = r.water_loop.capture_persistent_state(); s.power = r.power.capture_persistent_state(); s.power_loop = r.power_loop.capture_persistent_state(); s.civic = r.civic.capture_persistent_state(); s.outcomes = r.outcomes.capture_persistent_state(); return s;
 }
 
 SaveLoadRuntime restore_save_load_runtime(const metroplex::persistence::WorldSaveState& s) {
     SaveLoadRuntime r(s.world.config, s.economy.config, s.water_loop.config, s.power_loop.config, s.migration.config, s.housing.config, s.zoning.config, s.land_use.config, s.terrain.config); std::string error;
     const auto restore = [&error](bool ok, const char* name) { if (!ok) throw std::runtime_error(std::string("restore ") + name + ": " + error); };
-    restore(r.world.restore_persistent_state(s.world, &error), "world"); restore(r.economy.restore_persistent_state(s.economy, &error), "economy"); restore(r.terrain.restore_persistent_state(s.terrain, &error), "terrain"); restore(r.roads.restore_persistent_state(s.roads, &error), "roads"); r.routing = metroplex::transport::RoadNetwork::compile_trusted(r.roads); r.civic.set_road_network(&r.routing); restore(r.zoning.restore_persistent_state(s.zoning, &error), "zoning"); restore(r.housing.restore_persistent_state(s.housing, &error), "housing"); restore(r.land_use.restore_persistent_state(s.land_use, &error), "land_use"); restore(r.land_value.restore_persistent_state(s.land_value, &error), "land_value"); restore(r.migration.restore_persistent_state(s.migration, &error), "migration"); restore(r.transport.restore_persistent_state(s.transport_demand, &error), "transport_demand"); restore(r.water.restore_persistent_state(s.water, &error), "water"); restore(r.sewage.restore_persistent_state(s.sewage, &error), "sewage"); restore(r.water_loop.restore_persistent_state(s.water_loop, &error), "water_loop"); restore(r.power.restore_persistent_state(s.power, &error), "power"); restore(r.power_loop.restore_persistent_state(s.power_loop, &error), "power_loop"); restore(r.civic.restore_persistent_state(s.civic, &error), "civic"); restore(r.outcomes.restore_persistent_state(s.outcomes, &error), "outcomes"); r.land_use.set_land_value_system(&r.land_value); r.tick = s.simulation_tick; return r;
+    restore(r.world.restore_persistent_state(s.world, &error), "world"); restore(r.economy.restore_persistent_state(s.economy, &error), "economy"); restore(r.terrain.restore_persistent_state(s.terrain, &error), "terrain"); restore(r.roads.restore_persistent_state(s.roads, &error), "roads"); r.routing = metroplex::transport::RoadNetwork::compile_trusted(r.roads); r.civic.set_road_network(&r.routing); restore(r.zoning.restore_persistent_state(s.zoning, &error), "zoning"); restore(r.housing.restore_persistent_state(s.housing, &error), "housing"); restore(r.land_use.restore_persistent_state(s.land_use, &error), "land_use"); restore(r.land_value.restore_persistent_state(s.land_value, &error), "land_value"); restore(r.migration.restore_persistent_state(s.migration, &error), "migration"); restore(r.transport.restore_persistent_state(s.transport_demand, &error), "transport_demand"); restore(r.goods.restore_persistent_state(s.goods_flow, &error), "goods_flow"); restore(r.water.restore_persistent_state(s.water, &error), "water"); restore(r.sewage.restore_persistent_state(s.sewage, &error), "sewage"); restore(r.water_loop.restore_persistent_state(s.water_loop, &error), "water_loop"); restore(r.power.restore_persistent_state(s.power, &error), "power"); restore(r.power_loop.restore_persistent_state(s.power_loop, &error), "power_loop"); restore(r.civic.restore_persistent_state(s.civic, &error), "civic"); restore(r.outcomes.restore_persistent_state(s.outcomes, &error), "outcomes"); r.land_use.set_land_value_system(&r.land_value); r.tick = s.simulation_tick; return r;
 }
 
 struct SaveLoadBenchmarkResult {

@@ -211,12 +211,14 @@ void write_land_use(Writer& w, const land_use::GeneralizedLandUsePersistentState
     write_land_use_config(w, s.config); write_count(w, s.states);
     for (const auto& c : s.states) { for (const auto v : c.desired.shares) w.f64(v); for (const auto v : c.existing.shares) w.f64(v); for (const auto v : c.capacity) w.f64(v); for (const auto v : c.occupied) w.f64(v); for (const auto v : c.development_pressure) w.f64(v); w.f64(c.developed_fraction); w.f64(c.max_developable_fraction); w.f64(c.suitability); w.f64(c.zoned_fraction); w.f64(c.no_development_fraction); for (const auto v : c.blocked_development_pressure) w.f64(v); w.f64(c.unused_zoned_fraction); w.f64(c.zoning_saturation); w.f64(c.land_value_density_feedback); w.u64(c.development_update_count); w.u64(c.conversion_update_count); write_property(w, c.commercial); write_property(w, c.industrial); }
     write_count(w, s.suitability_inputs); for (const auto& v : s.suitability_inputs) { w.f64(v.terrain_suitability); w.f64(v.road_access); w.f64(v.structural_exclusion); }
+    write_count(w, s.logistics_inputs); for (const auto& v : s.logistics_inputs) { w.f64(v.industrial_logistics_accessibility); w.f64(v.commercial_goods_accessibility); w.f64(v.freight_cost_modifier); }
     write_count(w, s.construction_batches); for (const auto& batch : s.construction_batches) { w.u32(batch.chunk_index); w.u8(static_cast<std::uint8_t>(batch.component)); w.f64(batch.capacity); w.u64(batch.completion_tick); }
     w.u64(s.last_update_tick); w.boolean(s.has_update_tick);
 }
 bool read_land_use(Reader& r, land_use::GeneralizedLandUsePersistentState& s) {
     if (!read_land_use_config(r, s.config) || !read_vector(r, s.states, 10'000'000ULL, [&r](Reader&, land_use::GeneralizedLandUseChunkState& c) { auto read_array = [&r](auto& values) { for (auto& v : values) if (!r.f64(v)) return false; return true; }; return read_array(c.desired.shares) && read_array(c.existing.shares) && read_array(c.capacity) && read_array(c.occupied) && read_array(c.development_pressure) && r.f64(c.developed_fraction) && r.f64(c.max_developable_fraction) && r.f64(c.suitability) && r.f64(c.zoned_fraction) && r.f64(c.no_development_fraction) && read_array(c.blocked_development_pressure) && r.f64(c.unused_zoned_fraction) && r.f64(c.zoning_saturation) && r.f64(c.land_value_density_feedback) && r.u64(c.development_update_count) && r.u64(c.conversion_update_count) && read_property(r, c.commercial) && read_property(r, c.industrial); })) return false;
     if (!read_vector(r, s.suitability_inputs, 10'000'000ULL, [&r](Reader&, land_use::LandUseSuitabilityInput& v) { return r.f64(v.terrain_suitability) && r.f64(v.road_access) && r.f64(v.structural_exclusion); })) return false;
+    if (!read_vector(r, s.logistics_inputs, 10'000'000ULL, [&r](Reader&, land_use::LandUseLogisticsInput& v) { return r.f64(v.industrial_logistics_accessibility) && r.f64(v.commercial_goods_accessibility) && r.f64(v.freight_cost_modifier); })) return false;
     if (!read_vector(r, s.construction_batches, 10'000'000ULL, [&r](Reader&, land_use::PropertyConstructionBatch& batch) { std::uint8_t component{}; return r.u32(batch.chunk_index) && r.u8(component) && component < static_cast<std::uint8_t>(land_use::LandUseComponentCount) && (batch.component = static_cast<land_use::LandUseComponent>(component), true) && r.f64(batch.capacity) && r.u64(batch.completion_tick); })) return false;
     return r.u64(s.last_update_tick) && r.boolean(s.has_update_tick);
 }
@@ -471,15 +473,16 @@ void write_transport_demand(Writer& w, const transport::TransportDemandPersisten
     write_count(w, s.chunks);
     for (const auto& v : s.chunks) for (const auto value : {v.resident_workers, v.local_jobs, v.inbound_commuters, v.outbound_commuters,
         v.net_commuter_flow, v.average_commute_cost, v.average_free_flow_cost, v.congestion_delay, v.employment_accessibility,
-        v.commute_burden, v.congestion_exposure, v.unreachable_commute_demand, v.traffic_volume, v.volume_capacity_ratio}) w.f64(value);
+        v.commute_burden, v.congestion_exposure, v.unreachable_commute_demand, v.traffic_volume, v.volume_capacity_ratio,
+        v.freight_road_equivalent_volume, v.combined_traffic_volume}) w.f64(value);
     write_count(w, s.last_commute_od);
     for (const auto& flow : s.last_commute_od) { w.u32(flow.origin); w.u32(flow.destination); w.f64(flow.quantity); w.f64(flow.distance); }
     const auto& metrics = s.metrics;
     w.boolean(metrics.updated); w.boolean(metrics.stable); w.u64(metrics.tick); w.u64(metrics.total_commute_demand); w.u64(metrics.assigned_commute_demand);
     w.u64(metrics.unreachable_commute_demand); w.u64(metrics.internal_commute_demand); w.u64(metrics.inbound_commuters); w.u64(metrics.outbound_commuters);
-    w.u64(metrics.od_pair_count); w.u64(metrics.unique_origins); w.u64(metrics.candidate_pairs_evaluated); w.u64(metrics.path_searches);
+    w.u64(metrics.od_pair_count); w.u64(metrics.unique_origins); w.u64(metrics.candidate_pairs_evaluated); w.u64(metrics.path_searches); w.u64(metrics.freight_od_pairs);
     w.f64(metrics.average_commute_cost); w.f64(metrics.average_free_flow_cost); w.f64(metrics.congestion_delay); w.f64(metrics.passenger_conservation_residual);
-    w.f64(metrics.job_capacity_residual); w.f64(metrics.max_volume_capacity_ratio); w.f64(metrics.generation_ms); w.f64(metrics.assignment_ms); w.f64(metrics.accessibility_ms); w.u64(metrics.state_hash);
+    w.f64(metrics.job_capacity_residual); w.f64(metrics.max_volume_capacity_ratio); w.f64(metrics.total_freight_road_equivalent_volume); w.f64(metrics.generation_ms); w.f64(metrics.assignment_ms); w.f64(metrics.accessibility_ms); w.u64(metrics.state_hash);
     w.u64(s.last_update_tick); w.boolean(s.has_update_tick);
 }
 
@@ -499,18 +502,76 @@ bool read_transport_demand(Reader& r, transport::TransportDemandPersistentState&
         return r.f64(v.resident_workers) && r.f64(v.local_jobs) && r.f64(v.inbound_commuters) && r.f64(v.outbound_commuters) &&
             r.f64(v.net_commuter_flow) && r.f64(v.average_commute_cost) && r.f64(v.average_free_flow_cost) && r.f64(v.congestion_delay) &&
             r.f64(v.employment_accessibility) && r.f64(v.commute_burden) && r.f64(v.congestion_exposure) && r.f64(v.unreachable_commute_demand) &&
-            r.f64(v.traffic_volume) && r.f64(v.volume_capacity_ratio);
+            r.f64(v.traffic_volume) && r.f64(v.volume_capacity_ratio) && r.f64(v.freight_road_equivalent_volume) && r.f64(v.combined_traffic_volume);
     }) || !read_vector(r, s.last_commute_od, 100'000'000ULL, [&r](Reader&, transport::PassengerODFlow& flow) {
         return r.u32(flow.origin) && r.u32(flow.destination) && r.f64(flow.quantity) && r.f64(flow.distance);
     })) return false;
     auto& metrics = s.metrics;
     if (!r.boolean(metrics.updated) || !r.boolean(metrics.stable) || !r.u64(metrics.tick) || !r.u64(metrics.total_commute_demand) || !r.u64(metrics.assigned_commute_demand) ||
         !r.u64(metrics.unreachable_commute_demand) || !r.u64(metrics.internal_commute_demand) || !r.u64(metrics.inbound_commuters) || !r.u64(metrics.outbound_commuters) ||
-        !r.u64(metrics.od_pair_count) || !r.u64(metrics.unique_origins) || !r.u64(metrics.candidate_pairs_evaluated) || !r.u64(metrics.path_searches) ||
+        !r.u64(metrics.od_pair_count) || !r.u64(metrics.unique_origins) || !r.u64(metrics.candidate_pairs_evaluated) || !r.u64(metrics.path_searches) || !r.u64(metrics.freight_od_pairs) ||
         !r.f64(metrics.average_commute_cost) || !r.f64(metrics.average_free_flow_cost) || !r.f64(metrics.congestion_delay) || !r.f64(metrics.passenger_conservation_residual) ||
-        !r.f64(metrics.job_capacity_residual) || !r.f64(metrics.max_volume_capacity_ratio) || !r.f64(metrics.generation_ms) || !r.f64(metrics.assignment_ms) || !r.f64(metrics.accessibility_ms) || !r.u64(metrics.state_hash) ||
+        !r.f64(metrics.job_capacity_residual) || !r.f64(metrics.max_volume_capacity_ratio) || !r.f64(metrics.total_freight_road_equivalent_volume) || !r.f64(metrics.generation_ms) || !r.f64(metrics.assignment_ms) || !r.f64(metrics.accessibility_ms) || !r.u64(metrics.state_hash) ||
         !r.u64(s.last_update_tick) || !r.boolean(s.has_update_tick)) return false;
     return true;
+}
+
+void write_goods_flow(Writer& w, const transport::GoodsFlowPersistentState& s) {
+    const auto& c = s.config;
+    w.boolean(c.enabled); w.u32(c.update_period); w.u32(c.candidate_radius); w.u32(c.top_k_suppliers); w.u32(c.region_radius);
+    w.f64(c.production_per_industrial_job); w.f64(c.household_demand_per_person); w.f64(c.commercial_demand_per_job); w.f64(c.commercial_demand_per_space);
+    w.f64(c.external_import_penalty); w.f64(c.external_export_penalty); w.f64(c.accessibility_smoothing); w.f64(c.shortage_smoothing);
+    w.f64(c.production_smoothing); w.f64(c.shipment_minimum); w.f64(c.external_demand_scale); w.f64(c.freight_distance_sensitivity);
+    write_count(w, s.chunks);
+    for (const auto& v : s.chunks) for (const auto value : {v.goods_production_potential, v.goods_production, v.goods_demand, v.household_goods_demand,
+        v.commercial_goods_demand, v.goods_supplied, v.goods_unmet_demand, v.goods_surplus, v.imported_goods, v.exported_goods,
+        v.local_supply_share, v.intra_region_supply_share, v.industrial_logistics_accessibility, v.commercial_goods_accessibility,
+        v.external_gateway_accessibility, v.freight_transport_cost, v.freight_generated, v.freight_received}) w.f64(value);
+    write_count(w, s.gateways);
+    for (const auto& g : s.gateways) {
+        w.u64(g.id); w.u32(g.chunk_index); w.f64(g.import_capacity); w.f64(g.export_capacity); w.f64(g.external_import_demand);
+        w.f64(g.external_export_demand); w.f64(g.import_cost); w.f64(g.export_cost); w.boolean(g.enabled);
+    }
+    write_count(w, s.last_freight_od);
+    for (const auto& flow : s.last_freight_od) { w.u32(flow.origin); w.u32(flow.destination); w.u8(static_cast<std::uint8_t>(flow.sector)); w.f64(flow.quantity); w.f64(flow.distance); }
+    const auto& m = s.metrics;
+    w.boolean(m.updated); w.boolean(m.stable); w.u64(m.tick); w.f64(m.total_production); w.f64(m.total_potential_production); w.f64(m.total_demand);
+    w.f64(m.total_supplied); w.f64(m.total_unmet_demand); w.f64(m.total_surplus); w.f64(m.imports); w.f64(m.exports); w.f64(m.internal_freight);
+    w.f64(m.local_supply_share); w.f64(m.intra_region_freight); w.f64(m.inter_region_freight); w.f64(m.average_freight_cost); w.f64(m.freight_road_equivalent_flow);
+    w.f64(m.max_freight_vc_contribution); w.u64(m.freight_od_pairs); w.u64(m.freight_route_searches); w.u64(m.gateway_count); w.u64(m.connected_gateways);
+    w.f64(m.internal_flow_conservation_residual); w.f64(m.supply_capacity_residual); w.f64(m.demand_accounting_residual); w.f64(m.import_capacity_residual);
+    w.f64(m.export_capacity_residual); w.f64(m.production_ms); w.f64(m.allocation_ms); w.f64(m.assignment_ms); w.u64(m.state_hash);
+    w.u64(s.last_update_tick); w.boolean(s.has_update_tick);
+}
+
+bool read_goods_flow(Reader& r, transport::GoodsFlowPersistentState& s) {
+    auto& c = s.config;
+    if (!r.boolean(c.enabled) || !r.u32(c.update_period) || !r.u32(c.candidate_radius) || !r.u32(c.top_k_suppliers) || !r.u32(c.region_radius) ||
+        !r.f64(c.production_per_industrial_job) || !r.f64(c.household_demand_per_person) || !r.f64(c.commercial_demand_per_job) || !r.f64(c.commercial_demand_per_space) ||
+        !r.f64(c.external_import_penalty) || !r.f64(c.external_export_penalty) || !r.f64(c.accessibility_smoothing) || !r.f64(c.shortage_smoothing) ||
+        !r.f64(c.production_smoothing) || !r.f64(c.shipment_minimum) || !r.f64(c.external_demand_scale) || !r.f64(c.freight_distance_sensitivity)) return false;
+    if (!read_vector(r, s.chunks, 10'000'000ULL, [&r](Reader&, transport::GoodsChunkState& v) {
+        return r.f64(v.goods_production_potential) && r.f64(v.goods_production) && r.f64(v.goods_demand) && r.f64(v.household_goods_demand) &&
+            r.f64(v.commercial_goods_demand) && r.f64(v.goods_supplied) && r.f64(v.goods_unmet_demand) && r.f64(v.goods_surplus) &&
+            r.f64(v.imported_goods) && r.f64(v.exported_goods) && r.f64(v.local_supply_share) && r.f64(v.intra_region_supply_share) &&
+            r.f64(v.industrial_logistics_accessibility) && r.f64(v.commercial_goods_accessibility) && r.f64(v.external_gateway_accessibility) &&
+            r.f64(v.freight_transport_cost) && r.f64(v.freight_generated) && r.f64(v.freight_received);
+    }) || !read_vector(r, s.gateways, 1'000'000ULL, [&r](Reader&, transport::GoodsGateway& g) {
+        return r.u64(g.id) && r.u32(g.chunk_index) && r.f64(g.import_capacity) && r.f64(g.export_capacity) && r.f64(g.external_import_demand) &&
+            r.f64(g.external_export_demand) && r.f64(g.import_cost) && r.f64(g.export_cost) && r.boolean(g.enabled);
+    }) || !read_vector(r, s.last_freight_od, 100'000'000ULL, [&r](Reader&, transport::FreightODFlow& flow) {
+        std::uint8_t sector{};
+        if (!r.u32(flow.origin) || !r.u32(flow.destination) || !r.u8(sector) || sector >= static_cast<std::uint8_t>(economy::SectorCount) || !r.f64(flow.quantity) || !r.f64(flow.distance)) return false;
+        flow.sector = static_cast<economy::Sector>(sector); return true;
+    })) return false;
+    auto& m = s.metrics;
+    return r.boolean(m.updated) && r.boolean(m.stable) && r.u64(m.tick) && r.f64(m.total_production) && r.f64(m.total_potential_production) && r.f64(m.total_demand) &&
+        r.f64(m.total_supplied) && r.f64(m.total_unmet_demand) && r.f64(m.total_surplus) && r.f64(m.imports) && r.f64(m.exports) && r.f64(m.internal_freight) &&
+        r.f64(m.local_supply_share) && r.f64(m.intra_region_freight) && r.f64(m.inter_region_freight) && r.f64(m.average_freight_cost) && r.f64(m.freight_road_equivalent_flow) &&
+        r.f64(m.max_freight_vc_contribution) && r.u64(m.freight_od_pairs) && r.u64(m.freight_route_searches) && r.u64(m.gateway_count) && r.u64(m.connected_gateways) &&
+        r.f64(m.internal_flow_conservation_residual) && r.f64(m.supply_capacity_residual) && r.f64(m.demand_accounting_residual) && r.f64(m.import_capacity_residual) &&
+        r.f64(m.export_capacity_residual) && r.f64(m.production_ms) && r.f64(m.allocation_ms) && r.f64(m.assignment_ms) && r.u64(m.state_hash) &&
+        r.u64(s.last_update_tick) && r.boolean(s.has_update_tick);
 }
 
 void write_terrain_config(Writer& w, const terrain::TerrainConfig& c) { w.u32(c.resolution); w.f64(c.sample_spacing); w.u8(static_cast<std::uint8_t>(c.fixture)); w.u64(c.seed); w.f64(c.amplitude); w.f64(c.frequency); }
@@ -625,6 +686,7 @@ std::vector<SectionBytes> build_sections(const WorldSaveState& state) {
     add(SaveSectionId::Civic, [&state](Writer& w) { write_civic(w, state.civic); });
     add(SaveSectionId::Outcomes, [&state](Writer& w) { write_outcomes(w, state.outcomes); });
     add(SaveSectionId::TransportDemand, [&state](Writer& w) { write_transport_demand(w, state.transport_demand); });
+    add(SaveSectionId::GoodsFlow, [&state](Writer& w) { write_goods_flow(w, state.goods_flow); });
     return sections;
 }
 
@@ -652,7 +714,7 @@ bool decode_sections(const std::vector<std::uint8_t>& bytes, WorldSaveState& sta
         entry.id = static_cast<SaveSectionId>(id); entry.version = section_version; directory.push_back(entry);
         if (report != nullptr) report->sections.push_back({entry.id, entry.version, entry.size});
     }
-    bool world_seen = false, economy_seen = false, terrain_seen = false, roads_seen = false, zoning_seen = false, land_use_seen = false, migration_seen = false, water_seen = false, sewage_seen = false, power_seen = false, land_value_seen = false, civic_seen = false, outcomes_seen = false, transport_seen = false;
+    bool world_seen = false, economy_seen = false, terrain_seen = false, roads_seen = false, zoning_seen = false, land_use_seen = false, migration_seen = false, water_seen = false, sewage_seen = false, power_seen = false, land_value_seen = false, civic_seen = false, outcomes_seen = false, transport_seen = false, goods_seen = false;
     for (const auto& entry : directory) {
         const auto payload = std::span<const std::uint8_t>(bytes).subspan(static_cast<std::size_t>(entry.offset), static_cast<std::size_t>(entry.size));
         if (hash_bytes(payload) != entry.checksum) { error(error_out, SaveErrorCode::ChecksumMismatch, "section checksum mismatch"); return false; }
@@ -672,11 +734,12 @@ bool decode_sections(const std::vector<std::uint8_t>& bytes, WorldSaveState& sta
         case SaveSectionId::Civic: civic_seen = true; ok = read_civic(reader, state.civic); break;
         case SaveSectionId::Outcomes: outcomes_seen = true; ok = read_outcomes(reader, state.outcomes); break;
         case SaveSectionId::TransportDemand: transport_seen = true; ok = read_transport_demand(reader, state.transport_demand); break;
+        case SaveSectionId::GoodsFlow: goods_seen = true; ok = read_goods_flow(reader, state.goods_flow); break;
         default: ok = true; break;
         }
         if (!ok || reader.remaining() != 0U) { error(error_out, SaveErrorCode::InvalidRecord, "invalid save section payload"); return false; }
     }
-    if (!(world_seen && economy_seen && terrain_seen && roads_seen && zoning_seen && land_use_seen && migration_seen && water_seen && sewage_seen && power_seen && land_value_seen && civic_seen && outcomes_seen && transport_seen)) { error(error_out, SaveErrorCode::MissingSection, "mandatory save section is missing"); return false; }
+    if (!(world_seen && economy_seen && terrain_seen && roads_seen && zoning_seen && land_use_seen && migration_seen && water_seen && sewage_seen && power_seen && land_value_seen && civic_seen && outcomes_seen && transport_seen && goods_seen)) { error(error_out, SaveErrorCode::MissingSection, "mandatory save section is missing"); return false; }
     const auto& housing = state.housing;
     const auto chunk_count = state.world.chunks.size();
     const auto& transport_state = state.transport_demand;
@@ -692,11 +755,12 @@ bool decode_sections(const std::vector<std::uint8_t>& bytes, WorldSaveState& sta
             !std::isfinite(state_value.outbound_commuters) || !std::isfinite(state_value.net_commuter_flow) || !std::isfinite(state_value.average_commute_cost) ||
             !std::isfinite(state_value.average_free_flow_cost) || !std::isfinite(state_value.congestion_delay) || !std::isfinite(state_value.employment_accessibility) ||
             !std::isfinite(state_value.commute_burden) || !std::isfinite(state_value.congestion_exposure) || !std::isfinite(state_value.unreachable_commute_demand) ||
-            !std::isfinite(state_value.traffic_volume) || !std::isfinite(state_value.volume_capacity_ratio) || state_value.resident_workers < 0.0 || state_value.local_jobs < 0.0 ||
+            !std::isfinite(state_value.traffic_volume) || !std::isfinite(state_value.volume_capacity_ratio) || !std::isfinite(state_value.freight_road_equivalent_volume) ||
+            !std::isfinite(state_value.combined_traffic_volume) || state_value.resident_workers < 0.0 || state_value.local_jobs < 0.0 ||
             state_value.inbound_commuters < 0.0 || state_value.outbound_commuters < 0.0 || state_value.average_commute_cost < 0.0 || state_value.average_free_flow_cost < 0.0 ||
             state_value.congestion_delay < 0.0 || state_value.employment_accessibility < 0.0 || state_value.employment_accessibility > 1.0 || state_value.commute_burden < 0.0 ||
             state_value.commute_burden > 1.0 || state_value.congestion_exposure < 0.0 || state_value.congestion_exposure > 1.0 || state_value.unreachable_commute_demand < 0.0 ||
-            state_value.traffic_volume < 0.0 || state_value.volume_capacity_ratio < 0.0) {
+            state_value.traffic_volume < 0.0 || state_value.volume_capacity_ratio < 0.0 || state_value.freight_road_equivalent_volume < 0.0 || state_value.combined_traffic_volume < 0.0) {
             error(error_out, SaveErrorCode::InvalidRecord, "transport demand chunk state out of bounds"); return false;
         }
     }
@@ -706,8 +770,58 @@ bool decode_sections(const std::vector<std::uint8_t>& bytes, WorldSaveState& sta
         }
     }
     if (!std::isfinite(transport_state.metrics.passenger_conservation_residual) || transport_state.metrics.passenger_conservation_residual < 0.0 ||
-        !std::isfinite(transport_state.metrics.job_capacity_residual) || transport_state.metrics.job_capacity_residual < 0.0) {
+        !std::isfinite(transport_state.metrics.job_capacity_residual) || transport_state.metrics.job_capacity_residual < 0.0 ||
+        !std::isfinite(transport_state.metrics.total_freight_road_equivalent_volume) || transport_state.metrics.total_freight_road_equivalent_volume < 0.0) {
         error(error_out, SaveErrorCode::InvalidRecord, "transport demand metrics out of bounds"); return false;
+    }
+    const auto& goods = state.goods_flow;
+    if (goods.chunks.size() != chunk_count || goods.config.update_period == 0U || goods.config.candidate_radius == 0U ||
+        goods.config.top_k_suppliers == 0U || goods.config.region_radius == 0U || !std::isfinite(goods.config.production_per_industrial_job) ||
+        goods.config.production_per_industrial_job < 0.0 || !std::isfinite(goods.config.household_demand_per_person) || goods.config.household_demand_per_person < 0.0 ||
+        !std::isfinite(goods.config.commercial_demand_per_job) || goods.config.commercial_demand_per_job < 0.0 || !std::isfinite(goods.config.commercial_demand_per_space) ||
+        goods.config.commercial_demand_per_space < 0.0 || !std::isfinite(goods.config.external_import_penalty) || goods.config.external_import_penalty < 0.0 ||
+        !std::isfinite(goods.config.external_export_penalty) || goods.config.external_export_penalty < 0.0 || !std::isfinite(goods.config.accessibility_smoothing) ||
+        goods.config.accessibility_smoothing < 0.0 || goods.config.accessibility_smoothing > 1.0 || !std::isfinite(goods.config.shortage_smoothing) ||
+        goods.config.shortage_smoothing < 0.0 || goods.config.shortage_smoothing > 1.0 || !std::isfinite(goods.config.production_smoothing) ||
+        goods.config.production_smoothing < 0.0 || goods.config.production_smoothing > 1.0 || !std::isfinite(goods.config.shipment_minimum) || goods.config.shipment_minimum < 0.0 ||
+        !std::isfinite(goods.config.external_demand_scale) || goods.config.external_demand_scale < 0.0 || !std::isfinite(goods.config.freight_distance_sensitivity) || goods.config.freight_distance_sensitivity < 0.0) {
+        error(error_out, SaveErrorCode::InvalidRecord, "goods flow configuration out of bounds"); return false;
+    }
+    const auto finite_nonnegative = [](double value) { return std::isfinite(value) && value >= 0.0; };
+    const auto finite_share = [](double value) { return std::isfinite(value) && value >= 0.0 && value <= 1.0; };
+    for (const auto& value : goods.chunks) {
+        if (!finite_nonnegative(value.goods_production_potential) || !finite_nonnegative(value.goods_production) || !finite_nonnegative(value.goods_demand) ||
+            !finite_nonnegative(value.household_goods_demand) || !finite_nonnegative(value.commercial_goods_demand) || !finite_nonnegative(value.goods_supplied) ||
+            !finite_nonnegative(value.goods_unmet_demand) || !finite_nonnegative(value.goods_surplus) || !finite_nonnegative(value.imported_goods) ||
+            !finite_nonnegative(value.exported_goods) || !finite_share(value.local_supply_share) || !finite_share(value.intra_region_supply_share) ||
+            !finite_share(value.industrial_logistics_accessibility) || !finite_share(value.commercial_goods_accessibility) || !finite_share(value.external_gateway_accessibility) ||
+            !finite_nonnegative(value.freight_transport_cost) || !finite_nonnegative(value.freight_generated) || !finite_nonnegative(value.freight_received)) {
+            error(error_out, SaveErrorCode::InvalidRecord, "goods flow chunk state out of bounds"); return false;
+        }
+    }
+    std::unordered_set<std::uint64_t> gateway_ids;
+    for (const auto& gateway : goods.gateways) {
+        if (!gateway_ids.insert(gateway.id).second || gateway.chunk_index >= chunk_count || !finite_nonnegative(gateway.import_capacity) ||
+            !finite_nonnegative(gateway.export_capacity) || !finite_nonnegative(gateway.external_import_demand) || !finite_nonnegative(gateway.external_export_demand) ||
+            !finite_nonnegative(gateway.import_cost) || !finite_nonnegative(gateway.export_cost)) {
+            error(error_out, SaveErrorCode::InvalidRecord, "goods gateway is invalid"); return false;
+        }
+    }
+    for (const auto& flow : goods.last_freight_od) {
+        if (flow.origin >= chunk_count || flow.destination >= chunk_count || flow.origin == flow.destination || flow.sector != economy::Sector::Food && flow.sector != economy::Sector::Manufacturing && flow.sector != economy::Sector::Services ||
+            !finite_nonnegative(flow.quantity) || flow.quantity <= 0.0 || !finite_nonnegative(flow.distance)) {
+            error(error_out, SaveErrorCode::InvalidReference, "goods freight OD flow is invalid"); return false;
+        }
+    }
+    if (!finite_nonnegative(goods.metrics.total_production) || !finite_nonnegative(goods.metrics.total_potential_production) || !finite_nonnegative(goods.metrics.total_demand) ||
+        !finite_nonnegative(goods.metrics.total_supplied) || !finite_nonnegative(goods.metrics.total_unmet_demand) || !finite_nonnegative(goods.metrics.total_surplus) ||
+        !finite_nonnegative(goods.metrics.imports) || !finite_nonnegative(goods.metrics.exports) || !finite_nonnegative(goods.metrics.internal_freight) ||
+        !finite_share(goods.metrics.local_supply_share) || !finite_nonnegative(goods.metrics.intra_region_freight) || !finite_nonnegative(goods.metrics.inter_region_freight) ||
+        !finite_nonnegative(goods.metrics.average_freight_cost) || !finite_nonnegative(goods.metrics.freight_road_equivalent_flow) || !finite_nonnegative(goods.metrics.max_freight_vc_contribution) ||
+        !finite_nonnegative(goods.metrics.internal_flow_conservation_residual) || !finite_nonnegative(goods.metrics.supply_capacity_residual) || !finite_nonnegative(goods.metrics.demand_accounting_residual) ||
+        !finite_nonnegative(goods.metrics.import_capacity_residual) || !finite_nonnegative(goods.metrics.export_capacity_residual) || !finite_nonnegative(goods.metrics.production_ms) ||
+        !finite_nonnegative(goods.metrics.allocation_ms) || !finite_nonnegative(goods.metrics.assignment_ms)) {
+        error(error_out, SaveErrorCode::InvalidRecord, "goods flow metrics out of bounds"); return false;
     }
     const auto& migration = state.migration;
     const auto finite_migration = [](double value) { return std::isfinite(value); };
@@ -834,7 +948,7 @@ bool decode_sections(const std::vector<std::uint8_t>& bytes, WorldSaveState& sta
         }
     }
     const auto& land_use_state = state.land_use;
-    if (land_use_state.states.size() != chunk_count || land_use_state.suitability_inputs.size() != chunk_count || land_use_state.config.update_period == 0U ||
+    if (land_use_state.states.size() != chunk_count || land_use_state.suitability_inputs.size() != chunk_count || land_use_state.logistics_inputs.size() != chunk_count || land_use_state.config.update_period == 0U ||
         land_use_state.config.property_construction_duration_ticks == 0U) {
         error(error_out, SaveErrorCode::InvalidRecord, "land-use chunk count or configuration mismatch"); return false;
     }
@@ -842,6 +956,12 @@ bool decode_sections(const std::vector<std::uint8_t>& bytes, WorldSaveState& sta
         if (batch.chunk_index >= chunk_count || (batch.component != land_use::LandUseComponent::Commercial && batch.component != land_use::LandUseComponent::Industrial) ||
             !std::isfinite(batch.capacity) || batch.capacity <= 0.0) {
             error(error_out, SaveErrorCode::InvalidRecord, "land-use construction batch is invalid"); return false;
+        }
+    }
+    for (const auto& input : land_use_state.logistics_inputs) {
+        if (!finite01(input.industrial_logistics_accessibility) || !finite01(input.commercial_goods_accessibility) ||
+            !std::isfinite(input.freight_cost_modifier) || input.freight_cost_modifier < 0.25 || input.freight_cost_modifier > 4.0) {
+            error(error_out, SaveErrorCode::InvalidRecord, "land-use logistics input out of bounds"); return false;
         }
     }
     for (const auto& facility : state.civic.facilities) {

@@ -49,7 +49,7 @@ GeneralizedLandUseSystem::GeneralizedLandUseSystem(
     const economy::AggregateEconomy& economy,
     GeneralizedLandUseConfig config)
     : world_(world), housing_(housing), economy_(economy), config_(config),
-      states_(world.chunks().size()), suitability_inputs_(world.chunks().size()), dirty_chunks_(world.chunks().size(), 1U) {
+      states_(world.chunks().size()), suitability_inputs_(world.chunks().size()), logistics_inputs_(world.chunks().size()), dirty_chunks_(world.chunks().size(), 1U) {
     config_.max_developable_fraction = clamp01(config_.max_developable_fraction);
     config_.development_rate = clamp01(config_.development_rate);
     config_.conversion_rate = clamp01(config_.conversion_rate);
@@ -152,6 +152,17 @@ void GeneralizedLandUseSystem::set_suitability_inputs(std::span<const LandUseSui
     }
 }
 
+void GeneralizedLandUseSystem::set_logistics_inputs(std::span<const LandUseLogisticsInput> inputs) {
+    const auto count = std::min(inputs.size(), logistics_inputs_.size());
+    for (std::size_t index = 0; index < count; ++index) {
+        logistics_inputs_[index].industrial_logistics_accessibility = clamp01(inputs[index].industrial_logistics_accessibility, 1.0);
+        logistics_inputs_[index].commercial_goods_accessibility = clamp01(inputs[index].commercial_goods_accessibility, 1.0);
+        logistics_inputs_[index].freight_cost_modifier = std::clamp(
+            std::isfinite(inputs[index].freight_cost_modifier) ? inputs[index].freight_cost_modifier : 1.0, 0.25, 4.0);
+        dirty_chunks_[index] = 1U;
+    }
+}
+
 bool GeneralizedLandUseSystem::set_composition(std::size_t chunk_index, LandUseComposition composition) {
     if (chunk_index >= states_.size()) return false;
     composition.normalize(states_[chunk_index].max_developable_fraction);
@@ -198,7 +209,11 @@ void GeneralizedLandUseSystem::update_property_market(
         const auto vacancy = property.floor_space > 1.0e-9 ? clamp01(property.vacant_space / property.floor_space) : 0.0;
         const auto shortage = clamp01((property.property_demand - property.floor_space) /
             std::max(1.0, property.property_demand));
-        const auto productivity = clamp01(0.50 + 0.50 * sector.effective_productivity, 0.75);
+        const auto& logistics = logistics_inputs_[chunk_index];
+        const auto logistics_accessibility = component == LandUseComponent::Commercial ?
+            logistics.commercial_goods_accessibility : logistics.industrial_logistics_accessibility;
+        const auto freight_cost_modifier = component == LandUseComponent::Industrial ? logistics.freight_cost_modifier : 1.0;
+        const auto productivity = clamp01((0.50 + 0.50 * sector.effective_productivity) * logistics_accessibility / freight_cost_modifier, 0.50);
         const auto rent_target = std::clamp(0.55 + config_.property_rent_demand_sensitivity * shortage +
             config_.property_rent_land_value_sensitivity * land_value +
             config_.property_rent_accessibility_sensitivity * clamp01(accessibility, 0.5) +
@@ -209,7 +224,7 @@ void GeneralizedLandUseSystem::update_property_market(
         property.occupancy_feasibility = property.property_demand > 1.0e-9 ?
             clamp01(property.floor_space / property.property_demand) * affordability : 1.0;
         property.realized_employment = std::min(property.desired_employment,
-            property.floor_space / space_per_job * affordability);
+            property.floor_space / space_per_job * affordability * logistics_accessibility);
         property.occupied_space = std::clamp(property.realized_employment * space_per_job, 0.0, property.floor_space);
         property.vacant_space = std::max(0.0, property.floor_space - property.occupied_space);
         property.unmet_property_demand = std::max(0.0, property.property_demand - property.floor_space);
@@ -374,7 +389,7 @@ void GeneralizedLandUseSystem::set_land_value_system(const LandValueSystem* land
 }
 
 GeneralizedLandUsePersistentState GeneralizedLandUseSystem::capture_persistent_state() const {
-    return {config_, states_, suitability_inputs_, construction_batches_, last_update_tick_, has_update_tick_};
+    return {config_, states_, suitability_inputs_, logistics_inputs_, construction_batches_, last_update_tick_, has_update_tick_};
 }
 
 bool GeneralizedLandUseSystem::restore_persistent_state(const GeneralizedLandUsePersistentState& state, std::string* error) {
@@ -382,10 +397,12 @@ bool GeneralizedLandUseSystem::restore_persistent_state(const GeneralizedLandUse
         if (error != nullptr) *error = message;
         return false;
     };
-    if (state.states.size() != world_.chunks().size() || state.suitability_inputs.size() != state.states.size()) return fail("land-use state size mismatch");
+    if (state.states.size() != world_.chunks().size() || state.suitability_inputs.size() != state.states.size() ||
+        state.logistics_inputs.size() != state.states.size()) return fail("land-use state size mismatch");
     config_ = state.config;
     states_ = state.states;
     suitability_inputs_ = state.suitability_inputs;
+    logistics_inputs_ = state.logistics_inputs;
     construction_batches_ = state.construction_batches;
     last_update_tick_ = state.last_update_tick;
     has_update_tick_ = state.has_update_tick;
@@ -405,6 +422,7 @@ void GeneralizedLandUseSystem::clear_dirty() noexcept { std::fill(dirty_chunks_.
 
 bool GeneralizedLandUseSystem::validate_invariants() const noexcept {
     if (states_.size() != world_.chunks().size()) return false;
+    if (suitability_inputs_.size() != states_.size() || logistics_inputs_.size() != states_.size()) return false;
     for (const auto& batch : construction_batches_) {
         if (batch.chunk_index >= states_.size() || !std::isfinite(batch.capacity) || batch.capacity <= 0.0 ||
             (batch.component != LandUseComponent::Commercial && batch.component != LandUseComponent::Industrial) ||
@@ -457,6 +475,10 @@ bool GeneralizedLandUseSystem::validate_invariants() const noexcept {
             !std::isfinite(state.no_development_fraction) || state.no_development_fraction < 0.0 || state.no_development_fraction > 1.0 ||
             !std::isfinite(state.unused_zoned_fraction) || state.unused_zoned_fraction < 0.0 ||
             !std::isfinite(state.zoning_saturation) || state.zoning_saturation < 0.0 || state.zoning_saturation > 1.0) return false;
+        const auto& logistics = logistics_inputs_[index];
+        if (!std::isfinite(logistics.industrial_logistics_accessibility) || logistics.industrial_logistics_accessibility < 0.0 || logistics.industrial_logistics_accessibility > 1.0 ||
+            !std::isfinite(logistics.commercial_goods_accessibility) || logistics.commercial_goods_accessibility < 0.0 || logistics.commercial_goods_accessibility > 1.0 ||
+            !std::isfinite(logistics.freight_cost_modifier) || logistics.freight_cost_modifier < 0.25 || logistics.freight_cost_modifier > 4.0) return false;
     }
     return true;
 }
@@ -482,6 +504,11 @@ std::uint64_t GeneralizedLandUseSystem::state_hash() const noexcept {
             hash ^= property->construction_started_units + (hash << 6U) + (hash >> 2U);
             hash ^= property->construction_completed_units + (hash << 6U) + (hash >> 2U);
         }
+    }
+    for (const auto& logistics : logistics_inputs_) {
+        hash ^= std::bit_cast<std::uint64_t>(logistics.industrial_logistics_accessibility) + (hash << 6U) + (hash >> 2U);
+        hash ^= std::bit_cast<std::uint64_t>(logistics.commercial_goods_accessibility) + (hash << 6U) + (hash >> 2U);
+        hash ^= std::bit_cast<std::uint64_t>(logistics.freight_cost_modifier) + (hash << 6U) + (hash >> 2U);
     }
     hash ^= last_update_tick_ + (hash << 6U) + (hash >> 2U);
     hash ^= has_update_tick_ ? 0xBADC0FFEEULL : 0ULL;

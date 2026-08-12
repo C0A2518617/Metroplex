@@ -11,6 +11,7 @@
 #include "engine/simulation/migration_feedback.h"
 #include "engine/terrain/terrain_heightfield.h"
 #include "engine/transport/road_network_source.h"
+#include "engine/transport/goods_flow.h"
 #include "engine/transport/transport_demand.h"
 #include "engine/water/water_utility.h"
 #include "engine/world/chunk_world.h"
@@ -23,7 +24,7 @@
 
 namespace metroplex::persistence {
 
-inline constexpr std::uint32_t SaveFormatVersion = 6;
+inline constexpr std::uint32_t SaveFormatVersion = 7;
 inline constexpr std::uint32_t SaveEndianMarker = 0x01020304U;
 inline constexpr std::uint64_t SaveMagic = 0x4D504C5853415645ULL; // MPLXSAVE
 
@@ -42,6 +43,7 @@ enum class SaveSectionId : std::uint32_t {
     Civic = 12,
     Outcomes = 13,
     TransportDemand = 14,
+    GoodsFlow = 15,
 };
 
 enum class SaveErrorCode : std::uint8_t {
@@ -109,6 +111,7 @@ struct WorldSaveState {
     civic::CivicPersistentState civic;
     civic::CivicOutcomePersistentState outcomes;
     transport::TransportDemandPersistentState transport_demand;
+    transport::GoodsFlowPersistentState goods_flow;
 };
 
 [[nodiscard]] std::uint64_t authoritative_state_hash(const WorldSaveState& state) noexcept;

@@ -79,6 +79,16 @@ TransportDemandMetrics AggregateTransportDemand::tick(
     const economy::AggregateEconomy& economy,
     RoadNetwork& network,
     const ChunkAccessMapping& mapping) {
+    return tick(tick_value, world, economy, network, mapping, {});
+}
+
+TransportDemandMetrics AggregateTransportDemand::tick(
+    std::uint64_t tick_value,
+    const world::ChunkWorld& world,
+    const economy::AggregateEconomy& economy,
+    RoadNetwork& network,
+    const ChunkAccessMapping& mapping,
+    std::span<const FreightODFlow> freight) {
     const auto previous_metrics = metrics_;
     metrics_ = {};
     metrics_.tick = tick_value;
@@ -100,18 +110,20 @@ TransportDemandMetrics AggregateTransportDemand::tick(
     metrics_.generation_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
     metrics_.total_commute_demand = static_cast<std::uint64_t>(std::max(0.0, demand.metrics().commuter_volume));
     metrics_.od_pair_count = last_commute_od_.size();
+    metrics_.freight_od_pairs = freight.size();
     metrics_.candidate_pairs_evaluated = demand.metrics().candidate_pairs_evaluated;
 
     const auto assignment_start = std::chrono::steady_clock::now();
     CongestionConfig congestion_config = config_.congestion;
     congestion_config.threads = std::max<std::size_t>(1U, congestion_config.threads);
     AggregateCongestionAssignment assignment(congestion_config);
-    assignment.assign(network, mapping, last_commute_od_, {});
+    assignment.assign(network, mapping, last_commute_od_, freight);
     const auto& assignment_metrics = assignment.metrics();
     metrics_.assignment_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - assignment_start).count();
     metrics_.assigned_commute_demand = static_cast<std::uint64_t>(std::max(0.0, assignment_metrics.routed_passenger_volume));
     metrics_.unreachable_commute_demand = static_cast<std::uint64_t>(std::max(0.0, assignment_metrics.unrouted_passenger_volume));
     metrics_.path_searches = assignment_metrics.routing_searches;
+    metrics_.total_freight_road_equivalent_volume = assignment_metrics.freight_road_equivalent_volume;
     metrics_.stable = assignment_metrics.stable;
 
     std::vector<double> total_jobs(world.chunks().size(), 0.0);
@@ -132,6 +144,8 @@ TransportDemandMetrics AggregateTransportDemand::tick(
         chunks_[index].congestion_delay = 0.0;
         chunks_[index].unreachable_commute_demand = 0.0;
         chunks_[index].traffic_volume = 0.0;
+        chunks_[index].freight_road_equivalent_volume = 0.0;
+        chunks_[index].combined_traffic_volume = 0.0;
         chunks_[index].volume_capacity_ratio = 0.0;
     }
 
@@ -223,6 +237,8 @@ TransportDemandMetrics AggregateTransportDemand::tick(
         if (chunk == nullptr) continue;
         const auto index = static_cast<std::size_t>(chunk - world.chunks().data());
         chunks_[index].traffic_volume += std::max(0.0, edge.passenger_flow);
+        chunks_[index].freight_road_equivalent_volume += std::max(0.0, edge.freight_road_equivalent_flow);
+        chunks_[index].combined_traffic_volume += std::max(0.0, edge.passenger_road_equivalent_flow + edge.freight_road_equivalent_flow);
         chunks_[index].volume_capacity_ratio = std::max(chunks_[index].volume_capacity_ratio,
             std::max(0.0, edge.passenger_road_equivalent_flow + edge.freight_road_equivalent_flow) / edge.capacity);
     }
@@ -240,7 +256,7 @@ TransportDemandMetrics AggregateTransportDemand::tick(
         for (const auto value : {state.resident_workers, state.local_jobs, state.inbound_commuters, state.outbound_commuters,
             state.net_commuter_flow, state.average_commute_cost, state.average_free_flow_cost, state.congestion_delay,
             state.employment_accessibility, state.commute_burden, state.congestion_exposure, state.unreachable_commute_demand,
-            state.traffic_volume, state.volume_capacity_ratio}) hash = mix(hash, double_bits(value));
+            state.traffic_volume, state.freight_road_equivalent_volume, state.combined_traffic_volume, state.volume_capacity_ratio}) hash = mix(hash, double_bits(value));
     }
     for (const auto& flow : last_commute_od_) {
         hash = mix(hash, flow.origin); hash = mix(hash, flow.destination); hash = mix(hash, double_bits(flow.quantity));
@@ -256,7 +272,7 @@ bool AggregateTransportDemand::validate_invariants() const noexcept {
         for (const auto value : {state.resident_workers, state.local_jobs, state.inbound_commuters, state.outbound_commuters,
             state.average_commute_cost, state.average_free_flow_cost, state.congestion_delay, state.employment_accessibility,
             state.commute_burden, state.congestion_exposure, state.unreachable_commute_demand, state.traffic_volume,
-            state.volume_capacity_ratio}) {
+            state.freight_road_equivalent_volume, state.combined_traffic_volume, state.volume_capacity_ratio}) {
             if (!std::isfinite(value) || value < 0.0) return false;
         }
         if (state.employment_accessibility > 1.0 || state.commute_burden > 1.0 || state.congestion_exposure > 1.0) return false;

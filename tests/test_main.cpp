@@ -18,6 +18,7 @@
 #include "engine/simulation/simulation_utils.h"
 #include "engine/transport/mobility_demand.h"
 #include "engine/transport/transport_demand.h"
+#include "engine/transport/goods_flow.h"
 #include "engine/transport/congestion_assignment.h"
 #include "engine/transport/network_assignment.h"
 #include "engine/transport/road_editing.h"
@@ -702,6 +703,50 @@ void transport_demand_tests() {
     CHECK(cadence.state_hash() == cadence_hash);
     CHECK(cadence.metrics().tick == 1);
     CHECK(cadence.tick(2, world, economy, network, mapping).updated);
+}
+
+void goods_flow_tests() {
+    using namespace metroplex;
+    world::ChunkWorld world({24'000, 8, 0x6070D5});
+    economy::AggregateEconomy economy(world);
+    for (std::uint64_t tick = 0; tick < 16; ++tick) CHECK(economy.tick(tick, economy::EconomyMode::AllHotReference).stable);
+    land_use::ResidentialHousingSystem housing(world);
+    land_use::ZoningSystem zoning(world);
+    land_use::GeneralizedLandUseSystem land_use_system(world, housing, economy);
+    land_use_system.set_zoning_system(&zoning);
+    land_use::LandValueSystem land_value(world, economy, housing);
+    land_use_system.set_land_value_system(&land_value);
+    transport::RoadNetwork network = transport::RoadNetwork::make_grid(4, 2, 0x6070D5);
+    transport::AggregateTransportDemand passenger_transport(world.chunks().size());
+    transport::AggregateGoodsFlow goods(world.chunks().size());
+    CHECK(goods.add_gateway({11U, 0U, 100'000.0, 100'000.0, 100'000.0, 100'000.0, 1.0, 1.0, true}));
+    const auto mapping = transport::map_chunks_to_network(world, network);
+    const auto metrics = goods.tick(0, world, economy, land_use_system, passenger_transport, network, mapping);
+    CHECK(metrics.updated);
+    CHECK(goods.validate_invariants());
+    CHECK(metrics.total_demand > 0.0);
+    CHECK(metrics.imports > 0.0);
+    CHECK(metrics.total_unmet_demand < metrics.total_demand);
+    CHECK(metrics.internal_flow_conservation_residual < 1.0e-6);
+    CHECK(metrics.demand_accounting_residual < 1.0e-6);
+    CHECK(metrics.freight_od_pairs == goods.freight_od().size());
+    CHECK(passenger_transport.metrics().total_freight_road_equivalent_volume >= 0.0);
+    auto saved = goods.capture_persistent_state();
+    transport::AggregateGoodsFlow restored(world.chunks().size());
+    std::string error;
+    CHECK(restored.restore_persistent_state(saved, &error));
+    CHECK(restored.state_hash() == goods.state_hash());
+    CHECK(restored.validate_invariants());
+    CHECK(restored.freight_od().size() == goods.freight_od().size());
+
+    auto disabled = goods.config();
+    disabled.update_period = 2;
+    transport::AggregateGoodsFlow cadence(world.chunks().size(), disabled);
+    cadence.add_gateway({12U, 0U, 100'000.0, 100'000.0, 100'000.0, 100'000.0, 1.0, 1.0, true});
+    cadence.tick(0, world, economy, land_use_system, passenger_transport, network, mapping);
+    const auto cadence_hash = cadence.state_hash();
+    CHECK(!cadence.tick(1, world, economy, land_use_system, passenger_transport, network, mapping).updated);
+    CHECK(cadence.state_hash() == cadence_hash);
 }
 
 void network_assignment_tests() {
@@ -2589,9 +2634,13 @@ void persistence_tests() {
     state.power_loop = power_loop.capture_persistent_state();
     transport::RoadNetwork routing = transport::RoadNetwork::compile_trusted(roads);
     transport::AggregateTransportDemand transport_demand(world.chunks().size());
+    transport::AggregateGoodsFlow goods_flow(world.chunks().size());
+    CHECK(goods_flow.add_gateway({21U, 0U, 100'000.0, 100'000.0, 100'000.0, 100'000.0, 1.0, 1.0, true}));
     const auto transport_mapping = transport::map_chunks_to_network(world, routing);
-    transport_demand.tick(0, world, economy, routing, transport_mapping);
+    goods_flow.tick(0, world, economy, land_use, transport_demand, routing, transport_mapping);
     state.transport_demand = transport_demand.capture_persistent_state();
+    state.goods_flow = goods_flow.capture_persistent_state();
+    state.land_use = land_use.capture_persistent_state();
     civic::CivicServiceSystem civic_system(world, economy, housing, land_use);
     civic_system.set_road_network(&routing);
     CHECK(civic_system.create_facility(civic::CivicServiceType::Fire, world.chunks()[0].coord(), 100.0) != 0);
@@ -2640,6 +2689,7 @@ int main() {
     economy_tests();
     mobility_demand_tests();
     transport_demand_tests();
+    goods_flow_tests();
     network_assignment_tests();
     road_network_source_tests();
     road_editing_tests();

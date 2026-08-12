@@ -44,6 +44,12 @@ struct LandUseSuitabilityInput {
     double structural_exclusion = 0.0;
 };
 
+struct LandUseLogisticsInput {
+    double industrial_logistics_accessibility = 1.0;
+    double commercial_goods_accessibility = 1.0;
+    double freight_cost_modifier = 1.0;
+};
+
 struct GeneralizedLandUseConfig {
     bool enabled = true;
     std::uint32_t update_period = 32;
@@ -141,6 +147,7 @@ struct GeneralizedLandUsePersistentState {
     GeneralizedLandUseConfig config{};
     std::vector<GeneralizedLandUseChunkState> states;
     std::vector<LandUseSuitabilityInput> suitability_inputs;
+    std::vector<LandUseLogisticsInput> logistics_inputs;
     std::vector<PropertyConstructionBatch> construction_batches;
     std::uint64_t last_update_tick = 0;
     bool has_update_tick = false;
@@ -173,6 +180,7 @@ public:
     bool restore_persistent_state(const GeneralizedLandUsePersistentState& state, std::string* error = nullptr);
 
     void set_suitability_inputs(std::span<const LandUseSuitabilityInput> inputs);
+    void set_logistics_inputs(std::span<const LandUseLogisticsInput> inputs);
     bool set_composition(std::size_t chunk_index, LandUseComposition composition);
     GeneralizedLandUseTickMetrics update(std::uint64_t tick);
     void clear_dirty() noexcept;
@@ -191,6 +199,7 @@ private:
     GeneralizedLandUseConfig config_{};
     std::vector<GeneralizedLandUseChunkState> states_;
     std::vector<LandUseSuitabilityInput> suitability_inputs_;
+    std::vector<LandUseLogisticsInput> logistics_inputs_;
     std::vector<std::uint8_t> dirty_chunks_;
     std::vector<PropertyConstructionBatch> construction_batches_;
     std::uint64_t last_update_tick_ = 0;
