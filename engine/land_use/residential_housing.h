@@ -38,7 +38,30 @@ struct ResidentialHousingConfig {
     double development_threshold = 0.60;
     double development_rate = 0.04;
     std::uint64_t maximum_development_units_per_update = 128;
+    std::uint32_t construction_duration_ticks = 8;
+    std::uint64_t maximum_construction_units_per_update = 64;
+    double initial_price_index = 1.0;
+    double initial_rent_index = 1.0;
+    double price_smoothing = 0.12;
+    double rent_smoothing = 0.10;
+    double price_demand_sensitivity = 0.55;
+    double price_land_value_sensitivity = 0.35;
+    double price_accessibility_sensitivity = 0.20;
+    double affordability_income_reference = 1.0;
+    double demand_realization_floor = 0.25;
+    double demand_realization_rate = 0.20;
     bool allow_overcrowding = false;
+};
+
+struct HousingMarketInput {
+    double residential_land_value = 0.5;
+    double accessibility = 0.5;
+    double civic_outcome = 0.5;
+};
+
+struct HousingConstructionBatch {
+    std::uint64_t units = 0;
+    std::uint64_t completion_tick = 0;
 };
 
 struct HousingChunkState {
@@ -47,7 +70,18 @@ struct HousingChunkState {
     std::uint64_t vacant_units = 0;
     std::uint64_t max_developable_capacity = 0;
     double residential_demand = 0.0;
+    double potential_housing_demand = 0.0;
+    double demand_realization = 0.0;
+    double housing_price_index = 1.0;
+    double rent_index = 1.0;
+    double affordability = 1.0;
+    double potential_development_pressure = 0.0;
+    double realized_development_pressure = 0.0;
+    double blocked_development_pressure = 0.0;
     double development_pressure = 0.0;
+    std::uint64_t housing_under_construction = 0;
+    std::uint64_t construction_started_units = 0;
+    std::uint64_t construction_completed_units = 0;
     double developed_fraction = 0.0;
     double suitability = 1.0;
     DensityClass density_class = DensityClass::Low;
@@ -77,6 +111,10 @@ struct ResidentialHousingPersistentState {
     std::vector<std::uint64_t> receiving_capacity_people;
     std::vector<std::uint64_t> last_desired_inbound;
     std::vector<std::uint64_t> last_housing_blocked_inbound;
+    std::vector<HousingMarketInput> market_inputs;
+    std::vector<std::vector<HousingConstructionBatch>> construction_batches;
+    std::uint64_t last_update_tick = 0;
+    bool has_update_tick = false;
 };
 
 class ResidentialHousingSystem {
@@ -89,14 +127,20 @@ public:
     [[nodiscard]] std::span<const HousingChunkState> chunks() const noexcept { return states_; }
     [[nodiscard]] std::span<HousingChunkState> chunks() noexcept { return states_; }
     [[nodiscard]] std::span<const std::uint64_t> receiving_capacity_people() const noexcept { return receiving_capacity_people_; }
-    [[nodiscard]] std::size_t bytes_per_chunk() const noexcept { return sizeof(HousingChunkState); }
-    [[nodiscard]] std::size_t state_bytes() const noexcept { return states_.capacity() * sizeof(HousingChunkState); }
+    [[nodiscard]] std::span<const HousingMarketInput> market_inputs() const noexcept { return market_inputs_; }
+    [[nodiscard]] std::size_t bytes_per_chunk() const noexcept { return sizeof(HousingChunkState) + sizeof(HousingMarketInput); }
+    [[nodiscard]] std::size_t state_bytes() const noexcept {
+        std::size_t bytes = states_.capacity() * sizeof(HousingChunkState) + market_inputs_.capacity() * sizeof(HousingMarketInput);
+        for (const auto& batches : construction_batches_) bytes += batches.capacity() * sizeof(HousingConstructionBatch);
+        return bytes;
+    }
     [[nodiscard]] std::uint64_t state_hash() const noexcept;
     [[nodiscard]] bool validate_invariants() const noexcept;
     [[nodiscard]] ResidentialHousingPersistentState capture_persistent_state() const;
     bool restore_persistent_state(const ResidentialHousingPersistentState& state, std::string* error = nullptr);
 
     void set_suitability_inputs(std::span<const HousingSuitabilityInput> inputs);
+    void set_market_inputs(std::span<const HousingMarketInput> inputs);
     bool set_residential_capacity(std::size_t chunk_index, std::uint64_t capacity);
     bool set_density_class(std::size_t chunk_index, DensityClass density);
 
@@ -133,6 +177,10 @@ private:
     std::vector<std::uint64_t> receiving_capacity_people_;
     std::vector<std::uint64_t> last_desired_inbound_;
     std::vector<std::uint64_t> last_housing_blocked_inbound_;
+    std::vector<HousingMarketInput> market_inputs_;
+    std::vector<std::vector<HousingConstructionBatch>> construction_batches_;
+    std::uint64_t last_update_tick_ = 0;
+    bool has_update_tick_ = false;
 };
 
 } // namespace metroplex::land_use

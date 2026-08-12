@@ -8,7 +8,7 @@ wall-clock timings.
 
 ## Container
 
-The current format version is `2`. All integer and floating-point fields are
+The current format version is `3`. All integer and floating-point fields are
 written explicitly in little-endian form. The fixed header is 40 bytes:
 
 | offset | size | field |
@@ -32,7 +32,7 @@ live world.
 
 ## Sections and authority
 
-Version 2 contains the following mandatory sections:
+Version 3 contains the following mandatory sections:
 
 | section | authoritative contents | reconstructed after load |
 |---|---|---|
@@ -41,7 +41,7 @@ Version 2 contains the following mandatory sections:
 | Terrain | terrain config and edited sparse pages | procedural untouched pages |
 | Roads | source nodes/segments, stable IDs, geometry, topology/cost versions | spatial lookup maps |
 | Zoning | designation rectangles, type, priority, next ID | per-chunk policies/permissions |
-| Housing/LandUse | housing and generalized land-use state, suitability, pressure inputs | dirty flags and links |
+| Housing/LandUse | housing stock, vacancy, smoothed price/rent, affordability, development pressure, construction batches, and generalized land-use state | dirty flags and links |
 | LandValue | smoothed R/C/I/Mixed values, contributions, external inputs, update phase/config | heatmaps and renderer overlays |
 | Migration | smoothed attractiveness, last flows, destination arrays, metrics | none required |
 | Water | network topology, sources, demands, generation, network generation | network lookup maps |
@@ -66,6 +66,11 @@ Outcome stocks, targets, service fingerprints, last update tick, state age,
 configuration, and published economy modifiers are authoritative. They are
 stored so that a save boundary cannot reset smoothing, scheduler phase, or the
 one-tick economy feedback delay.
+
+Residential housing also stores its market inputs, construction completion
+queue, price/rent smoothing state, demand realization, and last update phase.
+Those fields are required for the continuation contract; capacity is increased
+only when a queued construction batch completes.
 
 ## Determinism contract
 

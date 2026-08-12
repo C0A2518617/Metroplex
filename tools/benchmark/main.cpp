@@ -3176,7 +3176,15 @@ struct HousingBenchmarkResult {
     std::uint64_t migration_desired = 0;
     std::uint64_t migration_realized = 0;
     std::uint64_t housing_blocked = 0;
+    std::uint64_t under_construction = 0;
+    std::uint64_t construction_started = 0;
+    std::uint64_t construction_completed = 0;
     double maximum_pressure = 0.0;
+    double maximum_blocked_pressure = 0.0;
+    double mean_price = 0.0;
+    double mean_rent = 0.0;
+    double mean_affordability = 0.0;
+    double mean_demand_realization = 0.0;
     double economy_ms_per_tick = 0.0;
     double housing_ms_per_tick = 0.0;
     double migration_ms_per_tick = 0.0;
@@ -3265,6 +3273,16 @@ struct SaveLoadRuntime {
 void run_save_load_tick(SaveLoadRuntime& r) {
     using namespace metroplex;
     (void)r.economy.tick(r.tick, economy::EconomyMode::Lod);
+    std::vector<land_use::HousingMarketInput> housing_inputs(r.world.chunks().size());
+    for (std::size_t i = 0; i < housing_inputs.size(); ++i) {
+        const auto& external = r.land_value.external_inputs()[i];
+        const auto& outcome = r.outcomes.chunks()[i];
+        housing_inputs[i] = land_use::HousingMarketInput{
+            r.land_value.value(i, land_use::LandValueUse::Residential),
+            external.passenger_accessibility,
+            (outcome.health + outcome.human_capital) * 0.5};
+    }
+    r.housing.set_market_inputs(housing_inputs);
     (void)r.housing.update(r.tick, r.economy, r.migration.states(), r.migration.last_destination_desired(), r.migration.last_destination_housing_blocked(), r.zoning.residential_development_permissions());
     (void)r.migration.tick(r.tick, r.world, r.economy, r.housing.receiving_capacity_people()); r.housing.sync_after_migration();
     (void)r.power_loop.update(r.tick, r.tick == 0); (void)r.water_loop.update(r.tick, r.tick == 0);
@@ -3408,7 +3426,13 @@ HousingBenchmarkResult run_housing_benchmark(
     std::uint64_t population,
     std::uint32_t chunks,
     std::uint32_t ticks,
-    std::uint64_t seed) {
+    std::uint64_t seed,
+    bool demand_shock,
+    bool supply_shock,
+    std::uint32_t shock_chunk,
+    double shock_multiplier,
+    std::uint32_t shock_start,
+    std::uint32_t shock_end) {
     using namespace metroplex;
     if (population == 0 || chunks == 0 || ticks == 0) throw std::invalid_argument("housing requires positive population, chunks, and ticks");
     world::ChunkWorld world({population, chunks, seed});
@@ -3423,6 +3447,8 @@ HousingBenchmarkResult run_housing_benchmark(
     housing_config.initial_capacity_per_household = 1.05;
     housing_config.development_threshold = 0.36;
     housing_config.maximum_development_units_per_update = 128;
+    housing_config.construction_duration_ticks = 8;
+    housing_config.maximum_construction_units_per_update = 256;
     land_use::ResidentialHousingSystem housing(world, housing_config);
     simulation::MigrationAttractivenessSystem migration(world.chunks().size(), migration_config);
 
@@ -3434,6 +3460,10 @@ HousingBenchmarkResult run_housing_benchmark(
     double economy_ms = 0.0;
     double housing_ms = 0.0;
     double migration_ms = 0.0;
+    std::vector<land_use::HousingMarketInput> market_inputs(chunks);
+    std::vector<std::uint64_t> demand_inputs(chunks, 0);
+    std::vector<double> permissions(chunks, 1.0);
+    const auto effective_shock_end = shock_end == 0 ? std::max(shock_start, ticks / 2U) : shock_end;
     for (std::uint32_t tick = 0; tick < ticks; ++tick) {
         const auto economy_metrics = economy.tick(tick, economy::EconomyMode::Lod);
         economy_ms += economy_metrics.total_ms;
@@ -3444,9 +3474,24 @@ HousingBenchmarkResult run_housing_benchmark(
         if (tick == ticks / 2U) {
             for (auto& state : economy.chunks()) state.infrastructure_condition = 1.0;
         }
+        for (std::size_t i = 0; i < market_inputs.size(); ++i) {
+            const double x = static_cast<double>(world.chunks()[i].coord().x);
+            market_inputs[i] = land_use::HousingMarketInput{
+                0.45 + 0.50 / (1.0 + x * 0.25),
+                0.35 + 0.55 / (1.0 + x * 0.20),
+                0.68};
+            demand_inputs[i] = 0;
+            permissions[i] = 1.0;
+        }
+        const bool shock_active = tick >= shock_start && tick <= effective_shock_end && shock_chunk < chunks;
+        if (shock_active && demand_shock) {
+            demand_inputs[shock_chunk] = static_cast<std::uint64_t>(static_cast<double>(population) * std::max(0.0, shock_multiplier - 1.0) / static_cast<double>(chunks));
+        }
+        if (shock_active && supply_shock) permissions[shock_chunk] = std::clamp(shock_multiplier, 0.0, 1.0);
+        housing.set_market_inputs(market_inputs);
         const auto housing_start = std::chrono::steady_clock::now();
         const auto housing_metrics = housing.update(tick, economy, migration.states(),
-            migration.last_destination_desired(), migration.last_destination_housing_blocked());
+            demand_inputs, migration.last_destination_housing_blocked(), permissions);
         housing_ms += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - housing_start).count();
         const auto migration_metrics = migration.tick(tick, world, economy, housing.receiving_capacity_people());
         migration_ms += migration_metrics.generation_ms + migration_metrics.application_ms;
@@ -3456,6 +3501,7 @@ HousingBenchmarkResult run_housing_benchmark(
         result.migration_realized += migration_metrics.realized_population;
         result.housing_blocked += migration_metrics.housing_blocked_population;
         result.maximum_pressure = std::max(result.maximum_pressure, housing_metrics.maximum_development_pressure);
+        for (const auto& state : housing.chunks()) result.maximum_blocked_pressure = std::max(result.maximum_blocked_pressure, state.blocked_development_pressure);
         result.stable = result.stable && economy_metrics.stable && migration_metrics.population_conserved &&
             economy.validate_invariants() && housing.validate_invariants() && world.validate_invariants();
     }
@@ -3463,6 +3509,20 @@ HousingBenchmarkResult run_housing_benchmark(
         result.capacity += state.residential_capacity;
         result.occupied_units += state.occupied_units;
         result.vacant_units += state.vacant_units;
+        result.under_construction += state.housing_under_construction;
+        result.construction_started += state.construction_started_units;
+        result.construction_completed += state.construction_completed_units;
+        result.mean_price += state.housing_price_index;
+        result.mean_rent += state.rent_index;
+        result.mean_affordability += state.affordability;
+        result.mean_demand_realization += state.demand_realization;
+    }
+    if (!housing.chunks().empty()) {
+        const double count = static_cast<double>(housing.chunks().size());
+        result.mean_price /= count;
+        result.mean_rent /= count;
+        result.mean_affordability /= count;
+        result.mean_demand_realization /= count;
     }
     result.final_population = world.total_population();
     result.economy_ms_per_tick = economy_ms / static_cast<double>(ticks);
@@ -3514,15 +3574,19 @@ void print_infrastructure_feedback_result(const InfrastructureFeedbackBenchmarkR
 void print_housing_result(const HousingBenchmarkResult& result, bool json) {
     if (json) {
         std::cout << std::format(
-            "{{\"workload\":\"housing\",\"population\":{},\"chunks\":{},\"ticks\":{},\"population_final\":{{\"initial\":{},\"final\":{}}},\"housing\":{{\"capacity\":{},\"occupied_units\":{},\"vacant_units\":{},\"capacity_growth\":{},\"maximum_pressure\":{:.6f}}},\"migration\":{{\"desired\":{},\"realized\":{},\"housing_blocked\":{}}},\"timing_ms_per_tick\":{{\"economy\":{:.6f},\"housing\":{:.6f},\"migration\":{:.6f}}},\"stable\":{},\"state_hash\":\"{:016x}\"}}\n",
+            "{{\"workload\":\"housing\",\"population\":{},\"chunks\":{},\"ticks\":{},\"population_final\":{{\"initial\":{},\"final\":{}}},\"housing\":{{\"capacity\":{},\"occupied_units\":{},\"vacant_units\":{},\"capacity_growth\":{},\"under_construction\":{},\"construction_started\":{},\"construction_completed\":{},\"maximum_pressure\":{:.6f},\"maximum_blocked_pressure\":{:.6f},\"mean_price\":{:.6f},\"mean_rent\":{:.6f},\"mean_affordability\":{:.6f},\"mean_demand_realization\":{:.6f}}},\"migration\":{{\"desired\":{},\"realized\":{},\"housing_blocked\":{}}},\"timing_ms_per_tick\":{{\"economy\":{:.6f},\"housing\":{:.6f},\"migration\":{:.6f}}},\"stable\":{},\"state_hash\":\"{:016x}\"}}\n",
             result.population, result.chunks, result.ticks, result.initial_population, result.final_population,
-            result.capacity, result.occupied_units, result.vacant_units, result.capacity_growth, result.maximum_pressure,
+            result.capacity, result.occupied_units, result.vacant_units, result.capacity_growth, result.under_construction, result.construction_started,
+            result.construction_completed, result.maximum_pressure, result.maximum_blocked_pressure,
+            result.mean_price, result.mean_rent, result.mean_affordability, result.mean_demand_realization,
             result.migration_desired, result.migration_realized, result.housing_blocked,
             result.economy_ms_per_tick, result.housing_ms_per_tick, result.migration_ms_per_tick,
             result.stable, result.state_hash);
     } else {
         std::cout << "workload: housing\npopulation/chunks/ticks: " << result.population << '/' << result.chunks << '/' << result.ticks
             << "\ncapacity/occupied/vacant/growth: " << result.capacity << '/' << result.occupied_units << '/' << result.vacant_units << '/' << result.capacity_growth
+            << "\nunder-construction/started/completed: " << result.under_construction << '/' << result.construction_started << '/' << result.construction_completed
+            << "\nmean price/rent/affordability/demand-realization: " << result.mean_price << '/' << result.mean_rent << '/' << result.mean_affordability << '/' << result.mean_demand_realization
             << "\nmigration desired/realized/housing-blocked: " << result.migration_desired << '/' << result.migration_realized << '/' << result.housing_blocked
             << "\neconomy/housing/migration ms per tick: " << result.economy_ms_per_tick << '/' << result.housing_ms_per_tick << '/' << result.migration_ms_per_tick
             << "\nstable: " << result.stable << " state hash: " << std::format("{:016x}", result.state_hash) << '\n';
@@ -4453,7 +4517,9 @@ int main(int argc, char** argv) {
             print_building_projection_result(run_building_projection_benchmark(building_population, fidelity_chunks, ticks, seed), json);
         } else if (workload == "housing") {
             const auto housing_population = population_override ? population : count;
-            print_housing_result(run_housing_benchmark(housing_population, fidelity_chunks, ticks, seed), json);
+            const auto housing_shock_multiplier = demand_shock || supply_shock ? shock_multiplier : 1.0;
+            print_housing_result(run_housing_benchmark(housing_population, fidelity_chunks, ticks, seed,
+                demand_shock, supply_shock, shock_chunk, housing_shock_multiplier, shock_start, shock_end), json);
         } else if (workload == "network_assignment") {
             const auto network_population = population_override ? population : count;
             print_network_assignment_result(run_network_assignment_benchmark(network_population, fidelity_chunks, ticks, seed, threads,

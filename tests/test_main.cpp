@@ -1879,6 +1879,16 @@ void residential_housing_tests() {
     CHECK(housing.chunks()[0].max_developable_capacity >= housing.chunks()[0].residential_capacity);
     CHECK(!housing.set_residential_capacity(99, 1));
 
+    std::vector<land_use::HousingMarketInput> market_inputs(world.chunks().size());
+    market_inputs[0] = {1.0, 1.0, 1.0};
+    housing.set_market_inputs(market_inputs);
+    economy.chunks()[0].household_income = 0.0;
+    (void)housing.update(1, economy, {});
+    CHECK(housing.chunks()[0].housing_price_index >= 0.25 && housing.chunks()[0].housing_price_index <= 4.0);
+    CHECK(housing.chunks()[0].rent_index >= 0.25 && housing.chunks()[0].rent_index <= 4.0);
+    CHECK(housing.chunks()[0].affordability < 1.0);
+    CHECK(housing.chunks()[0].demand_realization >= housing.config().demand_realization_floor);
+
     MigrationAttractivenessConfig migration_config{};
     migration_config.enabled = true;
     migration_config.update_period = 1;
@@ -1912,6 +1922,35 @@ void residential_housing_tests() {
     CHECK(housing.chunks()[3].residential_capacity >= capacity_before_development);
     CHECK(housing.chunks()[3].residential_capacity <= housing.chunks()[3].max_developable_capacity);
     CHECK(housing.validate_invariants());
+
+    world::ChunkWorld construction_world({0, 1, 0xC057U});
+    economy::AggregateEconomy construction_economy(construction_world);
+    construction_economy.tick(0, economy::EconomyMode::AllHotReference);
+    ResidentialHousingConfig construction_config = housing_config;
+    construction_config.construction_duration_ticks = 4;
+    construction_config.development_threshold = 0.0;
+    construction_config.development_rate = 1.0;
+    construction_config.maximum_construction_units_per_update = 16;
+    ResidentialHousingSystem construction_housing(construction_world, construction_config);
+    CHECK(construction_housing.set_residential_capacity(0, 0));
+    const std::array<std::uint64_t, 1> construction_demand{1000};
+    const std::array<double, 1> blocked_permission{0.0};
+    (void)construction_housing.update(0, construction_economy, {}, construction_demand, {}, blocked_permission);
+    CHECK(construction_housing.chunks()[0].potential_development_pressure > 0.0);
+    CHECK(construction_housing.chunks()[0].realized_development_pressure == 0.0);
+    CHECK(construction_housing.chunks()[0].blocked_development_pressure > 0.0);
+    const std::array<double, 1> open_permission{1.0};
+    (void)construction_housing.update(1, construction_economy, {}, construction_demand, {}, open_permission);
+    CHECK(construction_housing.chunks()[0].housing_under_construction > 0);
+    CHECK(construction_housing.chunks()[0].residential_capacity == 0);
+    (void)construction_housing.update(2, construction_economy, {}, construction_demand, {}, open_permission);
+    CHECK(construction_housing.chunks()[0].residential_capacity == 0);
+    (void)construction_housing.update(4, construction_economy, {}, construction_demand, {}, open_permission);
+    CHECK(construction_housing.chunks()[0].residential_capacity == 0);
+    (void)construction_housing.update(5, construction_economy, {}, construction_demand, {}, open_permission);
+    CHECK(construction_housing.chunks()[0].residential_capacity > 0);
+    CHECK(construction_housing.chunks()[0].construction_completed_units > 0);
+    CHECK(construction_housing.validate_invariants());
 
     const auto capacity_after_development = housing.chunks()[3].residential_capacity;
     CHECK(world.set_chunk_population(world.chunks()[3].coord(), world.chunks()[3].aggregate().population / 2));

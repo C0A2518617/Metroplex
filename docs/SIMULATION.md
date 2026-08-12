@@ -96,16 +96,20 @@ rate cap, delayed smoothing, and world-owned conservation contract are
 described in [MIGRATION.md](MIGRATION.md). External migration is disabled; an
 internal flow batch must leave `ChunkWorld::total_population()` unchanged.
 
-The land-value market follows economy and housing updates, then feeds
-generalized land-use development and density with bounded modifiers. Its
-smoothed per-use values are authoritative continuation state; heatmaps and
-building projections remain derived.
+The housing market follows the aggregate economy and reads previous-tick
+land-value/accessibility/civic snapshots. It updates vacancy, price/rent,
+affordability, demand realization, and delayed construction. The land-value
+market then consumes housing demand and pressure, and feeds generalized
+land-use development and density with bounded per-use modifiers. Smoothed
+housing and land-value state, including construction scheduler phase, are
+authoritative continuation state; heatmaps and building projections remain
+derived.
 
 The staged feedback order is therefore:
 
 ```text
-Population -> Economy -> Utilities -> Civic service
-           -> Human Capital / Health stock -> next Economy tick
+Population -> Economy -> Housing market -> Land value -> Land use
+           -> Civic service -> Human Capital / Health stock -> next Economy tick
 ```
 
 Outcome stocks are deliberately not updated recursively inside the same

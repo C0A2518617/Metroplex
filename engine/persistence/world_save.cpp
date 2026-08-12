@@ -159,26 +159,40 @@ bool read_economy(Reader& r, economy::AggregateEconomyPersistentState& s) {
 
 void write_housing_config(Writer& w, const land_use::ResidentialHousingConfig& c) {
     w.boolean(c.enabled); w.u32(c.update_period); w.f64(c.initial_capacity_per_household); w.u64(c.base_capacity_per_chunk); w.f64(c.maximum_capacity_per_household);
-    w.f64(c.density_capacity_multiplier_low); w.f64(c.density_capacity_multiplier_medium); w.f64(c.density_capacity_multiplier_high); w.f64(c.residents_per_unit); w.f64(c.development_pressure_smoothing); w.f64(c.development_threshold); w.f64(c.development_rate); w.u64(c.maximum_development_units_per_update); w.boolean(c.allow_overcrowding);
+    w.f64(c.density_capacity_multiplier_low); w.f64(c.density_capacity_multiplier_medium); w.f64(c.density_capacity_multiplier_high); w.f64(c.residents_per_unit); w.f64(c.development_pressure_smoothing); w.f64(c.development_threshold); w.f64(c.development_rate); w.u64(c.maximum_development_units_per_update);
+    w.u32(c.construction_duration_ticks); w.u64(c.maximum_construction_units_per_update); w.f64(c.initial_price_index); w.f64(c.initial_rent_index); w.f64(c.price_smoothing); w.f64(c.rent_smoothing);
+    w.f64(c.price_demand_sensitivity); w.f64(c.price_land_value_sensitivity); w.f64(c.price_accessibility_sensitivity); w.f64(c.affordability_income_reference); w.f64(c.demand_realization_floor); w.f64(c.demand_realization_rate); w.boolean(c.allow_overcrowding);
 }
 bool read_housing_config(Reader& r, land_use::ResidentialHousingConfig& c) {
-    return r.boolean(c.enabled) && r.u32(c.update_period) && r.f64(c.initial_capacity_per_household) && r.u64(c.base_capacity_per_chunk) && r.f64(c.maximum_capacity_per_household) && r.f64(c.density_capacity_multiplier_low) && r.f64(c.density_capacity_multiplier_medium) && r.f64(c.density_capacity_multiplier_high) && r.f64(c.residents_per_unit) && r.f64(c.development_pressure_smoothing) && r.f64(c.development_threshold) && r.f64(c.development_rate) && r.u64(c.maximum_development_units_per_update) && r.boolean(c.allow_overcrowding);
+    return r.boolean(c.enabled) && r.u32(c.update_period) && r.f64(c.initial_capacity_per_household) && r.u64(c.base_capacity_per_chunk) && r.f64(c.maximum_capacity_per_household) && r.f64(c.density_capacity_multiplier_low) && r.f64(c.density_capacity_multiplier_medium) && r.f64(c.density_capacity_multiplier_high) && r.f64(c.residents_per_unit) && r.f64(c.development_pressure_smoothing) && r.f64(c.development_threshold) && r.f64(c.development_rate) && r.u64(c.maximum_development_units_per_update) && r.u32(c.construction_duration_ticks) && r.u64(c.maximum_construction_units_per_update) && r.f64(c.initial_price_index) && r.f64(c.initial_rent_index) && r.f64(c.price_smoothing) && r.f64(c.rent_smoothing) && r.f64(c.price_demand_sensitivity) && r.f64(c.price_land_value_sensitivity) && r.f64(c.price_accessibility_sensitivity) && r.f64(c.affordability_income_reference) && r.f64(c.demand_realization_floor) && r.f64(c.demand_realization_rate) && r.boolean(c.allow_overcrowding);
 }
 void write_housing(Writer& w, const land_use::ResidentialHousingPersistentState& s) {
     write_housing_config(w, s.config); write_count(w, s.states);
-    for (const auto& c : s.states) { w.u64(c.residential_capacity); w.u64(c.occupied_units); w.u64(c.vacant_units); w.u64(c.max_developable_capacity); w.f64(c.residential_demand); w.f64(c.development_pressure); w.f64(c.developed_fraction); w.f64(c.suitability); w.u8(static_cast<std::uint8_t>(c.density_class)); w.u64(c.development_update_count); }
+    for (const auto& c : s.states) { w.u64(c.residential_capacity); w.u64(c.occupied_units); w.u64(c.vacant_units); w.u64(c.max_developable_capacity); w.f64(c.residential_demand); w.f64(c.potential_housing_demand); w.f64(c.demand_realization); w.f64(c.housing_price_index); w.f64(c.rent_index); w.f64(c.affordability); w.f64(c.potential_development_pressure); w.f64(c.realized_development_pressure); w.f64(c.blocked_development_pressure); w.f64(c.development_pressure); w.u64(c.housing_under_construction); w.u64(c.construction_started_units); w.u64(c.construction_completed_units); w.f64(c.developed_fraction); w.f64(c.suitability); w.u8(static_cast<std::uint8_t>(c.density_class)); w.u64(c.development_update_count); }
     write_count(w, s.suitability_inputs); for (const auto& v : s.suitability_inputs) { w.f64(v.terrain_suitability); w.f64(v.road_access); w.f64(v.utility_service); }
     write_count(w, s.receiving_capacity_people); for (const auto v : s.receiving_capacity_people) w.u64(v);
     write_count(w, s.last_desired_inbound); for (const auto v : s.last_desired_inbound) w.u64(v);
     write_count(w, s.last_housing_blocked_inbound); for (const auto v : s.last_housing_blocked_inbound) w.u64(v);
+    write_count(w, s.market_inputs); for (const auto& input : s.market_inputs) { w.f64(input.residential_land_value); w.f64(input.accessibility); w.f64(input.civic_outcome); }
+    write_count(w, s.construction_batches); for (const auto& batches : s.construction_batches) { write_count(w, batches); for (const auto& batch : batches) { w.u64(batch.units); w.u64(batch.completion_tick); } }
+    w.u64(s.last_update_tick); w.boolean(s.has_update_tick);
 }
 bool read_housing(Reader& r, land_use::ResidentialHousingPersistentState& s) {
-    if (!read_housing_config(r, s.config) || !read_vector(r, s.states, 10'000'000ULL, [&r](Reader&, land_use::HousingChunkState& c) { std::uint8_t density{}; return r.u64(c.residential_capacity) && r.u64(c.occupied_units) && r.u64(c.vacant_units) && r.u64(c.max_developable_capacity) && r.f64(c.residential_demand) && r.f64(c.development_pressure) && r.f64(c.developed_fraction) && r.f64(c.suitability) && r.u8(density) && density <= static_cast<std::uint8_t>(land_use::DensityClass::High) && (c.density_class = static_cast<land_use::DensityClass>(density), true) && r.u64(c.development_update_count); })) return false;
+    if (!read_housing_config(r, s.config) || !read_vector(r, s.states, 10'000'000ULL, [&r](Reader&, land_use::HousingChunkState& c) { std::uint8_t density{}; return r.u64(c.residential_capacity) && r.u64(c.occupied_units) && r.u64(c.vacant_units) && r.u64(c.max_developable_capacity) && r.f64(c.residential_demand) && r.f64(c.potential_housing_demand) && r.f64(c.demand_realization) && r.f64(c.housing_price_index) && r.f64(c.rent_index) && r.f64(c.affordability) && r.f64(c.potential_development_pressure) && r.f64(c.realized_development_pressure) && r.f64(c.blocked_development_pressure) && r.f64(c.development_pressure) && r.u64(c.housing_under_construction) && r.u64(c.construction_started_units) && r.u64(c.construction_completed_units) && r.f64(c.developed_fraction) && r.f64(c.suitability) && r.u8(density) && density <= static_cast<std::uint8_t>(land_use::DensityClass::High) && (c.density_class = static_cast<land_use::DensityClass>(density), true) && r.u64(c.development_update_count); })) return false;
     if (!read_vector(r, s.suitability_inputs, 10'000'000ULL, [&r](Reader&, land_use::HousingSuitabilityInput& v) { return r.f64(v.terrain_suitability) && r.f64(v.road_access) && r.f64(v.utility_service); }) ||
         !read_vector(r, s.receiving_capacity_people, 10'000'000ULL, [](Reader& r, std::uint64_t& v) { return r.u64(v); }) ||
         !read_vector(r, s.last_desired_inbound, 10'000'000ULL, [](Reader& r, std::uint64_t& v) { return r.u64(v); }) ||
-        !read_vector(r, s.last_housing_blocked_inbound, 10'000'000ULL, [](Reader& r, std::uint64_t& v) { return r.u64(v); })) return false;
-    return true;
+        !read_vector(r, s.last_housing_blocked_inbound, 10'000'000ULL, [](Reader& r, std::uint64_t& v) { return r.u64(v); }) ||
+        !read_vector(r, s.market_inputs, 10'000'000ULL, [&r](Reader&, land_use::HousingMarketInput& input) { return r.f64(input.residential_land_value) && r.f64(input.accessibility) && r.f64(input.civic_outcome); })) return false;
+    std::uint64_t batch_count = 0;
+    if (!r.u64(batch_count) || batch_count > 10'000'000ULL) return false;
+    s.construction_batches.resize(static_cast<std::size_t>(batch_count));
+    for (auto& batches : s.construction_batches) {
+        if (!r.u64(batch_count) || batch_count > 1'000'000ULL) return false;
+        batches.resize(static_cast<std::size_t>(batch_count));
+        for (auto& batch : batches) if (!r.u64(batch.units) || !r.u64(batch.completion_tick)) return false;
+    }
+    return r.u64(s.last_update_tick) && r.boolean(s.has_update_tick);
 }
 
 void write_land_use_config(Writer& w, const land_use::GeneralizedLandUseConfig& c) {
@@ -594,6 +608,63 @@ bool decode_sections(const std::vector<std::uint8_t>& bytes, WorldSaveState& sta
         if (!ok || reader.remaining() != 0U) { error(error_out, SaveErrorCode::InvalidRecord, "invalid save section payload"); return false; }
     }
     if (!(world_seen && economy_seen && terrain_seen && roads_seen && zoning_seen && land_use_seen && migration_seen && water_seen && sewage_seen && power_seen && land_value_seen && civic_seen && outcomes_seen)) { error(error_out, SaveErrorCode::MissingSection, "mandatory save section is missing"); return false; }
+    const auto& housing = state.housing;
+    const auto chunk_count = state.world.chunks.size();
+    const auto& hc = housing.config;
+    if (hc.update_period == 0U || !std::isfinite(hc.initial_capacity_per_household) || hc.initial_capacity_per_household < 0.0 ||
+        hc.base_capacity_per_chunk == 0U || !std::isfinite(hc.maximum_capacity_per_household) || hc.maximum_capacity_per_household < 1.0 ||
+        !std::isfinite(hc.density_capacity_multiplier_low) || hc.density_capacity_multiplier_low < 0.1 ||
+        !std::isfinite(hc.density_capacity_multiplier_medium) || hc.density_capacity_multiplier_medium < 0.1 ||
+        !std::isfinite(hc.density_capacity_multiplier_high) || hc.density_capacity_multiplier_high < 0.1 ||
+        !std::isfinite(hc.residents_per_unit) || hc.residents_per_unit < 1.0 ||
+        !std::isfinite(hc.development_pressure_smoothing) || hc.development_pressure_smoothing < 0.0 || hc.development_pressure_smoothing > 1.0 ||
+        !std::isfinite(hc.development_threshold) || hc.development_threshold < 0.0 || hc.development_threshold > 1.0 ||
+        !std::isfinite(hc.development_rate) || hc.development_rate < 0.0 || hc.development_rate > 1.0 ||
+        hc.maximum_development_units_per_update == 0U || hc.construction_duration_ticks == 0U ||
+        hc.maximum_construction_units_per_update == 0U || !std::isfinite(hc.initial_price_index) || hc.initial_price_index < 0.25 || hc.initial_price_index > 4.0 ||
+        !std::isfinite(hc.initial_rent_index) || hc.initial_rent_index < 0.25 || hc.initial_rent_index > 4.0 ||
+        !std::isfinite(hc.price_smoothing) || hc.price_smoothing < 0.0 || hc.price_smoothing > 1.0 ||
+        !std::isfinite(hc.rent_smoothing) || hc.rent_smoothing < 0.0 || hc.rent_smoothing > 1.0 ||
+        !std::isfinite(hc.price_demand_sensitivity) || hc.price_demand_sensitivity < 0.0 || hc.price_demand_sensitivity > 1.0 ||
+        !std::isfinite(hc.price_land_value_sensitivity) || hc.price_land_value_sensitivity < 0.0 || hc.price_land_value_sensitivity > 1.0 ||
+        !std::isfinite(hc.price_accessibility_sensitivity) || hc.price_accessibility_sensitivity < 0.0 || hc.price_accessibility_sensitivity > 1.0 ||
+        !std::isfinite(hc.affordability_income_reference) || hc.affordability_income_reference < 0.01 ||
+        !std::isfinite(hc.demand_realization_floor) || hc.demand_realization_floor < 0.0 || hc.demand_realization_floor > 1.0 ||
+        !std::isfinite(hc.demand_realization_rate) || hc.demand_realization_rate < 0.0 || hc.demand_realization_rate > 1.0) {
+        error(error_out, SaveErrorCode::InvalidRecord, "housing configuration out of bounds"); return false;
+    }
+    if (housing.states.size() != chunk_count || housing.suitability_inputs.size() != chunk_count ||
+        housing.receiving_capacity_people.size() != chunk_count || housing.last_desired_inbound.size() != chunk_count ||
+        housing.last_housing_blocked_inbound.size() != chunk_count || housing.market_inputs.size() != chunk_count ||
+        housing.construction_batches.size() != chunk_count) {
+        error(error_out, SaveErrorCode::InvalidRecord, "housing chunk count mismatch"); return false;
+    }
+    const auto finite01 = [](double value) { return std::isfinite(value) && value >= 0.0 && value <= 1.0; };
+    for (std::size_t i = 0; i < chunk_count; ++i) {
+        const auto& chunk = housing.states[i];
+        if (chunk.occupied_units > chunk.residential_capacity || chunk.vacant_units != chunk.residential_capacity - chunk.occupied_units ||
+            chunk.residential_capacity > chunk.max_developable_capacity || !std::isfinite(chunk.residential_demand) || chunk.residential_demand < 0.0 ||
+            !std::isfinite(chunk.potential_housing_demand) || chunk.potential_housing_demand < 0.0 || !finite01(chunk.demand_realization) ||
+            !std::isfinite(chunk.housing_price_index) || chunk.housing_price_index < 0.25 || chunk.housing_price_index > 4.0 ||
+            !std::isfinite(chunk.rent_index) || chunk.rent_index < 0.25 || chunk.rent_index > 4.0 || !finite01(chunk.affordability) ||
+            !finite01(chunk.potential_development_pressure) || !finite01(chunk.realized_development_pressure) ||
+            !finite01(chunk.blocked_development_pressure) || !finite01(chunk.development_pressure)) {
+            error(error_out, SaveErrorCode::InvalidRecord, "housing state out of bounds"); return false;
+        }
+        std::uint64_t pending = 0;
+        for (const auto& batch : housing.construction_batches[i]) {
+            if (batch.units == 0 || (housing.has_update_tick && batch.completion_tick < housing.last_update_tick) ||
+                pending > std::numeric_limits<std::uint64_t>::max() - batch.units) {
+                error(error_out, SaveErrorCode::InvalidRecord, "housing construction batch is invalid"); return false;
+            }
+            pending += batch.units;
+        }
+        if (pending != chunk.housing_under_construction) { error(error_out, SaveErrorCode::InvalidRecord, "housing construction total mismatch"); return false; }
+        const auto& input = housing.market_inputs[i];
+        if (!finite01(input.residential_land_value) || !finite01(input.accessibility) || !finite01(input.civic_outcome)) {
+            error(error_out, SaveErrorCode::InvalidRecord, "housing market input out of bounds"); return false;
+        }
+    }
     for (const auto& facility : state.civic.facilities) {
         const auto found = std::find_if(state.world.chunks.begin(), state.world.chunks.end(), [&](const auto& chunk) { return chunk.coord == facility.chunk; });
         if (found == state.world.chunks.end()) { error(error_out, SaveErrorCode::InvalidReference, "civic facility references unknown chunk"); return false; }

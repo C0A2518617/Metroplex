@@ -36,7 +36,8 @@ ResidentialHousingSystem::ResidentialHousingSystem(
     ResidentialHousingConfig config)
     : world_(world), config_(config), states_(world.chunks().size()),
       suitability_inputs_(world.chunks().size()), receiving_capacity_people_(world.chunks().size()),
-      last_desired_inbound_(world.chunks().size()), last_housing_blocked_inbound_(world.chunks().size()) {
+      last_desired_inbound_(world.chunks().size()), last_housing_blocked_inbound_(world.chunks().size()),
+      market_inputs_(world.chunks().size()), construction_batches_(world.chunks().size()) {
     config_.update_period = std::max<std::uint32_t>(1U, config_.update_period);
     config_.initial_capacity_per_household = std::max(0.0, std::isfinite(config_.initial_capacity_per_household) ? config_.initial_capacity_per_household : 1.15);
     config_.base_capacity_per_chunk = std::max<std::uint64_t>(1ULL, config_.base_capacity_per_chunk);
@@ -48,6 +49,18 @@ ResidentialHousingSystem::ResidentialHousingSystem(
     config_.development_pressure_smoothing = clamp01(config_.development_pressure_smoothing, 0.20);
     config_.development_threshold = clamp01(config_.development_threshold, 0.60);
     config_.development_rate = clamp01(config_.development_rate, 0.04);
+    config_.construction_duration_ticks = std::max<std::uint32_t>(1U, config_.construction_duration_ticks);
+    config_.maximum_construction_units_per_update = std::max<std::uint64_t>(1ULL, config_.maximum_construction_units_per_update);
+    config_.initial_price_index = std::clamp(std::isfinite(config_.initial_price_index) ? config_.initial_price_index : 1.0, 0.25, 4.0);
+    config_.initial_rent_index = std::clamp(std::isfinite(config_.initial_rent_index) ? config_.initial_rent_index : 1.0, 0.25, 4.0);
+    config_.price_smoothing = clamp01(config_.price_smoothing, 0.12);
+    config_.rent_smoothing = clamp01(config_.rent_smoothing, 0.10);
+    config_.price_demand_sensitivity = clamp01(config_.price_demand_sensitivity, 0.55);
+    config_.price_land_value_sensitivity = clamp01(config_.price_land_value_sensitivity, 0.35);
+    config_.price_accessibility_sensitivity = clamp01(config_.price_accessibility_sensitivity, 0.20);
+    config_.affordability_income_reference = std::max(0.01, std::isfinite(config_.affordability_income_reference) ? config_.affordability_income_reference : 1.0);
+    config_.demand_realization_floor = clamp01(config_.demand_realization_floor, 0.25);
+    config_.demand_realization_rate = clamp01(config_.demand_realization_rate, 0.20);
 
     for (std::size_t index = 0; index < states_.size(); ++index) {
         auto& state = states_[index];
@@ -58,6 +71,10 @@ ResidentialHousingSystem::ResidentialHousingSystem(
         state.residential_capacity = std::min(
             state.max_developable_capacity,
             std::max(config_.base_capacity_per_chunk, ceil_to_u64(static_cast<double>(households) * config_.initial_capacity_per_household)));
+        state.housing_price_index = config_.initial_price_index;
+        state.rent_index = config_.initial_rent_index;
+        state.affordability = 1.0;
+        state.demand_realization = 1.0;
         refresh_chunk(index);
     }
     refresh_receiving_capacity();
@@ -85,7 +102,7 @@ std::uint64_t ResidentialHousingSystem::calculate_max_capacity(
 void ResidentialHousingSystem::refresh_chunk(std::size_t chunk_index) noexcept {
     auto& state = states_[chunk_index];
     state.occupied_units = world_.chunks()[chunk_index].aggregate().households;
-    if (!config_.allow_overcrowding && state.residential_capacity < state.occupied_units) {
+    if (state.residential_capacity < state.occupied_units) {
         state.residential_capacity = state.occupied_units;
     }
     state.vacant_units = state.residential_capacity > state.occupied_units ?
@@ -119,11 +136,20 @@ void ResidentialHousingSystem::set_suitability_inputs(std::span<const HousingSui
     refresh_receiving_capacity();
 }
 
+void ResidentialHousingSystem::set_market_inputs(std::span<const HousingMarketInput> inputs) {
+    if (inputs.size() != market_inputs_.size()) return;
+    for (std::size_t index = 0; index < inputs.size(); ++index) {
+        market_inputs_[index].residential_land_value = clamp01(inputs[index].residential_land_value, 0.5);
+        market_inputs_[index].accessibility = clamp01(inputs[index].accessibility, 0.5);
+        market_inputs_[index].civic_outcome = clamp01(inputs[index].civic_outcome, 0.5);
+    }
+}
+
 bool ResidentialHousingSystem::set_residential_capacity(std::size_t chunk_index, std::uint64_t capacity) {
     if (chunk_index >= states_.size()) return false;
     auto& state = states_[chunk_index];
     state.residential_capacity = std::min(capacity, state.max_developable_capacity);
-    if (!config_.allow_overcrowding) state.residential_capacity = std::max(state.residential_capacity, state.occupied_units);
+    state.residential_capacity = std::max(state.residential_capacity, state.occupied_units);
     refresh_chunk(chunk_index);
     refresh_receiving_capacity();
     return true;
@@ -167,6 +193,31 @@ HousingTickMetrics ResidentialHousingSystem::update(
     }
     const auto have_desired = desired_inbound.size() == states_.size();
     const auto have_blocked = housing_blocked_inbound.size() == states_.size();
+    const auto permission_for = [&](std::size_t index) {
+        return development_permissions.empty() ? 1.0 : std::clamp(
+            std::isfinite(development_permissions[index]) ? development_permissions[index] : 0.0, 0.0, 1.0);
+    };
+    for (std::size_t index = 0; index < states_.size(); ++index) {
+        auto& batches = construction_batches_[index];
+        std::uint64_t completed = 0;
+        for (auto batch = batches.begin(); batch != batches.end();) {
+            if (batch->completion_tick > tick) { ++batch; continue; }
+            if (batch->units > std::numeric_limits<std::uint64_t>::max() - states_[index].residential_capacity) {
+                batch->units = std::numeric_limits<std::uint64_t>::max() - states_[index].residential_capacity;
+            }
+            const auto required_capacity = states_[index].residential_capacity + batch->units;
+            states_[index].max_developable_capacity = std::max(states_[index].max_developable_capacity, required_capacity);
+            const auto growth = batch->units;
+            states_[index].residential_capacity += growth;
+            completed += growth;
+            batch = batches.erase(batch);
+        }
+        metrics.capacity_growth += completed;
+        states_[index].construction_completed_units += completed;
+        states_[index].housing_under_construction = 0;
+        for (const auto& batch : batches) states_[index].housing_under_construction += batch.units;
+    }
+    const auto due = config_.enabled && config_.update_period > 0U && tick % config_.update_period == 0U;
     for (std::size_t index = 0; index < states_.size(); ++index) {
         auto& state = states_[index];
         const auto& input = suitability_inputs_[index];
@@ -182,34 +233,62 @@ HousingTickMetrics ResidentialHousingSystem::update(
         last_desired_inbound_[index] = desired;
         last_housing_blocked_inbound_[index] = blocked;
         const auto demand_units = static_cast<double>(households) + static_cast<double>(desired) / config_.residents_per_unit;
-        state.residential_demand = std::max(0.0, demand_units);
+        state.potential_housing_demand = std::max(0.0, demand_units);
+        const auto& market = market_inputs_[index];
+        const auto economy_income = index < economy.chunks().size() ? economy.chunks()[index].household_income : 0.0;
+        const auto income_per_household = households > 0U ? economy_income / static_cast<double>(households) : 1.0;
+        const auto vacancy_before = state.residential_capacity > 0U ?
+            static_cast<double>(state.vacant_units) / static_cast<double>(state.residential_capacity) : 0.0;
+        const auto demand_gap = state.max_developable_capacity > 0U ?
+            std::clamp((state.potential_housing_demand - static_cast<double>(state.residential_capacity)) /
+                static_cast<double>(state.max_developable_capacity), 0.0, 1.0) : 0.0;
+        const auto price_target = std::clamp(0.65 + config_.price_land_value_sensitivity * market.residential_land_value +
+            config_.price_accessibility_sensitivity * market.accessibility + config_.price_demand_sensitivity * demand_gap -
+            0.25 * vacancy_before + 0.10 * market.civic_outcome, 0.25, 4.0);
+        state.housing_price_index += (price_target - state.housing_price_index) * config_.price_smoothing;
+        const auto rent_target = std::clamp(0.45 + 0.70 * state.housing_price_index + 0.10 * market.civic_outcome, 0.25, 4.0);
+        state.rent_index += (rent_target - state.rent_index) * config_.rent_smoothing;
+        state.affordability = std::clamp(income_per_household /
+            std::max(0.01, state.rent_index * config_.affordability_income_reference), 0.0, 1.0);
+        const auto demand_realization_target = std::clamp(config_.demand_realization_floor +
+            (1.0 - config_.demand_realization_floor) * state.affordability, 0.0, 1.0);
+        state.demand_realization += (demand_realization_target - state.demand_realization) * config_.demand_realization_rate;
+        state.residential_demand = state.potential_housing_demand * state.demand_realization;
         refresh_chunk(index);
 
         const auto capacity = static_cast<double>(state.residential_capacity);
         const auto max_capacity = static_cast<double>(std::max<std::uint64_t>(1ULL, state.max_developable_capacity));
         const auto occupancy_ratio = capacity > 0.0 ? std::clamp(static_cast<double>(state.occupied_units) / capacity, 0.0, 1.0) :
             state.residential_demand > 0.0 ? 1.0 : 0.0;
-        const auto demand_gap = std::clamp((state.residential_demand - capacity) / max_capacity, 0.0, 1.0);
+        const auto realized_gap = std::clamp((state.residential_demand - capacity) / max_capacity, 0.0, 1.0);
+        const auto potential_gap = std::clamp((state.potential_housing_demand - capacity) / max_capacity, 0.0, 1.0);
         const auto blocked_signal = std::clamp(static_cast<double>(blocked) /
             static_cast<double>(std::max<std::uint64_t>(1ULL, world_.chunks()[index].aggregate().population)), 0.0, 1.0);
         const auto attractiveness_signal = attractiveness.empty() ? 0.5 : clamp01(attractiveness[index].smoothed_attractiveness, 0.5);
-        const auto raw_pressure = std::clamp(0.30 * occupancy_ratio + 0.30 * demand_gap +
-            0.25 * blocked_signal + 0.15 * attractiveness_signal, 0.0, 1.0);
-        state.development_pressure += (raw_pressure - state.development_pressure) * config_.development_pressure_smoothing;
-        metrics.maximum_development_pressure = std::max(metrics.maximum_development_pressure, state.development_pressure);
+        const auto raw_pressure = std::clamp(0.30 * occupancy_ratio + 0.30 * potential_gap +
+            0.15 * realized_gap + 0.15 * blocked_signal + 0.10 * attractiveness_signal, 0.0, 1.0);
+        state.potential_development_pressure += (raw_pressure - state.potential_development_pressure) * config_.development_pressure_smoothing;
+        const auto permission = permission_for(index);
+        state.realized_development_pressure = state.potential_development_pressure * permission;
+        state.blocked_development_pressure = state.potential_development_pressure * (1.0 - permission);
+        state.development_pressure = state.realized_development_pressure;
+        metrics.maximum_development_pressure = std::max(metrics.maximum_development_pressure, state.potential_development_pressure);
 
-        const auto development_due = config_.enabled && tick % config_.update_period == 0;
-        if (development_due && state.development_pressure > config_.development_threshold &&
-            state.residential_capacity < state.max_developable_capacity) {
-            const auto headroom = state.max_developable_capacity - state.residential_capacity;
+        if (due && state.realized_development_pressure > config_.development_threshold &&
+            state.residential_capacity + state.housing_under_construction < state.max_developable_capacity) {
+            const auto headroom = state.max_developable_capacity - state.residential_capacity - state.housing_under_construction;
             const auto requested = ceil_to_u64(static_cast<double>(state.max_developable_capacity) * config_.development_rate *
-                state.development_pressure * (development_permissions.empty() ? 1.0 :
-                    std::clamp(std::isfinite(development_permissions[index]) ? development_permissions[index] : 0.0, 0.0, 1.0)));
-            const auto growth = std::min(headroom, std::min<std::uint64_t>(
-                config_.maximum_development_units_per_update, std::max<std::uint64_t>(1ULL, requested)));
-            state.residential_capacity += growth;
-            state.development_update_count += growth > 0 ? 1ULL : 0ULL;
-            metrics.capacity_growth += growth;
+                state.realized_development_pressure);
+            const auto starts = std::min(headroom, std::min(config_.maximum_development_units_per_update,
+                std::min(config_.maximum_construction_units_per_update, std::max<std::uint64_t>(1ULL, requested))));
+            if (starts > 0U) {
+                const auto completion_tick = tick > std::numeric_limits<std::uint64_t>::max() - config_.construction_duration_ticks ?
+                    std::numeric_limits<std::uint64_t>::max() : tick + config_.construction_duration_ticks;
+                construction_batches_[index].push_back({starts, completion_tick});
+                state.housing_under_construction += starts;
+                state.construction_started_units += starts;
+                ++state.development_update_count;
+            }
         }
         refresh_chunk(index);
         ++metrics.chunks_processed;
@@ -217,7 +296,9 @@ HousingTickMetrics ResidentialHousingSystem::update(
         metrics.vacant_units += state.vacant_units;
         metrics.housing_blocked_population += blocked;
     }
-    metrics.updated = config_.enabled && tick % config_.update_period == 0;
+    metrics.updated = due;
+    has_update_tick_ = true;
+    last_update_tick_ = tick;
     refresh_receiving_capacity();
     return metrics;
 }
@@ -228,7 +309,8 @@ void ResidentialHousingSystem::sync_after_migration() noexcept {
 }
 
 ResidentialHousingPersistentState ResidentialHousingSystem::capture_persistent_state() const {
-    return {config_, states_, suitability_inputs_, receiving_capacity_people_, last_desired_inbound_, last_housing_blocked_inbound_};
+    return {config_, states_, suitability_inputs_, receiving_capacity_people_, last_desired_inbound_, last_housing_blocked_inbound_,
+        market_inputs_, construction_batches_, last_update_tick_, has_update_tick_};
 }
 
 bool ResidentialHousingSystem::restore_persistent_state(const ResidentialHousingPersistentState& state, std::string* error) {
@@ -238,13 +320,18 @@ bool ResidentialHousingSystem::restore_persistent_state(const ResidentialHousing
     };
     const auto count = world_.chunks().size();
     if (state.states.size() != count || state.suitability_inputs.size() != count || state.receiving_capacity_people.size() != count ||
-        state.last_desired_inbound.size() != count || state.last_housing_blocked_inbound.size() != count) return fail("housing state size mismatch");
+        state.last_desired_inbound.size() != count || state.last_housing_blocked_inbound.size() != count || state.market_inputs.size() != count ||
+        state.construction_batches.size() != count) return fail("housing state size mismatch");
     config_ = state.config;
     states_ = state.states;
     suitability_inputs_ = state.suitability_inputs;
     receiving_capacity_people_ = state.receiving_capacity_people;
     last_desired_inbound_ = state.last_desired_inbound;
     last_housing_blocked_inbound_ = state.last_housing_blocked_inbound;
+    market_inputs_ = state.market_inputs;
+    construction_batches_ = state.construction_batches;
+    last_update_tick_ = state.last_update_tick;
+    has_update_tick_ = state.has_update_tick;
     return validate_invariants() ? true : fail("restored housing invariant failure");
 }
 
@@ -269,24 +356,70 @@ std::uint64_t ResidentialHousingSystem::state_hash() const noexcept {
         hash = mix(hash, state.vacant_units);
         hash = mix(hash, state.max_developable_capacity);
         hash = mix(hash, double_bits(state.residential_demand));
+        hash = mix(hash, double_bits(state.potential_housing_demand));
+        hash = mix(hash, double_bits(state.demand_realization));
+        hash = mix(hash, double_bits(state.housing_price_index));
+        hash = mix(hash, double_bits(state.rent_index));
+        hash = mix(hash, double_bits(state.affordability));
+        hash = mix(hash, double_bits(state.potential_development_pressure));
+        hash = mix(hash, double_bits(state.realized_development_pressure));
+        hash = mix(hash, double_bits(state.blocked_development_pressure));
         hash = mix(hash, double_bits(state.development_pressure));
+        hash = mix(hash, state.housing_under_construction);
+        hash = mix(hash, state.construction_started_units);
+        hash = mix(hash, state.construction_completed_units);
         hash = mix(hash, double_bits(state.developed_fraction));
         hash = mix(hash, double_bits(state.suitability));
         hash = mix(hash, static_cast<std::uint64_t>(state.density_class));
         hash = mix(hash, state.development_update_count);
     }
+    hash = mix(hash, has_update_tick_ ? 1U : 0U);
+    hash = mix(hash, last_update_tick_);
+    for (const auto& input : market_inputs_) {
+        hash = mix(hash, double_bits(input.residential_land_value));
+        hash = mix(hash, double_bits(input.accessibility));
+        hash = mix(hash, double_bits(input.civic_outcome));
+    }
+    for (const auto& batches : construction_batches_) {
+        hash = mix(hash, static_cast<std::uint64_t>(batches.size()));
+        for (const auto& batch : batches) {
+            hash = mix(hash, batch.units);
+            hash = mix(hash, batch.completion_tick);
+        }
+    }
     return hash;
 }
 
 bool ResidentialHousingSystem::validate_invariants() const noexcept {
-    if (states_.size() != world_.chunks().size() || receiving_capacity_people_.size() != states_.size()) return false;
-    for (const auto& state : states_) {
-        if (state.vacant_units != (state.residential_capacity > state.occupied_units ? state.residential_capacity - state.occupied_units : 0) ||
+    if (states_.size() != world_.chunks().size() || receiving_capacity_people_.size() != states_.size() ||
+        suitability_inputs_.size() != states_.size() || market_inputs_.size() != states_.size() || construction_batches_.size() != states_.size()) return false;
+    for (std::size_t index = 0; index < states_.size(); ++index) {
+        const auto& state = states_[index];
+        if (state.occupied_units > state.residential_capacity ||
+            state.vacant_units != state.residential_capacity - state.occupied_units ||
             state.residential_capacity > state.max_developable_capacity ||
             !std::isfinite(state.residential_demand) || state.residential_demand < 0.0 ||
+            !std::isfinite(state.potential_housing_demand) || state.potential_housing_demand < 0.0 ||
+            !std::isfinite(state.demand_realization) || state.demand_realization < 0.0 || state.demand_realization > 1.0 ||
+            !std::isfinite(state.housing_price_index) || state.housing_price_index < 0.25 || state.housing_price_index > 4.0 ||
+            !std::isfinite(state.rent_index) || state.rent_index < 0.25 || state.rent_index > 4.0 ||
+            !std::isfinite(state.affordability) || state.affordability < 0.0 || state.affordability > 1.0 ||
+            !std::isfinite(state.potential_development_pressure) || state.potential_development_pressure < 0.0 || state.potential_development_pressure > 1.0 ||
+            !std::isfinite(state.realized_development_pressure) || state.realized_development_pressure < 0.0 || state.realized_development_pressure > 1.0 ||
+            !std::isfinite(state.blocked_development_pressure) || state.blocked_development_pressure < 0.0 || state.blocked_development_pressure > 1.0 ||
             !std::isfinite(state.development_pressure) || state.development_pressure < 0.0 || state.development_pressure > 1.0 ||
             !std::isfinite(state.developed_fraction) || state.developed_fraction < 0.0 || state.developed_fraction > 1.0 ||
             !std::isfinite(state.suitability) || state.suitability < 0.0 || state.suitability > 1.0) return false;
+        std::uint64_t pending = 0;
+        for (const auto& batch : construction_batches_[index]) {
+            if (batch.units == 0U || (has_update_tick_ && batch.completion_tick < last_update_tick_)) return false;
+            if (std::numeric_limits<std::uint64_t>::max() - pending < batch.units) return false;
+            pending += batch.units;
+        }
+        if (pending != state.housing_under_construction) return false;
+        for (const auto value : {market_inputs_[index].residential_land_value, market_inputs_[index].accessibility, market_inputs_[index].civic_outcome}) {
+            if (!std::isfinite(value) || value < 0.0 || value > 1.0) return false;
+        }
     }
     return true;
 }
