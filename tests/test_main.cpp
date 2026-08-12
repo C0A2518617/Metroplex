@@ -6,6 +6,7 @@
 #include "engine/graphics/residential_buildings.h"
 #include "engine/graphics/generalized_buildings.h"
 #include "engine/graphics/terrain_render.h"
+#include "engine/ui/player_ui.h"
 #include "engine/math/vector2.h"
 #include "engine/simulation/population_lod.h"
 #include "engine/simulation/migration_feedback.h"
@@ -1668,6 +1669,58 @@ void road_visual_snapshot_tests() {
     CHECK(restored_snapshot.state_hash() == snapshot.state_hash());
 }
 
+void player_ui_command_tests() {
+    using namespace metroplex;
+    using namespace ui;
+    PlayerCommandQueue queue;
+    transport::RoadPlacementRequest road_request{};
+    road_request.points = {{0.0, 0.0}, {10.0, 0.0}};
+    road_request.capacity = 128.0;
+    road_request.free_flow_cost = 1.0;
+    const auto first = queue.enqueue(BuildRoadCommand{road_request});
+    const auto second = queue.enqueue(SetTaxRateCommand{finance::RevenueCategory::ResidentialProperty, 0.12});
+    CHECK(first == 1U);
+    CHECK(second == 2U);
+    const auto commands = queue.drain();
+    CHECK(queue.size() == 0U);
+    CHECK(commands.size() == 2U);
+    CHECK(commands[0].sequence < commands[1].sequence);
+    CHECK(validate_command(commands[0]).success());
+    CHECK(validate_command(commands[1]).success());
+    PlayerCommand utility_command{5U, PlaceUtilityLineCommand{UtilityNetworkKind::Water, 10U, 11U, 100.0}};
+    CHECK(validate_command(utility_command).success());
+    PlayerCommand invalid{3U, SetTaxRateCommand{finance::RevenueCategory::Sales, 1.5}};
+    const auto invalid_result = validate_command(invalid);
+    CHECK(invalid_result.code == CommandResultCode::InvalidInput);
+    CHECK(invalid_result.message_key == "InvalidInput");
+    PlayerCommand bad_road{4U, BuildRoadCommand{transport::RoadPlacementRequest{{{0.0, 0.0}, {NAN, 1.0}}}}};
+    CHECK(validate_command(bad_road).code == CommandResultCode::InvalidLocation);
+
+    NotificationFeed notifications;
+    CHECK(notifications.push("SevereCongestion", NotificationSeverity::Warning, 1U));
+    CHECK(!notifications.push("SevereCongestion", NotificationSeverity::Warning, 2U));
+    CHECK(notifications.warning_count() == 1U);
+    notifications.expire(258U);
+    CHECK(notifications.visible().empty());
+
+    PlayerUiState state;
+    state.select(42U, 7U);
+    CHECK(state.selection_valid(7U));
+    CHECK(!state.selection_valid(8U));
+    state.cancel();
+    CHECK(!state.selected_entity.has_value());
+    CHECK(state.tool == PlayerTool::Select);
+
+    world::ChunkWorld world({4U, 4U, 77U});
+    finance::MunicipalFinanceSystem finance_system(world.chunks().size());
+    const auto hud_a = build_hud_snapshot(finance_system, world, state, notifications.warning_count());
+    const auto hud_b = build_hud_snapshot(finance_system, world, state, notifications.warning_count());
+    CHECK(hud_a.state_hash == hud_b.state_hash);
+    CHECK(hud_a.paused == false);
+    CHECK(tool_name(PlayerTool::Road) == "Road");
+    CHECK(overlay_name(OverlayKind::Transportation) == "Transportation");
+}
+
 void hydrology_and_water_tests() {
     using namespace metroplex;
     using namespace terrain;
@@ -2982,6 +3035,7 @@ int main() {
     road_editing_tests();
     road_render_and_interactive_edit_tests();
     road_visual_snapshot_tests();
+    player_ui_command_tests();
     congestion_assignment_tests();
     hydrology_and_water_tests();
     power_utility_tests();

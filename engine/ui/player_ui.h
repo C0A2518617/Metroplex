@@ -1,0 +1,155 @@
+#pragma once
+
+#include "engine/civic/civic_services.h"
+#include "engine/finance/municipal_finance.h"
+#include "engine/land_use/zoning.h"
+#include "engine/transport/road_editing.h"
+#include "engine/world/chunk_world.h"
+
+#include <cstdint>
+#include <optional>
+#include <span>
+#include <string_view>
+#include <utility>
+#include <variant>
+#include <vector>
+
+namespace metroplex::ui {
+
+enum class BuildCategory : std::uint8_t { Roads, Zoning, Utilities, Civic, Demolition, Data };
+enum class PlayerTool : std::uint8_t { Select, Road, Zoning, Utility, Civic, Demolition };
+enum class OverlayKind : std::uint8_t { None, LandDevelopment, Transportation, Utilities, Civic, Economy, Freight };
+enum class SimulationSpeed : std::uint8_t { Paused = 0, One = 1, Two = 2, Four = 4 };
+
+enum class CommandResultCode : std::uint8_t {
+    Success,
+    InvalidLocation,
+    InsufficientFunds,
+    ZoningConflict,
+    InfrastructureConflict,
+    NotConnected,
+    CapacityConstraint,
+    InvalidGeometry,
+    Protected,
+    InvalidInput,
+};
+
+enum class NotificationSeverity : std::uint8_t { Info, Warning, Critical };
+enum class UtilityNetworkKind : std::uint8_t { Water, Sewage, Power };
+
+struct BuildRoadCommand { transport::RoadPlacementRequest request{}; };
+struct ApplyZoneCommand { land_use::ZoningRect area{}; land_use::ZoningDesignationType type = land_use::ZoningDesignationType::Residential; };
+struct ClearZoneCommand { double x = 0.0; double z = 0.0; };
+struct RemoveRoadCommand { transport::RoadSegmentId segment_id = 0; };
+struct PlaceCivicCommand {
+    civic::CivicServiceType service = civic::CivicServiceType::Fire;
+    world::ChunkCoord chunk{};
+    double capacity = 0.0;
+    civic::CivicFacilityArchetype archetype = civic::CivicFacilityArchetype::Standard;
+};
+struct PlaceUtilityLineCommand {
+    UtilityNetworkKind network = UtilityNetworkKind::Water;
+    std::uint64_t from = 0;
+    std::uint64_t to = 0;
+    double capacity = 0.0;
+};
+struct SetTaxRateCommand { finance::RevenueCategory category = finance::RevenueCategory::ResidentialProperty; double rate = 0.0; };
+struct SetFundingCommand { civic::CivicServiceType service = civic::CivicServiceType::Fire; double funding = 1.0; };
+struct SetSimulationSpeedCommand { SimulationSpeed speed = SimulationSpeed::One; };
+
+using PlayerCommandPayload = std::variant<BuildRoadCommand, ApplyZoneCommand, ClearZoneCommand, RemoveRoadCommand,
+    PlaceCivicCommand, PlaceUtilityLineCommand, SetTaxRateCommand, SetFundingCommand, SetSimulationSpeedCommand>;
+
+struct PlayerCommand {
+    std::uint64_t sequence = 0;
+    PlayerCommandPayload payload = SetSimulationSpeedCommand{};
+};
+
+class PlayerCommandQueue {
+public:
+    template <typename T>
+    std::uint64_t enqueue(T payload) {
+        const auto sequence = next_sequence_++;
+        commands_.push_back({sequence, std::move(payload)});
+        return sequence;
+    }
+
+    [[nodiscard]] std::vector<PlayerCommand> drain();
+    [[nodiscard]] std::size_t size() const noexcept { return commands_.size(); }
+    [[nodiscard]] std::uint64_t next_sequence() const noexcept { return next_sequence_; }
+
+private:
+    std::uint64_t next_sequence_ = 1;
+    std::vector<PlayerCommand> commands_;
+};
+
+struct PlayerCommandResult {
+    CommandResultCode code = CommandResultCode::Success;
+    std::string_view message_key = "Applied";
+    std::uint64_t sequence = 0;
+    std::uint64_t entity_id = 0;
+    double estimated_cost = 0.0;
+    bool state_changed = false;
+
+    [[nodiscard]] bool success() const noexcept { return code == CommandResultCode::Success; }
+};
+
+[[nodiscard]] PlayerCommandResult validate_command(const PlayerCommand& command) noexcept;
+[[nodiscard]] std::string_view command_result_text(CommandResultCode code) noexcept;
+[[nodiscard]] std::string_view tool_name(PlayerTool tool) noexcept;
+[[nodiscard]] std::string_view overlay_name(OverlayKind overlay) noexcept;
+
+struct Notification {
+    std::uint64_t id = 0;
+    std::string_view message_key = "Info";
+    NotificationSeverity severity = NotificationSeverity::Info;
+    std::uint64_t tick = 0;
+    std::optional<world::ChunkCoord> location;
+};
+
+class NotificationFeed {
+public:
+    bool push(std::string_view message_key, NotificationSeverity severity, std::uint64_t tick,
+        std::optional<world::ChunkCoord> location = {});
+    void expire(std::uint64_t tick, std::uint64_t lifetime = 256);
+    [[nodiscard]] std::span<const Notification> visible() const noexcept { return notifications_; }
+    [[nodiscard]] std::size_t warning_count() const noexcept;
+
+private:
+    std::uint64_t next_id_ = 1;
+    std::vector<Notification> notifications_;
+};
+
+struct PlayerUiState {
+    BuildCategory category = BuildCategory::Roads;
+    PlayerTool tool = PlayerTool::Road;
+    OverlayKind overlay = OverlayKind::None;
+    SimulationSpeed speed = SimulationSpeed::One;
+    bool ui_capture = false;
+    bool confirmation_pending = false;
+    std::optional<std::uint64_t> selected_entity;
+    std::uint64_t selection_generation = 0;
+
+    void cancel() noexcept;
+    void select(std::uint64_t entity, std::uint64_t generation) noexcept;
+    [[nodiscard]] bool selection_valid(std::uint64_t generation) const noexcept;
+};
+
+struct PlayerHudSnapshot {
+    double municipal_cash = 0.0;
+    std::uint64_t population = 0;
+    SimulationSpeed speed = SimulationSpeed::One;
+    bool paused = false;
+    double revenue = 0.0;
+    double expenses = 0.0;
+    double fiscal_stress = 0.0;
+    std::size_t warning_count = 0;
+    PlayerTool active_tool = PlayerTool::Select;
+    OverlayKind overlay = OverlayKind::None;
+    std::uint64_t state_hash = 0;
+};
+
+[[nodiscard]] PlayerHudSnapshot build_hud_snapshot(const finance::MunicipalFinanceSystem& finance,
+    const world::ChunkWorld& world, const PlayerUiState& ui, std::size_t warning_count) noexcept;
+
+} // namespace metroplex::ui

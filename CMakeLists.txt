@@ -68,6 +68,7 @@ set(METROPLEX_ENGINE_SOURCES
     engine/graphics/generalized_buildings.cpp
     engine/power/power_utility.cpp
     engine/water/water_utility.cpp
+    engine/ui/player_ui.cpp
 )
 
 add_library(metroplex_engine STATIC ${METROPLEX_ENGINE_SOURCES})
