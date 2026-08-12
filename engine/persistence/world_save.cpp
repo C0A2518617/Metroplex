@@ -458,6 +458,61 @@ bool read_migration(Reader& r, simulation::MigrationAttractivenessPersistentStat
     auto& m = s.last_metrics; return r.boolean(m.updated) && r.boolean(m.population_conserved) && r.u64(m.chunks_scored) && r.u64(m.candidate_pairs_evaluated) && r.u64(m.flows_generated) && r.u64(m.desired_population) && r.u64(m.realized_population) && r.u64(m.housing_blocked_population) && r.u64(m.outbound_population) && r.u64(m.inbound_population) && r.u64(m.external_in_population) && r.u64(m.external_out_population) && r.u64(m.external_in_blocked_population) && r.u64(m.internal_same_region_population) && r.u64(m.internal_cross_region_population) && r.f64(m.total_distance_proxy) && r.u64(m.bidirectional_churn) && r.f64(m.generation_ms) && r.f64(m.application_ms);
 }
 
+void write_transport_demand(Writer& w, const transport::TransportDemandPersistentState& s) {
+    const auto& c = s.config;
+    w.boolean(c.enabled); w.u32(c.update_period); w.f64(c.accessibility_decay); w.f64(c.unreachable_cost);
+    w.f64(c.accessibility_smoothing); w.f64(c.commute_burden_smoothing);
+    const auto& m = c.mobility;
+    w.u32(m.candidate_radius); w.u32(m.top_k_destinations); w.u32(m.major_center_count); w.u32(m.refresh_period);
+    w.u32(m.flow_interval_ticks); w.f64(m.local_assignment_ratio); w.f64(m.distance_decay); w.f64(m.minimum_flow); w.boolean(m.include_major_centers);
+    const auto& g = c.congestion;
+    w.f64(g.alpha); w.f64(g.beta); w.f64(g.cost_ceiling); w.f64(g.road_mode_share); w.f64(g.vehicle_occupancy);
+    w.f64(g.freight_equivalent_factor); w.u32(g.transport_interval_ticks); w.u32(g.max_iterations); w.f64(g.convergence_threshold); w.u64(g.threads); w.boolean(g.enable_path_cache);
+    write_count(w, s.chunks);
+    for (const auto& v : s.chunks) for (const auto value : {v.resident_workers, v.local_jobs, v.inbound_commuters, v.outbound_commuters,
+        v.net_commuter_flow, v.average_commute_cost, v.average_free_flow_cost, v.congestion_delay, v.employment_accessibility,
+        v.commute_burden, v.congestion_exposure, v.unreachable_commute_demand, v.traffic_volume, v.volume_capacity_ratio}) w.f64(value);
+    write_count(w, s.last_commute_od);
+    for (const auto& flow : s.last_commute_od) { w.u32(flow.origin); w.u32(flow.destination); w.f64(flow.quantity); w.f64(flow.distance); }
+    const auto& metrics = s.metrics;
+    w.boolean(metrics.updated); w.boolean(metrics.stable); w.u64(metrics.tick); w.u64(metrics.total_commute_demand); w.u64(metrics.assigned_commute_demand);
+    w.u64(metrics.unreachable_commute_demand); w.u64(metrics.internal_commute_demand); w.u64(metrics.inbound_commuters); w.u64(metrics.outbound_commuters);
+    w.u64(metrics.od_pair_count); w.u64(metrics.unique_origins); w.u64(metrics.candidate_pairs_evaluated); w.u64(metrics.path_searches);
+    w.f64(metrics.average_commute_cost); w.f64(metrics.average_free_flow_cost); w.f64(metrics.congestion_delay); w.f64(metrics.passenger_conservation_residual);
+    w.f64(metrics.job_capacity_residual); w.f64(metrics.max_volume_capacity_ratio); w.f64(metrics.generation_ms); w.f64(metrics.assignment_ms); w.f64(metrics.accessibility_ms); w.u64(metrics.state_hash);
+    w.u64(s.last_update_tick); w.boolean(s.has_update_tick);
+}
+
+bool read_transport_demand(Reader& r, transport::TransportDemandPersistentState& s) {
+    auto& c = s.config;
+    if (!r.boolean(c.enabled) || !r.u32(c.update_period) || !r.f64(c.accessibility_decay) || !r.f64(c.unreachable_cost) ||
+        !r.f64(c.accessibility_smoothing) || !r.f64(c.commute_burden_smoothing)) return false;
+    auto& m = c.mobility;
+    if (!r.u32(m.candidate_radius) || !r.u32(m.top_k_destinations) || !r.u32(m.major_center_count) || !r.u32(m.refresh_period) ||
+        !r.u32(m.flow_interval_ticks) || !r.f64(m.local_assignment_ratio) || !r.f64(m.distance_decay) || !r.f64(m.minimum_flow) || !r.boolean(m.include_major_centers)) return false;
+    auto& g = c.congestion;
+    std::uint64_t threads = 0;
+    if (!r.f64(g.alpha) || !r.f64(g.beta) || !r.f64(g.cost_ceiling) || !r.f64(g.road_mode_share) || !r.f64(g.vehicle_occupancy) ||
+        !r.f64(g.freight_equivalent_factor) || !r.u32(g.transport_interval_ticks) || !r.u32(g.max_iterations) || !r.f64(g.convergence_threshold) || !r.u64(threads) || !r.boolean(g.enable_path_cache)) return false;
+    g.threads = static_cast<std::size_t>(threads);
+    if (!read_vector(r, s.chunks, 10'000'000ULL, [&r](Reader&, transport::TransportChunkState& v) {
+        return r.f64(v.resident_workers) && r.f64(v.local_jobs) && r.f64(v.inbound_commuters) && r.f64(v.outbound_commuters) &&
+            r.f64(v.net_commuter_flow) && r.f64(v.average_commute_cost) && r.f64(v.average_free_flow_cost) && r.f64(v.congestion_delay) &&
+            r.f64(v.employment_accessibility) && r.f64(v.commute_burden) && r.f64(v.congestion_exposure) && r.f64(v.unreachable_commute_demand) &&
+            r.f64(v.traffic_volume) && r.f64(v.volume_capacity_ratio);
+    }) || !read_vector(r, s.last_commute_od, 100'000'000ULL, [&r](Reader&, transport::PassengerODFlow& flow) {
+        return r.u32(flow.origin) && r.u32(flow.destination) && r.f64(flow.quantity) && r.f64(flow.distance);
+    })) return false;
+    auto& metrics = s.metrics;
+    if (!r.boolean(metrics.updated) || !r.boolean(metrics.stable) || !r.u64(metrics.tick) || !r.u64(metrics.total_commute_demand) || !r.u64(metrics.assigned_commute_demand) ||
+        !r.u64(metrics.unreachable_commute_demand) || !r.u64(metrics.internal_commute_demand) || !r.u64(metrics.inbound_commuters) || !r.u64(metrics.outbound_commuters) ||
+        !r.u64(metrics.od_pair_count) || !r.u64(metrics.unique_origins) || !r.u64(metrics.candidate_pairs_evaluated) || !r.u64(metrics.path_searches) ||
+        !r.f64(metrics.average_commute_cost) || !r.f64(metrics.average_free_flow_cost) || !r.f64(metrics.congestion_delay) || !r.f64(metrics.passenger_conservation_residual) ||
+        !r.f64(metrics.job_capacity_residual) || !r.f64(metrics.max_volume_capacity_ratio) || !r.f64(metrics.generation_ms) || !r.f64(metrics.assignment_ms) || !r.f64(metrics.accessibility_ms) || !r.u64(metrics.state_hash) ||
+        !r.u64(s.last_update_tick) || !r.boolean(s.has_update_tick)) return false;
+    return true;
+}
+
 void write_terrain_config(Writer& w, const terrain::TerrainConfig& c) { w.u32(c.resolution); w.f64(c.sample_spacing); w.u8(static_cast<std::uint8_t>(c.fixture)); w.u64(c.seed); w.f64(c.amplitude); w.f64(c.frequency); }
 bool read_terrain_config(Reader& r, terrain::TerrainConfig& c) { std::uint8_t fixture{}; if (!r.u32(c.resolution) || !r.f64(c.sample_spacing) || !r.u8(fixture) || fixture > static_cast<std::uint8_t>(terrain::TerrainFixture::Ridge) || !r.u64(c.seed) || !r.f64(c.amplitude) || !r.f64(c.frequency)) return false; c.fixture = static_cast<terrain::TerrainFixture>(fixture); return true; }
 void write_terrain(Writer& w, const terrain::TerrainPersistentState& s) {
@@ -569,6 +624,7 @@ std::vector<SectionBytes> build_sections(const WorldSaveState& state) {
     add(SaveSectionId::LandValue, [&state](Writer& w) { write_land_value(w, state.land_value); });
     add(SaveSectionId::Civic, [&state](Writer& w) { write_civic(w, state.civic); });
     add(SaveSectionId::Outcomes, [&state](Writer& w) { write_outcomes(w, state.outcomes); });
+    add(SaveSectionId::TransportDemand, [&state](Writer& w) { write_transport_demand(w, state.transport_demand); });
     return sections;
 }
 
@@ -596,7 +652,7 @@ bool decode_sections(const std::vector<std::uint8_t>& bytes, WorldSaveState& sta
         entry.id = static_cast<SaveSectionId>(id); entry.version = section_version; directory.push_back(entry);
         if (report != nullptr) report->sections.push_back({entry.id, entry.version, entry.size});
     }
-    bool world_seen = false, economy_seen = false, terrain_seen = false, roads_seen = false, zoning_seen = false, land_use_seen = false, migration_seen = false, water_seen = false, sewage_seen = false, power_seen = false, land_value_seen = false, civic_seen = false, outcomes_seen = false;
+    bool world_seen = false, economy_seen = false, terrain_seen = false, roads_seen = false, zoning_seen = false, land_use_seen = false, migration_seen = false, water_seen = false, sewage_seen = false, power_seen = false, land_value_seen = false, civic_seen = false, outcomes_seen = false, transport_seen = false;
     for (const auto& entry : directory) {
         const auto payload = std::span<const std::uint8_t>(bytes).subspan(static_cast<std::size_t>(entry.offset), static_cast<std::size_t>(entry.size));
         if (hash_bytes(payload) != entry.checksum) { error(error_out, SaveErrorCode::ChecksumMismatch, "section checksum mismatch"); return false; }
@@ -615,13 +671,44 @@ bool decode_sections(const std::vector<std::uint8_t>& bytes, WorldSaveState& sta
         case SaveSectionId::LandValue: land_value_seen = true; ok = read_land_value(reader, state.land_value); break;
         case SaveSectionId::Civic: civic_seen = true; ok = read_civic(reader, state.civic); break;
         case SaveSectionId::Outcomes: outcomes_seen = true; ok = read_outcomes(reader, state.outcomes); break;
+        case SaveSectionId::TransportDemand: transport_seen = true; ok = read_transport_demand(reader, state.transport_demand); break;
         default: ok = true; break;
         }
         if (!ok || reader.remaining() != 0U) { error(error_out, SaveErrorCode::InvalidRecord, "invalid save section payload"); return false; }
     }
-    if (!(world_seen && economy_seen && terrain_seen && roads_seen && zoning_seen && land_use_seen && migration_seen && water_seen && sewage_seen && power_seen && land_value_seen && civic_seen && outcomes_seen)) { error(error_out, SaveErrorCode::MissingSection, "mandatory save section is missing"); return false; }
+    if (!(world_seen && economy_seen && terrain_seen && roads_seen && zoning_seen && land_use_seen && migration_seen && water_seen && sewage_seen && power_seen && land_value_seen && civic_seen && outcomes_seen && transport_seen)) { error(error_out, SaveErrorCode::MissingSection, "mandatory save section is missing"); return false; }
     const auto& housing = state.housing;
     const auto chunk_count = state.world.chunks.size();
+    const auto& transport_state = state.transport_demand;
+    if (transport_state.chunks.size() != chunk_count || transport_state.config.update_period == 0U ||
+        !std::isfinite(transport_state.config.accessibility_decay) || transport_state.config.accessibility_decay <= 0.0 ||
+        !std::isfinite(transport_state.config.unreachable_cost) || transport_state.config.unreachable_cost <= 0.0 ||
+        !std::isfinite(transport_state.config.accessibility_smoothing) || transport_state.config.accessibility_smoothing < 0.0 || transport_state.config.accessibility_smoothing > 1.0 ||
+        !std::isfinite(transport_state.config.commute_burden_smoothing) || transport_state.config.commute_burden_smoothing < 0.0 || transport_state.config.commute_burden_smoothing > 1.0) {
+        error(error_out, SaveErrorCode::InvalidRecord, "transport demand configuration out of bounds"); return false;
+    }
+    for (const auto& state_value : transport_state.chunks) {
+        if (!std::isfinite(state_value.resident_workers) || !std::isfinite(state_value.local_jobs) || !std::isfinite(state_value.inbound_commuters) ||
+            !std::isfinite(state_value.outbound_commuters) || !std::isfinite(state_value.net_commuter_flow) || !std::isfinite(state_value.average_commute_cost) ||
+            !std::isfinite(state_value.average_free_flow_cost) || !std::isfinite(state_value.congestion_delay) || !std::isfinite(state_value.employment_accessibility) ||
+            !std::isfinite(state_value.commute_burden) || !std::isfinite(state_value.congestion_exposure) || !std::isfinite(state_value.unreachable_commute_demand) ||
+            !std::isfinite(state_value.traffic_volume) || !std::isfinite(state_value.volume_capacity_ratio) || state_value.resident_workers < 0.0 || state_value.local_jobs < 0.0 ||
+            state_value.inbound_commuters < 0.0 || state_value.outbound_commuters < 0.0 || state_value.average_commute_cost < 0.0 || state_value.average_free_flow_cost < 0.0 ||
+            state_value.congestion_delay < 0.0 || state_value.employment_accessibility < 0.0 || state_value.employment_accessibility > 1.0 || state_value.commute_burden < 0.0 ||
+            state_value.commute_burden > 1.0 || state_value.congestion_exposure < 0.0 || state_value.congestion_exposure > 1.0 || state_value.unreachable_commute_demand < 0.0 ||
+            state_value.traffic_volume < 0.0 || state_value.volume_capacity_ratio < 0.0) {
+            error(error_out, SaveErrorCode::InvalidRecord, "transport demand chunk state out of bounds"); return false;
+        }
+    }
+    for (const auto& flow : transport_state.last_commute_od) {
+        if (flow.origin >= chunk_count || flow.destination >= chunk_count || flow.origin == flow.destination || !std::isfinite(flow.quantity) || flow.quantity <= 0.0 || !std::isfinite(flow.distance) || flow.distance < 0.0) {
+            error(error_out, SaveErrorCode::InvalidReference, "transport demand OD flow is invalid"); return false;
+        }
+    }
+    if (!std::isfinite(transport_state.metrics.passenger_conservation_residual) || transport_state.metrics.passenger_conservation_residual < 0.0 ||
+        !std::isfinite(transport_state.metrics.job_capacity_residual) || transport_state.metrics.job_capacity_residual < 0.0) {
+        error(error_out, SaveErrorCode::InvalidRecord, "transport demand metrics out of bounds"); return false;
+    }
     const auto& migration = state.migration;
     const auto finite_migration = [](double value) { return std::isfinite(value); };
     if (migration.states.size() != chunk_count || migration.last_destination_desired.size() != chunk_count ||

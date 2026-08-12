@@ -13,6 +13,7 @@
 #include "engine/land_use/zoning.h"
 #include "engine/platform/windows/win32_window.h"
 #include "engine/transport/congestion_assignment.h"
+#include "engine/transport/transport_demand.h"
 #include "engine/transport/road_tool.h"
 #include "engine/terrain/terrain_heightfield.h"
 #include "engine/terrain/terrain_edit.h"
@@ -271,6 +272,41 @@ metroplex::graphics::RoadRenderMesh migration_overlay_mesh(
     return mesh;
 }
 
+std::array<float, 4> transport_overlay_color(double value) noexcept {
+    const auto t = static_cast<float>(std::clamp(value, 0.0, 1.0));
+    return {0.16f + 0.80f * t, 0.24f + 0.58f * (1.0f - std::abs(2.0f * t - 1.0f)), 0.90f - 0.66f * t, 0.64f};
+}
+
+metroplex::graphics::RoadRenderMesh transport_overlay_mesh(
+    std::span<const metroplex::world::Chunk> chunks,
+    std::span<const metroplex::transport::TransportChunkState> states,
+    std::uint8_t view,
+    const metroplex::terrain::TerrainHeightfield* terrain) {
+    metroplex::graphics::RoadRenderMesh mesh;
+    const auto count = std::min(chunks.size(), states.size());
+    double maximum_traffic = 0.0;
+    for (std::size_t index = 0; index < count; ++index) maximum_traffic = std::max(maximum_traffic, states[index].traffic_volume);
+    for (std::size_t index = 0; index < count; ++index) {
+        const auto& state = states[index];
+        const auto value = view == 0U ? state.employment_accessibility : view == 1U ? state.commute_burden :
+            view == 2U ? (maximum_traffic > 0.0 ? state.traffic_volume / maximum_traffic : 0.0) : std::clamp(state.volume_capacity_ratio, 0.0, 1.0);
+        const auto color = transport_overlay_color(value);
+        const auto coord = chunks[index].coord();
+        double height = 0.0;
+        if (terrain != nullptr) height = terrain->sample_height(static_cast<double>(coord.x) + 0.5, static_cast<double>(coord.y) + 0.5).height;
+        const auto y = static_cast<float>(height + 0.20);
+        const auto x = static_cast<float>(coord.x);
+        const auto z = static_cast<float>(coord.y);
+        const auto base = static_cast<std::uint32_t>(mesh.vertices.size());
+        mesh.vertices.push_back({{x, y, z}, {color[0], color[1], color[2], color[3]}});
+        mesh.vertices.push_back({{x + 1.0f, y, z}, {color[0], color[1], color[2], color[3]}});
+        mesh.vertices.push_back({{x + 1.0f, y, z + 1.0f}, {color[0], color[1], color[2], color[3]}});
+        mesh.vertices.push_back({{x, y, z + 1.0f}, {color[0], color[1], color[2], color[3]}});
+        mesh.indices.insert(mesh.indices.end(), {base, base + 1U, base + 2U, base, base + 2U, base + 3U});
+    }
+    return mesh;
+}
+
 metroplex::graphics::RoadRenderMesh outcome_overlay_mesh(
     std::span<const metroplex::world::Chunk> chunks,
     std::span<const metroplex::civic::CivicOutcomeChunkState> states,
@@ -382,6 +418,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         visual_migration_config.external_out_migration_rate = 0.001;
         simulation::MigrationAttractivenessSystem visual_migration(utility_world.chunks().size(), visual_migration_config);
         std::vector<simulation::MigrationResidentialInput> visual_migration_inputs(utility_world.chunks().size());
+        transport::AggregateTransportDemand visual_transport(utility_world.chunks().size());
         civic::CivicServiceConfig visual_civic_config{};
         visual_civic_config.update_period = 8;
         civic::CivicServiceSystem visual_civic(utility_world, visual_economy, visual_housing, visual_land_use, visual_civic_config);
@@ -432,6 +469,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         std::uint8_t property_view_mode = 0;
         bool migration_view = false;
         std::uint8_t migration_view_mode = 0;
+        bool transport_view = false;
+        std::uint8_t transport_view_mode = 0;
         const auto log_utility_service = [&] {
             (void)utility_loop.update(utility_tick, true);
             (void)power_loop.update(utility_tick, true);
@@ -539,7 +578,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         road_cache.rebuild_geometry(road_source);
         if (road_benchmark_count == 0U) run_assignment();
         double terrain_brush_radius = 2.0;
-        core::log(core::LogLevel::Info, "Road: click-click place; 1/2/3 profile; O one-way; G grade; C curve; B bridge profile; T tunnel profile; N terrain profile; F select; Delete remove. Zoning: 4 residential, 5 commercial, 6 industrial, 7 mixed, 8 civic, 9 no-development, 0 erase, Tab overlay. Land value: F1/F2/F3/F4 residential/commercial/industrial/mixed heatmap. Civic: F5/F6/F7/F8 Fire/Police/Healthcare/Education heatmap and click-place facility, Delete removes nearest civic facility. Outcomes: F9 Human Capital, F10 Health. Housing: F11 price/rent, F12 vacancy, F13 development pressure, F14 density heatmap. Property: F15/F16/F17 commercial rent/vacancy/pressure, F18/F19/F20 industrial rent/vacancy/pressure. Migration: F21 attractiveness, F22 net migration, F23 blocked in-migration, F24 employment access/commute. Terrain: R/L raise/lower; H flatten; J smooth; [/ ] radius. WASD pan; Q/E zoom; right-drag orbit; Z/X yaw. Hydrology debug: --hydrology-debug. Utilities: U water line, Y sewage line, M power line, V water source, I power generator, P population, K treatment, Esc road mode.");
+        core::log(core::LogLevel::Info, "Road: click-click place; 1/2/3 profile; O one-way; G grade; C curve; B bridge profile; T tunnel profile; N terrain profile; F select; Delete remove. Zoning: 4 residential, 5 commercial, 6 industrial, 7 mixed, 8 civic, 9 no-development, 0 erase, Tab overlay. Land value: F1/F2/F3/F4 residential/commercial/industrial/mixed heatmap. Civic: F5/F6/F7/F8 Fire/Police/Healthcare/Education heatmap and click-place facility, Delete removes nearest civic facility. Outcomes: F9 Human Capital, F10 Health. Housing: F11 price/rent, F12 vacancy, F13 development pressure, F14 density heatmap. Property: F15/F16/F17 commercial rent/vacancy/pressure, F18/F19/F20 industrial rent/vacancy/pressure. Migration: F21 attractiveness, F22 net migration, F23 blocked in-migration, F24 employment access/commute. Transport: PageUp accessibility, PageDown cycle commute burden/traffic/V-C. Terrain: R/L raise/lower; H flatten; J smooth; [/ ] radius. WASD pan; Q/E zoom; right-drag orbit; Z/X yaw. Hydrology debug: --hydrology-debug. Utilities: U water line, Y sewage line, M power line, V water source, I power generator, P population, K treatment, Esc road mode.");
 
         std::uint32_t rendered_frames = 0;
         while (window.pump_messages()) {
@@ -599,11 +638,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 if (window.consume_key(VK_F22)) { migration_view = true; migration_view_mode = 1U; property_view = false; housing_view = false; outcome_view = false; civic_view = false; civic_placement_mode = false; zoning_view = false; land_value_view = false; preview_upload_required = true; }
                 if (window.consume_key(VK_F23)) { migration_view = true; migration_view_mode = 2U; property_view = false; housing_view = false; outcome_view = false; civic_view = false; civic_placement_mode = false; zoning_view = false; land_value_view = false; preview_upload_required = true; }
                 if (window.consume_key(VK_F24)) { migration_view = true; migration_view_mode = 3U; property_view = false; housing_view = false; outcome_view = false; civic_view = false; civic_placement_mode = false; zoning_view = false; land_value_view = false; preview_upload_required = true; }
+                if (window.consume_key(VK_PRIOR)) { transport_view = true; transport_view_mode = 0U; migration_view = false; property_view = false; housing_view = false; outcome_view = false; civic_view = false; civic_placement_mode = false; zoning_view = false; land_value_view = false; preview_upload_required = true; }
+                if (window.consume_key(VK_NEXT)) { const bool was_transport_view = transport_view; transport_view = true; transport_view_mode = was_transport_view ? static_cast<std::uint8_t>((transport_view_mode + 1U) % 4U) : 0U; migration_view = false; property_view = false; housing_view = false; outcome_view = false; civic_view = false; civic_placement_mode = false; zoning_view = false; land_value_view = false; preview_upload_required = true; }
                 if (land_value_view || civic_view || outcome_view || housing_view || zoning_view || migration_view) property_view = false;
                 if (window.consume_key('U')) { utility_mode = UtilityMode::Water; pending_utility_node = 0U; }
                 if (window.consume_key('Y')) { utility_mode = UtilityMode::Sewage; pending_utility_node = 0U; }
                 if (window.consume_key('M')) { utility_mode = UtilityMode::Power; pending_utility_node = 0U; }
-                if (window.consume_key(VK_ESCAPE)) { utility_mode = UtilityMode::Road; pending_utility_node = 0U; zoning_mode = false; zoning_view = false; land_value_view = false; civic_view = false; civic_placement_mode = false; outcome_view = false; housing_view = false; property_view = false; migration_view = false; preview_upload_required = true; }
+                if (window.consume_key(VK_ESCAPE)) { utility_mode = UtilityMode::Road; pending_utility_node = 0U; zoning_mode = false; zoning_view = false; land_value_view = false; civic_view = false; civic_placement_mode = false; outcome_view = false; housing_view = false; property_view = false; migration_view = false; transport_view = false; preview_upload_required = true; }
                 if (window.consume_key('V')) {
                     const auto node = utility_node_at(cursor.x, cursor.y);
                     water_network.add_source({next_utility_record_id++, node, water::WaterSourceType::Reservoir, 250.0, 1.0});
@@ -823,16 +864,21 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 }
                 visual_housing.set_market_inputs(visual_housing_inputs);
                 (void)visual_housing.update(utility_tick, visual_economy, {}, {}, {}, zoning.residential_development_permissions());
+                if (!routing.nodes().empty()) {
+                    const auto transport_mapping = transport::map_chunks_to_network(utility_world, routing);
+                    (void)visual_transport.tick(utility_tick, utility_world, visual_economy, routing, transport_mapping);
+                }
                 for (std::size_t i = 0; i < visual_migration_inputs.size(); ++i) {
                     const auto& housing = visual_housing.chunks()[i];
                     const auto& external = visual_land_value.external_inputs()[i];
+                    const auto& transport_state = visual_transport.chunks()[i];
                     visual_migration_inputs[i] = simulation::MigrationResidentialInput{
                         utility_world.chunks()[i].coord(), housing.affordability,
                         housing.residential_capacity > 0 ? static_cast<double>(housing.vacant_units) / static_cast<double>(housing.residential_capacity) : 0.0,
                         static_cast<double>(housing.residential_capacity),
                         visual_land_value.value(i, land_use::LandValueUse::Residential),
-                        external.passenger_accessibility,
-                        external.congestion,
+                        visual_transport.metrics().updated ? transport_state.employment_accessibility : external.passenger_accessibility,
+                        visual_transport.metrics().updated ? transport_state.commute_burden : external.congestion,
                         visual_outcomes.chunks()[i].health * 0.5 + visual_outcomes.chunks()[i].human_capital * 0.5,
                         visual_economy.chunks()[i].infrastructure_condition};
                 }
@@ -895,6 +941,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             preview = land_use::ZoningRect{cursor.x - radius, cursor.y - radius, cursor.x + radius, cursor.y + radius};
                         }
                         renderer.set_preview_mesh(zoning_overlay_mesh(zoning.designations(), preview, zoning_type, &terrain_heightfield));
+                    } else if (transport_view) {
+                        renderer.set_preview_mesh(transport_overlay_mesh(utility_world.chunks(), visual_transport.chunks(), transport_view_mode, &terrain_heightfield));
                     } else renderer.set_preview_mesh(road_tool.placing() ? preview_mesh(road_tool.preview_request(), &terrain_heightfield) : graphics::RoadRenderMesh{});
                     preview_upload_required = false;
                 }

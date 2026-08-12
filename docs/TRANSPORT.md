@@ -4,8 +4,9 @@
 
 The transport prototype is an aggregate pipeline. It turns the existing chunk
 and economy aggregates into sparse passenger and freight origin-destination
-(OD) flows, then assigns those OD pairs to a compact directed road graph. It
-deliberately stops before vehicles, congestion feedback, and detailed traffic.
+(OD) flows, assigns those OD pairs to a compact directed road graph, and feeds
+congested travel cost back into chunk accessibility and commute burden. It does
+not simulate individual vehicles or commuters.
 
 The ownership boundary is:
 
@@ -16,7 +17,8 @@ The ownership boundary is:
 | Current freight trade | `AggregateEconomy` `exports` and `imports` |
 | Passenger and freight OD demand | `AggregateMobilityDemand` |
 | Sparse road graph, aggregate link flows, and congestion cost | `RoadNetwork`, `AggregateNetworkAssignment`, and `AggregateCongestionAssignment` |
-| Vehicles and detailed traffic feedback | Future transport phases |
+| Commuting accessibility, burden, traffic volume, and V/C feedback | `AggregateTransportDemand` |
+| Individual vehicles and detailed traffic | Future transport phases |
 
 Freight therefore consumes the economy's current-interval exports/imports. It
 does not reinterpret or duplicate the economy's cumulative trade volume.
@@ -43,7 +45,11 @@ ChunkWorld population aggregates
        congested costs and V/C diagnostics
                     |
                     v
-Future detailed traffic / vehicles
+       AggregateTransportDemand
+       accessibility / commute burden / chunk diagnostics
+                    |
+                    v
+       next-tick migration and housing inputs
 ```
 
 Public services consume the compiled `RoadNetwork` as another aggregate
@@ -358,6 +364,36 @@ category agreement, and top-20 congested-edge overlap. The extreme profile
 intentionally preserves overload and clamping stress; balanced is the
 recommended regime for convergence and calibration discussions.
 
+## Transport demand feedback
+
+`AggregateTransportDemand` is the stateful commuting boundary. At each
+`update_period` it regenerates sparse passenger OD from resident workers and
+sector employment, runs the existing bounded MSA/BPR congestion assignment,
+and computes free-flow and congested cost trees for the unique origin access
+nodes. Local worker/job matches are accounted for without emitting self-OD
+pairs. Unreachable OD volume is retained in diagnostics rather than silently
+converted into accessibility.
+
+The feedback is deliberately staged: economy and population aggregates at the
+start of a tick produce OD and network costs; the resulting chunk state is read
+by migration and housing on the following simulation boundary. Saved state
+includes the smoothed accessibility/burden values, last OD, cadence, and
+metrics needed to preserve this phase. The compiled CSR and congestion edge
+cache remain derived and are rebuilt from the authoritative road source.
+
+Per-chunk diagnostics are resident workers, local jobs, inbound/outbound/net
+commuters, average congested/free-flow cost, delay, employment accessibility,
+commute burden, unreachable demand, traffic volume, and V/C. The app exposes
+these as four heatmaps with PageUp and PageDown: accessibility, burden, traffic
+volume, and V/C.
+
+The dedicated workload exercises the full loop rather than only OD generation:
+
+```text
+metroplex_benchmark transport_demand 1000000 --chunks 1024 --ticks 1000 --grid 64 --json
+metroplex_benchmark transport_demand 10000000 --chunks 4096 --ticks 1000 --grid 128 --threads 1 --json
+```
+
 ## Determinism and complexity
 
 The prototype uses stable chunk order, stable tie-breaking, fixed-point-style
@@ -409,8 +445,9 @@ the default benchmark still uses a synthetic grid and the access mapping is
 temporary. The congestion function and MSA iteration count are experimental;
 the large stress case can oscillate or clamp at the safety ceiling. There is no
 mode split, vehicle capacity, or vehicle entity simulation. The next transport
-phase should calibrate a hierarchical synthetic network and use measured
-aggregate link-flow stability before considering any detailed traffic layer.
+phase should calibrate the accessibility response and connect commercial and
+industrial freight demand to the same property market before considering any
+detailed traffic layer.
 
 ## Network benchmark protocol
 

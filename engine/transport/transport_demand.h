@@ -1,0 +1,108 @@
+#pragma once
+
+#include "engine/economy/aggregate_economy.h"
+#include "engine/transport/congestion_assignment.h"
+#include "engine/transport/mobility_demand.h"
+#include "engine/transport/road_network.h"
+
+#include <cstddef>
+#include <cstdint>
+#include <span>
+#include <string>
+#include <vector>
+
+namespace metroplex::transport {
+
+struct TransportDemandConfig {
+    bool enabled = true;
+    std::uint32_t update_period = 8;
+    MobilityConfig mobility{};
+    CongestionConfig congestion{};
+    double accessibility_decay = 0.12;
+    double unreachable_cost = 1.0e6;
+    double accessibility_smoothing = 0.25;
+    double commute_burden_smoothing = 0.25;
+};
+
+struct TransportChunkState {
+    double resident_workers = 0.0;
+    double local_jobs = 0.0;
+    double inbound_commuters = 0.0;
+    double outbound_commuters = 0.0;
+    double net_commuter_flow = 0.0;
+    double average_commute_cost = 0.0;
+    double average_free_flow_cost = 0.0;
+    double congestion_delay = 0.0;
+    double employment_accessibility = 0.0;
+    double commute_burden = 0.0;
+    double congestion_exposure = 0.0;
+    double unreachable_commute_demand = 0.0;
+    double traffic_volume = 0.0;
+    double volume_capacity_ratio = 0.0;
+};
+
+struct TransportDemandMetrics {
+    bool updated = false;
+    bool stable = true;
+    std::uint64_t tick = 0;
+    std::uint64_t total_commute_demand = 0;
+    std::uint64_t assigned_commute_demand = 0;
+    std::uint64_t unreachable_commute_demand = 0;
+    std::uint64_t internal_commute_demand = 0;
+    std::uint64_t inbound_commuters = 0;
+    std::uint64_t outbound_commuters = 0;
+    std::uint64_t od_pair_count = 0;
+    std::uint64_t unique_origins = 0;
+    std::uint64_t candidate_pairs_evaluated = 0;
+    std::uint64_t path_searches = 0;
+    double average_commute_cost = 0.0;
+    double average_free_flow_cost = 0.0;
+    double congestion_delay = 0.0;
+    double passenger_conservation_residual = 0.0;
+    double job_capacity_residual = 0.0;
+    double max_volume_capacity_ratio = 0.0;
+    double generation_ms = 0.0;
+    double assignment_ms = 0.0;
+    double accessibility_ms = 0.0;
+    std::uint64_t state_hash = 0;
+};
+
+struct TransportDemandPersistentState {
+    TransportDemandConfig config{};
+    std::vector<TransportChunkState> chunks;
+    std::vector<PassengerODFlow> last_commute_od;
+    TransportDemandMetrics metrics{};
+    std::uint64_t last_update_tick = 0;
+    bool has_update_tick = false;
+};
+
+class AggregateTransportDemand {
+public:
+    explicit AggregateTransportDemand(std::size_t chunk_count, TransportDemandConfig config = {});
+
+    [[nodiscard]] const TransportDemandConfig& config() const noexcept { return config_; }
+    [[nodiscard]] std::span<const TransportChunkState> chunks() const noexcept { return chunks_; }
+    [[nodiscard]] std::span<const PassengerODFlow> last_commute_od() const noexcept { return last_commute_od_; }
+    [[nodiscard]] const TransportDemandMetrics& metrics() const noexcept { return metrics_; }
+    [[nodiscard]] std::uint64_t state_hash() const noexcept { return metrics_.state_hash; }
+    [[nodiscard]] bool validate_invariants() const noexcept;
+    [[nodiscard]] TransportDemandPersistentState capture_persistent_state() const;
+    bool restore_persistent_state(const TransportDemandPersistentState& state, std::string* error = nullptr);
+
+    TransportDemandMetrics tick(
+        std::uint64_t tick,
+        const world::ChunkWorld& world,
+        const economy::AggregateEconomy& economy,
+        RoadNetwork& network,
+        const ChunkAccessMapping& mapping);
+
+private:
+    TransportDemandConfig config_{};
+    std::vector<TransportChunkState> chunks_;
+    std::vector<PassengerODFlow> last_commute_od_;
+    TransportDemandMetrics metrics_{};
+    std::uint64_t last_update_tick_ = 0;
+    bool has_update_tick_ = false;
+};
+
+} // namespace metroplex::transport

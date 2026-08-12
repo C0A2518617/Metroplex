@@ -21,6 +21,7 @@
 #include "engine/persistence/world_save.h"
 #include "engine/graphics/generalized_buildings.h"
 #include "engine/transport/mobility_demand.h"
+#include "engine/transport/transport_demand.h"
 #include "engine/transport/congestion_assignment.h"
 #include "engine/transport/network_assignment.h"
 #include "engine/transport/road_editing.h"
@@ -1661,6 +1662,69 @@ void print_mobility_result(const MobilityBenchmarkResult& result, bool json) {
               << "stable: " << (result.stable ? "yes" : "no") << '\n';
 }
 
+struct TransportDemandBenchmarkResult {
+    std::uint64_t population = 0;
+    std::uint32_t chunks = 0;
+    std::uint32_t ticks = 0;
+    std::uint32_t grid = 0;
+    std::size_t threads = 1;
+    double tick_ms = 0.0;
+    metroplex::transport::TransportDemandMetrics metrics{};
+    bool stable = true;
+};
+
+TransportDemandBenchmarkResult run_transport_demand_benchmark(
+    std::uint64_t population, std::uint32_t chunk_count, std::uint32_t ticks, std::uint64_t seed,
+    std::size_t threads, std::uint32_t grid, std::uint32_t refresh, std::uint32_t iterations,
+    metroplex::transport::SyntheticNetworkProfile profile, double capacity_scale,
+    std::uint32_t candidate_radius, std::uint32_t top_k, std::uint32_t centers, double local_ratio) {
+    if (population == 0 || chunk_count == 0 || ticks == 0) throw std::invalid_argument("transport_demand requires positive population, chunks, and ticks");
+    const auto dimension = std::max<std::uint32_t>(grid, static_cast<std::uint32_t>(std::ceil(std::sqrt(static_cast<double>(chunk_count)))));
+    metroplex::world::ChunkWorld world({population, chunk_count, seed});
+    metroplex::economy::AggregateEconomy economy(world);
+    auto network = metroplex::transport::RoadNetwork::make_grid(dimension, dimension, seed, profile, capacity_scale);
+    const auto mapping = metroplex::transport::map_chunks_to_network(world, network);
+    metroplex::transport::TransportDemandConfig config{};
+    config.update_period = std::max(1U, refresh);
+    config.mobility.candidate_radius = candidate_radius;
+    config.mobility.top_k_destinations = top_k;
+    config.mobility.major_center_count = centers;
+    config.mobility.local_assignment_ratio = local_ratio;
+    config.congestion.max_iterations = std::max(1U, iterations);
+    config.congestion.threads = std::max<std::size_t>(1U, threads);
+    metroplex::transport::AggregateTransportDemand demand(chunk_count, config);
+    TransportDemandBenchmarkResult result{};
+    result.population = population; result.chunks = chunk_count; result.ticks = ticks; result.grid = dimension; result.threads = threads;
+    const auto start = std::chrono::steady_clock::now();
+    for (std::uint32_t tick = 0; tick < ticks; ++tick) {
+        result.stable = result.stable && economy.tick(tick, metroplex::economy::EconomyMode::Lod).stable;
+        demand.tick(tick, world, economy, network, mapping);
+        result.stable = result.stable && demand.validate_invariants();
+    }
+    result.tick_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count() / static_cast<double>(ticks);
+    result.metrics = demand.metrics();
+    result.stable = result.stable && economy.validate_invariants();
+    return result;
+}
+
+void print_transport_demand_result(const TransportDemandBenchmarkResult& result, bool json) {
+    const auto& metrics = result.metrics;
+    if (json) {
+        std::cout << std::format(
+            "{{\"workload\":\"transport_demand\",\"population\":{},\"chunks\":{},\"ticks\":{},\"grid\":{},\"tick_ms\":{:.6f},\"total_commute_demand\":{},\"assigned\":{},\"unreachable\":{},\"od_pairs\":{},\"unique_origins\":{},\"path_searches\":{},\"average_cost\":{:.6f},\"free_flow_cost\":{:.6f},\"congestion_delay\":{:.6f},\"max_vc\":{:.6f},\"conservation_residual\":{:.9f},\"job_capacity_residual\":{:.9f},\"stable\":{},\"state_hash\":\"{:016x}\"}}\n",
+            result.population, result.chunks, result.ticks, result.grid, result.tick_ms, metrics.total_commute_demand,
+            metrics.assigned_commute_demand, metrics.unreachable_commute_demand, metrics.od_pair_count, metrics.unique_origins,
+            metrics.path_searches, metrics.average_commute_cost, metrics.average_free_flow_cost, metrics.congestion_delay,
+            metrics.max_volume_capacity_ratio, metrics.passenger_conservation_residual, metrics.job_capacity_residual, result.stable, metrics.state_hash);
+    } else {
+        std::cout << "workload: transport_demand\npopulation/chunks/ticks/grid: " << result.population << '/' << result.chunks << '/' << result.ticks << '/' << result.grid
+            << "\ncommute total/assigned/unreachable: " << metrics.total_commute_demand << '/' << metrics.assigned_commute_demand << '/' << metrics.unreachable_commute_demand
+            << "\nOD/origins/path searches: " << metrics.od_pair_count << '/' << metrics.unique_origins << '/' << metrics.path_searches
+            << "\naverage cost/free-flow/delay: " << metrics.average_commute_cost << '/' << metrics.average_free_flow_cost << '/' << metrics.congestion_delay
+            << "\nmax V/C, tick ms, stable: " << metrics.max_volume_capacity_ratio << '/' << result.tick_ms << '/' << (result.stable ? "yes" : "no") << '\n';
+    }
+}
+
 struct NetworkAssignmentBenchmarkResult {
     std::uint64_t population = 0;
     std::uint32_t chunks = 0;
@@ -3208,6 +3272,7 @@ struct SaveLoadRuntime {
     metroplex::terrain::TerrainHeightfield terrain;
     metroplex::transport::RoadNetworkSource roads;
     metroplex::transport::RoadNetwork routing;
+    metroplex::transport::AggregateTransportDemand transport;
     metroplex::civic::CivicServiceSystem civic;
     metroplex::civic::CivicOutcomeSystem outcomes;
     std::uint64_t tick = 0;
@@ -3220,6 +3285,7 @@ struct SaveLoadRuntime {
         : world(wc), economy(world, ec), water(), sewage(), power(), water_loop(world, water, sewage, wlc),
           power_loop(world, power, &economy, pc), migration(world.chunks().size(), mc), housing(world, hc), zoning(world, zc),
           land_use(world, housing, economy, luc), land_value(world, economy, housing), terrain(tc), routing(),
+          transport(world.chunks().size()),
           civic(world, economy, housing, land_use), outcomes(world, civic, economy) {
         std::vector<metroplex::land_use::LandValueExternalInput> inputs(world.chunks().size());
         for (std::size_t i = 0; i < inputs.size(); ++i) {
@@ -3293,15 +3359,20 @@ void run_save_load_tick(SaveLoadRuntime& r) {
     }
     r.land_value.set_external_inputs(land_value_inputs);
     (void)r.housing.update(r.tick, r.economy, r.migration.states(), r.migration.last_destination_desired(), r.migration.last_destination_housing_blocked(), r.zoning.residential_development_permissions());
+    const auto transport_mapping = transport::map_chunks_to_network(r.world, r.routing);
+    (void)r.transport.tick(r.tick, r.world, r.economy, r.routing, transport_mapping);
     std::vector<simulation::MigrationResidentialInput> migration_inputs(r.world.chunks().size());
     for (std::size_t i = 0; i < migration_inputs.size(); ++i) {
         const auto& housing = r.housing.chunks()[i];
         const auto& external = r.land_value.external_inputs()[i];
+        const auto& transport_state = r.transport.chunks()[i];
+        const auto employment_accessibility = r.transport.metrics().updated ? transport_state.employment_accessibility : external.passenger_accessibility;
+        const auto commute_burden = r.transport.metrics().updated ? transport_state.commute_burden : external.congestion;
         migration_inputs[i] = simulation::MigrationResidentialInput{
             r.world.chunks()[i].coord(), housing.affordability,
             housing.residential_capacity > 0 ? static_cast<double>(housing.vacant_units) / static_cast<double>(housing.residential_capacity) : 0.0,
             static_cast<double>(housing.residential_capacity), r.land_value.value(i, land_use::LandValueUse::Residential),
-            external.passenger_accessibility, external.congestion,
+            employment_accessibility, commute_burden,
             (r.outcomes.chunks()[i].health + r.outcomes.chunks()[i].human_capital) * 0.5,
             r.economy.chunks()[i].infrastructure_condition};
     }
@@ -3319,13 +3390,13 @@ void run_save_load_tick(SaveLoadRuntime& r) {
 }
 
 metroplex::persistence::WorldSaveState capture_save_load_state(const SaveLoadRuntime& r) {
-    metroplex::persistence::WorldSaveState s{}; s.simulation_tick = r.tick; s.world = r.world.capture_persistent_state(); s.economy = r.economy.capture_persistent_state(); s.terrain = r.terrain.capture_persistent_state(); s.roads = r.roads.capture_persistent_state(); s.zoning = r.zoning.capture_persistent_state(); s.housing = r.housing.capture_persistent_state(); s.land_use = r.land_use.capture_persistent_state(); s.land_value = r.land_value.capture_persistent_state(); s.migration = r.migration.capture_persistent_state(); s.water = r.water.capture_persistent_state(); s.sewage = r.sewage.capture_persistent_state(); s.water_loop = r.water_loop.capture_persistent_state(); s.power = r.power.capture_persistent_state(); s.power_loop = r.power_loop.capture_persistent_state(); s.civic = r.civic.capture_persistent_state(); s.outcomes = r.outcomes.capture_persistent_state(); return s;
+    metroplex::persistence::WorldSaveState s{}; s.simulation_tick = r.tick; s.world = r.world.capture_persistent_state(); s.economy = r.economy.capture_persistent_state(); s.terrain = r.terrain.capture_persistent_state(); s.roads = r.roads.capture_persistent_state(); s.zoning = r.zoning.capture_persistent_state(); s.housing = r.housing.capture_persistent_state(); s.land_use = r.land_use.capture_persistent_state(); s.land_value = r.land_value.capture_persistent_state(); s.migration = r.migration.capture_persistent_state(); s.transport_demand = r.transport.capture_persistent_state(); s.water = r.water.capture_persistent_state(); s.sewage = r.sewage.capture_persistent_state(); s.water_loop = r.water_loop.capture_persistent_state(); s.power = r.power.capture_persistent_state(); s.power_loop = r.power_loop.capture_persistent_state(); s.civic = r.civic.capture_persistent_state(); s.outcomes = r.outcomes.capture_persistent_state(); return s;
 }
 
 SaveLoadRuntime restore_save_load_runtime(const metroplex::persistence::WorldSaveState& s) {
     SaveLoadRuntime r(s.world.config, s.economy.config, s.water_loop.config, s.power_loop.config, s.migration.config, s.housing.config, s.zoning.config, s.land_use.config, s.terrain.config); std::string error;
     const auto restore = [&error](bool ok, const char* name) { if (!ok) throw std::runtime_error(std::string("restore ") + name + ": " + error); };
-    restore(r.world.restore_persistent_state(s.world, &error), "world"); restore(r.economy.restore_persistent_state(s.economy, &error), "economy"); restore(r.terrain.restore_persistent_state(s.terrain, &error), "terrain"); restore(r.roads.restore_persistent_state(s.roads, &error), "roads"); r.routing = metroplex::transport::RoadNetwork::compile_trusted(r.roads); r.civic.set_road_network(&r.routing); restore(r.zoning.restore_persistent_state(s.zoning, &error), "zoning"); restore(r.housing.restore_persistent_state(s.housing, &error), "housing"); restore(r.land_use.restore_persistent_state(s.land_use, &error), "land_use"); restore(r.land_value.restore_persistent_state(s.land_value, &error), "land_value"); restore(r.migration.restore_persistent_state(s.migration, &error), "migration"); restore(r.water.restore_persistent_state(s.water, &error), "water"); restore(r.sewage.restore_persistent_state(s.sewage, &error), "sewage"); restore(r.water_loop.restore_persistent_state(s.water_loop, &error), "water_loop"); restore(r.power.restore_persistent_state(s.power, &error), "power"); restore(r.power_loop.restore_persistent_state(s.power_loop, &error), "power_loop"); restore(r.civic.restore_persistent_state(s.civic, &error), "civic"); restore(r.outcomes.restore_persistent_state(s.outcomes, &error), "outcomes"); r.land_use.set_land_value_system(&r.land_value); r.tick = s.simulation_tick; return r;
+    restore(r.world.restore_persistent_state(s.world, &error), "world"); restore(r.economy.restore_persistent_state(s.economy, &error), "economy"); restore(r.terrain.restore_persistent_state(s.terrain, &error), "terrain"); restore(r.roads.restore_persistent_state(s.roads, &error), "roads"); r.routing = metroplex::transport::RoadNetwork::compile_trusted(r.roads); r.civic.set_road_network(&r.routing); restore(r.zoning.restore_persistent_state(s.zoning, &error), "zoning"); restore(r.housing.restore_persistent_state(s.housing, &error), "housing"); restore(r.land_use.restore_persistent_state(s.land_use, &error), "land_use"); restore(r.land_value.restore_persistent_state(s.land_value, &error), "land_value"); restore(r.migration.restore_persistent_state(s.migration, &error), "migration"); restore(r.transport.restore_persistent_state(s.transport_demand, &error), "transport_demand"); restore(r.water.restore_persistent_state(s.water, &error), "water"); restore(r.sewage.restore_persistent_state(s.sewage, &error), "sewage"); restore(r.water_loop.restore_persistent_state(s.water_loop, &error), "water_loop"); restore(r.power.restore_persistent_state(s.power, &error), "power"); restore(r.power_loop.restore_persistent_state(s.power_loop, &error), "power_loop"); restore(r.civic.restore_persistent_state(s.civic, &error), "civic"); restore(r.outcomes.restore_persistent_state(s.outcomes, &error), "outcomes"); r.land_use.set_land_value_system(&r.land_value); r.tick = s.simulation_tick; return r;
 }
 
 struct SaveLoadBenchmarkResult {
@@ -4356,10 +4427,11 @@ void print_outcomes_result(const OutcomesBenchmarkResult& result, bool json) {
 
 int main(int argc, char** argv) {
     if (argc < 3) {
-        std::cout << "Usage: metroplex_benchmark <population|buildings|roads|chunks|economy|land_use|land_value|zoning|civic|outcomes|mobility|road_network|road_edit|road_mesh|terrain|terrain_edit|structures|hydrology|water|sewage|power|combined_utility|integrated_utility|infrastructure_feedback|housing|network_assignment|congestion_assignment|chunk_lookup|population_fidelity> <count> [--json] [--threads N]\n"
+        std::cout << "Usage: metroplex_benchmark <population|buildings|roads|chunks|economy|land_use|land_value|zoning|civic|outcomes|mobility|transport_demand|road_network|road_edit|road_mesh|terrain|terrain_edit|structures|hydrology|water|sewage|power|combined_utility|integrated_utility|infrastructure_feedback|housing|network_assignment|congestion_assignment|chunk_lookup|population_fidelity> <count> [--json] [--threads N]\n"
                      "       metroplex_benchmark chunks 1024 --population 10000000 [--ticks N] [--hot N] [--warm N]\n"
                      "       metroplex_benchmark economy 10000000 --chunks 4096 --ticks 10000 --warm-period 4 --cold-period 16 [--warm-substeps N --cold-substeps N] [--supply-shock|--demand-shock]\n"
                      "       metroplex_benchmark mobility 10000000 --chunks 4096 --ticks 1000 --refresh-period 8 --top-k 8 [--local-assignment-ratio 0.70] [--employment-shock|--population-shock|--trade-shock]\n"
+                     "       metroplex_benchmark transport_demand 10000000 --chunks 4096 --ticks 1000 --grid 64 --iterations 8 [--threads 1|4|12] [--json]\n"
                      "       metroplex_benchmark network_assignment 10000000 --chunks 4096 --grid 128 --ticks 16 --refresh-period 8 [--routing-strategy per-od|origin-grouped] [--network-change-tick N]\n"
                      "       metroplex_benchmark congestion_assignment 10000000 --chunks 4096 --grid 128 --ticks 16 --refresh-period 8 --iterations 8 [--threads 1|4|12] [--capacity-profile extreme|low|balanced|high|hierarchical] [--capacity-scale N]\n"
                      "       metroplex_benchmark road_network 100000 --fixture benchmark|irregular|bridge [--seed N] [--json]\n"
@@ -4534,7 +4606,7 @@ int main(int argc, char** argv) {
             else throw std::runtime_error(std::string("unknown option: ") + argv[i]);
         }
         const std::string workload = argv[1];
-        if (workload != "population" && workload != "buildings" && workload != "roads" && workload != "chunks" && workload != "economy" && workload != "land_use" && workload != "land_value" && workload != "zoning" && workload != "civic" && workload != "outcomes" && workload != "save_load" && workload != "mobility" && workload != "road_network" && workload != "road_edit" && workload != "road_mesh" && workload != "terrain" && workload != "terrain_edit" && workload != "structures" && workload != "hydrology" && workload != "water" && workload != "sewage" && workload != "power" && workload != "combined_utility" && workload != "integrated_utility" && workload != "infrastructure_feedback" && workload != "housing" && workload != "migration" && workload != "network_assignment" && workload != "congestion_assignment" && workload != "chunk_lookup" && workload != "population_fidelity") throw std::runtime_error("unknown workload");
+        if (workload != "population" && workload != "buildings" && workload != "roads" && workload != "chunks" && workload != "economy" && workload != "land_use" && workload != "land_value" && workload != "zoning" && workload != "civic" && workload != "outcomes" && workload != "save_load" && workload != "mobility" && workload != "transport_demand" && workload != "road_network" && workload != "road_edit" && workload != "road_mesh" && workload != "terrain" && workload != "terrain_edit" && workload != "structures" && workload != "hydrology" && workload != "water" && workload != "sewage" && workload != "power" && workload != "combined_utility" && workload != "integrated_utility" && workload != "infrastructure_feedback" && workload != "housing" && workload != "migration" && workload != "network_assignment" && workload != "congestion_assignment" && workload != "chunk_lookup" && workload != "population_fidelity") throw std::runtime_error("unknown workload");
         if (workload == "chunk_lookup") {
             if (count > std::numeric_limits<std::uint32_t>::max()) throw std::runtime_error("chunk count exceeds uint32 range");
             run_chunk_lookup_benchmark(static_cast<std::uint32_t>(count), json);
@@ -4582,6 +4654,12 @@ int main(int argc, char** argv) {
         } else if (workload == "save_load") {
             const auto save_population = population_override ? population : count;
             print_save_load_result(run_save_load_benchmark(save_population, fidelity_chunks, ticks, seed), json);
+        } else if (workload == "transport_demand") {
+            const auto transport_population = population_override ? population : count;
+            const auto profile = capacity_profile;
+            print_transport_demand_result(run_transport_demand_benchmark(transport_population, fidelity_chunks, ticks, seed, threads,
+                network_grid, refresh_period, congestion_iterations, profile, capacity_scale, candidate_radius, top_k_destinations,
+                major_center_count, local_assignment_ratio), json);
         } else if (workload == "mobility") {
             if ((employment_shock ? 1 : 0) + (population_shock ? 1 : 0) + (trade_shock ? 1 : 0) > 1) throw std::runtime_error("mobility accepts only one shock kind");
             metroplex::transport::MobilityConfig mobility_config{};

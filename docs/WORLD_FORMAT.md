@@ -8,7 +8,7 @@ wall-clock timings.
 
 ## Container
 
-The current format version is `4`. All integer and floating-point fields are
+The current format version is `6`. All integer and floating-point fields are
 written explicitly in little-endian form. The fixed header is 40 bytes:
 
 | offset | size | field |
@@ -32,7 +32,7 @@ live world.
 
 ## Sections and authority
 
-Version 4 contains the following mandatory sections:
+Version 6 contains the following mandatory sections:
 
 | section | authoritative contents | reconstructed after load |
 |---|---|---|
@@ -44,6 +44,7 @@ Version 4 contains the following mandatory sections:
 | Housing/LandUse | housing stock, vacancy, smoothed price/rent, affordability, development pressure, construction batches, generalized land-use state, C/I floor-space stock, vacancy, rent, employment realization, and delayed property construction queue | dirty flags and links |
 | LandValue | smoothed R/C/I/Mixed values, contributions, external inputs, update phase/config | heatmaps and renderer overlays |
 | Migration | smoothed/raw attractiveness, desired/realized/blocked migration, residential inputs, last flows, destination arrays, metrics | none required |
+| TransportDemand | commuting configuration, last sparse passenger OD, smoothed employment accessibility/commute burden, jobs-housing and congestion diagnostics, cadence state | compiled CSR, route trees, and congestion edge cache |
 | Water | network topology, sources, demands, generation, network generation | network lookup maps |
 | Sewage | topology, treatment, generation, network generation | network lookup maps |
 | Power | network topology/generators/lines and population service snapshots | network lookup maps |

@@ -17,6 +17,7 @@
 #include "engine/persistence/world_save.h"
 #include "engine/simulation/simulation_utils.h"
 #include "engine/transport/mobility_demand.h"
+#include "engine/transport/transport_demand.h"
 #include "engine/transport/congestion_assignment.h"
 #include "engine/transport/network_assignment.h"
 #include "engine/transport/road_editing.h"
@@ -618,6 +619,89 @@ void mobility_demand_tests() {
     CHECK(zero_distance_mobility.generate(world, economy, 31));
     CHECK(zero_distance_mobility.validate_invariants());
     CHECK(std::isfinite(zero_distance_mobility.metrics().mean_commute_distance));
+}
+
+void transport_demand_tests() {
+    using metroplex::economy::AggregateEconomy;
+    using metroplex::economy::EconomyMode;
+    using metroplex::transport::AggregateTransportDemand;
+    using metroplex::transport::RoadNetwork;
+    using metroplex::transport::TransportDemandConfig;
+    using metroplex::world::ChunkWorld;
+
+    TransportDemandConfig config{};
+    config.update_period = 1;
+    config.mobility.candidate_radius = 3;
+    config.mobility.top_k_destinations = 4;
+    config.mobility.major_center_count = 4;
+    config.congestion.max_iterations = 3;
+    config.congestion.threads = 1;
+    ChunkWorld world({24'000, 16, 0x7D3A});
+    AggregateEconomy economy(world);
+    for (std::uint64_t tick = 0; tick < 16; ++tick) CHECK(economy.tick(tick, EconomyMode::AllHotReference).stable);
+    auto network = RoadNetwork::make_grid(4, 4, 0x7D3A);
+    const auto mapping = metroplex::transport::map_chunks_to_network(world, network);
+    AggregateTransportDemand demand(world.chunks().size(), config);
+    const auto metrics = demand.tick(0, world, economy, network, mapping);
+    CHECK(metrics.updated);
+    CHECK(metrics.total_commute_demand > 0);
+    CHECK(metrics.passenger_conservation_residual < 1.0e-5);
+    CHECK(demand.validate_invariants());
+    CHECK(metrics.od_pair_count == demand.last_commute_od().size());
+    CHECK(metrics.od_pair_count < world.chunks().size() * world.chunks().size());
+
+    ChunkWorld same_world({24'000, 16, 0x7D3A});
+    AggregateEconomy same_economy(same_world);
+    for (std::uint64_t tick = 0; tick < 16; ++tick) same_economy.tick(tick, EconomyMode::AllHotReference);
+    auto same_network = RoadNetwork::make_grid(4, 4, 0x7D3A);
+    const auto same_mapping = metroplex::transport::map_chunks_to_network(same_world, same_network);
+    AggregateTransportDemand same_demand(same_world.chunks().size(), config);
+    same_demand.tick(0, same_world, same_economy, same_network, same_mapping);
+    CHECK(demand.state_hash() == same_demand.state_hash());
+
+    auto disconnected_network = RoadNetwork::make_grid(2, 1, 0x7D3B);
+    disconnected_network.remove_edge(disconnected_network.find_edge(0, 1));
+    disconnected_network.remove_edge(disconnected_network.find_edge(1, 0));
+    ChunkWorld disconnected_world({12'000, 2, 0x7D3B});
+    AggregateEconomy disconnected_economy(disconnected_world);
+    disconnected_economy.tick(0, EconomyMode::AllHotReference);
+    const auto disconnected_mapping = metroplex::transport::map_chunks_to_network(disconnected_world, disconnected_network);
+    TransportDemandConfig disconnected_config = config;
+    disconnected_config.mobility.local_assignment_ratio = 0.0;
+    AggregateTransportDemand disconnected(disconnected_world.chunks().size(), disconnected_config);
+    disconnected.tick(0, disconnected_world, disconnected_economy, disconnected_network, disconnected_mapping);
+    CHECK(disconnected.validate_invariants());
+    CHECK(disconnected.metrics().unreachable_commute_demand > 0);
+
+    TransportDemandConfig shock_config = config;
+    shock_config.mobility.local_assignment_ratio = 0.0;
+    auto high_capacity_network = RoadNetwork::make_grid(4, 1, 0x7D3C);
+    auto low_capacity_network = RoadNetwork::make_grid(4, 1, 0x7D3C);
+    for (auto& edge : high_capacity_network.edges()) edge.capacity = 1.0e6;
+    for (auto& edge : low_capacity_network.edges()) edge.capacity = 1.0;
+    ChunkWorld shock_world({24'000, 4, 0x7D3C});
+    AggregateEconomy shock_economy(shock_world);
+    for (std::uint64_t tick = 0; tick < 16; ++tick) shock_economy.tick(tick, EconomyMode::AllHotReference);
+    const auto high_mapping = metroplex::transport::map_chunks_to_network(shock_world, high_capacity_network);
+    const auto low_mapping = metroplex::transport::map_chunks_to_network(shock_world, low_capacity_network);
+    AggregateTransportDemand high_capacity(shock_world.chunks().size(), shock_config);
+    AggregateTransportDemand low_capacity(shock_world.chunks().size(), shock_config);
+    high_capacity.tick(0, shock_world, shock_economy, high_capacity_network, high_mapping);
+    low_capacity.tick(0, shock_world, shock_economy, low_capacity_network, low_mapping);
+    CHECK(high_capacity.validate_invariants());
+    CHECK(low_capacity.validate_invariants());
+    CHECK(low_capacity.metrics().max_volume_capacity_ratio >= high_capacity.metrics().max_volume_capacity_ratio);
+
+    TransportDemandConfig cadence_config = config;
+    cadence_config.update_period = 2;
+    AggregateTransportDemand cadence(world.chunks().size(), cadence_config);
+    cadence.tick(0, world, economy, network, mapping);
+    const auto cadence_hash = cadence.state_hash();
+    const auto skipped = cadence.tick(1, world, economy, network, mapping);
+    CHECK(!skipped.updated);
+    CHECK(cadence.state_hash() == cadence_hash);
+    CHECK(cadence.metrics().tick == 1);
+    CHECK(cadence.tick(2, world, economy, network, mapping).updated);
 }
 
 void network_assignment_tests() {
@@ -2504,6 +2588,10 @@ void persistence_tests() {
     state.sewage = sewage.capture_persistent_state(); state.water_loop = water_loop.capture_persistent_state(); state.power = power.capture_persistent_state();
     state.power_loop = power_loop.capture_persistent_state();
     transport::RoadNetwork routing = transport::RoadNetwork::compile_trusted(roads);
+    transport::AggregateTransportDemand transport_demand(world.chunks().size());
+    const auto transport_mapping = transport::map_chunks_to_network(world, routing);
+    transport_demand.tick(0, world, economy, routing, transport_mapping);
+    state.transport_demand = transport_demand.capture_persistent_state();
     civic::CivicServiceSystem civic_system(world, economy, housing, land_use);
     civic_system.set_road_network(&routing);
     CHECK(civic_system.create_facility(civic::CivicServiceType::Fire, world.chunks()[0].coord(), 100.0) != 0);
@@ -2551,6 +2639,7 @@ int main() {
     transition_stress_tests();
     economy_tests();
     mobility_demand_tests();
+    transport_demand_tests();
     network_assignment_tests();
     road_network_source_tests();
     road_editing_tests();

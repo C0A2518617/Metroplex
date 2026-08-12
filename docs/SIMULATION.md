@@ -235,6 +235,16 @@ Future economy, freight, commuting, utilities, and other cross-chunk systems sho
 
 The current economy experiment follows this rule: local chunk-sector production and demand use Hot/Warm/Cold cadence, while aggregate trade is processed independently and records exports/imports for every sector. See [ECONOMY.md](ECONOMY.md) for the prototype ownership and conservation rules.
 
+## Aggregate commuting feedback
+
+Transport demand is evaluated after the current population/economy snapshot is
+available. Sparse worker-to-job OD is generated, routed through the compiled
+road graph, and assigned congested cost with bounded MSA/BPR. The resulting
+employment accessibility, commute burden, inbound/outbound commuter flow,
+traffic volume, and V/C values are inputs to the next migration/housing
+decision boundary. This one-way tick staging prevents same-tick migration,
+network assignment, and market updates from iterating implicitly.
+
 ## Utility-to-economy staged feedback
 
 The first infrastructure feedback prototype uses an explicit staged boundary:
