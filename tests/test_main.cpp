@@ -2,6 +2,7 @@
 #include "engine/economy/aggregate_economy.h"
 #include "engine/jobs/job_system.h"
 #include "engine/graphics/road_render.h"
+#include "engine/graphics/rail_render.h"
 #include "engine/graphics/road_visuals.h"
 #include "engine/graphics/residential_buildings.h"
 #include "engine/graphics/generalized_buildings.h"
@@ -39,6 +40,7 @@
 #include "engine/power/power_utility.h"
 #include "engine/water/water_utility.h"
 #include "engine/terrain/terrain_edit.h"
+#include "engine/rail/rail_network.h"
 #include "engine/world/chunk_coords.h"
 #include "engine/world/chunk_world.h"
 
@@ -3046,6 +3048,36 @@ void persistence_tests() {
     std::filesystem::remove(bad_path, fs_error);
 }
 
+void rail_tests() {
+    using namespace metroplex;
+    terrain::TerrainConfig config{}; config.fixture = terrain::TerrainFixture::Flat; config.water_level = -100.0; config.sample_spacing = 1.0;
+    terrain::TerrainHeightfield terrain(config); terrain.update_residency(8.0, 4.0, 2U);
+    terrain::HydrologySystem hydrology; const auto& hydro = hydrology.rebuild(terrain);
+    const auto water = terrain::WaterGeographySnapshot::build(terrain, hydro);
+    rail::RailNetwork network;
+    const auto first = network.build_track({1.0, 1.0, 10.0, 1.0}, terrain, &water);
+    CHECK(first.success()); CHECK(first.applied_mode == rail::RailElevationMode::Surface);
+    const auto second = network.build_track({10.0, 1.0, 18.0, 1.0, rail::RailElevationMode::Elevated}, terrain, &water);
+    CHECK(second.success()); CHECK(network.edges().size() == 2U);
+    const auto station_a = network.add_station(1.0, 1.0, "Suburb A", terrain);
+    const auto station_b = network.add_station(10.0, 1.0, "Center", terrain);
+    const auto station_c = network.add_station(18.0, 1.0, "Airport", terrain);
+    const auto depot = network.add_depot(1.0, 1.0, terrain, 8U);
+    const std::vector<rail::RailStationId> local_stops{station_a, station_b, station_c};
+    const std::vector<rail::RailEdgeId> route{network.edges()[0].id, network.edges()[1].id};
+    const auto local = network.create_service("Local", rail::RailServiceType::Local, local_stops, route);
+    const auto rapid = network.create_service("Rapid", rail::RailServiceType::Rapid, local_stops, route);
+    CHECK(local != 0U && rapid != 0U); CHECK(network.assign_depot(local, depot)); CHECK(network.assign_depot(rapid, depot));
+    CHECK(network.assign_trainsets(local, 4U)); CHECK(network.assign_trainsets(rapid, 2U));
+    const bool rapid_pattern[] = {true, false, true}; CHECK(network.set_service_pattern(rapid, rapid_pattern));
+    CHECK(network.set_service_state(local, rail::RailOperatingState::Active)); CHECK(network.set_service_state(rapid, rail::RailOperatingState::Active));
+    network.tick(100U); CHECK(network.metrics().mean_headway_minutes > 0.0); CHECK(network.metrics().rail_mode_share > 0.0); CHECK(network.validate_invariants());
+    const auto before_visual = network.state_hash(); const auto mesh = graphics::build_rail_mesh(network, 1.0); CHECK(!mesh.indices.empty()); CHECK(before_visual == network.state_hash());
+    const auto saved = network.capture_persistent_state(); rail::RailNetwork restored; CHECK(restored.restore_persistent_state(saved)); CHECK(restored.state_hash() == network.state_hash());
+    auto broken = saved; broken.services.front().route_edges.push_back(999999U); CHECK(!restored.restore_persistent_state(broken));
+    CHECK(network.remove_edge(network.edges()[0].id)); CHECK(network.services()[0].state == rail::RailOperatingState::Disconnected); CHECK(network.validate_invariants()); CHECK(restored.validate_invariants());
+}
+
 int main() {
     math_tests();
     utility_tests();
@@ -3082,6 +3114,7 @@ int main() {
     civic_service_tests();
     building_development_tests();
     persistence_tests();
+    rail_tests();
     if (failures == 0) std::cout << "metroplex_tests: all checks passed\n";
     else std::cout << "metroplex_tests: " << failures << " failure(s)\n";
     return failures == 0 ? 0 : 1;

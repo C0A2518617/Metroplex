@@ -60,6 +60,7 @@ PlayerUiLayout build_player_ui_layout(std::uint32_t width, std::uint32_t height,
         y += button + gap;
     };
     rail(UiControlId::Roads, "R", "ROADS", state.category == BuildCategory::Roads);
+    rail(UiControlId::Rail, "T", "RAIL", state.category == BuildCategory::Rail);
     rail(UiControlId::Zoning, "Z", "ZONING", state.category == BuildCategory::Zoning);
     rail(UiControlId::Utilities, "U", "UTILITIES", state.category == BuildCategory::Utilities);
     rail(UiControlId::Civic, "C", "CIVIC", state.category == BuildCategory::Civic);
@@ -93,6 +94,12 @@ PlayerUiLayout build_player_ui_layout(std::uint32_t width, std::uint32_t height,
         panel(UiControlId::RoadCollector, "C", "COLLECTOR", state.active_option == UiControlId::RoadCollector);
         panel(UiControlId::RoadArterial, "A", "ARTERIAL", state.active_option == UiControlId::RoadArterial);
         panel(UiControlId::RoadHighway, "H", "HIGHWAY", state.active_option == UiControlId::RoadHighway);
+        break;
+    case BuildCategory::Rail:
+        panel(UiControlId::RailTrack, "T", "TRACK", state.active_option == UiControlId::RailTrack);
+        panel(UiControlId::RailStation, "S", "STATION", state.active_option == UiControlId::RailStation);
+        panel(UiControlId::RailDepot, "D", "DEPOT", state.active_option == UiControlId::RailDepot);
+        panel(UiControlId::RailService, "V", "SERVICE", state.active_option == UiControlId::RailService);
         break;
     case BuildCategory::Zoning:
         panel(UiControlId::ZoneResidential, "R", "RESIDENTIAL", state.active_option == UiControlId::ZoneResidential);
@@ -153,6 +160,7 @@ std::string_view ui_control_name(UiControlId control) noexcept {
     case UiControlId::CaptureOnly: return "CaptureOnly";
     case UiControlId::Pause: return "Pause";
     case UiControlId::Roads: return "Roads";
+    case UiControlId::Rail: return "Rail";
     case UiControlId::Zoning: return "Zoning";
     case UiControlId::Utilities: return "Utilities";
     case UiControlId::Civic: return "Civic";
@@ -177,9 +185,14 @@ std::string_view ui_control_name(UiControlId control) noexcept {
     case UiControlId::CivicPolice: return "Police";
     case UiControlId::CivicHealthcare: return "Healthcare";
     case UiControlId::CivicEducation: return "Education";
+    case UiControlId::RailTrack: return "RailTrack";
+    case UiControlId::RailStation: return "RailStation";
+    case UiControlId::RailDepot: return "RailDepot";
+    case UiControlId::RailService: return "RailService";
     case UiControlId::DataDevelopment: return "Development";
     case UiControlId::DataLandValue: return "LandValue";
     case UiControlId::DataTransportation: return "Transportation";
+    case UiControlId::DataRail: return "RailData";
     case UiControlId::DataFreight: return "Freight";
     case UiControlId::DataUtilities: return "UtilityData";
     case UiControlId::DataCivic: return "CivicData";
@@ -251,6 +264,7 @@ std::string_view tool_name(PlayerTool tool) noexcept {
     switch (tool) {
     case PlayerTool::Select: return "Select";
     case PlayerTool::Road: return "Road";
+    case PlayerTool::Rail: return "Rail";
     case PlayerTool::Zoning: return "Zoning";
     case PlayerTool::Utility: return "Utility";
     case PlayerTool::Civic: return "Civic";
@@ -264,6 +278,7 @@ std::string_view overlay_name(OverlayKind overlay) noexcept {
     case OverlayKind::None: return "None";
     case OverlayKind::LandDevelopment: return "Land/Development";
     case OverlayKind::Transportation: return "Transportation";
+    case OverlayKind::Rail: return "Rail";
     case OverlayKind::Utilities: return "Utilities";
     case OverlayKind::Civic: return "Civic";
     case OverlayKind::Economy: return "Economy/Finance";

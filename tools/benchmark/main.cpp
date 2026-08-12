@@ -2,6 +2,7 @@
 #include "engine/economy/aggregate_economy.h"
 #include "engine/jobs/job_system.h"
 #include "engine/graphics/road_render.h"
+#include "engine/graphics/rail_render.h"
 #include "engine/graphics/residential_buildings.h"
 #include "engine/graphics/terrain_render.h"
 #include "engine/terrain/road_elevation.h"
@@ -26,6 +27,7 @@
 #include "engine/transport/transport_demand.h"
 #include "engine/transport/goods_flow.h"
 #include "engine/building/building_development.h"
+#include "engine/rail/rail_network.h"
 
 // Keep benchmark/save-load integration coupled to aggregate freight state layout changes.
 #include "engine/transport/congestion_assignment.h"
@@ -4969,11 +4971,60 @@ void print_outcomes_result(const OutcomesBenchmarkResult& result, bool json) {
     }
 }
 
+struct RailBenchmarkResult {
+    std::uint32_t stations = 0;
+    std::uint32_t services = 0;
+    std::uint32_t edges = 0;
+    std::uint32_t trainsets = 0;
+    double headway = 0.0;
+    double waiting = 0.0;
+    double load_factor = 0.0;
+    double mode_share = 0.0;
+    double operations_ms = 0.0;
+    std::uint64_t state_hash = 0;
+    bool stable = false;
+};
+
+RailBenchmarkResult run_rail_benchmark(std::uint32_t station_count, std::uint32_t ticks) {
+    using namespace metroplex;
+    if (station_count < 3U || ticks == 0U) throw std::invalid_argument("rail requires at least 3 stations and one tick");
+    terrain::TerrainConfig config{}; config.fixture = terrain::TerrainFixture::Flat; config.water_level = -100.0;
+    terrain::TerrainHeightfield terrain(config); terrain.update_residency(static_cast<double>(station_count), 2.0, 2U);
+    terrain::HydrologySystem hydrology; const auto& hydro = hydrology.rebuild(terrain);
+    const auto water = terrain::WaterGeographySnapshot::build(terrain, hydro);
+    rail::RailNetwork network;
+    std::vector<rail::RailStationId> stations;
+    std::vector<rail::RailEdgeId> edges;
+    for (std::uint32_t index = 0; index < station_count; ++index) {
+        const double x = static_cast<double>(index) * 2.0 + 1.0;
+        stations.push_back(network.add_station(x, 2.0, "S" + std::to_string(index), terrain));
+        if (index > 0U) edges.push_back(network.build_track({x - 2.0, 2.0, x, 2.0}, terrain, &water).edge);
+    }
+    const auto depot = network.add_depot(1.0, 2.0, terrain, 16U);
+    const auto local = network.create_service("Local", rail::RailServiceType::Local, stations, edges);
+    const auto rapid = network.create_service("Rapid", rail::RailServiceType::Rapid, stations, edges);
+    (void)network.assign_depot(local, depot); (void)network.assign_depot(rapid, depot);
+    (void)network.assign_trainsets(local, 4U); (void)network.assign_trainsets(rapid, 2U);
+    std::vector<std::uint8_t> rapid_pattern(stations.size(), 0U); for (std::size_t i = 0; i < rapid_pattern.size(); i += 2U) rapid_pattern[i] = 1U; rapid_pattern.back() = 1U;
+    (void)network.set_service_pattern(rapid, rapid_pattern);
+    (void)network.set_service_state(local, rail::RailOperatingState::Active); (void)network.set_service_state(rapid, rail::RailOperatingState::Active);
+    for (std::uint32_t tick = 0; tick < ticks; ++tick) network.tick(tick);
+    const auto& metrics = network.metrics();
+    return {station_count, static_cast<std::uint32_t>(network.services().size()), static_cast<std::uint32_t>(network.edges().size()), 6U,
+        metrics.mean_headway_minutes, metrics.mean_waiting_time_minutes, metrics.mean_load_factor, metrics.rail_mode_share,
+        metrics.operations_ms, network.state_hash(), network.validate_invariants()};
+}
+
+void print_rail_result(const RailBenchmarkResult& result, bool json) {
+    if (json) std::cout << std::format("{{\"workload\":\"rail\",\"stations\":{},\"services\":{},\"edges\":{},\"trainsets\":{},\"mean_headway_minutes\":{:.6f},\"mean_waiting_time_minutes\":{:.6f},\"mean_load_factor\":{:.6f},\"rail_mode_share\":{:.6f},\"operations_ms\":{:.6f},\"state_hash\":\"{:016x}\",\"stable\":{}}}\n", result.stations, result.services, result.edges, result.trainsets, result.headway, result.waiting, result.load_factor, result.mode_share, result.operations_ms, result.state_hash, result.stable);
+    else std::cout << "workload: rail\nstations/services/edges/trainsets: " << result.stations << '/' << result.services << '/' << result.edges << '/' << result.trainsets << "\nheadway/wait/load/mode share: " << result.headway << '/' << result.waiting << '/' << result.load_factor << '/' << result.mode_share << "\noperations ms: " << result.operations_ms << "\nstate hash/stable: " << std::format("{:016x}", result.state_hash) << '/' << result.stable << '\n';
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
     if (argc < 3) {
-        std::cout << "Usage: metroplex_benchmark <population|buildings|building_development|lifecycle|roads|chunks|economy|land_use|land_value|zoning|civic|outcomes|mobility|transport_demand|municipal_finance|road_network|road_edit|road_mesh|terrain|terrain_edit|structures|hydrology|water|sewage|utility_only|power|combined_utility|integrated_utility|infrastructure_feedback|housing|network_assignment|congestion_assignment|chunk_lookup|population_fidelity> <count> [--json] [--threads N]\n"
+        std::cout << "Usage: metroplex_benchmark <population|buildings|building_development|lifecycle|roads|rail|chunks|economy|land_use|land_value|zoning|civic|outcomes|mobility|transport_demand|municipal_finance|road_network|road_edit|road_mesh|terrain|terrain_edit|structures|hydrology|water|sewage|utility_only|power|combined_utility|integrated_utility|infrastructure_feedback|housing|network_assignment|congestion_assignment|chunk_lookup|population_fidelity> <count> [--json] [--threads N]\n"
                      "       metroplex_benchmark chunks 1024 --population 10000000 [--ticks N] [--hot N] [--warm N]\n"
                      "       metroplex_benchmark economy 10000000 --chunks 4096 --ticks 10000 --warm-period 4 --cold-period 16 [--warm-substeps N --cold-substeps N] [--supply-shock|--demand-shock]\n"
                      "       metroplex_benchmark mobility 10000000 --chunks 4096 --ticks 1000 --refresh-period 8 --top-k 8 [--local-assignment-ratio 0.70] [--employment-shock|--population-shock|--trade-shock]\n"
@@ -4981,6 +5032,7 @@ int main(int argc, char** argv) {
                      "       metroplex_benchmark network_assignment 10000000 --chunks 4096 --grid 128 --ticks 16 --refresh-period 8 [--routing-strategy per-od|origin-grouped] [--network-change-tick N]\n"
                      "       metroplex_benchmark congestion_assignment 10000000 --chunks 4096 --grid 128 --ticks 16 --refresh-period 8 --iterations 8 [--threads 1|4|12] [--capacity-profile extreme|low|balanced|high|hierarchical] [--capacity-scale N]\n"
                      "       metroplex_benchmark road_network 100000 --fixture benchmark|irregular|bridge [--seed N] [--json]\n"
+                     "       metroplex_benchmark rail 128 --ticks 1000 [--json]\n"
                      "       metroplex_benchmark road_edit 100000 --pattern sequential|many|intersection-heavy|long|curve [--operations N] [--crossings 1..1000] [--seed N] [--json]\n"
                      "       metroplex_benchmark road_mesh 100000 --pattern straight|curve-heavy|churn [--operations 1..10000] [--json]\n"
                      "       metroplex_benchmark terrain 1000000 --fixture flat|rolling|ridge|mountainous|coastal|river-valley [--seed N] [--json]\n"
@@ -5158,7 +5210,7 @@ int main(int argc, char** argv) {
             else throw std::runtime_error(std::string("unknown option: ") + argv[i]);
         }
         const std::string workload = argv[1];
-        if (workload != "population" && workload != "buildings" && workload != "building_development" && workload != "lifecycle" && workload != "roads" && workload != "chunks" && workload != "economy" && workload != "land_use" && workload != "land_value" && workload != "zoning" && workload != "civic" && workload != "outcomes" && workload != "save_load" && workload != "mobility" && workload != "transport_demand" && workload != "municipal_finance" && workload != "road_network" && workload != "road_edit" && workload != "road_mesh" && workload != "terrain" && workload != "terrain_edit" && workload != "structures" && workload != "hydrology" && workload != "water" && workload != "sewage" && workload != "utility_only" && workload != "power" && workload != "combined_utility" && workload != "integrated_utility" && workload != "infrastructure_feedback" && workload != "housing" && workload != "migration" && workload != "network_assignment" && workload != "congestion_assignment" && workload != "chunk_lookup" && workload != "population_fidelity") throw std::runtime_error("unknown workload");
+        if (workload != "population" && workload != "buildings" && workload != "building_development" && workload != "lifecycle" && workload != "roads" && workload != "rail" && workload != "chunks" && workload != "economy" && workload != "land_use" && workload != "land_value" && workload != "zoning" && workload != "civic" && workload != "outcomes" && workload != "save_load" && workload != "mobility" && workload != "transport_demand" && workload != "municipal_finance" && workload != "road_network" && workload != "road_edit" && workload != "road_mesh" && workload != "terrain" && workload != "terrain_edit" && workload != "structures" && workload != "hydrology" && workload != "water" && workload != "sewage" && workload != "utility_only" && workload != "power" && workload != "combined_utility" && workload != "integrated_utility" && workload != "infrastructure_feedback" && workload != "housing" && workload != "migration" && workload != "network_assignment" && workload != "congestion_assignment" && workload != "chunk_lookup" && workload != "population_fidelity") throw std::runtime_error("unknown workload");
         if (workload == "chunk_lookup") {
             if (count > std::numeric_limits<std::uint32_t>::max()) throw std::runtime_error("chunk count exceeds uint32 range");
             run_chunk_lookup_benchmark(static_cast<std::uint32_t>(count), json);
@@ -5267,6 +5319,8 @@ int main(int argc, char** argv) {
             const auto mobility_population = population_override ? population : count;
             print_mobility_result(run_mobility_benchmark(mobility_population, fidelity_chunks, ticks, seed, threads, mobility_config,
                 fidelity_chunks <= 1024U ? 1U : 9U, fidelity_chunks <= 1024U ? 8U : 40U, mobility_shock, economy_shock, mobility_shock_name), json);
+        } else if (workload == "rail") {
+            print_rail_result(run_rail_benchmark(static_cast<std::uint32_t>(count), ticks), json);
         } else if (workload == "road_network") {
             print_road_network_result(run_road_network_benchmark(count, seed, road_fixture), json);
         } else if (workload == "road_edit") {

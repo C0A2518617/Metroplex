@@ -23,6 +23,7 @@ public:
     void f32(float value) { u32(std::bit_cast<std::uint32_t>(value)); }
     void f64(double value) { u64(std::bit_cast<std::uint64_t>(value)); }
     void boolean(bool value) { u8(value ? 1U : 0U); }
+    void string(const std::string& value) { u64(static_cast<std::uint64_t>(value.size())); bytes.insert(bytes.end(), value.begin(), value.end()); }
     void bytes_raw(std::span<const std::uint8_t> value) { bytes.insert(bytes.end(), value.begin(), value.end()); }
     std::vector<std::uint8_t> bytes;
 };
@@ -37,6 +38,7 @@ public:
     bool f32(float& value) { std::uint32_t raw{}; if (!u32(raw)) return false; value = std::bit_cast<float>(raw); return std::isfinite(value); }
     bool f64(double& value) { std::uint64_t raw{}; if (!u64(raw)) return false; value = std::bit_cast<double>(raw); return std::isfinite(value); }
     bool boolean(bool& value) { std::uint8_t raw{}; if (!u8(raw) || raw > 1U) return false; value = raw != 0U; return true; }
+    bool string(std::string& value) { std::uint64_t count{}; if (!u64(count) || count > 1'000'000ULL) return false; std::span<const std::uint8_t> raw; if (!this->raw(raw, static_cast<std::size_t>(count))) return false; value.assign(reinterpret_cast<const char*>(raw.data()), raw.size()); return true; }
     bool raw(std::span<const std::uint8_t>& value, std::size_t count) { if (!take(count)) return false; value = input_.subspan(position_, count); position_ += count; return true; }
     [[nodiscard]] std::size_t remaining() const noexcept { return input_.size() - position_; }
 private:
@@ -941,6 +943,30 @@ bool read_building_development(Reader& r, building::BuildingDevelopmentPersisten
     return r.u64(m.state_hash) && r.u64(s.background_cursor) && r.u64(s.last_update_tick) && r.boolean(s.has_update_tick);
 }
 
+void write_rail(Writer& w, const rail::RailPersistentState& s) {
+    write_count(w, s.nodes);
+    for (const auto& v : s.nodes) { w.u64(v.id); w.f64(v.x); w.f64(v.z); w.f64(v.elevation); }
+    write_count(w, s.edges);
+    for (const auto& v : s.edges) { w.u64(v.id); w.u64(v.from); w.u64(v.to); w.f64(v.length); w.f64(v.maximum_grade); w.f64(v.maximum_speed_kmh); w.f64(v.capacity_paths_per_hour); w.u8(static_cast<std::uint8_t>(v.elevation_mode)); w.boolean(v.crosses_water); w.boolean(v.enabled); w.f64(v.service_usage); w.f64(v.volume_capacity_ratio); }
+    write_count(w, s.stations);
+    for (const auto& v : s.stations) { w.u64(v.id); w.string(v.name); w.f64(v.x); w.f64(v.z); w.f64(v.elevation); w.u32(v.platforms); w.f64(v.platform_capacity); w.f64(v.passenger_capacity); w.f64(v.access); w.u8(static_cast<std::uint8_t>(v.elevation_mode)); write_count(w, v.connected_edges); for (const auto id : v.connected_edges) w.u64(id); w.f64(v.waiting_passengers); w.f64(v.usage); }
+    write_count(w, s.depots);
+    for (const auto& v : s.depots) { w.u64(v.id); w.f64(v.x); w.f64(v.z); w.f64(v.elevation); w.u32(v.trainset_capacity); w.u32(v.assigned_trainsets); write_count(w, v.connected_edges); for (const auto id : v.connected_edges) w.u64(id); w.boolean(v.enabled); }
+    write_count(w, s.services);
+    for (const auto& v : s.services) { w.u64(v.id); w.string(v.name); w.u8(static_cast<std::uint8_t>(v.type)); w.u8(static_cast<std::uint8_t>(v.state)); w.u64(v.depot_id); write_count(w, v.route_edges); for (const auto id : v.route_edges) w.u64(id); write_count(w, v.stops); for (const auto id : v.stops) w.u64(id); write_count(w, v.stopping_pattern); for (const auto stop : v.stopping_pattern) w.boolean(stop); w.u32(v.assigned_trainsets); w.f64(v.color_r); w.f64(v.color_g); w.f64(v.color_b); w.f64(v.cycle_time_minutes); w.f64(v.headway_minutes); w.f64(v.frequency_per_hour); w.f64(v.capacity_per_hour); w.f64(v.ridership_per_hour); w.f64(v.waiting_time_minutes); w.f64(v.load_factor); w.f64(v.operating_cost_per_hour); }
+    const auto& m = s.metrics; w.u64(m.tick); w.u64(m.passenger_trips); w.u64(m.unserved_passengers); w.f64(m.mean_headway_minutes); w.f64(m.mean_waiting_time_minutes); w.f64(m.mean_travel_time_minutes); w.f64(m.mean_load_factor); w.f64(m.rail_mode_share); w.f64(m.road_relief); w.f64(m.accessibility); w.u64(m.overloaded_services); w.u64(m.overloaded_stations); w.u64(m.congested_edges); w.u64(m.evaluated_station_candidates); w.u64(m.transfer_candidates); w.f64(m.operations_ms); w.u64(m.state_hash); w.u64(s.next_node_id); w.u64(s.next_edge_id); w.u64(s.next_station_id); w.u64(s.next_depot_id); w.u64(s.next_service_id);
+}
+
+bool read_rail(Reader& r, rail::RailPersistentState& s) {
+    if (!read_vector(r, s.nodes, 10'000'000ULL, [&r](Reader&, rail::RailNode& v) { return r.u64(v.id) && r.f64(v.x) && r.f64(v.z) && r.f64(v.elevation); })) return false;
+    if (!read_vector(r, s.edges, 10'000'000ULL, [&r](Reader&, rail::RailEdge& v) { std::uint8_t mode{}; return r.u64(v.id) && r.u64(v.from) && r.u64(v.to) && r.f64(v.length) && r.f64(v.maximum_grade) && r.f64(v.maximum_speed_kmh) && r.f64(v.capacity_paths_per_hour) && r.u8(mode) && mode <= static_cast<std::uint8_t>(rail::RailElevationMode::Bridge) && (v.elevation_mode = static_cast<rail::RailElevationMode>(mode), true) && r.boolean(v.crosses_water) && r.boolean(v.enabled) && r.f64(v.service_usage) && r.f64(v.volume_capacity_ratio); })) return false;
+    if (!read_vector(r, s.stations, 1'000'000ULL, [&r](Reader&, rail::RailStation& v) { std::uint8_t mode{}; return r.u64(v.id) && r.string(v.name) && r.f64(v.x) && r.f64(v.z) && r.f64(v.elevation) && r.u32(v.platforms) && r.f64(v.platform_capacity) && r.f64(v.passenger_capacity) && r.f64(v.access) && r.u8(mode) && mode <= static_cast<std::uint8_t>(rail::RailElevationMode::Bridge) && (v.elevation_mode = static_cast<rail::RailElevationMode>(mode), true) && read_vector(r, v.connected_edges, 10'000'000ULL, [&r](Reader&, rail::RailEdgeId& id) { return r.u64(id); }) && r.f64(v.waiting_passengers) && r.f64(v.usage); })) return false;
+    if (!read_vector(r, s.depots, 1'000'000ULL, [&r](Reader&, rail::RailDepot& v) { return r.u64(v.id) && r.f64(v.x) && r.f64(v.z) && r.f64(v.elevation) && r.u32(v.trainset_capacity) && r.u32(v.assigned_trainsets) && read_vector(r, v.connected_edges, 10'000'000ULL, [&r](Reader&, rail::RailEdgeId& id) { return r.u64(id); }) && r.boolean(v.enabled); })) return false;
+    if (!read_vector(r, s.services, 1'000'000ULL, [&r](Reader&, rail::RailService& v) { std::uint8_t type{}, state{}; return r.u64(v.id) && r.string(v.name) && r.u8(type) && type <= static_cast<std::uint8_t>(rail::RailServiceType::Freight) && (v.type = static_cast<rail::RailServiceType>(type), true) && r.u8(state) && state <= static_cast<std::uint8_t>(rail::RailOperatingState::DepotUnavailable) && (v.state = static_cast<rail::RailOperatingState>(state), true) && r.u64(v.depot_id) && read_vector(r, v.route_edges, 10'000'000ULL, [&r](Reader&, rail::RailEdgeId& id) { return r.u64(id); }) && read_vector(r, v.stops, 1'000'000ULL, [&r](Reader&, rail::RailStationId& id) { return r.u64(id); }) && read_vector(r, v.stopping_pattern, 1'000'000ULL, [&r](Reader&, bool& stop) { return r.boolean(stop); }) && r.u32(v.assigned_trainsets) && r.f64(v.color_r) && r.f64(v.color_g) && r.f64(v.color_b) && r.f64(v.cycle_time_minutes) && r.f64(v.headway_minutes) && r.f64(v.frequency_per_hour) && r.f64(v.capacity_per_hour) && r.f64(v.ridership_per_hour) && r.f64(v.waiting_time_minutes) && r.f64(v.load_factor) && r.f64(v.operating_cost_per_hour); })) return false;
+    auto& m = s.metrics;
+    return r.u64(m.tick) && r.u64(m.passenger_trips) && r.u64(m.unserved_passengers) && r.f64(m.mean_headway_minutes) && r.f64(m.mean_waiting_time_minutes) && r.f64(m.mean_travel_time_minutes) && r.f64(m.mean_load_factor) && r.f64(m.rail_mode_share) && r.f64(m.road_relief) && r.f64(m.accessibility) && r.u64(m.overloaded_services) && r.u64(m.overloaded_stations) && r.u64(m.congested_edges) && r.u64(m.evaluated_station_candidates) && r.u64(m.transfer_candidates) && r.f64(m.operations_ms) && r.u64(m.state_hash) && r.u64(s.next_node_id) && r.u64(s.next_edge_id) && r.u64(s.next_station_id) && r.u64(s.next_depot_id) && r.u64(s.next_service_id);
+}
+
 using SectionBytes = std::pair<SaveSectionId, std::vector<std::uint8_t>>;
 
 std::vector<SectionBytes> build_sections(const WorldSaveState& state) {
@@ -965,6 +991,7 @@ std::vector<SectionBytes> build_sections(const WorldSaveState& state) {
     add(SaveSectionId::GoodsFlow, [&state](Writer& w) { write_goods_flow(w, state.goods_flow); });
     add(SaveSectionId::MunicipalFinance, [&state](Writer& w) { write_municipal_finance(w, state.municipal_finance); });
     add(SaveSectionId::BuildingDevelopment, [&state](Writer& w) { write_building_development(w, state.building_development); });
+    add(SaveSectionId::Rail, [&state](Writer& w) { write_rail(w, state.rail); });
     return sections;
 }
 
@@ -992,7 +1019,7 @@ bool decode_sections(const std::vector<std::uint8_t>& bytes, WorldSaveState& sta
         entry.id = static_cast<SaveSectionId>(id); entry.version = section_version; directory.push_back(entry);
         if (report != nullptr) report->sections.push_back({entry.id, entry.version, entry.size});
     }
-    bool world_seen = false, economy_seen = false, terrain_seen = false, roads_seen = false, zoning_seen = false, land_use_seen = false, migration_seen = false, water_seen = false, sewage_seen = false, power_seen = false, land_value_seen = false, civic_seen = false, outcomes_seen = false, transport_seen = false, goods_seen = false, finance_seen = false, building_seen = false;
+    bool world_seen = false, economy_seen = false, terrain_seen = false, roads_seen = false, zoning_seen = false, land_use_seen = false, migration_seen = false, water_seen = false, sewage_seen = false, power_seen = false, land_value_seen = false, civic_seen = false, outcomes_seen = false, transport_seen = false, goods_seen = false, finance_seen = false, building_seen = false, rail_seen = false;
     for (const auto& entry : directory) {
         const auto payload = std::span<const std::uint8_t>(bytes).subspan(static_cast<std::size_t>(entry.offset), static_cast<std::size_t>(entry.size));
         if (hash_bytes(payload) != entry.checksum) { error(error_out, SaveErrorCode::ChecksumMismatch, "section checksum mismatch"); return false; }
@@ -1015,11 +1042,15 @@ bool decode_sections(const std::vector<std::uint8_t>& bytes, WorldSaveState& sta
         case SaveSectionId::GoodsFlow: goods_seen = true; ok = read_goods_flow(reader, state.goods_flow); break;
         case SaveSectionId::MunicipalFinance: finance_seen = true; ok = read_municipal_finance(reader, state.municipal_finance); break;
         case SaveSectionId::BuildingDevelopment: building_seen = true; ok = read_building_development(reader, state.building_development); break;
+        case SaveSectionId::Rail: rail_seen = true; ok = read_rail(reader, state.rail); break;
         default: ok = true; break;
         }
         if (!ok || reader.remaining() != 0U) { error(error_out, SaveErrorCode::InvalidRecord, "invalid save section payload"); return false; }
     }
-    if (!(world_seen && economy_seen && terrain_seen && roads_seen && zoning_seen && land_use_seen && migration_seen && water_seen && sewage_seen && power_seen && land_value_seen && civic_seen && outcomes_seen && transport_seen && goods_seen && finance_seen && building_seen)) { error(error_out, SaveErrorCode::MissingSection, "mandatory save section is missing"); return false; }
+    if (!(world_seen && economy_seen && terrain_seen && roads_seen && zoning_seen && land_use_seen && migration_seen && water_seen && sewage_seen && power_seen && land_value_seen && civic_seen && outcomes_seen && transport_seen && goods_seen && finance_seen && building_seen && rail_seen)) { error(error_out, SaveErrorCode::MissingSection, "mandatory save section is missing"); return false; }
+    rail::RailNetwork rail_validator;
+    std::string rail_error;
+    if (!rail_validator.restore_persistent_state(state.rail, &rail_error)) { error(error_out, SaveErrorCode::InvalidReference, "invalid rail save state"); return false; }
     const auto& housing = state.housing;
     const auto chunk_count = state.world.chunks.size();
     if ((!state.water_loop.services.empty() && state.water_loop.services.size() != chunk_count) || state.water_loop.demand_inputs.size() != chunk_count ||

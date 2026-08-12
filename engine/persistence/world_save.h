@@ -17,6 +17,7 @@
 #include "engine/water/water_utility.h"
 #include "engine/world/chunk_world.h"
 #include "engine/building/building_development.h"
+#include "engine/rail/rail_network.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -26,7 +27,7 @@
 
 namespace metroplex::persistence {
 
-inline constexpr std::uint32_t SaveFormatVersion = 13;
+inline constexpr std::uint32_t SaveFormatVersion = 14;
 inline constexpr std::uint32_t SaveEndianMarker = 0x01020304U;
 inline constexpr std::uint64_t SaveMagic = 0x4D504C5853415645ULL; // MPLXSAVE
 
@@ -48,6 +49,7 @@ enum class SaveSectionId : std::uint32_t {
     GoodsFlow = 15,
     MunicipalFinance = 16,
     BuildingDevelopment = 17,
+    Rail = 18,
 };
 
 enum class SaveErrorCode : std::uint8_t {
@@ -118,6 +120,7 @@ struct WorldSaveState {
     transport::GoodsFlowPersistentState goods_flow;
     building::BuildingDevelopmentPersistentState building_development;
     finance::MunicipalFinancePersistentState municipal_finance;
+    rail::RailPersistentState rail;
 };
 
 [[nodiscard]] std::uint64_t authoritative_state_hash(const WorldSaveState& state) noexcept;

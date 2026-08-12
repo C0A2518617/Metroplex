@@ -107,6 +107,7 @@ std::string compact_number(double value, bool currency = false) {
 std::string_view category_title(BuildCategory category) noexcept {
     switch (category) {
     case BuildCategory::Roads: return "ROAD CONSTRUCTION";
+    case BuildCategory::Rail: return "RAIL TRANSIT";
     case BuildCategory::Zoning: return "ZONING BRUSH";
     case BuildCategory::Utilities: return "UTILITY NETWORKS";
     case BuildCategory::Civic: return "CIVIC SERVICES";
@@ -119,6 +120,7 @@ std::string_view category_title(BuildCategory category) noexcept {
 Color category_color(BuildCategory category) noexcept {
     switch (category) {
     case BuildCategory::Roads: return {0.22F, 0.68F, 0.90F, 1.0F};
+    case BuildCategory::Rail: return {0.96F, 0.55F, 0.18F, 1.0F};
     case BuildCategory::Zoning: return {0.35F, 0.82F, 0.42F, 1.0F};
     case BuildCategory::Utilities: return {0.68F, 0.52F, 0.95F, 1.0F};
     case BuildCategory::Civic: return {0.94F, 0.65F, 0.18F, 1.0F};

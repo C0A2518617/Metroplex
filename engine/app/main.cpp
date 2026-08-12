@@ -2,6 +2,7 @@
 #include "engine/core/profiling.h"
 #include "engine/graphics/dx12/dx12_renderer.h"
 #include "engine/graphics/road_render.h"
+#include "engine/graphics/rail_render.h"
 #include "engine/graphics/road_visuals.h"
 #include "engine/graphics/residential_buildings.h"
 #include "engine/graphics/generalized_buildings.h"
@@ -21,6 +22,7 @@
 // Keep the visual integration translation unit coupled to aggregate freight state layout changes.
 #include "engine/finance/municipal_finance.h"
 #include "engine/transport/road_tool.h"
+#include "engine/rail/rail_network.h"
 #include "engine/terrain/terrain_heightfield.h"
 #include "engine/terrain/terrain_edit.h"
 #include "engine/terrain/road_construction.h"
@@ -612,6 +614,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         simulation::MigrationAttractivenessSystem visual_migration(utility_world.chunks().size(), visual_migration_config);
         std::vector<simulation::MigrationResidentialInput> visual_migration_inputs(utility_world.chunks().size());
         transport::AggregateTransportDemand visual_transport(utility_world.chunks().size());
+        rail::RailNetwork rail_network;
         transport::AggregateGoodsFlow visual_goods(utility_world.chunks().size());
         visual_goods.add_gateway({1U, 0U, 5000.0, 5000.0, 5000.0, 5000.0, 1.0, 1.0, true});
         finance::MunicipalFinanceSystem visual_finance(utility_world.chunks().size());
@@ -700,6 +703,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         };
         road_cache.mark_all_dirty(road_source);
         transport::RoadPlacementTool road_tool;
+        std::optional<transport::RoadWorldPosition> rail_pending_start;
+        std::vector<rail::RailStationId> rail_pending_stations;
         graphics::RoadCamera camera = road_benchmark_count > 0U ?
             graphics::RoadCamera{static_cast<double>(road_benchmark_count) * 0.5, 0.0,
                 std::max(16.0, static_cast<double>(road_benchmark_count) * 0.60)} : graphics::RoadCamera{5.5, 4.0, 16.0};
@@ -896,19 +901,20 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 player_commands.enqueue(ui::SetSimulationSpeedCommand{speed});
                 return;
             }
-            if (control == Roads || control == Zoning || control == Utilities || control == Civic ||
+            if (control == Roads || control == Rail || control == Zoning || control == Utilities || control == Civic ||
                 control == Demolition || control == Data) {
                 clear_player_views();
-                player_ui.category = control == Roads ? ui::BuildCategory::Roads : control == Zoning ? ui::BuildCategory::Zoning :
+                player_ui.category = control == Roads ? ui::BuildCategory::Roads : control == Rail ? ui::BuildCategory::Rail : control == Zoning ? ui::BuildCategory::Zoning :
                     control == Utilities ? ui::BuildCategory::Utilities : control == Civic ? ui::BuildCategory::Civic :
                     control == Demolition ? ui::BuildCategory::Demolition : ui::BuildCategory::Data;
-                player_ui.tool = control == Roads ? ui::PlayerTool::Road : control == Zoning ? ui::PlayerTool::Zoning :
+                player_ui.tool = control == Roads ? ui::PlayerTool::Road : control == Rail ? ui::PlayerTool::Rail : control == Zoning ? ui::PlayerTool::Zoning :
                     control == Utilities ? ui::PlayerTool::Utility : control == Civic ? ui::PlayerTool::Civic :
                     control == Demolition ? ui::PlayerTool::Demolition : ui::PlayerTool::Select;
-                player_ui.active_option = control == Roads ? RoadLocal : control == Zoning ? ZoneResidential :
+                player_ui.active_option = control == Roads ? RoadLocal : control == Rail ? RailTrack : control == Zoning ? ZoneResidential :
                     control == Utilities ? UtilityWater : control == Civic ? CivicFire :
                     control == Data ? DataDevelopment : CaptureOnly;
                 if (control == Roads) road_tool.set_profile(transport::RoadProfile::Local);
+                if (control == Rail) player_ui.overlay = ui::OverlayKind::Rail;
                 if (control == Zoning) { zoning_mode = true; zoning_view = true; zoning_type = land_use::ZoningDesignationType::Residential; }
                 if (control == Utilities) { utility_mode = UtilityMode::Water; player_ui.overlay = ui::OverlayKind::Utilities; }
                 if (control == Civic) { civic_placement_mode = true; civic_view = true; civic_service = civic::CivicServiceType::Fire; player_ui.overlay = ui::OverlayKind::Civic; }
@@ -917,10 +923,15 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             }
             player_ui.active_option = control;
             player_ui.tool = player_ui.category == ui::BuildCategory::Roads ? ui::PlayerTool::Road :
+                player_ui.category == ui::BuildCategory::Rail ? ui::PlayerTool::Rail :
                 player_ui.category == ui::BuildCategory::Zoning ? ui::PlayerTool::Zoning :
                 player_ui.category == ui::BuildCategory::Utilities ? ui::PlayerTool::Utility :
                 player_ui.category == ui::BuildCategory::Civic ? ui::PlayerTool::Civic : ui::PlayerTool::Select;
-            if (control == RoadLocal) road_tool.set_profile(transport::RoadProfile::Local);
+            if (control == RailTrack || control == RailStation || control == RailDepot || control == RailService) {
+                player_ui.overlay = ui::OverlayKind::Rail;
+                rail_pending_start.reset();
+                rail_pending_stations.clear();
+            } else if (control == RoadLocal) road_tool.set_profile(transport::RoadProfile::Local);
             else if (control == RoadCollector) road_tool.set_profile(transport::RoadProfile::Collector);
             else if (control == RoadArterial) road_tool.set_profile(transport::RoadProfile::Arterial);
             else if (control == RoadHighway) road_tool.set_profile(transport::RoadProfile::Highway);
@@ -1218,7 +1229,43 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     else notification_feed.push("No removable road here", ui::NotificationSeverity::Info, utility_tick);
                     preview_upload_required = true;
                 } else if (world_click) {
-                    if (civic_placement_mode) {
+                    if (player_ui.tool == ui::PlayerTool::Rail) {
+                        if (player_ui.active_option == ui::UiControlId::RailTrack) {
+                            if (!rail_pending_start) rail_pending_start = cursor;
+                            else {
+                                const rail::RailTrackPlacementRequest request{rail_pending_start->x, rail_pending_start->y, cursor.x, cursor.y,
+                                    rail::RailElevationMode::Surface, true, 0.03};
+                                const auto built = rail_network.build_track(request, terrain_heightfield, &water_geography);
+                                if (built.success()) {
+                                    (void)visual_finance.record_capital_expenditure(built.estimated_cost);
+                                    notification_feed.push("Rail track built", ui::NotificationSeverity::Info, utility_tick);
+                                } else notification_feed.push("Rail track invalid", ui::NotificationSeverity::Warning, utility_tick);
+                                rail_pending_start.reset();
+                            }
+                        } else if (player_ui.active_option == ui::UiControlId::RailStation) {
+                            const auto id = rail_network.add_station(cursor.x, cursor.y, "Station " + std::to_string(rail_network.stations().size() + 1U), terrain_heightfield);
+                            if (id != 0U) (void)visual_finance.record_capital_expenditure(2400.0);
+                            else notification_feed.push("Station location invalid", ui::NotificationSeverity::Warning, utility_tick);
+                        } else if (player_ui.active_option == ui::UiControlId::RailDepot) {
+                            const auto id = rail_network.add_depot(cursor.x, cursor.y, terrain_heightfield);
+                            if (id != 0U) (void)visual_finance.record_capital_expenditure(3600.0);
+                            else notification_feed.push("Depot location invalid", ui::NotificationSeverity::Warning, utility_tick);
+                        } else if (player_ui.active_option == ui::UiControlId::RailService) {
+                            const auto nearest = [&]() -> rail::RailStationId {
+                                double distance = std::numeric_limits<double>::infinity(); rail::RailStationId id = 0;
+                                for (const auto& station : rail_network.stations()) { const auto candidate = std::hypot(station.x - cursor.x, station.z - cursor.y); if (candidate < distance) { distance = candidate; id = station.id; } }
+                                return distance <= 3.0 ? id : 0;
+                            }();
+                            if (nearest != 0U) rail_pending_stations.push_back(nearest);
+                            if (rail_pending_stations.size() >= 2U && rail_network.edges().size() > 0U && rail_pending_stations.size() >= rail_network.stations().size()) {
+                                std::vector<rail::RailEdgeId> route;
+                                for (const auto& edge : rail_network.edges()) route.push_back(edge.id);
+                                const auto service = rail_network.create_service("Metro Local", rail::RailServiceType::Local, rail_pending_stations, route);
+                                if (service != 0U && !rail_network.depots().empty()) { (void)rail_network.assign_depot(service, rail_network.depots().front().id); (void)rail_network.assign_trainsets(service, 2U); (void)rail_network.set_service_state(service, rail::RailOperatingState::Active); }
+                                rail_pending_stations.clear();
+                            }
+                        }
+                    } else if (civic_placement_mode) {
                         if (const auto* chunk = utility_chunk_at(cursor.x, cursor.y)) {
                             player_commands.enqueue(ui::PlaceCivicCommand{civic_service, chunk->coord(), 500.0});
                         }
@@ -1250,6 +1297,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 const auto simulation_steps = static_cast<std::uint8_t>(player_ui.speed);
                 for (std::uint8_t simulation_step = 0U; simulation_step < simulation_steps; ++simulation_step) {
                     ++utility_tick;
+                    rail_network.tick(utility_tick);
                     if (routing_debounce.advance_frame()) {
                     compile_routing();
                     assignment_delay_frames = 2U;
@@ -1344,12 +1392,14 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             {
                 METROPLEX_ZONE_SCOPED("rendering");
                 renderer.set_camera(camera);
+                renderer.set_rail_mesh(graphics::build_rail_mesh(rail_network, static_cast<double>(utility_tick) * 0.05));
                 const auto hud = ui::build_hud_snapshot(visual_finance, utility_world, player_ui, notification_feed.warning_count());
                 const auto road_preview = road_tool.preview_request();
                 const double preview_cost = road_preview.points.size() >= 2U ?
                     std::hypot(road_preview.points.back().x - road_preview.points.front().x,
                         road_preview.points.back().y - road_preview.points.front().y) * visual_finance.config().capital_cost_per_road_segment : 0.0;
                 const std::string_view feedback = road_tool.placing() ? "CLICK TO COMMIT / ESC TO CANCEL" :
+                    player_ui.tool == ui::PlayerTool::Rail ? "RAIL: TRACK / STATION / DEPOT / SERVICE" :
                     player_ui.tool == ui::PlayerTool::Demolition ? "CLICK A ROAD TO REMOVE" :
                     player_ui.category == ui::BuildCategory::Data ? "SELECT A METRIC / LEGEND BELOW" : "SELECT A TOOL OR CLICK THE CITY";
                 const ui::PlayerUiPresentation presentation{hud, notification_feed.visible(), feedback,

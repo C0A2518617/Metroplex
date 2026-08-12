@@ -54,6 +54,7 @@ public:
         std::span<const BuildingVisualPage> pages,
         const BuildingAssetCatalog& assets);
     void set_water_mesh(const RoadRenderMesh& mesh);
+    void set_rail_mesh(const RoadRenderMesh& mesh);
     void set_preview_mesh(const RoadRenderMesh& mesh);
     void set_player_ui_mesh(const ui::PlayerUiMesh& mesh);
     void set_camera(const RoadCamera& camera) noexcept { camera_ = camera; }
@@ -156,6 +157,12 @@ private:
     std::uint64_t water_buffer_revisions_[frame_count]{};
     RoadRenderMesh pending_water_;
     std::uint64_t water_revision_ = 1;
+    std::unique_ptr<Dx12Buffer> rail_vertex_buffers_[frame_count];
+    std::unique_ptr<Dx12Buffer> rail_index_buffers_[frame_count];
+    std::unique_ptr<Dx12Buffer> rail_traffic_buffers_[frame_count];
+    std::uint64_t rail_buffer_revisions_[frame_count]{};
+    RoadRenderMesh pending_rail_;
+    std::uint64_t rail_revision_ = 1;
     std::unique_ptr<Dx12Buffer> ui_vertex_buffers_[frame_count];
     std::unique_ptr<Dx12Buffer> ui_index_buffers_[frame_count];
     std::uint64_t ui_buffer_revisions_[frame_count]{};

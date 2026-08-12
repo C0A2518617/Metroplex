@@ -8,7 +8,7 @@ wall-clock timings.
 
 ## Container
 
-The current format version is `13`. All integer and floating-point fields are
+The current format version is `14`. All integer and floating-point fields are
 written explicitly in little-endian form. The fixed header is 40 bytes:
 
 | offset | size | field |
@@ -32,7 +32,7 @@ live world.
 
 ## Sections and authority
 
-Version 13 contains the following mandatory sections:
+Version 14 contains the following mandatory sections:
 
 | section | authoritative contents | reconstructed after load |
 |---|---|---|
@@ -53,6 +53,7 @@ Version 13 contains the following mandatory sections:
 | Outcomes | Education/Healthcare service ratios, Human Capital/Health targets and stocks, smoothing rates/configuration, modifiers, generations, scheduler age | economy input vector is republished after restore |
 | MunicipalFinance | government policy, tax bases, revenue/expenditure ledgers, cash/reserve/debt, interest, fiscal stress, tax-burden smoothing, accounting phase | annualized/diagnostic views only |
 | BuildingDevelopment | stable development-unit IDs, building generations, use/density/state, capacity and occupancy, construction/redevelopment queues, condition/viability, blocked reasons, scheduler cursors, and bounded-evaluation diagnostics | visual lots, archetypes, meshes, GPU pages |
+| Rail | rail graph, stations, depots, services, stopping patterns, assignments, operating state, and aggregate operations | visual train transforms and renderer mesh |
 
 CSR routing graphs, building/lot projections, hydrology solutions, render
 meshes, GPU buffers, and terrain page residency are derived. Roads are the

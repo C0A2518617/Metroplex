@@ -17,9 +17,9 @@
 
 namespace metroplex::ui {
 
-enum class BuildCategory : std::uint8_t { Roads, Zoning, Utilities, Civic, Demolition, Data };
-enum class PlayerTool : std::uint8_t { Select, Road, Zoning, Utility, Civic, Demolition };
-enum class OverlayKind : std::uint8_t { None, LandDevelopment, Transportation, Utilities, Civic, Economy, Freight };
+enum class BuildCategory : std::uint8_t { Roads, Rail, Zoning, Utilities, Civic, Demolition, Data };
+enum class PlayerTool : std::uint8_t { Select, Road, Rail, Zoning, Utility, Civic, Demolition };
+enum class OverlayKind : std::uint8_t { None, LandDevelopment, Transportation, Rail, Utilities, Civic, Economy, Freight };
 enum class SimulationSpeed : std::uint8_t { Paused = 0, One = 1, Two = 2, Four = 4 };
 
 struct UiRect {
@@ -33,13 +33,14 @@ struct UiRect {
 };
 
 enum class UiControlId : std::uint8_t {
-    CaptureOnly, Pause, Roads, Zoning, Utilities, Civic, Demolition, Data,
+    CaptureOnly, Pause, Roads, Rail, Zoning, Utilities, Civic, Demolition, Data,
     SpeedOne, SpeedTwo, SpeedFour,
     RoadLocal, RoadCollector, RoadArterial, RoadHighway,
     ZoneResidential, ZoneCommercial, ZoneIndustrial, ZoneMixed, ZoneClear,
     UtilityWater, UtilitySewage, UtilityPower,
     CivicFire, CivicPolice, CivicHealthcare, CivicEducation,
-    DataDevelopment, DataLandValue, DataTransportation, DataFreight, DataUtilities, DataCivic, DataEconomy,
+    RailTrack, RailStation, RailDepot, RailService,
+    DataDevelopment, DataLandValue, DataTransportation, DataRail, DataFreight, DataUtilities, DataCivic, DataEconomy,
 };
 
 struct UiControl {

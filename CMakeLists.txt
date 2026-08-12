@@ -32,6 +32,7 @@ set(METROPLEX_ENGINE_SOURCES
     engine/assets/runtime_asset.cpp
     engine/graphics/rhi/rhi.cpp
     engine/graphics/road_render.cpp
+    engine/graphics/rail_render.cpp
     engine/graphics/road_visuals.cpp
     engine/graphics/residential_buildings.cpp
     engine/graphics/terrain_render.cpp
@@ -56,6 +57,7 @@ set(METROPLEX_ENGINE_SOURCES
     engine/transport/road_network.cpp
     engine/transport/network_assignment.cpp
     engine/transport/congestion_assignment.cpp
+    engine/rail/rail_network.cpp
     engine/simulation/simulation_utils.cpp
     engine/simulation/population_lod.cpp
     engine/simulation/migration_feedback.cpp
