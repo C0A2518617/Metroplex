@@ -2,6 +2,7 @@
 #include "engine/economy/aggregate_economy.h"
 #include "engine/jobs/job_system.h"
 #include "engine/graphics/road_render.h"
+#include "engine/graphics/road_visuals.h"
 #include "engine/graphics/residential_buildings.h"
 #include "engine/graphics/generalized_buildings.h"
 #include "engine/graphics/terrain_render.h"
@@ -1616,6 +1617,57 @@ void road_render_and_interactive_edit_tests() {
     CHECK(alternate_flow > 0.0);
 }
 
+void road_visual_snapshot_tests() {
+    using namespace metroplex;
+    using namespace transport;
+    const auto registry = graphics::RoadVisualRegistry::make_default();
+    CHECK(registry.validate());
+    CHECK(registry.find(RoadProfile::Local) != nullptr);
+    CHECK(registry.find(RoadProfile::Collector) != nullptr);
+    CHECK(registry.find(RoadProfile::Arterial) != nullptr);
+    CHECK(registry.find(RoadProfile::Highway) != nullptr);
+    CHECK(registry.state_hash() != 0U);
+    const auto source = RoadNetworkSource::make_irregular_fixture();
+    const auto source_hash_before = source.state_hash();
+    const auto snapshot = graphics::build_road_visual_snapshot(source, registry, 4.0, {0.0, 0.0}, 0.0);
+    const auto repeat = graphics::build_road_visual_snapshot(source, registry, 4.0, {0.0, 0.0}, 0.0);
+    const auto very_far = graphics::build_road_visual_snapshot(source, registry, 4.0, {0.0, 0.0}, 2048.0);
+    CHECK(snapshot.source_hash == source.state_hash());
+    CHECK(source.state_hash() == source_hash_before);
+    CHECK(snapshot.segments.size() == source.segments().size());
+    CHECK(snapshot.nodes.size() == source.nodes().size());
+    CHECK(snapshot.state_hash() == repeat.state_hash());
+    CHECK(snapshot.memory_bytes() > 0U);
+    bool has_curve = false;
+    bool has_junction = false;
+    for (const auto& segment : snapshot.segments) {
+        has_curve = has_curve || segment.geometry == graphics::RoadVisualGeometry::Curve;
+        CHECK(segment.local_points.size() >= 2U);
+        CHECK(segment.visual_generation != 0U);
+        for (const auto point : segment.local_points) CHECK(std::isfinite(point.x) && std::isfinite(point.y));
+    }
+    for (const auto& segment : very_far.segments) CHECK(segment.lod == graphics::RoadVisualLod::VeryFar);
+    for (const auto& node : snapshot.nodes) has_junction = has_junction || node.junction != graphics::RoadJunctionKind::None;
+    CHECK(has_curve);
+    CHECK(has_junction);
+    const std::array<civic::CivicFacility, 1> facilities{{{1U, civic::CivicServiceType::Fire, {2, 3}, 100.0, true,
+        civic::CivicFacilityArchetype::Major}}};
+    const std::array<transport::GoodsGateway, 1> gateways{{{2U, 4U, 100.0, 100.0, 0.0, 0.0, 1.0, 1.0, true}}};
+    const std::array<water::UtilityNode, 1> water_nodes{{{3U, 8.0, 9.0, water::UtilityNodeType::Source}}};
+    const std::array<power::PowerGenerator, 1> generators{{{4U, 1U, power::PowerGeneratorType::Generic, 100.0, true}}};
+    const auto infrastructure = graphics::build_infrastructure_visual_snapshot(facilities, gateways, water_nodes, generators, 17U);
+    CHECK(infrastructure.assets.size() == 4U);
+    CHECK(infrastructure.state_hash() != 0U);
+    CHECK(infrastructure.memory_bytes() > 0U);
+
+    const auto persistent = source.capture_persistent_state();
+    RoadNetworkSource restored;
+    std::string error;
+    CHECK(restored.restore_persistent_state(persistent, &error));
+    const auto restored_snapshot = graphics::build_road_visual_snapshot(restored, registry, 4.0, {0.0, 0.0}, 0.0);
+    CHECK(restored_snapshot.state_hash() == snapshot.state_hash());
+}
+
 void hydrology_and_water_tests() {
     using namespace metroplex;
     using namespace terrain;
@@ -2929,6 +2981,7 @@ int main() {
     road_network_source_tests();
     road_editing_tests();
     road_render_and_interactive_edit_tests();
+    road_visual_snapshot_tests();
     congestion_assignment_tests();
     hydrology_and_water_tests();
     power_utility_tests();

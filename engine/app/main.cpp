@@ -2,6 +2,7 @@
 #include "engine/core/profiling.h"
 #include "engine/graphics/dx12/dx12_renderer.h"
 #include "engine/graphics/road_render.h"
+#include "engine/graphics/road_visuals.h"
 #include "engine/graphics/residential_buildings.h"
 #include "engine/graphics/generalized_buildings.h"
 #include "engine/graphics/terrain_render.h"
@@ -476,6 +477,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         transport::RoadNetworkSource road_source = road_benchmark_count > 0U ?
             make_render_fixture(road_benchmark_count, curve_benchmark) : transport::RoadNetworkSource::make_irregular_fixture();
         transport::RoadNetwork routing;
+        const auto road_visual_registry = graphics::RoadVisualRegistry::make_default();
+        auto road_visual_snapshot = graphics::build_road_visual_snapshot(road_source, road_visual_registry, road_benchmark_count > 0U ? 512.0 : 4.0);
         graphics::RoadRenderPageCache road_cache(road_benchmark_count > 0U ? 512.0 : 4.0);
         terrain::TerrainConfig terrain_config{};
         terrain_config.fixture = flat_terrain ? terrain::TerrainFixture::Flat : terrain::TerrainFixture::Rolling;
@@ -1084,8 +1087,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 if (terrain_upload_required) { renderer.update_terrain_pages(terrain_cache.pages()); terrain_upload_required = false; }
                 if (geometry_dirty) {
                     const auto& update = road_cache.rebuild_geometry(road_source);
+                    road_visual_snapshot = graphics::build_road_visual_snapshot(road_source, road_visual_registry,
+                        road_cache.page_size(), {camera.center_x, camera.center_y}, camera.distance);
                     core::log_format(core::LogLevel::Info, "Road render update: {} dirty segments, {} pages, {:.3f} ms, {} upload bytes",
                         update.dirty_segments, update.rebuilt_pages, update.total_update_ms, update.geometry_upload_bytes);
+                    core::log_format(core::LogLevel::Info, "Road visual snapshot: {} nodes, {} segments, hash {:016x}, {} bytes",
+                        road_visual_snapshot.nodes.size(), road_visual_snapshot.segments.size(), road_visual_snapshot.state_hash(), road_visual_snapshot.memory_bytes());
                     if (!pending_traffic_invalidation.empty()) {
                         road_cache.invalidate_traffic(pending_traffic_invalidation);
                         pending_traffic_invalidation.clear();

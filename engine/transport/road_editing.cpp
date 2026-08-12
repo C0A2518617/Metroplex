@@ -23,7 +23,8 @@ bool finite_point(Point point) noexcept { return std::isfinite(point.x) && std::
 bool near(Point a, Point b, double tolerance) noexcept { return distance_squared(a, b) <= tolerance * tolerance; }
 
 bool valid_profile(RoadProfile profile) noexcept {
-    return profile == RoadProfile::Local || profile == RoadProfile::Arterial || profile == RoadProfile::HighCapacity;
+    return profile == RoadProfile::Local || profile == RoadProfile::Arterial || profile == RoadProfile::HighCapacity ||
+        profile == RoadProfile::Collector;
 }
 
 bool valid_directionality(RoadDirectionality directionality) noexcept {

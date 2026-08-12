@@ -56,6 +56,7 @@ void append_box(RoadRenderMesh& mesh, double center_x, double center_y, double c
         1,5,6, 1,6,2, 2,6,7, 2,7,3, 3,7,4, 3,4,0};
     for (const auto index : faces) mesh.indices.push_back(base + index);
 }
+
 }
 
 double road_visual_width(transport::RoadProfile profile) noexcept {
@@ -63,6 +64,7 @@ double road_visual_width(transport::RoadProfile profile) noexcept {
     case transport::RoadProfile::Local: return 0.8;
     case transport::RoadProfile::Arterial: return 1.35;
     case transport::RoadProfile::HighCapacity: return 2.0;
+    case transport::RoadProfile::Collector: return 1.05;
     }
     return 0.8;
 }

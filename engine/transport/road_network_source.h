@@ -37,6 +37,8 @@ enum class RoadProfile : std::uint8_t {
     Local,
     Arterial,
     HighCapacity,
+    Collector,
+    Highway = HighCapacity,
 };
 
 enum class RoadElevationMode : std::uint8_t {

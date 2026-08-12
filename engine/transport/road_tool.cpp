@@ -5,7 +5,8 @@
 namespace metroplex::transport {
 
 void RoadPlacementTool::cycle_profile() noexcept {
-    profile_ = profile_ == RoadProfile::Local ? RoadProfile::Arterial :
+    profile_ = profile_ == RoadProfile::Local ? RoadProfile::Collector :
+        profile_ == RoadProfile::Collector ? RoadProfile::Arterial :
         profile_ == RoadProfile::Arterial ? RoadProfile::HighCapacity : RoadProfile::Local;
 }
 void RoadPlacementTool::toggle_one_way() noexcept {

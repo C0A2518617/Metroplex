@@ -11,6 +11,7 @@ double prototype_width(transport::RoadProfile profile) noexcept {
     case transport::RoadProfile::Local: return 0.8;
     case transport::RoadProfile::Arterial: return 1.35;
     case transport::RoadProfile::HighCapacity: return 2.0;
+    case transport::RoadProfile::Collector: return 1.05;
     }
     return 0.8;
 }

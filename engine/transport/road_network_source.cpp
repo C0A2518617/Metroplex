@@ -35,7 +35,8 @@ bool finite_position(double value) noexcept {
 }
 
 bool valid_profile(RoadProfile profile) noexcept {
-    return profile == RoadProfile::Local || profile == RoadProfile::Arterial || profile == RoadProfile::HighCapacity;
+    return profile == RoadProfile::Local || profile == RoadProfile::Arterial || profile == RoadProfile::HighCapacity ||
+        profile == RoadProfile::Collector;
 }
 
 bool valid_directionality(RoadDirectionality directionality) noexcept {
@@ -70,6 +71,7 @@ RoadProfileDefinition road_profile_definition(RoadProfile profile) noexcept {
     case RoadProfile::Local: return {1.50, 128.0};
     case RoadProfile::Arterial: return {1.10, 256.0};
     case RoadProfile::HighCapacity: return {0.85, 512.0};
+    case RoadProfile::Collector: return {1.30, 192.0};
     }
     return {1.0, 128.0};
 }
