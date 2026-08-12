@@ -1,5 +1,7 @@
 #include "engine/persistence/world_save.h"
 
+// Keep save serialization coupled to aggregate freight state layout changes.
+
 #include <algorithm>
 #include <bit>
 #include <chrono>
@@ -641,13 +643,18 @@ void write_goods_flow(Writer& w, const transport::GoodsFlowPersistentState& s) {
     const auto& c = s.config;
     w.boolean(c.enabled); w.u32(c.update_period); w.u32(c.candidate_radius); w.u32(c.top_k_suppliers); w.u32(c.region_radius);
     w.f64(c.production_per_industrial_job); w.f64(c.household_demand_per_person); w.f64(c.commercial_demand_per_job); w.f64(c.commercial_demand_per_space);
-    w.f64(c.external_import_penalty); w.f64(c.external_export_penalty); w.f64(c.accessibility_smoothing); w.f64(c.shortage_smoothing);
+    w.f64(c.external_import_penalty); w.f64(c.external_export_penalty); w.f64(c.inventory_capacity_per_chunk); w.f64(c.inventory_carryover);
+    w.f64(c.accessibility_smoothing); w.f64(c.shortage_smoothing);
     w.f64(c.production_smoothing); w.f64(c.shipment_minimum); w.f64(c.external_demand_scale); w.f64(c.freight_distance_sensitivity);
     write_count(w, s.chunks);
-    for (const auto& v : s.chunks) for (const auto value : {v.goods_production_potential, v.goods_production, v.goods_demand, v.household_goods_demand,
-        v.commercial_goods_demand, v.goods_supplied, v.goods_unmet_demand, v.goods_surplus, v.imported_goods, v.exported_goods,
-        v.local_supply_share, v.intra_region_supply_share, v.industrial_logistics_accessibility, v.commercial_goods_accessibility,
-        v.external_gateway_accessibility, v.freight_transport_cost, v.freight_generated, v.freight_received}) w.f64(value);
+    for (const auto& v : s.chunks) {
+        for (const auto value : {v.goods_production_potential, v.goods_production, v.goods_demand, v.household_goods_demand,
+            v.commercial_goods_demand, v.goods_supplied, v.goods_unmet_demand, v.goods_surplus, v.imported_goods, v.exported_goods,
+            v.local_supply_share, v.intra_region_supply_share, v.industrial_logistics_accessibility, v.commercial_goods_accessibility,
+            v.external_gateway_accessibility, v.freight_transport_cost, v.freight_generated, v.freight_received, v.inventory, v.inventory_loss}) w.f64(value);
+        for (const auto& category : v.categories) for (const auto value : {category.demand, category.supply, category.unmet_demand, category.surplus, category.imported, category.exported}) w.f64(value);
+        w.u8(static_cast<std::uint8_t>(v.industrial_constraint)); w.u8(static_cast<std::uint8_t>(v.commercial_constraint)); w.u8(static_cast<std::uint8_t>(v.gateway_constraint));
+    }
     write_count(w, s.gateways);
     for (const auto& g : s.gateways) {
         w.u64(g.id); w.u32(g.chunk_index); w.f64(g.import_capacity); w.f64(g.export_capacity); w.f64(g.external_import_demand);
@@ -659,9 +666,10 @@ void write_goods_flow(Writer& w, const transport::GoodsFlowPersistentState& s) {
     w.boolean(m.updated); w.boolean(m.stable); w.u64(m.tick); w.f64(m.total_production); w.f64(m.total_potential_production); w.f64(m.total_demand);
     w.f64(m.total_supplied); w.f64(m.total_unmet_demand); w.f64(m.total_surplus); w.f64(m.imports); w.f64(m.exports); w.f64(m.internal_freight);
     w.f64(m.local_supply_share); w.f64(m.intra_region_freight); w.f64(m.inter_region_freight); w.f64(m.average_freight_cost); w.f64(m.freight_road_equivalent_flow);
-    w.f64(m.max_freight_vc_contribution); w.u64(m.freight_od_pairs); w.u64(m.freight_route_searches); w.u64(m.gateway_count); w.u64(m.connected_gateways);
+    w.f64(m.max_freight_vc_contribution); w.f64(m.average_freight_accessibility); w.f64(m.gateway_inbound_flow); w.f64(m.gateway_outbound_flow); w.f64(m.max_gateway_vc);
+    w.u64(m.freight_od_pairs); w.u64(m.freight_route_searches); w.u64(m.freight_candidate_pairs_evaluated); w.u64(m.gateway_count); w.u64(m.connected_gateways);
     w.f64(m.internal_flow_conservation_residual); w.f64(m.supply_capacity_residual); w.f64(m.demand_accounting_residual); w.f64(m.import_capacity_residual);
-    w.f64(m.export_capacity_residual); w.f64(m.production_ms); w.f64(m.allocation_ms); w.f64(m.assignment_ms); w.u64(m.state_hash);
+    w.f64(m.export_capacity_residual); w.f64(m.inventory_conservation_residual); w.f64(m.production_ms); w.f64(m.allocation_ms); w.f64(m.assignment_ms); w.u64(m.state_hash);
     w.u64(s.last_update_tick); w.boolean(s.has_update_tick);
 }
 
@@ -669,14 +677,25 @@ bool read_goods_flow(Reader& r, transport::GoodsFlowPersistentState& s) {
     auto& c = s.config;
     if (!r.boolean(c.enabled) || !r.u32(c.update_period) || !r.u32(c.candidate_radius) || !r.u32(c.top_k_suppliers) || !r.u32(c.region_radius) ||
         !r.f64(c.production_per_industrial_job) || !r.f64(c.household_demand_per_person) || !r.f64(c.commercial_demand_per_job) || !r.f64(c.commercial_demand_per_space) ||
-        !r.f64(c.external_import_penalty) || !r.f64(c.external_export_penalty) || !r.f64(c.accessibility_smoothing) || !r.f64(c.shortage_smoothing) ||
+        !r.f64(c.external_import_penalty) || !r.f64(c.external_export_penalty) || !r.f64(c.inventory_capacity_per_chunk) || !r.f64(c.inventory_carryover) ||
+        !r.f64(c.accessibility_smoothing) || !r.f64(c.shortage_smoothing) ||
         !r.f64(c.production_smoothing) || !r.f64(c.shipment_minimum) || !r.f64(c.external_demand_scale) || !r.f64(c.freight_distance_sensitivity)) return false;
     if (!read_vector(r, s.chunks, 10'000'000ULL, [&r](Reader&, transport::GoodsChunkState& v) {
         return r.f64(v.goods_production_potential) && r.f64(v.goods_production) && r.f64(v.goods_demand) && r.f64(v.household_goods_demand) &&
             r.f64(v.commercial_goods_demand) && r.f64(v.goods_supplied) && r.f64(v.goods_unmet_demand) && r.f64(v.goods_surplus) &&
             r.f64(v.imported_goods) && r.f64(v.exported_goods) && r.f64(v.local_supply_share) && r.f64(v.intra_region_supply_share) &&
             r.f64(v.industrial_logistics_accessibility) && r.f64(v.commercial_goods_accessibility) && r.f64(v.external_gateway_accessibility) &&
-            r.f64(v.freight_transport_cost) && r.f64(v.freight_generated) && r.f64(v.freight_received);
+            r.f64(v.freight_transport_cost) && r.f64(v.freight_generated) && r.f64(v.freight_received) && r.f64(v.inventory) && r.f64(v.inventory_loss) &&
+            [&r, &v]() {
+                for (auto& category : v.categories) for (auto* value : {&category.demand, &category.supply, &category.unmet_demand, &category.surplus, &category.imported, &category.exported}) if (!r.f64(*value)) return false;
+                std::uint8_t industrial{}, commercial{}, gateway{};
+                if (!r.u8(industrial) || !r.u8(commercial) || !r.u8(gateway) || industrial > static_cast<std::uint8_t>(transport::GoodsConstraint::ExternalDemand) ||
+                    commercial > static_cast<std::uint8_t>(transport::GoodsConstraint::ExternalDemand) || gateway > static_cast<std::uint8_t>(transport::GoodsConstraint::ExternalDemand)) return false;
+                v.industrial_constraint = static_cast<transport::GoodsConstraint>(industrial);
+                v.commercial_constraint = static_cast<transport::GoodsConstraint>(commercial);
+                v.gateway_constraint = static_cast<transport::GoodsConstraint>(gateway);
+                return true;
+            }();
     }) || !read_vector(r, s.gateways, 1'000'000ULL, [&r](Reader&, transport::GoodsGateway& g) {
         return r.u64(g.id) && r.u32(g.chunk_index) && r.f64(g.import_capacity) && r.f64(g.export_capacity) && r.f64(g.external_import_demand) &&
             r.f64(g.external_export_demand) && r.f64(g.import_cost) && r.f64(g.export_cost) && r.boolean(g.enabled);
@@ -689,9 +708,10 @@ bool read_goods_flow(Reader& r, transport::GoodsFlowPersistentState& s) {
     return r.boolean(m.updated) && r.boolean(m.stable) && r.u64(m.tick) && r.f64(m.total_production) && r.f64(m.total_potential_production) && r.f64(m.total_demand) &&
         r.f64(m.total_supplied) && r.f64(m.total_unmet_demand) && r.f64(m.total_surplus) && r.f64(m.imports) && r.f64(m.exports) && r.f64(m.internal_freight) &&
         r.f64(m.local_supply_share) && r.f64(m.intra_region_freight) && r.f64(m.inter_region_freight) && r.f64(m.average_freight_cost) && r.f64(m.freight_road_equivalent_flow) &&
-        r.f64(m.max_freight_vc_contribution) && r.u64(m.freight_od_pairs) && r.u64(m.freight_route_searches) && r.u64(m.gateway_count) && r.u64(m.connected_gateways) &&
+        r.f64(m.max_freight_vc_contribution) && r.f64(m.average_freight_accessibility) && r.f64(m.gateway_inbound_flow) && r.f64(m.gateway_outbound_flow) && r.f64(m.max_gateway_vc) &&
+        r.u64(m.freight_od_pairs) && r.u64(m.freight_route_searches) && r.u64(m.freight_candidate_pairs_evaluated) && r.u64(m.gateway_count) && r.u64(m.connected_gateways) &&
         r.f64(m.internal_flow_conservation_residual) && r.f64(m.supply_capacity_residual) && r.f64(m.demand_accounting_residual) && r.f64(m.import_capacity_residual) &&
-        r.f64(m.export_capacity_residual) && r.f64(m.production_ms) && r.f64(m.allocation_ms) && r.f64(m.assignment_ms) && r.u64(m.state_hash) &&
+        r.f64(m.export_capacity_residual) && r.f64(m.inventory_conservation_residual) && r.f64(m.production_ms) && r.f64(m.allocation_ms) && r.f64(m.assignment_ms) && r.u64(m.state_hash) &&
         r.u64(s.last_update_tick) && r.boolean(s.has_update_tick);
 }
 
@@ -988,7 +1008,8 @@ bool decode_sections(const std::vector<std::uint8_t>& bytes, WorldSaveState& sta
         goods.config.production_per_industrial_job < 0.0 || !std::isfinite(goods.config.household_demand_per_person) || goods.config.household_demand_per_person < 0.0 ||
         !std::isfinite(goods.config.commercial_demand_per_job) || goods.config.commercial_demand_per_job < 0.0 || !std::isfinite(goods.config.commercial_demand_per_space) ||
         goods.config.commercial_demand_per_space < 0.0 || !std::isfinite(goods.config.external_import_penalty) || goods.config.external_import_penalty < 0.0 ||
-        !std::isfinite(goods.config.external_export_penalty) || goods.config.external_export_penalty < 0.0 || !std::isfinite(goods.config.accessibility_smoothing) ||
+        !std::isfinite(goods.config.external_export_penalty) || goods.config.external_export_penalty < 0.0 || !std::isfinite(goods.config.inventory_capacity_per_chunk) || goods.config.inventory_capacity_per_chunk < 0.0 ||
+        !std::isfinite(goods.config.inventory_carryover) || goods.config.inventory_carryover < 0.0 || goods.config.inventory_carryover > 1.0 || !std::isfinite(goods.config.accessibility_smoothing) ||
         goods.config.accessibility_smoothing < 0.0 || goods.config.accessibility_smoothing > 1.0 || !std::isfinite(goods.config.shortage_smoothing) ||
         goods.config.shortage_smoothing < 0.0 || goods.config.shortage_smoothing > 1.0 || !std::isfinite(goods.config.production_smoothing) ||
         goods.config.production_smoothing < 0.0 || goods.config.production_smoothing > 1.0 || !std::isfinite(goods.config.shipment_minimum) || goods.config.shipment_minimum < 0.0 ||
@@ -1003,8 +1024,15 @@ bool decode_sections(const std::vector<std::uint8_t>& bytes, WorldSaveState& sta
             !finite_nonnegative(value.goods_unmet_demand) || !finite_nonnegative(value.goods_surplus) || !finite_nonnegative(value.imported_goods) ||
             !finite_nonnegative(value.exported_goods) || !finite_share(value.local_supply_share) || !finite_share(value.intra_region_supply_share) ||
             !finite_share(value.industrial_logistics_accessibility) || !finite_share(value.commercial_goods_accessibility) || !finite_share(value.external_gateway_accessibility) ||
-            !finite_nonnegative(value.freight_transport_cost) || !finite_nonnegative(value.freight_generated) || !finite_nonnegative(value.freight_received)) {
+            !finite_nonnegative(value.freight_transport_cost) || !finite_nonnegative(value.freight_generated) || !finite_nonnegative(value.freight_received) ||
+            !finite_nonnegative(value.inventory) || !finite_nonnegative(value.inventory_loss) ||
+            static_cast<std::uint8_t>(value.industrial_constraint) > static_cast<std::uint8_t>(transport::GoodsConstraint::ExternalDemand) ||
+            static_cast<std::uint8_t>(value.commercial_constraint) > static_cast<std::uint8_t>(transport::GoodsConstraint::ExternalDemand) ||
+            static_cast<std::uint8_t>(value.gateway_constraint) > static_cast<std::uint8_t>(transport::GoodsConstraint::ExternalDemand)) {
             error(error_out, SaveErrorCode::InvalidRecord, "goods flow chunk state out of bounds"); return false;
+        }
+        for (const auto& category : value.categories) for (const auto item : {category.demand, category.supply, category.unmet_demand, category.surplus, category.imported, category.exported}) {
+            if (!finite_nonnegative(item)) { error(error_out, SaveErrorCode::InvalidRecord, "goods category state out of bounds"); return false; }
         }
     }
     std::unordered_set<std::uint64_t> gateway_ids;
@@ -1026,8 +1054,10 @@ bool decode_sections(const std::vector<std::uint8_t>& bytes, WorldSaveState& sta
         !finite_nonnegative(goods.metrics.imports) || !finite_nonnegative(goods.metrics.exports) || !finite_nonnegative(goods.metrics.internal_freight) ||
         !finite_share(goods.metrics.local_supply_share) || !finite_nonnegative(goods.metrics.intra_region_freight) || !finite_nonnegative(goods.metrics.inter_region_freight) ||
         !finite_nonnegative(goods.metrics.average_freight_cost) || !finite_nonnegative(goods.metrics.freight_road_equivalent_flow) || !finite_nonnegative(goods.metrics.max_freight_vc_contribution) ||
+        !finite_share(goods.metrics.average_freight_accessibility) || !finite_nonnegative(goods.metrics.gateway_inbound_flow) || !finite_nonnegative(goods.metrics.gateway_outbound_flow) ||
+        !finite_nonnegative(goods.metrics.max_gateway_vc) ||
         !finite_nonnegative(goods.metrics.internal_flow_conservation_residual) || !finite_nonnegative(goods.metrics.supply_capacity_residual) || !finite_nonnegative(goods.metrics.demand_accounting_residual) ||
-        !finite_nonnegative(goods.metrics.import_capacity_residual) || !finite_nonnegative(goods.metrics.export_capacity_residual) || !finite_nonnegative(goods.metrics.production_ms) ||
+        !finite_nonnegative(goods.metrics.import_capacity_residual) || !finite_nonnegative(goods.metrics.export_capacity_residual) || !finite_nonnegative(goods.metrics.inventory_conservation_residual) || !finite_nonnegative(goods.metrics.production_ms) ||
         !finite_nonnegative(goods.metrics.allocation_ms) || !finite_nonnegative(goods.metrics.assignment_ms)) {
         error(error_out, SaveErrorCode::InvalidRecord, "goods flow metrics out of bounds"); return false;
     }

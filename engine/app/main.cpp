@@ -15,6 +15,8 @@
 #include "engine/transport/congestion_assignment.h"
 #include "engine/transport/transport_demand.h"
 #include "engine/transport/goods_flow.h"
+
+// Keep the visual integration translation unit coupled to aggregate freight state layout changes.
 #include "engine/finance/municipal_finance.h"
 #include "engine/transport/road_tool.h"
 #include "engine/terrain/terrain_heightfield.h"
@@ -940,6 +942,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 if (!routing.nodes().empty()) {
                     const auto transport_mapping = transport::map_chunks_to_network(utility_world, routing);
                     (void)visual_goods.tick(utility_tick, utility_world, visual_economy, visual_land_use, visual_transport, routing, transport_mapping);
+                    visual_goods.apply_economy_feedback(visual_economy);
                     visual_transport.apply_economy_feedback(visual_economy);
                 }
                 auto visual_logistics_inputs = std::vector<land_use::LandUseLogisticsInput>(

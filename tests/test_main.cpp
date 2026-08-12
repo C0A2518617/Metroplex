@@ -19,6 +19,8 @@
 #include "engine/transport/mobility_demand.h"
 #include "engine/transport/transport_demand.h"
 #include "engine/transport/goods_flow.h"
+
+// Keep test/save fixtures coupled to aggregate freight state layout changes.
 #include "engine/finance/municipal_finance.h"
 #include "engine/transport/congestion_assignment.h"
 #include "engine/transport/network_assignment.h"
@@ -758,7 +760,15 @@ void goods_flow_tests() {
     CHECK(metrics.total_unmet_demand < metrics.total_demand);
     CHECK(metrics.internal_flow_conservation_residual < 1.0e-6);
     CHECK(metrics.demand_accounting_residual < 1.0e-6);
+    CHECK(metrics.inventory_conservation_residual < 1.0e-6);
     CHECK(metrics.freight_od_pairs == goods.freight_od().size());
+    CHECK(metrics.freight_candidate_pairs_evaluated < world.chunks().size() * world.chunks().size());
+    CHECK(metrics.average_freight_accessibility >= 0.0 && metrics.average_freight_accessibility <= 1.0);
+    CHECK(metrics.gateway_inbound_flow >= 0.0 && metrics.gateway_outbound_flow >= 0.0 && metrics.max_gateway_vc >= 0.0);
+    CHECK(goods.chunks()[0].categories.size() == transport::GoodsCategoryCount);
+    const auto before_goods_feedback = economy.firm_inputs()[0].accessibility;
+    goods.apply_economy_feedback(economy);
+    CHECK(economy.firm_inputs()[0].accessibility != before_goods_feedback || goods.chunks()[0].industrial_logistics_accessibility == 1.0);
     CHECK(passenger_transport.metrics().total_freight_road_equivalent_volume >= 0.0);
     auto saved = goods.capture_persistent_state();
     transport::AggregateGoodsFlow restored(world.chunks().size());
@@ -767,6 +777,20 @@ void goods_flow_tests() {
     CHECK(restored.state_hash() == goods.state_hash());
     CHECK(restored.validate_invariants());
     CHECK(restored.freight_od().size() == goods.freight_od().size());
+
+    transport::AggregateGoodsFlow recovery(world.chunks().size());
+    CHECK(recovery.add_gateway({21U, 0U, 100'000.0, 100'000.0, 100'000.0, 100'000.0, 1.0, 1.0, true}));
+    CHECK(recovery.tick(0, world, economy, land_use_system, passenger_transport, network, mapping).imports > 0.0);
+    CHECK(recovery.set_gateway_enabled(21U, false));
+    const auto failed = recovery.tick(8, world, economy, land_use_system, passenger_transport, network, mapping);
+    CHECK(failed.connected_gateways == 0);
+    CHECK(failed.total_unmet_demand > 0.0);
+    CHECK(recovery.set_gateway_enabled(21U, true));
+    const auto recovered = recovery.tick(16, world, economy, land_use_system, passenger_transport, network, mapping);
+    CHECK(recovered.connected_gateways == 1);
+    CHECK(recovered.imports > 0.0);
+    CHECK(recovered.total_unmet_demand < failed.total_unmet_demand);
+    CHECK(recovery.validate_invariants());
 
     auto disabled = goods.config();
     disabled.update_period = 2;

@@ -9,6 +9,8 @@
 #include <cstdlib>
 #include <limits>
 #include <numeric>
+#include <queue>
+#include <unordered_map>
 
 namespace metroplex::transport {
 namespace {
@@ -32,27 +34,40 @@ std::uint32_t manhattan(const world::Chunk& left, const world::Chunk& right) noe
     return static_cast<std::uint32_t>(std::min<long long>(std::numeric_limits<std::uint32_t>::max(), dx + dy));
 }
 
-double average_edge_cost(const RoadNetwork& network, bool congested) noexcept {
-    double total = 0.0;
-    std::size_t count = 0;
-    for (const auto& edge : network.edges()) {
-        if (!edge.enabled) continue;
-        const auto cost = congested ? edge.congested_cost : edge.free_flow_cost;
-        if (!std::isfinite(cost) || cost <= 0.0) continue;
-        total += cost;
-        ++count;
-    }
-    return count > 0 ? total / static_cast<double>(count) : 1.0;
+std::uint64_t coordinate_key(const world::ChunkCoord coord) noexcept {
+    return (static_cast<std::uint64_t>(static_cast<std::uint32_t>(coord.x)) << 32U) |
+        static_cast<std::uint32_t>(coord.y);
 }
 
-double route_cost_proxy(
-    const world::Chunk& origin,
-    const world::Chunk& destination,
-    double base_cost,
-    double sensitivity) noexcept {
-    const auto distance = static_cast<double>(manhattan(origin, destination));
-    return std::pow(1.0 + distance, std::clamp(std::isfinite(sensitivity) ? sensitivity : 1.0, 0.1, 8.0)) *
-        std::max(0.01, base_cost);
+struct FreightCostTree {
+    std::vector<double> distance;
+};
+
+FreightCostTree shortest_freight_tree(const RoadNetwork& network, RoadNodeId origin, bool congested) {
+    FreightCostTree result;
+    result.distance.assign(network.nodes().size(), std::numeric_limits<double>::infinity());
+    if (origin >= result.distance.size()) return result;
+    using QueueEntry = std::pair<double, RoadNodeId>;
+    std::priority_queue<QueueEntry, std::vector<QueueEntry>, std::greater<>> queue;
+    result.distance[origin] = 0.0;
+    queue.emplace(0.0, origin);
+    while (!queue.empty()) {
+        const auto [distance, node] = queue.top();
+        queue.pop();
+        if (distance != result.distance[node]) continue;
+        for (const auto edge_id : network.outgoing_edges(node)) {
+            if (edge_id >= network.edges().size()) continue;
+            const auto& edge = network.edges()[edge_id];
+            const auto cost = congested ? edge.congested_cost : edge.free_flow_cost;
+            if (!edge.enabled || edge.to >= result.distance.size() || !std::isfinite(cost) || cost < 0.0) continue;
+            const auto candidate = distance + cost;
+            if (candidate < result.distance[edge.to]) {
+                result.distance[edge.to] = candidate;
+                queue.emplace(candidate, edge.to);
+            }
+        }
+    }
+    return result;
 }
 
 } // namespace
@@ -69,6 +84,8 @@ AggregateGoodsFlow::AggregateGoodsFlow(std::size_t chunk_count, GoodsFlowConfig 
     config_.commercial_demand_per_space = std::max(0.0, std::isfinite(config_.commercial_demand_per_space) ? config_.commercial_demand_per_space : 0.015);
     config_.external_import_penalty = std::max(0.0, std::isfinite(config_.external_import_penalty) ? config_.external_import_penalty : 1.25);
     config_.external_export_penalty = std::max(0.0, std::isfinite(config_.external_export_penalty) ? config_.external_export_penalty : 1.10);
+    config_.inventory_capacity_per_chunk = std::max(0.0, std::isfinite(config_.inventory_capacity_per_chunk) ? config_.inventory_capacity_per_chunk : 5000.0);
+    config_.inventory_carryover = clamp01(config_.inventory_carryover, 1.0);
     config_.accessibility_smoothing = clamp01(config_.accessibility_smoothing, 0.25);
     config_.shortage_smoothing = clamp01(config_.shortage_smoothing, 0.25);
     config_.production_smoothing = clamp01(config_.production_smoothing, 0.25);
@@ -130,8 +147,28 @@ GoodsFlowMetrics AggregateGoodsFlow::tick(
     std::vector<double> gateway_access(chunks_.size(), 0.0);
     std::vector<double> gateway_imported(gateways_.size(), 0.0);
     std::vector<double> gateway_exported(gateways_.size(), 0.0);
-    const auto previous_transport_cost = transport.metrics().average_commute_cost;
-    const auto congested_base_cost = previous_transport_cost > 0.0 ? previous_transport_cost : average_edge_cost(network, true);
+    std::vector<double> previous_inventory(chunks_.size(), 0.0);
+    std::unordered_map<RoadNodeId, FreightCostTree> freight_trees;
+    std::unordered_map<std::uint64_t, std::size_t> chunk_by_coordinate;
+    chunk_by_coordinate.reserve(world.chunks().size());
+    for (std::size_t index = 0; index < world.chunks().size(); ++index) chunk_by_coordinate.emplace(coordinate_key(world.chunks()[index].coord()), index);
+    std::uint64_t freight_route_searches = 0;
+    const auto congestion_multiplier = 1.0 + std::clamp(
+        transport.metrics().average_free_flow_cost > 0.0 ? transport.metrics().congestion_delay / transport.metrics().average_free_flow_cost : 0.0,
+        0.0, 4.0);
+    const auto route_cost = [&](std::size_t origin, std::size_t destination) {
+        if (origin >= mapping.access_nodes.size() || destination >= mapping.access_nodes.size()) return std::numeric_limits<double>::infinity();
+        const auto origin_node = mapping.access_nodes[origin];
+        const auto destination_node = mapping.access_nodes[destination];
+        if (!freight_trees.contains(origin_node)) {
+            freight_trees.emplace(origin_node, shortest_freight_tree(network, origin_node, false));
+            ++freight_route_searches;
+        }
+        const auto& tree = freight_trees.at(origin_node);
+        return destination_node < tree.distance.size() && std::isfinite(tree.distance[destination_node]) ?
+            tree.distance[destination_node] * congestion_multiplier : std::numeric_limits<double>::infinity();
+    };
+    const auto external = economy.external_economy();
     for (std::size_t index = 0; index < chunks_.size(); ++index) {
         auto& state = chunks_[index];
         const auto& property = land_use.chunks()[index].industrial;
@@ -140,16 +177,21 @@ GoodsFlowMetrics AggregateGoodsFlow::tick(
         const auto infrastructure = clamp01(economy.chunk_at(index).infrastructure_condition, 1.0);
         state.goods_production_potential = nonnegative(property.realized_employment) *
             std::max(0.0, manufacturing.effective_productivity) * config_.production_per_industrial_job * (0.80 + 0.20 * infrastructure);
-        state.goods_production = state.goods_production_potential * (0.55 + 0.45 * clamp01(state.industrial_logistics_accessibility, 1.0));
-        state.household_goods_demand = static_cast<double>(world.chunks()[index].aggregate().population) * config_.household_demand_per_person;
-        state.commercial_goods_demand = nonnegative(commercial.realized_employment) * config_.commercial_demand_per_job +
-            nonnegative(commercial.occupied_space) * config_.commercial_demand_per_space;
+        state.goods_production = state.goods_production_potential * (0.55 + 0.45 * clamp01(state.industrial_logistics_accessibility, 1.0)) *
+            std::clamp(0.75 + 0.25 * external.goods_supply_index, 0.0, 2.0);
+        state.household_goods_demand = static_cast<double>(world.chunks()[index].aggregate().population) * config_.household_demand_per_person * external.consumer_demand_index;
+        state.commercial_goods_demand = (nonnegative(commercial.realized_employment) * config_.commercial_demand_per_job +
+            nonnegative(commercial.occupied_space) * config_.commercial_demand_per_space) * external.consumer_demand_index;
         state.goods_demand = state.household_goods_demand + state.commercial_goods_demand;
         state.goods_supplied = state.goods_unmet_demand = state.goods_surplus = 0.0;
         state.imported_goods = state.exported_goods = 0.0;
         state.freight_generated = state.freight_received = 0.0;
         state.freight_transport_cost = 0.0;
-        available[index] = state.goods_production;
+        state.inventory_loss = 0.0;
+        state.categories = {};
+        state.industrial_constraint = state.commercial_constraint = state.gateway_constraint = GoodsConstraint::None;
+        previous_inventory[index] = std::clamp(nonnegative(state.inventory), 0.0, config_.inventory_capacity_per_chunk);
+        available[index] = state.goods_production + previous_inventory[index];
         residual_demand[index] = state.goods_demand;
         metrics_.total_potential_production += state.goods_production_potential;
         metrics_.total_production += state.goods_production;
@@ -171,36 +213,48 @@ GoodsFlowMetrics AggregateGoodsFlow::tick(
         if (residual_demand[left] != residual_demand[right]) return residual_demand[left] > residual_demand[right];
         return left < right;
     });
+    std::vector<std::size_t> top_suppliers(chunks_.size());
+    std::iota(top_suppliers.begin(), top_suppliers.end(), 0U);
+    std::sort(top_suppliers.begin(), top_suppliers.end(), [&](std::size_t left, std::size_t right) {
+        if (available[left] != available[right]) return available[left] > available[right];
+        return left < right;
+    });
+    top_suppliers.resize(std::min<std::size_t>(top_suppliers.size(), config_.top_k_suppliers));
     last_freight_od_.clear();
     for (const auto destination : destinations) {
         if (residual_demand[destination] <= config_.shipment_minimum) continue;
         std::vector<std::size_t> candidates;
-        for (std::size_t supplier = 0; supplier < chunks_.size(); ++supplier) {
-            if (supplier == destination || available[supplier] <= config_.shipment_minimum) continue;
-            if (manhattan(world.chunks()[supplier], world.chunks()[destination]) <= config_.candidate_radius) candidates.push_back(supplier);
+        const auto center = world.chunks()[destination].coord();
+        const auto radius = static_cast<std::int64_t>(config_.candidate_radius);
+        for (std::int64_t dx = -radius; dx <= radius; ++dx) for (std::int64_t dy = -radius; dy <= radius; ++dy) {
+            const auto x = static_cast<std::int64_t>(center.x) + dx;
+            const auto y = static_cast<std::int64_t>(center.y) + dy;
+            if (x < std::numeric_limits<std::int32_t>::min() || x > std::numeric_limits<std::int32_t>::max() ||
+                y < std::numeric_limits<std::int32_t>::min() || y > std::numeric_limits<std::int32_t>::max()) continue;
+            const auto found = chunk_by_coordinate.find(coordinate_key({static_cast<std::int32_t>(x), static_cast<std::int32_t>(y)}));
+            if (found != chunk_by_coordinate.end() && found->second != destination && available[found->second] > config_.shipment_minimum) {
+                candidates.push_back(found->second);
+            }
         }
-        std::vector<std::size_t> top_suppliers(chunks_.size());
-        std::iota(top_suppliers.begin(), top_suppliers.end(), 0U);
-        std::sort(top_suppliers.begin(), top_suppliers.end(), [&](std::size_t left, std::size_t right) {
-            if (available[left] != available[right]) return available[left] > available[right];
-            return left < right;
-        });
         for (const auto supplier : top_suppliers) {
             if (available[supplier] <= config_.shipment_minimum || supplier == destination) continue;
             if (std::find(candidates.begin(), candidates.end(), supplier) == candidates.end()) candidates.push_back(supplier);
-            if (candidates.size() >= config_.candidate_radius + config_.top_k_suppliers) break;
         }
-        std::sort(candidates.begin(), candidates.end(), [&](std::size_t left, std::size_t right) {
-            const auto left_cost = route_cost_proxy(world.chunks()[left], world.chunks()[destination], congested_base_cost, config_.freight_distance_sensitivity);
-            const auto right_cost = route_cost_proxy(world.chunks()[right], world.chunks()[destination], congested_base_cost, config_.freight_distance_sensitivity);
-            if (left_cost != right_cost) return left_cost < right_cost;
-            return left < right;
-        });
+        std::vector<std::pair<double, std::size_t>> ranked_candidates;
+        ranked_candidates.reserve(candidates.size());
         for (const auto supplier : candidates) {
+            ++metrics_.freight_candidate_pairs_evaluated;
+            const auto cost = route_cost(supplier, destination);
+            if (std::isfinite(cost)) ranked_candidates.emplace_back(cost, supplier);
+        }
+        std::sort(ranked_candidates.begin(), ranked_candidates.end(), [](const auto& left, const auto& right) {
+            if (left.first != right.first) return left.first < right.first;
+            return left.second < right.second;
+        });
+        for (const auto [cost, supplier] : ranked_candidates) {
             if (residual_demand[destination] <= config_.shipment_minimum) break;
             const auto amount = std::min(available[supplier], residual_demand[destination]);
             if (amount <= config_.shipment_minimum) continue;
-            const auto cost = route_cost_proxy(world.chunks()[supplier], world.chunks()[destination], congested_base_cost, config_.freight_distance_sensitivity);
             last_freight_od_.push_back({static_cast<ChunkIndex>(supplier), static_cast<ChunkIndex>(destination), economy::Sector::Manufacturing, amount, cost});
             available[supplier] -= amount;
             residual_demand[destination] -= amount;
@@ -223,8 +277,9 @@ GoodsFlowMetrics AggregateGoodsFlow::tick(
         if (gateway_connected(gateway)) {
             ++metrics_.connected_gateways;
             for (std::size_t index = 0; index < chunks_.size(); ++index) {
-                const auto cost = route_cost_proxy(world.chunks()[gateway.chunk_index], world.chunks()[index], congested_base_cost,
-                    config_.freight_distance_sensitivity) + gateway.import_cost + config_.external_import_penalty;
+                const auto network_cost = route_cost(gateway.chunk_index, index);
+                if (!std::isfinite(network_cost)) continue;
+                const auto cost = network_cost + gateway.import_cost + config_.external_import_penalty;
                 gateway_access[index] = std::max(gateway_access[index], 1.0 / (1.0 + cost));
             }
         }
@@ -232,13 +287,15 @@ GoodsFlowMetrics AggregateGoodsFlow::tick(
     for (std::size_t gateway_index = 0; gateway_index < gateways_.size(); ++gateway_index) {
         auto& gateway = gateways_[gateway_index];
         const bool connected = gateway_connected(gateway);
-        double import_remaining = connected ? gateway.import_capacity : 0.0;
-        double external_demand_remaining = gateway.external_import_demand > 0.0 ? gateway.external_import_demand : import_remaining;
+        double import_remaining = connected ? gateway.import_capacity * external.import_capacity : 0.0;
+        double external_demand_remaining = gateway.external_import_demand > 0.0 ? gateway.external_import_demand * external.import_capacity : import_remaining;
         for (std::size_t destination = 0; destination < chunks_.size() && import_remaining > config_.shipment_minimum; ++destination) {
             if (residual_demand[destination] <= config_.shipment_minimum) continue;
             const auto amount = std::min({residual_demand[destination], import_remaining, external_demand_remaining});
             if (amount <= config_.shipment_minimum) continue;
-            const auto cost = route_cost_proxy(world.chunks()[gateway.chunk_index], world.chunks()[destination], congested_base_cost, config_.freight_distance_sensitivity) + gateway.import_cost + config_.external_import_penalty;
+            const auto network_cost = route_cost(gateway.chunk_index, destination);
+            if (!std::isfinite(network_cost)) continue;
+            const auto cost = network_cost + gateway.import_cost + config_.external_import_penalty;
             if (gateway.chunk_index != destination) last_freight_od_.push_back({static_cast<ChunkIndex>(gateway.chunk_index), static_cast<ChunkIndex>(destination), economy::Sector::Manufacturing, amount, cost});
             residual_demand[destination] -= amount;
             import_remaining -= amount;
@@ -253,13 +310,15 @@ GoodsFlowMetrics AggregateGoodsFlow::tick(
     for (std::size_t gateway_index = 0; gateway_index < gateways_.size(); ++gateway_index) {
         auto& gateway = gateways_[gateway_index];
         const bool connected = gateway_connected(gateway);
-        double export_remaining = connected ? gateway.export_capacity : 0.0;
-        double external_demand_remaining = gateway.external_export_demand * config_.external_demand_scale;
+        double export_remaining = connected ? gateway.export_capacity * external.export_capacity : 0.0;
+        double external_demand_remaining = gateway.external_export_demand * config_.external_demand_scale * external.export_capacity;
         for (std::size_t origin = 0; origin < chunks_.size() && export_remaining > config_.shipment_minimum; ++origin) {
             if (available[origin] <= config_.shipment_minimum) continue;
             const auto amount = std::min({available[origin], export_remaining, external_demand_remaining});
             if (amount <= config_.shipment_minimum) continue;
-            const auto cost = route_cost_proxy(world.chunks()[origin], world.chunks()[gateway.chunk_index], congested_base_cost, config_.freight_distance_sensitivity) + gateway.export_cost + config_.external_export_penalty;
+            const auto network_cost = route_cost(origin, gateway.chunk_index);
+            if (!std::isfinite(network_cost)) continue;
+            const auto cost = network_cost + gateway.export_cost + config_.external_export_penalty;
             if (origin != gateway.chunk_index) last_freight_od_.push_back({static_cast<ChunkIndex>(origin), static_cast<ChunkIndex>(gateway.chunk_index), economy::Sector::Manufacturing, amount, cost});
             available[origin] -= amount;
             export_remaining -= amount;
@@ -290,34 +349,74 @@ GoodsFlowMetrics AggregateGoodsFlow::tick(
         state.external_gateway_accessibility += config_.accessibility_smoothing * (gateway_access[index] - state.external_gateway_accessibility);
         state.freight_transport_cost = state.freight_generated + state.freight_received > 0.0 ?
             flow_cost[index] / (state.freight_generated + state.freight_received) : 0.0;
+        const auto inventory_before = previous_inventory[index];
+        const auto inventory_after = std::min(config_.inventory_capacity_per_chunk, std::max(0.0, available[index]) * config_.inventory_carryover);
+        state.inventory_loss = std::max(0.0, available[index] - inventory_after);
+        state.inventory = inventory_after;
+        metrics_.inventory_conservation_residual += std::abs(
+            state.goods_production + inventory_before - local_supply[index] - internal_shipped[index] - state.exported_goods - inventory_after - state.inventory_loss);
+        const auto total_demand = std::max(1.0, state.goods_demand);
+        auto& consumer = state.categories[static_cast<std::size_t>(GoodsCategory::Consumer)];
+        consumer.demand = state.household_goods_demand;
+        consumer.supply = std::min(consumer.demand, state.goods_supplied * consumer.demand / total_demand);
+        consumer.unmet_demand = std::max(0.0, consumer.demand - consumer.supply);
+        auto& input = state.categories[static_cast<std::size_t>(GoodsCategory::IndustrialInput)];
+        input.demand = state.goods_production_potential * 0.25;
+        input.supply = std::min(input.demand, state.goods_supplied * input.demand / total_demand);
+        input.unmet_demand = std::max(0.0, input.demand - input.supply);
+        auto& output = state.categories[static_cast<std::size_t>(GoodsCategory::IndustrialOutput)];
+        output.supply = state.goods_production * 0.75;
+        output.demand = state.commercial_goods_demand * 0.15;
+        output.unmet_demand = std::max(0.0, output.demand - std::min(output.demand, state.goods_supplied * 0.15));
+        auto& bulk = state.categories[static_cast<std::size_t>(GoodsCategory::Bulk)];
+        bulk.supply = state.goods_production * 0.25;
+        bulk.demand = state.commercial_goods_demand * 0.10;
+        bulk.unmet_demand = std::max(0.0, bulk.demand - std::min(bulk.demand, state.goods_supplied * 0.10));
+        for (auto& category : state.categories) {
+            const auto supply_base = std::max(1.0, category.supply + category.demand);
+            category.surplus = std::max(0.0, category.supply - category.demand);
+            category.imported = state.imported_goods * category.demand / total_demand;
+            category.exported = state.exported_goods * category.supply / supply_base;
+        }
+        state.commercial_constraint = state.goods_unmet_demand > config_.shipment_minimum ? GoodsConstraint::GoodsShortage : GoodsConstraint::None;
+        state.industrial_constraint = state.industrial_logistics_accessibility < 0.35 ? GoodsConstraint::LogisticsCost :
+            state.external_gateway_accessibility < 0.15 && !gateways_.empty() ? GoodsConstraint::DisconnectedGateway :
+            state.goods_surplus <= config_.shipment_minimum && state.goods_production > config_.shipment_minimum ? GoodsConstraint::ExternalDemand : GoodsConstraint::None;
+        state.gateway_constraint = state.external_gateway_accessibility < 0.15 && !gateways_.empty() ? GoodsConstraint::DisconnectedGateway : GoodsConstraint::None;
+        metrics_.average_freight_accessibility += 0.5 * (state.industrial_logistics_accessibility + state.commercial_goods_accessibility);
         metrics_.total_supplied += state.goods_supplied;
         metrics_.total_unmet_demand += state.goods_unmet_demand;
         metrics_.total_surplus += state.goods_surplus;
         metrics_.local_supply_share += state.goods_demand > 0.0 ? local_supply[index] : 0.0;
         metrics_.demand_accounting_residual += std::abs(state.goods_demand - state.goods_supplied - state.goods_unmet_demand);
-        metrics_.supply_capacity_residual += std::max(0.0, local_supply[index] + internal_shipped[index] + state.exported_goods + state.goods_surplus - state.goods_production);
+        metrics_.supply_capacity_residual += std::max(0.0, local_supply[index] + internal_shipped[index] + state.exported_goods + state.inventory -
+            state.goods_production - inventory_before);
     }
     const auto total_internal_shipped = std::accumulate(internal_shipped.begin(), internal_shipped.end(), 0.0);
     const auto total_internal_received = std::accumulate(internal_received.begin(), internal_received.end(), 0.0);
     metrics_.internal_flow_conservation_residual = std::abs(total_internal_shipped - total_internal_received);
     metrics_.local_supply_share = metrics_.total_demand > 0.0 ? metrics_.local_supply_share / metrics_.total_demand : 1.0;
+    metrics_.average_freight_accessibility = chunks_.empty() ? 1.0 : metrics_.average_freight_accessibility / static_cast<double>(chunks_.size());
     metrics_.average_freight_cost = metrics_.internal_freight + metrics_.imports + metrics_.exports > 0.0 ?
         std::accumulate(chunks_.begin(), chunks_.end(), 0.0, [](double sum, const auto& state) { return sum + state.freight_transport_cost * (state.freight_generated + state.freight_received); }) /
         (metrics_.internal_freight + metrics_.imports + metrics_.exports) : 0.0;
     metrics_.freight_od_pairs = last_freight_od_.size();
+    metrics_.freight_route_searches = freight_route_searches;
     metrics_.gateway_count = gateways_.size();
     metrics_.import_capacity_residual = 0.0;
     metrics_.export_capacity_residual = 0.0;
     for (std::size_t gateway_index = 0; gateway_index < gateways_.size(); ++gateway_index) {
         metrics_.import_capacity_residual += std::max(0.0, gateway_imported[gateway_index] - gateways_[gateway_index].import_capacity);
         metrics_.export_capacity_residual += std::max(0.0, gateway_exported[gateway_index] - gateways_[gateway_index].export_capacity);
+        metrics_.gateway_inbound_flow += gateway_imported[gateway_index];
+        metrics_.gateway_outbound_flow += gateway_exported[gateway_index];
+        const auto import_vc = gateways_[gateway_index].import_capacity > 0.0 ? gateway_imported[gateway_index] / gateways_[gateway_index].import_capacity : 0.0;
+        const auto export_vc = gateways_[gateway_index].export_capacity > 0.0 ? gateway_exported[gateway_index] / gateways_[gateway_index].export_capacity : 0.0;
+        metrics_.max_gateway_vc = std::max({metrics_.max_gateway_vc, import_vc, export_vc});
     }
     const auto assignment_start = std::chrono::steady_clock::now();
     const auto transport_metrics = transport.tick(tick_value, world, economy, network, mapping, last_freight_od_);
     metrics_.assignment_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - assignment_start).count();
-    // The shared assignment reports combined passenger/freight path searches;
-    // expose the freight OD count as the bounded freight-search lower bound.
-    metrics_.freight_route_searches = last_freight_od_.size();
     metrics_.freight_road_equivalent_flow = transport_metrics.total_freight_road_equivalent_volume;
     for (const auto& edge : network.edges()) {
         if (!edge.enabled || !std::isfinite(edge.capacity) || edge.capacity <= 0.0) continue;
@@ -331,7 +430,7 @@ GoodsFlowMetrics AggregateGoodsFlow::tick(
     }
     land_use.set_logistics_inputs(logistics_inputs);
     metrics_.stable = transport_metrics.stable &&
-        metrics_.internal_flow_conservation_residual < 1.0e-5 && metrics_.demand_accounting_residual < 1.0e-5 &&
+        metrics_.internal_flow_conservation_residual < 1.0e-5 && metrics_.inventory_conservation_residual < 1.0e-5 && metrics_.demand_accounting_residual < 1.0e-5 &&
         metrics_.supply_capacity_residual < 1.0e-5 && metrics_.import_capacity_residual < 1.0e-5 && metrics_.export_capacity_residual < 1.0e-5;
     metrics_.updated = true;
     last_update_tick_ = tick_value;
@@ -341,7 +440,15 @@ GoodsFlowMetrics AggregateGoodsFlow::tick(
         state.household_goods_demand, state.commercial_goods_demand, state.goods_supplied, state.goods_unmet_demand, state.goods_surplus,
         state.imported_goods, state.exported_goods, state.local_supply_share, state.intra_region_supply_share,
         state.industrial_logistics_accessibility, state.commercial_goods_accessibility, state.external_gateway_accessibility,
-        state.freight_transport_cost, state.freight_generated, state.freight_received}) hash = mix(hash, double_bits(value));
+        state.freight_transport_cost, state.freight_generated, state.freight_received, state.inventory, state.inventory_loss}) hash = mix(hash, double_bits(value));
+    for (const auto& state : chunks_) {
+        for (const auto& category : state.categories) for (const auto value : {category.demand, category.supply, category.unmet_demand, category.surplus, category.imported, category.exported}) {
+            hash = mix(hash, double_bits(value));
+        }
+        hash = mix(hash, static_cast<std::uint8_t>(state.industrial_constraint));
+        hash = mix(hash, static_cast<std::uint8_t>(state.commercial_constraint));
+        hash = mix(hash, static_cast<std::uint8_t>(state.gateway_constraint));
+    }
     for (const auto& flow : last_freight_od_) { hash = mix(hash, flow.origin); hash = mix(hash, flow.destination); hash = mix(hash, double_bits(flow.quantity)); hash = mix(hash, double_bits(flow.distance)); }
     for (const auto& gateway : gateways_) { hash = mix(hash, gateway.id); hash = mix(hash, gateway.chunk_index); hash = mix(hash, double_bits(gateway.import_capacity)); hash = mix(hash, double_bits(gateway.export_capacity)); hash = mix(hash, gateway.enabled ? 1U : 0U); }
     metrics_.state_hash = hash;
@@ -357,9 +464,15 @@ bool AggregateGoodsFlow::validate_invariants() const noexcept {
             state.commercial_goods_demand, state.goods_supplied, state.goods_unmet_demand, state.goods_surplus, state.imported_goods,
             state.exported_goods, state.local_supply_share, state.intra_region_supply_share, state.industrial_logistics_accessibility,
             state.commercial_goods_accessibility, state.external_gateway_accessibility, state.freight_transport_cost,
-            state.freight_generated, state.freight_received}) if (!std::isfinite(value) || value < 0.0) return false;
+            state.freight_generated, state.freight_received, state.inventory, state.inventory_loss}) if (!std::isfinite(value) || value < 0.0) return false;
+        for (const auto& category : state.categories) for (const auto value : {category.demand, category.supply, category.unmet_demand, category.surplus, category.imported, category.exported}) {
+            if (!std::isfinite(value) || value < 0.0) return false;
+        }
         if (state.local_supply_share > 1.0 || state.intra_region_supply_share > 1.0 || state.industrial_logistics_accessibility > 1.0 ||
-            state.commercial_goods_accessibility > 1.0 || state.external_gateway_accessibility > 1.0 || state.goods_supplied > state.goods_demand + 1.0e-5) return false;
+            state.commercial_goods_accessibility > 1.0 || state.external_gateway_accessibility > 1.0 || state.goods_supplied > state.goods_demand + 1.0e-5 ||
+            static_cast<std::uint8_t>(state.industrial_constraint) > static_cast<std::uint8_t>(GoodsConstraint::ExternalDemand) ||
+            static_cast<std::uint8_t>(state.commercial_constraint) > static_cast<std::uint8_t>(GoodsConstraint::ExternalDemand) ||
+            static_cast<std::uint8_t>(state.gateway_constraint) > static_cast<std::uint8_t>(GoodsConstraint::ExternalDemand)) return false;
     }
     for (const auto& gateway : gateways_) {
         if (gateway.id == 0 || gateway.chunk_index >= chunks_.size() || gateway.import_capacity < 0.0 || gateway.export_capacity < 0.0 ||
@@ -367,7 +480,23 @@ bool AggregateGoodsFlow::validate_invariants() const noexcept {
     }
     for (const auto& flow : last_freight_od_) if (flow.origin >= chunks_.size() || flow.destination >= chunks_.size() ||
         !std::isfinite(flow.quantity) || flow.quantity <= 0.0 || !std::isfinite(flow.distance) || flow.distance < 0.0) return false;
-    return true;
+    return metrics_.inventory_conservation_residual >= 0.0 && std::isfinite(metrics_.inventory_conservation_residual);
+}
+
+void AggregateGoodsFlow::apply_economy_feedback(economy::AggregateEconomy& economy) const {
+    std::vector<economy::FirmInput> inputs(economy.firm_inputs().begin(), economy.firm_inputs().end());
+    if (inputs.size() != chunks_.size()) inputs.assign(chunks_.size(), {});
+    for (std::size_t index = 0; index < inputs.size(); ++index) {
+        const auto& state = chunks_[index];
+        const auto access = std::clamp(0.55 * state.industrial_logistics_accessibility + 0.45 * state.commercial_goods_accessibility, 0.0, 1.0);
+        inputs[index].accessibility = std::clamp(0.65 * inputs[index].accessibility + 0.35 * access, 0.0, 1.0);
+        const auto logistics_multiplier = std::clamp(access / std::max(0.25, 1.0 + state.freight_transport_cost / 20.0), 0.0, 1.0);
+        for (const auto industry : {economy::FirmIndustry::Logistics, economy::FirmIndustry::ResourceExtraction, economy::FirmIndustry::HeavyIndustry}) {
+            const auto i = static_cast<std::size_t>(industry);
+            inputs[index].capacity_multiplier[i] = std::clamp(0.70 * inputs[index].capacity_multiplier[i] + 0.30 * logistics_multiplier, 0.0, 4.0);
+        }
+    }
+    economy.set_firm_inputs(inputs);
 }
 
 GoodsFlowPersistentState AggregateGoodsFlow::capture_persistent_state() const {

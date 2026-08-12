@@ -4,6 +4,7 @@
 #include "engine/land_use/generalized_land_use.h"
 #include "engine/transport/transport_demand.h"
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <span>
@@ -11,6 +12,33 @@
 #include <vector>
 
 namespace metroplex::transport {
+
+enum class GoodsCategory : std::uint8_t {
+    Consumer,
+    IndustrialInput,
+    IndustrialOutput,
+    Bulk,
+};
+
+inline constexpr std::size_t GoodsCategoryCount = 4;
+
+enum class GoodsConstraint : std::uint8_t {
+    None,
+    GoodsShortage,
+    LogisticsCost,
+    GatewayCapacity,
+    DisconnectedGateway,
+    ExternalDemand,
+};
+
+struct GoodsCategoryState {
+    double demand = 0.0;
+    double supply = 0.0;
+    double unmet_demand = 0.0;
+    double surplus = 0.0;
+    double imported = 0.0;
+    double exported = 0.0;
+};
 
 struct GoodsFlowConfig {
     bool enabled = true;
@@ -24,6 +52,8 @@ struct GoodsFlowConfig {
     double commercial_demand_per_space = 0.015;
     double external_import_penalty = 1.25;
     double external_export_penalty = 1.10;
+    double inventory_capacity_per_chunk = 5000.0;
+    double inventory_carryover = 1.0;
     double accessibility_smoothing = 0.25;
     double shortage_smoothing = 0.25;
     double production_smoothing = 0.25;
@@ -63,6 +93,12 @@ struct GoodsChunkState {
     double freight_transport_cost = 0.0;
     double freight_generated = 0.0;
     double freight_received = 0.0;
+    double inventory = 0.0;
+    double inventory_loss = 0.0;
+    std::array<GoodsCategoryState, GoodsCategoryCount> categories{};
+    GoodsConstraint industrial_constraint = GoodsConstraint::None;
+    GoodsConstraint commercial_constraint = GoodsConstraint::None;
+    GoodsConstraint gateway_constraint = GoodsConstraint::None;
 };
 
 struct GoodsFlowMetrics {
@@ -84,8 +120,13 @@ struct GoodsFlowMetrics {
     double average_freight_cost = 0.0;
     double freight_road_equivalent_flow = 0.0;
     double max_freight_vc_contribution = 0.0;
+    double average_freight_accessibility = 0.0;
+    double gateway_inbound_flow = 0.0;
+    double gateway_outbound_flow = 0.0;
+    double max_gateway_vc = 0.0;
     std::uint64_t freight_od_pairs = 0;
     std::uint64_t freight_route_searches = 0;
+    std::uint64_t freight_candidate_pairs_evaluated = 0;
     std::uint64_t gateway_count = 0;
     std::uint64_t connected_gateways = 0;
     double internal_flow_conservation_residual = 0.0;
@@ -93,6 +134,7 @@ struct GoodsFlowMetrics {
     double demand_accounting_residual = 0.0;
     double import_capacity_residual = 0.0;
     double export_capacity_residual = 0.0;
+    double inventory_conservation_residual = 0.0;
     double production_ms = 0.0;
     double allocation_ms = 0.0;
     double assignment_ms = 0.0;
@@ -125,6 +167,9 @@ public:
 
     bool add_gateway(GoodsGateway gateway);
     bool set_gateway_enabled(std::uint64_t id, bool enabled) noexcept;
+
+    // Feeds bounded freight accessibility and logistics cost into the next economy tick.
+    void apply_economy_feedback(economy::AggregateEconomy& economy) const;
 
     GoodsFlowMetrics tick(
         std::uint64_t tick,

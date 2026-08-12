@@ -36,7 +36,7 @@ Economy -> Property -> Goods/Migration feedback rather than directly modifying
 population or goods flow.
 
 Accounting runs at `accounting_period_ticks`; annualized values use
-`annual_period_ticks`. Save format version 9 stores policies, smoothing,
+`annual_period_ticks`. Save format version 11 stores policies, smoothing,
 accrual state, cash/reserve/debt, tax bases, budget categories, fiscal phase,
 and diagnostics. The finance section is mandatory and malformed fiscal data
 is rejected transactionally with the rest of the save.
