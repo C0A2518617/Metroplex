@@ -2,6 +2,7 @@
 
 #include "engine/economy/aggregate_economy.h"
 #include "engine/civic/civic_services.h"
+#include "engine/civic/civic_outcomes.h"
 #include "engine/land_use/generalized_land_use.h"
 #include "engine/land_use/land_value.h"
 #include "engine/land_use/residential_housing.h"
@@ -21,7 +22,7 @@
 
 namespace metroplex::persistence {
 
-inline constexpr std::uint32_t SaveFormatVersion = 1;
+inline constexpr std::uint32_t SaveFormatVersion = 2;
 inline constexpr std::uint32_t SaveEndianMarker = 0x01020304U;
 inline constexpr std::uint64_t SaveMagic = 0x4D504C5853415645ULL; // MPLXSAVE
 
@@ -38,6 +39,7 @@ enum class SaveSectionId : std::uint32_t {
     Power = 10,
     LandValue = 11,
     Civic = 12,
+    Outcomes = 13,
 };
 
 enum class SaveErrorCode : std::uint8_t {
@@ -103,6 +105,7 @@ struct WorldSaveState {
     power::PopulationPowerPersistentState power_loop;
     land_use::LandValuePersistentState land_value;
     civic::CivicPersistentState civic;
+    civic::CivicOutcomePersistentState outcomes;
 };
 
 [[nodiscard]] std::uint64_t authoritative_state_hash(const WorldSaveState& state) noexcept;

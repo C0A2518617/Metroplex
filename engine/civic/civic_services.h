@@ -159,6 +159,7 @@ public:
     [[nodiscard]] std::span<const CivicFacilityDiagnostic> facility_diagnostics() const noexcept { return facility_diagnostics_; }
     [[nodiscard]] const std::array<CivicServiceSummary, CivicServiceTypeCount>& services() const noexcept { return services_; }
     [[nodiscard]] const CivicTickMetrics& metrics() const noexcept { return metrics_; }
+    [[nodiscard]] std::uint64_t solve_generation() const noexcept { return solve_generation_; }
     [[nodiscard]] std::size_t bytes_per_chunk() const noexcept { return sizeof(CivicChunkServiceState); }
     [[nodiscard]] std::size_t bytes_per_facility() const noexcept { return sizeof(CivicFacility) + sizeof(CivicFacilityDiagnostic); }
     [[nodiscard]] std::size_t state_bytes() const noexcept;

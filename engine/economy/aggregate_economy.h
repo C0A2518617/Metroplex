@@ -27,6 +27,12 @@ struct InfrastructureServiceInput {
     double sewage_service_ratio = 1.0;
 };
 
+struct OutcomeModifierInput {
+    world::ChunkCoord chunk{};
+    std::array<double, SectorCount> human_capital_modifier{1.0, 1.0, 1.0};
+    double health_modifier = 1.0;
+};
+
 struct InfrastructureFeedbackConfig {
     bool enabled = false;
     double minimum_productivity = 0.40;
@@ -171,6 +177,9 @@ struct AggregateEconomyPersistentState {
     std::uint64_t infrastructure_input_generation = 0;
     std::uint64_t infrastructure_service_age = 0;
     std::uint64_t last_infrastructure_update_tick = std::numeric_limits<std::uint64_t>::max();
+    std::vector<OutcomeModifierInput> outcome_modifiers;
+    std::uint64_t outcome_input_generation = 0;
+    std::uint64_t outcome_state_age = 0;
     bool stage_totals_valid = false;
 };
 
@@ -201,6 +210,14 @@ public:
     [[nodiscard]] std::uint64_t infrastructure_input_generation() const noexcept { return infrastructure_input_generation_; }
     [[nodiscard]] std::uint64_t infrastructure_service_age() const noexcept { return infrastructure_service_age_; }
 
+    void set_outcome_modifiers(
+        std::span<const OutcomeModifierInput> modifiers,
+        std::uint64_t generation = 0,
+        std::uint64_t state_age = 0);
+    [[nodiscard]] std::span<const OutcomeModifierInput> outcome_modifiers() const noexcept { return outcome_modifiers_; }
+    [[nodiscard]] std::uint64_t outcome_input_generation() const noexcept { return outcome_input_generation_; }
+    [[nodiscard]] std::uint64_t outcome_state_age() const noexcept { return outcome_state_age_; }
+
     EconomyTickMetrics tick(
         std::uint64_t tick,
         EconomyMode mode,
@@ -228,6 +245,9 @@ private:
     std::uint64_t infrastructure_input_generation_ = 0;
     std::uint64_t infrastructure_service_age_ = 0;
     std::uint64_t last_infrastructure_update_tick_ = std::numeric_limits<std::uint64_t>::max();
+    std::vector<OutcomeModifierInput> outcome_modifiers_;
+    std::uint64_t outcome_input_generation_ = 0;
+    std::uint64_t outcome_state_age_ = 0;
     bool stage_totals_valid_ = false;
 };
 

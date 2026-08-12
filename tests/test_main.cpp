@@ -12,6 +12,7 @@
 #include "engine/land_use/generalized_land_use.h"
 #include "engine/land_use/land_value.h"
 #include "engine/civic/civic_services.h"
+#include "engine/civic/civic_outcomes.h"
 #include "engine/land_use/zoning.h"
 #include "engine/persistence/world_save.h"
 #include "engine/simulation/simulation_utils.h"
@@ -2303,8 +2304,8 @@ void civic_service_tests() {
     civic_system.set_road_network(&road);
     const auto fire_id = civic_system.create_facility(civic::CivicServiceType::Fire, world.chunks()[0].coord(), 1.0);
     const auto police_id = civic_system.create_facility(civic::CivicServiceType::Police, world.chunks()[0].coord(), 10'000.0);
-    const auto healthcare_id = civic_system.create_facility(civic::CivicServiceType::Healthcare, world.chunks()[15].coord(), 10'000.0);
-    const auto education_id = civic_system.create_facility(civic::CivicServiceType::Education, world.chunks()[8].coord(), 10'000.0);
+    const auto healthcare_id = civic_system.create_facility(civic::CivicServiceType::Healthcare, world.chunks()[0].coord(), 1'000'000.0);
+    const auto education_id = civic_system.create_facility(civic::CivicServiceType::Education, world.chunks()[0].coord(), 1'000'000.0);
     CHECK(fire_id != 0 && police_id != 0 && healthcare_id != 0 && education_id != 0);
     const auto first = civic_system.update(0);
     CHECK(first.updated && first.stable);
@@ -2316,6 +2317,41 @@ void civic_service_tests() {
     CHECK(first.services[fire_slot].unused_capacity == 0.0);
     CHECK(first.services[static_cast<std::size_t>(civic::CivicServiceType::Education)].total_demand ==
         static_cast<double>(world.chunks()[0].aggregate().child_population) * 16.0);
+
+    civic::CivicOutcomeConfig outcome_config{};
+    outcome_config.update_period = 8;
+    outcome_config.initial_human_capital = 0.30;
+    outcome_config.initial_health = 0.50;
+    civic::CivicOutcomeSystem outcomes(world, civic_system, economy, outcome_config);
+    const auto initial_human_capital = outcomes.chunks()[0].human_capital;
+    const auto outcome_first = outcomes.update(0);
+    CHECK(outcome_first.updated && outcome_first.stable);
+    CHECK(outcomes.chunks()[0].education_service_ratio > 0.0);
+    CHECK(outcomes.chunks()[0].human_capital > initial_human_capital);
+    CHECK(outcomes.chunks()[0].human_capital < outcomes.chunks()[0].human_capital_target);
+    const auto baseline_human_capital = outcomes.chunks()[0].human_capital;
+    CHECK(outcomes.chunks()[0].healthcare_service_ratio > 0.0);
+    CHECK(outcomes.chunks()[0].health > outcome_config.initial_health);
+    CHECK(outcomes.chunks()[0].health < outcomes.chunks()[0].health_target);
+    const auto baseline_health = outcomes.chunks()[0].health;
+    CHECK(outcomes.validate_invariants());
+    CHECK(civic_system.set_enabled(education_id, false));
+    (void)civic_system.update(8);
+    const auto outcome_shortage = outcomes.update(8);
+    CHECK(outcome_shortage.updated && outcomes.chunks()[0].human_capital < baseline_human_capital);
+    CHECK(outcomes.chunks()[0].human_capital > outcomes.config().human_capital_floor);
+    const auto health_before_shortage = outcomes.chunks()[0].health;
+    CHECK(civic_system.set_enabled(healthcare_id, false));
+    (void)civic_system.update(16);
+    (void)outcomes.update(16);
+    CHECK(outcomes.chunks()[0].health < health_before_shortage);
+    CHECK(outcomes.chunks()[0].health > outcomes.config().health_floor);
+    CHECK(civic_system.set_enabled(education_id, true));
+    CHECK(civic_system.set_enabled(healthcare_id, true));
+    (void)civic_system.update(24);
+    (void)outcomes.update(24);
+    CHECK(outcomes.chunks()[0].human_capital > outcomes.config().initial_human_capital - 0.001);
+    CHECK(outcomes.chunks()[0].health > baseline_health - 0.001);
 
     CHECK(civic_system.set_enabled(police_id, false));
     const auto outage = civic_system.update(8);
@@ -2331,6 +2367,7 @@ void civic_service_tests() {
     CHECK(civic_system.chunks()[15].coverage_ratio[police_slot] == 0.0);
     CHECK(severed.services[police_slot].unused_capacity > 0.0);
     CHECK(civic_system.validate_invariants());
+
 }
 
 void persistence_tests() {
@@ -2369,7 +2406,11 @@ void persistence_tests() {
     civic_system.set_road_network(&routing);
     CHECK(civic_system.create_facility(civic::CivicServiceType::Fire, world.chunks()[0].coord(), 100.0) != 0);
     CHECK(civic_system.update(0).stable);
+    civic::CivicOutcomeSystem outcomes(world, civic_system, economy);
+    CHECK(outcomes.update(0).stable);
+    state.economy = economy.capture_persistent_state();
     state.civic = civic_system.capture_persistent_state();
+    state.outcomes = outcomes.capture_persistent_state();
     persistence::SaveError error{};
     CHECK(persistence::save_world(path, state, nullptr, &error));
     persistence::WorldSaveState loaded{};
@@ -2378,6 +2419,9 @@ void persistence_tests() {
     auto malformed_civic = state.civic;
     malformed_civic.facilities.push_back(malformed_civic.facilities.front());
     CHECK(!civic_system.restore_persistent_state(malformed_civic, nullptr));
+    auto malformed_outcomes = state.outcomes;
+    malformed_outcomes.chunks.front().health = 2.0;
+    CHECK(!outcomes.restore_persistent_state(malformed_outcomes, nullptr));
     std::ifstream input(path, std::ios::binary);
     std::vector<char> bytes((std::istreambuf_iterator<char>(input)), {});
     CHECK(!bytes.empty());

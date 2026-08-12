@@ -8,7 +8,7 @@ wall-clock timings.
 
 ## Container
 
-The current format version is `1`. All integer and floating-point fields are
+The current format version is `2`. All integer and floating-point fields are
 written explicitly in little-endian form. The fixed header is 40 bytes:
 
 | offset | size | field |
@@ -32,12 +32,12 @@ live world.
 
 ## Sections and authority
 
-Version 1 contains the following mandatory sections:
+Version 2 contains the following mandatory sections:
 
 | section | authoritative contents | reconstructed after load |
 |---|---|---|
 | World | chunk coordinates/state, aggregate/detail population, counters, seed/config | chunk index maps |
-| Economy | sector ledgers, local tick phase, feedback age/generation, stage totals | none required |
+| Economy | sector ledgers, local tick phase, infrastructure/outcome feedback age/generation, stage totals | none required |
 | Terrain | terrain config and edited sparse pages | procedural untouched pages |
 | Roads | source nodes/segments, stable IDs, geometry, topology/cost versions | spatial lookup maps |
 | Zoning | designation rectangles, type, priority, next ID | per-chunk policies/permissions |
@@ -48,6 +48,7 @@ Version 1 contains the following mandatory sections:
 | Sewage | topology, treatment, generation, network generation | network lookup maps |
 | Power | network topology/generators/lines and population service snapshots | network lookup maps |
 | Civic | stable facility records, demand/results, coverage, accessible capacity, delivery, diagnostics, generations, cadence state | road accessibility labels and heatmap geometry |
+| Outcomes | Education/Healthcare service ratios, Human Capital/Health targets and stocks, smoothing rates/configuration, modifiers, generations, scheduler age | economy input vector is republished after restore |
 
 CSR routing graphs, building/lot projections, hydrology solutions, render
 meshes, GPU buffers, and terrain page residency are derived. Roads are the
@@ -60,6 +61,11 @@ Utility service arrays and scheduler generations are retained because they
 affect the next simulation tick. Diagnostic durations such as solve time are
 not authoritative and are normalized out of persistent state. This prevents
 machine load from changing a continuation hash.
+
+Outcome stocks, targets, service fingerprints, last update tick, state age,
+configuration, and published economy modifiers are authoritative. They are
+stored so that a save boundary cannot reset smoothing, scheduler phase, or the
+one-tick economy feedback delay.
 
 ## Determinism contract
 

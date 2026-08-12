@@ -138,6 +138,10 @@ void write_economy(Writer& w, const economy::AggregateEconomyPersistentState& s)
     for (const auto v : s.clamp_stats.price_floor_hits) w.u64(v); for (const auto v : s.clamp_stats.price_ceiling_hits) w.u64(v); for (const auto v : s.clamp_stats.price_update_events) w.u64(v);
     write_count(w, s.infrastructure_services); for (const auto& service : s.infrastructure_services) { w.i32(service.chunk.x); w.i32(service.chunk.y); w.f64(service.power_service_ratio); w.f64(service.water_service_ratio); w.f64(service.sewage_service_ratio); }
     w.u64(s.infrastructure_input_generation); w.u64(s.infrastructure_service_age); w.u64(s.last_infrastructure_update_tick);
+    write_count(w, s.outcome_modifiers); for (const auto& input : s.outcome_modifiers) {
+        w.i32(input.chunk.x); w.i32(input.chunk.y); for (const auto value : input.human_capital_modifier) w.f64(value); w.f64(input.health_modifier);
+    }
+    w.u64(s.outcome_input_generation); w.u64(s.outcome_state_age);
 }
 
 bool read_economy(Reader& r, economy::AggregateEconomyPersistentState& s) {
@@ -146,6 +150,10 @@ bool read_economy(Reader& r, economy::AggregateEconomyPersistentState& s) {
     for (auto& total : s.stage_totals) { if (!r.u64(total.population) || !r.u64(total.labor_supply) || !r.u64(total.population_employed) || !r.f64(total.employment) || !r.f64(total.unemployment_rate)) return false; auto read_array = [&r](auto& values) { for (auto& v : values) if (!r.f64(v)) return false; return true; }; if (!read_array(total.production) || !read_array(total.inventory) || !read_array(total.demand) || !read_array(total.sales) || !read_array(total.unmet_demand) || !read_array(total.price) || !read_array(total.imports) || !read_array(total.exports) || !read_array(total.cumulative_trade) || !r.f64(total.household_income) || !r.f64(total.trade_volume) || !r.f64(total.infrastructure_condition) || !read_array(total.infrastructure_target) || !read_array(total.infrastructure_modifier) || !read_array(total.effective_productivity)) return false; }
     for (auto& v : s.clamp_stats.price_floor_hits) if (!r.u64(v)) return false; for (auto& v : s.clamp_stats.price_ceiling_hits) if (!r.u64(v)) return false; for (auto& v : s.clamp_stats.price_update_events) if (!r.u64(v)) return false;
     if (!read_vector(r, s.infrastructure_services, 10'000'000ULL, [&r](Reader&, economy::InfrastructureServiceInput& value) { return r.i32(value.chunk.x) && r.i32(value.chunk.y) && r.f64(value.power_service_ratio) && r.f64(value.water_service_ratio) && r.f64(value.sewage_service_ratio); }) || !r.u64(s.infrastructure_input_generation) || !r.u64(s.infrastructure_service_age) || !r.u64(s.last_infrastructure_update_tick)) return false;
+    if (!read_vector(r, s.outcome_modifiers, 10'000'000ULL, [&r](Reader&, economy::OutcomeModifierInput& input) {
+        return r.i32(input.chunk.x) && r.i32(input.chunk.y) && r.f64(input.human_capital_modifier[0]) && r.f64(input.human_capital_modifier[1]) &&
+            r.f64(input.human_capital_modifier[2]) && r.f64(input.health_modifier);
+    }) || !r.u64(s.outcome_input_generation) || !r.u64(s.outcome_state_age)) return false;
     return true;
 }
 
@@ -345,6 +353,56 @@ bool read_civic(Reader& r, civic::CivicPersistentState& s) {
         r.u64(s.last_solve_tick) && r.u64(s.service_state_age) && r.boolean(s.dirty);
 }
 
+void write_outcome_config(Writer& w, const civic::CivicOutcomeConfig& c) {
+    w.boolean(c.enabled); w.boolean(c.economy_feedback_enabled); w.u32(c.update_period);
+    for (const auto value : {c.initial_human_capital, c.initial_health, c.human_capital_floor, c.human_capital_ceiling,
+        c.human_capital_target_floor, c.human_capital_service_gain, c.human_capital_accumulation_rate, c.human_capital_degradation_rate,
+        c.child_population_reference_fraction, c.health_floor, c.health_ceiling, c.health_target_floor, c.health_service_gain,
+        c.health_recovery_rate, c.health_degradation_rate, c.human_capital_neutral, c.health_neutral}) w.f64(value);
+    for (const auto value : c.human_capital_sector_sensitivity) w.f64(value);
+    for (const auto value : {c.health_sensitivity, c.human_capital_modifier_min, c.human_capital_modifier_max, c.health_modifier_min, c.health_modifier_max}) w.f64(value);
+}
+bool read_outcome_config(Reader& r, civic::CivicOutcomeConfig& c) {
+    if (!r.boolean(c.enabled) || !r.boolean(c.economy_feedback_enabled) || !r.u32(c.update_period)) return false;
+    auto read_values = [&r](auto&... values) { return (r.f64(values) && ...); };
+    if (!read_values(c.initial_human_capital, c.initial_health, c.human_capital_floor, c.human_capital_ceiling,
+        c.human_capital_target_floor, c.human_capital_service_gain, c.human_capital_accumulation_rate, c.human_capital_degradation_rate,
+        c.child_population_reference_fraction, c.health_floor, c.health_ceiling, c.health_target_floor, c.health_service_gain,
+        c.health_recovery_rate, c.health_degradation_rate, c.human_capital_neutral, c.health_neutral)) return false;
+    for (auto& value : c.human_capital_sector_sensitivity) if (!r.f64(value)) return false;
+    return read_values(c.health_sensitivity, c.human_capital_modifier_min, c.human_capital_modifier_max, c.health_modifier_min, c.health_modifier_max);
+}
+void write_outcome_summary(Writer& w, const civic::CivicOutcomeSummary& s) {
+    w.f64(s.education_service_mean); w.f64(s.human_capital_min); w.f64(s.human_capital_mean); w.f64(s.human_capital_max);
+    w.f64(s.healthcare_service_mean); w.f64(s.health_min); w.f64(s.health_mean); w.f64(s.health_max);
+    for (const auto value : s.human_capital_modifier) w.f64(value); w.f64(s.health_modifier); w.u64(s.weighted_population); w.u64(s.update_count);
+}
+bool read_outcome_summary(Reader& r, civic::CivicOutcomeSummary& s) {
+    if (!r.f64(s.education_service_mean) || !r.f64(s.human_capital_min) || !r.f64(s.human_capital_mean) || !r.f64(s.human_capital_max) ||
+        !r.f64(s.healthcare_service_mean) || !r.f64(s.health_min) || !r.f64(s.health_mean) || !r.f64(s.health_max)) return false;
+    for (auto& value : s.human_capital_modifier) if (!r.f64(value)) return false;
+    return r.f64(s.health_modifier) && r.u64(s.weighted_population) && r.u64(s.update_count);
+}
+void write_outcomes(Writer& w, const civic::CivicOutcomePersistentState& s) {
+    write_outcome_config(w, s.config); write_count(w, s.chunks);
+    for (const auto& c : s.chunks) {
+        w.f64(c.education_service_ratio); w.f64(c.human_capital_target); w.f64(c.human_capital);
+        for (const auto value : c.human_capital_modifier) w.f64(value);
+        w.f64(c.healthcare_service_ratio); w.f64(c.health_target); w.f64(c.health); w.f64(c.health_modifier); w.u64(c.update_count);
+    }
+    write_outcome_summary(w, s.summary); w.u64(s.outcome_generation); w.u64(s.modifier_generation); w.u64(s.last_service_fingerprint);
+    w.u64(s.last_update_tick); w.u64(s.state_age); w.boolean(s.dirty);
+}
+bool read_outcomes(Reader& r, civic::CivicOutcomePersistentState& s) {
+    if (!read_outcome_config(r, s.config) || !read_vector(r, s.chunks, 10'000'000ULL, [&r](Reader&, civic::CivicOutcomeChunkState& c) {
+        if (!r.f64(c.education_service_ratio) || !r.f64(c.human_capital_target) || !r.f64(c.human_capital)) return false;
+        for (auto& value : c.human_capital_modifier) if (!r.f64(value)) return false;
+        return r.f64(c.healthcare_service_ratio) && r.f64(c.health_target) && r.f64(c.health) && r.f64(c.health_modifier) && r.u64(c.update_count);
+    }) || !read_outcome_summary(r, s.summary)) return false;
+    return r.u64(s.outcome_generation) && r.u64(s.modifier_generation) && r.u64(s.last_service_fingerprint) &&
+        r.u64(s.last_update_tick) && r.u64(s.state_age) && r.boolean(s.dirty);
+}
+
 void write_zoning(Writer& w, const land_use::ZoningPersistentState& s) {
     w.f64(s.config.chunk_world_size); w.u64(s.config.seed); w.u64(s.next_serial); write_count(w, s.designations);
     for (const auto& d : s.designations) { w.u64(d.id); w.f64(d.area.minimum_x); w.f64(d.area.minimum_z); w.f64(d.area.maximum_x); w.f64(d.area.maximum_z); w.u8(static_cast<std::uint8_t>(d.type)); w.u32(std::bit_cast<std::uint32_t>(d.priority)); }
@@ -484,6 +542,7 @@ std::vector<SectionBytes> build_sections(const WorldSaveState& state) {
     add(SaveSectionId::Power, [&state](Writer& w) { write_power(w, state.power); write_power_loop(w, state.power_loop); });
     add(SaveSectionId::LandValue, [&state](Writer& w) { write_land_value(w, state.land_value); });
     add(SaveSectionId::Civic, [&state](Writer& w) { write_civic(w, state.civic); });
+    add(SaveSectionId::Outcomes, [&state](Writer& w) { write_outcomes(w, state.outcomes); });
     return sections;
 }
 
@@ -511,7 +570,7 @@ bool decode_sections(const std::vector<std::uint8_t>& bytes, WorldSaveState& sta
         entry.id = static_cast<SaveSectionId>(id); entry.version = section_version; directory.push_back(entry);
         if (report != nullptr) report->sections.push_back({entry.id, entry.version, entry.size});
     }
-    bool world_seen = false, economy_seen = false, terrain_seen = false, roads_seen = false, zoning_seen = false, land_use_seen = false, migration_seen = false, water_seen = false, sewage_seen = false, power_seen = false, land_value_seen = false, civic_seen = false;
+    bool world_seen = false, economy_seen = false, terrain_seen = false, roads_seen = false, zoning_seen = false, land_use_seen = false, migration_seen = false, water_seen = false, sewage_seen = false, power_seen = false, land_value_seen = false, civic_seen = false, outcomes_seen = false;
     for (const auto& entry : directory) {
         const auto payload = std::span<const std::uint8_t>(bytes).subspan(static_cast<std::size_t>(entry.offset), static_cast<std::size_t>(entry.size));
         if (hash_bytes(payload) != entry.checksum) { error(error_out, SaveErrorCode::ChecksumMismatch, "section checksum mismatch"); return false; }
@@ -529,15 +588,44 @@ bool decode_sections(const std::vector<std::uint8_t>& bytes, WorldSaveState& sta
         case SaveSectionId::Power: power_seen = true; ok = read_power(reader, state.power) && read_power_loop(reader, state.power_loop); break;
         case SaveSectionId::LandValue: land_value_seen = true; ok = read_land_value(reader, state.land_value); break;
         case SaveSectionId::Civic: civic_seen = true; ok = read_civic(reader, state.civic); break;
+        case SaveSectionId::Outcomes: outcomes_seen = true; ok = read_outcomes(reader, state.outcomes); break;
         default: ok = true; break;
         }
         if (!ok || reader.remaining() != 0U) { error(error_out, SaveErrorCode::InvalidRecord, "invalid save section payload"); return false; }
     }
-    if (!(world_seen && economy_seen && terrain_seen && roads_seen && zoning_seen && land_use_seen && migration_seen && water_seen && sewage_seen && power_seen && land_value_seen && civic_seen)) { error(error_out, SaveErrorCode::MissingSection, "mandatory save section is missing"); return false; }
+    if (!(world_seen && economy_seen && terrain_seen && roads_seen && zoning_seen && land_use_seen && migration_seen && water_seen && sewage_seen && power_seen && land_value_seen && civic_seen && outcomes_seen)) { error(error_out, SaveErrorCode::MissingSection, "mandatory save section is missing"); return false; }
     for (const auto& facility : state.civic.facilities) {
         const auto found = std::find_if(state.world.chunks.begin(), state.world.chunks.end(), [&](const auto& chunk) { return chunk.coord == facility.chunk; });
         if (found == state.world.chunks.end()) { error(error_out, SaveErrorCode::InvalidReference, "civic facility references unknown chunk"); return false; }
     }
+    if (state.economy.outcome_modifiers.size() != state.world.chunks.size()) { error(error_out, SaveErrorCode::InvalidRecord, "economy outcome modifier count mismatch"); return false; }
+    for (const auto& input : state.economy.outcome_modifiers) {
+        if (input.human_capital_modifier[0] < 0.5 || input.human_capital_modifier[0] > 1.5 ||
+            input.human_capital_modifier[1] < 0.5 || input.human_capital_modifier[1] > 1.5 ||
+            input.human_capital_modifier[2] < 0.5 || input.human_capital_modifier[2] > 1.5 ||
+            input.health_modifier < 0.5 || input.health_modifier > 1.5) {
+            error(error_out, SaveErrorCode::InvalidRecord, "economy outcome modifier out of bounds"); return false;
+        }
+    }
+    if (state.outcomes.chunks.size() != state.world.chunks.size()) { error(error_out, SaveErrorCode::InvalidRecord, "outcome chunk count mismatch"); return false; }
+    for (const auto& outcome : state.outcomes.chunks) {
+        if (outcome.education_service_ratio < 0.0 || outcome.education_service_ratio > 1.0 || outcome.healthcare_service_ratio < 0.0 || outcome.healthcare_service_ratio > 1.0 ||
+            outcome.human_capital < 0.0 || outcome.human_capital > 1.0 || outcome.human_capital_target < 0.0 || outcome.human_capital_target > 1.0 ||
+            outcome.health < 0.0 || outcome.health > 1.0 || outcome.health_target < 0.0 || outcome.health_target > 1.0 || outcome.health_modifier < 0.5 || outcome.health_modifier > 1.5) {
+            error(error_out, SaveErrorCode::InvalidRecord, "outcome value out of bounds"); return false;
+        }
+        for (const auto modifier : outcome.human_capital_modifier) if (modifier < 0.5 || modifier > 1.5) { error(error_out, SaveErrorCode::InvalidRecord, "outcome modifier out of bounds"); return false; }
+    }
+    const auto& summary = state.outcomes.summary;
+    if (summary.education_service_mean < 0.0 || summary.education_service_mean > 1.0 ||
+        summary.human_capital_min < 0.0 || summary.human_capital_min > 1.0 || summary.human_capital_mean < 0.0 || summary.human_capital_mean > 1.0 ||
+        summary.human_capital_max < 0.0 || summary.human_capital_max > 1.0 || summary.human_capital_min > summary.human_capital_max ||
+        summary.healthcare_service_mean < 0.0 || summary.healthcare_service_mean > 1.0 || summary.health_min < 0.0 || summary.health_min > 1.0 ||
+        summary.health_mean < 0.0 || summary.health_mean > 1.0 || summary.health_max < 0.0 || summary.health_max > 1.0 || summary.health_min > summary.health_max ||
+        summary.health_modifier < 0.5 || summary.health_modifier > 1.5) {
+        error(error_out, SaveErrorCode::InvalidRecord, "outcome summary out of bounds"); return false;
+    }
+    for (const auto modifier : summary.human_capital_modifier) if (modifier < 0.5 || modifier > 1.5) { error(error_out, SaveErrorCode::InvalidRecord, "outcome summary modifier out of bounds"); return false; }
     return true;
 }
 

@@ -10,7 +10,7 @@ The first LOD contract is:
 
 The current prototype contains a small `ChunkWorld` and `PopulationScheduler`. A chunk owns aggregate population statistics and may hold a contiguous detailed `PopulationRecord` batch while Hot and resident. State is data used by scheduling; it is not a polymorphic simulation hierarchy. `ChunkWorld::find` uses a `ChunkCoord -> uint32_t` unordered-map index into contiguous chunk storage, so coordinate lookup is average O(1) rather than a scan.
 
-The civic services aggregate runs after economy, housing, and generalized land use. Fire, Police, Healthcare, and Education derive chunk demand and solve road accessibility on their configured cadence. Civic coverage is a reachability potential; delivered service is capacity-constrained. These are separate state variables and must remain separate in downstream feedback.
+The civic services aggregate runs after economy, housing, and generalized land use. Fire, Police, Healthcare, and Education derive chunk demand and solve road accessibility on their configured cadence. Civic coverage is a reachability potential; delivered service is capacity-constrained. These are separate state variables and must remain separate in downstream feedback. The delayed civic outcome pass then reads Education and Healthcare service ratios, updates Human Capital and Health stocks, and publishes bounded productivity modifiers for the next Economy tick.
 
 The scheduler uses the existing cadence helper: Hot updates every tick, Warm every fourth tick, and Cold every sixteenth tick. These are prototype defaults for measurement, not final game rules. Cold updates touch one aggregate record per scheduled chunk rather than scanning the population detail batch.
 
@@ -100,6 +100,17 @@ The land-value market follows economy and housing updates, then feeds
 generalized land-use development and density with bounded modifiers. Its
 smoothed per-use values are authoritative continuation state; heatmaps and
 building projections remain derived.
+
+The staged feedback order is therefore:
+
+```text
+Population -> Economy -> Utilities -> Civic service
+           -> Human Capital / Health stock -> next Economy tick
+```
+
+Outcome stocks are deliberately not updated recursively inside the same
+economy solve. Service can improve immediately while the stock moves by its
+separate accumulation, recovery, or degradation rate.
 
 The reported population error is therefore a measured per-chunk distribution error, not merely a total-population conservation check.
 

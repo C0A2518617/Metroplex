@@ -78,6 +78,27 @@ carried with the snapshot. The benchmark stages the loop as economy tick,
 utility capacity changes/solve, service aggregation, then input publication
 for the next economy tick. This prevents a same-tick economy/utility loop.
 
+## Education, Health, and productivity
+
+The delayed civic outcome system publishes one bounded Human Capital modifier
+per sector and one Health modifier per chunk. Economy reads the last published
+snapshot at the start of its tick:
+
+```text
+effective_productivity = base_productivity
+                        * infrastructure_modifier
+                        * human_capital_modifier[sector]
+                        * health_modifier
+```
+
+The default sensitivities are intentionally modest and strongest for Services
+(`0.10`), moderate for Manufacturing (`0.07`), and low for Food (`0.04`).
+Health uses a common `0.08` sensitivity. Modifiers are bounded and centered at
+the initial neutral stocks, so this phase does not double-count the existing
+infrastructure feedback or directly remove workers/population. The one-way
+stage boundary is: Economy -> Civic service -> delayed outcome stock -> next
+Economy tick.
+
 ## Delayed migration feedback
 
 The next experimental layer is documented in [MIGRATION.md](MIGRATION.md).

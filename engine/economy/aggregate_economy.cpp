@@ -48,7 +48,7 @@ double coordinate_factor(world::ChunkCoord coord) noexcept {
 
 AggregateEconomy::AggregateEconomy(const world::ChunkWorld& world, EconomyConfig config)
     : world_(world), config_(config), states_(world.chunks().size()), last_local_tick_(world.chunks().size(), std::numeric_limits<std::uint64_t>::max()),
-      infrastructure_services_(world.chunks().size()) {
+      infrastructure_services_(world.chunks().size()), outcome_modifiers_(world.chunks().size()) {
     config_.warm_period = std::max<std::uint32_t>(1, config_.warm_period);
     config_.cold_period = std::max(config_.warm_period, std::max<std::uint32_t>(1, config_.cold_period));
     config_.warm_substeps = std::max<std::uint32_t>(1, config_.warm_substeps);
@@ -83,6 +83,7 @@ AggregateEconomy::AggregateEconomy(const world::ChunkWorld& world, EconomyConfig
     for (std::size_t chunk_index = 0; chunk_index < states_.size(); ++chunk_index) {
         const auto& aggregate = world_.chunks()[chunk_index].aggregate();
         infrastructure_services_[chunk_index].chunk = world_.chunks()[chunk_index].coord();
+        outcome_modifiers_[chunk_index].chunk = world_.chunks()[chunk_index].coord();
         const auto factor = coordinate_factor(world_.chunks()[chunk_index].coord());
         for (std::size_t sector_index = 0; sector_index < SectorCount; ++sector_index) {
             auto& sector = states_[chunk_index].sectors[sector_index];
@@ -92,6 +93,38 @@ AggregateEconomy::AggregateEconomy(const world::ChunkWorld& world, EconomyConfig
             sector.inventory = static_cast<double>(aggregate.households) * kDemandShares[sector_index] * 0.15 * factor;
         }
     }
+}
+
+void AggregateEconomy::set_outcome_modifiers(
+    std::span<const OutcomeModifierInput> modifiers,
+    std::uint64_t generation,
+    std::uint64_t state_age) {
+    const auto default_input = OutcomeModifierInput{};
+    std::fill(outcome_modifiers_.begin(), outcome_modifiers_.end(), default_input);
+    for (std::size_t index = 0; index < outcome_modifiers_.size(); ++index) {
+        outcome_modifiers_[index].chunk = world_.chunks()[index].coord();
+    }
+    if (modifiers.size() == outcome_modifiers_.size()) {
+        for (std::size_t index = 0; index < modifiers.size(); ++index) {
+            outcome_modifiers_[index] = modifiers[index];
+            outcome_modifiers_[index].chunk = world_.chunks()[index].coord();
+        }
+    } else {
+        for (const auto& input : modifiers) {
+            for (std::size_t index = 0; index < world_.chunks().size(); ++index) {
+                if (world_.chunks()[index].coord() != input.chunk) continue;
+                outcome_modifiers_[index] = input;
+                outcome_modifiers_[index].chunk = world_.chunks()[index].coord();
+                break;
+            }
+        }
+    }
+    for (auto& input : outcome_modifiers_) {
+        for (auto& modifier : input.human_capital_modifier) modifier = std::clamp(clamp_finite(modifier, 0.50, 1.50, 1.0), 0.50, 1.50);
+        input.health_modifier = std::clamp(clamp_finite(input.health_modifier, 0.50, 1.50, 1.0), 0.50, 1.50);
+    }
+    outcome_input_generation_ = generation;
+    outcome_state_age_ = state_age;
 }
 
 void AggregateEconomy::set_infrastructure_services(
@@ -250,7 +283,8 @@ EconomyTickMetrics AggregateEconomy::tick(std::uint64_t tick_value, EconomyMode 
                     sector.productivity = clamp_finite(sector.productivity + (target_productivity - sector.productivity) * adjustment, kMinimumProductivity, kMaximumProductivity, 1.0);
                 }
                 sector.effective_productivity = clamp_finite(
-                    sector.productivity * states_[chunk_index].infrastructure_modifier[sector_index],
+                    sector.productivity * states_[chunk_index].infrastructure_modifier[sector_index] *
+                        outcome_modifiers_[chunk_index].human_capital_modifier[sector_index] * outcome_modifiers_[chunk_index].health_modifier,
                     0.0, kMaximumProductivity, 1.0);
                 const auto supply_multiplier = shock_multiplier(shock, chunk_index, static_cast<Sector>(sector_index), tick_value);
                 const auto production_batch = sector.employment * sector.effective_productivity * kProductivity[sector_index] * delta * supply_multiplier;
@@ -506,7 +540,8 @@ void AggregateEconomy::capture_stage(EconomyStage stage) noexcept {
 
 AggregateEconomyPersistentState AggregateEconomy::capture_persistent_state() const {
     return {config_, states_, last_local_tick_, stage_totals_, clamp_stats_, infrastructure_services_,
-        infrastructure_input_generation_, infrastructure_service_age_, last_infrastructure_update_tick_, stage_totals_valid_};
+        infrastructure_input_generation_, infrastructure_service_age_, last_infrastructure_update_tick_, outcome_modifiers_,
+        outcome_input_generation_, outcome_state_age_, stage_totals_valid_};
 }
 
 bool AggregateEconomy::restore_persistent_state(const AggregateEconomyPersistentState& state, std::string* error) {
@@ -515,7 +550,8 @@ bool AggregateEconomy::restore_persistent_state(const AggregateEconomyPersistent
         return false;
     };
     if (state.states.size() != world_.chunks().size() || state.last_local_tick.size() != state.states.size() ||
-        (!state.infrastructure_services.empty() && state.infrastructure_services.size() != state.states.size())) return fail("economy state size mismatch");
+        (!state.infrastructure_services.empty() && state.infrastructure_services.size() != state.states.size()) ||
+        (!state.outcome_modifiers.empty() && state.outcome_modifiers.size() != state.states.size())) return fail("economy state size mismatch");
     for (const auto& chunk : state.states) for (const auto& sector : chunk.sectors) {
         if (!std::isfinite(sector.inventory) || !std::isfinite(sector.price) || sector.inventory < 0.0 || sector.price <= 0.0) return fail("invalid economy state");
     }
@@ -528,6 +564,11 @@ bool AggregateEconomy::restore_persistent_state(const AggregateEconomyPersistent
     infrastructure_input_generation_ = state.infrastructure_input_generation;
     infrastructure_service_age_ = state.infrastructure_service_age;
     last_infrastructure_update_tick_ = state.last_infrastructure_update_tick;
+    outcome_modifiers_ = state.outcome_modifiers;
+    if (outcome_modifiers_.empty()) outcome_modifiers_.assign(world_.chunks().size(), {});
+    for (std::size_t index = 0; index < outcome_modifiers_.size(); ++index) outcome_modifiers_[index].chunk = world_.chunks()[index].coord();
+    outcome_input_generation_ = state.outcome_input_generation;
+    outcome_state_age_ = state.outcome_state_age;
     stage_totals_valid_ = state.stage_totals_valid;
     return validate_invariants() ? true : fail("restored economy invariant failure");
 }
@@ -558,10 +599,17 @@ std::uint64_t AggregateEconomy::state_hash() const noexcept {
         hash = mix(hash, chunk.local_update_count);
         hash = mix(hash, chunk.trade_update_count);
     }
+    for (const auto& input : outcome_modifiers_) {
+        hash = mix(hash, static_cast<std::uint32_t>(input.chunk.x)); hash = mix(hash, static_cast<std::uint32_t>(input.chunk.y));
+        for (const auto value : input.human_capital_modifier) hash = mix(hash, double_bits(value));
+        hash = mix(hash, double_bits(input.health_modifier));
+    }
+    hash = mix(hash, outcome_input_generation_); hash = mix(hash, outcome_state_age_);
     return hash;
 }
 
 bool AggregateEconomy::validate_invariants() const noexcept {
+    if (outcome_modifiers_.size() != states_.size()) return false;
     for (std::size_t chunk_index = 0; chunk_index < states_.size(); ++chunk_index) {
         const auto labor = static_cast<double>(world_.chunks()[chunk_index].aggregate().working_age_population);
         double total_employment = 0.0;
@@ -577,6 +625,10 @@ bool AggregateEconomy::validate_invariants() const noexcept {
             total_employment += sector.employment;
         }
         const auto& chunk = states_[chunk_index];
+        for (const auto modifier : outcome_modifiers_[chunk_index].human_capital_modifier) {
+            if (!std::isfinite(modifier) || modifier < 0.50 || modifier > 1.50) return false;
+        }
+        if (!std::isfinite(outcome_modifiers_[chunk_index].health_modifier) || outcome_modifiers_[chunk_index].health_modifier < 0.50 || outcome_modifiers_[chunk_index].health_modifier > 1.50) return false;
         if (!std::isfinite(chunk.infrastructure_condition) || chunk.infrastructure_condition < 0.0 || chunk.infrastructure_condition > 1.0) return false;
         for (std::size_t sector_index = 0; sector_index < SectorCount; ++sector_index) {
             if (!std::isfinite(chunk.infrastructure_target[sector_index]) || !std::isfinite(chunk.infrastructure_modifier[sector_index]) ||

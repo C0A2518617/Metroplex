@@ -50,8 +50,19 @@ The application provides service heatmaps and placement controls:
 
 The heatmap displays `service_ratio`, while the simulation state also exposes `coverage_ratio` and `accessible_capacity` for diagnostics. This makes it possible to see the important difference between “the road network can reach this district” and “the facilities have enough capacity to serve it.”
 
+## Outcome handoff
+
+Education and Healthcare service ratios are consumed by the delayed outcome
+system described in [HUMAN_CAPITAL_HEALTH.md](HUMAN_CAPITAL_HEALTH.md).
+Coverage, capacity, service delivery, and outcome stocks remain separate: a
+reachable school or hospital can still be capacity-limited, and a service
+improvement changes the target before it changes Human Capital or Health.
+
 ## Validation and persistence
 
 `validate_invariants()` checks finite bounded ratios, delivered-not-above-demand, stable facility IDs, capacity conservation, demand accounting, and chunk/facility cardinality. Save/load includes a dedicated Civic section. Continuation validation compares `1000 ticks -> save/load -> 1000 ticks` against `2000 ticks` uninterrupted, including civic state hashes and compiled road/projection results.
 
-The civic subsystem does not yet feed land value, migration, or economy back into the simulation. Those integrations should consume the separated civic outputs explicitly rather than replacing them with a single civic attractiveness variable.
+Education and Healthcare outcome modifiers are published to the economy as a
+bounded, delayed snapshot. Land value and migration are still separate
+consumers. No downstream system should replace these fields with a single
+civic-attractiveness variable.

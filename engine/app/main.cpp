@@ -9,6 +9,7 @@
 #include "engine/land_use/residential_housing.h"
 #include "engine/land_use/land_value.h"
 #include "engine/civic/civic_services.h"
+#include "engine/civic/civic_outcomes.h"
 #include "engine/land_use/zoning.h"
 #include "engine/platform/windows/win32_window.h"
 #include "engine/transport/congestion_assignment.h"
@@ -165,6 +166,30 @@ metroplex::graphics::RoadRenderMesh civic_overlay_mesh(
     return mesh;
 }
 
+metroplex::graphics::RoadRenderMesh outcome_overlay_mesh(
+    std::span<const metroplex::world::Chunk> chunks,
+    std::span<const metroplex::civic::CivicOutcomeChunkState> states,
+    bool health_view,
+    const metroplex::terrain::TerrainHeightfield* terrain) {
+    metroplex::graphics::RoadRenderMesh mesh;
+    const auto count = std::min(chunks.size(), states.size());
+    for (std::size_t index = 0; index < count; ++index) {
+        const auto value = static_cast<float>(std::clamp(health_view ? states[index].health : states[index].human_capital, 0.0, 1.0));
+        const auto color = std::array<float, 4>{0.90f - 0.70f * value, 0.20f + 0.70f * value, 0.16f + 0.18f * (1.0f - value), 0.62f};
+        const auto coord = chunks[index].coord();
+        double height = 0.0;
+        if (terrain != nullptr) height = terrain->sample_height(static_cast<double>(coord.x) + 0.5, static_cast<double>(coord.y) + 0.5).height;
+        const auto y = static_cast<float>(height + 0.14);
+        const auto x = static_cast<float>(coord.x);
+        const auto z = static_cast<float>(coord.y);
+        const auto base = static_cast<std::uint32_t>(mesh.vertices.size());
+        mesh.vertices.push_back({{x, y, z}, {color[0], color[1], color[2], color[3]}}); mesh.vertices.push_back({{x + 1.0f, y, z}, {color[0], color[1], color[2], color[3]}});
+        mesh.vertices.push_back({{x + 1.0f, y, z + 1.0f}, {color[0], color[1], color[2], color[3]}}); mesh.vertices.push_back({{x, y, z + 1.0f}, {color[0], color[1], color[2], color[3]}});
+        mesh.indices.insert(mesh.indices.end(), {base, base + 1U, base + 2U, base, base + 2U, base + 3U});
+    }
+    return mesh;
+}
+
 metroplex::transport::RoadNetworkSource make_render_fixture(std::uint64_t count, bool curves) {
     using namespace metroplex::transport;
     RoadNetworkSource source;
@@ -250,6 +275,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         visual_civic.create_facility(civic::CivicServiceType::Police, utility_world.chunks()[1].coord(), 1'000.0);
         visual_civic.create_facility(civic::CivicServiceType::Healthcare, utility_world.chunks()[2].coord(), 1'000.0);
         visual_civic.create_facility(civic::CivicServiceType::Education, utility_world.chunks()[3].coord(), 1'000.0);
+        civic::CivicOutcomeSystem visual_outcomes(utility_world, visual_civic, visual_economy);
         graphics::GeneralizedVisualProjectionConfig building_config{};
         building_config.lots.minimum_frontage = 20.0;
         building_config.lots.intersection_exclusion_radius = 0.5;
@@ -284,6 +310,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         bool civic_view = false;
         bool civic_placement_mode = false;
         civic::CivicServiceType civic_service = civic::CivicServiceType::Fire;
+        bool outcome_view = false;
+        bool outcome_health_view = false;
         const auto log_utility_service = [&] {
             (void)utility_loop.update(utility_tick, true);
             (void)power_loop.update(utility_tick, true);
@@ -391,7 +419,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         road_cache.rebuild_geometry(road_source);
         if (road_benchmark_count == 0U) run_assignment();
         double terrain_brush_radius = 2.0;
-        core::log(core::LogLevel::Info, "Road: click-click place; 1/2/3 profile; O one-way; G grade; C curve; B bridge profile; T tunnel profile; N terrain profile; F select; Delete remove. Zoning: 4 residential, 5 commercial, 6 industrial, 7 mixed, 8 civic, 9 no-development, 0 erase, Tab overlay. Land value: F1/F2/F3/F4 residential/commercial/industrial/mixed heatmap. Civic: F5/F6/F7/F8 Fire/Police/Healthcare/Education heatmap and click-place facility, Delete removes nearest civic facility. Terrain: R/L raise/lower; H flatten; J smooth; [/ ] radius. WASD pan; Q/E zoom; right-drag orbit; Z/X yaw. Hydrology debug: --hydrology-debug. Utilities: U water line, Y sewage line, M power line, V water source, I power generator, P population, K treatment, Esc road mode.");
+        core::log(core::LogLevel::Info, "Road: click-click place; 1/2/3 profile; O one-way; G grade; C curve; B bridge profile; T tunnel profile; N terrain profile; F select; Delete remove. Zoning: 4 residential, 5 commercial, 6 industrial, 7 mixed, 8 civic, 9 no-development, 0 erase, Tab overlay. Land value: F1/F2/F3/F4 residential/commercial/industrial/mixed heatmap. Civic: F5/F6/F7/F8 Fire/Police/Healthcare/Education heatmap and click-place facility, Delete removes nearest civic facility. Outcomes: F9 Human Capital, F10 Health heatmap. Terrain: R/L raise/lower; H flatten; J smooth; [/ ] radius. WASD pan; Q/E zoom; right-drag orbit; Z/X yaw. Hydrology debug: --hydrology-debug. Utilities: U water line, Y sewage line, M power line, V water source, I power generator, P population, K treatment, Esc road mode.");
 
         std::uint32_t rendered_frames = 0;
         while (window.pump_messages()) {
@@ -419,26 +447,28 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 if (window.consume_key('B')) { road_tool.set_fixed_profile(3.0, 3.0); preview_upload_required = true; }
                 if (window.consume_key('T')) { road_tool.set_fixed_profile(-3.0, -3.0); preview_upload_required = true; }
                 if (window.consume_key('N')) { road_tool.set_follow_terrain(); preview_upload_required = true; }
-                if (window.consume_key('4')) { zoning_mode = true; civic_view = false; civic_placement_mode = false; zoning_erase = false; zoning_type = land_use::ZoningDesignationType::Residential; zoning_view = true; preview_upload_required = true; }
-                if (window.consume_key('5')) { zoning_mode = true; civic_view = false; civic_placement_mode = false; zoning_erase = false; zoning_type = land_use::ZoningDesignationType::Commercial; zoning_view = true; preview_upload_required = true; }
-                if (window.consume_key('6')) { zoning_mode = true; civic_view = false; civic_placement_mode = false; zoning_erase = false; zoning_type = land_use::ZoningDesignationType::Industrial; zoning_view = true; preview_upload_required = true; }
-                if (window.consume_key('7')) { zoning_mode = true; civic_view = false; civic_placement_mode = false; zoning_erase = false; zoning_type = land_use::ZoningDesignationType::Mixed; zoning_view = true; preview_upload_required = true; }
-                if (window.consume_key('8')) { zoning_mode = true; civic_view = false; civic_placement_mode = false; zoning_erase = false; zoning_type = land_use::ZoningDesignationType::Civic; zoning_view = true; preview_upload_required = true; }
-                if (window.consume_key('9')) { zoning_mode = true; civic_view = false; civic_placement_mode = false; zoning_erase = false; zoning_type = land_use::ZoningDesignationType::NoDevelopment; zoning_view = true; preview_upload_required = true; }
-                if (window.consume_key('0')) { zoning_mode = true; civic_view = false; civic_placement_mode = false; zoning_erase = true; zoning_view = true; preview_upload_required = true; }
+                if (window.consume_key('4')) { zoning_mode = true; civic_view = false; civic_placement_mode = false; outcome_view = false; zoning_erase = false; zoning_type = land_use::ZoningDesignationType::Residential; zoning_view = true; preview_upload_required = true; }
+                if (window.consume_key('5')) { zoning_mode = true; civic_view = false; civic_placement_mode = false; outcome_view = false; zoning_erase = false; zoning_type = land_use::ZoningDesignationType::Commercial; zoning_view = true; preview_upload_required = true; }
+                if (window.consume_key('6')) { zoning_mode = true; civic_view = false; civic_placement_mode = false; outcome_view = false; zoning_erase = false; zoning_type = land_use::ZoningDesignationType::Industrial; zoning_view = true; preview_upload_required = true; }
+                if (window.consume_key('7')) { zoning_mode = true; civic_view = false; civic_placement_mode = false; outcome_view = false; zoning_erase = false; zoning_type = land_use::ZoningDesignationType::Mixed; zoning_view = true; preview_upload_required = true; }
+                if (window.consume_key('8')) { zoning_mode = true; civic_view = false; civic_placement_mode = false; outcome_view = false; zoning_erase = false; zoning_type = land_use::ZoningDesignationType::Civic; zoning_view = true; preview_upload_required = true; }
+                if (window.consume_key('9')) { zoning_mode = true; civic_view = false; civic_placement_mode = false; outcome_view = false; zoning_erase = false; zoning_type = land_use::ZoningDesignationType::NoDevelopment; zoning_view = true; preview_upload_required = true; }
+                if (window.consume_key('0')) { zoning_mode = true; civic_view = false; civic_placement_mode = false; outcome_view = false; zoning_erase = true; zoning_view = true; preview_upload_required = true; }
                 if (window.consume_key(VK_TAB)) { zoning_view = !zoning_view; preview_upload_required = true; }
-                if (window.consume_key(VK_F1)) { land_value_view = true; civic_view = false; civic_placement_mode = false; land_value_use = land_use::LandValueUse::Residential; zoning_view = false; preview_upload_required = true; }
-                if (window.consume_key(VK_F2)) { land_value_view = true; civic_view = false; civic_placement_mode = false; land_value_use = land_use::LandValueUse::Commercial; zoning_view = false; preview_upload_required = true; }
-                if (window.consume_key(VK_F3)) { land_value_view = true; civic_view = false; civic_placement_mode = false; land_value_use = land_use::LandValueUse::Industrial; zoning_view = false; preview_upload_required = true; }
-                if (window.consume_key(VK_F4)) { land_value_view = true; civic_view = false; civic_placement_mode = false; land_value_use = land_use::LandValueUse::Mixed; zoning_view = false; preview_upload_required = true; }
-                if (window.consume_key(VK_F5)) { civic_view = true; civic_placement_mode = true; civic_service = civic::CivicServiceType::Fire; zoning_view = false; land_value_view = false; preview_upload_required = true; }
-                if (window.consume_key(VK_F6)) { civic_view = true; civic_placement_mode = true; civic_service = civic::CivicServiceType::Police; zoning_view = false; land_value_view = false; preview_upload_required = true; }
-                if (window.consume_key(VK_F7)) { civic_view = true; civic_placement_mode = true; civic_service = civic::CivicServiceType::Healthcare; zoning_view = false; land_value_view = false; preview_upload_required = true; }
-                if (window.consume_key(VK_F8)) { civic_view = true; civic_placement_mode = true; civic_service = civic::CivicServiceType::Education; zoning_view = false; land_value_view = false; preview_upload_required = true; }
+                if (window.consume_key(VK_F1)) { land_value_view = true; civic_view = false; civic_placement_mode = false; outcome_view = false; land_value_use = land_use::LandValueUse::Residential; zoning_view = false; preview_upload_required = true; }
+                if (window.consume_key(VK_F2)) { land_value_view = true; civic_view = false; civic_placement_mode = false; outcome_view = false; land_value_use = land_use::LandValueUse::Commercial; zoning_view = false; preview_upload_required = true; }
+                if (window.consume_key(VK_F3)) { land_value_view = true; civic_view = false; civic_placement_mode = false; outcome_view = false; land_value_use = land_use::LandValueUse::Industrial; zoning_view = false; preview_upload_required = true; }
+                if (window.consume_key(VK_F4)) { land_value_view = true; civic_view = false; civic_placement_mode = false; outcome_view = false; land_value_use = land_use::LandValueUse::Mixed; zoning_view = false; preview_upload_required = true; }
+                if (window.consume_key(VK_F5)) { civic_view = true; civic_placement_mode = true; outcome_view = false; civic_service = civic::CivicServiceType::Fire; zoning_view = false; land_value_view = false; preview_upload_required = true; }
+                if (window.consume_key(VK_F6)) { civic_view = true; civic_placement_mode = true; outcome_view = false; civic_service = civic::CivicServiceType::Police; zoning_view = false; land_value_view = false; preview_upload_required = true; }
+                if (window.consume_key(VK_F7)) { civic_view = true; civic_placement_mode = true; outcome_view = false; civic_service = civic::CivicServiceType::Healthcare; zoning_view = false; land_value_view = false; preview_upload_required = true; }
+                if (window.consume_key(VK_F8)) { civic_view = true; civic_placement_mode = true; outcome_view = false; civic_service = civic::CivicServiceType::Education; zoning_view = false; land_value_view = false; preview_upload_required = true; }
+                if (window.consume_key(VK_F9)) { outcome_view = true; outcome_health_view = false; civic_view = false; civic_placement_mode = false; zoning_view = false; land_value_view = false; preview_upload_required = true; }
+                if (window.consume_key(VK_F10)) { outcome_view = true; outcome_health_view = true; civic_view = false; civic_placement_mode = false; zoning_view = false; land_value_view = false; preview_upload_required = true; }
                 if (window.consume_key('U')) { utility_mode = UtilityMode::Water; pending_utility_node = 0U; }
                 if (window.consume_key('Y')) { utility_mode = UtilityMode::Sewage; pending_utility_node = 0U; }
                 if (window.consume_key('M')) { utility_mode = UtilityMode::Power; pending_utility_node = 0U; }
-                if (window.consume_key(VK_ESCAPE)) { utility_mode = UtilityMode::Road; pending_utility_node = 0U; zoning_mode = false; zoning_view = false; land_value_view = false; civic_view = false; civic_placement_mode = false; preview_upload_required = true; }
+                if (window.consume_key(VK_ESCAPE)) { utility_mode = UtilityMode::Road; pending_utility_node = 0U; zoning_mode = false; zoning_view = false; land_value_view = false; civic_view = false; civic_placement_mode = false; outcome_view = false; preview_upload_required = true; }
                 if (window.consume_key('V')) {
                     const auto node = utility_node_at(cursor.x, cursor.y);
                     water_network.add_source({next_utility_record_id++, node, water::WaterSourceType::Reservoir, 250.0, 1.0});
@@ -652,6 +682,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 (void)visual_land_value.update(utility_tick);
                 (void)visual_land_use.update(utility_tick);
                 (void)visual_civic.update(utility_tick);
+                (void)visual_outcomes.update(utility_tick);
                 const auto building_hash_before = building_projection.state_hash();
                 building_projection.synchronize();
                 building_upload_required = building_upload_required || building_hash_before != building_projection.state_hash();
@@ -677,7 +708,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     building_upload_required = false;
                 }
                 if (preview_upload_required) {
-                    if (civic_view) {
+                    if (outcome_view) {
+                        renderer.set_preview_mesh(outcome_overlay_mesh(utility_world.chunks(), visual_outcomes.chunks(), outcome_health_view, &terrain_heightfield));
+                    } else if (civic_view) {
                         renderer.set_preview_mesh(civic_overlay_mesh(utility_world.chunks(), visual_civic.chunks(), civic_service, &terrain_heightfield));
                     } else if (land_value_view) {
                         renderer.set_preview_mesh(land_value_overlay_mesh(utility_world.chunks(), visual_land_value.chunks(), land_value_use, &terrain_heightfield));

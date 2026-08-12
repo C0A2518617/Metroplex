@@ -17,6 +17,7 @@
 #include "engine/land_use/land_value.h"
 #include "engine/land_use/zoning.h"
 #include "engine/civic/civic_services.h"
+#include "engine/civic/civic_outcomes.h"
 #include "engine/persistence/world_save.h"
 #include "engine/graphics/generalized_buildings.h"
 #include "engine/transport/mobility_demand.h"
@@ -3200,6 +3201,7 @@ struct SaveLoadRuntime {
     metroplex::transport::RoadNetworkSource roads;
     metroplex::transport::RoadNetwork routing;
     metroplex::civic::CivicServiceSystem civic;
+    metroplex::civic::CivicOutcomeSystem outcomes;
     std::uint64_t tick = 0;
 
     SaveLoadRuntime(const metroplex::world::WorldConfig& wc, const metroplex::economy::EconomyConfig& ec,
@@ -3210,7 +3212,7 @@ struct SaveLoadRuntime {
         : world(wc), economy(world, ec), water(), sewage(), power(), water_loop(world, water, sewage, wlc),
           power_loop(world, power, &economy, pc), migration(world.chunks().size(), mc), housing(world, hc), zoning(world, zc),
           land_use(world, housing, economy, luc), land_value(world, economy, housing), terrain(tc), routing(),
-          civic(world, economy, housing, land_use) {
+          civic(world, economy, housing, land_use), outcomes(world, civic, economy) {
         std::vector<metroplex::land_use::LandValueExternalInput> inputs(world.chunks().size());
         for (std::size_t i = 0; i < inputs.size(); ++i) {
             const auto x = static_cast<double>(world.chunks()[i].coord().x);
@@ -3272,17 +3274,18 @@ void run_save_load_tick(SaveLoadRuntime& r) {
     (void)r.land_value.update(r.tick);
     (void)r.land_use.update(r.tick);
     (void)r.civic.update(r.tick);
+    (void)r.outcomes.update(r.tick);
     ++r.tick;
 }
 
 metroplex::persistence::WorldSaveState capture_save_load_state(const SaveLoadRuntime& r) {
-    metroplex::persistence::WorldSaveState s{}; s.simulation_tick = r.tick; s.world = r.world.capture_persistent_state(); s.economy = r.economy.capture_persistent_state(); s.terrain = r.terrain.capture_persistent_state(); s.roads = r.roads.capture_persistent_state(); s.zoning = r.zoning.capture_persistent_state(); s.housing = r.housing.capture_persistent_state(); s.land_use = r.land_use.capture_persistent_state(); s.land_value = r.land_value.capture_persistent_state(); s.migration = r.migration.capture_persistent_state(); s.water = r.water.capture_persistent_state(); s.sewage = r.sewage.capture_persistent_state(); s.water_loop = r.water_loop.capture_persistent_state(); s.power = r.power.capture_persistent_state(); s.power_loop = r.power_loop.capture_persistent_state(); s.civic = r.civic.capture_persistent_state(); return s;
+    metroplex::persistence::WorldSaveState s{}; s.simulation_tick = r.tick; s.world = r.world.capture_persistent_state(); s.economy = r.economy.capture_persistent_state(); s.terrain = r.terrain.capture_persistent_state(); s.roads = r.roads.capture_persistent_state(); s.zoning = r.zoning.capture_persistent_state(); s.housing = r.housing.capture_persistent_state(); s.land_use = r.land_use.capture_persistent_state(); s.land_value = r.land_value.capture_persistent_state(); s.migration = r.migration.capture_persistent_state(); s.water = r.water.capture_persistent_state(); s.sewage = r.sewage.capture_persistent_state(); s.water_loop = r.water_loop.capture_persistent_state(); s.power = r.power.capture_persistent_state(); s.power_loop = r.power_loop.capture_persistent_state(); s.civic = r.civic.capture_persistent_state(); s.outcomes = r.outcomes.capture_persistent_state(); return s;
 }
 
 SaveLoadRuntime restore_save_load_runtime(const metroplex::persistence::WorldSaveState& s) {
     SaveLoadRuntime r(s.world.config, s.economy.config, s.water_loop.config, s.power_loop.config, s.migration.config, s.housing.config, s.zoning.config, s.land_use.config, s.terrain.config); std::string error;
     const auto restore = [&error](bool ok, const char* name) { if (!ok) throw std::runtime_error(std::string("restore ") + name + ": " + error); };
-    restore(r.world.restore_persistent_state(s.world, &error), "world"); restore(r.economy.restore_persistent_state(s.economy, &error), "economy"); restore(r.terrain.restore_persistent_state(s.terrain, &error), "terrain"); restore(r.roads.restore_persistent_state(s.roads, &error), "roads"); r.routing = metroplex::transport::RoadNetwork::compile_trusted(r.roads); r.civic.set_road_network(&r.routing); restore(r.zoning.restore_persistent_state(s.zoning, &error), "zoning"); restore(r.housing.restore_persistent_state(s.housing, &error), "housing"); restore(r.land_use.restore_persistent_state(s.land_use, &error), "land_use"); restore(r.land_value.restore_persistent_state(s.land_value, &error), "land_value"); restore(r.migration.restore_persistent_state(s.migration, &error), "migration"); restore(r.water.restore_persistent_state(s.water, &error), "water"); restore(r.sewage.restore_persistent_state(s.sewage, &error), "sewage"); restore(r.water_loop.restore_persistent_state(s.water_loop, &error), "water_loop"); restore(r.power.restore_persistent_state(s.power, &error), "power"); restore(r.power_loop.restore_persistent_state(s.power_loop, &error), "power_loop"); restore(r.civic.restore_persistent_state(s.civic, &error), "civic"); r.land_use.set_land_value_system(&r.land_value); r.tick = s.simulation_tick; return r;
+    restore(r.world.restore_persistent_state(s.world, &error), "world"); restore(r.economy.restore_persistent_state(s.economy, &error), "economy"); restore(r.terrain.restore_persistent_state(s.terrain, &error), "terrain"); restore(r.roads.restore_persistent_state(s.roads, &error), "roads"); r.routing = metroplex::transport::RoadNetwork::compile_trusted(r.roads); r.civic.set_road_network(&r.routing); restore(r.zoning.restore_persistent_state(s.zoning, &error), "zoning"); restore(r.housing.restore_persistent_state(s.housing, &error), "housing"); restore(r.land_use.restore_persistent_state(s.land_use, &error), "land_use"); restore(r.land_value.restore_persistent_state(s.land_value, &error), "land_value"); restore(r.migration.restore_persistent_state(s.migration, &error), "migration"); restore(r.water.restore_persistent_state(s.water, &error), "water"); restore(r.sewage.restore_persistent_state(s.sewage, &error), "sewage"); restore(r.water_loop.restore_persistent_state(s.water_loop, &error), "water_loop"); restore(r.power.restore_persistent_state(s.power, &error), "power"); restore(r.power_loop.restore_persistent_state(s.power_loop, &error), "power_loop"); restore(r.civic.restore_persistent_state(s.civic, &error), "civic"); restore(r.outcomes.restore_persistent_state(s.outcomes, &error), "outcomes"); r.land_use.set_land_value_system(&r.land_value); r.tick = s.simulation_tick; return r;
 }
 
 struct SaveLoadBenchmarkResult {
@@ -4014,11 +4017,145 @@ void print_civic_result(const CivicBenchmarkResult& result, bool json) {
     }
 }
 
+struct OutcomesBenchmarkResult {
+    std::uint64_t population = 0;
+    std::uint32_t chunks = 0;
+    std::uint32_t ticks = 0;
+    std::uint32_t period = 0;
+    std::uint32_t civic_updates = 0;
+    std::uint32_t outcome_updates = 0;
+    double education_service_mean = 1.0;
+    double healthcare_service_mean = 1.0;
+    double human_capital_min = 1.0;
+    double human_capital_mean = 1.0;
+    double human_capital_max = 1.0;
+    double health_min = 1.0;
+    double health_mean = 1.0;
+    double health_max = 1.0;
+    double human_capital_modifier = 1.0;
+    double health_modifier = 1.0;
+    double education_service_before = 1.0;
+    double education_service_during = 1.0;
+    double healthcare_service_before = 1.0;
+    double healthcare_service_during = 1.0;
+    double minimum_human_capital = 1.0;
+    double minimum_health = 1.0;
+    double outcome_update_ms = 0.0;
+    double feedback_ms = 0.0;
+    double aggregation_ms = 0.0;
+    double closed_loop_ms_per_tick = 0.0;
+    std::size_t memory_bytes = 0;
+    std::uint64_t state_hash = 0;
+    bool stable = true;
+};
+
+OutcomesBenchmarkResult run_outcomes_benchmark(
+    std::uint64_t population, std::uint32_t chunk_count, std::uint32_t ticks, std::uint64_t seed,
+    std::uint32_t period, std::uint32_t facility_count, bool education_shock, bool healthcare_shock,
+    std::uint32_t shock_start, std::uint32_t shock_end, bool disable_feedback) {
+    using namespace metroplex;
+    if (population == 0 || chunk_count == 0 || ticks == 0 || facility_count == 0) throw std::invalid_argument("outcomes requires positive population, chunks, ticks, and facilities");
+    const auto width = std::max<std::uint32_t>(1U, static_cast<std::uint32_t>(std::ceil(std::sqrt(static_cast<double>(chunk_count)))));
+    const auto height = std::max<std::uint32_t>(1U, (chunk_count + width - 1U) / width);
+    world::ChunkWorld world({population, chunk_count, seed});
+    economy::AggregateEconomy economy(world);
+    land_use::ResidentialHousingConfig housing_config{}; housing_config.update_period = std::max<std::uint32_t>(1U, period);
+    land_use::ResidentialHousingSystem housing(world, housing_config);
+    land_use::GeneralizedLandUseConfig land_use_config{}; land_use_config.update_period = std::max<std::uint32_t>(1U, period);
+    land_use::GeneralizedLandUseSystem land_use(world, housing, economy, land_use_config);
+    civic::CivicServiceConfig civic_config{}; civic_config.update_period = 8;
+    civic::CivicServiceSystem civic_system(world, economy, housing, land_use, civic_config);
+    auto road = transport::RoadNetwork::make_grid(width, height, seed ^ 0x07C0DEULL, transport::SyntheticNetworkProfile::HighCapacity, 1.0);
+    civic_system.set_road_network(&road);
+    const auto facility_capacity = static_cast<double>(population) / static_cast<double>(facility_count);
+    for (std::uint32_t index = 0; index < facility_count; ++index) {
+        const auto chunk = world.chunks()[static_cast<std::size_t>((static_cast<std::uint64_t>(index) * 2654435761ULL) % chunk_count)].coord();
+        civic_system.create_facility(static_cast<civic::CivicServiceType>(index % civic::CivicServiceTypeCount), chunk, facility_capacity);
+    }
+    civic::CivicOutcomeConfig outcome_config{}; outcome_config.update_period = std::max<std::uint32_t>(1U, period); outcome_config.economy_feedback_enabled = !disable_feedback;
+    civic::CivicOutcomeSystem outcomes(world, civic_system, economy, outcome_config);
+    std::vector<std::pair<civic::CivicFacilityId, double>> original_capacities;
+    for (const auto& facility : civic_system.facilities()) original_capacities.emplace_back(facility.id, facility.capacity);
+    const auto shock_active = education_shock || healthcare_shock;
+    const auto effective_shock_end = shock_end == 0U ? ticks : std::min(shock_end, ticks);
+    OutcomesBenchmarkResult result{}; result.population = population; result.chunks = chunk_count; result.ticks = ticks; result.period = period;
+    result.minimum_human_capital = 1.0; result.minimum_health = 1.0;
+    for (std::uint32_t tick = 0; tick < ticks; ++tick) {
+        const auto loop_start = std::chrono::steady_clock::now();
+        const auto economy_metrics = economy.tick(tick, economy::EconomyMode::Lod);
+        result.feedback_ms += economy_metrics.total_ms;
+        (void)housing.update(tick, economy);
+        (void)land_use.update(tick);
+        if (shock_active && tick == shock_start) {
+            for (const auto& facility : civic_system.facilities()) {
+                const auto education = facility.service == civic::CivicServiceType::Education;
+                const auto healthcare = facility.service == civic::CivicServiceType::Healthcare;
+                if ((education_shock && education) || (healthcare_shock && healthcare)) civic_system.set_capacity(facility.id, 0.0);
+            }
+        }
+        if (shock_active && tick == effective_shock_end) {
+            for (const auto& original : original_capacities) civic_system.set_capacity(original.first, original.second);
+        }
+        const auto civic_metrics = civic_system.update(tick);
+        if (civic_metrics.updated) ++result.civic_updates;
+        const auto outcome_metrics = outcomes.update(tick);
+        if (outcome_metrics.updated) {
+            ++result.outcome_updates;
+            result.outcome_update_ms += outcome_metrics.update_ms;
+            result.aggregation_ms += outcome_metrics.aggregation_ms;
+        }
+        const auto& summary = outcomes.summary();
+        if (tick == 0U) {
+            result.education_service_before = summary.education_service_mean;
+            result.healthcare_service_before = summary.healthcare_service_mean;
+        }
+        if (shock_active && tick >= shock_start && tick < effective_shock_end) {
+            result.education_service_during = std::min(result.education_service_during, summary.education_service_mean);
+            result.healthcare_service_during = std::min(result.healthcare_service_during, summary.healthcare_service_mean);
+        }
+        result.minimum_human_capital = std::min(result.minimum_human_capital, summary.human_capital_min);
+        result.minimum_health = std::min(result.minimum_health, summary.health_min);
+        result.stable = result.stable && economy_metrics.stable && civic_metrics.stable && outcome_metrics.stable && economy.validate_invariants() &&
+            civic_system.validate_invariants() && outcomes.validate_invariants() && world.validate_invariants();
+        result.closed_loop_ms_per_tick += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - loop_start).count();
+    }
+    const auto& summary = outcomes.summary();
+    result.education_service_mean = summary.education_service_mean; result.healthcare_service_mean = summary.healthcare_service_mean;
+    result.human_capital_min = summary.human_capital_min; result.human_capital_mean = summary.human_capital_mean; result.human_capital_max = summary.human_capital_max;
+    result.health_min = summary.health_min; result.health_mean = summary.health_mean; result.health_max = summary.health_max;
+    result.human_capital_modifier = summary.human_capital_modifier[static_cast<std::size_t>(economy::Sector::Services)]; result.health_modifier = summary.health_modifier;
+    result.feedback_ms /= static_cast<double>(ticks); result.outcome_update_ms /= std::max<std::uint32_t>(1U, result.outcome_updates);
+    result.aggregation_ms /= std::max<std::uint32_t>(1U, result.outcome_updates); result.closed_loop_ms_per_tick /= static_cast<double>(ticks);
+    result.memory_bytes = outcomes.state_bytes() + economy.state_bytes() + civic_system.state_bytes();
+    result.state_hash = outcomes.state_hash() ^ economy.state_hash() ^ civic_system.state_hash();
+    return result;
+}
+
+void print_outcomes_result(const OutcomesBenchmarkResult& result, bool json) {
+    if (json) {
+        std::cout << std::format(
+            "{{\"workload\":\"outcomes\",\"population\":{},\"chunks\":{},\"ticks\":{},\"period\":{},\"civic_updates\":{},\"outcome_updates\":{},\"education_service_mean\":{:.6f},\"human_capital_min\":{:.6f},\"human_capital_mean\":{:.6f},\"human_capital_max\":{:.6f},\"human_capital_modifier_services\":{:.6f},\"healthcare_service_mean\":{:.6f},\"health_min\":{:.6f},\"health_mean\":{:.6f},\"health_max\":{:.6f},\"health_modifier\":{:.6f},\"education_service_before\":{:.6f},\"education_service_during\":{:.6f},\"healthcare_service_before\":{:.6f},\"healthcare_service_during\":{:.6f},\"minimum_human_capital\":{:.6f},\"minimum_health\":{:.6f},\"outcome_update_ms\":{:.6f},\"aggregation_ms\":{:.6f},\"economy_feedback_ms\":{:.6f},\"closed_loop_per_tick_ms\":{:.6f},\"memory_bytes\":{},\"stable\":{},\"state_hash\":\"{:016x}\"}}\n",
+            result.population, result.chunks, result.ticks, result.period, result.civic_updates, result.outcome_updates,
+            result.education_service_mean, result.human_capital_min, result.human_capital_mean, result.human_capital_max, result.human_capital_modifier,
+            result.healthcare_service_mean, result.health_min, result.health_mean, result.health_max, result.health_modifier,
+            result.education_service_before, result.education_service_during, result.healthcare_service_before, result.healthcare_service_during,
+            result.minimum_human_capital, result.minimum_health, result.outcome_update_ms, result.aggregation_ms, result.feedback_ms,
+            result.closed_loop_ms_per_tick, result.memory_bytes, result.stable, result.state_hash);
+    } else {
+        std::cout << "workload: outcomes\npopulation/chunks/ticks/period: " << result.population << '/' << result.chunks << '/' << result.ticks << '/' << result.period
+            << "\nEducation service / HC min-mean-max: " << result.education_service_mean << " / " << result.human_capital_min << '/' << result.human_capital_mean << '/' << result.human_capital_max
+            << "\nHealthcare service / Health min-mean-max: " << result.healthcare_service_mean << " / " << result.health_min << '/' << result.health_mean << '/' << result.health_max
+            << "\nHC Services modifier / Health modifier: " << result.human_capital_modifier << '/' << result.health_modifier
+            << "\noutcome update / aggregation / economy feedback / closed loop ms: " << result.outcome_update_ms << '/' << result.aggregation_ms << '/' << result.feedback_ms << '/' << result.closed_loop_ms_per_tick
+            << "\nmemory bytes: " << result.memory_bytes << " stable: " << result.stable << " state hash: " << std::format("{:016x}\n", result.state_hash);
+    }
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
     if (argc < 3) {
-        std::cout << "Usage: metroplex_benchmark <population|buildings|roads|chunks|economy|land_use|land_value|zoning|civic|mobility|road_network|road_edit|road_mesh|terrain|terrain_edit|structures|hydrology|water|sewage|power|combined_utility|integrated_utility|infrastructure_feedback|housing|network_assignment|congestion_assignment|chunk_lookup|population_fidelity> <count> [--json] [--threads N]\n"
+        std::cout << "Usage: metroplex_benchmark <population|buildings|roads|chunks|economy|land_use|land_value|zoning|civic|outcomes|mobility|road_network|road_edit|road_mesh|terrain|terrain_edit|structures|hydrology|water|sewage|power|combined_utility|integrated_utility|infrastructure_feedback|housing|network_assignment|congestion_assignment|chunk_lookup|population_fidelity> <count> [--json] [--threads N]\n"
                      "       metroplex_benchmark chunks 1024 --population 10000000 [--ticks N] [--hot N] [--warm N]\n"
                      "       metroplex_benchmark economy 10000000 --chunks 4096 --ticks 10000 --warm-period 4 --cold-period 16 [--warm-substeps N --cold-substeps N] [--supply-shock|--demand-shock]\n"
                      "       metroplex_benchmark mobility 10000000 --chunks 4096 --ticks 1000 --refresh-period 8 --top-k 8 [--local-assignment-ratio 0.70] [--employment-shock|--population-shock|--trade-shock]\n"
@@ -4042,6 +4179,7 @@ int main(int argc, char** argv) {
                      "       metroplex_benchmark land_value 10000000 --chunks 4096 --ticks 10000 [--demand-shock|--supply-shock] [--json]\n"
                      "       metroplex_benchmark zoning 10000000 --chunks 4096 --ticks 10000 --designations 1024 [--demand-shock|--supply-shock] [--json]\n"
                      "       metroplex_benchmark civic 10000000 --chunks 4096 --facilities 100 --ticks 1000 --refresh-period 8 [--network-change-tick N] [--capacity-change-tick N] [--capacity-multiplier N] [--json]\n"
+                     "       metroplex_benchmark outcomes 10000000 --chunks 4096 --facilities 100 --ticks 1000 --period 8 [--education-shock|--healthcare-shock|--combined-outcome-shock] [--shock-start N --shock-end N] [--disable-outcome-feedback] [--json]\n"
                      "       metroplex_benchmark save_load 100000 --population 100000 --chunks 64 --ticks 1000 [--json]\n"
                      "       metroplex_benchmark integrated_utility 10000000 --chunks 4096 --ticks 128 --utility-period 8 [--json]\n"
                      "         [--road-mode-share N --vehicle-occupancy N --freight-road-factor N --transport-interval-ticks N]\n"
@@ -4105,6 +4243,10 @@ int main(int argc, char** argv) {
         bool employment_shock = false;
         bool population_shock = false;
         bool trade_shock = false;
+        bool education_shock = false;
+        bool healthcare_shock = false;
+        bool combined_outcome_shock = false;
+        bool disable_outcome_feedback = false;
         std::uint32_t shock_chunk = 0;
         std::uint32_t shock_start = 0;
         std::uint32_t shock_end = 0;
@@ -4130,6 +4272,7 @@ int main(int argc, char** argv) {
             else if (std::string(argv[i]) == "--warm-substeps" && i + 1 < argc) warm_substeps = std::stoul(argv[++i]);
             else if (std::string(argv[i]) == "--cold-substeps" && i + 1 < argc) cold_substeps = std::stoul(argv[++i]);
             else if (std::string(argv[i]) == "--refresh-period" && i + 1 < argc) refresh_period = std::stoul(argv[++i]);
+            else if (std::string(argv[i]) == "--period" && i + 1 < argc) refresh_period = std::stoul(argv[++i]);
             else if (std::string(argv[i]) == "--utility-period" && i + 1 < argc) utility_solve_period = std::stoul(argv[++i]);
             else if (std::string(argv[i]) == "--grid" && i + 1 < argc) network_grid = std::stoul(argv[++i]);
             else if (std::string(argv[i]) == "--fixture" && i + 1 < argc) road_fixture = argv[++i];
@@ -4175,6 +4318,10 @@ int main(int argc, char** argv) {
             else if (std::string(argv[i]) == "--employment-shock") { employment_shock = true; shock_multiplier = 0.35; }
             else if (std::string(argv[i]) == "--population-shock") { population_shock = true; shock_multiplier = 1.80; }
             else if (std::string(argv[i]) == "--trade-shock") { trade_shock = true; shock_multiplier = 0.35; }
+            else if (std::string(argv[i]) == "--education-shock") education_shock = true;
+            else if (std::string(argv[i]) == "--healthcare-shock") healthcare_shock = true;
+            else if (std::string(argv[i]) == "--combined-outcome-shock") { education_shock = true; healthcare_shock = true; combined_outcome_shock = true; }
+            else if (std::string(argv[i]) == "--disable-outcome-feedback") disable_outcome_feedback = true;
             else if (std::string(argv[i]) == "--shock-chunk" && i + 1 < argc) shock_chunk = std::stoul(argv[++i]);
             else if (std::string(argv[i]) == "--shock-start" && i + 1 < argc) shock_start = std::stoul(argv[++i]);
             else if (std::string(argv[i]) == "--shock-end" && i + 1 < argc) shock_end = std::stoul(argv[++i]);
@@ -4185,7 +4332,7 @@ int main(int argc, char** argv) {
             else throw std::runtime_error(std::string("unknown option: ") + argv[i]);
         }
         const std::string workload = argv[1];
-        if (workload != "population" && workload != "buildings" && workload != "roads" && workload != "chunks" && workload != "economy" && workload != "land_use" && workload != "land_value" && workload != "zoning" && workload != "civic" && workload != "save_load" && workload != "mobility" && workload != "road_network" && workload != "road_edit" && workload != "road_mesh" && workload != "terrain" && workload != "terrain_edit" && workload != "structures" && workload != "hydrology" && workload != "water" && workload != "sewage" && workload != "power" && workload != "combined_utility" && workload != "integrated_utility" && workload != "infrastructure_feedback" && workload != "housing" && workload != "network_assignment" && workload != "congestion_assignment" && workload != "chunk_lookup" && workload != "population_fidelity") throw std::runtime_error("unknown workload");
+        if (workload != "population" && workload != "buildings" && workload != "roads" && workload != "chunks" && workload != "economy" && workload != "land_use" && workload != "land_value" && workload != "zoning" && workload != "civic" && workload != "outcomes" && workload != "save_load" && workload != "mobility" && workload != "road_network" && workload != "road_edit" && workload != "road_mesh" && workload != "terrain" && workload != "terrain_edit" && workload != "structures" && workload != "hydrology" && workload != "water" && workload != "sewage" && workload != "power" && workload != "combined_utility" && workload != "integrated_utility" && workload != "infrastructure_feedback" && workload != "housing" && workload != "network_assignment" && workload != "congestion_assignment" && workload != "chunk_lookup" && workload != "population_fidelity") throw std::runtime_error("unknown workload");
         if (workload == "chunk_lookup") {
             if (count > std::numeric_limits<std::uint32_t>::max()) throw std::runtime_error("chunk count exceeds uint32 range");
             run_chunk_lookup_benchmark(static_cast<std::uint32_t>(count), json);
@@ -4226,6 +4373,10 @@ int main(int argc, char** argv) {
             const auto civic_population = population_override ? population : count;
             print_civic_result(run_civic_benchmark(civic_population, fidelity_chunks, ticks, seed, civic_facilities, refresh_period,
                 network_change_tick, capacity_change_tick, capacity_multiplier), json);
+        } else if (workload == "outcomes") {
+            const auto outcomes_population = population_override ? population : count;
+            print_outcomes_result(run_outcomes_benchmark(outcomes_population, fidelity_chunks, ticks, seed, refresh_period, civic_facilities,
+                education_shock || combined_outcome_shock, healthcare_shock || combined_outcome_shock, shock_start, shock_end, disable_outcome_feedback), json);
         } else if (workload == "save_load") {
             const auto save_population = population_override ? population : count;
             print_save_load_result(run_save_load_benchmark(save_population, fidelity_chunks, ticks, seed), json);
