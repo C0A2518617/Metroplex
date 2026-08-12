@@ -18,7 +18,175 @@ std::uint64_t bits(double value) noexcept { return std::bit_cast<std::uint64_t>(
 
 bool finite(double value) noexcept { return std::isfinite(value); }
 
+void add_control(PlayerUiLayout& layout, UiControlId id, UiRect bounds,
+    std::string_view short_label, std::string_view label, bool selected) {
+    layout.controls.push_back({id, bounds, short_label, label, selected, true});
+}
+
 } // namespace
+
+bool UiRect::contains(float point_x, float point_y) const noexcept {
+    return point_x >= x && point_y >= y && point_x < x + width && point_y < y + height;
+}
+
+bool UiRect::inside(float outer_width, float outer_height) const noexcept {
+    return x >= 0.0F && y >= 0.0F && width >= 0.0F && height >= 0.0F &&
+        x + width <= outer_width && y + height <= outer_height;
+}
+
+PlayerUiLayout build_player_ui_layout(std::uint32_t width, std::uint32_t height, const PlayerUiState& state) {
+    PlayerUiLayout layout{};
+    if (width == 0U || height == 0U) return layout;
+    layout.scale = std::clamp(std::min(static_cast<float>(width) / 1280.0F,
+        static_cast<float>(height) / 720.0F), 0.72F, 2.0F);
+    const float s = layout.scale;
+    const float margin = 12.0F * s;
+    const float button = 46.0F * s;
+    const float gap = 8.0F * s;
+    const float bottom_height = 102.0F * s;
+    layout.left_rail = {margin, 64.0F * s, 64.0F * s, 6.0F * button + 7.0F * gap};
+    layout.bottom_hud = {margin, static_cast<float>(height) - bottom_height - margin,
+        static_cast<float>(width) - margin * 2.0F, bottom_height};
+    const float panel_width = std::min(430.0F * s, static_cast<float>(width) - 112.0F * s);
+    const float panel_height = 176.0F * s;
+    layout.context_panel = {static_cast<float>(width) - panel_width - margin,
+        layout.bottom_hud.y - panel_height - gap, panel_width, panel_height};
+    layout.notification_panel = {static_cast<float>(width) - 330.0F * s - margin, margin,
+        330.0F * s, 96.0F * s};
+
+    float y = layout.left_rail.y + gap;
+    auto rail = [&](UiControlId id, std::string_view short_label, std::string_view label, bool selected) {
+        add_control(layout, id, {layout.left_rail.x + gap, y, button, button}, short_label, label, selected);
+        y += button + gap;
+    };
+    rail(UiControlId::Roads, "R", "ROADS", state.category == BuildCategory::Roads);
+    rail(UiControlId::Zoning, "Z", "ZONING", state.category == BuildCategory::Zoning);
+    rail(UiControlId::Utilities, "U", "UTILITIES", state.category == BuildCategory::Utilities);
+    rail(UiControlId::Civic, "C", "CIVIC", state.category == BuildCategory::Civic);
+    rail(UiControlId::Demolition, "X", "DEMOLITION", state.category == BuildCategory::Demolition);
+    rail(UiControlId::Data, "D", "DATA VIEWS", state.category == BuildCategory::Data);
+
+    add_control(layout, UiControlId::Pause,
+        {layout.bottom_hud.x + 14.0F * s, layout.bottom_hud.y + 14.0F * s, 50.0F * s, 50.0F * s},
+        state.speed == SimulationSpeed::Paused ? ">" : "II", state.speed == SimulationSpeed::Paused ? "RESUME" : "PAUSE",
+        state.speed == SimulationSpeed::Paused);
+    const float speed_y = layout.bottom_hud.y + 66.0F * s;
+    const float speed_x = layout.bottom_hud.x + 80.0F * s;
+    add_control(layout, UiControlId::SpeedOne, {speed_x, speed_y, 36.0F * s, 24.0F * s}, "1", "1X SPEED", state.speed == SimulationSpeed::One);
+    add_control(layout, UiControlId::SpeedTwo, {speed_x + 42.0F * s, speed_y, 36.0F * s, 24.0F * s}, "2", "2X SPEED", state.speed == SimulationSpeed::Two);
+    add_control(layout, UiControlId::SpeedFour, {speed_x + 84.0F * s, speed_y, 36.0F * s, 24.0F * s}, "4", "4X SPEED", state.speed == SimulationSpeed::Four);
+
+    const float item_x = layout.context_panel.x + 16.0F * s;
+    float item_y = layout.context_panel.y + 42.0F * s;
+    const float item_width = (layout.context_panel.width - 42.0F * s) * 0.5F;
+    const float item_height = 27.0F * s;
+    std::size_t column = 0U;
+    auto panel = [&](UiControlId id, std::string_view short_label, std::string_view label, bool selected) {
+        const float x = item_x + static_cast<float>(column % 2U) * (item_width + 10.0F * s);
+        const float row_y = item_y + static_cast<float>(column / 2U) * (item_height + 8.0F * s);
+        add_control(layout, id, {x, row_y, item_width, item_height}, short_label, label, selected);
+        ++column;
+    };
+    switch (state.category) {
+    case BuildCategory::Roads:
+        panel(UiControlId::RoadLocal, "L", "LOCAL STREET", state.active_option == UiControlId::RoadLocal);
+        panel(UiControlId::RoadCollector, "C", "COLLECTOR", state.active_option == UiControlId::RoadCollector);
+        panel(UiControlId::RoadArterial, "A", "ARTERIAL", state.active_option == UiControlId::RoadArterial);
+        panel(UiControlId::RoadHighway, "H", "HIGHWAY", state.active_option == UiControlId::RoadHighway);
+        break;
+    case BuildCategory::Zoning:
+        panel(UiControlId::ZoneResidential, "R", "RESIDENTIAL", state.active_option == UiControlId::ZoneResidential);
+        panel(UiControlId::ZoneCommercial, "C", "COMMERCIAL", state.active_option == UiControlId::ZoneCommercial);
+        panel(UiControlId::ZoneIndustrial, "I", "INDUSTRIAL", state.active_option == UiControlId::ZoneIndustrial);
+        panel(UiControlId::ZoneMixed, "M", "MIXED USE", state.active_option == UiControlId::ZoneMixed);
+        panel(UiControlId::ZoneClear, "X", "CLEAR ZONE", state.active_option == UiControlId::ZoneClear);
+        break;
+    case BuildCategory::Utilities:
+        panel(UiControlId::UtilityWater, "W", "WATER", state.active_option == UiControlId::UtilityWater);
+        panel(UiControlId::UtilitySewage, "S", "SEWAGE", state.active_option == UiControlId::UtilitySewage);
+        panel(UiControlId::UtilityPower, "P", "POWER", state.active_option == UiControlId::UtilityPower);
+        break;
+    case BuildCategory::Civic:
+        panel(UiControlId::CivicFire, "F", "FIRE", state.active_option == UiControlId::CivicFire);
+        panel(UiControlId::CivicPolice, "P", "POLICE", state.active_option == UiControlId::CivicPolice);
+        panel(UiControlId::CivicHealthcare, "H", "HEALTHCARE", state.active_option == UiControlId::CivicHealthcare);
+        panel(UiControlId::CivicEducation, "E", "EDUCATION", state.active_option == UiControlId::CivicEducation);
+        break;
+    case BuildCategory::Demolition:
+        break;
+    case BuildCategory::Data:
+        panel(UiControlId::DataDevelopment, "D", "DEVELOPMENT", state.overlay == OverlayKind::LandDevelopment);
+        panel(UiControlId::DataLandValue, "L", "LAND VALUE", false);
+        panel(UiControlId::DataTransportation, "T", "TRANSPORT", state.overlay == OverlayKind::Transportation);
+        panel(UiControlId::DataFreight, "F", "FREIGHT", state.overlay == OverlayKind::Freight);
+        panel(UiControlId::DataUtilities, "U", "UTILITIES", state.overlay == OverlayKind::Utilities);
+        panel(UiControlId::DataCivic, "C", "CIVIC", state.overlay == OverlayKind::Civic);
+        panel(UiControlId::DataEconomy, "E", "ECONOMY", state.overlay == OverlayKind::Economy);
+        break;
+    }
+    return layout;
+}
+
+bool PlayerUiLayout::valid(std::uint32_t width, std::uint32_t height) const noexcept {
+    if (width == 0U || height == 0U || controls.empty()) return false;
+    if (!left_rail.inside(static_cast<float>(width), static_cast<float>(height)) ||
+        !bottom_hud.inside(static_cast<float>(width), static_cast<float>(height)) ||
+        !context_panel.inside(static_cast<float>(width), static_cast<float>(height)) ||
+        !notification_panel.inside(static_cast<float>(width), static_cast<float>(height))) return false;
+    return std::all_of(controls.begin(), controls.end(), [width, height](const auto& control) {
+        return control.bounds.inside(static_cast<float>(width), static_cast<float>(height));
+    });
+}
+
+std::optional<UiControlId> hit_test_player_ui(const PlayerUiLayout& layout, float x, float y) noexcept {
+    for (auto it = layout.controls.rbegin(); it != layout.controls.rend(); ++it) {
+        if (it->enabled && it->bounds.contains(x, y)) return it->id;
+    }
+    if (layout.left_rail.contains(x, y) || layout.bottom_hud.contains(x, y) || layout.context_panel.contains(x, y)) {
+        return UiControlId::CaptureOnly;
+    }
+    return {};
+}
+
+std::string_view ui_control_name(UiControlId control) noexcept {
+    switch (control) {
+    case UiControlId::CaptureOnly: return "CaptureOnly";
+    case UiControlId::Pause: return "Pause";
+    case UiControlId::Roads: return "Roads";
+    case UiControlId::Zoning: return "Zoning";
+    case UiControlId::Utilities: return "Utilities";
+    case UiControlId::Civic: return "Civic";
+    case UiControlId::Demolition: return "Demolition";
+    case UiControlId::Data: return "DataViews";
+    case UiControlId::SpeedOne: return "SpeedOne";
+    case UiControlId::SpeedTwo: return "SpeedTwo";
+    case UiControlId::SpeedFour: return "SpeedFour";
+    case UiControlId::RoadLocal: return "LocalStreet";
+    case UiControlId::RoadCollector: return "Collector";
+    case UiControlId::RoadArterial: return "Arterial";
+    case UiControlId::RoadHighway: return "Highway";
+    case UiControlId::ZoneResidential: return "Residential";
+    case UiControlId::ZoneCommercial: return "Commercial";
+    case UiControlId::ZoneIndustrial: return "Industrial";
+    case UiControlId::ZoneMixed: return "MixedUse";
+    case UiControlId::ZoneClear: return "ClearZone";
+    case UiControlId::UtilityWater: return "Water";
+    case UiControlId::UtilitySewage: return "Sewage";
+    case UiControlId::UtilityPower: return "Power";
+    case UiControlId::CivicFire: return "Fire";
+    case UiControlId::CivicPolice: return "Police";
+    case UiControlId::CivicHealthcare: return "Healthcare";
+    case UiControlId::CivicEducation: return "Education";
+    case UiControlId::DataDevelopment: return "Development";
+    case UiControlId::DataLandValue: return "LandValue";
+    case UiControlId::DataTransportation: return "Transportation";
+    case UiControlId::DataFreight: return "Freight";
+    case UiControlId::DataUtilities: return "UtilityData";
+    case UiControlId::DataCivic: return "CivicData";
+    case UiControlId::DataEconomy: return "Economy";
+    }
+    return "Unknown";
+}
 
 std::vector<PlayerCommand> PlayerCommandQueue::drain() {
     std::vector<PlayerCommand> drained;

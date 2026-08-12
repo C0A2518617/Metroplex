@@ -14,6 +14,10 @@ constexpr wchar_t window_class_name[] = L"MetroplexWindowClass";
 Win32Window::~Win32Window() { destroy(); }
 
 bool Win32Window::create(const wchar_t* title, std::uint32_t width, std::uint32_t height, ResizeCallback on_resize) {
+    if (!SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) &&
+        GetLastError() != ERROR_ACCESS_DENIED) {
+        core::log(core::LogLevel::Warning, "Per-monitor DPI awareness could not be enabled");
+    }
     const HINSTANCE instance = GetModuleHandleW(nullptr);
     WNDCLASSEXW window_class{};
     window_class.cbSize = sizeof(window_class);
@@ -28,7 +32,10 @@ bool Win32Window::create(const wchar_t* title, std::uint32_t width, std::uint32_
     }
 
     RECT rectangle{0, 0, static_cast<LONG>(width), static_cast<LONG>(height)};
-    AdjustWindowRect(&rectangle, WS_OVERLAPPEDWINDOW, FALSE);
+    const UINT dpi = GetDpiForSystem();
+    if (!AdjustWindowRectExForDpi(&rectangle, WS_OVERLAPPEDWINDOW, FALSE, 0, dpi)) {
+        AdjustWindowRect(&rectangle, WS_OVERLAPPEDWINDOW, FALSE);
+    }
     width_ = width;
     height_ = height;
     on_resize_ = std::move(on_resize);
@@ -99,8 +106,14 @@ LRESULT Win32Window::handle_message(UINT message, WPARAM wparam, LPARAM lparam) 
         return 0;
     case WM_KEYDOWN:
         if ((lparam & (1LL << 30)) == 0 && wparam < pressed_keys_.size()) pressed_keys_[wparam] = true;
-        if (wparam == VK_ESCAPE) PostMessageW(hwnd_, WM_CLOSE, 0, 0);
         return 0;
+    case WM_DPICHANGED: {
+        const auto* suggested = reinterpret_cast<const RECT*>(lparam);
+        SetWindowPos(hwnd_, nullptr, suggested->left, suggested->top,
+            suggested->right - suggested->left, suggested->bottom - suggested->top,
+            SWP_NOACTIVATE | SWP_NOZORDER);
+        return 0;
+    }
     case WM_MOUSEMOVE:
         if (right_dragging_) {
             drag_delta_x_ += GET_X_LPARAM(lparam) - mouse_x_;

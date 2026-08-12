@@ -4,6 +4,7 @@
 #include "engine/graphics/road_render.h"
 #include "engine/graphics/residential_buildings.h"
 #include "engine/graphics/terrain_render.h"
+#include "engine/ui/player_ui_render.h"
 
 #include <Windows.h>
 #include <d3d12.h>
@@ -53,6 +54,7 @@ public:
         std::span<const BuildingVisualPage> pages,
         const BuildingAssetCatalog& assets);
     void set_preview_mesh(const RoadRenderMesh& mesh);
+    void set_player_ui_mesh(const ui::PlayerUiMesh& mesh);
     void set_camera(const RoadCamera& camera) noexcept { camera_ = camera; }
     void resize(std::uint32_t width, std::uint32_t height);
     [[nodiscard]] std::unique_ptr<rhi::Buffer> create_buffer(const rhi::BufferDesc& description, std::span<const std::byte> initial_data = {}) override;
@@ -71,6 +73,8 @@ public:
         std::size_t allocated_buffer_bytes = 0;
         std::size_t used_buffer_bytes = 0;
         std::size_t last_upload_bytes = 0;
+        std::size_t ui_draw_calls = 0;
+        std::size_t ui_vertices = 0;
     };
     [[nodiscard]] const FrameMetrics& frame_metrics() const noexcept { return frame_metrics_; }
 
@@ -81,6 +85,7 @@ private:
     void create_render_targets();
     void create_graphics_pipeline();
     void create_building_pipeline();
+    void create_ui_pipeline();
     void create_building_mesh();
     void create_depth_buffer();
     void release_render_targets() noexcept;
@@ -98,6 +103,7 @@ private:
     Microsoft::WRL::ComPtr<ID3D12RootSignature> root_signature_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> building_pipeline_state_;
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> ui_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> dsv_heap_;
     Microsoft::WRL::ComPtr<ID3D12Resource> depth_buffer_;
     std::uint32_t dsv_descriptor_size_ = 0;
@@ -143,6 +149,11 @@ private:
     std::uint64_t preview_buffer_revisions_[frame_count]{};
     RoadRenderMesh pending_preview_;
     std::uint64_t preview_revision_ = 1;
+    std::unique_ptr<Dx12Buffer> ui_vertex_buffers_[frame_count];
+    std::unique_ptr<Dx12Buffer> ui_index_buffers_[frame_count];
+    std::uint64_t ui_buffer_revisions_[frame_count]{};
+    ui::PlayerUiMesh pending_ui_;
+    std::uint64_t ui_revision_ = 1;
     Microsoft::WRL::ComPtr<ID3D12QueryHeap> timestamp_query_heap_;
     Microsoft::WRL::ComPtr<ID3D12Resource> timestamp_readback_;
     Microsoft::WRL::ComPtr<ID3D12Resource> render_targets_[frame_count];

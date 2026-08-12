@@ -16,13 +16,13 @@ Preview geometry remains approximate and cheap. The authoritative road editor st
 
 ## Roads
 
-Roads are selected from Local Street, Collector, Arterial, and Highway profiles. A two-click placement queues `BuildRoadCommand`; the execution result supplies created/replaced/removed ids so the road page cache, terrain dependency index, routing debounce, traffic invalidation, and visual snapshot can be updated deterministically. Delete queues `RemoveRoadCommand` and uses the same result path.
+Roads are selected from the lower-right Local Street, Collector, Arterial, and Highway controls. A two-click placement queues `BuildRoadCommand`; the persistent lower HUD changes to commit/cancel guidance and shows a distance-based cost estimate. The execution result supplies created/replaced/removed ids so the road page cache, terrain dependency index, routing debounce, traffic invalidation, and visual snapshot can be updated deterministically. Demolition mode queues `RemoveRoadCommand` from a world click and uses the same result path.
 
 Road failure feedback uses stable codes: `InvalidGeometry`, `InvalidLocation`, `InfrastructureConflict`, and `CapacityConstraint`. Existing road snapping targets nodes and segments, including split-at-segment placement, without forcing a hidden grid onto simulation truth.
 
 ## Zoning
 
-Residential, Commercial, Industrial, Mixed-Use, Civic, and No-Development are painted as rectangular designations. The preview is a transient rectangle; applying or clearing the area queues `ApplyZoneCommand` or `ClearZoneCommand`. Zoning policy refresh and development behavior remain owned by `ZoningSystem` and building development, not by UI code.
+Residential, Commercial, Industrial, Mixed-Use, and Clear Zone are directly selectable from the zoning panel. The preview is a transient rectangle; applying or clearing the area queues `ApplyZoneCommand` or `ClearZoneCommand`. Zoning policy refresh and development behavior remain owned by `ZoningSystem` and building development, not by UI code.
 
 ## Utilities and Civic
 
@@ -34,4 +34,4 @@ Road/facility/zone deletion is explicit and selected-target based. The command r
 
 ## Known limitations
 
-The current renderer exposes the HUD through the window title because font rendering and panel layout are not yet part of the DX12 pipeline. Save/load buttons, a full mouse-clickable build panel, graphical notification cards, undo/redo, and a dedicated text overlay are follow-up UI work. The command layer and view model are designed so those additions do not mutate simulation containers directly.
+The visual preview currently reports validity from the available road request shape; authoritative terrain/intersection failure still arrives from the command result. Facility footprints, operating-cost cards, demolition confirmation, undo/redo, drag zoning, and complete inspection panels are follow-up work. The command layer and view model keep those additions separate from simulation containers.

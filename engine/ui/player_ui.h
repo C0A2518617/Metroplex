@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <optional>
 #include <span>
+#include <string>
 #include <string_view>
 #include <utility>
 #include <variant>
@@ -20,6 +21,52 @@ enum class BuildCategory : std::uint8_t { Roads, Zoning, Utilities, Civic, Demol
 enum class PlayerTool : std::uint8_t { Select, Road, Zoning, Utility, Civic, Demolition };
 enum class OverlayKind : std::uint8_t { None, LandDevelopment, Transportation, Utilities, Civic, Economy, Freight };
 enum class SimulationSpeed : std::uint8_t { Paused = 0, One = 1, Two = 2, Four = 4 };
+
+struct UiRect {
+    float x = 0.0F;
+    float y = 0.0F;
+    float width = 0.0F;
+    float height = 0.0F;
+
+    [[nodiscard]] bool contains(float point_x, float point_y) const noexcept;
+    [[nodiscard]] bool inside(float outer_width, float outer_height) const noexcept;
+};
+
+enum class UiControlId : std::uint8_t {
+    CaptureOnly, Pause, Roads, Zoning, Utilities, Civic, Demolition, Data,
+    SpeedOne, SpeedTwo, SpeedFour,
+    RoadLocal, RoadCollector, RoadArterial, RoadHighway,
+    ZoneResidential, ZoneCommercial, ZoneIndustrial, ZoneMixed, ZoneClear,
+    UtilityWater, UtilitySewage, UtilityPower,
+    CivicFire, CivicPolice, CivicHealthcare, CivicEducation,
+    DataDevelopment, DataLandValue, DataTransportation, DataFreight, DataUtilities, DataCivic, DataEconomy,
+};
+
+struct UiControl {
+    UiControlId id = UiControlId::Pause;
+    UiRect bounds{};
+    std::string_view short_label;
+    std::string_view label;
+    bool selected = false;
+    bool enabled = true;
+};
+
+struct PlayerUiLayout {
+    float scale = 1.0F;
+    UiRect left_rail{};
+    UiRect bottom_hud{};
+    UiRect context_panel{};
+    UiRect notification_panel{};
+    std::vector<UiControl> controls;
+
+    [[nodiscard]] bool valid(std::uint32_t width, std::uint32_t height) const noexcept;
+};
+
+[[nodiscard]] PlayerUiLayout build_player_ui_layout(
+    std::uint32_t width, std::uint32_t height, const struct PlayerUiState& state);
+[[nodiscard]] std::optional<UiControlId> hit_test_player_ui(
+    const PlayerUiLayout& layout, float x, float y) noexcept;
+[[nodiscard]] std::string_view ui_control_name(UiControlId control) noexcept;
 
 enum class CommandResultCode : std::uint8_t {
     Success,
@@ -125,6 +172,7 @@ struct PlayerUiState {
     PlayerTool tool = PlayerTool::Road;
     OverlayKind overlay = OverlayKind::None;
     SimulationSpeed speed = SimulationSpeed::One;
+    UiControlId active_option = UiControlId::RoadLocal;
     bool ui_capture = false;
     bool confirmation_pending = false;
     std::optional<std::uint64_t> selected_entity;

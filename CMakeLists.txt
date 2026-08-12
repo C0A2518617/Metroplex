@@ -69,6 +69,7 @@ set(METROPLEX_ENGINE_SOURCES
     engine/power/power_utility.cpp
     engine/water/water_utility.cpp
     engine/ui/player_ui.cpp
+    engine/ui/player_ui_render.cpp
 )
 
 add_library(metroplex_engine STATIC ${METROPLEX_ENGINE_SOURCES})
@@ -105,6 +106,7 @@ endif()
 add_executable(metroplex engine/app/main.cpp)
 target_link_libraries(metroplex PRIVATE metroplex_engine)
 if(WIN32)
+    target_sources(metroplex PRIVATE engine/platform/windows/metroplex.manifest)
     target_link_libraries(metroplex PRIVATE metroplex_dx12)
     set_target_properties(metroplex PROPERTIES WIN32_EXECUTABLE TRUE)
 endif()

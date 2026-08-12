@@ -144,6 +144,7 @@ void Dx12Renderer::initialize(HWND window, std::uint32_t width, std::uint32_t he
     create_depth_buffer();
     create_graphics_pipeline();
     create_building_pipeline();
+    create_ui_pipeline();
     create_building_mesh();
     initialized_ = true;
     core::log(core::LogLevel::Info, "DirectX 12 device, swapchain, render targets, and synchronization initialized");
@@ -362,6 +363,45 @@ void Dx12Renderer::create_building_pipeline() {
     description.DSVFormat = DXGI_FORMAT_D32_FLOAT;
     description.SampleDesc.Count = 1;
     throw_if_failed(device_->CreateGraphicsPipelineState(&description, IID_PPV_ARGS(&building_pipeline_state_)), "CreateGraphicsPipelineState(buildings)");
+}
+
+void Dx12Renderer::create_ui_pipeline() {
+    const auto shader_directory = executable_directory() / "shaders";
+    const auto vertex_shader = read_binary_file(shader_directory / "ui_vs.cso");
+    const auto pixel_shader = read_binary_file(shader_directory / "ui_ps.cso");
+    constexpr D3D12_INPUT_ELEMENT_DESC input_elements[] = {
+        {"POSITION", 0, DXGI_FORMAT_R32G32_FLOAT, 0, 0, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0},
+        {"COLOR", 0, DXGI_FORMAT_R32G32B32A32_FLOAT, 0, 8, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0},
+    };
+    D3D12_GRAPHICS_PIPELINE_STATE_DESC description{};
+    description.InputLayout = {input_elements, static_cast<UINT>(std::size(input_elements))};
+    description.pRootSignature = root_signature_.Get();
+    description.VS = {vertex_shader.data(), vertex_shader.size()};
+    description.PS = {pixel_shader.data(), pixel_shader.size()};
+    description.RasterizerState.FillMode = D3D12_FILL_MODE_SOLID;
+    description.RasterizerState.CullMode = D3D12_CULL_MODE_NONE;
+    description.RasterizerState.DepthClipEnable = TRUE;
+    auto& blend = description.BlendState.RenderTarget[0];
+    blend.BlendEnable = TRUE;
+    blend.SrcBlend = D3D12_BLEND_SRC_ALPHA;
+    blend.DestBlend = D3D12_BLEND_INV_SRC_ALPHA;
+    blend.BlendOp = D3D12_BLEND_OP_ADD;
+    blend.SrcBlendAlpha = D3D12_BLEND_ONE;
+    blend.DestBlendAlpha = D3D12_BLEND_INV_SRC_ALPHA;
+    blend.BlendOpAlpha = D3D12_BLEND_OP_ADD;
+    blend.RenderTargetWriteMask = D3D12_COLOR_WRITE_ENABLE_ALL;
+    description.DepthStencilState.DepthEnable = FALSE;
+    description.DepthStencilState.DepthWriteMask = D3D12_DEPTH_WRITE_MASK_ZERO;
+    description.DepthStencilState.StencilEnable = FALSE;
+    description.SampleMask = UINT_MAX;
+    description.PrimitiveTopologyType = D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE;
+    description.NumRenderTargets = 1;
+    description.RTVFormats[0] = DXGI_FORMAT_R8G8B8A8_UNORM;
+    description.DSVFormat = DXGI_FORMAT_D32_FLOAT;
+    description.SampleDesc.Count = 1;
+    throw_if_failed(device_->CreateGraphicsPipelineState(&description, IID_PPV_ARGS(&ui_pipeline_state_)),
+        "CreateGraphicsPipelineState(UI)");
+    core::log(core::LogLevel::Info, "DirectX 12 alpha-blended screen-space UI pipeline initialized");
 }
 
 void Dx12Renderer::create_building_mesh() {
@@ -613,6 +653,12 @@ void Dx12Renderer::set_preview_mesh(const RoadRenderMesh& mesh) {
     ++preview_revision_;
 }
 
+void Dx12Renderer::set_player_ui_mesh(const ui::PlayerUiMesh& mesh) {
+    if (!initialized_) throw std::logic_error("UI mesh upload requires an initialized renderer");
+    pending_ui_ = mesh;
+    ++ui_revision_;
+}
+
 void Dx12Renderer::release_render_targets() noexcept {
     for (auto& target : render_targets_) target.Reset();
 }
@@ -676,6 +722,30 @@ void Dx12Renderer::render_frame() {
         }
         preview_buffer_revisions_[frame_index_] = preview_revision_;
     }
+    if (ui_buffer_revisions_[frame_index_] != ui_revision_) {
+        auto& vertices = ui_vertex_buffers_[frame_index_];
+        auto& indices = ui_index_buffers_[frame_index_];
+        if (pending_ui_.vertices.empty() || pending_ui_.indices.empty()) {
+            vertices.reset();
+            indices.reset();
+        } else {
+            const auto vertex_bytes = std::span<const std::byte>(reinterpret_cast<const std::byte*>(pending_ui_.vertices.data()),
+                pending_ui_.vertices.size() * sizeof(ui::UiRenderVertex));
+            const auto index_bytes = std::span<const std::byte>(reinterpret_cast<const std::byte*>(pending_ui_.indices.data()),
+                pending_ui_.indices.size() * sizeof(std::uint32_t));
+            if (!vertices || vertices->size_bytes() < vertex_bytes.size_bytes()) {
+                auto buffer = create_buffer({align_up(std::max<std::size_t>(4096U, vertex_bytes.size_bytes()), 4096U), true});
+                vertices.reset(static_cast<Dx12Buffer*>(buffer.release()));
+            }
+            if (!indices || indices->size_bytes() < index_bytes.size_bytes()) {
+                auto buffer = create_buffer({align_up(std::max<std::size_t>(4096U, index_bytes.size_bytes()), 4096U), true});
+                indices.reset(static_cast<Dx12Buffer*>(buffer.release()));
+            }
+            vertices->update(vertex_bytes);
+            indices->update(index_bytes);
+        }
+        ui_buffer_revisions_[frame_index_] = ui_revision_;
+    }
     throw_if_failed(command_allocators_[frame_index_]->Reset(), "Reset command allocator");
     throw_if_failed(command_list_->Reset(command_allocators_[frame_index_].Get(), pipeline_state_.Get()), "Reset command list");
     const UINT timestamp_start = frame_index_ * 2U;
@@ -710,6 +780,8 @@ void Dx12Renderer::render_frame() {
     frame_metrics_.visible_building_pages = 0U;
     frame_metrics_.visible_buildings = 0U;
     frame_metrics_.building_instance_bytes = 0U;
+    frame_metrics_.ui_draw_calls = 0U;
+    frame_metrics_.ui_vertices = 0U;
     for (const auto& [id, page] : building_pages_) { (void)id; frame_metrics_.building_instance_bytes += page.used_bytes; }
     const double half_height = camera_.world_height * 0.5;
     const double half_width = half_height * static_cast<double>(aspect);
@@ -781,6 +853,17 @@ void Dx12Renderer::render_frame() {
             if (page_drawn) ++frame_metrics_.visible_building_pages;
         }
     }
+    if (ui_vertex_buffers_[frame_index_] && ui_index_buffers_[frame_index_] && !pending_ui_.indices.empty()) {
+        command_list_->SetPipelineState(ui_pipeline_state_.Get());
+        const auto vertex_view = ui_vertex_buffers_[frame_index_]->vertex_buffer_view(sizeof(ui::UiRenderVertex));
+        const auto index_view = ui_index_buffers_[frame_index_]->index_buffer_view();
+        command_list_->IASetVertexBuffers(0, 1, &vertex_view);
+        command_list_->IASetIndexBuffer(&index_view);
+        command_list_->DrawIndexedInstanced(static_cast<UINT>(pending_ui_.indices.size()), 1, 0, 0, 0);
+        ++frame_metrics_.draw_calls;
+        frame_metrics_.ui_draw_calls = 1U;
+        frame_metrics_.ui_vertices = pending_ui_.vertices.size();
+    }
     D3D12_RESOURCE_BARRIER barrier_to_present{};
     barrier_to_present.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
     barrier_to_present.Transition.pResource = render_targets_[frame_index_].Get();
@@ -840,10 +923,14 @@ void Dx12Renderer::shutdown() noexcept {
     for (auto& buffer : preview_vertex_buffers_) buffer.reset();
     for (auto& buffer : preview_index_buffers_) buffer.reset();
     for (auto& buffer : preview_traffic_buffers_) buffer.reset();
+    for (auto& buffer : ui_vertex_buffers_) buffer.reset();
+    for (auto& buffer : ui_index_buffers_) buffer.reset();
     pending_preview_ = {};
+    pending_ui_ = {};
     index_count_ = 0;
     building_index_count_ = 0;
     building_pipeline_state_.Reset();
+    ui_pipeline_state_.Reset();
     depth_buffer_.Reset();
     dsv_heap_.Reset();
     pipeline_state_.Reset();

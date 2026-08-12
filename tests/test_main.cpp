@@ -7,6 +7,7 @@
 #include "engine/graphics/generalized_buildings.h"
 #include "engine/graphics/terrain_render.h"
 #include "engine/ui/player_ui.h"
+#include "engine/ui/player_ui_render.h"
 #include "engine/math/vector2.h"
 #include "engine/simulation/population_lod.h"
 #include "engine/simulation/migration_feedback.h"
@@ -1719,6 +1720,35 @@ void player_ui_command_tests() {
     CHECK(hud_a.paused == false);
     CHECK(tool_name(PlayerTool::Road) == "Road");
     CHECK(overlay_name(OverlayKind::Transportation) == "Transportation");
+
+    for (const auto [width, height] : std::array<std::pair<std::uint32_t, std::uint32_t>, 4>{{
+        {1280U, 720U}, {1920U, 1080U}, {2560U, 1440U}, {3840U, 2160U}}}) {
+        const auto layout = build_player_ui_layout(width, height, state);
+        CHECK(layout.valid(width, height));
+        CHECK(layout.controls.size() >= 14U);
+        for (const auto& control : layout.controls) {
+            const auto hit = hit_test_player_ui(layout, control.bounds.x + control.bounds.width * 0.5F,
+                control.bounds.y + control.bounds.height * 0.5F);
+            CHECK(hit.has_value());
+            CHECK(*hit == control.id);
+        }
+        PlayerUiPresentation presentation{};
+        presentation.hud = hud_a;
+        presentation.feedback = "SELECT A TOOL";
+        const auto mesh_a = build_player_ui_mesh(width, height, state, presentation);
+        const auto mesh_b = build_player_ui_mesh(width, height, state, presentation);
+        CHECK(!mesh_a.vertices.empty());
+        CHECK(mesh_a.vertices.size() == mesh_b.vertices.size());
+        CHECK(mesh_a.indices == mesh_b.indices);
+        CHECK(mesh_a.indices.size() % 6U == 0U);
+        for (const auto index : mesh_a.indices) CHECK(index < mesh_a.vertices.size());
+    }
+    CHECK(build_player_ui_layout(0U, 0U, state).controls.empty());
+    const auto layout = build_player_ui_layout(1280U, 720U, state);
+    const auto captured = hit_test_player_ui(layout, layout.bottom_hud.x + layout.bottom_hud.width * 0.5F,
+        layout.bottom_hud.y + layout.bottom_hud.height * 0.5F);
+    CHECK(captured.has_value());
+    CHECK(*captured == UiControlId::CaptureOnly);
 }
 
 void hydrology_and_water_tests() {
