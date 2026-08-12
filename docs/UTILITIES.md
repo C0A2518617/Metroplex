@@ -164,6 +164,35 @@ production back into utility demand directly.
 No pressure hydraulics, pumps, final utility UI, or dynamic flooding is
 implemented. Capacity, coverage, reliability, health feedback, and savegame
 state are documented in `docs/WATER_SEWAGE.md`.
+
+## Integrated five-service infrastructure layer
+
+`utilities::UtilitySystem` is the chunk-scale coordination layer for electricity,
+water supply, sewage, solid waste, and telecommunications. It keeps coverage and
+capacity independent, accounts for construction/operating/maintenance costs, and
+publishes demand, supply, utilization, shortage, coverage, reserve margin, and
+operating cost for every service. Electricity demand is split into residential,
+commercial, industrial, civic, and rail/transit classes. Water treatment is
+bounded by source availability; sewage and waste each require both collection
+and processing capacity. Waste that is not processed becomes a bounded,
+persistent aggregate backlog rather than per-person garbage objects.
+
+Facilities and chunks are evaluated in stable ID/index order. Work is
+`O(chunks * active facilities)` for coverage plus `O(chunks)` allocation and is
+independent of population magnitude. Service ratios are smoothed and the
+economic modifier has a configurable floor, preventing shortage feedback from
+collapsing the city in one update. The existing aggregate economy consumes the
+power/water/sewage ratios, and municipal finance can consume the combined
+operating and maintenance cost.
+
+`UtilityPersistentState` contains configuration, facilities, chunk service,
+waste backlog, cadence, and the authoritative hash. Restore rejects duplicate
+IDs, invalid references, non-finite values, out-of-range ratios, and hash
+mismatches. Solver scratch data and wall-clock timings are not persistent.
+
+The phase benchmark is `metroplex_core_benchmark utilities <chunks> <population>
+<ticks>`; required scale points are 1K, 4K, and 16K chunks. The 10M and 100M
+population cases allocate no population-sized state.
 # Persistence boundary
 
 Water, sewage, and power save source topology, stable IDs, capacities,

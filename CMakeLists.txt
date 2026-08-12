@@ -72,6 +72,7 @@ set(METROPLEX_ENGINE_SOURCES
     engine/graphics/generalized_buildings.cpp
     engine/power/power_utility.cpp
     engine/water/water_utility.cpp
+    engine/utilities/utility_system.cpp
     engine/ui/player_ui.cpp
     engine/ui/player_ui_render.cpp
 )
@@ -118,8 +119,14 @@ endif()
 add_executable(metroplex_tests tests/test_main.cpp)
 target_link_libraries(metroplex_tests PRIVATE metroplex_engine)
 
+add_executable(metroplex_core_simulation_tests tests/core_simulation_tests.cpp)
+target_link_libraries(metroplex_core_simulation_tests PRIVATE metroplex_engine)
+
 add_executable(metroplex_benchmark tools/benchmark/main.cpp)
 target_link_libraries(metroplex_benchmark PRIVATE metroplex_engine)
+
+add_executable(metroplex_core_benchmark tools/core_simulation_benchmark.cpp)
+target_link_libraries(metroplex_core_benchmark PRIVATE metroplex_engine)
 if(WIN32)
     target_link_libraries(metroplex_benchmark PRIVATE psapi)
 endif()
@@ -129,6 +136,7 @@ target_link_libraries(metroplex_asset_compiler PRIVATE metroplex_engine)
 
 if(BUILD_TESTING)
     add_test(NAME metroplex_tests COMMAND metroplex_tests)
+    add_test(NAME metroplex_core_simulation_tests COMMAND metroplex_core_simulation_tests)
     add_test(NAME metroplex_lifecycle_smoke COMMAND $<TARGET_FILE:metroplex_benchmark> lifecycle 100000 --population 100000 --chunks 64 --ticks 64 --scenario all --json)
     set_tests_properties(metroplex_lifecycle_smoke PROPERTIES TIMEOUT 90 LABELS "lifecycle;determinism")
     if(WIN32)
@@ -139,6 +147,6 @@ endif()
 
 metroplex_add_shader_targets()
 
-install(TARGETS metroplex metroplex_tests metroplex_benchmark metroplex_asset_compiler
+install(TARGETS metroplex metroplex_tests metroplex_core_simulation_tests metroplex_benchmark metroplex_core_benchmark metroplex_asset_compiler
     RUNTIME DESTINATION bin
 )
