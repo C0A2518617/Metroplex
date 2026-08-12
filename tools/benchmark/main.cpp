@@ -23,6 +23,7 @@
 #include "engine/transport/mobility_demand.h"
 #include "engine/transport/transport_demand.h"
 #include "engine/transport/goods_flow.h"
+#include "engine/building/building_development.h"
 
 // Keep benchmark/save-load integration coupled to aggregate freight state layout changes.
 #include "engine/transport/congestion_assignment.h"
@@ -42,6 +43,7 @@
 #include <fstream>
 #include <iostream>
 #include <limits>
+#include <numeric>
 #include <stdexcept>
 #include <string>
 #include <thread>
@@ -3338,6 +3340,7 @@ struct SaveLoadRuntime {
     metroplex::transport::RoadNetwork routing;
     metroplex::transport::AggregateTransportDemand transport;
     metroplex::transport::AggregateGoodsFlow goods;
+    metroplex::building::BuildingDevelopmentSystem development;
     metroplex::finance::MunicipalFinanceSystem finance;
     metroplex::civic::CivicServiceSystem civic;
     metroplex::civic::CivicOutcomeSystem outcomes;
@@ -3352,7 +3355,7 @@ struct SaveLoadRuntime {
           power_loop(world, power, &economy, pc), migration(world.chunks().size(), mc), housing(world, hc), zoning(world, zc),
           land_use(world, housing, economy, luc), land_value(world, economy, housing), terrain(tc), routing(),
           transport(world.chunks().size()),
-          goods(world.chunks().size()),
+          goods(world.chunks().size()), development(world),
           finance(world.chunks().size()),
           civic(world, economy, housing, land_use), outcomes(world, civic, economy) {
         std::vector<metroplex::land_use::LandValueExternalInput> inputs(world.chunks().size());
@@ -3375,7 +3378,7 @@ struct SaveLoadRuntime {
         world::WorldConfig wc{population, chunks, seed}; economy::EconomyConfig ec{}; ec.infrastructure_feedback.enabled = true;
         water::PopulationUtilityConfig wlc{}; wlc.solve_period_ticks = 8; power::PowerDemandConfig pc{}; pc.solve_period_ticks = 8;
         simulation::MigrationAttractivenessConfig mc{}; mc.enabled = true; mc.update_period = 32; mc.candidate_radius = 4; mc.maximum_destinations = 4;
-        land_use::ResidentialHousingConfig hc{}; hc.update_period = 32; land_use::ZoningSystem::Config zc{}; land_use::GeneralizedLandUseConfig luc{}; luc.update_period = 32;
+        land_use::ResidentialHousingConfig hc{}; hc.update_period = 32; hc.development_rate = 0.0; land_use::ZoningSystem::Config zc{}; land_use::GeneralizedLandUseConfig luc{}; luc.update_period = 32; luc.property_development_rate = 0.0;
         SaveLoadRuntime r(wc, ec, wlc, pc, mc, hc, zc, luc, terrain::TerrainConfig{});
         constexpr std::uint64_t ws = 0xF100000000000001ULL, tr = 0xF100000000000002ULL, pg = 0xE100000000000001ULL;
         r.water.add_node({ws, -1.0, -1.0}); r.sewage.add_node({tr, 2.0, 2.0}); r.power.add_node({pg, -1.0, -1.0});
@@ -3458,19 +3461,21 @@ void run_save_load_tick(SaveLoadRuntime& r) {
     const auto funding = r.finance.civic_funding();
     for (std::size_t i = 0; i < funding.size(); ++i) (void)r.civic.set_funding_level(static_cast<civic::CivicServiceType>(i), funding[i]);
     (void)r.civic.update(r.tick);
+    (void)r.development.tick(r.tick, r.zoning, r.housing, r.land_use, r.land_value, r.economy, r.transport, r.goods,
+        r.water_loop.services(), r.power_loop.services(), r.civic);
     (void)r.outcomes.update(r.tick);
     (void)r.finance.tick(r.tick, r.world, r.economy, r.housing, r.land_use, r.civic, r.roads);
     ++r.tick;
 }
 
 metroplex::persistence::WorldSaveState capture_save_load_state(const SaveLoadRuntime& r) {
-    metroplex::persistence::WorldSaveState s{}; s.simulation_tick = r.tick; s.world = r.world.capture_persistent_state(); s.economy = r.economy.capture_persistent_state(); s.terrain = r.terrain.capture_persistent_state(); s.roads = r.roads.capture_persistent_state(); s.zoning = r.zoning.capture_persistent_state(); s.housing = r.housing.capture_persistent_state(); s.land_use = r.land_use.capture_persistent_state(); s.land_value = r.land_value.capture_persistent_state(); s.migration = r.migration.capture_persistent_state(); s.transport_demand = r.transport.capture_persistent_state(); s.goods_flow = r.goods.capture_persistent_state(); s.municipal_finance = r.finance.capture_persistent_state(); s.water = r.water.capture_persistent_state(); s.sewage = r.sewage.capture_persistent_state(); s.water_loop = r.water_loop.capture_persistent_state(); s.power = r.power.capture_persistent_state(); s.power_loop = r.power_loop.capture_persistent_state(); s.civic = r.civic.capture_persistent_state(); s.outcomes = r.outcomes.capture_persistent_state(); return s;
+    metroplex::persistence::WorldSaveState s{}; s.simulation_tick = r.tick; s.world = r.world.capture_persistent_state(); s.economy = r.economy.capture_persistent_state(); s.terrain = r.terrain.capture_persistent_state(); s.roads = r.roads.capture_persistent_state(); s.zoning = r.zoning.capture_persistent_state(); s.housing = r.housing.capture_persistent_state(); s.land_use = r.land_use.capture_persistent_state(); s.land_value = r.land_value.capture_persistent_state(); s.migration = r.migration.capture_persistent_state(); s.transport_demand = r.transport.capture_persistent_state(); s.goods_flow = r.goods.capture_persistent_state(); s.building_development = r.development.capture_persistent_state(); s.municipal_finance = r.finance.capture_persistent_state(); s.water = r.water.capture_persistent_state(); s.sewage = r.sewage.capture_persistent_state(); s.water_loop = r.water_loop.capture_persistent_state(); s.power = r.power.capture_persistent_state(); s.power_loop = r.power_loop.capture_persistent_state(); s.civic = r.civic.capture_persistent_state(); s.outcomes = r.outcomes.capture_persistent_state(); return s;
 }
 
 SaveLoadRuntime restore_save_load_runtime(const metroplex::persistence::WorldSaveState& s) {
     SaveLoadRuntime r(s.world.config, s.economy.config, s.water_loop.config, s.power_loop.config, s.migration.config, s.housing.config, s.zoning.config, s.land_use.config, s.terrain.config); std::string error;
     const auto restore = [&error](bool ok, const char* name) { if (!ok) throw std::runtime_error(std::string("restore ") + name + ": " + error); };
-    restore(r.world.restore_persistent_state(s.world, &error), "world"); restore(r.economy.restore_persistent_state(s.economy, &error), "economy"); restore(r.terrain.restore_persistent_state(s.terrain, &error), "terrain"); restore(r.roads.restore_persistent_state(s.roads, &error), "roads"); r.routing = metroplex::transport::RoadNetwork::compile_trusted(r.roads); r.civic.set_road_network(&r.routing); restore(r.zoning.restore_persistent_state(s.zoning, &error), "zoning"); restore(r.housing.restore_persistent_state(s.housing, &error), "housing"); restore(r.land_use.restore_persistent_state(s.land_use, &error), "land_use"); restore(r.land_value.restore_persistent_state(s.land_value, &error), "land_value"); restore(r.migration.restore_persistent_state(s.migration, &error), "migration"); restore(r.transport.restore_persistent_state(s.transport_demand, &error), "transport_demand"); restore(r.goods.restore_persistent_state(s.goods_flow, &error), "goods_flow"); restore(r.finance.restore_persistent_state(s.municipal_finance, &error), "municipal_finance"); restore(r.water.restore_persistent_state(s.water, &error), "water"); restore(r.sewage.restore_persistent_state(s.sewage, &error), "sewage"); restore(r.water_loop.restore_persistent_state(s.water_loop, &error), "water_loop"); restore(r.power.restore_persistent_state(s.power, &error), "power"); restore(r.power_loop.restore_persistent_state(s.power_loop, &error), "power_loop"); restore(r.civic.restore_persistent_state(s.civic, &error), "civic"); restore(r.outcomes.restore_persistent_state(s.outcomes, &error), "outcomes"); r.land_use.set_land_value_system(&r.land_value); r.tick = s.simulation_tick; return r;
+    restore(r.world.restore_persistent_state(s.world, &error), "world"); restore(r.economy.restore_persistent_state(s.economy, &error), "economy"); restore(r.terrain.restore_persistent_state(s.terrain, &error), "terrain"); restore(r.roads.restore_persistent_state(s.roads, &error), "roads"); r.routing = metroplex::transport::RoadNetwork::compile_trusted(r.roads); r.civic.set_road_network(&r.routing); restore(r.zoning.restore_persistent_state(s.zoning, &error), "zoning"); restore(r.housing.restore_persistent_state(s.housing, &error), "housing"); restore(r.land_use.restore_persistent_state(s.land_use, &error), "land_use"); restore(r.land_value.restore_persistent_state(s.land_value, &error), "land_value"); restore(r.migration.restore_persistent_state(s.migration, &error), "migration"); restore(r.transport.restore_persistent_state(s.transport_demand, &error), "transport_demand"); restore(r.goods.restore_persistent_state(s.goods_flow, &error), "goods_flow"); restore(r.development.restore_persistent_state(s.building_development, &error), "building_development"); restore(r.finance.restore_persistent_state(s.municipal_finance, &error), "municipal_finance"); restore(r.water.restore_persistent_state(s.water, &error), "water"); restore(r.sewage.restore_persistent_state(s.sewage, &error), "sewage"); restore(r.water_loop.restore_persistent_state(s.water_loop, &error), "water_loop"); restore(r.power.restore_persistent_state(s.power, &error), "power"); restore(r.power_loop.restore_persistent_state(s.power_loop, &error), "power_loop"); restore(r.civic.restore_persistent_state(s.civic, &error), "civic"); restore(r.outcomes.restore_persistent_state(s.outcomes, &error), "outcomes"); r.land_use.set_land_value_system(&r.land_value); r.tick = s.simulation_tick; return r;
 }
 
 struct SaveLoadBenchmarkResult {
@@ -3479,6 +3484,9 @@ struct SaveLoadBenchmarkResult {
     std::vector<std::pair<std::uint32_t, std::uint64_t>> section_bytes;
     double goods_supply = 0.0, goods_demand = 0.0, goods_unmet = 0.0, freight_flow = 0.0, freight_cost = 0.0, freight_accessibility = 0.0, gateway_vc = 0.0;
     std::uint64_t goods_imports = 0, goods_exports = 0, freight_od_pairs = 0, freight_candidate_evaluations = 0;
+    std::uint64_t building_units = 0, building_active = 0, building_starts = 0, building_completions = 0, building_redevelopments = 0, building_abandonments = 0, building_demolitions = 0, building_possible_candidates = 0, building_evaluated_candidates = 0, building_state_hash = 0;
+    double building_capacity = 0.0, building_occupancy = 0.0, building_vacancy = 0.0, building_pressure = 0.0, building_redevelopment_pressure = 0.0, building_condition = 0.0, building_update_ms = 0.0;
+    bool building_stable = true;
     bool deterministic_save = false, immediate_roundtrip = false, continuation_equal = false, derived_equal = false;
 };
 
@@ -3522,12 +3530,80 @@ SaveLoadBenchmarkResult run_save_load_benchmark(std::uint64_t population, std::u
     for (const auto& p : {bad_magic, bad_truncated, bad_payload}) { persistence::WorldSaveState ignored{}; persistence::SaveError bad{}; if (!persistence::load_world(p, ignored, nullptr, &bad)) ++rejected; } for (const auto& p : {path_a, path_b, bad_magic, bad_truncated, bad_payload}) std::filesystem::remove(p, fs_error);
     load_report.total_load_ms += load_report.reconstruction_ms;
     const auto& goods_metrics = loaded.goods.metrics();
-    SaveLoadBenchmarkResult r{}; r.population = population; r.chunks = chunks; r.split_ticks = split_ticks; r.save_bytes = bytes_a.size(); r.serialization_ms = save_report.serialization_ms; r.disk_write_ms = save_report.disk_write_ms; r.save_ms = r.serialization_ms + r.disk_write_ms; r.file_read_ms = load_report.file_read_ms; r.decode_ms = load_report.decode_ms; r.validation_ms = load_report.validation_ms; r.reconstruction_ms = load_report.reconstruction_ms; r.total_load_ms = load_report.total_load_ms; r.load_ms = r.file_read_ms + r.decode_ms + r.validation_ms + r.reconstruction_ms; r.section_bytes.reserve(save_report.sections.size()); for (const auto& section : save_report.sections) r.section_bytes.emplace_back(static_cast<std::uint32_t>(section.id), section.bytes); r.goods_supply = goods_metrics.total_supplied; r.goods_demand = goods_metrics.total_demand; r.goods_unmet = goods_metrics.total_unmet_demand; r.goods_imports = static_cast<std::uint64_t>(goods_metrics.imports); r.goods_exports = static_cast<std::uint64_t>(goods_metrics.exports); r.freight_flow = goods_metrics.freight_road_equivalent_flow; r.freight_cost = goods_metrics.average_freight_cost; r.freight_accessibility = goods_metrics.average_freight_accessibility; r.gateway_vc = goods_metrics.max_gateway_vc; r.freight_od_pairs = goods_metrics.freight_od_pairs; r.freight_candidate_evaluations = goods_metrics.freight_candidate_pairs_evaluated; r.save_hash = before_hash; r.loaded_hash = persistence::authoritative_state_hash(loaded_state); r.continuation_hash = persistence::authoritative_state_hash(loaded_final); r.uninterrupted_hash = persistence::authoritative_state_hash(uninterrupted_final); r.csr_loaded = loaded_road.state_hash(); r.csr_uninterrupted = uninterrupted_road.state_hash(); r.projection_loaded = lp.state_hash(); r.projection_uninterrupted = up.state_hash(); r.corruption_cases = 3; r.corruption_rejected = rejected; r.deterministic_save = bytes_a == bytes_b; r.immediate_roundtrip = r.save_hash == r.loaded_hash; r.continuation_equal = r.continuation_hash == r.uninterrupted_hash; r.derived_equal = r.csr_loaded == r.csr_uninterrupted && r.projection_loaded == r.projection_uninterrupted; return r;
+    const auto& building_metrics = loaded.development.metrics();
+    SaveLoadBenchmarkResult r{}; r.population = population; r.chunks = chunks; r.split_ticks = split_ticks; r.save_bytes = bytes_a.size(); r.serialization_ms = save_report.serialization_ms; r.disk_write_ms = save_report.disk_write_ms; r.save_ms = r.serialization_ms + r.disk_write_ms; r.file_read_ms = load_report.file_read_ms; r.decode_ms = load_report.decode_ms; r.validation_ms = load_report.validation_ms; r.reconstruction_ms = load_report.reconstruction_ms; r.total_load_ms = load_report.total_load_ms; r.load_ms = r.file_read_ms + r.decode_ms + r.validation_ms + r.reconstruction_ms; r.section_bytes.reserve(save_report.sections.size()); for (const auto& section : save_report.sections) r.section_bytes.emplace_back(static_cast<std::uint32_t>(section.id), section.bytes); r.goods_supply = goods_metrics.total_supplied; r.goods_demand = goods_metrics.total_demand; r.goods_unmet = goods_metrics.total_unmet_demand; r.goods_imports = static_cast<std::uint64_t>(goods_metrics.imports); r.goods_exports = static_cast<std::uint64_t>(goods_metrics.exports); r.freight_flow = goods_metrics.freight_road_equivalent_flow; r.freight_cost = goods_metrics.average_freight_cost; r.freight_accessibility = goods_metrics.average_freight_accessibility; r.gateway_vc = goods_metrics.max_gateway_vc; r.freight_od_pairs = goods_metrics.freight_od_pairs; r.freight_candidate_evaluations = goods_metrics.freight_candidate_pairs_evaluated; r.building_units = building_metrics.total_development_units; r.building_active = building_metrics.active_buildings; r.building_starts = building_metrics.construction_starts; r.building_completions = building_metrics.construction_completions; r.building_redevelopments = building_metrics.redevelopments; r.building_abandonments = building_metrics.abandonments; r.building_demolitions = building_metrics.demolitions; r.building_possible_candidates = building_metrics.total_possible_candidates; r.building_evaluated_candidates = building_metrics.actual_evaluated_candidates; r.building_capacity = std::accumulate(building_metrics.capacity.begin(), building_metrics.capacity.begin() + 3, 0.0); r.building_occupancy = std::accumulate(building_metrics.occupancy.begin(), building_metrics.occupancy.begin() + 3, 0.0); r.building_vacancy = r.building_capacity > 0.0 ? (r.building_capacity - r.building_occupancy) / r.building_capacity : 0.0; r.building_pressure = building_metrics.average_development_pressure; r.building_redevelopment_pressure = building_metrics.average_redevelopment_pressure; r.building_condition = building_metrics.average_condition; r.building_update_ms = building_metrics.full_update_ms; r.building_state_hash = building_metrics.state_hash; r.building_stable = building_metrics.stable; r.save_hash = before_hash; r.loaded_hash = persistence::authoritative_state_hash(loaded_state); r.continuation_hash = persistence::authoritative_state_hash(loaded_final); r.uninterrupted_hash = persistence::authoritative_state_hash(uninterrupted_final); r.csr_loaded = loaded_road.state_hash(); r.csr_uninterrupted = uninterrupted_road.state_hash(); r.projection_loaded = lp.state_hash(); r.projection_uninterrupted = up.state_hash(); r.corruption_cases = 3; r.corruption_rejected = rejected; r.deterministic_save = bytes_a == bytes_b; r.immediate_roundtrip = r.save_hash == r.loaded_hash; r.continuation_equal = r.continuation_hash == r.uninterrupted_hash; r.derived_equal = r.csr_loaded == r.csr_uninterrupted && r.projection_loaded == r.projection_uninterrupted; return r;
 }
 
 void print_save_load_result(const SaveLoadBenchmarkResult& r, bool json) {
-    if (json) { std::cout << std::format("{{\"workload\":\"save_load\",\"population\":{},\"chunks\":{},\"split_ticks\":{},\"save_bytes\":{},\"timing_ms\":{{\"serialization\":{:.6f},\"disk_write\":{:.6f},\"file_read\":{:.6f},\"decode\":{:.6f},\"validation\":{:.6f},\"reconstruction\":{:.6f},\"total_load\":{:.6f}}},\"sections\":[", r.population, r.chunks, r.split_ticks, r.save_bytes, r.serialization_ms, r.disk_write_ms, r.file_read_ms, r.decode_ms, r.validation_ms, r.reconstruction_ms, r.total_load_ms); for (std::size_t i = 0; i < r.section_bytes.size(); ++i) { if (i != 0) std::cout << ','; std::cout << std::format("{{\"id\":{},\"bytes\":{}}}", r.section_bytes[i].first, r.section_bytes[i].second); } std::cout << std::format("] ,\"goods_supply\":{:.6f},\"goods_demand\":{:.6f},\"unmet_demand\":{:.6f},\"imports\":{},\"exports\":{},\"freight_flow\":{:.6f},\"average_logistics_cost\":{:.6f},\"freight_accessibility\":{:.6f},\"gateway_vc\":{:.6f},\"freight_od_pairs\":{},\"freight_candidate_evaluations\":{},\"save_hash\":\"{:016x}\",\"loaded_hash\":\"{:016x}\",\"continuation_hash\":\"{:016x}\",\"uninterrupted_hash\":\"{:016x}\",\"csr_equal\":{},\"projection_equal\":{},\"deterministic_save\":{},\"immediate_roundtrip\":{},\"continuation_equal\":{},\"derived_equal\":{},\"corruption_rejected\":{}/{} }}\n", r.goods_supply, r.goods_demand, r.goods_unmet, r.goods_imports, r.goods_exports, r.freight_flow, r.freight_cost, r.freight_accessibility, r.gateway_vc, r.freight_od_pairs, r.freight_candidate_evaluations, r.save_hash, r.loaded_hash, r.continuation_hash, r.uninterrupted_hash, r.csr_loaded == r.csr_uninterrupted, r.projection_loaded == r.projection_uninterrupted, r.deterministic_save, r.immediate_roundtrip, r.continuation_equal, r.derived_equal, r.corruption_rejected, r.corruption_cases); }
-    else std::cout << "workload: save_load\npopulation/chunks/split ticks: " << r.population << '/' << r.chunks << '/' << r.split_ticks << "\nsave bytes/save ms/load ms: " << r.save_bytes << '/' << r.save_ms << '/' << r.load_ms << "\ngoods supply/demand/unmet: " << r.goods_supply << '/' << r.goods_demand << '/' << r.goods_unmet << "\nimports/exports/freight flow: " << r.goods_imports << '/' << r.goods_exports << '/' << r.freight_flow << "\nlogistics cost/accessibility/gateway V-C: " << r.freight_cost << '/' << r.freight_accessibility << '/' << r.gateway_vc << "\nfreight OD/candidate evaluations: " << r.freight_od_pairs << '/' << r.freight_candidate_evaluations << "\nimmediate/deterministic/continuation/derived: " << r.immediate_roundtrip << '/' << r.deterministic_save << '/' << r.continuation_equal << '/' << r.derived_equal << "\ncorruption rejected: " << r.corruption_rejected << '/' << r.corruption_cases << "\ncontinuation/uninterrupted: " << std::format("{:016x}/{:016x}\n", r.continuation_hash, r.uninterrupted_hash);
+    if (json) { std::cout << std::format("{{\"workload\":\"save_load\",\"population\":{},\"chunks\":{},\"split_ticks\":{},\"save_bytes\":{},\"timing_ms\":{{\"serialization\":{:.6f},\"disk_write\":{:.6f},\"file_read\":{:.6f},\"decode\":{:.6f},\"validation\":{:.6f},\"reconstruction\":{:.6f},\"total_load\":{:.6f}}},\"sections\":[", r.population, r.chunks, r.split_ticks, r.save_bytes, r.serialization_ms, r.disk_write_ms, r.file_read_ms, r.decode_ms, r.validation_ms, r.reconstruction_ms, r.total_load_ms); for (std::size_t i = 0; i < r.section_bytes.size(); ++i) { if (i != 0) std::cout << ','; std::cout << std::format("{{\"id\":{},\"bytes\":{}}}", r.section_bytes[i].first, r.section_bytes[i].second); } std::cout << std::format("] ,\"goods_supply\":{:.6f},\"goods_demand\":{:.6f},\"unmet_demand\":{:.6f},\"imports\":{},\"exports\":{},\"freight_flow\":{:.6f},\"average_logistics_cost\":{:.6f},\"freight_accessibility\":{:.6f},\"gateway_vc\":{:.6f},\"freight_od_pairs\":{},\"freight_candidate_evaluations\":{},\"building_development\":{{\"units\":{},\"active\":{},\"capacity\":{:.6f},\"occupancy\":{:.6f},\"vacancy\":{:.6f},\"pressure\":{:.6f},\"redevelopment_pressure\":{:.6f},\"condition\":{:.6f},\"starts\":{},\"completions\":{},\"redevelopments\":{},\"abandonments\":{},\"demolitions\":{},\"possible_candidates\":{},\"evaluated_candidates\":{},\"update_ms\":{:.6f},\"stable\":{},\"state_hash\":\"{:016x}\"}},\"save_hash\":\"{:016x}\",\"loaded_hash\":\"{:016x}\",\"continuation_hash\":\"{:016x}\",\"uninterrupted_hash\":\"{:016x}\",\"csr_equal\":{},\"projection_equal\":{},\"deterministic_save\":{},\"immediate_roundtrip\":{},\"continuation_equal\":{},\"derived_equal\":{},\"corruption_rejected\":{}/{} }}\n", r.goods_supply, r.goods_demand, r.goods_unmet, r.goods_imports, r.goods_exports, r.freight_flow, r.freight_cost, r.freight_accessibility, r.gateway_vc, r.freight_od_pairs, r.freight_candidate_evaluations, r.building_units, r.building_active, r.building_capacity, r.building_occupancy, r.building_vacancy, r.building_pressure, r.building_redevelopment_pressure, r.building_condition, r.building_starts, r.building_completions, r.building_redevelopments, r.building_abandonments, r.building_demolitions, r.building_possible_candidates, r.building_evaluated_candidates, r.building_update_ms, r.building_stable, r.building_state_hash, r.save_hash, r.loaded_hash, r.continuation_hash, r.uninterrupted_hash, r.csr_loaded == r.csr_uninterrupted, r.projection_loaded == r.projection_uninterrupted, r.deterministic_save, r.immediate_roundtrip, r.continuation_equal, r.derived_equal, r.corruption_rejected, r.corruption_cases); }
+    else std::cout << "workload: save_load\npopulation/chunks/split ticks: " << r.population << '/' << r.chunks << '/' << r.split_ticks << "\nsave bytes/save ms/load ms: " << r.save_bytes << '/' << r.save_ms << '/' << r.load_ms << "\ngoods supply/demand/unmet: " << r.goods_supply << '/' << r.goods_demand << '/' << r.goods_unmet << "\nimports/exports/freight flow: " << r.goods_imports << '/' << r.goods_exports << '/' << r.freight_flow << "\nlogistics cost/accessibility/gateway V-C: " << r.freight_cost << '/' << r.freight_accessibility << '/' << r.gateway_vc << "\nfreight OD/candidate evaluations: " << r.freight_od_pairs << '/' << r.freight_candidate_evaluations << "\nbuilding units/active/capacity/occupancy/vacancy: " << r.building_units << '/' << r.building_active << '/' << r.building_capacity << '/' << r.building_occupancy << '/' << r.building_vacancy << "\nbuilding pressure/redevelopment/condition and starts/completions: " << r.building_pressure << '/' << r.building_redevelopment_pressure << '/' << r.building_condition << '/' << r.building_starts << '/' << r.building_completions << "\nbuilding candidates possible/evaluated and update ms: " << r.building_possible_candidates << '/' << r.building_evaluated_candidates << '/' << r.building_update_ms << "\nimmediate/deterministic/continuation/derived: " << r.immediate_roundtrip << '/' << r.deterministic_save << '/' << r.continuation_equal << '/' << r.derived_equal << "\ncorruption rejected: " << r.corruption_rejected << '/' << r.corruption_cases << "\ncontinuation/uninterrupted: " << std::format("{:016x}/{:016x}\n", r.continuation_hash, r.uninterrupted_hash);
+}
+
+struct BuildingDevelopmentBenchmarkResult {
+    std::uint64_t population = 0;
+    std::uint32_t chunks = 0;
+    std::uint32_t ticks = 0;
+    double runtime_ms = 0.0;
+    double ticks_per_second = 0.0;
+    std::uint64_t units = 0;
+    std::uint64_t active = 0;
+    std::uint64_t starts = 0;
+    std::uint64_t completions = 0;
+    std::uint64_t redevelopments = 0;
+    std::uint64_t abandonments = 0;
+    std::uint64_t demolitions = 0;
+    std::uint64_t possible_candidates = 0;
+    std::uint64_t evaluated_candidates = 0;
+    double capacity = 0.0;
+    double occupancy = 0.0;
+    double vacancy = 0.0;
+    double pressure = 0.0;
+    double redevelopment_pressure = 0.0;
+    double condition = 0.0;
+    double update_ms = 0.0;
+    std::uint64_t state_hash = 0;
+    bool stable = true;
+};
+
+BuildingDevelopmentBenchmarkResult run_building_development_benchmark(
+    std::uint64_t population, std::uint32_t chunks, std::uint32_t ticks, std::uint64_t seed) {
+    using namespace metroplex;
+    if (population == 0 || chunks == 0 || ticks == 0) throw std::invalid_argument("building_development requires positive population, chunks, and ticks");
+    auto runtime = SaveLoadRuntime::make_initial(population, chunks, seed);
+    const auto start = std::chrono::steady_clock::now();
+    for (std::uint32_t tick = 0; tick < ticks; ++tick) run_save_load_tick(runtime);
+    const auto elapsed = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+    const auto& metrics = runtime.development.metrics();
+    BuildingDevelopmentBenchmarkResult result{};
+    result.population = population; result.chunks = chunks; result.ticks = ticks; result.runtime_ms = elapsed;
+    result.ticks_per_second = elapsed > 0.0 ? ticks * 1000.0 / elapsed : 0.0;
+    result.units = metrics.total_development_units; result.active = metrics.active_buildings; result.starts = metrics.construction_starts;
+    result.completions = metrics.construction_completions; result.redevelopments = metrics.redevelopments; result.abandonments = metrics.abandonments;
+    result.demolitions = metrics.demolitions; result.possible_candidates = metrics.total_possible_candidates; result.evaluated_candidates = metrics.actual_evaluated_candidates;
+    result.capacity = std::accumulate(metrics.capacity.begin(), metrics.capacity.begin() + 3, 0.0); result.occupancy = std::accumulate(metrics.occupancy.begin(), metrics.occupancy.begin() + 3, 0.0);
+    result.vacancy = result.capacity > 0.0 ? (result.capacity - result.occupancy) / result.capacity : 0.0; result.pressure = metrics.average_development_pressure;
+    result.redevelopment_pressure = metrics.average_redevelopment_pressure; result.condition = metrics.average_condition; result.update_ms = metrics.full_update_ms;
+    result.state_hash = runtime.development.state_hash(); result.stable = metrics.stable && runtime.development.validate_invariants();
+    return result;
+}
+
+void print_building_development_result(const BuildingDevelopmentBenchmarkResult& result, bool json) {
+    if (json) {
+        std::cout << std::format(
+            "{{\"workload\":\"building_development\",\"population\":{},\"chunks\":{},\"ticks\":{},\"runtime_ms\":{:.6f},\"ticks_per_second\":{:.6f},\"units\":{},\"active\":{},\"capacity\":{:.6f},\"occupancy\":{:.6f},\"vacancy\":{:.6f},\"pressure\":{:.6f},\"redevelopment_pressure\":{:.6f},\"condition\":{:.6f},\"starts\":{},\"completions\":{},\"redevelopments\":{},\"abandonments\":{},\"demolitions\":{},\"possible_candidates\":{},\"evaluated_candidates\":{},\"update_ms\":{:.6f},\"stable\":{},\"state_hash\":\"{:016x}\"}}\n",
+            result.population, result.chunks, result.ticks, result.runtime_ms, result.ticks_per_second, result.units, result.active,
+            result.capacity, result.occupancy, result.vacancy, result.pressure, result.redevelopment_pressure, result.condition,
+            result.starts, result.completions, result.redevelopments, result.abandonments, result.demolitions,
+            result.possible_candidates, result.evaluated_candidates, result.update_ms, result.stable, result.state_hash);
+    } else {
+        std::cout << "workload: building_development\npopulation/chunks/ticks: " << result.population << '/' << result.chunks << '/' << result.ticks
+            << "\nruntime/ticks per second: " << result.runtime_ms << '/' << result.ticks_per_second
+            << "\nunits/active/capacity/occupancy/vacancy: " << result.units << '/' << result.active << '/' << result.capacity << '/' << result.occupancy << '/' << result.vacancy
+            << "\npressure/redevelopment/condition: " << result.pressure << '/' << result.redevelopment_pressure << '/' << result.condition
+            << "\nstarts/completions/redevelopments/abandonments/demolitions: " << result.starts << '/' << result.completions << '/' << result.redevelopments << '/' << result.abandonments << '/' << result.demolitions
+            << "\ncandidates possible/evaluated/update ms: " << result.possible_candidates << '/' << result.evaluated_candidates << '/' << result.update_ms
+            << "\nstable/hash: " << result.stable << '/' << std::format("{:016x}\n", result.state_hash);
+    }
 }
 
 struct BuildingProjectionBenchmarkResult {
@@ -4527,7 +4603,7 @@ void print_outcomes_result(const OutcomesBenchmarkResult& result, bool json) {
 
 int main(int argc, char** argv) {
     if (argc < 3) {
-        std::cout << "Usage: metroplex_benchmark <population|buildings|roads|chunks|economy|land_use|land_value|zoning|civic|outcomes|mobility|transport_demand|municipal_finance|road_network|road_edit|road_mesh|terrain|terrain_edit|structures|hydrology|water|sewage|utility_only|power|combined_utility|integrated_utility|infrastructure_feedback|housing|network_assignment|congestion_assignment|chunk_lookup|population_fidelity> <count> [--json] [--threads N]\n"
+        std::cout << "Usage: metroplex_benchmark <population|buildings|building_development|roads|chunks|economy|land_use|land_value|zoning|civic|outcomes|mobility|transport_demand|municipal_finance|road_network|road_edit|road_mesh|terrain|terrain_edit|structures|hydrology|water|sewage|utility_only|power|combined_utility|integrated_utility|infrastructure_feedback|housing|network_assignment|congestion_assignment|chunk_lookup|population_fidelity> <count> [--json] [--threads N]\n"
                      "       metroplex_benchmark chunks 1024 --population 10000000 [--ticks N] [--hot N] [--warm N]\n"
                      "       metroplex_benchmark economy 10000000 --chunks 4096 --ticks 10000 --warm-period 4 --cold-period 16 [--warm-substeps N --cold-substeps N] [--supply-shock|--demand-shock]\n"
                      "       metroplex_benchmark mobility 10000000 --chunks 4096 --ticks 1000 --refresh-period 8 --top-k 8 [--local-assignment-ratio 0.70] [--employment-shock|--population-shock|--trade-shock]\n"
@@ -4548,6 +4624,7 @@ int main(int argc, char** argv) {
                      "       metroplex_benchmark combined_utility 10000000 --chunks 4096 --ticks 128 --utility-period 8 [--json]\n"
                      "       metroplex_benchmark infrastructure_feedback 10000000 --chunks 4096 --ticks 512 --utility-period 8 [--feedback-floor 0.40 --degradation-rate 0.12 --recovery-rate 0.05] [--json]\n"
                      "       metroplex_benchmark buildings 10000000 --chunks 4096 --ticks 1 [--json]\n"
+                     "       metroplex_benchmark building_development 10000000 --chunks 4096 --ticks 10000 [--json]\n"
                      "       metroplex_benchmark housing 10000000 --chunks 4096 --ticks 10000 [--json]\n"
                      "       metroplex_benchmark migration 10000000 --chunks 4096 --ticks 1000 [--json]\n"
                      "       metroplex_benchmark land_use 10000000 --chunks 4096 --ticks 10000 [--demand-shock|--supply-shock] [--json]\n"
@@ -4708,7 +4785,7 @@ int main(int argc, char** argv) {
             else throw std::runtime_error(std::string("unknown option: ") + argv[i]);
         }
         const std::string workload = argv[1];
-        if (workload != "population" && workload != "buildings" && workload != "roads" && workload != "chunks" && workload != "economy" && workload != "land_use" && workload != "land_value" && workload != "zoning" && workload != "civic" && workload != "outcomes" && workload != "save_load" && workload != "mobility" && workload != "transport_demand" && workload != "municipal_finance" && workload != "road_network" && workload != "road_edit" && workload != "road_mesh" && workload != "terrain" && workload != "terrain_edit" && workload != "structures" && workload != "hydrology" && workload != "water" && workload != "sewage" && workload != "utility_only" && workload != "power" && workload != "combined_utility" && workload != "integrated_utility" && workload != "infrastructure_feedback" && workload != "housing" && workload != "migration" && workload != "network_assignment" && workload != "congestion_assignment" && workload != "chunk_lookup" && workload != "population_fidelity") throw std::runtime_error("unknown workload");
+        if (workload != "population" && workload != "buildings" && workload != "building_development" && workload != "roads" && workload != "chunks" && workload != "economy" && workload != "land_use" && workload != "land_value" && workload != "zoning" && workload != "civic" && workload != "outcomes" && workload != "save_load" && workload != "mobility" && workload != "transport_demand" && workload != "municipal_finance" && workload != "road_network" && workload != "road_edit" && workload != "road_mesh" && workload != "terrain" && workload != "terrain_edit" && workload != "structures" && workload != "hydrology" && workload != "water" && workload != "sewage" && workload != "utility_only" && workload != "power" && workload != "combined_utility" && workload != "integrated_utility" && workload != "infrastructure_feedback" && workload != "housing" && workload != "migration" && workload != "network_assignment" && workload != "congestion_assignment" && workload != "chunk_lookup" && workload != "population_fidelity") throw std::runtime_error("unknown workload");
         if (workload == "chunk_lookup") {
             if (count > std::numeric_limits<std::uint32_t>::max()) throw std::runtime_error("chunk count exceeds uint32 range");
             run_chunk_lookup_benchmark(static_cast<std::uint32_t>(count), json);
@@ -4756,6 +4833,9 @@ int main(int argc, char** argv) {
         } else if (workload == "save_load") {
             const auto save_population = population_override ? population : count;
             print_save_load_result(run_save_load_benchmark(save_population, fidelity_chunks, ticks, seed), json);
+        } else if (workload == "building_development") {
+            const auto development_population = population_override ? population : count;
+            print_building_development_result(run_building_development_benchmark(development_population, fidelity_chunks, ticks, seed), json);
         } else if (workload == "transport_demand") {
             const auto transport_population = population_override ? population : count;
             const auto profile = capacity_profile;

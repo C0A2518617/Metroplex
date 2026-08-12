@@ -868,6 +868,79 @@ bool read_power_loop(Reader& r, power::PopulationPowerPersistentState& s) {
     auto& m = s.metrics; return r.f64(m.demand_derivation_ms) && r.f64(m.power_solve_ms) && r.f64(m.full_solve_ms) && r.u64(m.solve_count) && r.u64(m.last_solve_tick) && r.u64(m.service_state_age) && r.u64(m.max_service_state_age) && r.u64(m.demand_generation) && r.u64(m.power_solve_generation) && r.u64(m.state_hash) && r.u64(s.last_demand_hash) && r.u64(s.last_power_network_generation);
 }
 
+void write_building_development(Writer& w, const building::BuildingDevelopmentPersistentState& s) {
+    const auto& c = s.config;
+    w.boolean(c.enabled); w.u32(c.update_period); w.u64(c.seed); w.u32(c.max_evaluations_per_update); w.u32(c.max_starts_per_update); w.u32(c.max_redevelopments_per_update);
+    w.u32(c.construction_duration_low); w.u32(c.construction_duration_medium); w.u32(c.construction_duration_high);
+    for (const auto value : {c.pressure_threshold, c.viability_threshold, c.redevelopment_threshold, c.redevelopment_hysteresis, c.decline_threshold,
+        c.abandonment_threshold, c.vacancy_threshold, c.pressure_smoothing, c.viability_smoothing, c.condition_smoothing,
+        c.rate_limit_capacity_per_update, c.max_capacity_per_chunk, c.medium_density_threshold, c.high_density_threshold,
+        c.utility_hard_constraint, c.abandonment_capacity_factor, c.demolition_capacity_factor}) w.f64(value);
+    w.u32(c.decline_persistence_ticks); w.u32(c.abandonment_persistence_ticks); w.u32(c.recovery_persistence_ticks);
+    write_count(w, s.units);
+    for (const auto& unit : s.units) {
+        w.u64(unit.stable_id); w.u32(unit.chunk_index);
+        for (const auto value : unit.pressure) w.f64(value); for (const auto value : unit.viability) w.f64(value); for (const auto value : unit.redevelopment_pressure) w.f64(value);
+        for (const auto value : unit.blocked_reason) w.u8(static_cast<std::uint8_t>(value));
+        for (const auto value : unit.capacity) w.f64(value); for (const auto value : unit.occupancy) w.f64(value); for (const auto value : unit.vacancy) w.f64(value); for (const auto value : unit.use_shares) w.f64(value);
+        w.u8(static_cast<std::uint8_t>(unit.selected_density)); w.f64(unit.average_land_value); w.f64(unit.average_condition); w.u64(unit.evaluation_count); w.u64(unit.last_evaluated_tick);
+    }
+    write_count(w, s.buildings);
+    for (const auto& b : s.buildings) {
+        w.u64(b.id); w.u32(b.generation); w.u32(b.chunk_index); w.u8(static_cast<std::uint8_t>(b.use)); w.u8(static_cast<std::uint8_t>(b.density)); w.u8(static_cast<std::uint8_t>(b.state));
+        for (const auto value : b.capacity) w.f64(value); for (const auto value : b.occupancy) w.f64(value);
+        for (const auto value : {b.planned_capacity, b.under_construction_capacity, b.construction_progress, b.condition, b.viability, b.development_pressure, b.redevelopment_pressure,
+            b.mixed.residential_share, b.mixed.commercial_share}) w.f64(value);
+        w.u64(b.creation_tick); w.u64(b.last_transition_tick); w.u64(b.completion_tick); w.u8(static_cast<std::uint8_t>(b.blocked_reason)); w.u32(b.decline_ticks); w.u32(b.recovery_ticks); w.boolean(b.nonconforming_use);
+    }
+    write_count(w, s.dirty_chunks); for (const auto value : s.dirty_chunks) w.u8(value);
+    const auto& m = s.metrics;
+    w.boolean(m.updated); w.boolean(m.stable); w.u64(m.tick); w.u64(m.total_development_units); w.u64(m.active_buildings); w.u64(m.vacant); w.u64(m.developing); w.u64(m.occupied); w.u64(m.underutilized); w.u64(m.declining); w.u64(m.abandoned);
+    for (const auto value : m.capacity) w.f64(value); for (const auto value : m.occupancy) w.f64(value); for (const auto value : m.vacancy) w.f64(value); for (const auto value : m.density_counts) w.u64(value);
+    w.u64(m.construction_starts); w.u64(m.construction_completions); w.u64(m.redevelopments); w.u64(m.abandonments); w.u64(m.demolitions);
+    for (const auto value : {m.average_land_value, m.average_development_pressure, m.average_redevelopment_pressure, m.average_density, m.average_building_age, m.average_condition}) w.f64(value);
+    w.u64(m.total_possible_candidates); w.u64(m.actual_evaluated_candidates); for (const auto value : m.blocked_reason_counts) w.u64(value);
+    // Wall-clock timings are diagnostics, never continuation state.
+    for (std::size_t i = 0; i < 5; ++i) w.f64(0.0);
+    w.u64(m.state_hash); w.u64(s.background_cursor); w.u64(s.last_update_tick); w.boolean(s.has_update_tick);
+}
+
+bool read_building_development(Reader& r, building::BuildingDevelopmentPersistentState& s) {
+    auto& c = s.config;
+    if (!r.boolean(c.enabled) || !r.u32(c.update_period) || !r.u64(c.seed) || !r.u32(c.max_evaluations_per_update) || !r.u32(c.max_starts_per_update) || !r.u32(c.max_redevelopments_per_update) ||
+        !r.u32(c.construction_duration_low) || !r.u32(c.construction_duration_medium) || !r.u32(c.construction_duration_high)) return false;
+    for (auto* value : {&c.pressure_threshold, &c.viability_threshold, &c.redevelopment_threshold, &c.redevelopment_hysteresis, &c.decline_threshold,
+        &c.abandonment_threshold, &c.vacancy_threshold, &c.pressure_smoothing, &c.viability_smoothing, &c.condition_smoothing,
+        &c.rate_limit_capacity_per_update, &c.max_capacity_per_chunk, &c.medium_density_threshold, &c.high_density_threshold,
+        &c.utility_hard_constraint, &c.abandonment_capacity_factor, &c.demolition_capacity_factor}) if (!r.f64(*value)) return false;
+    if (!r.u32(c.decline_persistence_ticks) || !r.u32(c.abandonment_persistence_ticks) || !r.u32(c.recovery_persistence_ticks)) return false;
+    if (!read_vector(r, s.units, 10'000'000ULL, [&r](Reader&, building::DevelopmentUnitState& unit) {
+        if (!r.u64(unit.stable_id) || !r.u32(unit.chunk_index)) return false;
+        for (auto& value : unit.pressure) if (!r.f64(value)) return false; for (auto& value : unit.viability) if (!r.f64(value)) return false; for (auto& value : unit.redevelopment_pressure) if (!r.f64(value)) return false;
+        for (auto& value : unit.blocked_reason) { std::uint8_t raw{}; if (!r.u8(raw) || raw > static_cast<std::uint8_t>(building::DevelopmentBlockedReason::RedevelopmentThreshold)) return false; value = static_cast<building::DevelopmentBlockedReason>(raw); }
+        for (auto& value : unit.capacity) if (!r.f64(value)) return false; for (auto& value : unit.occupancy) if (!r.f64(value)) return false; for (auto& value : unit.vacancy) if (!r.f64(value)) return false; for (auto& value : unit.use_shares) if (!r.f64(value)) return false;
+        std::uint8_t density{}; if (!r.u8(density) || density > static_cast<std::uint8_t>(building::DevelopmentDensity::High) || !r.f64(unit.average_land_value) || !r.f64(unit.average_condition) || !r.u64(unit.evaluation_count) || !r.u64(unit.last_evaluated_tick)) return false;
+        unit.selected_density = static_cast<building::DevelopmentDensity>(density); return true;
+    }) || !read_vector(r, s.buildings, 40'000'000ULL, [&r](Reader&, building::BuildingRecord& b) {
+        std::uint8_t use{}, density{}, state{}, reason{};
+        if (!r.u64(b.id) || !r.u32(b.generation) || !r.u32(b.chunk_index) || !r.u8(use) || !r.u8(density) || !r.u8(state) ||
+            use > static_cast<std::uint8_t>(building::BuildingUse::Mixed) || density > static_cast<std::uint8_t>(building::DevelopmentDensity::High) || state > static_cast<std::uint8_t>(building::DevelopmentState::Redeveloping)) return false;
+        b.use = static_cast<building::BuildingUse>(use); b.density = static_cast<building::DevelopmentDensity>(density); b.state = static_cast<building::DevelopmentState>(state);
+        for (auto& value : b.capacity) if (!r.f64(value)) return false; for (auto& value : b.occupancy) if (!r.f64(value)) return false;
+        for (auto* value : {&b.planned_capacity, &b.under_construction_capacity, &b.construction_progress, &b.condition, &b.viability, &b.development_pressure, &b.redevelopment_pressure, &b.mixed.residential_share, &b.mixed.commercial_share}) if (!r.f64(*value)) return false;
+        if (!r.u64(b.creation_tick) || !r.u64(b.last_transition_tick) || !r.u64(b.completion_tick) || !r.u8(reason) || reason > static_cast<std::uint8_t>(building::DevelopmentBlockedReason::RedevelopmentThreshold) || !r.u32(b.decline_ticks) || !r.u32(b.recovery_ticks) || !r.boolean(b.nonconforming_use)) return false;
+        b.blocked_reason = static_cast<building::DevelopmentBlockedReason>(reason); return true;
+    }) || !read_vector(r, s.dirty_chunks, 10'000'000ULL, [&r](Reader&, std::uint8_t& value) { return r.u8(value); })) return false;
+    auto& m = s.metrics;
+    if (!r.boolean(m.updated) || !r.boolean(m.stable) || !r.u64(m.tick) || !r.u64(m.total_development_units) || !r.u64(m.active_buildings) || !r.u64(m.vacant) || !r.u64(m.developing) || !r.u64(m.occupied) || !r.u64(m.underutilized) || !r.u64(m.declining) || !r.u64(m.abandoned)) return false;
+    for (auto& value : m.capacity) if (!r.f64(value)) return false; for (auto& value : m.occupancy) if (!r.f64(value)) return false; for (auto& value : m.vacancy) if (!r.f64(value)) return false; for (auto& value : m.density_counts) if (!r.u64(value)) return false;
+    if (!r.u64(m.construction_starts) || !r.u64(m.construction_completions) || !r.u64(m.redevelopments) || !r.u64(m.abandonments) || !r.u64(m.demolitions)) return false;
+    for (auto* value : {&m.average_land_value, &m.average_development_pressure, &m.average_redevelopment_pressure, &m.average_density, &m.average_building_age, &m.average_condition}) if (!r.f64(*value)) return false;
+    if (!r.u64(m.total_possible_candidates) || !r.u64(m.actual_evaluated_candidates)) return false; for (auto& value : m.blocked_reason_counts) if (!r.u64(value)) return false;
+    for (auto* value : {&m.pressure_update_ms, &m.candidate_generation_ms, &m.construction_update_ms, &m.redevelopment_update_ms, &m.full_update_ms}) if (!r.f64(*value)) return false;
+    return r.u64(m.state_hash) && r.u64(s.background_cursor) && r.u64(s.last_update_tick) && r.boolean(s.has_update_tick);
+}
+
 using SectionBytes = std::pair<SaveSectionId, std::vector<std::uint8_t>>;
 
 std::vector<SectionBytes> build_sections(const WorldSaveState& state) {
@@ -891,6 +964,7 @@ std::vector<SectionBytes> build_sections(const WorldSaveState& state) {
     add(SaveSectionId::TransportDemand, [&state](Writer& w) { write_transport_demand(w, state.transport_demand); });
     add(SaveSectionId::GoodsFlow, [&state](Writer& w) { write_goods_flow(w, state.goods_flow); });
     add(SaveSectionId::MunicipalFinance, [&state](Writer& w) { write_municipal_finance(w, state.municipal_finance); });
+    add(SaveSectionId::BuildingDevelopment, [&state](Writer& w) { write_building_development(w, state.building_development); });
     return sections;
 }
 
@@ -918,7 +992,7 @@ bool decode_sections(const std::vector<std::uint8_t>& bytes, WorldSaveState& sta
         entry.id = static_cast<SaveSectionId>(id); entry.version = section_version; directory.push_back(entry);
         if (report != nullptr) report->sections.push_back({entry.id, entry.version, entry.size});
     }
-    bool world_seen = false, economy_seen = false, terrain_seen = false, roads_seen = false, zoning_seen = false, land_use_seen = false, migration_seen = false, water_seen = false, sewage_seen = false, power_seen = false, land_value_seen = false, civic_seen = false, outcomes_seen = false, transport_seen = false, goods_seen = false, finance_seen = false;
+    bool world_seen = false, economy_seen = false, terrain_seen = false, roads_seen = false, zoning_seen = false, land_use_seen = false, migration_seen = false, water_seen = false, sewage_seen = false, power_seen = false, land_value_seen = false, civic_seen = false, outcomes_seen = false, transport_seen = false, goods_seen = false, finance_seen = false, building_seen = false;
     for (const auto& entry : directory) {
         const auto payload = std::span<const std::uint8_t>(bytes).subspan(static_cast<std::size_t>(entry.offset), static_cast<std::size_t>(entry.size));
         if (hash_bytes(payload) != entry.checksum) { error(error_out, SaveErrorCode::ChecksumMismatch, "section checksum mismatch"); return false; }
@@ -940,11 +1014,12 @@ bool decode_sections(const std::vector<std::uint8_t>& bytes, WorldSaveState& sta
         case SaveSectionId::TransportDemand: transport_seen = true; ok = read_transport_demand(reader, state.transport_demand); break;
         case SaveSectionId::GoodsFlow: goods_seen = true; ok = read_goods_flow(reader, state.goods_flow); break;
         case SaveSectionId::MunicipalFinance: finance_seen = true; ok = read_municipal_finance(reader, state.municipal_finance); break;
+        case SaveSectionId::BuildingDevelopment: building_seen = true; ok = read_building_development(reader, state.building_development); break;
         default: ok = true; break;
         }
         if (!ok || reader.remaining() != 0U) { error(error_out, SaveErrorCode::InvalidRecord, "invalid save section payload"); return false; }
     }
-    if (!(world_seen && economy_seen && terrain_seen && roads_seen && zoning_seen && land_use_seen && migration_seen && water_seen && sewage_seen && power_seen && land_value_seen && civic_seen && outcomes_seen && transport_seen && goods_seen && finance_seen)) { error(error_out, SaveErrorCode::MissingSection, "mandatory save section is missing"); return false; }
+    if (!(world_seen && economy_seen && terrain_seen && roads_seen && zoning_seen && land_use_seen && migration_seen && water_seen && sewage_seen && power_seen && land_value_seen && civic_seen && outcomes_seen && transport_seen && goods_seen && finance_seen && building_seen)) { error(error_out, SaveErrorCode::MissingSection, "mandatory save section is missing"); return false; }
     const auto& housing = state.housing;
     const auto chunk_count = state.world.chunks.size();
     if ((!state.water_loop.services.empty() && state.water_loop.services.size() != chunk_count) || state.water_loop.demand_inputs.size() != chunk_count ||
@@ -1249,6 +1324,26 @@ bool decode_sections(const std::vector<std::uint8_t>& bytes, WorldSaveState& sta
         error(error_out, SaveErrorCode::InvalidRecord, "outcome summary out of bounds"); return false;
     }
     for (const auto modifier : summary.human_capital_modifier) if (modifier < 0.5 || modifier > 1.5) { error(error_out, SaveErrorCode::InvalidRecord, "outcome summary modifier out of bounds"); return false; }
+    const auto& development = state.building_development;
+    if (development.units.size() != chunk_count || development.buildings.size() != chunk_count * building::BuildingUseCount || development.dirty_chunks.size() != chunk_count ||
+        development.config.update_period == 0U || development.config.max_evaluations_per_update == 0U || !std::isfinite(development.config.max_capacity_per_chunk) || development.config.max_capacity_per_chunk <= 0.0) {
+        error(error_out, SaveErrorCode::InvalidRecord, "building development state mismatch"); return false;
+    }
+    for (const auto& unit : development.units) {
+        if (unit.stable_id == 0 || unit.chunk_index >= chunk_count) { error(error_out, SaveErrorCode::InvalidReference, "building development unit reference is invalid"); return false; }
+        for (const auto value : unit.pressure) if (!std::isfinite(value) || value < 0.0 || value > 1.0) { error(error_out, SaveErrorCode::InvalidRecord, "building pressure is invalid"); return false; }
+        for (const auto value : unit.use_shares) if (!std::isfinite(value) || value < 0.0 || value > 1.0) { error(error_out, SaveErrorCode::InvalidRecord, "building use share is invalid"); return false; }
+    }
+    for (const auto& building_state : development.buildings) {
+        if (building_state.id == 0 || building_state.generation == 0 || building_state.chunk_index >= chunk_count ||
+            static_cast<std::uint8_t>(building_state.use) > static_cast<std::uint8_t>(building::BuildingUse::Mixed) ||
+            static_cast<std::uint8_t>(building_state.density) > static_cast<std::uint8_t>(building::DevelopmentDensity::High) ||
+            static_cast<std::uint8_t>(building_state.state) > static_cast<std::uint8_t>(building::DevelopmentState::Redeveloping) ||
+            !std::isfinite(building_state.construction_progress) || building_state.construction_progress < 0.0 || building_state.construction_progress > 1.0) {
+            error(error_out, SaveErrorCode::InvalidRecord, "building record is invalid"); return false;
+        }
+        for (const auto value : building_state.capacity) if (!std::isfinite(value) || value < 0.0 || value > development.config.max_capacity_per_chunk + 1.0e-6) { error(error_out, SaveErrorCode::InvalidRecord, "building capacity is invalid"); return false; }
+    }
     return true;
 }
 

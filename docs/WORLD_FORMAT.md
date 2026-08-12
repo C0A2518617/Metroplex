@@ -8,7 +8,7 @@ wall-clock timings.
 
 ## Container
 
-The current format version is `11`. All integer and floating-point fields are
+The current format version is `12`. All integer and floating-point fields are
 written explicitly in little-endian form. The fixed header is 40 bytes:
 
 | offset | size | field |
@@ -32,7 +32,7 @@ live world.
 
 ## Sections and authority
 
-Version 11 contains the following mandatory sections:
+Version 12 contains the following mandatory sections:
 
 | section | authoritative contents | reconstructed after load |
 |---|---|---|
@@ -52,11 +52,15 @@ Version 11 contains the following mandatory sections:
 | Civic | stable facility records, demand/results, coverage, accessible capacity, delivery, diagnostics, generations, cadence state | road accessibility labels and heatmap geometry |
 | Outcomes | Education/Healthcare service ratios, Human Capital/Health targets and stocks, smoothing rates/configuration, modifiers, generations, scheduler age | economy input vector is republished after restore |
 | MunicipalFinance | government policy, tax bases, revenue/expenditure ledgers, cash/reserve/debt, interest, fiscal stress, tax-burden smoothing, accounting phase | annualized/diagnostic views only |
+| BuildingDevelopment | stable development-unit IDs, building generations, use/density/state, capacity and occupancy, construction/redevelopment queues, condition/viability, blocked reasons, scheduler cursors, and bounded-evaluation diagnostics | visual lots, archetypes, meshes, GPU pages |
 
 CSR routing graphs, building/lot projections, hydrology solutions, render
 meshes, GPU buffers, and terrain page residency are derived. Roads are the
 source of truth; `RoadNetwork::compile_trusted` rebuilds CSR. Zoning
 designations are the source of truth; policies and permissions are rebuilt.
+Building Development is the simulation source of truth for new, declining,
+abandoned, demolished, and redeveloping stock; the generalized building
+projection remains a renderer-only view of that stock.
 Procedural terrain is the source for untouched samples, while edited samples
 are authoritative sparse overrides.
 

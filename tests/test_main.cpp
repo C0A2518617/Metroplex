@@ -19,6 +19,7 @@
 #include "engine/transport/mobility_demand.h"
 #include "engine/transport/transport_demand.h"
 #include "engine/transport/goods_flow.h"
+#include "engine/building/building_development.h"
 
 // Keep test/save fixtures coupled to aggregate freight state layout changes.
 #include "engine/finance/municipal_finance.h"
@@ -2718,6 +2719,91 @@ void civic_service_tests() {
 
 }
 
+void building_development_tests() {
+    using namespace metroplex;
+    world::ChunkWorld world({2'000, 4, 0xB01D1AULL});
+    economy::AggregateEconomy economy(world);
+    economy.tick(0, economy::EconomyMode::AllHotReference);
+
+    land_use::ResidentialHousingConfig housing_config{};
+    housing_config.update_period = 1;
+    housing_config.development_rate = 0.0;
+    land_use::ResidentialHousingSystem housing(world, housing_config);
+    land_use::ZoningSystem zoning(world);
+    land_use::GeneralizedLandUseConfig land_use_config{};
+    land_use_config.property_development_rate = 0.0;
+    land_use::GeneralizedLandUseSystem land_use_system(world, housing, economy, land_use_config);
+    land_use_system.set_zoning_system(&zoning);
+    land_use::LandValueSystem land_value(world, economy, housing);
+    land_value.update(0);
+    land_use_system.set_land_value_system(&land_value);
+    civic::CivicServiceSystem civic_system(world, economy, housing, land_use_system);
+    CHECK(civic_system.update(0).stable);
+
+    transport::AggregateTransportDemand transport(world.chunks().size());
+    transport::AggregateGoodsFlow goods(world.chunks().size());
+    auto goods_state = goods.capture_persistent_state();
+    for (auto& chunk : goods_state.chunks) chunk.industrial_logistics_accessibility = 0.10;
+    CHECK(goods.restore_persistent_state(goods_state));
+    building::BuildingDevelopmentConfig config{};
+    config.update_period = 1;
+    config.max_evaluations_per_update = 4;
+    config.max_starts_per_update = 1;
+    config.max_redevelopments_per_update = 1;
+    config.construction_duration_low = 1;
+    config.construction_duration_medium = 1;
+    config.construction_duration_high = 1;
+    config.pressure_threshold = 0.0;
+    config.viability_threshold = 0.0;
+    config.pressure_smoothing = 1.0;
+    config.viability_smoothing = 1.0;
+    config.rate_limit_capacity_per_update = 4'096.0;
+    config.max_capacity_per_chunk = 4'096.0;
+    config.decline_persistence_ticks = 2;
+    config.abandonment_persistence_ticks = 4;
+    config.recovery_persistence_ticks = 2;
+    building::BuildingDevelopmentSystem development(world, config);
+    const auto first = development.tick(0, zoning, housing, land_use_system, land_value, economy, transport, goods, {}, {}, civic_system);
+    CHECK(first.updated);
+    CHECK(first.total_possible_candidates == world.chunks().size() * building::BuildingUseCount);
+    CHECK(first.actual_evaluated_candidates <= config.max_evaluations_per_update);
+    CHECK(development.validate_invariants());
+    CHECK(development.units()[0].evaluation_count == 1);
+
+    std::vector<water::ChunkUtilityService> constrained_utilities(world.chunks().size());
+    std::vector<power::ChunkPowerService> constrained_power(world.chunks().size());
+    for (auto& service : constrained_utilities) service.combined_reliability = 0.10;
+    for (auto& service : constrained_power) service.service_ratio = 0.10;
+    const auto constrained = development.tick(1, zoning, housing, land_use_system, land_value, economy, transport, goods,
+        constrained_utilities, constrained_power, civic_system);
+    CHECK(constrained.updated);
+    CHECK(development.units()[0].blocked_reason[0] == building::DevelopmentBlockedReason::Utility);
+
+    std::vector<water::ChunkUtilityService> recovered_utilities(world.chunks().size());
+    std::vector<power::ChunkPowerService> recovered_power(world.chunks().size());
+    for (auto& service : recovered_utilities) service.combined_reliability = 1.0;
+    for (auto& service : recovered_power) service.service_ratio = 1.0;
+    const auto recovered = development.tick(2, zoning, housing, land_use_system, land_value, economy, transport, goods,
+        recovered_utilities, recovered_power, civic_system);
+    CHECK(recovered.updated && recovered.stable);
+    CHECK(development.validate_invariants());
+    CHECK(development.units()[0].blocked_reason[2] == building::DevelopmentBlockedReason::Freight);
+
+    const auto capacity_before_rezone = development.units()[0].capacity[0];
+    CHECK(zoning.create_rectangle({-10'000.0, -10'000.0, 10'000.0, 10'000.0}, land_use::ZoningDesignationType::NoDevelopment) != 0);
+    development.tick(3, zoning, housing, land_use_system, land_value, economy, transport, goods,
+        recovered_utilities, recovered_power, civic_system);
+    CHECK(development.units()[0].blocked_reason[0] == building::DevelopmentBlockedReason::Zoning);
+    CHECK(development.units()[0].capacity[0] >= capacity_before_rezone);
+
+    const auto saved = development.capture_persistent_state();
+    building::BuildingDevelopmentSystem restored(world, config);
+    std::string error;
+    CHECK(restored.restore_persistent_state(saved, &error));
+    CHECK(restored.state_hash() == development.state_hash());
+    CHECK(restored.validate_invariants());
+}
+
 void persistence_tests() {
     using namespace metroplex;
     const auto path = std::filesystem::temp_directory_path() / "metroplex_persistence_test.mplxsave";
@@ -2781,6 +2867,8 @@ void persistence_tests() {
     state.economy = economy.capture_persistent_state();
     state.civic = civic_system.capture_persistent_state();
     state.outcomes = outcomes.capture_persistent_state();
+    building::BuildingDevelopmentSystem development(world);
+    state.building_development = development.capture_persistent_state();
     municipal_finance.tick(0, world, economy, housing, land_use, civic_system, roads);
     state.municipal_finance = municipal_finance.capture_persistent_state();
     state.land_use = land_use.capture_persistent_state();
@@ -2841,6 +2929,7 @@ int main() {
     zoning_tests();
     land_value_tests();
     civic_service_tests();
+    building_development_tests();
     persistence_tests();
     if (failures == 0) std::cout << "metroplex_tests: all checks passed\n";
     else std::cout << "metroplex_tests: " << failures << " failure(s)\n";

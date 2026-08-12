@@ -178,6 +178,23 @@ bool GeneralizedLandUseSystem::set_composition(std::size_t chunk_index, LandUseC
     return true;
 }
 
+bool GeneralizedLandUseSystem::set_built_capacity(std::size_t chunk_index, LandUseComponent component, double capacity) {
+    if (chunk_index >= states_.size() || (component != LandUseComponent::Commercial && component != LandUseComponent::Industrial) ||
+        !std::isfinite(capacity) || capacity < 0.0) return false;
+    auto& state = states_[chunk_index];
+    auto& property = component == LandUseComponent::Commercial ? state.commercial : state.industrial;
+    property.floor_space = capacity;
+    property.occupied_space = std::min(property.occupied_space, property.floor_space);
+    property.vacant_space = std::max(0.0, property.floor_space - property.occupied_space);
+    const auto current = state.existing[component];
+    const auto target = std::max(current, capacity > 0.0 ? std::min(state.max_developable_fraction, current + 0.01) : current);
+    state.existing[component] = target;
+    state.existing.normalize(state.max_developable_fraction);
+    refresh_capacity(chunk_index);
+    dirty_chunks_[chunk_index] = 1U;
+    return true;
+}
+
 void GeneralizedLandUseSystem::complete_property_construction(
     std::uint64_t tick, GeneralizedLandUseTickMetrics&) noexcept {
     for (auto batch = construction_batches_.begin(); batch != construction_batches_.end();) {

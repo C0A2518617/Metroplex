@@ -62,7 +62,7 @@ non-finite, or double-counted quantities.
 
 `update_period` controls goods and freight recomputation. Non-update ticks keep
 the previous state; update ticks refresh OD allocation, gateway flow,
-inventory, constraints, and delayed feedback. Save format 11 persists all
+inventory, constraints, and delayed feedback. Save format 12 persists all
 generation state required for deterministic continuation, including category
 state, inventory, sparse OD, gateway state, and diagnostics.
 

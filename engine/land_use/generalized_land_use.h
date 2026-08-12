@@ -191,6 +191,7 @@ public:
     void set_suitability_inputs(std::span<const LandUseSuitabilityInput> inputs);
     void set_logistics_inputs(std::span<const LandUseLogisticsInput> inputs);
     bool set_composition(std::size_t chunk_index, LandUseComposition composition);
+    bool set_built_capacity(std::size_t chunk_index, LandUseComponent component, double capacity);
     GeneralizedLandUseTickMetrics update(std::uint64_t tick);
     void clear_dirty() noexcept;
 

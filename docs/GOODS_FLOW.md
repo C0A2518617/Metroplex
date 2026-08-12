@@ -27,7 +27,7 @@ not double-counted.
 
 The save format stores goods state, category diagnostics, inventory, gateway
 definitions, sparse freight OD, and delayed logistics inputs; format version
-11 is required for deterministic continuation. Freight route cost uses the
+12 is required for deterministic continuation. Freight route cost uses the
 road network and a bounded candidate set, rather than a dense origin/destination
 matrix. `freight_candidate_pairs_evaluated` is exposed for scaling checks.
 
