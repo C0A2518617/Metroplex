@@ -142,6 +142,7 @@ void ResidentialHousingSystem::set_market_inputs(std::span<const HousingMarketIn
         market_inputs_[index].residential_land_value = clamp01(inputs[index].residential_land_value, 0.5);
         market_inputs_[index].accessibility = clamp01(inputs[index].accessibility, 0.5);
         market_inputs_[index].civic_outcome = clamp01(inputs[index].civic_outcome, 0.5);
+        market_inputs_[index].property_tax_burden = clamp01(inputs[index].property_tax_burden, 0.0);
     }
 }
 
@@ -244,9 +245,9 @@ HousingTickMetrics ResidentialHousingSystem::update(
                 static_cast<double>(state.max_developable_capacity), 0.0, 1.0) : 0.0;
         const auto price_target = std::clamp(0.65 + config_.price_land_value_sensitivity * market.residential_land_value +
             config_.price_accessibility_sensitivity * market.accessibility + config_.price_demand_sensitivity * demand_gap -
-            0.25 * vacancy_before + 0.10 * market.civic_outcome, 0.25, 4.0);
+            0.25 * vacancy_before + 0.10 * market.civic_outcome - 0.18 * market.property_tax_burden, 0.25, 4.0);
         state.housing_price_index += (price_target - state.housing_price_index) * config_.price_smoothing;
-        const auto rent_target = std::clamp(0.45 + 0.70 * state.housing_price_index + 0.10 * market.civic_outcome, 0.25, 4.0);
+        const auto rent_target = std::clamp(0.45 + 0.70 * state.housing_price_index + 0.10 * market.civic_outcome + 0.08 * market.property_tax_burden, 0.25, 4.0);
         state.rent_index += (rent_target - state.rent_index) * config_.rent_smoothing;
         state.affordability = std::clamp(income_per_household /
             std::max(0.01, state.rent_index * config_.affordability_income_reference), 0.0, 1.0);
@@ -379,6 +380,7 @@ std::uint64_t ResidentialHousingSystem::state_hash() const noexcept {
         hash = mix(hash, double_bits(input.residential_land_value));
         hash = mix(hash, double_bits(input.accessibility));
         hash = mix(hash, double_bits(input.civic_outcome));
+        hash = mix(hash, double_bits(input.property_tax_burden));
     }
     for (const auto& batches : construction_batches_) {
         hash = mix(hash, static_cast<std::uint64_t>(batches.size()));
@@ -417,7 +419,7 @@ bool ResidentialHousingSystem::validate_invariants() const noexcept {
             pending += batch.units;
         }
         if (pending != state.housing_under_construction) return false;
-        for (const auto value : {market_inputs_[index].residential_land_value, market_inputs_[index].accessibility, market_inputs_[index].civic_outcome}) {
+        for (const auto value : {market_inputs_[index].residential_land_value, market_inputs_[index].accessibility, market_inputs_[index].civic_outcome, market_inputs_[index].property_tax_burden}) {
             if (!std::isfinite(value) || value < 0.0 || value > 1.0) return false;
         }
     }

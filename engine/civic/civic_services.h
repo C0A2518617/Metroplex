@@ -61,6 +61,9 @@ struct CivicServiceConfig {
     std::array<double, CivicServiceTypeCount> maximum_travel_cost{8.0, 12.0, 16.0, 24.0};
     std::array<double, CivicServiceTypeCount> impedance_scale{4.0, 7.0, 9.0, 14.0};
     std::array<double, CivicServiceTypeCount> impedance_exponent{1.25, 1.0, 1.10, 0.85};
+    // Funding changes effective output, while reachability/coverage remains
+    // determined by facility location and the road network.
+    std::array<double, CivicServiceTypeCount> funding_level{1.0, 1.0, 1.0, 1.0};
     CivicServiceDemandConfig demand{};
     std::uint64_t seed = 0xC1A1C5EEDULL;
 };
@@ -175,6 +178,7 @@ public:
     bool remove_facility(CivicFacilityId id);
     bool set_capacity(CivicFacilityId id, double capacity);
     bool set_enabled(CivicFacilityId id, bool enabled);
+    bool set_funding_level(CivicServiceType service, double funding);
     bool move_facility(CivicFacilityId id, world::ChunkCoord chunk);
     [[nodiscard]] const CivicFacility* find_facility(CivicFacilityId id) const noexcept;
 

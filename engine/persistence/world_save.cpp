@@ -173,7 +173,7 @@ void write_housing(Writer& w, const land_use::ResidentialHousingPersistentState&
     write_count(w, s.receiving_capacity_people); for (const auto v : s.receiving_capacity_people) w.u64(v);
     write_count(w, s.last_desired_inbound); for (const auto v : s.last_desired_inbound) w.u64(v);
     write_count(w, s.last_housing_blocked_inbound); for (const auto v : s.last_housing_blocked_inbound) w.u64(v);
-    write_count(w, s.market_inputs); for (const auto& input : s.market_inputs) { w.f64(input.residential_land_value); w.f64(input.accessibility); w.f64(input.civic_outcome); }
+    write_count(w, s.market_inputs); for (const auto& input : s.market_inputs) { w.f64(input.residential_land_value); w.f64(input.accessibility); w.f64(input.civic_outcome); w.f64(input.property_tax_burden); }
     write_count(w, s.construction_batches); for (const auto& batches : s.construction_batches) { write_count(w, batches); for (const auto& batch : batches) { w.u64(batch.units); w.u64(batch.completion_tick); } }
     w.u64(s.last_update_tick); w.boolean(s.has_update_tick);
 }
@@ -183,7 +183,7 @@ bool read_housing(Reader& r, land_use::ResidentialHousingPersistentState& s) {
         !read_vector(r, s.receiving_capacity_people, 10'000'000ULL, [](Reader& r, std::uint64_t& v) { return r.u64(v); }) ||
         !read_vector(r, s.last_desired_inbound, 10'000'000ULL, [](Reader& r, std::uint64_t& v) { return r.u64(v); }) ||
         !read_vector(r, s.last_housing_blocked_inbound, 10'000'000ULL, [](Reader& r, std::uint64_t& v) { return r.u64(v); }) ||
-        !read_vector(r, s.market_inputs, 10'000'000ULL, [&r](Reader&, land_use::HousingMarketInput& input) { return r.f64(input.residential_land_value) && r.f64(input.accessibility) && r.f64(input.civic_outcome); })) return false;
+        !read_vector(r, s.market_inputs, 10'000'000ULL, [&r](Reader&, land_use::HousingMarketInput& input) { return r.f64(input.residential_land_value) && r.f64(input.accessibility) && r.f64(input.civic_outcome) && r.f64(input.property_tax_burden); })) return false;
     std::uint64_t batch_count = 0;
     if (!r.u64(batch_count) || batch_count > 10'000'000ULL) return false;
     s.construction_batches.resize(static_cast<std::size_t>(batch_count));
@@ -211,14 +211,14 @@ void write_land_use(Writer& w, const land_use::GeneralizedLandUsePersistentState
     write_land_use_config(w, s.config); write_count(w, s.states);
     for (const auto& c : s.states) { for (const auto v : c.desired.shares) w.f64(v); for (const auto v : c.existing.shares) w.f64(v); for (const auto v : c.capacity) w.f64(v); for (const auto v : c.occupied) w.f64(v); for (const auto v : c.development_pressure) w.f64(v); w.f64(c.developed_fraction); w.f64(c.max_developable_fraction); w.f64(c.suitability); w.f64(c.zoned_fraction); w.f64(c.no_development_fraction); for (const auto v : c.blocked_development_pressure) w.f64(v); w.f64(c.unused_zoned_fraction); w.f64(c.zoning_saturation); w.f64(c.land_value_density_feedback); w.u64(c.development_update_count); w.u64(c.conversion_update_count); write_property(w, c.commercial); write_property(w, c.industrial); }
     write_count(w, s.suitability_inputs); for (const auto& v : s.suitability_inputs) { w.f64(v.terrain_suitability); w.f64(v.road_access); w.f64(v.structural_exclusion); }
-    write_count(w, s.logistics_inputs); for (const auto& v : s.logistics_inputs) { w.f64(v.industrial_logistics_accessibility); w.f64(v.commercial_goods_accessibility); w.f64(v.freight_cost_modifier); }
+    write_count(w, s.logistics_inputs); for (const auto& v : s.logistics_inputs) { w.f64(v.industrial_logistics_accessibility); w.f64(v.commercial_goods_accessibility); w.f64(v.freight_cost_modifier); w.f64(v.commercial_tax_burden); w.f64(v.industrial_tax_burden); }
     write_count(w, s.construction_batches); for (const auto& batch : s.construction_batches) { w.u32(batch.chunk_index); w.u8(static_cast<std::uint8_t>(batch.component)); w.f64(batch.capacity); w.u64(batch.completion_tick); }
     w.u64(s.last_update_tick); w.boolean(s.has_update_tick);
 }
 bool read_land_use(Reader& r, land_use::GeneralizedLandUsePersistentState& s) {
     if (!read_land_use_config(r, s.config) || !read_vector(r, s.states, 10'000'000ULL, [&r](Reader&, land_use::GeneralizedLandUseChunkState& c) { auto read_array = [&r](auto& values) { for (auto& v : values) if (!r.f64(v)) return false; return true; }; return read_array(c.desired.shares) && read_array(c.existing.shares) && read_array(c.capacity) && read_array(c.occupied) && read_array(c.development_pressure) && r.f64(c.developed_fraction) && r.f64(c.max_developable_fraction) && r.f64(c.suitability) && r.f64(c.zoned_fraction) && r.f64(c.no_development_fraction) && read_array(c.blocked_development_pressure) && r.f64(c.unused_zoned_fraction) && r.f64(c.zoning_saturation) && r.f64(c.land_value_density_feedback) && r.u64(c.development_update_count) && r.u64(c.conversion_update_count) && read_property(r, c.commercial) && read_property(r, c.industrial); })) return false;
     if (!read_vector(r, s.suitability_inputs, 10'000'000ULL, [&r](Reader&, land_use::LandUseSuitabilityInput& v) { return r.f64(v.terrain_suitability) && r.f64(v.road_access) && r.f64(v.structural_exclusion); })) return false;
-    if (!read_vector(r, s.logistics_inputs, 10'000'000ULL, [&r](Reader&, land_use::LandUseLogisticsInput& v) { return r.f64(v.industrial_logistics_accessibility) && r.f64(v.commercial_goods_accessibility) && r.f64(v.freight_cost_modifier); })) return false;
+    if (!read_vector(r, s.logistics_inputs, 10'000'000ULL, [&r](Reader&, land_use::LandUseLogisticsInput& v) { return r.f64(v.industrial_logistics_accessibility) && r.f64(v.commercial_goods_accessibility) && r.f64(v.freight_cost_modifier) && r.f64(v.commercial_tax_burden) && r.f64(v.industrial_tax_burden); })) return false;
     if (!read_vector(r, s.construction_batches, 10'000'000ULL, [&r](Reader&, land_use::PropertyConstructionBatch& batch) { std::uint8_t component{}; return r.u32(batch.chunk_index) && r.u8(component) && component < static_cast<std::uint8_t>(land_use::LandUseComponentCount) && (batch.component = static_cast<land_use::LandUseComponent>(component), true) && r.f64(batch.capacity) && r.u64(batch.completion_tick); })) return false;
     return r.u64(s.last_update_tick) && r.boolean(s.has_update_tick);
 }
@@ -288,6 +288,7 @@ void write_civic_config(Writer& w, const civic::CivicServiceConfig& c) {
     for (const auto value : c.maximum_travel_cost) w.f64(value);
     for (const auto value : c.impedance_scale) w.f64(value);
     for (const auto value : c.impedance_exponent) w.f64(value);
+    for (const auto value : c.funding_level) w.f64(value);
     const auto& d = c.demand;
     w.f64(d.fire_population); w.f64(d.fire_developed_land); w.f64(d.fire_built_capacity); w.f64(d.fire_industrial_share);
     w.f64(d.police_population); w.f64(d.police_commercial_activity); w.f64(d.police_developed_land);
@@ -298,6 +299,7 @@ bool read_civic_config(Reader& r, civic::CivicServiceConfig& c) {
     for (auto& value : c.maximum_travel_cost) if (!r.f64(value)) return false;
     for (auto& value : c.impedance_scale) if (!r.f64(value)) return false;
     for (auto& value : c.impedance_exponent) if (!r.f64(value)) return false;
+    for (auto& value : c.funding_level) if (!r.f64(value)) return false;
     auto& d = c.demand;
     return r.f64(d.fire_population) && r.f64(d.fire_developed_land) && r.f64(d.fire_built_capacity) && r.f64(d.fire_industrial_share) &&
         r.f64(d.police_population) && r.f64(d.police_commercial_activity) && r.f64(d.police_developed_land) &&
@@ -337,6 +339,7 @@ bool read_civic(Reader& r, civic::CivicPersistentState& s) {
     if (!read_civic_config(r, s.config) || s.config.update_period == 0U || s.config.max_access_labels_per_node == 0U || s.config.max_access_labels_per_node > 32U) return false;
     for (std::size_t service = 0; service < civic::CivicServiceTypeCount; ++service) {
         if (s.config.maximum_travel_cost[service] <= 0.0 || s.config.impedance_scale[service] <= 0.0 || s.config.impedance_exponent[service] <= 0.0) return false;
+        if (s.config.funding_level[service] < 0.0 || s.config.funding_level[service] > 2.0) return false;
     }
     const auto& d = s.config.demand;
     for (const auto value : std::array<double, 10>{d.fire_population, d.fire_developed_land, d.fire_built_capacity,
@@ -574,6 +577,38 @@ bool read_goods_flow(Reader& r, transport::GoodsFlowPersistentState& s) {
         r.u64(s.last_update_tick) && r.boolean(s.has_update_tick);
 }
 
+void write_municipal_finance(Writer& w, const finance::MunicipalFinancePersistentState& s) {
+    const auto& c = s.config;
+    w.boolean(c.enabled); w.u32(c.accounting_period_ticks); w.u32(c.annual_period_ticks);
+    for (const auto v : c.tax_rates) w.f64(v); w.f64(c.income_tax_rate); w.f64(c.sales_tax_rate); w.f64(c.collection_efficiency); w.f64(c.high_rate_base_decay); w.f64(c.burden_smoothing);
+    for (const auto v : c.civic_funding) w.f64(v); for (const auto v : c.civic_cost_per_capacity) w.f64(v);
+    w.f64(c.road_maintenance_per_segment); w.f64(c.road_maintenance_per_capacity); w.f64(c.utility_cost_per_chunk); w.f64(c.utility_cost_per_person); w.f64(c.other_operating_cost);
+    w.f64(c.capital_cost_per_road_segment); w.f64(c.capital_cost_per_civic_capacity); w.f64(c.reserve_target); w.f64(c.reserve_allocation_rate); w.f64(c.initial_cash); w.f64(c.initial_reserve); w.f64(c.initial_debt);
+    w.f64(c.base_interest_rate); w.f64(c.risk_premium); w.f64(c.debt_ceiling_revenue_ratio); w.f64(c.debt_service_revenue_ratio); w.f64(c.maximum_borrowing_per_period); w.f64(c.principal_repayment_rate); w.f64(c.fiscal_stress_smoothing); w.f64(c.tax_feedback_smoothing); w.f64(c.tax_burden_scale); w.u64(c.government_id); w.u64(c.seed);
+    write_count(w, s.tax_bases); for (const auto& v : s.tax_bases) for (const auto x : {v.residential, v.commercial, v.industrial, v.income, v.sales, v.total, v.residential_burden, v.commercial_burden, v.industrial_burden}) w.f64(x);
+    for (const auto v : s.revenue.categories) w.f64(v); w.f64(s.revenue.total);
+    for (const auto v : s.expenditure.operating) w.f64(v); w.f64(s.expenditure.operating_total); w.f64(s.expenditure.capital_total); w.f64(s.expenditure.interest); w.f64(s.expenditure.principal_repayment); w.f64(s.expenditure.debt_service); w.f64(s.expenditure.total);
+    const auto& m = s.metrics; w.boolean(m.updated); w.boolean(m.stable); w.u64(m.tick); w.u64(m.fiscal_period); w.u64(m.fiscal_year); w.u64(m.chunks_processed); w.f64(m.annualized_revenue); w.f64(m.annualized_operating_expenditure); w.f64(m.annualized_capital_expenditure); w.f64(m.revenue_per_capita); w.f64(m.expenditure_per_capita); w.f64(m.debt_per_capita); w.f64(m.operating_balance); w.f64(m.total_balance); w.f64(m.debt_to_revenue_ratio); w.f64(m.debt_service_to_revenue_ratio); w.f64(m.reserve_ratio); w.f64(m.fiscal_stress_index); w.f64(m.unfunded_expenditure); w.f64(m.new_borrowing); w.f64(m.construction_capital_spending); w.f64(m.maintenance_cost); w.f64(m.update_ms); w.u64(m.state_hash);
+    for (const auto v : {s.cash_balance, s.reserve_balance, s.outstanding_debt, s.interest_rate, s.fiscal_surplus_deficit, s.fiscal_stress_index, s.pending_capital_expenditure}) w.f64(v);
+    for (const auto v : s.tax_rates) w.f64(v); for (const auto v : s.civic_funding) w.f64(v); for (const auto v : s.smoothed_tax_burden) w.f64(v);
+    w.u64(s.fiscal_period); w.u64(s.fiscal_year); w.u64(s.last_update_tick); w.boolean(s.has_update_tick);
+}
+
+bool read_municipal_finance(Reader& r, finance::MunicipalFinancePersistentState& s) {
+    auto& c = s.config;
+    if (!r.boolean(c.enabled) || !r.u32(c.accounting_period_ticks) || !r.u32(c.annual_period_ticks)) return false;
+    for (auto& v : c.tax_rates) if (!r.f64(v)) return false; if (!r.f64(c.income_tax_rate) || !r.f64(c.sales_tax_rate) || !r.f64(c.collection_efficiency) || !r.f64(c.high_rate_base_decay) || !r.f64(c.burden_smoothing)) return false;
+    for (auto& v : c.civic_funding) if (!r.f64(v)) return false; for (auto& v : c.civic_cost_per_capacity) if (!r.f64(v)) return false;
+    if (!r.f64(c.road_maintenance_per_segment) || !r.f64(c.road_maintenance_per_capacity) || !r.f64(c.utility_cost_per_chunk) || !r.f64(c.utility_cost_per_person) || !r.f64(c.other_operating_cost) || !r.f64(c.capital_cost_per_road_segment) || !r.f64(c.capital_cost_per_civic_capacity) || !r.f64(c.reserve_target) || !r.f64(c.reserve_allocation_rate) || !r.f64(c.initial_cash) || !r.f64(c.initial_reserve) || !r.f64(c.initial_debt) || !r.f64(c.base_interest_rate) || !r.f64(c.risk_premium) || !r.f64(c.debt_ceiling_revenue_ratio) || !r.f64(c.debt_service_revenue_ratio) || !r.f64(c.maximum_borrowing_per_period) || !r.f64(c.principal_repayment_rate) || !r.f64(c.fiscal_stress_smoothing) || !r.f64(c.tax_feedback_smoothing) || !r.f64(c.tax_burden_scale) || !r.u64(c.government_id) || !r.u64(c.seed)) return false;
+    if (!read_vector(r, s.tax_bases, 10'000'000ULL, [&r](Reader&, finance::FiscalTaxBaseState& v) { return r.f64(v.residential) && r.f64(v.commercial) && r.f64(v.industrial) && r.f64(v.income) && r.f64(v.sales) && r.f64(v.total) && r.f64(v.residential_burden) && r.f64(v.commercial_burden) && r.f64(v.industrial_burden); })) return false;
+    for (auto& v : s.revenue.categories) if (!r.f64(v)) return false; if (!r.f64(s.revenue.total)) return false;
+    for (auto& v : s.expenditure.operating) if (!r.f64(v)) return false; if (!r.f64(s.expenditure.operating_total) || !r.f64(s.expenditure.capital_total) || !r.f64(s.expenditure.interest) || !r.f64(s.expenditure.principal_repayment) || !r.f64(s.expenditure.debt_service) || !r.f64(s.expenditure.total)) return false;
+    auto& m = s.metrics; if (!r.boolean(m.updated) || !r.boolean(m.stable) || !r.u64(m.tick) || !r.u64(m.fiscal_period) || !r.u64(m.fiscal_year) || !r.u64(m.chunks_processed) || !r.f64(m.annualized_revenue) || !r.f64(m.annualized_operating_expenditure) || !r.f64(m.annualized_capital_expenditure) || !r.f64(m.revenue_per_capita) || !r.f64(m.expenditure_per_capita) || !r.f64(m.debt_per_capita) || !r.f64(m.operating_balance) || !r.f64(m.total_balance) || !r.f64(m.debt_to_revenue_ratio) || !r.f64(m.debt_service_to_revenue_ratio) || !r.f64(m.reserve_ratio) || !r.f64(m.fiscal_stress_index) || !r.f64(m.unfunded_expenditure) || !r.f64(m.new_borrowing) || !r.f64(m.construction_capital_spending) || !r.f64(m.maintenance_cost) || !r.f64(m.update_ms) || !r.u64(m.state_hash)) return false;
+    if (!r.f64(s.cash_balance) || !r.f64(s.reserve_balance) || !r.f64(s.outstanding_debt) || !r.f64(s.interest_rate) || !r.f64(s.fiscal_surplus_deficit) || !r.f64(s.fiscal_stress_index) || !r.f64(s.pending_capital_expenditure)) return false;
+    for (auto& v : s.tax_rates) if (!r.f64(v)) return false; for (auto& v : s.civic_funding) if (!r.f64(v)) return false; for (auto& v : s.smoothed_tax_burden) if (!r.f64(v)) return false;
+    return r.u64(s.fiscal_period) && r.u64(s.fiscal_year) && r.u64(s.last_update_tick) && r.boolean(s.has_update_tick);
+}
+
 void write_terrain_config(Writer& w, const terrain::TerrainConfig& c) { w.u32(c.resolution); w.f64(c.sample_spacing); w.u8(static_cast<std::uint8_t>(c.fixture)); w.u64(c.seed); w.f64(c.amplitude); w.f64(c.frequency); }
 bool read_terrain_config(Reader& r, terrain::TerrainConfig& c) { std::uint8_t fixture{}; if (!r.u32(c.resolution) || !r.f64(c.sample_spacing) || !r.u8(fixture) || fixture > static_cast<std::uint8_t>(terrain::TerrainFixture::Ridge) || !r.u64(c.seed) || !r.f64(c.amplitude) || !r.f64(c.frequency)) return false; c.fixture = static_cast<terrain::TerrainFixture>(fixture); return true; }
 void write_terrain(Writer& w, const terrain::TerrainPersistentState& s) {
@@ -687,6 +722,7 @@ std::vector<SectionBytes> build_sections(const WorldSaveState& state) {
     add(SaveSectionId::Outcomes, [&state](Writer& w) { write_outcomes(w, state.outcomes); });
     add(SaveSectionId::TransportDemand, [&state](Writer& w) { write_transport_demand(w, state.transport_demand); });
     add(SaveSectionId::GoodsFlow, [&state](Writer& w) { write_goods_flow(w, state.goods_flow); });
+    add(SaveSectionId::MunicipalFinance, [&state](Writer& w) { write_municipal_finance(w, state.municipal_finance); });
     return sections;
 }
 
@@ -714,7 +750,7 @@ bool decode_sections(const std::vector<std::uint8_t>& bytes, WorldSaveState& sta
         entry.id = static_cast<SaveSectionId>(id); entry.version = section_version; directory.push_back(entry);
         if (report != nullptr) report->sections.push_back({entry.id, entry.version, entry.size});
     }
-    bool world_seen = false, economy_seen = false, terrain_seen = false, roads_seen = false, zoning_seen = false, land_use_seen = false, migration_seen = false, water_seen = false, sewage_seen = false, power_seen = false, land_value_seen = false, civic_seen = false, outcomes_seen = false, transport_seen = false, goods_seen = false;
+    bool world_seen = false, economy_seen = false, terrain_seen = false, roads_seen = false, zoning_seen = false, land_use_seen = false, migration_seen = false, water_seen = false, sewage_seen = false, power_seen = false, land_value_seen = false, civic_seen = false, outcomes_seen = false, transport_seen = false, goods_seen = false, finance_seen = false;
     for (const auto& entry : directory) {
         const auto payload = std::span<const std::uint8_t>(bytes).subspan(static_cast<std::size_t>(entry.offset), static_cast<std::size_t>(entry.size));
         if (hash_bytes(payload) != entry.checksum) { error(error_out, SaveErrorCode::ChecksumMismatch, "section checksum mismatch"); return false; }
@@ -735,11 +771,12 @@ bool decode_sections(const std::vector<std::uint8_t>& bytes, WorldSaveState& sta
         case SaveSectionId::Outcomes: outcomes_seen = true; ok = read_outcomes(reader, state.outcomes); break;
         case SaveSectionId::TransportDemand: transport_seen = true; ok = read_transport_demand(reader, state.transport_demand); break;
         case SaveSectionId::GoodsFlow: goods_seen = true; ok = read_goods_flow(reader, state.goods_flow); break;
+        case SaveSectionId::MunicipalFinance: finance_seen = true; ok = read_municipal_finance(reader, state.municipal_finance); break;
         default: ok = true; break;
         }
         if (!ok || reader.remaining() != 0U) { error(error_out, SaveErrorCode::InvalidRecord, "invalid save section payload"); return false; }
     }
-    if (!(world_seen && economy_seen && terrain_seen && roads_seen && zoning_seen && land_use_seen && migration_seen && water_seen && sewage_seen && power_seen && land_value_seen && civic_seen && outcomes_seen && transport_seen && goods_seen)) { error(error_out, SaveErrorCode::MissingSection, "mandatory save section is missing"); return false; }
+    if (!(world_seen && economy_seen && terrain_seen && roads_seen && zoning_seen && land_use_seen && migration_seen && water_seen && sewage_seen && power_seen && land_value_seen && civic_seen && outcomes_seen && transport_seen && goods_seen && finance_seen)) { error(error_out, SaveErrorCode::MissingSection, "mandatory save section is missing"); return false; }
     const auto& housing = state.housing;
     const auto chunk_count = state.world.chunks.size();
     const auto& transport_state = state.transport_demand;
@@ -823,6 +860,18 @@ bool decode_sections(const std::vector<std::uint8_t>& bytes, WorldSaveState& sta
         !finite_nonnegative(goods.metrics.allocation_ms) || !finite_nonnegative(goods.metrics.assignment_ms)) {
         error(error_out, SaveErrorCode::InvalidRecord, "goods flow metrics out of bounds"); return false;
     }
+    const auto& finance_state = state.municipal_finance;
+    if (finance_state.tax_bases.size() != chunk_count || finance_state.config.accounting_period_ticks == 0U || finance_state.config.annual_period_ticks < finance_state.config.accounting_period_ticks ||
+        finance_state.config.government_id == 0 || !std::isfinite(finance_state.config.collection_efficiency) || finance_state.config.collection_efficiency < 0.0 || finance_state.config.collection_efficiency > 1.0 ||
+        !std::isfinite(finance_state.config.high_rate_base_decay) || finance_state.config.high_rate_base_decay < 0.0 || finance_state.config.high_rate_base_decay > 1.0 ||
+        !std::isfinite(finance_state.cash_balance) || !std::isfinite(finance_state.reserve_balance) || !std::isfinite(finance_state.outstanding_debt) || finance_state.cash_balance < 0.0 || finance_state.reserve_balance < 0.0 || finance_state.outstanding_debt < 0.0 ||
+        !std::isfinite(finance_state.fiscal_stress_index) || finance_state.fiscal_stress_index < 0.0 || finance_state.fiscal_stress_index > 1.0) {
+        error(error_out, SaveErrorCode::InvalidRecord, "municipal finance state out of bounds"); return false;
+    }
+    for (const auto rate : finance_state.tax_rates) if (!std::isfinite(rate) || rate < 0.0 || rate > 0.20) { error(error_out, SaveErrorCode::InvalidRecord, "municipal tax rate out of bounds"); return false; }
+    for (const auto funding : finance_state.civic_funding) if (!std::isfinite(funding) || funding < 0.0 || funding > 2.0) { error(error_out, SaveErrorCode::InvalidRecord, "civic funding out of bounds"); return false; }
+    for (const auto burden : finance_state.smoothed_tax_burden) if (!std::isfinite(burden) || burden < 0.0 || burden > 1.0) { error(error_out, SaveErrorCode::InvalidRecord, "municipal tax feedback out of bounds"); return false; }
+    for (const auto& base : finance_state.tax_bases) for (const auto value : {base.residential, base.commercial, base.industrial, base.income, base.sales, base.total, base.residential_burden, base.commercial_burden, base.industrial_burden}) if (!std::isfinite(value) || value < 0.0) { error(error_out, SaveErrorCode::InvalidRecord, "municipal tax base out of bounds"); return false; }
     const auto& migration = state.migration;
     const auto finite_migration = [](double value) { return std::isfinite(value); };
     if (migration.states.size() != chunk_count || migration.last_destination_desired.size() != chunk_count ||
@@ -943,7 +992,7 @@ bool decode_sections(const std::vector<std::uint8_t>& bytes, WorldSaveState& sta
         }
         if (pending != chunk.housing_under_construction) { error(error_out, SaveErrorCode::InvalidRecord, "housing construction total mismatch"); return false; }
         const auto& input = housing.market_inputs[i];
-        if (!finite01(input.residential_land_value) || !finite01(input.accessibility) || !finite01(input.civic_outcome)) {
+        if (!finite01(input.residential_land_value) || !finite01(input.accessibility) || !finite01(input.civic_outcome) || !finite01(input.property_tax_burden)) {
             error(error_out, SaveErrorCode::InvalidRecord, "housing market input out of bounds"); return false;
         }
     }
@@ -960,7 +1009,8 @@ bool decode_sections(const std::vector<std::uint8_t>& bytes, WorldSaveState& sta
     }
     for (const auto& input : land_use_state.logistics_inputs) {
         if (!finite01(input.industrial_logistics_accessibility) || !finite01(input.commercial_goods_accessibility) ||
-            !std::isfinite(input.freight_cost_modifier) || input.freight_cost_modifier < 0.25 || input.freight_cost_modifier > 4.0) {
+            !std::isfinite(input.freight_cost_modifier) || input.freight_cost_modifier < 0.25 || input.freight_cost_modifier > 4.0 ||
+            !finite01(input.commercial_tax_burden) || !finite01(input.industrial_tax_burden)) {
             error(error_out, SaveErrorCode::InvalidRecord, "land-use logistics input out of bounds"); return false;
         }
     }

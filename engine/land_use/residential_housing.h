@@ -57,6 +57,7 @@ struct HousingMarketInput {
     double residential_land_value = 0.5;
     double accessibility = 0.5;
     double civic_outcome = 0.5;
+    double property_tax_burden = 0.0;
 };
 
 struct HousingConstructionBatch {

@@ -19,6 +19,7 @@
 #include "engine/transport/mobility_demand.h"
 #include "engine/transport/transport_demand.h"
 #include "engine/transport/goods_flow.h"
+#include "engine/finance/municipal_finance.h"
 #include "engine/transport/congestion_assignment.h"
 #include "engine/transport/network_assignment.h"
 #include "engine/transport/road_editing.h"
@@ -747,6 +748,58 @@ void goods_flow_tests() {
     const auto cadence_hash = cadence.state_hash();
     CHECK(!cadence.tick(1, world, economy, land_use_system, passenger_transport, network, mapping).updated);
     CHECK(cadence.state_hash() == cadence_hash);
+}
+
+void municipal_finance_tests() {
+    using namespace metroplex;
+    world::ChunkWorld world({40'000, 4, 0xF15CA1});
+    economy::AggregateEconomy economy(world);
+    for (std::uint64_t tick = 0; tick < 8; ++tick) CHECK(economy.tick(tick, economy::EconomyMode::AllHotReference).stable);
+    land_use::ResidentialHousingSystem housing(world);
+    land_use::ZoningSystem zoning(world);
+    land_use::GeneralizedLandUseSystem land_use_system(world, housing, economy);
+    land_use_system.set_zoning_system(&zoning);
+    land_use::LandValueSystem land_value(world, economy, housing);
+    land_use_system.set_land_value_system(&land_value);
+    for (std::size_t i = 0; i < world.chunks().size(); ++i) {
+        auto& h = housing.chunks()[i];
+        h.residential_capacity = 1000U + static_cast<std::uint64_t>(i) * 500U;
+        h.occupied_units = h.residential_capacity / 2U;
+        h.vacant_units = h.residential_capacity - h.occupied_units;
+        h.housing_price_index = i == 0 ? 2.0 : 0.8;
+        h.rent_index = i == 0 ? 1.8 : 0.8;
+        auto& p = land_use_system.chunks()[i];
+        p.commercial.floor_space = 500.0 + i * 300.0; p.commercial.occupied_space = p.commercial.floor_space * 0.8; p.commercial.vacant_space = p.commercial.floor_space - p.commercial.occupied_space; p.commercial.realized_employment = p.commercial.occupied_space; p.commercial.rent_index = i == 1 ? 2.0 : 0.8;
+        p.industrial.floor_space = 600.0 + i * 250.0; p.industrial.occupied_space = p.industrial.floor_space * 0.75; p.industrial.vacant_space = p.industrial.floor_space - p.industrial.occupied_space; p.industrial.realized_employment = p.industrial.occupied_space; p.industrial.rent_index = i == 2 ? 1.5 : 0.9;
+    }
+    civic::CivicServiceSystem civic_system(world, economy, housing, land_use_system);
+    civic_system.set_road_network(nullptr);
+    CHECK(civic_system.create_facility(civic::CivicServiceType::Education, world.chunks()[0].coord(), 500.0) != 0);
+    CHECK(civic_system.create_facility(civic::CivicServiceType::Healthcare, world.chunks()[1].coord(), 500.0) != 0);
+    const auto roads = transport::RoadNetworkSource::make_irregular_fixture();
+    finance::MunicipalFinanceConfig config{}; config.accounting_period_ticks = 1; config.annual_period_ticks = 12; config.initial_cash = 1000.0; config.initial_reserve = 500.0; config.maximum_borrowing_per_period = 10'000.0;
+    finance::MunicipalFinanceSystem finance_system(world.chunks().size(), config);
+    const auto first = finance_system.tick(0, world, economy, housing, land_use_system, civic_system, roads);
+    CHECK(first.updated); CHECK(first.annualized_revenue > 0.0); CHECK(first.annualized_operating_expenditure > 0.0); CHECK(finance_system.validate_invariants());
+    CHECK(finance_system.tax_bases()[0].residential != finance_system.tax_bases()[1].residential);
+    const auto old_revenue = finance_system.revenue().categories[0];
+    CHECK(finance_system.set_tax_rate(finance::RevenueCategory::ResidentialProperty, 0.10));
+    const auto second = finance_system.tick(1, world, economy, housing, land_use_system, civic_system, roads);
+    CHECK(second.updated); CHECK(finance_system.revenue().categories[0] > old_revenue);
+    civic_system.update(2);
+    const auto normal_capacity = civic_system.services()[static_cast<std::size_t>(civic::CivicServiceType::Education)].total_capacity;
+    CHECK(finance_system.set_civic_funding(civic::CivicServiceType::Education, 0.20));
+    CHECK(civic_system.set_funding_level(civic::CivicServiceType::Education, 0.20));
+    civic_system.update(3);
+    CHECK(civic_system.services()[static_cast<std::size_t>(civic::CivicServiceType::Education)].total_capacity < normal_capacity);
+    CHECK(finance_system.record_capital_expenditure(1'000'000.0));
+    finance_system.tick(2, world, economy, housing, land_use_system, civic_system, roads);
+    CHECK(finance_system.expenditure().capital_total > 0.0);
+    CHECK(finance_system.outstanding_debt() > 0.0 || finance_system.metrics().unfunded_expenditure > 0.0);
+    auto saved = finance_system.capture_persistent_state();
+    finance::MunicipalFinanceSystem restored(world.chunks().size());
+    CHECK(restored.restore_persistent_state(saved));
+    CHECK(restored.state_hash() == finance_system.state_hash());
 }
 
 void network_assignment_tests() {
@@ -2641,6 +2694,7 @@ void persistence_tests() {
     state.transport_demand = transport_demand.capture_persistent_state();
     state.goods_flow = goods_flow.capture_persistent_state();
     state.land_use = land_use.capture_persistent_state();
+    finance::MunicipalFinanceSystem municipal_finance(world.chunks().size());
     civic::CivicServiceSystem civic_system(world, economy, housing, land_use);
     civic_system.set_road_network(&routing);
     CHECK(civic_system.create_facility(civic::CivicServiceType::Fire, world.chunks()[0].coord(), 100.0) != 0);
@@ -2650,6 +2704,10 @@ void persistence_tests() {
     state.economy = economy.capture_persistent_state();
     state.civic = civic_system.capture_persistent_state();
     state.outcomes = outcomes.capture_persistent_state();
+    municipal_finance.tick(0, world, economy, housing, land_use, civic_system, roads);
+    state.municipal_finance = municipal_finance.capture_persistent_state();
+    state.land_use = land_use.capture_persistent_state();
+    state.housing = housing.capture_persistent_state();
     persistence::SaveError error{};
     CHECK(persistence::save_world(path, state, nullptr, &error));
     persistence::WorldSaveState loaded{};
@@ -2690,6 +2748,7 @@ int main() {
     mobility_demand_tests();
     transport_demand_tests();
     goods_flow_tests();
+    municipal_finance_tests();
     network_assignment_tests();
     road_network_source_tests();
     road_editing_tests();

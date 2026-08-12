@@ -48,6 +48,8 @@ struct LandUseLogisticsInput {
     double industrial_logistics_accessibility = 1.0;
     double commercial_goods_accessibility = 1.0;
     double freight_cost_modifier = 1.0;
+    double commercial_tax_burden = 0.0;
+    double industrial_tax_burden = 0.0;
 };
 
 struct GeneralizedLandUseConfig {

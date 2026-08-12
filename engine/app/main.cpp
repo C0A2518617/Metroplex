@@ -15,6 +15,7 @@
 #include "engine/transport/congestion_assignment.h"
 #include "engine/transport/transport_demand.h"
 #include "engine/transport/goods_flow.h"
+#include "engine/finance/municipal_finance.h"
 #include "engine/transport/road_tool.h"
 #include "engine/terrain/terrain_heightfield.h"
 #include "engine/terrain/terrain_edit.h"
@@ -460,6 +461,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         transport::AggregateTransportDemand visual_transport(utility_world.chunks().size());
         transport::AggregateGoodsFlow visual_goods(utility_world.chunks().size());
         visual_goods.add_gateway({1U, 0U, 5000.0, 5000.0, 5000.0, 5000.0, 1.0, 1.0, true});
+        finance::MunicipalFinanceSystem visual_finance(utility_world.chunks().size());
         civic::CivicServiceConfig visual_civic_config{};
         visual_civic_config.update_period = 8;
         civic::CivicServiceSystem visual_civic(utility_world, visual_economy, visual_housing, visual_land_use, visual_civic_config);
@@ -842,6 +844,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     if (civic_placement_mode) {
                         if (const auto* chunk = utility_chunk_at(cursor.x, cursor.y)) {
                             const auto id = visual_civic.create_facility(civic_service, chunk->coord(), 500.0);
+                            if (id != 0) (void)visual_finance.record_capital_expenditure(1000.0);
                             core::log_format(core::LogLevel::Info, "Placed civic facility {} service={} at chunk ({}, {})",
                                 id, static_cast<int>(civic_service), chunk->coord().x, chunk->coord().y);
                             preview_upload_required = true;
@@ -872,7 +875,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         const auto result = road_tool.commit(road_source, cursor);
                         if (!result.network_dirty) {
                             preview_upload_required = true;
-                        } else {
+                    } else {
+                        (void)visual_finance.record_capital_expenditure(static_cast<double>(result.edit.created_segments.size()) * visual_finance.config().capital_cost_per_road_segment);
                         core::log_format(core::LogLevel::Info,
                             "Road source commit: geometry {:.3f} ms, candidates {:.3f} ms, intersections {:.3f} ms, mutation {:.3f} ms, spatial index {:.3f} ms",
                             result.edit.geometry_ms, result.edit.candidate_query_ms, result.edit.intersection_ms,
@@ -905,7 +909,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     visual_housing_inputs[i] = land_use::HousingMarketInput{
                         visual_land_value.value(i, land_use::LandValueUse::Residential),
                         external.passenger_accessibility,
-                        civic_outcome};
+                        civic_outcome,
+                        i < visual_finance.tax_bases().size() ? visual_finance.tax_bases()[i].residential_burden : 0.0};
                 }
                 visual_housing.set_market_inputs(visual_housing_inputs);
                 (void)visual_housing.update(utility_tick, visual_economy, {}, {}, {}, zoning.residential_development_permissions());
@@ -940,8 +945,14 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 visual_land_value.set_external_inputs(visual_land_value_inputs);
                 (void)visual_land_value.update(utility_tick);
                 (void)visual_land_use.update(utility_tick);
+                const auto funding = visual_finance.civic_funding();
+                for (std::size_t i = 0; i < funding.size(); ++i) (void)visual_civic.set_funding_level(static_cast<civic::CivicServiceType>(i), funding[i]);
                 (void)visual_civic.update(utility_tick);
                 (void)visual_outcomes.update(utility_tick);
+                const auto fiscal = visual_finance.tick(utility_tick, utility_world, visual_economy, visual_housing, visual_land_use, visual_civic, road_source);
+                if (fiscal.updated) core::log_format(core::LogLevel::Info, "Fiscal period {} revenue {:.1f} operating {:.1f} capital {:.1f} cash {:.1f} debt {:.1f} balance {:.1f} stress {:.3f}",
+                    fiscal.fiscal_period, fiscal.annualized_revenue, fiscal.annualized_operating_expenditure, fiscal.annualized_capital_expenditure,
+                    visual_finance.cash_balance(), visual_finance.outstanding_debt(), fiscal.total_balance, fiscal.fiscal_stress_index);
                 const auto building_hash_before = building_projection.state_hash();
                 building_projection.synchronize();
                 building_upload_required = building_upload_required || building_hash_before != building_projection.state_hash();

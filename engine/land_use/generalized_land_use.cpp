@@ -159,6 +159,8 @@ void GeneralizedLandUseSystem::set_logistics_inputs(std::span<const LandUseLogis
         logistics_inputs_[index].commercial_goods_accessibility = clamp01(inputs[index].commercial_goods_accessibility, 1.0);
         logistics_inputs_[index].freight_cost_modifier = std::clamp(
             std::isfinite(inputs[index].freight_cost_modifier) ? inputs[index].freight_cost_modifier : 1.0, 0.25, 4.0);
+        logistics_inputs_[index].commercial_tax_burden = clamp01(inputs[index].commercial_tax_burden, 0.0);
+        logistics_inputs_[index].industrial_tax_burden = clamp01(inputs[index].industrial_tax_burden, 0.0);
         dirty_chunks_[index] = 1U;
     }
 }
@@ -213,18 +215,19 @@ void GeneralizedLandUseSystem::update_property_market(
         const auto logistics_accessibility = component == LandUseComponent::Commercial ?
             logistics.commercial_goods_accessibility : logistics.industrial_logistics_accessibility;
         const auto freight_cost_modifier = component == LandUseComponent::Industrial ? logistics.freight_cost_modifier : 1.0;
+        const auto tax_burden = component == LandUseComponent::Commercial ? logistics.commercial_tax_burden : logistics.industrial_tax_burden;
         const auto productivity = clamp01((0.50 + 0.50 * sector.effective_productivity) * logistics_accessibility / freight_cost_modifier, 0.50);
         const auto rent_target = std::clamp(0.55 + config_.property_rent_demand_sensitivity * shortage +
             config_.property_rent_land_value_sensitivity * land_value +
             config_.property_rent_accessibility_sensitivity * clamp01(accessibility, 0.5) +
-            0.10 * productivity - 0.25 * vacancy, 0.25, 4.0);
+            0.10 * productivity - 0.25 * vacancy - 0.16 * tax_burden, 0.25, 4.0);
         property.rent_index += (rent_target - property.rent_index) * config_.property_rent_smoothing;
         const auto affordability = clamp01((config_.property_affordability_floor + productivity * 0.80) /
             std::max(0.25, property.rent_index), config_.property_affordability_floor);
         property.occupancy_feasibility = property.property_demand > 1.0e-9 ?
             clamp01(property.floor_space / property.property_demand) * affordability : 1.0;
         property.realized_employment = std::min(property.desired_employment,
-            property.floor_space / space_per_job * affordability * logistics_accessibility);
+            property.floor_space / space_per_job * affordability * logistics_accessibility * (1.0 - 0.18 * tax_burden));
         property.occupied_space = std::clamp(property.realized_employment * space_per_job, 0.0, property.floor_space);
         property.vacant_space = std::max(0.0, property.floor_space - property.occupied_space);
         property.unmet_property_demand = std::max(0.0, property.property_demand - property.floor_space);
@@ -478,7 +481,9 @@ bool GeneralizedLandUseSystem::validate_invariants() const noexcept {
         const auto& logistics = logistics_inputs_[index];
         if (!std::isfinite(logistics.industrial_logistics_accessibility) || logistics.industrial_logistics_accessibility < 0.0 || logistics.industrial_logistics_accessibility > 1.0 ||
             !std::isfinite(logistics.commercial_goods_accessibility) || logistics.commercial_goods_accessibility < 0.0 || logistics.commercial_goods_accessibility > 1.0 ||
-            !std::isfinite(logistics.freight_cost_modifier) || logistics.freight_cost_modifier < 0.25 || logistics.freight_cost_modifier > 4.0) return false;
+            !std::isfinite(logistics.freight_cost_modifier) || logistics.freight_cost_modifier < 0.25 || logistics.freight_cost_modifier > 4.0 ||
+            !std::isfinite(logistics.commercial_tax_burden) || logistics.commercial_tax_burden < 0.0 || logistics.commercial_tax_burden > 1.0 ||
+            !std::isfinite(logistics.industrial_tax_burden) || logistics.industrial_tax_burden < 0.0 || logistics.industrial_tax_burden > 1.0) return false;
     }
     return true;
 }
@@ -509,6 +514,8 @@ std::uint64_t GeneralizedLandUseSystem::state_hash() const noexcept {
         hash ^= std::bit_cast<std::uint64_t>(logistics.industrial_logistics_accessibility) + (hash << 6U) + (hash >> 2U);
         hash ^= std::bit_cast<std::uint64_t>(logistics.commercial_goods_accessibility) + (hash << 6U) + (hash >> 2U);
         hash ^= std::bit_cast<std::uint64_t>(logistics.freight_cost_modifier) + (hash << 6U) + (hash >> 2U);
+        hash ^= std::bit_cast<std::uint64_t>(logistics.commercial_tax_burden) + (hash << 6U) + (hash >> 2U);
+        hash ^= std::bit_cast<std::uint64_t>(logistics.industrial_tax_burden) + (hash << 6U) + (hash >> 2U);
     }
     hash ^= last_update_tick_ + (hash << 6U) + (hash >> 2U);
     hash ^= has_update_tick_ ? 0xBADC0FFEEULL : 0ULL;

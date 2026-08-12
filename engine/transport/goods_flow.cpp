@@ -325,7 +325,7 @@ GoodsFlowMetrics AggregateGoodsFlow::tick(
     std::vector<land_use::LandUseLogisticsInput> logistics_inputs(chunks_.size());
     for (std::size_t index = 0; index < chunks_.size(); ++index) {
         logistics_inputs[index] = {chunks_[index].industrial_logistics_accessibility, chunks_[index].commercial_goods_accessibility,
-            std::clamp(1.0 + chunks_[index].freight_transport_cost / 20.0, 0.25, 4.0)};
+            std::clamp(1.0 + chunks_[index].freight_transport_cost / 20.0, 0.25, 4.0), 0.0, 0.0};
     }
     land_use.set_logistics_inputs(logistics_inputs);
     metrics_.stable = transport_metrics.stable &&

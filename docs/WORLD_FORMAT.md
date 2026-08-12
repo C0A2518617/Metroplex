@@ -8,7 +8,7 @@ wall-clock timings.
 
 ## Container
 
-The current format version is `7`. All integer and floating-point fields are
+The current format version is `8`. All integer and floating-point fields are
 written explicitly in little-endian form. The fixed header is 40 bytes:
 
 | offset | size | field |
@@ -32,7 +32,7 @@ live world.
 
 ## Sections and authority
 
-Version 7 contains the following mandatory sections:
+Version 8 contains the following mandatory sections:
 
 | section | authoritative contents | reconstructed after load |
 |---|---|---|
@@ -50,6 +50,7 @@ Version 7 contains the following mandatory sections:
 | Power | network topology/generators/lines and population service snapshots | network lookup maps |
 | Civic | stable facility records, demand/results, coverage, accessible capacity, delivery, diagnostics, generations, cadence state | road accessibility labels and heatmap geometry |
 | Outcomes | Education/Healthcare service ratios, Human Capital/Health targets and stocks, smoothing rates/configuration, modifiers, generations, scheduler age | economy input vector is republished after restore |
+| MunicipalFinance | government policy, tax bases, revenue/expenditure ledgers, cash/reserve/debt, interest, fiscal stress, tax-burden smoothing, accounting phase | annualized/diagnostic views only |
 
 CSR routing graphs, building/lot projections, hydrology solutions, render
 meshes, GPU buffers, and terrain page residency are derived. Roads are the

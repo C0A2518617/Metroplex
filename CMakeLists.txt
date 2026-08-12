@@ -45,6 +45,7 @@ set(METROPLEX_ENGINE_SOURCES
     engine/transport/mobility_demand.cpp
     engine/transport/transport_demand.cpp
     engine/transport/goods_flow.cpp
+    engine/finance/municipal_finance.cpp
     engine/transport/road_geometry.cpp
     engine/transport/road_editing.cpp
     engine/transport/road_tool.cpp

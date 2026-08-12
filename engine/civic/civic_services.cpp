@@ -29,7 +29,8 @@ bool valid_config(const CivicServiceConfig& config) noexcept {
     for (std::size_t service = 0; service < CivicServiceTypeCount; ++service) {
         if (!std::isfinite(config.maximum_travel_cost[service]) || config.maximum_travel_cost[service] <= 0.0 ||
             !std::isfinite(config.impedance_scale[service]) || config.impedance_scale[service] <= 0.0 ||
-            !std::isfinite(config.impedance_exponent[service]) || config.impedance_exponent[service] <= 0.0) return false;
+            !std::isfinite(config.impedance_exponent[service]) || config.impedance_exponent[service] <= 0.0 ||
+            !std::isfinite(config.funding_level[service]) || config.funding_level[service] < 0.0 || config.funding_level[service] > 2.0) return false;
     }
     const auto& d = config.demand;
     for (const auto value : std::array<double, 10>{d.fire_population, d.fire_developed_land, d.fire_built_capacity,
@@ -62,6 +63,8 @@ CivicServiceSystem::CivicServiceSystem(
         if (!std::isfinite(config_.impedance_exponent[service]) || config_.impedance_exponent[service] <= 0.0) {
             config_.impedance_exponent[service] = 1.0;
         }
+        if (!std::isfinite(config_.funding_level[service])) config_.funding_level[service] = 1.0;
+        config_.funding_level[service] = std::clamp(config_.funding_level[service], 0.0, 2.0);
     }
 }
 
@@ -150,6 +153,15 @@ bool CivicServiceSystem::set_enabled(CivicFacilityId id, bool enabled) {
     if (facility == nullptr) return false;
     if (facility->enabled == enabled) return true;
     facility->enabled = enabled;
+    mark_dirty();
+    return true;
+}
+
+bool CivicServiceSystem::set_funding_level(CivicServiceType service, double funding) {
+    const auto index = service_index(service);
+    if (index >= CivicServiceTypeCount || !std::isfinite(funding) || funding < 0.0 || funding > 2.0) return false;
+    if (config_.funding_level[index] == funding) return true;
+    config_.funding_level[index] = funding;
     mark_dirty();
     return true;
 }
@@ -327,8 +339,9 @@ void CivicServiceSystem::solve_service(
     const std::vector<std::vector<Reachability>>& access) {
     const auto service_slot = service_index(service);
     std::vector<double> remaining(facilities_.size(), 0.0);
+    const auto funding_modifier = std::sqrt(std::clamp(config_.funding_level[service_slot], 0.0, 2.0));
     for (const auto facility_index : service_facilities) remaining[facility_index] =
-        facilities_[facility_index].enabled ? facilities_[facility_index].capacity : 0.0;
+        facilities_[facility_index].enabled ? facilities_[facility_index].capacity * funding_modifier : 0.0;
     // Keep the pre-allocation capacity snapshot separate.  accessible_capacity
     // describes what the network could serve from this chunk, while remaining
     // is mutated by the deterministic allocation pass below.
@@ -370,7 +383,7 @@ void CivicServiceSystem::solve_service(
         auto& diagnostic = facility_diagnostics_[facility_index];
         if (diagnostic.allocated_capacity > epsilon) diagnostic.mean_travel_cost /=
             std::max(epsilon, diagnostic.allocated_capacity);
-        diagnostic.unused_capacity = std::max(0.0, facilities_[facility_index].capacity - diagnostic.allocated_capacity);
+        diagnostic.unused_capacity = std::max(0.0, facilities_[facility_index].capacity * funding_modifier - diagnostic.allocated_capacity);
     }
 }
 
@@ -381,7 +394,7 @@ void CivicServiceSystem::rebuild_summary() {
         summary.minimum_service_ratio = 1.0;
         for (const auto& facility : facilities_) if (service_index(facility.service) == service) {
             ++summary.facility_count;
-            if (facility.enabled) summary.total_capacity += facility.capacity;
+            if (facility.enabled) summary.total_capacity += facility.capacity * std::sqrt(std::clamp(config_.funding_level[service], 0.0, 2.0));
         }
         for (const auto& chunk : chunks_) {
             summary.total_demand += chunk.demand[service];
@@ -536,6 +549,7 @@ std::uint64_t CivicServiceSystem::state_hash() const noexcept {
     for (const auto value : config_.maximum_travel_cost) hash = mix(hash, double_bits(value));
     for (const auto value : config_.impedance_scale) hash = mix(hash, double_bits(value));
     for (const auto value : config_.impedance_exponent) hash = mix(hash, double_bits(value));
+    for (const auto value : config_.funding_level) hash = mix(hash, double_bits(value));
     const auto& demand = config_.demand;
     for (const auto value : std::array<double, 10>{demand.fire_population, demand.fire_developed_land, demand.fire_built_capacity,
         demand.fire_industrial_share, demand.police_population, demand.police_commercial_activity, demand.police_developed_land,
@@ -586,6 +600,7 @@ std::uint64_t CivicServiceSystem::state_hash() const noexcept {
 
 bool CivicServiceSystem::validate_invariants() const noexcept {
     if (chunks_.size() != world_.chunks().size() || facility_diagnostics_.size() != facilities_.size()) return false;
+    for (const auto funding : config_.funding_level) if (!std::isfinite(funding) || funding < 0.0 || funding > 2.0) return false;
     std::unordered_set<CivicFacilityId> ids;
     for (const auto& facility : facilities_) {
         if (facility.id == 0 || !ids.insert(facility.id).second || !valid_service(static_cast<std::uint8_t>(facility.service)) ||

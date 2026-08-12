@@ -24,6 +24,7 @@
 #include "engine/transport/transport_demand.h"
 #include "engine/transport/goods_flow.h"
 #include "engine/transport/congestion_assignment.h"
+#include "engine/finance/municipal_finance.h"
 #include "engine/transport/network_assignment.h"
 #include "engine/transport/road_editing.h"
 #include "engine/transport/road_network.h"
@@ -3275,6 +3276,7 @@ struct SaveLoadRuntime {
     metroplex::transport::RoadNetwork routing;
     metroplex::transport::AggregateTransportDemand transport;
     metroplex::transport::AggregateGoodsFlow goods;
+    metroplex::finance::MunicipalFinanceSystem finance;
     metroplex::civic::CivicServiceSystem civic;
     metroplex::civic::CivicOutcomeSystem outcomes;
     std::uint64_t tick = 0;
@@ -3289,6 +3291,7 @@ struct SaveLoadRuntime {
           land_use(world, housing, economy, luc), land_value(world, economy, housing), terrain(tc), routing(),
           transport(world.chunks().size()),
           goods(world.chunks().size()),
+          finance(world.chunks().size()),
           civic(world, economy, housing, land_use), outcomes(world, civic, economy) {
         std::vector<metroplex::land_use::LandValueExternalInput> inputs(world.chunks().size());
         for (std::size_t i = 0; i < inputs.size(); ++i) {
@@ -3351,6 +3354,7 @@ void run_save_load_tick(SaveLoadRuntime& r) {
             r.land_value.value(i, land_use::LandValueUse::Residential),
             external.passenger_accessibility,
             (outcome.health + outcome.human_capital) * 0.5};
+        if (i < r.finance.tax_bases().size()) housing_inputs[i].property_tax_burden = r.finance.tax_bases()[i].residential_burden;
     }
     r.housing.set_market_inputs(housing_inputs);
     auto land_value_inputs = std::vector<land_use::LandValueExternalInput>(r.land_value.external_inputs().begin(), r.land_value.external_inputs().end());
@@ -3388,19 +3392,22 @@ void run_save_load_tick(SaveLoadRuntime& r) {
     r.economy.set_infrastructure_services(services, r.power_loop.metrics().state_hash ^ r.water_loop.metrics().state_hash, std::max(r.power_loop.metrics().service_state_age, r.water_loop.metrics().service_state_age));
     (void)r.land_value.update(r.tick);
     (void)r.land_use.update(r.tick);
+    const auto funding = r.finance.civic_funding();
+    for (std::size_t i = 0; i < funding.size(); ++i) (void)r.civic.set_funding_level(static_cast<civic::CivicServiceType>(i), funding[i]);
     (void)r.civic.update(r.tick);
     (void)r.outcomes.update(r.tick);
+    (void)r.finance.tick(r.tick, r.world, r.economy, r.housing, r.land_use, r.civic, r.roads);
     ++r.tick;
 }
 
 metroplex::persistence::WorldSaveState capture_save_load_state(const SaveLoadRuntime& r) {
-    metroplex::persistence::WorldSaveState s{}; s.simulation_tick = r.tick; s.world = r.world.capture_persistent_state(); s.economy = r.economy.capture_persistent_state(); s.terrain = r.terrain.capture_persistent_state(); s.roads = r.roads.capture_persistent_state(); s.zoning = r.zoning.capture_persistent_state(); s.housing = r.housing.capture_persistent_state(); s.land_use = r.land_use.capture_persistent_state(); s.land_value = r.land_value.capture_persistent_state(); s.migration = r.migration.capture_persistent_state(); s.transport_demand = r.transport.capture_persistent_state(); s.goods_flow = r.goods.capture_persistent_state(); s.water = r.water.capture_persistent_state(); s.sewage = r.sewage.capture_persistent_state(); s.water_loop = r.water_loop.capture_persistent_state(); s.power = r.power.capture_persistent_state(); s.power_loop = r.power_loop.capture_persistent_state(); s.civic = r.civic.capture_persistent_state(); s.outcomes = r.outcomes.capture_persistent_state(); return s;
+    metroplex::persistence::WorldSaveState s{}; s.simulation_tick = r.tick; s.world = r.world.capture_persistent_state(); s.economy = r.economy.capture_persistent_state(); s.terrain = r.terrain.capture_persistent_state(); s.roads = r.roads.capture_persistent_state(); s.zoning = r.zoning.capture_persistent_state(); s.housing = r.housing.capture_persistent_state(); s.land_use = r.land_use.capture_persistent_state(); s.land_value = r.land_value.capture_persistent_state(); s.migration = r.migration.capture_persistent_state(); s.transport_demand = r.transport.capture_persistent_state(); s.goods_flow = r.goods.capture_persistent_state(); s.municipal_finance = r.finance.capture_persistent_state(); s.water = r.water.capture_persistent_state(); s.sewage = r.sewage.capture_persistent_state(); s.water_loop = r.water_loop.capture_persistent_state(); s.power = r.power.capture_persistent_state(); s.power_loop = r.power_loop.capture_persistent_state(); s.civic = r.civic.capture_persistent_state(); s.outcomes = r.outcomes.capture_persistent_state(); return s;
 }
 
 SaveLoadRuntime restore_save_load_runtime(const metroplex::persistence::WorldSaveState& s) {
     SaveLoadRuntime r(s.world.config, s.economy.config, s.water_loop.config, s.power_loop.config, s.migration.config, s.housing.config, s.zoning.config, s.land_use.config, s.terrain.config); std::string error;
     const auto restore = [&error](bool ok, const char* name) { if (!ok) throw std::runtime_error(std::string("restore ") + name + ": " + error); };
-    restore(r.world.restore_persistent_state(s.world, &error), "world"); restore(r.economy.restore_persistent_state(s.economy, &error), "economy"); restore(r.terrain.restore_persistent_state(s.terrain, &error), "terrain"); restore(r.roads.restore_persistent_state(s.roads, &error), "roads"); r.routing = metroplex::transport::RoadNetwork::compile_trusted(r.roads); r.civic.set_road_network(&r.routing); restore(r.zoning.restore_persistent_state(s.zoning, &error), "zoning"); restore(r.housing.restore_persistent_state(s.housing, &error), "housing"); restore(r.land_use.restore_persistent_state(s.land_use, &error), "land_use"); restore(r.land_value.restore_persistent_state(s.land_value, &error), "land_value"); restore(r.migration.restore_persistent_state(s.migration, &error), "migration"); restore(r.transport.restore_persistent_state(s.transport_demand, &error), "transport_demand"); restore(r.goods.restore_persistent_state(s.goods_flow, &error), "goods_flow"); restore(r.water.restore_persistent_state(s.water, &error), "water"); restore(r.sewage.restore_persistent_state(s.sewage, &error), "sewage"); restore(r.water_loop.restore_persistent_state(s.water_loop, &error), "water_loop"); restore(r.power.restore_persistent_state(s.power, &error), "power"); restore(r.power_loop.restore_persistent_state(s.power_loop, &error), "power_loop"); restore(r.civic.restore_persistent_state(s.civic, &error), "civic"); restore(r.outcomes.restore_persistent_state(s.outcomes, &error), "outcomes"); r.land_use.set_land_value_system(&r.land_value); r.tick = s.simulation_tick; return r;
+    restore(r.world.restore_persistent_state(s.world, &error), "world"); restore(r.economy.restore_persistent_state(s.economy, &error), "economy"); restore(r.terrain.restore_persistent_state(s.terrain, &error), "terrain"); restore(r.roads.restore_persistent_state(s.roads, &error), "roads"); r.routing = metroplex::transport::RoadNetwork::compile_trusted(r.roads); r.civic.set_road_network(&r.routing); restore(r.zoning.restore_persistent_state(s.zoning, &error), "zoning"); restore(r.housing.restore_persistent_state(s.housing, &error), "housing"); restore(r.land_use.restore_persistent_state(s.land_use, &error), "land_use"); restore(r.land_value.restore_persistent_state(s.land_value, &error), "land_value"); restore(r.migration.restore_persistent_state(s.migration, &error), "migration"); restore(r.transport.restore_persistent_state(s.transport_demand, &error), "transport_demand"); restore(r.goods.restore_persistent_state(s.goods_flow, &error), "goods_flow"); restore(r.finance.restore_persistent_state(s.municipal_finance, &error), "municipal_finance"); restore(r.water.restore_persistent_state(s.water, &error), "water"); restore(r.sewage.restore_persistent_state(s.sewage, &error), "sewage"); restore(r.water_loop.restore_persistent_state(s.water_loop, &error), "water_loop"); restore(r.power.restore_persistent_state(s.power, &error), "power"); restore(r.power_loop.restore_persistent_state(s.power_loop, &error), "power_loop"); restore(r.civic.restore_persistent_state(s.civic, &error), "civic"); restore(r.outcomes.restore_persistent_state(s.outcomes, &error), "outcomes"); r.land_use.set_land_value_system(&r.land_value); r.tick = s.simulation_tick; return r;
 }
 
 struct SaveLoadBenchmarkResult {
@@ -3409,6 +3416,29 @@ struct SaveLoadBenchmarkResult {
     std::vector<std::pair<std::uint32_t, std::uint64_t>> section_bytes;
     bool deterministic_save = false, immediate_roundtrip = false, continuation_equal = false, derived_equal = false;
 };
+
+struct MunicipalFinanceBenchmarkResult {
+    std::uint64_t population = 0, chunks = 0, ticks = 0, memory_bytes = 0, state_hash = 0;
+    double runtime_ms = 0.0, ticks_per_second = 0.0, tax_base = 0.0, revenue = 0.0, operating = 0.0, capital = 0.0, debt = 0.0, interest = 0.0, balance = 0.0;
+    bool stable = true;
+};
+
+MunicipalFinanceBenchmarkResult run_municipal_finance_benchmark(std::uint64_t population, std::uint32_t chunks, std::uint32_t ticks, std::uint64_t seed) {
+    if (population == 0 || chunks == 0 || ticks == 0) throw std::invalid_argument("finance requires positive population, chunks, and ticks");
+    auto runtime = SaveLoadRuntime::make_initial(population, chunks, seed);
+    const auto start = std::chrono::steady_clock::now();
+    for (std::uint32_t tick = 0; tick < ticks; ++tick) run_save_load_tick(runtime);
+    const auto elapsed = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+    MunicipalFinanceBenchmarkResult result{}; result.population = population; result.chunks = chunks; result.ticks = ticks; result.runtime_ms = elapsed; result.ticks_per_second = elapsed > 0.0 ? ticks * 1000.0 / elapsed : 0.0;
+    for (const auto& base : runtime.finance.tax_bases()) result.tax_base += base.total;
+    result.revenue = runtime.finance.revenue().total; result.operating = runtime.finance.expenditure().operating_total; result.capital = runtime.finance.expenditure().capital_total; result.debt = runtime.finance.outstanding_debt(); result.interest = runtime.finance.expenditure().interest; result.balance = runtime.finance.fiscal_surplus_deficit(); result.memory_bytes = runtime.finance.tax_bases().size() * sizeof(metroplex::finance::FiscalTaxBaseState); result.state_hash = runtime.finance.state_hash(); result.stable = runtime.finance.validate_invariants();
+    return result;
+}
+
+void print_municipal_finance_result(const MunicipalFinanceBenchmarkResult& result, bool json) {
+    if (json) std::cout << std::format("{{\"workload\":\"municipal_finance\",\"population\":{},\"chunks\":{},\"ticks\":{},\"runtime_ms\":{:.6f},\"ticks_per_second\":{:.6f},\"memory_bytes\":{},\"tax_base\":{:.6f},\"revenue\":{:.6f},\"operating_expenditure\":{:.6f},\"capital_expenditure\":{:.6f},\"debt\":{:.6f},\"interest\":{:.6f},\"fiscal_balance\":{:.6f},\"stable\":{},\"state_hash\":\"{:016x}\"}}\n", result.population, result.chunks, result.ticks, result.runtime_ms, result.ticks_per_second, result.memory_bytes, result.tax_base, result.revenue, result.operating, result.capital, result.debt, result.interest, result.balance, result.stable, result.state_hash);
+    else std::cout << "workload: municipal_finance\npopulation/chunks/ticks: " << result.population << '/' << result.chunks << '/' << result.ticks << "\nruntime/ticks per second: " << result.runtime_ms << '/' << result.ticks_per_second << "\ntax base/revenue/operating/capital: " << result.tax_base << '/' << result.revenue << '/' << result.operating << '/' << result.capital << "\ndebt/interest/balance: " << result.debt << '/' << result.interest << '/' << result.balance << "\nmemory/stable/hash: " << result.memory_bytes << '/' << result.stable << '/' << std::format("{:016x}\n", result.state_hash);
+}
 
 SaveLoadBenchmarkResult run_save_load_benchmark(std::uint64_t population, std::uint32_t chunks, std::uint32_t split_ticks, std::uint64_t seed) {
     using namespace metroplex; if (population == 0 || chunks == 0 || split_ticks == 0) throw std::invalid_argument("save_load requires positive population, chunks, and ticks");
@@ -4431,7 +4461,7 @@ void print_outcomes_result(const OutcomesBenchmarkResult& result, bool json) {
 
 int main(int argc, char** argv) {
     if (argc < 3) {
-        std::cout << "Usage: metroplex_benchmark <population|buildings|roads|chunks|economy|land_use|land_value|zoning|civic|outcomes|mobility|transport_demand|road_network|road_edit|road_mesh|terrain|terrain_edit|structures|hydrology|water|sewage|power|combined_utility|integrated_utility|infrastructure_feedback|housing|network_assignment|congestion_assignment|chunk_lookup|population_fidelity> <count> [--json] [--threads N]\n"
+        std::cout << "Usage: metroplex_benchmark <population|buildings|roads|chunks|economy|land_use|land_value|zoning|civic|outcomes|mobility|transport_demand|municipal_finance|road_network|road_edit|road_mesh|terrain|terrain_edit|structures|hydrology|water|sewage|power|combined_utility|integrated_utility|infrastructure_feedback|housing|network_assignment|congestion_assignment|chunk_lookup|population_fidelity> <count> [--json] [--threads N]\n"
                      "       metroplex_benchmark chunks 1024 --population 10000000 [--ticks N] [--hot N] [--warm N]\n"
                      "       metroplex_benchmark economy 10000000 --chunks 4096 --ticks 10000 --warm-period 4 --cold-period 16 [--warm-substeps N --cold-substeps N] [--supply-shock|--demand-shock]\n"
                      "       metroplex_benchmark mobility 10000000 --chunks 4096 --ticks 1000 --refresh-period 8 --top-k 8 [--local-assignment-ratio 0.70] [--employment-shock|--population-shock|--trade-shock]\n"
@@ -4459,6 +4489,7 @@ int main(int argc, char** argv) {
                      "       metroplex_benchmark civic 10000000 --chunks 4096 --facilities 100 --ticks 1000 --refresh-period 8 [--network-change-tick N] [--capacity-change-tick N] [--capacity-multiplier N] [--json]\n"
                      "       metroplex_benchmark outcomes 10000000 --chunks 4096 --facilities 100 --ticks 1000 --period 8 [--education-shock|--healthcare-shock|--combined-outcome-shock] [--shock-start N --shock-end N] [--disable-outcome-feedback] [--json]\n"
                      "       metroplex_benchmark save_load 100000 --population 100000 --chunks 64 --ticks 1000 [--json]\n"
+                     "       metroplex_benchmark municipal_finance 10000000 --chunks 4096 --ticks 1000 [--json]\n"
                      "       metroplex_benchmark integrated_utility 10000000 --chunks 4096 --ticks 128 --utility-period 8 [--json]\n"
                      "         [--road-mode-share N --vehicle-occupancy N --freight-road-factor N --transport-interval-ticks N]\n"
                      "       metroplex_benchmark population_fidelity 10000000 --chunks 4096 --ticks 10000 --warm-period 4 --cold-period 16 [--disable-migration|--disable-employment|--disable-income]\n";
@@ -4610,7 +4641,7 @@ int main(int argc, char** argv) {
             else throw std::runtime_error(std::string("unknown option: ") + argv[i]);
         }
         const std::string workload = argv[1];
-        if (workload != "population" && workload != "buildings" && workload != "roads" && workload != "chunks" && workload != "economy" && workload != "land_use" && workload != "land_value" && workload != "zoning" && workload != "civic" && workload != "outcomes" && workload != "save_load" && workload != "mobility" && workload != "transport_demand" && workload != "road_network" && workload != "road_edit" && workload != "road_mesh" && workload != "terrain" && workload != "terrain_edit" && workload != "structures" && workload != "hydrology" && workload != "water" && workload != "sewage" && workload != "power" && workload != "combined_utility" && workload != "integrated_utility" && workload != "infrastructure_feedback" && workload != "housing" && workload != "migration" && workload != "network_assignment" && workload != "congestion_assignment" && workload != "chunk_lookup" && workload != "population_fidelity") throw std::runtime_error("unknown workload");
+        if (workload != "population" && workload != "buildings" && workload != "roads" && workload != "chunks" && workload != "economy" && workload != "land_use" && workload != "land_value" && workload != "zoning" && workload != "civic" && workload != "outcomes" && workload != "save_load" && workload != "mobility" && workload != "transport_demand" && workload != "municipal_finance" && workload != "road_network" && workload != "road_edit" && workload != "road_mesh" && workload != "terrain" && workload != "terrain_edit" && workload != "structures" && workload != "hydrology" && workload != "water" && workload != "sewage" && workload != "power" && workload != "combined_utility" && workload != "integrated_utility" && workload != "infrastructure_feedback" && workload != "housing" && workload != "migration" && workload != "network_assignment" && workload != "congestion_assignment" && workload != "chunk_lookup" && workload != "population_fidelity") throw std::runtime_error("unknown workload");
         if (workload == "chunk_lookup") {
             if (count > std::numeric_limits<std::uint32_t>::max()) throw std::runtime_error("chunk count exceeds uint32 range");
             run_chunk_lookup_benchmark(static_cast<std::uint32_t>(count), json);
@@ -4664,6 +4695,9 @@ int main(int argc, char** argv) {
             print_transport_demand_result(run_transport_demand_benchmark(transport_population, fidelity_chunks, ticks, seed, threads,
                 network_grid, refresh_period, congestion_iterations, profile, capacity_scale, candidate_radius, top_k_destinations,
                 major_center_count, local_assignment_ratio), json);
+        } else if (workload == "municipal_finance") {
+            const auto finance_population = population_override ? population : count;
+            print_municipal_finance_result(run_municipal_finance_benchmark(finance_population, fidelity_chunks, ticks, seed), json);
         } else if (workload == "mobility") {
             if ((employment_shock ? 1 : 0) + (population_shock ? 1 : 0) + (trade_shock ? 1 : 0) > 1) throw std::runtime_error("mobility accepts only one shock kind");
             metroplex::transport::MobilityConfig mobility_config{};
