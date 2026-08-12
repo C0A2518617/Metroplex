@@ -61,6 +61,7 @@ LandValueContribution LandValueSystem::contribution_for(
     const auto& input = external_inputs_[chunk_index];
     const auto& weights = config_.weights[static_cast<std::size_t>(use)];
     const auto infrastructure = clamp01(economy_.chunks()[chunk_index].infrastructure_condition, 1.0);
+    const auto utility_reliability = std::sqrt(std::clamp(input.water_service_reliability * input.sewage_service_reliability, 0.0, 1.0));
     const auto terrain = clamp01(input.terrain_suitability, 1.0);
     const auto road = clamp01(input.road_access, 0.5);
     const auto congestion = 1.0 - clamp01(input.congestion);
@@ -74,7 +75,7 @@ LandValueContribution LandValueSystem::contribution_for(
         contribution.employment = weights.employment * employment_signal;
         contribution.demand = weights.demand * residential_demand_signal;
         contribution.income = weights.income * income_signal;
-        contribution.infrastructure = weights.infrastructure * infrastructure;
+        contribution.infrastructure = weights.infrastructure * infrastructure * utility_reliability;
         contribution.housing_pressure = weights.housing_pressure * housing_pressure;
         contribution.congestion = weights.congestion * congestion;
         contribution.terrain = weights.terrain * terrain;
@@ -85,7 +86,7 @@ LandValueContribution LandValueSystem::contribution_for(
         contribution.employment = weights.employment * employment_signal;
         contribution.demand = weights.demand * commercial_pressure;
         contribution.income = weights.income * income_signal;
-        contribution.infrastructure = weights.infrastructure * infrastructure;
+        contribution.infrastructure = weights.infrastructure * infrastructure * utility_reliability;
         contribution.congestion = weights.congestion * congestion;
         contribution.terrain = weights.terrain * terrain;
         contribution.road = weights.road * road;
@@ -95,7 +96,7 @@ LandValueContribution LandValueSystem::contribution_for(
         contribution.employment = weights.employment * employment_signal;
         contribution.demand = weights.demand * industrial_pressure;
         contribution.income = weights.income * income_signal;
-        contribution.infrastructure = weights.infrastructure * infrastructure;
+        contribution.infrastructure = weights.infrastructure * infrastructure * utility_reliability;
         contribution.congestion = weights.congestion * (0.50 + 0.50 * congestion);
         contribution.terrain = weights.terrain * terrain;
         contribution.road = weights.road * road;
@@ -107,7 +108,7 @@ LandValueContribution LandValueSystem::contribution_for(
         const auto commercial_value = states_[chunk_index].instantaneous_signal[static_cast<std::size_t>(LandValueUse::Commercial)];
         contribution.accessibility = weights.accessibility * mixed_access;
         contribution.demand = weights.demand * std::sqrt(std::max(0.0, residential_value * commercial_value));
-        contribution.infrastructure = weights.infrastructure * infrastructure;
+        contribution.infrastructure = weights.infrastructure * infrastructure * utility_reliability;
         contribution.terrain = weights.terrain * terrain;
         contribution.road = weights.road * road;
         break;
@@ -143,6 +144,8 @@ void LandValueSystem::set_external_inputs(std::span<const LandValueExternalInput
         input.industrial_rent = finite_clamp(input.industrial_rent, 0.25, 4.0, 1.0);
         input.commercial_pressure = clamp01(input.commercial_pressure);
         input.industrial_pressure = clamp01(input.industrial_pressure);
+        input.water_service_reliability = clamp01(input.water_service_reliability, 1.0);
+        input.sewage_service_reliability = clamp01(input.sewage_service_reliability, 1.0);
     }
 }
 
@@ -288,6 +291,8 @@ std::uint64_t LandValueSystem::state_hash() const noexcept {
         hash = mix(hash, bits(input.industrial_rent));
         hash = mix(hash, bits(input.commercial_pressure));
         hash = mix(hash, bits(input.industrial_pressure));
+        hash = mix(hash, bits(input.water_service_reliability));
+        hash = mix(hash, bits(input.sewage_service_reliability));
     }
     for (const auto& state : states_) {
         for (const auto value : state.instantaneous_signal) hash = mix(hash, bits(value));
@@ -314,7 +319,9 @@ bool LandValueSystem::validate_invariants() const noexcept {
             !std::isfinite(input.commercial_rent) || input.commercial_rent < 0.25 || input.commercial_rent > 4.0 ||
             !std::isfinite(input.industrial_rent) || input.industrial_rent < 0.25 || input.industrial_rent > 4.0 ||
             !std::isfinite(input.commercial_pressure) || input.commercial_pressure < 0.0 || input.commercial_pressure > 1.0 ||
-            !std::isfinite(input.industrial_pressure) || input.industrial_pressure < 0.0 || input.industrial_pressure > 1.0) return false;
+            !std::isfinite(input.industrial_pressure) || input.industrial_pressure < 0.0 || input.industrial_pressure > 1.0 ||
+            !std::isfinite(input.water_service_reliability) || input.water_service_reliability < 0.0 || input.water_service_reliability > 1.0 ||
+            !std::isfinite(input.sewage_service_reliability) || input.sewage_service_reliability < 0.0 || input.sewage_service_reliability > 1.0) return false;
     }
     for (const auto& state : states_) {
         for (const auto value : state.instantaneous_signal) if (!std::isfinite(value) || value < 0.0 || value > 1.0) return false;

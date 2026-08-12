@@ -50,6 +50,10 @@ struct LandUseLogisticsInput {
     double freight_cost_modifier = 1.0;
     double commercial_tax_burden = 0.0;
     double industrial_tax_burden = 0.0;
+    double commercial_water_reliability = 1.0;
+    double commercial_sewage_reliability = 1.0;
+    double industrial_water_reliability = 1.0;
+    double industrial_sewage_reliability = 1.0;
 };
 
 struct GeneralizedLandUseConfig {
@@ -99,6 +103,8 @@ struct PropertyMarketState {
     double potential_development_pressure = 0.0;
     double realized_development_pressure = 0.0;
     double blocked_development_pressure = 0.0;
+    double blocked_by_water = 0.0;
+    double blocked_by_sewage = 0.0;
     double under_construction = 0.0;
     double permitted_density = 1.0;
     std::uint64_t construction_started_units = 0;
@@ -178,6 +184,7 @@ public:
     [[nodiscard]] const LandValueSystem* land_value_system() const noexcept { return land_value_; }
     [[nodiscard]] const ZoningSystem* zoning_system() const noexcept { return zoning_; }
     [[nodiscard]] std::span<const PropertyConstructionBatch> construction_batches() const noexcept { return construction_batches_; }
+    [[nodiscard]] std::span<const LandUseLogisticsInput> logistics_inputs() const noexcept { return logistics_inputs_; }
     [[nodiscard]] GeneralizedLandUsePersistentState capture_persistent_state() const;
     bool restore_persistent_state(const GeneralizedLandUsePersistentState& state, std::string* error = nullptr);
 

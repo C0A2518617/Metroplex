@@ -58,6 +58,8 @@ struct HousingMarketInput {
     double accessibility = 0.5;
     double civic_outcome = 0.5;
     double property_tax_burden = 0.0;
+    double water_service_reliability = 1.0;
+    double sewage_service_reliability = 1.0;
 };
 
 struct HousingConstructionBatch {
@@ -79,6 +81,8 @@ struct HousingChunkState {
     double potential_development_pressure = 0.0;
     double realized_development_pressure = 0.0;
     double blocked_development_pressure = 0.0;
+    double blocked_by_water = 0.0;
+    double blocked_by_sewage = 0.0;
     double development_pressure = 0.0;
     std::uint64_t housing_under_construction = 0;
     std::uint64_t construction_started_units = 0;

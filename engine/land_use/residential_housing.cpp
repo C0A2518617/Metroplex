@@ -143,6 +143,8 @@ void ResidentialHousingSystem::set_market_inputs(std::span<const HousingMarketIn
         market_inputs_[index].accessibility = clamp01(inputs[index].accessibility, 0.5);
         market_inputs_[index].civic_outcome = clamp01(inputs[index].civic_outcome, 0.5);
         market_inputs_[index].property_tax_burden = clamp01(inputs[index].property_tax_burden, 0.0);
+        market_inputs_[index].water_service_reliability = clamp01(inputs[index].water_service_reliability, 1.0);
+        market_inputs_[index].sewage_service_reliability = clamp01(inputs[index].sewage_service_reliability, 1.0);
     }
 }
 
@@ -236,6 +238,8 @@ HousingTickMetrics ResidentialHousingSystem::update(
         const auto demand_units = static_cast<double>(households) + static_cast<double>(desired) / config_.residents_per_unit;
         state.potential_housing_demand = std::max(0.0, demand_units);
         const auto& market = market_inputs_[index];
+        const auto utility_reliability = std::sqrt(std::clamp(market.water_service_reliability * market.sewage_service_reliability, 0.0, 1.0));
+        const auto utility_penalty = 1.0 - utility_reliability;
         const auto economy_income = index < economy.chunks().size() ? economy.chunks()[index].household_income : 0.0;
         const auto income_per_household = households > 0U ? economy_income / static_cast<double>(households) : 1.0;
         const auto vacancy_before = state.residential_capacity > 0U ?
@@ -245,9 +249,9 @@ HousingTickMetrics ResidentialHousingSystem::update(
                 static_cast<double>(state.max_developable_capacity), 0.0, 1.0) : 0.0;
         const auto price_target = std::clamp(0.65 + config_.price_land_value_sensitivity * market.residential_land_value +
             config_.price_accessibility_sensitivity * market.accessibility + config_.price_demand_sensitivity * demand_gap -
-            0.25 * vacancy_before + 0.10 * market.civic_outcome - 0.18 * market.property_tax_burden, 0.25, 4.0);
+            0.25 * vacancy_before + 0.10 * market.civic_outcome - 0.18 * market.property_tax_burden - 0.12 * utility_penalty, 0.25, 4.0);
         state.housing_price_index += (price_target - state.housing_price_index) * config_.price_smoothing;
-        const auto rent_target = std::clamp(0.45 + 0.70 * state.housing_price_index + 0.10 * market.civic_outcome + 0.08 * market.property_tax_burden, 0.25, 4.0);
+        const auto rent_target = std::clamp(0.45 + 0.70 * state.housing_price_index + 0.10 * market.civic_outcome + 0.08 * market.property_tax_burden + 0.05 * utility_penalty, 0.25, 4.0);
         state.rent_index += (rent_target - state.rent_index) * config_.rent_smoothing;
         state.affordability = std::clamp(income_per_household /
             std::max(0.01, state.rent_index * config_.affordability_income_reference), 0.0, 1.0);
@@ -271,7 +275,10 @@ HousingTickMetrics ResidentialHousingSystem::update(
         state.potential_development_pressure += (raw_pressure - state.potential_development_pressure) * config_.development_pressure_smoothing;
         const auto permission = permission_for(index);
         state.realized_development_pressure = state.potential_development_pressure * permission;
-        state.blocked_development_pressure = state.potential_development_pressure * (1.0 - permission);
+        const auto utility_block = state.potential_development_pressure * utility_penalty;
+        state.blocked_by_water = state.potential_development_pressure * (1.0 - market.water_service_reliability);
+        state.blocked_by_sewage = state.potential_development_pressure * (1.0 - market.sewage_service_reliability);
+        state.blocked_development_pressure = std::clamp(state.potential_development_pressure * (1.0 - permission) + utility_block * permission, 0.0, 1.0);
         state.development_pressure = state.realized_development_pressure;
         metrics.maximum_development_pressure = std::max(metrics.maximum_development_pressure, state.potential_development_pressure);
 
@@ -365,6 +372,8 @@ std::uint64_t ResidentialHousingSystem::state_hash() const noexcept {
         hash = mix(hash, double_bits(state.potential_development_pressure));
         hash = mix(hash, double_bits(state.realized_development_pressure));
         hash = mix(hash, double_bits(state.blocked_development_pressure));
+        hash = mix(hash, double_bits(state.blocked_by_water));
+        hash = mix(hash, double_bits(state.blocked_by_sewage));
         hash = mix(hash, double_bits(state.development_pressure));
         hash = mix(hash, state.housing_under_construction);
         hash = mix(hash, state.construction_started_units);
@@ -381,6 +390,8 @@ std::uint64_t ResidentialHousingSystem::state_hash() const noexcept {
         hash = mix(hash, double_bits(input.accessibility));
         hash = mix(hash, double_bits(input.civic_outcome));
         hash = mix(hash, double_bits(input.property_tax_burden));
+        hash = mix(hash, double_bits(input.water_service_reliability));
+        hash = mix(hash, double_bits(input.sewage_service_reliability));
     }
     for (const auto& batches : construction_batches_) {
         hash = mix(hash, static_cast<std::uint64_t>(batches.size()));
@@ -409,6 +420,8 @@ bool ResidentialHousingSystem::validate_invariants() const noexcept {
             !std::isfinite(state.potential_development_pressure) || state.potential_development_pressure < 0.0 || state.potential_development_pressure > 1.0 ||
             !std::isfinite(state.realized_development_pressure) || state.realized_development_pressure < 0.0 || state.realized_development_pressure > 1.0 ||
             !std::isfinite(state.blocked_development_pressure) || state.blocked_development_pressure < 0.0 || state.blocked_development_pressure > 1.0 ||
+            !std::isfinite(state.blocked_by_water) || state.blocked_by_water < 0.0 || state.blocked_by_water > 1.0 ||
+            !std::isfinite(state.blocked_by_sewage) || state.blocked_by_sewage < 0.0 || state.blocked_by_sewage > 1.0 ||
             !std::isfinite(state.development_pressure) || state.development_pressure < 0.0 || state.development_pressure > 1.0 ||
             !std::isfinite(state.developed_fraction) || state.developed_fraction < 0.0 || state.developed_fraction > 1.0 ||
             !std::isfinite(state.suitability) || state.suitability < 0.0 || state.suitability > 1.0) return false;
@@ -419,7 +432,7 @@ bool ResidentialHousingSystem::validate_invariants() const noexcept {
             pending += batch.units;
         }
         if (pending != state.housing_under_construction) return false;
-        for (const auto value : {market_inputs_[index].residential_land_value, market_inputs_[index].accessibility, market_inputs_[index].civic_outcome, market_inputs_[index].property_tax_burden}) {
+        for (const auto value : {market_inputs_[index].residential_land_value, market_inputs_[index].accessibility, market_inputs_[index].civic_outcome, market_inputs_[index].property_tax_burden, market_inputs_[index].water_service_reliability, market_inputs_[index].sewage_service_reliability}) {
             if (!std::isfinite(value) || value < 0.0 || value > 1.0) return false;
         }
     }

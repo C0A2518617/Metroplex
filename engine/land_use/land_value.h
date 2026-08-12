@@ -34,6 +34,8 @@ struct LandValueExternalInput {
     double industrial_rent = 1.0;
     double commercial_pressure = 0.0;
     double industrial_pressure = 0.0;
+    double water_service_reliability = 1.0;
+    double sewage_service_reliability = 1.0;
 };
 
 struct LandValueContribution {

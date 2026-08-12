@@ -1633,6 +1633,31 @@ void hydrology_and_water_tests() {
     CHECK(std::abs(sewage_result.unhandled - 5.0) < 1.0e-9);
     CHECK(std::abs(sewage_result.conservation_residual) < 1.0e-9);
 
+    water::WaterNetwork treated_water;
+    CHECK(treated_water.add_node({1, 0.0, 0.0}));
+    CHECK(treated_water.add_node({2, 1.0, 0.0}));
+    CHECK(treated_water.add_pipe({1, 1, 2, 100.0, true}));
+    CHECK(treated_water.add_source({1, 1, water::WaterSourceType::Reservoir, 100.0, 1.0}));
+    CHECK(treated_water.add_treatment({1, 1, 40.0}));
+    CHECK(treated_water.add_demand({1, 2, 40, 80.0, {40.0, 20.0, 20.0}}));
+    const auto treated_water_result = treated_water.solve();
+    CHECK(std::abs(treated_water_result.available_supply - 40.0) < 1.0e-9);
+    CHECK(std::abs(treated_water_result.delivered - 40.0) < 1.0e-9);
+    CHECK(std::abs(treated_water_result.delivered_by_category[0] - 20.0) < 1.0e-9);
+    CHECK(treated_water_result.connected_components == 1U);
+
+    water::SewageNetwork split_sewage;
+    CHECK(split_sewage.add_node({1, 0.0, 0.0}));
+    CHECK(split_sewage.add_node({2, 1.0, 0.0}));
+    CHECK(split_sewage.add_pipe({1, 1, 2, 100.0, true}));
+    CHECK(split_sewage.add_treatment({1, 2, 100.0, 100.0, 20.0, true}));
+    CHECK(split_sewage.add_generation(1, 1, 50.0));
+    const auto split_sewage_result = split_sewage.solve();
+    CHECK(std::abs(split_sewage_result.collected - 50.0) < 1.0e-9);
+    CHECK(std::abs(split_sewage_result.treated - 20.0) < 1.0e-9);
+    CHECK(std::abs(split_sewage_result.untreated - 30.0) < 1.0e-9);
+    CHECK(std::abs(split_sewage_result.unhandled - 30.0) < 1.0e-9);
+
     water::WaterNetwork disconnected_water;
     CHECK(disconnected_water.add_node({1, 0.0, 0.0}));
     CHECK(disconnected_water.add_node({2, 1.0, 0.0}));

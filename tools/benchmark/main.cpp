@@ -2653,6 +2653,59 @@ void print_utility_result(const std::vector<UtilityBenchmarkSample>& result, boo
     } else for (const auto& sample : result) std::cout << (sewage ? "sewage" : "water") << " nodes: " << sample.nodes << '\n';
 }
 
+struct UtilityOnlyBenchmarkResult {
+    std::uint64_t population = 0;
+    std::uint64_t chunks = 0;
+    double water_ms = 0.0;
+    double sewage_ms = 0.0;
+    double water_delivered = 0.0;
+    double water_unmet = 0.0;
+    double sewage_treated = 0.0;
+    double sewage_unhandled = 0.0;
+    std::size_t memory_bytes = 0;
+    std::uint64_t state_hash = 0;
+};
+
+UtilityOnlyBenchmarkResult run_utility_only_benchmark(std::uint64_t population, std::uint64_t chunks) {
+    using namespace metroplex::water;
+    if (population == 0 || chunks == 0) throw std::invalid_argument("utility_only requires positive population and chunks");
+    WaterNetwork water;
+    SewageNetwork sewage;
+    constexpr std::uint64_t source = 1;
+    constexpr std::uint64_t treatment = 2;
+    water.add_node({source, -1.0, 0.0});
+    sewage.add_node({treatment, 1.0, 0.0});
+    const auto per_chunk = static_cast<double>(population) / static_cast<double>(chunks);
+    const auto source_capacity = static_cast<double>(population) * 0.90;
+    water.add_source({1, source, WaterSourceType::Reservoir, source_capacity, 1.0});
+    sewage.add_treatment({1, treatment, static_cast<double>(population) * 0.70});
+    for (std::uint64_t index = 0; index < chunks; ++index) {
+        const auto node = 100U + index;
+        water.add_node({node, static_cast<double>(index), 0.0});
+        sewage.add_node({node, static_cast<double>(index), 0.0});
+        water.add_pipe({node, source, node, per_chunk * 2.0, true});
+        sewage.add_pipe({node, node, treatment, per_chunk * 2.0, true});
+        const std::array<double, 3> categories{per_chunk * 0.50, per_chunk * 0.20, per_chunk * 0.30};
+        water.add_demand({node, node, static_cast<std::uint64_t>(per_chunk), per_chunk, categories});
+        sewage.add_generation(node, node, per_chunk * 0.80, {categories[0] * 0.80, categories[1] * 0.80, categories[2] * 0.80});
+    }
+    const auto start = std::chrono::steady_clock::now();
+    const auto water_metrics = water.solve();
+    const auto water_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+    const auto sewage_metrics = sewage.solve();
+    UtilityOnlyBenchmarkResult result{};
+    result.population = population; result.chunks = chunks; result.water_ms = water_ms; result.sewage_ms = sewage_metrics.solve_ms;
+    result.water_delivered = water_metrics.delivered; result.water_unmet = water_metrics.unmet_demand;
+    result.sewage_treated = sewage_metrics.treated; result.sewage_unhandled = sewage_metrics.unhandled;
+    result.memory_bytes = water.memory_bytes() + sewage.memory_bytes(); result.state_hash = water_metrics.state_hash ^ sewage_metrics.state_hash;
+    return result;
+}
+
+void print_utility_only_result(const UtilityOnlyBenchmarkResult& result, bool json) {
+    if (json) std::cout << std::format("{{\"workload\":\"utility_only\",\"population\":{},\"chunks\":{},\"water_delivered\":{:.6f},\"water_unmet\":{:.6f},\"sewage_treated\":{:.6f},\"sewage_unhandled\":{:.6f},\"water_ms\":{:.6f},\"sewage_ms\":{:.6f},\"memory_bytes\":{},\"state_hash\":\"{:016x}\"}}\n", result.population, result.chunks, result.water_delivered, result.water_unmet, result.sewage_treated, result.sewage_unhandled, result.water_ms, result.sewage_ms, result.memory_bytes, result.state_hash);
+    else std::cout << "workload: utility_only\npopulation/chunks: " << result.population << '/' << result.chunks << "\nwater delivered/unmet: " << result.water_delivered << '/' << result.water_unmet << "\nsewage treated/unhandled: " << result.sewage_treated << '/' << result.sewage_unhandled << "\nwater/sewage ms: " << result.water_ms << '/' << result.sewage_ms << "\nmemory bytes: " << result.memory_bytes << "\n";
+}
+
 struct IntegratedUtilityResult {
     std::uint64_t population = 0;
     std::uint32_t chunks = 0;
@@ -4461,7 +4514,7 @@ void print_outcomes_result(const OutcomesBenchmarkResult& result, bool json) {
 
 int main(int argc, char** argv) {
     if (argc < 3) {
-        std::cout << "Usage: metroplex_benchmark <population|buildings|roads|chunks|economy|land_use|land_value|zoning|civic|outcomes|mobility|transport_demand|municipal_finance|road_network|road_edit|road_mesh|terrain|terrain_edit|structures|hydrology|water|sewage|power|combined_utility|integrated_utility|infrastructure_feedback|housing|network_assignment|congestion_assignment|chunk_lookup|population_fidelity> <count> [--json] [--threads N]\n"
+        std::cout << "Usage: metroplex_benchmark <population|buildings|roads|chunks|economy|land_use|land_value|zoning|civic|outcomes|mobility|transport_demand|municipal_finance|road_network|road_edit|road_mesh|terrain|terrain_edit|structures|hydrology|water|sewage|utility_only|power|combined_utility|integrated_utility|infrastructure_feedback|housing|network_assignment|congestion_assignment|chunk_lookup|population_fidelity> <count> [--json] [--threads N]\n"
                      "       metroplex_benchmark chunks 1024 --population 10000000 [--ticks N] [--hot N] [--warm N]\n"
                      "       metroplex_benchmark economy 10000000 --chunks 4096 --ticks 10000 --warm-period 4 --cold-period 16 [--warm-substeps N --cold-substeps N] [--supply-shock|--demand-shock]\n"
                      "       metroplex_benchmark mobility 10000000 --chunks 4096 --ticks 1000 --refresh-period 8 --top-k 8 [--local-assignment-ratio 0.70] [--employment-shock|--population-shock|--trade-shock]\n"
@@ -4477,6 +4530,7 @@ int main(int argc, char** argv) {
                      "       metroplex_benchmark hydrology 100000 [--json]\n"
                      "       metroplex_benchmark water 100000 [--json]\n"
                      "       metroplex_benchmark sewage 100000 [--json]\n"
+                     "       metroplex_benchmark utility_only 100000000 --chunks 65536 [--json]\n"
                      "       metroplex_benchmark power 10000000 --chunks 4096 --ticks 128 --utility-period 8 [--json]\n"
                      "       metroplex_benchmark combined_utility 10000000 --chunks 4096 --ticks 128 --utility-period 8 [--json]\n"
                      "       metroplex_benchmark infrastructure_feedback 10000000 --chunks 4096 --ticks 512 --utility-period 8 [--feedback-floor 0.40 --degradation-rate 0.12 --recovery-rate 0.05] [--json]\n"
@@ -4641,7 +4695,7 @@ int main(int argc, char** argv) {
             else throw std::runtime_error(std::string("unknown option: ") + argv[i]);
         }
         const std::string workload = argv[1];
-        if (workload != "population" && workload != "buildings" && workload != "roads" && workload != "chunks" && workload != "economy" && workload != "land_use" && workload != "land_value" && workload != "zoning" && workload != "civic" && workload != "outcomes" && workload != "save_load" && workload != "mobility" && workload != "transport_demand" && workload != "municipal_finance" && workload != "road_network" && workload != "road_edit" && workload != "road_mesh" && workload != "terrain" && workload != "terrain_edit" && workload != "structures" && workload != "hydrology" && workload != "water" && workload != "sewage" && workload != "power" && workload != "combined_utility" && workload != "integrated_utility" && workload != "infrastructure_feedback" && workload != "housing" && workload != "migration" && workload != "network_assignment" && workload != "congestion_assignment" && workload != "chunk_lookup" && workload != "population_fidelity") throw std::runtime_error("unknown workload");
+        if (workload != "population" && workload != "buildings" && workload != "roads" && workload != "chunks" && workload != "economy" && workload != "land_use" && workload != "land_value" && workload != "zoning" && workload != "civic" && workload != "outcomes" && workload != "save_load" && workload != "mobility" && workload != "transport_demand" && workload != "municipal_finance" && workload != "road_network" && workload != "road_edit" && workload != "road_mesh" && workload != "terrain" && workload != "terrain_edit" && workload != "structures" && workload != "hydrology" && workload != "water" && workload != "sewage" && workload != "utility_only" && workload != "power" && workload != "combined_utility" && workload != "integrated_utility" && workload != "infrastructure_feedback" && workload != "housing" && workload != "migration" && workload != "network_assignment" && workload != "congestion_assignment" && workload != "chunk_lookup" && workload != "population_fidelity") throw std::runtime_error("unknown workload");
         if (workload == "chunk_lookup") {
             if (count > std::numeric_limits<std::uint32_t>::max()) throw std::runtime_error("chunk count exceeds uint32 range");
             run_chunk_lookup_benchmark(static_cast<std::uint32_t>(count), json);
@@ -4753,6 +4807,8 @@ int main(int argc, char** argv) {
             std::vector<UtilityBenchmarkSample> samples;
             for (const auto nodes : std::array<std::uint64_t, 3>{{1'000U, 10'000U, 100'000U}}) samples.push_back(run_utility_sample(nodes, workload == "sewage"));
             print_utility_result(samples, workload == "sewage", json);
+        } else if (workload == "utility_only") {
+            print_utility_only_result(run_utility_only_benchmark(population_override ? population : count, fidelity_chunks), json);
         } else if (workload == "integrated_utility") {
             const auto integrated_population = population_override ? population : count;
             print_integrated_utility_result(run_integrated_utility_benchmark(integrated_population, fidelity_chunks, ticks, utility_solve_period, seed), json);

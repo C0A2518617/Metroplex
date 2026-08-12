@@ -44,6 +44,7 @@ bool valid_config(const CivicOutcomeConfig& config) noexcept {
         }) &&
         config.human_capital_modifier_min > 0.0 && config.human_capital_modifier_min <= config.human_capital_modifier_max &&
         config.health_modifier_min > 0.0 && config.health_modifier_min <= config.health_modifier_max &&
+        config.utility_health_stress_sensitivity >= 0.0 && config.utility_health_stress_sensitivity <= 1.0 &&
         config.initial_human_capital >= config.human_capital_floor && config.initial_human_capital <= config.human_capital_ceiling &&
         config.initial_health >= config.health_floor && config.initial_health <= config.health_ceiling;
 }
@@ -61,7 +62,7 @@ CivicOutcomeSystem::CivicOutcomeSystem(
     const CivicServiceSystem& civic,
     economy::AggregateEconomy& economy,
     CivicOutcomeConfig config)
-    : world_(world), civic_(civic), economy_(economy), config_(config), chunks_(world.chunks().size()) {
+    : world_(world), civic_(civic), economy_(economy), config_(config), chunks_(world.chunks().size()), external_health_stress_(world.chunks().size(), 0.0) {
     config_.update_period = std::max<std::uint32_t>(1U, config_.update_period);
     config_.initial_human_capital = finite_clamp(config_.initial_human_capital, 0.0, 1.0, 0.65);
     config_.initial_health = finite_clamp(config_.initial_health, 0.0, 1.0, 0.78);
@@ -86,6 +87,7 @@ CivicOutcomeSystem::CivicOutcomeSystem(
     config_.human_capital_modifier_max = finite_clamp(config_.human_capital_modifier_max, config_.human_capital_modifier_min, 2.0, 1.10);
     config_.health_modifier_min = finite_clamp(config_.health_modifier_min, 0.01, 1.0, 0.90);
     config_.health_modifier_max = finite_clamp(config_.health_modifier_max, config_.health_modifier_min, 2.0, 1.06);
+    config_.utility_health_stress_sensitivity = finite_clamp(config_.utility_health_stress_sensitivity, 0.0, 1.0, 0.30);
     for (std::size_t index = 0; index < chunks_.size(); ++index) {
         auto& state = chunks_[index];
         state.human_capital = finite_clamp(config_.initial_human_capital, config_.human_capital_floor, config_.human_capital_ceiling, 0.65);
@@ -126,8 +128,17 @@ double CivicOutcomeSystem::human_capital_target(std::size_t index, double educat
         config_.human_capital_floor, config_.human_capital_ceiling);
 }
 
-double CivicOutcomeSystem::health_target(double healthcare_ratio) const noexcept {
-    return std::clamp(config_.health_target_floor + config_.health_service_gain * clamp01(healthcare_ratio), config_.health_floor, config_.health_ceiling);
+double CivicOutcomeSystem::health_target(std::size_t index, double healthcare_ratio) const noexcept {
+    const auto stress = index < external_health_stress_.size() ? clamp01(external_health_stress_[index]) : 0.0;
+    return std::clamp(config_.health_target_floor + config_.health_service_gain * clamp01(healthcare_ratio) -
+        config_.utility_health_stress_sensitivity * stress, config_.health_floor, config_.health_ceiling);
+}
+
+void CivicOutcomeSystem::set_external_health_stress(std::span<const double> stress) {
+    if (stress.size() != chunks_.size()) return;
+    external_health_stress_.resize(stress.size());
+    for (std::size_t index = 0; index < stress.size(); ++index) external_health_stress_[index] = clamp01(stress[index]);
+    dirty_ = true;
 }
 
 double CivicOutcomeSystem::human_capital_modifier(double value, std::size_t sector) const noexcept {
@@ -155,7 +166,7 @@ void CivicOutcomeSystem::derive_targets() {
         chunks_[index].education_service_ratio = clamp01(education_ratio);
         chunks_[index].healthcare_service_ratio = clamp01(healthcare_ratio);
         chunks_[index].human_capital_target = human_capital_target(index, chunks_[index].education_service_ratio);
-        chunks_[index].health_target = health_target(chunks_[index].healthcare_service_ratio);
+        chunks_[index].health_target = health_target(index, chunks_[index].healthcare_service_ratio);
     }
 }
 
@@ -265,13 +276,13 @@ CivicOutcomeTickMetrics CivicOutcomeSystem::update(std::uint64_t tick) {
 }
 
 CivicOutcomePersistentState CivicOutcomeSystem::capture_persistent_state() const {
-    return {config_, chunks_, summary_, outcome_generation_, modifier_generation_, last_service_fingerprint_, last_update_tick_, state_age_, dirty_};
+    return {config_, chunks_, external_health_stress_, summary_, outcome_generation_, modifier_generation_, last_service_fingerprint_, last_update_tick_, state_age_, dirty_};
 }
 
 bool CivicOutcomeSystem::restore_persistent_state(const CivicOutcomePersistentState& state, std::string* error) {
     const auto fail = [error](const char* message) { if (error != nullptr) *error = message; return false; };
-    if (!valid_config(state.config) || state.chunks.size() != world_.chunks().size()) return fail("invalid outcome state size/config");
-    config_ = state.config; chunks_ = state.chunks; summary_ = state.summary; outcome_generation_ = state.outcome_generation; modifier_generation_ = state.modifier_generation;
+    if (!valid_config(state.config) || state.chunks.size() != world_.chunks().size() || state.external_health_stress.size() != world_.chunks().size()) return fail("invalid outcome state size/config");
+    config_ = state.config; chunks_ = state.chunks; external_health_stress_ = state.external_health_stress; summary_ = state.summary; outcome_generation_ = state.outcome_generation; modifier_generation_ = state.modifier_generation;
     last_service_fingerprint_ = state.last_service_fingerprint; last_update_tick_ = state.last_update_tick; state_age_ = state.state_age; dirty_ = state.dirty;
     publish_modifiers();
     return validate_invariants() ? true : fail("restored outcome invariant failure");
@@ -286,18 +297,20 @@ std::uint64_t CivicOutcomeSystem::state_hash() const noexcept {
     add_double(config_.child_population_reference_fraction); add_double(config_.health_floor); add_double(config_.health_ceiling); add_double(config_.health_target_floor);
     add_double(config_.health_service_gain); add_double(config_.health_recovery_rate); add_double(config_.health_degradation_rate); add_double(config_.human_capital_neutral);
     add_double(config_.health_neutral); for (const auto value : config_.human_capital_sector_sensitivity) add_double(value);
-    add_double(config_.health_sensitivity); add_double(config_.human_capital_modifier_min); add_double(config_.human_capital_modifier_max); add_double(config_.health_modifier_min); add_double(config_.health_modifier_max);
+    add_double(config_.health_sensitivity); add_double(config_.human_capital_modifier_min); add_double(config_.human_capital_modifier_max); add_double(config_.health_modifier_min); add_double(config_.health_modifier_max); add_double(config_.utility_health_stress_sensitivity);
     for (const auto& state : chunks_) {
         hash = mix(hash, double_bits(state.education_service_ratio)); hash = mix(hash, double_bits(state.human_capital_target)); hash = mix(hash, double_bits(state.human_capital));
         for (const auto value : state.human_capital_modifier) hash = mix(hash, double_bits(value));
         hash = mix(hash, double_bits(state.healthcare_service_ratio)); hash = mix(hash, double_bits(state.health_target)); hash = mix(hash, double_bits(state.health)); hash = mix(hash, double_bits(state.health_modifier)); hash = mix(hash, state.update_count);
     }
+    for (const auto stress : external_health_stress_) hash = mix(hash, double_bits(stress));
     hash = mix(hash, outcome_generation_); hash = mix(hash, modifier_generation_); hash = mix(hash, last_service_fingerprint_); hash = mix(hash, last_update_tick_); hash = mix(hash, state_age_); hash = mix(hash, dirty_ ? 1U : 0U);
     return hash;
 }
 
 bool CivicOutcomeSystem::validate_invariants() const noexcept {
-    if (!valid_config(config_) || chunks_.size() != world_.chunks().size()) return false;
+    if (!valid_config(config_) || chunks_.size() != world_.chunks().size() || external_health_stress_.size() != chunks_.size()) return false;
+    for (const auto stress : external_health_stress_) if (!std::isfinite(stress) || stress < -epsilon || stress > 1.0 + epsilon) return false;
     for (const auto& state : chunks_) {
         if (!std::isfinite(state.education_service_ratio) || state.education_service_ratio < -epsilon || state.education_service_ratio > 1.0 + epsilon ||
             !std::isfinite(state.human_capital_target) || state.human_capital_target < config_.human_capital_floor - epsilon || state.human_capital_target > config_.human_capital_ceiling + epsilon ||

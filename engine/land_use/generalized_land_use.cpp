@@ -161,6 +161,10 @@ void GeneralizedLandUseSystem::set_logistics_inputs(std::span<const LandUseLogis
             std::isfinite(inputs[index].freight_cost_modifier) ? inputs[index].freight_cost_modifier : 1.0, 0.25, 4.0);
         logistics_inputs_[index].commercial_tax_burden = clamp01(inputs[index].commercial_tax_burden, 0.0);
         logistics_inputs_[index].industrial_tax_burden = clamp01(inputs[index].industrial_tax_burden, 0.0);
+        logistics_inputs_[index].commercial_water_reliability = clamp01(inputs[index].commercial_water_reliability, 1.0);
+        logistics_inputs_[index].commercial_sewage_reliability = clamp01(inputs[index].commercial_sewage_reliability, 1.0);
+        logistics_inputs_[index].industrial_water_reliability = clamp01(inputs[index].industrial_water_reliability, 1.0);
+        logistics_inputs_[index].industrial_sewage_reliability = clamp01(inputs[index].industrial_sewage_reliability, 1.0);
         dirty_chunks_[index] = 1U;
     }
 }
@@ -216,6 +220,10 @@ void GeneralizedLandUseSystem::update_property_market(
             logistics.commercial_goods_accessibility : logistics.industrial_logistics_accessibility;
         const auto freight_cost_modifier = component == LandUseComponent::Industrial ? logistics.freight_cost_modifier : 1.0;
         const auto tax_burden = component == LandUseComponent::Commercial ? logistics.commercial_tax_burden : logistics.industrial_tax_burden;
+        const auto water_reliability = component == LandUseComponent::Commercial ? logistics.commercial_water_reliability : logistics.industrial_water_reliability;
+        const auto sewage_reliability = component == LandUseComponent::Commercial ? logistics.commercial_sewage_reliability : logistics.industrial_sewage_reliability;
+        const auto utility_reliability = std::sqrt(std::clamp(water_reliability * sewage_reliability, 0.0, 1.0));
+        const auto utility_penalty = 1.0 - utility_reliability;
         const auto productivity = clamp01((0.50 + 0.50 * sector.effective_productivity) * logistics_accessibility / freight_cost_modifier, 0.50);
         const auto rent_target = std::clamp(0.55 + config_.property_rent_demand_sensitivity * shortage +
             config_.property_rent_land_value_sensitivity * land_value +
@@ -227,7 +235,7 @@ void GeneralizedLandUseSystem::update_property_market(
         property.occupancy_feasibility = property.property_demand > 1.0e-9 ?
             clamp01(property.floor_space / property.property_demand) * affordability : 1.0;
         property.realized_employment = std::min(property.desired_employment,
-            property.floor_space / space_per_job * affordability * logistics_accessibility * (1.0 - 0.18 * tax_burden));
+            property.floor_space / space_per_job * affordability * logistics_accessibility * (1.0 - 0.18 * tax_burden) * (0.35 + 0.65 * utility_reliability));
         property.occupied_space = std::clamp(property.realized_employment * space_per_job, 0.0, property.floor_space);
         property.vacant_space = std::max(0.0, property.floor_space - property.occupied_space);
         property.unmet_property_demand = std::max(0.0, property.property_demand - property.floor_space);
@@ -238,7 +246,10 @@ void GeneralizedLandUseSystem::update_property_market(
         property.potential_development_pressure += (raw_pressure - property.potential_development_pressure) * config_.pressure_smoothing;
         property.permitted_density = allowed * density_multiplier;
         property.realized_development_pressure = property.potential_development_pressure * allowed;
-        property.blocked_development_pressure = property.potential_development_pressure * (1.0 - allowed);
+        property.blocked_by_water = property.potential_development_pressure * (1.0 - water_reliability);
+        property.blocked_by_sewage = property.potential_development_pressure * (1.0 - sewage_reliability);
+        property.blocked_development_pressure = std::clamp(property.potential_development_pressure * (1.0 - allowed) +
+            property.potential_development_pressure * utility_penalty * allowed, 0.0, 1.0);
     };
     double commercial_accessibility = 0.5;
     double industrial_accessibility = 0.5;
@@ -457,6 +468,8 @@ bool GeneralizedLandUseSystem::validate_invariants() const noexcept {
                 std::isfinite(property.potential_development_pressure) && property.potential_development_pressure >= 0.0 && property.potential_development_pressure <= 1.0 &&
                 std::isfinite(property.realized_development_pressure) && property.realized_development_pressure >= 0.0 && property.realized_development_pressure <= 1.0 &&
                 std::isfinite(property.blocked_development_pressure) && property.blocked_development_pressure >= 0.0 && property.blocked_development_pressure <= 1.0 &&
+                std::isfinite(property.blocked_by_water) && property.blocked_by_water >= 0.0 && property.blocked_by_water <= 1.0 &&
+                std::isfinite(property.blocked_by_sewage) && property.blocked_by_sewage >= 0.0 && property.blocked_by_sewage <= 1.0 &&
                 std::isfinite(property.under_construction) && property.under_construction >= 0.0 &&
                 std::isfinite(property.permitted_density) && property.permitted_density >= 0.0;
         };
@@ -484,6 +497,10 @@ bool GeneralizedLandUseSystem::validate_invariants() const noexcept {
             !std::isfinite(logistics.freight_cost_modifier) || logistics.freight_cost_modifier < 0.25 || logistics.freight_cost_modifier > 4.0 ||
             !std::isfinite(logistics.commercial_tax_burden) || logistics.commercial_tax_burden < 0.0 || logistics.commercial_tax_burden > 1.0 ||
             !std::isfinite(logistics.industrial_tax_burden) || logistics.industrial_tax_burden < 0.0 || logistics.industrial_tax_burden > 1.0) return false;
+        if (!std::isfinite(logistics.commercial_water_reliability) || logistics.commercial_water_reliability < 0.0 || logistics.commercial_water_reliability > 1.0 ||
+            !std::isfinite(logistics.commercial_sewage_reliability) || logistics.commercial_sewage_reliability < 0.0 || logistics.commercial_sewage_reliability > 1.0 ||
+            !std::isfinite(logistics.industrial_water_reliability) || logistics.industrial_water_reliability < 0.0 || logistics.industrial_water_reliability > 1.0 ||
+            !std::isfinite(logistics.industrial_sewage_reliability) || logistics.industrial_sewage_reliability < 0.0 || logistics.industrial_sewage_reliability > 1.0) return false;
     }
     return true;
 }
@@ -508,6 +525,8 @@ std::uint64_t GeneralizedLandUseSystem::state_hash() const noexcept {
             }
             hash ^= property->construction_started_units + (hash << 6U) + (hash >> 2U);
             hash ^= property->construction_completed_units + (hash << 6U) + (hash >> 2U);
+            hash ^= std::bit_cast<std::uint64_t>(property->blocked_by_water) + (hash << 6U) + (hash >> 2U);
+            hash ^= std::bit_cast<std::uint64_t>(property->blocked_by_sewage) + (hash << 6U) + (hash >> 2U);
         }
     }
     for (const auto& logistics : logistics_inputs_) {
@@ -516,6 +535,10 @@ std::uint64_t GeneralizedLandUseSystem::state_hash() const noexcept {
         hash ^= std::bit_cast<std::uint64_t>(logistics.freight_cost_modifier) + (hash << 6U) + (hash >> 2U);
         hash ^= std::bit_cast<std::uint64_t>(logistics.commercial_tax_burden) + (hash << 6U) + (hash >> 2U);
         hash ^= std::bit_cast<std::uint64_t>(logistics.industrial_tax_burden) + (hash << 6U) + (hash >> 2U);
+        hash ^= std::bit_cast<std::uint64_t>(logistics.commercial_water_reliability) + (hash << 6U) + (hash >> 2U);
+        hash ^= std::bit_cast<std::uint64_t>(logistics.commercial_sewage_reliability) + (hash << 6U) + (hash >> 2U);
+        hash ^= std::bit_cast<std::uint64_t>(logistics.industrial_water_reliability) + (hash << 6U) + (hash >> 2U);
+        hash ^= std::bit_cast<std::uint64_t>(logistics.industrial_sewage_reliability) + (hash << 6U) + (hash >> 2U);
     }
     hash ^= last_update_tick_ + (hash << 6U) + (hash >> 2U);
     hash ^= has_update_tick_ ? 0xBADC0FFEEULL : 0ULL;

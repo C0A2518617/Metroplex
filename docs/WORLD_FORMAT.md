@@ -8,7 +8,7 @@ wall-clock timings.
 
 ## Container
 
-The current format version is `8`. All integer and floating-point fields are
+The current format version is `9`. All integer and floating-point fields are
 written explicitly in little-endian form. The fixed header is 40 bytes:
 
 | offset | size | field |
@@ -32,7 +32,7 @@ live world.
 
 ## Sections and authority
 
-Version 8 contains the following mandatory sections:
+Version 9 contains the following mandatory sections:
 
 | section | authoritative contents | reconstructed after load |
 |---|---|---|

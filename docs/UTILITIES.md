@@ -41,8 +41,9 @@ Served / PartiallyServed / Unserved
 
 Delivery is clamped by demand and can never exceed available source output or
 residual pipe capacity. Disconnected endpoints receive no delivery. Service
-shortage is diagnostic only in this phase; it does not yet affect migration,
-health, land value, economy, or population.
+shortage is smoothed into reliability and shortage duration. Housing, property
+viability, land value, and delayed health outcomes consume these signals;
+population remains authoritative.
 
 ## Sewage service
 
@@ -131,10 +132,10 @@ refresh interval trigger a solve. `power` and `combined_utility` benchmark
 workloads report dispatch, islands, outages, timing, memory, and deterministic
 state hashes.
 
-The utility modules themselves keep shortages diagnostic and never mutate
-production, employment, income, health, or population. The optional aggregate
-economy consumer described below applies a bounded production-per-worker
-modifier; it is a separate experimental coupling layer.
+The utility modules publish bounded service signals. Housing and property
+markets apply utility constraints to development and realized employment,
+while CivicOutcome applies a delayed health-target penalty. These consumers do
+not create a second population ledger.
 
 ## Economy service publication (experimental)
 
@@ -160,8 +161,9 @@ between solves. Service generation/age is diagnostic metadata and does not
 create a second demand authority. This phase does not feed reduced economic
 production back into utility demand directly.
 
-No pressure hydraulics, pumps, final utility UI, dynamic flooding, health
-feedback, or savegame schema is implemented in this phase.
+No pressure hydraulics, pumps, final utility UI, or dynamic flooding is
+implemented. Capacity, coverage, reliability, health feedback, and savegame
+state are documented in `docs/WATER_SEWAGE.md`.
 # Persistence boundary
 
 Water, sewage, and power save source topology, stable IDs, capacities,

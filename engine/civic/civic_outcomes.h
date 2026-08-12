@@ -41,6 +41,7 @@ struct CivicOutcomeConfig {
     double human_capital_modifier_max = 1.10;
     double health_modifier_min = 0.90;
     double health_modifier_max = 1.06;
+    double utility_health_stress_sensitivity = 0.30;
 };
 
 struct CivicOutcomeChunkState {
@@ -89,6 +90,7 @@ struct CivicOutcomeTickMetrics {
 struct CivicOutcomePersistentState {
     CivicOutcomeConfig config{};
     std::vector<CivicOutcomeChunkState> chunks;
+    std::vector<double> external_health_stress;
     CivicOutcomeSummary summary{};
     std::uint64_t outcome_generation = 0;
     std::uint64_t modifier_generation = 0;
@@ -116,6 +118,7 @@ public:
     [[nodiscard]] bool validate_invariants() const noexcept;
 
     CivicOutcomeTickMetrics update(std::uint64_t tick);
+    void set_external_health_stress(std::span<const double> stress);
 
     [[nodiscard]] CivicOutcomePersistentState capture_persistent_state() const;
     bool restore_persistent_state(const CivicOutcomePersistentState& state, std::string* error = nullptr);
@@ -126,7 +129,7 @@ private:
     [[nodiscard]] static std::uint64_t double_bits(double value) noexcept;
     [[nodiscard]] std::uint64_t service_fingerprint() const noexcept;
     [[nodiscard]] double human_capital_target(std::size_t index, double education_ratio) const noexcept;
-    [[nodiscard]] double health_target(double healthcare_ratio) const noexcept;
+    [[nodiscard]] double health_target(std::size_t index, double healthcare_ratio) const noexcept;
     [[nodiscard]] double human_capital_modifier(double value, std::size_t sector) const noexcept;
     [[nodiscard]] double health_modifier(double value) const noexcept;
     void derive_targets();
@@ -138,6 +141,7 @@ private:
     economy::AggregateEconomy& economy_;
     CivicOutcomeConfig config_{};
     std::vector<CivicOutcomeChunkState> chunks_;
+    std::vector<double> external_health_stress_;
     CivicOutcomeSummary summary_{};
     CivicOutcomeTickMetrics metrics_{};
     std::uint64_t outcome_generation_ = 0;

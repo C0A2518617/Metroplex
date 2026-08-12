@@ -128,6 +128,7 @@ struct MunicipalFinancePersistentState {
     std::uint64_t fiscal_year = 0;
     std::uint64_t last_update_tick = 0;
     bool has_update_tick = false;
+    double utility_operating_cost = 0.0;
 };
 
 class MunicipalFinanceSystem {
@@ -154,6 +155,7 @@ public:
     bool borrow(double amount) noexcept;
     bool repay(double amount) noexcept;
     bool record_capital_expenditure(double amount) noexcept;
+    void set_utility_operating_cost(double amount) noexcept;
 
     FiscalMetrics tick(std::uint64_t tick, const world::ChunkWorld& world, const economy::AggregateEconomy& economy,
         land_use::ResidentialHousingSystem& housing, land_use::GeneralizedLandUseSystem& land_use,
@@ -184,6 +186,7 @@ private:
     std::uint64_t fiscal_year_ = 0;
     std::uint64_t last_update_tick_ = 0;
     bool has_update_tick_ = false;
+    double utility_operating_cost_ = 0.0;
 };
 
 } // namespace metroplex::finance

@@ -445,6 +445,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         }
         visual_land_value.set_external_inputs(visual_land_value_inputs);
         std::vector<land_use::HousingMarketInput> visual_housing_inputs(utility_world.chunks().size());
+        std::vector<water::PopulationUtilityDemandInput> visual_utility_demand_inputs(utility_world.chunks().size());
         land_use::GeneralizedLandUseConfig visual_land_use_config{};
         visual_land_use_config.update_period = 1;
         land_use::GeneralizedLandUseSystem visual_land_use(utility_world, visual_housing, visual_economy, visual_land_use_config);
@@ -694,7 +695,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 if (window.consume_key(VK_ESCAPE)) { utility_mode = UtilityMode::Road; pending_utility_node = 0U; zoning_mode = false; zoning_view = false; land_value_view = false; civic_view = false; civic_placement_mode = false; outcome_view = false; housing_view = false; property_view = false; migration_view = false; transport_view = false; goods_view = false; preview_upload_required = true; }
                 if (window.consume_key('V')) {
                     const auto node = utility_node_at(cursor.x, cursor.y);
-                    water_network.add_source({next_utility_record_id++, node, water::WaterSourceType::Reservoir, 250.0, 1.0});
+                    if (water_network.add_source({next_utility_record_id++, node, water::WaterSourceType::Reservoir, 250.0, 1.0}))
+                        (void)visual_finance.record_capital_expenditure(250.0 * visual_finance.config().capital_cost_per_civic_capacity);
                     core::log_format(core::LogLevel::Info, "Placed debug water source at utility node {}", node);
                     utility_mode = UtilityMode::Water; log_utility_service();
                 }
@@ -716,7 +718,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 }
                 if (window.consume_key('K')) {
                     const auto node = utility_node_at(cursor.x, cursor.y);
-                    sewage_network.add_treatment({next_utility_record_id++, node, 250.0});
+                    if (sewage_network.add_treatment({next_utility_record_id++, node, 250.0}))
+                        (void)visual_finance.record_capital_expenditure(250.0 * visual_finance.config().capital_cost_per_civic_capacity);
                     core::log_format(core::LogLevel::Info, "Placed debug sewage treatment at utility node {}", node);
                     utility_mode = UtilityMode::Sewage; log_utility_service();
                 }
@@ -864,6 +867,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                                 utility_mode == UtilityMode::Sewage ? sewage_network.add_pipe(pipe) :
                                 power_network.add_line({pipe.id, pipe.from, pipe.to, pipe.capacity, pipe.bidirectional, true});
                             if (placed) {
+                                (void)visual_finance.record_capital_expenditure(pipe.capacity * 0.25);
                                 core::log_format(core::LogLevel::Info, "Placed {} utility line {}: {} -> {}",
                                     utility_mode == UtilityMode::Water ? "water" : utility_mode == UtilityMode::Sewage ? "sewage" : "power", pipe.id, pipe.from, pipe.to);
                                 log_utility_service();
@@ -903,14 +907,27 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 }
                 if (assignment_delay_frames > 0U && --assignment_delay_frames == 0U) run_assignment();
                 (void)visual_economy.tick(utility_tick, economy::EconomyMode::Lod);
+                for (std::size_t i = 0; i < visual_utility_demand_inputs.size(); ++i) {
+                    const auto& economy_state = visual_economy.chunks()[i];
+                    visual_utility_demand_inputs[i].commercial_activity = economy_state.sectors[static_cast<std::size_t>(economy::Sector::Services)].employment;
+                    visual_utility_demand_inputs[i].industrial_activity = economy_state.sectors[static_cast<std::size_t>(economy::Sector::Manufacturing)].employment;
+                    visual_utility_demand_inputs[i].industrial_production = economy_state.sectors[static_cast<std::size_t>(economy::Sector::Manufacturing)].production;
+                }
+                utility_loop.set_demand_inputs(visual_utility_demand_inputs);
+                (void)utility_loop.update(utility_tick, true);
+                (void)visual_finance.set_utility_operating_cost(
+                    static_cast<double>(water_network.pipes().size() + sewage_network.pipes().size()) * 0.35 +
+                    static_cast<double>(water_network.sources().size() + water_network.treatments().size() + sewage_network.treatments().size()) * 2.0);
                 for (std::size_t i = 0; i < visual_housing_inputs.size(); ++i) {
                     const auto& external = visual_land_value.external_inputs()[i];
                     const double civic_outcome = visual_outcomes.chunks()[i].health * 0.5 + visual_outcomes.chunks()[i].human_capital * 0.5;
+                    const auto& utility = utility_loop.services()[i];
                     visual_housing_inputs[i] = land_use::HousingMarketInput{
                         visual_land_value.value(i, land_use::LandValueUse::Residential),
                         external.passenger_accessibility,
                         civic_outcome,
-                        i < visual_finance.tax_bases().size() ? visual_finance.tax_bases()[i].residential_burden : 0.0};
+                        i < visual_finance.tax_bases().size() ? visual_finance.tax_bases()[i].residential_burden : 0.0,
+                        utility.water_service_reliability, utility.sewage_service_reliability};
                 }
                 visual_housing.set_market_inputs(visual_housing_inputs);
                 (void)visual_housing.update(utility_tick, visual_economy, {}, {}, {}, zoning.residential_development_permissions());
@@ -918,6 +935,18 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     const auto transport_mapping = transport::map_chunks_to_network(utility_world, routing);
                     (void)visual_goods.tick(utility_tick, utility_world, visual_economy, visual_land_use, visual_transport, routing, transport_mapping);
                 }
+                auto visual_logistics_inputs = std::vector<land_use::LandUseLogisticsInput>(
+                    visual_land_use.logistics_inputs().begin(), visual_land_use.logistics_inputs().end());
+                for (std::size_t i = 0; i < visual_logistics_inputs.size(); ++i) {
+                    const auto& utility = utility_loop.services()[i];
+                    visual_logistics_inputs[i].commercial_water_reliability = utility.water_service_reliability;
+                    visual_logistics_inputs[i].commercial_sewage_reliability = utility.sewage_service_reliability;
+                    visual_logistics_inputs[i].industrial_water_reliability = utility.water_service_reliability;
+                    visual_logistics_inputs[i].industrial_sewage_reliability = utility.sewage_service_reliability;
+                    visual_land_value_inputs[i].water_service_reliability = utility.water_service_reliability;
+                    visual_land_value_inputs[i].sewage_service_reliability = utility.sewage_service_reliability;
+                }
+                visual_land_use.set_logistics_inputs(visual_logistics_inputs);
                 for (std::size_t i = 0; i < visual_migration_inputs.size(); ++i) {
                     const auto& housing = visual_housing.chunks()[i];
                     const auto& external = visual_land_value.external_inputs()[i];
@@ -948,6 +977,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 const auto funding = visual_finance.civic_funding();
                 for (std::size_t i = 0; i < funding.size(); ++i) (void)visual_civic.set_funding_level(static_cast<civic::CivicServiceType>(i), funding[i]);
                 (void)visual_civic.update(utility_tick);
+                visual_outcomes.set_external_health_stress(utility_loop.health_stress());
                 (void)visual_outcomes.update(utility_tick);
                 const auto fiscal = visual_finance.tick(utility_tick, utility_world, visual_economy, visual_housing, visual_land_use, visual_civic, road_source);
                 if (fiscal.updated) core::log_format(core::LogLevel::Info, "Fiscal period {} revenue {:.1f} operating {:.1f} capital {:.1f} cash {:.1f} debt {:.1f} balance {:.1f} stress {:.3f}",
