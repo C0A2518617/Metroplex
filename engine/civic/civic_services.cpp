@@ -183,8 +183,8 @@ std::uint64_t CivicServiceSystem::demand_fingerprint() const noexcept {
         hash = mix(hash, aggregate.population);
         hash = mix(hash, aggregate.child_population);
         hash = mix(hash, aggregate.generation);
-        if (index < economy_.chunks().size()) {
-            hash = mix(hash, double_bits(economy_.chunks()[index].sectors[static_cast<std::size_t>(economy::Sector::Services)].employment));
+        if (index < economy_.chunk_count()) {
+            hash = mix(hash, double_bits(economy_.chunk_at(index).sectors[static_cast<std::size_t>(economy::Sector::Services)].employment));
         }
         if (index < land_use_.chunks().size()) {
             const auto& state = land_use_.chunks()[index];
@@ -207,7 +207,7 @@ double CivicServiceSystem::demand_for(std::size_t index, CivicServiceType servic
     const auto built_capacity = std::max(0.0, land_state.capacity[static_cast<std::size_t>(land_use::LandUseComponent::Residential)] +
         land_state.capacity[static_cast<std::size_t>(land_use::LandUseComponent::Commercial)] +
         land_state.capacity[static_cast<std::size_t>(land_use::LandUseComponent::Industrial)]);
-    const auto& economy_state = economy_.chunks()[index];
+    const auto& economy_state = economy_.chunk_at(index);
     const auto commercial_activity = std::max(0.0, economy_state.sectors[static_cast<std::size_t>(economy::Sector::Services)].employment);
     const auto& d = config_.demand;
     switch (service) {

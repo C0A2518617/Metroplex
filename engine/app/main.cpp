@@ -287,12 +287,18 @@ metroplex::graphics::RoadRenderMesh transport_overlay_mesh(
     metroplex::graphics::RoadRenderMesh mesh;
     const auto count = std::min(chunks.size(), states.size());
     double maximum_traffic = 0.0;
-    for (std::size_t index = 0; index < count; ++index) maximum_traffic = std::max(maximum_traffic, states[index].traffic_volume);
+    double maximum_cost = 0.0;
+    for (std::size_t index = 0; index < count; ++index) {
+        maximum_traffic = std::max(maximum_traffic, states[index].traffic_volume);
+        maximum_cost = std::max(maximum_cost, states[index].average_commute_cost);
+    }
     for (std::size_t index = 0; index < count; ++index) {
         const auto& state = states[index];
-        const auto value = view == 0U ? state.employment_accessibility : view == 1U ? state.commute_burden :
-            view == 2U ? (maximum_traffic > 0.0 ? state.freight_road_equivalent_volume / maximum_traffic : 0.0) :
-            view == 3U ? (maximum_traffic > 0.0 ? state.combined_traffic_volume / maximum_traffic : 0.0) : std::clamp(state.volume_capacity_ratio, 0.0, 1.0);
+        const auto raw_value = view == 0U ? state.employment_accessibility : view == 1U ? state.worker_accessibility :
+            view == 2U ? state.commute_burden : view == 3U ? (maximum_cost > 0.0 ? state.average_commute_cost / maximum_cost : 0.0) :
+            view == 4U ? (maximum_traffic > 0.0 ? state.traffic_volume / maximum_traffic : 0.0) :
+            view == 5U ? state.congestion_exposure : state.volume_capacity_ratio;
+        const auto value = std::clamp(raw_value, 0.0, 1.0);
         const auto color = transport_overlay_color(value);
         const auto coord = chunks[index].coord();
         double height = 0.0;
@@ -624,7 +630,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         road_cache.rebuild_geometry(road_source);
         if (road_benchmark_count == 0U) run_assignment();
         double terrain_brush_radius = 2.0;
-        core::log(core::LogLevel::Info, "Road: click-click place; 1/2/3 profile; O one-way; G grade; C curve; B bridge profile; T tunnel profile; N terrain profile; F select; Delete remove. Zoning: 4 residential, 5 commercial, 6 industrial, 7 mixed, 8 civic, 9 no-development, 0 erase, Tab overlay. Land value: F1/F2/F3/F4 residential/commercial/industrial/mixed heatmap. Civic: F5/F6/F7/F8 Fire/Police/Healthcare/Education heatmap and click-place facility, Delete removes nearest civic facility. Outcomes: F9 Human Capital, F10 Health. Housing: F11 price/rent, F12 vacancy, F13 development pressure, F14 density heatmap. Property: F15/F16/F17 commercial rent/vacancy/pressure, F18/F19/F20 industrial rent/vacancy/pressure. Migration: F21 attractiveness, F22 net migration, F23 blocked in-migration, F24 employment access/commute. Transport: PageUp accessibility, PageDown cycle commute/freight/combined/V-C. Goods: Home production, End cycle demand/unmet/freight/logistics/import-export. Terrain: R/L raise/lower; H flatten; J smooth; [/ ] radius. WASD pan; Q/E zoom; right-drag orbit; Z/X yaw. Hydrology debug: --hydrology-debug. Utilities: U water line, Y sewage line, M power line, V water source, I power generator, P population, K treatment, Esc road mode.");
+        core::log(core::LogLevel::Info, "Road: click-click place; 1/2/3 profile; O one-way; G grade; C curve; B bridge profile; T tunnel profile; N terrain profile; F select; Delete remove. Zoning: 4 residential, 5 commercial, 6 industrial, 7 mixed, 8 civic, 9 no-development, 0 erase, Tab overlay. Land value: F1/F2/F3/F4 residential/commercial/industrial/mixed heatmap. Civic: F5/F6/F7/F8 Fire/Police/Healthcare/Education heatmap and click-place facility, Delete removes nearest civic facility. Outcomes: F9 Human Capital, F10 Health. Housing: F11 price/rent, F12 vacancy, F13 development pressure, F14 density heatmap. Property: F15/F16/F17 commercial rent/vacancy/pressure, F18/F19/F20 industrial rent/vacancy/pressure. Migration: F21 attractiveness, F22 net migration, F23 blocked in-migration, F24 employment access/commute. Transport: PageUp job accessibility; PageDown cycles worker accessibility, commute burden, travel time, traffic flow, congestion, V-C. Goods: Home production, End cycle demand/unmet/freight/logistics/import-export. Terrain: R/L raise/lower; H flatten; J smooth; [/ ] radius. WASD pan; Q/E zoom; right-drag orbit; Z/X yaw. Hydrology debug: --hydrology-debug. Utilities: U water line, Y sewage line, M power line, V water source, I power generator, P population, K treatment, Esc road mode.");
 
         std::uint32_t rendered_frames = 0;
         while (window.pump_messages()) {
@@ -685,7 +691,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 if (window.consume_key(VK_F23)) { migration_view = true; migration_view_mode = 2U; property_view = false; housing_view = false; outcome_view = false; civic_view = false; civic_placement_mode = false; zoning_view = false; land_value_view = false; preview_upload_required = true; }
                 if (window.consume_key(VK_F24)) { migration_view = true; migration_view_mode = 3U; property_view = false; housing_view = false; outcome_view = false; civic_view = false; civic_placement_mode = false; zoning_view = false; land_value_view = false; preview_upload_required = true; }
                 if (window.consume_key(VK_PRIOR)) { transport_view = true; goods_view = false; transport_view_mode = 0U; migration_view = false; property_view = false; housing_view = false; outcome_view = false; civic_view = false; civic_placement_mode = false; zoning_view = false; land_value_view = false; preview_upload_required = true; }
-                if (window.consume_key(VK_NEXT)) { const bool was_transport_view = transport_view; transport_view = true; goods_view = false; transport_view_mode = was_transport_view ? static_cast<std::uint8_t>((transport_view_mode + 1U) % 5U) : 0U; migration_view = false; property_view = false; housing_view = false; outcome_view = false; civic_view = false; civic_placement_mode = false; zoning_view = false; land_value_view = false; preview_upload_required = true; }
+                if (window.consume_key(VK_NEXT)) { const bool was_transport_view = transport_view; transport_view = true; goods_view = false; transport_view_mode = was_transport_view ? static_cast<std::uint8_t>((transport_view_mode + 1U) % 7U) : 0U; migration_view = false; property_view = false; housing_view = false; outcome_view = false; civic_view = false; civic_placement_mode = false; zoning_view = false; land_value_view = false; preview_upload_required = true; }
                 if (window.consume_key(VK_HOME)) { goods_view = true; transport_view = false; goods_view_mode = 0U; migration_view = false; property_view = false; housing_view = false; outcome_view = false; civic_view = false; civic_placement_mode = false; zoning_view = false; land_value_view = false; preview_upload_required = true; }
                 if (window.consume_key(VK_END)) { const bool was_goods_view = goods_view; goods_view = true; transport_view = false; goods_view_mode = was_goods_view ? static_cast<std::uint8_t>((goods_view_mode + 1U) % 6U) : 0U; migration_view = false; property_view = false; housing_view = false; outcome_view = false; civic_view = false; civic_placement_mode = false; zoning_view = false; land_value_view = false; preview_upload_required = true; }
                 if (land_value_view || civic_view || outcome_view || housing_view || zoning_view || migration_view || goods_view) property_view = false;
@@ -934,6 +940,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 if (!routing.nodes().empty()) {
                     const auto transport_mapping = transport::map_chunks_to_network(utility_world, routing);
                     (void)visual_goods.tick(utility_tick, utility_world, visual_economy, visual_land_use, visual_transport, routing, transport_mapping);
+                    visual_transport.apply_economy_feedback(visual_economy);
                 }
                 auto visual_logistics_inputs = std::vector<land_use::LandUseLogisticsInput>(
                     visual_land_use.logistics_inputs().begin(), visual_land_use.logistics_inputs().end());

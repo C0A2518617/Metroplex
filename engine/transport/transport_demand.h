@@ -13,6 +13,29 @@
 
 namespace metroplex::transport {
 
+enum class TransportRoadConstraint : std::uint8_t {
+    None,
+    Capacity,
+    NetworkBottleneck,
+    DisconnectedLink,
+    HighDemandConcentration,
+};
+
+enum class TransportEmploymentConstraint : std::uint8_t {
+    None,
+    InsufficientNearbyJobs,
+    DisconnectedNetwork,
+    ExcessiveTravelTime,
+    Congestion,
+};
+
+enum class TransportLaborConstraint : std::uint8_t {
+    None,
+    InsufficientWorkers,
+    PoorTransportAccess,
+    Congestion,
+};
+
 struct TransportDemandConfig {
     bool enabled = true;
     std::uint32_t update_period = 8;
@@ -41,6 +64,10 @@ struct TransportChunkState {
     double freight_road_equivalent_volume = 0.0;
     double combined_traffic_volume = 0.0;
     double volume_capacity_ratio = 0.0;
+    double worker_accessibility = 0.0;
+    TransportRoadConstraint road_constraint = TransportRoadConstraint::None;
+    TransportEmploymentConstraint employment_constraint = TransportEmploymentConstraint::None;
+    TransportLaborConstraint labor_constraint = TransportLaborConstraint::None;
 };
 
 struct TransportDemandMetrics {
@@ -64,6 +91,15 @@ struct TransportDemandMetrics {
     double passenger_conservation_residual = 0.0;
     double job_capacity_residual = 0.0;
     double max_volume_capacity_ratio = 0.0;
+    double average_network_volume_capacity_ratio = 0.0;
+    std::uint64_t congested_edges = 0;
+    std::uint64_t severely_congested_edges = 0;
+    std::uint64_t disconnected_population = 0;
+    std::uint64_t disconnected_jobs = 0;
+    double average_job_accessibility = 0.0;
+    double average_worker_accessibility = 0.0;
+    double network_travel_cost = 0.0;
+    std::uint64_t accessibility_destination_evaluations = 0;
     double total_freight_road_equivalent_volume = 0.0;
     double generation_ms = 0.0;
     double assignment_ms = 0.0;
@@ -92,6 +128,9 @@ public:
     [[nodiscard]] bool validate_invariants() const noexcept;
     [[nodiscard]] TransportDemandPersistentState capture_persistent_state() const;
     bool restore_persistent_state(const TransportDemandPersistentState& state, std::string* error = nullptr);
+
+    // Applies the latest bounded transport accessibility to the next economy tick.
+    void apply_economy_feedback(economy::AggregateEconomy& economy) const;
 
     TransportDemandMetrics tick(
         std::uint64_t tick,

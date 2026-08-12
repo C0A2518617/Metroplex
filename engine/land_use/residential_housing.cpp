@@ -187,7 +187,7 @@ HousingTickMetrics ResidentialHousingSystem::update(
     std::span<const std::uint64_t> housing_blocked_inbound,
     std::span<const double> development_permissions) {
     HousingTickMetrics metrics{};
-    if (economy.chunks().size() != states_.size() ||
+    if (economy.chunk_count() != states_.size() ||
         (!attractiveness.empty() && attractiveness.size() != states_.size()) ||
         (!desired_inbound.empty() && desired_inbound.size() != states_.size()) ||
         (!housing_blocked_inbound.empty() && housing_blocked_inbound.size() != states_.size()) ||
@@ -224,7 +224,7 @@ HousingTickMetrics ResidentialHousingSystem::update(
     for (std::size_t index = 0; index < states_.size(); ++index) {
         auto& state = states_[index];
         const auto& input = suitability_inputs_[index];
-        const auto utility = std::min(clamp01(input.utility_service, 1.0), clamp01(economy.chunks()[index].infrastructure_condition, 1.0));
+        const auto utility = std::min(clamp01(input.utility_service, 1.0), clamp01(economy.chunk_at(index).infrastructure_condition, 1.0));
         state.suitability = clamp01(0.40 * clamp01(input.terrain_suitability, 1.0) +
             0.30 * clamp01(input.road_access, 1.0) + 0.30 * utility, 1.0);
         const auto households = world_.chunks()[index].aggregate().households;
@@ -240,7 +240,7 @@ HousingTickMetrics ResidentialHousingSystem::update(
         const auto& market = market_inputs_[index];
         const auto utility_reliability = std::sqrt(std::clamp(market.water_service_reliability * market.sewage_service_reliability, 0.0, 1.0));
         const auto utility_penalty = 1.0 - utility_reliability;
-        const auto economy_income = index < economy.chunks().size() ? economy.chunks()[index].household_income : 0.0;
+        const auto economy_income = index < economy.chunk_count() ? economy.chunk_at(index).household_income : 0.0;
         const auto income_per_household = households > 0U ? economy_income / static_cast<double>(households) : 1.0;
         const auto vacancy_before = state.residential_capacity > 0U ?
             static_cast<double>(state.vacant_units) / static_cast<double>(state.residential_capacity) : 0.0;

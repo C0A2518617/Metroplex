@@ -93,7 +93,7 @@ TransportDemandMetrics AggregateTransportDemand::tick(
     metrics_ = {};
     metrics_.tick = tick_value;
     if (!config_.enabled || tick_value % config_.update_period != 0U ||
-        chunks_.size() != world.chunks().size() || economy.chunks().size() != world.chunks().size() ||
+        chunks_.size() != world.chunks().size() || economy.chunk_count() != world.chunks().size() ||
         mapping.access_nodes.size() != world.chunks().size()) {
         metrics_ = previous_metrics;
         metrics_.tick = tick_value;
@@ -124,17 +124,23 @@ TransportDemandMetrics AggregateTransportDemand::tick(
     metrics_.unreachable_commute_demand = static_cast<std::uint64_t>(std::max(0.0, assignment_metrics.unrouted_passenger_volume));
     metrics_.path_searches = assignment_metrics.routing_searches;
     metrics_.total_freight_road_equivalent_volume = assignment_metrics.freight_road_equivalent_volume;
+    metrics_.average_network_volume_capacity_ratio = assignment_metrics.mean_weighted_volume_capacity;
+    metrics_.congested_edges = assignment_metrics.edges_over_100_percent;
+    metrics_.severely_congested_edges = assignment_metrics.edges_over_200_percent;
+    metrics_.network_travel_cost = assignment_metrics.congested_total_cost;
     metrics_.stable = assignment_metrics.stable;
 
     std::vector<double> total_jobs(world.chunks().size(), 0.0);
+    std::vector<double> local_matched(world.chunks().size(), 0.0);
     double assigned_total = 0.0;
     double unreachable_total = 0.0;
     for (std::size_t index = 0; index < world.chunks().size(); ++index) {
         chunks_[index].resident_workers = static_cast<double>(world.chunks()[index].aggregate().employed);
         chunks_[index].local_jobs = 0.0;
-        for (const auto& sector : economy.chunks()[index].sectors) chunks_[index].local_jobs += std::max(0.0, sector.employment);
+        for (const auto& sector : economy.chunk_at(index).sectors) chunks_[index].local_jobs += std::max(0.0, sector.employment);
         total_jobs[index] = chunks_[index].local_jobs;
         const auto local_commute = std::min(chunks_[index].resident_workers, chunks_[index].local_jobs) * config_.mobility.local_assignment_ratio;
+        local_matched[index] = local_commute;
         assigned_total += local_commute;
         chunks_[index].inbound_commuters = 0.0;
         chunks_[index].outbound_commuters = 0.0;
@@ -202,20 +208,55 @@ TransportDemandMetrics AggregateTransportDemand::tick(
     metrics_.passenger_conservation_residual = std::abs(std::max(0.0, demand.metrics().commuter_volume) - assigned_total - unreachable_total);
     metrics_.job_capacity_residual = std::abs(demand.metrics().destination_capacity_residual);
 
+    constexpr std::size_t kMaximumAccessibilityDestinations = 64;
+    std::vector<ChunkIndex> accessibility_destinations(world.chunks().size());
+    std::iota(accessibility_destinations.begin(), accessibility_destinations.end(), 0U);
+    std::sort(accessibility_destinations.begin(), accessibility_destinations.end(), [&total_jobs](ChunkIndex left, ChunkIndex right) {
+        if (total_jobs[left] != total_jobs[right]) return total_jobs[left] > total_jobs[right];
+        return left < right;
+    });
+    const auto accessibility_destination_limit = std::min<std::size_t>(
+        accessibility_destinations.size(), std::min<std::size_t>(
+            kMaximumAccessibilityDestinations, std::max<std::uint32_t>(1U, config_.mobility.major_center_count)));
+    const auto major_center_budget = std::max<std::size_t>(1U, accessibility_destination_limit / 2U);
+    accessibility_destinations.resize(std::min(accessibility_destinations.size(), major_center_budget));
+    std::vector<double> destination_commute_volume(total_jobs.size(), 0.0);
+    for (const auto& flow : last_commute_od_) {
+        if (flow.destination < destination_commute_volume.size()) destination_commute_volume[flow.destination] += std::max(0.0, flow.quantity);
+    }
+    std::vector<ChunkIndex> observed_destinations;
+    observed_destinations.reserve(last_commute_od_.size());
+    for (ChunkIndex destination = 0; destination < destination_commute_volume.size(); ++destination) {
+        if (destination_commute_volume[destination] > 0.0) observed_destinations.push_back(destination);
+    }
+    std::sort(observed_destinations.begin(), observed_destinations.end(), [&destination_commute_volume](ChunkIndex left, ChunkIndex right) {
+        if (destination_commute_volume[left] != destination_commute_volume[right]) return destination_commute_volume[left] > destination_commute_volume[right];
+        return left < right;
+    });
+    for (const auto destination : observed_destinations) {
+        if (accessibility_destinations.size() >= accessibility_destination_limit) break;
+        if (std::find(accessibility_destinations.begin(), accessibility_destinations.end(), destination) == accessibility_destinations.end()) {
+            accessibility_destinations.push_back(destination);
+        }
+    }
+    std::sort(accessibility_destinations.begin(), accessibility_destinations.end());
+
     std::vector<double> accessible_jobs(world.chunks().size(), 0.0);
     for (std::size_t origin = 0; origin < world.chunks().size(); ++origin) {
         const auto origin_node = mapping.access_nodes[origin];
         if (!congested_trees.contains(origin_node)) congested_trees.emplace(origin_node, shortest_cost_tree(network, origin_node, true));
         const auto& tree = congested_trees.at(origin_node);
-        for (std::size_t destination = 0; destination < world.chunks().size(); ++destination) {
+        for (const auto destination : accessibility_destinations) {
             const auto node = mapping.access_nodes[destination];
             if (node >= tree.distance.size()) continue;
+            ++metrics_.accessibility_destination_evaluations;
             accessible_jobs[origin] += total_jobs[destination] * decay_cost(tree.distance[node], config_.accessibility_decay);
         }
     }
-    const auto global_jobs = std::accumulate(total_jobs.begin(), total_jobs.end(), 0.0);
+    const auto accessibility_job_total = std::accumulate(accessibility_destinations.begin(), accessibility_destinations.end(), 0.0,
+        [&total_jobs](double total, ChunkIndex destination) { return total + total_jobs[destination]; });
     for (std::size_t index = 0; index < chunks_.size(); ++index) {
-        const auto raw_accessibility = global_jobs > 0.0 ? std::clamp(accessible_jobs[index] / global_jobs, 0.0, 1.0) : 0.0;
+        const auto raw_accessibility = accessibility_job_total > 0.0 ? std::clamp(accessible_jobs[index] / accessibility_job_total, 0.0, 1.0) : 0.0;
         const auto raw_cost = chunks_[index].outbound_commuters > 0.0 ? chunks_[index].average_commute_cost / chunks_[index].outbound_commuters : 0.0;
         const auto raw_free = chunks_[index].outbound_commuters > 0.0 ? chunks_[index].average_free_flow_cost / chunks_[index].outbound_commuters : 0.0;
         const auto raw_burden = std::clamp(1.0 - decay_cost(raw_cost, config_.accessibility_decay), 0.0, 1.0);
@@ -227,6 +268,29 @@ TransportDemandMetrics AggregateTransportDemand::tick(
         chunks_[index].average_free_flow_cost = raw_free;
         chunks_[index].congestion_delay = std::max(0.0, raw_cost - raw_free);
         chunks_[index].congestion_exposure = std::clamp(raw_free > 0.0 ? chunks_[index].congestion_delay / raw_free : 0.0, 0.0, 1.0);
+        const auto reachable_workers = local_matched[index] + chunks_[index].inbound_commuters;
+        chunks_[index].worker_accessibility = std::clamp(
+            reachable_workers / std::max(1.0, chunks_[index].local_jobs), 0.0, 1.0);
+        if (chunks_[index].unreachable_commute_demand > 0.0) {
+            chunks_[index].employment_constraint = TransportEmploymentConstraint::DisconnectedNetwork;
+        } else if (chunks_[index].employment_accessibility < 0.25) {
+            chunks_[index].employment_constraint = TransportEmploymentConstraint::InsufficientNearbyJobs;
+        } else if (chunks_[index].congestion_exposure >= 0.30) {
+            chunks_[index].employment_constraint = TransportEmploymentConstraint::Congestion;
+        } else if (chunks_[index].average_commute_cost > 25.0) {
+            chunks_[index].employment_constraint = TransportEmploymentConstraint::ExcessiveTravelTime;
+        } else {
+            chunks_[index].employment_constraint = TransportEmploymentConstraint::None;
+        }
+        if (chunks_[index].local_jobs > 0.0 && chunks_[index].worker_accessibility < 0.25) {
+            chunks_[index].labor_constraint = TransportLaborConstraint::InsufficientWorkers;
+        } else if (chunks_[index].congestion_exposure >= 0.30) {
+            chunks_[index].labor_constraint = TransportLaborConstraint::Congestion;
+        } else if (chunks_[index].worker_accessibility < 0.50) {
+            chunks_[index].labor_constraint = TransportLaborConstraint::PoorTransportAccess;
+        } else {
+            chunks_[index].labor_constraint = TransportLaborConstraint::None;
+        }
     }
     for (const auto& edge : network.edges()) {
         if (edge.from >= network.nodes().size() || edge.to >= network.nodes().size()) continue;
@@ -243,7 +307,28 @@ TransportDemandMetrics AggregateTransportDemand::tick(
             std::max(0.0, edge.passenger_road_equivalent_flow + edge.freight_road_equivalent_flow) / edge.capacity);
     }
     metrics_.max_volume_capacity_ratio = 0.0;
-    for (const auto& state : chunks_) metrics_.max_volume_capacity_ratio = std::max(metrics_.max_volume_capacity_ratio, state.volume_capacity_ratio);
+    double job_access_weight = 0.0;
+    double worker_access_weight = 0.0;
+    for (const auto& state : chunks_) {
+        metrics_.max_volume_capacity_ratio = std::max(metrics_.max_volume_capacity_ratio, state.volume_capacity_ratio);
+        job_access_weight += state.resident_workers;
+        worker_access_weight += state.local_jobs;
+        metrics_.average_job_accessibility += state.employment_accessibility * state.resident_workers;
+        metrics_.average_worker_accessibility += state.worker_accessibility * state.local_jobs;
+        if (state.unreachable_commute_demand > 0.0) metrics_.disconnected_population += static_cast<std::uint64_t>(state.unreachable_commute_demand);
+        if (state.worker_accessibility <= 0.0 && state.local_jobs > 0.0) metrics_.disconnected_jobs += static_cast<std::uint64_t>(state.local_jobs);
+    }
+    metrics_.average_job_accessibility = job_access_weight > 0.0 ? metrics_.average_job_accessibility / job_access_weight : 0.0;
+    metrics_.average_worker_accessibility = worker_access_weight > 0.0 ? metrics_.average_worker_accessibility / worker_access_weight : 0.0;
+    for (auto& state : chunks_) {
+        if (state.volume_capacity_ratio >= 2.0) {
+            state.road_constraint = TransportRoadConstraint::Capacity;
+        } else if (state.volume_capacity_ratio >= 1.0) {
+            state.road_constraint = TransportRoadConstraint::NetworkBottleneck;
+        } else {
+            state.road_constraint = TransportRoadConstraint::None;
+        }
+    }
     metrics_.accessibility_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - accessibility_start).count();
     metrics_.stable = metrics_.stable && std::isfinite(metrics_.passenger_conservation_residual) && metrics_.passenger_conservation_residual < 1.0e-5 &&
         std::isfinite(metrics_.job_capacity_residual) && metrics_.job_capacity_residual < 1.0e-5;
@@ -256,7 +341,11 @@ TransportDemandMetrics AggregateTransportDemand::tick(
         for (const auto value : {state.resident_workers, state.local_jobs, state.inbound_commuters, state.outbound_commuters,
             state.net_commuter_flow, state.average_commute_cost, state.average_free_flow_cost, state.congestion_delay,
             state.employment_accessibility, state.commute_burden, state.congestion_exposure, state.unreachable_commute_demand,
-            state.traffic_volume, state.freight_road_equivalent_volume, state.combined_traffic_volume, state.volume_capacity_ratio}) hash = mix(hash, double_bits(value));
+            state.traffic_volume, state.freight_road_equivalent_volume, state.combined_traffic_volume, state.volume_capacity_ratio,
+            state.worker_accessibility}) hash = mix(hash, double_bits(value));
+        hash = mix(hash, static_cast<std::uint8_t>(state.road_constraint));
+        hash = mix(hash, static_cast<std::uint8_t>(state.employment_constraint));
+        hash = mix(hash, static_cast<std::uint8_t>(state.labor_constraint));
     }
     for (const auto& flow : last_commute_od_) {
         hash = mix(hash, flow.origin); hash = mix(hash, flow.destination); hash = mix(hash, double_bits(flow.quantity));
@@ -275,6 +364,7 @@ bool AggregateTransportDemand::validate_invariants() const noexcept {
             state.freight_road_equivalent_volume, state.combined_traffic_volume, state.volume_capacity_ratio}) {
             if (!std::isfinite(value) || value < 0.0) return false;
         }
+        if (!std::isfinite(state.worker_accessibility) || state.worker_accessibility < 0.0 || state.worker_accessibility > 1.0) return false;
         if (state.employment_accessibility > 1.0 || state.commute_burden > 1.0 || state.congestion_exposure > 1.0) return false;
     }
     for (const auto& flow : last_commute_od_) {
@@ -309,6 +399,18 @@ bool AggregateTransportDemand::restore_persistent_state(const TransportDemandPer
     last_update_tick_ = state.last_update_tick;
     has_update_tick_ = state.has_update_tick;
     return validate_invariants() ? true : fail("transport state invariant failure");
+}
+
+void AggregateTransportDemand::apply_economy_feedback(economy::AggregateEconomy& economy) const {
+    if (chunks_.size() != economy.chunk_count() || !metrics_.updated) return;
+    std::vector<economy::FirmInput> inputs(economy.firm_inputs().begin(), economy.firm_inputs().end());
+    if (inputs.size() != chunks_.size()) inputs.assign(chunks_.size(), {});
+    for (std::size_t index = 0; index < inputs.size(); ++index) {
+        const auto worker_access = std::clamp(chunks_[index].worker_accessibility, 0.0, 1.0);
+        const auto job_access = std::clamp(chunks_[index].employment_accessibility, 0.0, 1.0);
+        inputs[index].accessibility = std::clamp(0.65 * worker_access + 0.35 * job_access, 0.0, 1.0);
+    }
+    economy.set_firm_inputs(inputs);
 }
 
 } // namespace metroplex::transport

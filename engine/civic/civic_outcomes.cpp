@@ -208,8 +208,8 @@ void CivicOutcomeSystem::rebuild_summary() {
         summary_.healthcare_service_mean += chunks_[index].healthcare_service_ratio * static_cast<double>(population);
         summary_.health_mean += chunks_[index].health * static_cast<double>(population);
         summary_.update_count += chunks_[index].update_count;
-        if (index < economy_.chunks().size()) for (std::size_t sector = 0; sector < economy::SectorCount; ++sector) {
-            const auto weight = economy_.chunks()[index].sectors[sector].employment;
+        if (index < economy_.chunk_count()) for (std::size_t sector = 0; sector < economy::SectorCount; ++sector) {
+            const auto weight = economy_.chunk_at(index).sectors[sector].employment;
             employment_weight[sector] += weight;
             summary_.human_capital_modifier[sector] += chunks_[index].human_capital_modifier[sector] * weight;
             summary_.health_modifier += chunks_[index].health_modifier * weight;

@@ -123,7 +123,7 @@ void AggregateMobilityDemand::generate_passenger(
         const auto population_multiplier = shock.kind == MobilityShockKind::Population ? shock_multiplier(shock, tick, static_cast<ChunkIndex>(index)) : 1.0;
         const auto employment_multiplier = shock.kind == MobilityShockKind::Employment ? shock_multiplier(shock, tick, static_cast<ChunkIndex>(index)) : 1.0;
         workers[index] = static_cast<double>(world.chunks()[index].aggregate().employed) * interval_ticks * population_multiplier;
-        for (const auto& sector : economy.chunks()[index].sectors) remaining_jobs[index] += sector.employment * interval_ticks * employment_multiplier;
+        for (const auto& sector : economy.chunk_at(index).sectors) remaining_jobs[index] += sector.employment * interval_ticks * employment_multiplier;
         metrics_.employed_population += workers[index];
         metrics_.job_capacity += remaining_jobs[index];
     }
@@ -244,7 +244,7 @@ void AggregateMobilityDemand::generate_freight(
         std::vector<FreightNode> importers;
         for (std::size_t chunk_index = 0; chunk_index < world.chunks().size(); ++chunk_index) {
             const auto export_multiplier = shock.kind == MobilityShockKind::Trade ? shock_multiplier(shock, tick, static_cast<ChunkIndex>(chunk_index)) : 1.0;
-            const auto& sector = economy.chunks()[chunk_index].sectors[sector_index];
+            const auto& sector = economy.chunk_at(chunk_index).sectors[sector_index];
             const auto exports = sector.exports * interval_ticks * export_multiplier;
             const auto imports = sector.imports * interval_ticks * export_multiplier;
             if (exports > config_.minimum_flow) exporters.push_back({static_cast<ChunkIndex>(chunk_index), exports});
@@ -316,7 +316,7 @@ bool AggregateMobilityDemand::generate(
     const economy::AggregateEconomy& economy,
     std::uint64_t tick,
     const MobilityShock& shock) {
-    if (world.chunks().size() != economy.chunks().size()) throw std::invalid_argument("mobility and economy worlds must have the same chunk count");
+    if (world.chunks().size() != economy.chunk_count()) throw std::invalid_argument("mobility and economy worlds must have the same chunk count");
     if (generated_ && tick % config_.refresh_period != 0) {
         metrics_.tick = tick;
         metrics_.refreshed = false;

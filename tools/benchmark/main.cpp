@@ -1701,6 +1701,7 @@ TransportDemandBenchmarkResult run_transport_demand_benchmark(
     for (std::uint32_t tick = 0; tick < ticks; ++tick) {
         result.stable = result.stable && economy.tick(tick, metroplex::economy::EconomyMode::Lod).stable;
         demand.tick(tick, world, economy, network, mapping);
+        demand.apply_economy_feedback(economy);
         result.stable = result.stable && demand.validate_invariants();
     }
     result.tick_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count() / static_cast<double>(ticks);
@@ -1713,17 +1714,23 @@ void print_transport_demand_result(const TransportDemandBenchmarkResult& result,
     const auto& metrics = result.metrics;
     if (json) {
         std::cout << std::format(
-            "{{\"workload\":\"transport_demand\",\"population\":{},\"chunks\":{},\"ticks\":{},\"grid\":{},\"tick_ms\":{:.6f},\"total_commute_demand\":{},\"assigned\":{},\"unreachable\":{},\"od_pairs\":{},\"unique_origins\":{},\"path_searches\":{},\"average_cost\":{:.6f},\"free_flow_cost\":{:.6f},\"congestion_delay\":{:.6f},\"max_vc\":{:.6f},\"conservation_residual\":{:.9f},\"job_capacity_residual\":{:.9f},\"stable\":{},\"state_hash\":\"{:016x}\"}}\n",
+            "{{\"workload\":\"transport_demand\",\"population\":{},\"chunks\":{},\"ticks\":{},\"grid\":{},\"tick_ms\":{:.6f},\"total_commute_demand\":{},\"assigned\":{},\"unreachable\":{},\"od_pairs\":{},\"unique_origins\":{},\"path_searches\":{},\"average_cost\":{:.6f},\"free_flow_cost\":{:.6f},\"congestion_delay\":{:.6f},\"average_vc\":{:.6f},\"max_vc\":{:.6f},\"congested_edges\":{},\"severely_congested_edges\":{},\"job_accessibility\":{:.6f},\"worker_accessibility\":{:.6f},\"disconnected_population\":{},\"disconnected_jobs\":{},\"accessibility_destination_evaluations\":{},\"conservation_residual\":{:.9f},\"job_capacity_residual\":{:.9f},\"stable\":{},\"state_hash\":\"{:016x}\"}}\n",
             result.population, result.chunks, result.ticks, result.grid, result.tick_ms, metrics.total_commute_demand,
             metrics.assigned_commute_demand, metrics.unreachable_commute_demand, metrics.od_pair_count, metrics.unique_origins,
             metrics.path_searches, metrics.average_commute_cost, metrics.average_free_flow_cost, metrics.congestion_delay,
-            metrics.max_volume_capacity_ratio, metrics.passenger_conservation_residual, metrics.job_capacity_residual, result.stable, metrics.state_hash);
+            metrics.average_network_volume_capacity_ratio, metrics.max_volume_capacity_ratio, metrics.congested_edges, metrics.severely_congested_edges,
+            metrics.average_job_accessibility, metrics.average_worker_accessibility, metrics.disconnected_population, metrics.disconnected_jobs,
+            metrics.accessibility_destination_evaluations, metrics.passenger_conservation_residual, metrics.job_capacity_residual, result.stable, metrics.state_hash);
     } else {
         std::cout << "workload: transport_demand\npopulation/chunks/ticks/grid: " << result.population << '/' << result.chunks << '/' << result.ticks << '/' << result.grid
             << "\ncommute total/assigned/unreachable: " << metrics.total_commute_demand << '/' << metrics.assigned_commute_demand << '/' << metrics.unreachable_commute_demand
             << "\nOD/origins/path searches: " << metrics.od_pair_count << '/' << metrics.unique_origins << '/' << metrics.path_searches
             << "\naverage cost/free-flow/delay: " << metrics.average_commute_cost << '/' << metrics.average_free_flow_cost << '/' << metrics.congestion_delay
-            << "\nmax V/C, tick ms, stable: " << metrics.max_volume_capacity_ratio << '/' << result.tick_ms << '/' << (result.stable ? "yes" : "no") << '\n';
+            << "\naverage/max V/C: " << metrics.average_network_volume_capacity_ratio << '/' << metrics.max_volume_capacity_ratio
+            << "\ncongested/severe edges: " << metrics.congested_edges << '/' << metrics.severely_congested_edges
+            << "\njob/worker accessibility: " << metrics.average_job_accessibility << '/' << metrics.average_worker_accessibility
+            << "\ndisconnected population/jobs: " << metrics.disconnected_population << '/' << metrics.disconnected_jobs
+            << "\ntick ms, stable: " << result.tick_ms << '/' << (result.stable ? "yes" : "no") << '\n';
     }
 }
 

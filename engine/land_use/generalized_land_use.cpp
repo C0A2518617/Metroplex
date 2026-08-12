@@ -98,7 +98,7 @@ double GeneralizedLandUseSystem::density_multiplier(DensityClass density) const 
 }
 
 double GeneralizedLandUseSystem::pressure_signal(std::size_t chunk_index, LandUseComponent component) const noexcept {
-    if (chunk_index >= states_.size() || chunk_index >= economy_.chunks().size()) return 0.0;
+    if (chunk_index >= states_.size() || chunk_index >= economy_.chunk_count()) return 0.0;
     const auto& state = states_[chunk_index];
     switch (component) {
     case LandUseComponent::Residential:
@@ -199,7 +199,7 @@ void GeneralizedLandUseSystem::complete_property_construction(
 void GeneralizedLandUseSystem::update_property_market(
     std::size_t chunk_index, std::uint64_t, const ZoningChunkPolicy& policy) noexcept {
     auto& state = states_[chunk_index];
-    const auto& economy_state = economy_.chunks()[chunk_index];
+    const auto& economy_state = economy_.chunk_at(chunk_index);
     const auto update = [&](LandUseComponent component, PropertyMarketState& property, economy::Sector sector_kind,
         double space_per_job, double accessibility, double density_multiplier) {
         const auto& sector = economy_state.sectors[static_cast<std::size_t>(sector_kind)];

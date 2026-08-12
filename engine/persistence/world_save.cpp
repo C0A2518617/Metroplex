@@ -120,21 +120,101 @@ bool read_sector(Reader& r, economy::SectorState& s) {
     return r.f64(s.labor_supply) && r.f64(s.employment) && r.f64(s.productivity) && r.f64(s.effective_productivity) && r.f64(s.production) && r.f64(s.inventory) &&
         r.f64(s.demand) && r.f64(s.price) && r.f64(s.sales) && r.f64(s.unmet_demand) && r.f64(s.exports) && r.f64(s.imports) && r.f64(s.pending_surplus) && r.f64(s.pending_deficit) && r.f64(s.cumulative_trade_volume);
 }
+
+void write_household(Writer& w, const economy::HouseholdCohortState& h) {
+    w.u64(h.population); w.u64(h.working_age_population);
+    for (const auto v : {h.labor_force, h.employed, h.unemployed, h.wage_income, h.disposable_income,
+        h.consumption_capacity, h.housing_cost_burden, h.tax_burden}) w.f64(v);
+}
+bool read_household(Reader& r, economy::HouseholdCohortState& h) {
+    return r.u64(h.population) && r.u64(h.working_age_population) && r.f64(h.labor_force) && r.f64(h.employed) &&
+        r.f64(h.unemployed) && r.f64(h.wage_income) && r.f64(h.disposable_income) && r.f64(h.consumption_capacity) &&
+        r.f64(h.housing_cost_burden) && r.f64(h.tax_burden);
+}
+void write_firm(Writer& w, const economy::FirmAggregateState& f) {
+    w.u8(static_cast<std::uint8_t>(f.industry)); w.u8(static_cast<std::uint8_t>(f.sector));
+    for (const auto v : {f.establishment_activity, f.jobs_available, f.jobs_filled, f.vacancies, f.wage_level,
+        f.wage_expenditure, f.revenue, f.operating_cost, f.profitability, f.viability, f.closure_pressure,
+        f.expansion_pressure, f.external_demand, f.exports, f.imports}) w.f64(v);
+}
+bool read_firm(Reader& r, economy::FirmAggregateState& f) {
+    std::uint8_t industry{}, sector{};
+    if (!r.u8(industry) || !r.u8(sector) || industry >= static_cast<std::uint8_t>(economy::FirmIndustryCount) || sector >= static_cast<std::uint8_t>(economy::FirmSectorCount)) return false;
+    f.industry = static_cast<economy::FirmIndustry>(industry); f.sector = static_cast<economy::FirmSector>(sector);
+    return r.f64(f.establishment_activity) && r.f64(f.jobs_available) && r.f64(f.jobs_filled) && r.f64(f.vacancies) &&
+        r.f64(f.wage_level) && r.f64(f.wage_expenditure) && r.f64(f.revenue) && r.f64(f.operating_cost) &&
+        r.f64(f.profitability) && r.f64(f.viability) && r.f64(f.closure_pressure) && r.f64(f.expansion_pressure) &&
+        r.f64(f.external_demand) && r.f64(f.exports) && r.f64(f.imports);
+}
+void write_economy_chunk_extension(Writer& w, const economy::EconomyChunkState& c) {
+    for (const auto& h : c.household_cohorts) write_household(w, h);
+    for (const auto& f : c.firms) write_firm(w, f);
+    for (const auto v : {c.disposable_income, c.consumption_capacity, c.housing_cost_burden, c.tax_burden, c.commercial_activity,
+        c.industrial_activity, c.jobs_available, c.jobs_filled, c.vacancies, c.average_wage, c.firm_revenue, c.firm_costs,
+        c.economic_output, c.tax_base, c.external_demand, c.external_exports, c.external_imports}) w.f64(v);
+    w.u8(static_cast<std::uint8_t>(c.unemployment_reason)); w.u8(static_cast<std::uint8_t>(c.growth_constraint));
+}
+bool read_economy_chunk_extension(Reader& r, economy::EconomyChunkState& c) {
+    for (auto& h : c.household_cohorts) if (!read_household(r, h)) return false;
+    for (auto& f : c.firms) if (!read_firm(r, f)) return false;
+    if (!r.f64(c.disposable_income) || !r.f64(c.consumption_capacity) || !r.f64(c.housing_cost_burden) || !r.f64(c.tax_burden) ||
+        !r.f64(c.commercial_activity) || !r.f64(c.industrial_activity) || !r.f64(c.jobs_available) || !r.f64(c.jobs_filled) ||
+        !r.f64(c.vacancies) || !r.f64(c.average_wage) || !r.f64(c.firm_revenue) || !r.f64(c.firm_costs) || !r.f64(c.economic_output) ||
+        !r.f64(c.tax_base) || !r.f64(c.external_demand) || !r.f64(c.external_exports) || !r.f64(c.external_imports)) return false;
+    std::uint8_t unemployment{}, growth{};
+    if (!r.u8(unemployment) || !r.u8(growth) || unemployment > static_cast<std::uint8_t>(economy::UnemploymentReason::WeakDemand) ||
+        growth > static_cast<std::uint8_t>(economy::GrowthConstraint::Accessibility)) return false;
+    c.unemployment_reason = static_cast<economy::UnemploymentReason>(unemployment);
+    c.growth_constraint = static_cast<economy::GrowthConstraint>(growth);
+    return true;
+}
+
+void write_economy_totals(Writer& w, const economy::EconomyTotals& t) {
+    w.u64(t.population); w.u64(t.labor_supply); w.u64(t.population_employed);
+    for (const auto v : {t.employment, t.unemployment_rate, t.household_income, t.labor_force, t.employed, t.unemployed,
+        t.disposable_income, t.consumption, t.consumption_capacity, t.housing_cost_burden, t.tax_burden,
+        t.jobs_available, t.jobs_filled, t.vacancies, t.average_wage, t.commercial_activity, t.industrial_activity,
+        t.firm_revenue, t.firm_costs, t.economic_output, t.tax_base, t.external_exports, t.external_imports, t.trade_volume,
+        t.infrastructure_condition}) w.f64(v);
+    for (const auto v : t.production) w.f64(v); for (const auto v : t.inventory) w.f64(v); for (const auto v : t.demand) w.f64(v);
+    for (const auto v : t.sales) w.f64(v); for (const auto v : t.unmet_demand) w.f64(v); for (const auto v : t.price) w.f64(v);
+    for (const auto v : t.imports) w.f64(v); for (const auto v : t.exports) w.f64(v); for (const auto v : t.cumulative_trade) w.f64(v);
+    for (const auto v : t.infrastructure_target) w.f64(v); for (const auto v : t.infrastructure_modifier) w.f64(v);
+    for (const auto v : t.effective_productivity) w.f64(v);
+    for (const auto v : t.household_class_population) w.f64(v);
+    for (const auto v : t.firm_revenue_by_industry) w.f64(v);
+    for (const auto v : t.firm_vacancies_by_industry) w.f64(v);
+}
+
+bool read_economy_totals(Reader& r, economy::EconomyTotals& t) {
+    if (!r.u64(t.population) || !r.u64(t.labor_supply) || !r.u64(t.population_employed)) return false;
+    for (auto* value : {&t.employment, &t.unemployment_rate, &t.household_income, &t.labor_force, &t.employed, &t.unemployed,
+        &t.disposable_income, &t.consumption, &t.consumption_capacity, &t.housing_cost_burden, &t.tax_burden,
+        &t.jobs_available, &t.jobs_filled, &t.vacancies, &t.average_wage, &t.commercial_activity, &t.industrial_activity,
+        &t.firm_revenue, &t.firm_costs, &t.economic_output, &t.tax_base, &t.external_exports, &t.external_imports, &t.trade_volume,
+        &t.infrastructure_condition}) if (!r.f64(*value)) return false;
+    const auto read_values = [&r](auto& values) { for (auto& value : values) if (!r.f64(value)) return false; return true; };
+    return read_values(t.production) && read_values(t.inventory) && read_values(t.demand) && read_values(t.sales) &&
+        read_values(t.unmet_demand) && read_values(t.price) && read_values(t.imports) && read_values(t.exports) &&
+        read_values(t.cumulative_trade) && read_values(t.infrastructure_target) && read_values(t.infrastructure_modifier) &&
+        read_values(t.effective_productivity) && read_values(t.household_class_population) &&
+        read_values(t.firm_revenue_by_industry) && read_values(t.firm_vacancies_by_industry);
+}
 void write_economy_config(Writer& w, const economy::EconomyConfig& c) {
-    w.u32(c.warm_period); w.u32(c.cold_period); w.u32(c.warm_substeps); w.u32(c.cold_substeps); w.boolean(c.enable_trade); w.boolean(c.enable_price_feedback); w.boolean(c.enable_inventory_feedback); w.boolean(c.enable_production_response); w.boolean(c.enable_macro_price_feedback); w.u64(c.diagnostic_tick);
+    w.u32(c.warm_period); w.u32(c.cold_period); w.u32(c.warm_substeps); w.u32(c.cold_substeps); w.boolean(c.enable_trade); w.boolean(c.enable_price_feedback); w.boolean(c.enable_inventory_feedback); w.boolean(c.enable_production_response); w.boolean(c.enable_macro_price_feedback); w.u64(c.diagnostic_tick); w.boolean(c.enable_household_economy); w.boolean(c.enable_firm_activity); w.f64(c.commercial_job_share); w.f64(c.industrial_job_share); for (const auto v : c.household_participation) w.f64(v); for (const auto v : c.consumption_propensity) w.f64(v); for (const auto v : c.housing_cost_burden) w.f64(v); for (const auto v : c.tax_burden) w.f64(v); w.f64(c.external_demand_response); w.f64(c.firm_closure_rate); w.f64(c.firm_expansion_rate);
     const auto& f = c.infrastructure_feedback; w.boolean(f.enabled); w.f64(f.minimum_productivity); w.f64(f.degradation_rate); w.f64(f.recovery_rate); w.f64(f.power_weight); w.f64(f.water_weight); w.f64(f.sewage_weight); for (const auto v : f.sector_sensitivity) w.f64(v);
 }
 bool read_economy_config(Reader& r, economy::EconomyConfig& c) {
     auto& f = c.infrastructure_feedback;
-    return r.u32(c.warm_period) && r.u32(c.cold_period) && r.u32(c.warm_substeps) && r.u32(c.cold_substeps) && r.boolean(c.enable_trade) && r.boolean(c.enable_price_feedback) && r.boolean(c.enable_inventory_feedback) && r.boolean(c.enable_production_response) && r.boolean(c.enable_macro_price_feedback) && r.u64(c.diagnostic_tick) &&
+    return r.u32(c.warm_period) && r.u32(c.cold_period) && r.u32(c.warm_substeps) && r.u32(c.cold_substeps) && r.boolean(c.enable_trade) && r.boolean(c.enable_price_feedback) && r.boolean(c.enable_inventory_feedback) && r.boolean(c.enable_production_response) && r.boolean(c.enable_macro_price_feedback) && r.u64(c.diagnostic_tick) && r.boolean(c.enable_household_economy) && r.boolean(c.enable_firm_activity) && r.f64(c.commercial_job_share) && r.f64(c.industrial_job_share) && r.f64(c.household_participation[0]) && r.f64(c.household_participation[1]) && r.f64(c.household_participation[2]) && r.f64(c.consumption_propensity[0]) && r.f64(c.consumption_propensity[1]) && r.f64(c.consumption_propensity[2]) && r.f64(c.housing_cost_burden[0]) && r.f64(c.housing_cost_burden[1]) && r.f64(c.housing_cost_burden[2]) && r.f64(c.tax_burden[0]) && r.f64(c.tax_burden[1]) && r.f64(c.tax_burden[2]) && r.f64(c.external_demand_response) && r.f64(c.firm_closure_rate) && r.f64(c.firm_expansion_rate) &&
         r.boolean(f.enabled) && r.f64(f.minimum_productivity) && r.f64(f.degradation_rate) && r.f64(f.recovery_rate) && r.f64(f.power_weight) && r.f64(f.water_weight) && r.f64(f.sewage_weight) && r.f64(f.sector_sensitivity[0]) && r.f64(f.sector_sensitivity[1]) && r.f64(f.sector_sensitivity[2]);
 }
 
 void write_economy(Writer& w, const economy::AggregateEconomyPersistentState& s) {
     write_economy_config(w, s.config); write_count(w, s.states);
-    for (const auto& c : s.states) { for (const auto& sector : c.sectors) write_sector(w, sector); w.f64(c.household_income); w.f64(c.household_demand); w.f64(c.infrastructure_condition); for (const auto v : c.infrastructure_target) w.f64(v); for (const auto v : c.infrastructure_modifier) w.f64(v); w.u64(c.local_update_count); w.u64(c.trade_update_count); }
+    for (const auto& c : s.states) { for (const auto& sector : c.sectors) write_sector(w, sector); write_economy_chunk_extension(w, c); w.f64(c.household_income); w.f64(c.household_demand); w.f64(c.infrastructure_condition); for (const auto v : c.infrastructure_target) w.f64(v); for (const auto v : c.infrastructure_modifier) w.f64(v); w.u64(c.local_update_count); w.u64(c.trade_update_count); }
     write_count(w, s.last_local_tick); for (const auto v : s.last_local_tick) w.u64(v);
-    w.boolean(s.stage_totals_valid); for (const auto& total : s.stage_totals) { w.u64(total.population); w.u64(total.labor_supply); w.u64(total.population_employed); w.f64(total.employment); w.f64(total.unemployment_rate); for (const auto v : total.production) w.f64(v); for (const auto v : total.inventory) w.f64(v); for (const auto v : total.demand) w.f64(v); for (const auto v : total.sales) w.f64(v); for (const auto v : total.unmet_demand) w.f64(v); for (const auto v : total.price) w.f64(v); for (const auto v : total.imports) w.f64(v); for (const auto v : total.exports) w.f64(v); for (const auto v : total.cumulative_trade) w.f64(v); w.f64(total.household_income); w.f64(total.trade_volume); w.f64(total.infrastructure_condition); for (const auto v : total.infrastructure_target) w.f64(v); for (const auto v : total.infrastructure_modifier) w.f64(v); for (const auto v : total.effective_productivity) w.f64(v); }
+    w.boolean(s.stage_totals_valid); for (const auto& total : s.stage_totals) write_economy_totals(w, total);
     for (const auto v : s.clamp_stats.price_floor_hits) w.u64(v); for (const auto v : s.clamp_stats.price_ceiling_hits) w.u64(v); for (const auto v : s.clamp_stats.price_update_events) w.u64(v);
     write_count(w, s.infrastructure_services); for (const auto& service : s.infrastructure_services) { w.i32(service.chunk.x); w.i32(service.chunk.y); w.f64(service.power_service_ratio); w.f64(service.water_service_ratio); w.f64(service.sewage_service_ratio); }
     w.u64(s.infrastructure_input_generation); w.u64(s.infrastructure_service_age); w.u64(s.last_infrastructure_update_tick);
@@ -142,18 +222,32 @@ void write_economy(Writer& w, const economy::AggregateEconomyPersistentState& s)
         w.i32(input.chunk.x); w.i32(input.chunk.y); for (const auto value : input.human_capital_modifier) w.f64(value); w.f64(input.health_modifier);
     }
     w.u64(s.outcome_input_generation); w.u64(s.outcome_state_age);
+    write_count(w, s.firm_inputs);
+    for (const auto& input : s.firm_inputs) { w.i32(input.chunk.x); w.i32(input.chunk.y); for (const auto v : input.capacity_multiplier) w.f64(v); w.f64(input.accessibility); w.f64(input.land_value); w.f64(input.rent_pressure); w.f64(input.utility_reliability); w.f64(input.tax_burden); }
+    const auto& external = s.external_economy;
+    for (const auto v : {external.consumer_demand_index, external.industrial_demand_index, external.labor_supply_index,
+        external.goods_supply_index, external.capital_availability, external.import_capacity, external.export_capacity,
+        external.regional_wage_reference, external.regional_condition, external.interest_rate, external.currency_index}) w.f64(v);
 }
 
 bool read_economy(Reader& r, economy::AggregateEconomyPersistentState& s) {
-    if (!read_economy_config(r, s.config) || !read_vector(r, s.states, 10'000'000ULL, [&r](Reader&, economy::EconomyChunkState& c) { for (auto& sector : c.sectors) if (!read_sector(r, sector)) return false; return r.f64(c.household_income) && r.f64(c.household_demand) && r.f64(c.infrastructure_condition) && r.f64(c.infrastructure_target[0]) && r.f64(c.infrastructure_target[1]) && r.f64(c.infrastructure_target[2]) && r.f64(c.infrastructure_modifier[0]) && r.f64(c.infrastructure_modifier[1]) && r.f64(c.infrastructure_modifier[2]) && r.u64(c.local_update_count) && r.u64(c.trade_update_count); })) return false;
+    if (!read_economy_config(r, s.config) || !read_vector(r, s.states, 10'000'000ULL, [&r](Reader&, economy::EconomyChunkState& c) { for (auto& sector : c.sectors) if (!read_sector(r, sector)) return false; if (!read_economy_chunk_extension(r, c)) return false; return r.f64(c.household_income) && r.f64(c.household_demand) && r.f64(c.infrastructure_condition) && r.f64(c.infrastructure_target[0]) && r.f64(c.infrastructure_target[1]) && r.f64(c.infrastructure_target[2]) && r.f64(c.infrastructure_modifier[0]) && r.f64(c.infrastructure_modifier[1]) && r.f64(c.infrastructure_modifier[2]) && r.u64(c.local_update_count) && r.u64(c.trade_update_count); })) return false;
     if (!read_vector(r, s.last_local_tick, 10'000'000ULL, [](Reader& r, std::uint64_t& v) { return r.u64(v); }) || !r.boolean(s.stage_totals_valid)) return false;
-    for (auto& total : s.stage_totals) { if (!r.u64(total.population) || !r.u64(total.labor_supply) || !r.u64(total.population_employed) || !r.f64(total.employment) || !r.f64(total.unemployment_rate)) return false; auto read_array = [&r](auto& values) { for (auto& v : values) if (!r.f64(v)) return false; return true; }; if (!read_array(total.production) || !read_array(total.inventory) || !read_array(total.demand) || !read_array(total.sales) || !read_array(total.unmet_demand) || !read_array(total.price) || !read_array(total.imports) || !read_array(total.exports) || !read_array(total.cumulative_trade) || !r.f64(total.household_income) || !r.f64(total.trade_volume) || !r.f64(total.infrastructure_condition) || !read_array(total.infrastructure_target) || !read_array(total.infrastructure_modifier) || !read_array(total.effective_productivity)) return false; }
+    for (auto& total : s.stage_totals) if (!read_economy_totals(r, total)) return false;
     for (auto& v : s.clamp_stats.price_floor_hits) if (!r.u64(v)) return false; for (auto& v : s.clamp_stats.price_ceiling_hits) if (!r.u64(v)) return false; for (auto& v : s.clamp_stats.price_update_events) if (!r.u64(v)) return false;
     if (!read_vector(r, s.infrastructure_services, 10'000'000ULL, [&r](Reader&, economy::InfrastructureServiceInput& value) { return r.i32(value.chunk.x) && r.i32(value.chunk.y) && r.f64(value.power_service_ratio) && r.f64(value.water_service_ratio) && r.f64(value.sewage_service_ratio); }) || !r.u64(s.infrastructure_input_generation) || !r.u64(s.infrastructure_service_age) || !r.u64(s.last_infrastructure_update_tick)) return false;
     if (!read_vector(r, s.outcome_modifiers, 10'000'000ULL, [&r](Reader&, economy::OutcomeModifierInput& input) {
         return r.i32(input.chunk.x) && r.i32(input.chunk.y) && r.f64(input.human_capital_modifier[0]) && r.f64(input.human_capital_modifier[1]) &&
             r.f64(input.human_capital_modifier[2]) && r.f64(input.health_modifier);
     }) || !r.u64(s.outcome_input_generation) || !r.u64(s.outcome_state_age)) return false;
+    if (!read_vector(r, s.firm_inputs, 10'000'000ULL, [&r](Reader&, economy::FirmInput& input) {
+        if (!r.i32(input.chunk.x) || !r.i32(input.chunk.y)) return false;
+        for (auto& value : input.capacity_multiplier) if (!r.f64(value)) return false;
+        return r.f64(input.accessibility) && r.f64(input.land_value) && r.f64(input.rent_pressure) && r.f64(input.utility_reliability) && r.f64(input.tax_burden);
+    }) || !r.f64(s.external_economy.consumer_demand_index) || !r.f64(s.external_economy.industrial_demand_index) ||
+        !r.f64(s.external_economy.labor_supply_index) || !r.f64(s.external_economy.goods_supply_index) || !r.f64(s.external_economy.capital_availability) ||
+        !r.f64(s.external_economy.import_capacity) || !r.f64(s.external_economy.export_capacity) || !r.f64(s.external_economy.regional_wage_reference) ||
+        !r.f64(s.external_economy.regional_condition) || !r.f64(s.external_economy.interest_rate) || !r.f64(s.external_economy.currency_index)) return false;
     return true;
 }
 
@@ -478,7 +572,12 @@ void write_transport_demand(Writer& w, const transport::TransportDemandPersisten
     for (const auto& v : s.chunks) for (const auto value : {v.resident_workers, v.local_jobs, v.inbound_commuters, v.outbound_commuters,
         v.net_commuter_flow, v.average_commute_cost, v.average_free_flow_cost, v.congestion_delay, v.employment_accessibility,
         v.commute_burden, v.congestion_exposure, v.unreachable_commute_demand, v.traffic_volume, v.volume_capacity_ratio,
-        v.freight_road_equivalent_volume, v.combined_traffic_volume}) w.f64(value);
+        v.freight_road_equivalent_volume, v.combined_traffic_volume, v.worker_accessibility}) w.f64(value);
+    for (const auto& v : s.chunks) {
+        w.u8(static_cast<std::uint8_t>(v.road_constraint));
+        w.u8(static_cast<std::uint8_t>(v.employment_constraint));
+        w.u8(static_cast<std::uint8_t>(v.labor_constraint));
+    }
     write_count(w, s.last_commute_od);
     for (const auto& flow : s.last_commute_od) { w.u32(flow.origin); w.u32(flow.destination); w.f64(flow.quantity); w.f64(flow.distance); }
     const auto& metrics = s.metrics;
@@ -486,7 +585,10 @@ void write_transport_demand(Writer& w, const transport::TransportDemandPersisten
     w.u64(metrics.unreachable_commute_demand); w.u64(metrics.internal_commute_demand); w.u64(metrics.inbound_commuters); w.u64(metrics.outbound_commuters);
     w.u64(metrics.od_pair_count); w.u64(metrics.unique_origins); w.u64(metrics.candidate_pairs_evaluated); w.u64(metrics.path_searches); w.u64(metrics.freight_od_pairs);
     w.f64(metrics.average_commute_cost); w.f64(metrics.average_free_flow_cost); w.f64(metrics.congestion_delay); w.f64(metrics.passenger_conservation_residual);
-    w.f64(metrics.job_capacity_residual); w.f64(metrics.max_volume_capacity_ratio); w.f64(metrics.total_freight_road_equivalent_volume); w.f64(metrics.generation_ms); w.f64(metrics.assignment_ms); w.f64(metrics.accessibility_ms); w.u64(metrics.state_hash);
+    w.f64(metrics.job_capacity_residual); w.f64(metrics.max_volume_capacity_ratio); w.f64(metrics.average_network_volume_capacity_ratio);
+    w.u64(metrics.congested_edges); w.u64(metrics.severely_congested_edges); w.u64(metrics.disconnected_population); w.u64(metrics.disconnected_jobs);
+    w.f64(metrics.average_job_accessibility); w.f64(metrics.average_worker_accessibility); w.f64(metrics.network_travel_cost); w.u64(metrics.accessibility_destination_evaluations);
+    w.f64(metrics.total_freight_road_equivalent_volume); w.f64(metrics.generation_ms); w.f64(metrics.assignment_ms); w.f64(metrics.accessibility_ms); w.u64(metrics.state_hash);
     w.u64(s.last_update_tick); w.boolean(s.has_update_tick);
 }
 
@@ -506,8 +608,20 @@ bool read_transport_demand(Reader& r, transport::TransportDemandPersistentState&
         return r.f64(v.resident_workers) && r.f64(v.local_jobs) && r.f64(v.inbound_commuters) && r.f64(v.outbound_commuters) &&
             r.f64(v.net_commuter_flow) && r.f64(v.average_commute_cost) && r.f64(v.average_free_flow_cost) && r.f64(v.congestion_delay) &&
             r.f64(v.employment_accessibility) && r.f64(v.commute_burden) && r.f64(v.congestion_exposure) && r.f64(v.unreachable_commute_demand) &&
-            r.f64(v.traffic_volume) && r.f64(v.volume_capacity_ratio) && r.f64(v.freight_road_equivalent_volume) && r.f64(v.combined_traffic_volume);
-    }) || !read_vector(r, s.last_commute_od, 100'000'000ULL, [&r](Reader&, transport::PassengerODFlow& flow) {
+            r.f64(v.traffic_volume) && r.f64(v.volume_capacity_ratio) && r.f64(v.freight_road_equivalent_volume) && r.f64(v.combined_traffic_volume) &&
+            r.f64(v.worker_accessibility);
+    })) return false;
+    for (auto& v : s.chunks) {
+        std::uint8_t road = 0, employment = 0, labor = 0;
+        if (!r.u8(road) || !r.u8(employment) || !r.u8(labor) ||
+            road > static_cast<std::uint8_t>(transport::TransportRoadConstraint::HighDemandConcentration) ||
+            employment > static_cast<std::uint8_t>(transport::TransportEmploymentConstraint::Congestion) ||
+            labor > static_cast<std::uint8_t>(transport::TransportLaborConstraint::Congestion)) return false;
+        v.road_constraint = static_cast<transport::TransportRoadConstraint>(road);
+        v.employment_constraint = static_cast<transport::TransportEmploymentConstraint>(employment);
+        v.labor_constraint = static_cast<transport::TransportLaborConstraint>(labor);
+    }
+    if (!read_vector(r, s.last_commute_od, 100'000'000ULL, [&r](Reader&, transport::PassengerODFlow& flow) {
         return r.u32(flow.origin) && r.u32(flow.destination) && r.f64(flow.quantity) && r.f64(flow.distance);
     })) return false;
     auto& metrics = s.metrics;
@@ -515,7 +629,10 @@ bool read_transport_demand(Reader& r, transport::TransportDemandPersistentState&
         !r.u64(metrics.unreachable_commute_demand) || !r.u64(metrics.internal_commute_demand) || !r.u64(metrics.inbound_commuters) || !r.u64(metrics.outbound_commuters) ||
         !r.u64(metrics.od_pair_count) || !r.u64(metrics.unique_origins) || !r.u64(metrics.candidate_pairs_evaluated) || !r.u64(metrics.path_searches) || !r.u64(metrics.freight_od_pairs) ||
         !r.f64(metrics.average_commute_cost) || !r.f64(metrics.average_free_flow_cost) || !r.f64(metrics.congestion_delay) || !r.f64(metrics.passenger_conservation_residual) ||
-        !r.f64(metrics.job_capacity_residual) || !r.f64(metrics.max_volume_capacity_ratio) || !r.f64(metrics.total_freight_road_equivalent_volume) || !r.f64(metrics.generation_ms) || !r.f64(metrics.assignment_ms) || !r.f64(metrics.accessibility_ms) || !r.u64(metrics.state_hash) ||
+        !r.f64(metrics.job_capacity_residual) || !r.f64(metrics.max_volume_capacity_ratio) || !r.f64(metrics.average_network_volume_capacity_ratio) ||
+        !r.u64(metrics.congested_edges) || !r.u64(metrics.severely_congested_edges) || !r.u64(metrics.disconnected_population) || !r.u64(metrics.disconnected_jobs) ||
+        !r.f64(metrics.average_job_accessibility) || !r.f64(metrics.average_worker_accessibility) || !r.f64(metrics.network_travel_cost) || !r.u64(metrics.accessibility_destination_evaluations) ||
+        !r.f64(metrics.total_freight_road_equivalent_volume) || !r.f64(metrics.generation_ms) || !r.f64(metrics.assignment_ms) || !r.f64(metrics.accessibility_ms) || !r.u64(metrics.state_hash) ||
         !r.u64(s.last_update_tick) || !r.boolean(s.has_update_tick)) return false;
     return true;
 }
@@ -839,11 +956,15 @@ bool decode_sections(const std::vector<std::uint8_t>& bytes, WorldSaveState& sta
             !std::isfinite(state_value.average_free_flow_cost) || !std::isfinite(state_value.congestion_delay) || !std::isfinite(state_value.employment_accessibility) ||
             !std::isfinite(state_value.commute_burden) || !std::isfinite(state_value.congestion_exposure) || !std::isfinite(state_value.unreachable_commute_demand) ||
             !std::isfinite(state_value.traffic_volume) || !std::isfinite(state_value.volume_capacity_ratio) || !std::isfinite(state_value.freight_road_equivalent_volume) ||
-            !std::isfinite(state_value.combined_traffic_volume) || state_value.resident_workers < 0.0 || state_value.local_jobs < 0.0 ||
+            !std::isfinite(state_value.combined_traffic_volume) || !std::isfinite(state_value.worker_accessibility) || state_value.resident_workers < 0.0 || state_value.local_jobs < 0.0 ||
             state_value.inbound_commuters < 0.0 || state_value.outbound_commuters < 0.0 || state_value.average_commute_cost < 0.0 || state_value.average_free_flow_cost < 0.0 ||
             state_value.congestion_delay < 0.0 || state_value.employment_accessibility < 0.0 || state_value.employment_accessibility > 1.0 || state_value.commute_burden < 0.0 ||
             state_value.commute_burden > 1.0 || state_value.congestion_exposure < 0.0 || state_value.congestion_exposure > 1.0 || state_value.unreachable_commute_demand < 0.0 ||
-            state_value.traffic_volume < 0.0 || state_value.volume_capacity_ratio < 0.0 || state_value.freight_road_equivalent_volume < 0.0 || state_value.combined_traffic_volume < 0.0) {
+            state_value.traffic_volume < 0.0 || state_value.volume_capacity_ratio < 0.0 || state_value.freight_road_equivalent_volume < 0.0 || state_value.combined_traffic_volume < 0.0 ||
+            state_value.worker_accessibility < 0.0 || state_value.worker_accessibility > 1.0 ||
+            static_cast<std::uint8_t>(state_value.road_constraint) > static_cast<std::uint8_t>(transport::TransportRoadConstraint::HighDemandConcentration) ||
+            static_cast<std::uint8_t>(state_value.employment_constraint) > static_cast<std::uint8_t>(transport::TransportEmploymentConstraint::Congestion) ||
+            static_cast<std::uint8_t>(state_value.labor_constraint) > static_cast<std::uint8_t>(transport::TransportLaborConstraint::Congestion)) {
             error(error_out, SaveErrorCode::InvalidRecord, "transport demand chunk state out of bounds"); return false;
         }
     }
@@ -854,7 +975,11 @@ bool decode_sections(const std::vector<std::uint8_t>& bytes, WorldSaveState& sta
     }
     if (!std::isfinite(transport_state.metrics.passenger_conservation_residual) || transport_state.metrics.passenger_conservation_residual < 0.0 ||
         !std::isfinite(transport_state.metrics.job_capacity_residual) || transport_state.metrics.job_capacity_residual < 0.0 ||
-        !std::isfinite(transport_state.metrics.total_freight_road_equivalent_volume) || transport_state.metrics.total_freight_road_equivalent_volume < 0.0) {
+        !std::isfinite(transport_state.metrics.total_freight_road_equivalent_volume) || transport_state.metrics.total_freight_road_equivalent_volume < 0.0 ||
+        !std::isfinite(transport_state.metrics.average_network_volume_capacity_ratio) || transport_state.metrics.average_network_volume_capacity_ratio < 0.0 ||
+        !std::isfinite(transport_state.metrics.average_job_accessibility) || transport_state.metrics.average_job_accessibility < 0.0 || transport_state.metrics.average_job_accessibility > 1.0 ||
+        !std::isfinite(transport_state.metrics.average_worker_accessibility) || transport_state.metrics.average_worker_accessibility < 0.0 || transport_state.metrics.average_worker_accessibility > 1.0 ||
+        !std::isfinite(transport_state.metrics.network_travel_cost) || transport_state.metrics.network_travel_cost < 0.0) {
         error(error_out, SaveErrorCode::InvalidRecord, "transport demand metrics out of bounds"); return false;
     }
     const auto& goods = state.goods_flow;

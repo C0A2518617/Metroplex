@@ -5,6 +5,7 @@
 #include <chrono>
 #include <cmath>
 #include <limits>
+#include <numeric>
 
 namespace metroplex::economy {
 namespace {
@@ -16,6 +17,12 @@ constexpr double kMinimumPrice = 0.25;
 constexpr double kMaximumPrice = 4.0;
 constexpr double kMinimumProductivity = 0.25;
 constexpr double kMaximumProductivity = 2.5;
+constexpr std::array<double, HouseholdClassCount> kHouseholdClassWageWeights{0.72, 1.0, 1.55};
+constexpr std::array<double, FirmIndustryCount> kIndustryWeights{0.24, 0.18, 0.10, 0.16, 0.12, 0.08, 0.12};
+constexpr std::array<double, FirmIndustryCount> kIndustryWageWeights{0.92, 1.00, 1.28, 1.35, 1.05, 1.08, 1.22};
+constexpr std::array<FirmSector, FirmIndustryCount> kIndustrySectors{
+    FirmSector::Commercial, FirmSector::Commercial, FirmSector::Commercial,
+    FirmSector::Commercial, FirmSector::Commercial, FirmSector::Industrial, FirmSector::Industrial};
 
 double clamp_finite(double value, double minimum, double maximum, double fallback) noexcept {
     if (!std::isfinite(value)) return fallback;
@@ -48,7 +55,7 @@ double coordinate_factor(world::ChunkCoord coord) noexcept {
 
 AggregateEconomy::AggregateEconomy(const world::ChunkWorld& world, EconomyConfig config)
     : world_(world), config_(config), states_(world.chunks().size()), last_local_tick_(world.chunks().size(), std::numeric_limits<std::uint64_t>::max()),
-      infrastructure_services_(world.chunks().size()), outcome_modifiers_(world.chunks().size()) {
+      infrastructure_services_(world.chunks().size()), outcome_modifiers_(world.chunks().size()), firm_inputs_(world.chunks().size()) {
     config_.warm_period = std::max<std::uint32_t>(1, config_.warm_period);
     config_.cold_period = std::max(config_.warm_period, std::max<std::uint32_t>(1, config_.cold_period));
     config_.warm_substeps = std::max<std::uint32_t>(1, config_.warm_substeps);
@@ -79,11 +86,21 @@ AggregateEconomy::AggregateEconomy(const world::ChunkWorld& world, EconomyConfig
     for (auto& sensitivity : config_.infrastructure_feedback.sector_sensitivity) {
         sensitivity = std::clamp(clamp_finite(sensitivity, 0.0, 1.0, 0.5), 0.0, 1.0);
     }
+    config_.commercial_job_share = std::clamp(clamp_finite(config_.commercial_job_share, 0.0, 1.0, 0.45), 0.0, 1.0);
+    config_.industrial_job_share = std::clamp(clamp_finite(config_.industrial_job_share, 0.0, 1.0, 0.30), 0.0, 1.0);
+    config_.external_demand_response = std::clamp(clamp_finite(config_.external_demand_response, 0.0, 1.0, 0.30), 0.0, 1.0);
+    config_.firm_closure_rate = std::clamp(clamp_finite(config_.firm_closure_rate, 0.0, 1.0, 0.08), 0.0, 1.0);
+    config_.firm_expansion_rate = std::clamp(clamp_finite(config_.firm_expansion_rate, 0.0, 1.0, 0.06), 0.0, 1.0);
+    for (auto& value : config_.household_participation) value = std::clamp(clamp_finite(value, 0.0, 1.0, 0.75), 0.0, 1.0);
+    for (auto& value : config_.consumption_propensity) value = std::clamp(clamp_finite(value, 0.0, 1.0, 0.80), 0.0, 1.0);
+    for (auto& value : config_.housing_cost_burden) value = std::clamp(clamp_finite(value, 0.0, 1.0, 0.24), 0.0, 1.0);
+    for (auto& value : config_.tax_burden) value = std::clamp(clamp_finite(value, 0.0, 1.0, 0.07), 0.0, 1.0);
 
     for (std::size_t chunk_index = 0; chunk_index < states_.size(); ++chunk_index) {
         const auto& aggregate = world_.chunks()[chunk_index].aggregate();
         infrastructure_services_[chunk_index].chunk = world_.chunks()[chunk_index].coord();
         outcome_modifiers_[chunk_index].chunk = world_.chunks()[chunk_index].coord();
+        firm_inputs_[chunk_index].chunk = world_.chunks()[chunk_index].coord();
         const auto factor = coordinate_factor(world_.chunks()[chunk_index].coord());
         for (std::size_t sector_index = 0; sector_index < SectorCount; ++sector_index) {
             auto& sector = states_[chunk_index].sectors[sector_index];
@@ -92,7 +109,48 @@ AggregateEconomy::AggregateEconomy(const world::ChunkWorld& world, EconomyConfig
             sector.price = 1.0;
             sector.inventory = static_cast<double>(aggregate.households) * kDemandShares[sector_index] * 0.15 * factor;
         }
+        for (std::size_t industry = 0; industry < FirmIndustryCount; ++industry) {
+            states_[chunk_index].firms[industry].industry = static_cast<FirmIndustry>(industry);
+            states_[chunk_index].firms[industry].sector = kIndustrySectors[industry];
+        }
     }
+}
+
+void AggregateEconomy::set_firm_inputs(std::span<const FirmInput> inputs) {
+    std::fill(firm_inputs_.begin(), firm_inputs_.end(), FirmInput{});
+    for (std::size_t index = 0; index < firm_inputs_.size(); ++index) firm_inputs_[index].chunk = world_.chunks()[index].coord();
+    if (inputs.size() == firm_inputs_.size()) {
+        for (std::size_t index = 0; index < inputs.size(); ++index) firm_inputs_[index] = inputs[index];
+    } else {
+        for (const auto& input : inputs) {
+            for (std::size_t index = 0; index < world_.chunks().size(); ++index) {
+                if (world_.chunks()[index].coord() == input.chunk) { firm_inputs_[index] = input; break; }
+            }
+        }
+    }
+    for (auto& input : firm_inputs_) {
+        input.accessibility = std::clamp(clamp_finite(input.accessibility, 0.0, 1.0, 1.0), 0.0, 1.0);
+        input.land_value = std::clamp(clamp_finite(input.land_value, 0.0, 4.0, 1.0), 0.0, 4.0);
+        input.rent_pressure = std::clamp(clamp_finite(input.rent_pressure, 0.0, 1.0, 0.0), 0.0, 1.0);
+        input.utility_reliability = std::clamp(clamp_finite(input.utility_reliability, 0.0, 1.0, 1.0), 0.0, 1.0);
+        input.tax_burden = std::clamp(clamp_finite(input.tax_burden, 0.0, 1.0, 0.0), 0.0, 1.0);
+        for (auto& multiplier : input.capacity_multiplier) multiplier = std::clamp(clamp_finite(multiplier, 0.0, 4.0, 1.0), 0.0, 4.0);
+    }
+}
+
+void AggregateEconomy::set_external_economy(const ExternalEconomyState& state) noexcept {
+    external_economy_ = state;
+    external_economy_.consumer_demand_index = std::clamp(clamp_finite(state.consumer_demand_index, 0.0, 4.0, 1.0), 0.0, 4.0);
+    external_economy_.industrial_demand_index = std::clamp(clamp_finite(state.industrial_demand_index, 0.0, 4.0, 1.0), 0.0, 4.0);
+    external_economy_.labor_supply_index = std::clamp(clamp_finite(state.labor_supply_index, 0.0, 4.0, 1.0), 0.0, 4.0);
+    external_economy_.goods_supply_index = std::clamp(clamp_finite(state.goods_supply_index, 0.0, 4.0, 1.0), 0.0, 4.0);
+    external_economy_.capital_availability = std::clamp(clamp_finite(state.capital_availability, 0.0, 4.0, 1.0), 0.0, 4.0);
+    external_economy_.import_capacity = std::clamp(clamp_finite(state.import_capacity, 0.0, 4.0, 1.0), 0.0, 4.0);
+    external_economy_.export_capacity = std::clamp(clamp_finite(state.export_capacity, 0.0, 4.0, 1.0), 0.0, 4.0);
+    external_economy_.regional_wage_reference = std::clamp(clamp_finite(state.regional_wage_reference, 0.0, 4.0, 1.0), 0.0, 4.0);
+    external_economy_.regional_condition = std::clamp(clamp_finite(state.regional_condition, 0.0, 1.0, 1.0), 0.0, 1.0);
+    external_economy_.interest_rate = std::clamp(clamp_finite(state.interest_rate, 0.0, 1.0, 0.035), 0.0, 1.0);
+    external_economy_.currency_index = std::clamp(clamp_finite(state.currency_index, 0.0, 4.0, 1.0), 0.0, 4.0);
 }
 
 void AggregateEconomy::set_outcome_modifiers(
@@ -209,6 +267,142 @@ double AggregateEconomy::shock_multiplier(
     if (shock.kind == ShockKind::None || shock.chunk_index != chunk_index || shock.sector != sector ||
         tick < shock.first_tick || tick > shock.last_tick) return 1.0;
     return clamp_finite(shock.multiplier, 0.0, 4.0, 1.0);
+}
+
+void AggregateEconomy::update_household_and_firm_state(const EconomyShock& shock) noexcept {
+    const auto external_demand = std::clamp(
+        external_economy_.industrial_demand_index * external_economy_.regional_condition *
+            clamp_finite(shock.external_demand_multiplier, 0.0, 4.0, 1.0), 0.0, 4.0);
+    const std::array<double, HouseholdClassCount> fallback_shares{0.50, 0.35, 0.15};
+    for (std::size_t chunk_index = 0; chunk_index < states_.size(); ++chunk_index) {
+        const auto& aggregate = world_.chunks()[chunk_index].aggregate();
+        auto& chunk = states_[chunk_index];
+        const auto& input = firm_inputs_[chunk_index];
+        const std::array<std::uint64_t, HouseholdClassCount> class_population{
+            aggregate.low_income, aggregate.middle_income, aggregate.high_income};
+        std::uint64_t class_total = class_population[0] + class_population[1] + class_population[2];
+        if (class_total == 0) class_total = 1;
+        chunk.disposable_income = 0.0;
+        chunk.consumption_capacity = 0.0;
+        chunk.housing_cost_burden = 0.0;
+        chunk.tax_burden = 0.0;
+        for (std::size_t class_index = 0; class_index < HouseholdClassCount; ++class_index) {
+            auto& cohort = chunk.household_cohorts[class_index];
+            const auto share = class_population[class_index] > 0 ?
+                static_cast<double>(class_population[class_index]) / static_cast<double>(class_total) : fallback_shares[class_index];
+            cohort.population = class_population[class_index] > 0 ? class_population[class_index] :
+                static_cast<std::uint64_t>(static_cast<double>(aggregate.population) * share);
+            cohort.working_age_population = static_cast<std::uint64_t>(static_cast<double>(aggregate.working_age_population) * share);
+            cohort.labor_force = static_cast<double>(cohort.working_age_population) * config_.household_participation[class_index] * external_economy_.labor_supply_index;
+            cohort.employed = std::min(cohort.labor_force, static_cast<double>(aggregate.employed) * share);
+            cohort.unemployed = std::max(0.0, cohort.labor_force - cohort.employed);
+            cohort.tax_burden = std::clamp(config_.tax_burden[class_index] + input.tax_burden * 0.25, 0.0, 1.0);
+            cohort.housing_cost_burden = std::clamp(config_.housing_cost_burden[class_index] + input.rent_pressure * 0.20, 0.0, 1.0);
+            chunk.housing_cost_burden += cohort.housing_cost_burden * static_cast<double>(cohort.population);
+            chunk.tax_burden += cohort.tax_burden * static_cast<double>(cohort.population);
+        }
+        const auto total_employed = std::max(0.0, static_cast<double>(aggregate.employed));
+        double wage_weight_total = 0.0;
+        for (std::size_t class_index = 0; class_index < HouseholdClassCount; ++class_index) {
+            auto& cohort = chunk.household_cohorts[class_index];
+            wage_weight_total += cohort.employed * kHouseholdClassWageWeights[class_index];
+        }
+        for (std::size_t class_index = 0; class_index < HouseholdClassCount; ++class_index) {
+            auto& cohort = chunk.household_cohorts[class_index];
+            cohort.wage_income = wage_weight_total > 0.0 ? chunk.household_income * cohort.employed * kHouseholdClassWageWeights[class_index] / wage_weight_total : 0.0;
+            const auto housing_cost = cohort.wage_income * cohort.housing_cost_burden;
+            const auto tax = cohort.wage_income * cohort.tax_burden;
+            cohort.disposable_income = std::max(0.0, cohort.wage_income - housing_cost - tax);
+            cohort.consumption_capacity = cohort.disposable_income * config_.consumption_propensity[class_index];
+            chunk.disposable_income += cohort.disposable_income;
+            chunk.consumption_capacity += cohort.consumption_capacity;
+        }
+        const auto population = std::max(1.0, static_cast<double>(aggregate.population));
+        chunk.housing_cost_burden = std::clamp(chunk.housing_cost_burden / population, 0.0, 1.0);
+        chunk.tax_burden = std::clamp(chunk.tax_burden / population, 0.0, 1.0);
+        if (!config_.enable_household_economy) {
+            chunk.disposable_income = chunk.household_income;
+            chunk.consumption_capacity = chunk.household_demand;
+        }
+
+        const auto working_age = static_cast<double>(aggregate.working_age_population);
+        const auto service_demand = chunk.sectors[static_cast<std::size_t>(Sector::Services)].demand;
+        const auto industrial_demand = chunk.sectors[static_cast<std::size_t>(Sector::Manufacturing)].demand +
+            chunk.sectors[static_cast<std::size_t>(Sector::Food)].demand;
+        const auto access_factor = std::clamp(input.accessibility * input.utility_reliability, 0.0, 1.0);
+        const auto commercial_capacity = working_age * config_.commercial_job_share *
+            std::clamp(0.70 + safe_ratio(service_demand, population, 0.0) * 0.10, 0.40, 1.30) * access_factor *
+            std::clamp(1.0 - input.rent_pressure * 0.30 - input.tax_burden * 0.25, 0.10, 1.0);
+        const auto industrial_capacity = working_age * config_.industrial_job_share *
+            std::clamp(0.70 + external_demand * config_.external_demand_response + safe_ratio(industrial_demand, population, 0.0) * 0.05, 0.20, 2.0) * access_factor *
+            std::clamp(1.0 - input.rent_pressure * 0.20 - input.tax_burden * 0.20, 0.10, 1.0);
+        const auto commercial_filled = chunk.sectors[static_cast<std::size_t>(Sector::Services)].employment;
+        const auto industrial_filled = chunk.sectors[static_cast<std::size_t>(Sector::Food)].employment + chunk.sectors[static_cast<std::size_t>(Sector::Manufacturing)].employment;
+        const auto commercial_jobs = std::max(commercial_capacity, commercial_filled);
+        const auto industrial_jobs = std::max(industrial_capacity, industrial_filled);
+        chunk.jobs_available = commercial_jobs + industrial_jobs;
+        chunk.jobs_filled = commercial_filled + industrial_filled;
+        chunk.vacancies = std::max(0.0, chunk.jobs_available - chunk.jobs_filled);
+        chunk.average_wage = total_employed > 0.0 ? chunk.household_income / total_employed : 0.0;
+        chunk.commercial_activity = std::clamp(safe_ratio(commercial_filled, commercial_jobs, 0.0), 0.0, 1.0);
+        chunk.industrial_activity = std::clamp(safe_ratio(industrial_filled, industrial_jobs, 0.0), 0.0, 1.0) * std::clamp(external_demand, 0.0, 1.0);
+        chunk.external_demand = external_demand;
+        chunk.external_exports = 0.0;
+        chunk.external_imports = 0.0;
+        chunk.firm_revenue = 0.0;
+        chunk.firm_costs = 0.0;
+        for (std::size_t industry_index = 0; industry_index < FirmIndustryCount; ++industry_index) {
+            auto& firm = chunk.firms[industry_index];
+            firm.industry = static_cast<FirmIndustry>(industry_index);
+            firm.sector = kIndustrySectors[industry_index];
+            const auto is_commercial = firm.sector == FirmSector::Commercial;
+            const auto group_jobs = is_commercial ? commercial_jobs : industrial_jobs;
+            const auto group_filled = is_commercial ? commercial_filled : industrial_filled;
+            const auto group_activity = is_commercial ? chunk.commercial_activity : chunk.industrial_activity;
+            const auto group_revenue = is_commercial ?
+                chunk.sectors[static_cast<std::size_t>(Sector::Services)].sales * chunk.sectors[static_cast<std::size_t>(Sector::Services)].price :
+                (chunk.sectors[static_cast<std::size_t>(Sector::Food)].sales * chunk.sectors[static_cast<std::size_t>(Sector::Food)].price +
+                 chunk.sectors[static_cast<std::size_t>(Sector::Manufacturing)].sales * chunk.sectors[static_cast<std::size_t>(Sector::Manufacturing)].price) *
+                    (1.0 + config_.external_demand_response * external_demand);
+            const auto group_share = kIndustryWeights[industry_index] / (is_commercial ? 0.80 : 0.20);
+            const auto capacity_multiplier = input.capacity_multiplier[industry_index];
+            firm.jobs_available = std::max(0.0, group_jobs * group_share * capacity_multiplier);
+            firm.jobs_filled = std::min(firm.jobs_available, std::max(0.0, group_filled * group_share));
+            firm.vacancies = std::max(0.0, firm.jobs_available - firm.jobs_filled);
+            firm.wage_level = std::max(0.0, chunk.average_wage * kIndustryWageWeights[industry_index] * external_economy_.regional_wage_reference);
+            firm.wage_expenditure = firm.jobs_filled * firm.wage_level;
+            firm.establishment_activity = std::max(0.0, group_activity * capacity_multiplier);
+            firm.external_demand = is_commercial ? external_economy_.consumer_demand_index : external_demand;
+            firm.revenue = std::max(0.0, group_revenue * group_share * firm.external_demand);
+            firm.exports = is_commercial ? 0.0 : std::min(firm.revenue, firm.jobs_filled * 0.40 * external_economy_.export_capacity * firm.external_demand);
+            firm.imports = is_commercial ? 0.0 : firm.jobs_filled * 0.12 * (1.0 / std::max(0.25, external_economy_.goods_supply_index)) * external_economy_.import_capacity;
+            firm.operating_cost = firm.wage_expenditure * 1.10 + firm.jobs_available * (0.16 + input.rent_pressure * 0.30 + input.land_value * 0.02) + firm.revenue * input.tax_burden;
+            firm.profitability = std::clamp((firm.revenue - firm.operating_cost) / std::max(1.0, firm.revenue), -1.0, 1.0);
+            firm.viability = std::clamp(0.70 + firm.profitability * 0.30 - input.tax_burden * 0.20 + input.utility_reliability * 0.10, 0.0, 1.0);
+            firm.closure_pressure = std::clamp((-firm.profitability) * config_.firm_closure_rate + input.tax_burden * 0.10, 0.0, 1.0);
+            firm.expansion_pressure = std::clamp((firm.profitability + 0.20) * config_.firm_expansion_rate + firm.vacancies / std::max(1.0, firm.jobs_available) * 0.10, 0.0, 1.0);
+            chunk.firm_revenue += firm.revenue;
+            chunk.firm_costs += firm.operating_cost;
+            chunk.external_exports += firm.exports;
+            chunk.external_imports += firm.imports;
+        }
+        chunk.economic_output = chunk.sectors[0].production + chunk.sectors[1].production + chunk.sectors[2].production + chunk.external_exports;
+        chunk.tax_base = std::max(0.0, chunk.household_income + chunk.firm_revenue + chunk.household_demand);
+        if (chunk.vacancies > 0.0 && chunk.jobs_available < std::accumulate(chunk.household_cohorts.begin(), chunk.household_cohorts.end(), 0.0,
+            [](double total, const HouseholdCohortState& cohort) { return total + cohort.labor_force; })) chunk.unemployment_reason = UnemploymentReason::InsufficientJobs;
+        else if (input.accessibility < 0.50) chunk.unemployment_reason = UnemploymentReason::PoorAccessibility;
+        else if (external_demand < 0.70) chunk.unemployment_reason = UnemploymentReason::WeakDemand;
+        else if (chunk.jobs_filled < chunk.jobs_available * 0.80) chunk.unemployment_reason = UnemploymentReason::SkillMismatch;
+        else chunk.unemployment_reason = UnemploymentReason::None;
+        const auto labor_gap = safe_ratio(chunk.vacancies, std::max(1.0, chunk.jobs_available), 0.0);
+        if (input.utility_reliability < 0.70) chunk.growth_constraint = GrowthConstraint::Utility;
+        else if (input.tax_burden > 0.40) chunk.growth_constraint = GrowthConstraint::Taxation;
+        else if (input.rent_pressure > 0.60 || input.land_value > 2.50) chunk.growth_constraint = GrowthConstraint::LandCost;
+        else if (input.accessibility < 0.50) chunk.growth_constraint = GrowthConstraint::Accessibility;
+        else if (external_demand < 0.70 || chunk.household_demand < chunk.sectors[0].production) chunk.growth_constraint = GrowthConstraint::Demand;
+        else if (labor_gap < 0.05) chunk.growth_constraint = GrowthConstraint::Labor;
+        else chunk.growth_constraint = GrowthConstraint::None;
+    }
 }
 
 EconomyTickMetrics AggregateEconomy::tick(std::uint64_t tick_value, EconomyMode mode, const EconomyShock& shock) {
@@ -372,6 +566,7 @@ EconomyTickMetrics AggregateEconomy::tick(std::uint64_t tick_value, EconomyMode 
         metrics.trade_conservation_error = std::max(metrics.trade_conservation_error, trade_metrics.trade_conservation_error);
         if (config_.diagnostic_tick == tick_value + 1U) { capture_stage(EconomyStage::Trade); }
     }
+    update_household_and_firm_state(shock);
     for (std::size_t chunk_index = 0; chunk_index < chunk_count; ++chunk_index) {
         if (!due[chunk_index]) continue;
         ++states_[chunk_index].local_update_count;
@@ -487,6 +682,29 @@ EconomyTotals AggregateEconomy::totals() const noexcept {
         result.population_employed += aggregate.employed;
         const auto& chunk = states_[chunk_index];
         result.household_income += chunk.household_income;
+        result.disposable_income += chunk.disposable_income;
+        result.consumption_capacity += chunk.consumption_capacity;
+        result.consumption += std::min(chunk.consumption_capacity, chunk.household_demand);
+        result.jobs_available += chunk.jobs_available;
+        result.jobs_filled += chunk.jobs_filled;
+        result.vacancies += chunk.vacancies;
+        result.commercial_activity += chunk.commercial_activity;
+        result.industrial_activity += chunk.industrial_activity;
+        result.firm_revenue += chunk.firm_revenue;
+        result.firm_costs += chunk.firm_costs;
+        result.economic_output += chunk.economic_output;
+        result.tax_base += chunk.tax_base;
+        result.external_exports += chunk.external_exports;
+        result.external_imports += chunk.external_imports;
+        result.housing_cost_burden += chunk.housing_cost_burden * static_cast<double>(aggregate.population);
+        result.tax_burden += chunk.tax_burden * static_cast<double>(aggregate.population);
+        for (std::size_t class_index = 0; class_index < HouseholdClassCount; ++class_index) {
+            result.household_class_population[class_index] += static_cast<double>(chunk.household_cohorts[class_index].population);
+        }
+        for (std::size_t industry_index = 0; industry_index < FirmIndustryCount; ++industry_index) {
+            result.firm_revenue_by_industry[industry_index] += chunk.firms[industry_index].revenue;
+            result.firm_vacancies_by_industry[industry_index] += chunk.firms[industry_index].vacancies;
+        }
         for (std::size_t sector_index = 0; sector_index < SectorCount; ++sector_index) {
             const auto& sector = chunk.sectors[sector_index];
             result.employment += sector.employment;
@@ -509,6 +727,27 @@ EconomyTotals AggregateEconomy::totals() const noexcept {
     }
     const auto labor = static_cast<double>(result.labor_supply);
     result.unemployment_rate = labor > 0.0 ? std::clamp((labor - result.employment) / labor, 0.0, 1.0) : 0.0;
+    result.labor_force = 0.0;
+    result.unemployed = 0.0;
+    double wage_weight = 0.0;
+    for (const auto& chunk : states_) {
+        for (const auto& cohort : chunk.household_cohorts) {
+            result.labor_force += cohort.labor_force;
+            result.unemployed += cohort.unemployed;
+        }
+        wage_weight += chunk.jobs_filled;
+        result.average_wage += chunk.average_wage * chunk.jobs_filled;
+    }
+    result.employed = result.labor_force - result.unemployed;
+    result.unemployment_rate = result.labor_force > 0.0 ? std::clamp(result.unemployed / result.labor_force, 0.0, 1.0) : 0.0;
+    result.average_wage = wage_weight > 0.0 ? result.average_wage / wage_weight : 0.0;
+    const auto population_weight = static_cast<double>(result.population);
+    result.housing_cost_burden = population_weight > 0.0 ? result.housing_cost_burden / population_weight : 0.0;
+    result.tax_burden = population_weight > 0.0 ? result.tax_burden / population_weight : 0.0;
+    if (!states_.empty()) {
+        result.commercial_activity /= static_cast<double>(states_.size());
+        result.industrial_activity /= static_cast<double>(states_.size());
+    }
     for (auto& price : result.price) price /= states_.empty() ? 1.0 : static_cast<double>(states_.size());
     double condition_weight = 0.0;
     std::array<double, SectorCount> sector_weights{};
@@ -529,6 +768,31 @@ EconomyTotals AggregateEconomy::totals() const noexcept {
     return result;
 }
 
+EconomyDiagnostics AggregateEconomy::diagnostics() const noexcept {
+    EconomyDiagnostics result{};
+    result.totals = totals();
+    result.wage_income = result.totals.household_income;
+    result.household_consumption = result.totals.consumption;
+    result.firm_revenue = result.totals.firm_revenue;
+    result.firm_costs = result.totals.firm_costs;
+    result.economic_output = result.totals.economic_output;
+    result.municipal_tax_base = result.totals.tax_base;
+    result.imports = result.totals.external_imports;
+    result.exports = result.totals.external_exports;
+    std::array<std::uint64_t, 5> unemployment_reasons{};
+    std::array<std::uint64_t, 7> growth_constraints{};
+    for (const auto& chunk : states_) {
+        ++unemployment_reasons[static_cast<std::size_t>(chunk.unemployment_reason)];
+        ++growth_constraints[static_cast<std::size_t>(chunk.growth_constraint)];
+    }
+    result.dominant_unemployment_reason = static_cast<UnemploymentReason>(std::distance(
+        unemployment_reasons.begin(), std::max_element(unemployment_reasons.begin(), unemployment_reasons.end())));
+    result.dominant_growth_constraint = static_cast<GrowthConstraint>(std::distance(
+        growth_constraints.begin(), std::max_element(growth_constraints.begin(), growth_constraints.end())));
+    result.finite = validate_invariants();
+    return result;
+}
+
 void AggregateEconomy::capture_stage(EconomyStage stage) noexcept {
     if (config_.diagnostic_tick == std::numeric_limits<std::uint64_t>::max()) return;
     const auto index = static_cast<std::size_t>(stage);
@@ -541,7 +805,7 @@ void AggregateEconomy::capture_stage(EconomyStage stage) noexcept {
 AggregateEconomyPersistentState AggregateEconomy::capture_persistent_state() const {
     return {config_, states_, last_local_tick_, stage_totals_, clamp_stats_, infrastructure_services_,
         infrastructure_input_generation_, infrastructure_service_age_, last_infrastructure_update_tick_, outcome_modifiers_,
-        outcome_input_generation_, outcome_state_age_, stage_totals_valid_};
+        firm_inputs_, external_economy_, outcome_input_generation_, outcome_state_age_, stage_totals_valid_};
 }
 
 bool AggregateEconomy::restore_persistent_state(const AggregateEconomyPersistentState& state, std::string* error) {
@@ -551,6 +815,7 @@ bool AggregateEconomy::restore_persistent_state(const AggregateEconomyPersistent
     };
     if (state.states.size() != world_.chunks().size() || state.last_local_tick.size() != state.states.size() ||
         (!state.infrastructure_services.empty() && state.infrastructure_services.size() != state.states.size()) ||
+        (!state.firm_inputs.empty() && state.firm_inputs.size() != state.states.size()) ||
         (!state.outcome_modifiers.empty() && state.outcome_modifiers.size() != state.states.size())) return fail("economy state size mismatch");
     for (const auto& chunk : state.states) for (const auto& sector : chunk.sectors) {
         if (!std::isfinite(sector.inventory) || !std::isfinite(sector.price) || sector.inventory < 0.0 || sector.price <= 0.0) return fail("invalid economy state");
@@ -569,6 +834,10 @@ bool AggregateEconomy::restore_persistent_state(const AggregateEconomyPersistent
     for (std::size_t index = 0; index < outcome_modifiers_.size(); ++index) outcome_modifiers_[index].chunk = world_.chunks()[index].coord();
     outcome_input_generation_ = state.outcome_input_generation;
     outcome_state_age_ = state.outcome_state_age;
+    firm_inputs_ = state.firm_inputs;
+    if (firm_inputs_.empty()) firm_inputs_.assign(world_.chunks().size(), {});
+    for (std::size_t index = 0; index < firm_inputs_.size(); ++index) firm_inputs_[index].chunk = world_.chunks()[index].coord();
+    set_external_economy(state.external_economy);
     stage_totals_valid_ = state.stage_totals_valid;
     return validate_invariants() ? true : fail("restored economy invariant failure");
 }
@@ -598,6 +867,23 @@ std::uint64_t AggregateEconomy::state_hash() const noexcept {
         for (const auto value : chunk.infrastructure_modifier) hash = mix(hash, double_bits(value));
         hash = mix(hash, chunk.local_update_count);
         hash = mix(hash, chunk.trade_update_count);
+        for (const auto& cohort : chunk.household_cohorts) {
+            hash = mix(hash, cohort.population); hash = mix(hash, cohort.working_age_population);
+            for (const auto value : {cohort.labor_force, cohort.employed, cohort.unemployed, cohort.wage_income,
+                cohort.disposable_income, cohort.consumption_capacity, cohort.housing_cost_burden, cohort.tax_burden}) hash = mix(hash, double_bits(value));
+        }
+        for (const auto& firm : chunk.firms) {
+            hash = mix(hash, static_cast<std::uint8_t>(firm.industry)); hash = mix(hash, static_cast<std::uint8_t>(firm.sector));
+            for (const auto value : {firm.establishment_activity, firm.jobs_available, firm.jobs_filled, firm.vacancies,
+                firm.wage_level, firm.wage_expenditure, firm.revenue, firm.operating_cost, firm.profitability,
+                firm.viability, firm.closure_pressure, firm.expansion_pressure, firm.external_demand, firm.exports, firm.imports}) hash = mix(hash, double_bits(value));
+        }
+        for (const auto value : {chunk.disposable_income, chunk.consumption_capacity, chunk.housing_cost_burden, chunk.tax_burden,
+            chunk.commercial_activity, chunk.industrial_activity, chunk.jobs_available, chunk.jobs_filled, chunk.vacancies,
+            chunk.average_wage, chunk.firm_revenue, chunk.firm_costs, chunk.economic_output, chunk.tax_base,
+            chunk.external_demand, chunk.external_exports, chunk.external_imports}) hash = mix(hash, double_bits(value));
+        hash = mix(hash, static_cast<std::uint8_t>(chunk.unemployment_reason));
+        hash = mix(hash, static_cast<std::uint8_t>(chunk.growth_constraint));
     }
     for (const auto& input : outcome_modifiers_) {
         hash = mix(hash, static_cast<std::uint32_t>(input.chunk.x)); hash = mix(hash, static_cast<std::uint32_t>(input.chunk.y));
@@ -605,6 +891,15 @@ std::uint64_t AggregateEconomy::state_hash() const noexcept {
         hash = mix(hash, double_bits(input.health_modifier));
     }
     hash = mix(hash, outcome_input_generation_); hash = mix(hash, outcome_state_age_);
+    for (const auto& input : firm_inputs_) {
+        hash = mix(hash, static_cast<std::uint32_t>(input.chunk.x)); hash = mix(hash, static_cast<std::uint32_t>(input.chunk.y));
+        for (const auto value : input.capacity_multiplier) hash = mix(hash, double_bits(value));
+        for (const auto value : {input.accessibility, input.land_value, input.rent_pressure, input.utility_reliability, input.tax_burden}) hash = mix(hash, double_bits(value));
+    }
+    for (const auto value : {external_economy_.consumer_demand_index, external_economy_.industrial_demand_index,
+        external_economy_.labor_supply_index, external_economy_.goods_supply_index, external_economy_.capital_availability,
+        external_economy_.import_capacity, external_economy_.export_capacity, external_economy_.regional_wage_reference,
+        external_economy_.regional_condition, external_economy_.interest_rate, external_economy_.currency_index}) hash = mix(hash, double_bits(value));
     return hash;
 }
 
@@ -640,7 +935,37 @@ bool AggregateEconomy::validate_invariants() const noexcept {
         if (!std::isfinite(chunk.household_income) || chunk.household_income < 0.0 ||
             !std::isfinite(chunk.household_demand) || chunk.household_demand < 0.0 ||
             total_employment > labor + 1.0e-6) return false;
+        for (const auto& cohort : chunk.household_cohorts) {
+            for (const auto value : {cohort.labor_force, cohort.employed, cohort.unemployed, cohort.wage_income,
+                cohort.disposable_income, cohort.consumption_capacity, cohort.housing_cost_burden, cohort.tax_burden}) {
+                if (!std::isfinite(value) || value < 0.0) return false;
+            }
+            if (cohort.employed > cohort.labor_force + 1.0e-6 || cohort.unemployed > cohort.labor_force + 1.0e-6 ||
+                cohort.housing_cost_burden > 1.0 || cohort.tax_burden > 1.0) return false;
+        }
+        for (const auto& firm : chunk.firms) {
+            for (const auto value : {firm.establishment_activity, firm.jobs_available, firm.jobs_filled, firm.vacancies,
+                firm.wage_level, firm.wage_expenditure, firm.revenue, firm.operating_cost, firm.profitability,
+                firm.viability, firm.closure_pressure, firm.expansion_pressure, firm.external_demand, firm.exports, firm.imports}) {
+                if (!std::isfinite(value)) return false;
+            }
+            if (firm.jobs_available < 0.0 || firm.jobs_filled < 0.0 || firm.jobs_filled > firm.jobs_available + 1.0e-6 ||
+                firm.vacancies < 0.0 || firm.wage_level < 0.0 || firm.wage_expenditure < 0.0 || firm.revenue < 0.0 ||
+                firm.operating_cost < 0.0 || firm.viability < 0.0 || firm.viability > 1.0 || firm.closure_pressure < 0.0 ||
+                firm.closure_pressure > 1.0 || firm.expansion_pressure < 0.0 || firm.expansion_pressure > 1.0 || firm.exports < 0.0 || firm.imports < 0.0) return false;
+        }
+        for (const auto value : {chunk.disposable_income, chunk.consumption_capacity, chunk.housing_cost_burden, chunk.tax_burden,
+            chunk.commercial_activity, chunk.industrial_activity, chunk.jobs_available, chunk.jobs_filled, chunk.vacancies,
+            chunk.average_wage, chunk.firm_revenue, chunk.firm_costs, chunk.economic_output, chunk.tax_base,
+            chunk.external_demand, chunk.external_exports, chunk.external_imports}) if (!std::isfinite(value) || value < 0.0) return false;
+        if (chunk.housing_cost_burden > 1.0 || chunk.tax_burden > 1.0 || chunk.commercial_activity > 1.0 || chunk.industrial_activity > 1.0) return false;
     }
+    if (firm_inputs_.size() != states_.size()) return false;
+    const auto& external = external_economy_;
+    for (const auto value : {external.consumer_demand_index, external.industrial_demand_index, external.labor_supply_index,
+        external.goods_supply_index, external.capital_availability, external.import_capacity, external.export_capacity,
+        external.regional_wage_reference, external.regional_condition, external.interest_rate, external.currency_index}) if (!std::isfinite(value) || value < 0.0) return false;
+    if (external.regional_condition > 1.0 || external.interest_rate > 1.0) return false;
     return true;
 }
 

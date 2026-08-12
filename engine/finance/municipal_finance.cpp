@@ -118,7 +118,7 @@ FiscalMetrics MunicipalFinanceSystem::tick(std::uint64_t tick_value, const world
     metrics_ = {};
     metrics_.tick = tick_value;
     if (!config_.enabled || tick_value % config_.accounting_period_ticks != 0U || world.chunks().size() != tax_bases_.size() ||
-        economy.chunks().size() != tax_bases_.size() || housing.chunks().size() != tax_bases_.size() || land_use.chunks().size() != tax_bases_.size()) {
+        economy.chunk_count() != tax_bases_.size() || housing.chunks().size() != tax_bases_.size() || land_use.chunks().size() != tax_bases_.size()) {
         metrics_ = previous; metrics_.tick = tick_value; metrics_.updated = false; return metrics_;
     }
     const auto start = std::chrono::steady_clock::now();
@@ -133,7 +133,7 @@ FiscalMetrics MunicipalFinanceSystem::tick(std::uint64_t tick_value, const world
         auto& base = tax_bases_[i];
         const auto& h = housing.chunks()[i];
         const auto& p = land_use.chunks()[i];
-        const auto& e = economy.chunks()[i];
+        const auto& e = economy.chunk_at(i);
         base.residential = static_cast<double>(h.occupied_units) * (80.0 * h.housing_price_index + 40.0 * h.rent_index);
         base.commercial = nonnegative(p.commercial.occupied_space) * (90.0 * p.commercial.rent_index) + nonnegative(p.commercial.realized_employment) * 35.0;
         base.industrial = nonnegative(p.industrial.occupied_space) * (75.0 * p.industrial.rent_index) + nonnegative(p.industrial.realized_employment) * 28.0;

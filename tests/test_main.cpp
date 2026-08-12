@@ -507,6 +507,13 @@ void economy_tests() {
     CHECK(totals.labor_supply > 0);
     CHECK(totals.employment > 0.0);
     CHECK(totals.household_income > 0.0);
+    CHECK(totals.labor_force > 0.0);
+    CHECK(totals.disposable_income >= 0.0);
+    CHECK(totals.consumption_capacity >= 0.0);
+    CHECK(totals.jobs_available >= totals.jobs_filled);
+    CHECK(totals.firm_revenue >= 0.0);
+    CHECK(totals.tax_base >= 0.0);
+    CHECK(economy.diagnostics().finite);
     CHECK(totals.demand[0] > 0.0);
     CHECK(totals.price[0] > 0.0);
 
@@ -516,6 +523,19 @@ void economy_tests() {
     AggregateEconomy deterministic_economy(deterministic_world);
     for (std::uint64_t tick = 0; tick < 256; ++tick) deterministic_economy.tick(tick, EconomyMode::Lod);
     CHECK(economy.state_hash() == deterministic_economy.state_hash());
+
+    metroplex::economy::FirmInput firm_input{};
+    firm_input.chunk = world.chunks()[0].coord();
+    firm_input.accessibility = 0.25;
+    firm_input.utility_reliability = 0.55;
+    economy.set_firm_inputs(std::span<const metroplex::economy::FirmInput>(&firm_input, 1));
+    auto external = economy.external_economy();
+    external.industrial_demand_index = 0.45;
+    economy.set_external_economy(external);
+    CHECK(economy.tick(256, EconomyMode::Lod).stable);
+    CHECK(economy.chunks()[0].unemployment_reason != metroplex::economy::UnemploymentReason::None);
+    CHECK(economy.chunks()[0].growth_constraint != metroplex::economy::GrowthConstraint::None);
+    CHECK(economy.diagnostics().finite);
 
     metroplex::world::ChunkWorld trade_world({3'000, 3, 0xEC0456});
     trade_world.set_state(trade_world.chunks()[0].coord(), ChunkState::Hot);
@@ -648,6 +668,10 @@ void transport_demand_tests() {
     CHECK(metrics.updated);
     CHECK(metrics.total_commute_demand > 0);
     CHECK(metrics.passenger_conservation_residual < 1.0e-5);
+    CHECK(std::isfinite(metrics.average_job_accessibility));
+    CHECK(std::isfinite(metrics.average_worker_accessibility));
+    CHECK(metrics.accessibility_destination_evaluations <= world.chunks().size() * config.mobility.major_center_count);
+    CHECK(demand.chunks()[0].worker_accessibility >= 0.0 && demand.chunks()[0].worker_accessibility <= 1.0);
     CHECK(demand.validate_invariants());
     CHECK(metrics.od_pair_count == demand.last_commute_od().size());
     CHECK(metrics.od_pair_count < world.chunks().size() * world.chunks().size());
@@ -704,6 +728,10 @@ void transport_demand_tests() {
     CHECK(cadence.state_hash() == cadence_hash);
     CHECK(cadence.metrics().tick == 1);
     CHECK(cadence.tick(2, world, economy, network, mapping).updated);
+
+    const auto before_feedback = economy.firm_inputs()[0].accessibility;
+    demand.apply_economy_feedback(economy);
+    CHECK(economy.firm_inputs()[0].accessibility != before_feedback || demand.chunks()[0].worker_accessibility == demand.chunks()[0].employment_accessibility);
 }
 
 void goods_flow_tests() {

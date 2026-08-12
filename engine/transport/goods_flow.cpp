@@ -1,5 +1,7 @@
 #include "engine/transport/goods_flow.h"
 
+// Keep this translation unit coupled to transport-demand ABI changes.
+
 #include <algorithm>
 #include <bit>
 #include <chrono>
@@ -111,7 +113,7 @@ GoodsFlowMetrics AggregateGoodsFlow::tick(
     metrics_ = {};
     metrics_.tick = tick_value;
     if (!config_.enabled || tick_value % config_.update_period != 0U || chunks_.size() != world.chunks().size() ||
-        economy.chunks().size() != chunks_.size() || land_use.chunks().size() != chunks_.size() ||
+        economy.chunk_count() != chunks_.size() || land_use.chunks().size() != chunks_.size() ||
         mapping.access_nodes.size() != chunks_.size()) {
         metrics_ = previous_metrics;
         metrics_.tick = tick_value;
@@ -134,8 +136,8 @@ GoodsFlowMetrics AggregateGoodsFlow::tick(
         auto& state = chunks_[index];
         const auto& property = land_use.chunks()[index].industrial;
         const auto& commercial = land_use.chunks()[index].commercial;
-        const auto& manufacturing = economy.chunks()[index].sectors[static_cast<std::size_t>(economy::Sector::Manufacturing)];
-        const auto infrastructure = clamp01(economy.chunks()[index].infrastructure_condition, 1.0);
+        const auto& manufacturing = economy.chunk_at(index).sectors[static_cast<std::size_t>(economy::Sector::Manufacturing)];
+        const auto infrastructure = clamp01(economy.chunk_at(index).infrastructure_condition, 1.0);
         state.goods_production_potential = nonnegative(property.realized_employment) *
             std::max(0.0, manufacturing.effective_productivity) * config_.production_per_industrial_job * (0.80 + 0.20 * infrastructure);
         state.goods_production = state.goods_production_potential * (0.55 + 0.45 * clamp01(state.industrial_logistics_accessibility, 1.0));

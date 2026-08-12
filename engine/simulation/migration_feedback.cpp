@@ -105,7 +105,7 @@ double MigrationAttractivenessSystem::score_chunk(
     const economy::AggregateEconomy& economy,
     double mean_income) const noexcept {
     const auto& aggregate = world.chunks()[index].aggregate();
-    const auto& economy_chunk = economy.chunks()[index];
+    const auto& economy_chunk = economy.chunk_at(index);
     double labor = 0.0;
     double employment = 0.0;
     for (const auto& sector : economy_chunk.sectors) {
@@ -155,7 +155,7 @@ MigrationTickMetrics MigrationAttractivenessSystem::tick(
     std::fill(last_destination_realized_.begin(), last_destination_realized_.end(), 0);
     std::fill(last_destination_housing_blocked_.begin(), last_destination_housing_blocked_.end(), 0);
     if (!config_.enabled || tick_value % config_.update_period != 0 || states_.size() != world.chunks().size() ||
-        economy.chunks().size() != world.chunks().size() ||
+        economy.chunk_count() != world.chunks().size() ||
         (!housing_capacity_people.empty() && housing_capacity_people.size() != world.chunks().size())) {
         return last_metrics_;
     }
@@ -166,7 +166,7 @@ MigrationTickMetrics MigrationAttractivenessSystem::tick(
     double household_total = 0.0;
     for (std::size_t index = 0; index < world.chunks().size(); ++index) {
         const auto households = static_cast<double>(world.chunks()[index].aggregate().households);
-        income_total += std::max(0.0, economy.chunks()[index].household_income);
+        income_total += std::max(0.0, economy.chunk_at(index).household_income);
         household_total += households;
     }
     const auto mean_income = household_total > 0.0 ? income_total / household_total : 0.0;
@@ -182,7 +182,7 @@ MigrationTickMetrics MigrationAttractivenessSystem::tick(
         state.employment_accessibility = has_residential_inputs_ ? residential_inputs_[index].employment_accessibility : 0.5;
         const auto housing = has_residential_inputs_ ? residential_inputs_[index].residential_capacity : 0.0;
         state.jobs_to_housing_ratio = housing > 0.0 ?
-            std::accumulate(economy.chunks()[index].sectors.begin(), economy.chunks()[index].sectors.end(), 0.0,
+            std::accumulate(economy.chunk_at(index).sectors.begin(), economy.chunk_at(index).sectors.end(), 0.0,
                 [](double total, const auto& sector) { return total + std::max(0.0, sector.employment); }) / housing : 0.0;
         state.raw_attractiveness = score_chunk(index, world, economy, mean_income);
         const auto delta = state.raw_attractiveness - state.smoothed_attractiveness;

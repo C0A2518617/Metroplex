@@ -60,7 +60,7 @@ LandValueContribution LandValueSystem::contribution_for(
     double industrial_pressure) const noexcept {
     const auto& input = external_inputs_[chunk_index];
     const auto& weights = config_.weights[static_cast<std::size_t>(use)];
-    const auto infrastructure = clamp01(economy_.chunks()[chunk_index].infrastructure_condition, 1.0);
+    const auto infrastructure = clamp01(economy_.chunk_at(chunk_index).infrastructure_condition, 1.0);
     const auto utility_reliability = std::sqrt(std::clamp(input.water_service_reliability * input.sewage_service_reliability, 0.0, 1.0));
     const auto terrain = clamp01(input.terrain_suitability, 1.0);
     const auto road = clamp01(input.road_access, 0.5);
@@ -155,17 +155,17 @@ LandValueTickMetrics LandValueSystem::update(std::uint64_t tick) {
     const auto start = std::chrono::steady_clock::now();
     double regional_income_per_household = 0.0;
     std::size_t income_chunks = 0;
-    for (std::size_t index = 0; index < states_.size() && index < economy_.chunks().size(); ++index) {
+    for (std::size_t index = 0; index < states_.size() && index < economy_.chunk_count(); ++index) {
         const auto households = world_.chunks()[index].aggregate().households;
         if (households == 0U) continue;
-        regional_income_per_household += ratio(economy_.chunks()[index].household_income, static_cast<double>(households));
+        regional_income_per_household += ratio(economy_.chunk_at(index).household_income, static_cast<double>(households));
         ++income_chunks;
     }
     regional_income_per_household = income_chunks > 0 ? regional_income_per_household / static_cast<double>(income_chunks) : 0.0;
 
     for (std::size_t index = 0; index < states_.size(); ++index) {
         const auto& aggregate = world_.chunks()[index].aggregate();
-        const auto& economy_state = economy_.chunks()[index];
+        const auto& economy_state = economy_.chunk_at(index);
         const auto& housing_state = housing_.chunks()[index];
         const auto& input = external_inputs_[index];
         const auto employment_signal = clamp01(ratio(static_cast<double>(aggregate.employed), static_cast<double>(std::max<std::uint64_t>(1ULL, aggregate.working_age_population))), 0.0);

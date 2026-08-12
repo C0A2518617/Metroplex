@@ -8,7 +8,9 @@ This document describes the current regional economy experiment. It is an archit
 - State is contiguous per chunk with exactly three sectors: Food/basic goods, Manufacturing/general goods, and Services.
 - Local economy cadence and cross-chunk exchange are separate. A Warm/Cold chunk may skip production and demand recalculation, but an already-created trade flow is still cleared and accounted for.
 - All-Hot mode is the current high-frequency reference. LOD mode uses Hot every tick, Warm every `warm_period`, and Cold every `cold_period`.
-- Trade is a deterministic region-level reduction. There are no firms, freight vehicles, pathfinding, currencies, debt, or detailed supply chains in this phase.
+- Trade is a deterministic region-level reduction. Firm activity, household cohorts,
+  and external demand are aggregate signals; this phase does not create individual
+  firms, freight vehicles, pathfinding, currencies, debt, or detailed supply chains.
 
 ## Prototype tick order
 
@@ -24,6 +26,31 @@ For each locally scheduled chunk:
 8. Validate finite values, non-negative stocks, labor bounds, and trade conservation.
 
 Warm/Cold updates batch the elapsed local interval for production and demand flows. The public `production` and `demand` fields are per-tick rates; inventory and trade flows are stocks/flows for the batch interval.
+
+## Employment, households, and firms
+
+After the existing three-sector market update, `AggregateEconomy` derives a bounded
+regional employment and household layer. It keeps three household cohorts (low,
+middle, and high income) with labor-force participation, employment, unemployment,
+wage income, disposable income, consumption capacity, housing-cost burden, and tax
+burden. Population authority remains `ChunkWorld`; these cohorts are derived
+diagnostics and do not duplicate or mutate population.
+
+Firm activity is represented by seven aggregate industries: Office, Logistics,
+Finance, Technology, Tourism, Resource Extraction, and Heavy Industry. Each chunk
+reports commercial and industrial activity, jobs available/filled/vacancies, wages,
+revenue, operating cost, profitability, viability, closure pressure, expansion
+pressure, imports, and exports. `FirmInput` provides one-way signals from land value,
+rent, accessibility, utility reliability, tax burden, and industry capacity. The
+`ExternalEconomyState` supplies bounded regional demand, labor/goods supply, capital,
+trade capacity, wage reference, interest, and currency signals.
+
+The layer is intentionally one-way and bounded: existing sector production, sales,
+employment, housing, land value, civic, utility, and finance state feed the derived
+household/firm diagnostics; those diagnostics do not directly mutate those systems.
+`EconomyDiagnostics` exposes finite-state status, aggregate income/consumption,
+firm revenue/cost, tax base, external trade, and dominant unemployment/growth
+constraints. All new state is included in the economy hash and world-save format.
 
 ## Infrastructure service feedback (experimental)
 
@@ -131,6 +158,9 @@ allocated by its chunk and does not duplicate either capacity.
 | Exports/imports | economy sector | transfer flow | Trade reduction removes exactly the exported amount and adds exactly the imported amount |
 | Unmet demand | economy sector | diagnostic flow | Residual after local supply and cross-chunk imports; no backorders are created |
 | Household income | economy chunk | derived flow | Derived from economy employment; distinct from population `income_band` |
+| Household cohorts/disposable income | economy chunk | derived stock/flow | Three aggregate income cohorts; does not own population |
+| Firm activity/jobs/revenue | economy chunk | derived stock/flow | Seven aggregate industries, bounded by `FirmInput` and external signals |
+| External demand/import/export signals | economy aggregate | external input/flow | Clamped regional conditions; no per-agent or per-firm authority |
 
 No economy quantity is silently discarded when a destination is Warm or Cold. Trade is processed independently of local cadence and uses a deterministic ordered reduction.
 

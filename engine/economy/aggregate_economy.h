@@ -20,6 +20,81 @@ enum class Sector : std::uint8_t {
 
 inline constexpr std::size_t SectorCount = 3;
 
+enum class HouseholdClass : std::uint8_t { Low = 0, Middle = 1, High = 2 };
+inline constexpr std::size_t HouseholdClassCount = 3;
+
+enum class EmploymentCategory : std::uint8_t { LowSkill = 0, MediumSkill = 1, HighSkill = 2 };
+inline constexpr std::size_t EmploymentCategoryCount = 3;
+
+enum class FirmIndustry : std::uint8_t {
+    Office = 0, Logistics = 1, Finance = 2, Technology = 3, Tourism = 4,
+    ResourceExtraction = 5, HeavyIndustry = 6,
+};
+inline constexpr std::size_t FirmIndustryCount = 7;
+
+enum class FirmSector : std::uint8_t { Commercial = 0, Industrial = 1 };
+inline constexpr std::size_t FirmSectorCount = 2;
+
+enum class UnemploymentReason : std::uint8_t { None, InsufficientJobs, SkillMismatch, PoorAccessibility, WeakDemand };
+enum class GrowthConstraint : std::uint8_t { None, Labor, Demand, Utility, LandCost, Taxation, Accessibility };
+
+struct HouseholdCohortState {
+    std::uint64_t population = 0;
+    std::uint64_t working_age_population = 0;
+    double labor_force = 0.0;
+    double employed = 0.0;
+    double unemployed = 0.0;
+    double wage_income = 0.0;
+    double disposable_income = 0.0;
+    double consumption_capacity = 0.0;
+    double housing_cost_burden = 0.0;
+    double tax_burden = 0.0;
+};
+
+struct FirmAggregateState {
+    FirmIndustry industry = FirmIndustry::Office;
+    FirmSector sector = FirmSector::Commercial;
+    double establishment_activity = 0.0;
+    double jobs_available = 0.0;
+    double jobs_filled = 0.0;
+    double vacancies = 0.0;
+    double wage_level = 0.0;
+    double wage_expenditure = 0.0;
+    double revenue = 0.0;
+    double operating_cost = 0.0;
+    double profitability = 0.0;
+    double viability = 1.0;
+    double closure_pressure = 0.0;
+    double expansion_pressure = 0.0;
+    double external_demand = 0.0;
+    double exports = 0.0;
+    double imports = 0.0;
+};
+
+struct FirmInput {
+    world::ChunkCoord chunk{};
+    std::array<double, FirmIndustryCount> capacity_multiplier{1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0};
+    double accessibility = 1.0;
+    double land_value = 1.0;
+    double rent_pressure = 0.0;
+    double utility_reliability = 1.0;
+    double tax_burden = 0.0;
+};
+
+struct ExternalEconomyState {
+    double consumer_demand_index = 1.0;
+    double industrial_demand_index = 1.0;
+    double labor_supply_index = 1.0;
+    double goods_supply_index = 1.0;
+    double capital_availability = 1.0;
+    double import_capacity = 1.0;
+    double export_capacity = 1.0;
+    double regional_wage_reference = 1.0;
+    double regional_condition = 1.0;
+    double interest_rate = 0.035;
+    double currency_index = 1.0;
+};
+
 struct InfrastructureServiceInput {
     world::ChunkCoord chunk{};
     double power_service_ratio = 1.0;
@@ -64,8 +139,29 @@ struct SectorState {
 
 struct EconomyChunkState {
     std::array<SectorState, SectorCount> sectors{};
+    std::array<HouseholdCohortState, HouseholdClassCount> household_cohorts{};
+    std::array<FirmAggregateState, FirmIndustryCount> firms{};
     double household_income = 0.0;
     double household_demand = 0.0;
+    double disposable_income = 0.0;
+    double consumption_capacity = 0.0;
+    double housing_cost_burden = 0.0;
+    double tax_burden = 0.0;
+    double commercial_activity = 0.0;
+    double industrial_activity = 0.0;
+    double jobs_available = 0.0;
+    double jobs_filled = 0.0;
+    double vacancies = 0.0;
+    double average_wage = 0.0;
+    double firm_revenue = 0.0;
+    double firm_costs = 0.0;
+    double economic_output = 0.0;
+    double tax_base = 0.0;
+    double external_demand = 1.0;
+    double external_exports = 0.0;
+    double external_imports = 0.0;
+    UnemploymentReason unemployment_reason = UnemploymentReason::None;
+    GrowthConstraint growth_constraint = GrowthConstraint::None;
     double infrastructure_condition = 1.0;
     std::array<double, SectorCount> infrastructure_target{1.0, 1.0, 1.0};
     std::array<double, SectorCount> infrastructure_modifier{1.0, 1.0, 1.0};
@@ -89,6 +185,29 @@ struct EconomyTotals {
     std::array<double, SectorCount> exports{};
     std::array<double, SectorCount> cumulative_trade{};
     double household_income = 0.0;
+    double labor_force = 0.0;
+    double employed = 0.0;
+    double unemployed = 0.0;
+    double disposable_income = 0.0;
+    double consumption = 0.0;
+    double consumption_capacity = 0.0;
+    double housing_cost_burden = 0.0;
+    double tax_burden = 0.0;
+    double jobs_available = 0.0;
+    double jobs_filled = 0.0;
+    double vacancies = 0.0;
+    double average_wage = 0.0;
+    double commercial_activity = 0.0;
+    double industrial_activity = 0.0;
+    double firm_revenue = 0.0;
+    double firm_costs = 0.0;
+    double economic_output = 0.0;
+    double tax_base = 0.0;
+    double external_exports = 0.0;
+    double external_imports = 0.0;
+    std::array<double, HouseholdClassCount> household_class_population{};
+    std::array<double, FirmIndustryCount> firm_revenue_by_industry{};
+    std::array<double, FirmIndustryCount> firm_vacancies_by_industry{};
     double trade_volume = 0.0;
     double infrastructure_condition = 1.0;
     std::array<double, SectorCount> infrastructure_target{1.0, 1.0, 1.0};
@@ -125,7 +244,33 @@ struct EconomyConfig {
     bool enable_production_response = true;
     bool enable_macro_price_feedback = false;
     std::uint64_t diagnostic_tick = std::numeric_limits<std::uint64_t>::max();
+    bool enable_household_economy = true;
+    bool enable_firm_activity = true;
+    double commercial_job_share = 0.45;
+    double industrial_job_share = 0.30;
+    std::array<double, HouseholdClassCount> household_participation{0.55, 0.75, 0.85};
+    std::array<double, HouseholdClassCount> consumption_propensity{0.92, 0.80, 0.65};
+    std::array<double, HouseholdClassCount> housing_cost_burden{0.30, 0.24, 0.18};
+    std::array<double, HouseholdClassCount> tax_burden{0.08, 0.07, 0.06};
+    double external_demand_response = 0.30;
+    double firm_closure_rate = 0.08;
+    double firm_expansion_rate = 0.06;
     InfrastructureFeedbackConfig infrastructure_feedback{};
+};
+
+struct EconomyDiagnostics {
+    EconomyTotals totals{};
+    double wage_income = 0.0;
+    double household_consumption = 0.0;
+    double firm_revenue = 0.0;
+    double firm_costs = 0.0;
+    double economic_output = 0.0;
+    double municipal_tax_base = 0.0;
+    double imports = 0.0;
+    double exports = 0.0;
+    UnemploymentReason dominant_unemployment_reason = UnemploymentReason::None;
+    GrowthConstraint dominant_growth_constraint = GrowthConstraint::None;
+    bool finite = true;
 };
 
 enum class EconomyStage : std::uint8_t {
@@ -165,6 +310,7 @@ struct EconomyShock {
     std::uint64_t first_tick = 0;
     std::uint64_t last_tick = 0;
     double multiplier = 1.0;
+    double external_demand_multiplier = 1.0;
 };
 
 struct AggregateEconomyPersistentState {
@@ -178,6 +324,8 @@ struct AggregateEconomyPersistentState {
     std::uint64_t infrastructure_service_age = 0;
     std::uint64_t last_infrastructure_update_tick = std::numeric_limits<std::uint64_t>::max();
     std::vector<OutcomeModifierInput> outcome_modifiers;
+    std::vector<FirmInput> firm_inputs;
+    ExternalEconomyState external_economy{};
     std::uint64_t outcome_input_generation = 0;
     std::uint64_t outcome_state_age = 0;
     bool stage_totals_valid = false;
@@ -190,7 +338,12 @@ public:
     [[nodiscard]] const EconomyConfig& config() const noexcept { return config_; }
     [[nodiscard]] std::span<const EconomyChunkState> chunks() const noexcept { return states_; }
     [[nodiscard]] std::span<EconomyChunkState> chunks() noexcept { return states_; }
+    [[nodiscard]] std::size_t chunk_count() const noexcept { return states_.size(); }
+    [[nodiscard]] const EconomyChunkState& chunk_at(std::size_t index) const noexcept { return states_[index]; }
+    [[nodiscard]] EconomyChunkState& chunk_at(std::size_t index) noexcept { return states_[index]; }
     [[nodiscard]] EconomyTotals totals() const noexcept;
+    [[nodiscard]] EconomyDiagnostics diagnostics() const noexcept;
+    [[nodiscard]] ExternalEconomyState external_economy() const noexcept { return external_economy_; }
     [[nodiscard]] const std::array<EconomyTotals, EconomyStageCount>& stage_totals() const noexcept { return stage_totals_; }
     [[nodiscard]] bool has_stage_totals() const noexcept { return stage_totals_valid_; }
     [[nodiscard]] const EconomyClampStats& clamp_stats() const noexcept { return clamp_stats_; }
@@ -214,6 +367,9 @@ public:
         std::span<const OutcomeModifierInput> modifiers,
         std::uint64_t generation = 0,
         std::uint64_t state_age = 0);
+    void set_firm_inputs(std::span<const FirmInput> inputs);
+    [[nodiscard]] std::span<const FirmInput> firm_inputs() const noexcept { return firm_inputs_; }
+    void set_external_economy(const ExternalEconomyState& state) noexcept;
     [[nodiscard]] std::span<const OutcomeModifierInput> outcome_modifiers() const noexcept { return outcome_modifiers_; }
     [[nodiscard]] std::uint64_t outcome_input_generation() const noexcept { return outcome_input_generation_; }
     [[nodiscard]] std::uint64_t outcome_state_age() const noexcept { return outcome_state_age_; }
@@ -246,9 +402,13 @@ private:
     std::uint64_t infrastructure_service_age_ = 0;
     std::uint64_t last_infrastructure_update_tick_ = std::numeric_limits<std::uint64_t>::max();
     std::vector<OutcomeModifierInput> outcome_modifiers_;
+    std::vector<FirmInput> firm_inputs_;
+    ExternalEconomyState external_economy_{};
     std::uint64_t outcome_input_generation_ = 0;
     std::uint64_t outcome_state_age_ = 0;
     bool stage_totals_valid_ = false;
+
+    void update_household_and_firm_state(const EconomyShock& shock) noexcept;
 };
 
 } // namespace metroplex::economy
