@@ -43,7 +43,7 @@ Version 4 contains the following mandatory sections:
 | Zoning | designation rectangles, type, priority, next ID | per-chunk policies/permissions |
 | Housing/LandUse | housing stock, vacancy, smoothed price/rent, affordability, development pressure, construction batches, generalized land-use state, C/I floor-space stock, vacancy, rent, employment realization, and delayed property construction queue | dirty flags and links |
 | LandValue | smoothed R/C/I/Mixed values, contributions, external inputs, update phase/config | heatmaps and renderer overlays |
-| Migration | smoothed attractiveness, last flows, destination arrays, metrics | none required |
+| Migration | smoothed/raw attractiveness, desired/realized/blocked migration, residential inputs, last flows, destination arrays, metrics | none required |
 | Water | network topology, sources, demands, generation, network generation | network lookup maps |
 | Sewage | topology, treatment, generation, network generation | network lookup maps |
 | Power | network topology/generators/lines and population service snapshots | network lookup maps |

@@ -3293,6 +3293,19 @@ void run_save_load_tick(SaveLoadRuntime& r) {
     }
     r.land_value.set_external_inputs(land_value_inputs);
     (void)r.housing.update(r.tick, r.economy, r.migration.states(), r.migration.last_destination_desired(), r.migration.last_destination_housing_blocked(), r.zoning.residential_development_permissions());
+    std::vector<simulation::MigrationResidentialInput> migration_inputs(r.world.chunks().size());
+    for (std::size_t i = 0; i < migration_inputs.size(); ++i) {
+        const auto& housing = r.housing.chunks()[i];
+        const auto& external = r.land_value.external_inputs()[i];
+        migration_inputs[i] = simulation::MigrationResidentialInput{
+            r.world.chunks()[i].coord(), housing.affordability,
+            housing.residential_capacity > 0 ? static_cast<double>(housing.vacant_units) / static_cast<double>(housing.residential_capacity) : 0.0,
+            static_cast<double>(housing.residential_capacity), r.land_value.value(i, land_use::LandValueUse::Residential),
+            external.passenger_accessibility, external.congestion,
+            (r.outcomes.chunks()[i].health + r.outcomes.chunks()[i].human_capital) * 0.5,
+            r.economy.chunks()[i].infrastructure_condition};
+    }
+    r.migration.set_residential_inputs(migration_inputs);
     (void)r.migration.tick(r.tick, r.world, r.economy, r.housing.receiving_capacity_people()); r.housing.sync_after_migration();
     (void)r.power_loop.update(r.tick, r.tick == 0); (void)r.water_loop.update(r.tick, r.tick == 0);
     std::vector<economy::InfrastructureServiceInput> services(r.world.chunks().size());
@@ -3472,6 +3485,7 @@ HousingBenchmarkResult run_housing_benchmark(
     std::vector<land_use::HousingMarketInput> market_inputs(chunks);
     std::vector<std::uint64_t> demand_inputs(chunks, 0);
     std::vector<double> permissions(chunks, 1.0);
+    std::vector<simulation::MigrationResidentialInput> migration_inputs(chunks);
     const auto effective_shock_end = shock_end == 0 ? std::max(shock_start, ticks / 2U) : shock_end;
     for (std::uint32_t tick = 0; tick < ticks; ++tick) {
         const auto economy_metrics = economy.tick(tick, economy::EconomyMode::Lod);
@@ -3502,6 +3516,17 @@ HousingBenchmarkResult run_housing_benchmark(
         const auto housing_metrics = housing.update(tick, economy, migration.states(),
             demand_inputs, migration.last_destination_housing_blocked(), permissions);
         housing_ms += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - housing_start).count();
+        for (std::size_t i = 0; i < migration_inputs.size(); ++i) {
+            const auto& state = housing.chunks()[i];
+            const auto x = static_cast<double>(world.chunks()[i].coord().x);
+            migration_inputs[i] = simulation::MigrationResidentialInput{
+                world.chunks()[i].coord(), state.affordability,
+                state.residential_capacity > 0U ? static_cast<double>(state.vacant_units) / static_cast<double>(state.residential_capacity) : 0.0,
+                static_cast<double>(state.residential_capacity), market_inputs[i].residential_land_value,
+                market_inputs[i].accessibility, std::clamp(1.0 - market_inputs[i].accessibility, 0.0, 1.0),
+                market_inputs[i].civic_outcome, std::clamp(0.45 + 0.45 / (1.0 + std::max(0.0, x) * 0.2), 0.0, 1.0)};
+        }
+        migration.set_residential_inputs(migration_inputs);
         const auto migration_metrics = migration.tick(tick, world, economy, housing.receiving_capacity_people());
         migration_ms += migration_metrics.generation_ms + migration_metrics.application_ms;
         housing.sync_after_migration();
@@ -3539,6 +3564,105 @@ HousingBenchmarkResult run_housing_benchmark(
     result.migration_ms_per_tick = migration_ms / static_cast<double>(ticks);
     result.state_hash = world.population_distribution_hash() ^ economy.state_hash() ^ housing.state_hash() ^ migration.state_hash();
     return result;
+}
+
+struct MigrationBenchmarkResult {
+    std::uint64_t population = 0;
+    std::uint32_t chunks = 0;
+    std::uint32_t ticks = 0;
+    std::uint64_t desired = 0;
+    std::uint64_t realized = 0;
+    std::uint64_t blocked = 0;
+    std::uint64_t external_in = 0;
+    std::uint64_t external_out = 0;
+    std::uint64_t same_region = 0;
+    std::uint64_t cross_region = 0;
+    std::uint64_t candidate_pairs = 0;
+    double distance_proxy = 0.0;
+    double migration_ms_per_tick = 0.0;
+    bool conserved = true;
+    bool stable = true;
+    std::uint64_t state_hash = 0;
+};
+
+MigrationBenchmarkResult run_migration_benchmark(std::uint64_t population, std::uint32_t chunks, std::uint32_t ticks, std::uint64_t seed) {
+    using namespace metroplex;
+    if (population == 0U || chunks == 0U || ticks == 0U) throw std::invalid_argument("migration requires positive population, chunks, and ticks");
+    world::ChunkWorld world({population, chunks, seed});
+    economy::AggregateEconomy economy(world);
+    land_use::ResidentialHousingConfig housing_config{};
+    housing_config.update_period = 1U;
+    housing_config.base_capacity_per_chunk = 128U;
+    land_use::ResidentialHousingSystem housing(world, housing_config);
+    simulation::MigrationAttractivenessConfig config{};
+    config.enabled = true;
+    config.update_period = 1U;
+    config.candidate_radius = 4U;
+    config.maximum_destinations = 4U;
+    config.global_candidates = 8U;
+    config.maximum_outbound_fraction = 0.03;
+    config.relocation_rate = 1.0;
+    config.recovery_rate = 1.0;
+    config.degradation_rate = 1.0;
+    config.migration_threshold = 0.01;
+    simulation::MigrationAttractivenessSystem migration(chunks, config);
+    std::vector<land_use::HousingMarketInput> market_inputs(chunks);
+    std::vector<simulation::MigrationResidentialInput> inputs(chunks);
+    MigrationBenchmarkResult result{population, chunks, ticks};
+    const auto initial_population = world.total_population();
+    double migration_ms = 0.0;
+    for (std::uint32_t tick = 0; tick < ticks; ++tick) {
+        const auto economy_metrics = economy.tick(tick, economy::EconomyMode::Lod);
+        for (std::size_t i = 0; i < chunks; ++i) {
+            const auto x = static_cast<double>(world.chunks()[i].coord().x);
+            const auto center = i % 5U == 0U;
+            market_inputs[i] = {center ? 0.85 : 0.45, center ? 0.90 : 0.40, center ? 0.80 : 0.55};
+            const auto& state = housing.chunks()[i];
+            inputs[i] = {world.chunks()[i].coord(), state.affordability,
+                state.residential_capacity > 0U ? static_cast<double>(state.vacant_units) / static_cast<double>(state.residential_capacity) : 0.0,
+                static_cast<double>(state.residential_capacity), market_inputs[i].residential_land_value,
+                market_inputs[i].accessibility, 1.0 - market_inputs[i].accessibility,
+                market_inputs[i].civic_outcome, std::clamp(0.40 + 0.50 / (1.0 + std::max(0.0, x) * 0.15), 0.0, 1.0)};
+        }
+        housing.set_market_inputs(market_inputs);
+        (void)housing.update(tick, economy, migration.states(), {}, migration.last_destination_housing_blocked());
+        migration.set_residential_inputs(inputs);
+        const auto start = std::chrono::steady_clock::now();
+        const auto metrics = migration.tick(tick, world, economy, housing.receiving_capacity_people());
+        migration_ms += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+        housing.sync_after_migration();
+        result.desired += metrics.desired_population;
+        result.realized += metrics.realized_population;
+        result.blocked += metrics.housing_blocked_population;
+        result.external_in += metrics.external_in_population;
+        result.external_out += metrics.external_out_population;
+        result.same_region += metrics.internal_same_region_population;
+        result.cross_region += metrics.internal_cross_region_population;
+        result.candidate_pairs += metrics.candidate_pairs_evaluated;
+        result.distance_proxy += metrics.total_distance_proxy;
+        result.conserved = result.conserved && metrics.population_conserved;
+        result.stable = result.stable && economy_metrics.stable && economy.validate_invariants() && housing.validate_invariants() && world.validate_invariants();
+    }
+    result.population = initial_population;
+    result.migration_ms_per_tick = migration_ms / static_cast<double>(ticks);
+    result.conserved = result.conserved && world.total_population() == initial_population;
+    result.state_hash = world.population_distribution_hash() ^ economy.state_hash() ^ housing.state_hash() ^ migration.state_hash();
+    return result;
+}
+
+void print_migration_result(const MigrationBenchmarkResult& result, bool json) {
+    if (json) {
+        std::cout << std::format("{{\"workload\":\"migration\",\"population\":{},\"chunks\":{},\"ticks\":{},\"desired\":{},\"realized\":{},\"blocked\":{},\"external_in\":{},\"external_out\":{},\"same_region\":{},\"cross_region\":{},\"candidate_pairs\":{},\"distance_proxy\":{:.6f},\"migration_ms_per_tick\":{:.6f},\"conserved\":{},\"stable\":{},\"state_hash\":\"{:016x}\"}}\n", result.population, result.chunks, result.ticks, result.desired, result.realized, result.blocked, result.external_in, result.external_out, result.same_region, result.cross_region, result.candidate_pairs, result.distance_proxy, result.migration_ms_per_tick, result.conserved, result.stable, result.state_hash);
+    } else {
+        std::cout << "workload: migration\npopulation/chunks/ticks: " << result.population << '/' << result.chunks << '/' << result.ticks
+            << "\ndesired/realized/blocked: " << result.desired << '/' << result.realized << '/' << result.blocked
+            << "\nexternal in/out: " << result.external_in << '/' << result.external_out
+            << "\nsame/cross region: " << result.same_region << '/' << result.cross_region
+            << "\ncandidate pairs/distance: " << result.candidate_pairs << '/' << result.distance_proxy
+            << "\nmigration ms per tick: " << result.migration_ms_per_tick
+            << "\nconserved/stable: " << result.conserved << '/' << result.stable
+            << "\nstate hash: " << std::format("{:016x}\n", result.state_hash);
+    }
 }
 
 void print_feedback_point(const FeedbackPoint& point, bool json) {
@@ -4252,6 +4376,7 @@ int main(int argc, char** argv) {
                      "       metroplex_benchmark infrastructure_feedback 10000000 --chunks 4096 --ticks 512 --utility-period 8 [--feedback-floor 0.40 --degradation-rate 0.12 --recovery-rate 0.05] [--json]\n"
                      "       metroplex_benchmark buildings 10000000 --chunks 4096 --ticks 1 [--json]\n"
                      "       metroplex_benchmark housing 10000000 --chunks 4096 --ticks 10000 [--json]\n"
+                     "       metroplex_benchmark migration 10000000 --chunks 4096 --ticks 1000 [--json]\n"
                      "       metroplex_benchmark land_use 10000000 --chunks 4096 --ticks 10000 [--demand-shock|--supply-shock] [--json]\n"
                      "       metroplex_benchmark land_value 10000000 --chunks 4096 --ticks 10000 [--demand-shock|--supply-shock] [--json]\n"
                      "       metroplex_benchmark zoning 10000000 --chunks 4096 --ticks 10000 --designations 1024 [--demand-shock|--supply-shock] [--json]\n"
@@ -4409,7 +4534,7 @@ int main(int argc, char** argv) {
             else throw std::runtime_error(std::string("unknown option: ") + argv[i]);
         }
         const std::string workload = argv[1];
-        if (workload != "population" && workload != "buildings" && workload != "roads" && workload != "chunks" && workload != "economy" && workload != "land_use" && workload != "land_value" && workload != "zoning" && workload != "civic" && workload != "outcomes" && workload != "save_load" && workload != "mobility" && workload != "road_network" && workload != "road_edit" && workload != "road_mesh" && workload != "terrain" && workload != "terrain_edit" && workload != "structures" && workload != "hydrology" && workload != "water" && workload != "sewage" && workload != "power" && workload != "combined_utility" && workload != "integrated_utility" && workload != "infrastructure_feedback" && workload != "housing" && workload != "network_assignment" && workload != "congestion_assignment" && workload != "chunk_lookup" && workload != "population_fidelity") throw std::runtime_error("unknown workload");
+        if (workload != "population" && workload != "buildings" && workload != "roads" && workload != "chunks" && workload != "economy" && workload != "land_use" && workload != "land_value" && workload != "zoning" && workload != "civic" && workload != "outcomes" && workload != "save_load" && workload != "mobility" && workload != "road_network" && workload != "road_edit" && workload != "road_mesh" && workload != "terrain" && workload != "terrain_edit" && workload != "structures" && workload != "hydrology" && workload != "water" && workload != "sewage" && workload != "power" && workload != "combined_utility" && workload != "integrated_utility" && workload != "infrastructure_feedback" && workload != "housing" && workload != "migration" && workload != "network_assignment" && workload != "congestion_assignment" && workload != "chunk_lookup" && workload != "population_fidelity") throw std::runtime_error("unknown workload");
         if (workload == "chunk_lookup") {
             if (count > std::numeric_limits<std::uint32_t>::max()) throw std::runtime_error("chunk count exceeds uint32 range");
             run_chunk_lookup_benchmark(static_cast<std::uint32_t>(count), json);
@@ -4533,6 +4658,9 @@ int main(int argc, char** argv) {
             const auto housing_shock_multiplier = demand_shock || supply_shock ? shock_multiplier : 1.0;
             print_housing_result(run_housing_benchmark(housing_population, fidelity_chunks, ticks, seed,
                 demand_shock, supply_shock, shock_chunk, housing_shock_multiplier, shock_start, shock_end), json);
+        } else if (workload == "migration") {
+            const auto migration_population = population_override ? population : count;
+            print_migration_result(run_migration_benchmark(migration_population, fidelity_chunks, ticks, seed), json);
         } else if (workload == "network_assignment") {
             const auto network_population = population_override ? population : count;
             print_network_assignment_result(run_network_assignment_benchmark(network_population, fidelity_chunks, ticks, seed, threads,

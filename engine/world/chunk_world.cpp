@@ -561,6 +561,87 @@ PopulationMigrationResult ChunkWorld::apply_internal_migration(std::span<const P
     return result;
 }
 
+PopulationExternalMigrationResult ChunkWorld::apply_external_migration(
+    std::span<const PopulationExternalMigration> changes) {
+    PopulationExternalMigrationResult result{};
+    result.population_before = total_population();
+    std::vector<std::uint64_t> incoming(chunks_.size(), 0);
+    std::vector<std::uint64_t> outgoing(chunks_.size(), 0);
+    for (const auto& change : changes) {
+        if (change.chunk_index >= chunks_.size() ||
+            incoming[change.chunk_index] > std::numeric_limits<std::uint64_t>::max() - change.in_population ||
+            outgoing[change.chunk_index] > std::numeric_limits<std::uint64_t>::max() - change.out_population ||
+            result.requested_in_population > std::numeric_limits<std::uint64_t>::max() - change.in_population ||
+            result.requested_out_population > std::numeric_limits<std::uint64_t>::max() - change.out_population) return result;
+        incoming[change.chunk_index] += change.in_population;
+        outgoing[change.chunk_index] += change.out_population;
+        result.requested_in_population += change.in_population;
+        result.requested_out_population += change.out_population;
+    }
+    for (std::size_t index = 0; index < chunks_.size(); ++index) {
+        if (outgoing[index] > chunks_[index].aggregate_.population) return result;
+        const auto remaining = chunks_[index].aggregate_.population - outgoing[index];
+        if (incoming[index] > std::numeric_limits<std::uint64_t>::max() - remaining) return result;
+    }
+    for (std::size_t index = 0; index < chunks_.size(); ++index) {
+        if (incoming[index] == 0 && outgoing[index] == 0) continue;
+        auto& chunk = chunks_[index];
+        if (!chunk.detail_.empty()) chunk.dematerialize();
+        auto& aggregate = chunk.aggregate_;
+        const auto remove = [&](std::uint64_t amount) {
+            if (amount == 0) return;
+            const auto ages = proportional_counts(aggregate.population, amount,
+                {aggregate.child_population, aggregate.working_age_population, aggregate.senior_population});
+            const auto incomes = proportional_counts(aggregate.population, amount,
+                {aggregate.low_income, aggregate.middle_income, aggregate.high_income});
+            const auto working = ages[1];
+            const auto employed = proportional_counts(aggregate.working_age_population, working,
+                {aggregate.employed, aggregate.unemployed, 0})[0];
+            aggregate.population -= amount;
+            aggregate.child_population -= ages[0];
+            aggregate.working_age_population -= ages[1];
+            aggregate.senior_population -= ages[2];
+            aggregate.employed -= employed;
+            aggregate.unemployed -= working - employed;
+            aggregate.low_income -= incomes[0];
+            aggregate.middle_income -= incomes[1];
+            aggregate.high_income -= incomes[2];
+        };
+        remove(outgoing[index]);
+        if (incoming[index] > 0) {
+            const auto added = incoming[index];
+            const auto percent = [added](std::uint64_t share) {
+                return (added / 100ULL) * share + (added % 100ULL) * share / 100ULL;
+            };
+            const auto children = percent(20ULL);
+            const auto working = percent(65ULL);
+            const auto seniors = added - children - working;
+            const auto employed = (working / 100ULL) * 60ULL + (working % 100ULL) * 60ULL / 100ULL;
+            const auto low_income = percent(50ULL);
+            const auto middle_income = percent(35ULL);
+            aggregate.population += added;
+            aggregate.child_population += children;
+            aggregate.working_age_population += working;
+            aggregate.senior_population += seniors;
+            aggregate.employed += employed;
+            aggregate.unemployed += working - employed;
+            aggregate.low_income += low_income;
+            aggregate.middle_income += middle_income;
+            aggregate.high_income += added - low_income - middle_income;
+        }
+        aggregate.households = (aggregate.population + 2ULL) / 3ULL;
+        aggregate.generation += 1U;
+        result.applied_in_population += incoming[index];
+        result.applied_out_population += outgoing[index];
+    }
+    config_.population = total_population();
+    result.population_after = total_population();
+    result.valid = result.applied_in_population == result.requested_in_population &&
+        result.applied_out_population == result.requested_out_population;
+    event_counts_.migration += result.applied_in_population + result.applied_out_population;
+    return result;
+}
+
 std::uint64_t ChunkWorld::simulate_reference_tick(std::uint64_t tick, bool enable_migration, bool enable_employment, bool enable_income) {
     std::uint64_t detailed_records = 0;
     for (auto& chunk : chunks_) {

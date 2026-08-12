@@ -85,6 +85,22 @@ struct PopulationMigrationResult {
     std::uint64_t population_after = 0;
 };
 
+struct PopulationExternalMigration {
+    std::uint32_t chunk_index = 0;
+    std::uint64_t in_population = 0;
+    std::uint64_t out_population = 0;
+};
+
+struct PopulationExternalMigrationResult {
+    bool valid = false;
+    std::uint64_t requested_in_population = 0;
+    std::uint64_t requested_out_population = 0;
+    std::uint64_t applied_in_population = 0;
+    std::uint64_t applied_out_population = 0;
+    std::uint64_t population_before = 0;
+    std::uint64_t population_after = 0;
+};
+
 struct ChunkPersistentState {
     ChunkCoord coord{};
     ChunkState state = ChunkState::Cold;
@@ -165,6 +181,8 @@ public:
     [[nodiscard]] std::uint64_t population_distribution_hash() const noexcept;
     [[nodiscard]] PopulationMigrationResult apply_internal_migration(
         std::span<const PopulationMigrationFlow> flows);
+    [[nodiscard]] PopulationExternalMigrationResult apply_external_migration(
+        std::span<const PopulationExternalMigration> changes);
     [[nodiscard]] PopulationEventCounts event_counts() const noexcept { return event_counts_; }
     [[nodiscard]] std::uint64_t simulate_reference_tick(
         std::uint64_t tick,

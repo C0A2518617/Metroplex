@@ -1765,6 +1765,17 @@ void migration_feedback_tests() {
     CHECK(!invalid_world.apply_internal_migration(std::span<const world::PopulationMigrationFlow>(&invalid_flow, 1)).valid);
     CHECK(invalid_world.total_population() == 100);
 
+    world::ChunkWorld external_world({2'000, 2, 0xE17E2A1ULL});
+    const auto external_before = external_world.total_population();
+    const std::array<world::PopulationExternalMigration, 2> external_changes{{
+        {0, 0, 37}, {1, 83, 0}}};
+    const auto external_result = external_world.apply_external_migration(external_changes);
+    CHECK(external_result.valid);
+    CHECK(external_result.applied_in_population == 83);
+    CHECK(external_result.applied_out_population == 37);
+    CHECK(external_world.total_population() == external_before + 83 - 37);
+    CHECK(external_world.validate_invariants());
+
     MigrationAttractivenessConfig config{};
     config.enabled = true;
     config.update_period = 1;
@@ -1809,6 +1820,37 @@ void migration_feedback_tests() {
     CHECK(moved_to_attractive);
     CHECK(attractive_world.chunks()[3].aggregate().population > 1'000);
     CHECK(attractive_world.validate_invariants());
+
+    MigrationAttractivenessConfig residential_config = config;
+    residential_config.maximum_outbound_fraction = 0.0;
+    residential_config.external_in_migration_rate = 1.0;
+    residential_config.external_out_migration_rate = 1.0;
+    residential_config.external_attractiveness_threshold = 0.0;
+    world::ChunkWorld residential_world({4'000, 4, 0xA77AC7ULL});
+    economy::AggregateEconomy residential_economy(residential_world);
+    residential_economy.tick(0, economy::EconomyMode::AllHotReference);
+    std::vector<simulation::MigrationResidentialInput> residential_inputs(residential_world.chunks().size());
+    for (std::size_t index = 0; index < residential_inputs.size(); ++index) {
+        residential_inputs[index].chunk = residential_world.chunks()[index].coord();
+        residential_inputs[index].housing_affordability = index == 3 ? 1.0 : 0.0;
+        residential_inputs[index].housing_vacancy = index == 3 ? 1.0 : 0.0;
+        residential_inputs[index].residential_capacity = index == 3 ? 100'000.0 : 0.0;
+        residential_inputs[index].residential_land_value = index == 3 ? 1.0 : 0.0;
+        residential_inputs[index].employment_accessibility = index == 3 ? 1.0 : 0.0;
+        residential_inputs[index].commute_burden = 0.0;
+        residential_inputs[index].civic_outcome = index == 3 ? 1.0 : 0.0;
+        residential_inputs[index].local_economic_condition = index == 3 ? 1.0 : 0.0;
+    }
+    MigrationAttractivenessSystem residential_system(residential_world.chunks().size(), residential_config);
+    residential_system.set_residential_inputs(residential_inputs);
+    const std::array<std::uint64_t, 4> residential_capacity{0, 0, 0, 100'000};
+    const auto residential_before = residential_world.total_population();
+    const auto residential_metrics = residential_system.tick(0, residential_world, residential_economy, residential_capacity);
+    CHECK(residential_metrics.updated);
+    CHECK(residential_metrics.external_in_population > 0 || residential_metrics.external_out_population > 0);
+    CHECK(residential_world.total_population() == residential_before + residential_metrics.external_in_population - residential_metrics.external_out_population);
+    CHECK(residential_system.states()[3].desired_in_migration >= residential_system.states()[3].realized_in_migration);
+    CHECK(residential_world.validate_invariants());
 
     MigrationAttractivenessSystem deterministic_system(attractive_world.chunks().size(), config);
     world::ChunkWorld deterministic_world({4'000, 4, 0xA77AC7ULL});
@@ -2439,6 +2481,19 @@ void persistence_tests() {
     land_value.set_external_inputs(land_value_inputs);
     (void)land_value.update(0);
     land_use.set_land_value_system(&land_value);
+    std::vector<simulation::MigrationResidentialInput> migration_inputs(world.chunks().size());
+    for (std::size_t index = 0; index < migration_inputs.size(); ++index) {
+        migration_inputs[index].chunk = world.chunks()[index].coord();
+        migration_inputs[index].housing_affordability = 0.45 + 0.05 * static_cast<double>(index);
+        migration_inputs[index].housing_vacancy = 0.25 + 0.10 * static_cast<double>(index);
+        migration_inputs[index].residential_capacity = 100.0 + 10.0 * static_cast<double>(index);
+        migration_inputs[index].residential_land_value = 0.35 + 0.05 * static_cast<double>(index);
+        migration_inputs[index].employment_accessibility = 0.40 + 0.04 * static_cast<double>(index);
+        migration_inputs[index].commute_burden = 0.20;
+        migration_inputs[index].civic_outcome = 0.60;
+        migration_inputs[index].local_economic_condition = 0.55;
+    }
+    migration.set_residential_inputs(migration_inputs);
     terrain::TerrainHeightfield terrain;
     transport::RoadNetworkSource roads = transport::RoadNetworkSource::make_irregular_fixture();
     persistence::WorldSaveState state{};

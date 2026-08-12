@@ -93,8 +93,9 @@ The economy-to-population feedback prototype uses a separate migration cadence
 and does not replace the deterministic population migration used by the
 population-fidelity reference/LOD comparison. Its score, candidate generation,
 rate cap, delayed smoothing, and world-owned conservation contract are
-described in [MIGRATION.md](MIGRATION.md). External migration is disabled; an
-internal flow batch must leave `ChunkWorld::total_population()` unchanged.
+described in [MIGRATION.md](MIGRATION.md). External migration is optional and
+disabled by default; an internal flow batch must leave
+`ChunkWorld::total_population()` unchanged.
 
 The housing market follows the aggregate economy and reads previous-tick
 land-value/accessibility/civic snapshots. It updates vacancy, price/rent,

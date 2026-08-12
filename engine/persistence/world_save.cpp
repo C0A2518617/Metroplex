@@ -437,23 +437,25 @@ bool read_zoning(Reader& r, land_use::ZoningPersistentState& s) {
 }
 
 void write_migration_config(Writer& w, const simulation::MigrationAttractivenessConfig& c) {
-    w.boolean(c.enabled); w.u32(c.update_period); w.u32(c.candidate_radius); w.u32(c.maximum_destinations); w.u32(c.global_candidates); w.f64(c.employment_weight); w.f64(c.income_weight); w.f64(c.infrastructure_weight); w.f64(c.smoothing_rate); w.f64(c.recovery_rate); w.f64(c.degradation_rate); w.f64(c.hysteresis_threshold); w.f64(c.migration_threshold); w.f64(c.maximum_outbound_fraction); w.f64(c.maximum_inbound_fraction); w.f64(c.working_capacity_fraction); w.f64(c.distance_decay);
+    w.boolean(c.enabled); w.u32(c.update_period); w.u32(c.candidate_radius); w.u32(c.maximum_destinations); w.u32(c.global_candidates); w.f64(c.employment_weight); w.f64(c.income_weight); w.f64(c.infrastructure_weight); w.f64(c.smoothing_rate); w.f64(c.recovery_rate); w.f64(c.degradation_rate); w.f64(c.hysteresis_threshold); w.f64(c.migration_threshold); w.f64(c.maximum_outbound_fraction); w.f64(c.maximum_inbound_fraction); w.f64(c.working_capacity_fraction); w.f64(c.distance_decay); w.f64(c.external_in_migration_rate); w.f64(c.external_out_migration_rate); w.f64(c.external_attractiveness_threshold); w.f64(c.relocation_rate); w.f64(c.commute_burden_weight); w.f64(c.housing_affordability_weight); w.f64(c.housing_vacancy_weight); w.f64(c.civic_outcome_weight); w.f64(c.land_value_weight);
 }
 bool read_migration_config(Reader& r, simulation::MigrationAttractivenessConfig& c) {
-    return r.boolean(c.enabled) && r.u32(c.update_period) && r.u32(c.candidate_radius) && r.u32(c.maximum_destinations) && r.u32(c.global_candidates) && r.f64(c.employment_weight) && r.f64(c.income_weight) && r.f64(c.infrastructure_weight) && r.f64(c.smoothing_rate) && r.f64(c.recovery_rate) && r.f64(c.degradation_rate) && r.f64(c.hysteresis_threshold) && r.f64(c.migration_threshold) && r.f64(c.maximum_outbound_fraction) && r.f64(c.maximum_inbound_fraction) && r.f64(c.working_capacity_fraction) && r.f64(c.distance_decay);
+    return r.boolean(c.enabled) && r.u32(c.update_period) && r.u32(c.candidate_radius) && r.u32(c.maximum_destinations) && r.u32(c.global_candidates) && r.f64(c.employment_weight) && r.f64(c.income_weight) && r.f64(c.infrastructure_weight) && r.f64(c.smoothing_rate) && r.f64(c.recovery_rate) && r.f64(c.degradation_rate) && r.f64(c.hysteresis_threshold) && r.f64(c.migration_threshold) && r.f64(c.maximum_outbound_fraction) && r.f64(c.maximum_inbound_fraction) && r.f64(c.working_capacity_fraction) && r.f64(c.distance_decay) && r.f64(c.external_in_migration_rate) && r.f64(c.external_out_migration_rate) && r.f64(c.external_attractiveness_threshold) && r.f64(c.relocation_rate) && r.f64(c.commute_burden_weight) && r.f64(c.housing_affordability_weight) && r.f64(c.housing_vacancy_weight) && r.f64(c.civic_outcome_weight) && r.f64(c.land_value_weight);
 }
 void write_migration(Writer& w, const simulation::MigrationAttractivenessPersistentState& s) {
-    write_migration_config(w, s.config); write_count(w, s.states); for (const auto& v : s.states) { w.f64(v.raw_attractiveness); w.f64(v.smoothed_attractiveness); }
+    write_migration_config(w, s.config); write_count(w, s.states); for (const auto& v : s.states) { w.f64(v.raw_attractiveness); w.f64(v.smoothed_attractiveness); w.f64(v.desired_in_migration); w.f64(v.desired_out_migration); w.f64(v.realized_in_migration); w.f64(v.realized_out_migration); w.f64(v.blocked_in_migration); w.f64(v.net_migration); w.f64(v.housing_constraint); w.f64(v.employment_accessibility); w.f64(v.jobs_to_housing_ratio); }
     write_count(w, s.last_flows); for (const auto& v : s.last_flows) { w.u32(v.origin_index); w.u32(v.destination_index); w.u64(v.population); }
     auto write_u64_vector = [&w](const auto& values) { write_count(w, values); for (const auto v : values) w.u64(v); };
     write_u64_vector(s.last_destination_desired); write_u64_vector(s.last_destination_realized); write_u64_vector(s.last_destination_housing_blocked);
-    const auto& m = s.last_metrics; w.boolean(m.updated); w.boolean(m.population_conserved); w.u64(m.chunks_scored); w.u64(m.candidate_pairs_evaluated); w.u64(m.flows_generated); w.u64(m.desired_population); w.u64(m.realized_population); w.u64(m.housing_blocked_population); w.u64(m.outbound_population); w.u64(m.inbound_population); w.u64(m.bidirectional_churn); w.f64(m.generation_ms); w.f64(m.application_ms);
+    write_count(w, s.residential_inputs); for (const auto& input : s.residential_inputs) { w.i32(input.chunk.x); w.i32(input.chunk.y); w.f64(input.housing_affordability); w.f64(input.housing_vacancy); w.f64(input.residential_capacity); w.f64(input.residential_land_value); w.f64(input.employment_accessibility); w.f64(input.commute_burden); w.f64(input.civic_outcome); w.f64(input.local_economic_condition); } w.boolean(s.has_residential_inputs);
+    const auto& m = s.last_metrics; w.boolean(m.updated); w.boolean(m.population_conserved); w.u64(m.chunks_scored); w.u64(m.candidate_pairs_evaluated); w.u64(m.flows_generated); w.u64(m.desired_population); w.u64(m.realized_population); w.u64(m.housing_blocked_population); w.u64(m.outbound_population); w.u64(m.inbound_population); w.u64(m.external_in_population); w.u64(m.external_out_population); w.u64(m.external_in_blocked_population); w.u64(m.internal_same_region_population); w.u64(m.internal_cross_region_population); w.f64(m.total_distance_proxy); w.u64(m.bidirectional_churn); w.f64(m.generation_ms); w.f64(m.application_ms);
 }
 bool read_migration(Reader& r, simulation::MigrationAttractivenessPersistentState& s) {
-    if (!read_migration_config(r, s.config) || !read_vector(r, s.states, 10'000'000ULL, [&r](Reader&, simulation::MigrationChunkState& v) { return r.f64(v.raw_attractiveness) && r.f64(v.smoothed_attractiveness); }) || !read_vector(r, s.last_flows, 100'000'000ULL, [&r](Reader&, world::PopulationMigrationFlow& v) { return r.u32(v.origin_index) && r.u32(v.destination_index) && r.u64(v.population); })) return false;
+    if (!read_migration_config(r, s.config) || !read_vector(r, s.states, 10'000'000ULL, [&r](Reader&, simulation::MigrationChunkState& v) { return r.f64(v.raw_attractiveness) && r.f64(v.smoothed_attractiveness) && r.f64(v.desired_in_migration) && r.f64(v.desired_out_migration) && r.f64(v.realized_in_migration) && r.f64(v.realized_out_migration) && r.f64(v.blocked_in_migration) && r.f64(v.net_migration) && r.f64(v.housing_constraint) && r.f64(v.employment_accessibility) && r.f64(v.jobs_to_housing_ratio); }) || !read_vector(r, s.last_flows, 100'000'000ULL, [&r](Reader&, world::PopulationMigrationFlow& v) { return r.u32(v.origin_index) && r.u32(v.destination_index) && r.u64(v.population); })) return false;
     auto read_u64_vector = [&r](std::vector<std::uint64_t>& values) { return read_vector(r, values, 10'000'000ULL, [](Reader& r, std::uint64_t& v) { return r.u64(v); }); };
     if (!read_u64_vector(s.last_destination_desired) || !read_u64_vector(s.last_destination_realized) || !read_u64_vector(s.last_destination_housing_blocked)) return false;
-    auto& m = s.last_metrics; return r.boolean(m.updated) && r.boolean(m.population_conserved) && r.u64(m.chunks_scored) && r.u64(m.candidate_pairs_evaluated) && r.u64(m.flows_generated) && r.u64(m.desired_population) && r.u64(m.realized_population) && r.u64(m.housing_blocked_population) && r.u64(m.outbound_population) && r.u64(m.inbound_population) && r.u64(m.bidirectional_churn) && r.f64(m.generation_ms) && r.f64(m.application_ms);
+    if (!read_vector(r, s.residential_inputs, 10'000'000ULL, [&r](Reader&, simulation::MigrationResidentialInput& input) { return r.i32(input.chunk.x) && r.i32(input.chunk.y) && r.f64(input.housing_affordability) && r.f64(input.housing_vacancy) && r.f64(input.residential_capacity) && r.f64(input.residential_land_value) && r.f64(input.employment_accessibility) && r.f64(input.commute_burden) && r.f64(input.civic_outcome) && r.f64(input.local_economic_condition); }) || !r.boolean(s.has_residential_inputs)) return false;
+    auto& m = s.last_metrics; return r.boolean(m.updated) && r.boolean(m.population_conserved) && r.u64(m.chunks_scored) && r.u64(m.candidate_pairs_evaluated) && r.u64(m.flows_generated) && r.u64(m.desired_population) && r.u64(m.realized_population) && r.u64(m.housing_blocked_population) && r.u64(m.outbound_population) && r.u64(m.inbound_population) && r.u64(m.external_in_population) && r.u64(m.external_out_population) && r.u64(m.external_in_blocked_population) && r.u64(m.internal_same_region_population) && r.u64(m.internal_cross_region_population) && r.f64(m.total_distance_proxy) && r.u64(m.bidirectional_churn) && r.f64(m.generation_ms) && r.f64(m.application_ms);
 }
 
 void write_terrain_config(Writer& w, const terrain::TerrainConfig& c) { w.u32(c.resolution); w.f64(c.sample_spacing); w.u8(static_cast<std::uint8_t>(c.fixture)); w.u64(c.seed); w.f64(c.amplitude); w.f64(c.frequency); }
@@ -620,6 +622,75 @@ bool decode_sections(const std::vector<std::uint8_t>& bytes, WorldSaveState& sta
     if (!(world_seen && economy_seen && terrain_seen && roads_seen && zoning_seen && land_use_seen && migration_seen && water_seen && sewage_seen && power_seen && land_value_seen && civic_seen && outcomes_seen)) { error(error_out, SaveErrorCode::MissingSection, "mandatory save section is missing"); return false; }
     const auto& housing = state.housing;
     const auto chunk_count = state.world.chunks.size();
+    const auto& migration = state.migration;
+    const auto finite_migration = [](double value) { return std::isfinite(value); };
+    if (migration.states.size() != chunk_count || migration.last_destination_desired.size() != chunk_count ||
+        migration.last_destination_realized.size() != chunk_count || migration.last_destination_housing_blocked.size() != chunk_count ||
+        migration.residential_inputs.size() != chunk_count || migration.config.update_period == 0U ||
+        migration.config.candidate_radius == 0U || migration.config.maximum_destinations == 0U ||
+        migration.config.maximum_destinations > 64U || migration.config.candidate_radius > 64U ||
+        migration.config.global_candidates > 256U) {
+        error(error_out, SaveErrorCode::InvalidRecord, "migration chunk count or configuration mismatch"); return false;
+    }
+    for (const auto value : {migration.config.employment_weight, migration.config.income_weight,
+        migration.config.infrastructure_weight, migration.config.smoothing_rate, migration.config.recovery_rate,
+        migration.config.degradation_rate, migration.config.hysteresis_threshold, migration.config.migration_threshold,
+        migration.config.maximum_outbound_fraction, migration.config.maximum_inbound_fraction,
+        migration.config.working_capacity_fraction, migration.config.distance_decay,
+        migration.config.external_in_migration_rate, migration.config.external_out_migration_rate,
+        migration.config.external_attractiveness_threshold, migration.config.relocation_rate,
+        migration.config.commute_burden_weight, migration.config.housing_affordability_weight,
+        migration.config.housing_vacancy_weight, migration.config.civic_outcome_weight, migration.config.land_value_weight}) {
+        if (!finite_migration(value) || value < 0.0) {
+            error(error_out, SaveErrorCode::InvalidRecord, "migration configuration contains an invalid value"); return false;
+        }
+    }
+    if (migration.config.smoothing_rate > 1.0 || migration.config.recovery_rate > 1.0 || migration.config.degradation_rate > 1.0 ||
+        migration.config.hysteresis_threshold > 1.0 || migration.config.migration_threshold > 1.0 ||
+        migration.config.maximum_outbound_fraction > 1.0 || migration.config.maximum_inbound_fraction > 1.0 ||
+        migration.config.working_capacity_fraction > 1.0 || migration.config.external_in_migration_rate > 1.0 ||
+        migration.config.external_out_migration_rate > 1.0 || migration.config.external_attractiveness_threshold > 1.0 ||
+        migration.config.relocation_rate > 1.0 || migration.config.commute_burden_weight > 1.0 ||
+        migration.config.housing_affordability_weight > 1.0 || migration.config.housing_vacancy_weight > 1.0 ||
+        migration.config.civic_outcome_weight > 1.0 || migration.config.land_value_weight > 1.0) {
+        error(error_out, SaveErrorCode::InvalidRecord, "migration configuration out of bounds"); return false;
+    }
+    for (const auto& value : migration.states) {
+        if (!finite_migration(value.raw_attractiveness) || !finite_migration(value.smoothed_attractiveness) ||
+            !finite_migration(value.desired_in_migration) || !finite_migration(value.desired_out_migration) ||
+            !finite_migration(value.realized_in_migration) || !finite_migration(value.realized_out_migration) ||
+            !finite_migration(value.blocked_in_migration) || !finite_migration(value.net_migration) ||
+            !finite_migration(value.housing_constraint) || !finite_migration(value.employment_accessibility) ||
+            !finite_migration(value.jobs_to_housing_ratio) || value.raw_attractiveness < 0.0 || value.raw_attractiveness > 1.0 ||
+            value.smoothed_attractiveness < 0.0 || value.smoothed_attractiveness > 1.0 || value.housing_constraint < 0.0 ||
+            value.housing_constraint > 1.0 || value.employment_accessibility < 0.0 || value.employment_accessibility > 1.0 ||
+            value.jobs_to_housing_ratio < 0.0) {
+            error(error_out, SaveErrorCode::InvalidRecord, "migration state out of bounds"); return false;
+        }
+    }
+    for (const auto& input : migration.residential_inputs) {
+        if (!finite_migration(input.housing_affordability) || !finite_migration(input.housing_vacancy) ||
+            !finite_migration(input.residential_capacity) || !finite_migration(input.residential_land_value) ||
+            !finite_migration(input.employment_accessibility) || !finite_migration(input.commute_burden) ||
+            !finite_migration(input.civic_outcome) || !finite_migration(input.local_economic_condition) ||
+            input.housing_affordability < 0.0 || input.housing_affordability > 1.0 || input.housing_vacancy < 0.0 ||
+            input.housing_vacancy > 1.0 || input.residential_capacity < 0.0 || input.residential_land_value < 0.0 ||
+            input.residential_land_value > 1.0 || input.employment_accessibility < 0.0 || input.employment_accessibility > 1.0 ||
+            input.commute_burden < 0.0 || input.commute_burden > 1.0 || input.civic_outcome < 0.0 || input.civic_outcome > 1.0 ||
+            input.local_economic_condition < 0.0 || input.local_economic_condition > 1.0) {
+            error(error_out, SaveErrorCode::InvalidRecord, "migration residential input out of bounds"); return false;
+        }
+    }
+    for (const auto& flow : migration.last_flows) {
+        if (flow.origin_index >= chunk_count || flow.destination_index >= chunk_count || flow.origin_index == flow.destination_index || flow.population == 0U) {
+            error(error_out, SaveErrorCode::InvalidReference, "migration flow references an invalid chunk"); return false;
+        }
+    }
+    if (!finite_migration(migration.last_metrics.total_distance_proxy) || migration.last_metrics.total_distance_proxy < 0.0 ||
+        !finite_migration(migration.last_metrics.generation_ms) || migration.last_metrics.generation_ms < 0.0 ||
+        !finite_migration(migration.last_metrics.application_ms) || migration.last_metrics.application_ms < 0.0) {
+        error(error_out, SaveErrorCode::InvalidRecord, "migration metrics out of bounds"); return false;
+    }
     const auto& hc = housing.config;
     if (hc.update_period == 0U || !std::isfinite(hc.initial_capacity_per_household) || hc.initial_capacity_per_household < 0.0 ||
         hc.base_capacity_per_chunk == 0U || !std::isfinite(hc.maximum_capacity_per_household) || hc.maximum_capacity_per_household < 1.0 ||
