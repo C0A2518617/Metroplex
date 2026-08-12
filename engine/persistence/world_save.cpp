@@ -196,19 +196,29 @@ bool read_housing(Reader& r, land_use::ResidentialHousingPersistentState& s) {
 }
 
 void write_land_use_config(Writer& w, const land_use::GeneralizedLandUseConfig& c) {
-    w.boolean(c.enabled); w.u32(c.update_period); w.u64(c.base_non_residential_capacity_per_chunk); w.f64(c.max_developable_fraction); w.f64(c.development_rate); w.f64(c.conversion_rate); w.f64(c.pressure_smoothing); w.f64(c.pressure_threshold); w.f64(c.civic_reserve_share); w.f64(c.residential_weight); w.f64(c.commercial_weight); w.f64(c.industrial_weight); w.f64(c.civic_weight); w.f64(c.land_value_density_rate); w.u64(c.seed);
+    w.boolean(c.enabled); w.u32(c.update_period); w.u64(c.base_non_residential_capacity_per_chunk); w.f64(c.max_developable_fraction); w.f64(c.development_rate); w.f64(c.conversion_rate); w.f64(c.redevelopment_hysteresis); w.f64(c.redevelopment_transition_cost); w.f64(c.pressure_smoothing); w.f64(c.pressure_threshold); w.f64(c.civic_reserve_share); w.f64(c.residential_weight); w.f64(c.commercial_weight); w.f64(c.industrial_weight); w.f64(c.civic_weight); w.f64(c.land_value_density_rate); w.f64(c.commercial_space_per_job); w.f64(c.industrial_space_per_job); w.f64(c.property_demand_employment_factor); w.f64(c.property_rent_smoothing); w.f64(c.property_rent_demand_sensitivity); w.f64(c.property_rent_land_value_sensitivity); w.f64(c.property_rent_accessibility_sensitivity); w.f64(c.property_affordability_floor); w.f64(c.property_development_threshold); w.f64(c.property_development_rate); w.f64(c.maximum_property_capacity_per_update); w.u32(c.property_construction_duration_ticks); w.f64(c.commercial_density_multiplier); w.f64(c.industrial_density_multiplier); w.u64(c.seed);
 }
 bool read_land_use_config(Reader& r, land_use::GeneralizedLandUseConfig& c) {
-    return r.boolean(c.enabled) && r.u32(c.update_period) && r.u64(c.base_non_residential_capacity_per_chunk) && r.f64(c.max_developable_fraction) && r.f64(c.development_rate) && r.f64(c.conversion_rate) && r.f64(c.pressure_smoothing) && r.f64(c.pressure_threshold) && r.f64(c.civic_reserve_share) && r.f64(c.residential_weight) && r.f64(c.commercial_weight) && r.f64(c.industrial_weight) && r.f64(c.civic_weight) && r.f64(c.land_value_density_rate) && r.u64(c.seed);
+    return r.boolean(c.enabled) && r.u32(c.update_period) && r.u64(c.base_non_residential_capacity_per_chunk) && r.f64(c.max_developable_fraction) && r.f64(c.development_rate) && r.f64(c.conversion_rate) && r.f64(c.redevelopment_hysteresis) && r.f64(c.redevelopment_transition_cost) && r.f64(c.pressure_smoothing) && r.f64(c.pressure_threshold) && r.f64(c.civic_reserve_share) && r.f64(c.residential_weight) && r.f64(c.commercial_weight) && r.f64(c.industrial_weight) && r.f64(c.civic_weight) && r.f64(c.land_value_density_rate) && r.f64(c.commercial_space_per_job) && r.f64(c.industrial_space_per_job) && r.f64(c.property_demand_employment_factor) && r.f64(c.property_rent_smoothing) && r.f64(c.property_rent_demand_sensitivity) && r.f64(c.property_rent_land_value_sensitivity) && r.f64(c.property_rent_accessibility_sensitivity) && r.f64(c.property_affordability_floor) && r.f64(c.property_development_threshold) && r.f64(c.property_development_rate) && r.f64(c.maximum_property_capacity_per_update) && r.u32(c.property_construction_duration_ticks) && r.f64(c.commercial_density_multiplier) && r.f64(c.industrial_density_multiplier) && r.u64(c.seed);
+}
+void write_property(Writer& w, const land_use::PropertyMarketState& p) {
+    w.f64(p.floor_space); w.f64(p.occupied_space); w.f64(p.vacant_space); w.f64(p.desired_employment); w.f64(p.realized_employment); w.f64(p.property_demand); w.f64(p.unmet_property_demand); w.f64(p.rent_index); w.f64(p.occupancy_feasibility); w.f64(p.potential_development_pressure); w.f64(p.realized_development_pressure); w.f64(p.blocked_development_pressure); w.f64(p.under_construction); w.f64(p.permitted_density); w.u64(p.construction_started_units); w.u64(p.construction_completed_units);
+}
+bool read_property(Reader& r, land_use::PropertyMarketState& p) {
+    return r.f64(p.floor_space) && r.f64(p.occupied_space) && r.f64(p.vacant_space) && r.f64(p.desired_employment) && r.f64(p.realized_employment) && r.f64(p.property_demand) && r.f64(p.unmet_property_demand) && r.f64(p.rent_index) && r.f64(p.occupancy_feasibility) && r.f64(p.potential_development_pressure) && r.f64(p.realized_development_pressure) && r.f64(p.blocked_development_pressure) && r.f64(p.under_construction) && r.f64(p.permitted_density) && r.u64(p.construction_started_units) && r.u64(p.construction_completed_units);
 }
 void write_land_use(Writer& w, const land_use::GeneralizedLandUsePersistentState& s) {
     write_land_use_config(w, s.config); write_count(w, s.states);
-    for (const auto& c : s.states) { for (const auto v : c.desired.shares) w.f64(v); for (const auto v : c.existing.shares) w.f64(v); for (const auto v : c.capacity) w.f64(v); for (const auto v : c.occupied) w.f64(v); for (const auto v : c.development_pressure) w.f64(v); w.f64(c.developed_fraction); w.f64(c.max_developable_fraction); w.f64(c.suitability); w.f64(c.zoned_fraction); w.f64(c.no_development_fraction); for (const auto v : c.blocked_development_pressure) w.f64(v); w.f64(c.unused_zoned_fraction); w.f64(c.zoning_saturation); w.f64(c.land_value_density_feedback); w.u64(c.development_update_count); w.u64(c.conversion_update_count); }
+    for (const auto& c : s.states) { for (const auto v : c.desired.shares) w.f64(v); for (const auto v : c.existing.shares) w.f64(v); for (const auto v : c.capacity) w.f64(v); for (const auto v : c.occupied) w.f64(v); for (const auto v : c.development_pressure) w.f64(v); w.f64(c.developed_fraction); w.f64(c.max_developable_fraction); w.f64(c.suitability); w.f64(c.zoned_fraction); w.f64(c.no_development_fraction); for (const auto v : c.blocked_development_pressure) w.f64(v); w.f64(c.unused_zoned_fraction); w.f64(c.zoning_saturation); w.f64(c.land_value_density_feedback); w.u64(c.development_update_count); w.u64(c.conversion_update_count); write_property(w, c.commercial); write_property(w, c.industrial); }
     write_count(w, s.suitability_inputs); for (const auto& v : s.suitability_inputs) { w.f64(v.terrain_suitability); w.f64(v.road_access); w.f64(v.structural_exclusion); }
+    write_count(w, s.construction_batches); for (const auto& batch : s.construction_batches) { w.u32(batch.chunk_index); w.u8(static_cast<std::uint8_t>(batch.component)); w.f64(batch.capacity); w.u64(batch.completion_tick); }
+    w.u64(s.last_update_tick); w.boolean(s.has_update_tick);
 }
 bool read_land_use(Reader& r, land_use::GeneralizedLandUsePersistentState& s) {
-    if (!read_land_use_config(r, s.config) || !read_vector(r, s.states, 10'000'000ULL, [&r](Reader&, land_use::GeneralizedLandUseChunkState& c) { auto read_array = [&r](auto& values) { for (auto& v : values) if (!r.f64(v)) return false; return true; }; return read_array(c.desired.shares) && read_array(c.existing.shares) && read_array(c.capacity) && read_array(c.occupied) && read_array(c.development_pressure) && r.f64(c.developed_fraction) && r.f64(c.max_developable_fraction) && r.f64(c.suitability) && r.f64(c.zoned_fraction) && r.f64(c.no_development_fraction) && read_array(c.blocked_development_pressure) && r.f64(c.unused_zoned_fraction) && r.f64(c.zoning_saturation) && r.f64(c.land_value_density_feedback) && r.u64(c.development_update_count) && r.u64(c.conversion_update_count); })) return false;
-    return read_vector(r, s.suitability_inputs, 10'000'000ULL, [&r](Reader&, land_use::LandUseSuitabilityInput& v) { return r.f64(v.terrain_suitability) && r.f64(v.road_access) && r.f64(v.structural_exclusion); });
+    if (!read_land_use_config(r, s.config) || !read_vector(r, s.states, 10'000'000ULL, [&r](Reader&, land_use::GeneralizedLandUseChunkState& c) { auto read_array = [&r](auto& values) { for (auto& v : values) if (!r.f64(v)) return false; return true; }; return read_array(c.desired.shares) && read_array(c.existing.shares) && read_array(c.capacity) && read_array(c.occupied) && read_array(c.development_pressure) && r.f64(c.developed_fraction) && r.f64(c.max_developable_fraction) && r.f64(c.suitability) && r.f64(c.zoned_fraction) && r.f64(c.no_development_fraction) && read_array(c.blocked_development_pressure) && r.f64(c.unused_zoned_fraction) && r.f64(c.zoning_saturation) && r.f64(c.land_value_density_feedback) && r.u64(c.development_update_count) && r.u64(c.conversion_update_count) && read_property(r, c.commercial) && read_property(r, c.industrial); })) return false;
+    if (!read_vector(r, s.suitability_inputs, 10'000'000ULL, [&r](Reader&, land_use::LandUseSuitabilityInput& v) { return r.f64(v.terrain_suitability) && r.f64(v.road_access) && r.f64(v.structural_exclusion); })) return false;
+    if (!read_vector(r, s.construction_batches, 10'000'000ULL, [&r](Reader&, land_use::PropertyConstructionBatch& batch) { std::uint8_t component{}; return r.u32(batch.chunk_index) && r.u8(component) && component < static_cast<std::uint8_t>(land_use::LandUseComponentCount) && (batch.component = static_cast<land_use::LandUseComponent>(component), true) && r.f64(batch.capacity) && r.u64(batch.completion_tick); })) return false;
+    return r.u64(s.last_update_tick) && r.boolean(s.has_update_tick);
 }
 
 void write_land_value_config(Writer& w, const land_use::LandValueConfig& c) {
@@ -236,7 +246,7 @@ void write_land_value(Writer& w, const land_use::LandValuePersistentState& s) {
     write_land_value_config(w, s.config); w.u64(s.last_update_tick); write_count(w, s.external_inputs);
     for (const auto& input : s.external_inputs) {
         w.f64(input.passenger_accessibility); w.f64(input.customer_accessibility); w.f64(input.freight_accessibility);
-        w.f64(input.road_access); w.f64(input.terrain_suitability); w.f64(input.congestion);
+        w.f64(input.road_access); w.f64(input.terrain_suitability); w.f64(input.congestion); w.f64(input.commercial_rent); w.f64(input.industrial_rent); w.f64(input.commercial_pressure); w.f64(input.industrial_pressure);
     }
     write_count(w, s.states);
     for (const auto& state : s.states) {
@@ -254,7 +264,7 @@ bool read_land_value(Reader& r, land_use::LandValuePersistentState& s) {
     if (!read_land_value_config(r, s.config) || !r.u64(s.last_update_tick) ||
         !read_vector(r, s.external_inputs, 10'000'000ULL, [&r](Reader&, land_use::LandValueExternalInput& input) {
             return r.f64(input.passenger_accessibility) && r.f64(input.customer_accessibility) && r.f64(input.freight_accessibility) &&
-                r.f64(input.road_access) && r.f64(input.terrain_suitability) && r.f64(input.congestion);
+                r.f64(input.road_access) && r.f64(input.terrain_suitability) && r.f64(input.congestion) && r.f64(input.commercial_rent) && r.f64(input.industrial_rent) && r.f64(input.commercial_pressure) && r.f64(input.industrial_pressure);
         }) || !read_vector(r, s.states, 10'000'000ULL, [&r](Reader&, land_use::LandValueChunkState& state) {
             for (auto& value : state.instantaneous_signal) if (!r.f64(value)) return false;
             for (auto& value : state.value) if (!r.f64(value)) return false;
@@ -663,6 +673,17 @@ bool decode_sections(const std::vector<std::uint8_t>& bytes, WorldSaveState& sta
         const auto& input = housing.market_inputs[i];
         if (!finite01(input.residential_land_value) || !finite01(input.accessibility) || !finite01(input.civic_outcome)) {
             error(error_out, SaveErrorCode::InvalidRecord, "housing market input out of bounds"); return false;
+        }
+    }
+    const auto& land_use_state = state.land_use;
+    if (land_use_state.states.size() != chunk_count || land_use_state.suitability_inputs.size() != chunk_count || land_use_state.config.update_period == 0U ||
+        land_use_state.config.property_construction_duration_ticks == 0U) {
+        error(error_out, SaveErrorCode::InvalidRecord, "land-use chunk count or configuration mismatch"); return false;
+    }
+    for (const auto& batch : land_use_state.construction_batches) {
+        if (batch.chunk_index >= chunk_count || (batch.component != land_use::LandUseComponent::Commercial && batch.component != land_use::LandUseComponent::Industrial) ||
+            !std::isfinite(batch.capacity) || batch.capacity <= 0.0) {
+            error(error_out, SaveErrorCode::InvalidRecord, "land-use construction batch is invalid"); return false;
         }
     }
     for (const auto& facility : state.civic.facilities) {

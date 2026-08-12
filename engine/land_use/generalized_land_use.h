@@ -14,6 +14,7 @@
 namespace metroplex::land_use {
 
 class ZoningSystem;
+struct ZoningChunkPolicy;
 class LandValueSystem;
 
 enum class LandUseComponent : std::uint8_t {
@@ -50,6 +51,8 @@ struct GeneralizedLandUseConfig {
     double max_developable_fraction = 0.90;
     double development_rate = 0.08;
     double conversion_rate = 0.025;
+    double redevelopment_hysteresis = 0.04;
+    double redevelopment_transition_cost = 0.35;
     double pressure_smoothing = 0.20;
     double pressure_threshold = 0.15;
     double civic_reserve_share = 0.05;
@@ -58,7 +61,47 @@ struct GeneralizedLandUseConfig {
     double industrial_weight = 1.0;
     double civic_weight = 0.35;
     double land_value_density_rate = 0.05;
+    double commercial_space_per_job = 1.0;
+    double industrial_space_per_job = 1.25;
+    double property_demand_employment_factor = 0.20;
+    double property_rent_smoothing = 0.10;
+    double property_rent_demand_sensitivity = 0.60;
+    double property_rent_land_value_sensitivity = 0.25;
+    double property_rent_accessibility_sensitivity = 0.15;
+    double property_affordability_floor = 0.20;
+    double property_development_threshold = 0.25;
+    double property_development_rate = 0.08;
+    double maximum_property_capacity_per_update = 128.0;
+    std::uint32_t property_construction_duration_ticks = 8;
+    double commercial_density_multiplier = 1.0;
+    double industrial_density_multiplier = 1.0;
     std::uint64_t seed = 0x4D4554524F504C58ULL;
+};
+
+struct PropertyMarketState {
+    double floor_space = 0.0;
+    double occupied_space = 0.0;
+    double vacant_space = 0.0;
+    double desired_employment = 0.0;
+    double realized_employment = 0.0;
+    double property_demand = 0.0;
+    double unmet_property_demand = 0.0;
+    double rent_index = 1.0;
+    double occupancy_feasibility = 1.0;
+    double potential_development_pressure = 0.0;
+    double realized_development_pressure = 0.0;
+    double blocked_development_pressure = 0.0;
+    double under_construction = 0.0;
+    double permitted_density = 1.0;
+    std::uint64_t construction_started_units = 0;
+    std::uint64_t construction_completed_units = 0;
+};
+
+struct PropertyConstructionBatch {
+    std::uint32_t chunk_index = 0;
+    LandUseComponent component = LandUseComponent::Commercial;
+    double capacity = 0.0;
+    std::uint64_t completion_tick = 0;
 };
 
 struct GeneralizedLandUseChunkState {
@@ -78,6 +121,8 @@ struct GeneralizedLandUseChunkState {
     double land_value_density_feedback = 1.0;
     std::uint64_t development_update_count = 0;
     std::uint64_t conversion_update_count = 0;
+    PropertyMarketState commercial{};
+    PropertyMarketState industrial{};
 };
 
 struct GeneralizedLandUseTickMetrics {
@@ -96,6 +141,9 @@ struct GeneralizedLandUsePersistentState {
     GeneralizedLandUseConfig config{};
     std::vector<GeneralizedLandUseChunkState> states;
     std::vector<LandUseSuitabilityInput> suitability_inputs;
+    std::vector<PropertyConstructionBatch> construction_batches;
+    std::uint64_t last_update_tick = 0;
+    bool has_update_tick = false;
 };
 
 class GeneralizedLandUseSystem {
@@ -120,6 +168,7 @@ public:
     void set_land_value_system(const LandValueSystem* land_value) noexcept;
     [[nodiscard]] const LandValueSystem* land_value_system() const noexcept { return land_value_; }
     [[nodiscard]] const ZoningSystem* zoning_system() const noexcept { return zoning_; }
+    [[nodiscard]] std::span<const PropertyConstructionBatch> construction_batches() const noexcept { return construction_batches_; }
     [[nodiscard]] GeneralizedLandUsePersistentState capture_persistent_state() const;
     bool restore_persistent_state(const GeneralizedLandUsePersistentState& state, std::string* error = nullptr);
 
@@ -132,6 +181,9 @@ private:
     [[nodiscard]] double density_multiplier(DensityClass density) const noexcept;
     [[nodiscard]] double pressure_signal(std::size_t chunk_index, LandUseComponent component) const noexcept;
     void refresh_capacity(std::size_t chunk_index) noexcept;
+    void update_property_market(std::size_t chunk_index, std::uint64_t tick, const ZoningChunkPolicy& policy) noexcept;
+    void start_property_construction(std::size_t chunk_index, LandUseComponent component, std::uint64_t tick) noexcept;
+    void complete_property_construction(std::uint64_t tick, GeneralizedLandUseTickMetrics& metrics) noexcept;
 
     const world::ChunkWorld& world_;
     const ResidentialHousingSystem& housing_;
@@ -140,6 +192,9 @@ private:
     std::vector<GeneralizedLandUseChunkState> states_;
     std::vector<LandUseSuitabilityInput> suitability_inputs_;
     std::vector<std::uint8_t> dirty_chunks_;
+    std::vector<PropertyConstructionBatch> construction_batches_;
+    std::uint64_t last_update_tick_ = 0;
+    bool has_update_tick_ = false;
     const ZoningSystem* zoning_ = nullptr;
     const LandValueSystem* land_value_ = nullptr;
 };

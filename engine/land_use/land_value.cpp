@@ -139,6 +139,10 @@ void LandValueSystem::set_external_inputs(std::span<const LandValueExternalInput
         input.road_access = clamp01(input.road_access, 0.5);
         input.terrain_suitability = clamp01(input.terrain_suitability, 1.0);
         input.congestion = clamp01(input.congestion);
+        input.commercial_rent = finite_clamp(input.commercial_rent, 0.25, 4.0, 1.0);
+        input.industrial_rent = finite_clamp(input.industrial_rent, 0.25, 4.0, 1.0);
+        input.commercial_pressure = clamp01(input.commercial_pressure);
+        input.industrial_pressure = clamp01(input.industrial_pressure);
     }
 }
 
@@ -160,6 +164,7 @@ LandValueTickMetrics LandValueSystem::update(std::uint64_t tick) {
         const auto& aggregate = world_.chunks()[index].aggregate();
         const auto& economy_state = economy_.chunks()[index];
         const auto& housing_state = housing_.chunks()[index];
+        const auto& input = external_inputs_[index];
         const auto employment_signal = clamp01(ratio(static_cast<double>(aggregate.employed), static_cast<double>(std::max<std::uint64_t>(1ULL, aggregate.working_age_population))), 0.0);
         const auto income_per_household = ratio(economy_state.household_income, static_cast<double>(std::max<std::uint64_t>(1ULL, aggregate.households)), regional_income_per_household);
         const auto income_signal = regional_income_per_household > 0.0 ?
@@ -170,12 +175,16 @@ LandValueTickMetrics LandValueSystem::update(std::uint64_t tick) {
         const auto housing_pressure = clamp01(0.55 * demand_ratio + 0.45 * (1.0 - vacancy), 0.0);
         const auto& services = economy_state.sectors[static_cast<std::size_t>(economy::Sector::Services)];
         const auto& manufacturing = economy_state.sectors[static_cast<std::size_t>(economy::Sector::Manufacturing)];
-        const auto commercial_pressure = clamp01(
+        const auto commercial_pressure = clamp01(std::max(input.commercial_pressure,
+            clamp01(
             0.55 * ratio(services.unmet_demand, services.demand + 1.0) +
-            0.45 * ratio(services.demand, services.demand + services.employment + services.inventory + 1.0), 0.0);
-        const auto industrial_pressure = clamp01(
+            0.45 * ratio(services.demand, services.demand + services.employment + services.inventory + 1.0), 0.0)) *
+            (0.85 + 0.15 * input.commercial_rent), 0.0);
+        const auto industrial_pressure = clamp01(std::max(input.industrial_pressure,
+            clamp01(
             0.55 * ratio(manufacturing.unmet_demand, manufacturing.demand + 1.0) +
-            0.45 * ratio(manufacturing.demand, manufacturing.demand + manufacturing.production + manufacturing.inventory + 1.0), 0.0);
+            0.45 * ratio(manufacturing.demand, manufacturing.demand + manufacturing.production + manufacturing.inventory + 1.0), 0.0)) *
+            (0.85 + 0.15 * input.industrial_rent), 0.0);
 
         auto& state = states_[index];
         for (std::size_t use = 0; use < 3U; ++use) {
@@ -275,6 +284,10 @@ std::uint64_t LandValueSystem::state_hash() const noexcept {
         hash = mix(hash, bits(input.road_access));
         hash = mix(hash, bits(input.terrain_suitability));
         hash = mix(hash, bits(input.congestion));
+        hash = mix(hash, bits(input.commercial_rent));
+        hash = mix(hash, bits(input.industrial_rent));
+        hash = mix(hash, bits(input.commercial_pressure));
+        hash = mix(hash, bits(input.industrial_pressure));
     }
     for (const auto& state : states_) {
         for (const auto value : state.instantaneous_signal) hash = mix(hash, bits(value));
@@ -297,7 +310,11 @@ bool LandValueSystem::validate_invariants() const noexcept {
             input.freight_accessibility < 0.0 || input.freight_accessibility > 1.0 ||
             input.road_access < 0.0 || input.road_access > 1.0 ||
             input.terrain_suitability < 0.0 || input.terrain_suitability > 1.0 ||
-            input.congestion < 0.0 || input.congestion > 1.0) return false;
+            input.congestion < 0.0 || input.congestion > 1.0 ||
+            !std::isfinite(input.commercial_rent) || input.commercial_rent < 0.25 || input.commercial_rent > 4.0 ||
+            !std::isfinite(input.industrial_rent) || input.industrial_rent < 0.25 || input.industrial_rent > 4.0 ||
+            !std::isfinite(input.commercial_pressure) || input.commercial_pressure < 0.0 || input.commercial_pressure > 1.0 ||
+            !std::isfinite(input.industrial_pressure) || input.industrial_pressure < 0.0 || input.industrial_pressure > 1.0) return false;
     }
     for (const auto& state : states_) {
         for (const auto value : state.instantaneous_signal) if (!std::isfinite(value) || value < 0.0 || value > 1.0) return false;

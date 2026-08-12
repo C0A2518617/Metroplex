@@ -30,6 +30,10 @@ struct LandValueExternalInput {
     double road_access = 0.50;
     double terrain_suitability = 1.0;
     double congestion = 0.0;
+    double commercial_rent = 1.0;
+    double industrial_rent = 1.0;
+    double commercial_pressure = 0.0;
+    double industrial_pressure = 0.0;
 };
 
 struct LandValueContribution {

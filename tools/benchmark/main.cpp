@@ -3283,6 +3283,15 @@ void run_save_load_tick(SaveLoadRuntime& r) {
             (outcome.health + outcome.human_capital) * 0.5};
     }
     r.housing.set_market_inputs(housing_inputs);
+    auto land_value_inputs = std::vector<land_use::LandValueExternalInput>(r.land_value.external_inputs().begin(), r.land_value.external_inputs().end());
+    for (std::size_t i = 0; i < land_value_inputs.size(); ++i) {
+        const auto& property = r.land_use.chunks()[i];
+        land_value_inputs[i].commercial_rent = property.commercial.rent_index;
+        land_value_inputs[i].industrial_rent = property.industrial.rent_index;
+        land_value_inputs[i].commercial_pressure = property.commercial.potential_development_pressure;
+        land_value_inputs[i].industrial_pressure = property.industrial.potential_development_pressure;
+    }
+    r.land_value.set_external_inputs(land_value_inputs);
     (void)r.housing.update(r.tick, r.economy, r.migration.states(), r.migration.last_destination_desired(), r.migration.last_destination_housing_blocked(), r.zoning.residential_development_permissions());
     (void)r.migration.tick(r.tick, r.world, r.economy, r.housing.receiving_capacity_people()); r.housing.sync_after_migration();
     (void)r.power_loop.update(r.tick, r.tick == 0); (void)r.water_loop.update(r.tick, r.tick == 0);
@@ -3727,6 +3736,10 @@ std::vector<metroplex::land_use::LandValueExternalInput> make_land_value_inputs(
             std::clamp(0.18 + 0.76 * corridor - 0.20 * distressed, 0.0, 1.0),
             std::clamp(0.92 - 0.42 * distressed, 0.0, 1.0),
             std::clamp(0.08 + 0.58 * center + 0.16 * industrial + 0.28 * distressed, 0.0, 1.0),
+            1.0,
+            1.0,
+            0.0,
+            0.0,
         };
     }
     return inputs;

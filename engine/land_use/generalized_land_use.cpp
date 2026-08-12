@@ -11,7 +11,7 @@
 namespace metroplex::land_use {
 namespace {
 
-double clamp01(double value) noexcept { return std::clamp(value, 0.0, 1.0); }
+double clamp01(double value, double fallback = 0.0) noexcept { return std::isfinite(value) ? std::clamp(value, 0.0, 1.0) : fallback; }
 
 std::uint64_t splitmix64(std::uint64_t value) noexcept {
     value += 0x9E3779B97F4A7C15ULL;
@@ -53,8 +53,24 @@ GeneralizedLandUseSystem::GeneralizedLandUseSystem(
     config_.max_developable_fraction = clamp01(config_.max_developable_fraction);
     config_.development_rate = clamp01(config_.development_rate);
     config_.conversion_rate = clamp01(config_.conversion_rate);
+    config_.redevelopment_hysteresis = clamp01(config_.redevelopment_hysteresis);
+    config_.redevelopment_transition_cost = clamp01(config_.redevelopment_transition_cost, 0.35);
     config_.pressure_smoothing = clamp01(config_.pressure_smoothing);
     config_.land_value_density_rate = clamp01(config_.land_value_density_rate);
+    config_.commercial_space_per_job = std::max(0.10, std::isfinite(config_.commercial_space_per_job) ? config_.commercial_space_per_job : 1.0);
+    config_.industrial_space_per_job = std::max(0.10, std::isfinite(config_.industrial_space_per_job) ? config_.industrial_space_per_job : 1.25);
+    config_.property_demand_employment_factor = clamp01(config_.property_demand_employment_factor, 0.20);
+    config_.property_rent_smoothing = clamp01(config_.property_rent_smoothing, 0.10);
+    config_.property_rent_demand_sensitivity = clamp01(config_.property_rent_demand_sensitivity, 0.60);
+    config_.property_rent_land_value_sensitivity = clamp01(config_.property_rent_land_value_sensitivity, 0.25);
+    config_.property_rent_accessibility_sensitivity = clamp01(config_.property_rent_accessibility_sensitivity, 0.15);
+    config_.property_affordability_floor = clamp01(config_.property_affordability_floor, 0.20);
+    config_.property_development_threshold = clamp01(config_.property_development_threshold, 0.25);
+    config_.property_development_rate = clamp01(config_.property_development_rate, 0.08);
+    config_.maximum_property_capacity_per_update = std::max(1.0, std::isfinite(config_.maximum_property_capacity_per_update) ? config_.maximum_property_capacity_per_update : 128.0);
+    config_.property_construction_duration_ticks = std::max<std::uint32_t>(1U, config_.property_construction_duration_ticks);
+    config_.commercial_density_multiplier = std::max(0.1, std::isfinite(config_.commercial_density_multiplier) ? config_.commercial_density_multiplier : 1.0);
+    config_.industrial_density_multiplier = std::max(0.1, std::isfinite(config_.industrial_density_multiplier) ? config_.industrial_density_multiplier : 1.0);
     for (std::size_t index = 0; index < states_.size(); ++index) {
         auto& state = states_[index];
         const auto noise = static_cast<double>(splitmix64(config_.seed ^ static_cast<std::uint64_t>(index)) & 0xFFFFU) / 65535.0;
@@ -65,6 +81,10 @@ GeneralizedLandUseSystem::GeneralizedLandUseSystem(
         state.max_developable_fraction = config_.max_developable_fraction;
         state.suitability = 1.0;
         refresh_capacity(index);
+        state.commercial.floor_space = state.capacity[static_cast<std::size_t>(LandUseComponent::Commercial)];
+        state.industrial.floor_space = state.capacity[static_cast<std::size_t>(LandUseComponent::Industrial)];
+        state.commercial.vacant_space = state.commercial.floor_space;
+        state.industrial.vacant_space = state.industrial.floor_space;
     }
 }
 
@@ -80,18 +100,14 @@ double GeneralizedLandUseSystem::density_multiplier(DensityClass density) const 
 double GeneralizedLandUseSystem::pressure_signal(std::size_t chunk_index, LandUseComponent component) const noexcept {
     if (chunk_index >= states_.size() || chunk_index >= economy_.chunks().size()) return 0.0;
     const auto& state = states_[chunk_index];
-    const auto& economy_state = economy_.chunks()[chunk_index];
     switch (component) {
     case LandUseComponent::Residential:
         return clamp01(housing_.chunks()[chunk_index].development_pressure);
     case LandUseComponent::Commercial: {
-        const auto& services = economy_state.sectors[static_cast<std::size_t>(economy::Sector::Services)];
-        return clamp01((services.unmet_demand + 0.25 * services.demand) / (1.0 + services.demand + services.employment));
+        return clamp01(state.commercial.potential_development_pressure);
     }
     case LandUseComponent::Industrial: {
-        const auto& manufacturing = economy_state.sectors[static_cast<std::size_t>(economy::Sector::Manufacturing)];
-        return clamp01((manufacturing.unmet_demand + 0.20 * manufacturing.production) /
-            (1.0 + manufacturing.demand + manufacturing.production + manufacturing.inventory));
+        return clamp01(state.industrial.potential_development_pressure);
     }
     case LandUseComponent::Civic:
         return clamp01(config_.civic_reserve_share + 0.10 * state.suitability);
@@ -105,19 +121,19 @@ void GeneralizedLandUseSystem::refresh_capacity(std::size_t chunk_index) noexcep
     state.capacity[static_cast<std::size_t>(LandUseComponent::Residential)] =
         static_cast<double>(housing_state.residential_capacity);
     const auto scale = density_multiplier(housing_state.density_class) * state.suitability * state.land_value_density_feedback;
-    state.capacity[static_cast<std::size_t>(LandUseComponent::Commercial)] =
-        static_cast<double>(config_.base_non_residential_capacity_per_chunk) * state.existing[LandUseComponent::Commercial] * scale;
-    state.capacity[static_cast<std::size_t>(LandUseComponent::Industrial)] =
-        static_cast<double>(config_.base_non_residential_capacity_per_chunk) * 0.85 * state.existing[LandUseComponent::Industrial] * scale;
+    const auto commercial_capacity = static_cast<double>(config_.base_non_residential_capacity_per_chunk) * state.existing[LandUseComponent::Commercial] * scale * config_.commercial_density_multiplier;
+    const auto industrial_capacity = static_cast<double>(config_.base_non_residential_capacity_per_chunk) * 0.85 * state.existing[LandUseComponent::Industrial] * scale * config_.industrial_density_multiplier;
+    if (state.commercial.floor_space <= 0.0) state.commercial.floor_space = commercial_capacity;
+    if (state.industrial.floor_space <= 0.0) state.industrial.floor_space = industrial_capacity;
+    state.capacity[static_cast<std::size_t>(LandUseComponent::Commercial)] = std::max(0.0, state.commercial.floor_space);
+    state.capacity[static_cast<std::size_t>(LandUseComponent::Industrial)] = std::max(0.0, state.industrial.floor_space);
     state.capacity[static_cast<std::size_t>(LandUseComponent::Civic)] =
         static_cast<double>(config_.base_non_residential_capacity_per_chunk) * 0.25 * state.existing[LandUseComponent::Civic] * scale;
     state.occupied[static_cast<std::size_t>(LandUseComponent::Residential)] = static_cast<double>(housing_state.occupied_units);
-    state.occupied[static_cast<std::size_t>(LandUseComponent::Commercial)] = std::min(
-        state.capacity[static_cast<std::size_t>(LandUseComponent::Commercial)],
-        economy_.chunks()[chunk_index].sectors[static_cast<std::size_t>(economy::Sector::Services)].employment);
-    state.occupied[static_cast<std::size_t>(LandUseComponent::Industrial)] = std::min(
-        state.capacity[static_cast<std::size_t>(LandUseComponent::Industrial)],
-        economy_.chunks()[chunk_index].sectors[static_cast<std::size_t>(economy::Sector::Manufacturing)].employment);
+    state.occupied[static_cast<std::size_t>(LandUseComponent::Commercial)] = std::clamp(state.commercial.occupied_space, 0.0, state.capacity[static_cast<std::size_t>(LandUseComponent::Commercial)]);
+    state.occupied[static_cast<std::size_t>(LandUseComponent::Industrial)] = std::clamp(state.industrial.occupied_space, 0.0, state.capacity[static_cast<std::size_t>(LandUseComponent::Industrial)]);
+    state.commercial.vacant_space = std::max(0.0, state.commercial.floor_space - state.commercial.occupied_space);
+    state.industrial.vacant_space = std::max(0.0, state.industrial.floor_space - state.industrial.occupied_space);
     state.occupied[static_cast<std::size_t>(LandUseComponent::Civic)] = 0.0;
     state.developed_fraction = std::min(state.max_developable_fraction, state.existing.total());
 }
@@ -145,8 +161,112 @@ bool GeneralizedLandUseSystem::set_composition(std::size_t chunk_index, LandUseC
     return true;
 }
 
+void GeneralizedLandUseSystem::complete_property_construction(
+    std::uint64_t tick, GeneralizedLandUseTickMetrics&) noexcept {
+    for (auto batch = construction_batches_.begin(); batch != construction_batches_.end();) {
+        if (batch->completion_tick > tick || batch->chunk_index >= states_.size() ||
+            (batch->component != LandUseComponent::Commercial && batch->component != LandUseComponent::Industrial)) {
+            ++batch;
+            continue;
+        }
+        auto& state = states_[batch->chunk_index];
+        auto& property = batch->component == LandUseComponent::Commercial ? state.commercial : state.industrial;
+        property.floor_space = std::max(0.0, property.floor_space + batch->capacity);
+        property.under_construction = std::max(0.0, property.under_construction - batch->capacity);
+        property.construction_completed_units += static_cast<std::uint64_t>(std::ceil(batch->capacity));
+        refresh_capacity(batch->chunk_index);
+        batch = construction_batches_.erase(batch);
+    }
+}
+
+void GeneralizedLandUseSystem::update_property_market(
+    std::size_t chunk_index, std::uint64_t, const ZoningChunkPolicy& policy) noexcept {
+    auto& state = states_[chunk_index];
+    const auto& economy_state = economy_.chunks()[chunk_index];
+    const auto update = [&](LandUseComponent component, PropertyMarketState& property, economy::Sector sector_kind,
+        double space_per_job, double accessibility, double density_multiplier) {
+        const auto& sector = economy_state.sectors[static_cast<std::size_t>(sector_kind)];
+        const auto allowed = clamp01(policy.allowed_fraction[static_cast<std::size_t>(component)]);
+        const auto land_value = land_value_ == nullptr ? 0.5 : land_value_->value(chunk_index,
+            component == LandUseComponent::Commercial ? LandValueUse::Commercial : LandValueUse::Industrial);
+        const auto desired_jobs = std::max(0.0, sector.employment +
+            std::max(0.0, sector.unmet_demand) * config_.property_demand_employment_factor +
+            std::max(0.0, sector.demand - sector.employment) * 0.10);
+        property.desired_employment = desired_jobs;
+        property.property_demand = desired_jobs * space_per_job;
+        property.vacant_space = std::max(0.0, property.floor_space - property.occupied_space);
+        const auto vacancy = property.floor_space > 1.0e-9 ? clamp01(property.vacant_space / property.floor_space) : 0.0;
+        const auto shortage = clamp01((property.property_demand - property.floor_space) /
+            std::max(1.0, property.property_demand));
+        const auto productivity = clamp01(0.50 + 0.50 * sector.effective_productivity, 0.75);
+        const auto rent_target = std::clamp(0.55 + config_.property_rent_demand_sensitivity * shortage +
+            config_.property_rent_land_value_sensitivity * land_value +
+            config_.property_rent_accessibility_sensitivity * clamp01(accessibility, 0.5) +
+            0.10 * productivity - 0.25 * vacancy, 0.25, 4.0);
+        property.rent_index += (rent_target - property.rent_index) * config_.property_rent_smoothing;
+        const auto affordability = clamp01((config_.property_affordability_floor + productivity * 0.80) /
+            std::max(0.25, property.rent_index), config_.property_affordability_floor);
+        property.occupancy_feasibility = property.property_demand > 1.0e-9 ?
+            clamp01(property.floor_space / property.property_demand) * affordability : 1.0;
+        property.realized_employment = std::min(property.desired_employment,
+            property.floor_space / space_per_job * affordability);
+        property.occupied_space = std::clamp(property.realized_employment * space_per_job, 0.0, property.floor_space);
+        property.vacant_space = std::max(0.0, property.floor_space - property.occupied_space);
+        property.unmet_property_demand = std::max(0.0, property.property_demand - property.floor_space);
+        const auto economic_signal = clamp01(0.55 * productivity + 0.45 * clamp01(
+            sector.demand / std::max(1.0, sector.demand + sector.inventory + 1.0), 0.5), 0.5);
+        const auto raw_pressure = clamp01(0.35 * shortage + 0.20 * (1.0 - vacancy) +
+            0.15 * clamp01(land_value, 0.5) + 0.15 * clamp01(accessibility, 0.5) + 0.15 * economic_signal);
+        property.potential_development_pressure += (raw_pressure - property.potential_development_pressure) * config_.pressure_smoothing;
+        property.permitted_density = allowed * density_multiplier;
+        property.realized_development_pressure = property.potential_development_pressure * allowed;
+        property.blocked_development_pressure = property.potential_development_pressure * (1.0 - allowed);
+    };
+    double commercial_accessibility = 0.5;
+    double industrial_accessibility = 0.5;
+    if (land_value_ != nullptr && chunk_index < land_value_->external_inputs().size()) {
+        const auto& input = land_value_->external_inputs()[chunk_index];
+        commercial_accessibility = input.customer_accessibility;
+        industrial_accessibility = input.freight_accessibility;
+    }
+    update(LandUseComponent::Commercial, state.commercial, economy::Sector::Services,
+        config_.commercial_space_per_job, commercial_accessibility, config_.commercial_density_multiplier);
+    update(LandUseComponent::Industrial, state.industrial, economy::Sector::Manufacturing,
+        config_.industrial_space_per_job, industrial_accessibility, config_.industrial_density_multiplier);
+    state.occupied[static_cast<std::size_t>(LandUseComponent::Commercial)] = state.commercial.occupied_space;
+    state.occupied[static_cast<std::size_t>(LandUseComponent::Industrial)] = state.industrial.occupied_space;
+}
+
+void GeneralizedLandUseSystem::start_property_construction(
+    std::size_t chunk_index, LandUseComponent component, std::uint64_t tick) noexcept {
+    if (component != LandUseComponent::Commercial && component != LandUseComponent::Industrial) return;
+    auto& state = states_[chunk_index];
+    auto& property = component == LandUseComponent::Commercial ? state.commercial : state.industrial;
+    if (property.realized_development_pressure <= config_.property_development_threshold ||
+        property.permitted_density <= 0.0) return;
+    const auto scale = density_multiplier(housing_.chunks()[chunk_index].density_class) * state.suitability * state.land_value_density_feedback;
+    const auto base = static_cast<double>(config_.base_non_residential_capacity_per_chunk) *
+        (component == LandUseComponent::Industrial ? 0.85 : 1.0);
+    const auto target_capacity = base * state.desired[component] * scale * property.permitted_density;
+    const auto headroom = std::max(0.0, target_capacity - property.floor_space - property.under_construction);
+    if (headroom <= 1.0e-9) {
+        property.blocked_development_pressure = std::max(property.blocked_development_pressure,
+            property.potential_development_pressure * 0.50);
+        return;
+    }
+    const auto capacity = std::min(headroom, std::min(config_.maximum_property_capacity_per_update,
+        headroom * config_.property_development_rate * property.realized_development_pressure));
+    if (!std::isfinite(capacity) || capacity <= 1.0e-9) return;
+    const auto completion_tick = tick > std::numeric_limits<std::uint64_t>::max() - config_.property_construction_duration_ticks ?
+        std::numeric_limits<std::uint64_t>::max() : tick + config_.property_construction_duration_ticks;
+    construction_batches_.push_back({static_cast<std::uint32_t>(chunk_index), component, capacity, completion_tick});
+    property.under_construction += capacity;
+    property.construction_started_units += static_cast<std::uint64_t>(std::ceil(capacity));
+}
+
 GeneralizedLandUseTickMetrics GeneralizedLandUseSystem::update(std::uint64_t tick) {
     GeneralizedLandUseTickMetrics metrics{};
+    complete_property_construction(tick, metrics);
     if (!config_.enabled || config_.update_period == 0U || tick % config_.update_period != 0U) return metrics;
     const auto start = std::chrono::steady_clock::now();
     metrics.updated = true;
@@ -176,6 +296,7 @@ GeneralizedLandUseTickMetrics GeneralizedLandUseSystem::update(std::uint64_t tic
         state.unused_zoned_fraction = std::max(0.0, policy.designated_fraction - zoned_occupied_fraction);
         state.zoning_saturation = policy.designated_fraction > 1.0e-9 ?
             clamp01(zoned_occupied_fraction / policy.designated_fraction) : 0.0;
+        update_property_market(index, tick, policy);
         LandUseShares target{};
         const std::array<double, LandUseComponentCount> weights{
             config_.residential_weight, config_.commercial_weight, config_.industrial_weight, config_.civic_weight};
@@ -210,12 +331,16 @@ GeneralizedLandUseTickMetrics GeneralizedLandUseSystem::update(std::uint64_t tic
         if (total > 0.0) for (auto& share : target) share = share / total * state.max_developable_fraction;
         state.desired.shares = target;
         state.desired.normalize(state.max_developable_fraction);
-        const auto conversion_step = config_.conversion_rate;
+        const auto conversion_step = config_.conversion_rate * (1.0 - config_.redevelopment_transition_cost * 0.25);
         for (std::size_t component = 0; component < LandUseComponentCount; ++component) {
             const auto delta = state.desired.shares[component] - state.existing.shares[component];
-            state.existing.shares[component] += std::clamp(delta, -conversion_step, conversion_step);
+            if (std::abs(delta) > config_.redevelopment_hysteresis) {
+                state.existing.shares[component] += std::clamp(delta, -conversion_step, conversion_step);
+            }
         }
         state.existing.normalize(state.max_developable_fraction);
+        start_property_construction(index, LandUseComponent::Commercial, tick);
+        start_property_construction(index, LandUseComponent::Industrial, tick);
         refresh_capacity(index);
         state.development_update_count += 1U;
         if (std::abs(state.existing.total() - old_existing.total()) > 1.0e-12) {
@@ -232,6 +357,8 @@ GeneralizedLandUseTickMetrics GeneralizedLandUseSystem::update(std::uint64_t tic
         metrics.maximum_industrial_pressure = std::max(metrics.maximum_industrial_pressure,
             state.development_pressure[static_cast<std::size_t>(LandUseComponent::Industrial)]);
     }
+    has_update_tick_ = true;
+    last_update_tick_ = tick;
     metrics.update_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
     return metrics;
 }
@@ -247,7 +374,7 @@ void GeneralizedLandUseSystem::set_land_value_system(const LandValueSystem* land
 }
 
 GeneralizedLandUsePersistentState GeneralizedLandUseSystem::capture_persistent_state() const {
-    return {config_, states_, suitability_inputs_};
+    return {config_, states_, suitability_inputs_, construction_batches_, last_update_tick_, has_update_tick_};
 }
 
 bool GeneralizedLandUseSystem::restore_persistent_state(const GeneralizedLandUsePersistentState& state, std::string* error) {
@@ -259,6 +386,9 @@ bool GeneralizedLandUseSystem::restore_persistent_state(const GeneralizedLandUse
     config_ = state.config;
     states_ = state.states;
     suitability_inputs_ = state.suitability_inputs;
+    construction_batches_ = state.construction_batches;
+    last_update_tick_ = state.last_update_tick;
+    has_update_tick_ = state.has_update_tick;
     dirty_chunks_.assign(states_.size(), static_cast<std::uint8_t>(1U));
     return validate_invariants() ? true : fail("restored land-use invariant failure");
 }
@@ -274,7 +404,14 @@ std::size_t GeneralizedLandUseSystem::dirty_chunk_count() const noexcept {
 void GeneralizedLandUseSystem::clear_dirty() noexcept { std::fill(dirty_chunks_.begin(), dirty_chunks_.end(), static_cast<std::uint8_t>(0U)); }
 
 bool GeneralizedLandUseSystem::validate_invariants() const noexcept {
-    for (const auto& state : states_) {
+    if (states_.size() != world_.chunks().size()) return false;
+    for (const auto& batch : construction_batches_) {
+        if (batch.chunk_index >= states_.size() || !std::isfinite(batch.capacity) || batch.capacity <= 0.0 ||
+            (batch.component != LandUseComponent::Commercial && batch.component != LandUseComponent::Industrial) ||
+            (has_update_tick_ && batch.completion_tick < last_update_tick_)) return false;
+    }
+    for (std::size_t index = 0; index < states_.size(); ++index) {
+        const auto& state = states_[index];
         if (!std::isfinite(state.developed_fraction) || state.developed_fraction < 0.0 ||
             state.developed_fraction > state.max_developable_fraction + 1.0e-9 ||
             state.desired.total() > state.max_developable_fraction + 1.0e-9 ||
@@ -286,6 +423,34 @@ bool GeneralizedLandUseSystem::validate_invariants() const noexcept {
                 !std::isfinite(state.blocked_development_pressure[component]) ||
                 state.blocked_development_pressure[component] < 0.0) return false;
         }
+        const auto valid_property = [](const PropertyMarketState& property) {
+            return std::isfinite(property.floor_space) && property.floor_space >= 0.0 &&
+                std::isfinite(property.occupied_space) && property.occupied_space >= 0.0 && property.occupied_space <= property.floor_space + 1.0e-6 &&
+                std::isfinite(property.vacant_space) && property.vacant_space >= -1.0e-6 &&
+                std::isfinite(property.desired_employment) && property.desired_employment >= 0.0 &&
+                std::isfinite(property.realized_employment) && property.realized_employment >= 0.0 &&
+                std::isfinite(property.property_demand) && property.property_demand >= 0.0 &&
+                std::isfinite(property.unmet_property_demand) && property.unmet_property_demand >= 0.0 &&
+                std::isfinite(property.rent_index) && property.rent_index >= 0.25 && property.rent_index <= 4.0 &&
+                std::isfinite(property.occupancy_feasibility) && property.occupancy_feasibility >= 0.0 && property.occupancy_feasibility <= 1.0 &&
+                std::isfinite(property.potential_development_pressure) && property.potential_development_pressure >= 0.0 && property.potential_development_pressure <= 1.0 &&
+                std::isfinite(property.realized_development_pressure) && property.realized_development_pressure >= 0.0 && property.realized_development_pressure <= 1.0 &&
+                std::isfinite(property.blocked_development_pressure) && property.blocked_development_pressure >= 0.0 && property.blocked_development_pressure <= 1.0 &&
+                std::isfinite(property.under_construction) && property.under_construction >= 0.0 &&
+                std::isfinite(property.permitted_density) && property.permitted_density >= 0.0;
+        };
+        if (!valid_property(state.commercial) || !valid_property(state.industrial)) return false;
+        double queued_commercial = 0.0;
+        double queued_industrial = 0.0;
+        for (const auto& batch : construction_batches_) {
+            if (batch.chunk_index != index) continue;
+            if (batch.component == LandUseComponent::Commercial) queued_commercial += batch.capacity;
+            else queued_industrial += batch.capacity;
+        }
+        if (std::abs(state.commercial.vacant_space - (state.commercial.floor_space - state.commercial.occupied_space)) > 1.0e-5 ||
+            std::abs(state.industrial.vacant_space - (state.industrial.floor_space - state.industrial.occupied_space)) > 1.0e-5 ||
+            std::abs(state.commercial.under_construction - queued_commercial) > 1.0e-5 ||
+            std::abs(state.industrial.under_construction - queued_industrial) > 1.0e-5) return false;
         if (!std::isfinite(state.land_value_density_feedback) || state.land_value_density_feedback < 0.5 ||
             state.land_value_density_feedback > 1.5 ||
             !std::isfinite(state.zoned_fraction) || state.zoned_fraction < 0.0 || state.zoned_fraction > 1.0 ||
@@ -306,6 +471,25 @@ std::uint64_t GeneralizedLandUseSystem::state_hash() const noexcept {
         hash ^= std::bit_cast<std::uint64_t>(state.zoned_fraction) + (hash << 6U) + (hash >> 2U);
         hash ^= std::bit_cast<std::uint64_t>(state.land_value_density_feedback) + (hash << 6U) + (hash >> 2U);
         hash ^= state.development_update_count + (hash << 6U) + (hash >> 2U);
+        for (const auto* property : {&state.commercial, &state.industrial}) {
+            for (const auto value : {property->floor_space, property->occupied_space, property->vacant_space,
+                property->desired_employment, property->realized_employment, property->property_demand,
+                property->unmet_property_demand, property->rent_index, property->occupancy_feasibility,
+                property->potential_development_pressure, property->realized_development_pressure,
+                property->blocked_development_pressure, property->under_construction, property->permitted_density}) {
+                hash ^= std::bit_cast<std::uint64_t>(value) + (hash << 6U) + (hash >> 2U);
+            }
+            hash ^= property->construction_started_units + (hash << 6U) + (hash >> 2U);
+            hash ^= property->construction_completed_units + (hash << 6U) + (hash >> 2U);
+        }
+    }
+    hash ^= last_update_tick_ + (hash << 6U) + (hash >> 2U);
+    hash ^= has_update_tick_ ? 0xBADC0FFEEULL : 0ULL;
+    for (const auto& batch : construction_batches_) {
+        hash ^= batch.chunk_index + (hash << 6U) + (hash >> 2U);
+        hash ^= static_cast<std::uint64_t>(batch.component) + (hash << 6U) + (hash >> 2U);
+        hash ^= std::bit_cast<std::uint64_t>(batch.capacity) + (hash << 6U) + (hash >> 2U);
+        hash ^= batch.completion_tick + (hash << 6U) + (hash >> 2U);
     }
     return hash;
 }

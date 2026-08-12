@@ -2122,6 +2122,14 @@ void generalized_land_use_tests() {
     CHECK(update.chunks_processed == world.chunks().size());
     CHECK(land_use_system.chunks()[0].capacity[static_cast<std::size_t>(LandUseComponent::Commercial)] >= 0.0);
     CHECK(land_use_system.chunks()[0].capacity[static_cast<std::size_t>(LandUseComponent::Industrial)] >= 0.0);
+    const auto& commercial = land_use_system.chunks()[0].commercial;
+    const auto& industrial = land_use_system.chunks()[0].industrial;
+    CHECK(commercial.rent_index >= 0.25 && commercial.rent_index <= 4.0);
+    CHECK(industrial.rent_index >= 0.25 && industrial.rent_index <= 4.0);
+    CHECK(commercial.realized_employment <= commercial.desired_employment + 1.0e-9);
+    CHECK(industrial.realized_employment <= industrial.desired_employment + 1.0e-9);
+    CHECK(std::abs(commercial.floor_space - commercial.occupied_space - commercial.vacant_space) < 1.0e-6);
+    CHECK(std::abs(industrial.floor_space - industrial.occupied_space - industrial.vacant_space) < 1.0e-6);
     CHECK(land_use_system.validate_invariants());
     land_use_system.chunks()[0].existing = composition;
 

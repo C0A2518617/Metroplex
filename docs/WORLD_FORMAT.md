@@ -8,7 +8,7 @@ wall-clock timings.
 
 ## Container
 
-The current format version is `3`. All integer and floating-point fields are
+The current format version is `4`. All integer and floating-point fields are
 written explicitly in little-endian form. The fixed header is 40 bytes:
 
 | offset | size | field |
@@ -32,7 +32,7 @@ live world.
 
 ## Sections and authority
 
-Version 3 contains the following mandatory sections:
+Version 4 contains the following mandatory sections:
 
 | section | authoritative contents | reconstructed after load |
 |---|---|---|
@@ -41,7 +41,7 @@ Version 3 contains the following mandatory sections:
 | Terrain | terrain config and edited sparse pages | procedural untouched pages |
 | Roads | source nodes/segments, stable IDs, geometry, topology/cost versions | spatial lookup maps |
 | Zoning | designation rectangles, type, priority, next ID | per-chunk policies/permissions |
-| Housing/LandUse | housing stock, vacancy, smoothed price/rent, affordability, development pressure, construction batches, and generalized land-use state | dirty flags and links |
+| Housing/LandUse | housing stock, vacancy, smoothed price/rent, affordability, development pressure, construction batches, generalized land-use state, C/I floor-space stock, vacancy, rent, employment realization, and delayed property construction queue | dirty flags and links |
 | LandValue | smoothed R/C/I/Mixed values, contributions, external inputs, update phase/config | heatmaps and renderer overlays |
 | Migration | smoothed attractiveness, last flows, destination arrays, metrics | none required |
 | Water | network topology, sources, demands, generation, network generation | network lookup maps |
@@ -71,6 +71,12 @@ Residential housing also stores its market inputs, construction completion
 queue, price/rent smoothing state, demand realization, and last update phase.
 Those fields are required for the continuation contract; capacity is increased
 only when a queued construction batch completes.
+
+Generalized land use stores separate Commercial and Industrial property-market
+states. Floor space, occupied/vacant space, desired and realized employment,
+rent, zoning-blocked pressure, and construction batches are authoritative.
+Construction completion is tick-staged, so saving a queued batch preserves the
+same future capacity and economy feedback after load.
 
 ## Determinism contract
 
