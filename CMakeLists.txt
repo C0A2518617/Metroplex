@@ -70,11 +70,13 @@ set(METROPLEX_ENGINE_SOURCES
     engine/land_use/zoning.cpp
     engine/building/building_development.cpp
     engine/persistence/world_save.cpp
+    engine/persistence/core_simulation_save.cpp
     engine/graphics/generalized_buildings.cpp
     engine/power/power_utility.cpp
     engine/water/water_utility.cpp
     engine/utilities/utility_system.cpp
     engine/freight/logistics_system.cpp
+    engine/regional/regional_system.cpp
     engine/ui/player_ui.cpp
     engine/ui/player_ui_render.cpp
 )

@@ -1,6 +1,7 @@
 #include "engine/economy/aggregate_economy.h"
 #include "engine/freight/logistics_system.h"
 #include "engine/rail/rail_network.h"
+#include "engine/regional/regional_system.h"
 #include "engine/terrain/terrain_heightfield.h"
 #include "engine/transport/multimodal_transport.h"
 #include "engine/utilities/utility_system.h"
@@ -17,9 +18,27 @@ int main(int argc, char** argv) {
     const auto chunks = argc > 2 ? static_cast<std::uint32_t>(std::stoul(argv[2])) : 4096U;
     const auto population = argc > 3 ? std::stoull(argv[3]) : 10'000'000ULL;
     const auto ticks = argc > 4 ? static_cast<std::uint32_t>(std::stoul(argv[4])) : 32U;
-    if ((workload != "utilities" && workload != "freight" && workload != "transport") || chunks == 0U || ticks == 0U) { std::cerr << "usage: metroplex_core_benchmark <utilities|freight|transport> <chunks> <population> <ticks>\n"; return 2; }
+    const auto municipality_count = argc > 5 ? static_cast<std::uint32_t>(std::stoul(argv[5])) : 4U;
+    if ((workload != "utilities" && workload != "freight" && workload != "transport" && workload != "regional") || chunks == 0U || ticks == 0U || municipality_count == 0U) { std::cerr << "usage: metroplex_core_benchmark <utilities|freight|transport|regional> <chunks> <population> <ticks> [municipalities]\n"; return 2; }
     world::ChunkWorld world({population, chunks, 0xBEEFU});
     economy::AggregateEconomy economy(world);
+    if (workload == "regional") {
+        for (std::uint32_t tick = 0; tick < 16U; ++tick) (void)economy.tick(tick, economy::EconomyMode::Lod);
+        utilities::UtilitySystem utility(chunks, {.update_period = 1U}); std::uint64_t facility_id = 1U;
+        for (std::size_t kind = 0; kind < utilities::UtilityKindCount; ++kind) if (!utility.add_facility({facility_id++, static_cast<utilities::UtilityKind>(kind), 0U, chunks, static_cast<double>(population) * 4.0, static_cast<double>(population) * 4.0, 1.0e6, 1000.0, 250.0, true})) return 3;
+        freight::LogisticsConfig freight_config{}; freight_config.update_period = 1U; freight_config.road_capacity = static_cast<double>(population); freight_config.rail_capacity = static_cast<double>(population);
+        freight::LogisticsSystem logistics(chunks, freight_config); if (!logistics.add_connection({1U, freight::ConnectionMode::Road, 0U, static_cast<double>(population), static_cast<double>(population), 1.0, static_cast<double>(population), true})) return 4;
+        rail::RailNetwork rail; transport::MultimodalConfig transport_config{}; transport_config.update_period = 1U; transport_config.road_capacity = static_cast<double>(population) * 0.2; transport::MultimodalTransportSystem transport(chunks, transport_config);
+        regional::RegionalConfig regional_config{}; regional_config.update_period = 1U; regional::RegionalSystem region(chunks, regional_config); std::vector<regional::MunicipalityId> ids;
+        for (std::uint32_t i = 0; i < municipality_count; ++i) ids.push_back(region.create_municipality("Municipality " + std::to_string(i + 1U)));
+        for (std::uint32_t i = 0; i < chunks; ++i) if (!region.assign_chunk(i, ids[i % ids.size()])) return 5;
+        const auto start = std::chrono::steady_clock::now(); bool all_stable = true;
+        for (std::uint32_t tick = 0; tick < ticks; ++tick) { const auto utility_result = utility.tick(tick, world, economy); const auto logistics_result = logistics.tick(tick, world, economy, 0.5); const auto transport_result = transport.tick(tick, world, economy, rail, &logistics); const auto regional_result = region.tick(tick, world, economy, transport, logistics, utility); all_stable = all_stable && utility_result.stable && logistics_result.stable && transport_result.stable && regional_result.stable; }
+        const auto elapsed = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+        std::cout << "{\"workload\":\"regional\",\"chunks\":" << chunks << ",\"population\":" << population << ",\"ticks\":" << ticks << ",\"municipalities\":" << municipality_count
+            << ",\"elapsed_ms\":" << elapsed << ",\"flows\":" << region.flows().size() << ",\"memory_bytes\":" << region.metrics().memory_bytes << ",\"state_hash\":" << region.state_hash() << ",\"stable\":" << (all_stable ? "true" : "false") << "}\n";
+        return all_stable ? 0 : 1;
+    }
     if (workload == "freight" || workload == "transport") {
         for (std::uint32_t tick = 0; tick < 16U; ++tick) (void)economy.tick(tick, economy::EconomyMode::Lod);
         freight::LogisticsConfig config{}; config.update_period = 1U; config.road_capacity = static_cast<double>(population); config.rail_capacity = static_cast<double>(population);

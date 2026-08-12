@@ -1,5 +1,7 @@
 #include "engine/economy/aggregate_economy.h"
 #include "engine/freight/logistics_system.h"
+#include "engine/persistence/core_simulation_save.h"
+#include "engine/regional/regional_system.h"
 #include "engine/rail/rail_network.h"
 #include "engine/terrain/terrain_heightfield.h"
 #include "engine/transport/multimodal_transport.h"
@@ -7,6 +9,8 @@
 #include "engine/world/chunk_world.h"
 
 #include <cmath>
+#include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <limits>
 #include <string>
@@ -165,12 +169,72 @@ void transportation_phase_tests() {
     CHECK(restored.tick(1U, world, economy, rail_network, &logistics).state_hash == first.tick(1U, world, economy, rail_network, &logistics).state_hash);
     auto corrupted = saved; corrupted.zones.front().average_travel_time = -1.0; CHECK(!restored.restore_persistent_state(corrupted, &error));
 }
+
+void regional_phase_and_integrated_save_tests() {
+    using namespace metroplex;
+    world::ChunkWorld world({1'000'000U, 64U, 0x8E610U}); economy::AggregateEconomy economy(world);
+    for (std::uint64_t tick = 0; tick < 16U; ++tick) (void)economy.tick(tick, economy::EconomyMode::Lod);
+    for (std::size_t i = 0; i < economy.chunk_count(); ++i) economy.chunk_at(i).jobs_available = i % 4U == 0U ? 50'000.0 : 100.0;
+    auto utility = make_utilities(world.chunks().size()); (void)utility.tick(0U, world, economy, 5000.0, 1.0);
+    auto logistics = make_logistics(world.chunks().size()); (void)logistics.tick(0U, world, economy, 0.5);
+    auto rail_network = make_rail(); transport::MultimodalConfig transport_config{}; transport_config.update_period = 1U;
+    transport::MultimodalTransportSystem transport_system(world.chunks().size(), transport_config); (void)transport_system.tick(0U, world, economy, rail_network, &logistics);
+    regional::RegionalConfig regional_config{}; regional_config.update_period = 1U; regional::RegionalSystem region(world.chunks().size(), regional_config);
+    std::vector<regional::MunicipalityId> ids;
+    for (int i = 0; i < 4; ++i) ids.push_back(region.create_municipality("Municipality " + std::to_string(i + 1)));
+    for (std::uint32_t i = 0; i < world.chunks().size(); ++i) CHECK(region.assign_chunk(i, ids[i % ids.size()]));
+    CHECK(region.add_agreement({1U, ids[0], ids[1], regional::SharedServiceKind::Utilities, 0.6, true}));
+    const auto metrics = region.tick(0U, world, economy, transport_system, logistics, utility);
+    CHECK(metrics.stable); CHECK(metrics.population == world.total_population()); CHECK(region.diagnostics().size() == 4U);
+    CHECK(metrics.regional_commuting > 0.0); CHECK(metrics.external_freight > 0.0); CHECK(!region.flows().empty());
+    for (const auto& diagnostic : region.diagnostics()) { CHECK(diagnostic.population > 0U); CHECK(std::isfinite(diagnostic.fiscal_balance)); }
+
+    persistence::CoreSimulationSaveState state{0U, utility.capture_persistent_state(), logistics.capture_persistent_state(), transport_system.capture_persistent_state(), region.capture_persistent_state()};
+    const auto path = std::filesystem::temp_directory_path() / "metroplex_core_simulation_test.mplxcore";
+    const auto bad_path = std::filesystem::temp_directory_path() / "metroplex_core_simulation_test_bad.mplxcore";
+    persistence::CoreSaveError save_error{}; CHECK(persistence::save_core_simulation(path, state, &save_error));
+    persistence::CoreSimulationSaveState loaded{}; CHECK(persistence::load_core_simulation(path, loaded, &save_error));
+    CHECK(persistence::authoritative_core_state_hash(state) == persistence::authoritative_core_state_hash(loaded));
+    utilities::UtilitySystem utility_restored(0U); freight::LogisticsSystem logistics_restored(0U); transport::MultimodalTransportSystem transport_restored(0U); regional::RegionalSystem region_restored(0U);
+    CHECK(utility_restored.restore_persistent_state(loaded.utilities)); CHECK(logistics_restored.restore_persistent_state(loaded.freight)); CHECK(transport_restored.restore_persistent_state(loaded.transport)); CHECK(region_restored.restore_persistent_state(loaded.regional));
+    CHECK(utility_restored.tick(1U, world, economy, 5000.0, 1.0).state_hash == utility.tick(1U, world, economy, 5000.0, 1.0).state_hash);
+    CHECK(logistics_restored.tick(1U, world, economy, 0.5).state_hash == logistics.tick(1U, world, economy, 0.5).state_hash);
+    CHECK(transport_restored.tick(1U, world, economy, rail_network, &logistics_restored).state_hash == transport_system.tick(1U, world, economy, rail_network, &logistics).state_hash);
+    CHECK(region_restored.tick(1U, world, economy, transport_restored, logistics_restored, utility_restored).state_hash == region.tick(1U, world, economy, transport_system, logistics, utility).state_hash);
+    std::ifstream input(path, std::ios::binary); std::vector<char> bytes((std::istreambuf_iterator<char>(input)), {}); CHECK(bytes.size() > 40U); bytes.back() ^= 0x55;
+    { std::ofstream output(bad_path, std::ios::binary | std::ios::trunc); output.write(bytes.data(), static_cast<std::streamsize>(bytes.size())); }
+    CHECK(!persistence::load_core_simulation(bad_path, loaded, &save_error)); CHECK(save_error.code == persistence::CoreSaveErrorCode::ChecksumMismatch);
+    auto corrupt_state = state; corrupt_state.regional.chunk_municipality.front() = 999999U; CHECK(!persistence::save_core_simulation(bad_path, corrupt_state, &save_error));
+    std::error_code fs_error; std::filesystem::remove(path, fs_error); std::filesystem::remove(bad_path, fs_error);
+
+    // Required deterministic continuation: 1000 ticks, save/load, 1000 ticks equals 2000 continuous ticks.
+    world::ChunkWorld continuation_world({100'000U, 16U, 0xC0171U}); economy::AggregateEconomy continuation_economy(continuation_world);
+    auto make_utility = [&] { return make_utilities(continuation_world.chunks().size()); };
+    auto make_freight = [&] { return make_logistics(continuation_world.chunks().size()); };
+    transport::MultimodalConfig continuation_transport_config{}; continuation_transport_config.update_period = 1U; rail::RailNetwork empty_rail;
+    regional::RegionalConfig continuation_regional_config{}; continuation_regional_config.update_period = 1U;
+    auto split_utility = make_utility(); auto split_freight = make_freight(); transport::MultimodalTransportSystem split_transport(16U, continuation_transport_config); regional::RegionalSystem split_region(16U, continuation_regional_config); split_region.ensure_default_municipality();
+    auto continuous_utility = make_utility(); auto continuous_freight = make_freight(); transport::MultimodalTransportSystem continuous_transport(16U, continuation_transport_config); regional::RegionalSystem continuous_region(16U, continuation_regional_config); continuous_region.ensure_default_municipality();
+    const auto run_tick = [&](std::uint64_t tick, utilities::UtilitySystem& u, freight::LogisticsSystem& f, transport::MultimodalTransportSystem& t, regional::RegionalSystem& r) { (void)u.tick(tick, continuation_world, continuation_economy); (void)f.tick(tick, continuation_world, continuation_economy, 0.5); (void)t.tick(tick, continuation_world, continuation_economy, empty_rail, &f); (void)r.tick(tick, continuation_world, continuation_economy, t, f, u); };
+    for (std::uint64_t tick = 0; tick < 1000U; ++tick) run_tick(tick, split_utility, split_freight, split_transport, split_region);
+    const auto continuation_path = std::filesystem::temp_directory_path() / "metroplex_core_continuation_test.mplxcore";
+    persistence::CoreSimulationSaveState midpoint{1000U, split_utility.capture_persistent_state(), split_freight.capture_persistent_state(), split_transport.capture_persistent_state(), split_region.capture_persistent_state()};
+    CHECK(persistence::save_core_simulation(continuation_path, midpoint, &save_error)); persistence::CoreSimulationSaveState resumed{}; CHECK(persistence::load_core_simulation(continuation_path, resumed, &save_error));
+    utilities::UtilitySystem resumed_utility(0U); freight::LogisticsSystem resumed_freight(0U); transport::MultimodalTransportSystem resumed_transport(0U); regional::RegionalSystem resumed_region(0U);
+    CHECK(resumed_utility.restore_persistent_state(resumed.utilities)); CHECK(resumed_freight.restore_persistent_state(resumed.freight)); CHECK(resumed_transport.restore_persistent_state(resumed.transport)); CHECK(resumed_region.restore_persistent_state(resumed.regional));
+    for (std::uint64_t tick = 1000U; tick < 2000U; ++tick) run_tick(tick, resumed_utility, resumed_freight, resumed_transport, resumed_region);
+    for (std::uint64_t tick = 0; tick < 2000U; ++tick) run_tick(tick, continuous_utility, continuous_freight, continuous_transport, continuous_region);
+    CHECK(resumed_utility.state_hash() == continuous_utility.state_hash()); CHECK(resumed_freight.state_hash() == continuous_freight.state_hash()); CHECK(resumed_transport.state_hash() == continuous_transport.state_hash()); CHECK(resumed_region.state_hash() == continuous_region.state_hash());
+    CHECK(resumed_utility.validate_invariants() && resumed_freight.validate_invariants() && resumed_transport.validate_invariants() && resumed_region.validate_invariants());
+    std::filesystem::remove(continuation_path, fs_error);
+}
 }
 
 int main() {
     utility_phase_tests();
     freight_phase_tests();
     transportation_phase_tests();
+    regional_phase_and_integrated_save_tests();
     if (failures == 0) std::cout << "metroplex_core_simulation_tests: all checks passed\n";
     return failures == 0 ? 0 : 1;
 }
