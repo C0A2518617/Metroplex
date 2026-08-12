@@ -1,4 +1,5 @@
 #include "engine/economy/aggregate_economy.h"
+#include "engine/freight/logistics_system.h"
 #include "engine/utilities/utility_system.h"
 #include "engine/world/chunk_world.h"
 
@@ -69,10 +70,55 @@ void utility_phase_tests() {
     CHECK(empty.tick(0U, empty_world, empty_economy).stable);
     CHECK(empty.metrics().services[0].demand == 0.0);
 }
+
+metroplex::freight::LogisticsSystem make_logistics(std::size_t chunks, double capacity_scale = 1.0) {
+    using namespace metroplex::freight;
+    LogisticsConfig config{}; config.update_period = 1U; config.road_capacity = 1.0e9; config.rail_capacity = 1.0e9;
+    LogisticsSystem system(chunks, config);
+    CHECK(system.add_connection({1U, ConnectionMode::Road, 0U, 1.0e9 * capacity_scale, 1.0e9 * capacity_scale, 1.0, 1.0e9, true}));
+    CHECK(system.add_connection({2U, ConnectionMode::Rail, static_cast<std::uint32_t>(chunks - 1U), 1.0e9 * capacity_scale, 1.0e9 * capacity_scale, 0.7, 1.0e9, true}));
+    return system;
+}
+
+void freight_phase_tests() {
+    using namespace metroplex;
+    world::ChunkWorld world({250'000U, 64U, 0xF8E16U});
+    economy::AggregateEconomy economy(world);
+    for (std::uint64_t tick = 0; tick < 16U; ++tick) (void)economy.tick(tick, economy::EconomyMode::Lod);
+    auto first = make_logistics(world.chunks().size());
+    auto second = make_logistics(world.chunks().size());
+    const auto a = first.tick(0U, world, economy, 0.25);
+    const auto b = second.tick(0U, world, economy, 0.25);
+    CHECK(a.stable && b.stable);
+    CHECK(a.state_hash == b.state_hash);
+    CHECK(a.domestic_production[0] > 0.0);
+    CHECK(a.external_throughput > 0.0);
+    CHECK(a.conservation_residual < 1.0e-5);
+    CHECK(!first.flows().empty());
+    CHECK(a.representative_vehicle_units <= 10000.0);
+    first.apply_economy_feedback(economy);
+    CHECK(economy.external_economy().goods_supply_index >= first.config().shortage_feedback_floor);
+
+    auto bottleneck = make_logistics(world.chunks().size(), 0.0000001);
+    const auto limited = bottleneck.tick(0U, world, economy, 4.0);
+    double shortage = 0.0; for (const auto value : limited.shortages) shortage += value;
+    CHECK(limited.stable);
+    CHECK(shortage > 0.0);
+
+    const auto saved = first.capture_persistent_state();
+    freight::LogisticsSystem restored(0U);
+    std::string error;
+    CHECK(restored.restore_persistent_state(saved, &error));
+    CHECK(restored.state_hash() == first.state_hash());
+    CHECK(restored.tick(1U, world, economy, 0.25).state_hash == first.tick(1U, world, economy, 0.25).state_hash);
+    auto corrupted = saved; corrupted.connections.front().chunk_index = 999999U;
+    CHECK(!restored.restore_persistent_state(corrupted, &error));
+}
 }
 
 int main() {
     utility_phase_tests();
+    freight_phase_tests();
     if (failures == 0) std::cout << "metroplex_core_simulation_tests: all checks passed\n";
     return failures == 0 ? 0 : 1;
 }

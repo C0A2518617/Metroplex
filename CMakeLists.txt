@@ -73,6 +73,7 @@ set(METROPLEX_ENGINE_SOURCES
     engine/power/power_utility.cpp
     engine/water/water_utility.cpp
     engine/utilities/utility_system.cpp
+    engine/freight/logistics_system.cpp
     engine/ui/player_ui.cpp
     engine/ui/player_ui_render.cpp
 )

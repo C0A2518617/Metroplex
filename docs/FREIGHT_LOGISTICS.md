@@ -97,3 +97,45 @@ Goods categories are aggregate diagnostics rather than a full production-chain
 model. Warehouse placement, rail, port, and airport legs remain extension
 points. Current freight assignment is road-based; gateway handling is modeled
 as capacity and cost rather than detailed terminal operations.
+# Freight, logistics, and external connections
+
+## Regional aggregate logistics layer
+
+`freight::LogisticsSystem` extends the existing goods-flow model with four
+persisted commodity accounts: consumer/food goods, industrial inputs,
+manufactured output, and bulk/construction material. Each chunk records
+production, demand, inventory, imports, exports, shortage, logistics cost, and
+availability. Stable supply/deficit queues create aggregate OD flows; individual
+trucks, wagons, cargo items, or consumers are never authoritative state.
+
+External connections have stable IDs, map chunk, import/export capacities,
+generalized cost, external demand, and a mode. Road and rail are operational in
+this phase. Port and airport values are valid extension records but intentionally
+use the representative road feeder until detailed maritime/air operations are
+implemented. External capacity is finite and shared across commodities.
+
+Internal freight selects road or rail from generalized cost and residual modal
+capacity. Road cost consumes a bounded congestion input. The resulting road
+freight volume is economic truth; `representative_vehicle_units` is capped and
+exists only to drive future visuals. Supply accounting enforces:
+
+```text
+carried inventory + production + imports
+    = consumption + exports + closing inventory
+```
+
+Shortage and logistics cost are published as bounded external-economy signals.
+Imports and exports change availability and throughput but do not mint a city
+money stock. Industrial and commercial consumers can use the per-chunk
+availability/cost outputs for profitability, construction, land-value, and
+employment feedback.
+
+State capture includes configuration, connections, commodity chunks, aggregate
+flows, connection throughput, cadence, and state hash. Restore rejects invalid
+connection/chunk references, duplicate IDs, non-finite or negative quantities,
+invalid enums, impossible utilization, and hash mismatches. Flow construction
+is deterministic because chunk/category/connection traversal is ordered.
+
+The phase benchmark is `metroplex_core_benchmark freight <chunks> <population>
+<ticks>`. Memory and routing work scale with chunks and aggregate flows, not
+population.
