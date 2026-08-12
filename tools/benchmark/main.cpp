@@ -7,6 +7,8 @@
 #include "engine/terrain/road_elevation.h"
 #include "engine/terrain/road_construction.h"
 #include "engine/terrain/hydrology.h"
+#include "engine/terrain/water_geography.h"
+#include "engine/terrain/terrain_diagnostics.h"
 #include "engine/terrain/terrain_edit.h"
 #include "engine/power/power_utility.h"
 #include "engine/water/water_utility.h"
@@ -2228,6 +2230,11 @@ struct TerrainBenchmarkResult {
     double road_elevation_ms = 0.0;
     double quantization_max_error = 0.0;
     double quantization_mean_error = 0.0;
+    std::size_t water_cells = 0;
+    std::size_t water_bodies = 0;
+    double water_area = 0.0;
+    double buildable_fraction = 0.0;
+    double maximum_slope = 0.0;
     std::uint64_t state_hash = 0;
     double checksum = 0.0;
 };
@@ -2238,14 +2245,25 @@ TerrainBenchmarkResult run_terrain_benchmark(std::uint64_t count, std::uint64_t 
     terrain::TerrainFixture terrain_fixture{};
     if (fixture == "flat") terrain_fixture = terrain::TerrainFixture::Flat;
     else if (fixture == "rolling" || fixture == "benchmark") terrain_fixture = terrain::TerrainFixture::Rolling;
-    else if (fixture == "ridge") terrain_fixture = terrain::TerrainFixture::Ridge;
-    else throw std::invalid_argument("terrain fixture must be flat, rolling, or ridge");
+    else if (fixture == "ridge" || fixture == "mountainous") terrain_fixture = terrain::TerrainFixture::Ridge;
+    else if (fixture == "coastal") terrain_fixture = terrain::TerrainFixture::Coastal;
+    else if (fixture == "river-valley" || fixture == "river_valley") terrain_fixture = terrain::TerrainFixture::RiverValley;
+    else throw std::invalid_argument("terrain fixture must be flat, rolling, ridge, coastal, or river-valley");
     terrain::TerrainConfig config{};
     config.fixture = terrain_fixture; config.seed = seed;
     terrain::TerrainHeightfield heightfield(config);
     heightfield.update_residency(0.0, 0.0, 2U);
+    terrain::HydrologySystem hydrology;
+    const auto& hydrology_snapshot = hydrology.rebuild(heightfield);
+    const auto water = terrain::WaterGeographySnapshot::build(heightfield, hydrology_snapshot);
+    const auto diagnostics = terrain::analyze_terrain(heightfield, &water);
     TerrainBenchmarkResult result{};
     result.fixture = fixture == "benchmark" ? "rolling" : fixture;
+    result.water_cells = water.metrics().cells;
+    result.water_bodies = water.metrics().bodies;
+    result.water_area = water.metrics().water_area;
+    result.buildable_fraction = diagnostics.buildable_fraction;
+    result.maximum_slope = diagnostics.maximum_slope;
     result.sample_count = count;
     result.addressable_pages = count;
     const auto sample_start = std::chrono::steady_clock::now();
@@ -2311,10 +2329,11 @@ TerrainBenchmarkResult run_terrain_benchmark(std::uint64_t count, std::uint64_t 
 void print_terrain_result(const TerrainBenchmarkResult& result, bool json) {
     if (json) {
         std::cout << std::format(
-            "{{\"workload\":\"terrain\",\"fixture\":\"{}\",\"addressable_pages\":{},\"height_query\":{{\"samples\":{},\"ms\":{:.6f},\"ns_per_sample\":{:.3f},\"samples_per_second\":{:.3f}}},\"page\":{{\"samples\":{},\"vertices\":{},\"indices\":{},\"height_bytes\":{},\"normal_bytes\":0,\"cpu_metadata_bytes\":{},\"gpu_bytes\":{},\"generation_ms\":{:.6f},\"mesh_ms\":{:.6f}}},\"quantization\":{{\"float32_bytes_per_sample\":4,\"uint16_bytes_per_sample\":2,\"max_error\":{:.9f},\"mean_error\":{:.9f}}},\"streaming\":{{\"resident_pages\":{},\"resident_height_bytes\":{},\"created\":{},\"destroyed\":{},\"traversal_ms\":{:.6f}}},\"road_elevation\":{{\"roads\":{},\"height_samples\":{},\"ms\":{:.6f}}},\"state_hash\":\"{:016x}\",\"checksum\":{:.6f}}}\n",
+            "{{\"workload\":\"terrain\",\"fixture\":\"{}\",\"addressable_pages\":{},\"height_query\":{{\"samples\":{},\"ms\":{:.6f},\"ns_per_sample\":{:.3f},\"samples_per_second\":{:.3f}}},\"page\":{{\"samples\":{},\"vertices\":{},\"indices\":{},\"height_bytes\":{},\"normal_bytes\":0,\"cpu_metadata_bytes\":{},\"gpu_bytes\":{},\"generation_ms\":{:.6f},\"mesh_ms\":{:.6f}}},\"water\":{{\"cells\":{},\"bodies\":{},\"area\":{:.3f}}},\"terrain_diagnostics\":{{\"buildable_fraction\":{:.6f},\"maximum_slope\":{:.6f}}},\"quantization\":{{\"float32_bytes_per_sample\":4,\"uint16_bytes_per_sample\":2,\"max_error\":{:.9f},\"mean_error\":{:.9f}}},\"streaming\":{{\"resident_pages\":{},\"resident_height_bytes\":{},\"created\":{},\"destroyed\":{},\"traversal_ms\":{:.6f}}},\"road_elevation\":{{\"roads\":{},\"height_samples\":{},\"ms\":{:.6f}}},\"state_hash\":\"{:016x}\",\"checksum\":{:.6f}}}\n",
             result.fixture, result.addressable_pages, result.sample_count, result.sample_ms, result.ns_per_sample, result.samples_per_second,
             result.samples_per_page, result.vertices_per_page, result.indices_per_page, result.height_bytes_per_page,
             result.cpu_metadata_bytes_per_page, result.gpu_bytes_per_page, result.generation_ms_per_page, result.mesh_ms_per_page,
+            result.water_cells, result.water_bodies, result.water_area, result.buildable_fraction, result.maximum_slope,
             result.quantization_max_error, result.quantization_mean_error, result.resident_pages, result.resident_height_bytes,
             result.streaming_created, result.streaming_destroyed, result.streaming_ms, result.road_count,
             result.road_height_samples, result.road_elevation_ms, result.state_hash, result.checksum);
@@ -2325,6 +2344,8 @@ void print_terrain_result(const TerrainBenchmarkResult& result, bool json) {
                   << "\npage height/metadata/GPU bytes: " << result.height_bytes_per_page << '/' << result.cpu_metadata_bytes_per_page << '/' << result.gpu_bytes_per_page
                   << "\ngeneration/mesh ms per page: " << result.generation_ms_per_page << '/' << result.mesh_ms_per_page
                   << "\nquantization max/mean error: " << result.quantization_max_error << '/' << result.quantization_mean_error
+                  << "\nwater cells/bodies/area: " << result.water_cells << '/' << result.water_bodies << '/' << result.water_area
+                  << "\nterrain buildable fraction/maximum slope: " << result.buildable_fraction << '/' << result.maximum_slope
                   << "\nstreaming resident/created/destroyed/ms: " << result.resident_pages << '/' << result.streaming_created << '/' << result.streaming_destroyed << '/' << result.streaming_ms
                   << "\nroad elevation roads/samples/ms: " << result.road_count << '/' << result.road_height_samples << '/' << result.road_elevation_ms
                   << "\nstate hash: " << std::format("{:016x}\n", result.state_hash);
@@ -4962,7 +4983,7 @@ int main(int argc, char** argv) {
                      "       metroplex_benchmark road_network 100000 --fixture benchmark|irregular|bridge [--seed N] [--json]\n"
                      "       metroplex_benchmark road_edit 100000 --pattern sequential|many|intersection-heavy|long|curve [--operations N] [--crossings 1..1000] [--seed N] [--json]\n"
                      "       metroplex_benchmark road_mesh 100000 --pattern straight|curve-heavy|churn [--operations 1..10000] [--json]\n"
-                     "       metroplex_benchmark terrain 1000000 --fixture flat|rolling|ridge [--seed N] [--json]\n"
+                     "       metroplex_benchmark terrain 1000000 --fixture flat|rolling|ridge|mountainous|coastal|river-valley [--seed N] [--json]\n"
                      "       metroplex_benchmark terrain_edit 100000 [--json]\n"
                      "       metroplex_benchmark structures 100000 [--json]\n"
                      "       metroplex_benchmark hydrology 100000 [--json]\n"

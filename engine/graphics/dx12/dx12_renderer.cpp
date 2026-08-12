@@ -427,7 +427,11 @@ void Dx12Renderer::set_road_mesh(const RoadRenderMesh& mesh) {
     for (auto& buffer : preview_vertex_buffers_) buffer.reset();
     for (auto& buffer : preview_index_buffers_) buffer.reset();
     for (auto& buffer : preview_traffic_buffers_) buffer.reset();
+    for (auto& buffer : water_vertex_buffers_) buffer.reset();
+    for (auto& buffer : water_index_buffers_) buffer.reset();
+    for (auto& buffer : water_traffic_buffers_) buffer.reset();
     pending_preview_ = {};
+    pending_water_ = {};
     index_count_ = 0;
     if (mesh.vertices.empty() || mesh.indices.empty()) return;
     const auto vertex_bytes = std::span<const std::byte>(reinterpret_cast<const std::byte*>(mesh.vertices.data()),
@@ -653,6 +657,12 @@ void Dx12Renderer::set_preview_mesh(const RoadRenderMesh& mesh) {
     ++preview_revision_;
 }
 
+void Dx12Renderer::set_water_mesh(const RoadRenderMesh& mesh) {
+    if (!initialized_) return;
+    pending_water_ = mesh;
+    ++water_revision_;
+}
+
 void Dx12Renderer::set_player_ui_mesh(const ui::PlayerUiMesh& mesh) {
     if (!initialized_) throw std::logic_error("UI mesh upload requires an initialized renderer");
     pending_ui_ = mesh;
@@ -721,6 +731,35 @@ void Dx12Renderer::render_frame() {
             traffic->update(traffic_bytes);
         }
         preview_buffer_revisions_[frame_index_] = preview_revision_;
+    }
+    if (water_buffer_revisions_[frame_index_] != water_revision_) {
+        auto& vertices = water_vertex_buffers_[frame_index_];
+        auto& indices = water_index_buffers_[frame_index_];
+        auto& traffic = water_traffic_buffers_[frame_index_];
+        if (pending_water_.vertices.empty() || pending_water_.indices.empty()) {
+            vertices.reset(); indices.reset(); traffic.reset();
+        } else {
+            const auto vertex_bytes = std::span<const std::byte>(reinterpret_cast<const std::byte*>(pending_water_.vertices.data()),
+                pending_water_.vertices.size() * sizeof(RoadRenderVertex));
+            const auto index_bytes = std::span<const std::byte>(reinterpret_cast<const std::byte*>(pending_water_.indices.data()),
+                pending_water_.indices.size() * sizeof(std::uint32_t));
+            const std::vector<std::uint8_t> traffic_values(pending_water_.vertices.size(), 20U);
+            const auto traffic_bytes = std::as_bytes(std::span<const std::uint8_t>(traffic_values));
+            if (!vertices || vertices->size_bytes() < vertex_bytes.size_bytes()) {
+                auto buffer = create_buffer({align_up(std::max<std::size_t>(4096U, vertex_bytes.size_bytes()), 4096U), true});
+                vertices.reset(static_cast<Dx12Buffer*>(buffer.release()));
+            }
+            if (!indices || indices->size_bytes() < index_bytes.size_bytes()) {
+                auto buffer = create_buffer({align_up(std::max<std::size_t>(4096U, index_bytes.size_bytes()), 4096U), true});
+                indices.reset(static_cast<Dx12Buffer*>(buffer.release()));
+            }
+            if (!traffic || traffic->size_bytes() < traffic_bytes.size_bytes()) {
+                auto buffer = create_buffer({align_up(std::max<std::size_t>(4096U, traffic_bytes.size_bytes()), 4096U), true});
+                traffic.reset(static_cast<Dx12Buffer*>(buffer.release()));
+            }
+            vertices->update(vertex_bytes); indices->update(index_bytes); traffic->update(traffic_bytes);
+        }
+        water_buffer_revisions_[frame_index_] = water_revision_;
     }
     if (ui_buffer_revisions_[frame_index_] != ui_revision_) {
         auto& vertices = ui_vertex_buffers_[frame_index_];
@@ -795,6 +834,16 @@ void Dx12Renderer::render_frame() {
         command_list_->IASetVertexBuffers(0, 2, vertex_views); command_list_->IASetIndexBuffer(&index_view);
         command_list_->DrawIndexedInstanced(page.index_count, 1, 0, 0, 0);
         ++frame_metrics_.draw_calls; ++frame_metrics_.visible_terrain_pages;
+    }
+    if (water_vertex_buffers_[frame_index_] && water_index_buffers_[frame_index_] && water_traffic_buffers_[frame_index_] && !pending_water_.indices.empty()) {
+        const D3D12_VERTEX_BUFFER_VIEW vertex_views[] = {
+            water_vertex_buffers_[frame_index_]->vertex_buffer_view(sizeof(RoadRenderVertex)),
+            water_traffic_buffers_[frame_index_]->vertex_buffer_view(sizeof(std::uint8_t))};
+        const auto index_view = water_index_buffers_[frame_index_]->index_buffer_view();
+        command_list_->IASetVertexBuffers(0, 2, vertex_views);
+        command_list_->IASetIndexBuffer(&index_view);
+        command_list_->DrawIndexedInstanced(static_cast<UINT>(pending_water_.indices.size()), 1, 0, 0, 0);
+        ++frame_metrics_.draw_calls;
     }
     if (!road_pages_.empty()) {
         for (const auto& [id, page] : road_pages_) {
@@ -923,9 +972,13 @@ void Dx12Renderer::shutdown() noexcept {
     for (auto& buffer : preview_vertex_buffers_) buffer.reset();
     for (auto& buffer : preview_index_buffers_) buffer.reset();
     for (auto& buffer : preview_traffic_buffers_) buffer.reset();
+    for (auto& buffer : water_vertex_buffers_) buffer.reset();
+    for (auto& buffer : water_index_buffers_) buffer.reset();
+    for (auto& buffer : water_traffic_buffers_) buffer.reset();
     for (auto& buffer : ui_vertex_buffers_) buffer.reset();
     for (auto& buffer : ui_index_buffers_) buffer.reset();
     pending_preview_ = {};
+    pending_water_ = {};
     pending_ui_ = {};
     index_count_ = 0;
     building_index_count_ = 0;

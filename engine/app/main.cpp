@@ -25,6 +25,7 @@
 #include "engine/terrain/terrain_edit.h"
 #include "engine/terrain/road_construction.h"
 #include "engine/terrain/hydrology.h"
+#include "engine/terrain/water_geography.h"
 #include "engine/power/power_utility.h"
 #include "engine/water/water_utility.h"
 #include "engine/ui/player_ui.h"
@@ -70,6 +71,23 @@ metroplex::graphics::RoadRenderMesh preview_mesh(const metroplex::transport::Roa
         else if (diagnostic.classification == metroplex::terrain::RoadConstructionClass::SurfaceWithEarthwork) color = {1.0f, 0.68f, 0.12f};
     }
     for (auto& vertex : mesh.vertices) { vertex.color[0] = color[0]; vertex.color[1] = color[1]; vertex.color[2] = color[2]; }
+    return mesh;
+}
+
+metroplex::graphics::RoadRenderMesh water_surface_mesh(
+    const metroplex::terrain::WaterGeographySnapshot& water, double spacing) {
+    metroplex::graphics::RoadRenderMesh mesh;
+    for (const auto& cell : water.cells()) {
+        const auto base = static_cast<std::uint32_t>(mesh.vertices.size());
+        const float x = static_cast<float>(static_cast<double>(cell.global_x) * spacing);
+        const float z = static_cast<float>(static_cast<double>(cell.global_z) * spacing);
+        const float y = cell.surface_level;
+        mesh.vertices.push_back({{x, y, z}, {0.10F, 0.48F, 0.92F, 0.92F}});
+        mesh.vertices.push_back({{x + static_cast<float>(spacing), y, z}, {0.10F, 0.48F, 0.92F, 0.92F}});
+        mesh.vertices.push_back({{x + static_cast<float>(spacing), y, z + static_cast<float>(spacing)}, {0.10F, 0.48F, 0.92F, 0.92F}});
+        mesh.vertices.push_back({{x, y, z + static_cast<float>(spacing)}, {0.10F, 0.48F, 0.92F, 0.92F}});
+        mesh.indices.insert(mesh.indices.end(), {base, base + 1U, base + 2U, base, base + 2U, base + 3U});
+    }
     return mesh;
 }
 
@@ -543,10 +561,17 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         graphics::RoadRenderPageCache road_cache(road_benchmark_count > 0U ? 512.0 : 4.0);
         terrain::TerrainConfig terrain_config{};
         terrain_config.fixture = flat_terrain ? terrain::TerrainFixture::Flat : terrain::TerrainFixture::Rolling;
+        if (arguments.find(L"--terrain=coastal") != std::wstring::npos) terrain_config.fixture = terrain::TerrainFixture::Coastal;
+        else if (arguments.find(L"--terrain=river-valley") != std::wstring::npos) terrain_config.fixture = terrain::TerrainFixture::RiverValley;
+        else if (arguments.find(L"--terrain=mountainous") != std::wstring::npos || arguments.find(L"--terrain=ridge") != std::wstring::npos) terrain_config.fixture = terrain::TerrainFixture::Ridge;
+        if (terrain_config.fixture == terrain::TerrainFixture::Flat) terrain_config.water_level = -100.0;
+        if (const auto position = arguments.find(L"--seed="); position != std::wstring::npos) terrain_config.seed = std::stoull(arguments.substr(position + 7U));
         terrain_config.sample_spacing = 0.5;
         terrain::TerrainHeightfield terrain_heightfield(terrain_config);
         graphics::TerrainRenderPageCache terrain_cache;
         terrain::HydrologySystem hydrology;
+        terrain::WaterGeographySnapshot water_geography;
+        graphics::RoadRenderMesh water_mesh;
         water::WaterNetwork water_network;
         water::SewageNetwork sewage_network;
         power::PowerNetwork power_network;
@@ -700,12 +725,18 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         };
         terrain_heightfield.update_residency(camera.center_x, camera.center_y, 2U);
         if (const auto target_sample = terrain_heightfield.sample_height(camera.center_x, camera.center_y)) camera.target_height = target_sample.height;
-        if (hydrology_debug) {
+        {
             const auto& snapshot = hydrology.rebuild(terrain_heightfield);
             terrain_cache.synchronize(terrain_heightfield, &snapshot);
-            core::log_format(core::LogLevel::Info, "Hydrology debug: {} cells, {} watersheds, {} river segments, {:.3f} ms",
-                snapshot.metrics().cells, snapshot.metrics().watersheds, snapshot.metrics().river_segments, hydrology.update_metrics().update_ms);
-        } else terrain_cache.synchronize(terrain_heightfield);
+            water_geography = terrain::WaterGeographySnapshot::build(terrain_heightfield, snapshot);
+            water_mesh = water_surface_mesh(water_geography, terrain_heightfield.config().sample_spacing);
+            core::log_format(core::LogLevel::Info, "Terrain/Water: fixture {}, seed {}, {} water cells, {} bodies, {:.2f} area, {} river segments",
+                static_cast<int>(terrain_heightfield.config().fixture), terrain_heightfield.config().seed,
+                water_geography.metrics().cells, water_geography.metrics().bodies, water_geography.metrics().water_area,
+                snapshot.metrics().river_segments);
+            if (hydrology_debug) core::log_format(core::LogLevel::Info, "Hydrology debug: {} cells, {} watersheds, {:.3f} ms",
+                snapshot.metrics().cells, snapshot.metrics().watersheds, hydrology.update_metrics().update_ms);
+        }
         terrain::RoadTerrainDependencyIndex terrain_road_dependencies;
         if (road_benchmark_count == 0U) terrain_road_dependencies.rebuild(terrain_heightfield, road_source);
         road_cache.set_terrain(&terrain_heightfield);
@@ -714,6 +745,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         bool page_upload_required = true;
         bool preview_upload_required = true;
         bool terrain_upload_required = true;
+        bool water_upload_required = true;
         bool building_upload_required = true;
         std::vector<transport::RoadSegmentId> pending_traffic_invalidation;
         transport::RoadNetworkCompileWorkspace routing_workspace;
@@ -1072,14 +1104,15 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 if (terrain_brush) {
                     const auto edit = terrain::apply_terrain_brush(terrain_heightfield, *terrain_brush);
                     if (edit.success) {
-                        if (hydrology_debug) {
-                            const auto& snapshot = hydrology.rebuild_after_terrain_edit(terrain_heightfield, edit.changed_pages);
-                            terrain_cache.synchronize(terrain_heightfield, &snapshot);
-                            core::log_format(core::LogLevel::Info, "Hydrology edit: {} changed pages, {} affected cells, {} recomputed, {:.3f} ms",
-                                edit.changed_pages.size(), hydrology.update_metrics().affected_cells,
-                                hydrology.update_metrics().recomputed_cells, hydrology.update_metrics().update_ms);
-                        }
-                        const auto terrain_render = hydrology_debug ? terrain_cache.metrics() : terrain_cache.synchronize(terrain_heightfield);
+                        const auto& snapshot = hydrology.rebuild_after_terrain_edit(terrain_heightfield, edit.changed_pages);
+                        terrain_cache.synchronize(terrain_heightfield, &snapshot);
+                        water_geography = terrain::WaterGeographySnapshot::build(terrain_heightfield, snapshot);
+                        water_mesh = water_surface_mesh(water_geography, terrain_heightfield.config().sample_spacing);
+                        water_upload_required = true;
+                        if (hydrology_debug) core::log_format(core::LogLevel::Info, "Hydrology edit: {} changed pages, {} affected cells, {} recomputed, {:.3f} ms",
+                            edit.changed_pages.size(), hydrology.update_metrics().affected_cells,
+                            hydrology.update_metrics().recomputed_cells, hydrology.update_metrics().update_ms);
+                        const auto terrain_render = terrain_cache.metrics();
                         const auto& refresh = terrain_road_dependencies.refresh(terrain_heightfield, road_source, edit.changed_pages, &routing);
                         for (const auto id : terrain_road_dependencies.dependent_roads(edit.changed_pages)) road_cache.mark_modified(id);
                         geometry_dirty = geometry_dirty || refresh.affected_roads != 0U;
@@ -1135,10 +1168,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 if (const auto target_sample = terrain_heightfield.sample_height(camera.center_x, camera.center_y)) camera.target_height = target_sample.height;
                 const auto& residency = terrain_heightfield.update_residency(camera.center_x, camera.center_y, 2U);
                 if (residency.pages_created != 0U || residency.pages_destroyed != 0U) {
-                    if (hydrology_debug) {
-                        const auto& snapshot = hydrology.rebuild(terrain_heightfield);
-                        terrain_cache.synchronize(terrain_heightfield, &snapshot);
-                    } else terrain_cache.synchronize(terrain_heightfield);
+                    const auto& snapshot = hydrology.rebuild(terrain_heightfield);
+                    terrain_cache.synchronize(terrain_heightfield, &snapshot);
+                    water_geography = terrain::WaterGeographySnapshot::build(terrain_heightfield, snapshot);
+                    water_mesh = water_surface_mesh(water_geography, terrain_heightfield.config().sample_spacing);
+                    water_upload_required = true;
                     terrain_upload_required = true;
                     for (const auto* page : terrain_heightfield.resident_pages()) {
                         const double extent = terrain_heightfield.page_extent();
@@ -1322,6 +1356,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     preview_cost, road_tool.placing(), road_preview.points.size() >= 2U};
                 renderer.set_player_ui_mesh(ui::build_player_ui_mesh(window.width(), window.height(), player_ui, presentation));
                 if (terrain_upload_required) { renderer.update_terrain_pages(terrain_cache.pages()); terrain_upload_required = false; }
+                if (water_upload_required) { renderer.set_water_mesh(water_mesh); water_upload_required = false; }
                 if (geometry_dirty) {
                     const auto& update = road_cache.rebuild_geometry(road_source);
                     road_visual_snapshot = graphics::build_road_visual_snapshot(road_source, road_visual_registry,

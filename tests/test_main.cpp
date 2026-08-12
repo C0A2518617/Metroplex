@@ -34,6 +34,8 @@
 #include "engine/terrain/road_elevation.h"
 #include "engine/terrain/road_construction.h"
 #include "engine/terrain/hydrology.h"
+#include "engine/terrain/water_geography.h"
+#include "engine/terrain/terrain_diagnostics.h"
 #include "engine/power/power_utility.h"
 #include "engine/water/water_utility.h"
 #include "engine/terrain/terrain_edit.h"
@@ -1771,6 +1773,7 @@ void hydrology_and_water_tests() {
     CHECK(hydrology_a.find(33, 8) != nullptr);
     CHECK(hydrology_a.find(32, 8)->downstream >= 0 || hydrology_a.find(32, 8)->sink != HydrologySinkKind::Draining);
     CHECK(hydrology_a.metrics().watersheds > 0U);
+
 
     TerrainConfig rolling_config{};
     rolling_config.fixture = TerrainFixture::Rolling;

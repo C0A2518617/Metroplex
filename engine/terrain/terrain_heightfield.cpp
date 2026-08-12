@@ -52,7 +52,7 @@ std::uint64_t TerrainPage::state_hash() const noexcept {
 TerrainHeightfield::TerrainHeightfield(TerrainConfig config) : config_(config) {
     if (config_.resolution < 2U || config_.resolution > 4097U || !std::isfinite(config_.sample_spacing) ||
         config_.sample_spacing <= 0.0 || !std::isfinite(config_.amplitude) || !std::isfinite(config_.frequency) ||
-        config_.frequency < 0.0) throw std::invalid_argument("invalid terrain heightfield configuration");
+        config_.frequency < 0.0 || !std::isfinite(config_.water_level)) throw std::invalid_argument("invalid terrain heightfield configuration");
     page_extent_ = static_cast<double>(config_.resolution - 1U) * config_.sample_spacing;
     if (!std::isfinite(page_extent_) || page_extent_ <= 0.0) throw std::invalid_argument("terrain page extent is not representable");
 }
@@ -75,7 +75,7 @@ bool TerrainHeightfield::restore_persistent_state(const TerrainPersistentState& 
         return false;
     };
     if (state.config.resolution < 2U || state.config.resolution > 4097U || !std::isfinite(state.config.sample_spacing) || state.config.sample_spacing <= 0.0 ||
-        !std::isfinite(state.config.amplitude) || !std::isfinite(state.config.frequency) || state.config.frequency < 0.0) return fail("invalid terrain configuration");
+        !std::isfinite(state.config.amplitude) || !std::isfinite(state.config.frequency) || state.config.frequency < 0.0 || !std::isfinite(state.config.water_level)) return fail("invalid terrain configuration");
     config_ = state.config;
     page_extent_ = static_cast<double>(config_.resolution - 1U) * config_.sample_spacing;
     pages_.clear();
@@ -101,11 +101,17 @@ float TerrainHeightfield::generated_height(std::int64_t sample_x, std::int64_t s
     if (config_.fixture == TerrainFixture::Rolling) {
         value = config_.amplitude * (0.62 * std::sin(x * config_.frequency + p0) +
             0.38 * std::cos(z * config_.frequency * 0.73 + p1));
-    } else {
+    } else if (config_.fixture == TerrainFixture::Ridge) {
         const double center = std::sin(x * config_.frequency * 0.45 + p0) * 12.0;
         const double distance = (z - center) * config_.frequency;
         value = config_.amplitude * (1.35 * std::exp(-distance * distance * 1.8) - 0.25 +
             0.12 * std::sin(x * config_.frequency * 1.7 + p1));
+    } else if (config_.fixture == TerrainFixture::Coastal) {
+        value = x * 0.08 + config_.amplitude * 0.22 * std::sin(z * config_.frequency * 0.8 + p0) +
+            config_.amplitude * 0.12 * std::cos(x * config_.frequency * 1.7 + p1);
+    } else {
+        value = std::abs(x) * 0.06 + config_.amplitude * 0.42 * std::cos(z * config_.frequency * 0.55 + p1) -
+            config_.amplitude * 0.9 * std::exp(-(x * x) * 0.012);
     }
     return static_cast<float>(value);
 }
@@ -275,6 +281,13 @@ void TerrainHeightfield::publish_pages() {
 
 std::uint64_t TerrainHeightfield::state_hash() const noexcept {
     std::uint64_t hash = 0x5445525241494E48ULL;
+    hash = mix(hash, config_.resolution);
+    hash = mix(hash, std::bit_cast<std::uint64_t>(config_.sample_spacing));
+    hash = mix(hash, static_cast<std::uint8_t>(config_.fixture));
+    hash = mix(hash, config_.seed);
+    hash = mix(hash, std::bit_cast<std::uint64_t>(config_.amplitude));
+    hash = mix(hash, std::bit_cast<std::uint64_t>(config_.frequency));
+    hash = mix(hash, std::bit_cast<std::uint64_t>(config_.water_level));
     std::vector<const TerrainPage*> pages;
     pages.reserve(pages_.size() + stored_pages_.size());
     for (const auto& [coord, page] : pages_) { (void)coord; pages.push_back(&page); }

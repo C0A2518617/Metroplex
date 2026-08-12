@@ -40,6 +40,8 @@ set(METROPLEX_ENGINE_SOURCES
     engine/terrain/road_elevation.cpp
     engine/terrain/road_construction.cpp
     engine/terrain/hydrology.cpp
+    engine/terrain/water_geography.cpp
+    engine/terrain/terrain_diagnostics.cpp
     engine/world/chunk_coords.cpp
     engine/world/chunk_world.cpp
     engine/economy/aggregate_economy.cpp

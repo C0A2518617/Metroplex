@@ -747,8 +747,8 @@ bool read_municipal_finance(Reader& r, finance::MunicipalFinancePersistentState&
     return r.u64(s.fiscal_period) && r.u64(s.fiscal_year) && r.u64(s.last_update_tick) && r.boolean(s.has_update_tick) && r.f64(s.utility_operating_cost);
 }
 
-void write_terrain_config(Writer& w, const terrain::TerrainConfig& c) { w.u32(c.resolution); w.f64(c.sample_spacing); w.u8(static_cast<std::uint8_t>(c.fixture)); w.u64(c.seed); w.f64(c.amplitude); w.f64(c.frequency); }
-bool read_terrain_config(Reader& r, terrain::TerrainConfig& c) { std::uint8_t fixture{}; if (!r.u32(c.resolution) || !r.f64(c.sample_spacing) || !r.u8(fixture) || fixture > static_cast<std::uint8_t>(terrain::TerrainFixture::Ridge) || !r.u64(c.seed) || !r.f64(c.amplitude) || !r.f64(c.frequency)) return false; c.fixture = static_cast<terrain::TerrainFixture>(fixture); return true; }
+void write_terrain_config(Writer& w, const terrain::TerrainConfig& c) { w.u32(c.resolution); w.f64(c.sample_spacing); w.u8(static_cast<std::uint8_t>(c.fixture)); w.u64(c.seed); w.f64(c.amplitude); w.f64(c.frequency); w.f64(c.water_level); }
+bool read_terrain_config(Reader& r, terrain::TerrainConfig& c) { std::uint8_t fixture{}; if (!r.u32(c.resolution) || !r.f64(c.sample_spacing) || !r.u8(fixture) || fixture > static_cast<std::uint8_t>(terrain::TerrainFixture::RiverValley) || !r.u64(c.seed) || !r.f64(c.amplitude) || !r.f64(c.frequency) || !r.f64(c.water_level)) return false; c.fixture = static_cast<terrain::TerrainFixture>(fixture); return true; }
 void write_terrain(Writer& w, const terrain::TerrainPersistentState& s) {
     write_terrain_config(w, s.config); write_count(w, s.edited_pages);
     for (const auto& p : s.edited_pages) { w.i32(p.coord.x); w.i32(p.coord.z); w.u32(p.resolution); w.f64(p.sample_spacing); w.u64(p.version); w.boolean(p.dirty); w.boolean(p.edited); w.u64(static_cast<std::uint64_t>(p.heights.size())); for (const auto v : p.heights) w.f32(v); }

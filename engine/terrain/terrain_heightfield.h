@@ -19,7 +19,7 @@ struct TerrainPageCoordHash {
     [[nodiscard]] std::size_t operator()(TerrainPageCoord coord) const noexcept;
 };
 
-enum class TerrainFixture : std::uint8_t { Flat, Rolling, Ridge };
+enum class TerrainFixture : std::uint8_t { Flat, Rolling, Ridge, Coastal, RiverValley };
 enum class TerrainSampleStatus : std::uint8_t { Resident, NotResident, InvalidCoordinate };
 
 struct TerrainConfig {
@@ -29,6 +29,7 @@ struct TerrainConfig {
     std::uint64_t seed = 0x4D4554524F504C58ULL;
     double amplitude = 4.0;
     double frequency = 0.08;
+    double water_level = 0.0;
 };
 
 struct TerrainPage {

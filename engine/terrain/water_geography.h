@@ -1,0 +1,88 @@
+#pragma once
+
+#include "engine/terrain/hydrology.h"
+
+#include <cstddef>
+#include <cstdint>
+#include <span>
+#include <unordered_map>
+#include <vector>
+
+namespace metroplex::terrain {
+
+enum class WaterBodyType : std::uint8_t { Ocean, Lake, River };
+
+struct WaterCellKey {
+    std::int64_t x = 0;
+    std::int64_t z = 0;
+    friend bool operator==(const WaterCellKey&, const WaterCellKey&) = default;
+};
+
+struct WaterCellKeyHash {
+    [[nodiscard]] std::size_t operator()(WaterCellKey key) const noexcept;
+};
+
+struct WaterCell {
+    std::int64_t global_x = 0;
+    std::int64_t global_z = 0;
+    float surface_level = 0.0F;
+    std::uint64_t body_id = 0;
+    WaterBodyType type = WaterBodyType::Lake;
+};
+
+struct WaterBody {
+    std::uint64_t id = 0;
+    WaterBodyType type = WaterBodyType::Lake;
+    std::size_t cell_count = 0;
+    double area = 0.0;
+    double minimum_x = 0.0;
+    double minimum_z = 0.0;
+    double maximum_x = 0.0;
+    double maximum_z = 0.0;
+};
+
+struct WaterGeographyMetrics {
+    std::size_t cells = 0;
+    std::size_t ocean_cells = 0;
+    std::size_t lake_cells = 0;
+    std::size_t river_cells = 0;
+    std::size_t bodies = 0;
+    double water_area = 0.0;
+};
+
+enum class WaterSampleStatus : std::uint8_t { Water, Dry, NotResident, InvalidCoordinate };
+
+struct WaterSample {
+    WaterSampleStatus status = WaterSampleStatus::NotResident;
+    WaterBodyType type = WaterBodyType::Lake;
+    std::uint64_t body_id = 0;
+    double surface_level = 0.0;
+    [[nodiscard]] explicit operator bool() const noexcept { return status == WaterSampleStatus::Water; }
+};
+
+class WaterGeographySnapshot {
+public:
+    [[nodiscard]] bool validate() const noexcept;
+    [[nodiscard]] std::span<const WaterCell> cells() const noexcept { return cells_; }
+    [[nodiscard]] std::span<const WaterBody> bodies() const noexcept { return bodies_; }
+    [[nodiscard]] const WaterGeographyMetrics& metrics() const noexcept { return metrics_; }
+    [[nodiscard]] std::uint64_t state_hash() const noexcept { return state_hash_; }
+    [[nodiscard]] const WaterCell* find(std::int64_t global_x, std::int64_t global_z) const noexcept;
+    [[nodiscard]] WaterSample sample(double world_x, double world_z, double spacing) const noexcept;
+
+    [[nodiscard]] static WaterGeographySnapshot build(
+        const TerrainHeightfield& terrain, const HydrologySnapshot& hydrology);
+
+private:
+    std::vector<WaterCell> cells_;
+    std::vector<WaterBody> bodies_;
+    std::unordered_map<WaterCellKey, std::size_t, WaterCellKeyHash> lookup_;
+    WaterGeographyMetrics metrics_{};
+    std::uint64_t state_hash_ = 0;
+    std::int64_t minimum_x_ = 0;
+    std::int64_t minimum_z_ = 0;
+    std::int64_t maximum_x_ = -1;
+    std::int64_t maximum_z_ = -1;
+};
+
+} // namespace metroplex::terrain
