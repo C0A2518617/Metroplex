@@ -121,6 +121,8 @@ target_link_libraries(metroplex_asset_compiler PRIVATE metroplex_engine)
 
 if(BUILD_TESTING)
     add_test(NAME metroplex_tests COMMAND metroplex_tests)
+    add_test(NAME metroplex_lifecycle_smoke COMMAND $<TARGET_FILE:metroplex_benchmark> lifecycle 100000 --population 100000 --chunks 64 --ticks 64 --scenario all --json)
+    set_tests_properties(metroplex_lifecycle_smoke PROPERTIES TIMEOUT 90 LABELS "lifecycle;determinism")
     if(WIN32)
         add_test(NAME metroplex_dx12_smoke COMMAND $<TARGET_FILE:metroplex> --smoke-test --flat-terrain)
         set_tests_properties(metroplex_dx12_smoke PROPERTIES TIMEOUT 30 LABELS "dx12;smoke")

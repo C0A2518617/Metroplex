@@ -787,6 +787,7 @@ void goods_flow_tests() {
     CHECK(failed.connected_gateways == 0);
     CHECK(failed.total_unmet_demand > 0.0);
     CHECK(recovery.set_gateway_enabled(21U, true));
+    CHECK(recovery.set_gateway_capacity(21U, 1.0, 1.0));
     const auto recovered = recovery.tick(16, world, economy, land_use_system, passenger_transport, network, mapping);
     CHECK(recovered.connected_gateways == 1);
     CHECK(recovered.imports > 0.0);

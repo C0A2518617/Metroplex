@@ -118,6 +118,17 @@ bool AggregateGoodsFlow::set_gateway_enabled(std::uint64_t id, bool enabled) noe
     return false;
 }
 
+bool AggregateGoodsFlow::set_gateway_capacity(std::uint64_t id, double import_capacity, double export_capacity) noexcept {
+    if (!std::isfinite(import_capacity) || !std::isfinite(export_capacity) || import_capacity < 0.0 || export_capacity < 0.0) return false;
+    for (auto& gateway : gateways_) {
+        if (gateway.id != id) continue;
+        gateway.import_capacity = import_capacity;
+        gateway.export_capacity = export_capacity;
+        return true;
+    }
+    return false;
+}
+
 GoodsFlowMetrics AggregateGoodsFlow::tick(
     std::uint64_t tick_value,
     const world::ChunkWorld& world,

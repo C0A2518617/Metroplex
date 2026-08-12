@@ -191,6 +191,7 @@ public:
     [[nodiscard]] std::span<const BuildingRecord> buildings() const noexcept { return buildings_; }
     [[nodiscard]] const BuildingDevelopmentMetrics& metrics() const noexcept { return metrics_; }
     [[nodiscard]] std::uint64_t state_hash() const noexcept { return metrics_.state_hash; }
+    [[nodiscard]] std::size_t state_bytes() const noexcept { return units_.capacity() * sizeof(DevelopmentUnitState) + buildings_.capacity() * sizeof(BuildingRecord) + dirty_chunks_.capacity() * sizeof(std::uint8_t); }
     [[nodiscard]] bool validate_invariants() const noexcept;
     [[nodiscard]] BuildingDevelopmentPersistentState capture_persistent_state() const;
     bool restore_persistent_state(const BuildingDevelopmentPersistentState& state, std::string* error = nullptr);
