@@ -36,6 +36,17 @@ std::size_t align_up(std::size_t value, std::size_t alignment) noexcept {
     return ((value + alignment - 1U) / alignment) * alignment;
 }
 
+std::uint32_t pack_visual_flags(const BuildingInstance& instance) noexcept {
+    return static_cast<std::uint32_t>(instance.lod & 0x03U) |
+        (static_cast<std::uint32_t>(instance.value_class & 0x03U) << 2U) |
+        (static_cast<std::uint32_t>(instance.age_class & 0x03U) << 4U) |
+        (static_cast<std::uint32_t>(instance.condition_class & 0x03U) << 6U) |
+        (static_cast<std::uint32_t>(instance.material_variant & 0x0FU) << 8U) |
+        (static_cast<std::uint32_t>(instance.roof_variant & 0x0FU) << 12U) |
+        (static_cast<std::uint32_t>(instance.window_variant & 0x0FU) << 16U) |
+        (static_cast<std::uint32_t>(instance.prop_variant & 0x0FU) << 20U);
+}
+
 std::vector<std::byte> read_binary_file(const std::filesystem::path& path) {
     std::ifstream stream(path, std::ios::binary | std::ios::ate);
     if (!stream) throw std::runtime_error("failed to open shader: " + path.string());
@@ -329,6 +340,7 @@ void Dx12Renderer::create_building_pipeline() {
         {"INSTANCE_ROTATION", 0, DXGI_FORMAT_R32G32_FLOAT, 1, 12, D3D12_INPUT_CLASSIFICATION_PER_INSTANCE_DATA, 1},
         {"INSTANCE_SIZE", 0, DXGI_FORMAT_R32G32B32_FLOAT, 1, 20, D3D12_INPUT_CLASSIFICATION_PER_INSTANCE_DATA, 1},
         {"INSTANCE_ASSET", 0, DXGI_FORMAT_R32_UINT, 1, 32, D3D12_INPUT_CLASSIFICATION_PER_INSTANCE_DATA, 1},
+        {"INSTANCE_FLAGS", 0, DXGI_FORMAT_R32_UINT, 1, 36, D3D12_INPUT_CLASSIFICATION_PER_INSTANCE_DATA, 1},
     };
     D3D12_GRAPHICS_PIPELINE_STATE_DESC description{};
     description.InputLayout = {input_elements, static_cast<UINT>(std::size(input_elements))};
@@ -537,30 +549,40 @@ void Dx12Renderer::update_building_pages(
     for (const auto& page : pages) {
         if (!page.resident) continue;
         active.insert(page.chunk_index);
-        std::vector<BuildingGpuInstance> gpu_instances;
-        gpu_instances.reserve(page.instances.size());
+        std::array<std::vector<BuildingGpuInstance>, 3> gpu_instances;
+        for (auto& instances : gpu_instances) instances.reserve(page.instances.size() / 3U + 1U);
+        const auto* fallback_asset = assets.archetypes().empty() ? nullptr : &assets.archetypes().front();
         for (const auto& instance : page.instances) {
             const auto* asset = assets.find(instance.asset_id);
+            if (asset == nullptr) asset = fallback_asset;
             if (asset == nullptr) continue;
-            gpu_instances.push_back({instance.position_x, instance.position_y, instance.position_z,
-                instance.rotation, instance.scale, asset->footprint_width, asset->height, asset->footprint_depth, instance.asset_id});
+            const auto lod = std::min<std::uint8_t>(instance.lod, 2U);
+            gpu_instances[lod].push_back({instance.position_x, instance.position_y, instance.position_z,
+                instance.rotation, instance.scale, asset->footprint_width, asset->height, asset->footprint_depth,
+                asset->id, pack_visual_flags(instance)});
         }
         auto& gpu = building_pages_[page.chunk_index];
-        const auto bytes = std::as_bytes(std::span<const BuildingGpuInstance>(gpu_instances));
-        if (bytes.empty()) gpu.instances.reset();
-        else {
-            const auto capacity = align_up(std::max<std::size_t>(4096U, bytes.size_bytes() + bytes.size_bytes() / 4U), 4096U);
-            if (!gpu.instances || gpu.instances->size_bytes() < bytes.size_bytes()) {
-                auto buffer = create_buffer({capacity, true});
-                gpu.instances.reset(static_cast<Dx12Buffer*>(buffer.release()));
+        gpu.used_bytes = 0U;
+        gpu.instance_count = 0U;
+        gpu.lod_counts = {};
+        for (std::size_t lod = 0; lod < gpu_instances.size(); ++lod) {
+            const auto bytes = std::as_bytes(std::span<const BuildingGpuInstance>(gpu_instances[lod]));
+            if (bytes.empty()) gpu.lod_instances[lod].reset();
+            else {
+                const auto capacity = align_up(std::max<std::size_t>(4096U, bytes.size_bytes() + bytes.size_bytes() / 4U), 4096U);
+                if (!gpu.lod_instances[lod] || gpu.lod_instances[lod]->size_bytes() < bytes.size_bytes()) {
+                    auto buffer = create_buffer({capacity, true});
+                    gpu.lod_instances[lod].reset(static_cast<Dx12Buffer*>(buffer.release()));
+                }
+                gpu.lod_instances[lod]->update(bytes);
+                gpu.used_bytes += bytes.size_bytes();
+                gpu.lod_counts[lod] = static_cast<std::uint32_t>(gpu_instances[lod].size());
+                gpu.instance_count += gpu.lod_counts[lod];
+                frame_metrics_.last_upload_bytes += bytes.size_bytes();
             }
-            gpu.instances->update(bytes);
         }
         gpu.bounds = {page.minimum_x, page.minimum_z, page.maximum_x, page.maximum_z};
-        gpu.used_bytes = bytes.size_bytes();
-        gpu.instance_count = static_cast<std::uint32_t>(gpu_instances.size());
         gpu.projection_hash = page.projection_hash;
-        frame_metrics_.last_upload_bytes += bytes.size_bytes();
     }
     for (auto iterator = building_pages_.begin(); iterator != building_pages_.end();) {
         if (!active.contains(iterator->first)) iterator = building_pages_.erase(iterator);
@@ -580,7 +602,7 @@ void Dx12Renderer::update_building_pages(
     }
     for (const auto& [id, page] : building_pages_) {
         (void)id;
-        if (page.instances) frame_metrics_.allocated_buffer_bytes += page.instances->size_bytes();
+        for (const auto& instances : page.lod_instances) if (instances) frame_metrics_.allocated_buffer_bytes += instances->size_bytes();
         frame_metrics_.used_buffer_bytes += page.used_bytes;
     }
 }
@@ -743,15 +765,20 @@ void Dx12Renderer::render_frame() {
         command_list_->IASetIndexBuffer(&building_index_view);
         for (const auto& [id, page] : building_pages_) {
             (void)id;
-            if (!page.instances || page.instance_count == 0U ||
+            if (page.instance_count == 0U ||
                 page.bounds.maximum_x < camera_.center_x - half_width || page.bounds.minimum_x > camera_.center_x + half_width ||
                 page.bounds.maximum_y < camera_.center_y - half_height || page.bounds.minimum_y > camera_.center_y + half_height) continue;
-            const auto instance_view = page.instances->vertex_buffer_view(sizeof(BuildingGpuInstance));
-            command_list_->IASetVertexBuffers(1, 1, &instance_view);
-            command_list_->DrawIndexedInstanced(building_index_count_, page.instance_count, 0, 0, 0);
-            ++frame_metrics_.draw_calls;
-            ++frame_metrics_.visible_building_pages;
-            frame_metrics_.visible_buildings += page.instance_count;
+            bool page_drawn = false;
+            for (std::size_t lod = 0; lod < page.lod_instances.size(); ++lod) {
+                if (!page.lod_instances[lod] || page.lod_counts[lod] == 0U) continue;
+                const auto instance_view = page.lod_instances[lod]->vertex_buffer_view(sizeof(BuildingGpuInstance));
+                command_list_->IASetVertexBuffers(1, 1, &instance_view);
+                command_list_->DrawIndexedInstanced(building_index_count_, page.lod_counts[lod], 0, 0, 0);
+                ++frame_metrics_.draw_calls;
+                page_drawn = true;
+                frame_metrics_.visible_buildings += page.lod_counts[lod];
+            }
+            if (page_drawn) ++frame_metrics_.visible_building_pages;
         }
     }
     D3D12_RESOURCE_BARRIER barrier_to_present{};

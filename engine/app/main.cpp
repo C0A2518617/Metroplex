@@ -541,7 +541,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         graphics::GeneralizedVisualProjectionConfig building_config{};
         building_config.lots.minimum_frontage = 20.0;
         building_config.lots.intersection_exclusion_radius = 0.5;
-        graphics::GeneralizedLandUseVisualProjection building_projection(utility_world, visual_land_use, building_config);
+        graphics::GeneralizedLandUseVisualProjection building_projection(utility_world, visual_land_use, building_config,
+            graphics::BuildingAssetCatalog::make_procedural_generalized(), &visual_development);
         building_projection.set_road_source(&road_source);
         building_projection.set_terrain(&terrain_heightfield);
         building_projection.project_all();

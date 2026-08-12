@@ -126,10 +126,11 @@ private:
     };
     std::unordered_map<terrain::TerrainPageCoord, GpuTerrainPage, terrain::TerrainPageCoordHash> terrain_pages_;
     struct GpuBuildingPage {
-        std::unique_ptr<Dx12Buffer> instances;
+        std::array<std::unique_ptr<Dx12Buffer>, 3> lod_instances;
         RoadRenderBounds bounds{};
         std::size_t used_bytes = 0;
         std::uint32_t instance_count = 0;
+        std::array<std::uint32_t, 3> lod_counts{};
         std::uint64_t projection_hash = 0;
     };
     std::unordered_map<std::uint32_t, GpuBuildingPage> building_pages_;

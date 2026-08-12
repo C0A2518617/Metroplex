@@ -12,6 +12,8 @@
 #include <span>
 #include <vector>
 
+namespace metroplex::building { class BuildingDevelopmentSystem; }
+
 namespace metroplex::graphics {
 
 enum class BuildingDensityMask : std::uint8_t {
@@ -38,6 +40,13 @@ enum class BuildingUseMask : std::uint8_t {
         static_cast<std::uint8_t>(BuildingUse::Civic),
 };
 
+enum class BuildingVisualLod : std::uint8_t {
+    Near = 0,
+    Medium = 1,
+    Far = 2,
+    Cluster = 3,
+};
+
 struct BuildingArchetype {
     std::uint16_t id = 0;
     const char* name = "";
@@ -53,6 +62,8 @@ struct BuildingArchetype {
     float commercial_visual_capacity = 0.0F;
     float industrial_visual_capacity = 0.0F;
     float civic_visual_capacity = 0.0F;
+    std::uint8_t lod_mask = 0x07U;
+    std::uint8_t material_variant_count = 1U;
 };
 
 class BuildingAssetCatalog {
@@ -76,6 +87,14 @@ struct BuildingInstance {
     std::uint32_t candidate_index = 0;
     std::uint16_t asset_id = 0;
     std::uint16_t flags = 0;
+    std::uint8_t lod = static_cast<std::uint8_t>(BuildingVisualLod::Near);
+    std::uint8_t value_class = 0;
+    std::uint8_t age_class = 0;
+    std::uint8_t condition_class = 0;
+    std::uint8_t material_variant = 0;
+    std::uint8_t roof_variant = 0;
+    std::uint8_t window_variant = 0;
+    std::uint8_t prop_variant = 0;
     float position_x = 0.0F;
     float position_y = 0.0F;
     float position_z = 0.0F;
@@ -119,8 +138,9 @@ struct BuildingGpuInstance {
     float size_y = 1.0F;
     float size_z = 1.0F;
     std::uint32_t asset_id = 0;
+    std::uint32_t visual_flags = 0;
 };
-static_assert(sizeof(BuildingGpuInstance) == 36U);
+static_assert(sizeof(BuildingGpuInstance) == 40U);
 
 struct ResidentialVisualProjectionConfig {
     bool enabled = true;

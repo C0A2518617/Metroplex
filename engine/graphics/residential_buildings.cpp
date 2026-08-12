@@ -35,6 +35,19 @@ std::uint64_t hash_coord(world::ChunkCoord coord) noexcept {
 
 double clamp01(double value) noexcept { return std::clamp(value, 0.0, 1.0); }
 
+std::uint8_t visual_class(double value) noexcept {
+    return static_cast<std::uint8_t>(std::clamp(static_cast<int>(std::floor(clamp01(value) * 4.0)), 0, 3));
+}
+
+std::uint8_t select_lod(const BuildingArchetype& asset, std::uint8_t desired) noexcept {
+    desired = std::min<std::uint8_t>(desired, 2U);
+    if ((asset.lod_mask & static_cast<std::uint8_t>(1U << desired)) != 0U) return desired;
+    for (std::uint8_t lod = 0; lod < 3U; ++lod) {
+        if ((asset.lod_mask & static_cast<std::uint8_t>(1U << lod)) != 0U) return lod;
+    }
+    return 2U;
+}
+
 std::uint8_t density_bit(land_use::DensityClass density) noexcept {
     switch (density) {
     case land_use::DensityClass::Low: return static_cast<std::uint8_t>(BuildingDensityMask::Low);
@@ -158,6 +171,7 @@ bool BuildingAssetCatalog::validate() const noexcept {
             (!std::isfinite(asset.commercial_visual_capacity) || asset.commercial_visual_capacity < 0.0F) ||
             (!std::isfinite(asset.industrial_visual_capacity) || asset.industrial_visual_capacity < 0.0F) ||
             (!std::isfinite(asset.civic_visual_capacity) || asset.civic_visual_capacity < 0.0F) ||
+            asset.lod_mask == 0U || asset.material_variant_count == 0U ||
             (asset.visual_capacity <= 0.0F && asset.residential_visual_capacity <= 0.0F &&
                 asset.commercial_visual_capacity <= 0.0F && asset.industrial_visual_capacity <= 0.0F && asset.civic_visual_capacity <= 0.0F) ||
             !std::isfinite(asset.footprint_width) || asset.footprint_width <= 0.0F ||
@@ -184,6 +198,8 @@ std::uint64_t BuildingAssetCatalog::state_hash() const noexcept {
         hash = mix(hash, std::bit_cast<std::uint32_t>(asset.commercial_visual_capacity));
         hash = mix(hash, std::bit_cast<std::uint32_t>(asset.industrial_visual_capacity));
         hash = mix(hash, std::bit_cast<std::uint32_t>(asset.civic_visual_capacity));
+        hash = mix(hash, asset.lod_mask);
+        hash = mix(hash, asset.material_variant_count);
     }
     return hash;
 }
@@ -418,10 +434,19 @@ bool ResidentialVisualProjection::project_chunk(std::size_t chunk_index) {
         }
         const auto height = terrain_ == nullptr ? 0.0 : terrain_->sample_height(candidate.x, candidate.z).height;
         const auto scale = 0.90 + static_cast<double>((asset_hash >> 32U) & 0xFFU) / 255.0 * 0.20;
+        const auto value_class = visual_class((housing_state.housing_price_index - 0.5) / 1.5);
+        const auto age_class = visual_class(1.0 - housing_state.developed_fraction);
+        const auto condition_class = visual_class(housing_state.suitability);
+        const auto desired_lod = static_cast<std::uint8_t>(housing_state.density_class == land_use::DensityClass::High ? BuildingVisualLod::Near :
+            housing_state.density_class == land_use::DensityClass::Medium ? BuildingVisualLod::Medium : BuildingVisualLod::Far);
+        const auto lod = select_lod(*asset, desired_lod);
         page.instances.push_back({
             stable_instance_id(config_.seed, page.coord, slot), asset_hash, static_cast<std::uint32_t>(chunk_index), slot,
-            asset->id, candidate.road_frontage ? 1U : 0U, static_cast<float>(candidate.x), static_cast<float>(height),
-            static_cast<float>(candidate.z), static_cast<float>(candidate.rotation), static_cast<float>(scale)});
+            asset->id, candidate.road_frontage ? 1U : 0U, lod, value_class, age_class, condition_class,
+            static_cast<std::uint8_t>((asset_hash >> 8U) & 0x03U), static_cast<std::uint8_t>((asset_hash >> 16U) & 0x03U),
+            static_cast<std::uint8_t>((asset_hash >> 24U) & 0x03U), static_cast<std::uint8_t>((asset_hash >> 32U) & 0x03U),
+            static_cast<float>(candidate.x), static_cast<float>(height), static_cast<float>(candidate.z),
+            static_cast<float>(candidate.rotation), static_cast<float>(scale)});
         const auto footprint_index = footprints.size();
         footprints.push_back(footprint);
         occupancy[cell_key(cell_x, cell_z)].push_back(footprint_index);
@@ -483,6 +508,10 @@ std::uint64_t ResidentialVisualProjection::page_projection_hash(const BuildingVi
         hash = mix(hash, instance.visual_seed);
         hash = mix(hash, instance.asset_id);
         hash = mix(hash, instance.candidate_index);
+        hash = mix(hash, instance.lod); hash = mix(hash, instance.value_class); hash = mix(hash, instance.age_class);
+        hash = mix(hash, instance.condition_class); hash = mix(hash, instance.material_variant); hash = mix(hash, instance.roof_variant);
+        hash = mix(hash, instance.window_variant); hash = mix(hash, instance.prop_variant);
+        hash = mix(hash, std::bit_cast<std::uint32_t>(instance.scale));
         hash = mix(hash, std::bit_cast<std::uint32_t>(instance.position_x));
         hash = mix(hash, std::bit_cast<std::uint32_t>(instance.position_y));
         hash = mix(hash, std::bit_cast<std::uint32_t>(instance.position_z));

@@ -101,3 +101,14 @@ asset compiler の `.masset` 形式には建物専用mesh payloadをまだ追加
 Building and lot projections are derived from world, generalized land use,
 roads, zoning, and terrain. They are regenerated after load rather than
 serialized as authoritative simulation state.
+
+## Current visual-phase update
+
+The current GPU ABI is 40 bytes per instance and includes packed visual flags
+for LOD, value, age, condition, material, roof, window, and prop variants.
+DX12 uploads separate Near/Medium/Far instance batches per resident page. See
+`docs/BUILDING_VISUAL_PIPELINE.md` for the selection, fallback, and validation
+contract. The older measurements above remain historical prototype data.
+The current Release 10M/4,096/1-tick sample reports 144,750 instances,
+12,191,256 CPU instance bytes, 10,422,000 GPU instance bytes, 4,032 shared
+mesh bytes, 16,384 projection draw groups, and 77.7723 ms projection time.

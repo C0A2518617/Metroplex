@@ -1,4 +1,5 @@
 #include "engine/graphics/generalized_buildings.h"
+#include "engine/building/building_development.h"
 
 #include <algorithm>
 #include <bit>
@@ -83,6 +84,19 @@ float capacity_for(const BuildingArchetype& asset, land_use::LandUseComponent co
     return 0.0F;
 }
 
+std::uint8_t visual_class(double value) noexcept {
+    return static_cast<std::uint8_t>(std::clamp(static_cast<int>(std::floor(std::clamp(value, 0.0, 0.999999) * 4.0)), 0, 3));
+}
+
+std::uint8_t select_lod(const BuildingArchetype& asset, std::uint8_t desired) noexcept {
+    desired = std::min<std::uint8_t>(desired, 2U);
+    if ((asset.lod_mask & static_cast<std::uint8_t>(1U << desired)) != 0U) return desired;
+    for (std::uint8_t lod = 0; lod < 3U; ++lod) {
+        if ((asset.lod_mask & static_cast<std::uint8_t>(1U << lod)) != 0U) return lod;
+    }
+    return 2U;
+}
+
 } // namespace
 
 BuildingAssetCatalog BuildingAssetCatalog::make_procedural_generalized() {
@@ -113,7 +127,15 @@ GeneralizedLandUseVisualProjection::GeneralizedLandUseVisualProjection(
     const land_use::GeneralizedLandUseSystem& land_use,
     GeneralizedVisualProjectionConfig config,
     BuildingAssetCatalog assets)
-    : world_(world), land_use_(land_use), config_(config), assets_(std::move(assets)), pages_(world.chunks().size()), lots_(world.chunks().size()) {
+    : GeneralizedLandUseVisualProjection(world, land_use, config, std::move(assets), nullptr) {}
+
+GeneralizedLandUseVisualProjection::GeneralizedLandUseVisualProjection(
+    const world::ChunkWorld& world,
+    const land_use::GeneralizedLandUseSystem& land_use,
+    GeneralizedVisualProjectionConfig config,
+    BuildingAssetCatalog assets,
+    const building::BuildingDevelopmentSystem* development)
+    : world_(world), land_use_(land_use), config_(config), assets_(std::move(assets)), development_(development), pages_(world.chunks().size()), lots_(world.chunks().size()) {
     if (!assets_.validate()) throw std::invalid_argument("invalid generalized building asset catalog");
     if (config_.chunk_world_size <= 0.0 || config_.maximum_lots_per_page == 0U || config_.maximum_buildings_per_page == 0U ||
         config_.lots.minimum_frontage <= 0.0 || config_.lots.maximum_frontage < config_.lots.minimum_frontage || config_.lots.lot_depth <= 0.0) {
@@ -146,6 +168,7 @@ std::uint64_t GeneralizedLandUseVisualProjection::input_hash(std::size_t chunk_i
     hash = mix(hash, config_.asset_version);
     for (const auto value : state.existing.shares) hash = mix(hash, std::bit_cast<std::uint64_t>(value));
     for (const auto value : state.capacity) hash = mix(hash, std::bit_cast<std::uint64_t>(value));
+    if (development_ != nullptr) hash = mix(hash, development_->state_hash());
     hash = mix(hash, placement_hash(chunk_index));
     hash = mix(hash, local_terrain_hash(terrain_, pages_[chunk_index].minimum_x, pages_[chunk_index].minimum_z,
         pages_[chunk_index].maximum_x, pages_[chunk_index].maximum_z));
@@ -302,6 +325,18 @@ bool GeneralizedLandUseVisualProjection::project_chunk(std::size_t chunk_index) 
     const auto density = density_mask(world_.chunks()[chunk_index].coord().x % 3 == 0 ? land_use::DensityClass::High :
         world_.chunks()[chunk_index].coord().x % 2 == 0 ? land_use::DensityClass::Medium : land_use::DensityClass::Low);
     const auto shares = land_state.existing.shares;
+    std::array<const building::BuildingRecord*, building::BuildingUseCount> records{};
+    if (development_ != nullptr) {
+        for (const auto& record : development_->buildings()) {
+            if (record.chunk_index != chunk_index) continue;
+            const auto use = static_cast<std::size_t>(record.use);
+            if (use < records.size()) records[use] = &record;
+        }
+    }
+    double chunk_value = 0.5;
+    if (const auto* land_value = land_use_.land_value_system(); land_value != nullptr && chunk_index < land_value->chunks().size()) {
+        chunk_value = land_value->chunks()[chunk_index].general_value;
+    }
     for (const auto& lot : lots_[chunk_index]) {
         if (page.instances.size() >= config_.maximum_buildings_per_page) break;
         const auto lot_seed = splitmix64(config_.seed ^ lot.stable_seed);
@@ -315,12 +350,27 @@ bool GeneralizedLandUseVisualProjection::project_chunk(std::size_t chunk_index) 
         }
         const auto requested_mask = use_mixed ? static_cast<std::uint8_t>(BuildingUse::Mixed) : use_bit(component);
         if ((lot.allowed_use_mask & requested_mask) == 0U) continue;
+        const auto record_index = use_mixed ? static_cast<std::size_t>(building::BuildingUse::Mixed) :
+            (component == land_use::LandUseComponent::Residential ? static_cast<std::size_t>(building::BuildingUse::Residential) :
+             component == land_use::LandUseComponent::Commercial ? static_cast<std::size_t>(building::BuildingUse::Commercial) :
+             component == land_use::LandUseComponent::Industrial ? static_cast<std::size_t>(building::BuildingUse::Industrial) :
+             static_cast<std::size_t>(building::BuildingUse::Residential));
+        const auto* record = record_index < records.size() ? records[record_index] : nullptr;
+        const auto value_class = visual_class(chunk_value);
+        const auto condition = record != nullptr ? std::clamp(record->condition, 0.0, 1.0) : std::clamp(land_state.suitability, 0.0, 1.0);
+        const auto condition_class = visual_class(condition);
+        const auto current_tick = development_ != nullptr ? development_->metrics().tick : land_state.development_update_count * 32U;
+        const auto age_signal = record != nullptr && current_tick >= record->creation_tick ?
+            std::min(1.0, static_cast<double>(current_tick - record->creation_tick) / 2048.0) : std::clamp(1.0 - land_state.developed_fraction, 0.0, 1.0);
+        const auto age_class = visual_class(age_signal);
         std::vector<const BuildingArchetype*> candidates;
         for (const auto& asset : assets_.archetypes()) if ((asset.usage_mask & requested_mask) != 0U && (asset.density_mask & density) != 0U &&
             static_cast<double>(asset.footprint_width) + config_.minimum_spacing <= lot.frontage_width &&
             static_cast<double>(asset.footprint_depth) + config_.minimum_spacing <= lot.depth) candidates.push_back(&asset);
         if (candidates.empty()) { ++page.rejected_overlap; continue; }
-        const auto* asset = candidates[lot_seed % candidates.size()];
+        auto candidate_index = static_cast<std::size_t>(lot_seed % candidates.size());
+        if (value_class >= 3U && candidates.size() > 1U) candidate_index = (candidate_index + candidates.size() - 1U) % candidates.size();
+        const auto* asset = candidates[candidate_index];
         const auto aabb = Aabb{lot.center_x, lot.center_z, static_cast<double>(asset->footprint_width) * 0.5,
             static_cast<double>(asset->footprint_depth) * 0.5};
         bool overlap = false;
@@ -334,15 +384,25 @@ bool GeneralizedLandUseVisualProjection::project_chunk(std::size_t chunk_index) 
         const auto old = old_by_slot.find(lot.interval_index);
         const auto x = old != old_by_slot.end() ? old->second.position_x : static_cast<float>(lot.center_x);
         const auto z = old != old_by_slot.end() ? old->second.position_z : static_cast<float>(lot.center_z);
-        const auto rotation = old != old_by_slot.end() ? old->second.rotation : static_cast<float>(lot.orientation);
+        const auto variation_seed = splitmix64(lot_seed ^ (static_cast<std::uint64_t>(asset->id) << 24U));
+        const auto rotation = old != old_by_slot.end() ? old->second.rotation : static_cast<float>(lot.orientation +
+            (static_cast<double>(variation_seed & 0xFFU) / 255.0 - 0.5) * 0.10);
         const auto height = terrain_ == nullptr ? 0.0F : static_cast<float>(terrain_->sample_height(x, z).height);
+        const auto desired_lod = static_cast<std::uint8_t>(density == static_cast<std::uint8_t>(BuildingDensityMask::High) ? BuildingVisualLod::Near :
+            density == static_cast<std::uint8_t>(BuildingDensityMask::Medium) ? BuildingVisualLod::Medium : BuildingVisualLod::Far);
+        const auto lod = select_lod(*asset, desired_lod);
         const auto residential_capacity = capacity_for(*asset, land_use::LandUseComponent::Residential);
         const auto commercial_capacity = capacity_for(*asset, land_use::LandUseComponent::Commercial);
         const auto industrial_capacity = capacity_for(*asset, land_use::LandUseComponent::Industrial);
         const auto civic_capacity = capacity_for(*asset, land_use::LandUseComponent::Civic);
-        page.instances.push_back({mix(config_.seed, lot.stable_id), lot_seed, static_cast<std::uint32_t>(chunk_index), lot.interval_index,
-            asset->id, static_cast<std::uint16_t>(1U | (use_mixed ? 2U : 0U)), x, height, z, rotation, 1.0F,
-            residential_capacity, commercial_capacity, industrial_capacity, civic_capacity});
+        BuildingInstance instance{mix(config_.seed, lot.stable_id), lot_seed, static_cast<std::uint32_t>(chunk_index), lot.interval_index,
+            asset->id, static_cast<std::uint16_t>(1U | (use_mixed ? 2U : 0U)), lod, value_class, age_class, condition_class,
+            static_cast<std::uint8_t>(variation_seed % std::max<std::uint8_t>(1U, asset->material_variant_count)),
+            static_cast<std::uint8_t>((variation_seed >> 8U) & 0x03U), static_cast<std::uint8_t>((variation_seed >> 16U) & 0x03U),
+            static_cast<std::uint8_t>((variation_seed >> 24U) & 0x03U), x, height, z, rotation,
+            static_cast<float>(0.94 + static_cast<double>((variation_seed >> 32U) & 0xFFU) / 255.0 * 0.12),
+            residential_capacity, commercial_capacity, industrial_capacity, civic_capacity};
+        page.instances.push_back(instance);
         footprints.push_back(aabb);
         page.visual_use_capacity[0] += residential_capacity;
         page.visual_use_capacity[1] += commercial_capacity;
@@ -394,6 +454,9 @@ std::uint64_t GeneralizedLandUseVisualProjection::projection_hash(const Building
         hash = mix(hash, instance.stable_id);
         hash = mix(hash, instance.asset_id);
         hash = mix(hash, instance.candidate_index);
+        hash = mix(hash, instance.lod); hash = mix(hash, instance.value_class); hash = mix(hash, instance.age_class);
+        hash = mix(hash, instance.condition_class); hash = mix(hash, instance.material_variant); hash = mix(hash, instance.roof_variant);
+        hash = mix(hash, instance.window_variant); hash = mix(hash, instance.prop_variant);
         hash = mix(hash, std::bit_cast<std::uint32_t>(instance.position_x));
         hash = mix(hash, std::bit_cast<std::uint32_t>(instance.position_z));
     }

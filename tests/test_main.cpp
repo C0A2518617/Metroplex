@@ -2324,7 +2324,7 @@ void residential_visual_projection_tests() {
     ResidentialVisualProjection projection(world, housing, projection_config);
     CHECK(projection.assets().validate());
     CHECK(projection.assets().archetypes().size() >= 3U);
-    CHECK(sizeof(graphics::BuildingGpuInstance) == 36U);
+    CHECK(sizeof(graphics::BuildingGpuInstance) == 40U);
     CHECK(!graphics::BuildingAssetCatalog{}.validate());
     for (const auto& asset : projection.assets().archetypes()) {
         CHECK((asset.usage_mask & static_cast<std::uint8_t>(graphics::BuildingUse::Residential)) != 0U);
@@ -2449,6 +2449,16 @@ void generalized_land_use_tests() {
     CHECK(projection.lots(0).size() > 0U);
     CHECK(projection.page(0)->target_use_capacity[static_cast<std::size_t>(LandUseComponent::Commercial)] > 0.0);
     CHECK(projection.state_hash() != 0U);
+    bool has_visual_variation = false;
+    for (const auto& instance : projection.page(0)->instances) {
+        CHECK(instance.lod <= static_cast<std::uint8_t>(graphics::BuildingVisualLod::Cluster));
+        CHECK(instance.value_class < 4U);
+        CHECK(instance.age_class < 4U);
+        CHECK(instance.condition_class < 4U);
+        has_visual_variation = has_visual_variation || instance.material_variant != 0U || instance.roof_variant != 0U ||
+            instance.window_variant != 0U || instance.prop_variant != 0U;
+    }
+    CHECK(has_visual_variation);
     const auto projection_hash = projection.state_hash();
     const auto first_lot_id = projection.lots(0).front().stable_id;
     CHECK(first_lot_id != 0U);

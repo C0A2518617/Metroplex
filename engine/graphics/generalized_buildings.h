@@ -73,6 +73,12 @@ public:
         const land_use::GeneralizedLandUseSystem& land_use,
         GeneralizedVisualProjectionConfig config = {},
         BuildingAssetCatalog assets = BuildingAssetCatalog::make_procedural_generalized());
+    GeneralizedLandUseVisualProjection(
+        const world::ChunkWorld& world,
+        const land_use::GeneralizedLandUseSystem& land_use,
+        GeneralizedVisualProjectionConfig config,
+        BuildingAssetCatalog assets,
+        const building::BuildingDevelopmentSystem* development);
 
     void set_road_source(const transport::RoadNetworkSource* roads) noexcept;
     void set_terrain(const terrain::TerrainHeightfield* terrain) noexcept;
@@ -103,6 +109,7 @@ private:
     const land_use::GeneralizedLandUseSystem& land_use_;
     GeneralizedVisualProjectionConfig config_{};
     BuildingAssetCatalog assets_{};
+    const building::BuildingDevelopmentSystem* development_ = nullptr;
     const transport::RoadNetworkSource* roads_ = nullptr;
     const terrain::TerrainHeightfield* terrain_ = nullptr;
     std::vector<BuildingVisualPage> pages_;
