@@ -82,9 +82,10 @@ public:
     TerrainPage& ensure_resident(TerrainPageCoord coord);
     bool release(TerrainPageCoord coord);
     const TerrainResidencyMetrics& update_residency(double world_x, double world_z, std::uint32_t radius_pages,
-        std::uint32_t keep_radius_pages = 0U);
+        std::uint32_t keep_radius_pages = 0U, std::uint32_t max_pages_created = 0U);
 
     [[nodiscard]] TerrainHeightSample sample_height(double world_x, double world_z) const noexcept;
+    [[nodiscard]] float sample_generated_height(double world_x, double world_z) const noexcept;
     [[nodiscard]] TerrainGradientSample sample_gradient(double world_x, double world_z) const noexcept;
     [[nodiscard]] TerrainPageCoord page_coord(double world_x, double world_z) const noexcept;
     [[nodiscard]] const TerrainPage* find_page(TerrainPageCoord coord) const noexcept;
@@ -117,6 +118,7 @@ struct TerrainQuantizationMetrics {
     double mean_error = 0.0;
 };
 
+[[nodiscard]] float overview_height(const TerrainConfig& config, double world_x, double world_z) noexcept;
 [[nodiscard]] TerrainQuantizationMetrics compare_uint16_quantization(std::span<const float> heights) noexcept;
 
 } // namespace metroplex::terrain

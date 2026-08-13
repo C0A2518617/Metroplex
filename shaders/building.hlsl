@@ -22,6 +22,8 @@ cbuffer CameraConstants : register(b0) {
     float4 cameraRow1;
     float4 cameraRow2;
     float4 cameraRow3;
+    float2 cameraOriginXZ;
+    float2 cameraPad;
 };
 
 cbuffer BuildingTextureConstants : register(b1) { uint textureSliceCount; };
@@ -81,7 +83,9 @@ PixelInput main(VertexInput input) {
     const float s = sin(rotation);
     const float3 local = input.position * input.instanceSize * scale;
     const float3 rotated = float3(local.x * c - local.z * s, local.y, local.x * s + local.z * c);
-    const float4 world = float4(input.instancePosition + rotated, 1.0f);
+    float3 relative = input.instancePosition + rotated;
+    relative.xz -= cameraOriginXZ;
+    const float4 world = float4(relative, 1.0f);
     output.position = float4(dot(cameraRow0, world), dot(cameraRow1, world), dot(cameraRow2, world), dot(cameraRow3, world));
     output.uv = input.uv * max(1.0f, input.instanceSize.x * 0.16f);
     output.surface = input.surface; output.assetId = input.assetId; output.visualFlags = input.visualFlags;

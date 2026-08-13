@@ -510,7 +510,9 @@ std::array<float, 16> RoadCamera::clip_rows(double aspect) const noexcept {
     const double forward[3] = {sin_yaw * sin_pitch, -cos_pitch, cos_yaw * sin_pitch};
     const double right[3] = {cos_yaw, 0.0, -sin_yaw};
     const double up[3] = {sin_yaw * cos_pitch, sin_pitch, cos_yaw * cos_pitch};
-    const double target[3] = {center_x, target_height, center_y};
+    // Camera-relative XZ: the vertex shader subtracts camera.xz so far-from-origin
+    // pans keep float precision. Simulation coordinates stay unchanged.
+    const double target[3] = {0.0, target_height, 0.0};
     const auto translation = [&target](const double basis[3]) {
         return -(basis[0] * target[0] + basis[1] * target[1] + basis[2] * target[2]);
     };
@@ -585,6 +587,15 @@ std::optional<transport::RoadSegmentId> pick_road_segment(const transport::RoadN
         }
     }
     return result;
+}
+
+std::array<float, 20> camera_root_constants(const RoadCamera& camera, double aspect) noexcept {
+    const auto rows = camera.clip_rows(aspect);
+    std::array<float, 20> constants{};
+    for (std::size_t index = 0; index < 16; ++index) constants[index] = rows[index];
+    constants[16] = static_cast<float>(std::isfinite(camera.center_x) ? camera.center_x : 0.0);
+    constants[17] = static_cast<float>(std::isfinite(camera.center_y) ? camera.center_y : 0.0);
+    return constants;
 }
 
 void sanitize_camera(RoadCamera& camera, double minimum_world_height, double maximum_world_height) noexcept {

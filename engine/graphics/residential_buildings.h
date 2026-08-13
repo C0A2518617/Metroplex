@@ -176,6 +176,8 @@ struct BuildingInstanceBatch {
     std::uint32_t instance_count = 0;
 };
 
+[[nodiscard]] std::uint32_t pack_building_visual_flags(const BuildingInstance& instance) noexcept;
+
 [[nodiscard]] std::vector<BuildingInstanceBatch> build_building_batches(
     std::span<const BuildingVisualPage> pages,
     const BuildingAssetCatalog& assets);

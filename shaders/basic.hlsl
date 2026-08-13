@@ -33,11 +33,15 @@ cbuffer CameraConstants : register(b0) {
     float4 cameraRow1;
     float4 cameraRow2;
     float4 cameraRow3;
+    float2 cameraOriginXZ;
+    float2 cameraPad;
 };
 
 PixelInput main(VertexInput input) {
     PixelInput output;
-    const float4 world = float4(input.position, 1.0f);
+    float3 relative = input.position;
+    relative.xz -= cameraOriginXZ;
+    const float4 world = float4(relative, 1.0f);
     output.position = float4(dot(cameraRow0, world), dot(cameraRow1, world), dot(cameraRow2, world), dot(cameraRow3, world));
     output.color = trafficColor(input.traffic);
     return output;

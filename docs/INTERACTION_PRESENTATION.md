@@ -1,14 +1,16 @@
 # Interaction / Presentation Recovery
 
-This document tracks the Interaction / Presentation Recovery phase from `Instruction.md`. New large simulation features are out of scope. Priority is Performance Foundation → Camera/Controls → Functional UI → Visual Pass 1 → Audio Pass 1 → Polish.
+This document tracks Interaction / Presentation work. After GPU instancing, the active brief is **Extreme Zoom-Out / Metropolitan View** (`Instruction.md`, `docs/METROPOLITAN_VIEW.md`).
 
 ## Current foundation (2026-08-13)
 
 ### Performance
 
 - HUD perf overlay reports FPS, CPU/GPU/sim ms, draw calls, triangles, upload bytes, and visible terrain/road/building pages. Measure in **Release**, not Debug + DX12 debug layer.
-- Static terrain, road geometry, and building instance buffers live on the **DEFAULT** heap. CPU-visible upload heaps are only used as staging copies and for dynamic traffic/preview/UI/water/rail streams.
-- Camera pan inside already-resident pages does not rebuild terrain or road CPU meshes (`pages_created == 0`, `dirty_segments == 0`). Streaming still creates pages at residency boundaries; hydrology is not rebuilt on every page cross.
+- Static terrain, road geometry, building instance buffers, and **water pages** live on the **DEFAULT** heap. CPU-visible upload heaps are only used as staging copies and for dynamic traffic/preview/UI/rail streams.
+- Camera pan inside already-resident pages does not rebuild terrain or road CPU meshes (`pages_created == 0`, `dirty_segments == 0`). Streaming creates at most a few heightfield pages per frame. Hydrology/water is rebuilt one page at a time; stopping the camera no longer dumps a full-city water rebuild.
+- Close zoom-out still uses heightfield residency (max radius 8) with coarser visual step and 2×2 / 4×4 tiles. District+ switches to a 256 km overview mesh (terrain, coast, rivers, urban footprint, major roads/rails). City / Metropolitan do not stream or draw millions of detailed pages. Camera streaming does not dirty existing road meshes.
+- VSync off uses DXGI tearing (`ALLOW_TEARING`) so Present is not DWM-capped near 60 Hz. VSync on still locks to the monitor refresh (120 Hz → 120 FPS). Do not add a post-Present sleep.
 - Graphics Low/Medium/High changes visual terrain step and draw-distance scale only. Heightfield residency (simulation/hydrology) is independent of the graphics preset.
 
 ### Camera / controls

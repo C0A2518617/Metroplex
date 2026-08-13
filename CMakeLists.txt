@@ -38,7 +38,9 @@ set(METROPLEX_ENGINE_SOURCES
     engine/graphics/rail_render.cpp
     engine/graphics/road_visuals.cpp
     engine/graphics/residential_buildings.cpp
+    engine/graphics/static_instances.cpp
     engine/graphics/terrain_render.cpp
+    engine/graphics/metro_view.cpp
     engine/terrain/terrain_heightfield.cpp
     engine/terrain/terrain_edit.cpp
     engine/terrain/road_elevation.cpp

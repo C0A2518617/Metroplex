@@ -1,4 +1,5 @@
 #include "engine/graphics/dx12/dx12_renderer.h"
+#include "engine/graphics/static_instances.h"
 
 #include "engine/assets/material_runtime.h"
 #include "engine/core/assertions.h"
@@ -72,17 +73,6 @@ ProceduralBuildingMesh make_procedural_building_mesh() {
 
 std::size_t align_up(std::size_t value, std::size_t alignment) noexcept {
     return ((value + alignment - 1U) / alignment) * alignment;
-}
-
-std::uint32_t pack_visual_flags(const BuildingInstance& instance) noexcept {
-    return static_cast<std::uint32_t>(instance.lod & 0x03U) |
-        (static_cast<std::uint32_t>(instance.value_class & 0x03U) << 2U) |
-        (static_cast<std::uint32_t>(instance.age_class & 0x03U) << 4U) |
-        (static_cast<std::uint32_t>(instance.condition_class & 0x03U) << 6U) |
-        (static_cast<std::uint32_t>(instance.material_variant & 0x0FU) << 8U) |
-        (static_cast<std::uint32_t>(instance.roof_variant & 0x0FU) << 12U) |
-        (static_cast<std::uint32_t>(instance.window_variant & 0x0FU) << 16U) |
-        (static_cast<std::uint32_t>(instance.prop_variant & 0x0FU) << 20U);
 }
 
 std::vector<std::byte> read_binary_file(const std::filesystem::path& path) {
@@ -254,6 +244,11 @@ void Dx12Renderer::create_device() {
 }
 
 void Dx12Renderer::create_swapchain(HWND window, std::uint32_t width, std::uint32_t height) {
+    BOOL allow_tearing = FALSE;
+    if (FAILED(factory_->CheckFeatureSupport(DXGI_FEATURE_PRESENT_ALLOW_TEARING, &allow_tearing, sizeof(allow_tearing)))) {
+        allow_tearing = FALSE;
+    }
+    tearing_supported_ = allow_tearing == TRUE;
     DXGI_SWAP_CHAIN_DESC1 description{};
     description.Width = width;
     description.Height = height;
@@ -262,6 +257,7 @@ void Dx12Renderer::create_swapchain(HWND window, std::uint32_t width, std::uint3
     description.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
     description.SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD;
     description.SampleDesc.Count = 1;
+    description.Flags = tearing_supported_ ? DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING : 0U;
     ComPtr<IDXGISwapChain1> swapchain;
     throw_if_failed(factory_->CreateSwapChainForHwnd(command_queue_.Get(), window, &description, nullptr, nullptr, &swapchain), "CreateSwapChainForHwnd");
     throw_if_failed(factory_->MakeWindowAssociation(window, DXGI_MWA_NO_ALT_ENTER), "MakeWindowAssociation");
@@ -326,7 +322,7 @@ void Dx12Renderer::create_graphics_pipeline() {
     camera_parameter.ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS;
     camera_parameter.Constants.ShaderRegister = 0;
     camera_parameter.Constants.RegisterSpace = 0;
-    camera_parameter.Constants.Num32BitValues = 16;
+    camera_parameter.Constants.Num32BitValues = 20;
     camera_parameter.ShaderVisibility = D3D12_SHADER_VISIBILITY_VERTEX;
     D3D12_DESCRIPTOR_RANGE texture_range{}; texture_range.RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_SRV; texture_range.NumDescriptors = 1; texture_range.BaseShaderRegister = 0; texture_range.OffsetInDescriptorsFromTableStart = D3D12_DESCRIPTOR_RANGE_OFFSET_APPEND;
     D3D12_ROOT_PARAMETER parameters[3]{}; parameters[0] = camera_parameter;
@@ -539,6 +535,7 @@ void Dx12Renderer::set_road_mesh(const RoadRenderMesh& mesh) {
     traffic_buffer_.reset();
     road_pages_.clear();
     terrain_pages_.clear();
+    water_pages_.clear();
     for (auto& buffer : preview_vertex_buffers_) buffer.reset();
     for (auto& buffer : preview_index_buffers_) buffer.reset();
     for (auto& buffer : preview_traffic_buffers_) buffer.reset();
@@ -715,81 +712,122 @@ void Dx12Renderer::update_terrain_pages(std::span<const TerrainRenderPage* const
     }
 }
 
+void Dx12Renderer::update_water_pages(std::span<const WaterRenderPage* const> pages) {
+    if (!initialized_) throw std::logic_error("water page upload requires an initialized renderer");
+    bool changed = water_pages_.size() != pages.size();
+    bool needs_idle = false;
+    std::unordered_set<terrain::TerrainPageCoord, terrain::TerrainPageCoordHash> incoming;
+    incoming.reserve(pages.size());
+    for (const auto* page : pages) {
+        incoming.insert(page->id);
+        const auto found = water_pages_.find(page->id);
+        if (found == water_pages_.end() || found->second.source_version != page->source_version ||
+            found->second.index_count != static_cast<std::uint32_t>(page->mesh.indices.size())) changed = true;
+        if (found != water_pages_.end() && found->second.source_version != page->source_version) needs_idle = true;
+    }
+    for (const auto& [id, page] : water_pages_) { (void)page; if (!incoming.contains(id)) { changed = true; needs_idle = true; } }
+    if (!changed) return;
+    if (needs_idle) wait_idle();
+    std::unordered_set<terrain::TerrainPageCoord, terrain::TerrainPageCoordHash> active;
+    active.reserve(pages.size());
+    for (const auto* page : pages) {
+        active.insert(page->id);
+        auto& gpu = water_pages_[page->id];
+        const auto vertex_bytes = std::span<const std::byte>(reinterpret_cast<const std::byte*>(page->mesh.vertices.data()),
+            page->mesh.vertices.size() * sizeof(RoadRenderVertex));
+        const auto index_bytes = std::span<const std::byte>(reinterpret_cast<const std::byte*>(page->mesh.indices.data()),
+            page->mesh.indices.size() * sizeof(std::uint32_t));
+        const auto traffic_bytes = std::as_bytes(std::span<const std::uint8_t>(page->traffic_values));
+        if (gpu.source_version != page->source_version || gpu.index_count != static_cast<std::uint32_t>(page->mesh.indices.size())) {
+            if (page->mesh.indices.empty() || page->mesh.vertices.empty()) {
+                if (gpu.vertices) default_resident_.erase(gpu.vertices->native_resource());
+                if (gpu.indices) default_resident_.erase(gpu.indices->native_resource());
+                if (gpu.traffic) default_resident_.erase(gpu.traffic->native_resource());
+                gpu = {};
+                gpu.source_version = page->source_version;
+                gpu.bounds = page->bounds;
+                continue;
+            }
+            const auto vertex_capacity = align_up(std::max<std::size_t>(4096U, vertex_bytes.size_bytes() + vertex_bytes.size_bytes() / 4U), 4096U);
+            const auto index_capacity = align_up(std::max<std::size_t>(4096U, index_bytes.size_bytes() + index_bytes.size_bytes() / 4U), 4096U);
+            const auto traffic_capacity = align_up(std::max<std::size_t>(4096U, traffic_bytes.size_bytes() + traffic_bytes.size_bytes() / 4U), 4096U);
+            if (!gpu.vertices || gpu.vertices->cpu_visible() || gpu.vertices->size_bytes() < vertex_bytes.size_bytes()) {
+                replace_default_buffer(gpu.vertices, vertex_capacity);
+            }
+            if (!gpu.indices || gpu.indices->cpu_visible() || gpu.indices->size_bytes() < index_bytes.size_bytes()) {
+                replace_default_buffer(gpu.indices, index_capacity);
+            }
+            if (!gpu.traffic || gpu.traffic->cpu_visible() || gpu.traffic->size_bytes() < traffic_bytes.size_bytes()) {
+                replace_default_buffer(gpu.traffic, traffic_capacity);
+            }
+            queue_default_upload(*gpu.vertices, vertex_bytes);
+            queue_default_upload(*gpu.indices, index_bytes);
+            queue_default_upload(*gpu.traffic, traffic_bytes);
+            gpu.index_count = static_cast<std::uint32_t>(page->mesh.indices.size());
+            gpu.used_bytes = vertex_bytes.size_bytes() + index_bytes.size_bytes() + traffic_bytes.size_bytes();
+            gpu.source_version = page->source_version;
+            frame_metrics_.last_upload_bytes += gpu.used_bytes;
+            ++frame_metrics_.rebuild_count;
+        }
+        gpu.bounds = page->bounds;
+    }
+    for (auto iterator = water_pages_.begin(); iterator != water_pages_.end();) {
+        if (!active.contains(iterator->first)) {
+            if (iterator->second.vertices) default_resident_.erase(iterator->second.vertices->native_resource());
+            if (iterator->second.indices) default_resident_.erase(iterator->second.indices->native_resource());
+            if (iterator->second.traffic) default_resident_.erase(iterator->second.traffic->native_resource());
+            iterator = water_pages_.erase(iterator);
+        } else ++iterator;
+    }
+}
+
 void Dx12Renderer::update_building_pages(
     std::span<const BuildingVisualPage> pages,
     const BuildingAssetCatalog& assets) {
     if (!initialized_) throw std::logic_error("building page upload requires an initialized renderer");
-    std::size_t active_count = 0;
-    bool changed = false;
-    bool needs_idle = false;
-    std::unordered_set<std::uint32_t> incoming;
-    for (const auto& page : pages) {
-        if (!page.resident) continue;
-        ++active_count;
-        incoming.insert(page.chunk_index);
-        const auto found = building_pages_.find(page.chunk_index);
-        if (found == building_pages_.end() || found->second.projection_hash != page.projection_hash ||
-            found->second.instance_count != page.instances.size()) changed = true;
-        if (found != building_pages_.end() && (found->second.projection_hash != page.projection_hash ||
-            found->second.instance_count != page.instances.size())) needs_idle = true;
+    std::vector<StaticInstanceDrawBatch> previous;
+    previous.reserve(instance_batches_.size());
+    for (const auto& [key, gpu] : instance_batches_) {
+        StaticInstanceDrawBatch batch{};
+        batch.key = key;
+        batch.content_hash = gpu.content_hash;
+        batch.instance_count = gpu.instance_count;
+        previous.push_back(std::move(batch));
     }
-    if (active_count != building_pages_.size()) changed = true;
-    for (const auto& [id, page] : building_pages_) { (void)page; if (!incoming.contains(id)) { changed = true; needs_idle = true; } }
-    if (!changed) return;
-    if (needs_idle) wait_idle();
-    std::unordered_set<std::uint32_t> active;
-    active.reserve(active_count);
-    for (const auto& page : pages) {
-        if (!page.resident) continue;
-        active.insert(page.chunk_index);
-        auto& gpu = building_pages_[page.chunk_index];
-        if (gpu.projection_hash == page.projection_hash && gpu.instance_count == page.instances.size()) {
-            gpu.bounds = {page.minimum_x, page.minimum_z, page.maximum_x, page.maximum_z};
+    const auto update = build_static_instance_update(pages, assets, previous);
+    if (update.dirty_batches == 0U && update.batches.size() == instance_batches_.size()) return;
+    if (!instance_batches_.empty()) wait_idle();
+    std::unordered_set<StaticInstanceBatchKey, StaticInstanceBatchKeyHash> active;
+    active.reserve(update.batches.size());
+    for (auto& batch : update.batches) {
+        active.insert(batch.key);
+        auto& gpu = instance_batches_[batch.key];
+        if (!batch.dirty) {
+            gpu.bounds = batch.bounds;
             continue;
         }
-        std::array<std::vector<BuildingGpuInstance>, 3> gpu_instances;
-        for (auto& instances : gpu_instances) instances.reserve(page.instances.size() / 3U + 1U);
-        const auto* fallback_asset = assets.archetypes().empty() ? nullptr : &assets.archetypes().front();
-        for (const auto& instance : page.instances) {
-            const auto* asset = assets.find(instance.asset_id);
-            if (asset == nullptr) asset = fallback_asset;
-            if (asset == nullptr) continue;
-            const auto lod = std::min<std::uint8_t>(instance.lod, 2U);
-            gpu_instances[lod].push_back({instance.position_x, instance.position_y, instance.position_z,
-                instance.rotation, instance.scale, asset->footprint_width, asset->height, asset->footprint_depth,
-                asset->id, pack_visual_flags(instance)});
+        const auto bytes = std::as_bytes(std::span<const BuildingGpuInstance>(batch.instances));
+        if (bytes.empty()) {
+            if (gpu.instances) default_resident_.erase(gpu.instances->native_resource());
+            gpu = {};
+            continue;
         }
-        gpu.used_bytes = 0U;
-        gpu.instance_count = 0U;
-        gpu.lod_counts = {};
-        for (std::size_t lod = 0; lod < gpu_instances.size(); ++lod) {
-            const auto bytes = std::as_bytes(std::span<const BuildingGpuInstance>(gpu_instances[lod]));
-            if (bytes.empty()) {
-                if (gpu.lod_instances[lod]) default_resident_.erase(gpu.lod_instances[lod]->native_resource());
-                gpu.lod_instances[lod].reset();
-            } else {
-                const auto capacity = align_up(std::max<std::size_t>(4096U, bytes.size_bytes() + bytes.size_bytes() / 4U), 4096U);
-                if (!gpu.lod_instances[lod] || gpu.lod_instances[lod]->cpu_visible() ||
-                    gpu.lod_instances[lod]->size_bytes() < bytes.size_bytes()) {
-                    replace_default_buffer(gpu.lod_instances[lod], capacity);
-                }
-                queue_default_upload(*gpu.lod_instances[lod], bytes);
-                gpu.used_bytes += bytes.size_bytes();
-                gpu.lod_counts[lod] = static_cast<std::uint32_t>(gpu_instances[lod].size());
-                gpu.instance_count += gpu.lod_counts[lod];
-                frame_metrics_.last_upload_bytes += bytes.size_bytes();
-                ++frame_metrics_.rebuild_count;
-            }
+        const auto capacity = align_up(std::max<std::size_t>(4096U, bytes.size_bytes() + bytes.size_bytes() / 4U), 4096U);
+        if (!gpu.instances || gpu.instances->cpu_visible() || gpu.instances->size_bytes() < bytes.size_bytes()) {
+            replace_default_buffer(gpu.instances, capacity);
         }
-        gpu.bounds = {page.minimum_x, page.minimum_z, page.maximum_x, page.maximum_z};
-        gpu.projection_hash = page.projection_hash;
+        queue_default_upload(*gpu.instances, bytes);
+        gpu.used_bytes = bytes.size_bytes();
+        gpu.instance_count = batch.instance_count;
+        gpu.bounds = batch.bounds;
+        gpu.content_hash = batch.content_hash;
+        frame_metrics_.last_upload_bytes += bytes.size_bytes();
+        ++frame_metrics_.rebuild_count;
     }
-    for (auto iterator = building_pages_.begin(); iterator != building_pages_.end();) {
+    for (auto iterator = instance_batches_.begin(); iterator != instance_batches_.end();) {
         if (!active.contains(iterator->first)) {
-            for (const auto& buffer : iterator->second.lod_instances) {
-                if (buffer) default_resident_.erase(buffer->native_resource());
-            }
-            iterator = building_pages_.erase(iterator);
+            if (iterator->second.instances) default_resident_.erase(iterator->second.instances->native_resource());
+            iterator = instance_batches_.erase(iterator);
         } else ++iterator;
     }
     frame_metrics_.allocated_buffer_bytes = 0U;
@@ -804,10 +842,10 @@ void Dx12Renderer::update_building_pages(
         frame_metrics_.allocated_buffer_bytes += page.vertices->size_bytes() + page.indices->size_bytes() + page.visual_values->size_bytes();
         frame_metrics_.used_buffer_bytes += page.used_bytes;
     }
-    for (const auto& [id, page] : building_pages_) {
-        (void)id;
-        for (const auto& instances : page.lod_instances) if (instances) frame_metrics_.allocated_buffer_bytes += instances->size_bytes();
-        frame_metrics_.used_buffer_bytes += page.used_bytes;
+    for (const auto& [key, batch] : instance_batches_) {
+        (void)key;
+        if (batch.instances) frame_metrics_.allocated_buffer_bytes += batch.instances->size_bytes();
+        frame_metrics_.used_buffer_bytes += batch.used_bytes;
     }
 }
 
@@ -833,6 +871,88 @@ void Dx12Renderer::set_player_ui_mesh(const ui::PlayerUiMesh& mesh) {
     if (!initialized_) throw std::logic_error("UI mesh upload requires an initialized renderer");
     pending_ui_ = mesh;
     ++ui_revision_;
+}
+
+void Dx12Renderer::update_metro_overview(const MetroOverviewMesh& overview) {
+    if (!initialized_) throw std::logic_error("metro overview upload requires an initialized renderer");
+    if (metro_overview_.content_hash == overview.content_hash && metro_overview_.terrain_vertices &&
+        metro_overview_.terrain_index_count == static_cast<std::uint32_t>(overview.terrain.indices.size())) return;
+    wait_idle();
+    auto clear_slot = [this](std::unique_ptr<Dx12Buffer>& slot) {
+        if (slot) {
+            default_resident_.erase(slot->native_resource());
+            slot.reset();
+        }
+    };
+    if (overview.terrain.vertices.empty() || overview.terrain.indices.empty()) {
+        clear_slot(metro_overview_.terrain_vertices);
+        clear_slot(metro_overview_.terrain_indices);
+        clear_slot(metro_overview_.terrain_visual);
+        clear_slot(metro_overview_.overlay_vertices);
+        clear_slot(metro_overview_.overlay_indices);
+        clear_slot(metro_overview_.overlay_traffic);
+        metro_overview_ = {};
+        metro_overview_.content_hash = overview.content_hash;
+        return;
+    }
+    const auto terrain_vertex_bytes = std::span<const std::byte>(reinterpret_cast<const std::byte*>(overview.terrain.vertices.data()),
+        overview.terrain.vertices.size() * sizeof(TerrainRenderVertex));
+    const auto terrain_index_bytes = std::span<const std::byte>(reinterpret_cast<const std::byte*>(overview.terrain.indices.data()),
+        overview.terrain.indices.size() * sizeof(std::uint32_t));
+    const auto terrain_visual_bytes = std::as_bytes(std::span<const std::uint8_t>(overview.terrain_visual));
+    const auto terrain_vertex_capacity = align_up(std::max<std::size_t>(4096U, terrain_vertex_bytes.size_bytes()), 4096U);
+    const auto terrain_index_capacity = align_up(std::max<std::size_t>(4096U, terrain_index_bytes.size_bytes()), 4096U);
+    const auto terrain_visual_capacity = align_up(std::max<std::size_t>(4096U, terrain_visual_bytes.size_bytes()), 4096U);
+    if (!metro_overview_.terrain_vertices || metro_overview_.terrain_vertices->size_bytes() < terrain_vertex_bytes.size_bytes()) {
+        replace_default_buffer(metro_overview_.terrain_vertices, terrain_vertex_capacity);
+    }
+    if (!metro_overview_.terrain_indices || metro_overview_.terrain_indices->size_bytes() < terrain_index_bytes.size_bytes()) {
+        replace_default_buffer(metro_overview_.terrain_indices, terrain_index_capacity);
+    }
+    if (!metro_overview_.terrain_visual || metro_overview_.terrain_visual->size_bytes() < terrain_visual_bytes.size_bytes()) {
+        replace_default_buffer(metro_overview_.terrain_visual, terrain_visual_capacity);
+    }
+    queue_default_upload(*metro_overview_.terrain_vertices, terrain_vertex_bytes);
+    queue_default_upload(*metro_overview_.terrain_indices, terrain_index_bytes);
+    queue_default_upload(*metro_overview_.terrain_visual, terrain_visual_bytes);
+    metro_overview_.terrain_index_count = static_cast<std::uint32_t>(overview.terrain.indices.size());
+    metro_overview_.used_bytes = terrain_vertex_bytes.size_bytes() + terrain_index_bytes.size_bytes() + terrain_visual_bytes.size_bytes();
+
+    if (!overview.overlay.vertices.empty() && !overview.overlay.indices.empty()) {
+        auto traffic = overview.overlay.structural_values;
+        if (traffic.size() < overview.overlay.vertices.size()) traffic.resize(overview.overlay.vertices.size(), 0U);
+        const auto overlay_vertex_bytes = std::span<const std::byte>(reinterpret_cast<const std::byte*>(overview.overlay.vertices.data()),
+            overview.overlay.vertices.size() * sizeof(RoadRenderVertex));
+        const auto overlay_index_bytes = std::span<const std::byte>(reinterpret_cast<const std::byte*>(overview.overlay.indices.data()),
+            overview.overlay.indices.size() * sizeof(std::uint32_t));
+        const auto overlay_traffic_bytes = std::as_bytes(std::span<const std::uint8_t>(traffic));
+        const auto overlay_vertex_capacity = align_up(std::max<std::size_t>(4096U, overlay_vertex_bytes.size_bytes()), 4096U);
+        const auto overlay_index_capacity = align_up(std::max<std::size_t>(4096U, overlay_index_bytes.size_bytes()), 4096U);
+        const auto overlay_traffic_capacity = align_up(std::max<std::size_t>(4096U, overlay_traffic_bytes.size_bytes()), 4096U);
+        if (!metro_overview_.overlay_vertices || metro_overview_.overlay_vertices->size_bytes() < overlay_vertex_bytes.size_bytes()) {
+            replace_default_buffer(metro_overview_.overlay_vertices, overlay_vertex_capacity);
+        }
+        if (!metro_overview_.overlay_indices || metro_overview_.overlay_indices->size_bytes() < overlay_index_bytes.size_bytes()) {
+            replace_default_buffer(metro_overview_.overlay_indices, overlay_index_capacity);
+        }
+        if (!metro_overview_.overlay_traffic || metro_overview_.overlay_traffic->size_bytes() < overlay_traffic_bytes.size_bytes()) {
+            replace_default_buffer(metro_overview_.overlay_traffic, overlay_traffic_capacity);
+        }
+        queue_default_upload(*metro_overview_.overlay_vertices, overlay_vertex_bytes);
+        queue_default_upload(*metro_overview_.overlay_indices, overlay_index_bytes);
+        queue_default_upload(*metro_overview_.overlay_traffic, overlay_traffic_bytes);
+        metro_overview_.overlay_index_count = static_cast<std::uint32_t>(overview.overlay.indices.size());
+        metro_overview_.used_bytes += overlay_vertex_bytes.size_bytes() + overlay_index_bytes.size_bytes() + overlay_traffic_bytes.size_bytes();
+    } else {
+        clear_slot(metro_overview_.overlay_vertices);
+        clear_slot(metro_overview_.overlay_indices);
+        clear_slot(metro_overview_.overlay_traffic);
+        metro_overview_.overlay_index_count = 0U;
+    }
+    metro_overview_.bounds = overview.bounds;
+    metro_overview_.content_hash = overview.content_hash;
+    frame_metrics_.last_upload_bytes += metro_overview_.used_bytes;
+    ++frame_metrics_.rebuild_count;
 }
 
 void Dx12Renderer::release_render_targets() noexcept {
@@ -1036,8 +1156,13 @@ void Dx12Renderer::render_frame() {
     command_list_->RSSetScissorRects(1, &scissor);
     command_list_->SetGraphicsRootSignature(root_signature_.Get());
     const float aspect = static_cast<float>(extent_.width) / static_cast<float>(extent_.height);
-    const auto camera_rows = camera_.clip_rows(static_cast<double>(aspect));
-    command_list_->SetGraphicsRoot32BitConstants(0, 16, camera_rows.data(), 0);
+    const auto camera_constants = camera_root_constants(camera_, static_cast<double>(aspect));
+    command_list_->SetGraphicsRoot32BitConstants(0, 20, camera_constants.data(), 0);
+    const auto zoom_band = metro_zoom_band(camera_.world_height, static_cast<double>(aspect));
+    const bool draw_overview = metro_draw_overview(zoom_band);
+    const bool draw_detailed_terrain = metro_draw_detailed_terrain(zoom_band);
+    const bool draw_local_roads = metro_draw_local_roads(zoom_band);
+    const bool draw_buildings = metro_draw_buildings(zoom_band);
     if (building_texture_heap_) {
         ID3D12DescriptorHeap* descriptor_heaps[]{building_texture_heap_.Get()}; command_list_->SetDescriptorHeaps(1, descriptor_heaps);
         command_list_->SetGraphicsRootDescriptorTable(1, building_texture_heap_->GetGPUDescriptorHandleForHeapStart()); command_list_->SetGraphicsRoot32BitConstant(2, building_texture_slices_, 0);
@@ -1048,9 +1173,13 @@ void Dx12Renderer::render_frame() {
     frame_metrics_.instances = 0U;
     frame_metrics_.visible_pages = 0U;
     frame_metrics_.visible_terrain_pages = 0U;
+    frame_metrics_.visible_water_pages = 0U;
     frame_metrics_.visible_building_pages = 0U;
     frame_metrics_.visible_buildings = 0U;
     frame_metrics_.culled_buildings = 0U;
+    frame_metrics_.resident_instances = 0U;
+    frame_metrics_.instance_draws = 0U;
+    frame_metrics_.instance_batches = instance_batches_.size();
     frame_metrics_.building_lod_counts = {};
     frame_metrics_.visible_attachments = 0U;
     frame_metrics_.resident_building_textures = building_texture_slices_;
@@ -1058,7 +1187,11 @@ void Dx12Renderer::render_frame() {
     frame_metrics_.building_instance_bytes = 0U;
     frame_metrics_.ui_draw_calls = 0U;
     frame_metrics_.ui_vertices = 0U;
-    for (const auto& [id, page] : building_pages_) { (void)id; frame_metrics_.building_instance_bytes += page.used_bytes; }
+    for (const auto& [key, batch] : instance_batches_) {
+        (void)key;
+        frame_metrics_.building_instance_bytes += batch.used_bytes;
+        frame_metrics_.resident_instances += batch.instance_count;
+    }
     const double half_height = camera_.world_height * 0.5 * draw_distance_scale_;
     const double half_width = half_height * static_cast<double>(aspect);
     const double sin_yaw = std::sin(camera_.yaw);
@@ -1079,7 +1212,20 @@ void Dx12Renderer::render_frame() {
         return std::abs(right_center) <= half_width + right_radius &&
             std::abs(up_center) <= half_height + up_radius;
     };
-    for (const auto& [id, page] : terrain_pages_) {
+    if (draw_overview && metro_overview_.terrain_vertices && metro_overview_.terrain_indices &&
+        metro_overview_.terrain_visual && metro_overview_.terrain_index_count > 0U) {
+        const D3D12_VERTEX_BUFFER_VIEW vertex_views[] = {
+            metro_overview_.terrain_vertices->vertex_buffer_view(sizeof(TerrainRenderVertex)),
+            metro_overview_.terrain_visual->vertex_buffer_view(sizeof(std::uint8_t))};
+        const auto index_view = metro_overview_.terrain_indices->index_buffer_view();
+        command_list_->IASetVertexBuffers(0, 2, vertex_views);
+        command_list_->IASetIndexBuffer(&index_view);
+        command_list_->DrawIndexedInstanced(metro_overview_.terrain_index_count, 1, 0, 0, 0);
+        ++frame_metrics_.draw_calls;
+        ++frame_metrics_.visible_terrain_pages;
+        frame_metrics_.triangles += metro_overview_.terrain_index_count / 3U;
+    }
+    if (draw_detailed_terrain) for (const auto& [id, page] : terrain_pages_) {
         (void)id;
         if (!ground_bounds_visible(page.bounds)) continue;
         const D3D12_VERTEX_BUFFER_VIEW vertex_views[] = {
@@ -1090,7 +1236,22 @@ void Dx12Renderer::render_frame() {
         ++frame_metrics_.draw_calls; ++frame_metrics_.visible_terrain_pages;
         frame_metrics_.triangles += page.index_count / 3U;
     }
-    if (water_vertex_buffers_[frame_index_] && water_index_buffers_[frame_index_] && water_traffic_buffers_[frame_index_] && !pending_water_.indices.empty()) {
+    if (draw_detailed_terrain && !water_pages_.empty()) {
+        for (const auto& [id, page] : water_pages_) {
+            (void)id;
+            if (page.index_count == 0U || !page.vertices || !page.indices || !page.traffic) continue;
+            if (!ground_bounds_visible(page.bounds)) continue;
+            const D3D12_VERTEX_BUFFER_VIEW vertex_views[] = {
+                page.vertices->vertex_buffer_view(sizeof(RoadRenderVertex)), page.traffic->vertex_buffer_view(sizeof(std::uint8_t))};
+            const auto index_view = page.indices->index_buffer_view();
+            command_list_->IASetVertexBuffers(0, 2, vertex_views);
+            command_list_->IASetIndexBuffer(&index_view);
+            command_list_->DrawIndexedInstanced(page.index_count, 1, 0, 0, 0);
+            ++frame_metrics_.draw_calls;
+            ++frame_metrics_.visible_water_pages;
+            frame_metrics_.triangles += page.index_count / 3U;
+        }
+    } else if (draw_detailed_terrain && water_vertex_buffers_[frame_index_] && water_index_buffers_[frame_index_] && water_traffic_buffers_[frame_index_] && !pending_water_.indices.empty()) {
         const D3D12_VERTEX_BUFFER_VIEW vertex_views[] = {
             water_vertex_buffers_[frame_index_]->vertex_buffer_view(sizeof(RoadRenderVertex)),
             water_traffic_buffers_[frame_index_]->vertex_buffer_view(sizeof(std::uint8_t))};
@@ -1101,7 +1262,20 @@ void Dx12Renderer::render_frame() {
         ++frame_metrics_.draw_calls;
         frame_metrics_.triangles += static_cast<std::size_t>(pending_water_.indices.size()) / 3U;
     }
-    if (rail_vertex_buffers_[frame_index_] && rail_index_buffers_[frame_index_] && rail_traffic_buffers_[frame_index_] && !pending_rail_.indices.empty()) {
+    if (draw_overview && metro_overview_.overlay_vertices && metro_overview_.overlay_indices &&
+        metro_overview_.overlay_traffic && metro_overview_.overlay_index_count > 0U) {
+        const D3D12_VERTEX_BUFFER_VIEW vertex_views[] = {
+            metro_overview_.overlay_vertices->vertex_buffer_view(sizeof(RoadRenderVertex)),
+            metro_overview_.overlay_traffic->vertex_buffer_view(sizeof(std::uint8_t))};
+        const auto index_view = metro_overview_.overlay_indices->index_buffer_view();
+        command_list_->IASetVertexBuffers(0, 2, vertex_views);
+        command_list_->IASetIndexBuffer(&index_view);
+        command_list_->DrawIndexedInstanced(metro_overview_.overlay_index_count, 1, 0, 0, 0);
+        ++frame_metrics_.draw_calls;
+        ++frame_metrics_.visible_pages;
+        frame_metrics_.triangles += metro_overview_.overlay_index_count / 3U;
+    }
+    if (draw_local_roads && rail_vertex_buffers_[frame_index_] && rail_index_buffers_[frame_index_] && rail_traffic_buffers_[frame_index_] && !pending_rail_.indices.empty()) {
         const D3D12_VERTEX_BUFFER_VIEW vertex_views[] = {rail_vertex_buffers_[frame_index_]->vertex_buffer_view(sizeof(RoadRenderVertex)), rail_traffic_buffers_[frame_index_]->vertex_buffer_view(sizeof(std::uint8_t))};
         const auto index_view = rail_index_buffers_[frame_index_]->index_buffer_view();
         command_list_->IASetVertexBuffers(0, 2, vertex_views); command_list_->IASetIndexBuffer(&index_view);
@@ -1109,7 +1283,7 @@ void Dx12Renderer::render_frame() {
         ++frame_metrics_.draw_calls;
         frame_metrics_.triangles += static_cast<std::size_t>(pending_rail_.indices.size()) / 3U;
     }
-    if (!road_pages_.empty()) {
+    if (draw_local_roads && !road_pages_.empty()) {
         for (const auto& [id, page] : road_pages_) {
             (void)id;
             if (!ground_bounds_visible(page.bounds)) continue;
@@ -1123,7 +1297,7 @@ void Dx12Renderer::render_frame() {
             ++frame_metrics_.visible_pages;
             frame_metrics_.triangles += page.index_count / 3U;
         }
-    } else if (vertex_buffer_ && index_buffer_ && traffic_buffer_ && index_count_ > 0U) {
+    } else if (draw_local_roads && vertex_buffer_ && index_buffer_ && traffic_buffer_ && index_count_ > 0U) {
         const D3D12_VERTEX_BUFFER_VIEW vertex_views[] = {
             vertex_buffer_->vertex_buffer_view(sizeof(RoadRenderVertex)), traffic_buffer_->vertex_buffer_view(sizeof(std::uint8_t))};
         const auto index_view = index_buffer_->index_buffer_view();
@@ -1144,31 +1318,36 @@ void Dx12Renderer::render_frame() {
         ++frame_metrics_.draw_calls;
         frame_metrics_.triangles += static_cast<std::size_t>(pending_preview_.indices.size()) / 3U;
     }
-    if (!building_pages_.empty() && building_vertex_buffer_ && building_index_buffer_ && building_index_counts_[0] > 0U) {
+    if (draw_buildings && !instance_batches_.empty() && building_vertex_buffer_ && building_index_buffer_ && building_index_counts_[0] > 0U) {
         command_list_->SetPipelineState(building_pipeline_state_.Get());
         const auto building_vertices_view = building_vertex_buffer_->vertex_buffer_view(sizeof(BuildingVertex));
         const auto building_index_view = building_index_buffer_->index_buffer_view();
         command_list_->IASetVertexBuffers(0, 1, &building_vertices_view);
         command_list_->IASetIndexBuffer(&building_index_view);
-        for (const auto& [id, page] : building_pages_) {
-            (void)id;
-            if (page.instance_count == 0U) continue;
-            if (!ground_bounds_visible(page.bounds)) { frame_metrics_.culled_buildings += page.instance_count; continue; }
-            bool page_drawn = false;
-            for (std::size_t lod = 0; lod < page.lod_instances.size(); ++lod) {
-                if (!page.lod_instances[lod] || page.lod_counts[lod] == 0U) continue;
-                const auto instance_view = page.lod_instances[lod]->vertex_buffer_view(sizeof(BuildingGpuInstance));
-                command_list_->IASetVertexBuffers(1, 1, &instance_view);
-                command_list_->DrawIndexedInstanced(building_index_counts_[lod], page.lod_counts[lod], 0, 0, 0);
-                ++frame_metrics_.draw_calls;
-                page_drawn = true;
-                frame_metrics_.visible_buildings += page.lod_counts[lod];
-                frame_metrics_.instances += page.lod_counts[lod];
-                frame_metrics_.triangles += static_cast<std::size_t>(building_index_counts_[lod] / 3U) * page.lod_counts[lod];
-                frame_metrics_.building_lod_counts[lod] += page.lod_counts[lod];
-                if (lod == 0U) frame_metrics_.visible_attachments += page.lod_counts[lod];
+        for (const auto& [key, batch] : instance_batches_) {
+            if (!batch.instances || batch.instance_count == 0U) continue;
+            if (!ground_bounds_visible(batch.bounds)) {
+                frame_metrics_.culled_buildings += batch.instance_count;
+                continue;
             }
-            if (page_drawn) ++frame_metrics_.visible_building_pages;
+            const auto lod = std::min<std::size_t>(key.lod, 2U);
+            if (building_index_counts_[lod] == 0U) continue;
+            const auto instance_view = batch.instances->vertex_buffer_view(sizeof(BuildingGpuInstance));
+            command_list_->IASetVertexBuffers(1, 1, &instance_view);
+            command_list_->DrawIndexedInstanced(building_index_counts_[lod], batch.instance_count, 0, 0, 0);
+            ++frame_metrics_.draw_calls;
+            ++frame_metrics_.instance_draws;
+            ++frame_metrics_.visible_building_pages;
+            frame_metrics_.visible_buildings += batch.instance_count;
+            frame_metrics_.instances += batch.instance_count;
+            frame_metrics_.triangles += static_cast<std::size_t>(building_index_counts_[lod] / 3U) * batch.instance_count;
+            frame_metrics_.building_lod_counts[lod] += batch.instance_count;
+            if (lod == 0U) frame_metrics_.visible_attachments += batch.instance_count;
+        }
+    } else if (!draw_buildings) {
+        for (const auto& [key, batch] : instance_batches_) {
+            (void)key;
+            frame_metrics_.culled_buildings += batch.instance_count;
         }
     }
     if (ui_vertex_buffers_[frame_index_] && ui_index_buffers_[frame_index_] && !pending_ui_.indices.empty()) {
@@ -1196,7 +1375,9 @@ void Dx12Renderer::render_frame() {
     throw_if_failed(command_list_->Close(), "Close command list");
     ID3D12CommandList* lists[] = {command_list_.Get()};
     command_queue_->ExecuteCommandLists(1, lists);
-    throw_if_failed(swapchain_->Present(vsync_ ? 1U : 0U, 0), "Present");
+    const UINT present_interval = vsync_ ? 1U : 0U;
+    const UINT present_flags = (!vsync_ && tearing_supported_) ? DXGI_PRESENT_ALLOW_TEARING : 0U;
+    throw_if_failed(swapchain_->Present(present_interval, present_flags), "Present");
     const auto submitted_value = next_fence_value_++;
     throw_if_failed(command_queue_->Signal(fence_.Get(), submitted_value), "Signal fence");
     fence_values_[frame_index_] = submitted_value;
@@ -1212,7 +1393,8 @@ void Dx12Renderer::resize(std::uint32_t width, std::uint32_t height) {
     release_render_targets();
     depth_buffer_.Reset();
     dsv_heap_.Reset();
-    throw_if_failed(swapchain_->ResizeBuffers(frame_count, width, height, DXGI_FORMAT_R8G8B8A8_UNORM, 0), "ResizeBuffers");
+    const UINT swapchain_flags = tearing_supported_ ? DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING : 0U;
+    throw_if_failed(swapchain_->ResizeBuffers(frame_count, width, height, DXGI_FORMAT_R8G8B8A8_UNORM, swapchain_flags), "ResizeBuffers");
     extent_ = {width, height};
     frame_index_ = swapchain_->GetCurrentBackBufferIndex();
     create_render_targets();
@@ -1240,7 +1422,9 @@ void Dx12Renderer::shutdown() noexcept {
     traffic_buffer_.reset();
     road_pages_.clear();
     terrain_pages_.clear();
-    building_pages_.clear();
+    water_pages_.clear();
+    metro_overview_ = {};
+    instance_batches_.clear();
     building_vertex_buffer_.reset();
     building_index_buffer_.reset();
     building_texture_array_.Reset();

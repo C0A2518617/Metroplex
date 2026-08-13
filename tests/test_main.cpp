@@ -7,8 +7,10 @@
 #include "engine/graphics/rail_render.h"
 #include "engine/graphics/road_visuals.h"
 #include "engine/graphics/residential_buildings.h"
+#include "engine/graphics/static_instances.h"
 #include "engine/graphics/generalized_buildings.h"
 #include "engine/graphics/terrain_render.h"
+#include "engine/graphics/metro_view.h"
 #include "engine/ui/player_ui.h"
 #include "engine/ui/player_ui_render.h"
 #include "engine/ui/production_ui.h"
@@ -301,6 +303,32 @@ void terrain_tests() {
     keep_field_hysteresis.update_residency(4.0 + keep_field_hysteresis.page_extent(), 4.0, 1U, 2U);
     CHECK(keep_field_hysteresis.find_page({-1, 0}) != nullptr);
     CHECK(keep_field_hysteresis.find_page({2, 0}) != nullptr);
+
+    TerrainHeightfield streamed(config);
+    streamed.update_residency(0.0, 0.0, 4U, 4U, 2U);
+    CHECK(streamed.residency_metrics().pages_created == 2U);
+    CHECK(streamed.resident_pages().size() == 2U);
+    streamed.update_residency(0.0, 0.0, 4U, 4U, 2U);
+    CHECK(streamed.residency_metrics().pages_created == 2U);
+    CHECK(streamed.resident_pages().size() == 4U);
+
+    CHECK(graphics::terrain_zoom_tile_size(20.0) == 1U);
+    CHECK(graphics::terrain_zoom_tile_size(60.0) == 2U);
+    CHECK(graphics::terrain_zoom_tile_size(120.0) == 4U);
+    CHECK(graphics::terrain_zoom_visual_step(2U, 20.0) == 2U);
+    CHECK(graphics::terrain_zoom_visual_step(2U, 60.0) == 4U);
+    CHECK(graphics::terrain_zoom_visual_step(2U, 120.0) == 8U);
+    CHECK(graphics::camera_residency_radius(16.0, 16.0, 1.0, 2U, 8U) == 2U);
+    CHECK(graphics::camera_residency_radius(96.0, 16.0, 16.0 / 9.0, 2U, 8U) == 8U);
+    TerrainHeightfield tiled_field(config);
+    tiled_field.ensure_resident({0, 0});
+    tiled_field.ensure_resident({1, 0});
+    tiled_field.ensure_resident({0, 1});
+    tiled_field.ensure_resident({1, 1});
+    graphics::TerrainRenderPageCache tiled_cache;
+    const auto tiled = tiled_cache.synchronize(tiled_field, nullptr, 1U, 2U);
+    CHECK(tiled.pages == 1U);
+    CHECK(tiled.vertices == 4U * config.resolution * config.resolution);
 
     TerrainHeightfield pan_field(config);
     pan_field.update_residency(4.0, 4.0, 1U);
@@ -2233,6 +2261,23 @@ void hydrology_and_water_tests() {
     CHECK(system.update_metrics().changed_pages == edit.changed_pages.size());
     CHECK(system.update_metrics().recomputed_cells > 0U);
 
+    graphics::WaterRenderPageCache water_pages;
+    const auto first_water = water_pages.upsert(rolling, {0, 0}, rolling_hydrology);
+    const auto second_water = water_pages.upsert(rolling, {1, 0}, rolling_hydrology);
+    CHECK(first_water.pages_created == 1U);
+    CHECK(water_pages.pages().size() == 2U);
+    CHECK(first_water.indices + second_water.indices > 0U);
+    rolling.ensure_resident({0, 1});
+    const std::array<TerrainPageCoord, 1> extra_page{{{0, 1}}};
+    const auto extra_hydrology = HydrologySnapshot::build(rolling, extra_page);
+    water_pages.upsert(rolling, {0, 1}, extra_hydrology);
+    CHECK(water_pages.pages().size() == 3U);
+    rolling.release({0, 1});
+    CHECK(water_pages.retain(rolling).pages_destroyed == 1U);
+    CHECK(water_pages.pages().size() == 2U);
+    const auto still_water = water_pages.upsert(rolling, {0, 0}, rolling_hydrology);
+    CHECK(still_water.pages_updated == 1U && still_water.pages_created == 0U);
+
     water::WaterNetwork water_network;
     CHECK(water_network.add_node({1, 0.0, 0.0}));
     CHECK(water_network.add_node({2, 1.0, 0.0}));
@@ -2966,6 +3011,100 @@ void residential_visual_projection_tests() {
     CHECK(first_hash != 0);
 }
 
+void static_instance_tests() {
+    using namespace metroplex::graphics;
+    const auto assets = BuildingAssetCatalog::make_procedural_generalized();
+    CHECK(assets.validate() && assets.archetypes().size() >= 3U);
+    const auto prototype_a = assets.archetypes()[0].id;
+    const auto prototype_b = assets.archetypes()[std::min<std::size_t>(4U, assets.archetypes().size() - 1U)].id;
+    const auto make_page = [&](std::uint32_t chunk, std::uint16_t asset_id, std::size_t count, float origin) {
+        BuildingVisualPage page{};
+        page.chunk_index = chunk;
+        page.resident = true;
+        page.minimum_x = origin;
+        page.minimum_z = origin;
+        page.maximum_x = origin + 32.0;
+        page.maximum_z = origin + 32.0;
+        for (std::size_t index = 0; index < count; ++index) {
+            BuildingInstance instance{};
+            instance.stable_id = static_cast<std::uint64_t>(chunk) * 10000U + index + 1U;
+            instance.asset_id = asset_id;
+            instance.lod = static_cast<std::uint8_t>(index % 3U);
+            instance.position_x = origin + static_cast<float>(index % 8U);
+            instance.position_z = origin + static_cast<float>(index / 8U);
+            instance.scale = 1.0F;
+            page.instances.push_back(instance);
+        }
+        return page;
+    };
+    std::vector<BuildingVisualPage> pages;
+    pages.push_back(make_page(0, prototype_a, 120, 0.0F));
+    pages.push_back(make_page(1, prototype_a, 80, 40.0F));
+    pages.push_back(make_page(2, prototype_b, 60, 80.0F));
+    const auto first = build_static_instance_update(pages, assets);
+    CHECK(first.total_instances == 260U);
+    CHECK(first.dirty_batches == first.batches.size());
+    CHECK(!first.batches.empty() && first.batches.size() < first.total_instances);
+    CHECK(first.batches.size() <= 9U);
+    const auto repeat = build_static_instance_update(pages, assets, first.batches);
+    CHECK(repeat.dirty_batches == 0U && repeat.unchanged_batches == first.batches.size() && repeat.upload_bytes == 0U);
+
+    pages[0].instances.front().position_x += 1.25F;
+    const auto mutated = build_static_instance_update(pages, assets, first.batches);
+    CHECK(mutated.dirty_batches >= 1U && mutated.dirty_batches < mutated.batches.size());
+    CHECK(mutated.unchanged_batches > 0U);
+
+    StaticInstanceCulling culling{};
+    culling.center_x = 8.0;
+    culling.center_y = 8.0;
+    culling.half_width = 12.0;
+    culling.half_height = 12.0;
+    const auto panned = build_static_instance_update(pages, assets, mutated.batches, &culling);
+    CHECK(panned.dirty_batches == 0U && panned.upload_bytes == 0U);
+
+    culling.filter_instances = true;
+    culling.max_distance = 24.0;
+    const auto filtered = build_static_instance_update(pages, assets, {}, &culling);
+    CHECK(filtered.culled_instances + filtered.visible_instances == filtered.total_instances);
+    CHECK(filtered.culled_instances > 0U);
+
+    BuildingVisualPage stress{};
+    stress.resident = true;
+    stress.minimum_x = 0.0;
+    stress.minimum_z = 0.0;
+    stress.maximum_x = 256.0;
+    stress.maximum_z = 256.0;
+    stress.instances.reserve(10'000U);
+    const auto prototype_c = assets.archetypes()[std::min<std::size_t>(8U, assets.archetypes().size() - 1U)].id;
+    for (std::uint32_t index = 0; index < 10'000U; ++index) {
+        BuildingInstance instance{};
+        instance.stable_id = index + 1U;
+        instance.asset_id = index % 3U == 0U ? prototype_a : (index % 3U == 1U ? prototype_b : prototype_c);
+        instance.lod = static_cast<std::uint8_t>(index % 3U);
+        instance.position_x = static_cast<float>(index % 100U);
+        instance.position_z = static_cast<float>(index / 100U);
+        stress.instances.push_back(instance);
+    }
+    const auto stress_update = build_static_instance_update(std::span<const BuildingVisualPage>(&stress, 1), assets);
+    CHECK(stress_update.total_instances == 10'000U);
+    CHECK(stress_update.batches.size() <= 9U);
+    CHECK(stress_update.visible_instances == 10'000U);
+
+    StaticInstanceCulling low{};
+    low.half_width = 4.0;
+    low.half_height = 4.0;
+    StaticInstanceCulling high{};
+    high.half_width = 48.0;
+    high.half_height = 48.0;
+    const auto low_update = build_static_instance_update(pages, assets, {}, &low);
+    const auto high_update = build_static_instance_update(pages, assets, {}, &high);
+    CHECK(low_update.batches.size() == high_update.batches.size());
+    for (std::size_t index = 0; index < low_update.batches.size(); ++index) {
+        CHECK(low_update.batches[index].content_hash == high_update.batches[index].content_hash);
+        CHECK(low_update.batches[index].instance_count == high_update.batches[index].instance_count);
+    }
+}
+
 void generalized_land_use_tests() {
     using namespace metroplex;
     using land_use::GeneralizedLandUseConfig;
@@ -3588,6 +3727,100 @@ void game_session_tests() {
     std::error_code remove_error; std::filesystem::remove(session_path, remove_error);
 }
 
+void metro_view_tests() {
+    using namespace metroplex;
+    using namespace metroplex::graphics;
+    constexpr double aspect = 16.0 / 9.0;
+    CHECK(visible_world_width(16.0, aspect) < 50.0);
+    CHECK(metro_zoom_band(16.0, aspect) == MetroZoomBand::Close);
+    CHECK(metro_zoom_band(world_height_for_visible_width(800.0, aspect), aspect) == MetroZoomBand::Block);
+    CHECK(metro_zoom_band(world_height_for_visible_width(8000.0, aspect), aspect) == MetroZoomBand::District);
+    CHECK(metro_zoom_band(world_height_for_visible_width(30000.0, aspect), aspect) == MetroZoomBand::City);
+    CHECK(metro_zoom_band(metro_maximum_world_height(aspect), aspect) == MetroZoomBand::Metropolitan);
+    CHECK(visible_world_width(metro_maximum_world_height(aspect), aspect) + 1.0e-6 >= metro_minimum_visible_width_m);
+    CHECK(metro_draw_buildings(MetroZoomBand::Close) && metro_draw_buildings(MetroZoomBand::Block));
+    CHECK(!metro_draw_buildings(MetroZoomBand::City) && !metro_draw_buildings(MetroZoomBand::Metropolitan));
+    CHECK(metro_draw_overview(MetroZoomBand::District) && metro_draw_overview(MetroZoomBand::Metropolitan));
+    CHECK(!metro_draw_detailed_terrain(MetroZoomBand::City));
+    CHECK(metro_draw_local_roads(MetroZoomBand::District) && !metro_draw_local_roads(MetroZoomBand::Metropolitan));
+
+    double height = 16.0;
+    std::uint32_t ticks = 0;
+    while (visible_world_width(height, aspect) < metro_minimum_visible_width_m && ticks < 64U) {
+        height = apply_adaptive_zoom(height, -1.0, 1.0);
+        RoadCamera camera{}; camera.world_height = height; camera.distance = height * 1.8;
+        sanitize_camera(camera);
+        height = camera.world_height;
+        CHECK(std::isfinite(height) && std::isfinite(camera.center_x) && std::isfinite(camera.distance));
+        ++ticks;
+    }
+    CHECK(visible_world_width(height, aspect) >= metro_minimum_visible_width_m);
+    CHECK(ticks <= 24U);
+    CHECK(apply_adaptive_zoom(16.0, -1.0, 2.0) > apply_adaptive_zoom(16.0, -1.0, 0.5));
+    CHECK(std::abs(apply_adaptive_zoom(16.0, -1.0, 1.0) - apply_adaptive_zoom(16.0, -1.0, 1.0)) < 1.0e-12);
+
+    RoadCamera nan_camera{};
+    nan_camera.center_x = std::numeric_limits<double>::quiet_NaN();
+    nan_camera.center_y = std::numeric_limits<double>::infinity();
+    nan_camera.world_height = 1.0e12;
+    nan_camera.pitch = std::numeric_limits<double>::quiet_NaN();
+    sanitize_camera(nan_camera);
+    CHECK(std::isfinite(nan_camera.center_x) && std::isfinite(nan_camera.center_y));
+    CHECK(std::isfinite(nan_camera.world_height) && nan_camera.world_height <= 250000.0);
+    CHECK(visible_world_width(nan_camera.world_height, aspect) >= metro_minimum_visible_width_m);
+    const auto far_constants = camera_root_constants(
+        RoadCamera{80000.0, -45000.0, metro_maximum_world_height(aspect)}, aspect);
+    for (const auto value : far_constants) CHECK(std::isfinite(value));
+    CHECK(std::abs(far_constants[16] - 80000.0f) < 2.0f);
+
+    terrain::TerrainConfig rolling{};
+    rolling.resolution = 5U;
+    rolling.sample_spacing = 2.0;
+    rolling.fixture = terrain::TerrainFixture::Rolling;
+    rolling.seed = 99U;
+    terrain::TerrainHeightfield field(rolling);
+    field.update_residency(0.0, 0.0, 1U);
+    CHECK(std::isfinite(field.sample_generated_height(64000.0, -12000.0)));
+    CHECK(std::isfinite(terrain::overview_height(rolling, 64000.0, -12000.0)));
+    const auto overview = build_metro_overview(field, nullptr, nullptr, MetroZoomBand::Metropolitan);
+    CHECK(overview.resolution == metro_overview_resolution);
+    CHECK(overview.bounds.maximum_x - overview.bounds.minimum_x >= metro_minimum_visible_width_m);
+    CHECK(overview.terrain.vertices.size() == static_cast<std::size_t>(metro_overview_resolution) * metro_overview_resolution);
+    CHECK(!overview.terrain.indices.empty());
+    CHECK(overview.urban_cells > 0U);
+    for (const auto& vertex : overview.terrain.vertices) {
+        CHECK(std::isfinite(vertex.position[0]) && std::isfinite(vertex.position[1]) && std::isfinite(vertex.position[2]));
+    }
+
+    terrain::TerrainConfig coastal = rolling;
+    coastal.fixture = terrain::TerrainFixture::Coastal;
+    terrain::TerrainHeightfield coast(coastal);
+    const auto coast_overview = build_metro_overview(coast, nullptr, nullptr, MetroZoomBand::Metropolitan);
+    CHECK(coast_overview.water_cells > 0U);
+
+    transport::RoadNetworkSource roads;
+    CHECK(roads.add_node({1U, {0.0, 0.0}, {}}));
+    CHECK(roads.add_node({2U, {4000.0, 0.0}, {}}));
+    CHECK(roads.add_segment({1U, 1U, 2U, transport::RoadProfile::Arterial}));
+    CHECK(roads.add_node({4U, {0.0, 6000.0}, {}}));
+    CHECK(roads.add_segment({2U, 1U, 4U, transport::RoadProfile::HighCapacity}));
+    const auto road_overview = build_metro_overview(field, &roads, nullptr, MetroZoomBand::Metropolitan);
+    CHECK(road_overview.major_road_segments >= 2U);
+    CHECK(!road_overview.overlay.indices.empty());
+    CHECK(metro_draw_buildings(metro_zoom_band(16.0, aspect)));
+    CHECK(!metro_draw_buildings(metro_zoom_band(metro_maximum_world_height(aspect), aspect)));
+
+    graphics::TerrainRenderPageCache zoom_cache;
+    CHECK(zoom_cache.synchronize(field).pages_created > 0U);
+    const auto zoom_only = zoom_cache.synchronize(field);
+    CHECK(zoom_only.pages_created == 0U && zoom_only.pages_destroyed == 0U && zoom_only.gpu_upload_bytes == 0U);
+    graphics::RoadRenderPageCache zoom_roads(64.0);
+    zoom_roads.mark_all_dirty(roads);
+    CHECK(zoom_roads.rebuild_geometry(roads).rebuilt_pages > 0U);
+    const auto zoom_roads_again = zoom_roads.rebuild_geometry(roads);
+    CHECK(zoom_roads_again.dirty_segments == 0U && zoom_roads_again.rebuilt_pages == 0U);
+}
+
 void visual_audio_tests() {
     using namespace metroplex;
     const auto catalog = graphics::BuildingAssetCatalog::make_procedural_generalized();
@@ -3668,6 +3901,7 @@ int main() {
     chunk_world_tests();
     chunk_index_tests();
     terrain_tests();
+    metro_view_tests();
     terrain_edit_tests();
     population_fidelity_tests();
     population_lod_tests();
@@ -3696,6 +3930,7 @@ int main() {
     migration_feedback_tests();
     residential_housing_tests();
     residential_visual_projection_tests();
+    static_instance_tests();
     generalized_land_use_tests();
     zoning_tests();
     land_value_tests();

@@ -91,6 +91,39 @@ bool TerrainHeightfield::restore_persistent_state(const TerrainPersistentState& 
     return true;
 }
 
+float TerrainHeightfield::sample_generated_height(double world_x, double world_z) const noexcept {
+    if (!std::isfinite(world_x) || !std::isfinite(world_z) || config_.sample_spacing <= 0.0) return 0.0f;
+    const auto sample_x = static_cast<std::int64_t>(std::llround(world_x / config_.sample_spacing));
+    const auto sample_z = static_cast<std::int64_t>(std::llround(world_z / config_.sample_spacing));
+    return generated_height(sample_x, sample_z);
+}
+
+float overview_height(const TerrainConfig& config, double world_x, double world_z) noexcept {
+    if (!std::isfinite(world_x) || !std::isfinite(world_z)) return 0.0f;
+    if (config.fixture == TerrainFixture::Flat) return 0.0f;
+    const double p0 = seed_phase(config.seed, 0U);
+    const double p1 = seed_phase(config.seed, 16U);
+    const double freq = 2.0 * 3.141592653589793 / 18000.0;
+    const double relief = std::max(40.0, std::abs(config.amplitude) * 48.0);
+    double value = 0.0;
+    if (config.fixture == TerrainFixture::Rolling) {
+        value = relief * (0.62 * std::sin(world_x * freq + p0) + 0.38 * std::cos(world_z * freq * 0.73 + p1));
+    } else if (config.fixture == TerrainFixture::Ridge) {
+        const double center = std::sin(world_x * freq * 0.45 + p0) * 18000.0;
+        const double distance = (world_z - center) / 12000.0;
+        value = relief * (1.35 * std::exp(-distance * distance * 1.8) - 0.18 +
+            0.12 * std::sin(world_x * freq * 1.7 + p1));
+    } else if (config.fixture == TerrainFixture::Coastal) {
+        value = world_x * 0.00045 + relief * 0.22 * std::sin(world_z * freq * 0.8 + p0) +
+            relief * 0.12 * std::cos(world_x * freq * 1.7 + p1);
+    } else {
+        value = std::abs(world_x) * 0.00035 + relief * 0.42 * std::cos(world_z * freq * 0.55 + p1) -
+            relief * 0.9 * std::exp(-(world_x * world_x) / (18000.0 * 18000.0));
+    }
+    if (!std::isfinite(value)) return 0.0f;
+    return static_cast<float>(std::clamp(value, -5000.0, 8000.0));
+}
+
 float TerrainHeightfield::generated_height(std::int64_t sample_x, std::int64_t sample_z) const noexcept {
     if (config_.fixture == TerrainFixture::Flat) return 0.0f;
     const double x = static_cast<double>(sample_x) * config_.sample_spacing;
@@ -230,7 +263,7 @@ TerrainGradientSample TerrainHeightfield::sample_gradient(double world_x, double
 }
 
 const TerrainResidencyMetrics& TerrainHeightfield::update_residency(double world_x, double world_z, std::uint32_t radius_pages,
-    std::uint32_t keep_radius_pages) {
+    std::uint32_t keep_radius_pages, std::uint32_t max_pages_created) {
     const auto start = std::chrono::steady_clock::now();
     if (keep_radius_pages == 0U) keep_radius_pages = radius_pages;
     if (keep_radius_pages < radius_pages) keep_radius_pages = radius_pages;
@@ -254,8 +287,18 @@ const TerrainResidencyMetrics& TerrainHeightfield::update_residency(double world
                 desired.push_back(coord);
         }
     }
+    std::sort(desired.begin(), desired.end(), [&](TerrainPageCoord left, TerrainPageCoord right) {
+        const auto left_distance = std::max(std::abs(static_cast<std::int64_t>(left.x) - center.x),
+            std::abs(static_cast<std::int64_t>(left.z) - center.z));
+        const auto right_distance = std::max(std::abs(static_cast<std::int64_t>(right.x) - center.x),
+            std::abs(static_cast<std::int64_t>(right.z) - center.z));
+        if (left_distance != right_distance) return left_distance < right_distance;
+        return left.z != right.z ? left.z < right.z : left.x < right.x;
+    });
     std::size_t created = 0;
-    for (const auto coord : desired) if (!pages_.contains(coord)) {
+    for (const auto coord : desired) {
+        if (pages_.contains(coord)) continue;
+        if (max_pages_created != 0U && created >= max_pages_created) break;
         if (const auto stored = stored_pages_.find(coord); stored != stored_pages_.end()) {
             pages_.emplace(coord, std::move(stored->second)); stored_pages_.erase(stored);
         } else pages_.emplace(coord, generate_page(coord));

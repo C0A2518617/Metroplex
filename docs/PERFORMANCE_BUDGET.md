@@ -24,7 +24,7 @@ These constraints are design goals and must be rechecked with representative ben
 
 ## Interaction / presentation measurement
 
-Do not use Debug + DX12 debug layer as a performance baseline. Record the in-game overlay or `--smoke` log from a Release build at 1920×1080, Graphics Medium, VSync off. Camera pan inside resident pages must not rebuild static terrain/road/building GPU geometry. See `docs/INTERACTION_PRESENTATION.md`.
+Do not use Debug + DX12 debug layer as a performance baseline. Record the in-game overlay or `--perf-capture` / `--smoke-test` log from a Release build at 1920×1080, Graphics Medium, VSync off. Camera pan inside resident pages must not rebuild static terrain/road/building GPU geometry or full instance buffers. Water/hydrology must stream per page during pan/zoom; a full water rebuild when the camera stops is a hitch, not a feature. Target headroom is comfortably above 120 FPS on the minimum PC with VSync off (or VSync on a 120 Hz display) for close/block play. Metropolitan 128 km view uses aggregation (`--perf-scenario=metro`): 60 FPS target / 30 FPS hard floor with VSync off. See `docs/INTERACTION_PRESENTATION.md`, `docs/GPU_INSTANCING.md`, and `docs/METROPOLITAN_VIEW.md`.
 
 ## Prototype measurement
 

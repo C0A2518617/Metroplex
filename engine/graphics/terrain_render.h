@@ -27,6 +27,8 @@ struct TerrainRenderPage {
     TerrainRenderMesh mesh;
     std::vector<std::uint8_t> visual_values;
     std::uint64_t source_version = 0;
+    std::uint32_t visual_step = 1;
+    std::uint32_t tile_size = 1;
 };
 
 struct TerrainRenderMetrics {
@@ -44,7 +46,8 @@ struct TerrainRenderMetrics {
 class TerrainRenderPageCache {
 public:
     const TerrainRenderMetrics& synchronize(const terrain::TerrainHeightfield& heightfield,
-        const terrain::HydrologySnapshot* hydrology = nullptr, std::uint32_t render_step = 0U);
+        const terrain::HydrologySnapshot* hydrology = nullptr, std::uint32_t render_step = 0U,
+        std::uint32_t tile_size = 1U, std::uint32_t max_rebuilds = 0U);
     [[nodiscard]] std::span<const TerrainRenderPage* const> pages() const noexcept { return page_views_; }
     [[nodiscard]] const TerrainRenderMetrics& metrics() const noexcept { return metrics_; }
 
@@ -55,6 +58,41 @@ private:
     TerrainRenderMetrics metrics_{};
 };
 
+struct WaterRenderPage {
+    terrain::TerrainPageCoord id{};
+    RoadRenderBounds bounds{};
+    RoadRenderMesh mesh;
+    std::vector<std::uint8_t> traffic_values;
+    std::uint64_t source_version = 0;
+};
+
+struct WaterRenderMetrics {
+    std::size_t pages = 0;
+    std::size_t pages_created = 0;
+    std::size_t pages_updated = 0;
+    std::size_t pages_destroyed = 0;
+    std::size_t vertices = 0;
+    std::size_t indices = 0;
+    double generation_ms = 0.0;
+};
+
+class WaterRenderPageCache {
+public:
+    const WaterRenderMetrics& upsert(const terrain::TerrainHeightfield& heightfield,
+        terrain::TerrainPageCoord coord, const terrain::HydrologySnapshot& hydrology);
+    const WaterRenderMetrics& retain(const terrain::TerrainHeightfield& heightfield);
+    const WaterRenderMetrics& rebuild_resident(const terrain::TerrainHeightfield& heightfield,
+        const terrain::HydrologySnapshot& hydrology);
+    [[nodiscard]] std::span<const WaterRenderPage* const> pages() const noexcept { return page_views_; }
+    [[nodiscard]] const WaterRenderMetrics& metrics() const noexcept { return metrics_; }
+
+private:
+    void publish_pages();
+    std::unordered_map<terrain::TerrainPageCoord, WaterRenderPage, terrain::TerrainPageCoordHash> pages_;
+    std::vector<const WaterRenderPage*> page_views_;
+    WaterRenderMetrics metrics_{};
+};
+
 struct TerrainPickResult {
     terrain::TerrainSampleStatus status = terrain::TerrainSampleStatus::NotResident;
     double world_x = 0.0;
@@ -62,6 +100,12 @@ struct TerrainPickResult {
     double height = 0.0;
     std::uint32_t iterations = 0;
 };
+
+[[nodiscard]] std::uint32_t terrain_zoom_visual_step(std::uint32_t quality_step, double world_height) noexcept;
+[[nodiscard]] std::uint32_t terrain_zoom_tile_size(double world_height) noexcept;
+[[nodiscard]] std::uint32_t camera_residency_radius(
+    double world_height, double page_extent, double aspect,
+    std::uint32_t minimum_radius = 2U, std::uint32_t maximum_radius = 8U) noexcept;
 
 [[nodiscard]] TerrainPickResult pick_projected_terrain(
     const terrain::TerrainHeightfield& heightfield,

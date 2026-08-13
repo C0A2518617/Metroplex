@@ -183,10 +183,13 @@ PlayerUiMesh build_player_ui_mesh(std::uint32_t width, std::uint32_t height, con
     canvas.outline(layout.top_nav, 2.0F * s, border);
     if (presentation.perf.visible) {
         const auto fps = presentation.perf.fps > 0.0 ? std::format("{:.0f} FPS", presentation.perf.fps) : "FPS --";
-        const auto timing = std::format("CPU {:.1f} GPU {:.1f} SIM {:.1f}",
-            presentation.perf.cpu_ms, presentation.perf.gpu_ms, presentation.perf.simulation_ms);
-        const auto workload = std::format("DRAW {} TRI {} UP {:.1f}K T{} R{} B{}",
+        const auto timing = std::format("CPU {:.1f} GPU {:.1f} SIM {:.1f} {} {:.0f}KM",
+            presentation.perf.cpu_ms, presentation.perf.gpu_ms, presentation.perf.simulation_ms,
+            presentation.perf.zoom_band, presentation.perf.visible_width_km);
+        const auto workload = std::format("DRAW {} TRI {} I{}/{} ID{} C{} UP {:.1f}K T{} R{} B{}",
             presentation.perf.draw_calls, presentation.perf.triangles,
+            presentation.perf.instances, presentation.perf.resident_instances,
+            presentation.perf.instance_draws, presentation.perf.culled_instances,
             static_cast<double>(presentation.perf.upload_bytes) / 1024.0,
             presentation.perf.visible_terrain_pages, presentation.perf.visible_road_pages,
             presentation.perf.visible_building_pages);

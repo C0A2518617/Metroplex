@@ -1,4 +1,5 @@
 #include "engine/graphics/residential_buildings.h"
+#include "engine/graphics/static_instances.h"
 
 #include <algorithm>
 #include <bit>
@@ -220,23 +221,26 @@ std::size_t BuildingAssetCatalog::shared_mesh_bytes() const noexcept {
     return bytes;
 }
 
+std::uint32_t pack_building_visual_flags(const BuildingInstance& instance) noexcept {
+    return static_cast<std::uint32_t>(instance.lod & 0x03U) |
+        (static_cast<std::uint32_t>(instance.value_class & 0x03U) << 2U) |
+        (static_cast<std::uint32_t>(instance.age_class & 0x03U) << 4U) |
+        (static_cast<std::uint32_t>(instance.condition_class & 0x03U) << 6U) |
+        (static_cast<std::uint32_t>(instance.material_variant & 0x0FU) << 8U) |
+        (static_cast<std::uint32_t>(instance.roof_variant & 0x0FU) << 12U) |
+        (static_cast<std::uint32_t>(instance.window_variant & 0x0FU) << 16U) |
+        (static_cast<std::uint32_t>(instance.prop_variant & 0x0FU) << 20U);
+}
+
 std::vector<BuildingInstanceBatch> build_building_batches(
     std::span<const BuildingVisualPage> pages,
     const BuildingAssetCatalog& assets) {
-    std::vector<BuildingBatchKey> keys;
-    for (const auto& page : pages) if (page.resident) for (const auto& instance : page.instances) {
-        const auto* asset = assets.find(instance.asset_id); if (asset == nullptr || instance.lod > 2U) continue;
-        keys.push_back({instance.asset_id, asset->material_id, instance.lod});
-    }
-    std::sort(keys.begin(), keys.end(), [](const auto& left, const auto& right) {
-        if (left.asset_id != right.asset_id) return left.asset_id < right.asset_id;
-        if (left.material_id != right.material_id) return left.material_id < right.material_id;
-        return left.lod < right.lod;
-    });
+    const auto update = build_static_instance_update(pages, assets);
     std::vector<BuildingInstanceBatch> batches;
-    for (const auto key : keys) {
-        if (batches.empty() || batches.back().key.asset_id != key.asset_id || batches.back().key.material_id != key.material_id || batches.back().key.lod != key.lod) batches.push_back({key, 1U});
-        else ++batches.back().instance_count;
+    batches.reserve(update.batches.size());
+    for (const auto& batch : update.batches) {
+        batches.push_back({{static_cast<std::uint16_t>(batch.key.prototype_id), batch.key.material_id, batch.key.lod},
+            batch.instance_count});
     }
     return batches;
 }

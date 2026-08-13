@@ -8,6 +8,7 @@
 #include "engine/graphics/generalized_buildings.h"
 #include "engine/graphics/parcel_buildings.h"
 #include "engine/graphics/terrain_render.h"
+#include "engine/graphics/metro_view.h"
 #include "engine/economy/aggregate_economy.h"
 #include "engine/land_use/residential_housing.h"
 #include "engine/land_use/land_value.h"
@@ -48,6 +49,8 @@
 #include <Windows.h>
 
 #include <exception>
+#include <filesystem>
+#include <fstream>
 #include <format>
 #include <chrono>
 #include <algorithm>
@@ -58,7 +61,6 @@
 #include <span>
 #include <string>
 #include <string_view>
-#include <thread>
 #include <type_traits>
 #include <optional>
 #include <numeric>
@@ -87,47 +89,6 @@ metroplex::graphics::RoadRenderMesh preview_mesh(const metroplex::transport::Roa
         else if (diagnostic.classification == metroplex::terrain::RoadConstructionClass::SurfaceWithEarthwork) color = {1.0f, 0.68f, 0.12f};
     }
     for (auto& vertex : mesh.vertices) { vertex.color[0] = color[0]; vertex.color[1] = color[1]; vertex.color[2] = color[2]; }
-    return mesh;
-}
-
-metroplex::graphics::RoadRenderMesh water_surface_mesh(
-    const metroplex::terrain::WaterGeographySnapshot& water, double spacing,
-    const metroplex::terrain::TerrainHeightfield* terrain = nullptr) {
-    metroplex::graphics::RoadRenderMesh mesh;
-    // Water cells are sorted by row.  Merge contiguous cells with the same
-    // level into one rectangle; large lakes/oceans otherwise submit one quad
-    // per cell and become the dominant GPU cost when zoomed out.
-    std::int64_t last_x = std::numeric_limits<std::int64_t>::min();
-    std::int64_t last_z = std::numeric_limits<std::int64_t>::min();
-    float last_level = 0.0F;
-    std::uint32_t last_base = 0U;
-    for (const auto& cell : water.cells()) {
-        if (terrain != nullptr) {
-            const auto coord = terrain->page_coord(static_cast<double>(cell.global_x) * spacing,
-                static_cast<double>(cell.global_z) * spacing);
-            if (terrain->find_page(coord) == nullptr) continue;
-        }
-        const float x = static_cast<float>(static_cast<double>(cell.global_x) * spacing);
-        const float z = static_cast<float>(static_cast<double>(cell.global_z) * spacing);
-        const float y = cell.surface_level;
-        if (cell.global_z == last_z && cell.global_x == last_x + 1 &&
-            std::abs(cell.surface_level - last_level) <= 0.001F) {
-            mesh.vertices[last_base + 1U].position[0] = x + static_cast<float>(spacing);
-            mesh.vertices[last_base + 2U].position[0] = x + static_cast<float>(spacing);
-            last_x = cell.global_x;
-            continue;
-        }
-        const auto base = static_cast<std::uint32_t>(mesh.vertices.size());
-        mesh.vertices.push_back({{x, y, z}, {0.10F, 0.48F, 0.92F, 0.92F}});
-        mesh.vertices.push_back({{x + static_cast<float>(spacing), y, z}, {0.10F, 0.48F, 0.92F, 0.92F}});
-        mesh.vertices.push_back({{x + static_cast<float>(spacing), y, z + static_cast<float>(spacing)}, {0.10F, 0.48F, 0.92F, 0.92F}});
-        mesh.vertices.push_back({{x, y, z + static_cast<float>(spacing)}, {0.10F, 0.48F, 0.92F, 0.92F}});
-        mesh.indices.insert(mesh.indices.end(), {base, base + 1U, base + 2U, base, base + 2U, base + 3U});
-        last_x = cell.global_x;
-        last_z = cell.global_z;
-        last_level = cell.surface_level;
-        last_base = base;
-    }
     return mesh;
 }
 
@@ -576,6 +537,20 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         std::string settings_error;
         (void)shipping::load_settings(runtime_paths.settings_path, shipping_settings, &settings_error);
         const std::wstring arguments = command_line ? command_line : L"";
+        const auto argument_value = [&](std::wstring_view key) -> std::wstring {
+            const auto position = arguments.find(key);
+            if (position == std::wstring::npos) return {};
+            auto value = arguments.substr(position + key.size());
+            if (!value.empty() && value.front() == L'"') {
+                value.erase(0, 1);
+                const auto end = value.find(L'"');
+                if (end != std::wstring::npos) value.resize(end);
+                return value;
+            }
+            const auto end = value.find(L' ');
+            if (end != std::wstring::npos) value.resize(end);
+            return value;
+        };
         const bool demo_build =
 #ifdef METROPLEX_DEMO_BUILD
             true;
@@ -584,6 +559,15 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
 #endif
         const bool smoke_test = arguments.find(L"--smoke-test") != std::wstring::npos;
         const bool save_self_test = arguments.find(L"--save-self-test") != std::wstring::npos;
+        std::filesystem::path perf_capture_path;
+        std::wstring perf_scenario = L"static";
+        std::uint32_t perf_frames = 0;
+        if (const auto value = argument_value(L"--perf-capture="); !value.empty()) perf_capture_path = value;
+        if (const auto value = argument_value(L"--perf-scenario="); !value.empty()) perf_scenario = value;
+        if (const auto value = argument_value(L"--perf-frames="); !value.empty()) {
+            perf_frames = static_cast<std::uint32_t>(std::stoul(value));
+        }
+        if (!perf_capture_path.empty() && perf_frames == 0U) perf_frames = 32U;
         const bool curve_benchmark = arguments.find(L"--curve-heavy") != std::wstring::npos;
         const bool flat_terrain = arguments.find(L"--flat-terrain") != std::wstring::npos;
         const bool hydrology_debug = arguments.find(L"--hydrology-debug") != std::wstring::npos;
@@ -635,11 +619,23 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         if (const auto position = arguments.find(L"--seed="); position != std::wstring::npos) terrain_config.seed = std::stoull(arguments.substr(position + 7U));
         terrain_config.sample_spacing = 0.5;
         terrain::TerrainHeightfield terrain_heightfield(terrain_config);
-        const auto terrain_visual_step = [&]() -> std::uint32_t {
+        const auto terrain_quality_step = [&]() -> std::uint32_t {
             if (terrain_heightfield.config().resolution < 33U) return 1U;
             if (shipping_settings.graphics == shipping::GraphicsPreset::Low) return 4U;
             if (shipping_settings.graphics == shipping::GraphicsPreset::High) return 1U;
             return 2U;
+        };
+        std::uint32_t zoom_tile_size = 1U;
+        std::uint32_t zoom_visual_step = terrain_quality_step();
+        const auto update_zoom_lod = [&](double world_height) {
+            const auto target_tile = graphics::terrain_zoom_tile_size(world_height);
+            const auto target_step = graphics::terrain_zoom_visual_step(terrain_quality_step(), world_height);
+            if (target_tile > zoom_tile_size) zoom_tile_size = target_tile;
+            else if (zoom_tile_size == 4U && world_height < 72.0) zoom_tile_size = 2U;
+            else if (zoom_tile_size == 2U && world_height < 36.0) zoom_tile_size = 1U;
+            if (target_step > zoom_visual_step) zoom_visual_step = target_step;
+            else if (zoom_visual_step >= 8U && world_height < 72.0) zoom_visual_step = std::max(target_step, 4U);
+            else if (zoom_visual_step >= 4U && world_height < 36.0) zoom_visual_step = target_step;
         };
         const auto apply_graphics_quality = [&] {
             renderer.set_vsync(shipping_settings.vsync);
@@ -647,9 +643,17 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 shipping_settings.graphics == shipping::GraphicsPreset::High ? 1.15 : 1.0);
         };
         graphics::TerrainRenderPageCache terrain_cache;
+        graphics::WaterRenderPageCache water_cache;
+        graphics::MetroOverviewMesh metro_overview;
+        std::uint64_t metro_overview_hash = 0;
+        std::uint64_t metro_edit_generation = 0;
         terrain::HydrologySystem hydrology;
+        const auto refresh_terrain_visual = [&](double world_height, std::uint32_t max_rebuilds) {
+            update_zoom_lod(world_height);
+            terrain_cache.synchronize(terrain_heightfield, hydrology_debug ? &hydrology.snapshot() : nullptr,
+                zoom_visual_step, zoom_tile_size, max_rebuilds);
+        };
         terrain::WaterGeographySnapshot water_geography;
-        graphics::RoadRenderMesh water_mesh;
         water::WaterNetwork water_network;
         water::SewageNetwork sewage_network;
         power::PowerNetwork power_network;
@@ -838,6 +842,14 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 std::max(16.0, static_cast<double>(road_benchmark_count) * 0.60)} : graphics::RoadCamera{5.5, 4.0, 16.0};
         camera.pitch = road_benchmark_count > 0U ? 0.45 : 0.72;
         camera.distance = std::max(8.0, camera.world_height * 1.8);
+        if (!perf_capture_path.empty()) {
+            renderer.set_vsync(false);
+            if (perf_scenario == L"zoomout" || perf_scenario == L"dense" || perf_scenario == L"metro") {
+                if (perf_scenario == L"metro") camera.world_height = graphics::metro_maximum_world_height();
+                else camera.world_height = perf_scenario == L"dense" ? 28.0 : 96.0;
+                camera.distance = std::max(8.0, camera.world_height * 1.8);
+            }
+        }
         audio_runtime.update_listener(static_cast<float>(camera.center_x), 0.0F, static_cast<float>(camera.center_y));
         const auto utility_chunk_at = [&](double x, double z) -> const world::Chunk* {
             const auto tolerance = std::max(0.35, camera.world_height * 0.012);
@@ -861,9 +873,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         if (const auto target_sample = terrain_heightfield.sample_height(camera.center_x, camera.center_y)) camera.target_height = target_sample.height;
         {
             const auto& snapshot = hydrology.rebuild(terrain_heightfield);
-            terrain_cache.synchronize(terrain_heightfield, hydrology_debug ? &snapshot : nullptr, terrain_visual_step());
+            refresh_terrain_visual(camera.world_height, 0U);
             water_geography = terrain::WaterGeographySnapshot::build(terrain_heightfield, snapshot);
-            water_mesh = water_surface_mesh(water_geography, terrain_heightfield.config().sample_spacing, &terrain_heightfield);
+            water_cache.rebuild_resident(terrain_heightfield, snapshot);
             core::log_format(core::LogLevel::Info, "Terrain/Water: fixture {}, seed {}, {} water cells, {} bodies, {:.2f} area, {} river segments",
                 static_cast<int>(terrain_heightfield.config().fixture), terrain_heightfield.config().seed,
                 water_geography.metrics().cells, water_geography.metrics().bodies, water_geography.metrics().water_area,
@@ -1107,7 +1119,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 shipping_settings.graphics = control == SettingsGraphicsLow ? shipping::GraphicsPreset::Low :
                     control == SettingsGraphicsHigh ? shipping::GraphicsPreset::High : shipping::GraphicsPreset::Medium;
                 apply_graphics_quality();
-                terrain_cache.synchronize(terrain_heightfield, hydrology_debug ? &hydrology.snapshot() : nullptr, terrain_visual_step());
+                refresh_terrain_visual(camera.world_height, 0U);
                 terrain_upload_required = true;
                 return;
             }
@@ -1322,6 +1334,28 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         }
 
         std::uint32_t rendered_frames = 0;
+        struct PerfAccumulator {
+            double fps = 0.0;
+            double cpu_ms = 0.0;
+            double gpu_ms = 0.0;
+            double sim_ms = 0.0;
+            double draw_calls = 0.0;
+            double instance_draws = 0.0;
+            double triangles = 0.0;
+            double upload_bytes = 0.0;
+            double rebuild_count = 0.0;
+            double visible_instances = 0.0;
+            double resident_instances = 0.0;
+            double culled_instances = 0.0;
+            double instance_batches = 0.0;
+            double terrain_pages = 0.0;
+            double road_pages = 0.0;
+            double building_pages = 0.0;
+            double used_bytes = 0.0;
+            double allocated_bytes = 0.0;
+            std::uint32_t samples = 0;
+            std::vector<double> fps_samples;
+        } perf_accumulator;
         auto last_frame_time = std::chrono::steady_clock::now();
         auto last_ui_build_time = std::chrono::steady_clock::time_point::min();
         double simulation_accumulator = 0.0;
@@ -1329,7 +1363,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         double camera_velocity_x = 0.0;
         double camera_velocity_z = 0.0;
         double last_simulation_ms = 0.0;
-        bool hydrology_stream_pending = false;
+        std::unordered_set<terrain::TerrainPageCoord, terrain::TerrainPageCoordHash> water_stream_pending;
         while (window.pump_messages()) {
             METROPLEX_ZONE_SCOPED("frame");
             const auto frame_time = std::chrono::steady_clock::now();
@@ -1479,9 +1513,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     const auto edit = terrain::apply_terrain_brush(terrain_heightfield, *terrain_brush);
                     if (edit.success) {
                         const auto& snapshot = hydrology.rebuild_after_terrain_edit(terrain_heightfield, edit.changed_pages);
-                        terrain_cache.synchronize(terrain_heightfield, hydrology_debug ? &snapshot : nullptr, terrain_visual_step());
+                        refresh_terrain_visual(camera.world_height, 0U);
                         water_geography = terrain::WaterGeographySnapshot::build(terrain_heightfield, snapshot);
-                        water_mesh = water_surface_mesh(water_geography, terrain_heightfield.config().sample_spacing, &terrain_heightfield);
+                        for (const auto page : edit.changed_pages) water_cache.upsert(terrain_heightfield, page, snapshot);
                         water_upload_required = true;
                         if (hydrology_debug) core::log_format(core::LogLevel::Info, "Hydrology edit: {} changed pages, {} affected cells, {} recomputed, {:.3f} ms",
                             edit.changed_pages.size(), hydrology.update_metrics().affected_cells,
@@ -1491,6 +1525,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         for (const auto id : terrain_road_dependencies.dependent_roads(edit.changed_pages)) road_cache.mark_modified(id);
                         geometry_dirty = geometry_dirty || refresh.affected_roads != 0U;
                         terrain_upload_required = true; preview_upload_required = true;
+                        ++metro_edit_generation;
                         if (refresh.routing_cost_updates != 0U) assignment_delay_frames = 1U;
                         core::log_format(core::LogLevel::Info,
                             "Terrain edit: {} pages, {} samples, {:.3f} ms mutation, {:.3f} ms mesh, {} roads/{:.3f} ms, {} terrain upload bytes",
@@ -1570,72 +1605,105 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 }
                 const double zoom_axis = (window.key_down('E') ? 1.0 : 0.0) - (window.key_down('Q') ? 1.0 : 0.0);
                 const double wheel_axis = static_cast<double>(window.consume_mouse_wheel());
-                const double zoom_axis_total = (zoom_axis * frame_delta * 0.55 + wheel_axis * 0.08) * zoom_multiplier;
+                const double zoom_axis_total = (zoom_axis * frame_delta * 0.55 + wheel_axis * 0.08) * zoom_multiplier *
+                    graphics::adaptive_zoom_input_scale(camera.world_height);
                 if (zoom_axis_total != 0.0) {
                     const double zoom_factor = std::exp(-zoom_axis_total);
                     camera.world_height *= zoom_factor;
                     camera.distance *= zoom_factor;
                 }
+                if (!perf_capture_path.empty() && rendered_frames >= 8U && (perf_scenario == L"pan" || perf_scenario == L"dense")) {
+                    camera.center_x += 0.12;
+                }
                 graphics::sanitize_camera(camera);
                 if (const auto target_sample = terrain_heightfield.sample_height(camera.center_x, camera.center_y)) camera.target_height = target_sample.height;
                 const double camera_aspect = window.height() == 0U ? 1.0 :
                     static_cast<double>(window.width()) / static_cast<double>(window.height());
-                const double camera_view_radius = std::hypot(
-                    camera.world_height * 0.5 * camera_aspect, camera.world_height * 0.5);
-                const auto required_pages = static_cast<std::uint32_t>(std::ceil(
-                    camera_view_radius / terrain_heightfield.page_extent())) + 1U;
-                const auto residency_radius = std::clamp(required_pages, 2U, 4U);
-                const auto keep_radius = std::min(6U, residency_radius + 2U);
+                const auto zoom_band = graphics::metro_zoom_band(camera.world_height, camera_aspect);
+                const auto previous_tile_size = zoom_tile_size;
+                const auto previous_visual_step = zoom_visual_step;
+                update_zoom_lod(camera.world_height);
+                const auto residency_radius = graphics::metro_draw_detailed_terrain(zoom_band) ?
+                    graphics::camera_residency_radius(
+                        camera.world_height, terrain_heightfield.page_extent(), camera_aspect, 2U, 8U) : 2U;
+                const auto keep_radius = std::min(10U, residency_radius + 2U);
                 std::unordered_set<terrain::TerrainPageCoord, terrain::TerrainPageCoordHash> previously_resident;
                 previously_resident.reserve(terrain_heightfield.resident_pages().size());
                 for (const auto* page : terrain_heightfield.resident_pages()) previously_resident.insert(page->coord);
+                const bool camera_busy = std::hypot(camera_velocity_x, camera_velocity_z) > 2.0 || zoom_axis_total != 0.0;
+                const auto create_budget = graphics::metro_draw_detailed_terrain(zoom_band) ? (camera_busy ? 2U : 3U) : 0U;
                 const auto& residency = terrain_heightfield.update_residency(
-                    camera.center_x, camera.center_y, residency_radius, keep_radius);
-                if (residency.pages_created != 0U || residency.pages_destroyed != 0U) {
-                    // Camera streaming must stay incremental. Rebuilding hydrology,
-                    // water geography, and every resident road on each page boundary
-                    // was the hitch that made panning heavier than the low-poly scene.
-                    terrain_cache.synchronize(terrain_heightfield, hydrology_debug ? &hydrology.snapshot() : nullptr, terrain_visual_step());
-                    terrain_upload_required = true;
-                    const double extent = terrain_heightfield.page_extent();
-                    bool marked_road = false;
+                    camera.center_x, camera.center_y, residency_radius, keep_radius, create_budget);
+                const bool lod_changed = previous_tile_size != zoom_tile_size || previous_visual_step != zoom_visual_step;
+                if (graphics::metro_draw_detailed_terrain(zoom_band) &&
+                    (residency.pages_created != 0U || residency.pages_destroyed != 0U || lod_changed)) {
+                    // Camera streaming must stay incremental. Zoom-out grows residency
+                    // with the view, but far pages use coarser tiled meshes so draw
+                    // count does not explode with visible area.
+                    refresh_terrain_visual(camera.world_height, camera_busy ? 4U : 8U);
+                    if (terrain_cache.metrics().pages_created != 0U || terrain_cache.metrics().pages_destroyed != 0U ||
+                        terrain_cache.metrics().gpu_upload_bytes != 0U) terrain_upload_required = true;
+                    const auto center = terrain_heightfield.page_coord(camera.center_x, camera.center_y);
                     for (const auto* page : terrain_heightfield.resident_pages()) {
                         if (previously_resident.contains(page->coord)) continue;
-                        const transport::RoadWorldPosition minimum{page->coord.x * extent, page->coord.z * extent};
-                        const transport::RoadWorldPosition maximum{(page->coord.x + 1) * extent, (page->coord.z + 1) * extent};
-                        for (const auto id : road_source.segments_in_bounds(minimum, maximum)) {
-                            road_cache.mark_modified(id);
-                            marked_road = true;
+                        const auto distance = std::max(std::abs(static_cast<std::int64_t>(page->coord.x) - center.x),
+                            std::abs(static_cast<std::int64_t>(page->coord.z) - center.z));
+                        if (distance <= 3) water_stream_pending.insert(page->coord);
+                        else if (terrain_heightfield.config().fixture == terrain::TerrainFixture::Coastal ||
+                            terrain_heightfield.config().fixture == terrain::TerrainFixture::RiverValley) {
+                            water_cache.upsert(terrain_heightfield, page->coord, terrain::HydrologySnapshot{});
+                            water_upload_required = true;
                         }
                     }
-                    if (marked_road) geometry_dirty = true;
-                    water_mesh = water_surface_mesh(water_geography, terrain_heightfield.config().sample_spacing, &terrain_heightfield);
-                    water_upload_required = true;
-                    hydrology_stream_pending = true;
+                    if (residency.pages_destroyed != 0U) {
+                        water_cache.retain(terrain_heightfield);
+                        water_upload_required = true;
+                    }
                     if (hydrology_debug) {
                         hydrology.rebuild(terrain_heightfield);
-                        terrain_cache.synchronize(terrain_heightfield, &hydrology.snapshot(), terrain_visual_step());
+                        refresh_terrain_visual(camera.world_height, 0U);
                         water_geography = terrain::WaterGeographySnapshot::build(terrain_heightfield, hydrology.snapshot());
-                        water_mesh = water_surface_mesh(water_geography, terrain_heightfield.config().sample_spacing, &terrain_heightfield);
-                        hydrology_stream_pending = false;
+                        water_cache.rebuild_resident(terrain_heightfield, hydrology.snapshot());
+                        water_stream_pending.clear();
+                        water_upload_required = true;
+                        terrain_upload_required = true;
                     }
                 }
-                const bool camera_busy = std::hypot(camera_velocity_x, camera_velocity_z) > 2.0 || zoom_axis_total != 0.0;
-                if (hydrology_stream_pending && !camera_busy) {
-                    const auto center = terrain_heightfield.page_coord(camera.center_x, camera.center_y);
-                    std::vector<terrain::TerrainPageCoord> nearby;
-                    nearby.reserve(terrain_heightfield.resident_pages().size());
-                    for (const auto* page : terrain_heightfield.resident_pages()) {
-                        const auto dx = static_cast<std::int64_t>(page->coord.x) - center.x;
-                        const auto dz = static_cast<std::int64_t>(page->coord.z) - center.z;
-                        if (dx >= -4 && dx <= 4 && dz >= -4 && dz <= 4) nearby.push_back(page->coord);
+                if (graphics::metro_draw_overview(zoom_band)) {
+                    const auto width_class = graphics::metro_overview_width_class(zoom_band);
+                    std::uint64_t next_hash = metro_edit_generation ^ road_source.state_hash() ^ rail_network.state_hash();
+                    next_hash ^= terrain_heightfield.config().seed;
+                    next_hash ^= static_cast<std::uint64_t>(terrain_heightfield.config().fixture);
+                    next_hash ^= static_cast<std::uint64_t>(width_class);
+                    if (next_hash != metro_overview_hash) {
+                        metro_overview = graphics::build_metro_overview(terrain_heightfield, &road_source, &rail_network, zoom_band);
+                        renderer.update_metro_overview(metro_overview);
+                        metro_overview_hash = next_hash;
                     }
-                    const auto& snapshot = hydrology.rebuild(terrain_heightfield, nearby);
-                    terrain_cache.synchronize(terrain_heightfield, hydrology_debug ? &snapshot : nullptr, terrain_visual_step());
-                    water_geography = terrain::WaterGeographySnapshot::build(terrain_heightfield, snapshot);
-                    water_mesh = water_surface_mesh(water_geography, terrain_heightfield.config().sample_spacing, &terrain_heightfield);
-                    water_upload_required = true;
-                    hydrology_stream_pending = false;
+                }
+                if (!water_stream_pending.empty() && !hydrology_debug && graphics::metro_draw_detailed_terrain(zoom_band)) {
+                    const auto center = terrain_heightfield.page_coord(camera.center_x, camera.center_y);
+                    auto budget = camera_busy ? 1U : 2U;
+                    while (budget > 0U && !water_stream_pending.empty()) {
+                        auto best = water_stream_pending.begin();
+                        auto best_distance = std::numeric_limits<std::int64_t>::max();
+                        for (auto iterator = water_stream_pending.begin(); iterator != water_stream_pending.end(); ++iterator) {
+                            const auto distance = std::max(std::abs(static_cast<std::int64_t>(iterator->x) - center.x),
+                                std::abs(static_cast<std::int64_t>(iterator->z) - center.z));
+                            if (distance < best_distance) {
+                                best_distance = distance;
+                                best = iterator;
+                            }
+                        }
+                        const auto coord = *best;
+                        water_stream_pending.erase(best);
+                        --budget;
+                        if (terrain_heightfield.find_page(coord) == nullptr) continue;
+                        const std::array<terrain::TerrainPageCoord, 1> one{coord};
+                        const auto page_hydrology = terrain::HydrologySnapshot::build(terrain_heightfield, one);
+                        water_cache.upsert(terrain_heightfield, coord, page_hydrology);
+                        water_upload_required = true;
+                    }
                 }
                 if (window.consume_key(VK_DELETE) && civic_placement_mode) {
                     std::optional<civic::CivicFacilityId> nearest;
@@ -2155,10 +2223,17 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 presentation.perf.draw_calls = renderer.frame_metrics().draw_calls;
                 presentation.perf.triangles = renderer.frame_metrics().triangles;
                 presentation.perf.instances = renderer.frame_metrics().instances;
+                presentation.perf.resident_instances = renderer.frame_metrics().resident_instances;
+                presentation.perf.instance_draws = renderer.frame_metrics().instance_draws;
+                presentation.perf.culled_instances = renderer.frame_metrics().culled_buildings;
                 presentation.perf.upload_bytes = renderer.frame_metrics().last_upload_bytes;
                 presentation.perf.visible_terrain_pages = renderer.frame_metrics().visible_terrain_pages;
                 presentation.perf.visible_road_pages = renderer.frame_metrics().visible_pages;
                 presentation.perf.visible_building_pages = renderer.frame_metrics().visible_building_pages;
+                const double hud_aspect = window.height() == 0U ? 1.0 :
+                    static_cast<double>(window.width()) / static_cast<double>(window.height());
+                presentation.perf.zoom_band = graphics::metro_zoom_band_name(graphics::metro_zoom_band(camera.world_height, hud_aspect));
+                presentation.perf.visible_width_km = graphics::visible_world_width(camera.world_height, hud_aspect) / 1000.0;
                 presentation.estimated_cost = preview_cost; presentation.preview_active = road_tool.placing(); presentation.preview_valid = road_preview.points.size() >= 2U;
                 presentation.management_title = management_title; presentation.management_rows = management_rows;
                 presentation.build_version = shipping::build_version;
@@ -2180,7 +2255,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 }
                 renderer.begin_resource_uploads();
                 if (terrain_upload_required) { renderer.update_terrain_pages(terrain_cache.pages()); terrain_upload_required = false; }
-                if (water_upload_required) { renderer.set_water_mesh(water_mesh); water_upload_required = false; }
+                if (water_upload_required) { renderer.update_water_pages(water_cache.pages()); water_upload_required = false; }
                 if (geometry_dirty) {
                     const auto& update = road_cache.rebuild_geometry(road_source);
                     road_visual_snapshot = graphics::build_road_visual_snapshot(road_source, road_visual_registry,
@@ -2236,14 +2311,80 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 }
                 renderer.render_frame();
             }
-            if (smoke_test && ++rendered_frames >= 8U) {
+            ++rendered_frames;
+            if (!perf_capture_path.empty() && rendered_frames > 8U) {
                 const auto& metrics = renderer.frame_metrics();
-                core::log_format(core::LogLevel::Info, "DX12 terrain/road/building/UI frame: CPU {:.3f} ms GPU {:.3f} ms sim {:.3f} ms draws {} tris {} uploads {} rebuilds {} UI draws {} vertices {} terrain pages {} road pages {} building pages {} buildings {} buffers {}/{} bytes",
-                    metrics.cpu_submission_ms, metrics.gpu_frame_ms, last_simulation_ms, metrics.draw_calls, metrics.triangles, metrics.last_upload_bytes, metrics.rebuild_count, metrics.ui_draw_calls, metrics.ui_vertices, metrics.visible_terrain_pages, metrics.visible_pages,
+                perf_accumulator.fps += frame_delta > 0.0 ? 1.0 / frame_delta : 0.0;
+                perf_accumulator.cpu_ms += metrics.cpu_submission_ms;
+                perf_accumulator.gpu_ms += metrics.gpu_frame_ms;
+                perf_accumulator.sim_ms += last_simulation_ms;
+                perf_accumulator.draw_calls += static_cast<double>(metrics.draw_calls);
+                perf_accumulator.instance_draws += static_cast<double>(metrics.instance_draws);
+                perf_accumulator.triangles += static_cast<double>(metrics.triangles);
+                perf_accumulator.upload_bytes += static_cast<double>(metrics.last_upload_bytes);
+                perf_accumulator.rebuild_count += static_cast<double>(metrics.rebuild_count);
+                perf_accumulator.visible_instances += static_cast<double>(metrics.visible_buildings);
+                perf_accumulator.resident_instances += static_cast<double>(metrics.resident_instances);
+                perf_accumulator.culled_instances += static_cast<double>(metrics.culled_buildings);
+                perf_accumulator.instance_batches += static_cast<double>(metrics.instance_batches);
+                perf_accumulator.terrain_pages += static_cast<double>(metrics.visible_terrain_pages);
+                perf_accumulator.road_pages += static_cast<double>(metrics.visible_pages);
+                perf_accumulator.building_pages += static_cast<double>(metrics.visible_building_pages);
+                perf_accumulator.used_bytes += static_cast<double>(metrics.used_buffer_bytes);
+                perf_accumulator.allocated_bytes += static_cast<double>(metrics.allocated_buffer_bytes);
+                ++perf_accumulator.samples;
+                perf_accumulator.fps_samples.push_back(frame_delta > 0.0 ? 1.0 / frame_delta : 0.0);
+                if (perf_accumulator.samples >= perf_frames) {
+                    std::error_code directory_error;
+                    if (!perf_capture_path.parent_path().empty()) std::filesystem::create_directories(perf_capture_path.parent_path(), directory_error);
+                    std::ofstream out(perf_capture_path, std::ios::trunc);
+                    const double n = std::max(1.0, static_cast<double>(perf_accumulator.samples));
+                    const auto scenario = perf_scenario == L"pan" ? "pan" : perf_scenario == L"zoomout" ? "zoomout" :
+                        perf_scenario == L"dense" ? "dense" : perf_scenario == L"metro" ? "metro" : "static";
+                    auto fps_sorted = perf_accumulator.fps_samples;
+                    std::sort(fps_sorted.begin(), fps_sorted.end());
+                    const double fps_1p = fps_sorted.empty() ? 0.0 :
+                        fps_sorted[static_cast<std::size_t>((fps_sorted.size() - 1U) * 1 / 100)];
+                    out << "scenario=" << scenario << "\n"
+#ifdef METROPLEX_DEBUG_BUILD
+                        << "build=Debug\n"
+#else
+                        << "build=Release\n"
+#endif
+                        << "width=" << window.width() << "\nheight=" << window.height()
+                        << "\ngraphics=" << static_cast<int>(shipping_settings.graphics)
+                        << "\nvsync=0\nframes=" << perf_accumulator.samples
+                        << "\nfps=" << perf_accumulator.fps / n
+                        << "\nfps_1p_low=" << fps_1p
+                        << "\ncpu_ms=" << perf_accumulator.cpu_ms / n
+                        << "\ngpu_ms=" << perf_accumulator.gpu_ms / n
+                        << "\nsim_ms=" << perf_accumulator.sim_ms / n
+                        << "\ndraw_calls=" << perf_accumulator.draw_calls / n
+                        << "\ninstance_draws=" << perf_accumulator.instance_draws / n
+                        << "\ntriangles=" << perf_accumulator.triangles / n
+                        << "\nupload_bytes=" << perf_accumulator.upload_bytes / n
+                        << "\nrebuild_count=" << perf_accumulator.rebuild_count / n
+                        << "\nvisible_instances=" << perf_accumulator.visible_instances / n
+                        << "\nresident_instances=" << perf_accumulator.resident_instances / n
+                        << "\nculled_instances=" << perf_accumulator.culled_instances / n
+                        << "\ninstance_batches=" << perf_accumulator.instance_batches / n
+                        << "\nvisible_terrain_pages=" << perf_accumulator.terrain_pages / n
+                        << "\nvisible_road_pages=" << perf_accumulator.road_pages / n
+                        << "\nvisible_building_pages=" << perf_accumulator.building_pages / n
+                        << "\nused_buffer_bytes=" << perf_accumulator.used_bytes / n
+                        << "\nallocated_buffer_bytes=" << perf_accumulator.allocated_bytes / n << "\n";
+                    core::log_format(core::LogLevel::Info, "Perf capture wrote {} ({} {} frames)",
+                        perf_capture_path.string(), scenario, perf_accumulator.samples);
+                    break;
+                }
+            }
+            if (smoke_test && rendered_frames >= 8U) {
+                const auto& metrics = renderer.frame_metrics();
+                core::log_format(core::LogLevel::Info, "DX12 terrain/road/building/UI frame: CPU {:.3f} ms GPU {:.3f} ms sim {:.3f} ms draws {} tris {} instance draws {} visible {}/{} culled {} uploads {} rebuilds {} UI draws {} vertices {} terrain pages {} road pages {} building pages {} buildings {} buffers {}/{} bytes",
+                    metrics.cpu_submission_ms, metrics.gpu_frame_ms, last_simulation_ms, metrics.draw_calls, metrics.triangles, metrics.instance_draws, metrics.visible_buildings, metrics.resident_instances, metrics.culled_buildings, metrics.last_upload_bytes, metrics.rebuild_count, metrics.ui_draw_calls, metrics.ui_vertices, metrics.visible_terrain_pages, metrics.visible_pages,
                     metrics.visible_building_pages, metrics.visible_buildings, metrics.used_buffer_bytes, metrics.allocated_buffer_bytes);
                 break;
             }
-            std::this_thread::sleep_for(std::chrono::milliseconds(1));
         }
         std::string final_settings_error;
         (void)shipping::save_settings(runtime_paths.settings_path, shipping_settings, &final_settings_error);

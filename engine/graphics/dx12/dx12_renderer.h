@@ -2,7 +2,9 @@
 
 #include "engine/graphics/rhi/rhi.h"
 #include "engine/graphics/road_render.h"
+#include "engine/graphics/metro_view.h"
 #include "engine/graphics/residential_buildings.h"
+#include "engine/graphics/static_instances.h"
 #include "engine/graphics/terrain_render.h"
 #include "engine/ui/player_ui_render.h"
 
@@ -55,6 +57,7 @@ public:
     void set_road_mesh(const RoadRenderMesh& mesh);
     void update_road_pages(std::span<const RoadRenderPage* const> pages);
     void update_terrain_pages(std::span<const TerrainRenderPage* const> pages);
+    void update_water_pages(std::span<const WaterRenderPage* const> pages);
     void update_building_pages(
         std::span<const BuildingVisualPage> pages,
         const BuildingAssetCatalog& assets);
@@ -62,6 +65,7 @@ public:
     void set_rail_mesh(const RoadRenderMesh& mesh);
     void set_preview_mesh(const RoadRenderMesh& mesh);
     void set_player_ui_mesh(const ui::PlayerUiMesh& mesh);
+    void update_metro_overview(const MetroOverviewMesh& overview);
     void set_camera(const RoadCamera& camera) noexcept { camera_ = camera; }
     void set_vsync(bool enabled) noexcept { vsync_ = enabled; }
     void set_draw_distance_scale(double scale) noexcept {
@@ -85,9 +89,13 @@ public:
         std::size_t rebuild_count = 0;
         std::size_t visible_pages = 0;
         std::size_t visible_terrain_pages = 0;
+        std::size_t visible_water_pages = 0;
         std::size_t visible_building_pages = 0;
         std::size_t visible_buildings = 0;
         std::size_t culled_buildings = 0;
+        std::size_t resident_instances = 0;
+        std::size_t instance_draws = 0;
+        std::size_t instance_batches = 0;
         std::array<std::size_t, 3> building_lod_counts{};
         std::size_t visible_attachments = 0;
         std::size_t resident_building_textures = 0;
@@ -164,15 +172,37 @@ private:
         std::uint64_t source_version = 0;
     };
     std::unordered_map<terrain::TerrainPageCoord, GpuTerrainPage, terrain::TerrainPageCoordHash> terrain_pages_;
-    struct GpuBuildingPage {
-        std::array<std::unique_ptr<Dx12Buffer>, 3> lod_instances;
+    struct GpuWaterPage {
+        std::unique_ptr<Dx12Buffer> vertices;
+        std::unique_ptr<Dx12Buffer> indices;
+        std::unique_ptr<Dx12Buffer> traffic;
+        RoadRenderBounds bounds{};
+        std::uint32_t index_count = 0;
+        std::size_t used_bytes = 0;
+        std::uint64_t source_version = 0;
+    };
+    std::unordered_map<terrain::TerrainPageCoord, GpuWaterPage, terrain::TerrainPageCoordHash> water_pages_;
+    struct GpuMetroOverview {
+        std::unique_ptr<Dx12Buffer> terrain_vertices;
+        std::unique_ptr<Dx12Buffer> terrain_indices;
+        std::unique_ptr<Dx12Buffer> terrain_visual;
+        std::unique_ptr<Dx12Buffer> overlay_vertices;
+        std::unique_ptr<Dx12Buffer> overlay_indices;
+        std::unique_ptr<Dx12Buffer> overlay_traffic;
+        RoadRenderBounds bounds{};
+        std::uint32_t terrain_index_count = 0;
+        std::uint32_t overlay_index_count = 0;
+        std::uint64_t content_hash = 0;
+        std::size_t used_bytes = 0;
+    } metro_overview_;
+    struct GpuInstanceBatch {
+        std::unique_ptr<Dx12Buffer> instances;
         RoadRenderBounds bounds{};
         std::size_t used_bytes = 0;
         std::uint32_t instance_count = 0;
-        std::array<std::uint32_t, 3> lod_counts{};
-        std::uint64_t projection_hash = 0;
+        std::uint64_t content_hash = 0;
     };
-    std::unordered_map<std::uint32_t, GpuBuildingPage> building_pages_;
+    std::unordered_map<StaticInstanceBatchKey, GpuInstanceBatch, StaticInstanceBatchKeyHash> instance_batches_;
     std::unique_ptr<Dx12Buffer> building_vertex_buffer_;
     std::unique_ptr<Dx12Buffer> building_index_buffer_;
     std::array<std::uint32_t, 3> building_index_counts_{};
@@ -218,6 +248,7 @@ private:
     bool timestamp_pending_[frame_count]{};
     bool initialized_ = false;
     bool vsync_ = true;
+    bool tearing_supported_ = false;
     double draw_distance_scale_ = 1.0;
     std::uint32_t index_count_ = 0;
     RoadCamera camera_{};

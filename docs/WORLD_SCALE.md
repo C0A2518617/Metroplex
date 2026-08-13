@@ -26,3 +26,7 @@ Building geometry is generated from footprint, floor count, roof profile and
 facade modules. Roads, rail and utility overlays use the same coordinates, so
 ground contact and camera zoom remain consistent across LODs.
 
+Visible width is `world_height × aspect`. Close play is tens of metres; the
+metropolitan camera can show at least 128 km of width without changing the
+1 m unit. See `docs/METROPOLITAN_VIEW.md`.
+

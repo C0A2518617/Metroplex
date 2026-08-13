@@ -8,6 +8,10 @@ Metroplex currently uses DirectX 12. `engine/graphics/rhi` defines the backend-n
 
 Each straight, polyline, or deterministically tessellated cubic centerline becomes an indexed ribbon. Visual width follows `RoadProfile`, independently of routing capacity. At-grade and grade-separated roads keep the editing kernel's connectivity semantics; grade-separated ribbons receive a small debug elevation.
 
+## Building GPU instancing
+
+Buildings are projected into `BuildingVisualPage` snapshots, then grouped by prototype / material / LOD through `build_static_instance_update`. DX12 keeps one DEFAULT-heap instance buffer per dirty batch and issues `DrawIndexedInstanced` per visible batch. Camera pan does not rebuild instance buffers; only building mutation or residency changes dirty a batch. See `docs/GPU_INSTANCING.md`.
+
 ## Persistent road pages
 
 The old `RoadRenderCache` remains only as a benchmark reference. It rebuilt dirty segment meshes and then concatenated every segment into one global mesh. A small edit therefore copied and uploaded the whole network; camera movement also transformed and re-uploaded every vertex.
@@ -18,7 +22,10 @@ Runtime rendering now uses `RoadRenderPageCache`:
 - Each page owns its combined CPU mesh, segment vertex ranges, bounds, compact traffic values, capacity accounting, and independent geometry and traffic revisions.
 - DX12 keeps persistent **DEFAULT-heap** static vertex/index buffers plus a dynamic `R8_UINT` traffic stream per page (UPLOAD). Geometry is copied through a staging buffer only when a page revision changes. Capacity has 25% slack and is rounded to 4 KiB; reallocation occurs only when capacity is exceeded.
 - Only pages whose revision changed are uploaded. Empty pages remove their GPU allocation.
-- Camera center and scale are root constants. Vertices remain in world space, so pan and zoom do not rebuild or upload road geometry.
+- Camera center and scale are root constants. Vertices remain in world meters on the CPU; the vertex shader subtracts `camera.xz` (camera-relative XZ) so far pans keep float precision. Pan and zoom do not rebuild or upload road geometry.
+- Close/Block zoom-out residency follows the camera frustum (max radius 8). Visual LOD coarsens with height; far pages are merged into 2×2 or 4×4 tiles. District and beyond add a 256 km overview mesh; City / Metropolitan skip detailed terrain, local roads, and building instances. See `docs/METROPOLITAN_VIEW.md`.
+- Water uses the same paged DEFAULT-heap path: one mesh per terrain page, frustum-culled, uploaded only when that page's hydrology/height changes. Streaming hydrology processes one nearby page per busy frame instead of regenerating the entire blue surface when zooming or stopping.
+- With VSync off the swap chain is created with `DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING` and presents with `DXGI_PRESENT_ALLOW_TEARING` so FPS is not DWM-capped.
 - CPU frustum tests skip pages outside the orthographic camera. Visible pages produce one indexed draw each.
 - Placement preview uses a separate double-buffered upload path and never enters `RoadNetworkSource`, rebuilds CSR, or waits for all road-page resources.
 

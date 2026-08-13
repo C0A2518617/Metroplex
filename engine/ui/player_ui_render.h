@@ -30,10 +30,15 @@ struct FramePerfOverlay {
     std::size_t draw_calls = 0;
     std::size_t triangles = 0;
     std::size_t instances = 0;
+    std::size_t resident_instances = 0;
+    std::size_t instance_draws = 0;
+    std::size_t culled_instances = 0;
     std::size_t upload_bytes = 0;
     std::size_t visible_terrain_pages = 0;
     std::size_t visible_road_pages = 0;
     std::size_t visible_building_pages = 0;
+    std::string_view zoom_band = "CLOSE";
+    double visible_width_km = 0.0;
     bool visible = true;
 };
 
