@@ -577,4 +577,16 @@ std::optional<transport::RoadSegmentId> pick_road_segment(const transport::RoadN
     return result;
 }
 
+void sanitize_camera(RoadCamera& camera, double minimum_world_height, double maximum_world_height) noexcept {
+    if (!std::isfinite(minimum_world_height) || minimum_world_height <= 0.0) minimum_world_height = 2.0;
+    if (!std::isfinite(maximum_world_height) || maximum_world_height < minimum_world_height) maximum_world_height = 250000.0;
+    camera.center_x = std::isfinite(camera.center_x) ? camera.center_x : 0.0;
+    camera.center_y = std::isfinite(camera.center_y) ? camera.center_y : 0.0;
+    camera.world_height = std::clamp(std::isfinite(camera.world_height) ? camera.world_height : minimum_world_height, minimum_world_height, maximum_world_height);
+    camera.yaw = std::isfinite(camera.yaw) ? std::remainder(camera.yaw, 6.2831853071795864769) : 0.0;
+    camera.pitch = std::clamp(std::isfinite(camera.pitch) ? camera.pitch : 0.72, 0.08, 1.52);
+    camera.distance = std::clamp(std::isfinite(camera.distance) ? camera.distance : camera.world_height, minimum_world_height * 1.5, maximum_world_height * 2.0);
+    camera.target_height = std::isfinite(camera.target_height) ? camera.target_height : 0.0;
+}
+
 } // namespace metroplex::graphics

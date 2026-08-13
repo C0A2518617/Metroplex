@@ -38,6 +38,7 @@
 #include "engine/ui/management_ui.h"
 #include "engine/ui/notification_center.h"
 #include "engine/game/game_session.h"
+#include "engine/audio/audio_runtime.h"
 
 #include <Windows.h>
 
@@ -705,6 +706,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         game_rules.region_name = "Metroplex Region";
         game::GameSession game_session(game_rules);
         game_session.start_new_game();
+        audio::AudioRuntime audio_runtime;
+        std::string audio_error;
+        (void)audio_runtime.register_builtin_clip({1U, "ui_click", {}, audio::AudioCategory::UI, 0.45F, 1.0F, false, false, 220U}, &audio_error);
+        (void)audio_runtime.register_builtin_clip({2U, "construction", {}, audio::AudioCategory::Construction, 0.65F, 1.0F, false, false, 180U}, &audio_error);
+        (void)audio_runtime.register_builtin_clip({3U, "notification", {}, audio::AudioCategory::Notification, 0.75F, 1.0F, false, false, 240U}, &audio_error);
         ui::PlayerCommandQueue player_commands;
         ui::NotificationFeed notification_feed;
         ui::NotificationCenter advisor_notifications;
@@ -742,6 +748,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 std::max(16.0, static_cast<double>(road_benchmark_count) * 0.60)} : graphics::RoadCamera{5.5, 4.0, 16.0};
         camera.pitch = road_benchmark_count > 0U ? 0.45 : 0.72;
         camera.distance = std::max(8.0, camera.world_height * 1.8);
+        audio_runtime.update_listener(static_cast<float>(camera.center_x), 0.0F, static_cast<float>(camera.center_y));
         const auto utility_chunk_at = [&](double x, double z) -> const world::Chunk* {
             const auto tolerance = std::max(0.35, camera.world_height * 0.012);
             for (const auto& chunk : utility_world.chunks()) {
@@ -831,6 +838,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 auto result = ui::validate_command(command);
                 if (!result.success()) {
                     notification_feed.push(result.message_key, ui::NotificationSeverity::Warning, utility_tick);
+                    (void)audio_runtime.play(3U, 0.0F, 0.0F, 0.0F, 1.0F, &audio_error);
                     core::log_format(core::LogLevel::Warning, "Player command {} rejected: {}", command.sequence, result.message_key);
                     continue;
                 }
@@ -904,8 +912,15 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         }
                     }
                 }, command.payload);
-                if (!result.success()) notification_feed.push(ui::command_result_text(result.code), ui::NotificationSeverity::Warning, utility_tick);
-                else if (result.state_changed) notification_feed.push("Applied", ui::NotificationSeverity::Info, utility_tick);
+                if (!result.success()) {
+                    notification_feed.push(ui::command_result_text(result.code), ui::NotificationSeverity::Warning, utility_tick);
+                    (void)audio_runtime.play(3U, 0.0F, 0.0F, 0.0F, 1.0F, &audio_error);
+                } else if (result.state_changed) {
+                    notification_feed.push("Applied", ui::NotificationSeverity::Info, utility_tick);
+                    const bool construction = !std::holds_alternative<ui::SetSimulationSpeedCommand>(command.payload) &&
+                        !std::holds_alternative<ui::SetTaxRateCommand>(command.payload) && !std::holds_alternative<ui::SetFundingCommand>(command.payload);
+                    (void)audio_runtime.play(construction ? 2U : 1U, 0.0F, 0.0F, 0.0F, 1.0F, &audio_error);
+                }
             }
             notification_feed.expire(utility_tick);
         };
@@ -1299,6 +1314,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 }
                 if (window.consume_key('Q')) { camera.world_height *= 1.2; camera.distance *= 1.2; }
                 if (window.consume_key('E')) { camera.world_height = std::max(2.0, camera.world_height / 1.2); camera.distance = std::max(4.0, camera.distance / 1.2); }
+                graphics::sanitize_camera(camera);
                 if (const auto target_sample = terrain_heightfield.sample_height(camera.center_x, camera.center_y)) camera.target_height = target_sample.height;
                 const auto& residency = terrain_heightfield.update_residency(camera.center_x, camera.center_y, 2U);
                 if (residency.pages_created != 0U || residency.pages_destroyed != 0U) {
@@ -1589,6 +1605,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     for (const auto& event : game_session.active_events()) {
                         if (event.id > last_game_event_sequence) {
                             notification_feed.push(std::string("Event: ") + std::string(game::GameSession::event_name(event.type)), ui::NotificationSeverity::Info, utility_tick);
+                            (void)audio_runtime.play(3U, 0.0F, 0.0F, 0.0F, 1.0F, &audio_error);
                             last_game_event_sequence = event.id;
                         }
                     }

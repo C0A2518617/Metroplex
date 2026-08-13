@@ -202,6 +202,8 @@ struct RoadCamera {
         double origin[3], double direction[3]) const noexcept;
 };
 
+void sanitize_camera(RoadCamera& camera, double minimum_world_height = 2.0, double maximum_world_height = 250000.0) noexcept;
+
 [[nodiscard]] RoadRenderMesh road_mesh_to_clip(
     const RoadRenderMesh& world_mesh,
     const RoadCamera& camera,

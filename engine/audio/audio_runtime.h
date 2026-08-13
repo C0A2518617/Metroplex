@@ -57,6 +57,7 @@ struct AudioRuntimeMetrics {
 class AudioRuntime {
 public:
     bool register_clip(AudioClipDefinition clip, std::string* error = nullptr);
+    bool register_builtin_clip(AudioClipDefinition clip, std::string* error = nullptr);
     bool load_clip(AudioClipId id, std::string* error = nullptr);
     AudioEmitterId play(AudioClipId clip, float x = 0.0F, float y = 0.0F, float z = 0.0F, float gain = 1.0F, std::string* error = nullptr);
     bool stop(AudioEmitterId id) noexcept;

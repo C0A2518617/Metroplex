@@ -30,6 +30,15 @@ bool AudioRuntime::register_clip(AudioClipDefinition clip, std::string* error) {
     refresh_metrics(); return true;
 }
 
+bool AudioRuntime::register_builtin_clip(AudioClipDefinition clip, std::string* error) {
+    if (clip.id == 0U || clip.name.empty() || find(clip.id) != nullptr || !finite(clip.volume) || clip.volume < 0.0F || !finite(clip.pitch) || clip.pitch <= 0.0F) return fail(error, "invalid or duplicate built-in audio clip");
+    clip.source_path.clear();
+    clip.state = AudioLoadedState::Loaded;
+    clips_.push_back(std::move(clip));
+    std::sort(clips_.begin(), clips_.end(), [](const auto& left, const auto& right) { return left.id < right.id; });
+    refresh_metrics(); return true;
+}
+
 const AudioClipDefinition* AudioRuntime::find(AudioClipId id) const noexcept {
     const auto found = std::find_if(clips_.begin(), clips_.end(), [id](const auto& clip) { return clip.id == id; });
     return found == clips_.end() ? nullptr : &*found;
@@ -39,6 +48,7 @@ bool AudioRuntime::load_clip(AudioClipId id, std::string* error) {
     auto* clip = const_cast<AudioClipDefinition*>(find(id));
     if (clip == nullptr) return fail(error, "unknown audio clip");
     std::error_code ec;
+    if (clip->state == AudioLoadedState::Loaded && clip->source_path.empty()) return true;
     if (clip->source_path.empty() || !std::filesystem::is_regular_file(clip->source_path, ec)) { clip->state = AudioLoadedState::Missing; refresh_metrics(); return fail(error, "audio file missing"); }
     if (std::filesystem::file_size(clip->source_path, ec) == 0U || ec) { clip->state = AudioLoadedState::Failed; refresh_metrics(); return fail(error, "audio file is empty or unreadable"); }
     clip->state = AudioLoadedState::Loaded; refresh_metrics(); return true;
@@ -48,6 +58,15 @@ AudioEmitterId AudioRuntime::play(AudioClipId clip_id, float x, float y, float z
     const auto* clip = find(clip_id);
     if (clip == nullptr || !finite(gain) || gain < 0.0F) { ++metrics_.dropped_plays; fail(error, "cannot play unknown audio clip"); return 0; }
     if (clip->state != AudioLoadedState::Loaded && !load_clip(clip_id, error)) { ++metrics_.dropped_plays; return 0; }
+    constexpr std::size_t max_emitters = 64U;
+    if (emitters_.size() >= max_emitters) {
+        const auto removable = std::find_if(emitters_.begin(), emitters_.end(), [&](const auto& emitter) {
+            const auto* active_clip = find(emitter.clip);
+            return active_clip != nullptr && !active_clip->loop;
+        });
+        if (removable != emitters_.end()) emitters_.erase(removable);
+        else { ++metrics_.dropped_plays; return 0; }
+    }
     emitters_.push_back({next_emitter_id_++, clip_id, x, y, z, gain, true}); refresh_metrics(); return emitters_.back().id;
 }
 

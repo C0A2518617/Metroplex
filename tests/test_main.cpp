@@ -206,6 +206,8 @@ void chunk_index_tests() {
 
 void terrain_tests() {
     using namespace metroplex;
+    graphics::RoadCamera camera{}; camera.center_x = std::numeric_limits<double>::quiet_NaN(); camera.world_height = -1.0; camera.pitch = 99.0;
+    graphics::sanitize_camera(camera); CHECK(std::isfinite(camera.center_x)); CHECK(camera.world_height >= 2.0 && camera.pitch <= 1.52);
     CHECK(graphics::default_world_scale.valid());
     using namespace terrain;
     TerrainConfig config{};
@@ -3561,6 +3563,10 @@ void visual_audio_tests() {
     const auto missing = std::filesystem::temp_directory_path() / "metroplex_missing.wav";
     CHECK(runtime.register_clip({2U, "missing", missing, audio::AudioCategory::Notification}, &error));
     CHECK(runtime.play(2U, 0.0F, 0.0F, 0.0F, 1.0F, &error) == 0U);
+    CHECK(runtime.register_builtin_clip({3U, "builtin_build", {}, audio::AudioCategory::Construction}, &error));
+    CHECK(runtime.play(3U, 0.0F, 0.0F, 0.0F, 1.0F, &error) != 0U);
+    for (std::uint32_t i = 0U; i < 256U; ++i) (void)runtime.play(3U, 0.0F, 0.0F, 0.0F, 1.0F, &error);
+    CHECK(runtime.metrics().active_emitters <= 64U);
     std::error_code fs_error; std::filesystem::remove(path, fs_error);
 }
 
