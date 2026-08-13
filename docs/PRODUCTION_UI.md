@@ -1,0 +1,33 @@
+# Production UI
+
+Metroplex's production UI is a retained state/model layer rendered through the existing DX12 screen-mesh pass. It does not own simulation state: buttons produce validated player commands or call the existing rail management API, while panels read immutable snapshots from the simulation systems.
+
+## Layout and navigation
+
+The layout is anchored and resolution-independent. It is validated at 1280×720, 1920×1080, 2560×1440, and 3840×2160, with a clamped scale range of 0.667–2.0 and per-monitor DPI-aware window resizing.
+
+- Top navigation: City, Statistics, Finance, Region, Services, Alerts.
+- Left rail: road, rail, zoning, utilities, civic, demolition, data views, inspect.
+- Context panel: options for the active construction or data category.
+- Bottom bar: pause, 1×/2×/4×, cash, balance, population, warnings, active tool, cost and validity feedback.
+- Right side: notification stack or the selected entity's inspector.
+- Management layer: statistics, finance, municipality, rail-service, and notification screens.
+
+`engine/ui/production_ui.*` defines reusable widgets (panel, button, toggle, tab, label, icon, tooltip, slider, numeric input, dropdown, scroll view, list, progress bar, graph, legend, modal, notification), responsive anchors, input routing, localization fallback, formatting, persistent preferences, and the explicit tool session.
+
+## Input ownership
+
+Pointer hit-testing is topmost-layer first. Press captures a widget until release; a captured gesture cannot leak into the world. The router reports hover, press, click, double-click, drag, wheel, focus, modifiers, and cancellation. Escape and an un-dragged right click cancel the current tool, clear its preview and pending nodes/stops, close management UI, and return to City. Right drag remains camera rotation.
+
+The explicit tool states are None, Road, Rail, Station, Depot, Zone, Utility, Civic, Demolish, Inspect, and DataView. Switching tools clears pending geometry, selected construction endpoints, previews, and stale world selection. UI clicks are removed from the world-click stream before construction or selection runs.
+
+## Player flow
+
+Road profile, rail track/station/depot/service, R/C/I/Mixed zoning, water/sewage/power, four civic services, and demolition remain connected to the existing construction and finance systems. Placement feedback shows a preview, validity, cost, and command rejection reason. Invalid commands create visible warnings and never silently mutate state.
+
+Inspect selects a road in the current DX12 world and shows profile, length, capacity, passenger/freight flow, V/C, and a Why recommendation when congested. The inspection model also supports buildings, parcels, stations, depots, rail services, and municipalities, including generation-checked references so demolition or redevelopment cannot leave a stale panel.
+
+## Visual style and performance
+
+The UI uses the existing dark navy/cyan visual language, with amber warnings and red critical states. Read models are collected once per render and the screen mesh is uploaded through the existing DX12 UI pass. Expensive road alert aggregation is refreshed only when the simulation tick changes; history, notification history, and visible lists are bounded.
+

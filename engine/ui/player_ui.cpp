@@ -1,6 +1,7 @@
 #include "engine/ui/player_ui.h"
 
 #include <algorithm>
+#include <array>
 #include <bit>
 #include <cmath>
 #include <type_traits>
@@ -44,11 +45,12 @@ PlayerUiLayout build_player_ui_layout(std::uint32_t width, std::uint32_t height,
     const float button = 46.0F * s;
     const float gap = 8.0F * s;
     const float bottom_height = 102.0F * s;
-    layout.left_rail = {margin, 64.0F * s, 64.0F * s, 6.0F * button + 7.0F * gap};
+    layout.top_nav = {88.0F * s, margin, std::min(690.0F * s, static_cast<float>(width) - 440.0F * s), 42.0F * s};
+    layout.left_rail = {margin, 64.0F * s, 64.0F * s, 8.0F * button + 9.0F * gap};
     layout.bottom_hud = {margin, static_cast<float>(height) - bottom_height - margin,
         static_cast<float>(width) - margin * 2.0F, bottom_height};
     const float panel_width = std::min(430.0F * s, static_cast<float>(width) - 112.0F * s);
-    const float panel_height = 176.0F * s;
+    const float panel_height = 220.0F * s;
     layout.context_panel = {static_cast<float>(width) - panel_width - margin,
         layout.bottom_hud.y - panel_height - gap, panel_width, panel_height};
     layout.notification_panel = {static_cast<float>(width) - 330.0F * s - margin, margin,
@@ -66,6 +68,19 @@ PlayerUiLayout build_player_ui_layout(std::uint32_t width, std::uint32_t height,
     rail(UiControlId::Civic, "C", "CIVIC", state.category == BuildCategory::Civic);
     rail(UiControlId::Demolition, "X", "DEMOLITION", state.category == BuildCategory::Demolition);
     rail(UiControlId::Data, "D", "DATA VIEWS", state.category == BuildCategory::Data);
+    rail(UiControlId::InspectTool, "?", "INSPECT", state.tool == PlayerTool::Inspect);
+
+    constexpr std::array<std::pair<UiControlId, std::string_view>, 6> navigation{{
+        {UiControlId::CityScreen, "CITY"}, {UiControlId::StatisticsScreen, "STATS"},
+        {UiControlId::FinanceScreen, "FINANCE"}, {UiControlId::MunicipalitiesScreen, "REGION"},
+        {UiControlId::RailServicesScreen, "SERVICES"}, {UiControlId::NotificationsScreen, "ALERTS"}}};
+    const float nav_width = layout.top_nav.width / static_cast<float>(navigation.size());
+    for (std::size_t index = 0U; index < navigation.size(); ++index) {
+        add_control(layout, navigation[index].first,
+            {layout.top_nav.x + nav_width * static_cast<float>(index), layout.top_nav.y, nav_width - 5.0F * s, layout.top_nav.height},
+            navigation[index].second.substr(0U, 1U), navigation[index].second,
+            static_cast<std::size_t>(state.screen) == index);
+    }
 
     add_control(layout, UiControlId::Pause,
         {layout.bottom_hud.x + 14.0F * s, layout.bottom_hud.y + 14.0F * s, 50.0F * s, 50.0F * s},
@@ -100,6 +115,7 @@ PlayerUiLayout build_player_ui_layout(std::uint32_t width, std::uint32_t height,
         panel(UiControlId::RailStation, "S", "STATION", state.active_option == UiControlId::RailStation);
         panel(UiControlId::RailDepot, "D", "DEPOT", state.active_option == UiControlId::RailDepot);
         panel(UiControlId::RailService, "V", "SERVICE", state.active_option == UiControlId::RailService);
+        panel(UiControlId::RailServiceRapid, "R", "RAPID SERVICE", state.active_option == UiControlId::RailServiceRapid);
         break;
     case BuildCategory::Zoning:
         panel(UiControlId::ZoneResidential, "R", "RESIDENTIAL", state.active_option == UiControlId::ZoneResidential);
@@ -125,18 +141,52 @@ PlayerUiLayout build_player_ui_layout(std::uint32_t width, std::uint32_t height,
         panel(UiControlId::DataDevelopment, "D", "DEVELOPMENT", state.overlay == OverlayKind::LandDevelopment);
         panel(UiControlId::DataLandValue, "L", "LAND VALUE", false);
         panel(UiControlId::DataTransportation, "T", "TRANSPORT", state.overlay == OverlayKind::Transportation);
+        panel(UiControlId::DataRail, "R", "RAIL RIDERSHIP", state.active_option == UiControlId::DataRail);
         panel(UiControlId::DataFreight, "F", "FREIGHT", state.overlay == OverlayKind::Freight);
         panel(UiControlId::DataUtilities, "U", "UTILITIES", state.overlay == OverlayKind::Utilities);
         panel(UiControlId::DataCivic, "C", "CIVIC", state.overlay == OverlayKind::Civic);
         panel(UiControlId::DataEconomy, "E", "ECONOMY", state.overlay == OverlayKind::Economy);
         break;
     }
+    const UiRect modal{static_cast<float>(width) * 0.18F, static_cast<float>(height) * 0.13F,
+        static_cast<float>(width) * 0.64F, static_cast<float>(height) * 0.66F};
+    auto modal_button = [&](UiControlId id, float x, float y, std::string_view short_label, std::string_view label) {
+        add_control(layout, id, {modal.x + x * s, modal.y + y * s, 84.0F * s, 25.0F * s}, short_label, label, false);
+    };
+    if (state.screen == UiScreen::Finance) {
+        constexpr std::array tax_controls{UiControlId::TaxResidentialDown, UiControlId::TaxCommercialDown, UiControlId::TaxIndustrialDown};
+        for (std::size_t index = 0U; index < tax_controls.size(); ++index) {
+            modal_button(tax_controls[index], 390.0F, 64.0F + static_cast<float>(index) * 31.0F, "-", "TAX DOWN");
+            modal_button(static_cast<UiControlId>(static_cast<std::uint8_t>(tax_controls[index]) + 1U), 480.0F,
+                64.0F + static_cast<float>(index) * 31.0F, "+", "TAX UP");
+        }
+        constexpr std::array funding_controls{UiControlId::FundingFireDown, UiControlId::FundingPoliceDown,
+            UiControlId::FundingHealthcareDown, UiControlId::FundingEducationDown};
+        for (std::size_t index = 0U; index < funding_controls.size(); ++index) {
+            modal_button(funding_controls[index], 390.0F, 180.0F + static_cast<float>(index) * 31.0F, "-", "FUND DOWN");
+            modal_button(static_cast<UiControlId>(static_cast<std::uint8_t>(funding_controls[index]) + 1U), 480.0F,
+                180.0F + static_cast<float>(index) * 31.0F, "+", "FUND UP");
+        }
+    } else if (state.screen == UiScreen::RailServices) {
+        modal_button(UiControlId::RailPrevious, 24.0F, 360.0F, "<", "PREVIOUS");
+        modal_button(UiControlId::RailNext, 114.0F, 360.0F, ">", "NEXT");
+        modal_button(UiControlId::RailTrainsetsDown, 240.0F, 360.0F, "-", "TRAINSET");
+        modal_button(UiControlId::RailTrainsetsUp, 330.0F, 360.0F, "+", "TRAINSET");
+        modal_button(UiControlId::RailToggleActive, 456.0F, 360.0F, "P", "RUN / STOP");
+    } else if (state.screen == UiScreen::Municipalities) {
+        modal_button(UiControlId::MunicipalityPrevious, 24.0F, 360.0F, "<", "PREVIOUS");
+        modal_button(UiControlId::MunicipalityNext, 114.0F, 360.0F, ">", "NEXT");
+    } else if (state.screen == UiScreen::Notifications) {
+        modal_button(UiControlId::NotificationNavigate, 24.0F, 360.0F, ">", "GO TO");
+        modal_button(UiControlId::NotificationAcknowledge, 114.0F, 360.0F, "X", "DISMISS");
+    }
     return layout;
 }
 
 bool PlayerUiLayout::valid(std::uint32_t width, std::uint32_t height) const noexcept {
     if (width == 0U || height == 0U || controls.empty()) return false;
-    if (!left_rail.inside(static_cast<float>(width), static_cast<float>(height)) ||
+    if (!top_nav.inside(static_cast<float>(width), static_cast<float>(height)) ||
+        !left_rail.inside(static_cast<float>(width), static_cast<float>(height)) ||
         !bottom_hud.inside(static_cast<float>(width), static_cast<float>(height)) ||
         !context_panel.inside(static_cast<float>(width), static_cast<float>(height)) ||
         !notification_panel.inside(static_cast<float>(width), static_cast<float>(height))) return false;
@@ -149,7 +199,8 @@ std::optional<UiControlId> hit_test_player_ui(const PlayerUiLayout& layout, floa
     for (auto it = layout.controls.rbegin(); it != layout.controls.rend(); ++it) {
         if (it->enabled && it->bounds.contains(x, y)) return it->id;
     }
-    if (layout.left_rail.contains(x, y) || layout.bottom_hud.contains(x, y) || layout.context_panel.contains(x, y)) {
+    if (layout.top_nav.contains(x, y) || layout.left_rail.contains(x, y) || layout.bottom_hud.contains(x, y) ||
+        layout.context_panel.contains(x, y) || layout.notification_panel.contains(x, y)) {
         return UiControlId::CaptureOnly;
     }
     return {};
@@ -159,6 +210,13 @@ std::string_view ui_control_name(UiControlId control) noexcept {
     switch (control) {
     case UiControlId::CaptureOnly: return "CaptureOnly";
     case UiControlId::Pause: return "Pause";
+    case UiControlId::InspectTool: return "InspectTool";
+    case UiControlId::CityScreen: return "CityScreen";
+    case UiControlId::StatisticsScreen: return "StatisticsScreen";
+    case UiControlId::FinanceScreen: return "FinanceScreen";
+    case UiControlId::MunicipalitiesScreen: return "MunicipalitiesScreen";
+    case UiControlId::RailServicesScreen: return "RailServicesScreen";
+    case UiControlId::NotificationsScreen: return "NotificationsScreen";
     case UiControlId::Roads: return "Roads";
     case UiControlId::Rail: return "Rail";
     case UiControlId::Zoning: return "Zoning";
@@ -189,6 +247,7 @@ std::string_view ui_control_name(UiControlId control) noexcept {
     case UiControlId::RailStation: return "RailStation";
     case UiControlId::RailDepot: return "RailDepot";
     case UiControlId::RailService: return "RailService";
+    case UiControlId::RailServiceRapid: return "RailServiceRapid";
     case UiControlId::DataDevelopment: return "Development";
     case UiControlId::DataLandValue: return "LandValue";
     case UiControlId::DataTransportation: return "Transportation";
@@ -197,6 +256,18 @@ std::string_view ui_control_name(UiControlId control) noexcept {
     case UiControlId::DataUtilities: return "UtilityData";
     case UiControlId::DataCivic: return "CivicData";
     case UiControlId::DataEconomy: return "Economy";
+    case UiControlId::TaxResidentialDown: return "TaxResidentialDown"; case UiControlId::TaxResidentialUp: return "TaxResidentialUp";
+    case UiControlId::TaxCommercialDown: return "TaxCommercialDown"; case UiControlId::TaxCommercialUp: return "TaxCommercialUp";
+    case UiControlId::TaxIndustrialDown: return "TaxIndustrialDown"; case UiControlId::TaxIndustrialUp: return "TaxIndustrialUp";
+    case UiControlId::FundingFireDown: return "FundingFireDown"; case UiControlId::FundingFireUp: return "FundingFireUp";
+    case UiControlId::FundingPoliceDown: return "FundingPoliceDown"; case UiControlId::FundingPoliceUp: return "FundingPoliceUp";
+    case UiControlId::FundingHealthcareDown: return "FundingHealthcareDown"; case UiControlId::FundingHealthcareUp: return "FundingHealthcareUp";
+    case UiControlId::FundingEducationDown: return "FundingEducationDown"; case UiControlId::FundingEducationUp: return "FundingEducationUp";
+    case UiControlId::RailPrevious: return "RailPrevious"; case UiControlId::RailNext: return "RailNext";
+    case UiControlId::RailTrainsetsDown: return "RailTrainsetsDown"; case UiControlId::RailTrainsetsUp: return "RailTrainsetsUp";
+    case UiControlId::RailToggleActive: return "RailToggleActive";
+    case UiControlId::MunicipalityPrevious: return "MunicipalityPrevious"; case UiControlId::MunicipalityNext: return "MunicipalityNext";
+    case UiControlId::NotificationNavigate: return "NotificationNavigate"; case UiControlId::NotificationAcknowledge: return "NotificationAcknowledge";
     }
     return "Unknown";
 }
@@ -269,6 +340,7 @@ std::string_view tool_name(PlayerTool tool) noexcept {
     case PlayerTool::Utility: return "Utility";
     case PlayerTool::Civic: return "Civic";
     case PlayerTool::Demolition: return "Demolition";
+    case PlayerTool::Inspect: return "Inspect";
     }
     return "Select";
 }
@@ -293,7 +365,7 @@ bool NotificationFeed::push(std::string_view message_key, NotificationSeverity s
         return value.message_key == message_key && value.severity == severity && value.location == location;
     });
     if (duplicate != notifications_.end()) return false;
-    notifications_.push_back({next_id_++, message_key, severity, tick, location});
+    notifications_.push_back({next_id_++, std::string(message_key), severity, tick, location});
     return true;
 }
 
@@ -312,6 +384,7 @@ std::size_t NotificationFeed::warning_count() const noexcept {
 void PlayerUiState::cancel() noexcept {
     confirmation_pending = false;
     tool = PlayerTool::Select;
+    screen = UiScreen::City;
     selected_entity.reset();
     ++selection_generation;
 }

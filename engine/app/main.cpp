@@ -34,6 +34,9 @@
 #include "engine/water/water_utility.h"
 #include "engine/ui/player_ui.h"
 #include "engine/ui/player_ui_render.h"
+#include "engine/ui/data_visualization.h"
+#include "engine/ui/management_ui.h"
+#include "engine/ui/notification_center.h"
 
 #include <Windows.h>
 
@@ -696,6 +699,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         ui::PlayerUiState player_ui;
         ui::PlayerCommandQueue player_commands;
         ui::NotificationFeed notification_feed;
+        ui::NotificationCenter advisor_notifications;
+        ui::HistoryStore city_history(512U, 8U);
+        std::uint64_t last_advisor_tick = std::numeric_limits<std::uint64_t>::max();
+        double cached_max_road_vc = 0.0;
+        rail::RailServiceId managed_rail_service = 0U;
+        std::size_t managed_municipality = 0U;
         const auto log_utility_service = [&] {
             (void)utility_loop.update(utility_tick, true);
             (void)power_loop.update(utility_tick, true);
@@ -760,6 +769,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         if (road_benchmark_count == 0U) terrain_road_dependencies.rebuild(terrain_heightfield, road_source);
         road_cache.set_terrain(&terrain_heightfield);
         std::optional<transport::RoadSegmentId> selected;
+        ui::SelectionState world_selection;
         bool geometry_dirty = true;
         bool page_upload_required = true;
         bool preview_upload_required = true;
@@ -898,6 +908,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             property_view = false; development_view = false; migration_view = false;
             transport_view = false; goods_view = false;
             player_ui.overlay = ui::OverlayKind::None;
+            selected.reset(); road_cache.set_selected({}); player_ui.selected_entity.reset(); world_selection.clear();
             road_tool.cancel();
             preview_upload_required = true;
         };
@@ -915,9 +926,93 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 player_commands.enqueue(ui::SetSimulationSpeedCommand{speed});
                 return;
             }
+            if (control == CityScreen || control == StatisticsScreen || control == FinanceScreen ||
+                control == MunicipalitiesScreen || control == RailServicesScreen || control == NotificationsScreen) {
+                clear_player_views();
+                player_ui.screen = control == CityScreen ? ui::UiScreen::City :
+                    control == StatisticsScreen ? ui::UiScreen::Statistics :
+                    control == FinanceScreen ? ui::UiScreen::Finance :
+                    control == MunicipalitiesScreen ? ui::UiScreen::Municipalities :
+                    control == RailServicesScreen ? ui::UiScreen::RailServices : ui::UiScreen::Notifications;
+                player_ui.tool = ui::PlayerTool::Select;
+                return;
+            }
+            if (control == InspectTool) {
+                clear_player_views(); player_ui.screen = ui::UiScreen::City; player_ui.tool = ui::PlayerTool::Inspect; return;
+            }
+            const auto adjust_tax = [&](finance::RevenueCategory category, std::size_t index, double delta) {
+                const auto rates = visual_finance.tax_rates();
+                player_commands.enqueue(ui::SetTaxRateCommand{category, std::clamp(rates[index] + delta, 0.0, 0.20)});
+            };
+            if (control == TaxResidentialDown || control == TaxResidentialUp) { adjust_tax(finance::RevenueCategory::ResidentialProperty, 0U, control == TaxResidentialUp ? 0.001 : -0.001); return; }
+            if (control == TaxCommercialDown || control == TaxCommercialUp) { adjust_tax(finance::RevenueCategory::CommercialProperty, 1U, control == TaxCommercialUp ? 0.001 : -0.001); return; }
+            if (control == TaxIndustrialDown || control == TaxIndustrialUp) { adjust_tax(finance::RevenueCategory::IndustrialProperty, 2U, control == TaxIndustrialUp ? 0.001 : -0.001); return; }
+            const auto adjust_funding = [&](civic::CivicServiceType service, std::size_t index, double delta) {
+                const auto funding = visual_finance.civic_funding();
+                player_commands.enqueue(ui::SetFundingCommand{service, std::clamp(funding[index] + delta, 0.0, 2.0)});
+            };
+            if (control == FundingFireDown || control == FundingFireUp) { adjust_funding(civic::CivicServiceType::Fire, 0U, control == FundingFireUp ? 0.05 : -0.05); return; }
+            if (control == FundingPoliceDown || control == FundingPoliceUp) { adjust_funding(civic::CivicServiceType::Police, 1U, control == FundingPoliceUp ? 0.05 : -0.05); return; }
+            if (control == FundingHealthcareDown || control == FundingHealthcareUp) { adjust_funding(civic::CivicServiceType::Healthcare, 2U, control == FundingHealthcareUp ? 0.05 : -0.05); return; }
+            if (control == FundingEducationDown || control == FundingEducationUp) { adjust_funding(civic::CivicServiceType::Education, 3U, control == FundingEducationUp ? 0.05 : -0.05); return; }
+            if (control == RailPrevious || control == RailNext) {
+                const auto services = rail_network.services();
+                if (!services.empty()) {
+                    auto found = std::find_if(services.begin(), services.end(), [&](const auto& value) { return value.id == managed_rail_service; });
+                    std::size_t index = found == services.end() ? 0U : static_cast<std::size_t>(found - services.begin());
+                    index = control == RailNext ? (index + 1U) % services.size() : (index + services.size() - 1U) % services.size();
+                    managed_rail_service = services[index].id;
+                }
+                return;
+            }
+            if (control == RailTrainsetsDown || control == RailTrainsetsUp || control == RailToggleActive) {
+                const auto services = rail_network.services();
+                const auto found = std::find_if(services.begin(), services.end(), [&](const auto& value) { return value.id == managed_rail_service; });
+                if (found != services.end()) {
+                    ui::ManagementResult edit{};
+                    if (control == RailToggleActive) edit = ui::apply_rail_service_edit(rail_network, ui::SetRailStateEdit{found->id,
+                        found->state == rail::RailOperatingState::Active ? rail::RailOperatingState::Suspended : rail::RailOperatingState::Active});
+                    else edit = ui::apply_rail_service_edit(rail_network, ui::SetRailTrainsetsEdit{found->id,
+                        control == RailTrainsetsUp ? found->assigned_trainsets + 1U : found->assigned_trainsets == 0U ? 0U : found->assigned_trainsets - 1U});
+                    notification_feed.push(edit.message, edit.success ? ui::NotificationSeverity::Info : ui::NotificationSeverity::Warning, utility_tick);
+                }
+                return;
+            }
+            if (control == MunicipalityPrevious || control == MunicipalityNext) {
+                const auto count = parcel_buildings.municipality_aggregates().size();
+                if (count != 0U) managed_municipality = control == MunicipalityNext ? (managed_municipality + 1U) % count : (managed_municipality + count - 1U) % count;
+                return;
+            }
+            if (control == NotificationAcknowledge) {
+                const auto visible = advisor_notifications.visible(); if (!visible.empty()) (void)advisor_notifications.acknowledge(visible.front()->id); return;
+            }
+            if (control == NotificationNavigate) {
+                const auto visible = advisor_notifications.visible();
+                if (!visible.empty()) {
+                    const auto& target = visible.front()->signal.target;
+                    if (target.screen) player_ui.screen = *target.screen;
+                    if (target.data_view) {
+                        clear_player_views(); player_ui.screen = ui::UiScreen::City; player_ui.category = ui::BuildCategory::Data; player_ui.tool = ui::PlayerTool::Select;
+                        const auto metric = *target.data_view;
+                        player_ui.active_option = metric == ui::DataMetric::Congestion || metric == ui::DataMetric::TrafficVolume || metric == ui::DataMetric::Accessibility ? DataTransportation :
+                            metric == ui::DataMetric::RailRidership ? DataRail : metric == ui::DataMetric::FreightFlow || metric == ui::DataMetric::FreightBottleneck ? DataFreight :
+                            metric >= ui::DataMetric::PowerCoverage && metric <= ui::DataMetric::TelecomStress ? DataUtilities :
+                            metric >= ui::DataMetric::FireCoverage ? DataCivic : metric >= ui::DataMetric::Employment && metric <= ui::DataMetric::IndustrialActivity ? DataEconomy : DataDevelopment;
+                        if (player_ui.active_option == DataTransportation) { transport_view = true; transport_view_mode = 4U; player_ui.overlay = ui::OverlayKind::Transportation; }
+                        else if (player_ui.active_option == DataFreight) { goods_view = true; goods_view_mode = 3U; player_ui.overlay = ui::OverlayKind::Freight; }
+                        else if (player_ui.active_option == DataUtilities) player_ui.overlay = ui::OverlayKind::Utilities;
+                        else if (player_ui.active_option == DataCivic) { civic_view = true; player_ui.overlay = ui::OverlayKind::Civic; }
+                        else if (player_ui.active_option == DataEconomy) player_ui.overlay = ui::OverlayKind::Economy;
+                        else { development_view = true; player_ui.overlay = ui::OverlayKind::LandDevelopment; }
+                        preview_upload_required = true;
+                    }
+                }
+                return;
+            }
             if (control == Roads || control == Rail || control == Zoning || control == Utilities || control == Civic ||
                 control == Demolition || control == Data) {
                 clear_player_views();
+                player_ui.screen = ui::UiScreen::City;
                 player_ui.category = control == Roads ? ui::BuildCategory::Roads : control == Rail ? ui::BuildCategory::Rail : control == Zoning ? ui::BuildCategory::Zoning :
                     control == Utilities ? ui::BuildCategory::Utilities : control == Civic ? ui::BuildCategory::Civic :
                     control == Demolition ? ui::BuildCategory::Demolition : ui::BuildCategory::Data;
@@ -941,7 +1036,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 player_ui.category == ui::BuildCategory::Zoning ? ui::PlayerTool::Zoning :
                 player_ui.category == ui::BuildCategory::Utilities ? ui::PlayerTool::Utility :
                 player_ui.category == ui::BuildCategory::Civic ? ui::PlayerTool::Civic : ui::PlayerTool::Select;
-            if (control == RailTrack || control == RailStation || control == RailDepot || control == RailService) {
+            if (control == RailTrack || control == RailStation || control == RailDepot || control == RailService || control == RailServiceRapid) {
                 player_ui.overlay = ui::OverlayKind::Rail;
                 rail_pending_start.reset();
                 rail_pending_stations.clear();
@@ -969,6 +1064,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 if (control == DataDevelopment) { development_view = true; player_ui.overlay = ui::OverlayKind::LandDevelopment; }
                 else if (control == DataLandValue) { land_value_view = true; land_value_use = land_use::LandValueUse::Residential; player_ui.overlay = ui::OverlayKind::LandDevelopment; }
                 else if (control == DataTransportation) { transport_view = true; transport_view_mode = 4U; player_ui.overlay = ui::OverlayKind::Transportation; }
+                else if (control == DataRail) { player_ui.overlay = ui::OverlayKind::Rail; }
                 else if (control == DataFreight) { goods_view = true; goods_view_mode = 3U; player_ui.overlay = ui::OverlayKind::Freight; }
                 else if (control == DataUtilities) { player_ui.overlay = ui::OverlayKind::Utilities; }
                 else if (control == DataCivic) { civic_view = true; civic_placement_mode = false; player_ui.overlay = ui::OverlayKind::Civic; }
@@ -1069,7 +1165,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 if (window.consume_key('U')) { utility_mode = UtilityMode::Water; pending_utility_node = 0U; }
                 if (window.consume_key('Y')) { utility_mode = UtilityMode::Sewage; pending_utility_node = 0U; }
                 if (window.consume_key('M')) { utility_mode = UtilityMode::Power; pending_utility_node = 0U; }
-                if (window.consume_key(VK_ESCAPE)) { player_ui.cancel(); road_tool.cancel(); utility_mode = UtilityMode::Road; pending_utility_node = 0U; zoning_mode = false; zoning_view = false; land_value_view = false; civic_view = false; civic_placement_mode = false; outcome_view = false; housing_view = false; property_view = false; development_view = false; migration_view = false; transport_view = false; goods_view = false; preview_upload_required = true; }
+                if (window.consume_key(VK_ESCAPE)) { player_ui.cancel(); clear_player_views(); }
                 if (window.consume_key('V')) {
                     const auto node = utility_node_at(cursor.x, cursor.y);
                     if (water_network.add_source({next_utility_record_id++, node, water::WaterSourceType::Reservoir, 250.0, 1.0}))
@@ -1102,7 +1198,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 }
                 if (window.consume_key(VK_OEM_4)) terrain_brush_radius = std::max(0.5, terrain_brush_radius * 0.75);
                 if (window.consume_key(VK_OEM_6)) terrain_brush_radius = std::min(12.0, terrain_brush_radius * 1.25);
-                if (player_ui.tool == ui::PlayerTool::Demolition) { player_ui.category = ui::BuildCategory::Demolition; }
+                if (player_ui.screen != ui::UiScreen::City) { player_ui.tool = ui::PlayerTool::Select; }
+                else if (player_ui.tool == ui::PlayerTool::Inspect) { }
+                else if (player_ui.tool == ui::PlayerTool::Demolition) { player_ui.category = ui::BuildCategory::Demolition; }
                 else if (zoning_mode) { player_ui.category = ui::BuildCategory::Zoning; player_ui.tool = ui::PlayerTool::Zoning; }
                 else if (civic_placement_mode) { player_ui.category = ui::BuildCategory::Civic; player_ui.tool = ui::PlayerTool::Civic; }
                 else if (utility_mode != UtilityMode::Road) { player_ui.category = ui::BuildCategory::Utilities; player_ui.tool = ui::PlayerTool::Utility; }
@@ -1164,6 +1262,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     camera.yaw += static_cast<double>(drag_x) * 0.008;
                     camera.pitch = std::clamp(camera.pitch + static_cast<double>(drag_y) * 0.008, 0.12, 1.42);
                 }
+                if (window.consume_right_click()) { player_ui.cancel(); clear_player_views(); }
                 camera.yaw = std::remainder(camera.yaw, 6.2831853071795864769);
                 if (window.consume_key('F')) {
                     selected = graphics::pick_road_segment(road_source, cursor, camera.world_height * 0.015);
@@ -1237,7 +1336,51 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         world_click = false;
                     } else player_ui.ui_capture = false;
                 }
-                if (world_click && player_ui.tool == ui::PlayerTool::Demolition) {
+                if (world_click && player_ui.tool == ui::PlayerTool::Inspect) {
+                    world_selection.clear(); selected.reset(); road_cache.set_selected({});
+                    double nearest_distance = std::numeric_limits<double>::infinity();
+                    ui::SelectionRef nearest_selection{};
+                    for (const auto& entity : parcel_buildings.buildings()) {
+                        const auto* parcel = parcel_buildings.find(entity.parcel); if (parcel == nullptr) continue;
+                        const auto distance = std::hypot(parcel->footprint.center_x - cursor.x, parcel->footprint.center_z - cursor.y);
+                        const auto radius = std::max(2.0, std::hypot(parcel->footprint.width, parcel->footprint.depth) * 0.5);
+                        if (distance <= radius && distance < nearest_distance) { nearest_distance = distance; nearest_selection = {ui::SelectionKind::Building, entity.id, entity.generation}; }
+                    }
+                    for (const auto& station : rail_network.stations()) {
+                        const auto distance = std::hypot(station.x - cursor.x, station.z - cursor.y);
+                        if (distance <= 3.0 && distance < nearest_distance) { nearest_distance = distance; nearest_selection = {ui::SelectionKind::Station, station.id, 0U}; }
+                    }
+                    for (const auto& depot : rail_network.depots()) {
+                        const auto distance = std::hypot(depot.x - cursor.x, depot.z - cursor.y);
+                        if (distance <= 3.0 && distance < nearest_distance) { nearest_distance = distance; nearest_selection = {ui::SelectionKind::Depot, depot.id, 0U}; }
+                    }
+                    for (const auto& facility : visual_civic.facilities()) {
+                        const auto distance = std::hypot(static_cast<double>(facility.chunk.x) - cursor.x, static_cast<double>(facility.chunk.y) - cursor.y);
+                        if (distance <= 1.5 && distance < nearest_distance) { nearest_distance = distance; nearest_selection = {ui::SelectionKind::Civic, facility.id, 0U}; }
+                    }
+                    for (const auto& node : water_network.nodes()) {
+                        const auto distance = std::hypot(node.x - cursor.x, node.z - cursor.y);
+                        if (distance <= 0.45 && distance < nearest_distance) { nearest_distance = distance; nearest_selection = {ui::SelectionKind::Utility, node.id, 0U}; }
+                    }
+                    if (!nearest_selection) {
+                        selected = graphics::pick_road_segment(road_source, cursor, camera.world_height * 0.015);
+                        if (selected) nearest_selection = {ui::SelectionKind::Road, *selected, 0U};
+                    }
+                    if (!nearest_selection) for (const auto& parcel : parcel_buildings.parcels()) {
+                        const auto distance = std::hypot(parcel.footprint.center_x - cursor.x, parcel.footprint.center_z - cursor.y);
+                        if (distance <= std::max(2.0, std::hypot(parcel.footprint.width, parcel.footprint.depth) * 0.5) && distance < nearest_distance) {
+                            nearest_distance = distance; nearest_selection = {ui::SelectionKind::Parcel, parcel.id, parcel.generation};
+                        }
+                    }
+                    if (!nearest_selection && utility_chunk_at(cursor.x, cursor.y) != nullptr) {
+                        nearest_selection = {ui::SelectionKind::Municipality, 1U, 0U};
+                    }
+                    if (nearest_selection) {
+                        world_selection.select(nearest_selection); player_ui.select(nearest_selection.id, nearest_selection.generation);
+                        if (nearest_selection.kind == ui::SelectionKind::Road) { selected = nearest_selection.id; road_cache.set_selected(selected); }
+                    } else { player_ui.selected_entity.reset(); notification_feed.push("Nothing to inspect here", ui::NotificationSeverity::Info, utility_tick); }
+                    page_upload_required = true;
+                } else if (world_click && player_ui.tool == ui::PlayerTool::Demolition) {
                     const auto target = graphics::pick_road_segment(road_source, cursor, camera.world_height * 0.015);
                     if (target) player_commands.enqueue(ui::RemoveRoadCommand{*target});
                     else notification_feed.push("No removable road here", ui::NotificationSeverity::Info, utility_tick);
@@ -1264,7 +1407,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             const auto id = rail_network.add_depot(cursor.x, cursor.y, terrain_heightfield);
                             if (id != 0U) (void)visual_finance.record_capital_expenditure(3600.0);
                             else notification_feed.push("Depot location invalid", ui::NotificationSeverity::Warning, utility_tick);
-                        } else if (player_ui.active_option == ui::UiControlId::RailService) {
+                        } else if (player_ui.active_option == ui::UiControlId::RailService || player_ui.active_option == ui::UiControlId::RailServiceRapid) {
                             const auto nearest = [&]() -> rail::RailStationId {
                                 double distance = std::numeric_limits<double>::infinity(); rail::RailStationId id = 0;
                                 for (const auto& station : rail_network.stations()) { const auto candidate = std::hypot(station.x - cursor.x, station.z - cursor.y); if (candidate < distance) { distance = candidate; id = station.id; } }
@@ -1274,8 +1417,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             if (rail_pending_stations.size() >= 2U && rail_network.edges().size() > 0U && rail_pending_stations.size() >= rail_network.stations().size()) {
                                 std::vector<rail::RailEdgeId> route;
                                 for (const auto& edge : rail_network.edges()) route.push_back(edge.id);
-                                const auto service = rail_network.create_service("Metro Local", rail::RailServiceType::Local, rail_pending_stations, route);
+                                const auto rapid = player_ui.active_option == ui::UiControlId::RailServiceRapid;
+                                const auto service = rail_network.create_service(rapid ? "Metro Rapid" : "Metro Local",
+                                    rapid ? rail::RailServiceType::Rapid : rail::RailServiceType::Local, rail_pending_stations, route);
                                 if (service != 0U && !rail_network.depots().empty()) { (void)rail_network.assign_depot(service, rail_network.depots().front().id); (void)rail_network.assign_trainsets(service, 2U); (void)rail_network.set_service_state(service, rail::RailOperatingState::Active); }
+                                if (service != 0U) managed_rail_service = service;
                                 rail_pending_stations.clear();
                             }
                         }
@@ -1413,7 +1559,42 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 METROPLEX_ZONE_SCOPED("rendering");
                 renderer.set_camera(camera);
                 renderer.set_rail_mesh(graphics::build_rail_mesh(rail_network, static_cast<double>(utility_tick) * 0.05));
-                const auto hud = ui::build_hud_snapshot(visual_finance, utility_world, player_ui, notification_feed.warning_count());
+                if (last_advisor_tick != utility_tick) {
+                    cached_max_road_vc = 0.0;
+                    for (const auto& value : routing.all_segment_statistics()) cached_max_road_vc = std::max(cached_max_road_vc, value.combined_vc);
+                    const auto ratio = [](double supplied, double demand) { return demand <= 0.0 ? 1.0 : std::clamp(supplied / demand, 0.0, 1.0); };
+                    const auto economy_totals = visual_economy.totals();
+                    const double vacancy = parcel_buildings.metrics().residential_capacity <= 0.0 ? 0.0 :
+                        1.0 - parcel_buildings.metrics().residential_occupancy / parcel_buildings.metrics().residential_capacity;
+                    const double demand_total = std::accumulate(economy_totals.demand.begin(), economy_totals.demand.end(), 0.0);
+                    const double unmet_total = std::accumulate(economy_totals.unmet_demand.begin(), economy_totals.unmet_demand.end(), 0.0);
+                    const auto alerts = ui::diagnose_city_alerts({
+                        {ratio(power_network.metrics().delivered, power_network.metrics().total_demand),
+                         ratio(water_network.metrics().delivered, water_network.metrics().total_demand),
+                         ratio(sewage_network.metrics().treated, sewage_network.metrics().generated), 1.0, 1.0},
+                        cached_max_road_vc, rail_network.metrics().overloaded_services, rail_network.metrics().overloaded_stations,
+                        economy_totals.unemployment_rate, vacancy, demand_total <= 0.0 ? 0.0 : unmet_total / demand_total,
+                        visual_finance.fiscal_stress_index(), visual_finance.cash_balance()});
+                    (void)advisor_notifications.evaluate(utility_tick, alerts);
+                    std::array<double, ui::HistoryMetricCount> history{};
+                    history[static_cast<std::size_t>(ui::HistoryMetric::Population)] = static_cast<double>(utility_world.total_population());
+                    history[static_cast<std::size_t>(ui::HistoryMetric::Employment)] = economy_totals.employment;
+                    history[static_cast<std::size_t>(ui::HistoryMetric::Unemployment)] = economy_totals.unemployment_rate;
+                    history[static_cast<std::size_t>(ui::HistoryMetric::Cash)] = visual_finance.cash_balance();
+                    history[static_cast<std::size_t>(ui::HistoryMetric::Revenue)] = visual_finance.revenue().total;
+                    history[static_cast<std::size_t>(ui::HistoryMetric::Expenses)] = visual_finance.expenditure().total;
+                    history[static_cast<std::size_t>(ui::HistoryMetric::ResidentialDemand)] = 1.0 - vacancy;
+                    history[static_cast<std::size_t>(ui::HistoryMetric::CommercialDemand)] = economy_totals.demand[static_cast<std::size_t>(economy::Sector::Services)];
+                    history[static_cast<std::size_t>(ui::HistoryMetric::IndustrialDemand)] = economy_totals.demand[static_cast<std::size_t>(economy::Sector::Manufacturing)];
+                    history[static_cast<std::size_t>(ui::HistoryMetric::Imports)] = economy_totals.external_imports;
+                    history[static_cast<std::size_t>(ui::HistoryMetric::Exports)] = economy_totals.external_exports;
+                    history[static_cast<std::size_t>(ui::HistoryMetric::Congestion)] = cached_max_road_vc;
+                    history[static_cast<std::size_t>(ui::HistoryMetric::RailRidership)] = static_cast<double>(rail_network.metrics().passenger_trips);
+                    (void)city_history.record(utility_tick, history);
+                    last_advisor_tick = utility_tick;
+                }
+                const auto hud = ui::build_hud_snapshot(visual_finance, utility_world, player_ui,
+                    notification_feed.warning_count() + advisor_notifications.active_warning_count());
                 const auto road_preview = road_tool.preview_request();
                 const double preview_cost = road_preview.points.size() >= 2U ?
                     std::hypot(road_preview.points.back().x - road_preview.points.front().x,
@@ -1422,8 +1603,146 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     player_ui.tool == ui::PlayerTool::Rail ? "RAIL: TRACK / STATION / DEPOT / SERVICE" :
                     player_ui.tool == ui::PlayerTool::Demolition ? "CLICK A ROAD TO REMOVE" :
                     player_ui.category == ui::BuildCategory::Data ? "SELECT A METRIC / LEGEND BELOW" : "SELECT A TOOL OR CLICK THE CITY";
-                const ui::PlayerUiPresentation presentation{hud, notification_feed.visible(), feedback,
-                    preview_cost, road_tool.placing(), road_preview.points.size() >= 2U};
+                std::vector<ui::InspectionRow> management_storage;
+                management_storage.reserve(20U);
+                auto management_row = [&management_storage](std::string label, std::string value) {
+                    management_storage.push_back({std::move(label), std::move(value)});
+                };
+                std::string management_title;
+                std::vector<double> management_graph;
+                if (player_ui.screen == ui::UiScreen::Statistics) {
+                    management_title = "CITY STATISTICS";
+                    const auto totals = visual_economy.totals();
+                    management_row("Population", ui::format_compact_number(static_cast<double>(utility_world.total_population())));
+                    management_row("Employment", ui::format_compact_number(totals.employment));
+                    management_row("Unemployment", ui::format_precise_number(totals.unemployment_rate * 100.0, 1U) + "%");
+                    management_row("Buildings", ui::format_compact_number(static_cast<double>(parcel_buildings.metrics().building_count)));
+                    management_row("Floor area", ui::format_compact_number(parcel_buildings.metrics().total_floor_area));
+                    management_row("Congestion", ui::format_precise_number(cached_max_road_vc * 100.0, 1U) + "%");
+                    management_row("Rail ridership", ui::format_compact_number(static_cast<double>(rail_network.metrics().passenger_trips)));
+                    management_row("History samples", std::to_string(city_history.samples().size()));
+                    management_graph = city_history.series(ui::HistoryMetric::Population);
+                } else if (player_ui.screen == ui::UiScreen::Finance) {
+                    management_title = "MUNICIPAL FINANCE";
+                    const auto model = ui::build_finance_model(visual_finance);
+                    management_row("Residential tax", ui::format_precise_number(model.tax_rates[0] * 100.0, 1U) + "%");
+                    management_row("Commercial tax", ui::format_precise_number(model.tax_rates[1] * 100.0, 1U) + "%");
+                    management_row("Industrial tax", ui::format_precise_number(model.tax_rates[2] * 100.0, 1U) + "%");
+                    management_row("Cash / balance", ui::format_money(model.cash) + " / " + ui::format_money(model.total_balance));
+                    management_row("Fire funding", ui::format_precise_number(model.civic_funding[0] * 100.0, 0U) + "%");
+                    management_row("Police funding", ui::format_precise_number(model.civic_funding[1] * 100.0, 0U) + "%");
+                    management_row("Healthcare funding", ui::format_precise_number(model.civic_funding[2] * 100.0, 0U) + "%");
+                    management_row("Education funding", ui::format_precise_number(model.civic_funding[3] * 100.0, 0U) + "%");
+                    management_row("Revenue", ui::format_money(model.revenue)); management_row("Operating expenses", ui::format_money(model.operating_expenses));
+                    management_row("Capital / interest", ui::format_money(model.capital_expenses) + " / " + ui::format_money(model.interest));
+                    management_row("Debt / reserve", ui::format_money(model.debt) + " / " + ui::format_money(model.reserve));
+                    management_row("Fiscal stress", ui::format_precise_number(model.stress * 100.0, 1U) + "%");
+                } else if (player_ui.screen == ui::UiScreen::Municipalities) {
+                    management_title = "MUNICIPALITIES";
+                    const auto aggregates = parcel_buildings.municipality_aggregates();
+                    if (!aggregates.empty()) {
+                        managed_municipality %= aggregates.size(); const auto& aggregate = aggregates[managed_municipality];
+                        management_row("Municipality " + std::to_string(aggregate.municipality),
+                            ui::format_compact_number(static_cast<double>(aggregate.building_count)) + " buildings / " +
+                            ui::format_precise_number(aggregate.vacancy * 100.0, 1U) + "% vacancy");
+                    }
+                    if (management_storage.empty()) management_row("Region", "No municipality data");
+                } else if (player_ui.screen == ui::UiScreen::RailServices) {
+                    management_title = "RAIL SERVICES";
+                    const auto services = ui::build_rail_service_models(rail_network);
+                    if (!services.empty()) {
+                        auto service = std::find_if(services.begin(), services.end(), [&](const auto& value) { return value.id == managed_rail_service; });
+                        if (service == services.end()) { managed_rail_service = services.front().id; service = services.begin(); }
+                        management_row("Service", service->name); management_row("Pattern", service->type == rail::RailServiceType::Rapid ? "Rapid" : "Local");
+                        management_row("Stops / trainsets", std::to_string(service->stops.size()) + " / " + std::to_string(service->trainsets));
+                        management_row("Headway", ui::format_precise_number(service->headway_minutes, 1U) + " min");
+                        management_row("Frequency", ui::format_precise_number(service->frequency_per_hour, 1U) + " / hr");
+                        management_row("Capacity / riders", ui::format_compact_number(service->capacity_per_hour) + " / " + ui::format_compact_number(service->ridership_per_hour));
+                        management_row("Load / unmet", ui::format_precise_number(service->load_factor * 100.0, 0U) + "% / " + ui::format_compact_number(service->unmet_demand));
+                    }
+                    if (management_storage.empty()) management_row("Services", "Build track, stations, and a depot first");
+                } else if (player_ui.screen == ui::UiScreen::Notifications) {
+                    management_title = "NOTIFICATIONS / ADVISOR";
+                    for (const auto* item : advisor_notifications.visible()) {
+                        management_row(item->signal.problem, item->signal.action);
+                    }
+                    if (management_storage.empty()) management_row("City status", "No active problems");
+                } else if (player_ui.tool == ui::PlayerTool::Inspect && world_selection.validate(parcel_buildings, road_source, rail_network)) {
+                    const auto selection = world_selection.current();
+                    if (selection.kind == ui::SelectionKind::Road) {
+                        if (const auto* segment = road_source.find_segment(selection.id)) {
+                            double length = 0.0;
+                            const auto* from = road_source.find_node(segment->from_node); const auto* to = road_source.find_node(segment->to_node);
+                            if (from != nullptr && to != nullptr) length = transport::polyline_length(transport::segment_centerline(*segment, from->position, to->position));
+                            const auto stats = routing.segment_statistics(selection.id);
+                            const auto model = ui::inspect_road(*segment, length, stats.combined_flow, 0.0, stats.combined_vc);
+                            management_title = model.title; management_storage = model.rows;
+                            for (const auto& reason : model.reasons) management_row("WHY", reason.cause + " / " + reason.action);
+                        }
+                    } else if (selection.kind == ui::SelectionKind::Building) {
+                        if (const auto* entity = parcel_buildings.find(building::BuildingReference{selection.id, selection.generation})) {
+                            const auto* parcel = parcel_buildings.find(entity->parcel);
+                            const auto* environment = parcel != nullptr && parcel->chunk_index < parcel_development_inputs.size() ? &parcel_development_inputs[parcel->chunk_index] : nullptr;
+                            const auto model = ui::inspect_building(*entity, parcel, environment); management_title = model.title; management_storage = model.rows;
+                            for (const auto& reason : model.reasons) management_row("WHY", reason.cause + " / " + reason.action);
+                        }
+                    } else if (selection.kind == ui::SelectionKind::Parcel) {
+                        if (const auto* parcel = parcel_buildings.find(building::ParcelReference{selection.id, selection.generation})) {
+                            const auto model = ui::inspect_parcel(*parcel); management_title = model.title; management_storage = model.rows;
+                            for (const auto& reason : model.reasons) management_row("WHY", reason.cause + " / " + reason.action);
+                        }
+                    } else if (selection.kind == ui::SelectionKind::Station) {
+                        const auto station = std::find_if(rail_network.stations().begin(), rail_network.stations().end(), [&](const auto& value) { return value.id == selection.id; });
+                        if (station != rail_network.stations().end()) { const auto model = ui::inspect_station(*station, rail_network.services()); management_title = model.title; management_storage = model.rows; for (const auto& reason : model.reasons) management_row("WHY", reason.cause + " / " + reason.action); }
+                    } else if (selection.kind == ui::SelectionKind::Depot) {
+                        const auto depot = std::find_if(rail_network.depots().begin(), rail_network.depots().end(), [&](const auto& value) { return value.id == selection.id; });
+                        if (depot != rail_network.depots().end()) { const auto model = ui::inspect_depot(*depot, rail_network.services()); management_title = model.title; management_storage = model.rows; }
+                    } else if (selection.kind == ui::SelectionKind::Civic) {
+                        const auto* facility = visual_civic.find_facility(selection.id);
+                        if (facility != nullptr) {
+                            management_title = "CIVIC FACILITY " + std::to_string(facility->id);
+                            management_row("Service", facility->service == civic::CivicServiceType::Fire ? "Fire" : facility->service == civic::CivicServiceType::Police ? "Police" : facility->service == civic::CivicServiceType::Healthcare ? "Healthcare" : "Education");
+                            management_row("Capacity", ui::format_compact_number(facility->capacity)); management_row("Enabled", facility->enabled ? "Yes" : "No");
+                            const auto& summary = visual_civic.services()[static_cast<std::size_t>(facility->service)];
+                            management_row("Delivered / unmet", ui::format_compact_number(summary.total_delivered) + " / " + ui::format_compact_number(summary.total_unmet));
+                            management_row("Coverage", ui::format_precise_number(summary.mean_coverage_ratio * 100.0, 1U) + "%");
+                        }
+                    } else if (selection.kind == ui::SelectionKind::Utility) {
+                        management_title = "UTILITY NODE " + std::to_string(selection.id);
+                        management_row("Water service", ui::format_compact_number(water_network.metrics().delivered) + " / " + ui::format_compact_number(water_network.metrics().total_demand));
+                        management_row("Sewage treatment", ui::format_compact_number(sewage_network.metrics().treated) + " / " + ui::format_compact_number(sewage_network.metrics().generated));
+                        management_row("Power service", ui::format_compact_number(power_network.metrics().delivered) + " / " + ui::format_compact_number(power_network.metrics().total_demand));
+                    } else if (selection.kind == ui::SelectionKind::Municipality) {
+                        management_title = "MUNICIPALITY " + std::to_string(selection.id);
+                        const auto aggregates = parcel_buildings.municipality_aggregates();
+                        const auto aggregate = std::find_if(aggregates.begin(), aggregates.end(), [&](const auto& value) { return value.municipality == selection.id; });
+                        if (aggregate != aggregates.end()) {
+                            management_row("Buildings", ui::format_compact_number(static_cast<double>(aggregate->building_count)));
+                            management_row("Vacancy", ui::format_precise_number(aggregate->vacancy * 100.0, 1U) + "%");
+                            management_row("Development activity", ui::format_precise_number(aggregate->development_activity * 100.0, 1U) + "%");
+                        }
+                    }
+                }
+                std::vector<ui::UiTextRow> management_rows;
+                management_rows.reserve(management_storage.size());
+                for (const auto& row : management_storage) management_rows.push_back({row.label, row.value});
+                ui::DataMetric active_metric = ui::DataMetric::DevelopmentPressure;
+                if (player_ui.active_option == ui::UiControlId::DataLandValue) active_metric = ui::DataMetric::LandValue;
+                else if (player_ui.active_option == ui::UiControlId::DataTransportation) active_metric = ui::DataMetric::Congestion;
+                else if (player_ui.active_option == ui::UiControlId::DataRail) active_metric = ui::DataMetric::RailRidership;
+                else if (player_ui.active_option == ui::UiControlId::DataFreight) active_metric = ui::DataMetric::FreightBottleneck;
+                else if (player_ui.active_option == ui::UiControlId::DataUtilities) active_metric = ui::DataMetric::PowerStress;
+                else if (player_ui.active_option == ui::UiControlId::DataCivic) active_metric = ui::DataMetric::FireCoverage;
+                else if (player_ui.active_option == ui::UiControlId::DataEconomy) active_metric = ui::DataMetric::Employment;
+                const auto& data_definition = ui::data_view_definition(active_metric);
+                const auto data_legend = ui::build_data_legend(data_definition);
+                ui::PlayerUiPresentation presentation{};
+                presentation.hud = hud; presentation.notifications = notification_feed.visible(); presentation.feedback = feedback;
+                presentation.estimated_cost = preview_cost; presentation.preview_active = road_tool.placing(); presentation.preview_valid = road_preview.points.size() >= 2U;
+                presentation.management_title = management_title; presentation.management_rows = management_rows;
+                presentation.legend_title = data_definition.title_key; presentation.legend_value_count = data_legend.tick_count;
+                presentation.graph_values = management_graph;
+                for (std::size_t index = 0U; index < data_legend.tick_count; ++index) presentation.legend_values[index] = data_legend.ticks[index].value;
                 renderer.set_player_ui_mesh(ui::build_player_ui_mesh(window.width(), window.height(), player_ui, presentation));
                 if (terrain_upload_required) { renderer.update_terrain_pages(terrain_cache.pages()); terrain_upload_required = false; }
                 if (water_upload_required) { renderer.set_water_mesh(water_mesh); water_upload_required = false; }

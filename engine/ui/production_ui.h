@@ -16,7 +16,6 @@ enum class WidgetKind : std::uint8_t {
     Dropdown, ScrollView, List, ProgressBar, Graph, Legend, Modal, Notification
 };
 
-enum class UiScreen : std::uint8_t { City, Statistics, Finance, Municipalities, RailServices, Notifications };
 enum class ToolMode : std::uint8_t {
     None, Road, Rail, Station, Depot, Zone, Utility, Civic, Demolish, Inspect, DataView
 };
@@ -101,6 +100,19 @@ private:
     float press_x_ = 0.0F;
     float press_y_ = 0.0F;
 };
+
+struct UiPersistentState {
+    std::uint32_t version = 1U;
+    UiScreen screen = UiScreen::City;
+    ToolMode tool = ToolMode::None;
+    std::uint32_t tool_option = 0U;
+    std::uint8_t data_metric = 0U;
+    float interface_scale = 1.0F;
+    bool inspector_open = false;
+    bool notification_panel_open = true;
+};
+
+[[nodiscard]] bool validate_ui_persistent_state(const UiPersistentState& state) noexcept;
 
 struct ToolPreview {
     bool active = false;

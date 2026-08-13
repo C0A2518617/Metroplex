@@ -1,0 +1,20 @@
+# Player Interaction
+
+The normal game loop is playable from the UI:
+
+1. Choose a build category in the left rail and an option in its context panel.
+2. Click the world to start and finish roads, tracks, service-stop sequences, zoning brushes, or utility links; civic facilities and stations/depots place on one click.
+3. Read estimated construction cost and validity in the bottom bar. Escape or right-click cancels without construction.
+4. Use pause and 1×/2×/4× to advance the simulation.
+5. Choose Inspect and click a world entity to view details and Why diagnostics.
+6. Choose Data Views to diagnose geography, then use Statistics, Finance, Region, Services, or Alerts for system-wide management.
+7. Click the recommendation's destination in the notification model to open the relevant screen/data view or select its world target.
+
+Construction is command-driven. Geometry, zoning, connection, capacity, input, and funds checks return explicit result keys. A successful road/civic/utility action records capital cost through the existing municipal finance system. Simulation speed, tax rates, civic funding, and rail service edits use validated commands/API calls rather than UI-owned shadow state.
+
+Rail Services exposes Local/Rapid/Express/Freight type, stop/pass pattern, depot, assigned trainsets, operating state, headway, frequency, capacity, ridership, load, unmet demand, and operating cost. Invalid service IDs, patterns with fewer than two stops, missing depots, and depot capacity overflow are rejected.
+
+Finance exposes cash, revenue, operating/capital expenses, interest, operating/total balance, debt, reserve, fiscal stress, revenue categories, operating categories, three development tax controls, and four real civic funding controls. Demand indicators explain housing vacancy, unemployment/spending, freight access, and utility constraints.
+
+Keyboard-only debug visualizations remain developer diagnostics; no required production construction, time control, inspection, data, finance, rail, or notification flow depends on them.
+

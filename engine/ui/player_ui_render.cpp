@@ -159,6 +159,8 @@ PlayerUiMesh build_player_ui_mesh(std::uint32_t width, std::uint32_t height, con
     if (!layout.valid(width, height)) return {};
     const float s = layout.scale;
 
+    canvas.quad(layout.top_nav, panel);
+    canvas.outline(layout.top_nav, 2.0F * s, border);
     canvas.quad(layout.left_rail, panel);
     canvas.outline(layout.left_rail, 2.0F * s, border);
     canvas.quad(layout.bottom_hud, panel);
@@ -200,13 +202,71 @@ PlayerUiMesh build_player_ui_mesh(std::uint32_t width, std::uint32_t height, con
 
     if (state.category == BuildCategory::Data) {
         const float legend_y = layout.context_panel.y + layout.context_panel.height - 33.0F * s;
-        label(canvas, layout.context_panel.x + 16.0F * s, legend_y, "LOW", 1.3F * s, muted);
+        label(canvas, layout.context_panel.x + 16.0F * s, legend_y,
+            presentation.legend_title.empty() ? "LOW" : presentation.legend_title.substr(0U, 12U), 1.3F * s, muted);
         for (int index = 0; index < 6; ++index) {
             const float t = static_cast<float>(index) / 5.0F;
             canvas.quad({layout.context_panel.x + 72.0F * s + static_cast<float>(index) * 38.0F * s,
                 legend_y - 2.0F * s, 38.0F * s, 14.0F * s}, {0.08F + 0.8F * t, 0.72F - 0.4F * t, 0.85F - 0.7F * t, 0.92F});
         }
         label(canvas, layout.context_panel.x + 316.0F * s, legend_y, "HIGH", 1.3F * s, text);
+        if (presentation.legend_value_count >= 2U) {
+            label(canvas, layout.context_panel.x + 70.0F * s, legend_y + 17.0F * s,
+                compact_number(presentation.legend_values.front()), 1.1F * s, muted);
+            label(canvas, layout.context_panel.x + 285.0F * s, legend_y + 17.0F * s,
+                compact_number(presentation.legend_values[presentation.legend_value_count - 1U]), 1.1F * s, text);
+        }
+    }
+
+    if (state.screen != UiScreen::City) {
+        const UiRect modal{canvas.width * 0.18F, canvas.height * 0.13F, canvas.width * 0.64F, canvas.height * 0.66F};
+        canvas.quad(modal, {0.035F, 0.075F, 0.12F, 0.97F});
+        canvas.outline(modal, 2.0F * s, accent);
+        canvas.quad({modal.x, modal.y, modal.width, 44.0F * s}, panel_light);
+        label(canvas, modal.x + 18.0F * s, modal.y + 14.0F * s,
+            presentation.management_title.empty() ? "CITY MANAGEMENT" : presentation.management_title.substr(0U, 42U), 2.0F * s, text);
+        const auto shown = std::min<std::size_t>(presentation.management_rows.size(), 14U);
+        for (std::size_t index = 0U; index < shown; ++index) {
+            const float row_y = modal.y + (66.0F + 31.0F * static_cast<float>(index)) * s;
+            if (index % 2U == 0U) canvas.quad({modal.x + 14.0F * s, row_y - 8.0F * s, modal.width - 28.0F * s, 27.0F * s}, {0.07F, 0.14F, 0.20F, 0.75F});
+            label(canvas, modal.x + 25.0F * s, row_y, presentation.management_rows[index].label.substr(0U, 28U), 1.45F * s, muted);
+            label(canvas, modal.x + modal.width * 0.55F, row_y, presentation.management_rows[index].value.substr(0U, 26U), 1.5F * s, text);
+        }
+        for (const auto& control : layout.controls) {
+            if (static_cast<std::uint8_t>(control.id) >= static_cast<std::uint8_t>(UiControlId::TaxResidentialDown)) {
+                draw_control(canvas, control, s, state.category);
+            }
+        }
+        if (state.screen == UiScreen::Statistics && presentation.graph_values.size() >= 2U) {
+            const UiRect graph{modal.x + 24.0F * s, modal.y + modal.height - 145.0F * s,
+                modal.width - 48.0F * s, 112.0F * s};
+            canvas.quad(graph, {0.025F, 0.06F, 0.09F, 0.95F}); canvas.outline(graph, s, border);
+            const auto [minimum, maximum] = std::minmax_element(presentation.graph_values.begin(), presentation.graph_values.end());
+            const double range = *maximum > *minimum ? *maximum - *minimum : 1.0;
+            const auto count = std::min<std::size_t>(presentation.graph_values.size(), 128U);
+            const auto offset = presentation.graph_values.size() - count;
+            for (std::size_t index = 0U; index < count; ++index) {
+                const float x = graph.x + static_cast<float>(index) / static_cast<float>(count - 1U) * (graph.width - 3.0F * s);
+                const float normalized = static_cast<float>((presentation.graph_values[offset + index] - *minimum) / range);
+                const float y = graph.y + graph.height - 8.0F * s - normalized * (graph.height - 20.0F * s);
+                canvas.quad({x, y, std::max(2.0F, 2.0F * s), std::max(2.0F, 2.0F * s)}, accent);
+            }
+            label(canvas, graph.x + 8.0F * s, graph.y + 8.0F * s, "POPULATION HISTORY", 1.2F * s, muted);
+        }
+    } else if (!presentation.management_rows.empty()) {
+        const UiRect inspector{canvas.width - 350.0F * s, 118.0F * s, 330.0F * s,
+            std::min(430.0F * s, canvas.height - 250.0F * s)};
+        canvas.quad(inspector, {0.035F, 0.075F, 0.12F, 0.96F});
+        canvas.outline(inspector, 2.0F * s, accent);
+        canvas.quad({inspector.x, inspector.y, inspector.width, 38.0F * s}, panel_light);
+        label(canvas, inspector.x + 14.0F * s, inspector.y + 12.0F * s,
+            presentation.management_title.substr(0U, 30U), 1.7F * s, text);
+        const auto shown = std::min<std::size_t>(presentation.management_rows.size(), 11U);
+        for (std::size_t index = 0U; index < shown; ++index) {
+            const float row_y = inspector.y + (55.0F + 31.0F * static_cast<float>(index)) * s;
+            label(canvas, inspector.x + 14.0F * s, row_y, presentation.management_rows[index].label.substr(0U, 18U), 1.25F * s, muted);
+            label(canvas, inspector.x + 145.0F * s, row_y, presentation.management_rows[index].value.substr(0U, 20U), 1.25F * s, text);
+        }
     }
 
     if (!presentation.notifications.empty()) {

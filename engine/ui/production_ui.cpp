@@ -149,6 +149,12 @@ void UiInputRouter::clear() noexcept {
     capture_.reset(); focus_.reset(); last_click_.reset(); last_click_time_ = -10.0;
 }
 
+bool validate_ui_persistent_state(const UiPersistentState& state) noexcept {
+    return state.version == 1U && static_cast<std::uint8_t>(state.screen) <= static_cast<std::uint8_t>(UiScreen::Notifications) &&
+        static_cast<std::uint8_t>(state.tool) <= static_cast<std::uint8_t>(ToolMode::DataView) && state.data_metric <= 32U &&
+        std::isfinite(state.interface_scale) && state.interface_scale >= 0.667F && state.interface_scale <= 2.0F;
+}
+
 void ToolSession::activate(ToolMode next, std::uint32_t next_option) noexcept {
     if (mode == next && option == next_option) return;
     mode = next; option = next_option; gesture_active = false; preview = {}; ++generation;

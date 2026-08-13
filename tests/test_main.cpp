@@ -1761,6 +1761,10 @@ void player_ui_command_tests() {
     CHECK(notifications.warning_count() == 1U);
     notifications.expire(258U);
     CHECK(notifications.visible().empty());
+    std::string owned_message = "Owned notification";
+    CHECK(notifications.push(owned_message, NotificationSeverity::Info, 300U));
+    owned_message.assign("Changed");
+    CHECK(notifications.visible().front().message_key == "Owned notification");
 
     PlayerUiState state;
     state.select(42U, 7U);
@@ -1769,6 +1773,7 @@ void player_ui_command_tests() {
     state.cancel();
     CHECK(!state.selected_entity.has_value());
     CHECK(state.tool == PlayerTool::Select);
+    CHECK(state.screen == UiScreen::City);
 
     world::ChunkWorld world({4U, 4U, 77U});
     finance::MunicipalFinanceSystem finance_system(world.chunks().size());
@@ -1807,6 +1812,14 @@ void player_ui_command_tests() {
         layout.bottom_hud.y + layout.bottom_hud.height * 0.5F);
     CHECK(captured.has_value());
     CHECK(*captured == UiControlId::CaptureOnly);
+    state.screen = UiScreen::Finance;
+    const auto finance_layout = build_player_ui_layout(1920U, 1080U, state);
+    CHECK(finance_layout.valid(1920U, 1080U));
+    CHECK(std::any_of(finance_layout.controls.begin(), finance_layout.controls.end(), [](const auto& control) { return control.id == UiControlId::TaxResidentialUp; }));
+    const std::array<UiTextRow, 2> rows{{{"Cash", "$10K"}, {"Revenue", "$2K"}}};
+    PlayerUiPresentation finance_presentation{}; finance_presentation.hud = hud_a;
+    finance_presentation.management_title = "FINANCE"; finance_presentation.management_rows = rows;
+    CHECK(!build_player_ui_mesh(1920U, 1080U, state, finance_presentation).vertices.empty());
 }
 
 void production_ui_foundation_tests() {
@@ -1867,6 +1880,9 @@ void production_ui_foundation_tests() {
     CHECK(format_precise_number(12.345, 2U) == "12.35");
     CHECK(localize("ui.inspector") == "Inspector");
     CHECK(localize("unknown.key") == "unknown.key");
+    CHECK(validate_ui_persistent_state({.screen = UiScreen::Finance, .tool = ToolMode::DataView,
+        .data_metric = static_cast<std::uint8_t>(DataMetric::Congestion), .interface_scale = 1.25F}));
+    CHECK(!validate_ui_persistent_state({.interface_scale = 5.0F}));
 }
 
 void data_visualization_tests() {
@@ -2074,6 +2090,39 @@ void notification_center_tests() {
     CHECK(alerts.size() == 10U);
     CHECK(std::any_of(alerts.begin(), alerts.end(), [](const auto& value) { return value.key == "utility.power" && value.severity == NotificationSeverity::Critical; }));
     CHECK(std::any_of(alerts.begin(), alerts.end(), [](const auto& value) { return value.key == "finance.negative_cash" && value.target.screen == UiScreen::Finance; }));
+}
+
+void production_ui_long_run_tests() {
+    using namespace metroplex;
+    using namespace ui;
+    HistoryStore history(128U, 8U);
+    NotificationCenter notifications(32U, 5U, 64U);
+    DataViewCache data;
+    ToolSession tool;
+    const std::array<world::ChunkCoord, 4> chunks{{{0, 0}, {1, 0}, {0, 1}, {1, 1}}};
+    std::array<double, 4> values{};
+    std::array<double, HistoryMetricCount> sample{};
+    for (std::uint64_t tick = 0U; tick < 10'000U; ++tick) {
+        tool.activate(static_cast<ToolMode>(tick % 11U), static_cast<std::uint32_t>(tick % 5U));
+        tool.begin_gesture(); tool.update_preview(tick % 7U != 0U, static_cast<double>(tick % 1000U), tick % 7U == 0U ? "reason.invalid_location" : "");
+        if (tick % 3U == 0U) (void)tool.cancel(); else tool.finish_gesture();
+        for (std::size_t index = 0U; index < values.size(); ++index) values[index] = static_cast<double>((tick + index) % 1000U);
+        (void)data.update(DataMetric::PopulationDensity, chunks, values, tick / 8U, tick);
+        sample[static_cast<std::size_t>(HistoryMetric::Population)] = static_cast<double>(tick);
+        (void)history.record(tick, sample);
+        if (tick % 8U == 0U) {
+            std::vector<NotificationSignal> signals;
+            if (tick % 64U < 32U) signals.push_back({"traffic.congestion", NotificationCategory::Traffic,
+                NotificationSeverity::Warning, "Congestion", "Capacity", "Add route", {.data_view = DataMetric::Congestion}});
+            (void)notifications.evaluate(tick, signals);
+        }
+        if (tick % 500U == 0U) CHECK(build_production_ui_layout(1920U, 1080U, UiScreen::City, true).valid(1920U, 1080U));
+    }
+    CHECK(history.samples().size() == history.capacity());
+    CHECK(notifications.history().size() <= 64U);
+    CHECK(notifications.visible().size() <= 5U);
+    CHECK(data.samples().size() == chunks.size());
+    CHECK(tool.generation > 9'000U);
 }
 
 void hydrology_and_water_tests() {
@@ -3432,6 +3481,7 @@ int main() {
     production_inspection_tests();
     management_ui_tests();
     notification_center_tests();
+    production_ui_long_run_tests();
     congestion_assignment_tests();
     hydrology_and_water_tests();
     power_utility_tests();

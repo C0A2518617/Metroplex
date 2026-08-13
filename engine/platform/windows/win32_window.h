@@ -23,6 +23,7 @@ public:
     [[nodiscard]] bool pump_messages();
     void show(int command = SW_SHOW);
     [[nodiscard]] bool consume_left_click() noexcept;
+    [[nodiscard]] bool consume_right_click() noexcept;
     [[nodiscard]] bool consume_key(std::uint8_t virtual_key) noexcept;
     [[nodiscard]] bool consume_right_drag(std::int32_t& delta_x, std::int32_t& delta_y) noexcept;
 
@@ -45,6 +46,8 @@ private:
     std::int32_t mouse_y_ = 0;
     bool left_click_ = false;
     bool right_dragging_ = false;
+    bool right_click_ = false;
+    bool right_moved_ = false;
     std::int32_t drag_delta_x_ = 0;
     std::int32_t drag_delta_y_ = 0;
 };

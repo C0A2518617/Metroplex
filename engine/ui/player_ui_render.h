@@ -20,6 +20,8 @@ struct PlayerUiMesh {
     std::vector<std::uint32_t> indices;
 };
 
+struct UiTextRow { std::string_view label; std::string_view value; };
+
 struct PlayerUiPresentation {
     PlayerHudSnapshot hud{};
     std::span<const Notification> notifications;
@@ -27,6 +29,12 @@ struct PlayerUiPresentation {
     double estimated_cost = 0.0;
     bool preview_active = false;
     bool preview_valid = true;
+    std::string_view management_title;
+    std::span<const UiTextRow> management_rows;
+    std::string_view legend_title;
+    std::array<double, 5> legend_values{};
+    std::uint8_t legend_value_count = 0U;
+    std::span<const double> graph_values;
 };
 
 struct PlayerUiBuildMetrics {

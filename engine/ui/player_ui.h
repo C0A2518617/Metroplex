@@ -18,9 +18,10 @@
 namespace metroplex::ui {
 
 enum class BuildCategory : std::uint8_t { Roads, Rail, Zoning, Utilities, Civic, Demolition, Data };
-enum class PlayerTool : std::uint8_t { Select, Road, Rail, Zoning, Utility, Civic, Demolition };
+enum class PlayerTool : std::uint8_t { Select, Road, Rail, Zoning, Utility, Civic, Demolition, Inspect };
 enum class OverlayKind : std::uint8_t { None, LandDevelopment, Transportation, Rail, Utilities, Civic, Economy, Freight };
 enum class SimulationSpeed : std::uint8_t { Paused = 0, One = 1, Two = 2, Four = 4 };
+enum class UiScreen : std::uint8_t { City, Statistics, Finance, Municipalities, RailServices, Notifications };
 
 struct UiRect {
     float x = 0.0F;
@@ -33,14 +34,20 @@ struct UiRect {
 };
 
 enum class UiControlId : std::uint8_t {
-    CaptureOnly, Pause, Roads, Rail, Zoning, Utilities, Civic, Demolition, Data,
+    CaptureOnly, Pause, Roads, Rail, Zoning, Utilities, Civic, Demolition, Data, InspectTool,
+    CityScreen, StatisticsScreen, FinanceScreen, MunicipalitiesScreen, RailServicesScreen, NotificationsScreen,
     SpeedOne, SpeedTwo, SpeedFour,
     RoadLocal, RoadCollector, RoadArterial, RoadHighway,
     ZoneResidential, ZoneCommercial, ZoneIndustrial, ZoneMixed, ZoneClear,
     UtilityWater, UtilitySewage, UtilityPower,
     CivicFire, CivicPolice, CivicHealthcare, CivicEducation,
-    RailTrack, RailStation, RailDepot, RailService,
+    RailTrack, RailStation, RailDepot, RailService, RailServiceRapid,
     DataDevelopment, DataLandValue, DataTransportation, DataRail, DataFreight, DataUtilities, DataCivic, DataEconomy,
+    TaxResidentialDown, TaxResidentialUp, TaxCommercialDown, TaxCommercialUp, TaxIndustrialDown, TaxIndustrialUp,
+    FundingFireDown, FundingFireUp, FundingPoliceDown, FundingPoliceUp,
+    FundingHealthcareDown, FundingHealthcareUp, FundingEducationDown, FundingEducationUp,
+    RailPrevious, RailNext, RailTrainsetsDown, RailTrainsetsUp, RailToggleActive,
+    MunicipalityPrevious, MunicipalityNext, NotificationNavigate, NotificationAcknowledge,
 };
 
 struct UiControl {
@@ -54,6 +61,7 @@ struct UiControl {
 
 struct PlayerUiLayout {
     float scale = 1.0F;
+    UiRect top_nav{};
     UiRect left_rail{};
     UiRect bottom_hud{};
     UiRect context_panel{};
@@ -149,7 +157,7 @@ struct PlayerCommandResult {
 
 struct Notification {
     std::uint64_t id = 0;
-    std::string_view message_key = "Info";
+    std::string message_key = "Info";
     NotificationSeverity severity = NotificationSeverity::Info;
     std::uint64_t tick = 0;
     std::optional<world::ChunkCoord> location;
@@ -174,6 +182,7 @@ struct PlayerUiState {
     OverlayKind overlay = OverlayKind::None;
     SimulationSpeed speed = SimulationSpeed::One;
     UiControlId active_option = UiControlId::RoadLocal;
+    UiScreen screen = UiScreen::City;
     bool ui_capture = false;
     bool confirmation_pending = false;
     std::optional<std::uint64_t> selected_entity;
