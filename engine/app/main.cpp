@@ -666,7 +666,18 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         visual_development_config.update_period = 1;
         visual_development_config.max_evaluations_per_update = 128;
         building::BuildingDevelopmentSystem visual_development(utility_world, visual_development_config);
-        building::ParcelBuildingConfig parcel_building_config{}; parcel_building_config.update_period = 1U;
+        building::ParcelBuildingConfig parcel_building_config{};
+        // The shipping visual fixture's road network occupies roughly a
+        // 16-unit district. Keep parcel footprints in that same scale so the
+        // starter buildings are grounded beside the roads and visible from
+        // the default city camera instead of being stranded in a 128-unit
+        // simulation chunk.
+        parcel_building_config.chunk_world_size = 16.0;
+        parcel_building_config.minimum_area = 48.0;
+        parcel_building_config.minimum_frontage = 4.0;
+        parcel_building_config.maximum_frontage = 8.0;
+        parcel_building_config.usable_depth = 10.0;
+        parcel_building_config.update_period = 1U;
         building::ParcelBuildingSystem parcel_buildings(utility_world.chunks().size(), parcel_building_config);
         std::vector<building::ParcelFormationInput> parcel_formation(utility_world.chunks().size());
         std::vector<building::ParcelDevelopmentInput> parcel_development_inputs(utility_world.chunks().size());

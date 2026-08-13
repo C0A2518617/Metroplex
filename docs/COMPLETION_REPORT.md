@@ -15,6 +15,7 @@
 - Demo mode disables only critical auto-pause so its timed ending remains reachable even when the starter city enters fiscal distress; Standard retains critical auto-pause.
 - Normal terrain no longer displays hydrology diagnostic stream colors; those colors are now opt-in via `--hydrology-debug`.
 - Shader-only rebuilds now synchronize generated CSO files into each executable's `bin/shaders` directory before packaging.
+- The Golden Scene parcel fixture now uses the same 16-unit district scale as the starter road network, keeping residential/commercial/industrial silhouettes inside the default viewport.
 - Session and city saves carry ProductEdition/GameMode/BuildVersion/SaveVersion, use validated atomic replacement, retain `.bak`, and recover corrupted primary saves.
 - Settings persist below the platform user-data directory with default fallback (including malformed files); autosave is cadence-controlled and does not affect simulation determinism.
 - Runtime asset lookup is executable-relative; Release packaging copies only runtime assets/shaders and validates manifests and developer-path absence.
@@ -27,6 +28,7 @@
 - Demo Release build and CTest passed.
 - Native GUI audit passed for Continue, Load, Settings, manual Save, Demo ending, and Demo → Full continuation; screenshots are retained under `out/gui-*.png`.
 - Golden Scene documentation and the Near/Medium/Far DX12 capture set are present in `docs/VISUAL_GOLDEN_SCENE.md`, `docs/WORLD_SCALE.md`, `docs/VISUAL_STYLE.md`, and `out/visual-golden-*.png`.
+- Portable Release capture confirms no magenta checker in the rendered building pages; direct build output intentionally retains the development fallback when assets are absent.
 - City `--save-self-test` passed (capture/save/load/restore from a fresh startup); Demo ending serialization, Demo→Full compatibility and corrupted-primary backup recovery are covered by shipping tests.
 - Fresh-process save create/load CTest passed; a copied portable package launched from a different working directory and passed DX12 smoke plus session and city `--validate-save`.
 - Release lifecycle benchmark passed with `stable=true`, `deterministic=true`, and `save_continuation=true`.
