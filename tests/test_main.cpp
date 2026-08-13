@@ -15,6 +15,7 @@
 #include "engine/ui/data_visualization.h"
 #include "engine/ui/inspection.h"
 #include "engine/ui/management_ui.h"
+#include "engine/ui/notification_center.h"
 #include "engine/math/vector2.h"
 #include "engine/simulation/population_lod.h"
 #include "engine/simulation/migration_feedback.h"
@@ -2036,6 +2037,45 @@ void management_ui_tests() {
     CHECK(municipalities.front().name == "Metroplex");
 }
 
+void notification_center_tests() {
+    using namespace metroplex::ui;
+    NotificationCenter center(16U, 3U, 8U);
+    const NotificationTarget target{.data_view = DataMetric::Congestion};
+    NotificationSignal congestion{"traffic.congestion", NotificationCategory::Traffic, NotificationSeverity::Warning,
+        "Congestion", "Volume is high", "Add capacity", target};
+    auto metrics = center.evaluate(1U, std::span<const NotificationSignal>(&congestion, 1U));
+    CHECK(metrics.created == 1U);
+    CHECK(center.history().size() == 1U);
+    CHECK(center.active_warning_count() == 1U);
+    metrics = center.evaluate(2U, std::span<const NotificationSignal>(&congestion, 1U));
+    CHECK(metrics.updated == 1U && metrics.created == 0U);
+    CHECK(center.history().front().occurrences == 2U);
+    congestion.severity = NotificationSeverity::Critical;
+    metrics = center.evaluate(3U, std::span<const NotificationSignal>(&congestion, 1U));
+    CHECK(metrics.updated == 1U);
+    CHECK(center.history().front().escalated);
+    CHECK(center.visible().front()->signal.target.data_view == DataMetric::Congestion);
+    metrics = center.evaluate(4U, {});
+    CHECK(metrics.resolved == 1U);
+    CHECK(center.visible().empty());
+    metrics = center.evaluate(8U, std::span<const NotificationSignal>(&congestion, 1U));
+    CHECK(metrics.suppressed == 1U);
+    metrics = center.evaluate(24U, std::span<const NotificationSignal>(&congestion, 1U));
+    CHECK(metrics.created == 1U);
+    CHECK(center.acknowledge(center.visible().front()->id));
+    CHECK(center.visible().empty());
+
+    CityAlertInputs inputs{};
+    inputs.utility_service = {0.4, 0.8, 1.0, 0.7, 0.9};
+    inputs.maximum_road_volume_capacity = 1.2; inputs.overloaded_rail_services = 1U;
+    inputs.unemployment = 0.2; inputs.housing_vacancy = 0.25; inputs.freight_unmet_ratio = 0.2;
+    inputs.fiscal_stress = 0.9; inputs.cash = -100.0;
+    const auto alerts = diagnose_city_alerts(inputs);
+    CHECK(alerts.size() == 10U);
+    CHECK(std::any_of(alerts.begin(), alerts.end(), [](const auto& value) { return value.key == "utility.power" && value.severity == NotificationSeverity::Critical; }));
+    CHECK(std::any_of(alerts.begin(), alerts.end(), [](const auto& value) { return value.key == "finance.negative_cash" && value.target.screen == UiScreen::Finance; }));
+}
+
 void hydrology_and_water_tests() {
     using namespace metroplex;
     using namespace terrain;
@@ -3391,6 +3431,7 @@ int main() {
     data_visualization_tests();
     production_inspection_tests();
     management_ui_tests();
+    notification_center_tests();
     congestion_assignment_tests();
     hydrology_and_water_tests();
     power_utility_tests();

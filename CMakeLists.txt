@@ -88,6 +88,7 @@ set(METROPLEX_ENGINE_SOURCES
     engine/ui/data_visualization.cpp
     engine/ui/inspection.cpp
     engine/ui/management_ui.cpp
+    engine/ui/notification_center.cpp
 )
 
 add_library(metroplex_engine STATIC ${METROPLEX_ENGINE_SOURCES})
