@@ -33,8 +33,7 @@ WaterGeographySnapshot WaterGeographySnapshot::build(
     const auto spacing = terrain.config().sample_spacing;
     for (const auto& cell : hydrology.cells()) {
         if (!cell.valid) continue;
-        const bool surface_water = (terrain.config().fixture == TerrainFixture::Coastal ||
-            terrain.config().fixture == TerrainFixture::RiverValley) &&
+        const bool surface_water = terrain_has_standing_water(terrain.config().fixture) &&
             static_cast<double>(cell.height) <= terrain.config().water_level;
         const bool river_water = terrain.config().fixture != TerrainFixture::Flat &&
             cell.accumulation >= hydrology.config().stream_accumulation &&

@@ -1713,8 +1713,15 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         water_stream_pending.erase(best);
                         --budget;
                         if (terrain_heightfield.find_page(coord) == nullptr) continue;
-                        const std::array<terrain::TerrainPageCoord, 1> one{coord};
-                        const auto page_hydrology = terrain::HydrologySnapshot::build(terrain_heightfield, one);
+                        std::vector<terrain::TerrainPageCoord> hydro_pages;
+                        hydro_pages.reserve(9U);
+                        for (std::int32_t dz = -1; dz <= 1; ++dz) {
+                            for (std::int32_t dx = -1; dx <= 1; ++dx) {
+                                const terrain::TerrainPageCoord neighbor{coord.x + dx, coord.z + dz};
+                                if (terrain_heightfield.find_page(neighbor) != nullptr) hydro_pages.push_back(neighbor);
+                            }
+                        }
+                        const auto page_hydrology = terrain::HydrologySnapshot::build(terrain_heightfield, hydro_pages);
                         water_cache.upsert(terrain_heightfield, coord, page_hydrology);
                         water_upload_required = true;
                     }

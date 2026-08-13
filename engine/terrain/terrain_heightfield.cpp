@@ -91,6 +91,47 @@ bool TerrainHeightfield::restore_persistent_state(const TerrainPersistentState& 
     return true;
 }
 
+float procedural_height(const TerrainConfig& config, double world_x, double world_z) noexcept {
+    if (!std::isfinite(world_x) || !std::isfinite(world_z)) return 0.0f;
+    if (config.fixture == TerrainFixture::Flat) return 0.0f;
+    const double p0 = seed_phase(config.seed, 0U);
+    const double p1 = seed_phase(config.seed, 16U);
+    const double freq = config.frequency;
+    const double amp = config.amplitude;
+    const double macro_freq = 2.0 * 3.141592653589793 / 18000.0;
+    const double relief = std::max(40.0, std::abs(amp) * 48.0);
+    double regional = 0.0;
+    double local = 0.0;
+    if (config.fixture == TerrainFixture::Rolling) {
+        regional = relief * 0.45 * (0.62 * std::sin(world_x * macro_freq + p0) +
+            0.38 * std::cos(world_z * macro_freq * 0.73 + p1));
+        local = amp * (0.62 * std::sin(world_x * freq + p0) + 0.38 * std::cos(world_z * freq * 0.73 + p1));
+    } else if (config.fixture == TerrainFixture::Ridge) {
+        const double center_r = std::sin(world_x * macro_freq * 0.45 + p0) * 18000.0;
+        const double distance_r = (world_z - center_r) / 12000.0;
+        regional = relief * 0.85 * (1.35 * std::exp(-distance_r * distance_r * 1.8) - 0.18 +
+            0.12 * std::sin(world_x * macro_freq * 1.7 + p1));
+        const double center = std::sin(world_x * freq * 0.45 + p0) * 12.0;
+        const double distance = (world_z - center) * freq;
+        local = amp * (1.35 * std::exp(-distance * distance * 1.8) - 0.25 +
+            0.12 * std::sin(world_x * freq * 1.7 + p1));
+    } else if (config.fixture == TerrainFixture::Coastal) {
+        const double beach = world_x * 0.08 * std::exp(-(world_x * world_x) / (400.0 * 400.0));
+        regional = 22.0 * std::tanh(world_x / 5000.0) + relief * 0.18 * std::sin(world_z * macro_freq * 0.8 + p0) +
+            relief * 0.10 * std::cos(world_x * macro_freq * 1.7 + p1);
+        local = beach + amp * 0.22 * std::sin(world_z * freq * 0.8 + p0) +
+            amp * 0.12 * std::cos(world_x * freq * 1.7 + p1);
+    } else {
+        regional = -6.0 * std::exp(-(world_x * world_x) / (400.0 * 400.0)) +
+            relief * 0.22 * std::cos(world_z * macro_freq * 0.55 + p1);
+        local = std::abs(world_x) * 0.06 * std::exp(-(world_x * world_x) / (500.0 * 500.0)) +
+            amp * 0.42 * std::cos(world_z * freq * 0.55 + p1) - amp * 0.9 * std::exp(-(world_x * world_x) * 0.012);
+    }
+    const double value = regional + local;
+    if (!std::isfinite(value)) return 0.0f;
+    return static_cast<float>(std::clamp(value, -5000.0, 8000.0));
+}
+
 float TerrainHeightfield::sample_generated_height(double world_x, double world_z) const noexcept {
     if (!std::isfinite(world_x) || !std::isfinite(world_z) || config_.sample_spacing <= 0.0) return 0.0f;
     const auto sample_x = static_cast<std::int64_t>(std::llround(world_x / config_.sample_spacing));
@@ -99,54 +140,13 @@ float TerrainHeightfield::sample_generated_height(double world_x, double world_z
 }
 
 float overview_height(const TerrainConfig& config, double world_x, double world_z) noexcept {
-    if (!std::isfinite(world_x) || !std::isfinite(world_z)) return 0.0f;
-    if (config.fixture == TerrainFixture::Flat) return 0.0f;
-    const double p0 = seed_phase(config.seed, 0U);
-    const double p1 = seed_phase(config.seed, 16U);
-    const double freq = 2.0 * 3.141592653589793 / 18000.0;
-    const double relief = std::max(40.0, std::abs(config.amplitude) * 48.0);
-    double value = 0.0;
-    if (config.fixture == TerrainFixture::Rolling) {
-        value = relief * (0.62 * std::sin(world_x * freq + p0) + 0.38 * std::cos(world_z * freq * 0.73 + p1));
-    } else if (config.fixture == TerrainFixture::Ridge) {
-        const double center = std::sin(world_x * freq * 0.45 + p0) * 18000.0;
-        const double distance = (world_z - center) / 12000.0;
-        value = relief * (1.35 * std::exp(-distance * distance * 1.8) - 0.18 +
-            0.12 * std::sin(world_x * freq * 1.7 + p1));
-    } else if (config.fixture == TerrainFixture::Coastal) {
-        value = world_x * 0.00045 + relief * 0.22 * std::sin(world_z * freq * 0.8 + p0) +
-            relief * 0.12 * std::cos(world_x * freq * 1.7 + p1);
-    } else {
-        value = std::abs(world_x) * 0.00035 + relief * 0.42 * std::cos(world_z * freq * 0.55 + p1) -
-            relief * 0.9 * std::exp(-(world_x * world_x) / (18000.0 * 18000.0));
-    }
-    if (!std::isfinite(value)) return 0.0f;
-    return static_cast<float>(std::clamp(value, -5000.0, 8000.0));
+    return procedural_height(config, world_x, world_z);
 }
 
 float TerrainHeightfield::generated_height(std::int64_t sample_x, std::int64_t sample_z) const noexcept {
-    if (config_.fixture == TerrainFixture::Flat) return 0.0f;
     const double x = static_cast<double>(sample_x) * config_.sample_spacing;
     const double z = static_cast<double>(sample_z) * config_.sample_spacing;
-    const double p0 = seed_phase(config_.seed, 0U);
-    const double p1 = seed_phase(config_.seed, 16U);
-    double value = 0.0;
-    if (config_.fixture == TerrainFixture::Rolling) {
-        value = config_.amplitude * (0.62 * std::sin(x * config_.frequency + p0) +
-            0.38 * std::cos(z * config_.frequency * 0.73 + p1));
-    } else if (config_.fixture == TerrainFixture::Ridge) {
-        const double center = std::sin(x * config_.frequency * 0.45 + p0) * 12.0;
-        const double distance = (z - center) * config_.frequency;
-        value = config_.amplitude * (1.35 * std::exp(-distance * distance * 1.8) - 0.25 +
-            0.12 * std::sin(x * config_.frequency * 1.7 + p1));
-    } else if (config_.fixture == TerrainFixture::Coastal) {
-        value = x * 0.08 + config_.amplitude * 0.22 * std::sin(z * config_.frequency * 0.8 + p0) +
-            config_.amplitude * 0.12 * std::cos(x * config_.frequency * 1.7 + p1);
-    } else {
-        value = std::abs(x) * 0.06 + config_.amplitude * 0.42 * std::cos(z * config_.frequency * 0.55 + p1) -
-            config_.amplitude * 0.9 * std::exp(-(x * x) * 0.012);
-    }
-    return static_cast<float>(value);
+    return procedural_height(config_, x, z);
 }
 
 TerrainPage TerrainHeightfield::generate_page(TerrainPageCoord coord) const {

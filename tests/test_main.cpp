@@ -426,11 +426,12 @@ void terrain_material_tests() {
     const auto packed = pack_terrain_visual(true, WaterBodyType::Ocean, 0.25F, 0.8F);
     unpack_terrain_visual(packed, near_water, type, proximity, curvature);
     CHECK(near_water && type == WaterBodyType::Ocean);
-    CHECK(std::abs(proximity - 0.25F) < 0.04F);
+    CHECK(std::abs(proximity - 0.25F) < 0.08F);
     const auto dry = pack_terrain_visual(false, WaterBodyType::River, 1.0F, 0.2F);
     unpack_terrain_visual(dry, near_water, type, proximity, curvature);
     CHECK(!near_water);
-    CHECK(std::abs(curvature - 0.2F) < 0.04F);
+    CHECK(std::abs(curvature - 0.2F) < 0.08F);
+    CHECK(std::abs(curvature) > 0.01F);
 
     const auto first_noise = terrain_hash01(12.0F, -8.0F, 0x4D4554524F504C58ULL, 160.0F);
     const auto second_noise = terrain_hash01(12.0F, -8.0F, 0x4D4554524F504C58ULL, 160.0F);
@@ -519,6 +520,31 @@ void terrain_material_tests() {
     const auto coastal_preset = terrain_material_preset(TerrainFixture::Coastal);
     CHECK(ridge_preset.rock_slope_start_deg < rolling_preset.rock_slope_start_deg);
     CHECK(coastal_preset.ocean_shore_width > rolling_preset.ocean_shore_width);
+
+    TerrainConfig rolling_water{};
+    rolling_water.resolution = 5U;
+    rolling_water.sample_spacing = 1.0;
+    rolling_water.fixture = TerrainFixture::Rolling;
+    rolling_water.water_level = 0.0;
+    TerrainHeightfield rolling_field(rolling_water);
+    rolling_field.update_residency(2.0, 2.0, 1U);
+    graphics::TerrainRenderPageCache rolling_cache;
+    rolling_cache.synchronize(rolling_field);
+    CHECK(!rolling_cache.pages().empty());
+    bool any_false_shore = false;
+    for (const auto packed_visual : rolling_cache.pages().front()->visual_values) {
+        bool wet = false;
+        WaterBodyType body = WaterBodyType::Lake;
+        float prox = 0.0F;
+        float curve = 0.0F;
+        unpack_terrain_visual(packed_visual, wet, body, prox, curve);
+        if (wet) any_false_shore = true;
+    }
+    CHECK(!any_false_shore);
+    CHECK(std::abs(terrain::overview_height(rolling_water, 12.0, -8.0) -
+        terrain::procedural_height(rolling_water, 12.0, -8.0)) < 1.0e-6F);
+    CHECK(std::abs(rolling_field.sample_generated_height(12.0, -8.0) -
+        terrain::procedural_height(rolling_water, 12.0, -8.0)) < 1.0e-4F);
 }
 
 void terrain_edit_tests() {
@@ -3894,6 +3920,8 @@ void metro_view_tests() {
     field.update_residency(0.0, 0.0, 1U);
     CHECK(std::isfinite(field.sample_generated_height(64000.0, -12000.0)));
     CHECK(std::isfinite(terrain::overview_height(rolling, 64000.0, -12000.0)));
+    CHECK(std::abs(terrain::overview_height(rolling, 64000.0, -12000.0) -
+        terrain::procedural_height(rolling, 64000.0, -12000.0)) < 1.0e-6F);
     const auto overview = build_metro_overview(field, nullptr, nullptr, MetroZoomBand::Metropolitan);
     CHECK(overview.resolution == metro_overview_resolution);
     CHECK(overview.bounds.maximum_x - overview.bounds.minimum_x >= metro_minimum_visible_width_m);

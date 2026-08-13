@@ -22,6 +22,10 @@ struct TerrainPageCoordHash {
 enum class TerrainFixture : std::uint8_t { Flat, Rolling, Ridge, Coastal, RiverValley };
 enum class TerrainSampleStatus : std::uint8_t { Resident, NotResident, InvalidCoordinate };
 
+[[nodiscard]] inline bool terrain_has_standing_water(TerrainFixture fixture) noexcept {
+    return fixture == TerrainFixture::Coastal || fixture == TerrainFixture::RiverValley;
+}
+
 struct TerrainConfig {
     std::uint32_t resolution = 33;
     double sample_spacing = 1.0;
@@ -118,6 +122,7 @@ struct TerrainQuantizationMetrics {
     double mean_error = 0.0;
 };
 
+[[nodiscard]] float procedural_height(const TerrainConfig& config, double world_x, double world_z) noexcept;
 [[nodiscard]] float overview_height(const TerrainConfig& config, double world_x, double world_z) noexcept;
 [[nodiscard]] TerrainQuantizationMetrics compare_uint16_quantization(std::span<const float> heights) noexcept;
 

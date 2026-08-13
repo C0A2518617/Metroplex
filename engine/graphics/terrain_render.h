@@ -13,8 +13,13 @@
 
 namespace metroplex::graphics {
 
+inline constexpr std::uint8_t water_traffic_ocean = 20;
+inline constexpr std::uint8_t water_traffic_lake = 22;
+inline constexpr std::uint8_t water_traffic_river = 23;
+
 struct TerrainRenderVertex {
     float position[3]{};
+    float normal[3]{0.0F, 1.0F, 0.0F};
 };
 
 struct TerrainRenderMesh {

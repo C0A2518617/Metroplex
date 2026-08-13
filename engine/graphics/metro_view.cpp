@@ -165,7 +165,8 @@ MetroOverviewMesh build_metro_overview(
     for (std::uint32_t z = 1U; z + 1U < result.resolution; ++z) {
         for (std::uint32_t x = 1U; x + 1U < result.resolution; ++x) {
             const auto index = static_cast<std::size_t>(z) * result.resolution + x;
-            if (heights[index] <= static_cast<float>(water_level)) continue;
+            if (terrain::terrain_has_standing_water(config.fixture) &&
+                heights[index] <= static_cast<float>(water_level)) continue;
             std::uint32_t best_x = x;
             std::uint32_t best_z = z;
             float best = heights[index];
@@ -195,9 +196,13 @@ MetroOverviewMesh build_metro_overview(
             const double world_x = origin + static_cast<double>(x) * spacing;
             const double world_z = origin + static_cast<double>(z) * spacing;
             const auto height = heights[index];
-            const bool water = height <= static_cast<float>(water_level + 0.35);
-            const float draw_height = water ? static_cast<float>(water_level) - 2.0f : height - 2.0f;
-            result.terrain.vertices.push_back({{static_cast<float>(world_x), draw_height, static_cast<float>(world_z)}});
+            const bool standing = terrain::terrain_has_standing_water(config.fixture) &&
+                height <= static_cast<float>(water_level + 0.35);
+            const bool river = accumulation[index] >= 5U;
+            const float draw_height = standing ? static_cast<float>(water_level) - 1.25f : height - 0.35f;
+            float nx = 0.0F;
+            float ny = 1.0F;
+            float nz = 0.0F;
             float curvature = 0.5F;
             if (x > 0U && z > 0U && x + 1U < result.resolution && z + 1U < result.resolution) {
                 const float n = heights[static_cast<std::size_t>(z - 1U) * result.resolution + x];
@@ -205,16 +210,26 @@ MetroOverviewMesh build_metro_overview(
                 const float w = heights[static_cast<std::size_t>(z) * result.resolution + (x - 1U)];
                 const float e = heights[static_cast<std::size_t>(z) * result.resolution + (x + 1U)];
                 curvature = std::clamp((height - (n + s + w + e) * 0.25F) / 80.0F + 0.5F, 0.0F, 1.0F);
+                const float dx = (e - w) / static_cast<float>(2.0 * spacing);
+                const float dz = (s - n) / static_cast<float>(2.0 * spacing);
+                const float inv = 1.0F / std::max(1.0e-5F, std::sqrt(dx * dx + 1.0F + dz * dz));
+                nx = -dx * inv;
+                ny = inv;
+                nz = -dz * inv;
             }
+            result.terrain.vertices.push_back({
+                {static_cast<float>(world_x), draw_height, static_cast<float>(world_z)},
+                {nx, ny, nz}});
             std::uint8_t visual = terrain::pack_terrain_visual(false, terrain::WaterBodyType::Lake, 1.0F, curvature);
-            if (water) {
-                const auto type = height <= static_cast<float>(water_level - 8.0) ? terrain::WaterBodyType::Ocean : terrain::WaterBodyType::Lake;
+            if (standing) {
+                const auto type = (config.fixture == terrain::TerrainFixture::Coastal && world_x < 0.0) ||
+                    height <= static_cast<float>(water_level - 8.0) ? terrain::WaterBodyType::Ocean : terrain::WaterBodyType::Lake;
                 visual = terrain::pack_terrain_visual(true, type, 0.0F, curvature);
                 ++result.water_cells;
             } else if (accumulation[index] >= 12U) {
                 visual = terrain::pack_terrain_visual(true, terrain::WaterBodyType::River, 0.05F, curvature);
                 ++result.water_cells;
-            } else if (accumulation[index] >= 5U) {
+            } else if (river) {
                 visual = terrain::pack_terrain_visual(true, terrain::WaterBodyType::River, 0.45F, curvature);
                 ++result.water_cells;
             }

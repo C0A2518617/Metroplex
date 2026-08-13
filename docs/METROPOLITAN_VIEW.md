@@ -25,11 +25,13 @@ apply. Pan speed already scales with `world_height`.
 
 ## Overview mesh
 
-`build_metro_overview` samples `terrain::overview_height` across a 257² grid
-covering 256 km. That function keeps fixture identity (rolling / coastal /
-ridge / river valley) at metropolitan wavelengths. Resident edited heights win
-when a page is loaded. Coarse D8 accumulation paints rivers; cells below
-`water_level` become coastline / lakes.
+`build_metro_overview` samples `terrain::procedural_height` (via `overview_height`)
+across a 257² grid covering 256 km. That is the same function resident pages
+use, so District near-field detail and the 256 km backdrop share one surface.
+Resident edited heights still win when a page is loaded. Dry overview vertices
+sit 0.35 m below the true height to avoid z-fighting with detailed terrain.
+Coarse D8 accumulation paints rivers; standing-water fixtures (Coastal /
+RiverValley) also depress cells below `water_level` as coastline / lakes.
 
 Urban footprint is a density surface from the real road network plus a core /
 suburb falloff around the origin. It is not fake simulation entities. Arterials,

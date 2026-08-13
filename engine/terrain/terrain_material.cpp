@@ -66,6 +66,12 @@ TerrainMaterialPreset terrain_material_preset(TerrainFixture fixture) noexcept {
         preset.highland_desaturate = 0.34F;
         preset.highland_rock = 0.32F;
         preset.macro_strength = 0.10F;
+    } else if (fixture == TerrainFixture::Rolling) {
+        preset.rock_slope_start_deg = 18.0F;
+        preset.rock_slope_full_deg = 40.0F;
+        preset.soil_slope_start_deg = 8.0F;
+        preset.soil_slope_full_deg = 24.0F;
+        preset.highland_rock = 0.22F;
     } else if (fixture == TerrainFixture::Flat) {
         preset.rock_slope_start_deg = 40.0F;
         preset.rock_slope_full_deg = 60.0F;
@@ -104,24 +110,23 @@ const char* terrain_debug_mode_name(TerrainMaterialDebugMode mode) noexcept {
 }
 
 std::uint8_t pack_terrain_visual(bool near_water, WaterBodyType type, float proximity01, float curvature01) noexcept {
-    const float packed_value = near_water ? proximity01 : curvature01;
-    const auto quant = static_cast<std::uint8_t>(std::lround(static_cast<double>(saturate(packed_value)) * 31.0));
     std::uint8_t type_bits = 0;
     if (near_water) {
         if (type == WaterBodyType::Ocean) type_bits = 1;
         else if (type == WaterBodyType::Lake) type_bits = 2;
         else type_bits = 3;
     }
-    return static_cast<std::uint8_t>((type_bits << 6) | (quant << 1));
+    const auto proximity_q = static_cast<std::uint8_t>(std::lround(static_cast<double>(saturate(proximity01)) * 7.0));
+    const auto curvature_q = static_cast<std::uint8_t>(std::lround(static_cast<double>(saturate(curvature01)) * 7.0));
+    return static_cast<std::uint8_t>((type_bits << 6) | ((proximity_q & 7U) << 3) | (curvature_q & 7U));
 }
 
 void unpack_terrain_visual(std::uint8_t packed, bool& near_water, WaterBodyType& type, float& proximity01,
     float& curvature01) noexcept {
     const auto type_bits = static_cast<std::uint8_t>((packed >> 6) & 3U);
-    const float quant = static_cast<float>((packed >> 1) & 31U) / 31.0F;
     near_water = type_bits != 0U;
-    proximity01 = near_water ? quant : 1.0F;
-    curvature01 = near_water ? 0.5F : quant;
+    proximity01 = near_water ? static_cast<float>((packed >> 3) & 7U) / 7.0F : 1.0F;
+    curvature01 = static_cast<float>(packed & 7U) / 7.0F;
     type = type_bits == 1U ? WaterBodyType::Ocean : type_bits == 2U ? WaterBodyType::Lake : WaterBodyType::River;
 }
 

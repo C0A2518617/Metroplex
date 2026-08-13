@@ -1,12 +1,14 @@
 struct VertexInput {
     float3 position : POSITION;
+    float3 normal : NORMAL;
     uint visual : TRAFFIC0;
 };
 
 struct PixelInput {
     float4 position : SV_POSITION;
     float3 worldPosition : TEXCOORD0;
-    float3 materialAux : TEXCOORD1;
+    float3 worldNormal : TEXCOORD1;
+    float3 materialAux : TEXCOORD2;
 };
 
 cbuffer CameraConstants : register(b0) {
@@ -63,10 +65,12 @@ float material_lod(float camera_height) {
 PixelInput main(VertexInput input) {
     PixelInput output;
     const uint type_bits = (input.visual >> 6) & 3;
-    const float quant = float((input.visual >> 1) & 31) / 31.0f;
+    const float proximity = float((input.visual >> 3) & 7) / 7.0f;
+    const float curvature = float(input.visual & 7) / 7.0f;
     const bool near_water = type_bits != 0;
-    output.materialAux = float3(near_water ? (1.0f - quant) : 0.0f, near_water ? 0.5f : quant, float(type_bits));
+    output.materialAux = float3(near_water ? (1.0f - proximity) : 0.0f, curvature, float(type_bits));
     output.worldPosition = input.position;
+    output.worldNormal = normalize(input.normal);
     float3 relative = input.position;
     relative.xz -= cameraOriginXZ;
     const float4 world = float4(relative, 1.0f);
@@ -75,13 +79,16 @@ PixelInput main(VertexInput input) {
 }
 
 float4 mainPS(PixelInput input) : SV_TARGET {
+    float3 vertex_n = normalize(input.worldNormal);
+    if (vertex_n.y < 0.0f) vertex_n = -vertex_n;
     float3 dpdx = ddx(input.worldPosition);
     float3 dpdy = ddy(input.worldPosition);
-    float3 normal = normalize(cross(dpdx, dpdy));
-    if (normal.y < 0.0f) normal = -normal;
-    const float slope_deg = degrees(atan2(length(float2(normal.x, normal.z)), max(normal.y, 0.0f)));
+    float3 deriv_n = normalize(cross(dpdx, dpdy));
+    if (deriv_n.y < 0.0f) deriv_n = -deriv_n;
     const float lod = material_lod(cameraWorldHeight);
-    const uint seed = seedLo;
+    float3 normal = normalize(lerp(vertex_n, deriv_n, 0.22f * (1.0f - lod)));
+    const float slope_deg = degrees(atan2(length(float2(normal.x, normal.z)), max(normal.y, 0.0f)));
+    const uint seed = seedLo ^ seedHi;
     const float macro_noise = terrain_hash01(input.worldPosition.xz, seed, 160.0f);
     const float medium_noise = terrain_hash01(input.worldPosition.xz + float2(19.0f, -7.0f), seed ^ 0xa5a5a5a5U, 12.0f);
     const float altitude = input.worldPosition.y - waterLevel;
@@ -128,6 +135,12 @@ float4 mainPS(PixelInput input) : SV_TARGET {
         highland_desat = 0.34f;
         highland_rock = 0.32f;
         macro_strength = 0.10f;
+    } else if (fixture == 1) {
+        rock_start = 18.0f;
+        rock_full = 40.0f;
+        soil_start = 8.0f;
+        soil_full = 24.0f;
+        highland_rock = 0.22f;
     } else if (fixture == 0) {
         rock_start = 40.0f;
         rock_full = 60.0f;
@@ -164,7 +177,7 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     const float3 sun = normalize(float3(-0.35f, 0.82f, -0.42f));
     const float ndotl = saturate(dot(normal, sun));
     const float hemi = saturate(normal.y * 0.5f + 0.5f);
-    const float lighting = 0.42f + hemi * 0.22f + ndotl * 0.52f;
+    const float lighting = 0.38f + hemi * 0.22f + ndotl * 0.58f;
     float3 lit = saturate(color * lighting);
 
     float3 debug = lit;
