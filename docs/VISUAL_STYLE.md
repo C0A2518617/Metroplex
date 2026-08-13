@@ -27,8 +27,10 @@ footprint, floors, roof, material, facade and small attachments by BuildingId.
 
 ## World and lighting
 
-Terrain is classified as FlatLand, Slope, Rock or Shore. A fixed sun direction
-and hemisphere contribution keep slopes, roofs and facade planes legible. A
+Terrain shading is procedural: slope, altitude, shoreline proximity and
+large-scale noise classify grass, soil, rock and shore so the heightfield reads
+as a planning board rather than a flat green field. A fixed sun direction and
+hemisphere contribution keep slopes, roofs and facade planes legible. A
 dark-to-light blue atmospheric background and bounded distance fog prevent the
 horizon from becoming a black void.
 

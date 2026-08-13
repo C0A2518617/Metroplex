@@ -1,5 +1,6 @@
 #include "engine/graphics/metro_view.h"
 
+#include "engine/terrain/terrain_material.h"
 #include "engine/transport/road_geometry.h"
 
 #include <algorithm>
@@ -197,18 +198,27 @@ MetroOverviewMesh build_metro_overview(
             const bool water = height <= static_cast<float>(water_level + 0.35);
             const float draw_height = water ? static_cast<float>(water_level) - 2.0f : height - 2.0f;
             result.terrain.vertices.push_back({{static_cast<float>(world_x), draw_height, static_cast<float>(world_z)}});
-            std::uint8_t shade = static_cast<std::uint8_t>(10U + std::clamp(static_cast<int>(std::lround((height - water_level) * 0.02)) + 2, 0, 6));
+            float curvature = 0.5F;
+            if (x > 0U && z > 0U && x + 1U < result.resolution && z + 1U < result.resolution) {
+                const float n = heights[static_cast<std::size_t>(z - 1U) * result.resolution + x];
+                const float s = heights[static_cast<std::size_t>(z + 1U) * result.resolution + x];
+                const float w = heights[static_cast<std::size_t>(z) * result.resolution + (x - 1U)];
+                const float e = heights[static_cast<std::size_t>(z) * result.resolution + (x + 1U)];
+                curvature = std::clamp((height - (n + s + w + e) * 0.25F) / 80.0F + 0.5F, 0.0F, 1.0F);
+            }
+            std::uint8_t visual = terrain::pack_terrain_visual(false, terrain::WaterBodyType::Lake, 1.0F, curvature);
             if (water) {
-                shade = height <= static_cast<float>(water_level - 8.0) ? 30U : 20U;
+                const auto type = height <= static_cast<float>(water_level - 8.0) ? terrain::WaterBodyType::Ocean : terrain::WaterBodyType::Lake;
+                visual = terrain::pack_terrain_visual(true, type, 0.0F, curvature);
                 ++result.water_cells;
             } else if (accumulation[index] >= 12U) {
-                shade = 30U;
+                visual = terrain::pack_terrain_visual(true, terrain::WaterBodyType::River, 0.05F, curvature);
                 ++result.water_cells;
             } else if (accumulation[index] >= 5U) {
-                shade = 29U;
+                visual = terrain::pack_terrain_visual(true, terrain::WaterBodyType::River, 0.45F, curvature);
                 ++result.water_cells;
             }
-            result.terrain_visual.push_back(shade);
+            result.terrain_visual.push_back(visual);
         }
     }
     for (std::uint32_t z = 0; z + 1U < result.resolution; ++z) {
@@ -265,7 +275,7 @@ MetroOverviewMesh build_metro_overview(
     for (std::uint32_t z = 0; z < result.resolution; ++z) {
         for (std::uint32_t x = 0; x < result.resolution; ++x) {
             const auto index = static_cast<std::size_t>(z) * result.resolution + x;
-            if (result.terrain_visual[index] >= 20U) continue;
+            if ((result.terrain_visual[index] >> 6) != 0U) continue;
             const double world_x = origin + static_cast<double>(x) * spacing;
             const double world_z = origin + static_cast<double>(z) * spacing;
             const double radius = std::hypot(world_x, world_z);

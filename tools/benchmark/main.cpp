@@ -10,6 +10,7 @@
 #include "engine/terrain/hydrology.h"
 #include "engine/terrain/water_geography.h"
 #include "engine/terrain/terrain_diagnostics.h"
+#include "engine/terrain/terrain_material.h"
 #include "engine/terrain/terrain_edit.h"
 #include "engine/power/power_utility.h"
 #include "engine/water/water_utility.h"
@@ -2275,6 +2276,18 @@ TerrainBenchmarkResult run_terrain_benchmark(std::uint64_t count, std::uint64_t 
         const auto sample = heightfield.sample_height(x, z);
         if (!sample) throw std::runtime_error("terrain benchmark sampled a non-resident page");
         result.checksum += sample.height;
+        if (const auto gradient = heightfield.sample_gradient(x, z)) {
+            terrain::TerrainMaterialInput input{};
+            input.world_x = static_cast<float>(x);
+            input.world_z = static_cast<float>(z);
+            input.height = static_cast<float>(sample.height);
+            input.normal_x = static_cast<float>(gradient.normal_x);
+            input.normal_y = static_cast<float>(gradient.normal_y);
+            input.normal_z = static_cast<float>(gradient.normal_z);
+            input.fixture = terrain_fixture;
+            input.seed = seed;
+            result.checksum += evaluate_terrain_material(input).rock;
+        }
     }
     result.sample_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - sample_start).count();
     result.ns_per_sample = result.sample_ms * 1.0e6 / static_cast<double>(count);
@@ -2288,7 +2301,7 @@ TerrainBenchmarkResult run_terrain_benchmark(std::uint64_t count, std::uint64_t 
         std::chrono::steady_clock::now() - generation_start).count() / generation_pages;
 
     graphics::TerrainRenderPageCache render_cache;
-    const auto render = render_cache.synchronize(heightfield);
+    const auto render = render_cache.synchronize(heightfield, &hydrology_snapshot, 0U, 1U, 0U, &water);
     result.mesh_ms_per_page = render.pages == 0U ? 0.0 : render.mesh_generation_ms / static_cast<double>(render.pages);
     result.samples_per_page = static_cast<std::size_t>(config.resolution) * config.resolution;
     result.vertices_per_page = render.pages == 0U ? 0U : render.vertices / render.pages;

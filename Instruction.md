@@ -1,355 +1,844 @@
-# Metroplex — Extreme Zoom-Out / Metropolitan View
+# Terrain Material Diagnosis / Improvement
 
-## Goal
+## 目的
 
-Metroplex のカメラを、建物・道路を観察する近距離ビューから、都市圏全体を観察できる超広域ビューまでシームレスにズーム可能にする。
+現在の Metroplex の地形描画を診断し、単色に近い「緑の高さ場」から、**都市計画上の意味を視覚的に読み取れる土地**へ改善する。
 
-最大ズームアウトは単なる「遠くから3D都市を見るモード」にしてはならない。
+このフェーズでは UI、道路モデル、建物モデル、植生システム本体には原則として踏み込まない。
 
-ズーム距離に応じて描画対象・LOD・統計表現を切り替え、
+対象は主に以下。
 
-**Building → Block → District → City → Metropolitan Region**
+* Terrain material
+* Terrain shading
+* Terrain texture / procedural surface variation
+* Slope / altitude / water proximity による材質変化
+* Terrain LOD に伴う材質表現
+* モアレ・ちらつき・遠景ノイズ
+* Terrain の可読性
+* Terrain 描画コスト
 
-というスケール変化を、一つの連続したカメラ操作として成立させること。
+最終目標は「綺麗な地面」ではない。
 
----
-
-## 1. Zoom Range
-
-目標となる画面横幅の目安：
-
-| View         | Approx. visible width |
-| ------------ | --------------------: |
-| Close        |            0.2–0.5 km |
-| Block        |                1–3 km |
-| District     |               5–15 km |
-| City         |              20–50 km |
-| Metropolitan |             50–100 km |
-| Maximum      |    **128 km minimum** |
-
-### Required
-
-* 最大ズームアウトで **最低128 km程度の横幅**を表示可能にする。
-* 将来的に256 km級へ拡張できる設計にする。
-* 近距離から最大ズームまで原則シームレスに操作できること。
-* 現在の pan / zoom sensitivity 設定を尊重すること。
-* ホイール入力に対するズーム速度は、ワールドスケールに応じて適応的に変化させる。
-* 128 kmビューから近距離まで戻るために大量のホイール操作を要求しないこと。
-* 急激なLOD切替やカメラ位置のジャンプを発生させないこと。
+**プレイヤーが地形を見るだけで、平地・丘陵・急斜面・谷・水辺・開発適地を直感的に認識できる状態**を作ること。
 
 ---
 
-## 2. Rendering Strategy
+# 0. 現状診断
 
-128 kmビューで通常の近距離3D描画をそのまま維持してはならない。
+現在の Terrain は高さ情報そのものは存在しているが、画面上では大部分が同系統の緑色として描画されている。
 
-距離に応じて描画コストを積極的に削減する。
+そのため以下の問題が発生している。
 
-### Near View
+## 0.1 高低差の視認性不足
 
-通常の3D都市描画。
+地形メッシュには起伏が存在しても、材質差と陰影差が弱いため、
 
-表示対象：
+* 平地
+* 緩斜面
+* 急斜面
+* 尾根
+* 谷
 
-* terrain
-* water
-* roads
-* rails
-* buildings
-* vehicles
-* props
-* detailed infrastructure
-
-### Medium View
-
-小さいオブジェクトを段階的に省略する。
-
-* props削減
-* vehicles削減または非表示
-* building LOD簡略化
-* road / rail geometry簡略化
-* shadow distance削減
-* detail texture削減
-
-### Metropolitan View
-
-都市圏ビューでは個々の建物を描画する必要はない。
-
-優先して表示するもの：
-
-* terrain
-* coastline
-* rivers / lakes
-* urbanized area
-* major roads
-* highways
-* railways
-* stations
-* municipality boundaries
-* major infrastructure
-
-建物群は必要に応じて、
-
-* simplified mass
-* aggregated mesh
-* density surface
-* procedural urban footprint
-
-などの集約表現へ切り替える。
-
-**数百万棟の建物を128 kmビューで個別描画しないこと。**
+の区別が直感的に行えない。
 
 ---
 
-## 3. Statistical Map Transition
+## 0.2 土地利用判断につながらない
 
-遠距離ビューは単なるLODではなく、Metroplexの統計シミュレーションを観察するためのビューとして利用する。
+都市シミュレーションにおける Terrain は背景ではなく盤面である。
 
-既存および将来のheatmapと統合可能にする。
+プレイヤーが視覚的に、
+
+* 「この平地なら街を伸ばせそう」
+* 「ここは急斜面だから道路建設が高そう」
+* 「この谷沿いに交通軸を通したい」
+* 「この水辺を都市の中心にしたい」
+
+と判断できる必要がある。
+
+現在は Terrain の物理形状と見た目の意味が十分対応していない。
+
+---
+
+## 0.3 材質が均質すぎる
+
+現在は広大な範囲が同一または類似した緑色に見える。
+
+最低限、
+
+* grass
+* dry grass / soil
+* rock
+* wet soil
+* sand / shore
+
+程度の視覚的分類が必要。
+
+ただし大量の独立した高解像度テクスチャを導入する必要はない。
+
+---
+
+## 0.4 遠距離で形状が潰れる
+
+Metroplex は非常に広いズームレンジを持つため、近距離だけ見栄えの良い Terrain shader は不可。
+
+遠距離では細かいテクスチャ情報を消し、
+
+* 標高
+* 地形の大きな起伏
+* 水系
+* 土地被覆の大分類
+
+だけが明瞭に残る必要がある。
+
+---
+
+# 1. Terrain Material の基本設計
+
+Terrain material は最低限以下の入力値から決定する。
+
+```text
+height
+slope
+surfaceNormal
+waterDistance
+waterHeightDifference
+terrainPreset
+largeScaleNoise
+mediumScaleNoise
+```
+
+将来拡張用として以下も追加可能な設計にしておく。
+
+```text
+temperature
+moisture
+biome
+snowAmount
+pollution
+landModification
+```
+
+ただし今回のフェーズでは未使用でもよい。
+
+---
+
+# 2. Slope Based Material
+
+地面の傾斜角に応じて材質を変化させる。
+
+基本イメージ：
+
+```text
+0–15°   grass
+15–30°  grass / soil blend
+30–45°  soil / rock blend
+45°+    rock dominant
+```
+
+固定境界で突然切り替えないこと。
+
+smoothstep 等による連続的なブレンドを使用する。
 
 例：
 
-* population density
-* employment
-* land value
-* congestion
-* transit usage
-* income
-* tax revenue
-* crime
-* healthcare
-* education
-* fire coverage
-* pollution
-* zoning / land use
+```text
+rockFactor =
+    smoothstep(rockSlopeStart,
+               rockSlopeFull,
+               slopeDegrees)
+```
 
-ズームアウトすると、建物単位の情報からチャンク・地区・自治体単位の集約情報へ自然に切り替えられる設計にする。
-
-シミュレーション精度やheightfield residencyをGraphics設定によって変更してはならない。
-
-Graphics設定は原則として**描画LODとカリングのみ**に影響させる。
+目的はリアリズムそのものではなく、急斜面を遠距離でも認識可能にすること。
 
 ---
 
-## 4. Camera Precision
+# 3. Altitude Based Variation
 
-100 km以上の表示範囲でも座標精度問題を起こさないこと。
+標高によって地表色をわずかに変える。
 
-確認対象：
+例：
 
-* camera transform precision
-* world transform precision
-* depth precision
-* projection matrix
-* near/far plane
-* terrain precision
-* road/rail jitter
-* building jitter
-* z-fighting
+低地：
 
-必要なら camera-relative rendering / floating origin 等を採用する。
+```text
+slightly darker / wetter green
+```
 
-ただしシミュレーション座標そのものをカメラ移動に応じて変更してはならない。
+中高度：
+
+```text
+normal grass
+```
+
+高地：
+
+```text
+desaturated grass
+rock influence increase
+```
+
+ただし標高だけで森林限界・雪などを勝手に導入しない。
+
+Terrain preset ごとに閾値を変更可能にする。
 
 ---
 
-## 5. Residency / Streaming
+# 4. Water Proximity Material
 
-既存のPerformance Foundationを維持する。
+水辺の地形は通常地面と明確に区別できるようにする。
+
+water edge 付近で、
+
+```text
+grass
+→ wet soil
+→ sand / shoreline
+→ water
+```
+
+のような変化を許可する。
+
+河川、湖、海のすべてで同じ固定幅を使用しない。
+
+少なくとも以下を区別できる構造にする。
+
+```text
+Ocean
+Lake
+River
+```
+
+ただし今回、河床侵食等の本格的 geological simulation は不要。
+
+---
+
+# 5. Large Scale Surface Variation
+
+Terrain を単色面に見せないため、大きなスケールの procedural noise を使用する。
 
 重要：
 
-**カメラをパン・ズームしただけでterrain / road geometryを毎フレーム再構築してはならない。**
+**ピクセル単位の細かいノイズを大量に追加してはいけない。**
 
-residentなデータについては既存GPUリソースを再利用する。
+Metroplex はズームアウトが重要なため、細粒度ノイズはモアレと shimmer の原因になる。
 
-遠距離ビューでは全世界の詳細ジオメトリをresidentにする必要はない。
+推奨：
 
-必要に応じて、
+```text
+large noise:
+50–300 m
 
-* coarse terrain representation
-* aggregated road network
-* aggregated rail network
-* urban footprint
-* chunk-level statistical textures
+medium noise:
+5–30 m
+```
 
-を利用する。
+程度の複数スケール。
 
-詳細表示用データと広域表示用データを分離できる構造にする。
+地表色への影響量は小さくする。
 
----
-
-## 6. Performance Targets
-
-性能計測は必ず：
-
-**Release build + VSync OFF**
-
-で行う。
-
-Debug build / DX12 debug layer のFPSを性能基準にしてはならない。
-
-### Target hardware class
-
-最低性能評価では、統合GPUまたは低価格GPUでも広域ビューが実用になることを目標とする。
-
-### Required performance
-
-通常プレイ：
-
-* **60 FPS target**
-* **30 FPS minimum acceptable**
-
-最大128 km Metropolitan View：
-
-* **60 FPS target**
-* **45 FPS preferred minimum**
-* **30 FPS hard floor**
-
-広域ビューは近距離ビューより大量の個別オブジェクトを描画しないため、原則として「ズームアウトすると極端にFPSが低下する」設計にしないこと。
-
-むしろ適切なaggregation / LOD / cullingによって、最大ズームアウトでも安定したフレーム時間を目指す。
+目的は「模様」ではなく均質感の除去。
 
 ---
 
-## 7. Frame-Time Diagnostics
+# 6. Macro Color Variation
 
-既存HUDを使用して確認する。
+地形を遠景から見た際にも単一色面に見えないよう、数百メートル単位の色変化を導入する。
 
-表示：
+例：
 
-* FPS
-* CPU
-* GPU
-* SIM
-* DRAW
-* TRI
-* upload
-* visible/resident pages
+```text
+grassColor *=
+    0.92 + macroNoise * 0.16
+```
 
-128 kmビューで異常に増加する項目を確認する。
+ただし極端な色差は禁止。
 
-特に：
-
-* draw calls
-* triangle count
-* upload traffic
-* terrain rebuild
-* road rebuild
-* CPU culling cost
-
-を監視する。
+遠景で迷彩模様のようになってはいけない。
 
 ---
 
-## 8. Regression Tests
+# 7. Terrain Normal / Lighting Readability
 
-以下を自動テストまたは診断テストとして追加する。
+Terrain の高さを視認するため、surface normal がライティングへ正しく反映されることを確認する。
 
-### Camera
+最低限、
 
-* 最小ズームから最大ズームまで到達可能
-* 最大表示幅が128 km以上
-* zoom sensitivity設定が反映される
-* pan sensitivity設定が反映される
-* extreme zoomでNaN/Infが発生しない
+```text
+Directional Sun
+Ambient / Sky contribution
+```
 
-### Residency
+を使用する。
 
-resident領域内で：
+Terrain material フェーズでは大規模な lighting renderer 再構築は不要。
 
-* panのみ → terrain rebuild = 0
-* panのみ → road rebuild = 0
-* zoomのみ → 不要なterrain rebuild = 0
-* zoomのみ → 不要なroad rebuild = 0
+ただし以下は診断すること。
 
-### Rendering
+* surface normal が正しいか
+* triangle winding が一貫しているか
+* normal interpolation が正常か
+* slope と visible shading が一致するか
+* steep slope が平地と同じ明るさになっていないか
 
-最大ズームアウトで：
+---
 
-* building detailが適切にLOD/cullされる
-* vehicle detailが適切にLOD/cullされる
-* major roadsが視認可能
-* railwayが視認可能
-* water/terrainが正常
-* depth artifactが発生しない
+# 8. Ambient Terrain Shading
 
-### Performance
+完全な SSAO 実装を今回の必須条件にはしない。
 
-Release + VSync OFFで広域ビュー用benchmarkを追加する。
+代わりに terrain geometry から安価に得られる情報によって、谷部等をわずかに暗くする方式を検討する。
 
-最低限記録：
+例：
 
-* average FPS
-* 1% low FPS
+* local height difference
+* curvature approximation
+* precomputed terrain ambient term
+
+ただし Terrain update 時に高コストな再計算を要求してはいけない。
+
+Terrain は基本的に static / infrequently modified データとして扱う。
+
+---
+
+# 9. Texture Strategy
+
+巨大 Terrain に対して巨大な unique texture を割り当てない。
+
+以下のどちらか、または組み合わせを採用する。
+
+## A. Tiled texture
+
+grass / soil / rock 等の小規模 repeatable texture。
+
+## B. Procedural material
+
+height / slope / noise から直接 base color を生成。
+
+Metroplex の low-poly / large-scale 方針を考慮し、まずは
+
+**procedural base color + optional small reusable texture**
+
+を優先する。
+
+---
+
+# 10. Texture Repetition 対策
+
+タイルテクスチャを使用する場合、遠景で繰り返し模様が見えてはいけない。
+
+対策候補：
+
+* texture rotation variation
+* UV offset variation
+* macro noise modulation
+* multiple texture samples
+* triplanar mapping
+
+ただし shader cost と引き換えに blindly triplanar を全面使用しない。
+
+GPU cost を計測した上で採用する。
+
+---
+
+# 11. Triplanar Mapping
+
+急斜面で通常の top-down UV projection が引き延ばされる場合のみ、triplanar mapping を使用してよい。
+
+特に rock material に有効。
+
+推奨：
+
+```text
+grass:
+mostly planar
+
+rock:
+triplanar allowed
+```
+
+Terrain 全体を高コスト triplanar shader にしない。
+
+---
+
+# 12. Mipmap / Anisotropic Filtering
+
+現在のような遠距離モアレを Terrain material が発生させないこと。
+
+必須確認：
+
+* Mipmap generation
+* correct mip selection
+* sampler configuration
+* anisotropic filtering
+* LOD bias
+
+遠距離で細かい地表模様が残り続けてはいけない。
+
+---
+
+# 13. Distance Based Material LOD
+
+Terrain material に距離 LOD を導入する。
+
+## Near
+
+詳細：
+
+* grass texture
+* soil texture
+* rock details
+* small variation
+
+## Medium
+
+詳細：
+
+* simplified texture
+* slope distinction
+* macro variation
+
+## Far
+
+詳細テクスチャをほぼ除去。
+
+残す：
+
+* base biome color
+* slope / rock
+* altitude variation
+* water boundary
+* macro terrain shape
+
+## Extreme Far
+
+原則として大分類だけ。
+
+```text
+land
+rock
+water
+major elevation
+```
+
+細かい surface noise は完全に消してよい。
+
+---
+
+# 14. LOD Transition
+
+LOD 切り替え時に、
+
+* sudden color change
+* texture popping
+* material boundary jump
+
+を発生させない。
+
+距離による blend を使用する。
+
+---
+
+# 15. Terrain Preset 対応
+
+既存の Terrain preset、
+
+```text
+Coastal
+River Valley
+Mountainous
+```
+
+について material parameter を個別に持てるようにする。
+
+例：
+
+## Coastal
+
+* grass brighter
+* shoreline wider
+* rock moderate
+* lowland moisture stronger
+
+## River Valley
+
+* lowland darker
+* river proximity influence stronger
+* fertile plain appearance
+
+## Mountainous
+
+* rock slope threshold lower
+* stronger altitude desaturation
+* grass coverage lower on steep slopes
+
+ただし preset ごとに別 shader を作らない。
+
+同じ material shader + parameter set とする。
+
+---
+
+# 16. Terrain Debug Views
+
+診断のため以下の debug view を追加する。
+
+最低限：
+
+```text
+Terrain Base Material
+Terrain Height
+Terrain Slope
+Terrain Normal
+Terrain Rock Factor
+Terrain Water Proximity
+Terrain Material LOD
+```
+
+可能なら：
+
+```text
+Terrain Macro Noise
+Terrain Curvature
+Terrain Texture Mip
+```
+
+も追加。
+
+debug view は Release gameplay UI からは非表示でもよい。
+
+---
+
+# 17. Slope Debug
+
+傾斜を色分けして表示できること。
+
+例：
+
+```text
+green  = flat
+yellow = moderate
+red    = steep
+```
+
+これによって実際の geometry と material 判定が一致しているか確認する。
+
+---
+
+# 18. Material Classification Debug
+
+最終 material contribution を可視化する。
+
+例：
+
+```text
+grass = green
+soil  = brown
+rock  = gray
+shore = yellow
+```
+
+blend area も確認できること。
+
+---
+
+# 19. Performance Requirements
+
+Terrain material 改善によって、既存の巨大マップ描画能力を破壊してはいけない。
+
+Release + VSync OFF で計測する。
+
+比較対象：
+
+```text
+before terrain material
+after terrain material
+```
+
+計測：
+
 * CPU frame time
 * GPU frame time
-* draw calls
-* triangle count
-* upload bytes/frame
+* terrain draw time
+* terrain triangle count
+* terrain draw call count
+* VRAM
+* texture memory
+
+````
+
+Terrain shader 改善による GPU frame time 増加は明確に報告する。
+
+目標として、通常ビューで Terrain material 単体が主要ボトルネックにならないこと。
 
 ---
 
-## 9. Visual Requirement
+# 20. VRAM Requirements
 
-最大ズームアウト時でも都市の構造が読めること。
+Terrain 用に巨大な unique texture を生成しない。
 
-128 kmビューで「灰色の点の集合」になってはならない。
+Terrain material 用 texture memory は可能な限り固定サイズにする。
 
-プレイヤーが少なくとも、
+目安として、
 
-* 都心
-* 郊外
-* 衛星都市
-* 工業地帯
-* 高速道路
-* 鉄道幹線
-* 河川
-* 海岸線
-* 未開発地域
+```text
+grass
+soil
+rock
+shore
+normal/details
+````
 
-を視覚的に判別できること。
+等を再利用可能な texture set として保持する。
 
-道路・鉄道については実際の物理幅だけで描画すると遠距離で消失するため、必要なら遠距離専用の視認性補正を行う。
-
-これはシミュレーション上の幅を変更するものではなく、表示上の補正として扱う。
+マップサイズ増加に比例して Terrain texture VRAM が増え続ける設計は禁止。
 
 ---
 
-## 10. UX Requirement
+# 21. Determinism
 
-最終的に以下の操作を成立させる。
+procedural noise を利用する場合、同一 world seed では必ず同一結果になること。
 
-1. プレイヤーが交差点レベルで交通を見る。
-2. ホイールアウトする。
-3. 地区全体が見える。
-4. さらにアウトする。
-5. 都市全体の道路・鉄道・土地利用が見える。
-6. さらにアウトする。
-7. 複数都市・自治体を含む都市圏全体が見える。
-8. heatmapを有効化すると都市圏規模の統計分布を確認できる。
-9. 問題のある地域をクリックまたはズームインして再び詳細3Dビューへ戻れる。
+禁止：
 
-この一連の操作でロード画面や別マップ画面を挟まないこと。
+```text
+frame time based randomness
+non-deterministic random generation
+```
+
+Save / Load 後に Terrain の外見が変化してはいけない。
 
 ---
 
-## Definition of Done
+# 22. Terrain Modification Compatibility
 
-このフェーズは以下を満たした時点で完了とする。
+将来的な、
 
-* 128 km以上の最大表示幅
-* シームレスな近距離 ↔ 都市圏ズーム
-* 遠距離LOD / aggregation
-* 広域terrain / water表示
-* major road / rail視認性
-* カメラ精度問題なし
-* resident内pan/zoomによる不要なterrain/road rebuildなし
-* Release + VSync OFFで性能測定
-* Metropolitan View 30 FPS hard floor
-* 60 FPS target
-* 回帰テスト追加
-* `metroplex_tests` 成功
-* Debug / Release build成功
+* road cut
+* fill
+* flatten
+* tunnel
+* excavation
 
-既存のPerformance Foundation、Camera、Settings、VRAM residency設計を破壊せず、その上に実装すること。
+に対応できる構造を維持する。
+
+material calculation は変更後 heightfield / terrain geometry を参照する。
+
+道路実装のために Terrain material data を焼き直す必要がある場合でも、全世界を毎回 rebuild する設計にしない。
+
+dirty region / dirty page 単位で更新できるようにする。
+
+---
+
+# 23. Visual Acceptance Criteria
+
+以下を GUI で確認する。
+
+## Test A: 平地
+
+カメラを通常プレイ距離に置く。
+
+平坦な場所が明確に草地として認識できること。
+
+---
+
+## Test B: 丘陵
+
+緩やかな丘を見る。
+
+陰影と材質変化によって起伏が即座に認識できること。
+
+---
+
+## Test C: 急斜面
+
+Mountainous map の急斜面を見る。
+
+rock material が自然に増加し、
+
+「急斜面」であることが遠距離でも分かること。
+
+---
+
+## Test D: 谷
+
+谷底と尾根の形状が、ワイヤーフレーム無しでも認識可能であること。
+
+---
+
+## Test E: 水辺
+
+海岸・河川・湖岸で land / shoreline / water の境界が自然に認識できること。
+
+---
+
+## Test F: Zoom Out
+
+大きくズームアウトする。
+
+以下が発生しないこと。
+
+* moiré
+* shimmering
+* pixel noise
+* repeating texture pattern
+* material flicker
+
+---
+
+## Test G: Camera Movement
+
+Terrain 上を高速パンする。
+
+resident 内で Terrain geometry / material の不要な rebuild を発生させない。
+
+既存 Performance Foundation の要件を維持する。
+
+---
+
+# 24. Screenshot Acceptance
+
+UI の評価は行わない。
+
+Terrain だけを見て、スクリーンショット上で以下が判別可能であること。
+
+```text
+Where is flat land?
+Where are the steep slopes?
+Where is the valley?
+Where is the water?
+Which direction does the terrain rise?
+Where would a city naturally develop?
+```
+
+これらが説明なしに概ね理解できれば合格。
+
+---
+
+# 25. やってはいけないこと
+
+今回の改善で以下を行わない。
+
+* 高解像度 4K/8K unique terrain textures
+* マップサイズ比例の巨大 splat map
+* Terrain 全面への高コスト displacement
+* tessellation 前提設計
+* polygon density の大幅増加
+* grass blade の大量描画
+* foliage system の本格実装
+* weather system の追加
+* season system の追加
+* UI redesign
+* building asset redesign
+* road renderer の全面改修
+
+Terrain material の責務を越えない。
+
+---
+
+# 26. 優先順位
+
+実装順：
+
+1. Terrain slope / normal 診断
+2. Slope-based material
+3. Altitude variation
+4. Macro color variation
+5. Water proximity material
+6. Texture filtering / Mipmap 診断
+7. Distance based material LOD
+8. Terrain preset parameters
+9. Debug views
+10. Performance / VRAM benchmark
+11. GUI visual validation
+
+---
+
+# 27. 完了条件
+
+以下をすべて満たしたら Terrain Material フェーズ完了とする。
+
+* 平地と斜面を材質だけでも区別できる
+* 急斜面に rock 表現が現れる
+* 高度による自然な色変化がある
+* 水辺に shoreline variation がある
+* 巨大な単色緑面に見えない
+* 遠距離でモアレが発生しない
+* Zoom Out 時に detail texture が適切に消える
+* Terrain preset ごとの個性が存在する
+* 同一 seed で描画結果が決定的
+* Camera pan だけで terrain rebuild しない
+* VRAM 消費が map size に比例して暴増しない
+* Release benchmark で性能退行を記録・評価済み
+* Debug views が存在する
+* GUI screenshot による確認を実施する
+
+---
+
+# 28. 最終報告
+
+完了時には以下を報告すること。
+
+```text
+Terrain Material Implementation Report
+
+Implemented:
+- slope material
+- altitude variation
+- shoreline material
+- macro variation
+- material LOD
+- debug views
+...
+
+Performance:
+Before:
+CPU:
+GPU:
+VRAM:
+
+After:
+CPU:
+GPU:
+VRAM:
+
+Visual Validation:
+Coastal:
+River Valley:
+Mountainous:
+
+Known Limitations:
+
+Files Changed:
+
+Tests:
+
+Commit:
+```
+
+可能であれば以下の GUI 証跡も保存する。
+
+```text
+terrain-coastal.png
+terrain-river-valley.png
+terrain-mountainous.png
+terrain-slope-debug.png
+terrain-far-lod.png
+```
+
+---
+
+## 基本方針
+
+Terrain Material の成功条件は「リアルになった」ではない。
+
+**低ポリ・低コストのまま、地形の意味が一目で分かるようになったか。**
+
+Metroplex の Terrain は背景ではなく都市計画の盤面である。
+
+したがって、
+
+> 美術的ディテールより地形の可読性を優先する。
+
+> 近景の精細さより、近距離から都市圏スケールまで破綻しないことを優先する。
+
+> Terrain を見たプレイヤーが自然に「ここへ道路を通したい」「ここへ街を作りたい」と考えられることを最終基準とする。

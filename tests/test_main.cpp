@@ -11,6 +11,7 @@
 #include "engine/graphics/generalized_buildings.h"
 #include "engine/graphics/terrain_render.h"
 #include "engine/graphics/metro_view.h"
+#include "engine/terrain/terrain_material.h"
 #include "engine/ui/player_ui.h"
 #include "engine/ui/player_ui_render.h"
 #include "engine/ui/production_ui.h"
@@ -408,6 +409,116 @@ void terrain_tests() {
     try { TerrainHeightfield bad({.amplitude = std::numeric_limits<double>::infinity()}); }
     catch (const std::invalid_argument&) { rejected = true; }
     CHECK(rejected);
+}
+
+void terrain_material_tests() {
+    using namespace metroplex;
+    using namespace terrain;
+    CHECK(parse_terrain_debug_mode("slope") == TerrainMaterialDebugMode::Slope);
+    CHECK(parse_terrain_debug_mode("rock") == TerrainMaterialDebugMode::RockFactor);
+    CHECK(std::string_view(terrain_debug_mode_name(TerrainMaterialDebugMode::WaterProximity)) == "water");
+    CHECK(terrain_material_texture_bytes == 0U);
+
+    bool near_water = false;
+    WaterBodyType type = WaterBodyType::Lake;
+    float proximity = 0.0F;
+    float curvature = 0.0F;
+    const auto packed = pack_terrain_visual(true, WaterBodyType::Ocean, 0.25F, 0.8F);
+    unpack_terrain_visual(packed, near_water, type, proximity, curvature);
+    CHECK(near_water && type == WaterBodyType::Ocean);
+    CHECK(std::abs(proximity - 0.25F) < 0.04F);
+    const auto dry = pack_terrain_visual(false, WaterBodyType::River, 1.0F, 0.2F);
+    unpack_terrain_visual(dry, near_water, type, proximity, curvature);
+    CHECK(!near_water);
+    CHECK(std::abs(curvature - 0.2F) < 0.04F);
+
+    const auto first_noise = terrain_hash01(12.0F, -8.0F, 0x4D4554524F504C58ULL, 160.0F);
+    const auto second_noise = terrain_hash01(12.0F, -8.0F, 0x4D4554524F504C58ULL, 160.0F);
+    CHECK(first_noise == second_noise);
+    CHECK(terrain_hash01(12.0F, -8.0F, 1ULL, 160.0F) != first_noise);
+    CHECK(terrain_material_lod(12.0F) < terrain_material_lod(80.0F));
+    CHECK(terrain_material_lod(400.0F) > 0.7F);
+
+    TerrainMaterialInput flat{};
+    flat.normal_y = 1.0F;
+    flat.seed = 99U;
+    flat.fixture = TerrainFixture::Rolling;
+    const auto grass = evaluate_terrain_material(flat);
+    CHECK(grass.surface == TerrainSurfaceClass::Grass);
+    CHECK(grass.rock < 0.05F);
+    CHECK(grass.slope_degrees < 2.0F);
+
+    TerrainMaterialInput steep = flat;
+    steep.normal_x = 0.82F;
+    steep.normal_y = 0.40F;
+    steep.normal_z = 0.41F;
+    const auto rock = evaluate_terrain_material(steep);
+    CHECK(rock.rock > 0.55F);
+    CHECK(rock.surface == TerrainSurfaceClass::Rock);
+    CHECK(rock.slope_degrees > 40.0F);
+
+    TerrainMaterialInput mountain = steep;
+    mountain.fixture = TerrainFixture::Ridge;
+    const auto mountain_rock = evaluate_terrain_material(mountain);
+    CHECK(mountain_rock.rock >= rock.rock);
+
+    TerrainMaterialInput shore = flat;
+    shore.near_water = true;
+    shore.water_type = WaterBodyType::Ocean;
+    shore.water_proximity = 0.0F;
+    shore.height = 0.2F;
+    shore.fixture = TerrainFixture::Coastal;
+    const auto shore_sample = evaluate_terrain_material(shore);
+    CHECK(shore_sample.shore > 0.4F);
+
+    TerrainMaterialInput highland = flat;
+    highland.height = 20.0F;
+    const auto high = evaluate_terrain_material(highland);
+    const float grass_sat = grass.albedo[1] - grass.albedo[0];
+    const float high_sat = high.albedo[1] - high.albedo[0];
+    CHECK(high_sat < grass_sat + 0.02F);
+
+    steep.debug = TerrainMaterialDebugMode::Slope;
+    const auto slope_debug = evaluate_terrain_material(steep);
+    CHECK(slope_debug.debug[0] > slope_debug.debug[1]);
+    flat.debug = TerrainMaterialDebugMode::Slope;
+    const auto flat_debug = evaluate_terrain_material(flat);
+    CHECK(flat_debug.debug[1] > flat_debug.debug[0]);
+
+    TerrainConfig config{};
+    config.resolution = 5U;
+    config.sample_spacing = 2.0;
+    config.fixture = TerrainFixture::Rolling;
+    config.seed = 12345U;
+    TerrainHeightfield field(config);
+    field.update_residency(4.0, 4.0, 1U);
+    graphics::TerrainRenderPageCache cache;
+    const auto first = cache.synchronize(field);
+    CHECK(first.pages_created > 0U);
+    CHECK(cache.pages().front()->visual_values.size() == cache.pages().front()->mesh.vertices.size());
+    field.update_residency(4.0 + 0.25, 4.0 + 0.25, 1U);
+    const auto pan = cache.synchronize(field);
+    CHECK(pan.pages_created == 0U && pan.pages_destroyed == 0U && pan.gpu_upload_bytes == 0U);
+
+    TerrainHeightfield slope_field({.resolution = 5U, .sample_spacing = 1.0, .fixture = TerrainFixture::Flat});
+    auto& page = slope_field.ensure_resident({0, 0});
+    for (std::uint32_t z = 0; z < page.resolution; ++z) {
+        for (std::uint32_t x = 0; x < page.resolution; ++x) {
+            page.heights[static_cast<std::size_t>(z) * page.resolution + x] = static_cast<float>(x) * 1.2F;
+        }
+    }
+    page.version += 1U;
+    const auto gradient = slope_field.sample_gradient(2.0, 2.0);
+    CHECK(gradient.dx > 1.0 && gradient.normal_y < 0.75);
+    graphics::TerrainRenderPageCache slope_cache;
+    const auto slope_mesh = slope_cache.synchronize(slope_field);
+    CHECK(slope_mesh.vertices > 0U);
+
+    const auto rolling_preset = terrain_material_preset(TerrainFixture::Rolling);
+    const auto ridge_preset = terrain_material_preset(TerrainFixture::Ridge);
+    const auto coastal_preset = terrain_material_preset(TerrainFixture::Coastal);
+    CHECK(ridge_preset.rock_slope_start_deg < rolling_preset.rock_slope_start_deg);
+    CHECK(coastal_preset.ocean_shore_width > rolling_preset.ocean_shore_width);
 }
 
 void terrain_edit_tests() {
@@ -3772,6 +3883,7 @@ void metro_view_tests() {
         RoadCamera{80000.0, -45000.0, metro_maximum_world_height(aspect)}, aspect);
     for (const auto value : far_constants) CHECK(std::isfinite(value));
     CHECK(std::abs(far_constants[16] - 80000.0f) < 2.0f);
+    CHECK(far_constants[18] > 0.0f);
 
     terrain::TerrainConfig rolling{};
     rolling.resolution = 5U;
@@ -3901,6 +4013,7 @@ int main() {
     chunk_world_tests();
     chunk_index_tests();
     terrain_tests();
+    terrain_material_tests();
     metro_view_tests();
     terrain_edit_tests();
     population_fidelity_tests();

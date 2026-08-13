@@ -31,6 +31,7 @@
 #include "engine/terrain/road_construction.h"
 #include "engine/terrain/hydrology.h"
 #include "engine/terrain/water_geography.h"
+#include "engine/terrain/terrain_material.h"
 #include "engine/power/power_utility.h"
 #include "engine/water/water_utility.h"
 #include "engine/ui/player_ui.h"
@@ -571,6 +572,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         const bool curve_benchmark = arguments.find(L"--curve-heavy") != std::wstring::npos;
         const bool flat_terrain = arguments.find(L"--flat-terrain") != std::wstring::npos;
         const bool hydrology_debug = arguments.find(L"--hydrology-debug") != std::wstring::npos;
+        auto terrain_debug_mode = terrain::TerrainMaterialDebugMode::None;
+        if (const auto value = argument_value(L"--terrain-debug="); !value.empty()) {
+            char name[32]{};
+            const auto length = std::min(value.size(), sizeof(name) - 1U);
+            for (std::size_t i = 0; i < length; ++i) name[i] = static_cast<char>(value[i] & 0x7F);
+            terrain_debug_mode = terrain::parse_terrain_debug_mode(name);
+        }
         if (const auto position = arguments.find(L"--validate-save="); position != std::wstring::npos) {
             const auto save_path = std::filesystem::path(arguments.substr(position + 16U));
             game::GameSessionPersistentState loaded{}; game::SaveMetadata metadata{}; std::string load_error;
@@ -618,6 +626,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         if (terrain_config.fixture == terrain::TerrainFixture::Flat) terrain_config.water_level = -100.0;
         if (const auto position = arguments.find(L"--seed="); position != std::wstring::npos) terrain_config.seed = std::stoull(arguments.substr(position + 7U));
         terrain_config.sample_spacing = 0.5;
+        renderer.set_terrain_material(terrain_config.fixture, terrain_config.seed,
+            static_cast<float>(terrain_config.water_level), terrain_debug_mode);
         terrain::TerrainHeightfield terrain_heightfield(terrain_config);
         const auto terrain_quality_step = [&]() -> std::uint32_t {
             if (terrain_heightfield.config().resolution < 33U) return 1U;
@@ -648,12 +658,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         std::uint64_t metro_overview_hash = 0;
         std::uint64_t metro_edit_generation = 0;
         terrain::HydrologySystem hydrology;
+        terrain::WaterGeographySnapshot water_geography;
         const auto refresh_terrain_visual = [&](double world_height, std::uint32_t max_rebuilds) {
             update_zoom_lod(world_height);
-            terrain_cache.synchronize(terrain_heightfield, hydrology_debug ? &hydrology.snapshot() : nullptr,
-                zoom_visual_step, zoom_tile_size, max_rebuilds);
+            terrain_cache.synchronize(terrain_heightfield, &hydrology.snapshot(),
+                zoom_visual_step, zoom_tile_size, max_rebuilds, &water_geography);
         };
-        terrain::WaterGeographySnapshot water_geography;
         water::WaterNetwork water_network;
         water::SewageNetwork sewage_network;
         power::PowerNetwork power_network;
@@ -873,13 +883,17 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         if (const auto target_sample = terrain_heightfield.sample_height(camera.center_x, camera.center_y)) camera.target_height = target_sample.height;
         {
             const auto& snapshot = hydrology.rebuild(terrain_heightfield);
-            refresh_terrain_visual(camera.world_height, 0U);
             water_geography = terrain::WaterGeographySnapshot::build(terrain_heightfield, snapshot);
+            refresh_terrain_visual(camera.world_height, 0U);
             water_cache.rebuild_resident(terrain_heightfield, snapshot);
             core::log_format(core::LogLevel::Info, "Terrain/Water: fixture {}, seed {}, {} water cells, {} bodies, {:.2f} area, {} river segments",
                 static_cast<int>(terrain_heightfield.config().fixture), terrain_heightfield.config().seed,
                 water_geography.metrics().cells, water_geography.metrics().bodies, water_geography.metrics().water_area,
                 snapshot.metrics().river_segments);
+            if (terrain_debug_mode != terrain::TerrainMaterialDebugMode::None) {
+                core::log_format(core::LogLevel::Info, "Terrain material debug view: {}",
+                    terrain::terrain_debug_mode_name(terrain_debug_mode));
+            }
             if (hydrology_debug) core::log_format(core::LogLevel::Info, "Hydrology debug: {} cells, {} watersheds, {:.3f} ms",
                 snapshot.metrics().cells, snapshot.metrics().watersheds, hydrology.update_metrics().update_ms);
         }
@@ -1513,8 +1527,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     const auto edit = terrain::apply_terrain_brush(terrain_heightfield, *terrain_brush);
                     if (edit.success) {
                         const auto& snapshot = hydrology.rebuild_after_terrain_edit(terrain_heightfield, edit.changed_pages);
-                        refresh_terrain_visual(camera.world_height, 0U);
                         water_geography = terrain::WaterGeographySnapshot::build(terrain_heightfield, snapshot);
+                        refresh_terrain_visual(camera.world_height, 0U);
                         for (const auto page : edit.changed_pages) water_cache.upsert(terrain_heightfield, page, snapshot);
                         water_upload_required = true;
                         if (hydrology_debug) core::log_format(core::LogLevel::Info, "Hydrology edit: {} changed pages, {} affected cells, {} recomputed, {:.3f} ms",
@@ -1661,8 +1675,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     }
                     if (hydrology_debug) {
                         hydrology.rebuild(terrain_heightfield);
-                        refresh_terrain_visual(camera.world_height, 0U);
                         water_geography = terrain::WaterGeographySnapshot::build(terrain_heightfield, hydrology.snapshot());
+                        refresh_terrain_visual(camera.world_height, 0U);
                         water_cache.rebuild_resident(terrain_heightfield, hydrology.snapshot());
                         water_stream_pending.clear();
                         water_upload_required = true;

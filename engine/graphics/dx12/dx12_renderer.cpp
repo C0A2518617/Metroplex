@@ -172,6 +172,7 @@ void Dx12Renderer::initialize(HWND window, std::uint32_t width, std::uint32_t he
     create_render_targets();
     create_depth_buffer();
     create_graphics_pipeline();
+    create_terrain_pipeline();
     create_building_pipeline();
     create_ui_pipeline();
     create_building_mesh();
@@ -323,11 +324,12 @@ void Dx12Renderer::create_graphics_pipeline() {
     camera_parameter.Constants.ShaderRegister = 0;
     camera_parameter.Constants.RegisterSpace = 0;
     camera_parameter.Constants.Num32BitValues = 20;
-    camera_parameter.ShaderVisibility = D3D12_SHADER_VISIBILITY_VERTEX;
+    camera_parameter.ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
     D3D12_DESCRIPTOR_RANGE texture_range{}; texture_range.RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_SRV; texture_range.NumDescriptors = 1; texture_range.BaseShaderRegister = 0; texture_range.OffsetInDescriptorsFromTableStart = D3D12_DESCRIPTOR_RANGE_OFFSET_APPEND;
-    D3D12_ROOT_PARAMETER parameters[3]{}; parameters[0] = camera_parameter;
+    D3D12_ROOT_PARAMETER parameters[4]{}; parameters[0] = camera_parameter;
     parameters[1].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE; parameters[1].DescriptorTable.NumDescriptorRanges = 1; parameters[1].DescriptorTable.pDescriptorRanges = &texture_range; parameters[1].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
     parameters[2].ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS; parameters[2].Constants.ShaderRegister = 1; parameters[2].Constants.Num32BitValues = 1; parameters[2].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
+    parameters[3].ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS; parameters[3].Constants.ShaderRegister = 2; parameters[3].Constants.Num32BitValues = 4; parameters[3].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
     D3D12_STATIC_SAMPLER_DESC sampler{}; sampler.Filter = D3D12_FILTER_MIN_MAG_MIP_LINEAR; sampler.AddressU = D3D12_TEXTURE_ADDRESS_MODE_WRAP; sampler.AddressV = D3D12_TEXTURE_ADDRESS_MODE_WRAP; sampler.AddressW = D3D12_TEXTURE_ADDRESS_MODE_WRAP; sampler.ComparisonFunc = D3D12_COMPARISON_FUNC_ALWAYS; sampler.MaxAnisotropy = 1; sampler.MinLOD = 0.0F; sampler.MaxLOD = D3D12_FLOAT32_MAX; sampler.ShaderRegister = 0; sampler.ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
     D3D12_ROOT_SIGNATURE_DESC root_description{};
     root_description.NumParameters = static_cast<UINT>(std::size(parameters));
@@ -372,6 +374,39 @@ void Dx12Renderer::create_graphics_pipeline() {
     pipeline_description.SampleDesc.Count = 1;
     throw_if_failed(device_->CreateGraphicsPipelineState(&pipeline_description, IID_PPV_ARGS(&pipeline_state_)), "CreateGraphicsPipelineState");
     core::log(core::LogLevel::Info, "DirectX 12 indexed road pipeline initialized");
+}
+
+void Dx12Renderer::create_terrain_pipeline() {
+    const auto shader_directory = executable_directory() / "shaders";
+    const auto vertex_shader = read_binary_file(shader_directory / "terrain_vs.cso");
+    const auto pixel_shader = read_binary_file(shader_directory / "terrain_ps.cso");
+    constexpr D3D12_INPUT_ELEMENT_DESC input_elements[] = {
+        {"POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 0, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0},
+        {"TRAFFIC", 0, DXGI_FORMAT_R8_UINT, 1, 0, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0}
+    };
+    D3D12_GRAPHICS_PIPELINE_STATE_DESC pipeline_description{};
+    pipeline_description.InputLayout = {input_elements, static_cast<UINT>(std::size(input_elements))};
+    pipeline_description.pRootSignature = root_signature_.Get();
+    pipeline_description.VS = {vertex_shader.data(), vertex_shader.size()};
+    pipeline_description.PS = {pixel_shader.data(), pixel_shader.size()};
+    pipeline_description.RasterizerState.FillMode = D3D12_FILL_MODE_SOLID;
+    pipeline_description.RasterizerState.CullMode = D3D12_CULL_MODE_NONE;
+    pipeline_description.RasterizerState.FrontCounterClockwise = FALSE;
+    pipeline_description.RasterizerState.DepthClipEnable = TRUE;
+    pipeline_description.BlendState.RenderTarget[0].RenderTargetWriteMask = D3D12_COLOR_WRITE_ENABLE_ALL;
+    pipeline_description.DepthStencilState.DepthEnable = TRUE;
+    pipeline_description.DepthStencilState.StencilEnable = FALSE;
+    pipeline_description.DepthStencilState.DepthWriteMask = D3D12_DEPTH_WRITE_MASK_ALL;
+    pipeline_description.DepthStencilState.DepthFunc = D3D12_COMPARISON_FUNC_LESS_EQUAL;
+    pipeline_description.SampleMask = UINT_MAX;
+    pipeline_description.PrimitiveTopologyType = D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE;
+    pipeline_description.NumRenderTargets = 1;
+    pipeline_description.RTVFormats[0] = DXGI_FORMAT_R8G8B8A8_UNORM;
+    pipeline_description.DSVFormat = DXGI_FORMAT_D32_FLOAT;
+    pipeline_description.SampleDesc.Count = 1;
+    throw_if_failed(device_->CreateGraphicsPipelineState(&pipeline_description, IID_PPV_ARGS(&terrain_pipeline_state_)),
+        "CreateGraphicsPipelineState(terrain)");
+    core::log(core::LogLevel::Info, "DirectX 12 terrain material pipeline initialized");
 }
 
 void Dx12Renderer::create_building_pipeline() {
@@ -1156,8 +1191,15 @@ void Dx12Renderer::render_frame() {
     command_list_->RSSetScissorRects(1, &scissor);
     command_list_->SetGraphicsRootSignature(root_signature_.Get());
     const float aspect = static_cast<float>(extent_.width) / static_cast<float>(extent_.height);
-    const auto camera_constants = camera_root_constants(camera_, static_cast<double>(aspect));
+    auto camera_constants = camera_root_constants(camera_, static_cast<double>(aspect));
+    camera_constants[19] = terrain_water_level_;
     command_list_->SetGraphicsRoot32BitConstants(0, 20, camera_constants.data(), 0);
+    const std::uint32_t terrain_params[] = {
+        static_cast<std::uint32_t>(terrain_debug_mode_),
+        static_cast<std::uint32_t>(terrain_fixture_),
+        static_cast<std::uint32_t>(terrain_seed_),
+        static_cast<std::uint32_t>(terrain_seed_ >> 32U)};
+    command_list_->SetGraphicsRoot32BitConstants(3, 4, terrain_params, 0);
     const auto zoom_band = metro_zoom_band(camera_.world_height, static_cast<double>(aspect));
     const bool draw_overview = metro_draw_overview(zoom_band);
     const bool draw_detailed_terrain = metro_draw_detailed_terrain(zoom_band);
@@ -1214,6 +1256,7 @@ void Dx12Renderer::render_frame() {
     };
     if (draw_overview && metro_overview_.terrain_vertices && metro_overview_.terrain_indices &&
         metro_overview_.terrain_visual && metro_overview_.terrain_index_count > 0U) {
+        command_list_->SetPipelineState(terrain_pipeline_state_.Get());
         const D3D12_VERTEX_BUFFER_VIEW vertex_views[] = {
             metro_overview_.terrain_vertices->vertex_buffer_view(sizeof(TerrainRenderVertex)),
             metro_overview_.terrain_visual->vertex_buffer_view(sizeof(std::uint8_t))};
@@ -1225,7 +1268,9 @@ void Dx12Renderer::render_frame() {
         ++frame_metrics_.visible_terrain_pages;
         frame_metrics_.triangles += metro_overview_.terrain_index_count / 3U;
     }
-    if (draw_detailed_terrain) for (const auto& [id, page] : terrain_pages_) {
+    if (draw_detailed_terrain) {
+        command_list_->SetPipelineState(terrain_pipeline_state_.Get());
+        for (const auto& [id, page] : terrain_pages_) {
         (void)id;
         if (!ground_bounds_visible(page.bounds)) continue;
         const D3D12_VERTEX_BUFFER_VIEW vertex_views[] = {
@@ -1235,7 +1280,9 @@ void Dx12Renderer::render_frame() {
         command_list_->DrawIndexedInstanced(page.index_count, 1, 0, 0, 0);
         ++frame_metrics_.draw_calls; ++frame_metrics_.visible_terrain_pages;
         frame_metrics_.triangles += page.index_count / 3U;
+        }
     }
+    command_list_->SetPipelineState(pipeline_state_.Get());
     if (draw_detailed_terrain && !water_pages_.empty()) {
         for (const auto& [id, page] : water_pages_) {
             (void)id;
@@ -1453,6 +1500,7 @@ void Dx12Renderer::shutdown() noexcept {
     depth_buffer_.Reset();
     dsv_heap_.Reset();
     pipeline_state_.Reset();
+    terrain_pipeline_state_.Reset();
     root_signature_.Reset();
     command_list_.Reset();
     for (auto& allocator : command_allocators_) allocator.Reset();

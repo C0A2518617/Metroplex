@@ -2,7 +2,7 @@
 
 The terrain heightfield is authoritative CPU state. It is stored as signed page coordinates with duplicated edge samples generated from one global integer sample coordinate. This makes the logical representation deterministic and keeps it independent from the render mesh.
 
-`TerrainConfig` supports `Flat`, `Rolling`, `Ridge` (mountainous), `Coastal`, and `RiverValley` fixtures, plus seed, amplitude, frequency, spacing, and water level. The application accepts `--terrain=coastal`, `--terrain=river-valley`, `--terrain=mountainous`, and `--seed=<uint64>`.
+`TerrainConfig` supports `Flat`, `Rolling`, `Ridge` (mountainous), `Coastal`, and `RiverValley` fixtures, plus seed, amplitude, frequency, spacing, and water level. The application accepts `--terrain=coastal`, `--terrain=river-valley`, `--terrain=mountainous`, `--seed=<uint64>`, and `--terrain-debug=slope|rock|water|lod|material`.
 
 Hydrology is derived from resident pages. `WaterGeographySnapshot` classifies low cells and stream cells into ocean, lake, or river, assigns stable connected-component body IDs, and reports area. It is rebuilt after load, residency changes, and terrain edits; it is not a second authoritative save source. Queries distinguish water, dry, nonresident, and invalid coordinates.
 

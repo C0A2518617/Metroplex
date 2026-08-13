@@ -1,5 +1,9 @@
 #include "engine/graphics/terrain_render.h"
 
+#include "engine/terrain/hydrology.h"
+#include "engine/terrain/terrain_material.h"
+#include "engine/terrain/water_geography.h"
+
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -20,8 +24,75 @@ std::int32_t align_down(std::int32_t value, std::uint32_t tile) noexcept {
     return quotient * size;
 }
 
+float sample_page_height(const terrain::TerrainPage& source, int x, int z) noexcept {
+    const auto resolution = static_cast<int>(source.resolution);
+    x = std::clamp(x, 0, resolution - 1);
+    z = std::clamp(z, 0, resolution - 1);
+    return source.heights[static_cast<std::size_t>(z) * source.resolution + static_cast<std::uint32_t>(x)];
+}
+
+bool sample_is_water(const terrain::TerrainPage& source, int x, int z, std::int64_t global_x, std::int64_t global_z,
+    double water_level, const terrain::HydrologySnapshot* hydrology, const terrain::WaterGeographySnapshot* water) noexcept {
+    if (static_cast<double>(sample_page_height(source, x, z)) <= water_level) return true;
+    if (water != nullptr && water->find(global_x, global_z) != nullptr) return true;
+    if (hydrology != nullptr) {
+        if (const auto* cell = hydrology->find(global_x, global_z)) {
+            if (cell->accumulation >= hydrology->config().stream_accumulation) return true;
+        }
+    }
+    return false;
+}
+
+std::uint8_t encode_terrain_sample(const terrain::TerrainPage& source, std::uint32_t sample_x, std::uint32_t sample_z,
+    double water_level, terrain::TerrainFixture fixture, const terrain::HydrologySnapshot* hydrology,
+    const terrain::WaterGeographySnapshot* water) {
+    const auto resolution = source.resolution;
+    const auto height = sample_page_height(source, static_cast<int>(sample_x), static_cast<int>(sample_z));
+    const auto n = sample_page_height(source, static_cast<int>(sample_x), static_cast<int>(sample_z) - 1);
+    const auto s = sample_page_height(source, static_cast<int>(sample_x), static_cast<int>(sample_z) + 1);
+    const auto w = sample_page_height(source, static_cast<int>(sample_x) - 1, static_cast<int>(sample_z));
+    const auto e = sample_page_height(source, static_cast<int>(sample_x) + 1, static_cast<int>(sample_z));
+    const float curvature = std::clamp((height - (n + s + w + e) * 0.25F) / 1.5F + 0.5F, 0.0F, 1.0F);
+    const auto stride = static_cast<std::int64_t>(resolution - 1U);
+    const auto origin_x = static_cast<std::int64_t>(source.coord.x) * stride;
+    const auto origin_z = static_cast<std::int64_t>(source.coord.z) * stride;
+    constexpr int search_radius = 8;
+    int water_distance = search_radius + 1;
+    terrain::WaterBodyType water_type = terrain::WaterBodyType::Lake;
+    for (int radius = 0; radius <= search_radius; ++radius) {
+        for (int dz = -radius; dz <= radius; ++dz) {
+            for (int dx = -radius; dx <= radius; ++dx) {
+                if (std::max(std::abs(dx), std::abs(dz)) != radius) continue;
+                const int sx = static_cast<int>(sample_x) + dx;
+                const int sz = static_cast<int>(sample_z) + dz;
+                const auto gx = origin_x + sx;
+                const auto gz = origin_z + sz;
+                if (!sample_is_water(source, sx, sz, gx, gz, water_level, hydrology, water)) continue;
+                water_distance = radius;
+                if (water != nullptr) {
+                    if (const auto* cell = water->find(gx, gz)) water_type = cell->type;
+                } else if (fixture == terrain::TerrainFixture::Coastal && gx < 0) {
+                    water_type = terrain::WaterBodyType::Ocean;
+                } else if (hydrology != nullptr) {
+                    if (const auto* cell = hydrology->find(gx, gz);
+                        cell != nullptr && cell->accumulation >= hydrology->config().stream_accumulation) {
+                        water_type = terrain::WaterBodyType::River;
+                    }
+                }
+                dz = radius;
+                break;
+            }
+        }
+        if (water_distance <= search_radius) break;
+    }
+    const bool near_water = water_distance <= search_radius;
+    const float proximity = near_water ? static_cast<float>(water_distance) / static_cast<float>(search_radius) : 1.0F;
+    return terrain::pack_terrain_visual(near_water, water_type, proximity, curvature);
+}
+
 void append_terrain_source_mesh(TerrainRenderPage& dest, const terrain::TerrainPage& source, double extent,
-    double spacing, std::uint32_t render_step, const terrain::HydrologySnapshot* hydrology) {
+    double spacing, std::uint32_t render_step, double water_level, terrain::TerrainFixture fixture,
+    const terrain::HydrologySnapshot* hydrology, const terrain::WaterGeographySnapshot* water) {
     const auto resolution = source.resolution;
     const std::uint32_t render_resolution = (resolution - 1U) / std::max(1U, render_step) + 1U;
     const auto vertex_offset = static_cast<std::uint32_t>(dest.mesh.vertices.size());
@@ -37,17 +108,7 @@ void append_terrain_source_mesh(TerrainRenderPage& dest, const terrain::TerrainP
             const float world_x = static_cast<float>(static_cast<double>(source.coord.x) * extent + sample_x * spacing);
             const float world_z = static_cast<float>(static_cast<double>(source.coord.z) * extent + sample_z * spacing);
             dest.mesh.vertices.push_back({{world_x, height, world_z}});
-            auto shade = static_cast<std::uint8_t>(10U + std::clamp(static_cast<int>(std::lround(height * 0.35f)) + 3, 0, 6));
-            if (hydrology != nullptr) {
-                const auto global_x = static_cast<std::int64_t>(source.coord.x) * static_cast<std::int64_t>(resolution - 1U) + sample_x;
-                const auto global_z = static_cast<std::int64_t>(source.coord.z) * static_cast<std::int64_t>(resolution - 1U) + sample_z;
-                if (const auto* cell = hydrology->find(global_x, global_z)) {
-                    if (cell->sink != terrain::HydrologySinkKind::Draining) shade = 31U;
-                    else if (cell->accumulation >= hydrology->config().major_river_accumulation) shade = 30U;
-                    else if (cell->accumulation >= hydrology->config().stream_accumulation) shade = 29U;
-                }
-            }
-            dest.visual_values.push_back(shade);
+            dest.visual_values.push_back(encode_terrain_sample(source, sample_x, sample_z, water_level, fixture, hydrology, water));
         }
     }
     for (std::uint32_t z = 0; z + 1U < render_resolution; ++z) {
@@ -90,7 +151,7 @@ std::uint32_t camera_residency_radius(double world_height, double page_extent, d
 
 const TerrainRenderMetrics& TerrainRenderPageCache::synchronize(const terrain::TerrainHeightfield& heightfield,
     const terrain::HydrologySnapshot* hydrology, std::uint32_t requested_step, std::uint32_t tile_size,
-    std::uint32_t max_rebuilds) {
+    std::uint32_t max_rebuilds, const terrain::WaterGeographySnapshot* water) {
     const auto start = std::chrono::steady_clock::now();
     metrics_ = {};
     const auto resolution = heightfield.config().resolution;
@@ -99,6 +160,8 @@ const TerrainRenderMetrics& TerrainRenderPageCache::synchronize(const terrain::T
     tile_size = std::max(1U, tile_size);
     const auto spacing = heightfield.config().sample_spacing;
     const auto extent = heightfield.page_extent();
+    const auto water_level = heightfield.config().water_level;
+    const auto fixture = heightfield.config().fixture;
     std::unordered_set<terrain::TerrainPageCoord, terrain::TerrainPageCoordHash> tiles;
     tiles.reserve(heightfield.resident_pages().size());
     for (const auto* source : heightfield.resident_pages()) {
@@ -109,6 +172,8 @@ const TerrainRenderMetrics& TerrainRenderPageCache::synchronize(const terrain::T
         std::uint64_t content = 0x54494C4552454E44ULL;
         content = mix_u64(content, render_step);
         content = mix_u64(content, tile_size);
+        content = mix_u64(content, hydrology == nullptr ? 0U : hydrology->state_hash());
+        content = mix_u64(content, water == nullptr ? 0U : water->state_hash());
         RoadRenderBounds bounds{
             static_cast<double>(tile.x) * extent, static_cast<double>(tile.z) * extent,
             static_cast<double>(tile.x + static_cast<std::int32_t>(tile_size)) * extent,
@@ -138,7 +203,7 @@ const TerrainRenderMetrics& TerrainRenderPageCache::synchronize(const terrain::T
                 const terrain::TerrainPageCoord coord{tile.x + static_cast<std::int32_t>(dx), tile.z + static_cast<std::int32_t>(dz)};
                 const auto* source = heightfield.find_page(coord);
                 if (source == nullptr) continue;
-                append_terrain_source_mesh(page, *source, extent, spacing, render_step, hydrology);
+                append_terrain_source_mesh(page, *source, extent, spacing, render_step, water_level, fixture, hydrology, water);
             }
         }
         pages_[tile] = std::move(page);
@@ -235,10 +300,10 @@ RoadRenderMesh make_water_page_mesh(const terrain::TerrainHeightfield& heightfie
             continue;
         }
         const auto base = static_cast<std::uint32_t>(mesh.vertices.size());
-        mesh.vertices.push_back({{x, y, z}, {0.10F, 0.48F, 0.92F, 0.92F}});
-        mesh.vertices.push_back({{x + static_cast<float>(spacing), y, z}, {0.10F, 0.48F, 0.92F, 0.92F}});
-        mesh.vertices.push_back({{x + static_cast<float>(spacing), y, z + static_cast<float>(spacing)}, {0.10F, 0.48F, 0.92F, 0.92F}});
-        mesh.vertices.push_back({{x, y, z + static_cast<float>(spacing)}, {0.10F, 0.48F, 0.92F, 0.92F}});
+        mesh.vertices.push_back({{x, y, z}, {0.07F, 0.22F, 0.40F, 0.94F}});
+        mesh.vertices.push_back({{x + static_cast<float>(spacing), y, z}, {0.07F, 0.22F, 0.40F, 0.94F}});
+        mesh.vertices.push_back({{x + static_cast<float>(spacing), y, z + static_cast<float>(spacing)}, {0.07F, 0.22F, 0.40F, 0.94F}});
+        mesh.vertices.push_back({{x, y, z + static_cast<float>(spacing)}, {0.07F, 0.22F, 0.40F, 0.94F}});
         mesh.indices.insert(mesh.indices.end(), {base, base + 1U, base + 2U, base, base + 2U, base + 3U});
         last_x = sample.x;
         last_z = sample.z;

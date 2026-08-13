@@ -14,17 +14,19 @@ function(metroplex_add_shader_targets)
     set(SHADER_OUTPUT_DIR "${CMAKE_BINARY_DIR}/generated/shaders")
     file(MAKE_DIRECTORY "${SHADER_OUTPUT_DIR}")
     if(METROPLEX_DXC_EXECUTABLE)
-        add_custom_command(OUTPUT "${SHADER_OUTPUT_DIR}/basic_vs.cso" "${SHADER_OUTPUT_DIR}/basic_ps.cso" "${SHADER_OUTPUT_DIR}/building_vs.cso" "${SHADER_OUTPUT_DIR}/building_ps.cso" "${SHADER_OUTPUT_DIR}/ui_vs.cso" "${SHADER_OUTPUT_DIR}/ui_ps.cso"
+        add_custom_command(OUTPUT "${SHADER_OUTPUT_DIR}/basic_vs.cso" "${SHADER_OUTPUT_DIR}/basic_ps.cso" "${SHADER_OUTPUT_DIR}/building_vs.cso" "${SHADER_OUTPUT_DIR}/building_ps.cso" "${SHADER_OUTPUT_DIR}/ui_vs.cso" "${SHADER_OUTPUT_DIR}/ui_ps.cso" "${SHADER_OUTPUT_DIR}/terrain_vs.cso" "${SHADER_OUTPUT_DIR}/terrain_ps.cso"
             COMMAND "${METROPLEX_DXC_EXECUTABLE}" -T vs_6_0 -E main "${CMAKE_CURRENT_SOURCE_DIR}/shaders/basic.hlsl" -Fo "${SHADER_OUTPUT_DIR}/basic_vs.cso"
             COMMAND "${METROPLEX_DXC_EXECUTABLE}" -T ps_6_0 -E mainPS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/basic.hlsl" -Fo "${SHADER_OUTPUT_DIR}/basic_ps.cso"
             COMMAND "${METROPLEX_DXC_EXECUTABLE}" -T vs_6_0 -E main "${CMAKE_CURRENT_SOURCE_DIR}/shaders/building.hlsl" -Fo "${SHADER_OUTPUT_DIR}/building_vs.cso"
             COMMAND "${METROPLEX_DXC_EXECUTABLE}" -T ps_6_0 -E mainPS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/building.hlsl" -Fo "${SHADER_OUTPUT_DIR}/building_ps.cso"
             COMMAND "${METROPLEX_DXC_EXECUTABLE}" -T vs_6_0 -E main "${CMAKE_CURRENT_SOURCE_DIR}/shaders/ui.hlsl" -Fo "${SHADER_OUTPUT_DIR}/ui_vs.cso"
             COMMAND "${METROPLEX_DXC_EXECUTABLE}" -T ps_6_0 -E mainPS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/ui.hlsl" -Fo "${SHADER_OUTPUT_DIR}/ui_ps.cso"
-            DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/basic.hlsl" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/building.hlsl" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/ui.hlsl"
+            COMMAND "${METROPLEX_DXC_EXECUTABLE}" -T vs_6_0 -E main "${CMAKE_CURRENT_SOURCE_DIR}/shaders/terrain.hlsl" -Fo "${SHADER_OUTPUT_DIR}/terrain_vs.cso"
+            COMMAND "${METROPLEX_DXC_EXECUTABLE}" -T ps_6_0 -E mainPS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/terrain.hlsl" -Fo "${SHADER_OUTPUT_DIR}/terrain_ps.cso"
+            DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/basic.hlsl" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/building.hlsl" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/ui.hlsl" "${CMAKE_CURRENT_SOURCE_DIR}/shaders/terrain.hlsl"
             VERBATIM
         )
-        add_custom_target(metroplex_shaders ALL DEPENDS "${SHADER_OUTPUT_DIR}/basic_vs.cso" "${SHADER_OUTPUT_DIR}/basic_ps.cso")
+        add_custom_target(metroplex_shaders ALL DEPENDS "${SHADER_OUTPUT_DIR}/basic_vs.cso" "${SHADER_OUTPUT_DIR}/basic_ps.cso" "${SHADER_OUTPUT_DIR}/terrain_vs.cso" "${SHADER_OUTPUT_DIR}/terrain_ps.cso")
         # Keep runtime shader copies synchronized even when only an HLSL file
         # changes.  A POST_BUILD hook does not run when the executable itself
         # is up to date, which left stale shaders in bin/ after a shader-only
@@ -37,6 +39,8 @@ function(metroplex_add_shader_targets)
             COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${SHADER_OUTPUT_DIR}/building_ps.cso" "$<TARGET_FILE_DIR:metroplex>/shaders/building_ps.cso"
             COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${SHADER_OUTPUT_DIR}/ui_vs.cso" "$<TARGET_FILE_DIR:metroplex>/shaders/ui_vs.cso"
             COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${SHADER_OUTPUT_DIR}/ui_ps.cso" "$<TARGET_FILE_DIR:metroplex>/shaders/ui_ps.cso"
+            COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${SHADER_OUTPUT_DIR}/terrain_vs.cso" "$<TARGET_FILE_DIR:metroplex>/shaders/terrain_vs.cso"
+            COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${SHADER_OUTPUT_DIR}/terrain_ps.cso" "$<TARGET_FILE_DIR:metroplex>/shaders/terrain_ps.cso"
             DEPENDS metroplex_shaders
             VERBATIM
         )

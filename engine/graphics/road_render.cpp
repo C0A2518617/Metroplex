@@ -595,6 +595,7 @@ std::array<float, 20> camera_root_constants(const RoadCamera& camera, double asp
     for (std::size_t index = 0; index < 16; ++index) constants[index] = rows[index];
     constants[16] = static_cast<float>(std::isfinite(camera.center_x) ? camera.center_x : 0.0);
     constants[17] = static_cast<float>(std::isfinite(camera.center_y) ? camera.center_y : 0.0);
+    constants[18] = static_cast<float>(std::isfinite(camera.world_height) ? camera.world_height : 16.0);
     return constants;
 }
 

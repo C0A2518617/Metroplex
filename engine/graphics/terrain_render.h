@@ -3,6 +3,7 @@
 #include "engine/graphics/road_render.h"
 #include "engine/terrain/terrain_heightfield.h"
 #include "engine/terrain/hydrology.h"
+#include "engine/terrain/water_geography.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -47,7 +48,8 @@ class TerrainRenderPageCache {
 public:
     const TerrainRenderMetrics& synchronize(const terrain::TerrainHeightfield& heightfield,
         const terrain::HydrologySnapshot* hydrology = nullptr, std::uint32_t render_step = 0U,
-        std::uint32_t tile_size = 1U, std::uint32_t max_rebuilds = 0U);
+        std::uint32_t tile_size = 1U, std::uint32_t max_rebuilds = 0U,
+        const terrain::WaterGeographySnapshot* water = nullptr);
     [[nodiscard]] std::span<const TerrainRenderPage* const> pages() const noexcept { return page_views_; }
     [[nodiscard]] const TerrainRenderMetrics& metrics() const noexcept { return metrics_; }
 

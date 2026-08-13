@@ -6,6 +6,7 @@
 #include "engine/graphics/residential_buildings.h"
 #include "engine/graphics/static_instances.h"
 #include "engine/graphics/terrain_render.h"
+#include "engine/terrain/terrain_material.h"
 #include "engine/ui/player_ui_render.h"
 
 #include <Windows.h>
@@ -67,6 +68,13 @@ public:
     void set_player_ui_mesh(const ui::PlayerUiMesh& mesh);
     void update_metro_overview(const MetroOverviewMesh& overview);
     void set_camera(const RoadCamera& camera) noexcept { camera_ = camera; }
+    void set_terrain_material(terrain::TerrainFixture fixture, std::uint64_t seed, float water_level,
+        terrain::TerrainMaterialDebugMode debug = terrain::TerrainMaterialDebugMode::None) noexcept {
+        terrain_fixture_ = fixture;
+        terrain_seed_ = seed;
+        terrain_water_level_ = water_level;
+        terrain_debug_mode_ = debug;
+    }
     void set_vsync(bool enabled) noexcept { vsync_ = enabled; }
     void set_draw_distance_scale(double scale) noexcept {
         draw_distance_scale_ = scale < 0.5 ? 0.5 : (scale > 2.0 ? 2.0 : scale);
@@ -115,6 +123,7 @@ private:
     void create_swapchain(HWND window, std::uint32_t width, std::uint32_t height);
     void create_render_targets();
     void create_graphics_pipeline();
+    void create_terrain_pipeline();
     void create_building_pipeline();
     void create_ui_pipeline();
     void create_building_mesh();
@@ -143,6 +152,7 @@ private:
     Microsoft::WRL::ComPtr<ID3D12Fence> fence_;
     Microsoft::WRL::ComPtr<ID3D12RootSignature> root_signature_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> pipeline_state_;
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> terrain_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> building_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> ui_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> dsv_heap_;
@@ -252,6 +262,10 @@ private:
     double draw_distance_scale_ = 1.0;
     std::uint32_t index_count_ = 0;
     RoadCamera camera_{};
+    terrain::TerrainFixture terrain_fixture_ = terrain::TerrainFixture::Rolling;
+    std::uint64_t terrain_seed_ = 0;
+    float terrain_water_level_ = 0.0F;
+    terrain::TerrainMaterialDebugMode terrain_debug_mode_ = terrain::TerrainMaterialDebugMode::None;
     FrameMetrics frame_metrics_{};
     std::vector<PendingDefaultCopy> pending_default_copies_;
     std::vector<std::unique_ptr<Dx12Buffer>> pending_default_staging_;
