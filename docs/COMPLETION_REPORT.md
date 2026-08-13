@@ -13,6 +13,8 @@
 - Main Menu and Pause Menu are rendered player-facing flows with Continue/New/Load/Settings/Credits/Quit and Resume/Save/Load/Settings/Return/Quit actions.
 - GUI playtest verified a fresh-user Main Menu → New Game → Pause → Settings → Save → Return to Main Menu flow; menu screens are simulation-quiescent and do not age a session.
 - Demo mode disables only critical auto-pause so its timed ending remains reachable even when the starter city enters fiscal distress; Standard retains critical auto-pause.
+- Normal terrain no longer displays hydrology diagnostic stream colors; those colors are now opt-in via `--hydrology-debug`.
+- Shader-only rebuilds now synchronize generated CSO files into each executable's `bin/shaders` directory before packaging.
 - Session and city saves carry ProductEdition/GameMode/BuildVersion/SaveVersion, use validated atomic replacement, retain `.bak`, and recover corrupted primary saves.
 - Settings persist below the platform user-data directory with default fallback (including malformed files); autosave is cadence-controlled and does not affect simulation determinism.
 - Runtime asset lookup is executable-relative; Release packaging copies only runtime assets/shaders and validates manifests and developer-path absence.
@@ -24,6 +26,7 @@
 - Release `metroplex_tests` passed.
 - Demo Release build and CTest passed.
 - Native GUI audit passed for Continue, Load, Settings, manual Save, Demo ending, and Demo → Full continuation; screenshots are retained under `out/gui-*.png`.
+- Golden Scene documentation and the Near/Medium/Far DX12 capture set are present in `docs/VISUAL_GOLDEN_SCENE.md`, `docs/WORLD_SCALE.md`, `docs/VISUAL_STYLE.md`, and `out/visual-golden-*.png`.
 - City `--save-self-test` passed (capture/save/load/restore from a fresh startup); Demo ending serialization, Demo→Full compatibility and corrupted-primary backup recovery are covered by shipping tests.
 - Fresh-process save create/load CTest passed; a copied portable package launched from a different working directory and passed DX12 smoke plus session and city `--validate-save`.
 - Release lifecycle benchmark passed with `stable=true`, `deterministic=true`, and `save_continuation=true`.

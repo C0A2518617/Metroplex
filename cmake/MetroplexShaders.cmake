@@ -25,8 +25,11 @@ function(metroplex_add_shader_targets)
             VERBATIM
         )
         add_custom_target(metroplex_shaders ALL DEPENDS "${SHADER_OUTPUT_DIR}/basic_vs.cso" "${SHADER_OUTPUT_DIR}/basic_ps.cso")
-        add_dependencies(metroplex metroplex_shaders)
-        add_custom_command(TARGET metroplex POST_BUILD
+        # Keep runtime shader copies synchronized even when only an HLSL file
+        # changes.  A POST_BUILD hook does not run when the executable itself
+        # is up to date, which left stale shaders in bin/ after a shader-only
+        # rebuild and made the portable package differ from generated output.
+        add_custom_target(metroplex_runtime_shaders ALL
             COMMAND "${CMAKE_COMMAND}" -E make_directory "$<TARGET_FILE_DIR:metroplex>/shaders"
             COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${SHADER_OUTPUT_DIR}/basic_vs.cso" "$<TARGET_FILE_DIR:metroplex>/shaders/basic_vs.cso"
             COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${SHADER_OUTPUT_DIR}/basic_ps.cso" "$<TARGET_FILE_DIR:metroplex>/shaders/basic_ps.cso"
@@ -34,8 +37,10 @@ function(metroplex_add_shader_targets)
             COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${SHADER_OUTPUT_DIR}/building_ps.cso" "$<TARGET_FILE_DIR:metroplex>/shaders/building_ps.cso"
             COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${SHADER_OUTPUT_DIR}/ui_vs.cso" "$<TARGET_FILE_DIR:metroplex>/shaders/ui_vs.cso"
             COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${SHADER_OUTPUT_DIR}/ui_ps.cso" "$<TARGET_FILE_DIR:metroplex>/shaders/ui_ps.cso"
+            DEPENDS metroplex_shaders
             VERBATIM
         )
+        add_dependencies(metroplex metroplex_runtime_shaders)
         message(STATUS "DXC: ${METROPLEX_DXC_EXECUTABLE}")
     else()
         add_custom_target(metroplex_shaders ALL

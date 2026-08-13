@@ -810,7 +810,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         if (const auto target_sample = terrain_heightfield.sample_height(camera.center_x, camera.center_y)) camera.target_height = target_sample.height;
         {
             const auto& snapshot = hydrology.rebuild(terrain_heightfield);
-            terrain_cache.synchronize(terrain_heightfield, &snapshot);
+            terrain_cache.synchronize(terrain_heightfield, hydrology_debug ? &snapshot : nullptr);
             water_geography = terrain::WaterGeographySnapshot::build(terrain_heightfield, snapshot);
             water_mesh = water_surface_mesh(water_geography, terrain_heightfield.config().sample_spacing);
             core::log_format(core::LogLevel::Info, "Terrain/Water: fixture {}, seed {}, {} water cells, {} bodies, {:.2f} area, {} river segments",
@@ -1412,7 +1412,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     const auto edit = terrain::apply_terrain_brush(terrain_heightfield, *terrain_brush);
                     if (edit.success) {
                         const auto& snapshot = hydrology.rebuild_after_terrain_edit(terrain_heightfield, edit.changed_pages);
-                        terrain_cache.synchronize(terrain_heightfield, &snapshot);
+                        terrain_cache.synchronize(terrain_heightfield, hydrology_debug ? &snapshot : nullptr);
                         water_geography = terrain::WaterGeographySnapshot::build(terrain_heightfield, snapshot);
                         water_mesh = water_surface_mesh(water_geography, terrain_heightfield.config().sample_spacing);
                         water_upload_required = true;
@@ -1478,7 +1478,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 const auto& residency = terrain_heightfield.update_residency(camera.center_x, camera.center_y, 2U);
                 if (residency.pages_created != 0U || residency.pages_destroyed != 0U) {
                     const auto& snapshot = hydrology.rebuild(terrain_heightfield);
-                    terrain_cache.synchronize(terrain_heightfield, &snapshot);
+                    terrain_cache.synchronize(terrain_heightfield, hydrology_debug ? &snapshot : nullptr);
                     water_geography = terrain::WaterGeographySnapshot::build(terrain_heightfield, snapshot);
                     water_mesh = water_surface_mesh(water_geography, terrain_heightfield.config().sample_spacing);
                     water_upload_required = true;

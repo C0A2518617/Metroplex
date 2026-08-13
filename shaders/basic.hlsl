@@ -14,10 +14,12 @@ float4 trafficColor(uint value) {
         return float4(0.10f + 0.18f * t, 0.22f + 0.30f * t, 0.12f + 0.12f * t, 1.0f);
     }
     if (value == 255) return float4(0.15f, 0.85f, 1.0f, 1.0f);
-    if (value == 0) return float4(0.20f, 0.72f, 0.38f, 1.0f);
-    if (value == 1) return float4(0.72f, 0.82f, 0.22f, 1.0f);
-    if (value == 2) return float4(0.98f, 0.66f, 0.12f, 1.0f);
-    if (value == 3) return float4(0.96f, 0.30f, 0.12f, 1.0f);
+    // Normal roads are asphalt; only the congestion bands add restrained
+    // color so the network remains legible without a data overlay.
+    if (value == 0) return float4(0.13f, 0.15f, 0.18f, 1.0f);
+    if (value == 1) return float4(0.28f, 0.34f, 0.24f, 1.0f);
+    if (value == 2) return float4(0.78f, 0.55f, 0.18f, 1.0f);
+    if (value == 3) return float4(0.78f, 0.24f, 0.16f, 1.0f);
     return float4(0.72f, 0.08f, 0.16f, 1.0f);
 }
 
