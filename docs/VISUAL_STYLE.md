@@ -11,8 +11,8 @@ service overlays.
 
 - Land: muted grass green, earth brown and cool gray rock.
 - Water: darker blue with a distinct shoreline edge. Ocean, lake, and river
-  surfaces use separate lit colors; dry land never borrows shore color from a
-  missing water plane.
+  surfaces use separate lit colors, fresnel, and close-up procedural ripple;
+  dry land never borrows shore color from a missing water plane.
 - Roads: charcoal asphalt, lighter curbs and restrained lane markings.
 - Residential: warm gray, beige, muted brick and pale concrete.
 - Commercial: gray, dark glass, beige and brick.

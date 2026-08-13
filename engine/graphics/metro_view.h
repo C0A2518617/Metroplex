@@ -7,6 +7,7 @@
 #include "engine/transport/road_network_source.h"
 
 #include <cstdint>
+#include <span>
 #include <vector>
 
 namespace metroplex::graphics {
@@ -27,6 +28,11 @@ inline constexpr std::uint32_t metro_overview_resolution = 257;
 [[nodiscard]] bool metro_draw_buildings(MetroZoomBand band) noexcept;
 [[nodiscard]] bool metro_draw_local_roads(MetroZoomBand band) noexcept;
 [[nodiscard]] bool metro_draw_overview(MetroZoomBand band) noexcept;
+[[nodiscard]] bool metro_bounds_valid(const RoadRenderBounds& bounds) noexcept;
+[[nodiscard]] RoadRenderBounds metro_expand_bounds(const RoadRenderBounds& bounds, double margin_m) noexcept;
+[[nodiscard]] RoadRenderBounds metro_union_bounds(std::span<const RoadRenderBounds> bounds) noexcept;
+[[nodiscard]] RoadRenderBounds metro_overview_clip_hole(std::span<const RoadRenderBounds> detailed_pages,
+    double margin_m = 16.0) noexcept;
 [[nodiscard]] std::uint8_t metro_overview_width_class(MetroZoomBand band) noexcept;
 [[nodiscard]] double adaptive_zoom_input_scale(double world_height) noexcept;
 [[nodiscard]] double apply_adaptive_zoom(double world_height, double input, double zoom_multiplier) noexcept;
@@ -49,6 +55,7 @@ struct MetroOverviewMesh {
     const terrain::TerrainHeightfield& heightfield,
     const transport::RoadNetworkSource* roads = nullptr,
     const rail::RailNetwork* rails = nullptr,
-    MetroZoomBand band = MetroZoomBand::Metropolitan);
+    MetroZoomBand band = MetroZoomBand::Metropolitan,
+    const terrain::WaterGeographySnapshot* water = nullptr);
 
 } // namespace metroplex::graphics

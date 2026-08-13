@@ -33,6 +33,8 @@ struct TerrainRenderPage {
     TerrainRenderMesh mesh;
     std::vector<std::uint8_t> visual_values;
     std::uint64_t source_version = 0;
+    std::uint64_t geometry_version = 0;
+    std::uint64_t visual_version = 0;
     std::uint32_t visual_step = 1;
     std::uint32_t tile_size = 1;
 };
@@ -40,6 +42,7 @@ struct TerrainRenderPage {
 struct TerrainRenderMetrics {
     std::size_t pages = 0;
     std::size_t pages_created = 0;
+    std::size_t pages_updated = 0;
     std::size_t pages_destroyed = 0;
     std::size_t vertices = 0;
     std::size_t indices = 0;
@@ -86,10 +89,12 @@ struct WaterRenderMetrics {
 class WaterRenderPageCache {
 public:
     const WaterRenderMetrics& upsert(const terrain::TerrainHeightfield& heightfield,
-        terrain::TerrainPageCoord coord, const terrain::HydrologySnapshot& hydrology);
+        terrain::TerrainPageCoord coord, const terrain::HydrologySnapshot& hydrology,
+        const terrain::WaterGeographySnapshot* water = nullptr);
     const WaterRenderMetrics& retain(const terrain::TerrainHeightfield& heightfield);
     const WaterRenderMetrics& rebuild_resident(const terrain::TerrainHeightfield& heightfield,
-        const terrain::HydrologySnapshot& hydrology);
+        const terrain::HydrologySnapshot& hydrology,
+        const terrain::WaterGeographySnapshot* water = nullptr);
     [[nodiscard]] std::span<const WaterRenderPage* const> pages() const noexcept { return page_views_; }
     [[nodiscard]] const WaterRenderMetrics& metrics() const noexcept { return metrics_; }
 

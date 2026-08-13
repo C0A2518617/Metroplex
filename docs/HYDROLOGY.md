@@ -25,7 +25,9 @@ descending-height order. The values are a contributing-area proxy, not cubic
 meters per second. The terminal sink coordinate hashes to the watershed ID.
 River candidates are diagnostic edges whose upstream accumulation reaches the
 stream threshold. The initial thresholds are 8, 32, and 128 cells for stream,
-river, and major-river classes.
+river, and major-river classes. Visual ocean / lake / river classification
+does not invent a second predicate: `classify_water_sample` consumes height,
+fixture, and this accumulation.
 
 `HydrologySystem::rebuild_after_terrain_edit` recomputes the active resident
 hydrology region after a terrain edit. This is deliberately bounded by

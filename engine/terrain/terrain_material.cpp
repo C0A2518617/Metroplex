@@ -150,6 +150,14 @@ float terrain_hash01(float world_x, float world_z, std::uint64_t seed, float sca
     return ab + (cd - ab) * tz;
 }
 
+float terrain_slope_degrees(float normal_x, float normal_y, float normal_z) noexcept {
+    const float nlen = std::sqrt(normal_x * normal_x + normal_y * normal_y + normal_z * normal_z);
+    if (!(nlen > 1.0e-5F)) return 0.0F;
+    const float ny = normal_y / nlen;
+    const float horiz = std::sqrt(std::max(0.0F, 1.0F - ny * ny));
+    return std::atan2(horiz, std::max(0.0F, ny)) * (180.0F / 3.14159265F);
+}
+
 float terrain_material_lod(float camera_world_height) noexcept {
     if (!std::isfinite(camera_world_height) || camera_world_height <= 0.0F) return 0.0F;
     const float medium = smoothstep(18.0F, 48.0F, camera_world_height);
@@ -169,19 +177,19 @@ TerrainMaterialSample evaluate_terrain_material(const TerrainMaterialInput& inpu
     const float nxx = nx * inv;
     const float nyy = ny * inv;
     const float nzz = nz * inv;
-    const float slope = saturate(1.0F - std::abs(nyy));
-    sample.slope_degrees = std::atan2(slope, std::max(0.0F, std::abs(nyy))) * (180.0F / 3.14159265F);
+    sample.slope_degrees = terrain_slope_degrees(nxx, nyy, nzz);
     sample.curvature = saturate(input.curvature);
     sample.water_proximity = saturate(input.water_proximity);
     sample.lod = terrain_material_lod(input.camera_world_height);
     sample.macro_noise = terrain_hash01(input.world_x, input.world_z, input.seed, 160.0F);
     sample.medium_noise = terrain_hash01(input.world_x + 19.0F, input.world_z - 7.0F, input.seed ^ 0xA5A5A5A5ULL, 12.0F);
+    const float far_macro = terrain_hash01(input.world_x - 11.0F, input.world_z + 23.0F, input.seed ^ 0xC3C3C3C3ULL, 320.0F);
     sample.altitude = input.height - input.water_level;
 
     sample.rock = smoothstep(preset.rock_slope_start_deg, preset.rock_slope_full_deg, sample.slope_degrees);
     sample.soil = smoothstep(preset.soil_slope_start_deg, preset.soil_slope_full_deg, sample.slope_degrees) * (1.0F - sample.rock);
     const float highland = smoothstep(6.0F, 18.0F, sample.altitude);
-    sample.rock = saturate(sample.rock + highland * preset.highland_rock * (1.0F - sample.lod * 0.35F));
+    sample.rock = saturate(sample.rock + highland * preset.highland_rock * (0.75F + sample.lod * 0.35F));
     const float shore_width = input.water_type == WaterBodyType::Ocean ? preset.ocean_shore_width :
         input.water_type == WaterBodyType::River ? preset.river_shore_width : preset.lake_shore_width;
     const bool height_shore_allowed = input.fixture == TerrainFixture::Coastal || input.fixture == TerrainFixture::RiverValley;
@@ -207,10 +215,11 @@ TerrainMaterialSample evaluate_terrain_material(const TerrainMaterialInput& inpu
     color[1] = color[1] + (luma - color[1]) * desat;
     color[2] = color[2] + (luma - color[2]) * desat;
     const float detail = 1.0F - sample.lod;
-    const float macro = 0.92F + sample.macro_noise * (preset.macro_strength * 2.0F);
+    const float macro = 0.92F + sample.macro_noise * (preset.macro_strength * 2.0F) * (1.0F - sample.lod * 0.55F);
+    const float regional = 0.94F + far_macro * (preset.macro_strength * 1.6F);
     const float medium = 1.0F + (sample.medium_noise - 0.5F) * preset.medium_strength * 2.0F * detail;
-    scale_rgb(color, macro * medium);
-    const float valley = 0.78F + sample.curvature * 0.22F;
+    scale_rgb(color, macro * regional * medium);
+    const float valley = (0.78F + sample.curvature * 0.22F) * (1.0F - sample.lod * 0.45F) + sample.lod * 0.45F;
     scale_rgb(color, valley);
     color[0] = saturate(color[0]);
     color[1] = saturate(color[1]);
@@ -221,7 +230,7 @@ TerrainMaterialSample evaluate_terrain_material(const TerrainMaterialInput& inpu
     const float sun_len = std::sqrt(sun_x * sun_x + sun_y * sun_y + sun_z * sun_z);
     const float ndotl = saturate((nxx * sun_x + nyy * sun_y + nzz * sun_z) / sun_len);
     const float hemi = saturate(nyy * 0.5F + 0.5F);
-    const float lighting = 0.42F + hemi * 0.22F + ndotl * 0.52F;
+    const float lighting = 0.30F + hemi * 0.20F + ndotl * 0.68F;
     sample.lit[0] = saturate(color[0] * lighting);
     sample.lit[1] = saturate(color[1] * lighting);
     sample.lit[2] = saturate(color[2] * lighting);

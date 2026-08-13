@@ -60,6 +60,27 @@ struct WaterSample {
     [[nodiscard]] explicit operator bool() const noexcept { return status == WaterSampleStatus::Water; }
 };
 
+struct WaterClassification {
+    bool water = false;
+    WaterBodyType type = WaterBodyType::Lake;
+    float surface_level = 0.0F;
+};
+
+struct WaterShorelineSample {
+    bool near_water = false;
+    WaterBodyType type = WaterBodyType::Lake;
+    float proximity01 = 1.0F;
+    float surface_level = 0.0F;
+};
+
+[[nodiscard]] WaterClassification classify_water_sample(
+    TerrainFixture fixture,
+    double water_level,
+    float height,
+    std::uint64_t accumulation,
+    std::uint64_t stream_accumulation,
+    std::int64_t global_x) noexcept;
+
 class WaterGeographySnapshot {
 public:
     [[nodiscard]] bool validate() const noexcept;
@@ -67,8 +88,10 @@ public:
     [[nodiscard]] std::span<const WaterBody> bodies() const noexcept { return bodies_; }
     [[nodiscard]] const WaterGeographyMetrics& metrics() const noexcept { return metrics_; }
     [[nodiscard]] std::uint64_t state_hash() const noexcept { return state_hash_; }
+    [[nodiscard]] bool covers(std::int64_t global_x, std::int64_t global_z) const noexcept;
     [[nodiscard]] const WaterCell* find(std::int64_t global_x, std::int64_t global_z) const noexcept;
     [[nodiscard]] WaterSample sample(double world_x, double world_z, double spacing) const noexcept;
+    [[nodiscard]] WaterShorelineSample shoreline(std::int64_t global_x, std::int64_t global_z, int radius = 8) const noexcept;
 
     [[nodiscard]] static WaterGeographySnapshot build(
         const TerrainHeightfield& terrain, const HydrologySnapshot& hydrology);

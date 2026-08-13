@@ -23,6 +23,30 @@ bool same_body_type(const WaterCell& left, const WaterCell& right) noexcept { re
 
 } // namespace
 
+WaterClassification classify_water_sample(
+    TerrainFixture fixture,
+    double water_level,
+    float height,
+    std::uint64_t accumulation,
+    std::uint64_t stream_accumulation,
+    std::int64_t global_x) noexcept {
+    WaterClassification result{};
+    if (!std::isfinite(height) || !std::isfinite(water_level)) return result;
+    const bool surface_water = terrain_has_standing_water(fixture) &&
+        static_cast<double>(height) <= water_level;
+    const bool river_water = fixture != TerrainFixture::Flat &&
+        accumulation >= stream_accumulation &&
+        (fixture == TerrainFixture::RiverValley || !surface_water);
+    if (!surface_water && !river_water) return result;
+    result.water = true;
+    result.surface_level = river_water ?
+        std::max(static_cast<float>(water_level), height + 0.04F) :
+        static_cast<float>(water_level + 0.02);
+    result.type = river_water ? WaterBodyType::River :
+        (fixture == TerrainFixture::Coastal && global_x < 0 ? WaterBodyType::Ocean : WaterBodyType::Lake);
+    return result;
+}
+
 std::size_t WaterCellKeyHash::operator()(WaterCellKey key) const noexcept {
     return static_cast<std::size_t>(coord_hash(key.x, key.z));
 }
@@ -31,21 +55,17 @@ WaterGeographySnapshot WaterGeographySnapshot::build(
     const TerrainHeightfield& terrain, const HydrologySnapshot& hydrology) {
     WaterGeographySnapshot result{};
     const auto spacing = terrain.config().sample_spacing;
+    const auto& config = terrain.config();
     for (const auto& cell : hydrology.cells()) {
         if (!cell.valid) continue;
-        const bool surface_water = terrain_has_standing_water(terrain.config().fixture) &&
-            static_cast<double>(cell.height) <= terrain.config().water_level;
-        const bool river_water = terrain.config().fixture != TerrainFixture::Flat &&
-            cell.accumulation >= hydrology.config().stream_accumulation &&
-            (terrain.config().fixture == TerrainFixture::RiverValley || !surface_water);
-        if (!surface_water && !river_water) continue;
+        const auto classified = classify_water_sample(config.fixture, config.water_level, cell.height,
+            cell.accumulation, hydrology.config().stream_accumulation, cell.global_x);
+        if (!classified.water) continue;
         WaterCell water{};
         water.global_x = cell.global_x;
         water.global_z = cell.global_z;
-        water.surface_level = river_water ? std::max(static_cast<float>(terrain.config().water_level), cell.height + 0.04F) :
-            static_cast<float>(terrain.config().water_level + 0.02);
-        water.type = river_water ? WaterBodyType::River :
-            (terrain.config().fixture == TerrainFixture::Coastal && cell.global_x < 0 ? WaterBodyType::Ocean : WaterBodyType::Lake);
+        water.surface_level = classified.surface_level;
+        water.type = classified.type;
         result.lookup_.emplace(WaterCellKey{water.global_x, water.global_z}, result.cells_.size());
         result.cells_.push_back(water);
     }
@@ -119,9 +139,41 @@ WaterGeographySnapshot WaterGeographySnapshot::build(
     return result;
 }
 
+bool WaterGeographySnapshot::covers(std::int64_t global_x, std::int64_t global_z) const noexcept {
+    return global_x >= minimum_x_ && global_x <= maximum_x_ &&
+        global_z >= minimum_z_ && global_z <= maximum_z_;
+}
+
 const WaterCell* WaterGeographySnapshot::find(std::int64_t global_x, std::int64_t global_z) const noexcept {
     const auto found = lookup_.find({global_x, global_z});
     return found == lookup_.end() ? nullptr : &cells_[found->second];
+}
+
+WaterShorelineSample WaterGeographySnapshot::shoreline(std::int64_t global_x, std::int64_t global_z, int radius) const noexcept {
+    WaterShorelineSample result{};
+    if (radius < 0) radius = 0;
+    if (const auto* cell = find(global_x, global_z)) {
+        result.near_water = true;
+        result.type = cell->type;
+        result.proximity01 = 0.0F;
+        result.surface_level = cell->surface_level;
+        return result;
+    }
+    for (int ring = 1; ring <= radius; ++ring) {
+        for (int dz = -ring; dz <= ring; ++dz) {
+            for (int dx = -ring; dx <= ring; ++dx) {
+                if (std::max(std::abs(dx), std::abs(dz)) != ring) continue;
+                const auto* cell = find(global_x + dx, global_z + dz);
+                if (cell == nullptr) continue;
+                result.near_water = true;
+                result.type = cell->type;
+                result.proximity01 = radius == 0 ? 0.0F : static_cast<float>(ring) / static_cast<float>(radius);
+                result.surface_level = cell->surface_level;
+                return result;
+            }
+        }
+    }
+    return result;
 }
 
 WaterSample WaterGeographySnapshot::sample(double world_x, double world_z, double spacing) const noexcept {

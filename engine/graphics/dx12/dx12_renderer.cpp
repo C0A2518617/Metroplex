@@ -329,7 +329,7 @@ void Dx12Renderer::create_graphics_pipeline() {
     D3D12_ROOT_PARAMETER parameters[4]{}; parameters[0] = camera_parameter;
     parameters[1].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE; parameters[1].DescriptorTable.NumDescriptorRanges = 1; parameters[1].DescriptorTable.pDescriptorRanges = &texture_range; parameters[1].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
     parameters[2].ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS; parameters[2].Constants.ShaderRegister = 1; parameters[2].Constants.Num32BitValues = 1; parameters[2].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
-    parameters[3].ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS; parameters[3].Constants.ShaderRegister = 2; parameters[3].Constants.Num32BitValues = 4; parameters[3].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
+    parameters[3].ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS; parameters[3].Constants.ShaderRegister = 2; parameters[3].Constants.Num32BitValues = 10; parameters[3].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
     D3D12_STATIC_SAMPLER_DESC sampler{}; sampler.Filter = D3D12_FILTER_MIN_MAG_MIP_LINEAR; sampler.AddressU = D3D12_TEXTURE_ADDRESS_MODE_WRAP; sampler.AddressV = D3D12_TEXTURE_ADDRESS_MODE_WRAP; sampler.AddressW = D3D12_TEXTURE_ADDRESS_MODE_WRAP; sampler.ComparisonFunc = D3D12_COMPARISON_FUNC_ALWAYS; sampler.MaxAnisotropy = 1; sampler.MinLOD = 0.0F; sampler.MaxLOD = D3D12_FLOAT32_MAX; sampler.ShaderRegister = 0; sampler.ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
     D3D12_ROOT_SIGNATURE_DESC root_description{};
     root_description.NumParameters = static_cast<UINT>(std::size(parameters));
@@ -672,6 +672,7 @@ void Dx12Renderer::update_road_pages(std::span<const RoadRenderPage* const> page
     }
     for (const auto& [id, page] : terrain_pages_) {
         (void)id;
+        if (!page.vertices || !page.indices || !page.visual_values) continue;
         frame_metrics_.allocated_buffer_bytes += static_cast<std::size_t>(
             page.vertices->size_bytes() + page.indices->size_bytes() + page.visual_values->size_bytes());
         frame_metrics_.used_buffer_bytes += page.used_bytes;
@@ -707,19 +708,27 @@ void Dx12Renderer::update_terrain_pages(std::span<const TerrainRenderPage* const
             const auto vertex_capacity = align_up(std::max<std::size_t>(4096U, vertex_bytes.size_bytes() + vertex_bytes.size_bytes() / 4U), 4096U);
             const auto index_capacity = align_up(std::max<std::size_t>(4096U, index_bytes.size_bytes() + index_bytes.size_bytes() / 4U), 4096U);
             const auto visual_capacity = align_up(std::max<std::size_t>(4096U, visual_bytes.size_bytes() + visual_bytes.size_bytes() / 4U), 4096U);
-            if (!gpu.vertices || gpu.vertices->cpu_visible() || gpu.vertices->size_bytes() < vertex_bytes.size_bytes()) {
-                replace_default_buffer(gpu.vertices, vertex_capacity);
+            if (!gpu.vertices || gpu.vertices->cpu_visible() || gpu.vertices->size_bytes() < vertex_bytes.size_bytes() ||
+                gpu.geometry_version != page->geometry_version) {
+                if (!gpu.vertices || gpu.vertices->cpu_visible() || gpu.vertices->size_bytes() < vertex_bytes.size_bytes()) {
+                    replace_default_buffer(gpu.vertices, vertex_capacity);
+                }
+                if (!gpu.indices || gpu.indices->cpu_visible() || gpu.indices->size_bytes() < index_bytes.size_bytes()) {
+                    replace_default_buffer(gpu.indices, index_capacity);
+                }
+                queue_default_upload(*gpu.vertices, vertex_bytes);
+                queue_default_upload(*gpu.indices, index_bytes);
+                gpu.index_count = static_cast<std::uint32_t>(page->mesh.indices.size());
+                gpu.geometry_version = page->geometry_version;
             }
-            if (!gpu.indices || gpu.indices->cpu_visible() || gpu.indices->size_bytes() < index_bytes.size_bytes()) {
-                replace_default_buffer(gpu.indices, index_capacity);
+            if (!gpu.visual_values || gpu.visual_values->cpu_visible() || gpu.visual_values->size_bytes() < visual_bytes.size_bytes() ||
+                gpu.visual_version != page->visual_version) {
+                if (!gpu.visual_values || gpu.visual_values->cpu_visible() || gpu.visual_values->size_bytes() < visual_bytes.size_bytes()) {
+                    replace_default_buffer(gpu.visual_values, visual_capacity);
+                }
+                queue_default_upload(*gpu.visual_values, visual_bytes);
+                gpu.visual_version = page->visual_version;
             }
-            if (!gpu.visual_values || gpu.visual_values->cpu_visible() || gpu.visual_values->size_bytes() < visual_bytes.size_bytes()) {
-                replace_default_buffer(gpu.visual_values, visual_capacity);
-            }
-            queue_default_upload(*gpu.vertices, vertex_bytes);
-            queue_default_upload(*gpu.indices, index_bytes);
-            queue_default_upload(*gpu.visual_values, visual_bytes);
-            gpu.index_count = static_cast<std::uint32_t>(page->mesh.indices.size());
             gpu.used_bytes = vertex_bytes.size_bytes() + index_bytes.size_bytes() + visual_bytes.size_bytes();
             gpu.source_version = page->source_version;
             frame_metrics_.last_upload_bytes += gpu.used_bytes;
@@ -742,7 +751,9 @@ void Dx12Renderer::update_terrain_pages(std::span<const TerrainRenderPage* const
         frame_metrics_.used_buffer_bytes += page.used_bytes;
     }
     for (const auto& [id, page] : terrain_pages_) {
-        (void)id; frame_metrics_.allocated_buffer_bytes += static_cast<std::size_t>(
+        (void)id;
+        if (!page.vertices || !page.indices || !page.visual_values) continue;
+        frame_metrics_.allocated_buffer_bytes += static_cast<std::size_t>(
             page.vertices->size_bytes() + page.indices->size_bytes() + page.visual_values->size_bytes());
         frame_metrics_.used_buffer_bytes += page.used_bytes;
     }
@@ -1195,17 +1206,49 @@ void Dx12Renderer::render_frame() {
     auto camera_constants = camera_root_constants(camera_, static_cast<double>(aspect));
     camera_constants[19] = terrain_water_level_;
     command_list_->SetGraphicsRoot32BitConstants(0, 20, camera_constants.data(), 0);
-    const std::uint32_t terrain_params[] = {
-        static_cast<std::uint32_t>(terrain_debug_mode_),
-        static_cast<std::uint32_t>(terrain_fixture_),
-        static_cast<std::uint32_t>(terrain_seed_),
-        static_cast<std::uint32_t>(terrain_seed_ >> 32U)};
-    command_list_->SetGraphicsRoot32BitConstants(3, 4, terrain_params, 0);
     const auto zoom_band = metro_zoom_band(camera_.world_height, static_cast<double>(aspect));
     const bool draw_overview = metro_draw_overview(zoom_band);
     const bool draw_detailed_terrain = metro_draw_detailed_terrain(zoom_band);
     const bool draw_local_roads = metro_draw_local_roads(zoom_band);
     const bool draw_buildings = metro_draw_buildings(zoom_band);
+    RoadRenderBounds overview_hole{1.0, 1.0, -1.0, -1.0};
+    if (draw_overview && draw_detailed_terrain) {
+        std::vector<RoadRenderBounds> detailed_bounds;
+        detailed_bounds.reserve(terrain_pages_.size());
+        for (const auto& [id, page] : terrain_pages_) {
+            (void)id;
+            detailed_bounds.push_back(page.bounds);
+        }
+        overview_hole = metro_overview_clip_hole(detailed_bounds, 16.0);
+    }
+    struct TerrainRootConstants {
+        std::uint32_t debug_mode = 0;
+        std::uint32_t fixture = 0;
+        std::uint32_t seed_lo = 0;
+        std::uint32_t seed_hi = 0;
+        std::uint32_t clip_enabled = 0;
+        std::uint32_t pad = 0;
+        float clip_min_x = 0.0F;
+        float clip_min_z = 0.0F;
+        float clip_max_x = 0.0F;
+        float clip_max_z = 0.0F;
+    };
+    const auto bind_terrain_constants = [&](bool clip_overview) {
+        TerrainRootConstants constants{};
+        constants.debug_mode = static_cast<std::uint32_t>(terrain_debug_mode_);
+        constants.fixture = static_cast<std::uint32_t>(terrain_fixture_);
+        constants.seed_lo = static_cast<std::uint32_t>(terrain_seed_);
+        constants.seed_hi = static_cast<std::uint32_t>(terrain_seed_ >> 32U);
+        if (clip_overview && metro_bounds_valid(overview_hole)) {
+            constants.clip_enabled = 1U;
+            constants.clip_min_x = static_cast<float>(overview_hole.minimum_x);
+            constants.clip_min_z = static_cast<float>(overview_hole.minimum_y);
+            constants.clip_max_x = static_cast<float>(overview_hole.maximum_x);
+            constants.clip_max_z = static_cast<float>(overview_hole.maximum_y);
+        }
+        command_list_->SetGraphicsRoot32BitConstants(3, 10, &constants, 0);
+    };
+    bind_terrain_constants(false);
     if (building_texture_heap_) {
         ID3D12DescriptorHeap* descriptor_heaps[]{building_texture_heap_.Get()}; command_list_->SetDescriptorHeaps(1, descriptor_heaps);
         command_list_->SetGraphicsRootDescriptorTable(1, building_texture_heap_->GetGPUDescriptorHandleForHeapStart()); command_list_->SetGraphicsRoot32BitConstant(2, building_texture_slices_, 0);
@@ -1257,6 +1300,7 @@ void Dx12Renderer::render_frame() {
     };
     if (draw_overview && metro_overview_.terrain_vertices && metro_overview_.terrain_indices &&
         metro_overview_.terrain_visual && metro_overview_.terrain_index_count > 0U) {
+        bind_terrain_constants(draw_detailed_terrain);
         command_list_->SetPipelineState(terrain_pipeline_state_.Get());
         const D3D12_VERTEX_BUFFER_VIEW vertex_views[] = {
             metro_overview_.terrain_vertices->vertex_buffer_view(sizeof(TerrainRenderVertex)),
@@ -1270,9 +1314,11 @@ void Dx12Renderer::render_frame() {
         frame_metrics_.triangles += metro_overview_.terrain_index_count / 3U;
     }
     if (draw_detailed_terrain) {
+        bind_terrain_constants(false);
         command_list_->SetPipelineState(terrain_pipeline_state_.Get());
         for (const auto& [id, page] : terrain_pages_) {
         (void)id;
+        if (!page.vertices || !page.indices || !page.visual_values || page.index_count == 0U) continue;
         if (!ground_bounds_visible(page.bounds)) continue;
         const D3D12_VERTEX_BUFFER_VIEW vertex_views[] = {
             page.vertices->vertex_buffer_view(sizeof(TerrainRenderVertex)), page.visual_values->vertex_buffer_view(sizeof(std::uint8_t))};
@@ -1283,6 +1329,7 @@ void Dx12Renderer::render_frame() {
         frame_metrics_.triangles += page.index_count / 3U;
         }
     }
+    bind_terrain_constants(false);
     command_list_->SetPipelineState(pipeline_state_.Get());
     if (draw_detailed_terrain && !water_pages_.empty()) {
         for (const auto& [id, page] : water_pages_) {
@@ -1312,6 +1359,7 @@ void Dx12Renderer::render_frame() {
     }
     if (draw_overview && metro_overview_.overlay_vertices && metro_overview_.overlay_indices &&
         metro_overview_.overlay_traffic && metro_overview_.overlay_index_count > 0U) {
+        bind_terrain_constants(draw_detailed_terrain);
         const D3D12_VERTEX_BUFFER_VIEW vertex_views[] = {
             metro_overview_.overlay_vertices->vertex_buffer_view(sizeof(RoadRenderVertex)),
             metro_overview_.overlay_traffic->vertex_buffer_view(sizeof(std::uint8_t))};
@@ -1323,6 +1371,7 @@ void Dx12Renderer::render_frame() {
         ++frame_metrics_.visible_pages;
         frame_metrics_.triangles += metro_overview_.overlay_index_count / 3U;
     }
+    bind_terrain_constants(false);
     if (draw_local_roads && rail_vertex_buffers_[frame_index_] && rail_index_buffers_[frame_index_] && rail_traffic_buffers_[frame_index_] && !pending_rail_.indices.empty()) {
         const D3D12_VERTEX_BUFFER_VIEW vertex_views[] = {rail_vertex_buffers_[frame_index_]->vertex_buffer_view(sizeof(RoadRenderVertex)), rail_traffic_buffers_[frame_index_]->vertex_buffer_view(sizeof(std::uint8_t))};
         const auto index_view = rail_index_buffers_[frame_index_]->index_buffer_view();

@@ -42,6 +42,46 @@ cbuffer CameraConstants : register(b0) {
     float waterLevel;
 };
 
+cbuffer TerrainMaterialConstants : register(b2) {
+    uint debugMode;
+    uint fixture;
+    uint seedLo;
+    uint seedHi;
+    uint clipEnabled;
+    uint clipPad;
+    float clipMinX;
+    float clipMinZ;
+    float clipMaxX;
+    float clipMaxZ;
+};
+
+uint hash_u32(uint value) {
+    value ^= value >> 16;
+    value *= 0x7feb352dU;
+    value ^= value >> 15;
+    value *= 0x846ca68bU;
+    value ^= value >> 16;
+    return value;
+}
+
+float hash_corner(int x, int z, uint seed) {
+    uint h = hash_u32(asuint(x) ^ seed);
+    h = hash_u32(h ^ asuint(z) * 0x9e3779b9U);
+    return float(h) * (1.0f / 4294967295.0f);
+}
+
+float water_hash01(float2 world, uint seed, float scale) {
+    const float2 grid = world / max(scale, 1.0f);
+    const int2 cell = int2(floor(grid));
+    const float2 f = grid - float2(cell);
+    const float2 t = f * f * (3.0f - 2.0f * f);
+    const float a = hash_corner(cell.x, cell.y, seed);
+    const float b = hash_corner(cell.x + 1, cell.y, seed);
+    const float c = hash_corner(cell.x, cell.y + 1, seed);
+    const float d = hash_corner(cell.x + 1, cell.y + 1, seed);
+    return lerp(lerp(a, b, t.x), lerp(c, d, t.x), t.y);
+}
+
 PixelInput main(VertexInput input) {
     PixelInput output;
     float3 relative = input.position;
@@ -55,21 +95,34 @@ PixelInput main(VertexInput input) {
 }
 
 float4 mainPS(PixelInput input) : SV_TARGET {
+    if (clipEnabled != 0 &&
+        input.worldPosition.x >= clipMinX && input.worldPosition.x <= clipMaxX &&
+        input.worldPosition.z >= clipMinZ && input.worldPosition.z <= clipMaxZ) discard;
     if (input.traffic != 20 && input.traffic != 22 && input.traffic != 23) return input.color;
     float3 dpdx = ddx(input.worldPosition);
     float3 dpdy = ddy(input.worldPosition);
-    float3 normal = normalize(cross(dpdx, dpdy));
-    if (normal.y < 0.0f) normal = -normal;
+    float3 base_n = normalize(cross(dpdx, dpdy));
+    if (base_n.y < 0.0f) base_n = -base_n;
+    const float lod = saturate((cameraWorldHeight - 24.0f) / 160.0f);
+    const uint seed = seedLo ^ seedHi;
+    const float2 xz = input.worldPosition.xz;
+    const float scale = input.traffic == 23 ? 3.5f : (input.traffic == 22 ? 8.0f : 14.0f);
+    const float2 ripple_uv = input.traffic == 23 ? float2(xz.x * 0.45f, xz.y) : xz;
+    const float hx = water_hash01(ripple_uv, seed, scale);
+    const float hz = water_hash01(ripple_uv + float2(17.0f, -9.0f), seed ^ 0x9e3779b9U, scale * 1.7f);
+    const float ripple = (1.0f - lod) * (input.traffic == 23 ? 0.18f : 0.10f);
+    float3 normal = normalize(base_n + float3((hx - 0.5f) * ripple, 0.0f, (hz - 0.5f) * ripple));
     const float3 sun = normalize(float3(-0.35f, 0.82f, -0.42f));
     const float ndotl = saturate(dot(normal, sun));
     const float hemi = saturate(normal.y * 0.5f + 0.5f);
-    const float spec = pow(saturate(dot(normal, normalize(sun + float3(0.0f, 1.0f, 0.0f)))), 32.0f);
-    const float lod = saturate((cameraWorldHeight - 48.0f) / 220.0f);
-    float3 albedo = input.color.rgb;
-    if (input.traffic == 20) albedo = float3(0.06f, 0.20f, 0.40f);
-    else if (input.traffic == 22) albedo = float3(0.09f, 0.26f, 0.34f);
-    else albedo = float3(0.07f, 0.18f, 0.26f);
-    const float lighting = 0.40f + hemi * 0.22f + ndotl * 0.48f;
-    float3 lit = saturate(albedo * lighting + spec * (0.18f - lod * 0.14f));
+    const float spec_pow = input.traffic == 20 ? 64.0f : (input.traffic == 22 ? 40.0f : 24.0f);
+    const float spec = pow(saturate(dot(normal, normalize(sun + float3(0.0f, 1.0f, 0.0f)))), spec_pow);
+    const float fresnel = pow(1.0f - saturate(normal.y), 4.0f);
+    float3 albedo = input.traffic == 20 ? float3(0.05f, 0.18f, 0.40f) :
+        (input.traffic == 22 ? float3(0.08f, 0.26f, 0.34f) : float3(0.06f, 0.17f, 0.24f));
+    albedo *= 0.92f + (hx - 0.5f) * 0.08f * (1.0f - lod);
+    const float lighting = 0.38f + hemi * 0.22f + ndotl * 0.40f;
+    const float highlight = spec * (0.22f - lod * 0.16f) + fresnel * (0.12f - lod * 0.08f);
+    float3 lit = saturate(albedo * lighting + highlight);
     return float4(lit, 1.0f);
 }

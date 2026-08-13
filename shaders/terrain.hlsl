@@ -26,6 +26,12 @@ cbuffer TerrainMaterialConstants : register(b2) {
     uint fixture;
     uint seedLo;
     uint seedHi;
+    uint clipEnabled;
+    uint clipPad;
+    float clipMinX;
+    float clipMinZ;
+    float clipMaxX;
+    float clipMaxZ;
 };
 
 uint hash_u32(uint value) {
@@ -79,6 +85,9 @@ PixelInput main(VertexInput input) {
 }
 
 float4 mainPS(PixelInput input) : SV_TARGET {
+    if (clipEnabled != 0 &&
+        input.worldPosition.x >= clipMinX && input.worldPosition.x <= clipMaxX &&
+        input.worldPosition.z >= clipMinZ && input.worldPosition.z <= clipMaxZ) discard;
     float3 vertex_n = normalize(input.worldNormal);
     if (vertex_n.y < 0.0f) vertex_n = -vertex_n;
     float3 dpdx = ddx(input.worldPosition);
@@ -86,11 +95,12 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     float3 deriv_n = normalize(cross(dpdx, dpdy));
     if (deriv_n.y < 0.0f) deriv_n = -deriv_n;
     const float lod = material_lod(cameraWorldHeight);
-    float3 normal = normalize(lerp(vertex_n, deriv_n, 0.22f * (1.0f - lod)));
+    float3 normal = normalize(lerp(vertex_n, deriv_n, 0.35f * (1.0f - lod)));
     const float slope_deg = degrees(atan2(length(float2(normal.x, normal.z)), max(normal.y, 0.0f)));
     const uint seed = seedLo ^ seedHi;
     const float macro_noise = terrain_hash01(input.worldPosition.xz, seed, 160.0f);
     const float medium_noise = terrain_hash01(input.worldPosition.xz + float2(19.0f, -7.0f), seed ^ 0xa5a5a5a5U, 12.0f);
+    const float far_macro = terrain_hash01(input.worldPosition.xz + float2(-11.0f, 23.0f), seed ^ 0xc3c3c3c3U, 320.0f);
     const float altitude = input.worldPosition.y - waterLevel;
     const float shore_packed = saturate(input.materialAux.x);
     const float curvature = saturate(input.materialAux.y);
@@ -151,7 +161,7 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     float rock_f = smoothstep(rock_start, rock_full, slope_deg);
     float soil_f = smoothstep(soil_start, soil_full, slope_deg) * (1.0f - rock_f);
     const float highland = smoothstep(6.0f, 18.0f, altitude);
-    rock_f = saturate(rock_f + highland * highland_rock * (1.0f - lod * 0.35f));
+    rock_f = saturate(rock_f + highland * highland_rock * (0.75f + lod * 0.35f));
     const float shore_width = water_type == 1 ? ocean_width : (water_type == 3 ? river_width : lake_width);
     const bool height_shore_allowed = fixture == 3 || fixture == 4;
     const float height_shore = height_shore_allowed ?
@@ -169,16 +179,25 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     const float luma = dot(color, float3(0.30f, 0.59f, 0.11f));
     color = lerp(color, luma.xxx, highland * highland_desat);
     const float detail = 1.0f - lod;
-    color *= 0.92f + macro_noise * (macro_strength * 2.0f);
+    color *= 0.92f + macro_noise * (macro_strength * 2.0f) * (1.0f - lod * 0.55f);
+    color *= 0.94f + far_macro * (macro_strength * 1.6f);
     color *= 1.0f + (medium_noise - 0.5f) * medium_strength * 2.0f * detail;
-    color *= 0.78f + curvature * 0.22f;
+    color *= (0.78f + curvature * 0.22f) * (1.0f - lod * 0.45f) + lod * 0.45f;
     color = saturate(color);
 
     const float3 sun = normalize(float3(-0.35f, 0.82f, -0.42f));
     const float ndotl = saturate(dot(normal, sun));
     const float hemi = saturate(normal.y * 0.5f + 0.5f);
-    const float lighting = 0.38f + hemi * 0.22f + ndotl * 0.58f;
+    const float lighting = 0.30f + hemi * 0.20f + ndotl * 0.68f;
     float3 lit = saturate(color * lighting);
+    const bool on_water = water_type != 0 && shore_packed >= 0.78f;
+    if (on_water) {
+        float3 water_col = water_type == 1 ? float3(0.07f, 0.22f, 0.42f) :
+            (water_type == 3 ? float3(0.08f, 0.20f, 0.28f) : float3(0.10f, 0.28f, 0.36f));
+        const float spec = pow(saturate(dot(normal, normalize(sun + float3(0.0f, 1.0f, 0.0f)))), 48.0f);
+        const float fresnel = pow(1.0f - saturate(normal.y), 5.0f);
+        lit = saturate(water_col * (0.42f + hemi * 0.20f + ndotl * 0.38f) + spec * 0.16f + fresnel * 0.10f);
+    }
 
     float3 debug = lit;
     if (debugMode == 1) {

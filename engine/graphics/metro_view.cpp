@@ -1,11 +1,14 @@
 #include "engine/graphics/metro_view.h"
 
+#include "engine/terrain/hydrology.h"
 #include "engine/terrain/terrain_material.h"
+#include "engine/terrain/water_geography.h"
 #include "engine/transport/road_geometry.h"
 
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <vector>
 
 namespace metroplex::graphics {
 namespace {
@@ -110,6 +113,45 @@ bool metro_draw_overview(MetroZoomBand band) noexcept {
     return band >= MetroZoomBand::District;
 }
 
+bool metro_bounds_valid(const RoadRenderBounds& bounds) noexcept {
+    return std::isfinite(bounds.minimum_x) && std::isfinite(bounds.maximum_x) &&
+        std::isfinite(bounds.minimum_y) && std::isfinite(bounds.maximum_y) &&
+        bounds.maximum_x >= bounds.minimum_x && bounds.maximum_y >= bounds.minimum_y;
+}
+
+RoadRenderBounds metro_expand_bounds(const RoadRenderBounds& bounds, double margin_m) noexcept {
+    RoadRenderBounds result = bounds;
+    if (!metro_bounds_valid(result)) return result;
+    const double margin = std::isfinite(margin_m) && margin_m > 0.0 ? margin_m : 0.0;
+    result.minimum_x -= margin;
+    result.minimum_y -= margin;
+    result.maximum_x += margin;
+    result.maximum_y += margin;
+    return result;
+}
+
+RoadRenderBounds metro_union_bounds(std::span<const RoadRenderBounds> bounds) noexcept {
+    RoadRenderBounds result{1.0, 1.0, -1.0, -1.0};
+    bool any = false;
+    for (const auto& box : bounds) {
+        if (!metro_bounds_valid(box)) continue;
+        if (!any) {
+            result = box;
+            any = true;
+            continue;
+        }
+        result.minimum_x = std::min(result.minimum_x, box.minimum_x);
+        result.minimum_y = std::min(result.minimum_y, box.minimum_y);
+        result.maximum_x = std::max(result.maximum_x, box.maximum_x);
+        result.maximum_y = std::max(result.maximum_y, box.maximum_y);
+    }
+    return result;
+}
+
+RoadRenderBounds metro_overview_clip_hole(std::span<const RoadRenderBounds> detailed_pages, double margin_m) noexcept {
+    return metro_expand_bounds(metro_union_bounds(detailed_pages), margin_m);
+}
+
 std::uint8_t metro_overview_width_class(MetroZoomBand band) noexcept {
     if (band >= MetroZoomBand::Metropolitan) return 2U;
     if (band >= MetroZoomBand::City) return 1U;
@@ -133,7 +175,8 @@ MetroOverviewMesh build_metro_overview(
     const terrain::TerrainHeightfield& heightfield,
     const transport::RoadNetworkSource* roads,
     const rail::RailNetwork* rails,
-    MetroZoomBand band) {
+    MetroZoomBand band,
+    const terrain::WaterGeographySnapshot* water) {
     MetroOverviewMesh result;
     result.resolution = metro_overview_resolution;
     result.extent = metro_overview_extent_m;
@@ -161,45 +204,65 @@ MetroOverviewMesh build_metro_overview(
         }
     }
 
-    std::vector<std::uint8_t> accumulation(heights.size(), 0U);
-    for (std::uint32_t z = 1U; z + 1U < result.resolution; ++z) {
-        for (std::uint32_t x = 1U; x + 1U < result.resolution; ++x) {
+    std::vector<std::uint32_t> accumulation(heights.size(), 1U);
+    std::vector<int> downstream(heights.size(), -1);
+    std::vector<std::uint32_t> flow_order;
+    flow_order.reserve(heights.size());
+    for (std::uint32_t z = 0; z < result.resolution; ++z) {
+        for (std::uint32_t x = 0; x < result.resolution; ++x) {
             const auto index = static_cast<std::size_t>(z) * result.resolution + x;
+            flow_order.push_back(static_cast<std::uint32_t>(index));
             if (terrain::terrain_has_standing_water(config.fixture) &&
                 heights[index] <= static_cast<float>(water_level)) continue;
-            std::uint32_t best_x = x;
-            std::uint32_t best_z = z;
             float best = heights[index];
+            int best_index = -1;
             for (int dz = -1; dz <= 1; ++dz) {
                 for (int dx = -1; dx <= 1; ++dx) {
                     if (dx == 0 && dz == 0) continue;
-                    const auto nx = static_cast<std::uint32_t>(static_cast<int>(x) + dx);
-                    const auto nz = static_cast<std::uint32_t>(static_cast<int>(z) + dz);
-                    const auto neighbor = heights[static_cast<std::size_t>(nz) * result.resolution + nx];
-                    if (neighbor < best) {
+                    const int nx = static_cast<int>(x) + dx;
+                    const int nz = static_cast<int>(z) + dz;
+                    if (nx < 0 || nz < 0 || nx >= static_cast<int>(result.resolution) ||
+                        nz >= static_cast<int>(result.resolution)) continue;
+                    const auto neighbor_index = static_cast<std::size_t>(nz) * result.resolution + static_cast<std::size_t>(nx);
+                    const auto neighbor = heights[neighbor_index];
+                    if (neighbor < best || (neighbor == best &&
+                        (best_index < 0 || static_cast<int>(neighbor_index) < best_index))) {
                         best = neighbor;
-                        best_x = nx;
-                        best_z = nz;
+                        best_index = static_cast<int>(neighbor_index);
                     }
                 }
             }
-            if (best_x != x || best_z != z) {
-                auto& dest = accumulation[static_cast<std::size_t>(best_z) * result.resolution + best_x];
-                dest = static_cast<std::uint8_t>(std::min<int>(255, dest + 1 + accumulation[index] / 2));
-            }
+            downstream[index] = best_index;
         }
     }
+    std::sort(flow_order.begin(), flow_order.end(), [&](std::uint32_t left, std::uint32_t right) {
+        if (heights[left] != heights[right]) return heights[left] > heights[right];
+        return left < right;
+    });
+    for (const auto index : flow_order) {
+        if (downstream[index] >= 0) accumulation[static_cast<std::size_t>(downstream[index])] += accumulation[index];
+    }
 
+    const auto stream_threshold = terrain::HydrologyConfig{}.stream_accumulation;
+    const double sample_spacing = std::max(1.0e-9, config.sample_spacing);
     for (std::uint32_t z = 0; z < result.resolution; ++z) {
         for (std::uint32_t x = 0; x < result.resolution; ++x) {
             const auto index = static_cast<std::size_t>(z) * result.resolution + x;
             const double world_x = origin + static_cast<double>(x) * spacing;
             const double world_z = origin + static_cast<double>(z) * spacing;
             const auto height = heights[index];
-            const bool standing = terrain::terrain_has_standing_water(config.fixture) &&
-                height <= static_cast<float>(water_level + 0.35);
-            const bool river = accumulation[index] >= 5U;
-            const float draw_height = standing ? static_cast<float>(water_level) - 1.25f : height - 0.35f;
+            const auto gx = static_cast<std::int64_t>(std::floor(world_x / sample_spacing));
+            auto classified = terrain::classify_water_sample(config.fixture, water_level, height,
+                accumulation[index], stream_threshold, gx);
+            if (water != nullptr) {
+                const auto sampled = water->sample(world_x, world_z, sample_spacing);
+                if (sampled.status == terrain::WaterSampleStatus::Water) {
+                    classified.water = true;
+                    classified.type = sampled.type;
+                    classified.surface_level = static_cast<float>(sampled.surface_level);
+                }
+            }
+            const float draw_height = classified.water ? static_cast<float>(water_level) : height;
             float nx = 0.0F;
             float ny = 1.0F;
             float nz = 0.0F;
@@ -221,16 +284,8 @@ MetroOverviewMesh build_metro_overview(
                 {static_cast<float>(world_x), draw_height, static_cast<float>(world_z)},
                 {nx, ny, nz}});
             std::uint8_t visual = terrain::pack_terrain_visual(false, terrain::WaterBodyType::Lake, 1.0F, curvature);
-            if (standing) {
-                const auto type = (config.fixture == terrain::TerrainFixture::Coastal && world_x < 0.0) ||
-                    height <= static_cast<float>(water_level - 8.0) ? terrain::WaterBodyType::Ocean : terrain::WaterBodyType::Lake;
-                visual = terrain::pack_terrain_visual(true, type, 0.0F, curvature);
-                ++result.water_cells;
-            } else if (accumulation[index] >= 12U) {
-                visual = terrain::pack_terrain_visual(true, terrain::WaterBodyType::River, 0.05F, curvature);
-                ++result.water_cells;
-            } else if (river) {
-                visual = terrain::pack_terrain_visual(true, terrain::WaterBodyType::River, 0.45F, curvature);
+            if (classified.water) {
+                visual = terrain::pack_terrain_visual(true, classified.type, 0.0F, curvature);
                 ++result.water_cells;
             }
             result.terrain_visual.push_back(visual);
@@ -331,6 +386,7 @@ MetroOverviewMesh build_metro_overview(
     result.content_hash = mix_u64(result.content_hash, static_cast<std::uint64_t>(result.rail_edges));
     if (roads != nullptr) result.content_hash = mix_u64(result.content_hash, roads->state_hash());
     if (rails != nullptr) result.content_hash = mix_u64(result.content_hash, rails->state_hash());
+    if (water != nullptr) result.content_hash = mix_u64(result.content_hash, water->state_hash());
     return result;
 }
 

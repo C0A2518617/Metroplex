@@ -885,7 +885,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             const auto& snapshot = hydrology.rebuild(terrain_heightfield);
             water_geography = terrain::WaterGeographySnapshot::build(terrain_heightfield, snapshot);
             refresh_terrain_visual(camera.world_height, 0U);
-            water_cache.rebuild_resident(terrain_heightfield, snapshot);
+            water_cache.rebuild_resident(terrain_heightfield, snapshot, &water_geography);
             core::log_format(core::LogLevel::Info, "Terrain/Water: fixture {}, seed {}, {} water cells, {} bodies, {:.2f} area, {} river segments",
                 static_cast<int>(terrain_heightfield.config().fixture), terrain_heightfield.config().seed,
                 water_geography.metrics().cells, water_geography.metrics().bodies, water_geography.metrics().water_area,
@@ -1529,7 +1529,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         const auto& snapshot = hydrology.rebuild_after_terrain_edit(terrain_heightfield, edit.changed_pages);
                         water_geography = terrain::WaterGeographySnapshot::build(terrain_heightfield, snapshot);
                         refresh_terrain_visual(camera.world_height, 0U);
-                        for (const auto page : edit.changed_pages) water_cache.upsert(terrain_heightfield, page, snapshot);
+                        for (const auto page : edit.changed_pages) {
+                            water_cache.upsert(terrain_heightfield, page, snapshot, &water_geography);
+                        }
                         water_upload_required = true;
                         if (hydrology_debug) core::log_format(core::LogLevel::Info, "Hydrology edit: {} changed pages, {} affected cells, {} recomputed, {:.3f} ms",
                             edit.changed_pages.size(), hydrology.update_metrics().affected_cells,
@@ -1677,7 +1679,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         hydrology.rebuild(terrain_heightfield);
                         water_geography = terrain::WaterGeographySnapshot::build(terrain_heightfield, hydrology.snapshot());
                         refresh_terrain_visual(camera.world_height, 0U);
-                        water_cache.rebuild_resident(terrain_heightfield, hydrology.snapshot());
+                        water_cache.rebuild_resident(terrain_heightfield, hydrology.snapshot(), &water_geography);
                         water_stream_pending.clear();
                         water_upload_required = true;
                         terrain_upload_required = true;
@@ -1689,8 +1691,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     next_hash ^= terrain_heightfield.config().seed;
                     next_hash ^= static_cast<std::uint64_t>(terrain_heightfield.config().fixture);
                     next_hash ^= static_cast<std::uint64_t>(width_class);
+                    next_hash ^= water_geography.state_hash();
                     if (next_hash != metro_overview_hash) {
-                        metro_overview = graphics::build_metro_overview(terrain_heightfield, &road_source, &rail_network, zoom_band);
+                        metro_overview = graphics::build_metro_overview(
+                            terrain_heightfield, &road_source, &rail_network, zoom_band, &water_geography);
                         renderer.update_metro_overview(metro_overview);
                         metro_overview_hash = next_hash;
                     }

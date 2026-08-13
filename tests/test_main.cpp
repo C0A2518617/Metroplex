@@ -448,6 +448,11 @@ void terrain_material_tests() {
     CHECK(grass.surface == TerrainSurfaceClass::Grass);
     CHECK(grass.rock < 0.05F);
     CHECK(grass.slope_degrees < 2.0F);
+    TerrainMaterialInput forty_five = flat;
+    forty_five.normal_x = 0.70710678F;
+    forty_five.normal_y = 0.70710678F;
+    CHECK(std::abs(evaluate_terrain_material(forty_five).slope_degrees - 45.0F) < 1.0F);
+    CHECK(std::abs(terrain_slope_degrees(0.70710678F, 0.70710678F, 0.0F) - 45.0F) < 1.0F);
 
     TerrainMaterialInput steep = flat;
     steep.normal_x = 0.82F;
@@ -499,7 +504,26 @@ void terrain_material_tests() {
     CHECK(cache.pages().front()->visual_values.size() == cache.pages().front()->mesh.vertices.size());
     field.update_residency(4.0 + 0.25, 4.0 + 0.25, 1U);
     const auto pan = cache.synchronize(field);
-    CHECK(pan.pages_created == 0U && pan.pages_destroyed == 0U && pan.gpu_upload_bytes == 0U);
+    CHECK(pan.pages_created == 0U && pan.pages_updated == 0U && pan.pages_destroyed == 0U && pan.gpu_upload_bytes == 0U);
+
+    TerrainConfig hydro_visual{};
+    hydro_visual.resolution = 9U;
+    hydro_visual.sample_spacing = 1.0;
+    hydro_visual.fixture = TerrainFixture::Coastal;
+    TerrainHeightfield hydro_visual_field(hydro_visual);
+    hydro_visual_field.ensure_resident({0, 0});
+    hydro_visual_field.ensure_resident({1, 0});
+    graphics::TerrainRenderPageCache hydro_visual_cache;
+    CHECK(hydro_visual_cache.synchronize(hydro_visual_field).pages_created > 0U);
+    const auto hydro_snap = HydrologySnapshot::build(hydro_visual_field);
+    const auto water_snap = WaterGeographySnapshot::build(hydro_visual_field, hydro_snap);
+    const auto visual_only = hydro_visual_cache.synchronize(hydro_visual_field, &hydro_snap, 0U, 1U, 0U, &water_snap);
+    CHECK(visual_only.pages_created == 0U);
+    if (!water_snap.cells().empty()) {
+        CHECK(visual_only.pages_updated > 0U);
+        CHECK(visual_only.gpu_upload_bytes > 0U);
+        CHECK(visual_only.gpu_upload_bytes < hydro_visual_cache.pages().front()->mesh.vertices.size() * sizeof(graphics::TerrainRenderVertex));
+    }
 
     TerrainHeightfield slope_field({.resolution = 5U, .sample_spacing = 1.0, .fixture = TerrainFixture::Flat});
     auto& page = slope_field.ensure_resident({0, 0});
@@ -541,6 +565,31 @@ void terrain_material_tests() {
         if (wet) any_false_shore = true;
     }
     CHECK(!any_false_shore);
+
+    TerrainConfig coastal_visual_config{};
+    coastal_visual_config.resolution = 5U;
+    coastal_visual_config.sample_spacing = 1.0;
+    coastal_visual_config.fixture = TerrainFixture::Coastal;
+    coastal_visual_config.water_level = 0.0;
+    TerrainHeightfield coastal_visual_field(coastal_visual_config);
+    coastal_visual_field.ensure_resident({-1, 0});
+    coastal_visual_field.ensure_resident({0, 0});
+    const auto coastal_hydro = HydrologySnapshot::build(coastal_visual_field);
+    const auto coastal_geo = WaterGeographySnapshot::build(coastal_visual_field, coastal_hydro);
+    graphics::TerrainRenderPageCache coastal_visual_cache;
+    coastal_visual_cache.synchronize(coastal_visual_field, &coastal_hydro, 0U, 1U, 0U, &coastal_geo);
+    bool any_true_shore = false;
+    for (const auto* visual_page : coastal_visual_cache.pages()) {
+        for (const auto packed_visual : visual_page->visual_values) {
+            bool wet = false;
+            WaterBodyType body = WaterBodyType::Lake;
+            float prox = 0.0F;
+            float curve = 0.0F;
+            unpack_terrain_visual(packed_visual, wet, body, prox, curve);
+            if (wet) any_true_shore = true;
+        }
+    }
+    CHECK(any_true_shore);
     CHECK(std::abs(terrain::overview_height(rolling_water, 12.0, -8.0) -
         terrain::procedural_height(rolling_water, 12.0, -8.0)) < 1.0e-6F);
     CHECK(std::abs(rolling_field.sample_generated_height(12.0, -8.0) -
@@ -2354,6 +2403,31 @@ void production_ui_long_run_tests() {
 void hydrology_and_water_tests() {
     using namespace metroplex;
     using namespace terrain;
+    {
+        TerrainConfig startup{};
+        startup.resolution = 33U;
+        startup.sample_spacing = 0.5;
+        startup.fixture = TerrainFixture::Rolling;
+        startup.seed = 5567949226808200280ULL;
+        startup.amplitude = 4.0;
+        TerrainHeightfield field(startup);
+        field.update_residency(5.5, 4.0, 2U);
+        const auto hydro = HydrologySnapshot::build(field);
+        CHECK(hydro.validate());
+        const auto water = WaterGeographySnapshot::build(field, hydro);
+        CHECK(water.validate());
+        graphics::TerrainRenderPageCache terrain;
+        const auto first = terrain.synchronize(field, &hydro, 2U, 1U, 0U, &water);
+        CHECK(first.pages_created > 0U);
+        CHECK(terrain.pages().front()->visual_values.size() == terrain.pages().front()->mesh.vertices.size());
+        graphics::WaterRenderPageCache water_pages;
+        const auto rebuilt = water_pages.rebuild_resident(field, hydro, &water);
+        CHECK(rebuilt.pages_created > 0U);
+        const auto still = water_pages.rebuild_resident(field, hydro, &water);
+        CHECK(still.pages_created == 0U && still.pages_updated == 0U);
+        const auto visual_again = terrain.synchronize(field, &hydro, 2U, 1U, 0U, &water);
+        CHECK(visual_again.pages_created == 0U && visual_again.gpu_upload_bytes == 0U);
+    }
     TerrainConfig flat_config{};
     flat_config.fixture = TerrainFixture::Flat;
     flat_config.sample_spacing = 1.0;
@@ -2413,7 +2487,27 @@ void hydrology_and_water_tests() {
     CHECK(water_pages.retain(rolling).pages_destroyed == 1U);
     CHECK(water_pages.pages().size() == 2U);
     const auto still_water = water_pages.upsert(rolling, {0, 0}, rolling_hydrology);
-    CHECK(still_water.pages_updated == 1U && still_water.pages_created == 0U);
+    CHECK(still_water.pages_updated == 0U && still_water.pages_created == 0U);
+
+    CHECK(!classify_water_sample(TerrainFixture::Rolling, 0.0, -1.0F, 0, 8, 0).water);
+    const auto rolling_stream = classify_water_sample(TerrainFixture::Rolling, 0.0, 1.0F, 8, 8, 0);
+    CHECK(rolling_stream.water && rolling_stream.type == WaterBodyType::River);
+    const auto coastal_ocean = classify_water_sample(TerrainFixture::Coastal, 0.0, -1.0F, 0, 8, -4);
+    CHECK(coastal_ocean.water && coastal_ocean.type == WaterBodyType::Ocean);
+    const auto coastal_lake = classify_water_sample(TerrainFixture::Coastal, 0.0, -1.0F, 0, 8, 4);
+    CHECK(coastal_lake.water && coastal_lake.type == WaterBodyType::Lake);
+    const auto rolling_water = WaterGeographySnapshot::build(rolling, rolling_hydrology);
+    CHECK(rolling_water.validate());
+    if (!rolling_water.cells().empty()) {
+        const auto& cell = rolling_water.cells().front();
+        const auto on_water = rolling_water.shoreline(cell.global_x, cell.global_z, 8);
+        CHECK(on_water.near_water && on_water.type == cell.type);
+        CHECK(std::abs(on_water.proximity01) < 1.0e-6F);
+        CHECK(rolling_water.covers(cell.global_x, cell.global_z));
+    }
+    graphics::TerrainRenderPageCache rolling_visual;
+    rolling_visual.synchronize(rolling, &rolling_hydrology, 0U, 1U, 0U, &rolling_water);
+    CHECK(!rolling_visual.pages().empty());
 
     water::WaterNetwork water_network;
     CHECK(water_network.add_node({1, 0.0, 0.0}));
@@ -3878,8 +3972,18 @@ void metro_view_tests() {
     CHECK(metro_draw_buildings(MetroZoomBand::Close) && metro_draw_buildings(MetroZoomBand::Block));
     CHECK(!metro_draw_buildings(MetroZoomBand::City) && !metro_draw_buildings(MetroZoomBand::Metropolitan));
     CHECK(metro_draw_overview(MetroZoomBand::District) && metro_draw_overview(MetroZoomBand::Metropolitan));
+    CHECK(metro_draw_detailed_terrain(MetroZoomBand::District));
     CHECK(!metro_draw_detailed_terrain(MetroZoomBand::City));
     CHECK(metro_draw_local_roads(MetroZoomBand::District) && !metro_draw_local_roads(MetroZoomBand::Metropolitan));
+    CHECK(metro_draw_overview(MetroZoomBand::District) && metro_draw_detailed_terrain(MetroZoomBand::District));
+    const RoadRenderBounds page_a{0.0, 0.0, 16.0, 16.0};
+    const RoadRenderBounds page_b{-16.0, 0.0, 0.0, 16.0};
+    const RoadRenderBounds hole = metro_overview_clip_hole(std::array{page_a, page_b}, 8.0);
+    CHECK(metro_bounds_valid(hole));
+    CHECK(hole.minimum_x <= -24.0 && hole.maximum_x >= 24.0);
+    CHECK(hole.minimum_y <= -8.0 && hole.maximum_y >= 24.0);
+    const std::vector<RoadRenderBounds> no_pages;
+    CHECK(!metro_bounds_valid(metro_overview_clip_hole(no_pages, 8.0)));
 
     double height = 16.0;
     std::uint32_t ticks = 0;
@@ -3928,15 +4032,37 @@ void metro_view_tests() {
     CHECK(overview.terrain.vertices.size() == static_cast<std::size_t>(metro_overview_resolution) * metro_overview_resolution);
     CHECK(!overview.terrain.indices.empty());
     CHECK(overview.urban_cells > 0U);
-    for (const auto& vertex : overview.terrain.vertices) {
+    bool checked_dry_height = false;
+    for (std::size_t index = 0; index < overview.terrain.vertices.size(); ++index) {
+        const auto& vertex = overview.terrain.vertices[index];
         CHECK(std::isfinite(vertex.position[0]) && std::isfinite(vertex.position[1]) && std::isfinite(vertex.position[2]));
+        bool wet = false;
+        terrain::WaterBodyType body = terrain::WaterBodyType::Lake;
+        float prox = 0.0F;
+        float curve = 0.0F;
+        terrain::unpack_terrain_visual(overview.terrain_visual[index], wet, body, prox, curve);
+        if (wet) {
+            CHECK(std::abs(vertex.position[1] - static_cast<float>(rolling.water_level)) < 0.05F);
+            continue;
+        }
+        if (checked_dry_height) continue;
+        const auto expected = terrain::overview_height(rolling, vertex.position[0], vertex.position[2]);
+        CHECK(std::abs(vertex.position[1] - expected) < 0.02F);
+        checked_dry_height = true;
     }
+    CHECK(checked_dry_height);
 
     terrain::TerrainConfig coastal = rolling;
     coastal.fixture = terrain::TerrainFixture::Coastal;
     terrain::TerrainHeightfield coast(coastal);
     const auto coast_overview = build_metro_overview(coast, nullptr, nullptr, MetroZoomBand::Metropolitan);
     CHECK(coast_overview.water_cells > 0U);
+    coast.ensure_resident({-1, 0});
+    coast.ensure_resident({0, 0});
+    const auto coast_hydro = terrain::HydrologySnapshot::build(coast);
+    const auto coast_water = terrain::WaterGeographySnapshot::build(coast, coast_hydro);
+    const auto coast_overview_auth = build_metro_overview(coast, nullptr, nullptr, MetroZoomBand::Metropolitan, &coast_water);
+    CHECK(coast_overview_auth.water_cells > 0U);
 
     transport::RoadNetworkSource roads;
     CHECK(roads.add_node({1U, {0.0, 0.0}, {}}));

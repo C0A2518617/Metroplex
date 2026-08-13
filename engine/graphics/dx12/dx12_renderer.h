@@ -180,6 +180,8 @@ private:
         std::uint32_t index_count = 0;
         std::size_t used_bytes = 0;
         std::uint64_t source_version = 0;
+        std::uint64_t geometry_version = 0;
+        std::uint64_t visual_version = 0;
     };
     std::unordered_map<terrain::TerrainPageCoord, GpuTerrainPage, terrain::TerrainPageCoordHash> terrain_pages_;
     struct GpuWaterPage {

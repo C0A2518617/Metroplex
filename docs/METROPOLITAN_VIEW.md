@@ -11,7 +11,7 @@ screen-space major road/rail ribbons.
 | --- | ---: | --- |
 | Close | < 0.5 km | Detailed terrain, water, roads, rails, buildings |
 | Block | 0.5–3 km | Same, building LOD still on |
-| District | 3–15 km | Detailed near-field + 256 km overview backdrop |
+| District | 3–15 km | Detailed near-field + 256 km overview backdrop (overview clipped under resident pages) |
 | City | 15–50 km | Overview only; buildings culled |
 | Metropolitan | ≥ 50 km, max ≥ 128 km | Overview + major network / urban density |
 
@@ -28,10 +28,16 @@ apply. Pan speed already scales with `world_height`.
 `build_metro_overview` samples `terrain::procedural_height` (via `overview_height`)
 across a 257² grid covering 256 km. That is the same function resident pages
 use, so District near-field detail and the 256 km backdrop share one surface.
-Resident edited heights still win when a page is loaded. Dry overview vertices
-sit 0.35 m below the true height to avoid z-fighting with detailed terrain.
-Coarse D8 accumulation paints rivers; standing-water fixtures (Coastal /
-RiverValley) also depress cells below `water_level` as coastline / lakes.
+Resident edited heights still win when a page is loaded. Overview vertices sit
+on the true height / water level. At District, overview terrain and overlay
+fragments inside the resident detailed footprint are discarded so the two
+meshes do not z-fight or double-draw the same ground. City / Metropolitan draw
+overview only.
+Overview-scale D8 accumulation plus `classify_water_sample` paint rivers and
+coast using the same standing-water / stream / ocean rules as detailed
+`WaterGeographySnapshot`. On-water overview cells use water albedo rather than
+shore sand. When a resident snapshot is passed, its cell type wins at that
+world sample.
 
 Urban footprint is a density surface from the real road network plus a core /
 suburb falloff around the origin. It is not fake simulation entities. Arterials,
