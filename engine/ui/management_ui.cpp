@@ -1,0 +1,107 @@
+#include "engine/ui/management_ui.h"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <type_traits>
+
+namespace metroplex::ui {
+namespace {
+
+constexpr std::array RevenueNames{"Residential property", "Commercial property", "Industrial property", "Income", "Sales", "Other"};
+constexpr std::array ExpenseNames{"Education", "Healthcare", "Police", "Fire", "Roads", "Utilities", "Other"};
+
+template <std::size_t N>
+std::vector<BudgetLine> lines(const std::array<double, N>& values, const std::array<const char*, N>& names, double total) {
+    std::vector<BudgetLine> result; result.reserve(N);
+    for (std::size_t index = 0U; index < N; ++index) result.push_back({names[index], values[index], total > 0.0 ? values[index] / total : 0.0});
+    return result;
+}
+
+const rail::RailService* find_service(const rail::RailNetwork& network, rail::RailServiceId id) noexcept {
+    const auto found = std::find_if(network.services().begin(), network.services().end(), [id](const auto& value) { return value.id == id; });
+    return found == network.services().end() ? nullptr : &*found;
+}
+
+} // namespace
+
+FinanceModel build_finance_model(const finance::MunicipalFinanceSystem& source) {
+    FinanceModel result{};
+    result.cash = source.cash_balance(); result.revenue = source.revenue().total;
+    result.operating_expenses = source.expenditure().operating_total; result.capital_expenses = source.expenditure().capital_total;
+    result.interest = source.expenditure().interest; result.operating_balance = source.revenue().total - source.expenditure().operating_total - source.expenditure().interest;
+    result.total_balance = source.fiscal_surplus_deficit(); result.debt = source.outstanding_debt(); result.reserve = source.reserve_balance();
+    result.stress = source.fiscal_stress_index(); result.tax_rates = source.tax_rates(); result.civic_funding = source.civic_funding();
+    result.revenue_lines = lines(source.revenue().categories, RevenueNames, source.revenue().total);
+    result.expense_lines = lines(source.expenditure().operating, ExpenseNames, source.expenditure().operating_total);
+    return result;
+}
+
+SetTaxRateCommand make_tax_command(finance::RevenueCategory category, double percent) noexcept {
+    return {category, std::clamp(percent / 100.0, 0.0, 0.20)};
+}
+SetFundingCommand make_funding_command(civic::CivicServiceType service, double percent) noexcept {
+    return {service, std::clamp(percent / 100.0, 0.0, 2.0)};
+}
+
+std::array<DemandIndicator, 3> build_demand_indicators(double residential, double commercial, double industrial,
+    double vacancy, double unemployment, double freight_access, double utility_service) {
+    auto make = [](std::string name, double value, std::string explanation) {
+        return DemandIndicator{std::move(name), std::clamp(value, -1.0, 1.0), std::move(explanation), value < -0.35 ? NotificationSeverity::Warning : NotificationSeverity::Info};
+    };
+    const auto residential_reason = vacancy > 0.15 ? "Vacancy is suppressing new housing" : utility_service < 0.5 ? "Utility shortages are suppressing housing" : "Households and available capacity drive housing demand";
+    const auto commercial_reason = unemployment > 0.12 ? "Weak household employment is suppressing spending" : "Household spending and accessibility drive commercial demand";
+    const auto industrial_reason = freight_access < 0.4 ? "Poor freight access is suppressing industrial demand" : utility_service < 0.5 ? "Utility shortages are suppressing industry" : "Freight access and regional trade drive industrial demand";
+    return {make("Residential", residential, residential_reason), make("Commercial", commercial, commercial_reason), make("Industrial", industrial, industrial_reason)};
+}
+
+std::vector<RailServiceModel> build_rail_service_models(const rail::RailNetwork& network) {
+    std::vector<RailServiceModel> result; result.reserve(network.services().size());
+    for (const auto& service : network.services()) {
+        RailServiceModel model{}; model.id = service.id; model.name = service.name; model.type = service.type; model.state = service.state;
+        model.depot = service.depot_id; model.trainsets = service.assigned_trainsets; model.stops = service.stops;
+        model.stopping_pattern.reserve(service.stopping_pattern.size()); for (const auto stop : service.stopping_pattern) model.stopping_pattern.push_back(stop ? 1U : 0U);
+        model.headway_minutes = service.headway_minutes; model.frequency_per_hour = service.frequency_per_hour;
+        model.capacity_per_hour = service.capacity_per_hour; model.ridership_per_hour = service.ridership_per_hour;
+        model.unmet_demand = std::max(0.0, service.ridership_per_hour - service.capacity_per_hour); model.load_factor = service.load_factor;
+        result.push_back(std::move(model));
+    }
+    return result;
+}
+
+ManagementResult apply_rail_service_edit(rail::RailNetwork& network, const RailServiceEdit& edit) {
+    ManagementResult result{};
+    std::visit([&](const auto& payload) {
+        using T = std::decay_t<decltype(payload)>;
+        if constexpr (std::is_same_v<T, CreateRailServiceEdit>) {
+            if (payload.name.empty() || payload.stops.size() < 2U || payload.route.empty()) { result.message = "A service needs a name, two stops, and a route"; return; }
+            result.entity_id = network.create_service(payload.name, payload.type, payload.stops, payload.route);
+            result.success = result.entity_id != 0U;
+        } else {
+            if (payload.service == 0U || find_service(network, payload.service) == nullptr) { result.message = "Rail service no longer exists"; return; }
+            if constexpr (std::is_same_v<T, SetRailPatternEdit>) result.success = network.set_service_pattern(payload.service, payload.pattern);
+            else if constexpr (std::is_same_v<T, SetRailDepotEdit>) result.success = network.assign_depot(payload.service, payload.depot);
+            else if constexpr (std::is_same_v<T, SetRailTrainsetsEdit>) result.success = network.assign_trainsets(payload.service, payload.trainsets);
+            else if constexpr (std::is_same_v<T, SetRailStateEdit>) result.success = network.set_service_state(payload.service, payload.state);
+            result.entity_id = payload.service;
+        }
+        if (result.message.empty()) result.message = result.success ? "Applied" : "Rail service edit rejected";
+    }, edit);
+    return result;
+}
+
+std::vector<MunicipalityModel> build_municipality_models(const regional::RegionalSystem& source) {
+    std::vector<MunicipalityModel> result; result.reserve(source.municipalities().size());
+    for (const auto& municipality : source.municipalities()) {
+        MunicipalityModel model{}; model.id = municipality.id; model.name = municipality.name.data();
+        if (const auto* value = source.find_diagnostics(municipality.id)) {
+            model.population = value->population; model.employment = value->employment; model.unemployment = value->unemployment;
+            model.fiscal_balance = value->fiscal_balance; model.inbound_commuters = value->inbound_commuters; model.outbound_commuters = value->outbound_commuters;
+            model.imports = value->imports; model.exports = value->exports; model.accessibility = value->accessibility;
+        }
+        result.push_back(std::move(model));
+    }
+    return result;
+}
+
+} // namespace metroplex::ui

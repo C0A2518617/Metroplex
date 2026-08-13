@@ -13,6 +13,8 @@
 #include "engine/ui/player_ui_render.h"
 #include "engine/ui/production_ui.h"
 #include "engine/ui/data_visualization.h"
+#include "engine/ui/inspection.h"
+#include "engine/ui/management_ui.h"
 #include "engine/math/vector2.h"
 #include "engine/simulation/population_lod.h"
 #include "engine/simulation/migration_feedback.h"
@@ -1926,6 +1928,114 @@ void data_visualization_tests() {
     CHECK(history.samples().empty());
 }
 
+void production_inspection_tests() {
+    using namespace metroplex;
+    using namespace ui;
+    building::ParcelRecord parcel{};
+    parcel.id = 7U; parcel.generation = 3U; parcel.area = 420.0; parcel.road_access = 0.05;
+    parcel.terrain_suitability = 0.9; parcel.water_exclusion = 0.1;
+    const auto parcel_model = inspect_parcel(parcel);
+    CHECK(parcel_model.valid);
+    CHECK((parcel_model.selection == SelectionRef{SelectionKind::Parcel, 7U, 3U}));
+    CHECK(!parcel_model.reasons.empty());
+
+    building::BuildingEntity building{};
+    building.id = 9U; building.generation = 2U; building.land_use = building::BuildingUse::Mixed;
+    building.lifecycle = building::BuildingLifecycleState::Declining; building.floor_count = 8U;
+    building.floor_area = 5000.0; building.residential_capacity = 200.0; building.residential_occupancy = 80.0;
+    building.employment_capacity = 300.0; building.employment_occupancy = 100.0; building.condition = 0.3;
+    building::ParcelDevelopmentInput environment{};
+    environment.utility_service = {1.0, 0.2, 0.8, 1.0, 1.0}; environment.accessibility = 0.1;
+    const auto building_model = inspect_building(building, &parcel, &environment);
+    CHECK(building_model.valid);
+    CHECK(building_model.rows.size() >= 10U);
+    CHECK(building_model.reasons.size() >= 3U);
+
+    transport::RoadSourceSegment segment{};
+    segment.id = 11U; segment.profile = transport::RoadProfile::Arterial; segment.capacity = 1000.0;
+    const auto road_model = inspect_road(segment, 80.0, 900.0, 200.0, 1.1);
+    CHECK(road_model.selection.kind == SelectionKind::Road);
+    CHECK(!road_model.reasons.empty());
+
+    rail::RailStation station{}; station.id = 2U; station.name = "Central"; station.waiting_passengers = 3000.0; station.passenger_capacity = 2400.0;
+    rail::RailService service{}; service.id = 3U; service.name = "Blue"; service.stops = {2U}; service.load_factor = 1.2; service.assigned_trainsets = 2U;
+    service.headway_minutes = 8.0; service.frequency_per_hour = 7.5; service.capacity_per_hour = 2000.0; service.ridership_per_hour = 2400.0;
+    const std::array services{service};
+    CHECK(!inspect_station(station, services).reasons.empty());
+    CHECK(!inspect_service(service).reasons.empty());
+    rail::RailDepot depot{}; depot.id = 4U; depot.trainset_capacity = 8U; depot.assigned_trainsets = 3U;
+    CHECK(inspect_depot(depot, services).rows.size() == 3U);
+
+    regional::MunicipalityDefinition municipality{}; municipality.id = 1U;
+    constexpr std::string_view municipality_name = "Metroplex";
+    std::copy(municipality_name.begin(), municipality_name.end(), municipality.name.begin());
+    regional::MunicipalityDiagnostics diagnostics{}; diagnostics.id = 1U; diagnostics.population = 10000U; diagnostics.fiscal_balance = -500.0;
+    CHECK(!inspect_municipality(municipality, &diagnostics).reasons.empty());
+
+    building::ParcelBuildingSystem buildings(1U);
+    const auto roads = transport::RoadNetworkSource::make_grid(2U, 2U, 7U, transport::SyntheticNetworkProfile::Balanced, 1.0);
+    rail::RailNetwork rail_network;
+    SelectionState selection;
+    selection.select({SelectionKind::Road, roads.segments().front().id, 0U});
+    CHECK(selection.validate(buildings, roads, rail_network));
+    const auto revision = selection.revision();
+    selection.select({SelectionKind::Station, 999U, 0U});
+    CHECK(!selection.validate(buildings, roads, rail_network));
+    CHECK(!selection.current());
+    CHECK(selection.revision() > revision);
+}
+
+void management_ui_tests() {
+    using namespace metroplex;
+    using namespace ui;
+    world::ChunkWorld world({1000U, 4U, 42U});
+    finance::MunicipalFinanceSystem finance_system(world.chunks().size());
+    const auto finance_model = build_finance_model(finance_system);
+    CHECK(finance_model.cash == finance_system.cash_balance());
+    CHECK(finance_model.revenue_lines.size() == finance::RevenueCategoryCount);
+    CHECK(finance_model.expense_lines.size() == finance::OperatingCategoryCount);
+    CHECK(make_tax_command(finance::RevenueCategory::Sales, 1.5).rate == 0.015);
+    CHECK(make_tax_command(finance::RevenueCategory::Sales, 500.0).rate == 0.20);
+    CHECK(make_funding_command(civic::CivicServiceType::Fire, 125.0).funding == 1.25);
+
+    const auto demand = build_demand_indicators(0.6, 0.2, -0.5, 0.20, 0.15, 0.2, 0.3);
+    CHECK(demand[0].explanation.find("Vacancy") != std::string::npos);
+    CHECK(demand[1].explanation.find("employment") != std::string::npos);
+    CHECK(demand[2].severity == NotificationSeverity::Warning);
+
+    terrain::TerrainConfig config{}; config.fixture = terrain::TerrainFixture::Flat;
+    terrain::TerrainHeightfield terrain(config); terrain.ensure_resident({0, 0});
+    rail::RailNetwork network;
+    const auto edge = network.build_track({1.0, 1.0, 18.0, 1.0}, terrain);
+    CHECK(edge.success());
+    const auto station_a = network.add_station(1.0, 1.0, "A", terrain);
+    const auto station_mid = network.add_station(9.0, 1.0, "Mid", terrain);
+    const auto station_b = network.add_station(18.0, 1.0, "B", terrain);
+    const auto depot = network.add_depot(1.0, 1.0, terrain);
+    CHECK(station_a != 0U && station_mid != 0U && station_b != 0U && depot != 0U);
+    const CreateRailServiceEdit create{"Local", rail::RailServiceType::Local, {station_a, station_mid, station_b}, {edge.edge}};
+    const auto created = apply_rail_service_edit(network, create);
+    CHECK(created.success && created.entity_id != 0U);
+    CHECK(apply_rail_service_edit(network, SetRailDepotEdit{created.entity_id, depot}).success);
+    CHECK(apply_rail_service_edit(network, SetRailTrainsetsEdit{created.entity_id, 2U}).success);
+    CHECK(apply_rail_service_edit(network, SetRailPatternEdit{created.entity_id, {1U, 0U, 1U}}).success);
+    CHECK(apply_rail_service_edit(network, SetRailStateEdit{created.entity_id, rail::RailOperatingState::Active}).success);
+    network.tick(8U);
+    const auto services = build_rail_service_models(network);
+    CHECK(services.size() == 1U);
+    CHECK(services.front().trainsets == 2U);
+    CHECK(services.front().stopping_pattern == std::vector<std::uint8_t>({1U, 0U, 1U}));
+    CHECK(!apply_rail_service_edit(network, SetRailTrainsetsEdit{999U, 1U}).success);
+    CHECK(!apply_rail_service_edit(network, CreateRailServiceEdit{"", rail::RailServiceType::Local, {}, {}}).success);
+
+    regional::RegionalSystem regional_system(world.chunks().size());
+    const auto municipality = regional_system.ensure_default_municipality("Metroplex");
+    CHECK(municipality != 0U);
+    const auto municipalities = build_municipality_models(regional_system);
+    CHECK(municipalities.size() == 1U);
+    CHECK(municipalities.front().name == "Metroplex");
+}
+
 void hydrology_and_water_tests() {
     using namespace metroplex;
     using namespace terrain;
@@ -3279,6 +3389,8 @@ int main() {
     player_ui_command_tests();
     production_ui_foundation_tests();
     data_visualization_tests();
+    production_inspection_tests();
+    management_ui_tests();
     congestion_assignment_tests();
     hydrology_and_water_tests();
     power_utility_tests();

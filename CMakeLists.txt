@@ -86,6 +86,8 @@ set(METROPLEX_ENGINE_SOURCES
     engine/ui/player_ui_render.cpp
     engine/ui/production_ui.cpp
     engine/ui/data_visualization.cpp
+    engine/ui/inspection.cpp
+    engine/ui/management_ui.cpp
 )
 
 add_library(metroplex_engine STATIC ${METROPLEX_ENGINE_SOURCES})
