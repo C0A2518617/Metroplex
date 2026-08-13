@@ -1,4 +1,5 @@
 #include "engine/economy/aggregate_economy.h"
+#include "engine/building/parcel_building.h"
 #include "engine/freight/logistics_system.h"
 #include "engine/persistence/core_simulation_save.h"
 #include "engine/regional/regional_system.h"
@@ -228,9 +229,30 @@ void regional_phase_and_integrated_save_tests() {
     CHECK(resumed_utility.validate_invariants() && resumed_freight.validate_invariants() && resumed_transport.validate_invariants() && resumed_region.validate_invariants());
     std::filesystem::remove(continuation_path, fs_error);
 }
+
+void parcel_building_foundation_tests() {
+    using namespace metroplex;
+    building::ParcelBuildingSystem first(8U), second(8U);
+    std::vector<building::ParcelFormationInput> inputs(8U);
+    for (std::size_t i = 0; i < inputs.size(); ++i) inputs[i] = {static_cast<regional::MunicipalityId>(1U + i % 2U), 1.0, static_cast<std::uint64_t>(i + 1U), 0.9, 0.0, static_cast<building::BuildingUse>(i % building::BuildingUseCount), 1.0};
+    CHECK(first.rebuild_dirty(inputs) == 8U); CHECK(second.rebuild_dirty(inputs) == 8U);
+    CHECK(first.metrics().parcel_count > 0U); CHECK(first.metrics().state_hash == second.metrics().state_hash);
+    const auto parcel = first.parcels().front();
+    building::BuildingEntity prototype{}; prototype.asset_id = 1U; prototype.floor_count = 3U; prototype.floor_area = 600.0;
+    prototype.residential_capacity = 20.0; prototype.residential_occupancy = 10.0; prototype.lifecycle = building::BuildingLifecycleState::Active;
+    prototype.land_use = parcel.land_use; prototype.use_shares = {}; prototype.use_shares[static_cast<std::size_t>(parcel.land_use)] = 1.0;
+    const auto building = first.create_building({parcel.id, parcel.generation}, prototype); CHECK(building.id != 0U); CHECK(first.validate_invariants());
+    const auto saved = first.capture_persistent_state(); building::ParcelBuildingSystem restored(0U); std::string error;
+    CHECK(restored.restore_persistent_state(saved, &error)); CHECK(restored.metrics().state_hash == first.metrics().state_hash);
+    CHECK(restored.demolish(building)); CHECK(restored.find(building) == nullptr); CHECK(restored.validate_invariants());
+    auto corrupted = saved; corrupted.parcels.front().building.id = 999999U; CHECK(!restored.restore_persistent_state(corrupted, &error));
+    building::ParcelBuildingSystem excluded(1U); std::vector<building::ParcelFormationInput> excluded_input(1U); excluded_input[0] = {1U, 1.0, 1U, 0.9, 1.0, building::BuildingUse::Residential, 1.0};
+    CHECK(excluded.rebuild_dirty(excluded_input) == 1U); CHECK(excluded.parcels().empty());
+}
 }
 
 int main() {
+    parcel_building_foundation_tests();
     utility_phase_tests();
     freight_phase_tests();
     transportation_phase_tests();

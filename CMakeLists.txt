@@ -69,6 +69,7 @@ set(METROPLEX_ENGINE_SOURCES
     engine/civic/civic_outcomes.cpp
     engine/land_use/zoning.cpp
     engine/building/building_development.cpp
+    engine/building/parcel_building.cpp
     engine/persistence/world_save.cpp
     engine/persistence/core_simulation_save.cpp
     engine/graphics/generalized_buildings.cpp
