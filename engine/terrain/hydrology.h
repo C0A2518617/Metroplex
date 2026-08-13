@@ -121,6 +121,7 @@ public:
     [[nodiscard]] const HydrologyUpdateMetrics& update_metrics() const noexcept { return update_metrics_; }
 
     const HydrologySnapshot& rebuild(const TerrainHeightfield& terrain);
+    const HydrologySnapshot& rebuild(const TerrainHeightfield& terrain, std::span<const TerrainPageCoord> pages);
     const HydrologySnapshot& rebuild_after_terrain_edit(
         const TerrainHeightfield& terrain,
         std::span<const TerrainPageCoord> changed_pages);

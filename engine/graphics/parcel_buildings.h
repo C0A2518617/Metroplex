@@ -22,4 +22,11 @@ std::vector<BuildingVisualPage> project_parcel_buildings(
     std::uint64_t tick,
     ParcelBuildingProjectionMetrics* metrics = nullptr);
 
+std::vector<BuildingVisualPage> project_parcel_buildings(
+    const building::ParcelBuildingSystem& system,
+    const BuildingAssetCatalog& assets,
+    std::uint64_t tick,
+    ParcelBuildingProjectionMetrics* metrics,
+    const terrain::TerrainHeightfield* terrain);
+
 } // namespace metroplex::graphics

@@ -514,11 +514,21 @@ std::array<float, 16> RoadCamera::clip_rows(double aspect) const noexcept {
     const auto translation = [&target](const double basis[3]) {
         return -(basis[0] * target[0] + basis[1] * target[1] + basis[2] * target[2]);
     };
+    // Every world vertex previously received the same depth value (0.5), so
+    // the last draw call won even when its geometry was behind another object.
+    // Compute an orthographic depth from the camera-forward distance instead.
+    const double safe_distance = std::isfinite(distance) && distance > 1.0 ? distance : 80.0;
+    const double near_plane = -safe_height * 4.0;
+    const double far_plane = std::max(near_plane + 1.0, safe_distance + safe_height * 4.0);
+    const double depth_range = far_plane - near_plane;
+    const double depth_translation = translation(forward) - near_plane;
     return {static_cast<float>(right[0] / half_width), static_cast<float>(right[1] / half_width),
         static_cast<float>(right[2] / half_width), static_cast<float>(translation(right) / half_width),
         static_cast<float>(up[0] / half_height), static_cast<float>(up[1] / half_height),
         static_cast<float>(up[2] / half_height), static_cast<float>(translation(up) / half_height),
-        0.0f, 0.0f, 0.0f, 0.5f, 0.0f, 0.0f, 0.0f, 1.0f};
+        static_cast<float>(forward[0] / depth_range), static_cast<float>(forward[1] / depth_range),
+        static_cast<float>(forward[2] / depth_range), static_cast<float>(depth_translation / depth_range),
+        0.0f, 0.0f, 0.0f, 1.0f};
 }
 
 void RoadCamera::screen_ray(double x, double y, std::uint32_t width, std::uint32_t height,

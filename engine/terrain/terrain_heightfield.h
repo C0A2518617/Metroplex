@@ -81,7 +81,8 @@ public:
 
     TerrainPage& ensure_resident(TerrainPageCoord coord);
     bool release(TerrainPageCoord coord);
-    const TerrainResidencyMetrics& update_residency(double world_x, double world_z, std::uint32_t radius_pages);
+    const TerrainResidencyMetrics& update_residency(double world_x, double world_z, std::uint32_t radius_pages,
+        std::uint32_t keep_radius_pages = 0U);
 
     [[nodiscard]] TerrainHeightSample sample_height(double world_x, double world_z) const noexcept;
     [[nodiscard]] TerrainGradientSample sample_gradient(double world_x, double world_z) const noexcept;

@@ -164,6 +164,18 @@ target_link_libraries(metroplex_asset_compiler PRIVATE metroplex_engine)
 add_executable(metroplex_shipping_probe tools/shipping_probe.cpp)
 target_link_libraries(metroplex_shipping_probe PRIVATE metroplex_engine)
 
+if(WIN32)
+    # The executable resolves runtime assets relative to its own directory. Keep
+    # the normal Debug/Release binary runnable from build/bin as well as from the
+    # portable package, including the real building/window texture manifest.
+    add_custom_command(TARGET metroplex POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_directory
+            "${CMAKE_SOURCE_DIR}/assets_source"
+            "$<TARGET_FILE_DIR:metroplex>/assets"
+        VERBATIM
+    )
+endif()
+
 if(BUILD_TESTING)
     add_test(NAME metroplex_tests COMMAND metroplex_tests)
     add_test(NAME metroplex_core_simulation_tests COMMAND metroplex_core_simulation_tests)

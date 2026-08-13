@@ -71,6 +71,7 @@ void Win32Window::show(int command) { ShowWindow(hwnd_, command); UpdateWindow(h
 bool Win32Window::consume_left_click() noexcept { const bool value = left_click_; left_click_ = false; return value; }
 bool Win32Window::consume_right_click() noexcept { const bool value = right_click_; right_click_ = false; return value; }
 bool Win32Window::consume_key(std::uint8_t key) noexcept { const bool value = pressed_keys_[key]; pressed_keys_[key] = false; return value; }
+float Win32Window::consume_mouse_wheel() noexcept { const float value = wheel_delta_; wheel_delta_ = 0.0F; return value; }
 bool Win32Window::consume_right_drag(std::int32_t& delta_x, std::int32_t& delta_y) noexcept {
     delta_x = drag_delta_x_; delta_y = drag_delta_y_; drag_delta_x_ = 0; drag_delta_y_ = 0;
     return delta_x != 0 || delta_y != 0;
@@ -106,7 +107,16 @@ LRESULT Win32Window::handle_message(UINT message, WPARAM wparam, LPARAM lparam) 
         if (on_resize_ && width_ != 0 && height_ != 0) on_resize_(width_, height_);
         return 0;
     case WM_KEYDOWN:
-        if ((lparam & (1LL << 30)) == 0 && wparam < pressed_keys_.size()) pressed_keys_[wparam] = true;
+        if (wparam < pressed_keys_.size()) {
+            down_keys_[wparam] = true;
+            if ((lparam & (1LL << 30)) == 0) pressed_keys_[wparam] = true;
+        }
+        return 0;
+    case WM_KEYUP:
+        if (wparam < down_keys_.size()) down_keys_[wparam] = false;
+        return 0;
+    case WM_KILLFOCUS:
+        down_keys_.fill(false);
         return 0;
     case WM_DPICHANGED: {
         const auto* suggested = reinterpret_cast<const RECT*>(lparam);
@@ -125,6 +135,10 @@ LRESULT Win32Window::handle_message(UINT message, WPARAM wparam, LPARAM lparam) 
         }
         mouse_x_ = GET_X_LPARAM(lparam);
         mouse_y_ = GET_Y_LPARAM(lparam);
+        return 0;
+    case WM_MOUSEWHEEL:
+        wheel_delta_ += static_cast<float>(GET_WHEEL_DELTA_WPARAM(wparam)) /
+            static_cast<float>(WHEEL_DELTA);
         return 0;
     case WM_LBUTTONDOWN:
         mouse_x_ = GET_X_LPARAM(lparam);

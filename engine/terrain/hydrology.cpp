@@ -279,10 +279,14 @@ bool HydrologySnapshot::validate() const noexcept {
 }
 
 const HydrologySnapshot& HydrologySystem::rebuild(const TerrainHeightfield& terrain) {
+    return rebuild(terrain, {});
+}
+
+const HydrologySnapshot& HydrologySystem::rebuild(const TerrainHeightfield& terrain, std::span<const TerrainPageCoord> pages) {
     const auto start = std::chrono::steady_clock::now();
-    snapshot_ = HydrologySnapshot::build(terrain, {}, config_);
+    snapshot_ = HydrologySnapshot::build(terrain, pages, config_);
     update_metrics_ = {};
-    update_metrics_.resident_pages = terrain.resident_pages().size();
+    update_metrics_.resident_pages = pages.empty() ? terrain.resident_pages().size() : pages.size();
     update_metrics_.recomputed_cells = snapshot_.cells().size();
     update_metrics_.update_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
     update_metrics_.derived = snapshot_.metrics();

@@ -291,6 +291,17 @@ void terrain_tests() {
     CHECK(moved_render.pages == 9U);
     CHECK(moved_render.pages_created > 0U && moved_render.pages_destroyed > 0U);
 
+    TerrainHeightfield keep_field(config);
+    keep_field.update_residency(4.0, 4.0, 1U);
+    CHECK(keep_field.find_page({-1, 0}) != nullptr);
+    keep_field.update_residency(4.0 + keep_field.page_extent(), 4.0, 1U);
+    CHECK(keep_field.find_page({-1, 0}) == nullptr);
+    TerrainHeightfield keep_field_hysteresis(config);
+    keep_field_hysteresis.update_residency(4.0, 4.0, 1U);
+    keep_field_hysteresis.update_residency(4.0 + keep_field_hysteresis.page_extent(), 4.0, 1U, 2U);
+    CHECK(keep_field_hysteresis.find_page({-1, 0}) != nullptr);
+    CHECK(keep_field_hysteresis.find_page({2, 0}) != nullptr);
+
     TerrainHeightfield roads(config);
     roads.update_residency(4.0, 4.0, 1U);
     transport::RoadNetworkSource source;
@@ -2180,6 +2191,10 @@ void hydrology_and_water_tests() {
     }
     HydrologySystem system;
     system.rebuild(rolling);
+    const std::array<TerrainPageCoord, 1> nearby_pages{{{0, 0}}};
+    system.rebuild(rolling, nearby_pages);
+    CHECK(system.snapshot().validate());
+    CHECK(system.update_metrics().resident_pages == 1U);
     const auto edit = apply_terrain_brush(rolling, {TerrainEditOperation::RaiseLower, 8.0, 8.0, 2.0, 1.0, 0.0, TerrainBrushFalloff::Constant});
     CHECK(edit.success);
     system.rebuild_after_terrain_edit(rolling, edit.changed_pages);

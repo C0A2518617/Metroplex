@@ -14,6 +14,12 @@ const TerrainRenderMetrics& TerrainRenderPageCache::synchronize(const terrain::T
     std::unordered_set<terrain::TerrainPageCoord, terrain::TerrainPageCoordHash> active;
     active.reserve(heightfield.resident_pages().size());
     const auto resolution = heightfield.config().resolution;
+    // The simulation keeps the full heightfield resolution for picking and
+    // hydrology, but far terrain does not need one rendered vertex per sample.
+    // Downsample the visual mesh for the production 33x33 pages (small test
+    // pages retain their exact resolution).
+    const std::uint32_t render_step = resolution >= 33U ? 2U : 1U;
+    const std::uint32_t render_resolution = (resolution - 1U) / render_step + 1U;
     const auto spacing = heightfield.config().sample_spacing;
     const auto extent = heightfield.page_extent();
     for (const auto* source : heightfield.resident_pages()) {
@@ -25,19 +31,21 @@ const TerrainRenderMetrics& TerrainRenderPageCache::synchronize(const terrain::T
         page.source_version = source->version;
         page.bounds = {static_cast<double>(source->coord.x) * extent, static_cast<double>(source->coord.z) * extent,
             static_cast<double>(source->coord.x + 1) * extent, static_cast<double>(source->coord.z + 1) * extent};
-        page.mesh.vertices.reserve(static_cast<std::size_t>(resolution) * resolution);
-        page.visual_values.reserve(static_cast<std::size_t>(resolution) * resolution);
-        page.mesh.indices.reserve(static_cast<std::size_t>(resolution - 1U) * (resolution - 1U) * 6U);
-        for (std::uint32_t z = 0; z < resolution; ++z) {
-            for (std::uint32_t x = 0; x < resolution; ++x) {
-                const auto height = source->heights[static_cast<std::size_t>(z) * resolution + x];
-                const float world_x = static_cast<float>(static_cast<double>(source->coord.x) * extent + x * spacing);
-                const float world_z = static_cast<float>(static_cast<double>(source->coord.z) * extent + z * spacing);
+        page.mesh.vertices.reserve(static_cast<std::size_t>(render_resolution) * render_resolution);
+        page.visual_values.reserve(static_cast<std::size_t>(render_resolution) * render_resolution);
+        page.mesh.indices.reserve(static_cast<std::size_t>(render_resolution - 1U) * (render_resolution - 1U) * 6U);
+        for (std::uint32_t z = 0; z < render_resolution; ++z) {
+            for (std::uint32_t x = 0; x < render_resolution; ++x) {
+                const auto sample_x = std::min(x * render_step, resolution - 1U);
+                const auto sample_z = std::min(z * render_step, resolution - 1U);
+                const auto height = source->heights[static_cast<std::size_t>(sample_z) * resolution + sample_x];
+                const float world_x = static_cast<float>(static_cast<double>(source->coord.x) * extent + sample_x * spacing);
+                const float world_z = static_cast<float>(static_cast<double>(source->coord.z) * extent + sample_z * spacing);
                 page.mesh.vertices.push_back({{world_x, height, world_z}});
                 auto shade = static_cast<std::uint8_t>(10U + std::clamp(static_cast<int>(std::lround(height * 0.35f)) + 3, 0, 6));
                 if (hydrology != nullptr) {
-                    const auto global_x = static_cast<std::int64_t>(source->coord.x) * static_cast<std::int64_t>(resolution - 1U) + x;
-                    const auto global_z = static_cast<std::int64_t>(source->coord.z) * static_cast<std::int64_t>(resolution - 1U) + z;
+                    const auto global_x = static_cast<std::int64_t>(source->coord.x) * static_cast<std::int64_t>(resolution - 1U) + sample_x;
+                    const auto global_z = static_cast<std::int64_t>(source->coord.z) * static_cast<std::int64_t>(resolution - 1U) + sample_z;
                     if (const auto* cell = hydrology->find(global_x, global_z)) {
                         if (cell->sink != terrain::HydrologySinkKind::Draining) shade = 31U;
                         else if (cell->accumulation >= hydrology->config().major_river_accumulation) shade = 30U;
@@ -47,11 +55,11 @@ const TerrainRenderMetrics& TerrainRenderPageCache::synchronize(const terrain::T
                 page.visual_values.push_back(shade);
             }
         }
-        for (std::uint32_t z = 0; z + 1U < resolution; ++z) {
-            for (std::uint32_t x = 0; x + 1U < resolution; ++x) {
-                const auto a = z * resolution + x;
+        for (std::uint32_t z = 0; z + 1U < render_resolution; ++z) {
+            for (std::uint32_t x = 0; x + 1U < render_resolution; ++x) {
+                const auto a = z * render_resolution + x;
                 const auto b = a + 1U;
-                const auto c = a + resolution;
+                const auto c = a + render_resolution;
                 const auto d = c + 1U;
                 page.mesh.indices.insert(page.mesh.indices.end(), {a, c, b, b, c, d});
             }

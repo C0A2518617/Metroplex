@@ -25,7 +25,9 @@ public:
     [[nodiscard]] bool consume_left_click() noexcept;
     [[nodiscard]] bool consume_right_click() noexcept;
     [[nodiscard]] bool consume_key(std::uint8_t virtual_key) noexcept;
+    [[nodiscard]] bool key_down(std::uint8_t virtual_key) const noexcept { return down_keys_[virtual_key]; }
     [[nodiscard]] bool consume_right_drag(std::int32_t& delta_x, std::int32_t& delta_y) noexcept;
+    [[nodiscard]] float consume_mouse_wheel() noexcept;
 
     [[nodiscard]] HWND native_handle() const noexcept { return hwnd_; }
     [[nodiscard]] std::uint32_t width() const noexcept { return width_; }
@@ -42,6 +44,7 @@ private:
     std::uint32_t height_ = 0;
     ResizeCallback on_resize_;
     std::array<bool, 256> pressed_keys_{};
+    std::array<bool, 256> down_keys_{};
     std::int32_t mouse_x_ = 0;
     std::int32_t mouse_y_ = 0;
     bool left_click_ = false;
@@ -50,6 +53,7 @@ private:
     bool right_moved_ = false;
     std::int32_t drag_delta_x_ = 0;
     std::int32_t drag_delta_y_ = 0;
+    float wheel_delta_ = 0.0F;
 };
 
 } // namespace metroplex::platform::windows

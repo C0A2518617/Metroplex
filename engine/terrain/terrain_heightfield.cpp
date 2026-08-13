@@ -229,21 +229,29 @@ TerrainGradientSample TerrainHeightfield::sample_gradient(double world_x, double
     return {TerrainSampleStatus::Resident, dx, dz, -dx / length, 1.0 / length, -dz / length};
 }
 
-const TerrainResidencyMetrics& TerrainHeightfield::update_residency(double world_x, double world_z, std::uint32_t radius_pages) {
+const TerrainResidencyMetrics& TerrainHeightfield::update_residency(double world_x, double world_z, std::uint32_t radius_pages,
+    std::uint32_t keep_radius_pages) {
     const auto start = std::chrono::steady_clock::now();
-    if (!std::isfinite(world_x) || !std::isfinite(world_z) || radius_pages > 1024U) throw std::invalid_argument("invalid terrain residency request");
+    if (keep_radius_pages == 0U) keep_radius_pages = radius_pages;
+    if (keep_radius_pages < radius_pages) keep_radius_pages = radius_pages;
+    if (!std::isfinite(world_x) || !std::isfinite(world_z) || radius_pages > 1024U || keep_radius_pages > 1024U)
+        throw std::invalid_argument("invalid terrain residency request");
     const auto center = page_coord(world_x, world_z);
     std::vector<TerrainPageCoord> desired;
-    std::unordered_set<TerrainPageCoord, TerrainPageCoordHash> desired_set;
+    std::unordered_set<TerrainPageCoord, TerrainPageCoordHash> keep_set;
     const auto diameter = static_cast<std::size_t>(radius_pages) * 2U + 1U;
+    const auto keep_diameter = static_cast<std::size_t>(keep_radius_pages) * 2U + 1U;
     desired.reserve(diameter * diameter);
-    desired_set.reserve(diameter * diameter);
-    for (std::int64_t z = static_cast<std::int64_t>(center.z) - radius_pages; z <= static_cast<std::int64_t>(center.z) + radius_pages; ++z) {
-        for (std::int64_t x = static_cast<std::int64_t>(center.x) - radius_pages; x <= static_cast<std::int64_t>(center.x) + radius_pages; ++x) {
+    keep_set.reserve(keep_diameter * keep_diameter);
+    for (std::int64_t z = static_cast<std::int64_t>(center.z) - keep_radius_pages; z <= static_cast<std::int64_t>(center.z) + keep_radius_pages; ++z) {
+        for (std::int64_t x = static_cast<std::int64_t>(center.x) - keep_radius_pages; x <= static_cast<std::int64_t>(center.x) + keep_radius_pages; ++x) {
             if (x < std::numeric_limits<std::int32_t>::min() || x > std::numeric_limits<std::int32_t>::max() ||
                 z < std::numeric_limits<std::int32_t>::min() || z > std::numeric_limits<std::int32_t>::max()) continue;
             const TerrainPageCoord coord{static_cast<std::int32_t>(x), static_cast<std::int32_t>(z)};
-            desired.push_back(coord); desired_set.insert(coord);
+            keep_set.insert(coord);
+            if (x >= static_cast<std::int64_t>(center.x) - radius_pages && x <= static_cast<std::int64_t>(center.x) + radius_pages &&
+                z >= static_cast<std::int64_t>(center.z) - radius_pages && z <= static_cast<std::int64_t>(center.z) + radius_pages)
+                desired.push_back(coord);
         }
     }
     std::size_t created = 0;
@@ -255,7 +263,7 @@ const TerrainResidencyMetrics& TerrainHeightfield::update_residency(double world
     }
     std::size_t destroyed = 0;
     for (auto iterator = pages_.begin(); iterator != pages_.end();) {
-        if (!desired_set.contains(iterator->first)) {
+        if (!keep_set.contains(iterator->first)) {
             if (iterator->second.edited) stored_pages_[iterator->first] = std::move(iterator->second);
             iterator = pages_.erase(iterator); ++destroyed;
         }
