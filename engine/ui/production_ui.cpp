@@ -90,6 +90,16 @@ ProductionUiLayout build_production_ui_layout(std::uint32_t width, std::uint32_t
     add_widget(layout, NotificationStack, WidgetKind::Notification, layout.notification_stack, "ui.notifications", true, 2);
     if (inspector_open) add_widget(layout, Inspector, WidgetKind::ScrollView, layout.inspector, "ui.inspector", true, 3);
     if (screen != UiScreen::City) add_widget(layout, ModalLayer, WidgetKind::Modal, layout.modal_layer, "ui.management", true, 10);
+    if (screen == UiScreen::Settings) {
+        constexpr std::array<std::string_view, 5> labels{"settings.master_volume", "settings.ui_volume", "settings.effects_volume", "settings.ambient_volume", "settings.music_volume"};
+        for (std::uint32_t index = 0U; index < labels.size(); ++index) {
+            add_widget(layout, {300U + index}, WidgetKind::Slider,
+                {layout.modal_layer.x + 32.0F * s, layout.modal_layer.y + (52.0F + static_cast<float>(index) * 62.0F) * s,
+                 layout.modal_layer.width - 64.0F * s, 36.0F * s}, labels[index], true, 11);
+        }
+        add_widget(layout, {305U}, WidgetKind::Toggle,
+            {layout.modal_layer.x + 32.0F * s, layout.modal_layer.y + 370.0F * s, 240.0F * s, 36.0F * s}, "settings.muted", true, 11);
+    }
 
     const float button = 48.0F * s;
     const float gap = 7.0F * s;
@@ -100,10 +110,12 @@ ProductionUiLayout build_production_ui_layout(std::uint32_t width, std::uint32_t
             add_widget(layout, {100U + index}, WidgetKind::Button, bounds, "ui.tool", true, 1);
         }
     }
-    for (std::uint32_t index = 0U; index < 6U; ++index) {
+    const float tab_width = std::min(108.0F * s, std::max(24.0F * s, (layout.top_status.width - 24.0F * s) / 7.0F - 8.0F * s));
+    const float tab_step = tab_width + 8.0F * s;
+    for (std::uint32_t index = 0U; index < 7U; ++index) {
         add_widget(layout, {200U + index}, WidgetKind::Tab,
-            {layout.top_status.x + 12.0F * s + static_cast<float>(index) * 116.0F * s,
-                layout.top_status.y + 8.0F * s, 108.0F * s, 32.0F * s}, "ui.screen", true, 1);
+            {layout.top_status.x + 12.0F * s + static_cast<float>(index) * tab_step,
+                layout.top_status.y + 8.0F * s, tab_width, 32.0F * s}, "ui.screen", true, 1);
     }
     return layout;
 }
@@ -150,9 +162,12 @@ void UiInputRouter::clear() noexcept {
 }
 
 bool validate_ui_persistent_state(const UiPersistentState& state) noexcept {
-    return state.version == 1U && static_cast<std::uint8_t>(state.screen) <= static_cast<std::uint8_t>(UiScreen::Notifications) &&
+    const auto valid_volume = [](float value) { return std::isfinite(value) && value >= 0.0F && value <= 1.0F; };
+    return state.version == 1U && static_cast<std::uint8_t>(state.screen) <= static_cast<std::uint8_t>(UiScreen::Settings) &&
         static_cast<std::uint8_t>(state.tool) <= static_cast<std::uint8_t>(ToolMode::DataView) && state.data_metric <= 32U &&
-        std::isfinite(state.interface_scale) && state.interface_scale >= 0.667F && state.interface_scale <= 2.0F;
+        std::isfinite(state.interface_scale) && state.interface_scale >= 0.667F && state.interface_scale <= 2.0F &&
+        valid_volume(state.audio_master_volume) && valid_volume(state.audio_ui_volume) && valid_volume(state.audio_effects_volume) &&
+        valid_volume(state.audio_ambient_volume) && valid_volume(state.audio_music_volume);
 }
 
 void ToolSession::activate(ToolMode next, std::uint32_t next_option) noexcept {

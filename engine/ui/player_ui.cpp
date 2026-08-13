@@ -70,10 +70,11 @@ PlayerUiLayout build_player_ui_layout(std::uint32_t width, std::uint32_t height,
     rail(UiControlId::Data, "D", "DATA VIEWS", state.category == BuildCategory::Data);
     rail(UiControlId::InspectTool, "?", "INSPECT", state.tool == PlayerTool::Inspect);
 
-    constexpr std::array<std::pair<UiControlId, std::string_view>, 6> navigation{{
+    constexpr std::array<std::pair<UiControlId, std::string_view>, 7> navigation{{
         {UiControlId::CityScreen, "CITY"}, {UiControlId::StatisticsScreen, "STATS"},
         {UiControlId::FinanceScreen, "FINANCE"}, {UiControlId::MunicipalitiesScreen, "REGION"},
-        {UiControlId::RailServicesScreen, "SERVICES"}, {UiControlId::NotificationsScreen, "ALERTS"}}};
+        {UiControlId::RailServicesScreen, "SERVICES"}, {UiControlId::NotificationsScreen, "ALERTS"},
+        {UiControlId::SettingsScreen, "SETTINGS"}}};
     const float nav_width = layout.top_nav.width / static_cast<float>(navigation.size());
     for (std::size_t index = 0U; index < navigation.size(); ++index) {
         add_control(layout, navigation[index].first,
@@ -217,6 +218,7 @@ std::string_view ui_control_name(UiControlId control) noexcept {
     case UiControlId::MunicipalitiesScreen: return "MunicipalitiesScreen";
     case UiControlId::RailServicesScreen: return "RailServicesScreen";
     case UiControlId::NotificationsScreen: return "NotificationsScreen";
+    case UiControlId::SettingsScreen: return "SettingsScreen";
     case UiControlId::Roads: return "Roads";
     case UiControlId::Rail: return "Rail";
     case UiControlId::Zoning: return "Zoning";

@@ -1889,6 +1889,8 @@ void production_ui_foundation_tests() {
     CHECK(validate_ui_persistent_state({.screen = UiScreen::Finance, .tool = ToolMode::DataView,
         .data_metric = static_cast<std::uint8_t>(DataMetric::Congestion), .interface_scale = 1.25F}));
     CHECK(!validate_ui_persistent_state({.interface_scale = 5.0F}));
+    CHECK(validate_ui_persistent_state({.screen = UiScreen::Settings, .audio_master_volume = 0.65F, .audio_muted = true}));
+    CHECK(!validate_ui_persistent_state({.audio_music_volume = 2.0F}));
 }
 
 void data_visualization_tests() {

@@ -936,13 +936,14 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 return;
             }
             if (control == CityScreen || control == StatisticsScreen || control == FinanceScreen ||
-                control == MunicipalitiesScreen || control == RailServicesScreen || control == NotificationsScreen) {
+                control == MunicipalitiesScreen || control == RailServicesScreen || control == NotificationsScreen || control == SettingsScreen) {
                 clear_player_views();
                 player_ui.screen = control == CityScreen ? ui::UiScreen::City :
                     control == StatisticsScreen ? ui::UiScreen::Statistics :
                     control == FinanceScreen ? ui::UiScreen::Finance :
                     control == MunicipalitiesScreen ? ui::UiScreen::Municipalities :
-                    control == RailServicesScreen ? ui::UiScreen::RailServices : ui::UiScreen::Notifications;
+                    control == RailServicesScreen ? ui::UiScreen::RailServices :
+                    control == NotificationsScreen ? ui::UiScreen::Notifications : ui::UiScreen::Settings;
                 player_ui.tool = ui::PlayerTool::Select;
                 return;
             }

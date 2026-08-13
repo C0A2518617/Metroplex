@@ -110,6 +110,12 @@ struct UiPersistentState {
     float interface_scale = 1.0F;
     bool inspector_open = false;
     bool notification_panel_open = true;
+    float audio_master_volume = 1.0F;
+    float audio_ui_volume = 1.0F;
+    float audio_effects_volume = 1.0F;
+    float audio_ambient_volume = 1.0F;
+    float audio_music_volume = 1.0F;
+    bool audio_muted = false;
 };
 
 [[nodiscard]] bool validate_ui_persistent_state(const UiPersistentState& state) noexcept;
