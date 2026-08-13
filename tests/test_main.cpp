@@ -1,4 +1,6 @@
 #include "engine/assets/runtime_asset.h"
+#include "engine/assets/material_runtime.h"
+#include "engine/assets/mtx_asset.h"
 #include "engine/economy/aggregate_economy.h"
 #include "engine/jobs/job_system.h"
 #include "engine/graphics/road_render.h"
@@ -80,6 +82,7 @@ void utility_tests() {
 }
 
 void asset_tests() {
+    using namespace metroplex::assets;
     const auto path = std::filesystem::temp_directory_path() / "metroplex_test_asset.masset";
     const std::vector<std::byte> payload{std::byte{0x01}, std::byte{0x02}, std::byte{0x03}};
     metroplex::assets::write_runtime_asset(path, metroplex::assets::AssetType::Generic, payload);
@@ -89,6 +92,52 @@ void asset_tests() {
     CHECK(loaded.payload == payload);
     std::error_code error;
     std::filesystem::remove(path, error);
+
+    const std::filesystem::path asset_root{METROPLEX_TEST_ASSET_ROOT};
+    TextureRegistry textures; std::string message;
+    CHECK(textures.load_manifest(asset_root / "textures/buildings/textures.manifest", &message));
+    CHECK(textures.definitions().size() == 29U);
+    for (const auto& texture : textures.definitions()) {
+        if (texture.id == fallback_texture_id) continue;
+        const bool requested = textures.request(texture.id, &message);
+        if (!requested) std::cerr << "texture load: " << texture.name << ": " << message << '\n';
+        CHECK(requested);
+        const auto* resident = textures.find(texture.id);
+        CHECK(resident != nullptr && resident->width == 256U && resident->height == 256U);
+    }
+    CHECK(textures.metrics().resident == 29U);
+    CHECK(textures.resolve(123456U, true) == fallback_texture_id);
+    CHECK(textures.resolve(123456U, false) == 0U);
+    TextureDefinition duplicate{}; duplicate.id = 1U; duplicate.name = "duplicate"; duplicate.source_path = "duplicate.jpg";
+    CHECK(!textures.register_texture(duplicate, &message));
+    CHECK(textures.evict(1U));
+    CHECK(textures.find(1U)->residency == TextureResidency::NonResident);
+
+    MaterialRegistry materials;
+    CHECK(materials.load_manifest(asset_root / "materials/buildings.manifest", textures, &message));
+    CHECK(materials.definitions().size() == 12U);
+    CHECK(materials.find("wall_brick") != nullptr);
+    CHECK(materials.find("wall_brick")->normal == 0U);
+    AssetRuntimeRegistry assets;
+    CHECK(assets.load_directory(asset_root / "buildings", materials, &message));
+    CHECK(assets.metrics().building_assets == 7U);
+    CHECK(assets.metrics().attachment_slots >= 7U);
+    CHECK(assets.find("factory") != nullptr);
+
+    const auto temp = std::filesystem::temp_directory_path();
+    const auto mtx_path = temp / "metroplex_roundtrip.mtx";
+    MtxBuildingAsset roundtrip = *assets.find("detached_house");
+    roundtrip.id = 9001U; roundtrip.name = "roundtrip";
+    CHECK(write_mtx(mtx_path, roundtrip, &message));
+    MtxBuildingAsset decoded{}; CHECK(read_mtx(mtx_path, decoded, &message));
+    CHECK(decoded.id == roundtrip.id && decoded.attachment_slots == roundtrip.attachment_slots);
+    const auto corrupt_jpeg = temp / "metroplex_corrupt.jpg";
+    { std::ofstream output(corrupt_jpeg, std::ios::binary | std::ios::trunc); output << "not a jpeg"; }
+    CHECK(!inspect_texture_dimensions(corrupt_jpeg, &message).has_value());
+    const auto corrupt_mtx = temp / "metroplex_corrupt.mtx";
+    { std::ofstream output(corrupt_mtx, std::ios::trunc); output << "WRONG|99\n"; }
+    CHECK(!read_mtx(corrupt_mtx, decoded, &message));
+    std::filesystem::remove(mtx_path, error); std::filesystem::remove(corrupt_jpeg, error); std::filesystem::remove(corrupt_mtx, error);
 }
 
 void job_tests() {

@@ -30,6 +30,8 @@ set(METROPLEX_ENGINE_SOURCES
     engine/memory/allocations.cpp
     engine/jobs/job_system.cpp
     engine/assets/runtime_asset.cpp
+    engine/assets/material_runtime.cpp
+    engine/assets/mtx_asset.cpp
     engine/graphics/rhi/rhi.cpp
     engine/graphics/road_render.cpp
     engine/graphics/rail_render.cpp
@@ -123,6 +125,7 @@ endif()
 
 add_executable(metroplex_tests tests/test_main.cpp)
 target_link_libraries(metroplex_tests PRIVATE metroplex_engine)
+target_compile_definitions(metroplex_tests PRIVATE METROPLEX_TEST_ASSET_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/assets_source")
 
 add_executable(metroplex_core_simulation_tests tests/core_simulation_tests.cpp)
 target_link_libraries(metroplex_core_simulation_tests PRIVATE metroplex_engine)

@@ -1,0 +1,13 @@
+# kind|id|name|class|baseColor|normal|ORM|emissive|uvScale|texels/m|roughness|metallic|tint RGBA|scope
+material|101|wall_brick|Opaque|brick001|-|-|-|1.0|32|0.80|0.00|1.0|1.0|1.0|1.0|shared
+material|102|wall_concrete|Opaque|concrete001|-|-|-|1.0|32|0.82|0.00|1.0|1.0|1.0|1.0|shared
+material|103|wall_stone|Opaque|granite_brown|-|-|-|1.0|32|0.72|0.00|1.0|1.0|1.0|1.0|shared
+material|104|wall_wood|Opaque|wooddeck_used|-|-|-|1.0|32|0.86|0.00|1.0|1.0|1.0|1.0|shared
+material|105|wall_civic|Opaque|marble_wonder|-|-|-|1.0|32|0.52|0.00|0.85|0.88|0.92|1.0|shared
+material|111|roof_tile|Opaque|tile_roof|-|-|-|1.0|32|0.86|0.00|1.0|1.0|1.0|1.0|shared
+material|112|roof_kawara|Opaque|kawara|-|-|-|1.0|32|0.84|0.00|1.0|1.0|1.0|1.0|shared
+material|113|roof_terracotta|Opaque|terracotta_tile_mid|-|-|-|1.0|32|0.82|0.00|1.0|1.0|1.0|1.0|shared
+material|114|roof_metal|Opaque|totan|-|-|-|1.0|32|0.58|0.20|1.0|1.0|1.0|1.0|shared
+material|121|window_dark|Opaque|window01_dark|-|-|-|1.0|32|0.22|0.10|0.75|0.85|1.0|1.0|shared
+material|122|window_lit|Emissive|window01_light|-|-|window01_light|1.0|32|0.20|0.05|1.0|0.95|0.78|1.0|shared
+material|131|ground_asphalt|Ground|asphalt001|-|-|-|1.0|32|0.92|0.00|1.0|1.0|1.0|1.0|shared
