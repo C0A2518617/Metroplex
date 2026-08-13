@@ -733,6 +733,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         game::GameRules game_rules{};
         game_rules.mode = demo_build ? game::GameMode::Demo : game::GameMode::Standard;
         game_rules.maximum_elapsed_ticks = demo_build ? 2'400U : 0U;
+        // The demo must be playable through its timed ending even when the
+        // intentionally minimal starter city enters fiscal distress. Keep
+        // critical auto-pause for the full game, but let the demo timer win.
+        game_rules.auto_pause_critical = !demo_build;
         game_rules.difficulty = game::Difficulty::Normal;
         game_rules.city_name = "Metroplex";
         game_rules.region_name = "Metroplex Region";
@@ -1014,9 +1018,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             if (control == CaptureOnly) return;
             const auto return_to_city = [&] { player_ui.screen = ui::UiScreen::City; player_ui.tool = ui::PlayerTool::Select; player_ui.speed = ui::SimulationSpeed::One; };
             if (control == MainNewGame) {
+                core::log(core::LogLevel::Info, "UI: New Game selected");
                 game_rules.mode = demo_build ? game::GameMode::Demo : game::GameMode::Standard;
                 game_rules.maximum_elapsed_ticks = demo_build ? 2'400U : 0U;
-                game_session = game::GameSession(game_rules); game_session.start_new_game(); game_active = true; return_to_city(); return;
+                game_rules.auto_pause_critical = !demo_build;
+                game_session = game::GameSession(game_rules); game_session.start_new_game(); game_active = true; return_to_city();
+                core::log(core::LogLevel::Info, "UI: New Game ready");
+                return;
             }
             if (control == MainContinue || control == MainLoadGame) {
                 if (const auto slot = save_manager.continue_slot()) {
@@ -1631,7 +1639,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     }
                     preview_upload_required = true;
                 }
-                const auto simulation_steps = static_cast<std::uint8_t>(player_ui.speed);
+                // Menus and modal screens must be quiescent.  Before this gate the
+                // economy/finance systems advanced while the application was still
+                // sitting on Main Menu, so a user could enter New Game with a
+                // pre-aged city and autosave timing already consumed.
+                const auto simulation_steps = (game_active && player_ui.screen == ui::UiScreen::City)
+                    ? static_cast<std::uint8_t>(player_ui.speed) : 0U;
                 for (std::uint8_t simulation_step = 0U; simulation_step < simulation_steps; ++simulation_step) {
                     ++utility_tick;
                     rail_network.tick(utility_tick);
