@@ -2259,6 +2259,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     static_cast<double>(window.width()) / static_cast<double>(window.height());
                 presentation.perf.zoom_band = graphics::metro_zoom_band_name(graphics::metro_zoom_band(camera.world_height, hud_aspect));
                 presentation.perf.visible_width_km = graphics::visible_world_width(camera.world_height, hud_aspect) / 1000.0;
+                presentation.perf.zoom_factor = 16.0 / std::max(1.0e-6, camera.world_height);
+                presentation.perf.camera_x = camera.center_x;
+                presentation.perf.camera_z = camera.center_y;
                 presentation.estimated_cost = preview_cost; presentation.preview_active = road_tool.placing(); presentation.preview_valid = road_preview.points.size() >= 2U;
                 presentation.management_title = management_title; presentation.management_rows = management_rows;
                 presentation.build_version = shipping::build_version;

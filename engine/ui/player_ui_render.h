@@ -39,6 +39,9 @@ struct FramePerfOverlay {
     std::size_t visible_building_pages = 0;
     std::string_view zoom_band = "CLOSE";
     double visible_width_km = 0.0;
+    double zoom_factor = 1.0;
+    double camera_x = 0.0;
+    double camera_z = 0.0;
     bool visible = true;
 };
 

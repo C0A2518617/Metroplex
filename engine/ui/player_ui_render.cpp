@@ -186,6 +186,9 @@ PlayerUiMesh build_player_ui_mesh(std::uint32_t width, std::uint32_t height, con
         const auto timing = std::format("CPU {:.1f} GPU {:.1f} SIM {:.1f} {} {:.0f}KM",
             presentation.perf.cpu_ms, presentation.perf.gpu_ms, presentation.perf.simulation_ms,
             presentation.perf.zoom_band, presentation.perf.visible_width_km);
+        const auto camera_info = std::format("Zx{:.2f} C{:.1f},{:.1f}",
+            presentation.perf.zoom_factor,
+            presentation.perf.camera_x, presentation.perf.camera_z);
         const auto workload = std::format("DRAW {} TRI {} I{}/{} ID{} C{} UP {:.1f}K T{} R{} B{}",
             presentation.perf.draw_calls, presentation.perf.triangles,
             presentation.perf.instances, presentation.perf.resident_instances,
@@ -195,7 +198,8 @@ PlayerUiMesh build_player_ui_mesh(std::uint32_t width, std::uint32_t height, con
             presentation.perf.visible_building_pages);
         label(canvas, layout.top_nav.x + 10.0F * s, layout.top_nav.y + 34.0F * s, fps, 1.15F * s, accent);
         label(canvas, layout.top_nav.x + 88.0F * s, layout.top_nav.y + 34.0F * s, timing, 1.05F * s, muted);
-        label(canvas, layout.top_nav.x + 310.0F * s, layout.top_nav.y + 34.0F * s, workload, 1.05F * s, text);
+        label(canvas, layout.top_nav.x + 340.0F * s, layout.top_nav.y + 34.0F * s, camera_info, 1.05F * s, accent);
+        label(canvas, layout.top_nav.x + 470.0F * s, layout.top_nav.y + 34.0F * s, workload, 1.05F * s, text);
     }
     canvas.quad(layout.left_rail, panel);
     canvas.outline(layout.left_rail, 2.0F * s, border);
