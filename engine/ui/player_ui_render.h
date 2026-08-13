@@ -35,6 +35,8 @@ struct PlayerUiPresentation {
     std::array<double, 5> legend_values{};
     std::uint8_t legend_value_count = 0U;
     std::span<const double> graph_values;
+    std::string_view build_version = "1.0.0";
+    std::string_view product_label = "METROPLEX";
 };
 
 struct PlayerUiBuildMetrics {

@@ -21,7 +21,7 @@ enum class BuildCategory : std::uint8_t { Roads, Rail, Zoning, Utilities, Civic,
 enum class PlayerTool : std::uint8_t { Select, Road, Rail, Zoning, Utility, Civic, Demolition, Inspect };
 enum class OverlayKind : std::uint8_t { None, LandDevelopment, Transportation, Rail, Utilities, Civic, Economy, Freight };
 enum class SimulationSpeed : std::uint8_t { Paused = 0, One = 1, Two = 2, Four = 4 };
-enum class UiScreen : std::uint8_t { City, Statistics, Finance, Municipalities, RailServices, Notifications, Settings };
+enum class UiScreen : std::uint8_t { City, Statistics, Finance, Municipalities, RailServices, Notifications, Settings, MainMenu, PauseMenu, DemoEnding };
 
 struct UiRect {
     float x = 0.0F;
@@ -49,6 +49,10 @@ enum class UiControlId : std::uint8_t {
     FundingHealthcareDown, FundingHealthcareUp, FundingEducationDown, FundingEducationUp,
     RailPrevious, RailNext, RailTrainsetsDown, RailTrainsetsUp, RailToggleActive,
     MunicipalityPrevious, MunicipalityNext, NotificationNavigate, NotificationAcknowledge,
+    MainContinue, MainNewGame, MainLoadGame, MainSettings, MainCredits, MainQuit,
+    PauseResume, PauseSave, PauseLoad, PauseSettings, PauseMainMenu, PauseQuit,
+    DemoContinueToFull, DemoExit,
+    SettingsMute, SettingsAutosaveDown, SettingsAutosaveUp, SettingsGraphicsLow, SettingsGraphicsMedium, SettingsGraphicsHigh, SettingsSave, SettingsBack,
 };
 
 struct UiControl {

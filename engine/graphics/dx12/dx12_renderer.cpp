@@ -3,6 +3,7 @@
 #include "engine/assets/material_runtime.h"
 #include "engine/core/assertions.h"
 #include "engine/core/log.h"
+#include "engine/shipping/runtime_paths.h"
 
 #include <wincodec.h>
 
@@ -493,7 +494,7 @@ void Dx12Renderer::create_building_textures() {
         return SUCCEEDED(converter->CopyPixels(nullptr, width * bytes_per_pixel, static_cast<UINT>(pixels.size()), reinterpret_cast<BYTE*>(pixels.data())));
     };
     std::vector<std::vector<std::byte>> images; assets::TextureRegistry registry; std::string error;
-    const auto manifest = std::filesystem::path{METROPLEX_ASSET_SOURCE_DIR} / "textures/buildings/textures.manifest";
+    const auto manifest = shipping::RuntimePaths::from_process().asset_root / "textures/buildings/textures.manifest";
     if (registry.load_manifest(manifest, &error)) {
         for (const auto& texture : registry.definitions()) {
             if (texture.id == assets::fallback_texture_id) continue; std::vector<std::byte> pixels;

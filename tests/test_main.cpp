@@ -36,6 +36,10 @@
 #include "engine/audio/audio_runtime.h"
 #include "engine/graphics/world_scale.h"
 #include "engine/graphics/window_lighting.h"
+#include "engine/shipping/runtime_paths.h"
+#include "engine/shipping/settings.h"
+#include "engine/shipping/save_manager.h"
+#include "engine/ui/menu.h"
 
 // Keep test/save fixtures coupled to aggregate freight state layout changes.
 #include "engine/finance/municipal_finance.h"
@@ -103,7 +107,12 @@ void asset_tests() {
     std::error_code error;
     std::filesystem::remove(path, error);
 
-    const std::filesystem::path asset_root{METROPLEX_TEST_ASSET_ROOT};
+    auto asset_root = std::filesystem::current_path();
+    for (std::size_t depth = 0U; depth < 6U && !std::filesystem::exists(asset_root / "assets_source"); ++depth) {
+        if (asset_root == asset_root.root_path()) break;
+        asset_root = asset_root.parent_path();
+    }
+    asset_root /= "assets_source";
     TextureRegistry textures; std::string message;
     CHECK(textures.load_manifest(asset_root / "textures/buildings/textures.manifest", &message));
     CHECK(textures.definitions().size() == 29U);
@@ -3570,6 +3579,39 @@ void visual_audio_tests() {
     std::error_code fs_error; std::filesystem::remove(path, fs_error);
 }
 
+void shipping_demo_save_tests() {
+    using namespace metroplex;
+    game::GameRules demo_rules{}; demo_rules.mode = game::GameMode::Demo; demo_rules.maximum_elapsed_ticks = 4U; demo_rules.city_name = "Demo City";
+    game::GameSession demo{demo_rules}; demo.start_new_game(); game::ProgressMetrics metrics{}; metrics.population = 100U; metrics.cash = 1000.0;
+    demo.tick(4U, metrics); CHECK(demo.demo_state() == game::DemoState::Ending); CHECK(demo.demo_limit_reached());
+    const auto demo_state = demo.capture_persistent_state();
+    demo.tick(5U, metrics); CHECK(demo.demo_state() == game::DemoState::Ended);
+    const auto root = std::filesystem::temp_directory_path() / "metroplex_shipping_test";
+    std::error_code cleanup; std::filesystem::remove_all(root, cleanup);
+    auto paths = shipping::RuntimePaths::from_executable(root / "package" / "metroplex.exe"); paths.user_data_root = root / "user"; paths.save_root = paths.user_data_root / "saves"; paths.settings_path = paths.user_data_root / "settings.ini";
+    shipping::SaveManager manager(paths); std::string error;
+    CHECK(manager.save(shipping::SaveSlot::ManualSave, demo_state, {}, &error)); CHECK(manager.has_save(shipping::SaveSlot::ManualSave));
+    game::GameSessionPersistentState loaded{}; shipping::SaveLoadReport report{}; CHECK(manager.load(shipping::SaveSlot::ManualSave, loaded, &report));
+    CHECK(loaded.rules.mode == game::GameMode::Demo && loaded.demo_state == game::DemoState::Ending); CHECK(report.metadata.save_version == 2U && report.metadata.product_edition == game::ProductEdition::Demo);
+    game::GameRules full_rules = loaded.rules; full_rules.mode = game::GameMode::Standard; game::GameSession full{full_rules}; loaded.rules.mode = game::GameMode::Standard; loaded.demo_state = game::DemoState::NotApplicable; CHECK(full.restore_persistent_state(loaded, &error));
+    std::ofstream corrupt(manager.slot_path(shipping::SaveSlot::ManualSave), std::ios::binary | std::ios::trunc); corrupt << "corrupt"; corrupt.close(); CHECK(manager.load(shipping::SaveSlot::ManualSave, loaded, &report)); CHECK(report.recovered_backup);
+
+    shipping::SettingsState settings = shipping::default_settings(); settings.width = 1920U; settings.autosave_interval_seconds = 300U; settings.muted = true;
+    CHECK(shipping::save_settings(paths.settings_path, settings, &error)); shipping::SettingsState restored_settings{}; CHECK(shipping::load_settings(paths.settings_path, restored_settings, &error)); CHECK(restored_settings.width == 1920U && restored_settings.muted && restored_settings.autosave_interval_seconds == 300U);
+    { std::ofstream broken_settings(paths.settings_path, std::ios::trunc); broken_settings << "muted=not-a-boolean\n"; }
+    restored_settings.width = 1920U; CHECK(!shipping::load_settings(paths.settings_path, restored_settings, &error));
+    CHECK(restored_settings.width == shipping::default_settings().width && !restored_settings.muted);
+    const auto main_items = ui::menu_items(ui::MenuMode::Main, true); CHECK(main_items.size() == 6U && main_items.front().label == "Continue");
+    const auto pause_items = ui::menu_items(ui::MenuMode::Pause, true); CHECK(pause_items.size() == 6U && pause_items[1].label == "Save");
+    const auto demo_items = ui::menu_items(ui::MenuMode::DemoEnding); CHECK(demo_items.size() == 2U && ui::menu_action_allowed(ui::MenuMode::DemoEnding, ui::MenuAction::ContinueToFull));
+    ui::PlayerUiState menu_state{}; menu_state.screen = ui::UiScreen::MainMenu;
+    const auto menu_layout = ui::build_player_ui_layout(1920U, 1080U, menu_state); CHECK(menu_layout.valid(1920U, 1080U));
+    ui::PlayerUiPresentation menu_presentation{}; menu_presentation.build_version = "1.0.0"; menu_presentation.product_label = "METROPLEX";
+    CHECK(!ui::build_player_ui_mesh(1920U, 1080U, menu_state, menu_presentation).vertices.empty());
+    CHECK(shipping::is_portable_asset_reference("textures/buildings/textures.manifest")); CHECK(!shipping::is_portable_asset_reference("C:/developer/assets/file"));
+    std::filesystem::remove_all(root, cleanup);
+}
+
 int main() {
     math_tests();
     utility_tests();
@@ -3615,6 +3657,7 @@ int main() {
     rail_tests();
     game_session_tests();
     visual_audio_tests();
+    shipping_demo_save_tests();
     if (failures == 0) std::cout << "metroplex_tests: all checks passed\n";
     else std::cout << "metroplex_tests: " << failures << " failure(s)\n";
     return failures == 0 ? 0 : 1;

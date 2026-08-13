@@ -39,6 +39,11 @@
 #include "engine/ui/notification_center.h"
 #include "engine/game/game_session.h"
 #include "engine/audio/audio_runtime.h"
+#include "engine/shipping/runtime_paths.h"
+#include "engine/shipping/settings.h"
+#include "engine/shipping/save_manager.h"
+#include "engine/shipping/build_info.h"
+#include "engine/persistence/world_save.h"
 
 #include <Windows.h>
 
@@ -538,20 +543,43 @@ metroplex::transport::RoadNetworkSource make_render_fixture(std::uint64_t count,
 
 int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
     using namespace metroplex;
-    core::initialize_logging();
+    const auto runtime_paths = shipping::RuntimePaths::from_process();
+    core::initialize_logging(runtime_paths.log_root / "metroplex.log");
     try {
+        shipping::SettingsState shipping_settings{};
+        std::string settings_error;
+        (void)shipping::load_settings(runtime_paths.settings_path, shipping_settings, &settings_error);
         const std::wstring arguments = command_line ? command_line : L"";
+        const bool demo_build =
+#ifdef METROPLEX_DEMO_BUILD
+            true;
+#else
+            arguments.find(L"--demo") != std::wstring::npos;
+#endif
         const bool smoke_test = arguments.find(L"--smoke-test") != std::wstring::npos;
+        const bool save_self_test = arguments.find(L"--save-self-test") != std::wstring::npos;
         const bool curve_benchmark = arguments.find(L"--curve-heavy") != std::wstring::npos;
         const bool flat_terrain = arguments.find(L"--flat-terrain") != std::wstring::npos;
         const bool hydrology_debug = arguments.find(L"--hydrology-debug") != std::wstring::npos;
+        if (const auto position = arguments.find(L"--validate-save="); position != std::wstring::npos) {
+            const auto save_path = std::filesystem::path(arguments.substr(position + 16U));
+            game::GameSessionPersistentState loaded{}; game::SaveMetadata metadata{}; std::string load_error;
+            bool valid = game::load_game_session(save_path, loaded, &load_error, &metadata);
+            if (!valid) {
+                shipping::CitySaveState city{}; std::string city_error;
+                valid = shipping::load_city(save_path, city, &city_error, &metadata);
+                if (!valid) load_error += "; city: " + city_error;
+            }
+            core::log_format(valid ? core::LogLevel::Info : core::LogLevel::Error, "Save validation {}: {}", valid ? "passed" : "failed", valid ? metadata.build_version : load_error);
+            core::shutdown_logging(); return valid ? 0 : 2;
+        }
         std::uint64_t road_benchmark_count = 0U;
         if (const auto position = arguments.find(L"--road-count="); position != std::wstring::npos) {
             road_benchmark_count = std::stoull(arguments.substr(position + 13U));
         }
         platform::windows::Win32Window window;
         graphics::dx12::Dx12Renderer renderer;
-        if (!window.create(L"Metroplex", 1280, 720, [&renderer](std::uint32_t width, std::uint32_t height) {
+        if (!window.create(L"Metroplex", shipping_settings.width, shipping_settings.height, [&renderer](std::uint32_t width, std::uint32_t height) {
                 renderer.resize(width, height);
             })) {
             core::log(core::LogLevel::Fatal, "Metroplex window creation failed");
@@ -561,6 +589,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         renderer.initialize(window.native_handle(), window.width(), window.height());
         window.show();
         core::log_format(core::LogLevel::Info, "Metroplex started with {} backend", renderer.backend_name());
+        core::log_format(core::LogLevel::Info, "Metroplex build {}", shipping::build_version);
 
         transport::RoadNetworkSource road_source = road_benchmark_count > 0U ?
             make_render_fixture(road_benchmark_count, curve_benchmark) : transport::RoadNetworkSource::make_irregular_fixture();
@@ -699,14 +728,20 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         bool goods_view = false;
         std::uint8_t goods_view_mode = 0;
         ui::PlayerUiState player_ui;
+        shipping::SaveManager save_manager(runtime_paths);
+        save_manager.set_autosave_interval(std::chrono::seconds{shipping_settings.autosave_interval_seconds});
         game::GameRules game_rules{};
-        game_rules.mode = game::GameMode::Standard;
+        game_rules.mode = demo_build ? game::GameMode::Demo : game::GameMode::Standard;
+        game_rules.maximum_elapsed_ticks = demo_build ? 2'400U : 0U;
         game_rules.difficulty = game::Difficulty::Normal;
         game_rules.city_name = "Metroplex";
         game_rules.region_name = "Metroplex Region";
         game::GameSession game_session(game_rules);
-        game_session.start_new_game();
+        bool game_active = false;
+        player_ui.screen = ui::UiScreen::MainMenu;
         audio::AudioRuntime audio_runtime;
+        audio_runtime.set_settings({shipping_settings.master_volume, shipping_settings.ui_volume, shipping_settings.effects_volume,
+            shipping_settings.ambient_volume, shipping_settings.music_volume, shipping_settings.muted});
         std::string audio_error;
         (void)audio_runtime.register_builtin_clip({1U, "ui_click", {}, audio::AudioCategory::UI, 0.45F, 1.0F, false, false, 220U}, &audio_error);
         (void)audio_runtime.register_builtin_clip({2U, "construction", {}, audio::AudioCategory::Construction, 0.65F, 1.0F, false, false, 180U}, &audio_error);
@@ -829,6 +864,44 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     assignment.metrics().max_volume_capacity);
             }
         };
+        const auto capture_city_state = [&] {
+            (void)utility_loop.update(utility_tick, true); (void)power_loop.update(utility_tick, true);
+            // A save can be requested before the first simulation frame (for example by
+            // the shipping self-test or immediately after New Game).  Materialize the
+            // derived civic/outcome state once so the persisted snapshot is restorable
+            // even when no frame has run yet.
+            const auto civic_snapshot = visual_civic.capture_persistent_state();
+            if (civic_snapshot.facility_diagnostics.size() != civic_snapshot.facilities.size()) {
+                (void)visual_civic.update(utility_tick);
+            }
+            const auto outcome_snapshot = visual_outcomes.capture_persistent_state();
+            if (outcome_snapshot.chunks.size() != utility_world.chunks().size()) {
+                (void)visual_outcomes.update(utility_tick);
+            }
+            shipping::CitySaveState city{};
+            city.session = game_session.capture_persistent_state();
+            city.world.simulation_tick = utility_tick;
+            city.world.world = utility_world.capture_persistent_state(); city.world.economy = visual_economy.capture_persistent_state();
+            city.world.terrain = terrain_heightfield.capture_persistent_state(); city.world.roads = road_source.capture_persistent_state();
+            city.world.zoning = zoning.capture_persistent_state(); city.world.housing = visual_housing.capture_persistent_state(); city.world.land_use = visual_land_use.capture_persistent_state();
+            city.world.migration = visual_migration.capture_persistent_state(); city.world.water = water_network.capture_persistent_state(); city.world.sewage = sewage_network.capture_persistent_state(); city.world.water_loop = utility_loop.capture_persistent_state();
+            city.world.power = power_network.capture_persistent_state(); city.world.power_loop = power_loop.capture_persistent_state(); city.world.land_value = visual_land_value.capture_persistent_state();
+            city.world.civic = visual_civic.capture_persistent_state(); city.world.outcomes = visual_outcomes.capture_persistent_state(); city.world.transport_demand = visual_transport.capture_persistent_state(); city.world.goods_flow = visual_goods.capture_persistent_state();
+            city.world.building_development = visual_development.capture_persistent_state(); city.world.municipal_finance = visual_finance.capture_persistent_state(); city.world.rail = rail_network.capture_persistent_state();
+            return city;
+        };
+        const auto restore_city_state = [&](const shipping::CitySaveState& city, std::string* error) {
+            if (!game_session.restore_persistent_state(city.session, error)) return false;
+            if (!utility_world.restore_persistent_state(city.world.world, error) || !visual_economy.restore_persistent_state(city.world.economy, error) ||
+                !terrain_heightfield.restore_persistent_state(city.world.terrain, error) || !road_source.restore_persistent_state(city.world.roads, error) ||
+                !zoning.restore_persistent_state(city.world.zoning, error) || !visual_housing.restore_persistent_state(city.world.housing, error) || !visual_land_use.restore_persistent_state(city.world.land_use, error) ||
+                !visual_migration.restore_persistent_state(city.world.migration, error) || !water_network.restore_persistent_state(city.world.water, error) || !sewage_network.restore_persistent_state(city.world.sewage, error) || !utility_loop.restore_persistent_state(city.world.water_loop, error) ||
+                !power_network.restore_persistent_state(city.world.power, error) || !power_loop.restore_persistent_state(city.world.power_loop, error) || !visual_land_value.restore_persistent_state(city.world.land_value, error) ||
+                !visual_civic.restore_persistent_state(city.world.civic, error) || !visual_outcomes.restore_persistent_state(city.world.outcomes, error) || !visual_transport.restore_persistent_state(city.world.transport_demand, error) || !visual_goods.restore_persistent_state(city.world.goods_flow, error) ||
+                !visual_development.restore_persistent_state(city.world.building_development, error) || !visual_finance.restore_persistent_state(city.world.municipal_finance, error) || !rail_network.restore_persistent_state(city.world.rail, error)) return false;
+            compile_routing(); building_projection.project_all(); parcel_visual_pages = graphics::project_parcel_buildings(parcel_buildings, building_projection.assets(), utility_tick);
+            geometry_dirty = true; terrain_upload_required = true; preview_upload_required = true; page_upload_required = true; building_upload_required = true; return true;
+        };
         const auto schedule_routing_rebuild = [&] {
             routing_debounce.notify_edit();
             assignment_delay_frames = 0U;
@@ -939,9 +1012,73 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         const auto apply_ui_control = [&](ui::UiControlId control) {
             using enum ui::UiControlId;
             if (control == CaptureOnly) return;
+            const auto return_to_city = [&] { player_ui.screen = ui::UiScreen::City; player_ui.tool = ui::PlayerTool::Select; player_ui.speed = ui::SimulationSpeed::One; };
+            if (control == MainNewGame) {
+                game_rules.mode = demo_build ? game::GameMode::Demo : game::GameMode::Standard;
+                game_rules.maximum_elapsed_ticks = demo_build ? 2'400U : 0U;
+                game_session = game::GameSession(game_rules); game_session.start_new_game(); game_active = true; return_to_city(); return;
+            }
+            if (control == MainContinue || control == MainLoadGame) {
+                if (const auto slot = save_manager.continue_slot()) {
+                    shipping::CitySaveState loaded{}; shipping::SaveLoadReport report{};
+                    if (save_manager.load(*slot, loaded, &report)) {
+                        std::string load_error;
+                        if (restore_city_state(loaded, &load_error)) { game_rules = loaded.session.rules; utility_tick = loaded.world.simulation_tick; game_active = true; return_to_city(); }
+                        else notification_feed.push("Unable to load save", ui::NotificationSeverity::Critical, utility_tick);
+                    } else notification_feed.push(report.user_message, ui::NotificationSeverity::Critical, utility_tick);
+                }
+                return;
+            }
+            if (control == MainSettings || control == PauseSettings) { player_ui.screen = ui::UiScreen::Settings; return; }
+            if (control == MainCredits) { player_ui.screen = ui::UiScreen::Settings; return; }
+            if (control == SettingsMute) {
+                shipping_settings.muted = !shipping_settings.muted;
+                audio_runtime.set_settings({shipping_settings.master_volume, shipping_settings.ui_volume, shipping_settings.effects_volume,
+                    shipping_settings.ambient_volume, shipping_settings.music_volume, shipping_settings.muted});
+                return;
+            }
+            if (control == SettingsAutosaveDown || control == SettingsAutosaveUp) {
+                const auto delta = control == SettingsAutosaveUp ? 15U : 15U;
+                shipping_settings.autosave_interval_seconds = control == SettingsAutosaveUp ?
+                    std::min(3600U, shipping_settings.autosave_interval_seconds + delta) :
+                    shipping_settings.autosave_interval_seconds > 15U ? shipping_settings.autosave_interval_seconds - delta : 15U;
+                save_manager.set_autosave_interval(std::chrono::seconds{shipping_settings.autosave_interval_seconds}); return;
+            }
+            if (control == SettingsGraphicsLow) shipping_settings.graphics = shipping::GraphicsPreset::Low;
+            if (control == SettingsGraphicsMedium) shipping_settings.graphics = shipping::GraphicsPreset::Medium;
+            if (control == SettingsGraphicsHigh) shipping_settings.graphics = shipping::GraphicsPreset::High;
+            if (control == SettingsSave) { std::string save_error; if (!shipping::save_settings(runtime_paths.settings_path, shipping_settings, &save_error)) core::log_format(core::LogLevel::Warning, "Settings save failed: {}", save_error); return; }
+            if (control == SettingsBack) { player_ui.screen = game_active ? ui::UiScreen::PauseMenu : ui::UiScreen::MainMenu; return; }
+            if (control == MainQuit || control == PauseQuit) { PostMessageW(window.native_handle(), WM_CLOSE, 0, 0); return; }
+            if (control == PauseResume) { return_to_city(); return; }
+            if (control == PauseSave) {
+                std::string save_error; if (!save_manager.save(shipping::SaveSlot::ManualSave, capture_city_state(), {}, &save_error)) notification_feed.push("Unable to save", ui::NotificationSeverity::Critical, utility_tick);
+                else notification_feed.push("Saved", ui::NotificationSeverity::Info, utility_tick);
+                return;
+            }
+            if (control == PauseLoad) {
+                if (const auto slot = save_manager.continue_slot()) {
+                    shipping::CitySaveState loaded{}; shipping::SaveLoadReport report{}; std::string load_error;
+                    if (save_manager.load(*slot, loaded, &report) && restore_city_state(loaded, &load_error)) { game_rules = loaded.session.rules; utility_tick = loaded.world.simulation_tick; game_active = true; return_to_city(); }
+                    else notification_feed.push(report.user_message.empty() ? "Unable to load save" : report.user_message, ui::NotificationSeverity::Critical, utility_tick);
+                }
+                return;
+            }
+            if (control == PauseMainMenu) {
+                if (game_active) { std::string save_error; (void)save_manager.save(shipping::SaveSlot::QuickSave, capture_city_state(), {}, &save_error); }
+                player_ui.screen = ui::UiScreen::MainMenu; player_ui.speed = ui::SimulationSpeed::Paused; return;
+            }
+            if (control == DemoContinueToFull) {
+                auto state = capture_city_state(); state.session.rules.mode = game::GameMode::Standard; state.session.rules.maximum_elapsed_ticks = 0U; state.session.demo_state = game::DemoState::NotApplicable;
+                std::string restore_error; if (restore_city_state(state, &restore_error)) {
+                    game_rules = state.session.rules;
+                    game_active = true; std::string save_error; (void)save_manager.save(shipping::SaveSlot::QuickSave, capture_city_state(), {}, &save_error); return_to_city();
+                }
+                return;
+            }
+            if (control == DemoExit) { player_ui.screen = ui::UiScreen::MainMenu; game_active = false; return; }
             if (control == Pause) {
-                player_commands.enqueue(ui::SetSimulationSpeedCommand{
-                    player_ui.speed == ui::SimulationSpeed::Paused ? ui::SimulationSpeed::One : ui::SimulationSpeed::Paused});
+                if (player_ui.screen == ui::UiScreen::City) { player_ui.speed = ui::SimulationSpeed::Paused; player_ui.screen = ui::UiScreen::PauseMenu; }
                 return;
             }
             if (control == SpeedOne || control == SpeedTwo || control == SpeedFour) {
@@ -1104,6 +1241,16 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         double terrain_brush_radius = 2.0;
         core::log(core::LogLevel::Info, "Road: click-click place; 1/2/3 profile; O one-way; G grade; C curve; B bridge profile; T tunnel profile; N terrain profile; F select; Delete remove. Zoning: 4 residential, 5 commercial, 6 industrial, 7 mixed, 8 civic, 9 no-development, 0 erase, Tab overlay. Land value: F1/F2/F3/F4 residential/commercial/industrial/mixed heatmap. Civic: F5/F6/F7/F8 Fire/Police/Healthcare/Education heatmap and click-place facility, Delete removes nearest civic facility. Outcomes: F9 Human Capital, F10 Health. Housing: F11 price/rent, F12 vacancy, F13 development pressure, F14 density heatmap. Building development: Insert pressure view, Scroll Lock cycles viability/redevelopment/vacancy/density/construction/condition. Property: F15/F16/F17 commercial rent/vacancy/pressure, F18/F19/F20 industrial rent/vacancy/pressure. Migration: F21 attractiveness, F22 net migration, F23 blocked in-migration, F24 employment access/commute. Transport: PageUp job accessibility; PageDown cycles worker accessibility, commute burden, travel time, traffic flow, congestion, V-C. Goods: Home production, End cycle demand/unmet/freight/logistics/import-export. Terrain: R/L raise/lower; H flatten; J smooth; [/ ] radius. WASD pan; Q/E zoom; right-drag orbit; Z/X yaw. Hydrology debug: --hydrology-debug. Utilities: U water line, Y sewage line, M power line, V water source, I power generator, P population, K treatment, Esc road mode.");
 
+        if (save_self_test) {
+            const auto city = capture_city_state(); std::string save_error;
+            const bool saved = save_manager.save(shipping::SaveSlot::ManualSave, city, {}, &save_error);
+            shipping::CitySaveState loaded{}; shipping::SaveLoadReport report{}; const bool loaded_ok = saved && save_manager.load(shipping::SaveSlot::ManualSave, loaded, &report);
+            std::string restore_error; const bool restored = loaded_ok && restore_city_state(loaded, &restore_error);
+            core::log_format((saved && loaded_ok && restored) ? core::LogLevel::Info : core::LogLevel::Error,
+                "City save self-test {}", (saved && loaded_ok && restored) ? "passed" : (save_error + "; " + report.diagnostic + "; " + restore_error));
+            renderer.shutdown(); core::shutdown_logging(); return (saved && loaded_ok && restored) ? 0 : 3;
+        }
+
         std::uint32_t rendered_frames = 0;
         while (window.pump_messages()) {
             METROPLEX_ZONE_SCOPED("frame");
@@ -1190,7 +1337,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 if (window.consume_key('U')) { utility_mode = UtilityMode::Water; pending_utility_node = 0U; }
                 if (window.consume_key('Y')) { utility_mode = UtilityMode::Sewage; pending_utility_node = 0U; }
                 if (window.consume_key('M')) { utility_mode = UtilityMode::Power; pending_utility_node = 0U; }
-                if (window.consume_key(VK_ESCAPE)) { player_ui.cancel(); clear_player_views(); }
+                if (window.consume_key(VK_ESCAPE)) {
+                    player_ui.cancel(); clear_player_views();
+                    if (player_ui.screen == ui::UiScreen::Settings) player_ui.screen = game_active ? ui::UiScreen::PauseMenu : ui::UiScreen::MainMenu;
+                    else if (player_ui.screen == ui::UiScreen::City && game_active) { player_ui.speed = ui::SimulationSpeed::Paused; player_ui.screen = ui::UiScreen::PauseMenu; }
+                }
                 if (window.consume_key('V')) {
                     const auto node = utility_node_at(cursor.x, cursor.y);
                     if (water_network.add_source({next_utility_record_id++, node, water::WaterSourceType::Reservoir, 250.0, 1.0}))
@@ -1601,7 +1752,14 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     session_metrics.unemployment = economy_totals.unemployment_rate;
                     session_metrics.freight_access = 1.0;
                     session_metrics.infrastructure_scale = static_cast<double>(road_source.segments().size() + rail_network.edges().size() + water_network.pipes().size() + sewage_network.pipes().size());
-                    game_session.tick(utility_tick, session_metrics);
+                    if (game_active) game_session.tick(utility_tick, session_metrics);
+                    if (game_active && save_manager.autosave_due(std::chrono::steady_clock::now())) {
+                        std::string autosave_error;
+                        if (!save_manager.save(shipping::SaveSlot::Autosave, capture_city_state(), {}, &autosave_error)) core::log_format(core::LogLevel::Warning, "Autosave failed: {}", autosave_error);
+                    }
+                    if (game_active && game_session.demo_state() == game::DemoState::Ending) {
+                        player_ui.screen = ui::UiScreen::DemoEnding; player_ui.speed = ui::SimulationSpeed::Paused;
+                    }
                     for (const auto& event : game_session.active_events()) {
                         if (event.id > last_game_event_sequence) {
                             notification_feed.push(std::string("Event: ") + std::string(game::GameSession::event_name(event.type)), ui::NotificationSeverity::Info, utility_tick);
@@ -1724,6 +1882,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         management_row(item->signal.problem, item->signal.action);
                     }
                     if (management_storage.empty()) management_row("City status", "No active problems");
+                } else if (player_ui.screen == ui::UiScreen::Settings) {
+                    management_title = "SETTINGS / BUILD 1.0.0";
+                    management_row("Graphics", shipping_settings.graphics == shipping::GraphicsPreset::Low ? "Low" : shipping_settings.graphics == shipping::GraphicsPreset::High ? "High" : "Medium");
+                    management_row("Resolution", std::to_string(shipping_settings.width) + "x" + std::to_string(shipping_settings.height));
+                    management_row("Audio", shipping_settings.muted ? "Muted" : "Enabled");
+                    management_row("Autosave", std::to_string(shipping_settings.autosave_interval_seconds) + " seconds");
                 } else if (player_ui.tool == ui::PlayerTool::Inspect && world_selection.validate(parcel_buildings, road_source, rail_network)) {
                     const auto selection = world_selection.current();
                     if (selection.kind == ui::SelectionKind::Road) {
@@ -1797,6 +1961,14 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 presentation.hud = hud; presentation.notifications = notification_feed.visible(); presentation.feedback = feedback;
                 presentation.estimated_cost = preview_cost; presentation.preview_active = road_tool.placing(); presentation.preview_valid = road_preview.points.size() >= 2U;
                 presentation.management_title = management_title; presentation.management_rows = management_rows;
+                presentation.build_version = shipping::build_version;
+                presentation.product_label = shipping::edition_label(
+#ifdef METROPLEX_DEMO_BUILD
+                    shipping::ProductEdition::Demo
+#else
+                    shipping::ProductEdition::Full
+#endif
+                );
                 presentation.legend_title = data_definition.title_key; presentation.legend_value_count = data_legend.tick_count;
                 presentation.graph_values = management_graph;
                 for (std::size_t index = 0U; index < data_legend.tick_count; ++index) presentation.legend_values[index] = data_legend.ticks[index].value;
@@ -1867,6 +2039,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             }
             std::this_thread::sleep_for(std::chrono::milliseconds(1));
         }
+        std::string final_settings_error;
+        (void)shipping::save_settings(runtime_paths.settings_path, shipping_settings, &final_settings_error);
         renderer.shutdown();
         core::shutdown_logging();
         return 0;

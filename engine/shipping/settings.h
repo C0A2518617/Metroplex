@@ -1,0 +1,33 @@
+#pragma once
+
+#include <cstdint>
+#include <filesystem>
+#include <string>
+
+namespace metroplex::shipping {
+
+enum class GraphicsPreset : std::uint8_t { Low, Medium, High };
+
+struct SettingsState {
+    std::uint32_t width = 1280;
+    std::uint32_t height = 720;
+    bool fullscreen = false;
+    bool vsync = true;
+    GraphicsPreset graphics = GraphicsPreset::Medium;
+    float master_volume = 1.0F;
+    float ui_volume = 1.0F;
+    float effects_volume = 1.0F;
+    float ambient_volume = 0.8F;
+    float music_volume = 0.6F;
+    bool muted = false;
+    bool tutorial_hints = true;
+    std::uint32_t autosave_interval_seconds = 120;
+
+    [[nodiscard]] bool valid() const noexcept;
+};
+
+[[nodiscard]] SettingsState default_settings() noexcept;
+bool save_settings(const std::filesystem::path& path, const SettingsState& settings, std::string* error = nullptr);
+bool load_settings(const std::filesystem::path& path, SettingsState& settings, std::string* error = nullptr);
+
+} // namespace metroplex::shipping

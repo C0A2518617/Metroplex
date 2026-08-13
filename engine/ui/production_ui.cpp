@@ -163,7 +163,7 @@ void UiInputRouter::clear() noexcept {
 
 bool validate_ui_persistent_state(const UiPersistentState& state) noexcept {
     const auto valid_volume = [](float value) { return std::isfinite(value) && value >= 0.0F && value <= 1.0F; };
-    return state.version == 1U && static_cast<std::uint8_t>(state.screen) <= static_cast<std::uint8_t>(UiScreen::Settings) &&
+    return state.version == 1U && static_cast<std::uint8_t>(state.screen) <= static_cast<std::uint8_t>(UiScreen::DemoEnding) &&
         static_cast<std::uint8_t>(state.tool) <= static_cast<std::uint8_t>(ToolMode::DataView) && state.data_metric <= 32U &&
         std::isfinite(state.interface_scale) && state.interface_scale >= 0.667F && state.interface_scale <= 2.0F &&
         valid_volume(state.audio_master_volume) && valid_volume(state.audio_ui_volume) && valid_volume(state.audio_effects_volume) &&

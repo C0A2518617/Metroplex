@@ -26,7 +26,8 @@ bool contains(std::span<const T> values, T value) noexcept { return std::find(va
 GameSession::GameSession(GameRules rules, StartConfiguration start)
     : rules_(std::move(rules)), start_(start), difficulty_config_(difficulty_config_for(rules_.difficulty)), rng_state_(rules_.seed) {
     calendar_.year = rules_.start_year;
-    tutorial_.enabled = rules_.tutorial_enabled && rules_.mode == GameMode::Standard;
+    tutorial_.enabled = rules_.tutorial_enabled && (rules_.mode == GameMode::Standard || rules_.mode == GameMode::Demo);
+    demo_state_ = rules_.mode == GameMode::Demo ? DemoState::Active : DemoState::NotApplicable;
     milestones_ = {{MilestoneId::Settlement}, {MilestoneId::Town}, {MilestoneId::City}, {MilestoneId::RegionalCenter}, {MilestoneId::Metropolis}};
     objectives_ = {{ObjectiveType::ReachPopulation, 5'000.0}, {ObjectiveType::MaintainBudget, 0.0},
         {ObjectiveType::ReachEmployment, 2'500.0}, {ObjectiveType::ProvideServiceCoverage, 0.70},
@@ -35,12 +36,12 @@ GameSession::GameSession(GameRules rules, StartConfiguration start)
 
 void GameSession::start_new_game() {
     calendar_ = {0, rules_.start_year, 1}; last_tick_ = 0; event_sequence_ = 1; rng_state_ = rules_.seed;
-    active_events_.clear(); event_history_.clear(); unlocked_.clear(); failure_state_ = FailureState::Healthy; failure_ticks_ = 0; paused_for_critical_ = false; started_ = true;
+    active_events_.clear(); event_history_.clear(); unlocked_.clear(); failure_state_ = FailureState::Healthy; failure_ticks_ = 0; paused_for_critical_ = false; demo_state_ = rules_.mode == GameMode::Demo ? DemoState::Active : DemoState::NotApplicable; started_ = true;
     milestones_.assign({{MilestoneId::Settlement}, {MilestoneId::Town}, {MilestoneId::City}, {MilestoneId::RegionalCenter}, {MilestoneId::Metropolis}});
     objectives_.assign({{ObjectiveType::ReachPopulation, 5'000.0}, {ObjectiveType::MaintainBudget, 0.0},
         {ObjectiveType::ReachEmployment, 2'500.0}, {ObjectiveType::ProvideServiceCoverage, 0.70},
         {ObjectiveType::ReachTransitRidership, 500.0}, {ObjectiveType::ReduceCongestion, 0.70}});
-    tutorial_ = {}; tutorial_.enabled = rules_.tutorial_enabled && rules_.mode == GameMode::Standard; tutorial_.started_tick = 0;
+    tutorial_ = {}; tutorial_.enabled = rules_.tutorial_enabled && (rules_.mode == GameMode::Standard || rules_.mode == GameMode::Demo); tutorial_.started_tick = 0;
     unlocked_ = {UnlockId::LocalStreet, UnlockId::Residential, UnlockId::Commercial, UnlockId::BasicElectricity, UnlockId::BasicWater, UnlockId::BasicSewage};
     if (rules_.mode == GameMode::Sandbox) {
         unlocked_.clear();
@@ -149,9 +150,16 @@ void GameSession::update_failure(std::uint64_t tick, const ProgressMetrics& metr
 
 void GameSession::tick(std::uint64_t simulation_tick, const ProgressMetrics& metrics) {
     if (!started_) start_new_game();
+    if (demo_state_ == DemoState::Ended) return;
+    if (demo_state_ == DemoState::Ending) { demo_state_ = DemoState::Ended; return; }
     if (simulation_tick < last_tick_) return;
     update_calendar(simulation_tick); update_milestones(simulation_tick, metrics); update_objectives(metrics); update_events(simulation_tick, metrics); update_failure(simulation_tick, metrics); last_tick_ = simulation_tick;
     if (rules_.maximum_game_year != 0U && calendar_.year >= rules_.maximum_game_year) paused_for_critical_ = true;
+    if (rules_.mode == GameMode::Demo && ((rules_.maximum_elapsed_ticks != 0U && calendar_.elapsed_ticks >= rules_.maximum_elapsed_ticks) ||
+        (rules_.maximum_game_year != 0U && calendar_.year >= rules_.maximum_game_year))) {
+        demo_state_ = DemoState::Ending;
+        paused_for_critical_ = true;
+    }
 }
 
 void GameSession::complete_tutorial_step(std::size_t index, std::uint64_t tick) {
@@ -178,7 +186,7 @@ EventModifier GameSession::effective_modifiers() const noexcept {
 
 std::uint64_t GameSession::state_hash() const noexcept {
     std::uint64_t hash = 0xC0DE6A9EULL;
-    hash = mix(hash, static_cast<std::uint8_t>(rules_.mode)); hash = mix(hash, static_cast<std::uint8_t>(rules_.difficulty)); hash = mix(hash, calendar_.elapsed_ticks); hash = mix(hash, calendar_.year); hash = mix(hash, calendar_.month); hash = mix(hash, static_cast<std::uint8_t>(failure_state_)); hash = mix(hash, failure_ticks_); hash = mix(hash, event_sequence_); hash = mix(hash, static_cast<std::uint8_t>(tutorial_.current));
+    hash = mix(hash, static_cast<std::uint8_t>(rules_.mode)); hash = mix(hash, static_cast<std::uint8_t>(rules_.difficulty)); hash = mix(hash, calendar_.elapsed_ticks); hash = mix(hash, calendar_.year); hash = mix(hash, calendar_.month); hash = mix(hash, static_cast<std::uint8_t>(failure_state_)); hash = mix(hash, failure_ticks_); hash = mix(hash, event_sequence_); hash = mix(hash, static_cast<std::uint8_t>(tutorial_.current)); hash = mix(hash, static_cast<std::uint8_t>(demo_state_));
     for (const auto& milestone : milestones_) { hash = mix(hash, static_cast<std::uint8_t>(milestone.id)); hash = mix(hash, milestone.completed); hash = mix(hash, milestone.completion_tick); }
     for (const auto unlock : unlocked_) hash = mix(hash, static_cast<std::uint8_t>(unlock));
     for (const auto& event : active_events_) { hash = mix(hash, event.id); hash = mix(hash, static_cast<std::uint8_t>(event.type)); hash = mix(hash, event.end_tick); hash = mix(hash, bits(event.modifier.demand)); }
@@ -186,22 +194,22 @@ std::uint64_t GameSession::state_hash() const noexcept {
 }
 
 GameSessionPersistentState GameSession::capture_persistent_state() const {
-    return {rules_, start_, difficulty_config_, calendar_, last_tick_, event_sequence_, rng_state_, milestones_, unlocked_, active_events_, event_history_, objectives_, tutorial_, failure_state_, failure_ticks_, paused_for_critical_, started_};
+    return {rules_, start_, difficulty_config_, calendar_, last_tick_, event_sequence_, rng_state_, milestones_, unlocked_, active_events_, event_history_, objectives_, tutorial_, failure_state_, failure_ticks_, paused_for_critical_, demo_state_, started_};
 }
 
 bool GameSession::valid_state(std::string* error) const {
     const auto fail = [error](const char* message) { if (error != nullptr) *error = message; return false; };
-    if (static_cast<std::uint8_t>(rules_.mode) > static_cast<std::uint8_t>(GameMode::Sandbox) || static_cast<std::uint8_t>(rules_.difficulty) > static_cast<std::uint8_t>(Difficulty::Hard)) return fail("invalid game mode or difficulty");
+    if (static_cast<std::uint8_t>(rules_.mode) > static_cast<std::uint8_t>(GameMode::Demo) || static_cast<std::uint8_t>(rules_.difficulty) > static_cast<std::uint8_t>(Difficulty::Hard)) return fail("invalid game mode or difficulty");
     if (rules_.ticks_per_month == 0U || rules_.months_per_year == 0U || calendar_.month == 0U || calendar_.month > rules_.months_per_year) return fail("invalid game calendar");
     if (milestones_.size() != 5U || objectives_.size() != 6U || active_events_.size() > 8U || event_history_.size() > 256U) return fail("invalid session collection size");
     if (!finite(difficulty_config_.starting_cash) || difficulty_config_.starting_cash < 0.0 || difficulty_config_.construction_cost_multiplier <= 0.0 || difficulty_config_.maintenance_cost_multiplier <= 0.0 || difficulty_config_.event_severity < 0.0 || difficulty_config_.recovery_assistance < 0.0) return fail("invalid difficulty configuration");
-    if (static_cast<std::uint8_t>(failure_state_) > static_cast<std::uint8_t>(FailureState::Failed) || static_cast<std::uint8_t>(tutorial_.current) > static_cast<std::uint8_t>(TutorialStepId::Complete)) return fail("invalid failure or tutorial state");
+    if (static_cast<std::uint8_t>(failure_state_) > static_cast<std::uint8_t>(FailureState::Failed) || static_cast<std::uint8_t>(tutorial_.current) > static_cast<std::uint8_t>(TutorialStepId::Complete) || static_cast<std::uint8_t>(demo_state_) > static_cast<std::uint8_t>(DemoState::Ended)) return fail("invalid failure, tutorial, or demo state");
     for (const auto& event : active_events_) if (event.end_tick < event.start_tick || !finite(event.modifier.demand) || !finite(event.modifier.export_capacity) || !finite(event.modifier.unemployment) || !finite(event.modifier.construction_cost) || !finite(event.modifier.maintenance_cost)) return fail("invalid event state");
     return true;
 }
 
 bool GameSession::restore_persistent_state(const GameSessionPersistentState& state, std::string* error) {
-    auto restored = GameSession{state.rules, state.start}; restored.difficulty_config_ = state.difficulty_config; restored.calendar_ = state.calendar; restored.last_tick_ = state.last_tick; restored.event_sequence_ = state.event_sequence; restored.rng_state_ = state.rng_state; restored.milestones_ = state.milestones; restored.unlocked_ = state.unlocked; restored.active_events_ = state.active_events; restored.event_history_ = state.event_history; restored.objectives_ = state.objectives; restored.tutorial_ = state.tutorial; restored.failure_state_ = state.failure_state; restored.failure_ticks_ = state.failure_ticks; restored.paused_for_critical_ = state.paused_for_critical; restored.started_ = state.started;
+    auto restored = GameSession{state.rules, state.start}; restored.difficulty_config_ = state.difficulty_config; restored.calendar_ = state.calendar; restored.last_tick_ = state.last_tick; restored.event_sequence_ = state.event_sequence; restored.rng_state_ = state.rng_state; restored.milestones_ = state.milestones; restored.unlocked_ = state.unlocked; restored.active_events_ = state.active_events; restored.event_history_ = state.event_history; restored.objectives_ = state.objectives; restored.tutorial_ = state.tutorial; restored.failure_state_ = state.failure_state; restored.failure_ticks_ = state.failure_ticks; restored.paused_for_critical_ = state.paused_for_critical; restored.demo_state_ = state.demo_state; restored.started_ = state.started;
     if (!restored.valid_state(error)) return false;
     *this = std::move(restored); return true;
 }

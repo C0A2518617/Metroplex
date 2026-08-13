@@ -5,6 +5,7 @@ project(Metroplex VERSION 0.1.0 LANGUAGES CXX)
 option(METROPLEX_ENABLE_TRACY "Enable Tracy profiling integration when headers are available" OFF)
 option(METROPLEX_ENABLE_DX12_DEBUG_LAYER "Enable the DirectX 12 debug layer in Debug builds" ON)
 option(METROPLEX_ENABLE_GPU_VALIDATION "Enable DirectX 12 GPU-based validation" OFF)
+option(METROPLEX_DEMO_BUILD "Build with Demo branding and Demo rules enabled" OFF)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -92,12 +93,18 @@ set(METROPLEX_ENGINE_SOURCES
     engine/game/game_session.cpp
     engine/game/game_session_save.cpp
     engine/audio/audio_runtime.cpp
+    engine/shipping/runtime_paths.cpp
+    engine/shipping/settings.cpp
+    engine/shipping/save_manager.cpp
+    engine/shipping/city_save.cpp
+    engine/ui/menu.cpp
 )
 
 add_library(metroplex_engine STATIC ${METROPLEX_ENGINE_SOURCES})
 target_include_directories(metroplex_engine PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_definitions(metroplex_engine PUBLIC
     $<$<CONFIG:Debug>:METROPLEX_DEBUG_BUILD=1>
+    $<$<BOOL:${METROPLEX_DEMO_BUILD}>:METROPLEX_DEMO_BUILD=1>
     $<$<BOOL:${METROPLEX_ENABLE_TRACY}>:METROPLEX_ENABLE_TRACY=1>
 )
 
@@ -120,7 +127,6 @@ if(WIN32)
     target_include_directories(metroplex_dx12 PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
     target_link_libraries(metroplex_dx12 PUBLIC metroplex_engine d3d12 dxgi dxguid windowscodecs ole32)
     target_compile_definitions(metroplex_dx12 PUBLIC
-        METROPLEX_ASSET_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/assets_source"
         $<$<BOOL:${METROPLEX_ENABLE_DX12_DEBUG_LAYER}>:METROPLEX_ENABLE_DX12_DEBUG_LAYER=1>
         $<$<BOOL:${METROPLEX_ENABLE_GPU_VALIDATION}>:METROPLEX_ENABLE_GPU_VALIDATION=1>
     )
@@ -136,7 +142,6 @@ endif()
 
 add_executable(metroplex_tests tests/test_main.cpp)
 target_link_libraries(metroplex_tests PRIVATE metroplex_engine)
-target_compile_definitions(metroplex_tests PRIVATE METROPLEX_TEST_ASSET_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/assets_source")
 
 add_executable(metroplex_core_simulation_tests tests/core_simulation_tests.cpp)
 target_link_libraries(metroplex_core_simulation_tests PRIVATE metroplex_engine)
@@ -156,6 +161,9 @@ endif()
 add_executable(metroplex_asset_compiler tools/asset_compiler/main.cpp)
 target_link_libraries(metroplex_asset_compiler PRIVATE metroplex_engine)
 
+add_executable(metroplex_shipping_probe tools/shipping_probe.cpp)
+target_link_libraries(metroplex_shipping_probe PRIVATE metroplex_engine)
+
 if(BUILD_TESTING)
     add_test(NAME metroplex_tests COMMAND metroplex_tests)
     add_test(NAME metroplex_core_simulation_tests COMMAND metroplex_core_simulation_tests)
@@ -163,6 +171,9 @@ if(BUILD_TESTING)
     set_tests_properties(metroplex_building_long_smoke PROPERTIES TIMEOUT 90 LABELS "building;long;determinism")
     add_test(NAME metroplex_lifecycle_smoke COMMAND $<TARGET_FILE:metroplex_benchmark> lifecycle 100000 --population 100000 --chunks 64 --ticks 64 --scenario all --json)
     set_tests_properties(metroplex_lifecycle_smoke PROPERTIES TIMEOUT 90 LABELS "lifecycle;determinism")
+    add_test(NAME metroplex_fresh_process_save_create COMMAND $<TARGET_FILE:metroplex_shipping_probe> create-demo "${CMAKE_CURRENT_BINARY_DIR}/shipping_probe_demo.mplxsave")
+    add_test(NAME metroplex_fresh_process_save_load COMMAND $<TARGET_FILE:metroplex_shipping_probe> validate "${CMAKE_CURRENT_BINARY_DIR}/shipping_probe_demo.mplxsave")
+    set_tests_properties(metroplex_fresh_process_save_load PROPERTIES DEPENDS metroplex_fresh_process_save_create LABELS "save;fresh-process")
     if(WIN32)
         add_test(NAME metroplex_dx12_smoke COMMAND $<TARGET_FILE:metroplex> --smoke-test --flat-terrain)
         set_tests_properties(metroplex_dx12_smoke PROPERTIES TIMEOUT 30 LABELS "dx12;smoke")
@@ -171,6 +182,6 @@ endif()
 
 metroplex_add_shader_targets()
 
-install(TARGETS metroplex metroplex_tests metroplex_core_simulation_tests metroplex_benchmark metroplex_core_benchmark metroplex_building_benchmark metroplex_asset_compiler
+    install(TARGETS metroplex metroplex_tests metroplex_core_simulation_tests metroplex_benchmark metroplex_core_benchmark metroplex_building_benchmark metroplex_asset_compiler metroplex_shipping_probe
     RUNTIME DESTINATION bin
 )

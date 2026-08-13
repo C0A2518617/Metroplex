@@ -9,12 +9,22 @@
 - Audio Runtime supports data-driven clips, built-in placeholder cues, category volumes, mute, missing-file fallback, representative spatial emitters and a 64-emitter safety cap.
 - Production UI includes a Settings screen for audio levels and mute. Build and notification commands emit UI/build/notification cues through the runtime.
 - Camera sanitization clamps NaN, invalid altitude, pitch and distance before terrain queries and picking.
+- Demo mode uses the normal GameSession rules with configurable elapsed-tick limits, explicit ending states, retained saves, and Demo-to-Full continuation.
+- Main Menu and Pause Menu are rendered player-facing flows with Continue/New/Load/Settings/Credits/Quit and Resume/Save/Load/Settings/Return/Quit actions.
+- Session and city saves carry ProductEdition/GameMode/BuildVersion/SaveVersion, use validated atomic replacement, retain `.bak`, and recover corrupted primary saves.
+- Settings persist below the platform user-data directory with default fallback (including malformed files); autosave is cadence-controlled and does not affect simulation determinism.
+- Runtime asset lookup is executable-relative; Release packaging copies only runtime assets/shaders and validates manifests and developer-path absence.
 
 ## Validation
 
 - Debug build and Release build succeed.
-- Debug CTest: 5/5 passed, including DX12 smoke, lifecycle and building long smoke.
+- Debug CTest: 7/7 passed, including DX12 smoke, lifecycle, building long smoke and fresh-process save validation.
 - Release `metroplex_tests` passed.
+- Demo Release build and CTest passed.
+- City `--save-self-test` passed (capture/save/load/restore from a fresh startup); Demo ending serialization, Demo→Full compatibility and corrupted-primary backup recovery are covered by shipping tests.
+- Fresh-process save create/load CTest passed; a copied portable package launched from a different working directory and passed DX12 smoke plus session and city `--validate-save`.
+- Release lifecycle benchmark passed with `stable=true`, `deterministic=true`, and `save_continuation=true`.
+- Release lifecycle benchmark passed for all 12 scenarios at both the shipping 64-tick gate and the 10,000-tick stability gate.
 - Asset catalog, material fallback, window determinism, audio registry/missing fallback/emitter cap, UI settings and camera safety are covered by unit tests.
 
 ## Known limitations

@@ -10,7 +10,8 @@
 
 namespace metroplex::game {
 
-enum class GameMode : std::uint8_t { Standard, Sandbox };
+enum class GameMode : std::uint8_t { Standard, Sandbox, Demo };
+enum class DemoState : std::uint8_t { NotApplicable, Active, Ending, Ended };
 enum class Difficulty : std::uint8_t { Easy, Normal, Hard };
 enum class FailureState : std::uint8_t { Healthy, Warning, FiscalDistress, Critical, FailureCandidate, Failed };
 enum class MilestoneId : std::uint8_t { Settlement, Town, City, RegionalCenter, Metropolis };
@@ -55,6 +56,7 @@ struct GameRules {
     std::uint32_t ticks_per_month = 8;
     std::uint32_t months_per_year = 12;
     std::uint32_t maximum_game_year = 0;
+    std::uint64_t maximum_elapsed_ticks = 0;
     bool auto_pause_critical = true;
     bool tutorial_enabled = true;
     bool events_enabled = true;
@@ -157,6 +159,7 @@ struct GameSessionPersistentState {
     FailureState failure_state = FailureState::Healthy;
     std::uint32_t failure_ticks = 0;
     bool paused_for_critical = false;
+    DemoState demo_state = DemoState::NotApplicable;
     bool started = false;
 };
 
@@ -181,6 +184,8 @@ public:
     [[nodiscard]] const TutorialState& tutorial() const noexcept { return tutorial_; }
     [[nodiscard]] FailureState failure_state() const noexcept { return failure_state_; }
     [[nodiscard]] bool paused_for_critical() const noexcept { return paused_for_critical_; }
+    [[nodiscard]] DemoState demo_state() const noexcept { return demo_state_; }
+    [[nodiscard]] bool demo_limit_reached() const noexcept { return demo_state_ == DemoState::Ending || demo_state_ == DemoState::Ended; }
     [[nodiscard]] bool started() const noexcept { return started_; }
     [[nodiscard]] EventModifier effective_modifiers() const noexcept;
     [[nodiscard]] double starting_cash() const noexcept { return difficulty_config_.starting_cash; }
@@ -220,6 +225,7 @@ private:
     FailureState failure_state_ = FailureState::Healthy;
     std::uint32_t failure_ticks_ = 0;
     bool paused_for_critical_ = false;
+    DemoState demo_state_ = DemoState::NotApplicable;
     bool started_ = false;
 };
 

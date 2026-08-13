@@ -159,6 +159,26 @@ PlayerUiMesh build_player_ui_mesh(std::uint32_t width, std::uint32_t height, con
     if (!layout.valid(width, height)) return {};
     const float s = layout.scale;
 
+    if (state.screen == UiScreen::MainMenu || state.screen == UiScreen::PauseMenu || state.screen == UiScreen::DemoEnding) {
+        canvas.quad({0.0F, 0.0F, canvas.width, canvas.height}, {0.018F, 0.045F, 0.075F, 1.0F});
+        const UiRect panel_rect{canvas.width * 0.25F, canvas.height * 0.12F, canvas.width * 0.50F, canvas.height * 0.78F};
+        canvas.quad(panel_rect, panel); canvas.outline(panel_rect, 2.0F * s, accent);
+        const auto title = state.screen == UiScreen::MainMenu ? presentation.product_label : state.screen == UiScreen::PauseMenu ? "PAUSED" : "DEMO COMPLETE";
+        label(canvas, panel_rect.x + 24.0F * s, panel_rect.y + 24.0F * s, title, 2.6F * s, text);
+        label(canvas, panel_rect.x + 24.0F * s, panel_rect.y + 58.0F * s,
+            "BUILD " + std::string(presentation.build_version), 1.35F * s, muted);
+        if (state.screen == UiScreen::DemoEnding) {
+            label(canvas, panel_rect.x + 24.0F * s, panel_rect.y + 90.0F * s, "CITY SAVE RETAINED", 1.35F * s, accent);
+            label(canvas, panel_rect.x + 24.0F * s, panel_rect.y + 112.0F * s, "FULL VERSION CONTINUATION READY", 1.25F * s, text);
+        }
+        for (const auto& control : layout.controls) draw_control(canvas, control, s, state.category);
+        if (metrics != nullptr) {
+            metrics->cpu_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+            metrics->vertices = canvas.mesh.vertices.size(); metrics->indices = canvas.mesh.indices.size(); metrics->glyphs = canvas.glyphs;
+        }
+        return std::move(canvas.mesh);
+    }
+
     canvas.quad(layout.top_nav, panel);
     canvas.outline(layout.top_nav, 2.0F * s, border);
     canvas.quad(layout.left_rail, panel);

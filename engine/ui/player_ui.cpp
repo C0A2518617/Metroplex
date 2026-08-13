@@ -180,6 +180,35 @@ PlayerUiLayout build_player_ui_layout(std::uint32_t width, std::uint32_t height,
     } else if (state.screen == UiScreen::Notifications) {
         modal_button(UiControlId::NotificationNavigate, 24.0F, 360.0F, ">", "GO TO");
         modal_button(UiControlId::NotificationAcknowledge, 114.0F, 360.0F, "X", "DISMISS");
+    } else if (state.screen == UiScreen::Settings) {
+        modal_button(UiControlId::SettingsMute, 24.0F, 64.0F, "M", "MUTE");
+        modal_button(UiControlId::SettingsAutosaveDown, 24.0F, 110.0F, "-", "AUTOSAVE");
+        modal_button(UiControlId::SettingsAutosaveUp, 114.0F, 110.0F, "+", "AUTOSAVE");
+        modal_button(UiControlId::SettingsGraphicsLow, 24.0F, 166.0F, "L", "LOW");
+        modal_button(UiControlId::SettingsGraphicsMedium, 114.0F, 166.0F, "M", "MEDIUM");
+        modal_button(UiControlId::SettingsGraphicsHigh, 204.0F, 166.0F, "H", "HIGH");
+        modal_button(UiControlId::SettingsSave, 24.0F, 360.0F, "S", "SAVE SETTINGS");
+        modal_button(UiControlId::SettingsBack, 114.0F, 360.0F, "B", "BACK");
+    }
+    if (state.screen == UiScreen::MainMenu || state.screen == UiScreen::PauseMenu || state.screen == UiScreen::DemoEnding) {
+        layout.controls.clear();
+        const float menu_x = static_cast<float>(width) * 0.34F;
+        const float menu_y = static_cast<float>(height) * 0.25F;
+        const float menu_width = static_cast<float>(width) * 0.32F;
+        const auto menu_button = [&](UiControlId id, float offset, std::string_view short_label, std::string_view label) {
+            add_control(layout, id, {menu_x, menu_y + offset * s, menu_width, 34.0F * s}, short_label, label, false);
+        };
+        if (state.screen == UiScreen::MainMenu) {
+            menu_button(UiControlId::MainContinue, 0.0F, "C", "CONTINUE"); menu_button(UiControlId::MainNewGame, 44.0F, "N", "NEW GAME");
+            menu_button(UiControlId::MainLoadGame, 88.0F, "L", "LOAD GAME"); menu_button(UiControlId::MainSettings, 132.0F, "S", "SETTINGS");
+            menu_button(UiControlId::MainCredits, 176.0F, "C", "CREDITS"); menu_button(UiControlId::MainQuit, 220.0F, "Q", "QUIT");
+        } else if (state.screen == UiScreen::PauseMenu) {
+            menu_button(UiControlId::PauseResume, 0.0F, "R", "RESUME"); menu_button(UiControlId::PauseSave, 44.0F, "S", "SAVE");
+            menu_button(UiControlId::PauseLoad, 88.0F, "L", "LOAD"); menu_button(UiControlId::PauseSettings, 132.0F, "T", "SETTINGS");
+            menu_button(UiControlId::PauseMainMenu, 176.0F, "M", "RETURN TO MAIN MENU"); menu_button(UiControlId::PauseQuit, 220.0F, "Q", "QUIT");
+        } else {
+            menu_button(UiControlId::DemoContinueToFull, 0.0F, "F", "CONTINUE IN FULL VERSION"); menu_button(UiControlId::DemoExit, 44.0F, "E", "EXIT DEMO");
+        }
     }
     return layout;
 }
@@ -270,6 +299,17 @@ std::string_view ui_control_name(UiControlId control) noexcept {
     case UiControlId::RailToggleActive: return "RailToggleActive";
     case UiControlId::MunicipalityPrevious: return "MunicipalityPrevious"; case UiControlId::MunicipalityNext: return "MunicipalityNext";
     case UiControlId::NotificationNavigate: return "NotificationNavigate"; case UiControlId::NotificationAcknowledge: return "NotificationAcknowledge";
+    case UiControlId::MainContinue: return "MainContinue"; case UiControlId::MainNewGame: return "MainNewGame";
+    case UiControlId::MainLoadGame: return "MainLoadGame"; case UiControlId::MainSettings: return "MainSettings";
+    case UiControlId::MainCredits: return "MainCredits"; case UiControlId::MainQuit: return "MainQuit";
+    case UiControlId::PauseResume: return "PauseResume"; case UiControlId::PauseSave: return "PauseSave";
+    case UiControlId::PauseLoad: return "PauseLoad"; case UiControlId::PauseSettings: return "PauseSettings";
+    case UiControlId::PauseMainMenu: return "PauseMainMenu"; case UiControlId::PauseQuit: return "PauseQuit";
+    case UiControlId::DemoContinueToFull: return "DemoContinueToFull"; case UiControlId::DemoExit: return "DemoExit";
+    case UiControlId::SettingsMute: return "SettingsMute"; case UiControlId::SettingsAutosaveDown: return "SettingsAutosaveDown";
+    case UiControlId::SettingsAutosaveUp: return "SettingsAutosaveUp"; case UiControlId::SettingsGraphicsLow: return "SettingsGraphicsLow";
+    case UiControlId::SettingsGraphicsMedium: return "SettingsGraphicsMedium"; case UiControlId::SettingsGraphicsHigh: return "SettingsGraphicsHigh";
+    case UiControlId::SettingsSave: return "SettingsSave"; case UiControlId::SettingsBack: return "SettingsBack";
     }
     return "Unknown";
 }
