@@ -12,6 +12,7 @@
 #include "engine/ui/player_ui.h"
 #include "engine/ui/player_ui_render.h"
 #include "engine/ui/production_ui.h"
+#include "engine/ui/data_visualization.h"
 #include "engine/math/vector2.h"
 #include "engine/simulation/population_lod.h"
 #include "engine/simulation/migration_feedback.h"
@@ -1865,6 +1866,66 @@ void production_ui_foundation_tests() {
     CHECK(localize("unknown.key") == "unknown.key");
 }
 
+void data_visualization_tests() {
+    using namespace metroplex;
+    using namespace ui;
+    const auto& population = data_view_definition(DataMetric::PopulationDensity);
+    CHECK(population.metric == DataMetric::PopulationDensity);
+    CHECK(population.normalization == NormalizationMode::Logarithmic);
+    CHECK(normalize_data_value(population, population.minimum) == 0.0);
+    CHECK(normalize_data_value(population, population.maximum) == 1.0);
+    const auto& pressure = data_view_definition(DataMetric::DevelopmentPressure);
+    CHECK(std::abs(normalize_data_value(pressure, pressure.pivot) - 0.5) < 1.0e-12);
+    CHECK(normalize_data_value(pressure, -10.0) == 0.0);
+    CHECK(normalize_data_value(pressure, 10.0) == 1.0);
+    CHECK(std::isnan(normalize_data_value(population, NAN)));
+    const auto no_data = sample_color_ramp(population, NAN);
+    CHECK(no_data.alpha < 0.5F);
+    const auto low = sample_color_ramp(population, 0.0);
+    const auto high = sample_color_ramp(population, 1.0);
+    CHECK(low.red != high.red || low.green != high.green || low.blue != high.blue);
+    const auto legend = build_data_legend(population);
+    CHECK(legend.tick_count == 5U);
+    CHECK(legend.ticks.front().value == population.minimum);
+    CHECK(std::abs(legend.ticks[4].value - population.maximum) < 1.0e-6);
+
+    const std::array<world::ChunkCoord, 3> chunks{{{0, 0}, {1, 0}, {0, 1}}};
+    const std::array<double, 3> values{{0.0, 500.0, NAN}};
+    DataViewCache cache;
+    CHECK(cache.update(DataMetric::PopulationDensity, chunks, values, 7U, 8U));
+    CHECK(cache.valid());
+    CHECK(cache.samples().size() == chunks.size());
+    CHECK(cache.find({1, 0}) != nullptr);
+    CHECK(cache.find({1, 0})->has_data);
+    CHECK(!cache.find({0, 1})->has_data);
+    CHECK(!cache.update(DataMetric::PopulationDensity, chunks, values, 7U, 9U));
+    CHECK(cache.update(DataMetric::PopulationDensity, chunks, values, 8U, 9U));
+    CHECK(!cache.update(DataMetric::PopulationDensity, std::span(chunks).first(2), values, 9U, 10U));
+    cache.invalidate();
+    CHECK(!cache.valid());
+
+    HistoryStore history(3U, 8U);
+    std::array<double, HistoryMetricCount> sample{};
+    sample[static_cast<std::size_t>(HistoryMetric::Population)] = 100.0;
+    sample[static_cast<std::size_t>(HistoryMetric::Cash)] = -20.0;
+    CHECK(history.record(8U, sample));
+    CHECK(!history.record(9U, sample));
+    sample[static_cast<std::size_t>(HistoryMetric::Population)] = 150.0;
+    CHECK(history.record(16U, sample));
+    CHECK(history.record(24U, sample));
+    CHECK(history.record(32U, sample));
+    CHECK(history.samples().size() == 3U);
+    CHECK(history.samples().front().tick == 16U);
+    const auto population_series = history.series(HistoryMetric::Population);
+    CHECK(population_series.size() == 3U);
+    const std::array metrics{HistoryMetric::Population, HistoryMetric::Cash};
+    const auto range = history.range(metrics, false);
+    CHECK(range.minimum == -20.0);
+    CHECK(range.maximum == 150.0);
+    history.clear();
+    CHECK(history.samples().empty());
+}
+
 void hydrology_and_water_tests() {
     using namespace metroplex;
     using namespace terrain;
@@ -3217,6 +3278,7 @@ int main() {
     road_visual_snapshot_tests();
     player_ui_command_tests();
     production_ui_foundation_tests();
+    data_visualization_tests();
     congestion_assignment_tests();
     hydrology_and_water_tests();
     power_utility_tests();
