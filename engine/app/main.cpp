@@ -1662,17 +1662,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     refresh_terrain_visual(camera.world_height, lod_changed ? 0U : (camera_busy ? 4U : 8U));
                     if (terrain_cache.metrics().pages_created != 0U || terrain_cache.metrics().pages_destroyed != 0U ||
                         terrain_cache.metrics().gpu_upload_bytes != 0U) terrain_upload_required = true;
-                    const auto center = terrain_heightfield.page_coord(camera.center_x, camera.center_y);
                     for (const auto* page : terrain_heightfield.resident_pages()) {
                         if (previously_resident.contains(page->coord)) continue;
-                        const auto distance = std::max(std::abs(static_cast<std::int64_t>(page->coord.x) - center.x),
-                            std::abs(static_cast<std::int64_t>(page->coord.z) - center.z));
-                        if (distance <= 3) water_stream_pending.insert(page->coord);
-                        else if (terrain_heightfield.config().fixture == terrain::TerrainFixture::Coastal ||
-                            terrain_heightfield.config().fixture == terrain::TerrainFixture::RiverValley) {
-                            water_cache.upsert(terrain_heightfield, page->coord, terrain::HydrologySnapshot{});
-                            water_upload_required = true;
-                        }
+                        // Every new page must get a local hydrology pass. The old
+                        // distance gate left far resident pages with standing-water
+                        // fallback only, so rivers appeared or disappeared as the
+                        // camera crossed the residency ring.
+                        water_stream_pending.insert(page->coord);
                     }
                     if (residency.pages_destroyed != 0U) {
                         water_cache.retain(terrain_heightfield);
@@ -2096,9 +2092,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     std::hypot(road_preview.points.back().x - road_preview.points.front().x,
                         road_preview.points.back().y - road_preview.points.front().y) * visual_finance.config().capital_cost_per_road_segment : 0.0;
                 const std::string_view feedback = road_tool.placing() ? "CLICK TO COMMIT / ESC TO CANCEL" :
-                    player_ui.tool == ui::PlayerTool::Rail ? "RAIL: TRACK / STATION / DEPOT / SERVICE" :
+                    player_ui.tool == ui::PlayerTool::Rail ? "CLICK TRACK / STATION / DEPOT / ESC" :
                     player_ui.tool == ui::PlayerTool::Demolition ? "CLICK A ROAD TO REMOVE" :
-                    player_ui.category == ui::BuildCategory::Data ? "SELECT A METRIC / LEGEND BELOW" : "SELECT A TOOL OR CLICK THE CITY";
+                    player_ui.category == ui::BuildCategory::Zoning ? "DRAG TO ZONE / DELETE TO CLEAR" :
+                    player_ui.category == ui::BuildCategory::Utilities ? "CLICK-CLICK LINE / ESC TO CANCEL" :
+                    player_ui.category == ui::BuildCategory::Civic ? "CLICK TO PLACE CIVIC FACILITY" :
+                    player_ui.category == ui::BuildCategory::Data ? "SELECT A METRIC / LEGEND BELOW" :
+                    "WASD PAN / WHEEL ZOOM / CLICK TO BUILD";
                 std::vector<ui::InspectionRow> management_storage;
                 management_storage.reserve(20U);
                 auto management_row = [&management_storage](std::string label, std::string value) {
