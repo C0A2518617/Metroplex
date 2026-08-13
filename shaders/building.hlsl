@@ -62,6 +62,17 @@ float3 applyVisualState(float3 color, uint flags) {
     return color;
 }
 
+float3 applyCityLighting(float3 color, uint surface, uint flags) {
+    // A cheap directional/hemisphere baseline keeps low-poly silhouettes readable
+    // without a per-building shadow caster or an expensive global illumination pass.
+    const float3 lightDirection = normalize(float3(-0.35f, 0.82f, -0.42f));
+    const float3 pseudoNormal = surface == 1 ? float3(0.0f, 1.0f, 0.0f) :
+        surface == 2 ? float3(0.0f, 0.35f, -0.94f) : float3(-0.62f, 0.32f, -0.72f);
+    const float diffuse = 0.62f + 0.38f * saturate(dot(normalize(pseudoNormal), lightDirection));
+    const float ambient = 0.36f + 0.08f * ((flags >> 4) & 3);
+    return saturate(color * (ambient + diffuse * 0.62f));
+}
+
 PixelInput main(VertexInput input) {
     PixelInput output;
     const float rotation = input.rotationScale.x;
@@ -81,6 +92,7 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     const uint slice = textureSlice(input.surface, input.assetId, input.visualFlags);
     float4 color = buildingTextures.Sample(buildingSampler, float3(input.uv, (float)slice));
     color.rgb = applyVisualState(color.rgb, input.visualFlags);
+    color.rgb = applyCityLighting(color.rgb, input.surface, input.visualFlags);
     if (input.surface == 2 && (((input.visualFlags >> 16) & 1) != 0)) color.rgb = saturate(color.rgb * 1.25f + float3(0.08f, 0.06f, 0.02f));
     return color;
 }

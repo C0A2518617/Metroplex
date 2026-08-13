@@ -177,6 +177,10 @@ bool BuildingAssetCatalog::validate() const noexcept {
             !std::isfinite(asset.footprint_width) || asset.footprint_width <= 0.0F ||
             !std::isfinite(asset.footprint_depth) || asset.footprint_depth <= 0.0F ||
             !std::isfinite(asset.height) || asset.height <= 0.0F || asset.triangle_count == 0) return false;
+        if (!std::isfinite(asset.floor_height) || asset.floor_height <= 0.0F || !std::isfinite(asset.world_scale) || asset.world_scale <= 0.0F ||
+            static_cast<std::uint8_t>(asset.shape) > static_cast<std::uint8_t>(BuildingShapeFamily::PitchedHouse) ||
+            static_cast<std::uint8_t>(asset.roof) > static_cast<std::uint8_t>(BuildingRoofFamily::Tile) ||
+            static_cast<std::uint8_t>(asset.facade) > static_cast<std::uint8_t>(BuildingFacadeFamily::MixedUse)) return false;
         for (std::size_t j = 0; j < i; ++j) if (archetypes_[j].id == asset.id) return false;
     }
     return true;
@@ -200,6 +204,12 @@ std::uint64_t BuildingAssetCatalog::state_hash() const noexcept {
         hash = mix(hash, std::bit_cast<std::uint32_t>(asset.civic_visual_capacity));
         hash = mix(hash, asset.lod_mask);
         hash = mix(hash, asset.material_variant_count);
+        hash = mix(hash, static_cast<std::uint8_t>(asset.shape));
+        hash = mix(hash, static_cast<std::uint8_t>(asset.roof));
+        hash = mix(hash, static_cast<std::uint8_t>(asset.facade));
+        hash = mix(hash, asset.attachment_mask);
+        hash = mix(hash, std::bit_cast<std::uint32_t>(asset.floor_height));
+        hash = mix(hash, std::bit_cast<std::uint32_t>(asset.world_scale));
     }
     return hash;
 }

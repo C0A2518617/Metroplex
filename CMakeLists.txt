@@ -91,6 +91,7 @@ set(METROPLEX_ENGINE_SOURCES
     engine/ui/notification_center.cpp
     engine/game/game_session.cpp
     engine/game/game_session_save.cpp
+    engine/audio/audio_runtime.cpp
 )
 
 add_library(metroplex_engine STATIC ${METROPLEX_ENGINE_SOURCES})

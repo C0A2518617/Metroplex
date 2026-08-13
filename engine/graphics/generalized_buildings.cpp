@@ -110,15 +110,33 @@ BuildingAssetCatalog BuildingAssetCatalog::make_procedural_generalized() {
         {2, "row_house", static_cast<std::uint8_t>(BuildingDensityMask::Low) | static_cast<std::uint8_t>(BuildingDensityMask::Medium), residential, 18.0F, 5.0F, 12.0F, 7.0F, 2, 12, 18.0F, 0.0F, 0.0F, 0.0F},
         {3, "walkup", static_cast<std::uint8_t>(BuildingDensityMask::Medium) | static_cast<std::uint8_t>(BuildingDensityMask::High), residential, 36.0F, 12.0F, 16.0F, 14.0F, 3, 12, 36.0F, 0.0F, 0.0F, 0.0F},
         {4, "apartment_tower", static_cast<std::uint8_t>(BuildingDensityMask::High), residential, 90.0F, 18.0F, 22.0F, 34.0F, 4, 12, 90.0F, 0.0F, 0.0F, 0.0F},
+        {5, "low_residential_pitched", static_cast<std::uint8_t>(BuildingDensityMask::Low), residential, 12.0F, 7.0F, 8.0F, 5.0F, 5, 12, 12.0F, 0.0F, 0.0F, 0.0F},
+        {6, "mid_residential_balcony", static_cast<std::uint8_t>(BuildingDensityMask::Medium), residential, 44.0F, 14.0F, 18.0F, 16.0F, 6, 12, 44.0F, 0.0F, 0.0F, 0.0F},
+        {7, "high_residential_podium", static_cast<std::uint8_t>(BuildingDensityMask::High), residential, 118.0F, 24.0F, 26.0F, 42.0F, 7, 12, 118.0F, 0.0F, 0.0F, 0.0F},
         {10, "small_shop", static_cast<std::uint8_t>(BuildingDensityMask::Low) | static_cast<std::uint8_t>(BuildingDensityMask::Medium), commercial, 0.0F, 10.0F, 10.0F, 5.0F, 10, 12, 0.0F, 30.0F, 0.0F, 0.0F},
         {11, "small_office", static_cast<std::uint8_t>(BuildingDensityMask::Medium) | static_cast<std::uint8_t>(BuildingDensityMask::High), commercial, 0.0F, 14.0F, 14.0F, 11.0F, 11, 12, 0.0F, 72.0F, 0.0F, 0.0F},
         {12, "commercial_block", static_cast<std::uint8_t>(BuildingDensityMask::High), commercial, 0.0F, 20.0F, 18.0F, 22.0F, 12, 12, 0.0F, 140.0F, 0.0F, 0.0F},
+        {13, "office_tower", static_cast<std::uint8_t>(BuildingDensityMask::High), commercial, 0.0F, 24.0F, 22.0F, 40.0F, 13, 12, 0.0F, 260.0F, 0.0F, 0.0F},
+        {14, "mixed_street_retail", static_cast<std::uint8_t>(BuildingDensityMask::Medium), commercial, 0.0F, 16.0F, 12.0F, 13.0F, 14, 12, 0.0F, 92.0F, 0.0F, 0.0F},
         {20, "workshop", static_cast<std::uint8_t>(BuildingDensityMask::Low) | static_cast<std::uint8_t>(BuildingDensityMask::Medium), industrial, 0.0F, 18.0F, 16.0F, 6.0F, 20, 12, 0.0F, 0.0F, 42.0F, 0.0F},
         {21, "warehouse", static_cast<std::uint8_t>(BuildingDensityMask::Medium), industrial, 0.0F, 26.0F, 22.0F, 8.0F, 21, 12, 0.0F, 0.0F, 90.0F, 0.0F},
         {22, "factory_shed", static_cast<std::uint8_t>(BuildingDensityMask::High), industrial, 0.0F, 30.0F, 26.0F, 12.0F, 22, 12, 0.0F, 0.0F, 150.0F, 0.0F},
+        {23, "logistics_facility", static_cast<std::uint8_t>(BuildingDensityMask::Medium) | static_cast<std::uint8_t>(BuildingDensityMask::High), industrial, 0.0F, 36.0F, 30.0F, 10.0F, 23, 12, 0.0F, 0.0F, 240.0F, 0.0F},
         {30, "mixed_shop_house", static_cast<std::uint8_t>(BuildingDensityMask::Low) | static_cast<std::uint8_t>(BuildingDensityMask::Medium), mixed, 0.0F, 12.0F, 14.0F, 10.0F, 30, 12, 24.0F, 18.0F, 0.0F, 0.0F},
         {31, "mixed_midrise", static_cast<std::uint8_t>(BuildingDensityMask::Medium) | static_cast<std::uint8_t>(BuildingDensityMask::High), mixed, 0.0F, 18.0F, 18.0F, 18.0F, 31, 12, 52.0F, 48.0F, 0.0F, 0.0F},
+        {32, "mixed_podium_tower", static_cast<std::uint8_t>(BuildingDensityMask::High), mixed, 0.0F, 24.0F, 24.0F, 32.0F, 32, 12, 110.0F, 100.0F, 0.0F, 0.0F},
+        {33, "civic_market_hall", static_cast<std::uint8_t>(BuildingDensityMask::Medium), mixed, 0.0F, 28.0F, 20.0F, 12.0F, 33, 12, 48.0F, 120.0F, 0.0F, 30.0F},
     };
+    for (auto& asset : catalog.archetypes_) {
+        asset.floor_height = asset.height >= 30.0F ? 3.2F : asset.height <= 8.0F ? 3.8F : 3.0F;
+        asset.shape = asset.id == 7U || asset.id == 13U || asset.id == 32U ? BuildingShapeFamily::PodiumTower :
+            asset.id == 23U ? BuildingShapeFamily::ShallowWarehouse : asset.id == 5U ? BuildingShapeFamily::PitchedHouse :
+            asset.id == 6U || asset.id == 31U ? BuildingShapeFamily::Stepped : asset.id == 30U || asset.id == 33U ? BuildingShapeFamily::LShape : BuildingShapeFamily::Rectangle;
+        asset.roof = asset.id == 5U ? BuildingRoofFamily::Pitched : asset.id >= 20U && asset.id < 30U ? BuildingRoofFamily::Industrial : asset.id == 30U ? BuildingRoofFamily::Tile : BuildingRoofFamily::Flat;
+        asset.facade = asset.id >= 10U && asset.id < 20U ? BuildingFacadeFamily::OfficeGrid : asset.id >= 20U && asset.id < 30U ? BuildingFacadeFamily::IndustrialSparse : asset.id >= 30U ? BuildingFacadeFamily::MixedUse : BuildingFacadeFamily::Residential;
+        asset.attachment_mask = asset.id >= 20U && asset.id < 30U ? AttachmentHvac | AttachmentTank : asset.id >= 10U && asset.id < 20U ? AttachmentSign : asset.id == 7U || asset.id == 32U ? AttachmentBalcony | AttachmentAntenna : asset.id == 5U ? AttachmentChimney : AttachmentAc;
+        asset.material_variant_count = asset.id >= 20U ? 4U : 3U;
+    }
     return catalog;
 }
 

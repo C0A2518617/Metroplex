@@ -54,6 +54,16 @@ struct MaterialDefinition {
     float metallic = 0.0F;
 };
 
+struct MaterialDefaults {
+    float roughness = 0.7F;
+    float metallic = 0.0F;
+    bool emissive = false;
+};
+
+[[nodiscard]] MaterialDefaults material_defaults(MaterialClass material_class) noexcept;
+void apply_material_defaults(MaterialDefinition& material) noexcept;
+[[nodiscard]] TextureId resolve_material_texture(const MaterialDefinition& material, TextureUsage usage) noexcept;
+
 struct TextureRegistryMetrics {
     std::size_t definitions = 0;
     std::size_t resident = 0;

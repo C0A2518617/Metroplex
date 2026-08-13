@@ -33,6 +33,9 @@
 #include "engine/building/building_development.h"
 #include "engine/game/game_session.h"
 #include "engine/game/game_session_save.h"
+#include "engine/audio/audio_runtime.h"
+#include "engine/graphics/world_scale.h"
+#include "engine/graphics/window_lighting.h"
 
 // Keep test/save fixtures coupled to aggregate freight state layout changes.
 #include "engine/finance/municipal_finance.h"
@@ -203,6 +206,7 @@ void chunk_index_tests() {
 
 void terrain_tests() {
     using namespace metroplex;
+    CHECK(graphics::default_world_scale.valid());
     using namespace terrain;
     TerrainConfig config{};
     config.resolution = 5U;
@@ -3525,6 +3529,39 @@ void game_session_tests() {
     std::error_code remove_error; std::filesystem::remove(session_path, remove_error);
 }
 
+void visual_audio_tests() {
+    using namespace metroplex;
+    const auto catalog = graphics::BuildingAssetCatalog::make_procedural_generalized();
+    CHECK(catalog.validate());
+    CHECK(catalog.archetypes().size() >= 20U);
+    CHECK(catalog.find(7U)->shape == graphics::BuildingShapeFamily::PodiumTower);
+    CHECK(catalog.find(23U)->roof == graphics::BuildingRoofFamily::Industrial);
+    CHECK(catalog.find(33U)->facade == graphics::BuildingFacadeFamily::MixedUse);
+    CHECK(catalog.find(6U)->floor_height > 0.0F);
+    const auto windows_a = graphics::evaluate_window_lighting(42U, graphics::WindowUse::Residential, 0.9F);
+    const auto windows_b = graphics::evaluate_window_lighting(42U, graphics::WindowUse::Residential, 0.9F);
+    CHECK(windows_a.pattern == windows_b.pattern && windows_a.intensity == windows_b.intensity);
+    assets::MaterialDefinition material{}; material.id = 900U; material.name = "fallback_material"; material.material_class = assets::MaterialClass::Opaque;
+    CHECK(assets::resolve_material_texture(material, assets::TextureUsage::Normal) == assets::fallback_texture_id);
+    assets::apply_material_defaults(material); CHECK(material.roughness > 0.0F && material.metallic >= 0.0F);
+
+    audio::AudioRuntime runtime;
+    const auto path = std::filesystem::temp_directory_path() / "metroplex_audio_test.wav";
+    { std::ofstream output(path, std::ios::binary); output << "RIFF" << "test"; }
+    std::string error;
+    CHECK(runtime.register_clip({1U, "ui_click", path, audio::AudioCategory::UI, 0.8F, 1.0F, false, false, 200U}, &error));
+    CHECK(runtime.load_clip(1U, &error));
+    const auto emitter = runtime.play(1U, 0.0F, 0.0F, 0.0F, 0.5F, &error);
+    CHECK(emitter != 0U && runtime.metrics().active_emitters == 1U);
+    runtime.set_settings({0.5F, 1.0F, 1.0F, 1.0F, 1.0F, false});
+    CHECK(runtime.effective_volume(*runtime.find(1U)) < 0.5F);
+    CHECK(runtime.stop(emitter));
+    const auto missing = std::filesystem::temp_directory_path() / "metroplex_missing.wav";
+    CHECK(runtime.register_clip({2U, "missing", missing, audio::AudioCategory::Notification}, &error));
+    CHECK(runtime.play(2U, 0.0F, 0.0F, 0.0F, 1.0F, &error) == 0U);
+    std::error_code fs_error; std::filesystem::remove(path, fs_error);
+}
+
 int main() {
     math_tests();
     utility_tests();
@@ -3569,6 +3606,7 @@ int main() {
     persistence_tests();
     rail_tests();
     game_session_tests();
+    visual_audio_tests();
     if (failures == 0) std::cout << "metroplex_tests: all checks passed\n";
     else std::cout << "metroplex_tests: " << failures << " failure(s)\n";
     return failures == 0 ? 0 : 1;

@@ -49,6 +49,34 @@ bool supported_texture(const std::filesystem::path& path) {
 
 } // namespace
 
+MaterialDefaults material_defaults(MaterialClass material_class) noexcept {
+    switch (material_class) {
+    case MaterialClass::Ground: return {0.92F, 0.0F, false};
+    case MaterialClass::Decal: return {0.82F, 0.0F, false};
+    case MaterialClass::Transparent: return {0.22F, 0.0F, false};
+    case MaterialClass::Emissive: return {0.35F, 0.0F, true};
+    case MaterialClass::Opaque: return {0.72F, 0.0F, false};
+    case MaterialClass::Cutout: return {0.78F, 0.0F, false};
+    }
+    return {};
+}
+
+void apply_material_defaults(MaterialDefinition& material) noexcept {
+    const auto defaults = material_defaults(material.material_class);
+    if (!std::isfinite(material.roughness) || material.roughness <= 0.0F || material.roughness > 1.0F) material.roughness = defaults.roughness;
+    if (!std::isfinite(material.metallic) || material.metallic < 0.0F || material.metallic > 1.0F) material.metallic = defaults.metallic;
+}
+
+TextureId resolve_material_texture(const MaterialDefinition& material, TextureUsage usage) noexcept {
+    switch (usage) {
+    case TextureUsage::BaseColor: return material.base_color == 0U ? fallback_texture_id : material.base_color;
+    case TextureUsage::Normal: return material.normal == 0U ? fallback_texture_id : material.normal;
+    case TextureUsage::Orm: return material.orm == 0U ? fallback_texture_id : material.orm;
+    case TextureUsage::Emissive: return material.emissive == 0U ? fallback_texture_id : material.emissive;
+    }
+    return fallback_texture_id;
+}
+
 std::optional<std::array<std::uint32_t, 2>> inspect_jpeg_dimensions(const std::filesystem::path& path, std::string* error) {
     std::ifstream stream(path, std::ios::binary); if (!stream) { fail(error, "cannot open JPEG: " + path.string()); return std::nullopt; }
     auto byte = [&]() -> int { return stream.get(); };
@@ -150,7 +178,8 @@ void TextureRegistry::refresh_metrics() noexcept {
 bool MaterialRegistry::register_material(MaterialDefinition definition, std::string* error) {
     if (definition.id == 0U || definition.name.empty()) return fail(error, "material id/name is invalid");
     if (find(definition.id) != nullptr || find(definition.name) != nullptr) return fail(error, "duplicate material id or name: " + definition.name);
-    if (!(definition.uv_scale > 0.0F) || !(definition.texels_per_meter > 0.0F)) return fail(error, "material texture scale is invalid");
+    if (!(definition.uv_scale > 0.0F) || !(definition.texels_per_meter > 0.0F) || !std::isfinite(definition.uv_scale) || !std::isfinite(definition.texels_per_meter)) return fail(error, "material texture scale is invalid");
+    apply_material_defaults(definition);
     definitions_.push_back(std::move(definition)); std::sort(definitions_.begin(), definitions_.end(), [](const auto& a, const auto& b) { return a.id < b.id; }); return true;
 }
 

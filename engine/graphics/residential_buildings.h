@@ -47,6 +47,23 @@ enum class BuildingVisualLod : std::uint8_t {
     Cluster = 3,
 };
 
+enum class BuildingShapeFamily : std::uint8_t { Rectangle, LShape, Stepped, PodiumTower, TwinBlock, ShallowWarehouse, PitchedHouse };
+enum class BuildingRoofFamily : std::uint8_t { Flat, Pitched, Industrial, Tile };
+enum class BuildingFacadeFamily : std::uint8_t { Residential, OfficeGrid, Storefront, IndustrialSparse, MixedUse };
+
+enum BuildingAttachmentMask : std::uint16_t {
+    AttachmentNone = 0,
+    AttachmentAc = 1U << 0U,
+    AttachmentHvac = 1U << 1U,
+    AttachmentAntenna = 1U << 2U,
+    AttachmentTank = 1U << 3U,
+    AttachmentAwning = 1U << 4U,
+    AttachmentSign = 1U << 5U,
+    AttachmentChimney = 1U << 6U,
+    AttachmentBalcony = 1U << 7U,
+    AttachmentSolar = 1U << 8U,
+};
+
 struct BuildingArchetype {
     std::uint16_t id = 0;
     const char* name = "";
@@ -64,6 +81,12 @@ struct BuildingArchetype {
     float civic_visual_capacity = 0.0F;
     std::uint8_t lod_mask = 0x07U;
     std::uint8_t material_variant_count = 1U;
+    BuildingShapeFamily shape = BuildingShapeFamily::Rectangle;
+    BuildingRoofFamily roof = BuildingRoofFamily::Flat;
+    BuildingFacadeFamily facade = BuildingFacadeFamily::Residential;
+    std::uint16_t attachment_mask = AttachmentNone;
+    float floor_height = 3.0F;
+    float world_scale = 1.0F;
 };
 
 class BuildingAssetCatalog {
