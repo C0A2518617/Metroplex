@@ -249,13 +249,63 @@ void parcel_building_foundation_tests() {
     building::ParcelBuildingSystem excluded(1U); std::vector<building::ParcelFormationInput> excluded_input(1U); excluded_input[0] = {1U, 1.0, 1U, 0.9, 1.0, building::BuildingUse::Residential, 1.0};
     CHECK(excluded.rebuild_dirty(excluded_input) == 1U); CHECK(excluded.parcels().empty());
 }
+
+void statistical_development_scenario_tests() {
+    using namespace metroplex;
+    building::ParcelBuildingConfig config{}; config.update_period = 1U; config.maximum_parcel_evaluations = 64U; config.maximum_building_evaluations = 64U;
+    building::ParcelBuildingSystem system(4U, config); std::vector<building::ParcelFormationInput> formation(4U);
+    formation[0] = {1U, 1.0, 1U, 0.95, 0.0, building::BuildingUse::Residential, 0.30};
+    formation[1] = {1U, 1.0, 2U, 0.95, 0.0, building::BuildingUse::Commercial, 0.30};
+    formation[2] = {2U, 1.0, 3U, 0.95, 0.0, building::BuildingUse::Industrial, 0.30};
+    formation[3] = {2U, 1.0, 4U, 0.95, 0.0, building::BuildingUse::Mixed, 0.30};
+    CHECK(system.rebuild_dirty(formation) == 4U); CHECK(system.parcels().size() == 4U);
+    std::vector<building::ParcelDevelopmentInput> input(4U);
+    for (auto& value : input) { value.land_value = 0.85; value.accessibility = 0.85; value.civic_quality = 0.8; value.freight_accessibility = 0.85; value.municipality_condition = 0.8; value.construction_material_availability = 1.0; }
+    input[0].demand[0] = 1.0; input[1].demand[1] = 1.0; input[2].demand[2] = 1.0;
+    input[3].demand[0] = 0.95; input[3].demand[1] = 1.0; input[3].demand[3] = 1.0; input[3].rail_accessibility = 0.9;
+    for (std::uint64_t tick = 0; tick < 16U; ++tick) (void)system.tick(tick, input, true);
+    CHECK(system.metrics().construction_starts == 4U); CHECK(system.metrics().buildings_by_use[0] >= 1U); CHECK(system.metrics().buildings_by_use[1] >= 1U); CHECK(system.metrics().buildings_by_use[2] >= 1U); CHECK(system.metrics().buildings_by_use[3] >= 1U);
+    for (std::uint64_t tick = 16U; tick < 128U; ++tick) (void)system.tick(tick, input, true);
+    CHECK(system.metrics().construction_completions == 4U); CHECK(system.metrics().buildings_under_construction == 0U);
+    const auto mixed = std::find_if(system.buildings().begin(), system.buildings().end(), [](const auto& value) { return value.land_use == building::BuildingUse::Mixed; });
+    CHECK(mixed != system.buildings().end());
+    if (mixed != system.buildings().end()) { CHECK(mixed->residential_capacity > 0.0); CHECK(mixed->commercial_capacity > 0.0); }
+    CHECK(system.chunk_aggregates()[0].capacity[0] > 0.0); CHECK(system.municipality_aggregates().size() == 2U);
+
+    // Utility constraint suppresses development without destroying the parcel or city.
+    building::ParcelBuildingSystem constrained(1U, config); std::vector<building::ParcelFormationInput> one_formation(1U, formation[0]); CHECK(constrained.rebuild_dirty(one_formation) == 1U);
+    std::vector<building::ParcelDevelopmentInput> constrained_input(1U, input[0]); constrained_input[0].utility_service[0] = 0.1;
+    for (std::uint64_t tick = 0; tick < 32U; ++tick) (void)constrained.tick(tick, constrained_input, true);
+    CHECK(constrained.metrics().building_count == 0U); CHECK(constrained.metrics().rejected_reasons[static_cast<std::size_t>(building::DevelopmentRejectionReason::UtilityShortage)] > 0U);
+
+    // Transit raises otherwise equal parcel attractiveness.
+    building::ParcelBuildingSystem transit(2U, config); std::vector<building::ParcelFormationInput> transit_formation(2U, formation[0]); CHECK(transit.rebuild_dirty(transit_formation) == 2U);
+    std::vector<building::ParcelDevelopmentInput> transit_input(2U, input[0]); transit_input[0].rail_accessibility = 0.0; transit_input[1].rail_accessibility = 1.0;
+    (void)transit.tick(0U, transit_input, true); CHECK(transit.parcels_for_chunk(1U)[0].development_pressure[0] > transit.parcels_for_chunk(0U)[0].development_pressure[0]);
+
+    // Sustained vacancy causes decline/abandonment; restored demand permits recovery.
+    for (auto& value : input) { value.demand = {}; value.vacancy = {1.0, 1.0, 1.0, 1.0}; }
+    for (std::uint64_t tick = 128U; tick < 700U; ++tick) (void)system.tick(tick, input, true);
+    CHECK(system.metrics().declining_buildings + system.metrics().abandoned_buildings > 0U);
+    input[0].demand[0] = 1.0; input[1].demand[1] = 1.0; input[2].demand[2] = 1.0; input[3].demand[0] = 1.0; input[3].demand[1] = 1.0; input[3].demand[3] = 1.0;
+    for (auto& value : input) value.vacancy = {};
+    for (std::uint64_t tick = 700U; tick < 1100U; ++tick) (void)system.tick(tick, input, true);
+    CHECK(system.metrics().abandoned_buildings == 0U); CHECK(system.validate_invariants());
+}
 }
 
 int main() {
+    std::cout << "core: parcel foundation\n" << std::flush;
     parcel_building_foundation_tests();
+    std::cout << "core: development scenarios\n" << std::flush;
+    statistical_development_scenario_tests();
+    std::cout << "core: utilities\n" << std::flush;
     utility_phase_tests();
+    std::cout << "core: freight\n" << std::flush;
     freight_phase_tests();
+    std::cout << "core: transport\n" << std::flush;
     transportation_phase_tests();
+    std::cout << "core: regional/save\n" << std::flush;
     regional_phase_and_integrated_save_tests();
     if (failures == 0) std::cout << "metroplex_core_simulation_tests: all checks passed\n";
     return failures == 0 ? 0 : 1;

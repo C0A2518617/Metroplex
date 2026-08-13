@@ -25,6 +25,12 @@ enum class BuildingLifecycleState : std::uint8_t {
     Vacant, Planned, UnderConstruction, Active, Declining, Abandoned, RedevelopmentCandidate, Demolished,
 };
 
+enum class DevelopmentRejectionReason : std::uint8_t {
+    None, NoDemand, NoRoadAccess, UtilityShortage, LandValueTooLow, ZoningMismatch,
+    ParcelTooSmall, FreightConstraint, RateLimited,
+};
+inline constexpr std::size_t DevelopmentRejectionReasonCount = 9;
+
 struct ParcelFootprint {
     double center_x = 0.0;
     double center_z = 0.0;
@@ -104,6 +110,59 @@ struct ParcelBuildingConfig {
     double terrain_suitability_threshold = 0.35;
     double maximum_water_exclusion = 0.50;
     std::uint32_t maximum_parcels_per_chunk = 16;
+    std::uint32_t update_period = 8;
+    std::uint32_t maximum_parcel_evaluations = 512;
+    std::uint32_t maximum_building_evaluations = 512;
+    std::uint32_t maximum_starts = 64;
+    double development_threshold = 0.44;
+    double redevelopment_threshold = 0.70;
+    double minimum_utility_service = 0.35;
+    double minimum_land_value = 0.12;
+    double minimum_freight_access = 0.20;
+    double pressure_smoothing = 0.20;
+    double occupancy_smoothing = 0.15;
+    double condition_decay = 0.0025;
+    double condition_recovery = 0.0040;
+    double decline_occupancy = 0.30;
+    double abandonment_condition = 0.18;
+    double recovery_occupancy = 0.48;
+    std::uint32_t construction_duration_low = 32;
+    std::uint32_t construction_duration_medium = 64;
+    std::uint32_t construction_duration_high = 96;
+};
+
+struct ParcelDevelopmentInput {
+    std::array<double, BuildingUseCount> demand{};
+    std::array<double, BuildingUseCount> vacancy{};
+    double land_value = 0.5;
+    double accessibility = 0.5;
+    double rail_accessibility = 0.0;
+    std::array<double, 5> utility_service{1.0, 1.0, 1.0, 1.0, 1.0};
+    double utility_capacity = 1.0;
+    double civic_quality = 0.5;
+    double freight_accessibility = 0.5;
+    double construction_material_availability = 1.0;
+    double tax_burden = 0.0;
+    double municipality_condition = 0.5;
+    double available_floor_space = 0.0;
+    bool development_enabled = true;
+};
+
+struct ChunkBuildingAggregate {
+    std::array<double, BuildingUseCount> floor_area{};
+    std::array<double, BuildingUseCount> capacity{};
+    std::array<double, BuildingUseCount> occupancy{};
+    std::array<double, BuildingUseCount> vacancy{};
+    double tax_base = 0.0;
+    std::uint64_t buildings = 0;
+};
+
+struct MunicipalityBuildingAggregate {
+    regional::MunicipalityId municipality = 0;
+    std::array<double, BuildingUseCount> floor_area{};
+    double vacancy = 0.0;
+    double development_activity = 0.0;
+    std::uint64_t building_count = 0;
 };
 
 struct ParcelBuildingMetrics {
@@ -119,6 +178,14 @@ struct ParcelBuildingMetrics {
     double employment_capacity = 0.0;
     double residential_occupancy = 0.0;
     double employment_occupancy = 0.0;
+    std::uint64_t buildings_under_construction = 0;
+    std::uint64_t declining_buildings = 0;
+    std::uint64_t abandoned_buildings = 0;
+    std::uint64_t redevelopment_count = 0;
+    std::uint64_t development_attempts = 0;
+    std::uint64_t construction_starts = 0;
+    std::uint64_t construction_completions = 0;
+    std::array<std::uint64_t, DevelopmentRejectionReasonCount> rejected_reasons{};
     std::size_t parcel_state_bytes = 0;
     std::size_t building_state_bytes = 0;
     std::uint64_t state_hash = 0;
@@ -134,6 +201,12 @@ struct ParcelBuildingPersistentState {
     ParcelBuildingMetrics metrics{};
     ParcelId next_parcel_id = 1;
     BuildingId next_building_id = 1;
+    std::vector<ChunkBuildingAggregate> chunk_aggregates;
+    std::vector<MunicipalityBuildingAggregate> municipality_aggregates;
+    std::uint64_t parcel_cursor = 0;
+    std::uint64_t building_cursor = 0;
+    std::uint64_t last_update_tick = 0;
+    bool has_update_tick = false;
 };
 
 class ParcelBuildingSystem {
@@ -145,6 +218,10 @@ public:
         std::uint32_t maximum_chunks = 256);
     BuildingReference create_building(ParcelReference parcel, BuildingEntity prototype);
     bool demolish(BuildingReference building);
+    ParcelBuildingMetrics tick(std::uint64_t tick, std::span<const ParcelDevelopmentInput> inputs,
+        bool force = false);
+    BuildingReference force_develop(ParcelReference parcel, const ParcelDevelopmentInput& input,
+        std::uint64_t tick);
 
     [[nodiscard]] const ParcelRecord* find(ParcelReference reference) const noexcept;
     [[nodiscard]] const BuildingEntity* find(BuildingReference reference) const noexcept;
@@ -154,6 +231,8 @@ public:
     [[nodiscard]] std::span<const BuildingEntity> buildings() const noexcept { return buildings_; }
     [[nodiscard]] std::span<const ParcelRecord> parcels_for_chunk(std::uint32_t chunk_index) const noexcept;
     [[nodiscard]] const ParcelBuildingMetrics& metrics() const noexcept { return metrics_; }
+    [[nodiscard]] std::span<const ChunkBuildingAggregate> chunk_aggregates() const noexcept { return chunk_aggregates_; }
+    [[nodiscard]] std::span<const MunicipalityBuildingAggregate> municipality_aggregates() const noexcept { return municipality_aggregates_; }
     [[nodiscard]] std::size_t chunk_count() const noexcept { return dirty_chunks_.size(); }
     [[nodiscard]] bool validate_invariants() const noexcept;
     [[nodiscard]] ParcelBuildingPersistentState capture_persistent_state() const;
@@ -165,6 +244,15 @@ private:
     void rebuild_chunk_index();
     void refresh_metrics();
     void recompute_hash() noexcept;
+    [[nodiscard]] std::array<double, BuildingUseCount> pressure_for(const ParcelRecord& parcel,
+        const ParcelDevelopmentInput& input) const noexcept;
+    [[nodiscard]] DevelopmentRejectionReason rejection_for(const ParcelRecord& parcel,
+        const ParcelDevelopmentInput& input, BuildingUse use, double pressure) const noexcept;
+    BuildingReference start_development(ParcelRecord& parcel, BuildingUse use,
+        const ParcelDevelopmentInput& input, std::uint64_t tick);
+    void update_building(BuildingEntity& building, const ParcelDevelopmentInput& input,
+        std::uint64_t tick);
+    void refresh_aggregates();
 
     ParcelBuildingConfig config_{};
     std::vector<ParcelRecord> parcels_;
@@ -175,6 +263,12 @@ private:
     ParcelBuildingMetrics metrics_{};
     ParcelId next_parcel_id_ = 1;
     BuildingId next_building_id_ = 1;
+    std::vector<ChunkBuildingAggregate> chunk_aggregates_;
+    std::vector<MunicipalityBuildingAggregate> municipality_aggregates_;
+    std::uint64_t parcel_cursor_ = 0;
+    std::uint64_t building_cursor_ = 0;
+    std::uint64_t last_update_tick_ = 0;
+    bool has_update_tick_ = false;
 };
 
 } // namespace metroplex::building
