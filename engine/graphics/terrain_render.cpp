@@ -341,72 +341,71 @@ RoadRenderMesh make_water_page_mesh(const terrain::TerrainHeightfield& heightfie
         std::int64_t x = 0;
         std::int64_t z = 0;
         float level = 0.0F;
-        bool river = false;
         std::uint8_t traffic = water_traffic_lake;
+    };
+    const auto water_sample_at = [&](std::int64_t x, std::int64_t z) -> WaterSample {
+        if (water != nullptr && water->covers(x, z)) {
+            if (const auto* cell = water->find(x, z)) {
+                return {x, z, cell->surface_level, water_traffic_for_type(cell->type)};
+            }
+            return {x, z, std::numeric_limits<float>::quiet_NaN(), water_traffic_lake};
+        }
+        float height = sample_world_height(heightfield, x, z);
+        std::uint64_t accumulation = 0;
+        if (const auto* cell = hydrology.find(x, z); cell != nullptr && cell->valid) {
+            accumulation = cell->accumulation;
+            height = cell->height;
+        }
+        const auto classified = terrain::classify_water_sample(config.fixture, config.water_level,
+            height, accumulation, stream, x);
+        if (!classified.water) return {x, z, std::numeric_limits<float>::quiet_NaN(), water_traffic_lake};
+        return {x, z, classified.surface_level, water_traffic_for_type(classified.type)};
+    };
+    const auto vertex_level = [&](std::int64_t x, std::int64_t z, float fallback) {
+        float result = fallback;
+        bool touches_dry_cell = false;
+        // A grid vertex is shared by the four cells around it.  Taking the
+        // same upper envelope for every participating cell keeps a sloping
+        // river continuous instead of leaving vertical cracks between flat
+        // per-cell slabs.
+        constexpr std::int64_t offsets[][2] = {{-1, -1}, {0, -1}, {-1, 0}, {0, 0}};
+        for (const auto& offset : offsets) {
+            const auto neighbor = water_sample_at(x + offset[0], z + offset[1]);
+            if (std::isfinite(neighbor.level)) result = std::max(result, neighbor.level);
+            else touches_dry_cell = true;
+        }
+        // At a shoreline, land the transparent surface on the terrain.  A
+        // raised open edge reads as a thick tile and exposes a visible gap
+        // underneath at oblique camera angles.
+        if (touches_dry_cell) return sample_world_height(heightfield, x, z) + 0.01F;
+        return result;
     };
     std::vector<WaterSample> samples;
     samples.reserve(static_cast<std::size_t>(stride) * static_cast<std::size_t>(stride));
-    if (water != nullptr) {
-        for (const auto& cell : water->cells()) {
-            if (cell.global_x < min_x || cell.global_x >= max_x || cell.global_z < min_z || cell.global_z >= max_z) continue;
-            samples.push_back({cell.global_x, cell.global_z, cell.surface_level,
-                cell.type == terrain::WaterBodyType::River, water_traffic_for_type(cell.type)});
-        }
-    } else {
-        for (std::uint32_t z = 0; z + 1U < page->resolution; ++z) {
-            for (std::uint32_t x = 0; x + 1U < page->resolution; ++x) {
-                const auto gx = min_x + static_cast<std::int64_t>(x);
-                const auto gz = min_z + static_cast<std::int64_t>(z);
-                float height = page->heights[static_cast<std::size_t>(z) * page->resolution + x];
-                std::uint64_t accumulation = 0;
-                if (const auto* cell = hydrology.find(gx, gz); cell != nullptr && cell->valid) {
-                    accumulation = cell->accumulation;
-                    height = cell->height;
-                }
-                const auto classified = terrain::classify_water_sample(config.fixture, config.water_level,
-                    height, accumulation, stream, gx);
-                if (!classified.water) continue;
-                samples.push_back({gx, gz, classified.surface_level,
-                    classified.type == terrain::WaterBodyType::River, water_traffic_for_type(classified.type)});
-            }
+    for (std::int64_t z = min_z; z < max_z; ++z) {
+        for (std::int64_t x = min_x; x < max_x; ++x) {
+            const auto sample = water_sample_at(x, z);
+            if (std::isfinite(sample.level)) samples.push_back(sample);
         }
     }
     std::sort(samples.begin(), samples.end(), [](const WaterSample& left, const WaterSample& right) {
         if (left.z != right.z) return left.z < right.z;
-        if (left.x != right.x) return left.x < right.x;
-        return left.river && !right.river;
+        return left.x < right.x;
     });
-    samples.erase(std::unique(samples.begin(), samples.end(), [](const WaterSample& left, const WaterSample& right) {
-        return left.x == right.x && left.z == right.z;
-    }), samples.end());
-    std::int64_t last_x = std::numeric_limits<std::int64_t>::min();
-    std::int64_t last_z = std::numeric_limits<std::int64_t>::min();
-    float last_level = 0.0F;
-    std::uint32_t last_base = 0U;
-    std::uint8_t last_traffic = 0U;
     for (const auto& sample : samples) {
         const float x = static_cast<float>(static_cast<double>(sample.x) * spacing);
         const float z = static_cast<float>(static_cast<double>(sample.z) * spacing);
-        const float y = sample.level;
-        if (sample.z == last_z && sample.x == last_x + 1 && sample.traffic == last_traffic &&
-            std::abs(sample.level - last_level) <= 0.001F && last_base + 2U < mesh.vertices.size()) {
-            mesh.vertices[last_base + 1U].position[0] = x + static_cast<float>(spacing);
-            mesh.vertices[last_base + 2U].position[0] = x + static_cast<float>(spacing);
-            last_x = sample.x;
-            continue;
-        }
+        const float north_west = vertex_level(sample.x, sample.z, sample.level);
+        const float north_east = vertex_level(sample.x + 1, sample.z, sample.level);
+        const float south_east = vertex_level(sample.x + 1, sample.z + 1, sample.level);
+        const float south_west = vertex_level(sample.x, sample.z + 1, sample.level);
         const auto base = static_cast<std::uint32_t>(mesh.vertices.size());
-        mesh.vertices.push_back({{x, y, z}, {0.07F, 0.22F, 0.40F, 0.94F}});
-        mesh.vertices.push_back({{x + static_cast<float>(spacing), y, z}, {0.07F, 0.22F, 0.40F, 0.94F}});
-        mesh.vertices.push_back({{x + static_cast<float>(spacing), y, z + static_cast<float>(spacing)}, {0.07F, 0.22F, 0.40F, 0.94F}});
-        mesh.vertices.push_back({{x, y, z + static_cast<float>(spacing)}, {0.07F, 0.22F, 0.40F, 0.94F}});
+        mesh.vertices.push_back({{x, north_west, z}, {0.07F, 0.22F, 0.40F, 0.94F}});
+        mesh.vertices.push_back({{x + static_cast<float>(spacing), north_east, z}, {0.07F, 0.22F, 0.40F, 0.94F}});
+        mesh.vertices.push_back({{x + static_cast<float>(spacing), south_east, z + static_cast<float>(spacing)}, {0.07F, 0.22F, 0.40F, 0.94F}});
+        mesh.vertices.push_back({{x, south_west, z + static_cast<float>(spacing)}, {0.07F, 0.22F, 0.40F, 0.94F}});
         mesh.indices.insert(mesh.indices.end(), {base, base + 1U, base + 2U, base, base + 2U, base + 3U});
         mesh.structural_values.insert(mesh.structural_values.end(), 4U, sample.traffic);
-        last_x = sample.x;
-        last_z = sample.z;
-        last_level = sample.level;
-        last_base = base;
-        last_traffic = sample.traffic;
     }
     return mesh;
 }

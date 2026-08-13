@@ -72,6 +72,7 @@
 #include <iostream>
 #include <limits>
 #include <string>
+#include <unordered_map>
 #include <unordered_set>
 #include <vector>
 
@@ -2423,6 +2424,30 @@ void hydrology_and_water_tests() {
         graphics::WaterRenderPageCache water_pages;
         const auto rebuilt = water_pages.rebuild_resident(field, hydro, &water);
         CHECK(rebuilt.pages_created > 0U);
+        std::unordered_map<std::uint64_t, float> water_vertex_levels;
+        std::size_t shared_water_vertices = 0;
+        std::size_t sloped_water_cells = 0;
+        for (const auto* render_page : water_pages.pages()) {
+            for (const auto& vertex : render_page->mesh.vertices) {
+                const auto x = static_cast<std::int32_t>(std::llround(vertex.position[0] / startup.sample_spacing));
+                const auto z = static_cast<std::int32_t>(std::llround(vertex.position[2] / startup.sample_spacing));
+                const auto key = (static_cast<std::uint64_t>(static_cast<std::uint32_t>(x)) << 32U) |
+                    static_cast<std::uint32_t>(z);
+                const auto [found, inserted] = water_vertex_levels.emplace(key, vertex.position[1]);
+                CHECK(inserted || std::abs(found->second - vertex.position[1]) < 1.0e-5F);
+                if (!inserted) ++shared_water_vertices;
+            }
+            for (std::size_t vertex = 0; vertex + 3U < render_page->mesh.vertices.size(); vertex += 4U) {
+                const auto [low, high] = std::minmax({
+                    render_page->mesh.vertices[vertex].position[1],
+                    render_page->mesh.vertices[vertex + 1U].position[1],
+                    render_page->mesh.vertices[vertex + 2U].position[1],
+                    render_page->mesh.vertices[vertex + 3U].position[1]});
+                if (high - low > 1.0e-5F) ++sloped_water_cells;
+            }
+        }
+        CHECK(shared_water_vertices > 0U);
+        CHECK(sloped_water_cells > 0U);
         const auto still = water_pages.rebuild_resident(field, hydro, &water);
         CHECK(still.pages_created == 0U && still.pages_updated == 0U);
         const auto visual_again = terrain.synchronize(field, &hydro, 2U, 1U, 0U, &water);
