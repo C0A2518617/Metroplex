@@ -302,6 +302,24 @@ void terrain_tests() {
     CHECK(keep_field_hysteresis.find_page({-1, 0}) != nullptr);
     CHECK(keep_field_hysteresis.find_page({2, 0}) != nullptr);
 
+    TerrainHeightfield pan_field(config);
+    pan_field.update_residency(4.0, 4.0, 1U);
+    graphics::TerrainRenderPageCache pan_cache;
+    CHECK(pan_cache.synchronize(pan_field).pages_created > 0U);
+    pan_field.update_residency(4.0 + 0.25, 4.0 + 0.25, 1U);
+    const auto pan_render = pan_cache.synchronize(pan_field);
+    CHECK(pan_render.pages_created == 0U && pan_render.pages_destroyed == 0U && pan_render.gpu_upload_bytes == 0U);
+    transport::RoadNetworkSource pan_roads;
+    CHECK(pan_roads.add_node({1U, {0.5, 0.5}, {}}));
+    CHECK(pan_roads.add_node({2U, {3.5, 0.5}, {}}));
+    CHECK(pan_roads.add_segment({1U, 1U, 2U}));
+    graphics::RoadRenderPageCache pan_road_cache(8.0);
+    pan_road_cache.set_terrain(&pan_field);
+    pan_road_cache.mark_all_dirty(pan_roads);
+    CHECK(pan_road_cache.rebuild_geometry(pan_roads).rebuilt_pages > 0U);
+    const auto still_roads = pan_road_cache.rebuild_geometry(pan_roads);
+    CHECK(still_roads.dirty_segments == 0U && still_roads.rebuilt_pages == 0U && still_roads.geometry_upload_bytes == 0U);
+
     TerrainHeightfield roads(config);
     roads.update_residency(4.0, 4.0, 1U);
     transport::RoadNetworkSource source;
@@ -1848,6 +1866,19 @@ void player_ui_command_tests() {
     PlayerUiPresentation finance_presentation{}; finance_presentation.hud = hud_a;
     finance_presentation.management_title = "FINANCE"; finance_presentation.management_rows = rows;
     CHECK(!build_player_ui_mesh(1920U, 1080U, state, finance_presentation).vertices.empty());
+    state.screen = UiScreen::Settings;
+    const auto settings_layout = build_player_ui_layout(1920U, 1080U, state);
+    CHECK(settings_layout.valid(1920U, 1080U));
+    CHECK(std::any_of(settings_layout.controls.begin(), settings_layout.controls.end(),
+        [](const auto& control) { return control.id == UiControlId::SettingsPanUp; }));
+    CHECK(std::any_of(settings_layout.controls.begin(), settings_layout.controls.end(),
+        [](const auto& control) { return control.id == UiControlId::SettingsVsync; }));
+    PlayerUiPresentation settings_presentation{}; settings_presentation.hud = hud_a;
+    settings_presentation.perf.visible = true; settings_presentation.perf.fps = 60.0;
+    settings_presentation.perf.cpu_ms = 4.0; settings_presentation.perf.gpu_ms = 3.0;
+    settings_presentation.perf.simulation_ms = 2.0; settings_presentation.perf.draw_calls = 12U;
+    settings_presentation.perf.triangles = 1000U;
+    CHECK(!build_player_ui_mesh(1920U, 1080U, state, settings_presentation).vertices.empty());
 }
 
 void production_ui_foundation_tests() {
@@ -3612,7 +3643,9 @@ void shipping_demo_save_tests() {
     std::ofstream corrupt(manager.slot_path(shipping::SaveSlot::ManualSave), std::ios::binary | std::ios::trunc); corrupt << "corrupt"; corrupt.close(); CHECK(manager.load(shipping::SaveSlot::ManualSave, loaded, &report)); CHECK(report.recovered_backup);
 
     shipping::SettingsState settings = shipping::default_settings(); settings.width = 1920U; settings.autosave_interval_seconds = 300U; settings.muted = true;
+    settings.pan_speed = 1.5F; settings.zoom_speed = 0.75F; settings.edge_scroll = true; settings.vsync = false;
     CHECK(shipping::save_settings(paths.settings_path, settings, &error)); shipping::SettingsState restored_settings{}; CHECK(shipping::load_settings(paths.settings_path, restored_settings, &error)); CHECK(restored_settings.width == 1920U && restored_settings.muted && restored_settings.autosave_interval_seconds == 300U);
+    CHECK(restored_settings.pan_speed == 1.5F && restored_settings.zoom_speed == 0.75F && restored_settings.edge_scroll && !restored_settings.vsync);
     { std::ofstream broken_settings(paths.settings_path, std::ios::trunc); broken_settings << "muted=not-a-boolean\n"; }
     restored_settings.width = 1920U; CHECK(!shipping::load_settings(paths.settings_path, restored_settings, &error));
     CHECK(restored_settings.width == shipping::default_settings().width && !restored_settings.muted);

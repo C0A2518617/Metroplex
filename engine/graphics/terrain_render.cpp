@@ -8,7 +8,7 @@
 namespace metroplex::graphics {
 
 const TerrainRenderMetrics& TerrainRenderPageCache::synchronize(const terrain::TerrainHeightfield& heightfield,
-    const terrain::HydrologySnapshot* hydrology) {
+    const terrain::HydrologySnapshot* hydrology, std::uint32_t requested_step) {
     const auto start = std::chrono::steady_clock::now();
     metrics_ = {};
     std::unordered_set<terrain::TerrainPageCoord, terrain::TerrainPageCoordHash> active;
@@ -16,9 +16,10 @@ const TerrainRenderMetrics& TerrainRenderPageCache::synchronize(const terrain::T
     const auto resolution = heightfield.config().resolution;
     // The simulation keeps the full heightfield resolution for picking and
     // hydrology, but far terrain does not need one rendered vertex per sample.
-    // Downsample the visual mesh for the production 33x33 pages (small test
-    // pages retain their exact resolution).
-    const std::uint32_t render_step = resolution >= 33U ? 2U : 1U;
+    // Graphics quality may request a coarser visual step without changing
+    // the authoritative heightfield.
+    const std::uint32_t default_step = resolution >= 33U ? 2U : 1U;
+    const std::uint32_t render_step = requested_step == 0U ? default_step : std::max(1U, requested_step);
     const std::uint32_t render_resolution = (resolution - 1U) / render_step + 1U;
     const auto spacing = heightfield.config().sample_spacing;
     const auto extent = heightfield.page_extent();

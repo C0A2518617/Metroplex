@@ -613,6 +613,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             return 1;
         }
         renderer.initialize(window.native_handle(), window.width(), window.height());
+        renderer.set_vsync(shipping_settings.vsync);
+        renderer.set_draw_distance_scale(shipping_settings.graphics == shipping::GraphicsPreset::Low ? 0.85 :
+            shipping_settings.graphics == shipping::GraphicsPreset::High ? 1.15 : 1.0);
         window.show();
         core::log_format(core::LogLevel::Info, "Metroplex started with {} backend", renderer.backend_name());
         core::log_format(core::LogLevel::Info, "Metroplex build {}", shipping::build_version);
@@ -632,6 +635,17 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         if (const auto position = arguments.find(L"--seed="); position != std::wstring::npos) terrain_config.seed = std::stoull(arguments.substr(position + 7U));
         terrain_config.sample_spacing = 0.5;
         terrain::TerrainHeightfield terrain_heightfield(terrain_config);
+        const auto terrain_visual_step = [&]() -> std::uint32_t {
+            if (terrain_heightfield.config().resolution < 33U) return 1U;
+            if (shipping_settings.graphics == shipping::GraphicsPreset::Low) return 4U;
+            if (shipping_settings.graphics == shipping::GraphicsPreset::High) return 1U;
+            return 2U;
+        };
+        const auto apply_graphics_quality = [&] {
+            renderer.set_vsync(shipping_settings.vsync);
+            renderer.set_draw_distance_scale(shipping_settings.graphics == shipping::GraphicsPreset::Low ? 0.85 :
+                shipping_settings.graphics == shipping::GraphicsPreset::High ? 1.15 : 1.0);
+        };
         graphics::TerrainRenderPageCache terrain_cache;
         terrain::HydrologySystem hydrology;
         terrain::WaterGeographySnapshot water_geography;
@@ -847,7 +861,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         if (const auto target_sample = terrain_heightfield.sample_height(camera.center_x, camera.center_y)) camera.target_height = target_sample.height;
         {
             const auto& snapshot = hydrology.rebuild(terrain_heightfield);
-            terrain_cache.synchronize(terrain_heightfield, hydrology_debug ? &snapshot : nullptr);
+            terrain_cache.synchronize(terrain_heightfield, hydrology_debug ? &snapshot : nullptr, terrain_visual_step());
             water_geography = terrain::WaterGeographySnapshot::build(terrain_heightfield, snapshot);
             water_mesh = water_surface_mesh(water_geography, terrain_heightfield.config().sample_spacing, &terrain_heightfield);
             core::log_format(core::LogLevel::Info, "Terrain/Water: fixture {}, seed {}, {} water cells, {} bodies, {:.2f} area, {} river segments",
@@ -1089,9 +1103,20 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     shipping_settings.autosave_interval_seconds > 15U ? shipping_settings.autosave_interval_seconds - delta : 15U;
                 save_manager.set_autosave_interval(std::chrono::seconds{shipping_settings.autosave_interval_seconds}); return;
             }
-            if (control == SettingsGraphicsLow) shipping_settings.graphics = shipping::GraphicsPreset::Low;
-            if (control == SettingsGraphicsMedium) shipping_settings.graphics = shipping::GraphicsPreset::Medium;
-            if (control == SettingsGraphicsHigh) shipping_settings.graphics = shipping::GraphicsPreset::High;
+            if (control == SettingsGraphicsLow || control == SettingsGraphicsMedium || control == SettingsGraphicsHigh) {
+                shipping_settings.graphics = control == SettingsGraphicsLow ? shipping::GraphicsPreset::Low :
+                    control == SettingsGraphicsHigh ? shipping::GraphicsPreset::High : shipping::GraphicsPreset::Medium;
+                apply_graphics_quality();
+                terrain_cache.synchronize(terrain_heightfield, hydrology_debug ? &hydrology.snapshot() : nullptr, terrain_visual_step());
+                terrain_upload_required = true;
+                return;
+            }
+            if (control == SettingsPanDown) { shipping_settings.pan_speed = std::max(0.35F, shipping_settings.pan_speed - 0.15F); return; }
+            if (control == SettingsPanUp) { shipping_settings.pan_speed = std::min(2.5F, shipping_settings.pan_speed + 0.15F); return; }
+            if (control == SettingsZoomDown) { shipping_settings.zoom_speed = std::max(0.35F, shipping_settings.zoom_speed - 0.15F); return; }
+            if (control == SettingsZoomUp) { shipping_settings.zoom_speed = std::min(2.5F, shipping_settings.zoom_speed + 0.15F); return; }
+            if (control == SettingsEdgeScroll) { shipping_settings.edge_scroll = !shipping_settings.edge_scroll; return; }
+            if (control == SettingsVsync) { shipping_settings.vsync = !shipping_settings.vsync; apply_graphics_quality(); return; }
             if (control == SettingsSave) { std::string save_error; if (!shipping::save_settings(runtime_paths.settings_path, shipping_settings, &save_error)) core::log_format(core::LogLevel::Warning, "Settings save failed: {}", save_error); return; }
             if (control == SettingsBack) { player_ui.screen = game_active ? ui::UiScreen::PauseMenu : ui::UiScreen::MainMenu; return; }
             if (control == MainQuit || control == PauseQuit) { PostMessageW(window.native_handle(), WM_CLOSE, 0, 0); return; }
@@ -1303,6 +1328,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         std::uint64_t cached_rail_render_hash = std::numeric_limits<std::uint64_t>::max();
         double camera_velocity_x = 0.0;
         double camera_velocity_z = 0.0;
+        double last_simulation_ms = 0.0;
         bool hydrology_stream_pending = false;
         while (window.pump_messages()) {
             METROPLEX_ZONE_SCOPED("frame");
@@ -1453,7 +1479,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     const auto edit = terrain::apply_terrain_brush(terrain_heightfield, *terrain_brush);
                     if (edit.success) {
                         const auto& snapshot = hydrology.rebuild_after_terrain_edit(terrain_heightfield, edit.changed_pages);
-                        terrain_cache.synchronize(terrain_heightfield, hydrology_debug ? &snapshot : nullptr);
+                        terrain_cache.synchronize(terrain_heightfield, hydrology_debug ? &snapshot : nullptr, terrain_visual_step());
                         water_geography = terrain::WaterGeographySnapshot::build(terrain_heightfield, snapshot);
                         water_mesh = water_surface_mesh(water_geography, terrain_heightfield.config().sample_spacing, &terrain_heightfield);
                         water_upload_required = true;
@@ -1472,7 +1498,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             refresh.affected_roads, refresh.elevation_refresh_ms, terrain_render.gpu_upload_bytes);
                     }
                 }
-                const double pan_speed = std::max(4.0, camera.world_height * 1.5);
+                const double pan_multiplier = std::clamp(static_cast<double>(shipping_settings.pan_speed), 0.35, 2.5);
+                const double zoom_multiplier = std::clamp(static_cast<double>(shipping_settings.zoom_speed), 0.35, 2.5);
+                const double pan_speed = std::max(4.0, camera.world_height * 1.5) * pan_multiplier;
                 const double sin_yaw = std::sin(camera.yaw); const double cos_yaw = std::cos(camera.yaw);
                 const double right_x = cos_yaw; const double right_z = -sin_yaw;
                 const double forward_x = sin_yaw; const double forward_z = cos_yaw;
@@ -1482,6 +1510,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 if (window.key_down('D')) { input_x += right_x; input_z += right_z; }
                 if (window.key_down('W')) { input_x += forward_x; input_z += forward_z; }
                 if (window.key_down('S')) { input_x -= forward_x; input_z -= forward_z; }
+                if (shipping_settings.edge_scroll && player_ui.screen == ui::UiScreen::City) {
+                    constexpr std::int32_t edge = 18;
+                    if (window.mouse_x() <= edge) { input_x -= right_x; input_z -= right_z; }
+                    if (window.mouse_x() >= static_cast<std::int32_t>(window.width()) - edge) { input_x += right_x; input_z += right_z; }
+                    if (window.mouse_y() <= edge) { input_x += forward_x; input_z += forward_z; }
+                    if (window.mouse_y() >= static_cast<std::int32_t>(window.height()) - edge) { input_x -= forward_x; input_z -= forward_z; }
+                }
                 const double input_length = std::hypot(input_x, input_z);
                 if (input_length > 0.0) { input_x /= input_length; input_z /= input_length; }
                 const double target_velocity_x = input_x * pan_speed;
@@ -1491,6 +1526,16 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 camera_velocity_z += (target_velocity_z - camera_velocity_z) * camera_response;
                 camera.center_x += camera_velocity_x * frame_delta;
                 camera.center_y += camera_velocity_z * frame_delta;
+                std::int32_t middle_x = 0; std::int32_t middle_y = 0;
+                if (window.consume_middle_drag(middle_x, middle_y)) {
+                    const double drag_scale = camera.world_height * 0.0025 * pan_multiplier;
+                    camera.center_x -= right_x * static_cast<double>(middle_x) * drag_scale +
+                        forward_x * static_cast<double>(-middle_y) * drag_scale;
+                    camera.center_y -= right_z * static_cast<double>(middle_x) * drag_scale +
+                        forward_z * static_cast<double>(-middle_y) * drag_scale;
+                    camera_velocity_x = 0.0;
+                    camera_velocity_z = 0.0;
+                }
                 if (window.consume_key('Z')) camera.yaw -= 0.18;
                 if (window.consume_key('X')) camera.yaw += 0.18;
                 std::int32_t drag_x = 0; std::int32_t drag_y = 0;
@@ -1525,7 +1570,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 }
                 const double zoom_axis = (window.key_down('E') ? 1.0 : 0.0) - (window.key_down('Q') ? 1.0 : 0.0);
                 const double wheel_axis = static_cast<double>(window.consume_mouse_wheel());
-                const double zoom_axis_total = zoom_axis * frame_delta * 0.55 + wheel_axis * 0.08;
+                const double zoom_axis_total = (zoom_axis * frame_delta * 0.55 + wheel_axis * 0.08) * zoom_multiplier;
                 if (zoom_axis_total != 0.0) {
                     const double zoom_factor = std::exp(-zoom_axis_total);
                     camera.world_height *= zoom_factor;
@@ -1539,10 +1584,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     camera.world_height * 0.5 * camera_aspect, camera.world_height * 0.5);
                 const auto required_pages = static_cast<std::uint32_t>(std::ceil(
                     camera_view_radius / terrain_heightfield.page_extent())) + 1U;
-                const auto max_residency = shipping_settings.graphics == shipping::GraphicsPreset::Low ? 3U :
-                    shipping_settings.graphics == shipping::GraphicsPreset::High ? 6U : 4U;
-                const auto residency_radius = std::clamp(required_pages, 2U, max_residency);
-                const auto keep_radius = std::min(max_residency + 2U, residency_radius + 2U);
+                const auto residency_radius = std::clamp(required_pages, 2U, 4U);
+                const auto keep_radius = std::min(6U, residency_radius + 2U);
                 std::unordered_set<terrain::TerrainPageCoord, terrain::TerrainPageCoordHash> previously_resident;
                 previously_resident.reserve(terrain_heightfield.resident_pages().size());
                 for (const auto* page : terrain_heightfield.resident_pages()) previously_resident.insert(page->coord);
@@ -1552,7 +1595,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     // Camera streaming must stay incremental. Rebuilding hydrology,
                     // water geography, and every resident road on each page boundary
                     // was the hitch that made panning heavier than the low-poly scene.
-                    terrain_cache.synchronize(terrain_heightfield, hydrology_debug ? &hydrology.snapshot() : nullptr);
+                    terrain_cache.synchronize(terrain_heightfield, hydrology_debug ? &hydrology.snapshot() : nullptr, terrain_visual_step());
                     terrain_upload_required = true;
                     const double extent = terrain_heightfield.page_extent();
                     bool marked_road = false;
@@ -1571,7 +1614,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     hydrology_stream_pending = true;
                     if (hydrology_debug) {
                         hydrology.rebuild(terrain_heightfield);
-                        terrain_cache.synchronize(terrain_heightfield, &hydrology.snapshot());
+                        terrain_cache.synchronize(terrain_heightfield, &hydrology.snapshot(), terrain_visual_step());
                         water_geography = terrain::WaterGeographySnapshot::build(terrain_heightfield, hydrology.snapshot());
                         water_mesh = water_surface_mesh(water_geography, terrain_heightfield.config().sample_spacing, &terrain_heightfield);
                         hydrology_stream_pending = false;
@@ -1588,7 +1631,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         if (dx >= -4 && dx <= 4 && dz >= -4 && dz <= 4) nearby.push_back(page->coord);
                     }
                     const auto& snapshot = hydrology.rebuild(terrain_heightfield, nearby);
-                    terrain_cache.synchronize(terrain_heightfield, hydrology_debug ? &snapshot : nullptr);
+                    terrain_cache.synchronize(terrain_heightfield, hydrology_debug ? &snapshot : nullptr, terrain_visual_step());
                     water_geography = terrain::WaterGeographySnapshot::build(terrain_heightfield, snapshot);
                     water_mesh = water_surface_mesh(water_geography, terrain_heightfield.config().sample_spacing, &terrain_heightfield);
                     water_upload_required = true;
@@ -1766,6 +1809,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     simulation_accumulator -= simulation_tick_period;
                     ++simulation_steps;
                 }
+                const auto simulation_started = std::chrono::steady_clock::now();
                 for (std::uint8_t simulation_step = 0U; simulation_step < simulation_steps; ++simulation_step) {
                     ++utility_tick;
                     rail_network.tick(utility_tick);
@@ -1903,6 +1947,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     }
                     if (game_session.paused_for_critical()) player_ui.speed = ui::SimulationSpeed::Paused;
                 }
+                last_simulation_ms = simulation_steps == 0U ? 0.0 :
+                    std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - simulation_started).count();
             }
             {
                 METROPLEX_ZONE_SCOPED("rendering");
@@ -2024,6 +2070,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 } else if (player_ui.screen == ui::UiScreen::Settings) {
                     management_title = "SETTINGS / BUILD 1.0.0";
                     management_row("Graphics", shipping_settings.graphics == shipping::GraphicsPreset::Low ? "Low" : shipping_settings.graphics == shipping::GraphicsPreset::High ? "High" : "Medium");
+                    management_row("VSync", shipping_settings.vsync ? "On" : "Off");
+                    management_row("Pan / zoom", ui::format_precise_number(shipping_settings.pan_speed, 2U) + " / " + ui::format_precise_number(shipping_settings.zoom_speed, 2U));
+                    management_row("Edge scroll", shipping_settings.edge_scroll ? "On" : "Off");
                     management_row("Resolution", std::to_string(shipping_settings.width) + "x" + std::to_string(shipping_settings.height));
                     management_row("Audio", shipping_settings.muted ? "Muted" : "Enabled");
                     management_row("Autosave", std::to_string(shipping_settings.autosave_interval_seconds) + " seconds");
@@ -2098,6 +2147,18 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 const auto data_legend = ui::build_data_legend(data_definition);
                 ui::PlayerUiPresentation presentation{};
                 presentation.hud = hud; presentation.notifications = notification_feed.visible(); presentation.feedback = feedback;
+                presentation.perf.visible = true;
+                presentation.perf.fps = frame_delta > 0.0 ? 1.0 / frame_delta : 0.0;
+                presentation.perf.cpu_ms = renderer.frame_metrics().cpu_submission_ms;
+                presentation.perf.gpu_ms = renderer.frame_metrics().gpu_frame_ms;
+                presentation.perf.simulation_ms = last_simulation_ms;
+                presentation.perf.draw_calls = renderer.frame_metrics().draw_calls;
+                presentation.perf.triangles = renderer.frame_metrics().triangles;
+                presentation.perf.instances = renderer.frame_metrics().instances;
+                presentation.perf.upload_bytes = renderer.frame_metrics().last_upload_bytes;
+                presentation.perf.visible_terrain_pages = renderer.frame_metrics().visible_terrain_pages;
+                presentation.perf.visible_road_pages = renderer.frame_metrics().visible_pages;
+                presentation.perf.visible_building_pages = renderer.frame_metrics().visible_building_pages;
                 presentation.estimated_cost = preview_cost; presentation.preview_active = road_tool.placing(); presentation.preview_valid = road_preview.points.size() >= 2U;
                 presentation.management_title = management_title; presentation.management_rows = management_rows;
                 presentation.build_version = shipping::build_version;
@@ -2117,6 +2178,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     renderer.set_player_ui_mesh(ui::build_player_ui_mesh(window.width(), window.height(), player_ui, presentation));
                     last_ui_build_time = frame_time;
                 }
+                renderer.begin_resource_uploads();
                 if (terrain_upload_required) { renderer.update_terrain_pages(terrain_cache.pages()); terrain_upload_required = false; }
                 if (water_upload_required) { renderer.set_water_mesh(water_mesh); water_upload_required = false; }
                 if (geometry_dirty) {
@@ -2176,8 +2238,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             }
             if (smoke_test && ++rendered_frames >= 8U) {
                 const auto& metrics = renderer.frame_metrics();
-                core::log_format(core::LogLevel::Info, "DX12 terrain/road/building/UI frame: CPU {:.3f} ms GPU {:.3f} ms draws {} UI draws {} vertices {} terrain pages {} road pages {} building pages {} buildings {} buffers {}/{} bytes",
-                    metrics.cpu_submission_ms, metrics.gpu_frame_ms, metrics.draw_calls, metrics.ui_draw_calls, metrics.ui_vertices, metrics.visible_terrain_pages, metrics.visible_pages,
+                core::log_format(core::LogLevel::Info, "DX12 terrain/road/building/UI frame: CPU {:.3f} ms GPU {:.3f} ms sim {:.3f} ms draws {} tris {} uploads {} rebuilds {} UI draws {} vertices {} terrain pages {} road pages {} building pages {} buildings {} buffers {}/{} bytes",
+                    metrics.cpu_submission_ms, metrics.gpu_frame_ms, last_simulation_ms, metrics.draw_calls, metrics.triangles, metrics.last_upload_bytes, metrics.rebuild_count, metrics.ui_draw_calls, metrics.ui_vertices, metrics.visible_terrain_pages, metrics.visible_pages,
                     metrics.visible_building_pages, metrics.visible_buildings, metrics.used_buffer_bytes, metrics.allocated_buffer_bytes);
                 break;
             }

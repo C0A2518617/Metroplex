@@ -22,8 +22,24 @@ struct PlayerUiMesh {
 
 struct UiTextRow { std::string_view label; std::string_view value; };
 
+struct FramePerfOverlay {
+    double fps = 0.0;
+    double cpu_ms = 0.0;
+    double gpu_ms = 0.0;
+    double simulation_ms = 0.0;
+    std::size_t draw_calls = 0;
+    std::size_t triangles = 0;
+    std::size_t instances = 0;
+    std::size_t upload_bytes = 0;
+    std::size_t visible_terrain_pages = 0;
+    std::size_t visible_road_pages = 0;
+    std::size_t visible_building_pages = 0;
+    bool visible = true;
+};
+
 struct PlayerUiPresentation {
     PlayerHudSnapshot hud{};
+    FramePerfOverlay perf{};
     std::span<const Notification> notifications;
     std::string_view feedback = "READY";
     double estimated_cost = 0.0;

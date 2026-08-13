@@ -14,6 +14,7 @@ The DirectX 12 renderer has a dedicated screen-space UI pass. It is depth indepe
 
 - The left rail contains the six stable categories: roads, zoning, utilities, civic, demolition, and data views.
 - The lower HUD contains pause/speed controls, cash, population, operating balance, warning count, active tool, preview feedback, and estimated road cost.
+- The top nav hosts screen tabs plus a Release-oriented perf overlay (FPS, CPU/GPU/sim, draws, triangles, uploads, visible pages).
 - The lower-right contextual panel contains the choices for the active category. Data views include a labelled low-to-high legend.
 - The upper-right alert card displays up to three deduplicated notifications without interrupting simulation.
 

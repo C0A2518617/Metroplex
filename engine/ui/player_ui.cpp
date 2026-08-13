@@ -45,7 +45,7 @@ PlayerUiLayout build_player_ui_layout(std::uint32_t width, std::uint32_t height,
     const float button = 46.0F * s;
     const float gap = 8.0F * s;
     const float bottom_height = 102.0F * s;
-    layout.top_nav = {88.0F * s, margin, std::min(690.0F * s, static_cast<float>(width) - 440.0F * s), 42.0F * s};
+    layout.top_nav = {88.0F * s, margin, std::min(780.0F * s, static_cast<float>(width) - 440.0F * s), 56.0F * s};
     layout.left_rail = {margin, 64.0F * s, 64.0F * s, 8.0F * button + 9.0F * gap};
     layout.bottom_hud = {margin, static_cast<float>(height) - bottom_height - margin,
         static_cast<float>(width) - margin * 2.0F, bottom_height};
@@ -76,9 +76,10 @@ PlayerUiLayout build_player_ui_layout(std::uint32_t width, std::uint32_t height,
         {UiControlId::RailServicesScreen, "SERVICES"}, {UiControlId::NotificationsScreen, "ALERTS"},
         {UiControlId::SettingsScreen, "SETTINGS"}}};
     const float nav_width = layout.top_nav.width / static_cast<float>(navigation.size());
+    const float nav_height = 30.0F * s;
     for (std::size_t index = 0U; index < navigation.size(); ++index) {
         add_control(layout, navigation[index].first,
-            {layout.top_nav.x + nav_width * static_cast<float>(index), layout.top_nav.y, nav_width - 5.0F * s, layout.top_nav.height},
+            {layout.top_nav.x + nav_width * static_cast<float>(index), layout.top_nav.y, nav_width - 5.0F * s, nav_height},
             navigation[index].second.substr(0U, 1U), navigation[index].second,
             static_cast<std::size_t>(state.screen) == index);
     }
@@ -187,6 +188,12 @@ PlayerUiLayout build_player_ui_layout(std::uint32_t width, std::uint32_t height,
         modal_button(UiControlId::SettingsGraphicsLow, 24.0F, 166.0F, "L", "LOW");
         modal_button(UiControlId::SettingsGraphicsMedium, 114.0F, 166.0F, "M", "MEDIUM");
         modal_button(UiControlId::SettingsGraphicsHigh, 204.0F, 166.0F, "H", "HIGH");
+        modal_button(UiControlId::SettingsPanDown, 24.0F, 220.0F, "-", "PAN");
+        modal_button(UiControlId::SettingsPanUp, 114.0F, 220.0F, "+", "PAN");
+        modal_button(UiControlId::SettingsZoomDown, 24.0F, 266.0F, "-", "ZOOM");
+        modal_button(UiControlId::SettingsZoomUp, 114.0F, 266.0F, "+", "ZOOM");
+        modal_button(UiControlId::SettingsEdgeScroll, 204.0F, 220.0F, "E", "EDGE");
+        modal_button(UiControlId::SettingsVsync, 204.0F, 266.0F, "V", "VSYNC");
         modal_button(UiControlId::SettingsSave, 24.0F, 360.0F, "S", "SAVE SETTINGS");
         modal_button(UiControlId::SettingsBack, 114.0F, 360.0F, "B", "BACK");
     }
@@ -309,6 +316,9 @@ std::string_view ui_control_name(UiControlId control) noexcept {
     case UiControlId::SettingsMute: return "SettingsMute"; case UiControlId::SettingsAutosaveDown: return "SettingsAutosaveDown";
     case UiControlId::SettingsAutosaveUp: return "SettingsAutosaveUp"; case UiControlId::SettingsGraphicsLow: return "SettingsGraphicsLow";
     case UiControlId::SettingsGraphicsMedium: return "SettingsGraphicsMedium"; case UiControlId::SettingsGraphicsHigh: return "SettingsGraphicsHigh";
+    case UiControlId::SettingsPanDown: return "SettingsPanDown"; case UiControlId::SettingsPanUp: return "SettingsPanUp";
+    case UiControlId::SettingsZoomDown: return "SettingsZoomDown"; case UiControlId::SettingsZoomUp: return "SettingsZoomUp";
+    case UiControlId::SettingsEdgeScroll: return "SettingsEdgeScroll"; case UiControlId::SettingsVsync: return "SettingsVsync";
     case UiControlId::SettingsSave: return "SettingsSave"; case UiControlId::SettingsBack: return "SettingsBack";
     }
     return "Unknown";

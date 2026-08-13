@@ -16,7 +16,7 @@ Runtime rendering now uses `RoadRenderPageCache`:
 
 - A segment is assigned to a stable spatial page from its midpoint, while page bounds include the complete generated ribbon.
 - Each page owns its combined CPU mesh, segment vertex ranges, bounds, compact traffic values, capacity accounting, and independent geometry and traffic revisions.
-- DX12 keeps persistent static vertex/index buffers plus a dynamic `R8_UINT` traffic stream per page. Geometry capacity has 25% slack and is rounded to 4 KiB; reallocation occurs only when capacity is exceeded.
+- DX12 keeps persistent **DEFAULT-heap** static vertex/index buffers plus a dynamic `R8_UINT` traffic stream per page (UPLOAD). Geometry is copied through a staging buffer only when a page revision changes. Capacity has 25% slack and is rounded to 4 KiB; reallocation occurs only when capacity is exceeded.
 - Only pages whose revision changed are uploaded. Empty pages remove their GPU allocation.
 - Camera center and scale are root constants. Vertices remain in world space, so pan and zoom do not rebuild or upload road geometry.
 - CPU frustum tests skip pages outside the orthographic camera. Visible pages produce one indexed draw each.
@@ -30,7 +30,7 @@ After a topology rebuild and before delayed reassignment, unchanged stable IDs r
 
 ## Timing and resource metrics
 
-The DX12 renderer uses a timestamp query heap and queue timestamp frequency. Reported GPU frame time covers the recorded render command list (clear, barriers, and road draws) and excludes `Present`. CPU submission time currently includes command recording, queue submission, and `Present`. Draw count, visible pages, last-upload bytes, and used/allocated page-buffer bytes are reported separately.
+The DX12 renderer uses a timestamp query heap and queue timestamp frequency. Reported GPU frame time covers the recorded render command list (clear, barriers, and road draws) and excludes `Present`. CPU submission time currently includes command recording, queue submission, and `Present`. Draw count, triangles, instances, rebuild count, visible pages, last-upload bytes, and used/allocated page-buffer bytes are reported separately. The in-game HUD overlay mirrors FPS, CPU/GPU/sim time, draws, triangles, uploads, and visible terrain/road/building pages.
 
 Measured Release results on the development machine (2026-08-11) are prototype observations, not budgets:
 

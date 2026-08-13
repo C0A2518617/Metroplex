@@ -181,6 +181,19 @@ PlayerUiMesh build_player_ui_mesh(std::uint32_t width, std::uint32_t height, con
 
     canvas.quad(layout.top_nav, panel);
     canvas.outline(layout.top_nav, 2.0F * s, border);
+    if (presentation.perf.visible) {
+        const auto fps = presentation.perf.fps > 0.0 ? std::format("{:.0f} FPS", presentation.perf.fps) : "FPS --";
+        const auto timing = std::format("CPU {:.1f} GPU {:.1f} SIM {:.1f}",
+            presentation.perf.cpu_ms, presentation.perf.gpu_ms, presentation.perf.simulation_ms);
+        const auto workload = std::format("DRAW {} TRI {} UP {:.1f}K T{} R{} B{}",
+            presentation.perf.draw_calls, presentation.perf.triangles,
+            static_cast<double>(presentation.perf.upload_bytes) / 1024.0,
+            presentation.perf.visible_terrain_pages, presentation.perf.visible_road_pages,
+            presentation.perf.visible_building_pages);
+        label(canvas, layout.top_nav.x + 10.0F * s, layout.top_nav.y + 34.0F * s, fps, 1.15F * s, accent);
+        label(canvas, layout.top_nav.x + 88.0F * s, layout.top_nav.y + 34.0F * s, timing, 1.05F * s, muted);
+        label(canvas, layout.top_nav.x + 310.0F * s, layout.top_nav.y + 34.0F * s, workload, 1.05F * s, text);
+    }
     canvas.quad(layout.left_rail, panel);
     canvas.outline(layout.left_rail, 2.0F * s, border);
     canvas.quad(layout.bottom_hud, panel);

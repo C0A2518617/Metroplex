@@ -76,6 +76,10 @@ bool Win32Window::consume_right_drag(std::int32_t& delta_x, std::int32_t& delta_
     delta_x = drag_delta_x_; delta_y = drag_delta_y_; drag_delta_x_ = 0; drag_delta_y_ = 0;
     return delta_x != 0 || delta_y != 0;
 }
+bool Win32Window::consume_middle_drag(std::int32_t& delta_x, std::int32_t& delta_y) noexcept {
+    delta_x = middle_drag_delta_x_; delta_y = middle_drag_delta_y_; middle_drag_delta_x_ = 0; middle_drag_delta_y_ = 0;
+    return delta_x != 0 || delta_y != 0;
+}
 
 LRESULT CALLBACK Win32Window::window_proc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam) {
     Win32Window* window = reinterpret_cast<Win32Window*>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
@@ -133,6 +137,10 @@ LRESULT Win32Window::handle_message(UINT message, WPARAM wparam, LPARAM lparam) 
             drag_delta_y_ += delta_y;
             right_moved_ = right_moved_ || delta_x != 0 || delta_y != 0;
         }
+        if (middle_dragging_) {
+            middle_drag_delta_x_ += GET_X_LPARAM(lparam) - mouse_x_;
+            middle_drag_delta_y_ += GET_Y_LPARAM(lparam) - mouse_y_;
+        }
         mouse_x_ = GET_X_LPARAM(lparam);
         mouse_y_ = GET_Y_LPARAM(lparam);
         return 0;
@@ -149,7 +157,12 @@ LRESULT Win32Window::handle_message(UINT message, WPARAM wparam, LPARAM lparam) 
         mouse_x_ = GET_X_LPARAM(lparam); mouse_y_ = GET_Y_LPARAM(lparam); right_dragging_ = true; right_moved_ = false;
         SetCapture(hwnd_); return 0;
     case WM_RBUTTONUP:
-        right_dragging_ = false; right_click_ = !right_moved_; ReleaseCapture(); return 0;
+        right_dragging_ = false; right_click_ = !right_moved_; if (!middle_dragging_) ReleaseCapture(); return 0;
+    case WM_MBUTTONDOWN:
+        mouse_x_ = GET_X_LPARAM(lparam); mouse_y_ = GET_Y_LPARAM(lparam); middle_dragging_ = true;
+        middle_drag_delta_x_ = 0; middle_drag_delta_y_ = 0; SetCapture(hwnd_); return 0;
+    case WM_MBUTTONUP:
+        middle_dragging_ = false; if (!right_dragging_) ReleaseCapture(); return 0;
     case WM_DESTROY:
         PostQuitMessage(0);
         return 0;

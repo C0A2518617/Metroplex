@@ -27,6 +27,7 @@ public:
     [[nodiscard]] bool consume_key(std::uint8_t virtual_key) noexcept;
     [[nodiscard]] bool key_down(std::uint8_t virtual_key) const noexcept { return down_keys_[virtual_key]; }
     [[nodiscard]] bool consume_right_drag(std::int32_t& delta_x, std::int32_t& delta_y) noexcept;
+    [[nodiscard]] bool consume_middle_drag(std::int32_t& delta_x, std::int32_t& delta_y) noexcept;
     [[nodiscard]] float consume_mouse_wheel() noexcept;
 
     [[nodiscard]] HWND native_handle() const noexcept { return hwnd_; }
@@ -53,6 +54,9 @@ private:
     bool right_moved_ = false;
     std::int32_t drag_delta_x_ = 0;
     std::int32_t drag_delta_y_ = 0;
+    bool middle_dragging_ = false;
+    std::int32_t middle_drag_delta_x_ = 0;
+    std::int32_t middle_drag_delta_y_ = 0;
     float wheel_delta_ = 0.0F;
 };
 

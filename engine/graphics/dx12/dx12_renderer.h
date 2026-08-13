@@ -15,6 +15,8 @@
 #include <memory>
 #include <span>
 #include <unordered_map>
+#include <unordered_set>
+#include <vector>
 #include <array>
 
 namespace metroplex::graphics::dx12 {
@@ -26,6 +28,7 @@ public:
 
     [[nodiscard]] std::uint64_t size_bytes() const noexcept override { return size_bytes_; }
     [[nodiscard]] ID3D12Resource* native_resource() const noexcept { return resource_.Get(); }
+    [[nodiscard]] bool cpu_visible() const noexcept { return cpu_visible_; }
     [[nodiscard]] D3D12_VERTEX_BUFFER_VIEW vertex_buffer_view(std::uint32_t stride_bytes) const noexcept;
     [[nodiscard]] D3D12_INDEX_BUFFER_VIEW index_buffer_view() const noexcept;
     void update(std::span<const std::byte> data);
@@ -33,6 +36,7 @@ public:
 private:
     Microsoft::WRL::ComPtr<ID3D12Resource> resource_;
     std::uint64_t size_bytes_ = 0;
+    bool cpu_visible_ = false;
 };
 
 class Dx12Renderer final : public rhi::RenderDevice {
@@ -59,6 +63,14 @@ public:
     void set_preview_mesh(const RoadRenderMesh& mesh);
     void set_player_ui_mesh(const ui::PlayerUiMesh& mesh);
     void set_camera(const RoadCamera& camera) noexcept { camera_ = camera; }
+    void set_vsync(bool enabled) noexcept { vsync_ = enabled; }
+    void set_draw_distance_scale(double scale) noexcept {
+        draw_distance_scale_ = scale < 0.5 ? 0.5 : (scale > 2.0 ? 2.0 : scale);
+    }
+    void begin_resource_uploads() noexcept {
+        frame_metrics_.last_upload_bytes = 0U;
+        frame_metrics_.rebuild_count = 0U;
+    }
     void resize(std::uint32_t width, std::uint32_t height);
     [[nodiscard]] std::unique_ptr<rhi::Buffer> create_buffer(const rhi::BufferDesc& description, std::span<const std::byte> initial_data = {}) override;
     void wait_idle() override;
@@ -68,6 +80,9 @@ public:
         double cpu_submission_ms = 0.0;
         double gpu_frame_ms = 0.0;
         std::size_t draw_calls = 0;
+        std::size_t triangles = 0;
+        std::size_t instances = 0;
+        std::size_t rebuild_count = 0;
         std::size_t visible_pages = 0;
         std::size_t visible_terrain_pages = 0;
         std::size_t visible_building_pages = 0;
@@ -100,7 +115,16 @@ private:
     void release_render_targets() noexcept;
     void wait_for_frame(std::uint32_t frame);
     void read_gpu_timestamp(std::uint32_t frame);
+    void replace_default_buffer(std::unique_ptr<Dx12Buffer>& slot, std::size_t capacity);
+    void queue_default_upload(Dx12Buffer& dest, std::span<const std::byte> data);
+    void flush_default_uploads();
     static void throw_if_failed(HRESULT result, const char* operation);
+
+    struct PendingDefaultCopy {
+        ID3D12Resource* destination = nullptr;
+        ID3D12Resource* source = nullptr;
+        UINT64 bytes = 0;
+    };
 
     Microsoft::WRL::ComPtr<IDXGIFactory7> factory_;
     Microsoft::WRL::ComPtr<ID3D12Device> device_;
@@ -193,9 +217,15 @@ private:
     std::uint64_t timestamp_frequency_ = 0;
     bool timestamp_pending_[frame_count]{};
     bool initialized_ = false;
+    bool vsync_ = true;
+    double draw_distance_scale_ = 1.0;
     std::uint32_t index_count_ = 0;
     RoadCamera camera_{};
     FrameMetrics frame_metrics_{};
+    std::vector<PendingDefaultCopy> pending_default_copies_;
+    std::vector<std::unique_ptr<Dx12Buffer>> pending_default_staging_;
+    std::array<std::vector<std::unique_ptr<Dx12Buffer>>, frame_count> in_flight_default_staging_{};
+    std::unordered_set<ID3D12Resource*> default_resident_;
 };
 
 } // namespace metroplex::graphics::dx12

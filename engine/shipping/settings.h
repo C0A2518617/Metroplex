@@ -14,6 +14,9 @@ struct SettingsState {
     bool fullscreen = false;
     bool vsync = true;
     GraphicsPreset graphics = GraphicsPreset::Medium;
+    float pan_speed = 1.0F;
+    float zoom_speed = 1.0F;
+    bool edge_scroll = false;
     float master_volume = 1.0F;
     float ui_volume = 1.0F;
     float effects_volume = 1.0F;

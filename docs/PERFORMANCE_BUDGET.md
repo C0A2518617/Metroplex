@@ -22,6 +22,10 @@ These are targets/goals, not achieved measurements.
 
 These constraints are design goals and must be rechecked with representative benchmark data. They are not a claim that the current foundation reaches the targets.
 
+## Interaction / presentation measurement
+
+Do not use Debug + DX12 debug layer as a performance baseline. Record the in-game overlay or `--smoke` log from a Release build at 1920×1080, Graphics Medium, VSync off. Camera pan inside resident pages must not rebuild static terrain/road/building GPU geometry. See `docs/INTERACTION_PRESENTATION.md`.
+
 ## Prototype measurement
 
 Run the chunk LOD comparison with:

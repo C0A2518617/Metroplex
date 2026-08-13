@@ -52,7 +52,8 @@ enum class UiControlId : std::uint8_t {
     MainContinue, MainNewGame, MainLoadGame, MainSettings, MainCredits, MainQuit,
     PauseResume, PauseSave, PauseLoad, PauseSettings, PauseMainMenu, PauseQuit,
     DemoContinueToFull, DemoExit,
-    SettingsMute, SettingsAutosaveDown, SettingsAutosaveUp, SettingsGraphicsLow, SettingsGraphicsMedium, SettingsGraphicsHigh, SettingsSave, SettingsBack,
+    SettingsMute, SettingsAutosaveDown, SettingsAutosaveUp, SettingsGraphicsLow, SettingsGraphicsMedium, SettingsGraphicsHigh,
+    SettingsPanDown, SettingsPanUp, SettingsZoomDown, SettingsZoomUp, SettingsEdgeScroll, SettingsVsync, SettingsSave, SettingsBack,
 };
 
 struct UiControl {

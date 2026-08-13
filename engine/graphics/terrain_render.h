@@ -44,7 +44,7 @@ struct TerrainRenderMetrics {
 class TerrainRenderPageCache {
 public:
     const TerrainRenderMetrics& synchronize(const terrain::TerrainHeightfield& heightfield,
-        const terrain::HydrologySnapshot* hydrology = nullptr);
+        const terrain::HydrologySnapshot* hydrology = nullptr, std::uint32_t render_step = 0U);
     [[nodiscard]] std::span<const TerrainRenderPage* const> pages() const noexcept { return page_views_; }
     [[nodiscard]] const TerrainRenderMetrics& metrics() const noexcept { return metrics_; }
 
