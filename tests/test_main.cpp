@@ -11,6 +11,7 @@
 #include "engine/graphics/terrain_render.h"
 #include "engine/ui/player_ui.h"
 #include "engine/ui/player_ui_render.h"
+#include "engine/ui/production_ui.h"
 #include "engine/math/vector2.h"
 #include "engine/simulation/population_lod.h"
 #include "engine/simulation/migration_feedback.h"
@@ -1804,6 +1805,66 @@ void player_ui_command_tests() {
     CHECK(*captured == UiControlId::CaptureOnly);
 }
 
+void production_ui_foundation_tests() {
+    using namespace metroplex::ui;
+    for (const auto [width, height] : std::array<std::pair<std::uint32_t, std::uint32_t>, 4>{ {
+        {1280U, 720U}, {1920U, 1080U}, {2560U, 1440U}, {3840U, 2160U}} }) {
+        const auto city = build_production_ui_layout(width, height, UiScreen::City, true);
+        CHECK(city.valid(width, height));
+        CHECK(city.scale >= 0.667F && city.scale <= 2.0F);
+        CHECK(city.find({1U}) != nullptr);
+        CHECK(city.find({4U}) != nullptr);
+        const auto finance = build_production_ui_layout(width, height, UiScreen::Finance, false);
+        CHECK(finance.valid(width, height));
+        CHECK(finance.find({7U}) != nullptr);
+    }
+
+    const auto layout = build_production_ui_layout(1920U, 1080U);
+    const auto* button = layout.find({100U});
+    CHECK(button != nullptr);
+    const float x = button->bounds.x + button->bounds.width * 0.5F;
+    const float y = button->bounds.y + button->bounds.height * 0.5F;
+    UiInputRouter input;
+    auto event = input.route(layout, {.pointer_x = x, .pointer_y = y, .left_pressed = true, .timestamp_seconds = 1.0});
+    CHECK(event.pressed == WidgetId{100U});
+    CHECK(event.consumes_world_pointer);
+    CHECK(input.capture() == WidgetId{100U});
+    event = input.route(layout, {.pointer_x = x + 4.0F, .pointer_y = y, .pointer_delta_x = 4.0F, .timestamp_seconds = 1.1});
+    CHECK(event.dragging == WidgetId{100U});
+    event = input.route(layout, {.pointer_x = x, .pointer_y = y, .left_released = true, .timestamp_seconds = 1.2});
+    CHECK(event.clicked == WidgetId{100U});
+    CHECK(!input.capture().has_value());
+    (void)input.route(layout, {.pointer_x = x, .pointer_y = y, .left_pressed = true, .timestamp_seconds = 1.3});
+    event = input.route(layout, {.pointer_x = x, .pointer_y = y, .left_released = true, .timestamp_seconds = 1.4});
+    CHECK(event.double_clicked == WidgetId{100U});
+    event = input.route(layout, {.pointer_x = x, .pointer_y = y, .wheel_delta = -1.0F, .timestamp_seconds = 2.0});
+    CHECK(event.scrolled == WidgetId{100U});
+    CHECK(event.wheel_delta == -1.0F);
+    event = input.route(layout, {.pointer_x = 1000.0F, .pointer_y = 500.0F, .right_pressed = true, .timestamp_seconds = 3.0});
+    CHECK(event.cancel_requested);
+
+    ToolSession tool;
+    tool.activate(ToolMode::Road, 3U);
+    CHECK(tool.mode == ToolMode::Road);
+    tool.begin_gesture();
+    tool.update_preview(false, 725.0, "reason.invalid_location");
+    CHECK(tool.preview.active && !tool.preview.valid);
+    CHECK(tool.preview.estimated_cost == 725.0);
+    const auto generation = tool.generation;
+    CHECK(tool.cancel());
+    CHECK(tool.mode == ToolMode::None);
+    CHECK(!tool.preview.active && !tool.gesture_active);
+    CHECK(tool.generation > generation);
+    CHECK(!tool.cancel());
+    CHECK(tool_mode_name(ToolMode::DataView) == "DataView");
+
+    CHECK(format_compact_number(1'250.0) == "1.2K");
+    CHECK(format_money(-2'500'000.0) == "-$2.5M");
+    CHECK(format_precise_number(12.345, 2U) == "12.35");
+    CHECK(localize("ui.inspector") == "Inspector");
+    CHECK(localize("unknown.key") == "unknown.key");
+}
+
 void hydrology_and_water_tests() {
     using namespace metroplex;
     using namespace terrain;
@@ -3155,6 +3216,7 @@ int main() {
     road_render_and_interactive_edit_tests();
     road_visual_snapshot_tests();
     player_ui_command_tests();
+    production_ui_foundation_tests();
     congestion_assignment_tests();
     hydrology_and_water_tests();
     power_utility_tests();

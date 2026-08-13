@@ -84,6 +84,7 @@ set(METROPLEX_ENGINE_SOURCES
     engine/regional/regional_system.cpp
     engine/ui/player_ui.cpp
     engine/ui/player_ui_render.cpp
+    engine/ui/production_ui.cpp
 )
 
 add_library(metroplex_engine STATIC ${METROPLEX_ENGINE_SOURCES})
