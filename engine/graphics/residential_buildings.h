@@ -142,6 +142,21 @@ struct BuildingGpuInstance {
 };
 static_assert(sizeof(BuildingGpuInstance) == 40U);
 
+struct BuildingBatchKey {
+    std::uint16_t asset_id = 0;
+    std::uint16_t material_id = 0;
+    std::uint8_t lod = 0;
+};
+
+struct BuildingInstanceBatch {
+    BuildingBatchKey key{};
+    std::uint32_t instance_count = 0;
+};
+
+[[nodiscard]] std::vector<BuildingInstanceBatch> build_building_batches(
+    std::span<const BuildingVisualPage> pages,
+    const BuildingAssetCatalog& assets);
+
 struct ResidentialVisualProjectionConfig {
     bool enabled = true;
     std::uint64_t seed = 0x4D4554524F504C58ULL;

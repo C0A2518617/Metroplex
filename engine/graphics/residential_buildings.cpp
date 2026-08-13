@@ -210,6 +210,27 @@ std::size_t BuildingAssetCatalog::shared_mesh_bytes() const noexcept {
     return bytes;
 }
 
+std::vector<BuildingInstanceBatch> build_building_batches(
+    std::span<const BuildingVisualPage> pages,
+    const BuildingAssetCatalog& assets) {
+    std::vector<BuildingBatchKey> keys;
+    for (const auto& page : pages) if (page.resident) for (const auto& instance : page.instances) {
+        const auto* asset = assets.find(instance.asset_id); if (asset == nullptr || instance.lod > 2U) continue;
+        keys.push_back({instance.asset_id, asset->material_id, instance.lod});
+    }
+    std::sort(keys.begin(), keys.end(), [](const auto& left, const auto& right) {
+        if (left.asset_id != right.asset_id) return left.asset_id < right.asset_id;
+        if (left.material_id != right.material_id) return left.material_id < right.material_id;
+        return left.lod < right.lod;
+    });
+    std::vector<BuildingInstanceBatch> batches;
+    for (const auto key : keys) {
+        if (batches.empty() || batches.back().key.asset_id != key.asset_id || batches.back().key.material_id != key.material_id || batches.back().key.lod != key.lod) batches.push_back({key, 1U});
+        else ++batches.back().instance_count;
+    }
+    return batches;
+}
+
 ResidentialVisualProjection::ResidentialVisualProjection(
     const world::ChunkWorld& world,
     const land_use::ResidentialHousingSystem& housing,

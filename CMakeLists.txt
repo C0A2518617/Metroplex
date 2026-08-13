@@ -108,8 +108,9 @@ if(WIN32)
         engine/graphics/dx12/dx12_renderer.cpp
     )
     target_include_directories(metroplex_dx12 PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
-    target_link_libraries(metroplex_dx12 PUBLIC metroplex_engine d3d12 dxgi dxguid)
+    target_link_libraries(metroplex_dx12 PUBLIC metroplex_engine d3d12 dxgi dxguid windowscodecs ole32)
     target_compile_definitions(metroplex_dx12 PUBLIC
+        METROPLEX_ASSET_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/assets_source"
         $<$<BOOL:${METROPLEX_ENABLE_DX12_DEBUG_LAYER}>:METROPLEX_ENABLE_DX12_DEBUG_LAYER=1>
         $<$<BOOL:${METROPLEX_ENABLE_GPU_VALIDATION}>:METROPLEX_ENABLE_GPU_VALIDATION=1>
     )

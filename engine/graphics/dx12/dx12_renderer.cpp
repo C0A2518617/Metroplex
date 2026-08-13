@@ -1,7 +1,10 @@
 #include "engine/graphics/dx12/dx12_renderer.h"
 
+#include "engine/assets/material_runtime.h"
 #include "engine/core/assertions.h"
 #include "engine/core/log.h"
+
+#include <wincodec.h>
 
 #include <array>
 #include <cstring>
@@ -22,15 +25,48 @@ namespace {
 
 struct BuildingVertex {
     float position[3]{};
+    float uv[2]{};
+    std::uint32_t surface = 0;
 };
 
-constexpr std::array<BuildingVertex, 8> building_vertices = {{
-    {{-0.5F, 0.0F, -0.5F}}, {{0.5F, 0.0F, -0.5F}}, {{0.5F, 1.0F, -0.5F}}, {{-0.5F, 1.0F, -0.5F}},
-    {{-0.5F, 0.0F, 0.5F}}, {{0.5F, 0.0F, 0.5F}}, {{0.5F, 1.0F, 0.5F}}, {{-0.5F, 1.0F, 0.5F}}}};
-constexpr std::array<std::uint32_t, 36> building_indices{{
-    0, 1, 2, 0, 2, 3, 4, 6, 5, 4, 7, 6,
-    0, 4, 5, 0, 5, 1, 3, 2, 6, 3, 6, 7,
-    1, 5, 6, 1, 6, 2, 0, 3, 7, 0, 7, 4}};
+enum class BuildingSurface : std::uint32_t { Wall, Roof, Window, Entrance, Attachment };
+
+struct ProceduralBuildingMesh {
+    std::vector<BuildingVertex> vertices;
+    std::vector<std::uint32_t> indices;
+    std::array<std::uint32_t, 3> lod_index_counts{};
+};
+
+void append_quad(ProceduralBuildingMesh& mesh, const std::array<std::array<float, 3>, 4>& positions, BuildingSurface surface) {
+    const auto base = static_cast<std::uint32_t>(mesh.vertices.size());
+    constexpr std::array<std::array<float, 2>, 4> uv{{{{0.0F, 1.0F}}, {{1.0F, 1.0F}}, {{1.0F, 0.0F}}, {{0.0F, 0.0F}}}};
+    for (std::size_t index = 0; index < 4U; ++index) mesh.vertices.push_back({{positions[index][0], positions[index][1], positions[index][2]}, {uv[index][0], uv[index][1]}, static_cast<std::uint32_t>(surface)});
+    mesh.indices.insert(mesh.indices.end(), {base, base + 1U, base + 2U, base, base + 2U, base + 3U});
+}
+
+void append_box(ProceduralBuildingMesh& mesh, float x0, float y0, float z0, float x1, float y1, float z1, BuildingSurface surface) {
+    append_quad(mesh, {{{{x0,y0,z0}},{{x1,y0,z0}},{{x1,y1,z0}},{{x0,y1,z0}}}}, surface);
+    append_quad(mesh, {{{{x1,y0,z1}},{{x0,y0,z1}},{{x0,y1,z1}},{{x1,y1,z1}}}}, surface);
+    append_quad(mesh, {{{{x0,y0,z1}},{{x0,y0,z0}},{{x0,y1,z0}},{{x0,y1,z1}}}}, surface);
+    append_quad(mesh, {{{{x1,y0,z0}},{{x1,y0,z1}},{{x1,y1,z1}},{{x1,y1,z0}}}}, surface);
+    append_quad(mesh, {{{{x0,y1,z0}},{{x1,y1,z0}},{{x1,y1,z1}},{{x0,y1,z1}}}}, surface);
+    append_quad(mesh, {{{{x0,y0,z1}},{{x1,y0,z1}},{{x1,y0,z0}},{{x0,y0,z0}}}}, surface);
+}
+
+ProceduralBuildingMesh make_procedural_building_mesh() {
+    ProceduralBuildingMesh mesh; mesh.vertices.reserve(192U); mesh.indices.reserve(288U);
+    append_box(mesh, -0.5F, 0.0F, -0.5F, 0.5F, 0.94F, 0.5F, BuildingSurface::Wall);
+    mesh.lod_index_counts[2] = static_cast<std::uint32_t>(mesh.indices.size());
+    append_box(mesh, -0.54F, 0.94F, -0.54F, 0.54F, 1.02F, 0.54F, BuildingSurface::Roof);
+    mesh.lod_index_counts[1] = static_cast<std::uint32_t>(mesh.indices.size());
+    append_box(mesh, -0.39F, 0.35F, -0.506F, -0.08F, 0.69F, -0.495F, BuildingSurface::Window);
+    append_box(mesh, 0.08F, 0.35F, -0.506F, 0.39F, 0.69F, -0.495F, BuildingSurface::Window);
+    append_box(mesh, -0.506F, 0.35F, -0.37F, -0.495F, 0.69F, -0.06F, BuildingSurface::Window);
+    append_box(mesh, 0.495F, 0.35F, 0.06F, 0.506F, 0.69F, 0.37F, BuildingSurface::Window);
+    append_box(mesh, -0.12F, 0.0F, -0.512F, 0.12F, 0.31F, -0.493F, BuildingSurface::Entrance);
+    append_box(mesh, -0.13F, 1.02F, -0.13F, 0.13F, 1.13F, 0.13F, BuildingSurface::Attachment);
+    mesh.lod_index_counts[0] = static_cast<std::uint32_t>(mesh.indices.size()); return mesh;
+}
 
 std::size_t align_up(std::size_t value, std::size_t alignment) noexcept {
     return ((value + alignment - 1U) / alignment) * alignment;
@@ -146,6 +182,7 @@ void Dx12Renderer::initialize(HWND window, std::uint32_t width, std::uint32_t he
     create_building_pipeline();
     create_ui_pipeline();
     create_building_mesh();
+    create_building_textures();
     initialized_ = true;
     core::log(core::LogLevel::Info, "DirectX 12 device, swapchain, render targets, and synchronization initialized");
 }
@@ -287,9 +324,15 @@ void Dx12Renderer::create_graphics_pipeline() {
     camera_parameter.Constants.RegisterSpace = 0;
     camera_parameter.Constants.Num32BitValues = 16;
     camera_parameter.ShaderVisibility = D3D12_SHADER_VISIBILITY_VERTEX;
+    D3D12_DESCRIPTOR_RANGE texture_range{}; texture_range.RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_SRV; texture_range.NumDescriptors = 1; texture_range.BaseShaderRegister = 0; texture_range.OffsetInDescriptorsFromTableStart = D3D12_DESCRIPTOR_RANGE_OFFSET_APPEND;
+    D3D12_ROOT_PARAMETER parameters[3]{}; parameters[0] = camera_parameter;
+    parameters[1].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE; parameters[1].DescriptorTable.NumDescriptorRanges = 1; parameters[1].DescriptorTable.pDescriptorRanges = &texture_range; parameters[1].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
+    parameters[2].ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS; parameters[2].Constants.ShaderRegister = 1; parameters[2].Constants.Num32BitValues = 1; parameters[2].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
+    D3D12_STATIC_SAMPLER_DESC sampler{}; sampler.Filter = D3D12_FILTER_MIN_MAG_MIP_LINEAR; sampler.AddressU = D3D12_TEXTURE_ADDRESS_MODE_WRAP; sampler.AddressV = D3D12_TEXTURE_ADDRESS_MODE_WRAP; sampler.AddressW = D3D12_TEXTURE_ADDRESS_MODE_WRAP; sampler.ComparisonFunc = D3D12_COMPARISON_FUNC_ALWAYS; sampler.MaxAnisotropy = 1; sampler.MinLOD = 0.0F; sampler.MaxLOD = D3D12_FLOAT32_MAX; sampler.ShaderRegister = 0; sampler.ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
     D3D12_ROOT_SIGNATURE_DESC root_description{};
-    root_description.NumParameters = 1;
-    root_description.pParameters = &camera_parameter;
+    root_description.NumParameters = static_cast<UINT>(std::size(parameters));
+    root_description.pParameters = parameters;
+    root_description.NumStaticSamplers = 1; root_description.pStaticSamplers = &sampler;
     root_description.Flags = D3D12_ROOT_SIGNATURE_FLAG_ALLOW_INPUT_ASSEMBLER_INPUT_LAYOUT;
     ComPtr<ID3DBlob> serialized_root;
     ComPtr<ID3DBlob> root_errors;
@@ -337,6 +380,8 @@ void Dx12Renderer::create_building_pipeline() {
     const auto pixel_shader = read_binary_file(shader_directory / "building_ps.cso");
     constexpr D3D12_INPUT_ELEMENT_DESC input_elements[] = {
         {"POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 0, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0},
+        {"TEXCOORD", 0, DXGI_FORMAT_R32G32_FLOAT, 0, 12, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0},
+        {"SURFACE", 0, DXGI_FORMAT_R32_UINT, 0, 20, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0},
         {"INSTANCE_POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 1, 0, D3D12_INPUT_CLASSIFICATION_PER_INSTANCE_DATA, 1},
         {"INSTANCE_ROTATION", 0, DXGI_FORMAT_R32G32_FLOAT, 1, 12, D3D12_INPUT_CLASSIFICATION_PER_INSTANCE_DATA, 1},
         {"INSTANCE_SIZE", 0, DXGI_FORMAT_R32G32B32_FLOAT, 1, 20, D3D12_INPUT_CLASSIFICATION_PER_INSTANCE_DATA, 1},
@@ -349,7 +394,7 @@ void Dx12Renderer::create_building_pipeline() {
     description.VS = {vertex_shader.data(), vertex_shader.size()};
     description.PS = {pixel_shader.data(), pixel_shader.size()};
     description.RasterizerState.FillMode = D3D12_FILL_MODE_SOLID;
-    description.RasterizerState.CullMode = D3D12_CULL_MODE_BACK;
+    description.RasterizerState.CullMode = D3D12_CULL_MODE_NONE;
     description.RasterizerState.FrontCounterClockwise = FALSE;
     description.RasterizerState.DepthClipEnable = TRUE;
     description.BlendState.RenderTarget[0].RenderTargetWriteMask = D3D12_COLOR_WRITE_ENABLE_ALL;
@@ -362,7 +407,16 @@ void Dx12Renderer::create_building_pipeline() {
     description.RTVFormats[0] = DXGI_FORMAT_R8G8B8A8_UNORM;
     description.DSVFormat = DXGI_FORMAT_D32_FLOAT;
     description.SampleDesc.Count = 1;
-    throw_if_failed(device_->CreateGraphicsPipelineState(&description, IID_PPV_ARGS(&building_pipeline_state_)), "CreateGraphicsPipelineState(buildings)");
+    const auto pipeline_result = device_->CreateGraphicsPipelineState(&description, IID_PPV_ARGS(&building_pipeline_state_));
+#if defined(_DEBUG)
+    if (FAILED(pipeline_result)) {
+        ComPtr<ID3D12InfoQueue> info_queue; if (SUCCEEDED(device_.As(&info_queue))) {
+            const auto count = info_queue->GetNumStoredMessages();
+            for (UINT64 index = 0; index < count; ++index) { SIZE_T length = 0; info_queue->GetMessage(index, nullptr, &length); std::vector<std::byte> storage(length); auto* message = reinterpret_cast<D3D12_MESSAGE*>(storage.data()); if (SUCCEEDED(info_queue->GetMessage(index, message, &length))) core::log(core::LogLevel::Error, message->pDescription); }
+        }
+    }
+#endif
+    throw_if_failed(pipeline_result, "CreateGraphicsPipelineState(buildings)");
 }
 
 void Dx12Renderer::create_ui_pipeline() {
@@ -405,15 +459,68 @@ void Dx12Renderer::create_ui_pipeline() {
 }
 
 void Dx12Renderer::create_building_mesh() {
-    const auto vertex_bytes = std::span<const std::byte>(reinterpret_cast<const std::byte*>(building_vertices.data()),
-        building_vertices.size() * sizeof(BuildingVertex));
-    const auto index_bytes = std::span<const std::byte>(reinterpret_cast<const std::byte*>(building_indices.data()),
-        building_indices.size() * sizeof(std::uint32_t));
+    const auto mesh = make_procedural_building_mesh();
+    const auto vertex_bytes = std::span<const std::byte>(reinterpret_cast<const std::byte*>(mesh.vertices.data()),
+        mesh.vertices.size() * sizeof(BuildingVertex));
+    const auto index_bytes = std::span<const std::byte>(reinterpret_cast<const std::byte*>(mesh.indices.data()),
+        mesh.indices.size() * sizeof(std::uint32_t));
     auto vertices = create_buffer({vertex_bytes.size_bytes(), true}, vertex_bytes);
     auto indices = create_buffer({index_bytes.size_bytes(), true}, index_bytes);
     building_vertex_buffer_.reset(static_cast<Dx12Buffer*>(vertices.release()));
     building_index_buffer_.reset(static_cast<Dx12Buffer*>(indices.release()));
-    building_index_count_ = static_cast<std::uint32_t>(building_indices.size());
+    building_index_counts_ = mesh.lod_index_counts;
+}
+
+void Dx12Renderer::create_building_textures() {
+    const HRESULT com_result = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+    const bool uninitialize_com = SUCCEEDED(com_result);
+    ComPtr<IWICImagingFactory> factory;
+    throw_if_failed(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&factory)), "CoCreateInstance(WIC)");
+    constexpr std::uint32_t width = 256U, height = 256U, bytes_per_pixel = 4U;
+    const auto fallback = [=] {
+        std::vector<std::byte> pixels(static_cast<std::size_t>(width) * height * bytes_per_pixel);
+        for (std::uint32_t y = 0; y < height; ++y) for (std::uint32_t x = 0; x < width; ++x) {
+            const bool magenta = ((x / 32U) + (y / 32U)) % 2U == 0U; const auto offset = (static_cast<std::size_t>(y) * width + x) * bytes_per_pixel;
+            pixels[offset] = std::byte{static_cast<unsigned char>(magenta ? 255U : 24U)}; pixels[offset + 1U] = std::byte{0}; pixels[offset + 2U] = std::byte{static_cast<unsigned char>(magenta ? 255U : 24U)}; pixels[offset + 3U] = std::byte{255};
+        } return pixels;
+    };
+    const auto decode = [&](const std::filesystem::path& path, std::vector<std::byte>& pixels) {
+        ComPtr<IWICBitmapDecoder> decoder; if (FAILED(factory->CreateDecoderFromFilename(path.c_str(), nullptr, GENERIC_READ, WICDecodeMetadataCacheOnDemand, &decoder))) return false;
+        ComPtr<IWICBitmapFrameDecode> frame; if (FAILED(decoder->GetFrame(0, &frame))) return false; UINT source_width = 0, source_height = 0;
+        if (FAILED(frame->GetSize(&source_width, &source_height)) || source_width != width || source_height != height) return false;
+        ComPtr<IWICFormatConverter> converter; if (FAILED(factory->CreateFormatConverter(&converter)) || FAILED(converter->Initialize(frame.Get(), GUID_WICPixelFormat32bppRGBA, WICBitmapDitherTypeNone, nullptr, 0.0, WICBitmapPaletteTypeCustom))) return false;
+        pixels.resize(static_cast<std::size_t>(width) * height * bytes_per_pixel);
+        return SUCCEEDED(converter->CopyPixels(nullptr, width * bytes_per_pixel, static_cast<UINT>(pixels.size()), reinterpret_cast<BYTE*>(pixels.data())));
+    };
+    std::vector<std::vector<std::byte>> images; assets::TextureRegistry registry; std::string error;
+    const auto manifest = std::filesystem::path{METROPLEX_ASSET_SOURCE_DIR} / "textures/buildings/textures.manifest";
+    if (registry.load_manifest(manifest, &error)) {
+        for (const auto& texture : registry.definitions()) {
+            if (texture.id == assets::fallback_texture_id) continue; std::vector<std::byte> pixels;
+            if (!decode(texture.source_path, pixels)) { pixels = fallback(); core::log(core::LogLevel::Warning, "building texture decode failed; using generated fallback"); }
+            images.push_back(std::move(pixels));
+        }
+    }
+    if (images.empty()) { images.push_back(fallback()); core::log(core::LogLevel::Warning, "building texture manifest unavailable; using generated fallback"); }
+    building_texture_slices_ = static_cast<std::uint32_t>(images.size()); building_texture_bytes_ = images.size() * static_cast<std::size_t>(width) * height * bytes_per_pixel;
+
+    D3D12_HEAP_PROPERTIES default_heap{}; default_heap.Type = D3D12_HEAP_TYPE_DEFAULT;
+    D3D12_RESOURCE_DESC texture_desc{}; texture_desc.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D; texture_desc.Width = width; texture_desc.Height = height; texture_desc.DepthOrArraySize = static_cast<UINT16>(images.size()); texture_desc.MipLevels = 1; texture_desc.Format = DXGI_FORMAT_R8G8B8A8_UNORM; texture_desc.SampleDesc.Count = 1; texture_desc.Layout = D3D12_TEXTURE_LAYOUT_UNKNOWN;
+    throw_if_failed(device_->CreateCommittedResource(&default_heap, D3D12_HEAP_FLAG_NONE, &texture_desc, D3D12_RESOURCE_STATE_COPY_DEST, nullptr, IID_PPV_ARGS(&building_texture_array_)), "CreateCommittedResource(building texture array)");
+    std::vector<D3D12_PLACED_SUBRESOURCE_FOOTPRINT> layouts(images.size()); std::vector<UINT> row_counts(images.size()); std::vector<UINT64> row_sizes(images.size()); UINT64 upload_size = 0;
+    device_->GetCopyableFootprints(&texture_desc, 0, static_cast<UINT>(images.size()), 0, layouts.data(), row_counts.data(), row_sizes.data(), &upload_size);
+    D3D12_HEAP_PROPERTIES upload_heap{}; upload_heap.Type = D3D12_HEAP_TYPE_UPLOAD; D3D12_RESOURCE_DESC upload_desc{}; upload_desc.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER; upload_desc.Width = upload_size; upload_desc.Height = 1; upload_desc.DepthOrArraySize = 1; upload_desc.MipLevels = 1; upload_desc.SampleDesc.Count = 1; upload_desc.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+    ComPtr<ID3D12Resource> upload; throw_if_failed(device_->CreateCommittedResource(&upload_heap, D3D12_HEAP_FLAG_NONE, &upload_desc, D3D12_RESOURCE_STATE_GENERIC_READ, nullptr, IID_PPV_ARGS(&upload)), "CreateCommittedResource(building texture upload)");
+    std::byte* mapped = nullptr; D3D12_RANGE no_read{0, 0}; throw_if_failed(upload->Map(0, &no_read, reinterpret_cast<void**>(&mapped)), "Map(building texture upload)");
+    for (std::size_t slice = 0; slice < images.size(); ++slice) for (std::uint32_t row = 0; row < height; ++row) std::memcpy(mapped + layouts[slice].Offset + static_cast<std::size_t>(row) * layouts[slice].Footprint.RowPitch, images[slice].data() + static_cast<std::size_t>(row) * width * bytes_per_pixel, static_cast<std::size_t>(width) * bytes_per_pixel);
+    upload->Unmap(0, nullptr);
+    throw_if_failed(command_allocators_[0]->Reset(), "Reset texture command allocator"); throw_if_failed(command_list_->Reset(command_allocators_[0].Get(), nullptr), "Reset texture command list");
+    for (std::size_t slice = 0; slice < images.size(); ++slice) { D3D12_TEXTURE_COPY_LOCATION destination{}; destination.pResource = building_texture_array_.Get(); destination.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX; destination.SubresourceIndex = static_cast<UINT>(slice); D3D12_TEXTURE_COPY_LOCATION source{}; source.pResource = upload.Get(); source.Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT; source.PlacedFootprint = layouts[slice]; command_list_->CopyTextureRegion(&destination, 0, 0, 0, &source, nullptr); }
+    D3D12_RESOURCE_BARRIER barrier{}; barrier.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION; barrier.Transition.pResource = building_texture_array_.Get(); barrier.Transition.StateBefore = D3D12_RESOURCE_STATE_COPY_DEST; barrier.Transition.StateAfter = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE; barrier.Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES; command_list_->ResourceBarrier(1, &barrier);
+    throw_if_failed(command_list_->Close(), "Close texture command list"); ID3D12CommandList* lists[]{command_list_.Get()}; command_queue_->ExecuteCommandLists(1, lists); wait_idle();
+    D3D12_DESCRIPTOR_HEAP_DESC heap_desc{}; heap_desc.Type = D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV; heap_desc.NumDescriptors = 1; heap_desc.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE; throw_if_failed(device_->CreateDescriptorHeap(&heap_desc, IID_PPV_ARGS(&building_texture_heap_)), "CreateDescriptorHeap(building textures)");
+    D3D12_SHADER_RESOURCE_VIEW_DESC srv{}; srv.Format = DXGI_FORMAT_R8G8B8A8_UNORM; srv.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2DARRAY; srv.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING; srv.Texture2DArray.MipLevels = 1; srv.Texture2DArray.ArraySize = building_texture_slices_; device_->CreateShaderResourceView(building_texture_array_.Get(), &srv, building_texture_heap_->GetCPUDescriptorHandleForHeapStart());
+    factory.Reset(); if (uninitialize_com) CoUninitialize(); core::log(core::LogLevel::Info, "manifest building textures uploaded to a shared DX12 texture array");
 }
 
 void Dx12Renderer::set_road_mesh(const RoadRenderMesh& mesh) {
@@ -836,12 +943,21 @@ void Dx12Renderer::render_frame() {
     const float aspect = static_cast<float>(extent_.width) / static_cast<float>(extent_.height);
     const auto camera_rows = camera_.clip_rows(static_cast<double>(aspect));
     command_list_->SetGraphicsRoot32BitConstants(0, 16, camera_rows.data(), 0);
+    if (building_texture_heap_) {
+        ID3D12DescriptorHeap* descriptor_heaps[]{building_texture_heap_.Get()}; command_list_->SetDescriptorHeaps(1, descriptor_heaps);
+        command_list_->SetGraphicsRootDescriptorTable(1, building_texture_heap_->GetGPUDescriptorHandleForHeapStart()); command_list_->SetGraphicsRoot32BitConstant(2, building_texture_slices_, 0);
+    }
     command_list_->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
     frame_metrics_.draw_calls = 0U;
     frame_metrics_.visible_pages = 0U;
     frame_metrics_.visible_terrain_pages = 0U;
     frame_metrics_.visible_building_pages = 0U;
     frame_metrics_.visible_buildings = 0U;
+    frame_metrics_.culled_buildings = 0U;
+    frame_metrics_.building_lod_counts = {};
+    frame_metrics_.visible_attachments = 0U;
+    frame_metrics_.resident_building_textures = building_texture_slices_;
+    frame_metrics_.building_texture_bytes = building_texture_bytes_;
     frame_metrics_.building_instance_bytes = 0U;
     frame_metrics_.ui_draw_calls = 0U;
     frame_metrics_.ui_vertices = 0U;
@@ -909,7 +1025,7 @@ void Dx12Renderer::render_frame() {
         command_list_->DrawIndexedInstanced(static_cast<UINT>(pending_preview_.indices.size()), 1, 0, 0, 0);
         ++frame_metrics_.draw_calls;
     }
-    if (!building_pages_.empty() && building_vertex_buffer_ && building_index_buffer_ && building_index_count_ > 0U) {
+    if (!building_pages_.empty() && building_vertex_buffer_ && building_index_buffer_ && building_index_counts_[0] > 0U) {
         command_list_->SetPipelineState(building_pipeline_state_.Get());
         const auto building_vertices_view = building_vertex_buffer_->vertex_buffer_view(sizeof(BuildingVertex));
         const auto building_index_view = building_index_buffer_->index_buffer_view();
@@ -917,18 +1033,21 @@ void Dx12Renderer::render_frame() {
         command_list_->IASetIndexBuffer(&building_index_view);
         for (const auto& [id, page] : building_pages_) {
             (void)id;
-            if (page.instance_count == 0U ||
+            if (page.instance_count == 0U) continue;
+            if (
                 page.bounds.maximum_x < camera_.center_x - half_width || page.bounds.minimum_x > camera_.center_x + half_width ||
-                page.bounds.maximum_y < camera_.center_y - half_height || page.bounds.minimum_y > camera_.center_y + half_height) continue;
+                page.bounds.maximum_y < camera_.center_y - half_height || page.bounds.minimum_y > camera_.center_y + half_height) { frame_metrics_.culled_buildings += page.instance_count; continue; }
             bool page_drawn = false;
             for (std::size_t lod = 0; lod < page.lod_instances.size(); ++lod) {
                 if (!page.lod_instances[lod] || page.lod_counts[lod] == 0U) continue;
                 const auto instance_view = page.lod_instances[lod]->vertex_buffer_view(sizeof(BuildingGpuInstance));
                 command_list_->IASetVertexBuffers(1, 1, &instance_view);
-                command_list_->DrawIndexedInstanced(building_index_count_, page.lod_counts[lod], 0, 0, 0);
+                command_list_->DrawIndexedInstanced(building_index_counts_[lod], page.lod_counts[lod], 0, 0, 0);
                 ++frame_metrics_.draw_calls;
                 page_drawn = true;
                 frame_metrics_.visible_buildings += page.lod_counts[lod];
+                frame_metrics_.building_lod_counts[lod] += page.lod_counts[lod];
+                if (lod == 0U) frame_metrics_.visible_attachments += page.lod_counts[lod];
             }
             if (page_drawn) ++frame_metrics_.visible_building_pages;
         }
@@ -1000,6 +1119,8 @@ void Dx12Renderer::shutdown() noexcept {
     building_pages_.clear();
     building_vertex_buffer_.reset();
     building_index_buffer_.reset();
+    building_texture_array_.Reset();
+    building_texture_heap_.Reset();
     for (auto& buffer : preview_vertex_buffers_) buffer.reset();
     for (auto& buffer : preview_index_buffers_) buffer.reset();
     for (auto& buffer : preview_traffic_buffers_) buffer.reset();
@@ -1016,7 +1137,9 @@ void Dx12Renderer::shutdown() noexcept {
     pending_rail_ = {};
     pending_ui_ = {};
     index_count_ = 0;
-    building_index_count_ = 0;
+    building_index_counts_ = {};
+    building_texture_slices_ = 0;
+    building_texture_bytes_ = 0;
     building_pipeline_state_.Reset();
     ui_pipeline_state_.Reset();
     depth_buffer_.Reset();

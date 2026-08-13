@@ -15,6 +15,7 @@
 #include <memory>
 #include <span>
 #include <unordered_map>
+#include <array>
 
 namespace metroplex::graphics::dx12 {
 
@@ -71,6 +72,11 @@ public:
         std::size_t visible_terrain_pages = 0;
         std::size_t visible_building_pages = 0;
         std::size_t visible_buildings = 0;
+        std::size_t culled_buildings = 0;
+        std::array<std::size_t, 3> building_lod_counts{};
+        std::size_t visible_attachments = 0;
+        std::size_t resident_building_textures = 0;
+        std::size_t building_texture_bytes = 0;
         std::size_t building_instance_bytes = 0;
         std::size_t allocated_buffer_bytes = 0;
         std::size_t used_buffer_bytes = 0;
@@ -89,6 +95,7 @@ private:
     void create_building_pipeline();
     void create_ui_pipeline();
     void create_building_mesh();
+    void create_building_textures();
     void create_depth_buffer();
     void release_render_targets() noexcept;
     void wait_for_frame(std::uint32_t frame);
@@ -144,7 +151,11 @@ private:
     std::unordered_map<std::uint32_t, GpuBuildingPage> building_pages_;
     std::unique_ptr<Dx12Buffer> building_vertex_buffer_;
     std::unique_ptr<Dx12Buffer> building_index_buffer_;
-    std::uint32_t building_index_count_ = 0;
+    std::array<std::uint32_t, 3> building_index_counts_{};
+    Microsoft::WRL::ComPtr<ID3D12Resource> building_texture_array_;
+    Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> building_texture_heap_;
+    std::uint32_t building_texture_slices_ = 0;
+    std::size_t building_texture_bytes_ = 0;
     std::unique_ptr<Dx12Buffer> preview_vertex_buffers_[frame_count];
     std::unique_ptr<Dx12Buffer> preview_index_buffers_[frame_count];
     std::unique_ptr<Dx12Buffer> preview_traffic_buffers_[frame_count];

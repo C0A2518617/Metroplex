@@ -1,5 +1,7 @@
 struct VertexInput {
     float3 position : POSITION;
+    float2 uv : TEXCOORD0;
+    uint surface : SURFACE;
     float3 instancePosition : INSTANCE_POSITION;
     float2 rotationScale : INSTANCE_ROTATION;
     float3 instanceSize : INSTANCE_SIZE;
@@ -9,7 +11,10 @@ struct VertexInput {
 
 struct PixelInput {
     float4 position : SV_POSITION;
-    float4 color : COLOR0;
+    float2 uv : TEXCOORD0;
+    nointerpolation uint surface : SURFACE;
+    nointerpolation uint assetId : INSTANCE_ASSET;
+    nointerpolation uint visualFlags : INSTANCE_FLAGS;
 };
 
 cbuffer CameraConstants : register(b0) {
@@ -19,26 +24,40 @@ cbuffer CameraConstants : register(b0) {
     float4 cameraRow3;
 };
 
-float4 assetColor(uint assetId) {
-    if (assetId == 1) return float4(0.32f, 0.62f, 0.30f, 1.0f);
-    if (assetId == 2) return float4(0.56f, 0.52f, 0.30f, 1.0f);
-    if (assetId == 3) return float4(0.48f, 0.48f, 0.62f, 1.0f);
-    if (assetId >= 10 && assetId <= 12) return float4(0.20f, 0.48f, 0.82f, 1.0f);
-    if (assetId >= 20 && assetId <= 22) return float4(0.52f, 0.52f, 0.55f, 1.0f);
-    if (assetId >= 30 && assetId <= 31) return float4(0.76f, 0.32f, 0.68f, 1.0f);
-    return float4(0.68f, 0.42f, 0.28f, 1.0f);
+cbuffer BuildingTextureConstants : register(b1) { uint textureSliceCount; };
+Texture2DArray buildingTextures : register(t0);
+SamplerState buildingSampler : register(s0);
+
+uint textureSlice(uint surface, uint assetId, uint flags) {
+    const uint materialVariant = (flags >> 8) & 15;
+    const uint roofVariant = (flags >> 12) & 15;
+    const uint windowVariant = (flags >> 16) & 15;
+    uint slice = 2;
+    if (surface == 0) {
+        if (assetId <= 3) slice = 1 + (materialVariant % 4);
+        else if (assetId >= 20 && assetId <= 22) slice = 2;
+        else if (assetId >= 30 && assetId <= 31) slice = 4;
+        else slice = (materialVariant % 2 == 0) ? 1 : 2;
+    } else if (surface == 1) {
+        const uint roofs[4] = {5, 8, 11, 12}; slice = roofs[roofVariant % 4];
+    } else if (surface == 2) {
+        slice = 14 + (windowVariant % 8);
+    } else if (surface == 3) {
+        slice = 22 + (materialVariant % 4);
+    } else {
+        slice = 12 + (materialVariant % 2);
+    }
+    return textureSliceCount > 0 ? slice % textureSliceCount : 0;
 }
 
-float4 applyVisualState(float4 color, uint flags) {
+float3 applyVisualState(float3 color, uint flags) {
     const uint valueClass = (flags >> 2) & 3;
     const uint ageClass = (flags >> 4) & 3;
     const uint conditionClass = (flags >> 6) & 3;
-    const uint materialVariant = (flags >> 8) & 15;
     const float valueLift = (float)valueClass * 0.035f;
     const float ageTint = (float)ageClass * 0.025f;
     const float conditionFade = 1.0f - (float)conditionClass * 0.08f;
-    const float materialTint = (float)(materialVariant & 3) * 0.018f;
-    color.rgb = saturate(color.rgb * conditionFade + valueLift + materialTint);
+    color = saturate(color * conditionFade + valueLift);
     color.b = saturate(color.b + ageTint);
     return color;
 }
@@ -53,10 +72,15 @@ PixelInput main(VertexInput input) {
     const float3 rotated = float3(local.x * c - local.z * s, local.y, local.x * s + local.z * c);
     const float4 world = float4(input.instancePosition + rotated, 1.0f);
     output.position = float4(dot(cameraRow0, world), dot(cameraRow1, world), dot(cameraRow2, world), dot(cameraRow3, world));
-    output.color = applyVisualState(assetColor(input.assetId), input.visualFlags);
+    output.uv = input.uv * max(1.0f, input.instanceSize.x * 0.16f);
+    output.surface = input.surface; output.assetId = input.assetId; output.visualFlags = input.visualFlags;
     return output;
 }
 
 float4 mainPS(PixelInput input) : SV_TARGET {
-    return input.color;
+    const uint slice = textureSlice(input.surface, input.assetId, input.visualFlags);
+    float4 color = buildingTextures.Sample(buildingSampler, float3(input.uv, (float)slice));
+    color.rgb = applyVisualState(color.rgb, input.visualFlags);
+    if (input.surface == 2 && (((input.visualFlags >> 16) & 1) != 0)) color.rgb = saturate(color.rgb * 1.25f + float3(0.08f, 0.06f, 0.02f));
+    return color;
 }

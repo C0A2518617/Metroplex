@@ -2648,6 +2648,11 @@ void generalized_land_use_tests() {
             instance.window_variant != 0U || instance.prop_variant != 0U;
     }
     CHECK(has_visual_variation);
+    const auto batches = graphics::build_building_batches(projection.pages(), projection.assets());
+    std::uint64_t batched_instances = 0U;
+    for (const auto& batch : batches) { CHECK(batch.instance_count > 0U); CHECK(batch.key.lod < 3U); batched_instances += batch.instance_count; }
+    CHECK(batched_instances == projection.metrics().building_instances);
+    CHECK(batches.size() <= projection.metrics().building_instances);
     const auto projection_hash = projection.state_hash();
     const auto first_lot_id = projection.lots(0).front().stable_id;
     CHECK(first_lot_id != 0U);
