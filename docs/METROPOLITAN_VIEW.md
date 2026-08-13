@@ -9,8 +9,8 @@ screen-space major road/rail ribbons.
 
 | Band | Visible width | Draw |
 | --- | ---: | --- |
-| Close | < 0.5 km | Detailed terrain, water, roads, rails, buildings |
-| Block | 0.5–3 km | Same, building LOD still on |
+| Close | < 0.5 km | Detailed terrain, water, roads, rails, buildings + overview fallback |
+| Block | 0.5–3 km | Same, building LOD still on + overview fallback |
 | District | 3–15 km | Detailed near-field + 256 km overview backdrop (overview clipped under resident pages) |
 | City | 15–50 km | Overview only; buildings culled |
 | Metropolitan | ≥ 50 km, max ≥ 128 km | Overview + major network / urban density |
@@ -27,12 +27,12 @@ apply. Pan speed already scales with `world_height`.
 
 `build_metro_overview` samples `terrain::procedural_height` (via `overview_height`)
 across a 257² grid covering 256 km. That is the same function resident pages
-use, so District near-field detail and the 256 km backdrop share one surface.
+use, so the detailed near-field and the 256 km backdrop share one surface.
 Resident edited heights still win when a page is loaded. Overview vertices sit
-on the true height / water level. At District, overview terrain and overlay
-fragments inside the resident detailed footprint are discarded so the two
-meshes do not z-fight or double-draw the same ground. City / Metropolitan draw
-overview only.
+on the true height / water level. At Close, Block, and District, overview terrain
+fills the area outside resident detailed pages and is clipped under those pages
+so the two meshes do not z-fight or double-draw the same ground. City /
+Metropolitan draw overview only.
 Overview-scale D8 accumulation plus `classify_water_sample` paint rivers and
 coast using the same standing-water / stream / ocean rules as detailed
 `WaterGeographySnapshot`. On-water overview cells use water albedo rather than

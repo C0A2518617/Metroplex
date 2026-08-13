@@ -110,7 +110,8 @@ bool metro_draw_local_roads(MetroZoomBand band) noexcept {
 }
 
 bool metro_draw_overview(MetroZoomBand band) noexcept {
-    return band >= MetroZoomBand::District;
+    (void)band;
+    return true;
 }
 
 bool metro_bounds_valid(const RoadRenderBounds& bounds) noexcept {

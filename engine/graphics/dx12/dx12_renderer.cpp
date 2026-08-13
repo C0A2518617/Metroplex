@@ -1283,6 +1283,10 @@ void Dx12Renderer::render_frame() {
     const double sin_yaw = std::sin(camera_.yaw);
     const double cos_yaw = std::cos(camera_.yaw);
     const double cos_pitch = std::cos(camera_.pitch);
+    // Terrain pages only carry horizontal bounds. Include the full procedural
+    // height range in the vertical projection so ridges and edited elevations
+    // cannot be rejected as sky by the ground-page frustum test.
+    constexpr double terrain_height_extent = 16384.0;
     // Test page bounds in camera right/up space instead of using the enclosing
     // circle.  The circle was safe but submitted a large amount of terrain and
     // water outside the screen, especially during zoomed-out movement.
@@ -1294,7 +1298,8 @@ void Dx12Renderer::render_frame() {
         const double right_center = center_x * cos_yaw - center_z * sin_yaw;
         const double up_center = (center_x * sin_yaw + center_z * cos_yaw) * cos_pitch;
         const double right_radius = radius_x * std::abs(cos_yaw) + radius_z * std::abs(sin_yaw);
-        const double up_radius = (radius_x * std::abs(sin_yaw) + radius_z * std::abs(cos_yaw)) * std::abs(cos_pitch) + 8.0;
+        const double up_radius = (radius_x * std::abs(sin_yaw) + radius_z * std::abs(cos_yaw)) * std::abs(cos_pitch) +
+            terrain_height_extent * std::abs(std::sin(camera_.pitch)) + 8.0;
         return std::abs(right_center) <= half_width + right_radius &&
             std::abs(up_center) <= half_height + up_radius;
     };

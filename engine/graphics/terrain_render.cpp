@@ -227,6 +227,9 @@ const TerrainRenderMetrics& TerrainRenderPageCache::synchronize(const terrain::T
     tile_size = std::max(1U, tile_size);
     const auto spacing = heightfield.config().sample_spacing;
     const auto extent = heightfield.page_extent();
+    const bool tile_layout_changed = std::any_of(pages_.begin(), pages_.end(),
+        [tile_size](const auto& entry) { return entry.second.tile_size != tile_size; });
+    if (tile_layout_changed) max_rebuilds = 0U;
     std::unordered_set<terrain::TerrainPageCoord, terrain::TerrainPageCoordHash> tiles;
     tiles.reserve(heightfield.resident_pages().size());
     for (const auto* source : heightfield.resident_pages()) {

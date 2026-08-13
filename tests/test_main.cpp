@@ -332,6 +332,18 @@ void terrain_tests() {
     CHECK(tiled.pages == 1U);
     CHECK(tiled.vertices == 4U * config.resolution * config.resolution);
 
+    TerrainHeightfield lod_field(config);
+    lod_field.update_residency(4.0, 4.0, 1U);
+    graphics::TerrainRenderPageCache lod_cache;
+    lod_cache.synchronize(lod_field, nullptr, 8U, 4U);
+    graphics::TerrainRenderPageCache expected_lod_cache;
+    const auto expected_lod = expected_lod_cache.synchronize(lod_field, nullptr, 4U, 2U);
+    const auto transitioned_lod = lod_cache.synchronize(lod_field, nullptr, 4U, 2U, 1U);
+    CHECK(transitioned_lod.pages == expected_lod.pages);
+    CHECK(std::all_of(lod_cache.pages().begin(), lod_cache.pages().end(), [](const auto* page) {
+        return page != nullptr && page->tile_size == 2U && page->visual_step == 4U;
+    }));
+
     TerrainHeightfield pan_field(config);
     pan_field.update_residency(4.0, 4.0, 1U);
     graphics::TerrainRenderPageCache pan_cache;
@@ -3996,6 +4008,7 @@ void metro_view_tests() {
     CHECK(visible_world_width(metro_maximum_world_height(aspect), aspect) + 1.0e-6 >= metro_minimum_visible_width_m);
     CHECK(metro_draw_buildings(MetroZoomBand::Close) && metro_draw_buildings(MetroZoomBand::Block));
     CHECK(!metro_draw_buildings(MetroZoomBand::City) && !metro_draw_buildings(MetroZoomBand::Metropolitan));
+    CHECK(metro_draw_overview(MetroZoomBand::Close) && metro_draw_overview(MetroZoomBand::Block));
     CHECK(metro_draw_overview(MetroZoomBand::District) && metro_draw_overview(MetroZoomBand::Metropolitan));
     CHECK(metro_draw_detailed_terrain(MetroZoomBand::District));
     CHECK(!metro_draw_detailed_terrain(MetroZoomBand::City));

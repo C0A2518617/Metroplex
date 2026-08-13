@@ -1656,7 +1656,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     // Camera streaming must stay incremental. Zoom-out grows residency
                     // with the view, but far pages use coarser tiled meshes so draw
                     // count does not explode with visible area.
-                    refresh_terrain_visual(camera.world_height, camera_busy ? 4U : 8U);
+                    // A zoom LOD change invalidates every terrain tile. Rebuilding
+                    // the new tile layout as one batch prevents the old layout
+                    // from being discarded while the new layout is incomplete.
+                    refresh_terrain_visual(camera.world_height, lod_changed ? 0U : (camera_busy ? 4U : 8U));
                     if (terrain_cache.metrics().pages_created != 0U || terrain_cache.metrics().pages_destroyed != 0U ||
                         terrain_cache.metrics().gpu_upload_bytes != 0U) terrain_upload_required = true;
                     const auto center = terrain_heightfield.page_coord(camera.center_x, camera.center_y);
