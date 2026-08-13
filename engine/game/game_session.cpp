@@ -1,0 +1,214 @@
+#include "engine/game/game_session.h"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstring>
+#include <limits>
+#include <utility>
+
+namespace metroplex::game {
+namespace {
+
+std::uint64_t mix(std::uint64_t hash, std::uint64_t value) noexcept {
+    hash ^= value + 0x9E3779B97F4A7C15ULL + (hash << 6U) + (hash >> 2U);
+    return hash * 0x100000001B3ULL;
+}
+
+std::uint64_t bits(double value) noexcept { std::uint64_t raw{}; std::memcpy(&raw, &value, sizeof(raw)); return raw; }
+bool finite(double value) noexcept { return std::isfinite(value); }
+
+template <typename T>
+bool contains(std::span<const T> values, T value) noexcept { return std::find(values.begin(), values.end(), value) != values.end(); }
+
+} // namespace
+
+GameSession::GameSession(GameRules rules, StartConfiguration start)
+    : rules_(std::move(rules)), start_(start), difficulty_config_(difficulty_config_for(rules_.difficulty)), rng_state_(rules_.seed) {
+    calendar_.year = rules_.start_year;
+    tutorial_.enabled = rules_.tutorial_enabled && rules_.mode == GameMode::Standard;
+    milestones_ = {{MilestoneId::Settlement}, {MilestoneId::Town}, {MilestoneId::City}, {MilestoneId::RegionalCenter}, {MilestoneId::Metropolis}};
+    objectives_ = {{ObjectiveType::ReachPopulation, 5'000.0}, {ObjectiveType::MaintainBudget, 0.0},
+        {ObjectiveType::ReachEmployment, 2'500.0}, {ObjectiveType::ProvideServiceCoverage, 0.70},
+        {ObjectiveType::ReachTransitRidership, 500.0}, {ObjectiveType::ReduceCongestion, 0.70}};
+}
+
+void GameSession::start_new_game() {
+    calendar_ = {0, rules_.start_year, 1}; last_tick_ = 0; event_sequence_ = 1; rng_state_ = rules_.seed;
+    active_events_.clear(); event_history_.clear(); unlocked_.clear(); failure_state_ = FailureState::Healthy; failure_ticks_ = 0; paused_for_critical_ = false; started_ = true;
+    milestones_.assign({{MilestoneId::Settlement}, {MilestoneId::Town}, {MilestoneId::City}, {MilestoneId::RegionalCenter}, {MilestoneId::Metropolis}});
+    objectives_.assign({{ObjectiveType::ReachPopulation, 5'000.0}, {ObjectiveType::MaintainBudget, 0.0},
+        {ObjectiveType::ReachEmployment, 2'500.0}, {ObjectiveType::ProvideServiceCoverage, 0.70},
+        {ObjectiveType::ReachTransitRidership, 500.0}, {ObjectiveType::ReduceCongestion, 0.70}});
+    tutorial_ = {}; tutorial_.enabled = rules_.tutorial_enabled && rules_.mode == GameMode::Standard; tutorial_.started_tick = 0;
+    unlocked_ = {UnlockId::LocalStreet, UnlockId::Residential, UnlockId::Commercial, UnlockId::BasicElectricity, UnlockId::BasicWater, UnlockId::BasicSewage};
+    if (rules_.mode == GameMode::Sandbox) {
+        unlocked_.clear();
+        for (std::size_t i = 0U; i < static_cast<std::size_t>(UnlockId::Count); ++i) unlocked_.push_back(static_cast<UnlockId>(i));
+    }
+}
+
+DifficultyConfig GameSession::difficulty_config_for(Difficulty difficulty) noexcept {
+    switch (difficulty) {
+    case Difficulty::Easy: return {12'500.0, 0.85, 0.85, 1.20, 0.80, 1.20, 0.80, 0.70, 1.50, 0.85, 128};
+    case Difficulty::Hard: return {7'500.0, 1.20, 1.25, 0.85, 1.20, 0.80, 1.25, 1.35, 0.65, 1.20, 64};
+    case Difficulty::Normal: return {};
+    }
+    return {};
+}
+
+void GameSession::update_calendar(std::uint64_t simulation_tick) {
+    if (simulation_tick < last_tick_) return;
+    calendar_.elapsed_ticks = simulation_tick;
+    const auto months = simulation_tick / std::max<std::uint32_t>(rules_.ticks_per_month, 1U);
+    calendar_.year = rules_.start_year + months / std::max<std::uint32_t>(rules_.months_per_year, 1U);
+    calendar_.month = static_cast<std::uint8_t>(months % std::max<std::uint32_t>(rules_.months_per_year, 1U) + 1U);
+}
+
+void GameSession::update_milestones(std::uint64_t tick, const ProgressMetrics& metrics) {
+    const auto requirement = [&](MilestoneId id) {
+        const auto multiplier = difficulty_config_.milestone_multiplier;
+        switch (id) {
+        case MilestoneId::Settlement: return std::clamp(std::max(static_cast<double>(metrics.population) / (1'000.0 * multiplier), metrics.developed_floor_area / (500.0 * multiplier)), 0.0, 1.0);
+        case MilestoneId::Town: return std::clamp(std::min(static_cast<double>(metrics.population) / (5'000.0 * multiplier), metrics.municipal_revenue / (250.0 * multiplier)), 0.0, 1.0);
+        case MilestoneId::City: return std::clamp(std::min({static_cast<double>(metrics.population) / (20'000.0 * multiplier), metrics.municipal_revenue / (1'000.0 * multiplier), metrics.service_coverage / 0.60}), 0.0, 1.0);
+        case MilestoneId::RegionalCenter: return std::clamp(std::min({static_cast<double>(metrics.population) / (50'000.0 * multiplier), metrics.rail_ridership / 500.0, metrics.freight_access / 0.60}), 0.0, 1.0);
+        case MilestoneId::Metropolis: return std::clamp(std::min({static_cast<double>(metrics.population) / (100'000.0 * multiplier), metrics.employment / (80'000.0 * multiplier), metrics.rail_ridership / 2'000.0}), 0.0, 1.0);
+        }
+        return 0.0;
+    };
+    for (auto& milestone : milestones_) if (!milestone.completed) {
+        milestone.progress = requirement(milestone.id);
+        if (milestone.progress >= 1.0) { milestone.completed = true; milestone.completion_tick = tick; unlock_for(milestone.id); }
+    }
+}
+
+void GameSession::unlock_for(MilestoneId milestone) {
+    constexpr std::array<std::array<UnlockId, 5>, 5> rewards{{
+        {UnlockId::Collector, UnlockId::Arterial, UnlockId::Industrial, UnlockId::CivicServices, UnlockId::Rail},
+        {UnlockId::Highway, UnlockId::RapidRail, UnlockId::AdvancedUtilities, UnlockId::AdvancedCivic, UnlockId::RegionalTools},
+        {UnlockId::Highway, UnlockId::RapidRail, UnlockId::AdvancedUtilities, UnlockId::AdvancedCivic, UnlockId::RegionalTools},
+        {UnlockId::RegionalTools, UnlockId::RapidRail, UnlockId::AdvancedUtilities, UnlockId::AdvancedCivic, UnlockId::Highway},
+        {UnlockId::RegionalTools, UnlockId::RapidRail, UnlockId::AdvancedUtilities, UnlockId::AdvancedCivic, UnlockId::Highway}}};
+    const auto index = static_cast<std::size_t>(milestone);
+    if (index >= rewards.size()) return;
+    const auto count = index == 0U ? 5U : index == 1U ? 5U : 5U;
+    for (std::size_t i = 0U; i < count; ++i) if (!unlock_exists(rewards[index][i])) unlocked_.push_back(rewards[index][i]);
+}
+
+bool GameSession::unlock_exists(UnlockId id) const noexcept { return contains<UnlockId>(unlocked_, id); }
+
+void GameSession::update_objectives(const ProgressMetrics& metrics) {
+    for (auto& objective : objectives_) {
+        switch (objective.type) {
+        case ObjectiveType::ReachPopulation: objective.progress = static_cast<double>(metrics.population) / objective.target; break;
+        case ObjectiveType::MaintainBudget: objective.progress = metrics.cash >= 0.0 && metrics.fiscal_stress < 0.65 ? 1.0 : 0.0; break;
+        case ObjectiveType::ReachEmployment: objective.progress = metrics.employment / objective.target; break;
+        case ObjectiveType::ProvideServiceCoverage: objective.progress = metrics.service_coverage / objective.target; break;
+        case ObjectiveType::ReachTransitRidership: objective.progress = metrics.rail_ridership / objective.target; break;
+        case ObjectiveType::ReduceCongestion: objective.progress = 1.0 - metrics.congestion; break;
+        }
+        objective.progress = std::clamp(objective.progress, 0.0, 1.0); objective.completed |= objective.progress >= 1.0;
+    }
+}
+
+void GameSession::update_events(std::uint64_t tick, const ProgressMetrics& metrics) {
+    for (auto& event : active_events_) if (!event.resolved && tick >= event.end_tick) {
+        event.resolved = true; event_history_.push_back({event, tick});
+    }
+    active_events_.erase(std::remove_if(active_events_.begin(), active_events_.end(), [](const auto& event) { return event.resolved; }), active_events_.end());
+    if (!rules_.events_enabled || rules_.mode == GameMode::Sandbox || tick % 24U != 0U) return;
+    const auto active = [&](EventType type) { return std::any_of(active_events_.begin(), active_events_.end(), [type](const auto& event) { return event.type == type; }); };
+    const auto spawn = [&](EventType type, EventCategory category, std::uint32_t severity, std::uint64_t duration, EventModifier modifier) {
+        if (active(type)) return;
+        active_events_.push_back({type, category, event_sequence_++, tick, tick + duration, severity, modifier, false});
+    };
+    if (metrics.unemployment > 0.14) spawn(EventType::RegionalRecession, EventCategory::Economic, 1, 48, {-0.12 * difficulty_config_.event_severity, -0.10, 0.08, 0.0, 0.05});
+    else if (metrics.employment > 2'000.0 && metrics.unemployment < 0.06) spawn(EventType::IndustrialBoom, EventCategory::PositiveOpportunity, 1, 32, {0.10, 0.12, -0.04, 0.0, 0.0});
+    if (metrics.utility_coverage < 0.55) spawn(EventType::UtilityIncident, EventCategory::Infrastructure, 1, 16, {-0.04, 0.0, 0.05, 0.08 * difficulty_config_.event_severity, 0.12 * difficulty_config_.event_severity});
+    if (metrics.congestion > 1.10) spawn(EventType::MajorRoadDisruption, EventCategory::Transport, 1, 12, {-0.03, 0.0, 0.03, 0.0, 0.15 * difficulty_config_.event_severity});
+    if (metrics.rail_ridership > 500.0 && metrics.congestion < 0.80) spawn(EventType::TradeOpportunity, EventCategory::PositiveOpportunity, 1, 40, {0.05, 0.15, -0.03, 0.0, 0.0});
+    if (active_events_.size() > 8U) active_events_.erase(active_events_.begin());
+}
+
+void GameSession::update_failure(std::uint64_t tick, const ProgressMetrics& metrics) {
+    const bool insolvency = metrics.cash < 0.0 && metrics.fiscal_stress > 0.80;
+    const bool impossible_debt = metrics.debt > std::max(1'000.0, metrics.municipal_revenue * 4.0) && metrics.fiscal_stress > 0.90;
+    const bool no_population = metrics.population == 0U;
+    if (rules_.mode == GameMode::Sandbox) { failure_state_ = FailureState::Healthy; failure_ticks_ = 0; return; }
+    if (insolvency || impossible_debt || no_population) ++failure_ticks_; else if (failure_ticks_ > 0U) --failure_ticks_;
+    const auto grace = std::max<std::uint32_t>(difficulty_config_.failure_grace_period, 1U);
+    if (failure_ticks_ == 0U) failure_state_ = FailureState::Healthy;
+    else if (failure_ticks_ < grace / 4U) failure_state_ = FailureState::Warning;
+    else if (failure_ticks_ < grace / 2U) failure_state_ = FailureState::FiscalDistress;
+    else if (failure_ticks_ < grace) failure_state_ = FailureState::FailureCandidate;
+    else failure_state_ = FailureState::Failed;
+    if (rules_.auto_pause_critical && failure_state_ == FailureState::FailureCandidate) paused_for_critical_ = true;
+    (void)tick;
+}
+
+void GameSession::tick(std::uint64_t simulation_tick, const ProgressMetrics& metrics) {
+    if (!started_) start_new_game();
+    if (simulation_tick < last_tick_) return;
+    update_calendar(simulation_tick); update_milestones(simulation_tick, metrics); update_objectives(metrics); update_events(simulation_tick, metrics); update_failure(simulation_tick, metrics); last_tick_ = simulation_tick;
+    if (rules_.maximum_game_year != 0U && calendar_.year >= rules_.maximum_game_year) paused_for_critical_ = true;
+}
+
+void GameSession::complete_tutorial_step(std::size_t index, std::uint64_t tick) {
+    if (!tutorial_.enabled || tutorial_.completed || index >= tutorial_.completed_steps.size()) return;
+    tutorial_.completed_steps[index] = true;
+    while (static_cast<std::size_t>(tutorial_.current) < tutorial_.completed_steps.size() && tutorial_.completed_steps[static_cast<std::size_t>(tutorial_.current)]) {
+        tutorial_.current = static_cast<TutorialStepId>(static_cast<std::size_t>(tutorial_.current) + 1U);
+    }
+    if (tutorial_.current == TutorialStepId::Complete) { tutorial_.completed = true; tutorial_.completed_tick = tick; }
+}
+
+void GameSession::record_action(TutorialAction action, std::uint64_t simulation_tick) {
+    const auto index = static_cast<std::size_t>(action);
+    if (index < tutorial_.completed_steps.size()) complete_tutorial_step(index, simulation_tick);
+}
+
+void GameSession::skip_tutorial() noexcept { tutorial_.skipped = true; tutorial_.completed = true; tutorial_.current = TutorialStepId::Complete; }
+
+EventModifier GameSession::effective_modifiers() const noexcept {
+    EventModifier result{};
+    for (const auto& event : active_events_) { result.demand += event.modifier.demand; result.export_capacity += event.modifier.export_capacity; result.unemployment += event.modifier.unemployment; result.construction_cost += event.modifier.construction_cost; result.maintenance_cost += event.modifier.maintenance_cost; }
+    return result;
+}
+
+std::uint64_t GameSession::state_hash() const noexcept {
+    std::uint64_t hash = 0xC0DE6A9EULL;
+    hash = mix(hash, static_cast<std::uint8_t>(rules_.mode)); hash = mix(hash, static_cast<std::uint8_t>(rules_.difficulty)); hash = mix(hash, calendar_.elapsed_ticks); hash = mix(hash, calendar_.year); hash = mix(hash, calendar_.month); hash = mix(hash, static_cast<std::uint8_t>(failure_state_)); hash = mix(hash, failure_ticks_); hash = mix(hash, event_sequence_); hash = mix(hash, static_cast<std::uint8_t>(tutorial_.current));
+    for (const auto& milestone : milestones_) { hash = mix(hash, static_cast<std::uint8_t>(milestone.id)); hash = mix(hash, milestone.completed); hash = mix(hash, milestone.completion_tick); }
+    for (const auto unlock : unlocked_) hash = mix(hash, static_cast<std::uint8_t>(unlock));
+    for (const auto& event : active_events_) { hash = mix(hash, event.id); hash = mix(hash, static_cast<std::uint8_t>(event.type)); hash = mix(hash, event.end_tick); hash = mix(hash, bits(event.modifier.demand)); }
+    return hash;
+}
+
+GameSessionPersistentState GameSession::capture_persistent_state() const {
+    return {rules_, start_, difficulty_config_, calendar_, last_tick_, event_sequence_, rng_state_, milestones_, unlocked_, active_events_, event_history_, objectives_, tutorial_, failure_state_, failure_ticks_, paused_for_critical_, started_};
+}
+
+bool GameSession::valid_state(std::string* error) const {
+    const auto fail = [error](const char* message) { if (error != nullptr) *error = message; return false; };
+    if (static_cast<std::uint8_t>(rules_.mode) > static_cast<std::uint8_t>(GameMode::Sandbox) || static_cast<std::uint8_t>(rules_.difficulty) > static_cast<std::uint8_t>(Difficulty::Hard)) return fail("invalid game mode or difficulty");
+    if (rules_.ticks_per_month == 0U || rules_.months_per_year == 0U || calendar_.month == 0U || calendar_.month > rules_.months_per_year) return fail("invalid game calendar");
+    if (milestones_.size() != 5U || objectives_.size() != 6U || active_events_.size() > 8U || event_history_.size() > 256U) return fail("invalid session collection size");
+    if (!finite(difficulty_config_.starting_cash) || difficulty_config_.starting_cash < 0.0 || difficulty_config_.construction_cost_multiplier <= 0.0 || difficulty_config_.maintenance_cost_multiplier <= 0.0 || difficulty_config_.event_severity < 0.0 || difficulty_config_.recovery_assistance < 0.0) return fail("invalid difficulty configuration");
+    if (static_cast<std::uint8_t>(failure_state_) > static_cast<std::uint8_t>(FailureState::Failed) || static_cast<std::uint8_t>(tutorial_.current) > static_cast<std::uint8_t>(TutorialStepId::Complete)) return fail("invalid failure or tutorial state");
+    for (const auto& event : active_events_) if (event.end_tick < event.start_tick || !finite(event.modifier.demand) || !finite(event.modifier.export_capacity) || !finite(event.modifier.unemployment) || !finite(event.modifier.construction_cost) || !finite(event.modifier.maintenance_cost)) return fail("invalid event state");
+    return true;
+}
+
+bool GameSession::restore_persistent_state(const GameSessionPersistentState& state, std::string* error) {
+    auto restored = GameSession{state.rules, state.start}; restored.difficulty_config_ = state.difficulty_config; restored.calendar_ = state.calendar; restored.last_tick_ = state.last_tick; restored.event_sequence_ = state.event_sequence; restored.rng_state_ = state.rng_state; restored.milestones_ = state.milestones; restored.unlocked_ = state.unlocked; restored.active_events_ = state.active_events; restored.event_history_ = state.event_history; restored.objectives_ = state.objectives; restored.tutorial_ = state.tutorial; restored.failure_state_ = state.failure_state; restored.failure_ticks_ = state.failure_ticks; restored.paused_for_critical_ = state.paused_for_critical; restored.started_ = state.started;
+    if (!restored.valid_state(error)) return false;
+    *this = std::move(restored); return true;
+}
+
+std::string_view GameSession::milestone_name(MilestoneId id) noexcept { constexpr std::array names{"Settlement", "Town", "City", "Regional Center", "Metropolis"}; return names[static_cast<std::size_t>(id)]; }
+std::string_view GameSession::unlock_name(UnlockId id) noexcept { constexpr std::array names{"Local Street", "Residential", "Commercial", "Basic Electricity", "Basic Water", "Basic Sewage", "Collector", "Arterial", "Industrial", "Civic Services", "Rail", "Highway", "Rapid Rail", "Advanced Utilities", "Advanced Civic", "Regional Tools", "Count"}; return names[static_cast<std::size_t>(id)]; }
+std::string_view GameSession::event_name(EventType type) noexcept { constexpr std::array names{"Regional Recession", "Industrial Boom", "Commercial Demand Shift", "Utility Capacity Incident", "Rail Disruption", "Major Road Disruption", "Migration Surge", "Population Decline", "Investment Boom", "Trade Opportunity", "Regional Migration Inflow"}; return names[static_cast<std::size_t>(type)]; }
+std::string_view GameSession::tutorial_instruction(TutorialStepId id) noexcept { constexpr std::array names{"Move the camera to survey the map", "Build a road", "Apply a zone", "Place electricity", "Place water", "Place sewage", "Advance or pause simulation", "Inspect a building or road", "Open a Data View", "Open Finance", "Place a civic service", "Build rail and a station", "Tutorial complete"}; return names[static_cast<std::size_t>(id)]; }
+
+} // namespace metroplex::game

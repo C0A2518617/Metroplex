@@ -37,6 +37,7 @@
 #include "engine/ui/data_visualization.h"
 #include "engine/ui/management_ui.h"
 #include "engine/ui/notification_center.h"
+#include "engine/game/game_session.h"
 
 #include <Windows.h>
 
@@ -697,11 +698,19 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         bool goods_view = false;
         std::uint8_t goods_view_mode = 0;
         ui::PlayerUiState player_ui;
+        game::GameRules game_rules{};
+        game_rules.mode = game::GameMode::Standard;
+        game_rules.difficulty = game::Difficulty::Normal;
+        game_rules.city_name = "Metroplex";
+        game_rules.region_name = "Metroplex Region";
+        game::GameSession game_session(game_rules);
+        game_session.start_new_game();
         ui::PlayerCommandQueue player_commands;
         ui::NotificationFeed notification_feed;
         ui::NotificationCenter advisor_notifications;
         ui::HistoryStore city_history(512U, 8U);
         std::uint64_t last_advisor_tick = std::numeric_limits<std::uint64_t>::max();
+        std::uint64_t last_game_event_sequence = 0U;
         double cached_max_road_vc = 0.0;
         rail::RailServiceId managed_rail_service = 0U;
         std::size_t managed_municipality = 0U;
@@ -1553,6 +1562,36 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 const auto building_hash_before = building_projection.state_hash();
                 building_projection.synchronize();
                     building_upload_required = building_upload_required || building_hash_before != building_projection.state_hash();
+                    const auto economy_totals = visual_economy.totals();
+                    double utility_coverage = 1.0;
+                    if (!utility_loop.services().empty()) {
+                        utility_coverage = 0.0;
+                        for (const auto& service : utility_loop.services()) utility_coverage += std::min(service.water_service_reliability, service.sewage_service_reliability);
+                        utility_coverage /= static_cast<double>(utility_loop.services().size());
+                    }
+                    game::ProgressMetrics session_metrics{};
+                    session_metrics.population = utility_world.total_population();
+                    session_metrics.developed_floor_area = parcel_buildings.metrics().total_floor_area;
+                    session_metrics.municipal_revenue = visual_finance.revenue().total;
+                    session_metrics.employment = economy_totals.employment;
+                    session_metrics.service_coverage = utility_coverage;
+                    session_metrics.utility_coverage = utility_coverage;
+                    session_metrics.rail_ridership = static_cast<double>(rail_network.metrics().passenger_trips);
+                    session_metrics.congestion = cached_max_road_vc;
+                    session_metrics.cash = visual_finance.cash_balance();
+                    session_metrics.debt = visual_finance.outstanding_debt();
+                    session_metrics.fiscal_stress = visual_finance.fiscal_stress_index();
+                    session_metrics.unemployment = economy_totals.unemployment_rate;
+                    session_metrics.freight_access = 1.0;
+                    session_metrics.infrastructure_scale = static_cast<double>(road_source.segments().size() + rail_network.edges().size() + water_network.pipes().size() + sewage_network.pipes().size());
+                    game_session.tick(utility_tick, session_metrics);
+                    for (const auto& event : game_session.active_events()) {
+                        if (event.id > last_game_event_sequence) {
+                            notification_feed.push(std::string("Event: ") + std::string(game::GameSession::event_name(event.type)), ui::NotificationSeverity::Info, utility_tick);
+                            last_game_event_sequence = event.id;
+                        }
+                    }
+                    if (game_session.paused_for_critical()) player_ui.speed = ui::SimulationSpeed::Paused;
                 }
             }
             {

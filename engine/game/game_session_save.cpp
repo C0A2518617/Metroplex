@@ -1,0 +1,62 @@
+#include "engine/game/game_session_save.h"
+
+#include <array>
+#include <fstream>
+#include <limits>
+
+namespace metroplex::game {
+namespace {
+constexpr std::uint32_t kVersion = 1U;
+constexpr std::array<char, 8> kMagic{'M', 'P', 'G', 'A', 'M', 'E', 'S', '1'};
+
+template <typename T> bool write(std::ostream& out, const T& value) { out.write(reinterpret_cast<const char*>(&value), sizeof(value)); return static_cast<bool>(out); }
+template <typename T> bool read(std::istream& in, T& value) { in.read(reinterpret_cast<char*>(&value), sizeof(value)); return static_cast<bool>(in); }
+bool write_string(std::ostream& out, const std::string& value) { const auto size = static_cast<std::uint32_t>(value.size()); return size <= 4096U && write(out, size) && (out.write(value.data(), size), static_cast<bool>(out)); }
+bool read_string(std::istream& in, std::string& value) { std::uint32_t size{}; if (!read(in, size) || size > 4096U) return false; value.resize(size); in.read(value.data(), size); return static_cast<bool>(in); }
+template <typename E> bool write_enum(std::ostream& out, E value) { return write(out, static_cast<std::uint8_t>(value)); }
+template <typename E> bool read_enum(std::istream& in, E& value) { std::uint8_t raw{}; if (!read(in, raw)) return false; value = static_cast<E>(raw); return true; }
+bool write_modifier(std::ostream& out, const EventModifier& m) { return write(out, m.demand) && write(out, m.export_capacity) && write(out, m.unemployment) && write(out, m.construction_cost) && write(out, m.maintenance_cost); }
+bool read_modifier(std::istream& in, EventModifier& m) { return read(in, m.demand) && read(in, m.export_capacity) && read(in, m.unemployment) && read(in, m.construction_cost) && read(in, m.maintenance_cost); }
+bool write_event(std::ostream& out, const EventState& e) { return write_enum(out, e.type) && write_enum(out, e.category) && write(out, e.id) && write(out, e.start_tick) && write(out, e.end_tick) && write(out, e.severity) && write_modifier(out, e.modifier) && write(out, e.resolved); }
+bool read_event(std::istream& in, EventState& e) { return read_enum(in, e.type) && read_enum(in, e.category) && read(in, e.id) && read(in, e.start_tick) && read(in, e.end_tick) && read(in, e.severity) && read_modifier(in, e.modifier) && read(in, e.resolved); }
+template <typename T, typename F> bool write_vector(std::ostream& out, const std::vector<T>& values, F fn) { const auto size = static_cast<std::uint32_t>(values.size()); if (size > 256U || !write(out, size)) return false; for (const auto& value : values) if (!fn(out, value)) return false; return true; }
+template <typename T, typename F> bool read_vector(std::istream& in, std::vector<T>& values, F fn) { std::uint32_t size{}; if (!read(in, size) || size > 256U) return false; values.clear(); values.resize(size); for (auto& value : values) if (!fn(in, value)) return false; return true; }
+bool fail(std::string* error, const char* message) { if (error != nullptr) *error = message; return false; }
+}
+
+bool save_game_session(const std::filesystem::path& path, const GameSessionPersistentState& s, std::string* error) {
+    std::ofstream out(path, std::ios::binary | std::ios::trunc); if (!out) return fail(error, "cannot open session save");
+    if (!out.write(kMagic.data(), kMagic.size()) || !write(out, kVersion) || !write_enum(out, s.rules.mode) || !write_enum(out, s.rules.difficulty) || !write_string(out, s.rules.city_name) || !write_string(out, s.rules.region_name) || !write(out, s.rules.seed) || !write(out, s.rules.start_year) || !write(out, s.rules.ticks_per_month) || !write(out, s.rules.months_per_year) || !write(out, s.rules.maximum_game_year) || !write(out, s.rules.auto_pause_critical) || !write(out, s.rules.tutorial_enabled) || !write(out, s.rules.events_enabled)) return fail(error, "cannot write session rules");
+    if (!write(out, s.start.starting_cash_override) || !write(out, s.start.initial_road_budget) || !write(out, s.start.initial_utility_budget) || !write(out, s.start.initial_zone_budget) || !write(out, s.start.initial_civic_budget) || !write(out, s.start.external_connection_access)) return fail(error, "cannot write start configuration");
+    const double difficulty_values[] = {s.difficulty_config.starting_cash, s.difficulty_config.construction_cost_multiplier, s.difficulty_config.maintenance_cost_multiplier, s.difficulty_config.tax_tolerance, s.difficulty_config.demand_sensitivity, s.difficulty_config.borrowing_multiplier, s.difficulty_config.interest_multiplier, s.difficulty_config.event_severity, s.difficulty_config.recovery_assistance, s.difficulty_config.milestone_multiplier};
+    for (const auto value : difficulty_values) if (!write(out, value)) return fail(error, "cannot write difficulty"); if (!write(out, s.difficulty_config.failure_grace_period)) return fail(error, "cannot write difficulty");
+    if (!write(out, s.calendar.elapsed_ticks) || !write(out, s.calendar.year) || !write(out, s.calendar.month) || !write(out, s.last_tick) || !write(out, s.event_sequence) || !write(out, s.rng_state)) return fail(error, "cannot write calendar");
+    if (!write_vector(out, s.milestones, [](auto& o, const MilestoneState& m) { return write_enum(o, m.id) && write(o, m.completed) && write(o, m.completion_tick) && write(o, m.progress); })) return fail(error, "cannot write milestones");
+    if (!write_vector(out, s.unlocked, [](auto& o, UnlockId id) { return write_enum(o, id); })) return fail(error, "cannot write unlocks");
+    if (!write_vector(out, s.active_events, write_event)) return fail(error, "cannot write events");
+    if (!write_vector(out, s.event_history, [](auto& o, const EventHistoryEntry& h) { return write_event(o, h.event) && write(o, h.resolved_tick); })) return fail(error, "cannot write history");
+    if (!write_vector(out, s.objectives, [](auto& o, const ObjectiveState& objective) { return write_enum(o, objective.type) && write(o, objective.target) && write(o, objective.progress) && write(o, objective.completed); })) return fail(error, "cannot write objectives");
+    if (!write_enum(out, s.tutorial.current) || !write(out, s.tutorial.enabled) || !write(out, s.tutorial.skipped) || !write(out, s.tutorial.completed) || !write(out, s.tutorial.started_tick) || !write(out, s.tutorial.completed_tick)) return fail(error, "cannot write tutorial");
+    for (const auto value : s.tutorial.completed_steps) if (!write(out, value)) return fail(error, "cannot write tutorial steps");
+    return write_enum(out, s.failure_state) && write(out, s.failure_ticks) && write(out, s.paused_for_critical) && write(out, s.started);
+}
+
+bool load_game_session(const std::filesystem::path& path, GameSessionPersistentState& s, std::string* error) {
+    std::ifstream in(path, std::ios::binary); if (!in) return fail(error, "cannot open session save"); std::array<char, 8> magic{}; std::uint32_t version{};
+    if (!in.read(magic.data(), magic.size()) || magic != kMagic || !read(in, version) || version != kVersion) return fail(error, "invalid session save header");
+    if (!read_enum(in, s.rules.mode) || !read_enum(in, s.rules.difficulty) || !read_string(in, s.rules.city_name) || !read_string(in, s.rules.region_name) || !read(in, s.rules.seed) || !read(in, s.rules.start_year) || !read(in, s.rules.ticks_per_month) || !read(in, s.rules.months_per_year) || !read(in, s.rules.maximum_game_year) || !read(in, s.rules.auto_pause_critical) || !read(in, s.rules.tutorial_enabled) || !read(in, s.rules.events_enabled)) return fail(error, "invalid session rules");
+    if (!read(in, s.start.starting_cash_override) || !read(in, s.start.initial_road_budget) || !read(in, s.start.initial_utility_budget) || !read(in, s.start.initial_zone_budget) || !read(in, s.start.initial_civic_budget) || !read(in, s.start.external_connection_access)) return fail(error, "invalid start configuration");
+    double* difficulty_values[] = {&s.difficulty_config.starting_cash, &s.difficulty_config.construction_cost_multiplier, &s.difficulty_config.maintenance_cost_multiplier, &s.difficulty_config.tax_tolerance, &s.difficulty_config.demand_sensitivity, &s.difficulty_config.borrowing_multiplier, &s.difficulty_config.interest_multiplier, &s.difficulty_config.event_severity, &s.difficulty_config.recovery_assistance, &s.difficulty_config.milestone_multiplier};
+    for (auto* value : difficulty_values) if (!read(in, *value)) return fail(error, "invalid difficulty"); if (!read(in, s.difficulty_config.failure_grace_period)) return fail(error, "invalid difficulty");
+    if (!read(in, s.calendar.elapsed_ticks) || !read(in, s.calendar.year) || !read(in, s.calendar.month) || !read(in, s.last_tick) || !read(in, s.event_sequence) || !read(in, s.rng_state)) return fail(error, "invalid calendar");
+    if (!read_vector(in, s.milestones, [](auto& i, MilestoneState& m) { return read_enum(i, m.id) && read(i, m.completed) && read(i, m.completion_tick) && read(i, m.progress); })) return fail(error, "invalid milestones");
+    if (!read_vector(in, s.unlocked, [](auto& i, UnlockId& id) { return read_enum(i, id); })) return fail(error, "invalid unlocks");
+    if (!read_vector(in, s.active_events, read_event)) return fail(error, "invalid events");
+    if (!read_vector(in, s.event_history, [](auto& i, EventHistoryEntry& h) { return read_event(i, h.event) && read(i, h.resolved_tick); })) return fail(error, "invalid history");
+    if (!read_vector(in, s.objectives, [](auto& i, ObjectiveState& objective) { return read_enum(i, objective.type) && read(i, objective.target) && read(i, objective.progress) && read(i, objective.completed); })) return fail(error, "invalid objectives");
+    if (!read_enum(in, s.tutorial.current) || !read(in, s.tutorial.enabled) || !read(in, s.tutorial.skipped) || !read(in, s.tutorial.completed) || !read(in, s.tutorial.started_tick) || !read(in, s.tutorial.completed_tick)) return fail(error, "invalid tutorial");
+    for (auto& value : s.tutorial.completed_steps) if (!read(in, value)) return fail(error, "invalid tutorial steps");
+    if (!read_enum(in, s.failure_state) || !read(in, s.failure_ticks) || !read(in, s.paused_for_critical) || !read(in, s.started)) return fail(error, "invalid failure state");
+    return true;
+}
+} // namespace metroplex::game

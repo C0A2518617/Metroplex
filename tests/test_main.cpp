@@ -31,6 +31,8 @@
 #include "engine/transport/transport_demand.h"
 #include "engine/transport/goods_flow.h"
 #include "engine/building/building_development.h"
+#include "engine/game/game_session.h"
+#include "engine/game/game_session_save.h"
 
 // Keep test/save fixtures coupled to aggregate freight state layout changes.
 #include "engine/finance/municipal_finance.h"
@@ -3453,6 +3455,76 @@ void rail_tests() {
     CHECK(network.remove_edge(network.edges()[0].id)); CHECK(network.services()[0].state == rail::RailOperatingState::Disconnected); CHECK(network.validate_invariants()); CHECK(restored.validate_invariants());
 }
 
+void game_session_tests() {
+    using namespace metroplex::game;
+    GameRules rules{};
+    rules.seed = 77U;
+    rules.start_year = 2025U;
+    GameSession session{rules};
+    session.start_new_game();
+    CHECK(session.started());
+    CHECK(session.calendar().year == 2025U && session.calendar().month == 1U);
+    CHECK(session.starting_cash() == DifficultyConfig{}.starting_cash);
+    CHECK(session.unlocked().size() == 6U);
+    CHECK(session.milestones().size() == 5U && session.objectives().size() == 6U);
+
+    ProgressMetrics healthy{};
+    healthy.population = 1'500U; healthy.developed_floor_area = 800.0; healthy.municipal_revenue = 400.0;
+    healthy.service_coverage = 0.9; healthy.utility_coverage = 0.9; healthy.cash = 10'000.0;
+    healthy.employment = 3'000.0; healthy.rail_ridership = 600.0; healthy.congestion = 0.5;
+    healthy.freight_access = 0.9; healthy.unemployment = 0.04;
+    session.tick(24U, healthy);
+    CHECK(session.milestones()[0].completed);
+    CHECK(session.active_events().size() >= 1U);
+    CHECK(session.effective_modifiers().demand > 0.0);
+
+    GameSession deterministic_a{rules}; GameSession deterministic_b{rules};
+    for (std::uint64_t tick = 0U; tick < 2'000U; ++tick) {
+        ProgressMetrics metrics = healthy;
+        metrics.population = static_cast<std::uint64_t>(tick % 10'000U);
+        metrics.unemployment = 0.10;
+        deterministic_a.tick(tick, metrics); deterministic_b.tick(tick, metrics);
+    }
+    CHECK(deterministic_a.state_hash() == deterministic_b.state_hash());
+
+    ProgressMetrics recession = healthy; recession.unemployment = 0.20; recession.cash = 0.0; recession.fiscal_stress = 0.95;
+    GameSession events{rules}; events.tick(24U, recession);
+    CHECK(!events.active_events().empty());
+    const auto before = events.active_events().size();
+    events.tick(100U, healthy);
+    CHECK(events.active_events().size() <= before);
+
+    GameRules sandbox_rules = rules; sandbox_rules.mode = GameMode::Sandbox;
+    GameSession sandbox{sandbox_rules}; sandbox.tick(24U, recession);
+    CHECK(sandbox.unlocked().size() == static_cast<std::size_t>(UnlockId::Count));
+    CHECK(sandbox.active_events().empty()); CHECK(sandbox.failure_state() == FailureState::Healthy);
+
+    GameSession tutorial{rules};
+    for (std::uint8_t i = 0U; i < 12U; ++i) tutorial.record_action(static_cast<TutorialAction>(i), i + 1U);
+    CHECK(tutorial.tutorial().completed);
+    GameSession skipped{rules}; skipped.skip_tutorial(); CHECK(skipped.tutorial().skipped && skipped.tutorial().completed);
+
+    GameSession failure{rules};
+    ProgressMetrics crisis{}; crisis.population = 1U; crisis.cash = -1.0; crisis.fiscal_stress = 1.0; crisis.debt = 100'000.0;
+    for (std::uint64_t tick = 0U; tick < 200U; ++tick) failure.tick(tick, crisis);
+    CHECK(failure.failure_state() == FailureState::Failed || failure.failure_state() == FailureState::FailureCandidate);
+    failure.tick(201U, healthy); failure.acknowledge_critical_pause(); CHECK(failure.failure_state() != FailureState::Failed || failure.paused_for_critical() == false);
+
+    const auto saved = session.capture_persistent_state();
+    GameSession restored{rules}; std::string error;
+    CHECK(restored.restore_persistent_state(saved, &error)); CHECK(restored.state_hash() == session.state_hash());
+    auto invalid = saved; invalid.calendar.month = 0U;
+    CHECK(!restored.restore_persistent_state(invalid, &error));
+    const auto session_path = std::filesystem::temp_directory_path() / "metroplex_game_session.bin";
+    CHECK(save_game_session(session_path, saved, &error));
+    GameSessionPersistentState disk_state{};
+    CHECK(load_game_session(session_path, disk_state, &error));
+    CHECK(disk_state.rules.seed == saved.rules.seed && disk_state.calendar.elapsed_ticks == saved.calendar.elapsed_ticks);
+    std::ofstream corrupt(session_path, std::ios::binary | std::ios::trunc); corrupt << "broken"; corrupt.close();
+    CHECK(!load_game_session(session_path, disk_state, &error));
+    std::error_code remove_error; std::filesystem::remove(session_path, remove_error);
+}
+
 int main() {
     math_tests();
     utility_tests();
@@ -3496,6 +3568,7 @@ int main() {
     building_development_tests();
     persistence_tests();
     rail_tests();
+    game_session_tests();
     if (failures == 0) std::cout << "metroplex_tests: all checks passed\n";
     else std::cout << "metroplex_tests: " << failures << " failure(s)\n";
     return failures == 0 ? 0 : 1;

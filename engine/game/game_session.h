@@ -1,0 +1,226 @@
+#pragma once
+
+#include <array>
+#include <cstdint>
+#include <optional>
+#include <span>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace metroplex::game {
+
+enum class GameMode : std::uint8_t { Standard, Sandbox };
+enum class Difficulty : std::uint8_t { Easy, Normal, Hard };
+enum class FailureState : std::uint8_t { Healthy, Warning, FiscalDistress, Critical, FailureCandidate, Failed };
+enum class MilestoneId : std::uint8_t { Settlement, Town, City, RegionalCenter, Metropolis };
+enum class UnlockId : std::uint8_t {
+    LocalStreet, Residential, Commercial, BasicElectricity, BasicWater, BasicSewage,
+    Collector, Arterial, Industrial, CivicServices, Rail, Highway, RapidRail,
+    AdvancedUtilities, AdvancedCivic, RegionalTools, Count
+};
+enum class EventCategory : std::uint8_t { Economic, Demographic, Infrastructure, PublicService, Transport, Regional, Disaster, PositiveOpportunity };
+enum class EventType : std::uint8_t {
+    RegionalRecession, IndustrialBoom, CommercialDemandShift, UtilityIncident, RailDisruption,
+    MajorRoadDisruption, MigrationSurge, PopulationDecline, InvestmentBoom, TradeOpportunity, RegionalInflow
+};
+enum class TutorialStepId : std::uint8_t {
+    Camera, Road, Zoning, Electricity, Water, Sewage, Simulation, Inspection, DataViews, Finance, Civic, Rail, Complete
+};
+enum class TutorialAction : std::uint8_t { CameraMoved, RoadBuilt, ZoneApplied, ElectricityPlaced, WaterPlaced, SewagePlaced,
+    SimulationAdvanced, EntityInspected, DataViewed, FinanceOpened, CivicPlaced, RailBuilt };
+enum class ObjectiveType : std::uint8_t { ReachPopulation, MaintainBudget, ReachEmployment, ProvideServiceCoverage, ReachTransitRidership, ReduceCongestion };
+
+struct DifficultyConfig {
+    double starting_cash = 10'000.0;
+    double construction_cost_multiplier = 1.0;
+    double maintenance_cost_multiplier = 1.0;
+    double tax_tolerance = 1.0;
+    double demand_sensitivity = 1.0;
+    double borrowing_multiplier = 1.0;
+    double interest_multiplier = 1.0;
+    double event_severity = 1.0;
+    double recovery_assistance = 1.0;
+    double milestone_multiplier = 1.0;
+    std::uint32_t failure_grace_period = 96;
+};
+
+struct GameRules {
+    GameMode mode = GameMode::Standard;
+    Difficulty difficulty = Difficulty::Normal;
+    std::string city_name = "Metroplex";
+    std::string region_name = "Metroplex Region";
+    std::uint64_t seed = 0x4D4554524F504C58ULL;
+    std::uint64_t start_year = 1'950;
+    std::uint32_t ticks_per_month = 8;
+    std::uint32_t months_per_year = 12;
+    std::uint32_t maximum_game_year = 0;
+    bool auto_pause_critical = true;
+    bool tutorial_enabled = true;
+    bool events_enabled = true;
+};
+
+struct StartConfiguration {
+    double starting_cash_override = -1.0;
+    double initial_road_budget = 1'500.0;
+    double initial_utility_budget = 1'500.0;
+    double initial_zone_budget = 500.0;
+    double initial_civic_budget = 500.0;
+    bool external_connection_access = true;
+};
+
+struct ProgressMetrics {
+    std::uint64_t population = 0;
+    double developed_floor_area = 0.0;
+    double municipal_revenue = 0.0;
+    double employment = 0.0;
+    double service_coverage = 0.0;
+    double utility_coverage = 0.0;
+    double rail_ridership = 0.0;
+    double congestion = 0.0;
+    double cash = 0.0;
+    double debt = 0.0;
+    double fiscal_stress = 0.0;
+    double unemployment = 0.0;
+    double freight_access = 0.0;
+    double infrastructure_scale = 0.0;
+};
+
+struct EventModifier {
+    double demand = 0.0;
+    double export_capacity = 0.0;
+    double unemployment = 0.0;
+    double construction_cost = 0.0;
+    double maintenance_cost = 0.0;
+};
+
+struct MilestoneState {
+    MilestoneId id = MilestoneId::Settlement;
+    bool completed = false;
+    std::uint64_t completion_tick = 0;
+    double progress = 0.0;
+};
+
+struct EventState {
+    EventType type = EventType::RegionalRecession;
+    EventCategory category = EventCategory::Economic;
+    std::uint64_t id = 0;
+    std::uint64_t start_tick = 0;
+    std::uint64_t end_tick = 0;
+    std::uint32_t severity = 1;
+    EventModifier modifier{};
+    bool resolved = false;
+};
+
+struct EventHistoryEntry {
+    EventState event{};
+    std::uint64_t resolved_tick = 0;
+};
+
+struct ObjectiveState {
+    ObjectiveType type = ObjectiveType::ReachPopulation;
+    double target = 0.0;
+    double progress = 0.0;
+    bool completed = false;
+};
+
+struct TutorialState {
+    TutorialStepId current = TutorialStepId::Camera;
+    bool enabled = true;
+    bool skipped = false;
+    bool completed = false;
+    std::uint64_t started_tick = 0;
+    std::uint64_t completed_tick = 0;
+    std::array<bool, 12> completed_steps{};
+};
+
+struct GameCalendar {
+    std::uint64_t elapsed_ticks = 0;
+    std::uint64_t year = 1'950;
+    std::uint8_t month = 1;
+};
+
+struct GameSessionPersistentState {
+    GameRules rules{};
+    StartConfiguration start{};
+    DifficultyConfig difficulty_config{};
+    GameCalendar calendar{};
+    std::uint64_t last_tick = 0;
+    std::uint64_t event_sequence = 1;
+    std::uint64_t rng_state = 0;
+    std::vector<MilestoneState> milestones;
+    std::vector<UnlockId> unlocked;
+    std::vector<EventState> active_events;
+    std::vector<EventHistoryEntry> event_history;
+    std::vector<ObjectiveState> objectives;
+    TutorialState tutorial{};
+    FailureState failure_state = FailureState::Healthy;
+    std::uint32_t failure_ticks = 0;
+    bool paused_for_critical = false;
+    bool started = false;
+};
+
+class GameSession {
+public:
+    explicit GameSession(GameRules rules = {}, StartConfiguration start = {});
+
+    void start_new_game();
+    void tick(std::uint64_t simulation_tick, const ProgressMetrics& metrics);
+    void record_action(TutorialAction action, std::uint64_t simulation_tick);
+    void skip_tutorial() noexcept;
+    void acknowledge_critical_pause() noexcept { paused_for_critical_ = false; }
+
+    [[nodiscard]] const GameRules& rules() const noexcept { return rules_; }
+    [[nodiscard]] const DifficultyConfig& difficulty_config() const noexcept { return difficulty_config_; }
+    [[nodiscard]] const GameCalendar& calendar() const noexcept { return calendar_; }
+    [[nodiscard]] std::span<const MilestoneState> milestones() const noexcept { return milestones_; }
+    [[nodiscard]] std::span<const UnlockId> unlocked() const noexcept { return unlocked_; }
+    [[nodiscard]] std::span<const EventState> active_events() const noexcept { return active_events_; }
+    [[nodiscard]] std::span<const EventHistoryEntry> event_history() const noexcept { return event_history_; }
+    [[nodiscard]] std::span<const ObjectiveState> objectives() const noexcept { return objectives_; }
+    [[nodiscard]] const TutorialState& tutorial() const noexcept { return tutorial_; }
+    [[nodiscard]] FailureState failure_state() const noexcept { return failure_state_; }
+    [[nodiscard]] bool paused_for_critical() const noexcept { return paused_for_critical_; }
+    [[nodiscard]] bool started() const noexcept { return started_; }
+    [[nodiscard]] EventModifier effective_modifiers() const noexcept;
+    [[nodiscard]] double starting_cash() const noexcept { return difficulty_config_.starting_cash; }
+    [[nodiscard]] std::uint64_t state_hash() const noexcept;
+
+    [[nodiscard]] GameSessionPersistentState capture_persistent_state() const;
+    bool restore_persistent_state(const GameSessionPersistentState& state, std::string* error = nullptr);
+    [[nodiscard]] static DifficultyConfig difficulty_config_for(Difficulty difficulty) noexcept;
+    [[nodiscard]] static std::string_view milestone_name(MilestoneId id) noexcept;
+    [[nodiscard]] static std::string_view unlock_name(UnlockId id) noexcept;
+    [[nodiscard]] static std::string_view event_name(EventType type) noexcept;
+    [[nodiscard]] static std::string_view tutorial_instruction(TutorialStepId id) noexcept;
+
+private:
+    void update_calendar(std::uint64_t simulation_tick);
+    void update_milestones(std::uint64_t tick, const ProgressMetrics& metrics);
+    void update_objectives(const ProgressMetrics& metrics);
+    void update_events(std::uint64_t tick, const ProgressMetrics& metrics);
+    void update_failure(std::uint64_t tick, const ProgressMetrics& metrics);
+    void complete_tutorial_step(std::size_t index, std::uint64_t tick);
+    void unlock_for(MilestoneId milestone);
+    [[nodiscard]] bool unlock_exists(UnlockId id) const noexcept;
+    [[nodiscard]] bool valid_state(std::string* error) const;
+    GameRules rules_{};
+    StartConfiguration start_{};
+    DifficultyConfig difficulty_config_{};
+    GameCalendar calendar_{};
+    std::uint64_t last_tick_ = 0;
+    std::uint64_t event_sequence_ = 1;
+    std::uint64_t rng_state_ = 0;
+    std::vector<MilestoneState> milestones_;
+    std::vector<UnlockId> unlocked_;
+    std::vector<EventState> active_events_;
+    std::vector<EventHistoryEntry> event_history_;
+    std::vector<ObjectiveState> objectives_;
+    TutorialState tutorial_{};
+    FailureState failure_state_ = FailureState::Healthy;
+    std::uint32_t failure_ticks_ = 0;
+    bool paused_for_critical_ = false;
+    bool started_ = false;
+};
+
+} // namespace metroplex::game
