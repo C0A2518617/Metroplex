@@ -74,7 +74,9 @@ set(METROPLEX_ENGINE_SOURCES
     engine/building/parcel_building.cpp
     engine/persistence/world_save.cpp
     engine/persistence/core_simulation_save.cpp
+    engine/persistence/building_save.cpp
     engine/graphics/generalized_buildings.cpp
+    engine/graphics/parcel_buildings.cpp
     engine/power/power_utility.cpp
     engine/water/water_utility.cpp
     engine/utilities/utility_system.cpp
@@ -136,6 +138,9 @@ target_link_libraries(metroplex_benchmark PRIVATE metroplex_engine)
 
 add_executable(metroplex_core_benchmark tools/core_simulation_benchmark.cpp)
 target_link_libraries(metroplex_core_benchmark PRIVATE metroplex_engine)
+
+add_executable(metroplex_building_benchmark tools/building_benchmark.cpp)
+target_link_libraries(metroplex_building_benchmark PRIVATE metroplex_engine)
 if(WIN32)
     target_link_libraries(metroplex_benchmark PRIVATE psapi)
 endif()
@@ -146,6 +151,8 @@ target_link_libraries(metroplex_asset_compiler PRIVATE metroplex_engine)
 if(BUILD_TESTING)
     add_test(NAME metroplex_tests COMMAND metroplex_tests)
     add_test(NAME metroplex_core_simulation_tests COMMAND metroplex_core_simulation_tests)
+    add_test(NAME metroplex_building_long_smoke COMMAND $<TARGET_FILE:metroplex_building_benchmark> 1000 10000)
+    set_tests_properties(metroplex_building_long_smoke PROPERTIES TIMEOUT 90 LABELS "building;long;determinism")
     add_test(NAME metroplex_lifecycle_smoke COMMAND $<TARGET_FILE:metroplex_benchmark> lifecycle 100000 --population 100000 --chunks 64 --ticks 64 --scenario all --json)
     set_tests_properties(metroplex_lifecycle_smoke PROPERTIES TIMEOUT 90 LABELS "lifecycle;determinism")
     if(WIN32)
@@ -156,6 +163,6 @@ endif()
 
 metroplex_add_shader_targets()
 
-install(TARGETS metroplex metroplex_tests metroplex_core_simulation_tests metroplex_benchmark metroplex_core_benchmark metroplex_asset_compiler
+install(TARGETS metroplex metroplex_tests metroplex_core_simulation_tests metroplex_benchmark metroplex_core_benchmark metroplex_building_benchmark metroplex_asset_compiler
     RUNTIME DESTINATION bin
 )

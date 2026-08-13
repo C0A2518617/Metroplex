@@ -1,7 +1,9 @@
 #include "engine/economy/aggregate_economy.h"
 #include "engine/building/parcel_building.h"
+#include "engine/graphics/parcel_buildings.h"
 #include "engine/freight/logistics_system.h"
 #include "engine/persistence/core_simulation_save.h"
+#include "engine/persistence/building_save.h"
 #include "engine/regional/regional_system.h"
 #include "engine/rail/rail_network.h"
 #include "engine/terrain/terrain_heightfield.h"
@@ -271,6 +273,8 @@ void statistical_development_scenario_tests() {
     CHECK(mixed != system.buildings().end());
     if (mixed != system.buildings().end()) { CHECK(mixed->residential_capacity > 0.0); CHECK(mixed->commercial_capacity > 0.0); }
     CHECK(system.chunk_aggregates()[0].capacity[0] > 0.0); CHECK(system.municipality_aggregates().size() == 2U);
+    graphics::ParcelBuildingProjectionMetrics visual_metrics{}; const auto visual_pages = graphics::project_parcel_buildings(system, graphics::BuildingAssetCatalog::make_procedural_generalized(), 128U, &visual_metrics);
+    CHECK(visual_metrics.simulation_buildings == system.buildings().size()); CHECK(visual_metrics.visual_buildings == system.metrics().building_count); CHECK(visual_metrics.skipped_missing_asset == 0U); CHECK(visual_pages.size() == system.chunk_count());
 
     // Utility constraint suppresses development without destroying the parcel or city.
     building::ParcelBuildingSystem constrained(1U, config); std::vector<building::ParcelFormationInput> one_formation(1U, formation[0]); CHECK(constrained.rebuild_dirty(one_formation) == 1U);
@@ -292,6 +296,29 @@ void statistical_development_scenario_tests() {
     for (std::uint64_t tick = 700U; tick < 1100U; ++tick) (void)system.tick(tick, input, true);
     CHECK(system.metrics().abandoned_buildings == 0U); CHECK(system.validate_invariants());
 }
+
+void building_save_continuation_tests() {
+    using namespace metroplex;
+    constexpr std::size_t chunks = 16U; building::ParcelBuildingConfig config{}; config.update_period = 1U; config.maximum_parcel_evaluations = 64U; config.maximum_building_evaluations = 64U;
+    std::vector<building::ParcelFormationInput> formation(chunks); std::vector<building::ParcelDevelopmentInput> input(chunks);
+    for (std::size_t index = 0; index < chunks; ++index) {
+        const auto use = static_cast<building::BuildingUse>(index % building::BuildingUseCount); formation[index] = {static_cast<regional::MunicipalityId>(1U + index % 4U), 0.9, index + 1U, 0.9, 0.0, use, 0.30};
+        input[index].demand[static_cast<std::size_t>(use)] = 0.9; input[index].land_value = 0.75; input[index].accessibility = 0.75; input[index].rail_accessibility = index % 3U == 0U ? 0.8 : 0.1; input[index].freight_accessibility = 0.8;
+    }
+    const auto make_system = [&] { building::ParcelBuildingSystem system(chunks, config); CHECK(system.rebuild_dirty(formation) == chunks); return system; };
+    auto split = make_system(), continuous = make_system();
+    for (std::uint64_t tick = 0; tick < 1000U; ++tick) (void)split.tick(tick, input, true);
+    const auto path = std::filesystem::temp_directory_path() / "metroplex_building_continuation.mplxbuild"; const auto bad_path = std::filesystem::temp_directory_path() / "metroplex_building_corrupt.mplxbuild";
+    persistence::BuildingSaveError error{}; CHECK(persistence::save_buildings(path, split.capture_persistent_state(), &error)); building::ParcelBuildingPersistentState loaded{}; CHECK(persistence::load_buildings(path, loaded, &error));
+    building::ParcelBuildingSystem resumed(0U); std::string restore_error; CHECK(resumed.restore_persistent_state(loaded, &restore_error));
+    for (std::uint64_t tick = 1000U; tick < 2000U; ++tick) (void)resumed.tick(tick, input, true);
+    for (std::uint64_t tick = 0; tick < 2000U; ++tick) (void)continuous.tick(tick, input, true);
+    CHECK(resumed.metrics().state_hash == continuous.metrics().state_hash); CHECK(resumed.validate_invariants()); CHECK(resumed.metrics().building_count == continuous.metrics().building_count);
+    std::ifstream file(path, std::ios::binary); std::vector<char> bytes((std::istreambuf_iterator<char>(file)), {}); CHECK(bytes.size() > 40U); bytes.back() ^= 0x5a;
+    { std::ofstream output(bad_path, std::ios::binary | std::ios::trunc); output.write(bytes.data(), static_cast<std::streamsize>(bytes.size())); }
+    CHECK(!persistence::load_buildings(bad_path, loaded, &error)); CHECK(error.code == persistence::BuildingSaveErrorCode::ChecksumMismatch);
+    std::error_code fs_error; std::filesystem::remove(path, fs_error); std::filesystem::remove(bad_path, fs_error);
+}
 }
 
 int main() {
@@ -299,6 +326,8 @@ int main() {
     parcel_building_foundation_tests();
     std::cout << "core: development scenarios\n" << std::flush;
     statistical_development_scenario_tests();
+    std::cout << "core: building save continuation\n" << std::flush;
+    building_save_continuation_tests();
     std::cout << "core: utilities\n" << std::flush;
     utility_phase_tests();
     std::cout << "core: freight\n" << std::flush;

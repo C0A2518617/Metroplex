@@ -74,10 +74,12 @@ std::uint64_t ParcelBuildingSystem::rebuild_dirty(std::span<const ParcelFormatio
             auto formed = form_chunk(chunk, inputs[chunk]);
             for (auto& parcel : formed) { parcel.id = next_parcel_id_++; parcel.generation = 1U; }
             parcels_.insert(parcels_.begin() + begin, formed.begin(), formed.end());
+            const auto new_count = static_cast<std::uint32_t>(formed.size()); const auto delta = static_cast<std::int64_t>(new_count) - static_cast<std::int64_t>(count); parcel_count_by_chunk_[chunk] = new_count;
+            if (delta != 0) for (std::uint32_t later = chunk + 1U; later < parcel_begin_by_chunk_.size(); ++later) parcel_begin_by_chunk_[later] = static_cast<std::uint32_t>(static_cast<std::int64_t>(parcel_begin_by_chunk_[later]) + delta);
         }
-        dirty_chunks_[chunk] = 0U; ++rebuilt; rebuild_chunk_index();
+        dirty_chunks_[chunk] = 0U; ++rebuilt;
     }
-    refresh_metrics(); return rebuilt;
+    if (rebuilt > 0U) rebuild_chunk_index(); refresh_metrics(); return rebuilt;
 }
 
 BuildingReference ParcelBuildingSystem::create_building(ParcelReference parcel_reference, BuildingEntity prototype) {
@@ -87,10 +89,10 @@ BuildingReference ParcelBuildingSystem::create_building(ParcelReference parcel_r
     prototype.id = next_building_id_++; prototype.generation = 1U; prototype.parcel = parcel_reference;
     prototype.municipality = parcel->municipality; prototype.land_use = parcel->land_use;
     if (prototype.variation_seed == 0U) prototype.variation_seed = splitmix64(config_.seed ^ prototype.id);
-    buildings_.push_back(prototype); std::sort(buildings_.begin(), buildings_.end(), [](const auto& a, const auto& b) { return a.id < b.id; });
+    buildings_.push_back(prototype);
     parcel->building = {prototype.id, prototype.generation};
     parcel->development_state = prototype.lifecycle == BuildingLifecycleState::UnderConstruction ? ParcelDevelopmentState::UnderConstruction : ParcelDevelopmentState::Developed;
-    refresh_metrics(); return parcel->building;
+    if (!defer_metric_refresh_) refresh_metrics(); return parcel->building;
 }
 
 std::array<double, BuildingUseCount> ParcelBuildingSystem::pressure_for(const ParcelRecord& parcel,
@@ -190,6 +192,7 @@ ParcelBuildingMetrics ParcelBuildingSystem::tick(std::uint64_t tick_value,
     if (inputs.size() != dirty_chunks_.size()) { metrics_.stable = false; return metrics_; }
     if (!force && has_update_tick_ && tick_value - last_update_tick_ < config_.update_period) return metrics_;
     std::uint32_t evaluated = 0U, starts = 0U;
+    defer_metric_refresh_ = true;
     for (; evaluated < config_.maximum_parcel_evaluations && !parcels_.empty(); ++evaluated) {
         const auto index = static_cast<std::size_t>(parcel_cursor_++ % parcels_.size()); auto& parcel = parcels_[index];
         if (parcel.building.id != 0U || parcel.development_state == ParcelDevelopmentState::Demolished) continue;
@@ -204,6 +207,7 @@ ParcelBuildingMetrics ParcelBuildingSystem::tick(std::uint64_t tick_value,
         if (reason != DevelopmentRejectionReason::None) { ++metrics_.rejected_reasons[static_cast<std::size_t>(reason)]; continue; }
         if (start_development(parcel, use, inputs[parcel.chunk_index], tick_value).id != 0U) ++starts;
     }
+    defer_metric_refresh_ = false;
     for (std::uint32_t evaluated_buildings = 0; evaluated_buildings < config_.maximum_building_evaluations && !buildings_.empty(); ++evaluated_buildings) {
         auto& building = buildings_[static_cast<std::size_t>(building_cursor_++ % buildings_.size())];
         const auto* parcel = find(building.parcel); if (parcel != nullptr) update_building(building, inputs[parcel->chunk_index], tick_value);
@@ -231,7 +235,7 @@ bool ParcelBuildingSystem::demolish(BuildingReference reference) {
     refresh_metrics(); return true;
 }
 
-const ParcelRecord* ParcelBuildingSystem::find(ParcelReference reference) const noexcept { const auto it = std::find_if(parcels_.begin(), parcels_.end(), [&](const auto& value) { return value.id == reference.id; }); return it != parcels_.end() && it->generation == reference.generation ? &*it : nullptr; }
+const ParcelRecord* ParcelBuildingSystem::find(ParcelReference reference) const noexcept { const auto it = parcel_index_by_id_.find(reference.id); if (it == parcel_index_by_id_.end() || it->second >= parcels_.size()) return nullptr; const auto& parcel = parcels_[it->second]; return parcel.generation == reference.generation ? &parcel : nullptr; }
 const BuildingEntity* ParcelBuildingSystem::find(BuildingReference reference) const noexcept { const auto it = std::lower_bound(buildings_.begin(), buildings_.end(), reference.id, [](const auto& value, BuildingId id) { return value.id < id; }); return it != buildings_.end() && it->id == reference.id && it->generation == reference.generation ? &*it : nullptr; }
 ParcelRecord* ParcelBuildingSystem::find(ParcelReference reference) noexcept { return const_cast<ParcelRecord*>(std::as_const(*this).find(reference)); }
 BuildingEntity* ParcelBuildingSystem::find(BuildingReference reference) noexcept { return const_cast<BuildingEntity*>(std::as_const(*this).find(reference)); }
@@ -242,8 +246,8 @@ std::span<const ParcelRecord> ParcelBuildingSystem::parcels_for_chunk(std::uint3
 
 void ParcelBuildingSystem::rebuild_chunk_index() {
     std::sort(parcels_.begin(), parcels_.end(), [](const auto& a, const auto& b) { return a.chunk_index != b.chunk_index ? a.chunk_index < b.chunk_index : a.id < b.id; });
-    std::fill(parcel_begin_by_chunk_.begin(), parcel_begin_by_chunk_.end(), 0U); std::fill(parcel_count_by_chunk_.begin(), parcel_count_by_chunk_.end(), 0U);
-    std::uint32_t cursor = 0U; for (std::uint32_t chunk = 0; chunk < dirty_chunks_.size(); ++chunk) { parcel_begin_by_chunk_[chunk] = cursor; while (cursor < parcels_.size() && parcels_[cursor].chunk_index == chunk) { ++parcel_count_by_chunk_[chunk]; ++cursor; } }
+    std::fill(parcel_begin_by_chunk_.begin(), parcel_begin_by_chunk_.end(), 0U); std::fill(parcel_count_by_chunk_.begin(), parcel_count_by_chunk_.end(), 0U); parcel_index_by_id_.clear(); parcel_index_by_id_.reserve(parcels_.size());
+    std::uint32_t cursor = 0U; for (std::uint32_t chunk = 0; chunk < dirty_chunks_.size(); ++chunk) { parcel_begin_by_chunk_[chunk] = cursor; while (cursor < parcels_.size() && parcels_[cursor].chunk_index == chunk) { parcel_index_by_id_.emplace(parcels_[cursor].id, cursor); ++parcel_count_by_chunk_[chunk]; ++cursor; } }
 }
 
 void ParcelBuildingSystem::refresh_metrics() {
@@ -263,7 +267,7 @@ void ParcelBuildingSystem::refresh_metrics() {
         if (building.lifecycle == BuildingLifecycleState::Declining) ++metrics_.declining_buildings;
         if (building.lifecycle == BuildingLifecycleState::Abandoned) ++metrics_.abandoned_buildings;
     }
-    metrics_.parcel_state_bytes = parcels_.capacity() * sizeof(ParcelRecord) + parcel_begin_by_chunk_.capacity() * sizeof(std::uint32_t) + parcel_count_by_chunk_.capacity() * sizeof(std::uint32_t) + dirty_chunks_.capacity();
+    metrics_.parcel_state_bytes = parcels_.capacity() * sizeof(ParcelRecord) + parcel_begin_by_chunk_.capacity() * sizeof(std::uint32_t) + parcel_count_by_chunk_.capacity() * sizeof(std::uint32_t) + dirty_chunks_.capacity() + parcel_index_by_id_.size() * (sizeof(ParcelId) + sizeof(std::size_t));
     metrics_.building_state_bytes = buildings_.capacity() * sizeof(BuildingEntity); recompute_hash(); metrics_.stable = validate_invariants();
 }
 
@@ -317,7 +321,7 @@ ParcelBuildingPersistentState ParcelBuildingSystem::capture_persistent_state() c
 bool ParcelBuildingSystem::restore_persistent_state(const ParcelBuildingPersistentState& state, std::string* error) {
     const auto fail = [&](const char* message) { if (error != nullptr) *error = message; return false; };
     ParcelBuildingSystem candidate(state.dirty_chunks.size(), state.config); candidate.parcels_ = state.parcels; candidate.buildings_ = state.buildings; candidate.dirty_chunks_ = state.dirty_chunks; candidate.parcel_begin_by_chunk_ = state.parcel_begin_by_chunk; candidate.parcel_count_by_chunk_ = state.parcel_count_by_chunk; candidate.metrics_ = state.metrics; candidate.next_parcel_id_ = state.next_parcel_id; candidate.next_building_id_ = state.next_building_id; candidate.chunk_aggregates_ = state.chunk_aggregates; candidate.municipality_aggregates_ = state.municipality_aggregates; candidate.parcel_cursor_ = state.parcel_cursor; candidate.building_cursor_ = state.building_cursor; candidate.last_update_tick_ = state.last_update_tick; candidate.has_update_tick_ = state.has_update_tick;
-    if (!candidate.validate_invariants()) return fail("invalid parcel/building persistent state"); candidate.recompute_hash(); if (state.metrics.state_hash != 0U && candidate.metrics_.state_hash != state.metrics.state_hash) return fail("parcel/building state hash mismatch"); *this = std::move(candidate); return true;
+    candidate.rebuild_chunk_index(); if (!candidate.validate_invariants()) return fail("invalid parcel/building persistent state"); candidate.recompute_hash(); if (state.metrics.state_hash != 0U && candidate.metrics_.state_hash != state.metrics.state_hash) return fail("parcel/building state hash mismatch"); *this = std::move(candidate); return true;
 }
 
 void ParcelBuildingSystem::recompute_hash() noexcept {

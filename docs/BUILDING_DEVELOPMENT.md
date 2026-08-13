@@ -53,10 +53,12 @@ abandonment window permits demolition and generation increment. Redevelopment
 requires a pressure threshold plus hysteresis, so a single noisy tick does not
 replace an existing building.
 
-The implementation is an aggregate model. It does not yet split a chunk into
-parcel geometry, model individual owners or leases, or simulate construction
-labor and material procurement. Those details can be added behind the same
-stable ID and completion-queue contract.
+The aggregate model is now complemented by `ParcelBuildingSystem`, documented
+in `BUILDINGS_DEVELOPMENT.md`. It owns road-frontage parcel geometry,
+generation-qualified parcel/building identities, per-building mixed-use
+capacity/occupancy/condition, material-constrained construction, and the
+render projection bridge. Individual owners, leases and construction labor
+remain outside the current statistical scope.
 
 ## Diagnostics and overlays
 

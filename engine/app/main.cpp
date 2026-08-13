@@ -6,6 +6,7 @@
 #include "engine/graphics/road_visuals.h"
 #include "engine/graphics/residential_buildings.h"
 #include "engine/graphics/generalized_buildings.h"
+#include "engine/graphics/parcel_buildings.h"
 #include "engine/graphics/terrain_render.h"
 #include "engine/economy/aggregate_economy.h"
 #include "engine/land_use/residential_housing.h"
@@ -18,6 +19,7 @@
 #include "engine/transport/transport_demand.h"
 #include "engine/transport/goods_flow.h"
 #include "engine/building/building_development.h"
+#include "engine/building/parcel_building.h"
 
 // Keep the visual integration translation unit coupled to aggregate freight state layout changes.
 #include "engine/finance/municipal_finance.h"
@@ -630,6 +632,17 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         visual_development_config.update_period = 1;
         visual_development_config.max_evaluations_per_update = 128;
         building::BuildingDevelopmentSystem visual_development(utility_world, visual_development_config);
+        building::ParcelBuildingConfig parcel_building_config{}; parcel_building_config.update_period = 1U;
+        building::ParcelBuildingSystem parcel_buildings(utility_world.chunks().size(), parcel_building_config);
+        std::vector<building::ParcelFormationInput> parcel_formation(utility_world.chunks().size());
+        std::vector<building::ParcelDevelopmentInput> parcel_development_inputs(utility_world.chunks().size());
+        for (std::size_t i = 0; i < parcel_formation.size(); ++i) {
+            const auto preferred = static_cast<building::BuildingUse>(i % building::BuildingUseCount);
+            parcel_formation[i] = {1U, std::clamp(visual_land_value_inputs[i].road_access, 0.0, 1.0), static_cast<transport::RoadSegmentId>(i + 1U), 0.9, 0.0, preferred, 0.5};
+            parcel_development_inputs[i].demand[static_cast<std::size_t>(preferred)] = 0.9; parcel_development_inputs[i].land_value = 0.65; parcel_development_inputs[i].accessibility = visual_land_value_inputs[i].passenger_accessibility; parcel_development_inputs[i].freight_accessibility = visual_land_value_inputs[i].freight_accessibility;
+        }
+        (void)parcel_buildings.rebuild_dirty(parcel_formation);
+        for (std::uint64_t warmup = 0; warmup < 8U; ++warmup) (void)parcel_buildings.tick(warmup, parcel_development_inputs, true);
         graphics::GeneralizedVisualProjectionConfig building_config{};
         building_config.lots.minimum_frontage = 20.0;
         building_config.lots.intersection_exclusion_radius = 0.5;
@@ -638,6 +651,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         building_projection.set_road_source(&road_source);
         building_projection.set_terrain(&terrain_heightfield);
         building_projection.project_all();
+        auto parcel_visual_pages = graphics::project_parcel_buildings(parcel_buildings, building_projection.assets(), 0U);
         for (const auto& chunk : utility_world.chunks()) {
             const auto node = water::chunk_utility_node_id(chunk.coord());
             water_network.add_node({node, static_cast<double>(chunk.coord().x), static_cast<double>(chunk.coord().y)});
@@ -1378,6 +1392,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 (void)visual_civic.update(utility_tick);
                 (void)visual_development.tick(utility_tick, zoning, visual_housing, visual_land_use, visual_land_value,
                     visual_economy, visual_transport, visual_goods, utility_loop.services(), power_loop.services(), visual_civic);
+                for (std::size_t i = 0; i < parcel_development_inputs.size(); ++i) {
+                    const auto& housing = visual_housing.chunks()[i]; const auto& land = visual_land_use.chunks()[i]; const auto& utility = utility_loop.services()[i]; const auto power_ratio = i < power_loop.services().size() ? power_loop.services()[i].service_ratio : 1.0; auto& input = parcel_development_inputs[i];
+                    input.demand[0] = std::clamp(housing.potential_development_pressure, 0.0, 1.0); input.demand[1] = std::clamp(land.commercial.potential_development_pressure, 0.0, 1.0); input.demand[2] = std::clamp(land.industrial.potential_development_pressure, 0.0, 1.0); input.demand[3] = (input.demand[0] + input.demand[1]) * 0.5;
+                    input.land_value = std::clamp(visual_land_value.value(i, land_use::LandValueUse::Residential), 0.0, 1.0); input.accessibility = visual_land_value_inputs[i].passenger_accessibility; input.freight_accessibility = visual_land_value_inputs[i].freight_accessibility; input.utility_service = {power_ratio, utility.water_service_reliability, utility.sewage_service_reliability, 1.0, 1.0}; input.utility_capacity = std::min({power_ratio, utility.water_service_reliability, utility.sewage_service_reliability}); input.civic_quality = (visual_outcomes.chunks()[i].health + visual_outcomes.chunks()[i].human_capital) * 0.5; input.tax_burden = i < visual_finance.tax_bases().size() ? visual_finance.tax_bases()[i].residential_burden : 0.0;
+                }
+                const auto parcel_hash_before = parcel_buildings.metrics().state_hash; (void)parcel_buildings.tick(utility_tick + 8U, parcel_development_inputs); if (parcel_hash_before != parcel_buildings.metrics().state_hash) { parcel_visual_pages = graphics::project_parcel_buildings(parcel_buildings, building_projection.assets(), utility_tick); building_upload_required = true; }
                 visual_outcomes.set_external_health_stress(utility_loop.health_stress());
                 (void)visual_outcomes.update(utility_tick);
                 const auto fiscal = visual_finance.tick(utility_tick, utility_world, visual_economy, visual_housing, visual_land_use, visual_civic, road_source);
@@ -1424,7 +1444,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 }
                 if (page_upload_required) { renderer.update_road_pages(road_cache.pages()); page_upload_required = false; }
                 if (building_upload_required) {
-                    renderer.update_building_pages(building_projection.pages(), building_projection.assets());
+                    renderer.update_building_pages(parcel_visual_pages, building_projection.assets());
                     building_upload_required = false;
                 }
                 if (preview_upload_required) {

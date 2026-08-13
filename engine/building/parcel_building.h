@@ -10,6 +10,7 @@
 #include <cstdint>
 #include <span>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 namespace metroplex::building {
@@ -228,6 +229,7 @@ public:
     [[nodiscard]] ParcelRecord* find(ParcelReference reference) noexcept;
     [[nodiscard]] BuildingEntity* find(BuildingReference reference) noexcept;
     [[nodiscard]] std::span<const ParcelRecord> parcels() const noexcept { return parcels_; }
+    [[nodiscard]] const ParcelBuildingConfig& config() const noexcept { return config_; }
     [[nodiscard]] std::span<const BuildingEntity> buildings() const noexcept { return buildings_; }
     [[nodiscard]] std::span<const ParcelRecord> parcels_for_chunk(std::uint32_t chunk_index) const noexcept;
     [[nodiscard]] const ParcelBuildingMetrics& metrics() const noexcept { return metrics_; }
@@ -260,6 +262,7 @@ private:
     std::vector<std::uint8_t> dirty_chunks_;
     std::vector<std::uint32_t> parcel_begin_by_chunk_;
     std::vector<std::uint32_t> parcel_count_by_chunk_;
+    std::unordered_map<ParcelId, std::size_t> parcel_index_by_id_;
     ParcelBuildingMetrics metrics_{};
     ParcelId next_parcel_id_ = 1;
     BuildingId next_building_id_ = 1;
@@ -269,6 +272,7 @@ private:
     std::uint64_t building_cursor_ = 0;
     std::uint64_t last_update_tick_ = 0;
     bool has_update_tick_ = false;
+    bool defer_metric_refresh_ = false;
 };
 
 } // namespace metroplex::building
