@@ -83,6 +83,12 @@ PlayerUiLayout build_player_ui_layout(std::uint32_t width, std::uint32_t height,
             navigation[index].second.substr(0U, 1U), navigation[index].second,
             static_cast<std::size_t>(state.screen) == index);
     }
+    if (state.tutorial_active && state.screen != UiScreen::MainMenu && state.screen != UiScreen::PauseMenu &&
+        state.screen != UiScreen::DemoEnding && state.screen != UiScreen::NewGameSetup) {
+        const float tutorial_width = std::min(720.0F * s, static_cast<float>(width) - 450.0F * s);
+        add_control(layout, UiControlId::TutorialSkip,
+            {90.0F * s + tutorial_width - 98.0F * s, 84.0F * s, 84.0F * s, 25.0F * s}, "X", "SKIP TUTORIAL", false);
+    }
 
     add_control(layout, UiControlId::Pause,
         {layout.bottom_hud.x + 14.0F * s, layout.bottom_hud.y + 14.0F * s, 50.0F * s, 50.0F * s},
@@ -265,6 +271,7 @@ std::string_view ui_control_name(UiControlId control) noexcept {
     case UiControlId::RailServicesScreen: return "RailServicesScreen";
     case UiControlId::NotificationsScreen: return "NotificationsScreen";
     case UiControlId::SettingsScreen: return "SettingsScreen";
+    case UiControlId::TutorialSkip: return "TutorialSkip";
     case UiControlId::Roads: return "Roads";
     case UiControlId::Rail: return "Rail";
     case UiControlId::Zoning: return "Zoning";

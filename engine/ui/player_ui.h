@@ -49,6 +49,7 @@ enum class UiControlId : std::uint8_t {
     FundingHealthcareDown, FundingHealthcareUp, FundingEducationDown, FundingEducationUp,
     RailPrevious, RailNext, RailTrainsetsDown, RailTrainsetsUp, RailToggleActive,
     MunicipalityPrevious, MunicipalityNext, NotificationNavigate, NotificationAcknowledge,
+    TutorialSkip,
     MainContinue, MainNewGame, MainLoadGame, MainSettings, MainCredits, MainQuit,
     PauseResume, PauseSave, PauseLoad, PauseSettings, PauseMainMenu, PauseQuit,
     DemoContinueToFull, DemoExit,
@@ -192,6 +193,7 @@ struct PlayerUiState {
     UiScreen screen = UiScreen::City;
     bool ui_capture = false;
     bool confirmation_pending = false;
+    bool tutorial_active = false;
     std::optional<std::uint64_t> selected_entity;
     std::uint64_t selection_generation = 0;
 

@@ -141,7 +141,9 @@ Unlock 例: LocalStreet, Residential, Commercial, BasicElectricity/Water/Sewage,
 
 ### チュートリアル
 
-12 段: Camera, Road, Zoning, Electricity, Water, Sewage, Simulation, Inspection, DataViews, Finance, Civic, Rail。`record_action()` で対応行動のみ進む。Sandbox は強制しない。
+12 段: Camera, Road, Zoning, Electricity, Water, Sewage, Simulation, Inspection, DataViews, Finance, Civic, Rail。Standard / Demo では非モーダル表示、Sandbox では無効。`GameSession::record_action()` は成功して状態を変更した通常コマンド/APIの意味イベントだけを観測し、失敗・preview・cancel・空クリック・重複では進まない。Camera は pan+zoom、Rail は track+2 stations+depot+有効 service の substep。Tutorial は world/cash/unlock を直接変更しない。
+
+`TutorialState`（current/substep/flags/active/completed/skipped）は session save format 3 で保存し、load 後に途中から再開する。`TutorialSnapshot` は instruction/hint/progress/highlight/skip を UI へ渡す read-only model。hint の実時間、camera、hover、tutorial進捗は simulation `state_hash` 非依存。Advisor/News/Notification とは別レイヤで共存する。詳細は [TUTORIAL.md](TUTORIAL.md)。
 
 ---
 

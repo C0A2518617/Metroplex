@@ -28,8 +28,17 @@ enum class EventType : std::uint8_t {
 enum class TutorialStepId : std::uint8_t {
     Camera, Road, Zoning, Electricity, Water, Sewage, Simulation, Inspection, DataViews, Finance, Civic, Rail, Complete
 };
-enum class TutorialAction : std::uint8_t { CameraMoved, RoadBuilt, ZoneApplied, ElectricityPlaced, WaterPlaced, SewagePlaced,
-    SimulationAdvanced, EntityInspected, DataViewed, FinanceOpened, CivicPlaced, RailBuilt };
+enum class TutorialAction : std::uint8_t {
+    CameraPan, CameraZoom, CameraRotate,
+    RoadPreview, RoadCancelled, RoadBuilt,
+    ZoneAppliedResidential, ZoneAppliedOther,
+    ElectricityBuilt, WaterBuilt, SewageBuilt,
+    SimulationStarted, SimulationSpeedChanged,
+    EntityInspected, InvalidInspection,
+    DataViewOpened, FinanceOpened, CivicFacilityBuilt,
+    RailTrackBuilt, RailStationBuilt, RailDepotBuilt, RailServiceCreated,
+    Unrelated
+};
 enum class ObjectiveType : std::uint8_t { ReachPopulation, MaintainBudget, ReachEmployment, ProvideServiceCoverage, ReachTransitRidership, ReduceCongestion };
 
 struct DifficultyConfig {
@@ -128,12 +137,16 @@ struct ObjectiveState {
 
 struct TutorialState {
     TutorialStepId current = TutorialStepId::Camera;
+    std::uint32_t substep = 0;
     bool enabled = true;
+    bool active = true;
     bool skipped = false;
     bool completed = false;
     std::uint64_t started_tick = 0;
     std::uint64_t completed_tick = 0;
     std::array<bool, 12> completed_steps{};
+    std::uint32_t progress_flags = 0;
+    std::uint8_t rail_stations_built = 0;
 };
 
 struct GameCalendar {
@@ -169,7 +182,7 @@ public:
 
     void start_new_game();
     void tick(std::uint64_t simulation_tick, const ProgressMetrics& metrics);
-    void record_action(TutorialAction action, std::uint64_t simulation_tick);
+    bool record_action(TutorialAction action, std::uint64_t simulation_tick, bool successful = true);
     void skip_tutorial() noexcept;
     void acknowledge_critical_pause() noexcept { paused_for_critical_ = false; }
 
@@ -178,6 +191,7 @@ public:
     [[nodiscard]] const GameCalendar& calendar() const noexcept { return calendar_; }
     [[nodiscard]] std::span<const MilestoneState> milestones() const noexcept { return milestones_; }
     [[nodiscard]] std::span<const UnlockId> unlocked() const noexcept { return unlocked_; }
+    [[nodiscard]] bool is_unlocked(UnlockId id) const noexcept { return unlock_exists(id); }
     [[nodiscard]] std::span<const EventState> active_events() const noexcept { return active_events_; }
     [[nodiscard]] std::span<const EventHistoryEntry> event_history() const noexcept { return event_history_; }
     [[nodiscard]] std::span<const ObjectiveState> objectives() const noexcept { return objectives_; }

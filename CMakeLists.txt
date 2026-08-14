@@ -18,6 +18,13 @@ if(MSVC)
     add_compile_options(/W4 /WX /permissive- /EHsc /Zc:__cplusplus)
     add_compile_definitions(NOMINMAX WIN32_LEAN_AND_MEAN UNICODE _UNICODE)
     add_link_options(/WX)
+    if(CMAKE_GENERATOR MATCHES "Ninja" AND
+        CMAKE_CL_SHOWINCLUDES_PREFIX MATCHES "^繝")
+        # Some Japanese MSVC installations report this UTF-8 prefix to CMake
+        # through an ANSI conversion, leaving mojibake in rules.ninja. Correct
+        # only that broken detection so Ninja can track header dependencies.
+        set(CMAKE_CL_SHOWINCLUDES_PREFIX "メモ: インクルード ファイル: ")
+    endif()
 elseif(CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
     add_compile_options(-Wall -Wextra -Wpedantic -Wconversion -Wshadow)
 endif()
@@ -94,6 +101,7 @@ set(METROPLEX_ENGINE_SOURCES
     engine/ui/management_ui.cpp
     engine/ui/notification_center.cpp
     engine/ui/advisor_news.cpp
+    engine/ui/tutorial.cpp
     engine/game/game_session.cpp
     engine/game/game_session_save.cpp
     engine/audio/audio_runtime.cpp

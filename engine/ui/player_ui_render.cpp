@@ -215,6 +215,28 @@ PlayerUiMesh build_player_ui_mesh(std::uint32_t width, std::uint32_t height, con
         for (const auto& control : layout.controls) draw_control(canvas, control, s, state.category);
     }
 
+    const bool tutorial_screen = state.screen != UiScreen::MainMenu && state.screen != UiScreen::PauseMenu &&
+        state.screen != UiScreen::DemoEnding && state.screen != UiScreen::NewGameSetup;
+    if (presentation.tutorial.visible && tutorial_screen) {
+        const float tutorial_width = std::min(720.0F * s, canvas.width - 450.0F * s);
+        const UiRect tutorial_panel{90.0F * s, 76.0F * s, tutorial_width, 122.0F * s};
+        canvas.quad(tutorial_panel, {0.025F, 0.065F, 0.105F, 0.97F});
+        canvas.outline(tutorial_panel, 2.0F * s, accent);
+        label(canvas, tutorial_panel.x + 14.0F * s, tutorial_panel.y + 12.0F * s,
+            presentation.tutorial.title.substr(0U, 40U), 1.65F * s, accent);
+        label(canvas, tutorial_panel.x + 14.0F * s, tutorial_panel.y + 42.0F * s,
+            presentation.tutorial.instruction.substr(0U, 86U), 1.25F * s, text);
+        if (!presentation.tutorial.hint.empty()) label(canvas, tutorial_panel.x + 14.0F * s, tutorial_panel.y + 67.0F * s,
+            presentation.tutorial.hint.substr(0U, 86U), 1.15F * s, warning);
+        const UiRect progress{tutorial_panel.x + 14.0F * s, tutorial_panel.y + 99.0F * s, tutorial_panel.width - 28.0F * s, 9.0F * s};
+        canvas.quad(progress, {0.07F, 0.13F, 0.18F, 1.0F});
+        canvas.quad({progress.x, progress.y, progress.width * std::clamp(presentation.tutorial.progress, 0.0F, 1.0F), progress.height}, accent);
+        if (const auto target = tutorial_highlight_control(presentation.tutorial.highlight, state)) {
+            const auto found = std::find_if(layout.controls.begin(), layout.controls.end(), [target](const auto& control) { return control.id == *target; });
+            if (found != layout.controls.end()) canvas.outline(found->bounds, 3.0F * s, warning);
+        }
+    }
+
     const float stats_x = layout.bottom_hud.x + 236.0F * s;
     label(canvas, stats_x, layout.bottom_hud.y + 15.0F * s, "CITY STATUS", 1.5F * s, muted);
     label(canvas, stats_x, layout.bottom_hud.y + 38.0F * s,

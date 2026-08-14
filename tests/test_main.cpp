@@ -20,6 +20,7 @@
 #include "engine/ui/management_ui.h"
 #include "engine/ui/notification_center.h"
 #include "engine/ui/advisor_news.h"
+#include "engine/ui/tutorial.h"
 #include "engine/math/vector2.h"
 #include "engine/simulation/population_lod.h"
 #include "engine/simulation/migration_feedback.h"
@@ -4195,10 +4196,10 @@ void game_session_tests() {
     CHECK(sandbox.unlocked().size() == static_cast<std::size_t>(UnlockId::Count));
     CHECK(sandbox.active_events().empty()); CHECK(sandbox.failure_state() == FailureState::Healthy);
 
-    GameSession tutorial{rules};
-    for (std::uint8_t i = 0U; i < 12U; ++i) tutorial.record_action(static_cast<TutorialAction>(i), i + 1U);
-    CHECK(tutorial.tutorial().completed);
-    GameSession skipped{rules}; skipped.skip_tutorial(); CHECK(skipped.tutorial().skipped && skipped.tutorial().completed);
+    GameSession tutorial{rules}; tutorial.start_new_game();
+    CHECK(tutorial.tutorial().active && tutorial.tutorial().current == TutorialStepId::Camera);
+    GameSession skipped{rules}; skipped.start_new_game(); const auto skip_hash = skipped.state_hash(); skipped.skip_tutorial();
+    CHECK(skipped.tutorial().skipped && skipped.tutorial().completed && !skipped.tutorial().active); CHECK(skipped.state_hash() == skip_hash);
 
     GameSession failure{rules};
     ProgressMetrics crisis{}; crisis.population = 1U; crisis.cash = -1.0; crisis.fiscal_stress = 1.0; crisis.debt = 100'000.0;
@@ -4219,6 +4220,98 @@ void game_session_tests() {
     std::ofstream corrupt(session_path, std::ios::binary | std::ios::trunc); corrupt << "broken"; corrupt.close();
     CHECK(!load_game_session(session_path, disk_state, &error));
     std::error_code remove_error; std::filesystem::remove(session_path, remove_error);
+}
+
+void tutorial_system_tests() {
+    using namespace metroplex;
+    using namespace metroplex::game;
+    using namespace metroplex::ui;
+    GameRules rules{}; rules.seed = 0x7175746f7269616cULL; rules.events_enabled = false;
+    GameSession session{rules}; session.start_new_game();
+
+    CHECK(!session.record_action(TutorialAction::RoadBuilt, 1U));
+    CHECK(session.tutorial().current == TutorialStepId::Camera);
+    CHECK(session.record_action(TutorialAction::CameraPan, 2U));
+    CHECK(session.tutorial().current == TutorialStepId::Camera && session.tutorial().substep == 1U);
+    CHECK(!session.record_action(TutorialAction::CameraPan, 3U));
+    CHECK(session.record_action(TutorialAction::CameraZoom, 4U));
+    CHECK(session.tutorial().current == TutorialStepId::Road);
+
+    CHECK(!session.record_action(TutorialAction::RoadBuilt, 5U, false));
+    CHECK(!session.record_action(TutorialAction::RoadPreview, 5U));
+    CHECK(!session.record_action(TutorialAction::RoadCancelled, 5U));
+    CHECK(session.tutorial().current == TutorialStepId::Road);
+    CHECK(session.record_action(TutorialAction::RoadBuilt, 6U));
+    CHECK(session.tutorial().current == TutorialStepId::Zoning);
+    CHECK(!session.record_action(TutorialAction::RoadBuilt, 7U));
+    CHECK(!session.record_action(TutorialAction::RoadBuilt, 8U));
+    CHECK(session.tutorial().current == TutorialStepId::Zoning);
+
+    CHECK(!session.record_action(TutorialAction::ZoneAppliedOther, 9U));
+    CHECK(session.record_action(TutorialAction::ZoneAppliedResidential, 10U));
+    CHECK(session.tutorial().current == TutorialStepId::Electricity);
+    CHECK(session.record_action(TutorialAction::ElectricityBuilt, 11U));
+    CHECK(session.tutorial().current == TutorialStepId::Water);
+    CHECK(session.record_action(TutorialAction::WaterBuilt, 12U));
+    CHECK(session.tutorial().current == TutorialStepId::Sewage);
+    CHECK(session.record_action(TutorialAction::SewageBuilt, 13U));
+    CHECK(session.tutorial().current == TutorialStepId::Simulation);
+    CHECK(!session.record_action(TutorialAction::Unrelated, 14U));
+    CHECK(session.record_action(TutorialAction::SimulationSpeedChanged, 15U));
+    CHECK(session.tutorial().current == TutorialStepId::Inspection);
+    CHECK(!session.record_action(TutorialAction::InvalidInspection, 16U));
+    CHECK(session.record_action(TutorialAction::EntityInspected, 17U));
+    CHECK(session.tutorial().current == TutorialStepId::DataViews);
+    CHECK(session.record_action(TutorialAction::DataViewOpened, 18U));
+    CHECK(session.tutorial().current == TutorialStepId::Finance);
+    CHECK(session.record_action(TutorialAction::FinanceOpened, 19U));
+    CHECK(session.tutorial().current == TutorialStepId::Civic);
+    CHECK(session.record_action(TutorialAction::CivicFacilityBuilt, 20U));
+    CHECK(session.tutorial().current == TutorialStepId::Rail);
+
+    CHECK(!session.record_action(TutorialAction::RailServiceCreated, 21U));
+    CHECK(session.record_action(TutorialAction::RailTrackBuilt, 22U));
+    CHECK(!session.record_action(TutorialAction::RailTrackBuilt, 23U));
+    CHECK(session.record_action(TutorialAction::RailStationBuilt, 24U));
+    CHECK(session.record_action(TutorialAction::RailDepotBuilt, 25U));
+    CHECK(!session.record_action(TutorialAction::RailServiceCreated, 26U));
+    CHECK(session.record_action(TutorialAction::RailStationBuilt, 27U));
+    CHECK(session.tutorial().substep == 3U && session.tutorial().rail_stations_built == 2U);
+
+    const auto partial = session.capture_persistent_state();
+    GameSession resumed{rules}; std::string error;
+    CHECK(resumed.restore_persistent_state(partial, &error));
+    CHECK(resumed.tutorial().current == TutorialStepId::Rail);
+    CHECK(resumed.tutorial().substep == 3U && resumed.tutorial().rail_stations_built == 2U);
+    CHECK(resumed.tutorial().progress_flags == session.tutorial().progress_flags);
+    CHECK(resumed.record_action(TutorialAction::RailServiceCreated, 28U));
+    CHECK(resumed.tutorial().current == TutorialStepId::Complete && resumed.tutorial().completed && !resumed.tutorial().active);
+    CHECK(std::all_of(resumed.tutorial().completed_steps.begin(), resumed.tutorial().completed_steps.end(), [](bool value) { return value; }));
+
+    const auto complete_snapshot = build_tutorial_snapshot(resumed.tutorial(), 0.0);
+    CHECK(complete_snapshot.visible && complete_snapshot.progress == 1.0F && !complete_snapshot.can_skip);
+    CHECK(!build_tutorial_snapshot(resumed.tutorial(), 11.0).visible);
+    GameSession hints{rules}; hints.start_new_game(); (void)hints.record_action(TutorialAction::CameraPan, 1U);
+    const auto hint = build_tutorial_snapshot(hints.tutorial(), 21.0);
+    CHECK(hint.visible && !hint.hint.empty() && hint.progress > 0.0F);
+    PlayerUiState ui_state{}; ui_state.category = BuildCategory::Utilities;
+    CHECK(tutorial_highlight_control(TutorialHighlightTarget::ElectricityTool, ui_state) == UiControlId::UtilityPower);
+
+    const auto tutorial_path = std::filesystem::temp_directory_path() / "metroplex_tutorial_progress.bin";
+    CHECK(save_game_session(tutorial_path, partial, &error));
+    GameSessionPersistentState loaded{};
+    CHECK(load_game_session(tutorial_path, loaded, &error));
+    CHECK(loaded.tutorial.current == TutorialStepId::Rail && loaded.tutorial.substep == 3U);
+    CHECK(loaded.tutorial.rail_stations_built == 2U && loaded.tutorial.progress_flags == partial.tutorial.progress_flags);
+    std::error_code fs_error; std::filesystem::remove(tutorial_path, fs_error); std::filesystem::remove(tutorial_path.string() + ".bak", fs_error);
+
+    GameRules disabled_rules = rules; disabled_rules.tutorial_enabled = false;
+    GameSession enabled{rules}; GameSession disabled{disabled_rules}; enabled.start_new_game(); disabled.start_new_game();
+    ProgressMetrics metrics{}; metrics.population = 100U; metrics.cash = 1'000.0; metrics.utility_coverage = 1.0;
+    for (std::uint64_t tick = 0U; tick < 64U; ++tick) { enabled.tick(tick, metrics); disabled.tick(tick, metrics); }
+    (void)enabled.record_action(TutorialAction::CameraPan, 64U); (void)enabled.record_action(TutorialAction::CameraZoom, 64U);
+    CHECK(enabled.state_hash() == disabled.state_hash());
+    CHECK(!disabled.tutorial().active);
 }
 
 void metro_view_tests() {
@@ -4408,7 +4501,7 @@ void shipping_demo_save_tests() {
     shipping::SaveManager manager(paths); std::string error;
     CHECK(manager.save(shipping::SaveSlot::ManualSave, demo_state, {}, &error)); CHECK(manager.has_save(shipping::SaveSlot::ManualSave));
     game::GameSessionPersistentState loaded{}; shipping::SaveLoadReport report{}; CHECK(manager.load(shipping::SaveSlot::ManualSave, loaded, &report));
-    CHECK(loaded.rules.mode == game::GameMode::Demo && loaded.demo_state == game::DemoState::Ending); CHECK(report.metadata.save_version == 2U && report.metadata.product_edition == game::ProductEdition::Demo);
+    CHECK(loaded.rules.mode == game::GameMode::Demo && loaded.demo_state == game::DemoState::Ending); CHECK(report.metadata.save_version == 3U && report.metadata.product_edition == game::ProductEdition::Demo);
     game::GameRules full_rules = loaded.rules; full_rules.mode = game::GameMode::Standard; game::GameSession full{full_rules}; loaded.rules.mode = game::GameMode::Standard; loaded.demo_state = game::DemoState::NotApplicable; CHECK(full.restore_persistent_state(loaded, &error));
     std::ofstream corrupt(manager.slot_path(shipping::SaveSlot::ManualSave), std::ios::binary | std::ios::trunc); corrupt << "corrupt"; corrupt.close(); CHECK(manager.load(shipping::SaveSlot::ManualSave, loaded, &report)); CHECK(report.recovered_backup);
 
@@ -4485,6 +4578,7 @@ int main() {
     persistence_tests();
     rail_tests();
     game_session_tests();
+    tutorial_system_tests();
     visual_audio_tests();
     shipping_demo_save_tests();
     if (failures == 0) std::cout << "metroplex_tests: all checks passed\n";

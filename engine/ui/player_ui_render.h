@@ -1,6 +1,7 @@
 #pragma once
 
 #include "engine/ui/player_ui.h"
+#include "engine/ui/tutorial.h"
 
 #include <array>
 #include <cstdint>
@@ -61,6 +62,7 @@ struct PlayerUiPresentation {
     std::span<const double> graph_values;
     std::string_view build_version = "1.0.0";
     std::string_view product_label = "METROPLEX";
+    TutorialSnapshot tutorial{};
 };
 
 struct PlayerUiBuildMetrics {

@@ -10,7 +10,7 @@
 
 namespace metroplex::game {
 namespace {
-constexpr std::uint32_t kVersion = 2U;
+constexpr std::uint32_t kVersion = 3U;
 constexpr std::array<char, 8> kMagic{'M', 'P', 'G', 'A', 'M', 'E', 'S', '1'};
 
 template <typename T> bool write(std::ostream& out, const T& value) { out.write(reinterpret_cast<const char*>(&value), sizeof(value)); return static_cast<bool>(out); }
@@ -88,6 +88,7 @@ bool write_game_session(const std::filesystem::path& path, const GameSessionPers
     if (!write_vector(out, s.objectives, [](auto& o, const ObjectiveState& objective) { return write_enum(o, objective.type) && write(o, objective.target) && write(o, objective.progress) && write(o, objective.completed); })) return fail(error, "cannot write objectives");
     if (!write_enum(out, s.tutorial.current) || !write(out, s.tutorial.enabled) || !write(out, s.tutorial.skipped) || !write(out, s.tutorial.completed) || !write(out, s.tutorial.started_tick) || !write(out, s.tutorial.completed_tick)) return fail(error, "cannot write tutorial");
     for (const auto value : s.tutorial.completed_steps) if (!write(out, value)) return fail(error, "cannot write tutorial steps");
+    if (!write(out, s.tutorial.substep) || !write(out, s.tutorial.active) || !write(out, s.tutorial.progress_flags) || !write(out, s.tutorial.rail_stations_built)) return fail(error, "cannot write tutorial progress");
     return write_enum(out, s.failure_state) && write(out, s.failure_ticks) && write(out, s.paused_for_critical) && write_enum(out, s.demo_state) && write(out, s.started);
 }
 
@@ -108,11 +109,11 @@ bool save_game_session(const std::filesystem::path& path, const GameSessionPersi
 
 bool load_game_session(const std::filesystem::path& path, GameSessionPersistentState& s, std::string* error, SaveMetadata* metadata_out) {
     std::ifstream in(path, std::ios::binary); if (!in) return fail(error, "cannot open session save"); std::array<char, 8> magic{}; std::uint32_t version{};
-    if (!in.read(magic.data(), magic.size()) || magic != kMagic || !read(in, version) || (version != 1U && version != kVersion)) return fail(error, "invalid session save header");
+    if (!in.read(magic.data(), magic.size()) || magic != kMagic || !read(in, version) || version < 1U || version > kVersion) return fail(error, "invalid session save header");
     SaveMetadata metadata{};
-    if (version == kVersion && !read_metadata(in, metadata)) return fail(error, "invalid save metadata");
+    if (version >= 2U && !read_metadata(in, metadata)) return fail(error, "invalid save metadata");
     if (version == 1U) { metadata.save_version = 1U; metadata.build_version = "legacy"; }
-    if (!read_enum(in, s.rules.mode) || !read_enum(in, s.rules.difficulty) || !read_string(in, s.rules.city_name) || !read_string(in, s.rules.region_name) || !read(in, s.rules.seed) || !read(in, s.rules.start_year) || !read(in, s.rules.ticks_per_month) || !read(in, s.rules.months_per_year) || !read(in, s.rules.maximum_game_year) || (version == kVersion && !read(in, s.rules.maximum_elapsed_ticks)) || !read(in, s.rules.auto_pause_critical) || !read(in, s.rules.tutorial_enabled) || !read(in, s.rules.events_enabled)) return fail(error, "invalid session rules");
+    if (!read_enum(in, s.rules.mode) || !read_enum(in, s.rules.difficulty) || !read_string(in, s.rules.city_name) || !read_string(in, s.rules.region_name) || !read(in, s.rules.seed) || !read(in, s.rules.start_year) || !read(in, s.rules.ticks_per_month) || !read(in, s.rules.months_per_year) || !read(in, s.rules.maximum_game_year) || (version >= 2U && !read(in, s.rules.maximum_elapsed_ticks)) || !read(in, s.rules.auto_pause_critical) || !read(in, s.rules.tutorial_enabled) || !read(in, s.rules.events_enabled)) return fail(error, "invalid session rules");
     if (!read(in, s.start.starting_cash_override) || !read(in, s.start.initial_road_budget) || !read(in, s.start.initial_utility_budget) || !read(in, s.start.initial_zone_budget) || !read(in, s.start.initial_civic_budget) || !read(in, s.start.external_connection_access)) return fail(error, "invalid start configuration");
     double* difficulty_values[] = {&s.difficulty_config.starting_cash, &s.difficulty_config.construction_cost_multiplier, &s.difficulty_config.maintenance_cost_multiplier, &s.difficulty_config.tax_tolerance, &s.difficulty_config.demand_sensitivity, &s.difficulty_config.borrowing_multiplier, &s.difficulty_config.interest_multiplier, &s.difficulty_config.event_severity, &s.difficulty_config.recovery_assistance, &s.difficulty_config.milestone_multiplier};
     for (auto* value : difficulty_values) if (!read(in, *value)) return fail(error, "invalid difficulty"); if (!read(in, s.difficulty_config.failure_grace_period)) return fail(error, "invalid difficulty");
@@ -124,7 +125,15 @@ bool load_game_session(const std::filesystem::path& path, GameSessionPersistentS
     if (!read_vector(in, s.objectives, [](auto& i, ObjectiveState& objective) { return read_enum(i, objective.type) && read(i, objective.target) && read(i, objective.progress) && read(i, objective.completed); })) return fail(error, "invalid objectives");
     if (!read_enum(in, s.tutorial.current) || !read(in, s.tutorial.enabled) || !read(in, s.tutorial.skipped) || !read(in, s.tutorial.completed) || !read(in, s.tutorial.started_tick) || !read(in, s.tutorial.completed_tick)) return fail(error, "invalid tutorial");
     for (auto& value : s.tutorial.completed_steps) if (!read(in, value)) return fail(error, "invalid tutorial steps");
-    if (!read_enum(in, s.failure_state) || !read(in, s.failure_ticks) || !read(in, s.paused_for_critical) || (version == kVersion ? !read_enum(in, s.demo_state) : (s.demo_state = s.rules.mode == GameMode::Demo ? DemoState::Active : DemoState::NotApplicable, false)) || !read(in, s.started)) return fail(error, "invalid failure state");
+    if (version >= 3U) {
+        if (!read(in, s.tutorial.substep) || !read(in, s.tutorial.active) || !read(in, s.tutorial.progress_flags) || !read(in, s.tutorial.rail_stations_built)) return fail(error, "invalid tutorial progress");
+    } else {
+        s.tutorial.substep = 0U;
+        s.tutorial.active = s.tutorial.enabled && !s.tutorial.completed && !s.tutorial.skipped;
+        s.tutorial.progress_flags = 0U;
+        s.tutorial.rail_stations_built = 0U;
+    }
+    if (!read_enum(in, s.failure_state) || !read(in, s.failure_ticks) || !read(in, s.paused_for_critical) || (version >= 2U ? !read_enum(in, s.demo_state) : (s.demo_state = s.rules.mode == GameMode::Demo ? DemoState::Active : DemoState::NotApplicable, false)) || !read(in, s.started)) return fail(error, "invalid failure state");
     if (metadata_out != nullptr) { metadata.game_mode = s.rules.mode; metadata.product_edition = s.rules.mode == GameMode::Demo ? ProductEdition::Demo : ProductEdition::Full; *metadata_out = metadata; }
     return true;
 }

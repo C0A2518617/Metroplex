@@ -860,6 +860,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         game_rules.city_name = "Metroplex";
         game_rules.region_name = "Metroplex Region";
         game::GameSession game_session(game_rules);
+        game::TutorialStepId observed_tutorial_step = game_session.tutorial().current;
+        auto tutorial_step_started_at = std::chrono::steady_clock::now();
         bool game_active = false;
         player_ui.screen = ui::UiScreen::MainMenu;
         audio::AudioRuntime audio_runtime;
@@ -1047,6 +1049,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             compile_routing(); building_projection.project_all(); parcel_visual_pages = graphics::project_parcel_buildings(parcel_buildings, building_projection.assets(), utility_tick, nullptr, &terrain_heightfield);
             advisor_notifications = ui::NotificationCenter{}; advisor_system = ui::AdvisorSystem{}; city_news = ui::NewsFeed{};
             last_advisor_tick = std::numeric_limits<std::uint64_t>::max(); last_game_event_sequence = 0U;
+            observed_tutorial_step = game_session.tutorial().current; tutorial_step_started_at = std::chrono::steady_clock::now();
             geometry_dirty = true; terrain_upload_required = true; preview_upload_required = true; page_upload_required = true; building_upload_required = true; return true;
         };
         const auto schedule_routing_rebuild = [&] {
@@ -1056,6 +1059,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         const auto process_player_commands = [&] {
             for (const auto& command : player_commands.drain()) {
                 auto result = ui::validate_command(command);
+                std::optional<game::TutorialAction> tutorial_action;
                 if (!result.success()) {
                     notification_feed.push(result.message_key, ui::NotificationSeverity::Warning, utility_tick);
                     (void)audio_runtime.play(3U, 0.0F, 0.0F, 0.0F, 1.0F, &audio_error);
@@ -1065,8 +1069,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 std::visit([&](const auto& payload) {
                     using T = std::decay_t<decltype(payload)>;
                     if constexpr (std::is_same_v<T, ui::SetSimulationSpeedCommand>) {
+                        const auto previous_speed = player_ui.speed;
                         player_ui.speed = payload.speed;
-                        result.state_changed = true;
+                        result.state_changed = previous_speed != payload.speed;
+                        if (result.state_changed) tutorial_action = previous_speed == ui::SimulationSpeed::Paused && payload.speed != ui::SimulationSpeed::Paused ?
+                            game::TutorialAction::SimulationStarted : game::TutorialAction::SimulationSpeedChanged;
                     } else if constexpr (std::is_same_v<T, ui::SetTaxRateCommand>) {
                         result.state_changed = visual_finance.set_tax_rate(payload.category, payload.rate);
                         if (!result.state_changed) result.code = ui::CommandResultCode::InvalidInput;
@@ -1094,10 +1101,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         schedule_routing_rebuild();
                         geometry_dirty = true;
                         result.state_changed = true;
+                        tutorial_action = game::TutorialAction::RoadBuilt;
                     } else if constexpr (std::is_same_v<T, ui::ApplyZoneCommand>) {
                         result.entity_id = zoning.create_rectangle(payload.area, payload.type);
                         result.state_changed = result.entity_id != 0U;
                         if (!result.state_changed) result.code = ui::CommandResultCode::ZoningConflict;
+                        if (result.state_changed) tutorial_action = payload.type == land_use::ZoningDesignationType::Residential ?
+                            game::TutorialAction::ZoneAppliedResidential : game::TutorialAction::ZoneAppliedOther;
                         preview_upload_required = true;
                     } else if constexpr (std::is_same_v<T, ui::ClearZoneCommand>) {
                         result.state_changed = zoning.remove_at(payload.x, payload.z);
@@ -1117,6 +1127,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         result.state_changed = result.entity_id != 0U;
                         if (!result.state_changed) result.code = ui::CommandResultCode::InfrastructureConflict;
                         if (result.state_changed) (void)visual_finance.record_capital_expenditure(1000.0);
+                        if (result.state_changed) tutorial_action = game::TutorialAction::CivicFacilityBuilt;
                         preview_upload_required = true;
                     } else if constexpr (std::is_same_v<T, ui::PlaceUtilityLineCommand>) {
                         const auto pipe = water::UtilityPipe{next_utility_pipe_id++, payload.from, payload.to, payload.capacity, true};
@@ -1129,6 +1140,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         if (placed) {
                             (void)visual_finance.record_capital_expenditure(pipe.capacity * 0.25);
                             log_utility_service();
+                            tutorial_action = payload.network == ui::UtilityNetworkKind::Water ? game::TutorialAction::WaterBuilt :
+                                payload.network == ui::UtilityNetworkKind::Sewage ? game::TutorialAction::SewageBuilt : game::TutorialAction::ElectricityBuilt;
                         }
                     }
                 }, command.payload);
@@ -1136,6 +1149,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     notification_feed.push(ui::command_result_text(result.code), ui::NotificationSeverity::Warning, utility_tick);
                     (void)audio_runtime.play(3U, 0.0F, 0.0F, 0.0F, 1.0F, &audio_error);
                 } else if (result.state_changed) {
+                    if (tutorial_action) (void)game_session.record_action(*tutorial_action, utility_tick);
                     notification_feed.push("Applied", ui::NotificationSeverity::Info, utility_tick);
                     const bool construction = !std::holds_alternative<ui::SetSimulationSpeedCommand>(command.payload) &&
                         !std::holds_alternative<ui::SetTaxRateCommand>(command.payload) && !std::holds_alternative<ui::SetFundingCommand>(command.payload);
@@ -1192,6 +1206,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             game_session.start_new_game();
             advisor_notifications = ui::NotificationCenter{}; advisor_system = ui::AdvisorSystem{}; city_news = ui::NewsFeed{};
             last_advisor_tick = std::numeric_limits<std::uint64_t>::max(); last_game_event_sequence = 0U;
+            observed_tutorial_step = game_session.tutorial().current; tutorial_step_started_at = std::chrono::steady_clock::now();
             game_active = true;
             return_to_city();
             core::log_format(core::LogLevel::Info, "UI: New Game terrain seed {}", terrain_heightfield.config().seed);
@@ -1200,6 +1215,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         const auto apply_ui_control = [&](ui::UiControlId control) {
             using enum ui::UiControlId;
             if (control == CaptureOnly) return;
+            if (control == TutorialSkip) { game_session.skip_tutorial(); player_ui.tutorial_active = false; return; }
             if (control == NewGameTerrainPrev) { cycle_pending_terrain_fixture(-1); return; }
             if (control == NewGameTerrainNext) { cycle_pending_terrain_fixture(1); return; }
             if (control == NewGameSeedReroll) { pending_terrain_config.seed = new_game_seed(); return; }
@@ -1311,6 +1327,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     control == RailServicesScreen ? ui::UiScreen::RailServices :
                     control == NotificationsScreen ? ui::UiScreen::Notifications : ui::UiScreen::Settings;
                 player_ui.tool = ui::PlayerTool::Select;
+                if (control == FinanceScreen) (void)game_session.record_action(game::TutorialAction::FinanceOpened, utility_tick);
                 return;
             }
             if (control == InspectTool) {
@@ -1404,6 +1421,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 if (control == Utilities) { utility_mode = UtilityMode::Water; player_ui.overlay = ui::OverlayKind::Utilities; }
                 if (control == Civic) { civic_placement_mode = true; civic_view = true; civic_service = civic::CivicServiceType::Fire; player_ui.overlay = ui::OverlayKind::Civic; }
                 if (control == Data) { development_view = true; player_ui.overlay = ui::OverlayKind::LandDevelopment; }
+                if (control == Data) (void)game_session.record_action(game::TutorialAction::DataViewOpened, utility_tick);
                 return;
             }
             player_ui.active_option = control;
@@ -1445,6 +1463,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 else if (control == DataUtilities) { player_ui.overlay = ui::OverlayKind::Utilities; }
                 else if (control == DataCivic) { civic_view = true; civic_placement_mode = false; player_ui.overlay = ui::OverlayKind::Civic; }
                 else if (control == DataEconomy) { player_ui.overlay = ui::OverlayKind::Economy; }
+                if (control == DataDevelopment || control == DataLandValue || control == DataTransportation || control == DataRail ||
+                    control == DataFreight || control == DataUtilities || control == DataCivic || control == DataEconomy)
+                    (void)game_session.record_action(game::TutorialAction::DataViewOpened, utility_tick);
             }
             preview_upload_required = true;
         };
@@ -1620,6 +1641,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 if (player_ui.screen != ui::UiScreen::City) { player_ui.tool = ui::PlayerTool::Select; }
                 else if (player_ui.tool == ui::PlayerTool::Inspect) { }
                 else if (player_ui.tool == ui::PlayerTool::Demolition) { player_ui.category = ui::BuildCategory::Demolition; }
+                else if (player_ui.tool == ui::PlayerTool::Rail) { player_ui.category = ui::BuildCategory::Rail; }
                 else if (zoning_mode) { player_ui.category = ui::BuildCategory::Zoning; player_ui.tool = ui::PlayerTool::Zoning; }
                 else if (civic_placement_mode) { player_ui.category = ui::BuildCategory::Civic; player_ui.tool = ui::PlayerTool::Civic; }
                 else if (utility_mode != UtilityMode::Road) { player_ui.category = ui::BuildCategory::Utilities; player_ui.tool = ui::PlayerTool::Utility; }
@@ -1689,6 +1711,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     if (window.mouse_y() >= static_cast<std::int32_t>(window.height()) - edge) { input_x -= forward_x; input_z -= forward_z; }
                 }
                 const double input_length = std::hypot(input_x, input_z);
+                if (input_length > 0.0 && game_active) (void)game_session.record_action(game::TutorialAction::CameraPan, utility_tick);
                 if (input_length > 0.0) { input_x /= input_length; input_z /= input_length; }
                 const double target_velocity_x = input_x * pan_speed;
                 const double target_velocity_z = input_z * pan_speed;
@@ -1706,13 +1729,15 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         forward_z * static_cast<double>(-middle_y) * drag_scale;
                     camera_velocity_x = 0.0;
                     camera_velocity_z = 0.0;
+                    if (game_active) (void)game_session.record_action(game::TutorialAction::CameraPan, utility_tick);
                 }
-                if (window.consume_key('Z')) camera.yaw -= 0.18;
-                if (window.consume_key('X')) camera.yaw += 0.18;
+                if (window.consume_key('Z')) { camera.yaw -= 0.18; if (game_active) (void)game_session.record_action(game::TutorialAction::CameraRotate, utility_tick); }
+                if (window.consume_key('X')) { camera.yaw += 0.18; if (game_active) (void)game_session.record_action(game::TutorialAction::CameraRotate, utility_tick); }
                 std::int32_t drag_x = 0; std::int32_t drag_y = 0;
                 if (window.consume_right_drag(drag_x, drag_y)) {
                     camera.yaw += static_cast<double>(drag_x) * 0.008;
                     camera.pitch = std::clamp(camera.pitch + static_cast<double>(drag_y) * 0.008, 0.12, 1.42);
+                    if (game_active) (void)game_session.record_action(game::TutorialAction::CameraRotate, utility_tick);
                 }
                 if (window.consume_right_click()) { player_ui.cancel(); clear_player_views(); }
                 camera.yaw = std::remainder(camera.yaw, 6.2831853071795864769);
@@ -1747,6 +1772,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     const double zoom_factor = std::exp(-zoom_axis_total);
                     camera.world_height *= zoom_factor;
                     camera.distance *= zoom_factor;
+                    if (game_active) (void)game_session.record_action(game::TutorialAction::CameraZoom, utility_tick);
                 }
                 if (!perf_capture_path.empty() && rendered_frames >= 8U && (perf_scenario == L"pan" || perf_scenario == L"dense")) {
                     camera.center_x += 0.12;
@@ -1989,6 +2015,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     if (nearest_selection) {
                         world_selection.select(nearest_selection); player_ui.select(nearest_selection.id, nearest_selection.generation);
                         if (nearest_selection.kind == ui::SelectionKind::Road) { selected = nearest_selection.id; road_cache.set_selected(selected); }
+                        (void)game_session.record_action(game::TutorialAction::EntityInspected, utility_tick);
                     } else { player_ui.selected_entity.reset(); notification_feed.push("Nothing to inspect here", ui::NotificationSeverity::Info, utility_tick); }
                     page_upload_required = true;
                 } else if (world_click && player_ui.tool == ui::PlayerTool::Demolition) {
@@ -2007,16 +2034,17 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                                 if (built.success()) {
                                     (void)visual_finance.record_capital_expenditure(built.estimated_cost);
                                     notification_feed.push("Rail track built", ui::NotificationSeverity::Info, utility_tick);
+                                    (void)game_session.record_action(game::TutorialAction::RailTrackBuilt, utility_tick);
                                 } else notification_feed.push("Rail track invalid", ui::NotificationSeverity::Warning, utility_tick);
                                 rail_pending_start.reset();
                             }
                         } else if (player_ui.active_option == ui::UiControlId::RailStation) {
                             const auto id = rail_network.add_station(cursor.x, cursor.y, "Station " + std::to_string(rail_network.stations().size() + 1U), terrain_heightfield);
-                            if (id != 0U) (void)visual_finance.record_capital_expenditure(2400.0);
+                            if (id != 0U) { (void)visual_finance.record_capital_expenditure(2400.0); (void)game_session.record_action(game::TutorialAction::RailStationBuilt, utility_tick); }
                             else notification_feed.push("Station location invalid", ui::NotificationSeverity::Warning, utility_tick);
                         } else if (player_ui.active_option == ui::UiControlId::RailDepot) {
                             const auto id = rail_network.add_depot(cursor.x, cursor.y, terrain_heightfield);
-                            if (id != 0U) (void)visual_finance.record_capital_expenditure(3600.0);
+                            if (id != 0U) { (void)visual_finance.record_capital_expenditure(3600.0); (void)game_session.record_action(game::TutorialAction::RailDepotBuilt, utility_tick); }
                             else notification_feed.push("Depot location invalid", ui::NotificationSeverity::Warning, utility_tick);
                         } else if (player_ui.active_option == ui::UiControlId::RailService || player_ui.active_option == ui::UiControlId::RailServiceRapid) {
                             const auto nearest = [&]() -> rail::RailStationId {
@@ -2031,8 +2059,14 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                                 const auto rapid = player_ui.active_option == ui::UiControlId::RailServiceRapid;
                                 const auto service = rail_network.create_service(rapid ? "Metro Rapid" : "Metro Local",
                                     rapid ? rail::RailServiceType::Rapid : rail::RailServiceType::Local, rail_pending_stations, route);
-                                if (service != 0U && !rail_network.depots().empty()) { (void)rail_network.assign_depot(service, rail_network.depots().front().id); (void)rail_network.assign_trainsets(service, 2U); (void)rail_network.set_service_state(service, rail::RailOperatingState::Active); }
+                                bool service_ready = false;
+                                if (service != 0U && !rail_network.depots().empty()) {
+                                    service_ready = rail_network.assign_depot(service, rail_network.depots().front().id) &&
+                                        rail_network.assign_trainsets(service, 2U) && rail_network.set_service_state(service, rail::RailOperatingState::Active);
+                                }
                                 if (service != 0U) managed_rail_service = service;
+                                if (service_ready) (void)game_session.record_action(game::TutorialAction::RailServiceCreated, utility_tick);
+                                else notification_feed.push("Rail service needs a connected depot and valid route", ui::NotificationSeverity::Warning, utility_tick);
                                 rail_pending_stations.clear();
                             }
                         }
@@ -2313,6 +2347,14 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 }
                 const auto hud = ui::build_hud_snapshot(visual_finance, utility_world, player_ui,
                     notification_feed.warning_count() + advisor_notifications.active_warning_count());
+                player_ui.tutorial_active = game_session.tutorial().active;
+                const auto tutorial_now = std::chrono::steady_clock::now();
+                if (observed_tutorial_step != game_session.tutorial().current) {
+                    observed_tutorial_step = game_session.tutorial().current;
+                    tutorial_step_started_at = tutorial_now;
+                }
+                const auto tutorial_snapshot = ui::build_tutorial_snapshot(game_session.tutorial(),
+                    std::chrono::duration<double>(tutorial_now - tutorial_step_started_at).count());
                 const auto road_preview = road_tool.preview_request();
                 const double preview_cost = road_preview.points.size() >= 2U ?
                     std::hypot(road_preview.points.back().x - road_preview.points.front().x,
@@ -2513,6 +2555,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     shipping::ProductEdition::Full
 #endif
                 );
+                presentation.tutorial = tutorial_snapshot;
                 presentation.legend_title = data_definition.title_key; presentation.legend_value_count = data_legend.tick_count;
                 presentation.graph_values = management_graph;
                 for (std::size_t index = 0U; index < data_legend.tick_count; ++index) presentation.legend_values[index] = data_legend.ticks[index].value;

@@ -27,6 +27,7 @@ GameSession::GameSession(GameRules rules, StartConfiguration start)
     : rules_(std::move(rules)), start_(start), difficulty_config_(difficulty_config_for(rules_.difficulty)), rng_state_(rules_.seed) {
     calendar_.year = rules_.start_year;
     tutorial_.enabled = rules_.tutorial_enabled && (rules_.mode == GameMode::Standard || rules_.mode == GameMode::Demo);
+    tutorial_.active = tutorial_.enabled;
     demo_state_ = rules_.mode == GameMode::Demo ? DemoState::Active : DemoState::NotApplicable;
     milestones_ = {{MilestoneId::Settlement}, {MilestoneId::Town}, {MilestoneId::City}, {MilestoneId::RegionalCenter}, {MilestoneId::Metropolis}};
     objectives_ = {{ObjectiveType::ReachPopulation, 5'000.0}, {ObjectiveType::MaintainBudget, 0.0},
@@ -41,7 +42,7 @@ void GameSession::start_new_game() {
     objectives_.assign({{ObjectiveType::ReachPopulation, 5'000.0}, {ObjectiveType::MaintainBudget, 0.0},
         {ObjectiveType::ReachEmployment, 2'500.0}, {ObjectiveType::ProvideServiceCoverage, 0.70},
         {ObjectiveType::ReachTransitRidership, 500.0}, {ObjectiveType::ReduceCongestion, 0.70}});
-    tutorial_ = {}; tutorial_.enabled = rules_.tutorial_enabled && (rules_.mode == GameMode::Standard || rules_.mode == GameMode::Demo); tutorial_.started_tick = 0;
+    tutorial_ = {}; tutorial_.enabled = rules_.tutorial_enabled && (rules_.mode == GameMode::Standard || rules_.mode == GameMode::Demo); tutorial_.active = tutorial_.enabled; tutorial_.started_tick = 0;
     unlocked_ = {UnlockId::LocalStreet, UnlockId::Residential, UnlockId::Commercial, UnlockId::BasicElectricity, UnlockId::BasicWater, UnlockId::BasicSewage};
     if (rules_.mode == GameMode::Sandbox) {
         unlocked_.clear();
@@ -163,20 +164,90 @@ void GameSession::tick(std::uint64_t simulation_tick, const ProgressMetrics& met
 }
 
 void GameSession::complete_tutorial_step(std::size_t index, std::uint64_t tick) {
-    if (!tutorial_.enabled || tutorial_.completed || index >= tutorial_.completed_steps.size()) return;
+    if (!tutorial_.enabled || !tutorial_.active || tutorial_.completed || index >= tutorial_.completed_steps.size() ||
+        index != static_cast<std::size_t>(tutorial_.current)) return;
     tutorial_.completed_steps[index] = true;
-    while (static_cast<std::size_t>(tutorial_.current) < tutorial_.completed_steps.size() && tutorial_.completed_steps[static_cast<std::size_t>(tutorial_.current)]) {
-        tutorial_.current = static_cast<TutorialStepId>(static_cast<std::size_t>(tutorial_.current) + 1U);
+    tutorial_.current = static_cast<TutorialStepId>(index + 1U);
+    tutorial_.substep = 0U;
+    tutorial_.progress_flags = 0U;
+    tutorial_.rail_stations_built = 0U;
+    if (tutorial_.current == TutorialStepId::Complete) {
+        tutorial_.completed = true;
+        tutorial_.active = false;
+        tutorial_.completed_tick = tick;
     }
-    if (tutorial_.current == TutorialStepId::Complete) { tutorial_.completed = true; tutorial_.completed_tick = tick; }
 }
 
-void GameSession::record_action(TutorialAction action, std::uint64_t simulation_tick) {
-    const auto index = static_cast<std::size_t>(action);
-    if (index < tutorial_.completed_steps.size()) complete_tutorial_step(index, simulation_tick);
+bool GameSession::record_action(TutorialAction action, std::uint64_t simulation_tick, bool successful) {
+    if (!successful || !tutorial_.enabled || !tutorial_.active || tutorial_.completed || tutorial_.skipped) return false;
+    const auto before = tutorial_.current;
+    const auto before_substep = tutorial_.substep;
+    const auto before_flags = tutorial_.progress_flags;
+    const auto before_stations = tutorial_.rail_stations_built;
+    switch (tutorial_.current) {
+    case TutorialStepId::Camera:
+        if (action == TutorialAction::CameraPan) tutorial_.progress_flags |= 1U;
+        else if (action == TutorialAction::CameraZoom) tutorial_.progress_flags |= 2U;
+        else if (action == TutorialAction::CameraRotate) tutorial_.progress_flags |= 4U;
+        tutorial_.substep = (tutorial_.progress_flags & 1U) == 0U ? 0U : (tutorial_.progress_flags & 2U) == 0U ? 1U : 2U;
+        if ((tutorial_.progress_flags & 3U) == 3U) complete_tutorial_step(0U, simulation_tick);
+        break;
+    case TutorialStepId::Road:
+        if (action == TutorialAction::RoadBuilt) complete_tutorial_step(1U, simulation_tick);
+        break;
+    case TutorialStepId::Zoning:
+        if (action == TutorialAction::ZoneAppliedResidential) complete_tutorial_step(2U, simulation_tick);
+        break;
+    case TutorialStepId::Electricity:
+        if (action == TutorialAction::ElectricityBuilt) complete_tutorial_step(3U, simulation_tick);
+        break;
+    case TutorialStepId::Water:
+        if (action == TutorialAction::WaterBuilt) complete_tutorial_step(4U, simulation_tick);
+        break;
+    case TutorialStepId::Sewage:
+        if (action == TutorialAction::SewageBuilt) complete_tutorial_step(5U, simulation_tick);
+        break;
+    case TutorialStepId::Simulation:
+        if (action == TutorialAction::SimulationStarted || action == TutorialAction::SimulationSpeedChanged)
+            complete_tutorial_step(6U, simulation_tick);
+        break;
+    case TutorialStepId::Inspection:
+        if (action == TutorialAction::EntityInspected) complete_tutorial_step(7U, simulation_tick);
+        break;
+    case TutorialStepId::DataViews:
+        if (action == TutorialAction::DataViewOpened) complete_tutorial_step(8U, simulation_tick);
+        break;
+    case TutorialStepId::Finance:
+        if (action == TutorialAction::FinanceOpened) complete_tutorial_step(9U, simulation_tick);
+        break;
+    case TutorialStepId::Civic:
+        if (action == TutorialAction::CivicFacilityBuilt) complete_tutorial_step(10U, simulation_tick);
+        break;
+    case TutorialStepId::Rail:
+        if (action == TutorialAction::RailTrackBuilt) tutorial_.progress_flags |= 1U;
+        else if (action == TutorialAction::RailStationBuilt) tutorial_.rail_stations_built =
+            static_cast<std::uint8_t>(std::min<std::uint32_t>(2U, static_cast<std::uint32_t>(tutorial_.rail_stations_built) + 1U));
+        else if (action == TutorialAction::RailDepotBuilt) tutorial_.progress_flags |= 2U;
+        else if (action == TutorialAction::RailServiceCreated && (tutorial_.progress_flags & 3U) == 3U && tutorial_.rail_stations_built >= 2U)
+            tutorial_.progress_flags |= 4U;
+        tutorial_.substep = (tutorial_.progress_flags & 1U) == 0U ? 0U : tutorial_.rail_stations_built < 2U ? 1U :
+            (tutorial_.progress_flags & 2U) == 0U ? 2U : (tutorial_.progress_flags & 4U) == 0U ? 3U : 4U;
+        if ((tutorial_.progress_flags & 7U) == 7U && tutorial_.rail_stations_built >= 2U)
+            complete_tutorial_step(11U, simulation_tick);
+        break;
+    case TutorialStepId::Complete: break;
+    }
+    return tutorial_.current != before || tutorial_.substep != before_substep ||
+        tutorial_.progress_flags != before_flags || tutorial_.rail_stations_built != before_stations;
 }
 
-void GameSession::skip_tutorial() noexcept { tutorial_.skipped = true; tutorial_.completed = true; tutorial_.current = TutorialStepId::Complete; }
+void GameSession::skip_tutorial() noexcept {
+    tutorial_.skipped = true;
+    tutorial_.completed = true;
+    tutorial_.active = false;
+    tutorial_.current = TutorialStepId::Complete;
+    tutorial_.completed_tick = last_tick_;
+}
 
 EventModifier GameSession::effective_modifiers() const noexcept {
     EventModifier result{};
@@ -186,7 +257,7 @@ EventModifier GameSession::effective_modifiers() const noexcept {
 
 std::uint64_t GameSession::state_hash() const noexcept {
     std::uint64_t hash = 0xC0DE6A9EULL;
-    hash = mix(hash, static_cast<std::uint8_t>(rules_.mode)); hash = mix(hash, static_cast<std::uint8_t>(rules_.difficulty)); hash = mix(hash, calendar_.elapsed_ticks); hash = mix(hash, calendar_.year); hash = mix(hash, calendar_.month); hash = mix(hash, static_cast<std::uint8_t>(failure_state_)); hash = mix(hash, failure_ticks_); hash = mix(hash, event_sequence_); hash = mix(hash, static_cast<std::uint8_t>(tutorial_.current)); hash = mix(hash, static_cast<std::uint8_t>(demo_state_));
+    hash = mix(hash, static_cast<std::uint8_t>(rules_.mode)); hash = mix(hash, static_cast<std::uint8_t>(rules_.difficulty)); hash = mix(hash, calendar_.elapsed_ticks); hash = mix(hash, calendar_.year); hash = mix(hash, calendar_.month); hash = mix(hash, static_cast<std::uint8_t>(failure_state_)); hash = mix(hash, failure_ticks_); hash = mix(hash, event_sequence_); hash = mix(hash, static_cast<std::uint8_t>(demo_state_));
     for (const auto& milestone : milestones_) { hash = mix(hash, static_cast<std::uint8_t>(milestone.id)); hash = mix(hash, milestone.completed); hash = mix(hash, milestone.completion_tick); }
     for (const auto unlock : unlocked_) hash = mix(hash, static_cast<std::uint8_t>(unlock));
     for (const auto& event : active_events_) { hash = mix(hash, event.id); hash = mix(hash, static_cast<std::uint8_t>(event.type)); hash = mix(hash, event.end_tick); hash = mix(hash, bits(event.modifier.demand)); }
@@ -204,6 +275,9 @@ bool GameSession::valid_state(std::string* error) const {
     if (milestones_.size() != 5U || objectives_.size() != 6U || active_events_.size() > 8U || event_history_.size() > 256U) return fail("invalid session collection size");
     if (!finite(difficulty_config_.starting_cash) || difficulty_config_.starting_cash < 0.0 || difficulty_config_.construction_cost_multiplier <= 0.0 || difficulty_config_.maintenance_cost_multiplier <= 0.0 || difficulty_config_.event_severity < 0.0 || difficulty_config_.recovery_assistance < 0.0) return fail("invalid difficulty configuration");
     if (static_cast<std::uint8_t>(failure_state_) > static_cast<std::uint8_t>(FailureState::Failed) || static_cast<std::uint8_t>(tutorial_.current) > static_cast<std::uint8_t>(TutorialStepId::Complete) || static_cast<std::uint8_t>(demo_state_) > static_cast<std::uint8_t>(DemoState::Ended)) return fail("invalid failure, tutorial, or demo state");
+    if (tutorial_.substep > 4U || tutorial_.rail_stations_built > 2U ||
+        (tutorial_.completed && tutorial_.current != TutorialStepId::Complete) ||
+        (tutorial_.active && (!tutorial_.enabled || tutorial_.completed || tutorial_.skipped))) return fail("invalid tutorial progress");
     for (const auto& event : active_events_) if (event.end_tick < event.start_tick || !finite(event.modifier.demand) || !finite(event.modifier.export_capacity) || !finite(event.modifier.unemployment) || !finite(event.modifier.construction_cost) || !finite(event.modifier.maintenance_cost)) return fail("invalid event state");
     return true;
 }
