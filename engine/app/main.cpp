@@ -535,6 +535,33 @@ metroplex::transport::RoadNetworkSource make_render_fixture(std::uint64_t count,
 }
 }
 
+bool save_window_screenshot(HWND window, const std::filesystem::path& path) {
+    RECT client{};
+    if (window == nullptr || !GetClientRect(window, &client)) return false;
+    const int width = client.right - client.left;
+    const int height = client.bottom - client.top;
+    if (width <= 0 || height <= 0) return false;
+    HDC source = GetDC(window);
+    HDC memory = CreateCompatibleDC(source);
+    HBITMAP bitmap = CreateCompatibleBitmap(source, width, height);
+    if (source == nullptr || memory == nullptr || bitmap == nullptr) {
+        if (bitmap) DeleteObject(bitmap); if (memory) DeleteDC(memory); if (source) ReleaseDC(window, source); return false;
+    }
+    const auto old = SelectObject(memory, bitmap);
+    const bool copied = BitBlt(memory, 0, 0, width, height, source, 0, 0, SRCCOPY | CAPTUREBLT) != FALSE;
+    BITMAPINFO info{}; info.bmiHeader.biSize = sizeof(BITMAPINFOHEADER); info.bmiHeader.biWidth = width; info.bmiHeader.biHeight = -height;
+    info.bmiHeader.biPlanes = 1; info.bmiHeader.biBitCount = 32; info.bmiHeader.biCompression = BI_RGB;
+    std::vector<std::byte> pixels(static_cast<std::size_t>(width) * static_cast<std::size_t>(height) * 4U);
+    const bool read = copied && GetDIBits(memory, bitmap, 0U, static_cast<UINT>(height), pixels.data(), &info, DIB_RGB_COLORS) != 0;
+    SelectObject(memory, old); DeleteObject(bitmap); DeleteDC(memory); ReleaseDC(window, source);
+    if (!read) return false;
+    std::error_code error; std::filesystem::create_directories(path.parent_path(), error);
+    BITMAPFILEHEADER file{}; file.bfType = 0x4D42; file.bfOffBits = sizeof(BITMAPFILEHEADER) + sizeof(BITMAPINFOHEADER); file.bfSize = file.bfOffBits + static_cast<DWORD>(pixels.size());
+    std::ofstream output(path, std::ios::binary | std::ios::trunc); if (!output) return false;
+    output.write(reinterpret_cast<const char*>(&file), sizeof(file)); output.write(reinterpret_cast<const char*>(&info.bmiHeader), sizeof(info.bmiHeader)); output.write(reinterpret_cast<const char*>(pixels.data()), static_cast<std::streamsize>(pixels.size()));
+    return static_cast<bool>(output);
+}
+
 int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
     using namespace metroplex;
     const auto runtime_paths = shipping::RuntimePaths::from_process();
@@ -1581,6 +1608,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         };
         std::vector<RenderBenchmarkSegment> render_benchmark_segments;
         bool benchmark_failed = false;
+        double benchmark_world_authority_ready = -1.0;
+        double benchmark_first_valid_ground_frame = -1.0;
+        double benchmark_steady_ready = -1.0;
+        std::size_t benchmark_steady_frames = 0U;
+        double benchmark_game_start_seconds = 0.0;
         const auto benchmark_write_results = [&] {
             const std::filesystem::path json_path = std::filesystem::current_path() / "out" / "render_benchmark.json";
             const std::filesystem::path csv_path = std::filesystem::current_path() / "out" / "render_benchmark.csv";
@@ -1599,19 +1631,19 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             for (std::size_t index = 0U; index < render_benchmark_segments.size(); ++index) {
                 const auto& segment = render_benchmark_segments[index];
                 std::vector<double> frame_times;
-                std::vector<double> fps_values;
                 double cpu = 0.0, gpu = 0.0, simulation = 0.0;
                 std::size_t draws = 0U, triangles = 0U, visible = 0U, resident = 0U, pending = 0U;
                 std::size_t generated = 0U, rebuilt = 0U, uploaded = 0U, bytes = 0U, water = 0U, resources = 0U, lod = 0U;
                 for (const auto& sample : segment.samples) {
-                    frame_times.push_back(sample.frame_ms); fps_values.push_back(sample.fps); cpu += sample.cpu_ms; gpu += sample.gpu_ms; simulation += sample.simulation_ms;
+                    frame_times.push_back(sample.frame_ms); cpu += sample.cpu_ms; gpu += sample.gpu_ms; simulation += sample.simulation_ms;
                     draws += sample.draw_calls; triangles += sample.triangles; visible += sample.visible_terrain_pages; resident += sample.resident_terrain_pages; pending += sample.pending_terrain_pages;
                     generated += sample.generated; rebuilt += sample.rebuilt; uploaded += sample.uploaded; bytes += sample.upload_bytes; water += sample.visible_water_pages; resources += sample.resource_creations; lod += sample.lod_switches;
                 }
                 const auto count = std::max<std::size_t>(1U, segment.samples.size());
                 const auto avg = [count](std::size_t value) { return static_cast<double>(value) / static_cast<double>(count); };
                 const auto avg_double = [count](double value) { return value / static_cast<double>(count); };
-                const double fps = avg_double(std::accumulate(fps_values.begin(), fps_values.end(), 0.0));
+                const double elapsed_seconds = std::accumulate(frame_times.begin(), frame_times.end(), 0.0) / 1000.0;
+                const double fps = frame_times.empty() || elapsed_seconds <= 0.0 ? 0.0 : static_cast<double>(frame_times.size()) / elapsed_seconds;
                 const double p50 = percentile(frame_times, 0.50), p95 = percentile(frame_times, 0.95), p99 = percentile(frame_times, 0.99);
                 json << "    {\"zoom_band\":\"" << segment.band << "\",\"phase\":\"" << segment.phase << "\",\"start_seconds\":" << segment.start << ",\"end_seconds\":" << segment.end
                     << ",\"fps\":" << fps << ",\"frame_time_p50_ms\":" << p50 << ",\"frame_time_p95_ms\":" << p95 << ",\"frame_time_p99_ms\":" << p99 << ",\"frame_time_max_ms\":" << (frame_times.empty() ? 0.0 : *std::max_element(frame_times.begin(), frame_times.end()))
@@ -1622,13 +1654,21 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     ) << ',' << avg_double(cpu) << ',' << avg_double(gpu) << ',' << avg_double(simulation) << ',' << avg(draws) << ',' << avg(triangles) << ',' << avg(visible) << ',' << avg(resident) << ',' << avg(pending) << ',' << generated << ',' << rebuilt << ',' << uploaded << ',' << bytes << ',' << avg(water) << ',' << resources << ',' << lod << ",0,0,0,0\n";
             }
             json << "  ]\n}\n";
-            core::log_format(core::LogLevel::Info, "Render benchmark wrote {} and {}", json_path.string(), csv_path.string());
+            core::log_format(core::LogLevel::Info, "Render benchmark wrote {} and {} (New Game {:.3f}s, world ready {:.3f}s, first ground {:.3f}s, steady {:.3f}s)",
+                json_path.string(), csv_path.string(), benchmark_game_start_seconds, benchmark_world_authority_ready,
+                benchmark_first_valid_ground_frame, benchmark_steady_ready);
         };
         const auto benchmark_started_at = std::chrono::steady_clock::now();
+        if (render_benchmark) {
+            std::error_code trace_error;
+            std::filesystem::create_directories(std::filesystem::current_path() / "out", trace_error);
+            std::ofstream(std::filesystem::current_path() / "out" / "render_benchmark_trace.jsonl", std::ios::trunc).close();
+        }
         bool benchmark_game_started = false;
         bool benchmark_finished = false;
-        double benchmark_game_start_seconds = 0.0;
         std::size_t benchmark_last_lod_switches = 0U;
+        bool benchmark_overview_updated = false;
+        std::unordered_set<std::string> benchmark_screenshots;
         while (window.pump_messages()) {
             METROPLEX_ZONE_SCOPED("frame");
             const auto frame_time = std::chrono::steady_clock::now();
@@ -1640,11 +1680,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 METROPLEX_ZONE_SCOPED("simulation");
                 METROPLEX_ZONE_SCOPED("world update");
                 process_player_commands();
+                benchmark_overview_updated = false;
                 const double benchmark_elapsed = std::chrono::duration<double>(std::chrono::steady_clock::now() - benchmark_started_at).count();
                 if (render_benchmark && !benchmark_game_started && benchmark_elapsed >= 3.0) {
                     start_new_game();
                     benchmark_game_started = true;
                     benchmark_game_start_seconds = benchmark_elapsed;
+                    benchmark_world_authority_ready = benchmark_elapsed;
                     core::log(core::LogLevel::Info, "Render benchmark: automated New Game started");
                 }
                 double ray_origin[3]{}; double ray_direction[3]{};
@@ -2047,6 +2089,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             overview_center);
                         renderer.update_metro_overview(metro_overview);
                         metro_overview_hash = next_hash;
+                        benchmark_overview_updated = true;
                     }
                 }
                 if (!water_stream_pending.empty() && !hydrology_debug && graphics::metro_draw_detailed_terrain(zoom_band)) {
@@ -2393,7 +2436,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     }
                     for (const auto& event : game_session.active_events()) {
                         if (event.id > last_game_event_sequence) {
-                            notification_feed.push(std::string("Event: ") + std::string(game::GameSession::event_name(event.type)), ui::NotificationSeverity::Info, utility_tick);
+                            if (!render_benchmark) notification_feed.push(std::string("Event: ") + std::string(game::GameSession::event_name(event.type)), ui::NotificationSeverity::Info, utility_tick);
                             audio_system.emit(audio::make_audio_event(audio::AudioEventType::NotificationInfo, utility_tick));
                             last_game_event_sequence = event.id;
                         }
@@ -2453,7 +2496,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     advisor_inputs.fiscal_stress = visual_finance.fiscal_stress_index();
                     const auto advisor_snapshot = advisor_system.evaluate(utility_tick, advisor_inputs);
                     const auto alerts = ui::notification_signals(advisor_snapshot.messages);
-                    (void)advisor_notifications.evaluate(utility_tick, alerts);
+                    if (!render_benchmark) (void)advisor_notifications.evaluate(utility_tick, alerts);
                     std::vector<audio::AudioNotification> audio_notifications;
                     audio_notifications.reserve(alerts.size());
                     for (const auto& alert : alerts) audio_notifications.push_back({alert.key,
@@ -2470,7 +2513,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     audio_bridge.update_milestones(milestone_mask, utility_tick);
                     audio_bridge.update_rail_service_count(rail_network.services().size(), utility_tick);
                     const double minimum_utility_service = *std::min_element(advisor_inputs.utility_service.begin(), advisor_inputs.utility_service.end());
-                    (void)city_news.evaluate(utility_tick, {utility_world.total_population(), economy_totals.employment,
+                    if (!render_benchmark) (void)city_news.evaluate(utility_tick, {utility_world.total_population(), economy_totals.employment,
                         advisor_inputs.industrial_strength, advisor_inputs.commercial_strength, cached_max_road_vc,
                         rail_network.services().size(), static_cast<double>(rail_network.metrics().passenger_trips), minimum_utility_service,
                         visual_finance.fiscal_stress_index(), visual_development.metrics().average_development_pressure, vacancy,
@@ -2502,6 +2545,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 }
                 const auto tutorial_snapshot = ui::build_tutorial_snapshot(game_session.tutorial(),
                     std::chrono::duration<double>(tutorial_now - tutorial_step_started_at).count());
+                if (render_benchmark) player_ui.tutorial_active = false;
                 const auto road_preview = road_tool.preview_request();
                 const double preview_cost = road_preview.points.size() >= 2U ?
                     std::hypot(road_preview.points.back().x - road_preview.points.front().x,
@@ -2786,7 +2830,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         const double within = std::fmod(capture_time - 3.0, 8.0);
                         const auto band = graphics::metro_zoom_band(camera.world_height, static_cast<double>(window.width()) / static_cast<double>(window.height()));
                         const auto band_name = band == graphics::MetroZoomBand::Metropolitan ? std::string("METROPOLITAN") : std::string(graphics::metro_zoom_band_name(band));
-                        const std::string phase = within < 5.0 ? "moving" : "stopped";
+                        const std::string phase = segment_index != 0U && within < 0.5 ? "zoom_transition" : within < 5.0 ? "moving" : "stopped";
                         const auto key_matches = [&band_name, &phase](const RenderBenchmarkSegment& value) { return value.band == band_name && value.phase == phase; };
                         auto iterator = std::find_if(render_benchmark_segments.begin(), render_benchmark_segments.end(), key_matches);
                         if (iterator == render_benchmark_segments.end()) {
@@ -2803,13 +2847,31 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         std::size_t pending_pages = 0U;
                         { std::scoped_lock lock(terrain_generation_mutex); pending_pages = terrain_pages_in_flight.size(); }
                         const auto& residency_metrics = terrain_heightfield.residency_metrics();
-                        const auto& terrain_metrics = terrain_cache.metrics();
+                        if (benchmark_first_valid_ground_frame < 0.0 && invalid == 0U && residency_metrics.resident_pages != 0U && terrain_heightfield.sample_height(camera.center_x, camera.center_y)) benchmark_first_valid_ground_frame = benchmark_game_start_seconds + capture_time;
+                        if (invalid == 0U && pending_pages == 0U) ++benchmark_steady_frames; else benchmark_steady_frames = 0U;
+                        if (benchmark_steady_ready < 0.0 && benchmark_steady_frames >= 30U) benchmark_steady_ready = benchmark_game_start_seconds + capture_time;
                         const auto lod_switch = (benchmark_last_lod_switches != 0U && benchmark_last_lod_switches != zoom_tile_size + zoom_visual_step) ? 1U : 0U;
                         benchmark_last_lod_switches = zoom_tile_size + zoom_visual_step;
                         iterator->samples.push_back({frame_delta * 1000.0, frame_delta > 0.0 ? 1.0 / frame_delta : 0.0, frame_metrics.cpu_submission_ms, frame_metrics.gpu_frame_ms, last_simulation_ms,
                             frame_metrics.draw_calls, frame_metrics.triangles, frame_metrics.visible_terrain_pages, residency_metrics.resident_pages, pending_pages,
-                            residency_metrics.pages_created, terrain_metrics.pages_updated, terrain_metrics.pages_updated, terrain_metrics.gpu_upload_bytes,
+                            residency_metrics.pages_created, frame_metrics.terrain_upload_pages, frame_metrics.terrain_upload_pages, frame_metrics.terrain_upload_bytes,
                             frame_metrics.visible_water_pages, frame_metrics.resource_creations, lod_switch, invalid != 0U});
+                        if (frame_delta > 0.01667) {
+                            const auto trace_path = std::filesystem::current_path() / "out" / "render_benchmark_trace.jsonl";
+                            std::ofstream trace(trace_path, std::ios::app);
+                            trace << "{\"elapsed_seconds\":" << capture_time << ",\"zoom_band\":\"" << band_name << "\",\"phase\":\"" << phase
+                                << "\",\"frame_ms\":" << frame_delta * 1000.0 << ",\"generated_pages\":" << residency_metrics.pages_created
+                                << ",\"terrain_upload_pages\":" << frame_metrics.terrain_upload_pages << ",\"terrain_upload_bytes\":" << frame_metrics.terrain_upload_bytes
+                                << ",\"overview_updated\":" << (benchmark_overview_updated ? "true" : "false")
+                                << ",\"wait_idle_calls\":" << frame_metrics.wait_idle_calls << ",\"resource_creations\":" << frame_metrics.resource_creations << "}\n";
+                        }
+                        if (phase == "stopped" && within >= 7.95) {
+                            const auto screenshot_key = band_name + "_stopped";
+                            if (benchmark_screenshots.insert(screenshot_key).second) {
+                                const auto screenshot_path = std::filesystem::current_path() / "out" / ("render_benchmark_" + screenshot_key + ".bmp");
+                                if (!save_window_screenshot(window.native_handle(), screenshot_path)) benchmark_failed = true;
+                            }
+                        }
                     }
                     if (benchmark_finished) {
                         benchmark_write_results();

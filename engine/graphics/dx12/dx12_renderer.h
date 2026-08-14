@@ -81,6 +81,10 @@ public:
     }
     void begin_resource_uploads() noexcept {
         frame_metrics_.last_upload_bytes = 0U;
+        frame_metrics_.terrain_upload_pages = 0U;
+        frame_metrics_.terrain_upload_bytes = 0U;
+        frame_metrics_.resource_creations = 0U;
+        frame_metrics_.wait_idle_calls = 0U;
         frame_metrics_.rebuild_count = 0U;
     }
     void resize(std::uint32_t width, std::uint32_t height);
@@ -112,6 +116,9 @@ public:
         std::size_t allocated_buffer_bytes = 0;
         std::size_t used_buffer_bytes = 0;
         std::size_t last_upload_bytes = 0;
+        std::size_t terrain_upload_pages = 0;
+        std::size_t terrain_upload_bytes = 0;
+        std::size_t wait_idle_calls = 0;
         std::size_t ui_draw_calls = 0;
         std::size_t ui_vertices = 0;
         std::size_t resource_creations = 0;
@@ -272,7 +279,6 @@ private:
     float terrain_water_level_ = 0.0F;
     terrain::TerrainMaterialDebugMode terrain_debug_mode_ = terrain::TerrainMaterialDebugMode::None;
     FrameMetrics frame_metrics_{};
-    std::size_t resource_creations_ = 0;
     std::vector<PendingDefaultCopy> pending_default_copies_;
     std::vector<std::unique_ptr<Dx12Buffer>> pending_default_staging_;
     std::array<std::vector<std::unique_ptr<Dx12Buffer>>, frame_count> in_flight_default_staging_{};

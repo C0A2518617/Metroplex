@@ -311,7 +311,7 @@ void Dx12Renderer::create_depth_buffer() {
 }
 
 std::unique_ptr<rhi::Buffer> Dx12Renderer::create_buffer(const rhi::BufferDesc& description, std::span<const std::byte> initial_data) {
-    ++resource_creations_;
+    ++frame_metrics_.resource_creations;
     return std::make_unique<Dx12Buffer>(device_.Get(), description, initial_data);
 }
 
@@ -738,6 +738,8 @@ void Dx12Renderer::update_terrain_pages(std::span<const TerrainRenderPage* const
             gpu.used_bytes = vertex_bytes.size_bytes() + index_bytes.size_bytes() + visual_bytes.size_bytes();
             gpu.source_version = page->source_version;
             frame_metrics_.last_upload_bytes += gpu.used_bytes;
+            frame_metrics_.terrain_upload_bytes += gpu.used_bytes;
+            ++frame_metrics_.terrain_upload_pages;
             ++frame_metrics_.rebuild_count;
         }
         gpu.bounds = page->bounds;
@@ -1262,7 +1264,6 @@ void Dx12Renderer::render_frame() {
     }
     command_list_->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
     frame_metrics_.draw_calls = 0U;
-    frame_metrics_.resource_creations = resource_creations_;
     frame_metrics_.triangles = 0U;
     frame_metrics_.instances = 0U;
     frame_metrics_.visible_pages = 0U;
@@ -1513,6 +1514,7 @@ void Dx12Renderer::resize(std::uint32_t width, std::uint32_t height) {
 
 void Dx12Renderer::wait_idle() {
     if (!command_queue_ || !fence_) return;
+    ++frame_metrics_.wait_idle_calls;
     const auto value = next_fence_value_++;
     throw_if_failed(command_queue_->Signal(fence_.Get(), value), "Signal idle fence");
     throw_if_failed(fence_->SetEventOnCompletion(value, fence_event_), "SetEventOnCompletion idle fence");
