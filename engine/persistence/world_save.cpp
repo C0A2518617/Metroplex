@@ -749,14 +749,14 @@ bool read_municipal_finance(Reader& r, finance::MunicipalFinancePersistentState&
     return r.u64(s.fiscal_period) && r.u64(s.fiscal_year) && r.u64(s.last_update_tick) && r.boolean(s.has_update_tick) && r.f64(s.utility_operating_cost);
 }
 
-void write_terrain_config(Writer& w, const terrain::TerrainConfig& c) { w.u32(c.resolution); w.f64(c.sample_spacing); w.u8(static_cast<std::uint8_t>(c.fixture)); w.u64(c.seed); w.f64(c.amplitude); w.f64(c.frequency); w.f64(c.water_level); }
-bool read_terrain_config(Reader& r, terrain::TerrainConfig& c) { std::uint8_t fixture{}; if (!r.u32(c.resolution) || !r.f64(c.sample_spacing) || !r.u8(fixture) || fixture > static_cast<std::uint8_t>(terrain::TerrainFixture::RiverValley) || !r.u64(c.seed) || !r.f64(c.amplitude) || !r.f64(c.frequency) || !r.f64(c.water_level)) return false; c.fixture = static_cast<terrain::TerrainFixture>(fixture); return true; }
+void write_terrain_config(Writer& w, const terrain::TerrainConfig& c) { w.u32(c.resolution); w.f64(c.sample_spacing); w.u8(static_cast<std::uint8_t>(c.fixture)); w.u64(c.seed); w.f64(c.amplitude); w.f64(c.frequency); w.f64(c.water_level); w.u32(c.generator_version); }
+bool read_terrain_config(Reader& r, terrain::TerrainConfig& c, std::uint32_t section_version) { std::uint8_t fixture{}; if (!r.u32(c.resolution) || !r.f64(c.sample_spacing) || !r.u8(fixture) || fixture > static_cast<std::uint8_t>(terrain::TerrainFixture::RiverValley) || !r.u64(c.seed) || !r.f64(c.amplitude) || !r.f64(c.frequency) || !r.f64(c.water_level)) return false; c.fixture = static_cast<terrain::TerrainFixture>(fixture); if (section_version >= 2U) { if (!r.u32(c.generator_version)) return false; } else c.generator_version = terrain::terrain_generator_legacy_version; return c.generator_version >= terrain::terrain_generator_legacy_version && c.generator_version <= terrain::terrain_generator_current_version; }
 void write_terrain(Writer& w, const terrain::TerrainPersistentState& s) {
     write_terrain_config(w, s.config); write_count(w, s.edited_pages);
     for (const auto& p : s.edited_pages) { w.i32(p.coord.x); w.i32(p.coord.z); w.u32(p.resolution); w.f64(p.sample_spacing); w.u64(p.version); w.boolean(p.dirty); w.boolean(p.edited); w.u64(static_cast<std::uint64_t>(p.heights.size())); for (const auto v : p.heights) w.f32(v); }
 }
-bool read_terrain(Reader& r, terrain::TerrainPersistentState& s) {
-    if (!read_terrain_config(r, s.config)) return false;
+bool read_terrain(Reader& r, terrain::TerrainPersistentState& s, std::uint32_t section_version) {
+    if (!read_terrain_config(r, s.config, section_version)) return false;
     return read_vector(r, s.edited_pages, 100'000ULL, [&r](Reader&, terrain::TerrainPage& p) { std::uint64_t count{}; if (!r.i32(p.coord.x) || !r.i32(p.coord.z) || !r.u32(p.resolution) || !r.f64(p.sample_spacing) || !r.u64(p.version) || !r.boolean(p.dirty) || !r.boolean(p.edited) || !read_count(r, count, 20'000'000ULL)) return false; p.heights.resize(static_cast<std::size_t>(count)); for (auto& v : p.heights) if (!r.f32(v)) return false; return p.validate(); });
 }
 
@@ -969,6 +969,10 @@ bool read_rail(Reader& r, rail::RailPersistentState& s) {
 
 using SectionBytes = std::pair<SaveSectionId, std::vector<std::uint8_t>>;
 
+std::uint32_t section_version(SaveSectionId id) noexcept {
+    return id == SaveSectionId::Terrain ? 2U : 1U;
+}
+
 std::vector<SectionBytes> build_sections(const WorldSaveState& state) {
     std::vector<SectionBytes> sections;
     const auto add = [&sections](SaveSectionId id, auto&& function) {
@@ -1004,7 +1008,8 @@ bool decode_sections(const std::vector<std::uint8_t>& bytes, WorldSaveState& sta
     std::uint64_t magic{}, file_size{}, whole_checksum{}; std::uint32_t version{}, endian{}, header_size{}, section_count{};
     if (!header_reader.u64(magic) || !header_reader.u32(version) || !header_reader.u32(endian) || !header_reader.u32(header_size) || !header_reader.u32(section_count) || !header_reader.u64(file_size) || !header_reader.u64(whole_checksum)) { error(error_out, SaveErrorCode::Truncated, "save header is truncated"); return false; }
     if (magic != SaveMagic) { error(error_out, SaveErrorCode::BadMagic, "save magic mismatch"); return false; }
-    if (version != SaveFormatVersion) { error(error_out, SaveErrorCode::UnsupportedVersion, "unsupported save format version"); return false; }
+    if (version < MinimumCompatibleSaveFormatVersion || version > SaveFormatVersion) { error(error_out, SaveErrorCode::UnsupportedVersion, "unsupported save format version"); return false; }
+    if (report != nullptr) report->format_version = version;
     if (endian != SaveEndianMarker || header_size != 40U || section_count == 0U || section_count > 64U || file_size != bytes.size()) { error(error_out, SaveErrorCode::InvalidHeader, "invalid save header"); return false; }
     if (bytes.size() < 40U + static_cast<std::size_t>(section_count) * 32U) { error(error_out, SaveErrorCode::Truncated, "save directory is truncated"); return false; }
     auto checksum_bytes = bytes; for (std::size_t i = 32; i < 40; ++i) checksum_bytes[i] = 0;
@@ -1027,7 +1032,7 @@ bool decode_sections(const std::vector<std::uint8_t>& bytes, WorldSaveState& sta
         switch (entry.id) {
         case SaveSectionId::World: world_seen = true; ok = read_world(reader, state); break;
         case SaveSectionId::Economy: economy_seen = true; ok = read_economy(reader, state.economy); break;
-        case SaveSectionId::Terrain: terrain_seen = true; ok = read_terrain(reader, state.terrain); break;
+        case SaveSectionId::Terrain: terrain_seen = true; ok = read_terrain(reader, state.terrain, entry.version); break;
         case SaveSectionId::Roads: roads_seen = true; ok = read_roads(reader, state.roads); break;
         case SaveSectionId::Zoning: zoning_seen = true; ok = read_zoning(reader, state.zoning); break;
         case SaveSectionId::HousingLandUse: land_use_seen = true; ok = read_housing(reader, state.housing) && read_land_use(reader, state.land_use); break;
@@ -1398,17 +1403,17 @@ bool save_world(const std::filesystem::path& path, const WorldSaveState& state, 
     const auto file_size = header_size + payload_size;
     Writer file_writer; write_header(file_writer, static_cast<std::uint32_t>(sections.size()), file_size, 0);
     std::uint64_t offset = header_size;
-    for (const auto& section : sections) { file_writer.u32(static_cast<std::uint32_t>(section.first)); file_writer.u32(1U); file_writer.u64(offset); file_writer.u64(section.second.size()); file_writer.u64(hash_bytes(section.second)); offset += section.second.size(); }
+    for (const auto& section : sections) { file_writer.u32(static_cast<std::uint32_t>(section.first)); file_writer.u32(section_version(section.first)); file_writer.u64(offset); file_writer.u64(section.second.size()); file_writer.u64(hash_bytes(section.second)); offset += section.second.size(); }
     for (const auto& section : sections) file_writer.bytes_raw(section.second);
     auto checksum_bytes = file_writer.bytes; const auto checksum = hash_bytes(checksum_bytes); file_writer.bytes.clear(); write_header(file_writer, static_cast<std::uint32_t>(sections.size()), file_size, checksum);
     offset = header_size;
-    for (const auto& section : sections) { file_writer.u32(static_cast<std::uint32_t>(section.first)); file_writer.u32(1U); file_writer.u64(offset); file_writer.u64(section.second.size()); file_writer.u64(hash_bytes(section.second)); offset += section.second.size(); }
+    for (const auto& section : sections) { file_writer.u32(static_cast<std::uint32_t>(section.first)); file_writer.u32(section_version(section.first)); file_writer.u64(offset); file_writer.u64(section.second.size()); file_writer.u64(hash_bytes(section.second)); offset += section.second.size(); }
     for (const auto& section : sections) file_writer.bytes_raw(section.second);
     const auto temporary = path.string() + ".tmp";
     const auto write_start = std::chrono::steady_clock::now();
     { std::ofstream output(temporary, std::ios::binary | std::ios::trunc); if (!output) { error(error_out, SaveErrorCode::Io, "cannot open temporary save file"); return false; } output.write(reinterpret_cast<const char*>(file_writer.bytes.data()), static_cast<std::streamsize>(file_writer.bytes.size())); output.flush(); if (!output) { error(error_out, SaveErrorCode::Io, "cannot write save file"); return false; } }
     std::error_code filesystem_error; std::filesystem::remove(path, filesystem_error); filesystem_error.clear(); std::filesystem::rename(temporary, path, filesystem_error); if (filesystem_error) { std::filesystem::remove(temporary); error(error_out, SaveErrorCode::Io, "cannot replace save file"); return false; }
-    if (report != nullptr) { report->file_size = file_writer.bytes.size(); report->serialization_ms = std::chrono::duration<double, std::milli>(serialization_end - total_start).count(); report->disk_write_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - write_start).count(); report->checksum = checksum; report->sections.clear(); for (const auto& section : sections) report->sections.push_back({section.first, 1, section.second.size()}); report->authoritative_hash_before = authoritative_state_hash(state); }
+    if (report != nullptr) { report->file_size = file_writer.bytes.size(); report->serialization_ms = std::chrono::duration<double, std::milli>(serialization_end - total_start).count(); report->disk_write_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - write_start).count(); report->checksum = checksum; report->sections.clear(); for (const auto& section : sections) report->sections.push_back({section.first, section_version(section.first), section.second.size()}); report->authoritative_hash_before = authoritative_state_hash(state); }
     return true;
 }
 

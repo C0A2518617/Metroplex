@@ -81,6 +81,9 @@ struct WaterShorelineSample {
     std::uint64_t stream_accumulation,
     std::int64_t global_x) noexcept;
 
+[[nodiscard]] std::uint64_t water_accumulation_threshold(
+    TerrainFixture fixture, const HydrologyConfig& config, bool overview = false) noexcept;
+
 class WaterGeographySnapshot {
 public:
     [[nodiscard]] bool validate() const noexcept;

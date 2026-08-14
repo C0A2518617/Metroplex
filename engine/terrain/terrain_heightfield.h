@@ -22,6 +22,9 @@ struct TerrainPageCoordHash {
 enum class TerrainFixture : std::uint8_t { Flat, Rolling, Ridge, Coastal, RiverValley };
 enum class TerrainSampleStatus : std::uint8_t { Resident, NotResident, InvalidCoordinate };
 
+inline constexpr std::uint32_t terrain_generator_legacy_version = 1U;
+inline constexpr std::uint32_t terrain_generator_current_version = 2U;
+
 [[nodiscard]] inline bool terrain_has_standing_water(TerrainFixture fixture) noexcept {
     return fixture == TerrainFixture::Coastal || fixture == TerrainFixture::RiverValley;
 }
@@ -34,6 +37,7 @@ struct TerrainConfig {
     double amplitude = 4.0;
     double frequency = 0.08;
     double water_level = 0.0;
+    std::uint32_t generator_version = terrain_generator_current_version;
 };
 
 struct TerrainPage {
@@ -87,6 +91,11 @@ public:
     bool release(TerrainPageCoord coord);
     const TerrainResidencyMetrics& update_residency(double world_x, double world_z, std::uint32_t radius_pages,
         std::uint32_t keep_radius_pages = 0U, std::uint32_t max_pages_created = 0U);
+    [[nodiscard]] TerrainPage generate_page_copy(TerrainPageCoord coord) const;
+    [[nodiscard]] std::vector<TerrainPageCoord> missing_residency_pages(double world_x, double world_z,
+        std::uint32_t radius_pages, std::size_t max_results = 0U) const;
+    const TerrainResidencyMetrics& apply_streaming_pages(double world_x, double world_z,
+        std::uint32_t keep_radius_pages, std::span<TerrainPage> completed_pages);
 
     [[nodiscard]] TerrainHeightSample sample_height(double world_x, double world_z) const noexcept;
     [[nodiscard]] float sample_generated_height(double world_x, double world_z) const noexcept;

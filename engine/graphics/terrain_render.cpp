@@ -48,16 +48,17 @@ terrain::WaterClassification query_authoritative_water(const terrain::TerrainHei
     }
     float height = sample_world_height(heightfield, global_x, global_z);
     std::uint64_t accumulation = 0;
-    auto stream = terrain::HydrologyConfig{}.stream_accumulation;
+    auto hydrology_config = terrain::HydrologyConfig{};
     if (hydrology != nullptr) {
-        stream = hydrology->config().stream_accumulation;
+        hydrology_config = hydrology->config();
         if (const auto* cell = hydrology->find(global_x, global_z); cell != nullptr && cell->valid) {
             accumulation = cell->accumulation;
             height = cell->height;
         }
     }
     return terrain::classify_water_sample(heightfield.config().fixture, heightfield.config().water_level,
-        height, accumulation, stream, global_x);
+        height, accumulation, terrain::water_accumulation_threshold(
+            heightfield.config().fixture, hydrology_config), global_x);
 }
 
 std::uint8_t encode_terrain_sample(const terrain::TerrainHeightfield& heightfield, const terrain::TerrainPage& source,
@@ -75,7 +76,7 @@ std::uint8_t encode_terrain_sample(const terrain::TerrainHeightfield& heightfiel
     const auto w = sample_world_height(heightfield, gx - 1, gz);
     const auto e = sample_world_height(heightfield, gx + 1, gz);
     const float curvature = std::clamp((height - (n + s + w + e) * 0.25F) / 1.5F + 0.5F, 0.0F, 1.0F);
-    constexpr int search_radius = 8;
+    constexpr int search_radius = 4;
     int water_distance = search_radius + 1;
     terrain::WaterBodyType water_type = terrain::WaterBodyType::Lake;
     for (int radius = 0; radius <= search_radius; ++radius) {
@@ -358,8 +359,8 @@ RoadRenderMesh make_water_page_mesh(const terrain::TerrainHeightfield& heightfie
     const auto max_x = min_x + stride;
     const auto max_z = min_z + stride;
     const auto& config = heightfield.config();
-    const auto stream = hydrology.cells().empty() ? terrain::HydrologyConfig{}.stream_accumulation :
-        hydrology.config().stream_accumulation;
+    const auto hydrology_config = hydrology.cells().empty() ? terrain::HydrologyConfig{} : hydrology.config();
+    const auto stream = terrain::water_accumulation_threshold(config.fixture, hydrology_config);
     struct WaterSample {
         std::int64_t x = 0;
         std::int64_t z = 0;
@@ -400,7 +401,7 @@ RoadRenderMesh make_water_page_mesh(const terrain::TerrainHeightfield& heightfie
         // At a shoreline, land the transparent surface on the terrain.  A
         // raised open edge reads as a thick tile and exposes a visible gap
         // underneath at oblique camera angles.
-        if (touches_dry_cell) return sample_world_height(heightfield, x, z) + 0.01F;
+        if (touches_dry_cell) return sample_world_height(heightfield, x, z) + 0.15F;
         return result;
     };
     std::vector<WaterSample> samples;

@@ -314,6 +314,22 @@ void terrain_tests() {
     CHECK(streamed.residency_metrics().pages_created == 2U);
     CHECK(streamed.resident_pages().size() == 4U);
 
+    TerrainHeightfield asynchronously_streamed(config);
+    const auto missing = asynchronously_streamed.missing_residency_pages(0.0, 0.0, 1U);
+    CHECK(missing.size() == 9U);
+    CHECK((missing.front() == TerrainPageCoord{0, 0}));
+    std::vector<TerrainPage> completed;
+    for (std::size_t index = 0; index < 3U; ++index) {
+        completed.push_back(asynchronously_streamed.generate_page_copy(missing[index]));
+    }
+    const auto applied = asynchronously_streamed.apply_streaming_pages(0.0, 0.0, 2U, completed);
+    CHECK(applied.pages_created == 3U);
+    CHECK(asynchronously_streamed.resident_pages().size() == 3U);
+    std::vector<TerrainPage> no_completed;
+    const auto evicted = asynchronously_streamed.apply_streaming_pages(1000.0, 1000.0, 0U, no_completed);
+    CHECK(evicted.pages_destroyed == 3U);
+    CHECK(asynchronously_streamed.resident_pages().empty());
+
     CHECK(graphics::terrain_zoom_tile_size(20.0) == 1U);
     CHECK(graphics::terrain_zoom_tile_size(60.0) == 2U);
     CHECK(graphics::terrain_zoom_tile_size(120.0) == 4U);
@@ -595,7 +611,7 @@ void terrain_material_tests() {
     coastal_visual_config.resolution = 5U;
     coastal_visual_config.sample_spacing = 1.0;
     coastal_visual_config.fixture = TerrainFixture::Coastal;
-    coastal_visual_config.water_level = 0.0;
+    coastal_visual_config.water_level = 1000.0;
     TerrainHeightfield coastal_visual_field(coastal_visual_config);
     coastal_visual_field.ensure_resident({-1, 0});
     coastal_visual_field.ensure_resident({0, 0});
@@ -637,6 +653,34 @@ void terrain_material_tests() {
         CHECK(std::isfinite(first_sample) && first_sample ==
             terrain::procedural_height(deterministic, 123.5, -987.25));
     }
+    const auto rolling_origin = terrain::procedural_height(rolling_water, 0.0, 0.0);
+    const auto rolling_x = terrain::procedural_height(rolling_water, 18000.0, 0.0);
+    const auto rolling_z = terrain::procedural_height(rolling_water, 0.0, 18000.0);
+    const auto rolling_far = terrain::procedural_height(rolling_water, 18000.0, 18000.0);
+    const auto rolling_min = std::min({rolling_origin, rolling_x, rolling_z, rolling_far});
+    const auto rolling_max = std::max({rolling_origin, rolling_x, rolling_z, rolling_far});
+    CHECK(rolling_max - rolling_min > 1.0F);
+
+    TerrainConfig legacy_rolling = rolling_water;
+    legacy_rolling.generator_version = terrain_generator_legacy_version;
+    CHECK(terrain::procedural_height(legacy_rolling, 123.5, -987.25) !=
+        terrain::procedural_height(rolling_water, 123.5, -987.25));
+    std::size_t buildable_samples = 0U;
+    std::size_t sampled_slopes = 0U;
+    for (int z = -10; z <= 10; ++z) {
+        for (int x = -10; x <= 10; ++x) {
+            const double world_x = static_cast<double>(x) * 16.0;
+            const double world_z = static_cast<double>(z) * 16.0;
+            const auto center = terrain::procedural_height(rolling_water, world_x, world_z);
+            const auto east = terrain::procedural_height(rolling_water, world_x + 16.0, world_z);
+            const auto south = terrain::procedural_height(rolling_water, world_x, world_z + 16.0);
+            const auto grade = std::hypot(static_cast<double>(east - center),
+                static_cast<double>(south - center)) / 16.0;
+            ++sampled_slopes;
+            if (grade <= 0.12) ++buildable_samples;
+        }
+    }
+    CHECK(buildable_samples * 10U >= sampled_slopes * 9U);
 }
 
 void terrain_edit_tests() {
@@ -2446,6 +2490,15 @@ void production_ui_long_run_tests() {
 void hydrology_and_water_tests() {
     using namespace metroplex;
     using namespace terrain;
+    const HydrologyConfig default_hydrology{};
+    CHECK(water_accumulation_threshold(TerrainFixture::Rolling, default_hydrology) ==
+        default_hydrology.major_river_accumulation * 4U);
+    CHECK(water_accumulation_threshold(TerrainFixture::Rolling, default_hydrology, true) ==
+        default_hydrology.major_river_accumulation * 8U);
+    CHECK(water_accumulation_threshold(TerrainFixture::RiverValley, default_hydrology) ==
+        default_hydrology.river_accumulation);
+    CHECK(water_accumulation_threshold(TerrainFixture::Flat, default_hydrology) ==
+        std::numeric_limits<std::uint64_t>::max());
     {
         TerrainConfig startup{};
         startup.resolution = 33U;
@@ -3869,7 +3922,9 @@ void persistence_tests() {
         migration_inputs[index].local_economic_condition = 0.55;
     }
     migration.set_residential_inputs(migration_inputs);
-    terrain::TerrainHeightfield terrain;
+    terrain::TerrainConfig legacy_terrain_config{};
+    legacy_terrain_config.generator_version = terrain::terrain_generator_legacy_version;
+    terrain::TerrainHeightfield terrain(legacy_terrain_config);
     transport::RoadNetworkSource roads = transport::RoadNetworkSource::make_irregular_fixture();
     persistence::WorldSaveState state{};
     state.simulation_tick = 7;
@@ -3904,9 +3959,18 @@ void persistence_tests() {
     state.land_use = land_use.capture_persistent_state();
     state.housing = housing.capture_persistent_state();
     persistence::SaveError error{};
-    CHECK(persistence::save_world(path, state, nullptr, &error));
+    persistence::SaveReport save_report{};
+    CHECK(persistence::save_world(path, state, &save_report, &error));
+    CHECK(save_report.format_version == persistence::SaveFormatVersion);
+    const auto terrain_section = std::find_if(save_report.sections.begin(), save_report.sections.end(), [](const auto& section) {
+        return section.id == persistence::SaveSectionId::Terrain;
+    });
+    CHECK(terrain_section != save_report.sections.end() && terrain_section->version == 2U);
     persistence::WorldSaveState loaded{};
-    CHECK(persistence::load_world(path, loaded, nullptr, &error));
+    persistence::SaveReport load_report{};
+    CHECK(persistence::load_world(path, loaded, &load_report, &error));
+    CHECK(load_report.format_version == persistence::SaveFormatVersion);
+    CHECK(loaded.terrain.config.generator_version == terrain::terrain_generator_legacy_version);
     CHECK(persistence::authoritative_state_hash(state) == persistence::authoritative_state_hash(loaded));
     auto malformed_civic = state.civic;
     malformed_civic.facilities.push_back(malformed_civic.facilities.front());
@@ -4046,14 +4110,14 @@ void metro_view_tests() {
     CHECK(!metro_draw_detailed_terrain(MetroZoomBand::City));
     CHECK(metro_draw_local_roads(MetroZoomBand::District) && !metro_draw_local_roads(MetroZoomBand::Metropolitan));
     CHECK(metro_draw_overview(MetroZoomBand::District) && metro_draw_detailed_terrain(MetroZoomBand::District));
-    const RoadRenderBounds page_a{0.0, 0.0, 16.0, 16.0};
-    const RoadRenderBounds page_b{-16.0, 0.0, 0.0, 16.0};
-    const RoadRenderBounds hole = metro_overview_clip_hole(std::array{page_a, page_b}, 8.0);
-    CHECK(metro_bounds_valid(hole));
-    CHECK(hole.minimum_x <= -24.0 && hole.maximum_x >= 24.0);
-    CHECK(hole.minimum_y <= -8.0 && hole.maximum_y >= 24.0);
-    const std::vector<RoadRenderBounds> no_pages;
-    CHECK(!metro_bounds_valid(metro_overview_clip_hole(no_pages, 8.0)));
+    CHECK(metro_overview_depth_separation_m > 0.5F);
+    CHECK(metro_overview_extent(MetroZoomBand::Close) == 8192.0);
+    CHECK(metro_overview_extent(MetroZoomBand::Block) > metro_overview_extent(MetroZoomBand::Close));
+    CHECK(metro_overview_extent(MetroZoomBand::Metropolitan) == metro_overview_extent_m);
+    const auto close_overview_center = metro_overview_center(2500.0, -2600.0, MetroZoomBand::Close);
+    CHECK(close_overview_center.x == 2048.0 && close_overview_center.y == -2048.0);
+    const auto moved_overview_center = metro_overview_center(5000.0, -2600.0, MetroZoomBand::Close);
+    CHECK(moved_overview_center.x != close_overview_center.x);
 
     double height = 16.0;
     std::uint32_t ticks = 0;
@@ -4112,15 +4176,22 @@ void metro_view_tests() {
         float curve = 0.0F;
         terrain::unpack_terrain_visual(overview.terrain_visual[index], wet, body, prox, curve);
         if (wet) {
-            CHECK(std::abs(vertex.position[1] - static_cast<float>(rolling.water_level)) < 0.05F);
+            const auto terrain_height = terrain::overview_height(rolling, vertex.position[0], vertex.position[2]);
+            const auto expected = terrain_height + 0.30F - metro_overview_depth_separation_m;
+            CHECK(std::abs(vertex.position[1] - expected) < 0.05F);
             continue;
         }
         if (checked_dry_height) continue;
-        const auto expected = terrain::overview_height(rolling, vertex.position[0], vertex.position[2]);
+        const auto expected = terrain::overview_height(rolling, vertex.position[0], vertex.position[2]) -
+            metro_overview_depth_separation_m;
         CHECK(std::abs(vertex.position[1] - expected) < 0.02F);
         checked_dry_height = true;
     }
     CHECK(checked_dry_height);
+    const auto close_overview = build_metro_overview(field, nullptr, nullptr, MetroZoomBand::Close);
+    CHECK(close_overview.extent == metro_overview_extent(MetroZoomBand::Close));
+    CHECK(close_overview.overlay.indices.empty());
+    CHECK(close_overview.content_hash != overview.content_hash);
 
     terrain::TerrainConfig coastal = rolling;
     coastal.fixture = terrain::TerrainFixture::Coastal;

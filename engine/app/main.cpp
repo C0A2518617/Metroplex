@@ -1,5 +1,6 @@
 #include "engine/core/log.h"
 #include "engine/core/profiling.h"
+#include "engine/jobs/job_system.h"
 #include "engine/graphics/dx12/dx12_renderer.h"
 #include "engine/graphics/road_render.h"
 #include "engine/graphics/rail_render.h"
@@ -58,7 +59,9 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <deque>
 #include <limits>
+#include <mutex>
 #include <span>
 #include <string>
 #include <string_view>
@@ -66,6 +69,7 @@
 #include <optional>
 #include <numeric>
 #include <unordered_set>
+#include <unordered_map>
 #include <vector>
 
 namespace {
@@ -632,6 +636,21 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         renderer.set_terrain_material(terrain_config.fixture, terrain_config.seed,
             static_cast<float>(terrain_config.water_level), terrain_debug_mode);
         terrain::TerrainHeightfield terrain_heightfield(terrain_config);
+        struct CompletedTerrainPage {
+            std::uint64_t epoch = 0U;
+            terrain::TerrainPage page;
+        };
+        std::mutex terrain_generation_mutex;
+        std::deque<CompletedTerrainPage> completed_terrain_pages;
+        std::unordered_map<terrain::TerrainPageCoord, std::uint64_t, terrain::TerrainPageCoordHash> terrain_pages_in_flight;
+        jobs::JobSystem terrain_generation_jobs(2U);
+        std::uint64_t terrain_generation_epoch = 1U;
+        const auto reset_async_terrain_generation = [&] {
+            std::scoped_lock lock(terrain_generation_mutex);
+            ++terrain_generation_epoch;
+            completed_terrain_pages.clear();
+            terrain_pages_in_flight.clear();
+        };
         const auto terrain_quality_step = [&]() -> std::uint32_t {
             if (terrain_heightfield.config().resolution < 33U) return 1U;
             if (shipping_settings.graphics == shipping::GraphicsPreset::Low) return 4U;
@@ -913,7 +932,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             power_network.add_node({id, x, z});
             return id;
         };
-        terrain_heightfield.update_residency(camera.center_x, camera.center_y, 2U);
+        // Only the complete hydrology halo is generated synchronously. The
+        // surrounding visible ring streams from the terrain workers after the
+        // first frame, keeping New World confirmation responsive.
+        terrain_heightfield.update_residency(camera.center_x, camera.center_y, 1U);
         if (const auto target_sample = terrain_heightfield.sample_height(camera.center_x, camera.center_y)) camera.target_height = target_sample.height;
         {
             const auto& snapshot = hydrology.rebuild(terrain_heightfield);
@@ -1006,6 +1028,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             return city;
         };
         const auto restore_city_state = [&](const shipping::CitySaveState& city, std::string* error) {
+            reset_async_terrain_generation();
             if (!game_session.restore_persistent_state(city.session, error)) return false;
             if (!utility_world.restore_persistent_state(city.world.world, error) || !visual_economy.restore_persistent_state(city.world.economy, error) ||
                 !terrain_heightfield.restore_persistent_state(city.world.terrain, error) || !road_source.restore_persistent_state(city.world.roads, error) ||
@@ -1014,6 +1037,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 !power_network.restore_persistent_state(city.world.power, error) || !power_loop.restore_persistent_state(city.world.power_loop, error) || !visual_land_value.restore_persistent_state(city.world.land_value, error) ||
                 !visual_civic.restore_persistent_state(city.world.civic, error) || !visual_outcomes.restore_persistent_state(city.world.outcomes, error) || !visual_transport.restore_persistent_state(city.world.transport_demand, error) || !visual_goods.restore_persistent_state(city.world.goods_flow, error) ||
                 !visual_development.restore_persistent_state(city.world.building_development, error) || !visual_finance.restore_persistent_state(city.world.municipal_finance, error) || !rail_network.restore_persistent_state(city.world.rail, error)) return false;
+            terrain_config = terrain_heightfield.config();
+            pending_terrain_config = terrain_config;
+            renderer.set_terrain_material(terrain_config.fixture, terrain_config.seed,
+                static_cast<float>(terrain_config.water_level), terrain_debug_mode);
             compile_routing(); building_projection.project_all(); parcel_visual_pages = graphics::project_parcel_buildings(parcel_buildings, building_projection.assets(), utility_tick, nullptr, &terrain_heightfield);
             geometry_dirty = true; terrain_upload_required = true; preview_upload_required = true; page_upload_required = true; building_upload_required = true; return true;
         };
@@ -1130,6 +1157,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             player_ui.speed = ui::SimulationSpeed::One;
         };
         const auto start_new_game = [&] {
+            reset_async_terrain_generation();
             terrain_config = pending_terrain_config;
             game_rules.seed = terrain_config.seed;
             renderer.set_terrain_material(terrain_config.fixture, terrain_config.seed,
@@ -1139,7 +1167,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             water_cache = {};
             hydrology = terrain::HydrologySystem{};
             water_geography = {};
-            terrain_heightfield.update_residency(camera.center_x, camera.center_y, 2U);
+            terrain_heightfield.update_residency(camera.center_x, camera.center_y, 1U);
             hydrology.rebuild(terrain_heightfield);
             water_geography = terrain::WaterGeographySnapshot::build(terrain_heightfield, hydrology.snapshot());
             refresh_terrain_visual(camera.world_height, 0U);
@@ -1732,11 +1760,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 previously_resident.reserve(terrain_heightfield.resident_pages().size());
                 for (const auto* page : terrain_heightfield.resident_pages()) previously_resident.insert(page->coord);
                 const bool camera_busy = std::hypot(camera_velocity_x, camera_velocity_z) > 2.0 || zoom_axis_total != 0.0;
-                const auto create_budget = graphics::metro_draw_detailed_terrain(zoom_band) ? (camera_busy ? 4U : 6U) : 0U;
                 // Bias page creation toward the movement direction while
                 // keeping the real camera inside the residency radius. This
-                // reduces the visible-latency window without generating the
-                // entire far ring synchronously in one frame.
+                // reduces the visible-latency window. Missing pages are built
+                // by the terrain workers so camera movement never performs a
+                // full procedural generation pass on the render thread.
                 const auto camera_speed = std::hypot(camera_velocity_x, camera_velocity_z);
                 const auto lookahead_pages = camera_busy ? std::clamp<std::int32_t>(
                     static_cast<std::int32_t>(std::ceil(camera_speed * 0.20 / terrain_heightfield.page_extent())), 1, 3) : 0;
@@ -1744,8 +1772,54 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 const auto stream_scale = camera_speed > 1.0e-6 ? stream_length / camera_speed : 0.0;
                 const auto stream_center_x = camera.center_x + camera_velocity_x * stream_scale;
                 const auto stream_center_z = camera.center_y + camera_velocity_z * stream_scale;
-                const auto& residency = terrain_heightfield.update_residency(
-                    stream_center_x, stream_center_z, residency_radius, keep_radius, create_budget);
+                std::deque<CompletedTerrainPage> completed_pages;
+                {
+                    std::scoped_lock lock(terrain_generation_mutex);
+                    completed_pages.swap(completed_terrain_pages);
+                }
+                std::vector<terrain::TerrainPage> ready_pages;
+                ready_pages.reserve(completed_pages.size());
+                for (auto& completed : completed_pages) {
+                    {
+                        std::scoped_lock lock(terrain_generation_mutex);
+                        const auto in_flight = terrain_pages_in_flight.find(completed.page.coord);
+                        if (in_flight != terrain_pages_in_flight.end() && in_flight->second == completed.epoch) {
+                            terrain_pages_in_flight.erase(in_flight);
+                        }
+                    }
+                    if (completed.epoch == terrain_generation_epoch) ready_pages.push_back(std::move(completed.page));
+                }
+                const auto residency = terrain_heightfield.apply_streaming_pages(
+                    stream_center_x, stream_center_z, keep_radius, ready_pages);
+                if (graphics::metro_draw_detailed_terrain(zoom_band)) {
+                    constexpr std::size_t request_window = 48U;
+                    const auto in_flight_limit = camera_busy ? 16U : 24U;
+                    const auto requests = terrain_heightfield.missing_residency_pages(
+                        stream_center_x, stream_center_z, residency_radius, request_window);
+                    for (const auto coord : requests) {
+                        std::uint64_t request_epoch = 0U;
+                        bool submit = false;
+                        {
+                            std::scoped_lock lock(terrain_generation_mutex);
+                            if (terrain_pages_in_flight.size() >= in_flight_limit) break;
+                            if (!terrain_pages_in_flight.contains(coord)) {
+                                request_epoch = terrain_generation_epoch;
+                                terrain_pages_in_flight.emplace(coord, request_epoch);
+                                submit = true;
+                            }
+                        }
+                        if (!submit) continue;
+                        const auto generation_config = terrain_heightfield.config();
+                        terrain_generation_jobs.submit([
+                            generation_config, coord, request_epoch,
+                            &terrain_generation_mutex, &completed_terrain_pages] {
+                            terrain::TerrainHeightfield generator(generation_config);
+                            auto page = generator.generate_page_copy(coord);
+                            std::scoped_lock lock(terrain_generation_mutex);
+                            completed_terrain_pages.push_back({request_epoch, std::move(page)});
+                        });
+                    }
+                }
                 const bool lod_changed = previous_tile_size != zoom_tile_size || previous_visual_step != zoom_visual_step;
                 if (graphics::metro_draw_detailed_terrain(zoom_band) &&
                     (residency.pages_created != 0U || residency.pages_destroyed != 0U || lod_changed)) {
@@ -1760,11 +1834,15 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         terrain_cache.metrics().gpu_upload_bytes != 0U) terrain_upload_required = true;
                     for (const auto* page : terrain_heightfield.resident_pages()) {
                         if (previously_resident.contains(page->coord)) continue;
-                        // Every new page must get a local hydrology pass. The old
-                        // distance gate left far resident pages with standing-water
-                        // fallback only, so rivers appeared or disappeared as the
-                        // camera crossed the residency ring.
-                        water_stream_pending.insert(page->coord);
+                        // Rebuild the new page and its resident neighbors. A water
+                        // page is only accepted with a complete 3x3 terrain halo,
+                        // which keeps river classification stable at page seams.
+                        for (std::int32_t dz = -1; dz <= 1; ++dz) {
+                            for (std::int32_t dx = -1; dx <= 1; ++dx) {
+                                const terrain::TerrainPageCoord neighbor{page->coord.x + dx, page->coord.z + dz};
+                                if (terrain_heightfield.find_page(neighbor) != nullptr) water_stream_pending.insert(neighbor);
+                            }
+                        }
                     }
                     if (residency.pages_destroyed != 0U) {
                         water_cache.retain(terrain_heightfield);
@@ -1782,14 +1860,20 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 }
                 if (graphics::metro_draw_overview(zoom_band)) {
                     const auto width_class = graphics::metro_overview_width_class(zoom_band);
+                    const auto overview_center = graphics::metro_overview_center(
+                        camera.center_x, camera.center_y, zoom_band);
                     std::uint64_t next_hash = metro_edit_generation ^ road_source.state_hash() ^ rail_network.state_hash();
                     next_hash ^= terrain_heightfield.config().seed;
                     next_hash ^= static_cast<std::uint64_t>(terrain_heightfield.config().fixture);
+                    next_hash ^= static_cast<std::uint64_t>(zoom_band) << 8U;
                     next_hash ^= static_cast<std::uint64_t>(width_class);
+                    next_hash ^= static_cast<std::uint64_t>(std::llround(overview_center.x));
+                    next_hash ^= static_cast<std::uint64_t>(std::llround(overview_center.y)) << 1U;
                     next_hash ^= water_geography.state_hash();
                     if (next_hash != metro_overview_hash) {
                         metro_overview = graphics::build_metro_overview(
-                            terrain_heightfield, &road_source, &rail_network, zoom_band, &water_geography);
+                            terrain_heightfield, &road_source, &rail_network, zoom_band, &water_geography,
+                            overview_center);
                         renderer.update_metro_overview(metro_overview);
                         metro_overview_hash = next_hash;
                     }
@@ -1820,6 +1904,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                                 if (terrain_heightfield.find_page(neighbor) != nullptr) hydro_pages.push_back(neighbor);
                             }
                         }
+                        if (hydro_pages.size() != 9U) continue;
                         const auto page_hydrology = terrain::HydrologySnapshot::build(terrain_heightfield, hydro_pages);
                         water_cache.upsert(terrain_heightfield, coord, page_hydrology);
                         water_upload_required = true;

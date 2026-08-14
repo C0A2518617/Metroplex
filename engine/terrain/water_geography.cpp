@@ -23,6 +23,19 @@ bool same_body_type(const WaterCell& left, const WaterCell& right) noexcept { re
 
 } // namespace
 
+std::uint64_t water_accumulation_threshold(
+    TerrainFixture fixture, const HydrologyConfig& config, bool overview) noexcept {
+    if (fixture == TerrainFixture::Flat) return std::numeric_limits<std::uint64_t>::max();
+    if (fixture == TerrainFixture::RiverValley) {
+        return overview ? config.major_river_accumulation : config.river_accumulation;
+    }
+    const auto scale = overview ? 8U : 4U;
+    if (config.major_river_accumulation > std::numeric_limits<std::uint64_t>::max() / scale) {
+        return std::numeric_limits<std::uint64_t>::max();
+    }
+    return config.major_river_accumulation * scale;
+}
+
 WaterClassification classify_water_sample(
     TerrainFixture fixture,
     double water_level,
@@ -47,7 +60,7 @@ WaterClassification classify_water_sample(
     if (!surface_water && !river_water) return result;
     result.water = true;
     result.surface_level = river_water ?
-        std::max(static_cast<float>(water_level), height + 0.04F) :
+        std::max(static_cast<float>(water_level), height + 0.30F) :
         static_cast<float>(water_level + 0.02);
     result.type = river_water ? WaterBodyType::River :
         (fixture == TerrainFixture::Coastal && global_x < 0 ? WaterBodyType::Ocean : WaterBodyType::Lake);
@@ -66,7 +79,7 @@ WaterGeographySnapshot WaterGeographySnapshot::build(
     for (const auto& cell : hydrology.cells()) {
         if (!cell.valid) continue;
         const auto classified = classify_water_sample(config.fixture, config.water_level, cell.height,
-            cell.accumulation, hydrology.config().stream_accumulation, cell.global_x);
+            cell.accumulation, water_accumulation_threshold(config.fixture, hydrology.config()), cell.global_x);
         if (!classified.water) continue;
         WaterCell water{};
         water.global_x = cell.global_x;

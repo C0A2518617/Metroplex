@@ -128,6 +128,7 @@ void freight_phase_tests() {
 metroplex::rail::RailNetwork make_rail() {
     using namespace metroplex;
     terrain::TerrainConfig terrain_config{}; terrain_config.fixture = terrain::TerrainFixture::Flat; terrain_config.water_level = -100.0; terrain_config.sample_spacing = 1.0;
+    terrain_config.generator_version = terrain::terrain_generator_current_version;
     terrain::TerrainHeightfield terrain(terrain_config); terrain.update_residency(8.0, 4.0, 2U);
     rail::RailNetwork network;
     const auto edge_a = network.build_track({1.0, 1.0, 8.0, 1.0}, terrain).edge;

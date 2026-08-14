@@ -1233,41 +1233,25 @@ void Dx12Renderer::render_frame() {
     const bool draw_detailed_terrain = metro_draw_detailed_terrain(zoom_band);
     const bool draw_local_roads = metro_draw_local_roads(zoom_band);
     const bool draw_buildings = metro_draw_buildings(zoom_band);
-    RoadRenderBounds overview_hole{1.0, 1.0, -1.0, -1.0};
-    if (draw_overview && draw_detailed_terrain) {
-        std::vector<RoadRenderBounds> detailed_bounds;
-        detailed_bounds.reserve(terrain_pages_.size());
-        for (const auto& [id, page] : terrain_pages_) {
-            (void)id;
-            detailed_bounds.push_back(page.bounds);
-        }
-        overview_hole = metro_overview_clip_hole(detailed_bounds, 16.0);
-    }
     struct TerrainRootConstants {
         std::uint32_t debug_mode = 0;
         std::uint32_t fixture = 0;
         std::uint32_t seed_lo = 0;
         std::uint32_t seed_hi = 0;
         std::uint32_t clip_enabled = 0;
-        std::uint32_t pad = 0;
+        std::uint32_t overview_mesh = 0;
         float clip_min_x = 0.0F;
         float clip_min_z = 0.0F;
         float clip_max_x = 0.0F;
         float clip_max_z = 0.0F;
     };
-    const auto bind_terrain_constants = [&](bool clip_overview) {
+    const auto bind_terrain_constants = [&](bool overview_mesh) {
         TerrainRootConstants constants{};
         constants.debug_mode = static_cast<std::uint32_t>(terrain_debug_mode_);
         constants.fixture = static_cast<std::uint32_t>(terrain_fixture_);
         constants.seed_lo = static_cast<std::uint32_t>(terrain_seed_);
         constants.seed_hi = static_cast<std::uint32_t>(terrain_seed_ >> 32U);
-        if (clip_overview && metro_bounds_valid(overview_hole)) {
-            constants.clip_enabled = 1U;
-            constants.clip_min_x = static_cast<float>(overview_hole.minimum_x);
-            constants.clip_min_z = static_cast<float>(overview_hole.minimum_y);
-            constants.clip_max_x = static_cast<float>(overview_hole.maximum_x);
-            constants.clip_max_z = static_cast<float>(overview_hole.maximum_y);
-        }
+        constants.overview_mesh = overview_mesh ? 1U : 0U;
         command_list_->SetGraphicsRoot32BitConstants(3, 10, &constants, 0);
     };
     bind_terrain_constants(false);
@@ -1327,7 +1311,7 @@ void Dx12Renderer::render_frame() {
     };
     if (draw_overview && metro_overview_.terrain_vertices && metro_overview_.terrain_indices &&
         metro_overview_.terrain_visual && metro_overview_.terrain_index_count > 0U) {
-        bind_terrain_constants(draw_detailed_terrain);
+        bind_terrain_constants(true);
         command_list_->SetPipelineState(terrain_pipeline_state_.Get());
         const D3D12_VERTEX_BUFFER_VIEW vertex_views[] = {
             metro_overview_.terrain_vertices->vertex_buffer_view(sizeof(TerrainRenderVertex)),
@@ -1386,7 +1370,7 @@ void Dx12Renderer::render_frame() {
     }
     if (draw_overview && metro_overview_.overlay_vertices && metro_overview_.overlay_indices &&
         metro_overview_.overlay_traffic && metro_overview_.overlay_index_count > 0U) {
-        bind_terrain_constants(draw_detailed_terrain);
+        bind_terrain_constants(false);
         const D3D12_VERTEX_BUFFER_VIEW vertex_views[] = {
             metro_overview_.overlay_vertices->vertex_buffer_view(sizeof(RoadRenderVertex)),
             metro_overview_.overlay_traffic->vertex_buffer_view(sizeof(std::uint8_t))};

@@ -3415,7 +3415,9 @@ struct SaveLoadRuntime {
         water::PopulationUtilityConfig wlc{}; wlc.solve_period_ticks = 8; power::PowerDemandConfig pc{}; pc.solve_period_ticks = 8;
         simulation::MigrationAttractivenessConfig mc{}; mc.enabled = true; mc.update_period = 32; mc.candidate_radius = 4; mc.maximum_destinations = 4;
         land_use::ResidentialHousingConfig hc{}; hc.update_period = 32; hc.development_rate = 0.0; land_use::ZoningSystem::Config zc{}; land_use::GeneralizedLandUseConfig luc{}; luc.update_period = 32; luc.property_development_rate = 0.0;
-        SaveLoadRuntime r(wc, ec, wlc, pc, mc, hc, zc, luc, terrain::TerrainConfig{});
+        terrain::TerrainConfig terrain_config{};
+        terrain_config.generator_version = terrain::terrain_generator_current_version;
+        SaveLoadRuntime r(wc, ec, wlc, pc, mc, hc, zc, luc, terrain_config);
         constexpr std::uint64_t ws = 0xF100000000000001ULL, tr = 0xF100000000000002ULL, pg = 0xE100000000000001ULL;
         r.water.add_node({ws, -1.0, -1.0}); r.sewage.add_node({tr, 2.0, 2.0}); r.power.add_node({pg, -1.0, -1.0});
         const double cap = static_cast<double>(population) * 1.5;

@@ -401,7 +401,7 @@ Inspect: Building, Parcel, Road, RailTrack, Station, Depot, Service, Utility, Ci
 
 ## 9. 永続化
 
-ワールドコンテナ magic `MPLXSAVE`、現行 format **14**、little-endian、セクション checksum、トランザクション読込（壊れたら live を部分置換しない）。
+ワールドコンテナ magic `MPLXSAVE`、現行 format **15**（minimum compatible 14）、little-endian、セクション checksum、トランザクション読込（壊れたら live を部分置換しない）。Terrain section v2 は generator version を保存し、format 14 は legacy generator として読み込む。
 
 必須セクション概略: World, Economy, Terrain (設定+編集ページ), Roads (source), Zoning, Housing/LandUse, LandValue, Migration, TransportDemand, GoodsFlow, Water, Sewage, Power, Civic, Outcomes, MunicipalFinance, BuildingDevelopment, Rail。
 

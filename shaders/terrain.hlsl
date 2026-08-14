@@ -27,7 +27,7 @@ cbuffer TerrainMaterialConstants : register(b2) {
     uint seedLo;
     uint seedHi;
     uint clipEnabled;
-    uint clipPad;
+    uint overviewMesh;
     float clipMinX;
     float clipMinZ;
     float clipMaxX;
@@ -85,9 +85,6 @@ PixelInput main(VertexInput input) {
 }
 
 float4 mainPS(PixelInput input) : SV_TARGET {
-    if (clipEnabled != 0 &&
-        input.worldPosition.x >= clipMinX && input.worldPosition.x <= clipMaxX &&
-        input.worldPosition.z >= clipMinZ && input.worldPosition.z <= clipMaxZ) discard;
     float3 vertex_n = normalize(input.worldNormal);
     if (vertex_n.y < 0.0f) vertex_n = -vertex_n;
     float3 dpdx = ddx(input.worldPosition);
@@ -183,12 +180,15 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     color *= 0.94f + far_macro * (macro_strength * 1.6f);
     color *= 1.0f + (medium_noise - 0.5f) * medium_strength * 2.0f * detail;
     color *= (0.78f + curvature * 0.22f) * (1.0f - lod * 0.45f) + lod * 0.45f;
+    if (overviewMesh != 0 && water_type == 0) {
+        color = lerp(color, float3(0.31f, 0.43f, 0.22f), 0.20f);
+    }
     color = saturate(color);
 
     const float3 sun = normalize(float3(-0.35f, 0.82f, -0.42f));
     const float ndotl = saturate(dot(normal, sun));
     const float hemi = saturate(normal.y * 0.5f + 0.5f);
-    const float lighting = 0.30f + hemi * 0.20f + ndotl * 0.68f;
+    const float lighting = 0.30f + hemi * 0.20f + ndotl * 0.68f + (overviewMesh != 0 ? 0.08f : 0.0f);
     float3 lit = saturate(color * lighting);
     const bool on_water = water_type != 0 && shore_packed >= 0.78f;
     if (on_water) {
@@ -196,7 +196,7 @@ float4 mainPS(PixelInput input) : SV_TARGET {
             (water_type == 3 ? float3(0.08f, 0.20f, 0.28f) : float3(0.10f, 0.28f, 0.36f));
         const float spec = pow(saturate(dot(normal, normalize(sun + float3(0.0f, 1.0f, 0.0f)))), 48.0f);
         const float fresnel = pow(1.0f - saturate(normal.y), 5.0f);
-        lit = saturate(water_col * (0.42f + hemi * 0.20f + ndotl * 0.38f) + spec * 0.16f + fresnel * 0.10f);
+        lit = saturate(water_col * (0.48f + hemi * 0.20f + ndotl * 0.38f) + spec * 0.16f + fresnel * 0.10f);
     }
 
     float3 debug = lit;

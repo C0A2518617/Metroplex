@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <limits>
 #include <vector>
 
 namespace metroplex::graphics {
@@ -114,6 +115,24 @@ bool metro_draw_overview(MetroZoomBand band) noexcept {
     return true;
 }
 
+double metro_overview_extent(MetroZoomBand band) noexcept {
+    switch (band) {
+    case MetroZoomBand::Close: return 8192.0;
+    case MetroZoomBand::Block: return 16384.0;
+    case MetroZoomBand::District: return 32768.0;
+    case MetroZoomBand::City: return 131072.0;
+    case MetroZoomBand::Metropolitan: return metro_overview_extent_m;
+    }
+    return 8192.0;
+}
+
+transport::RoadWorldPosition metro_overview_center(double camera_x, double camera_z, MetroZoomBand band) noexcept {
+    if (!std::isfinite(camera_x)) camera_x = 0.0;
+    if (!std::isfinite(camera_z)) camera_z = 0.0;
+    const double snap = metro_overview_extent(band) * 0.25;
+    return {std::round(camera_x / snap) * snap, std::round(camera_z / snap) * snap};
+}
+
 bool metro_bounds_valid(const RoadRenderBounds& bounds) noexcept {
     return std::isfinite(bounds.minimum_x) && std::isfinite(bounds.maximum_x) &&
         std::isfinite(bounds.minimum_y) && std::isfinite(bounds.maximum_y) &&
@@ -149,10 +168,6 @@ RoadRenderBounds metro_union_bounds(std::span<const RoadRenderBounds> bounds) no
     return result;
 }
 
-RoadRenderBounds metro_overview_clip_hole(std::span<const RoadRenderBounds> detailed_pages, double margin_m) noexcept {
-    return metro_expand_bounds(metro_union_bounds(detailed_pages), margin_m);
-}
-
 std::uint8_t metro_overview_width_class(MetroZoomBand band) noexcept {
     if (band >= MetroZoomBand::Metropolitan) return 2U;
     if (band >= MetroZoomBand::City) return 1U;
@@ -177,14 +192,16 @@ MetroOverviewMesh build_metro_overview(
     const transport::RoadNetworkSource* roads,
     const rail::RailNetwork* rails,
     MetroZoomBand band,
-    const terrain::WaterGeographySnapshot* water) {
+    const terrain::WaterGeographySnapshot* water,
+    transport::RoadWorldPosition center) {
     MetroOverviewMesh result;
     result.resolution = metro_overview_resolution;
-    result.extent = metro_overview_extent_m;
+    result.extent = metro_overview_extent(band);
     const auto cells = result.resolution - 1U;
     const double spacing = result.extent / static_cast<double>(cells);
-    const double origin = -result.extent * 0.5;
-    result.bounds = {origin, origin, origin + result.extent, origin + result.extent};
+    const double origin_x = center.x - result.extent * 0.5;
+    const double origin_z = center.y - result.extent * 0.5;
+    result.bounds = {origin_x, origin_z, origin_x + result.extent, origin_z + result.extent};
     result.terrain.vertices.reserve(static_cast<std::size_t>(result.resolution) * result.resolution);
     result.terrain_visual.reserve(static_cast<std::size_t>(result.resolution) * result.resolution);
     result.terrain.indices.reserve(static_cast<std::size_t>(cells) * cells * 6U);
@@ -194,8 +211,8 @@ MetroOverviewMesh build_metro_overview(
     const double water_level = config.water_level;
     for (std::uint32_t z = 0; z < result.resolution; ++z) {
         for (std::uint32_t x = 0; x < result.resolution; ++x) {
-            const double world_x = origin + static_cast<double>(x) * spacing;
-            const double world_z = origin + static_cast<double>(z) * spacing;
+            const double world_x = origin_x + static_cast<double>(x) * spacing;
+            const double world_z = origin_z + static_cast<double>(z) * spacing;
             auto height = terrain::overview_height(config, world_x, world_z);
             if (const auto resident = heightfield.sample_height(world_x, world_z);
                 resident.status == terrain::TerrainSampleStatus::Resident) {
@@ -244,18 +261,20 @@ MetroOverviewMesh build_metro_overview(
         if (downstream[index] >= 0) accumulation[static_cast<std::size_t>(downstream[index])] += accumulation[index];
     }
 
-    const auto stream_threshold = terrain::HydrologyConfig{}.stream_accumulation;
+    const bool draw_aggregate_overlay = band >= MetroZoomBand::City;
+    const auto stream_threshold = draw_aggregate_overlay ? terrain::water_accumulation_threshold(
+        config.fixture, terrain::HydrologyConfig{}, true) : std::numeric_limits<std::uint32_t>::max();
     const double sample_spacing = std::max(1.0e-9, config.sample_spacing);
     for (std::uint32_t z = 0; z < result.resolution; ++z) {
         for (std::uint32_t x = 0; x < result.resolution; ++x) {
             const auto index = static_cast<std::size_t>(z) * result.resolution + x;
-            const double world_x = origin + static_cast<double>(x) * spacing;
-            const double world_z = origin + static_cast<double>(z) * spacing;
+            const double world_x = origin_x + static_cast<double>(x) * spacing;
+            const double world_z = origin_z + static_cast<double>(z) * spacing;
             const auto height = heights[index];
             const auto gx = static_cast<std::int64_t>(std::floor(world_x / sample_spacing));
             auto classified = terrain::classify_water_sample(config.fixture, water_level, height,
                 accumulation[index], stream_threshold, gx);
-            if (water != nullptr) {
+            if (water != nullptr && draw_aggregate_overlay) {
                 const auto sampled = water->sample(world_x, world_z, sample_spacing);
                 if (sampled.status == terrain::WaterSampleStatus::Water) {
                     classified.water = true;
@@ -263,7 +282,11 @@ MetroOverviewMesh build_metro_overview(
                     classified.surface_level = static_cast<float>(sampled.surface_level);
                 }
             }
-            const float draw_height = classified.water ? static_cast<float>(water_level) : height;
+            // The overview always remains under detailed terrain as a continuous
+            // backdrop. A small vertical separation avoids depth fighting while
+            // preserving the same large-scale shape at every zoom band.
+            const float draw_height = (classified.water ? classified.surface_level : height) -
+                metro_overview_depth_separation_m;
             float nx = 0.0F;
             float ny = 1.0F;
             float nz = 0.0F;
@@ -308,9 +331,8 @@ MetroOverviewMesh build_metro_overview(
     const double collector_width = width_class == 2U ? 400.0 : width_class == 1U ? 120.0 : 28.0;
     const double rail_width = width_class == 2U ? 800.0 : width_class == 1U ? 280.0 : 50.0;
     const double station_size = width_class == 2U ? 1600.0 : width_class == 1U ? 600.0 : 120.0;
-
     std::vector<float> urban(heights.size(), 0.0f);
-    if (roads != nullptr) {
+    if (roads != nullptr && draw_aggregate_overlay) {
         for (const auto& segment : roads->segments()) {
             const bool keep_major = major_road_profile(segment.profile);
             if (!keep_major && band >= MetroZoomBand::City) continue;
@@ -334,8 +356,8 @@ MetroOverviewMesh build_metro_overview(
             const float splat = segment.profile == transport::RoadProfile::HighCapacity ? 1.4f :
                 segment.profile == transport::RoadProfile::Arterial ? 0.9f : 0.35f;
             for (const auto& point : points) {
-                const auto ix = static_cast<std::int64_t>(std::llround((point.x - origin) / spacing));
-                const auto iz = static_cast<std::int64_t>(std::llround((point.y - origin) / spacing));
+                const auto ix = static_cast<std::int64_t>(std::llround((point.x - origin_x) / spacing));
+                const auto iz = static_cast<std::int64_t>(std::llround((point.y - origin_z) / spacing));
                 if (ix < 0 || iz < 0 || ix >= static_cast<std::int64_t>(result.resolution) ||
                     iz >= static_cast<std::int64_t>(result.resolution)) continue;
                 urban[static_cast<std::size_t>(iz) * result.resolution + static_cast<std::size_t>(ix)] += splat;
@@ -343,24 +365,26 @@ MetroOverviewMesh build_metro_overview(
         }
     }
 
-    for (std::uint32_t z = 0; z < result.resolution; ++z) {
-        for (std::uint32_t x = 0; x < result.resolution; ++x) {
-            const auto index = static_cast<std::size_t>(z) * result.resolution + x;
-            if ((result.terrain_visual[index] >> 6) != 0U) continue;
-            const double world_x = origin + static_cast<double>(x) * spacing;
-            const double world_z = origin + static_cast<double>(z) * spacing;
-            const double radius = std::hypot(world_x, world_z);
-            urban[index] += static_cast<float>(1.15 * std::exp(-(radius * radius) / (2500.0 * 2500.0)));
-            urban[index] += static_cast<float>(0.40 * std::exp(-(radius * radius) / (9000.0 * 9000.0)));
-            if (urban[index] < 0.55f) continue;
-            const std::uint8_t traffic = urban[index] >= 1.6f ? 3U : urban[index] >= 0.95f ? 2U : 1U;
-            const double half = spacing * (traffic == 3U ? 0.46 : 0.38);
-            append_marker(result.overlay, world_x, world_z, heights[index], half, traffic);
-            ++result.urban_cells;
+    if (draw_aggregate_overlay) {
+        for (std::uint32_t z = 0; z < result.resolution; ++z) {
+            for (std::uint32_t x = 0; x < result.resolution; ++x) {
+                const auto index = static_cast<std::size_t>(z) * result.resolution + x;
+                if ((result.terrain_visual[index] >> 6) != 0U) continue;
+                const double world_x = origin_x + static_cast<double>(x) * spacing;
+                const double world_z = origin_z + static_cast<double>(z) * spacing;
+                const double radius = std::hypot(world_x, world_z);
+                urban[index] += static_cast<float>(1.15 * std::exp(-(radius * radius) / (2500.0 * 2500.0)));
+                urban[index] += static_cast<float>(0.40 * std::exp(-(radius * radius) / (9000.0 * 9000.0)));
+                if (urban[index] < 0.55f) continue;
+                const std::uint8_t traffic = urban[index] >= 1.6f ? 3U : urban[index] >= 0.95f ? 2U : 1U;
+                const double half = spacing * (traffic == 3U ? 0.46 : 0.38);
+                append_marker(result.overlay, world_x, world_z, heights[index], half, traffic);
+                ++result.urban_cells;
+            }
         }
     }
 
-    if (rails != nullptr) {
+    if (rails != nullptr && draw_aggregate_overlay) {
         for (const auto& edge : rails->edges()) {
             if (!edge.enabled || edge.elevation_mode == rail::RailElevationMode::Underground) continue;
             const auto from = std::find_if(rails->nodes().begin(), rails->nodes().end(),
@@ -380,7 +404,10 @@ MetroOverviewMesh build_metro_overview(
     result.content_hash = 0x4D4554524F564CULL;
     result.content_hash = mix_u64(result.content_hash, config.seed);
     result.content_hash = mix_u64(result.content_hash, static_cast<std::uint64_t>(config.fixture));
+    result.content_hash = mix_u64(result.content_hash, static_cast<std::uint64_t>(band));
     result.content_hash = mix_u64(result.content_hash, static_cast<std::uint64_t>(width_class));
+    result.content_hash = mix_u64(result.content_hash, static_cast<std::uint64_t>(std::llround(center.x)));
+    result.content_hash = mix_u64(result.content_hash, static_cast<std::uint64_t>(std::llround(center.y)));
     result.content_hash = mix_u64(result.content_hash, static_cast<std::uint64_t>(result.water_cells));
     result.content_hash = mix_u64(result.content_hash, static_cast<std::uint64_t>(result.urban_cells));
     result.content_hash = mix_u64(result.content_hash, static_cast<std::uint64_t>(result.major_road_segments));
