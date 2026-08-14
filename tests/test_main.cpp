@@ -607,6 +607,24 @@ void terrain_material_tests() {
         terrain::procedural_height(rolling_water, 12.0, -8.0)) < 1.0e-6F);
     CHECK(std::abs(rolling_field.sample_generated_height(12.0, -8.0) -
         terrain::procedural_height(rolling_water, 12.0, -8.0)) < 1.0e-4F);
+
+    TerrainConfig coastal_shape = rolling_water;
+    coastal_shape.fixture = TerrainFixture::Coastal;
+    const auto coastal_west = terrain::procedural_height(coastal_shape, -10000.0, 0.0);
+    const auto coastal_east = terrain::procedural_height(coastal_shape, 10000.0, 0.0);
+    CHECK(coastal_west < 0.0F && coastal_east > 0.0F);
+    TerrainConfig valley_shape = rolling_water;
+    valley_shape.fixture = TerrainFixture::RiverValley;
+    CHECK(terrain::procedural_height(valley_shape, 0.0, 0.0) + 10.0F <
+        terrain::procedural_height(valley_shape, 1600.0, 0.0));
+    for (const auto fixture : {TerrainFixture::Rolling, TerrainFixture::Ridge,
+        TerrainFixture::Coastal, TerrainFixture::RiverValley}) {
+        TerrainConfig deterministic = rolling_water;
+        deterministic.fixture = fixture;
+        const auto first_sample = terrain::procedural_height(deterministic, 123.5, -987.25);
+        CHECK(std::isfinite(first_sample) && first_sample ==
+            terrain::procedural_height(deterministic, 123.5, -987.25));
+    }
 }
 
 void terrain_edit_tests() {

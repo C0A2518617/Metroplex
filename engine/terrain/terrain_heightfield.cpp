@@ -20,6 +20,35 @@ double seed_phase(std::uint64_t seed, std::uint64_t shift) noexcept {
     const auto bits = (seed >> shift) & 0xFFFFU;
     return static_cast<double>(bits) * (6.283185307179586 / 65536.0);
 }
+
+std::uint64_t hash_grid(std::int64_t x, std::int64_t z, std::uint64_t seed) noexcept {
+    std::uint64_t value = seed ^ 0x9E3779B97F4A7C15ULL;
+    value ^= static_cast<std::uint64_t>(x) + 0xBF58476D1CE4E5B9ULL + (value << 6U) + (value >> 2U);
+    value ^= static_cast<std::uint64_t>(z) + 0x94D049BB133111EBULL + (value << 6U) + (value >> 2U);
+    value ^= value >> 30U; value *= 0xBF58476D1CE4E5B9ULL;
+    value ^= value >> 27U; value *= 0x94D049BB133111EBULL;
+    return value ^ (value >> 31U);
+}
+
+double value_noise(double world_x, double world_z, std::uint64_t seed, double cell_size) noexcept {
+    if (!std::isfinite(world_x) || !std::isfinite(world_z) || !std::isfinite(cell_size) || cell_size <= 0.0) return 0.0;
+    const double grid_x = std::clamp(world_x / cell_size, -4.0e9, 4.0e9);
+    const double grid_z = std::clamp(world_z / cell_size, -4.0e9, 4.0e9);
+    const auto cell_x = static_cast<std::int64_t>(std::floor(grid_x));
+    const auto cell_z = static_cast<std::int64_t>(std::floor(grid_z));
+    const double tx = grid_x - static_cast<double>(cell_x);
+    const double tz = grid_z - static_cast<double>(cell_z);
+    const auto smooth = [](double value) { return value * value * (3.0 - 2.0 * value); };
+    const auto sample = [seed](std::int64_t x, std::int64_t z) {
+        const auto bits = hash_grid(x, z, seed);
+        return static_cast<double>((bits >> 11U) & 0x1FFFFFULL) / 1048575.5 - 1.0;
+    };
+    const double sx = smooth(tx);
+    const double sz = smooth(tz);
+    const double west = sample(cell_x, cell_z) + (sample(cell_x, cell_z + 1) - sample(cell_x, cell_z)) * sz;
+    const double east = sample(cell_x + 1, cell_z) + (sample(cell_x + 1, cell_z + 1) - sample(cell_x + 1, cell_z)) * sz;
+    return west + (east - west) * sx;
+}
 }
 
 std::size_t TerrainPageCoordHash::operator()(TerrainPageCoord coord) const noexcept {
@@ -100,32 +129,41 @@ float procedural_height(const TerrainConfig& config, double world_x, double worl
     const double amp = config.amplitude;
     const double macro_freq = 2.0 * 3.141592653589793 / 18000.0;
     const double relief = std::max(40.0, std::abs(amp) * 48.0);
+    const double macro_noise = value_noise(world_x, world_z, config.seed ^ 0x4D4143524FULL, 18000.0);
+    const double local_noise = value_noise(world_x, world_z, config.seed ^ 0x4C4F43414CULL, 240.0);
     double regional = 0.0;
     double local = 0.0;
     if (config.fixture == TerrainFixture::Rolling) {
         regional = relief * 0.45 * (0.62 * std::sin(world_x * macro_freq + p0) +
-            0.38 * std::cos(world_z * macro_freq * 0.73 + p1));
-        local = amp * (0.62 * std::sin(world_x * freq + p0) + 0.38 * std::cos(world_z * freq * 0.73 + p1));
+            0.38 * std::cos(world_z * macro_freq * 0.73 + p1) + 0.18 * macro_noise);
+        local = amp * (0.62 * std::sin(world_x * freq + p0) + 0.38 * std::cos(world_z * freq * 0.73 + p1) +
+            0.25 * local_noise);
     } else if (config.fixture == TerrainFixture::Ridge) {
         const double center_r = std::sin(world_x * macro_freq * 0.45 + p0) * 18000.0;
         const double distance_r = (world_z - center_r) / 12000.0;
-        regional = relief * 0.85 * (1.35 * std::exp(-distance_r * distance_r * 1.8) - 0.18 +
-            0.12 * std::sin(world_x * macro_freq * 1.7 + p1));
+        const double mountain_relief = std::max(120.0, relief * 1.8);
+        regional = mountain_relief * 0.85 * (1.35 * std::exp(-distance_r * distance_r * 1.8) - 0.18 +
+            0.12 * std::sin(world_x * macro_freq * 1.7 + p1) + 0.10 * macro_noise);
         const double center = std::sin(world_x * freq * 0.45 + p0) * 12.0;
-        const double distance = (world_z - center) * freq;
-        local = amp * (1.35 * std::exp(-distance * distance * 1.8) - 0.25 +
-            0.12 * std::sin(world_x * freq * 1.7 + p1));
+        const double distance = (world_z - center) * freq * 0.55;
+        local = amp * 0.35 * (1.35 * std::exp(-distance * distance * 1.8) - 0.25 +
+            0.12 * std::sin(world_x * freq * 1.7 + p1) + 0.20 * local_noise);
     } else if (config.fixture == TerrainFixture::Coastal) {
         const double beach = world_x * 0.08 * std::exp(-(world_x * world_x) / (400.0 * 400.0));
-        regional = 22.0 * std::tanh(world_x / 5000.0) + relief * 0.18 * std::sin(world_z * macro_freq * 0.8 + p0) +
-            relief * 0.10 * std::cos(world_x * macro_freq * 1.7 + p1);
+        const double shelf = 120.0 * std::tanh(world_x / 3200.0);
+        regional = shelf + relief * 0.18 * std::sin(world_z * macro_freq * 0.8 + p0) +
+            relief * 0.10 * std::cos(world_x * macro_freq * 1.7 + p1) + 14.0 * macro_noise;
         local = beach + amp * 0.22 * std::sin(world_z * freq * 0.8 + p0) +
-            amp * 0.12 * std::cos(world_x * freq * 1.7 + p1);
+            amp * 0.12 * std::cos(world_x * freq * 1.7 + p1) + amp * 0.18 * local_noise;
     } else {
-        regional = -6.0 * std::exp(-(world_x * world_x) / (400.0 * 400.0)) +
-            relief * 0.22 * std::cos(world_z * macro_freq * 0.55 + p1);
-        local = std::abs(world_x) * 0.06 * std::exp(-(world_x * world_x) / (500.0 * 500.0)) +
-            amp * 0.42 * std::cos(world_z * freq * 0.55 + p1) - amp * 0.9 * std::exp(-(world_x * world_x) * 0.012);
+        // Keep the river corridor broad and buildable: a shallow, smooth basin
+        // gives water a readable route without turning the valley walls into
+        // cliffs that make early construction frustrating.
+        const double valley = -26.0 * std::exp(-(world_x * world_x) / (140.0 * 140.0));
+        regional = 24.0 + valley + relief * 0.02 * std::cos(world_z * macro_freq * 0.55 + p1) + 2.0 * macro_noise;
+        local = std::abs(world_x) * 0.02 * std::exp(-(world_x * world_x) / (700.0 * 700.0)) +
+            amp * 0.16 * std::cos(world_z * freq * 0.55 + p1) - amp * 0.35 * std::exp(-(world_x * world_x) * 0.006) +
+            amp * 0.08 * local_noise;
     }
     const double value = regional + local;
     if (!std::isfinite(value)) return 0.0f;
