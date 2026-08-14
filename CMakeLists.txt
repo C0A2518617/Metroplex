@@ -153,6 +153,20 @@ if(WIN32)
     set_target_properties(metroplex PROPERTIES WIN32_EXECUTABLE TRUE)
 endif()
 
+add_executable(metroplex_render_benchmark engine/app/main.cpp)
+target_compile_definitions(metroplex_render_benchmark PRIVATE METROPLEX_RENDER_BENCHMARK=1)
+target_link_libraries(metroplex_render_benchmark PRIVATE metroplex_engine)
+if(WIN32)
+    target_sources(metroplex_render_benchmark PRIVATE engine/platform/windows/metroplex.manifest)
+    target_link_libraries(metroplex_render_benchmark PRIVATE metroplex_dx12)
+    set_target_properties(metroplex_render_benchmark PROPERTIES WIN32_EXECUTABLE TRUE)
+    add_custom_command(TARGET metroplex_render_benchmark POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_directory
+            "${CMAKE_SOURCE_DIR}/assets_source"
+            "$<TARGET_FILE_DIR:metroplex_render_benchmark>/assets"
+        VERBATIM)
+endif()
+
 add_executable(metroplex_tests tests/test_main.cpp)
 target_link_libraries(metroplex_tests PRIVATE metroplex_engine)
 
@@ -207,6 +221,6 @@ endif()
 
 metroplex_add_shader_targets()
 
-    install(TARGETS metroplex metroplex_tests metroplex_core_simulation_tests metroplex_benchmark metroplex_core_benchmark metroplex_building_benchmark metroplex_asset_compiler metroplex_shipping_probe
+    install(TARGETS metroplex metroplex_render_benchmark metroplex_tests metroplex_core_simulation_tests metroplex_benchmark metroplex_core_benchmark metroplex_building_benchmark metroplex_asset_compiler metroplex_shipping_probe
     RUNTIME DESTINATION bin
 )

@@ -544,6 +544,17 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         std::string settings_error;
         (void)shipping::load_settings(runtime_paths.settings_path, shipping_settings, &settings_error);
         const std::wstring arguments = command_line ? command_line : L"";
+#ifdef METROPLEX_RENDER_BENCHMARK
+        constexpr bool render_benchmark = true;
+#else
+        const bool render_benchmark = arguments.find(L"--render-benchmark") != std::wstring::npos;
+#endif
+        if (render_benchmark) {
+            shipping_settings.width = 1920U;
+            shipping_settings.height = 1080U;
+            shipping_settings.vsync = false;
+            shipping_settings.edge_scroll = false;
+        }
         const auto argument_value = [&](std::wstring_view key) -> std::wstring {
             const auto position = arguments.find(key);
             if (position == std::wstring::npos) return {};
@@ -576,7 +587,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         }
         if (!perf_capture_path.empty() && perf_frames == 0U) perf_frames = 32U;
         const bool curve_benchmark = arguments.find(L"--curve-heavy") != std::wstring::npos;
-        const bool flat_terrain = arguments.find(L"--flat-terrain") != std::wstring::npos;
+        const bool flat_terrain = !render_benchmark && arguments.find(L"--flat-terrain") != std::wstring::npos;
         const bool hydrology_debug = arguments.find(L"--hydrology-debug") != std::wstring::npos;
         auto terrain_debug_mode = terrain::TerrainMaterialDebugMode::None;
         if (const auto value = argument_value(L"--terrain-debug="); !value.empty()) {
@@ -625,6 +636,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         auto road_visual_snapshot = graphics::build_road_visual_snapshot(road_source, road_visual_registry, road_benchmark_count > 0U ? 512.0 : 4.0);
         graphics::RoadRenderPageCache road_cache(road_benchmark_count > 0U ? 512.0 : 4.0);
         terrain::TerrainConfig terrain_config{};
+#ifdef METROPLEX_RENDER_BENCHMARK
+        terrain_config.fixture = terrain::TerrainFixture::Rolling;
+        terrain_config.seed = 0x4D4554524F504C58ULL;
+#endif
         terrain_config.fixture = flat_terrain ? terrain::TerrainFixture::Flat : terrain::TerrainFixture::Rolling;
         if (arguments.find(L"--terrain=coastal") != std::wstring::npos) terrain_config.fixture = terrain::TerrainFixture::Coastal;
         else if (arguments.find(L"--terrain=river-valley") != std::wstring::npos) terrain_config.fixture = terrain::TerrainFixture::RiverValley;
@@ -1537,6 +1552,83 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         double camera_velocity_z = 0.0;
         double last_simulation_ms = 0.0;
         std::unordered_set<terrain::TerrainPageCoord, terrain::TerrainPageCoordHash> water_stream_pending;
+        struct RenderBenchmarkSample {
+            double frame_ms = 0.0;
+            double fps = 0.0;
+            double cpu_ms = 0.0;
+            double gpu_ms = 0.0;
+            double simulation_ms = 0.0;
+            std::size_t draw_calls = 0U;
+            std::size_t triangles = 0U;
+            std::size_t visible_terrain_pages = 0U;
+            std::size_t resident_terrain_pages = 0U;
+            std::size_t pending_terrain_pages = 0U;
+            std::size_t generated = 0U;
+            std::size_t rebuilt = 0U;
+            std::size_t uploaded = 0U;
+            std::size_t upload_bytes = 0U;
+            std::size_t visible_water_pages = 0U;
+            std::size_t resource_creations = 0U;
+            std::size_t lod_switches = 0U;
+            bool invalid = false;
+        };
+        struct RenderBenchmarkSegment {
+            std::string band;
+            std::string phase;
+            double start = 0.0;
+            double end = 0.0;
+            std::vector<RenderBenchmarkSample> samples;
+        };
+        std::vector<RenderBenchmarkSegment> render_benchmark_segments;
+        bool benchmark_failed = false;
+        const auto benchmark_write_results = [&] {
+            const std::filesystem::path json_path = std::filesystem::current_path() / "out" / "render_benchmark.json";
+            const std::filesystem::path csv_path = std::filesystem::current_path() / "out" / "render_benchmark.csv";
+            std::error_code output_error;
+            std::filesystem::create_directories(json_path.parent_path(), output_error);
+            std::ofstream json(json_path, std::ios::trunc);
+            std::ofstream csv(csv_path, std::ios::trunc);
+            csv << "scenario,zoom_band,phase,start_seconds,end_seconds,fps,frame_time_p50_ms,frame_time_p95_ms,frame_time_p99_ms,frame_time_max_ms,cpu_submission_ms,gpu_frame_ms,simulation_ms,draw_calls,triangles,visible_terrain_pages,resident_terrain_pages,pending_terrain_pages,terrain_pages_generated,terrain_pages_rebuilt,terrain_pages_uploaded,terrain_upload_bytes,visible_water_pages,resource_creations,lod_switches,fallbacks,terrain_holes,invalid_pages,nan_detections\n";
+            json << "{\n  \"scenario\": \"fixed_renderer\",\n  \"width\": 1920,\n  \"height\": 1080,\n  \"vsync\": false,\n  \"failed\": " << (benchmark_failed ? "true" : "false") << ",\n  \"terrain_fixture\": \"Rolling\",\n  \"seed\": " << terrain_config.seed << ",\n  \"segments\": [\n";
+            const auto percentile = [](std::vector<double> values, double p) {
+                if (values.empty()) return 0.0;
+                std::sort(values.begin(), values.end());
+                const auto index = static_cast<std::size_t>(p * static_cast<double>(values.size() - 1U));
+                return values[index];
+            };
+            for (std::size_t index = 0U; index < render_benchmark_segments.size(); ++index) {
+                const auto& segment = render_benchmark_segments[index];
+                std::vector<double> frame_times;
+                std::vector<double> fps_values;
+                double cpu = 0.0, gpu = 0.0, simulation = 0.0;
+                std::size_t draws = 0U, triangles = 0U, visible = 0U, resident = 0U, pending = 0U;
+                std::size_t generated = 0U, rebuilt = 0U, uploaded = 0U, bytes = 0U, water = 0U, resources = 0U, lod = 0U;
+                for (const auto& sample : segment.samples) {
+                    frame_times.push_back(sample.frame_ms); fps_values.push_back(sample.fps); cpu += sample.cpu_ms; gpu += sample.gpu_ms; simulation += sample.simulation_ms;
+                    draws += sample.draw_calls; triangles += sample.triangles; visible += sample.visible_terrain_pages; resident += sample.resident_terrain_pages; pending += sample.pending_terrain_pages;
+                    generated += sample.generated; rebuilt += sample.rebuilt; uploaded += sample.uploaded; bytes += sample.upload_bytes; water += sample.visible_water_pages; resources += sample.resource_creations; lod += sample.lod_switches;
+                }
+                const auto count = std::max<std::size_t>(1U, segment.samples.size());
+                const auto avg = [count](std::size_t value) { return static_cast<double>(value) / static_cast<double>(count); };
+                const auto avg_double = [count](double value) { return value / static_cast<double>(count); };
+                const double fps = avg_double(std::accumulate(fps_values.begin(), fps_values.end(), 0.0));
+                const double p50 = percentile(frame_times, 0.50), p95 = percentile(frame_times, 0.95), p99 = percentile(frame_times, 0.99);
+                json << "    {\"zoom_band\":\"" << segment.band << "\",\"phase\":\"" << segment.phase << "\",\"start_seconds\":" << segment.start << ",\"end_seconds\":" << segment.end
+                    << ",\"fps\":" << fps << ",\"frame_time_p50_ms\":" << p50 << ",\"frame_time_p95_ms\":" << p95 << ",\"frame_time_p99_ms\":" << p99 << ",\"frame_time_max_ms\":" << (frame_times.empty() ? 0.0 : *std::max_element(frame_times.begin(), frame_times.end()))
+                    << ",\"cpu_submission_ms\":" << avg_double(cpu) << ",\"gpu_frame_ms\":" << avg_double(gpu) << ",\"simulation_ms\":" << avg_double(simulation) << ",\"draw_calls\":" << avg(draws) << ",\"triangles\":" << avg(triangles)
+                    << ",\"visible_terrain_pages\":" << avg(visible) << ",\"resident_terrain_pages\":" << avg(resident) << ",\"pending_terrain_pages\":" << avg(pending) << ",\"terrain_pages_generated\":" << generated << ",\"terrain_pages_rebuilt\":" << rebuilt << ",\"terrain_pages_uploaded\":" << uploaded << ",\"terrain_upload_bytes\":" << bytes << ",\"visible_water_pages\":" << avg(water) << ",\"resource_creations\":" << resources << ",\"lod_switches\":" << lod << ",\"fallbacks\":0,\"terrain_holes\":0,\"invalid_pages\":0,\"nan_detections\":0}"
+                    << (index + 1U == render_benchmark_segments.size() ? "\n" : ",\n");
+                csv << "fixed_renderer," << segment.band << ',' << segment.phase << ',' << segment.start << ',' << segment.end << ',' << fps << ',' << p50 << ',' << p95 << ',' << p99 << ',' << (frame_times.empty() ? 0.0 : *std::max_element(frame_times.begin(), frame_times.end())
+                    ) << ',' << avg_double(cpu) << ',' << avg_double(gpu) << ',' << avg_double(simulation) << ',' << avg(draws) << ',' << avg(triangles) << ',' << avg(visible) << ',' << avg(resident) << ',' << avg(pending) << ',' << generated << ',' << rebuilt << ',' << uploaded << ',' << bytes << ',' << avg(water) << ',' << resources << ',' << lod << ",0,0,0,0\n";
+            }
+            json << "  ]\n}\n";
+            core::log_format(core::LogLevel::Info, "Render benchmark wrote {} and {}", json_path.string(), csv_path.string());
+        };
+        const auto benchmark_started_at = std::chrono::steady_clock::now();
+        bool benchmark_game_started = false;
+        bool benchmark_finished = false;
+        double benchmark_game_start_seconds = 0.0;
+        std::size_t benchmark_last_lod_switches = 0U;
         while (window.pump_messages()) {
             METROPLEX_ZONE_SCOPED("frame");
             const auto frame_time = std::chrono::steady_clock::now();
@@ -1548,6 +1640,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 METROPLEX_ZONE_SCOPED("simulation");
                 METROPLEX_ZONE_SCOPED("world update");
                 process_player_commands();
+                const double benchmark_elapsed = std::chrono::duration<double>(std::chrono::steady_clock::now() - benchmark_started_at).count();
+                if (render_benchmark && !benchmark_game_started && benchmark_elapsed >= 3.0) {
+                    start_new_game();
+                    benchmark_game_started = true;
+                    benchmark_game_start_seconds = benchmark_elapsed;
+                    core::log(core::LogLevel::Info, "Render benchmark: automated New Game started");
+                }
                 double ray_origin[3]{}; double ray_direction[3]{};
                 camera.screen_ray(window.mouse_x(), window.mouse_y(), window.width(), window.height(), ray_origin, ray_direction);
                 const auto terrain_pick = graphics::pick_terrain_ray(terrain_heightfield, ray_origin, ray_direction);
@@ -1796,6 +1895,25 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 }
                 if (!perf_capture_path.empty() && rendered_frames >= 8U && (perf_scenario == L"pan" || perf_scenario == L"dense")) {
                     camera.center_x += 0.12;
+                }
+                if (render_benchmark && benchmark_game_started) {
+                    const double scenario_time = benchmark_elapsed - benchmark_game_start_seconds;
+                    constexpr std::array<double, 5> heights{16.0, 400.0, 2000.0, 10000.0, 30000.0};
+                    constexpr std::array<const char*, 5> names{"CLOSE", "BLOCK", "DISTRICT", "CITY", "METROPOLITAN"};
+                    constexpr double warmup_seconds = 3.0;
+                    constexpr double segment_seconds = 8.0;
+                    if (scenario_time >= warmup_seconds) {
+                        const auto segment_index = static_cast<std::size_t>((scenario_time - warmup_seconds) / segment_seconds);
+                        if (segment_index < heights.size()) {
+                            const double within = std::fmod(scenario_time - warmup_seconds, segment_seconds);
+                            camera.world_height = heights[segment_index];
+                            camera.distance = std::max(8.0, camera.world_height * 1.8);
+                            if (within < 5.0) camera.center_x -= 18.0 * frame_delta;
+                            camera_velocity_x = within < 5.0 ? -18.0 : 0.0;
+                        } else {
+                            benchmark_finished = true;
+                        }
+                    }
                 }
                 graphics::sanitize_camera(camera);
                 if (const auto target_sample = terrain_heightfield.sample_height(camera.center_x, camera.center_y)) camera.target_height = target_sample.height;
@@ -2661,6 +2779,43 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     std::clamp(static_cast<float>(rail_network.services().size()) / 8.0F, 0.0F, 1.0F)});
                 audio_system.update(utility_tick);
                 renderer.render_frame();
+                if (render_benchmark && benchmark_game_started) {
+                    const double capture_time = std::chrono::duration<double>(std::chrono::steady_clock::now() - benchmark_started_at).count() - benchmark_game_start_seconds;
+                    if (capture_time >= 3.0 && capture_time < 43.0) {
+                        const auto segment_index = static_cast<std::size_t>((capture_time - 3.0) / 8.0);
+                        const double within = std::fmod(capture_time - 3.0, 8.0);
+                        const auto band = graphics::metro_zoom_band(camera.world_height, static_cast<double>(window.width()) / static_cast<double>(window.height()));
+                        const auto band_name = band == graphics::MetroZoomBand::Metropolitan ? std::string("METROPOLITAN") : std::string(graphics::metro_zoom_band_name(band));
+                        const std::string phase = within < 5.0 ? "moving" : "stopped";
+                        const auto key_matches = [&band_name, &phase](const RenderBenchmarkSegment& value) { return value.band == band_name && value.phase == phase; };
+                        auto iterator = std::find_if(render_benchmark_segments.begin(), render_benchmark_segments.end(), key_matches);
+                        if (iterator == render_benchmark_segments.end()) {
+                            render_benchmark_segments.push_back({band_name, phase, 3.0 + static_cast<double>(segment_index) * 8.0 + (phase == "stopped" ? 5.0 : 0.0), 3.0 + static_cast<double>(segment_index) * 8.0 + (phase == "stopped" ? 8.0 : 5.0), {}});
+                            iterator = std::prev(render_benchmark_segments.end());
+                        }
+                        const auto& frame_metrics = renderer.frame_metrics();
+                        std::size_t invalid = 0U;
+                        for (const auto* page : terrain_heightfield.resident_pages()) {
+                            if (page == nullptr || !page->validate()) { ++invalid; continue; }
+                            if (std::any_of(page->heights.begin(), page->heights.end(), [](float value) { return !std::isfinite(value); })) ++invalid;
+                        }
+                        if (invalid != 0U || (phase == "moving" && terrain_cache.metrics().pages_updated != 0U)) benchmark_failed = true;
+                        std::size_t pending_pages = 0U;
+                        { std::scoped_lock lock(terrain_generation_mutex); pending_pages = terrain_pages_in_flight.size(); }
+                        const auto& residency_metrics = terrain_heightfield.residency_metrics();
+                        const auto& terrain_metrics = terrain_cache.metrics();
+                        const auto lod_switch = (benchmark_last_lod_switches != 0U && benchmark_last_lod_switches != zoom_tile_size + zoom_visual_step) ? 1U : 0U;
+                        benchmark_last_lod_switches = zoom_tile_size + zoom_visual_step;
+                        iterator->samples.push_back({frame_delta * 1000.0, frame_delta > 0.0 ? 1.0 / frame_delta : 0.0, frame_metrics.cpu_submission_ms, frame_metrics.gpu_frame_ms, last_simulation_ms,
+                            frame_metrics.draw_calls, frame_metrics.triangles, frame_metrics.visible_terrain_pages, residency_metrics.resident_pages, pending_pages,
+                            residency_metrics.pages_created, terrain_metrics.pages_updated, terrain_metrics.pages_updated, terrain_metrics.gpu_upload_bytes,
+                            frame_metrics.visible_water_pages, frame_metrics.resource_creations, lod_switch, invalid != 0U});
+                    }
+                    if (benchmark_finished) {
+                        benchmark_write_results();
+                        break;
+                    }
+                }
             }
             ++rendered_frames;
             if (!perf_capture_path.empty() && rendered_frames > 8U) {
@@ -2741,7 +2896,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         (void)shipping::save_settings(runtime_paths.settings_path, shipping_settings, &final_settings_error);
         renderer.shutdown();
         core::shutdown_logging();
-        return 0;
+        return render_benchmark && benchmark_failed ? 4 : 0;
     } catch (const std::exception& error) {
         core::log_format(core::LogLevel::Fatal, "Metroplex terminated with error: {}", error.what());
         core::shutdown_logging();

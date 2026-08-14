@@ -114,6 +114,7 @@ public:
         std::size_t last_upload_bytes = 0;
         std::size_t ui_draw_calls = 0;
         std::size_t ui_vertices = 0;
+        std::size_t resource_creations = 0;
     };
     [[nodiscard]] const FrameMetrics& frame_metrics() const noexcept { return frame_metrics_; }
 
@@ -271,6 +272,7 @@ private:
     float terrain_water_level_ = 0.0F;
     terrain::TerrainMaterialDebugMode terrain_debug_mode_ = terrain::TerrainMaterialDebugMode::None;
     FrameMetrics frame_metrics_{};
+    std::size_t resource_creations_ = 0;
     std::vector<PendingDefaultCopy> pending_default_copies_;
     std::vector<std::unique_ptr<Dx12Buffer>> pending_default_staging_;
     std::array<std::vector<std::unique_ptr<Dx12Buffer>>, frame_count> in_flight_default_staging_{};

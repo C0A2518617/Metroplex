@@ -311,6 +311,7 @@ void Dx12Renderer::create_depth_buffer() {
 }
 
 std::unique_ptr<rhi::Buffer> Dx12Renderer::create_buffer(const rhi::BufferDesc& description, std::span<const std::byte> initial_data) {
+    ++resource_creations_;
     return std::make_unique<Dx12Buffer>(device_.Get(), description, initial_data);
 }
 
@@ -1261,6 +1262,7 @@ void Dx12Renderer::render_frame() {
     }
     command_list_->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
     frame_metrics_.draw_calls = 0U;
+    frame_metrics_.resource_creations = resource_creations_;
     frame_metrics_.triangles = 0U;
     frame_metrics_.instances = 0U;
     frame_metrics_.visible_pages = 0U;
