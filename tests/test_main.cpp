@@ -2547,6 +2547,8 @@ void hydrology_and_water_tests() {
     CHECK(!classify_water_sample(TerrainFixture::Rolling, 0.0, -1.0F, 0, 8, 0).water);
     const auto rolling_stream = classify_water_sample(TerrainFixture::Rolling, 0.0, 1.0F, 8, 8, 0);
     CHECK(rolling_stream.water && rolling_stream.type == WaterBodyType::River);
+    CHECK(!classify_water_sample(TerrainFixture::RiverValley, 0.0, 8.0F, 128, 8, 0).water);
+    CHECK(classify_water_sample(TerrainFixture::RiverValley, 0.0, 1.5F, 8, 8, 0).water);
     const auto coastal_ocean = classify_water_sample(TerrainFixture::Coastal, 0.0, -1.0F, 0, 8, -4);
     CHECK(coastal_ocean.water && coastal_ocean.type == WaterBodyType::Ocean);
     const auto coastal_lake = classify_water_sample(TerrainFixture::Coastal, 0.0, -1.0F, 0, 8, 4);
@@ -4210,6 +4212,13 @@ void shipping_demo_save_tests() {
     ui::PlayerUiState menu_state{}; menu_state.screen = ui::UiScreen::MainMenu;
     const auto menu_layout = ui::build_player_ui_layout(1920U, 1080U, menu_state); CHECK(menu_layout.valid(1920U, 1080U));
     ui::PlayerUiPresentation menu_presentation{}; menu_presentation.build_version = "1.0.0"; menu_presentation.product_label = "METROPLEX";
+    CHECK(!ui::build_player_ui_mesh(1920U, 1080U, menu_state, menu_presentation).vertices.empty());
+    menu_state.screen = ui::UiScreen::NewGameSetup;
+    const auto setup_layout = ui::build_player_ui_layout(1920U, 1080U, menu_state);
+    CHECK(setup_layout.valid(1920U, 1080U));
+    CHECK(std::count_if(setup_layout.controls.begin(), setup_layout.controls.end(), [](const auto& control) {
+        return static_cast<std::uint8_t>(control.id) >= static_cast<std::uint8_t>(ui::UiControlId::NewGameTerrainPrev);
+    }) == 7U);
     CHECK(!ui::build_player_ui_mesh(1920U, 1080U, menu_state, menu_presentation).vertices.empty());
     CHECK(shipping::is_portable_asset_reference("textures/buildings/textures.manifest")); CHECK(!shipping::is_portable_asset_reference("C:/developer/assets/file"));
     std::filesystem::remove_all(root, cleanup);

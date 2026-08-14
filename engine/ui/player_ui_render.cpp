@@ -211,7 +211,9 @@ PlayerUiMesh build_player_ui_mesh(std::uint32_t width, std::uint32_t height, con
     label(canvas, layout.context_panel.x + 13.0F * s, layout.context_panel.y + 9.0F * s,
         category_title(state.category), 1.65F * s, text);
 
-    for (const auto& control : layout.controls) draw_control(canvas, control, s, state.category);
+    if (state.screen != UiScreen::NewGameSetup) {
+        for (const auto& control : layout.controls) draw_control(canvas, control, s, state.category);
+    }
 
     const float stats_x = layout.bottom_hud.x + 236.0F * s;
     label(canvas, stats_x, layout.bottom_hud.y + 15.0F * s, "CITY STATUS", 1.5F * s, muted);
@@ -273,7 +275,8 @@ PlayerUiMesh build_player_ui_mesh(std::uint32_t width, std::uint32_t height, con
             label(canvas, modal.x + modal.width * 0.55F, row_y, presentation.management_rows[index].value.substr(0U, 26U), 1.5F * s, text);
         }
         for (const auto& control : layout.controls) {
-            if (static_cast<std::uint8_t>(control.id) >= static_cast<std::uint8_t>(UiControlId::TaxResidentialDown)) {
+            if (state.screen == UiScreen::NewGameSetup ||
+                static_cast<std::uint8_t>(control.id) >= static_cast<std::uint8_t>(UiControlId::TaxResidentialDown)) {
                 draw_control(canvas, control, s, state.category);
             }
         }

@@ -34,9 +34,16 @@ WaterClassification classify_water_sample(
     if (!std::isfinite(height) || !std::isfinite(water_level)) return result;
     const bool surface_water = terrain_has_standing_water(fixture) &&
         static_cast<double>(height) <= water_level;
+    // River Valley's hydrology accumulation is a drainage signal, not a
+    // shoreline. Without a lowland gate every sufficiently large catchment
+    // becomes a water quad, flooding the entire resident terrain. Keep the
+    // generated river in the shallow valley corridor while retaining the
+    // broader accumulation-driven behavior for the other presets.
+    const bool river_channel = fixture != TerrainFixture::RiverValley ||
+        static_cast<double>(height) <= water_level + 2.5;
     const bool river_water = fixture != TerrainFixture::Flat &&
         accumulation >= stream_accumulation &&
-        (fixture == TerrainFixture::RiverValley || !surface_water);
+        river_channel && (fixture == TerrainFixture::RiverValley || !surface_water);
     if (!surface_water && !river_water) return result;
     result.water = true;
     result.surface_level = river_water ?

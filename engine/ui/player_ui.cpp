@@ -196,6 +196,16 @@ PlayerUiLayout build_player_ui_layout(std::uint32_t width, std::uint32_t height,
         modal_button(UiControlId::SettingsVsync, 204.0F, 266.0F, "V", "VSYNC");
         modal_button(UiControlId::SettingsSave, 24.0F, 360.0F, "S", "SAVE SETTINGS");
         modal_button(UiControlId::SettingsBack, 114.0F, 360.0F, "B", "BACK");
+    } else if (state.screen == UiScreen::NewGameSetup) {
+        layout.controls.clear();
+        modal_button(UiControlId::NewGameTerrainPrev, 24.0F, 64.0F, "<", "PRESET");
+        modal_button(UiControlId::NewGameTerrainNext, 114.0F, 64.0F, ">", "PRESET");
+        modal_button(UiControlId::NewGameSeedReroll, 240.0F, 64.0F, "R", "NEW SEED");
+        modal_button(UiControlId::NewGameWaterDown, 24.0F, 180.0F, "-", "WATER");
+        modal_button(UiControlId::NewGameWaterUp, 114.0F, 180.0F, "+", "WATER");
+        modal_button(UiControlId::NewGameConfirm, 390.0F, 360.0F, "N", "START CITY");
+        modal_button(UiControlId::NewGameCancel, 480.0F, 360.0F, "B", "BACK");
+        return layout;
     }
     if (state.screen == UiScreen::MainMenu || state.screen == UiScreen::PauseMenu || state.screen == UiScreen::DemoEnding) {
         layout.controls.clear();
@@ -320,6 +330,10 @@ std::string_view ui_control_name(UiControlId control) noexcept {
     case UiControlId::SettingsZoomDown: return "SettingsZoomDown"; case UiControlId::SettingsZoomUp: return "SettingsZoomUp";
     case UiControlId::SettingsEdgeScroll: return "SettingsEdgeScroll"; case UiControlId::SettingsVsync: return "SettingsVsync";
     case UiControlId::SettingsSave: return "SettingsSave"; case UiControlId::SettingsBack: return "SettingsBack";
+    case UiControlId::NewGameTerrainPrev: return "NewGameTerrainPrev"; case UiControlId::NewGameTerrainNext: return "NewGameTerrainNext";
+    case UiControlId::NewGameSeedReroll: return "NewGameSeedReroll"; case UiControlId::NewGameWaterDown: return "NewGameWaterDown";
+    case UiControlId::NewGameWaterUp: return "NewGameWaterUp"; case UiControlId::NewGameConfirm: return "NewGameConfirm";
+    case UiControlId::NewGameCancel: return "NewGameCancel";
     }
     return "Unknown";
 }
