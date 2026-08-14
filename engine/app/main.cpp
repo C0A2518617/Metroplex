@@ -619,12 +619,16 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         auto road_visual_snapshot = graphics::build_road_visual_snapshot(road_source, road_visual_registry, road_benchmark_count > 0U ? 512.0 : 4.0);
         graphics::RoadRenderPageCache road_cache(road_benchmark_count > 0U ? 512.0 : 4.0);
         terrain::TerrainConfig terrain_config{};
+        bool terrain_seed_overridden = false;
         terrain_config.fixture = flat_terrain ? terrain::TerrainFixture::Flat : terrain::TerrainFixture::Rolling;
         if (arguments.find(L"--terrain=coastal") != std::wstring::npos) terrain_config.fixture = terrain::TerrainFixture::Coastal;
         else if (arguments.find(L"--terrain=river-valley") != std::wstring::npos) terrain_config.fixture = terrain::TerrainFixture::RiverValley;
         else if (arguments.find(L"--terrain=mountainous") != std::wstring::npos || arguments.find(L"--terrain=ridge") != std::wstring::npos) terrain_config.fixture = terrain::TerrainFixture::Ridge;
         if (terrain_config.fixture == terrain::TerrainFixture::Flat) terrain_config.water_level = -100.0;
-        if (const auto position = arguments.find(L"--seed="); position != std::wstring::npos) terrain_config.seed = std::stoull(arguments.substr(position + 7U));
+        if (const auto position = arguments.find(L"--seed="); position != std::wstring::npos) {
+            terrain_config.seed = std::stoull(arguments.substr(position + 7U));
+            terrain_seed_overridden = true;
+        }
         terrain_config.sample_spacing = 0.5;
         renderer.set_terrain_material(terrain_config.fixture, terrain_config.seed,
             static_cast<float>(terrain_config.water_level), terrain_debug_mode);
@@ -659,6 +663,16 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         std::uint64_t metro_edit_generation = 0;
         terrain::HydrologySystem hydrology;
         terrain::WaterGeographySnapshot water_geography;
+        std::uint64_t new_game_serial = 0U;
+        const auto new_game_seed = [&] {
+            if (terrain_seed_overridden) return terrain_config.seed;
+            auto value = static_cast<std::uint64_t>(std::chrono::high_resolution_clock::now().time_since_epoch().count());
+            value ^= ++new_game_serial * 0x9E3779B97F4A7C15ULL;
+            value ^= value >> 30U; value *= 0xBF58476D1CE4E5B9ULL;
+            value ^= value >> 27U; value *= 0x94D049BB133111EBULL;
+            value ^= value >> 31U;
+            return value == 0U ? 0x4D4554524F504C58ULL : value;
+        };
         const auto refresh_terrain_visual = [&](double world_height, std::uint32_t max_rebuilds) {
             update_zoom_lod(world_height);
             terrain_cache.synchronize(terrain_heightfield, &hydrology.snapshot(),
@@ -803,6 +817,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         // critical auto-pause for the full game, but let the demo timer win.
         game_rules.auto_pause_critical = !demo_build;
         game_rules.difficulty = game::Difficulty::Normal;
+        game_rules.seed = terrain_config.seed;
         game_rules.city_name = "Metroplex";
         game_rules.region_name = "Metroplex Region";
         game::GameSession game_session(game_rules);
@@ -1096,10 +1111,33 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             const auto return_to_city = [&] { player_ui.screen = ui::UiScreen::City; player_ui.tool = ui::PlayerTool::Select; player_ui.speed = ui::SimulationSpeed::One; };
             if (control == MainNewGame) {
                 core::log(core::LogLevel::Info, "UI: New Game selected");
+                terrain_config.seed = new_game_seed();
+                game_rules.seed = terrain_config.seed;
+                renderer.set_terrain_material(terrain_config.fixture, terrain_config.seed,
+                    static_cast<float>(terrain_config.water_level), terrain_debug_mode);
+                terrain_heightfield = terrain::TerrainHeightfield(terrain_config);
+                terrain_cache = {};
+                water_cache = {};
+                hydrology = terrain::HydrologySystem{};
+                water_geography = {};
+                terrain_heightfield.update_residency(camera.center_x, camera.center_y, 2U);
+                hydrology.rebuild(terrain_heightfield);
+                water_geography = terrain::WaterGeographySnapshot::build(terrain_heightfield, hydrology.snapshot());
+                refresh_terrain_visual(camera.world_height, 0U);
+                water_cache.rebuild_resident(terrain_heightfield, hydrology.snapshot(), &water_geography);
+                if (road_benchmark_count == 0U) terrain_road_dependencies.rebuild(terrain_heightfield, road_source);
+                metro_overview = {};
+                metro_overview_hash = 0U;
+                geometry_dirty = true;
+                terrain_upload_required = true;
+                water_upload_required = true;
+                page_upload_required = true;
+                building_upload_required = true;
                 game_rules.mode = demo_build ? game::GameMode::Demo : game::GameMode::Standard;
                 game_rules.maximum_elapsed_ticks = demo_build ? 2'400U : 0U;
                 game_rules.auto_pause_critical = !demo_build;
                 game_session = game::GameSession(game_rules); game_session.start_new_game(); game_active = true; return_to_city();
+                core::log_format(core::LogLevel::Info, "UI: New Game terrain seed {}", terrain_heightfield.config().seed);
                 core::log(core::LogLevel::Info, "UI: New Game ready");
                 return;
             }
