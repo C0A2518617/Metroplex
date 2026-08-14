@@ -391,7 +391,9 @@ void Dx12Renderer::create_terrain_pipeline() {
     pipeline_description.VS = {vertex_shader.data(), vertex_shader.size()};
     pipeline_description.PS = {pixel_shader.data(), pixel_shader.size()};
     pipeline_description.RasterizerState.FillMode = D3D12_FILL_MODE_SOLID;
-    pipeline_description.RasterizerState.CullMode = D3D12_CULL_MODE_NONE;
+    // Terrain is a one-sided surface. Rendering both winding directions makes
+    // the underside of the finite world visible while orbiting or streaming.
+    pipeline_description.RasterizerState.CullMode = D3D12_CULL_MODE_BACK;
     pipeline_description.RasterizerState.FrontCounterClockwise = FALSE;
     pipeline_description.RasterizerState.DepthClipEnable = TRUE;
     pipeline_description.BlendState.RenderTarget[0].RenderTargetWriteMask = D3D12_COLOR_WRITE_ENABLE_ALL;
@@ -691,7 +693,10 @@ void Dx12Renderer::update_terrain_pages(std::span<const TerrainRenderPage* const
         if (found == terrain_pages_.end() || found->second.source_version != page->source_version) changed = true;
         if (found != terrain_pages_.end() && found->second.source_version != page->source_version) needs_idle = true;
     }
-    for (const auto& [id, page] : terrain_pages_) { (void)page; if (!incoming.contains(id)) { changed = true; needs_idle = true; } }
+    // Removing a page does not require an immediate GPU idle. Its buffers are
+    // retired behind the last submitted fence below, so camera streaming does
+    // not stall the whole queue every time the residency ring moves.
+    for (const auto& [id, page] : terrain_pages_) { (void)page; if (!incoming.contains(id)) changed = true; }
     if (!changed) return;
     if (needs_idle) wait_idle();
     std::unordered_set<terrain::TerrainPageCoord, terrain::TerrainPageCoordHash> active;
@@ -738,9 +743,9 @@ void Dx12Renderer::update_terrain_pages(std::span<const TerrainRenderPage* const
     }
     for (auto iterator = terrain_pages_.begin(); iterator != terrain_pages_.end();) {
         if (!active.contains(iterator->first)) {
-            if (iterator->second.vertices) default_resident_.erase(iterator->second.vertices->native_resource());
-            if (iterator->second.indices) default_resident_.erase(iterator->second.indices->native_resource());
-            if (iterator->second.visual_values) default_resident_.erase(iterator->second.visual_values->native_resource());
+            retire_default_buffer(iterator->second.vertices);
+            retire_default_buffer(iterator->second.indices);
+            retire_default_buffer(iterator->second.visual_values);
             iterator = terrain_pages_.erase(iterator);
         } else ++iterator;
     }
@@ -772,7 +777,8 @@ void Dx12Renderer::update_water_pages(std::span<const WaterRenderPage* const> pa
             found->second.index_count != static_cast<std::uint32_t>(page->mesh.indices.size())) changed = true;
         if (found != water_pages_.end() && found->second.source_version != page->source_version) needs_idle = true;
     }
-    for (const auto& [id, page] : water_pages_) { (void)page; if (!incoming.contains(id)) { changed = true; needs_idle = true; } }
+    // Water page removals use the same fence-backed retirement as Terrain.
+    for (const auto& [id, page] : water_pages_) { (void)page; if (!incoming.contains(id)) changed = true; }
     if (!changed) return;
     if (needs_idle) wait_idle();
     std::unordered_set<terrain::TerrainPageCoord, terrain::TerrainPageCoordHash> active;
@@ -787,9 +793,9 @@ void Dx12Renderer::update_water_pages(std::span<const WaterRenderPage* const> pa
         const auto traffic_bytes = std::as_bytes(std::span<const std::uint8_t>(page->traffic_values));
         if (gpu.source_version != page->source_version || gpu.index_count != static_cast<std::uint32_t>(page->mesh.indices.size())) {
             if (page->mesh.indices.empty() || page->mesh.vertices.empty()) {
-                if (gpu.vertices) default_resident_.erase(gpu.vertices->native_resource());
-                if (gpu.indices) default_resident_.erase(gpu.indices->native_resource());
-                if (gpu.traffic) default_resident_.erase(gpu.traffic->native_resource());
+                retire_default_buffer(gpu.vertices);
+                retire_default_buffer(gpu.indices);
+                retire_default_buffer(gpu.traffic);
                 gpu = {};
                 gpu.source_version = page->source_version;
                 gpu.bounds = page->bounds;
@@ -820,9 +826,9 @@ void Dx12Renderer::update_water_pages(std::span<const WaterRenderPage* const> pa
     }
     for (auto iterator = water_pages_.begin(); iterator != water_pages_.end();) {
         if (!active.contains(iterator->first)) {
-            if (iterator->second.vertices) default_resident_.erase(iterator->second.vertices->native_resource());
-            if (iterator->second.indices) default_resident_.erase(iterator->second.indices->native_resource());
-            if (iterator->second.traffic) default_resident_.erase(iterator->second.traffic->native_resource());
+            retire_default_buffer(iterator->second.vertices);
+            retire_default_buffer(iterator->second.indices);
+            retire_default_buffer(iterator->second.traffic);
             iterator = water_pages_.erase(iterator);
         } else ++iterator;
     }
@@ -1006,6 +1012,21 @@ void Dx12Renderer::release_render_targets() noexcept {
     for (auto& target : render_targets_) target.Reset();
 }
 
+void Dx12Renderer::retire_default_buffer(std::unique_ptr<Dx12Buffer>& buffer) {
+    if (!buffer) return;
+    default_resident_.erase(buffer->native_resource());
+    const auto last_submitted = next_fence_value_ == 0U ? 0U : next_fence_value_ - 1U;
+    retired_default_buffers_.push_back({last_submitted, std::move(buffer)});
+}
+
+void Dx12Renderer::collect_retired_default_buffers() {
+    const auto completed = fence_ ? fence_->GetCompletedValue() : UINT64_MAX;
+    retired_default_buffers_.erase(std::remove_if(retired_default_buffers_.begin(), retired_default_buffers_.end(),
+        [completed](const RetiredDefaultBuffer& retired) {
+            return retired.fence_value == 0U || retired.fence_value <= completed;
+        }), retired_default_buffers_.end());
+}
+
 void Dx12Renderer::wait_for_frame(std::uint32_t frame) {
     const auto value = fence_values_[frame];
     if (value == 0 || fence_->GetCompletedValue() >= value) return;
@@ -1071,6 +1092,7 @@ void Dx12Renderer::render_frame() {
     if (!initialized_ || extent_.width == 0 || extent_.height == 0) return;
     const auto cpu_start = std::chrono::steady_clock::now();
     wait_for_frame(frame_index_);
+    collect_retired_default_buffers();
     in_flight_default_staging_[frame_index_].clear();
     read_gpu_timestamp(frame_index_);
     if (preview_buffer_revisions_[frame_index_] != preview_revision_) {
@@ -1517,6 +1539,7 @@ void Dx12Renderer::shutdown() noexcept {
     pending_default_copies_.clear();
     pending_default_staging_.clear();
     for (auto& staging : in_flight_default_staging_) staging.clear();
+    retired_default_buffers_.clear();
     default_resident_.clear();
     release_render_targets();
     vertex_buffer_.reset();

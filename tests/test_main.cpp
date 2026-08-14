@@ -332,6 +332,18 @@ void terrain_tests() {
     CHECK(tiled.pages == 1U);
     CHECK(tiled.vertices == 4U * config.resolution * config.resolution);
 
+    TerrainHeightfield partial_tile_field(config);
+    partial_tile_field.ensure_resident({0, 0});
+    partial_tile_field.ensure_resident({1, 0});
+    partial_tile_field.ensure_resident({0, 1});
+    graphics::TerrainRenderPageCache partial_tile_cache;
+    const auto partial_tile = partial_tile_cache.synchronize(partial_tile_field, nullptr, 1U, 2U);
+    CHECK(partial_tile.pages == 0U);
+    CHECK(partial_tile_cache.pages().empty());
+    partial_tile_field.ensure_resident({1, 1});
+    const auto completed_tile = partial_tile_cache.synchronize(partial_tile_field, nullptr, 1U, 2U);
+    CHECK(completed_tile.pages == 1U);
+
     TerrainHeightfield lod_field(config);
     lod_field.update_residency(4.0, 4.0, 1U);
     graphics::TerrainRenderPageCache lod_cache;

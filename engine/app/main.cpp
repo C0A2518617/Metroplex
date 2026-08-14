@@ -1732,9 +1732,20 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 previously_resident.reserve(terrain_heightfield.resident_pages().size());
                 for (const auto* page : terrain_heightfield.resident_pages()) previously_resident.insert(page->coord);
                 const bool camera_busy = std::hypot(camera_velocity_x, camera_velocity_z) > 2.0 || zoom_axis_total != 0.0;
-                const auto create_budget = graphics::metro_draw_detailed_terrain(zoom_band) ? (camera_busy ? 2U : 3U) : 0U;
+                const auto create_budget = graphics::metro_draw_detailed_terrain(zoom_band) ? (camera_busy ? 4U : 6U) : 0U;
+                // Bias page creation toward the movement direction while
+                // keeping the real camera inside the residency radius. This
+                // reduces the visible-latency window without generating the
+                // entire far ring synchronously in one frame.
+                const auto camera_speed = std::hypot(camera_velocity_x, camera_velocity_z);
+                const auto lookahead_pages = camera_busy ? std::clamp<std::int32_t>(
+                    static_cast<std::int32_t>(std::ceil(camera_speed * 0.20 / terrain_heightfield.page_extent())), 1, 3) : 0;
+                const auto stream_length = static_cast<double>(lookahead_pages) * terrain_heightfield.page_extent();
+                const auto stream_scale = camera_speed > 1.0e-6 ? stream_length / camera_speed : 0.0;
+                const auto stream_center_x = camera.center_x + camera_velocity_x * stream_scale;
+                const auto stream_center_z = camera.center_y + camera_velocity_z * stream_scale;
                 const auto& residency = terrain_heightfield.update_residency(
-                    camera.center_x, camera.center_y, residency_radius, keep_radius, create_budget);
+                    stream_center_x, stream_center_z, residency_radius, keep_radius, create_budget);
                 const bool lod_changed = previous_tile_size != zoom_tile_size || previous_visual_step != zoom_visual_step;
                 if (graphics::metro_draw_detailed_terrain(zoom_band) &&
                     (residency.pages_created != 0U || residency.pages_destroyed != 0U || lod_changed)) {

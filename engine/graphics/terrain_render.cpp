@@ -230,10 +230,30 @@ const TerrainRenderMetrics& TerrainRenderPageCache::synchronize(const terrain::T
     const bool tile_layout_changed = std::any_of(pages_.begin(), pages_.end(),
         [tile_size](const auto& entry) { return entry.second.tile_size != tile_size; });
     if (tile_layout_changed) max_rebuilds = 0U;
-    std::unordered_set<terrain::TerrainPageCoord, terrain::TerrainPageCoordHash> tiles;
-    tiles.reserve(heightfield.resident_pages().size());
+    // A streamed tile is only drawable when every source page it covers is
+    // resident. Publishing a partial tile is dangerous when the overview
+    // mesh is clipped to detailed bounds: the mesh may contain one quadrant
+    // while its bounds hide the whole tile area, exposing the clear colour.
+    std::unordered_set<terrain::TerrainPageCoord, terrain::TerrainPageCoordHash> candidate_tiles;
+    candidate_tiles.reserve(heightfield.resident_pages().size());
     for (const auto* source : heightfield.resident_pages()) {
-        tiles.insert({align_down(source->coord.x, tile_size), align_down(source->coord.z, tile_size)});
+        candidate_tiles.insert({align_down(source->coord.x, tile_size), align_down(source->coord.z, tile_size)});
+    }
+    std::unordered_set<terrain::TerrainPageCoord, terrain::TerrainPageCoordHash> tiles;
+    tiles.reserve(candidate_tiles.size());
+    for (const auto tile : candidate_tiles) {
+        bool complete = true;
+        for (std::uint32_t dz = 0; dz < tile_size && complete; ++dz) {
+            for (std::uint32_t dx = 0; dx < tile_size; ++dx) {
+                const terrain::TerrainPageCoord coord{tile.x + static_cast<std::int32_t>(dx),
+                    tile.z + static_cast<std::int32_t>(dz)};
+                if (heightfield.find_page(coord) == nullptr) {
+                    complete = false;
+                    break;
+                }
+            }
+        }
+        if (complete) tiles.insert(tile);
     }
     std::uint32_t rebuilt = 0;
     for (const auto tile : tiles) {

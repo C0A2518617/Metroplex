@@ -132,6 +132,8 @@ private:
     void release_render_targets() noexcept;
     void wait_for_frame(std::uint32_t frame);
     void read_gpu_timestamp(std::uint32_t frame);
+    void retire_default_buffer(std::unique_ptr<Dx12Buffer>& buffer);
+    void collect_retired_default_buffers();
     void replace_default_buffer(std::unique_ptr<Dx12Buffer>& slot, std::size_t capacity);
     void queue_default_upload(Dx12Buffer& dest, std::span<const std::byte> data);
     void flush_default_uploads();
@@ -272,6 +274,11 @@ private:
     std::vector<PendingDefaultCopy> pending_default_copies_;
     std::vector<std::unique_ptr<Dx12Buffer>> pending_default_staging_;
     std::array<std::vector<std::unique_ptr<Dx12Buffer>>, frame_count> in_flight_default_staging_{};
+    struct RetiredDefaultBuffer {
+        std::uint64_t fence_value = 0;
+        std::unique_ptr<Dx12Buffer> buffer;
+    };
+    std::vector<RetiredDefaultBuffer> retired_default_buffers_;
     std::unordered_set<ID3D12Resource*> default_resident_;
 };
 
