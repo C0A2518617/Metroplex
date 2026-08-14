@@ -105,6 +105,7 @@ set(METROPLEX_ENGINE_SOURCES
     engine/game/game_session.cpp
     engine/game/game_session_save.cpp
     engine/audio/audio_runtime.cpp
+    engine/audio/audio_system.cpp
     engine/shipping/runtime_paths.cpp
     engine/shipping/settings.cpp
     engine/shipping/save_manager.cpp

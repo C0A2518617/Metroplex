@@ -1,15 +1,10 @@
 #include "engine/ui/notification_center.h"
 
 #include <algorithm>
-#include <array>
 
 namespace metroplex::ui {
 namespace {
 int rank(NotificationSeverity severity) noexcept { return static_cast<int>(severity); }
-NotificationSignal alert(std::string key, NotificationCategory category, NotificationSeverity severity,
-    std::string problem, std::string cause, std::string action, NotificationTarget target = {}) {
-    return {std::move(key), category, severity, std::move(problem), std::move(cause), std::move(action), target, true};
-}
 } // namespace
 
 NotificationCenter::NotificationCenter(std::uint64_t cooldown_ticks, std::size_t visible_limit, std::size_t history_limit)
@@ -75,36 +70,6 @@ std::size_t NotificationCenter::active_warning_count() const noexcept {
     return static_cast<std::size_t>(std::count_if(notifications_.begin(), notifications_.end(), [](const auto& value) {
         return value.state == NotificationState::Active && value.signal.severity != NotificationSeverity::Info;
     }));
-}
-
-std::vector<NotificationSignal> diagnose_city_alerts(const CityAlertInputs& inputs) {
-    std::vector<NotificationSignal> result;
-    constexpr std::array utility_names{"Power", "Water", "Sewage", "Waste", "Telecommunications"};
-    constexpr std::array utility_keys{"utility.power", "utility.water", "utility.sewage", "utility.waste", "utility.telecom"};
-    for (std::size_t index = 0U; index < inputs.utility_service.size(); ++index) if (inputs.utility_service[index] < 0.85) {
-        const auto critical = inputs.utility_service[index] < 0.55;
-        result.push_back(alert(utility_keys[index], NotificationCategory::Utilities, critical ? NotificationSeverity::Critical : NotificationSeverity::Warning,
-            std::string(utility_names[index]) + " service shortage", "Demand exceeds reachable supply or coverage",
-            std::string("Open the ") + utility_names[index] + " data view and add capacity",
-            {.data_view = index == 0U ? DataMetric::PowerStress : index == 1U ? DataMetric::WaterStress : index == 2U ? DataMetric::SewageStress : index == 3U ? DataMetric::WasteStress : DataMetric::TelecomStress}));
-    }
-    if (inputs.maximum_road_volume_capacity > 0.90) result.push_back(alert("traffic.congestion", NotificationCategory::Traffic,
-        inputs.maximum_road_volume_capacity > 1.10 ? NotificationSeverity::Critical : NotificationSeverity::Warning,
-        "Severe road congestion", "Traffic volume is approaching or exceeding road capacity", "Inspect the busiest corridor and add an alternate route", {.data_view = DataMetric::Congestion}));
-    if (inputs.overloaded_rail_services > 0U || inputs.overloaded_rail_stations > 0U) result.push_back(alert("rail.capacity", NotificationCategory::Rail, NotificationSeverity::Critical,
-        "Rail capacity is overloaded", "Passenger demand exceeds service or station capacity", "Open Rail Services and assign more trainsets", {.screen = UiScreen::RailServices}));
-    if (inputs.unemployment > 0.12) result.push_back(alert("economy.unemployment", NotificationCategory::Employment, NotificationSeverity::Warning,
-        "Unemployment is high", "Job growth is below the available workforce", "Review commercial and industrial demand constraints", {.data_view = DataMetric::Unemployment}));
-    if (inputs.housing_vacancy > 0.18) result.push_back(alert("housing.vacancy", NotificationCategory::Housing, NotificationSeverity::Warning,
-        "Housing vacancy is high", "Residential capacity is growing faster than occupied households", "Pause new residential zoning and improve local demand", {.data_view = DataMetric::Vacancy}));
-    if (inputs.freight_unmet_ratio > 0.10) result.push_back(alert("freight.unmet", NotificationCategory::Freight, NotificationSeverity::Warning,
-        "Freight demand is unmet", "Industrial supply chains lack capacity or access", "Inspect freight bottlenecks and gateway access", {.data_view = DataMetric::FreightBottleneck}));
-    if (inputs.fiscal_stress > 0.65) result.push_back(alert("finance.stress", NotificationCategory::Finance,
-        inputs.fiscal_stress > 0.85 ? NotificationSeverity::Critical : NotificationSeverity::Warning,
-        "Fiscal stress is elevated", "Debt service and expenditure are pressuring revenue", "Open Finance and review taxes and budgets", {.screen = UiScreen::Finance}));
-    if (inputs.cash < 0.0) result.push_back(alert("finance.negative_cash", NotificationCategory::Finance, NotificationSeverity::Critical,
-        "Cash balance is negative", "Current obligations exceed available cash", "Pause capital construction and open Finance", {.screen = UiScreen::Finance}));
-    return result;
 }
 
 } // namespace metroplex::ui

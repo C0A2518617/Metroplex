@@ -43,6 +43,7 @@
 #include "engine/ui/advisor_news.h"
 #include "engine/game/game_session.h"
 #include "engine/audio/audio_runtime.h"
+#include "engine/audio/audio_system.h"
 #include "engine/shipping/runtime_paths.h"
 #include "engine/shipping/settings.h"
 #include "engine/shipping/save_manager.h"
@@ -865,12 +866,16 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         bool game_active = false;
         player_ui.screen = ui::UiScreen::MainMenu;
         audio::AudioRuntime audio_runtime;
-        audio_runtime.set_settings({shipping_settings.master_volume, shipping_settings.ui_volume, shipping_settings.effects_volume,
-            shipping_settings.ambient_volume, shipping_settings.music_volume, shipping_settings.muted});
         std::string audio_error;
-        (void)audio_runtime.register_builtin_clip({1U, "ui_click", {}, audio::AudioCategory::UI, 0.45F, 1.0F, false, false, 220U}, &audio_error);
-        (void)audio_runtime.register_builtin_clip({2U, "construction", {}, audio::AudioCategory::Construction, 0.65F, 1.0F, false, false, 180U}, &audio_error);
-        (void)audio_runtime.register_builtin_clip({3U, "notification", {}, audio::AudioCategory::Notification, 0.75F, 1.0F, false, false, 240U}, &audio_error);
+        if (!audio::register_default_builtin_audio_assets(audio_runtime, &audio_error))
+            core::log_format(core::LogLevel::Warning, "Audio asset registration incomplete: {}", audio_error);
+        audio::AudioRuntimeBackend audio_backend(audio_runtime);
+        audio::AudioSystem audio_system(audio_backend);
+        audio_system.set_settings({shipping_settings.master_volume, shipping_settings.ui_volume, shipping_settings.effects_volume,
+            shipping_settings.ambient_volume, shipping_settings.music_volume, shipping_settings.muted});
+        audio::AudioPresentationBridge audio_bridge(audio_system);
+        audio::AudioDirector audio_director(audio_system);
+        audio_system.emit(audio::make_audio_event(audio::AudioEventType::MenuEnter, 0U));
         ui::PlayerCommandQueue player_commands;
         ui::NotificationFeed notification_feed;
         ui::NotificationCenter advisor_notifications;
@@ -1048,6 +1053,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 static_cast<float>(terrain_config.water_level), terrain_debug_mode);
             compile_routing(); building_projection.project_all(); parcel_visual_pages = graphics::project_parcel_buildings(parcel_buildings, building_projection.assets(), utility_tick, nullptr, &terrain_heightfield);
             advisor_notifications = ui::NotificationCenter{}; advisor_system = ui::AdvisorSystem{}; city_news = ui::NewsFeed{};
+            std::uint64_t restored_audio_milestones = 0U;
+            for (const auto& milestone : game_session.milestones()) if (milestone.completed)
+                restored_audio_milestones |= std::uint64_t{1} << static_cast<std::uint8_t>(milestone.id);
+            audio_bridge.reset_presentation_tracking(restored_audio_milestones, rail_network.services().size());
             last_advisor_tick = std::numeric_limits<std::uint64_t>::max(); last_game_event_sequence = 0U;
             observed_tutorial_step = game_session.tutorial().current; tutorial_step_started_at = std::chrono::steady_clock::now();
             geometry_dirty = true; terrain_upload_required = true; preview_upload_required = true; page_upload_required = true; building_upload_required = true; return true;
@@ -1062,7 +1071,6 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 std::optional<game::TutorialAction> tutorial_action;
                 if (!result.success()) {
                     notification_feed.push(result.message_key, ui::NotificationSeverity::Warning, utility_tick);
-                    (void)audio_runtime.play(3U, 0.0F, 0.0F, 0.0F, 1.0F, &audio_error);
                     core::log_format(core::LogLevel::Warning, "Player command {} rejected: {}", command.sequence, result.message_key);
                     continue;
                 }
@@ -1147,13 +1155,19 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 }, command.payload);
                 if (!result.success()) {
                     notification_feed.push(ui::command_result_text(result.code), ui::NotificationSeverity::Warning, utility_tick);
-                    (void)audio_runtime.play(3U, 0.0F, 0.0F, 0.0F, 1.0F, &audio_error);
                 } else if (result.state_changed) {
                     if (tutorial_action) (void)game_session.record_action(*tutorial_action, utility_tick);
                     notification_feed.push("Applied", ui::NotificationSeverity::Info, utility_tick);
-                    const bool construction = !std::holds_alternative<ui::SetSimulationSpeedCommand>(command.payload) &&
-                        !std::holds_alternative<ui::SetTaxRateCommand>(command.payload) && !std::holds_alternative<ui::SetFundingCommand>(command.payload);
-                    (void)audio_runtime.play(construction ? 2U : 1U, 0.0F, 0.0F, 0.0F, 1.0F, &audio_error);
+                    if (const auto* speed = std::get_if<ui::SetSimulationSpeedCommand>(&command.payload)) {
+                        audio_system.emit(audio::make_audio_event(speed->speed == ui::SimulationSpeed::Paused ?
+                            audio::AudioEventType::Pause : audio::AudioEventType::Resume, utility_tick));
+                    } else {
+                        const auto action = std::holds_alternative<ui::BuildRoadCommand>(command.payload) ? audio::PlayerAudioAction::Road :
+                            std::holds_alternative<ui::RemoveRoadCommand>(command.payload) ? audio::PlayerAudioAction::Demolition :
+                            std::holds_alternative<ui::PlaceCivicCommand>(command.payload) ? audio::PlayerAudioAction::Civic :
+                            std::holds_alternative<ui::PlaceUtilityLineCommand>(command.payload) ? audio::PlayerAudioAction::Utility : audio::PlayerAudioAction::Other;
+                        audio_bridge.command_succeeded(action, utility_tick);
+                    }
                 }
             }
             notification_feed.expire(utility_tick);
@@ -1204,17 +1218,21 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             game_rules.auto_pause_critical = !demo_build;
             game_session = game::GameSession(game_rules);
             game_session.start_new_game();
+            audio_bridge.reset_presentation_tracking();
             advisor_notifications = ui::NotificationCenter{}; advisor_system = ui::AdvisorSystem{}; city_news = ui::NewsFeed{};
             last_advisor_tick = std::numeric_limits<std::uint64_t>::max(); last_game_event_sequence = 0U;
             observed_tutorial_step = game_session.tutorial().current; tutorial_step_started_at = std::chrono::steady_clock::now();
             game_active = true;
             return_to_city();
+            audio_system.emit(audio::make_audio_event(audio::AudioEventType::GameEnter, utility_tick));
             core::log_format(core::LogLevel::Info, "UI: New Game terrain seed {}", terrain_heightfield.config().seed);
             core::log(core::LogLevel::Info, "UI: New Game ready");
         };
         const auto apply_ui_control = [&](ui::UiControlId control) {
             using enum ui::UiControlId;
             if (control == CaptureOnly) return;
+            if (control != NewGameCancel && control != SettingsBack)
+                audio_system.emit(audio::make_audio_event(audio::AudioEventType::UiConfirm, utility_tick));
             if (control == TutorialSkip) { game_session.skip_tutorial(); player_ui.tutorial_active = false; return; }
             if (control == NewGameTerrainPrev) { cycle_pending_terrain_fixture(-1); return; }
             if (control == NewGameTerrainNext) { cycle_pending_terrain_fixture(1); return; }
@@ -1226,7 +1244,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 }
                 return;
             }
-            if (control == NewGameCancel) { player_ui.screen = ui::UiScreen::MainMenu; player_ui.speed = ui::SimulationSpeed::Paused; return; }
+            if (control == NewGameCancel) { audio_system.emit(audio::make_audio_event(audio::AudioEventType::UiCancel, utility_tick)); player_ui.screen = ui::UiScreen::MainMenu; player_ui.speed = ui::SimulationSpeed::Paused; return; }
             if (control == NewGameConfirm) { start_new_game(); return; }
             if (control == MainNewGame) {
                 core::log(core::LogLevel::Info, "UI: New Game selected");
@@ -1235,6 +1253,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 player_ui.screen = ui::UiScreen::NewGameSetup;
                 player_ui.tool = ui::PlayerTool::Select;
                 player_ui.speed = ui::SimulationSpeed::Paused;
+                audio_system.emit(audio::make_audio_event(audio::AudioEventType::UiOpen, utility_tick));
                 return;
             }
             if (control == MainContinue || control == MainLoadGame) {
@@ -1248,11 +1267,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 }
                 return;
             }
-            if (control == MainSettings || control == PauseSettings) { player_ui.screen = ui::UiScreen::Settings; return; }
+            if (control == MainSettings || control == PauseSettings) { player_ui.screen = ui::UiScreen::Settings; audio_system.emit(audio::make_audio_event(audio::AudioEventType::UiOpen, utility_tick)); return; }
             if (control == MainCredits) { player_ui.screen = ui::UiScreen::Settings; return; }
             if (control == SettingsMute) {
                 shipping_settings.muted = !shipping_settings.muted;
-                audio_runtime.set_settings({shipping_settings.master_volume, shipping_settings.ui_volume, shipping_settings.effects_volume,
+                audio_system.set_settings({shipping_settings.master_volume, shipping_settings.ui_volume, shipping_settings.effects_volume,
                     shipping_settings.ambient_volume, shipping_settings.music_volume, shipping_settings.muted});
                 return;
             }
@@ -1278,9 +1297,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             if (control == SettingsEdgeScroll) { shipping_settings.edge_scroll = !shipping_settings.edge_scroll; return; }
             if (control == SettingsVsync) { shipping_settings.vsync = !shipping_settings.vsync; apply_graphics_quality(); return; }
             if (control == SettingsSave) { std::string save_error; if (!shipping::save_settings(runtime_paths.settings_path, shipping_settings, &save_error)) core::log_format(core::LogLevel::Warning, "Settings save failed: {}", save_error); return; }
-            if (control == SettingsBack) { player_ui.screen = game_active ? ui::UiScreen::PauseMenu : ui::UiScreen::MainMenu; return; }
+            if (control == SettingsBack) { player_ui.screen = game_active ? ui::UiScreen::PauseMenu : ui::UiScreen::MainMenu; audio_system.emit(audio::make_audio_event(audio::AudioEventType::UiClose, utility_tick)); return; }
             if (control == MainQuit || control == PauseQuit) { PostMessageW(window.native_handle(), WM_CLOSE, 0, 0); return; }
-            if (control == PauseResume) { return_to_city(); return; }
+            if (control == PauseResume) { return_to_city(); audio_system.emit(audio::make_audio_event(audio::AudioEventType::Resume, utility_tick)); return; }
             if (control == PauseSave) {
                 std::string save_error; if (!save_manager.save(shipping::SaveSlot::ManualSave, capture_city_state(), {}, &save_error)) notification_feed.push("Unable to save", ui::NotificationSeverity::Critical, utility_tick);
                 else notification_feed.push("Saved", ui::NotificationSeverity::Info, utility_tick);
@@ -1296,7 +1315,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             }
             if (control == PauseMainMenu) {
                 if (game_active) { std::string save_error; (void)save_manager.save(shipping::SaveSlot::QuickSave, capture_city_state(), {}, &save_error); }
-                player_ui.screen = ui::UiScreen::MainMenu; player_ui.speed = ui::SimulationSpeed::Paused; return;
+                player_ui.screen = ui::UiScreen::MainMenu; player_ui.speed = ui::SimulationSpeed::Paused;
+                audio_system.emit(audio::make_audio_event(audio::AudioEventType::MenuEnter, utility_tick)); return;
             }
             if (control == DemoContinueToFull) {
                 auto state = capture_city_state(); state.session.rules.mode = game::GameMode::Standard; state.session.rules.maximum_elapsed_ticks = 0U; state.session.demo_state = game::DemoState::NotApplicable;
@@ -1308,7 +1328,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             }
             if (control == DemoExit) { player_ui.screen = ui::UiScreen::MainMenu; game_active = false; return; }
             if (control == Pause) {
-                if (player_ui.screen == ui::UiScreen::City) { player_ui.speed = ui::SimulationSpeed::Paused; player_ui.screen = ui::UiScreen::PauseMenu; }
+                if (player_ui.screen == ui::UiScreen::City) { player_ui.speed = ui::SimulationSpeed::Paused; player_ui.screen = ui::UiScreen::PauseMenu; audio_system.emit(audio::make_audio_event(audio::AudioEventType::Pause, utility_tick)); }
                 return;
             }
             if (control == SpeedOne || control == SpeedTwo || control == SpeedFour) {
@@ -2035,16 +2055,17 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                                     (void)visual_finance.record_capital_expenditure(built.estimated_cost);
                                     notification_feed.push("Rail track built", ui::NotificationSeverity::Info, utility_tick);
                                     (void)game_session.record_action(game::TutorialAction::RailTrackBuilt, utility_tick);
+                                    audio_bridge.command_succeeded(audio::PlayerAudioAction::Rail, utility_tick, audio::AudioWorldPosition{static_cast<float>(cursor.x), 0.0F, static_cast<float>(cursor.y)});
                                 } else notification_feed.push("Rail track invalid", ui::NotificationSeverity::Warning, utility_tick);
                                 rail_pending_start.reset();
                             }
                         } else if (player_ui.active_option == ui::UiControlId::RailStation) {
                             const auto id = rail_network.add_station(cursor.x, cursor.y, "Station " + std::to_string(rail_network.stations().size() + 1U), terrain_heightfield);
-                            if (id != 0U) { (void)visual_finance.record_capital_expenditure(2400.0); (void)game_session.record_action(game::TutorialAction::RailStationBuilt, utility_tick); }
+                            if (id != 0U) { (void)visual_finance.record_capital_expenditure(2400.0); (void)game_session.record_action(game::TutorialAction::RailStationBuilt, utility_tick); audio_bridge.command_succeeded(audio::PlayerAudioAction::Rail, utility_tick, audio::AudioWorldPosition{static_cast<float>(cursor.x), 0.0F, static_cast<float>(cursor.y)}); }
                             else notification_feed.push("Station location invalid", ui::NotificationSeverity::Warning, utility_tick);
                         } else if (player_ui.active_option == ui::UiControlId::RailDepot) {
                             const auto id = rail_network.add_depot(cursor.x, cursor.y, terrain_heightfield);
-                            if (id != 0U) { (void)visual_finance.record_capital_expenditure(3600.0); (void)game_session.record_action(game::TutorialAction::RailDepotBuilt, utility_tick); }
+                            if (id != 0U) { (void)visual_finance.record_capital_expenditure(3600.0); (void)game_session.record_action(game::TutorialAction::RailDepotBuilt, utility_tick); audio_bridge.command_succeeded(audio::PlayerAudioAction::Rail, utility_tick, audio::AudioWorldPosition{static_cast<float>(cursor.x), 0.0F, static_cast<float>(cursor.y)}); }
                             else notification_feed.push("Depot location invalid", ui::NotificationSeverity::Warning, utility_tick);
                         } else if (player_ui.active_option == ui::UiControlId::RailService || player_ui.active_option == ui::UiControlId::RailServiceRapid) {
                             const auto nearest = [&]() -> rail::RailStationId {
@@ -2065,7 +2086,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                                         rail_network.assign_trainsets(service, 2U) && rail_network.set_service_state(service, rail::RailOperatingState::Active);
                                 }
                                 if (service != 0U) managed_rail_service = service;
-                                if (service_ready) (void)game_session.record_action(game::TutorialAction::RailServiceCreated, utility_tick);
+                                if (service_ready) { (void)game_session.record_action(game::TutorialAction::RailServiceCreated, utility_tick); audio_bridge.update_rail_service_count(rail_network.services().size(), utility_tick); }
                                 else notification_feed.push("Rail service needs a connected depot and valid route", ui::NotificationSeverity::Warning, utility_tick);
                                 rail_pending_stations.clear();
                             }
@@ -2255,7 +2276,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     for (const auto& event : game_session.active_events()) {
                         if (event.id > last_game_event_sequence) {
                             notification_feed.push(std::string("Event: ") + std::string(game::GameSession::event_name(event.type)), ui::NotificationSeverity::Info, utility_tick);
-                            (void)audio_runtime.play(3U, 0.0F, 0.0F, 0.0F, 1.0F, &audio_error);
+                            audio_system.emit(audio::make_audio_event(audio::AudioEventType::NotificationInfo, utility_tick));
                             last_game_event_sequence = event.id;
                         }
                     }
@@ -2312,9 +2333,15 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     advisor_inputs.debt_ratio = visual_finance.metrics().debt_to_revenue_ratio;
                     advisor_inputs.debt_service_stress = visual_finance.metrics().debt_service_to_revenue_ratio;
                     advisor_inputs.fiscal_stress = visual_finance.fiscal_stress_index();
-                    (void)advisor_system.evaluate(utility_tick, advisor_inputs);
-                    const auto alerts = ui::notification_signals(advisor_system.issues());
+                    const auto advisor_snapshot = advisor_system.evaluate(utility_tick, advisor_inputs);
+                    const auto alerts = ui::notification_signals(advisor_snapshot.messages);
                     (void)advisor_notifications.evaluate(utility_tick, alerts);
+                    std::vector<audio::AudioNotification> audio_notifications;
+                    audio_notifications.reserve(alerts.size());
+                    for (const auto& alert : alerts) audio_notifications.push_back({alert.key,
+                        alert.severity == ui::NotificationSeverity::Critical ? audio::AudioNotificationSeverity::Critical :
+                        alert.severity == ui::NotificationSeverity::Warning ? audio::AudioNotificationSeverity::Warning : audio::AudioNotificationSeverity::Info});
+                    audio_bridge.update_notifications(audio_notifications, utility_tick);
 
                     std::vector<ui::NewsEventState> news_events;
                     news_events.reserve(game_session.active_events().size());
@@ -2322,6 +2349,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     std::uint64_t milestone_mask = 0U;
                     for (const auto& milestone : game_session.milestones()) if (milestone.completed)
                         milestone_mask |= std::uint64_t{1} << static_cast<std::uint8_t>(milestone.id);
+                    audio_bridge.update_milestones(milestone_mask, utility_tick);
+                    audio_bridge.update_rail_service_count(rail_network.services().size(), utility_tick);
                     const double minimum_utility_service = *std::min_element(advisor_inputs.utility_service.begin(), advisor_inputs.utility_service.end());
                     (void)city_news.evaluate(utility_tick, {utility_world.total_population(), economy_totals.employment,
                         advisor_inputs.industrial_strength, advisor_inputs.commercial_strength, cached_max_road_vc,
@@ -2621,6 +2650,16 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     } else renderer.set_preview_mesh(road_tool.placing() ? preview_mesh(road_tool.preview_request(), &terrain_heightfield) : graphics::RoadRenderMesh{});
                     preview_upload_required = false;
                 }
+                const auto population = utility_world.total_population();
+                const auto fiscal_stress = visual_finance.fiscal_stress_index();
+                (void)audio_director.update({!game_active || player_ui.screen == ui::UiScreen::MainMenu,
+                    player_ui.speed == ui::SimulationSpeed::Paused, population, fiscal_stress,
+                    game_session.paused_for_critical() || fiscal_stress > 0.90}, utility_tick);
+                audio_system.set_ambient_mix({std::clamp(static_cast<float>(population) / 25'000.0F, 0.0F, 1.0F),
+                    std::clamp(static_cast<float>(visual_development.metrics().average_development_pressure), 0.0F, 1.0F),
+                    terrain_config.fixture == terrain::TerrainFixture::Coastal ? 1.0F : 0.0F,
+                    std::clamp(static_cast<float>(rail_network.services().size()) / 8.0F, 0.0F, 1.0F)});
+                audio_system.update(utility_tick);
                 renderer.render_frame();
             }
             ++rendered_frames;

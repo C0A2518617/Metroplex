@@ -73,6 +73,7 @@ Terrain preset: `Flat`, `Rolling`, `Ridge` (mountainous), `Coastal`, `RiverValle
 | 財政 | `MunicipalFinanceSystem` | HUD |
 | セッション進行 | `GameSession` | UI |
 | UI / 通知表示 | 非権威 | セーブしない |
+| Audio event / music / voice | 非権威 presentation | ユーザー音量設定以外はセーブしない |
 
 Renderer・GPU・hydrology cache・診断時間は権威ではない。
 
@@ -101,6 +102,8 @@ Renderer・GPU・hydrology cache・診断時間は権威ではない。
 ```
 
 視覚投影・overlay・通知は tick 後の読み取り。
+
+Audio も tick 後の一方向 presentation。`Simulation / UI / Player Action → AudioEventQueue → AudioSystem / AudioDirector → IAudioBackend` と流れ、再生成否は command 結果・simulation RNG・`state_hash` に戻らない。通知音は issue の新規発生または重大度上昇時だけ、マイルストーン音は一度だけ発火する。詳細は `docs/AUDIO.md`。
 
 カデンズ既定: Hot 毎 tick、Warm 4、Cold 16。住宅・土地利用・civic・utility は独自 period（utility/civic はしばしば 8）。会計は `accounting_period_ticks`。
 
@@ -378,11 +381,11 @@ Inspect: Building, Parcel, Road, RailTrack, Station, Depot, Service, Utility, Ci
 管理画面: Statistics, Finance, Region, Services, Alerts。  
 メニュー: Main / Pause / DemoEnding。New / Load / Save / Settings / Credits。
 
-通知 `NotificationCenter`: 共通 `AdvisorIssue` の IssueKey と移動先で重複排除。短い緊急通知を担当し、解決後は cooldown。詳細は [ADVISOR_NEWS.md](ADVISOR_NEWS.md)。
+通知 `NotificationCenter`: `AdvisorSystem` の active message snapshot を共通 IssueKey と移動先で重複排除する。短い緊急通知を担当し、Advisor の2回連続欠落による解決猶予と、解決後の cooldown を共有する。詳細は [ADVISOR_NEWS.md](ADVISOR_NEWS.md)。
 
 `AdvisorSystem`: utility、transport、rail/logistics、economy/development、civic、finance の既存診断値から problem / 最大3原因 / recommended action / navigation target を決定論的に生成する。severity は Info/Notice/Warning/Critical、trend は平滑化した badness の Improving/Stable/Worsening/Unknown。`AdvisorSnapshot` は read-only UI model。
 
-`NewsFeed`: milestone、boom/recession、混雑・utility・財政危機と回復、新 rail service、開発波、vacancy、GameSession event の threshold/edge のみを記事化する。one-shot key と latch で tick spam を防ぎ、`NewsSnapshot` は未期限切れ記事だけを公開する。Advisor/News は presentation cache で save 非対象、state hash 非依存。
+`NewsFeed`: milestone、boom/recession、混雑・utility・財政危機と回復、新 rail service、開発波、vacancy、GameSession event の threshold/edge のみを記事化する。one-shot key と latch で tick spam を防ぎ、history は上限付き、event name は active event 分だけ保持し、`NewsSnapshot` は未期限切れ記事だけを公開する。Advisor/News は presentation cache で save 非対象、state hash 非依存。
 
 ---
 
@@ -462,7 +465,8 @@ engine/game           GameSession
 engine/persistence    world_save, building_save, core_simulation_save
 engine/graphics       RHI, DX12, metro view, projections
 engine/ui             commands, HUD, inspect, data views, notifications, menu
-engine/assets, audio, shipping
+engine/audio          semantic events, queue, director, asset mapping, backend boundary
+engine/assets, shipping
 ```
 
 ベンチマーク: `metroplex_benchmark`（population, economy, mobility, housing, land_use, land_value, lifecycle 等）と `metroplex_core_benchmark`。lifecycle が閉じた都市寿命の統合検証。

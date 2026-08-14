@@ -104,26 +104,25 @@ struct AdvisorInputs {
 };
 
 [[nodiscard]] std::vector<AdvisorIssue> diagnose_advisor_issues(const AdvisorInputs& inputs);
-[[nodiscard]] std::vector<NotificationSignal> notification_signals(std::span<const AdvisorIssue> issues);
+[[nodiscard]] std::vector<NotificationSignal> notification_signals(std::span<const AdvisorMessage> messages);
 
 class AdvisorSystem {
 public:
     explicit AdvisorSystem(std::uint64_t cooldown_ticks = 64U) : cooldown_ticks_(cooldown_ticks) {}
     [[nodiscard]] AdvisorSnapshot evaluate(std::uint64_t tick, const AdvisorInputs& inputs);
     [[nodiscard]] const AdvisorSnapshot& snapshot() const noexcept { return snapshot_; }
-    [[nodiscard]] std::span<const AdvisorIssue> issues() const noexcept { return issues_; }
 
 private:
     struct IssueState {
         AdvisorMessage message{};
         double smoothed_score = 0.0;
         std::uint64_t resolved_tick = 0;
+        std::uint8_t missing_evaluations = 0;
         bool active = false;
     };
     std::uint64_t cooldown_ticks_ = 64;
     AdvisorMessageId next_id_ = 1;
     std::unordered_map<std::string, IssueState> states_;
-    std::vector<AdvisorIssue> issues_;
     AdvisorSnapshot snapshot_{};
 };
 
@@ -187,8 +186,7 @@ private:
     bool initialized_ = false;
     NewsInputs previous_{};
     std::unordered_set<std::string> one_shot_keys_;
-    std::unordered_set<std::uint64_t> active_event_ids_;
-    std::unordered_map<std::uint64_t, std::string> event_names_;
+    std::unordered_map<std::uint64_t, std::string> active_events_;
     bool congestion_crisis_ = false;
     bool utility_crisis_ = false;
     bool fiscal_distress_ = false;

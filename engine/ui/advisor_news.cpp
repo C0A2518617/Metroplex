@@ -200,19 +200,19 @@ std::vector<AdvisorIssue> diagnose_advisor_issues(const AdvisorInputs& in) {
     return out;
 }
 
-std::vector<NotificationSignal> notification_signals(std::span<const AdvisorIssue> issues) {
+std::vector<NotificationSignal> notification_signals(std::span<const AdvisorMessage> messages) {
     std::vector<NotificationSignal> result;
-    result.reserve(issues.size());
-    for (const auto& issue : issues) result.push_back({issue.issue_key, notification_category(issue.category), issue.severity,
-        issue.problem, join_causes(issue.causes), issue.recommended_action, issue.navigation_target.destination, true});
+    result.reserve(messages.size());
+    for (const auto& message : messages) result.push_back({message.issue_key, notification_category(message.category), message.severity,
+        message.headline, message.cause, message.recommended_action, message.navigation_target.destination, true});
     return result;
 }
 
 AdvisorSnapshot AdvisorSystem::evaluate(std::uint64_t tick, const AdvisorInputs& inputs) {
-    issues_ = diagnose_advisor_issues(inputs);
+    const auto issues = diagnose_advisor_issues(inputs);
     std::unordered_set<std::string> observed;
-    observed.reserve(issues_.size());
-    for (const auto& issue : issues_) {
+    observed.reserve(issues.size());
+    for (const auto& issue : issues) {
         observed.insert(issue.issue_key);
         auto [iterator, inserted] = states_.try_emplace(issue.issue_key);
         auto& state = iterator->second;
@@ -230,6 +230,7 @@ AdvisorSnapshot AdvisorSystem::evaluate(std::uint64_t tick, const AdvisorInputs&
             state.message.trend = delta > 0.015 ? AdvisorTrend::Worsening : delta < -0.015 ? AdvisorTrend::Improving : AdvisorTrend::Stable;
             state.smoothed_score = next;
         }
+        state.missing_evaluations = 0;
         auto& message = state.message;
         message.category = issue.category;
         message.severity = issue.severity;
@@ -242,9 +243,10 @@ AdvisorSnapshot AdvisorSystem::evaluate(std::uint64_t tick, const AdvisorInputs&
         message.related_entity = issue.related_entity;
         message.updated_tick = tick;
     }
+    constexpr std::uint8_t resolution_grace_evaluations = 2U;
     for (auto& [key, state] : states_) if (state.active && !observed.contains(key)) {
-        state.active = false;
-        state.resolved_tick = tick;
+        if (++state.missing_evaluations < resolution_grace_evaluations) continue;
+        state.active = false; state.resolved_tick = tick; state.missing_evaluations = 0;
     }
     snapshot_.tick = tick;
     snapshot_.messages.clear();
@@ -296,8 +298,7 @@ NewsSnapshot NewsFeed::evaluate(std::uint64_t tick, const NewsInputs& inputs) {
         recession_ = inputs.employment > 0.0 && inputs.commercial_activity < 0.35 && inputs.industrial_activity < 0.35;
         high_vacancy_ = inputs.vacancy > 0.22;
         for (const auto& event : inputs.active_events) {
-            active_event_ids_.insert(event.id);
-            event_names_[event.id] = event.name;
+            active_events_[event.id] = event.name;
         }
         initialized_ = true;
         snapshot_.tick = tick;
@@ -363,19 +364,16 @@ NewsSnapshot NewsFeed::evaluate(std::uint64_t tick, const NewsInputs& inputs) {
         publish(tick, NewsCategory::Development, NotificationSeverity::Warning, "economy.vacancy", "Vacancy Rises Across Developed Districts", "A growing share of homes and workplaces is standing empty.");
     } else if (high_vacancy_ && inputs.vacancy < 0.12) high_vacancy_ = false;
 
-    std::unordered_set<std::uint64_t> current_events;
+    std::unordered_map<std::uint64_t, std::string> current_events;
     for (const auto& event : inputs.active_events) {
-        current_events.insert(event.id);
-        event_names_[event.id] = event.name;
-        if (!active_event_ids_.contains(event.id)) publish(tick, NewsCategory::Event, NotificationSeverity::Notice,
+        current_events[event.id] = event.name;
+        if (!active_events_.contains(event.id)) publish(tick, NewsCategory::Event, NotificationSeverity::Notice,
             "event." + std::to_string(event.id), event.name + " Begins", "The event is now affecting conditions across the city.");
     }
-    for (const auto id : active_event_ids_) if (!current_events.contains(id)) {
-        const auto found = event_names_.find(id);
-        const auto name = found == event_names_.end() ? std::string{"City Event"} : found->second;
+    for (const auto& [id, name] : active_events_) if (!current_events.contains(id)) {
         publish(tick, NewsCategory::Event, NotificationSeverity::Info, "event." + std::to_string(id), name + " Ends", "Conditions associated with the event have returned to normal.");
     }
-    active_event_ids_ = std::move(current_events);
+    active_events_ = std::move(current_events);
 
     previous_ = inputs;
     previous_.active_events = {};

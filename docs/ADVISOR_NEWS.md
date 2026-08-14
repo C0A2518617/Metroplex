@@ -37,7 +37,7 @@ NewsItem (headline, summary, expiry)
 - optional related entity
 - presentation-only badness score
 
-同じ issue list を `notification_signals()` が短い Notification に変換し、`AdvisorSystem` が詳しい `AdvisorMessage` に変換する。したがって Notification と Advisor が同じ問題を別々に検出することはない。
+`AdvisorSystem` が issue list を詳しい `AdvisorMessage` に変換し、その active message snapshot を `notification_signals()` が短い Notification に変換する。旧来の Notification 独自診断は持たないため、Notification と Advisor が同じ問題を別々に検出せず、解決猶予も共有する。
 
 ## Categories and issue coverage
 
@@ -55,7 +55,7 @@ Trend は `Improving`, `Stable`, `Worsening`, `Unknown`。同じ issue の norma
 
 ## Deduplication and lifecycle
 
-Advisor は `IssueKey` ごとに1件の active message を持つ。同じ問題が続く場合、id と `created_tick` を維持し、severity、本文、trend、`updated_tick` だけを更新する。解決した issue は active snapshot から外れ、cooldown 中の即時再発を抑制する。cooldown 後の再発は新しい message id を持つ新 episode になる。
+Advisor は `IssueKey` ごとに1件の active message を持つ。同じ問題が続く場合、id と `created_tick` を維持し、severity、本文、trend、`updated_tick` だけを更新する。1回だけ入力から消えた issue は一時ノイズとして active のまま保持し、2回連続で欠落した時点で解決する。解決後は cooldown 中の即時再発を抑制し、cooldown 後の再発は新しい message id を持つ新 episode になる。
 
 NotificationCenter は同じ `IssueKey` と navigation destination で短い通知を重複排除する。既存の acknowledge、resolve、cooldown、bounded history は維持される。
 
@@ -90,7 +90,7 @@ News は状態そのものではなく、意味のある threshold crossing ま�
 - high vacancy
 - GameSession event start and end
 
-Milestone は one-shot key set で一度だけ発行する。危機、回復、event は latch または active event id set の edge で発行する。入力が同じまま tick だけ進んでも history は増えない。history は bounded で、`expires_tick` を過ぎた記事は active `NewsSnapshot` から外れる。
+Milestone は one-shot key set で一度だけ発行する。危機、回復、event は latch または active event map の edge で発行する。入力が同じまま tick だけ進んでも history は増えない。history は bounded で、`expires_tick` を過ぎた記事は active `NewsSnapshot` から外れる。event name cache は現在 active な event だけを所有し、終了済み event の増加に応じて残留しない。
 
 Advisor は action-oriented な problem/cause/action、News は city narrative の headline/summary とし、同じ状態を扱っても目的を混同しない。
 

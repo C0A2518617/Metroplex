@@ -39,6 +39,7 @@
 #include "engine/game/game_session.h"
 #include "engine/game/game_session_save.h"
 #include "engine/audio/audio_runtime.h"
+#include "engine/audio/audio_system.h"
 #include "engine/graphics/world_scale.h"
 #include "engine/graphics/window_lighting.h"
 #include "engine/shipping/runtime_paths.h"
@@ -2445,15 +2446,6 @@ void notification_center_tests() {
     CHECK(center.acknowledge(center.visible().front()->id));
     CHECK(center.visible().empty());
 
-    CityAlertInputs inputs{};
-    inputs.utility_service = {0.4, 0.8, 1.0, 0.7, 0.9};
-    inputs.maximum_road_volume_capacity = 1.2; inputs.overloaded_rail_services = 1U;
-    inputs.unemployment = 0.2; inputs.housing_vacancy = 0.25; inputs.freight_unmet_ratio = 0.2;
-    inputs.fiscal_stress = 0.9; inputs.cash = -100.0;
-    const auto alerts = diagnose_city_alerts(inputs);
-    CHECK(alerts.size() == 10U);
-    CHECK(std::any_of(alerts.begin(), alerts.end(), [](const auto& value) { return value.key == "utility.power" && value.severity == NotificationSeverity::Critical; }));
-    CHECK(std::any_of(alerts.begin(), alerts.end(), [](const auto& value) { return value.key == "finance.negative_cash" && value.target.screen == UiScreen::Finance; }));
 }
 
 void advisor_news_tests() {
@@ -2512,10 +2504,13 @@ void advisor_news_tests() {
     const auto improving = advisor.evaluate(13U, congestion);
     CHECK(improving.messages.front().trend == AdvisorTrend::Improving);
     congestion.maximum_road_volume_capacity = 0.0;
-    CHECK(advisor.evaluate(14U, congestion).messages.empty());
+    const auto grace = advisor.evaluate(14U, congestion);
+    CHECK(grace.messages.size() == 1U && grace.messages.front().id == first_id);
+    CHECK(notification_signals(grace.messages).size() == 1U);
+    CHECK(advisor.evaluate(15U, congestion).messages.empty());
     congestion.maximum_road_volume_capacity = 1.20;
     CHECK(advisor.evaluate(18U, congestion).messages.empty());
-    const auto recurred = advisor.evaluate(22U, congestion);
+    const auto recurred = advisor.evaluate(23U, congestion);
     CHECK(recurred.messages.size() == 1U && recurred.messages.front().id != first_id);
 
     AdvisorSystem deterministic_a;
@@ -2536,7 +2531,9 @@ void advisor_news_tests() {
         }
     }
 
-    const auto signals = notification_signals(issues);
+    AdvisorSystem notification_advisor;
+    const auto notification_snapshot = notification_advisor.evaluate(1U, inputs);
+    const auto signals = notification_signals(notification_snapshot.messages);
     NotificationCenter notification_center;
     CHECK(notification_center.evaluate(1U, signals).created == signals.size());
     CHECK(notification_center.evaluate(2U, signals).created == 0U);
@@ -2559,6 +2556,16 @@ void advisor_news_tests() {
     (void)news.evaluate(21U, news_inputs);
     CHECK(news.history().size() == 3U);
     CHECK(news.history().back().headline.find("Restored") != std::string::npos);
+
+    NewsFeed bounded_news(8U, 2U);
+    NewsInputs bounded_inputs{};
+    (void)bounded_news.evaluate(0U, bounded_inputs);
+    for (std::uint64_t id = 1U; id <= 64U; ++id) {
+        const std::array active{NewsEventState{id, "Bounded event"}};
+        bounded_inputs.active_events = active; (void)bounded_news.evaluate(id * 2U - 1U, bounded_inputs);
+        bounded_inputs.active_events = {}; (void)bounded_news.evaluate(id * 2U, bounded_inputs);
+        CHECK(bounded_news.history().size() <= 8U);
+    }
 
     NewsFeed news_a;
     NewsFeed news_b;
@@ -4488,6 +4495,154 @@ void visual_audio_tests() {
     std::error_code fs_error; std::filesystem::remove(path, fs_error);
 }
 
+class RecordingAudioBackend final : public metroplex::audio::IAudioBackend {
+public:
+    bool play(const metroplex::audio::AudioPlaybackRequest& request, std::string* = nullptr) override {
+        requests.push_back(request); return true;
+    }
+    bool transition_music(metroplex::audio::AudioAssetId asset, const metroplex::audio::MusicTransition&, std::string* = nullptr) override {
+        music.push_back(asset); return true;
+    }
+    void set_ambient_mix(const metroplex::audio::AmbientMix& value) noexcept override { ambient = value; }
+    [[nodiscard]] std::size_t active_voice_count() const noexcept override { return forced_active; }
+    [[nodiscard]] std::size_t active_voice_count(metroplex::audio::AudioAssetId asset) const noexcept override {
+        const auto found = forced_asset_active.find(asset); return found == forced_asset_active.end() ? 0U : found->second;
+    }
+    std::vector<metroplex::audio::AudioPlaybackRequest> requests;
+    std::vector<metroplex::audio::AudioAssetId> music;
+    std::unordered_map<metroplex::audio::AudioAssetId, std::size_t> forced_asset_active;
+    metroplex::audio::AmbientMix ambient{};
+    std::size_t forced_active = 0;
+};
+
+void audio_event_foundation_tests() {
+    using namespace metroplex;
+    using namespace audio;
+
+    AudioEventQueue queue;
+    queue.push(make_audio_event(AudioEventType::RoadBuilt, 1U));
+    CHECK(queue.size() == 1U);
+    CHECK(queue.consume().size() == 1U);
+    CHECK(queue.empty());
+    AudioEventQueue bounded_queue(2U);
+    auto low = make_audio_event(AudioEventType::TrainPass, 1U);
+    CHECK(bounded_queue.push(low)); CHECK(bounded_queue.push(low));
+    auto critical_event = make_audio_event(AudioEventType::NotificationCritical, 1U);
+    CHECK(bounded_queue.push(critical_event));
+    CHECK(bounded_queue.size() == 2U && bounded_queue.dropped_events() == 1U);
+    const auto bounded_events = bounded_queue.consume();
+    CHECK(std::any_of(bounded_events.begin(), bounded_events.end(), [](const auto& event) { return event.priority == AudioPriority::Critical; }));
+
+    RecordingAudioBackend backend;
+    AudioSystem system(backend);
+    AudioPresentationBridge bridge(system);
+    bridge.command_succeeded(PlayerAudioAction::Road, 10U);
+    system.update(10U);
+    CHECK(backend.requests.size() == 1U);
+    CHECK(backend.requests.back().event.type == AudioEventType::RoadBuilt);
+    bridge.command_failed(PlayerAudioAction::Road, 11U);
+    system.update(11U);
+    CHECK(backend.requests.size() == 1U);
+    bridge.command_succeeded(PlayerAudioAction::Civic, 12U);
+    system.update(12U);
+    CHECK(backend.requests.size() == 2U);
+    CHECK(backend.requests.back().event.type == AudioEventType::CivicBuilt);
+
+    bridge.update_milestones(1U << 3U, 20U);
+    system.update(20U);
+    const auto milestone_count = static_cast<std::size_t>(std::count_if(backend.requests.begin(), backend.requests.end(), [](const auto& request) {
+        return request.event.type == AudioEventType::MilestoneReached;
+    }));
+    bridge.update_milestones(1U << 3U, 21U);
+    system.update(21U);
+    CHECK(static_cast<std::size_t>(std::count_if(backend.requests.begin(), backend.requests.end(), [](const auto& request) {
+        return request.event.type == AudioEventType::MilestoneReached;
+    })) == milestone_count);
+
+    const std::array critical{AudioNotification{"utility.power", AudioNotificationSeverity::Critical}};
+    bridge.update_notifications(critical, 30U);
+    system.update(30U);
+    CHECK(backend.requests.back().event.type == AudioEventType::NotificationCritical);
+    const auto after_critical = backend.requests.size();
+    bridge.update_notifications(critical, 31U);
+    system.update(31U);
+    CHECK(backend.requests.size() == after_critical);
+    const std::array warning{AudioNotification{"finance.stress", AudioNotificationSeverity::Warning}};
+    bridge.update_notifications(warning, 32U); system.update(32U);
+    CHECK(backend.requests.back().event.type == AudioEventType::NotificationWarning);
+    const std::array escalated_notification{AudioNotification{"finance.stress", AudioNotificationSeverity::Critical}};
+    bridge.update_notifications(escalated_notification, 33U); system.update(33U);
+    CHECK(backend.requests.back().event.type == AudioEventType::NotificationCritical);
+
+    RecordingAudioBackend spam_backend;
+    AudioSystem spam(spam_backend);
+    spam.set_suppression_policy(AudioEventType::RoadBuilt, {10U, 2U});
+    auto repeated = make_audio_event(AudioEventType::RoadBuilt, 100U); repeated.deduplication_key = 77U;
+    spam.emit(repeated); spam.emit(repeated); spam.update(100U);
+    CHECK(spam_backend.requests.size() == 1U);
+    spam.emit(repeated); spam.update(105U); CHECK(spam_backend.requests.size() == 1U);
+    spam.emit(repeated); spam.update(110U); CHECK(spam_backend.requests.size() == 2U);
+    spam.set_suppression_policy(AudioEventType::CivicBuilt, {0U, 1U});
+    spam_backend.forced_asset_active[AudioAssetId::CivicBuilt] = 1U;
+    spam.emit(make_audio_event(AudioEventType::CivicBuilt, 111U)); spam.update(111U);
+    CHECK(spam_backend.requests.size() == 2U);
+
+    RecordingAudioBackend volume_backend;
+    AudioSystem volume(volume_backend);
+    volume.set_settings({-1.0F, 0.5F, 2.0F, 0.5F, 0.5F, false});
+    CHECK(volume.settings().master == 0.0F && volume.settings().ui == 0.5F && volume.settings().effects == 1.0F);
+    volume.emit(make_audio_event(AudioEventType::UiConfirm, 1U)); volume.update(1U);
+    CHECK(volume_backend.requests.back().effective_gain == 0.0F);
+    volume.set_settings({1.0F, 0.5F, 1.0F, 1.0F, 1.0F, false});
+    volume.emit(make_audio_event(AudioEventType::UiConfirm, 2U)); volume.update(2U);
+    CHECK(volume_backend.requests.back().effective_gain == 0.5F);
+    volume.set_settings({1.0F, 2.0F, 1.0F, 1.0F, 1.0F, false});
+    volume.emit(make_audio_event(AudioEventType::UiConfirm, 3U)); volume.update(3U);
+    CHECK(volume_backend.requests.back().effective_gain == 1.0F);
+    const auto before_mute = volume_backend.requests.size();
+    volume.set_settings({1.0F, 1.0F, 1.0F, 1.0F, 1.0F, true});
+    volume.emit(make_audio_event(AudioEventType::UiCancel, 4U)); volume.update(4U);
+    CHECK(volume_backend.requests.size() == before_mute);
+
+    NullAudioBackend null_backend;
+    AudioSystem null_system(null_backend);
+    null_system.emit(make_audio_event(AudioEventType::UiOpen, 5U)); null_system.update(5U);
+    CHECK(null_system.queue().empty());
+    CHECK(null_system.diagnostics().played_events == 1U);
+
+    RecordingAudioBackend missing_backend;
+    AudioSystem missing_system(missing_backend, AudioAssetCatalog{});
+    missing_system.emit(make_audio_event(AudioEventType::RoadBuilt, 6U)); missing_system.update(6U);
+    CHECK(missing_system.diagnostics().missing_assets == 1U);
+    CHECK(missing_backend.requests.empty());
+
+    RecordingAudioBackend director_backend;
+    AudioSystem director_system(director_backend);
+    AudioDirector director(director_system, 4U);
+    CHECK(director.update({false, false, 100U, 0.0, false}, 0U));
+    CHECK(director.state() == MusicState::CalmCity);
+    CHECK(!director.update({false, false, 100U, 0.73, false}, 1U));
+    CHECK(director.update({false, false, 100U, 0.73, false}, 4U));
+    CHECK(director.state() == MusicState::Stress);
+    const auto stress_transitions = director_backend.music.size();
+    for (std::uint64_t tick = 5U; tick < 16U; ++tick)
+        CHECK(!director.update({false, false, 100U, tick % 2U == 0U ? 0.71 : 0.73, false}, tick));
+    CHECK(director.state() == MusicState::Stress && director_backend.music.size() == stress_transitions);
+    CHECK(director.update({false, false, 100U, 0.59, false}, 16U));
+    CHECK(director.state() == MusicState::CalmCity);
+
+    game::GameRules rules{}; rules.seed = 0xA0D10U;
+    game::GameSession enabled_session(rules); game::GameSession disabled_session(rules);
+    enabled_session.start_new_game(); disabled_session.start_new_game();
+    AudioRuntime enabled_runtime; std::string enabled_error;
+    CHECK(register_default_builtin_audio_assets(enabled_runtime, &enabled_error));
+    AudioRuntimeBackend enabled_backend(enabled_runtime);
+    AudioSystem enabled_audio(enabled_backend); enabled_audio.emit(make_audio_event(AudioEventType::GameEnter, 0U)); enabled_audio.update(0U);
+    AudioSystem disabled_audio(null_backend); disabled_audio.set_settings({1.0F, 1.0F, 1.0F, 1.0F, 1.0F, true});
+    disabled_audio.emit(make_audio_event(AudioEventType::GameEnter, 0U)); disabled_audio.update(0U);
+    CHECK(enabled_session.state_hash() == disabled_session.state_hash());
+}
+
 void shipping_demo_save_tests() {
     using namespace metroplex;
     game::GameRules demo_rules{}; demo_rules.mode = game::GameMode::Demo; demo_rules.maximum_elapsed_ticks = 4U; demo_rules.city_name = "Demo City";
@@ -4580,6 +4735,7 @@ int main() {
     game_session_tests();
     tutorial_system_tests();
     visual_audio_tests();
+    audio_event_foundation_tests();
     shipping_demo_save_tests();
     if (failures == 0) std::cout << "metroplex_tests: all checks passed\n";
     else std::cout << "metroplex_tests: " << failures << " failure(s)\n";

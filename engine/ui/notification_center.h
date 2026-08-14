@@ -4,7 +4,6 @@
 #include "engine/ui/inspection.h"
 #include "engine/ui/production_ui.h"
 
-#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -68,19 +67,5 @@ private:
     std::uint64_t next_id_ = 1U;
     std::vector<AdvisorNotification> notifications_;
 };
-
-struct CityAlertInputs {
-    std::array<double, 5> utility_service{1.0, 1.0, 1.0, 1.0, 1.0};
-    double maximum_road_volume_capacity = 0.0;
-    std::size_t overloaded_rail_services = 0U;
-    std::size_t overloaded_rail_stations = 0U;
-    double unemployment = 0.0;
-    double housing_vacancy = 0.0;
-    double freight_unmet_ratio = 0.0;
-    double fiscal_stress = 0.0;
-    double cash = 0.0;
-};
-
-[[nodiscard]] std::vector<NotificationSignal> diagnose_city_alerts(const CityAlertInputs& inputs);
 
 } // namespace metroplex::ui
