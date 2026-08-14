@@ -376,7 +376,11 @@ Inspect: Building, Parcel, Road, RailTrack, Station, Depot, Service, Utility, Ci
 管理画面: Statistics, Finance, Region, Services, Alerts。  
 メニュー: Main / Pause / DemoEnding。New / Load / Save / Settings / Credits。
 
-通知 `NotificationCenter`: 問題キーで重複排除。自動診断は上下水電力不足、渋滞、鉄道過負荷、失業、空室、貨物未達、財政ストレス、現金赤字。推奨先は overlay か Finance/Rail。解決後クールダウン。
+通知 `NotificationCenter`: 共通 `AdvisorIssue` の IssueKey と移動先で重複排除。短い緊急通知を担当し、解決後は cooldown。詳細は [ADVISOR_NEWS.md](ADVISOR_NEWS.md)。
+
+`AdvisorSystem`: utility、transport、rail/logistics、economy/development、civic、finance の既存診断値から problem / 最大3原因 / recommended action / navigation target を決定論的に生成する。severity は Info/Notice/Warning/Critical、trend は平滑化した badness の Improving/Stable/Worsening/Unknown。`AdvisorSnapshot` は read-only UI model。
+
+`NewsFeed`: milestone、boom/recession、混雑・utility・財政危機と回復、新 rail service、開発波、vacancy、GameSession event の threshold/edge のみを記事化する。one-shot key と latch で tick spam を防ぎ、`NewsSnapshot` は未期限切れ記事だけを公開する。Advisor/News は presentation cache で save 非対象、state hash 非依存。
 
 ---
 

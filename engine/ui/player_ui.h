@@ -97,7 +97,7 @@ enum class CommandResultCode : std::uint8_t {
     InvalidInput,
 };
 
-enum class NotificationSeverity : std::uint8_t { Info, Warning, Critical };
+enum class NotificationSeverity : std::uint8_t { Info, Notice, Warning, Critical };
 enum class UtilityNetworkKind : std::uint8_t { Water, Sewage, Power };
 
 struct BuildRoadCommand { transport::RoadPlacementRequest request{}; };

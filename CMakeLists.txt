@@ -93,6 +93,7 @@ set(METROPLEX_ENGINE_SOURCES
     engine/ui/inspection.cpp
     engine/ui/management_ui.cpp
     engine/ui/notification_center.cpp
+    engine/ui/advisor_news.cpp
     engine/game/game_session.cpp
     engine/game/game_session_save.cpp
     engine/audio/audio_runtime.cpp

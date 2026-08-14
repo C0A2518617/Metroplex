@@ -19,6 +19,7 @@
 #include "engine/ui/inspection.h"
 #include "engine/ui/management_ui.h"
 #include "engine/ui/notification_center.h"
+#include "engine/ui/advisor_news.h"
 #include "engine/math/vector2.h"
 #include "engine/simulation/population_lod.h"
 #include "engine/simulation/migration_feedback.h"
@@ -2454,6 +2455,135 @@ void notification_center_tests() {
     CHECK(std::any_of(alerts.begin(), alerts.end(), [](const auto& value) { return value.key == "finance.negative_cash" && value.target.screen == UiScreen::Finance; }));
 }
 
+void advisor_news_tests() {
+    using namespace metroplex;
+    using namespace metroplex::ui;
+
+    AdvisorInputs inputs{};
+    inputs.utility_service[0] = 0.40;
+    inputs.maximum_road_volume_capacity = 1.20;
+    inputs.unemployment = 0.20;
+    inputs.operating_balance = -500.0;
+    inputs.cash = 2'000.0;
+    inputs.logistics_constraint = 0.30;
+    inputs.industrial_freight_constraint = 0.40;
+    inputs.development_blocked[2] = 0.80;
+    auto issues = diagnose_advisor_issues(inputs);
+    const auto has_issue = [&issues](std::string_view key) {
+        return std::any_of(issues.begin(), issues.end(), [key](const auto& issue) { return issue.issue_key == key; });
+    };
+    CHECK(has_issue("utility.electricity.shortage"));
+    CHECK(has_issue("transport.road_congestion"));
+    CHECK(has_issue("economy.unemployment"));
+    CHECK(has_issue("finance.operating_deficit"));
+    CHECK(has_issue("development.freight_constraint"));
+    CHECK(has_issue("development.industrial_blocked"));
+    const auto electricity = std::find_if(issues.begin(), issues.end(), [](const auto& issue) { return issue.issue_key == "utility.electricity.shortage"; });
+    CHECK(electricity != issues.end());
+    CHECK(electricity->navigation_target.kind == NavigationTargetKind::OpenDataView);
+    CHECK(electricity->navigation_target.destination.data_view == DataMetric::PowerStress);
+    CHECK(electricity->causes.size() <= 3U);
+
+    AdvisorInputs civic{};
+    civic.civic_coverage[0] = 0.50;
+    civic.civic_capacity[1] = 0.50;
+    const auto civic_issues = diagnose_advisor_issues(civic);
+    CHECK(std::any_of(civic_issues.begin(), civic_issues.end(), [](const auto& issue) { return issue.issue_key == "civic.fire.coverage"; }));
+    CHECK(std::any_of(civic_issues.begin(), civic_issues.end(), [](const auto& issue) { return issue.issue_key == "civic.police.capacity"; }));
+    CHECK(!std::any_of(civic_issues.begin(), civic_issues.end(), [](const auto& issue) { return issue.issue_key == "civic.fire.capacity"; }));
+
+    AdvisorSystem advisor(8U);
+    AdvisorInputs congestion{};
+    congestion.maximum_road_volume_capacity = 0.95;
+    auto first = advisor.evaluate(10U, congestion);
+    CHECK(first.messages.size() == 1U);
+    const auto first_id = first.messages.front().id;
+    CHECK(first.messages.front().severity == NotificationSeverity::Warning);
+    auto duplicate = advisor.evaluate(11U, congestion);
+    CHECK(duplicate.messages.size() == 1U);
+    CHECK(duplicate.messages.front().id == first_id);
+    CHECK(duplicate.messages.front().created_tick == 10U && duplicate.messages.front().updated_tick == 11U);
+    congestion.maximum_road_volume_capacity = 1.30;
+    const auto escalated = advisor.evaluate(12U, congestion);
+    CHECK(escalated.messages.front().severity == NotificationSeverity::Critical);
+    CHECK(escalated.messages.front().trend == AdvisorTrend::Worsening);
+    congestion.maximum_road_volume_capacity = 0.91;
+    const auto improving = advisor.evaluate(13U, congestion);
+    CHECK(improving.messages.front().trend == AdvisorTrend::Improving);
+    congestion.maximum_road_volume_capacity = 0.0;
+    CHECK(advisor.evaluate(14U, congestion).messages.empty());
+    congestion.maximum_road_volume_capacity = 1.20;
+    CHECK(advisor.evaluate(18U, congestion).messages.empty());
+    const auto recurred = advisor.evaluate(22U, congestion);
+    CHECK(recurred.messages.size() == 1U && recurred.messages.front().id != first_id);
+
+    AdvisorSystem deterministic_a;
+    AdvisorSystem deterministic_b;
+    for (std::uint64_t tick = 0; tick < 32U; ++tick) {
+        AdvisorInputs value{};
+        value.maximum_road_volume_capacity = tick < 16U ? 1.15 : 0.95;
+        value.unemployment = tick % 5U == 0U ? 0.18 : 0.14;
+        const auto a = deterministic_a.evaluate(tick, value);
+        const auto b = deterministic_b.evaluate(tick, value);
+        CHECK(a.messages.size() == b.messages.size());
+        for (std::size_t index = 0; index < a.messages.size(); ++index) {
+            CHECK(a.messages[index].id == b.messages[index].id);
+            CHECK(a.messages[index].issue_key == b.messages[index].issue_key);
+            CHECK(a.messages[index].headline == b.messages[index].headline);
+            CHECK(a.messages[index].body == b.messages[index].body);
+            CHECK(a.messages[index].trend == b.messages[index].trend);
+        }
+    }
+
+    const auto signals = notification_signals(issues);
+    NotificationCenter notification_center;
+    CHECK(notification_center.evaluate(1U, signals).created == signals.size());
+    CHECK(notification_center.evaluate(2U, signals).created == 0U);
+    CHECK(notification_center.history().size() == signals.size());
+
+    NewsFeed news;
+    NewsInputs news_inputs{};
+    news_inputs.population = 999U;
+    CHECK(news.evaluate(1U, news_inputs).items.empty());
+    news_inputs.population = 1'000U;
+    CHECK(news.evaluate(2U, news_inputs).items.size() == 1U);
+    CHECK(news.history().size() == 1U);
+    for (std::uint64_t tick = 3U; tick < 20U; ++tick) (void)news.evaluate(tick, news_inputs);
+    CHECK(news.history().size() == 1U);
+    news_inputs.minimum_utility_service = 0.40;
+    (void)news.evaluate(20U, news_inputs);
+    CHECK(news.history().size() == 2U);
+    CHECK(news.history().back().related_issue_key == "utility.crisis");
+    news_inputs.minimum_utility_service = 0.90;
+    (void)news.evaluate(21U, news_inputs);
+    CHECK(news.history().size() == 3U);
+    CHECK(news.history().back().headline.find("Restored") != std::string::npos);
+
+    NewsFeed news_a;
+    NewsFeed news_b;
+    std::array<NewsEventState, 1> event{{{7U, "Industrial Boom"}}};
+    for (std::uint64_t tick = 0U; tick < 24U; ++tick) {
+        NewsInputs value{};
+        value.population = tick * 100U;
+        value.maximum_road_volume_capacity = tick >= 4U && tick < 12U ? 1.20 : 0.50;
+        value.active_events = tick >= 6U && tick < 10U ? std::span<const NewsEventState>{event} : std::span<const NewsEventState>{};
+        const auto a = news_a.evaluate(tick, value);
+        const auto b = news_b.evaluate(tick, value);
+        CHECK(a.items.size() == b.items.size());
+        for (std::size_t index = 0; index < a.items.size(); ++index) {
+            CHECK(a.items[index].id == b.items[index].id);
+            CHECK(a.items[index].headline == b.items[index].headline);
+            CHECK(a.items[index].created_tick == b.items[index].created_tick);
+        }
+    }
+
+    game::GameSession session;
+    const auto authoritative_before = session.state_hash();
+    (void)deterministic_a.evaluate(100U, inputs);
+    (void)news_a.evaluate(100U, news_inputs);
+    CHECK(session.state_hash() == authoritative_before);
+}
+
 void production_ui_long_run_tests() {
     using namespace metroplex;
     using namespace ui;
@@ -4337,6 +4467,7 @@ int main() {
     production_inspection_tests();
     management_ui_tests();
     notification_center_tests();
+    advisor_news_tests();
     production_ui_long_run_tests();
     congestion_assignment_tests();
     hydrology_and_water_tests();

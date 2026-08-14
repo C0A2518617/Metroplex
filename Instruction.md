@@ -1,844 +1,1109 @@
-# Terrain Material Diagnosis / Improvement
+# Instruction — Interactive Tutorial System
 
-## 目的
+Metroplex の既存 `GameSession` / `PlayerCommand` / UI / Notification / Advisor / Simulation API を利用して、**実際のゲーム操作によって進行する製品版 Tutorial System** を完成させる。
 
-現在の Metroplex の地形描画を診断し、単色に近い「緑の高さ場」から、**都市計画上の意味を視覚的に読み取れる土地**へ改善する。
-
-このフェーズでは UI、道路モデル、建物モデル、植生システム本体には原則として踏み込まない。
-
-対象は主に以下。
-
-* Terrain material
-* Terrain shading
-* Terrain texture / procedural surface variation
-* Slope / altitude / water proximity による材質変化
-* Terrain LOD に伴う材質表現
-* モアレ・ちらつき・遠景ノイズ
-* Terrain の可読性
-* Terrain 描画コスト
-
-最終目標は「綺麗な地面」ではない。
-
-**プレイヤーが地形を見るだけで、平地・丘陵・急斜面・谷・水辺・開発適地を直感的に認識できる状態**を作ること。
-
----
-
-# 0. 現状診断
-
-現在の Terrain は高さ情報そのものは存在しているが、画面上では大部分が同系統の緑色として描画されている。
-
-そのため以下の問題が発生している。
-
-## 0.1 高低差の視認性不足
-
-地形メッシュには起伏が存在しても、材質差と陰影差が弱いため、
-
-* 平地
-* 緩斜面
-* 急斜面
-* 尾根
-* 谷
-
-の区別が直感的に行えない。
-
----
-
-## 0.2 土地利用判断につながらない
-
-都市シミュレーションにおける Terrain は背景ではなく盤面である。
-
-プレイヤーが視覚的に、
-
-* 「この平地なら街を伸ばせそう」
-* 「ここは急斜面だから道路建設が高そう」
-* 「この谷沿いに交通軸を通したい」
-* 「この水辺を都市の中心にしたい」
-
-と判断できる必要がある。
-
-現在は Terrain の物理形状と見た目の意味が十分対応していない。
-
----
-
-## 0.3 材質が均質すぎる
-
-現在は広大な範囲が同一または類似した緑色に見える。
-
-最低限、
-
-* grass
-* dry grass / soil
-* rock
-* wet soil
-* sand / shore
-
-程度の視覚的分類が必要。
-
-ただし大量の独立した高解像度テクスチャを導入する必要はない。
-
----
-
-## 0.4 遠距離で形状が潰れる
-
-Metroplex は非常に広いズームレンジを持つため、近距離だけ見栄えの良い Terrain shader は不可。
-
-遠距離では細かいテクスチャ情報を消し、
-
-* 標高
-* 地形の大きな起伏
-* 水系
-* 土地被覆の大分類
-
-だけが明瞭に残る必要がある。
-
----
-
-# 1. Terrain Material の基本設計
-
-Terrain material は最低限以下の入力値から決定する。
+チュートリアルは単なる説明文のスライドショーではない。
 
 ```text
-height
-slope
-surfaceNormal
-waterDistance
-waterHeightDifference
-terrainPreset
-largeScaleNoise
-mediumScaleNoise
+説明
+→ プレイヤーが対象操作を行う
+→ authoritative command が成功
+→ 必要なら simulation 結果を確認
+→ step completion
+→ 次の説明
 ```
 
-将来拡張用として以下も追加可能な設計にしておく。
+という interactive tutorial とする。
+
+既存の simulation authority、determinism、save/load continuation、command validation を壊してはならない。
+
+---
+
+# 1. 目的
+
+初めて Metroplex をプレイするユーザーが、外部マニュアルを読まずに最低限以下を理解できること。
+
+1. Camera
+2. Road
+3. Zoning
+4. Electricity
+5. Water
+6. Sewage
+7. Simulation
+8. Inspection
+9. Data Views
+10. Finance
+11. Civic Services
+12. Rail
+
+Tutorial終了時には、
+
+* カメラを操作できる
+* 道路を建設できる
+* ゾーニングできる
+* 電力・水道・下水を供給できる
+* simulation speedを操作できる
+* 建物やインフラをInspectできる
+* Data Viewから問題を調べられる
+* Finance画面を理解できる
+* Civic facilityを建設できる
+* 鉄道の基本的な建設・運行ができる
+
+状態を目標とする。
+
+---
+
+# 2. 基本原則
+
+## 2.1 Tutorialはsimulation authorityではない
+
+Tutorialはゲーム世界を直接変更してはならない。
+
+禁止:
 
 ```text
-temperature
-moisture
-biome
-snowAmount
-pollution
-landModification
+tutorial → roadを直接追加
+tutorial → cashを直接変更
+tutorial → zoning stateを直接変更
+tutorial → utilityを直接接続
+tutorial → rail serviceを直接生成
 ```
 
-ただし今回のフェーズでは未使用でもよい。
+すべて通常の `PlayerCommand` / simulation API を通す。
+
+Tutorialは観測・誘導・進捗管理のみ担当する。
 
 ---
 
-# 2. Slope Based Material
+## 2.2 UIクリックではなく成功したゲーム操作を優先する
 
-地面の傾斜角に応じて材質を変化させる。
-
-基本イメージ：
+可能な限り、
 
 ```text
-0–15°   grass
-15–30°  grass / soil blend
-30–45°  soil / rock blend
-45°+    rock dominant
+button clicked
 ```
 
-固定境界で突然切り替えないこと。
-
-smoothstep 等による連続的なブレンドを使用する。
-
-例：
+ではなく、
 
 ```text
-rockFactor =
-    smoothstep(rockSlopeStart,
-               rockSlopeFull,
-               slopeDegrees)
+PlayerCommand accepted
+→ authoritative state changed
 ```
 
-目的はリアリズムそのものではなく、急斜面を遠距離でも認識可能にすること。
+を completion condition とする。
 
----
+例:
 
-# 3. Altitude Based Variation
-
-標高によって地表色をわずかに変える。
-
-例：
-
-低地：
+道路ツールを選択しただけでは Road step を完了しない。
 
 ```text
-slightly darker / wetter green
+BuildRoadCommand
+→ CommandResultCode::Success
 ```
 
-中高度：
+を確認して完了する。
 
-```text
-normal grass
+失敗した建設、キャンセル、previewだけでは進めない。
+
+---
+
+# 3. Tutorial state
+
+既存 `GameSession` の tutorial state を拡張または整理する。
+
+最低限:
+
+```cpp
+enum class TutorialStep {
+    Camera,
+    Road,
+    Zoning,
+    Electricity,
+    Water,
+    Sewage,
+    Simulation,
+    Inspection,
+    DataViews,
+    Finance,
+    Civic,
+    Rail,
+    Complete
+};
 ```
 
-高地：
+必要に応じて各大step内部にsubstepを持たせてよい。
 
-```text
-desaturated grass
-rock influence increase
+例:
+
+```cpp
+struct TutorialProgress {
+    TutorialStep step;
+    uint32_t substep;
+
+    bool active;
+    bool completed;
+    bool skipped;
+
+    Tick started_tick;
+    Tick completed_tick;
+};
 ```
 
-ただし標高だけで森林限界・雪などを勝手に導入しない。
-
-Terrain preset ごとに閾値を変更可能にする。
+既存型がある場合は不要な重複型を追加せず、既存設計へ統合する。
 
 ---
 
-# 4. Water Proximity Material
+# 4. record_action
 
-水辺の地形は通常地面と明確に区別できるようにする。
+既存 `record_action()` の思想を維持する。
 
-water edge 付近で、
+Tutorial対象となる意味のある操作を明示的な action として記録する。
 
-```text
-grass
-→ wet soil
-→ sand / shoreline
-→ water
+例:
+
+```cpp
+enum class TutorialAction {
+    CameraPan,
+    CameraZoom,
+    CameraRotate,
+
+    RoadBuilt,
+    ZoneApplied,
+
+    ElectricityBuilt,
+    WaterBuilt,
+    SewageBuilt,
+
+    SimulationStarted,
+    SimulationSpeedChanged,
+
+    EntityInspected,
+    DataViewOpened,
+    FinanceOpened,
+
+    CivicFacilityBuilt,
+
+    RailTrackBuilt,
+    RailStationBuilt,
+    RailDepotBuilt,
+    RailServiceCreated
+};
 ```
 
-のような変化を許可する。
+必要なら既存 command/event から変換する adapter を設ける。
 
-河川、湖、海のすべてで同じ固定幅を使用しない。
+frame inputをsimulationへ直接混ぜない。
 
-少なくとも以下を区別できる構造にする。
+---
+
+# 5. Step 1 — Camera
+
+目的:
+
+プレイヤーが基本カメラ操作を理解する。
+
+最低限確認:
 
 ```text
-Ocean
-Lake
-River
+Pan
+Zoom
 ```
 
-ただし今回、河床侵食等の本格的 geological simulation は不要。
-
----
-
-# 5. Large Scale Surface Variation
-
-Terrain を単色面に見せないため、大きなスケールの procedural noise を使用する。
-
-重要：
-
-**ピクセル単位の細かいノイズを大量に追加してはいけない。**
-
-Metroplex はズームアウトが重要なため、細粒度ノイズはモアレと shimmer の原因になる。
-
-推奨：
+可能なら:
 
 ```text
-large noise:
-50–300 m
-
-medium noise:
-5–30 m
+Rotate / Orbit
 ```
 
-程度の複数スケール。
+を追加。
 
-地表色への影響量は小さくする。
+WASD、中ドラッグ、ホイール等の具体的な入力方法は現在のinput/settings実装から取得し、ハードコードされた嘘の説明を出さない。
 
-目的は「模様」ではなく均質感の除去。
+Camera操作はsimulation authorityではないため、Tutorial presentation layerから安全に観測してよい。
 
----
-
-# 6. Macro Color Variation
-
-地形を遠景から見た際にも単一色面に見えないよう、数百メートル単位の色変化を導入する。
-
-例：
+完了条件例:
 
 ```text
-grassColor *=
-    0.92 + macroNoise * 0.16
-```
-
-ただし極端な色差は禁止。
-
-遠景で迷彩模様のようになってはいけない。
-
----
-
-# 7. Terrain Normal / Lighting Readability
-
-Terrain の高さを視認するため、surface normal がライティングへ正しく反映されることを確認する。
-
-最低限、
-
-```text
-Directional Sun
-Ambient / Sky contribution
-```
-
-を使用する。
-
-Terrain material フェーズでは大規模な lighting renderer 再構築は不要。
-
-ただし以下は診断すること。
-
-* surface normal が正しいか
-* triangle winding が一貫しているか
-* normal interpolation が正常か
-* slope と visible shading が一致するか
-* steep slope が平地と同じ明るさになっていないか
-
----
-
-# 8. Ambient Terrain Shading
-
-完全な SSAO 実装を今回の必須条件にはしない。
-
-代わりに terrain geometry から安価に得られる情報によって、谷部等をわずかに暗くする方式を検討する。
-
-例：
-
-* local height difference
-* curvature approximation
-* precomputed terrain ambient term
-
-ただし Terrain update 時に高コストな再計算を要求してはいけない。
-
-Terrain は基本的に static / infrequently modified データとして扱う。
-
----
-
-# 9. Texture Strategy
-
-巨大 Terrain に対して巨大な unique texture を割り当てない。
-
-以下のどちらか、または組み合わせを採用する。
-
-## A. Tiled texture
-
-grass / soil / rock 等の小規模 repeatable texture。
-
-## B. Procedural material
-
-height / slope / noise から直接 base color を生成。
-
-Metroplex の low-poly / large-scale 方針を考慮し、まずは
-
-**procedural base color + optional small reusable texture**
-
-を優先する。
-
----
-
-# 10. Texture Repetition 対策
-
-タイルテクスチャを使用する場合、遠景で繰り返し模様が見えてはいけない。
-
-対策候補：
-
-* texture rotation variation
-* UV offset variation
-* macro noise modulation
-* multiple texture samples
-* triplanar mapping
-
-ただし shader cost と引き換えに blindly triplanar を全面使用しない。
-
-GPU cost を計測した上で採用する。
-
----
-
-# 11. Triplanar Mapping
-
-急斜面で通常の top-down UV projection が引き延ばされる場合のみ、triplanar mapping を使用してよい。
-
-特に rock material に有効。
-
-推奨：
-
-```text
-grass:
-mostly planar
-
-rock:
-triplanar allowed
-```
-
-Terrain 全体を高コスト triplanar shader にしない。
-
----
-
-# 12. Mipmap / Anisotropic Filtering
-
-現在のような遠距離モアレを Terrain material が発生させないこと。
-
-必須確認：
-
-* Mipmap generation
-* correct mip selection
-* sampler configuration
-* anisotropic filtering
-* LOD bias
-
-遠距離で細かい地表模様が残り続けてはいけない。
-
----
-
-# 13. Distance Based Material LOD
-
-Terrain material に距離 LOD を導入する。
-
-## Near
-
-詳細：
-
-* grass texture
-* soil texture
-* rock details
-* small variation
-
-## Medium
-
-詳細：
-
-* simplified texture
-* slope distinction
-* macro variation
-
-## Far
-
-詳細テクスチャをほぼ除去。
-
-残す：
-
-* base biome color
-* slope / rock
-* altitude variation
-* water boundary
-* macro terrain shape
-
-## Extreme Far
-
-原則として大分類だけ。
-
-```text
-land
-rock
-water
-major elevation
-```
-
-細かい surface noise は完全に消してよい。
-
----
-
-# 14. LOD Transition
-
-LOD 切り替え時に、
-
-* sudden color change
-* texture popping
-* material boundary jump
-
-を発生させない。
-
-距離による blend を使用する。
-
----
-
-# 15. Terrain Preset 対応
-
-既存の Terrain preset、
-
-```text
-Coastal
-River Valley
-Mountainous
-```
-
-について material parameter を個別に持てるようにする。
-
-例：
-
-## Coastal
-
-* grass brighter
-* shoreline wider
-* rock moderate
-* lowland moisture stronger
-
-## River Valley
-
-* lowland darker
-* river proximity influence stronger
-* fertile plain appearance
-
-## Mountainous
-
-* rock slope threshold lower
-* stronger altitude desaturation
-* grass coverage lower on steep slopes
-
-ただし preset ごとに別 shader を作らない。
-
-同じ material shader + parameter set とする。
-
----
-
-# 16. Terrain Debug Views
-
-診断のため以下の debug view を追加する。
-
-最低限：
-
-```text
-Terrain Base Material
-Terrain Height
-Terrain Slope
-Terrain Normal
-Terrain Rock Factor
-Terrain Water Proximity
-Terrain Material LOD
-```
-
-可能なら：
-
-```text
-Terrain Macro Noise
-Terrain Curvature
-Terrain Texture Mip
-```
-
-も追加。
-
-debug view は Release gameplay UI からは非表示でもよい。
-
----
-
-# 17. Slope Debug
-
-傾斜を色分けして表示できること。
-
-例：
-
-```text
-green  = flat
-yellow = moderate
-red    = steep
-```
-
-これによって実際の geometry と material 判定が一致しているか確認する。
-
----
-
-# 18. Material Classification Debug
-
-最終 material contribution を可視化する。
-
-例：
-
-```text
-grass = green
-soil  = brown
-rock  = gray
-shore = yellow
-```
-
-blend area も確認できること。
-
----
-
-# 19. Performance Requirements
-
-Terrain material 改善によって、既存の巨大マップ描画能力を破壊してはいけない。
-
-Release + VSync OFF で計測する。
-
-比較対象：
-
-```text
-before terrain material
-after terrain material
-```
-
-計測：
-
-* CPU frame time
-* GPU frame time
-* terrain draw time
-* terrain triangle count
-* terrain draw call count
-* VRAM
-* texture memory
-
-````
-
-Terrain shader 改善による GPU frame time 増加は明確に報告する。
-
-目標として、通常ビューで Terrain material 単体が主要ボトルネックにならないこと。
-
----
-
-# 20. VRAM Requirements
-
-Terrain 用に巨大な unique texture を生成しない。
-
-Terrain material 用 texture memory は可能な限り固定サイズにする。
-
-目安として、
-
-```text
-grass
-soil
-rock
-shore
-normal/details
-````
-
-等を再利用可能な texture set として保持する。
-
-マップサイズ増加に比例して Terrain texture VRAM が増え続ける設計は禁止。
-
----
-
-# 21. Determinism
-
-procedural noise を利用する場合、同一 world seed では必ず同一結果になること。
-
-禁止：
-
-```text
-frame time based randomness
-non-deterministic random generation
-```
-
-Save / Load 後に Terrain の外見が変化してはいけない。
-
----
-
-# 22. Terrain Modification Compatibility
-
-将来的な、
-
-* road cut
-* fill
-* flatten
-* tunnel
-* excavation
-
-に対応できる構造を維持する。
-
-material calculation は変更後 heightfield / terrain geometry を参照する。
-
-道路実装のために Terrain material data を焼き直す必要がある場合でも、全世界を毎回 rebuild する設計にしない。
-
-dirty region / dirty page 単位で更新できるようにする。
-
----
-
-# 23. Visual Acceptance Criteria
-
-以下を GUI で確認する。
-
-## Test A: 平地
-
-カメラを通常プレイ距離に置く。
-
-平坦な場所が明確に草地として認識できること。
-
----
-
-## Test B: 丘陵
-
-緩やかな丘を見る。
-
-陰影と材質変化によって起伏が即座に認識できること。
-
----
-
-## Test C: 急斜面
-
-Mountainous map の急斜面を見る。
-
-rock material が自然に増加し、
-
-「急斜面」であることが遠距離でも分かること。
-
----
-
-## Test D: 谷
-
-谷底と尾根の形状が、ワイヤーフレーム無しでも認識可能であること。
-
----
-
-## Test E: 水辺
-
-海岸・河川・湖岸で land / shoreline / water の境界が自然に認識できること。
-
----
-
-## Test F: Zoom Out
-
-大きくズームアウトする。
-
-以下が発生しないこと。
-
-* moiré
-* shimmering
-* pixel noise
-* repeating texture pattern
-* material flicker
-
----
-
-## Test G: Camera Movement
-
-Terrain 上を高速パンする。
-
-resident 内で Terrain geometry / material の不要な rebuild を発生させない。
-
-既存 Performance Foundation の要件を維持する。
-
----
-
-# 24. Screenshot Acceptance
-
-UI の評価は行わない。
-
-Terrain だけを見て、スクリーンショット上で以下が判別可能であること。
-
-```text
-Where is flat land?
-Where are the steep slopes?
-Where is the valley?
-Where is the water?
-Which direction does the terrain rise?
-Where would a city naturally develop?
-```
-
-これらが説明なしに概ね理解できれば合格。
-
----
-
-# 25. やってはいけないこと
-
-今回の改善で以下を行わない。
-
-* 高解像度 4K/8K unique terrain textures
-* マップサイズ比例の巨大 splat map
-* Terrain 全面への高コスト displacement
-* tessellation 前提設計
-* polygon density の大幅増加
-* grass blade の大量描画
-* foliage system の本格実装
-* weather system の追加
-* season system の追加
-* UI redesign
-* building asset redesign
-* road renderer の全面改修
-
-Terrain material の責務を越えない。
-
----
-
-# 26. 優先順位
-
-実装順：
-
-1. Terrain slope / normal 診断
-2. Slope-based material
-3. Altitude variation
-4. Macro color variation
-5. Water proximity material
-6. Texture filtering / Mipmap 診断
-7. Distance based material LOD
-8. Terrain preset parameters
-9. Debug views
-10. Performance / VRAM benchmark
-11. GUI visual validation
-
----
-
-# 27. 完了条件
-
-以下をすべて満たしたら Terrain Material フェーズ完了とする。
-
-* 平地と斜面を材質だけでも区別できる
-* 急斜面に rock 表現が現れる
-* 高度による自然な色変化がある
-* 水辺に shoreline variation がある
-* 巨大な単色緑面に見えない
-* 遠距離でモアレが発生しない
-* Zoom Out 時に detail texture が適切に消える
-* Terrain preset ごとの個性が存在する
-* 同一 seed で描画結果が決定的
-* Camera pan だけで terrain rebuild しない
-* VRAM 消費が map size に比例して暴増しない
-* Release benchmark で性能退行を記録・評価済み
-* Debug views が存在する
-* GUI screenshot による確認を実施する
-
----
-
-# 28. 最終報告
-
-完了時には以下を報告すること。
-
-```text
-Terrain Material Implementation Report
-
-Implemented:
-- slope material
-- altitude variation
-- shoreline material
-- macro variation
-- material LOD
-- debug views
-...
-
-Performance:
-Before:
-CPU:
-GPU:
-VRAM:
-
-After:
-CPU:
-GPU:
-VRAM:
-
-Visual Validation:
-Coastal:
-River Valley:
-Mountainous:
-
-Known Limitations:
-
-Files Changed:
-
-Tests:
-
-Commit:
-```
-
-可能であれば以下の GUI 証跡も保存する。
-
-```text
-terrain-coastal.png
-terrain-river-valley.png
-terrain-mountainous.png
-terrain-slope-debug.png
-terrain-far-lod.png
+pan detected
+AND
+zoom detected
 ```
 
 ---
 
-## 基本方針
+# 6. Step 2 — Road
 
-Terrain Material の成功条件は「リアルになった」ではない。
+プレイヤーに道路を建設させる。
 
-**低ポリ・低コストのまま、地形の意味が一目で分かるようになったか。**
+誘導:
 
-Metroplex の Terrain は背景ではなく都市計画の盤面である。
+```text
+Roads を開く
+→ Local Street を選択
+→ 始点を指定
+→ 終点を指定
+```
 
-したがって、
+完了条件:
 
-> 美術的ディテールより地形の可読性を優先する。
+```text
+successful road construction
+```
 
-> 近景の精細さより、近距離から都市圏スケールまで破綻しないことを優先する。
+道路preview、始点クリックだけでは完了しない。
 
-> Terrain を見たプレイヤーが自然に「ここへ道路を通したい」「ここへ街を作りたい」と考えられることを最終基準とする。
+建設費不足などでcommandがrejectされた場合は進行しない。
+
+必要ならAdvisor/notificationとは別のTutorial hintとして理由を表示する。
+
+---
+
+# 7. Step 3 — Zoning
+
+住宅 zoning を基本操作として教える。
+
+誘導:
+
+```text
+Zoning
+→ Residential
+→ 道路沿いに範囲指定
+```
+
+完了条件:
+
+```text
+successful residential zoning command
+```
+
+重要:
+
+**zoning ≠ development**
+
+であることをTutorial文章でも明確にする。
+
+ゾーンを塗った瞬間に建物が建つとは説明しない。
+
+需要、道路、utility等の条件によって開発されることを短く説明する。
+
+---
+
+# 8. Step 4 — Electricity
+
+電力供給を教える。
+
+単に発電施設を置くだけで完了させるか、実際のservice状態まで要求するかは既存PowerNetworkの操作体系を調査して決定する。
+
+可能なら二段階:
+
+```text
+1. power infrastructure construction success
+2. target developed/zoned area becomes electrically reachable/served
+```
+
+ただしsimulation進行が必要な場合はプレイヤーを永久に待たせない。
+
+供給成立を待つ場合は、
+
+```text
+Waiting for electricity...
+```
+
+などの明確な状態を持つ。
+
+coverage と capacity を混同しない。
+
+---
+
+# 9. Step 5 — Water
+
+Water Network の基本建設を教える。
+
+既存UIに従って、
+
+* source
+* pipe/link
+* connection
+
+等の必要操作を誘導する。
+
+完了条件は既存水道モデルに合わせる。
+
+可能なら、
+
+```text
+construction success
+→ reachable water supply > 0
+```
+
+を確認。
+
+供給容量不足と未接続を区別する。
+
+---
+
+# 10. Step 6 — Sewage
+
+Sewage Networkを教える。
+
+水道と下水を別システムとして理解させる。
+
+可能なら、
+
+```text
+generated sewage
+→ network reachable
+→ treated sewage > 0
+```
+
+まで確認する。
+
+既存モデルの
+
+```text
+generated = water_delivered * return_fraction
+generated = treated + unhandled
+```
+
+という契約を変更しない。
+
+---
+
+# 11. Step 7 — Simulation
+
+Pause / 1× / 2× / 4× のsimulation speedを教える。
+
+最低完了条件:
+
+```text
+Paused → running
+```
+
+または既にrunningなら、
+
+```text
+simulation speed changed
+```
+
+を確認。
+
+Tutorialのためにsimulation clockを独自実装しない。
+
+既存 `SetSimulationSpeedCommand` を使用する。
+
+短い説明として、
+
+```text
+Pause
+1×
+2×
+4×
+```
+
+の存在を表示する。
+
+---
+
+# 12. Step 8 — Inspection
+
+プレイヤーにworld entityをInspectさせる。
+
+対象は現在存在するものから選択可能。
+
+例:
+
+```text
+Building
+Parcel
+Road
+Utility
+```
+
+完了条件:
+
+```text
+valid entity selected
+→ Inspect read model opened
+```
+
+空の地面をクリックしただけでは完了しない。
+
+Inspectの `problem / cause / action` が存在する場合は、
+
+「問題があるものを調べると原因を確認できる」
+
+ことを短く紹介する。
+
+---
+
+# 13. Step 9 — Data Views
+
+最低1つData Viewを開かせる。
+
+推奨:
+
+```text
+Electricity
+Water
+Traffic
+Land Value
+```
+
+のいずれか。
+
+完了条件:
+
+```text
+DataView activated successfully
+```
+
+可能なら現在発生している問題に関連したData Viewをsuggestする。
+
+ただしTutorial progressionをsimulationの偶発的な問題発生に依存させない。
+
+---
+
+# 14. Step 10 — Finance
+
+Finance画面を開かせる。
+
+最低限表示する概念:
+
+```text
+Revenue
+Operating Expenses
+Cash
+Reserves
+Debt
+```
+
+税率変更をTutorial必須操作にする必要はない。
+
+初回Tutorialでは、
+
+```text
+Finance screen opened
+```
+
+で完了してよい。
+
+既存の財政状態を変更しない。
+
+Advisor / NewsがFinance NavigationTargetを持つ場合、その導線との整合性も確認する。
+
+---
+
+# 15. Step 11 — Civic Services
+
+最低1件のCivic Facilityを建設させる。
+
+候補:
+
+```text
+Fire
+Police
+Healthcare
+Education
+```
+
+現在unlockされている施設を使用する。
+
+完了条件:
+
+```text
+successful Civic facility construction
+```
+
+説明では必ず、
+
+```text
+coverage ≠ capacity
+```
+
+をプレイヤー向けの自然な文章で伝える。
+
+例:
+
+「施設が地域に届いていても、利用者が多すぎれば十分なサービスを提供できません。」
+
+---
+
+# 16. Step 12 — Rail
+
+RailはTutorial最大のstepなのでsubstep化する。
+
+最低限:
+
+```text
+RailTrack
+Station
+Depot
+Service
+```
+
+を扱う。
+
+推奨順序:
+
+```text
+Build Track
+→ Build Station(s)
+→ Build Depot
+→ Create Service
+→ Service becomes valid
+```
+
+既存RailNetworkの制約をそのまま使用する。
+
+Surface trackの勾配制限、接続不成立、Depot未接続等をTutorial側で回避するためにsimulation ruleを緩和してはいけない。
+
+commandがrejectされた場合は理由を表示し、再試行可能にする。
+
+Local / Rapid / Express / Freight の全種類をTutorialで教える必要はない。
+
+初回Tutorialでは基本service一種類でよい。
+
+Service creation成功を最終完了条件とする。
+
+視覚列車の出現はsimulation authorityではないためTutorial completionの必須条件にしない。
+
+---
+
+# 17. Tutorial completion
+
+Rail完了後:
+
+```text
+TutorialStep::Complete
+```
+
+へ移行。
+
+Completion messageを表示する。
+
+Tutorial完了後も通常ゲームはそのまま継続する。
+
+専用Tutorial mapを強制終了したりworldを破棄しない。
+
+---
+
+# 18. Skip
+
+プレイヤーはTutorial全体をskip可能。
+
+確認UIを用意してよい。
+
+Skip後:
+
+```text
+active = false
+skipped = true
+```
+
+とする。
+
+SandboxではTutorialを強制しない。
+
+Standard / Demoでの初回表示ポリシーは既存GameSession設計と整合させる。
+
+個別stepのskipを実装する場合は、Tutorial progressionだけ進め、simulation worldを偽造して条件を満たしてはならない。
+
+例:
+
+Electricity stepをskipしても電力施設を勝手に建てない。
+
+---
+
+# 19. Contextual hints
+
+プレイヤーが一定時間stepを完了できない場合、段階的なhintを出せる設計にする。
+
+例:
+
+```text
+Road step
+
+Hint 1:
+Select Roads from the construction menu.
+
+Hint 2:
+Choose Local Street.
+
+Hint 3:
+Click once for the start point and again for the end point.
+```
+
+ただし実時間ではなく、可能ならUI側のelapsed timeを使用する。
+
+Hint timerはsimulation state hashに影響させない。
+
+Tutorialはゲームを勝手に操作しない。
+
+---
+
+# 20. Tutorial presentation model
+
+simulation/game stateとGUI描画を分離する。
+
+最低限:
+
+```cpp
+struct TutorialSnapshot {
+    TutorialStep step;
+    uint32_t substep;
+
+    std::string_view title;
+    std::string_view instruction;
+    std::string_view hint;
+
+    float progress;
+
+    bool can_skip;
+    bool waiting_for_simulation;
+};
+```
+
+文字列ownershipは既存UI architectureに合わせる。
+
+UIはsnapshotを描画するだけ。
+
+UI frameからTutorial authoritative progressionを直接変更しない。
+
+---
+
+# 21. Highlight / Navigation
+
+将来の最終GUIから、
+
+```text
+Road buttonをhighlight
+Zoning buttonをhighlight
+Finance buttonをhighlight
+対象Data Viewをhighlight
+```
+
+できるようにpresentation dataを用意する。
+
+例:
+
+```cpp
+TutorialHighlightTarget
+```
+
+候補:
+
+```text
+None
+RoadMenu
+ZoningMenu
+ElectricityTool
+WaterTool
+SewageTool
+SimulationControls
+InspectTool
+DataViewButton
+FinanceButton
+CivicMenu
+RailMenu
+```
+
+ただし現段階でGUIを大規模に作り直さない。
+
+**Tutorial backendとUI契約を完成させることを優先する。**
+
+最終的なCS2/SC4型GUIへの視覚統合は別フェーズで行う。
+
+---
+
+# 22. Advisor / Notificationとの関係
+
+TutorialとAdvisorを混同しない。
+
+```text
+Tutorial
+= 操作方法を教える
+
+Advisor
+= 都市の状態と問題を説明する
+
+Notification
+= 緊急・短時間の情報を伝える
+```
+
+Tutorial中でもAdvisor / News / Notificationは原則通常動作可能。
+
+ただしTutorial popupがcritical notificationを完全に隠さないよう、UI側で共存可能なデータ構造にする。
+
+Tutorial用メッセージを `AdvisorIssue` として偽装しない。
+
+---
+
+# 23. Save / Load
+
+Tutorial progressは `GameSession` の権威状態として保存する。
+
+最低限保存:
+
+```text
+active
+current step
+substep
+completed
+skipped
+必要なstep progress flags
+```
+
+ロード後に正確に続行する。
+
+例:
+
+```text
+Road completed
+Zoning completed
+Electricity途中
+→ Save
+→ Load
+→ Electricity途中から再開
+```
+
+既に完了した操作を再要求しない。
+
+---
+
+# 24. Determinism
+
+Tutorial追加によってsimulation結果を変えない。
+
+同一:
+
+```text
+seed
+commands
+simulation ticks
+```
+
+なら、Tutorial UIを開いているかどうかでsimulation state hashが変化してはならない。
+
+例外はTutorialを通じてプレイヤー自身が通常のPlayerCommandを実行した場合のみ。
+
+Camera movement、hover、highlight、hint timer、popup表示時間はstate hashに入れない。
+
+---
+
+# 25. Failure handling
+
+Tutorial操作が失敗した場合、
+
+```text
+CommandResultCode
+```
+
+を尊重する。
+
+例:
+
+```text
+InsufficientFunds
+InvalidPlacement
+NoConnection
+Locked
+InvalidSlope
+```
+
+等。
+
+Tutorial progressionは進めない。
+
+可能なら既存のhuman-readable failure reasonを利用する。
+
+同じvalidationロジックをTutorial側にコピーしない。
+
+---
+
+# 26. Unlockとの関係
+
+Tutorialが要求する機能がlockedで進行不能になる状態を禁止する。
+
+Standard/Demoの初期unlockおよびmilestone設計を調査する。
+
+必要ならTutorial progressionとunlock sequenceを整合させる。
+
+ただしTutorialだからといって全unlockするのではなく、既存GameSessionのunlock philosophyを維持する。
+
+Railが後期unlockの場合は、
+
+* Tutorial rail stepの実行タイミングを後ろへ延期する
+* Rail unlock後にTutorial continuationを提示する
+* Tutorial用scenarioで利用可能にする
+
+のいずれが既存設計と最も整合するかを判断し、文書化する。
+
+**通常ゲームのprogressionを破壊してRailを無条件unlockする実装は避ける。**
+
+---
+
+# 27. Tutorial text
+
+Tutorial文章は簡潔にする。
+
+原則:
+
+```text
+Title
+1～3文の説明
+具体的な操作
+```
+
+長文マニュアルにしない。
+
+各stepについて最低限:
+
+```text
+title
+instruction
+hint 1
+hint 2
+```
+
+を用意する。
+
+文章はデータとして一箇所にまとめ、UIコードへ散在させない。
+
+将来localization可能な構造にする。
+
+現段階では英語のみでもよい。
+
+---
+
+# 28. Tests
+
+最低限以下を自動テストする。
+
+## Progression
+
+```text
+Camera action → Camera complete
+successful Road command → Road complete
+failed Road command → unchanged
+successful zoning → Zoning complete
+Electricity action → Electricity progression
+Water action → Water progression
+Sewage action → Sewage progression
+simulation speed action → Simulation complete
+valid inspect → Inspection complete
+DataView open → DataViews complete
+Finance open → Finance complete
+Civic build success → Civic complete
+Rail requirements → Rail complete
+Rail complete → Tutorial Complete
+```
+
+---
+
+## Invalid actions
+
+```text
+road preview only → no progress
+road cancelled → no progress
+rejected construction → no progress
+wrong zoning type → no progress
+empty-world inspect → no progress
+unrelated UI click → no progress
+```
+
+---
+
+## Duplicate actions
+
+同一actionを複数回送ってもstepが飛ばない。
+
+例:
+
+```text
+RoadBuilt
+RoadBuilt
+RoadBuilt
+```
+
+でRoad → Electricityまで勝手に進まない。
+
+---
+
+## Save / Load
+
+```text
+Tutorial halfway
+→ save
+→ load
+→ same Tutorial progress
+```
+
+を確認。
+
+---
+
+## Skip
+
+```text
+skip
+→ inactive
+→ simulation world unchanged
+```
+
+を確認。
+
+---
+
+## Determinism regression
+
+```text
+same seed
+same PlayerCommands
+same ticks
+Tutorial enabled/disabled
+→ same authoritative simulation state
+```
+
+Tutorial presentation stateがsimulation hashを汚染しないこと。
+
+---
+
+# 29. Manual GUI smoke test
+
+自動テストだけで完了扱いにしない。
+
+Debug buildを実際に起動し、
+
+```text
+New Game
+→ Tutorial
+→ Camera
+→ Road
+→ Zoning
+→ Electricity
+→ Water
+→ Sewage
+→ Simulation
+→ Inspection
+→ Data View
+→ Finance
+→ Civic
+→ Rail
+```
+
+を可能な範囲で実操作する。
+
+確認:
+
+* instructionが読める
+* 操作前に勝手に進まない
+* 成功すると進む
+* 失敗しても壊れない
+* Esc/cancelが機能する
+* popupが入力を不当に奪わない
+* Advisor/Notificationと致命的に競合しない
+* Save/Load後も続く
+* Complete後に通常プレイ可能
+
+GUIは現段階では仮UIで構わない。
+
+**TutorialのためにGUI全面改修を開始しない。**
+
+---
+
+# 30. Documentation
+
+以下を追加する。
+
+```text
+docs/TUTORIAL.md
+```
+
+最低限記載:
+
+* ownership
+* progression model
+* TutorialAction
+* command/result integration
+* completion conditions
+* save/load
+* determinism
+* skip behavior
+* unlock interaction
+* presentation/UI boundary
+* test strategy
+
+`ABSTRACT_SYSTEM.md` のTutorial記述も実装と一致するよう更新する。
+
+---
+
+# 31. Scope外
+
+今回やらない:
+
+* CS2/SC4型GUIへの全面刷新
+* Tutorial専用の豪華なanimation
+* voice acting
+* 動画Tutorial
+* AI生成Tutorial文章
+* runtime LLM
+* 強制的なcamera cinematic
+* Tutorial専用simulation rules
+* Tutorial専用の偽都市状態
+* Terrain / Water / Renderer改修
+* Advisor / Newsの再設計
+
+これらを理由にscopeを拡大しない。
+
+---
+
+# 32. 完了条件
+
+以下のpipelineが成立すること。
+
+```text
+Tutorial instruction
+        ↓
+Player input
+        ↓
+PlayerCommand / valid UI action
+        ↓
+normal validation
+        ↓
+successful authoritative action
+        ↓
+TutorialAction
+        ↓
+completion condition
+        ↓
+next Tutorial step
+```
+
+そして、
+
+```text
+Save
+↓
+Load
+↓
+same Tutorial position
+↓
+continue normally
+```
+
+が成立すること。
+
+さらに、
+
+```text
+Tutorial enabled
+Tutorial disabled
+```
+
+の違いだけでauthoritative simulation結果が変わらないこと。
+
+Debug / Release clean build、既存CTest、新規Tutorial tests、save/load、determinism regressionをすべて通す。
+
+最後に実際のDX12 buildでTutorial progressionをGUI smoke testする。
+
+**既存 `GameSession` / `PlayerCommand` / simulation API を最大限再利用し、Tutorialを第二のゲームロジックとして実装しないこと。**

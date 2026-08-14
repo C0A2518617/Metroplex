@@ -1,0 +1,201 @@
+#pragma once
+
+#include "engine/ui/notification_center.h"
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <span>
+#include <string>
+#include <string_view>
+#include <unordered_map>
+#include <unordered_set>
+#include <vector>
+
+namespace metroplex::ui {
+
+using AdvisorMessageId = std::uint64_t;
+using NewsItemId = std::uint64_t;
+using IssueKey = std::string;
+
+enum class AdvisorCategory : std::uint8_t {
+    CityPlanning, Finance, Transportation, Utilities, CivicServices, Economy, RailLogistics
+};
+enum class AdvisorTrend : std::uint8_t { Improving, Stable, Worsening, Unknown };
+enum class NavigationTargetKind : std::uint8_t {
+    None, OpenFinance, OpenStatistics, OpenServices, OpenRail, OpenDataView,
+    FocusChunk, FocusRoadSegment, FocusStation, FocusCivicFacility, FocusMunicipality
+};
+
+struct AdvisorNavigationTarget {
+    NavigationTargetKind kind = NavigationTargetKind::None;
+    NotificationTarget destination{};
+};
+
+struct RelatedEntity {
+    SelectionRef selection{};
+    std::optional<world::ChunkCoord> chunk;
+    std::string name;
+};
+
+struct AdvisorIssue {
+    IssueKey issue_key;
+    AdvisorCategory category = AdvisorCategory::CityPlanning;
+    NotificationSeverity severity = NotificationSeverity::Info;
+    std::string problem;
+    std::vector<std::string> causes;
+    std::string recommended_action;
+    AdvisorNavigationTarget navigation_target{};
+    RelatedEntity related_entity{};
+    double score = 0.0; // Normalized badness. Presentation-only; never feeds simulation.
+};
+
+struct AdvisorMessage {
+    AdvisorMessageId id = 0;
+    AdvisorCategory category = AdvisorCategory::CityPlanning;
+    NotificationSeverity severity = NotificationSeverity::Info;
+    IssueKey issue_key;
+    std::string headline;
+    std::string body;
+    std::string cause;
+    std::string recommended_action;
+    AdvisorNavigationTarget navigation_target{};
+    RelatedEntity related_entity{};
+    std::uint64_t created_tick = 0;
+    std::uint64_t updated_tick = 0;
+    AdvisorTrend trend = AdvisorTrend::Unknown;
+};
+
+struct AdvisorSnapshot {
+    std::uint64_t tick = 0;
+    std::vector<AdvisorMessage> messages;
+};
+
+struct AdvisorInputs {
+    std::array<double, 5> utility_service{1.0, 1.0, 1.0, 1.0, 1.0};
+    std::array<double, 5> utility_reliability{1.0, 1.0, 1.0, 1.0, 1.0};
+    std::size_t utility_disconnected_areas = 0;
+    double maximum_road_volume_capacity = 0.0;
+    double accessibility = 1.0;
+    double commuting_burden = 0.0;
+    std::size_t overloaded_rail_services = 0;
+    std::size_t overloaded_rail_stations = 0;
+    double rail_frequency_adequacy = 1.0;
+    double rail_unmet_demand = 0.0;
+    std::size_t disconnected_rail_assets = 0;
+    double unemployment = 0.0;
+    double labor_shortage = 0.0;
+    double industrial_strength = 1.0;
+    double commercial_strength = 1.0;
+    double logistics_constraint = 0.0;
+    double vacancy = 0.0;
+    std::array<double, 3> development_blocked{}; // residential, commercial, industrial
+    double zoning_mismatch = 0.0;
+    double development_infrastructure_shortage = 0.0;
+    double industrial_freight_constraint = 0.0;
+    std::array<double, 4> civic_coverage{1.0, 1.0, 1.0, 1.0};
+    std::array<double, 4> civic_capacity{1.0, 1.0, 1.0, 1.0};
+    double operating_balance = 0.0;
+    double cash = 0.0;
+    double reserve_ratio = 1.0;
+    double debt_ratio = 0.0;
+    double debt_service_stress = 0.0;
+    double fiscal_stress = 0.0;
+};
+
+[[nodiscard]] std::vector<AdvisorIssue> diagnose_advisor_issues(const AdvisorInputs& inputs);
+[[nodiscard]] std::vector<NotificationSignal> notification_signals(std::span<const AdvisorIssue> issues);
+
+class AdvisorSystem {
+public:
+    explicit AdvisorSystem(std::uint64_t cooldown_ticks = 64U) : cooldown_ticks_(cooldown_ticks) {}
+    [[nodiscard]] AdvisorSnapshot evaluate(std::uint64_t tick, const AdvisorInputs& inputs);
+    [[nodiscard]] const AdvisorSnapshot& snapshot() const noexcept { return snapshot_; }
+    [[nodiscard]] std::span<const AdvisorIssue> issues() const noexcept { return issues_; }
+
+private:
+    struct IssueState {
+        AdvisorMessage message{};
+        double smoothed_score = 0.0;
+        std::uint64_t resolved_tick = 0;
+        bool active = false;
+    };
+    std::uint64_t cooldown_ticks_ = 64;
+    AdvisorMessageId next_id_ = 1;
+    std::unordered_map<std::string, IssueState> states_;
+    std::vector<AdvisorIssue> issues_;
+    AdvisorSnapshot snapshot_{};
+};
+
+enum class NewsCategory : std::uint8_t {
+    Economy, Development, Transportation, Rail, Utilities, Civic, Finance, Milestone, Event, General
+};
+
+struct NewsEventState {
+    std::uint64_t id = 0;
+    std::string name;
+};
+
+struct NewsInputs {
+    std::uint64_t population = 0;
+    double employment = 0.0;
+    double industrial_activity = 0.0;
+    double commercial_activity = 0.0;
+    double maximum_road_volume_capacity = 0.0;
+    std::size_t rail_service_count = 0;
+    double rail_ridership = 0.0;
+    double minimum_utility_service = 1.0;
+    double fiscal_stress = 0.0;
+    double development_activity = 0.0;
+    double vacancy = 0.0;
+    std::uint64_t achieved_milestone_mask = 0;
+    std::span<const NewsEventState> active_events{};
+};
+
+struct NewsItem {
+    NewsItemId id = 0;
+    NewsCategory category = NewsCategory::General;
+    std::string headline;
+    std::string summary;
+    NotificationSeverity importance = NotificationSeverity::Info;
+    IssueKey related_issue_key;
+    RelatedEntity related_entity{};
+    std::uint64_t created_tick = 0;
+    std::uint64_t expires_tick = 0;
+};
+
+struct NewsSnapshot {
+    std::uint64_t tick = 0;
+    std::vector<NewsItem> items;
+};
+
+class NewsFeed {
+public:
+    explicit NewsFeed(std::size_t history_limit = 256U, std::uint64_t lifetime_ticks = 384U);
+    [[nodiscard]] NewsSnapshot evaluate(std::uint64_t tick, const NewsInputs& inputs);
+    [[nodiscard]] const NewsSnapshot& snapshot() const noexcept { return snapshot_; }
+    [[nodiscard]] std::span<const NewsItem> history() const noexcept { return history_; }
+
+private:
+    void publish(std::uint64_t tick, NewsCategory category, NotificationSeverity importance,
+        std::string key, std::string headline, std::string summary);
+    void threshold(std::uint64_t tick, std::string key, double previous, double current, double value,
+        NewsCategory category, std::string headline, std::string summary);
+    std::size_t history_limit_ = 256;
+    std::uint64_t lifetime_ticks_ = 384;
+    NewsItemId next_id_ = 1;
+    bool initialized_ = false;
+    NewsInputs previous_{};
+    std::unordered_set<std::string> one_shot_keys_;
+    std::unordered_set<std::uint64_t> active_event_ids_;
+    std::unordered_map<std::uint64_t, std::string> event_names_;
+    bool congestion_crisis_ = false;
+    bool utility_crisis_ = false;
+    bool fiscal_distress_ = false;
+    bool recession_ = false;
+    bool high_vacancy_ = false;
+    std::vector<NewsItem> history_;
+    NewsSnapshot snapshot_{};
+};
+
+} // namespace metroplex::ui

@@ -40,6 +40,7 @@
 #include "engine/ui/data_visualization.h"
 #include "engine/ui/management_ui.h"
 #include "engine/ui/notification_center.h"
+#include "engine/ui/advisor_news.h"
 #include "engine/game/game_session.h"
 #include "engine/audio/audio_runtime.h"
 #include "engine/shipping/runtime_paths.h"
@@ -871,6 +872,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         ui::PlayerCommandQueue player_commands;
         ui::NotificationFeed notification_feed;
         ui::NotificationCenter advisor_notifications;
+        ui::AdvisorSystem advisor_system;
+        ui::NewsFeed city_news;
         ui::HistoryStore city_history(512U, 8U);
         std::uint64_t last_advisor_tick = std::numeric_limits<std::uint64_t>::max();
         std::uint64_t last_game_event_sequence = 0U;
@@ -1042,6 +1045,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             renderer.set_terrain_material(terrain_config.fixture, terrain_config.seed,
                 static_cast<float>(terrain_config.water_level), terrain_debug_mode);
             compile_routing(); building_projection.project_all(); parcel_visual_pages = graphics::project_parcel_buildings(parcel_buildings, building_projection.assets(), utility_tick, nullptr, &terrain_heightfield);
+            advisor_notifications = ui::NotificationCenter{}; advisor_system = ui::AdvisorSystem{}; city_news = ui::NewsFeed{};
+            last_advisor_tick = std::numeric_limits<std::uint64_t>::max(); last_game_event_sequence = 0U;
             geometry_dirty = true; terrain_upload_required = true; preview_upload_required = true; page_upload_required = true; building_upload_required = true; return true;
         };
         const auto schedule_routing_rebuild = [&] {
@@ -1185,6 +1190,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             game_rules.auto_pause_critical = !demo_build;
             game_session = game::GameSession(game_rules);
             game_session.start_new_game();
+            advisor_notifications = ui::NotificationCenter{}; advisor_system = ui::AdvisorSystem{}; city_news = ui::NewsFeed{};
+            last_advisor_tick = std::numeric_limits<std::uint64_t>::max(); last_game_event_sequence = 0U;
             game_active = true;
             return_to_city();
             core::log_format(core::LogLevel::Info, "UI: New Game terrain seed {}", terrain_heightfield.config().seed);
@@ -2241,14 +2248,52 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         1.0 - parcel_buildings.metrics().residential_occupancy / parcel_buildings.metrics().residential_capacity;
                     const double demand_total = std::accumulate(economy_totals.demand.begin(), economy_totals.demand.end(), 0.0);
                     const double unmet_total = std::accumulate(economy_totals.unmet_demand.begin(), economy_totals.unmet_demand.end(), 0.0);
-                    const auto alerts = ui::diagnose_city_alerts({
-                        {ratio(power_network.metrics().delivered, power_network.metrics().total_demand),
-                         ratio(water_network.metrics().delivered, water_network.metrics().total_demand),
-                         ratio(sewage_network.metrics().treated, sewage_network.metrics().generated), 1.0, 1.0},
-                        cached_max_road_vc, rail_network.metrics().overloaded_services, rail_network.metrics().overloaded_stations,
-                        economy_totals.unemployment_rate, vacancy, demand_total <= 0.0 ? 0.0 : unmet_total / demand_total,
-                        visual_finance.fiscal_stress_index(), visual_finance.cash_balance()});
+                    ui::AdvisorInputs advisor_inputs{};
+                    advisor_inputs.utility_service = {
+                        ratio(power_network.metrics().delivered, power_network.metrics().total_demand),
+                        ratio(water_network.metrics().delivered, water_network.metrics().total_demand),
+                        ratio(sewage_network.metrics().treated, sewage_network.metrics().generated), 1.0, 1.0};
+                    advisor_inputs.maximum_road_volume_capacity = cached_max_road_vc;
+                    advisor_inputs.accessibility = rail_network.metrics().accessibility <= 0.0 ? 1.0 : rail_network.metrics().accessibility;
+                    advisor_inputs.overloaded_rail_services = rail_network.metrics().overloaded_services;
+                    advisor_inputs.overloaded_rail_stations = rail_network.metrics().overloaded_stations;
+                    advisor_inputs.rail_unmet_demand = rail_network.metrics().passenger_trips == 0U ? 0.0 :
+                        static_cast<double>(rail_network.metrics().unserved_passengers) /
+                        static_cast<double>(rail_network.metrics().passenger_trips + rail_network.metrics().unserved_passengers);
+                    advisor_inputs.unemployment = economy_totals.unemployment_rate;
+                    advisor_inputs.labor_shortage = economy_totals.jobs_available <= 0.0 ? 0.0 :
+                        std::max(0.0, economy_totals.jobs_available - economy_totals.labor_force) / economy_totals.jobs_available;
+                    const auto sector_strength = [&](economy::Sector sector) {
+                        const auto index = static_cast<std::size_t>(sector);
+                        return economy_totals.demand[index] <= 0.0 ? 1.0 : std::clamp(economy_totals.sales[index] / economy_totals.demand[index], 0.0, 1.0);
+                    };
+                    advisor_inputs.industrial_strength = sector_strength(economy::Sector::Manufacturing);
+                    advisor_inputs.commercial_strength = sector_strength(economy::Sector::Services);
+                    advisor_inputs.logistics_constraint = demand_total <= 0.0 ? 0.0 : unmet_total / demand_total;
+                    advisor_inputs.vacancy = vacancy;
+                    advisor_inputs.industrial_freight_constraint = advisor_inputs.logistics_constraint;
+                    advisor_inputs.operating_balance = visual_finance.metrics().operating_balance;
+                    advisor_inputs.cash = visual_finance.cash_balance();
+                    advisor_inputs.reserve_ratio = visual_finance.metrics().reserve_ratio;
+                    advisor_inputs.debt_ratio = visual_finance.metrics().debt_to_revenue_ratio;
+                    advisor_inputs.debt_service_stress = visual_finance.metrics().debt_service_to_revenue_ratio;
+                    advisor_inputs.fiscal_stress = visual_finance.fiscal_stress_index();
+                    (void)advisor_system.evaluate(utility_tick, advisor_inputs);
+                    const auto alerts = ui::notification_signals(advisor_system.issues());
                     (void)advisor_notifications.evaluate(utility_tick, alerts);
+
+                    std::vector<ui::NewsEventState> news_events;
+                    news_events.reserve(game_session.active_events().size());
+                    for (const auto& event : game_session.active_events()) news_events.push_back({event.id, std::string{game::GameSession::event_name(event.type)}});
+                    std::uint64_t milestone_mask = 0U;
+                    for (const auto& milestone : game_session.milestones()) if (milestone.completed)
+                        milestone_mask |= std::uint64_t{1} << static_cast<std::uint8_t>(milestone.id);
+                    const double minimum_utility_service = *std::min_element(advisor_inputs.utility_service.begin(), advisor_inputs.utility_service.end());
+                    (void)city_news.evaluate(utility_tick, {utility_world.total_population(), economy_totals.employment,
+                        advisor_inputs.industrial_strength, advisor_inputs.commercial_strength, cached_max_road_vc,
+                        rail_network.services().size(), static_cast<double>(rail_network.metrics().passenger_trips), minimum_utility_service,
+                        visual_finance.fiscal_stress_index(), visual_development.metrics().average_development_pressure, vacancy,
+                        milestone_mask, news_events});
                     std::array<double, ui::HistoryMetricCount> history{};
                     history[static_cast<std::size_t>(ui::HistoryMetric::Population)] = static_cast<double>(utility_world.total_population());
                     history[static_cast<std::size_t>(ui::HistoryMetric::Employment)] = economy_totals.employment;
@@ -2339,11 +2384,15 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     }
                     if (management_storage.empty()) management_row("Services", "Build track, stations, and a depot first");
                 } else if (player_ui.screen == ui::UiScreen::Notifications) {
-                    management_title = "NOTIFICATIONS / ADVISOR";
-                    for (const auto* item : advisor_notifications.visible()) {
-                        management_row(item->signal.problem, item->signal.action);
+                    management_title = "ADVISOR / CITY NEWS";
+                    for (const auto& item : advisor_system.snapshot().messages)
+                        management_row(item.headline, item.cause + " / " + item.recommended_action);
+                    std::size_t news_count = 0U;
+                    for (const auto& item : city_news.snapshot().items) {
+                        if (news_count++ >= 4U) break;
+                        management_row(item.headline, item.summary);
                     }
-                    if (management_storage.empty()) management_row("City status", "No active problems");
+                    if (management_storage.empty()) management_row("City status", "No active problems or recent news");
                 } else if (player_ui.screen == ui::UiScreen::Settings) {
                     management_title = "SETTINGS / BUILD 1.0.0";
                     management_row("Graphics", shipping_settings.graphics == shipping::GraphicsPreset::Low ? "Low" : shipping_settings.graphics == shipping::GraphicsPreset::High ? "High" : "Medium");
