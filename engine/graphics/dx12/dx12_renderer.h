@@ -84,6 +84,15 @@ public:
         frame_metrics_.terrain_upload_pages = 0U;
         frame_metrics_.terrain_upload_bytes = 0U;
         frame_metrics_.resource_creations = 0U;
+        frame_metrics_.resource_creations_terrain = 0U;
+        frame_metrics_.resource_creations_water = 0U;
+        frame_metrics_.resource_creations_staging = 0U;
+        frame_metrics_.resource_creations_ui = 0U;
+        frame_metrics_.resource_creations_screenshot = 0U;
+        frame_metrics_.resource_creations_other = 0U;
+        frame_metrics_.resource_creation_ms = 0.0;
+        frame_metrics_.terrain_install_ms = 0.0;
+        frame_metrics_.water_install_ms = 0.0;
         frame_metrics_.wait_idle_calls = 0U;
         frame_metrics_.rebuild_count = 0U;
     }
@@ -122,10 +131,21 @@ public:
         std::size_t ui_draw_calls = 0;
         std::size_t ui_vertices = 0;
         std::size_t resource_creations = 0;
+        std::size_t resource_creations_terrain = 0;
+        std::size_t resource_creations_water = 0;
+        std::size_t resource_creations_staging = 0;
+        std::size_t resource_creations_ui = 0;
+        std::size_t resource_creations_screenshot = 0;
+        std::size_t resource_creations_other = 0;
+        double wait_for_frame_ms = 0.0;
+        double terrain_install_ms = 0.0;
+        double water_install_ms = 0.0;
+        double resource_creation_ms = 0.0;
     };
     [[nodiscard]] const FrameMetrics& frame_metrics() const noexcept { return frame_metrics_; }
 
 private:
+    enum class ResourceCategory : std::uint8_t { Terrain, Water, Staging, Ui, Screenshot, Other };
     friend class Dx12Buffer;
     void create_device();
     void create_swapchain(HWND window, std::uint32_t width, std::uint32_t height);
@@ -279,6 +299,7 @@ private:
     float terrain_water_level_ = 0.0F;
     terrain::TerrainMaterialDebugMode terrain_debug_mode_ = terrain::TerrainMaterialDebugMode::None;
     FrameMetrics frame_metrics_{};
+    ResourceCategory resource_category_ = ResourceCategory::Other;
     std::vector<PendingDefaultCopy> pending_default_copies_;
     std::vector<std::unique_ptr<Dx12Buffer>> pending_default_staging_;
     std::array<std::vector<std::unique_ptr<Dx12Buffer>>, frame_count> in_flight_default_staging_{};

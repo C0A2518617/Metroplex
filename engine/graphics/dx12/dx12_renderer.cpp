@@ -311,8 +311,19 @@ void Dx12Renderer::create_depth_buffer() {
 }
 
 std::unique_ptr<rhi::Buffer> Dx12Renderer::create_buffer(const rhi::BufferDesc& description, std::span<const std::byte> initial_data) {
+    const auto started = std::chrono::steady_clock::now();
     ++frame_metrics_.resource_creations;
-    return std::make_unique<Dx12Buffer>(device_.Get(), description, initial_data);
+    switch (resource_category_) {
+    case ResourceCategory::Terrain: ++frame_metrics_.resource_creations_terrain; break;
+    case ResourceCategory::Water: ++frame_metrics_.resource_creations_water; break;
+    case ResourceCategory::Staging: ++frame_metrics_.resource_creations_staging; break;
+    case ResourceCategory::Ui: ++frame_metrics_.resource_creations_ui; break;
+    case ResourceCategory::Screenshot: ++frame_metrics_.resource_creations_screenshot; break;
+    case ResourceCategory::Other: ++frame_metrics_.resource_creations_other; break;
+    }
+    auto result = std::make_unique<Dx12Buffer>(device_.Get(), description, initial_data);
+    frame_metrics_.resource_creation_ms += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started).count();
+    return result;
 }
 
 void Dx12Renderer::create_graphics_pipeline() {
@@ -684,6 +695,8 @@ void Dx12Renderer::update_road_pages(std::span<const RoadRenderPage* const> page
 
 void Dx12Renderer::update_terrain_pages(std::span<const TerrainRenderPage* const> pages) {
     if (!initialized_) throw std::logic_error("terrain page upload requires an initialized renderer");
+    const auto started = std::chrono::steady_clock::now();
+    resource_category_ = ResourceCategory::Terrain;
     bool changed = terrain_pages_.size() != pages.size();
     bool needs_idle = false;
     std::unordered_set<terrain::TerrainPageCoord, terrain::TerrainPageCoordHash> incoming;
@@ -698,7 +711,7 @@ void Dx12Renderer::update_terrain_pages(std::span<const TerrainRenderPage* const
     // retired behind the last submitted fence below, so camera streaming does
     // not stall the whole queue every time the residency ring moves.
     for (const auto& [id, page] : terrain_pages_) { (void)page; if (!incoming.contains(id)) changed = true; }
-    if (!changed) return;
+    if (!changed) { resource_category_ = ResourceCategory::Other; frame_metrics_.terrain_install_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started).count(); return; }
     if (needs_idle) wait_idle();
     std::unordered_set<terrain::TerrainPageCoord, terrain::TerrainPageCoordHash> active;
     active.reserve(pages.size());
@@ -765,10 +778,14 @@ void Dx12Renderer::update_terrain_pages(std::span<const TerrainRenderPage* const
             page.vertices->size_bytes() + page.indices->size_bytes() + page.visual_values->size_bytes());
         frame_metrics_.used_buffer_bytes += page.used_bytes;
     }
+    resource_category_ = ResourceCategory::Other;
+    frame_metrics_.terrain_install_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started).count();
 }
 
 void Dx12Renderer::update_water_pages(std::span<const WaterRenderPage* const> pages) {
     if (!initialized_) throw std::logic_error("water page upload requires an initialized renderer");
+    const auto started = std::chrono::steady_clock::now();
+    resource_category_ = ResourceCategory::Water;
     bool changed = water_pages_.size() != pages.size();
     bool needs_idle = false;
     std::unordered_set<terrain::TerrainPageCoord, terrain::TerrainPageCoordHash> incoming;
@@ -782,7 +799,7 @@ void Dx12Renderer::update_water_pages(std::span<const WaterRenderPage* const> pa
     }
     // Water page removals use the same fence-backed retirement as Terrain.
     for (const auto& [id, page] : water_pages_) { (void)page; if (!incoming.contains(id)) changed = true; }
-    if (!changed) return;
+    if (!changed) { resource_category_ = ResourceCategory::Other; frame_metrics_.water_install_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started).count(); return; }
     if (needs_idle) wait_idle();
     std::unordered_set<terrain::TerrainPageCoord, terrain::TerrainPageCoordHash> active;
     active.reserve(pages.size());
@@ -835,6 +852,8 @@ void Dx12Renderer::update_water_pages(std::span<const WaterRenderPage* const> pa
             iterator = water_pages_.erase(iterator);
         } else ++iterator;
     }
+    resource_category_ = ResourceCategory::Other;
+    frame_metrics_.water_install_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started).count();
 }
 
 void Dx12Renderer::update_building_pages(
@@ -1094,7 +1113,9 @@ void Dx12Renderer::read_gpu_timestamp(std::uint32_t frame) {
 void Dx12Renderer::render_frame() {
     if (!initialized_ || extent_.width == 0 || extent_.height == 0) return;
     const auto cpu_start = std::chrono::steady_clock::now();
+    const auto wait_started = std::chrono::steady_clock::now();
     wait_for_frame(frame_index_);
+    frame_metrics_.wait_for_frame_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - wait_started).count();
     collect_retired_default_buffers();
     in_flight_default_staging_[frame_index_].clear();
     read_gpu_timestamp(frame_index_);
