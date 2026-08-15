@@ -1064,7 +1064,9 @@ void Dx12Renderer::replace_default_buffer(std::unique_ptr<Dx12Buffer>& slot, std
 
 void Dx12Renderer::queue_default_upload(Dx12Buffer& dest, std::span<const std::byte> data) {
     if (data.empty()) return;
+    resource_category_ = ResourceCategory::Staging;
     auto staging = create_buffer({align_up(std::max<std::size_t>(256U, data.size_bytes()), 256U), true}, data);
+    resource_category_ = ResourceCategory::Other;
     pending_default_copies_.push_back({dest.native_resource(), static_cast<Dx12Buffer*>(staging.get())->native_resource(),
         static_cast<UINT64>(data.size_bytes())});
     pending_default_staging_.emplace_back(static_cast<Dx12Buffer*>(staging.release()));
@@ -1200,6 +1202,7 @@ void Dx12Renderer::render_frame() {
         rail_buffer_revisions_[frame_index_] = rail_revision_;
     }
     if (ui_buffer_revisions_[frame_index_] != ui_revision_) {
+        resource_category_ = ResourceCategory::Ui;
         auto& vertices = ui_vertex_buffers_[frame_index_];
         auto& indices = ui_index_buffers_[frame_index_];
         if (pending_ui_.vertices.empty() || pending_ui_.indices.empty()) {
@@ -1222,6 +1225,7 @@ void Dx12Renderer::render_frame() {
             indices->update(index_bytes);
         }
         ui_buffer_revisions_[frame_index_] = ui_revision_;
+        resource_category_ = ResourceCategory::Other;
     }
     throw_if_failed(command_allocators_[frame_index_]->Reset(), "Reset command allocator");
     throw_if_failed(command_list_->Reset(command_allocators_[frame_index_].Get(), pipeline_state_.Get()), "Reset command list");
