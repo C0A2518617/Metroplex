@@ -909,6 +909,32 @@ void terrain_material_tests() {
     legacy_rolling.generator_version = terrain_generator_legacy_version;
     CHECK(terrain::procedural_height(legacy_rolling, 123.5, -987.25) !=
         terrain::procedural_height(rolling_water, 123.5, -987.25));
+    TerrainConfig ridge_v2 = rolling_water;
+    ridge_v2.fixture = TerrainFixture::Ridge;
+    float ridge_minimum = std::numeric_limits<float>::max();
+    float ridge_maximum = std::numeric_limits<float>::lowest();
+    for (double z = -4000.0; z <= 4000.0; z += 1000.0) {
+        for (double x = 2000.0; x <= 6000.0; x += 1000.0) {
+            const auto height = terrain::procedural_height(ridge_v2, x, z);
+            ridge_minimum = std::min(ridge_minimum, height);
+            ridge_maximum = std::max(ridge_maximum, height);
+        }
+    }
+    CHECK(ridge_maximum - ridge_minimum > 100.0F);
+    float ridge_spawn_minimum = std::numeric_limits<float>::max();
+    float ridge_spawn_maximum = std::numeric_limits<float>::lowest();
+    for (double z = -128.0; z <= 128.0; z += 32.0) {
+        for (double x = -128.0; x <= 128.0; x += 32.0) {
+            const auto height = terrain::procedural_height(ridge_v2, x, z);
+            ridge_spawn_minimum = std::min(ridge_spawn_minimum, height);
+            ridge_spawn_maximum = std::max(ridge_spawn_maximum, height);
+        }
+    }
+    CHECK(ridge_spawn_maximum - ridge_spawn_minimum < 80.0F);
+    TerrainConfig legacy_ridge = ridge_v2;
+    legacy_ridge.generator_version = terrain_generator_legacy_version;
+    CHECK(terrain::procedural_height(legacy_ridge, 4200.0, 1000.0) !=
+        terrain::procedural_height(ridge_v2, 4200.0, 1000.0));
     std::size_t buildable_samples = 0U;
     std::size_t sampled_slopes = 0U;
     for (int z = -10; z <= 10; ++z) {
@@ -1041,6 +1067,13 @@ void terrain_edit_tests() {
     const auto bridge = evaluate_road_construction(construction_terrain, roads, *roads.find_segment(1U));
     CHECK(bridge.classification == RoadConstructionClass::BridgeCandidate);
     CHECK(bridge.fill > 0.0 && bridge.bridge_span >= 2.0);
+    const auto bridge_mesh = graphics::build_road_segment_mesh(
+        roads, *roads.find_segment(1U), nullptr, &construction_terrain);
+    CHECK(bridge_mesh.pier_count > 0U);
+    CHECK(std::find(bridge_mesh.structural_values.begin(), bridge_mesh.structural_values.end(),
+        std::uint8_t{40U}) != bridge_mesh.structural_values.end());
+    CHECK(std::find(bridge_mesh.structural_values.begin(), bridge_mesh.structural_values.end(),
+        std::uint8_t{20U}) == bridge_mesh.structural_values.end());
     fixed.fixed_elevation = -3.0;
     CHECK(roads.remove_segment(1U)); CHECK(roads.add_segment(fixed));
     const auto tunnel = evaluate_road_construction(construction_terrain, roads, *roads.find_segment(1U));
@@ -1051,6 +1084,10 @@ void terrain_edit_tests() {
     CHECK(tunnel_structure.complete && tunnel_structure.tunnel_length >= 2.0);
     const auto tunnel_mesh = graphics::build_road_segment_mesh(roads, *roads.find_segment(1U), nullptr, &construction_terrain);
     CHECK(tunnel_mesh.tunnel_portal_count == 2U);
+    CHECK(std::find(tunnel_mesh.structural_values.begin(), tunnel_mesh.structural_values.end(),
+        std::uint8_t{41U}) != tunnel_mesh.structural_values.end());
+    CHECK(std::find(tunnel_mesh.structural_values.begin(), tunnel_mesh.structural_values.end(),
+        std::uint8_t{21U}) == tunnel_mesh.structural_values.end());
     fixed.fixed_elevation = 3.0; fixed.fixed_elevation_end = -3.0; fixed.linear_vertical_profile = true;
     fixed.geometry = {{1.5, 2.0}, {2.5, 2.0}};
     CHECK(roads.remove_segment(1U)); CHECK(roads.add_segment(fixed));
@@ -2307,6 +2344,102 @@ void road_render_and_interactive_edit_tests() {
     CHECK(alternate_flow > 0.0);
 }
 
+void world_visual_correctness_contract_tests() {
+    using namespace metroplex;
+    using namespace transport;
+
+    terrain::TerrainConfig flat_config{};
+    flat_config.fixture = terrain::TerrainFixture::Flat;
+    flat_config.water_level = -100.0;
+    flat_config.sample_spacing = 1.0;
+    terrain::TerrainHeightfield flat(flat_config);
+    flat.update_residency(0.0, 0.0, 2U);
+
+    RoadNetworkSource junction;
+    CHECK(junction.add_node({1U, {0.0, 0.0}, {}}));
+    CHECK(junction.add_node({2U, {-12.0, 0.0}, {}}));
+    CHECK(junction.add_node({3U, {12.0, 0.0}, {}}));
+    CHECK(junction.add_node({4U, {0.0, 12.0}, {}}));
+    CHECK(junction.add_node({5U, {0.0, -12.0}, {}}));
+    CHECK(junction.add_segment({1U, 2U, 1U, RoadProfile::Local, RoadDirectionality::TwoWay, 128.0, 1.0, {}}));
+    CHECK(junction.add_segment({2U, 1U, 3U, RoadProfile::Collector, RoadDirectionality::TwoWay, 224.0, 1.0, {}}));
+    CHECK(junction.add_segment({3U, 4U, 1U, RoadProfile::Arterial, RoadDirectionality::TwoWay, 384.0, 1.0, {}}));
+    CHECK(junction.add_segment({4U, 1U, 5U, RoadProfile::HighCapacity, RoadDirectionality::TwoWay, 768.0, 1.0, {}}));
+    CHECK(junction.validate());
+
+    std::size_t center_junction_vertices = 0U;
+    std::array<bool, 5> profiles{};
+    for (const auto& segment : junction.segments()) {
+        const auto mesh = graphics::build_road_segment_mesh(junction, segment, nullptr, &flat);
+        CHECK(!mesh.indices.empty());
+        CHECK(mesh.structural_values.size() == mesh.vertices.size());
+        for (const auto& vertex : mesh.vertices) {
+            CHECK(std::isfinite(vertex.position[0]) && std::isfinite(vertex.position[1]) && std::isfinite(vertex.position[2]));
+            CHECK(std::isfinite(vertex.road_coordinates[0]) && std::isfinite(vertex.road_coordinates[1]));
+            if (vertex.road_profile == 0U) continue;
+            CHECK(vertex.road_profile < profiles.size());
+            profiles[vertex.road_profile] = true;
+            const auto terrain_height = static_cast<double>(flat.sample_render_height(vertex.position[0], vertex.position[2]));
+            const auto expected_offset = (vertex.road_flags & graphics::RoadRenderJunction) != 0U ?
+                graphics::road_junction_render_offset : graphics::road_surface_render_offset;
+            CHECK(std::abs(static_cast<double>(vertex.position[1]) - terrain_height - expected_offset) < 1.0e-5);
+            if ((vertex.road_flags & graphics::RoadRenderJunction) != 0U &&
+                std::hypot(vertex.position[0], vertex.position[2]) < 2.0) ++center_junction_vertices;
+        }
+        CHECK(std::find(mesh.structural_values.begin(), mesh.structural_values.end(), std::uint8_t{20U}) == mesh.structural_values.end());
+        CHECK(std::find(mesh.structural_values.begin(), mesh.structural_values.end(), std::uint8_t{21U}) == mesh.structural_values.end());
+    }
+    CHECK(profiles[graphics::road_visual_profile_code(RoadProfile::Local)]);
+    CHECK(profiles[graphics::road_visual_profile_code(RoadProfile::Collector)]);
+    CHECK(profiles[graphics::road_visual_profile_code(RoadProfile::Arterial)]);
+    CHECK(profiles[graphics::road_visual_profile_code(RoadProfile::HighCapacity)]);
+    // One owner emits the shared four-approach polygon: centre + two edge
+    // points per approach. Dead ends do not receive circular cap blobs.
+    CHECK(center_junction_vertices == 9U);
+
+    terrain::TerrainConfig rolling_config{};
+    rolling_config.fixture = terrain::TerrainFixture::Rolling;
+    rolling_config.amplitude = 18.0;
+    rolling_config.sample_spacing = 0.5;
+    rolling_config.water_level = -100.0;
+    terrain::TerrainHeightfield rolling(rolling_config);
+    rolling.update_residency(48.0, 36.0, 5U);
+    RoadNetworkSource slope;
+    CHECK(slope.add_node({1U, {20.0, 20.0}, {}}));
+    CHECK(slope.add_node({2U, {76.0, 52.0}, {}}));
+    CHECK(slope.add_segment({1U, 1U, 2U, RoadProfile::Arterial, RoadDirectionality::TwoWay, 384.0, 1.0, {}}));
+    const auto slope_mesh = graphics::build_road_segment_mesh(slope, slope.segments().front(), nullptr, &rolling);
+    for (const auto& vertex : slope_mesh.vertices) {
+        if (vertex.road_profile == 0U) continue;
+        const double terrain_height = rolling.sample_render_height(vertex.position[0], vertex.position[2]);
+        const double expected_offset = (vertex.road_flags & graphics::RoadRenderJunction) != 0U ?
+            graphics::road_junction_render_offset : graphics::road_surface_render_offset;
+        CHECK(std::abs(static_cast<double>(vertex.position[1]) - terrain_height - expected_offset) < 2.0e-4);
+    }
+
+    const auto grounding = graphics::sample_building_grounding(&rolling, 54.0, 44.0, 0.37, 20.0, 14.0);
+    CHECK(grounding.valid);
+    CHECK(grounding.placement_height >= grounding.maximum_height + 0.019F);
+    CHECK(grounding.foundation_depth >= grounding.maximum_height - grounding.minimum_height + 0.17F);
+    CHECK(grounding.placement_height - grounding.foundation_depth <= grounding.minimum_height - 0.12F);
+    CHECK(grounding.footprint_slope >= 0.0);
+
+    auto assets = graphics::BuildingAssetCatalog::make_procedural_residential();
+    graphics::BuildingVisualPage page{};
+    page.resident = true;
+    page.minimum_x = 0.0; page.minimum_z = 0.0; page.maximum_x = 128.0; page.maximum_z = 128.0;
+    graphics::BuildingInstance building{};
+    building.stable_id = 1U; building.asset_id = assets.archetypes().front().id;
+    building.position_x = 54.0F; building.position_y = grounding.placement_height; building.position_z = 44.0F;
+    building.foundation_depth = grounding.foundation_depth;
+    page.instances.push_back(building);
+    const std::array<graphics::BuildingVisualPage, 1> pages{page};
+    const auto update = graphics::build_static_instance_update(pages, assets);
+    CHECK(update.batches.size() == 1U);
+    CHECK(update.batches.front().instances.size() == 1U);
+    CHECK(std::abs(update.batches.front().instances.front().foundation_depth - grounding.foundation_depth) < 1.0e-6F);
+}
+
 void road_visual_snapshot_tests() {
     using namespace metroplex;
     using namespace transport;
@@ -2952,6 +3085,7 @@ void hydrology_and_water_tests() {
         std::size_t shared_water_vertices = 0;
         std::size_t sloped_water_cells = 0;
         for (const auto* render_page : water_pages.pages()) {
+            CHECK(render_page->source_resolution == startup.resolution);
             for (const auto& vertex : render_page->mesh.vertices) {
                 const auto x = static_cast<std::int32_t>(std::llround(vertex.position[0] / startup.sample_spacing));
                 const auto z = static_cast<std::int32_t>(std::llround(vertex.position[2] / startup.sample_spacing));
@@ -3733,7 +3867,7 @@ void residential_visual_projection_tests() {
     ResidentialVisualProjection projection(world, housing, projection_config);
     CHECK(projection.assets().validate());
     CHECK(projection.assets().archetypes().size() >= 3U);
-    CHECK(sizeof(graphics::BuildingGpuInstance) == 40U);
+    CHECK(sizeof(graphics::BuildingGpuInstance) == 48U);
     CHECK(!graphics::BuildingAssetCatalog{}.validate());
     for (const auto& asset : projection.assets().archetypes()) {
         CHECK((asset.usage_mask & static_cast<std::uint8_t>(graphics::BuildingUse::Residential)) != 0U);
@@ -5513,6 +5647,7 @@ int main() {
     road_network_source_tests();
     road_editing_tests();
     road_render_and_interactive_edit_tests();
+    world_visual_correctness_contract_tests();
     road_visual_snapshot_tests();
     player_ui_command_tests();
     production_ui_foundation_tests();

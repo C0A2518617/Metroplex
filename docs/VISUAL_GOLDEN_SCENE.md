@@ -46,6 +46,31 @@ The final product capture names are retained separately for the completion
 report: `visual-final-empty-map.png`, `visual-final-neighborhood.png`,
 `visual-final-mixed-district.png` and `visual-final-medium-city.png`.
 
+## Terrain / road acceptance scenes
+
+`scripts/run_visual_regression.ps1` drives the same fixed executable with
+explicit terrain, road-density, and visual-scene arguments. It writes:
+
+- `visual_coastal.png`
+- `visual_river_valley.png`
+- `visual_mountainous.png`
+- `visual_road_close.png`
+- `visual_road_far.png`
+- `visual_junction.png`
+- `visual_building_slope.png`
+
+Every source run must contain all five valid DX12 captures, zero terrain holes,
+zero invalid pages, zero NaNs, a matching HUD, a valid ground footprint, and
+complete Overview coverage. The manifest records executable SHA-256,
+non-UI pixel hash, PNG SHA-256, fixture, band, seed, and eye position.
+
+`scripts/run_world_visual_matrix.ps1` separately covers Coastal, River Valley,
+and Mountainous with empty, small, and dense road sets at Close, Block,
+District, and Metropolitan. Its 36 CSV/JSON rows record FPS, CPU/GPU frame
+time, draws, triangles, visible pages, upload bytes, p99, maximum frame, and
+performance/resource flags. Both scripts use Release, 1920 x 1080, Medium,
+VSync off, and the deterministic benchmark seed.
+
 ## Diagnostic gate
 
 The renderer and asset runtime expose material/texture IDs, array slices,

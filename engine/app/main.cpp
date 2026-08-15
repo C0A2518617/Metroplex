@@ -542,9 +542,21 @@ constexpr double fixed_renderer_focus_x = 80.0;
 constexpr double fixed_renderer_focus_z = 4.0;
 constexpr double fixed_renderer_yaw = 0.28;
 
-metroplex::transport::RoadNetworkSource make_camera_world_surface_fixture() {
+enum class FixedRoadDensity : std::uint8_t { Empty, Small, Dense };
+
+std::string_view fixed_road_density_name(FixedRoadDensity density) noexcept {
+    switch (density) {
+    case FixedRoadDensity::Empty: return "empty";
+    case FixedRoadDensity::Small: return "small";
+    case FixedRoadDensity::Dense: return "dense";
+    }
+    return "dense";
+}
+
+metroplex::transport::RoadNetworkSource make_camera_world_surface_fixture(FixedRoadDensity density = FixedRoadDensity::Dense) {
     using namespace metroplex::transport;
     RoadNetworkSource source;
+    if (density == FixedRoadDensity::Empty) return source;
     RoadSourceNodeId next_node = 1U;
     RoadSegmentId next_segment = 1U;
     const auto add_node = [&](double x, double z) {
@@ -601,6 +613,12 @@ metroplex::transport::RoadNetworkSource make_camera_world_surface_fixture() {
     bridge.elevation_mode = RoadElevationMode::Fixed;
     bridge.fixed_elevation = 6.0;
     if (!source.add_segment(std::move(bridge))) throw std::runtime_error("fixed renderer bridge rejected");
+
+    if (density == FixedRoadDensity::Small) {
+        std::string error;
+        if (!source.validate(&error)) throw std::runtime_error("small fixed renderer road fixture invalid: " + error);
+        return source;
+    }
 
     // City and Metropolitan keep the single low-draw overview overlay, but
     // it now receives topology at the scale visible in those bands. Interior
@@ -829,6 +847,37 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             if (end != std::wstring::npos) value.resize(end);
             return value;
         };
+        const auto visual_scene = argument_value(L"--visual-scene=");
+        const auto road_density_argument = argument_value(L"--road-density=");
+        const auto fixed_road_density = road_density_argument == L"empty" ? FixedRoadDensity::Empty :
+            road_density_argument == L"small" ? FixedRoadDensity::Small : FixedRoadDensity::Dense;
+        double benchmark_focus_x = fixed_renderer_focus_x;
+        double benchmark_focus_z = fixed_renderer_focus_z;
+        double benchmark_yaw = fixed_renderer_yaw;
+        if (visual_scene == L"junction") {
+            benchmark_focus_x = 96.0;
+            benchmark_focus_z = 20.0;
+            benchmark_yaw = 0.34;
+        } else if (visual_scene == L"building-slope") {
+            benchmark_focus_x = 4200.0;
+            benchmark_focus_z = 0.0;
+            benchmark_yaw = 0.56;
+        } else if (visual_scene == L"terrain-showcase") {
+            if (arguments.find(L"--terrain=mountainous") != std::wstring::npos ||
+                arguments.find(L"--terrain=ridge") != std::wstring::npos) {
+                benchmark_focus_x = 4200.0;
+                benchmark_focus_z = 0.0;
+                benchmark_yaw = 0.78;
+            } else if (arguments.find(L"--terrain=coastal") != std::wstring::npos) {
+                benchmark_focus_x = 0.0;
+                benchmark_focus_z = 0.0;
+                benchmark_yaw = 0.22;
+            } else {
+                benchmark_focus_x = 0.0;
+                benchmark_focus_z = 0.0;
+                benchmark_yaw = 0.28;
+            }
+        }
         std::filesystem::path benchmark_output_dir = std::filesystem::current_path() / "out";
         if (const auto value = argument_value(L"--benchmark-output="); !value.empty()) benchmark_output_dir = value;
         const bool demo_build =
@@ -893,7 +942,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
 
         transport::RoadNetworkSource road_source = road_benchmark_count > 0U ?
             make_render_fixture(road_benchmark_count, curve_benchmark) : render_benchmark ?
-            make_camera_world_surface_fixture() : transport::RoadNetworkSource::make_irregular_fixture();
+            make_camera_world_surface_fixture(fixed_road_density) : transport::RoadNetworkSource::make_irregular_fixture();
         transport::RoadNetwork routing;
         const auto road_visual_registry = graphics::RoadVisualRegistry::make_default();
         auto road_visual_snapshot = graphics::build_road_visual_snapshot(road_source, road_visual_registry, road_benchmark_count > 0U ? 512.0 : 4.0);
@@ -904,11 +953,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
 #endif
         terrain_config.fixture = render_benchmark ? terrain::TerrainFixture::RiverValley :
             flat_terrain ? terrain::TerrainFixture::Flat : terrain::TerrainFixture::Rolling;
-#ifndef METROPLEX_RENDER_BENCHMARK
-        if (!render_benchmark && arguments.find(L"--terrain=coastal") != std::wstring::npos) terrain_config.fixture = terrain::TerrainFixture::Coastal;
-        else if (!render_benchmark && arguments.find(L"--terrain=river-valley") != std::wstring::npos) terrain_config.fixture = terrain::TerrainFixture::RiverValley;
-        else if (!render_benchmark && (arguments.find(L"--terrain=mountainous") != std::wstring::npos || arguments.find(L"--terrain=ridge") != std::wstring::npos)) terrain_config.fixture = terrain::TerrainFixture::Ridge;
-#endif
+        if (arguments.find(L"--terrain=coastal") != std::wstring::npos) terrain_config.fixture = terrain::TerrainFixture::Coastal;
+        else if (arguments.find(L"--terrain=river-valley") != std::wstring::npos) terrain_config.fixture = terrain::TerrainFixture::RiverValley;
+        else if (arguments.find(L"--terrain=mountainous") != std::wstring::npos || arguments.find(L"--terrain=ridge") != std::wstring::npos) terrain_config.fixture = terrain::TerrainFixture::Ridge;
         if (terrain_config.fixture == terrain::TerrainFixture::Flat) terrain_config.water_level = -100.0;
         if (const auto position = arguments.find(L"--seed="); position != std::wstring::npos) {
             terrain_config.seed = std::stoull(arguments.substr(position + 7U));
@@ -918,6 +965,25 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         renderer.set_terrain_material(terrain_config.fixture, terrain_config.seed,
             static_cast<float>(terrain_config.water_level), terrain_debug_mode);
         terrain::TerrainHeightfield terrain_heightfield(terrain_config);
+        if (visual_scene == L"terrain-showcase" &&
+            terrain_config.fixture == terrain::TerrainFixture::Ridge) {
+            double best_relief = -1.0;
+            for (double z = -4000.0; z <= 4000.0; z += 250.0) {
+                for (double x = 2000.0; x <= 6000.0; x += 250.0) {
+                    const auto west = terrain_heightfield.sample_generated_height(x - 350.0, z);
+                    const auto east = terrain_heightfield.sample_generated_height(x + 350.0, z);
+                    const auto north = terrain_heightfield.sample_generated_height(x, z - 350.0);
+                    const auto south = terrain_heightfield.sample_generated_height(x, z + 350.0);
+                    const double relief_score = std::max(std::abs(static_cast<double>(east - west)),
+                        std::abs(static_cast<double>(south - north)));
+                    if (relief_score > best_relief) {
+                        best_relief = relief_score;
+                        benchmark_focus_x = x;
+                        benchmark_focus_z = z;
+                    }
+                }
+            }
+        }
         struct CompletedTerrainPage {
             std::uint64_t epoch = 0U;
             terrain::TerrainPage page;
@@ -1045,7 +1111,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         std::vector<simulation::MigrationResidentialInput> visual_migration_inputs(utility_world.chunks().size());
         transport::AggregateTransportDemand visual_transport(utility_world.chunks().size());
         rail::RailNetwork rail_network;
-        if (render_benchmark) {
+        if (render_benchmark && visual_scene != L"terrain-showcase" &&
+            visual_scene != L"building-slope") {
             std::string rail_error;
             if (!rail_network.restore_persistent_state(
                     make_camera_world_surface_rail_fixture(terrain_config), &rail_error)) {
@@ -1101,6 +1168,68 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         building_projection.set_terrain(&terrain_heightfield);
         building_projection.project_all();
         auto parcel_visual_pages = graphics::project_parcel_buildings(parcel_buildings, building_projection.assets(), 0U, nullptr, &terrain_heightfield);
+        std::optional<std::array<double, 2U>> visual_building_location;
+        const auto append_visual_scene_building = [&] {
+            if (visual_scene == L"terrain-showcase") {
+                parcel_visual_pages.clear();
+                return;
+            }
+            if (visual_scene != L"building-slope" ||
+                building_projection.assets().archetypes().empty()) return;
+            const auto* selected_asset = building_projection.assets().find(3U);
+            const auto& asset = selected_asset != nullptr ? *selected_asset :
+                building_projection.assets().archetypes().front();
+            constexpr float scale = 0.35F;
+            graphics::BuildingGroundingSample best{};
+            double best_x = visual_building_location ? (*visual_building_location)[0] : benchmark_focus_x;
+            double best_z = visual_building_location ? (*visual_building_location)[1] : benchmark_focus_z;
+            if (!visual_building_location) {
+                for (double dz = -1024.0; dz <= 1024.0; dz += 16.0) {
+                    for (double dx = -1024.0; dx <= 1024.0; dx += 16.0) {
+                        const auto candidate = graphics::sample_building_grounding(&terrain_heightfield,
+                            benchmark_focus_x + dx, benchmark_focus_z + dz, 0.35,
+                            static_cast<double>(asset.footprint_width) * scale,
+                            static_cast<double>(asset.footprint_depth) * scale);
+                        if (!candidate.valid || candidate.footprint_slope > 0.28) continue;
+                        if (!best.valid || candidate.footprint_slope > best.footprint_slope) {
+                            best = candidate;
+                            best_x = benchmark_focus_x + dx;
+                            best_z = benchmark_focus_z + dz;
+                        }
+                    }
+                }
+                if (!best.valid) return;
+                visual_building_location = std::array<double, 2U>{best_x, best_z};
+            } else {
+                best = graphics::sample_building_grounding(&terrain_heightfield,
+                    best_x, best_z, 0.35,
+                    static_cast<double>(asset.footprint_width) * scale,
+                    static_cast<double>(asset.footprint_depth) * scale);
+                if (!best.valid) return;
+            }
+            benchmark_focus_x = best_x;
+            benchmark_focus_z = best_z;
+            graphics::BuildingInstance instance{};
+            instance.stable_id = 0x56495355414C534CULL;
+            instance.asset_id = asset.id;
+            instance.flags = 1U;
+            instance.position_x = static_cast<float>(best_x);
+            instance.position_y = best.placement_height;
+            instance.position_z = static_cast<float>(best_z);
+            instance.rotation = 0.35F;
+            instance.scale = scale;
+            instance.foundation_depth = best.foundation_depth;
+            graphics::BuildingVisualPage page{};
+            page.resident = true;
+            page.minimum_x = best_x - 24.0;
+            page.minimum_z = best_z - 24.0;
+            page.maximum_x = best_x + 24.0;
+            page.maximum_z = best_z + 24.0;
+            page.instances.push_back(instance);
+            parcel_visual_pages.clear();
+            parcel_visual_pages.push_back(std::move(page));
+        };
+        append_visual_scene_building();
         for (const auto& chunk : utility_world.chunks()) {
             const auto node = water::chunk_utility_node_id(chunk.coord());
             water_network.add_node({node, static_cast<double>(chunk.coord().x), static_cast<double>(chunk.coord().y)});
@@ -1210,11 +1339,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             graphics::RoadCamera{static_cast<double>(road_benchmark_count) * 0.5, 0.0,
                 std::max(16.0, static_cast<double>(road_benchmark_count) * 0.60)} : graphics::RoadCamera{5.5, 4.0, 16.0};
         if (render_benchmark) {
-            camera.center_x = fixed_renderer_focus_x;
-            camera.center_y = fixed_renderer_focus_z;
-            camera.yaw = fixed_renderer_yaw;
+            camera.center_x = benchmark_focus_x;
+            camera.center_y = benchmark_focus_z;
+            camera.yaw = benchmark_yaw;
         }
-        camera.pitch = road_benchmark_count > 0U ? 0.45 : 0.72;
+        camera.pitch = road_benchmark_count > 0U ? 0.45 :
+            visual_scene == L"terrain-showcase" ? 0.44 : 0.72;
         camera.distance = std::max(8.0, camera.world_height * 1.8);
         const auto camera_maximum_world_height = [&window] {
             const double aspect = window.height() == 0U ? 1.0 :
@@ -1381,7 +1511,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             cached_rail_render_bounds = {1.0, 1.0, -1.0, -1.0};
             renderer.set_terrain_material(terrain_config.fixture, terrain_config.seed,
                 static_cast<float>(terrain_config.water_level), terrain_debug_mode);
-            compile_routing(); building_projection.project_all(); parcel_visual_pages = graphics::project_parcel_buildings(parcel_buildings, building_projection.assets(), utility_tick, nullptr, &terrain_heightfield);
+            compile_routing(); building_projection.project_all(); parcel_visual_pages = graphics::project_parcel_buildings(parcel_buildings, building_projection.assets(), utility_tick, nullptr, &terrain_heightfield); append_visual_scene_building();
             advisor_notifications = ui::NotificationCenter{}; advisor_system = ui::AdvisorSystem{}; city_news = ui::NewsFeed{};
             std::uint64_t restored_audio_milestones = 0U;
             for (const auto& milestone : game_session.milestones()) if (milestone.completed)
@@ -2035,7 +2165,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 }
             }
             if (resource_plateau_failed) correctness_failed = true;
-            json << "{\n  \"scenario\": \"fixed_renderer\",\n  \"width\": 1920,\n  \"height\": 1080,\n  \"vsync\": false,\n  \"graphics_preset\": \"Medium\",\n  \"build_configuration\": \"" << benchmark_build_configuration
+            json << "{\n  \"scenario\": \"fixed_renderer\",\n  \"width\": 1920,\n  \"height\": 1080,\n  \"vsync\": false,\n  \"graphics_preset\": \"Medium\",\n  \"road_density\": \"" << fixed_road_density_name(fixed_road_density) << "\",\n  \"build_configuration\": \"" << benchmark_build_configuration
                 << "\",\n  \"adapter\": {\"name\":\"" << json_escape(renderer.adapter_name())
                 << "\",\"driver_version\":\"" << json_escape(renderer.adapter_driver_version())
                 << "\",\"vendor_id\":" << renderer.adapter_vendor_id()
@@ -2474,15 +2604,15 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         camera.distance = std::max(8.0, camera.world_height * 1.8);
                         const double warmup_half = benchmark_camera_warmup_seconds * 0.5;
                         if (scenario_time < warmup_half) {
-                            camera.center_x = fixed_renderer_focus_x + benchmark_camera_pan_distance -
+                            camera.center_x = benchmark_focus_x + benchmark_camera_pan_distance -
                                 benchmark_warmup_pan_speed * scenario_time;
                             camera_velocity_x = -benchmark_warmup_pan_speed;
                         } else {
-                            camera.center_x = fixed_renderer_focus_x + benchmark_warmup_pan_speed *
+                            camera.center_x = benchmark_focus_x + benchmark_warmup_pan_speed *
                                 (scenario_time - warmup_half);
                             camera_velocity_x = benchmark_warmup_pan_speed;
                         }
-                        camera.center_y = fixed_renderer_focus_z;
+                        camera.center_y = benchmark_focus_z;
                         camera_velocity_z = 0.0;
                     } else {
                         const auto segment_index = static_cast<std::size_t>(
@@ -2494,10 +2624,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             camera.distance = std::max(8.0, camera.world_height * 1.8);
                             // The path is a function of scenario time, not frame count. This keeps
                             // camera targets identical across benchmark reruns even around spikes.
-                            camera.center_x = fixed_renderer_focus_x + benchmark_camera_pan_speed *
+                            camera.center_x = benchmark_focus_x + benchmark_camera_pan_speed *
                                 (benchmark_camera_moving_seconds -
                                     std::min(within, benchmark_camera_moving_seconds));
-                            camera.center_y = fixed_renderer_focus_z;
+                            camera.center_y = benchmark_focus_z;
                             camera_velocity_x = within < benchmark_camera_moving_seconds ?
                                 -benchmark_camera_pan_speed : 0.0;
                             camera_velocity_z = 0.0;
@@ -2685,7 +2815,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         const auto overview_started = std::chrono::steady_clock::now();
                         metro_overview = graphics::build_metro_overview(
                             terrain_heightfield, &road_source, &rail_network, zoom_band, &water_geography,
-                            overview_center);
+                            overview_center, visual_scene != L"terrain-showcase");
                         renderer.update_metro_overview(metro_overview);
                         metro_overview_hash = next_hash;
                         benchmark_overview_updated = true;
@@ -2995,7 +3125,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     input.demand[0] = std::clamp(housing.potential_development_pressure, 0.0, 1.0); input.demand[1] = std::clamp(land.commercial.potential_development_pressure, 0.0, 1.0); input.demand[2] = std::clamp(land.industrial.potential_development_pressure, 0.0, 1.0); input.demand[3] = (input.demand[0] + input.demand[1]) * 0.5;
                     input.land_value = std::clamp(visual_land_value.value(i, land_use::LandValueUse::Residential), 0.0, 1.0); input.accessibility = visual_land_value_inputs[i].passenger_accessibility; input.freight_accessibility = visual_land_value_inputs[i].freight_accessibility; input.utility_service = {power_ratio, utility.water_service_reliability, utility.sewage_service_reliability, 1.0, 1.0}; input.utility_capacity = std::min({power_ratio, utility.water_service_reliability, utility.sewage_service_reliability}); input.civic_quality = (visual_outcomes.chunks()[i].health + visual_outcomes.chunks()[i].human_capital) * 0.5; input.tax_burden = i < visual_finance.tax_bases().size() ? visual_finance.tax_bases()[i].residential_burden : 0.0;
                 }
-                const auto parcel_hash_before = parcel_buildings.metrics().state_hash; (void)parcel_buildings.tick(utility_tick + 8U, parcel_development_inputs); if (parcel_hash_before != parcel_buildings.metrics().state_hash) { parcel_visual_pages = graphics::project_parcel_buildings(parcel_buildings, building_projection.assets(), utility_tick, nullptr, &terrain_heightfield); building_upload_required = true; }
+                const auto parcel_hash_before = parcel_buildings.metrics().state_hash; (void)parcel_buildings.tick(utility_tick + 8U, parcel_development_inputs); if (parcel_hash_before != parcel_buildings.metrics().state_hash) { parcel_visual_pages = graphics::project_parcel_buildings(parcel_buildings, building_projection.assets(), utility_tick, nullptr, &terrain_heightfield); append_visual_scene_building(); building_upload_required = true; }
                 visual_outcomes.set_external_health_stress(utility_loop.health_stress());
                 (void)visual_outcomes.update(utility_tick);
                 const auto fiscal = visual_finance.tick(utility_tick, utility_world, visual_economy, visual_housing, visual_land_use, visual_civic, road_source);

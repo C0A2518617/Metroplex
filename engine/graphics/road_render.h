@@ -19,7 +19,25 @@ namespace metroplex::graphics {
 struct RoadRenderVertex {
     float position[3]{};
     float color[4]{};
+    // Road-only procedural material coordinates. Other users of the shared
+    // basic pipeline leave these zeroed and retain their semantic-byte color.
+    float road_coordinates[2]{}; // lateral [-1, 1], longitudinal world metres
+    std::uint32_t road_profile = 0; // 0 = not a road, otherwise profile + 1
+    std::uint32_t road_flags = 0;
 };
+
+enum RoadRenderFlags : std::uint32_t {
+    RoadRenderJunction = 1U << 0U,
+};
+
+// Road/Terrain height contract:
+// - simulation/elevation profiles own the logical centreline height;
+// - at-grade visible edges sample the authoritative render terrain beneath
+//   each edge so cross-slopes do not bury or float the ribbon;
+// - this small render-only separation plus the road-only raster bias owns
+//   depth ordering without changing routing, construction, or save state.
+inline constexpr double road_surface_render_offset = 0.035;
+inline constexpr double road_junction_render_offset = 0.045;
 
 struct RoadRenderMesh {
     std::vector<RoadRenderVertex> vertices;
@@ -106,6 +124,7 @@ struct RoadDebugColor {
 };
 
 [[nodiscard]] double road_visual_width(transport::RoadProfile profile) noexcept;
+[[nodiscard]] std::uint32_t road_visual_profile_code(transport::RoadProfile profile) noexcept;
 [[nodiscard]] RoadDebugColor road_traffic_color(double volume_capacity) noexcept;
 [[nodiscard]] std::uint8_t road_traffic_class(double volume_capacity) noexcept;
 [[nodiscard]] RoadRenderMesh build_road_segment_mesh(

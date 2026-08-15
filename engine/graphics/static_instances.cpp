@@ -103,10 +103,11 @@ StaticInstanceUpdate build_static_instance_update(
             accumulator.content_hash = mix_float(accumulator.content_hash, instance.position_z);
             accumulator.content_hash = mix_float(accumulator.content_hash, instance.rotation);
             accumulator.content_hash = mix_float(accumulator.content_hash, instance.scale);
+            accumulator.content_hash = mix_float(accumulator.content_hash, instance.foundation_depth);
             accumulator.content_hash = mix(accumulator.content_hash, pack_building_visual_flags(instance));
             accumulator.instances.push_back({instance.position_x, instance.position_y, instance.position_z,
                 instance.rotation, instance.scale, asset->footprint_width, asset->height, asset->footprint_depth,
-                asset->id, pack_building_visual_flags(instance)});
+                asset->id, pack_building_visual_flags(instance), instance.foundation_depth, 0.0F});
         }
     }
 

@@ -81,6 +81,7 @@ struct WaterRenderPage {
     RoadRenderBounds bounds{};
     RoadRenderMesh mesh;
     std::vector<std::uint8_t> traffic_values;
+    std::uint32_t source_resolution = 0U;
     std::uint64_t source_version = 0;
 };
 

@@ -388,7 +388,8 @@ MetroOverviewMesh build_metro_overview(
     const rail::RailNetwork* rails,
     MetroZoomBand band,
     const terrain::WaterGeographySnapshot* water,
-    transport::RoadWorldPosition center) {
+    transport::RoadWorldPosition center,
+    bool aggregate_overlay) {
     MetroOverviewMesh result;
     result.resolution = metro_overview_resolution;
     result.extent = metro_overview_extent(band);
@@ -456,7 +457,7 @@ MetroOverviewMesh build_metro_overview(
         if (downstream[index] >= 0) accumulation[static_cast<std::size_t>(downstream[index])] += accumulation[index];
     }
 
-    const bool draw_aggregate_overlay = band >= MetroZoomBand::City;
+    const bool draw_aggregate_overlay = aggregate_overlay && band >= MetroZoomBand::City;
     // Water LOD must not change its predicate at the edge of the resident
     // hydrology snapshot. The snapshot includes ordinary RiverValley channels;
     // suppressing Overview accumulation in the near bands made the channel

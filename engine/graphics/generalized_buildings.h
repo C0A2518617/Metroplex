@@ -35,7 +35,7 @@ struct VisualLotConfig {
     double industrial_setback = 6.0;
     double intersection_exclusion_radius = 10.0;
     double road_width = 6.0;
-    double maximum_slope = 0.65;
+    double maximum_slope = 0.30;
     std::uint64_t seed = 0x56495355414C4C4FULL;
 };
 

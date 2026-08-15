@@ -405,7 +405,14 @@ bool GeneralizedLandUseVisualProjection::project_chunk(std::size_t chunk_index) 
         const auto variation_seed = splitmix64(lot_seed ^ (static_cast<std::uint64_t>(asset->id) << 24U));
         const auto rotation = old != old_by_slot.end() ? old->second.rotation : static_cast<float>(lot.orientation +
             (static_cast<double>(variation_seed & 0xFFU) / 255.0 - 0.5) * 0.10);
-        const auto height = terrain_ == nullptr ? 0.0F : static_cast<float>(terrain_->sample_height(x, z).height);
+        const auto scale = static_cast<float>(0.94 + static_cast<double>((variation_seed >> 32U) & 0xFFU) / 255.0 * 0.12);
+        const auto grounding = sample_building_grounding(terrain_, x, z, rotation,
+            static_cast<double>(asset->footprint_width) * scale,
+            static_cast<double>(asset->footprint_depth) * scale);
+        if (!grounding.valid || grounding.footprint_slope > config_.lots.maximum_slope) {
+            ++page.rejected_slope;
+            continue;
+        }
         const auto desired_lod = static_cast<std::uint8_t>(density == static_cast<std::uint8_t>(BuildingDensityMask::High) ? BuildingVisualLod::Near :
             density == static_cast<std::uint8_t>(BuildingDensityMask::Medium) ? BuildingVisualLod::Medium : BuildingVisualLod::Far);
         const auto lod = select_lod(*asset, desired_lod);
@@ -417,9 +424,9 @@ bool GeneralizedLandUseVisualProjection::project_chunk(std::size_t chunk_index) 
             asset->id, static_cast<std::uint16_t>(1U | (use_mixed ? 2U : 0U)), lod, value_class, age_class, condition_class,
             static_cast<std::uint8_t>(variation_seed % std::max<std::uint8_t>(1U, asset->material_variant_count)),
             static_cast<std::uint8_t>((variation_seed >> 8U) & 0x03U), static_cast<std::uint8_t>((variation_seed >> 16U) & 0x03U),
-            static_cast<std::uint8_t>((variation_seed >> 24U) & 0x03U), x, height, z, rotation,
-            static_cast<float>(0.94 + static_cast<double>((variation_seed >> 32U) & 0xFFU) / 255.0 * 0.12),
+            static_cast<std::uint8_t>((variation_seed >> 24U) & 0x03U), x, grounding.placement_height, z, rotation, scale,
             residential_capacity, commercial_capacity, industrial_capacity, civic_capacity};
+        instance.foundation_depth = grounding.foundation_depth;
         page.instances.push_back(instance);
         footprints.push_back(aabb);
         page.visual_use_capacity[0] += residential_capacity;

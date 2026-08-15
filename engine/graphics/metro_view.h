@@ -115,6 +115,7 @@ struct MetroOverviewMesh {
     const rail::RailNetwork* rails = nullptr,
     MetroZoomBand band = MetroZoomBand::Metropolitan,
     const terrain::WaterGeographySnapshot* water = nullptr,
-    transport::RoadWorldPosition center = {});
+    transport::RoadWorldPosition center = {},
+    bool aggregate_overlay = true);
 
 } // namespace metroplex::graphics

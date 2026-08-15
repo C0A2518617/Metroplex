@@ -7,6 +7,7 @@ struct VertexInput {
     float3 instanceSize : INSTANCE_SIZE;
     uint assetId : INSTANCE_ASSET;
     uint visualFlags : INSTANCE_FLAGS;
+    float foundationDepth : INSTANCE_FOUNDATION;
 };
 
 struct PixelInput {
@@ -93,7 +94,11 @@ PixelInput main(VertexInput input) {
     const float scale = input.rotationScale.y;
     const float c = cos(rotation);
     const float s = sin(rotation);
-    const float3 local = input.position * input.instanceSize * scale;
+    float3 local = input.position * input.instanceSize * scale;
+    if (input.surface == 5U) {
+        local.xz = input.position.xz * input.instanceSize.xz * scale;
+        local.y = input.position.y * max(0.18f, input.foundationDepth);
+    }
     const float3 rotated = float3(local.x * c - local.z * s, local.y, local.x * s + local.z * c);
     output.worldPosition = input.instancePosition + rotated;
     float3 relative = output.worldPosition;

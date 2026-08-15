@@ -99,6 +99,22 @@ metadata:
 
 The checked-in before/after evidence is in [benchmarks/CAMERA_WORLD_SURFACE_BASELINE.md](benchmarks/CAMERA_WORLD_SURFACE_BASELINE.md).
 
+The terrain/road visual pass adds two deterministic Release gates. The first
+captures the seven acceptance scenes (three terrain identities, near/far road
+readability, one junction, and one building on a natural slope). The second
+runs the 3 terrain x 3 road-density x 4 camera matrix and writes CSV/JSON
+timing evidence:
+
+```powershell
+.\scripts\run_visual_regression.ps1 -Executable .\build\release\bin\metroplex_render_benchmark.exe
+.\scripts\run_world_visual_matrix.ps1 -Executable .\build\release\bin\metroplex_render_benchmark.exe
+```
+
+See [docs/TERRAIN_ROAD_VISUAL_COMPLETION.md](docs/TERRAIN_ROAD_VISUAL_COMPLETION.md)
+for the root causes and acceptance result, and
+[benchmarks/TERRAIN_ROAD_VISUAL_BASELINE.md](benchmarks/TERRAIN_ROAD_VISUAL_BASELINE.md)
+for the fixed-scene measurements.
+
 The economy workload is an **Experimental Aggregate Economy Prototype**. It reports All-Hot versus Hot/Warm/Cold timing and fidelity for employment, production, inventory, demand, prices, income, and trade. See [docs/ECONOMY.md](docs/ECONOMY.md) for ownership, tick ordering, invariants, and scope limits.
 
 The mobility workload is an **Experimental Aggregate Mobility Demand Prototype**. It reports sparse passenger/freight OD demand, candidate scaling, conservation residuals, refresh amortization, and deterministic state hashes. The `network_assignment` workload continues from those OD flows through a synthetic CSR road grid and reports aggregate link-flow assignment, capacity diagnostics, cache behavior, and determinism. Neither workload simulates vehicles. See [docs/TRANSPORT.md](docs/TRANSPORT.md).

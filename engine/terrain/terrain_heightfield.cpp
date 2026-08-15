@@ -222,17 +222,45 @@ float procedural_height(const TerrainConfig& config, double world_x, double worl
         regional = rolling_relief * (0.52 * continental + 0.26 * region + 0.08 * hills);
         local = amp * (0.72 * hills + 0.28 * detail) * local_scale;
     } else if (config.fixture == TerrainFixture::Ridge) {
-        const double macro_noise = value_noise(world_x, world_z, config.seed ^ 0x4D4143524FULL, 18000.0);
-        const double local_noise = value_noise(world_x, world_z, config.seed ^ 0x4C4F43414CULL, 240.0);
-        const double center_r = std::sin(world_x * macro_freq * 0.45 + p0) * 18000.0;
-        const double distance_r = (world_z - center_r) / 12000.0;
-        const double mountain_relief = std::max(120.0, relief * 1.8);
-        regional = mountain_relief * 0.85 * (1.35 * std::exp(-distance_r * distance_r * 1.8) - 0.18 +
-            0.12 * std::sin(world_x * macro_freq * 1.7 + p1) + 0.10 * macro_noise);
-        const double center = std::sin(world_x * freq * 0.45 + p0) * 12.0;
-        const double distance = (world_z - center) * freq * 0.55;
-        local = amp * 0.35 * (1.35 * std::exp(-distance * distance * 1.8) - 0.25 +
-            0.12 * std::sin(world_x * freq * 1.7 + p1) + 0.20 * local_noise);
+        if (config.generator_version == terrain_generator_legacy_version) {
+            const double macro_noise = value_noise(world_x, world_z, config.seed ^ 0x4D4143524FULL, 18000.0);
+            const double local_noise = value_noise(world_x, world_z, config.seed ^ 0x4C4F43414CULL, 240.0);
+            const double center_r = std::sin(world_x * macro_freq * 0.45 + p0) * 18000.0;
+            const double distance_r = (world_z - center_r) / 12000.0;
+            const double mountain_relief = std::max(120.0, relief * 1.8);
+            regional = mountain_relief * 0.85 * (1.35 * std::exp(-distance_r * distance_r * 1.8) - 0.18 +
+                0.12 * std::sin(world_x * macro_freq * 1.7 + p1) + 0.10 * macro_noise);
+            const double center = std::sin(world_x * freq * 0.45 + p0) * 12.0;
+            const double distance = (world_z - center) * freq * 0.55;
+            local = amp * 0.35 * (1.35 * std::exp(-distance * distance * 1.8) - 0.25 +
+                0.12 * std::sin(world_x * freq * 1.7 + p1) + 0.20 * local_noise);
+        } else {
+            // A broad, warped range supplies a readable silhouette while two
+            // lower-frequency noise layers break the old repeated Gaussian
+            // ribbon into foothills and rock faces. Keep the origin subdued so
+            // a mountainous start still has a practical first construction area.
+            const double warp_x = world_x + 900.0 * value_noise(world_x, world_z,
+                config.seed ^ 0x5249444745574158ULL, 6200.0);
+            const double warp_z = world_z + 700.0 * value_noise(world_x, world_z,
+                config.seed ^ 0x524944474557415AULL, 6200.0);
+            const double range_noise = fractal_noise(warp_x, warp_z,
+                config.seed ^ 0x52414E474543454EULL, 9000.0, 1, 0.52);
+            const double center = 1400.0 * std::sin(warp_x / 6200.0 + p0) + 900.0 * range_noise;
+            const double cross_range = (warp_z - center) / 2800.0;
+            const double ridge = std::exp(-cross_range * cross_range * 1.25);
+            const double foothills = fractal_noise(warp_x, warp_z,
+                config.seed ^ 0x464F4F5448494C4CULL, 3200.0, 1, 0.54);
+            const double rock_faces = fractal_noise(warp_x, warp_z,
+                config.seed ^ 0x524F434B46414345ULL, 850.0, 2, 0.50);
+            const double detail = fractal_noise(warp_x, warp_z,
+                config.seed ^ 0x5249444745444554ULL, 150.0, 1, 0.48);
+            const double mountain_relief = std::max(260.0, std::abs(amp) * 105.0);
+            const double spawn_plain = std::exp(-(world_x * world_x + world_z * world_z) /
+                (900.0 * 900.0));
+            const double relief_scale = 1.0 - spawn_plain * 0.90;
+            regional = mountain_relief * (1.20 * ridge - 0.22 + 0.22 * foothills) * relief_scale;
+            local = amp * (16.0 * ridge * rock_faces + 2.5 * detail) * relief_scale;
+        }
     } else if (config.fixture == TerrainFixture::Coastal) {
         const double macro_noise = value_noise(world_x, world_z, config.seed ^ 0x4D4143524FULL, 18000.0);
         const double local_noise = value_noise(world_x, world_z, config.seed ^ 0x4C4F43414CULL, 240.0);

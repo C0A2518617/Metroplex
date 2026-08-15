@@ -41,13 +41,23 @@ std::vector<BuildingVisualPage> project_parcel_buildings(
         instance.material_variant = static_cast<std::uint8_t>(building.variation_seed & 3U); instance.roof_variant = static_cast<std::uint8_t>((building.variation_seed >> 8U) & 3U);
         instance.window_variant = static_cast<std::uint8_t>((building.variation_seed >> 16U) & 3U); instance.prop_variant = static_cast<std::uint8_t>((building.variation_seed >> 24U) & 3U);
         instance.position_x = static_cast<float>(parcel->footprint.center_x); instance.position_z = static_cast<float>(parcel->footprint.center_z);
-        instance.position_y = terrain == nullptr ? 0.0F : static_cast<float>(terrain->sample_height(parcel->footprint.center_x, parcel->footprint.center_z).height);
         instance.rotation = static_cast<float>(parcel->footprint.rotation);
         // Fit the shared mesh to the actual parcel. This keeps industrial and
         // office archetypes proportional to the road network in the fixture.
         const auto fit_x = static_cast<float>(parcel->footprint.width) / std::max(0.01F, asset->footprint_width);
         const auto fit_z = static_cast<float>(parcel->footprint.depth) / std::max(0.01F, asset->footprint_depth);
         instance.scale = std::clamp(std::min(fit_x, fit_z) * 0.86F, 0.35F, 1.0F);
+        const auto grounding = sample_building_grounding(terrain, parcel->footprint.center_x,
+            parcel->footprint.center_z, parcel->footprint.rotation,
+            static_cast<double>(asset->footprint_width) * instance.scale,
+            static_cast<double>(asset->footprint_depth) * instance.scale);
+        if (!grounding.valid || grounding.footprint_slope > 0.30 ||
+            grounding.foundation_depth > std::max(0.8F, asset->height * instance.scale * 0.30F)) {
+            ++metrics.skipped_steep_terrain;
+            continue;
+        }
+        instance.position_y = grounding.placement_height;
+        instance.foundation_depth = grounding.foundation_depth;
         instance.residential_capacity = static_cast<float>(building.residential_capacity); instance.commercial_capacity = static_cast<float>(building.commercial_capacity);
         instance.industrial_capacity = static_cast<float>(building.industrial_capacity); instance.civic_capacity = 0.0F;
         page.instances.push_back(instance); ++metrics.visual_buildings; ++metrics.lod_counts[lod];

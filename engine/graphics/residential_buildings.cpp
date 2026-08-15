@@ -146,6 +146,50 @@ std::uint64_t local_terrain_hash(
 
 } // namespace
 
+BuildingGroundingSample sample_building_grounding(
+    const terrain::TerrainHeightfield* terrain,
+    double center_x, double center_z, double rotation,
+    double footprint_width, double footprint_depth) noexcept {
+    BuildingGroundingSample result{};
+    if (terrain == nullptr) {
+        result.valid = true;
+        return result;
+    }
+    if (!std::isfinite(center_x) || !std::isfinite(center_z) || !std::isfinite(rotation) ||
+        !std::isfinite(footprint_width) || !std::isfinite(footprint_depth) ||
+        footprint_width <= 0.0 || footprint_depth <= 0.0) return result;
+
+    const double half_x = footprint_width * 0.5;
+    const double half_z = footprint_depth * 0.5;
+    constexpr std::array<std::array<double, 2>, 9> normalized{{
+        {{0.0, 0.0}}, {{-1.0, -1.0}}, {{1.0, -1.0}}, {{1.0, 1.0}}, {{-1.0, 1.0}},
+        {{0.0, -1.0}}, {{1.0, 0.0}}, {{0.0, 1.0}}, {{-1.0, 0.0}}
+    }};
+    const double c = std::cos(rotation);
+    const double s = std::sin(rotation);
+    double minimum = std::numeric_limits<double>::max();
+    double maximum = std::numeric_limits<double>::lowest();
+    for (const auto point : normalized) {
+        const double local_x = point[0] * half_x;
+        const double local_z = point[1] * half_z;
+        const double x = center_x + local_x * c - local_z * s;
+        const double z = center_z + local_x * s + local_z * c;
+        const double height = static_cast<double>(terrain->sample_render_height(x, z));
+        if (!std::isfinite(height)) return result;
+        minimum = std::min(minimum, height);
+        maximum = std::max(maximum, height);
+    }
+    constexpr double placement_clearance = 0.02;
+    constexpr double foundation_embed = 0.16;
+    result.valid = true;
+    result.minimum_height = static_cast<float>(minimum);
+    result.maximum_height = static_cast<float>(maximum);
+    result.placement_height = static_cast<float>(maximum + placement_clearance);
+    result.foundation_depth = static_cast<float>(std::max(0.18, maximum - minimum + foundation_embed + placement_clearance));
+    result.footprint_slope = (maximum - minimum) / std::max(1.0, std::hypot(footprint_width, footprint_depth));
+    return result;
+}
+
 BuildingAssetCatalog BuildingAssetCatalog::make_procedural_residential() {
     BuildingAssetCatalog catalog;
     catalog.archetypes_ = {
@@ -467,21 +511,29 @@ bool ResidentialVisualProjection::project_chunk(std::size_t chunk_index) {
             ++rejected_overlap;
             continue;
         }
-        const auto height = terrain_ == nullptr ? 0.0 : terrain_->sample_height(candidate.x, candidate.z).height;
         const auto scale = 0.90 + static_cast<double>((asset_hash >> 32U) & 0xFFU) / 255.0 * 0.20;
+        const auto grounding = sample_building_grounding(terrain_, candidate.x, candidate.z,
+            candidate.rotation, static_cast<double>(asset->footprint_width) * scale,
+            static_cast<double>(asset->footprint_depth) * scale);
+        if (!grounding.valid || grounding.footprint_slope > config_.maximum_slope) {
+            ++rejected_slope;
+            continue;
+        }
         const auto value_class = visual_class((housing_state.housing_price_index - 0.5) / 1.5);
         const auto age_class = visual_class(1.0 - housing_state.developed_fraction);
         const auto condition_class = visual_class(housing_state.suitability);
         const auto desired_lod = static_cast<std::uint8_t>(housing_state.density_class == land_use::DensityClass::High ? BuildingVisualLod::Near :
             housing_state.density_class == land_use::DensityClass::Medium ? BuildingVisualLod::Medium : BuildingVisualLod::Far);
         const auto lod = select_lod(*asset, desired_lod);
-        page.instances.push_back({
+        BuildingInstance instance{
             stable_instance_id(config_.seed, page.coord, slot), asset_hash, static_cast<std::uint32_t>(chunk_index), slot,
             asset->id, candidate.road_frontage ? 1U : 0U, lod, value_class, age_class, condition_class,
             static_cast<std::uint8_t>((asset_hash >> 8U) & 0x03U), static_cast<std::uint8_t>((asset_hash >> 16U) & 0x03U),
             static_cast<std::uint8_t>((asset_hash >> 24U) & 0x03U), static_cast<std::uint8_t>((asset_hash >> 32U) & 0x03U),
-            static_cast<float>(candidate.x), static_cast<float>(height), static_cast<float>(candidate.z),
-            static_cast<float>(candidate.rotation), static_cast<float>(scale)});
+            static_cast<float>(candidate.x), grounding.placement_height, static_cast<float>(candidate.z),
+            static_cast<float>(candidate.rotation), static_cast<float>(scale)};
+        instance.foundation_depth = grounding.foundation_depth;
+        page.instances.push_back(instance);
         const auto footprint_index = footprints.size();
         footprints.push_back(footprint);
         occupancy[cell_key(cell_x, cell_z)].push_back(footprint_index);

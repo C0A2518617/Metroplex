@@ -1,5 +1,9 @@
 struct VertexInput {
     float3 position : POSITION;
+    float4 vertexColor : COLOR0;
+    float2 roadCoordinates : TEXCOORD0;
+    uint roadProfile : ROAD_PROFILE;
+    uint roadFlags : ROAD_FLAGS;
     uint traffic : TRAFFIC0;
 };
 
@@ -30,6 +34,9 @@ struct PixelInput {
     float4 color : COLOR0;
     float3 worldPosition : TEXCOORD0;
     nointerpolation uint traffic : TEXCOORD1;
+    float2 roadCoordinates : TEXCOORD2;
+    nointerpolation uint roadProfile : TEXCOORD3;
+    nointerpolation uint roadFlags : TEXCOORD4;
 };
 
 cbuffer CameraConstants : register(b0) {
@@ -101,14 +108,75 @@ PixelInput main(VertexInput input) {
     output.color = trafficColor(input.traffic);
     output.worldPosition = input.position;
     output.traffic = input.traffic;
+    output.roadCoordinates = input.roadCoordinates;
+    output.roadProfile = input.roadProfile;
+    output.roadFlags = input.roadFlags;
     return output;
+}
+
+float antialiasedBand(float value, float center, float halfWidth) {
+    const float width = max(fwidth(value), 0.001f);
+    return 1.0f - smoothstep(halfWidth, halfWidth + width * 1.5f, abs(value - center));
+}
+
+float dashMask(float distanceAlongRoad, float dashLength, float gapLength) {
+    const float period = max(0.1f, dashLength + gapLength);
+    const float phase = frac(distanceAlongRoad / period) * period;
+    const float width = max(fwidth(distanceAlongRoad), 0.002f);
+    return 1.0f - smoothstep(dashLength, dashLength + width * 1.5f, phase);
+}
+
+float3 roadMaterial(PixelInput input) {
+    const uint profile = input.roadProfile;
+    float3 asphalt = profile == 1 ? float3(0.18f, 0.19f, 0.20f) :
+        (profile == 2 ? float3(0.16f, 0.17f, 0.18f) :
+        (profile == 3 ? float3(0.20f, 0.20f, 0.19f) : float3(0.12f, 0.13f, 0.15f)));
+    const float lateral = input.roadCoordinates.x;
+    const float longitudinal = input.roadCoordinates.y;
+    const bool junction = (input.roadFlags & 1U) != 0U;
+    const float detailFade = 1.0f - smoothstep(80.0f, 280.0f, cameraWorldHeight);
+
+    // A restrained shoulder/curb makes the road/terrain boundary readable
+    // without another mesh or draw call.
+    const float edge = junction ? 0.0f : antialiasedBand(abs(lateral), 0.94f, profile == 1 ? 0.07f : 0.045f);
+    float3 color = lerp(asphalt, profile == 1 ? float3(0.40f, 0.41f, 0.40f) : float3(0.72f, 0.72f, 0.68f), edge * detailFade);
+
+    if (!junction && detailFade > 0.0f) {
+        float yellow = 0.0f;
+        float white = 0.0f;
+        if (profile == 2) {
+            yellow = antialiasedBand(lateral, 0.0f, 0.025f) * dashMask(longitudinal, 2.2f, 2.0f);
+        } else if (profile == 3) {
+            yellow = max(antialiasedBand(lateral, -0.065f, 0.018f), antialiasedBand(lateral, 0.065f, 0.018f));
+            white = max(antialiasedBand(lateral, -0.52f, 0.018f), antialiasedBand(lateral, 0.52f, 0.018f)) *
+                dashMask(longitudinal, 2.8f, 2.2f);
+        } else if (profile == 4) {
+            color = lerp(color, float3(0.055f, 0.06f, 0.07f), antialiasedBand(lateral, 0.0f, 0.10f) * detailFade);
+            white = max(antialiasedBand(lateral, -0.43f, 0.016f), antialiasedBand(lateral, 0.43f, 0.016f)) *
+                dashMask(longitudinal, 3.5f, 2.2f);
+            white = max(white, max(antialiasedBand(lateral, -0.82f, 0.014f), antialiasedBand(lateral, 0.82f, 0.014f)));
+        }
+        color = lerp(color, float3(0.92f, 0.76f, 0.18f), saturate(yellow * detailFade));
+        color = lerp(color, float3(0.88f, 0.89f, 0.86f), saturate(white * detailFade));
+    }
+
+    // Congestion is a readable tint, not a replacement material. Selection
+    // remains intentionally obvious.
+    if (input.traffic == 255U) return lerp(color, float3(0.15f, 0.85f, 1.0f), 0.78f);
+    if (input.traffic == 1U) color = lerp(color, float3(0.48f, 0.54f, 0.26f), 0.18f);
+    else if (input.traffic == 2U) color = lerp(color, float3(0.92f, 0.58f, 0.14f), 0.28f);
+    else if (input.traffic == 3U) color = lerp(color, float3(0.86f, 0.22f, 0.12f), 0.34f);
+    else if (input.traffic == 4U) color = lerp(color, float3(0.62f, 0.05f, 0.10f), 0.42f);
+    return color;
 }
 
 float4 mainPS(PixelInput input) : SV_TARGET {
     if (clipEnabled != 0 &&
         input.worldPosition.x >= clipMinX && input.worldPosition.x <= clipMaxX &&
         input.worldPosition.z >= clipMinZ && input.worldPosition.z <= clipMaxZ) discard;
-    float3 lit = input.color.rgb;
+    float3 lit = input.roadProfile != 0U ? roadMaterial(input) : input.color.rgb;
+    if (input.roadProfile == 0U && input.traffic == 40U) lit = float3(0.25f, 0.27f, 0.29f);
+    if (input.roadProfile == 0U && input.traffic == 41U) lit = float3(0.16f, 0.17f, 0.18f);
     if (input.traffic == 20 || input.traffic == 22 || input.traffic == 23) {
         float3 dpdx = ddx(input.worldPosition);
         float3 dpdy = ddy(input.worldPosition);

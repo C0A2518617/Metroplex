@@ -33,7 +33,7 @@ struct BuildingVertex {
     std::uint32_t surface = 0;
 };
 
-enum class BuildingSurface : std::uint32_t { Wall, Roof, Window, Entrance, Attachment };
+enum class BuildingSurface : std::uint32_t { Wall, Roof, Window, Entrance, Attachment, Foundation };
 
 struct ProceduralBuildingMesh {
     std::vector<BuildingVertex> vertices;
@@ -59,6 +59,10 @@ void append_box(ProceduralBuildingMesh& mesh, float x0, float y0, float z0, floa
 
 ProceduralBuildingMesh make_procedural_building_mesh() {
     ProceduralBuildingMesh mesh; mesh.vertices.reserve(192U); mesh.indices.reserve(288U);
+    // Every LOD shares one foundation prism. The vertex shader scales its
+    // vertical range by the footprint-derived per-instance foundation depth,
+    // while the building itself remains upright at the footprint maximum.
+    append_box(mesh, -0.54F, -1.0F, -0.54F, 0.54F, 0.0F, 0.54F, BuildingSurface::Foundation);
     append_box(mesh, -0.5F, 0.0F, -0.5F, 0.5F, 0.94F, 0.5F, BuildingSurface::Wall);
     mesh.lod_index_counts[2] = static_cast<std::uint32_t>(mesh.indices.size());
     append_box(mesh, -0.54F, 0.94F, -0.54F, 0.54F, 1.02F, 0.54F, BuildingSurface::Roof);
@@ -393,6 +397,10 @@ void Dx12Renderer::create_graphics_pipeline() {
 
     constexpr D3D12_INPUT_ELEMENT_DESC input_elements[] = {
         {"POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 0, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0},
+        {"COLOR", 0, DXGI_FORMAT_R32G32B32A32_FLOAT, 0, 12, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0},
+        {"TEXCOORD", 0, DXGI_FORMAT_R32G32_FLOAT, 0, 28, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0},
+        {"ROAD_PROFILE", 0, DXGI_FORMAT_R32_UINT, 0, 36, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0},
+        {"ROAD_FLAGS", 0, DXGI_FORMAT_R32_UINT, 0, 40, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0},
         {"TRAFFIC", 0, DXGI_FORMAT_R8_UINT, 1, 0, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0}
     };
     D3D12_GRAPHICS_PIPELINE_STATE_DESC pipeline_description{};
@@ -423,6 +431,18 @@ void Dx12Renderer::create_graphics_pipeline() {
     pipeline_description.DSVFormat = DXGI_FORMAT_D32_FLOAT;
     pipeline_description.SampleDesc.Count = 1;
     throw_if_failed(device_->CreateGraphicsPipelineState(&pipeline_description, IID_PPV_ARGS(&pipeline_state_)), "CreateGraphicsPipelineState");
+    // Road geometry is already separated from terrain by the height contract.
+    // A tiny road-only raster bias handles residual far-distance quantization;
+    // water, rail and overlays retain unbiased depth.
+    pipeline_description.RasterizerState.DepthBias = -1;
+    pipeline_description.RasterizerState.DepthBiasClamp = -0.00002F;
+    pipeline_description.RasterizerState.SlopeScaledDepthBias = -0.75F;
+    throw_if_failed(device_->CreateGraphicsPipelineState(
+        &pipeline_description, IID_PPV_ARGS(&road_pipeline_state_)),
+        "CreateGraphicsPipelineState(road height contract)");
+    pipeline_description.RasterizerState.DepthBias = D3D12_DEFAULT_DEPTH_BIAS;
+    pipeline_description.RasterizerState.DepthBiasClamp = D3D12_DEFAULT_DEPTH_BIAS_CLAMP;
+    pipeline_description.RasterizerState.SlopeScaledDepthBias = D3D12_DEFAULT_SLOPE_SCALED_DEPTH_BIAS;
     // The far overview packs roads, rail, density cells, and hubs into one
     // low-draw mesh. Let all semantic layers test against terrain without
     // writing depth into each other; otherwise near-coplanar crossings turn
@@ -502,6 +522,7 @@ void Dx12Renderer::create_building_pipeline() {
         {"INSTANCE_SIZE", 0, DXGI_FORMAT_R32G32B32_FLOAT, 1, 20, D3D12_INPUT_CLASSIFICATION_PER_INSTANCE_DATA, 1},
         {"INSTANCE_ASSET", 0, DXGI_FORMAT_R32_UINT, 1, 32, D3D12_INPUT_CLASSIFICATION_PER_INSTANCE_DATA, 1},
         {"INSTANCE_FLAGS", 0, DXGI_FORMAT_R32_UINT, 1, 36, D3D12_INPUT_CLASSIFICATION_PER_INSTANCE_DATA, 1},
+        {"INSTANCE_FOUNDATION", 0, DXGI_FORMAT_R32_FLOAT, 1, 40, D3D12_INPUT_CLASSIFICATION_PER_INSTANCE_DATA, 1},
     };
     D3D12_GRAPHICS_PIPELINE_STATE_DESC description{};
     description.InputLayout = {input_elements, static_cast<UINT>(std::size(input_elements))};
@@ -899,9 +920,24 @@ void Dx12Renderer::update_water_pages(std::span<const WaterRenderPage* const> pa
                 gpu.bounds = page->bounds;
                 continue;
             }
-            const auto vertex_capacity = align_up(std::max<std::size_t>(4096U, vertex_bytes.size_bytes() + vertex_bytes.size_bytes() / 4U), 4096U);
-            const auto index_capacity = align_up(std::max<std::size_t>(4096U, index_bytes.size_bytes() + index_bytes.size_bytes() / 4U), 4096U);
-            const auto traffic_capacity = align_up(std::max<std::size_t>(4096U, traffic_bytes.size_bytes() + traffic_bytes.size_bytes() / 4U), 4096U);
+            const auto cells_per_side = page->source_resolution > 1U ?
+                static_cast<std::size_t>(page->source_resolution - 1U) : 0U;
+            const auto maximum_cells = cells_per_side * cells_per_side;
+            // Hydrology may first publish a partially classified water page and
+            // later fill more cells. Allocate the bounded all-wet capacity once
+            // so content completion cannot trigger a late GPU resource grow.
+            const auto maximum_vertex_bytes = maximum_cells * 4U * sizeof(RoadRenderVertex);
+            const auto maximum_index_bytes = maximum_cells * 6U * sizeof(std::uint32_t);
+            const auto maximum_traffic_bytes = maximum_cells * 4U * sizeof(std::uint8_t);
+            const auto vertex_capacity = align_up(std::max({std::size_t{4096U},
+                vertex_bytes.size_bytes() + vertex_bytes.size_bytes() / 4U,
+                maximum_vertex_bytes}), 4096U);
+            const auto index_capacity = align_up(std::max({std::size_t{4096U},
+                index_bytes.size_bytes() + index_bytes.size_bytes() / 4U,
+                maximum_index_bytes}), 4096U);
+            const auto traffic_capacity = align_up(std::max({std::size_t{4096U},
+                traffic_bytes.size_bytes() + traffic_bytes.size_bytes() / 4U,
+                maximum_traffic_bytes}), 4096U);
             if (!gpu.vertices || gpu.vertices->cpu_visible() || gpu.vertices->size_bytes() < vertex_bytes.size_bytes()) {
                 replace_default_buffer(gpu.vertices, vertex_capacity);
             }
@@ -1777,6 +1813,7 @@ void Dx12Renderer::render_frame() {
         frame_metrics_.triangles += static_cast<std::size_t>(pending_rail_.indices.size()) / 3U;
     }
     if (draw_local_roads && !road_pages_.empty()) {
+        command_list_->SetPipelineState(road_pipeline_state_.Get());
         for (const auto& [id, page] : road_pages_) {
             (void)id;
             if (!ground_bounds_visible(page.bounds)) continue;
@@ -1791,6 +1828,7 @@ void Dx12Renderer::render_frame() {
             frame_metrics_.triangles += page.index_count / 3U;
         }
     } else if (draw_local_roads && vertex_buffer_ && index_buffer_ && traffic_buffer_ && index_count_ > 0U) {
+        command_list_->SetPipelineState(road_pipeline_state_.Get());
         const D3D12_VERTEX_BUFFER_VIEW vertex_views[] = {
             vertex_buffer_->vertex_buffer_view(sizeof(RoadRenderVertex)), traffic_buffer_->vertex_buffer_view(sizeof(std::uint8_t))};
         const auto index_view = index_buffer_->index_buffer_view();
@@ -1800,6 +1838,7 @@ void Dx12Renderer::render_frame() {
         ++frame_metrics_.draw_calls;
         frame_metrics_.triangles += index_count_ / 3U;
     }
+    command_list_->SetPipelineState(pipeline_state_.Get());
     if (preview_vertex_buffers_[frame_index_] && preview_index_buffers_[frame_index_] &&
         preview_traffic_buffers_[frame_index_] && !pending_preview_.indices.empty()) {
         const D3D12_VERTEX_BUFFER_VIEW vertex_views[] = {preview_vertex_buffers_[frame_index_]->vertex_buffer_view(sizeof(RoadRenderVertex)),
@@ -1994,6 +2033,7 @@ void Dx12Renderer::shutdown() noexcept {
     depth_buffer_.Reset();
     dsv_heap_.Reset();
     pipeline_state_.Reset();
+    road_pipeline_state_.Reset();
     terrain_pipeline_state_.Reset();
     terrain_overview_pipeline_state_.Reset();
     overview_overlay_pipeline_state_.Reset();

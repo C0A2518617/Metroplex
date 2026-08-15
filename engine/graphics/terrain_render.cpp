@@ -469,6 +469,7 @@ const WaterRenderMetrics& WaterRenderPageCache::upsert(const terrain::TerrainHei
     const bool created = existing == pages_.end();
     auto& page = pages_[coord];
     page.id = coord;
+    page.source_resolution = source->resolution;
     page.source_version = content;
     page.bounds = {static_cast<double>(coord.x) * extent, static_cast<double>(coord.z) * extent,
         static_cast<double>(coord.x + 1) * extent, static_cast<double>(coord.z + 1) * extent};

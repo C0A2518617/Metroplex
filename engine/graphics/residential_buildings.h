@@ -127,7 +127,22 @@ struct BuildingInstance {
     float commercial_capacity = 0.0F;
     float industrial_capacity = 0.0F;
     float civic_capacity = 0.0F;
+    float foundation_depth = 0.18F;
 };
+
+struct BuildingGroundingSample {
+    bool valid = false;
+    float placement_height = 0.0F;
+    float minimum_height = 0.0F;
+    float maximum_height = 0.0F;
+    float foundation_depth = 0.18F;
+    double footprint_slope = 0.0;
+};
+
+[[nodiscard]] BuildingGroundingSample sample_building_grounding(
+    const terrain::TerrainHeightfield* terrain,
+    double center_x, double center_z, double rotation,
+    double footprint_width, double footprint_depth) noexcept;
 
 struct BuildingVisualPage {
     std::uint32_t chunk_index = 0;
@@ -162,8 +177,10 @@ struct BuildingGpuInstance {
     float size_z = 1.0F;
     std::uint32_t asset_id = 0;
     std::uint32_t visual_flags = 0;
+    float foundation_depth = 0.18F;
+    float padding = 0.0F;
 };
-static_assert(sizeof(BuildingGpuInstance) == 40U);
+static_assert(sizeof(BuildingGpuInstance) == 48U);
 
 struct BuildingBatchKey {
     std::uint16_t asset_id = 0;
@@ -192,7 +209,7 @@ struct ResidentialVisualProjectionConfig {
     double road_width = 6.0;
     double road_setback = 2.0;
     double intersection_exclusion_radius = 8.0;
-    double maximum_slope = 0.65;
+    double maximum_slope = 0.30;
     std::uint32_t candidate_grid_side = 24;
     std::uint32_t maximum_candidates_per_page = 2048;
     std::uint32_t candidate_retry_multiplier = 4;

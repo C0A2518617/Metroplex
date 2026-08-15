@@ -8,6 +8,37 @@ Metroplex currently uses DirectX 12. `engine/graphics/rhi` defines the backend-n
 
 Each straight, polyline, or deterministically tessellated cubic centerline becomes an indexed ribbon. Visual width follows `RoadProfile`, independently of routing capacity. At-grade and grade-separated roads keep the editing kernel's connectivity semantics; grade-separated ribbons receive a small debug elevation.
 
+## Road / terrain height contract
+
+Terrain is the authoritative surface. An at-grade road ribbon samples
+`TerrainHeightfield::sample_render_height` independently at its left and right
+edge vertices and stores `terrain + 0.035 m`; a junction fan stores
+`terrain + 0.045 m`. The sampler resolves resident data, stored edited data,
+then deterministic procedural data without changing residency. Fixed-grade,
+bridge, and tunnel ribbons keep their construction grade and add the same
+render offset. Simulation elevations never inherit a renderer offset.
+
+The renderer uses conventional `D32_FLOAT`, `LESS_EQUAL`, and the perspective
+camera's bounded near/far planes. Terrain, water, buildings, and rail keep an
+unbiased rasterizer. Roads alone use a small negative depth bias
+(`DepthBias=-1`, clamp `-0.00002`, slope bias `-0.75`) as a secondary precision
+guard; the CPU height contract, rather than depth bias, is the primary
+separation. This is not reversed-Z.
+
+Road vertices also carry normalized lateral position, cumulative longitudinal
+metres, profile, and a junction flag. `basic.hlsl` derives curb/edge and lane
+markings from those values inside the existing page draw: Local, Collector,
+Arterial, and High Capacity roads remain visually distinct without adding a
+draw per marking. Nodes of degree three or greater have one angle-sorted fan,
+owned by the lowest connected segment ID; degree-one endpoints do not receive
+intersection blobs.
+
+Road structural codes are disjoint from other geometry semantics. Bridge and
+tunnel codes are 40/41, while water remains 20-23 and rail begins at 21 in its
+own mesh. The former Bridge=20 / Tunnel=21 collision sent road ribbons, piers,
+and portals through water/rail shader branches and caused the dark/blue/purple
+branching artifact.
+
 ## Building GPU instancing
 
 Buildings are projected into `BuildingVisualPage` snapshots, then grouped by prototype / material / LOD through `build_static_instance_update`. DX12 keeps one DEFAULT-heap instance buffer per dirty batch and issues `DrawIndexedInstanced` per visible batch. Camera pan does not rebuild instance buffers; only building mutation or residency changes dirty a batch. See `docs/GPU_INSTANCING.md`.
@@ -40,7 +71,7 @@ After a topology rebuild and before delayed reassignment, unchanged stable IDs r
 
 The DX12 renderer uses a timestamp query heap and queue timestamp frequency. Reported GPU frame time covers the recorded render command list (clear, barriers, and road draws) and excludes `Present`. CPU submission time currently includes command recording, queue submission, and `Present`. Draw count, triangles, instances, rebuild count, visible pages, last-upload bytes, and used/allocated page-buffer bytes are reported separately. Resource telemetry reports counts and bytes for live DEFAULT, fence-retired DEFAULT, pooled DEFAULT, pooled upload, pending upload, and every frame slot's in-flight upload staging buffers. The in-game HUD overlay mirrors FPS, CPU/GPU/sim time, draws, triangles, uploads, and visible terrain/road/building pages.
 
-DEFAULT and upload staging allocations are returned to capacity-bounded pools only after their frame fence completes. A same-frame replacement cancels and recycles its unsubmitted staging copy before retiring the destination; COPY_DEST resources that have never reached the resident state are not mixed into the GENERIC_READ reuse pool. Under the normal product residency radius/keep policy, the fixed renderer benchmark traverses the same 180 m Close corridor from focus + 180 m to focus at -60 m/s, back at +60 m/s during a six-second warm-up, and then to focus at -36 m/s during the five-second measured pass. Repeating the exact Terrain/Water capacity distribution directly exercises regeneration/upload of the same pages after normal keep eviction plus existing-buffer reuse, without pre-allocating a larger resident set; the measured late quarter checks the steady pool. Shared constants define the six-second warm-up and 46-second schedule. JSON/CSV record current-frame timing, pending/in-flight staging metrics, per-segment maximum total buffer count/bytes, and the final-quarter moving/stopped creation plateau; synchronous GPU capture frames are excluded. See `benchmarks/CAMERA_WORLD_SURFACE_BASELINE.md` for the current three-run evidence.
+DEFAULT and upload staging allocations are returned to capacity-bounded pools only after their frame fence completes. A same-frame replacement cancels and recycles its unsubmitted staging copy before retiring the destination; COPY_DEST resources that have never reached the resident state are not mixed into the GENERIC_READ reuse pool. Under the normal product residency radius/keep policy, the fixed renderer benchmark traverses the same 180 m Close corridor from focus + 180 m to focus at -60 m/s, back at +60 m/s during a six-second warm-up, and then to focus at -36 m/s during the five-second measured pass. Repeating the exact Terrain/Water capacity distribution directly exercises regeneration/upload of the same pages after normal keep eviction plus existing-buffer reuse, without pre-allocating a larger resident set; the measured late quarter checks the steady pool. Shared constants define the six-second warm-up and 46-second schedule. JSON/CSV record current-frame timing, pending/in-flight staging metrics, per-segment maximum total buffer count/bytes, and the final-quarter moving/stopped creation plateau; synchronous GPU capture frames are excluded. See `benchmarks/TERRAIN_ROAD_VISUAL_BASELINE.md` for the current three-run evidence and `benchmarks/CAMERA_WORLD_SURFACE_BASELINE.md` for the preceding camera/world-surface baseline.
 
 Measured Release results on the development machine (2026-08-11) are prototype observations, not budgets:
 
@@ -66,13 +97,20 @@ With the separated traffic stream, the same Release machine measured 15.29 ms an
 
 ## Known prototype limitations
 
-Page construction uses CPU hash maps and full per-page concatenation, so initial page construction is slower than the old single global build. Traffic values are one byte per generated vertex rather than one per segment; this keeps shader binding simple but duplicates a class over each segment's vertex range. Junction overlap and bounded bevel-like joins remain accepted prototype behavior. Page sizing is fixed rather than adaptive, and selection diagnostics are logged rather than rendered as detailed UI.
+Page construction uses CPU hash maps and full per-page concatenation, so initial page construction is slower than the old single global build. Traffic values are one byte per generated vertex rather than one per segment; this keeps shader binding simple but duplicates a class over each segment's vertex range. Junction fans are planar, angle-sorted prototype geometry rather than final lane-to-lane intersection topology. Page sizing is fixed rather than adaptive, and selection diagnostics are logged rather than rendered as detailed UI.
 
 ## Terrain page rendering
 
 `TerrainRenderPageCache` derives one regular indexed grid from each resident authoritative terrain page. The current 33 x 33 topology produces 1,089 vertices and 6,144 indices per page. DX12 owns one vertex/index/visual-value buffer set per resident page and retires it behind the last submitted fence when the CPU render page leaves residency. Terrain is submitted before roads, one draw per visible page, using the same perspective camera constants and ground-footprint bounds culling as road pages. Rendering never owns or modifies height samples.
 
 Residential building projection is page-local CPU instance data in `ResidentialVisualProjection`. DX12 uploads resident pages to persistent instance buffers and draws them with the shared building mesh and a separate instanced pipeline. Buildings use the same camera constants and depth buffer as terrain/roads; page bounds are culled before `DrawIndexedInstanced`. Building upload memory is included in the renderer buffer metrics.
+
+Building placement samples the rotated footprint at its center, corners, and
+edge midpoints. Accepted buildings remain upright, place their floor at the
+maximum sampled terrain height plus 0.02 m, and extend an instanced foundation
+prism below the minimum sample. Excessively steep footprints are rejected.
+Foundation depth is part of the static-instance content hash, so grounding
+changes refresh only the affected instance batch.
 
 Terrain pages keep position + vertex normal plus a compact `uint8` visual stream (water type, proximity, and curvature). `terrain.hlsl` blends vertex normals with close-up screen-space derivatives, then mixes grass / soil / rock / shore from slope (`atan2`), altitude, water proximity, fixture preset, far highland rock, and two scales of deterministic noise. Distance LOD fades medium-scale variation while keeping far rock readable; `--terrain-debug=slope|rock|water|lod|material|height|normal|macro|curvature` replaces albedo without changing geometry. No unique splat maps are allocated, so terrain material VRAM stays fixed as the map grows. Camera pan inside resident pages does not rebuild material data. Hydrology edits only rebuild tiles whose local water halo changed, and those tiles refresh visual bytes without remeshing when heights are unchanged. Terrain picking still iteratively inverts the projected heightfield rather than committing interaction to a flat plane.
 

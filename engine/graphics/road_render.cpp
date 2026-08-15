@@ -70,8 +70,11 @@ double distance_squared_to_segment(transport::RoadWorldPosition p, transport::Ro
 
 std::uint8_t structural_value(transport::RoadStructuralType type) noexcept {
     switch (type) {
-    case transport::RoadStructuralType::Bridge: return 20U;
-    case transport::RoadStructuralType::Tunnel: return 21U;
+    // 20-23 are water and 21 is also the rail-track semantic in basic.hlsl.
+    // Keep road structures in their own range so piers/portals cannot become
+    // blue or purple branch-shaped artifacts when traffic class is zero.
+    case transport::RoadStructuralType::Bridge: return 40U;
+    case transport::RoadStructuralType::Tunnel: return 41U;
     case transport::RoadStructuralType::Surface: return 0U;
     }
     return 0U;
@@ -98,6 +101,107 @@ void append_box(RoadRenderMesh& mesh, double center_x, double center_y, double c
     for (const auto index : faces) mesh.indices.push_back(base + index);
 }
 
+double road_edge_height(const terrain::TerrainHeightfield* heightfield,
+    const transport::RoadSourceSegment& segment, double world_x, double world_z,
+    double logical_height, double render_offset) noexcept {
+    if (heightfield != nullptr && segment.elevation_mode == transport::RoadElevationMode::FollowTerrain &&
+        segment.grade == transport::RoadGrade::AtGrade) {
+        return static_cast<double>(heightfield->sample_render_height(world_x, world_z)) + render_offset;
+    }
+    return logical_height + render_offset;
+}
+
+void append_junction_surface(RoadRenderMesh& mesh,
+    const transport::RoadNetworkSource& source, const transport::RoadSourceNode& node,
+    transport::RoadSegmentId owner, const terrain::TerrainHeightfield* heightfield) {
+    std::vector<transport::RoadSegmentId> at_grade_segments;
+    at_grade_segments.reserve(node.connected_segments.size());
+    for (const auto id : node.connected_segments) {
+        const auto* connected = source.find_segment(id);
+        if (connected != nullptr && connected->grade == transport::RoadGrade::AtGrade) {
+            at_grade_segments.push_back(id);
+        }
+    }
+    if (at_grade_segments.size() < 3U ||
+        *std::min_element(at_grade_segments.begin(), at_grade_segments.end()) != owner) return;
+    double radius = 0.0;
+    transport::RoadProfile widest_profile = transport::RoadProfile::Local;
+    for (const auto id : node.connected_segments) {
+        const auto* connected = source.find_segment(id);
+        if (connected == nullptr || connected->grade != transport::RoadGrade::AtGrade) continue;
+        const double half_width = road_visual_width(connected->profile) * 0.5;
+        if (half_width > radius) {
+            radius = half_width;
+            widest_profile = connected->profile;
+        }
+    }
+    if (radius <= epsilon) return;
+    radius *= 1.30;
+    struct JunctionPoint { double x = 0.0; double z = 0.0; double angle = 0.0; };
+    std::vector<JunctionPoint> outline;
+    outline.reserve(node.connected_segments.size() * 2U);
+    for (const auto id : node.connected_segments) {
+        const auto* connected = source.find_segment(id);
+        const auto* from_node = connected == nullptr ? nullptr : source.find_node(connected->from_node);
+        const auto* to_node = connected == nullptr ? nullptr : source.find_node(connected->to_node);
+        if (connected == nullptr || from_node == nullptr || to_node == nullptr ||
+            connected->grade != transport::RoadGrade::AtGrade) continue;
+        const auto centerline = transport::segment_centerline(*connected, from_node->position, to_node->position);
+        if (centerline.size() < 2U) continue;
+        double dx = 0.0;
+        double dz = 0.0;
+        if (connected->from_node == node.id) {
+            dx = centerline[1U].x - centerline[0U].x;
+            dz = centerline[1U].y - centerline[0U].y;
+        } else {
+            dx = centerline[centerline.size() - 2U].x - centerline.back().x;
+            dz = centerline[centerline.size() - 2U].y - centerline.back().y;
+        }
+        const double length = std::hypot(dx, dz);
+        if (length <= epsilon) continue;
+        dx /= length;
+        dz /= length;
+        const double half_width = road_visual_width(connected->profile) * 0.5;
+        const double center_x = node.position.x + dx * radius;
+        const double center_z = node.position.y + dz * radius;
+        for (const double side : {-1.0, 1.0}) {
+            const double x = center_x - dz * half_width * side;
+            const double z = center_z + dx * half_width * side;
+            outline.push_back({x, z, std::atan2(z - node.position.y, x - node.position.x)});
+        }
+    }
+    if (outline.size() < 3U) return;
+    std::sort(outline.begin(), outline.end(), [](const auto& left, const auto& right) {
+        return left.angle < right.angle;
+    });
+    const auto base = static_cast<std::uint32_t>(mesh.vertices.size());
+    const auto profile = road_visual_profile_code(widest_profile);
+    const double center_y = heightfield == nullptr ? road_junction_render_offset :
+        static_cast<double>(heightfield->sample_render_height(node.position.x, node.position.y)) + road_junction_render_offset;
+    RoadRenderVertex center{{static_cast<float>(node.position.x), static_cast<float>(center_y),
+        static_cast<float>(node.position.y)}, {}};
+    center.road_profile = profile;
+    center.road_flags = RoadRenderJunction;
+    mesh.vertices.push_back(center);
+    mesh.structural_values.push_back(0U);
+    for (const auto point : outline) {
+        const double x = point.x;
+        const double z = point.z;
+        const double y = heightfield == nullptr ? road_junction_render_offset :
+            static_cast<double>(heightfield->sample_render_height(x, z)) + road_junction_render_offset;
+        RoadRenderVertex vertex{{static_cast<float>(x), static_cast<float>(y), static_cast<float>(z)}, {}};
+        vertex.road_coordinates[0] = 1.0F;
+        vertex.road_profile = profile;
+        vertex.road_flags = RoadRenderJunction;
+        mesh.vertices.push_back(vertex);
+        mesh.structural_values.push_back(0U);
+    }
+    for (std::uint32_t side = 0U; side < static_cast<std::uint32_t>(outline.size()); ++side) {
+        mesh.indices.insert(mesh.indices.end(), {base, base + 1U + side,
+            base + 1U + ((side + 1U) % static_cast<std::uint32_t>(outline.size()))});
+    }
+}
+
 }
 
 double road_visual_width(transport::RoadProfile profile) noexcept {
@@ -108,6 +212,16 @@ double road_visual_width(transport::RoadProfile profile) noexcept {
     case transport::RoadProfile::Collector: return 1.05;
     }
     return 0.8;
+}
+
+std::uint32_t road_visual_profile_code(transport::RoadProfile profile) noexcept {
+    switch (profile) {
+    case transport::RoadProfile::Local: return 1U;
+    case transport::RoadProfile::Collector: return 2U;
+    case transport::RoadProfile::Arterial: return 3U;
+    case transport::RoadProfile::HighCapacity: return 4U;
+    }
+    return 1U;
 }
 
 RoadDebugColor road_traffic_color(double vc) noexcept {
@@ -156,12 +270,11 @@ RoadRenderMesh build_road_segment_mesh(const transport::RoadNetworkSource& sourc
     const double half_width = road_visual_width(segment.profile) * 0.5;
     std::vector<double> elevations(points.size(), segment.fixed_elevation);
     if (terrain_heightfield != nullptr) {
-        const auto profile = terrain::build_road_elevation_profile(*terrain_heightfield, source, segment);
-        if (profile.complete && profile.samples.size() == points.size()) {
-            for (std::size_t index = 0; index < points.size(); ++index) elevations[index] = profile.samples[index].elevation;
-        } else if (profile.complete) {
-            points.clear(); elevations.clear(); points.reserve(profile.samples.size()); elevations.reserve(profile.samples.size());
-            for (const auto& sample : profile.samples) { points.push_back(sample.position); elevations.push_back(sample.elevation); }
+        if (elevation_profile.complete && elevation_profile.samples.size() == points.size()) {
+            for (std::size_t index = 0; index < points.size(); ++index) elevations[index] = elevation_profile.samples[index].elevation;
+        } else if (elevation_profile.complete) {
+            points.clear(); elevations.clear(); points.reserve(elevation_profile.samples.size()); elevations.reserve(elevation_profile.samples.size());
+            for (const auto& sample : elevation_profile.samples) { points.push_back(sample.position); elevations.push_back(sample.elevation); }
         }
     } else if (segment.elevation_mode == transport::RoadElevationMode::FollowTerrain) {
         const double offset = segment.grade == transport::RoadGrade::GradeSeparated ? 0.18 : 0.0;
@@ -169,8 +282,14 @@ RoadRenderMesh build_road_segment_mesh(const transport::RoadNetworkSource& sourc
     } else if (segment.grade == transport::RoadGrade::GradeSeparated) {
         for (auto& elevation : elevations) elevation += 0.18;
     }
-    mesh.vertices.reserve(points.size() * 2U);
+    mesh.vertices.reserve(points.size() * 2U + 34U);
     mesh.indices.reserve((points.size() - 1U) * 6U);
+    std::vector<double> distances(points.size(), 0.0);
+    for (std::size_t index = 1U; index < points.size(); ++index) {
+        distances[index] = distances[index - 1U] +
+            std::hypot(points[index].x - points[index - 1U].x, points[index].y - points[index - 1U].y);
+    }
+    const auto profile_code = road_visual_profile_code(segment.profile);
     for (std::size_t i = 0; i < points.size(); ++i) {
         const auto& previous = points[i == 0 ? 0 : i - 1U];
         const auto& next = points[i + 1U < points.size() ? i + 1U : i];
@@ -180,17 +299,27 @@ RoadRenderMesh build_road_segment_mesh(const transport::RoadNetworkSource& sourc
         if (length <= epsilon) { tx = 1.0; ty = 0.0; } else { tx /= length; ty /= length; }
         const double nx = -ty * half_width;
         const double ny = tx * half_width;
-        double distance = 0.0;
-        for (std::size_t j = 1; j <= i; ++j) distance += std::hypot(points[j].x - points[j - 1U].x, points[j].y - points[j - 1U].y);
-        const auto structure = structural_profile.complete ? structure_at(structural_profile, distance) : transport::RoadStructuralType::Surface;
+        const auto structure = structural_profile.complete ? structure_at(structural_profile, distances[i]) : transport::RoadStructuralType::Surface;
         const auto append = [&](double side) {
-            mesh.vertices.push_back({{static_cast<float>(points[i].x + nx * side), static_cast<float>(elevations[i]),
-                static_cast<float>(points[i].y + ny * side)}, {color.r, color.g, color.b, color.a}});
-            mesh.structural_values.push_back(structural_value(structure));
+            const double x = points[i].x + nx * side;
+            const double z = points[i].y + ny * side;
+            const double y = road_edge_height(terrain_heightfield, segment, x, z, elevations[i], road_surface_render_offset);
+            RoadRenderVertex vertex{{static_cast<float>(x), static_cast<float>(y), static_cast<float>(z)},
+                {color.r, color.g, color.b, color.a}};
+            vertex.road_coordinates[0] = static_cast<float>(side);
+            vertex.road_coordinates[1] = static_cast<float>(distances[i]);
+            vertex.road_profile = profile_code;
+            mesh.vertices.push_back(vertex);
+            // Surface ribbons always use the road material. Only separately
+            // generated piers/portals carry structure semantics.
+            (void)structure;
+            mesh.structural_values.push_back(0U);
         };
         append(-1.0);
         append(1.0);
     }
+    append_junction_surface(mesh, source, *from, segment.id, terrain_heightfield);
+    if (to->id != from->id) append_junction_surface(mesh, source, *to, segment.id, terrain_heightfield);
     for (std::uint32_t i = 0; i + 1U < static_cast<std::uint32_t>(points.size()); ++i) {
         const std::uint32_t base = i * 2U;
         mesh.indices.insert(mesh.indices.end(), {base, base + 2U, base + 1U, base + 1U, base + 2U, base + 3U});
@@ -214,7 +343,8 @@ RoadRenderMesh build_road_segment_mesh(const transport::RoadNetworkSource& sourc
                     const auto height = terrain_heightfield->sample_height(point.x, point.y);
                     if (!height) continue;
                     append_box(mesh, point.x, (height.height + elevations[index]) * 0.5, point.y,
-                        0.22, std::abs(elevations[index] - height.height) * 0.5, 0.22, 20U);
+                        0.22, std::abs(elevations[index] - height.height) * 0.5, 0.22,
+                        structural_value(span.type));
                     ++mesh.pier_count;
                 }
             } else if (span.type == transport::RoadStructuralType::Tunnel) {
@@ -230,7 +360,8 @@ RoadRenderMesh build_road_segment_mesh(const transport::RoadNetworkSource& sourc
                     const auto& next = points[index + 1U < points.size() ? index + 1U : index];
                     const double angle = std::atan2(next.y - previous.y, next.x - previous.x);
                     const double portal_half_width = road_visual_width(segment.profile) * 0.75;
-                    append_box(mesh, point.x, elevations[index] + 1.0, point.y, portal_half_width, 1.0, 0.25, 21U);
+                    append_box(mesh, point.x, elevations[index] + 1.0, point.y,
+                        portal_half_width, 1.0, 0.25, structural_value(span.type));
                     (void)angle;
                     ++mesh.tunnel_portal_count;
                 }
