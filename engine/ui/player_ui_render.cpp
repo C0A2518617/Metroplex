@@ -183,12 +183,14 @@ PlayerUiMesh build_player_ui_mesh(std::uint32_t width, std::uint32_t height, con
     canvas.outline(layout.top_nav, 2.0F * s, border);
     if (presentation.perf.visible) {
         const auto fps = presentation.perf.fps > 0.0 ? std::format("{:.0f} FPS", presentation.perf.fps) : "FPS --";
-        const auto timing = std::format("CPU {:.1f} GPU {:.1f} SIM {:.1f} {} {:.0f}KM",
-            presentation.perf.cpu_ms, presentation.perf.gpu_ms, presentation.perf.simulation_ms,
-            presentation.perf.zoom_band, presentation.perf.visible_width_km);
-        const auto camera_info = std::format("Zx{:.2f} C{:.1f},{:.1f}",
-            presentation.perf.zoom_factor,
-            presentation.perf.camera_x, presentation.perf.camera_z);
+        const auto timing = std::format("CPU {:.1f} GPU {:.1f} SIM {:.1f}",
+            presentation.perf.cpu_ms, presentation.perf.gpu_ms, presentation.perf.simulation_ms);
+        const auto camera_info = std::format("{} H{:.0f} V{:.1f}KM D{:.0f} T{:.1f}@{:.0f},{:.0f} E{:.0f},{:.0f},{:.0f}",
+            presentation.perf.zoom_band, presentation.perf.world_height,
+            presentation.perf.visible_width_km, presentation.perf.camera_distance,
+            presentation.perf.target_height, presentation.perf.target_x, presentation.perf.target_z,
+            presentation.perf.camera_x,
+            presentation.perf.camera_y, presentation.perf.camera_z);
         const auto workload = std::format("DRAW {} TRI {} I{}/{} ID{} C{} UP {:.1f}K T{} R{} B{}",
             presentation.perf.draw_calls, presentation.perf.triangles,
             presentation.perf.instances, presentation.perf.resident_instances,
@@ -198,21 +200,31 @@ PlayerUiMesh build_player_ui_mesh(std::uint32_t width, std::uint32_t height, con
             presentation.perf.visible_building_pages);
         label(canvas, layout.top_nav.x + 10.0F * s, layout.top_nav.y + 34.0F * s, fps, 1.15F * s, accent);
         label(canvas, layout.top_nav.x + 88.0F * s, layout.top_nav.y + 34.0F * s, timing, 1.05F * s, muted);
-        label(canvas, layout.top_nav.x + 340.0F * s, layout.top_nav.y + 34.0F * s, camera_info, 1.05F * s, accent);
-        label(canvas, layout.top_nav.x + 470.0F * s, layout.top_nav.y + 34.0F * s, workload, 1.05F * s, text);
+        label(canvas, layout.top_nav.x + 300.0F * s, layout.top_nav.y + 34.0F * s, camera_info, 1.05F * s, accent);
+        label(canvas, layout.top_nav.x + 920.0F * s, layout.top_nav.y + 34.0F * s, workload, 1.05F * s, text);
     }
     canvas.quad(layout.left_rail, panel);
     canvas.outline(layout.left_rail, 2.0F * s, border);
     canvas.quad(layout.bottom_hud, panel);
     canvas.outline(layout.bottom_hud, 2.0F * s, border);
-    canvas.quad(layout.context_panel, panel);
-    canvas.outline(layout.context_panel, 2.0F * s, category_color(state.category));
-    canvas.quad({layout.context_panel.x, layout.context_panel.y, layout.context_panel.width, 30.0F * s}, panel_light);
-    label(canvas, layout.context_panel.x + 13.0F * s, layout.context_panel.y + 9.0F * s,
-        category_title(state.category), 1.65F * s, text);
+    if (presentation.context_panel_visible) {
+        canvas.quad(layout.context_panel, panel);
+        canvas.outline(layout.context_panel, 2.0F * s, category_color(state.category));
+        canvas.quad({layout.context_panel.x, layout.context_panel.y, layout.context_panel.width, 30.0F * s}, panel_light);
+        label(canvas, layout.context_panel.x + 13.0F * s, layout.context_panel.y + 9.0F * s,
+            category_title(state.category), 1.65F * s, text);
+    }
 
     if (state.screen != UiScreen::NewGameSetup) {
-        for (const auto& control : layout.controls) draw_control(canvas, control, s, state.category);
+        for (const auto& control : layout.controls) {
+            const bool inside_context = control.bounds.x < layout.context_panel.x + layout.context_panel.width &&
+                control.bounds.x + control.bounds.width > layout.context_panel.x &&
+                control.bounds.y < layout.context_panel.y + layout.context_panel.height &&
+                control.bounds.y + control.bounds.height > layout.context_panel.y;
+            if (presentation.context_panel_visible || !inside_context) {
+                draw_control(canvas, control, s, state.category);
+            }
+        }
     }
 
     const bool tutorial_screen = state.screen != UiScreen::MainMenu && state.screen != UiScreen::PauseMenu &&

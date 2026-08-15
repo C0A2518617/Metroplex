@@ -186,6 +186,15 @@ private:
     const terrain::TerrainHeightfield* terrain_ = nullptr;
 };
 
+enum class CameraProjection : std::uint8_t { Perspective, Orthographic };
+
+inline constexpr double road_camera_default_vertical_fov = 0.7330382858376184; // 42 degrees
+inline constexpr double road_camera_minimum_pitch = 0.12;
+// Keep the upper screen rays safely below the horizon. At the normal maximum
+// metropolitan zoom this also keeps the complete rotated ground footprint,
+// including its recenter margin, inside the 256 km overview surface.
+inline constexpr double road_camera_maximum_pitch = 0.85;
+
 struct RoadCamera {
     double center_x = 0.0;
     double center_y = 0.0;
@@ -194,7 +203,10 @@ struct RoadCamera {
     double pitch = 0.0;
     double distance = 80.0;
     double target_height = 0.0;
+    CameraProjection projection = CameraProjection::Perspective;
+    double vertical_fov = road_camera_default_vertical_fov;
 
+    [[nodiscard]] std::array<double, 3> eye_position() const noexcept;
     [[nodiscard]] transport::RoadWorldPosition screen_to_world(
         double pixel_x, double pixel_y, std::uint32_t width, std::uint32_t height) const noexcept;
     [[nodiscard]] std::array<float, 16> clip_rows(double aspect) const noexcept;

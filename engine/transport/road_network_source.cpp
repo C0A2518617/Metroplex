@@ -744,10 +744,32 @@ std::vector<RoadSegmentId> RoadNetworkSource::segments_in_bounds(RoadWorldPositi
     const auto min_bucket = spatial_bucket_for_position(minimum);
     const auto max_bucket = spatial_bucket_for_position(maximum);
     std::vector<RoadSegmentId> result;
-    for (std::int64_t x = min_bucket.x; x <= max_bucket.x; ++x) {
-        for (std::int64_t y = min_bucket.y; y <= max_bucket.y; ++y) {
-            const auto found = spatial_index_.find({static_cast<std::int32_t>(x), static_cast<std::int32_t>(y)});
-            if (found != spatial_index_.end()) result.insert(result.end(), found->second.begin(), found->second.end());
+    if (spatial_index_.empty()) return result;
+    const auto query_width = static_cast<std::uint64_t>(
+        static_cast<std::int64_t>(max_bucket.x) - min_bucket.x) + 1U;
+    const auto query_height = static_cast<std::uint64_t>(
+        static_cast<std::int64_t>(max_bucket.y) - min_bucket.y) + 1U;
+    const auto occupied_bucket_count = static_cast<std::uint64_t>(spatial_index_.size());
+    const bool scan_query_buckets = query_height > 0U &&
+        query_width <= occupied_bucket_count / query_height;
+    if (scan_query_buckets) {
+        for (std::int64_t x = min_bucket.x; x <= max_bucket.x; ++x) {
+            for (std::int64_t y = min_bucket.y; y <= max_bucket.y; ++y) {
+                const auto found = spatial_index_.find(
+                    {static_cast<std::int32_t>(x), static_cast<std::int32_t>(y)});
+                if (found != spatial_index_.end()) {
+                    result.insert(result.end(), found->second.begin(), found->second.end());
+                }
+            }
+        }
+    } else {
+        // Very wide overview queries can cover millions of empty 64 m cells.
+        // Walking the occupied index is bounded by actual topology instead of
+        // world extent and returns the same candidate set.
+        for (const auto& [bucket, segment_ids] : spatial_index_) {
+            if (bucket.x < min_bucket.x || bucket.x > max_bucket.x ||
+                bucket.y < min_bucket.y || bucket.y > max_bucket.y) continue;
+            result.insert(result.end(), segment_ids.begin(), segment_ids.end());
         }
     }
     std::sort(result.begin(), result.end());

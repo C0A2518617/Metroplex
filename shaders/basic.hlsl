@@ -55,6 +55,16 @@ cbuffer TerrainMaterialConstants : register(b2) {
     float clipMaxZ;
 };
 
+static const float3 metroFogColor = float3(0.16f, 0.22f, 0.28f);
+
+float metroDistanceFog(float3 world_position) {
+    const float far_view = smoothstep(2200.0f, 8500.0f, cameraWorldHeight);
+    const float distance_xz = length(world_position.xz - cameraOriginXZ);
+    const float fog_start = max(1.0f, cameraWorldHeight * 0.72f);
+    const float fog_end = max(fog_start + 1.0f, cameraWorldHeight * 2.35f);
+    return far_view * smoothstep(fog_start, fog_end, distance_xz);
+}
+
 uint hash_u32(uint value) {
     value ^= value >> 16;
     value *= 0x7feb352dU;
@@ -98,31 +108,39 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     if (clipEnabled != 0 &&
         input.worldPosition.x >= clipMinX && input.worldPosition.x <= clipMaxX &&
         input.worldPosition.z >= clipMinZ && input.worldPosition.z <= clipMaxZ) discard;
-    if (input.traffic != 20 && input.traffic != 22 && input.traffic != 23) return input.color;
-    float3 dpdx = ddx(input.worldPosition);
-    float3 dpdy = ddy(input.worldPosition);
-    float3 base_n = normalize(cross(dpdx, dpdy));
-    if (base_n.y < 0.0f) base_n = -base_n;
-    const float lod = saturate((cameraWorldHeight - 24.0f) / 160.0f);
-    const uint seed = seedLo ^ seedHi;
-    const float2 xz = input.worldPosition.xz;
-    const float scale = input.traffic == 23 ? 3.5f : (input.traffic == 22 ? 8.0f : 14.0f);
-    const float2 ripple_uv = input.traffic == 23 ? float2(xz.x * 0.45f, xz.y) : xz;
-    const float hx = water_hash01(ripple_uv, seed, scale);
-    const float hz = water_hash01(ripple_uv + float2(17.0f, -9.0f), seed ^ 0x9e3779b9U, scale * 1.7f);
-    const float ripple = (1.0f - lod) * (input.traffic == 23 ? 0.18f : 0.10f);
-    float3 normal = normalize(base_n + float3((hx - 0.5f) * ripple, 0.0f, (hz - 0.5f) * ripple));
-    const float3 sun = normalize(float3(-0.35f, 0.82f, -0.42f));
-    const float ndotl = saturate(dot(normal, sun));
-    const float hemi = saturate(normal.y * 0.5f + 0.5f);
-    const float spec_pow = input.traffic == 20 ? 64.0f : (input.traffic == 22 ? 40.0f : 24.0f);
-    const float spec = pow(saturate(dot(normal, normalize(sun + float3(0.0f, 1.0f, 0.0f)))), spec_pow);
-    const float fresnel = pow(1.0f - saturate(normal.y), 4.0f);
-    float3 albedo = input.traffic == 20 ? float3(0.05f, 0.18f, 0.40f) :
-        (input.traffic == 22 ? float3(0.08f, 0.26f, 0.34f) : float3(0.06f, 0.17f, 0.24f));
-    albedo *= 0.92f + (hx - 0.5f) * 0.08f * (1.0f - lod);
-    const float lighting = 0.38f + hemi * 0.22f + ndotl * 0.40f;
-    const float highlight = spec * (0.22f - lod * 0.16f) + fresnel * (0.12f - lod * 0.08f);
-    float3 lit = saturate(albedo * lighting + highlight);
-    return float4(lit, 1.0f);
+    float3 lit = input.color.rgb;
+    if (input.traffic == 20 || input.traffic == 22 || input.traffic == 23) {
+        float3 dpdx = ddx(input.worldPosition);
+        float3 dpdy = ddy(input.worldPosition);
+        float3 base_n = normalize(cross(dpdx, dpdy));
+        if (base_n.y < 0.0f) base_n = -base_n;
+        const float lod = saturate((cameraWorldHeight - 24.0f) / 160.0f);
+        const uint seed = seedLo ^ seedHi;
+        const float2 xz = input.worldPosition.xz;
+        const float scale = input.traffic == 23 ? 3.5f : (input.traffic == 22 ? 8.0f : 14.0f);
+        const float2 ripple_uv = input.traffic == 23 ? float2(xz.x * 0.45f, xz.y) : xz;
+        const float hx = water_hash01(ripple_uv, seed, scale);
+        const float hz = water_hash01(ripple_uv + float2(17.0f, -9.0f), seed ^ 0x9e3779b9U, scale * 1.7f);
+        const float ripple = (1.0f - lod) * (input.traffic == 23 ? 0.18f : 0.10f);
+        float3 normal = normalize(base_n + float3((hx - 0.5f) * ripple, 0.0f, (hz - 0.5f) * ripple));
+        const float3 sun = normalize(float3(-0.35f, 0.82f, -0.42f));
+        const float ndotl = saturate(dot(normal, sun));
+        const float hemi = saturate(normal.y * 0.5f + 0.5f);
+        // Match the water-class branch in terrain.hlsl. Detailed water may
+        // replace only part of an Overview-classified river while pages stream;
+        // a different albedo or light model exposes that page footprint as a
+        // dark rectangle even when both meshes have complete coverage.
+        const float spec = pow(saturate(dot(normal, normalize(sun + float3(0.0f, 1.0f, 0.0f)))), 48.0f);
+        const float fresnel = pow(1.0f - saturate(normal.y), 5.0f);
+        float3 albedo = input.traffic == 20 ? float3(0.07f, 0.22f, 0.42f) :
+            (input.traffic == 22 ? float3(0.10f, 0.28f, 0.36f) : float3(0.08f, 0.20f, 0.28f));
+        albedo *= lerp(0.92f + (hx - 0.5f) * 0.08f, 1.0f, lod);
+        const float lighting = 0.48f + hemi * 0.20f + ndotl * 0.38f;
+        const float highlight = spec * 0.16f + fresnel * 0.10f;
+        lit = saturate(albedo * lighting + highlight);
+    }
+    if (debugMode == 0) {
+        lit = lerp(lit, metroFogColor, metroDistanceFog(input.worldPosition));
+    }
+    return float4(lit, input.color.a);
 }

@@ -50,7 +50,10 @@ Executables are placed in `build/dev/bin` or `build/release/bin`.
 build\dev\bin\metroplex.exe
 ```
 
-The app opens a Win32 window, initializes a DirectX 12 device and swapchain, creates a small RHI-backed upload buffer and graphics pipeline, draws a colored triangle, and exits cleanly when the window is closed. Press Escape to close it.
+The app opens the normal DirectX 12 city view. Its default camera is a
+perspective terrain-following orbit camera: use WASD or middle-drag to pan,
+mouse wheel or Q/E to zoom continuously, and right-drag to change yaw/pitch.
+Press Escape to close it.
 
 ## Tests
 
@@ -60,6 +63,9 @@ build\dev\bin\metroplex_tests.exe
 ```
 
 The tests cover math, chunk hashing, simulation LOD helpers, job-system shutdown/work completion, and runtime asset serialization.
+
+The Windows DX12 smoke test is also registered with CTest and can be run
+directly with `build\release\bin\metroplex.exe --smoke-test --flat-terrain`.
 
 ## Benchmark
 
@@ -81,6 +87,17 @@ build\dev\bin\metroplex_benchmark.exe save_load 100000 --population 100000 --chu
 Supported workloads include `population`, `buildings`, `roads`, `chunks`, `economy`, `mobility`, `network_assignment`, `congestion_assignment`, `chunk_lookup`, `population_fidelity`, and `save_load`. The save/load workload reports sectioned file size, save/load timings, deterministic byte output, corruption rejection, derived CSR/building reconstruction hashes, and the 1000 -> save/load -> 1000 versus 2000 uninterrupted continuation result.
 
 Fidelity supports `--warm-period`, `--cold-period`, and diagnostic `--disable-migration`, `--disable-employment`, and `--disable-income` options. Its JSON includes the long-run error curve and the reconciliation/conservation result.
+
+The fixed 1920×1080 renderer regression runs Release/VSync-off captures for
+Close, Block, District, City, and Metropolitan, checks frame budgets and ground
+coverage, and saves the actual DX12 backbuffers plus per-frame camera/draw
+metadata:
+
+```powershell
+.\scripts\run_render_benchmark.ps1 -Executable .\build\release\bin\metroplex_render_benchmark.exe -Runs 3
+```
+
+The checked-in before/after evidence is in [benchmarks/CAMERA_WORLD_SURFACE_BASELINE.md](benchmarks/CAMERA_WORLD_SURFACE_BASELINE.md).
 
 The economy workload is an **Experimental Aggregate Economy Prototype**. It reports All-Hot versus Hot/Warm/Cold timing and fidelity for employment, production, inventory, demand, prices, income, and trade. See [docs/ECONOMY.md](docs/ECONOMY.md) for ownership, tick ordering, invariants, and scope limits.
 

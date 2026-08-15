@@ -40,9 +40,15 @@ struct FramePerfOverlay {
     std::size_t visible_building_pages = 0;
     std::string_view zoom_band = "CLOSE";
     double visible_width_km = 0.0;
+    double world_height = 16.0;
+    double camera_distance = 8.0;
+    double target_height = 0.0;
     double zoom_factor = 1.0;
     double camera_x = 0.0;
+    double camera_y = 0.0;
     double camera_z = 0.0;
+    double target_x = 0.0;
+    double target_z = 0.0;
     bool visible = true;
 };
 
@@ -63,6 +69,7 @@ struct PlayerUiPresentation {
     std::string_view build_version = "1.0.0";
     std::string_view product_label = "METROPLEX";
     TutorialSnapshot tutorial{};
+    bool context_panel_visible = true;
 };
 
 struct PlayerUiBuildMetrics {

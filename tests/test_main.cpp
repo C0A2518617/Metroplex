@@ -220,6 +220,135 @@ void chunk_index_tests() {
     CHECK(world.memory_breakdown().chunk_index_bytes > 0);
 }
 
+void camera_projection_tests() {
+    using namespace metroplex::graphics;
+    constexpr std::uint32_t width = 1920U;
+    constexpr std::uint32_t height = 1080U;
+    constexpr double aspect = static_cast<double>(width) / static_cast<double>(height);
+
+    const auto project = [](const RoadCamera& camera, double world_x, double world_y, double world_z,
+                             std::uint32_t viewport_width, std::uint32_t viewport_height) {
+        const auto rows = camera.clip_rows(static_cast<double>(viewport_width) /
+            static_cast<double>(viewport_height));
+        const double value[4]{world_x - camera.center_x, world_y, world_z - camera.center_y, 1.0};
+        double clip[4]{};
+        for (std::size_t row = 0; row < 4U; ++row) {
+            for (std::size_t column = 0; column < 4U; ++column) {
+                clip[row] += static_cast<double>(rows[row * 4U + column]) * value[column];
+            }
+        }
+        const double inverse_w = 1.0 / clip[3];
+        return std::array<double, 4>{
+            (clip[0] * inverse_w * 0.5 + 0.5) * static_cast<double>(viewport_width),
+            (0.5 - clip[1] * inverse_w * 0.5) * static_cast<double>(viewport_height),
+            clip[2] * inverse_w,
+            clip[3]};
+    };
+
+    RoadCamera perspective{};
+    perspective.center_x = 12'345.0;
+    perspective.center_y = -6'789.0;
+    perspective.world_height = 180.0;
+    perspective.yaw = 0.63;
+    perspective.pitch = 0.74;
+    perspective.target_height = 37.0;
+    perspective.distance = std::numeric_limits<double>::quiet_NaN();
+    perspective.projection = CameraProjection::Perspective;
+    sanitize_camera(perspective);
+    CHECK(perspective.projection == CameraProjection::Perspective);
+    CHECK(std::abs(perspective.vertical_fov - road_camera_default_vertical_fov) < 1.0e-12);
+    const double expected_distance = perspective.world_height /
+        (2.0 * std::tan(perspective.vertical_fov * 0.5));
+    CHECK(std::abs(perspective.distance - expected_distance) < 1.0e-9);
+
+    const auto eye = perspective.eye_position();
+    CHECK(std::all_of(eye.begin(), eye.end(), [](double value) { return std::isfinite(value); }));
+    CHECK(eye[1] > perspective.target_height);
+    const auto rows = perspective.clip_rows(aspect);
+    CHECK(std::all_of(rows.begin(), rows.end(), [](float value) { return std::isfinite(value); }));
+    CHECK(std::abs(rows[12]) + std::abs(rows[13]) + std::abs(rows[14]) > 0.0F);
+    const auto projected_target = project(perspective, perspective.center_x, perspective.target_height,
+        perspective.center_y, width, height);
+    CHECK(projected_target[3] > 0.0);
+    CHECK(projected_target[2] >= 0.0 && projected_target[2] <= 1.0);
+    CHECK(std::abs(projected_target[0] - static_cast<double>(width) * 0.5) < 1.0e-3);
+    CHECK(std::abs(projected_target[1] - static_cast<double>(height) * 0.5) < 1.0e-3);
+
+    double upper_left_origin[3]{}; double upper_left_direction[3]{};
+    double lower_right_origin[3]{}; double lower_right_direction[3]{};
+    perspective.screen_ray(0.0, 0.0, width, height, upper_left_origin, upper_left_direction);
+    perspective.screen_ray(static_cast<double>(width), static_cast<double>(height), width, height,
+        lower_right_origin, lower_right_direction);
+    for (std::size_t component = 0; component < 3U; ++component) {
+        CHECK(std::abs(upper_left_origin[component] - eye[component]) < 1.0e-9);
+        CHECK(std::abs(lower_right_origin[component] - eye[component]) < 1.0e-9);
+    }
+    CHECK(std::hypot(upper_left_direction[0] - lower_right_direction[0],
+        upper_left_direction[2] - lower_right_direction[2]) > 0.1);
+    CHECK(std::abs(upper_left_direction[1] - lower_right_direction[1]) > 0.01);
+
+    for (const double yaw : {-2.4, -0.3, 0.0, 1.7, 3.0}) {
+        for (const double pitch : {0.18, 0.62, 1.05}) {
+            RoadCamera camera = perspective;
+            camera.yaw = yaw;
+            camera.pitch = pitch;
+            sanitize_camera(camera);
+            const double right_x = std::cos(camera.yaw);
+            const double right_z = -std::sin(camera.yaw);
+            const double forward_x = std::sin(camera.yaw);
+            const double forward_z = std::cos(camera.yaw);
+            const double point_x = camera.center_x + right_x * camera.world_height * 0.16 +
+                forward_x * camera.world_height * 0.04;
+            const double point_z = camera.center_y + right_z * camera.world_height * 0.16 +
+                forward_z * camera.world_height * 0.04;
+            const auto pixel = project(camera, point_x, camera.target_height, point_z, width, height);
+            CHECK(pixel[3] > 0.0 && pixel[2] >= 0.0 && pixel[2] <= 1.0);
+            const auto inverse = camera.screen_to_world(pixel[0], pixel[1], width, height);
+            CHECK(std::abs(inverse.x - point_x) < 2.0e-3);
+            CHECK(std::abs(inverse.y - point_z) < 2.0e-3);
+        }
+    }
+
+    RoadCamera unsafe{};
+    unsafe.world_height = 2.0;
+    unsafe.pitch = std::numeric_limits<double>::infinity();
+    unsafe.target_height = 250.0;
+    unsafe.vertical_fov = std::numeric_limits<double>::quiet_NaN();
+    unsafe.distance = -1.0;
+    unsafe.projection = static_cast<CameraProjection>(255U);
+    sanitize_camera(unsafe);
+    const auto safe_eye = unsafe.eye_position();
+    CHECK(unsafe.projection == CameraProjection::Perspective);
+    CHECK(unsafe.pitch >= road_camera_minimum_pitch && unsafe.pitch <= road_camera_maximum_pitch);
+    CHECK(std::isfinite(unsafe.distance) && unsafe.distance > 0.0);
+    CHECK(std::all_of(safe_eye.begin(), safe_eye.end(), [](double value) { return std::isfinite(value); }));
+    CHECK(safe_eye[1] > unsafe.target_height);
+
+    RoadCamera orthographic = perspective;
+    orthographic.projection = CameraProjection::Orthographic;
+    orthographic.distance = 75.0;
+    sanitize_camera(orthographic);
+    CHECK(orthographic.distance == 75.0);
+    const auto orthographic_rows = orthographic.clip_rows(aspect);
+    CHECK(orthographic_rows[12] == 0.0F && orthographic_rows[13] == 0.0F &&
+        orthographic_rows[14] == 0.0F && orthographic_rows[15] == 1.0F);
+    double left_origin[3]{}; double left_direction[3]{};
+    double right_origin[3]{}; double right_direction[3]{};
+    orthographic.screen_ray(200.0, 300.0, width, height, left_origin, left_direction);
+    orthographic.screen_ray(1700.0, 800.0, width, height, right_origin, right_direction);
+    CHECK(std::hypot(left_origin[0] - right_origin[0], left_origin[2] - right_origin[2]) > 1.0);
+    for (std::size_t component = 0; component < 3U; ++component) {
+        CHECK(std::abs(left_direction[component] - right_direction[component]) < 1.0e-12);
+    }
+    const double ortho_point_x = orthographic.center_x + 12.0;
+    const double ortho_point_z = orthographic.center_y - 9.0;
+    const auto ortho_pixel = project(orthographic, ortho_point_x, orthographic.target_height,
+        ortho_point_z, width, height);
+    const auto ortho_inverse = orthographic.screen_to_world(ortho_pixel[0], ortho_pixel[1], width, height);
+    CHECK(std::abs(ortho_inverse.x - ortho_point_x) < 2.0e-3);
+    CHECK(std::abs(ortho_inverse.y - ortho_point_z) < 2.0e-3);
+}
+
 void terrain_tests() {
     using namespace metroplex;
     graphics::RoadCamera camera{}; camera.center_x = std::numeric_limits<double>::quiet_NaN(); camera.world_height = -1.0; camera.pitch = 99.0;
@@ -287,6 +416,118 @@ void terrain_tests() {
     invalid_page.heights[0] = std::numeric_limits<float>::infinity();
     CHECK(!invalid_page.validate());
     invalid_page.heights[0] = 0.0f;
+
+    const auto terrain_hash_before_camera_constraint = flat.state_hash();
+    graphics::RoadCamera terrain_camera{};
+    terrain_camera.center_x = 1.5;
+    terrain_camera.center_y = 1.5;
+    terrain_camera.world_height = 2.0;
+    terrain_camera.pitch = graphics::road_camera_maximum_pitch;
+    terrain_camera.target_height = -20.0;
+    const auto constrained = graphics::constrain_camera_to_terrain(
+        terrain_camera, flat, 0.0, 10.0, 3.0);
+    CHECK(constrained.target_sampled && constrained.eye_sampled);
+    CHECK(constrained.distance_adjusted);
+    CHECK(std::abs(terrain_camera.target_height) < 1.0e-9);
+    CHECK(constrained.eye_clearance >= 3.0 - 1.0e-6);
+    CHECK(terrain_camera.eye_position()[1] >= constrained.eye_ground_height + 3.0 - 1.0e-6);
+    CHECK(flat.state_hash() == terrain_hash_before_camera_constraint);
+
+    graphics::RoadCamera smoothing_camera{};
+    smoothing_camera.center_x = 1.5;
+    smoothing_camera.center_y = 1.5;
+    smoothing_camera.world_height = 100.0;
+    smoothing_camera.target_height = -10.0;
+    const auto smoothed = graphics::constrain_camera_to_terrain(
+        smoothing_camera, flat, 1.0 / 60.0, 10.0, 0.25);
+    CHECK(smoothed.target_sampled);
+    CHECK(smoothing_camera.target_height > -10.0 && smoothing_camera.target_height < 0.0);
+    CHECK(flat.state_hash() == terrain_hash_before_camera_constraint);
+
+    TerrainConfig ridge_constraint_config{};
+    ridge_constraint_config.resolution = 33U;
+    ridge_constraint_config.sample_spacing = 1.0;
+    ridge_constraint_config.fixture = TerrainFixture::Ridge;
+    ridge_constraint_config.amplitude = 30.0;
+    ridge_constraint_config.seed = 0xC0111510ULL;
+    TerrainHeightfield ridge_constraint(ridge_constraint_config);
+    ridge_constraint.update_residency(0.0, 0.0, 4U);
+    graphics::RoadCamera ridge_camera{};
+    ridge_camera.center_x = 0.0;
+    ridge_camera.center_y = 0.0;
+    ridge_camera.world_height = 2.0;
+    ridge_camera.yaw = 1.1;
+    ridge_camera.pitch = graphics::road_camera_maximum_pitch;
+    ridge_camera.target_height = -100.0;
+    const auto ridge_constrained = graphics::constrain_camera_to_terrain(
+        ridge_camera, ridge_constraint, 0.0, 10.0, 50.0, 1000.0);
+    const auto ridge_eye = ridge_camera.eye_position();
+    const auto ridge_final_sample = ridge_constraint.sample_height(ridge_eye[0], ridge_eye[2]);
+    CHECK(ridge_constrained.target_sampled && ridge_constrained.eye_sampled);
+    CHECK(ridge_constrained.distance_adjusted);
+    CHECK(ridge_final_sample.status == TerrainSampleStatus::Resident);
+    CHECK(std::abs(ridge_constrained.eye_ground_height - ridge_final_sample.height) < 1.0e-6);
+    CHECK(ridge_eye[1] - ridge_final_sample.height >= 50.0 - 1.0e-6);
+
+    TerrainHeightfield render_fallback(config);
+    render_fallback.ensure_resident({0, 0});
+    const auto resident_fractional_height = render_fallback.sample_height(1.25, 2.75);
+    CHECK(resident_fractional_height.status == TerrainSampleStatus::Resident);
+    CHECK(render_fallback.release({0, 0}));
+    CHECK(render_fallback.stored_edited_pages() == 0U);
+    CHECK(std::abs(render_fallback.sample_render_height(1.25, 2.75) -
+        resident_fractional_height.height) < 1.0e-6);
+
+    // Collision must keep using edited authority after the eye's page has
+    // streamed out. Clamp zoom at its current value so the correction lifts
+    // vertically and the final eye remains over the stored edited page.
+    TerrainConfig stored_collision_config{};
+    stored_collision_config.resolution = 5U;
+    stored_collision_config.sample_spacing = 1.0;
+    stored_collision_config.fixture = TerrainFixture::Flat;
+    TerrainHeightfield stored_collision(stored_collision_config);
+    auto& stored_hill = stored_collision.ensure_resident({0, 0});
+    std::fill(stored_hill.heights.begin(), stored_hill.heights.end(), 20.0F);
+    stored_hill.edited = true;
+    stored_hill.dirty = true;
+    ++stored_hill.version;
+    CHECK(stored_collision.release({0, 0}));
+    CHECK(stored_collision.sample_height(2.0, 2.0).status == TerrainSampleStatus::NotResident);
+    CHECK(std::abs(stored_collision.sample_render_height(2.0, 2.0) - 20.0F) < 1.0e-6F);
+    graphics::RoadCamera stored_target_camera{};
+    stored_target_camera.center_x = 2.0;
+    stored_target_camera.center_y = 2.0;
+    stored_target_camera.world_height = 100.0;
+    stored_target_camera.target_height = 0.0;
+    const auto stored_target_hash = stored_collision.state_hash();
+    const auto stored_target_constrained = graphics::constrain_camera_to_terrain(
+        stored_target_camera, stored_collision, 1.0 / 60.0, 10.0, 0.25);
+    const double expected_stored_target = 20.0 * (1.0 - std::exp(-10.0 / 60.0));
+    CHECK(stored_target_constrained.target_sampled);
+    CHECK(std::abs(stored_target_camera.target_height - expected_stored_target) < 1.0e-6);
+    CHECK(stored_collision.sample_height(2.0, 2.0).status == TerrainSampleStatus::NotResident);
+    CHECK(stored_collision.state_hash() == stored_target_hash);
+    graphics::RoadCamera stored_camera{};
+    stored_camera.world_height = 16.0;
+    stored_camera.pitch = graphics::road_camera_maximum_pitch;
+    graphics::sanitize_camera(stored_camera, 2.0, 16.0);
+    stored_camera.center_x = 2.0;
+    stored_camera.center_y = 2.0 + std::sin(stored_camera.pitch) * stored_camera.distance;
+    stored_camera.target_height = 0.0;
+    stored_collision.ensure_resident(stored_collision.page_coord(stored_camera.center_x, stored_camera.center_y));
+    const auto stored_collision_hash = stored_collision.state_hash();
+    const auto stored_constrained = graphics::constrain_camera_to_terrain(
+        stored_camera, stored_collision, 0.0, 10.0, 3.0, 16.0);
+    const auto stored_final_eye = stored_camera.eye_position();
+    const auto stored_final_ground = stored_collision.sample_render_height(stored_final_eye[0], stored_final_eye[2]);
+    CHECK(stored_constrained.target_sampled && stored_constrained.eye_sampled);
+    CHECK(stored_constrained.distance_adjusted);
+    CHECK(stored_collision.sample_height(stored_final_eye[0], stored_final_eye[2]).status ==
+        TerrainSampleStatus::NotResident);
+    CHECK(std::abs(stored_final_ground - 20.0F) < 1.0e-5F);
+    CHECK(std::abs(stored_constrained.eye_ground_height - stored_final_ground) < 1.0e-5);
+    CHECK(stored_final_eye[1] - stored_final_ground >= 3.0 - 1.0e-6);
+    CHECK(stored_collision.state_hash() == stored_collision_hash);
 
     graphics::TerrainRenderPageCache render_cache;
     const auto initial_render = render_cache.synchronize(first);
@@ -718,8 +959,47 @@ void terrain_edit_tests() {
     CHECK(validate_terrain_seams(edited));
 
     const auto persisted_height = edited.sample_height(4.0, 4.0).height;
+    persistence::WorldSaveState authoritative_before_render{};
+    authoritative_before_render.terrain = edited.capture_persistent_state();
+    const auto simulation_hash_before_render =
+        persistence::authoritative_state_hash(authoritative_before_render);
+    const auto residency_save_before = std::filesystem::temp_directory_path() /
+        "metroplex_render_residency_before.bin";
+    const auto residency_save_after = std::filesystem::temp_directory_path() /
+        "metroplex_render_residency_after.bin";
+    persistence::SaveError residency_save_error{};
+    CHECK(persistence::save_world(
+        residency_save_before, authoritative_before_render, nullptr, &residency_save_error));
+    const auto derived_overview = graphics::build_metro_overview(
+        edited, nullptr, nullptr, graphics::MetroZoomBand::District);
+    CHECK(!derived_overview.terrain.indices.empty());
+    (void)terrain_render.synchronize(edited);
+    persistence::WorldSaveState authoritative_after_render{};
+    authoritative_after_render.terrain = edited.capture_persistent_state();
+    CHECK(persistence::authoritative_state_hash(authoritative_after_render) == simulation_hash_before_render);
+
     edited.update_residency(100.0, 100.0, 1U);
     CHECK(edited.stored_edited_pages() > 0U);
+    persistence::WorldSaveState authoritative_after_residency_move{};
+    authoritative_after_residency_move.terrain = edited.capture_persistent_state();
+    CHECK(persistence::authoritative_state_hash(authoritative_after_residency_move) == simulation_hash_before_render);
+    CHECK(persistence::save_world(
+        residency_save_after, authoritative_after_residency_move, nullptr, &residency_save_error));
+    std::ifstream residency_before_input(residency_save_before, std::ios::binary);
+    std::ifstream residency_after_input(residency_save_after, std::ios::binary);
+    const std::vector<char> residency_before_bytes(
+        (std::istreambuf_iterator<char>(residency_before_input)), std::istreambuf_iterator<char>());
+    const std::vector<char> residency_after_bytes(
+        (std::istreambuf_iterator<char>(residency_after_input)), std::istreambuf_iterator<char>());
+    CHECK(!residency_before_bytes.empty() && residency_before_bytes == residency_after_bytes);
+    persistence::WorldSaveState loaded_after_residency_move{};
+    CHECK(persistence::load_world(
+        residency_save_after, loaded_after_residency_move, nullptr, &residency_save_error));
+    CHECK(persistence::authoritative_state_hash(loaded_after_residency_move) == simulation_hash_before_render);
+    std::error_code residency_remove_error;
+    std::filesystem::remove(residency_save_before, residency_remove_error);
+    residency_remove_error.clear();
+    std::filesystem::remove(residency_save_after, residency_remove_error);
     edited.update_residency(4.0, 4.0, 2U);
     CHECK(edited.sample_height(4.0, 4.0).height == persisted_height);
 
@@ -2155,6 +2435,13 @@ void player_ui_command_tests() {
         CHECK(mesh_a.indices == mesh_b.indices);
         CHECK(mesh_a.indices.size() % 6U == 0U);
         for (const auto index : mesh_a.indices) CHECK(index < mesh_a.vertices.size());
+        presentation.context_panel_visible = false;
+        const auto unobstructed_capture_mesh = build_player_ui_mesh(width, height, state, presentation);
+        CHECK(!unobstructed_capture_mesh.vertices.empty());
+        CHECK(unobstructed_capture_mesh.vertices.size() < mesh_a.vertices.size());
+        for (const auto index : unobstructed_capture_mesh.indices) {
+            CHECK(index < unobstructed_capture_mesh.vertices.size());
+        }
     }
     CHECK(build_player_ui_layout(0U, 0U, state).controls.empty());
     const auto layout = build_player_ui_layout(1280U, 720U, state);
@@ -2641,7 +2928,11 @@ void hydrology_and_water_tests() {
         TerrainConfig startup{};
         startup.resolution = 33U;
         startup.sample_spacing = 0.5;
-        startup.fixture = TerrainFixture::Rolling;
+        // Use an authored continuous river fixture for render-mesh seam and
+        // slope validation. Generic Rolling D8 headwater cells intentionally
+        // remain simulation-only because drawing them as quads creates the
+        // broken blue staircase artifact.
+        startup.fixture = TerrainFixture::RiverValley;
         startup.seed = 5567949226808200280ULL;
         startup.amplitude = 4.0;
         TerrainHeightfield field(startup);
@@ -2735,7 +3026,11 @@ void hydrology_and_water_tests() {
     const auto second_water = water_pages.upsert(rolling, {1, 0}, rolling_hydrology);
     CHECK(first_water.pages_created == 1U);
     CHECK(water_pages.pages().size() == 2U);
-    CHECK(first_water.indices + second_water.indices > 0U);
+    CHECK(first_water.indices + second_water.indices == 0U);
+    CHECK(!graphics::water_body_renderable(TerrainFixture::Rolling, WaterBodyType::River));
+    CHECK(!graphics::water_body_renderable(TerrainFixture::Ridge, WaterBodyType::River));
+    CHECK(graphics::water_body_renderable(TerrainFixture::Coastal, WaterBodyType::Ocean));
+    CHECK(graphics::water_body_renderable(TerrainFixture::RiverValley, WaterBodyType::River));
     rolling.ensure_resident({0, 1});
     const std::array<TerrainPageCoord, 1> extra_page{{{0, 1}}};
     const auto extra_hydrology = HydrologySnapshot::build(rolling, extra_page);
@@ -2752,6 +3047,9 @@ void hydrology_and_water_tests() {
     CHECK(rolling_stream.water && rolling_stream.type == WaterBodyType::River);
     CHECK(!classify_water_sample(TerrainFixture::RiverValley, 0.0, 8.0F, 128, 8, 0).water);
     CHECK(classify_water_sample(TerrainFixture::RiverValley, 0.0, 1.5F, 8, 8, 0).water);
+    const auto valley_standing_water = classify_water_sample(
+        TerrainFixture::RiverValley, 0.0, -1.0F, 0, 8, 0);
+    CHECK(valley_standing_water.water && valley_standing_water.type == WaterBodyType::River);
     const auto coastal_ocean = classify_water_sample(TerrainFixture::Coastal, 0.0, -1.0F, 0, 8, -4);
     CHECK(coastal_ocean.water && coastal_ocean.type == WaterBodyType::Ocean);
     const auto coastal_lake = classify_water_sample(TerrainFixture::Coastal, 0.0, -1.0F, 0, 8, 4);
@@ -4153,7 +4451,91 @@ void rail_tests() {
     const bool rapid_pattern[] = {true, false, true}; CHECK(network.set_service_pattern(rapid, rapid_pattern));
     CHECK(network.set_service_state(local, rail::RailOperatingState::Active)); CHECK(network.set_service_state(rapid, rail::RailOperatingState::Active));
     network.tick(100U); CHECK(network.metrics().mean_headway_minutes > 0.0); CHECK(network.metrics().rail_mode_share > 0.0); CHECK(network.validate_invariants());
-    const auto before_visual = network.state_hash(); const auto mesh = graphics::build_rail_mesh(network, 1.0); CHECK(!mesh.indices.empty()); CHECK(before_visual == network.state_hash());
+    const auto before_visual = network.state_hash();
+    const auto mesh = graphics::build_rail_mesh(network, 1.0, &terrain);
+    CHECK(!mesh.indices.empty());
+    CHECK(mesh.structural_values.size() == mesh.vertices.size());
+    CHECK(std::all_of(mesh.indices.begin(), mesh.indices.end(), [&mesh](std::uint32_t index) {
+        return index < mesh.vertices.size();
+    }));
+    CHECK(std::all_of(mesh.vertices.begin(), mesh.vertices.end(), [](const auto& vertex) {
+        return std::all_of(std::begin(vertex.position), std::end(vertex.position), [](float value) {
+            return std::isfinite(value);
+        }) && std::all_of(std::begin(vertex.color), std::end(vertex.color), [](float value) {
+            return std::isfinite(value);
+        });
+    }));
+    CHECK(std::find(mesh.structural_values.begin(), mesh.structural_values.end(),
+        graphics::rail_track_visual_code) != mesh.structural_values.end());
+    CHECK(std::find(mesh.structural_values.begin(), mesh.structural_values.end(),
+        graphics::rail_station_visual_code) != mesh.structural_values.end());
+    CHECK(std::find(mesh.structural_values.begin(), mesh.structural_values.end(),
+        graphics::rail_depot_visual_code) != mesh.structural_values.end());
+    CHECK(std::find(mesh.structural_values.begin(), mesh.structural_values.end(),
+        graphics::rail_train_visual_code) != mesh.structural_values.end());
+    CHECK(std::find(mesh.structural_values.begin(), mesh.structural_values.end(), 255U) ==
+        mesh.structural_values.end());
+    CHECK(before_visual == network.state_hash());
+
+    terrain::TerrainConfig rolling_config{};
+    rolling_config.fixture = terrain::TerrainFixture::Rolling;
+    rolling_config.water_level = -100.0;
+    rolling_config.amplitude = 12.0;
+    rolling_config.sample_spacing = 1.0;
+    terrain::TerrainHeightfield rolling_terrain(rolling_config);
+    rolling_terrain.update_residency(0.0, 0.0, 2U);
+    rail::RailNetwork surface_network;
+    const auto surface_track = surface_network.build_track(
+        {-64.0, 0.0, 64.0, 0.0, rail::RailElevationMode::Surface, false, 1.0},
+        rolling_terrain, nullptr);
+    CHECK(surface_track.success());
+    const auto surface_hash = surface_network.state_hash();
+    const auto surface_mesh = graphics::build_rail_mesh(surface_network, 0.0, &rolling_terrain);
+    CHECK(surface_mesh.vertices.size() > 8U);
+    CHECK(surface_mesh.structural_values.size() == surface_mesh.vertices.size());
+    // Each terrain-following interval emits a tie quad followed by a track
+    // quad. Both interval endpoints must sit on the sampled render surface.
+    for (std::size_t base = 0U; base + 7U < surface_mesh.vertices.size(); base += 8U) {
+        const auto& first_left = surface_mesh.vertices[base];
+        const auto& first_right = surface_mesh.vertices[base + 1U];
+        const auto& second_left = surface_mesh.vertices[base + 2U];
+        const auto& second_right = surface_mesh.vertices[base + 3U];
+        const double first_x = (first_left.position[0] + first_right.position[0]) * 0.5;
+        const double first_z = (first_left.position[2] + first_right.position[2]) * 0.5;
+        const double second_x = (second_left.position[0] + second_right.position[0]) * 0.5;
+        const double second_z = (second_left.position[2] + second_right.position[2]) * 0.5;
+        CHECK(std::abs(first_left.position[1] -
+            (rolling_terrain.sample_render_height(first_x, first_z) + 0.04F)) < 0.002F);
+        CHECK(std::abs(second_left.position[1] -
+            (rolling_terrain.sample_render_height(second_x, second_z) + 0.04F)) < 0.002F);
+    }
+    CHECK(surface_network.state_hash() == surface_hash);
+    const graphics::RoadRenderBounds rail_clip_bounds{-8.0, -8.0, 8.0, 8.0};
+    const auto clipped_surface_mesh = graphics::build_rail_mesh(
+        surface_network, 0.0, &rolling_terrain, &rail_clip_bounds);
+    CHECK(!clipped_surface_mesh.vertices.empty());
+    CHECK(clipped_surface_mesh.vertices.size() < surface_mesh.vertices.size());
+    CHECK(std::all_of(clipped_surface_mesh.vertices.begin(), clipped_surface_mesh.vertices.end(),
+        [&rail_clip_bounds](const auto& vertex) {
+            constexpr float ribbon_allowance = 0.19F;
+            return vertex.position[0] >= static_cast<float>(rail_clip_bounds.minimum_x) - ribbon_allowance &&
+                vertex.position[0] <= static_cast<float>(rail_clip_bounds.maximum_x) + ribbon_allowance &&
+                vertex.position[2] >= static_cast<float>(rail_clip_bounds.minimum_y) - ribbon_allowance &&
+                vertex.position[2] <= static_cast<float>(rail_clip_bounds.maximum_y) + ribbon_allowance;
+        }));
+
+    rail::RailNetwork bridge_network;
+    const auto bridge_track = bridge_network.build_track(
+        {-12.0, 4.0, 12.0, 4.0, rail::RailElevationMode::Bridge, false, 1.0},
+        rolling_terrain, nullptr);
+    CHECK(bridge_track.success());
+    const auto bridge_mesh = graphics::build_rail_mesh(bridge_network, 0.0, &rolling_terrain);
+    CHECK(bridge_mesh.vertices.size() == 8U);
+    const auto bridge_nodes = bridge_network.nodes();
+    CHECK(std::abs(bridge_mesh.vertices[0].position[1] -
+        static_cast<float>(bridge_nodes[0].elevation + 0.04)) < 0.002F);
+    CHECK(std::abs(bridge_mesh.vertices[2].position[1] -
+        static_cast<float>(bridge_nodes[1].elevation + 0.04)) < 0.002F);
     const auto saved = network.capture_persistent_state(); rail::RailNetwork restored; CHECK(restored.restore_persistent_state(saved)); CHECK(restored.state_hash() == network.state_hash());
     auto broken = saved; broken.services.front().route_edges.push_back(999999U); CHECK(!restored.restore_persistent_state(broken));
     CHECK(network.remove_edge(network.edges()[0].id)); CHECK(network.services()[0].state == rail::RailOperatingState::Disconnected); CHECK(network.validate_invariants()); CHECK(restored.validate_invariants());
@@ -4338,6 +4720,10 @@ void metro_view_tests() {
     CHECK(metro_draw_overview(MetroZoomBand::District) && metro_draw_overview(MetroZoomBand::Metropolitan));
     CHECK(metro_draw_detailed_terrain(MetroZoomBand::District));
     CHECK(!metro_draw_detailed_terrain(MetroZoomBand::City));
+    CHECK(metro_draw_detailed_water(MetroZoomBand::Close));
+    CHECK(!metro_draw_detailed_water(MetroZoomBand::Block));
+    CHECK(!metro_draw_detailed_water(MetroZoomBand::District));
+    CHECK(!metro_draw_detailed_water(MetroZoomBand::City));
     CHECK(metro_draw_local_roads(MetroZoomBand::District) && !metro_draw_local_roads(MetroZoomBand::Metropolitan));
     CHECK(metro_draw_overview(MetroZoomBand::District) && metro_draw_detailed_terrain(MetroZoomBand::District));
     CHECK(metro_overview_depth_separation_m > 0.5F);
@@ -4348,6 +4734,99 @@ void metro_view_tests() {
     CHECK(close_overview_center.x == 2048.0 && close_overview_center.y == -2048.0);
     const auto moved_overview_center = metro_overview_center(5000.0, -2600.0, MetroZoomBand::Close);
     CHECK(moved_overview_center.x != close_overview_center.x);
+
+    struct FootprintBandCase {
+        MetroZoomBand band;
+        double visible_width;
+    };
+    constexpr std::array footprint_bands{
+        FootprintBandCase{MetroZoomBand::Close, 256.0},
+        FootprintBandCase{MetroZoomBand::Block, 1000.0},
+        FootprintBandCase{MetroZoomBand::District, 6000.0},
+        FootprintBandCase{MetroZoomBand::City, 24000.0},
+        FootprintBandCase{MetroZoomBand::Metropolitan, 100000.0}};
+    for (const auto& test : footprint_bands) {
+        RoadCamera camera{};
+        camera.center_x = 12345.25;
+        camera.center_y = -6789.75;
+        camera.world_height = world_height_for_visible_width(test.visible_width, aspect);
+        camera.yaw = 0.63;
+        camera.pitch = 0.72;
+        camera.target_height = 35.0;
+        camera.projection = CameraProjection::Perspective;
+        sanitize_camera(camera);
+        const auto footprint = metro_camera_ground_footprint(camera, 1600U, 900U, camera.target_height);
+        CHECK(footprint.valid && metro_bounds_valid(footprint.bounds));
+        for (const auto& corner : footprint.corners) {
+            CHECK(std::isfinite(corner.x) && std::isfinite(corner.y));
+            CHECK(corner.x >= footprint.bounds.minimum_x && corner.x <= footprint.bounds.maximum_x);
+            CHECK(corner.y >= footprint.bounds.minimum_y && corner.y <= footprint.bounds.maximum_y);
+        }
+        const double margin = metro_overview_extent(test.band) * 0.02;
+        const auto center = metro_overview_center_for_footprint(footprint, test.band, margin);
+        const double snap = metro_overview_extent(test.band) * metro_overview_center_snap_ratio;
+        CHECK(std::abs(center.x / snap - std::round(center.x / snap)) < 1.0e-9);
+        CHECK(std::abs(center.y / snap - std::round(center.y / snap)) < 1.0e-9);
+        const auto bounds = metro_overview_bounds(center, test.band);
+        CHECK(metro_overview_covers_footprint(bounds, footprint, margin));
+    }
+    CHECK(!metro_camera_ground_footprint(RoadCamera{}, 0U, 900U, 0.0).valid);
+
+    struct MaximumAspectCase {
+        double aspect;
+        std::uint32_t width;
+        std::uint32_t height;
+    };
+    constexpr std::array maximum_aspects{
+        MaximumAspectCase{metro_design_aspect, 1600U, 900U},
+        MaximumAspectCase{1.0, 1000U, 1000U},
+        MaximumAspectCase{9.0 / 16.0, 900U, 1600U}};
+    for (const auto maximum : maximum_aspects) {
+        RoadCamera maximum_metro_camera{};
+        maximum_metro_camera.center_x = 12345.25;
+        maximum_metro_camera.center_y = -6789.75;
+        maximum_metro_camera.world_height = metro_maximum_world_height(maximum.aspect);
+        maximum_metro_camera.pitch = road_camera_maximum_pitch;
+        maximum_metro_camera.target_height = 35.0;
+        maximum_metro_camera.projection = CameraProjection::Perspective;
+        CHECK(metro_zoom_band(maximum_metro_camera.world_height, maximum.aspect) ==
+            MetroZoomBand::Metropolitan);
+        for (std::uint32_t turn = 0U; turn < 16U; ++turn) {
+            maximum_metro_camera.yaw = static_cast<double>(turn) * 6.2831853071795864769 / 16.0;
+            sanitize_camera(maximum_metro_camera, 2.0, metro_maximum_world_height(maximum.aspect));
+            const auto footprint = metro_camera_ground_footprint(
+                maximum_metro_camera, maximum.width, maximum.height, maximum_metro_camera.target_height);
+            const double margin = std::max(
+                metro_overview_extent(MetroZoomBand::Metropolitan) * metro_overview_extent_margin_ratio,
+                maximum_metro_camera.world_height * metro_overview_camera_margin_ratio);
+            const auto center = metro_overview_center_for_footprint(
+                footprint, MetroZoomBand::Metropolitan, margin);
+            CHECK(footprint.valid);
+            CHECK(metro_overview_covers_footprint(
+                metro_overview_bounds(center, MetroZoomBand::Metropolitan), footprint, margin));
+            const double snap = metro_overview_extent(MetroZoomBand::Metropolitan) *
+                metro_overview_center_snap_ratio;
+            CHECK(std::abs(center.x / snap - std::round(center.x / snap)) < 1.0e-9);
+            CHECK(std::abs(center.y / snap - std::round(center.y / snap)) < 1.0e-9);
+
+            auto panned_camera = maximum_metro_camera;
+            panned_camera.center_x += 1.0;
+            panned_camera.center_y += 1.0;
+            const auto panned_footprint = metro_camera_ground_footprint(
+                panned_camera, maximum.width, maximum.height, panned_camera.target_height);
+            const auto panned_center = metro_overview_center_for_footprint(
+                panned_footprint, MetroZoomBand::Metropolitan, margin);
+            CHECK(panned_center.x == center.x && panned_center.y == center.y);
+        }
+    }
+
+    const MetroSurfaceCoverageState lod_transition{false, true, false};
+    CHECK(metro_surface_coverage_valid(lod_transition));
+    CHECK(metro_active_ground_representation(lod_transition) == MetroGroundRepresentation::Overview);
+    CHECK(metro_active_ground_representation({true, true, true}) == MetroGroundRepresentation::Detailed);
+    CHECK(metro_active_ground_representation({false, false, true}) == MetroGroundRepresentation::Fallback);
+    CHECK(!metro_surface_coverage_valid({false, false, false}));
+    CHECK(metro_active_ground_representation({false, false, false}) == MetroGroundRepresentation::None);
 
     double height = 16.0;
     std::uint32_t ticks = 0;
@@ -4393,11 +4872,37 @@ void metro_view_tests() {
     const auto overview = build_metro_overview(field, nullptr, nullptr, MetroZoomBand::Metropolitan);
     CHECK(overview.resolution == metro_overview_resolution);
     CHECK(overview.bounds.maximum_x - overview.bounds.minimum_x >= metro_minimum_visible_width_m);
-    CHECK(overview.terrain.vertices.size() == static_cast<std::size_t>(metro_overview_resolution) * metro_overview_resolution);
+    const auto expected_core_vertices = static_cast<std::size_t>(metro_overview_resolution) * metro_overview_resolution;
+    const auto expected_core_indices = static_cast<std::size_t>(metro_overview_resolution - 1U) *
+        (metro_overview_resolution - 1U) * 6U;
+    const auto expected_skirt_segments = static_cast<std::size_t>(metro_overview_resolution - 1U) * 4U;
+    CHECK(overview.core_vertex_count == expected_core_vertices);
+    CHECK(overview.core_index_count == expected_core_indices);
+    CHECK(overview.horizon_skirt_vertex_count == expected_skirt_segments * 4U);
+    CHECK(overview.horizon_skirt_index_count == expected_skirt_segments * 12U);
+    CHECK(overview.terrain.vertices.size() == overview.core_vertex_count + overview.horizon_skirt_vertex_count);
+    CHECK(overview.terrain.indices.size() == overview.core_index_count + overview.horizon_skirt_index_count);
+    CHECK(overview.terrain_visual.size() == overview.terrain.vertices.size());
+    CHECK(overview.horizon_skirt_depth == metro_horizon_skirt_depth(overview.extent));
     CHECK(!overview.terrain.indices.empty());
     CHECK(overview.urban_cells > 0U);
+    CHECK(overview.water_cells == 0U);
+    CHECK(overview.overlay.structural_values.size() == overview.overlay.vertices.size());
+    CHECK(metro_overview_road_layer_m < metro_overview_rail_layer_m);
+    CHECK(metro_overview_rail_layer_m < metro_overview_urban_layer_m);
+    CHECK(metro_overview_urban_layer_m < metro_overview_station_layer_m);
+    CHECK(overview.overlay.vertices.size() >= 4U);
+    if (overview.overlay.vertices.size() >= 4U) {
+        const auto& marker = overview.overlay.vertices;
+        const double marker_x = (marker[0].position[0] + marker[1].position[0] +
+            marker[2].position[0] + marker[3].position[0]) * 0.25;
+        const double marker_z = (marker[0].position[2] + marker[1].position[2] +
+            marker[2].position[2] + marker[3].position[2]) * 0.25;
+        CHECK(std::abs(marker[0].position[1] -
+            (field.sample_render_height(marker_x, marker_z) + metro_overview_urban_layer_m)) < 0.02);
+    }
     bool checked_dry_height = false;
-    for (std::size_t index = 0; index < overview.terrain.vertices.size(); ++index) {
+    for (std::size_t index = 0; index < overview.core_vertex_count; ++index) {
         const auto& vertex = overview.terrain.vertices[index];
         CHECK(std::isfinite(vertex.position[0]) && std::isfinite(vertex.position[1]) && std::isfinite(vertex.position[2]));
         bool wet = false;
@@ -4406,34 +4911,183 @@ void metro_view_tests() {
         float curve = 0.0F;
         terrain::unpack_terrain_visual(overview.terrain_visual[index], wet, body, prox, curve);
         if (wet) {
-            const auto terrain_height = terrain::overview_height(rolling, vertex.position[0], vertex.position[2]);
-            const auto expected = terrain_height + 0.30F - metro_overview_depth_separation_m;
+            const auto terrain_height = field.sample_render_height(vertex.position[0], vertex.position[2]);
+            const auto expected = terrain_height - metro_overview_depth_separation_m;
             CHECK(std::abs(vertex.position[1] - expected) < 0.05F);
             continue;
         }
         if (checked_dry_height) continue;
-        const auto expected = terrain::overview_height(rolling, vertex.position[0], vertex.position[2]) -
+        const auto expected = field.sample_render_height(vertex.position[0], vertex.position[2]) -
             metro_overview_depth_separation_m;
         CHECK(std::abs(vertex.position[1] - expected) < 0.02F);
         checked_dry_height = true;
     }
     CHECK(checked_dry_height);
+    for (std::size_t base = overview.core_vertex_count; base < overview.terrain.vertices.size(); base += 4U) {
+        const auto& first_top = overview.terrain.vertices[base];
+        const auto& second_top = overview.terrain.vertices[base + 1U];
+        const auto& first_bottom = overview.terrain.vertices[base + 2U];
+        const auto& second_bottom = overview.terrain.vertices[base + 3U];
+        CHECK(first_top.position[0] == first_bottom.position[0] && first_top.position[2] == first_bottom.position[2]);
+        CHECK(second_top.position[0] == second_bottom.position[0] && second_top.position[2] == second_bottom.position[2]);
+        CHECK(std::abs((first_top.position[1] - first_bottom.position[1]) -
+            static_cast<float>(overview.horizon_skirt_depth)) < 0.01F);
+        CHECK(std::abs((second_top.position[1] - second_bottom.position[1]) -
+            static_cast<float>(overview.horizon_skirt_depth)) < 0.01F);
+    }
     const auto close_overview = build_metro_overview(field, nullptr, nullptr, MetroZoomBand::Close);
     CHECK(close_overview.extent == metro_overview_extent(MetroZoomBand::Close));
+    CHECK(close_overview.horizon_skirt_depth == metro_horizon_skirt_depth(close_overview.extent));
+    CHECK(close_overview.horizon_skirt_depth < overview.horizon_skirt_depth);
     CHECK(close_overview.overlay.indices.empty());
     CHECK(close_overview.content_hash != overview.content_hash);
+
+    // Detailed and Overview use different depth layers, but their logical
+    // world-space material inputs must agree at a shared surface sample. This
+    // prevents a resident tile rectangle from becoming visible solely because
+    // its representation changed.
+    terrain::TerrainConfig material_parity_config{};
+    material_parity_config.resolution = 5U;
+    material_parity_config.sample_spacing = 2.0;
+    material_parity_config.fixture = terrain::TerrainFixture::Flat;
+    material_parity_config.water_level = -100.0;
+    material_parity_config.seed = 123U;
+    terrain::TerrainHeightfield material_parity_field(material_parity_config);
+    material_parity_field.ensure_resident({0, 0});
+    graphics::TerrainRenderPageCache material_parity_cache;
+    CHECK(material_parity_cache.synchronize(material_parity_field, nullptr, 1U).pages_created == 1U);
+    const auto material_parity_overview = build_metro_overview(
+        material_parity_field, nullptr, nullptr, MetroZoomBand::Metropolitan);
+    const auto overview_center_index = static_cast<std::size_t>(material_parity_overview.resolution / 2U) *
+        material_parity_overview.resolution + material_parity_overview.resolution / 2U;
+    const auto detailed_page = std::find_if(material_parity_cache.pages().begin(),
+        material_parity_cache.pages().end(), [](const auto* page) {
+            return page != nullptr && page->id == terrain::TerrainPageCoord{0, 0};
+        });
+    CHECK(detailed_page != material_parity_cache.pages().end());
+    if (detailed_page != material_parity_cache.pages().end()) {
+        const auto& overview_vertex = material_parity_overview.terrain.vertices[overview_center_index];
+        const auto& detailed_vertex = (*detailed_page)->mesh.vertices.front();
+        CHECK(overview_vertex.position[0] == detailed_vertex.position[0]);
+        CHECK(overview_vertex.position[2] == detailed_vertex.position[2]);
+        CHECK(std::abs((overview_vertex.position[1] + metro_overview_depth_separation_m) -
+            detailed_vertex.position[1]) < 1.0e-6F);
+        CHECK(material_parity_overview.terrain_visual[overview_center_index] ==
+            (*detailed_page)->visual_values.front());
+
+        bool near_water = false;
+        terrain::WaterBodyType water_type = terrain::WaterBodyType::Lake;
+        float proximity = 1.0F;
+        float curvature = 0.5F;
+        terrain::unpack_terrain_visual(material_parity_overview.terrain_visual[overview_center_index],
+            near_water, water_type, proximity, curvature);
+        terrain::TerrainMaterialInput detailed_input{};
+        detailed_input.world_x = detailed_vertex.position[0];
+        detailed_input.world_z = detailed_vertex.position[2];
+        detailed_input.height = detailed_vertex.position[1];
+        detailed_input.normal_x = detailed_vertex.normal[0];
+        detailed_input.normal_y = detailed_vertex.normal[1];
+        detailed_input.normal_z = detailed_vertex.normal[2];
+        detailed_input.water_level = static_cast<float>(material_parity_config.water_level);
+        detailed_input.water_proximity = proximity;
+        detailed_input.curvature = curvature;
+        detailed_input.water_type = water_type;
+        detailed_input.near_water = near_water;
+        detailed_input.fixture = material_parity_config.fixture;
+        detailed_input.seed = material_parity_config.seed;
+        detailed_input.camera_world_height = 400.0F;
+        auto overview_input = detailed_input;
+        overview_input.height = overview_vertex.position[1] + metro_overview_depth_separation_m;
+        overview_input.normal_x = overview_vertex.normal[0];
+        overview_input.normal_y = overview_vertex.normal[1];
+        overview_input.normal_z = overview_vertex.normal[2];
+        const auto detailed_material = terrain::evaluate_terrain_material(detailed_input);
+        const auto overview_material = terrain::evaluate_terrain_material(overview_input);
+        CHECK(detailed_material.surface == overview_material.surface);
+        for (std::size_t channel = 0; channel < 3U; ++channel) {
+            CHECK(std::abs(detailed_material.albedo[channel] - overview_material.albedo[channel]) < 1.0e-6F);
+            CHECK(std::abs(detailed_material.lit[channel] - overview_material.lit[channel]) < 1.0e-6F);
+        }
+    }
+    const auto overview_before_edit_hash = material_parity_overview.content_hash;
+    const auto overview_before_edit_height =
+        material_parity_overview.terrain.vertices[overview_center_index].position[1];
+    const auto overview_edit = terrain::apply_terrain_brush(material_parity_field,
+        {terrain::TerrainEditOperation::RaiseLower, 0.0, 0.0, 2.0, 3.0, 0.0,
+            terrain::TerrainBrushFalloff::Constant});
+    CHECK(overview_edit.success);
+    const auto material_parity_edited_overview = build_metro_overview(
+        material_parity_field, nullptr, nullptr, MetroZoomBand::Metropolitan);
+    CHECK(material_parity_edited_overview.content_hash != overview_before_edit_hash);
+    CHECK(material_parity_edited_overview.terrain.vertices[overview_center_index].position[1] >
+        overview_before_edit_height + 2.9F);
+    const auto resident_edited_height =
+        material_parity_edited_overview.terrain.vertices[overview_center_index].position[1];
+    const auto resident_edited_hash = material_parity_edited_overview.content_hash;
+    material_parity_field.update_residency(1000.0, 1000.0, 0U);
+    CHECK(material_parity_field.sample_height(0.0, 0.0).status ==
+        terrain::TerrainSampleStatus::NotResident);
+    CHECK(material_parity_field.stored_edited_pages() > 0U);
+    CHECK(material_parity_field.sample_render_height(0.0, 0.0) >
+        overview_before_edit_height + metro_overview_depth_separation_m + 2.9F);
+    const auto stored_state_hash = material_parity_field.state_hash();
+    const auto material_parity_stored_overview = build_metro_overview(
+        material_parity_field, nullptr, nullptr, MetroZoomBand::Metropolitan);
+    CHECK(material_parity_stored_overview.content_hash == resident_edited_hash);
+    CHECK(std::abs(material_parity_stored_overview.terrain.vertices[overview_center_index].position[1] -
+        resident_edited_height) < 1.0e-6F);
+    CHECK(material_parity_field.state_hash() == stored_state_hash);
+
+    terrain::TerrainConfig ridge_overview_config = rolling;
+    ridge_overview_config.fixture = terrain::TerrainFixture::Ridge;
+    terrain::TerrainHeightfield ridge_overview_field(ridge_overview_config);
+    const auto ridge_overview = build_metro_overview(
+        ridge_overview_field, nullptr, nullptr, MetroZoomBand::Metropolitan);
+    CHECK(ridge_overview.water_cells == 0U);
 
     terrain::TerrainConfig coastal = rolling;
     coastal.fixture = terrain::TerrainFixture::Coastal;
     terrain::TerrainHeightfield coast(coastal);
     const auto coast_overview = build_metro_overview(coast, nullptr, nullptr, MetroZoomBand::Metropolitan);
     CHECK(coast_overview.water_cells > 0U);
+    bool checked_coast_ground_under_water = false;
+    for (std::size_t index = 0U; index < coast_overview.core_vertex_count; ++index) {
+        bool wet = false;
+        terrain::WaterBodyType body = terrain::WaterBodyType::Lake;
+        float proximity = 0.0F;
+        float curvature = 0.0F;
+        terrain::unpack_terrain_visual(
+            coast_overview.terrain_visual[index], wet, body, proximity, curvature);
+        if (!wet) continue;
+        const auto& vertex = coast_overview.terrain.vertices[index];
+        const auto terrain_height = coast.sample_render_height(vertex.position[0], vertex.position[2]);
+        CHECK(std::abs(vertex.position[1] -
+            (terrain_height - metro_overview_depth_separation_m)) < 0.02F);
+        checked_coast_ground_under_water = true;
+        break;
+    }
+    CHECK(checked_coast_ground_under_water);
     coast.ensure_resident({-1, 0});
     coast.ensure_resident({0, 0});
     const auto coast_hydro = terrain::HydrologySnapshot::build(coast);
     const auto coast_water = terrain::WaterGeographySnapshot::build(coast, coast_hydro);
     const auto coast_overview_auth = build_metro_overview(coast, nullptr, nullptr, MetroZoomBand::Metropolitan, &coast_water);
     CHECK(coast_overview_auth.water_cells > 0U);
+
+    terrain::TerrainConfig valley_overview_config = rolling;
+    valley_overview_config.fixture = terrain::TerrainFixture::RiverValley;
+    terrain::TerrainHeightfield valley_overview_field(valley_overview_config);
+    const auto valley_overview_procedural = build_metro_overview(
+        valley_overview_field, nullptr, nullptr, MetroZoomBand::Block);
+    valley_overview_field.update_residency(0.0, 0.0, 1U);
+    const auto valley_overview_hydro = terrain::HydrologySnapshot::build(valley_overview_field);
+    const auto valley_overview_water = terrain::WaterGeographySnapshot::build(
+        valley_overview_field, valley_overview_hydro);
+    const auto valley_overview_resident = build_metro_overview(
+        valley_overview_field, nullptr, nullptr, MetroZoomBand::Block, &valley_overview_water);
+    CHECK(valley_overview_procedural.water_cells > 0U);
+    CHECK(valley_overview_resident.water_cells == valley_overview_procedural.water_cells);
+    CHECK(valley_overview_resident.terrain_visual == valley_overview_procedural.terrain_visual);
 
     transport::RoadNetworkSource roads;
     CHECK(roads.add_node({1U, {0.0, 0.0}, {}}));
@@ -4444,6 +5098,156 @@ void metro_view_tests() {
     const auto road_overview = build_metro_overview(field, &roads, nullptr, MetroZoomBand::Metropolitan);
     CHECK(road_overview.major_road_segments >= 2U);
     CHECK(!road_overview.overlay.indices.empty());
+    CHECK(road_overview.overlay.structural_values.size() == road_overview.overlay.vertices.size());
+    if (road_overview.overlay.vertices.size() >= 4U) {
+        const auto& ribbon = road_overview.overlay.vertices;
+        const double road_x = (ribbon[0].position[0] + ribbon[1].position[0]) * 0.5;
+        const double road_z = (ribbon[0].position[2] + ribbon[1].position[2]) * 0.5;
+        CHECK(std::abs(ribbon[0].position[1] -
+            (field.sample_render_height(road_x, road_z) + metro_overview_road_layer_m)) < 0.02);
+    }
+
+    rail::RailPersistentState overview_rail_state{};
+    overview_rail_state.nodes = {
+        {1U, -2000.0, 1000.0, 100.0}, {2U, 2000.0, 1000.0, 100.0}};
+    overview_rail_state.edges = {{1U, 1U, 2U, 4000.0, 0.0, 120.0, 24.0,
+        rail::RailElevationMode::Surface, false, true, 0.0, 0.0}};
+    overview_rail_state.stations = {{1U, "Overview Station", 0.0, 1000.0, 100.0, 4U,
+        2400.0, 4800.0, 0.5, rail::RailElevationMode::Surface}};
+    overview_rail_state.next_node_id = 3U;
+    overview_rail_state.next_edge_id = 2U;
+    overview_rail_state.next_station_id = 2U;
+    rail::RailNetwork overview_rails;
+    CHECK(overview_rails.restore_persistent_state(overview_rail_state));
+    const auto overview_rail_hash = overview_rails.state_hash();
+    const auto rail_overview = build_metro_overview(
+        field, nullptr, &overview_rails, MetroZoomBand::Metropolitan);
+    CHECK(rail_overview.rail_edges == 1U);
+    CHECK(rail_overview.overlay.structural_values.size() == rail_overview.overlay.vertices.size());
+    std::size_t overview_rail_vertices = 0U;
+    bool checked_overview_station = false;
+    for (std::size_t base = 0U; base + 3U < rail_overview.overlay.vertices.size(); base += 4U) {
+        const auto visual = rail_overview.overlay.structural_values[base];
+        const auto& vertices = rail_overview.overlay.vertices;
+        if (visual == graphics::rail_track_visual_code) {
+            overview_rail_vertices += 4U;
+            const double first_x = (vertices[base].position[0] + vertices[base + 1U].position[0]) * 0.5;
+            const double first_z = (vertices[base].position[2] + vertices[base + 1U].position[2]) * 0.5;
+            const double second_x = (vertices[base + 2U].position[0] + vertices[base + 3U].position[0]) * 0.5;
+            const double second_z = (vertices[base + 2U].position[2] + vertices[base + 3U].position[2]) * 0.5;
+            CHECK(std::abs(vertices[base].position[1] -
+                (field.sample_render_height(first_x, first_z) + metro_overview_rail_layer_m)) < 0.02);
+            CHECK(std::abs(vertices[base + 2U].position[1] -
+                (field.sample_render_height(second_x, second_z) + metro_overview_rail_layer_m)) < 0.02);
+        } else if (visual == graphics::rail_station_visual_code) {
+            const double station_x = (vertices[base].position[0] + vertices[base + 1U].position[0] +
+                vertices[base + 2U].position[0] + vertices[base + 3U].position[0]) * 0.25;
+            const double station_z = (vertices[base].position[2] + vertices[base + 1U].position[2] +
+                vertices[base + 2U].position[2] + vertices[base + 3U].position[2]) * 0.25;
+            CHECK(std::abs(vertices[base].position[1] -
+                (field.sample_render_height(station_x, station_z) + metro_overview_station_layer_m)) < 0.02);
+            checked_overview_station = true;
+        }
+    }
+    CHECK(overview_rail_vertices > 4U);
+    CHECK(checked_overview_station);
+    CHECK(overview_rails.state_hash() == overview_rail_hash);
+
+    // Topology outside the snapped Overview bounds is neither tessellated nor
+    // part of the upload revision. This keeps map resources local to the
+    // visible representation even when the authoritative world is larger.
+    transport::RoadNetworkSource outside_roads;
+    const double outside_x = overview.bounds.maximum_x + 10000.0;
+    const double outside_z = overview.bounds.maximum_y + 10000.0;
+    CHECK(outside_roads.add_node({1U, {outside_x, outside_z}, {}}));
+    CHECK(outside_roads.add_node({2U, {outside_x + 1000.0, outside_z}, {}}));
+    CHECK(outside_roads.add_segment({1U, 1U, 2U, transport::RoadProfile::Arterial}));
+    rail::RailPersistentState outside_rail_state{};
+    outside_rail_state.nodes = {
+        {1U, outside_x, outside_z + 2000.0, 0.0},
+        {2U, outside_x + 1000.0, outside_z + 2000.0, 0.0}};
+    outside_rail_state.edges = {{1U, 1U, 2U, 1000.0, 0.0, 120.0, 24.0,
+        rail::RailElevationMode::Surface, false, true, 0.0, 0.0}};
+    outside_rail_state.stations = {{1U, "Outside Station", outside_x, outside_z, 0.0, 2U,
+        600.0, 2400.0, 0.5, rail::RailElevationMode::Surface}};
+    outside_rail_state.next_node_id = 3U;
+    outside_rail_state.next_edge_id = 2U;
+    outside_rail_state.next_station_id = 2U;
+    rail::RailNetwork outside_rails;
+    CHECK(outside_rails.restore_persistent_state(outside_rail_state));
+    const auto outside_overview = build_metro_overview(
+        field, &outside_roads, &outside_rails, MetroZoomBand::Metropolitan);
+    CHECK(outside_overview.major_road_segments == 0U);
+    CHECK(outside_overview.rail_edges == 0U);
+    CHECK(outside_overview.overlay.vertices.size() == overview.overlay.vertices.size());
+    CHECK(outside_overview.overlay.indices == overview.overlay.indices);
+    CHECK(outside_overview.overlay.structural_values == overview.overlay.structural_values);
+    bool outside_overlay_matches = outside_overview.overlay.vertices.size() == overview.overlay.vertices.size();
+    for (std::size_t index = 0U; outside_overlay_matches && index < overview.overlay.vertices.size(); ++index) {
+        for (std::size_t component = 0U; component < 3U; ++component) {
+            outside_overlay_matches = outside_overlay_matches &&
+                outside_overview.overlay.vertices[index].position[component] ==
+                    overview.overlay.vertices[index].position[component];
+        }
+        for (std::size_t component = 0U; component < 4U; ++component) {
+            outside_overlay_matches = outside_overlay_matches &&
+                outside_overview.overlay.vertices[index].color[component] ==
+                    overview.overlay.vertices[index].color[component];
+        }
+    }
+    CHECK(outside_overlay_matches);
+    CHECK(outside_overview.content_hash == overview.content_hash);
+
+    // A narrow stored terrain edit between Metropolitan core samples changes
+    // the surface rail payload and therefore its upload revision, even though
+    // the coarse ground mesh itself is bit-identical.
+    terrain::TerrainConfig overlay_hash_config{};
+    overlay_hash_config.resolution = 5U;
+    overlay_hash_config.sample_spacing = 2.0;
+    overlay_hash_config.fixture = terrain::TerrainFixture::Flat;
+    overlay_hash_config.water_level = -100.0;
+    terrain::TerrainHeightfield overlay_hash_field(overlay_hash_config);
+    rail::RailPersistentState overlay_hash_rail_state{};
+    overlay_hash_rail_state.nodes = {{1U, -64.0, 32.0, 0.0}, {2U, 64.0, 32.0, 0.0}};
+    overlay_hash_rail_state.edges = {{1U, 1U, 2U, 128.0, 0.0, 120.0, 24.0,
+        rail::RailElevationMode::Surface, false, true, 0.0, 0.0}};
+    overlay_hash_rail_state.next_node_id = 3U;
+    overlay_hash_rail_state.next_edge_id = 2U;
+    rail::RailNetwork overlay_hash_rails;
+    CHECK(overlay_hash_rails.restore_persistent_state(overlay_hash_rail_state));
+    const auto overlay_hash_before = build_metro_overview(
+        overlay_hash_field, nullptr, &overlay_hash_rails, MetroZoomBand::Metropolitan);
+    const auto surface_edit = terrain::apply_terrain_brush(overlay_hash_field,
+        {terrain::TerrainEditOperation::RaiseLower, 0.0, 32.0, 2.0, 10.0, 0.0,
+            terrain::TerrainBrushFalloff::Constant});
+    CHECK(surface_edit.success);
+    const auto overlay_hash_after = build_metro_overview(
+        overlay_hash_field, nullptr, &overlay_hash_rails, MetroZoomBand::Metropolitan);
+    bool coarse_core_matches = overlay_hash_before.core_vertex_count == overlay_hash_after.core_vertex_count;
+    for (std::size_t index = 0U; coarse_core_matches && index < overlay_hash_before.core_vertex_count; ++index) {
+        for (std::size_t component = 0U; component < 3U; ++component) {
+            coarse_core_matches = coarse_core_matches &&
+                overlay_hash_before.terrain.vertices[index].position[component] ==
+                    overlay_hash_after.terrain.vertices[index].position[component] &&
+                overlay_hash_before.terrain.vertices[index].normal[component] ==
+                    overlay_hash_after.terrain.vertices[index].normal[component];
+        }
+        coarse_core_matches = coarse_core_matches &&
+            overlay_hash_before.terrain_visual[index] == overlay_hash_after.terrain_visual[index];
+    }
+    CHECK(coarse_core_matches);
+    CHECK(overlay_hash_before.overlay.indices == overlay_hash_after.overlay.indices);
+    CHECK(overlay_hash_before.overlay.structural_values == overlay_hash_after.overlay.structural_values);
+    bool surface_rail_height_changed = false;
+    for (std::size_t index = 0U; index < overlay_hash_before.overlay.vertices.size() &&
+        index < overlay_hash_after.overlay.vertices.size(); ++index) {
+        if (overlay_hash_before.overlay.structural_values[index] != graphics::rail_track_visual_code) continue;
+        surface_rail_height_changed = surface_rail_height_changed ||
+            std::abs(overlay_hash_before.overlay.vertices[index].position[1] -
+                overlay_hash_after.overlay.vertices[index].position[1]) > 5.0F;
+    }
+    CHECK(surface_rail_height_changed);
+    CHECK(overlay_hash_before.content_hash != overlay_hash_after.content_hash);
     CHECK(metro_draw_buildings(metro_zoom_band(16.0, aspect)));
     CHECK(!metro_draw_buildings(metro_zoom_band(metro_maximum_world_height(aspect), aspect)));
 
@@ -4692,6 +5496,7 @@ int main() {
     job_tests();
     chunk_world_tests();
     chunk_index_tests();
+    camera_projection_tests();
     terrain_tests();
     terrain_material_tests();
     metro_view_tests();

@@ -1,4 +1,5 @@
 #include "engine/graphics/metro_view.h"
+#include "engine/graphics/rail_render.h"
 
 #include "engine/terrain/hydrology.h"
 #include "engine/terrain/terrain_material.h"
@@ -6,6 +7,7 @@
 #include "engine/transport/road_geometry.h"
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
 #include <cstdint>
 #include <limits>
@@ -24,8 +26,35 @@ bool major_road_profile(transport::RoadProfile profile) noexcept {
         profile == transport::RoadProfile::Collector;
 }
 
+bool point_in_bounds(double x, double z, const RoadRenderBounds& bounds) noexcept {
+    return std::isfinite(x) && std::isfinite(z) && metro_bounds_valid(bounds) &&
+        x >= bounds.minimum_x && x <= bounds.maximum_x &&
+        z >= bounds.minimum_y && z <= bounds.maximum_y;
+}
+
+bool clip_segment_to_bounds(double x0, double z0, double x1, double z1,
+    const RoadRenderBounds& bounds, double& first_t, double& last_t) noexcept {
+    first_t = 0.0;
+    last_t = 1.0;
+    if (!std::isfinite(x0) || !std::isfinite(z0) || !std::isfinite(x1) || !std::isfinite(z1) ||
+        !metro_bounds_valid(bounds)) return false;
+    const double dx = x1 - x0;
+    const double dz = z1 - z0;
+    const auto clip = [&first_t, &last_t](double p, double q) noexcept {
+        if (std::abs(p) <= 1.0e-12) return q >= 0.0;
+        const double ratio = q / p;
+        if (p < 0.0) first_t = std::max(first_t, ratio);
+        else last_t = std::min(last_t, ratio);
+        return first_t <= last_t;
+    };
+    return clip(-dx, x0 - bounds.minimum_x) &&
+        clip(dx, bounds.maximum_x - x0) &&
+        clip(-dz, z0 - bounds.minimum_y) &&
+        clip(dz, bounds.maximum_y - z0);
+}
+
 void append_ribbon(RoadRenderMesh& mesh, double x0, double z0, double y0, double x1, double z1, double y1,
-    double half_width, std::uint8_t traffic) {
+    double half_width, std::uint8_t traffic, double layer_offset) {
     const double dx = x1 - x0;
     const double dz = z1 - z0;
     const double length = std::hypot(dx, dz);
@@ -34,8 +63,8 @@ void append_ribbon(RoadRenderMesh& mesh, double x0, double z0, double y0, double
     const double nx = -dz / length * half_width;
     const double nz = dx / length * half_width;
     const auto base = static_cast<std::uint32_t>(mesh.vertices.size());
-    const float y0f = static_cast<float>(y0 + 8.0);
-    const float y1f = static_cast<float>(y1 + 8.0);
+    const float y0f = static_cast<float>(y0 + layer_offset);
+    const float y1f = static_cast<float>(y1 + layer_offset);
     mesh.vertices.push_back({{static_cast<float>(x0 - nx), y0f, static_cast<float>(z0 - nz)}, {}});
     mesh.vertices.push_back({{static_cast<float>(x0 + nx), y0f, static_cast<float>(z0 + nz)}, {}});
     mesh.vertices.push_back({{static_cast<float>(x1 + nx), y1f, static_cast<float>(z1 + nz)}, {}});
@@ -44,20 +73,71 @@ void append_ribbon(RoadRenderMesh& mesh, double x0, double z0, double y0, double
     mesh.structural_values.insert(mesh.structural_values.end(), 4U, traffic);
 }
 
-void append_marker(RoadRenderMesh& mesh, double x, double z, double y, double half_size, std::uint8_t traffic) {
+void append_marker(RoadRenderMesh& mesh, double x, double z, double y, double half_size,
+    std::uint8_t traffic, double layer_offset) {
     if (!std::isfinite(x) || !std::isfinite(z) || !(half_size > 0.0)) return;
     const auto base = static_cast<std::uint32_t>(mesh.vertices.size());
     const float left = static_cast<float>(x - half_size);
     const float right = static_cast<float>(x + half_size);
     const float top = static_cast<float>(z - half_size);
     const float bottom = static_cast<float>(z + half_size);
-    const float yf = static_cast<float>(y + 12.0);
+    const float yf = static_cast<float>(y + layer_offset);
     mesh.vertices.push_back({{left, yf, top}, {}});
     mesh.vertices.push_back({{right, yf, top}, {}});
     mesh.vertices.push_back({{right, yf, bottom}, {}});
     mesh.vertices.push_back({{left, yf, bottom}, {}});
     mesh.indices.insert(mesh.indices.end(), {base, base + 1U, base + 2U, base, base + 2U, base + 3U});
     mesh.structural_values.insert(mesh.structural_values.end(), 4U, traffic);
+}
+
+void append_horizon_curtain_segment(TerrainRenderMesh& mesh, std::vector<std::uint8_t>& visual,
+    std::uint32_t first, std::uint32_t second, float normal_x, float normal_z, float depth) {
+    const auto first_top = mesh.vertices[first];
+    const auto second_top = mesh.vertices[second];
+    const auto base = static_cast<std::uint32_t>(mesh.vertices.size());
+    mesh.vertices.push_back({{first_top.position[0], first_top.position[1], first_top.position[2]},
+        {normal_x, 0.0F, normal_z}});
+    mesh.vertices.push_back({{second_top.position[0], second_top.position[1], second_top.position[2]},
+        {normal_x, 0.0F, normal_z}});
+    mesh.vertices.push_back({{first_top.position[0], first_top.position[1] - depth, first_top.position[2]},
+        {normal_x, 0.0F, normal_z}});
+    mesh.vertices.push_back({{second_top.position[0], second_top.position[1] - depth, second_top.position[2]},
+        {normal_x, 0.0F, normal_z}});
+    visual.insert(visual.end(), {visual[first], visual[second], visual[first], visual[second]});
+
+    // Emit both windings. The camera is inside the overview rectangle, while
+    // debug/map cameras may inspect it from outside; neither view may expose
+    // the finite edge when back-face culling is enabled.
+    mesh.indices.insert(mesh.indices.end(), {
+        base, base + 2U, base + 1U, base + 1U, base + 2U, base + 3U,
+        base + 1U, base + 2U, base, base + 3U, base + 2U, base + 1U});
+}
+
+double maximum_ground_footprint_span_per_world_height(double aspect) noexcept {
+    const double safe_aspect = std::isfinite(aspect) && aspect > 0.0 ? aspect : 1.0;
+    const double tan_half_fov = std::tan(road_camera_default_vertical_fov * 0.5);
+    const double distance = 1.0 / (2.0 * tan_half_fov);
+    const double sin_pitch = std::sin(road_camera_maximum_pitch);
+    const double cos_pitch = std::cos(road_camera_maximum_pitch);
+    std::array<transport::RoadWorldPosition, 4> corners{};
+    std::size_t index = 0U;
+    for (const double ny : {-1.0, 1.0}) {
+        for (const double nx : {-1.0, 1.0}) {
+            const double denominator = cos_pitch - sin_pitch * ny * tan_half_fov;
+            if (!(denominator > 1.0e-9)) return std::numeric_limits<double>::infinity();
+            const double ray_distance = cos_pitch * distance / denominator;
+            corners[index++] = {
+                ray_distance * nx * tan_half_fov * safe_aspect,
+                -sin_pitch * distance + ray_distance * (sin_pitch + cos_pitch * ny * tan_half_fov)};
+        }
+    }
+    double maximum_span = 0.0;
+    for (const auto& first : corners) {
+        for (const auto& second : corners) {
+            maximum_span = std::max(maximum_span, std::hypot(first.x - second.x, first.y - second.y));
+        }
+    }
+    return maximum_span;
 }
 
 } // namespace
@@ -75,7 +155,18 @@ double world_height_for_visible_width(double visible_width, double aspect) noexc
 }
 
 double metro_maximum_world_height(double aspect) noexcept {
-    return world_height_for_visible_width(metro_minimum_visible_width_m, aspect);
+    const double requested_height = world_height_for_visible_width(metro_minimum_visible_width_m, aspect);
+    const double footprint_span = maximum_ground_footprint_span_per_world_height(aspect);
+    const double extent_margin = metro_overview_extent_m * metro_overview_extent_margin_ratio;
+    const double center_snap = metro_overview_extent_m * metro_overview_center_snap_ratio;
+    const double fixed_margin_limit = footprint_span > 0.0 && std::isfinite(footprint_span) ?
+        (metro_overview_extent_m - extent_margin * 2.0 - center_snap) / footprint_span : 2.0;
+    const double camera_margin_limit = footprint_span > 0.0 && std::isfinite(footprint_span) ?
+        (metro_overview_extent_m - center_snap) /
+            (footprint_span + metro_overview_camera_margin_ratio * 2.0) : 2.0;
+    const double coverage_height = std::max(2.0,
+        std::min(fixed_margin_limit, camera_margin_limit) * (1.0 - 1.0e-9));
+    return std::max(2.0, std::min(requested_height, coverage_height));
 }
 
 MetroZoomBand metro_zoom_band(double world_height, double aspect) noexcept {
@@ -100,6 +191,16 @@ const char* metro_zoom_band_name(MetroZoomBand band) noexcept {
 
 bool metro_draw_detailed_terrain(MetroZoomBand band) noexcept {
     return band <= MetroZoomBand::District;
+}
+
+bool metro_draw_detailed_water(MetroZoomBand band) noexcept {
+    // Water pages are generated at the resident heightfield resolution. Once
+    // the camera footprint grows past Close, those pages cover only the local
+    // detail island while the overview supplies the rest of the river/coast.
+    // Drawing both exposes the resident-page outline because their shoreline
+    // tessellation densities differ. Detailed terrain still carries the same
+    // water classification/material in the overlap bands.
+    return band == MetroZoomBand::Close;
 }
 
 bool metro_draw_buildings(MetroZoomBand band) noexcept {
@@ -131,6 +232,74 @@ transport::RoadWorldPosition metro_overview_center(double camera_x, double camer
     if (!std::isfinite(camera_z)) camera_z = 0.0;
     const double snap = metro_overview_extent(band) * 0.25;
     return {std::round(camera_x / snap) * snap, std::round(camera_z / snap) * snap};
+}
+
+MetroGroundFootprint metro_camera_ground_footprint(const RoadCamera& camera, std::uint32_t viewport_width,
+    std::uint32_t viewport_height, double target_plane_y) noexcept {
+    MetroGroundFootprint result;
+    if (viewport_width == 0U || viewport_height == 0U || !std::isfinite(target_plane_y)) return result;
+    const std::array<std::array<double, 2>, 4> viewport_corners{{
+        {0.0, 0.0}, {static_cast<double>(viewport_width), 0.0},
+        {static_cast<double>(viewport_width), static_cast<double>(viewport_height)},
+        {0.0, static_cast<double>(viewport_height)}}};
+    RoadRenderBounds bounds{std::numeric_limits<double>::max(), std::numeric_limits<double>::max(),
+        std::numeric_limits<double>::lowest(), std::numeric_limits<double>::lowest()};
+    for (std::size_t index = 0; index < viewport_corners.size(); ++index) {
+        double origin[3]{};
+        double direction[3]{};
+        camera.screen_ray(viewport_corners[index][0], viewport_corners[index][1], viewport_width, viewport_height,
+            origin, direction);
+        if (!std::isfinite(origin[0]) || !std::isfinite(origin[1]) || !std::isfinite(origin[2]) ||
+            !std::isfinite(direction[0]) || !std::isfinite(direction[1]) || !std::isfinite(direction[2]) ||
+            std::abs(direction[1]) <= 1.0e-9) return result;
+        const double distance = (target_plane_y - origin[1]) / direction[1];
+        if (!std::isfinite(distance) || distance < 0.0) return result;
+        const double world_x = origin[0] + direction[0] * distance;
+        const double world_z = origin[2] + direction[2] * distance;
+        if (!std::isfinite(world_x) || !std::isfinite(world_z)) return result;
+        result.corners[index] = {world_x, world_z};
+        bounds.minimum_x = std::min(bounds.minimum_x, world_x);
+        bounds.minimum_y = std::min(bounds.minimum_y, world_z);
+        bounds.maximum_x = std::max(bounds.maximum_x, world_x);
+        bounds.maximum_y = std::max(bounds.maximum_y, world_z);
+    }
+    result.bounds = bounds;
+    result.valid = metro_bounds_valid(bounds);
+    return result;
+}
+
+transport::RoadWorldPosition metro_overview_center_for_footprint(const MetroGroundFootprint& footprint,
+    MetroZoomBand band, double margin_m) noexcept {
+    if (!footprint.valid || !metro_bounds_valid(footprint.bounds)) return metro_overview_center(0.0, 0.0, band);
+    const auto required = metro_expand_bounds(footprint.bounds, margin_m);
+    const double extent = metro_overview_extent(band);
+    const double half_extent = extent * 0.5;
+    // Perspective footprints are asymmetric and rotate in world XZ. A coarse
+    // grid can have no legal snapped center near maximum zoom even when the
+    // footprint itself fits. Thirty-second-extent cells preserve a stable
+    // rebuild interval while guaranteeing a center inside the safety slack.
+    const double snap = extent * metro_overview_center_snap_ratio;
+    const auto snapped_axis = [half_extent, snap](double minimum, double maximum) noexcept {
+        const double desired = (minimum + maximum) * 0.5;
+        const double lowest_center = maximum - half_extent;
+        const double highest_center = minimum + half_extent;
+        if (lowest_center > highest_center) return std::round(desired / snap) * snap;
+        const double first = std::ceil(lowest_center / snap) * snap;
+        const double last = std::floor(highest_center / snap) * snap;
+        // The footprint can fit even when the legal center interval contains no
+        // snapped grid point near maximum zoom. Use the closest legal center
+        // instead of returning a snapped point outside the coverage interval.
+        if (first > last) return std::clamp(desired, lowest_center, highest_center);
+        return std::clamp(std::round(desired / snap) * snap, first, last);
+    };
+    return {snapped_axis(required.minimum_x, required.maximum_x),
+        snapped_axis(required.minimum_y, required.maximum_y)};
+}
+
+RoadRenderBounds metro_overview_bounds(transport::RoadWorldPosition center, MetroZoomBand band) noexcept {
+    const double extent = metro_overview_extent(band);
+    const double half_extent = extent * 0.5;
+    return {center.x - half_extent, center.y - half_extent, center.x + half_extent, center.y + half_extent};
 }
 
 bool metro_bounds_valid(const RoadRenderBounds& bounds) noexcept {
@@ -168,6 +337,32 @@ RoadRenderBounds metro_union_bounds(std::span<const RoadRenderBounds> bounds) no
     return result;
 }
 
+bool metro_overview_covers_footprint(const RoadRenderBounds& overview_bounds,
+    const MetroGroundFootprint& footprint, double margin_m) noexcept {
+    if (!metro_bounds_valid(overview_bounds) || !footprint.valid || !metro_bounds_valid(footprint.bounds)) return false;
+    const auto required = metro_expand_bounds(footprint.bounds, margin_m);
+    if (!metro_bounds_valid(required)) return false;
+    return required.minimum_x >= overview_bounds.minimum_x && required.minimum_y >= overview_bounds.minimum_y &&
+        required.maximum_x <= overview_bounds.maximum_x && required.maximum_y <= overview_bounds.maximum_y;
+}
+
+bool metro_surface_coverage_valid(const MetroSurfaceCoverageState& coverage) noexcept {
+    return coverage.detailed_valid || coverage.overview_valid || coverage.fallback_valid;
+}
+
+MetroGroundRepresentation metro_active_ground_representation(const MetroSurfaceCoverageState& coverage) noexcept {
+    if (coverage.detailed_valid) return MetroGroundRepresentation::Detailed;
+    if (coverage.overview_valid) return MetroGroundRepresentation::Overview;
+    if (coverage.fallback_valid) return MetroGroundRepresentation::Fallback;
+    return MetroGroundRepresentation::None;
+}
+
+double metro_horizon_skirt_depth(double overview_extent) noexcept {
+    if (!std::isfinite(overview_extent) || overview_extent <= 0.0) return metro_horizon_skirt_minimum_depth_m;
+    return std::clamp(overview_extent * metro_horizon_skirt_depth_ratio,
+        metro_horizon_skirt_minimum_depth_m, metro_horizon_skirt_maximum_depth_m);
+}
+
 std::uint8_t metro_overview_width_class(MetroZoomBand band) noexcept {
     if (band >= MetroZoomBand::Metropolitan) return 2U;
     if (band >= MetroZoomBand::City) return 1U;
@@ -201,10 +396,14 @@ MetroOverviewMesh build_metro_overview(
     const double spacing = result.extent / static_cast<double>(cells);
     const double origin_x = center.x - result.extent * 0.5;
     const double origin_z = center.y - result.extent * 0.5;
-    result.bounds = {origin_x, origin_z, origin_x + result.extent, origin_z + result.extent};
-    result.terrain.vertices.reserve(static_cast<std::size_t>(result.resolution) * result.resolution);
-    result.terrain_visual.reserve(static_cast<std::size_t>(result.resolution) * result.resolution);
-    result.terrain.indices.reserve(static_cast<std::size_t>(cells) * cells * 6U);
+    result.bounds = metro_overview_bounds(center, band);
+    result.horizon_skirt_depth = metro_horizon_skirt_depth(result.extent);
+    const auto core_vertices = static_cast<std::size_t>(result.resolution) * result.resolution;
+    const auto core_indices = static_cast<std::size_t>(cells) * cells * 6U;
+    const auto skirt_segments = static_cast<std::size_t>(cells) * 4U;
+    result.terrain.vertices.reserve(core_vertices + skirt_segments * 4U);
+    result.terrain_visual.reserve(core_vertices + skirt_segments * 4U);
+    result.terrain.indices.reserve(core_indices + skirt_segments * 12U);
 
     std::vector<float> heights(static_cast<std::size_t>(result.resolution) * result.resolution);
     const auto& config = heightfield.config();
@@ -213,12 +412,8 @@ MetroOverviewMesh build_metro_overview(
         for (std::uint32_t x = 0; x < result.resolution; ++x) {
             const double world_x = origin_x + static_cast<double>(x) * spacing;
             const double world_z = origin_z + static_cast<double>(z) * spacing;
-            auto height = terrain::overview_height(config, world_x, world_z);
-            if (const auto resident = heightfield.sample_height(world_x, world_z);
-                resident.status == terrain::TerrainSampleStatus::Resident) {
-                height = static_cast<float>(resident.height);
-            }
-            heights[static_cast<std::size_t>(z) * result.resolution + x] = height;
+            heights[static_cast<std::size_t>(z) * result.resolution + x] =
+                heightfield.sample_render_height(world_x, world_z);
         }
     }
 
@@ -262,8 +457,14 @@ MetroOverviewMesh build_metro_overview(
     }
 
     const bool draw_aggregate_overlay = band >= MetroZoomBand::City;
-    const auto stream_threshold = draw_aggregate_overlay ? terrain::water_accumulation_threshold(
-        config.fixture, terrain::HydrologyConfig{}, true) : std::numeric_limits<std::uint32_t>::max();
+    // Water LOD must not change its predicate at the edge of the resident
+    // hydrology snapshot. The snapshot includes ordinary RiverValley channels;
+    // suppressing Overview accumulation in the near bands made the channel
+    // abruptly narrow outside that rectangle. Use the detailed threshold while
+    // detailed terrain overlaps and retain the major-channel threshold for the
+    // low-draw City/Metropolitan representation.
+    const auto stream_threshold = terrain::water_accumulation_threshold(
+        config.fixture, terrain::HydrologyConfig{}, draw_aggregate_overlay);
     const double sample_spacing = std::max(1.0e-9, config.sample_spacing);
     for (std::uint32_t z = 0; z < result.resolution; ++z) {
         for (std::uint32_t x = 0; x < result.resolution; ++x) {
@@ -274,19 +475,41 @@ MetroOverviewMesh build_metro_overview(
             const auto gx = static_cast<std::int64_t>(std::floor(world_x / sample_spacing));
             auto classified = terrain::classify_water_sample(config.fixture, water_level, height,
                 accumulation[index], stream_threshold, gx);
-            if (water != nullptr && draw_aggregate_overlay) {
+            if (water != nullptr) {
                 const auto sampled = water->sample(world_x, world_z, sample_spacing);
                 if (sampled.status == terrain::WaterSampleStatus::Water) {
                     classified.water = true;
                     classified.type = sampled.type;
                     classified.surface_level = static_cast<float>(sampled.surface_level);
+                } else if (sampled.status == terrain::WaterSampleStatus::Dry) {
+                    // Inside the authoritative snapshot extent, Dry is as
+                    // meaningful as Water. Honouring it in overlap bands keeps
+                    // the Overview material beneath a detailed page identical
+                    // at river/lake boundaries instead of exposing a dark page
+                    // rectangle during LOD replacement.
+                    classified = {};
                 }
             }
+            // The overview grid is much coarser than resident hydrology. A
+            // thresholded D8 channel can therefore collapse to one coarse
+            // vertex just outside the snapshot and expose its rectangular
+            // boundary. RiverValley owns an authored lowland corridor, so use
+            // that same continuous height gate for its map-scale water LOD,
+            // independent of render residency or accumulation resolution.
+            if (config.fixture == terrain::TerrainFixture::RiverValley) {
+                classified.water = static_cast<double>(height) <= water_level + 2.5;
+                classified.type = terrain::WaterBodyType::River;
+                classified.surface_level = classified.water ?
+                    std::max(static_cast<float>(water_level), height + 0.30F) : 0.0F;
+            }
+            if (classified.water && !water_body_renderable(config.fixture, classified.type)) classified = {};
             // The overview always remains under detailed terrain as a continuous
             // backdrop. A small vertical separation avoids depth fighting while
             // preserving the same large-scale shape at every zoom band.
-            const float draw_height = (classified.water ? classified.surface_level : height) -
-                metro_overview_depth_separation_m;
+            // Water is a material classification on this coarse mesh; retaining
+            // the underlying terrain height guarantees ground coverage beneath
+            // every wet sample even before a detailed water page is GPU-ready.
+            const float draw_height = height - metro_overview_depth_separation_m;
             float nx = 0.0F;
             float ny = 1.0F;
             float nz = 0.0F;
@@ -324,6 +547,26 @@ MetroOverviewMesh build_metro_overview(
             result.terrain.indices.insert(result.terrain.indices.end(), {a, c, b, b, c, d});
         }
     }
+    result.core_vertex_count = result.terrain.vertices.size();
+    result.core_index_count = result.terrain.indices.size();
+    const auto skirt_vertex_begin = result.terrain.vertices.size();
+    const auto skirt_index_begin = result.terrain.indices.size();
+    const auto curtain_depth = static_cast<float>(result.horizon_skirt_depth);
+    for (std::uint32_t offset = 0; offset < cells; ++offset) {
+        append_horizon_curtain_segment(result.terrain, result.terrain_visual,
+            offset, offset + 1U, 0.0F, -1.0F, curtain_depth);
+        append_horizon_curtain_segment(result.terrain, result.terrain_visual,
+            offset * result.resolution + cells, (offset + 1U) * result.resolution + cells,
+            1.0F, 0.0F, curtain_depth);
+        append_horizon_curtain_segment(result.terrain, result.terrain_visual,
+            cells * result.resolution + cells - offset, cells * result.resolution + cells - offset - 1U,
+            0.0F, 1.0F, curtain_depth);
+        append_horizon_curtain_segment(result.terrain, result.terrain_visual,
+            (cells - offset) * result.resolution, (cells - offset - 1U) * result.resolution,
+            -1.0F, 0.0F, curtain_depth);
+    }
+    result.horizon_skirt_vertex_count = result.terrain.vertices.size() - skirt_vertex_begin;
+    result.horizon_skirt_index_count = result.terrain.indices.size() - skirt_index_begin;
 
     const auto width_class = metro_overview_width_class(band);
     const double highway_width = width_class == 2U ? 1200.0 : width_class == 1U ? 400.0 : 80.0;
@@ -332,35 +575,73 @@ MetroOverviewMesh build_metro_overview(
     const double rail_width = width_class == 2U ? 800.0 : width_class == 1U ? 280.0 : 50.0;
     const double station_size = width_class == 2U ? 1600.0 : width_class == 1U ? 600.0 : 120.0;
     std::vector<float> urban(heights.size(), 0.0f);
+    const auto splat_urban = [&](double world_x, double world_z, float amount) noexcept {
+        if (!point_in_bounds(world_x, world_z, result.bounds)) return;
+        const auto ix = static_cast<std::int64_t>(std::llround((world_x - origin_x) / spacing));
+        const auto iz = static_cast<std::int64_t>(std::llround((world_z - origin_z) / spacing));
+        if (ix < 0 || iz < 0 || ix >= static_cast<std::int64_t>(result.resolution) ||
+            iz >= static_cast<std::int64_t>(result.resolution)) return;
+        urban[static_cast<std::size_t>(iz) * result.resolution + static_cast<std::size_t>(ix)] += amount;
+    };
     if (roads != nullptr && draw_aggregate_overlay) {
-        for (const auto& segment : roads->segments()) {
-            const bool keep_major = major_road_profile(segment.profile);
+        const auto segment_ids = roads->segments_in_bounds(
+            {result.bounds.minimum_x, result.bounds.minimum_y},
+            {result.bounds.maximum_x, result.bounds.maximum_y});
+        for (const auto segment_id : segment_ids) {
+            const auto* segment = roads->find_segment(segment_id);
+            if (segment == nullptr) continue;
+            const bool keep_major = major_road_profile(segment->profile);
             if (!keep_major && band >= MetroZoomBand::City) continue;
-            const auto* from = roads->find_node(segment.from_node);
-            const auto* to = roads->find_node(segment.to_node);
+            const auto* from = roads->find_node(segment->from_node);
+            const auto* to = roads->find_node(segment->to_node);
             if (from == nullptr || to == nullptr) continue;
-            const auto points = transport::segment_centerline(segment, from->position, to->position);
+            const auto points = transport::segment_centerline(*segment, from->position, to->position);
+            const float splat = segment->profile == transport::RoadProfile::HighCapacity ? 1.4f :
+                segment->profile == transport::RoadProfile::Arterial ? 0.9f : 0.35f;
+            bool intersects_bounds = false;
             if (keep_major || band <= MetroZoomBand::District) {
-                const double half = segment.profile == transport::RoadProfile::HighCapacity ? highway_width * 0.5 :
-                    segment.profile == transport::RoadProfile::Arterial ? arterial_width * 0.5 : collector_width * 0.5;
-                const std::uint8_t traffic = segment.profile == transport::RoadProfile::HighCapacity ? 3U :
-                    segment.profile == transport::RoadProfile::Arterial ? 2U : 0U;
+                const double half = segment->profile == transport::RoadProfile::HighCapacity ? highway_width * 0.5 :
+                    segment->profile == transport::RoadProfile::Arterial ? arterial_width * 0.5 : collector_width * 0.5;
+                const std::uint8_t traffic = segment->profile == transport::RoadProfile::HighCapacity ? 3U :
+                    segment->profile == transport::RoadProfile::Arterial ? 2U : 0U;
                 for (std::size_t i = 1; i < points.size(); ++i) {
-                    const auto h0 = terrain::overview_height(config, points[i - 1U].x, points[i - 1U].y);
-                    const auto h1 = terrain::overview_height(config, points[i].x, points[i].y);
-                    append_ribbon(result.overlay, points[i - 1U].x, points[i - 1U].y, h0, points[i].x, points[i].y, h1,
-                        half, traffic);
+                    const auto& first = points[i - 1U];
+                    const auto& second = points[i];
+                    double first_t = 0.0;
+                    double last_t = 1.0;
+                    if (!clip_segment_to_bounds(first.x, first.y, second.x, second.y,
+                        result.bounds, first_t, last_t)) continue;
+                    const double clipped_x0 = first.x + (second.x - first.x) * first_t;
+                    const double clipped_z0 = first.y + (second.y - first.y) * first_t;
+                    const double clipped_x1 = first.x + (second.x - first.x) * last_t;
+                    const double clipped_z1 = first.y + (second.y - first.y) * last_t;
+                    const double length = std::hypot(clipped_x1 - clipped_x0, clipped_z1 - clipped_z0);
+                    if (!(length > 1.0e-6) || !std::isfinite(length)) continue;
+                    intersects_bounds = true;
+                    const double requested_subdivisions = std::ceil(length /
+                        metro_overview_transport_sample_spacing_m);
+                    const auto subdivisions = requested_subdivisions >=
+                        static_cast<double>(metro_overview_transport_max_segments) ?
+                        metro_overview_transport_max_segments : std::max<std::size_t>(1U,
+                            static_cast<std::size_t>(requested_subdivisions));
+                    for (std::size_t part = 1U; part <= subdivisions; ++part) {
+                        const double t0 = static_cast<double>(part - 1U) / static_cast<double>(subdivisions);
+                        const double t1 = static_cast<double>(part) / static_cast<double>(subdivisions);
+                        const double x0 = clipped_x0 + (clipped_x1 - clipped_x0) * t0;
+                        const double z0 = clipped_z0 + (clipped_z1 - clipped_z0) * t0;
+                        const double x1 = clipped_x0 + (clipped_x1 - clipped_x0) * t1;
+                        const double z1 = clipped_z0 + (clipped_z1 - clipped_z0) * t1;
+                        append_ribbon(result.overlay, x0, z0, heightfield.sample_render_height(x0, z0),
+                            x1, z1, heightfield.sample_render_height(x1, z1), half, traffic,
+                            metro_overview_road_layer_m);
+                    }
+                    splat_urban(clipped_x0, clipped_z0, splat);
+                    splat_urban(clipped_x1, clipped_z1, splat);
                 }
-                if (keep_major) ++result.major_road_segments;
+                if (keep_major && intersects_bounds) ++result.major_road_segments;
             }
-            const float splat = segment.profile == transport::RoadProfile::HighCapacity ? 1.4f :
-                segment.profile == transport::RoadProfile::Arterial ? 0.9f : 0.35f;
             for (const auto& point : points) {
-                const auto ix = static_cast<std::int64_t>(std::llround((point.x - origin_x) / spacing));
-                const auto iz = static_cast<std::int64_t>(std::llround((point.y - origin_z) / spacing));
-                if (ix < 0 || iz < 0 || ix >= static_cast<std::int64_t>(result.resolution) ||
-                    iz >= static_cast<std::int64_t>(result.resolution)) continue;
-                urban[static_cast<std::size_t>(iz) * result.resolution + static_cast<std::size_t>(ix)] += splat;
+                splat_urban(point.x, point.y, splat);
             }
         }
     }
@@ -378,7 +659,8 @@ MetroOverviewMesh build_metro_overview(
                 if (urban[index] < 0.55f) continue;
                 const std::uint8_t traffic = urban[index] >= 1.6f ? 3U : urban[index] >= 0.95f ? 2U : 1U;
                 const double half = spacing * (traffic == 3U ? 0.46 : 0.38);
-                append_marker(result.overlay, world_x, world_z, heights[index], half, traffic);
+                append_marker(result.overlay, world_x, world_z, heights[index], half, traffic,
+                    metro_overview_urban_layer_m);
                 ++result.urban_cells;
             }
         }
@@ -392,12 +674,46 @@ MetroOverviewMesh build_metro_overview(
             const auto to = std::find_if(rails->nodes().begin(), rails->nodes().end(),
                 [&edge](const auto& node) { return node.id == edge.to; });
             if (from == rails->nodes().end() || to == rails->nodes().end()) continue;
-            append_ribbon(result.overlay, from->x, from->z, from->elevation, to->x, to->z, to->elevation,
-                rail_width * 0.5, 21U);
+            double first_t = 0.0;
+            double last_t = 1.0;
+            if (!clip_segment_to_bounds(from->x, from->z, to->x, to->z,
+                result.bounds, first_t, last_t)) continue;
+            const double length = std::hypot(to->x - from->x, to->z - from->z) * (last_t - first_t);
+            if (!(length > 1.0e-6) || !std::isfinite(length)) continue;
+            const double requested_segments = std::ceil(length /
+                metro_overview_transport_sample_spacing_m);
+            const auto segment_count = requested_segments >=
+                static_cast<double>(metro_overview_transport_max_segments) ?
+                metro_overview_transport_max_segments : std::max<std::size_t>(1U,
+                    static_cast<std::size_t>(requested_segments));
+            for (std::size_t index = 1U; index <= segment_count; ++index) {
+                const double local_t0 = static_cast<double>(index - 1U) / static_cast<double>(segment_count);
+                const double local_t1 = static_cast<double>(index) / static_cast<double>(segment_count);
+                const double t0 = first_t + (last_t - first_t) * local_t0;
+                const double t1 = first_t + (last_t - first_t) * local_t1;
+                const double x0 = from->x + (to->x - from->x) * t0;
+                const double z0 = from->z + (to->z - from->z) * t0;
+                const double x1 = from->x + (to->x - from->x) * t1;
+                const double z1 = from->z + (to->z - from->z) * t1;
+                // Surface edges follow the edited render surface. Bridges and
+                // elevated edges remain the authoritative endpoint line.
+                const double y0 = edge.elevation_mode == rail::RailElevationMode::Surface ?
+                    heightfield.sample_render_height(x0, z0) :
+                    from->elevation + (to->elevation - from->elevation) * t0;
+                const double y1 = edge.elevation_mode == rail::RailElevationMode::Surface ?
+                    heightfield.sample_render_height(x1, z1) :
+                    from->elevation + (to->elevation - from->elevation) * t1;
+                append_ribbon(result.overlay, x0, z0, y0, x1, z1, y1, rail_width * 0.5,
+                    rail_track_visual_code, metro_overview_rail_layer_m);
+            }
             ++result.rail_edges;
         }
         for (const auto& station : rails->stations()) {
-            append_marker(result.overlay, station.x, station.z, station.elevation, station_size * 0.5, 255U);
+            if (!point_in_bounds(station.x, station.z, result.bounds)) continue;
+            const double elevation = station.elevation_mode == rail::RailElevationMode::Surface ?
+                heightfield.sample_render_height(station.x, station.z) : station.elevation;
+            append_marker(result.overlay, station.x, station.z, elevation, station_size * 0.5,
+                rail_station_visual_code, metro_overview_station_layer_m);
         }
     }
 
@@ -408,12 +724,62 @@ MetroOverviewMesh build_metro_overview(
     result.content_hash = mix_u64(result.content_hash, static_cast<std::uint64_t>(width_class));
     result.content_hash = mix_u64(result.content_hash, static_cast<std::uint64_t>(std::llround(center.x)));
     result.content_hash = mix_u64(result.content_hash, static_cast<std::uint64_t>(std::llround(center.y)));
+    result.content_hash = mix_u64(result.content_hash, static_cast<std::uint64_t>(result.core_vertex_count));
+    result.content_hash = mix_u64(result.content_hash, static_cast<std::uint64_t>(result.core_index_count));
+    result.content_hash = mix_u64(result.content_hash, static_cast<std::uint64_t>(result.horizon_skirt_vertex_count));
+    result.content_hash = mix_u64(result.content_hash, static_cast<std::uint64_t>(result.horizon_skirt_index_count));
+    result.content_hash = mix_u64(result.content_hash,
+        static_cast<std::uint64_t>(std::llround(result.horizon_skirt_depth * 1000.0)));
     result.content_hash = mix_u64(result.content_hash, static_cast<std::uint64_t>(result.water_cells));
     result.content_hash = mix_u64(result.content_hash, static_cast<std::uint64_t>(result.urban_cells));
     result.content_hash = mix_u64(result.content_hash, static_cast<std::uint64_t>(result.major_road_segments));
     result.content_hash = mix_u64(result.content_hash, static_cast<std::uint64_t>(result.rail_edges));
-    if (roads != nullptr) result.content_hash = mix_u64(result.content_hash, roads->state_hash());
-    if (rails != nullptr) result.content_hash = mix_u64(result.content_hash, rails->state_hash());
+    // The renderer uses this hash as its upload revision. Include the actual
+    // terrain payload, not just configuration and aggregate counts, so a dry
+    // resident height edit with unchanged topology cannot leave City/Metro
+    // showing stale GPU vertices or material bytes.
+    for (std::size_t index = 0; index < result.terrain.vertices.size(); ++index) {
+        const auto& vertex = result.terrain.vertices[index];
+        for (const float component : vertex.position) {
+            result.content_hash = mix_u64(result.content_hash, std::bit_cast<std::uint32_t>(component));
+        }
+        for (const float component : vertex.normal) {
+            result.content_hash = mix_u64(result.content_hash, std::bit_cast<std::uint32_t>(component));
+        }
+        if (index < result.terrain_visual.size()) {
+            result.content_hash = mix_u64(result.content_hash, result.terrain_visual[index]);
+        }
+    }
+    // The transport source can be much larger than the current Overview. Hash
+    // only the clipped GPU payload so out-of-bounds topology neither triggers
+    // an upload nor hides an in-bounds render-height edit behind unchanged
+    // road/rail state hashes.
+    result.content_hash = mix_u64(result.content_hash,
+        static_cast<std::uint64_t>(result.overlay.vertices.size()));
+    result.content_hash = mix_u64(result.content_hash,
+        static_cast<std::uint64_t>(result.overlay.indices.size()));
+    result.content_hash = mix_u64(result.content_hash,
+        static_cast<std::uint64_t>(result.overlay.structural_values.size()));
+    result.content_hash = mix_u64(result.content_hash,
+        static_cast<std::uint64_t>(result.overlay.bridge_deck_vertices));
+    result.content_hash = mix_u64(result.content_hash,
+        static_cast<std::uint64_t>(result.overlay.pier_count));
+    result.content_hash = mix_u64(result.content_hash,
+        static_cast<std::uint64_t>(result.overlay.tunnel_portal_count));
+    for (const auto& vertex : result.overlay.vertices) {
+        for (const float component : vertex.position) {
+            result.content_hash = mix_u64(result.content_hash, std::bit_cast<std::uint32_t>(component));
+        }
+        for (const float component : vertex.color) {
+            result.content_hash = mix_u64(result.content_hash, std::bit_cast<std::uint32_t>(component));
+        }
+    }
+    for (const auto index : result.overlay.indices) {
+        result.content_hash = mix_u64(result.content_hash, index);
+    }
+    for (const auto structural : result.overlay.structural_values) {
+        result.content_hash = mix_u64(result.content_hash, structural);
+    }
     if (water != nullptr) result.content_hash = mix_u64(result.content_hash, water->state_hash());
     return result;
 }

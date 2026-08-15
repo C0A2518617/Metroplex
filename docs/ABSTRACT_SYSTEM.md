@@ -46,7 +46,7 @@ Metroplex は **広域都市シミュレーション**。個人エージェン�
 | `TerrainPageCoord` | 高さ場のページ。チャンク座標とは別空間 |
 | 道路ページ / 建物ページ | 描画用。シミュレーション ID を参照するだけ |
 | 道路プロファイル | Local Street / Collector / Arterial / HighCapacity(Highway)。車線幅 3 m、床高 3.2 m |
-| カメラ | 連続直交。Close / Block / District / City / Metropolitan。頂点は camera-relative XZ |
+| カメラ | 通常画面は連続Perspective orbit、Map/debug用にOrthographicを分離。Close / Block / District / City / Metropolitan。頂点は camera-relative XZ |
 
 Terrain preset: `Flat`, `Rolling`, `Ridge` (mountainous), `Coastal`, `RiverValley`。
 

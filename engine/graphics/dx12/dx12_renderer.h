@@ -15,8 +15,12 @@
 #include <wrl/client.h>
 
 #include <cstdint>
+#include <filesystem>
 #include <memory>
+#include <optional>
 #include <span>
+#include <string>
+#include <string_view>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
@@ -55,6 +59,24 @@ public:
     void initialize(HWND window, std::uint32_t width, std::uint32_t height);
     void shutdown() noexcept;
     void render_frame();
+
+    struct FrameCaptureResult {
+        bool success = false;
+        std::uint32_t width = 0;
+        std::uint32_t height = 0;
+        std::uint64_t frame_serial = 0;
+        std::uint64_t pixel_hash = 0;
+        std::uint64_t non_ui_pixel_hash = 0;
+        std::string error;
+    };
+
+    // Captures the next rendered swapchain backbuffer. The renderer copies one
+    // image immediately before UI submission for the non-UI hash and the final
+    // image after UI submission for the BMP. Capture is synchronous by design;
+    // the fixed benchmark excludes these five diagnostic frames from timing.
+    [[nodiscard]] bool request_frame_capture(const std::filesystem::path& path);
+    [[nodiscard]] std::optional<FrameCaptureResult> take_frame_capture_result();
+    [[nodiscard]] std::uint64_t frame_serial() const noexcept { return frame_serial_; }
     void set_road_mesh(const RoadRenderMesh& mesh);
     void update_road_pages(std::span<const RoadRenderPage* const> pages);
     void update_terrain_pages(std::span<const TerrainRenderPage* const> pages);
@@ -106,10 +128,16 @@ public:
         double gpu_frame_ms = 0.0;
         std::size_t draw_calls = 0;
         std::size_t triangles = 0;
+        // Stable pre-UI workload used by the HUD and capture metadata. UI text
+        // geometry must not recursively change the number it is displaying.
+        std::size_t scene_draw_calls = 0;
+        std::size_t scene_triangles = 0;
         std::size_t instances = 0;
         std::size_t rebuild_count = 0;
         std::size_t visible_pages = 0;
         std::size_t visible_terrain_pages = 0;
+        std::size_t overview_terrain_draws = 0;
+        std::size_t detailed_terrain_draws = 0;
         std::size_t visible_water_pages = 0;
         std::size_t visible_building_pages = 0;
         std::size_t visible_buildings = 0;
@@ -137,12 +165,29 @@ public:
         std::size_t resource_creations_ui = 0;
         std::size_t resource_creations_screenshot = 0;
         std::size_t resource_creations_other = 0;
+        std::size_t live_default_resources = 0;
+        std::size_t retired_default_resources = 0;
+        std::size_t pooled_default_resources = 0;
+        std::size_t pooled_upload_resources = 0;
+        std::size_t pending_upload_resources = 0;
+        std::size_t in_flight_upload_resources = 0;
+        std::size_t live_default_bytes = 0;
+        std::size_t retired_default_bytes = 0;
+        std::size_t pooled_default_bytes = 0;
+        std::size_t pooled_upload_bytes = 0;
+        std::size_t pending_upload_bytes = 0;
+        std::size_t in_flight_upload_bytes = 0;
         double wait_for_frame_ms = 0.0;
         double terrain_install_ms = 0.0;
         double water_install_ms = 0.0;
         double resource_creation_ms = 0.0;
     };
     [[nodiscard]] const FrameMetrics& frame_metrics() const noexcept { return frame_metrics_; }
+    [[nodiscard]] std::string_view adapter_name() const noexcept { return adapter_name_; }
+    [[nodiscard]] std::string_view adapter_driver_version() const noexcept { return adapter_driver_version_; }
+    [[nodiscard]] std::uint32_t adapter_vendor_id() const noexcept { return adapter_vendor_id_; }
+    [[nodiscard]] std::uint32_t adapter_device_id() const noexcept { return adapter_device_id_; }
+    [[nodiscard]] std::uint64_t adapter_dedicated_video_memory() const noexcept { return adapter_dedicated_video_memory_; }
 
 private:
     enum class ResourceCategory : std::uint8_t { Terrain, Water, Staging, Ui, Screenshot, Other };
@@ -163,14 +208,25 @@ private:
     void retire_default_buffer(std::unique_ptr<Dx12Buffer>& buffer);
     void collect_retired_default_buffers();
     void replace_default_buffer(std::unique_ptr<Dx12Buffer>& slot, std::size_t capacity);
+    void cancel_pending_default_uploads(ID3D12Resource* destination);
     void queue_default_upload(Dx12Buffer& dest, std::span<const std::byte> data);
     void flush_default_uploads();
+    void update_resource_pool_metrics() noexcept;
+    [[nodiscard]] FrameCaptureResult finish_frame_capture(
+        const std::filesystem::path& path,
+        ID3D12Resource* final_readback,
+        ID3D12Resource* non_ui_readback,
+        const D3D12_PLACED_SUBRESOURCE_FOOTPRINT& footprint,
+        std::uint32_t width,
+        std::uint32_t height,
+        std::uint64_t frame_serial);
     static void throw_if_failed(HRESULT result, const char* operation);
 
     struct PendingDefaultCopy {
         ID3D12Resource* destination = nullptr;
         ID3D12Resource* source = nullptr;
         UINT64 bytes = 0;
+        UINT64 destination_capacity = 0;
     };
 
     Microsoft::WRL::ComPtr<IDXGIFactory7> factory_;
@@ -182,7 +238,9 @@ private:
     Microsoft::WRL::ComPtr<ID3D12Fence> fence_;
     Microsoft::WRL::ComPtr<ID3D12RootSignature> root_signature_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> pipeline_state_;
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> overview_overlay_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> terrain_pipeline_state_;
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> terrain_overview_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> building_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> ui_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> dsv_heap_;
@@ -299,6 +357,14 @@ private:
     float terrain_water_level_ = 0.0F;
     terrain::TerrainMaterialDebugMode terrain_debug_mode_ = terrain::TerrainMaterialDebugMode::None;
     FrameMetrics frame_metrics_{};
+    std::optional<std::filesystem::path> pending_frame_capture_;
+    std::optional<FrameCaptureResult> completed_frame_capture_;
+    std::uint64_t frame_serial_ = 0;
+    std::string adapter_name_;
+    std::string adapter_driver_version_;
+    std::uint32_t adapter_vendor_id_ = 0;
+    std::uint32_t adapter_device_id_ = 0;
+    std::uint64_t adapter_dedicated_video_memory_ = 0;
     ResourceCategory resource_category_ = ResourceCategory::Other;
     std::vector<PendingDefaultCopy> pending_default_copies_;
     std::vector<std::unique_ptr<Dx12Buffer>> pending_default_staging_;
@@ -308,7 +374,9 @@ private:
         std::unique_ptr<Dx12Buffer> buffer;
     };
     std::vector<RetiredDefaultBuffer> retired_default_buffers_;
-    std::unordered_set<ID3D12Resource*> default_resident_;
+    std::vector<std::unique_ptr<Dx12Buffer>> reusable_default_buffers_;
+    std::vector<std::unique_ptr<Dx12Buffer>> reusable_upload_buffers_;
+    std::unordered_map<ID3D12Resource*, UINT64> default_resident_;
 };
 
 } // namespace metroplex::graphics::dx12

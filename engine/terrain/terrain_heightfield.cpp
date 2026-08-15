@@ -73,6 +73,32 @@ double smoothstep(double edge0, double edge1, double value) noexcept {
     const double t = std::clamp((value - edge0) / (edge1 - edge0), 0.0, 1.0);
     return t * t * (3.0 - 2.0 * t);
 }
+
+bool page_is_sampleable(const TerrainPage& page) noexcept {
+    return page.resolution >= 2U && std::isfinite(page.sample_spacing) && page.sample_spacing > 0.0 &&
+        page.heights.size() == static_cast<std::size_t>(page.resolution) * page.resolution;
+}
+
+double sample_page_height(const TerrainPage& page, double page_extent, double world_x, double world_z) noexcept {
+    const double origin_x = static_cast<double>(page.coord.x) * page_extent;
+    const double origin_z = static_cast<double>(page.coord.z) * page_extent;
+    const double gx = std::clamp((world_x - origin_x) / page.sample_spacing, 0.0,
+        static_cast<double>(page.resolution - 1U));
+    const double gz = std::clamp((world_z - origin_z) / page.sample_spacing, 0.0,
+        static_cast<double>(page.resolution - 1U));
+    const auto x0 = static_cast<std::uint32_t>(std::floor(gx));
+    const auto z0 = static_cast<std::uint32_t>(std::floor(gz));
+    const auto x1 = std::min(x0 + 1U, page.resolution - 1U);
+    const auto z1 = std::min(z0 + 1U, page.resolution - 1U);
+    const double tx = gx - x0;
+    const double tz = gz - z0;
+    const auto at = [&](std::uint32_t x, std::uint32_t z) {
+        return static_cast<double>(page.heights[static_cast<std::size_t>(z) * page.resolution + x]);
+    };
+    const double a = at(x0, z0) + (at(x1, z0) - at(x0, z0)) * tx;
+    const double b = at(x0, z1) + (at(x1, z1) - at(x0, z1)) * tx;
+    return a + (b - a) * tz;
+}
 }
 
 std::size_t TerrainPageCoordHash::operator()(TerrainPageCoord coord) const noexcept {
@@ -397,20 +423,40 @@ TerrainHeightSample TerrainHeightfield::sample_height(double world_x, double wor
     const auto coord = page_coord(world_x, world_z);
     const auto* page = find_page(coord);
     if (page == nullptr) return {TerrainSampleStatus::NotResident, 0.0};
-    const double origin_x = static_cast<double>(coord.x) * page_extent_;
-    const double origin_z = static_cast<double>(coord.z) * page_extent_;
-    const double gx = std::clamp((world_x - origin_x) / config_.sample_spacing, 0.0, static_cast<double>(config_.resolution - 1U));
-    const double gz = std::clamp((world_z - origin_z) / config_.sample_spacing, 0.0, static_cast<double>(config_.resolution - 1U));
-    const auto x0 = static_cast<std::uint32_t>(std::floor(gx));
-    const auto z0 = static_cast<std::uint32_t>(std::floor(gz));
-    const auto x1 = std::min(x0 + 1U, config_.resolution - 1U);
-    const auto z1 = std::min(z0 + 1U, config_.resolution - 1U);
-    const double tx = gx - x0;
-    const double tz = gz - z0;
-    const auto at = [&](std::uint32_t x, std::uint32_t z) { return static_cast<double>(page->heights[static_cast<std::size_t>(z) * config_.resolution + x]); };
-    const double a = at(x0, z0) + (at(x1, z0) - at(x0, z0)) * tx;
-    const double b = at(x0, z1) + (at(x1, z1) - at(x0, z1)) * tx;
-    return {TerrainSampleStatus::Resident, a + (b - a) * tz};
+    return {TerrainSampleStatus::Resident, sample_page_height(*page, page_extent_, world_x, world_z)};
+}
+
+float TerrainHeightfield::sample_render_height(double world_x, double world_z) const noexcept {
+    const auto resident = sample_height(world_x, world_z);
+    if (resident.status == TerrainSampleStatus::InvalidCoordinate) return 0.0F;
+    if (resident.status == TerrainSampleStatus::Resident && std::isfinite(resident.height)) {
+        return static_cast<float>(resident.height);
+    }
+
+    const auto coord = page_coord(world_x, world_z);
+    if (const auto stored = stored_pages_.find(coord);
+        stored != stored_pages_.end() && stored->second.edited && page_is_sampleable(stored->second)) {
+        const double edited_height = sample_page_height(stored->second, page_extent_, world_x, world_z);
+        if (std::isfinite(edited_height)) return static_cast<float>(edited_height);
+    }
+
+    // Match the bilinear surface of a generated resident page. Using the older
+    // nearest-grid helper here would make collision and Overview jump by up to
+    // one sample when an otherwise unedited page changes residency.
+    const double grid_x = world_x / config_.sample_spacing;
+    const double grid_z = world_z / config_.sample_spacing;
+    const auto x0 = static_cast<std::int64_t>(std::floor(grid_x));
+    const auto z0 = static_cast<std::int64_t>(std::floor(grid_z));
+    const double tx = grid_x - static_cast<double>(x0);
+    const double tz = grid_z - static_cast<double>(z0);
+    const double a0 = static_cast<double>(generated_height(x0, z0));
+    const double a1 = static_cast<double>(generated_height(x0 + 1, z0));
+    const double b0 = static_cast<double>(generated_height(x0, z0 + 1));
+    const double b1 = static_cast<double>(generated_height(x0 + 1, z0 + 1));
+    const double a = a0 + (a1 - a0) * tx;
+    const double b = b0 + (b1 - b0) * tx;
+    const double height = a + (b - a) * tz;
+    return std::isfinite(height) ? static_cast<float>(height) : 0.0F;
 }
 
 TerrainGradientSample TerrainHeightfield::sample_gradient(double world_x, double world_z) const noexcept {

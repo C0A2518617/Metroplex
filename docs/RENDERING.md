@@ -20,13 +20,14 @@ Runtime rendering now uses `RoadRenderPageCache`:
 
 - A segment is assigned to a stable spatial page from its midpoint, while page bounds include the complete generated ribbon.
 - Each page owns its combined CPU mesh, segment vertex ranges, bounds, compact traffic values, capacity accounting, and independent geometry and traffic revisions.
-- DX12 keeps persistent **DEFAULT-heap** static vertex/index buffers plus a dynamic `R8_UINT` traffic stream per page (UPLOAD). Geometry is copied through a staging buffer only when a page revision changes. Capacity has 25% slack and is rounded to 4 KiB; reallocation occurs only when capacity is exceeded.
+- DX12 keeps persistent **DEFAULT-heap** vertex, index, and `R8_UINT` traffic buffers per page. Changed geometry or traffic bytes are copied through staging only when their revision changes. Capacity has 25% slack and is rounded to 4 KiB; reallocation occurs only when capacity is exceeded.
 - Only pages whose revision changed are uploaded. Empty pages remove their GPU allocation.
 - Camera center and scale are root constants. Vertices remain in world meters on the CPU; the vertex shader subtracts `camera.xz` (camera-relative XZ) so far pans keep float precision. Pan and zoom do not rebuild or upload road geometry.
 - Close/Block zoom-out residency follows the camera frustum (max radius 8). Visual LOD coarsens with height; far pages are merged into 2×2 or 4×4 tiles. Every zoom band draws a camera-following overview backdrop 0.75 m below detailed terrain. Its extent grows from 8 km at Close to 256 km at Metropolitan, retaining useful triangle density instead of applying one 1 km grid to every zoom. The backdrop remains continuous while detail pages stream; City / Metropolitan skip detailed terrain, local roads, and building instances. See `docs/METROPOLITAN_VIEW.md`.
-- Water uses the same paged DEFAULT-heap path: one mesh per terrain page, frustum-culled, uploaded only when that page's height version or local water cells change. Quads and shoreline visuals come from `WaterGeographySnapshot` / `classify_water_sample`, not a separate height or D8 test. Streaming hydrology processes a bounded number of complete-halo pages per frame instead of regenerating the entire blue surface when zooming or stopping.
+- Overview roads are selected through the source spatial index and clipped to the current overview bounds before subdivision; rail edges are clipped and stations bounds-filtered the same way. Its upload revision hashes the clipped vertex/index/structural payload, so in-bounds surface-height changes refresh GPU transport while out-of-bounds world topology does not scale CPU work or uploads.
+- Water uses the same paged DEFAULT-heap path in Close: one mesh per terrain page, frustum-culled, uploaded only when that page's height version or local water cells change. Quads and shoreline visuals come from `WaterGeographySnapshot` / `classify_water_sample`, not a separate height or D8 test. Streaming hydrology processes a bounded number of complete-halo pages per frame instead of regenerating the entire blue surface when zooming or stopping. Block and farther bands use continuous Overview water and release the invisible detailed-water GPU pages and pending stream set; returning to Close reconstructs the required pages from retained authoritative terrain/hydrology state.
 - With VSync off the swap chain is created with `DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING` and presents with `DXGI_PRESENT_ALLOW_TEARING` so FPS is not DWM-capped.
-- CPU frustum tests skip pages outside the orthographic camera. Visible pages produce one indexed draw each.
+- CPU ground-footprint tests skip pages outside the perspective camera's target-plane footprint. Visible pages produce one indexed draw each; the overview remains behind them as coverage.
 - Placement preview uses a separate double-buffered upload path and never enters `RoadNetworkSource`, rebuilds CSR, or waits for all road-page resources.
 
 Created, modified, and removed IDs dirty only their segment entries and the old/new containing pages. A geometry edit can therefore rebuild one or a few pages instead of concatenating all 100K segments. Selection recolors only the selected segment's range and increments that page's traffic revision.
@@ -37,7 +38,9 @@ After a topology rebuild and before delayed reassignment, unchanged stable IDs r
 
 ## Timing and resource metrics
 
-The DX12 renderer uses a timestamp query heap and queue timestamp frequency. Reported GPU frame time covers the recorded render command list (clear, barriers, and road draws) and excludes `Present`. CPU submission time currently includes command recording, queue submission, and `Present`. Draw count, triangles, instances, rebuild count, visible pages, last-upload bytes, and used/allocated page-buffer bytes are reported separately. The in-game HUD overlay mirrors FPS, CPU/GPU/sim time, draws, triangles, uploads, and visible terrain/road/building pages.
+The DX12 renderer uses a timestamp query heap and queue timestamp frequency. Reported GPU frame time covers the recorded render command list (clear, barriers, and road draws) and excludes `Present`. CPU submission time currently includes command recording, queue submission, and `Present`. Draw count, triangles, instances, rebuild count, visible pages, last-upload bytes, and used/allocated page-buffer bytes are reported separately. Resource telemetry reports counts and bytes for live DEFAULT, fence-retired DEFAULT, pooled DEFAULT, pooled upload, pending upload, and every frame slot's in-flight upload staging buffers. The in-game HUD overlay mirrors FPS, CPU/GPU/sim time, draws, triangles, uploads, and visible terrain/road/building pages.
+
+DEFAULT and upload staging allocations are returned to capacity-bounded pools only after their frame fence completes. A same-frame replacement cancels and recycles its unsubmitted staging copy before retiring the destination; COPY_DEST resources that have never reached the resident state are not mixed into the GENERIC_READ reuse pool. Under the normal product residency radius/keep policy, the fixed renderer benchmark traverses the same 180 m Close corridor from focus + 180 m to focus at -60 m/s, back at +60 m/s during a six-second warm-up, and then to focus at -36 m/s during the five-second measured pass. Repeating the exact Terrain/Water capacity distribution directly exercises regeneration/upload of the same pages after normal keep eviction plus existing-buffer reuse, without pre-allocating a larger resident set; the measured late quarter checks the steady pool. Shared constants define the six-second warm-up and 46-second schedule. JSON/CSV record current-frame timing, pending/in-flight staging metrics, per-segment maximum total buffer count/bytes, and the final-quarter moving/stopped creation plateau; synchronous GPU capture frames are excluded. See `benchmarks/CAMERA_WORLD_SURFACE_BASELINE.md` for the current three-run evidence.
 
 Measured Release results on the development machine (2026-08-11) are prototype observations, not budgets:
 
@@ -67,7 +70,7 @@ Page construction uses CPU hash maps and full per-page concatenation, so initial
 
 ## Terrain page rendering
 
-`TerrainRenderPageCache` derives one regular indexed grid from each resident authoritative terrain page. The current 33 x 33 topology produces 1,089 vertices and 6,144 indices per page. DX12 owns one vertex/index/visual-value buffer set per resident page and releases it when the CPU render page leaves residency. Terrain is submitted before roads, one draw per visible page, using the same camera constants and CPU orthographic bounds culling as road pages. Rendering never owns or modifies height samples.
+`TerrainRenderPageCache` derives one regular indexed grid from each resident authoritative terrain page. The current 33 x 33 topology produces 1,089 vertices and 6,144 indices per page. DX12 owns one vertex/index/visual-value buffer set per resident page and retires it behind the last submitted fence when the CPU render page leaves residency. Terrain is submitted before roads, one draw per visible page, using the same perspective camera constants and ground-footprint bounds culling as road pages. Rendering never owns or modifies height samples.
 
 Residential building projection is page-local CPU instance data in `ResidentialVisualProjection`. DX12 uploads resident pages to persistent instance buffers and draws them with the shared building mesh and a separate instanced pipeline. Buildings use the same camera constants and depth buffer as terrain/roads; page bounds are culled before `DrawIndexedInstanced`. Building upload memory is included in the renderer buffer metrics.
 
@@ -85,12 +88,18 @@ Terrain-dependent road IDs are marked through the terrain-page reverse index. `R
 
 ## Orbit camera and structural geometry
 
-The development camera is an orbit camera with target `(center_x, center_y)`,
-`yaw`, `pitch`, `distance`, and terrain-relative target height. WASD pans in
-the current yaw basis, Q/E changes zoom distance and world scale, and a right
-mouse drag changes yaw/pitch. Pitch is clamped to `0.12..1.42` radians and yaw
-wraps continuously. Screen picking uses the same ray basis as the DX12 clip
-rows, so road placement and terrain editing do not assume a flat `y=0` plane.
+The normal camera is a perspective orbit camera with target
+`(center_x, target_height, center_y)`, `yaw`, `pitch`, and `distance`. A bounded
+42-degree vertical field of view avoids close-range wide-angle distortion.
+WASD pans in the current yaw basis, middle-drag pans along the ground, Q/E and
+the wheel change orbit distance continuously, and right-drag changes yaw/pitch.
+Pitch is clamped to `0.12..0.85` radians and yaw wraps continuously. The target
+height follows the read-only render surface smoothly: resident height, then a
+stored edited height outside residency, then procedural bilinear height. Eye
+collision uses the same fallback chain. Screen picking uses the same divergent ray
+basis as the DX12 clip rows, so road placement and terrain editing do not assume
+a flat `y=0` plane. `CameraProjection::Orthographic` preserves the former
+parallel-ray path for a future map/debug view.
 
 Road pages contain bridge deck ribbons, simple bridge piers, and tunnel portal
 placeholder boxes in the same page mesh. Structural marker values reuse the

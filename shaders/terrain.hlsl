@@ -34,6 +34,19 @@ cbuffer TerrainMaterialConstants : register(b2) {
     float clipMaxZ;
 };
 
+static const float3 metroFogColor = float3(0.16f, 0.22f, 0.28f);
+static const float overviewDepthSeparation = 0.75f;
+
+float metroDistanceFog(float3 world_position) {
+    // Keep street-level and block views crisp.  The activation ramp starts in
+    // District and is complete at City, avoiding a visible zoom-band switch.
+    const float far_view = smoothstep(2200.0f, 8500.0f, cameraWorldHeight);
+    const float distance_xz = length(world_position.xz - cameraOriginXZ);
+    const float fog_start = max(1.0f, cameraWorldHeight * 0.72f);
+    const float fog_end = max(fog_start + 1.0f, cameraWorldHeight * 2.35f);
+    return far_view * smoothstep(fog_start, fog_end, distance_xz);
+}
+
 uint hash_u32(uint value) {
     value ^= value >> 16;
     value *= 0x7feb352dU;
@@ -75,7 +88,11 @@ PixelInput main(VertexInput input) {
     const float curvature = float(input.visual & 7) / 7.0f;
     const bool near_water = type_bits != 0;
     output.materialAux = float3(near_water ? (1.0f - proximity) : 0.0f, curvature, float(type_bits));
+    // Overview vertices are deliberately stored below the detailed surface to
+    // provide a stable depth layer. Reconstruct the logical surface height for
+    // material evaluation so representation changes cannot reveal tile bounds.
     output.worldPosition = input.position;
+    if (overviewMesh != 0) output.worldPosition.y += overviewDepthSeparation;
     output.worldNormal = normalize(input.normal);
     float3 relative = input.position;
     relative.xz -= cameraOriginXZ;
@@ -93,14 +110,34 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     if (deriv_n.y < 0.0f) deriv_n = -deriv_n;
     const float lod = material_lod(cameraWorldHeight);
     float3 normal = normalize(lerp(vertex_n, deriv_n, 0.35f * (1.0f - lod)));
+    const float3 diagnostic_normal = normal;
+    // At district scale the fine resident normals and the coarse overview
+    // normals represent different sampling frequencies. Fade both to the same
+    // map-scale lighting basis so a resident tile cannot read as a rectangle;
+    // geometry and altitude coloration continue to carry large relief.
+    // Block already exposes both the resident detail island and the Overview
+    // backdrop. Unify their map-scale normal/altitude basis before that island
+    // becomes visible; the former 500 m start left the H400 benchmark on two
+    // distinct material models and outlined the resident footprint. Close
+    // remains fully detailed, while the ramp completes before Block.
+    const float representation_unification = smoothstep(96.0f, 320.0f, cameraWorldHeight) *
+        (1.0f - smoothstep(8500.0f, 10000.0f, cameraWorldHeight));
+    normal = normalize(lerp(normal, float3(0.0f, 1.0f, 0.0f), representation_unification));
     const float slope_deg = degrees(atan2(length(float2(normal.x, normal.z)), max(normal.y, 0.0f)));
     const uint seed = seedLo ^ seedHi;
     const float macro_noise = terrain_hash01(input.worldPosition.xz, seed, 160.0f);
     const float medium_noise = terrain_hash01(input.worldPosition.xz + float2(19.0f, -7.0f), seed ^ 0xa5a5a5a5U, 12.0f);
     const float far_macro = terrain_hash01(input.worldPosition.xz + float2(-11.0f, 23.0f), seed ^ 0xc3c3c3c3U, 320.0f);
-    const float altitude = input.worldPosition.y - waterLevel;
+    const float diagnostic_altitude = input.worldPosition.y - waterLevel;
+    // Fine and overview interpolation can differ by a fraction of a metre at
+    // their boundary. While both representations overlap, use the same neutral
+    // lowland material altitude; once City disables detail, smoothly restore
+    // the overview's real elevation coloration for map-scale relief.
+    const float map_altitude = 4.0f;
+    const float altitude = lerp(diagnostic_altitude, map_altitude, representation_unification);
     const float shore_packed = saturate(input.materialAux.x);
     const float curvature = saturate(input.materialAux.y);
+    const float material_curvature = lerp(curvature, 0.5f, representation_unification);
     const uint water_type = uint(input.materialAux.z + 0.5f);
 
     float3 grass = float3(0.27f, 0.38f, 0.18f);
@@ -179,16 +216,13 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     color *= 0.92f + macro_noise * (macro_strength * 2.0f) * (1.0f - lod * 0.55f);
     color *= 0.94f + far_macro * (macro_strength * 1.6f);
     color *= 1.0f + (medium_noise - 0.5f) * medium_strength * 2.0f * detail;
-    color *= (0.78f + curvature * 0.22f) * (1.0f - lod * 0.45f) + lod * 0.45f;
-    if (overviewMesh != 0 && water_type == 0) {
-        color = lerp(color, float3(0.31f, 0.43f, 0.22f), 0.20f);
-    }
+    color *= (0.78f + material_curvature * 0.22f) * (1.0f - lod * 0.45f) + lod * 0.45f;
     color = saturate(color);
 
     const float3 sun = normalize(float3(-0.35f, 0.82f, -0.42f));
     const float ndotl = saturate(dot(normal, sun));
     const float hemi = saturate(normal.y * 0.5f + 0.5f);
-    const float lighting = 0.30f + hemi * 0.20f + ndotl * 0.68f + (overviewMesh != 0 ? 0.08f : 0.0f);
+    const float lighting = 0.30f + hemi * 0.20f + ndotl * 0.68f;
     float3 lit = saturate(color * lighting);
     const bool on_water = water_type != 0 && shore_packed >= 0.78f;
     if (on_water) {
@@ -204,13 +238,13 @@ float4 mainPS(PixelInput input) : SV_TARGET {
         debug = float3(soil_f * 0.55f + rock_f * 0.55f + shore_f * 0.85f,
             grass_f * 0.75f + soil_f * 0.35f + shore_f * 0.70f, rock_f * 0.55f);
     } else if (debugMode == 2) {
-        const float t = saturate((altitude + 8.0f) / 24.0f);
+        const float t = saturate((diagnostic_altitude + 8.0f) / 24.0f);
         debug = float3(t, 0.20f + t * 0.55f, 1.0f - t);
     } else if (debugMode == 3) {
         const float t = saturate(slope_deg / 45.0f);
         debug = float3(t, 1.0f - t * 0.65f, 0.08f);
     } else if (debugMode == 4) {
-        debug = normal * 0.5f + 0.5f;
+        debug = diagnostic_normal * 0.5f + 0.5f;
     } else if (debugMode == 5) {
         debug = rock_f.xxx;
     } else if (debugMode == 6) {
@@ -223,5 +257,17 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     } else if (debugMode == 9) {
         debug = float3(curvature, curvature * 0.85f, 0.20f);
     }
-    return float4(debug, 1.0f);
+    if (debugMode == 0) {
+        debug = lerp(debug, metroFogColor, metroDistanceFog(input.worldPosition));
+    }
+    // Overview is drawn first and remains the authoritative map-scale water
+    // coverage. Fade the resident terrain's water/shore material to that color
+    // as the footprint outgrows Close. The transparent detail pixels still
+    // write their valid terrain depth, so the fallback cannot create holes or
+    // allow roads behind the ground to leak through.
+    float representation_alpha = 1.0f;
+    if (debugMode == 0 && overviewMesh == 0 && water_type != 0) {
+        representation_alpha = 1.0f - representation_unification;
+    }
+    return float4(debug, representation_alpha);
 }

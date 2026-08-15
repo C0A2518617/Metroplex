@@ -10,6 +10,47 @@
 namespace metroplex::graphics {
 namespace {
 constexpr double epsilon = 1.0e-9;
+constexpr double minimum_vertical_fov = 0.5235987755982988; // 30 degrees
+constexpr double maximum_vertical_fov = 0.9599310885968813; // 55 degrees
+
+struct CameraBasis {
+    double forward[3]{};
+    double right[3]{};
+    double up[3]{};
+};
+
+double safe_camera_world_height(const RoadCamera& camera) noexcept {
+    return std::isfinite(camera.world_height) && camera.world_height > 1.0e-6 ? camera.world_height : 1.0;
+}
+
+double safe_camera_fov(const RoadCamera& camera) noexcept {
+    if (!std::isfinite(camera.vertical_fov)) return road_camera_default_vertical_fov;
+    return std::clamp(camera.vertical_fov, minimum_vertical_fov, maximum_vertical_fov);
+}
+
+double perspective_distance(double world_height, double vertical_fov) noexcept {
+    return world_height / (2.0 * std::tan(vertical_fov * 0.5));
+}
+
+double effective_camera_distance(const RoadCamera& camera) noexcept {
+    if (camera.projection == CameraProjection::Perspective) {
+        return perspective_distance(safe_camera_world_height(camera), safe_camera_fov(camera));
+    }
+    return std::isfinite(camera.distance) && camera.distance > 1.0 ? camera.distance : 80.0;
+}
+
+CameraBasis camera_basis(const RoadCamera& camera) noexcept {
+    const double safe_yaw = std::isfinite(camera.yaw) ? camera.yaw : 0.0;
+    const double safe_pitch = std::clamp(std::isfinite(camera.pitch) ? camera.pitch : 0.72,
+        road_camera_minimum_pitch, road_camera_maximum_pitch);
+    const double sin_pitch = std::sin(safe_pitch);
+    const double cos_pitch = std::cos(safe_pitch);
+    const double sin_yaw = std::sin(safe_yaw);
+    const double cos_yaw = std::cos(safe_yaw);
+    return {{sin_yaw * sin_pitch, -cos_pitch, cos_yaw * sin_pitch},
+        {cos_yaw, 0.0, -sin_yaw},
+        {sin_yaw * cos_pitch, sin_pitch, cos_yaw * cos_pitch}};
+}
 
 std::size_t align_up(std::size_t value, std::size_t alignment) noexcept {
     return ((value + alignment - 1U) / alignment) * alignment;
@@ -491,45 +532,72 @@ void RoadRenderPageCache::set_selected(std::optional<transport::RoadSegmentId> s
     if (selected_) recolor(*selected_, true);
 }
 
+std::array<double, 3> RoadCamera::eye_position() const noexcept {
+    const auto basis = camera_basis(*this);
+    const double safe_center_x = std::isfinite(center_x) ? center_x : 0.0;
+    const double safe_center_z = std::isfinite(center_y) ? center_y : 0.0;
+    const double safe_target_height = std::isfinite(target_height) ? target_height : 0.0;
+    const double safe_distance = effective_camera_distance(*this);
+    return {safe_center_x - basis.forward[0] * safe_distance,
+        safe_target_height - basis.forward[1] * safe_distance,
+        safe_center_z - basis.forward[2] * safe_distance};
+}
+
 transport::RoadWorldPosition RoadCamera::screen_to_world(double x, double y, std::uint32_t width, std::uint32_t height) const noexcept {
     double origin[3]{}; double direction[3]{};
     screen_ray(x, y, width, height, origin, direction);
     if (std::abs(direction[1]) <= epsilon) return {center_x, center_y};
     const double t = (target_height - origin[1]) / direction[1];
-    if (!std::isfinite(t)) return {center_x, center_y};
+    if (!std::isfinite(t) || t < 0.0) return {center_x, center_y};
     return {origin[0] + direction[0] * t, origin[2] + direction[2] * t};
 }
 
 std::array<float, 16> RoadCamera::clip_rows(double aspect) const noexcept {
     const double safe_aspect = std::isfinite(aspect) && aspect > 0.0 ? aspect : 1.0;
-    const double safe_height = std::isfinite(world_height) && world_height > 1.0e-6 ? world_height : 1.0;
+    const double safe_height = safe_camera_world_height(*this);
     const double half_height = safe_height * 0.5;
     const double half_width = half_height * safe_aspect;
-    const double sin_pitch = std::sin(pitch); const double cos_pitch = std::cos(pitch);
-    const double sin_yaw = std::sin(yaw); const double cos_yaw = std::cos(yaw);
-    const double forward[3] = {sin_yaw * sin_pitch, -cos_pitch, cos_yaw * sin_pitch};
-    const double right[3] = {cos_yaw, 0.0, -sin_yaw};
-    const double up[3] = {sin_yaw * cos_pitch, sin_pitch, cos_yaw * cos_pitch};
+    const auto basis = camera_basis(*this);
     // Camera-relative XZ: the vertex shader subtracts camera.xz so far-from-origin
     // pans keep float precision. Simulation coordinates stay unchanged.
     const double target[3] = {0.0, target_height, 0.0};
     const auto translation = [&target](const double basis[3]) {
         return -(basis[0] * target[0] + basis[1] * target[1] + basis[2] * target[2]);
     };
+    const double safe_distance = effective_camera_distance(*this);
+    if (projection == CameraProjection::Perspective) {
+        const double safe_vertical_fov = safe_camera_fov(*this);
+        const double y_scale = 1.0 / std::tan(safe_vertical_fov * 0.5);
+        const double x_scale = y_scale / safe_aspect;
+        const double near_plane = std::max(0.1, safe_distance * 0.001);
+        const double far_plane = std::max(near_plane + 1.0,
+            safe_distance + std::max(1024.0, safe_height * 16.0));
+        const double depth_scale = far_plane / (far_plane - near_plane);
+        const double view_translation = translation(basis.forward) + safe_distance;
+        const double depth_translation = view_translation * depth_scale -
+            near_plane * far_plane / (far_plane - near_plane);
+        return {static_cast<float>(basis.right[0] * x_scale), static_cast<float>(basis.right[1] * x_scale),
+            static_cast<float>(basis.right[2] * x_scale), static_cast<float>(translation(basis.right) * x_scale),
+            static_cast<float>(basis.up[0] * y_scale), static_cast<float>(basis.up[1] * y_scale),
+            static_cast<float>(basis.up[2] * y_scale), static_cast<float>(translation(basis.up) * y_scale),
+            static_cast<float>(basis.forward[0] * depth_scale), static_cast<float>(basis.forward[1] * depth_scale),
+            static_cast<float>(basis.forward[2] * depth_scale), static_cast<float>(depth_translation),
+            static_cast<float>(basis.forward[0]), static_cast<float>(basis.forward[1]),
+            static_cast<float>(basis.forward[2]), static_cast<float>(view_translation)};
+    }
     // Every world vertex previously received the same depth value (0.5), so
     // the last draw call won even when its geometry was behind another object.
     // Compute an orthographic depth from the camera-forward distance instead.
-    const double safe_distance = std::isfinite(distance) && distance > 1.0 ? distance : 80.0;
     const double near_plane = -safe_height * 4.0;
     const double far_plane = std::max(near_plane + 1.0, safe_distance + safe_height * 4.0);
     const double depth_range = far_plane - near_plane;
-    const double depth_translation = translation(forward) - near_plane;
-    return {static_cast<float>(right[0] / half_width), static_cast<float>(right[1] / half_width),
-        static_cast<float>(right[2] / half_width), static_cast<float>(translation(right) / half_width),
-        static_cast<float>(up[0] / half_height), static_cast<float>(up[1] / half_height),
-        static_cast<float>(up[2] / half_height), static_cast<float>(translation(up) / half_height),
-        static_cast<float>(forward[0] / depth_range), static_cast<float>(forward[1] / depth_range),
-        static_cast<float>(forward[2] / depth_range), static_cast<float>(depth_translation / depth_range),
+    const double depth_translation = translation(basis.forward) - near_plane;
+    return {static_cast<float>(basis.right[0] / half_width), static_cast<float>(basis.right[1] / half_width),
+        static_cast<float>(basis.right[2] / half_width), static_cast<float>(translation(basis.right) / half_width),
+        static_cast<float>(basis.up[0] / half_height), static_cast<float>(basis.up[1] / half_height),
+        static_cast<float>(basis.up[2] / half_height), static_cast<float>(translation(basis.up) / half_height),
+        static_cast<float>(basis.forward[0] / depth_range), static_cast<float>(basis.forward[1] / depth_range),
+        static_cast<float>(basis.forward[2] / depth_range), static_cast<float>(depth_translation / depth_range),
         0.0f, 0.0f, 0.0f, 1.0f};
 }
 
@@ -538,20 +606,31 @@ void RoadCamera::screen_ray(double x, double y, std::uint32_t width, std::uint32
     const double safe_width = width == 0U ? 1.0 : static_cast<double>(width);
     const double safe_height = height == 0U ? 1.0 : static_cast<double>(height);
     const double aspect = safe_width / safe_height;
-    const double half_height = (std::isfinite(world_height) && world_height > 1.0e-6 ? world_height : 1.0) * 0.5;
+    const double half_height = safe_camera_world_height(*this) * 0.5;
     const double half_width = half_height * aspect;
-    const double sin_pitch = std::sin(pitch); const double cos_pitch = std::cos(pitch);
-    const double sin_yaw = std::sin(yaw); const double cos_yaw = std::cos(yaw);
-    const double forward[3] = {sin_yaw * sin_pitch, -cos_pitch, cos_yaw * sin_pitch};
-    const double right[3] = {cos_yaw, 0.0, -sin_yaw};
-    const double up[3] = {sin_yaw * cos_pitch, sin_pitch, cos_yaw * cos_pitch};
+    const auto basis = camera_basis(*this);
     const double nx = (x / safe_width - 0.5) * 2.0;
     const double ny = (0.5 - y / safe_height) * 2.0;
-    const double safe_distance = std::isfinite(distance) && distance > 1.0 ? distance : 80.0;
-    origin[0] = center_x - forward[0] * safe_distance + right[0] * nx * half_width + up[0] * ny * half_height;
-    origin[1] = target_height - forward[1] * safe_distance + right[1] * nx * half_width + up[1] * ny * half_height;
-    origin[2] = center_y - forward[2] * safe_distance + right[2] * nx * half_width + up[2] * ny * half_height;
-    direction[0] = forward[0]; direction[1] = forward[1]; direction[2] = forward[2];
+    const auto eye = eye_position();
+    if (projection == CameraProjection::Perspective) {
+        const double tan_half_fov = std::tan(safe_camera_fov(*this) * 0.5);
+        const double view_x = nx * tan_half_fov * aspect;
+        const double view_y = ny * tan_half_fov;
+        direction[0] = basis.forward[0] + basis.right[0] * view_x + basis.up[0] * view_y;
+        direction[1] = basis.forward[1] + basis.right[1] * view_x + basis.up[1] * view_y;
+        direction[2] = basis.forward[2] + basis.right[2] * view_x + basis.up[2] * view_y;
+        const double length = std::sqrt(direction[0] * direction[0] + direction[1] * direction[1] +
+            direction[2] * direction[2]);
+        if (length > epsilon) {
+            direction[0] /= length; direction[1] /= length; direction[2] /= length;
+        }
+        origin[0] = eye[0]; origin[1] = eye[1]; origin[2] = eye[2];
+        return;
+    }
+    origin[0] = eye[0] + basis.right[0] * nx * half_width + basis.up[0] * ny * half_height;
+    origin[1] = eye[1] + basis.right[1] * nx * half_width + basis.up[1] * ny * half_height;
+    origin[2] = eye[2] + basis.right[2] * nx * half_width + basis.up[2] * ny * half_height;
+    direction[0] = basis.forward[0]; direction[1] = basis.forward[1]; direction[2] = basis.forward[2];
 }
 
 RoadRenderMesh road_mesh_to_clip(const RoadRenderMesh& world, const RoadCamera& camera, std::uint32_t width, std::uint32_t height) {
@@ -606,9 +685,20 @@ void sanitize_camera(RoadCamera& camera, double minimum_world_height, double max
     camera.center_y = std::isfinite(camera.center_y) ? camera.center_y : 0.0;
     camera.world_height = std::clamp(std::isfinite(camera.world_height) ? camera.world_height : minimum_world_height, minimum_world_height, maximum_world_height);
     camera.yaw = std::isfinite(camera.yaw) ? std::remainder(camera.yaw, 6.2831853071795864769) : 0.0;
-    camera.pitch = std::clamp(std::isfinite(camera.pitch) ? camera.pitch : 0.72, 0.08, 1.52);
-    camera.distance = std::clamp(std::isfinite(camera.distance) ? camera.distance : camera.world_height, minimum_world_height * 1.5, maximum_world_height * 2.0);
+    camera.pitch = std::clamp(std::isfinite(camera.pitch) ? camera.pitch : 0.72,
+        road_camera_minimum_pitch, road_camera_maximum_pitch);
     camera.target_height = std::isfinite(camera.target_height) ? camera.target_height : 0.0;
+    if (camera.projection != CameraProjection::Perspective && camera.projection != CameraProjection::Orthographic) {
+        camera.projection = CameraProjection::Perspective;
+    }
+    camera.vertical_fov = std::clamp(std::isfinite(camera.vertical_fov) ? camera.vertical_fov :
+        road_camera_default_vertical_fov, minimum_vertical_fov, maximum_vertical_fov);
+    if (camera.projection == CameraProjection::Perspective) {
+        camera.distance = perspective_distance(camera.world_height, camera.vertical_fov);
+    } else {
+        camera.distance = std::clamp(std::isfinite(camera.distance) ? camera.distance : camera.world_height,
+            minimum_world_height * 1.5, maximum_world_height * 2.0);
+    }
 }
 
 } // namespace metroplex::graphics

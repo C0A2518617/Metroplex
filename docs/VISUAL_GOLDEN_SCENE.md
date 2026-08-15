@@ -20,7 +20,23 @@ moderate center-focused distance. The application camera is adjusted with `E`
 
 ## Screenshot gate
 
-The current Release capture set is:
+The fixed renderer benchmark writes the actual DX12 backbuffer after UI for all
+five zoom bands:
+
+- `out/runN/render_benchmark_CLOSE_stopped.bmp`
+- `out/runN/render_benchmark_BLOCK_stopped.bmp`
+- `out/runN/render_benchmark_DISTRICT_stopped.bmp`
+- `out/runN/render_benchmark_CITY_stopped.bmp`
+- `out/runN/render_benchmark_METROPOLITAN_stopped.bmp`
+
+Each capture records full-frame and pre-UI pixel hashes plus the exact frame
+serial. JSON metadata carries the same band, target, 3D eye position, target
+height, distance, world-height span, visible width, pre-UI scene draw calls, and
+scene triangle count shown by the in-frame HUD. Keeping UI geometry out of
+these two workload values avoids a circular count. The gate rejects a stale capture, a missing
+ground representation, or duplicate non-UI pixels across bands.
+
+The earlier manual Release capture set is retained for comparison:
 
 - `out/visual-golden-near.png`
 - `out/visual-golden-medium.png`
@@ -36,4 +52,3 @@ The renderer and asset runtime expose material/texture IDs, array slices,
 fallback usage, asset/building IDs and frame metrics. Release fallback textures
 are neutral and bounded; the magenta checker is development-only. The visual
 gate requires zero visible error materials and no invalid/NaN mesh data.
-

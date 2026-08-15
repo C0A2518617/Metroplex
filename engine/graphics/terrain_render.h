@@ -17,6 +17,14 @@ inline constexpr std::uint8_t water_traffic_ocean = 20;
 inline constexpr std::uint8_t water_traffic_lake = 22;
 inline constexpr std::uint8_t water_traffic_river = 23;
 
+// Generic rolling/ridge hydrology is an aggregate simulation signal rather
+// than an authored continuous channel. Rendering those individual D8 cells as
+// independent quads produces the broken blue staircase artifact. Coastal and
+// river-valley fixtures have a coherent surface representation and remain
+// renderable; the logical water snapshot itself is never modified.
+[[nodiscard]] bool water_body_renderable(
+    terrain::TerrainFixture fixture, terrain::WaterBodyType type) noexcept;
+
 struct TerrainRenderVertex {
     float position[3]{};
     float normal[3]{0.0F, 1.0F, 0.0F};
@@ -112,6 +120,26 @@ struct TerrainPickResult {
     double height = 0.0;
     std::uint32_t iterations = 0;
 };
+
+struct CameraTerrainConstraintResult {
+    bool target_sampled = false;
+    bool eye_sampled = false;
+    bool distance_adjusted = false;
+    double target_height = 0.0;
+    double eye_ground_height = 0.0;
+    double eye_clearance = 0.0;
+};
+
+// Smoothly follows the authoritative terrain under the orbit target and, when
+// a ridge rises beneath the eye, increases orbit distance just enough to keep
+// the camera above the surface. This changes presentation state only.
+[[nodiscard]] CameraTerrainConstraintResult constrain_camera_to_terrain(
+    RoadCamera& camera,
+    const terrain::TerrainHeightfield& heightfield,
+    double delta_seconds,
+    double smoothing_rate = 10.0,
+    double minimum_eye_clearance = 2.0,
+    double maximum_world_height = 250000.0) noexcept;
 
 [[nodiscard]] std::uint32_t terrain_zoom_visual_step(std::uint32_t quality_step, double world_height) noexcept;
 [[nodiscard]] std::uint32_t terrain_zoom_tile_size(double world_height) noexcept;

@@ -62,7 +62,12 @@ WaterClassification classify_water_sample(
     result.surface_level = river_water ?
         std::max(static_cast<float>(water_level), height + 0.30F) :
         static_cast<float>(water_level + 0.02);
-    result.type = river_water ? WaterBodyType::River :
+    // RiverValley's authored standing-water corridor is the river even where
+    // a coarse Overview sample has no local accumulation record. Keeping that
+    // semantic stable across detailed and Overview LODs prevents the same
+    // connected channel switching between lake and river materials at a page
+    // boundary.
+    result.type = (river_water || fixture == TerrainFixture::RiverValley) ? WaterBodyType::River :
         (fixture == TerrainFixture::Coastal && global_x < 0 ? WaterBodyType::Ocean : WaterBodyType::Lake);
     return result;
 }

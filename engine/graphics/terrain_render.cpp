@@ -34,7 +34,7 @@ float sample_world_height(const terrain::TerrainHeightfield& heightfield, std::i
         sample.status == terrain::TerrainSampleStatus::Resident) {
         return static_cast<float>(sample.height);
     }
-    return heightfield.sample_generated_height(world_x, world_z);
+    return heightfield.sample_render_height(world_x, world_z);
 }
 
 terrain::WaterClassification query_authoritative_water(const terrain::TerrainHeightfield& heightfield,
@@ -42,6 +42,7 @@ terrain::WaterClassification query_authoritative_water(const terrain::TerrainHei
     const terrain::WaterGeographySnapshot* water) noexcept {
     if (water != nullptr && water->covers(global_x, global_z)) {
         if (const auto* cell = water->find(global_x, global_z)) {
+            if (!water_body_renderable(heightfield.config().fixture, cell->type)) return {};
             return {true, cell->type, cell->surface_level};
         }
         return {};
@@ -56,9 +57,11 @@ terrain::WaterClassification query_authoritative_water(const terrain::TerrainHei
             height = cell->height;
         }
     }
-    return terrain::classify_water_sample(heightfield.config().fixture, heightfield.config().water_level,
+    auto classified = terrain::classify_water_sample(heightfield.config().fixture, heightfield.config().water_level,
         height, accumulation, terrain::water_accumulation_threshold(
             heightfield.config().fixture, hydrology_config), global_x);
+    if (classified.water && !water_body_renderable(heightfield.config().fixture, classified.type)) return {};
+    return classified;
 }
 
 std::uint8_t encode_terrain_sample(const terrain::TerrainHeightfield& heightfield, const terrain::TerrainPage& source,
@@ -190,6 +193,11 @@ std::uint8_t water_traffic_for_type(terrain::WaterBodyType type) noexcept {
     return water_traffic_lake;
 }
 } // namespace
+
+bool water_body_renderable(terrain::TerrainFixture fixture, terrain::WaterBodyType type) noexcept {
+    if (type != terrain::WaterBodyType::River) return true;
+    return fixture == terrain::TerrainFixture::Coastal || fixture == terrain::TerrainFixture::RiverValley;
+}
 
 std::uint32_t terrain_zoom_visual_step(std::uint32_t quality_step, double world_height) noexcept {
     const auto base = std::max(1U, quality_step == 0U ? 2U : quality_step);
@@ -370,6 +378,9 @@ RoadRenderMesh make_water_page_mesh(const terrain::TerrainHeightfield& heightfie
     const auto water_sample_at = [&](std::int64_t x, std::int64_t z) -> WaterSample {
         if (water != nullptr && water->covers(x, z)) {
             if (const auto* cell = water->find(x, z)) {
+                if (!water_body_renderable(config.fixture, cell->type)) {
+                    return {x, z, std::numeric_limits<float>::quiet_NaN(), water_traffic_lake};
+                }
                 return {x, z, cell->surface_level, water_traffic_for_type(cell->type)};
             }
             return {x, z, std::numeric_limits<float>::quiet_NaN(), water_traffic_lake};
@@ -382,7 +393,9 @@ RoadRenderMesh make_water_page_mesh(const terrain::TerrainHeightfield& heightfie
         }
         const auto classified = terrain::classify_water_sample(config.fixture, config.water_level,
             height, accumulation, stream, x);
-        if (!classified.water) return {x, z, std::numeric_limits<float>::quiet_NaN(), water_traffic_lake};
+        if (!classified.water || !water_body_renderable(config.fixture, classified.type)) {
+            return {x, z, std::numeric_limits<float>::quiet_NaN(), water_traffic_lake};
+        }
         return {x, z, classified.surface_level, water_traffic_for_type(classified.type)};
     };
     const auto vertex_level = [&](std::int64_t x, std::int64_t z, float fallback) {
@@ -533,6 +546,99 @@ void TerrainRenderPageCache::publish_pages() {
     for (const auto& [id, page] : pages_) { (void)page; ids.push_back(id); }
     std::sort(ids.begin(), ids.end(), [](auto a, auto b) { return a.z != b.z ? a.z < b.z : a.x < b.x; });
     for (const auto id : ids) page_views_.push_back(&pages_.at(id));
+}
+
+CameraTerrainConstraintResult constrain_camera_to_terrain(
+    RoadCamera& camera,
+    const terrain::TerrainHeightfield& heightfield,
+    double delta_seconds,
+    double smoothing_rate,
+    double minimum_eye_clearance,
+    double maximum_world_height) noexcept {
+    CameraTerrainConstraintResult result{};
+    const double safe_maximum_world_height = std::isfinite(maximum_world_height) && maximum_world_height >= 2.0 ?
+        maximum_world_height : 250000.0;
+    sanitize_camera(camera, 2.0, safe_maximum_world_height);
+    const auto target = heightfield.sample_height(camera.center_x, camera.center_y);
+    if (target.status != terrain::TerrainSampleStatus::InvalidCoordinate) {
+        const double render_target_height = static_cast<double>(
+            heightfield.sample_render_height(camera.center_x, camera.center_y));
+        if (std::isfinite(render_target_height)) {
+            result.target_sampled = true;
+            const double safe_delta = std::clamp(std::isfinite(delta_seconds) ? delta_seconds : 0.0, 0.0, 1.0);
+            const double safe_rate = std::clamp(std::isfinite(smoothing_rate) ? smoothing_rate : 10.0, 0.1, 1000.0);
+            const double response = safe_delta <= 0.0 ? 1.0 : 1.0 - std::exp(-safe_rate * safe_delta);
+            camera.target_height += (render_target_height - camera.target_height) * response;
+        }
+    }
+    result.target_height = camera.target_height;
+
+    const double clearance = std::clamp(std::isfinite(minimum_eye_clearance) ? minimum_eye_clearance : 2.0,
+        0.25, 1000.0);
+    const auto sample_eye_ground = [&](const std::array<double, 3>& eye, double& ground_height) noexcept {
+        const auto eye_ground = heightfield.sample_height(eye[0], eye[2]);
+        ground_height = eye_ground.height;
+        if (eye_ground.status != terrain::TerrainSampleStatus::Resident || !std::isfinite(ground_height)) {
+            ground_height = static_cast<double>(heightfield.sample_render_height(eye[0], eye[2]));
+        }
+        return std::isfinite(ground_height);
+    };
+    constexpr std::uint32_t maximum_collision_iterations = 8U;
+    for (std::uint32_t iteration = 0U; iteration < maximum_collision_iterations; ++iteration) {
+        const auto eye = camera.eye_position();
+        double ground_height = 0.0;
+        if (!sample_eye_ground(eye, ground_height)) break;
+
+        const double deficit = clearance - (eye[1] - ground_height);
+        if (deficit <= 1.0e-6) break;
+
+        const double cosine = std::max(0.05, std::cos(camera.pitch));
+        const double required_distance = camera.distance + deficit / cosine;
+        if (camera.projection == CameraProjection::Perspective) {
+            camera.world_height = 2.0 * required_distance * std::tan(camera.vertical_fov * 0.5);
+        } else {
+            camera.distance = required_distance;
+        }
+        sanitize_camera(camera, 2.0, safe_maximum_world_height);
+        result.distance_adjusted = true;
+
+        // At the configured zoom ceiling, distance cannot provide any more
+        // clearance. Lift the target by the remaining amount so the final
+        // camera position is still outside the surface rather than oscillating
+        // against the clamp on subsequent frames.
+        if (camera.projection == CameraProjection::Perspective &&
+            camera.world_height >= safe_maximum_world_height - 1.0e-9 &&
+            camera.distance + 1.0e-6 < required_distance) {
+            camera.target_height += deficit;
+        }
+    }
+
+    // Distance adjustment moves the eye in XZ, so the ground used by the last
+    // adjustment is not necessarily the ground under the resulting eye. Always
+    // sample that final position. If the bounded iteration ended on a still
+    // higher ridge, a vertical target lift provides a deterministic final
+    // clearance without changing the now-sampled XZ position.
+    result.eye_sampled = false;
+    const auto final_eye = camera.eye_position();
+    double final_ground_height = 0.0;
+    if (sample_eye_ground(final_eye, final_ground_height)) {
+        result.eye_sampled = true;
+        result.eye_ground_height = final_ground_height;
+        result.eye_clearance = final_eye[1] - final_ground_height;
+        const double final_deficit = clearance - result.eye_clearance;
+        if (final_deficit > 1.0e-6) {
+            camera.target_height += final_deficit;
+            const auto lifted_eye = camera.eye_position();
+            if (sample_eye_ground(lifted_eye, final_ground_height)) {
+                result.eye_ground_height = final_ground_height;
+                result.eye_clearance = lifted_eye[1] - final_ground_height;
+            } else {
+                result.eye_sampled = false;
+            }
+        }
+    }
+    result.target_height = camera.target_height;
+    return result;
 }
 
 TerrainPickResult pick_projected_terrain(const terrain::TerrainHeightfield& heightfield, double projected_x,

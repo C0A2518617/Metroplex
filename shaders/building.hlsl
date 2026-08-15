@@ -15,6 +15,7 @@ struct PixelInput {
     nointerpolation uint surface : SURFACE;
     nointerpolation uint assetId : INSTANCE_ASSET;
     nointerpolation uint visualFlags : INSTANCE_FLAGS;
+    float3 worldPosition : TEXCOORD1;
 };
 
 cbuffer CameraConstants : register(b0) {
@@ -23,12 +24,23 @@ cbuffer CameraConstants : register(b0) {
     float4 cameraRow2;
     float4 cameraRow3;
     float2 cameraOriginXZ;
-    float2 cameraPad;
+    float cameraWorldHeight;
+    float waterLevel;
 };
 
 cbuffer BuildingTextureConstants : register(b1) { uint textureSliceCount; };
 Texture2DArray buildingTextures : register(t0);
 SamplerState buildingSampler : register(s0);
+
+static const float3 metroFogColor = float3(0.16f, 0.22f, 0.28f);
+
+float metroDistanceFog(float3 world_position) {
+    const float far_view = smoothstep(2200.0f, 8500.0f, cameraWorldHeight);
+    const float distance_xz = length(world_position.xz - cameraOriginXZ);
+    const float fog_start = max(1.0f, cameraWorldHeight * 0.72f);
+    const float fog_end = max(fog_start + 1.0f, cameraWorldHeight * 2.35f);
+    return far_view * smoothstep(fog_start, fog_end, distance_xz);
+}
 
 uint textureSlice(uint surface, uint assetId, uint flags) {
     const uint materialVariant = (flags >> 8) & 15;
@@ -83,7 +95,8 @@ PixelInput main(VertexInput input) {
     const float s = sin(rotation);
     const float3 local = input.position * input.instanceSize * scale;
     const float3 rotated = float3(local.x * c - local.z * s, local.y, local.x * s + local.z * c);
-    float3 relative = input.instancePosition + rotated;
+    output.worldPosition = input.instancePosition + rotated;
+    float3 relative = output.worldPosition;
     relative.xz -= cameraOriginXZ;
     const float4 world = float4(relative, 1.0f);
     output.position = float4(dot(cameraRow0, world), dot(cameraRow1, world), dot(cameraRow2, world), dot(cameraRow3, world));
@@ -98,5 +111,6 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     color.rgb = applyVisualState(color.rgb, input.visualFlags);
     color.rgb = applyCityLighting(color.rgb, input.surface, input.visualFlags);
     if (input.surface == 2 && (((input.visualFlags >> 16) & 1) != 0)) color.rgb = saturate(color.rgb * 1.25f + float3(0.08f, 0.06f, 0.02f));
+    color.rgb = lerp(color.rgb, metroFogColor, metroDistanceFog(input.worldPosition));
     return color;
 }

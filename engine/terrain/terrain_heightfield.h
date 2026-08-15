@@ -99,6 +99,11 @@ public:
 
     [[nodiscard]] TerrainHeightSample sample_height(double world_x, double world_z) const noexcept;
     [[nodiscard]] float sample_generated_height(double world_x, double world_z) const noexcept;
+    // Rendering and camera collision need a continuous world surface even when
+    // a page is not resident. Preserve edited authority by consulting the
+    // read-only stored-page cache before falling back to procedural samples.
+    // This method never changes residency or persistent state.
+    [[nodiscard]] float sample_render_height(double world_x, double world_z) const noexcept;
     [[nodiscard]] TerrainGradientSample sample_gradient(double world_x, double world_z) const noexcept;
     [[nodiscard]] TerrainPageCoord page_coord(double world_x, double world_z) const noexcept;
     [[nodiscard]] const TerrainPage* find_page(TerrainPageCoord coord) const noexcept;
