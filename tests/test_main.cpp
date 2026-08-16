@@ -1569,6 +1569,7 @@ void municipal_finance_tests() {
         auto& p = land_use_system.chunks()[i];
         p.commercial.floor_space = 500.0 + i * 300.0; p.commercial.occupied_space = p.commercial.floor_space * 0.8; p.commercial.vacant_space = p.commercial.floor_space - p.commercial.occupied_space; p.commercial.realized_employment = p.commercial.occupied_space; p.commercial.rent_index = i == 1 ? 2.0 : 0.8;
         p.industrial.floor_space = 600.0 + i * 250.0; p.industrial.occupied_space = p.industrial.floor_space * 0.75; p.industrial.vacant_space = p.industrial.floor_space - p.industrial.occupied_space; p.industrial.realized_employment = p.industrial.occupied_space; p.industrial.rent_index = i == 2 ? 1.5 : 0.9;
+        p.office.floor_space = 700.0 + i * 180.0; p.office.occupied_space = p.office.floor_space * 0.70; p.office.vacant_space = p.office.floor_space - p.office.occupied_space; p.office.realized_employment = p.office.occupied_space; p.office.rent_index = i == 3 ? 1.6 : 0.95;
     }
     civic::CivicServiceSystem civic_system(world, economy, housing, land_use_system);
     civic_system.set_road_network(nullptr);
@@ -1580,6 +1581,8 @@ void municipal_finance_tests() {
     const auto first = finance_system.tick(0, world, economy, housing, land_use_system, civic_system, roads);
     CHECK(first.updated); CHECK(first.annualized_revenue > 0.0); CHECK(first.annualized_operating_expenditure > 0.0); CHECK(finance_system.validate_invariants());
     CHECK(finance_system.tax_bases()[0].residential != finance_system.tax_bases()[1].residential);
+    CHECK(finance_system.tax_bases()[0].office > 0.0);
+    CHECK(finance_system.revenue().categories[static_cast<std::size_t>(finance::RevenueCategory::OfficeProperty)] > 0.0);
     const auto old_revenue = finance_system.revenue().categories[0];
     CHECK(finance_system.set_tax_rate(finance::RevenueCategory::ResidentialProperty, 0.10));
     const auto second = finance_system.tick(1, world, economy, housing, land_use_system, civic_system, roads);
@@ -3540,6 +3543,10 @@ void hydrology_and_water_tests() {
     office_loop.set_demand_inputs(office_inputs);
     CHECK(office_loop.update(0, true));
     CHECK(office_water.metrics().total_demand > 1'000.0);
+    CHECK(office_water.set_source_capacity(1, 10.0));
+    CHECK(office_loop.update(1, true));
+    CHECK(office_water.metrics().unmet_demand > 0.0);
+    CHECK(office_loop.services()[0].water_service_ratio < 1.0);
 }
 }
 
@@ -4644,6 +4651,35 @@ void building_development_tests() {
         recovered_utilities, recovered_power, civic_system);
     CHECK(development.units()[0].blocked_reason[0] == building::DevelopmentBlockedReason::Zoning);
     CHECK(development.units()[0].capacity[0] >= capacity_before_rezone);
+
+    building::ParcelBuildingConfig office_parcel_config{};
+    office_parcel_config.maximum_parcels_per_chunk = 1;
+    office_parcel_config.update_period = 1;
+    office_parcel_config.maximum_starts = 1;
+    office_parcel_config.maximum_building_evaluations = 1;
+    office_parcel_config.construction_duration_low = 1;
+    office_parcel_config.construction_duration_medium = 1;
+    office_parcel_config.construction_duration_high = 1;
+    building::ParcelBuildingSystem office_parcels(1U, office_parcel_config);
+    const building::ParcelFormationInput office_formation{1U, 1.0, 1U, 1.0, 0.0, building::BuildingUse::Office, 1.0};
+    CHECK(office_parcels.rebuild_dirty(std::span<const building::ParcelFormationInput>(&office_formation, 1U)) == 1U);
+    CHECK(office_parcels.parcels().size() == 1U);
+    building::ParcelDevelopmentInput office_development{};
+    office_development.demand[static_cast<std::size_t>(building::BuildingUse::Office)] = 1.0;
+    office_development.land_value = 0.85;
+    office_development.accessibility = 0.90;
+    office_development.rail_accessibility = 0.80;
+    office_development.freight_accessibility = 0.70;
+    office_development.utility_service = {1.0, 1.0, 1.0, 1.0, 1.0};
+    const auto office_reference = office_parcels.force_develop(
+        {office_parcels.parcels()[0].id, office_parcels.parcels()[0].generation}, office_development, 0U);
+    CHECK(office_reference.id != 0U);
+    CHECK(office_parcels.find(office_reference)->land_use == building::BuildingUse::Office);
+    CHECK(office_parcels.find(office_reference)->office_capacity > 0.0);
+    std::vector<building::ParcelDevelopmentInput> office_inputs(1U, office_development);
+    office_parcels.tick(1U, office_inputs, true);
+    office_parcels.tick(2U, office_inputs, true);
+    CHECK(office_parcels.find(office_reference)->office_occupancy > 0.0);
 
     const auto saved = development.capture_persistent_state();
     building::BuildingDevelopmentSystem restored(world, config);
