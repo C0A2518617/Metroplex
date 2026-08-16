@@ -6,20 +6,34 @@
 #include <cmath>
 #include <format>
 #include <string>
+#include <utility>
 
 namespace metroplex::ui {
 namespace {
 
 using Color = std::array<float, 4>;
-constexpr Color panel{0.055F, 0.105F, 0.16F, 0.91F};
-constexpr Color panel_light{0.09F, 0.17F, 0.24F, 0.94F};
-constexpr Color border{0.26F, 0.72F, 0.77F, 0.95F};
-constexpr Color text{0.88F, 0.96F, 0.97F, 1.0F};
-constexpr Color muted{0.52F, 0.66F, 0.70F, 1.0F};
-constexpr Color accent{0.15F, 0.83F, 0.74F, 1.0F};
-constexpr Color selected{0.10F, 0.48F, 0.50F, 0.98F};
-constexpr Color warning{1.0F, 0.66F, 0.16F, 1.0F};
-constexpr Color critical{0.96F, 0.24F, 0.22F, 1.0F};
+
+// The reference uses restrained, dark acrylic surfaces. The mesh renderer has
+// no blur pass, so translucency, a faint rim, and layered shadows carry the
+// same hierarchy without turning the HUD into opaque desktop chrome.
+constexpr Color hud{0.039F, 0.063F, 0.090F, 0.70F};
+constexpr Color dense{0.059F, 0.090F, 0.129F, 0.88F};
+constexpr Color modal{0.031F, 0.055F, 0.082F, 0.96F};
+constexpr Color button{0.067F, 0.102F, 0.141F, 0.76F};
+constexpr Color button_hover{0.114F, 0.161F, 0.216F, 0.92F};
+constexpr Color line{1.0F, 1.0F, 1.0F, 0.11F};
+constexpr Color line_soft{1.0F, 1.0F, 1.0F, 0.07F};
+constexpr Color text{0.929F, 0.957F, 0.984F, 1.0F};
+constexpr Color muted{0.624F, 0.690F, 0.761F, 1.0F};
+constexpr Color accent{0.216F, 0.780F, 1.0F, 1.0F};
+constexpr Color warn{1.0F, 0.702F, 0.278F, 1.0F};
+constexpr Color danger{1.0F, 0.353F, 0.396F, 1.0F};
+constexpr Color ok{0.435F, 0.820F, 0.549F, 1.0F};
+constexpr Color accent_fill{0.216F, 0.780F, 1.0F, 0.16F};
+constexpr Color shadow_far{0.0F, 0.0F, 0.0F, 0.10F};
+constexpr Color shadow_near{0.0F, 0.0F, 0.0F, 0.22F};
+
+struct ScreenPoint { float x = 0.0F; float y = 0.0F; };
 
 struct Canvas {
     PlayerUiMesh mesh;
@@ -27,25 +41,89 @@ struct Canvas {
     float height = 1.0F;
     std::size_t glyphs = 0U;
 
-    void quad(UiRect rect, Color color) {
+    [[nodiscard]] UiRenderVertex point(float x, float y, Color color) const noexcept {
+        return {{x * 2.0F / width - 1.0F, 1.0F - y * 2.0F / height},
+            {color[0], color[1], color[2], color[3]}};
+    }
+
+    void free_quad(const std::array<ScreenPoint, 4>& points, Color color) {
         const auto base = static_cast<std::uint32_t>(mesh.vertices.size());
-        const auto point = [this](float x, float y, Color c) {
-            return UiRenderVertex{{x * 2.0F / width - 1.0F, 1.0F - y * 2.0F / height}, {c[0], c[1], c[2], c[3]}};
-        };
-        mesh.vertices.push_back(point(rect.x, rect.y, color));
-        mesh.vertices.push_back(point(rect.x + rect.width, rect.y, color));
-        mesh.vertices.push_back(point(rect.x + rect.width, rect.y + rect.height, color));
-        mesh.vertices.push_back(point(rect.x, rect.y + rect.height, color));
+        for (const auto& value : points) mesh.vertices.push_back(point(value.x, value.y, color));
         mesh.indices.insert(mesh.indices.end(), {base, base + 1U, base + 2U, base, base + 2U, base + 3U});
     }
 
+    void quad(UiRect rect, Color color) {
+        if (rect.width <= 0.0F || rect.height <= 0.0F) return;
+        free_quad({{{rect.x, rect.y}, {rect.x + rect.width, rect.y},
+            {rect.x + rect.width, rect.y + rect.height}, {rect.x, rect.y + rect.height}}}, color);
+    }
+
+    // A seven-band rounded rectangle. Every band is still an ordinary quad,
+    // preserving the six-indices-per-primitive contract.
+    void rounded(UiRect rect, float radius, Color color) {
+        if (rect.width <= 0.0F || rect.height <= 0.0F) return;
+        const float r = std::clamp(radius, 0.0F, std::min(rect.width, rect.height) * 0.5F);
+        if (r < 1.0F) {
+            quad(rect, color);
+            return;
+        }
+        const float quarter = r * 0.25F;
+        const float middle = r * 0.30F;
+        const float shoulder = r - quarter - middle;
+        quad({rect.x + r * 0.67F, rect.y, rect.width - r * 1.34F, quarter}, color);
+        quad({rect.x + r * 0.30F, rect.y + quarter, rect.width - r * 0.60F, middle}, color);
+        quad({rect.x + r * 0.10F, rect.y + quarter + middle,
+            rect.width - r * 0.20F, shoulder}, color);
+        quad({rect.x, rect.y + r, rect.width, rect.height - r * 2.0F}, color);
+        quad({rect.x + r * 0.10F, rect.y + rect.height - r,
+            rect.width - r * 0.20F, shoulder}, color);
+        quad({rect.x + r * 0.30F, rect.y + rect.height - quarter - middle,
+            rect.width - r * 0.60F, middle}, color);
+        quad({rect.x + r * 0.67F, rect.y + rect.height - quarter,
+            rect.width - r * 1.34F, quarter}, color);
+    }
+
     void outline(UiRect rect, float thickness, Color color) {
+        if (rect.width <= 0.0F || rect.height <= 0.0F || thickness <= 0.0F) return;
         quad({rect.x, rect.y, rect.width, thickness}, color);
         quad({rect.x, rect.y + rect.height - thickness, rect.width, thickness}, color);
         quad({rect.x, rect.y, thickness, rect.height}, color);
         quad({rect.x + rect.width - thickness, rect.y, thickness, rect.height}, color);
     }
+
+    void segment(float x1, float y1, float x2, float y2, float thickness, Color color) {
+        const float dx = x2 - x1;
+        const float dy = y2 - y1;
+        const float length = std::sqrt(dx * dx + dy * dy);
+        if (length <= 0.001F || thickness <= 0.0F) return;
+        const float nx = -dy / length * thickness * 0.5F;
+        const float ny = dx / length * thickness * 0.5F;
+        free_quad({{{x1 + nx, y1 + ny}, {x2 + nx, y2 + ny},
+            {x2 - nx, y2 - ny}, {x1 - nx, y1 - ny}}}, color);
+    }
 };
+
+[[nodiscard]] UiRect inset(UiRect rect, float amount) noexcept {
+    return {rect.x + amount, rect.y + amount,
+        std::max(0.0F, rect.width - amount * 2.0F),
+        std::max(0.0F, rect.height - amount * 2.0F)};
+}
+
+void surface(Canvas& canvas, UiRect rect, Color fill, float radius, float scale,
+    Color edge = line, bool shadow = true) {
+    if (rect.width <= 0.0F || rect.height <= 0.0F) return;
+    if (shadow) {
+        canvas.rounded({rect.x - 3.0F * scale, rect.y + 7.0F * scale,
+            rect.width + 6.0F * scale, rect.height + 3.0F * scale},
+            radius + 3.0F * scale, shadow_far);
+        canvas.rounded({rect.x - 1.0F * scale, rect.y + 3.0F * scale,
+            rect.width + 2.0F * scale, rect.height + 1.0F * scale},
+            radius + scale, shadow_near);
+    }
+    canvas.rounded(rect, radius, edge);
+    const float rim = std::max(1.0F, scale);
+    canvas.rounded(inset(rect, rim), std::max(0.0F, radius - rim), fill);
+}
 
 std::array<std::uint8_t, 7> glyph(char value) noexcept {
     switch (value) {
@@ -72,20 +150,28 @@ std::array<std::uint8_t, 7> glyph(char value) noexcept {
     case '+': return {0,4,4,31,4,4,0}; case '.': return {0,0,0,0,0,12,12};
     case ':': return {0,12,12,0,12,12,0}; case '!': return {4,4,4,4,4,0,4};
     case '>': return {16,8,4,2,4,8,16}; case '<': return {1,2,4,8,4,2,1};
-    case '#': return {10,31,10,10,31,10,0}; case ' ': return {};
-    default: return {31,1,2,4,0,4,0};
+    case '#': return {10,31,10,10,31,10,0}; case '?': return {14,17,1,2,4,0,4};
+    case '_': return {0,0,0,0,0,0,31}; case '=': return {0,31,0,31,0,0,0};
+    case ',': return {0,0,0,0,0,4,8}; case '(': return {2,4,8,8,8,4,2};
+    case ')': return {8,4,2,2,2,4,8}; case '[': return {14,8,8,8,8,8,14};
+    case ']': return {14,2,2,2,2,2,14}; case '&': return {12,18,20,8,21,18,13};
+    case ' ': return {};
+    default: return {14,17,1,2,4,0,4};
     }
 }
 
 void label(Canvas& canvas, float x, float y, std::string_view value, float pixel, Color color) {
+    if (pixel <= 0.0F) return;
     for (const char raw : value) {
-        const char character = raw >= 'a' && raw <= 'z' ? static_cast<char>(raw - 'a' + 'A') : raw;
+        const char character = raw >= 'a' && raw <= 'z' ?
+            static_cast<char>(raw - 'a' + 'A') : raw;
         const auto rows = glyph(character);
         bool visible = false;
-        for (std::size_t row = 0; row < rows.size(); ++row) {
-            for (std::size_t column = 0; column < 5U; ++column) {
+        for (std::size_t row = 0U; row < rows.size(); ++row) {
+            for (std::size_t column = 0U; column < 5U; ++column) {
                 if ((rows[row] & (1U << (4U - column))) == 0U) continue;
-                canvas.quad({x + static_cast<float>(column) * pixel, y + static_cast<float>(row) * pixel, pixel, pixel}, color);
+                canvas.quad({x + static_cast<float>(column) * pixel,
+                    y + static_cast<float>(row) * pixel, pixel, pixel}, color);
                 visible = true;
             }
         }
@@ -94,280 +180,1183 @@ void label(Canvas& canvas, float x, float y, std::string_view value, float pixel
     }
 }
 
-std::string compact_number(double value, bool currency = false) {
+[[nodiscard]] std::string ascii_text(std::string_view value, std::size_t maximum) {
+    std::string result;
+    result.reserve(std::min(maximum, value.size()));
+    bool replacing = false;
+    for (const unsigned char character : value) {
+        if (result.size() >= maximum) break;
+        if (character >= 32U && character <= 126U) {
+            result.push_back(static_cast<char>(character));
+            replacing = false;
+        } else if (!replacing) {
+            result.push_back('?');
+            replacing = true;
+        }
+    }
+    return result;
+}
+
+[[nodiscard]] float label_width(std::string_view value, float pixel) noexcept {
+    return static_cast<float>(value.size()) * pixel * 6.0F;
+}
+
+void centered_label(Canvas& canvas, UiRect rect, std::string_view value,
+    float pixel, Color color) {
+    const float x = rect.x + std::max(0.0F,
+        (rect.width - label_width(value, pixel)) * 0.5F);
+    const float y = rect.y + std::max(0.0F, (rect.height - pixel * 7.0F) * 0.5F);
+    label(canvas, x, y, value, pixel, color);
+}
+
+[[nodiscard]] std::string compact_number(double value, bool currency = false) {
     const char* suffix = "";
     double display = value;
     if (std::abs(display) >= 1.0e9) { display /= 1.0e9; suffix = "B"; }
     else if (std::abs(display) >= 1.0e6) { display /= 1.0e6; suffix = "M"; }
     else if (std::abs(display) >= 1.0e3) { display /= 1.0e3; suffix = "K"; }
-    const auto body = suffix[0] == '\0' ? std::format("{:.0f}", display) : std::format("{:.1f}{}", display, suffix);
+    const auto body = suffix[0] == '\0' ? std::format("{:.0f}", display) :
+        std::format("{:.1f}{}", display, suffix);
     return currency ? "$" + body : body;
 }
 
-std::string_view category_title(BuildCategory category) noexcept {
+[[nodiscard]] std::string_view category_title(BuildCategory category) noexcept {
     switch (category) {
     case BuildCategory::Roads: return "ROAD CONSTRUCTION";
     case BuildCategory::Rail: return "RAIL TRANSIT";
-    case BuildCategory::Zoning: return "ZONING BRUSH";
+    case BuildCategory::Zoning: return "ZONING";
     case BuildCategory::Utilities: return "UTILITY NETWORKS";
     case BuildCategory::Civic: return "CIVIC SERVICES";
     case BuildCategory::Demolition: return "DEMOLITION";
-    case BuildCategory::Data: return "DATA VIEWS";
+    case BuildCategory::Data: return "DATA VIEW";
     }
     return "TOOLS";
 }
 
-Color category_color(BuildCategory category) noexcept {
+[[nodiscard]] Color category_color(BuildCategory category) noexcept {
     switch (category) {
-    case BuildCategory::Roads: return {0.22F, 0.68F, 0.90F, 1.0F};
-    case BuildCategory::Rail: return {0.96F, 0.55F, 0.18F, 1.0F};
-    case BuildCategory::Zoning: return {0.35F, 0.82F, 0.42F, 1.0F};
-    case BuildCategory::Utilities: return {0.68F, 0.52F, 0.95F, 1.0F};
-    case BuildCategory::Civic: return {0.94F, 0.65F, 0.18F, 1.0F};
-    case BuildCategory::Demolition: return critical;
-    case BuildCategory::Data: return {0.24F, 0.78F, 0.88F, 1.0F};
+    case BuildCategory::Roads: return accent;
+    case BuildCategory::Rail: return warn;
+    case BuildCategory::Zoning: return ok;
+    case BuildCategory::Utilities: return {0.561F, 0.667F, 1.0F, 1.0F};
+    case BuildCategory::Civic: return {0.929F, 0.655F, 0.286F, 1.0F};
+    case BuildCategory::Demolition: return danger;
+    case BuildCategory::Data: return accent;
     }
     return accent;
 }
 
-void draw_control(Canvas& canvas, const UiControl& control, float scale, BuildCategory category) {
-    const Color fill = control.selected ? selected : panel_light;
-    canvas.quad(control.bounds, fill);
-    canvas.outline(control.bounds, std::max(1.0F, scale), control.selected ? category_color(category) : border);
-    const float icon_pixel = std::max(1.25F, 2.1F * scale);
-    if (control.bounds.width > 90.0F * scale) {
-        label(canvas, control.bounds.x + 10.0F * scale,
-            control.bounds.y + (control.bounds.height - icon_pixel * 7.0F) * 0.5F,
-            control.short_label, icon_pixel, control.selected ? text : muted);
-        label(canvas, control.bounds.x + 31.0F * scale, control.bounds.y + 8.0F * scale,
-            control.label, 1.5F * scale, control.selected ? text : muted);
-    } else {
-        const float label_width = static_cast<float>(control.short_label.size()) * icon_pixel * 6.0F;
-        label(canvas, control.bounds.x + (control.bounds.width - label_width) * 0.5F,
-            control.bounds.y + (control.bounds.height - icon_pixel * 7.0F) * 0.5F,
-            control.short_label, icon_pixel, control.selected ? text : muted);
+[[nodiscard]] Color severity_color(NotificationSeverity severity) noexcept {
+    switch (severity) {
+    case NotificationSeverity::Critical: return danger;
+    case NotificationSeverity::Warning: return warn;
+    case NotificationSeverity::Notice: return ok;
+    case NotificationSeverity::Info: return accent;
     }
+    return muted;
+}
+
+[[nodiscard]] Color quality_color(double quality) noexcept {
+    if (!std::isfinite(quality)) return muted;
+    if (quality >= 0.80) return ok;
+    if (quality >= 0.55) return warn;
+    return danger;
+}
+
+enum class ControlLook : std::uint8_t { Icon, Dock, Wide, Speed, Modal, Menu, Tutorial };
+
+void draw_control(Canvas& canvas, const UiControl& control, float scale,
+    BuildCategory category, ControlLook look) {
+    const Color active_color = category_color(category);
+    const Color fill = control.selected ? accent_fill :
+        (look == ControlLook::Menu ? Color{1.0F, 1.0F, 1.0F, 0.04F} : button);
+    const Color edge = control.selected ? active_color :
+        (look == ControlLook::Menu ? Color{1.0F, 1.0F, 1.0F, 0.035F} : line_soft);
+    const float radius = (look == ControlLook::Speed ? 8.0F : 9.0F) * scale;
+    const bool with_shadow = look == ControlLook::Icon || look == ControlLook::Menu;
+    surface(canvas, control.bounds, fill, radius, scale, edge, with_shadow);
+    if (control.selected) {
+        canvas.rounded({control.bounds.x + 4.0F * scale,
+            control.bounds.y + control.bounds.height - 3.0F * scale,
+            control.bounds.width - 8.0F * scale, 2.0F * scale}, scale, active_color);
+    }
+
+    const Color label_color = control.enabled ? (control.selected ? text : muted) :
+        Color{muted[0], muted[1], muted[2], 0.48F};
+    if (look == ControlLook::Menu) {
+        label(canvas, control.bounds.x + 12.0F * scale,
+            control.bounds.y + (control.bounds.height - 8.4F * scale) * 0.5F,
+            ascii_text(control.label, 27U), 1.20F * scale, label_color);
+    } else if (look == ControlLook::Wide) {
+        const auto short_text = ascii_text(control.short_label, 3U);
+        label(canvas, control.bounds.x + 9.0F * scale,
+            control.bounds.y + (control.bounds.height - 9.1F * scale) * 0.5F,
+            short_text, 1.30F * scale, control.selected ? active_color : muted);
+        label(canvas, control.bounds.x + 34.0F * scale,
+            control.bounds.y + (control.bounds.height - 7.7F * scale) * 0.5F,
+            ascii_text(control.label, 22U), 1.10F * scale, label_color);
+    } else if (look == ControlLook::Modal) {
+        if (control.bounds.width <= 34.0F * scale) {
+            centered_label(canvas, control.bounds,
+                ascii_text(control.short_label, 2U),
+                1.05F * scale, label_color);
+        } else {
+            centered_label(canvas, control.bounds,
+                ascii_text(control.label, 12U),
+                0.88F * scale, label_color);
+        }
+    } else if (look == ControlLook::Tutorial) {
+        centered_label(canvas, control.bounds, "SKIP", 1.0F * scale, label_color);
+    } else {
+        const auto short_text = ascii_text(control.short_label, 4U);
+        const float pixel = (look == ControlLook::Dock ? 1.75F :
+            look == ControlLook::Speed ? 1.35F : 1.85F) * scale;
+        centered_label(canvas, control.bounds, short_text, pixel, label_color);
+    }
+}
+
+[[nodiscard]] bool is_corner_control(UiControlId id) noexcept {
+    return id == UiControlId::ToggleDataPanel || id == UiControlId::Overview ||
+        id == UiControlId::QuickSave || id == UiControlId::OpenMenu;
+}
+
+[[nodiscard]] bool is_dock_control(UiControlId id) noexcept {
+    switch (id) {
+    case UiControlId::Roads: case UiControlId::Zoning: case UiControlId::Civic:
+    case UiControlId::Rail: case UiControlId::Utilities: case UiControlId::Demolition:
+    case UiControlId::FinanceScreen: case UiControlId::StatisticsScreen:
+    case UiControlId::RailServicesScreen: return true;
+    default: return false;
+    }
+}
+
+[[nodiscard]] bool is_speed_control(UiControlId id) noexcept {
+    return id == UiControlId::Pause || id == UiControlId::SpeedOne ||
+        id == UiControlId::SpeedTwo || id == UiControlId::SpeedFour;
+}
+
+[[nodiscard]] bool is_data_control(UiControlId id) noexcept {
+    return id >= UiControlId::DataDevelopment && id <= UiControlId::DataEconomy;
+}
+
+[[nodiscard]] bool is_context_control(UiControlId id) noexcept {
+    return id == UiControlId::CloseContext ||
+        (id >= UiControlId::RoadLocal && id <= UiControlId::DataEconomy);
+}
+
+struct DrawnControls {
+    std::array<bool, 256> values{};
+
+    [[nodiscard]] bool take(UiControlId id) noexcept {
+        const auto index = static_cast<std::size_t>(static_cast<std::uint8_t>(id));
+        if (values[index]) return false;
+        values[index] = true;
+        return true;
+    }
+};
+
+[[nodiscard]] bool center_inside(const UiControl& control, UiRect rect) noexcept {
+    return rect.contains(control.bounds.x + control.bounds.width * 0.5F,
+        control.bounds.y + control.bounds.height * 0.5F);
+}
+
+void draw_top_status(Canvas& canvas, const PlayerUiLayout& layout,
+    const PlayerUiPresentation& presentation, float scale) {
+    const std::size_t count = std::min<std::size_t>(presentation.city_status_count,
+        presentation.city_status.size());
+    const float padding = 7.0F * scale;
+    const float gap = 6.0F * scale;
+    const float pill = 38.0F * scale;
+    const float desired = count == 0U ? 132.0F * scale :
+        padding * 2.0F + pill * static_cast<float>(count) +
+            gap * static_cast<float>(count - 1U);
+    const float tray_width = std::min(layout.top_nav.width, desired);
+    const UiRect tray{layout.top_nav.x + (layout.top_nav.width - tray_width) * 0.5F,
+        layout.top_nav.y, tray_width, layout.top_nav.height};
+    surface(canvas, tray, {hud[0], hud[1], hud[2], 0.54F}, 12.0F * scale,
+        scale, {1.0F, 1.0F, 1.0F, 0.08F});
+    if (count == 0U) {
+        centered_label(canvas, tray, "CITY SYSTEMS", 1.05F * scale, muted);
+        return;
+    }
+
+    float x = tray.x + padding;
+    for (std::size_t index = 0U; index < count; ++index) {
+        const auto& status = presentation.city_status[index];
+        const UiRect status_rect{x, tray.y + 7.0F * scale, pill, pill};
+        surface(canvas, status_rect, {0.106F, 0.149F, 0.196F, 0.74F},
+            10.0F * scale, scale, line_soft, false);
+        const Color state_color = quality_color(status.quality);
+        canvas.rounded({status_rect.x + 4.0F * scale,
+            status_rect.y + status_rect.height - 4.0F * scale,
+            status_rect.width - 8.0F * scale, 3.0F * scale},
+            1.5F * scale, state_color);
+        const auto short_label = ascii_text(status.short_label, 4U);
+        const double finite_quality = std::isfinite(status.quality) ?
+            std::clamp(status.quality, 0.0, 1.0) : 0.0;
+        const auto percent = std::format("{:.0f}%", finite_quality * 100.0);
+        centered_label(canvas, {status_rect.x, status_rect.y + 5.0F * scale,
+            status_rect.width, 12.0F * scale}, short_label,
+            (short_label.size() > 3U ? 0.72F : 0.82F) * scale, text);
+        centered_label(canvas, {status_rect.x, status_rect.y + 19.0F * scale,
+            status_rect.width, 10.0F * scale}, percent,
+            0.62F * scale, state_color);
+        x += pill + gap;
+    }
+}
+
+void draw_legend(Canvas& canvas, UiRect rect,
+    const PlayerUiPresentation& presentation, float scale, bool show_title) {
+    if (rect.width <= 0.0F || rect.height <= 0.0F) return;
+    if (show_title) {
+        label(canvas, rect.x, rect.y,
+            ascii_text(presentation.legend_title.empty() ?
+                std::string_view{"DATA SCALE"} : presentation.legend_title, 22U),
+            0.92F * scale, muted);
+    }
+    const float bar_y = rect.y + (show_title ? 12.0F * scale : 0.0F);
+    const float label_space = 27.0F * scale;
+    const float bar_x = rect.x + label_space;
+    const float bar_width = std::max(12.0F * scale,
+        rect.width - label_space * 2.0F);
+    label(canvas, rect.x, bar_y + 1.0F * scale, "LOW", 0.70F * scale, muted);
+    constexpr std::array<Color, 6> ramp{{
+        {0.067F, 0.251F, 0.337F, 0.95F}, {0.106F, 0.424F, 0.557F, 0.95F},
+        {0.216F, 0.780F, 1.0F, 0.95F}, {0.435F, 0.820F, 0.549F, 0.95F},
+        {1.0F, 0.702F, 0.278F, 0.95F}, {1.0F, 0.353F, 0.396F, 0.95F}}};
+    const float part = bar_width / static_cast<float>(ramp.size());
+    for (std::size_t index = 0U; index < ramp.size(); ++index) {
+        canvas.quad({bar_x + part * static_cast<float>(index), bar_y,
+            part + 0.5F * scale, 7.0F * scale}, ramp[index]);
+    }
+    label(canvas, bar_x + bar_width + 5.0F * scale,
+        bar_y + 1.0F * scale, "HIGH", 0.70F * scale, text);
+    if (presentation.legend_value_count >= 2U &&
+        rect.height >= 28.0F * scale) {
+        label(canvas, bar_x, bar_y + 11.0F * scale,
+            compact_number(presentation.legend_values.front()),
+            0.68F * scale, muted);
+        const auto maximum = compact_number(
+            presentation.legend_values[presentation.legend_value_count - 1U]);
+        label(canvas, bar_x + bar_width -
+            label_width(maximum, 0.68F * scale),
+            bar_y + 11.0F * scale, maximum, 0.68F * scale, text);
+    }
+}
+
+void draw_corner_controls(Canvas& canvas, const PlayerUiLayout& layout,
+    const PlayerUiState& state, float scale, DrawnControls& drawn) {
+    for (const auto& control : layout.controls) {
+        if (!is_corner_control(control.id) || !drawn.take(control.id)) continue;
+        draw_control(canvas, control, scale, state.category, ControlLook::Icon);
+    }
+}
+
+void draw_data_panel(Canvas& canvas, const PlayerUiLayout& layout,
+    const PlayerUiState& state, const PlayerUiPresentation& presentation,
+    float scale, DrawnControls& drawn) {
+    if (!state.data_panel_open || layout.data_panel.width <= 0.0F) return;
+    surface(canvas, layout.data_panel, dense, 11.0F * scale, scale);
+    label(canvas, layout.data_panel.x + 12.0F * scale,
+        layout.data_panel.y + 11.0F * scale,
+        "DATA VIEWS", 1.15F * scale, text);
+    canvas.quad({layout.data_panel.x + 1.0F * scale,
+        layout.data_panel.y + 34.0F * scale,
+        layout.data_panel.width - 2.0F * scale, std::max(1.0F, scale)}, line);
+    for (const auto& control : layout.controls) {
+        if (!is_data_control(control.id) ||
+            !center_inside(control, layout.data_panel) ||
+            !drawn.take(control.id)) continue;
+        draw_control(canvas, control, scale, state.category, ControlLook::Wide);
+    }
+    if (state.category == BuildCategory::Data) {
+        draw_legend(canvas, {layout.data_panel.x + 10.0F * scale,
+            layout.data_panel.y + layout.data_panel.height - 27.0F * scale,
+            layout.data_panel.width - 20.0F * scale, 24.0F * scale},
+            presentation, scale, false);
+    }
+}
+
+void draw_bottom_hud(Canvas& canvas, const PlayerUiLayout& layout,
+    const PlayerUiState& state, const PlayerUiPresentation& presentation,
+    float scale, DrawnControls& drawn) {
+    for (const auto& block_rect : layout.bottom_blocks)
+        surface(canvas, block_rect, hud, 11.0F * scale, scale);
+
+    const auto& city = layout.bottom_blocks[0];
+    label(canvas, city.x + 12.0F * scale, city.y + 16.0F * scale,
+        ascii_text(presentation.city_name.empty() ?
+            std::string_view{"METROPLEX"} : presentation.city_name, 16U),
+        1.75F * scale, text);
+    label(canvas, city.x + 12.0F * scale, city.y + 44.0F * scale,
+        "CITY ADMINISTRATION", 0.82F * scale, muted);
+    for (const auto& control : layout.controls) {
+        if (control.id != UiControlId::InspectTool ||
+            !drawn.take(control.id)) continue;
+        draw_control(canvas, control, scale, state.category,
+            ControlLook::Speed);
+    }
+
+    const auto& demand = layout.bottom_blocks[1];
+    label(canvas, demand.x + 9.0F * scale, demand.y + 7.0F * scale,
+        "DEMAND", 0.78F * scale, muted);
+    constexpr std::array<std::string_view, 3> demand_labels{"R", "C", "I"};
+    constexpr std::array<Color, 3> demand_colors{{
+        {0.314F, 0.831F, 0.482F, 1.0F}, ok,
+        {0.663F, 0.902F, 0.373F, 1.0F}}};
+    for (std::size_t index = 0U; index < demand_labels.size(); ++index) {
+        const float row_y = demand.y +
+            (22.0F + 15.0F * static_cast<float>(index)) * scale;
+        label(canvas, demand.x + 10.0F * scale, row_y - 1.0F * scale,
+            demand_labels[index], 0.92F * scale, text);
+        const UiRect track{demand.x + 29.0F * scale, row_y,
+            std::max(8.0F * scale, demand.width - 40.0F * scale),
+            6.0F * scale};
+        canvas.rounded(track, 3.0F * scale,
+            {1.0F, 1.0F, 1.0F, 0.08F});
+        const double finite_value =
+            std::isfinite(presentation.demand_values[index]) ?
+                presentation.demand_values[index] : 0.0;
+        const float ratio = static_cast<float>(
+            std::clamp(finite_value, 0.0, 1.0));
+        if (ratio > 0.0F) {
+            canvas.rounded({track.x, track.y,
+                track.width * ratio, track.height},
+                std::min(3.0F * scale, track.width * ratio * 0.5F),
+                demand_colors[index]);
+        }
+    }
+
+    const auto& vitals = layout.bottom_blocks[2];
+    const float half = vitals.width * 0.5F;
+    const double balance = presentation.hud.revenue -
+        presentation.hud.expenses;
+    const auto draw_vital = [&](float x, float y, std::string_view name,
+                                const std::string& value,
+                                Color value_color) {
+        label(canvas, x, y, name, 0.72F * scale, muted);
+        label(canvas, x, y + 11.0F * scale,
+            ascii_text(value, 12U), 1.08F * scale, value_color);
+    };
+    draw_vital(vitals.x + 10.0F * scale, vitals.y + 7.0F * scale,
+        "POP", compact_number(
+            static_cast<double>(presentation.hud.population)), text);
+    draw_vital(vitals.x + half, vitals.y + 7.0F * scale,
+        "CASH", compact_number(presentation.hud.municipal_cash, true), text);
+    draw_vital(vitals.x + 10.0F * scale, vitals.y + 39.0F * scale,
+        "BAL", (balance >= 0.0 ? "+" : "") + compact_number(balance, true),
+        balance >= 0.0 ? ok : danger);
+    draw_vital(vitals.x + half, vitals.y + 39.0F * scale,
+        "ALERT", std::to_string(presentation.hud.warning_count),
+        presentation.hud.warning_count == 0U ? muted : warn);
+
+    const auto& tools = layout.bottom_blocks[3];
+    label(canvas, tools.x + 9.0F * scale, tools.y + 4.0F * scale,
+        "BUILD TOOLS", 0.70F * scale, muted);
+    const auto active_tool =
+        ascii_text(tool_name(presentation.hud.active_tool), 14U);
+    label(canvas, tools.x + tools.width -
+        label_width(active_tool, 0.70F * scale) - 9.0F * scale,
+        tools.y + 4.0F * scale, active_tool, 0.70F * scale, accent);
+    for (const auto& control : layout.controls) {
+        if (!is_dock_control(control.id) || !drawn.take(control.id)) continue;
+        draw_control(canvas, control, scale, state.category, ControlLook::Dock);
+    }
+
+    const auto& speed = layout.bottom_blocks[4];
+    const auto date = std::format("{:04}/{:02}",
+        presentation.calendar_year,
+        static_cast<unsigned int>(presentation.calendar_month));
+    centered_label(canvas, {speed.x, speed.y + 5.0F * scale,
+        speed.width, 15.0F * scale}, date, 0.92F * scale, muted);
+    for (const auto& control : layout.controls) {
+        if (!is_speed_control(control.id) || !drawn.take(control.id)) continue;
+        draw_control(canvas, control, scale, state.category, ControlLook::Speed);
+    }
+}
+
+void draw_context_panel(Canvas& canvas, const PlayerUiLayout& layout,
+    const PlayerUiState& state, const PlayerUiPresentation& presentation,
+    float scale, DrawnControls& drawn) {
+    if (!state.context_panel_open || !presentation.context_panel_visible ||
+        layout.context_panel.width <= 0.0F ||
+        layout.context_panel.height <= 0.0F) return;
+    const Color category = category_color(state.category);
+    surface(canvas, layout.context_panel, dense, 11.0F * scale, scale,
+        {category[0], category[1], category[2], 0.38F});
+    label(canvas, layout.context_panel.x + 13.0F * scale,
+        layout.context_panel.y + 12.0F * scale,
+        category_title(state.category), 1.10F * scale, text);
+    if (presentation.preview_active) {
+        const auto cost =
+            "COST " + compact_number(presentation.estimated_cost, true);
+        label(canvas, layout.context_panel.x + layout.context_panel.width -
+            label_width(cost, 0.82F * scale) - 43.0F * scale,
+            layout.context_panel.y + 13.0F * scale, cost,
+            0.82F * scale,
+            presentation.preview_valid ? warn : danger);
+    }
+    canvas.quad({layout.context_panel.x + 1.0F * scale,
+        layout.context_panel.y + 34.0F * scale,
+        layout.context_panel.width - 2.0F * scale,
+        std::max(1.0F, scale)}, line);
+
+    for (const auto& control : layout.controls) {
+        if (!is_context_control(control.id) || !drawn.take(control.id)) continue;
+        draw_control(canvas, control, scale, state.category,
+            control.id == UiControlId::CloseContext ?
+                ControlLook::Icon : ControlLook::Wide);
+    }
+
+    if (state.category == BuildCategory::Data && state.data_panel_open) {
+        draw_legend(canvas, {layout.context_panel.x + 18.0F * scale,
+            layout.context_panel.y + 49.0F * scale,
+            layout.context_panel.width - 36.0F * scale, 42.0F * scale},
+            presentation, scale, true);
+    } else if (state.category == BuildCategory::Demolition) {
+        label(canvas, layout.context_panel.x + 16.0F * scale,
+            layout.context_panel.y + 53.0F * scale,
+            "SELECT A CITY ASSET TO REMOVE", 1.0F * scale, warn);
+    }
+    if (!presentation.feedback.empty()) {
+        label(canvas, layout.context_panel.x + 14.0F * scale,
+            layout.context_panel.y + layout.context_panel.height -
+                14.0F * scale,
+            ascii_text(presentation.feedback, 54U), 0.75F * scale,
+            presentation.preview_active && !presentation.preview_valid ?
+                danger : muted);
+    }
+}
+
+void draw_news(Canvas& canvas, const PlayerUiLayout& layout,
+    const PlayerUiPresentation& presentation, float scale,
+    DrawnControls& drawn) {
+    surface(canvas, layout.news_dock,
+        {0.043F, 0.071F, 0.098F, 0.76F},
+        12.0F * scale, scale);
+    label(canvas, layout.news_dock.x + 12.0F * scale,
+        layout.news_dock.y + 11.0F * scale,
+        "CITY FEED", 0.96F * scale, text);
+    const std::size_t feed_count = !presentation.city_feed.empty() ?
+        presentation.city_feed.size() : presentation.notifications.size();
+    const auto count_text =
+        std::to_string(std::min<std::size_t>(feed_count, 99U));
+    const UiRect badge{
+        layout.news_dock.x + layout.news_dock.width - 29.0F * scale,
+        layout.news_dock.y + 7.0F * scale,
+        22.0F * scale, 20.0F * scale};
+    canvas.rounded(badge, 10.0F * scale,
+        feed_count == 0U ? button_hover : danger);
+    centered_label(canvas, badge, count_text, 0.75F * scale, text);
+    for (const auto& control : layout.controls) {
+        if (control.id == UiControlId::NotificationsScreen) {
+            (void)drawn.take(control.id);
+            break;
+        }
+    }
+
+    const std::size_t shown = std::min<std::size_t>(feed_count, 3U);
+    if (shown == 0U) return;
+    const float gap = 5.0F * scale;
+    const float item_height = (layout.notification_panel.height -
+        gap * static_cast<float>(shown - 1U)) /
+        static_cast<float>(shown);
+    for (std::size_t index = 0U; index < shown; ++index) {
+        std::string title_value;
+        std::string detail_value;
+        NotificationSeverity severity = NotificationSeverity::Info;
+        if (!presentation.city_feed.empty()) {
+            const auto& item = presentation.city_feed[index];
+            title_value = ascii_text(item.title, 31U);
+            detail_value = ascii_text(item.detail, 27U);
+            severity = item.severity;
+        } else {
+            const auto source_index =
+                presentation.notifications.size() - shown + index;
+            const auto& item = presentation.notifications[source_index];
+            title_value = ascii_text(item.message_key, 31U);
+            detail_value = "CITY ALERT";
+            severity = item.severity;
+        }
+        const UiRect item_rect{
+            layout.notification_panel.x,
+            layout.notification_panel.y +
+                (item_height + gap) * static_cast<float>(index),
+            layout.notification_panel.width, item_height};
+        const Color tier = severity_color(severity);
+        surface(canvas, item_rect,
+            {0.043F, 0.071F, 0.098F, 0.88F},
+            10.0F * scale, scale,
+            {tier[0], tier[1], tier[2], 0.42F});
+        label(canvas, item_rect.x + 10.0F * scale,
+            item_rect.y + 6.0F * scale,
+            title_value, 0.88F * scale, text);
+        label(canvas, item_rect.x + 10.0F * scale,
+            item_rect.y + item_rect.height - 10.0F * scale,
+            detail_value, 0.66F * scale, tier);
+    }
+}
+
+void draw_inspector(Canvas& canvas,
+    const PlayerUiPresentation& presentation, float scale) {
+    if (presentation.management_rows.empty()) return;
+    const UiRect inspector{
+        canvas.width - 350.0F * scale, 76.0F * scale,
+        330.0F * scale,
+        std::min(430.0F * scale,
+            canvas.height - 250.0F * scale)};
+    surface(canvas, inspector, dense, 12.0F * scale, scale,
+        {accent[0], accent[1], accent[2], 0.30F});
+    label(canvas, inspector.x + 14.0F * scale,
+        inspector.y + 11.0F * scale,
+        "INSPECTOR", 0.74F * scale, muted);
+    label(canvas, inspector.x + 14.0F * scale,
+        inspector.y + 27.0F * scale,
+        ascii_text(presentation.management_title.empty() ?
+            std::string_view{"SELECTION"} :
+            presentation.management_title, 34U),
+        1.18F * scale, text);
+    canvas.quad({
+        inspector.x + 1.0F * scale,
+        inspector.y + 47.0F * scale,
+        inspector.width - 2.0F * scale,
+        std::max(1.0F, scale)}, line);
+    const std::size_t shown =
+        std::min<std::size_t>(presentation.management_rows.size(), 11U);
+    for (std::size_t index = 0U; index < shown; ++index) {
+        const float row_y = inspector.y +
+            (57.0F + 31.0F * static_cast<float>(index)) * scale;
+        if ((index % 2U) == 0U) {
+            canvas.rounded({
+                inspector.x + 9.0F * scale,
+                row_y - 6.0F * scale,
+                inspector.width - 18.0F * scale,
+                26.0F * scale},
+                6.0F * scale,
+                {1.0F, 1.0F, 1.0F, 0.035F});
+        }
+        label(canvas, inspector.x + 14.0F * scale, row_y,
+            ascii_text(presentation.management_rows[index].label, 20U),
+            0.85F * scale, muted);
+        label(canvas, inspector.x + 151.0F * scale, row_y,
+            ascii_text(presentation.management_rows[index].value, 22U),
+            0.88F * scale, text);
+    }
+}
+
+void draw_tutorial(Canvas& canvas, const PlayerUiLayout& layout,
+    const PlayerUiState& state,
+    const PlayerUiPresentation& presentation, float scale,
+    DrawnControls& drawn) {
+    if (!presentation.tutorial.visible) return;
+    const float tutorial_width =
+        std::min(660.0F * scale, canvas.width - 300.0F * scale);
+    const UiRect tutorial{
+        (canvas.width - tutorial_width) * 0.5F,
+        76.0F * scale,
+        tutorial_width, 112.0F * scale};
+    surface(canvas, tutorial, dense, 12.0F * scale, scale,
+        {accent[0], accent[1], accent[2], 0.42F});
+    label(canvas, tutorial.x + 14.0F * scale,
+        tutorial.y + 12.0F * scale,
+        ascii_text(presentation.tutorial.title, 46U),
+        1.12F * scale, accent);
+    label(canvas, tutorial.x + 14.0F * scale,
+        tutorial.y + 39.0F * scale,
+        ascii_text(presentation.tutorial.instruction, 78U),
+        0.85F * scale, text);
+    if (!presentation.tutorial.hint.empty()) {
+        label(canvas, tutorial.x + 14.0F * scale,
+            tutorial.y + 61.0F * scale,
+            ascii_text(presentation.tutorial.hint, 78U),
+            0.78F * scale, warn);
+    }
+    const UiRect progress{
+        tutorial.x + 14.0F * scale,
+        tutorial.y + tutorial.height - 15.0F * scale,
+        tutorial.width - 28.0F * scale, 6.0F * scale};
+    canvas.rounded(progress, 3.0F * scale,
+        {1.0F, 1.0F, 1.0F, 0.08F});
+    const float amount =
+        std::clamp(presentation.tutorial.progress, 0.0F, 1.0F);
+    if (amount > 0.0F) {
+        canvas.rounded({
+            progress.x, progress.y,
+            progress.width * amount, progress.height},
+            std::min(3.0F * scale,
+                progress.width * amount * 0.5F), accent);
+    }
+
+    for (const auto& control : layout.controls) {
+        if (control.id != UiControlId::TutorialSkip ||
+            !drawn.take(control.id)) continue;
+        draw_control(canvas, control, scale, state.category,
+            ControlLook::Tutorial);
+    }
+    if (const auto target =
+        tutorial_highlight_control(presentation.tutorial.highlight, state)) {
+        const auto found = std::find_if(
+            layout.controls.begin(), layout.controls.end(),
+            [target](const UiControl& control) {
+                return control.id == *target;
+            });
+        if (found != layout.controls.end() &&
+            (presentation.context_panel_visible ||
+                !is_context_control(found->id))) {
+            canvas.outline({
+                found->bounds.x - 3.0F * scale,
+                found->bounds.y - 3.0F * scale,
+                found->bounds.width + 6.0F * scale,
+                found->bounds.height + 6.0F * scale},
+                2.0F * scale, warn);
+        }
+    }
+}
+
+void draw_perf(Canvas& canvas,
+    const PlayerUiPresentation& presentation, float scale) {
+    if (!presentation.perf.visible) return;
+    const UiRect perf{
+        canvas.width - 184.0F * scale, 61.0F * scale,
+        172.0F * scale, 24.0F * scale};
+    surface(canvas, perf,
+        {hud[0], hud[1], hud[2], 0.58F},
+        8.0F * scale, scale, line_soft, false);
+    const auto summary = presentation.perf.fps > 0.0 ?
+        std::format("{:.0f} FPS  CPU {:.1f}  GPU {:.1f}",
+            presentation.perf.fps,
+            presentation.perf.cpu_ms,
+            presentation.perf.gpu_ms) :
+        std::string{"FPS --"};
+    label(canvas, perf.x + 8.0F * scale,
+        perf.y + 8.0F * scale,
+        summary, 0.72F * scale, muted);
+}
+
+void draw_city_shell(Canvas& canvas, const PlayerUiLayout& layout,
+    const PlayerUiState& state,
+    const PlayerUiPresentation& presentation, float scale,
+    DrawnControls& drawn, bool allow_inspector) {
+    if (state.overview_active && layout.overview_backdrop.width > 0.0F) {
+        const UiRect overview_label{
+            (canvas.width - 330.0F * scale) * 0.5F,
+            72.0F * scale,
+            330.0F * scale, 30.0F * scale};
+        surface(canvas, overview_label,
+            {hud[0], hud[1], hud[2], 0.75F},
+            10.0F * scale, scale, line_soft, false);
+        centered_label(canvas, overview_label,
+            "METRO OVERVIEW / CLICK MAP TO RETURN",
+            0.76F * scale, text);
+    }
+    draw_top_status(canvas, layout, presentation, scale);
+    draw_corner_controls(canvas, layout, state, scale, drawn);
+    draw_data_panel(canvas, layout, state, presentation, scale, drawn);
+    draw_bottom_hud(canvas, layout, state, presentation, scale, drawn);
+    draw_context_panel(canvas, layout, state, presentation, scale, drawn);
+    draw_news(canvas, layout, presentation, scale, drawn);
+    if (allow_inspector) draw_inspector(canvas, presentation, scale);
+    draw_tutorial(canvas, layout, state, presentation, scale, drawn);
+    draw_perf(canvas, presentation, scale);
+}
+
+[[nodiscard]] std::string_view management_kicker(UiScreen screen) noexcept {
+    switch (screen) {
+    case UiScreen::Statistics: return "CITY ANALYTICS";
+    case UiScreen::Finance: return "CITY FINANCE";
+    case UiScreen::Municipalities: return "REGIONAL ADMINISTRATION";
+    case UiScreen::RailServices: return "TRANSIT OPERATIONS";
+    case UiScreen::Notifications: return "ADVISORY BOARD";
+    case UiScreen::Settings: return "SYSTEM SETTINGS";
+    case UiScreen::NewGameSetup: return "NEW CITY";
+    default: return "CITY MANAGEMENT";
+    }
+}
+
+void draw_graph(Canvas& canvas, UiRect graph,
+    std::span<const double> values, float scale) {
+    surface(canvas, graph,
+        {0.020F, 0.039F, 0.055F, 0.92F},
+        10.0F * scale, scale, line_soft, false);
+    for (std::size_t index = 1U; index < 4U; ++index) {
+        const float y = graph.y +
+            graph.height * static_cast<float>(index) / 4.0F;
+        canvas.quad({
+            graph.x + 10.0F * scale, y,
+            graph.width - 20.0F * scale,
+            std::max(0.6F, 0.7F * scale)},
+            {1.0F, 1.0F, 1.0F, 0.055F});
+    }
+    if (values.size() < 2U) {
+        centered_label(canvas, graph,
+            "NO HISTORY SAMPLES", 0.92F * scale, muted);
+        return;
+    }
+    const auto [minimum, maximum] =
+        std::minmax_element(values.begin(), values.end());
+    const double range =
+        *maximum > *minimum ? *maximum - *minimum : 1.0;
+    const std::size_t count =
+        std::min<std::size_t>(values.size(), 128U);
+    const std::size_t offset = values.size() - count;
+    const float left = graph.x + 12.0F * scale;
+    const float top = graph.y + 13.0F * scale;
+    const float plot_width = graph.width - 24.0F * scale;
+    const float plot_height = graph.height - 27.0F * scale;
+    float previous_x = left;
+    float previous_y = top + plot_height;
+    for (std::size_t index = 0U; index < count; ++index) {
+        const float ratio_x = static_cast<float>(index) /
+            static_cast<float>(count - 1U);
+        const float ratio_y = static_cast<float>(
+            (values[offset + index] - *minimum) / range);
+        const float x = left + ratio_x * plot_width;
+        const float y = top + plot_height - ratio_y * plot_height;
+        if (index != 0U) {
+            canvas.segment(previous_x, previous_y, x, y,
+                std::max(1.2F, 1.8F * scale), accent);
+        }
+        previous_x = x;
+        previous_y = y;
+    }
+    label(canvas, graph.x + 9.0F * scale,
+        graph.y + 7.0F * scale,
+        compact_number(*maximum), 0.68F * scale, muted);
+    label(canvas, graph.x + 9.0F * scale,
+        graph.y + graph.height - 11.0F * scale,
+        compact_number(*minimum), 0.68F * scale, muted);
+}
+
+void draw_finance_content(Canvas& canvas, UiRect window,
+    const PlayerUiPresentation& presentation, float scale) {
+    const float content_x = window.x + 164.0F * scale;
+    const float label_x = content_x;
+    const float value_x = content_x + 140.0F * scale;
+    const std::size_t shown =
+        std::min<std::size_t>(presentation.management_rows.size(), 14U);
+    for (std::size_t index = 0U; index < shown; ++index) {
+        float row_y = window.y + 72.0F * scale;
+        if (index < 3U) {
+            row_y += static_cast<float>(index) * 31.0F * scale;
+        } else if (index == 3U) {
+            row_y += 98.0F * scale;
+        } else if (index < 8U) {
+            row_y += (108.0F +
+                static_cast<float>(index - 4U) * 31.0F) * scale;
+        } else {
+            row_y += (244.0F +
+                static_cast<float>(index - 8U) * 25.0F) * scale;
+        }
+        if ((index % 2U) == 0U) {
+            canvas.rounded({
+                content_x - 8.0F * scale,
+                row_y - 7.0F * scale,
+                std::min(420.0F * scale,
+                    window.x + window.width - content_x -
+                        18.0F * scale),
+                25.0F * scale},
+                6.0F * scale,
+                {1.0F, 1.0F, 1.0F, 0.032F});
+        }
+        label(canvas, label_x, row_y,
+            ascii_text(
+                presentation.management_rows[index].label, 21U),
+            0.88F * scale, muted);
+        label(canvas, value_x, row_y,
+            ascii_text(
+                presentation.management_rows[index].value, 25U),
+            0.92F * scale, text);
+    }
+
+    const UiRect finance_summary{
+        window.x + window.width - 190.0F * scale,
+        window.y + 68.0F * scale,
+        168.0F * scale,
+        window.height - 91.0F * scale};
+    surface(canvas, finance_summary,
+        {1.0F, 1.0F, 1.0F, 0.025F},
+        10.0F * scale, scale, line_soft, false);
+    label(canvas,
+        finance_summary.x + 11.0F * scale,
+        finance_summary.y + 12.0F * scale,
+        "MONTHLY FLOW", 0.80F * scale, muted);
+    const double revenue =
+        std::max(0.0, presentation.hud.revenue);
+    const double expenses =
+        std::max(0.0, presentation.hud.expenses);
+    const double maximum = std::max({revenue, expenses, 1.0});
+    const float chart_bottom =
+        finance_summary.y + finance_summary.height -
+            50.0F * scale;
+    const float chart_height = std::max(
+        20.0F * scale,
+        finance_summary.height - 105.0F * scale);
+    const float revenue_height =
+        chart_height * static_cast<float>(revenue / maximum);
+    const float expense_height =
+        chart_height * static_cast<float>(expenses / maximum);
+    canvas.rounded({
+        finance_summary.x + 25.0F * scale,
+        chart_bottom - revenue_height,
+        44.0F * scale, revenue_height},
+        6.0F * scale, ok);
+    canvas.rounded({
+        finance_summary.x + 96.0F * scale,
+        chart_bottom - expense_height,
+        44.0F * scale, expense_height},
+        6.0F * scale, warn);
+    label(canvas,
+        finance_summary.x + 23.0F * scale,
+        chart_bottom + 9.0F * scale,
+        "INCOME", 0.70F * scale, ok);
+    label(canvas,
+        finance_summary.x + 94.0F * scale,
+        chart_bottom + 9.0F * scale,
+        "COST", 0.70F * scale, warn);
+    const double balance =
+        presentation.hud.revenue - presentation.hud.expenses;
+    label(canvas,
+        finance_summary.x + 11.0F * scale,
+        finance_summary.y + finance_summary.height -
+            20.0F * scale,
+        "NET " +
+            (balance >= 0.0 ? std::string{"+"} : std::string{}) +
+            compact_number(balance, true),
+        0.80F * scale,
+        balance >= 0.0 ? ok : danger);
+}
+
+void draw_statistics_content(Canvas& canvas, UiRect window,
+    const PlayerUiPresentation& presentation, float scale) {
+    const float content_x = window.x + 174.0F * scale;
+    const float content_width =
+        window.x + window.width - content_x - 20.0F * scale;
+    const std::size_t shown =
+        std::min<std::size_t>(
+            presentation.management_rows.size(), 8U);
+    const std::size_t kpi_count =
+        std::min<std::size_t>(shown, 4U);
+    const float gap = 8.0F * scale;
+    const float card_width = kpi_count == 0U ?
+        content_width :
+        (content_width -
+            gap * static_cast<float>(kpi_count - 1U)) /
+            static_cast<float>(kpi_count);
+    for (std::size_t index = 0U;
+        index < kpi_count; ++index) {
+        const UiRect card{
+            content_x +
+                (card_width + gap) * static_cast<float>(index),
+            window.y + 68.0F * scale,
+            card_width, 55.0F * scale};
+        surface(canvas, card,
+            {1.0F, 1.0F, 1.0F, 0.035F},
+            9.0F * scale, scale, line_soft, false);
+        label(canvas,
+            card.x + 9.0F * scale,
+            card.y + 9.0F * scale,
+            ascii_text(
+                presentation.management_rows[index].label, 16U),
+            0.70F * scale, muted);
+        label(canvas,
+            card.x + 9.0F * scale,
+            card.y + 29.0F * scale,
+            ascii_text(
+                presentation.management_rows[index].value, 15U),
+            1.05F * scale, text);
+    }
+    const UiRect graph{
+        content_x,
+        window.y + 137.0F * scale,
+        content_width,
+        window.height - 190.0F * scale};
+    draw_graph(canvas, graph, presentation.graph_values, scale);
+    for (std::size_t index = 4U; index < shown; ++index) {
+        const float x = content_x +
+            static_cast<float>(index - 4U) * content_width /
+            static_cast<float>(
+                std::max<std::size_t>(1U, shown - 4U));
+        label(canvas, x,
+            window.y + window.height - 36.0F * scale,
+            ascii_text(
+                presentation.management_rows[index].label, 13U),
+            0.66F * scale, muted);
+        label(canvas, x,
+            window.y + window.height - 23.0F * scale,
+            ascii_text(
+                presentation.management_rows[index].value, 12U),
+            0.82F * scale, text);
+    }
+}
+
+void draw_generic_management_content(Canvas& canvas, UiRect window,
+    UiScreen screen, const PlayerUiPresentation& presentation,
+    float scale) {
+    const bool actions_on_left =
+        screen == UiScreen::Settings ||
+        screen == UiScreen::NewGameSetup;
+    const float content_x = window.x +
+        (actions_on_left ? 340.0F : 174.0F) * scale;
+    const float content_width =
+        window.x + window.width - content_x - 20.0F * scale;
+    const std::size_t shown =
+        std::min<std::size_t>(
+            presentation.management_rows.size(), 14U);
+    for (std::size_t index = 0U; index < shown; ++index) {
+        const bool two_columns = shown > 10U;
+        const std::size_t row =
+            two_columns ? index % 7U : index;
+        const std::size_t column =
+            two_columns ? index / 7U : 0U;
+        const float column_gap = 10.0F * scale;
+        const float column_width = two_columns ?
+            (content_width - column_gap) * 0.5F :
+            content_width;
+        const float row_x = content_x +
+            static_cast<float>(column) *
+                (column_width + column_gap);
+        const float row_y = window.y +
+            (73.0F + 29.0F * static_cast<float>(row)) * scale;
+        if ((index % 2U) == 0U) {
+            canvas.rounded({
+                row_x - 8.0F * scale,
+                row_y - 8.0F * scale,
+                column_width + 8.0F * scale,
+                26.0F * scale},
+                6.0F * scale,
+                {1.0F, 1.0F, 1.0F, 0.035F});
+        }
+        label(canvas, row_x, row_y,
+            ascii_text(
+                presentation.management_rows[index].label,
+                two_columns ? 16U : 29U),
+            0.86F * scale, muted);
+        label(canvas,
+            row_x + column_width * 0.52F, row_y,
+            ascii_text(
+                presentation.management_rows[index].value,
+                two_columns ? 17U : 34U),
+            0.90F * scale, text);
+    }
+    if (shown == 0U) {
+        centered_label(canvas, {
+            content_x,
+            window.y + 80.0F * scale,
+            content_width, 180.0F * scale},
+            "NO DATA AVAILABLE", 1.0F * scale, muted);
+    }
+}
+
+void draw_management_modal(Canvas& canvas,
+    const PlayerUiLayout& layout,
+    const PlayerUiState& state,
+    const PlayerUiPresentation& presentation,
+    float scale, DrawnControls& drawn) {
+    canvas.quad({0.0F, 0.0F, canvas.width, canvas.height},
+        {0.016F, 0.031F, 0.047F, 0.48F});
+    const UiRect window{
+        canvas.width * 0.18F,
+        canvas.height * 0.13F,
+        canvas.width * 0.64F,
+        canvas.height * 0.66F};
+    surface(canvas, window, modal, 16.0F * scale, scale);
+    label(canvas,
+        window.x + 16.0F * scale,
+        window.y + 10.0F * scale,
+        management_kicker(state.screen),
+        0.73F * scale, muted);
+    label(canvas,
+        window.x + 16.0F * scale,
+        window.y + 27.0F * scale,
+        ascii_text(
+            presentation.management_title.empty() ?
+                std::string_view{"CITY MANAGEMENT"} :
+                presentation.management_title,
+            46U),
+        1.35F * scale, text);
+    canvas.quad({
+        window.x + 1.0F * scale,
+        window.y + 54.0F * scale,
+        window.width - 2.0F * scale,
+        std::max(1.0F, scale)}, line);
+
+    const float side_width = 150.0F * scale;
+    canvas.quad({
+        window.x + side_width,
+        window.y + 55.0F * scale,
+        std::max(1.0F, scale),
+        window.height - 56.0F * scale}, line);
+    label(canvas,
+        window.x + 14.0F * scale,
+        window.y + 76.0F * scale,
+        "OVERVIEW", 0.82F * scale, accent);
+    label(canvas,
+        window.x + 14.0F * scale,
+        window.y + 105.0F * scale,
+        state.screen == UiScreen::Finance ?
+            "POLICY" : "DETAILS",
+        0.78F * scale, muted);
+    label(canvas,
+        window.x + 14.0F * scale,
+        window.y + 134.0F * scale,
+        state.screen == UiScreen::Statistics ?
+            "HISTORY" : "OPERATIONS",
+        0.78F * scale, muted);
+    label(canvas,
+        window.x + 14.0F * scale,
+        window.y + window.height - 26.0F * scale,
+        "LIVE CITY DATA", 0.68F * scale, muted);
+
+    if (state.screen == UiScreen::Statistics) {
+        draw_statistics_content(
+            canvas, window, presentation, scale);
+    } else if (state.screen == UiScreen::Finance) {
+        draw_finance_content(
+            canvas, window, presentation, scale);
+    } else {
+        draw_generic_management_content(
+            canvas, window, state.screen, presentation, scale);
+    }
+
+    // Layout owns which actions exist. Geometric membership also catches the
+    // CityScreen close button whose enum value precedes finance controls.
+    for (const auto& control : layout.controls) {
+        if (!center_inside(control, window) ||
+            !drawn.take(control.id)) continue;
+        draw_control(canvas, control, scale,
+            state.category, ControlLook::Modal);
+    }
+}
+
+void draw_menu(Canvas& canvas,
+    const PlayerUiLayout& layout,
+    const PlayerUiState& state,
+    const PlayerUiPresentation& presentation,
+    float scale, DrawnControls& drawn) {
+    const Color backdrop =
+        state.screen == UiScreen::MainMenu ?
+            Color{0.016F, 0.031F, 0.047F, 0.96F} :
+            Color{0.016F, 0.031F, 0.047F, 0.68F};
+    canvas.quad({0.0F, 0.0F, canvas.width, canvas.height},
+        backdrop);
+
+    UiRect content{};
+    bool first = true;
+    for (const auto& control : layout.controls) {
+        if (first) {
+            content = control.bounds;
+            first = false;
+        } else {
+            const float right = std::max(
+                content.x + content.width,
+                control.bounds.x + control.bounds.width);
+            const float bottom = std::max(
+                content.y + content.height,
+                control.bounds.y + control.bounds.height);
+            content.x = std::min(content.x, control.bounds.x);
+            content.y = std::min(content.y, control.bounds.y);
+            content.width = right - content.x;
+            content.height = bottom - content.y;
+        }
+    }
+    if (first) return;
+    const UiRect menu{
+        content.x - 16.0F * scale,
+        content.y - 92.0F * scale,
+        content.width + 32.0F * scale,
+        content.height + 129.0F * scale};
+    surface(canvas, menu, modal, 16.0F * scale, scale);
+    const std::string_view kicker =
+        state.screen == UiScreen::PauseMenu ? "PAUSED" :
+        state.screen == UiScreen::DemoEnding ?
+            "DEMO COMPLETE" :
+            "METROPOLITAN CITY BUILDER";
+    label(canvas,
+        menu.x + 17.0F * scale,
+        menu.y + 17.0F * scale,
+        kicker, 0.78F * scale,
+        state.screen == UiScreen::DemoEnding ? ok : muted);
+    const auto title =
+        state.screen == UiScreen::MainMenu ?
+            presentation.product_label :
+        state.screen == UiScreen::PauseMenu ?
+            presentation.city_name :
+            std::string_view{"CITY SAVE READY"};
+    label(canvas,
+        menu.x + 17.0F * scale,
+        menu.y + 39.0F * scale,
+        ascii_text(title, 34U),
+        1.60F * scale, text);
+    label(canvas,
+        menu.x + 17.0F * scale,
+        menu.y + 67.0F * scale,
+        "BUILD " +
+            ascii_text(presentation.build_version, 16U),
+        0.75F * scale, muted);
+    for (const auto& control : layout.controls) {
+        if (!drawn.take(control.id)) continue;
+        draw_control(canvas, control, scale,
+            state.category, ControlLook::Menu);
+    }
+    if (state.screen == UiScreen::DemoEnding) {
+        label(canvas,
+            menu.x + 17.0F * scale,
+            menu.y + menu.height - 19.0F * scale,
+            "YOUR CITY REMAINS AVAILABLE",
+            0.76F * scale, ok);
+    }
+}
+
+void update_metrics(PlayerUiBuildMetrics* metrics,
+    const Canvas& canvas,
+    std::chrono::steady_clock::time_point start) {
+    if (metrics == nullptr) return;
+    metrics->cpu_ms =
+        std::chrono::duration<double, std::milli>(
+            std::chrono::steady_clock::now() - start).count();
+    metrics->vertices = canvas.mesh.vertices.size();
+    metrics->indices = canvas.mesh.indices.size();
+    metrics->glyphs = canvas.glyphs;
 }
 
 } // namespace
 
-PlayerUiMesh build_player_ui_mesh(std::uint32_t width, std::uint32_t height, const PlayerUiState& state,
-    const PlayerUiPresentation& presentation, PlayerUiBuildMetrics* metrics) {
+PlayerUiMesh build_player_ui_mesh(
+    std::uint32_t width, std::uint32_t height,
+    const PlayerUiState& state,
+    const PlayerUiPresentation& presentation,
+    PlayerUiBuildMetrics* metrics) {
     const auto start = std::chrono::steady_clock::now();
-    Canvas canvas{{}, static_cast<float>(std::max(width, 1U)), static_cast<float>(std::max(height, 1U))};
-    const auto layout = build_player_ui_layout(width, height, state);
+    Canvas canvas{
+        {},
+        static_cast<float>(std::max(width, 1U)),
+        static_cast<float>(std::max(height, 1U))};
+    const auto layout =
+        build_player_ui_layout(width, height, state);
     if (!layout.valid(width, height)) return {};
-    const float s = layout.scale;
+    const float scale = layout.scale;
+    DrawnControls drawn{};
 
-    if (state.screen == UiScreen::MainMenu || state.screen == UiScreen::PauseMenu || state.screen == UiScreen::DemoEnding) {
-        canvas.quad({0.0F, 0.0F, canvas.width, canvas.height}, {0.018F, 0.045F, 0.075F, 1.0F});
-        const UiRect panel_rect{canvas.width * 0.25F, canvas.height * 0.12F, canvas.width * 0.50F, canvas.height * 0.78F};
-        canvas.quad(panel_rect, panel); canvas.outline(panel_rect, 2.0F * s, accent);
-        const auto title = state.screen == UiScreen::MainMenu ? presentation.product_label : state.screen == UiScreen::PauseMenu ? "PAUSED" : "DEMO COMPLETE";
-        label(canvas, panel_rect.x + 24.0F * s, panel_rect.y + 24.0F * s, title, 2.6F * s, text);
-        label(canvas, panel_rect.x + 24.0F * s, panel_rect.y + 58.0F * s,
-            "BUILD " + std::string(presentation.build_version), 1.35F * s, muted);
-        if (state.screen == UiScreen::DemoEnding) {
-            label(canvas, panel_rect.x + 24.0F * s, panel_rect.y + 90.0F * s, "CITY SAVE RETAINED", 1.35F * s, accent);
-            label(canvas, panel_rect.x + 24.0F * s, panel_rect.y + 112.0F * s, "FULL VERSION CONTINUATION READY", 1.25F * s, text);
-        }
-        for (const auto& control : layout.controls) draw_control(canvas, control, s, state.category);
-        if (metrics != nullptr) {
-            metrics->cpu_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
-            metrics->vertices = canvas.mesh.vertices.size(); metrics->indices = canvas.mesh.indices.size(); metrics->glyphs = canvas.glyphs;
-        }
+    if (state.screen == UiScreen::MainMenu ||
+        state.screen == UiScreen::PauseMenu ||
+        state.screen == UiScreen::DemoEnding) {
+        draw_menu(
+            canvas, layout, state, presentation, scale, drawn);
+        update_metrics(metrics, canvas, start);
         return std::move(canvas.mesh);
     }
 
-    canvas.quad(layout.top_nav, panel);
-    canvas.outline(layout.top_nav, 2.0F * s, border);
-    if (presentation.perf.visible) {
-        const auto fps = presentation.perf.fps > 0.0 ? std::format("{:.0f} FPS", presentation.perf.fps) : "FPS --";
-        const auto timing = std::format("CPU {:.1f} GPU {:.1f} SIM {:.1f}",
-            presentation.perf.cpu_ms, presentation.perf.gpu_ms, presentation.perf.simulation_ms);
-        const auto camera_info = std::format("{} H{:.0f} V{:.1f}KM D{:.0f} T{:.1f}@{:.0f},{:.0f} E{:.0f},{:.0f},{:.0f}",
-            presentation.perf.zoom_band, presentation.perf.world_height,
-            presentation.perf.visible_width_km, presentation.perf.camera_distance,
-            presentation.perf.target_height, presentation.perf.target_x, presentation.perf.target_z,
-            presentation.perf.camera_x,
-            presentation.perf.camera_y, presentation.perf.camera_z);
-        const auto workload = std::format("DRAW {} TRI {} I{}/{} ID{} C{} UP {:.1f}K T{} R{} B{}",
-            presentation.perf.draw_calls, presentation.perf.triangles,
-            presentation.perf.instances, presentation.perf.resident_instances,
-            presentation.perf.instance_draws, presentation.perf.culled_instances,
-            static_cast<double>(presentation.perf.upload_bytes) / 1024.0,
-            presentation.perf.visible_terrain_pages, presentation.perf.visible_road_pages,
-            presentation.perf.visible_building_pages);
-        label(canvas, layout.top_nav.x + 10.0F * s, layout.top_nav.y + 34.0F * s, fps, 1.15F * s, accent);
-        label(canvas, layout.top_nav.x + 88.0F * s, layout.top_nav.y + 34.0F * s, timing, 1.05F * s, muted);
-        label(canvas, layout.top_nav.x + 300.0F * s, layout.top_nav.y + 34.0F * s, camera_info, 1.05F * s, accent);
-        label(canvas, layout.top_nav.x + 920.0F * s, layout.top_nav.y + 34.0F * s, workload, 1.05F * s, text);
-    }
-    canvas.quad(layout.left_rail, panel);
-    canvas.outline(layout.left_rail, 2.0F * s, border);
-    canvas.quad(layout.bottom_hud, panel);
-    canvas.outline(layout.bottom_hud, 2.0F * s, border);
-    if (presentation.context_panel_visible) {
-        canvas.quad(layout.context_panel, panel);
-        canvas.outline(layout.context_panel, 2.0F * s, category_color(state.category));
-        canvas.quad({layout.context_panel.x, layout.context_panel.y, layout.context_panel.width, 30.0F * s}, panel_light);
-        label(canvas, layout.context_panel.x + 13.0F * s, layout.context_panel.y + 9.0F * s,
-            category_title(state.category), 1.65F * s, text);
-    }
-
     if (state.screen != UiScreen::NewGameSetup) {
-        for (const auto& control : layout.controls) {
-            const bool inside_context = control.bounds.x < layout.context_panel.x + layout.context_panel.width &&
-                control.bounds.x + control.bounds.width > layout.context_panel.x &&
-                control.bounds.y < layout.context_panel.y + layout.context_panel.height &&
-                control.bounds.y + control.bounds.height > layout.context_panel.y;
-            if (presentation.context_panel_visible || !inside_context) {
-                draw_control(canvas, control, s, state.category);
-            }
-        }
+        draw_city_shell(
+            canvas, layout, state, presentation, scale, drawn,
+            state.screen == UiScreen::City);
     }
-
-    const bool tutorial_screen = state.screen != UiScreen::MainMenu && state.screen != UiScreen::PauseMenu &&
-        state.screen != UiScreen::DemoEnding && state.screen != UiScreen::NewGameSetup;
-    if (presentation.tutorial.visible && tutorial_screen) {
-        const float tutorial_width = std::min(720.0F * s, canvas.width - 450.0F * s);
-        const UiRect tutorial_panel{90.0F * s, 76.0F * s, tutorial_width, 122.0F * s};
-        canvas.quad(tutorial_panel, {0.025F, 0.065F, 0.105F, 0.97F});
-        canvas.outline(tutorial_panel, 2.0F * s, accent);
-        label(canvas, tutorial_panel.x + 14.0F * s, tutorial_panel.y + 12.0F * s,
-            presentation.tutorial.title.substr(0U, 40U), 1.65F * s, accent);
-        label(canvas, tutorial_panel.x + 14.0F * s, tutorial_panel.y + 42.0F * s,
-            presentation.tutorial.instruction.substr(0U, 86U), 1.25F * s, text);
-        if (!presentation.tutorial.hint.empty()) label(canvas, tutorial_panel.x + 14.0F * s, tutorial_panel.y + 67.0F * s,
-            presentation.tutorial.hint.substr(0U, 86U), 1.15F * s, warning);
-        const UiRect progress{tutorial_panel.x + 14.0F * s, tutorial_panel.y + 99.0F * s, tutorial_panel.width - 28.0F * s, 9.0F * s};
-        canvas.quad(progress, {0.07F, 0.13F, 0.18F, 1.0F});
-        canvas.quad({progress.x, progress.y, progress.width * std::clamp(presentation.tutorial.progress, 0.0F, 1.0F), progress.height}, accent);
-        if (const auto target = tutorial_highlight_control(presentation.tutorial.highlight, state)) {
-            const auto found = std::find_if(layout.controls.begin(), layout.controls.end(), [target](const auto& control) { return control.id == *target; });
-            if (found != layout.controls.end()) canvas.outline(found->bounds, 3.0F * s, warning);
-        }
-    }
-
-    const float stats_x = layout.bottom_hud.x + 236.0F * s;
-    label(canvas, stats_x, layout.bottom_hud.y + 15.0F * s, "CITY STATUS", 1.5F * s, muted);
-    label(canvas, stats_x, layout.bottom_hud.y + 38.0F * s,
-        "CASH " + compact_number(presentation.hud.municipal_cash, true), 1.8F * s, text);
-    label(canvas, stats_x, layout.bottom_hud.y + 63.0F * s,
-        "POP " + compact_number(static_cast<double>(presentation.hud.population)), 1.8F * s, text);
-    const double balance = presentation.hud.revenue - presentation.hud.expenses;
-    label(canvas, stats_x + 190.0F * s, layout.bottom_hud.y + 38.0F * s,
-        "BAL " + compact_number(balance, true), 1.7F * s, balance < 0.0 ? critical : accent);
-    label(canvas, stats_x + 190.0F * s, layout.bottom_hud.y + 63.0F * s,
-        "WARN " + std::to_string(presentation.hud.warning_count), 1.7F * s,
-        presentation.hud.warning_count == 0U ? muted : warning);
-
-    const float ticker_x = layout.bottom_hud.x + 545.0F * s;
-    const float ticker_width = std::max(120.0F * s, layout.bottom_hud.width - 560.0F * s);
-    canvas.quad({ticker_x, layout.bottom_hud.y + 14.0F * s, ticker_width, 74.0F * s}, panel_light);
-    canvas.outline({ticker_x, layout.bottom_hud.y + 14.0F * s, ticker_width, 74.0F * s}, s, border);
-    label(canvas, ticker_x + 12.0F * s, layout.bottom_hud.y + 26.0F * s,
-        "ACTIVE " + std::string(tool_name(presentation.hud.active_tool)), 1.5F * s, accent);
-    const auto feedback_color = presentation.preview_active && !presentation.preview_valid ? critical : text;
-    label(canvas, ticker_x + 12.0F * s, layout.bottom_hud.y + 49.0F * s,
-        presentation.feedback.substr(0U, 38U), 1.45F * s, feedback_color);
-    if (presentation.preview_active) {
-        label(canvas, ticker_x + ticker_width - 125.0F * s, layout.bottom_hud.y + 26.0F * s,
-            "COST " + compact_number(presentation.estimated_cost, true), 1.35F * s, warning);
-    }
-
-    if (state.category == BuildCategory::Data) {
-        const float legend_y = layout.context_panel.y + layout.context_panel.height - 33.0F * s;
-        label(canvas, layout.context_panel.x + 16.0F * s, legend_y,
-            presentation.legend_title.empty() ? "LOW" : presentation.legend_title.substr(0U, 12U), 1.3F * s, muted);
-        for (int index = 0; index < 6; ++index) {
-            const float t = static_cast<float>(index) / 5.0F;
-            canvas.quad({layout.context_panel.x + 72.0F * s + static_cast<float>(index) * 38.0F * s,
-                legend_y - 2.0F * s, 38.0F * s, 14.0F * s}, {0.08F + 0.8F * t, 0.72F - 0.4F * t, 0.85F - 0.7F * t, 0.92F});
-        }
-        label(canvas, layout.context_panel.x + 316.0F * s, legend_y, "HIGH", 1.3F * s, text);
-        if (presentation.legend_value_count >= 2U) {
-            label(canvas, layout.context_panel.x + 70.0F * s, legend_y + 17.0F * s,
-                compact_number(presentation.legend_values.front()), 1.1F * s, muted);
-            label(canvas, layout.context_panel.x + 285.0F * s, legend_y + 17.0F * s,
-                compact_number(presentation.legend_values[presentation.legend_value_count - 1U]), 1.1F * s, text);
-        }
-    }
-
     if (state.screen != UiScreen::City) {
-        const UiRect modal{canvas.width * 0.18F, canvas.height * 0.13F, canvas.width * 0.64F, canvas.height * 0.66F};
-        canvas.quad(modal, {0.035F, 0.075F, 0.12F, 0.97F});
-        canvas.outline(modal, 2.0F * s, accent);
-        canvas.quad({modal.x, modal.y, modal.width, 44.0F * s}, panel_light);
-        label(canvas, modal.x + 18.0F * s, modal.y + 14.0F * s,
-            presentation.management_title.empty() ? "CITY MANAGEMENT" : presentation.management_title.substr(0U, 42U), 2.0F * s, text);
-        const auto shown = std::min<std::size_t>(presentation.management_rows.size(), 14U);
-        for (std::size_t index = 0U; index < shown; ++index) {
-            const float row_y = modal.y + (66.0F + 31.0F * static_cast<float>(index)) * s;
-            if (index % 2U == 0U) canvas.quad({modal.x + 14.0F * s, row_y - 8.0F * s, modal.width - 28.0F * s, 27.0F * s}, {0.07F, 0.14F, 0.20F, 0.75F});
-            label(canvas, modal.x + 25.0F * s, row_y, presentation.management_rows[index].label.substr(0U, 28U), 1.45F * s, muted);
-            label(canvas, modal.x + modal.width * 0.55F, row_y, presentation.management_rows[index].value.substr(0U, 26U), 1.5F * s, text);
-        }
-        for (const auto& control : layout.controls) {
-            if (state.screen == UiScreen::NewGameSetup ||
-                static_cast<std::uint8_t>(control.id) >= static_cast<std::uint8_t>(UiControlId::TaxResidentialDown)) {
-                draw_control(canvas, control, s, state.category);
-            }
-        }
-        if (state.screen == UiScreen::Statistics && presentation.graph_values.size() >= 2U) {
-            const UiRect graph{modal.x + 24.0F * s, modal.y + modal.height - 145.0F * s,
-                modal.width - 48.0F * s, 112.0F * s};
-            canvas.quad(graph, {0.025F, 0.06F, 0.09F, 0.95F}); canvas.outline(graph, s, border);
-            const auto [minimum, maximum] = std::minmax_element(presentation.graph_values.begin(), presentation.graph_values.end());
-            const double range = *maximum > *minimum ? *maximum - *minimum : 1.0;
-            const auto count = std::min<std::size_t>(presentation.graph_values.size(), 128U);
-            const auto offset = presentation.graph_values.size() - count;
-            for (std::size_t index = 0U; index < count; ++index) {
-                const float x = graph.x + static_cast<float>(index) / static_cast<float>(count - 1U) * (graph.width - 3.0F * s);
-                const float normalized = static_cast<float>((presentation.graph_values[offset + index] - *minimum) / range);
-                const float y = graph.y + graph.height - 8.0F * s - normalized * (graph.height - 20.0F * s);
-                canvas.quad({x, y, std::max(2.0F, 2.0F * s), std::max(2.0F, 2.0F * s)}, accent);
-            }
-            label(canvas, graph.x + 8.0F * s, graph.y + 8.0F * s, "POPULATION HISTORY", 1.2F * s, muted);
-        }
-    } else if (!presentation.management_rows.empty()) {
-        const UiRect inspector{canvas.width - 350.0F * s, 118.0F * s, 330.0F * s,
-            std::min(430.0F * s, canvas.height - 250.0F * s)};
-        canvas.quad(inspector, {0.035F, 0.075F, 0.12F, 0.96F});
-        canvas.outline(inspector, 2.0F * s, accent);
-        canvas.quad({inspector.x, inspector.y, inspector.width, 38.0F * s}, panel_light);
-        label(canvas, inspector.x + 14.0F * s, inspector.y + 12.0F * s,
-            presentation.management_title.substr(0U, 30U), 1.7F * s, text);
-        const auto shown = std::min<std::size_t>(presentation.management_rows.size(), 11U);
-        for (std::size_t index = 0U; index < shown; ++index) {
-            const float row_y = inspector.y + (55.0F + 31.0F * static_cast<float>(index)) * s;
-            label(canvas, inspector.x + 14.0F * s, row_y, presentation.management_rows[index].label.substr(0U, 18U), 1.25F * s, muted);
-            label(canvas, inspector.x + 145.0F * s, row_y, presentation.management_rows[index].value.substr(0U, 20U), 1.25F * s, text);
-        }
+        draw_management_modal(
+            canvas, layout, state, presentation, scale, drawn);
     }
 
-    if (!presentation.notifications.empty()) {
-        const std::size_t shown = std::min<std::size_t>(presentation.notifications.size(), 3U);
-        UiRect notification = layout.notification_panel;
-        notification.height = (24.0F + static_cast<float>(shown) * 22.0F) * s;
-        canvas.quad(notification, panel);
-        canvas.outline(notification, 2.0F * s, warning);
-        label(canvas, notification.x + 11.0F * s, notification.y + 9.0F * s, "CITY ALERTS", 1.4F * s, warning);
-        for (std::size_t index = 0; index < shown; ++index) {
-            const auto& item = presentation.notifications[presentation.notifications.size() - shown + index];
-            const Color item_color = item.severity == NotificationSeverity::Critical ? critical :
-                item.severity == NotificationSeverity::Warning ? warning : text;
-            label(canvas, notification.x + 11.0F * s, notification.y + (31.0F + 22.0F * static_cast<float>(index)) * s,
-                item.message_key.substr(0U, 28U), 1.3F * s, item_color);
-        }
-    }
-
-    if (metrics != nullptr) {
-        metrics->cpu_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
-        metrics->vertices = canvas.mesh.vertices.size();
-        metrics->indices = canvas.mesh.indices.size();
-        metrics->glyphs = canvas.glyphs;
-    }
+    update_metrics(metrics, canvas, start);
     return std::move(canvas.mesh);
 }
 

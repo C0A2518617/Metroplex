@@ -7,6 +7,7 @@
 #include "engine/world/chunk_world.h"
 
 #include <cstdint>
+#include <array>
 #include <optional>
 #include <span>
 #include <string>
@@ -34,7 +35,8 @@ struct UiRect {
 };
 
 enum class UiControlId : std::uint8_t {
-    CaptureOnly, Pause, Roads, Rail, Zoning, Utilities, Civic, Demolition, Data, InspectTool,
+    CaptureOnly, ToggleDataPanel, Overview, QuickSave, OpenMenu, CloseContext,
+    Pause, Roads, Rail, Zoning, Utilities, Civic, Demolition, Data, InspectTool,
     CityScreen, StatisticsScreen, FinanceScreen, MunicipalitiesScreen, RailServicesScreen, NotificationsScreen,
     SettingsScreen,
     SpeedOne, SpeedTwo, SpeedFour,
@@ -74,6 +76,14 @@ struct PlayerUiLayout {
     UiRect bottom_hud{};
     UiRect context_panel{};
     UiRect notification_panel{};
+    UiRect notification_capture{};
+    UiRect corner_left{};
+    UiRect corner_right{};
+    UiRect data_panel{};
+    UiRect news_dock{};
+    UiRect overview_backdrop{};
+    UiRect modal_backdrop{};
+    std::array<UiRect, 5> bottom_blocks{};
     std::vector<UiControl> controls;
 
     [[nodiscard]] bool valid(std::uint32_t width, std::uint32_t height) const noexcept;
@@ -194,6 +204,10 @@ struct PlayerUiState {
     bool ui_capture = false;
     bool confirmation_pending = false;
     bool tutorial_active = false;
+    bool data_panel_open = false;
+    bool context_panel_open = true;
+    bool overview_active = false;
+    bool feed_visible = false;
     std::optional<std::uint64_t> selected_entity;
     std::uint64_t selection_generation = 0;
 

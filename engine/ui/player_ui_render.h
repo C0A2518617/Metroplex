@@ -23,6 +23,18 @@ struct PlayerUiMesh {
 
 struct UiTextRow { std::string_view label; std::string_view value; };
 
+struct HudStatus {
+    std::string_view short_label;
+    std::string_view label;
+    double quality = 1.0;
+};
+
+struct UiFeedItem {
+    std::string_view title;
+    std::string_view detail;
+    NotificationSeverity severity = NotificationSeverity::Info;
+};
+
 struct FramePerfOverlay {
     double fps = 0.0;
     double cpu_ms = 0.0;
@@ -68,6 +80,13 @@ struct PlayerUiPresentation {
     std::span<const double> graph_values;
     std::string_view build_version = "1.0.0";
     std::string_view product_label = "METROPLEX";
+    std::string_view city_name = "METROPLEX";
+    std::uint64_t calendar_year = 1950U;
+    std::uint8_t calendar_month = 1U;
+    std::array<double, 3> demand_values{};
+    std::array<HudStatus, 12> city_status{};
+    std::uint8_t city_status_count = 0U;
+    std::span<const UiFeedItem> city_feed;
     TutorialSnapshot tutorial{};
     bool context_panel_visible = true;
 };

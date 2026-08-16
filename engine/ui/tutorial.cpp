@@ -28,13 +28,13 @@ constexpr std::array<TutorialText, 13> texts{{
     {"Sewage", "Select Sewage in Utilities and build a separate sewage connection.",
         "Open Utilities and choose Sewage.", "Click two endpoints. Sewage treatment remains separate from water delivery.", TutorialHighlightTarget::SewageTool},
     {"Simulation Speed", "Use Pause, 1x, 2x, or 4x and change the current simulation speed.",
-        "The speed controls are on the lower-left status bar.", "Choose a speed different from the current setting.", TutorialHighlightTarget::SimulationControls},
+        "The speed controls are in the lower-right dock.", "Choose a speed different from the current setting.", TutorialHighlightTarget::SimulationControls},
     {"Inspect the City", "Choose Inspect and select a valid building, road, facility, or utility.",
         "Select the Inspect tool marked with a question mark.", "Click an existing entity, not empty terrain, to open its read model.", TutorialHighlightTarget::InspectTool},
     {"Use a Data View", "Open Data Views and activate any available diagnostic overlay.",
-        "Select Data Views from the construction rail.", "Development, utilities, traffic, and land value are useful starting points.", TutorialHighlightTarget::DataViewButton},
+        "Use the upper-left Data Views button.", "Development, utilities, traffic, and land value are useful starting points.", TutorialHighlightTarget::DataViewButton},
     {"Municipal Finance", "Open Finance to review revenue, operating expenses, cash, reserves, and debt.",
-        "Select Finance in the top navigation.", "Viewing the screen is enough; no tax or budget change is required.", TutorialHighlightTarget::FinanceButton},
+        "Select Finance in the bottom tool dock.", "Viewing the screen is enough; no tax or budget change is required.", TutorialHighlightTarget::FinanceButton},
     {"Civic Services", "Build one civic facility. Coverage shows reach; capacity shows how much demand it can serve.",
         "Open Civic and choose an available fire, police, healthcare, or education facility.", "A covered area can still lack capacity when too many residents need service.", TutorialHighlightTarget::CivicMenu},
     {"Build a Rail Service", "Build track, two stations, a depot, and then create a valid local service.",
@@ -86,17 +86,17 @@ TutorialSnapshot build_tutorial_snapshot(const game::TutorialState& state, doubl
 
 std::optional<UiControlId> tutorial_highlight_control(TutorialHighlightTarget target, const PlayerUiState& state) noexcept {
     switch (target) {
-    case TutorialHighlightTarget::RoadMenu: return state.category == BuildCategory::Roads ? UiControlId::RoadLocal : UiControlId::Roads;
-    case TutorialHighlightTarget::ZoningMenu: return state.category == BuildCategory::Zoning ? UiControlId::ZoneResidential : UiControlId::Zoning;
-    case TutorialHighlightTarget::ElectricityTool: return state.category == BuildCategory::Utilities ? UiControlId::UtilityPower : UiControlId::Utilities;
-    case TutorialHighlightTarget::WaterTool: return state.category == BuildCategory::Utilities ? UiControlId::UtilityWater : UiControlId::Utilities;
-    case TutorialHighlightTarget::SewageTool: return state.category == BuildCategory::Utilities ? UiControlId::UtilitySewage : UiControlId::Utilities;
+    case TutorialHighlightTarget::RoadMenu: return state.category == BuildCategory::Roads && state.context_panel_open ? UiControlId::RoadLocal : UiControlId::Roads;
+    case TutorialHighlightTarget::ZoningMenu: return state.category == BuildCategory::Zoning && state.context_panel_open ? UiControlId::ZoneResidential : UiControlId::Zoning;
+    case TutorialHighlightTarget::ElectricityTool: return state.category == BuildCategory::Utilities && state.context_panel_open ? UiControlId::UtilityPower : UiControlId::Utilities;
+    case TutorialHighlightTarget::WaterTool: return state.category == BuildCategory::Utilities && state.context_panel_open ? UiControlId::UtilityWater : UiControlId::Utilities;
+    case TutorialHighlightTarget::SewageTool: return state.category == BuildCategory::Utilities && state.context_panel_open ? UiControlId::UtilitySewage : UiControlId::Utilities;
     case TutorialHighlightTarget::SimulationControls: return UiControlId::SpeedOne;
     case TutorialHighlightTarget::InspectTool: return UiControlId::InspectTool;
-    case TutorialHighlightTarget::DataViewButton: return state.category == BuildCategory::Data ? UiControlId::DataDevelopment : UiControlId::Data;
+    case TutorialHighlightTarget::DataViewButton: return state.data_panel_open ? UiControlId::DataDevelopment : UiControlId::ToggleDataPanel;
     case TutorialHighlightTarget::FinanceButton: return UiControlId::FinanceScreen;
-    case TutorialHighlightTarget::CivicMenu: return state.category == BuildCategory::Civic ? UiControlId::CivicFire : UiControlId::Civic;
-    case TutorialHighlightTarget::RailMenu: return state.category == BuildCategory::Rail ? UiControlId::RailTrack : UiControlId::Rail;
+    case TutorialHighlightTarget::CivicMenu: return state.category == BuildCategory::Civic && state.context_panel_open ? UiControlId::CivicFire : UiControlId::Civic;
+    case TutorialHighlightTarget::RailMenu: return state.category == BuildCategory::Rail && state.context_panel_open ? UiControlId::RailTrack : UiControlId::Rail;
     case TutorialHighlightTarget::None: return {};
     }
     return {};

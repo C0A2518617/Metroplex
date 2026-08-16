@@ -6,12 +6,11 @@ Metroplex's production UI is a retained state/model layer rendered through the e
 
 The layout is anchored and resolution-independent. It is validated at 1280×720, 1920×1080, 2560×1440, and 3840×2160, with a clamped scale range of 0.667–2.0 and per-monitor DPI-aware window resizing.
 
-- Top navigation: City, Statistics, Finance, Region, Services, Alerts.
-- Left rail: road, rail, zoning, utilities, civic, demolition, data views, inspect.
-- Context panel: options for the active construction or data category.
-- Bottom bar: pause, 1×/2×/4×, cash, balance, population, warnings, active tool, cost and validity feedback.
-- Right side: notification stack or the selected entity's inspector.
-- Management layer: statistics, finance, municipality, rail-service, and notification screens.
+- Top layer: data/overview shortcuts, quick save/menu shortcuts, and a centered live-service strip.
+- Bottom dock: city/date, R/C/I demand, treasury/population/balance, the primary tool buttons, and pause/1×/2×/4×.
+- Context layer: a centered construction-options card or an upper-left data-view panel.
+- Right side: the combined command/advisor/news city feed or the selected entity's inspector.
+- Management layer: dimmed statistics, finance, municipality, rail-service, notification, settings, menu, and setup modals.
 
 `engine/ui/production_ui.*` defines reusable widgets (panel, button, toggle, tab, label, icon, tooltip, slider, numeric input, dropdown, scroll view, list, progress bar, graph, legend, modal, notification), responsive anchors, input routing, localization fallback, formatting, persistent preferences, and the explicit tool session.
 
@@ -30,4 +29,3 @@ Inspect selects a road in the current DX12 world and shows profile, length, capa
 ## Visual style and performance
 
 The UI uses the existing dark navy/cyan visual language, with amber warnings and red critical states. Read models are collected once per render and the screen mesh is uploaded through the existing DX12 UI pass. Expensive road alert aggregation is refreshed only when the simulation tick changes; history, notification history, and visible lists are bounded.
-

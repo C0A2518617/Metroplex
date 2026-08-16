@@ -6,17 +6,18 @@ Player input is converted into `ui::PlayerCommand` values and placed in `ui::Pla
 
 The main loop consumes commands in sequence order and calls the existing simulation APIs for road placement/removal, zoning, civic placement, tax/funding controls, and simulation speed state. This keeps cost, validation, mutation, and deterministic ordering in the command boundary. A failed command creates a deduplicated notification and never partially mutates the target system.
 
-`PlayerUiState` contains only transient interaction state: active category/tool, overlay, pause/speed selection, capture/confirmation state, and a selection generation. It is not part of world persistence. `PlayerHudSnapshot` is a read-only view model for municipal cash, population, speed, revenue, expenses, fiscal stress, warning count, active tool, and overlay. Its hash is deterministic and can be used for UI regression checks.
+`PlayerUiState` contains only transient interaction state: active category/tool, overlay, open data/context panels, pause/speed selection, capture/confirmation state, and a selection generation. It is not part of world persistence. `PlayerHudSnapshot` is a read-only view model for municipal cash, population, speed, revenue, expenses, fiscal stress, warning count, active tool, and overlay. Its hash is deterministic and can be used for UI regression checks.
 
 ## Screen layout
 
-The DirectX 12 renderer has a dedicated screen-space UI pass. It is depth independent and alpha blended, and draws after terrain, roads, previews, and buildings. A compact 5x7 vector font keeps the first playable UI self-contained; no operating-system font state or texture atlas changes simulation behavior.
+The DirectX 12 renderer has a dedicated screen-space UI pass. It is depth independent and alpha blended, and draws after terrain, roads, previews, and buildings. The visual layout follows the compact city-operations reference: translucent navy acrylic cards, cyan selection, amber warnings, red critical alerts, corner shortcuts, a centered service strip, and a five-block bottom dock. A compact 5x7 vector font keeps this pass self-contained; no operating-system font state or texture atlas changes simulation behavior.
 
-- The left rail contains the six stable categories: roads, zoning, utilities, civic, demolition, and data views.
-- The lower HUD contains pause/speed controls, cash, population, operating balance, warning count, active tool, preview feedback, and estimated road cost.
-- The top nav hosts screen tabs plus a Release-oriented perf overlay (FPS, CPU/GPU/sim, draws, triangles, uploads, visible pages).
-- The lower-right contextual panel contains the choices for the active category. Data views include a labelled low-to-high legend.
-- The upper-right alert card displays up to three deduplicated notifications without interrupting simulation.
+- The upper-left corner opens the data-view panel or toggles the metropolitan camera overview. The upper-right corner provides quick save and the pause/settings menu.
+- The centered service strip summarizes twelve live systems: power, water, sewage, fire, police, healthcare, education, roads, housing, employment, finance, and rail.
+- The five-block bottom dock presents city/date, residential-commercial-industrial demand, cash/population/operating balance, nine main tools, and pause/1x/2x/4x controls.
+- Selecting a construction category opens a centered contextual card above the dock. Data views use a separate upper-left slide panel and retain the authoritative low-to-high legend.
+- The right-side city feed combines command feedback, advisor recommendations, and city news without inventing local events.
+- Statistics, finance, region, rail services, alerts, settings, new-game, and pause screens use a dimmed modal layer. The backdrop captures world input and every management modal has an explicit close action.
 
 The same `PlayerUiLayout` describes rendering and hit testing. Empty panel space captures the click, so clicking a UI background cannot accidentally place a road or facility. Layout scale is clamped and tested at 1280x720, 1920x1080, 2560x1440, and 3840x2160. The Win32 host declares Per-Monitor V2 DPI awareness and resizes on `WM_DPICHANGED`, keeping rendered and mouse coordinates aligned at 150% and other display scales.
 
@@ -27,8 +28,10 @@ The same `PlayerUiLayout` describes rendering and hit testing. Empty panel space
 - Utilities: Water, Sewage, and Power use the existing two-click line interaction.
 - Civic: Fire, Police, Healthcare, and Education place through `PlaceCivicCommand`.
 - Demolition: selecting the tool and clicking a road queues `RemoveRoadCommand`.
-- Data: Development, Land Value, Transportation, Freight, Utilities, Civic, and Economy switch existing snapshot-backed overlays.
+- Inspect: the `?` button in the city block selects roads, buildings, parcels, stations, depots, rail services, civic facilities, utilities, and municipalities through generation-checked inspection models.
+- Data: Development, Land Value, Transportation, Rail Ridership, Freight, Utilities, Civic, and Economy switch existing snapshot-backed overlays.
 - Pause, 1x, 2x, and 4x use `SetSimulationSpeedCommand`. Space and Escape remain consistent shortcuts.
+- Quick Save uses the authoritative `SaveManager` quick-save slot. Metropolitan Overview changes the existing camera zoom and restores the prior view when toggled again.
 
 Developer hotkeys remain available, but ordinary construction and data-view selection no longer depends on them.
 
@@ -38,6 +41,8 @@ Commands are drained in sequence order. UI timing, hover state, and frame rate a
 
 UI state is intentionally not serialized. Save/load restores simulation state, after which the view model and visual projections are rebuilt. The command queue should be drained before a save request; queued commands are not silently serialized.
 
-## Current UX limits
+## Presentation authority and current limits
 
-This pass does not invent simulation values that do not exist. Building, facility, gateway, finance-detail, tax, save/load, pause-menu, and new-game panels still need dedicated view models and command connections. Vector glyphs are readable but are not a localized production font, and hover tooltips/keyboard focus are not implemented yet.
+The service strip, demands, feed, calendar, finance, history, advisor, and rail panels are populated from live C++ snapshots. The HTML reference's fixed day/time/weather/temperature, office demand and office zoning, income-tier taxes, individual bond instruments and ratings, GDP/land-value/temperature histories, five age cohorts, bus/tram routes, fares, rolling-stock types, named districts, crime/pollution/noise, city rename, and Mods are deliberately omitted because their authoritative systems do not exist yet.
+
+The calendar currently exposes year and month only. Rail is the only managed transit mode. Demolition currently commits road removal only. The ASCII vector glyphs are readable but are not a localized production font, and hover tooltips, scrolling lists, text entry, and IME input still require the texture-atlas/input-router production pass.

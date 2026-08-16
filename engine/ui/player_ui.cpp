@@ -38,80 +38,150 @@ bool UiRect::inside(float outer_width, float outer_height) const noexcept {
 PlayerUiLayout build_player_ui_layout(std::uint32_t width, std::uint32_t height, const PlayerUiState& state) {
     PlayerUiLayout layout{};
     if (width == 0U || height == 0U) return layout;
-    layout.scale = std::clamp(std::min(static_cast<float>(width) / 1280.0F,
-        static_cast<float>(height) / 720.0F), 0.72F, 2.0F);
+    layout.scale = std::clamp(std::min(static_cast<float>(width) / 1920.0F,
+        static_cast<float>(height) / 1080.0F), 0.667F, 2.0F);
     const float s = layout.scale;
-    const float margin = 12.0F * s;
-    const float button = 46.0F * s;
+    const float margin = 10.0F * s;
+    const float button = 42.0F * s;
     const float gap = 8.0F * s;
-    const float bottom_height = 102.0F * s;
-    layout.top_nav = {88.0F * s, margin, std::min(780.0F * s, static_cast<float>(width) - 440.0F * s), 56.0F * s};
-    layout.left_rail = {margin, 64.0F * s, 64.0F * s, 8.0F * button + 9.0F * gap};
+    const float bottom_height = 70.0F * s;
+    const float status_width = std::min(548.0F * s, static_cast<float>(width) - 240.0F * s);
+    layout.top_nav = {(static_cast<float>(width) - status_width) * 0.5F, margin,
+        status_width, 52.0F * s};
+    layout.corner_left = {12.0F * s, 11.0F * s, 96.0F * s, 44.0F * s};
+    layout.corner_right = {static_cast<float>(width) - 108.0F * s, 11.0F * s,
+        96.0F * s, 44.0F * s};
+    layout.left_rail = layout.corner_left;
     layout.bottom_hud = {margin, static_cast<float>(height) - bottom_height - margin,
         static_cast<float>(width) - margin * 2.0F, bottom_height};
-    const float panel_width = std::min(430.0F * s, static_cast<float>(width) - 112.0F * s);
-    const float panel_height = 220.0F * s;
-    layout.context_panel = {static_cast<float>(width) - panel_width - margin,
-        layout.bottom_hud.y - panel_height - gap, panel_width, panel_height};
-    layout.notification_panel = {static_cast<float>(width) - 330.0F * s - margin, margin,
-        330.0F * s, 96.0F * s};
+    constexpr std::array<float, 5> block_weights{1.35F, 1.10F, 1.15F, 3.30F, 1.45F};
+    constexpr float total_weight = 8.35F;
+    const float block_gap = 8.0F * s;
+    const float usable_width = layout.bottom_hud.width - block_gap * 4.0F;
+    float block_x = layout.bottom_hud.x;
+    for (std::size_t index = 0U; index < layout.bottom_blocks.size(); ++index) {
+        const float block_width = index + 1U == layout.bottom_blocks.size() ?
+            layout.bottom_hud.x + layout.bottom_hud.width - block_x :
+            usable_width * block_weights[index] / total_weight;
+        layout.bottom_blocks[index] = {block_x, layout.bottom_hud.y, block_width, bottom_height};
+        block_x += block_width + block_gap;
+    }
+    const float panel_width = std::min(700.0F * s, static_cast<float>(width) - 48.0F * s);
+    const float panel_height = 126.0F * s;
+    layout.context_panel = state.context_panel_open ? UiRect{
+        (static_cast<float>(width) - panel_width) * 0.5F,
+        layout.bottom_hud.y - panel_height - gap, panel_width, panel_height} : UiRect{};
+    const float data_height = std::min(356.0F * s, layout.bottom_hud.y - 76.0F * s);
+    layout.data_panel = state.data_panel_open ? UiRect{12.0F * s, 67.0F * s,
+        220.0F * s, std::max(0.0F, data_height)} : UiRect{};
+    layout.news_dock = {static_cast<float>(width) - 166.0F * s,
+        layout.bottom_hud.y - 44.0F * s, 154.0F * s, 34.0F * s};
+    layout.notification_panel = {static_cast<float>(width) - 258.0F * s - 12.0F * s,
+        layout.news_dock.y - 126.0F * s, 258.0F * s, 118.0F * s};
+    if (state.feed_visible) layout.notification_capture = layout.notification_panel;
+    if (state.overview_active && state.screen == UiScreen::City)
+        layout.overview_backdrop = {0.0F, 0.0F, static_cast<float>(width), static_cast<float>(height)};
 
-    float y = layout.left_rail.y + gap;
-    auto rail = [&](UiControlId id, std::string_view short_label, std::string_view label, bool selected) {
-        add_control(layout, id, {layout.left_rail.x + gap, y, button, button}, short_label, label, selected);
-        y += button + gap;
-    };
-    rail(UiControlId::Roads, "R", "ROADS", state.category == BuildCategory::Roads);
-    rail(UiControlId::Rail, "T", "RAIL", state.category == BuildCategory::Rail);
-    rail(UiControlId::Zoning, "Z", "ZONING", state.category == BuildCategory::Zoning);
-    rail(UiControlId::Utilities, "U", "UTILITIES", state.category == BuildCategory::Utilities);
-    rail(UiControlId::Civic, "C", "CIVIC", state.category == BuildCategory::Civic);
-    rail(UiControlId::Demolition, "X", "DEMOLITION", state.category == BuildCategory::Demolition);
-    rail(UiControlId::Data, "D", "DATA VIEWS", state.category == BuildCategory::Data);
-    rail(UiControlId::InspectTool, "?", "INSPECT", state.tool == PlayerTool::Inspect);
+    const float corner_button = 44.0F * s;
+    add_control(layout, UiControlId::ToggleDataPanel,
+        {layout.corner_left.x, layout.corner_left.y, corner_button, corner_button}, "V", "DATA VIEWS", state.data_panel_open);
+    add_control(layout, UiControlId::Overview,
+        {layout.corner_left.x + corner_button + 7.0F * s, layout.corner_left.y, corner_button, corner_button},
+        "M", "METRO VIEW", state.overview_active);
+    add_control(layout, UiControlId::QuickSave,
+        {layout.corner_right.x, layout.corner_right.y, corner_button, corner_button}, "S", "QUICK SAVE", false);
+    add_control(layout, UiControlId::OpenMenu,
+        {layout.corner_right.x + corner_button + 7.0F * s, layout.corner_right.y, corner_button, corner_button}, "G", "SETTINGS", false);
 
-    constexpr std::array<std::pair<UiControlId, std::string_view>, 7> navigation{{
-        {UiControlId::CityScreen, "CITY"}, {UiControlId::StatisticsScreen, "STATS"},
-        {UiControlId::FinanceScreen, "FINANCE"}, {UiControlId::MunicipalitiesScreen, "REGION"},
-        {UiControlId::RailServicesScreen, "SERVICES"}, {UiControlId::NotificationsScreen, "ALERTS"},
-        {UiControlId::SettingsScreen, "SETTINGS"}}};
-    const float nav_width = layout.top_nav.width / static_cast<float>(navigation.size());
-    const float nav_height = 30.0F * s;
-    for (std::size_t index = 0U; index < navigation.size(); ++index) {
-        add_control(layout, navigation[index].first,
-            {layout.top_nav.x + nav_width * static_cast<float>(index), layout.top_nav.y, nav_width - 5.0F * s, nav_height},
-            navigation[index].second.substr(0U, 1U), navigation[index].second,
-            static_cast<std::size_t>(state.screen) == index);
+    constexpr std::array<std::pair<UiControlId, std::string_view>, 9> dock_tools{{
+        {UiControlId::Roads, "R"}, {UiControlId::Zoning, "Z"}, {UiControlId::Civic, "C"},
+        {UiControlId::Rail, "T"}, {UiControlId::Utilities, "U"}, {UiControlId::Demolition, "X"},
+        {UiControlId::FinanceScreen, "$"}, {UiControlId::StatisticsScreen, "S"},
+        {UiControlId::RailServicesScreen, "N"}}};
+    const auto& tools_block = layout.bottom_blocks[3];
+    const float tools_width = static_cast<float>(dock_tools.size()) * button +
+        static_cast<float>(dock_tools.size() - 1U) * 7.0F * s;
+    float tool_x = tools_block.x + std::max(7.0F * s, (tools_block.width - tools_width) * 0.5F);
+    for (const auto [id, short_label] : dock_tools) {
+        const bool selected =
+            (id == UiControlId::Roads && state.category == BuildCategory::Roads) ||
+            (id == UiControlId::Zoning && state.category == BuildCategory::Zoning) ||
+            (id == UiControlId::Civic && state.category == BuildCategory::Civic) ||
+            (id == UiControlId::Rail && state.category == BuildCategory::Rail) ||
+            (id == UiControlId::Utilities && state.category == BuildCategory::Utilities) ||
+            (id == UiControlId::Demolition && state.category == BuildCategory::Demolition) ||
+            (id == UiControlId::FinanceScreen && state.screen == UiScreen::Finance) ||
+            (id == UiControlId::StatisticsScreen && state.screen == UiScreen::Statistics) ||
+            (id == UiControlId::RailServicesScreen && state.screen == UiScreen::RailServices);
+        add_control(layout, id, {tool_x, tools_block.y + (tools_block.height - button) * 0.5F,
+            button, button}, short_label, ui_control_name(id), selected);
+        tool_x += button + 7.0F * s;
+    }
+
+    add_control(layout, UiControlId::NotificationsScreen, layout.news_dock,
+        "!", "CITY FEED", state.screen == UiScreen::Notifications);
+    const auto& city_block = layout.bottom_blocks[0];
+    const float inspect_size = 30.0F * s;
+    add_control(layout, UiControlId::InspectTool,
+        {city_block.x + city_block.width - inspect_size - 8.0F * s,
+            city_block.y + (city_block.height - inspect_size) * 0.5F,
+            inspect_size, inspect_size}, "?", "INSPECT", state.tool == PlayerTool::Inspect);
+
+    if (state.data_panel_open) {
+        constexpr std::array<std::pair<UiControlId, std::string_view>, 8> data_views{{
+            {UiControlId::DataDevelopment, "DEVELOPMENT"}, {UiControlId::DataLandValue, "LAND VALUE"},
+            {UiControlId::DataTransportation, "TRANSPORT"}, {UiControlId::DataRail, "RAIL RIDERSHIP"},
+            {UiControlId::DataFreight, "FREIGHT"}, {UiControlId::DataUtilities, "UTILITIES"},
+            {UiControlId::DataCivic, "CIVIC SERVICES"}, {UiControlId::DataEconomy, "ECONOMY"}}};
+        float data_y = layout.data_panel.y + 42.0F * s;
+        for (const auto [id, label] : data_views) {
+            add_control(layout, id, {layout.data_panel.x + 9.0F * s, data_y,
+                layout.data_panel.width - 18.0F * s, 30.0F * s}, label.substr(0U, 1U), label,
+                state.category == BuildCategory::Data && state.active_option == id);
+            data_y += 35.0F * s;
+        }
     }
     if (state.tutorial_active && state.screen != UiScreen::MainMenu && state.screen != UiScreen::PauseMenu &&
         state.screen != UiScreen::DemoEnding && state.screen != UiScreen::NewGameSetup) {
-        const float tutorial_width = std::min(720.0F * s, static_cast<float>(width) - 450.0F * s);
+        const float tutorial_width = std::min(660.0F * s, static_cast<float>(width) - 300.0F * s);
         add_control(layout, UiControlId::TutorialSkip,
-            {90.0F * s + tutorial_width - 98.0F * s, 84.0F * s, 84.0F * s, 25.0F * s}, "X", "SKIP TUTORIAL", false);
+            {(static_cast<float>(width) - tutorial_width) * 0.5F + tutorial_width - 88.0F * s,
+                76.0F * s, 76.0F * s, 24.0F * s}, "X", "SKIP", false);
     }
 
+    const auto& speed_block = layout.bottom_blocks[4];
+    const float speed_button = 28.0F * s;
+    const float speed_gap = 5.0F * s;
+    const float speed_group_width = speed_button * 4.0F + speed_gap * 3.0F;
+    const float speed_x = speed_block.x + (speed_block.width - speed_group_width) * 0.5F;
+    const float speed_y = speed_block.y + 32.0F * s;
     add_control(layout, UiControlId::Pause,
-        {layout.bottom_hud.x + 14.0F * s, layout.bottom_hud.y + 14.0F * s, 50.0F * s, 50.0F * s},
-        state.speed == SimulationSpeed::Paused ? ">" : "II", state.speed == SimulationSpeed::Paused ? "RESUME" : "PAUSE",
+        {speed_x, speed_y, speed_button, speed_button},
+        "II", "PAUSE",
         state.speed == SimulationSpeed::Paused);
-    const float speed_y = layout.bottom_hud.y + 66.0F * s;
-    const float speed_x = layout.bottom_hud.x + 80.0F * s;
-    add_control(layout, UiControlId::SpeedOne, {speed_x, speed_y, 36.0F * s, 24.0F * s}, "1", "1X SPEED", state.speed == SimulationSpeed::One);
-    add_control(layout, UiControlId::SpeedTwo, {speed_x + 42.0F * s, speed_y, 36.0F * s, 24.0F * s}, "2", "2X SPEED", state.speed == SimulationSpeed::Two);
-    add_control(layout, UiControlId::SpeedFour, {speed_x + 84.0F * s, speed_y, 36.0F * s, 24.0F * s}, "4", "4X SPEED", state.speed == SimulationSpeed::Four);
+    add_control(layout, UiControlId::SpeedOne, {speed_x + (speed_button + speed_gap), speed_y, speed_button, speed_button},
+        "1", "1X SPEED", state.speed == SimulationSpeed::One);
+    add_control(layout, UiControlId::SpeedTwo, {speed_x + (speed_button + speed_gap) * 2.0F, speed_y, speed_button, speed_button},
+        "2", "2X SPEED", state.speed == SimulationSpeed::Two);
+    add_control(layout, UiControlId::SpeedFour, {speed_x + (speed_button + speed_gap) * 3.0F, speed_y, speed_button, speed_button},
+        "4", "4X SPEED", state.speed == SimulationSpeed::Four);
 
-    const float item_x = layout.context_panel.x + 16.0F * s;
-    float item_y = layout.context_panel.y + 42.0F * s;
-    const float item_width = (layout.context_panel.width - 42.0F * s) * 0.5F;
-    const float item_height = 27.0F * s;
-    std::size_t column = 0U;
-    auto panel = [&](UiControlId id, std::string_view short_label, std::string_view label, bool selected) {
-        const float x = item_x + static_cast<float>(column % 2U) * (item_width + 10.0F * s);
-        const float row_y = item_y + static_cast<float>(column / 2U) * (item_height + 8.0F * s);
-        add_control(layout, id, {x, row_y, item_width, item_height}, short_label, label, selected);
-        ++column;
-    };
-    switch (state.category) {
+    if (state.context_panel_open) {
+        add_control(layout, UiControlId::CloseContext,
+            {layout.context_panel.x + layout.context_panel.width - 32.0F * s,
+                layout.context_panel.y + 8.0F * s, 22.0F * s, 22.0F * s}, "X", "CLOSE", false);
+        const float item_x = layout.context_panel.x + 12.0F * s;
+        const float item_y = layout.context_panel.y + 42.0F * s;
+        const float item_width = (layout.context_panel.width - 36.0F * s) / 3.0F;
+        const float item_height = 28.0F * s;
+        std::size_t column = 0U;
+        auto panel = [&](UiControlId id, std::string_view short_label, std::string_view label, bool selected) {
+            const float x = item_x + static_cast<float>(column % 3U) * (item_width + 6.0F * s);
+            const float row_y = item_y + static_cast<float>(column / 3U) * (item_height + 7.0F * s);
+            add_control(layout, id, {x, row_y, item_width, item_height}, short_label, label, selected);
+            ++column;
+        };
+        switch (state.category) {
     case BuildCategory::Roads:
         panel(UiControlId::RoadLocal, "L", "LOCAL STREET", state.active_option == UiControlId::RoadLocal);
         panel(UiControlId::RoadCollector, "C", "COLLECTOR", state.active_option == UiControlId::RoadCollector);
@@ -155,12 +225,24 @@ PlayerUiLayout build_player_ui_layout(std::uint32_t width, std::uint32_t height,
         panel(UiControlId::DataCivic, "C", "CIVIC", state.overlay == OverlayKind::Civic);
         panel(UiControlId::DataEconomy, "E", "ECONOMY", state.overlay == OverlayKind::Economy);
         break;
+        }
+    }
+    if (state.screen != UiScreen::City) {
+        layout.controls.clear();
+        layout.modal_backdrop = {0.0F, 0.0F, static_cast<float>(width), static_cast<float>(height)};
     }
     const UiRect modal{static_cast<float>(width) * 0.18F, static_cast<float>(height) * 0.13F,
         static_cast<float>(width) * 0.64F, static_cast<float>(height) * 0.66F};
     auto modal_button = [&](UiControlId id, float x, float y, std::string_view short_label, std::string_view label) {
         add_control(layout, id, {modal.x + x * s, modal.y + y * s, 84.0F * s, 25.0F * s}, short_label, label, false);
     };
+    if (state.screen == UiScreen::Statistics || state.screen == UiScreen::Finance ||
+        state.screen == UiScreen::Municipalities || state.screen == UiScreen::RailServices ||
+        state.screen == UiScreen::Notifications) {
+        add_control(layout, UiControlId::CityScreen,
+            {modal.x + modal.width - 34.0F * s, modal.y + 9.0F * s, 24.0F * s, 24.0F * s},
+            "X", "CLOSE", false);
+    }
     if (state.screen == UiScreen::Finance) {
         constexpr std::array tax_controls{UiControlId::TaxResidentialDown, UiControlId::TaxCommercialDown, UiControlId::TaxIndustrialDown};
         for (std::size_t index = 0U; index < tax_controls.size(); ++index) {
@@ -237,12 +319,22 @@ PlayerUiLayout build_player_ui_layout(std::uint32_t width, std::uint32_t height,
 }
 
 bool PlayerUiLayout::valid(std::uint32_t width, std::uint32_t height) const noexcept {
-    if (width == 0U || height == 0U || controls.empty()) return false;
+    if (width == 0U || height == 0U || (controls.empty() && modal_backdrop.width <= 0.0F)) return false;
     if (!top_nav.inside(static_cast<float>(width), static_cast<float>(height)) ||
         !left_rail.inside(static_cast<float>(width), static_cast<float>(height)) ||
         !bottom_hud.inside(static_cast<float>(width), static_cast<float>(height)) ||
         !context_panel.inside(static_cast<float>(width), static_cast<float>(height)) ||
-        !notification_panel.inside(static_cast<float>(width), static_cast<float>(height))) return false;
+        !notification_panel.inside(static_cast<float>(width), static_cast<float>(height)) ||
+        !notification_capture.inside(static_cast<float>(width), static_cast<float>(height)) ||
+        !corner_left.inside(static_cast<float>(width), static_cast<float>(height)) ||
+        !corner_right.inside(static_cast<float>(width), static_cast<float>(height)) ||
+        !data_panel.inside(static_cast<float>(width), static_cast<float>(height)) ||
+        !news_dock.inside(static_cast<float>(width), static_cast<float>(height)) ||
+        !overview_backdrop.inside(static_cast<float>(width), static_cast<float>(height)) ||
+        !modal_backdrop.inside(static_cast<float>(width), static_cast<float>(height)) ||
+        !std::all_of(bottom_blocks.begin(), bottom_blocks.end(), [width, height](const UiRect& block) {
+            return block.inside(static_cast<float>(width), static_cast<float>(height));
+        })) return false;
     return std::all_of(controls.begin(), controls.end(), [width, height](const auto& control) {
         return control.bounds.inside(static_cast<float>(width), static_cast<float>(height));
     });
@@ -252,8 +344,11 @@ std::optional<UiControlId> hit_test_player_ui(const PlayerUiLayout& layout, floa
     for (auto it = layout.controls.rbegin(); it != layout.controls.rend(); ++it) {
         if (it->enabled && it->bounds.contains(x, y)) return it->id;
     }
-    if (layout.top_nav.contains(x, y) || layout.left_rail.contains(x, y) || layout.bottom_hud.contains(x, y) ||
-        layout.context_panel.contains(x, y) || layout.notification_panel.contains(x, y)) {
+    if (layout.overview_backdrop.contains(x, y)) return UiControlId::Overview;
+    if (layout.modal_backdrop.contains(x, y)) return UiControlId::CaptureOnly;
+    if (layout.top_nav.contains(x, y) || layout.left_rail.contains(x, y) || layout.corner_right.contains(x, y) ||
+        layout.bottom_hud.contains(x, y) || layout.context_panel.contains(x, y) || layout.data_panel.contains(x, y) ||
+        layout.notification_capture.contains(x, y) || layout.news_dock.contains(x, y)) {
         return UiControlId::CaptureOnly;
     }
     return {};
@@ -262,6 +357,11 @@ std::optional<UiControlId> hit_test_player_ui(const PlayerUiLayout& layout, floa
 std::string_view ui_control_name(UiControlId control) noexcept {
     switch (control) {
     case UiControlId::CaptureOnly: return "CaptureOnly";
+    case UiControlId::ToggleDataPanel: return "DataViews";
+    case UiControlId::Overview: return "MetroView";
+    case UiControlId::QuickSave: return "QuickSave";
+    case UiControlId::OpenMenu: return "OpenMenu";
+    case UiControlId::CloseContext: return "CloseContext";
     case UiControlId::Pause: return "Pause";
     case UiControlId::InspectTool: return "InspectTool";
     case UiControlId::CityScreen: return "CityScreen";
@@ -458,6 +558,8 @@ void PlayerUiState::cancel() noexcept {
     confirmation_pending = false;
     tool = PlayerTool::Select;
     screen = UiScreen::City;
+    data_panel_open = false;
+    context_panel_open = false;
     selected_entity.reset();
     ++selection_generation;
 }
