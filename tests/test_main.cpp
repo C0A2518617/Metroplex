@@ -2580,6 +2580,15 @@ void player_ui_command_tests() {
         const auto layout = build_player_ui_layout(width, height, state);
         CHECK(layout.valid(width, height));
         CHECK(layout.controls.size() >= 14U);
+        PlayerUiState hovered_state = state;
+        hovered_state.hovered_control = UiControlId::Roads;
+        const auto hovered_layout = build_player_ui_layout(width, height, hovered_state);
+        const auto* hovered_roads = find_player_control(hovered_layout, UiControlId::Roads);
+        CHECK(hovered_roads != nullptr);
+        if (hovered_roads != nullptr) CHECK(hovered_roads->hovered);
+        const auto* unhovered_zoning = find_player_control(hovered_layout, UiControlId::Zoning);
+        CHECK(unhovered_zoning != nullptr);
+        if (unhovered_zoning != nullptr) CHECK(!unhovered_zoning->hovered);
         for (const auto& control : layout.controls) {
             const auto hit = hit_test_player_ui(layout, control.bounds.x + control.bounds.width * 0.5F,
                 control.bounds.y + control.bounds.height * 0.5F);
@@ -2705,6 +2714,10 @@ void player_ui_command_tests() {
     CHECK(city_metrics_a.vertices == city_metrics_b.vertices);
     CHECK(city_metrics_a.indices == city_metrics_b.indices);
     CHECK(city_metrics_a.glyphs == city_metrics_b.glyphs);
+    auto hovered_city_state = state;
+    hovered_city_state.hovered_control = UiControlId::Roads;
+    CHECK(!same_player_mesh(city_mesh_a,
+        build_player_ui_mesh(1920U, 1080U, hovered_city_state, city_presentation)));
     auto changed_presentation = city_presentation;
     changed_presentation.city_name = "RIDGE";
     CHECK(!same_player_mesh(city_mesh_a, build_player_ui_mesh(1920U, 1080U, state, changed_presentation)));

@@ -2367,6 +2367,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             last_frame_time = frame_time;
             benchmark_capture_path.reset();
             benchmark_capture_band.clear();
+            bool ui_hover_changed = false;
             // Start accounting before simulation-driven overview/page updates so
             // their allocations cannot be reset out of the benchmark sample.
             renderer.begin_resource_uploads();
@@ -2375,6 +2376,20 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 METROPLEX_ZONE_SCOPED("simulation");
                 METROPLEX_ZONE_SCOPED("world update");
                 process_player_commands();
+                const auto hover_layout = ui::build_player_ui_layout(
+                    window.width(), window.height(), player_ui);
+                std::optional<ui::UiControlId> next_hover;
+                for (auto it = hover_layout.controls.rbegin();
+                    it != hover_layout.controls.rend(); ++it) {
+                    if (it->enabled && it->bounds.contains(
+                            static_cast<float>(window.mouse_x()),
+                            static_cast<float>(window.mouse_y()))) {
+                        next_hover = it->id;
+                        break;
+                    }
+                }
+                ui_hover_changed = next_hover != player_ui.hovered_control;
+                player_ui.hovered_control = next_hover;
                 benchmark_overview_updated = false;
                 benchmark_overview_ms = 0.0;
                 benchmark_ui_build_ms = 0.0;
@@ -3651,6 +3666,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     }
                 }
                 const auto ui_refresh_due = benchmark_capture_path.has_value() ||
+                    ui_hover_changed ||
                     last_ui_build_time == std::chrono::steady_clock::time_point::min() ||
                     std::chrono::duration<double>(frame_time - last_ui_build_time).count() >= 1.0 / 20.0;
                 if (ui_refresh_due) {

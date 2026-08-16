@@ -268,9 +268,10 @@ enum class ControlLook : std::uint8_t { Icon, Dock, Wide, Speed, Modal, Menu, Tu
 void draw_control(Canvas& canvas, const UiControl& control, float scale,
     BuildCategory category, ControlLook look) {
     const Color active_color = category_color(category);
-    const Color fill = control.selected ? accent_fill :
+    const Color fill = control.selected ? accent_fill : control.hovered ? button_hover :
         (look == ControlLook::Menu ? Color{1.0F, 1.0F, 1.0F, 0.04F} : button);
-    const Color edge = control.selected ? active_color :
+    const Color edge = control.selected ? active_color : control.hovered ?
+        Color{accent[0], accent[1], accent[2], 0.56F} :
         (look == ControlLook::Menu ? Color{1.0F, 1.0F, 1.0F, 0.035F} : line_soft);
     const float radius = (look == ControlLook::Speed ? 8.0F : 9.0F) * scale;
     const bool with_shadow = look == ControlLook::Icon || look == ControlLook::Menu;
@@ -313,6 +314,33 @@ void draw_control(Canvas& canvas, const UiControl& control, float scale,
             look == ControlLook::Speed ? 1.35F : 1.85F) * scale;
         centered_label(canvas, control.bounds, short_text, pixel, label_color);
     }
+}
+
+void draw_hover_tooltip(Canvas& canvas, const PlayerUiLayout& layout, float scale) {
+    const UiControl* hovered = nullptr;
+    for (auto it = layout.controls.rbegin(); it != layout.controls.rend(); ++it) {
+        if (it->enabled && it->hovered && !it->label.empty()) {
+            hovered = &*it;
+            break;
+        }
+    }
+    if (hovered == nullptr) return;
+
+    const auto content = ascii_text(hovered->label, 28U);
+    const float pixel = 0.82F * scale;
+    const float margin = 10.0F * scale;
+    const float width = std::min(canvas.width - margin * 2.0F,
+        std::max(86.0F * scale, label_width(content, pixel) + 18.0F * scale));
+    const float height = 25.0F * scale;
+    float x = hovered->bounds.x + (hovered->bounds.width - width) * 0.5F;
+    x = std::clamp(x, margin, std::max(margin, canvas.width - width - margin));
+    float y = hovered->bounds.y - height - 8.0F * scale;
+    if (y < margin) y = hovered->bounds.y + hovered->bounds.height + 8.0F * scale;
+    y = std::clamp(y, margin, std::max(margin, canvas.height - height - margin));
+    const UiRect tooltip{x, y, width, height};
+    surface(canvas, tooltip, modal, 7.0F * scale, scale,
+        {accent[0], accent[1], accent[2], 0.42F}, true);
+    centered_label(canvas, tooltip, content, pixel, text);
 }
 
 [[nodiscard]] bool is_corner_control(UiControlId id) noexcept {
@@ -1355,6 +1383,8 @@ PlayerUiMesh build_player_ui_mesh(
         draw_management_modal(
             canvas, layout, state, presentation, scale, drawn);
     }
+
+    draw_hover_tooltip(canvas, layout, scale);
 
     update_metrics(metrics, canvas, start);
     return std::move(canvas.mesh);

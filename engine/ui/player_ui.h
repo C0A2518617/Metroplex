@@ -67,6 +67,7 @@ struct UiControl {
     std::string_view label;
     bool selected = false;
     bool enabled = true;
+    bool hovered = false;
 };
 
 struct PlayerUiLayout {
@@ -208,6 +209,7 @@ struct PlayerUiState {
     bool context_panel_open = true;
     bool overview_active = false;
     bool feed_visible = false;
+    std::optional<UiControlId> hovered_control;
     std::optional<std::uint64_t> selected_entity;
     std::uint64_t selection_generation = 0;
 

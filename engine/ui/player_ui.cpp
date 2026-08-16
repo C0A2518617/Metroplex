@@ -21,7 +21,7 @@ bool finite(double value) noexcept { return std::isfinite(value); }
 
 void add_control(PlayerUiLayout& layout, UiControlId id, UiRect bounds,
     std::string_view short_label, std::string_view label, bool selected) {
-    layout.controls.push_back({id, bounds, short_label, label, selected, true});
+    layout.controls.push_back({id, bounds, short_label, label, selected, true, false});
 }
 
 } // namespace
@@ -293,6 +293,9 @@ PlayerUiLayout build_player_ui_layout(std::uint32_t width, std::uint32_t height,
         modal_button(UiControlId::NewGameWaterUp, 114.0F, 180.0F, "+", "WATER");
         modal_button(UiControlId::NewGameConfirm, 390.0F, 360.0F, "N", "START CITY");
         modal_button(UiControlId::NewGameCancel, 480.0F, 360.0F, "B", "BACK");
+        for (auto& control : layout.controls) {
+            control.hovered = state.hovered_control && *state.hovered_control == control.id;
+        }
         return layout;
     }
     if (state.screen == UiScreen::MainMenu || state.screen == UiScreen::PauseMenu || state.screen == UiScreen::DemoEnding) {
@@ -314,6 +317,9 @@ PlayerUiLayout build_player_ui_layout(std::uint32_t width, std::uint32_t height,
         } else {
             menu_button(UiControlId::DemoContinueToFull, 0.0F, "F", "CONTINUE IN FULL VERSION"); menu_button(UiControlId::DemoExit, 44.0F, "E", "EXIT DEMO");
         }
+    }
+    for (auto& control : layout.controls) {
+        control.hovered = state.hovered_control && *state.hovered_control == control.id;
     }
     return layout;
 }
