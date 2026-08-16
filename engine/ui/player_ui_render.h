@@ -83,7 +83,7 @@ struct PlayerUiPresentation {
     std::string_view city_name = "METROPLEX";
     std::uint64_t calendar_year = 1950U;
     std::uint8_t calendar_month = 1U;
-    std::array<double, 3> demand_values{};
+    std::array<double, 4> demand_values{};
     std::array<HudStatus, 12> city_status{};
     std::uint8_t city_status_count = 0U;
     std::span<const UiFeedItem> city_feed;

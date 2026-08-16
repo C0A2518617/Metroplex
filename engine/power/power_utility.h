@@ -143,6 +143,7 @@ private:
 struct PowerDemandConfig {
     double residential_per_person = 1.0;
     double services_per_employment = 0.25;
+    double office_per_employment = 0.22;
     double manufacturing_per_employment = 0.30;
     std::uint32_t solve_period_ticks = 8;
 };

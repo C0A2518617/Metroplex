@@ -14,6 +14,7 @@ std::string_view building_use_name(building::BuildingUse use) noexcept {
     case building::BuildingUse::Commercial: return "Commercial";
     case building::BuildingUse::Industrial: return "Industrial";
     case building::BuildingUse::Mixed: return "Mixed Use";
+    case building::BuildingUse::Office: return "Office";
     }
     return "Unknown";
 }

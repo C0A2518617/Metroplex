@@ -57,7 +57,7 @@ double LandValueSystem::weighted_sum(const LandValueContribution& contribution) 
 LandValueContribution LandValueSystem::contribution_for(
     std::size_t chunk_index, LandValueUse use, double income_signal, double employment_signal,
     double residential_demand_signal, double housing_pressure, double commercial_pressure,
-    double industrial_pressure) const noexcept {
+    double industrial_pressure, double office_pressure) const noexcept {
     const auto& input = external_inputs_[chunk_index];
     const auto& weights = config_.weights[static_cast<std::size_t>(use)];
     const auto infrastructure = clamp01(economy_.chunk_at(chunk_index).infrastructure_condition, 1.0);
@@ -102,6 +102,20 @@ LandValueContribution LandValueSystem::contribution_for(
         contribution.road = weights.road * road;
         contribution.freight = weights.freight * freight;
         break;
+    case LandValueUse::Office: {
+        const auto office_access = clamp01(input.office_accessibility, passenger);
+        const auto education = clamp01(input.education_signal, 0.5);
+        const auto rent_penalty = 1.0 - clamp01((input.office_rent - 1.0) / 3.0);
+        contribution.accessibility = weights.accessibility * office_access;
+        contribution.employment = weights.employment * employment_signal * (0.55 + 0.45 * education);
+        contribution.demand = weights.demand * office_pressure;
+        contribution.income = weights.income * income_signal;
+        contribution.infrastructure = weights.infrastructure * infrastructure * utility_reliability;
+        contribution.congestion = weights.congestion * congestion * rent_penalty;
+        contribution.terrain = weights.terrain * terrain;
+        contribution.road = weights.road * road;
+        break;
+    }
     case LandValueUse::Mixed: {
         const auto mixed_access = std::sqrt(passenger * customer);
         const auto residential_value = states_[chunk_index].instantaneous_signal[static_cast<std::size_t>(LandValueUse::Residential)];
@@ -144,6 +158,10 @@ void LandValueSystem::set_external_inputs(std::span<const LandValueExternalInput
         input.industrial_rent = finite_clamp(input.industrial_rent, 0.25, 4.0, 1.0);
         input.commercial_pressure = clamp01(input.commercial_pressure);
         input.industrial_pressure = clamp01(input.industrial_pressure);
+        input.office_rent = finite_clamp(input.office_rent, 0.25, 4.0, 1.0);
+        input.office_pressure = clamp01(input.office_pressure);
+        input.office_accessibility = clamp01(input.office_accessibility, 0.5);
+        input.education_signal = clamp01(input.education_signal, 0.5);
         input.water_service_reliability = clamp01(input.water_service_reliability, 1.0);
         input.sewage_service_reliability = clamp01(input.sewage_service_reliability, 1.0);
     }
@@ -188,16 +206,21 @@ LandValueTickMetrics LandValueSystem::update(std::uint64_t tick) {
             0.55 * ratio(manufacturing.unmet_demand, manufacturing.demand + 1.0) +
             0.45 * ratio(manufacturing.demand, manufacturing.demand + manufacturing.production + manufacturing.inventory + 1.0), 0.0)) *
             (0.85 + 0.15 * input.industrial_rent), 0.0);
+        const auto office_pressure = clamp01(std::max(input.office_pressure,
+            clamp01(0.60 * ratio(services.unmet_demand, services.demand + 1.0) +
+                0.40 * ratio(services.employment, services.employment + services.demand + 1.0), 0.0)) *
+            (0.85 + 0.15 * input.office_rent), 0.0);
 
         auto& state = states_[index];
-        for (std::size_t use = 0; use < 3U; ++use) {
+        for (std::size_t use = 0; use < LandValueUseCount; ++use) {
+            if (use == static_cast<std::size_t>(LandValueUse::Mixed)) continue;
             const auto component = static_cast<LandValueUse>(use);
             state.contributions[use] = contribution_for(index, component, income_signal, employment_signal,
-                demand_ratio, housing_pressure, commercial_pressure, industrial_pressure);
+                demand_ratio, housing_pressure, commercial_pressure, industrial_pressure, office_pressure);
             state.instantaneous_signal[use] = clamp01(weighted_sum(state.contributions[use]), 0.5);
         }
         state.contributions[static_cast<std::size_t>(LandValueUse::Mixed)] = contribution_for(index, LandValueUse::Mixed,
-            income_signal, employment_signal, demand_ratio, housing_pressure, commercial_pressure, industrial_pressure);
+            income_signal, employment_signal, demand_ratio, housing_pressure, commercial_pressure, industrial_pressure, office_pressure);
         state.instantaneous_signal[static_cast<std::size_t>(LandValueUse::Mixed)] = clamp01(
             weighted_sum(state.contributions[static_cast<std::size_t>(LandValueUse::Mixed)]), 0.5);
         for (std::size_t use = 0; use < LandValueUseCount; ++use) {
@@ -291,6 +314,10 @@ std::uint64_t LandValueSystem::state_hash() const noexcept {
         hash = mix(hash, bits(input.industrial_rent));
         hash = mix(hash, bits(input.commercial_pressure));
         hash = mix(hash, bits(input.industrial_pressure));
+        hash = mix(hash, bits(input.office_rent));
+        hash = mix(hash, bits(input.office_pressure));
+        hash = mix(hash, bits(input.office_accessibility));
+        hash = mix(hash, bits(input.education_signal));
         hash = mix(hash, bits(input.water_service_reliability));
         hash = mix(hash, bits(input.sewage_service_reliability));
     }
@@ -320,6 +347,10 @@ bool LandValueSystem::validate_invariants() const noexcept {
             !std::isfinite(input.industrial_rent) || input.industrial_rent < 0.25 || input.industrial_rent > 4.0 ||
             !std::isfinite(input.commercial_pressure) || input.commercial_pressure < 0.0 || input.commercial_pressure > 1.0 ||
             !std::isfinite(input.industrial_pressure) || input.industrial_pressure < 0.0 || input.industrial_pressure > 1.0 ||
+            !std::isfinite(input.office_rent) || input.office_rent < 0.25 || input.office_rent > 4.0 ||
+            !std::isfinite(input.office_pressure) || input.office_pressure < 0.0 || input.office_pressure > 1.0 ||
+            !std::isfinite(input.office_accessibility) || input.office_accessibility < 0.0 || input.office_accessibility > 1.0 ||
+            !std::isfinite(input.education_signal) || input.education_signal < 0.0 || input.education_signal > 1.0 ||
             !std::isfinite(input.water_service_reliability) || input.water_service_reliability < 0.0 || input.water_service_reliability > 1.0 ||
             !std::isfinite(input.sewage_service_reliability) || input.sewage_service_reliability < 0.0 || input.sewage_service_reliability > 1.0) return false;
     }

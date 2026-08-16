@@ -29,6 +29,7 @@ enum class BuildingUse : std::uint8_t {
     Industrial = 4U,
     Mixed = 8U,
     Civic = 16U,
+    Office = 32U,
 };
 
 enum class BuildingUseMask : std::uint8_t {
@@ -37,7 +38,8 @@ enum class BuildingUseMask : std::uint8_t {
         static_cast<std::uint8_t>(BuildingUse::Commercial) |
         static_cast<std::uint8_t>(BuildingUse::Industrial) |
         static_cast<std::uint8_t>(BuildingUse::Mixed) |
-        static_cast<std::uint8_t>(BuildingUse::Civic),
+        static_cast<std::uint8_t>(BuildingUse::Civic) |
+        static_cast<std::uint8_t>(BuildingUse::Office),
 };
 
 enum class BuildingVisualLod : std::uint8_t {

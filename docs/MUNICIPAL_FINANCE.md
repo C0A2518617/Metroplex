@@ -30,19 +30,19 @@ base municipal rate plus a bounded debt risk premium. Unfunded expenditure is
 preserved as a diagnostic when borrowing capacity is insufficient.
 
 Tax burden is smoothed and fed back indirectly: residential burden enters the
-housing price/rent response; commercial and industrial burden enter property
+housing price/rent response; commercial, industrial, and Office burden enter property
 rent and realized-employment viability. This preserves delayed, bounded
 Economy -> Property -> Goods/Migration feedback rather than directly modifying
 population or goods flow.
 
 Accounting runs at `accounting_period_ticks`; annualized values use
-`annual_period_ticks`. Save format version 12 stores policies, smoothing,
+`annual_period_ticks`. Save format version 15 stores policies, smoothing,
 accrual state, cash/reserve/debt, tax bases, budget categories, fiscal phase,
 and diagnostics. The finance section is mandatory and malformed fiscal data
 is rejected transactionally with the rest of the save.
 
 The simulation-facing command surface is intentionally small: `set_tax_rate`
-controls residential/commercial/industrial plus optional income and sales
+controls residential/commercial/industrial/Office plus optional income and sales
 rates, `set_civic_funding` controls service funding, and `borrow`, `repay`,
 and `record_capital_expenditure` make explicit fiscal actions. All commands
 reject non-finite or out-of-policy values and update the authoritative hash.

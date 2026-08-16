@@ -111,3 +111,13 @@ should still use normal filesystem backup policy for long-lived saves.
 
 The older `.mmap` name remains reserved for a future streaming map format. The
 current continuation file is the `.mplxsave` container described here.
+
+## Office-compatible sections
+
+Save format 15 adds Office fields to Economy, Housing/Land Use, Land Value,
+Municipal Finance, Water, and Power sections. Office zoning, property-market
+state, building capacity/occupancy, jobs, demand, Office tax rate/base/revenue,
+and utility coefficients are authoritative. These sections are versioned
+independently (current version 2); version-1 payloads default missing Office
+fields to safe zero/default values, so older saves remain readable. The
+deterministic continuation hash includes the restored Office state.

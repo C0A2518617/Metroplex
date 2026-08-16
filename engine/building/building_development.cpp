@@ -21,6 +21,7 @@ land_use::LandUseComponent land_use_component(BuildingUse use) noexcept {
     case BuildingUse::Commercial: return land_use::LandUseComponent::Commercial;
     case BuildingUse::Industrial: return land_use::LandUseComponent::Industrial;
     case BuildingUse::Mixed: return land_use::LandUseComponent::Residential;
+    case BuildingUse::Office: return land_use::LandUseComponent::Office;
     }
     return land_use::LandUseComponent::Residential;
 }
@@ -121,7 +122,7 @@ void BuildingDevelopmentSystem::apply_record_capacity(std::size_t chunk_index, B
     capacity = std::clamp(nonnegative(capacity), 0.0, config_.max_capacity_per_chunk);
     if (use == BuildingUse::Residential) {
         (void)housing.set_residential_capacity(chunk_index, static_cast<std::uint64_t>(std::llround(capacity)));
-    } else if (use == BuildingUse::Commercial || use == BuildingUse::Industrial) {
+    } else if (use == BuildingUse::Commercial || use == BuildingUse::Industrial || use == BuildingUse::Office) {
         (void)land_use_system.set_built_capacity(chunk_index, land_use_component(use), capacity);
     }
 }
@@ -166,7 +167,8 @@ void BuildingDevelopmentSystem::refresh_metrics(std::uint64_t tick) {
             pressure_sum += unit.pressure[use];
             redevelopment_sum += unit.redevelopment_pressure[use];
         }
-        for (std::size_t use = 0; use < 3; ++use) {
+        for (std::size_t use = 0; use < BuildingUseCount; ++use) {
+            if (static_cast<BuildingUse>(use) == BuildingUse::Mixed) continue;
             const auto& building = record(index, static_cast<BuildingUse>(use));
             const auto active_capacity = building.capacity[use] + building.under_construction_capacity;
             if (active_capacity <= 0.0) continue;
@@ -251,12 +253,21 @@ BuildingDevelopmentMetrics BuildingDevelopmentSystem::tick(
             0.12 * (1.0 - industrial_vacancy) + 0.17 * land.value[static_cast<std::size_t>(land_use::LandValueUse::Industrial)] +
             0.16 * clamp01(goods_state.industrial_logistics_accessibility, 0.5) + 0.10 * clamp01(goods_state.external_gateway_accessibility, 0.5) +
             0.10 * utility_signal + 0.05 * clamp01(economy.external_economy().industrial_demand_index, 1.0));
+        const auto office_demand = std::max(0.0, economy_state.office_demand);
+        const auto office_capacity = land_use_system.chunks()[index].capacity[static_cast<std::size_t>(land_use::LandUseComponent::Office)];
+        const auto office_vacancy = office_capacity > 0.0 ? land_use_system.chunks()[index].office.vacant_space / office_capacity : 1.0;
+        const auto office_pressure = clamp01(0.34 * office_demand +
+            0.18 * std::clamp((office_demand * std::max(1.0, office_capacity) - land_use_system.chunks()[index].office.floor_space) /
+                std::max(1.0, office_demand * std::max(1.0, office_capacity)), 0.0, 1.0) +
+            0.14 * (1.0 - office_vacancy) + 0.16 * land.value[static_cast<std::size_t>(land_use::LandValueUse::Office)] +
+            0.10 * clamp01(transport_state.worker_accessibility, 0.5) + 0.08 * utility_signal);
         const std::array<double, BuildingUseCount> raw_pressure{residential_pressure, commercial_pressure, industrial_pressure,
-            0.5 * (residential_pressure + commercial_pressure)};
-        unit.average_land_value = (land.value[0] + land.value[1] + land.value[2] + land.value[3]) * 0.25;
+            0.5 * (residential_pressure + commercial_pressure), office_pressure};
+        unit.average_land_value = (land.value[0] + land.value[1] + land.value[2] + land.value[4]) * 0.25;
         for (std::size_t use = 0; use < BuildingUseCount; ++use) {
-            const auto allowed = use == use_index(BuildingUse::Mixed) ? std::min(policy.allowed_fraction[0], policy.allowed_fraction[1]) : policy.allowed_fraction[use];
-            const auto access = use == 0 ? transport_state.employment_accessibility : use == 1 ? transport_state.worker_accessibility : goods_state.industrial_logistics_accessibility;
+            const auto allowed = use == use_index(BuildingUse::Mixed) ? std::min(policy.allowed_fraction[0], policy.allowed_fraction[1]) :
+                use == use_index(BuildingUse::Office) ? policy.allowed_fraction[static_cast<std::size_t>(land_use::LandUseComponent::Office)] : policy.allowed_fraction[use];
+            const auto access = use == 0 ? transport_state.employment_accessibility : use == 1 || use == use_index(BuildingUse::Office) ? transport_state.worker_accessibility : goods_state.industrial_logistics_accessibility;
             const auto freight = use == 2 ? goods_state.external_gateway_accessibility : goods_state.commercial_goods_accessibility;
             const auto cost = use == 2 ? std::clamp(goods_state.freight_transport_cost / 20.0, 0.0, 1.0) : 0.0;
             const auto raw_viability = clamp01(0.32 * raw_pressure[use] + 0.18 * clamp01(access, 0.5) + 0.14 * clamp01(freight, 0.5) +
@@ -272,18 +283,21 @@ BuildingDevelopmentMetrics BuildingDevelopmentSystem::tick(
         unit.last_evaluated_tick = tick;
         unit.evaluation_count++;
         dirty_chunks_[index] = 0U;
-        for (std::size_t use = 0; use < 3; ++use) {
+        for (std::size_t use = 0; use < BuildingUseCount; ++use) {
+            if (static_cast<BuildingUse>(use) == BuildingUse::Mixed) continue;
             auto& building = record(index, static_cast<BuildingUse>(use));
             const auto allowed = policy.allowed_fraction[use];
             building.nonconforming_use = building.capacity[use] > 0.0 && allowed <= 0.0;
             if (building.capacity[use] <= 0.0) {
-                const auto source_capacity = use == 0 ? residential_capacity : use == 1 ? commercial_capacity : industrial_capacity;
+                const auto source_capacity = use == 0 ? residential_capacity : use == 1 ? commercial_capacity :
+                    use == 2 ? industrial_capacity : office_capacity;
                 building.capacity[use] = std::clamp(source_capacity, 0.0, config_.max_capacity_per_chunk);
                 if (building.capacity[use] > 0.0) { building.creation_tick = tick; building.last_transition_tick = tick; building.state = DevelopmentState::Occupied; }
             }
             unit.capacity[use] = building.capacity[use];
             const auto source_occupancy = use == 0 ? static_cast<double>(housing.chunks()[index].occupied_units) :
-                use == 1 ? land_use_system.chunks()[index].commercial.occupied_space : land_use_system.chunks()[index].industrial.occupied_space;
+                use == 1 ? land_use_system.chunks()[index].commercial.occupied_space :
+                use == 2 ? land_use_system.chunks()[index].industrial.occupied_space : land_use_system.chunks()[index].office.occupied_space;
             unit.occupancy[use] = std::min(unit.capacity[use], nonnegative(source_occupancy));
             unit.vacancy[use] = unit.capacity[use] > 0.0 ? std::clamp(1.0 - unit.occupancy[use] / unit.capacity[use], 0.0, 1.0) : 0.0;
             building.occupancy[use] = unit.occupancy[use];
@@ -323,15 +337,16 @@ BuildingDevelopmentMetrics BuildingDevelopmentSystem::tick(
                 ++metrics_.demolitions;
             }
         }
-        const auto primary_total = unit.capacity[0] + unit.capacity[1] + unit.capacity[2];
+        const auto primary_total = unit.capacity[0] + unit.capacity[1] + unit.capacity[2] + unit.capacity[4];
         const auto mixed_capacity = std::min(unit.capacity[0], unit.capacity[1]) * 0.25;
         const auto share_denominator = std::max(1.0, primary_total + mixed_capacity);
         unit.use_shares[0] = unit.capacity[0] / share_denominator;
         unit.use_shares[1] = unit.capacity[1] / share_denominator;
         unit.use_shares[2] = unit.capacity[2] / share_denominator;
         unit.use_shares[3] = mixed_capacity / share_denominator;
-        unit.selected_density = unit.pressure[0] + unit.pressure[1] + unit.pressure[2] > 2.1 ? DevelopmentDensity::High :
-            unit.pressure[0] + unit.pressure[1] + unit.pressure[2] > 1.25 ? DevelopmentDensity::Medium : DevelopmentDensity::Low;
+        unit.use_shares[4] = unit.capacity[4] / share_denominator;
+        unit.selected_density = unit.pressure[0] + unit.pressure[1] + unit.pressure[2] + unit.pressure[4] > 2.6 ? DevelopmentDensity::High :
+            unit.pressure[0] + unit.pressure[1] + unit.pressure[2] + unit.pressure[4] > 1.55 ? DevelopmentDensity::Medium : DevelopmentDensity::Low;
     }
 
     const auto candidate_start = std::chrono::steady_clock::now();
@@ -427,7 +442,9 @@ BuildingDevelopmentMetrics BuildingDevelopmentSystem::tick(
     }
     const auto construction_start = std::chrono::steady_clock::now();
     for (std::size_t chunk = 0; chunk < units_.size(); ++chunk) {
-        for (std::size_t use = 0; use < 3; ++use) complete_record(chunk, static_cast<BuildingUse>(use), tick, housing, land_use_system);
+        for (std::size_t use = 0; use < BuildingUseCount; ++use) {
+            if (static_cast<BuildingUse>(use) != BuildingUse::Mixed) complete_record(chunk, static_cast<BuildingUse>(use), tick, housing, land_use_system);
+        }
     }
     metrics_.construction_update_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - construction_start).count();
     metrics_.updated = true;
@@ -488,7 +505,8 @@ bool BuildingDevelopmentSystem::validate_invariants() const noexcept {
             shares += unit.use_shares[use];
         }
         if (shares > 1.0 + 1.0e-5) return false;
-        for (std::size_t use = 0; use < 3; ++use) {
+        for (std::size_t use = 0; use < BuildingUseCount; ++use) {
+            if (static_cast<BuildingUse>(use) == BuildingUse::Mixed) continue;
             const auto& building = record(index, static_cast<BuildingUse>(use));
             if (building.id == 0 || building.generation == 0 || building.chunk_index != index || building.use != static_cast<BuildingUse>(use) ||
                 static_cast<std::uint8_t>(building.density) > static_cast<std::uint8_t>(DevelopmentDensity::High) ||

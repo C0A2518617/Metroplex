@@ -32,8 +32,8 @@ enum class FirmIndustry : std::uint8_t {
 };
 inline constexpr std::size_t FirmIndustryCount = 7;
 
-enum class FirmSector : std::uint8_t { Commercial = 0, Industrial = 1 };
-inline constexpr std::size_t FirmSectorCount = 2;
+enum class FirmSector : std::uint8_t { Commercial = 0, Industrial = 1, Office = 2 };
+inline constexpr std::size_t FirmSectorCount = 3;
 
 enum class UnemploymentReason : std::uint8_t { None, InsufficientJobs, SkillMismatch, PoorAccessibility, WeakDemand };
 enum class GrowthConstraint : std::uint8_t { None, Labor, Demand, Utility, LandCost, Taxation, Accessibility };
@@ -79,6 +79,7 @@ struct FirmInput {
     double rent_pressure = 0.0;
     double utility_reliability = 1.0;
     double tax_burden = 0.0;
+    double office_tax_burden = 0.0;
 };
 
 struct ExternalEconomyState {
@@ -149,6 +150,12 @@ struct EconomyChunkState {
     double tax_burden = 0.0;
     double commercial_activity = 0.0;
     double industrial_activity = 0.0;
+    double office_activity = 0.0;
+    double office_demand = 0.0;
+    double office_jobs_available = 0.0;
+    double office_jobs_filled = 0.0;
+    double office_vacancies = 0.0;
+    double office_tax_base = 0.0;
     double jobs_available = 0.0;
     double jobs_filled = 0.0;
     double vacancies = 0.0;
@@ -199,6 +206,12 @@ struct EconomyTotals {
     double average_wage = 0.0;
     double commercial_activity = 0.0;
     double industrial_activity = 0.0;
+    double office_activity = 0.0;
+    double office_demand = 0.0;
+    double office_jobs_available = 0.0;
+    double office_jobs_filled = 0.0;
+    double office_vacancies = 0.0;
+    double office_tax_base = 0.0;
     double firm_revenue = 0.0;
     double firm_costs = 0.0;
     double economic_output = 0.0;
@@ -248,6 +261,10 @@ struct EconomyConfig {
     bool enable_firm_activity = true;
     double commercial_job_share = 0.45;
     double industrial_job_share = 0.30;
+    double office_job_share = 0.18;
+    double office_high_skill_weight = 0.45;
+    double office_land_value_penalty = 0.12;
+    double office_congestion_penalty = 0.18;
     std::array<double, HouseholdClassCount> household_participation{0.55, 0.75, 0.85};
     std::array<double, HouseholdClassCount> consumption_propensity{0.92, 0.80, 0.65};
     std::array<double, HouseholdClassCount> housing_cost_burden{0.30, 0.24, 0.18};

@@ -1247,6 +1247,22 @@ void economy_tests() {
     CHECK(economy.diagnostics().finite);
     CHECK(totals.demand[0] > 0.0);
     CHECK(totals.price[0] > 0.0);
+    CHECK(totals.office_demand >= 0.0 && totals.office_demand <= 1.0);
+    CHECK(totals.office_jobs_available >= totals.office_jobs_filled);
+
+    metroplex::world::ChunkWorld office_low_world({12'000, 1, 0xEC0FF1});
+    metroplex::world::ChunkWorld office_high_world({12'000, 1, 0xEC0FF1});
+    AggregateEconomy office_low(office_low_world);
+    AggregateEconomy office_high(office_high_world);
+    metroplex::economy::FirmInput low_tax{}; low_tax.chunk = office_low_world.chunks()[0].coord(); low_tax.office_tax_burden = 0.0;
+    metroplex::economy::FirmInput high_tax = low_tax; high_tax.office_tax_burden = 1.0;
+    office_low.set_firm_inputs(std::span<const metroplex::economy::FirmInput>(&low_tax, 1));
+    office_high.set_firm_inputs(std::span<const metroplex::economy::FirmInput>(&high_tax, 1));
+    for (std::uint64_t tick = 0; tick < 32; ++tick) {
+        CHECK(office_low.tick(tick, EconomyMode::AllHotReference).stable);
+        CHECK(office_high.tick(tick, EconomyMode::AllHotReference).stable);
+    }
+    CHECK(office_low.totals().office_demand > office_high.totals().office_demand);
 
     metroplex::world::ChunkWorld deterministic_world({12'000, 6, 0xEC0123});
     deterministic_world.set_state(deterministic_world.chunks()[0].coord(), ChunkState::Hot);
@@ -3509,6 +3525,21 @@ void hydrology_and_water_tests() {
         if (service.sewage_service_ratio < 1.0) saw_sewage_service_shortage = true;
     }
     CHECK(saw_sewage_service_shortage);
+
+    world::ChunkWorld office_utility_world({1'000, 1, 0x0FF1CE});
+    water::WaterNetwork office_water;
+    water::SewageNetwork office_sewage;
+    const auto office_node = water::chunk_utility_node_id(office_utility_world.chunks()[0].coord());
+    CHECK(office_water.add_node({office_node, 0.0, 0.0}));
+    CHECK(office_sewage.add_node({office_node, 0.0, 0.0}));
+    CHECK(office_water.add_source({1, office_node, water::WaterSourceType::Reservoir, 10'000.0, 1.0}));
+    CHECK(office_sewage.add_treatment({1, office_node, 10'000.0}));
+    water::PopulationUtilityLoop office_loop(office_utility_world, office_water, office_sewage);
+    std::vector<water::PopulationUtilityDemandInput> office_inputs(1);
+    office_inputs[0].office_activity = 100.0;
+    office_loop.set_demand_inputs(office_inputs);
+    CHECK(office_loop.update(0, true));
+    CHECK(office_water.metrics().total_demand > 1'000.0);
 }
 }
 
@@ -4335,6 +4366,15 @@ void zoning_tests() {
     CHECK(zoning.policies()[4].civic_reservation_fraction == 1.0);
     CHECK(zoning.create_rectangle(full_chunk(5), ZoningDesignationType::NoDevelopment) != 0U);
     CHECK(zoning.policies()[5].no_development_fraction == 1.0);
+    world::ChunkWorld office_zone_world({1'000, 1, 0x0FF1CE});
+    ZoningSystem office_zoning(office_zone_world);
+    const auto office_zone = office_zoning.create_rectangle(
+        {-1.0, -1.0, 129.0, 129.0}, ZoningDesignationType::Office);
+    CHECK(office_zone != 0U);
+    CHECK(office_zoning.policies()[0].allowed_fraction[component(LandUseComponent::Office)] == 1.0);
+    CHECK(office_zoning.policies()[0].allowed_fraction[component(LandUseComponent::Commercial)] == 0.0);
+    CHECK(office_zoning.remove(office_zone));
+    CHECK(office_zoning.policies()[0].allowed_fraction[component(LandUseComponent::Office)] == 1.0);
     CHECK(zoning.dirty_chunk_count() == world.chunks().size());
     zoning.clear_dirty();
     CHECK(zoning.dirty_chunk_count() == 0U);

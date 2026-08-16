@@ -23,8 +23,8 @@ namespace metroplex::building {
 
 using BuildingId = std::uint64_t;
 
-enum class BuildingUse : std::uint8_t { Residential, Commercial, Industrial, Mixed };
-inline constexpr std::size_t BuildingUseCount = 4;
+enum class BuildingUse : std::uint8_t { Residential, Commercial, Industrial, Mixed, Office };
+inline constexpr std::size_t BuildingUseCount = 5;
 
 enum class DevelopmentState : std::uint8_t {
     Vacant,

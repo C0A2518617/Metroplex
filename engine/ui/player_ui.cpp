@@ -199,6 +199,7 @@ PlayerUiLayout build_player_ui_layout(std::uint32_t width, std::uint32_t height,
         panel(UiControlId::ZoneResidential, "R", "RESIDENTIAL", state.active_option == UiControlId::ZoneResidential);
         panel(UiControlId::ZoneCommercial, "C", "COMMERCIAL", state.active_option == UiControlId::ZoneCommercial);
         panel(UiControlId::ZoneIndustrial, "I", "INDUSTRIAL", state.active_option == UiControlId::ZoneIndustrial);
+        panel(UiControlId::ZoneOffice, "O", "OFFICE", state.active_option == UiControlId::ZoneOffice);
         panel(UiControlId::ZoneMixed, "M", "MIXED USE", state.active_option == UiControlId::ZoneMixed);
         panel(UiControlId::ZoneClear, "X", "CLEAR ZONE", state.active_option == UiControlId::ZoneClear);
         break;
@@ -244,7 +245,7 @@ PlayerUiLayout build_player_ui_layout(std::uint32_t width, std::uint32_t height,
             "X", "CLOSE", false);
     }
     if (state.screen == UiScreen::Finance) {
-        constexpr std::array tax_controls{UiControlId::TaxResidentialDown, UiControlId::TaxCommercialDown, UiControlId::TaxIndustrialDown};
+        constexpr std::array tax_controls{UiControlId::TaxResidentialDown, UiControlId::TaxCommercialDown, UiControlId::TaxIndustrialDown, UiControlId::TaxOfficeDown};
         for (std::size_t index = 0U; index < tax_controls.size(); ++index) {
             modal_button(tax_controls[index], 390.0F, 64.0F + static_cast<float>(index) * 31.0F, "-", "TAX DOWN");
             modal_button(static_cast<UiControlId>(static_cast<std::uint8_t>(tax_controls[index]) + 1U), 480.0F,
@@ -395,6 +396,7 @@ std::string_view ui_control_name(UiControlId control) noexcept {
     case UiControlId::ZoneResidential: return "Residential";
     case UiControlId::ZoneCommercial: return "Commercial";
     case UiControlId::ZoneIndustrial: return "Industrial";
+    case UiControlId::ZoneOffice: return "Office";
     case UiControlId::ZoneMixed: return "MixedUse";
     case UiControlId::ZoneClear: return "ClearZone";
     case UiControlId::UtilityWater: return "Water";
@@ -420,6 +422,7 @@ std::string_view ui_control_name(UiControlId control) noexcept {
     case UiControlId::TaxResidentialDown: return "TaxResidentialDown"; case UiControlId::TaxResidentialUp: return "TaxResidentialUp";
     case UiControlId::TaxCommercialDown: return "TaxCommercialDown"; case UiControlId::TaxCommercialUp: return "TaxCommercialUp";
     case UiControlId::TaxIndustrialDown: return "TaxIndustrialDown"; case UiControlId::TaxIndustrialUp: return "TaxIndustrialUp";
+    case UiControlId::TaxOfficeDown: return "TaxOfficeDown"; case UiControlId::TaxOfficeUp: return "TaxOfficeUp";
     case UiControlId::FundingFireDown: return "FundingFireDown"; case UiControlId::FundingFireUp: return "FundingFireUp";
     case UiControlId::FundingPoliceDown: return "FundingPoliceDown"; case UiControlId::FundingPoliceUp: return "FundingPoliceUp";
     case UiControlId::FundingHealthcareDown: return "FundingHealthcareDown"; case UiControlId::FundingHealthcareUp: return "FundingHealthcareUp";

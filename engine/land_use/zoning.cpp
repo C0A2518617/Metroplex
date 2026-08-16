@@ -51,21 +51,24 @@ ZoningMapping mapping(ZoningDesignationType type) noexcept {
     const auto commercial = static_cast<std::uint8_t>(1U << static_cast<std::uint8_t>(LandUseComponent::Commercial));
     const auto industrial = static_cast<std::uint8_t>(1U << static_cast<std::uint8_t>(LandUseComponent::Industrial));
     const auto civic = static_cast<std::uint8_t>(1U << static_cast<std::uint8_t>(LandUseComponent::Civic));
+    const auto office = static_cast<std::uint8_t>(1U << static_cast<std::uint8_t>(LandUseComponent::Office));
     switch (type) {
     case ZoningDesignationType::Unrestricted:
-        return {static_cast<std::uint8_t>(residential | commercial | industrial | civic), {}, false, false, false};
+        return {static_cast<std::uint8_t>(residential | commercial | industrial | civic | office), {}, false, false, false};
     case ZoningDesignationType::Residential:
-        return {residential, {1.0, 0.0, 0.0, 0.0}, true, false, false};
+        return {residential, {1.0, 0.0, 0.0, 0.0, 0.0}, true, false, false};
     case ZoningDesignationType::Commercial:
-        return {commercial, {0.0, 1.0, 0.0, 0.0}, true, false, false};
+        return {commercial, {0.0, 1.0, 0.0, 0.0, 0.0}, true, false, false};
     case ZoningDesignationType::Industrial:
-        return {industrial, {0.0, 0.0, 1.0, 0.0}, true, false, false};
+        return {industrial, {0.0, 0.0, 1.0, 0.0, 0.0}, true, false, false};
     case ZoningDesignationType::Mixed:
-        return {static_cast<std::uint8_t>(residential | commercial), {0.70, 0.30, 0.0, 0.0}, true, false, false};
+        return {static_cast<std::uint8_t>(residential | commercial), {0.70, 0.30, 0.0, 0.0, 0.0}, true, false, false};
     case ZoningDesignationType::Civic:
-        return {civic, {0.0, 0.0, 0.0, 1.0}, true, true, false};
+        return {civic, {0.0, 0.0, 0.0, 1.0, 0.0}, true, true, false};
     case ZoningDesignationType::NoDevelopment:
         return {0, {}, true, false, true};
+    case ZoningDesignationType::Office:
+        return {office, {0.0, 0.0, 0.0, 0.0, 1.0}, true, false, false};
     }
     return {};
 }

@@ -76,7 +76,7 @@ projection only; it never writes simulation state.
 
 The authoritative records, unit arrays, construction queues, generations,
 blocked reasons, scheduler cursors, configuration, and diagnostics are stored
-in the mandatory `BuildingDevelopment` section of save format version `12`.
+in the mandatory `BuildingDevelopment` section of save format version `15`.
 Visual building pages, lot selection, archetype meshes, GPU buffers, and other
 renderer caches are reconstructed after load. Save/load validation checks
 cardinality, stable IDs, chunk references, enum ranges, finite bounded values,

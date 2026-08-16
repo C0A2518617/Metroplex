@@ -237,6 +237,17 @@ Corrected Release measurement, 10M / 4,096 / 10,000 / seed 12345 / Warm 4 / Cold
 
 The LOD path remains faster than All-Hot. The remaining cumulative-trade difference is caused by stale Warm/Cold production rates changing the timing of surplus/deficit transfers; the transfer itself remains conserved.
 
+## Office employment
+
+The aggregate economy has three firm sectors (Commercial, Industrial, and
+Office) while the existing household Food/Services/Manufacturing sectors remain
+unchanged. Office demand is a smoothed 0–1 index driven by high-skill labor,
+population/income, access, business activity, land/rent cost, congestion,
+utilities, and `FirmInput::office_tax_burden`. Office jobs and vacancies are
+tracked separately and are included in total jobs and commuting destinations.
+Office activity produces wages, output, viability, and a dedicated tax base; it
+does not create goods exports or household-consumption supply.
+
 Frequency and substep checks, 1M / 1,024 / 1,000:
 
 | Warm / Cold | Substeps | LOD ms/tick | Inventory | Demand | Price | Trade |

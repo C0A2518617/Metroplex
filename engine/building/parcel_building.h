@@ -70,14 +70,16 @@ struct BuildingEntity {
     DevelopmentDensity development_level = DevelopmentDensity::Low;
     std::uint16_t floor_count = 1;
     double floor_area = 0.0;
-    std::array<double, BuildingUseCount> use_shares{1.0, 0.0, 0.0, 0.0};
+    std::array<double, BuildingUseCount> use_shares{1.0, 0.0, 0.0, 0.0, 0.0};
     double residential_capacity = 0.0;
     double commercial_capacity = 0.0;
     double industrial_capacity = 0.0;
+    double office_capacity = 0.0;
     double employment_capacity = 0.0;
     double residential_occupancy = 0.0;
     double commercial_occupancy = 0.0;
     double industrial_occupancy = 0.0;
+    double office_occupancy = 0.0;
     double employment_occupancy = 0.0;
     double condition = 1.0;
     BuildingLifecycleState lifecycle = BuildingLifecycleState::Vacant;
@@ -144,6 +146,7 @@ struct ParcelDevelopmentInput {
     double freight_accessibility = 0.5;
     double construction_material_availability = 1.0;
     double tax_burden = 0.0;
+    double office_tax_burden = 0.0;
     double municipality_condition = 0.5;
     double available_floor_space = 0.0;
     bool development_enabled = true;

@@ -138,6 +138,15 @@ std::vector<AdvisorIssue> diagnose_advisor_issues(const AdvisorInputs& in) {
     if (in.commercial_strength < 0.45) add(out, "economy.commercial_weakness", AdvisorCategory::Economy, NotificationSeverity::Warning,
         "Commercial activity is weak", {"Commercial demand and customer access are low"}, "Inspect commercial demand and accessibility",
         data_target(DataMetric::CommercialActivity), 1.0 - in.commercial_strength);
+    if (in.office_strength < 0.45 && in.office_demand > 0.45) add(out, "economy.office_weakness", AdvisorCategory::Economy, NotificationSeverity::Warning,
+        "Office activity is weak", {"High-skill service demand is not becoming viable office employment", "Access, utilities, land cost or taxation may be limiting offices"},
+        "Inspect office demand, transit access, utilities, and the office tax rate", data_target(DataMetric::Employment), 1.0 - in.office_strength);
+    if (in.office_demand > 0.70 && in.office_vacancy > 0.45) add(out, "economy.office_vacancy", AdvisorCategory::Economy, NotificationSeverity::Warning,
+        "Office capacity is underused", {"Office demand exists, but a large share of office floor space is vacant"},
+        "Improve access and education compatibility before zoning more offices", data_target(DataMetric::Vacancy), in.office_vacancy);
+    if (in.office_tax_burden > 0.45) add(out, "economy.office_tax_burden", AdvisorCategory::Finance, NotificationSeverity::Warning,
+        "Office taxation is constraining growth", {"The office tax burden is reducing viability and expansion"},
+        "Open Finance and review the office property tax rate", screen_target(NavigationTargetKind::OpenFinance, UiScreen::Finance), in.office_tax_burden);
     if (in.logistics_constraint > 0.15) add(out, "freight.logistics_constraint", AdvisorCategory::RailLogistics,
         ratio_severity(in.logistics_constraint, 0.15, 0.35), "Logistics capacity is constraining the economy", {"Freight demand exceeds reachable network capacity"},
         "Inspect freight bottlenecks and gateway access", data_target(DataMetric::FreightBottleneck), in.logistics_constraint);
@@ -145,15 +154,16 @@ std::vector<AdvisorIssue> diagnose_advisor_issues(const AdvisorInputs& in) {
         ratio_severity(in.vacancy, 0.18, 0.30), "Vacancy is excessive", {"Developed capacity is growing faster than occupancy"},
         "Review demand, accessibility, and new zoning", data_target(DataMetric::Vacancy), in.vacancy);
 
-    constexpr std::array development_names{"Residential", "Commercial", "Industrial"};
-    constexpr std::array development_keys{"development.residential_blocked", "development.commercial_blocked", "development.industrial_blocked"};
+    constexpr std::array development_names{"Residential", "Commercial", "Industrial", "Office"};
+    constexpr std::array development_keys{"development.residential_blocked", "development.commercial_blocked", "development.industrial_blocked", "development.office_blocked"};
     for (std::size_t index = 0; index < in.development_blocked.size(); ++index) if (in.development_blocked[index] > 0.60) {
         std::vector<std::string> causes{"Development pressure exists, but viable projects are failing"};
         if (in.development_infrastructure_shortage > 0.25) causes.push_back("Infrastructure service is below the viable threshold");
         if (index == 2U && in.industrial_freight_constraint > 0.20) causes.push_back("Freight accessibility is restricting industrial sites");
+        if (index == 3U && in.office_tax_burden > 0.35) causes.push_back("Office taxation is reducing site viability");
         add(out, development_keys[index], AdvisorCategory::CityPlanning, ratio_severity(in.development_blocked[index], 0.60, 0.85),
             std::string{development_names[index]} + " development has stalled", std::move(causes),
-            index == 2U ? "Inspect freight congestion, zoning, and utility coverage" : "Inspect zoning, land value, and infrastructure coverage",
+            index == 2U ? "Inspect freight congestion, zoning, and utility coverage" : index == 3U ? "Inspect transit access, education outcomes, zoning, and office taxation" : "Inspect zoning, land value, and infrastructure coverage",
             data_target(DataMetric::DevelopmentPressure), in.development_blocked[index]);
     }
     if (in.zoning_mismatch > 0.25) add(out, "development.zoning_mismatch", AdvisorCategory::CityPlanning, NotificationSeverity::Warning,

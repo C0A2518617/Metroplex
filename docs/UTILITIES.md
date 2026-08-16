@@ -193,6 +193,12 @@ mismatches. Solver scratch data and wall-clock timings are not persistent.
 The phase benchmark is `metroplex_core_benchmark utilities <chunks> <population>
 <ticks>`; required scale points are 1K, 4K, and 16K chunks. The 10M and 100M
 population cases allocate no population-sized state.
+
+Office activity contributes through dedicated water and power coefficients in
+the population utility loops. The network retains its historical aggregate
+non-residential service bucket for compatibility, while Office demand remains
+authoritative in the economy and utility demand inputs and is included in
+water/sewage/power totals.
 # Persistence boundary
 
 Water, sewage, and power save source topology, stable IDs, capacities,

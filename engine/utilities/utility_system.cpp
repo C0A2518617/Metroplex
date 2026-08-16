@@ -87,15 +87,15 @@ UtilityMetrics UtilitySystem::tick(std::uint64_t tick_value, const world::ChunkW
         const auto population = static_cast<double>(world.chunks()[chunk_index].aggregate().population);
         const auto& economic = economy.chunks()[chunk_index];
         output.electricity_demand = {population * config_.residential_power_per_person,
-            economic.commercial_activity * config_.commercial_power_per_activity,
+            economic.commercial_activity * config_.commercial_power_per_activity + economic.office_activity * config_.office_power_per_activity,
             economic.industrial_activity * config_.industrial_power_per_activity,
             population * config_.civic_power_per_person, rail_per_chunk};
         output.demand[index(UtilityKind::Electricity)] = 0.0;
         for (const auto value : output.electricity_demand) output.demand[index(UtilityKind::Electricity)] += value;
-        output.demand[index(UtilityKind::Water)] = population * config_.water_per_person + economic.commercial_activity * config_.commercial_water_per_activity + economic.industrial_activity * config_.industrial_water_per_activity;
+        output.demand[index(UtilityKind::Water)] = population * config_.water_per_person + economic.commercial_activity * config_.commercial_water_per_activity + economic.industrial_activity * config_.industrial_water_per_activity + economic.office_activity * config_.office_water_per_activity;
         output.demand[index(UtilityKind::Sewage)] = output.demand[index(UtilityKind::Water)] * config_.sewage_return_fraction;
-        output.demand[index(UtilityKind::SolidWaste)] = population * config_.waste_per_person + (economic.commercial_activity + economic.industrial_activity) * config_.waste_per_activity;
-        output.demand[index(UtilityKind::Telecommunications)] = population * config_.telecom_per_person + economic.commercial_activity * config_.telecom_per_commercial_activity;
+        output.demand[index(UtilityKind::SolidWaste)] = population * config_.waste_per_person + (economic.commercial_activity + economic.industrial_activity + economic.office_activity) * config_.waste_per_activity;
+        output.demand[index(UtilityKind::Telecommunications)] = population * config_.telecom_per_person + economic.commercial_activity * config_.telecom_per_commercial_activity + economic.office_activity * config_.telecom_per_office_activity;
         for (std::size_t kind = 0; kind < UtilityKindCount; ++kind) metrics_.services[kind].demand += output.demand[kind];
     }
     for (std::size_t kind = 0; kind < UtilityKindCount; ++kind) {

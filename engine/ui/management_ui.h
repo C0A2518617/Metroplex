@@ -27,7 +27,7 @@ struct FinanceModel {
     double debt = 0.0;
     double reserve = 0.0;
     double stress = 0.0;
-    std::array<double, 3> tax_rates{};
+    std::array<double, 4> tax_rates{};
     std::array<double, 4> civic_funding{};
     std::vector<BudgetLine> revenue_lines;
     std::vector<BudgetLine> expense_lines;
@@ -44,6 +44,9 @@ struct DemandIndicator {
     NotificationSeverity severity = NotificationSeverity::Info;
 };
 
+[[nodiscard]] std::array<DemandIndicator, 4> build_demand_indicators(
+    double residential, double commercial, double industrial, double office,
+    double vacancy, double unemployment, double freight_access, double utility_service);
 [[nodiscard]] std::array<DemandIndicator, 3> build_demand_indicators(
     double residential, double commercial, double industrial,
     double vacancy, double unemployment, double freight_access, double utility_service);

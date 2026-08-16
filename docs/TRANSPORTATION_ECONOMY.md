@@ -44,3 +44,8 @@ duplicate, out-of-range, and hash-corrupt state.
 The phase benchmark is `metroplex_core_benchmark transport <chunks> <population>
 <ticks>`. Work and memory scale with zones, aggregate freight flow, rail services,
 and stations, not population.
+
+Office jobs are published through the same job-accessibility and OD pipeline as
+Commercial and Industrial jobs. They are not teleported: Office vacancies add
+destination capacity, worker assignment contributes to aggregate commuting
+demand, and congestion/accessibility feeds back into Office demand and growth.

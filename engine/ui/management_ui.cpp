@@ -8,7 +8,7 @@
 namespace metroplex::ui {
 namespace {
 
-constexpr std::array RevenueNames{"Residential property", "Commercial property", "Industrial property", "Income", "Sales", "Other"};
+constexpr std::array RevenueNames{"Residential property", "Commercial property", "Industrial property", "Income", "Sales", "Other", "Office property"};
 constexpr std::array ExpenseNames{"Education", "Healthcare", "Police", "Fire", "Roads", "Utilities", "Other"};
 
 template <std::size_t N>
@@ -44,7 +44,7 @@ SetFundingCommand make_funding_command(civic::CivicServiceType service, double p
     return {service, std::clamp(percent / 100.0, 0.0, 2.0)};
 }
 
-std::array<DemandIndicator, 3> build_demand_indicators(double residential, double commercial, double industrial,
+std::array<DemandIndicator, 4> build_demand_indicators(double residential, double commercial, double industrial, double office,
     double vacancy, double unemployment, double freight_access, double utility_service) {
     auto make = [](std::string name, double value, std::string explanation) {
         return DemandIndicator{std::move(name), std::clamp(value, -1.0, 1.0), std::move(explanation), value < -0.35 ? NotificationSeverity::Warning : NotificationSeverity::Info};
@@ -52,7 +52,14 @@ std::array<DemandIndicator, 3> build_demand_indicators(double residential, doubl
     const auto residential_reason = vacancy > 0.15 ? "Vacancy is suppressing new housing" : utility_service < 0.5 ? "Utility shortages are suppressing housing" : "Households and available capacity drive housing demand";
     const auto commercial_reason = unemployment > 0.12 ? "Weak household employment is suppressing spending" : "Household spending and accessibility drive commercial demand";
     const auto industrial_reason = freight_access < 0.4 ? "Poor freight access is suppressing industrial demand" : utility_service < 0.5 ? "Utility shortages are suppressing industry" : "Freight access and regional trade drive industrial demand";
-    return {make("Residential", residential, residential_reason), make("Commercial", commercial, commercial_reason), make("Industrial", industrial, industrial_reason)};
+    const auto office_reason = unemployment > 0.12 ? "Labor availability is limiting office growth" : utility_service < 0.5 ? "Utility shortages are suppressing offices" : "High-skill employment, access and land cost drive office demand";
+    return {make("Residential", residential, residential_reason), make("Commercial", commercial, commercial_reason), make("Industrial", industrial, industrial_reason), make("Office", office, office_reason)};
+}
+
+std::array<DemandIndicator, 3> build_demand_indicators(double residential, double commercial, double industrial,
+    double vacancy, double unemployment, double freight_access, double utility_service) {
+    const auto expanded = build_demand_indicators(residential, commercial, industrial, 0.0, vacancy, unemployment, freight_access, utility_service);
+    return {expanded[0], expanded[1], expanded[2]};
 }
 
 std::vector<RailServiceModel> build_rail_service_models(const rail::RailNetwork& network) {

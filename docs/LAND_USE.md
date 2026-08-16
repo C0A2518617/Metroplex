@@ -114,6 +114,15 @@ zoning or manufacture demand.
 metroplex_benchmark zoning 10000000 --chunks 4096 --ticks 10000 --designations 6 --json
 metroplex_benchmark zoning 10000000 --chunks 4096 --ticks 10000 --designations 1024 --demand-shock --json
 ```
+
+## Major land-use categories
+
+The authoritative economic zoning categories are Residential, Commercial,
+Industrial, and Office. Mixed is a special multi-use designation and Civic is a
+reservation overlay; neither is an economic firm sector. Office zoning maps to
+an independent land-use component, property market, building-growth candidate,
+capacity, occupancy, and Office demand signal. Clear/NoDevelopment removes
+permission without deleting existing occupied floor space.
 # Persistence boundary
 
 Zoning rectangles, next designation ID, housing state, suitability inputs,

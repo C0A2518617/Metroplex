@@ -24,7 +24,7 @@ The same `PlayerUiLayout` describes rendering and hit testing. Empty panel space
 ## Player-facing controls
 
 - Roads: Local Street, Collector, Arterial, and Highway. Two world clicks commit through `BuildRoadCommand`.
-- Zoning: Residential, Commercial, Industrial, Mixed Use, and Clear Zone.
+- Zoning: Residential, Commercial, Industrial, Office, Mixed Use, and Clear Zone.
 - Utilities: Water, Sewage, and Power use the existing two-click line interaction.
 - Civic: Fire, Police, Healthcare, and Education place through `PlaceCivicCommand`.
 - Demolition: selecting the tool and clicking a road queues `RemoveRoadCommand`.
@@ -43,6 +43,6 @@ UI state is intentionally not serialized. Save/load restores simulation state, a
 
 ## Presentation authority and current limits
 
-The service strip, demands, feed, calendar, finance, history, advisor, and rail panels are populated from live C++ snapshots. The HTML reference's fixed day/time/weather/temperature, office demand and office zoning, income-tier taxes, individual bond instruments and ratings, GDP/land-value/temperature histories, five age cohorts, bus/tram routes, fares, rolling-stock types, named districts, crime/pollution/noise, city rename, and Mods are deliberately omitted because their authoritative systems do not exist yet.
+The service strip, demands, feed, calendar, finance, history, advisor, and rail panels are populated from live C++ snapshots. Office demand, Office zoning, Office jobs, and Office tax are authoritative and appear in the demand, zoning, finance, statistics, and advisor surfaces. The HTML reference's fixed day/time/weather/temperature, income-tier taxes, individual bond instruments and ratings, GDP/land-value/temperature histories, five age cohorts, bus/tram routes, fares, rolling-stock types, named districts, crime/pollution/noise, city rename, and Mods are deliberately omitted because their authoritative systems do not exist yet.
 
 The calendar currently exposes year and month only. Rail is the only managed transit mode. Demolition currently commits road removal only. Pointer hover now updates button emphasis and shows an ASCII tooltip for the hovered action. The ASCII vector glyphs are readable but are not a localized production font; scrolling lists, text entry, and IME input still require the texture-atlas/input-router production pass.

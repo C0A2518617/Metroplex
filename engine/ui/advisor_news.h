@@ -87,9 +87,13 @@ struct AdvisorInputs {
     double labor_shortage = 0.0;
     double industrial_strength = 1.0;
     double commercial_strength = 1.0;
+    double office_strength = 1.0;
+    double office_demand = 0.0;
+    double office_vacancy = 0.0;
+    double office_tax_burden = 0.0;
     double logistics_constraint = 0.0;
     double vacancy = 0.0;
-    std::array<double, 3> development_blocked{}; // residential, commercial, industrial
+    std::array<double, 4> development_blocked{}; // residential, commercial, industrial, office
     double zoning_mismatch = 0.0;
     double development_infrastructure_shortage = 0.0;
     double industrial_freight_constraint = 0.0;

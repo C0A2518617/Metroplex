@@ -47,6 +47,7 @@ std::uint8_t use_bit(land_use::LandUseComponent component) noexcept {
     case land_use::LandUseComponent::Commercial: return static_cast<std::uint8_t>(BuildingUse::Commercial);
     case land_use::LandUseComponent::Industrial: return static_cast<std::uint8_t>(BuildingUse::Industrial);
     case land_use::LandUseComponent::Civic: return static_cast<std::uint8_t>(BuildingUse::Civic);
+    case land_use::LandUseComponent::Office: return static_cast<std::uint8_t>(BuildingUse::Office);
     }
     return 0;
 }
@@ -80,6 +81,7 @@ float capacity_for(const BuildingArchetype& asset, land_use::LandUseComponent co
     case land_use::LandUseComponent::Commercial: return asset.commercial_visual_capacity;
     case land_use::LandUseComponent::Industrial: return asset.industrial_visual_capacity;
     case land_use::LandUseComponent::Civic: return asset.civic_visual_capacity;
+    case land_use::LandUseComponent::Office: return asset.commercial_visual_capacity > 0.0F ? asset.commercial_visual_capacity : asset.visual_capacity;
     }
     return 0.0F;
 }
@@ -105,6 +107,7 @@ BuildingAssetCatalog BuildingAssetCatalog::make_procedural_generalized() {
     const auto commercial = static_cast<std::uint8_t>(BuildingUse::Commercial);
     const auto industrial = static_cast<std::uint8_t>(BuildingUse::Industrial);
     const auto mixed = static_cast<std::uint8_t>(BuildingUse::Mixed);
+    const auto office = static_cast<std::uint8_t>(BuildingUse::Office);
     catalog.archetypes_ = {
         {1, "detached", static_cast<std::uint8_t>(BuildingDensityMask::Low), residential, 8.0F, 5.0F, 6.0F, 4.0F, 1, 12, 8.0F, 0.0F, 0.0F, 0.0F},
         {2, "row_house", static_cast<std::uint8_t>(BuildingDensityMask::Low) | static_cast<std::uint8_t>(BuildingDensityMask::Medium), residential, 18.0F, 5.0F, 12.0F, 7.0F, 2, 12, 18.0F, 0.0F, 0.0F, 0.0F},
@@ -118,6 +121,9 @@ BuildingAssetCatalog BuildingAssetCatalog::make_procedural_generalized() {
         {12, "commercial_block", static_cast<std::uint8_t>(BuildingDensityMask::High), commercial, 0.0F, 20.0F, 18.0F, 22.0F, 12, 12, 0.0F, 140.0F, 0.0F, 0.0F},
         {13, "office_tower", static_cast<std::uint8_t>(BuildingDensityMask::High), commercial, 0.0F, 24.0F, 22.0F, 40.0F, 13, 12, 0.0F, 260.0F, 0.0F, 0.0F},
         {14, "mixed_street_retail", static_cast<std::uint8_t>(BuildingDensityMask::Medium), commercial, 0.0F, 16.0F, 12.0F, 13.0F, 14, 12, 0.0F, 92.0F, 0.0F, 0.0F},
+        {40, "office_lowrise", static_cast<std::uint8_t>(BuildingDensityMask::Low) | static_cast<std::uint8_t>(BuildingDensityMask::Medium), office, 0.0F, 14.0F, 14.0F, 8.0F, 40, 12, 0.0F, 64.0F, 0.0F, 0.0F},
+        {41, "office_midrise", static_cast<std::uint8_t>(BuildingDensityMask::Medium) | static_cast<std::uint8_t>(BuildingDensityMask::High), office, 0.0F, 20.0F, 18.0F, 18.0F, 41, 12, 0.0F, 150.0F, 0.0F, 0.0F},
+        {42, "office_tower_grid", static_cast<std::uint8_t>(BuildingDensityMask::High), office, 0.0F, 24.0F, 22.0F, 42.0F, 42, 12, 0.0F, 280.0F, 0.0F, 0.0F},
         {20, "workshop", static_cast<std::uint8_t>(BuildingDensityMask::Low) | static_cast<std::uint8_t>(BuildingDensityMask::Medium), industrial, 0.0F, 18.0F, 16.0F, 6.0F, 20, 12, 0.0F, 0.0F, 42.0F, 0.0F},
         {21, "warehouse", static_cast<std::uint8_t>(BuildingDensityMask::Medium), industrial, 0.0F, 26.0F, 22.0F, 8.0F, 21, 12, 0.0F, 0.0F, 90.0F, 0.0F},
         {22, "factory_shed", static_cast<std::uint8_t>(BuildingDensityMask::High), industrial, 0.0F, 30.0F, 26.0F, 12.0F, 22, 12, 0.0F, 0.0F, 150.0F, 0.0F},
@@ -133,7 +139,7 @@ BuildingAssetCatalog BuildingAssetCatalog::make_procedural_generalized() {
             asset.id == 23U ? BuildingShapeFamily::ShallowWarehouse : asset.id == 5U ? BuildingShapeFamily::PitchedHouse :
             asset.id == 6U || asset.id == 31U ? BuildingShapeFamily::Stepped : asset.id == 30U || asset.id == 33U ? BuildingShapeFamily::LShape : BuildingShapeFamily::Rectangle;
         asset.roof = asset.id == 5U ? BuildingRoofFamily::Pitched : asset.id >= 20U && asset.id < 30U ? BuildingRoofFamily::Industrial : asset.id == 30U ? BuildingRoofFamily::Tile : BuildingRoofFamily::Flat;
-        asset.facade = asset.id >= 10U && asset.id < 20U ? BuildingFacadeFamily::OfficeGrid : asset.id >= 20U && asset.id < 30U ? BuildingFacadeFamily::IndustrialSparse : asset.id >= 30U ? BuildingFacadeFamily::MixedUse : BuildingFacadeFamily::Residential;
+        asset.facade = (asset.id >= 10U && asset.id < 20U) || (asset.id >= 40U && asset.id < 50U) ? BuildingFacadeFamily::OfficeGrid : asset.id >= 20U && asset.id < 30U ? BuildingFacadeFamily::IndustrialSparse : asset.id >= 30U ? BuildingFacadeFamily::MixedUse : BuildingFacadeFamily::Residential;
         asset.attachment_mask = asset.id >= 20U && asset.id < 30U ? AttachmentHvac | AttachmentTank : asset.id >= 10U && asset.id < 20U ? AttachmentSign : asset.id == 7U || asset.id == 32U ? AttachmentBalcony | AttachmentAntenna : asset.id == 5U ? AttachmentChimney : AttachmentAc;
         asset.material_variant_count = asset.id >= 20U ? 4U : 3U;
     }
@@ -362,8 +368,9 @@ bool GeneralizedLandUseVisualProjection::project_chunk(std::size_t chunk_index) 
         const auto mixed_eligible = shares[0] >= 0.10 && shares[1] >= 0.10;
         const auto use_mixed = mixed_eligible && (lot_seed % 4U == 0U);
         if (!use_mixed) {
-            const auto sample = static_cast<double>((lot_seed >> 16U) & 0xFFFFU) / 65535.0 * std::max(0.0001, shares[0] + shares[1] + shares[2]);
-            if (sample >= shares[0] + shares[1]) component = land_use::LandUseComponent::Industrial;
+            const auto sample = static_cast<double>((lot_seed >> 16U) & 0xFFFFU) / 65535.0 * std::max(0.0001, shares[0] + shares[1] + shares[2] + shares[4]);
+            if (sample >= shares[0] + shares[1] + shares[2]) component = land_use::LandUseComponent::Office;
+            else if (sample >= shares[0] + shares[1]) component = land_use::LandUseComponent::Industrial;
             else if (sample >= shares[0]) component = land_use::LandUseComponent::Commercial;
         }
         const auto requested_mask = use_mixed ? static_cast<std::uint8_t>(BuildingUse::Mixed) : use_bit(component);
@@ -372,6 +379,7 @@ bool GeneralizedLandUseVisualProjection::project_chunk(std::size_t chunk_index) 
             (component == land_use::LandUseComponent::Residential ? static_cast<std::size_t>(building::BuildingUse::Residential) :
              component == land_use::LandUseComponent::Commercial ? static_cast<std::size_t>(building::BuildingUse::Commercial) :
              component == land_use::LandUseComponent::Industrial ? static_cast<std::size_t>(building::BuildingUse::Industrial) :
+             component == land_use::LandUseComponent::Office ? static_cast<std::size_t>(building::BuildingUse::Office) :
              static_cast<std::size_t>(building::BuildingUse::Residential));
         const auto* record = record_index < records.size() ? records[record_index] : nullptr;
         const auto value_class = visual_class(chunk_value);

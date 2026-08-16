@@ -528,10 +528,10 @@ void draw_bottom_hud(Canvas& canvas, const PlayerUiLayout& layout,
     const auto& demand = layout.bottom_blocks[1];
     label(canvas, demand.x + 9.0F * scale, demand.y + 7.0F * scale,
         "DEMAND", 0.78F * scale, muted);
-    constexpr std::array<std::string_view, 3> demand_labels{"R", "C", "I"};
-    constexpr std::array<Color, 3> demand_colors{{
+    constexpr std::array<std::string_view, 4> demand_labels{"R", "C", "I", "O"};
+    constexpr std::array<Color, 4> demand_colors{{
         {0.314F, 0.831F, 0.482F, 1.0F}, ok,
-        {0.663F, 0.902F, 0.373F, 1.0F}}};
+        {0.663F, 0.902F, 0.373F, 1.0F}, {0.78F, 0.46F, 1.0F, 1.0F}}};
     for (std::size_t index = 0U; index < demand_labels.size(); ++index) {
         const float row_y = demand.y +
             (22.0F + 15.0F * static_cast<float>(index)) * scale;

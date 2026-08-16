@@ -1872,6 +1872,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             if (control == TaxResidentialDown || control == TaxResidentialUp) { adjust_tax(finance::RevenueCategory::ResidentialProperty, 0U, control == TaxResidentialUp ? 0.001 : -0.001); return; }
             if (control == TaxCommercialDown || control == TaxCommercialUp) { adjust_tax(finance::RevenueCategory::CommercialProperty, 1U, control == TaxCommercialUp ? 0.001 : -0.001); return; }
             if (control == TaxIndustrialDown || control == TaxIndustrialUp) { adjust_tax(finance::RevenueCategory::IndustrialProperty, 2U, control == TaxIndustrialUp ? 0.001 : -0.001); return; }
+            if (control == TaxOfficeDown || control == TaxOfficeUp) { adjust_tax(finance::RevenueCategory::OfficeProperty, 3U, control == TaxOfficeUp ? 0.001 : -0.001); return; }
             const auto adjust_funding = [&](civic::CivicServiceType service, std::size_t index, double delta) {
                 const auto funding = visual_finance.civic_funding();
                 player_commands.enqueue(ui::SetFundingCommand{service, std::clamp(funding[index] + delta, 0.0, 2.0)});
@@ -1972,12 +1973,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             else if (control == RoadCollector) road_tool.set_profile(transport::RoadProfile::Collector);
             else if (control == RoadArterial) road_tool.set_profile(transport::RoadProfile::Arterial);
             else if (control == RoadHighway) road_tool.set_profile(transport::RoadProfile::Highway);
-            else if (control == ZoneResidential || control == ZoneCommercial || control == ZoneIndustrial ||
+            else if (control == ZoneResidential || control == ZoneCommercial || control == ZoneIndustrial || control == ZoneOffice ||
                 control == ZoneMixed || control == ZoneClear) {
                 zoning_mode = true; zoning_view = true; zoning_erase = control == ZoneClear;
                 if (control == ZoneResidential) zoning_type = land_use::ZoningDesignationType::Residential;
                 else if (control == ZoneCommercial) zoning_type = land_use::ZoningDesignationType::Commercial;
                 else if (control == ZoneIndustrial) zoning_type = land_use::ZoningDesignationType::Industrial;
+                else if (control == ZoneOffice) zoning_type = land_use::ZoningDesignationType::Office;
                 else if (control == ZoneMixed) zoning_type = land_use::ZoningDesignationType::Mixed;
             } else if (control == UtilityWater || control == UtilitySewage || control == UtilityPower) {
                 utility_mode = control == UtilityWater ? UtilityMode::Water : control == UtilitySewage ? UtilityMode::Sewage : UtilityMode::Power;
@@ -3114,6 +3116,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     visual_utility_demand_inputs[i].commercial_activity = economy_state.sectors[static_cast<std::size_t>(economy::Sector::Services)].employment;
                     visual_utility_demand_inputs[i].industrial_activity = economy_state.sectors[static_cast<std::size_t>(economy::Sector::Manufacturing)].employment;
                     visual_utility_demand_inputs[i].industrial_production = economy_state.sectors[static_cast<std::size_t>(economy::Sector::Manufacturing)].production;
+                    visual_utility_demand_inputs[i].office_activity = economy_state.office_activity;
                 }
                 utility_loop.set_demand_inputs(visual_utility_demand_inputs);
                 (void)utility_loop.update(utility_tick, true);
@@ -3147,6 +3150,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     visual_logistics_inputs[i].commercial_sewage_reliability = utility.sewage_service_reliability;
                     visual_logistics_inputs[i].industrial_water_reliability = utility.water_service_reliability;
                     visual_logistics_inputs[i].industrial_sewage_reliability = utility.sewage_service_reliability;
+                    visual_logistics_inputs[i].office_water_reliability = utility.water_service_reliability;
+                    visual_logistics_inputs[i].office_sewage_reliability = utility.sewage_service_reliability;
+                    visual_logistics_inputs[i].office_accessibility = visual_land_value_inputs[i].passenger_accessibility;
                     visual_land_value_inputs[i].water_service_reliability = utility.water_service_reliability;
                     visual_land_value_inputs[i].sewage_service_reliability = utility.sewage_service_reliability;
                 }
@@ -3174,6 +3180,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     visual_land_value_inputs[i].industrial_rent = property.industrial.rent_index;
                     visual_land_value_inputs[i].commercial_pressure = property.commercial.potential_development_pressure;
                     visual_land_value_inputs[i].industrial_pressure = property.industrial.potential_development_pressure;
+                    visual_land_value_inputs[i].office_rent = property.office.rent_index;
+                    visual_land_value_inputs[i].office_pressure = property.office.potential_development_pressure;
+                    visual_land_value_inputs[i].office_accessibility = visual_land_value_inputs[i].passenger_accessibility;
+                    visual_land_value_inputs[i].education_signal = visual_outcomes.chunks()[i].human_capital;
                 }
                 visual_land_value.set_external_inputs(visual_land_value_inputs);
                 (void)visual_land_value.update(utility_tick);
@@ -3185,8 +3195,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     visual_economy, visual_transport, visual_goods, utility_loop.services(), power_loop.services(), visual_civic);
                 for (std::size_t i = 0; i < parcel_development_inputs.size(); ++i) {
                     const auto& housing = visual_housing.chunks()[i]; const auto& land = visual_land_use.chunks()[i]; const auto& utility = utility_loop.services()[i]; const auto power_ratio = i < power_loop.services().size() ? power_loop.services()[i].service_ratio : 1.0; auto& input = parcel_development_inputs[i];
-                    input.demand[0] = std::clamp(housing.potential_development_pressure, 0.0, 1.0); input.demand[1] = std::clamp(land.commercial.potential_development_pressure, 0.0, 1.0); input.demand[2] = std::clamp(land.industrial.potential_development_pressure, 0.0, 1.0); input.demand[3] = (input.demand[0] + input.demand[1]) * 0.5;
-                    input.land_value = std::clamp(visual_land_value.value(i, land_use::LandValueUse::Residential), 0.0, 1.0); input.accessibility = visual_land_value_inputs[i].passenger_accessibility; input.freight_accessibility = visual_land_value_inputs[i].freight_accessibility; input.utility_service = {power_ratio, utility.water_service_reliability, utility.sewage_service_reliability, 1.0, 1.0}; input.utility_capacity = std::min({power_ratio, utility.water_service_reliability, utility.sewage_service_reliability}); input.civic_quality = (visual_outcomes.chunks()[i].health + visual_outcomes.chunks()[i].human_capital) * 0.5; input.tax_burden = i < visual_finance.tax_bases().size() ? visual_finance.tax_bases()[i].residential_burden : 0.0;
+                    input.demand[0] = std::clamp(housing.potential_development_pressure, 0.0, 1.0); input.demand[1] = std::clamp(land.commercial.potential_development_pressure, 0.0, 1.0); input.demand[2] = std::clamp(land.industrial.potential_development_pressure, 0.0, 1.0); input.demand[3] = (input.demand[0] + input.demand[1]) * 0.5; input.demand[4] = std::clamp(land.office.potential_development_pressure, 0.0, 1.0);
+                    input.land_value = std::clamp(visual_land_value.value(i, land_use::LandValueUse::Residential), 0.0, 1.0); input.accessibility = visual_land_value_inputs[i].passenger_accessibility; input.freight_accessibility = visual_land_value_inputs[i].freight_accessibility; input.utility_service = {power_ratio, utility.water_service_reliability, utility.sewage_service_reliability, 1.0, 1.0}; input.utility_capacity = std::min({power_ratio, utility.water_service_reliability, utility.sewage_service_reliability}); input.civic_quality = (visual_outcomes.chunks()[i].health + visual_outcomes.chunks()[i].human_capital) * 0.5; input.tax_burden = i < visual_finance.tax_bases().size() ? visual_finance.tax_bases()[i].residential_burden : 0.0; input.office_tax_burden = i < visual_finance.tax_bases().size() ? visual_finance.tax_bases()[i].office_burden : 0.0;
                 }
                 const auto parcel_hash_before = parcel_buildings.metrics().state_hash; (void)parcel_buildings.tick(utility_tick + 8U, parcel_development_inputs); if (parcel_hash_before != parcel_buildings.metrics().state_hash) { parcel_visual_pages = graphics::project_parcel_buildings(parcel_buildings, building_projection.assets(), utility_tick, nullptr, &terrain_heightfield); append_visual_scene_building(); building_upload_required = true; }
                 visual_outcomes.set_external_health_stress(utility_loop.health_stress());
@@ -3312,9 +3322,24 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     };
                     advisor_inputs.industrial_strength = sector_strength(economy::Sector::Manufacturing);
                     advisor_inputs.commercial_strength = sector_strength(economy::Sector::Services);
+                    advisor_inputs.office_strength = economy_totals.office_activity;
+                    advisor_inputs.office_demand = economy_totals.office_demand;
+                    advisor_inputs.office_vacancy = economy_totals.office_jobs_available > 0.0 ?
+                        economy_totals.office_vacancies / economy_totals.office_jobs_available : 0.0;
+                    if (!visual_finance.tax_bases().empty()) {
+                        double office_burden = 0.0;
+                        for (const auto& base : visual_finance.tax_bases()) office_burden += base.office_burden;
+                        advisor_inputs.office_tax_burden = office_burden / static_cast<double>(visual_finance.tax_bases().size());
+                    }
                     advisor_inputs.logistics_constraint = demand_total <= 0.0 ? 0.0 : unmet_total / demand_total;
                     advisor_inputs.vacancy = vacancy;
                     advisor_inputs.industrial_freight_constraint = advisor_inputs.logistics_constraint;
+                    for (const auto& land_chunk : visual_land_use.chunks()) {
+                        advisor_inputs.development_blocked[0] = std::max(advisor_inputs.development_blocked[0], land_chunk.blocked_development_pressure[0]);
+                        advisor_inputs.development_blocked[1] = std::max(advisor_inputs.development_blocked[1], land_chunk.blocked_development_pressure[1]);
+                        advisor_inputs.development_blocked[2] = std::max(advisor_inputs.development_blocked[2], land_chunk.blocked_development_pressure[2]);
+                        advisor_inputs.development_blocked[3] = std::max(advisor_inputs.development_blocked[3], land_chunk.blocked_development_pressure[static_cast<std::size_t>(land_use::LandUseComponent::Office)]);
+                    }
                     advisor_inputs.operating_balance = visual_finance.metrics().operating_balance;
                     advisor_inputs.cash = visual_finance.cash_balance();
                     advisor_inputs.reserve_ratio = visual_finance.metrics().reserve_ratio;
@@ -3363,6 +3388,21 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     history[static_cast<std::size_t>(ui::HistoryMetric::Exports)] = economy_totals.external_exports;
                     history[static_cast<std::size_t>(ui::HistoryMetric::Congestion)] = cached_max_road_vc;
                     history[static_cast<std::size_t>(ui::HistoryMetric::RailRidership)] = static_cast<double>(rail_network.metrics().passenger_trips);
+                    history[static_cast<std::size_t>(ui::HistoryMetric::OfficeDemand)] = economy_totals.office_demand;
+                    double office_zoned_area = 0.0;
+                    double office_capacity = 0.0;
+                    double office_occupied = 0.0;
+                    for (const auto& land_chunk : visual_land_use.chunks()) {
+                        office_zoned_area += land_chunk.existing[land_use::LandUseComponent::Office];
+                        office_capacity += land_chunk.office.floor_space;
+                        office_occupied += land_chunk.office.occupied_space;
+                    }
+                    history[static_cast<std::size_t>(ui::HistoryMetric::OfficeZonedArea)] = office_zoned_area;
+                    history[static_cast<std::size_t>(ui::HistoryMetric::OfficeCapacity)] = office_capacity;
+                    history[static_cast<std::size_t>(ui::HistoryMetric::OfficeOccupied)] = office_occupied;
+                    history[static_cast<std::size_t>(ui::HistoryMetric::OfficeJobs)] = economy_totals.office_jobs_available;
+                    history[static_cast<std::size_t>(ui::HistoryMetric::OfficeEmployment)] = economy_totals.office_jobs_filled;
+                    history[static_cast<std::size_t>(ui::HistoryMetric::OfficeTaxRevenue)] = visual_finance.revenue().categories[static_cast<std::size_t>(finance::RevenueCategory::OfficeProperty)];
                     (void)city_history.record(utility_tick, history);
                     last_advisor_tick = utility_tick;
                 }
@@ -3407,6 +3447,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     management_row("Unemployment", ui::format_precise_number(totals.unemployment_rate * 100.0, 1U) + "%");
                     management_row("Buildings", ui::format_compact_number(static_cast<double>(parcel_buildings.metrics().building_count)));
                     management_row("Floor area", ui::format_compact_number(parcel_buildings.metrics().total_floor_area));
+                    management_row("Office demand / jobs", ui::format_precise_number(totals.office_demand * 100.0, 1U) + "% / " + ui::format_compact_number(totals.office_jobs_filled));
                     management_row("Congestion", ui::format_precise_number(cached_max_road_vc * 100.0, 1U) + "%");
                     management_row("Rail ridership", ui::format_compact_number(static_cast<double>(rail_network.metrics().passenger_trips)));
                     management_row("History samples", std::to_string(city_history.samples().size()));
@@ -3417,6 +3458,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     management_row("Residential tax", ui::format_precise_number(model.tax_rates[0] * 100.0, 1U) + "%");
                     management_row("Commercial tax", ui::format_precise_number(model.tax_rates[1] * 100.0, 1U) + "%");
                     management_row("Industrial tax", ui::format_precise_number(model.tax_rates[2] * 100.0, 1U) + "%");
+                    management_row("Office tax", ui::format_precise_number(model.tax_rates[3] * 100.0, 1U) + "%");
                     management_row("Cash / balance", ui::format_money(model.cash) + " / " + ui::format_money(model.total_balance));
                     management_row("Fire funding", ui::format_precise_number(model.civic_funding[0] * 100.0, 0U) + "%");
                     management_row("Police funding", ui::format_precise_number(model.civic_funding[1] * 100.0, 0U) + "%");
@@ -3561,11 +3603,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     return static_cast<std::uint8_t>(left.severity) > static_cast<std::uint8_t>(right.severity);
                 });
 
-                std::array<double, 3> city_demand{};
+                std::array<double, 4> city_demand{};
                 if (!parcel_development_inputs.empty()) {
                     for (const auto& input : parcel_development_inputs) {
-                        for (std::size_t index = 0U; index < city_demand.size(); ++index)
-                            city_demand[index] += std::clamp(input.demand[index], 0.0, 1.0);
+                        city_demand[0] += std::clamp(input.demand[0], 0.0, 1.0);
+                        city_demand[1] += std::clamp(input.demand[1], 0.0, 1.0);
+                        city_demand[2] += std::clamp(input.demand[2], 0.0, 1.0);
+                        city_demand[3] += std::clamp(input.demand[4], 0.0, 1.0);
                     }
                     for (auto& value : city_demand) value /= static_cast<double>(parcel_development_inputs.size());
                 }

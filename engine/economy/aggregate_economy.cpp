@@ -21,8 +21,11 @@ constexpr std::array<double, HouseholdClassCount> kHouseholdClassWageWeights{0.7
 constexpr std::array<double, FirmIndustryCount> kIndustryWeights{0.24, 0.18, 0.10, 0.16, 0.12, 0.08, 0.12};
 constexpr std::array<double, FirmIndustryCount> kIndustryWageWeights{0.92, 1.00, 1.28, 1.35, 1.05, 1.08, 1.22};
 constexpr std::array<FirmSector, FirmIndustryCount> kIndustrySectors{
-    FirmSector::Commercial, FirmSector::Commercial, FirmSector::Commercial,
+    FirmSector::Office, FirmSector::Commercial, FirmSector::Commercial,
     FirmSector::Commercial, FirmSector::Commercial, FirmSector::Industrial, FirmSector::Industrial};
+constexpr double kOfficeIndustryWeight = kIndustryWeights[static_cast<std::size_t>(FirmIndustry::Office)];
+constexpr double kCommercialIndustryWeight = kIndustryWeights[1] + kIndustryWeights[2] + kIndustryWeights[3] + kIndustryWeights[4];
+constexpr double kIndustrialIndustryWeight = kIndustryWeights[5] + kIndustryWeights[6];
 
 double clamp_finite(double value, double minimum, double maximum, double fallback) noexcept {
     if (!std::isfinite(value)) return fallback;
@@ -88,6 +91,10 @@ AggregateEconomy::AggregateEconomy(const world::ChunkWorld& world, EconomyConfig
     }
     config_.commercial_job_share = std::clamp(clamp_finite(config_.commercial_job_share, 0.0, 1.0, 0.45), 0.0, 1.0);
     config_.industrial_job_share = std::clamp(clamp_finite(config_.industrial_job_share, 0.0, 1.0, 0.30), 0.0, 1.0);
+    config_.office_job_share = std::clamp(clamp_finite(config_.office_job_share, 0.0, 1.0, 0.18), 0.0, 1.0);
+    config_.office_high_skill_weight = std::clamp(clamp_finite(config_.office_high_skill_weight, 0.0, 1.0, 0.45), 0.0, 1.0);
+    config_.office_land_value_penalty = std::clamp(clamp_finite(config_.office_land_value_penalty, 0.0, 1.0, 0.12), 0.0, 1.0);
+    config_.office_congestion_penalty = std::clamp(clamp_finite(config_.office_congestion_penalty, 0.0, 1.0, 0.18), 0.0, 1.0);
     config_.external_demand_response = std::clamp(clamp_finite(config_.external_demand_response, 0.0, 1.0, 0.30), 0.0, 1.0);
     config_.firm_closure_rate = std::clamp(clamp_finite(config_.firm_closure_rate, 0.0, 1.0, 0.08), 0.0, 1.0);
     config_.firm_expansion_rate = std::clamp(clamp_finite(config_.firm_expansion_rate, 0.0, 1.0, 0.06), 0.0, 1.0);
@@ -134,6 +141,7 @@ void AggregateEconomy::set_firm_inputs(std::span<const FirmInput> inputs) {
         input.rent_pressure = std::clamp(clamp_finite(input.rent_pressure, 0.0, 1.0, 0.0), 0.0, 1.0);
         input.utility_reliability = std::clamp(clamp_finite(input.utility_reliability, 0.0, 1.0, 1.0), 0.0, 1.0);
         input.tax_burden = std::clamp(clamp_finite(input.tax_burden, 0.0, 1.0, 0.0), 0.0, 1.0);
+        input.office_tax_burden = std::clamp(clamp_finite(input.office_tax_burden, 0.0, 1.0, 0.0), 0.0, 1.0);
         for (auto& multiplier : input.capacity_multiplier) multiplier = std::clamp(clamp_finite(multiplier, 0.0, 4.0, 1.0), 0.0, 4.0);
     }
 }
@@ -330,18 +338,45 @@ void AggregateEconomy::update_household_and_firm_state(const EconomyShock& shock
         const auto industrial_demand = chunk.sectors[static_cast<std::size_t>(Sector::Manufacturing)].demand +
             chunk.sectors[static_cast<std::size_t>(Sector::Food)].demand;
         const auto access_factor = std::clamp(input.accessibility * input.utility_reliability, 0.0, 1.0);
+        const auto high_skill_population = static_cast<double>(aggregate.high_income);
+        const auto high_skill_labor = chunk.household_cohorts[static_cast<std::size_t>(HouseholdClass::High)].labor_force;
+        const auto high_skill_signal = std::clamp(0.5 * safe_ratio(high_skill_population, population, 0.0) +
+            0.5 * safe_ratio(high_skill_labor, std::max(1.0, working_age), 0.0), 0.0, 1.0);
+        // Office demand is deliberately independent from household consumption: it reflects
+        // high-skill labor, access, utilities, land/rent pressure, congestion and tax burden.
+        const auto office_raw_demand = std::clamp(0.34 + config_.office_high_skill_weight * high_skill_signal +
+            0.10 * std::clamp(safe_ratio(static_cast<double>(aggregate.population), 1000.0, 0.0), 0.0, 1.0) +
+            0.08 * std::clamp(safe_ratio(chunk.household_income, population * 1.5, 0.0), 0.0, 1.0) +
+            0.10 * access_factor + 0.08 * std::clamp(safe_ratio(service_demand + industrial_demand, population, 0.0), 0.0, 1.0) +
+            0.06 * chunk.office_activity - config_.office_land_value_penalty * std::max(0.0, input.land_value - 1.0) -
+            config_.office_congestion_penalty * input.rent_pressure - 0.18 * input.office_tax_burden -
+            0.08 * input.tax_burden + 0.08 * external_economy_.regional_condition, 0.0, 1.0);
+        // Keep the demand index inertial so a single tax/access shock cannot
+        // make the Office market oscillate every simulation tick.
+        chunk.office_demand += (office_raw_demand - chunk.office_demand) * 0.20;
         const auto commercial_capacity = working_age * config_.commercial_job_share *
             std::clamp(0.70 + safe_ratio(service_demand, population, 0.0) * 0.10, 0.40, 1.30) * access_factor *
             std::clamp(1.0 - input.rent_pressure * 0.30 - input.tax_burden * 0.25, 0.10, 1.0);
         const auto industrial_capacity = working_age * config_.industrial_job_share *
             std::clamp(0.70 + external_demand * config_.external_demand_response + safe_ratio(industrial_demand, population, 0.0) * 0.05, 0.20, 2.0) * access_factor *
             std::clamp(1.0 - input.rent_pressure * 0.20 - input.tax_burden * 0.20, 0.10, 1.0);
-        const auto commercial_filled = chunk.sectors[static_cast<std::size_t>(Sector::Services)].employment;
+        const auto office_capacity = working_age * config_.office_job_share *
+            std::clamp(0.60 + 0.80 * chunk.office_demand, 0.20, 1.60) * access_factor *
+            std::clamp(1.0 - input.rent_pressure * 0.25 - input.tax_burden * 0.25, 0.10, 1.0);
+        const auto services_employment = chunk.sectors[static_cast<std::size_t>(Sector::Services)].employment;
+        const auto office_share = std::clamp(0.20 + 0.45 * chunk.office_demand, 0.10, 0.70);
+        const auto office_filled = services_employment * office_share;
+        const auto commercial_filled = std::max(0.0, services_employment - office_filled);
         const auto industrial_filled = chunk.sectors[static_cast<std::size_t>(Sector::Food)].employment + chunk.sectors[static_cast<std::size_t>(Sector::Manufacturing)].employment;
         const auto commercial_jobs = std::max(commercial_capacity, commercial_filled);
         const auto industrial_jobs = std::max(industrial_capacity, industrial_filled);
-        chunk.jobs_available = commercial_jobs + industrial_jobs;
-        chunk.jobs_filled = commercial_filled + industrial_filled;
+        const auto office_jobs = std::max(office_capacity, office_filled);
+        chunk.office_jobs_available = office_jobs;
+        chunk.office_jobs_filled = office_filled;
+        chunk.office_vacancies = std::max(0.0, office_jobs - office_filled);
+        chunk.office_activity = std::clamp(safe_ratio(office_filled, office_jobs, 0.0), 0.0, 1.0);
+        chunk.jobs_available = commercial_jobs + industrial_jobs + office_jobs;
+        chunk.jobs_filled = commercial_filled + industrial_filled + office_filled;
         chunk.vacancies = std::max(0.0, chunk.jobs_available - chunk.jobs_filled);
         chunk.average_wage = total_employed > 0.0 ? chunk.household_income / total_employed : 0.0;
         chunk.commercial_activity = std::clamp(safe_ratio(commercial_filled, commercial_jobs, 0.0), 0.0, 1.0);
@@ -351,20 +386,24 @@ void AggregateEconomy::update_household_and_firm_state(const EconomyShock& shock
         chunk.external_imports = 0.0;
         chunk.firm_revenue = 0.0;
         chunk.firm_costs = 0.0;
+        chunk.office_tax_base = 0.0;
         for (std::size_t industry_index = 0; industry_index < FirmIndustryCount; ++industry_index) {
             auto& firm = chunk.firms[industry_index];
             firm.industry = static_cast<FirmIndustry>(industry_index);
             firm.sector = kIndustrySectors[industry_index];
+            const auto is_office = firm.sector == FirmSector::Office;
             const auto is_commercial = firm.sector == FirmSector::Commercial;
-            const auto group_jobs = is_commercial ? commercial_jobs : industrial_jobs;
-            const auto group_filled = is_commercial ? commercial_filled : industrial_filled;
-            const auto group_activity = is_commercial ? chunk.commercial_activity : chunk.industrial_activity;
-            const auto group_revenue = is_commercial ?
+            const auto group_jobs = is_office ? office_jobs : is_commercial ? commercial_jobs : industrial_jobs;
+            const auto group_filled = is_office ? office_filled : is_commercial ? commercial_filled : industrial_filled;
+            const auto group_activity = is_office ? chunk.office_activity : is_commercial ? chunk.commercial_activity : chunk.industrial_activity;
+            const auto office_revenue = office_filled * std::max(1.0, chunk.average_wage) * (1.25 + 0.65 * chunk.office_demand);
+            const auto group_revenue = is_office ? office_revenue : is_commercial ?
                 chunk.sectors[static_cast<std::size_t>(Sector::Services)].sales * chunk.sectors[static_cast<std::size_t>(Sector::Services)].price :
                 (chunk.sectors[static_cast<std::size_t>(Sector::Food)].sales * chunk.sectors[static_cast<std::size_t>(Sector::Food)].price +
                  chunk.sectors[static_cast<std::size_t>(Sector::Manufacturing)].sales * chunk.sectors[static_cast<std::size_t>(Sector::Manufacturing)].price) *
                     (1.0 + config_.external_demand_response * external_demand);
-            const auto group_share = kIndustryWeights[industry_index] / (is_commercial ? 0.80 : 0.20);
+            const auto group_total = is_office ? kOfficeIndustryWeight : is_commercial ? kCommercialIndustryWeight : kIndustrialIndustryWeight;
+            const auto group_share = kIndustryWeights[industry_index] / std::max(1.0e-9, group_total);
             const auto capacity_multiplier = input.capacity_multiplier[industry_index];
             firm.jobs_available = std::max(0.0, group_jobs * group_share * capacity_multiplier);
             firm.jobs_filled = std::min(firm.jobs_available, std::max(0.0, group_filled * group_share));
@@ -372,10 +411,10 @@ void AggregateEconomy::update_household_and_firm_state(const EconomyShock& shock
             firm.wage_level = std::max(0.0, chunk.average_wage * kIndustryWageWeights[industry_index] * external_economy_.regional_wage_reference);
             firm.wage_expenditure = firm.jobs_filled * firm.wage_level;
             firm.establishment_activity = std::max(0.0, group_activity * capacity_multiplier);
-            firm.external_demand = is_commercial ? external_economy_.consumer_demand_index : external_demand;
+            firm.external_demand = is_office ? chunk.office_demand : is_commercial ? external_economy_.consumer_demand_index : external_demand;
             firm.revenue = std::max(0.0, group_revenue * group_share * firm.external_demand);
-            firm.exports = is_commercial ? 0.0 : std::min(firm.revenue, firm.jobs_filled * 0.40 * external_economy_.export_capacity * firm.external_demand);
-            firm.imports = is_commercial ? 0.0 : firm.jobs_filled * 0.12 * (1.0 / std::max(0.25, external_economy_.goods_supply_index)) * external_economy_.import_capacity;
+            firm.exports = (is_commercial || is_office) ? 0.0 : std::min(firm.revenue, firm.jobs_filled * 0.40 * external_economy_.export_capacity * firm.external_demand);
+            firm.imports = (is_commercial || is_office) ? 0.0 : firm.jobs_filled * 0.12 * (1.0 / std::max(0.25, external_economy_.goods_supply_index)) * external_economy_.import_capacity;
             firm.operating_cost = firm.wage_expenditure * 1.10 + firm.jobs_available * (0.16 + input.rent_pressure * 0.30 + input.land_value * 0.02) + firm.revenue * input.tax_burden;
             firm.profitability = std::clamp((firm.revenue - firm.operating_cost) / std::max(1.0, firm.revenue), -1.0, 1.0);
             firm.viability = std::clamp(0.70 + firm.profitability * 0.30 - input.tax_burden * 0.20 + input.utility_reliability * 0.10, 0.0, 1.0);
@@ -385,6 +424,7 @@ void AggregateEconomy::update_household_and_firm_state(const EconomyShock& shock
             chunk.firm_costs += firm.operating_cost;
             chunk.external_exports += firm.exports;
             chunk.external_imports += firm.imports;
+            if (is_office) chunk.office_tax_base += firm.revenue;
         }
         chunk.economic_output = chunk.sectors[0].production + chunk.sectors[1].production + chunk.sectors[2].production + chunk.external_exports;
         chunk.tax_base = std::max(0.0, chunk.household_income + chunk.firm_revenue + chunk.household_demand);
@@ -690,6 +730,12 @@ EconomyTotals AggregateEconomy::totals() const noexcept {
         result.vacancies += chunk.vacancies;
         result.commercial_activity += chunk.commercial_activity;
         result.industrial_activity += chunk.industrial_activity;
+        result.office_activity += chunk.office_activity;
+        result.office_demand += chunk.office_demand;
+        result.office_jobs_available += chunk.office_jobs_available;
+        result.office_jobs_filled += chunk.office_jobs_filled;
+        result.office_vacancies += chunk.office_vacancies;
+        result.office_tax_base += chunk.office_tax_base;
         result.firm_revenue += chunk.firm_revenue;
         result.firm_costs += chunk.firm_costs;
         result.economic_output += chunk.economic_output;
@@ -747,6 +793,8 @@ EconomyTotals AggregateEconomy::totals() const noexcept {
     if (!states_.empty()) {
         result.commercial_activity /= static_cast<double>(states_.size());
         result.industrial_activity /= static_cast<double>(states_.size());
+        result.office_activity /= static_cast<double>(states_.size());
+        result.office_demand /= static_cast<double>(states_.size());
     }
     for (auto& price : result.price) price /= states_.empty() ? 1.0 : static_cast<double>(states_.size());
     double condition_weight = 0.0;
@@ -879,7 +927,9 @@ std::uint64_t AggregateEconomy::state_hash() const noexcept {
                 firm.viability, firm.closure_pressure, firm.expansion_pressure, firm.external_demand, firm.exports, firm.imports}) hash = mix(hash, double_bits(value));
         }
         for (const auto value : {chunk.disposable_income, chunk.consumption_capacity, chunk.housing_cost_burden, chunk.tax_burden,
-            chunk.commercial_activity, chunk.industrial_activity, chunk.jobs_available, chunk.jobs_filled, chunk.vacancies,
+            chunk.commercial_activity, chunk.industrial_activity, chunk.office_activity, chunk.office_demand,
+            chunk.office_jobs_available, chunk.office_jobs_filled, chunk.office_vacancies, chunk.office_tax_base,
+            chunk.jobs_available, chunk.jobs_filled, chunk.vacancies,
             chunk.average_wage, chunk.firm_revenue, chunk.firm_costs, chunk.economic_output, chunk.tax_base,
             chunk.external_demand, chunk.external_exports, chunk.external_imports}) hash = mix(hash, double_bits(value));
         hash = mix(hash, static_cast<std::uint8_t>(chunk.unemployment_reason));
@@ -955,10 +1005,13 @@ bool AggregateEconomy::validate_invariants() const noexcept {
                 firm.closure_pressure > 1.0 || firm.expansion_pressure < 0.0 || firm.expansion_pressure > 1.0 || firm.exports < 0.0 || firm.imports < 0.0) return false;
         }
         for (const auto value : {chunk.disposable_income, chunk.consumption_capacity, chunk.housing_cost_burden, chunk.tax_burden,
-            chunk.commercial_activity, chunk.industrial_activity, chunk.jobs_available, chunk.jobs_filled, chunk.vacancies,
+            chunk.commercial_activity, chunk.industrial_activity, chunk.office_activity, chunk.office_demand,
+            chunk.office_jobs_available, chunk.office_jobs_filled, chunk.office_vacancies, chunk.office_tax_base,
+            chunk.jobs_available, chunk.jobs_filled, chunk.vacancies,
             chunk.average_wage, chunk.firm_revenue, chunk.firm_costs, chunk.economic_output, chunk.tax_base,
             chunk.external_demand, chunk.external_exports, chunk.external_imports}) if (!std::isfinite(value) || value < 0.0) return false;
-        if (chunk.housing_cost_burden > 1.0 || chunk.tax_burden > 1.0 || chunk.commercial_activity > 1.0 || chunk.industrial_activity > 1.0) return false;
+        if (chunk.housing_cost_burden > 1.0 || chunk.tax_burden > 1.0 || chunk.commercial_activity > 1.0 || chunk.industrial_activity > 1.0 ||
+            chunk.office_activity > 1.0 || chunk.office_demand > 1.0 || chunk.office_jobs_filled > chunk.office_jobs_available + 1.0e-6) return false;
     }
     if (firm_inputs_.size() != states_.size()) return false;
     const auto& external = external_economy_;

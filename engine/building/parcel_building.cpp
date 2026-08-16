@@ -106,9 +106,10 @@ std::array<double, BuildingUseCount> ParcelBuildingSystem::pressure_for(const Pa
             ? input.freight_accessibility : 0.5;
         const double vacancy_penalty = std::clamp(input.vacancy[use], 0.0, 1.0) * 0.30;
         const double space_penalty = std::clamp(input.available_floor_space / std::max(1.0, parcel.area * 8.0), 0.0, 1.0) * 0.12;
+        const double tax_burden = use == static_cast<std::size_t>(BuildingUse::Office) ? input.office_tax_burden : input.tax_burden;
         const double signal = input.demand[use] * 0.30 + input.land_value * 0.12 + access * 0.14 + parcel.road_access * 0.08 +
             utility * 0.12 + input.civic_quality * 0.05 + freight * 0.06 + input.municipality_condition * 0.05 +
-            input.construction_material_availability * 0.04 - input.tax_burden * 0.10 - vacancy_penalty - space_penalty;
+            input.construction_material_availability * 0.04 - tax_burden * 0.10 - vacancy_penalty - space_penalty;
         result[use] = std::clamp(signal, 0.0, 1.0);
     }
     return result;
@@ -140,7 +141,8 @@ BuildingReference ParcelBuildingSystem::start_development(ParcelRecord& parcel, 
     building.residential_capacity = building.floor_area * building.use_shares[0] / 45.0;
     building.commercial_capacity = building.floor_area * building.use_shares[1] / 32.0;
     building.industrial_capacity = building.floor_area * building.use_shares[2] / 55.0;
-    building.employment_capacity = building.commercial_capacity + building.industrial_capacity;
+    building.office_capacity = building.floor_area * building.use_shares[static_cast<std::size_t>(BuildingUse::Office)] / 38.0;
+    building.employment_capacity = building.commercial_capacity + building.industrial_capacity + building.office_capacity;
     building.lifecycle = BuildingLifecycleState::UnderConstruction; building.condition = 1.0; building.construction_started_tick = tick_value;
     building.construction_duration = building.development_level == DevelopmentDensity::High ? config_.construction_duration_high : building.development_level == DevelopmentDensity::Medium ? config_.construction_duration_medium : config_.construction_duration_low;
     building.construction_cost = building.floor_area * (1.0 + static_cast<double>(building.development_level) * 0.35) / std::max(0.25, input.construction_material_availability);
@@ -163,15 +165,19 @@ void ParcelBuildingSystem::update_building(BuildingEntity& building, const Parce
     const auto target_residential = building.residential_capacity * std::clamp(input.demand[0] * (1.0 - input.vacancy[0]), 0.0, 1.0);
     const auto target_commercial = building.commercial_capacity * std::clamp(input.demand[1] * (1.0 - input.vacancy[1]), 0.0, 1.0);
     const auto target_industrial = building.industrial_capacity * std::clamp(input.demand[2] * (1.0 - input.vacancy[2]), 0.0, 1.0);
+    const auto target_office = building.office_capacity * std::clamp(input.demand[static_cast<std::size_t>(BuildingUse::Office)] *
+        (1.0 - input.vacancy[static_cast<std::size_t>(BuildingUse::Office)]), 0.0, 1.0);
     building.residential_occupancy += (target_residential - building.residential_occupancy) * smooth;
     building.commercial_occupancy += (target_commercial - building.commercial_occupancy) * smooth;
     building.industrial_occupancy += (target_industrial - building.industrial_occupancy) * smooth;
-    building.employment_occupancy = building.commercial_occupancy + building.industrial_occupancy;
+    building.office_occupancy += (target_office - building.office_occupancy) * smooth;
+    building.employment_occupancy = building.commercial_occupancy + building.industrial_occupancy + building.office_occupancy;
     const double total_capacity = building.residential_capacity + building.employment_capacity;
     const double total_occupancy = building.residential_occupancy + building.employment_occupancy;
     const double occupancy_ratio = total_capacity > 0.0 ? total_occupancy / total_capacity : 1.0;
     const double service = std::min({input.utility_service[0], input.utility_service[1], input.utility_service[2]});
-    building.operating_viability = std::clamp(occupancy_ratio * 0.55 + service * 0.20 + input.accessibility * 0.15 + input.land_value * 0.10 - input.tax_burden * 0.10, 0.0, 1.0);
+    const double tax_burden = building.land_use == BuildingUse::Office ? input.office_tax_burden : input.tax_burden;
+    building.operating_viability = std::clamp(occupancy_ratio * 0.55 + service * 0.20 + input.accessibility * 0.15 + input.land_value * 0.10 - tax_burden * 0.10, 0.0, 1.0);
     if (occupancy_ratio < config_.decline_occupancy || building.operating_viability < 0.28) {
         building.condition = std::max(0.0, building.condition - config_.condition_decay);
         if (building.lifecycle == BuildingLifecycleState::Active) building.lifecycle = BuildingLifecycleState::Declining;
@@ -230,7 +236,7 @@ bool ParcelBuildingSystem::demolish(BuildingReference reference) {
     auto* building = find(reference); if (building == nullptr || building->lifecycle == BuildingLifecycleState::Demolished) return false;
     auto* parcel = find(building->parcel); if (parcel == nullptr || parcel->building.id != building->id || parcel->building.generation != building->generation) return false;
     building->lifecycle = BuildingLifecycleState::Demolished; building->residential_occupancy = 0.0; building->commercial_occupancy = 0.0;
-    building->industrial_occupancy = 0.0; building->employment_occupancy = 0.0; ++building->generation;
+    building->industrial_occupancy = 0.0; building->office_occupancy = 0.0; building->employment_occupancy = 0.0; ++building->generation;
     parcel->building = {}; parcel->development_state = ParcelDevelopmentState::Vacant; ++parcel->generation;
     refresh_metrics(); return true;
 }
@@ -276,8 +282,8 @@ void ParcelBuildingSystem::refresh_aggregates() {
     for (const auto& building : buildings_) {
         if (building.lifecycle == BuildingLifecycleState::Demolished) continue; const auto* parcel = find(building.parcel); if (parcel == nullptr) continue;
         auto& chunk = chunk_aggregates_[parcel->chunk_index]; ++chunk.buildings; chunk.tax_base += building.tax_base_contribution;
-        const std::array<double, BuildingUseCount> capacity{building.residential_capacity, building.commercial_capacity, building.industrial_capacity, 0.0};
-        const std::array<double, BuildingUseCount> occupancy{building.residential_occupancy, building.commercial_occupancy, building.industrial_occupancy, 0.0};
+        const std::array<double, BuildingUseCount> capacity{building.residential_capacity, building.commercial_capacity, building.industrial_capacity, 0.0, building.office_capacity};
+        const std::array<double, BuildingUseCount> occupancy{building.residential_occupancy, building.commercial_occupancy, building.industrial_occupancy, 0.0, building.office_occupancy};
         for (std::size_t use = 0; use < BuildingUseCount; ++use) { chunk.floor_area[use] += building.floor_area * building.use_shares[use]; chunk.capacity[use] += capacity[use]; chunk.occupancy[use] += occupancy[use]; chunk.vacancy[use] = chunk.capacity[use] > 0.0 ? 1.0 - chunk.occupancy[use] / chunk.capacity[use] : 0.0; }
         auto it = std::find_if(municipality_aggregates_.begin(), municipality_aggregates_.end(), [&](const auto& value) { return value.municipality == building.municipality; });
         if (it == municipality_aggregates_.end()) { municipality_aggregates_.push_back({building.municipality}); it = std::prev(municipality_aggregates_.end()); }

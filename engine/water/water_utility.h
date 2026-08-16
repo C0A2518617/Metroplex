@@ -282,6 +282,7 @@ struct PopulationUtilityConfig {
     std::uint32_t solve_period_ticks = 8;
     double commercial_water_per_activity = 0.20;
     double industrial_water_per_activity = 0.35;
+    double office_water_per_activity = 0.18;
     double reliability_smoothing = 0.20;
     double shortage_health_stress_rate = 0.015;
     std::uint64_t maximum_shortage_duration = 1000000;
@@ -291,6 +292,7 @@ struct PopulationUtilityDemandInput {
     double commercial_activity = 0.0;
     double industrial_activity = 0.0;
     double industrial_production = 0.0;
+    double office_activity = 0.0;
 };
 
 struct PopulationUtilityMetrics {

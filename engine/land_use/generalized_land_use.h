@@ -22,13 +22,14 @@ enum class LandUseComponent : std::uint8_t {
     Commercial = 1,
     Industrial = 2,
     Civic = 3,
+    Office = 4,
 };
 
-inline constexpr std::size_t LandUseComponentCount = 4;
+inline constexpr std::size_t LandUseComponentCount = 5;
 using LandUseShares = std::array<double, LandUseComponentCount>;
 
 struct LandUseComposition {
-    LandUseShares shares{0.0, 0.0, 0.0, 0.0};
+    LandUseShares shares{0.0, 0.0, 0.0, 0.0, 0.0};
 
     [[nodiscard]] double& operator[](LandUseComponent component) noexcept { return shares[static_cast<std::size_t>(component)]; }
     [[nodiscard]] double operator[](LandUseComponent component) const noexcept { return shares[static_cast<std::size_t>(component)]; }
@@ -50,10 +51,14 @@ struct LandUseLogisticsInput {
     double freight_cost_modifier = 1.0;
     double commercial_tax_burden = 0.0;
     double industrial_tax_burden = 0.0;
+    double office_tax_burden = 0.0;
     double commercial_water_reliability = 1.0;
     double commercial_sewage_reliability = 1.0;
     double industrial_water_reliability = 1.0;
     double industrial_sewage_reliability = 1.0;
+    double office_water_reliability = 1.0;
+    double office_sewage_reliability = 1.0;
+    double office_accessibility = 1.0;
 };
 
 struct GeneralizedLandUseConfig {
@@ -71,10 +76,12 @@ struct GeneralizedLandUseConfig {
     double residential_weight = 1.0;
     double commercial_weight = 1.0;
     double industrial_weight = 1.0;
+    double office_weight = 0.90;
     double civic_weight = 0.35;
     double land_value_density_rate = 0.05;
     double commercial_space_per_job = 1.0;
     double industrial_space_per_job = 1.25;
+    double office_space_per_job = 1.40;
     double property_demand_employment_factor = 0.20;
     double property_rent_smoothing = 0.10;
     double property_rent_demand_sensitivity = 0.60;
@@ -87,6 +94,7 @@ struct GeneralizedLandUseConfig {
     std::uint32_t property_construction_duration_ticks = 8;
     double commercial_density_multiplier = 1.0;
     double industrial_density_multiplier = 1.0;
+    double office_density_multiplier = 1.25;
     std::uint64_t seed = 0x4D4554524F504C58ULL;
 };
 
@@ -137,6 +145,7 @@ struct GeneralizedLandUseChunkState {
     std::uint64_t conversion_update_count = 0;
     PropertyMarketState commercial{};
     PropertyMarketState industrial{};
+    PropertyMarketState office{};
 };
 
 struct GeneralizedLandUseTickMetrics {
@@ -146,6 +155,7 @@ struct GeneralizedLandUseTickMetrics {
     double maximum_residential_pressure = 0.0;
     double maximum_commercial_pressure = 0.0;
     double maximum_industrial_pressure = 0.0;
+    double maximum_office_pressure = 0.0;
     std::array<double, LandUseComponentCount> blocked_development_pressure{};
     double unused_zoned_fraction = 0.0;
     double update_ms = 0.0;

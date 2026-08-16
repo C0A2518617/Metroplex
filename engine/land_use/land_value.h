@@ -19,9 +19,10 @@ enum class LandValueUse : std::uint8_t {
     Commercial = 1,
     Industrial = 2,
     Mixed = 3,
+    Office = 4,
 };
 
-inline constexpr std::size_t LandValueUseCount = 4;
+inline constexpr std::size_t LandValueUseCount = 5;
 
 struct LandValueExternalInput {
     double passenger_accessibility = 0.50;
@@ -34,6 +35,10 @@ struct LandValueExternalInput {
     double industrial_rent = 1.0;
     double commercial_pressure = 0.0;
     double industrial_pressure = 0.0;
+    double office_rent = 1.0;
+    double office_pressure = 0.0;
+    double office_accessibility = 0.50;
+    double education_signal = 0.50;
     double water_service_reliability = 1.0;
     double sewage_service_reliability = 1.0;
 };
@@ -80,12 +85,13 @@ struct LandValueConfig {
         LandValueWeights{0.25, 0.12, 0.25, 0.06, 0.12, 0.00, 0.08, 0.04, 0.08, 0.00},
         LandValueWeights{0.12, 0.08, 0.27, 0.03, 0.16, 0.00, 0.05, 0.08, 0.06, 0.15},
         LandValueWeights{0.25, 0.00, 0.55, 0.00, 0.10, 0.00, 0.00, 0.05, 0.05, 0.00},
+        LandValueWeights{0.28, 0.20, 0.24, 0.10, 0.10, 0.00, 0.04, 0.02, 0.02, 0.00},
     };
 };
 
 struct LandValueChunkState {
     std::array<double, LandValueUseCount> instantaneous_signal{};
-    std::array<double, LandValueUseCount> value{0.5, 0.5, 0.5, 0.5};
+    std::array<double, LandValueUseCount> value{0.5, 0.5, 0.5, 0.5, 0.5};
     std::array<LandValueContribution, LandValueUseCount> contributions{};
     double general_value = 0.5;
     LandValueUse dominant_use = LandValueUse::Residential;
@@ -141,7 +147,7 @@ private:
     [[nodiscard]] LandValueContribution contribution_for(
         std::size_t chunk_index, LandValueUse use, double income_signal, double employment_signal,
         double residential_demand_signal, double housing_pressure, double commercial_pressure,
-        double industrial_pressure) const noexcept;
+        double industrial_pressure, double office_pressure) const noexcept;
     void refresh_diagnostics(LandValueChunkState& state) const noexcept;
 
     const world::ChunkWorld& world_;

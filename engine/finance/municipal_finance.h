@@ -16,16 +16,16 @@
 
 namespace metroplex::finance {
 
-enum class RevenueCategory : std::uint8_t { ResidentialProperty = 0, CommercialProperty = 1, IndustrialProperty = 2, Income = 3, Sales = 4, Other = 5 };
+enum class RevenueCategory : std::uint8_t { ResidentialProperty = 0, CommercialProperty = 1, IndustrialProperty = 2, Income = 3, Sales = 4, Other = 5, OfficeProperty = 6 };
 enum class OperatingCategory : std::uint8_t { Education = 0, Healthcare = 1, Police = 2, Fire = 3, Roads = 4, Utilities = 5, Other = 6 };
-inline constexpr std::size_t RevenueCategoryCount = 6;
+inline constexpr std::size_t RevenueCategoryCount = 7;
 inline constexpr std::size_t OperatingCategoryCount = 7;
 
 struct MunicipalFinanceConfig {
     bool enabled = true;
     std::uint32_t accounting_period_ticks = 8;
     std::uint32_t annual_period_ticks = 96;
-    std::array<double, 3> tax_rates{0.010, 0.012, 0.010};
+    std::array<double, 4> tax_rates{0.010, 0.012, 0.010, 0.011};
     double income_tax_rate = 0.006;
     double sales_tax_rate = 0.004;
     double collection_efficiency = 0.94;
@@ -62,12 +62,14 @@ struct FiscalTaxBaseState {
     double residential = 0.0;
     double commercial = 0.0;
     double industrial = 0.0;
+    double office = 0.0;
     double income = 0.0;
     double sales = 0.0;
     double total = 0.0;
     double residential_burden = 0.0;
     double commercial_burden = 0.0;
     double industrial_burden = 0.0;
+    double office_burden = 0.0;
 };
 
 struct FiscalRevenueState { std::array<double, RevenueCategoryCount> categories{}; double total = 0.0; };
@@ -121,9 +123,9 @@ struct MunicipalFinancePersistentState {
     double fiscal_surplus_deficit = 0.0;
     double fiscal_stress_index = 0.0;
     double pending_capital_expenditure = 0.0;
-    std::array<double, 3> tax_rates{};
+    std::array<double, 4> tax_rates{};
     std::array<double, 4> civic_funding{};
-    std::array<double, 3> smoothed_tax_burden{};
+    std::array<double, 4> smoothed_tax_burden{};
     std::uint64_t fiscal_period = 0;
     std::uint64_t fiscal_year = 0;
     std::uint64_t last_update_tick = 0;
@@ -145,7 +147,7 @@ public:
     [[nodiscard]] double outstanding_debt() const noexcept { return outstanding_debt_; }
     [[nodiscard]] double fiscal_surplus_deficit() const noexcept { return fiscal_surplus_deficit_; }
     [[nodiscard]] double fiscal_stress_index() const noexcept { return fiscal_stress_index_; }
-    [[nodiscard]] std::array<double, 3> tax_rates() const noexcept { return tax_rates_; }
+    [[nodiscard]] std::array<double, 4> tax_rates() const noexcept { return tax_rates_; }
     [[nodiscard]] std::array<double, 4> civic_funding() const noexcept { return civic_funding_; }
     [[nodiscard]] std::uint64_t state_hash() const noexcept { return metrics_.state_hash; }
     [[nodiscard]] bool validate_invariants() const noexcept;
@@ -179,9 +181,9 @@ private:
     double fiscal_surplus_deficit_ = 0.0;
     double fiscal_stress_index_ = 0.0;
     double pending_capital_expenditure_ = 0.0;
-    std::array<double, 3> tax_rates_{};
+    std::array<double, 4> tax_rates_{};
     std::array<double, 4> civic_funding_{};
-    std::array<double, 3> smoothed_tax_burden_{};
+    std::array<double, 4> smoothed_tax_burden_{};
     std::uint64_t fiscal_period_ = 0;
     std::uint64_t fiscal_year_ = 0;
     std::uint64_t last_update_tick_ = 0;

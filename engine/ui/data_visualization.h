@@ -86,7 +86,8 @@ private:
 enum class HistoryMetric : std::uint8_t {
     Population, Employment, Unemployment, Cash, Revenue, Expenses,
     ResidentialDemand, CommercialDemand, IndustrialDemand, Imports, Exports,
-    Congestion, RailRidership, Count
+    Congestion, RailRidership, OfficeDemand, OfficeZonedArea, OfficeCapacity, OfficeOccupied,
+    OfficeJobs, OfficeEmployment, OfficeTaxRevenue, Count
 };
 inline constexpr std::size_t HistoryMetricCount = static_cast<std::size_t>(HistoryMetric::Count);
 

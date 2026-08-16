@@ -480,6 +480,7 @@ PopulationUtilityLoop::PopulationUtilityLoop(world::ChunkWorld& world, WaterNetw
     }
     config_.commercial_water_per_activity = std::max(0.0, std::isfinite(config_.commercial_water_per_activity) ? config_.commercial_water_per_activity : 0.20);
     config_.industrial_water_per_activity = std::max(0.0, std::isfinite(config_.industrial_water_per_activity) ? config_.industrial_water_per_activity : 0.35);
+    config_.office_water_per_activity = std::max(0.0, std::isfinite(config_.office_water_per_activity) ? config_.office_water_per_activity : 0.18);
     config_.reliability_smoothing = std::clamp(std::isfinite(config_.reliability_smoothing) ? config_.reliability_smoothing : 0.20, 0.0, 1.0);
     config_.shortage_health_stress_rate = std::clamp(std::isfinite(config_.shortage_health_stress_rate) ? config_.shortage_health_stress_rate : 0.015, 0.0, 1.0);
     demand_inputs_.resize(world_.chunks().size());
@@ -509,6 +510,7 @@ std::uint64_t PopulationUtilityLoop::demand_hash() const noexcept {
         hash ^= std::bit_cast<std::uint64_t>(input.commercial_activity) + 0x9E3779B97F4A7C15ULL + (hash << 6U) + (hash >> 2U);
         hash ^= std::bit_cast<std::uint64_t>(input.industrial_activity) + 0x9E3779B97F4A7C15ULL + (hash << 6U) + (hash >> 2U);
         hash ^= std::bit_cast<std::uint64_t>(input.industrial_production) + 0x9E3779B97F4A15ULL + (hash << 6U) + (hash >> 2U);
+        hash ^= std::bit_cast<std::uint64_t>(input.office_activity) + 0x9E3779B97F4A15ULL + (hash << 6U) + (hash >> 2U);
     }
     return hash;
 }
@@ -531,8 +533,12 @@ void PopulationUtilityLoop::solve(std::uint64_t tick, std::uint64_t population_h
         const auto industrial_activity = index < demand_inputs_.size() ? std::max(0.0, demand_inputs_[index].industrial_activity) : 0.0;
         const auto industrial_production = index < demand_inputs_.size() ? std::max(0.0, demand_inputs_[index].industrial_production) : 0.0;
         const auto industrial = std::max(industrial_activity, industrial_production) * config_.industrial_water_per_activity;
-        const std::array<double, 3> categories{residential, commercial, industrial};
-        const auto demand = residential + commercial + industrial;
+        const auto office_activity = index < demand_inputs_.size() ? std::max(0.0, demand_inputs_[index].office_activity) : 0.0;
+        const auto office = office_activity * config_.office_water_per_activity;
+        // Preserve the historical three network buckets while carrying Office
+        // through the authoritative non-residential demand total.
+        const std::array<double, 3> categories{residential, commercial + office, industrial};
+        const auto demand = residential + commercial + office + industrial;
         water_.add_demand({id, id, chunk.aggregate().population, demand, categories});
         ChunkUtilityService service{};
         service.chunk = chunk.coord(); service.population = chunk.aggregate().population; service.water_demand = demand;

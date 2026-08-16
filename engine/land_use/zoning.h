@@ -20,6 +20,7 @@ enum class ZoningDesignationType : std::uint8_t {
     Mixed,
     Civic,
     NoDevelopment,
+    Office,
 };
 
 struct ZoningRect {
@@ -37,7 +38,7 @@ struct ZoningDesignation {
 };
 
 struct ZoningChunkPolicy {
-    std::array<double, LandUseComponentCount> allowed_fraction{1.0, 1.0, 1.0, 1.0};
+    std::array<double, LandUseComponentCount> allowed_fraction{1.0, 1.0, 1.0, 1.0, 1.0};
     std::array<double, LandUseComponentCount> preferred_shares{};
     double designated_fraction = 0.0;
     double unrestricted_fraction = 1.0;

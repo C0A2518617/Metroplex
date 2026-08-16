@@ -41,10 +41,11 @@ MunicipalFinanceSystem::MunicipalFinanceSystem(std::size_t chunk_count, Municipa
 
 bool MunicipalFinanceSystem::set_tax_rate(RevenueCategory category, double rate) noexcept {
     const auto index = static_cast<std::size_t>(category);
-    if (index > static_cast<std::size_t>(RevenueCategory::Sales) || !std::isfinite(rate) || rate < 0.0 || rate > 0.20) return false;
-    if (index < tax_rates_.size()) tax_rates_[index] = rate;
+    if (index > static_cast<std::size_t>(RevenueCategory::OfficeProperty) || !std::isfinite(rate) || rate < 0.0 || rate > 0.20) return false;
+    if (index <= static_cast<std::size_t>(RevenueCategory::IndustrialProperty)) tax_rates_[index] = rate;
     else if (index == static_cast<std::size_t>(RevenueCategory::Income)) config_.income_tax_rate = rate;
-    else config_.sales_tax_rate = rate;
+    else if (index == static_cast<std::size_t>(RevenueCategory::Sales)) config_.sales_tax_rate = rate;
+    else if (index == static_cast<std::size_t>(RevenueCategory::OfficeProperty)) tax_rates_[3] = rate;
     recompute_hash();
     return true;
 }
@@ -102,10 +103,10 @@ void MunicipalFinanceSystem::apply_feedback(land_use::ResidentialHousingSystem& 
     for (std::size_t i = 0; i < tax_bases_.size(); ++i) {
         housing_inputs[i].property_tax_burden = tax_bases_[i].residential_burden;
         const auto logistics = i < land_state.logistics_inputs.size() ? land_state.logistics_inputs[i] : land_use::LandUseLogisticsInput{};
-        land_inputs[i] = {logistics.industrial_logistics_accessibility, logistics.commercial_goods_accessibility, logistics.freight_cost_modifier,
-            std::clamp(tax_bases_[i].commercial_burden, 0.0, 1.0), std::clamp(tax_bases_[i].industrial_burden, 0.0, 1.0),
-            logistics.commercial_water_reliability, logistics.commercial_sewage_reliability,
-            logistics.industrial_water_reliability, logistics.industrial_sewage_reliability};
+        land_inputs[i] = logistics;
+        land_inputs[i].commercial_tax_burden = std::clamp(tax_bases_[i].commercial_burden, 0.0, 1.0);
+        land_inputs[i].industrial_tax_burden = std::clamp(tax_bases_[i].industrial_burden, 0.0, 1.0);
+        land_inputs[i].office_tax_burden = std::clamp(tax_bases_[i].office_burden, 0.0, 1.0);
     }
     housing.set_market_inputs(housing_inputs);
     land_use.set_logistics_inputs(land_inputs);
@@ -137,33 +138,37 @@ FiscalMetrics MunicipalFinanceSystem::tick(std::uint64_t tick_value, const world
         base.residential = static_cast<double>(h.occupied_units) * (80.0 * h.housing_price_index + 40.0 * h.rent_index);
         base.commercial = nonnegative(p.commercial.occupied_space) * (90.0 * p.commercial.rent_index) + nonnegative(p.commercial.realized_employment) * 35.0;
         base.industrial = nonnegative(p.industrial.occupied_space) * (75.0 * p.industrial.rent_index) + nonnegative(p.industrial.realized_employment) * 28.0;
+        base.office = nonnegative(p.office.occupied_space) * (105.0 * p.office.rent_index) + nonnegative(p.office.realized_employment) * 52.0;
         base.income = nonnegative(e.household_income) + nonnegative(e.sectors[static_cast<std::size_t>(economy::Sector::Services)].employment) * 80.0;
         base.sales = nonnegative(e.household_demand) + nonnegative(e.sectors[static_cast<std::size_t>(economy::Sector::Services)].sales);
-        base.total = base.residential + base.commercial + base.industrial + base.income + base.sales;
+        base.total = base.residential + base.commercial + base.industrial + base.office + base.income + base.sales;
         const auto capacity = std::max(1.0, static_cast<double>(world.chunks()[i].aggregate().population) * 100.0 + base.residential);
         base.residential_burden += (std::clamp(tax_rates_[0] * base.residential / capacity * 12.0, 0.0, 1.0) - base.residential_burden) * config_.burden_smoothing;
         base.commercial_burden += (std::clamp(tax_rates_[1] * base.commercial / std::max(1.0, base.commercial + base.income) * 12.0, 0.0, 1.0) - base.commercial_burden) * config_.burden_smoothing;
         base.industrial_burden += (std::clamp(tax_rates_[2] * base.industrial / std::max(1.0, base.industrial + base.income) * 12.0, 0.0, 1.0) - base.industrial_burden) * config_.burden_smoothing;
+        base.office_burden += (std::clamp(tax_rates_[3] * base.office / std::max(1.0, base.office + base.income) * 12.0, 0.0, 1.0) - base.office_burden) * config_.burden_smoothing;
         const auto rate_factor = [&](double rate) { return config_.collection_efficiency * std::max(0.10, 1.0 - config_.high_rate_base_decay * std::pow(rate / 0.20, 1.4)); };
         revenue_.categories[0] += tax_rates_[0] * base.residential * rate_factor(tax_rates_[0]);
         revenue_.categories[1] += tax_rates_[1] * base.commercial * rate_factor(tax_rates_[1]);
         revenue_.categories[2] += tax_rates_[2] * base.industrial * rate_factor(tax_rates_[2]);
+        revenue_.categories[6] += tax_rates_[3] * base.office * rate_factor(tax_rates_[3]);
         revenue_.categories[3] += config_.income_tax_rate * base.income * rate_factor(config_.income_tax_rate);
         revenue_.categories[4] += config_.sales_tax_rate * base.sales * rate_factor(config_.sales_tax_rate);
     }
     if (!tax_bases_.empty()) {
-        std::array<double, 3> period_burden{};
+        std::array<double, 4> period_burden{};
         for (const auto& base : tax_bases_) {
             period_burden[0] += base.residential_burden;
             period_burden[1] += base.commercial_burden;
             period_burden[2] += base.industrial_burden;
+            period_burden[3] += base.office_burden;
         }
         for (std::size_t category = 0; category < period_burden.size(); ++category) {
             const auto average = period_burden[category] / static_cast<double>(tax_bases_.size());
             smoothed_tax_burden_[category] += (average - smoothed_tax_burden_[category]) * config_.tax_feedback_smoothing;
         }
     }
-    revenue_.categories[5] = 0.01 * (revenue_.categories[0] + revenue_.categories[1] + revenue_.categories[2]);
+    revenue_.categories[5] = 0.01 * (revenue_.categories[0] + revenue_.categories[1] + revenue_.categories[2] + revenue_.categories[6]);
     for (const auto value : revenue_.categories) revenue_.total += value;
     for (const auto& facility : civic.facilities()) {
         const auto service = static_cast<std::size_t>(facility.service);
@@ -213,7 +218,7 @@ FiscalMetrics MunicipalFinanceSystem::tick(std::uint64_t tick_value, const world
 
 void MunicipalFinanceSystem::recompute_hash() noexcept {
     std::uint64_t hash = config_.seed;
-    for (const auto& base : tax_bases_) for (const auto value : {base.residential, base.commercial, base.industrial, base.income, base.sales, base.total, base.residential_burden, base.commercial_burden, base.industrial_burden}) hash = mix(hash, bits(value));
+    for (const auto& base : tax_bases_) for (const auto value : {base.residential, base.commercial, base.industrial, base.office, base.income, base.sales, base.total, base.residential_burden, base.commercial_burden, base.industrial_burden, base.office_burden}) hash = mix(hash, bits(value));
     for (const auto value : revenue_.categories) hash = mix(hash, bits(value));
     for (const auto value : expenditure_.operating) hash = mix(hash, bits(value));
     for (const auto value : {cash_balance_, reserve_balance_, outstanding_debt_, interest_rate_, fiscal_surplus_deficit_, fiscal_stress_index_, pending_capital_expenditure_, utility_operating_cost_}) hash = mix(hash, bits(value));
@@ -223,7 +228,7 @@ void MunicipalFinanceSystem::recompute_hash() noexcept {
 }
 
 bool MunicipalFinanceSystem::validate_invariants() const noexcept {
-    for (const auto& base : tax_bases_) for (const auto value : {base.residential, base.commercial, base.industrial, base.income, base.sales, base.total, base.residential_burden, base.commercial_burden, base.industrial_burden}) if (!std::isfinite(value) || value < 0.0) return false;
+    for (const auto& base : tax_bases_) for (const auto value : {base.residential, base.commercial, base.industrial, base.office, base.income, base.sales, base.total, base.residential_burden, base.commercial_burden, base.industrial_burden, base.office_burden}) if (!std::isfinite(value) || value < 0.0) return false;
     for (const auto rate : tax_rates_) if (!std::isfinite(rate) || rate < 0.0 || rate > 0.20) return false;
     if (!std::isfinite(config_.income_tax_rate) || config_.income_tax_rate < 0.0 || config_.income_tax_rate > 0.20 ||
         !std::isfinite(config_.sales_tax_rate) || config_.sales_tax_rate < 0.0 || config_.sales_tax_rate > 0.20) return false;

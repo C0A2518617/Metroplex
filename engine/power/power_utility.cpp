@@ -315,7 +315,7 @@ std::uint64_t chunk_power_node_id(world::ChunkCoord coord) noexcept {
 
 PopulationPowerLoop::PopulationPowerLoop(world::ChunkWorld& world, PowerNetwork& power, const economy::AggregateEconomy* economy, PowerDemandConfig config)
     : world_(world), power_(power), economy_(economy), config_(config) {
-    if (!finite_nonnegative(config_.residential_per_person) || !finite_nonnegative(config_.services_per_employment) || !finite_nonnegative(config_.manufacturing_per_employment) || config_.solve_period_ticks == 0) throw std::invalid_argument("invalid power demand configuration");
+    if (!finite_nonnegative(config_.residential_per_person) || !finite_nonnegative(config_.services_per_employment) || !finite_nonnegative(config_.office_per_employment) || !finite_nonnegative(config_.manufacturing_per_employment) || config_.solve_period_ticks == 0) throw std::invalid_argument("invalid power demand configuration");
     if (economy_ != nullptr && economy_->chunk_count() != world_.chunks().size()) throw std::invalid_argument("power economy/world chunk mismatch");
 }
 
@@ -324,7 +324,7 @@ std::uint64_t PopulationPowerLoop::demand_hash() const noexcept {
     for (std::size_t index = 0; index < world_.chunks().size(); ++index) {
         const auto& chunk = world_.chunks()[index];
         hash = mix(hash, chunk_power_node_id(chunk.coord())); hash = mix(hash, chunk.aggregate().population); hash = mix(hash, chunk.aggregate().households);
-        if (economy_ != nullptr) for (const auto& sector : economy_->chunk_at(index).sectors) hash = mix(hash, double_bits(sector.employment));
+        if (economy_ != nullptr) { for (const auto& sector : economy_->chunk_at(index).sectors) hash = mix(hash, double_bits(sector.employment)); hash = mix(hash, double_bits(economy_->chunk_at(index).office_jobs_filled)); }
     }
     return hash;
 }
@@ -338,7 +338,9 @@ void PopulationPowerLoop::solve(std::uint64_t tick, std::uint64_t population_has
         const auto& chunk = world_.chunks()[index]; const auto id = chunk_power_node_id(chunk.coord());
         if (first_solve) power_.add_node({id, static_cast<double>(chunk.coord().x), static_cast<double>(chunk.coord().y)});
         const auto population = static_cast<double>(chunk.aggregate().population);
-        const auto services = economy_ == nullptr ? 0.0 : std::max(0.0, economy_->chunk_at(index).sectors[static_cast<std::size_t>(economy::Sector::Services)].employment) * config_.services_per_employment;
+        const auto services_employment = economy_ == nullptr ? 0.0 : std::max(0.0, economy_->chunk_at(index).sectors[static_cast<std::size_t>(economy::Sector::Services)].employment);
+        const auto office_employment = economy_ == nullptr ? 0.0 : std::clamp(economy_->chunk_at(index).office_jobs_filled, 0.0, services_employment);
+        const auto services = std::max(0.0, services_employment - office_employment) * config_.services_per_employment + office_employment * config_.office_per_employment;
         const auto manufacturing = economy_ == nullptr ? 0.0 : std::max(0.0, economy_->chunk_at(index).sectors[static_cast<std::size_t>(economy::Sector::Manufacturing)].employment) * config_.manufacturing_per_employment;
         const auto residential = population * config_.residential_per_person; const auto demand = residential + services + manufacturing;
         power_.add_demand({id, id, chunk.aggregate().population, residential, services, manufacturing, demand});
