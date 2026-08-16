@@ -149,7 +149,7 @@ void label(Canvas& canvas, float x, float y, std::string_view value, float pixel
     // real logical font size while enforcing the typography minimums from the
     // reference: supplemental text is never smaller than 12px and body text
     // starts at 14px at 1080p/100% DPI.
-    const float font_size = std::max(12.0F, pixel * 9.0F);
+    const float font_size = std::max(14.0F, pixel * 13.0F);
     canvas.fonts.ensure_text(value);
     const auto atlas = canvas.fonts.atlas();
     const float scale = font_size / atlas->canonical_size;
@@ -173,7 +173,7 @@ void label(Canvas& canvas, float x, float y, std::string_view value, float pixel
 }
 
 [[nodiscard]] float label_width(std::string_view value, float pixel) {
-    const float font_size = std::max(12.0F, pixel * 9.0F);
+    const float font_size = std::max(14.0F, pixel * 13.0F);
     return UiFontSystem::instance().measure(value, font_size).width;
 }
 
@@ -181,7 +181,7 @@ void centered_label(Canvas& canvas, UiRect rect, std::string_view value,
     float pixel, Color color) {
     const float x = rect.x + std::max(0.0F,
         (rect.width - label_width(value, pixel)) * 0.5F);
-    const float font_size = std::max(12.0F, pixel * 9.0F);
+    const float font_size = std::max(14.0F, pixel * 13.0F);
     const auto metrics = UiFontSystem::instance().measure(value, font_size);
     const float y = rect.y + std::max(0.0F, (rect.height - metrics.line_height) * 0.5F);
     label(canvas, x, y, value, pixel, color);
