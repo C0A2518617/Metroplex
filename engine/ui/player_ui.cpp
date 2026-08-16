@@ -20,8 +20,10 @@ std::uint64_t bits(double value) noexcept { return std::bit_cast<std::uint64_t>(
 bool finite(double value) noexcept { return std::isfinite(value); }
 
 void add_control(PlayerUiLayout& layout, UiControlId id, UiRect bounds,
-    std::string_view short_label, std::string_view label, bool selected) {
-    layout.controls.push_back({id, bounds, short_label, label, selected, true, false});
+    std::string_view short_label, std::string_view label, bool selected,
+    bool enabled = true) {
+    layout.controls.push_back({id, ui_control_icon(id), bounds, short_label, label,
+        selected, enabled, false});
 }
 
 } // namespace
@@ -42,7 +44,8 @@ PlayerUiLayout build_player_ui_layout(std::uint32_t width, std::uint32_t height,
         static_cast<float>(height) / 1080.0F), 0.667F, 2.0F);
     const float s = layout.scale;
     const float margin = 10.0F * s;
-    const float button = 42.0F * s;
+    const float primary_tool_button = 42.0F * s;
+    const float management_button = 34.0F * s;
     const float gap = 8.0F * s;
     const float bottom_height = 70.0F * s;
     const float status_width = std::min(548.0F * s, static_cast<float>(width) - 240.0F * s);
@@ -84,38 +87,56 @@ PlayerUiLayout build_player_ui_layout(std::uint32_t width, std::uint32_t height,
 
     const float corner_button = 44.0F * s;
     add_control(layout, UiControlId::ToggleDataPanel,
-        {layout.corner_left.x, layout.corner_left.y, corner_button, corner_button}, "V", "DATA VIEWS", state.data_panel_open);
+        {layout.corner_left.x, layout.corner_left.y, corner_button, corner_button}, "V",
+        ui_control_tooltip(UiControlId::ToggleDataPanel), state.data_panel_open);
     add_control(layout, UiControlId::Overview,
         {layout.corner_left.x + corner_button + 7.0F * s, layout.corner_left.y, corner_button, corner_button},
-        "M", "METRO VIEW", state.overview_active);
+        "M", ui_control_tooltip(UiControlId::Overview), state.overview_active);
     add_control(layout, UiControlId::QuickSave,
-        {layout.corner_right.x, layout.corner_right.y, corner_button, corner_button}, "S", "QUICK SAVE", false);
+        {layout.corner_right.x, layout.corner_right.y, corner_button, corner_button}, "S",
+        ui_control_tooltip(UiControlId::QuickSave), false);
     add_control(layout, UiControlId::OpenMenu,
-        {layout.corner_right.x + corner_button + 7.0F * s, layout.corner_right.y, corner_button, corner_button}, "G", "SETTINGS", false);
+        {layout.corner_right.x + corner_button + 7.0F * s, layout.corner_right.y, corner_button, corner_button}, "G",
+        ui_control_tooltip(UiControlId::OpenMenu), false);
 
-    constexpr std::array<std::pair<UiControlId, std::string_view>, 9> dock_tools{{
-        {UiControlId::Roads, "R"}, {UiControlId::Zoning, "Z"}, {UiControlId::Civic, "C"},
-        {UiControlId::Rail, "T"}, {UiControlId::Utilities, "U"}, {UiControlId::Demolition, "X"},
-        {UiControlId::FinanceScreen, "$"}, {UiControlId::StatisticsScreen, "S"},
-        {UiControlId::RailServicesScreen, "N"}}};
+    struct DockTool {
+        UiControlId id;
+        std::string_view short_label;
+        bool management;
+    };
+    // Construction categories remain the dominant tier. City-management
+    // destinations are smaller and separated, rather than presenting every
+    // action as one flat row of equal-priority buttons.
+    constexpr std::array<DockTool, 10> dock_tools{{
+        {UiControlId::Roads, "R", false}, {UiControlId::Zoning, "Z", false},
+        {UiControlId::Civic, "C", false}, {UiControlId::Rail, "T", false},
+        {UiControlId::Utilities, "U", false}, {UiControlId::Demolition, "X", false},
+        {UiControlId::FinanceScreen, "$", true}, {UiControlId::StatisticsScreen, "S", true},
+        {UiControlId::RailServicesScreen, "N", true}, {UiControlId::MunicipalitiesScreen, "M", true}}};
     const auto& tools_block = layout.bottom_blocks[3];
-    const float tools_width = static_cast<float>(dock_tools.size()) * button +
-        static_cast<float>(dock_tools.size() - 1U) * 7.0F * s;
+    const float dock_gap = 7.0F * s;
+    const float group_gap = 13.0F * s;
+    const float tools_width = primary_tool_button * 6.0F + management_button * 4.0F +
+        dock_gap * static_cast<float>(dock_tools.size() - 1U) + group_gap;
     float tool_x = tools_block.x + std::max(7.0F * s, (tools_block.width - tools_width) * 0.5F);
-    for (const auto [id, short_label] : dock_tools) {
+    for (std::size_t index = 0U; index < dock_tools.size(); ++index) {
+        const auto [id, short_label, management] = dock_tools[index];
+        if (index != 0U && management && !dock_tools[index - 1U].management) tool_x += group_gap;
+        const float tool_button = management ? management_button : primary_tool_button;
         const bool selected =
-            (id == UiControlId::Roads && state.category == BuildCategory::Roads) ||
-            (id == UiControlId::Zoning && state.category == BuildCategory::Zoning) ||
-            (id == UiControlId::Civic && state.category == BuildCategory::Civic) ||
-            (id == UiControlId::Rail && state.category == BuildCategory::Rail) ||
-            (id == UiControlId::Utilities && state.category == BuildCategory::Utilities) ||
-            (id == UiControlId::Demolition && state.category == BuildCategory::Demolition) ||
+            (id == UiControlId::Roads && state.category == BuildCategory::Roads && state.tool == PlayerTool::Road) ||
+            (id == UiControlId::Zoning && state.category == BuildCategory::Zoning && state.tool == PlayerTool::Zoning) ||
+            (id == UiControlId::Civic && state.category == BuildCategory::Civic && state.tool == PlayerTool::Civic) ||
+            (id == UiControlId::Rail && state.category == BuildCategory::Rail && state.tool == PlayerTool::Rail) ||
+            (id == UiControlId::Utilities && state.category == BuildCategory::Utilities && state.tool == PlayerTool::Utility) ||
+            (id == UiControlId::Demolition && state.category == BuildCategory::Demolition && state.tool == PlayerTool::Demolition) ||
             (id == UiControlId::FinanceScreen && state.screen == UiScreen::Finance) ||
             (id == UiControlId::StatisticsScreen && state.screen == UiScreen::Statistics) ||
-            (id == UiControlId::RailServicesScreen && state.screen == UiScreen::RailServices);
-        add_control(layout, id, {tool_x, tools_block.y + (tools_block.height - button) * 0.5F,
-            button, button}, short_label, ui_control_name(id), selected);
-        tool_x += button + 7.0F * s;
+            (id == UiControlId::RailServicesScreen && state.screen == UiScreen::RailServices) ||
+            (id == UiControlId::MunicipalitiesScreen && state.screen == UiScreen::Municipalities);
+        add_control(layout, id, {tool_x, tools_block.y + (tools_block.height - tool_button) * 0.5F,
+            tool_button, tool_button}, short_label, ui_control_tooltip(id), selected);
+        tool_x += tool_button + dock_gap;
     }
 
     add_control(layout, UiControlId::NotificationsScreen, layout.news_dock,
@@ -125,7 +146,8 @@ PlayerUiLayout build_player_ui_layout(std::uint32_t width, std::uint32_t height,
     add_control(layout, UiControlId::InspectTool,
         {city_block.x + city_block.width - inspect_size - 8.0F * s,
             city_block.y + (city_block.height - inspect_size) * 0.5F,
-            inspect_size, inspect_size}, "?", "INSPECT", state.tool == PlayerTool::Inspect);
+            inspect_size, inspect_size}, "?", ui_control_tooltip(UiControlId::InspectTool),
+        state.tool == PlayerTool::Inspect);
 
     if (state.data_panel_open) {
         constexpr std::array<std::pair<UiControlId, std::string_view>, 8> data_views{{
@@ -304,12 +326,16 @@ PlayerUiLayout build_player_ui_layout(std::uint32_t width, std::uint32_t height,
         const float menu_x = static_cast<float>(width) * 0.34F;
         const float menu_y = static_cast<float>(height) * 0.25F;
         const float menu_width = static_cast<float>(width) * 0.32F;
-        const auto menu_button = [&](UiControlId id, float offset, std::string_view short_label, std::string_view label) {
-            add_control(layout, id, {menu_x, menu_y + offset * s, menu_width, 34.0F * s}, short_label, label, false);
+        const auto menu_button = [&](UiControlId id, float offset, std::string_view short_label,
+            std::string_view label, bool enabled = true) {
+            add_control(layout, id, {menu_x, menu_y + offset * s, menu_width, 34.0F * s},
+                short_label, label, false, enabled);
         };
         if (state.screen == UiScreen::MainMenu) {
-            menu_button(UiControlId::MainContinue, 0.0F, "C", "CONTINUE"); menu_button(UiControlId::MainNewGame, 44.0F, "N", "NEW GAME");
-            menu_button(UiControlId::MainLoadGame, 88.0F, "L", "LOAD GAME"); menu_button(UiControlId::MainSettings, 132.0F, "S", "SETTINGS");
+            menu_button(UiControlId::MainContinue, 0.0F, "C", "CONTINUE", state.saved_game_available);
+            menu_button(UiControlId::MainNewGame, 44.0F, "N", "NEW GAME");
+            menu_button(UiControlId::MainLoadGame, 88.0F, "L", "LOAD GAME", state.saved_game_available);
+            menu_button(UiControlId::MainSettings, 132.0F, "S", "SETTINGS");
             menu_button(UiControlId::MainCredits, 176.0F, "C", "CREDITS"); menu_button(UiControlId::MainQuit, 220.0F, "Q", "QUIT");
         } else if (state.screen == UiScreen::PauseMenu) {
             menu_button(UiControlId::PauseResume, 0.0F, "R", "RESUME"); menu_button(UiControlId::PauseSave, 44.0F, "S", "SAVE");
@@ -452,6 +478,142 @@ std::string_view ui_control_name(UiControlId control) noexcept {
     case UiControlId::NewGameCancel: return "NewGameCancel";
     }
     return "Unknown";
+}
+
+std::string_view ui_control_tooltip(UiControlId control) noexcept {
+    switch (control) {
+    case UiControlId::ToggleDataPanel: return "Status / Info Views";
+    case UiControlId::Overview: return "Overview";
+    case UiControlId::QuickSave: return "Quick Save";
+    case UiControlId::OpenMenu: return "Settings";
+    case UiControlId::CloseContext: return "Close";
+    case UiControlId::Pause: return "Pause";
+    case UiControlId::SpeedOne: return "Play (1x)";
+    case UiControlId::SpeedTwo: return "Fast Forward (2x)";
+    case UiControlId::SpeedFour: return "Fast Forward (4x)";
+    case UiControlId::Roads: return "Roads";
+    case UiControlId::Rail: return "Transport";
+    case UiControlId::Zoning: return "Zoning";
+    case UiControlId::Utilities: return "Utilities";
+    case UiControlId::Civic: return "Civic Services";
+    case UiControlId::Demolition: return "Bulldozer";
+    case UiControlId::Data: return "Status / Info Views";
+    case UiControlId::InspectTool: return "Buildings / Inspect";
+    case UiControlId::CityScreen: return "City";
+    case UiControlId::FinanceScreen: return "Budget";
+    case UiControlId::StatisticsScreen: return "Statistics";
+    case UiControlId::MunicipalitiesScreen: return "City Tiles";
+    case UiControlId::RailServicesScreen: return "Transit / Route Map";
+    case UiControlId::NotificationsScreen: return "Advisor";
+    case UiControlId::SettingsScreen: return "Settings";
+    case UiControlId::TutorialSkip: return "Skip Tutorial";
+    case UiControlId::RoadLocal: return "Local Road";
+    case UiControlId::RoadCollector: return "Collector Road";
+    case UiControlId::RoadArterial: return "Arterial Road";
+    case UiControlId::RoadHighway: return "Highway";
+    case UiControlId::ZoneResidential: return "Residential Zoning";
+    case UiControlId::ZoneCommercial: return "Commercial Zoning";
+    case UiControlId::ZoneIndustrial: return "Industrial Zoning";
+    case UiControlId::ZoneOffice: return "Office Zoning";
+    case UiControlId::ZoneMixed: return "Mixed-use Zoning";
+    case UiControlId::ZoneClear: return "Clear Zoning";
+    case UiControlId::UtilityWater: return "Water";
+    case UiControlId::UtilitySewage: return "Sewage";
+    case UiControlId::UtilityPower: return "Electricity";
+    case UiControlId::CivicFire: return "Fire Services";
+    case UiControlId::CivicPolice: return "Police";
+    case UiControlId::CivicHealthcare: return "Healthcare";
+    case UiControlId::CivicEducation: return "Education";
+    case UiControlId::RailTrack: return "Rail Track";
+    case UiControlId::RailStation: return "Station";
+    case UiControlId::RailDepot: return "Depot";
+    case UiControlId::RailService: return "Rail Route";
+    case UiControlId::RailServiceRapid: return "Rapid Service";
+    case UiControlId::DataDevelopment: return "Development View";
+    case UiControlId::DataLandValue: return "Land Value View";
+    case UiControlId::DataTransportation: return "Traffic View";
+    case UiControlId::DataRail: return "Transit View";
+    case UiControlId::DataFreight: return "Freight View";
+    case UiControlId::DataUtilities: return "Utilities View";
+    case UiControlId::DataCivic: return "Services View";
+    case UiControlId::DataEconomy: return "Economy View";
+    default: return ui_control_name(control);
+    }
+}
+
+UiIcon ui_control_icon(UiControlId control) noexcept {
+    switch (control) {
+    case UiControlId::ToggleDataPanel: case UiControlId::Data:
+        return UiIcon::StatusInfoViews;
+    case UiControlId::Overview: case UiControlId::CityScreen:
+        return UiIcon::Overview;
+    case UiControlId::QuickSave: case UiControlId::PauseSave: case UiControlId::SettingsSave:
+        return UiIcon::Save;
+    case UiControlId::MainLoadGame: case UiControlId::PauseLoad:
+        return UiIcon::Load;
+    case UiControlId::OpenMenu: case UiControlId::SettingsScreen:
+    case UiControlId::MainSettings: case UiControlId::PauseSettings:
+        return UiIcon::Settings;
+    case UiControlId::CloseContext: case UiControlId::TutorialSkip:
+    case UiControlId::MainQuit: case UiControlId::PauseQuit: case UiControlId::DemoExit:
+        return UiIcon::Close;
+    case UiControlId::Pause: return UiIcon::Pause;
+    case UiControlId::SpeedOne: case UiControlId::MainContinue: case UiControlId::PauseResume:
+        return UiIcon::Play;
+    case UiControlId::SpeedTwo: case UiControlId::SpeedFour:
+        return UiIcon::FastForward;
+    case UiControlId::Roads: case UiControlId::RoadLocal: case UiControlId::RoadCollector:
+    case UiControlId::RoadArterial: case UiControlId::RoadHighway:
+        return UiIcon::Roads;
+    case UiControlId::Rail: return UiIcon::Transport;
+    case UiControlId::Zoning: case UiControlId::ZoneMixed:
+        return UiIcon::Zoning;
+    case UiControlId::Utilities: case UiControlId::UtilitySewage:
+    case UiControlId::DataUtilities:
+        return UiIcon::WaterSewage;
+    case UiControlId::Civic: return UiIcon::CivicServices;
+    case UiControlId::Demolition: case UiControlId::ZoneClear:
+        return UiIcon::Bulldozer;
+    case UiControlId::InspectTool: case UiControlId::DataDevelopment:
+        return UiIcon::Buildings;
+    case UiControlId::StatisticsScreen: case UiControlId::DataEconomy:
+        return UiIcon::Statistics;
+    case UiControlId::FinanceScreen: return UiIcon::Budget;
+    case UiControlId::MunicipalitiesScreen: return UiIcon::Tiles;
+    case UiControlId::RailServicesScreen: return UiIcon::TransitRouteMap;
+    case UiControlId::NotificationsScreen: case UiControlId::NotificationNavigate:
+        return UiIcon::Advisor;
+    case UiControlId::ZoneResidential: return UiIcon::Residential;
+    case UiControlId::ZoneCommercial: return UiIcon::Commercial;
+    case UiControlId::ZoneIndustrial: return UiIcon::Industrial;
+    case UiControlId::ZoneOffice: return UiIcon::Office;
+    case UiControlId::UtilityWater: return UiIcon::Water;
+    case UiControlId::UtilityPower: return UiIcon::Electricity;
+    case UiControlId::CivicFire: return UiIcon::Fire;
+    case UiControlId::CivicPolice: return UiIcon::Police;
+    case UiControlId::CivicHealthcare: return UiIcon::Healthcare;
+    case UiControlId::CivicEducation: return UiIcon::Education;
+    case UiControlId::RailTrack: return UiIcon::Rail;
+    case UiControlId::RailStation: return UiIcon::Station;
+    case UiControlId::RailDepot: return UiIcon::Depot;
+    case UiControlId::RailService: return UiIcon::Route;
+    case UiControlId::RailServiceRapid: return UiIcon::Train;
+    case UiControlId::DataLandValue: return UiIcon::InfoViewLandValue;
+    case UiControlId::DataTransportation: return UiIcon::InfoViewTraffic;
+    case UiControlId::DataRail: return UiIcon::InfoViewTransit;
+    case UiControlId::DataFreight: return UiIcon::Route;
+    case UiControlId::DataCivic: return UiIcon::InfoViewServices;
+    case UiControlId::RailPrevious: case UiControlId::MunicipalityPrevious:
+    case UiControlId::SettingsBack: case UiControlId::PauseMainMenu:
+        return UiIcon::Back;
+    case UiControlId::RailToggleActive: case UiControlId::NotificationAcknowledge:
+    case UiControlId::DemoContinueToFull: case UiControlId::NewGameConfirm:
+        return UiIcon::Confirm;
+    case UiControlId::NewGameTerrainPrev: case UiControlId::NewGameTerrainNext:
+    case UiControlId::NewGameSeedReroll:
+        return UiIcon::Terrain;
+    default: return UiIcon::None;
+    }
 }
 
 std::vector<PlayerCommand> PlayerCommandQueue::drain() {

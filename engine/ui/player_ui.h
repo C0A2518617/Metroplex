@@ -4,6 +4,7 @@
 #include "engine/finance/municipal_finance.h"
 #include "engine/land_use/zoning.h"
 #include "engine/transport/road_editing.h"
+#include "engine/ui/ui_icon.h"
 #include "engine/world/chunk_world.h"
 
 #include <cstdint>
@@ -62,6 +63,7 @@ enum class UiControlId : std::uint8_t {
 
 struct UiControl {
     UiControlId id = UiControlId::Pause;
+    UiIcon icon = UiIcon::None;
     UiRect bounds{};
     std::string_view short_label;
     std::string_view label;
@@ -95,6 +97,8 @@ struct PlayerUiLayout {
 [[nodiscard]] std::optional<UiControlId> hit_test_player_ui(
     const PlayerUiLayout& layout, float x, float y) noexcept;
 [[nodiscard]] std::string_view ui_control_name(UiControlId control) noexcept;
+[[nodiscard]] std::string_view ui_control_tooltip(UiControlId control) noexcept;
+[[nodiscard]] UiIcon ui_control_icon(UiControlId control) noexcept;
 
 enum class CommandResultCode : std::uint8_t {
     Success,
@@ -209,6 +213,7 @@ struct PlayerUiState {
     bool context_panel_open = true;
     bool overview_active = false;
     bool feed_visible = false;
+    bool saved_game_available = false;
     std::optional<UiControlId> hovered_control;
     std::optional<std::uint64_t> selected_entity;
     std::uint64_t selection_generation = 0;

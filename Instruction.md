@@ -1,202 +1,637 @@
-# Metroplex Camera & World Surface Productization
+# Instruction — Tabler Icons UI Icon System
 
-このフェーズの目的は、Metroplexの通常ゲーム画面を、都市建設ゲームとして製品品質のカメラ・Terrain・Water・遠景表示へ完成させることである。
+Metroplex のUIを、文字中心の仮UIから、都市シミュレーションゲームとして直感的に認識できるアイコン中心UIへ移行する。
 
-分析だけで終了しないこと。
-リポジトリを調査し、自分で実装計画を立て、実装、ビルド、固定ベンチマーク、スクリーンショット確認、修正反復、コミットまで完了すること。
+本タスクでは **Tabler Icons を Metroplex の標準UIアイコンセットとして正式導入**する。
 
-## 製品目標
+単にSVGファイルをコピーして終わりにしてはならない。
 
-通常プレイのカメラを、現在の正投影的な地図カメラから、Cities系に近い透視投影の3D都市カメラへ変更する。
+**SVG収集 → ライセンス管理 → 必要アイコン選定 → ビルド時変換 → Runtime Asset化 → 描画 → UIへの適用 → 選択状態 → Tooltip → フォールバック → テスト**
 
-CloseからMetropolitanまで連続してZoomでき、次を満たすこと。
+までを一つの完成したシステムとして実装すること。
 
-- 地面の端、裏側、空洞、黒い余白を見せない
-- Terrainが長方形の板として見えない
-- Streamingが遅れても地面を欠損させない
-- Closeでは道路・建物・高低差を立体的に読める
-- Districtでは都市全体の構造を読める
-- City／MetropolitanではTerrain、水域、主要道路、鉄道、市街地の塊を地図的に読める
-- Zoom Band切替で空白、破裂、極端なpop、長い停止を発生させない
-- 現在見えている青い破片状・途切れた線状の描画異常を特定し、正しく描画するか除去する
+---
 
-Cities: Skylines 1を複製する必要はない。
-目標は「軽量で、読みやすく、縮小しても世界が存在し続けて見える都市シミュレーション画面」である。
+## 1. Tabler Iconsを正式採用する
 
-## カメラ要件
+Tabler Icons の公式リポジトリから必要なSVGアイコンを取得する。
 
-通常ゲームカメラはPerspective projectionとする。
+第三者アセットなので、必ず以下を確認すること。
 
-- Terrain上の注視点を中心にorbitする
-- WASD／中ドラッグで地表に沿ってpan
-- ホイール／Q・Eでcamera distanceを連続変更
-- 右ドラッグでyaw／pitch変更
-- yawは自由回転
-- pitchはTerrain下面や極端な真横視点へ入らない安全範囲
-- Camera target heightはTerrainに滑らかに追従
-- CameraがTerrain内部または下面へ侵入しない
-- 近距離で過度な広角歪みを出さない
-- Zoom操作で注視点が不自然に移動しない
-- Close、Block、District、City、Metropolitanの切替を視覚的に連続させる
+* 正式なライセンス
+* attribution要件
+* 再配布条件
+* 商用ゲームへの組み込み条件
 
-現在のOrthographic方式は削除せず、将来のMap View／Planning Viewまたはデバッグ用として分離してよい。
+ライセンス文書をリポジトリ内の適切な第三者ライセンス領域へ保存する。
 
-## World Surface要件
+`THIRD_PARTY.md` にも、
 
-Terrain authority、編集済みheight page、Save形式、Simulation stateは原則維持する。
+* Tabler Icons
+* 使用目的
+* upstream
+* license
+* Metroplex内での格納場所
 
-描画側では常に次のcoverage hierarchyを保証する。
+を記録する。
 
-Detailed Terrain
-→ Coarse／Overview Terrain
-→ Horizon skirtまたは安全なfar-ground fallback
+ライセンス情報を消した状態でSVGだけコピーしてはならない。
 
-詳細Terrainが未生成、Upload中、LOD交換中でも、Overviewまたはfallback groundを残し、空白を見せないこと。
+---
 
-- Overviewはカメラのground footprintより十分広くする
-- カメラ移動方向へ安全margin／lookaheadを持つ
-- Overviewの有限端が画面へ入る前に再中心化する
-- 外周にはhorizon skirt、ground curtain、fog等を使い、断面と裏側を隠す
-- 新LODがGPU描画可能になるまで旧LODを保持する
-- TerrainとWaterは同じcoverage、座標、LOD、depth方針に従う
-- Waterの下にTerrainが存在しない状態を作らない
-- Close／Block／Districtの詳細地形とOverviewがZ-fightingしない
-- City／Metropolitanでは詳細ページを不必要に保持・描画しない
+## 2. 全6,000個をRuntimeへ持ち込まない
 
-## 遠景表現
+Tabler Icons全体をゲーム起動時にロードしてはならない。
 
-City／Metropolitanでは細かい建物を描き続けない。
+Metroplexで実際に必要なアイコンだけをmanifestで管理する。
 
-最低限、次を読み取れるようにする。
+例えば：
 
-- 地形の高低と大きな地形形状
-- 海、湖、河川
-- 主要道路
-- 鉄道
-- 市街地密度または都市のfootprint
-- 中心地や主要交通結節点
-- 遠距離fogと自然な地平線
+```text
+ui/icons/icon_manifest.*
+```
 
-現在のCity／Metropolitanの少Draw構造は維持すること。
-遠景を詳細Terrainページの大量描画へ戻してはならない。
+のような単一の定義元を用意する。
 
-## 性能・Streaming要件
+最低限、以下のカテゴリーをカバーする。
 
-現在の固定Renderer Benchmarkを回帰試験として使用する。
+### Core UI
 
-Release、1920×1080、VSync OFF、固定seedで以下を満たすこと。
+* Settings
+* Save
+* Load
+* Pause
+* Play
+* Fast Forward
+* Close
+* Back
+* Search
+* Help
+* Information
+* Warning
+* Confirm
 
-- correctness_failed = false
-- terrain_holes = 0
-- invalid_pages = 0
-- nan_detections = 0
-- moving／stopped区間のp99が16.67 ms以下
-- zoom_transitionのp99が16.67 ms以下
-- zoom_transitionの最大frame timeは原則33.3 ms以下
-- resident範囲内のpanだけでTerrain geometryを再構築しない
-- resource creation数が走行時間に比例して増加し続けない
-- Upload buffer／DEFAULT bufferはpool、ring、suballocation等で再利用する
-- LOD切替時に大量のCommitted Resourceを一括生成しない
-- TerrainとWaterの生成／Uploadをフレーム時間予算で分割する
-- City／Metropolitanの少Draw構造を悪化させない
-- VRAM使用量を総ワールド面積に比例させない
+### Construction
 
-現在の最大問題であるClose→Block遷移のresource churnとframe spikeを解消すること。
+* Roads
+* Rail
+* Metro
+* Bus
+* Bulldozer
+* Terrain
+* Water
+* Zoning
+* Buildings
 
-## スクリーンショット要件
+### Zoning
 
-固定BenchmarkからClose、Block、District、City、Metropolitanの正しい実フレームを保存する。
+* Residential
+* Commercial
+* Industrial
+* Office
 
-各画像は実際に異なるZoom状態でなければならない。
+### Civic
 
-画像内HUDとJSONの以下を一致させる。
+* Police
+* Fire
+* Healthcare
+* Education
+* Garbage
+* Electricity
+* Water / Sewage
 
-- Zoom Band
-- camera world height／distance
-- visible width
-- draw calls
-- triangles
-- camera position
+### City Management
 
-以下が画像に存在すれば未完了とする。
+* Budget
+* Tax
+* Debt
+* Population
+* Employment
+* Demand
+* Statistics
+* District
+* Ordinance
 
-- 世界の裏側
-- Terrainの長方形境界
-- 黒い左右余白
-- 地面の穴
-- ページ境界の亀裂
-- 激しいZ-fighting
-- 不明な青い破片
-- Close画像を別Band名で保存したもの
-- 古いHUD状態
+### Environment
 
-## 実装権限
+* Temperature
+* Weather
+* Time
+* Pollution
+* Noise
+* Trees / Nature
 
-必要なら以下を変更してよい。
+### Transport
 
-- Camera projectionと操作
-- Terrain render projection
-- Overview／Metropolitan rendering
-- Terrain／Water LOD
-- Terrain／Water resource lifetime
-- DX12 buffer pool、upload ring、resource retirement
-- Shader、fog、horizon処理
-- Benchmark、診断、テスト
+* Train
+* Station
+* Bus
+* Route
+* Stop
+* Depot
+* Passenger
+* Capacity
+* Speed
 
-ただし、証拠なく以下を全面書き直してはならない。
+### Information Views
 
-- Terrain authoritative heightfield
-- Simulation
-- Economy
-- Save／Load形式
-- Road／Railのauthoritative topology
-- UI全体
-- Asset Editor
+* Traffic
+* Land Value
+* Population
+* Employment
+* Pollution
+* Noise
+* Services
+* Transit
+* Demand
 
-Renderer v2を作ること自体を目的にしない。
-最短で安定した製品品質へ到達する方式を選ぶこと。
+Tablerに完全一致する概念がない場合は、最も意味的に近いものを使用する。
 
-## 必須テスト
+無理に意味不明なアイコンを割り当てない。
 
-自動テストを追加する。
+---
 
-- Perspective camera projectionの有限値／逆変換
-- CameraがTerrain下面へ入らない
-- 隣接Terrain pageの共有edge座標一致
-- LOD交換中も最低1つの有効ground representationが残る
-- Overviewがcamera ground footprintを常に覆う
-- Camera panだけでは既resident geometryを再構築しない
-- Page streamingを繰り返してもGPU resource数が増え続けない
-- Terrain編集後に必要範囲だけ再構築される
-- Save／Loadがrender residencyに依存しない
-- Renderer変更前後でsimulation state hashが一致する
+## 3. Metroplex Icon IDを作る
 
-Debug／Release CTest、DX12 smoke、固定Renderer Benchmarkを実行する。
+ゲームコードがTabler固有のファイル名へ直接依存しないようにする。
 
-## 作業方法
+例えば：
 
-1. 現在のCamera、Terrain、Water、Overview、DX12 resource pathを調査
-2. 短い実装計画を作成
-3. 旧方式を壊さないfeature flagまたは段階移行で実装
-4. 固定Benchmarkとスクリーンショットで比較
-5. Acceptance Criteria未達なら自分で原因を調査して修正
-6. 全条件を満たすまで反復
-7. ドキュメント更新
-8. コミット
+```cpp
+enum class UiIcon {
+    Settings,
+    Save,
+    Roads,
+    Rail,
+    Residential,
+    Commercial,
+    Industrial,
+    Office,
+    Police,
+    Fire,
+    Healthcare,
+    Education,
+    Budget,
+    Debt,
+    Population,
+    Traffic,
+    Bulldozer,
+    ...
+};
+```
 
-途中で細かな方針確認を求めず、技術的に妥当な判断を自律的に行うこと。
-ただしSave互換性破壊やTerrain authority全面交換が必要だと判断した場合だけ、実装前に根拠を報告すること。
+のようなMetroplex側のSemantic IDを設ける。
 
-## 最終報告
+UIコードは、
 
-最後に以下だけを明確に報告する。
+```cpp
+DrawIcon(UiIcon::Rail);
+```
 
-- 実装したアーキテクチャ
-- 主な変更ファイル
-- Camera操作仕様
-- World surface coverage保証
-- 改修前後のBenchmark比較
-- 各Zoom Bandのスクリーンショット
-- Debug／Release／CTest／DX12 smoke結果
-- 未解決事項
-- Commit hash
+のように使用できること。
+
+以下のようなコードをUI全体へ散乱させてはならない。
+
+```cpp
+LoadSvg("assets/tabler/train.svg");
+```
+
+Tablerから将来別アイコンセットへ変更してもUIコードを書き換えなくて済む構造にする。
+
+---
+
+## 4. SVGをRuntimeで直接解析しない
+
+Metroplexには既にAsset Compilerの基盤が存在する。
+
+これを利用または拡張し、
+
+```text
+Tabler SVG
+      ↓
+Metroplex Asset Compiler
+      ↓
+compiled UI icon asset
+      ↓
+Runtime
+```
+
+というパイプラインを構築する。
+
+ゲーム起動時に大量のSVG XMLを解析する設計は禁止する。
+
+SVGは開発時アセットとし、RuntimeではMetroplex用にコンパイル済みの形式を使用する。
+
+---
+
+## 5. Icon Atlasを検討・実装する
+
+数十〜数百個の小さいUIアイコンについて、1アイコン=1 texture / resource / descriptorにならないようにする。
+
+可能であればビルド時にRasterizeして、
+
+```text
+UI Icon Atlas
++ metadata
+```
+
+へ変換する。
+
+metadataには最低限、
+
+```text
+UiIcon ID
+atlas page
+UV rect
+pixel dimensions
+```
+
+を保持する。
+
+例えば、
+
+```text
+assets/ui/icons/
+    metroplex_ui_icons.masset
+    metroplex_ui_icons_atlas.*
+```
+
+のようなRuntime Assetへまとめる。
+
+DX12側では可能な限り少数のTexture Resource / Descriptorから描画できること。
+
+---
+
+## 6. 解像度とDPI
+
+UIスケール変更やHigh DPI環境でアイコンが汚くならないこと。
+
+少なくとも通常のUIで必要となる、
+
+* 16 px
+* 20 px
+* 24 px
+* 32 px
+* 48 px
+
+程度の表示を考慮する。
+
+単純な低解像度bitmapの無理な拡大は禁止。
+
+SVGから十分な解像度でRasterizeするか、適切なmulti-resolution atlas方式を採用する。
+
+---
+
+## 7. Metroplex Icon Style Guide
+
+Metroplexの標準アイコンはTablerのvisual languageに合わせる。
+
+基本：
+
+* 24×24 viewBox
+* 約2px stroke
+* rounded line cap
+* rounded line join
+* monochrome
+* UI側から色を指定可能
+
+Metroplex専用アイコンを将来自作するときも、この規格に合わせる。
+
+専用アイコン用ディレクトリも用意する。
+
+例：
+
+```text
+assets_source/ui/icons/custom/
+```
+
+Tabler由来とMetroplex独自アイコンを明確に区別する。
+
+---
+
+## 8. Outline / Active State
+
+通常状態と選択状態を明確に区別する。
+
+基本ルール：
+
+```text
+Normal
+    outline icon
+    neutral foreground
+
+Hover
+    outline icon
+    brighter foreground
+    subtle background
+
+Selected / Active
+    filled icon または強調されたicon
+    accent color
+    selected background
+
+Disabled
+    reduced opacity
+```
+
+ただしFilled版が存在しないアイコンのためにUIロジックを複雑化しすぎないこと。
+
+Filled版が存在しない場合は、
+
+* accent foreground
+* selected background
+
+だけでも選択状態が十分判別できるようにする。
+
+---
+
+## 9. Tooltip
+
+アイコン化によって機能が分からなくなる問題を防ぐ。
+
+主要な操作ボタンにはhover tooltipを実装する。
+
+例：
+
+```text
+[road icon]
+Roads
+
+[train icon]
+Rail
+
+$ icon
+Budget
+
+factory icon
+Industrial Zoning
+```
+
+Tooltipは即時表示ではなく、短いhover delayを持たせてもよい。
+
+アイコンと同じ文字を常時画面へ大量表示する方式には戻さない。
+
+---
+
+## 10. Bottom Toolbarを実際に置き換える
+
+現在の仮UIで文字だけになっている主要操作を、実際にIcon Systemへ移行する。
+
+最低限：
+
+```text
+Overview
+Status / Info Views
+Tiles
+Roads
+Zoning
+Buildings
+Transport
+Civic Services
+Bulldozer
+
+Budget
+Advisor
+Transit / Route Map
+Statistics
+```
+
+を対象とする。
+
+ただし、すべてを同じ重要度で横一列に並べない。
+
+カテゴリー階層を維持する。
+
+例：
+
+```text
+ROAD
+ └ Roads
+
+ZONING
+ ├ Residential
+ ├ Commercial
+ ├ Industrial
+ └ Office
+
+TRANSPORT
+ ├ Rail
+ ├ Bus
+ ├ Station
+ └ Route
+
+SERVICES
+ ├ Police
+ ├ Fire
+ ├ Healthcare
+ ├ Education
+ └ Garbage
+```
+
+メインバーはカテゴリーアイコン、詳細ツールは展開されたsub-toolbar / panelに置く。
+
+---
+
+## 11. 文字を完全に排除しない
+
+「アイコンを導入する」ことと「全部アイコンだけにする」ことを混同しない。
+
+以下は文字を残してよい。
+
+* 都市名
+* 人口
+* Cash
+* Temperature
+* Time
+* 数値
+* グラフ
+* Window title
+* Panel heading
+* 詳細設定
+* Tooltip
+
+一方、毎回表示する必要のない操作名はアイコン化する。
+
+目的は、
+
+**3D都市を表示するための画面面積を増やすこと**
+
+である。
+
+---
+
+## 12. Accessibility
+
+色だけで状態を区別しない。
+
+Selected状態は、
+
+* background
+* brightness
+* icon treatment
+* border / indicator
+
+など複数の視覚的差異を利用する。
+
+Tooltipによってアイコンの意味も確認できるようにする。
+
+---
+
+## 13. Missing Icon
+
+存在しないUiIconを要求してもクラッシュしてはならない。
+
+Debugでは、
+
+```text
+Missing UiIcon: ...
+```
+
+をログへ出す。
+
+Releaseではmissing-icon glyphへfallbackする。
+
+紫色の壊れたtextureやnull descriptorを画面へ出してはならない。
+
+---
+
+## 14. Performance
+
+アイコン導入によってUI Draw Callを大量増加させない。
+
+確認すること：
+
+* Texture switch count
+* Descriptor usage
+* Draw calls
+* UI CPU time
+* GPU UI time
+* atlas memory
+
+通常のMetroplex HUD表示中に、アイコン描画が性能上の主要ボトルネックになってはならない。
+
+---
+
+## 15. Asset Update Tool
+
+Tabler Iconsを将来更新できるようにする。
+
+例えば：
+
+```text
+tools/update_ui_icons.py
+```
+
+を用意してよい。
+
+このツールはmanifestを読み、
+
+```text
+upstream Tabler Icons
+        ↓
+必要SVG抽出
+        ↓
+validation
+        ↓
+assets_source
+        ↓
+asset compiler
+```
+
+までを再現可能にする。
+
+ネットワーク取得が必要な処理と通常ビルドは分離すること。
+
+**通常のゲームビルドがインターネット接続を要求してはならない。**
+
+---
+
+## 16. Documentation
+
+以下を文書化する。
+
+```text
+docs/UI_ICONS.md
+```
+
+最低限：
+
+* 採用理由
+* ライセンス
+* Icon ID architecture
+* manifest
+* SVG → Runtime pipeline
+* atlas
+* DPI
+* active state
+* tooltip
+* custom icon rule
+* 新規アイコン追加方法
+* Tabler更新方法
+
+を記載する。
+
+---
+
+# Acceptance Criteria
+
+以下をすべて満たした場合のみ完了とする。
+
+1. Tabler Iconsが正式なthird-party assetとして登録されている。
+2. ライセンスが保存されている。
+3. Metroplex Semantic `UiIcon` IDが存在する。
+4. UIコードがTablerのファイル名へ直接依存しない。
+5. 必要アイコンだけがmanifestで管理されている。
+6. RuntimeでSVG XMLを解析しない。
+7. Asset Compilerまたは同等のoffline pipelineが存在する。
+8. DX12上でアイコンが正常描画される。
+9. アイコン色をUI状態から変更できる。
+10. Normal / Hover / Selected / Disabledが視覚的に区別できる。
+11. Tooltipが機能する。
+12. Residential / Commercial / Industrial / Officeが区別可能。
+13. Roads / Rail / Civic / Budget / Bulldozerなど主要機能がアイコン化される。
+14. Missing Iconでクラッシュしない。
+15. High DPIで極端にぼやけない。
+16. 通常HUDでアイコン描画が重大な性能劣化を起こさない。
+17. Debug / Release buildが成功する。
+18. 既存テストがすべて成功する。
+19. Icon system用テストが追加される。
+20. `docs/UI_ICONS.md` と `THIRD_PARTY.md` が更新される。
+
+---
+
+# Visual Goal
+
+目標はWebアプリ風の大量の文字ボタンではない。
+
+**Cities: Skylines系の「3D都市が主役で、画面端に意味の明確な操作アイコンが存在する」UIを目指す。**
+
+プレイヤーが、
+
+```text
+道路を作りたい → 道路アイコン
+鉄道を作りたい → 鉄道アイコン
+住宅を塗りたい → 住宅アイコン
+財政を見たい → 予算アイコン
+壊したい → ブルドーザー
+```
+
+と、文字を読む前に視覚的に操作を判断できること。
+
+一方で、Metroplex固有の複雑なシミュレーション情報については無理に既製アイコンへ押し込まず、Tooltip・文字・Metroplex Custom Iconを使用する。
+
+実装後は実際にMetroplexを起動し、スクリーンショットを取得して、
+
+* アイコンの視認性
+* サイズ
+* strokeの太さ
+* spacing
+* hover
+* selected
+* tooltip
+* 3D viewportを圧迫していないか
+* 文字ボタンが不必要に残っていないか
+
+をGUIプレイテストすること。
+
+問題があればスクリーンショットを根拠として修正し、**単に「実装した」ではなく実画面で成立した状態まで仕上げること。**

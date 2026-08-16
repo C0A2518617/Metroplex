@@ -14,6 +14,7 @@
 #include "engine/terrain/terrain_material.h"
 #include "engine/ui/player_ui.h"
 #include "engine/ui/player_ui_render.h"
+#include "engine/ui/ui_icon.h"
 #include "engine/ui/text_input.h"
 #include "engine/ui/production_ui.h"
 #include "engine/ui/data_visualization.h"
@@ -165,6 +166,109 @@ void asset_tests() {
     { std::ofstream output(corrupt_mtx, std::ios::trunc); output << "WRONG|99\n"; }
     CHECK(!read_mtx(corrupt_mtx, decoded, &message));
     std::filesystem::remove(mtx_path, error); std::filesystem::remove(corrupt_jpeg, error); std::filesystem::remove(corrupt_mtx, error);
+}
+
+void ui_icon_system_tests() {
+    using namespace metroplex;
+    using namespace ui;
+
+    auto& system = UiIconSystem::instance();
+    std::string message;
+    const bool loaded = system.load_default(&message);
+    if (!loaded) std::cerr << "UI icon atlas load: " << message << '\n';
+    CHECK(loaded);
+    const auto atlas = system.atlas();
+    CHECK(atlas != nullptr);
+    if (atlas == nullptr) return;
+    CHECK(atlas->valid());
+    CHECK(validate_ui_icon_atlas(*atlas, &message));
+    CHECK(atlas->page_count == 1U);
+    CHECK(atlas->width > 0U && atlas->height > 0U);
+    CHECK(atlas->width <= 2048U && atlas->height <= 2048U);
+    CHECK(atlas->pixels.size() == static_cast<std::size_t>(atlas->width) * atlas->height * atlas->page_count);
+    CHECK(std::any_of(atlas->pixels.begin(), atlas->pixels.end(), [](std::uint8_t value) { return value != 0U; }));
+    const auto semantic_count = static_cast<std::size_t>(UiIcon::Count) - 1U;
+    CHECK(semantic_count == 73U);
+    CHECK(atlas->entries.size() == semantic_count * ui_icon_raster_sizes.size());
+
+    for (std::uint16_t raw = 1U; raw < static_cast<std::uint16_t>(UiIcon::Count); ++raw) {
+        const auto icon = static_cast<UiIcon>(raw);
+        CHECK(is_valid_ui_icon(icon));
+        CHECK(!ui_icon_name(icon).empty());
+        CHECK(!ui_icon_tooltip(icon).empty());
+        CHECK(ui_icon_from_name(ui_icon_name(icon)) == icon);
+        for (const auto size : ui_icon_raster_sizes) {
+            const auto entry = system.resolve(icon, static_cast<float>(size));
+            CHECK(entry.icon == icon);
+            CHECK(entry.page < atlas->page_count);
+            CHECK(entry.pixel_width == size && entry.pixel_height == size);
+            CHECK(entry.x + entry.pixel_width <= atlas->width);
+            CHECK(entry.y + entry.pixel_height <= atlas->height);
+            CHECK(entry.u0 >= 0.0F && entry.v0 >= 0.0F && entry.u1 <= 1.0F && entry.v1 <= 1.0F);
+            CHECK(entry.u0 < entry.u1 && entry.v0 < entry.v1);
+        }
+    }
+    CHECK(system.resolve(UiIcon::Roads, 17.0F).pixel_width == 20U);
+    CHECK(system.resolve(UiIcon::Roads, 25.0F).pixel_width == 32U);
+    CHECK(system.resolve(UiIcon::Roads, 40.0F).pixel_width == 48U);
+    CHECK(system.resolve(UiIcon::Roads, 96.0F).pixel_width == 48U);
+    CHECK(system.resolve(static_cast<UiIcon>(0xFFFFU), 24.0F).icon == UiIcon::Missing);
+
+    const auto residential = system.resolve(UiIcon::Residential, 24.0F);
+    const auto commercial = system.resolve(UiIcon::Commercial, 24.0F);
+    const auto industrial = system.resolve(UiIcon::Industrial, 24.0F);
+    const auto office = system.resolve(UiIcon::Office, 24.0F);
+    const auto cell_hash = [&atlas](const UiIconAtlasEntry& entry) {
+        std::uint64_t hash = 1469598103934665603ULL;
+        const std::size_t page_stride = static_cast<std::size_t>(atlas->width) * atlas->height;
+        for (std::uint32_t y = 0U; y < entry.pixel_height; ++y) {
+            for (std::uint32_t x = 0U; x < entry.pixel_width; ++x) {
+                const auto offset = static_cast<std::size_t>(entry.page) * page_stride +
+                    static_cast<std::size_t>(entry.y + y) * atlas->width + entry.x + x;
+                hash ^= atlas->pixels[offset];
+                hash *= 1099511628211ULL;
+            }
+        }
+        return hash;
+    };
+    const std::array zoning_hashes{cell_hash(residential), cell_hash(commercial),
+        cell_hash(industrial), cell_hash(office)};
+    for (std::size_t left = 0U; left < zoning_hashes.size(); ++left) {
+        for (std::size_t right = left + 1U; right < zoning_hashes.size(); ++right) {
+            CHECK(zoning_hashes[left] != zoning_hashes[right]);
+        }
+    }
+
+    const auto encoded = encode_ui_icon_atlas_payload(*atlas, &message);
+    CHECK(!encoded.empty());
+    UiIconAtlas decoded{};
+    CHECK(decode_ui_icon_atlas_payload(encoded, decoded, &message));
+    CHECK(decoded.valid());
+    CHECK(encode_ui_icon_atlas_payload(decoded, &message) == encoded);
+    auto truncated = encoded;
+    truncated.pop_back();
+    CHECK(!decode_ui_icon_atlas_payload(truncated, decoded, &message));
+
+    const auto runtime_path = shipping::RuntimePaths::from_process().asset_root /
+        std::filesystem::path{std::string{ui_icon_runtime_asset}};
+    const auto container = assets::read_runtime_asset(runtime_path);
+    CHECK(container.header.type == static_cast<std::uint16_t>(assets::AssetType::UiIconAtlas));
+    UiIconAtlas file_atlas{};
+    CHECK(read_ui_icon_atlas(runtime_path, file_atlas, &message));
+    CHECK(file_atlas.content_hash == atlas->content_hash);
+
+    const auto temp = std::filesystem::temp_directory_path();
+    const auto roundtrip_path = temp / "metroplex_ui_icon_roundtrip.masset";
+    CHECK(write_ui_icon_atlas(roundtrip_path, file_atlas, &message));
+    UiIconAtlas roundtrip{};
+    CHECK(read_ui_icon_atlas(roundtrip_path, roundtrip, &message));
+    CHECK(roundtrip.content_hash == file_atlas.content_hash);
+    const auto wrong_type_path = temp / "metroplex_ui_icon_wrong_type.masset";
+    assets::write_runtime_asset(wrong_type_path, assets::AssetType::Generic, encoded);
+    CHECK(!read_ui_icon_atlas(wrong_type_path, roundtrip, &message));
+    std::error_code cleanup;
+    std::filesystem::remove(roundtrip_path, cleanup);
+    std::filesystem::remove(wrong_type_path, cleanup);
 }
 
 void job_tests() {
@@ -2584,11 +2688,39 @@ void player_ui_command_tests() {
         CHECK(hit.has_value());
         if (hit.has_value()) CHECK(*hit == id);
     };
+    PlayerUiState empty_save_menu{};
+    empty_save_menu.screen = UiScreen::MainMenu;
+    const auto empty_save_layout = build_player_ui_layout(1920U, 1080U, empty_save_menu);
+    const auto* disabled_continue = find_player_control(empty_save_layout, UiControlId::MainContinue);
+    const auto* disabled_load = find_player_control(empty_save_layout, UiControlId::MainLoadGame);
+    CHECK(disabled_continue != nullptr && !disabled_continue->enabled);
+    CHECK(disabled_load != nullptr && !disabled_load->enabled);
+    if (disabled_continue != nullptr) {
+        CHECK(hit_test_player_ui(empty_save_layout,
+            disabled_continue->bounds.x + disabled_continue->bounds.width * 0.5F,
+            disabled_continue->bounds.y + disabled_continue->bounds.height * 0.5F) == UiControlId::CaptureOnly);
+    }
+    PlayerUiState populated_save_menu = empty_save_menu;
+    populated_save_menu.saved_game_available = true;
+    const auto populated_save_layout = build_player_ui_layout(1920U, 1080U, populated_save_menu);
+    const auto* enabled_continue = find_player_control(populated_save_layout, UiControlId::MainContinue);
+    const auto* enabled_load = find_player_control(populated_save_layout, UiControlId::MainLoadGame);
+    CHECK(enabled_continue != nullptr && enabled_continue->enabled);
+    CHECK(enabled_load != nullptr && enabled_load->enabled);
+    if (enabled_continue != nullptr) {
+        CHECK(hit_test_player_ui(populated_save_layout,
+            enabled_continue->bounds.x + enabled_continue->bounds.width * 0.5F,
+            enabled_continue->bounds.y + enabled_continue->bounds.height * 0.5F) == UiControlId::MainContinue);
+    }
+    PlayerUiPresentation menu_presentation{};
+    const auto disabled_menu_mesh = build_player_ui_mesh(1920U, 1080U, empty_save_menu, menu_presentation);
+    const auto enabled_menu_mesh = build_player_ui_mesh(1920U, 1080U, populated_save_menu, menu_presentation);
+    CHECK(disabled_menu_mesh.vertices.size() < enabled_menu_mesh.vertices.size());
     constexpr std::array corner_controls{UiControlId::ToggleDataPanel, UiControlId::Overview,
         UiControlId::QuickSave, UiControlId::OpenMenu};
     constexpr std::array dock_tools{UiControlId::Roads, UiControlId::Zoning, UiControlId::Civic,
         UiControlId::Rail, UiControlId::Utilities, UiControlId::Demolition, UiControlId::FinanceScreen,
-        UiControlId::StatisticsScreen, UiControlId::RailServicesScreen};
+        UiControlId::StatisticsScreen, UiControlId::RailServicesScreen, UiControlId::MunicipalitiesScreen};
     constexpr std::array speed_controls{UiControlId::Pause, UiControlId::SpeedOne,
         UiControlId::SpeedTwo, UiControlId::SpeedFour};
     constexpr std::array data_controls{UiControlId::DataDevelopment, UiControlId::DataLandValue,
@@ -2600,6 +2732,22 @@ void player_ui_command_tests() {
         const auto layout = build_player_ui_layout(width, height, state);
         CHECK(layout.valid(width, height));
         CHECK(layout.controls.size() >= 14U);
+        CHECK(ui_control_icon(UiControlId::ToggleDataPanel) == UiIcon::StatusInfoViews);
+        CHECK(ui_control_icon(UiControlId::Overview) == UiIcon::Overview);
+        CHECK(ui_control_icon(UiControlId::InspectTool) == UiIcon::Buildings);
+        CHECK(ui_control_icon(UiControlId::Roads) == UiIcon::Roads);
+        CHECK(ui_control_icon(UiControlId::Zoning) == UiIcon::Zoning);
+        CHECK(ui_control_icon(UiControlId::Civic) == UiIcon::CivicServices);
+        CHECK(ui_control_icon(UiControlId::Demolition) == UiIcon::Bulldozer);
+        CHECK(ui_control_icon(UiControlId::FinanceScreen) == UiIcon::Budget);
+        CHECK(ui_control_icon(UiControlId::StatisticsScreen) == UiIcon::Statistics);
+        CHECK(ui_control_icon(UiControlId::RailServicesScreen) == UiIcon::TransitRouteMap);
+        CHECK(ui_control_icon(UiControlId::MunicipalitiesScreen) == UiIcon::Tiles);
+        CHECK(ui_control_icon(UiControlId::NotificationsScreen) == UiIcon::Advisor);
+        CHECK(ui_control_tooltip(UiControlId::FinanceScreen) == "Budget");
+        CHECK(ui_control_tooltip(UiControlId::MunicipalitiesScreen) == "City Tiles");
+        CHECK(ui_control_tooltip(UiControlId::ZoneCommercial) == "Commercial Zoning");
+        CHECK(ui_control_tooltip(UiControlId::CivicHealthcare) == "Healthcare");
         PlayerUiState hovered_state = state;
         hovered_state.hovered_control = UiControlId::Roads;
         const auto hovered_layout = build_player_ui_layout(width, height, hovered_state);
@@ -2709,6 +2857,11 @@ void player_ui_command_tests() {
             for (std::size_t component = 0U; component < 4U; ++component) {
                 if (lhs.vertices[index].color[component] != rhs.vertices[index].color[component]) return false;
             }
+            for (std::size_t component = 0U; component < 2U; ++component) {
+                if (lhs.vertices[index].texcoord[component] != rhs.vertices[index].texcoord[component]) return false;
+            }
+            if (lhs.vertices[index].texture_mode != rhs.vertices[index].texture_mode ||
+                lhs.vertices[index].texture_layer != rhs.vertices[index].texture_layer) return false;
         }
         return true;
     };
@@ -2734,6 +2887,14 @@ void player_ui_command_tests() {
     CHECK(city_metrics_a.vertices == city_metrics_b.vertices);
     CHECK(city_metrics_a.indices == city_metrics_b.indices);
     CHECK(city_metrics_a.glyphs == city_metrics_b.glyphs);
+    CHECK(city_metrics_a.icons == city_metrics_b.icons);
+    CHECK(city_metrics_a.icons >= 16U);
+    CHECK(city_metrics_a.icon_atlas_pages == 1U);
+    CHECK(city_metrics_a.icon_atlas_bytes > 0U);
+    CHECK(city_mesh_a.icon_atlas != nullptr);
+    CHECK(std::count_if(city_mesh_a.vertices.begin(), city_mesh_a.vertices.end(), [](const UiRenderVertex& vertex) {
+        return vertex.texture_mode > 1.5F;
+    }) == static_cast<std::ptrdiff_t>(city_metrics_a.icons * 4U));
     auto hovered_city_state = state;
     hovered_city_state.hovered_control = UiControlId::Roads;
     CHECK(!same_player_mesh(city_mesh_a,
@@ -5906,6 +6067,7 @@ int main() {
     math_tests();
     utility_tests();
     asset_tests();
+    ui_icon_system_tests();
     job_tests();
     chunk_world_tests();
     chunk_index_tests();

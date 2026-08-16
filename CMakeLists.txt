@@ -93,6 +93,7 @@ set(METROPLEX_ENGINE_SOURCES
     engine/utilities/utility_system.cpp
     engine/freight/logistics_system.cpp
     engine/regional/regional_system.cpp
+    engine/ui/ui_icon.cpp
     engine/ui/player_ui.cpp
     engine/ui/font.cpp
     engine/ui/text_input.cpp
@@ -165,11 +166,6 @@ if(WIN32)
     target_sources(metroplex_render_benchmark PRIVATE engine/platform/windows/metroplex.manifest)
     target_link_libraries(metroplex_render_benchmark PRIVATE metroplex_dx12)
     set_target_properties(metroplex_render_benchmark PROPERTIES WIN32_EXECUTABLE TRUE)
-    add_custom_command(TARGET metroplex_render_benchmark POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E copy_directory
-            "${CMAKE_SOURCE_DIR}/assets_source"
-            "$<TARGET_FILE_DIR:metroplex_render_benchmark>/assets"
-        VERBATIM)
 endif()
 
 add_executable(metroplex_tests tests/test_main.cpp)
@@ -190,26 +186,77 @@ if(WIN32)
     target_link_libraries(metroplex_benchmark PRIVATE psapi)
 endif()
 
-add_executable(metroplex_asset_compiler tools/asset_compiler/main.cpp)
+add_executable(metroplex_asset_compiler
+    tools/asset_compiler/main.cpp
+    tools/asset_compiler/ui_icon_compiler.cpp
+)
 target_link_libraries(metroplex_asset_compiler PRIVATE metroplex_engine)
 
 add_executable(metroplex_shipping_probe tools/shipping_probe.cpp)
 target_link_libraries(metroplex_shipping_probe PRIVATE metroplex_engine)
 
-if(WIN32)
-    # The executable resolves runtime assets relative to its own directory. Keep
-    # the normal Debug/Release binary runnable from build/bin as well as from the
-    # portable package, including the real building/window texture manifest.
-    add_custom_command(TARGET metroplex POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E copy_directory
-            "${CMAKE_SOURCE_DIR}/assets_source"
-            "$<TARGET_FILE_DIR:metroplex>/assets"
-        VERBATIM
-    )
-endif()
+set(METROPLEX_UI_ICON_SOURCE_ROOT "${CMAKE_SOURCE_DIR}/assets_source/ui/icons")
+set(METROPLEX_UI_ICON_MANIFEST "${METROPLEX_UI_ICON_SOURCE_ROOT}/icon_manifest.inc")
+file(GLOB_RECURSE METROPLEX_UI_ICON_SVG_SOURCES CONFIGURE_DEPENDS
+    "${METROPLEX_UI_ICON_SOURCE_ROOT}/*.svg"
+)
+set(METROPLEX_UI_ICON_GENERATED_DIR "${CMAKE_BINARY_DIR}/generated/assets/ui/icons")
+set(METROPLEX_UI_ICON_GENERATED_ASSET "${METROPLEX_UI_ICON_GENERATED_DIR}/metroplex_ui_icons.masset")
+add_custom_command(
+    OUTPUT "${METROPLEX_UI_ICON_GENERATED_ASSET}"
+    COMMAND ${CMAKE_COMMAND} -E make_directory "${METROPLEX_UI_ICON_GENERATED_DIR}"
+    COMMAND $<TARGET_FILE:metroplex_asset_compiler> --compile-ui-icons
+        "${METROPLEX_UI_ICON_MANIFEST}"
+        "${METROPLEX_UI_ICON_SOURCE_ROOT}"
+        "${METROPLEX_UI_ICON_GENERATED_ASSET}"
+    DEPENDS metroplex_asset_compiler "${METROPLEX_UI_ICON_MANIFEST}" ${METROPLEX_UI_ICON_SVG_SOURCES}
+    COMMENT "Compiling selected Tabler SVGs into the Metroplex UI icon atlas"
+    VERBATIM
+)
+add_custom_target(metroplex_ui_icon_asset ALL DEPENDS "${METROPLEX_UI_ICON_GENERATED_ASSET}")
+
+# Stage only runtime-readable assets beside the executables. In particular,
+# never copy assets_source/ui wholesale: source SVG/XML is an offline input and
+# must not enter the runtime/package tree.
+set(METROPLEX_STAGED_ASSET_ROOT "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/assets")
+set(METROPLEX_UI_ICON_STAGED_DIR "${METROPLEX_STAGED_ASSET_ROOT}/ui/icons")
+set(METROPLEX_UI_ICON_STAGED_ASSET "${METROPLEX_UI_ICON_STAGED_DIR}/metroplex_ui_icons.masset")
+add_custom_command(
+    OUTPUT "${METROPLEX_UI_ICON_STAGED_ASSET}"
+    COMMAND ${CMAKE_COMMAND} -E make_directory "${METROPLEX_UI_ICON_STAGED_DIR}"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+        "${METROPLEX_UI_ICON_GENERATED_ASSET}"
+        "${METROPLEX_UI_ICON_STAGED_ASSET}"
+    DEPENDS "${METROPLEX_UI_ICON_GENERATED_ASSET}"
+    VERBATIM
+)
+add_custom_target(metroplex_runtime_assets ALL
+    COMMAND ${CMAKE_COMMAND} -E make_directory "${METROPLEX_STAGED_ASSET_ROOT}"
+    COMMAND ${CMAKE_COMMAND} -E copy_directory
+        "${CMAKE_SOURCE_DIR}/assets_source/buildings"
+        "${METROPLEX_STAGED_ASSET_ROOT}/buildings"
+    COMMAND ${CMAKE_COMMAND} -E copy_directory
+        "${CMAKE_SOURCE_DIR}/assets_source/materials"
+        "${METROPLEX_STAGED_ASSET_ROOT}/materials"
+    COMMAND ${CMAKE_COMMAND} -E copy_directory
+        "${CMAKE_SOURCE_DIR}/assets_source/textures"
+        "${METROPLEX_STAGED_ASSET_ROOT}/textures"
+    DEPENDS "${METROPLEX_UI_ICON_STAGED_ASSET}"
+    VERBATIM
+)
+add_dependencies(metroplex metroplex_runtime_assets)
+add_dependencies(metroplex_render_benchmark metroplex_runtime_assets)
+add_dependencies(metroplex_tests metroplex_runtime_assets)
 
 if(BUILD_TESTING)
     add_test(NAME metroplex_tests COMMAND metroplex_tests)
+    add_test(NAME metroplex_ui_icon_asset_verify
+        COMMAND $<TARGET_FILE:metroplex_asset_compiler> --verify-ui-icons
+            "${METROPLEX_UI_ICON_MANIFEST}"
+            "${METROPLEX_UI_ICON_SOURCE_ROOT}"
+            "${METROPLEX_UI_ICON_GENERATED_ASSET}"
+    )
+    set_tests_properties(metroplex_ui_icon_asset_verify PROPERTIES LABELS "assets;ui;determinism")
     add_test(NAME metroplex_core_simulation_tests COMMAND metroplex_core_simulation_tests)
     add_test(NAME metroplex_building_long_smoke COMMAND $<TARGET_FILE:metroplex_building_benchmark> 1000 10000)
     set_tests_properties(metroplex_building_long_smoke PROPERTIES TIMEOUT 90 LABELS "building;long;determinism")

@@ -1,4 +1,5 @@
 #include "engine/assets/runtime_asset.h"
+#include "tools/asset_compiler/ui_icon_compiler.h"
 
 #include <fstream>
 #include <iostream>
@@ -10,7 +11,20 @@
 namespace {
 void print_usage() {
     std::cout << "Usage: metroplex_asset_compiler <source-file> [output-file]\n"
-                 "       metroplex_asset_compiler --inspect <runtime-asset>\n";
+                 "       metroplex_asset_compiler --inspect <runtime-asset>\n"
+                 "       metroplex_asset_compiler --compile-ui-icons <manifest.inc> <source-root> <output.masset>\n"
+                 "       metroplex_asset_compiler --verify-ui-icons <manifest.inc> <source-root> <existing.masset>\n"
+                 "       metroplex_asset_compiler --inspect-ui-icons <runtime-asset>\n";
+}
+
+void print_ui_icon_report(const metroplex::tools::ui_icons::UiIconCompileReport& report) {
+    std::cout << "icons=" << report.icon_count
+              << " entries=" << report.entry_count
+              << " atlas=" << report.atlas_width << 'x' << report.atlas_height
+              << " pages=" << report.page_count
+              << " pixel_bytes=" << report.pixel_bytes
+              << " asset_bytes=" << report.asset_bytes
+              << " content_hash=" << report.content_hash << '\n';
 }
 }
 
@@ -21,6 +35,30 @@ int main(int argc, char** argv) {
         return 2;
     }
     try {
+        const std::string command = argv[1];
+        if (command == "--compile-ui-icons" || command == "--verify-ui-icons") {
+            if (argc != 5) { print_usage(); return 2; }
+            metroplex::tools::ui_icons::UiIconCompileReport report{};
+            std::string error;
+            const bool success = command == "--compile-ui-icons" ?
+                metroplex::tools::ui_icons::compile_ui_icon_asset(argv[2], argv[3], argv[4], &report, &error) :
+                metroplex::tools::ui_icons::verify_ui_icon_asset(argv[2], argv[3], argv[4], &report, &error);
+            if (!success) throw std::runtime_error(error.empty() ? "UI icon asset operation failed" : error);
+            std::cout << (command == "--compile-ui-icons" ? "compiled UI icon atlas " : "verified UI icon atlas ")
+                      << argv[4] << '\n';
+            print_ui_icon_report(report);
+            return 0;
+        }
+        if (command == "--inspect-ui-icons") {
+            if (argc != 3) { print_usage(); return 2; }
+            metroplex::tools::ui_icons::UiIconCompileReport report{};
+            std::string error;
+            if (!metroplex::tools::ui_icons::inspect_ui_icon_asset(argv[2], &report, &error)) {
+                throw std::runtime_error(error.empty() ? "UI icon atlas inspection failed" : error);
+            }
+            print_ui_icon_report(report);
+            return 0;
+        }
         if (std::string(argv[1]) == "--inspect") {
             if (argc < 3) { print_usage(); return 2; }
             const auto asset = read_runtime_asset(argv[2]);

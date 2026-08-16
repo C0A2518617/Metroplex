@@ -40,11 +40,13 @@ struct Canvas {
     float width = 1.0F;
     float height = 1.0F;
     std::size_t glyphs = 0U;
+    std::size_t icons_drawn = 0U;
     UiFontSystem& fonts = UiFontSystem::instance();
+    UiIconSystem& icon_system = UiIconSystem::instance();
 
     [[nodiscard]] UiRenderVertex point(float x, float y, Color color) const noexcept {
         return {{x * 2.0F / width - 1.0F, 1.0F - y * 2.0F / height},
-            {color[0], color[1], color[2], color[3]}, {0.0F, 0.0F}, 0.0F};
+            {color[0], color[1], color[2], color[3]}, {0.0F, 0.0F}, 0.0F, 0.0F};
     }
 
     void free_quad(const std::array<ScreenPoint, 4>& points, Color color) {
@@ -103,14 +105,16 @@ struct Canvas {
             {x2 - nx, y2 - ny}, {x1 - nx, y1 - ny}}}, color);
     }
 
-    void textured_quad(UiRect rect, float u0, float v0, float u1, float v1, Color color) {
+    void textured_quad(UiRect rect, float u0, float v0, float u1, float v1, Color color,
+        float texture_mode = 1.0F, float texture_layer = 0.0F) {
         if (rect.width <= 0.0F || rect.height <= 0.0F) return;
         const auto base = static_cast<std::uint32_t>(mesh.vertices.size());
-        const auto make = [this, color](float x, float y, float u, float v) {
+        const auto make = [this, color, texture_mode, texture_layer](float x, float y, float u, float v) {
             auto result = point(x, y, color);
             result.texcoord[0] = u;
             result.texcoord[1] = v;
-            result.texture_mode = 1.0F;
+            result.texture_mode = texture_mode;
+            result.texture_layer = texture_layer;
             return result;
         };
         mesh.vertices.push_back(make(rect.x, rect.y, u0, v0));
@@ -118,6 +122,21 @@ struct Canvas {
         mesh.vertices.push_back(make(rect.x + rect.width, rect.y + rect.height, u1, v1));
         mesh.vertices.push_back(make(rect.x, rect.y + rect.height, u0, v1));
         mesh.indices.insert(mesh.indices.end(), {base, base + 1U, base + 2U, base, base + 2U, base + 3U});
+    }
+
+    void icon(UiIcon icon_id, UiRect rect, Color color) {
+        if (icon_id == UiIcon::None || rect.width <= 0.0F || rect.height <= 0.0F) return;
+        const auto entry = icon_system.resolve(icon_id, std::max(rect.width, rect.height));
+        if (entry.icon == UiIcon::None || entry.pixel_width == 0U || entry.pixel_height == 0U) return;
+        const float fit = std::min(rect.width / static_cast<float>(entry.pixel_width),
+            rect.height / static_cast<float>(entry.pixel_height));
+        const float width_px = static_cast<float>(entry.pixel_width) * fit;
+        const float height_px = static_cast<float>(entry.pixel_height) * fit;
+        const UiRect fitted{rect.x + (rect.width - width_px) * 0.5F,
+            rect.y + (rect.height - height_px) * 0.5F, width_px, height_px};
+        textured_quad(fitted, entry.u0, entry.v0, entry.u1, entry.v1, color,
+            2.0F, static_cast<float>(entry.page));
+        ++icons_drawn;
     }
 };
 
@@ -246,31 +265,47 @@ enum class ControlLook : std::uint8_t { Icon, Dock, Wide, Speed, Modal, Menu, Tu
 void draw_control(Canvas& canvas, const UiControl& control, float scale,
     BuildCategory category, ControlLook look) {
     const Color active_color = category_color(category);
-    const Color fill = control.selected ? accent_fill : control.hovered ? button_hover :
+    Color fill = control.selected ? accent_fill : control.hovered ? button_hover :
         (look == ControlLook::Menu ? Color{1.0F, 1.0F, 1.0F, 0.04F} : button);
-    const Color edge = control.selected ? active_color : control.hovered ?
+    Color edge = control.selected ? active_color : control.hovered ?
         Color{accent[0], accent[1], accent[2], 0.56F} :
         (look == ControlLook::Menu ? Color{1.0F, 1.0F, 1.0F, 0.035F} : line_soft);
+    if (!control.enabled) {
+        fill[3] *= 0.38F;
+        edge[3] *= 0.38F;
+    }
     const float radius = (look == ControlLook::Speed ? 8.0F : 9.0F) * scale;
-    const bool with_shadow = look == ControlLook::Icon || look == ControlLook::Menu;
+    const bool with_shadow = control.enabled &&
+        (look == ControlLook::Icon || look == ControlLook::Menu);
     surface(canvas, control.bounds, fill, radius, scale, edge, with_shadow);
     if (control.selected) {
+        Color indicator = active_color;
+        if (!control.enabled) indicator[3] *= 0.38F;
         canvas.rounded({control.bounds.x + 4.0F * scale,
             control.bounds.y + control.bounds.height - 3.0F * scale,
-            control.bounds.width - 8.0F * scale, 2.0F * scale}, scale, active_color);
+            control.bounds.width - 8.0F * scale, 2.0F * scale}, scale, indicator);
     }
 
     const Color label_color = control.enabled ? (control.selected ? text : muted) :
-        Color{muted[0], muted[1], muted[2], 0.48F};
+        Color{muted[0], muted[1], muted[2], 0.38F};
+    const Color icon_color = control.enabled ?
+        (control.selected ? text : control.hovered ? text : muted) :
+        Color{muted[0], muted[1], muted[2], 0.38F};
     if (look == ControlLook::Menu) {
         label(canvas, control.bounds.x + 12.0F * scale,
             control.bounds.y + (control.bounds.height - 8.4F * scale) * 0.5F,
             ascii_text(control.label, 27U), 1.20F * scale, label_color);
     } else if (look == ControlLook::Wide) {
-        const auto short_text = ascii_text(control.short_label, 3U);
-        label(canvas, control.bounds.x + 9.0F * scale,
-            control.bounds.y + (control.bounds.height - 9.1F * scale) * 0.5F,
-            short_text, 1.30F * scale, control.selected ? active_color : muted);
+        if (control.icon != UiIcon::None) {
+            canvas.icon(control.icon, {control.bounds.x + 8.0F * scale,
+                control.bounds.y + (control.bounds.height - 18.0F * scale) * 0.5F,
+                18.0F * scale, 18.0F * scale}, icon_color);
+        } else {
+            const auto short_text = ascii_text(control.short_label, 3U);
+            label(canvas, control.bounds.x + 9.0F * scale,
+                control.bounds.y + (control.bounds.height - 9.1F * scale) * 0.5F,
+                short_text, 1.30F * scale, icon_color);
+        }
         label(canvas, control.bounds.x + 34.0F * scale,
             control.bounds.y + (control.bounds.height - 7.7F * scale) * 0.5F,
             ascii_text(control.label, 22U), 1.10F * scale, label_color);
@@ -286,6 +321,14 @@ void draw_control(Canvas& canvas, const UiControl& control, float scale,
         }
     } else if (look == ControlLook::Tutorial) {
         centered_label(canvas, control.bounds, "SKIP", 1.0F * scale, label_color);
+    } else if (control.icon != UiIcon::None) {
+        const float desired = (look == ControlLook::Speed ? 17.0F : 24.0F) * scale;
+        const float available = std::max(0.0F,
+            std::min(control.bounds.width, control.bounds.height) - 10.0F * scale);
+        const float icon_size = std::min(desired, available);
+        canvas.icon(control.icon, {control.bounds.x + (control.bounds.width - icon_size) * 0.5F,
+            control.bounds.y + (control.bounds.height - icon_size) * 0.5F,
+            icon_size, icon_size}, icon_color);
     } else {
         const auto short_text = ascii_text(control.short_label, 4U);
         const float pixel = (look == ControlLook::Dock ? 1.75F :
@@ -304,7 +347,7 @@ void draw_hover_tooltip(Canvas& canvas, const PlayerUiLayout& layout, float scal
     }
     if (hovered == nullptr) return;
 
-    const auto content = ascii_text(hovered->label, 28U);
+    const auto content = ascii_text(ui_control_tooltip(hovered->id), 28U);
     const float pixel = 0.82F * scale;
     const float margin = 10.0F * scale;
     const float width = std::min(canvas.width - margin * 2.0F,
@@ -331,7 +374,7 @@ void draw_hover_tooltip(Canvas& canvas, const PlayerUiLayout& layout, float scal
     case UiControlId::Roads: case UiControlId::Zoning: case UiControlId::Civic:
     case UiControlId::Rail: case UiControlId::Utilities: case UiControlId::Demolition:
     case UiControlId::FinanceScreen: case UiControlId::StatisticsScreen:
-    case UiControlId::RailServicesScreen: return true;
+    case UiControlId::RailServicesScreen: case UiControlId::MunicipalitiesScreen: return true;
     default: return false;
     }
 }
@@ -564,6 +607,18 @@ void draw_bottom_hud(Canvas& canvas, const PlayerUiLayout& layout,
     label(canvas, tools.x + tools.width -
         label_width(active_tool, 0.70F * scale) - 9.0F * scale,
         tools.y + 4.0F * scale, active_tool, 0.70F * scale, accent);
+    const UiControl* build_end = nullptr;
+    const UiControl* management_start = nullptr;
+    for (const auto& control : layout.controls) {
+        if (control.id == UiControlId::Demolition) build_end = &control;
+        if (control.id == UiControlId::FinanceScreen) management_start = &control;
+    }
+    if (build_end != nullptr && management_start != nullptr) {
+        const float divider_x = (build_end->bounds.x + build_end->bounds.width +
+            management_start->bounds.x) * 0.5F;
+        canvas.quad({divider_x, tools.y + 25.0F * scale,
+            std::max(1.0F, scale), tools.height - 32.0F * scale}, line);
+    }
     for (const auto& control : layout.controls) {
         if (!is_dock_control(control.id) || !drawn.take(control.id)) continue;
         draw_control(canvas, control, scale, state.category, ControlLook::Dock);
@@ -1327,6 +1382,10 @@ void update_metrics(PlayerUiBuildMetrics* metrics,
     metrics->missing_glyphs = diagnostics.missing_glyphs;
     metrics->atlas_pages = diagnostics.atlas_pages;
     metrics->text_draws = diagnostics.text_draws;
+    metrics->icons = canvas.icons_drawn;
+    const auto icon_atlas = canvas.icon_system.atlas();
+    metrics->icon_atlas_pages = icon_atlas ? icon_atlas->page_count : 0U;
+    metrics->icon_atlas_bytes = icon_atlas ? icon_atlas->pixels.size() : 0U;
 }
 
 } // namespace
@@ -1342,6 +1401,7 @@ PlayerUiMesh build_player_ui_mesh(
         static_cast<float>(std::max(width, 1U)),
         static_cast<float>(std::max(height, 1U))};
     canvas.mesh.font_atlas = canvas.fonts.atlas();
+    canvas.mesh.icon_atlas = canvas.icon_system.atlas();
     const auto layout =
         build_player_ui_layout(width, height, state);
     if (!layout.valid(width, height)) return {};
@@ -1354,6 +1414,7 @@ PlayerUiMesh build_player_ui_mesh(
         draw_menu(
             canvas, layout, state, presentation, scale, drawn);
         canvas.mesh.font_atlas = canvas.fonts.atlas();
+        canvas.mesh.icon_atlas = canvas.icon_system.atlas();
         update_metrics(metrics, canvas, start);
         return std::move(canvas.mesh);
     }
@@ -1371,6 +1432,7 @@ PlayerUiMesh build_player_ui_mesh(
     draw_hover_tooltip(canvas, layout, scale);
 
     canvas.mesh.font_atlas = canvas.fonts.atlas();
+    canvas.mesh.icon_atlas = canvas.icon_system.atlas();
     update_metrics(metrics, canvas, start);
     return std::move(canvas.mesh);
 }

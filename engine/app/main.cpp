@@ -889,14 +889,33 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         const bool smoke_test = arguments.find(L"--smoke-test") != std::wstring::npos;
         const bool save_self_test = arguments.find(L"--save-self-test") != std::wstring::npos;
         std::filesystem::path perf_capture_path;
+        std::filesystem::path ui_icon_capture_path;
         std::wstring perf_scenario = L"static";
+        std::wstring ui_icon_capture_mode = L"roads";
         std::uint32_t perf_frames = 0;
         if (const auto value = argument_value(L"--perf-capture="); !value.empty()) perf_capture_path = value;
+        if (const auto value = argument_value(L"--ui-icon-capture="); !value.empty()) ui_icon_capture_path = value;
+        if (const auto value = argument_value(L"--ui-icon-capture-mode="); !value.empty()) ui_icon_capture_mode = value;
         if (const auto value = argument_value(L"--perf-scenario="); !value.empty()) perf_scenario = value;
         if (const auto value = argument_value(L"--perf-frames="); !value.empty()) {
             perf_frames = static_cast<std::uint32_t>(std::stoul(value));
         }
         if (!perf_capture_path.empty() && perf_frames == 0U) perf_frames = 32U;
+        if (!ui_icon_capture_path.empty()) {
+            if (ui_icon_capture_mode != L"roads" && ui_icon_capture_mode != L"zoning" &&
+                ui_icon_capture_mode != L"civic") {
+                throw std::runtime_error("UI icon capture mode must be roads, zoning, or civic");
+            }
+            shipping_settings.width = 1920U;
+            shipping_settings.height = 1080U;
+            if (const auto value = argument_value(L"--ui-icon-capture-width="); !value.empty()) {
+                shipping_settings.width = std::clamp(static_cast<std::uint32_t>(std::stoul(value)), 960U, 3840U);
+            }
+            if (const auto value = argument_value(L"--ui-icon-capture-height="); !value.empty()) {
+                shipping_settings.height = std::clamp(static_cast<std::uint32_t>(std::stoul(value)), 540U, 2160U);
+            }
+            shipping_settings.vsync = false;
+        }
         const bool curve_benchmark = arguments.find(L"--curve-heavy") != std::wstring::npos;
         const bool flat_terrain = !render_benchmark && arguments.find(L"--flat-terrain") != std::wstring::npos;
         const bool hydrology_debug = arguments.find(L"--hydrology-debug") != std::wstring::npos;
@@ -1274,6 +1293,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         ui::PlayerUiState player_ui;
         shipping::SaveManager save_manager(runtime_paths);
         save_manager.set_autosave_interval(std::chrono::seconds{shipping_settings.autosave_interval_seconds});
+        player_ui.saved_game_available = save_manager.continue_slot().has_value();
         game::GameRules game_rules{};
         game_rules.mode = demo_build ? game::GameMode::Demo : game::GameMode::Standard;
         game_rules.maximum_elapsed_ticks = demo_build ? 2'400U : 0U;
@@ -1667,6 +1687,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             water_cache = {};
             hydrology = terrain::HydrologySystem{};
             water_geography = {};
+            // Road surface vertices contain terrain-relative heights baked at
+            // mesh build time.  A new world changes the terrain seed, so the
+            // existing road render cache must be rebound and rebuilt as well.
+            road_cache.set_terrain(&terrain_heightfield);
+            road_cache.mark_all_dirty(road_source);
             water_stream_pending.clear();
             cached_rail_render_hash = std::numeric_limits<std::uint64_t>::max();
             cached_rail_render_bounds = {1.0, 1.0, -1.0, -1.0};
@@ -2361,6 +2386,39 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         std::size_t benchmark_capture_hud_triangles = 0U;
         std::deque<std::string> benchmark_trace_history;
         std::size_t benchmark_trace_after_long = 0U;
+        bool ui_icon_capture_requested = false;
+        const auto force_ui_icon_showcase = [&] {
+            player_ui.screen = ui::UiScreen::City;
+            if (ui_icon_capture_mode == L"zoning") {
+                player_ui.category = ui::BuildCategory::Zoning;
+                player_ui.tool = ui::PlayerTool::Zoning;
+                player_ui.active_option = ui::UiControlId::ZoneResidential;
+                player_ui.hovered_control = ui::UiControlId::ZoneCommercial;
+            } else if (ui_icon_capture_mode == L"civic") {
+                player_ui.category = ui::BuildCategory::Civic;
+                player_ui.tool = ui::PlayerTool::Civic;
+                player_ui.active_option = ui::UiControlId::CivicFire;
+                player_ui.hovered_control = ui::UiControlId::CivicHealthcare;
+            } else {
+                player_ui.category = ui::BuildCategory::Roads;
+                player_ui.tool = ui::PlayerTool::Road;
+                player_ui.active_option = ui::UiControlId::RoadLocal;
+                player_ui.hovered_control = ui::UiControlId::Roads;
+            }
+            player_ui.context_panel_open = true;
+            player_ui.data_panel_open = false;
+            player_ui.overview_active = false;
+            player_ui.feed_visible = false;
+            player_ui.tutorial_active = false;
+        };
+        if (!ui_icon_capture_path.empty()) {
+            start_new_game();
+            force_ui_icon_showcase();
+            const auto capture_mode_name = ui_icon_capture_mode == L"zoning" ? "zoning" :
+                ui_icon_capture_mode == L"civic" ? "civic" : "roads";
+            core::log_format(core::LogLevel::Info,
+                "UI icon showcase capture armed for {} ({})", ui_icon_capture_path.string(), capture_mode_name);
+        }
         while (window.pump_messages()) {
             METROPLEX_ZONE_SCOPED("frame");
             const auto frame_time = std::chrono::steady_clock::now();
@@ -2378,6 +2436,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 METROPLEX_ZONE_SCOPED("simulation");
                 METROPLEX_ZONE_SCOPED("world update");
                 process_player_commands();
+                if (player_ui.screen == ui::UiScreen::MainMenu) {
+                    player_ui.saved_game_available = save_manager.continue_slot().has_value();
+                }
                 const auto hover_layout = ui::build_player_ui_layout(
                     window.width(), window.height(), player_ui);
                 std::optional<ui::UiControlId> next_hover;
@@ -2392,6 +2453,14 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 }
                 ui_hover_changed = next_hover != player_ui.hovered_control;
                 player_ui.hovered_control = next_hover;
+                if (!ui_icon_capture_path.empty()) {
+                    const auto showcase_hover = ui_icon_capture_mode == L"zoning" ?
+                        ui::UiControlId::ZoneCommercial : ui_icon_capture_mode == L"civic" ?
+                        ui::UiControlId::CivicHealthcare : ui::UiControlId::Roads;
+                    ui_hover_changed = ui_hover_changed ||
+                        player_ui.hovered_control != showcase_hover;
+                    force_ui_icon_showcase();
+                }
                 benchmark_overview_updated = false;
                 benchmark_overview_ms = 0.0;
                 benchmark_ui_build_ms = 0.0;
@@ -2534,6 +2603,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 else if (utility_mode != UtilityMode::Road) player_ui.overlay = ui::OverlayKind::Utilities;
                 else if (land_value_view || housing_view || property_view || development_view || migration_view || outcome_view || zoning_view) player_ui.overlay = ui::OverlayKind::LandDevelopment;
                 else player_ui.overlay = ui::OverlayKind::None;
+                if (!ui_icon_capture_path.empty()) force_ui_icon_showcase();
                 std::optional<terrain::TerrainBrush> terrain_brush;
                 if (window.consume_key('R')) terrain_brush = terrain::TerrainBrush{terrain::TerrainEditOperation::RaiseLower,
                     cursor.x, cursor.y, terrain_brush_radius, 0.8, 0.0, terrain::TerrainBrushFalloff::Smooth};
@@ -3416,10 +3486,15 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 }
                 auto tutorial_snapshot = ui::build_tutorial_snapshot(game_session.tutorial(),
                     std::chrono::duration<double>(tutorial_now - tutorial_step_started_at).count());
-                if (render_benchmark) {
+#if defined(METROPLEX_RENDER_BENCHMARK)
+                player_ui.tutorial_active = false;
+                tutorial_snapshot.visible = false;
+#else
+                if (render_benchmark || !ui_icon_capture_path.empty()) {
                     player_ui.tutorial_active = false;
                     tutorial_snapshot.visible = false;
                 }
+#endif
                 const auto road_preview = road_tool.preview_request();
                 const double preview_cost = road_preview.points.size() >= 2U ?
                     std::hypot(road_preview.points.back().x - road_preview.points.front().x,
@@ -3710,6 +3785,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     }
                 }
                 const auto ui_refresh_due = benchmark_capture_path.has_value() ||
+                    !ui_icon_capture_path.empty() ||
                     ui_hover_changed ||
                     last_ui_build_time == std::chrono::steady_clock::time_point::min() ||
                     std::chrono::duration<double>(frame_time - last_ui_build_time).count() >= 1.0 / 20.0;
@@ -3789,7 +3865,32 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     benchmark_capture_path.reset();
                     benchmark_capture_band.clear();
                 }
+                if (!ui_icon_capture_path.empty() && rendered_frames >= 8U &&
+                    !ui_icon_capture_requested) {
+                    if (!renderer.request_frame_capture(ui_icon_capture_path)) {
+                        throw std::runtime_error("could not request UI icon showcase capture");
+                    }
+                    ui_icon_capture_requested = true;
+                }
                 renderer.render_frame();
+                if (ui_icon_capture_requested) {
+                    const auto capture_result = renderer.take_frame_capture_result();
+                    if (!capture_result) {
+                        throw std::runtime_error("UI icon showcase capture returned no result");
+                    }
+                    if (!capture_result->success) {
+                        throw std::runtime_error("UI icon showcase capture failed: " + capture_result->error);
+                    }
+                    const auto& metrics = renderer.frame_metrics();
+                    core::log_format(core::LogLevel::Info,
+                        "UI icon showcase captured {} ({}x{}, frame {}, UI build {:.3f} ms, UI GPU {:.3f} ms, {} draw calls, atlas {} bytes/{} pages, {} descriptors, {} texture switches)",
+                        ui_icon_capture_path.string(), capture_result->width, capture_result->height,
+                        capture_result->frame_serial, benchmark_ui_build_ms, metrics.ui_gpu_ms,
+                        metrics.ui_draw_calls, metrics.ui_icon_atlas_bytes, metrics.ui_icon_atlas_pages,
+                        metrics.ui_texture_descriptors,
+                        metrics.ui_texture_switches);
+                    break;
+                }
                 if (render_benchmark && benchmark_game_started) {
                     const auto rendered_residency = terrain_heightfield.residency_metrics();
                     if (benchmark_frame_scenario_time >= 0.0 && benchmark_first_valid_ground_frame < 0.0 && rendered_residency.resident_pages != 0U &&
@@ -4073,8 +4174,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 break;
             }
         }
-        std::string final_settings_error;
-        (void)shipping::save_settings(runtime_paths.settings_path, shipping_settings, &final_settings_error);
+        if (ui_icon_capture_path.empty()) {
+            std::string final_settings_error;
+            (void)shipping::save_settings(runtime_paths.settings_path, shipping_settings, &final_settings_error);
+        }
         renderer.shutdown();
         core::shutdown_logging();
         return render_benchmark && (correctness_failed || performance_failed) ? 4 : 0;

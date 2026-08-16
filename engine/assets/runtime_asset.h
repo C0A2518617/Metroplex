@@ -13,7 +13,8 @@ enum class AssetType : std::uint16_t {
     Texture = 2,
     Mesh = 3,
     Definition = 4,
-    Map = 5
+    Map = 5,
+    UiIconAtlas = 6
 };
 
 struct RuntimeAssetHeader {

@@ -269,13 +269,13 @@ void Dx12Renderer::create_device() {
     throw_if_failed(command_queue_->GetTimestampFrequency(&timestamp_frequency_), "GetTimestampFrequency");
     D3D12_QUERY_HEAP_DESC timestamp_heap{};
     timestamp_heap.Type = D3D12_QUERY_HEAP_TYPE_TIMESTAMP;
-    timestamp_heap.Count = frame_count * 2U;
+    timestamp_heap.Count = frame_count * 4U;
     throw_if_failed(device_->CreateQueryHeap(&timestamp_heap, IID_PPV_ARGS(&timestamp_query_heap_)), "CreateQueryHeap(timestamp)");
     D3D12_HEAP_PROPERTIES readback_heap{};
     readback_heap.Type = D3D12_HEAP_TYPE_READBACK;
     D3D12_RESOURCE_DESC readback_desc{};
     readback_desc.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
-    readback_desc.Width = sizeof(std::uint64_t) * frame_count * 2U;
+    readback_desc.Width = sizeof(std::uint64_t) * frame_count * 4U;
     readback_desc.Height = 1;
     readback_desc.DepthOrArraySize = 1;
     readback_desc.MipLevels = 1;
@@ -559,15 +559,77 @@ void Dx12Renderer::create_ui_pipeline() {
     const auto shader_directory = executable_directory() / "shaders";
     const auto vertex_shader = read_binary_file(shader_directory / "ui_vs.cso");
     const auto pixel_shader = read_binary_file(shader_directory / "ui_ps.cso");
+
+    D3D12_DESCRIPTOR_RANGE texture_range{};
+    texture_range.RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_SRV;
+    texture_range.NumDescriptors = 2U;
+    texture_range.BaseShaderRegister = 0U;
+    texture_range.RegisterSpace = 0U;
+    texture_range.OffsetInDescriptorsFromTableStart = D3D12_DESCRIPTOR_RANGE_OFFSET_APPEND;
+    D3D12_ROOT_PARAMETER texture_parameter{};
+    texture_parameter.ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
+    texture_parameter.DescriptorTable.NumDescriptorRanges = 1U;
+    texture_parameter.DescriptorTable.pDescriptorRanges = &texture_range;
+    texture_parameter.ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
+    D3D12_STATIC_SAMPLER_DESC sampler{};
+    sampler.Filter = D3D12_FILTER_MIN_MAG_MIP_LINEAR;
+    sampler.AddressU = D3D12_TEXTURE_ADDRESS_MODE_CLAMP;
+    sampler.AddressV = D3D12_TEXTURE_ADDRESS_MODE_CLAMP;
+    sampler.AddressW = D3D12_TEXTURE_ADDRESS_MODE_CLAMP;
+    sampler.ComparisonFunc = D3D12_COMPARISON_FUNC_ALWAYS;
+    sampler.MaxAnisotropy = 1U;
+    sampler.MinLOD = 0.0F;
+    sampler.MaxLOD = D3D12_FLOAT32_MAX;
+    sampler.ShaderRegister = 0U;
+    sampler.RegisterSpace = 0U;
+    sampler.ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
+    D3D12_ROOT_SIGNATURE_DESC root_description{};
+    root_description.NumParameters = 1U;
+    root_description.pParameters = &texture_parameter;
+    root_description.NumStaticSamplers = 1U;
+    root_description.pStaticSamplers = &sampler;
+    root_description.Flags = D3D12_ROOT_SIGNATURE_FLAG_ALLOW_INPUT_ASSEMBLER_INPUT_LAYOUT;
+    ComPtr<ID3DBlob> serialized_root;
+    ComPtr<ID3DBlob> root_errors;
+    throw_if_failed(D3D12SerializeRootSignature(&root_description, D3D_ROOT_SIGNATURE_VERSION_1,
+        &serialized_root, &root_errors), "D3D12SerializeRootSignature(UI)");
+    throw_if_failed(device_->CreateRootSignature(0U, serialized_root->GetBufferPointer(),
+        serialized_root->GetBufferSize(), IID_PPV_ARGS(&ui_root_signature_)), "CreateRootSignature(UI)");
+
+    D3D12_DESCRIPTOR_HEAP_DESC heap_desc{};
+    heap_desc.Type = D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV;
+    heap_desc.NumDescriptors = 2U;
+    heap_desc.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE;
+    throw_if_failed(device_->CreateDescriptorHeap(&heap_desc, IID_PPV_ARGS(&ui_texture_heap_)),
+        "CreateDescriptorHeap(UI textures)");
+    ui_srv_descriptor_size_ = device_->GetDescriptorHandleIncrementSize(
+        D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
+    auto descriptor = ui_texture_heap_->GetCPUDescriptorHandleForHeapStart();
+    D3D12_SHADER_RESOURCE_VIEW_DESC null_font{};
+    null_font.Format = DXGI_FORMAT_R8_UNORM;
+    null_font.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
+    null_font.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+    null_font.Texture2D.MipLevels = 1U;
+    device_->CreateShaderResourceView(nullptr, &null_font, descriptor);
+    descriptor.ptr += ui_srv_descriptor_size_;
+    D3D12_SHADER_RESOURCE_VIEW_DESC null_icons{};
+    null_icons.Format = DXGI_FORMAT_R8_UNORM;
+    null_icons.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2DARRAY;
+    null_icons.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+    null_icons.Texture2DArray.MipLevels = 1U;
+    null_icons.Texture2DArray.ArraySize = 1U;
+    device_->CreateShaderResourceView(nullptr, &null_icons, descriptor);
+
     constexpr D3D12_INPUT_ELEMENT_DESC input_elements[] = {
         {"POSITION", 0, DXGI_FORMAT_R32G32_FLOAT, 0, 0, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0},
         {"COLOR", 0, DXGI_FORMAT_R32G32B32A32_FLOAT, 0, 8, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0},
         {"TEXCOORD", 0, DXGI_FORMAT_R32G32_FLOAT, 0, 24, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0},
         {"TEXMODE", 0, DXGI_FORMAT_R32_FLOAT, 0, 32, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0},
+        {"TEXLAYER", 0, DXGI_FORMAT_R32_FLOAT, 0, 36, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0},
     };
     D3D12_GRAPHICS_PIPELINE_STATE_DESC description{};
     description.InputLayout = {input_elements, static_cast<UINT>(std::size(input_elements))};
-    description.pRootSignature = root_signature_.Get();
+    description.pRootSignature = ui_root_signature_.Get();
     description.VS = {vertex_shader.data(), vertex_shader.size()};
     description.PS = {pixel_shader.data(), pixel_shader.size()};
     description.RasterizerState.FillMode = D3D12_FILL_MODE_SOLID;
@@ -1060,8 +1122,11 @@ void Dx12Renderer::set_rail_mesh(const RoadRenderMesh& mesh) {
 
 void Dx12Renderer::set_player_ui_mesh(const ui::PlayerUiMesh& mesh) {
     if (!initialized_) throw std::logic_error("UI mesh upload requires an initialized renderer");
-    if (mesh.font_atlas && mesh.font_atlas->generation != ui_font_generation_) {
+    if (mesh.font_atlas && (!ui_font_texture_ || mesh.font_atlas->generation != ui_font_generation_)) {
         upload_ui_font_atlas(*mesh.font_atlas);
+    }
+    if (mesh.icon_atlas && (!ui_icon_texture_ || mesh.icon_atlas->content_hash != ui_icon_content_hash_)) {
+        upload_ui_icon_atlas(*mesh.icon_atlas);
     }
     pending_ui_ = mesh;
     ++ui_revision_;
@@ -1117,16 +1182,123 @@ void Dx12Renderer::upload_ui_font_atlas(const ui::UiFontAtlas& atlas) {
     command_list_->ResourceBarrier(1U, &barrier);
     throw_if_failed(command_list_->Close(), "Close UI font command list");
     ID3D12CommandList* lists[]{command_list_.Get()}; command_queue_->ExecuteCommandLists(1U, lists); wait_idle();
-    Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> heap;
-    D3D12_DESCRIPTOR_HEAP_DESC heap_desc{}; heap_desc.Type = D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV;
-    heap_desc.NumDescriptors = 1U; heap_desc.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE;
-    throw_if_failed(device_->CreateDescriptorHeap(&heap_desc, IID_PPV_ARGS(&heap)), "CreateDescriptorHeap(UI font)");
     D3D12_SHADER_RESOURCE_VIEW_DESC srv{}; srv.Format = DXGI_FORMAT_R8_UNORM;
     srv.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D; srv.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
     srv.Texture2D.MipLevels = 1U;
-    device_->CreateShaderResourceView(texture.Get(), &srv, heap->GetCPUDescriptorHandleForHeapStart());
-    ui_font_texture_ = std::move(texture); ui_font_heap_ = std::move(heap); ui_font_generation_ = atlas.generation;
+    device_->CreateShaderResourceView(texture.Get(), &srv,
+        ui_texture_heap_->GetCPUDescriptorHandleForHeapStart());
+    ui_font_texture_ = std::move(texture); ui_font_generation_ = atlas.generation;
     ++frame_metrics_.resource_creations_ui;
+}
+
+void Dx12Renderer::upload_ui_icon_atlas(const ui::UiIconAtlas& atlas) {
+    const auto page_count = static_cast<std::size_t>(atlas.page_count);
+    const auto page_bytes = static_cast<std::size_t>(atlas.width) * atlas.height;
+    if (!device_ || !ui_texture_heap_ || atlas.width == 0U || atlas.height == 0U ||
+        page_count == 0U || page_count > std::numeric_limits<UINT16>::max() ||
+        page_bytes > std::numeric_limits<std::size_t>::max() / page_count ||
+        atlas.pixels.size() < page_bytes * page_count) {
+        core::log(core::LogLevel::Warning,
+            "UI icon atlas is invalid; keeping the safe null icon descriptor");
+        return;
+    }
+
+    wait_idle();
+    D3D12_RESOURCE_DESC texture_desc{};
+    texture_desc.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D;
+    texture_desc.Width = atlas.width;
+    texture_desc.Height = atlas.height;
+    texture_desc.DepthOrArraySize = static_cast<UINT16>(page_count);
+    texture_desc.MipLevels = 1U;
+    texture_desc.Format = DXGI_FORMAT_R8_UNORM;
+    texture_desc.SampleDesc.Count = 1U;
+    texture_desc.Layout = D3D12_TEXTURE_LAYOUT_UNKNOWN;
+    D3D12_HEAP_PROPERTIES default_heap{};
+    default_heap.Type = D3D12_HEAP_TYPE_DEFAULT;
+    ComPtr<ID3D12Resource> texture;
+    throw_if_failed(device_->CreateCommittedResource(&default_heap, D3D12_HEAP_FLAG_NONE,
+        &texture_desc, D3D12_RESOURCE_STATE_COPY_DEST, nullptr, IID_PPV_ARGS(&texture)),
+        "CreateCommittedResource(UI icons)");
+
+    std::vector<D3D12_PLACED_SUBRESOURCE_FOOTPRINT> footprints(page_count);
+    std::vector<UINT> rows(page_count);
+    std::vector<UINT64> row_sizes(page_count);
+    UINT64 upload_size = 0U;
+    device_->GetCopyableFootprints(&texture_desc, 0U, static_cast<UINT>(page_count), 0U,
+        footprints.data(), rows.data(), row_sizes.data(), &upload_size);
+    D3D12_HEAP_PROPERTIES upload_heap{};
+    upload_heap.Type = D3D12_HEAP_TYPE_UPLOAD;
+    D3D12_RESOURCE_DESC upload_desc{};
+    upload_desc.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
+    upload_desc.Width = upload_size;
+    upload_desc.Height = 1U;
+    upload_desc.DepthOrArraySize = 1U;
+    upload_desc.MipLevels = 1U;
+    upload_desc.SampleDesc.Count = 1U;
+    upload_desc.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+    ComPtr<ID3D12Resource> upload;
+    throw_if_failed(device_->CreateCommittedResource(&upload_heap, D3D12_HEAP_FLAG_NONE,
+        &upload_desc, D3D12_RESOURCE_STATE_GENERIC_READ, nullptr, IID_PPV_ARGS(&upload)),
+        "CreateCommittedResource(UI icon upload)");
+    std::byte* mapped = nullptr;
+    const D3D12_RANGE no_read{0U, 0U};
+    throw_if_failed(upload->Map(0U, &no_read, reinterpret_cast<void**>(&mapped)),
+        "Map(UI icon upload)");
+    for (std::size_t page = 0U; page < page_count; ++page) {
+        for (UINT row = 0U; row < rows[page]; ++row) {
+            const auto source_offset = page * page_bytes +
+                static_cast<std::size_t>(row) * atlas.width;
+            const auto destination_offset = static_cast<std::size_t>(footprints[page].Offset) +
+                static_cast<std::size_t>(row) * footprints[page].Footprint.RowPitch;
+            std::memcpy(mapped + destination_offset,
+                atlas.pixels.data() + source_offset, atlas.width);
+        }
+    }
+    upload->Unmap(0U, nullptr);
+
+    throw_if_failed(command_allocators_[frame_index_]->Reset(), "Reset UI icon allocator");
+    throw_if_failed(command_list_->Reset(command_allocators_[frame_index_].Get(), nullptr),
+        "Reset UI icon command list");
+    for (std::size_t page = 0U; page < page_count; ++page) {
+        D3D12_TEXTURE_COPY_LOCATION destination{};
+        destination.pResource = texture.Get();
+        destination.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
+        destination.SubresourceIndex = static_cast<UINT>(page);
+        D3D12_TEXTURE_COPY_LOCATION source{};
+        source.pResource = upload.Get();
+        source.Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;
+        source.PlacedFootprint = footprints[page];
+        command_list_->CopyTextureRegion(&destination, 0U, 0U, 0U, &source, nullptr);
+    }
+    D3D12_RESOURCE_BARRIER barrier{};
+    barrier.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+    barrier.Transition.pResource = texture.Get();
+    barrier.Transition.StateBefore = D3D12_RESOURCE_STATE_COPY_DEST;
+    barrier.Transition.StateAfter = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
+    barrier.Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
+    command_list_->ResourceBarrier(1U, &barrier);
+    throw_if_failed(command_list_->Close(), "Close UI icon command list");
+    ID3D12CommandList* lists[]{command_list_.Get()};
+    command_queue_->ExecuteCommandLists(1U, lists);
+    wait_idle();
+
+    auto descriptor = ui_texture_heap_->GetCPUDescriptorHandleForHeapStart();
+    descriptor.ptr += ui_srv_descriptor_size_;
+    D3D12_SHADER_RESOURCE_VIEW_DESC srv{};
+    srv.Format = DXGI_FORMAT_R8_UNORM;
+    srv.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2DARRAY;
+    srv.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+    srv.Texture2DArray.MipLevels = 1U;
+    srv.Texture2DArray.ArraySize = static_cast<UINT>(page_count);
+    device_->CreateShaderResourceView(texture.Get(), &srv, descriptor);
+    ui_icon_texture_ = std::move(texture);
+    ui_icon_content_hash_ = atlas.content_hash;
+    ui_icon_atlas_pages_ = static_cast<std::uint32_t>(page_count);
+    ui_icon_atlas_bytes_ = page_bytes * page_count;
+    ++frame_metrics_.resource_creations_ui;
+    core::log_format(core::LogLevel::Info,
+        "UI icon atlas uploaded: {} pages, {} bytes, one shared descriptor",
+        ui_icon_atlas_pages_, ui_icon_atlas_bytes_);
 }
 
 void Dx12Renderer::update_metro_overview(const MetroOverviewMesh& overview) {
@@ -1408,13 +1580,15 @@ void Dx12Renderer::flush_default_uploads() {
 
 void Dx12Renderer::read_gpu_timestamp(std::uint32_t frame) {
     if (!timestamp_pending_[frame] || timestamp_frequency_ == 0U) return;
-    const std::size_t offset = static_cast<std::size_t>(frame) * 2U * sizeof(std::uint64_t);
-    const D3D12_RANGE range{offset, offset + 2U * sizeof(std::uint64_t)};
+    const std::size_t offset = static_cast<std::size_t>(frame) * 4U * sizeof(std::uint64_t);
+    const D3D12_RANGE range{offset, offset + 4U * sizeof(std::uint64_t)};
     void* mapped = nullptr;
     throw_if_failed(timestamp_readback_->Map(0, &range, &mapped), "Map(timestamp readback)");
     const auto* values = reinterpret_cast<const std::uint64_t*>(static_cast<const std::byte*>(mapped) + offset);
     frame_metrics_.gpu_frame_ms = values[1] >= values[0] ?
         static_cast<double>(values[1] - values[0]) * 1000.0 / static_cast<double>(timestamp_frequency_) : 0.0;
+    frame_metrics_.ui_gpu_ms = values[3] >= values[2] ?
+        static_cast<double>(values[3] - values[2]) * 1000.0 / static_cast<double>(timestamp_frequency_) : 0.0;
     const D3D12_RANGE written{0, 0};
     timestamp_readback_->Unmap(0, &written);
     timestamp_pending_[frame] = false;
@@ -1689,7 +1863,7 @@ void Dx12Renderer::render_frame() {
     throw_if_failed(command_allocators_[frame_index_]->Reset(), "Reset command allocator");
     throw_if_failed(command_list_->Reset(command_allocators_[frame_index_].Get(), pipeline_state_.Get()), "Reset command list");
     flush_default_uploads();
-    const UINT timestamp_start = frame_index_ * 2U;
+    const UINT timestamp_start = frame_index_ * 4U;
     command_list_->EndQuery(timestamp_query_heap_.Get(), D3D12_QUERY_TYPE_TIMESTAMP, timestamp_start);
 
     D3D12_RESOURCE_BARRIER barrier_to_render{};
@@ -1771,6 +1945,10 @@ void Dx12Renderer::render_frame() {
     frame_metrics_.building_instance_bytes = 0U;
     frame_metrics_.ui_draw_calls = 0U;
     frame_metrics_.ui_vertices = 0U;
+    frame_metrics_.ui_icon_atlas_bytes = ui_icon_atlas_bytes_;
+    frame_metrics_.ui_icon_atlas_pages = ui_icon_atlas_pages_;
+    frame_metrics_.ui_texture_descriptors = ui_texture_heap_ ? 2U : 0U;
+    frame_metrics_.ui_texture_switches = 0U;
     for (const auto& [key, batch] : instance_batches_) {
         (void)key;
         frame_metrics_.building_instance_bytes += batch.used_bytes;
@@ -1975,12 +2153,15 @@ void Dx12Renderer::render_frame() {
     if (non_ui_capture_readback) {
         copy_backbuffer(non_ui_capture_readback.Get(), D3D12_RESOURCE_STATE_RENDER_TARGET);
     }
+    command_list_->EndQuery(timestamp_query_heap_.Get(), D3D12_QUERY_TYPE_TIMESTAMP, timestamp_start + 2U);
     if (ui_vertex_buffers_[frame_index_] && ui_index_buffers_[frame_index_] && !pending_ui_.indices.empty()) {
-        if (ui_font_heap_) {
-            ID3D12DescriptorHeap* descriptor_heaps[]{ui_font_heap_.Get()};
+        command_list_->SetGraphicsRootSignature(ui_root_signature_.Get());
+        if (ui_texture_heap_) {
+            ID3D12DescriptorHeap* descriptor_heaps[]{ui_texture_heap_.Get()};
             command_list_->SetDescriptorHeaps(1U, descriptor_heaps);
-            command_list_->SetGraphicsRootDescriptorTable(1, ui_font_heap_->GetGPUDescriptorHandleForHeapStart());
-            command_list_->SetGraphicsRoot32BitConstant(2, 0U, 0);
+            command_list_->SetGraphicsRootDescriptorTable(0U,
+                ui_texture_heap_->GetGPUDescriptorHandleForHeapStart());
+            frame_metrics_.ui_texture_switches = 1U;
         }
         command_list_->SetPipelineState(ui_pipeline_state_.Get());
         const auto vertex_view = ui_vertex_buffers_[frame_index_]->vertex_buffer_view(sizeof(ui::UiRenderVertex));
@@ -1993,6 +2174,7 @@ void Dx12Renderer::render_frame() {
         frame_metrics_.ui_vertices = pending_ui_.vertices.size();
         frame_metrics_.triangles += static_cast<std::size_t>(pending_ui_.indices.size()) / 3U;
     }
+    command_list_->EndQuery(timestamp_query_heap_.Get(), D3D12_QUERY_TYPE_TIMESTAMP, timestamp_start + 3U);
     if (final_capture_readback) {
         copy_backbuffer(final_capture_readback.Get(), D3D12_RESOURCE_STATE_PRESENT);
     } else {
@@ -2005,7 +2187,7 @@ void Dx12Renderer::render_frame() {
         command_list_->ResourceBarrier(1, &barrier_to_present);
     }
     command_list_->EndQuery(timestamp_query_heap_.Get(), D3D12_QUERY_TYPE_TIMESTAMP, timestamp_start + 1U);
-    command_list_->ResolveQueryData(timestamp_query_heap_.Get(), D3D12_QUERY_TYPE_TIMESTAMP, timestamp_start, 2U,
+    command_list_->ResolveQueryData(timestamp_query_heap_.Get(), D3D12_QUERY_TYPE_TIMESTAMP, timestamp_start, 4U,
         timestamp_readback_.Get(), static_cast<UINT64>(timestamp_start) * sizeof(std::uint64_t));
     throw_if_failed(command_list_->Close(), "Close command list");
     ID3D12CommandList* lists[] = {command_list_.Get()};
@@ -2083,8 +2265,14 @@ void Dx12Renderer::shutdown() noexcept {
     building_texture_array_.Reset();
     building_texture_heap_.Reset();
     ui_font_texture_.Reset();
-    ui_font_heap_.Reset();
+    ui_icon_texture_.Reset();
+    ui_texture_heap_.Reset();
+    ui_root_signature_.Reset();
     ui_font_generation_ = 0U;
+    ui_icon_content_hash_ = 0U;
+    ui_icon_atlas_bytes_ = 0U;
+    ui_icon_atlas_pages_ = 0U;
+    ui_srv_descriptor_size_ = 0U;
     for (auto& buffer : preview_vertex_buffers_) buffer.reset();
     for (auto& buffer : preview_index_buffers_) buffer.reset();
     for (auto& buffer : preview_traffic_buffers_) buffer.reset();

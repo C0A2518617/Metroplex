@@ -17,12 +17,14 @@ struct UiRenderVertex {
     float color[4]{};
     float texcoord[2]{};
     float texture_mode = 0.0F;
+    float texture_layer = 0.0F;
 };
 
 struct PlayerUiMesh {
     std::vector<UiRenderVertex> vertices;
     std::vector<std::uint32_t> indices;
     std::shared_ptr<const UiFontAtlas> font_atlas;
+    std::shared_ptr<const UiIconAtlas> icon_atlas;
 };
 
 struct UiTextRow { std::string_view label; std::string_view value; };
@@ -103,6 +105,9 @@ struct PlayerUiBuildMetrics {
     std::size_t missing_glyphs = 0;
     std::size_t atlas_pages = 0;
     std::size_t text_draws = 0;
+    std::size_t icons = 0;
+    std::size_t icon_atlas_pages = 0;
+    std::size_t icon_atlas_bytes = 0;
 };
 
 [[nodiscard]] PlayerUiMesh build_player_ui_mesh(std::uint32_t width, std::uint32_t height,
