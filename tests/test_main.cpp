@@ -14,6 +14,7 @@
 #include "engine/terrain/terrain_material.h"
 #include "engine/ui/player_ui.h"
 #include "engine/ui/player_ui_render.h"
+#include "engine/ui/text_input.h"
 #include "engine/ui/production_ui.h"
 #include "engine/ui/data_visualization.h"
 #include "engine/ui/inspection.h"
@@ -2843,6 +2844,48 @@ void production_ui_foundation_tests() {
     CHECK(!validate_ui_persistent_state({.interface_scale = 5.0F}));
     CHECK(validate_ui_persistent_state({.screen = UiScreen::Settings, .audio_master_volume = 0.65F, .audio_muted = true}));
     CHECK(!validate_ui_persistent_state({.audio_music_volume = 2.0F}));
+}
+
+void typography_foundation_tests() {
+    using namespace metroplex::ui;
+    auto& fonts = UiFontSystem::instance();
+    fonts.reset();
+    constexpr std::string_view mixed = "Metroplex 蘇我線 快速 2030/10/21 18:43 ¥228,884 +3,341/月 21°C";
+    fonts.ensure_text(mixed);
+    const auto metrics = fonts.measure(mixed, fonts.tokens().body);
+    const auto diagnostics = fonts.diagnostics();
+    CHECK(metrics.width > 0.0F);
+    CHECK(metrics.line_height >= fonts.tokens().body);
+    for (const auto codepoint : utf8_to_codepoints(mixed)) CHECK(fonts.find(codepoint) != nullptr);
+#if defined(_WIN32)
+    CHECK(diagnostics.missing_glyphs == 0U);
+#endif
+    PlayerUiState state{};
+    PlayerUiPresentation presentation{};
+    presentation.city_name = "蘇我";
+    presentation.feedback = mixed;
+    PlayerUiBuildMetrics build_metrics{};
+    const auto mesh = build_player_ui_mesh(1920U, 1080U, state, presentation, &build_metrics);
+    CHECK(!mesh.vertices.empty());
+    CHECK(mesh.font_atlas != nullptr);
+    CHECK(build_metrics.atlas_pages >= 1U);
+    CHECK(build_metrics.glyphs > 0U);
+    for (const auto [width, height] : std::array<std::pair<std::uint32_t, std::uint32_t>, 4>{
+        {{1920U, 1080U}, {2560U, 1440U}, {3840U, 2160U}, {2560U, 1600U}}}) {
+        PlayerUiBuildMetrics dpi_metrics{};
+        const auto dpi_mesh = build_player_ui_mesh(width, height, state, presentation, &dpi_metrics);
+        CHECK(!dpi_mesh.vertices.empty());
+        CHECK(dpi_metrics.missing_glyphs == 0U);
+        CHECK(dpi_metrics.glyphs > 0U);
+    }
+
+    TextInputBuffer input("蘇我");
+    input.move_home(); input.move_right(); input.insert("市");
+    CHECK(input.value() == "蘇市我");
+    input.move_end(); input.backspace();
+    CHECK(input.value() == "蘇市");
+    input.set_selection(0U, input.value().size()); input.insert("Metroplex");
+    CHECK(input.value() == "Metroplex");
 }
 
 void data_visualization_tests() {
@@ -5887,6 +5930,7 @@ int main() {
     road_visual_snapshot_tests();
     player_ui_command_tests();
     production_ui_foundation_tests();
+    typography_foundation_tests();
     data_visualization_tests();
     production_inspection_tests();
     management_ui_tests();

@@ -1,0 +1,351 @@
+#include "engine/ui/font.h"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstring>
+#include <limits>
+#include <utility>
+
+#if defined(_WIN32)
+#include <Windows.h>
+#include <dwrite.h>
+#include <wrl/client.h>
+#endif
+
+namespace metroplex::ui {
+namespace {
+
+[[nodiscard]] std::uint32_t replacement_codepoint() noexcept { return 0xFFFDu; }
+
+void append_codepoint(std::string& result, std::uint32_t cp) {
+    if (cp <= 0x7Fu) {
+        result.push_back(static_cast<char>(cp));
+    } else if (cp <= 0x7FFu) {
+        result.push_back(static_cast<char>(0xC0u | (cp >> 6U)));
+        result.push_back(static_cast<char>(0x80u | (cp & 0x3Fu)));
+    } else if (cp <= 0xFFFFu) {
+        result.push_back(static_cast<char>(0xE0u | (cp >> 12U)));
+        result.push_back(static_cast<char>(0x80u | ((cp >> 6U) & 0x3Fu)));
+        result.push_back(static_cast<char>(0x80u | (cp & 0x3Fu)));
+    } else if (cp <= 0x10FFFFu) {
+        result.push_back(static_cast<char>(0xF0u | (cp >> 18U)));
+        result.push_back(static_cast<char>(0x80u | ((cp >> 12U) & 0x3Fu)));
+        result.push_back(static_cast<char>(0x80u | ((cp >> 6U) & 0x3Fu)));
+        result.push_back(static_cast<char>(0x80u | (cp & 0x3Fu)));
+    }
+}
+
+} // namespace
+
+std::vector<std::uint32_t> utf8_to_codepoints(std::string_view text) {
+    std::vector<std::uint32_t> result;
+    result.reserve(text.size());
+    for (std::size_t i = 0U; i < text.size();) {
+        const auto first = static_cast<unsigned char>(text[i]);
+        std::uint32_t cp = replacement_codepoint();
+        std::size_t length = 1U;
+        if (first < 0x80U) {
+            cp = first;
+        } else if ((first & 0xE0U) == 0xC0U && i + 1U < text.size()) {
+            const auto b1 = static_cast<unsigned char>(text[i + 1U]);
+            if ((b1 & 0xC0U) == 0x80U) {
+                cp = (static_cast<std::uint32_t>(first & 0x1FU) << 6U) | (b1 & 0x3FU);
+                length = cp >= 0x80U ? 2U : 1U;
+            }
+        } else if ((first & 0xF0U) == 0xE0U && i + 2U < text.size()) {
+            const auto b1 = static_cast<unsigned char>(text[i + 1U]);
+            const auto b2 = static_cast<unsigned char>(text[i + 2U]);
+            if ((b1 & 0xC0U) == 0x80U && (b2 & 0xC0U) == 0x80U) {
+                cp = (static_cast<std::uint32_t>(first & 0x0FU) << 12U) |
+                    (static_cast<std::uint32_t>(b1 & 0x3FU) << 6U) | (b2 & 0x3FU);
+                length = cp >= 0x800U && !(cp >= 0xD800U && cp <= 0xDFFFU) ? 3U : 1U;
+            }
+        } else if ((first & 0xF8U) == 0xF0U && i + 3U < text.size()) {
+            const auto b1 = static_cast<unsigned char>(text[i + 1U]);
+            const auto b2 = static_cast<unsigned char>(text[i + 2U]);
+            const auto b3 = static_cast<unsigned char>(text[i + 3U]);
+            if ((b1 & 0xC0U) == 0x80U && (b2 & 0xC0U) == 0x80U && (b3 & 0xC0U) == 0x80U) {
+                cp = (static_cast<std::uint32_t>(first & 0x07U) << 18U) |
+                    (static_cast<std::uint32_t>(b1 & 0x3FU) << 12U) |
+                    (static_cast<std::uint32_t>(b2 & 0x3FU) << 6U) | (b3 & 0x3FU);
+                length = cp >= 0x10000U && cp <= 0x10FFFFU ? 4U : 1U;
+            }
+        }
+        result.push_back(cp);
+        i += length;
+    }
+    return result;
+}
+
+std::string codepoints_to_utf8(std::span<const std::uint32_t> codepoints) {
+    std::string result;
+    for (const auto cp : codepoints) append_codepoint(result, cp);
+    return result;
+}
+
+struct UiFontSystem::Impl {
+#if defined(_WIN32)
+    using ComPtrFactory = Microsoft::WRL::ComPtr<IDWriteFactory>;
+    using ComPtrFace = Microsoft::WRL::ComPtr<IDWriteFontFace>;
+    ComPtrFactory factory;
+    ComPtrFace primary;
+    ComPtrFace japanese;
+    std::uint16_t primary_metrics_em = 2048U;
+    std::uint16_t japanese_metrics_em = 2048U;
+    bool com_initialized = false;
+#endif
+    std::uint32_t pen_x = 2U;
+    std::uint32_t pen_y = 2U;
+    std::uint32_t row_height = 0U;
+};
+
+#if defined(_WIN32)
+namespace {
+
+using Microsoft::WRL::ComPtr;
+
+[[nodiscard]] std::wstring wide(std::string_view value) {
+    if (value.empty()) return {};
+    const int length = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, value.data(),
+        static_cast<int>(value.size()), nullptr, 0);
+    if (length <= 0) return {};
+    std::wstring result(static_cast<std::size_t>(length), L'\0');
+    MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, value.data(), static_cast<int>(value.size()),
+        result.data(), length);
+    return result;
+}
+
+[[nodiscard]] std::string narrow(std::wstring_view value) {
+    if (value.empty()) return {};
+    const int length = WideCharToMultiByte(CP_UTF8, 0, value.data(), static_cast<int>(value.size()),
+        nullptr, 0, nullptr, nullptr);
+    if (length <= 0) return {};
+    std::string result(static_cast<std::size_t>(length), '\0');
+    WideCharToMultiByte(CP_UTF8, 0, value.data(), static_cast<int>(value.size()), result.data(), length,
+        nullptr, nullptr);
+    return result;
+}
+
+bool choose_face(IDWriteFactory* factory, std::span<const char* const> candidates,
+    ComPtr<IDWriteFontFace>& face, std::uint16_t& design_units, std::string& selected) {
+    if (factory == nullptr) return false;
+    ComPtr<IDWriteFontCollection> collection;
+    if (FAILED(factory->GetSystemFontCollection(&collection, FALSE))) return false;
+    for (const auto* candidate : candidates) {
+        const auto family_name = wide(candidate);
+        UINT32 index = 0U;
+        BOOL exists = FALSE;
+        if (family_name.empty() || FAILED(collection->FindFamilyName(family_name.c_str(), &index, &exists)) || !exists) continue;
+        ComPtr<IDWriteFontFamily> family;
+        if (FAILED(collection->GetFontFamily(index, &family))) continue;
+        ComPtr<IDWriteFont> font;
+        if (FAILED(family->GetFirstMatchingFont(DWRITE_FONT_WEIGHT_NORMAL, DWRITE_FONT_STRETCH_NORMAL,
+            DWRITE_FONT_STYLE_NORMAL, &font))) continue;
+        if (FAILED(font->CreateFontFace(&face))) continue;
+        DWRITE_FONT_METRICS metrics{};
+        face->GetMetrics(&metrics);
+        design_units = metrics.designUnitsPerEm;
+        selected = candidate;
+        return true;
+    }
+    return false;
+}
+
+bool choose_face_from_system_file(IDWriteFactory* factory, std::span<const wchar_t* const> candidates,
+    ComPtr<IDWriteFontFace>& face, std::uint16_t& design_units, std::string& selected) {
+    if (factory == nullptr) return false;
+    wchar_t windows_directory[MAX_PATH]{};
+    const auto length = GetWindowsDirectoryW(windows_directory, MAX_PATH);
+    if (length == 0U || length >= MAX_PATH - 8U) return false;
+    std::wstring directory(windows_directory, length);
+    directory += L"\\Fonts\\";
+    for (const auto* file_name : candidates) {
+        const auto path = directory + file_name;
+        ComPtr<IDWriteFontFile> file;
+        if (FAILED(factory->CreateFontFileReference(path.c_str(), nullptr, &file))) continue;
+        BOOL supported = FALSE; DWRITE_FONT_FILE_TYPE file_type{}; DWRITE_FONT_FACE_TYPE face_type{}; UINT32 face_count = 0U;
+        if (FAILED(file->Analyze(&supported, &file_type, &face_type, &face_count)) || !supported || face_count == 0U) continue;
+        IDWriteFontFile* files[]{file.Get()};
+        if (FAILED(factory->CreateFontFace(face_type, 1U, files, 0U, DWRITE_FONT_SIMULATIONS_NONE, &face))) continue;
+        DWRITE_FONT_METRICS metrics{}; face->GetMetrics(&metrics); design_units = metrics.designUnitsPerEm;
+        selected = narrow(file_name);
+        return true;
+    }
+    return false;
+}
+
+} // namespace
+#endif
+
+UiFontSystem& UiFontSystem::instance() {
+    static UiFontSystem system;
+    return system;
+}
+
+UiFontSystem::UiFontSystem() : impl_(std::make_unique<Impl>()), atlas_(std::make_shared<UiFontAtlas>()) {
+    atlas_->pixels.assign(static_cast<std::size_t>(atlas_->width) * atlas_->height, 0U);
+#if defined(_WIN32)
+    const HRESULT com_result = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+    impl_->com_initialized = SUCCEEDED(com_result);
+    Microsoft::WRL::ComPtr<IUnknown> dwrite_unknown;
+    if (SUCCEEDED(DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED, __uuidof(IUnknown),
+        reinterpret_cast<IUnknown**>(dwrite_unknown.GetAddressOf())))) {
+        dwrite_unknown.As(&impl_->factory);
+        constexpr const char* primary_names[] = {"Segoe UI Variable", "Segoe UI", "Arial"};
+        constexpr const char* japanese_names[] = {"Yu Gothic UI", "Yu Gothic", "Meiryo UI", "Meiryo", "Noto Sans JP"};
+        choose_face(impl_->factory.Get(), primary_names, impl_->primary, impl_->primary_metrics_em, atlas_->primary_family);
+        choose_face(impl_->factory.Get(), japanese_names, impl_->japanese, impl_->japanese_metrics_em, atlas_->japanese_family);
+        if (!impl_->primary) {
+            constexpr const wchar_t* files[] = {L"segoeui.ttf"};
+            choose_face_from_system_file(impl_->factory.Get(), files,
+                impl_->primary, impl_->primary_metrics_em, atlas_->primary_family);
+        }
+        if (!impl_->japanese) {
+            constexpr const wchar_t* files[] = {L"YuGothR.ttc"};
+            choose_face_from_system_file(impl_->factory.Get(), files,
+                impl_->japanese, impl_->japanese_metrics_em, atlas_->japanese_family);
+        }
+    }
+    if (atlas_->primary_family.empty()) atlas_->primary_family = "system fallback";
+    if (atlas_->japanese_family.empty()) atlas_->japanese_family = atlas_->primary_family;
+    if (impl_->primary) {
+        DWRITE_FONT_METRICS metrics{}; impl_->primary->GetMetrics(&metrics);
+        const float scale = atlas_->canonical_size / static_cast<float>(metrics.designUnitsPerEm);
+        atlas_->ascent = static_cast<float>(metrics.ascent) * scale;
+        atlas_->descent = static_cast<float>(metrics.descent) * scale;
+        atlas_->line_height = static_cast<float>(metrics.ascent + metrics.descent + metrics.lineGap) * scale;
+    }
+#else
+    atlas_->primary_family = "Built-in fallback";
+    atlas_->japanese_family = atlas_->primary_family;
+#endif
+    // Space is deliberately seeded so measurement remains stable before the
+    // first visible glyph is requested.
+    ensure_codepoint(' ');
+}
+
+UiFontSystem::~UiFontSystem() {
+#if defined(_WIN32)
+    if (impl_ && impl_->com_initialized) CoUninitialize();
+#endif
+}
+
+void UiFontSystem::reset() {
+    const auto old_atlas = atlas_;
+    atlas_ = std::make_shared<UiFontAtlas>();
+    atlas_->pixels.assign(static_cast<std::size_t>(atlas_->width) * atlas_->height, 0U);
+    if (old_atlas) {
+        atlas_->primary_family = old_atlas->primary_family;
+        atlas_->japanese_family = old_atlas->japanese_family;
+        atlas_->ascent = old_atlas->ascent;
+        atlas_->descent = old_atlas->descent;
+        atlas_->line_height = old_atlas->line_height;
+    }
+    impl_->pen_x = 2U; impl_->pen_y = 2U; impl_->row_height = 0U;
+    text_draws_ = 0U;
+    ensure_codepoint(' ');
+}
+
+void UiFontSystem::ensure_text(std::string_view text) {
+    for (const auto cp : utf8_to_codepoints(text)) ensure_codepoint(cp);
+}
+
+void UiFontSystem::ensure_codepoint(std::uint32_t codepoint) {
+    if (atlas_->glyphs.contains(codepoint)) { ++atlas_->cache_hits; return; }
+    ++atlas_->cache_misses;
+    UiFontGlyph glyph{};
+    glyph.codepoint = codepoint;
+#if defined(_WIN32)
+    IDWriteFontFace* selected_face = impl_->primary.Get();
+    std::uint16_t index = 0U;
+    const UINT32 scalar = codepoint;
+    if (selected_face) selected_face->GetGlyphIndicesW(&scalar, 1U, &index);
+    if ((index == 0U || selected_face == nullptr) && impl_->japanese) {
+        selected_face = impl_->japanese.Get();
+        index = 0U;
+        selected_face->GetGlyphIndicesW(&scalar, 1U, &index);
+    }
+    if (selected_face && index != 0U) {
+        DWRITE_FONT_METRICS metrics{}; selected_face->GetMetrics(&metrics);
+        const float em_scale = atlas_->canonical_size / static_cast<float>(metrics.designUnitsPerEm);
+        DWRITE_GLYPH_METRICS design{};
+        if (SUCCEEDED(selected_face->GetDesignGlyphMetrics(&index, 1U, &design, FALSE))) {
+            glyph.advance = static_cast<float>(design.advanceWidth) * em_scale;
+        }
+        glyph.advance = std::max(1.0F, glyph.advance);
+        const float baseline = atlas_->ascent;
+        const float advance = glyph.advance;
+        DWRITE_GLYPH_RUN run{selected_face, atlas_->canonical_size, 1U, &index, &advance, nullptr, FALSE, 0U};
+        ComPtr<IDWriteGlyphRunAnalysis> analysis;
+        if (impl_->factory && SUCCEEDED(impl_->factory->CreateGlyphRunAnalysis(&run, 1.0F, nullptr,
+            DWRITE_RENDERING_MODE_ALIASED, DWRITE_MEASURING_MODE_NATURAL, 0.0F, baseline, &analysis))) {
+            RECT bounds{};
+            if (SUCCEEDED(analysis->GetAlphaTextureBounds(DWRITE_TEXTURE_ALIASED_1x1, &bounds)) &&
+                bounds.right > bounds.left && bounds.bottom > bounds.top) {
+                const auto width = static_cast<std::uint32_t>(bounds.right - bounds.left);
+                const auto height = static_cast<std::uint32_t>(bounds.bottom - bounds.top);
+                if (impl_->pen_x + width + 2U >= atlas_->width) { impl_->pen_x = 2U; impl_->pen_y += impl_->row_height + 2U; impl_->row_height = 0U; }
+                if (impl_->pen_y + height + 2U < atlas_->height) {
+                    const auto size = static_cast<UINT32>(static_cast<std::size_t>(width) * height);
+                    std::vector<BYTE> alpha(size, 0U);
+                    if (SUCCEEDED(analysis->CreateAlphaTexture(DWRITE_TEXTURE_ALIASED_1x1, &bounds, alpha.data(), size))) {
+                        for (std::uint32_t y = 0U; y < height; ++y) {
+                            std::memcpy(atlas_->pixels.data() + static_cast<std::size_t>(impl_->pen_y + y) * atlas_->width + impl_->pen_x,
+                                alpha.data() + static_cast<std::size_t>(y) * width, width);
+                        }
+                        glyph.u0 = static_cast<float>(impl_->pen_x) / static_cast<float>(atlas_->width);
+                        glyph.v0 = static_cast<float>(impl_->pen_y) / static_cast<float>(atlas_->height);
+                        glyph.u1 = static_cast<float>(impl_->pen_x + width) / static_cast<float>(atlas_->width);
+                        glyph.v1 = static_cast<float>(impl_->pen_y + height) / static_cast<float>(atlas_->height);
+                        glyph.bearing_x = static_cast<float>(bounds.left);
+                        glyph.bearing_y = static_cast<float>(bounds.top) - baseline;
+                        glyph.width = static_cast<float>(width);
+                        glyph.height = static_cast<float>(height);
+                        glyph.drawable = true;
+                        impl_->pen_x += width + 2U;
+                        impl_->row_height = std::max(impl_->row_height, height);
+                    }
+                }
+            }
+        }
+        if (!glyph.drawable && codepoint == ' ') glyph.advance = std::max(glyph.advance, atlas_->canonical_size * 0.35F);
+        if (index == 0U) ++atlas_->missing_glyphs;
+        atlas_->glyphs.emplace(codepoint, glyph);
+        ++atlas_->generation;
+        return;
+    }
+#endif
+    // Non-Windows builds retain a metric-only fallback so tools and tests can
+    // exercise UTF-8, wrapping and layout without a platform font service.
+    glyph.advance = codepoint == ' ' ? atlas_->canonical_size * 0.35F : atlas_->canonical_size * 0.60F;
+    glyph.width = codepoint == ' ' ? 0.0F : atlas_->canonical_size * 0.55F;
+    glyph.height = codepoint == ' ' ? 0.0F : atlas_->canonical_size * 0.72F;
+    glyph.drawable = false;
+    if (codepoint == replacement_codepoint()) ++atlas_->missing_glyphs;
+    atlas_->glyphs.emplace(codepoint, glyph);
+    ++atlas_->generation;
+}
+
+const UiFontGlyph* UiFontSystem::find(std::uint32_t codepoint) const noexcept {
+    const auto found = atlas_->glyphs.find(codepoint);
+    return found == atlas_->glyphs.end() ? nullptr : &found->second;
+}
+
+UiFontTextMetrics UiFontSystem::measure(std::string_view text, float size_px) {
+    ensure_text(text);
+    const float scale = size_px / atlas_->canonical_size;
+    UiFontTextMetrics result{0.0F, atlas_->ascent * scale, atlas_->descent * scale, atlas_->line_height * scale};
+    for (const auto cp : utf8_to_codepoints(text)) {
+        const auto* glyph = find(cp);
+        if (glyph) result.width += glyph->advance * scale;
+    }
+    return result;
+}
+
+UiFontDiagnostics UiFontSystem::diagnostics() const {
+    return {atlas_->primary_family, atlas_->japanese_family, atlas_->glyphs.size(), atlas_->missing_glyphs,
+        atlas_->atlas_pages, atlas_->cache_hits, atlas_->cache_misses, text_draws_};
+}
+
+} // namespace metroplex::ui

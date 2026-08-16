@@ -10,7 +10,7 @@ The main loop consumes commands in sequence order and calls the existing simulat
 
 ## Screen layout
 
-The DirectX 12 renderer has a dedicated screen-space UI pass. It is depth independent and alpha blended, and draws after terrain, roads, previews, and buildings. The visual layout follows the compact city-operations reference: translucent navy acrylic cards, cyan selection, amber warnings, red critical alerts, corner shortcuts, a centered service strip, and a five-block bottom dock. A compact 5x7 vector font keeps this pass self-contained; no operating-system font state or texture atlas changes simulation behavior.
+The DirectX 12 renderer has a dedicated screen-space UI pass. It is depth independent and alpha blended, and draws after terrain, roads, previews, and buildings. The visual layout follows the compact city-operations reference: translucent navy acrylic cards, cyan selection, amber warnings, red critical alerts, corner shortcuts, a centered service strip, and a five-block bottom dock. Typography is supplied by the shared DirectWrite system-font atlas; operating-system font selection and atlas generation do not change simulation behavior.
 
 - The upper-left corner opens the data-view panel or toggles the metropolitan camera overview. The upper-right corner provides quick save and the pause/settings menu.
 - The centered service strip summarizes twelve live systems: power, water, sewage, fire, police, healthcare, education, roads, housing, employment, finance, and rail.
@@ -19,7 +19,11 @@ The DirectX 12 renderer has a dedicated screen-space UI pass. It is depth indepe
 - The right-side city feed combines command feedback, advisor recommendations, and city news without inventing local events.
 - Statistics, finance, region, rail services, alerts, settings, new-game, and pause screens use a dimmed modal layer. The backdrop captures world input and every management modal has an explicit close action.
 
-The same `PlayerUiLayout` describes rendering and hit testing. Empty panel space captures the click, so clicking a UI background cannot accidentally place a road or facility. Layout scale is clamped and tested at 1280x720, 1920x1080, 2560x1440, and 3840x2160. The Win32 host declares Per-Monitor V2 DPI awareness and resizes on `WM_DPICHANGED`, keeping rendered and mouse coordinates aligned at 150% and other display scales.
+The same `PlayerUiLayout` describes rendering and hit testing. Empty panel space captures the click, so clicking a UI background cannot accidentally place a road or facility. Layout scale is clamped and tested at 1280x720, 1920x1080, 2560x1440, and 3840x2160. The Win32 host declares Per-Monitor V2 DPI awareness and resizes on `WM_DPICHANGED`, keeping rendered and mouse coordinates aligned at 100–200% display scales.
+
+Player text is rendered by the DirectWrite-backed `UiFontSystem`, not the old ASCII bitmap. It selects Segoe UI Variable/Segoe UI/Arial for Latin and Yu Gothic UI/Yu Gothic/Meiryo UI/Meiryo (with optional Noto Sans JP) for Japanese from the installed system collection. Font files are never copied or redistributed. UTF-8 is the UI boundary; glyphs are rasterized on demand into a shared R8 atlas and batched in the existing single UI draw. `PlayerUiBuildMetrics` exposes glyph count, cache misses, atlas pages, and missing-glyph diagnostics.
+
+The cards use translucent acrylic and layered shadows. A true backdrop-blur pass is intentionally not enabled yet: the renderer currently has one UI draw and no intermediate scene-color SRV, so adding blur would require a second copy/PSO and would change the established draw-call budget. This omission is visual only; it does not affect input, simulation, or text quality.
 
 ## Player-facing controls
 
@@ -45,4 +49,4 @@ UI state is intentionally not serialized. Save/load restores simulation state, a
 
 The service strip, demands, feed, calendar, finance, history, advisor, and rail panels are populated from live C++ snapshots. Office demand, Office zoning, Office jobs, and Office tax are authoritative and appear in the demand, zoning, finance, statistics, and advisor surfaces. The HTML reference's fixed day/time/weather/temperature, income-tier taxes, individual bond instruments and ratings, GDP/land-value/temperature histories, five age cohorts, bus/tram routes, fares, rolling-stock types, named districts, crime/pollution/noise, city rename, and Mods are deliberately omitted because their authoritative systems do not exist yet.
 
-The calendar currently exposes year and month only. Rail is the only managed transit mode. Demolition currently commits road removal only. Pointer hover now updates button emphasis and shows an ASCII tooltip for the hovered action. The ASCII vector glyphs are readable but are not a localized production font; scrolling lists, text entry, and IME input still require the texture-atlas/input-router production pass.
+The calendar currently exposes year and month only. Rail is the only managed transit mode. Demolition currently commits road removal only. Pointer hover now updates button emphasis and shows a measured tooltip for the hovered action. `TextInputBuffer` provides UTF-8-safe caret, selection, insertion, deletion, and navigation semantics; the Win32 host collects committed `WM_CHAR` and `WM_IME_COMPOSITION` text for city/route fields. Scrollable lists and candidate-window presentation remain owned by the production input router, but committed Japanese such as `蘇我` is preserved end-to-end.

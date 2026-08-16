@@ -2,6 +2,7 @@
 
 #include "engine/ui/player_ui.h"
 #include "engine/ui/tutorial.h"
+#include "engine/ui/font.h"
 
 #include <array>
 #include <cstdint>
@@ -14,11 +15,14 @@ namespace metroplex::ui {
 struct UiRenderVertex {
     float position[2]{};
     float color[4]{};
+    float texcoord[2]{};
+    float texture_mode = 0.0F;
 };
 
 struct PlayerUiMesh {
     std::vector<UiRenderVertex> vertices;
     std::vector<std::uint32_t> indices;
+    std::shared_ptr<const UiFontAtlas> font_atlas;
 };
 
 struct UiTextRow { std::string_view label; std::string_view value; };
@@ -96,6 +100,9 @@ struct PlayerUiBuildMetrics {
     std::size_t vertices = 0;
     std::size_t indices = 0;
     std::size_t glyphs = 0;
+    std::size_t missing_glyphs = 0;
+    std::size_t atlas_pages = 0;
+    std::size_t text_draws = 0;
 };
 
 [[nodiscard]] PlayerUiMesh build_player_ui_mesh(std::uint32_t width, std::uint32_t height,

@@ -3,6 +3,7 @@
 #include "engine/core/log.h"
 
 #include <exception>
+#include <imm.h>
 #include <string>
 #include <windowsx.h>
 
@@ -72,6 +73,17 @@ bool Win32Window::consume_left_click() noexcept { const bool value = left_click_
 bool Win32Window::consume_right_click() noexcept { const bool value = right_click_; right_click_ = false; return value; }
 bool Win32Window::consume_key(std::uint8_t key) noexcept { const bool value = pressed_keys_[key]; pressed_keys_[key] = false; return value; }
 float Win32Window::consume_mouse_wheel() noexcept { const float value = wheel_delta_; wheel_delta_ = 0.0F; return value; }
+std::string Win32Window::consume_text_input() {
+    if (text_input_.empty()) return {};
+    const int length = WideCharToMultiByte(CP_UTF8, 0, text_input_.data(),
+        static_cast<int>(text_input_.size()), nullptr, 0, nullptr, nullptr);
+    if (length <= 0) { text_input_.clear(); return {}; }
+    std::string result(static_cast<std::size_t>(length), '\0');
+    WideCharToMultiByte(CP_UTF8, 0, text_input_.data(), static_cast<int>(text_input_.size()),
+        result.data(), length, nullptr, nullptr);
+    text_input_.clear();
+    return result;
+}
 bool Win32Window::consume_right_drag(std::int32_t& delta_x, std::int32_t& delta_y) noexcept {
     delta_x = drag_delta_x_; delta_y = drag_delta_y_; drag_delta_x_ = 0; drag_delta_y_ = 0;
     return delta_x != 0 || delta_y != 0;
@@ -121,6 +133,23 @@ LRESULT Win32Window::handle_message(UINT message, WPARAM wparam, LPARAM lparam) 
         return 0;
     case WM_KILLFOCUS:
         down_keys_.fill(false);
+        return 0;
+    case WM_CHAR:
+        if (wparam >= 0x20U && wparam != 0x7FU) text_input_.push_back(static_cast<wchar_t>(wparam));
+        return 0;
+    case WM_IME_COMPOSITION:
+        if ((lparam & GCS_RESULTSTR) != 0) {
+            const HIMC context = ImmGetContext(hwnd_);
+            if (context != nullptr) {
+                const LONG bytes = ImmGetCompositionStringW(context, GCS_RESULTSTR, nullptr, 0);
+                if (bytes > 0) {
+                    const auto old_size = text_input_.size();
+                    text_input_.resize(old_size + static_cast<std::size_t>(bytes) / sizeof(wchar_t));
+                    ImmGetCompositionStringW(context, GCS_RESULTSTR, text_input_.data() + old_size, bytes);
+                }
+                ImmReleaseContext(hwnd_, context);
+            }
+        }
         return 0;
     case WM_DPICHANGED: {
         const auto* suggested = reinterpret_cast<const RECT*>(lparam);

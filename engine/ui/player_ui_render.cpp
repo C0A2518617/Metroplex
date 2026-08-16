@@ -40,10 +40,11 @@ struct Canvas {
     float width = 1.0F;
     float height = 1.0F;
     std::size_t glyphs = 0U;
+    UiFontSystem& fonts = UiFontSystem::instance();
 
     [[nodiscard]] UiRenderVertex point(float x, float y, Color color) const noexcept {
         return {{x * 2.0F / width - 1.0F, 1.0F - y * 2.0F / height},
-            {color[0], color[1], color[2], color[3]}};
+            {color[0], color[1], color[2], color[3]}, {0.0F, 0.0F}, 0.0F};
     }
 
     void free_quad(const std::array<ScreenPoint, 4>& points, Color color) {
@@ -101,6 +102,23 @@ struct Canvas {
         free_quad({{{x1 + nx, y1 + ny}, {x2 + nx, y2 + ny},
             {x2 - nx, y2 - ny}, {x1 - nx, y1 - ny}}}, color);
     }
+
+    void textured_quad(UiRect rect, float u0, float v0, float u1, float v1, Color color) {
+        if (rect.width <= 0.0F || rect.height <= 0.0F) return;
+        const auto base = static_cast<std::uint32_t>(mesh.vertices.size());
+        const auto make = [this, color](float x, float y, float u, float v) {
+            auto result = point(x, y, color);
+            result.texcoord[0] = u;
+            result.texcoord[1] = v;
+            result.texture_mode = 1.0F;
+            return result;
+        };
+        mesh.vertices.push_back(make(rect.x, rect.y, u0, v0));
+        mesh.vertices.push_back(make(rect.x + rect.width, rect.y, u1, v0));
+        mesh.vertices.push_back(make(rect.x + rect.width, rect.y + rect.height, u1, v1));
+        mesh.vertices.push_back(make(rect.x, rect.y + rect.height, u0, v1));
+        mesh.indices.insert(mesh.indices.end(), {base, base + 1U, base + 2U, base, base + 2U, base + 3U});
+    }
 };
 
 [[nodiscard]] UiRect inset(UiRect rect, float amount) noexcept {
@@ -125,87 +143,47 @@ void surface(Canvas& canvas, UiRect rect, Color fill, float radius, float scale,
     canvas.rounded(inset(rect, rim), std::max(0.0F, radius - rim), fill);
 }
 
-std::array<std::uint8_t, 7> glyph(char value) noexcept {
-    switch (value) {
-    case 'A': return {14,17,17,31,17,17,17}; case 'B': return {30,17,17,30,17,17,30};
-    case 'C': return {14,17,16,16,16,17,14}; case 'D': return {30,17,17,17,17,17,30};
-    case 'E': return {31,16,16,30,16,16,31}; case 'F': return {31,16,16,30,16,16,16};
-    case 'G': return {14,17,16,23,17,17,14}; case 'H': return {17,17,17,31,17,17,17};
-    case 'I': return {31,4,4,4,4,4,31}; case 'J': return {7,2,2,2,18,18,12};
-    case 'K': return {17,18,20,24,20,18,17}; case 'L': return {16,16,16,16,16,16,31};
-    case 'M': return {17,27,21,21,17,17,17}; case 'N': return {17,25,21,19,17,17,17};
-    case 'O': return {14,17,17,17,17,17,14}; case 'P': return {30,17,17,30,16,16,16};
-    case 'Q': return {14,17,17,17,21,18,13}; case 'R': return {30,17,17,30,20,18,17};
-    case 'S': return {15,16,16,14,1,1,30}; case 'T': return {31,4,4,4,4,4,4};
-    case 'U': return {17,17,17,17,17,17,14}; case 'V': return {17,17,17,17,17,10,4};
-    case 'W': return {17,17,17,21,21,21,10}; case 'X': return {17,17,10,4,10,17,17};
-    case 'Y': return {17,17,10,4,4,4,4}; case 'Z': return {31,1,2,4,8,16,31};
-    case '0': return {14,17,19,21,25,17,14}; case '1': return {4,12,4,4,4,4,14};
-    case '2': return {14,17,1,2,4,8,31}; case '3': return {30,1,1,14,1,1,30};
-    case '4': return {2,6,10,18,31,2,2}; case '5': return {31,16,16,30,1,1,30};
-    case '6': return {14,16,16,30,17,17,14}; case '7': return {31,1,2,4,8,8,8};
-    case '8': return {14,17,17,14,17,17,14}; case '9': return {14,17,17,15,1,1,14};
-    case '$': return {4,15,20,14,5,30,4}; case '%': return {17,2,4,8,16,17,0};
-    case '/': return {1,2,2,4,8,8,16}; case '-': return {0,0,0,31,0,0,0};
-    case '+': return {0,4,4,31,4,4,0}; case '.': return {0,0,0,0,0,12,12};
-    case ':': return {0,12,12,0,12,12,0}; case '!': return {4,4,4,4,4,0,4};
-    case '>': return {16,8,4,2,4,8,16}; case '<': return {1,2,4,8,4,2,1};
-    case '#': return {10,31,10,10,31,10,0}; case '?': return {14,17,1,2,4,0,4};
-    case '_': return {0,0,0,0,0,0,31}; case '=': return {0,31,0,31,0,0,0};
-    case ',': return {0,0,0,0,0,4,8}; case '(': return {2,4,8,8,8,4,2};
-    case ')': return {8,4,2,2,2,4,8}; case '[': return {14,8,8,8,8,8,14};
-    case ']': return {14,2,2,2,2,2,14}; case '&': return {12,18,20,8,21,18,13};
-    case ' ': return {};
-    default: return {14,17,1,2,4,0,4};
-    }
-}
-
 void label(Canvas& canvas, float x, float y, std::string_view value, float pixel, Color color) {
     if (pixel <= 0.0F) return;
-    for (const char raw : value) {
-        const char character = raw >= 'a' && raw <= 'z' ?
-            static_cast<char>(raw - 'a' + 'A') : raw;
-        const auto rows = glyph(character);
-        bool visible = false;
-        for (std::size_t row = 0U; row < rows.size(); ++row) {
-            for (std::size_t column = 0U; column < 5U; ++column) {
-                if ((rows[row] & (1U << (4U - column))) == 0U) continue;
-                canvas.quad({x + static_cast<float>(column) * pixel,
-                    y + static_cast<float>(row) * pixel, pixel, pixel}, color);
-                visible = true;
-            }
+    // Existing call sites pass the legacy screen scale. Convert that scale into a
+    // real logical font size while enforcing the typography minimums from the
+    // reference: supplemental text is never smaller than 12px and body text
+    // starts at 14px at 1080p/100% DPI.
+    const float font_size = std::max(12.0F, pixel * 9.0F);
+    canvas.fonts.ensure_text(value);
+    const auto atlas = canvas.fonts.atlas();
+    const float scale = font_size / atlas->canonical_size;
+    for (const auto codepoint : utf8_to_codepoints(value)) {
+        const auto* glyph = canvas.fonts.find(codepoint);
+        if (glyph == nullptr) continue;
+        if (glyph->drawable) {
+            canvas.textured_quad({x + glyph->bearing_x * scale, y + glyph->bearing_y * scale,
+                glyph->width * scale, glyph->height * scale}, glyph->u0, glyph->v0, glyph->u1, glyph->v1, color);
+            ++canvas.glyphs;
         }
-        if (visible) ++canvas.glyphs;
-        x += pixel * 6.0F;
+        x += glyph->advance * scale;
     }
+    canvas.fonts.note_text_draw();
 }
 
 [[nodiscard]] std::string ascii_text(std::string_view value, std::size_t maximum) {
-    std::string result;
-    result.reserve(std::min(maximum, value.size()));
-    bool replacing = false;
-    for (const unsigned char character : value) {
-        if (result.size() >= maximum) break;
-        if (character >= 32U && character <= 126U) {
-            result.push_back(static_cast<char>(character));
-            replacing = false;
-        } else if (!replacing) {
-            result.push_back('?');
-            replacing = true;
-        }
-    }
-    return result;
+    const auto codepoints = utf8_to_codepoints(value);
+    const auto count = std::min(maximum, codepoints.size());
+    return codepoints_to_utf8(std::span<const std::uint32_t>(codepoints.data(), count));
 }
 
-[[nodiscard]] float label_width(std::string_view value, float pixel) noexcept {
-    return static_cast<float>(value.size()) * pixel * 6.0F;
+[[nodiscard]] float label_width(std::string_view value, float pixel) {
+    const float font_size = std::max(12.0F, pixel * 9.0F);
+    return UiFontSystem::instance().measure(value, font_size).width;
 }
 
 void centered_label(Canvas& canvas, UiRect rect, std::string_view value,
     float pixel, Color color) {
     const float x = rect.x + std::max(0.0F,
         (rect.width - label_width(value, pixel)) * 0.5F);
-    const float y = rect.y + std::max(0.0F, (rect.height - pixel * 7.0F) * 0.5F);
+    const float font_size = std::max(12.0F, pixel * 9.0F);
+    const auto metrics = UiFontSystem::instance().measure(value, font_size);
+    const float y = rect.y + std::max(0.0F, (rect.height - metrics.line_height) * 0.5F);
     label(canvas, x, y, value, pixel, color);
 }
 
@@ -1345,6 +1323,10 @@ void update_metrics(PlayerUiBuildMetrics* metrics,
     metrics->vertices = canvas.mesh.vertices.size();
     metrics->indices = canvas.mesh.indices.size();
     metrics->glyphs = canvas.glyphs;
+    const auto diagnostics = canvas.fonts.diagnostics();
+    metrics->missing_glyphs = diagnostics.missing_glyphs;
+    metrics->atlas_pages = diagnostics.atlas_pages;
+    metrics->text_draws = diagnostics.text_draws;
 }
 
 } // namespace
@@ -1359,6 +1341,7 @@ PlayerUiMesh build_player_ui_mesh(
         {},
         static_cast<float>(std::max(width, 1U)),
         static_cast<float>(std::max(height, 1U))};
+    canvas.mesh.font_atlas = canvas.fonts.atlas();
     const auto layout =
         build_player_ui_layout(width, height, state);
     if (!layout.valid(width, height)) return {};
@@ -1370,6 +1353,7 @@ PlayerUiMesh build_player_ui_mesh(
         state.screen == UiScreen::DemoEnding) {
         draw_menu(
             canvas, layout, state, presentation, scale, drawn);
+        canvas.mesh.font_atlas = canvas.fonts.atlas();
         update_metrics(metrics, canvas, start);
         return std::move(canvas.mesh);
     }
@@ -1386,6 +1370,7 @@ PlayerUiMesh build_player_ui_mesh(
 
     draw_hover_tooltip(canvas, layout, scale);
 
+    canvas.mesh.font_atlas = canvas.fonts.atlas();
     update_metrics(metrics, canvas, start);
     return std::move(canvas.mesh);
 }

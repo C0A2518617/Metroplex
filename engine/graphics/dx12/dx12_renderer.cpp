@@ -562,6 +562,8 @@ void Dx12Renderer::create_ui_pipeline() {
     constexpr D3D12_INPUT_ELEMENT_DESC input_elements[] = {
         {"POSITION", 0, DXGI_FORMAT_R32G32_FLOAT, 0, 0, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0},
         {"COLOR", 0, DXGI_FORMAT_R32G32B32A32_FLOAT, 0, 8, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0},
+        {"TEXCOORD", 0, DXGI_FORMAT_R32G32_FLOAT, 0, 24, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0},
+        {"TEXMODE", 0, DXGI_FORMAT_R32_FLOAT, 0, 32, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0},
     };
     D3D12_GRAPHICS_PIPELINE_STATE_DESC description{};
     description.InputLayout = {input_elements, static_cast<UINT>(std::size(input_elements))};
@@ -1058,8 +1060,73 @@ void Dx12Renderer::set_rail_mesh(const RoadRenderMesh& mesh) {
 
 void Dx12Renderer::set_player_ui_mesh(const ui::PlayerUiMesh& mesh) {
     if (!initialized_) throw std::logic_error("UI mesh upload requires an initialized renderer");
+    if (mesh.font_atlas && mesh.font_atlas->generation != ui_font_generation_) {
+        upload_ui_font_atlas(*mesh.font_atlas);
+    }
     pending_ui_ = mesh;
     ++ui_revision_;
+}
+
+void Dx12Renderer::upload_ui_font_atlas(const ui::UiFontAtlas& atlas) {
+    if (!device_ || atlas.width == 0U || atlas.height == 0U || atlas.pixels.empty()) return;
+    wait_idle();
+    D3D12_RESOURCE_DESC texture_desc{};
+    texture_desc.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D;
+    texture_desc.Width = atlas.width;
+    texture_desc.Height = atlas.height;
+    texture_desc.DepthOrArraySize = 1U;
+    texture_desc.MipLevels = 1U;
+    texture_desc.Format = DXGI_FORMAT_R8_UNORM;
+    texture_desc.SampleDesc.Count = 1U;
+    texture_desc.Layout = D3D12_TEXTURE_LAYOUT_UNKNOWN;
+    D3D12_HEAP_PROPERTIES default_heap{}; default_heap.Type = D3D12_HEAP_TYPE_DEFAULT;
+    Microsoft::WRL::ComPtr<ID3D12Resource> texture;
+    throw_if_failed(device_->CreateCommittedResource(&default_heap, D3D12_HEAP_FLAG_NONE, &texture_desc,
+        D3D12_RESOURCE_STATE_COPY_DEST, nullptr, IID_PPV_ARGS(&texture)), "CreateCommittedResource(UI font)");
+    D3D12_PLACED_SUBRESOURCE_FOOTPRINT footprint{};
+    UINT rows = 0U; UINT64 row_size = 0U; UINT64 upload_size = 0U;
+    device_->GetCopyableFootprints(&texture_desc, 0U, 1U, 0U, &footprint, &rows, &row_size, &upload_size);
+    D3D12_HEAP_PROPERTIES upload_heap{}; upload_heap.Type = D3D12_HEAP_TYPE_UPLOAD;
+    D3D12_RESOURCE_DESC upload_desc{}; upload_desc.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
+    upload_desc.Width = upload_size; upload_desc.Height = 1U; upload_desc.DepthOrArraySize = 1U;
+    upload_desc.MipLevels = 1U; upload_desc.SampleDesc.Count = 1U; upload_desc.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+    Microsoft::WRL::ComPtr<ID3D12Resource> upload;
+    throw_if_failed(device_->CreateCommittedResource(&upload_heap, D3D12_HEAP_FLAG_NONE, &upload_desc,
+        D3D12_RESOURCE_STATE_GENERIC_READ, nullptr, IID_PPV_ARGS(&upload)), "CreateCommittedResource(UI font upload)");
+    std::byte* mapped = nullptr; D3D12_RANGE no_read{0, 0};
+    throw_if_failed(upload->Map(0U, &no_read, reinterpret_cast<void**>(&mapped)), "Map(UI font upload)");
+    const auto source_pitch = static_cast<std::size_t>(atlas.width);
+    for (UINT row = 0U; row < rows; ++row) {
+        const auto source_offset = static_cast<std::size_t>(row) * source_pitch;
+        const auto destination_offset = static_cast<std::size_t>(footprint.Offset) +
+            static_cast<std::size_t>(row) * footprint.Footprint.RowPitch;
+        std::memcpy(mapped + destination_offset, atlas.pixels.data() + source_offset, source_pitch);
+    }
+    upload->Unmap(0U, nullptr);
+    throw_if_failed(command_allocators_[frame_index_]->Reset(), "Reset UI font allocator");
+    throw_if_failed(command_list_->Reset(command_allocators_[frame_index_].Get(), nullptr), "Reset UI font command list");
+    D3D12_TEXTURE_COPY_LOCATION destination{}; destination.pResource = texture.Get();
+    destination.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX; destination.SubresourceIndex = 0U;
+    D3D12_TEXTURE_COPY_LOCATION source{}; source.pResource = upload.Get();
+    source.Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT; source.PlacedFootprint = footprint;
+    command_list_->CopyTextureRegion(&destination, 0U, 0U, 0U, &source, nullptr);
+    D3D12_RESOURCE_BARRIER barrier{}; barrier.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+    barrier.Transition.pResource = texture.Get(); barrier.Transition.StateBefore = D3D12_RESOURCE_STATE_COPY_DEST;
+    barrier.Transition.StateAfter = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
+    barrier.Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
+    command_list_->ResourceBarrier(1U, &barrier);
+    throw_if_failed(command_list_->Close(), "Close UI font command list");
+    ID3D12CommandList* lists[]{command_list_.Get()}; command_queue_->ExecuteCommandLists(1U, lists); wait_idle();
+    Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> heap;
+    D3D12_DESCRIPTOR_HEAP_DESC heap_desc{}; heap_desc.Type = D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV;
+    heap_desc.NumDescriptors = 1U; heap_desc.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE;
+    throw_if_failed(device_->CreateDescriptorHeap(&heap_desc, IID_PPV_ARGS(&heap)), "CreateDescriptorHeap(UI font)");
+    D3D12_SHADER_RESOURCE_VIEW_DESC srv{}; srv.Format = DXGI_FORMAT_R8_UNORM;
+    srv.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D; srv.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+    srv.Texture2D.MipLevels = 1U;
+    device_->CreateShaderResourceView(texture.Get(), &srv, heap->GetCPUDescriptorHandleForHeapStart());
+    ui_font_texture_ = std::move(texture); ui_font_heap_ = std::move(heap); ui_font_generation_ = atlas.generation;
+    ++frame_metrics_.resource_creations_ui;
 }
 
 void Dx12Renderer::update_metro_overview(const MetroOverviewMesh& overview) {
@@ -1909,6 +1976,12 @@ void Dx12Renderer::render_frame() {
         copy_backbuffer(non_ui_capture_readback.Get(), D3D12_RESOURCE_STATE_RENDER_TARGET);
     }
     if (ui_vertex_buffers_[frame_index_] && ui_index_buffers_[frame_index_] && !pending_ui_.indices.empty()) {
+        if (ui_font_heap_) {
+            ID3D12DescriptorHeap* descriptor_heaps[]{ui_font_heap_.Get()};
+            command_list_->SetDescriptorHeaps(1U, descriptor_heaps);
+            command_list_->SetGraphicsRootDescriptorTable(1, ui_font_heap_->GetGPUDescriptorHandleForHeapStart());
+            command_list_->SetGraphicsRoot32BitConstant(2, 0U, 0);
+        }
         command_list_->SetPipelineState(ui_pipeline_state_.Get());
         const auto vertex_view = ui_vertex_buffers_[frame_index_]->vertex_buffer_view(sizeof(ui::UiRenderVertex));
         const auto index_view = ui_index_buffers_[frame_index_]->index_buffer_view();
@@ -2009,6 +2082,9 @@ void Dx12Renderer::shutdown() noexcept {
     building_index_buffer_.reset();
     building_texture_array_.Reset();
     building_texture_heap_.Reset();
+    ui_font_texture_.Reset();
+    ui_font_heap_.Reset();
+    ui_font_generation_ = 0U;
     for (auto& buffer : preview_vertex_buffers_) buffer.reset();
     for (auto& buffer : preview_index_buffers_) buffer.reset();
     for (auto& buffer : preview_traffic_buffers_) buffer.reset();

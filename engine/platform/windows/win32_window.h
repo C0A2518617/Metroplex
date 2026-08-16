@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <array>
 #include <functional>
+#include <string>
 
 namespace metroplex::platform::windows {
 
@@ -29,6 +30,7 @@ public:
     [[nodiscard]] bool consume_right_drag(std::int32_t& delta_x, std::int32_t& delta_y) noexcept;
     [[nodiscard]] bool consume_middle_drag(std::int32_t& delta_x, std::int32_t& delta_y) noexcept;
     [[nodiscard]] float consume_mouse_wheel() noexcept;
+    [[nodiscard]] std::string consume_text_input();
 
     [[nodiscard]] HWND native_handle() const noexcept { return hwnd_; }
     [[nodiscard]] std::uint32_t width() const noexcept { return width_; }
@@ -58,6 +60,7 @@ private:
     std::int32_t middle_drag_delta_x_ = 0;
     std::int32_t middle_drag_delta_y_ = 0;
     float wheel_delta_ = 0.0F;
+    std::wstring text_input_;
 };
 
 } // namespace metroplex::platform::windows

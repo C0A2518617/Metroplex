@@ -15,7 +15,7 @@ set(CMAKE_LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib")
 set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib")
 
 if(MSVC)
-    add_compile_options(/W4 /WX /permissive- /EHsc /Zc:__cplusplus)
+    add_compile_options(/W4 /WX /permissive- /EHsc /Zc:__cplusplus /utf-8)
     add_compile_definitions(NOMINMAX WIN32_LEAN_AND_MEAN UNICODE _UNICODE)
     add_link_options(/WX)
     if(CMAKE_GENERATOR MATCHES "Ninja" AND
@@ -94,6 +94,8 @@ set(METROPLEX_ENGINE_SOURCES
     engine/freight/logistics_system.cpp
     engine/regional/regional_system.cpp
     engine/ui/player_ui.cpp
+    engine/ui/font.cpp
+    engine/ui/text_input.cpp
     engine/ui/player_ui_render.cpp
     engine/ui/production_ui.cpp
     engine/ui/data_visualization.cpp
@@ -115,6 +117,9 @@ set(METROPLEX_ENGINE_SOURCES
 
 add_library(metroplex_engine STATIC ${METROPLEX_ENGINE_SOURCES})
 target_include_directories(metroplex_engine PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
+if(WIN32)
+    target_link_libraries(metroplex_engine PUBLIC dwrite)
+endif()
 target_compile_definitions(metroplex_engine PUBLIC
     $<$<CONFIG:Debug>:METROPLEX_DEBUG_BUILD=1>
     $<$<BOOL:${METROPLEX_DEMO_BUILD}>:METROPLEX_DEMO_BUILD=1>
@@ -138,7 +143,7 @@ if(WIN32)
         engine/graphics/dx12/dx12_renderer.cpp
     )
     target_include_directories(metroplex_dx12 PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
-    target_link_libraries(metroplex_dx12 PUBLIC metroplex_engine d3d12 dxgi dxguid windowscodecs ole32)
+    target_link_libraries(metroplex_dx12 PUBLIC metroplex_engine d3d12 dxgi dxguid windowscodecs ole32 imm32)
     target_compile_definitions(metroplex_dx12 PUBLIC
         $<$<BOOL:${METROPLEX_ENABLE_DX12_DEBUG_LAYER}>:METROPLEX_ENABLE_DX12_DEBUG_LAYER=1>
         $<$<BOOL:${METROPLEX_ENABLE_GPU_VALIDATION}>:METROPLEX_ENABLE_GPU_VALIDATION=1>

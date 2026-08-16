@@ -202,6 +202,7 @@ private:
     void create_building_mesh();
     void create_building_textures();
     void create_depth_buffer();
+    void upload_ui_font_atlas(const ui::UiFontAtlas& atlas);
     void release_render_targets() noexcept;
     void wait_for_frame(std::uint32_t frame);
     void read_gpu_timestamp(std::uint32_t frame);
@@ -332,6 +333,9 @@ private:
     std::unique_ptr<Dx12Buffer> ui_vertex_buffers_[frame_count];
     std::unique_ptr<Dx12Buffer> ui_index_buffers_[frame_count];
     std::uint64_t ui_buffer_revisions_[frame_count]{};
+    Microsoft::WRL::ComPtr<ID3D12Resource> ui_font_texture_;
+    Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> ui_font_heap_;
+    std::uint64_t ui_font_generation_ = 0U;
     ui::PlayerUiMesh pending_ui_;
     std::uint64_t ui_revision_ = 1;
     Microsoft::WRL::ComPtr<ID3D12QueryHeap> timestamp_query_heap_;
