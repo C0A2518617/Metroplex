@@ -7,6 +7,7 @@
 #include <chrono>
 #include <cmath>
 #include <limits>
+#include <numbers>
 #include <stdexcept>
 #include <string>
 
@@ -169,6 +170,55 @@ void append_oriented_box(RoadRenderMesh& mesh, double center_x, double base_y, d
     constexpr std::uint32_t faces[] = {0,1,2, 0,2,3, 4,6,5, 4,7,6, 0,4,5, 0,5,1,
         1,5,6, 1,6,2, 2,6,7, 2,7,3, 3,7,4, 3,4,0};
     for (const auto index : faces) mesh.indices.push_back(base + index);
+}
+
+void append_vertical_disc(RoadRenderMesh& mesh, double center_x, double center_y, double center_z,
+    double face_x, double face_z, double radius, double thickness,
+    std::uint32_t profile_code, std::uint32_t special_flag,
+    corridor::CorridorElementType element_type) {
+    const auto magnitude = std::hypot(face_x, face_z);
+    if (magnitude <= epsilon || radius <= epsilon || thickness <= epsilon) return;
+    face_x /= magnitude;
+    face_z /= magnitude;
+    const double horizontal_x = -face_z;
+    const double horizontal_z = face_x;
+    constexpr std::uint32_t sides = 20U;
+    const auto flags = static_cast<std::uint32_t>(RoadRenderCorridorBand) | special_flag |
+        (static_cast<std::uint32_t>(element_type) << road_render_element_shift) |
+        (static_cast<std::uint32_t>(corridor::CorridorSurface::Concrete) << road_render_surface_shift);
+    const auto append_vertex = [&](double x, double y, double z) {
+        RoadRenderVertex vertex{{static_cast<float>(x), static_cast<float>(y), static_cast<float>(z)},
+            {0.48F, 0.50F, 0.50F, 1.0F}};
+        vertex.road_profile = profile_code;
+        vertex.road_flags = flags;
+        mesh.vertices.push_back(vertex);
+        mesh.structural_values.push_back(0U);
+    };
+    const auto base = static_cast<std::uint32_t>(mesh.vertices.size());
+    for (const auto side : {-1.0, 1.0}) {
+        append_vertex(center_x + face_x * thickness * 0.5 * side,
+            center_y, center_z + face_z * thickness * 0.5 * side);
+        for (std::uint32_t index = 0U; index < sides; ++index) {
+            const auto angle = static_cast<double>(index) * 2.0 * std::numbers::pi / sides;
+            append_vertex(center_x + face_x * thickness * 0.5 * side + horizontal_x * std::cos(angle) * radius,
+                center_y + std::sin(angle) * radius,
+                center_z + face_z * thickness * 0.5 * side + horizontal_z * std::cos(angle) * radius);
+        }
+    }
+    const auto back_center = base;
+    const auto front_center = base + sides + 1U;
+    for (std::uint32_t index = 0U; index < sides; ++index) {
+        const auto next = (index + 1U) % sides;
+        const auto back = base + 1U + index;
+        const auto back_next = base + 1U + next;
+        const auto front = front_center + 1U + index;
+        const auto front_next = front_center + 1U + next;
+        mesh.indices.insert(mesh.indices.end(), {
+            back_center, back_next, back,
+            front_center, front, front_next,
+            back, back_next, front_next,
+            back, front_next, front});
+    }
 }
 
 bool sample_render_path(std::span<const transport::RoadGeometryPoint> points,
@@ -597,6 +647,9 @@ RoadRenderMesh build_road_segment_mesh(const transport::RoadNetworkSource& sourc
                     -runtime.left_extent + std::max(sidewalk_width * 0.55, scale * 0.28) :
                     runtime.right_extent - std::max(sidewalk_width * 0.55, scale * 0.28);
                 const transport::RoadGeometryPoint normal{-tangent.y, tangent.x};
+                const auto face_sign = minimum_side ? 1.0 : -1.0;
+                const transport::RoadGeometryPoint face_direction{
+                    tangent.x * face_sign, tangent.y * face_sign};
                 const transport::RoadGeometryPoint position{
                     point.x + normal.x * lateral, point.y + normal.y * lateral};
                 const auto base_height = furniture_base(point, tangent, lateral, elevation,
@@ -607,18 +660,18 @@ RoadRenderMesh build_road_segment_mesh(const transport::RoadNetworkSource& sourc
                     tangent.x, tangent.y, pole_width, pole_width, pole_height,
                     profile_code, RoadRenderRoadsideProp,
                     corridor::CorridorElementType::Separator);
-                // A red backing and smaller white face keep the Japanese
-                // circular-limit-sign silhouette readable without introducing
-                // a texture/asset dependency in this presentation pass.
-                append_oriented_box(mesh, position.x, base_height + scale * 1.72, position.y,
-                    normal.x, normal.y, scale * 0.43, scale * 0.045, scale * 0.62,
+                // Japan's maximum-speed sign is a circular red ring with a
+                // white face and dark-blue numerals. Separate discs avoid the
+                // red rectangular backing that read as a temporary billboard.
+                append_vertical_disc(mesh, position.x, base_height + scale * 2.03, position.y,
+                    face_direction.x, face_direction.y, scale * 0.43, scale * 0.07,
                     profile_code, RoadRenderRoadsideProp,
                     corridor::CorridorElementType::Platform);
-                append_oriented_box(mesh,
-                    position.x + tangent.x * scale * 0.05,
-                    base_height + scale * 1.80,
-                    position.y + tangent.y * scale * 0.05,
-                    normal.x, normal.y, scale * 0.35, scale * 0.025, scale * 0.45,
+                append_vertical_disc(mesh,
+                    position.x + face_direction.x * scale * 0.048,
+                    base_height + scale * 2.03,
+                    position.y + face_direction.y * scale * 0.048,
+                    face_direction.x, face_direction.y, scale * 0.32, scale * 0.015,
                     profile_code, RoadRenderRoadsideProp,
                     corridor::CorridorElementType::ParkingLane);
                 constexpr std::array<std::uint8_t, 10U> digit_segments{
@@ -635,8 +688,8 @@ RoadRenderMesh build_road_segment_mesh(const transport::RoadNetworkSource& sourc
                     digit_gap * static_cast<double>(speed_text.size() - 1U);
                 const auto digit_base_height = base_height + scale * 1.855;
                 const transport::RoadGeometryPoint face_center{
-                    position.x + tangent.x * scale * 0.078,
-                    position.y + tangent.y * scale * 0.078};
+                    position.x + face_direction.x * scale * 0.078,
+                    position.y + face_direction.y * scale * 0.078};
                 const auto append_digit_box = [&](double horizontal, double vertical,
                     double half_length, double height) {
                     const transport::RoadGeometryPoint digit_position{
@@ -646,7 +699,7 @@ RoadRenderMesh build_road_segment_mesh(const transport::RoadNetworkSource& sourc
                         digit_base_height + vertical, digit_position.y,
                         normal.x, normal.y, half_length, scale * 0.012, height,
                         profile_code, RoadRenderRoadsideProp,
-                        corridor::CorridorElementType::Separator);
+                        corridor::CorridorElementType::BikeLane);
                 };
                 for (std::size_t digit_index = 0U; digit_index < speed_text.size(); ++digit_index) {
                     const auto digit = static_cast<std::size_t>(speed_text[digit_index] - '0');

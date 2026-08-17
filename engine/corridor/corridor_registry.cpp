@@ -125,6 +125,19 @@ CorridorDefinition japanese_two_lane() {
     return value;
 }
 
+CorridorDefinition japanese_two_lane_marked() {
+    auto value = japanese_two_lane();
+    value.asset_id = built_in_corridor_asset_id(BuiltInCorridorPreset::Japanese2LaneMarked);
+    value.name = "Japanese 2-Lane Marked";
+    for (auto& element : value.elements) {
+        if (element.type == CorridorElementType::VehicleLane) element.maximum_speed_kmh = 50.0;
+    }
+    value.simulation_rules.free_flow_cost = 1.30;
+    // Collector presentation selects the Japanese white dashed centre line.
+    value.visual_style.legacy_profile_code = 2U;
+    return value;
+}
+
 CorridorDefinition japanese_four_lane() {
     CorridorDefinition value{};
     value.asset_id = built_in_corridor_asset_id(BuiltInCorridorPreset::Japanese4Lane);
@@ -225,7 +238,8 @@ BuiltInCorridorPreset sanitize(BuiltInCorridorPreset preset) noexcept {
     case BuiltInCorridorPreset::Japanese2Lane:
     case BuiltInCorridorPreset::Japanese4Lane:
     case BuiltInCorridorPreset::Japanese6Lane:
-    case BuiltInCorridorPreset::Japanese8Lane: return preset;
+    case BuiltInCorridorPreset::Japanese8Lane:
+    case BuiltInCorridorPreset::Japanese2LaneMarked: return preset;
     }
     return BuiltInCorridorPreset::LocalStreet;
 }
@@ -298,6 +312,7 @@ const RuntimeCorridorRegistry& built_in_corridor_registry() noexcept {
         add(japanese_four_lane());
         add(japanese_six_lane());
         add(japanese_eight_lane());
+        add(japanese_two_lane_marked());
         return value;
     }();
     return registry;

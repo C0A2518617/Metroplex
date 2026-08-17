@@ -206,6 +206,7 @@ private:
     void create_ui_pipeline();
     void create_building_mesh();
     void create_building_textures();
+    void create_road_textures();
     void create_depth_buffer();
     void upload_ui_font_atlas(const ui::UiFontAtlas& atlas);
     void upload_ui_icon_atlas(const ui::UiIconAtlas& atlas);
@@ -320,6 +321,10 @@ private:
     Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> building_texture_heap_;
     std::uint32_t building_texture_slices_ = 0;
     std::size_t building_texture_bytes_ = 0;
+    Microsoft::WRL::ComPtr<ID3D12Resource> road_texture_array_;
+    Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> road_texture_heap_;
+    std::uint32_t road_texture_slices_ = 0;
+    std::size_t road_texture_bytes_ = 0;
     std::unique_ptr<Dx12Buffer> preview_vertex_buffers_[frame_count];
     std::unique_ptr<Dx12Buffer> preview_index_buffers_[frame_count];
     std::unique_ptr<Dx12Buffer> preview_traffic_buffers_[frame_count];

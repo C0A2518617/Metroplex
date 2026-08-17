@@ -3042,6 +3042,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     if (action == "openPreset") {
                         const auto preset_name = web_json_string(message, "preset").value_or("Local");
                         const auto preset = preset_name == "Japanese2Lane" ? corridor::BuiltInCorridorPreset::Japanese2Lane :
+                            preset_name == "Japanese2LaneMarked" ? corridor::BuiltInCorridorPreset::Japanese2LaneMarked :
                             preset_name == "Japanese4Lane" ? corridor::BuiltInCorridorPreset::Japanese4Lane :
                             preset_name == "Japanese6Lane" ? corridor::BuiltInCorridorPreset::Japanese6Lane :
                             preset_name == "Japanese8Lane" ? corridor::BuiltInCorridorPreset::Japanese8Lane :

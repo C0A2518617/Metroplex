@@ -206,6 +206,7 @@ void Dx12Renderer::initialize(HWND window, std::uint32_t width, std::uint32_t he
     create_building_pipeline();
     create_ui_pipeline();
     create_building_mesh();
+    create_road_textures();
     create_building_textures();
     initialized_ = true;
     core::log(core::LogLevel::Info, "DirectX 12 device, swapchain, render targets, and synchronization initialized");
@@ -735,6 +736,162 @@ void Dx12Renderer::create_building_textures() {
     D3D12_DESCRIPTOR_HEAP_DESC heap_desc{}; heap_desc.Type = D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV; heap_desc.NumDescriptors = 1; heap_desc.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE; throw_if_failed(device_->CreateDescriptorHeap(&heap_desc, IID_PPV_ARGS(&building_texture_heap_)), "CreateDescriptorHeap(building textures)");
     D3D12_SHADER_RESOURCE_VIEW_DESC srv{}; srv.Format = DXGI_FORMAT_R8G8B8A8_UNORM; srv.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2DARRAY; srv.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING; srv.Texture2DArray.MipLevels = 1; srv.Texture2DArray.ArraySize = building_texture_slices_; device_->CreateShaderResourceView(building_texture_array_.Get(), &srv, building_texture_heap_->GetCPUDescriptorHandleForHeapStart());
     factory.Reset(); if (uninitialize_com) CoUninitialize(); core::log(core::LogLevel::Info, "manifest building textures uploaded to a shared DX12 texture array");
+}
+
+void Dx12Renderer::create_road_textures() {
+    const HRESULT com_result = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+    const bool uninitialize_com = SUCCEEDED(com_result);
+    ComPtr<IWICImagingFactory> factory;
+    throw_if_failed(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER,
+        IID_PPV_ARGS(&factory)), "CoCreateInstance(WIC road textures)");
+    constexpr std::uint32_t width = 512U;
+    constexpr std::uint32_t height = 512U;
+    constexpr std::uint32_t bytes_per_pixel = 4U;
+    const auto fallback = [](std::size_t slice) {
+        std::vector<std::byte> pixels(static_cast<std::size_t>(width) * height * bytes_per_pixel);
+        for (std::uint32_t y = 0U; y < height; ++y) {
+            for (std::uint32_t x = 0U; x < width; ++x) {
+                const auto hash = (x * 1664525U + y * 1013904223U +
+                    static_cast<std::uint32_t>(slice) * 2246822519U) ^ (x * y);
+                const auto noise = static_cast<unsigned char>((hash >> 25U) & 0x1fU);
+                unsigned char red = 48U, green = 49U, blue = 50U;
+                if (slice == 1U) { red = 91U; green = 70U; blue = 47U; }
+                if (slice == 2U) { red = 222U; green = 222U; blue = 214U; }
+                const auto offset = (static_cast<std::size_t>(y) * width + x) * bytes_per_pixel;
+                const auto variation = static_cast<int>(noise) - 15;
+                pixels[offset] = std::byte{static_cast<unsigned char>(std::clamp(static_cast<int>(red) + variation, 0, 255))};
+                pixels[offset + 1U] = std::byte{static_cast<unsigned char>(std::clamp(static_cast<int>(green) + variation, 0, 255))};
+                pixels[offset + 2U] = std::byte{static_cast<unsigned char>(std::clamp(static_cast<int>(blue) + variation, 0, 255))};
+                pixels[offset + 3U] = std::byte{255U};
+            }
+        }
+        return pixels;
+    };
+    const auto decode = [&](const std::filesystem::path& path, std::vector<std::byte>& pixels) {
+        ComPtr<IWICBitmapDecoder> decoder;
+        if (FAILED(factory->CreateDecoderFromFilename(path.c_str(), nullptr, GENERIC_READ,
+            WICDecodeMetadataCacheOnDemand, &decoder))) return false;
+        ComPtr<IWICBitmapFrameDecode> frame;
+        if (FAILED(decoder->GetFrame(0U, &frame))) return false;
+        ComPtr<IWICBitmapScaler> scaler;
+        if (FAILED(factory->CreateBitmapScaler(&scaler)) || FAILED(scaler->Initialize(
+            frame.Get(), width, height, WICBitmapInterpolationModeFant))) return false;
+        ComPtr<IWICFormatConverter> converter;
+        if (FAILED(factory->CreateFormatConverter(&converter)) || FAILED(converter->Initialize(
+            scaler.Get(), GUID_WICPixelFormat32bppRGBA, WICBitmapDitherTypeNone,
+            nullptr, 0.0, WICBitmapPaletteTypeCustom))) return false;
+        pixels.resize(static_cast<std::size_t>(width) * height * bytes_per_pixel);
+        return SUCCEEDED(converter->CopyPixels(nullptr, width * bytes_per_pixel,
+            static_cast<UINT>(pixels.size()), reinterpret_cast<BYTE*>(pixels.data())));
+    };
+    const auto texture_root = shipping::RuntimePaths::from_process().asset_root / "textures/roads";
+    const std::array paths{texture_root / "asphalt.png", texture_root / "dirt.png",
+        texture_root / "white_line.png"};
+    std::vector<std::vector<std::byte>> images;
+    images.reserve(paths.size());
+    for (std::size_t slice = 0U; slice < paths.size(); ++slice) {
+        std::vector<std::byte> pixels;
+        if (!decode(paths[slice], pixels)) {
+            pixels = fallback(slice);
+            core::log(core::LogLevel::Warning,
+                std::format("road texture decode failed for {}; using generated fallback", paths[slice].string()));
+        }
+        images.push_back(std::move(pixels));
+    }
+    road_texture_slices_ = static_cast<std::uint32_t>(images.size());
+    road_texture_bytes_ = images.size() * static_cast<std::size_t>(width) * height * bytes_per_pixel;
+
+    D3D12_HEAP_PROPERTIES default_heap{};
+    default_heap.Type = D3D12_HEAP_TYPE_DEFAULT;
+    D3D12_RESOURCE_DESC texture_desc{};
+    texture_desc.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D;
+    texture_desc.Width = width;
+    texture_desc.Height = height;
+    texture_desc.DepthOrArraySize = static_cast<UINT16>(images.size());
+    texture_desc.MipLevels = 1U;
+    texture_desc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+    texture_desc.SampleDesc.Count = 1U;
+    texture_desc.Layout = D3D12_TEXTURE_LAYOUT_UNKNOWN;
+    throw_if_failed(device_->CreateCommittedResource(&default_heap, D3D12_HEAP_FLAG_NONE,
+        &texture_desc, D3D12_RESOURCE_STATE_COPY_DEST, nullptr,
+        IID_PPV_ARGS(&road_texture_array_)), "CreateCommittedResource(road texture array)");
+    std::vector<D3D12_PLACED_SUBRESOURCE_FOOTPRINT> layouts(images.size());
+    std::vector<UINT> row_counts(images.size());
+    std::vector<UINT64> row_sizes(images.size());
+    UINT64 upload_size = 0U;
+    device_->GetCopyableFootprints(&texture_desc, 0U, static_cast<UINT>(images.size()), 0U,
+        layouts.data(), row_counts.data(), row_sizes.data(), &upload_size);
+    D3D12_HEAP_PROPERTIES upload_heap{};
+    upload_heap.Type = D3D12_HEAP_TYPE_UPLOAD;
+    D3D12_RESOURCE_DESC upload_desc{};
+    upload_desc.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
+    upload_desc.Width = upload_size;
+    upload_desc.Height = 1U;
+    upload_desc.DepthOrArraySize = 1U;
+    upload_desc.MipLevels = 1U;
+    upload_desc.SampleDesc.Count = 1U;
+    upload_desc.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+    ComPtr<ID3D12Resource> upload;
+    throw_if_failed(device_->CreateCommittedResource(&upload_heap, D3D12_HEAP_FLAG_NONE,
+        &upload_desc, D3D12_RESOURCE_STATE_GENERIC_READ, nullptr,
+        IID_PPV_ARGS(&upload)), "CreateCommittedResource(road texture upload)");
+    std::byte* mapped = nullptr;
+    D3D12_RANGE no_read{0U, 0U};
+    throw_if_failed(upload->Map(0U, &no_read, reinterpret_cast<void**>(&mapped)),
+        "Map(road texture upload)");
+    for (std::size_t slice = 0U; slice < images.size(); ++slice) {
+        for (std::uint32_t row = 0U; row < height; ++row) {
+            std::memcpy(mapped + layouts[slice].Offset +
+                static_cast<std::size_t>(row) * layouts[slice].Footprint.RowPitch,
+                images[slice].data() + static_cast<std::size_t>(row) * width * bytes_per_pixel,
+                static_cast<std::size_t>(width) * bytes_per_pixel);
+        }
+    }
+    upload->Unmap(0U, nullptr);
+    throw_if_failed(command_allocators_[0]->Reset(), "Reset road texture command allocator");
+    throw_if_failed(command_list_->Reset(command_allocators_[0].Get(), nullptr),
+        "Reset road texture command list");
+    for (std::size_t slice = 0U; slice < images.size(); ++slice) {
+        D3D12_TEXTURE_COPY_LOCATION destination{};
+        destination.pResource = road_texture_array_.Get();
+        destination.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
+        destination.SubresourceIndex = static_cast<UINT>(slice);
+        D3D12_TEXTURE_COPY_LOCATION source{};
+        source.pResource = upload.Get();
+        source.Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;
+        source.PlacedFootprint = layouts[slice];
+        command_list_->CopyTextureRegion(&destination, 0U, 0U, 0U, &source, nullptr);
+    }
+    D3D12_RESOURCE_BARRIER barrier{};
+    barrier.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+    barrier.Transition.pResource = road_texture_array_.Get();
+    barrier.Transition.StateBefore = D3D12_RESOURCE_STATE_COPY_DEST;
+    barrier.Transition.StateAfter = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
+    barrier.Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
+    command_list_->ResourceBarrier(1U, &barrier);
+    throw_if_failed(command_list_->Close(), "Close road texture command list");
+    ID3D12CommandList* lists[]{command_list_.Get()};
+    command_queue_->ExecuteCommandLists(1U, lists);
+    wait_idle();
+
+    D3D12_DESCRIPTOR_HEAP_DESC heap_desc{};
+    heap_desc.Type = D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV;
+    heap_desc.NumDescriptors = 1U;
+    heap_desc.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE;
+    throw_if_failed(device_->CreateDescriptorHeap(&heap_desc,
+        IID_PPV_ARGS(&road_texture_heap_)), "CreateDescriptorHeap(road textures)");
+    D3D12_SHADER_RESOURCE_VIEW_DESC srv{};
+    srv.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+    srv.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2DARRAY;
+    srv.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+    srv.Texture2DArray.MipLevels = 1U;
+    srv.Texture2DArray.ArraySize = road_texture_slices_;
+    device_->CreateShaderResourceView(road_texture_array_.Get(), &srv,
+        road_texture_heap_->GetCPUDescriptorHandleForHeapStart());
+    factory.Reset();
+    if (uninitialize_com) CoUninitialize();
+    core::log(core::LogLevel::Info,
+        "Japanese road presentation textures uploaded to a shared DX12 texture array");
 }
 
 void Dx12Renderer::set_road_mesh(const RoadRenderMesh& mesh) {
@@ -1931,9 +2088,12 @@ void Dx12Renderer::render_frame() {
         command_list_->SetGraphicsRoot32BitConstants(3, 10, &constants, 0);
     };
     bind_terrain_constants(false);
-    if (building_texture_heap_) {
-        ID3D12DescriptorHeap* descriptor_heaps[]{building_texture_heap_.Get()}; command_list_->SetDescriptorHeaps(1, descriptor_heaps);
-        command_list_->SetGraphicsRootDescriptorTable(1, building_texture_heap_->GetGPUDescriptorHandleForHeapStart()); command_list_->SetGraphicsRoot32BitConstant(2, building_texture_slices_, 0);
+    if (road_texture_heap_) {
+        ID3D12DescriptorHeap* descriptor_heaps[]{road_texture_heap_.Get()};
+        command_list_->SetDescriptorHeaps(1U, descriptor_heaps);
+        command_list_->SetGraphicsRootDescriptorTable(1U,
+            road_texture_heap_->GetGPUDescriptorHandleForHeapStart());
+        command_list_->SetGraphicsRoot32BitConstant(2U, road_texture_slices_, 0U);
     }
     command_list_->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
     frame_metrics_.draw_calls = 0U;
@@ -2110,6 +2270,13 @@ void Dx12Renderer::render_frame() {
         frame_metrics_.triangles += static_cast<std::size_t>(pending_preview_.indices.size()) / 3U;
     }
     if (draw_buildings && !instance_batches_.empty() && building_vertex_buffer_ && building_index_buffer_ && building_index_counts_[0] > 0U) {
+        if (building_texture_heap_) {
+            ID3D12DescriptorHeap* descriptor_heaps[]{building_texture_heap_.Get()};
+            command_list_->SetDescriptorHeaps(1U, descriptor_heaps);
+            command_list_->SetGraphicsRootDescriptorTable(1U,
+                building_texture_heap_->GetGPUDescriptorHandleForHeapStart());
+            command_list_->SetGraphicsRoot32BitConstant(2U, building_texture_slices_, 0U);
+        }
         command_list_->SetPipelineState(building_pipeline_state_.Get());
         const auto building_vertices_view = building_vertex_buffer_->vertex_buffer_view(sizeof(BuildingVertex));
         const auto building_index_view = building_index_buffer_->index_buffer_view();
@@ -2278,6 +2445,8 @@ void Dx12Renderer::shutdown() noexcept {
     building_index_buffer_.reset();
     building_texture_array_.Reset();
     building_texture_heap_.Reset();
+    road_texture_array_.Reset();
+    road_texture_heap_.Reset();
     ui_font_texture_.Reset();
     ui_icon_texture_.Reset();
     ui_texture_heap_.Reset();
@@ -2306,6 +2475,8 @@ void Dx12Renderer::shutdown() noexcept {
     building_index_counts_ = {};
     building_texture_slices_ = 0;
     building_texture_bytes_ = 0;
+    road_texture_slices_ = 0;
+    road_texture_bytes_ = 0;
     building_pipeline_state_.Reset();
     ui_pipeline_state_.Reset();
     depth_buffer_.Reset();

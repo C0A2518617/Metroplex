@@ -49,6 +49,10 @@ cbuffer CameraConstants : register(b0) {
     float waterLevel;
 };
 
+cbuffer RoadTextureConstants : register(b1) { uint roadTextureSliceCount; };
+Texture2DArray roadTextures : register(t0);
+SamplerState roadTextureSampler : register(s0);
+
 cbuffer TerrainMaterialConstants : register(b2) {
     uint debugMode;
     uint fixture;
@@ -143,6 +147,14 @@ float3 roadMaterial(PixelInput input) {
     const float asphaltPatch = water_hash01(input.worldPosition.xz + float2(13.7f, -9.1f),
         roadSeed ^ 0x85ebca6bU, 3.2f) - 0.5f;
     asphalt *= 1.0f + detailFade * (asphaltGrain * 0.075f + asphaltPatch * 0.10f);
+    if (roadTextureSliceCount >= 3U && detailFade > 0.0f) {
+        const float3 asphaltTexture = roadTextures.Sample(roadTextureSampler,
+            float3(input.worldPosition.xz / 3.6f, 0.0f)).rgb;
+        const float textureLuma = dot(asphaltTexture, float3(0.299f, 0.587f, 0.114f));
+        // Preserve the authored road-class value while borrowing aggregate,
+        // small cracks and repairs from the supplied photograph.
+        asphalt *= lerp(1.0f, 0.72f + textureLuma * 0.85f, detailFade * 0.42f);
+    }
 
     const bool corridorBand = (input.roadFlags & 2U) != 0U;
     if (corridorBand) {
@@ -174,7 +186,14 @@ float3 roadMaterial(PixelInput input) {
             bandColor = float3(0.30f, 0.305f, 0.295f) + concreteVariation * 0.045f * detailFade;
         }
         else if (elementType == 3U) bandColor = float3(0.16f, 0.17f, 0.17f); // Separator
-        else if (elementType == 4U) bandColor = asphalt * (0.76f + asphaltPatch * 0.08f * detailFade); // Shoulder
+        else if (elementType == 4U) {
+            bandColor = asphalt * (0.76f + asphaltPatch * 0.08f * detailFade); // Shoulder
+            if (roadTextureSliceCount >= 3U && detailFade > 0.0f) {
+                const float3 dirtTexture = roadTextures.Sample(roadTextureSampler,
+                    float3(input.worldPosition.xz / 2.8f, 1.0f)).rgb;
+                bandColor = lerp(bandColor, dirtTexture * 0.43f, detailFade * 0.22f);
+            }
+        }
         else if (elementType == 5U) bandColor = float3(0.15f, 0.16f, 0.17f); // Parking
         else if (elementType == 6U) bandColor = float3(0.24f, 0.31f, 0.20f); // Decoration
         else if (elementType == 7U) bandColor = float3(0.34f, 0.18f, 0.14f); // Bike lane
@@ -188,14 +207,15 @@ float3 roadMaterial(PixelInput input) {
                 (0.35f + raisedDot * 0.65f) * max(detailFade, 0.4f));
         }
         if (guardrail) bandColor = float3(0.55f, 0.57f, 0.58f);
-        if (pedestrianFence) bandColor = float3(0.35f, 0.38f, 0.37f);
+        if (pedestrianFence) bandColor = float3(0.82f, 0.84f, 0.82f);
         if (streetLight) bandColor = float3(0.22f, 0.24f, 0.25f);
         if (lampHead) bandColor = float3(1.0f, 0.88f, 0.56f);
         if (roadsideProp) {
             bandColor = elementType == 10U ? float3(0.78f, 0.06f, 0.045f) :
                 (elementType == 6U ? float3(0.82f, 0.10f, 0.045f) :
                 (elementType == 5U ? float3(0.91f, 0.91f, 0.86f) :
-                float3(0.16f, 0.18f, 0.18f)));
+                (elementType == 7U ? float3(0.06f, 0.16f, 0.34f) :
+                float3(0.16f, 0.18f, 0.18f))));
         }
         if (trafficSignal) {
             bandColor = elementType == 7U ? float3(1.0f, 0.04f, 0.025f) :
@@ -207,8 +227,14 @@ float3 roadMaterial(PixelInput input) {
         if (elementBoundary) bandColor = float3(0.085f, 0.09f, 0.095f);
         if (laneMarking) {
             const float mask = dashedMarking ? dashMask(longitudinal, 3.0f, 2.2f) : 1.0f;
-            const float3 markingColor = yellowMarking ? float3(0.92f, 0.76f, 0.18f) :
+            float3 markingColor = yellowMarking ? float3(0.92f, 0.76f, 0.18f) :
                 float3(0.88f, 0.89f, 0.86f);
+            if (!yellowMarking && roadTextureSliceCount >= 3U && detailFade > 0.0f) {
+                const float3 paintTexture = roadTextures.Sample(roadTextureSampler,
+                    float3(input.worldPosition.xz / 0.75f, 2.0f)).rgb;
+                const float paintLuma = dot(paintTexture, float3(0.299f, 0.587f, 0.114f));
+                markingColor *= lerp(1.0f, 0.72f + paintLuma * 0.34f, detailFade * 0.55f);
+            }
             bandColor = lerp(asphalt, markingColor, mask * max(detailFade, 0.28f));
         }
         if (input.traffic == 255U) return lerp(bandColor, float3(0.15f, 0.85f, 1.0f), 0.78f);

@@ -17,6 +17,8 @@ enum class BuiltInCorridorPreset : std::uint8_t {
     Japanese4Lane,
     Japanese6Lane,
     Japanese8Lane,
+    // Appended to preserve the stable IDs of the existing built-in assets.
+    Japanese2LaneMarked,
 };
 
 class RuntimeCorridorRegistry {

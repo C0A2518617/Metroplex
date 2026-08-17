@@ -1990,8 +1990,8 @@ void corridor_phase_one_compatibility_tests() {
     CHECK(static_cast<std::uint8_t>(RoadProfile::Collector) == 3U);
 
     const auto& registry = built_in_corridor_registry();
-    CHECK(registry.definitions().size() == 8U);
-    CHECK(registry.runtime_types().size() == 8U);
+    CHECK(registry.definitions().size() == 9U);
+    CHECK(registry.runtime_types().size() == 9U);
     CHECK(registry.state_hash() != 0U);
     CHECK(registry.state_hash() == built_in_corridor_registry().state_hash());
 
@@ -2061,6 +2061,7 @@ void corridor_phase_one_compatibility_tests() {
     };
     constexpr std::array japanese_presets{
         ExpectedJapanesePreset{BuiltInCorridorPreset::Japanese2Lane, 2U, 11.5, false, false},
+        ExpectedJapanesePreset{BuiltInCorridorPreset::Japanese2LaneMarked, 2U, 11.5, false, false},
         ExpectedJapanesePreset{BuiltInCorridorPreset::Japanese4Lane, 4U, 20.2, true, false},
         ExpectedJapanesePreset{BuiltInCorridorPreset::Japanese6Lane, 6U, 27.5, true, false},
         ExpectedJapanesePreset{BuiltInCorridorPreset::Japanese8Lane, 8U, 37.0, true, true}};
@@ -2366,6 +2367,19 @@ void corridor_phase_three_segment_mesh_tests() {
     CHECK(std::none_of(collector_section.bands.begin(), collector_section.bands.end(), [](const auto& band) {
         return band.role == graphics::CorridorRenderBandRole::LaneMarking && band.yellow;
     }));
+    const auto& japanese_unmarked = built_in_runtime_corridor(BuiltInCorridorPreset::Japanese2Lane);
+    const auto& japanese_marked = built_in_runtime_corridor(BuiltInCorridorPreset::Japanese2LaneMarked);
+    CHECK(graphics::road_marking_policy(japanese_unmarked).centerline ==
+        graphics::RoadCenterlineStyle::None);
+    CHECK(graphics::road_marking_policy(japanese_marked).centerline ==
+        graphics::RoadCenterlineStyle::WhiteDashed);
+    const auto japanese_marked_section = graphics::build_corridor_render_section(
+        japanese_marked, graphics::CorridorRenderLod::Near);
+    CHECK(std::count_if(japanese_marked_section.bands.begin(), japanese_marked_section.bands.end(),
+        [](const auto& band) {
+            return band.role == graphics::CorridorRenderBandRole::LaneMarking &&
+                band.dashed && !band.yellow;
+        }) == 1);
 
     // A Road Builder asset must be presented from its actual cross-section,
     // even when it was originally duplicated from the Local preset and still
