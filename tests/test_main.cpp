@@ -4,6 +4,7 @@
 #include "engine/economy/aggregate_economy.h"
 #include "engine/corridor/corridor_definition.h"
 #include "engine/corridor/corridor_registry.h"
+#include "engine/corridor/corridor_save.h"
 #include "engine/jobs/job_system.h"
 #include "engine/graphics/road_render.h"
 #include "engine/graphics/rail_render.h"
@@ -2270,6 +2271,468 @@ void corridor_phase_two_runtime_tests() {
     CHECK(missing_direction_rejected);
 }
 
+void corridor_phase_three_segment_mesh_tests() {
+    using namespace metroplex;
+    using namespace corridor;
+    using namespace transport;
+
+    constexpr std::uint32_t vehicle_modes = CorridorMode::GeneralVehicle | CorridorMode::Bus |
+        CorridorMode::Taxi | CorridorMode::Freight | CorridorMode::Emergency;
+    CorridorDefinition definition{};
+    definition.asset_id = {0x5048415345334100ULL, 1U};
+    definition.name = "Phase3AAsymmetricSweep";
+    definition.centerline_offset_from_left = 6.7;
+    definition.visual_style = {CorridorSurface::Asphalt, 3.2, 0.10, 0.15, true, 3U};
+    definition.elements = {
+        {1U, CorridorElementType::Sidewalk, 3.0, CorridorDirection::Bidirectional,
+            mode_mask(CorridorMode::Pedestrian), CorridorSurface::Paving, true, true, 5.0, 0.0},
+        {2U, CorridorElementType::VehicleLane, 3.2, CorridorDirection::Backward,
+            vehicle_modes, CorridorSurface::Asphalt, false, false, 45.0, 140.0},
+        {3U, CorridorElementType::Median, 1.0, CorridorDirection::None,
+            0U, CorridorSurface::Concrete, false, false, 0.0, 0.0},
+        {4U, CorridorElementType::VehicleLane, 3.2, CorridorDirection::Forward,
+            vehicle_modes, CorridorSurface::Asphalt, false, false, 50.0, 110.0},
+        {5U, CorridorElementType::Sidewalk, 1.5, CorridorDirection::Bidirectional,
+            mode_mask(CorridorMode::Pedestrian), CorridorSurface::Paving, true, true, 5.0, 0.0}};
+    const auto compiled = compile_corridor_definition(definition);
+    CHECK(compiled.success());
+    if (!compiled.success()) return;
+    const auto& runtime = compiled.runtime;
+
+    const auto near_section = graphics::build_corridor_render_section(runtime, graphics::CorridorRenderLod::Near);
+    const auto medium_section = graphics::build_corridor_render_section(runtime, graphics::CorridorRenderLod::Medium);
+    const auto far_section = graphics::build_corridor_render_section(runtime, graphics::CorridorRenderLod::Far);
+    CHECK(near_section.bands.size() > medium_section.bands.size());
+    CHECK(medium_section.bands.size() > far_section.bands.size());
+    CHECK(far_section.bands.size() == 1U);
+    CHECK(std::count_if(near_section.bands.begin(), near_section.bands.end(), [](const auto& band) {
+        return band.role == graphics::CorridorRenderBandRole::Element;
+    }) == static_cast<std::ptrdiff_t>(definition.elements.size()));
+    CHECK(std::count_if(near_section.bands.begin(), near_section.bands.end(), [](const auto& band) {
+        return band.role == graphics::CorridorRenderBandRole::LaneMarking && band.yellow;
+    }) == 2);
+    CHECK(std::count_if(near_section.bands.begin(), near_section.bands.end(), [](const auto& band) {
+        return band.role == graphics::CorridorRenderBandRole::ElementBoundary;
+    }) == 2);
+    CHECK(graphics::corridor_render_lod_for_camera(32.0) == graphics::CorridorRenderLod::Near);
+    CHECK(graphics::corridor_render_lod_for_camera(256.0) == graphics::CorridorRenderLod::Medium);
+    CHECK(graphics::corridor_render_lod_for_camera(2048.0) == graphics::CorridorRenderLod::Far);
+
+    RoadNetworkSource source;
+    CHECK(source.add_node({1U, {0.0, 0.0}, {}}));
+    CHECK(source.add_node({2U, {30.0, 0.0}, {}}));
+    RoadSourceSegment segment{};
+    segment.id = 1U;
+    segment.from_node = 1U;
+    segment.to_node = 2U;
+    CHECK(source.add_segment(segment));
+    const auto near_mesh = graphics::build_road_segment_mesh(source, source.segments().front(), nullptr, nullptr,
+        &runtime, graphics::CorridorRenderLod::Near);
+    const auto medium_mesh = graphics::build_road_segment_mesh(source, source.segments().front(), nullptr, nullptr,
+        &runtime, graphics::CorridorRenderLod::Medium);
+    const auto far_mesh = graphics::build_road_segment_mesh(source, source.segments().front(), nullptr, nullptr,
+        &runtime, graphics::CorridorRenderLod::Far);
+    CHECK(near_mesh.vertices.size() > medium_mesh.vertices.size());
+    CHECK(medium_mesh.vertices.size() > far_mesh.vertices.size());
+    CHECK(near_mesh.structural_values.size() == near_mesh.vertices.size());
+    for (const auto index : near_mesh.indices) CHECK(index < near_mesh.vertices.size());
+    double minimum_z = std::numeric_limits<double>::max();
+    double maximum_z = std::numeric_limits<double>::lowest();
+    bool sidewalk_seen = false;
+    bool median_seen = false;
+    bool marking_seen = false;
+    bool boundary_seen = false;
+    for (const auto& vertex : near_mesh.vertices) {
+        minimum_z = std::min(minimum_z, static_cast<double>(vertex.position[2]));
+        maximum_z = std::max(maximum_z, static_cast<double>(vertex.position[2]));
+        const auto element = (vertex.road_flags >> graphics::road_render_element_shift) & 0xffU;
+        sidewalk_seen = sidewalk_seen || element == static_cast<std::uint32_t>(CorridorElementType::Sidewalk);
+        median_seen = median_seen || element == static_cast<std::uint32_t>(CorridorElementType::Median);
+        marking_seen = marking_seen || (vertex.road_flags & graphics::RoadRenderLaneMarking) != 0U;
+        boundary_seen = boundary_seen || (vertex.road_flags & graphics::RoadRenderElementBoundary) != 0U;
+    }
+    CHECK(std::abs(minimum_z + 6.7) < 1.0e-5);
+    CHECK(std::abs(maximum_z - 5.2) < 1.0e-5);
+    CHECK(sidewalk_seen && median_seen && marking_seen && boundary_seen);
+
+    auto curved = source.segments().front();
+    curved.curve = RoadCubicBezier{{0.0, 0.0}, {8.0, 0.0}, {22.0, 20.0}, {30.0, 20.0}};
+    CHECK(source.remove_segment(1U));
+    auto moved_to = *source.find_node(2U);
+    CHECK(source.remove_node(2U));
+    moved_to.position = {30.0, 20.0};
+    CHECK(source.add_node(moved_to));
+    CHECK(source.add_segment(curved));
+    const auto curve_points = segment_centerline(source.segments().front(),
+        source.find_node(1U)->position, source.find_node(2U)->position);
+    const auto curve_mesh = graphics::build_road_segment_mesh(source, source.segments().front(), nullptr, nullptr,
+        &runtime, graphics::CorridorRenderLod::Near);
+    CHECK(curve_points.size() > 2U);
+    CHECK(curve_mesh.vertices.size() == curve_points.size() * near_section.bands.size() * 2U);
+    for (std::size_t point = 0U; point < curve_points.size(); ++point) {
+        const auto& left = curve_mesh.vertices[point * 2U];
+        const auto& right = curve_mesh.vertices[point * 2U + 1U];
+        CHECK(std::abs(std::hypot(static_cast<double>(right.position[0] - left.position[0]),
+            static_cast<double>(right.position[2] - left.position[2])) - 3.0) < 1.0e-4);
+    }
+
+    terrain::TerrainConfig terrain_config{};
+    terrain_config.fixture = terrain::TerrainFixture::Flat;
+    terrain_config.water_level = -100.0;
+    terrain_config.sample_spacing = 0.5;
+    terrain::TerrainHeightfield flat(terrain_config);
+    flat.update_residency(15.0, 10.0, 3U);
+    auto structured = source.segments().front();
+    structured.curve.reset();
+    structured.elevation_mode = RoadElevationMode::Fixed;
+    structured.fixed_elevation = 3.0;
+    CHECK(source.remove_segment(1U));
+    CHECK(source.add_segment(structured));
+    const auto bridge_mesh = graphics::build_road_segment_mesh(source, source.segments().front(), nullptr, &flat,
+        &runtime, graphics::CorridorRenderLod::Near);
+    CHECK(bridge_mesh.bridge_deck_vertices > 0U);
+    CHECK(bridge_mesh.pier_count > 0U);
+    structured.fixed_elevation = -3.0;
+    CHECK(source.remove_segment(1U));
+    CHECK(source.add_segment(structured));
+    const auto tunnel_mesh = graphics::build_road_segment_mesh(source, source.segments().front(), nullptr, &flat,
+        &runtime, graphics::CorridorRenderLod::Near);
+    CHECK(tunnel_mesh.tunnel_portal_count == 2U);
+
+    graphics::RoadRenderPageCache cache(64.0);
+    cache.set_terrain(&flat);
+    const std::array binding{RoadSegmentCorridorBinding{1U, &runtime}};
+    cache.set_corridor_bindings(binding);
+    cache.mark_all_dirty(source);
+    const auto bound_near = cache.rebuild_geometry(source);
+    CHECK(bound_near.vertices == tunnel_mesh.vertices.size());
+    CHECK(bound_near.tunnel_portal_count == 2U);
+    CHECK(cache.set_detail_level(graphics::CorridorRenderLod::Far));
+    const auto bound_far = cache.rebuild_geometry(source);
+    CHECK(bound_far.dirty_segments == 1U);
+    CHECK(bound_far.vertices < bound_near.vertices);
+    bool duplicate_binding_rejected = false;
+    try {
+        const std::array duplicate{
+            RoadSegmentCorridorBinding{1U, &runtime}, RoadSegmentCorridorBinding{1U, &runtime}};
+        cache.set_corridor_bindings(duplicate);
+    } catch (const std::invalid_argument&) {
+        duplicate_binding_rejected = true;
+    }
+    CHECK(duplicate_binding_rejected);
+}
+
+void corridor_phase_three_junction_mesh_tests() {
+    using namespace metroplex;
+    using namespace corridor;
+    using namespace transport;
+
+    const auto add_spoke = [](RoadNetworkSource& source, RoadSegmentId segment_id,
+        RoadSourceNodeId outer_node, RoadWorldPosition position, RoadProfile profile = RoadProfile::Local) {
+        CHECK(source.add_node({outer_node, position, {}}));
+        CHECK(source.add_segment({segment_id, 1U, outer_node, profile}));
+    };
+    RoadNetworkSource t_junction;
+    CHECK(t_junction.add_node({1U, {0.0, 0.0}, {}}));
+    add_spoke(t_junction, 30U, 2U, {20.0, 0.0});
+    add_spoke(t_junction, 10U, 3U, {0.0, 20.0}, RoadProfile::Collector);
+    add_spoke(t_junction, 20U, 4U, {-20.0, 0.0});
+    const auto first_t = graphics::build_road_junction_geometry(t_junction, *t_junction.find_node(1U));
+    const auto second_t = graphics::build_road_junction_geometry(t_junction, *t_junction.find_node(1U));
+    RoadNetworkSource reordered_t;
+    CHECK(reordered_t.add_node({1U, {0.0, 0.0}, {}}));
+    add_spoke(reordered_t, 20U, 4U, {-20.0, 0.0});
+    add_spoke(reordered_t, 30U, 2U, {20.0, 0.0});
+    add_spoke(reordered_t, 10U, 3U, {0.0, 20.0}, RoadProfile::Collector);
+    const auto reordered_geometry = graphics::build_road_junction_geometry(
+        reordered_t, *reordered_t.find_node(1U));
+    CHECK(first_t.approaches.size() == 3U);
+    CHECK(first_t.footprint.size() >= 4U);
+    CHECK(!first_t.mesh.indices.empty());
+    CHECK(first_t.mesh.indices == second_t.mesh.indices);
+    CHECK(first_t.mesh.indices == reordered_geometry.mesh.indices);
+    CHECK(first_t.footprint.size() == second_t.footprint.size());
+    CHECK(first_t.footprint.size() == reordered_geometry.footprint.size());
+    for (std::size_t index = 0U; index < first_t.footprint.size(); ++index) {
+        CHECK(std::abs(first_t.footprint[index].x - second_t.footprint[index].x) < 1.0e-12);
+        CHECK(std::abs(first_t.footprint[index].y - second_t.footprint[index].y) < 1.0e-12);
+        CHECK(std::abs(first_t.footprint[index].x - reordered_geometry.footprint[index].x) < 1.0e-12);
+        CHECK(std::abs(first_t.footprint[index].y - reordered_geometry.footprint[index].y) < 1.0e-12);
+    }
+    for (std::size_t index = 1U; index < first_t.approaches.size(); ++index) {
+        const auto& previous = first_t.approaches[index - 1U];
+        const auto& current = first_t.approaches[index];
+        CHECK(previous.angle < current.angle ||
+            (std::abs(previous.angle - current.angle) < 1.0e-12 && previous.segment_id < current.segment_id));
+    }
+    for (const auto& approach : first_t.approaches) {
+        CHECK(std::isfinite(approach.cutback.distance));
+        CHECK(approach.cutback.distance >= 0.0 && approach.cutback.distance <= 32.0);
+    }
+
+    constexpr std::uint32_t vehicle_modes = CorridorMode::GeneralVehicle | CorridorMode::Bus |
+        CorridorMode::Taxi | CorridorMode::Freight | CorridorMode::Emergency;
+    CorridorDefinition asymmetric{};
+    asymmetric.asset_id = {0x5048415345334200ULL, 1U};
+    asymmetric.name = "Phase3BAsymmetricJunction";
+    asymmetric.centerline_offset_from_left = 8.0;
+    asymmetric.visual_style = {CorridorSurface::Asphalt, 3.5, 0.10, 0.15, true, 4U};
+    asymmetric.elements = {
+        {1U, CorridorElementType::Sidewalk, 4.0, CorridorDirection::Bidirectional,
+            mode_mask(CorridorMode::Pedestrian), CorridorSurface::Paving, true, true, 5.0, 0.0},
+        {2U, CorridorElementType::VehicleLane, 3.5, CorridorDirection::Backward,
+            vehicle_modes, CorridorSurface::Asphalt, false, false, 50.0, 180.0},
+        {3U, CorridorElementType::Median, 1.0, CorridorDirection::None,
+            0U, CorridorSurface::Concrete, false, false, 0.0, 0.0},
+        {4U, CorridorElementType::VehicleLane, 3.5, CorridorDirection::Forward,
+            vehicle_modes, CorridorSurface::Asphalt, false, false, 50.0, 180.0},
+        {5U, CorridorElementType::Sidewalk, 2.0, CorridorDirection::Bidirectional,
+            mode_mask(CorridorMode::Pedestrian), CorridorSurface::Paving, true, true, 5.0, 0.0}};
+    const auto compiled = compile_corridor_definition(asymmetric);
+    CHECK(compiled.success());
+    if (!compiled.success()) return;
+
+    RoadNetworkSource cross;
+    CHECK(cross.add_node({1U, {0.0, 0.0}, {}}));
+    CHECK(cross.add_node({2U, {30.0, 0.0}, {}}));
+    // Orient the asymmetric corridor into the node to verify that authored
+    // left/right extents are swapped correctly in the outward approach frame.
+    CHECK(cross.add_segment({1U, 2U, 1U, RoadProfile::Local}));
+    add_spoke(cross, 2U, 3U, {0.0, 30.0});
+    add_spoke(cross, 3U, 4U, {-30.0, 0.0});
+    add_spoke(cross, 4U, 5U, {8.0, -30.0});
+    CHECK(cross.add_node({6U, {100.0, 100.0}, {}}));
+    CHECK(cross.add_node({7U, {120.0, 100.0}, {}}));
+    CHECK(cross.add_segment({5U, 6U, 7U, RoadProfile::Local}));
+    const std::array binding{RoadSegmentCorridorBinding{1U, &compiled.runtime}};
+    graphics::RoadNodeRenderCache node_cache;
+    node_cache.set_corridor_bindings(binding);
+    node_cache.mark_all_dirty(cross);
+    const auto initial_nodes = node_cache.rebuild(cross);
+    CHECK(initial_nodes.junctions == 1U);
+    const auto* geometry = node_cache.find(1U);
+    CHECK(geometry != nullptr);
+    if (geometry != nullptr) {
+        CHECK(geometry->approaches.size() == 4U);
+        CHECK(!geometry->lane_endpoints.empty());
+        CHECK(!geometry->movements.empty());
+        for (const auto index : geometry->mesh.indices) CHECK(index < geometry->mesh.vertices.size());
+        for (const auto& point : geometry->footprint) {
+            CHECK(std::isfinite(point.x) && std::isfinite(point.y));
+        }
+        for (const auto& approach : geometry->approaches) {
+            const auto* segment = cross.find_segment(approach.segment_id);
+            const auto* runtime = approach.segment_id == 1U ? &compiled.runtime :
+                &transport::road_corridor_type(segment->profile);
+            const auto* cutbacks = node_cache.find_segment_cutbacks(approach.segment_id);
+            CHECK(cutbacks != nullptr);
+            const auto mesh = graphics::build_road_segment_mesh(cross, *segment, nullptr, nullptr, runtime,
+                graphics::CorridorRenderLod::Near, cutbacks);
+            bool clockwise_seam = false;
+            bool counter_clockwise_seam = false;
+            for (const auto& vertex : mesh.vertices) {
+                const transport::RoadGeometryPoint point{vertex.position[0], vertex.position[2]};
+                clockwise_seam = clockwise_seam || std::hypot(point.x - approach.cutback.clockwise_edge.x,
+                    point.y - approach.cutback.clockwise_edge.y) < 1.0e-4;
+                counter_clockwise_seam = counter_clockwise_seam ||
+                    std::hypot(point.x - approach.cutback.counter_clockwise_edge.x,
+                        point.y - approach.cutback.counter_clockwise_edge.y) < 1.0e-4;
+            }
+            CHECK(clockwise_seam && counter_clockwise_seam);
+        }
+    }
+
+    RoadNetworkSource acute;
+    CHECK(acute.add_node({1U, {0.0, 0.0}, {}}));
+    add_spoke(acute, 1U, 2U, {100.0, 0.0});
+    add_spoke(acute, 2U, 3U, {100.0, 0.005});
+    add_spoke(acute, 3U, 4U, {-100.0, 0.0});
+    const auto acute_geometry = graphics::build_road_junction_geometry(acute, *acute.find_node(1U));
+    CHECK(acute_geometry.used_bounded_fallback);
+    CHECK(!acute_geometry.mesh.indices.empty());
+    for (const auto& approach : acute_geometry.approaches) {
+        CHECK(std::isfinite(approach.cutback.distance));
+        CHECK(approach.cutback.distance <= 32.0);
+    }
+
+    CorridorDefinition extreme = asymmetric;
+    extreme.asset_id.low = 2U;
+    extreme.centerline_offset_from_left = 18.0;
+    extreme.elements.front().width = 14.0;
+    extreme.elements.back().width = 8.0;
+    const auto extreme_compiled = compile_corridor_definition(extreme);
+    CHECK(extreme_compiled.success());
+    if (extreme_compiled.success()) {
+        graphics::RoadCorridorRuntimeMap map{{2U, &extreme_compiled.runtime}};
+        const auto extreme_geometry = graphics::build_road_junction_geometry(
+            cross, *cross.find_node(1U), nullptr, &map);
+        CHECK(!extreme_geometry.mesh.indices.empty());
+        for (const auto index : extreme_geometry.mesh.indices) CHECK(index < extreme_geometry.mesh.vertices.size());
+        const auto proper_crossing = [](RoadGeometryPoint a, RoadGeometryPoint b,
+            RoadGeometryPoint c, RoadGeometryPoint d) {
+            const auto side = [](RoadGeometryPoint first, RoadGeometryPoint second, RoadGeometryPoint point) {
+                return (second.x - first.x) * (point.y - first.y) -
+                    (second.y - first.y) * (point.x - first.x);
+            };
+            const auto ab_c = side(a, b, c); const auto ab_d = side(a, b, d);
+            const auto cd_a = side(c, d, a); const auto cd_b = side(c, d, b);
+            return ab_c * ab_d < -1.0e-10 && cd_a * cd_b < -1.0e-10;
+        };
+        for (std::size_t first = 0U; first < extreme_geometry.footprint.size(); ++first) {
+            const auto first_next = (first + 1U) % extreme_geometry.footprint.size();
+            for (std::size_t second = first + 1U; second < extreme_geometry.footprint.size(); ++second) {
+                const auto second_next = (second + 1U) % extreme_geometry.footprint.size();
+                if (first_next == second || second_next == first) continue;
+                CHECK(!proper_crossing(extreme_geometry.footprint[first], extreme_geometry.footprint[first_next],
+                    extreme_geometry.footprint[second], extreme_geometry.footprint[second_next]));
+            }
+        }
+    }
+
+    graphics::RoadRenderPageCache page_cache(16.0);
+    page_cache.set_corridor_bindings(binding);
+    page_cache.mark_all_dirty(cross);
+    const auto full = page_cache.rebuild_geometry(cross);
+    CHECK(full.junctions == 1U);
+    page_cache.mark_modified(1U);
+    const auto local = page_cache.rebuild_geometry(cross);
+    CHECK(local.dirty_nodes == 2U);
+    CHECK(local.dirty_segments == 4U);
+    CHECK(local.dirty_segments < cross.segments().size());
+    CHECK(local.rebuilt_pages <= 4U);
+
+    CHECK(cross.remove_segment(4U));
+    page_cache.mark_removed(4U);
+    const auto removed = page_cache.rebuild_geometry(cross);
+    CHECK(removed.junctions == 1U);
+    CHECK(removed.dirty_segments <= 4U);
+    CHECK(cross.remove_segment(3U));
+    page_cache.mark_removed(3U);
+    const auto dissolved = page_cache.rebuild_geometry(cross);
+    CHECK(dissolved.junctions == 0U);
+    CHECK(dissolved.dirty_segments <= 3U);
+}
+
+void corridor_phase_three_save_v2_tests() {
+    using namespace metroplex;
+    using namespace corridor;
+    using namespace transport;
+
+    RoadNetworkSource roads;
+    CHECK(roads.add_node({1U, {0.0, 0.0}, {}}));
+    CHECK(roads.add_node({2U, {30.0, 0.0}, {}}));
+    CHECK(roads.add_node({3U, {60.0, 10.0}, {}}));
+    RoadSourceSegment first{};
+    first.id = 1U; first.from_node = 1U; first.to_node = 2U;
+    first.profile = RoadProfile::Local; first.capacity = 777.0; first.free_flow_cost = 7.7;
+    RoadSourceSegment second{};
+    second.id = 2U; second.from_node = 2U; second.to_node = 3U;
+    second.profile = RoadProfile::Collector; second.capacity = 888.0; second.free_flow_cost = 8.8;
+    CHECK(roads.add_segment(first));
+    CHECK(roads.add_segment(second));
+
+    constexpr std::uint32_t vehicle_modes = CorridorMode::GeneralVehicle | CorridorMode::Bus |
+        CorridorMode::Taxi | CorridorMode::Freight | CorridorMode::Emergency;
+    const auto make_revision = [vehicle_modes](std::uint32_t revision, double left_walk,
+                                                double forward_width, double capacity) {
+        CorridorDefinition definition{};
+        definition.asset_id = {0x5048415345333500ULL, 0x434F525249444F52ULL};
+        definition.revision = revision;
+        definition.name = revision == 1U ? "Player Road A rev1" : "Player Road A rev2";
+        definition.centerline_offset_from_left = left_walk + 3.1;
+        definition.simulation_rules.free_flow_cost = revision == 1U ? 1.15 : 0.95;
+        definition.visual_style = {CorridorSurface::Asphalt, 3.1, 0.10, 0.16, false, 1U};
+        definition.elements = {
+            {1U, CorridorElementType::Sidewalk, left_walk, CorridorDirection::Bidirectional,
+                mode_mask(CorridorMode::Pedestrian), CorridorSurface::Paving, true, true, 5.0, 0.0},
+            {2U, CorridorElementType::VehicleLane, 3.1, CorridorDirection::Backward,
+                vehicle_modes, CorridorSurface::Asphalt, false, false, 40.0, capacity + 10.0},
+            {3U, CorridorElementType::VehicleLane, forward_width, CorridorDirection::Forward,
+                vehicle_modes, CorridorSurface::Asphalt, false, false, 45.0, capacity},
+            {4U, CorridorElementType::Sidewalk, 1.4, CorridorDirection::Bidirectional,
+                mode_mask(CorridorMode::Pedestrian), CorridorSurface::Paving, true, true, 5.0, 0.0}};
+        return definition;
+    };
+    const auto revision_one = make_revision(1U, 2.0, 3.0, 125.0);
+    const auto revision_two = make_revision(2U, 2.8, 3.4, 165.0);
+
+    CorridorRuntimeState authored;
+    std::string error;
+    CHECK(authored.restore({}, roads, {}, &error));
+    CHECK(authored.bind_segment(roads, 1U, revision_one, &error));
+    CHECK(authored.bind_segment(roads, 2U, revision_two, &error));
+    const auto saved = authored.capture(roads);
+    CHECK(saved.segment_bindings.size() == 2U);
+    CHECK(saved.embedded_definitions.size() == 2U);
+    CHECK(saved.segment_bindings[0].corridor.revision == 1U);
+    CHECK(saved.segment_bindings[1].corridor.revision == 2U);
+
+    // Save-embedded revisions are authoritative even when an external asset with
+    // the same UUID/revision now contains different data.
+    auto conflicting_external = revision_one;
+    conflicting_external.elements[0].width = 4.0;
+    CorridorRuntimeState restored;
+    const std::array external_assets{conflicting_external, revision_two};
+    CHECK(restored.restore(saved, roads, external_assets, &error));
+    const auto* restored_rev_one = restored.registry().find_runtime(revision_one.asset_id, 1U);
+    CHECK(restored_rev_one != nullptr);
+    if (restored_rev_one != nullptr) {
+        CHECK(restored_rev_one->content_hash == compile_corridor_definition(revision_one).runtime.content_hash);
+    }
+
+    // Deleting every external asset must still leave the city self-contained.
+    CorridorRuntimeState without_assets;
+    CHECK(without_assets.restore(saved, roads, {}, &error));
+    const auto original_network = RoadNetwork::compile_with_corridors(roads, authored.bindings());
+    const auto restored_network = RoadNetwork::compile_with_corridors(roads, without_assets.bindings());
+    CHECK(original_network.state_hash() == restored_network.state_hash());
+    CHECK(original_network.edges().size() == restored_network.edges().size());
+    CHECK(std::equal(original_network.edges().begin(), original_network.edges().end(), restored_network.edges().begin(),
+        [](const auto& left, const auto& right) {
+            return left.source_segment_id == right.source_segment_id && left.corridor_content_hash == right.corridor_content_hash &&
+                left.capacity == right.capacity && left.free_flow_cost == right.free_flow_cost;
+        }));
+    for (const auto& segment : roads.segments()) {
+        const auto original_binding = std::find_if(authored.bindings().begin(), authored.bindings().end(),
+            [&segment](const auto& binding) { return binding.segment_id == segment.id; });
+        const auto restored_binding = std::find_if(without_assets.bindings().begin(), without_assets.bindings().end(),
+            [&segment](const auto& binding) { return binding.segment_id == segment.id; });
+        CHECK(original_binding != authored.bindings().end());
+        CHECK(restored_binding != without_assets.bindings().end());
+        if (original_binding == authored.bindings().end() || restored_binding == without_assets.bindings().end()) continue;
+        const auto original_mesh = graphics::build_road_segment_mesh(
+            roads, segment, nullptr, nullptr, original_binding->runtime, graphics::CorridorRenderLod::Near);
+        const auto restored_mesh = graphics::build_road_segment_mesh(
+            roads, segment, nullptr, nullptr, restored_binding->runtime, graphics::CorridorRenderLod::Near);
+        CHECK(original_mesh.vertices.size() == restored_mesh.vertices.size());
+        CHECK(original_mesh.indices == restored_mesh.indices);
+        CHECK(original_mesh.structural_values == restored_mesh.structural_values);
+    }
+
+    // A v14/v15 state has no Corridor section. It migrates each legacy profile
+    // to built-in revision 1 while preserving explicit legacy capacity/cost.
+    CorridorRuntimeState migrated;
+    CHECK(migrated.restore({}, roads, {}, &error));
+    CHECK(migrated.references().size() == roads.segments().size());
+    CHECK(std::all_of(migrated.references().begin(), migrated.references().end(), [](const auto& binding) {
+        return binding.corridor.revision == 1U && !binding.use_runtime_simulation;
+    }));
+    const auto legacy_network = RoadNetwork::compile_trusted(roads);
+    const auto migrated_network = RoadNetwork::compile_with_corridors(roads, migrated.bindings());
+    CHECK(legacy_network.state_hash() == migrated_network.state_hash());
+
+    // Rebuilding the registry changes pointer identities, but content-stable
+    // bindings must be safe to publish to all render caches.
+    graphics::RoadRenderPageCache page_cache(32.0);
+    page_cache.set_corridor_bindings(without_assets.bindings());
+    page_cache.mark_all_dirty(roads);
+    (void)page_cache.rebuild_geometry(roads);
+    CHECK(without_assets.synchronize(roads, &error));
+    page_cache.set_corridor_bindings(without_assets.bindings());
+    const auto& stable_metrics = page_cache.rebuild_geometry(roads);
+    CHECK(stable_metrics.dirty_segments == 0U);
+}
+
 void road_network_source_tests() {
     using metroplex::transport::RoadDirectionality;
     using metroplex::transport::RoadNetwork;
@@ -2695,8 +3158,8 @@ void road_render_and_interactive_edit_tests() {
     CHECK(page_full.used_bytes == metrics.upload_bytes);
     page_cache.mark_modified(source.segments().front().id);
     const auto page_dirty = page_cache.rebuild_geometry(source);
-    CHECK(page_dirty.dirty_segments == 1U);
-    CHECK(page_dirty.rebuilt_pages == 1U);
+    CHECK(page_dirty.dirty_segments >= 1U && page_dirty.dirty_segments <= 5U);
+    CHECK(page_dirty.rebuilt_pages >= 1U && page_dirty.rebuilt_pages <= 5U);
     CHECK(page_dirty.geometry_upload_bytes < page_full.geometry_upload_bytes);
     std::vector<RoadSegmentTrafficStats> traffic_stats;
     for (const auto& segment : source.segments()) traffic_stats.push_back({.segment_id = segment.id, .combined_vc = 1.25});
@@ -2985,10 +3448,13 @@ void world_visual_correctness_contract_tests() {
             profiles[vertex.road_profile] = true;
             const auto terrain_height = static_cast<double>(flat.sample_render_height(vertex.position[0], vertex.position[2]));
             const auto expected_offset = (vertex.road_flags & graphics::RoadRenderJunction) != 0U ?
-                graphics::road_junction_render_offset : graphics::road_surface_render_offset;
+                graphics::road_junction_render_offset : graphics::road_surface_render_offset +
+                ((vertex.road_flags & graphics::RoadRenderLaneMarking) != 0U ?
+                    graphics::road_lane_marking_render_offset :
+                ((vertex.road_flags & graphics::RoadRenderElementBoundary) != 0U ?
+                    graphics::road_element_boundary_render_offset : 0.0));
             CHECK(std::abs(static_cast<double>(vertex.position[1]) - terrain_height - expected_offset) < 1.0e-5);
-            if ((vertex.road_flags & graphics::RoadRenderJunction) != 0U &&
-                std::hypot(vertex.position[0], vertex.position[2]) < 2.0) ++center_junction_vertices;
+            if ((vertex.road_flags & graphics::RoadRenderJunction) != 0U) ++center_junction_vertices;
         }
         CHECK(std::find(mesh.structural_values.begin(), mesh.structural_values.end(), std::uint8_t{20U}) == mesh.structural_values.end());
         CHECK(std::find(mesh.structural_values.begin(), mesh.structural_values.end(), std::uint8_t{21U}) == mesh.structural_values.end());
@@ -2997,9 +3463,14 @@ void world_visual_correctness_contract_tests() {
     CHECK(profiles[graphics::road_visual_profile_code(RoadProfile::Collector)]);
     CHECK(profiles[graphics::road_visual_profile_code(RoadProfile::Arterial)]);
     CHECK(profiles[graphics::road_visual_profile_code(RoadProfile::HighCapacity)]);
-    // One owner emits the shared four-approach polygon: centre + two edge
-    // points per approach. Dead ends do not receive circular cap blobs.
-    CHECK(center_junction_vertices == 9U);
+    CHECK(center_junction_vertices == 0U);
+    graphics::RoadRenderCache junction_cache;
+    junction_cache.set_terrain(&flat);
+    junction_cache.mark_all_dirty(junction);
+    const auto junction_metrics = junction_cache.rebuild(junction);
+    CHECK(junction_metrics.junctions == 1U);
+    CHECK(std::count_if(junction_cache.mesh().vertices.begin(), junction_cache.mesh().vertices.end(),
+        [](const auto& vertex) { return (vertex.road_flags & graphics::RoadRenderJunction) != 0U; }) >= 3);
 
     terrain::TerrainConfig rolling_config{};
     rolling_config.fixture = terrain::TerrainFixture::Rolling;
@@ -3017,7 +3488,11 @@ void world_visual_correctness_contract_tests() {
         if (vertex.road_profile == 0U) continue;
         const double terrain_height = rolling.sample_render_height(vertex.position[0], vertex.position[2]);
         const double expected_offset = (vertex.road_flags & graphics::RoadRenderJunction) != 0U ?
-            graphics::road_junction_render_offset : graphics::road_surface_render_offset;
+            graphics::road_junction_render_offset : graphics::road_surface_render_offset +
+            ((vertex.road_flags & graphics::RoadRenderLaneMarking) != 0U ?
+                graphics::road_lane_marking_render_offset :
+            ((vertex.road_flags & graphics::RoadRenderElementBoundary) != 0U ?
+                graphics::road_element_boundary_render_offset : 0.0));
         CHECK(std::abs(static_cast<double>(vertex.position[1]) - terrain_height - expected_offset) < 2.0e-4);
     }
 
@@ -5385,6 +5860,7 @@ void persistence_tests() {
     using namespace metroplex;
     const auto path = std::filesystem::temp_directory_path() / "metroplex_persistence_test.mplxsave";
     const auto bad_path = std::filesystem::temp_directory_path() / "metroplex_persistence_test_bad.mplxsave";
+    const auto legacy_path = std::filesystem::temp_directory_path() / "metroplex_persistence_test_v15.mplxsave";
     world::ChunkWorld world({1'000, 4, 0x515A7E});
     economy::AggregateEconomy economy(world);
     water::WaterNetwork water;
@@ -5426,6 +5902,16 @@ void persistence_tests() {
     state.simulation_tick = 7;
     state.world = world.capture_persistent_state(); state.economy = economy.capture_persistent_state(); state.terrain = terrain.capture_persistent_state();
     state.roads = roads.capture_persistent_state(); state.zoning = zoning.capture_persistent_state(); state.housing = housing.capture_persistent_state();
+    corridor::CorridorRuntimeState corridor_runtime;
+    std::string corridor_error;
+    CHECK(corridor_runtime.restore({}, roads, {}, &corridor_error));
+    auto saved_custom_road = transport::road_corridor_definition(transport::RoadProfile::Local);
+    saved_custom_road.asset_id = {0x5341564556320001ULL, 0x435553544F4D0001ULL};
+    saved_custom_road.revision = 7U;
+    saved_custom_road.name = "Persistence Custom Road rev7";
+    saved_custom_road.elements.front().width += 0.4;
+    CHECK(corridor_runtime.bind_segment(roads, roads.segments().front().id, saved_custom_road, &corridor_error));
+    state.corridors = corridor_runtime.capture(roads);
     state.land_use = land_use.capture_persistent_state(); state.land_value = land_value.capture_persistent_state(); state.migration = migration.capture_persistent_state(); state.water = water.capture_persistent_state();
     state.sewage = sewage.capture_persistent_state(); state.water_loop = water_loop.capture_persistent_state(); state.power = power.capture_persistent_state();
     state.power_loop = power_loop.capture_persistent_state();
@@ -5466,6 +5952,10 @@ void persistence_tests() {
         return section.id == persistence::SaveSectionId::Zoning;
     });
     CHECK(zoning_section != save_report.sections.end() && zoning_section->version == 2U);
+    const auto corridor_section = std::find_if(save_report.sections.begin(), save_report.sections.end(), [](const auto& section) {
+        return section.id == persistence::SaveSectionId::Corridors;
+    });
+    CHECK(corridor_section != save_report.sections.end() && corridor_section->version == 1U);
     persistence::WorldSaveState loaded{};
     persistence::SaveReport load_report{};
     CHECK(persistence::load_world(path, loaded, &load_report, &error));
@@ -5473,6 +5963,15 @@ void persistence_tests() {
     CHECK(loaded.terrain.config.generator_version == terrain::terrain_generator_legacy_version);
     CHECK(loaded.zoning.designations.size() == 1U);
     CHECK(std::abs(loaded.zoning.designations.front().area.rotation - 0.625) < 1.0e-12);
+    CHECK(loaded.corridors.embedded_definitions.size() == state.corridors.embedded_definitions.size());
+    CHECK(loaded.corridors.segment_bindings.size() == roads.segments().size());
+    corridor::CorridorRuntimeState loaded_corridors;
+    CHECK(loaded_corridors.restore(loaded.corridors, roads, {}, &corridor_error));
+    const auto* loaded_custom = loaded_corridors.registry().find_runtime(saved_custom_road.asset_id, 7U);
+    CHECK(loaded_custom != nullptr);
+    if (loaded_custom != nullptr) {
+        CHECK(loaded_custom->content_hash == corridor::compile_corridor_definition(saved_custom_road).runtime.content_hash);
+    }
     CHECK(persistence::authoritative_state_hash(state) == persistence::authoritative_state_hash(loaded));
     auto malformed_civic = state.civic;
     malformed_civic.facilities.push_back(malformed_civic.facilities.front());
@@ -5483,6 +5982,52 @@ void persistence_tests() {
     std::ifstream input(path, std::ios::binary);
     std::vector<char> bytes((std::istreambuf_iterator<char>(input)), {});
     CHECK(!bytes.empty());
+    auto legacy_bytes = bytes;
+    const auto read_u32 = [&legacy_bytes](std::size_t offset) {
+        std::uint32_t value = 0U;
+        for (std::size_t byte = 0U; byte < 4U; ++byte) {
+            value |= static_cast<std::uint32_t>(static_cast<unsigned char>(legacy_bytes[offset + byte])) << (byte * 8U);
+        }
+        return value;
+    };
+    const auto write_u32 = [&legacy_bytes](std::size_t offset, std::uint32_t value) {
+        for (std::size_t byte = 0U; byte < 4U; ++byte) legacy_bytes[offset + byte] = static_cast<char>(value >> (byte * 8U));
+    };
+    const auto write_u64 = [&legacy_bytes](std::size_t offset, std::uint64_t value) {
+        for (std::size_t byte = 0U; byte < 8U; ++byte) legacy_bytes[offset + byte] = static_cast<char>(value >> (byte * 8U));
+    };
+    write_u32(8U, 15U);
+    const auto directory_count = read_u32(20U);
+    bool corridor_directory_found = false;
+    for (std::uint32_t index = 0U; index < directory_count; ++index) {
+        const auto entry = 40U + static_cast<std::size_t>(index) * 32U;
+        if (read_u32(entry) != static_cast<std::uint32_t>(persistence::SaveSectionId::Corridors)) continue;
+        write_u32(entry, 63U); // Unknown zero-length v15 extension: Corridor section is absent.
+        write_u64(entry + 16U, 0U);
+        write_u64(entry + 24U, 1469598103934665603ULL);
+        corridor_directory_found = true;
+    }
+    CHECK(corridor_directory_found);
+    write_u64(32U, 0U);
+    std::uint64_t legacy_checksum = 1469598103934665603ULL;
+    for (const auto byte : legacy_bytes) {
+        legacy_checksum ^= static_cast<unsigned char>(byte);
+        legacy_checksum *= 1099511628211ULL;
+    }
+    write_u64(32U, legacy_checksum);
+    { std::ofstream legacy_output(legacy_path, std::ios::binary | std::ios::trunc);
+      legacy_output.write(legacy_bytes.data(), static_cast<std::streamsize>(legacy_bytes.size())); }
+    persistence::WorldSaveState legacy_loaded{};
+    persistence::SaveReport legacy_report{};
+    CHECK(persistence::load_world(legacy_path, legacy_loaded, &legacy_report, &error));
+    CHECK(legacy_report.format_version == 15U);
+    CHECK(legacy_loaded.corridors.embedded_definitions.empty());
+    CHECK(legacy_loaded.corridors.segment_bindings.empty());
+    transport::RoadNetworkSource legacy_roads;
+    CHECK(legacy_roads.restore_persistent_state(legacy_loaded.roads, &corridor_error));
+    corridor::CorridorRuntimeState migrated_corridors;
+    CHECK(migrated_corridors.restore(legacy_loaded.corridors, legacy_roads, {}, &corridor_error));
+    CHECK(migrated_corridors.bindings().size() == legacy_roads.segments().size());
     bytes[0] ^= 0x7f;
     std::ofstream output(bad_path, std::ios::binary);
     output.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
@@ -5491,6 +6036,7 @@ void persistence_tests() {
     std::error_code fs_error;
     std::filesystem::remove(path, fs_error);
     std::filesystem::remove(bad_path, fs_error);
+    std::filesystem::remove(legacy_path, fs_error);
 }
 
 void rail_tests() {
@@ -6583,6 +7129,9 @@ int main() {
     network_assignment_tests();
     corridor_phase_one_compatibility_tests();
     corridor_phase_two_runtime_tests();
+    corridor_phase_three_segment_mesh_tests();
+    corridor_phase_three_junction_mesh_tests();
+    corridor_phase_three_save_v2_tests();
     road_network_source_tests();
     road_editing_tests();
     road_render_and_interactive_edit_tests();

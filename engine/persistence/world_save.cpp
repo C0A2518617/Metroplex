@@ -9,6 +9,7 @@
 #include <fstream>
 #include <limits>
 #include <map>
+#include <set>
 #include <unordered_set>
 
 namespace metroplex::persistence {
@@ -800,6 +801,100 @@ bool read_roads(Reader& r, transport::RoadNetworkSourcePersistentState& s) {
     return true;
 }
 
+void write_corridor_definition(Writer& w, const corridor::CorridorDefinition& definition) {
+    w.u64(definition.asset_id.high); w.u64(definition.asset_id.low); w.u32(definition.revision);
+    w.string(definition.name); w.u8(static_cast<std::uint8_t>(definition.domain));
+    write_count(w, definition.elements);
+    for (const auto& element : definition.elements) {
+        w.u32(element.id); w.u8(static_cast<std::uint8_t>(element.type)); w.f64(element.width);
+        w.u8(static_cast<std::uint8_t>(element.direction)); w.u32(element.allowed_modes);
+        w.u8(static_cast<std::uint8_t>(element.surface)); w.boolean(element.supports_building_access);
+        w.boolean(element.supports_zoning); w.f64(element.maximum_speed_kmh); w.f64(element.capacity);
+    }
+    w.boolean(definition.centerline_offset_from_left.has_value());
+    if (definition.centerline_offset_from_left) w.f64(*definition.centerline_offset_from_left);
+    w.f64(definition.geometry_rules.minimum_curve_radius); w.f64(definition.geometry_rules.maximum_grade);
+    w.boolean(definition.node_rules.allow_at_grade_intersections);
+    w.boolean(definition.node_rules.reject_unsupported_intersections);
+    w.f64(definition.simulation_rules.free_flow_cost);
+    w.f64(definition.construction_rules.capital_cost_per_segment);
+    w.f64(definition.construction_rules.maintenance_cost_per_segment);
+    w.f64(definition.construction_rules.maintenance_cost_per_capacity);
+    w.u8(static_cast<std::uint8_t>(definition.visual_style.surface));
+    w.f64(definition.visual_style.lane_visual_width); w.f64(definition.visual_style.marking_width);
+    w.f64(definition.visual_style.curb_width); w.boolean(definition.visual_style.median);
+    w.u32(definition.visual_style.legacy_profile_code);
+}
+
+bool read_corridor_definition(Reader& r, corridor::CorridorDefinition& definition) {
+    std::uint8_t domain{};
+    if (!r.u64(definition.asset_id.high) || !r.u64(definition.asset_id.low) || !r.u32(definition.revision) ||
+        !r.string(definition.name) || !r.u8(domain) || domain > static_cast<std::uint8_t>(corridor::CorridorDomain::Rail)) {
+        return false;
+    }
+    definition.domain = static_cast<corridor::CorridorDomain>(domain);
+    if (!read_vector(r, definition.elements, 4096ULL, [&r](Reader&, corridor::CorridorElement& element) {
+        std::uint8_t type{}, direction{}, surface{};
+        if (!r.u32(element.id) || !r.u8(type) ||
+            type > static_cast<std::uint8_t>(corridor::CorridorElementType::Platform) || !r.f64(element.width) ||
+            !r.u8(direction) || direction > static_cast<std::uint8_t>(corridor::CorridorDirection::Bidirectional) ||
+            !r.u32(element.allowed_modes) || !r.u8(surface) ||
+            surface > static_cast<std::uint8_t>(corridor::CorridorSurface::Platform) ||
+            !r.boolean(element.supports_building_access) || !r.boolean(element.supports_zoning) ||
+            !r.f64(element.maximum_speed_kmh) || !r.f64(element.capacity)) return false;
+        element.type = static_cast<corridor::CorridorElementType>(type);
+        element.direction = static_cast<corridor::CorridorDirection>(direction);
+        element.surface = static_cast<corridor::CorridorSurface>(surface);
+        return true;
+    })) return false;
+    bool has_centerline{};
+    if (!r.boolean(has_centerline)) return false;
+    if (has_centerline) {
+        double offset{};
+        if (!r.f64(offset)) return false;
+        definition.centerline_offset_from_left = offset;
+    } else {
+        definition.centerline_offset_from_left.reset();
+    }
+    std::uint8_t visual_surface{};
+    if (!r.f64(definition.geometry_rules.minimum_curve_radius) || !r.f64(definition.geometry_rules.maximum_grade) ||
+        !r.boolean(definition.node_rules.allow_at_grade_intersections) ||
+        !r.boolean(definition.node_rules.reject_unsupported_intersections) ||
+        !r.f64(definition.simulation_rules.free_flow_cost) ||
+        !r.f64(definition.construction_rules.capital_cost_per_segment) ||
+        !r.f64(definition.construction_rules.maintenance_cost_per_segment) ||
+        !r.f64(definition.construction_rules.maintenance_cost_per_capacity) ||
+        !r.u8(visual_surface) || visual_surface > static_cast<std::uint8_t>(corridor::CorridorSurface::Platform) ||
+        !r.f64(definition.visual_style.lane_visual_width) || !r.f64(definition.visual_style.marking_width) ||
+        !r.f64(definition.visual_style.curb_width) || !r.boolean(definition.visual_style.median) ||
+        !r.u32(definition.visual_style.legacy_profile_code)) return false;
+    definition.visual_style.surface = static_cast<corridor::CorridorSurface>(visual_surface);
+    return corridor::compile_corridor_definition(definition).success();
+}
+
+void write_corridors(Writer& w, const corridor::CorridorSaveState& state) {
+    write_count(w, state.embedded_definitions);
+    for (const auto& definition : state.embedded_definitions) write_corridor_definition(w, definition);
+    write_count(w, state.segment_bindings);
+    for (const auto& binding : state.segment_bindings) {
+        w.u64(binding.segment_id); w.u64(binding.corridor.asset_id.high); w.u64(binding.corridor.asset_id.low);
+        w.u32(binding.corridor.revision); w.boolean(binding.use_runtime_simulation);
+    }
+}
+
+bool read_corridors(Reader& r, corridor::CorridorSaveState& state) {
+    if (!read_vector(r, state.embedded_definitions, 1'000'000ULL,
+        [&r](Reader&, corridor::CorridorDefinition& definition) {
+            return read_corridor_definition(r, definition);
+        })) return false;
+    return read_vector(r, state.segment_bindings, 10'000'000ULL,
+        [&r](Reader&, corridor::RoadCorridorPersistentBinding& binding) {
+            return r.u64(binding.segment_id) && r.u64(binding.corridor.asset_id.high) &&
+                r.u64(binding.corridor.asset_id.low) && r.u32(binding.corridor.revision) &&
+                r.boolean(binding.use_runtime_simulation);
+        });
+}
+
 void write_utility_node(Writer& w, const water::UtilityNode& n) { w.u64(n.id); w.f64(n.x); w.f64(n.z); w.u8(static_cast<std::uint8_t>(n.type)); }
 bool read_utility_node(Reader& r, water::UtilityNode& n) { std::uint8_t type{}; return r.u64(n.id) && r.f64(n.x) && r.f64(n.z) && r.u8(type) && type <= static_cast<std::uint8_t>(water::UtilityNodeType::Outfall) && (n.type = static_cast<water::UtilityNodeType>(type), true); }
 void write_utility_pipe(Writer& w, const water::UtilityPipe& p) { w.u64(p.id); w.u64(p.from); w.u64(p.to); w.f64(p.capacity); w.boolean(p.bidirectional); w.boolean(p.enabled); }
@@ -1020,6 +1115,7 @@ std::vector<SectionBytes> build_sections(const WorldSaveState& state) {
     add(SaveSectionId::Economy, [&state](Writer& w) { write_economy(w, state.economy); });
     add(SaveSectionId::Terrain, [&state](Writer& w) { write_terrain(w, state.terrain); });
     add(SaveSectionId::Roads, [&state](Writer& w) { write_roads(w, state.roads); });
+    add(SaveSectionId::Corridors, [&state](Writer& w) { write_corridors(w, state.corridors); });
     add(SaveSectionId::Zoning, [&state](Writer& w) { write_zoning(w, state.zoning); });
     add(SaveSectionId::HousingLandUse, [&state](Writer& w) { write_housing(w, state.housing); write_land_use(w, state.land_use); });
     add(SaveSectionId::Migration, [&state](Writer& w) { write_migration(w, state.migration); });
@@ -1062,7 +1158,7 @@ bool decode_sections(const std::vector<std::uint8_t>& bytes, WorldSaveState& sta
         entry.id = static_cast<SaveSectionId>(id); entry.version = section_version; directory.push_back(entry);
         if (report != nullptr) report->sections.push_back({entry.id, entry.version, entry.size});
     }
-    bool world_seen = false, economy_seen = false, terrain_seen = false, roads_seen = false, zoning_seen = false, land_use_seen = false, migration_seen = false, water_seen = false, sewage_seen = false, power_seen = false, land_value_seen = false, civic_seen = false, outcomes_seen = false, transport_seen = false, goods_seen = false, finance_seen = false, building_seen = false, rail_seen = false;
+    bool world_seen = false, economy_seen = false, terrain_seen = false, roads_seen = false, corridors_seen = false, zoning_seen = false, land_use_seen = false, migration_seen = false, water_seen = false, sewage_seen = false, power_seen = false, land_value_seen = false, civic_seen = false, outcomes_seen = false, transport_seen = false, goods_seen = false, finance_seen = false, building_seen = false, rail_seen = false;
     for (const auto& entry : directory) {
         const auto payload = std::span<const std::uint8_t>(bytes).subspan(static_cast<std::size_t>(entry.offset), static_cast<std::size_t>(entry.size));
         if (hash_bytes(payload) != entry.checksum) { error(error_out, SaveErrorCode::ChecksumMismatch, "section checksum mismatch"); return false; }
@@ -1072,6 +1168,7 @@ bool decode_sections(const std::vector<std::uint8_t>& bytes, WorldSaveState& sta
         case SaveSectionId::Economy: economy_seen = true; ok = read_economy(reader, state.economy, entry.version); break;
         case SaveSectionId::Terrain: terrain_seen = true; ok = read_terrain(reader, state.terrain, entry.version); break;
         case SaveSectionId::Roads: roads_seen = true; ok = read_roads(reader, state.roads); break;
+        case SaveSectionId::Corridors: corridors_seen = true; ok = read_corridors(reader, state.corridors); break;
         case SaveSectionId::Zoning: zoning_seen = true; ok = read_zoning(reader, state.zoning, entry.version); break;
         case SaveSectionId::HousingLandUse: land_use_seen = true; ok = read_housing(reader, state.housing) && read_land_use(reader, state.land_use, entry.version); break;
         case SaveSectionId::Migration: migration_seen = true; ok = read_migration(reader, state.migration); break;
@@ -1090,7 +1187,28 @@ bool decode_sections(const std::vector<std::uint8_t>& bytes, WorldSaveState& sta
         }
         if (!ok || reader.remaining() != 0U) { const auto message = "invalid save section payload id=" + std::to_string(static_cast<std::uint32_t>(entry.id)) + " remaining=" + std::to_string(reader.remaining()); error(error_out, SaveErrorCode::InvalidRecord, message.c_str()); return false; }
     }
-    if (!(world_seen && economy_seen && terrain_seen && roads_seen && zoning_seen && land_use_seen && migration_seen && water_seen && sewage_seen && power_seen && land_value_seen && civic_seen && outcomes_seen && transport_seen && goods_seen && finance_seen && building_seen && rail_seen)) { error(error_out, SaveErrorCode::MissingSection, "mandatory save section is missing"); return false; }
+    if (!(world_seen && economy_seen && terrain_seen && roads_seen && zoning_seen && land_use_seen && migration_seen && water_seen && sewage_seen && power_seen && land_value_seen && civic_seen && outcomes_seen && transport_seen && goods_seen && finance_seen && building_seen && rail_seen) ||
+        (version >= 16U && !corridors_seen)) { error(error_out, SaveErrorCode::MissingSection, "mandatory save section is missing"); return false; }
+    {
+        std::set<std::pair<corridor::CorridorAssetId, std::uint32_t>> definition_ids;
+        for (const auto& definition : state.corridors.embedded_definitions) {
+            if (!definition.asset_id.valid() || definition.revision == 0U ||
+                !definition_ids.emplace(definition.asset_id, definition.revision).second) {
+                error(error_out, SaveErrorCode::InvalidRecord, "corridor definition identity is invalid or duplicated"); return false;
+            }
+        }
+        std::unordered_set<transport::RoadSegmentId> road_ids;
+        road_ids.reserve(state.roads.segments.size());
+        for (const auto& segment : state.roads.segments) road_ids.insert(segment.id);
+        std::unordered_set<transport::RoadSegmentId> bound_segments;
+        bound_segments.reserve(state.corridors.segment_bindings.size());
+        for (const auto& binding : state.corridors.segment_bindings) {
+            if (binding.segment_id == 0U || !binding.corridor.asset_id.valid() || binding.corridor.revision == 0U ||
+                !road_ids.contains(binding.segment_id) || !bound_segments.insert(binding.segment_id).second) {
+                error(error_out, SaveErrorCode::InvalidReference, "corridor segment binding is invalid or duplicated"); return false;
+            }
+        }
+    }
     rail::RailNetwork rail_validator;
     std::string rail_error;
     if (!rail_validator.restore_persistent_state(state.rail, &rail_error)) { error(error_out, SaveErrorCode::InvalidReference, "invalid rail save state"); return false; }

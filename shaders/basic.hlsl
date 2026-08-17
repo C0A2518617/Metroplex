@@ -139,6 +139,45 @@ float3 roadMaterial(PixelInput input) {
     const bool junction = (input.roadFlags & 1U) != 0U;
     const float detailFade = 1.0f - smoothstep(80.0f, 280.0f, cameraWorldHeight);
 
+    const bool corridorBand = (input.roadFlags & 2U) != 0U;
+    if (corridorBand) {
+        const uint elementType = (input.roadFlags >> 8U) & 0xffU;
+        const uint surfaceType = (input.roadFlags >> 16U) & 0xffU;
+        const bool laneMarking = (input.roadFlags & 4U) != 0U;
+        const bool elementBoundary = (input.roadFlags & 8U) != 0U;
+        const bool dashedMarking = (input.roadFlags & 16U) != 0U;
+        const bool yellowMarking = (input.roadFlags & 32U) != 0U;
+
+        float3 bandColor = surfaceType == 1U ? float3(0.29f, 0.30f, 0.30f) :
+            (surfaceType == 2U ? float3(0.43f, 0.44f, 0.42f) :
+            (surfaceType == 3U ? float3(0.30f, 0.27f, 0.24f) : asphalt));
+        if (elementType == 1U) bandColor = float3(0.43f, 0.44f, 0.42f); // Sidewalk
+        else if (elementType == 2U) bandColor = float3(0.28f, 0.29f, 0.28f); // Median
+        else if (elementType == 3U) bandColor = float3(0.16f, 0.17f, 0.17f); // Separator
+        else if (elementType == 4U) bandColor = float3(0.105f, 0.115f, 0.125f); // Shoulder
+        else if (elementType == 5U) bandColor = float3(0.15f, 0.16f, 0.17f); // Parking
+        else if (elementType == 6U) bandColor = float3(0.24f, 0.31f, 0.20f); // Decoration
+        else if (elementType == 7U) bandColor = float3(0.34f, 0.18f, 0.14f); // Bike lane
+        else if (elementType == 8U || elementType == 9U) bandColor = float3(0.20f, 0.19f, 0.19f);
+        else if (elementType == 10U) bandColor = float3(0.38f, 0.39f, 0.37f); // Platform
+
+        if (elementBoundary) bandColor = float3(0.085f, 0.09f, 0.095f);
+        if (laneMarking) {
+            const float mask = dashedMarking ? dashMask(longitudinal, 3.0f, 2.2f) : 1.0f;
+            const float3 markingColor = yellowMarking ? float3(0.92f, 0.76f, 0.18f) :
+                float3(0.88f, 0.89f, 0.86f);
+            bandColor = lerp(asphalt, markingColor, mask * max(detailFade, 0.28f));
+        }
+        if (input.traffic == 255U) return lerp(bandColor, float3(0.15f, 0.85f, 1.0f), 0.78f);
+        if (elementType == 0U && !laneMarking && !elementBoundary) {
+            if (input.traffic == 1U) bandColor = lerp(bandColor, float3(0.48f, 0.54f, 0.26f), 0.18f);
+            else if (input.traffic == 2U) bandColor = lerp(bandColor, float3(0.92f, 0.58f, 0.14f), 0.28f);
+            else if (input.traffic == 3U) bandColor = lerp(bandColor, float3(0.86f, 0.22f, 0.12f), 0.34f);
+            else if (input.traffic == 4U) bandColor = lerp(bandColor, float3(0.62f, 0.05f, 0.10f), 0.42f);
+        }
+        return bandColor;
+    }
+
     // A restrained shoulder/curb makes the road/terrain boundary readable
     // without another mesh or draw call.
     const float edge = junction ? 0.0f : antialiasedBand(abs(lateral), 0.94f, profile == 1 ? 0.07f : 0.045f);

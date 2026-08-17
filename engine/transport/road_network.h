@@ -49,6 +49,9 @@ struct RoadEdge {
 struct RoadSegmentCorridorBinding {
     RoadSegmentId segment_id = 0;
     const corridor::RuntimeCorridorType* runtime = nullptr;
+    // Legacy built-in roads retain their explicitly saved capacity/cost.
+    // Authored corridors project their compiled simulation values instead.
+    bool use_runtime_simulation = true;
 };
 
 struct RoadSegmentTrafficStats {

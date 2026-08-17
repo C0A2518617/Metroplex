@@ -160,6 +160,7 @@ RoadNetwork RoadNetwork::compile_internal(const RoadNetworkSource& source, bool 
         const bool is_bound = binding_index < sorted_bindings.size() &&
             sorted_bindings[binding_index].segment_id == segment.id;
         const auto& runtime = is_bound ? *sorted_bindings[binding_index].runtime : road_corridor_type(segment.profile);
+        const bool use_runtime_values = is_bound && sorted_bindings[binding_index].use_runtime_simulation;
         const auto first_edge = static_cast<RoadEdgeId>(network.edges_.size());
         const auto from_index = source.node_storage_index(segment.from_node);
         const auto to_index = source.node_storage_index(segment.to_node);
@@ -185,9 +186,9 @@ RoadNetwork RoadNetwork::compile_internal(const RoadNetworkSource& source, bool 
             length += std::hypot(to_position.x - previous_x, to_position.y - previous_y);
         }
         if (!std::isfinite(length) || length <= 0.0) length = 1.0;
-        add_edge(segment, from, to, length, runtime, corridor::CorridorDirection::Forward, is_bound);
+        add_edge(segment, from, to, length, runtime, corridor::CorridorDirection::Forward, use_runtime_values);
         if (segment.directionality == RoadDirectionality::TwoWay) {
-            add_edge(segment, to, from, length, runtime, corridor::CorridorDirection::Backward, is_bound);
+            add_edge(segment, to, from, length, runtime, corridor::CorridorDirection::Backward, use_runtime_values);
         }
         network.segment_edge_ranges_.push_back({segment.id, first_edge,
             static_cast<std::uint32_t>(network.edges_.size() - first_edge)});

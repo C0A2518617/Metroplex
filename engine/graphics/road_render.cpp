@@ -7,6 +7,7 @@
 #include <chrono>
 #include <cmath>
 #include <limits>
+#include <stdexcept>
 
 namespace metroplex::graphics {
 namespace {
@@ -88,6 +89,27 @@ transport::RoadStructuralType structure_at(const terrain::RoadStructuralProfile&
     return transport::RoadStructuralType::Surface;
 }
 
+std::uint32_t corridor_band_flags(const CorridorRenderBand& band) noexcept {
+    auto flags = static_cast<std::uint32_t>(RoadRenderCorridorBand) |
+        (static_cast<std::uint32_t>(band.element_type) << road_render_element_shift) |
+        (static_cast<std::uint32_t>(band.surface) << road_render_surface_shift);
+    if (band.role == CorridorRenderBandRole::LaneMarking) flags |= RoadRenderLaneMarking;
+    if (band.role == CorridorRenderBandRole::ElementBoundary) flags |= RoadRenderElementBoundary;
+    if (band.dashed) flags |= RoadRenderDashedMarking;
+    if (band.yellow) flags |= RoadRenderYellowMarking;
+    return flags;
+}
+
+double band_render_offset(const CorridorRenderBand& band) noexcept {
+    if (band.role == CorridorRenderBandRole::LaneMarking) {
+        return road_surface_render_offset + road_lane_marking_render_offset;
+    }
+    if (band.role == CorridorRenderBandRole::ElementBoundary) {
+        return road_surface_render_offset + road_element_boundary_render_offset;
+    }
+    return road_surface_render_offset;
+}
+
 void append_box(RoadRenderMesh& mesh, double center_x, double center_y, double center_z,
     double half_x, double half_y, double half_z, std::uint8_t value) {
     const auto base = static_cast<std::uint32_t>(mesh.vertices.size());
@@ -112,95 +134,53 @@ double road_edge_height(const terrain::TerrainHeightfield* heightfield,
     return logical_height + render_offset;
 }
 
-void append_junction_surface(RoadRenderMesh& mesh,
-    const transport::RoadNetworkSource& source, const transport::RoadSourceNode& node,
-    transport::RoadSegmentId owner, const terrain::TerrainHeightfield* heightfield) {
-    std::vector<transport::RoadSegmentId> at_grade_segments;
-    at_grade_segments.reserve(node.connected_segments.size());
-    for (const auto id : node.connected_segments) {
-        const auto* connected = source.find_segment(id);
-        if (connected != nullptr && connected->grade == transport::RoadGrade::AtGrade) {
-            at_grade_segments.push_back(id);
+bool clip_segment_centerline(std::vector<transport::RoadGeometryPoint>& points,
+    std::vector<double>& elevations, std::vector<double>& distances,
+    double from_cutback, double to_cutback) {
+    if (points.size() < 2U || elevations.size() != points.size() || distances.size() != points.size()) return false;
+    const auto total = distances.back();
+    const auto start = std::clamp(from_cutback, 0.0, total * 0.49);
+    const auto end = total - std::clamp(to_cutback, 0.0, total * 0.49);
+    if (end - start <= epsilon) return false;
+    const auto sample = [&](double target, transport::RoadGeometryPoint& point, double& elevation) {
+        const auto upper = std::lower_bound(distances.begin(), distances.end(), target);
+        if (upper == distances.begin()) { point = points.front(); elevation = elevations.front(); return; }
+        if (upper == distances.end()) { point = points.back(); elevation = elevations.back(); return; }
+        const auto right = static_cast<std::size_t>(upper - distances.begin());
+        const auto left = right - 1U;
+        const auto span = distances[right] - distances[left];
+        const auto t = span <= epsilon ? 0.0 : (target - distances[left]) / span;
+        point = {points[left].x + (points[right].x - points[left].x) * t,
+            points[left].y + (points[right].y - points[left].y) * t};
+        elevation = elevations[left] + (elevations[right] - elevations[left]) * t;
+    };
+    std::vector<transport::RoadGeometryPoint> clipped_points;
+    std::vector<double> clipped_elevations;
+    std::vector<double> clipped_distances;
+    clipped_points.reserve(points.size() + 2U);
+    clipped_elevations.reserve(elevations.size() + 2U);
+    clipped_distances.reserve(distances.size() + 2U);
+    transport::RoadGeometryPoint point{};
+    double elevation = 0.0;
+    sample(start, point, elevation);
+    clipped_points.push_back(point); clipped_elevations.push_back(elevation); clipped_distances.push_back(start);
+    for (std::size_t index = 1U; index + 1U < points.size(); ++index) {
+        if (distances[index] > start + epsilon && distances[index] < end - epsilon) {
+            clipped_points.push_back(points[index]);
+            clipped_elevations.push_back(elevations[index]);
+            clipped_distances.push_back(distances[index]);
         }
     }
-    if (at_grade_segments.size() < 3U ||
-        *std::min_element(at_grade_segments.begin(), at_grade_segments.end()) != owner) return;
-    double radius = 0.0;
-    transport::RoadProfile widest_profile = transport::RoadProfile::Local;
-    for (const auto id : node.connected_segments) {
-        const auto* connected = source.find_segment(id);
-        if (connected == nullptr || connected->grade != transport::RoadGrade::AtGrade) continue;
-        const double half_width = road_visual_width(connected->profile) * 0.5;
-        if (half_width > radius) {
-            radius = half_width;
-            widest_profile = connected->profile;
-        }
+    sample(end, point, elevation);
+    if (std::hypot(point.x - clipped_points.back().x, point.y - clipped_points.back().y) > epsilon) {
+        clipped_points.push_back(point); clipped_elevations.push_back(elevation); clipped_distances.push_back(end);
+    } else {
+        clipped_points.back() = point; clipped_elevations.back() = elevation; clipped_distances.back() = end;
     }
-    if (radius <= epsilon) return;
-    radius *= 1.30;
-    struct JunctionPoint { double x = 0.0; double z = 0.0; double angle = 0.0; };
-    std::vector<JunctionPoint> outline;
-    outline.reserve(node.connected_segments.size() * 2U);
-    for (const auto id : node.connected_segments) {
-        const auto* connected = source.find_segment(id);
-        const auto* from_node = connected == nullptr ? nullptr : source.find_node(connected->from_node);
-        const auto* to_node = connected == nullptr ? nullptr : source.find_node(connected->to_node);
-        if (connected == nullptr || from_node == nullptr || to_node == nullptr ||
-            connected->grade != transport::RoadGrade::AtGrade) continue;
-        const auto centerline = transport::segment_centerline(*connected, from_node->position, to_node->position);
-        if (centerline.size() < 2U) continue;
-        double dx = 0.0;
-        double dz = 0.0;
-        if (connected->from_node == node.id) {
-            dx = centerline[1U].x - centerline[0U].x;
-            dz = centerline[1U].y - centerline[0U].y;
-        } else {
-            dx = centerline[centerline.size() - 2U].x - centerline.back().x;
-            dz = centerline[centerline.size() - 2U].y - centerline.back().y;
-        }
-        const double length = std::hypot(dx, dz);
-        if (length <= epsilon) continue;
-        dx /= length;
-        dz /= length;
-        const double half_width = road_visual_width(connected->profile) * 0.5;
-        const double center_x = node.position.x + dx * radius;
-        const double center_z = node.position.y + dz * radius;
-        for (const double side : {-1.0, 1.0}) {
-            const double x = center_x - dz * half_width * side;
-            const double z = center_z + dx * half_width * side;
-            outline.push_back({x, z, std::atan2(z - node.position.y, x - node.position.x)});
-        }
-    }
-    if (outline.size() < 3U) return;
-    std::sort(outline.begin(), outline.end(), [](const auto& left, const auto& right) {
-        return left.angle < right.angle;
-    });
-    const auto base = static_cast<std::uint32_t>(mesh.vertices.size());
-    const auto profile = road_visual_profile_code(widest_profile);
-    const double center_y = heightfield == nullptr ? road_junction_render_offset :
-        static_cast<double>(heightfield->sample_render_height(node.position.x, node.position.y)) + road_junction_render_offset;
-    RoadRenderVertex center{{static_cast<float>(node.position.x), static_cast<float>(center_y),
-        static_cast<float>(node.position.y)}, {}};
-    center.road_profile = profile;
-    center.road_flags = RoadRenderJunction;
-    mesh.vertices.push_back(center);
-    mesh.structural_values.push_back(0U);
-    for (const auto point : outline) {
-        const double x = point.x;
-        const double z = point.z;
-        const double y = heightfield == nullptr ? road_junction_render_offset :
-            static_cast<double>(heightfield->sample_render_height(x, z)) + road_junction_render_offset;
-        RoadRenderVertex vertex{{static_cast<float>(x), static_cast<float>(y), static_cast<float>(z)}, {}};
-        vertex.road_coordinates[0] = 1.0F;
-        vertex.road_profile = profile;
-        vertex.road_flags = RoadRenderJunction;
-        mesh.vertices.push_back(vertex);
-        mesh.structural_values.push_back(0U);
-    }
-    for (std::uint32_t side = 0U; side < static_cast<std::uint32_t>(outline.size()); ++side) {
-        mesh.indices.insert(mesh.indices.end(), {base, base + 1U + side,
-            base + 1U + ((side + 1U) % static_cast<std::uint32_t>(outline.size()))});
-    }
+    points = std::move(clipped_points);
+    elevations = std::move(clipped_elevations);
+    distances = std::move(clipped_distances);
+    return points.size() >= 2U;
 }
 
 }
@@ -243,7 +223,8 @@ std::size_t RoadRenderPageIdHash::operator()(RoadRenderPageId page) const noexce
 
 RoadRenderMesh build_road_segment_mesh(const transport::RoadNetworkSource& source,
     const transport::RoadSourceSegment& segment, const transport::RoadSegmentTrafficStats* traffic,
-    const terrain::TerrainHeightfield* terrain_heightfield) {
+    const terrain::TerrainHeightfield* terrain_heightfield, const corridor::RuntimeCorridorType* runtime_override,
+    CorridorRenderLod lod, const RoadSegmentCutbacks* cutbacks) {
     RoadRenderMesh mesh;
     const auto* from = source.find_node(segment.from_node);
     const auto* to = source.find_node(segment.to_node);
@@ -256,7 +237,10 @@ RoadRenderMesh build_road_segment_mesh(const transport::RoadNetworkSource& sourc
     const auto structural_profile = terrain_heightfield != nullptr &&
         (segment.elevation_mode == transport::RoadElevationMode::Fixed || segment.grade == transport::RoadGrade::GradeSeparated) ?
         terrain::build_road_structural_profile(*terrain_heightfield, source, segment, elevation_profile) : terrain::RoadStructuralProfile{};
-    const double half_width = road_visual_width(segment.profile) * 0.5;
+    const auto& runtime = runtime_override != nullptr ? *runtime_override : transport::road_corridor_type(segment.profile);
+    if (runtime.domain != corridor::CorridorDomain::Road || runtime.content_hash == 0U) return mesh;
+    const auto render_section = build_corridor_render_section(runtime, lod);
+    if (render_section.bands.empty()) return mesh;
     std::vector<double> elevations(points.size(), segment.fixed_elevation);
     if (terrain_heightfield != nullptr) {
         if (elevation_profile.complete && elevation_profile.samples.size() == points.size()) {
@@ -271,47 +255,54 @@ RoadRenderMesh build_road_segment_mesh(const transport::RoadNetworkSource& sourc
     } else if (segment.grade == transport::RoadGrade::GradeSeparated) {
         for (auto& elevation : elevations) elevation += 0.18;
     }
-    mesh.vertices.reserve(points.size() * 2U + 34U);
-    mesh.indices.reserve((points.size() - 1U) * 6U);
     std::vector<double> distances(points.size(), 0.0);
     for (std::size_t index = 1U; index < points.size(); ++index) {
         distances[index] = distances[index - 1U] +
             std::hypot(points[index].x - points[index - 1U].x, points[index].y - points[index - 1U].y);
     }
-    const auto profile_code = road_visual_profile_code(segment.profile);
-    for (std::size_t i = 0; i < points.size(); ++i) {
-        const auto& previous = points[i == 0 ? 0 : i - 1U];
-        const auto& next = points[i + 1U < points.size() ? i + 1U : i];
-        double tx = next.x - previous.x;
-        double ty = next.y - previous.y;
-        const double length = std::hypot(tx, ty);
-        if (length <= epsilon) { tx = 1.0; ty = 0.0; } else { tx /= length; ty /= length; }
-        const double nx = -ty * half_width;
-        const double ny = tx * half_width;
-        const auto structure = structural_profile.complete ? structure_at(structural_profile, distances[i]) : transport::RoadStructuralType::Surface;
-        const auto append = [&](double side) {
-            const double x = points[i].x + nx * side;
-            const double z = points[i].y + ny * side;
-            const double y = road_edge_height(terrain_heightfield, segment, x, z, elevations[i], road_surface_render_offset);
+    if (cutbacks != nullptr && !clip_segment_centerline(points, elevations, distances,
+        cutbacks->from ? cutbacks->from->distance : 0.0,
+        cutbacks->to ? cutbacks->to->distance : 0.0)) return mesh;
+    mesh.vertices.reserve(points.size() * render_section.bands.size() * 2U + 34U);
+    mesh.indices.reserve((points.size() - 1U) * render_section.bands.size() * 6U);
+    const auto profile_code = runtime.visual_style.legacy_profile_code;
+    for (const auto& band : render_section.bands) {
+        const auto base = static_cast<std::uint32_t>(mesh.vertices.size());
+        const auto flags = corridor_band_flags(band);
+        const auto append = [&](std::size_t point_index, double offset) {
+            const auto& previous = points[point_index == 0U ? 0U : point_index - 1U];
+            const auto& next = points[point_index + 1U < points.size() ? point_index + 1U : point_index];
+            double tx = next.x - previous.x;
+            double ty = next.y - previous.y;
+            const double tangent_length = std::hypot(tx, ty);
+            if (tangent_length <= epsilon) { tx = 1.0; ty = 0.0; }
+            else { tx /= tangent_length; ty /= tangent_length; }
+            const double x = points[point_index].x - ty * offset;
+            const double z = points[point_index].y + tx * offset;
+            const double y = road_edge_height(terrain_heightfield, segment, x, z, elevations[point_index],
+                band_render_offset(band));
             RoadRenderVertex vertex{{static_cast<float>(x), static_cast<float>(y), static_cast<float>(z)},
                 {color.r, color.g, color.b, color.a}};
-            vertex.road_coordinates[0] = static_cast<float>(side);
-            vertex.road_coordinates[1] = static_cast<float>(distances[i]);
+            vertex.road_coordinates[0] = static_cast<float>(
+                ((offset + runtime.left_extent) / runtime.total_width) * 2.0 - 1.0);
+            vertex.road_coordinates[1] = static_cast<float>(distances[point_index]);
             vertex.road_profile = profile_code;
+            vertex.road_flags = flags;
             mesh.vertices.push_back(vertex);
-            // Surface ribbons always use the road material. Only separately
-            // generated piers/portals carry structure semantics.
-            (void)structure;
             mesh.structural_values.push_back(0U);
+            const auto structure = structural_profile.complete ?
+                structure_at(structural_profile, distances[point_index]) : transport::RoadStructuralType::Surface;
+            if (band.role == CorridorRenderBandRole::Element &&
+                structure == transport::RoadStructuralType::Bridge) ++mesh.bridge_deck_vertices;
         };
-        append(-1.0);
-        append(1.0);
-    }
-    append_junction_surface(mesh, source, *from, segment.id, terrain_heightfield);
-    if (to->id != from->id) append_junction_surface(mesh, source, *to, segment.id, terrain_heightfield);
-    for (std::uint32_t i = 0; i + 1U < static_cast<std::uint32_t>(points.size()); ++i) {
-        const std::uint32_t base = i * 2U;
-        mesh.indices.insert(mesh.indices.end(), {base, base + 2U, base + 1U, base + 1U, base + 2U, base + 3U});
+        for (std::size_t point_index = 0U; point_index < points.size(); ++point_index) {
+            append(point_index, band.minimum_offset);
+            append(point_index, band.maximum_offset);
+        }
+        for (std::uint32_t point_index = 0U; point_index + 1U < static_cast<std::uint32_t>(points.size()); ++point_index) {
+            const auto row = base + point_index * 2U;
+            mesh.indices.insert(mesh.indices.end(), {row, row + 2U, row + 1U, row + 1U, row + 2U, row + 3U});
+        }
     }
     if (structural_profile.complete) {
         for (const auto span : structural_profile.spans) {
@@ -321,13 +312,10 @@ RoadRenderMesh build_road_segment_mesh(const transport::RoadNetworkSource& sourc
             const double end = span.end_distance - 0.5;
             if (span.type == transport::RoadStructuralType::Bridge && end >= start) {
                 for (double distance = start; distance <= end + 1.0e-9; distance += spacing) {
-                    std::size_t index = 1U;
-                    double walked = 0.0;
-                    for (; index < points.size(); ++index) {
-                        walked += std::hypot(points[index].x - points[index - 1U].x, points[index].y - points[index - 1U].y);
-                        if (walked >= distance) break;
-                    }
-                    index = std::min(index, points.size() - 1U);
+                    if (distance < distances.front() - epsilon || distance > distances.back() + epsilon) continue;
+                    auto found = std::lower_bound(distances.begin(), distances.end(), distance);
+                    const auto index = found == distances.end() ? points.size() - 1U :
+                        static_cast<std::size_t>(found - distances.begin());
                     const auto& point = points[index];
                     const auto height = terrain_heightfield->sample_height(point.x, point.y);
                     if (!height) continue;
@@ -338,17 +326,15 @@ RoadRenderMesh build_road_segment_mesh(const transport::RoadNetworkSource& sourc
                 }
             } else if (span.type == transport::RoadStructuralType::Tunnel) {
                 for (const double distance : {span.start_distance, span.end_distance}) {
-                    std::size_t index = 1U; double walked = 0.0;
-                    for (; index < points.size(); ++index) {
-                        walked += std::hypot(points[index].x - points[index - 1U].x, points[index].y - points[index - 1U].y);
-                        if (walked >= distance) break;
-                    }
-                    index = std::min(index, points.size() - 1U);
+                    if (distance < distances.front() - epsilon || distance > distances.back() + epsilon) continue;
+                    auto found = std::lower_bound(distances.begin(), distances.end(), distance);
+                    const auto index = found == distances.end() ? points.size() - 1U :
+                        static_cast<std::size_t>(found - distances.begin());
                     const auto& point = points[index];
                     const auto& previous = points[index == 0U ? 0U : index - 1U];
                     const auto& next = points[index + 1U < points.size() ? index + 1U : index];
                     const double angle = std::atan2(next.y - previous.y, next.x - previous.x);
-                    const double portal_half_width = road_visual_width(segment.profile) * 0.75;
+                    const double portal_half_width = std::max(runtime.left_extent, runtime.right_extent) * 1.15;
                     append_box(mesh, point.x, elevations[index] + 1.0, point.y,
                         portal_half_width, 1.0, 0.25, structural_value(span.type));
                     (void)angle;
@@ -360,16 +346,60 @@ RoadRenderMesh build_road_segment_mesh(const transport::RoadNetworkSource& sourc
     return mesh;
 }
 
-void RoadRenderCache::mark_created(transport::RoadSegmentId id) { dirty_.insert(id); removed_.erase(id); }
-void RoadRenderCache::mark_modified(transport::RoadSegmentId id) { dirty_.insert(id); }
-void RoadRenderCache::mark_removed(transport::RoadSegmentId id) { removed_.insert(id); dirty_.erase(id); }
+void RoadRenderCache::mark_created(transport::RoadSegmentId id) {
+    dirty_.insert(id); removed_.erase(id); node_cache_.mark_segment_created(id);
+}
+void RoadRenderCache::mark_modified(transport::RoadSegmentId id) {
+    dirty_.insert(id); node_cache_.mark_segment_modified(id);
+}
+void RoadRenderCache::mark_removed(transport::RoadSegmentId id) {
+    removed_.insert(id); dirty_.erase(id); node_cache_.mark_segment_removed(id);
+}
 void RoadRenderCache::mark_all_dirty(const transport::RoadNetworkSource& source) {
     for (const auto& segment : source.segments()) dirty_.insert(segment.id);
     for (const auto& [id, unused] : segment_meshes_) { (void)unused; if (!source.find_segment(id)) removed_.insert(id); }
+    node_cache_.mark_all_dirty(source);
+}
+
+void RoadRenderCache::set_corridor_bindings(std::span<const transport::RoadSegmentCorridorBinding> bindings) {
+    node_cache_.set_corridor_bindings(bindings);
+    std::unordered_map<transport::RoadSegmentId, const corridor::RuntimeCorridorType*> next;
+    std::unordered_map<transport::RoadSegmentId, std::uint64_t> next_hashes;
+    next.reserve(bindings.size());
+    next_hashes.reserve(bindings.size());
+    for (const auto& binding : bindings) {
+        if (binding.segment_id == 0U || binding.runtime == nullptr ||
+            binding.runtime->domain != corridor::CorridorDomain::Road || binding.runtime->content_hash == 0U ||
+            !next.emplace(binding.segment_id, binding.runtime).second) {
+            throw std::invalid_argument("road render corridor binding is invalid or duplicated");
+        }
+        next_hashes.emplace(binding.segment_id, binding.runtime->content_hash);
+    }
+    for (const auto& [id, hash] : corridor_binding_hashes_) {
+        const auto found = next_hashes.find(id);
+        if (found == next_hashes.end() || found->second != hash) dirty_.insert(id);
+    }
+    for (const auto& [id, hash] : next_hashes) {
+        const auto found = corridor_binding_hashes_.find(id);
+        if (found == corridor_binding_hashes_.end() || found->second != hash) dirty_.insert(id);
+    }
+    corridor_bindings_ = std::move(next);
+    corridor_binding_hashes_ = std::move(next_hashes);
+}
+
+bool RoadRenderCache::set_detail_level(CorridorRenderLod lod) noexcept {
+    if (detail_level_ == lod) return false;
+    detail_level_ = lod;
+    for (const auto& [id, mesh] : segment_meshes_) { (void)mesh; dirty_.insert(id); }
+    return true;
 }
 
 const RoadRenderMetrics& RoadRenderCache::rebuild(const transport::RoadNetworkSource& source, const transport::RoadNetwork* network) {
     const auto start = std::chrono::steady_clock::now();
+    const auto& node_metrics = node_cache_.rebuild(source);
+    for (const auto id : node_cache_.affected_segments()) {
+        if (!removed_.contains(id)) dirty_.insert(id);
+    }
     const std::size_t dirty_count = dirty_.size() + removed_.size();
     for (const auto id : removed_) segment_meshes_.erase(id);
     for (const auto id : dirty_) {
@@ -377,7 +407,10 @@ const RoadRenderMetrics& RoadRenderCache::rebuild(const transport::RoadNetworkSo
         if (!segment) { segment_meshes_.erase(id); continue; }
         transport::RoadSegmentTrafficStats stats{};
         const auto* stats_ptr = network ? &(stats = network->segment_statistics(id)) : nullptr;
-        segment_meshes_[id] = build_road_segment_mesh(source, *segment, stats_ptr, terrain_);
+        const auto binding = corridor_bindings_.find(id);
+        const auto* runtime = binding == corridor_bindings_.end() ? nullptr : binding->second;
+        segment_meshes_[id] = build_road_segment_mesh(source, *segment, stats_ptr, terrain_, runtime, detail_level_,
+            node_cache_.find_segment_cutbacks(id));
     }
     dirty_.clear();
     removed_.clear();
@@ -392,6 +425,21 @@ const RoadRenderMetrics& RoadRenderCache::rebuild(const transport::RoadNetworkSo
         combined_.vertices.insert(combined_.vertices.end(), part.vertices.begin(), part.vertices.end());
         combined_.structural_values.insert(combined_.structural_values.end(), part.structural_values.begin(), part.structural_values.end());
         for (const auto index : part.indices) combined_.indices.push_back(base + index);
+        combined_.bridge_deck_vertices += part.bridge_deck_vertices;
+        combined_.pier_count += part.pier_count;
+        combined_.tunnel_portal_count += part.tunnel_portal_count;
+    }
+    std::vector<transport::RoadSourceNodeId> junction_ids;
+    junction_ids.reserve(node_cache_.junctions().size());
+    for (const auto& [id, junction] : node_cache_.junctions()) { (void)junction; junction_ids.push_back(id); }
+    std::sort(junction_ids.begin(), junction_ids.end());
+    for (const auto id : junction_ids) {
+        const auto& part = node_cache_.junctions().at(id).mesh;
+        const auto base = static_cast<std::uint32_t>(combined_.vertices.size());
+        combined_.vertices.insert(combined_.vertices.end(), part.vertices.begin(), part.vertices.end());
+        combined_.structural_values.insert(combined_.structural_values.end(),
+            part.structural_values.begin(), part.structural_values.end());
+        for (const auto index : part.indices) combined_.indices.push_back(base + index);
     }
     metrics_.segments = segment_meshes_.size();
     metrics_.vertices = combined_.vertices.size();
@@ -399,6 +447,8 @@ const RoadRenderMetrics& RoadRenderCache::rebuild(const transport::RoadNetworkSo
     metrics_.draw_calls = combined_.indices.empty() ? 0U : 1U;
     metrics_.upload_bytes = combined_.vertices.size() * sizeof(RoadRenderVertex) + combined_.indices.size() * sizeof(std::uint32_t);
     metrics_.dirty_segments = dirty_count;
+    metrics_.junctions = node_metrics.junctions;
+    metrics_.dirty_nodes = node_metrics.dirty_nodes;
     metrics_.cpu_mesh_build_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
     return metrics_;
 }
@@ -407,12 +457,52 @@ RoadRenderPageCache::RoadRenderPageCache(double page_size) : page_size_(page_siz
     if (!std::isfinite(page_size_) || page_size_ <= 0.0) throw std::invalid_argument("road render page size must be finite and positive");
 }
 
-void RoadRenderPageCache::mark_created(transport::RoadSegmentId id) { dirty_.insert(id); removed_.erase(id); }
-void RoadRenderPageCache::mark_modified(transport::RoadSegmentId id) { dirty_.insert(id); }
-void RoadRenderPageCache::mark_removed(transport::RoadSegmentId id) { removed_.insert(id); dirty_.erase(id); }
+void RoadRenderPageCache::set_corridor_bindings(std::span<const transport::RoadSegmentCorridorBinding> bindings) {
+    node_cache_.set_corridor_bindings(bindings);
+    std::unordered_map<transport::RoadSegmentId, const corridor::RuntimeCorridorType*> next;
+    std::unordered_map<transport::RoadSegmentId, std::uint64_t> next_hashes;
+    next.reserve(bindings.size());
+    next_hashes.reserve(bindings.size());
+    for (const auto& binding : bindings) {
+        if (binding.segment_id == 0U || binding.runtime == nullptr ||
+            binding.runtime->domain != corridor::CorridorDomain::Road || binding.runtime->content_hash == 0U ||
+            !next.emplace(binding.segment_id, binding.runtime).second) {
+            throw std::invalid_argument("road render corridor binding is invalid or duplicated");
+        }
+        next_hashes.emplace(binding.segment_id, binding.runtime->content_hash);
+    }
+    for (const auto& [id, hash] : corridor_binding_hashes_) {
+        const auto found = next_hashes.find(id);
+        if (found == next_hashes.end() || found->second != hash) dirty_.insert(id);
+    }
+    for (const auto& [id, hash] : next_hashes) {
+        const auto found = corridor_binding_hashes_.find(id);
+        if (found == corridor_binding_hashes_.end() || found->second != hash) dirty_.insert(id);
+    }
+    corridor_bindings_ = std::move(next);
+    corridor_binding_hashes_ = std::move(next_hashes);
+}
+
+bool RoadRenderPageCache::set_detail_level(CorridorRenderLod lod) noexcept {
+    if (detail_level_ == lod) return false;
+    detail_level_ = lod;
+    for (const auto& [id, entry] : segment_entries_) { (void)entry; dirty_.insert(id); }
+    return true;
+}
+
+void RoadRenderPageCache::mark_created(transport::RoadSegmentId id) {
+    dirty_.insert(id); removed_.erase(id); node_cache_.mark_segment_created(id);
+}
+void RoadRenderPageCache::mark_modified(transport::RoadSegmentId id) {
+    dirty_.insert(id); node_cache_.mark_segment_modified(id);
+}
+void RoadRenderPageCache::mark_removed(transport::RoadSegmentId id) {
+    removed_.insert(id); dirty_.erase(id); node_cache_.mark_segment_removed(id);
+}
 void RoadRenderPageCache::mark_all_dirty(const transport::RoadNetworkSource& source) {
     for (const auto& segment : source.segments()) dirty_.insert(segment.id);
     for (const auto& [id, entry] : segment_entries_) { (void)entry; if (!source.find_segment(id)) removed_.insert(id); }
+    node_cache_.mark_all_dirty(source);
 }
 
 RoadRenderPageId RoadRenderPageCache::page_for_segment(const transport::RoadNetworkSource& source,
@@ -455,9 +545,26 @@ void RoadRenderPageCache::rebuild_page(PageEntry& entry) {
             (traffic_classes_.contains(id) ? traffic_classes_.at(id) : std::uint8_t{0U});
         page.traffic_values.insert(page.traffic_values.end(), part.vertices.size(), traffic);
         for (const auto index : part.indices) page.mesh.indices.push_back(index_base + index);
+        page.mesh.bridge_deck_vertices += part.bridge_deck_vertices;
+        page.mesh.pier_count += part.pier_count;
+        page.mesh.tunnel_portal_count += part.tunnel_portal_count;
         entry.vertex_ranges.emplace(id, std::pair{vertex_base, part.vertices.size()});
     }
+    std::vector<transport::RoadSourceNodeId> node_ids(entry.nodes.begin(), entry.nodes.end());
+    std::sort(node_ids.begin(), node_ids.end());
+    for (const auto node_id : node_ids) {
+        const auto* junction = node_cache_.find(node_id);
+        if (junction == nullptr) continue;
+        const auto& part = junction->mesh;
+        const auto index_base = static_cast<std::uint32_t>(page.mesh.vertices.size());
+        page.mesh.vertices.insert(page.mesh.vertices.end(), part.vertices.begin(), part.vertices.end());
+        page.structural_values.insert(page.structural_values.end(),
+            part.structural_values.begin(), part.structural_values.end());
+        page.traffic_values.insert(page.traffic_values.end(), part.vertices.size(), std::uint8_t{0U});
+        for (const auto index : part.indices) page.mesh.indices.push_back(index_base + index);
+    }
     page.segment_count = entry.segments.size();
+    page.junction_count = entry.nodes.size();
     for (std::size_t index = 0; index < page.traffic_values.size(); ++index) {
         if (page.traffic_values[index] == 0U && index < page.structural_values.size()) page.traffic_values[index] = page.structural_values[index];
     }
@@ -493,6 +600,12 @@ void RoadRenderPageCache::publish_pages() {
 const RoadPagedRenderMetrics& RoadRenderPageCache::rebuild_geometry(const transport::RoadNetworkSource& source) {
     const auto total_start = std::chrono::steady_clock::now();
     metrics_ = {};
+    const auto& node_metrics = node_cache_.rebuild(source);
+    metrics_.junctions = node_metrics.junctions;
+    metrics_.dirty_nodes = node_metrics.dirty_nodes;
+    for (const auto segment : node_cache_.affected_segments()) {
+        if (!removed_.contains(segment)) dirty_.insert(segment);
+    }
     metrics_.dirty_segments = dirty_.size() + removed_.size();
     for (const auto id : removed_) {
         const auto found = segment_entries_.find(id);
@@ -502,6 +615,28 @@ const RoadPagedRenderMetrics& RoadRenderPageCache::rebuild_geometry(const transp
         if (page != page_entries_.end()) { page->second.segments.erase(id); page->second.dirty = true; }
         segment_entries_.erase(found);
         traffic_classes_.erase(id);
+    }
+    for (const auto node_id : node_cache_.removed_nodes()) {
+        const auto old = node_pages_.find(node_id);
+        if (old == node_pages_.end()) continue;
+        auto page = page_entries_.find(old->second);
+        if (page != page_entries_.end()) { page->second.nodes.erase(node_id); page->second.dirty = true; }
+        node_pages_.erase(old);
+    }
+    for (const auto node_id : node_cache_.updated_nodes()) {
+        const auto* node = source.find_node(node_id);
+        if (node == nullptr) continue;
+        const RoadRenderPageId page_id{static_cast<std::int32_t>(std::floor(node->position.x / page_size_)),
+            static_cast<std::int32_t>(std::floor(node->position.y / page_size_))};
+        const auto old = node_pages_.find(node_id);
+        if (old != node_pages_.end() && old->second != page_id) {
+            auto old_page = page_entries_.find(old->second);
+            if (old_page != page_entries_.end()) { old_page->second.nodes.erase(node_id); old_page->second.dirty = true; }
+        }
+        node_pages_[node_id] = page_id;
+        auto& page = ensure_page(page_id);
+        page.nodes.insert(node_id);
+        page.dirty = true;
     }
     const auto mesh_start = std::chrono::steady_clock::now();
     for (const auto id : dirty_) {
@@ -513,7 +648,10 @@ const RoadPagedRenderMetrics& RoadRenderPageCache::rebuild_geometry(const transp
             auto old_page = page_entries_.find(old->second.page);
             if (old_page != page_entries_.end()) { old_page->second.segments.erase(id); old_page->second.dirty = true; }
         }
-        auto mesh = build_road_segment_mesh(source, *segment, nullptr, terrain_);
+        const auto binding = corridor_bindings_.find(id);
+        const auto* runtime = binding == corridor_bindings_.end() ? nullptr : binding->second;
+        auto mesh = build_road_segment_mesh(source, *segment, nullptr, terrain_, runtime, detail_level_,
+            node_cache_.find_segment_cutbacks(id));
         segment_entries_[id] = {std::move(mesh), page_id};
         auto& page = ensure_page(page_id);
         page.segments.insert(id);
@@ -525,7 +663,7 @@ const RoadPagedRenderMetrics& RoadRenderPageCache::rebuild_geometry(const transp
     const auto page_start = std::chrono::steady_clock::now();
     std::vector<RoadRenderPageId> empty;
     for (auto& [id, entry] : page_entries_) {
-        if (entry.segments.empty()) { empty.push_back(id); continue; }
+        if (entry.segments.empty() && entry.nodes.empty()) { empty.push_back(id); continue; }
         if (entry.dirty) { rebuild_page(entry); ++metrics_.rebuilt_pages; metrics_.geometry_upload_bytes +=
             entry.page.mesh.vertices.size() * sizeof(RoadRenderVertex) + entry.page.mesh.indices.size() * sizeof(std::uint32_t); }
     }
@@ -538,6 +676,9 @@ const RoadPagedRenderMetrics& RoadRenderPageCache::rebuild_geometry(const transp
     for (const auto* page : page_views_) {
         metrics_.vertices += page->mesh.vertices.size();
         metrics_.indices += page->mesh.indices.size();
+        metrics_.bridge_deck_vertices += page->mesh.bridge_deck_vertices;
+        metrics_.pier_count += page->mesh.pier_count;
+        metrics_.tunnel_portal_count += page->mesh.tunnel_portal_count;
         const auto used = page->mesh.vertices.size() * sizeof(RoadRenderVertex) + page->mesh.indices.size() * sizeof(std::uint32_t);
         metrics_.used_bytes += used;
         metrics_.allocated_bytes += page->allocated_bytes;

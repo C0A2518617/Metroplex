@@ -25,6 +25,7 @@
 #include "engine/transport/goods_flow.h"
 #include "engine/building/building_development.h"
 #include "engine/building/parcel_building.h"
+#include "engine/corridor/corridor_save.h"
 
 // Keep the visual integration translation unit coupled to aggregate freight state layout changes.
 #include "engine/finance/municipal_finance.h"
@@ -1180,6 +1181,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             make_render_fixture(road_benchmark_count, curve_benchmark) : render_benchmark ?
             make_camera_world_surface_fixture(fixed_road_density) : transport::RoadNetworkSource::make_irregular_fixture();
         transport::RoadNetwork routing;
+        corridor::CorridorRuntimeState corridor_runtime;
+        std::string corridor_restore_error;
+        if (!corridor_runtime.restore({}, road_source, {}, &corridor_restore_error)) {
+            throw std::runtime_error("could not initialize corridor runtime: " + corridor_restore_error);
+        }
         const auto road_visual_registry = graphics::RoadVisualRegistry::make_default();
         auto road_visual_snapshot = graphics::build_road_visual_snapshot(road_source, road_visual_registry, road_benchmark_count > 0U ? 512.0 : 4.0);
         graphics::RoadRenderPageCache road_cache(road_benchmark_count > 0U ? 512.0 : 4.0);
@@ -1581,6 +1587,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             }
         };
         road_cache.mark_all_dirty(road_source);
+        road_cache.set_corridor_bindings(corridor_runtime.bindings());
         transport::RoadPlacementTool road_tool;
         transport::RoadPlacementPreview road_preview_state{};
         double road_preview_cost = 0.0;
@@ -1599,6 +1606,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         camera.pitch = road_benchmark_count > 0U ? 0.45 :
             visual_scene == L"terrain-showcase" ? 0.44 : 0.72;
         camera.distance = std::max(8.0, camera.world_height * 1.8);
+        (void)road_cache.set_detail_level(graphics::corridor_render_lod_for_camera(camera.world_height));
         const auto camera_maximum_world_height = [&window] {
             const double aspect = window.height() == 0U ? 1.0 :
                 static_cast<double>(window.width()) / static_cast<double>(window.height());
@@ -1673,7 +1681,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         std::uint64_t assignment_cost_generation = 0U;
         const auto compile_routing = [&] {
             const auto start = std::chrono::steady_clock::now();
-            routing = transport::RoadNetwork::compile_trusted(road_source, nullptr, &routing_workspace);
+            std::string corridor_error;
+            if (!corridor_runtime.synchronize(road_source, &corridor_error)) {
+                throw std::runtime_error("could not synchronize road corridors: " + corridor_error);
+            }
+            road_cache.set_corridor_bindings(corridor_runtime.bindings());
+            routing = transport::RoadNetwork::compile_with_corridors(
+                road_source, corridor_runtime.bindings(), nullptr, &routing_workspace);
             if (road_benchmark_count == 0U) {
                 std::vector<terrain::TerrainPageCoord> resident_pages;
                 resident_pages.reserve(terrain_heightfield.resident_pages().size());
@@ -1721,6 +1735,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             city.world.simulation_tick = utility_tick;
             city.world.world = utility_world.capture_persistent_state(); city.world.economy = visual_economy.capture_persistent_state();
             city.world.terrain = terrain_heightfield.capture_persistent_state(); city.world.roads = road_source.capture_persistent_state();
+            city.world.corridors = corridor_runtime.capture(road_source);
             city.world.zoning = zoning.capture_persistent_state(); city.world.housing = visual_housing.capture_persistent_state(); city.world.land_use = visual_land_use.capture_persistent_state();
             city.world.migration = visual_migration.capture_persistent_state(); city.world.water = water_network.capture_persistent_state(); city.world.sewage = sewage_network.capture_persistent_state(); city.world.water_loop = utility_loop.capture_persistent_state();
             city.world.power = power_network.capture_persistent_state(); city.world.power_loop = power_loop.capture_persistent_state(); city.world.land_value = visual_land_value.capture_persistent_state();
@@ -1732,8 +1747,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             reset_async_terrain_generation();
             if (!game_session.restore_persistent_state(city.session, error)) return false;
             if (!utility_world.restore_persistent_state(city.world.world, error) || !visual_economy.restore_persistent_state(city.world.economy, error) ||
-                !terrain_heightfield.restore_persistent_state(city.world.terrain, error) || !road_source.restore_persistent_state(city.world.roads, error) ||
-                !zoning.restore_persistent_state(city.world.zoning, error) || !visual_housing.restore_persistent_state(city.world.housing, error) || !visual_land_use.restore_persistent_state(city.world.land_use, error) ||
+                !terrain_heightfield.restore_persistent_state(city.world.terrain, error) ||
+                !road_source.restore_persistent_state(city.world.roads, error)) return false;
+            if (!corridor_runtime.restore(city.world.corridors, road_source, {}, error)) return false;
+            road_cache.set_corridor_bindings(corridor_runtime.bindings());
+            if (!zoning.restore_persistent_state(city.world.zoning, error) || !visual_housing.restore_persistent_state(city.world.housing, error) || !visual_land_use.restore_persistent_state(city.world.land_use, error) ||
                 !visual_migration.restore_persistent_state(city.world.migration, error) || !water_network.restore_persistent_state(city.world.water, error) || !sewage_network.restore_persistent_state(city.world.sewage, error) || !utility_loop.restore_persistent_state(city.world.water_loop, error) ||
                 !power_network.restore_persistent_state(city.world.power, error) || !power_loop.restore_persistent_state(city.world.power_loop, error) || !visual_land_value.restore_persistent_state(city.world.land_value, error) ||
                 !visual_civic.restore_persistent_state(city.world.civic, error) || !visual_outcomes.restore_persistent_state(city.world.outcomes, error) || !visual_transport.restore_persistent_state(city.world.transport_demand, error) || !visual_goods.restore_persistent_state(city.world.goods_flow, error) ||
@@ -3371,6 +3389,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 const auto previous_tile_size = zoom_tile_size;
                 const auto previous_visual_step = zoom_visual_step;
                 update_zoom_lod(camera.world_height);
+                if (road_cache.set_detail_level(graphics::corridor_render_lod_for_camera(camera.world_height))) {
+                    geometry_dirty = true;
+                }
                 const auto residency_radius = graphics::metro_draw_detailed_terrain(zoom_band) ?
                     graphics::camera_residency_radius(
                         camera.world_height, terrain_heightfield.page_extent(), camera_aspect, 2U, 8U) : 2U;

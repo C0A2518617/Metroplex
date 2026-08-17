@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/graphics/corridor_render.h"
 #include "engine/transport/road_geometry.h"
 #include "engine/transport/road_network.h"
 
@@ -28,7 +29,15 @@ struct RoadRenderVertex {
 
 enum RoadRenderFlags : std::uint32_t {
     RoadRenderJunction = 1U << 0U,
+    RoadRenderCorridorBand = 1U << 1U,
+    RoadRenderLaneMarking = 1U << 2U,
+    RoadRenderElementBoundary = 1U << 3U,
+    RoadRenderDashedMarking = 1U << 4U,
+    RoadRenderYellowMarking = 1U << 5U,
 };
+
+inline constexpr std::uint32_t road_render_element_shift = 8U;
+inline constexpr std::uint32_t road_render_surface_shift = 16U;
 
 // Road/Terrain height contract:
 // - simulation/elevation profiles own the logical centreline height;
@@ -37,7 +46,12 @@ enum RoadRenderFlags : std::uint32_t {
 // - this small render-only separation plus the road-only raster bias owns
 //   depth ordering without changing routing, construction, or save state.
 inline constexpr double road_surface_render_offset = 0.035;
-inline constexpr double road_junction_render_offset = 0.045;
+// Phase 3B junctions meet clipped segment mouths without overlap, so their
+// base surface shares the exact road height instead of using the legacy
+// raised fan's z-fighting offset.
+inline constexpr double road_junction_render_offset = road_surface_render_offset;
+inline constexpr double road_element_boundary_render_offset = 0.003;
+inline constexpr double road_lane_marking_render_offset = 0.006;
 
 struct RoadRenderMesh {
     std::vector<RoadRenderVertex> vertices;
@@ -48,6 +62,113 @@ struct RoadRenderMesh {
     std::size_t tunnel_portal_count = 0;
 };
 
+struct RoadSegmentEndpointCutback {
+    transport::RoadSourceNodeId node_id = 0;
+    double distance = 0.0;
+    transport::RoadGeometryPoint center{};
+    transport::RoadGeometryPoint clockwise_edge{};
+    transport::RoadGeometryPoint counter_clockwise_edge{};
+};
+
+struct RoadSegmentCutbacks {
+    std::optional<RoadSegmentEndpointCutback> from;
+    std::optional<RoadSegmentEndpointCutback> to;
+};
+
+struct RoadJunctionApproach {
+    transport::RoadSegmentId segment_id = 0;
+    bool at_from_node = false;
+    double angle = 0.0;
+    double clockwise_extent = 0.0;
+    double counter_clockwise_extent = 0.0;
+    RoadSegmentEndpointCutback cutback{};
+};
+
+struct RoadJunctionLaneEndpoint {
+    transport::RoadSegmentId segment_id = 0;
+    std::uint32_t element_id = 0;
+    transport::RoadGeometryPoint position{};
+    double angle = 0.0;
+    bool inbound = false;
+    bool outbound = false;
+};
+
+struct RoadJunctionMovementDescriptor {
+    std::uint32_t inbound_endpoint = 0;
+    std::uint32_t outbound_endpoint = 0;
+};
+
+struct RoadJunctionGeometry {
+    transport::RoadSourceNodeId node_id = 0;
+    std::vector<RoadJunctionApproach> approaches;
+    std::vector<transport::RoadGeometryPoint> footprint;
+    std::vector<RoadJunctionLaneEndpoint> lane_endpoints;
+    std::vector<RoadJunctionMovementDescriptor> movements;
+    RoadRenderMesh mesh;
+    bool used_bounded_fallback = false;
+    bool used_convex_hull_fallback = false;
+};
+
+struct RoadNodeRenderMetrics {
+    std::size_t junctions = 0;
+    std::size_t vertices = 0;
+    std::size_t indices = 0;
+    std::size_t dirty_nodes = 0;
+    std::size_t rebuilt_nodes = 0;
+    double cpu_mesh_build_ms = 0.0;
+};
+
+using RoadCorridorRuntimeMap =
+    std::unordered_map<transport::RoadSegmentId, const corridor::RuntimeCorridorType*>;
+
+[[nodiscard]] RoadJunctionGeometry build_road_junction_geometry(
+    const transport::RoadNetworkSource& source,
+    const transport::RoadSourceNode& node,
+    const terrain::TerrainHeightfield* terrain = nullptr,
+    const RoadCorridorRuntimeMap* corridor_bindings = nullptr);
+
+class RoadNodeRenderCache {
+public:
+    void set_terrain(const terrain::TerrainHeightfield* terrain) noexcept { terrain_ = terrain; }
+    void set_corridor_bindings(std::span<const transport::RoadSegmentCorridorBinding> bindings);
+    void mark_segment_created(transport::RoadSegmentId segment);
+    void mark_segment_modified(transport::RoadSegmentId segment);
+    void mark_segment_removed(transport::RoadSegmentId segment);
+    void mark_all_dirty(const transport::RoadNetworkSource& source);
+    const RoadNodeRenderMetrics& rebuild(const transport::RoadNetworkSource& source);
+
+    [[nodiscard]] const RoadJunctionGeometry* find(transport::RoadSourceNodeId node) const noexcept;
+    [[nodiscard]] const RoadSegmentCutbacks* find_segment_cutbacks(
+        transport::RoadSegmentId segment) const noexcept;
+    [[nodiscard]] const std::unordered_map<transport::RoadSourceNodeId, RoadJunctionGeometry>&
+        junctions() const noexcept { return junctions_; }
+    [[nodiscard]] std::span<const transport::RoadSourceNodeId> updated_nodes() const noexcept {
+        return updated_nodes_;
+    }
+    [[nodiscard]] std::span<const transport::RoadSourceNodeId> removed_nodes() const noexcept {
+        return removed_nodes_;
+    }
+    [[nodiscard]] std::span<const transport::RoadSegmentId> affected_segments() const noexcept {
+        return affected_segments_;
+    }
+    [[nodiscard]] const RoadNodeRenderMetrics& metrics() const noexcept { return metrics_; }
+
+private:
+    const terrain::TerrainHeightfield* terrain_ = nullptr;
+    RoadCorridorRuntimeMap corridor_bindings_;
+    std::unordered_map<transport::RoadSegmentId, std::uint64_t> corridor_binding_hashes_;
+    std::unordered_map<transport::RoadSourceNodeId, RoadJunctionGeometry> junctions_;
+    std::unordered_map<transport::RoadSegmentId, RoadSegmentCutbacks> segment_cutbacks_;
+    std::unordered_map<transport::RoadSegmentId,
+        std::array<transport::RoadSourceNodeId, 2>> segment_nodes_;
+    std::unordered_set<transport::RoadSourceNodeId> dirty_nodes_;
+    std::unordered_set<transport::RoadSegmentId> pending_segments_;
+    std::vector<transport::RoadSourceNodeId> updated_nodes_;
+    std::vector<transport::RoadSourceNodeId> removed_nodes_;
+    std::vector<transport::RoadSegmentId> affected_segments_;
+    RoadNodeRenderMetrics metrics_{};
+};
+
 struct RoadRenderMetrics {
     std::size_t segments = 0;
     std::size_t vertices = 0;
@@ -55,6 +176,8 @@ struct RoadRenderMetrics {
     std::size_t draw_calls = 0;
     std::size_t upload_bytes = 0;
     std::size_t dirty_segments = 0;
+    std::size_t junctions = 0;
+    std::size_t dirty_nodes = 0;
     double cpu_mesh_build_ms = 0.0;
 };
 
@@ -82,6 +205,7 @@ struct RoadRenderPage {
     std::vector<std::uint8_t> traffic_values;
     std::vector<std::uint8_t> structural_values;
     std::size_t segment_count = 0;
+    std::size_t junction_count = 0;
     std::size_t allocated_bytes = 0;
     std::uint64_t geometry_revision = 0;
     std::uint64_t traffic_revision = 0;
@@ -94,6 +218,8 @@ struct RoadPagedRenderMetrics {
     std::size_t indices = 0;
     std::size_t draw_calls = 0;
     std::size_t dirty_segments = 0;
+    std::size_t junctions = 0;
+    std::size_t dirty_nodes = 0;
     std::size_t rebuilt_pages = 0;
     std::size_t geometry_upload_bytes = 0;
     std::size_t traffic_upload_bytes = 0;
@@ -131,11 +257,19 @@ struct RoadDebugColor {
     const transport::RoadNetworkSource& source,
     const transport::RoadSourceSegment& segment,
     const transport::RoadSegmentTrafficStats* traffic = nullptr,
-    const terrain::TerrainHeightfield* terrain = nullptr);
+    const terrain::TerrainHeightfield* terrain = nullptr,
+    const corridor::RuntimeCorridorType* runtime = nullptr,
+    CorridorRenderLod lod = CorridorRenderLod::Near,
+    const RoadSegmentCutbacks* cutbacks = nullptr);
 
 class RoadRenderCache {
 public:
-    void set_terrain(const terrain::TerrainHeightfield* terrain) noexcept { terrain_ = terrain; }
+    void set_terrain(const terrain::TerrainHeightfield* terrain) noexcept {
+        terrain_ = terrain;
+        node_cache_.set_terrain(terrain);
+    }
+    void set_corridor_bindings(std::span<const transport::RoadSegmentCorridorBinding> bindings);
+    bool set_detail_level(CorridorRenderLod lod) noexcept;
     void mark_created(transport::RoadSegmentId segment);
     void mark_modified(transport::RoadSegmentId segment);
     void mark_removed(transport::RoadSegmentId segment);
@@ -154,12 +288,21 @@ private:
     RoadRenderMesh combined_;
     RoadRenderMetrics metrics_{};
     const terrain::TerrainHeightfield* terrain_ = nullptr;
+    std::unordered_map<transport::RoadSegmentId, const corridor::RuntimeCorridorType*> corridor_bindings_;
+    std::unordered_map<transport::RoadSegmentId, std::uint64_t> corridor_binding_hashes_;
+    CorridorRenderLod detail_level_ = CorridorRenderLod::Near;
+    RoadNodeRenderCache node_cache_;
 };
 
 class RoadRenderPageCache {
 public:
     explicit RoadRenderPageCache(double page_size = 64.0);
-    void set_terrain(const terrain::TerrainHeightfield* terrain) noexcept { terrain_ = terrain; }
+    void set_terrain(const terrain::TerrainHeightfield* terrain) noexcept {
+        terrain_ = terrain;
+        node_cache_.set_terrain(terrain);
+    }
+    void set_corridor_bindings(std::span<const transport::RoadSegmentCorridorBinding> bindings);
+    bool set_detail_level(CorridorRenderLod lod) noexcept;
 
     void mark_created(transport::RoadSegmentId segment);
     void mark_modified(transport::RoadSegmentId segment);
@@ -181,6 +324,7 @@ private:
     };
     struct PageEntry {
         std::unordered_set<transport::RoadSegmentId> segments;
+        std::unordered_set<transport::RoadSourceNodeId> nodes;
         std::unordered_map<transport::RoadSegmentId, std::pair<std::size_t, std::size_t>> vertex_ranges;
         RoadRenderPage page;
         bool dirty = false;
@@ -194,6 +338,7 @@ private:
 
     double page_size_ = 64.0;
     std::unordered_map<transport::RoadSegmentId, SegmentEntry> segment_entries_;
+    std::unordered_map<transport::RoadSourceNodeId, RoadRenderPageId> node_pages_;
     std::unordered_map<transport::RoadSegmentId, std::uint8_t> traffic_classes_;
     std::unordered_map<RoadRenderPageId, PageEntry, RoadRenderPageIdHash> page_entries_;
     std::unordered_set<transport::RoadSegmentId> dirty_;
@@ -203,6 +348,10 @@ private:
     std::optional<transport::RoadSegmentId> selected_;
     std::uint64_t next_revision_ = 1;
     const terrain::TerrainHeightfield* terrain_ = nullptr;
+    std::unordered_map<transport::RoadSegmentId, const corridor::RuntimeCorridorType*> corridor_bindings_;
+    std::unordered_map<transport::RoadSegmentId, std::uint64_t> corridor_binding_hashes_;
+    CorridorRenderLod detail_level_ = CorridorRenderLod::Near;
+    RoadNodeRenderCache node_cache_;
 };
 
 enum class CameraProjection : std::uint8_t { Perspective, Orthographic };

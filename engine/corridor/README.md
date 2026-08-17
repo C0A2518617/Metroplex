@@ -34,12 +34,44 @@ the left and right sides. Vehicle lanes are projected into one directional
 aggregate for each existing CSR edge, carrying lane count, capacity, maximum
 speed, and mode mask without changing CSR topology.
 
-The Phase 2 `RoadSegmentCorridorBinding` is intentionally non-persistent. It
-allows arbitrary compiled corridors to be exercised by the current road
-network while leaving `RoadSourceSegment`, existing saves, and legacy profile
-overrides unchanged. Unbound segments continue to use their explicit saved
-capacity and free-flow cost.
+The Phase 2 `RoadSegmentCorridorBinding` remains a derived pointer view. It
+allows arbitrary compiled corridors to be exercised by the road network while
+leaving `RoadSourceSegment` and CSR topology unchanged. Legacy-profile
+bindings retain explicit saved capacity and free-flow overrides.
 
-Generated band meshes, generated lane-aware junctions, persistent custom asset
-selection, and the Road Builder UI belong to later phases. The renderer may
-continue using the legacy ribbon during Phase 2.
+Phase 3A projects runtime bands into a centreline sweep mesh. Near detail keeps
+element bands, element seams, and automatic lane markings; medium detail drops
+non-marking seams; far detail collapses to one ribbon. Each cross-section uses
+the runtime's independent left/right extents, and each offset edge follows the
+existing terrain or fixed-elevation contract. Bridge decks sweep the same
+section, while existing piers and tunnel portals use the runtime width.
+
+Phase 3B replaces the legacy shared junction fan at degree-three and higher
+at-grade nodes. Connected corridors are stably ordered by outward angle and
+segment ID. Their real asymmetric left/right boundaries determine bounded
+cutback mouths and a deterministic node footprint, which is triangulated into
+an independently cached junction mesh. Segment sweeps are clipped at the same
+mouths, eliminating gaps and centreline overlap. Acute and nearly parallel
+approaches clamp the miter distance; invalid or self-intersecting outlines use
+a deterministic convex-hull fallback.
+
+The node cache owns lane endpoint and possible movement descriptors as future
+signal/lane-connector input, but Phase 3B does not add lane movements to the
+global routing CSR. A segment edit invalidates its endpoint nodes and the
+segments connected to those nodes only. Markings, turning paths, signals, and
+crosswalks remain later work.
+
+Phase 3.5 adds a separate Corridor save section without changing the Roads
+section or `RoadSourceSegment`. Every placed segment persists an asset UUID and
+pinned revision, while every used `CorridorDefinition` revision is embedded in
+the city. Load resolves the embedded revision first, then an exact external
+revision, then the built-in compatibility profile. Runtime registry indices and
+pointers are always rebuilt and never serialized. Saves from format 14/15 have
+no Corridor section and migrate their four `RoadProfile` values to built-in
+revision 1 while preserving explicit legacy capacity and cost.
+
+This makes existing roads immune to external asset edits or deletion. A rev1
+road remains rev1 after the author creates rev2, and only newly bound segments
+use rev2. The renderer and direction-aggregated CSR consume the reconstructed
+pointer bindings; content hashes make cache invalidation independent of pointer
+identity.

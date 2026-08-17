@@ -42,6 +42,8 @@ set(METROPLEX_ENGINE_SOURCES
     engine/assets/material_runtime.cpp
     engine/assets/mtx_asset.cpp
     engine/graphics/rhi/rhi.cpp
+    engine/graphics/corridor_render.cpp
+    engine/graphics/junction_render.cpp
     engine/graphics/road_render.cpp
     engine/graphics/rail_render.cpp
     engine/graphics/road_visuals.cpp
@@ -62,6 +64,7 @@ set(METROPLEX_ENGINE_SOURCES
     engine/economy/aggregate_economy.cpp
     engine/corridor/corridor_definition.cpp
     engine/corridor/corridor_registry.cpp
+    engine/corridor/corridor_save.cpp
     engine/transport/mobility_demand.cpp
     engine/transport/transport_demand.cpp
     engine/transport/multimodal_transport.cpp
@@ -426,6 +429,9 @@ if(BUILD_TESTING)
     add_test(NAME metroplex_fresh_process_save_create COMMAND $<TARGET_FILE:metroplex_shipping_probe> create-demo "${CMAKE_CURRENT_BINARY_DIR}/shipping_probe_demo.mplxsave")
     add_test(NAME metroplex_fresh_process_save_load COMMAND $<TARGET_FILE:metroplex_shipping_probe> validate "${CMAKE_CURRENT_BINARY_DIR}/shipping_probe_demo.mplxsave")
     set_tests_properties(metroplex_fresh_process_save_load PROPERTIES DEPENDS metroplex_fresh_process_save_create LABELS "save;fresh-process")
+    add_test(NAME metroplex_corridor_save_v2_create COMMAND $<TARGET_FILE:metroplex_shipping_probe> create-corridor "${CMAKE_CURRENT_BINARY_DIR}/corridor_save_v2_probe.mplxsave")
+    add_test(NAME metroplex_corridor_save_v2_load COMMAND $<TARGET_FILE:metroplex_shipping_probe> validate-corridor "${CMAKE_CURRENT_BINARY_DIR}/corridor_save_v2_probe.mplxsave")
+    set_tests_properties(metroplex_corridor_save_v2_load PROPERTIES DEPENDS metroplex_corridor_save_v2_create LABELS "save;corridor;fresh-process;determinism")
     if(WIN32)
         add_test(NAME metroplex_dx12_smoke COMMAND $<TARGET_FILE:metroplex> --smoke-test --flat-terrain)
         set_tests_properties(metroplex_dx12_smoke PROPERTIES TIMEOUT 30 LABELS "dx12;smoke")
