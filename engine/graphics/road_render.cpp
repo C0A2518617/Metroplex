@@ -655,8 +655,11 @@ RoadRenderMesh build_road_segment_mesh(const transport::RoadNetworkSource& sourc
                 const auto base_height = furniture_base(point, tangent, lateral, elevation,
                     sidewalk_width > 0.0 ? road_sidewalk_render_offset : 0.0);
                 const auto pole_width = scale * 0.075;
-                const auto pole_height = scale * 2.35;
-                append_oriented_box(mesh, position.x, base_height, position.y,
+                const auto pole_height = scale * 1.64;
+                const transport::RoadGeometryPoint pole_position{
+                    position.x - face_direction.x * scale * 0.04,
+                    position.y - face_direction.y * scale * 0.04};
+                append_oriented_box(mesh, pole_position.x, base_height, pole_position.y,
                     tangent.x, tangent.y, pole_width, pole_width, pole_height,
                     profile_code, RoadRenderRoadsideProp,
                     corridor::CorridorElementType::Separator);

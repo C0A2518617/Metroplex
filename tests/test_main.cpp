@@ -2602,15 +2602,29 @@ void corridor_phase_three_junction_mesh_tests() {
     CHECK(first_t.sidewalk_corner_patches == 3U);
     CHECK(first_t.control == graphics::RoadJunctionControl::Priority);
     CHECK(first_t.stop_lines == 1U);
-    CHECK(first_t.crosswalk_stripes == 4U);
-    CHECK(first_t.curb_ramps == 2U);
-    CHECK(first_t.tactile_patches == 2U);
+    CHECK(first_t.crosswalk_stripes == 12U);
+    CHECK(first_t.curb_ramps == 6U);
+    CHECK(first_t.tactile_patches == 6U);
     CHECK(std::count_if(first_t.approaches.begin(), first_t.approaches.end(), [](const auto& approach) {
         return approach.priority;
     }) == 2);
     CHECK(std::count_if(first_t.approaches.begin(), first_t.approaches.end(), [](const auto& approach) {
         return approach.stop_control && approach.pedestrian_crossing;
     }) == 1);
+
+    RoadNetworkSource collector_t;
+    CHECK(collector_t.add_node({1U, {0.0, 0.0}, {}}));
+    add_spoke(collector_t, 1U, 2U, {20.0, 0.0}, RoadProfile::Collector);
+    add_spoke(collector_t, 2U, 3U, {0.0, 20.0}, RoadProfile::Collector);
+    add_spoke(collector_t, 3U, 4U, {-20.0, 0.0}, RoadProfile::Collector);
+    const auto collector_t_geometry = graphics::build_road_junction_geometry(
+        collector_t, *collector_t.find_node(1U));
+    CHECK(collector_t_geometry.control == graphics::RoadJunctionControl::SignalizedPresentation);
+    CHECK(collector_t_geometry.stop_lines == 3U);
+    CHECK(collector_t_geometry.crosswalk_stripes == 12U);
+    CHECK(collector_t_geometry.mesh.traffic_signal_count == 3U);
+    CHECK(std::all_of(collector_t_geometry.approaches.begin(), collector_t_geometry.approaches.end(),
+        [](const auto& approach) { return approach.stop_control && approach.pedestrian_crossing; }));
     CHECK(first_t.footprint.size() >= 4U);
     CHECK(!first_t.mesh.indices.empty());
     for (std::size_t index = 0U; index < first_t.footprint.size(); ++index) {

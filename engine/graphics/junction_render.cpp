@@ -503,7 +503,15 @@ void assign_junction_control(std::vector<ApproachWork>& approaches, RoadJunction
         const auto& right) {
         return left.runtime->visual_style.legacy_profile_code < right.runtime->visual_style.legacy_profile_code;
     })->runtime->visual_style.legacy_profile_code;
-    if (approaches.size() >= 4U && minimum_code == maximum_code && maximum_code >= 2U) {
+    const auto controlled_approaches = std::count_if(approaches.begin(), approaches.end(), [](const auto& approach) {
+        return approach.runtime->visual_style.legacy_profile_code >= 2U;
+    });
+    // Japanese collector/arterial junctions commonly use signals at both
+    // four-way and T layouts. Two substantial opposing/connecting approaches
+    // are enough; a single collector meeting local streets remains priority
+    // controlled so tiny neighbourhood junctions do not grow signal forests.
+    if ((approaches.size() >= 4U && minimum_code == maximum_code && maximum_code >= 2U) ||
+        controlled_approaches >= 2 || maximum_code == 3U) {
         control = RoadJunctionControl::SignalizedPresentation;
         for (auto& approach : approaches) {
             approach.output.stop_control = true;
@@ -519,6 +527,12 @@ void assign_junction_control(std::vector<ApproachWork>& approaches, RoadJunction
         if (index == first_priority || index == second_priority) continue;
         approaches[index].output.stop_control = true;
         approaches[index].output.pedestrian_crossing = true;
+    }
+    // At a T junction the crossing opposite the terminating road is still a
+    // real pedestrian desire line. Mark every sidewalk-bearing mouth for a
+    // crossing; stop control remains only on the non-priority vehicle leg.
+    if (approaches.size() == 3U) {
+        for (auto& approach : approaches) approach.output.pedestrian_crossing = true;
     }
 }
 
@@ -986,7 +1000,7 @@ RoadJunctionGeometry build_road_junction_geometry(const transport::RoadNetworkSo
                     approach.direction, pole_width, pole_width, pole_height, profile_code,
                     RoadRenderTrafficSignal, corridor::CorridorElementType::Separator);
                 const transport::RoadGeometryPoint inward{-approach.normal.x, -approach.normal.y};
-                const auto arm_length = scale * 1.65;
+                const auto arm_length = scale * 2.15;
                 const auto arm_center = add_scaled(pole_point, inward, arm_length * 0.5);
                 append_junction_prop_box(result.mesh, arm_center.x,
                     base_height + pole_height - scale * 0.17, arm_center.y,
@@ -995,8 +1009,8 @@ RoadJunctionGeometry build_road_junction_geometry(const transport::RoadNetworkSo
                     corridor::CorridorElementType::Separator);
                 const auto head = add_scaled(pole_point, inward, arm_length);
                 append_junction_prop_box(result.mesh, head.x,
-                    base_height + pole_height - scale * 0.58, head.y,
-                    approach.normal, scale * 0.23, scale * 0.16, scale * 0.70,
+                    base_height + pole_height - scale * 0.50, head.y,
+                    approach.normal, scale * 0.55, scale * 0.16, scale * 0.34,
                     profile_code, RoadRenderTrafficSignal,
                     corridor::CorridorElementType::ParkingLane);
                 constexpr std::array signal_elements{
@@ -1004,11 +1018,13 @@ RoadJunctionGeometry build_road_junction_geometry(const transport::RoadNetworkSo
                     corridor::CorridorElementType::Decoration,
                     corridor::CorridorElementType::Platform};
                 for (std::size_t lamp = 0U; lamp < signal_elements.size(); ++lamp) {
-                    const auto lamp_base = base_height + pole_height - scale *
-                        (0.50 - static_cast<double>(lamp) * 0.19);
-                    const auto face = add_scaled(head, approach.direction, -scale * 0.18);
-                    append_junction_prop_box(result.mesh, face.x, lamp_base, face.y,
-                        approach.normal, scale * 0.075, scale * 0.075, scale * 0.12,
+                    const auto lamp_offset = scale *
+                        (-0.34 + static_cast<double>(lamp) * 0.34);
+                    const auto face = add_scaled(add_scaled(head, approach.normal, lamp_offset),
+                        approach.direction, -scale * 0.18);
+                    append_junction_prop_box(result.mesh, face.x,
+                        base_height + pole_height - scale * 0.41, face.y,
+                        approach.normal, scale * 0.085, scale * 0.075, scale * 0.16,
                         profile_code, RoadRenderTrafficSignal, signal_elements[lamp]);
                 }
                 ++result.mesh.traffic_signal_count;
