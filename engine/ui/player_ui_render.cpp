@@ -1440,6 +1440,7 @@ void draw_menu(Canvas& canvas,
     surface(canvas, menu, modal, 16.0F * scale, scale);
     const std::string_view kicker =
         state.screen == UiScreen::PauseMenu ? "PAUSED" :
+        state.screen == UiScreen::ExitMenu ? "EXIT GAME" :
         state.screen == UiScreen::DemoEnding ?
             "DEMO COMPLETE" :
             "METROPOLITAN CITY BUILDER";
@@ -1451,7 +1452,7 @@ void draw_menu(Canvas& canvas,
     const auto title =
         state.screen == UiScreen::MainMenu ?
             presentation.product_label :
-        state.screen == UiScreen::PauseMenu ?
+        state.screen == UiScreen::PauseMenu || state.screen == UiScreen::ExitMenu ?
             presentation.city_name :
             std::string_view{"CITY SAVE READY"};
     label(canvas,
@@ -1522,6 +1523,7 @@ PlayerUiMesh build_player_ui_mesh(
 
     if (state.screen == UiScreen::MainMenu ||
         state.screen == UiScreen::PauseMenu ||
+        state.screen == UiScreen::ExitMenu ||
         state.screen == UiScreen::DemoEnding) {
         draw_menu(
             canvas, layout, state, presentation, scale, drawn);

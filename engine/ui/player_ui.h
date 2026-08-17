@@ -23,7 +23,7 @@ enum class BuildCategory : std::uint8_t { Roads, Rail, Zoning, Utilities, Civic,
 enum class PlayerTool : std::uint8_t { Select, Road, Rail, Zoning, Utility, Civic, Demolition, Inspect };
 enum class OverlayKind : std::uint8_t { None, LandDevelopment, Transportation, Rail, Utilities, Civic, Economy, Freight };
 enum class SimulationSpeed : std::uint8_t { Paused = 0, One = 1, Two = 2, Four = 4 };
-enum class UiScreen : std::uint8_t { City, Statistics, Finance, Municipalities, RailServices, Notifications, Settings, MainMenu, PauseMenu, DemoEnding, NewGameSetup };
+enum class UiScreen : std::uint8_t { City, Statistics, Finance, Municipalities, RailServices, Notifications, Settings, MainMenu, PauseMenu, ExitMenu, DemoEnding, NewGameSetup };
 
 struct UiRect {
     float x = 0.0F;
@@ -54,7 +54,8 @@ enum class UiControlId : std::uint8_t {
     MunicipalityPrevious, MunicipalityNext, NotificationNavigate, NotificationAcknowledge,
     TutorialSkip,
     MainContinue, MainNewGame, MainLoadGame, MainSettings, MainCredits, MainQuit,
-    PauseResume, PauseSave, PauseLoad, PauseSettings, PauseMainMenu, PauseQuit,
+    PauseResume, PauseSave, PauseLoad, PauseSettings, PauseExit, PauseMainMenu, PauseQuit,
+    ExitDesktop, ExitTitle, ExitCancel,
     DemoContinueToFull, DemoExit,
     SettingsMute, SettingsAutosaveDown, SettingsAutosaveUp, SettingsGraphicsLow, SettingsGraphicsMedium, SettingsGraphicsHigh,
     SettingsPanDown, SettingsPanUp, SettingsZoomDown, SettingsZoomUp, SettingsEdgeScroll, SettingsVsync, SettingsSave, SettingsBack,

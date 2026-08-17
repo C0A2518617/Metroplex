@@ -136,7 +136,11 @@ void GameSession::update_events(std::uint64_t tick, const ProgressMetrics& metri
 void GameSession::update_failure(std::uint64_t tick, const ProgressMetrics& metrics) {
     const bool insolvency = metrics.cash < 0.0 && metrics.fiscal_stress > 0.80;
     const bool impossible_debt = metrics.debt > std::max(1'000.0, metrics.municipal_revenue * 4.0) && metrics.fiscal_stress > 0.90;
-    const bool no_population = metrics.population == 0U;
+    // A blank New Game intentionally starts with zero population.  Treat an
+    // empty map as healthy until the player has created developed floor area;
+    // otherwise the normal critical-failure auto-pause makes the requested
+    // build-from-scratch opening unplayable.
+    const bool no_population = metrics.population == 0U && metrics.developed_floor_area > 0.0;
     if (rules_.mode == GameMode::Sandbox) { failure_state_ = FailureState::Healthy; failure_ticks_ = 0; return; }
     if (insolvency || impossible_debt || no_population) ++failure_ticks_; else if (failure_ticks_ > 0U) --failure_ticks_;
     const auto grace = std::max<std::uint32_t>(difficulty_config_.failure_grace_period, 1U);

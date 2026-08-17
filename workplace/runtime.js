@@ -143,7 +143,8 @@
     const menu = event.target.closest('[data-menu]')?.dataset.menu;
     const menuMap = {
       resume: 'PauseResume', save: 'QuickSave', load: 'PauseLoad',
-      setting: 'PauseSettings', exit: 'PauseMainMenu'
+      setting: 'PauseSettings', exit: 'PauseExit',
+      exitDesktop: 'ExitDesktop', exitTitle: 'ExitTitle', exitCancel: 'ExitCancel'
     };
     if (menuMap[menu]) send({ type: 'control', name: menuMap[menu] });
   }, true);

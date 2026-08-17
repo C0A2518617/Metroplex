@@ -164,6 +164,7 @@ PlayerUiLayout build_player_ui_layout(std::uint32_t width, std::uint32_t height,
         }
     }
     if (state.tutorial_active && state.screen != UiScreen::MainMenu && state.screen != UiScreen::PauseMenu &&
+        state.screen != UiScreen::ExitMenu &&
         state.screen != UiScreen::DemoEnding && state.screen != UiScreen::NewGameSetup) {
         const float tutorial_width = std::min(660.0F * s, static_cast<float>(width) - 300.0F * s);
         add_control(layout, UiControlId::TutorialSkip,
@@ -321,7 +322,8 @@ PlayerUiLayout build_player_ui_layout(std::uint32_t width, std::uint32_t height,
         }
         return layout;
     }
-    if (state.screen == UiScreen::MainMenu || state.screen == UiScreen::PauseMenu || state.screen == UiScreen::DemoEnding) {
+    if (state.screen == UiScreen::MainMenu || state.screen == UiScreen::PauseMenu ||
+        state.screen == UiScreen::ExitMenu || state.screen == UiScreen::DemoEnding) {
         layout.controls.clear();
         const float menu_x = static_cast<float>(width) * 0.34F;
         const float menu_y = static_cast<float>(height) * 0.25F;
@@ -340,7 +342,11 @@ PlayerUiLayout build_player_ui_layout(std::uint32_t width, std::uint32_t height,
         } else if (state.screen == UiScreen::PauseMenu) {
             menu_button(UiControlId::PauseResume, 0.0F, "R", "RESUME"); menu_button(UiControlId::PauseSave, 44.0F, "S", "SAVE");
             menu_button(UiControlId::PauseLoad, 88.0F, "L", "LOAD"); menu_button(UiControlId::PauseSettings, 132.0F, "T", "SETTINGS");
-            menu_button(UiControlId::PauseMainMenu, 176.0F, "M", "RETURN TO MAIN MENU"); menu_button(UiControlId::PauseQuit, 220.0F, "Q", "QUIT");
+            menu_button(UiControlId::PauseExit, 176.0F, "E", "EXIT");
+        } else if (state.screen == UiScreen::ExitMenu) {
+            menu_button(UiControlId::ExitDesktop, 0.0F, "D", "RETURN TO DESKTOP");
+            menu_button(UiControlId::ExitTitle, 44.0F, "T", "RETURN TO TITLE SCREEN");
+            menu_button(UiControlId::ExitCancel, 88.0F, "C", "CANCEL");
         } else {
             menu_button(UiControlId::DemoContinueToFull, 0.0F, "F", "CONTINUE IN FULL VERSION"); menu_button(UiControlId::DemoExit, 44.0F, "E", "EXIT DEMO");
         }
@@ -463,7 +469,8 @@ std::string_view ui_control_name(UiControlId control) noexcept {
     case UiControlId::MainCredits: return "MainCredits"; case UiControlId::MainQuit: return "MainQuit";
     case UiControlId::PauseResume: return "PauseResume"; case UiControlId::PauseSave: return "PauseSave";
     case UiControlId::PauseLoad: return "PauseLoad"; case UiControlId::PauseSettings: return "PauseSettings";
-    case UiControlId::PauseMainMenu: return "PauseMainMenu"; case UiControlId::PauseQuit: return "PauseQuit";
+    case UiControlId::PauseExit: return "PauseExit"; case UiControlId::PauseMainMenu: return "PauseMainMenu"; case UiControlId::PauseQuit: return "PauseQuit";
+    case UiControlId::ExitDesktop: return "ExitDesktop"; case UiControlId::ExitTitle: return "ExitTitle"; case UiControlId::ExitCancel: return "ExitCancel";
     case UiControlId::DemoContinueToFull: return "DemoContinueToFull"; case UiControlId::DemoExit: return "DemoExit";
     case UiControlId::SettingsMute: return "SettingsMute"; case UiControlId::SettingsAutosaveDown: return "SettingsAutosaveDown";
     case UiControlId::SettingsAutosaveUp: return "SettingsAutosaveUp"; case UiControlId::SettingsGraphicsLow: return "SettingsGraphicsLow";
@@ -555,7 +562,7 @@ UiIcon ui_control_icon(UiControlId control) noexcept {
     case UiControlId::MainSettings: case UiControlId::PauseSettings:
         return UiIcon::Settings;
     case UiControlId::CloseContext: case UiControlId::TutorialSkip:
-    case UiControlId::MainQuit: case UiControlId::PauseQuit: case UiControlId::DemoExit:
+    case UiControlId::MainQuit: case UiControlId::PauseQuit: case UiControlId::DemoExit: case UiControlId::ExitDesktop:
         return UiIcon::Close;
     case UiControlId::Pause: return UiIcon::Pause;
     case UiControlId::SpeedOne: case UiControlId::MainContinue: case UiControlId::PauseResume:
@@ -606,7 +613,7 @@ UiIcon ui_control_icon(UiControlId control) noexcept {
     case UiControlId::DataFreight: return UiIcon::Route;
     case UiControlId::DataCivic: return UiIcon::InfoViewServices;
     case UiControlId::RailPrevious: case UiControlId::MunicipalityPrevious:
-    case UiControlId::SettingsBack: case UiControlId::PauseMainMenu:
+    case UiControlId::SettingsBack: case UiControlId::PauseMainMenu: case UiControlId::ExitCancel:
         return UiIcon::Back;
     case UiControlId::RailToggleActive: case UiControlId::NotificationAcknowledge:
     case UiControlId::DemoContinueToFull: case UiControlId::NewGameConfirm:

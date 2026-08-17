@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <cmath>
 #include <cstdint>
 #include <optional>
 #include <span>
@@ -202,7 +203,10 @@ public:
     [[nodiscard]] bool demo_limit_reached() const noexcept { return demo_state_ == DemoState::Ending || demo_state_ == DemoState::Ended; }
     [[nodiscard]] bool started() const noexcept { return started_; }
     [[nodiscard]] EventModifier effective_modifiers() const noexcept;
-    [[nodiscard]] double starting_cash() const noexcept { return difficulty_config_.starting_cash; }
+    [[nodiscard]] double starting_cash() const noexcept {
+        return std::isfinite(start_.starting_cash_override) && start_.starting_cash_override >= 0.0 ?
+            start_.starting_cash_override : difficulty_config_.starting_cash;
+    }
     [[nodiscard]] std::uint64_t state_hash() const noexcept;
 
     [[nodiscard]] GameSessionPersistentState capture_persistent_state() const;

@@ -2230,6 +2230,11 @@ button {
       <button type="button" class="menu-item" data-menu="load">Load</button>
       <button type="button" class="menu-item" data-menu="mods">Mods</button>
       <button type="button" class="menu-item" data-menu="exit">Exit</button>
+      <div id="exitChoices" hidden>
+        <button type="button" class="menu-item" data-menu="exitDesktop">Return to Desktop</button>
+        <button type="button" class="menu-item" data-menu="exitTitle">Return to Title Screen</button>
+        <button type="button" class="menu-item" data-menu="exitCancel">Cancel</button>
+      </div>
       <div class="menu-note" id="menuNote"></div>
     </div>
   </div>
@@ -3831,12 +3836,18 @@ document.getElementById('demandBlock').onclick = () => {
 };
 
 const menuLayer = document.getElementById('menuLayer');
+const exitChoices = document.getElementById('exitChoices');
+const resetExitChoices = () => {
+  exitChoices.hidden = true;
+  document.querySelectorAll('#menuLayer > .menu-window > .menu-item').forEach(button => { button.hidden = false; });
+};
 function openMenu() {
+  resetExitChoices();
   document.getElementById('menuCity').textContent = cityName.textContent.trim() || '蘇我';
   document.getElementById('menuNote').textContent = '';
   menuLayer.classList.add('open');
 }
-function closeMenu() { menuLayer.classList.remove('open'); }
+function closeMenu() { menuLayer.classList.remove('open'); resetExitChoices(); }
 document.getElementById('settingsBtn').onclick = openMenu;
 document.getElementById('saveBtn').onclick = () => {
   closeMenu();
@@ -3845,7 +3856,14 @@ document.getElementById('saveBtn').onclick = () => {
 document.querySelectorAll('.menu-item').forEach(btn => {
   btn.onclick = () => {
     const act = btn.dataset.menu;
-    if (act === 'resume' || act === 'exit') { closeMenu(); return; }
+    if (act === 'resume') { closeMenu(); return; }
+    if (act === 'exit') {
+      document.querySelectorAll('#menuLayer > .menu-window > .menu-item').forEach(button => { button.hidden = true; });
+      exitChoices.hidden = false;
+      return;
+    }
+    if (act === 'exitDesktop' || act === 'exitTitle') { closeMenu(); return; }
+    if (act === 'exitCancel') { resetExitChoices(); return; }
     if (act === 'save') {
       closeMenu();
       pushToast({ title:'保存しました', tag:'SAVE', tier:'ok' });

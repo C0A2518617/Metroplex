@@ -937,7 +937,11 @@ std::optional<metroplex::ui::UiControlId> web_ui_control(std::string_view name) 
     if (name == "PauseResume") return PauseResume;
     if (name == "PauseLoad") return PauseLoad;
     if (name == "PauseSettings") return PauseSettings;
+    if (name == "PauseExit") return PauseExit;
     if (name == "PauseMainMenu") return PauseMainMenu;
+    if (name == "ExitDesktop") return ExitDesktop;
+    if (name == "ExitTitle") return ExitTitle;
+    if (name == "ExitCancel") return ExitCancel;
     if (name == "TutorialSkip") return TutorialSkip;
     return {};
 }
@@ -1490,7 +1494,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         game_rules.seed = terrain_config.seed;
         game_rules.city_name = "Metroplex";
         game_rules.region_name = "Metroplex Region";
-        game::GameSession game_session(game_rules);
+        game::StartConfiguration game_start{};
+        game_start.starting_cash_override = 500'000.0;
+        game::GameSession game_session(game_rules, game_start);
         game::TutorialStepId observed_tutorial_step = game_session.tutorial().current;
         auto tutorial_step_started_at = std::chrono::steady_clock::now();
         bool game_active = false;
@@ -1911,6 +1917,79 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             player_ui.data_panel_open = false;
             player_ui.context_panel_open = false;
         };
+        const auto reset_world_for_new_game = [&] {
+            // New Game must start from a blank, playable map.  The renderer's
+            // initial fixture is intentionally populated for the first frame,
+            // so every simulation subsystem needs an explicit empty snapshot.
+            auto world_config = utility_world.config();
+            world_config.population = 0U;
+            world_config.seed = terrain_config.seed;
+            utility_world = world::ChunkWorld(world_config);
+
+            road_source = transport::RoadNetworkSource{};
+            routing = transport::RoadNetwork{};
+            water_network = water::WaterNetwork{};
+            sewage_network = water::SewageNetwork{};
+            power_network = power::PowerNetwork{};
+            for (const auto& chunk : utility_world.chunks()) {
+                const auto node = water::chunk_utility_node_id(chunk.coord());
+                water_network.add_node({node, static_cast<double>(chunk.coord().x), static_cast<double>(chunk.coord().y)});
+                sewage_network.add_node({node, static_cast<double>(chunk.coord().x), static_cast<double>(chunk.coord().y)});
+                power_network.add_node({node, static_cast<double>(chunk.coord().x), static_cast<double>(chunk.coord().y)});
+            }
+
+            const auto restore_empty = [](auto& target, const auto& source) {
+                std::string error;
+                if (!target.restore_persistent_state(source.capture_persistent_state(), &error))
+                    core::log_format(core::LogLevel::Error, "New Game reset failed: {}", error);
+            };
+            economy::AggregateEconomy empty_economy(utility_world, visual_economy.config());
+            restore_empty(visual_economy, empty_economy);
+            land_use::ResidentialHousingSystem empty_housing(utility_world, visual_housing.config());
+            restore_empty(visual_housing, empty_housing);
+            land_use::ZoningSystem empty_zoning(utility_world, zoning.config());
+            restore_empty(zoning, empty_zoning);
+            land_use::LandValueSystem empty_land_value(utility_world, visual_economy, visual_housing, visual_land_value.config());
+            restore_empty(visual_land_value, empty_land_value);
+            land_use::GeneralizedLandUseSystem empty_land_use(utility_world, visual_housing, visual_economy, visual_land_use.config());
+            empty_land_use.set_zoning_system(&zoning);
+            empty_land_use.set_land_value_system(&visual_land_value);
+            restore_empty(visual_land_use, empty_land_use);
+            visual_land_use.set_zoning_system(&zoning);
+            visual_land_use.set_land_value_system(&visual_land_value);
+
+            simulation::MigrationAttractivenessSystem empty_migration(utility_world.chunks().size(), visual_migration.config());
+            restore_empty(visual_migration, empty_migration);
+            water::PopulationUtilityLoop empty_utility_loop(utility_world, water_network, sewage_network, utility_loop.config());
+            restore_empty(utility_loop, empty_utility_loop);
+            power::PopulationPowerLoop empty_power_loop(utility_world, power_network, nullptr, power_loop.config());
+            restore_empty(power_loop, empty_power_loop);
+            transport::AggregateTransportDemand empty_transport(utility_world.chunks().size(), visual_transport.config());
+            restore_empty(visual_transport, empty_transport);
+            transport::AggregateGoodsFlow empty_goods(utility_world.chunks().size(), visual_goods.config());
+            restore_empty(visual_goods, empty_goods);
+            civic::CivicServiceSystem empty_civic(utility_world, visual_economy, visual_housing, visual_land_use, visual_civic.config());
+            restore_empty(visual_civic, empty_civic);
+            civic::CivicOutcomeSystem empty_outcomes(utility_world, visual_civic, visual_economy, visual_outcomes.config());
+            restore_empty(visual_outcomes, empty_outcomes);
+            building::BuildingDevelopmentSystem empty_development(utility_world, visual_development.config());
+            restore_empty(visual_development, empty_development);
+            building::ParcelBuildingSystem empty_parcels(utility_world.chunks().size(), parcel_buildings.config());
+            restore_empty(parcel_buildings, empty_parcels);
+
+            auto finance_config = visual_finance.config();
+            finance_config.initial_cash = 500'000.0;
+            finance::MunicipalFinanceSystem empty_finance(utility_world.chunks().size(), finance_config);
+            restore_empty(visual_finance, empty_finance);
+            rail::RailNetwork empty_rail;
+            restore_empty(rail_network, empty_rail);
+            (void)utility_loop.update(0U, true);
+            (void)power_loop.update(0U, true);
+            visual_housing_inputs.assign(utility_world.chunks().size(), {});
+            visual_utility_demand_inputs.assign(utility_world.chunks().size(), {});
+            visual_migration_inputs.assign(utility_world.chunks().size(), {});
+            parcel_development_inputs.assign(utility_world.chunks().size(), {});
+        };
         const auto start_new_game = [&] {
             reset_async_terrain_generation();
             terrain_config = pending_terrain_config;
@@ -1946,10 +2025,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             water_upload_required = true;
             page_upload_required = true;
             building_upload_required = true;
+            reset_world_for_new_game();
             game_rules.mode = demo_build ? game::GameMode::Demo : game::GameMode::Standard;
             game_rules.maximum_elapsed_ticks = demo_build ? 2'400U : 0U;
             game_rules.auto_pause_critical = !demo_build;
-            game_session = game::GameSession(game_rules);
+            game_session = game::GameSession(game_rules, game_start);
             game_session.start_new_game();
             audio_bridge.reset_presentation_tracking();
             advisor_notifications = ui::NotificationCenter{}; advisor_system = ui::AdvisorSystem{}; city_news = ui::NewsFeed{};
@@ -2066,8 +2146,26 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             if (control == SettingsVsync) { shipping_settings.vsync = !shipping_settings.vsync; apply_graphics_quality(); return; }
             if (control == SettingsSave) { std::string save_error; if (!shipping::save_settings(runtime_paths.settings_path, shipping_settings, &save_error)) core::log_format(core::LogLevel::Warning, "Settings save failed: {}", save_error); return; }
             if (control == SettingsBack) { player_ui.screen = game_active ? ui::UiScreen::PauseMenu : ui::UiScreen::MainMenu; audio_system.emit(audio::make_audio_event(audio::AudioEventType::UiClose, utility_tick)); return; }
-            if (control == MainQuit || control == PauseQuit) { PostMessageW(window.native_handle(), WM_CLOSE, 0, 0); return; }
+            if (control == MainQuit || control == PauseQuit || control == ExitDesktop) { PostMessageW(window.native_handle(), WM_CLOSE, 0, 0); return; }
             if (control == PauseResume) { return_to_city(); audio_system.emit(audio::make_audio_event(audio::AudioEventType::Resume, utility_tick)); return; }
+            if (control == PauseExit) {
+                player_ui.screen = ui::UiScreen::ExitMenu;
+                player_ui.speed = ui::SimulationSpeed::Paused;
+                audio_system.emit(audio::make_audio_event(audio::AudioEventType::UiOpen, utility_tick));
+                return;
+            }
+            if (control == ExitCancel) {
+                player_ui.screen = ui::UiScreen::PauseMenu;
+                audio_system.emit(audio::make_audio_event(audio::AudioEventType::UiCancel, utility_tick));
+                return;
+            }
+            if (control == ExitTitle) {
+                if (game_active) { std::string save_error; (void)save_manager.save(shipping::SaveSlot::QuickSave, capture_city_state(), {}, &save_error); }
+                player_ui.screen = ui::UiScreen::MainMenu;
+                player_ui.speed = ui::SimulationSpeed::Paused;
+                audio_system.emit(audio::make_audio_event(audio::AudioEventType::MenuEnter, utility_tick));
+                return;
+            }
             if (control == PauseSave) {
                 std::string save_error; if (!save_manager.save(shipping::SaveSlot::ManualSave, capture_city_state(), {}, &save_error)) notification_feed.push("Unable to save", ui::NotificationSeverity::Critical, utility_tick);
                 else notification_feed.push("Saved", ui::NotificationSeverity::Info, utility_tick);
@@ -2944,7 +3042,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     player_ui.cancel(); clear_player_views();
                     if (previous_screen == ui::UiScreen::NewGameSetup) { player_ui.screen = ui::UiScreen::MainMenu; player_ui.speed = ui::SimulationSpeed::Paused; }
                     else if (previous_screen == ui::UiScreen::Settings) player_ui.screen = game_active ? ui::UiScreen::PauseMenu : ui::UiScreen::MainMenu;
-                    else if (previous_screen == ui::UiScreen::City && game_active) { player_ui.speed = ui::SimulationSpeed::Paused; player_ui.screen = ui::UiScreen::PauseMenu; }
+                    else if ((previous_screen == ui::UiScreen::City || previous_screen == ui::UiScreen::ExitMenu) && game_active) { player_ui.speed = ui::SimulationSpeed::Paused; player_ui.screen = ui::UiScreen::PauseMenu; }
                 }
                 if (window.consume_key('V')) {
                     const auto node = utility_node_at(cursor.x, cursor.y);
