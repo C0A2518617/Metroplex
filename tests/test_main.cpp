@@ -5,6 +5,7 @@
 #include "engine/corridor/corridor_definition.h"
 #include "engine/corridor/corridor_registry.h"
 #include "engine/corridor/corridor_save.h"
+#include "engine/corridor/road_builder.h"
 #include "engine/jobs/job_system.h"
 #include "engine/graphics/road_render.h"
 #include "engine/graphics/rail_render.h"
@@ -2663,7 +2664,8 @@ void corridor_phase_three_save_v2_tests() {
     CHECK(authored.bind_segment(roads, 2U, revision_two, &error));
     const auto saved = authored.capture(roads);
     CHECK(saved.segment_bindings.size() == 2U);
-    CHECK(saved.embedded_definitions.size() == 2U);
+    CHECK(std::count_if(saved.embedded_definitions.begin(), saved.embedded_definitions.end(),
+        [&revision_one](const auto& definition) { return definition.asset_id == revision_one.asset_id; }) == 2U);
     CHECK(saved.segment_bindings[0].corridor.revision == 1U);
     CHECK(saved.segment_bindings[1].corridor.revision == 2U);
 
@@ -2731,6 +2733,120 @@ void corridor_phase_three_save_v2_tests() {
     page_cache.set_corridor_bindings(without_assets.bindings());
     const auto& stable_metrics = page_cache.rebuild_geometry(roads);
     CHECK(stable_metrics.dirty_segments == 0U);
+}
+
+void corridor_phase_four_road_builder_tests() {
+    using namespace metroplex;
+    using namespace corridor;
+    using namespace transport;
+
+    RoadNetworkSource roads;
+    const auto existing = place_straight_road(roads, {0.0, 0.0}, {30.0, 0.0},
+        RoadProfile::Local, RoadDirectionality::TwoWay);
+    CHECK(existing.success);
+
+    CorridorRuntimeState runtime;
+    std::string error;
+    CHECK(runtime.restore({}, roads, {}, &error));
+
+    RoadBuilderEditor editor;
+    CHECK(editor.begin_from_preset(BuiltInCorridorPreset::LocalStreet, &error));
+    CHECK(editor.compile_preview().success());
+    CHECK(editor.compile_preview().runtime.total_width > 10.0);
+    CHECK(editor.set_name("Asymmetric Four Lane"));
+
+    CHECK(editor.select_element(1U));
+    CHECK(editor.set_width(3.0));
+    CHECK(editor.set_zoning(false));
+    CHECK(editor.set_zoning(true));
+    CHECK(editor.select_element(2U));
+    (void)editor.set_width(3.2);
+    CHECK(editor.set_speed(50.0));
+    CHECK(editor.duplicate_element());
+    CHECK(editor.selected_element() != nullptr && editor.selected_element()->direction == CorridorDirection::Backward);
+    CHECK(editor.select_element(3U));
+    (void)editor.set_width(3.2);
+    CHECK(editor.duplicate_element());
+    CHECK(editor.select_element(3U));
+    CHECK(editor.add_element(CorridorElementType::Median));
+    CHECK(editor.move_element(-1));
+    CHECK(editor.select_element(4U));
+    CHECK(editor.set_width(1.5));
+    const auto four_lane_preview = editor.compile_preview();
+    CHECK(four_lane_preview.success());
+    CHECK(four_lane_preview.runtime.direction_groups.size() == 2U);
+    CHECK(four_lane_preview.runtime.left_extent != four_lane_preview.runtime.right_extent);
+
+    CorridorAssetReference revision_one{};
+    CHECK(editor.save(runtime, roads, &revision_one, &error));
+    CHECK(is_user_corridor_asset(revision_one.asset_id));
+    CHECK(revision_one.revision == 1U);
+    CHECK(runtime.registry().find_runtime(revision_one.asset_id, 1U) != nullptr);
+
+    // Editing an existing asset creates a new immutable revision while rev1
+    // remains available for roads that already use it.
+    CHECK(editor.select_element(1U));
+    CHECK(editor.set_width(2.8));
+    CorridorAssetReference revision_two{};
+    CHECK(editor.save(runtime, roads, &revision_two, &error));
+    CHECK(revision_two.asset_id == revision_one.asset_id);
+    CHECK(revision_two.revision == 2U);
+    CHECK(runtime.registry().find_runtime(revision_one.asset_id, 1U) != nullptr);
+    CHECK(runtime.registry().find_runtime(revision_two.asset_id, 2U) != nullptr);
+
+    const auto* selected_runtime = runtime.registry().find_runtime(revision_two.asset_id, revision_two.revision);
+    CHECK(selected_runtime != nullptr);
+    RoadPlacementRequest request{};
+    request.points = {{15.0, -15.0}, {15.0, 15.0}};
+    request.curve = RoadCubicBezier{{15.0, -15.0}, {10.0, -5.0}, {20.0, 5.0}, {15.0, 15.0}};
+    if (selected_runtime != nullptr) {
+        request.capacity = selected_runtime->nominal_direction_capacity;
+        request.free_flow_cost = selected_runtime->free_flow_cost;
+        request.profile = RoadProfile::Arterial;
+    }
+    const auto edit = place_road(roads, request);
+    CHECK(edit.success);
+    CHECK(edit.intersection_count == 1U);
+    CHECK(!edit.placed_segments.empty());
+    CHECK(!edit.replacement_map.empty());
+    CHECK(runtime.apply_road_edit(roads, edit, revision_two, &error));
+    for (const auto segment_id : edit.placed_segments) {
+        const auto found = std::find_if(runtime.references().begin(), runtime.references().end(),
+            [segment_id](const auto& binding) { return binding.segment_id == segment_id; });
+        CHECK(found != runtime.references().end());
+        if (found != runtime.references().end()) CHECK(found->corridor == revision_two);
+    }
+    for (const auto& replacement : edit.replacement_map) {
+        for (const auto segment_id : replacement.replacement_segments) {
+            const auto found = std::find_if(runtime.references().begin(), runtime.references().end(),
+                [segment_id](const auto& binding) { return binding.segment_id == segment_id; });
+            CHECK(found != runtime.references().end());
+            if (found != runtime.references().end()) {
+                CHECK(found->corridor.asset_id == built_in_corridor_asset_id(BuiltInCorridorPreset::LocalStreet));
+            }
+        }
+    }
+
+    const auto network = RoadNetwork::compile_with_corridors(roads, runtime.bindings());
+    CHECK(std::any_of(network.edges().begin(), network.edges().end(), [selected_runtime](const auto& edge) {
+        return selected_runtime != nullptr && edge.corridor_content_hash == selected_runtime->content_hash;
+    }));
+    graphics::RoadRenderPageCache render_cache(32.0);
+    render_cache.set_corridor_bindings(runtime.bindings());
+    render_cache.mark_all_dirty(roads);
+    const auto rendered = render_cache.rebuild_geometry(roads);
+    CHECK(rendered.junctions >= 1U);
+
+    // The city catalog includes unused historical revisions so My Roads can
+    // survive an external asset deletion and a process restart.
+    const auto saved = runtime.capture(roads);
+    CHECK(std::count_if(saved.embedded_definitions.begin(), saved.embedded_definitions.end(),
+        [&revision_one](const auto& definition) { return definition.asset_id == revision_one.asset_id; }) == 2U);
+    CorridorRuntimeState reloaded;
+    CHECK(reloaded.restore(saved, roads, {}, &error));
+    CHECK(reloaded.registry().find_runtime(revision_one.asset_id, 1U) != nullptr);
+    CHECK(reloaded.registry().find_runtime(revision_two.asset_id, 2U) != nullptr);
+    CHECK(RoadNetwork::compile_with_corridors(roads, reloaded.bindings()).state_hash() == network.state_hash());
 }
 
 void road_network_source_tests() {
@@ -7132,6 +7248,7 @@ int main() {
     corridor_phase_three_segment_mesh_tests();
     corridor_phase_three_junction_mesh_tests();
     corridor_phase_three_save_v2_tests();
+    corridor_phase_four_road_builder_tests();
     road_network_source_tests();
     road_editing_tests();
     road_render_and_interactive_edit_tests();

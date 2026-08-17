@@ -227,6 +227,7 @@ RoadEditResult split_impl(
     result.created_segments = {first_id, second_id};
     result.removed_segments.push_back(segment_id);
     result.replaced_segments.push_back(segment_id);
+    result.replacement_map.push_back({segment_id, result.created_segments});
     return result;
 }
 
@@ -376,6 +377,7 @@ RoadEditResult place_road(RoadNetworkSource& source, const RoadPlacementRequest&
         append_unique(result.replaced_segments, split.replaced_segments);
         result.created_nodes.insert(result.created_nodes.end(), split.created_nodes.begin(), split.created_nodes.end());
         result.created_segments.insert(result.created_segments.end(), split.created_segments.begin(), split.created_segments.end());
+        result.replacement_map.insert(result.replacement_map.end(), split.replacement_map.begin(), split.replacement_map.end());
         result.snap_segment = segment.id;
         path[index] = segment.projection.point;
         return true;
@@ -456,6 +458,7 @@ RoadEditResult place_road(RoadNetworkSource& source, const RoadPlacementRequest&
         if (!split.success || split.created_nodes.empty()) { result.error = "failed to split crossing segment"; return result; }
         result.created_nodes.insert(result.created_nodes.end(), split.created_nodes.begin(), split.created_nodes.end());
         result.created_segments.insert(result.created_segments.end(), split.created_segments.begin(), split.created_segments.end());
+        result.replacement_map.insert(result.replacement_map.end(), split.replacement_map.begin(), split.replacement_map.end());
         append_unique(result.removed_segments, split.removed_segments);
         append_unique(result.replaced_segments, split.replaced_segments);
         applied_crossings.push_back({match.projection.point, crossing.along, crossing.segment});
@@ -512,6 +515,7 @@ RoadEditResult place_road(RoadNetworkSource& source, const RoadPlacementRequest&
             request.elevation_mode, request.fixed_elevation, request.linear_vertical_profile, request.fixed_elevation_end};
         if (!staged.add_segment(std::move(segment))) { result.error = "failed to add placed road segment"; return result; }
         result.created_segments.push_back(segment_id - 1U);
+        result.placed_segments.push_back(segment_id - 1U);
     }
     result.mutation_ms += std::chrono::duration<double, std::milli>(
         std::chrono::steady_clock::now() - mutation_start).count();
@@ -722,6 +726,7 @@ RoadEditResult merge_segments(RoadNetworkSource& source, RoadSegmentId first, Ro
     result.created_segments.push_back(new_id);
     result.removed_segments = {first, second};
     result.replaced_segments = {first, second};
+    result.replacement_map = {{first, {new_id}}, {second, {new_id}}};
     result.mutation_ms = std::chrono::duration<double, std::milli>(
         std::chrono::steady_clock::now() - mutation_start).count();
     const auto validation_start = std::chrono::steady_clock::now();

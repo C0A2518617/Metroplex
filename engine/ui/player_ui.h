@@ -4,6 +4,7 @@
 #include "engine/finance/municipal_finance.h"
 #include "engine/land_use/zoning.h"
 #include "engine/transport/road_editing.h"
+#include "engine/corridor/corridor_save.h"
 #include "engine/ui/ui_icon.h"
 #include "engine/world/chunk_world.h"
 
@@ -117,7 +118,10 @@ enum class CommandResultCode : std::uint8_t {
 enum class NotificationSeverity : std::uint8_t { Info, Notice, Warning, Critical };
 enum class UtilityNetworkKind : std::uint8_t { Water, Sewage, Power };
 
-struct BuildRoadCommand { transport::RoadPlacementRequest request{}; };
+struct BuildRoadCommand {
+    transport::RoadPlacementRequest request{};
+    std::optional<corridor::CorridorAssetReference> corridor;
+};
 struct ApplyZoneCommand {
     land_use::ZoningRect area{};
     land_use::ZoningDesignationType type = land_use::ZoningDesignationType::Residential;

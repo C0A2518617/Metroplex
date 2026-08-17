@@ -65,6 +65,7 @@ set(METROPLEX_ENGINE_SOURCES
     engine/corridor/corridor_definition.cpp
     engine/corridor/corridor_registry.cpp
     engine/corridor/corridor_save.cpp
+    engine/corridor/road_builder.cpp
     engine/transport/mobility_demand.cpp
     engine/transport/transport_demand.cpp
     engine/transport/multimodal_transport.cpp
@@ -432,6 +433,9 @@ if(BUILD_TESTING)
     add_test(NAME metroplex_corridor_save_v2_create COMMAND $<TARGET_FILE:metroplex_shipping_probe> create-corridor "${CMAKE_CURRENT_BINARY_DIR}/corridor_save_v2_probe.mplxsave")
     add_test(NAME metroplex_corridor_save_v2_load COMMAND $<TARGET_FILE:metroplex_shipping_probe> validate-corridor "${CMAKE_CURRENT_BINARY_DIR}/corridor_save_v2_probe.mplxsave")
     set_tests_properties(metroplex_corridor_save_v2_load PROPERTIES DEPENDS metroplex_corridor_save_v2_create LABELS "save;corridor;fresh-process;determinism")
+    add_test(NAME metroplex_road_builder_e2e_create COMMAND $<TARGET_FILE:metroplex_shipping_probe> create-road-builder "${CMAKE_CURRENT_BINARY_DIR}/road_builder_e2e_probe.mplxsave")
+    add_test(NAME metroplex_road_builder_e2e_load COMMAND $<TARGET_FILE:metroplex_shipping_probe> validate-road-builder "${CMAKE_CURRENT_BINARY_DIR}/road_builder_e2e_probe.mplxsave")
+    set_tests_properties(metroplex_road_builder_e2e_load PROPERTIES DEPENDS metroplex_road_builder_e2e_create LABELS "save;corridor;road-builder;fresh-process;e2e")
     if(WIN32)
         add_test(NAME metroplex_dx12_smoke COMMAND $<TARGET_FILE:metroplex> --smoke-test --flat-terrain)
         set_tests_properties(metroplex_dx12_smoke PROPERTIES TIMEOUT 30 LABELS "dx12;smoke")

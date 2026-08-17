@@ -71,6 +71,7 @@ bool CorridorRuntimeState::restore(const CorridorSaveState& saved,
     }
 
     std::map<DefinitionKey, CorridorDefinition> selected_definitions;
+    for (const auto& [identity, definition] : embedded) selected_definitions.try_emplace(identity, *definition);
     references_.clear();
     references_.reserve(roads.segments().size());
     std::vector<const transport::RoadSourceSegment*> ordered_segments;
@@ -134,9 +135,86 @@ bool CorridorRuntimeState::bind_segment(const transport::RoadNetworkSource& road
     return restore(next, roads, {}, error);
 }
 
+bool CorridorRuntimeState::bind_segment(const transport::RoadNetworkSource& roads,
+    transport::RoadSegmentId segment, CorridorAssetReference asset_reference, std::string* error) {
+    if (roads.find_segment(segment) == nullptr) return fail(error, "corridor binding segment does not exist");
+    if (find_definition(asset_reference) == nullptr) return fail(error, "corridor binding asset does not exist");
+    CorridorSaveState next = capture(roads);
+    auto found = std::find_if(next.segment_bindings.begin(), next.segment_bindings.end(),
+        [segment](const auto& binding) { return binding.segment_id == segment; });
+    if (found == next.segment_bindings.end()) next.segment_bindings.push_back({segment, asset_reference, true});
+    else { found->corridor = asset_reference; found->use_runtime_simulation = true; }
+    return restore(next, roads, {}, error);
+}
+
+bool CorridorRuntimeState::save_asset(const transport::RoadNetworkSource& roads,
+    CorridorDefinition definition, CorridorAssetReference* saved_reference, std::string* error) {
+    const auto compiled = compile_corridor_definition(definition);
+    if (!compiled.success()) return fail(error, compiled.error);
+    if (const auto* existing = registry_.find_runtime(definition.asset_id, definition.revision)) {
+        if (existing->content_hash != compiled.runtime.content_hash) {
+            return fail(error, "corridor asset revision already exists with different content");
+        }
+        if (saved_reference != nullptr) *saved_reference = reference(definition);
+        if (error != nullptr) error->clear();
+        return true;
+    }
+    CorridorSaveState next = capture(roads);
+    next.embedded_definitions.push_back(definition);
+    if (!restore(next, roads, {}, error)) return false;
+    if (saved_reference != nullptr) *saved_reference = reference(definition);
+    return true;
+}
+
+bool CorridorRuntimeState::apply_road_edit(const transport::RoadNetworkSource& roads,
+    const transport::RoadEditResult& edit, std::optional<CorridorAssetReference> placed_corridor,
+    std::string* error) {
+    if (!edit.success) return fail(error, "cannot apply corridor bindings for a failed road edit");
+    if (placed_corridor && find_definition(*placed_corridor) == nullptr) {
+        return fail(error, "placed corridor asset does not exist");
+    }
+    std::map<transport::RoadSegmentId, RoadCorridorPersistentBinding> bindings;
+    for (const auto& binding : references_) bindings.emplace(binding.segment_id, binding);
+    for (const auto& replacement : edit.replacement_map) {
+        const auto source = bindings.find(replacement.source_segment);
+        if (source == bindings.end()) continue;
+        const auto inherited = source->second;
+        bindings.erase(source);
+        for (const auto segment : replacement.replacement_segments) {
+            auto child = inherited;
+            child.segment_id = segment;
+            bindings.emplace(segment, child);
+        }
+    }
+    for (auto iterator = bindings.begin(); iterator != bindings.end();) {
+        if (roads.find_segment(iterator->first) == nullptr) iterator = bindings.erase(iterator);
+        else ++iterator;
+    }
+    if (placed_corridor) {
+        for (const auto segment : edit.placed_segments) {
+            if (roads.find_segment(segment) != nullptr) bindings[segment] = {segment, *placed_corridor, true};
+        }
+    }
+    for (const auto& segment : roads.segments()) {
+        if (!bindings.contains(segment.id)) {
+            bindings.emplace(segment.id,
+                RoadCorridorPersistentBinding{segment.id, reference(fallback_definition(segment.profile)), false});
+        }
+    }
+    CorridorSaveState next{};
+    next.embedded_definitions.assign(registry_.definitions().begin(), registry_.definitions().end());
+    next.segment_bindings.reserve(bindings.size());
+    for (const auto& [segment, binding] : bindings) {
+        (void)segment;
+        next.segment_bindings.push_back(binding);
+    }
+    return restore(next, roads, {}, error);
+}
+
 CorridorSaveState CorridorRuntimeState::capture(const transport::RoadNetworkSource& roads) const {
     CorridorSaveState saved{};
     std::map<DefinitionKey, CorridorDefinition> definitions;
+    for (const auto& definition : registry_.definitions()) definitions.try_emplace(key(definition), definition);
     std::map<transport::RoadSegmentId, RoadCorridorPersistentBinding> current;
     for (const auto& binding : references_) current.emplace(binding.segment_id, binding);
     std::vector<const transport::RoadSourceSegment*> ordered_segments;

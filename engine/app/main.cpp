@@ -26,11 +26,13 @@
 #include "engine/building/building_development.h"
 #include "engine/building/parcel_building.h"
 #include "engine/corridor/corridor_save.h"
+#include "engine/corridor/road_builder.h"
 
 // Keep the visual integration translation unit coupled to aggregate freight state layout changes.
 #include "engine/finance/municipal_finance.h"
 #include "engine/transport/road_tool.h"
 #include "engine/transport/road_preview.h"
+#include "engine/transport/road_corridor.h"
 #include "engine/land_use/zoning_placement.h"
 #include "engine/placement/placement_solver.h"
 #include "engine/rail/rail_network.h"
@@ -72,6 +74,7 @@
 #include <cstdint>
 #include <deque>
 #include <limits>
+#include <map>
 #include <mutex>
 #include <span>
 #include <sstream>
@@ -88,7 +91,8 @@
 
 namespace {
 metroplex::graphics::RoadRenderMesh preview_mesh(const metroplex::transport::RoadPlacementPreview& placement,
-    const metroplex::terrain::TerrainHeightfield* terrain) {
+    const metroplex::terrain::TerrainHeightfield* terrain,
+    const metroplex::corridor::RuntimeCorridorType* runtime = nullptr) {
     using namespace metroplex::transport;
     const auto& request = placement.request;
     if (request.points.size() < 2U) return {};
@@ -99,7 +103,8 @@ metroplex::graphics::RoadRenderMesh preview_mesh(const metroplex::transport::Roa
         request.free_flow_cost, {}, request.grade, request.curve, request.elevation_mode, request.fixed_elevation,
         request.linear_vertical_profile, request.fixed_elevation_end};
     preview.add_segment(segment);
-    auto mesh = metroplex::graphics::build_road_segment_mesh(preview, *preview.find_segment(1), nullptr, terrain);
+    auto mesh = metroplex::graphics::build_road_segment_mesh(
+        preview, *preview.find_segment(1), nullptr, terrain, runtime);
     auto color = placement.valid ? std::array{0.15f, 0.85f, 1.0f} : std::array{1.0f, 0.12f, 0.12f};
     if (terrain != nullptr && placement.valid) {
         const auto& diagnostic = placement.terrain;
@@ -914,9 +919,25 @@ std::optional<std::string> web_json_string(std::string_view json, std::string_vi
     position += token.size();
     while (position < json.size() && json[position] == ' ') ++position;
     if (position >= json.size() || json[position] != '"') return {};
-    const auto end = json.find('"', position + 1U);
-    if (end == std::string_view::npos) return {};
-    return std::string(json.substr(position + 1U, end - position - 1U));
+    std::string value;
+    for (++position; position < json.size(); ++position) {
+        const char character = json[position];
+        if (character == '"') return value;
+        if (character != '\\') { value += character; continue; }
+        if (++position >= json.size()) return {};
+        switch (json[position]) {
+        case '"': value += '"'; break;
+        case '\\': value += '\\'; break;
+        case '/': value += '/'; break;
+        case 'b': value += '\b'; break;
+        case 'f': value += '\f'; break;
+        case 'n': value += '\n'; break;
+        case 'r': value += '\r'; break;
+        case 't': value += '\t'; break;
+        default: return {};
+        }
+    }
+    return {};
 }
 
 std::optional<double> web_json_number(std::string_view json, std::string_view key) {
@@ -929,6 +950,34 @@ std::optional<double> web_json_number(std::string_view json, std::string_view ke
     const auto result = std::from_chars(json.data() + position, json.data() + json.size(), value);
     if (result.ec != std::errc{}) return {};
     return value;
+}
+
+std::optional<bool> web_json_bool(std::string_view json, std::string_view key) {
+    const std::string token = "\"" + std::string(key) + "\":";
+    auto position = json.find(token);
+    if (position == std::string_view::npos) return {};
+    position += token.size();
+    while (position < json.size() && json[position] == ' ') ++position;
+    if (json.substr(position, 4U) == "true") return true;
+    if (json.substr(position, 5U) == "false") return false;
+    return {};
+}
+
+std::string corridor_asset_key(metroplex::corridor::CorridorAssetReference reference) {
+    return std::format("{:016x}:{:016x}:{}", reference.asset_id.high, reference.asset_id.low, reference.revision);
+}
+
+std::optional<metroplex::corridor::CorridorAssetReference> corridor_asset_reference(std::string_view value) {
+    const auto first = value.find(':');
+    const auto second = first == std::string_view::npos ? std::string_view::npos : value.find(':', first + 1U);
+    if (first == std::string_view::npos || second == std::string_view::npos) return {};
+    metroplex::corridor::CorridorAssetReference reference{};
+    const auto high = std::from_chars(value.data(), value.data() + first, reference.asset_id.high, 16);
+    const auto low = std::from_chars(value.data() + first + 1U, value.data() + second, reference.asset_id.low, 16);
+    const auto revision = std::from_chars(value.data() + second + 1U, value.data() + value.size(), reference.revision);
+    if (high.ec != std::errc{} || low.ec != std::errc{} || revision.ec != std::errc{} ||
+        !reference.asset_id.valid() || reference.revision == 0U) return {};
+    return reference;
 }
 
 std::optional<metroplex::ui::UiControlId> web_ui_control(std::string_view name) {
@@ -1589,6 +1638,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         road_cache.mark_all_dirty(road_source);
         road_cache.set_corridor_bindings(corridor_runtime.bindings());
         transport::RoadPlacementTool road_tool;
+        corridor::RoadBuilderEditor road_builder_editor;
+        std::optional<corridor::CorridorAssetReference> active_custom_road;
         transport::RoadPlacementPreview road_preview_state{};
         double road_preview_cost = 0.0;
         bool road_preview_funds_ok = true;
@@ -1751,6 +1802,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 !road_source.restore_persistent_state(city.world.roads, error)) return false;
             if (!corridor_runtime.restore(city.world.corridors, road_source, {}, error)) return false;
             road_cache.set_corridor_bindings(corridor_runtime.bindings());
+            if (active_custom_road && corridor_runtime.find_definition(*active_custom_road) == nullptr) active_custom_road.reset();
+            road_builder_editor.close();
             if (!zoning.restore_persistent_state(city.world.zoning, error) || !visual_housing.restore_persistent_state(city.world.housing, error) || !visual_land_use.restore_persistent_state(city.world.land_use, error) ||
                 !visual_migration.restore_persistent_state(city.world.migration, error) || !water_network.restore_persistent_state(city.world.water, error) || !sewage_network.restore_persistent_state(city.world.sewage, error) || !utility_loop.restore_persistent_state(city.world.water_loop, error) ||
                 !power_network.restore_persistent_state(city.world.power, error) || !power_loop.restore_persistent_state(city.world.power_loop, error) || !visual_land_value.restore_persistent_state(city.world.land_value, error) ||
@@ -1801,16 +1854,112 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             routing_debounce.notify_edit();
             assignment_delay_frames = 0U;
         };
+        const auto selected_corridor_runtime = [&]() -> const corridor::RuntimeCorridorType* {
+            return active_custom_road ? corridor_runtime.registry().find_runtime(
+                active_custom_road->asset_id, active_custom_road->revision) : nullptr;
+        };
+        const auto configure_road_request = [&](transport::RoadPlacementRequest request) {
+            const auto* runtime = selected_corridor_runtime();
+            if (runtime == nullptr) return request;
+            request.capacity = runtime->nominal_direction_capacity;
+            request.free_flow_cost = runtime->free_flow_cost;
+            const auto forward = transport::road_corridor_direction(*runtime, corridor::CorridorDirection::Forward);
+            const auto backward = transport::road_corridor_direction(*runtime, corridor::CorridorDirection::Backward);
+            request.directionality = backward.routable() ? transport::RoadDirectionality::TwoWay :
+                transport::RoadDirectionality::OneWay;
+            request.profile = runtime->total_width >= 24.0 ? transport::RoadProfile::HighCapacity :
+                runtime->total_width >= 16.0 ? transport::RoadProfile::Arterial :
+                runtime->total_width >= 10.0 ? transport::RoadProfile::Collector : transport::RoadProfile::Local;
+            if (!forward.routable() && backward.routable()) request.directionality = transport::RoadDirectionality::OneWay;
+            return request;
+        };
         const auto evaluate_build_road = [&](const transport::RoadPlacementRequest& request) {
             auto preview = transport::evaluate_road_preview(road_source, request, &terrain_heightfield);
-            const auto planned_cost = static_cast<double>(preview.edit.created_segments.size()) *
-                visual_finance.config().capital_cost_per_road_segment;
+            const auto* runtime = selected_corridor_runtime();
+            const auto unit_cost = runtime == nullptr ? visual_finance.config().capital_cost_per_road_segment :
+                runtime->construction_rules.capital_cost_per_segment;
+            const auto planned_cost = static_cast<double>(preview.edit.placed_segments.size()) * unit_cost;
             if (preview.valid && planned_cost > visual_finance.cash_balance() + 1.0e-6) {
                 preview.valid = false;
                 preview.reason = "InsufficientFunds";
                 preview.edit.failure = transport::RoadEditFailure::InsufficientFunds;
             }
             return std::pair{std::move(preview), planned_cost};
+        };
+        const auto append_road_builder_snapshot = [&](std::ostringstream& snapshot) {
+            const auto element_type_name = [](corridor::CorridorElementType type) -> std::string_view {
+                switch (type) {
+                case corridor::CorridorElementType::VehicleLane: return "VehicleLane";
+                case corridor::CorridorElementType::Sidewalk: return "Sidewalk";
+                case corridor::CorridorElementType::Median: return "Median";
+                case corridor::CorridorElementType::Shoulder: return "Shoulder";
+                default: return "Unsupported";
+                }
+            };
+            const auto direction_name = [](corridor::CorridorDirection direction) -> std::string_view {
+                switch (direction) {
+                case corridor::CorridorDirection::Forward: return "Forward";
+                case corridor::CorridorDirection::Backward: return "Backward";
+                case corridor::CorridorDirection::Bidirectional: return "Bidirectional";
+                default: return "None";
+                }
+            };
+            std::map<corridor::CorridorAssetId, const corridor::CorridorDefinition*> latest_assets;
+            for (const auto& definition : corridor_runtime.registry().definitions()) {
+                if (!corridor::is_user_corridor_asset(definition.asset_id)) continue;
+                const auto found = latest_assets.find(definition.asset_id);
+                if (found == latest_assets.end() || found->second->revision < definition.revision)
+                    latest_assets[definition.asset_id] = &definition;
+            }
+            snapshot << ",\"roadBuilder\":{\"open\":" << (road_builder_editor.open() ? "true" : "false")
+                << ",\"changeRevision\":" << road_builder_editor.change_revision()
+                << ",\"dirty\":" << (road_builder_editor.dirty() ? "true" : "false")
+                << ",\"activeAsset\":\"" << (active_custom_road ? corridor_asset_key(*active_custom_road) : "")
+                << "\",\"assets\":[";
+            bool first_asset = true;
+            for (const auto& [asset_id, definition] : latest_assets) {
+                (void)asset_id;
+                const auto compiled = corridor::compile_corridor_definition(*definition);
+                if (!first_asset) snapshot << ',';
+                first_asset = false;
+                snapshot << "{\"key\":\"" << corridor_asset_key({definition->asset_id, definition->revision})
+                    << "\",\"name\":\"" << json_escape(definition->name)
+                    << "\",\"revision\":" << definition->revision
+                    << ",\"width\":" << (compiled.success() ? compiled.runtime.total_width : 0.0) << '}';
+            }
+            snapshot << "],\"draft\":";
+            const auto* draft = road_builder_editor.draft();
+            if (draft == nullptr) {
+                snapshot << "null}";
+                return;
+            }
+            const auto compiled = road_builder_editor.compile_preview();
+            double width = 0.0;
+            for (const auto& element : draft->elements) width += element.width;
+            snapshot << "{\"name\":\"" << json_escape(draft->name)
+                << "\",\"assetKey\":\"" << (draft->asset_id.valid() ?
+                    corridor_asset_key({draft->asset_id, draft->revision}) : "")
+                << "\",\"revision\":" << draft->revision
+                << ",\"selectedElement\":" << road_builder_editor.selected_element_id()
+                << ",\"valid\":" << (compiled.success() ? "true" : "false")
+                << ",\"validation\":\"" << json_escape(compiled.error)
+                << "\",\"totalWidth\":" << width << ",\"elements\":[";
+            bool first_element = true;
+            for (const auto& element : draft->elements) {
+                if (!first_element) snapshot << ',';
+                first_element = false;
+                snapshot << "{\"id\":" << element.id
+                    << ",\"type\":\"" << element_type_name(element.type) << '"'
+                    << ",\"width\":" << element.width
+                    << ",\"direction\":\"" << direction_name(element.direction) << '"'
+                    << ",\"modes\":" << element.allowed_modes
+                    << ",\"speed\":" << element.maximum_speed_kmh
+                    << ",\"capacity\":" << element.capacity
+                    << ",\"access\":" << (element.supports_building_access ? "true" : "false")
+                    << ",\"zoning\":" << (element.supports_zoning ? "true" : "false")
+                    << ",\"selected\":" << (element.id == road_builder_editor.selected_element_id() ? "true" : "false") << '}';
+            }
+            snapshot << "]}}";
         };
         const auto process_player_commands = [&] {
             for (const auto& command : player_commands.drain()) {
@@ -1858,6 +2007,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             result.message_key = edit.error;
                             return;
                         }
+                        std::string corridor_error;
+                        if (!corridor_runtime.apply_road_edit(road_source, edit, payload.corridor, &corridor_error)) {
+                            throw std::runtime_error("could not apply placed road corridor: " + corridor_error);
+                        }
+                        road_cache.set_corridor_bindings(corridor_runtime.bindings());
                         result.entity_id = edit.created_segments.empty() ? 0U : edit.created_segments.front();
                         result.estimated_cost = planned_cost;
                         (void)visual_finance.record_capital_expenditure(result.estimated_cost);
@@ -1897,6 +2051,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         result.state_changed = edit.success;
                         if (!result.state_changed) result.code = ui::CommandResultCode::InvalidLocation;
                         if (result.state_changed) {
+                            std::string corridor_error;
+                            if (!corridor_runtime.apply_road_edit(road_source, edit, {}, &corridor_error)) {
+                                throw std::runtime_error("could not remove road corridor binding: " + corridor_error);
+                            }
+                            road_cache.set_corridor_bindings(corridor_runtime.bindings());
                             for (const auto id : edit.removed_segments) road_cache.mark_removed(id);
                             for (const auto id : edit.removed_segments) terrain_road_dependencies.remove_segment(id);
                             selected.reset(); road_cache.set_selected({}); schedule_routing_rebuild(); geometry_dirty = true;
@@ -1991,6 +2150,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
 
             road_source = transport::RoadNetworkSource{};
             routing = transport::RoadNetwork{};
+            std::string corridor_error;
+            if (!corridor_runtime.synchronize(road_source, &corridor_error))
+                core::log_format(core::LogLevel::Error, "New Game corridor reset failed: {}", corridor_error);
+            road_cache.set_corridor_bindings(corridor_runtime.bindings());
+            active_custom_road.reset();
+            road_builder_editor.close();
             water_network = water::WaterNetwork{};
             sewage_network = water::SewageNetwork{};
             power_network = power::PowerNetwork{};
@@ -2373,7 +2538,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 player_ui.active_option = control == Roads ? RoadLocal : control == Rail ? RailTrack : control == Zoning ? ZoneResidential :
                     control == Utilities ? UtilityWater : control == Civic ? CivicFire :
                     control == Data ? DataDevelopment : CaptureOnly;
-                if (control == Roads) road_tool.set_profile(transport::RoadProfile::Local);
+                if (control == Roads) { road_tool.set_profile(transport::RoadProfile::Local); active_custom_road.reset(); }
                 if (control == Rail) player_ui.overlay = ui::OverlayKind::Rail;
                 if (control == Zoning) {
                     zoning_mode = true; zoning_view = true; zoning_type = land_use::ZoningDesignationType::Residential;
@@ -2398,10 +2563,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 player_ui.overlay = ui::OverlayKind::Rail;
                 rail_pending_start.reset();
                 rail_pending_stations.clear();
-            } else if (control == RoadLocal) road_tool.set_profile(transport::RoadProfile::Local);
-            else if (control == RoadCollector) road_tool.set_profile(transport::RoadProfile::Collector);
-            else if (control == RoadArterial) road_tool.set_profile(transport::RoadProfile::Arterial);
-            else if (control == RoadHighway) road_tool.set_profile(transport::RoadProfile::Highway);
+            } else if (control == RoadLocal) { road_tool.set_profile(transport::RoadProfile::Local); active_custom_road.reset(); }
+            else if (control == RoadCollector) { road_tool.set_profile(transport::RoadProfile::Collector); active_custom_road.reset(); }
+            else if (control == RoadArterial) { road_tool.set_profile(transport::RoadProfile::Arterial); active_custom_road.reset(); }
+            else if (control == RoadHighway) { road_tool.set_profile(transport::RoadProfile::Highway); active_custom_road.reset(); }
             else if (control == ZoneResidential || control == ZoneCommercial || control == ZoneIndustrial || control == ZoneOffice ||
                 control == ZoneMixed || control == ZoneClear) {
                 zoning_mode = true; zoning_view = true; zoning_erase = control == ZoneClear;
@@ -2861,6 +3026,89 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         web_json_number(message, "step").value_or(0.0));
                     continue;
                 }
+                if (*type == "roadBuilder") {
+                    const auto action = web_json_string(message, "action").value_or("");
+                    std::string builder_error;
+                    if (action == "openPreset") {
+                        const auto preset_name = web_json_string(message, "preset").value_or("Local");
+                        const auto preset = preset_name == "Collector" ? corridor::BuiltInCorridorPreset::Collector :
+                            preset_name == "Arterial" ? corridor::BuiltInCorridorPreset::Arterial :
+                            preset_name == "Highway" ? corridor::BuiltInCorridorPreset::Highway :
+                            corridor::BuiltInCorridorPreset::LocalStreet;
+                        (void)road_builder_editor.begin_from_preset(preset, &builder_error);
+                    } else if (action == "editAsset" || action == "selectAsset") {
+                        const auto parsed = corridor_asset_reference(web_json_string(message, "assetKey").value_or(""));
+                        const auto* definition = parsed ? corridor_runtime.find_definition(*parsed) : nullptr;
+                        if (definition == nullptr) builder_error = "Road asset is missing";
+                        else if (action == "editAsset") (void)road_builder_editor.begin_from_asset(*definition, &builder_error);
+                        else {
+                            active_custom_road = *parsed;
+                            const auto* runtime = selected_corridor_runtime();
+                            if (runtime != nullptr) road_tool.set_profile(runtime->total_width >= 24.0 ? transport::RoadProfile::HighCapacity :
+                                runtime->total_width >= 16.0 ? transport::RoadProfile::Arterial :
+                                runtime->total_width >= 10.0 ? transport::RoadProfile::Collector : transport::RoadProfile::Local);
+                            road_tool.cancel();
+                            player_ui.screen = ui::UiScreen::City;
+                            player_ui.category = ui::BuildCategory::Roads;
+                            player_ui.tool = ui::PlayerTool::Road;
+                            preview_upload_required = true;
+                        }
+                    } else if (action == "selectElement") {
+                        (void)road_builder_editor.select_element(static_cast<std::uint32_t>(std::max(0.0,
+                            web_json_number(message, "elementId").value_or(0.0))));
+                    } else if (action == "setName") {
+                        (void)road_builder_editor.set_name(web_json_string(message, "value").value_or(""));
+                    } else if (action == "setWidth") {
+                        (void)road_builder_editor.set_width(web_json_number(message, "value").value_or(0.0));
+                    } else if (action == "setDirection") {
+                        const auto value = web_json_string(message, "value").value_or("Forward");
+                        const auto direction = value == "Backward" ? corridor::CorridorDirection::Backward :
+                            value == "Bidirectional" ? corridor::CorridorDirection::Bidirectional :
+                            corridor::CorridorDirection::Forward;
+                        (void)road_builder_editor.set_direction(direction);
+                    } else if (action == "setSpeed") {
+                        (void)road_builder_editor.set_speed(web_json_number(message, "value").value_or(0.0));
+                    } else if (action == "toggleMode") {
+                        const auto value = static_cast<std::uint32_t>(std::max(0.0,
+                            web_json_number(message, "mode").value_or(0.0)));
+                        if (value != 0U && (value & (value - 1U)) == 0U && value <= corridor::mode_mask(corridor::CorridorMode::Rail))
+                            (void)road_builder_editor.toggle_mode(static_cast<corridor::CorridorMode>(value));
+                    } else if (action == "setAccess") {
+                        (void)road_builder_editor.set_building_access(
+                            web_json_bool(message, "enabled").value_or(false));
+                    } else if (action == "setZoning") {
+                        (void)road_builder_editor.set_zoning(
+                            web_json_bool(message, "enabled").value_or(false));
+                    } else if (action == "addElement") {
+                        const auto value = web_json_string(message, "elementType").value_or("");
+                        const auto element_type = value == "Sidewalk" ? corridor::CorridorElementType::Sidewalk :
+                            value == "Median" ? corridor::CorridorElementType::Median :
+                            value == "Shoulder" ? corridor::CorridorElementType::Shoulder :
+                            corridor::CorridorElementType::VehicleLane;
+                        (void)road_builder_editor.add_element(element_type);
+                    } else if (action == "duplicateElement") {
+                        (void)road_builder_editor.duplicate_element();
+                    } else if (action == "removeElement") {
+                        (void)road_builder_editor.remove_element();
+                    } else if (action == "moveElement") {
+                        (void)road_builder_editor.move_element(
+                            web_json_number(message, "direction").value_or(0.0) < 0.0 ? -1 : 1);
+                    } else if (action == "save") {
+                        corridor::CorridorAssetReference saved_reference{};
+                        if (road_builder_editor.save(corridor_runtime, road_source, &saved_reference, &builder_error)) {
+                            active_custom_road = saved_reference;
+                            road_cache.set_corridor_bindings(corridor_runtime.bindings());
+                            notification_feed.push("Road asset saved", ui::NotificationSeverity::Info, utility_tick);
+                            preview_upload_required = true;
+                        }
+                    } else if (action == "close") {
+                        road_builder_editor.close();
+                    }
+                    if (!builder_error.empty()) {
+                        notification_feed.push(builder_error, ui::NotificationSeverity::Warning, utility_tick);
+                    }
+                    continue;
+                }
                 if (*type == "control") {
                     if (const auto name = web_json_string(message, "name")) {
                         if (const auto control = web_ui_control(*name)) apply_ui_control(*control);
@@ -3078,11 +3326,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 road_preview_cost = 0.0;
                 road_preview_funds_ok = true;
                 if (road_tool.placing()) {
-                    auto evaluated = evaluate_build_road(road_tool.preview_request());
+                    auto evaluated = evaluate_build_road(configure_road_request(road_tool.preview_request()));
                     road_preview_state = std::move(evaluated.first);
                     road_preview_cost = evaluated.second;
                     if (road_tool.parallel()) {
-                        const auto parallel = evaluate_build_road(road_tool.parallel_request());
+                        const auto parallel = evaluate_build_road(configure_road_request(road_tool.parallel_request()));
                         road_preview_cost += parallel.second;
                         if (!parallel.first.valid && road_preview_state.valid) {
                             road_preview_state.valid = false;
@@ -3746,9 +3994,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         if (!road_tool.placing()) road_tool.begin(cursor);
                         else {
                             road_tool.move(cursor);
-                            player_commands.enqueue(ui::BuildRoadCommand{road_tool.preview_request()});
+                            player_commands.enqueue(ui::BuildRoadCommand{
+                                configure_road_request(road_tool.preview_request()), active_custom_road});
                             if (road_tool.parallel())
-                                player_commands.enqueue(ui::BuildRoadCommand{road_tool.parallel_request()});
+                                player_commands.enqueue(ui::BuildRoadCommand{
+                                    configure_road_request(road_tool.parallel_request()), active_custom_road});
                         }
                     }
                     preview_upload_required = true;
@@ -4152,7 +4402,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         << "\",\"hint\":\"" << json_escape(tutorial_snapshot.hint)
                         << "\",\"progress\":" << tutorial_snapshot.progress
                         << ",\"highlight\":\"" << web_tutorial_highlight(tutorial_snapshot.highlight)
-                        << "\"}}";
+                        << "\"}";
+                    append_road_builder_snapshot(snapshot);
+                    snapshot << '}';
                     if (web_ui.post_json(snapshot.str())) last_web_ui_snapshot = frame_time;
                 }
 #endif
@@ -4549,7 +4801,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         renderer.set_preview_mesh(transport_overlay_mesh(utility_world.chunks(), visual_transport.chunks(), transport_view_mode, &terrain_heightfield));
                     } else if (goods_view) {
                         renderer.set_preview_mesh(goods_overlay_mesh(utility_world.chunks(), visual_goods.chunks(), goods_view_mode, &terrain_heightfield));
-                    } else renderer.set_preview_mesh(road_tool.placing() ? preview_mesh(road_preview_state, &terrain_heightfield) : graphics::RoadRenderMesh{});
+                    } else renderer.set_preview_mesh(road_tool.placing() ?
+                        preview_mesh(road_preview_state, &terrain_heightfield, selected_corridor_runtime()) :
+                        graphics::RoadRenderMesh{});
                     preview_upload_required = false;
                 }
                 const auto population = utility_world.total_population();

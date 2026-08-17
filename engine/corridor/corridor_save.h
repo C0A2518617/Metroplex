@@ -2,8 +2,10 @@
 
 #include "engine/corridor/corridor_registry.h"
 #include "engine/transport/road_network.h"
+#include "engine/transport/road_editing.h"
 
 #include <span>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -43,6 +45,18 @@ public:
         transport::RoadSegmentId segment,
         CorridorDefinition definition,
         std::string* error = nullptr);
+    bool bind_segment(const transport::RoadNetworkSource& roads,
+        transport::RoadSegmentId segment,
+        CorridorAssetReference reference,
+        std::string* error = nullptr);
+    bool save_asset(const transport::RoadNetworkSource& roads,
+        CorridorDefinition definition,
+        CorridorAssetReference* saved_reference = nullptr,
+        std::string* error = nullptr);
+    bool apply_road_edit(const transport::RoadNetworkSource& roads,
+        const transport::RoadEditResult& edit,
+        std::optional<CorridorAssetReference> placed_corridor = {},
+        std::string* error = nullptr);
 
     [[nodiscard]] CorridorSaveState capture(const transport::RoadNetworkSource& roads) const;
     [[nodiscard]] std::span<const transport::RoadSegmentCorridorBinding> bindings() const noexcept {
@@ -54,6 +68,9 @@ public:
     [[nodiscard]] const RuntimeCorridorRegistry& registry() const noexcept { return registry_; }
     [[nodiscard]] const RoadCorridorPersistentBinding* find_reference(
         transport::RoadSegmentId segment) const noexcept;
+    [[nodiscard]] const CorridorDefinition* find_definition(CorridorAssetReference reference) const noexcept {
+        return registry_.find_definition(reference.asset_id, reference.revision);
+    }
 
 private:
     bool rebuild_runtime_bindings(std::string* error);

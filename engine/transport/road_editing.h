@@ -37,6 +37,11 @@ struct RoadPlacementRequest {
     bool snap_to_segments = true;
 };
 
+struct RoadSegmentReplacement {
+    RoadSegmentId source_segment = 0;
+    std::vector<RoadSegmentId> replacement_segments;
+};
+
 struct RoadEditResult {
     bool success = false;
     RoadEditFailure failure = RoadEditFailure::None;
@@ -45,6 +50,8 @@ struct RoadEditResult {
     std::vector<RoadSegmentId> created_segments;
     std::vector<RoadSegmentId> removed_segments;
     std::vector<RoadSegmentId> replaced_segments;
+    std::vector<RoadSegmentId> placed_segments;
+    std::vector<RoadSegmentReplacement> replacement_map;
     std::vector<RoadWorldPosition> snapped_points;
     std::vector<RoadWorldPosition> intersection_points;
     RoadSourceNodeId snap_node = 0;

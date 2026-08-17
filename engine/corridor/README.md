@@ -63,8 +63,8 @@ crosswalks remain later work.
 
 Phase 3.5 adds a separate Corridor save section without changing the Roads
 section or `RoadSourceSegment`. Every placed segment persists an asset UUID and
-pinned revision, while every used `CorridorDefinition` revision is embedded in
-the city. Load resolves the embedded revision first, then an exact external
+pinned revision, while every city-catalog `CorridorDefinition` revision is embedded in
+the city, including historical revisions not currently placed. Load resolves the embedded revision first, then an exact external
 revision, then the built-in compatibility profile. Runtime registry indices and
 pointers are always rebuilt and never serialized. Saves from format 14/15 have
 no Corridor section and migrate their four `RoadProfile` values to built-in
@@ -75,3 +75,19 @@ road remains rev1 after the author creates rev2, and only newly bound segments
 use rev2. The renderer and direction-aggregated CSR consume the reconstructed
 pointer bindings; content hashes make cache invalidation independent of pointer
 identity.
+
+Phase 4 exposes that runtime through `RoadBuilderEditor`. A built-in preset is
+copied into the metric authoring scale, then its ordered vehicle-lane,
+sidewalk, median, and shoulder elements can be added, removed, duplicated,
+reordered, and edited at 0.1 metre precision. The v1 editor also owns lane
+direction, speed, allowed modes, independent access/zoning flags, validation,
+compile preview, names, and immutable revision creation. Decoration, parking,
+rail, signals, and intersection policy remain outside the v1 surface.
+
+The WebView `My Roads` catalog selects a pinned UUID/revision and sends it with
+the existing road placement command. New pieces receive that revision, while
+segments created by splitting an existing road inherit the existing road's
+binding. The resulting bindings feed the same CSR, segment sweep, junction
+cache, and Save v16 path. A fresh-process E2E fixture covers a four-lane,
+median-separated, asymmetric road connected by a curve to a built-in road and
+checks both saved revisions, routing aggregation, and junction regeneration.

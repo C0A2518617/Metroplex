@@ -83,6 +83,7 @@
     const genre = document.querySelector('#contextGenres .chip.active')?.textContent || '';
     const item = chip.textContent || '';
     if (tool === 'roads') {
+      if (genre === 'My Roads') return [];
       if (genre === 'Collector') return ['RoadCollector'];
       if (genre === 'Arterial') return ['RoadArterial'];
       if (genre === 'Highway') return ['RoadHighway'];
@@ -120,6 +121,18 @@
     }
     const contextChip = event.target.closest('#contextGrid .chip');
     if (contextChip) {
+      if (contextChip.dataset.roadBuilder) {
+        send({ type:'roadBuilder', action:'openPreset', preset:'Local' });
+        return;
+      }
+      if (contextChip.dataset.roadAsset) {
+        send({ type:'roadBuilder', action:'selectAsset', assetKey:contextChip.dataset.roadAsset });
+        return;
+      }
+      if (contextChip.dataset.editRoadAsset) {
+        send({ type:'roadBuilder', action:'editAsset', assetKey:contextChip.dataset.editRoadAsset });
+        return;
+      }
       const controls = contextControl(contextChip);
       controls.forEach(name => send({ type: 'control', name }));
       if (document.querySelector('.tool.selected')?.dataset.tool === 'zones') {
@@ -167,6 +180,11 @@
     button.addEventListener('click', () => {
       send({ type: 'speed', value: [0, 1, 4][index] });
     }, true);
+  });
+
+  window.addEventListener('road-builder-action', event => {
+    const detail = event.detail || {};
+    send({ type:'roadBuilder', ...detail });
   });
 
   const frame = document.getElementById('frame');
@@ -240,6 +258,7 @@
     const speedIndex = state.speed === 0 ? 0 : state.speed >= 4 ? 2 : 1;
     document.querySelectorAll('.speed button').forEach((button, index) =>
       button.classList.toggle('active', index === speedIndex));
+    window.updateRoadBuilder?.(state.roadBuilder);
     updateTutorial(state.tutorial);
   });
 })();
