@@ -1,0 +1,202 @@
+#include "engine/corridor/corridor_registry.h"
+
+#include <algorithm>
+#include <array>
+#include <exception>
+#include <utility>
+
+namespace metroplex::corridor {
+namespace {
+
+constexpr std::uint32_t road_modes = CorridorMode::GeneralVehicle | CorridorMode::Bus |
+    CorridorMode::Taxi | CorridorMode::Freight | CorridorMode::Emergency;
+
+CorridorElement element(std::uint32_t id, CorridorElementType type, double width,
+    CorridorDirection direction, std::uint32_t modes, CorridorSurface surface,
+    bool building_access, bool zoning, double speed, double capacity) {
+    return {id, type, width, direction, modes, surface, building_access, zoning, speed, capacity};
+}
+
+CorridorDefinition local_street() {
+    CorridorDefinition value{};
+    value.asset_id = built_in_corridor_asset_id(BuiltInCorridorPreset::LocalStreet);
+    value.name = "LocalStreet";
+    value.elements = {
+        element(1U, CorridorElementType::Sidewalk, 0.10, CorridorDirection::Bidirectional,
+            mode_mask(CorridorMode::Pedestrian), CorridorSurface::Paving, true, true, 5.0, 0.0),
+        element(2U, CorridorElementType::VehicleLane, 0.30, CorridorDirection::Backward,
+            road_modes, CorridorSurface::Asphalt, false, false, 40.0, 128.0),
+        element(3U, CorridorElementType::VehicleLane, 0.30, CorridorDirection::Forward,
+            road_modes, CorridorSurface::Asphalt, false, false, 40.0, 128.0),
+        element(4U, CorridorElementType::Sidewalk, 0.10, CorridorDirection::Bidirectional,
+            mode_mask(CorridorMode::Pedestrian), CorridorSurface::Paving, true, true, 5.0, 0.0)};
+    value.geometry_rules = {1.0, 0.12};
+    value.simulation_rules.free_flow_cost = 1.50;
+    value.visual_style = {CorridorSurface::Asphalt, 0.32, 0.00, 0.08, false, 1U};
+    return value;
+}
+
+CorridorDefinition collector() {
+    CorridorDefinition value{};
+    value.asset_id = built_in_corridor_asset_id(BuiltInCorridorPreset::Collector);
+    value.name = "Collector";
+    value.elements = {
+        element(1U, CorridorElementType::Sidewalk, 0.125, CorridorDirection::Bidirectional,
+            mode_mask(CorridorMode::Pedestrian), CorridorSurface::Paving, true, true, 5.0, 0.0),
+        element(2U, CorridorElementType::VehicleLane, 0.40, CorridorDirection::Backward,
+            road_modes, CorridorSurface::Asphalt, false, false, 50.0, 192.0),
+        element(3U, CorridorElementType::VehicleLane, 0.40, CorridorDirection::Forward,
+            road_modes, CorridorSurface::Asphalt, false, false, 50.0, 192.0),
+        element(4U, CorridorElementType::Sidewalk, 0.125, CorridorDirection::Bidirectional,
+            mode_mask(CorridorMode::Pedestrian), CorridorSurface::Paving, true, true, 5.0, 0.0)};
+    value.geometry_rules = {1.5, 0.10};
+    value.simulation_rules.free_flow_cost = 1.30;
+    value.visual_style = {CorridorSurface::Asphalt, 0.36, 0.03, 0.09, false, 2U};
+    return value;
+}
+
+CorridorDefinition arterial() {
+    CorridorDefinition value{};
+    value.asset_id = built_in_corridor_asset_id(BuiltInCorridorPreset::Arterial);
+    value.name = "Arterial";
+    value.elements = {
+        element(1U, CorridorElementType::Sidewalk, 0.125, CorridorDirection::Bidirectional,
+            mode_mask(CorridorMode::Pedestrian), CorridorSurface::Paving, true, true, 5.0, 0.0),
+        element(2U, CorridorElementType::VehicleLane, 0.25, CorridorDirection::Backward,
+            road_modes, CorridorSurface::Concrete, false, false, 60.0, 128.0),
+        element(3U, CorridorElementType::VehicleLane, 0.25, CorridorDirection::Backward,
+            road_modes, CorridorSurface::Concrete, false, false, 60.0, 128.0),
+        element(4U, CorridorElementType::Median, 0.10, CorridorDirection::None,
+            0U, CorridorSurface::Concrete, false, false, 0.0, 0.0),
+        element(5U, CorridorElementType::VehicleLane, 0.25, CorridorDirection::Forward,
+            road_modes, CorridorSurface::Concrete, false, false, 60.0, 128.0),
+        element(6U, CorridorElementType::VehicleLane, 0.25, CorridorDirection::Forward,
+            road_modes, CorridorSurface::Concrete, false, false, 60.0, 128.0),
+        element(7U, CorridorElementType::Sidewalk, 0.125, CorridorDirection::Bidirectional,
+            mode_mask(CorridorMode::Pedestrian), CorridorSurface::Paving, true, true, 5.0, 0.0)};
+    value.geometry_rules = {2.0, 0.08};
+    value.simulation_rules.free_flow_cost = 1.10;
+    value.visual_style = {CorridorSurface::Concrete, 0.42, 0.05, 0.10, true, 3U};
+    return value;
+}
+
+CorridorDefinition highway() {
+    CorridorDefinition value{};
+    value.asset_id = built_in_corridor_asset_id(BuiltInCorridorPreset::Highway);
+    value.name = "Highway";
+    value.elements = {
+        element(1U, CorridorElementType::Shoulder, 0.10, CorridorDirection::None,
+            mode_mask(CorridorMode::Emergency), CorridorSurface::Asphalt, false, false, 0.0, 0.0),
+        element(2U, CorridorElementType::VehicleLane, 0.40, CorridorDirection::Backward,
+            road_modes, CorridorSurface::Asphalt, false, false, 100.0, 256.0),
+        element(3U, CorridorElementType::VehicleLane, 0.40, CorridorDirection::Backward,
+            road_modes, CorridorSurface::Asphalt, false, false, 100.0, 256.0),
+        element(4U, CorridorElementType::Median, 0.20, CorridorDirection::None,
+            0U, CorridorSurface::Concrete, false, false, 0.0, 0.0),
+        element(5U, CorridorElementType::VehicleLane, 0.40, CorridorDirection::Forward,
+            road_modes, CorridorSurface::Asphalt, false, false, 100.0, 256.0),
+        element(6U, CorridorElementType::VehicleLane, 0.40, CorridorDirection::Forward,
+            road_modes, CorridorSurface::Asphalt, false, false, 100.0, 256.0),
+        element(7U, CorridorElementType::Shoulder, 0.10, CorridorDirection::None,
+            mode_mask(CorridorMode::Emergency), CorridorSurface::Asphalt, false, false, 0.0, 0.0)};
+    value.geometry_rules = {4.0, 0.06};
+    value.node_rules.allow_at_grade_intersections = false;
+    value.simulation_rules.free_flow_cost = 0.85;
+    value.visual_style = {CorridorSurface::Asphalt, 0.50, 0.07, 0.12, true, 4U};
+    return value;
+}
+
+BuiltInCorridorPreset sanitize(BuiltInCorridorPreset preset) noexcept {
+    switch (preset) {
+    case BuiltInCorridorPreset::LocalStreet:
+    case BuiltInCorridorPreset::Collector:
+    case BuiltInCorridorPreset::Arterial:
+    case BuiltInCorridorPreset::Highway: return preset;
+    }
+    return BuiltInCorridorPreset::LocalStreet;
+}
+
+} // namespace
+
+bool RuntimeCorridorRegistry::add(CorridorDefinition definition, std::string* error) {
+    const auto fail = [error](const std::string& message) {
+        if (error != nullptr) *error = message;
+        return false;
+    };
+    if (find_definition(definition.asset_id, definition.revision) != nullptr) {
+        return fail("corridor asset revision is duplicated");
+    }
+    auto compiled = compile_corridor_definition(definition);
+    if (!compiled.success()) return fail(compiled.error);
+    definitions_.push_back(std::move(definition));
+    runtime_types_.push_back(std::move(compiled.runtime));
+    if (error != nullptr) error->clear();
+    return true;
+}
+
+const CorridorDefinition* RuntimeCorridorRegistry::find_definition(CorridorAssetId id,
+    std::uint32_t revision) const noexcept {
+    const auto found = std::find_if(definitions_.begin(), definitions_.end(), [&](const auto& definition) {
+        return definition.asset_id == id && definition.revision == revision;
+    });
+    return found == definitions_.end() ? nullptr : &*found;
+}
+
+const RuntimeCorridorType* RuntimeCorridorRegistry::find_runtime(CorridorAssetId id,
+    std::uint32_t revision) const noexcept {
+    const auto found = std::find_if(runtime_types_.begin(), runtime_types_.end(), [&](const auto& runtime) {
+        return runtime.asset_id == id && runtime.asset_revision == revision;
+    });
+    return found == runtime_types_.end() ? nullptr : &*found;
+}
+
+std::uint64_t RuntimeCorridorRegistry::state_hash() const noexcept {
+    std::vector<const RuntimeCorridorType*> ordered;
+    ordered.reserve(runtime_types_.size());
+    for (const auto& runtime : runtime_types_) ordered.push_back(&runtime);
+    std::sort(ordered.begin(), ordered.end(), [](const auto* left, const auto* right) {
+        return left->asset_id != right->asset_id ? left->asset_id < right->asset_id :
+            left->asset_revision < right->asset_revision;
+    });
+    auto hash = std::uint64_t{0x52554E434F525249ULL};
+    for (const auto* runtime : ordered) {
+        hash ^= runtime->content_hash + 0x9E3779B97F4A7C15ULL + (hash << 6U) + (hash >> 2U);
+    }
+    return hash;
+}
+
+CorridorAssetId built_in_corridor_asset_id(BuiltInCorridorPreset preset) noexcept {
+    constexpr std::uint64_t family = 0x4D4554524F434F52ULL; // METROCOR
+    return {family, static_cast<std::uint64_t>(sanitize(preset)) + 1U};
+}
+
+const RuntimeCorridorRegistry& built_in_corridor_registry() noexcept {
+    static const RuntimeCorridorRegistry registry = [] {
+        RuntimeCorridorRegistry value;
+        const auto add = [&value](CorridorDefinition definition) {
+            if (!value.add(std::move(definition))) std::terminate();
+        };
+        add(local_street());
+        add(collector());
+        add(arterial());
+        add(highway());
+        return value;
+    }();
+    return registry;
+}
+
+const CorridorDefinition& built_in_corridor_definition(BuiltInCorridorPreset preset) noexcept {
+    const auto& registry = built_in_corridor_registry();
+    const auto id = built_in_corridor_asset_id(sanitize(preset));
+    if (const auto* definition = registry.find_definition(id, 1U)) return *definition;
+    return registry.definitions().front();
+}
+
+const RuntimeCorridorType& built_in_runtime_corridor(BuiltInCorridorPreset preset) noexcept {
+    const auto& registry = built_in_corridor_registry();
+    const auto id = built_in_corridor_asset_id(sanitize(preset));
+    if (const auto* runtime = registry.find_runtime(id, 1U)) return *runtime;
+    return registry.runtime_types().front();
+}
+
+} // namespace metroplex::corridor

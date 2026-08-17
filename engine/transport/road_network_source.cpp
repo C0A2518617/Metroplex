@@ -1,4 +1,5 @@
 #include "engine/transport/road_network_source.h"
+#include "engine/transport/road_corridor.h"
 
 #include <algorithm>
 #include <bit>
@@ -67,13 +68,8 @@ std::size_t RoadSpatialBucketHash::operator()(const RoadSpatialBucket& bucket) c
 }
 
 RoadProfileDefinition road_profile_definition(RoadProfile profile) noexcept {
-    switch (profile) {
-    case RoadProfile::Local: return {1.50, 128.0};
-    case RoadProfile::Arterial: return {1.10, 256.0};
-    case RoadProfile::HighCapacity: return {0.85, 512.0};
-    case RoadProfile::Collector: return {1.30, 192.0};
-    }
-    return {1.0, 128.0};
+    const auto& runtime = road_corridor_type(profile);
+    return {runtime.free_flow_cost, runtime.nominal_direction_capacity};
 }
 
 RoadNetworkSource::RoadNetworkSource(const RoadNetworkSource& other) {

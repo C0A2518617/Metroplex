@@ -1,637 +1,1009 @@
-# Instruction — Tabler Icons UI Icon System
+# Metroplex Corridor Builder 仕様たたき台
 
-Metroplex のUIを、文字中心の仮UIから、都市シミュレーションゲームとして直感的に認識できるアイコン中心UIへ移行する。
+## 目的
 
-本タスクでは **Tabler Icons を Metroplex の標準UIアイコンセットとして正式導入**する。
+Metroplex の道路・線路・路面軌道などの「線形交通インフラ」を、固定プリセットだけでなくプレイヤー自身が断面から設計できるようにする。
 
-単にSVGファイルをコピーして終わりにしてはならない。
+v1.0 では主に道路向けの **Road Builder** として提供してよいが、内部設計は将来的な鉄道・路面電車・BRT・専用軌道追加を前提とした **Corridor Builder** とする。
 
-**SVG収集 → ライセンス管理 → 必要アイコン選定 → ビルド時変換 → Runtime Asset化 → 描画 → UIへの適用 → 選択状態 → Tooltip → フォールバック → テスト**
+この機能は単なる外観エディターではなく、作成した断面がそのまま以下へ接続されることを必須とする。
 
-までを一つの完成したシステムとして実装すること。
-
----
-
-## 1. Tabler Iconsを正式採用する
-
-Tabler Icons の公式リポジトリから必要なSVGアイコンを取得する。
-
-第三者アセットなので、必ず以下を確認すること。
-
-* 正式なライセンス
-* attribution要件
-* 再配布条件
-* 商用ゲームへの組み込み条件
-
-ライセンス文書をリポジトリ内の適切な第三者ライセンス領域へ保存する。
-
-`THIRD_PARTY.md` にも、
-
-* Tabler Icons
-* 使用目的
-* upstream
-* license
-* Metroplex内での格納場所
-
-を記録する。
-
-ライセンス情報を消した状態でSVGだけコピーしてはならない。
+* 道路・軌道ネットワーク
+* 経路探索
+* 容量
+* 制限速度
+* 通行可能交通モード
+* 建設費
+* 維持費
+* ゾーニング
+* 交差点
+* 橋梁・高架・トンネル
+* 公共交通
+* 将来の信号・車線運用・鉄道運行
 
 ---
 
-## 2. 全6,000個をRuntimeへ持ち込まない
+## 1. 基本思想
 
-Tabler Icons全体をゲーム起動時にロードしてはならない。
+道路を「2車線道路」「4車線道路」といった固定クラスとして大量に持たない。
 
-Metroplexで実際に必要なアイコンだけをmanifestで管理する。
+1本の Corridor を、
 
-例えば：
+**Geometry + Cross Section + Network Rules + Simulation Rules + Visual Style**
+
+として定義する。
+
+概念例：
 
 ```text
-ui/icons/icon_manifest.*
+CorridorDefinition
+ ├─ GeometryRules
+ ├─ CrossSection
+ │   ├─ Element
+ │   ├─ Element
+ │   ├─ Element
+ │   └─ ...
+ ├─ NodeRules
+ ├─ SimulationRules
+ ├─ ConstructionRules
+ └─ VisualStyle
 ```
 
-のような単一の定義元を用意する。
+v1.0 の UI 名称は `Road Builder` でもよい。
 
-最低限、以下のカテゴリーをカバーする。
-
-### Core UI
-
-* Settings
-* Save
-* Load
-* Pause
-* Play
-* Fast Forward
-* Close
-* Back
-* Search
-* Help
-* Information
-* Warning
-* Confirm
-
-### Construction
-
-* Roads
-* Rail
-* Metro
-* Bus
-* Bulldozer
-* Terrain
-* Water
-* Zoning
-* Buildings
-
-### Zoning
-
-* Residential
-* Commercial
-* Industrial
-* Office
-
-### Civic
-
-* Police
-* Fire
-* Healthcare
-* Education
-* Garbage
-* Electricity
-* Water / Sewage
-
-### City Management
-
-* Budget
-* Tax
-* Debt
-* Population
-* Employment
-* Demand
-* Statistics
-* District
-* Ordinance
-
-### Environment
-
-* Temperature
-* Weather
-* Time
-* Pollution
-* Noise
-* Trees / Nature
-
-### Transport
-
-* Train
-* Station
-* Bus
-* Route
-* Stop
-* Depot
-* Passenger
-* Capacity
-* Speed
-
-### Information Views
-
-* Traffic
-* Land Value
-* Population
-* Employment
-* Pollution
-* Noise
-* Services
-* Transit
-* Demand
-
-Tablerに完全一致する概念がない場合は、最も意味的に近いものを使用する。
-
-無理に意味不明なアイコンを割り当てない。
+ただしコード・保存形式・Asset定義では道路専用名称へ強く依存させない。
 
 ---
 
-## 3. Metroplex Icon IDを作る
+## 2. Cross Section
 
-ゲームコードがTabler固有のファイル名へ直接依存しないようにする。
+Corridor の中心概念。
 
-例えば：
-
-```cpp
-enum class UiIcon {
-    Settings,
-    Save,
-    Roads,
-    Rail,
-    Residential,
-    Commercial,
-    Industrial,
-    Office,
-    Police,
-    Fire,
-    Healthcare,
-    Education,
-    Budget,
-    Debt,
-    Population,
-    Traffic,
-    Bulldozer,
-    ...
-};
-```
-
-のようなMetroplex側のSemantic IDを設ける。
-
-UIコードは、
-
-```cpp
-DrawIcon(UiIcon::Rail);
-```
-
-のように使用できること。
-
-以下のようなコードをUI全体へ散乱させてはならない。
-
-```cpp
-LoadSvg("assets/tabler/train.svg");
-```
-
-Tablerから将来別アイコンセットへ変更してもUIコードを書き換えなくて済む構造にする。
-
----
-
-## 4. SVGをRuntimeで直接解析しない
-
-Metroplexには既にAsset Compilerの基盤が存在する。
-
-これを利用または拡張し、
-
-```text
-Tabler SVG
-      ↓
-Metroplex Asset Compiler
-      ↓
-compiled UI icon asset
-      ↓
-Runtime
-```
-
-というパイプラインを構築する。
-
-ゲーム起動時に大量のSVG XMLを解析する設計は禁止する。
-
-SVGは開発時アセットとし、RuntimeではMetroplex用にコンパイル済みの形式を使用する。
-
----
-
-## 5. Icon Atlasを検討・実装する
-
-数十〜数百個の小さいUIアイコンについて、1アイコン=1 texture / resource / descriptorにならないようにする。
-
-可能であればビルド時にRasterizeして、
-
-```text
-UI Icon Atlas
-+ metadata
-```
-
-へ変換する。
-
-metadataには最低限、
-
-```text
-UiIcon ID
-atlas page
-UV rect
-pixel dimensions
-```
-
-を保持する。
-
-例えば、
-
-```text
-assets/ui/icons/
-    metroplex_ui_icons.masset
-    metroplex_ui_icons_atlas.*
-```
-
-のようなRuntime Assetへまとめる。
-
-DX12側では可能な限り少数のTexture Resource / Descriptorから描画できること。
-
----
-
-## 6. 解像度とDPI
-
-UIスケール変更やHigh DPI環境でアイコンが汚くならないこと。
-
-少なくとも通常のUIで必要となる、
-
-* 16 px
-* 20 px
-* 24 px
-* 32 px
-* 48 px
-
-程度の表示を考慮する。
-
-単純な低解像度bitmapの無理な拡大は禁止。
-
-SVGから十分な解像度でRasterizeするか、適切なmulti-resolution atlas方式を採用する。
-
----
-
-## 7. Metroplex Icon Style Guide
-
-Metroplexの標準アイコンはTablerのvisual languageに合わせる。
-
-基本：
-
-* 24×24 viewBox
-* 約2px stroke
-* rounded line cap
-* rounded line join
-* monochrome
-* UI側から色を指定可能
-
-Metroplex専用アイコンを将来自作するときも、この規格に合わせる。
-
-専用アイコン用ディレクトリも用意する。
+道路幅方向を複数の Element / Band の並びとして表現する。
 
 例：
 
 ```text
-assets_source/ui/icons/custom/
+[Sidewalk]
+[VehicleLane ←]
+[VehicleLane →]
+[Median]
+[VehicleLane ←]
+[VehicleLane →]
+[Sidewalk]
 ```
 
-Tabler由来とMetroplex独自アイコンを明確に区別する。
-
----
-
-## 8. Outline / Active State
-
-通常状態と選択状態を明確に区別する。
-
-基本ルール：
+将来：
 
 ```text
-Normal
-    outline icon
-    neutral foreground
-
-Hover
-    outline icon
-    brighter foreground
-    subtle background
-
-Selected / Active
-    filled icon または強調されたicon
-    accent color
-    selected background
-
-Disabled
-    reduced opacity
+[Sidewalk]
+[VehicleLane]
+[TramTrack]
+[TramTrack]
+[VehicleLane]
+[Sidewalk]
 ```
 
-ただしFilled版が存在しないアイコンのためにUIロジックを複雑化しすぎないこと。
+鉄道：
 
-Filled版が存在しない場合は、
+```text
+[RailTrack]
+[RailTrack]
+[Separator]
+[RailTrack]
+[RailTrack]
+```
 
-* accent foreground
-* selected background
+駅付近：
 
-だけでも選択状態が十分判別できるようにする。
+```text
+[RailTrack]
+[RailTrack]
+[Platform]
+[RailTrack]
+[RailTrack]
+```
+
+Cross Section の順序は決定的に保存する。
 
 ---
 
-## 9. Tooltip
+## 3. Element 基底モデル
 
-アイコン化によって機能が分からなくなる問題を防ぐ。
+道路専用の `RoadLane` を最上位型にしない。
 
-主要な操作ボタンにはhover tooltipを実装する。
+例えば以下のような汎用概念を使う。
+
+```text
+CorridorElement
+```
+
+最低限保持する属性：
+
+```text
+id
+type
+width
+offset
+direction
+allowedModes
+surface
+elevationMode
+visualStyle
+simulationProperties
+```
+
+追加属性は type ごとに持てるようにする。
+
+---
+
+## 4. v1.0 で必要な Element
+
+### Vehicle Lane
+
+設定：
+
+* 幅
+* 方向
+
+  * Forward
+  * Backward
+  * Bidirectional
+* 制限速度
+* 通行可能車種
+* 一般車
+* バス
+* タクシー
+* 貨物
+* 緊急車両
+* 将来的な時間帯制限
+* 車線容量係数
+* 左右折可否の基本ルール
+
+### Sidewalk
+
+設定：
+
+* 幅
+* 歩行者通行
+* 植樹可否
+* 街灯
+* 道路沿い建物アクセス
+* ゾーニング接続
+
+### Median / Separator
+
+設定：
+
+* 幅
+* 物理分離
+* 植樹
+* ガードレール
+* 装飾
+* 横断可能/不可能
+
+### Shoulder
+
+設定：
+
+* 幅
+* 車両通行可否
+* 緊急利用
+* 高速道路向け
+
+### Parking Lane
+
+可能なら v1.0、難しければ後回し。
+
+* 路上駐車
+* 左右
+* 平行駐車
+* 将来的な斜め駐車
+
+### Decoration
+
+シミュレーション上の主要交通帯とは独立させる。
+
+* 街路樹
+* 街灯
+* 防護柵
+* 標識
+* ボラード
+* その他道路家具
+
+---
+
+## 5. 将来追加する Element
+
+初期実装しなくても保存形式と型システムでは追加可能にする。
+
+### Bike Lane
+
+* 通常
+* 保護型
+* 双方向
+* 幅
+* 車道との分離
+
+### Bus Lane
+
+Vehicle Lane の subtype または lane rule として実装可能。
+
+* バス専用
+* バス＋タクシー
+* 時間帯制限
+
+### Tram Track
+
+* 専用軌道
+* 併用軌道
+* 軌間
+* 架線
+* 車両通行との共有
+* 最高速度
+
+### Rail Track
+
+* 軌間
+* 電化方式
+* 最高速度
+* 方向
+* 信号系統
+* 使用可能車両
+* 将来的な線路等級
+
+### Platform
+
+* 幅
+* 有効長
+* 対応軌道
+* ホーム方向
+* 駅アクセス
+
+### Utility Corridor
+
+将来必要であれば：
+
+* 電線
+* 上下水
+* 地下インフラ
+
+ただし v1.0 のスコープ外。
+
+---
+
+## 6. Road Builder UI
+
+Road Builder では断面を横から見る。
 
 例：
 
 ```text
-[road icon]
+← 左側
+
+[歩道][車線←][車線→][中央帯][車線←][車線→][歩道]
+
+右側 →
+```
+
+プレイヤーは Element を追加・削除・並べ替えできる。
+
+基本操作：
+
+* 左右へ Element 追加
+* Element 選択
+* 幅変更
+* 方向変更
+* 制限速度変更
+* 通行モード変更
+* 複製
+* 削除
+* ドラッグによる並び替え
+* 左右反転
+* 道路全体反転
+* 名前変更
+
+---
+
+## 7. プリセット
+
+完全な空状態からしか作れない設計にはしない。
+
+初期プリセット例：
+
+* 2車線道路
+* 4車線道路
+* 6車線道路
+* 2車線一方通行
+* 4車線一方通行
+* 住宅街道路
+* 幹線道路
+* 高速道路
+* 高速道路ランプ
+* 歩行者道路
+
+プレイヤーは、
+
+```text
+4車線道路
+↓
+複製
+↓
+中央分離帯追加
+↓
+歩道拡幅
+↓
+保存
+```
+
+という流れで簡単に自作道路を作れる。
+
+---
+
+## 8. 保存
+
+ユーザー作成 Corridor は Asset として保存する。
+
+例：
+
+```text
+UserCorridorAsset
+```
+
+保存内容：
+
+* UUID
+* 名前
+* version
+* CrossSection
+* 各 Element 設定
+* NodeRules
+* ConstructionRules
+* SimulationRules
+* VisualStyle
+* thumbnail
+* compatibility/version metadata
+
+セーブデータ内では名前ではなく UUID を参照する。
+
+道路定義を後から編集しても、既設道路が破損しない設計が必要。
+
+候補：
+
+### A. Asset revision 固定
+
+既設 Corridor は配置時の revision を使用。
+
+### B. 自動更新
+
+Asset 修正時に既存道路も更新。
+
+基本は A のほうが安全。
+
+ユーザーが明示的に、
+
+`都市内のこの道路タイプを新Revisionへ更新`
+
+できるようにする。
+
+---
+
+## 9. シミュレーションへの接続
+
+Road Builder は見た目だけを作る機能にしてはならない。
+
+Vehicle Lane から自動生成：
+
+* lane graph
+* 方向
+* 容量
+* 最大速度
+* allowed vehicle modes
+* network assignment capacity
+* lane count
+* 道路分類
+* 運用コスト
+
+現在の Metroplex には roads / mobility / network_assignment 系の基盤があるため、生成道路をこれらへ接続する設計とする。
+
+---
+
+## 10. 道路幅
+
+総 Corridor 幅は Element 幅の合計から計算する。
+
+```text
+totalWidth = Σ element.width
+```
+
+道路幅は以下へ影響する。
+
+* 地形占有
+* 建設可能空間
+* ゾーニング開始位置
+* 交差点サイズ
+* 橋梁幅
+* トンネル幅
+* 建設費
+* 維持費
+* Mesh生成
+
+任意幅を許可する場合でも合理的な min/max を設定する。
+
+---
+
+## 11. ゾーニングとの接続
+
+Sidewalk または road edge から建物アクセス面を決定する。
+
+道路のどの辺でもゾーン接続可能とはしない。
+
+各 edge に、
+
+```text
+supportsBuildingAccess
+supportsZoning
+```
+
+のような属性を持てるようにする。
+
+例：
+
+高速道路：
+
+```text
+supportsZoning = false
+```
+
+住宅街道路：
+
+```text
+supportsZoning = true
+```
+
+---
+
+## 12. 曲線道路
+
+Cross Section は道路曲線に沿って Sweep して Mesh 化する。
+
+重要：
+
+* 内側Elementが潰れない
+* 外側Elementが過剰に伸びない
+* 急曲線には最低半径制約
+* 幅広道路では最低曲率半径を自動増加
+
+Road Builder 側で最小曲線半径を設定または算出する。
+
+---
+
+## 13. 勾配
+
+Corridor ごとに最大勾配を持つ。
+
+例：
+
+```text
+local street      12%
+arterial            8%
+highway             6%
+rail future         3%
+high-speed rail     2%
+```
+
+数値は最終調整対象。
+
+Builder は初期値を自動設定し、必要なら変更可能にする。
+
+鉄道追加を考慮して、勾配ルールは `Road` 固有にしない。
+
+---
+
+## 14. Elevation Mode
+
+同一 Corridor Definition を、
+
+* 地上
+* 盛土
+* 高架
+* 橋梁
+* トンネル
+
+へ展開可能にする。
+
+Cross Section と構造物表現は分離する。
+
+つまり、
+
+```text
+CrossSection = 4 lane arterial
+Structure = Ground
+```
+
+と
+
+```text
+CrossSection = 4 lane arterial
+Structure = Elevated
+```
+
+を別道路Assetとして完全複製する必要をなくす。
+
+---
+
+## 15. Mesh生成
+
+Cross Section から道路Meshを自動生成する。
+
+必要：
+
+* 路面
+* lane marking
+* curb
+* sidewalk
+* median
+* shoulder
+* decoration anchors
+
+マテリアルを道路Assetごとに完全Bakeするのではなく、Elementごとの共通Material / Decal / marking system を使う。
+
+大量の道路プリセットが作られても draw call と VRAM が爆発しない設計にする。
+
+---
+
+## 16. Lane Marking
+
+Vehicle Lane の境界関係から自動生成できるようにする。
+
+例：
+
+同方向：
+
+```text
+白破線
+```
+
+逆方向：
+
+```text
+中央線
+```
+
+道路端：
+
+```text
+外側線
+```
+
+高速道路：
+
+```text
+専用marking profile
+```
+
+手動overrideも将来可能にする。
+
+v1.0 では自動生成優先。
+
+---
+
+## 17. Node / Intersection
+
+最大の技術課題として扱う。
+
+道路を Cross Section で生成できても、交差点が破綻すると製品として成立しない。
+
+Node generator は接続された Corridor の情報から、
+
+* 道路幅
+* lane position
+* lane direction
+* turning movement
+* sidewalk
+* median
+* marking
+
+を取得する。
+
+そして自動で、
+
+* T字路
+* 十字路
+* Y字路
+* 斜め交差
+* 異幅員接続
+
+を生成する。
+
+---
+
+## 18. Lane Connection
+
+Node 内で、
+
+```text
+incoming lane
+→
+allowed outgoing lanes
+```
+
+を生成する。
+
+初期はヒューリスティックでよい。
+
+例：
+
+* 左車線 → 左折・直進
+* 中央 → 直進
+* 右車線 → 右折・直進
+
+ただし後から手動 lane connector を追加できる構造にする。
+
+---
+
+## 19. 異なる道路幅の接続
+
+必須。
+
+例：
+
+```text
+6車線
+↓
+4車線
+↓
+2車線
+```
+
+道路定義が異なっても接続可能にする。
+
+Transition を自動生成する。
+
+車線が減る場合、
+
+* 左へmerge
+* 右へmerge
+* 均等merge
+
+などを NodeRules から判断する。
+
+---
+
+## 20. Build Tool
+
+保存した Corridor は通常の道路建設ツールへ出現する。
+
+カテゴリ：
+
+```text
 Roads
-
-[train icon]
-Rail
-
-$ icon
-Budget
-
-factory icon
-Industrial Zoning
+ ├─ Default
+ ├─ My Roads
+ ├─ Highways
+ └─ Favorites
 ```
 
-Tooltipは即時表示ではなく、短いhover delayを持たせてもよい。
+将来：
 
-アイコンと同じ文字を常時画面へ大量表示する方式には戻さない。
+```text
+Corridors
+ ├─ Roads
+ ├─ Tram
+ ├─ Rail
+ └─ My Corridors
+```
 
 ---
 
-## 10. Bottom Toolbarを実際に置き換える
+## 21. 建設中プレビュー
 
-現在の仮UIで文字だけになっている主要操作を、実際にIcon Systemへ移行する。
+配置確定前に必ず表示：
 
-最低限：
+* 実際の道路幅
+* lane marking
+* 接続予定Node
+* 建設費
+* 勾配
+* 長さ
+* 無効箇所
+* ゾーン影響
+
+道路メーカーで作った特殊幅員でも通常道路と同等の建設UXを維持する。
+
+---
+
+## 22. Cost Model
+
+建設費を単純な道路カテゴリ固定値にしない。
+
+Elementごとのコストをベースに算出できるようにする。
+
+概念：
 
 ```text
-Overview
-Status / Info Views
-Tiles
-Roads
-Zoning
-Buildings
-Transport
-Civic Services
-Bulldozer
-
-Budget
-Advisor
-Transit / Route Map
-Statistics
+base geometry cost
++ vehicle lane cost
++ sidewalk cost
++ median cost
++ decoration
++ structure multiplier
 ```
-
-を対象とする。
-
-ただし、すべてを同じ重要度で横一列に並べない。
-
-カテゴリー階層を維持する。
 
 例：
 
 ```text
-ROAD
- └ Roads
-
-ZONING
- ├ Residential
- ├ Commercial
- ├ Industrial
- └ Office
-
-TRANSPORT
- ├ Rail
- ├ Bus
- ├ Station
- └ Route
-
-SERVICES
- ├ Police
- ├ Fire
- ├ Healthcare
- ├ Education
- └ Garbage
+高架 multiplier > ground
+bridge > elevated
+tunnel >> ground
 ```
 
-メインバーはカテゴリーアイコン、詳細ツールは展開されたsub-toolbar / panelに置く。
+維持費も同様。
 
 ---
 
-## 11. 文字を完全に排除しない
+## 23. 性能
 
-「アイコンを導入する」ことと「全部アイコンだけにする」ことを混同しない。
+プレイヤーが数百種類の道路Assetを作っても、道路定義数そのものによって大幅な性能低下を起こさないこと。
 
-以下は文字を残してよい。
+シミュレーションでは道路Asset名や詳細UI情報を毎tick参照しない。
 
-* 都市名
-* 人口
-* Cash
-* Temperature
-* Time
-* 数値
-* グラフ
-* Window title
-* Panel heading
-* 詳細設定
-* Tooltip
+配置時に必要な runtime representation へ変換する。
 
-一方、毎回表示する必要のない操作名はアイコン化する。
-
-目的は、
-
-**3D都市を表示するための画面面積を増やすこと**
-
-である。
-
----
-
-## 12. Accessibility
-
-色だけで状態を区別しない。
-
-Selected状態は、
-
-* background
-* brightness
-* icon treatment
-* border / indicator
-
-など複数の視覚的差異を利用する。
-
-Tooltipによってアイコンの意味も確認できるようにする。
-
----
-
-## 13. Missing Icon
-
-存在しないUiIconを要求してもクラッシュしてはならない。
-
-Debugでは、
+例：
 
 ```text
-Missing UiIcon: ...
+CorridorAsset
+↓ compile
+RuntimeCorridorType
+↓ placement
+Network edges / lane graph / rendering instance
 ```
 
-をログへ出す。
-
-Releaseではmissing-icon glyphへfallbackする。
-
-紫色の壊れたtextureやnull descriptorを画面へ出してはならない。
+Asset definition と runtime data を分離する。
 
 ---
 
-## 14. Performance
+## 24. Determinism
 
-アイコン導入によってUI Draw Callを大量増加させない。
+同一：
 
-確認すること：
+* Corridor definition
+* geometry
+* seed
+* network state
 
-* Texture switch count
-* Descriptor usage
-* Draw calls
-* UI CPU time
-* GPU UI time
-* atlas memory
+から生成した lane graph / intersection / mesh topology は決定的であること。
 
-通常のMetroplex HUD表示中に、アイコン描画が性能上の主要ボトルネックになってはならない。
+Save/Load 後に道路接続結果が変化しないようにする。
 
 ---
 
-## 15. Asset Update Tool
+## 25. Mod / Workshop 対応
 
-Tabler Iconsを将来更新できるようにする。
+将来的にユーザー作成 Corridor を共有可能にする。
 
-例えば：
+ただしv1.0でWorkshop UIまで作る必要はない。
+
+Asset format は共有可能であること。
+
+必要：
+
+* stable UUID
+* format version
+* validation
+* missing asset handling
+* safe fallback
+
+---
+
+## 26. Missing Asset
+
+他人の都市を読み込んだ際に Corridor Asset が存在しない場合でもセーブを破損扱いにしない。
+
+最低限、
+
+* Embedded runtime definition
+* fallback rendering
+
+のどちらかを用意する。
+
+望ましい：
+
+セーブ内に使用中 Corridor の最小 runtime definition を保存する。
+
+---
+
+# 将来の Rail Builder
+
+鉄道アップデート時には別システムをゼロから作らず、Corridor Builder に Track Element を追加する。
+
+例：
 
 ```text
-tools/update_ui_icons.py
+[Rail][Rail]
 ```
 
-を用意してよい。
-
-このツールはmanifestを読み、
+複々線：
 
 ```text
-upstream Tabler Icons
-        ↓
-必要SVG抽出
-        ↓
-validation
-        ↓
-assets_source
-        ↓
-asset compiler
+[Rail][Rail][Separator][Rail][Rail]
 ```
 
-までを再現可能にする。
+駅：
 
-ネットワーク取得が必要な処理と通常ビルドは分離すること。
+```text
+[Rail][Rail][Platform][Rail][Rail]
+```
 
-**通常のゲームビルドがインターネット接続を要求してはならない。**
+都市内複合回廊：
+
+```text
+[Sidewalk]
+[VehicleLane]
+[VehicleLane]
+[TramTrack]
+[TramTrack]
+[VehicleLane]
+[VehicleLane]
+[Sidewalk]
+```
 
 ---
 
-## 16. Documentation
-
-以下を文書化する。
+## Rail Track 属性候補
 
 ```text
-docs/UI_ICONS.md
+gauge
+direction
+electrification
+maxSpeed
+allowedTrainClasses
+signalSystem
+trackClass
+platformCompatibility
 ```
 
-最低限：
+将来的には線路単位で路線・種別・運行系統を割り当てられるようにする。
 
-* 採用理由
-* ライセンス
-* Icon ID architecture
-* manifest
-* SVG → Runtime pipeline
-* atlas
-* DPI
-* active state
-* tooltip
-* custom icon rule
-* 新規アイコン追加方法
-* Tabler更新方法
+例：
 
-を記載する。
+```text
+Track 1 = Local Down
+Track 2 = Local Up
+Track 3 = Express Down
+Track 4 = Express Up
+```
+
+これにより、
+
+* 複線
+* 複々線
+* 緩急分離
+* 方向別複々線
+* 路線別複々線
+
+を表現可能にする。
 
 ---
 
-# Acceptance Criteria
+# v1.0 Scope
 
-以下をすべて満たした場合のみ完了とする。
+必須：
 
-1. Tabler Iconsが正式なthird-party assetとして登録されている。
-2. ライセンスが保存されている。
-3. Metroplex Semantic `UiIcon` IDが存在する。
-4. UIコードがTablerのファイル名へ直接依存しない。
-5. 必要アイコンだけがmanifestで管理されている。
-6. RuntimeでSVG XMLを解析しない。
-7. Asset Compilerまたは同等のoffline pipelineが存在する。
-8. DX12上でアイコンが正常描画される。
-9. アイコン色をUI状態から変更できる。
-10. Normal / Hover / Selected / Disabledが視覚的に区別できる。
-11. Tooltipが機能する。
-12. Residential / Commercial / Industrial / Officeが区別可能。
-13. Roads / Rail / Civic / Budget / Bulldozerなど主要機能がアイコン化される。
-14. Missing Iconでクラッシュしない。
-15. High DPIで極端にぼやけない。
-16. 通常HUDでアイコン描画が重大な性能劣化を起こさない。
-17. Debug / Release buildが成功する。
-18. 既存テストがすべて成功する。
-19. Icon system用テストが追加される。
-20. `docs/UI_ICONS.md` と `THIRD_PARTY.md` が更新される。
+* 汎用 Corridor data model
+* Vehicle Lane
+* Sidewalk
+* Median / Separator
+* Shoulder
+* 道路断面Editor
+* Preset複製
+* User Road保存
+* Mesh自動生成
+* Lane marking
+* Road network接続
+* 基本交差点
+* 異幅員接続
+* コスト
+* 維持費
+* ゾーニング接続
+* 地上/高架/橋/トンネルへの対応可能な構造
+* Save/Load
+* Determinism
+* Runtime compilation
+
+可能なら：
+
+* Parking
+* Decoration
+* お気に入り
+* thumbnail
+* lane-specific restriction
+
+v1.0では不要：
+
+* Rail Track UI
+* Tram
+* Platform
+* Railway signalling editor
+* 時間帯車線規制
+* 車線ごとの信号現示
+* 高度なIntersection Editor
+* Workshop公開UI
+
+ただし、これらを後から追加するために基礎データ構造を壊す必要がない設計にする。
 
 ---
 
-# Visual Goal
+# 実装前に評価してほしい論点
 
-目標はWebアプリ風の大量の文字ボタンではない。
+この仕様をそのまま実装開始せず、現在の Metroplex コードベースを調査し、以下について評価・すり合わせを行うこと。
 
-**Cities: Skylines系の「3D都市が主役で、画面端に意味の明確な操作アイコンが存在する」UIを目指す。**
+1. 現在の道路データ構造と Corridor Builder の相性
+2. Road/Lane/Network のどこを抽象化すべきか
+3. 現在の network_assignment へ lane-level 情報を入れる適切な方法
+4. CrossSection からのMesh生成方式
+5. 交差点自動生成方式
+6. 道路幅変更とゾーニングの整合性
+7. Bridge / Tunnel / Elevated を同一Corridorから派生させられるか
+8. Save形式への影響
+9. Determinismへの影響
+10. 10M人口目標に対するruntime cost
+11. 現在の道路実装で捨てるべきもの、再利用できるもの
+12. Rail/Tram追加時に設計変更が必要になりそうな箇所
+13. v1.0として過剰な箇所
+14. 逆に今入れないと後で大規模破壊になる箇所
 
-プレイヤーが、
+---
+
+# 評価結果として要求する出力
+
+実装前に次を報告すること。
 
 ```text
-道路を作りたい → 道路アイコン
-鉄道を作りたい → 鉄道アイコン
-住宅を塗りたい → 住宅アイコン
-財政を見たい → 予算アイコン
-壊したい → ブルドーザー
+A. 現行道路アーキテクチャ要約
+
+B. この仕様との一致点
+
+C. 衝突点・問題点
+
+D. 推奨データモデル
+
+E. 推奨runtime model
+
+F. 交差点生成方式
+
+G. Mesh生成方式
+
+H. Rail/Tram拡張性評価
+
+I. Performanceリスク
+
+J. Save/Load・Determinismリスク
+
+K. v1.0に残す項目
+
+L. v1.0から削る項目
+
+M. 今実装しないが構造だけ確保する項目
+
+N. 推奨実装順序
+
+O. 変更予定ファイル一覧
+
+P. 重大な設計判断で人間側の確認が必要な点
 ```
 
-と、文字を読む前に視覚的に操作を判断できること。
+この評価が終わるまでは、大規模な実装・全面置換を開始しないこと。
 
-一方で、Metroplex固有の複雑なシミュレーション情報については無理に既製アイコンへ押し込まず、Tooltip・文字・Metroplex Custom Iconを使用する。
+特に、既存道路コードを不用意に破壊せず、
 
-実装後は実際にMetroplexを起動し、スクリーンショットを取得して、
+**「現在の道路基盤を活かしながら Corridor Builder へ進化できるか」**
 
-* アイコンの視認性
-* サイズ
-* strokeの太さ
-* spacing
-* hover
-* selected
-* tooltip
-* 3D viewportを圧迫していないか
-* 文字ボタンが不必要に残っていないか
+を最優先で検討すること。
 
-をGUIプレイテストすること。
+最終目標は単なる道路Asset Editorではなく、
 
-問題があればスクリーンショットを根拠として修正し、**単に「実装した」ではなく実画面で成立した状態まで仕上げること。**
+**道路・路面電車・鉄道を同じ思想で設計可能な交通回廊システム**
+
+とする。

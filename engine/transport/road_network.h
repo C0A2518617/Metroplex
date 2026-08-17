@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/corridor/corridor_definition.h"
 #include "engine/transport/road_network_source.h"
 #include "engine/world/chunk_world.h"
 
@@ -30,12 +31,24 @@ struct RoadEdge {
     double freight_flow = 0.0;
     double passenger_road_equivalent_flow = 0.0;
     double freight_road_equivalent_flow = 0.0;
+    double maximum_speed_kmh = 0.0;
+    std::uint32_t allowed_modes = 0U;
+    std::uint32_t lane_count = 0U;
+    std::uint64_t corridor_content_hash = 0U;
     bool enabled = true;
 
     [[nodiscard]] double total_flow() const noexcept { return passenger_flow + freight_flow; }
     [[nodiscard]] double road_equivalent_flow() const noexcept {
         return passenger_road_equivalent_flow + freight_road_equivalent_flow;
     }
+};
+
+// Phase 2 binding is deliberately non-persistent: it projects a compiled
+// corridor into the current CSR build without changing RoadSourceSegment or
+// the save format. The caller only needs to keep runtime alive for this call.
+struct RoadSegmentCorridorBinding {
+    RoadSegmentId segment_id = 0;
+    const corridor::RuntimeCorridorType* runtime = nullptr;
 };
 
 struct RoadSegmentTrafficStats {
@@ -94,6 +107,9 @@ public:
         RoadNetworkCompileWorkspace* workspace);
     static RoadNetwork compile_trusted(const RoadNetworkSource& source, RoadNetworkCompileMetrics* metrics = nullptr,
         RoadNetworkCompileWorkspace* workspace = nullptr);
+    static RoadNetwork compile_with_corridors(const RoadNetworkSource& source,
+        std::span<const RoadSegmentCorridorBinding> bindings, RoadNetworkCompileMetrics* metrics = nullptr,
+        RoadNetworkCompileWorkspace* workspace = nullptr);
     static RoadNetwork make_grid(
         std::uint32_t width,
         std::uint32_t height,
@@ -134,7 +150,8 @@ private:
         std::uint32_t edge_count = 0;
     };
     static RoadNetwork compile_internal(const RoadNetworkSource& source, bool checked,
-        RoadNetworkCompileMetrics* metrics, RoadNetworkCompileWorkspace* workspace);
+        RoadNetworkCompileMetrics* metrics, RoadNetworkCompileWorkspace* workspace,
+        std::span<const RoadSegmentCorridorBinding> bindings);
     std::uint32_t width_ = 0;
     std::uint32_t height_ = 0;
     std::vector<RoadNode> nodes_;

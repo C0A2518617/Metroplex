@@ -60,12 +60,15 @@ set(METROPLEX_ENGINE_SOURCES
     engine/world/chunk_coords.cpp
     engine/world/chunk_world.cpp
     engine/economy/aggregate_economy.cpp
+    engine/corridor/corridor_definition.cpp
+    engine/corridor/corridor_registry.cpp
     engine/transport/mobility_demand.cpp
     engine/transport/transport_demand.cpp
     engine/transport/multimodal_transport.cpp
     engine/transport/goods_flow.cpp
     engine/finance/municipal_finance.cpp
     engine/transport/road_geometry.cpp
+    engine/transport/road_corridor.cpp
     engine/transport/road_editing.cpp
     engine/transport/road_preview.cpp
     engine/placement/placement_solver.cpp

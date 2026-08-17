@@ -1,4 +1,5 @@
 #include "engine/transport/road_network.h"
+#include "engine/transport/road_corridor.h"
 #include "engine/transport/road_geometry.h"
 
 #include <algorithm>
@@ -26,24 +27,31 @@ std::uint64_t double_bits(double value) noexcept {
 } // namespace
 
 RoadNetwork RoadNetwork::compile(const RoadNetworkSource& source, RoadNetworkCompileMetrics* metrics) {
-    return compile_internal(source, true, metrics, nullptr);
+    return compile_internal(source, true, metrics, nullptr, {});
 }
 
 RoadNetwork RoadNetwork::compile(const RoadNetworkSource& source, RoadNetworkCompileMetrics* metrics,
     RoadNetworkCompileWorkspace* workspace) {
-    return compile_internal(source, true, metrics, workspace);
+    return compile_internal(source, true, metrics, workspace, {});
 }
 
 RoadNetwork RoadNetwork::compile_trusted(const RoadNetworkSource& source, RoadNetworkCompileMetrics* metrics,
     RoadNetworkCompileWorkspace* workspace) {
-    return compile_internal(source, false, metrics, workspace);
+    return compile_internal(source, false, metrics, workspace, {});
+}
+
+RoadNetwork RoadNetwork::compile_with_corridors(const RoadNetworkSource& source,
+    std::span<const RoadSegmentCorridorBinding> bindings, RoadNetworkCompileMetrics* metrics,
+    RoadNetworkCompileWorkspace* workspace) {
+    return compile_internal(source, true, metrics, workspace, bindings);
 }
 
 #if defined(_MSC_VER)
 __declspec(noinline)
 #endif
 RoadNetwork RoadNetwork::compile_internal(const RoadNetworkSource& source, bool checked,
-    RoadNetworkCompileMetrics* metrics, RoadNetworkCompileWorkspace* workspace) {
+    RoadNetworkCompileMetrics* metrics, RoadNetworkCompileWorkspace* workspace,
+    std::span<const RoadSegmentCorridorBinding> bindings) {
     RoadNetworkCompileMetrics measured{};
     const auto total_start = std::chrono::steady_clock::now();
     const auto elapsed = [](const auto start) {
@@ -57,6 +65,21 @@ RoadNetwork RoadNetwork::compile_internal(const RoadNetworkSource& source, bool 
     if (source.nodes().size() > std::numeric_limits<RoadNodeId>::max() ||
         source.segments().size() > std::numeric_limits<RoadEdgeId>::max()) {
         throw std::invalid_argument("road source exceeds compact routing ID range");
+    }
+    std::vector<RoadSegmentCorridorBinding> sorted_bindings(bindings.begin(), bindings.end());
+    std::sort(sorted_bindings.begin(), sorted_bindings.end(), [](const auto& left, const auto& right) {
+        return left.segment_id < right.segment_id;
+    });
+    for (std::size_t index = 0; index < sorted_bindings.size(); ++index) {
+        const auto& binding = sorted_bindings[index];
+        if (binding.segment_id == 0U || binding.runtime == nullptr ||
+            binding.runtime->domain != corridor::CorridorDomain::Road || binding.runtime->content_hash == 0U ||
+            source.find_segment(binding.segment_id) == nullptr) {
+            throw std::invalid_argument("road corridor binding is invalid");
+        }
+        if (index != 0U && sorted_bindings[index - 1U].segment_id == binding.segment_id) {
+            throw std::invalid_argument("road corridor binding duplicates a segment");
+        }
     }
     measured.validation_input_ms = elapsed(validation_start);
 
@@ -102,7 +125,9 @@ RoadNetwork RoadNetwork::compile_internal(const RoadNetworkSource& source, bool 
     measured.mapping_ms = elapsed(mapping_start);
 
     const auto edge_start = std::chrono::steady_clock::now();
-    const auto add_edge = [&](const RoadSourceSegment& segment, RoadNodeId from, RoadNodeId to, double length) {
+    const auto add_edge = [&](const RoadSourceSegment& segment, RoadNodeId from, RoadNodeId to, double length,
+                              const corridor::RuntimeCorridorType& runtime,
+                              corridor::CorridorDirection direction, bool use_runtime_values) {
         if (network.edges_.size() >= std::numeric_limits<RoadEdgeId>::max()) {
             throw std::invalid_argument("road source produces too many routing edges");
         }
@@ -111,15 +136,30 @@ RoadNetwork RoadNetwork::compile_internal(const RoadNetworkSource& source, bool 
         edge.to = to;
         edge.source_segment_id = segment.id;
         edge.length = length;
-        edge.capacity = segment.capacity;
-        edge.free_flow_cost = segment.free_flow_cost;
-        edge.congested_cost = segment.free_flow_cost;
+        const auto aggregate = road_corridor_direction(runtime, direction);
+        if (use_runtime_values && !aggregate.routable()) {
+            throw std::invalid_argument("bound road corridor has no routable vehicle lane for a required direction");
+        }
+        edge.capacity = use_runtime_values ? aggregate.capacity : segment.capacity;
+        edge.free_flow_cost = use_runtime_values ? runtime.free_flow_cost : segment.free_flow_cost;
+        edge.congested_cost = edge.free_flow_cost;
+        edge.maximum_speed_kmh = aggregate.maximum_speed_kmh;
+        edge.allowed_modes = aggregate.allowed_modes;
+        edge.lane_count = aggregate.lane_count;
+        edge.corridor_content_hash = runtime.content_hash;
         edge.enabled = true;
         network.edges_.push_back(edge);
         ++scratch.adjacency_counts[from];
     };
+    std::size_t binding_index = 0U;
     for (const auto source_index : segment_order) {
         const auto& segment = source.segments()[source_index];
+        while (binding_index < sorted_bindings.size() && sorted_bindings[binding_index].segment_id < segment.id) {
+            ++binding_index;
+        }
+        const bool is_bound = binding_index < sorted_bindings.size() &&
+            sorted_bindings[binding_index].segment_id == segment.id;
+        const auto& runtime = is_bound ? *sorted_bindings[binding_index].runtime : road_corridor_type(segment.profile);
         const auto first_edge = static_cast<RoadEdgeId>(network.edges_.size());
         const auto from_index = source.node_storage_index(segment.from_node);
         const auto to_index = source.node_storage_index(segment.to_node);
@@ -145,8 +185,10 @@ RoadNetwork RoadNetwork::compile_internal(const RoadNetworkSource& source, bool 
             length += std::hypot(to_position.x - previous_x, to_position.y - previous_y);
         }
         if (!std::isfinite(length) || length <= 0.0) length = 1.0;
-        add_edge(segment, from, to, length);
-        if (segment.directionality == RoadDirectionality::TwoWay) add_edge(segment, to, from, length);
+        add_edge(segment, from, to, length, runtime, corridor::CorridorDirection::Forward, is_bound);
+        if (segment.directionality == RoadDirectionality::TwoWay) {
+            add_edge(segment, to, from, length, runtime, corridor::CorridorDirection::Backward, is_bound);
+        }
         network.segment_edge_ranges_.push_back({segment.id, first_edge,
             static_cast<std::uint32_t>(network.edges_.size() - first_edge)});
     }
@@ -272,6 +314,10 @@ std::uint64_t RoadNetwork::state_hash() const noexcept {
         hash = mix(hash, double_bits(edge.freight_flow));
         hash = mix(hash, double_bits(edge.passenger_road_equivalent_flow));
         hash = mix(hash, double_bits(edge.freight_road_equivalent_flow));
+        hash = mix(hash, double_bits(edge.maximum_speed_kmh));
+        hash = mix(hash, edge.allowed_modes);
+        hash = mix(hash, edge.lane_count);
+        hash = mix(hash, edge.corridor_content_hash);
         hash = mix(hash, edge.enabled ? 1ULL : 0ULL);
     }
     return hash;

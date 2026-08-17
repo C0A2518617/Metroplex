@@ -2,6 +2,8 @@
 #include "engine/assets/material_runtime.h"
 #include "engine/assets/mtx_asset.h"
 #include "engine/economy/aggregate_economy.h"
+#include "engine/corridor/corridor_definition.h"
+#include "engine/corridor/corridor_registry.h"
 #include "engine/jobs/job_system.h"
 #include "engine/graphics/road_render.h"
 #include "engine/graphics/rail_render.h"
@@ -54,6 +56,7 @@
 #include "engine/transport/congestion_assignment.h"
 #include "engine/transport/network_assignment.h"
 #include "engine/transport/road_editing.h"
+#include "engine/transport/road_corridor.h"
 #include "engine/transport/road_preview.h"
 #include "engine/transport/road_tool.h"
 #include "engine/land_use/zoning_placement.h"
@@ -1969,6 +1972,302 @@ void congestion_assignment_tests() {
     CHECK(one_thread.validate_invariants(deterministic_network_a));
     CHECK(twelve_thread.validate_invariants(deterministic_network_b));
     CHECK(one_thread.state_hash() == twelve_thread.state_hash());
+}
+
+void corridor_phase_one_compatibility_tests() {
+    using namespace metroplex;
+    using namespace corridor;
+    using namespace transport;
+
+    CHECK(default_traffic_handedness == TrafficHandedness::Left);
+    CHECK(std::abs(target_world_units_per_metre - 1.0) < 1.0e-12);
+    CHECK(std::abs(corridor_width_quantum_metres - 0.1) < 1.0e-12);
+    CHECK(static_cast<std::uint8_t>(RoadProfile::Local) == 0U);
+    CHECK(static_cast<std::uint8_t>(RoadProfile::Arterial) == 1U);
+    CHECK(static_cast<std::uint8_t>(RoadProfile::HighCapacity) == 2U);
+    CHECK(static_cast<std::uint8_t>(RoadProfile::Collector) == 3U);
+
+    const auto& registry = built_in_corridor_registry();
+    CHECK(registry.definitions().size() == 4U);
+    CHECK(registry.runtime_types().size() == 4U);
+    CHECK(registry.state_hash() != 0U);
+    CHECK(registry.state_hash() == built_in_corridor_registry().state_hash());
+
+    struct Expected {
+        RoadProfile profile;
+        double width;
+        double capacity;
+        double free_flow_cost;
+        bool zoning;
+        std::uint32_t visual_code;
+        double lane_visual_width;
+        double marking_width;
+        double curb_width;
+    };
+    constexpr std::array expected{
+        Expected{RoadProfile::Local, 0.80, 128.0, 1.50, true, 1U, 0.32, 0.00, 0.08},
+        Expected{RoadProfile::Collector, 1.05, 192.0, 1.30, true, 2U, 0.36, 0.03, 0.09},
+        Expected{RoadProfile::Arterial, 1.35, 256.0, 1.10, true, 3U, 0.42, 0.05, 0.10},
+        Expected{RoadProfile::HighCapacity, 2.00, 512.0, 0.85, false, 4U, 0.50, 0.07, 0.12}};
+    const auto visual_registry = graphics::RoadVisualRegistry::make_default();
+    std::unordered_set<std::uint64_t> asset_lows;
+    std::unordered_set<std::uint64_t> content_hashes;
+    for (const auto& value : expected) {
+        const auto& definition = road_corridor_definition(value.profile);
+        const auto& runtime = road_corridor_type(value.profile);
+        const auto legacy = road_profile_definition(value.profile);
+        CHECK(definition.asset_id == runtime.asset_id);
+        CHECK(definition.revision == runtime.asset_revision);
+        CHECK(definition.domain == CorridorDomain::Road);
+        CHECK(definition.elements.size() == runtime.bands.size());
+        CHECK(runtime.content_hash != 0U);
+        CHECK(asset_lows.insert(runtime.asset_id.low).second);
+        CHECK(content_hashes.insert(runtime.content_hash).second);
+        CHECK(std::abs(runtime.total_width - value.width) < 1.0e-12);
+        CHECK(std::abs(runtime.left_extent + runtime.right_extent - value.width) < 1.0e-12);
+        CHECK(std::abs(runtime.nominal_direction_capacity - value.capacity) < 1.0e-12);
+        CHECK(std::abs(runtime.free_flow_cost - value.free_flow_cost) < 1.0e-12);
+        CHECK(std::abs(legacy.capacity - value.capacity) < 1.0e-12);
+        CHECK(std::abs(legacy.free_flow_cost - value.free_flow_cost) < 1.0e-12);
+        CHECK((runtime.supports_zoning_left || runtime.supports_zoning_right) == value.zoning);
+        CHECK(runtime.visual_style.legacy_profile_code == value.visual_code);
+        CHECK(std::abs(runtime.visual_style.lane_visual_width - value.lane_visual_width) < 1.0e-12);
+        CHECK(std::abs(runtime.visual_style.marking_width - value.marking_width) < 1.0e-12);
+        CHECK(std::abs(runtime.visual_style.curb_width - value.curb_width) < 1.0e-12);
+        CHECK(std::abs(graphics::road_visual_width(value.profile) - value.width) < 1.0e-12);
+        CHECK(graphics::road_visual_profile_code(value.profile) == value.visual_code);
+        const auto* visual = visual_registry.find(value.profile);
+        CHECK(visual != nullptr);
+        if (visual != nullptr) {
+            CHECK(std::abs(visual->width - value.width) < 1.0e-12);
+            CHECK(std::abs(visual->lane_visual_width - value.lane_visual_width) < 1.0e-12);
+            CHECK(std::abs(visual->marking_width - value.marking_width) < 1.0e-12);
+            CHECK(std::abs(visual->curb_width - value.curb_width) < 1.0e-12);
+        }
+        const auto repeated = compile_corridor_definition(definition);
+        CHECK(repeated.success());
+        CHECK(repeated.runtime.content_hash == runtime.content_hash);
+        CHECK(std::abs(repeated.runtime.total_width - runtime.total_width) < 1.0e-12);
+    }
+
+    auto invalid = road_corridor_definition(RoadProfile::Local);
+    invalid.asset_id.low += 100U;
+    invalid.elements.push_back(invalid.elements.front());
+    CHECK(!compile_corridor_definition(invalid).success());
+
+    RuntimeCorridorRegistry isolated;
+    auto local_copy = road_corridor_definition(RoadProfile::Local);
+    std::string error;
+    CHECK(isolated.add(local_copy, &error));
+    CHECK(error.empty());
+    auto local_revision_two = local_copy;
+    local_revision_two.revision = 2U;
+    CHECK(isolated.add(local_revision_two, &error));
+    CHECK(isolated.find_runtime(local_copy.asset_id, 1U) != nullptr);
+    CHECK(isolated.find_runtime(local_copy.asset_id, 2U) != nullptr);
+    CHECK(!isolated.add(std::move(local_revision_two), &error));
+    CHECK(!error.empty());
+}
+
+void corridor_phase_two_runtime_tests() {
+    using namespace metroplex;
+    using namespace corridor;
+    using namespace transport;
+
+    constexpr std::uint32_t vehicle_modes = CorridorMode::GeneralVehicle | CorridorMode::Bus |
+        CorridorMode::Taxi | CorridorMode::Freight | CorridorMode::Emergency;
+    const auto band = [](std::uint32_t id, CorridorElementType type, double width,
+                          CorridorDirection direction, std::uint32_t modes, bool access, bool zoning,
+                          double speed, double capacity) {
+        return CorridorElement{id, type, width, direction, modes,
+            type == CorridorElementType::Sidewalk ? CorridorSurface::Paving : CorridorSurface::Asphalt,
+            access, zoning, speed, capacity};
+    };
+    const auto base_definition = [](CorridorAssetId id, const char* name, double free_flow_cost) {
+        CorridorDefinition definition{};
+        definition.asset_id = id;
+        definition.name = name;
+        definition.simulation_rules.free_flow_cost = free_flow_cost;
+        definition.visual_style.legacy_profile_code = 1U;
+        return definition;
+    };
+
+    auto symmetric = base_definition({0x5048415345320001ULL, 1U}, "Phase2SymmetricStreet", 1.05);
+    symmetric.elements = {
+        band(1U, CorridorElementType::Sidewalk, 2.0, CorridorDirection::Bidirectional,
+            mode_mask(CorridorMode::Pedestrian), true, true, 5.0, 0.0),
+        band(2U, CorridorElementType::VehicleLane, 3.0, CorridorDirection::Backward,
+            vehicle_modes, false, false, 40.0, 130.0),
+        band(3U, CorridorElementType::VehicleLane, 3.0, CorridorDirection::Forward,
+            vehicle_modes, false, false, 40.0, 120.0),
+        band(4U, CorridorElementType::Sidewalk, 2.0, CorridorDirection::Bidirectional,
+            mode_mask(CorridorMode::Pedestrian), true, true, 5.0, 0.0)};
+
+    auto asymmetric = base_definition({0x5048415345320002ULL, 2U}, "Phase2AsymmetricStreet", 0.92);
+    asymmetric.centerline_offset_from_left = 6.7;
+    asymmetric.elements = {
+        band(1U, CorridorElementType::Sidewalk, 3.0, CorridorDirection::Bidirectional,
+            mode_mask(CorridorMode::Pedestrian), true, true, 5.0, 0.0),
+        band(2U, CorridorElementType::VehicleLane, 3.2, CorridorDirection::Backward,
+            vehicle_modes, false, false, 45.0, 140.0),
+        band(3U, CorridorElementType::Median, 1.0, CorridorDirection::None,
+            0U, false, false, 0.0, 0.0),
+        band(4U, CorridorElementType::VehicleLane, 3.2, CorridorDirection::Forward,
+            vehicle_modes, false, false, 50.0, 110.0),
+        band(5U, CorridorElementType::Sidewalk, 1.5, CorridorDirection::Bidirectional,
+            mode_mask(CorridorMode::Pedestrian), true, true, 5.0, 0.0)};
+
+    auto divided = base_definition({0x5048415345320003ULL, 3U}, "Phase2DividedRoad", 0.70);
+    divided.elements = {
+        band(1U, CorridorElementType::Shoulder, 1.0, CorridorDirection::None,
+            mode_mask(CorridorMode::Emergency), false, false, 0.0, 0.0),
+        band(2U, CorridorElementType::VehicleLane, 3.5, CorridorDirection::Backward,
+            vehicle_modes, false, false, 90.0, 300.0),
+        band(3U, CorridorElementType::VehicleLane, 3.5, CorridorDirection::Backward,
+            vehicle_modes, false, false, 90.0, 300.0),
+        band(4U, CorridorElementType::Median, 2.0, CorridorDirection::None,
+            0U, false, false, 0.0, 0.0),
+        band(5U, CorridorElementType::VehicleLane, 3.5, CorridorDirection::Forward,
+            vehicle_modes, false, false, 100.0, 280.0),
+        band(6U, CorridorElementType::VehicleLane, 3.5, CorridorDirection::Forward,
+            vehicle_modes, false, false, 100.0, 280.0),
+        band(7U, CorridorElementType::Shoulder, 1.0, CorridorDirection::None,
+            mode_mask(CorridorMode::Emergency), false, false, 0.0, 0.0)};
+
+    const auto symmetric_compiled = compile_corridor_definition(symmetric);
+    const auto asymmetric_compiled = compile_corridor_definition(asymmetric);
+    const auto divided_compiled = compile_corridor_definition(divided);
+    CHECK(symmetric_compiled.success());
+    CHECK(asymmetric_compiled.success());
+    CHECK(divided_compiled.success());
+    if (!symmetric_compiled.success() || !asymmetric_compiled.success() || !divided_compiled.success()) return;
+
+    const auto& symmetric_runtime = symmetric_compiled.runtime;
+    const auto& asymmetric_runtime = asymmetric_compiled.runtime;
+    const auto& divided_runtime = divided_compiled.runtime;
+    CHECK(std::abs(symmetric_runtime.total_width - 10.0) < 1.0e-12);
+    CHECK(std::abs(symmetric_runtime.left_extent - 5.0) < 1.0e-12);
+    CHECK(std::abs(symmetric_runtime.right_extent - 5.0) < 1.0e-12);
+    CHECK(std::abs(asymmetric_runtime.total_width - 11.9) < 1.0e-12);
+    CHECK(std::abs(asymmetric_runtime.left_extent - 6.7) < 1.0e-12);
+    CHECK(std::abs(asymmetric_runtime.right_extent - 5.2) < 1.0e-12);
+    CHECK(std::abs(divided_runtime.total_width - 18.0) < 1.0e-12);
+    CHECK(asymmetric_runtime.bands.size() == 5U);
+    CHECK(asymmetric_runtime.bands[0].type == CorridorElementType::Sidewalk);
+    CHECK(asymmetric_runtime.bands[2].type == CorridorElementType::Median);
+    CHECK(asymmetric_runtime.supports_building_access_left);
+    CHECK(asymmetric_runtime.supports_building_access_right);
+    CHECK(asymmetric_runtime.supports_zoning_left);
+    CHECK(asymmetric_runtime.supports_zoning_right);
+    CHECK(std::abs(asymmetric_runtime.building_access_edge_left + 6.7) < 1.0e-12);
+    CHECK(std::abs(asymmetric_runtime.building_access_edge_right - 5.2) < 1.0e-12);
+    CHECK(std::abs(asymmetric_runtime.zoning_edge_left + 6.7) < 1.0e-12);
+    CHECK(std::abs(asymmetric_runtime.zoning_edge_right - 5.2) < 1.0e-12);
+    CHECK(!divided_runtime.supports_zoning_left && !divided_runtime.supports_zoning_right);
+
+    const auto asymmetric_forward = road_corridor_direction(asymmetric_runtime, CorridorDirection::Forward);
+    const auto asymmetric_backward = road_corridor_direction(asymmetric_runtime, CorridorDirection::Backward);
+    const auto divided_forward = road_corridor_direction(divided_runtime, CorridorDirection::Forward);
+    const auto divided_backward = road_corridor_direction(divided_runtime, CorridorDirection::Backward);
+    CHECK(asymmetric_forward.lane_count == 1U && std::abs(asymmetric_forward.capacity - 110.0) < 1.0e-12);
+    CHECK(asymmetric_backward.lane_count == 1U && std::abs(asymmetric_backward.capacity - 140.0) < 1.0e-12);
+    CHECK(std::abs(asymmetric_forward.maximum_speed_kmh - 50.0) < 1.0e-12);
+    CHECK(std::abs(asymmetric_backward.maximum_speed_kmh - 45.0) < 1.0e-12);
+    CHECK(divided_forward.lane_count == 2U && std::abs(divided_forward.capacity - 560.0) < 1.0e-12);
+    CHECK(divided_backward.lane_count == 2U && std::abs(divided_backward.capacity - 600.0) < 1.0e-12);
+    CHECK(divided_forward.allowed_modes == vehicle_modes);
+
+    RuntimeCorridorRegistry registry;
+    std::string error;
+    CHECK(registry.add(symmetric, &error));
+    CHECK(registry.add(asymmetric, &error));
+    CHECK(registry.add(divided, &error));
+    CHECK(registry.runtime_types().size() == 3U);
+    CHECK(registry.find_runtime(asymmetric.asset_id, asymmetric.revision) != nullptr);
+
+    auto bad_centerline = asymmetric;
+    bad_centerline.asset_id.low = 99U;
+    bad_centerline.centerline_offset_from_left = 12.0;
+    CHECK(!compile_corridor_definition(bad_centerline).success());
+
+    RoadNetworkSource source;
+    for (std::uint64_t node = 1U; node <= 5U; ++node) {
+        CHECK(source.add_node({node, {static_cast<double>(node - 1U) * 10.0, 0.0}, {}}));
+    }
+    const auto add_segment = [&](RoadSegmentId id, RoadSourceNodeId from, RoadSourceNodeId to,
+                                  RoadDirectionality directionality, double capacity, double cost) {
+        RoadSourceSegment segment{};
+        segment.id = id;
+        segment.from_node = from;
+        segment.to_node = to;
+        segment.directionality = directionality;
+        segment.capacity = capacity;
+        segment.free_flow_cost = cost;
+        CHECK(source.add_segment(std::move(segment)));
+    };
+    add_segment(1U, 1U, 2U, RoadDirectionality::TwoWay, 901.0, 9.1);
+    add_segment(2U, 2U, 3U, RoadDirectionality::TwoWay, 902.0, 9.2);
+    add_segment(3U, 3U, 4U, RoadDirectionality::OneWay, 903.0, 9.3);
+    add_segment(4U, 4U, 5U, RoadDirectionality::OneWay, 904.0, 9.4);
+    CHECK(source.validate());
+
+    const auto legacy_network = RoadNetwork::compile(source);
+    const std::array bindings{
+        RoadSegmentCorridorBinding{3U, &divided_runtime},
+        RoadSegmentCorridorBinding{1U, &symmetric_runtime},
+        RoadSegmentCorridorBinding{2U, &asymmetric_runtime}};
+    const auto runtime_network = RoadNetwork::compile_with_corridors(source, bindings);
+    const auto runtime_network_repeat = RoadNetwork::compile_with_corridors(source, bindings);
+    CHECK(runtime_network.edges().size() == legacy_network.edges().size());
+    CHECK(runtime_network.nodes().size() == legacy_network.nodes().size());
+    CHECK(std::equal(runtime_network.adjacency_offsets().begin(), runtime_network.adjacency_offsets().end(),
+        legacy_network.adjacency_offsets().begin(), legacy_network.adjacency_offsets().end()));
+    CHECK(std::equal(runtime_network.adjacency_edges().begin(), runtime_network.adjacency_edges().end(),
+        legacy_network.adjacency_edges().begin(), legacy_network.adjacency_edges().end()));
+    CHECK(runtime_network.state_hash() == runtime_network_repeat.state_hash());
+    CHECK(runtime_network.edges().size() == 6U);
+    if (runtime_network.edges().size() == 6U) {
+        const auto edges = runtime_network.edges();
+        CHECK(edges[0].source_segment_id == 1U && std::abs(edges[0].capacity - 120.0) < 1.0e-12);
+        CHECK(edges[1].source_segment_id == 1U && std::abs(edges[1].capacity - 130.0) < 1.0e-12);
+        CHECK(edges[2].source_segment_id == 2U && std::abs(edges[2].capacity - 110.0) < 1.0e-12);
+        CHECK(edges[3].source_segment_id == 2U && std::abs(edges[3].capacity - 140.0) < 1.0e-12);
+        CHECK(edges[4].source_segment_id == 3U && std::abs(edges[4].capacity - 560.0) < 1.0e-12);
+        CHECK(edges[4].lane_count == 2U);
+        CHECK(std::abs(edges[4].maximum_speed_kmh - 100.0) < 1.0e-12);
+        CHECK(edges[4].allowed_modes == vehicle_modes);
+        CHECK(edges[4].corridor_content_hash == divided_runtime.content_hash);
+        CHECK(std::abs(edges[4].free_flow_cost - divided_runtime.free_flow_cost) < 1.0e-12);
+        CHECK(edges[5].source_segment_id == 4U && std::abs(edges[5].capacity - 904.0) < 1.0e-12);
+        CHECK(std::abs(edges[5].free_flow_cost - 9.4) < 1.0e-12);
+        CHECK(edges[5].corridor_content_hash == road_corridor_type(RoadProfile::Local).content_hash);
+    }
+
+    bool duplicate_rejected = false;
+    try {
+        const std::array duplicate_bindings{
+            RoadSegmentCorridorBinding{1U, &symmetric_runtime},
+            RoadSegmentCorridorBinding{1U, &asymmetric_runtime}};
+        static_cast<void>(RoadNetwork::compile_with_corridors(source, duplicate_bindings));
+    } catch (const std::invalid_argument&) {
+        duplicate_rejected = true;
+    }
+    CHECK(duplicate_rejected);
+
+    auto forward_only = symmetric;
+    forward_only.asset_id.low = 100U;
+    forward_only.elements.erase(forward_only.elements.begin() + 1);
+    const auto forward_only_compiled = compile_corridor_definition(forward_only);
+    CHECK(forward_only_compiled.success());
+    bool missing_direction_rejected = false;
+    try {
+        const std::array forward_only_binding{
+            RoadSegmentCorridorBinding{1U, &forward_only_compiled.runtime}};
+        static_cast<void>(RoadNetwork::compile_with_corridors(source, forward_only_binding));
+    } catch (const std::invalid_argument&) {
+        missing_direction_rejected = true;
+    }
+    CHECK(missing_direction_rejected);
 }
 
 void road_network_source_tests() {
@@ -6282,6 +6581,8 @@ int main() {
     goods_flow_tests();
     municipal_finance_tests();
     network_assignment_tests();
+    corridor_phase_one_compatibility_tests();
+    corridor_phase_two_runtime_tests();
     road_network_source_tests();
     road_editing_tests();
     road_render_and_interactive_edit_tests();

@@ -1,6 +1,7 @@
 #include "engine/graphics/road_render.h"
 #include "engine/terrain/road_elevation.h"
 #include "engine/terrain/road_construction.h"
+#include "engine/transport/road_corridor.h"
 
 #include <algorithm>
 #include <chrono>
@@ -205,23 +206,11 @@ void append_junction_surface(RoadRenderMesh& mesh,
 }
 
 double road_visual_width(transport::RoadProfile profile) noexcept {
-    switch (profile) {
-    case transport::RoadProfile::Local: return 0.8;
-    case transport::RoadProfile::Arterial: return 1.35;
-    case transport::RoadProfile::HighCapacity: return 2.0;
-    case transport::RoadProfile::Collector: return 1.05;
-    }
-    return 0.8;
+    return transport::road_corridor_type(profile).total_width;
 }
 
 std::uint32_t road_visual_profile_code(transport::RoadProfile profile) noexcept {
-    switch (profile) {
-    case transport::RoadProfile::Local: return 1U;
-    case transport::RoadProfile::Collector: return 2U;
-    case transport::RoadProfile::Arterial: return 3U;
-    case transport::RoadProfile::HighCapacity: return 4U;
-    }
-    return 1U;
+    return transport::road_corridor_type(profile).visual_style.legacy_profile_code;
 }
 
 RoadDebugColor road_traffic_color(double vc) noexcept {

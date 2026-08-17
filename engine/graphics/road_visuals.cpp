@@ -1,6 +1,7 @@
 #include "engine/graphics/road_visuals.h"
 
 #include "engine/graphics/road_render.h"
+#include "engine/transport/road_corridor.h"
 #include "engine/transport/road_geometry.h"
 
 #include <algorithm>
@@ -61,12 +62,19 @@ InfrastructureVisualType civic_type(civic::CivicServiceType type) noexcept {
 
 RoadVisualRegistry RoadVisualRegistry::make_default() {
     RoadVisualRegistry registry;
-    registry.definitions_ = {
-        {transport::RoadProfile::Local, "LocalStreet", 0.80, 0.32, 0.00, 0.08, RoadSurfaceMaterial::Asphalt, false, 0x0FU},
-        {transport::RoadProfile::Collector, "Collector", 1.05, 0.36, 0.03, 0.09, RoadSurfaceMaterial::Asphalt, false, 0x0FU},
-        {transport::RoadProfile::Arterial, "Arterial", 1.35, 0.42, 0.05, 0.10, RoadSurfaceMaterial::Concrete, true, 0x0FU},
-        {transport::RoadProfile::HighCapacity, "Highway", 2.00, 0.50, 0.07, 0.12, RoadSurfaceMaterial::Asphalt, true, 0x0FU},
+    const auto append = [&registry](transport::RoadProfile profile) {
+        const auto& definition = transport::road_corridor_definition(profile);
+        const auto& runtime = transport::road_corridor_type(profile);
+        const auto surface = runtime.visual_style.surface == corridor::CorridorSurface::Concrete ?
+            RoadSurfaceMaterial::Concrete : RoadSurfaceMaterial::Asphalt;
+        registry.definitions_.push_back({profile, definition.name.c_str(), runtime.total_width,
+            runtime.visual_style.lane_visual_width, runtime.visual_style.marking_width,
+            runtime.visual_style.curb_width, surface, runtime.visual_style.median, 0x0FU});
     };
+    append(transport::RoadProfile::Local);
+    append(transport::RoadProfile::Collector);
+    append(transport::RoadProfile::Arterial);
+    append(transport::RoadProfile::HighCapacity);
     return registry;
 }
 

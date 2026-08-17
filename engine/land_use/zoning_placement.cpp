@@ -1,6 +1,7 @@
 #include "engine/land_use/zoning_placement.h"
 
 #include "engine/transport/road_geometry.h"
+#include "engine/transport/road_corridor.h"
 
 #include <algorithm>
 #include <array>
@@ -14,13 +15,7 @@ namespace metroplex::land_use {
 namespace {
 
 double road_width(transport::RoadProfile profile) noexcept {
-    switch (profile) {
-    case transport::RoadProfile::Local: return 0.80;
-    case transport::RoadProfile::Collector: return 1.05;
-    case transport::RoadProfile::Arterial: return 1.35;
-    case transport::RoadProfile::HighCapacity: return 2.00;
-    }
-    return 0.80;
+    return transport::road_corridor_type(profile).total_width;
 }
 
 double point_segment_distance(double x, double z,
@@ -178,8 +173,9 @@ std::vector<ZoningRect> build_roadside_zoning_grid(
         if (from == nullptr || to == nullptr) continue;
         auto points = transport::segment_centerline(*segment, from->position, to->position);
         if (points.size() < 2U) continue;
+        const auto& runtime = transport::road_corridor_type(segment->profile);
         polylines.push_back({std::move(points), segment_id, road_width(segment->profile) * 0.5,
-            segment->profile != transport::RoadProfile::HighCapacity});
+            runtime.supports_zoning_left || runtime.supports_zoning_right});
     }
     if (polylines.empty()) return cells;
     std::sort(polylines.begin(), polylines.end(), [](const RoadPolyline& left, const RoadPolyline& right) {
