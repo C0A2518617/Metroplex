@@ -2224,6 +2224,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             }
             if (control == ExitTitle) {
                 if (game_active) { std::string save_error; (void)save_manager.save(shipping::SaveSlot::QuickSave, capture_city_state(), {}, &save_error); }
+                game_active = false;
                 player_ui.screen = ui::UiScreen::MainMenu;
                 player_ui.speed = ui::SimulationSpeed::Paused;
                 audio_system.emit(audio::make_audio_event(audio::AudioEventType::MenuEnter, utility_tick));
@@ -2244,6 +2245,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             }
             if (control == PauseMainMenu) {
                 if (game_active) { std::string save_error; (void)save_manager.save(shipping::SaveSlot::QuickSave, capture_city_state(), {}, &save_error); }
+                game_active = false;
                 player_ui.screen = ui::UiScreen::MainMenu; player_ui.speed = ui::SimulationSpeed::Paused;
                 audio_system.emit(audio::make_audio_event(audio::AudioEventType::MenuEnter, utility_tick)); return;
             }
@@ -2954,7 +2956,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
 #if defined(METROPLEX_WEB_UI_AVAILABLE)
             if (web_ui_enabled) {
                 process_web_ui_messages();
-                if (!web_ui.visible()) web_ui.set_visible(true);
+                const bool show_web_ui = player_ui.screen != ui::UiScreen::MainMenu &&
+                    player_ui.screen != ui::UiScreen::NewGameSetup &&
+                    player_ui.screen != ui::UiScreen::Settings;
+                if (web_ui.visible() != show_web_ui) {
+                    web_ui.set_visible(show_web_ui);
+                    last_ui_build_time = std::chrono::steady_clock::time_point::min();
+                }
             }
 #endif
             transport::RoadWorldPosition cursor{};
