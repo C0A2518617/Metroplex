@@ -196,11 +196,12 @@ std::array<float, 4> zoning_color(metroplex::land_use::ZoningDesignationType typ
 }
 
 std::vector<metroplex::land_use::ZoningRect> road_frontage_grid(
-    const metroplex::transport::RoadNetworkSource& roads, double cursor_x, double cursor_z) {
+    const metroplex::transport::RoadNetworkSource& roads, double cursor_x, double cursor_z,
+    double requested_depth) {
     using metroplex::land_use::ZoningRect;
     std::vector<ZoningRect> cells;
     constexpr double cell_size = 4.0;
-    constexpr double frontage_depth = 4.0;
+    const auto frontage_depth = std::clamp(requested_depth, 0.25, 7.0);
     constexpr double road_half_width = 2.0;
     constexpr double radius = 72.0;
     cells.reserve(256U);
@@ -1520,6 +1521,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         std::vector<placement::PlacementObstacle> civic_obstacles;
         land_use::ZoningDesignationType zoning_type = land_use::ZoningDesignationType::Residential;
         std::int32_t zoning_density = 2;
+        double zoning_frontage_depth = 7.0;
         bool land_value_view = false;
         land_use::LandValueUse land_value_use = land_use::LandValueUse::Residential;
         bool civic_view = false;
@@ -2375,7 +2377,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     zoning_mode = true; zoning_view = true; zoning_type = land_use::ZoningDesignationType::Residential;
                     zoning_tool.set_mode(land_use::ZoningToolMode::Grid);
                     zoning_tool.set_cell_size(4.0);
-                    zoning_tool.set_frontage_depth(4.0);
+                    zoning_tool.set_frontage_depth(zoning_frontage_depth);
                 }
                 if (control == Utilities) { utility_mode = UtilityMode::Water; player_ui.overlay = ui::OverlayKind::Utilities; }
                 if (control == Civic) { civic_placement_mode = true; civic_view = true; civic_service = civic::CivicServiceType::Fire; player_ui.overlay = ui::OverlayKind::Civic; }
@@ -2844,6 +2846,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     preview_upload_required = true;
                     continue;
                 }
+                if (*type == "zoningDepth") {
+                    zoning_frontage_depth = std::clamp(
+                        web_json_number(message, "depth").value_or(7.0), 0.25, 7.0);
+                    zoning_tool.set_frontage_depth(zoning_frontage_depth);
+                    preview_upload_required = true;
+                    continue;
+                }
                 if (*type == "tutorialShown") {
                     core::log_format(core::LogLevel::Info, "Web UI tutorial rendered: step {}",
                         web_json_number(message, "step").value_or(0.0));
@@ -2867,7 +2876,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             if (player_ui.category == ui::BuildCategory::Zoning) {
                                 zoning_tool.set_mode(land_use::ZoningToolMode::Grid);
                                 zoning_tool.set_cell_size(4.0);
-                                zoning_tool.set_frontage_depth(4.0);
+                                zoning_tool.set_frontage_depth(zoning_frontage_depth);
                             }
                             else road_tool.toggle_grid_snap();
                         } else if (*name == "FreeMode") {
@@ -3003,7 +3012,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 if (zoning_tool.active()) {
                     zoning_tool.move(cursor.x, cursor.y);
                     if (zoning_tool.mode() == land_use::ZoningToolMode::Grid)
-                        zoning_tool.set_grid_cells(road_frontage_grid(road_source, cursor.x, cursor.y));
+                        zoning_tool.set_grid_cells(road_frontage_grid(road_source, cursor.x, cursor.y,
+                            zoning_frontage_depth));
                     preview_upload_required = true;
                 }
                 civic_placement_preview = {};
@@ -3698,7 +3708,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     } else if (zoning_mode) {
                         zoning_tool.begin(cursor.x, cursor.y);
                         if (zoning_tool.mode() == land_use::ZoningToolMode::Grid)
-                            zoning_tool.set_grid_cells(road_frontage_grid(road_source, cursor.x, cursor.y));
+                            zoning_tool.set_grid_cells(road_frontage_grid(road_source, cursor.x, cursor.y,
+                                zoning_frontage_depth));
                         zoning_pointer_active = true;
                     } else if (utility_mode != UtilityMode::Road) {
                         const auto node = utility_node_at(cursor.x, cursor.y);
@@ -3724,7 +3735,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 if (zoning_pointer_active && zoning_mode) {
                     zoning_tool.move(cursor.x, cursor.y);
                     if (zoning_tool.mode() == land_use::ZoningToolMode::Grid)
-                        zoning_tool.set_grid_cells(road_frontage_grid(road_source, cursor.x, cursor.y));
+                        zoning_tool.set_grid_cells(road_frontage_grid(road_source, cursor.x, cursor.y,
+                            zoning_frontage_depth));
                     if (!window.left_button_down()) {
                         const auto painted = zoning_tool.finish();
                         zoning_pointer_active = false;
@@ -4488,7 +4500,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         const auto preview = zoning_tool.preview();
                         const auto hover_grid = zoning_mode && !zoning_erase &&
                             zoning_tool.mode() == land_use::ZoningToolMode::Grid && !zoning_tool.active() ?
-                            road_frontage_grid(road_source, cursor.x, cursor.y) :
+                            road_frontage_grid(road_source, cursor.x, cursor.y, zoning_frontage_depth) :
                             std::vector<land_use::ZoningRect>{};
                         const auto preview_cells = zoning_mode && !zoning_erase ?
                             (zoning_tool.active() ? std::span<const land_use::ZoningRect>{preview.cells} :

@@ -10,7 +10,7 @@ void ZoningPlacementTool::set_cell_size(double size) noexcept {
 }
 
 void ZoningPlacementTool::set_frontage_depth(double depth) noexcept {
-    if (std::isfinite(depth) && depth > 0.05) frontage_depth_ = depth;
+    if (std::isfinite(depth) && depth > 0.05) frontage_depth_ = std::clamp(depth, 0.25, 7.0);
 }
 
 double ZoningPlacementTool::snap(double value) const noexcept {

@@ -129,6 +129,17 @@
         pushToast({ title: 'この施設は現在のゲームロジックへ未接続です', tag: 'PROTOTYPE', tier: 'important' });
       return;
     }
+    const genreChip = event.target.closest('#contextGenres .chip');
+    if (genreChip && document.querySelector('.tool.selected')?.dataset.tool === 'zones') {
+      const controls = {
+        住宅: 'ZoneResidential', 商業: 'ZoneCommercial', 工業: 'ZoneIndustrial', オフィス: 'ZoneOffice'
+      };
+      if (controls[genreChip.textContent]) {
+        send({ type: 'control', name: controls[genreChip.textContent] });
+        send({ type: 'zoneStyle', density: 2 });
+      }
+      return;
+    }
     const tool = event.target.closest('[data-tool]');
     if (tool && controlMap[tool.dataset.tool]) {
       send({ type: 'control', name: controlMap[tool.dataset.tool] });

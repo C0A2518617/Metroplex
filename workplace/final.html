@@ -3086,14 +3086,14 @@ function renderAssist(key) {
 
 const DEPTH_STEPS = [1, 2, 5, 10];
 let depthStep = 1;
-let depthValue = 0;
+let depthValue = 7;
 const depthStepBtn = document.getElementById('depthStep');
 const assistDepthVal = document.getElementById('assistDepthVal');
 function formatDepth(v) {
   return (v > 0 ? '+' : '') + v + 'm';
 }
 function clampDepth(v) {
-  return Math.max(-100, Math.min(100, v));
+  return Math.max(1, Math.min(7, v));
 }
 function updateDepthUI() {
   depthStepBtn.textContent = depthStep + 'm';
@@ -3102,15 +3102,22 @@ function updateDepthUI() {
 document.getElementById('depthMinus').onclick = () => {
   depthValue = clampDepth(depthValue - depthStep);
   updateDepthUI();
+  window.dispatchEvent(new CustomEvent('zoning-depth-changed', { detail: depthValue }));
 };
 document.getElementById('depthPlus').onclick = () => {
   depthValue = clampDepth(depthValue + depthStep);
   updateDepthUI();
+  window.dispatchEvent(new CustomEvent('zoning-depth-changed', { detail: depthValue }));
 };
 depthStepBtn.onclick = () => {
   depthStep = DEPTH_STEPS[(DEPTH_STEPS.indexOf(depthStep) + 1) % DEPTH_STEPS.length];
   updateDepthUI();
 };
+window.addEventListener('zoning-depth-changed', event => {
+  if (window.chrome?.webview) window.chrome.webview.postMessage({
+    type: 'zoningDepth', depth: Number(event.detail) || 7
+  });
+});
 
 function closeContext() {
   contextDock.classList.remove('open');
