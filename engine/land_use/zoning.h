@@ -28,7 +28,17 @@ struct ZoningRect {
     double minimum_z = 0.0;
     double maximum_x = 0.0;
     double maximum_z = 0.0;
+    // Rotation around the rectangle centre in world X/Z radians. Zero keeps
+    // legacy axis-aligned zoning and old save behavior.
+    double rotation = 0.0;
 };
+
+struct ZoningPoint { double x = 0.0; double z = 0.0; };
+
+[[nodiscard]] ZoningPoint zoning_rect_center(const ZoningRect& area) noexcept;
+[[nodiscard]] std::array<ZoningPoint, 4> zoning_rect_corners(const ZoningRect& area) noexcept;
+[[nodiscard]] ZoningRect zoning_rect_bounds(const ZoningRect& area) noexcept;
+[[nodiscard]] bool zoning_rect_contains(const ZoningRect& area, double x, double z) noexcept;
 
 struct ZoningDesignation {
     std::uint64_t id = 0;
@@ -80,6 +90,8 @@ public:
 
     std::uint64_t create_rectangle(
         ZoningRect area, ZoningDesignationType type, std::int32_t priority = 0);
+    [[nodiscard]] std::vector<std::uint64_t> create_rectangles(
+        std::span<const ZoningRect> areas, ZoningDesignationType type, std::int32_t priority = 0);
     bool modify_rectangle(
         std::uint64_t id, ZoningRect area, ZoningDesignationType type, std::int32_t priority = 0);
     bool remove(std::uint64_t id);

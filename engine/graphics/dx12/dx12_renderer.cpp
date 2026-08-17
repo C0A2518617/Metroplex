@@ -443,6 +443,20 @@ void Dx12Renderer::create_graphics_pipeline() {
     pipeline_description.RasterizerState.DepthBias = D3D12_DEFAULT_DEPTH_BIAS;
     pipeline_description.RasterizerState.DepthBiasClamp = D3D12_DEFAULT_DEPTH_BIAS_CLAMP;
     pipeline_description.RasterizerState.SlopeScaledDepthBias = D3D12_DEFAULT_SLOPE_SCALED_DEPTH_BIAS;
+    auto& preview_blend = pipeline_description.BlendState.RenderTarget[0];
+    preview_blend.BlendEnable = TRUE;
+    preview_blend.LogicOpEnable = FALSE;
+    preview_blend.SrcBlend = D3D12_BLEND_SRC_ALPHA;
+    preview_blend.DestBlend = D3D12_BLEND_INV_SRC_ALPHA;
+    preview_blend.BlendOp = D3D12_BLEND_OP_ADD;
+    preview_blend.SrcBlendAlpha = D3D12_BLEND_ONE;
+    preview_blend.DestBlendAlpha = D3D12_BLEND_INV_SRC_ALPHA;
+    preview_blend.BlendOpAlpha = D3D12_BLEND_OP_ADD;
+    preview_blend.LogicOp = D3D12_LOGIC_OP_NOOP;
+    throw_if_failed(device_->CreateGraphicsPipelineState(
+        &pipeline_description, IID_PPV_ARGS(&preview_pipeline_state_)),
+        "CreateGraphicsPipelineState(alpha preview)");
+    preview_blend.BlendEnable = FALSE;
     // The far overview packs roads, rail, density cells, and hubs into one
     // low-draw mesh. Let all semantic layers test against terrain without
     // writing depth into each other; otherwise near-coplanar crossings turn
@@ -1762,7 +1776,7 @@ void Dx12Renderer::render_frame() {
                 pending_preview_.vertices.size() * sizeof(RoadRenderVertex));
             const auto index_bytes = std::span<const std::byte>(reinterpret_cast<const std::byte*>(pending_preview_.indices.data()),
                 pending_preview_.indices.size() * sizeof(std::uint32_t));
-            const std::vector<std::uint8_t> traffic_values(pending_preview_.vertices.size(), 255U);
+            const std::vector<std::uint8_t> traffic_values(pending_preview_.vertices.size(), 254U);
             const auto traffic_bytes = std::as_bytes(std::span<const std::uint8_t>(traffic_values));
             if (!vertices || vertices->size_bytes() < vertex_bytes.size_bytes()) {
                 auto buffer = create_buffer({align_up(std::max<std::size_t>(4096U, vertex_bytes.size_bytes()), 4096U), true});
@@ -2083,7 +2097,7 @@ void Dx12Renderer::render_frame() {
         ++frame_metrics_.draw_calls;
         frame_metrics_.triangles += index_count_ / 3U;
     }
-    command_list_->SetPipelineState(pipeline_state_.Get());
+    command_list_->SetPipelineState(preview_pipeline_state_.Get());
     if (preview_vertex_buffers_[frame_index_] && preview_index_buffers_[frame_index_] &&
         preview_traffic_buffers_[frame_index_] && !pending_preview_.indices.empty()) {
         const D3D12_VERTEX_BUFFER_VIEW vertex_views[] = {preview_vertex_buffers_[frame_index_]->vertex_buffer_view(sizeof(RoadRenderVertex)),
@@ -2298,6 +2312,7 @@ void Dx12Renderer::shutdown() noexcept {
     dsv_heap_.Reset();
     pipeline_state_.Reset();
     road_pipeline_state_.Reset();
+    preview_pipeline_state_.Reset();
     terrain_pipeline_state_.Reset();
     terrain_overview_pipeline_state_.Reset();
     overview_overlay_pipeline_state_.Reset();

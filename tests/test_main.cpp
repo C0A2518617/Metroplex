@@ -2510,6 +2510,39 @@ void construction_ux_regression_tests() {
     const auto zoning_finished = zoning_tool.finish();
     CHECK(!zoning_tool.active() && zoning_finished.cells.size() == zoning_preview.cells.size());
 
+    const auto roadside_cells = land_use::build_roadside_zoning_grid(roads, 5.0, 0.0,
+        {.cell_size = 1.0, .frontage_depth = 4.0, .query_radius = 8.0, .maximum_cells = 512U});
+    CHECK(!roadside_cells.empty());
+    for (const auto& cell : roadside_cells) {
+        CHECK(std::abs((cell.maximum_x - cell.minimum_x) - 1.0) < 1.0e-9);
+        CHECK(std::abs((cell.maximum_z - cell.minimum_z) - 1.0) < 1.0e-9);
+        const auto center_x = (cell.minimum_x + cell.maximum_x) * 0.5;
+        const auto center_z = (cell.minimum_z + cell.maximum_z) * 0.5;
+        if (center_x >= 0.0 && center_x <= 10.0) CHECK(std::abs(center_z) >= 0.9 - 1.0e-6);
+        CHECK(std::abs(center_z) <= 3.9 + 1.0e-6);
+    }
+
+    RoadNetworkSource highway;
+    CHECK(highway.add_node({1U, {0.0, 0.0}, {}}));
+    CHECK(highway.add_node({2U, {10.0, 0.0}, {}}));
+    CHECK(highway.add_segment({1U, 1U, 2U, RoadProfile::HighCapacity}));
+    CHECK(land_use::build_roadside_zoning_grid(highway, 5.0, 0.0).empty());
+
+    RoadNetworkSource diagonal;
+    CHECK(diagonal.add_node({1U, {0.0, 0.0}, {}}));
+    CHECK(diagonal.add_node({2U, {10.0, 10.0}, {}}));
+    CHECK(diagonal.add_segment({1U, 1U, 2U, RoadProfile::Local}));
+    const auto diagonal_cells = land_use::build_roadside_zoning_grid(diagonal, 5.0, 5.0,
+        {.cell_size = 1.0, .frontage_depth = 4.0, .query_radius = 10.0, .maximum_cells = 512U});
+    CHECK(!diagonal_cells.empty());
+    for (const auto& cell : diagonal_cells) {
+        CHECK(std::abs(cell.rotation - 3.14159265358979323846 * 0.25) < 1.0e-6);
+        const auto center = land_use::zoning_rect_center(cell);
+        CHECK(land_use::zoning_rect_contains(cell, center.x, center.z));
+        const auto corners = land_use::zoning_rect_corners(cell);
+        CHECK(std::abs(std::hypot(corners[1].x - corners[0].x, corners[1].z - corners[0].z) - 1.0) < 1.0e-9);
+    }
+
     placement::PlacementRequest facility{};
     facility.x = 5.0; facility.z = 1.0; facility.service_coverage = 0.85;
     const auto facility_preview = placement::solve(facility, roads);
@@ -4612,6 +4645,14 @@ void zoning_tests() {
     CHECK(partial_policy.allowed_fraction[component(LandUseComponent::Residential)] == 0.5);
     CHECK(partial_policy.allowed_fraction[component(LandUseComponent::Commercial)] == 1.0);
 
+    const std::array batch_areas{
+        ZoningRect{partial.minimum_x, partial.minimum_z, partial.minimum_x + 1.0, partial.minimum_z + 1.0},
+        ZoningRect{partial.minimum_x + 1.0, partial.minimum_z, partial.minimum_x + 2.0, partial.minimum_z + 1.0}};
+    const auto batch_ids = zoning.create_rectangles(batch_areas, ZoningDesignationType::Industrial, 3);
+    CHECK(batch_ids.size() == batch_areas.size());
+    CHECK(batch_ids[0] != 0U && batch_ids[0] != batch_ids[1]);
+    CHECK(zoning.last_edit_metrics().affected_chunks == 1U);
+
     CHECK(zoning.create_rectangle(full_chunk(2), ZoningDesignationType::Residential, 0) != 0U);
     const auto overlap_id = zoning.create_rectangle(full_chunk(2), ZoningDesignationType::Commercial, 4);
     CHECK(overlap_id != 0U);
@@ -4985,6 +5026,8 @@ void persistence_tests() {
     legacy_terrain_config.generator_version = terrain::terrain_generator_legacy_version;
     terrain::TerrainHeightfield terrain(legacy_terrain_config);
     transport::RoadNetworkSource roads = transport::RoadNetworkSource::make_irregular_fixture();
+    CHECK(zoning.create_rectangle({1.0, 1.0, 2.0, 2.0, 0.625},
+        land_use::ZoningDesignationType::Residential, 2) != 0U);
     persistence::WorldSaveState state{};
     state.simulation_tick = 7;
     state.world = world.capture_persistent_state(); state.economy = economy.capture_persistent_state(); state.terrain = terrain.capture_persistent_state();
@@ -5025,11 +5068,17 @@ void persistence_tests() {
         return section.id == persistence::SaveSectionId::Terrain;
     });
     CHECK(terrain_section != save_report.sections.end() && terrain_section->version == 2U);
+    const auto zoning_section = std::find_if(save_report.sections.begin(), save_report.sections.end(), [](const auto& section) {
+        return section.id == persistence::SaveSectionId::Zoning;
+    });
+    CHECK(zoning_section != save_report.sections.end() && zoning_section->version == 2U);
     persistence::WorldSaveState loaded{};
     persistence::SaveReport load_report{};
     CHECK(persistence::load_world(path, loaded, &load_report, &error));
     CHECK(load_report.format_version == persistence::SaveFormatVersion);
     CHECK(loaded.terrain.config.generator_version == terrain::terrain_generator_legacy_version);
+    CHECK(loaded.zoning.designations.size() == 1U);
+    CHECK(std::abs(loaded.zoning.designations.front().area.rotation - 0.625) < 1.0e-12);
     CHECK(persistence::authoritative_state_hash(state) == persistence::authoritative_state_hash(loaded));
     auto malformed_civic = state.civic;
     malformed_civic.facilities.push_back(malformed_civic.facilities.front());

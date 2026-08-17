@@ -3086,7 +3086,7 @@ function renderAssist(key) {
 
 const DEPTH_STEPS = [1, 2, 5, 10];
 let depthStep = 1;
-let depthValue = 7;
+let depthValue = 4;
 const depthStepBtn = document.getElementById('depthStep');
 const assistDepthVal = document.getElementById('assistDepthVal');
 function formatDepth(v) {
@@ -3115,9 +3115,10 @@ depthStepBtn.onclick = () => {
 };
 window.addEventListener('zoning-depth-changed', event => {
   if (window.chrome?.webview) window.chrome.webview.postMessage({
-    type: 'zoningDepth', depth: Number(event.detail) || 7
+    type: 'zoningDepth', depth: Number(event.detail) || 4
   });
 });
+updateDepthUI();
 
 function closeContext() {
   contextDock.classList.remove('open');

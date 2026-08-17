@@ -122,6 +122,7 @@ struct ApplyZoneCommand {
     land_use::ZoningRect area{};
     land_use::ZoningDesignationType type = land_use::ZoningDesignationType::Residential;
     std::int32_t density = 2;
+    std::vector<land_use::ZoningRect> areas;
 };
 struct ClearZoneCommand { double x = 0.0; double z = 0.0; };
 struct RemoveRoadCommand { transport::RoadSegmentId segment_id = 0; };

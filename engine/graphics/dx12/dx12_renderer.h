@@ -246,6 +246,7 @@ private:
     Microsoft::WRL::ComPtr<ID3D12RootSignature> root_signature_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> road_pipeline_state_;
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> preview_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> overview_overlay_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> terrain_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> terrain_overview_pipeline_state_;

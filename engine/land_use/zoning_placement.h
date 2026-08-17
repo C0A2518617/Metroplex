@@ -1,6 +1,7 @@
 #pragma once
 
 #include "engine/land_use/zoning.h"
+#include "engine/transport/road_network_source.h"
 
 #include <cstddef>
 #include <optional>
@@ -19,6 +20,23 @@ struct ZoningPlacementPreview {
     const char* reason = "Idle";
 };
 
+struct RoadsideZoningGridConfig {
+    double cell_size = 1.0;
+    double frontage_depth = 4.0;
+    double query_radius = 72.0;
+    std::size_t maximum_cells = 16'384U;
+};
+
+// Builds a deterministic, world-aligned zoning lattice beside surface streets.
+// Highways and grade-separated roads deliberately do not create developable
+// frontage. Intersections are clipped against every road corridor so cells do
+// not cover carriageways.
+[[nodiscard]] std::vector<ZoningRect> build_roadside_zoning_grid(
+    const transport::RoadNetworkSource& roads,
+    double center_x,
+    double center_z,
+    RoadsideZoningGridConfig config = {});
+
 // Interaction-only state. It deliberately emits ordinary ZoningRect commands so
 // simulation and save formats remain unchanged while the UI gets continuous paint.
 class ZoningPlacementTool {
@@ -27,7 +45,7 @@ public:
     void set_cell_size(double size) noexcept;
     void set_frontage_depth(double depth) noexcept;
     void set_road_frontage(bool enabled) noexcept { road_frontage_ = enabled; }
-    void set_grid_cells(std::vector<ZoningRect> cells) { grid_cells_ = std::move(cells); }
+    void set_grid_cells(std::vector<ZoningRect> cells);
     [[nodiscard]] ZoningToolMode mode() const noexcept { return mode_; }
     [[nodiscard]] bool active() const noexcept { return start_.has_value(); }
 

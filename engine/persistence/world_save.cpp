@@ -548,11 +548,11 @@ bool read_outcomes(Reader& r, civic::CivicOutcomePersistentState& s) {
 
 void write_zoning(Writer& w, const land_use::ZoningPersistentState& s) {
     w.f64(s.config.chunk_world_size); w.u64(s.config.seed); w.u64(s.next_serial); write_count(w, s.designations);
-    for (const auto& d : s.designations) { w.u64(d.id); w.f64(d.area.minimum_x); w.f64(d.area.minimum_z); w.f64(d.area.maximum_x); w.f64(d.area.maximum_z); w.u8(static_cast<std::uint8_t>(d.type)); w.u32(std::bit_cast<std::uint32_t>(d.priority)); }
+    for (const auto& d : s.designations) { w.u64(d.id); w.f64(d.area.minimum_x); w.f64(d.area.minimum_z); w.f64(d.area.maximum_x); w.f64(d.area.maximum_z); w.f64(d.area.rotation); w.u8(static_cast<std::uint8_t>(d.type)); w.u32(std::bit_cast<std::uint32_t>(d.priority)); }
 }
-bool read_zoning(Reader& r, land_use::ZoningPersistentState& s) {
+bool read_zoning(Reader& r, land_use::ZoningPersistentState& s, std::uint32_t section_version) {
     if (!r.f64(s.config.chunk_world_size) || !r.u64(s.config.seed) || !r.u64(s.next_serial)) return false;
-    return read_vector(r, s.designations, 1'000'000ULL, [&r](Reader&, land_use::ZoningDesignation& d) { std::uint8_t type{}; std::uint32_t priority{}; return r.u64(d.id) && r.f64(d.area.minimum_x) && r.f64(d.area.minimum_z) && r.f64(d.area.maximum_x) && r.f64(d.area.maximum_z) && r.u8(type) && type <= static_cast<std::uint8_t>(land_use::ZoningDesignationType::Office) && r.u32(priority) && (d.type = static_cast<land_use::ZoningDesignationType>(type), d.priority = std::bit_cast<std::int32_t>(priority), true); });
+    return read_vector(r, s.designations, 1'000'000ULL, [&r, section_version](Reader&, land_use::ZoningDesignation& d) { std::uint8_t type{}; std::uint32_t priority{}; return r.u64(d.id) && r.f64(d.area.minimum_x) && r.f64(d.area.minimum_z) && r.f64(d.area.maximum_x) && r.f64(d.area.maximum_z) && (section_version < 2U || r.f64(d.area.rotation)) && r.u8(type) && type <= static_cast<std::uint8_t>(land_use::ZoningDesignationType::Office) && r.u32(priority) && (d.type = static_cast<land_use::ZoningDesignationType>(type), d.priority = std::bit_cast<std::int32_t>(priority), true); });
 }
 
 void write_migration_config(Writer& w, const simulation::MigrationAttractivenessConfig& c) {
@@ -1006,6 +1006,7 @@ std::uint32_t section_version(SaveSectionId id) noexcept {
     if (id == SaveSectionId::Water) return 2U;
     if (id == SaveSectionId::Power) return 2U;
     if (id == SaveSectionId::BuildingDevelopment) return 2U;
+    if (id == SaveSectionId::Zoning) return 2U;
     if (id == SaveSectionId::Economy || id == SaveSectionId::HousingLandUse || id == SaveSectionId::LandValue || id == SaveSectionId::MunicipalFinance) return 2U;
     return 1U;
 }
@@ -1071,7 +1072,7 @@ bool decode_sections(const std::vector<std::uint8_t>& bytes, WorldSaveState& sta
         case SaveSectionId::Economy: economy_seen = true; ok = read_economy(reader, state.economy, entry.version); break;
         case SaveSectionId::Terrain: terrain_seen = true; ok = read_terrain(reader, state.terrain, entry.version); break;
         case SaveSectionId::Roads: roads_seen = true; ok = read_roads(reader, state.roads); break;
-        case SaveSectionId::Zoning: zoning_seen = true; ok = read_zoning(reader, state.zoning); break;
+        case SaveSectionId::Zoning: zoning_seen = true; ok = read_zoning(reader, state.zoning, entry.version); break;
         case SaveSectionId::HousingLandUse: land_use_seen = true; ok = read_housing(reader, state.housing) && read_land_use(reader, state.land_use, entry.version); break;
         case SaveSectionId::Migration: migration_seen = true; ok = read_migration(reader, state.migration); break;
         case SaveSectionId::Water: water_seen = true; ok = read_water(reader, state.water) && read_water_loop(reader, state.water_loop, entry.version); break;

@@ -105,7 +105,10 @@ PixelInput main(VertexInput input) {
     relative.xz -= cameraOriginXZ;
     const float4 world = float4(relative, 1.0f);
     output.position = float4(dot(cameraRow0, world), dot(cameraRow1, world), dot(cameraRow2, world), dot(cameraRow3, world));
-    output.color = trafficColor(input.traffic);
+    // 254 is the authored-overlay sentinel. Preview and data-view meshes carry
+    // their semantic RGBA in the vertex stream; treating every preview as the
+    // road-selection value (255) used to turn all zoning cells cyan.
+    output.color = input.traffic == 254U ? input.vertexColor : trafficColor(input.traffic);
     output.worldPosition = input.position;
     output.traffic = input.traffic;
     output.roadCoordinates = input.roadCoordinates;

@@ -645,9 +645,15 @@ PlayerCommandResult validate_command(const PlayerCommand& command) noexcept {
                 result.code = CommandResultCode::InvalidLocation; return;
             }
         } else if constexpr (std::is_same_v<T, ApplyZoneCommand>) {
-            const auto& area = payload.area;
-            if (!finite(area.minimum_x) || !finite(area.minimum_z) || !finite(area.maximum_x) || !finite(area.maximum_z) ||
-                area.minimum_x >= area.maximum_x || area.minimum_z >= area.maximum_z) result.code = CommandResultCode::InvalidLocation;
+            const auto valid_area = [](const land_use::ZoningRect& area) {
+                return finite(area.minimum_x) && finite(area.minimum_z) && finite(area.maximum_x) && finite(area.maximum_z) &&
+                    area.minimum_x < area.maximum_x && area.minimum_z < area.maximum_z;
+            };
+            if (payload.areas.size() > 16'384U ||
+                (payload.areas.empty() ? !valid_area(payload.area) :
+                    std::any_of(payload.areas.begin(), payload.areas.end(),
+                        [&valid_area](const auto& area) { return !valid_area(area); })))
+                result.code = CommandResultCode::InvalidLocation;
         } else if constexpr (std::is_same_v<T, ClearZoneCommand>) {
             if (!finite(payload.x) || !finite(payload.z)) result.code = CommandResultCode::InvalidLocation;
         } else if constexpr (std::is_same_v<T, RemoveRoadCommand>) {

@@ -29,13 +29,11 @@ ZoningRect normalized_rect(ZoningRect area) noexcept {
     return area;
 }
 
-bool contains(const ZoningRect& area, double x, double z) noexcept {
-    return x >= area.minimum_x && x < area.maximum_x && z >= area.minimum_z && z < area.maximum_z;
-}
-
 bool overlaps(const ZoningRect& left, const ZoningRect& right) noexcept {
-    return left.minimum_x < right.maximum_x && left.maximum_x > right.minimum_x &&
-        left.minimum_z < right.maximum_z && left.maximum_z > right.minimum_z;
+    const auto left_bounds = zoning_rect_bounds(left);
+    const auto right_bounds = zoning_rect_bounds(right);
+    return left_bounds.minimum_x < right_bounds.maximum_x && left_bounds.maximum_x > right_bounds.minimum_x &&
+        left_bounds.minimum_z < right_bounds.maximum_z && left_bounds.maximum_z > right_bounds.minimum_z;
 }
 
 struct ZoningMapping {
@@ -73,7 +71,66 @@ ZoningMapping mapping(ZoningDesignationType type) noexcept {
     return {};
 }
 
+void finalize_policy(ZoningChunkPolicy& policy, std::uint64_t seed) noexcept {
+    policy.designated_fraction = clamp01(policy.designated_fraction);
+    policy.unrestricted_fraction = clamp01(policy.unrestricted_fraction);
+    policy.no_development_fraction = clamp01(policy.no_development_fraction);
+    policy.civic_reservation_fraction = clamp01(policy.civic_reservation_fraction);
+    for (auto& value : policy.allowed_fraction) value = clamp01(value);
+    for (auto& value : policy.preferred_shares) value = clamp01(value);
+    std::uint64_t hash = seed;
+    for (const auto value : policy.allowed_fraction) hash = mix(hash, std::bit_cast<std::uint64_t>(value));
+    for (const auto value : policy.preferred_shares) hash = mix(hash, std::bit_cast<std::uint64_t>(value));
+    hash = mix(hash, std::bit_cast<std::uint64_t>(policy.designated_fraction));
+    hash = mix(hash, std::bit_cast<std::uint64_t>(policy.no_development_fraction));
+    policy.policy_hash = hash;
+}
+
 } // namespace
+
+ZoningPoint zoning_rect_center(const ZoningRect& area) noexcept {
+    return {(area.minimum_x + area.maximum_x) * 0.5, (area.minimum_z + area.maximum_z) * 0.5};
+}
+
+std::array<ZoningPoint, 4> zoning_rect_corners(const ZoningRect& raw_area) noexcept {
+    const auto area = normalized_rect(raw_area);
+    const auto center = zoning_rect_center(area);
+    const auto half_x = (area.maximum_x - area.minimum_x) * 0.5;
+    const auto half_z = (area.maximum_z - area.minimum_z) * 0.5;
+    const auto cosine = std::cos(area.rotation);
+    const auto sine = std::sin(area.rotation);
+    const auto transform = [center, cosine, sine](double x, double z) {
+        return ZoningPoint{center.x + x * cosine - z * sine, center.z + x * sine + z * cosine};
+    };
+    return {transform(-half_x, -half_z), transform(half_x, -half_z),
+        transform(half_x, half_z), transform(-half_x, half_z)};
+}
+
+ZoningRect zoning_rect_bounds(const ZoningRect& area) noexcept {
+    const auto corners = zoning_rect_corners(area);
+    ZoningRect bounds{corners[0].x, corners[0].z, corners[0].x, corners[0].z};
+    for (const auto corner : corners) {
+        bounds.minimum_x = std::min(bounds.minimum_x, corner.x);
+        bounds.minimum_z = std::min(bounds.minimum_z, corner.z);
+        bounds.maximum_x = std::max(bounds.maximum_x, corner.x);
+        bounds.maximum_z = std::max(bounds.maximum_z, corner.z);
+    }
+    return bounds;
+}
+
+bool zoning_rect_contains(const ZoningRect& raw_area, double x, double z) noexcept {
+    const auto area = normalized_rect(raw_area);
+    const auto center = zoning_rect_center(area);
+    const auto cosine = std::cos(area.rotation);
+    const auto sine = std::sin(area.rotation);
+    const auto dx = x - center.x;
+    const auto dz = z - center.z;
+    const auto local_x = dx * cosine + dz * sine + center.x;
+    const auto local_z = -dx * sine + dz * cosine + center.z;
+    constexpr double epsilon = 1.0e-9;
+    return local_x >= area.minimum_x - epsilon && local_x < area.maximum_x + epsilon &&
+        local_z >= area.minimum_z - epsilon && local_z < area.maximum_z + epsilon;
+}
 
 ZoningSystem::ZoningSystem(const world::ChunkWorld& world, Config config)
     : world_(world), config_(config), policies_(world.chunks().size()),
@@ -114,11 +171,67 @@ void ZoningSystem::refresh_chunk(std::size_t chunk_index) {
     policy = {};
     policy.allowed_fraction.fill(0.0);
     policy.unrestricted_fraction = 0.0;
+    std::vector<const ZoningDesignation*> intersecting;
+    bool has_rotated = false;
+    for (const auto& designation : designations_) {
+        if (!overlaps(designation.area, chunk)) continue;
+        intersecting.push_back(&designation);
+        has_rotated = has_rotated || std::abs(designation.area.rotation) > 1.0e-9;
+    }
+    if (has_rotated) {
+        const auto resolution = static_cast<std::size_t>(std::clamp(
+            std::ceil(config_.chunk_world_size * 2.0), 64.0, 512.0));
+        const auto spacing = config_.chunk_world_size / static_cast<double>(resolution);
+        std::vector<const ZoningDesignation*> winners(resolution * resolution, nullptr);
+        for (const auto* designation : intersecting) {
+            const auto bounds = zoning_rect_bounds(designation->area);
+            const auto min_x = static_cast<std::size_t>(std::clamp(
+                std::floor((bounds.minimum_x - chunk.minimum_x) / spacing), 0.0,
+                static_cast<double>(resolution - 1U)));
+            const auto max_x = static_cast<std::size_t>(std::clamp(
+                std::floor((bounds.maximum_x - chunk.minimum_x) / spacing), 0.0,
+                static_cast<double>(resolution - 1U)));
+            const auto min_z = static_cast<std::size_t>(std::clamp(
+                std::floor((bounds.minimum_z - chunk.minimum_z) / spacing), 0.0,
+                static_cast<double>(resolution - 1U)));
+            const auto max_z = static_cast<std::size_t>(std::clamp(
+                std::floor((bounds.maximum_z - chunk.minimum_z) / spacing), 0.0,
+                static_cast<double>(resolution - 1U)));
+            for (std::size_t z = min_z; z <= max_z; ++z) for (std::size_t x = min_x; x <= max_x; ++x) {
+                const auto sample_x = chunk.minimum_x + (static_cast<double>(x) + 0.5) * spacing;
+                const auto sample_z = chunk.minimum_z + (static_cast<double>(z) + 0.5) * spacing;
+                if (!zoning_rect_contains(designation->area, sample_x, sample_z)) continue;
+                auto*& winner = winners[z * resolution + x];
+                if (winner == nullptr || designation->priority > winner->priority ||
+                    (designation->priority == winner->priority && designation->id > winner->id)) winner = designation;
+            }
+        }
+        const auto fraction = 1.0 / static_cast<double>(winners.size());
+        for (const auto* winner : winners) {
+            if (winner == nullptr) {
+                policy.unrestricted_fraction += fraction;
+                for (auto& value : policy.allowed_fraction) value += fraction;
+                continue;
+            }
+            const auto selected = mapping(winner->type);
+            if (selected.explicit_designation) policy.designated_fraction += fraction;
+            if (selected.no_development) policy.no_development_fraction += fraction;
+            if (selected.civic_reservation) policy.civic_reservation_fraction += fraction;
+            if (!selected.explicit_designation) policy.unrestricted_fraction += fraction;
+            for (std::size_t component = 0; component < LandUseComponentCount; ++component) {
+                if ((selected.allowed_mask & static_cast<std::uint8_t>(1U << component)) != 0U)
+                    policy.allowed_fraction[component] += fraction;
+                policy.preferred_shares[component] += fraction * selected.preferred[component];
+            }
+        }
+        finalize_policy(policy, config_.seed);
+        residential_permissions_[chunk_index] = policy.allowed_fraction[static_cast<std::size_t>(LandUseComponent::Residential)];
+        return;
+    }
     std::vector<double> x_breaks{chunk.minimum_x, chunk.maximum_x};
     std::vector<double> z_breaks{chunk.minimum_z, chunk.maximum_z};
-    for (const auto& designation : designations_) {
-        const auto area = normalized_rect(designation.area);
-        if (!overlaps(area, chunk)) continue;
+    for (const auto* designation : intersecting) {
+        const auto area = normalized_rect(designation->area);
         x_breaks.push_back(std::clamp(area.minimum_x, chunk.minimum_x, chunk.maximum_x));
         x_breaks.push_back(std::clamp(area.maximum_x, chunk.minimum_x, chunk.maximum_x));
         z_breaks.push_back(std::clamp(area.minimum_z, chunk.minimum_z, chunk.maximum_z));
@@ -136,10 +249,10 @@ void ZoningSystem::refresh_chunk(std::size_t chunk_index) {
         const auto sample_x = (x_breaks[x] + x_breaks[x + 1U]) * 0.5;
         const auto sample_z = (z_breaks[z] + z_breaks[z + 1U]) * 0.5;
         const ZoningDesignation* best = nullptr;
-        for (const auto& designation : designations_) {
-            if (!contains(normalized_rect(designation.area), sample_x, sample_z)) continue;
-            if (best == nullptr || designation.priority > best->priority ||
-                (designation.priority == best->priority && designation.id > best->id)) best = &designation;
+        for (const auto* designation : intersecting) {
+            if (!zoning_rect_contains(designation->area, sample_x, sample_z)) continue;
+            if (best == nullptr || designation->priority > best->priority ||
+                (designation->priority == best->priority && designation->id > best->id)) best = designation;
         }
         const auto fraction = width * depth / chunk_area;
         const auto selected = best == nullptr ? ZoningMapping{} : mapping(best->type);
@@ -157,18 +270,7 @@ void ZoningSystem::refresh_chunk(std::size_t chunk_index) {
             }
         }
     }
-    policy.designated_fraction = clamp01(policy.designated_fraction);
-    policy.unrestricted_fraction = clamp01(policy.unrestricted_fraction);
-    policy.no_development_fraction = clamp01(policy.no_development_fraction);
-    policy.civic_reservation_fraction = clamp01(policy.civic_reservation_fraction);
-    for (auto& value : policy.allowed_fraction) value = clamp01(value);
-    for (auto& value : policy.preferred_shares) value = clamp01(value);
-    std::uint64_t hash = config_.seed;
-    for (const auto value : policy.allowed_fraction) hash = mix(hash, std::bit_cast<std::uint64_t>(value));
-    for (const auto value : policy.preferred_shares) hash = mix(hash, std::bit_cast<std::uint64_t>(value));
-    hash = mix(hash, std::bit_cast<std::uint64_t>(policy.designated_fraction));
-    hash = mix(hash, std::bit_cast<std::uint64_t>(policy.no_development_fraction));
-    policy.policy_hash = hash;
+    finalize_policy(policy, config_.seed);
     residential_permissions_[chunk_index] = policy.allowed_fraction[static_cast<std::size_t>(LandUseComponent::Residential)];
 }
 
@@ -182,13 +284,30 @@ void ZoningSystem::refresh_chunks(std::span<const std::size_t> chunk_indices) {
 }
 
 std::uint64_t ZoningSystem::create_rectangle(ZoningRect area, ZoningDesignationType type, std::int32_t priority) {
-    area = normalized_rect(area);
-    if (area.minimum_x >= area.maximum_x || area.minimum_z >= area.maximum_z) return 0;
-    const auto id = splitmix64(config_.seed ^ next_serial_++);
-    designations_.push_back({id, area, type, priority});
-    const auto affected = affected_chunks(area);
-    refresh_chunks(affected);
-    return id;
+    const std::array areas{area};
+    const auto ids = create_rectangles(areas, type, priority);
+    return ids.empty() ? 0U : ids.front();
+}
+
+std::vector<std::uint64_t> ZoningSystem::create_rectangles(
+    std::span<const ZoningRect> areas, ZoningDesignationType type, std::int32_t priority) {
+    std::vector<std::uint64_t> ids;
+    std::vector<std::size_t> affected;
+    ids.reserve(areas.size());
+    for (auto area : areas) {
+        area = normalized_rect(area);
+        if (area.minimum_x >= area.maximum_x || area.minimum_z >= area.maximum_z) continue;
+        const auto id = splitmix64(config_.seed ^ next_serial_++);
+        designations_.push_back({id, area, type, priority});
+        ids.push_back(id);
+        const auto area_chunks = affected_chunks(area);
+        affected.insert(affected.end(), area_chunks.begin(), area_chunks.end());
+    }
+    std::sort(affected.begin(), affected.end());
+    affected.erase(std::unique(affected.begin(), affected.end()), affected.end());
+    if (!affected.empty()) refresh_chunks(affected);
+    else last_edit_metrics_ = {};
+    return ids;
 }
 
 bool ZoningSystem::modify_rectangle(std::uint64_t id, ZoningRect area, ZoningDesignationType type, std::int32_t priority) {
@@ -220,7 +339,7 @@ bool ZoningSystem::remove(std::uint64_t id) {
 
 bool ZoningSystem::remove_at(double x, double z) {
     const ZoningDesignation* best = nullptr;
-    for (const auto& designation : designations_) if (contains(normalized_rect(designation.area), x, z) &&
+    for (const auto& designation : designations_) if (zoning_rect_contains(designation.area, x, z) &&
         (best == nullptr || designation.priority > best->priority || (designation.priority == best->priority && designation.id > best->id))) best = &designation;
     return best != nullptr && remove(best->id);
 }
@@ -245,7 +364,11 @@ bool ZoningSystem::restore_persistent_state(const ZoningPersistentState& state, 
     std::vector<std::uint64_t> ids;
     ids.reserve(state.designations.size());
     for (const auto& designation : state.designations) {
-        if (designation.id == 0 || designation.area.minimum_x >= designation.area.maximum_x || designation.area.minimum_z >= designation.area.maximum_z) return fail("invalid zoning designation");
+        if (designation.id == 0 || designation.area.minimum_x >= designation.area.maximum_x ||
+            designation.area.minimum_z >= designation.area.maximum_z ||
+            !std::isfinite(designation.area.minimum_x) || !std::isfinite(designation.area.minimum_z) ||
+            !std::isfinite(designation.area.maximum_x) || !std::isfinite(designation.area.maximum_z) ||
+            !std::isfinite(designation.area.rotation)) return fail("invalid zoning designation");
         ids.push_back(designation.id);
     }
     std::sort(ids.begin(), ids.end());
@@ -281,6 +404,7 @@ std::uint64_t ZoningSystem::state_hash() const noexcept {
         hash = mix(hash, std::bit_cast<std::uint64_t>(designation.area.minimum_z));
         hash = mix(hash, std::bit_cast<std::uint64_t>(designation.area.maximum_x));
         hash = mix(hash, std::bit_cast<std::uint64_t>(designation.area.maximum_z));
+        hash = mix(hash, std::bit_cast<std::uint64_t>(designation.area.rotation));
     }
     for (const auto& policy : policies_) hash = mix(hash, policy.policy_hash);
     return hash;
@@ -296,7 +420,7 @@ bool ZoningSystem::validate_invariants() const noexcept {
         for (const auto value : policy.preferred_shares) if (!std::isfinite(value) || value < 0.0 || value > 1.0) return false;
     }
     for (const auto& designation : designations_) if (designation.id == 0 || designation.area.minimum_x >= designation.area.maximum_x ||
-        designation.area.minimum_z >= designation.area.maximum_z) return false;
+        designation.area.minimum_z >= designation.area.maximum_z || !std::isfinite(designation.area.rotation)) return false;
     return true;
 }
 
