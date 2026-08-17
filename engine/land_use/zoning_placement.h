@@ -10,7 +10,8 @@
 
 namespace metroplex::land_use {
 
-enum class ZoningToolMode : std::uint8_t { Grid, Free, Brush, Marquee, Fill };
+enum class ZoningAlignmentMode : std::uint8_t { Grid, Free };
+enum class ZoningToolMode : std::uint8_t { Brush, Marquee, Fill };
 
 struct ZoningPlacementPreview {
     ZoningRect area{};
@@ -27,7 +28,7 @@ struct RoadsideZoningGridConfig {
     std::size_t maximum_cells = 16'384U;
 };
 
-// Builds a deterministic, world-aligned zoning lattice beside surface streets.
+// Builds a deterministic, road-aligned zoning lattice beside surface streets.
 // Highways and grade-separated roads deliberately do not create developable
 // frontage. Intersections are clipped against every road corridor so cells do
 // not cover carriageways.
@@ -42,16 +43,18 @@ struct RoadsideZoningGridConfig {
 class ZoningPlacementTool {
 public:
     void set_mode(ZoningToolMode mode) noexcept { mode_ = mode; }
+    void set_alignment_mode(ZoningAlignmentMode mode) noexcept { alignment_mode_ = mode; }
     void set_cell_size(double size) noexcept;
     void set_frontage_depth(double depth) noexcept;
     void set_road_frontage(bool enabled) noexcept { road_frontage_ = enabled; }
     void set_grid_cells(std::vector<ZoningRect> cells);
     [[nodiscard]] ZoningToolMode mode() const noexcept { return mode_; }
+    [[nodiscard]] ZoningAlignmentMode alignment_mode() const noexcept { return alignment_mode_; }
     [[nodiscard]] bool active() const noexcept { return start_.has_value(); }
 
     void begin(double x, double z) noexcept;
     void move(double x, double z) noexcept;
-    void cancel() noexcept { start_.reset(); }
+    void cancel() noexcept;
     [[nodiscard]] ZoningPlacementPreview preview() const;
     [[nodiscard]] ZoningPlacementPreview finish();
 
@@ -59,14 +62,18 @@ private:
     [[nodiscard]] double snap(double value) const noexcept;
     [[nodiscard]] ZoningRect normalized_area() const noexcept;
 
-    ZoningToolMode mode_ = ZoningToolMode::Grid;
+    ZoningAlignmentMode alignment_mode_ = ZoningAlignmentMode::Grid;
+    ZoningToolMode mode_ = ZoningToolMode::Brush;
     double cell_size_ = 1.0;
     double frontage_depth_ = 4.0;
     bool road_frontage_ = true;
     std::vector<ZoningRect> grid_cells_;
+    std::vector<ZoningPoint> stroke_points_;
     std::optional<ZoningRect> start_;
     double cursor_x_ = 0.0;
     double cursor_z_ = 0.0;
+    double selection_rotation_ = 0.0;
+    bool selection_rotation_set_ = false;
 };
 
 } // namespace metroplex::land_use

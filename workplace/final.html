@@ -2364,11 +2364,11 @@ const assistData = {
     { icon:'☰', label:'並行', assist:'Parallel', on:false }
   ],
   zones: [
-    { icon:'⊞', label:'GridMode', on:true, group:'paint' },
-    { icon:'✎', label:'FreeMode', on:false, group:'paint' },
-    { icon:'•', label:'Brush', assist:'Brush', on:false, group:'paint' },
-    { icon:'▦', label:'Marquee', assist:'Marquee', on:false, group:'paint' },
-    { icon:'▤', label:'Fill', assist:'Fill', on:false, group:'paint' },
+    { icon:'⊞', label:'GridMode', on:true, group:'alignment' },
+    { icon:'✎', label:'FreeMode', on:false, group:'alignment' },
+    { icon:'•', label:'Brush', assist:'Brush', on:true, group:'selection' },
+    { icon:'▦', label:'Marquee', assist:'Marquee', on:false, group:'selection' },
+    { icon:'▤', label:'Fill', assist:'Fill', on:false, group:'selection' },
     { icon:'↔', label:'最大奥行', on:false }
   ],
   build: [
@@ -3074,9 +3074,12 @@ function renderAssist(key) {
     b.onclick = () => {
       if (item.group) {
         assistList.querySelectorAll(`.assist-btn[data-group="${item.group}"]`).forEach(x => x.classList.remove('active'));
+        items.filter(x => x.group === item.group).forEach(x => { x.on = false; });
+        item.on = true;
         b.classList.add('active');
         return;
       }
+      item.on = !item.on;
       b.classList.toggle('active');
     };
     assistList.appendChild(b);

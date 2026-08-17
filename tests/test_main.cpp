@@ -2501,8 +2501,11 @@ void construction_ux_regression_tests() {
     CHECK(tool.parallel_request().points.size() == 2U);
 
     land_use::ZoningPlacementTool zoning_tool;
-    zoning_tool.set_mode(land_use::ZoningToolMode::Grid);
+    zoning_tool.set_alignment_mode(land_use::ZoningAlignmentMode::Grid);
+    zoning_tool.set_mode(land_use::ZoningToolMode::Marquee);
     zoning_tool.begin(0.2, 0.2);
+    zoning_tool.set_grid_cells(land_use::build_roadside_zoning_grid(roads, 1.0, 0.0,
+        {.cell_size = 1.0, .frontage_depth = 4.0, .query_radius = 8.0, .maximum_cells = 512U}));
     zoning_tool.move(2.2, 1.2);
     const auto zoning_preview = zoning_tool.preview();
     CHECK(zoning_preview.active && zoning_preview.valid);
@@ -2542,6 +2545,98 @@ void construction_ux_regression_tests() {
         const auto corners = land_use::zoning_rect_corners(cell);
         CHECK(std::abs(std::hypot(corners[1].x - corners[0].x, corners[1].z - corners[0].z) - 1.0) < 1.0e-9);
     }
+    land_use::ZoningPlacementTool diagonal_marquee;
+    diagonal_marquee.set_alignment_mode(land_use::ZoningAlignmentMode::Grid);
+    diagonal_marquee.set_mode(land_use::ZoningToolMode::Marquee);
+    const auto marquee_start = land_use::zoning_rect_center(diagonal_cells[diagonal_cells.size() / 2U]);
+    diagonal_marquee.begin(marquee_start.x, marquee_start.z);
+    diagonal_marquee.set_grid_cells(diagonal_cells);
+    diagonal_marquee.move(marquee_start.x + 3.0, marquee_start.z + 3.0);
+    const auto diagonal_marquee_preview = diagonal_marquee.preview();
+    CHECK(diagonal_marquee_preview.valid && !diagonal_marquee_preview.cells.empty());
+    CHECK(std::abs(diagonal_marquee_preview.area.rotation - 3.14159265358979323846 * 0.25) < 1.0e-6);
+
+    RoadNetworkSource t_junction;
+    CHECK(t_junction.add_node({1U, {-8.0, 0.0}, {}}));
+    CHECK(t_junction.add_node({2U, {0.0, 0.0}, {}}));
+    CHECK(t_junction.add_node({3U, {8.0, 0.0}, {}}));
+    CHECK(t_junction.add_node({4U, {0.0, 8.0}, {}}));
+    CHECK(t_junction.add_segment({1U, 1U, 2U, RoadProfile::Local}));
+    CHECK(t_junction.add_segment({2U, 2U, 3U, RoadProfile::Local}));
+    CHECK(t_junction.add_segment({3U, 2U, 4U, RoadProfile::Local}));
+    const auto junction_cells = land_use::build_roadside_zoning_grid(t_junction, 0.0, 0.0,
+        {.cell_size = 1.0, .frontage_depth = 4.0, .query_radius = 12.0, .maximum_cells = 2'048U});
+    CHECK(!junction_cells.empty());
+    for (const auto& cell : junction_cells) {
+        const auto bounds = land_use::zoning_rect_bounds(cell);
+        const auto enters_horizontal_road = bounds.maximum_x > -8.0 && bounds.minimum_x < 8.0 &&
+            bounds.maximum_z > -0.4 + 1.0e-6 && bounds.minimum_z < 0.4 - 1.0e-6;
+        const auto enters_vertical_road = bounds.maximum_z > 0.0 && bounds.minimum_z < 8.0 &&
+            bounds.maximum_x > -0.4 + 1.0e-6 && bounds.minimum_x < 0.4 - 1.0e-6;
+        CHECK(!enters_horizontal_road);
+        CHECK(!enters_vertical_road);
+    }
+    for (std::size_t left = 0U; left < junction_cells.size(); ++left) {
+        const auto left_bounds = land_use::zoning_rect_bounds(junction_cells[left]);
+        for (std::size_t right = left + 1U; right < junction_cells.size(); ++right) {
+            const auto right_bounds = land_use::zoning_rect_bounds(junction_cells[right]);
+            const auto overlap_x = std::min(left_bounds.maximum_x, right_bounds.maximum_x) -
+                std::max(left_bounds.minimum_x, right_bounds.minimum_x);
+            const auto overlap_z = std::min(left_bounds.maximum_z, right_bounds.maximum_z) -
+                std::max(left_bounds.minimum_z, right_bounds.minimum_z);
+            CHECK(overlap_x <= 1.0e-5 || overlap_z <= 1.0e-5);
+        }
+    }
+
+    CHECK(t_junction.add_node({5U, {0.0, -8.0}, {}}));
+    CHECK(t_junction.add_segment({4U, 5U, 2U, RoadProfile::Local}));
+    const auto cross_cells = land_use::build_roadside_zoning_grid(t_junction, 0.0, 0.0,
+        {.cell_size = 1.0, .frontage_depth = 4.0, .query_radius = 12.0, .maximum_cells = 2'048U});
+    CHECK(!cross_cells.empty());
+    for (const auto& cell : cross_cells) {
+        const auto bounds = land_use::zoning_rect_bounds(cell);
+        const auto enters_horizontal_road = bounds.maximum_x > -8.0 && bounds.minimum_x < 8.0 &&
+            bounds.maximum_z > -0.4 + 1.0e-6 && bounds.minimum_z < 0.4 - 1.0e-6;
+        const auto enters_vertical_road = bounds.maximum_z > -8.0 && bounds.minimum_z < 8.0 &&
+            bounds.maximum_x > -0.4 + 1.0e-6 && bounds.minimum_x < 0.4 - 1.0e-6;
+        CHECK(!enters_horizontal_road);
+        CHECK(!enters_vertical_road);
+    }
+    for (std::size_t left = 0U; left < cross_cells.size(); ++left) {
+        const auto left_bounds = land_use::zoning_rect_bounds(cross_cells[left]);
+        for (std::size_t right = left + 1U; right < cross_cells.size(); ++right) {
+            const auto right_bounds = land_use::zoning_rect_bounds(cross_cells[right]);
+            const auto overlap_x = std::min(left_bounds.maximum_x, right_bounds.maximum_x) -
+                std::max(left_bounds.minimum_x, right_bounds.minimum_x);
+            const auto overlap_z = std::min(left_bounds.maximum_z, right_bounds.maximum_z) -
+                std::max(left_bounds.minimum_z, right_bounds.minimum_z);
+            CHECK(overlap_x <= 1.0e-5 || overlap_z <= 1.0e-5);
+        }
+    }
+
+    const std::vector<land_use::ZoningRect> disconnected_cells{
+        {0.0, 0.0, 1.0, 1.0}, {1.0, 0.0, 2.0, 1.0}, {2.0, 0.0, 3.0, 1.0},
+        {6.0, 0.0, 7.0, 1.0}, {7.0, 0.0, 8.0, 1.0}};
+    land_use::ZoningPlacementTool fill_tool;
+    fill_tool.set_mode(land_use::ZoningToolMode::Fill);
+    fill_tool.begin(0.5, 0.5);
+    fill_tool.set_grid_cells(disconnected_cells);
+    const auto fill_preview = fill_tool.preview();
+    CHECK(fill_preview.valid);
+    CHECK(fill_preview.cells.size() == 3U);
+
+    const std::vector<land_use::ZoningRect> bent_stroke_cells{
+        {0.0, 0.0, 1.0, 1.0}, {1.0, 0.0, 2.0, 1.0}, {2.0, 0.0, 3.0, 1.0},
+        {2.0, 1.0, 3.0, 2.0}, {2.0, 2.0, 3.0, 3.0}};
+    land_use::ZoningPlacementTool brush_tool;
+    brush_tool.set_mode(land_use::ZoningToolMode::Brush);
+    brush_tool.begin(0.5, 0.5);
+    brush_tool.set_grid_cells(bent_stroke_cells);
+    brush_tool.move(2.5, 0.5);
+    brush_tool.move(2.5, 2.5);
+    const auto brush_preview = brush_tool.preview();
+    CHECK(brush_preview.valid);
+    CHECK(brush_preview.cells.size() == bent_stroke_cells.size());
 
     placement::PlacementRequest facility{};
     facility.x = 5.0; facility.z = 1.0; facility.service_coverage = 0.85;
