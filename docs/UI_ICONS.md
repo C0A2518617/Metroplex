@@ -187,6 +187,17 @@ indicator treatment. Hover, focus, selection, and disabled state must remain
 distinguishable without relying on hue alone. Tooltips provide a textual name
 for every icon-only major operation.
 
+The city HUD follows the same icon-first rule. Top status cells use the
+semantic service icon (electricity, water, sewage, fire, police, healthcare,
+education, roads, housing, employment, budget, and rail) with the percentage
+retained as numeric information. The bottom HUD uses Overview/Buildings for
+the city block, Demand plus zoning icons for demand bars, and Population,
+Budget, Statistics, and Warning for vital values. News keeps its title and
+detail text because those are changing city information rather than repeated
+action labels; its header is represented by the Advisor icon. Dynamic text is
+width-fitted and ellipsized before drawing so these compact panels do not bleed
+into neighboring controls at low resolution.
+
 An unknown or absent ID must resolve to `UiIcon::Missing`, never to a null
 descriptor or corrupted texture. Debug builds log `Missing UiIcon: <value>`;
 release builds draw the compiled `notdef` glyph. The fallback entry is compiled

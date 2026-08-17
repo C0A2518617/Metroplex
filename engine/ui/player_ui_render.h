@@ -33,6 +33,7 @@ struct HudStatus {
     std::string_view short_label;
     std::string_view label;
     double quality = 1.0;
+    UiIcon icon = UiIcon::None;
 };
 
 struct UiFeedItem {

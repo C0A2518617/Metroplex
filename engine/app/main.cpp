@@ -3704,18 +3704,18 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 presentation.demand_values = city_demand;
                 presentation.city_feed = city_feed_items;
                 presentation.city_status = {{
-                    {"PWR", "POWER", status_ratio(power_network.metrics().delivered, power_network.metrics().total_demand)},
-                    {"WTR", "WATER", status_ratio(water_network.metrics().delivered, water_network.metrics().total_demand)},
-                    {"SEW", "SEWAGE", status_ratio(sewage_network.metrics().treated, sewage_network.metrics().generated)},
-                    {"FIR", "FIRE", civic_status[static_cast<std::size_t>(civic::CivicServiceType::Fire)].mean_service_ratio},
-                    {"POL", "POLICE", civic_status[static_cast<std::size_t>(civic::CivicServiceType::Police)].mean_service_ratio},
-                    {"MED", "HEALTH", civic_status[static_cast<std::size_t>(civic::CivicServiceType::Healthcare)].mean_service_ratio},
-                    {"EDU", "EDUCATION", civic_status[static_cast<std::size_t>(civic::CivicServiceType::Education)].mean_service_ratio},
-                    {"RD", "ROAD", std::clamp(1.5 - cached_max_road_vc, 0.0, 1.0)},
-                    {"HSE", "HOUSING", std::clamp(1.0 - city_demand[0], 0.0, 1.0)},
-                    {"JOB", "EMPLOYMENT", std::clamp(1.0 - economy_status.unemployment_rate * 5.0, 0.0, 1.0)},
-                    {"FIN", "FINANCE", std::clamp(1.0 - visual_finance.fiscal_stress_index(), 0.0, 1.0)},
-                    {"RAIL", "RAIL", rail_quality}
+                    {"PWR", "POWER", status_ratio(power_network.metrics().delivered, power_network.metrics().total_demand), ui::UiIcon::Electricity},
+                    {"WTR", "WATER", status_ratio(water_network.metrics().delivered, water_network.metrics().total_demand), ui::UiIcon::Water},
+                    {"SEW", "SEWAGE", status_ratio(sewage_network.metrics().treated, sewage_network.metrics().generated), ui::UiIcon::WaterSewage},
+                    {"FIR", "FIRE", civic_status[static_cast<std::size_t>(civic::CivicServiceType::Fire)].mean_service_ratio, ui::UiIcon::Fire},
+                    {"POL", "POLICE", civic_status[static_cast<std::size_t>(civic::CivicServiceType::Police)].mean_service_ratio, ui::UiIcon::Police},
+                    {"MED", "HEALTH", civic_status[static_cast<std::size_t>(civic::CivicServiceType::Healthcare)].mean_service_ratio, ui::UiIcon::Healthcare},
+                    {"EDU", "EDUCATION", civic_status[static_cast<std::size_t>(civic::CivicServiceType::Education)].mean_service_ratio, ui::UiIcon::Education},
+                    {"RD", "ROAD", std::clamp(1.5 - cached_max_road_vc, 0.0, 1.0), ui::UiIcon::Roads},
+                    {"HSE", "HOUSING", std::clamp(1.0 - city_demand[0], 0.0, 1.0), ui::UiIcon::Buildings},
+                    {"JOB", "EMPLOYMENT", std::clamp(1.0 - economy_status.unemployment_rate * 5.0, 0.0, 1.0), ui::UiIcon::Employment},
+                    {"FIN", "FINANCE", std::clamp(1.0 - visual_finance.fiscal_stress_index(), 0.0, 1.0), ui::UiIcon::Budget},
+                    {"RAIL", "RAIL", rail_quality, ui::UiIcon::Rail}
                 }};
                 presentation.city_status_count = static_cast<std::uint8_t>(presentation.city_status.size());
                 presentation.perf.visible = false;

@@ -39,6 +39,7 @@ struct Canvas {
     PlayerUiMesh mesh;
     float width = 1.0F;
     float height = 1.0F;
+    float ui_scale = 1.0F;
     std::size_t glyphs = 0U;
     std::size_t icons_drawn = 0U;
     UiFontSystem& fonts = UiFontSystem::instance();
@@ -162,13 +163,20 @@ void surface(Canvas& canvas, UiRect rect, Color fill, float radius, float scale,
     canvas.rounded(inset(rect, rim), std::max(0.0F, radius - rim), fill);
 }
 
+[[nodiscard]] float text_font_size(float pixel, float ui_scale) noexcept {
+    // `pixel` already includes the layout scale at call sites. Keep the
+    // typography floor proportional to that same scale so a 720p HUD does not
+    // receive 1080p-sized glyphs in a narrower panel.
+    return std::max(14.0F * ui_scale, pixel * 13.0F);
+}
+
 void label(Canvas& canvas, float x, float y, std::string_view value, float pixel, Color color) {
     if (pixel <= 0.0F) return;
     // Existing call sites pass the legacy screen scale. Convert that scale into a
-    // real logical font size while enforcing the typography minimums from the
-    // reference: supplemental text is never smaller than 12px and body text
-    // starts at 14px at 1080p/100% DPI.
-    const float font_size = std::max(14.0F, pixel * 13.0F);
+    // real logical font size while enforcing the typography minimum from the
+    // reference: body text starts at 14px at 1080p/100% DPI and scales with
+    // the layout at other resolutions.
+    const float font_size = text_font_size(pixel, canvas.ui_scale);
     canvas.fonts.ensure_text(value);
     const auto atlas = canvas.fonts.atlas();
     const float scale = font_size / atlas->canonical_size;
@@ -191,19 +199,76 @@ void label(Canvas& canvas, float x, float y, std::string_view value, float pixel
     return codepoints_to_utf8(std::span<const std::uint32_t>(codepoints.data(), count));
 }
 
-[[nodiscard]] float label_width(std::string_view value, float pixel) {
-    const float font_size = std::max(14.0F, pixel * 13.0F);
+[[nodiscard]] float label_width(std::string_view value, float pixel, float ui_scale = 1.0F) {
+    const float font_size = text_font_size(pixel, ui_scale);
     return UiFontSystem::instance().measure(value, font_size).width;
 }
 
 void centered_label(Canvas& canvas, UiRect rect, std::string_view value,
     float pixel, Color color) {
     const float x = rect.x + std::max(0.0F,
-        (rect.width - label_width(value, pixel)) * 0.5F);
-    const float font_size = std::max(14.0F, pixel * 13.0F);
+        (rect.width - label_width(value, pixel, canvas.ui_scale)) * 0.5F);
+    const float font_size = text_font_size(pixel, canvas.ui_scale);
     const auto metrics = UiFontSystem::instance().measure(value, font_size);
     const float y = rect.y + std::max(0.0F, (rect.height - metrics.line_height) * 0.5F);
     label(canvas, x, y, value, pixel, color);
+}
+
+[[nodiscard]] std::string fit_text(std::string_view value, float max_width,
+    float pixel, float ui_scale) {
+    if (max_width <= 0.0F) return {};
+    const auto source = utf8_to_codepoints(value);
+    if (label_width(value, pixel, ui_scale) <= max_width) return std::string(value);
+    constexpr std::string_view ellipsis = "...";
+    for (std::size_t count = source.size(); count > 0U; --count) {
+        auto candidate = codepoints_to_utf8(
+            std::span<const std::uint32_t>(source.data(), count));
+        candidate += ellipsis;
+        if (label_width(candidate, pixel, ui_scale) <= max_width) return candidate;
+    }
+    return label_width(ellipsis, pixel, ui_scale) <= max_width ?
+        std::string(ellipsis) : std::string{};
+}
+
+void fit_label(Canvas& canvas, UiRect rect, std::string_view value,
+    float pixel, Color color, float horizontal_padding = 0.0F) {
+    const float available = std::max(0.0F, rect.width - horizontal_padding * 2.0F);
+    const auto fitted = fit_text(value, available, pixel, canvas.ui_scale);
+    if (fitted.empty()) return;
+    const float x = rect.x + horizontal_padding;
+    const float y = rect.y + std::max(0.0F,
+        (rect.height - text_font_size(pixel, canvas.ui_scale)) * 0.5F);
+    label(canvas, x, y, fitted, pixel, color);
+}
+
+[[nodiscard]] UiIcon status_icon(const HudStatus& status) noexcept {
+    if (status.icon != UiIcon::None) return status.icon;
+    if (status.short_label == "PWR") return UiIcon::Electricity;
+    if (status.short_label == "WTR") return UiIcon::Water;
+    if (status.short_label == "SEW") return UiIcon::WaterSewage;
+    if (status.short_label == "FIR") return UiIcon::Fire;
+    if (status.short_label == "POL") return UiIcon::Police;
+    if (status.short_label == "MED") return UiIcon::Healthcare;
+    if (status.short_label == "EDU") return UiIcon::Education;
+    if (status.short_label == "RD") return UiIcon::Roads;
+    if (status.short_label == "HSE") return UiIcon::Buildings;
+    if (status.short_label == "JOB") return UiIcon::Employment;
+    if (status.short_label == "FIN") return UiIcon::Budget;
+    if (status.short_label == "RAIL") return UiIcon::Rail;
+    return UiIcon::None;
+}
+
+[[nodiscard]] UiIcon category_icon(BuildCategory category) noexcept {
+    switch (category) {
+    case BuildCategory::Roads: return UiIcon::Roads;
+    case BuildCategory::Rail: return UiIcon::Transport;
+    case BuildCategory::Zoning: return UiIcon::Zoning;
+    case BuildCategory::Utilities: return UiIcon::WaterSewage;
+    case BuildCategory::Civic: return UiIcon::CivicServices;
+    case BuildCategory::Demolition: return UiIcon::Bulldozer;
+    case BuildCategory::Data: return UiIcon::StatusInfoViews;
+    }
+    return UiIcon::Information;
 }
 
 [[nodiscard]] std::string compact_number(double value, bool currency = false) {
@@ -292,9 +357,19 @@ void draw_control(Canvas& canvas, const UiControl& control, float scale,
         (control.selected ? text : control.hovered ? text : muted) :
         Color{muted[0], muted[1], muted[2], 0.38F};
     if (look == ControlLook::Menu) {
-        label(canvas, control.bounds.x + 12.0F * scale,
-            control.bounds.y + (control.bounds.height - 8.4F * scale) * 0.5F,
-            ascii_text(control.label, 27U), 1.20F * scale, label_color);
+        if (control.icon != UiIcon::None) {
+            canvas.icon(control.icon,
+                {control.bounds.x + 11.0F * scale,
+                    control.bounds.y + (control.bounds.height - 20.0F * scale) * 0.5F,
+                    20.0F * scale, 20.0F * scale}, icon_color);
+        }
+        fit_label(canvas,
+            {control.bounds.x + (control.icon != UiIcon::None ? 40.0F : 12.0F) * scale,
+                control.bounds.y,
+                std::max(0.0F, control.bounds.width -
+                    (control.icon != UiIcon::None ? 52.0F : 24.0F) * scale),
+                control.bounds.height},
+            ascii_text(control.label, 27U), 1.05F * scale, label_color);
     } else if (look == ControlLook::Wide) {
         if (control.icon != UiIcon::None) {
             canvas.icon(control.icon, {control.bounds.x + 8.0F * scale,
@@ -351,7 +426,7 @@ void draw_hover_tooltip(Canvas& canvas, const PlayerUiLayout& layout, float scal
     const float pixel = 0.82F * scale;
     const float margin = 10.0F * scale;
     const float width = std::min(canvas.width - margin * 2.0F,
-        std::max(86.0F * scale, label_width(content, pixel) + 18.0F * scale));
+        std::max(86.0F * scale, label_width(content, pixel, scale) + 18.0F * scale));
     const float height = 25.0F * scale;
     float x = hovered->bounds.x + (hovered->bounds.width - width) * 0.5F;
     x = std::clamp(x, margin, std::max(margin, canvas.width - width - margin));
@@ -440,13 +515,19 @@ void draw_top_status(Canvas& canvas, const PlayerUiLayout& layout,
             status_rect.y + status_rect.height - 4.0F * scale,
             status_rect.width - 8.0F * scale, 3.0F * scale},
             1.5F * scale, state_color);
-        const auto short_label = ascii_text(status.short_label, 4U);
         const double finite_quality = std::isfinite(status.quality) ?
             std::clamp(status.quality, 0.0, 1.0) : 0.0;
         const auto percent = std::format("{:.0f}%", finite_quality * 100.0);
-        centered_label(canvas, {status_rect.x, status_rect.y + 5.0F * scale,
-            status_rect.width, 12.0F * scale}, short_label,
-            (short_label.size() > 3U ? 0.72F : 0.82F) * scale, text);
+        const float icon_size = std::max(0.0F, std::min({18.0F * scale,
+            status_rect.width - 8.0F * scale, 17.0F * scale}));
+        if (const auto icon = status_icon(status); icon != UiIcon::None) {
+            canvas.icon(icon, {status_rect.x + (status_rect.width - icon_size) * 0.5F,
+                status_rect.y + 2.0F * scale, icon_size, icon_size}, text);
+        } else {
+            centered_label(canvas, {status_rect.x, status_rect.y + 2.0F * scale,
+                status_rect.width, 15.0F * scale},
+                ascii_text(status.short_label, 4U), 0.72F * scale, text);
+        }
         centered_label(canvas, {status_rect.x, status_rect.y + 19.0F * scale,
             status_rect.width, 10.0F * scale}, percent,
             0.62F * scale, state_color);
@@ -488,7 +569,7 @@ void draw_legend(Canvas& canvas, UiRect rect,
         const auto maximum = compact_number(
             presentation.legend_values[presentation.legend_value_count - 1U]);
         label(canvas, bar_x + bar_width -
-            label_width(maximum, 0.68F * scale),
+            label_width(maximum, 0.68F * scale, scale),
             bar_y + 11.0F * scale, maximum, 0.68F * scale, text);
     }
 }
@@ -533,12 +614,22 @@ void draw_bottom_hud(Canvas& canvas, const PlayerUiLayout& layout,
         surface(canvas, block_rect, hud, 11.0F * scale, scale);
 
     const auto& city = layout.bottom_blocks[0];
-    label(canvas, city.x + 12.0F * scale, city.y + 16.0F * scale,
+    canvas.icon(UiIcon::Overview,
+        {city.x + 11.0F * scale, city.y + 11.0F * scale,
+            24.0F * scale, 24.0F * scale}, accent);
+    fit_label(canvas,
+        {city.x + 42.0F * scale, city.y + 8.0F * scale,
+            std::max(0.0F, city.width - 76.0F * scale), 24.0F * scale},
         ascii_text(presentation.city_name.empty() ?
-            std::string_view{"METROPLEX"} : presentation.city_name, 16U),
-        1.75F * scale, text);
-    label(canvas, city.x + 12.0F * scale, city.y + 44.0F * scale,
-        "CITY ADMINISTRATION", 0.82F * scale, muted);
+            std::string_view{"METROPLEX"} : presentation.city_name, 24U),
+        1.35F * scale, text);
+    canvas.icon(UiIcon::Buildings,
+        {city.x + 12.0F * scale, city.y + 40.0F * scale,
+            14.0F * scale, 14.0F * scale}, muted);
+    fit_label(canvas,
+        {city.x + 31.0F * scale, city.y + 39.0F * scale,
+            std::max(0.0F, city.width - 66.0F * scale), 15.0F * scale},
+        "CITY ADMINISTRATION", 0.72F * scale, muted);
     for (const auto& control : layout.controls) {
         if (control.id != UiControlId::InspectTool ||
             !drawn.take(control.id)) continue;
@@ -547,17 +638,20 @@ void draw_bottom_hud(Canvas& canvas, const PlayerUiLayout& layout,
     }
 
     const auto& demand = layout.bottom_blocks[1];
-    label(canvas, demand.x + 9.0F * scale, demand.y + 7.0F * scale,
-        "DEMAND", 0.78F * scale, muted);
-    constexpr std::array<std::string_view, 4> demand_labels{"R", "C", "I", "O"};
+    canvas.icon(UiIcon::Demand,
+        {demand.x + 9.0F * scale, demand.y + 6.0F * scale,
+            15.0F * scale, 15.0F * scale}, muted);
+    constexpr std::array<UiIcon, 4> demand_icons{
+        UiIcon::Residential, UiIcon::Commercial, UiIcon::Industrial, UiIcon::Office};
     constexpr std::array<Color, 4> demand_colors{{
         {0.314F, 0.831F, 0.482F, 1.0F}, ok,
         {0.663F, 0.902F, 0.373F, 1.0F}, {0.78F, 0.46F, 1.0F, 1.0F}}};
-    for (std::size_t index = 0U; index < demand_labels.size(); ++index) {
+    for (std::size_t index = 0U; index < demand_icons.size(); ++index) {
         const float row_y = demand.y +
             (22.0F + 15.0F * static_cast<float>(index)) * scale;
-        label(canvas, demand.x + 10.0F * scale, row_y - 1.0F * scale,
-            demand_labels[index], 0.92F * scale, text);
+        canvas.icon(demand_icons[index],
+            {demand.x + 10.0F * scale, row_y - 2.0F * scale,
+                13.0F * scale, 13.0F * scale}, text);
         const UiRect track{demand.x + 29.0F * scale, row_y,
             std::max(8.0F * scale, demand.width - 40.0F * scale),
             6.0F * scale};
@@ -580,33 +674,37 @@ void draw_bottom_hud(Canvas& canvas, const PlayerUiLayout& layout,
     const float half = vitals.width * 0.5F;
     const double balance = presentation.hud.revenue -
         presentation.hud.expenses;
-    const auto draw_vital = [&](float x, float y, std::string_view name,
+    const auto draw_vital = [&](float x, float y, UiIcon icon,
                                 const std::string& value,
                                 Color value_color) {
-        label(canvas, x, y, name, 0.72F * scale, muted);
-        label(canvas, x, y + 11.0F * scale,
-            ascii_text(value, 12U), 1.08F * scale, value_color);
+        canvas.icon(icon, {x, y + 1.0F * scale,
+            13.0F * scale, 13.0F * scale}, muted);
+        fit_label(canvas, {x + 18.0F * scale, y,
+            std::max(0.0F, half - 22.0F * scale), 25.0F * scale},
+            ascii_text(value, 12U), 1.00F * scale, value_color);
     };
     draw_vital(vitals.x + 10.0F * scale, vitals.y + 7.0F * scale,
-        "POP", compact_number(
+        UiIcon::Population, compact_number(
             static_cast<double>(presentation.hud.population)), text);
     draw_vital(vitals.x + half, vitals.y + 7.0F * scale,
-        "CASH", compact_number(presentation.hud.municipal_cash, true), text);
+        UiIcon::Budget, compact_number(presentation.hud.municipal_cash, true), text);
     draw_vital(vitals.x + 10.0F * scale, vitals.y + 39.0F * scale,
-        "BAL", (balance >= 0.0 ? "+" : "") + compact_number(balance, true),
+        UiIcon::Statistics, (balance >= 0.0 ? "+" : "") + compact_number(balance, true),
         balance >= 0.0 ? ok : danger);
     draw_vital(vitals.x + half, vitals.y + 39.0F * scale,
-        "ALERT", std::to_string(presentation.hud.warning_count),
+        UiIcon::Warning, std::to_string(presentation.hud.warning_count),
         presentation.hud.warning_count == 0U ? muted : warn);
 
     const auto& tools = layout.bottom_blocks[3];
-    label(canvas, tools.x + 9.0F * scale, tools.y + 4.0F * scale,
-        "BUILD TOOLS", 0.70F * scale, muted);
+    canvas.icon(category_icon(state.category),
+        {tools.x + 9.0F * scale, tools.y + 3.0F * scale,
+            15.0F * scale, 15.0F * scale}, category_color(state.category));
     const auto active_tool =
         ascii_text(tool_name(presentation.hud.active_tool), 14U);
-    label(canvas, tools.x + tools.width -
-        label_width(active_tool, 0.70F * scale) - 9.0F * scale,
-        tools.y + 4.0F * scale, active_tool, 0.70F * scale, accent);
+    fit_label(canvas,
+        {tools.x + 29.0F * scale, tools.y + 2.0F * scale,
+            std::max(0.0F, tools.width - 42.0F * scale), 17.0F * scale},
+        active_tool, 0.70F * scale, accent);
     const UiControl* build_end = nullptr;
     const UiControl* management_start = nullptr;
     for (const auto& control : layout.controls) {
@@ -645,14 +743,21 @@ void draw_context_panel(Canvas& canvas, const PlayerUiLayout& layout,
     const Color category = category_color(state.category);
     surface(canvas, layout.context_panel, dense, 11.0F * scale, scale,
         {category[0], category[1], category[2], 0.38F});
-    label(canvas, layout.context_panel.x + 13.0F * scale,
-        layout.context_panel.y + 12.0F * scale,
-        category_title(state.category), 1.10F * scale, text);
+    canvas.icon(category_icon(state.category),
+        {layout.context_panel.x + 12.0F * scale,
+            layout.context_panel.y + 9.0F * scale,
+            20.0F * scale, 20.0F * scale}, category);
+    fit_label(canvas,
+        {layout.context_panel.x + 39.0F * scale,
+            layout.context_panel.y + 7.0F * scale,
+            std::max(0.0F, layout.context_panel.width - 190.0F * scale),
+            25.0F * scale},
+        category_title(state.category), 1.02F * scale, text);
     if (presentation.preview_active) {
         const auto cost =
             "COST " + compact_number(presentation.estimated_cost, true);
         label(canvas, layout.context_panel.x + layout.context_panel.width -
-            label_width(cost, 0.82F * scale) - 43.0F * scale,
+            label_width(cost, 0.82F * scale, scale) - 43.0F * scale,
             layout.context_panel.y + 13.0F * scale, cost,
             0.82F * scale,
             presentation.preview_valid ? warn : danger);
@@ -695,9 +800,10 @@ void draw_news(Canvas& canvas, const PlayerUiLayout& layout,
     surface(canvas, layout.news_dock,
         {0.043F, 0.071F, 0.098F, 0.76F},
         12.0F * scale, scale);
-    label(canvas, layout.news_dock.x + 12.0F * scale,
-        layout.news_dock.y + 11.0F * scale,
-        "CITY FEED", 0.96F * scale, text);
+    canvas.icon(UiIcon::Advisor,
+        {layout.news_dock.x + 10.0F * scale,
+            layout.news_dock.y + 8.0F * scale,
+            17.0F * scale, 17.0F * scale}, accent);
     const std::size_t feed_count = !presentation.city_feed.empty() ?
         presentation.city_feed.size() : presentation.notifications.size();
     const auto count_text =
@@ -749,12 +855,17 @@ void draw_news(Canvas& canvas, const PlayerUiLayout& layout,
             {0.043F, 0.071F, 0.098F, 0.88F},
             10.0F * scale, scale,
             {tier[0], tier[1], tier[2], 0.42F});
-        label(canvas, item_rect.x + 10.0F * scale,
-            item_rect.y + 6.0F * scale,
-            title_value, 0.88F * scale, text);
-        label(canvas, item_rect.x + 10.0F * scale,
-            item_rect.y + item_rect.height - 10.0F * scale,
-            detail_value, 0.66F * scale, tier);
+        fit_label(canvas,
+            {item_rect.x + 10.0F * scale, item_rect.y + 3.0F * scale,
+                std::max(0.0F, item_rect.width - 20.0F * scale),
+                std::max(0.0F, item_height * 0.5F)},
+            title_value, 0.82F * scale, text);
+        fit_label(canvas,
+            {item_rect.x + 10.0F * scale,
+                item_rect.y + item_rect.height * 0.5F,
+                std::max(0.0F, item_rect.width - 20.0F * scale),
+                std::max(0.0F, item_height * 0.5F - 3.0F * scale)},
+            detail_value, 0.62F * scale, tier);
     }
 }
 
@@ -1406,6 +1517,7 @@ PlayerUiMesh build_player_ui_mesh(
         build_player_ui_layout(width, height, state);
     if (!layout.valid(width, height)) return {};
     const float scale = layout.scale;
+    canvas.ui_scale = scale;
     DrawnControls drawn{};
 
     if (state.screen == UiScreen::MainMenu ||

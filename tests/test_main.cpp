@@ -2874,9 +2874,9 @@ void player_ui_command_tests() {
     city_presentation.calendar_year = 2037U;
     city_presentation.calendar_month = 9U;
     city_presentation.demand_values = {0.2, 0.55, 0.9};
-    city_presentation.city_status[0] = {"PWR", "POWER", 0.92};
-    city_presentation.city_status[1] = {"WTR", "WATER", 0.68};
-    city_presentation.city_status[2] = {"FIRE", "FIRE COVERAGE", 0.41};
+    city_presentation.city_status[0] = {"PWR", "POWER", 0.92, UiIcon::Electricity};
+    city_presentation.city_status[1] = {"WTR", "WATER", 0.68, UiIcon::Water};
+    city_presentation.city_status[2] = {"FIRE", "FIRE COVERAGE", 0.41, UiIcon::Fire};
     city_presentation.city_status_count = 3U;
     city_presentation.city_feed = city_feed;
     PlayerUiBuildMetrics city_metrics_a{};
@@ -2888,7 +2888,7 @@ void player_ui_command_tests() {
     CHECK(city_metrics_a.indices == city_metrics_b.indices);
     CHECK(city_metrics_a.glyphs == city_metrics_b.glyphs);
     CHECK(city_metrics_a.icons == city_metrics_b.icons);
-    CHECK(city_metrics_a.icons >= 16U);
+    CHECK(city_metrics_a.icons > 16U);
     CHECK(city_metrics_a.icon_atlas_pages == 1U);
     CHECK(city_metrics_a.icon_atlas_bytes > 0U);
     CHECK(city_mesh_a.icon_atlas != nullptr);

@@ -562,6 +562,8 @@ UiIcon ui_control_icon(UiControlId control) noexcept {
         return UiIcon::Play;
     case UiControlId::SpeedTwo: case UiControlId::SpeedFour:
         return UiIcon::FastForward;
+    case UiControlId::MainNewGame: return UiIcon::Terrain;
+    case UiControlId::MainCredits: return UiIcon::Information;
     case UiControlId::Roads: case UiControlId::RoadLocal: case UiControlId::RoadCollector:
     case UiControlId::RoadArterial: case UiControlId::RoadHighway:
         return UiIcon::Roads;
