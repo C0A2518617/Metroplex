@@ -58,8 +58,21 @@ a deterministic convex-hull fallback.
 The node cache owns lane endpoint and possible movement descriptors as future
 signal/lane-connector input, but Phase 3B does not add lane movements to the
 global routing CSR. A segment edit invalidates its endpoint nodes and the
-segments connected to those nodes only. Markings, turning paths, signals, and
-crosswalks remain later work.
+segments connected to those nodes only. The Phase 5A presentation pass now
+derives Japanese road markings and junction presentation controls without
+changing that routing state: local streets omit an automatic centre line,
+priority intersections mark only minor approaches, and rendered crossings
+connect to curb ramps and tactile warning paving. Signalized presentation
+nodes also derive signal heads, but phase timing and turning simulation remain
+later work. Longitudinal paint now carries a junction-mouth
+clearance so it ends before those crossings. Collector-and-larger roads derive
+spaced street lights, arterials derive pedestrian fences, and highways derive
+guardrails. Near detail additionally derives speed-limit signs from the
+compiled lane speed, hydrants on pedestrian streets, and protective bollards
+at crossing landings. Nearly straight degree-two connections with unequal
+cross-sections use a bounded taper between their exact sweep mouths instead of
+an abrupt width step. All of these are LOD-aware render geometry rather than
+persisted assets.
 
 Phase 3.5 adds a separate Corridor save section without changing the Roads
 section or `RoadSourceSegment`. Every placed segment persists an asset UUID and

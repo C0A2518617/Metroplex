@@ -2148,7 +2148,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             world_config.seed = terrain_config.seed;
             utility_world = world::ChunkWorld(world_config);
 
-            road_source = transport::RoadNetworkSource{};
+            // Product New Game is blank. The fixed renderer benchmark keeps
+            // its authored road fixture so CLOSE/BLOCK captures exercise the
+            // real Segment/Junction path instead of stale pre-reset GPU pages.
+            road_source = render_benchmark ?
+                make_camera_world_surface_fixture(fixed_road_density) :
+                transport::RoadNetworkSource{};
             routing = transport::RoadNetwork{};
             std::string corridor_error;
             if (!corridor_runtime.synchronize(road_source, &corridor_error))
@@ -2225,14 +2230,20 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             renderer.set_terrain_material(terrain_config.fixture, terrain_config.seed,
                 static_cast<float>(terrain_config.water_level), terrain_debug_mode);
             terrain_heightfield = terrain::TerrainHeightfield(terrain_config);
+            reset_world_for_new_game();
             terrain_cache = {};
             water_cache = {};
             hydrology = terrain::HydrologySystem{};
             water_geography = {};
             // Road surface vertices contain terrain-relative heights baked at
-            // mesh build time.  A new world changes the terrain seed, so the
-            // existing road render cache must be rebound and rebuilt as well.
+            // mesh build time. A new world also replaces the complete topology;
+            // reconstructing the cache guarantees removed node-only Junction
+            // pages cannot survive the reset on the GPU.
+            road_cache = graphics::RoadRenderPageCache(road_cache.page_size());
             road_cache.set_terrain(&terrain_heightfield);
+            road_cache.set_corridor_bindings(corridor_runtime.bindings());
+            (void)road_cache.set_detail_level(
+                graphics::corridor_render_lod_for_camera(camera.world_height));
             road_cache.mark_all_dirty(road_source);
             water_stream_pending.clear();
             cached_rail_render_hash = std::numeric_limits<std::uint64_t>::max();
@@ -2253,7 +2264,6 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             water_upload_required = true;
             page_upload_required = true;
             building_upload_required = true;
-            reset_world_for_new_game();
             game_rules.mode = demo_build ? game::GameMode::Demo : game::GameMode::Standard;
             game_rules.maximum_elapsed_ticks = demo_build ? 2'400U : 0U;
             game_rules.auto_pause_critical = !demo_build;
@@ -3031,7 +3041,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     std::string builder_error;
                     if (action == "openPreset") {
                         const auto preset_name = web_json_string(message, "preset").value_or("Local");
-                        const auto preset = preset_name == "Collector" ? corridor::BuiltInCorridorPreset::Collector :
+                        const auto preset = preset_name == "Japanese2Lane" ? corridor::BuiltInCorridorPreset::Japanese2Lane :
+                            preset_name == "Japanese4Lane" ? corridor::BuiltInCorridorPreset::Japanese4Lane :
+                            preset_name == "Japanese6Lane" ? corridor::BuiltInCorridorPreset::Japanese6Lane :
+                            preset_name == "Japanese8Lane" ? corridor::BuiltInCorridorPreset::Japanese8Lane :
+                            preset_name == "Collector" ? corridor::BuiltInCorridorPreset::Collector :
                             preset_name == "Arterial" ? corridor::BuiltInCorridorPreset::Arterial :
                             preset_name == "Highway" ? corridor::BuiltInCorridorPreset::Highway :
                             corridor::BuiltInCorridorPreset::LocalStreet;

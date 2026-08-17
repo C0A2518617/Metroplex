@@ -1974,6 +1974,10 @@ button {
       </header>
       <div class="road-builder-body">
         <div class="road-builder-presets" aria-label="プリセット">
+          <button data-road-builder-preset="Japanese2Lane">2車線生活道路</button>
+          <button data-road-builder-preset="Japanese4Lane">4車線道路</button>
+          <button data-road-builder-preset="Japanese6Lane">6車線幹線道路</button>
+          <button data-road-builder-preset="Japanese8Lane">8車線大通り</button>
           <button data-road-builder-preset="Local">Localから作成</button>
           <button data-road-builder-preset="Collector">Collectorから作成</button>
           <button data-road-builder-preset="Arterial">Arterialから作成</button>
@@ -3294,7 +3298,11 @@ function roadBuilderLocalAction(action, detail) {
     Local:[['Sidewalk',2,'Bidirectional'],['VehicleLane',3.2,'Backward'],['VehicleLane',3.2,'Forward'],['Sidewalk',2,'Bidirectional']],
     Collector:[['Sidewalk',2.5,'Bidirectional'],['VehicleLane',3.2,'Backward'],['VehicleLane',3.2,'Forward'],['Sidewalk',2.5,'Bidirectional']],
     Arterial:[['Sidewalk',2,'Bidirectional'],['VehicleLane',3.2,'Backward'],['VehicleLane',3.2,'Backward'],['Median',1,'None'],['VehicleLane',3.2,'Forward'],['VehicleLane',3.2,'Forward'],['Sidewalk',2,'Bidirectional']],
-    Highway:[['Shoulder',1,'None'],['VehicleLane',3.5,'Backward'],['VehicleLane',3.5,'Backward'],['Median',2,'None'],['VehicleLane',3.5,'Forward'],['VehicleLane',3.5,'Forward'],['Shoulder',1,'None']]
+    Highway:[['Shoulder',1,'None'],['VehicleLane',3.5,'Backward'],['VehicleLane',3.5,'Backward'],['Median',2,'None'],['VehicleLane',3.5,'Forward'],['VehicleLane',3.5,'Forward'],['Shoulder',1,'None']],
+    Japanese2Lane:[['Sidewalk',2.5,'Bidirectional'],['VehicleLane',3.25,'Backward'],['VehicleLane',3.25,'Forward'],['Sidewalk',2.5,'Bidirectional']],
+    Japanese4Lane:[['Sidewalk',3,'Bidirectional'],['VehicleLane',3.25,'Backward'],['VehicleLane',3.25,'Backward'],['Median',1.2,'None'],['VehicleLane',3.25,'Forward'],['VehicleLane',3.25,'Forward'],['Sidewalk',3,'Bidirectional']],
+    Japanese6Lane:[['Sidewalk',3,'Bidirectional'],['VehicleLane',3.25,'Backward'],['VehicleLane',3.25,'Backward'],['VehicleLane',3.25,'Backward'],['Median',2,'None'],['VehicleLane',3.25,'Forward'],['VehicleLane',3.25,'Forward'],['VehicleLane',3.25,'Forward'],['Sidewalk',3,'Bidirectional']],
+    Japanese8Lane:[['Sidewalk',3.5,'Bidirectional'],['Shoulder',.5,'None'],['VehicleLane',3.25,'Backward'],['VehicleLane',3.25,'Backward'],['VehicleLane',3.25,'Backward'],['VehicleLane',3.25,'Backward'],['Median',3,'None'],['VehicleLane',3.25,'Forward'],['VehicleLane',3.25,'Forward'],['VehicleLane',3.25,'Forward'],['VehicleLane',3.25,'Forward'],['Shoulder',.5,'None'],['Sidewalk',3.5,'Bidirectional']]
   };
   if (action === 'openPreset') {
     const preset = detail.preset || 'Local';

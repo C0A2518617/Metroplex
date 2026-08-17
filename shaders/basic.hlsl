@@ -138,6 +138,11 @@ float3 roadMaterial(PixelInput input) {
     const float longitudinal = input.roadCoordinates.y;
     const bool junction = (input.roadFlags & 1U) != 0U;
     const float detailFade = 1.0f - smoothstep(80.0f, 280.0f, cameraWorldHeight);
+    const uint roadSeed = seedLo ^ (seedHi * 0x9e3779b9U) ^ 0x51f15e5dU;
+    const float asphaltGrain = water_hash01(input.worldPosition.xz, roadSeed, 0.28f) - 0.5f;
+    const float asphaltPatch = water_hash01(input.worldPosition.xz + float2(13.7f, -9.1f),
+        roadSeed ^ 0x85ebca6bU, 3.2f) - 0.5f;
+    asphalt *= 1.0f + detailFade * (asphaltGrain * 0.075f + asphaltPatch * 0.10f);
 
     const bool corridorBand = (input.roadFlags & 2U) != 0U;
     if (corridorBand) {
@@ -147,19 +152,57 @@ float3 roadMaterial(PixelInput input) {
         const bool elementBoundary = (input.roadFlags & 8U) != 0U;
         const bool dashedMarking = (input.roadFlags & 16U) != 0U;
         const bool yellowMarking = (input.roadFlags & 32U) != 0U;
+        const bool tactilePaving = (input.roadFlags & (1U << 24U)) != 0U;
+        const bool guardrail = (input.roadFlags & (1U << 26U)) != 0U;
+        const bool pedestrianFence = (input.roadFlags & (1U << 27U)) != 0U;
+        const bool streetLight = (input.roadFlags & (1U << 28U)) != 0U;
+        const bool lampHead = (input.roadFlags & (1U << 29U)) != 0U;
+        const bool trafficSignal = (input.roadFlags & (1U << 30U)) != 0U;
+        const bool roadsideProp = (input.roadFlags & (1U << 31U)) != 0U;
 
         float3 bandColor = surfaceType == 1U ? float3(0.29f, 0.30f, 0.30f) :
             (surfaceType == 2U ? float3(0.43f, 0.44f, 0.42f) :
             (surfaceType == 3U ? float3(0.30f, 0.27f, 0.24f) : asphalt));
-        if (elementType == 1U) bandColor = float3(0.43f, 0.44f, 0.42f); // Sidewalk
-        else if (elementType == 2U) bandColor = float3(0.28f, 0.29f, 0.28f); // Median
+        if (elementType == 1U) { // Sidewalk
+            const float2 pavingCell = abs(frac(input.worldPosition.xz / 0.16f) - 0.5f);
+            const float pavingJoint = 1.0f - smoothstep(0.43f, 0.49f, max(pavingCell.x, pavingCell.y));
+            bandColor = lerp(float3(0.39f, 0.40f, 0.39f), float3(0.46f, 0.47f, 0.45f),
+                (0.35f + pavingJoint * 0.65f) * detailFade);
+        }
+        else if (elementType == 2U) { // Median
+            const float concreteVariation = water_hash01(input.worldPosition.xz, roadSeed ^ 0xc2b2ae35U, 0.8f) - 0.5f;
+            bandColor = float3(0.30f, 0.305f, 0.295f) + concreteVariation * 0.045f * detailFade;
+        }
         else if (elementType == 3U) bandColor = float3(0.16f, 0.17f, 0.17f); // Separator
-        else if (elementType == 4U) bandColor = float3(0.105f, 0.115f, 0.125f); // Shoulder
+        else if (elementType == 4U) bandColor = asphalt * (0.76f + asphaltPatch * 0.08f * detailFade); // Shoulder
         else if (elementType == 5U) bandColor = float3(0.15f, 0.16f, 0.17f); // Parking
         else if (elementType == 6U) bandColor = float3(0.24f, 0.31f, 0.20f); // Decoration
         else if (elementType == 7U) bandColor = float3(0.34f, 0.18f, 0.14f); // Bike lane
         else if (elementType == 8U || elementType == 9U) bandColor = float3(0.20f, 0.19f, 0.19f);
         else if (elementType == 10U) bandColor = float3(0.38f, 0.39f, 0.37f); // Platform
+
+        if (tactilePaving) {
+            const float2 tactileCell = frac(input.worldPosition.xz / 0.12f) - 0.5f;
+            const float raisedDot = 1.0f - smoothstep(0.13f, 0.28f, length(tactileCell));
+            bandColor = lerp(float3(0.73f, 0.57f, 0.06f), float3(0.96f, 0.82f, 0.18f),
+                (0.35f + raisedDot * 0.65f) * max(detailFade, 0.4f));
+        }
+        if (guardrail) bandColor = float3(0.55f, 0.57f, 0.58f);
+        if (pedestrianFence) bandColor = float3(0.35f, 0.38f, 0.37f);
+        if (streetLight) bandColor = float3(0.22f, 0.24f, 0.25f);
+        if (lampHead) bandColor = float3(1.0f, 0.88f, 0.56f);
+        if (roadsideProp) {
+            bandColor = elementType == 10U ? float3(0.78f, 0.06f, 0.045f) :
+                (elementType == 6U ? float3(0.82f, 0.10f, 0.045f) :
+                (elementType == 5U ? float3(0.91f, 0.91f, 0.86f) :
+                float3(0.16f, 0.18f, 0.18f)));
+        }
+        if (trafficSignal) {
+            bandColor = elementType == 7U ? float3(1.0f, 0.04f, 0.025f) :
+                (elementType == 6U ? float3(1.0f, 0.56f, 0.025f) :
+                (elementType == 10U ? float3(0.04f, 0.92f, 0.22f) :
+                float3(0.10f, 0.12f, 0.115f)));
+        }
 
         if (elementBoundary) bandColor = float3(0.085f, 0.09f, 0.095f);
         if (laneMarking) {

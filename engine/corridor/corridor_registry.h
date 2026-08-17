@@ -13,6 +13,10 @@ enum class BuiltInCorridorPreset : std::uint8_t {
     Collector,
     Arterial,
     Highway,
+    Japanese2Lane,
+    Japanese4Lane,
+    Japanese6Lane,
+    Japanese8Lane,
 };
 
 class RuntimeCorridorRegistry {

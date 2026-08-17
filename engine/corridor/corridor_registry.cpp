@@ -106,12 +106,126 @@ CorridorDefinition highway() {
     return value;
 }
 
+CorridorDefinition japanese_two_lane() {
+    CorridorDefinition value{};
+    value.asset_id = built_in_corridor_asset_id(BuiltInCorridorPreset::Japanese2Lane);
+    value.name = "Japanese 2-Lane Residential";
+    value.elements = {
+        element(1U, CorridorElementType::Sidewalk, 2.5, CorridorDirection::Bidirectional,
+            mode_mask(CorridorMode::Pedestrian), CorridorSurface::Paving, true, true, 5.0, 0.0),
+        element(2U, CorridorElementType::VehicleLane, 3.25, CorridorDirection::Backward,
+            road_modes, CorridorSurface::Asphalt, false, false, 40.0, 128.0),
+        element(3U, CorridorElementType::VehicleLane, 3.25, CorridorDirection::Forward,
+            road_modes, CorridorSurface::Asphalt, false, false, 40.0, 128.0),
+        element(4U, CorridorElementType::Sidewalk, 2.5, CorridorDirection::Bidirectional,
+            mode_mask(CorridorMode::Pedestrian), CorridorSurface::Paving, true, true, 5.0, 0.0)};
+    value.geometry_rules = {8.0, 0.10};
+    value.simulation_rules.free_flow_cost = 1.50;
+    value.visual_style = {CorridorSurface::Asphalt, 3.25, 0.10, 0.15, false, 1U};
+    return value;
+}
+
+CorridorDefinition japanese_four_lane() {
+    CorridorDefinition value{};
+    value.asset_id = built_in_corridor_asset_id(BuiltInCorridorPreset::Japanese4Lane);
+    value.name = "Japanese 4-Lane Avenue";
+    value.elements = {
+        element(1U, CorridorElementType::Sidewalk, 3.0, CorridorDirection::Bidirectional,
+            mode_mask(CorridorMode::Pedestrian), CorridorSurface::Paving, true, true, 5.0, 0.0),
+        element(2U, CorridorElementType::VehicleLane, 3.25, CorridorDirection::Backward,
+            road_modes, CorridorSurface::Asphalt, false, false, 50.0, 160.0),
+        element(3U, CorridorElementType::VehicleLane, 3.25, CorridorDirection::Backward,
+            road_modes, CorridorSurface::Asphalt, false, false, 50.0, 160.0),
+        element(4U, CorridorElementType::Median, 1.2, CorridorDirection::None,
+            0U, CorridorSurface::Concrete, false, false, 0.0, 0.0),
+        element(5U, CorridorElementType::VehicleLane, 3.25, CorridorDirection::Forward,
+            road_modes, CorridorSurface::Asphalt, false, false, 50.0, 160.0),
+        element(6U, CorridorElementType::VehicleLane, 3.25, CorridorDirection::Forward,
+            road_modes, CorridorSurface::Asphalt, false, false, 50.0, 160.0),
+        element(7U, CorridorElementType::Sidewalk, 3.0, CorridorDirection::Bidirectional,
+            mode_mask(CorridorMode::Pedestrian), CorridorSurface::Paving, true, true, 5.0, 0.0)};
+    value.geometry_rules = {12.0, 0.08};
+    value.simulation_rules.free_flow_cost = 1.15;
+    value.visual_style = {CorridorSurface::Asphalt, 3.25, 0.10, 0.15, true, 3U};
+    return value;
+}
+
+CorridorDefinition japanese_six_lane() {
+    CorridorDefinition value{};
+    value.asset_id = built_in_corridor_asset_id(BuiltInCorridorPreset::Japanese6Lane);
+    value.name = "Japanese 6-Lane Arterial";
+    value.elements = {
+        element(1U, CorridorElementType::Sidewalk, 3.0, CorridorDirection::Bidirectional,
+            mode_mask(CorridorMode::Pedestrian), CorridorSurface::Paving, true, true, 5.0, 0.0),
+        element(2U, CorridorElementType::VehicleLane, 3.25, CorridorDirection::Backward,
+            road_modes, CorridorSurface::Asphalt, false, false, 60.0, 192.0),
+        element(3U, CorridorElementType::VehicleLane, 3.25, CorridorDirection::Backward,
+            road_modes, CorridorSurface::Asphalt, false, false, 60.0, 192.0),
+        element(4U, CorridorElementType::VehicleLane, 3.25, CorridorDirection::Backward,
+            road_modes, CorridorSurface::Asphalt, false, false, 60.0, 192.0),
+        element(5U, CorridorElementType::Median, 2.0, CorridorDirection::None,
+            0U, CorridorSurface::Concrete, false, false, 0.0, 0.0),
+        element(6U, CorridorElementType::VehicleLane, 3.25, CorridorDirection::Forward,
+            road_modes, CorridorSurface::Asphalt, false, false, 60.0, 192.0),
+        element(7U, CorridorElementType::VehicleLane, 3.25, CorridorDirection::Forward,
+            road_modes, CorridorSurface::Asphalt, false, false, 60.0, 192.0),
+        element(8U, CorridorElementType::VehicleLane, 3.25, CorridorDirection::Forward,
+            road_modes, CorridorSurface::Asphalt, false, false, 60.0, 192.0),
+        element(9U, CorridorElementType::Sidewalk, 3.0, CorridorDirection::Bidirectional,
+            mode_mask(CorridorMode::Pedestrian), CorridorSurface::Paving, true, true, 5.0, 0.0)};
+    value.geometry_rules = {16.0, 0.07};
+    value.simulation_rules.free_flow_cost = 1.00;
+    value.visual_style = {CorridorSurface::Asphalt, 3.25, 0.10, 0.15, true, 3U};
+    return value;
+}
+
+CorridorDefinition japanese_eight_lane() {
+    CorridorDefinition value{};
+    value.asset_id = built_in_corridor_asset_id(BuiltInCorridorPreset::Japanese8Lane);
+    value.name = "Japanese 8-Lane Boulevard";
+    value.elements = {
+        element(1U, CorridorElementType::Sidewalk, 3.5, CorridorDirection::Bidirectional,
+            mode_mask(CorridorMode::Pedestrian), CorridorSurface::Paving, true, true, 5.0, 0.0),
+        element(2U, CorridorElementType::Shoulder, 0.5, CorridorDirection::None,
+            mode_mask(CorridorMode::Emergency), CorridorSurface::Asphalt, false, false, 0.0, 0.0),
+        element(3U, CorridorElementType::VehicleLane, 3.25, CorridorDirection::Backward,
+            road_modes, CorridorSurface::Asphalt, false, false, 60.0, 224.0),
+        element(4U, CorridorElementType::VehicleLane, 3.25, CorridorDirection::Backward,
+            road_modes, CorridorSurface::Asphalt, false, false, 60.0, 224.0),
+        element(5U, CorridorElementType::VehicleLane, 3.25, CorridorDirection::Backward,
+            road_modes, CorridorSurface::Asphalt, false, false, 60.0, 224.0),
+        element(6U, CorridorElementType::VehicleLane, 3.25, CorridorDirection::Backward,
+            road_modes, CorridorSurface::Asphalt, false, false, 60.0, 224.0),
+        element(7U, CorridorElementType::Median, 3.0, CorridorDirection::None,
+            0U, CorridorSurface::Concrete, false, false, 0.0, 0.0),
+        element(8U, CorridorElementType::VehicleLane, 3.25, CorridorDirection::Forward,
+            road_modes, CorridorSurface::Asphalt, false, false, 60.0, 224.0),
+        element(9U, CorridorElementType::VehicleLane, 3.25, CorridorDirection::Forward,
+            road_modes, CorridorSurface::Asphalt, false, false, 60.0, 224.0),
+        element(10U, CorridorElementType::VehicleLane, 3.25, CorridorDirection::Forward,
+            road_modes, CorridorSurface::Asphalt, false, false, 60.0, 224.0),
+        element(11U, CorridorElementType::VehicleLane, 3.25, CorridorDirection::Forward,
+            road_modes, CorridorSurface::Asphalt, false, false, 60.0, 224.0),
+        element(12U, CorridorElementType::Shoulder, 0.5, CorridorDirection::None,
+            mode_mask(CorridorMode::Emergency), CorridorSurface::Asphalt, false, false, 0.0, 0.0),
+        element(13U, CorridorElementType::Sidewalk, 3.5, CorridorDirection::Bidirectional,
+            mode_mask(CorridorMode::Pedestrian), CorridorSurface::Paving, true, true, 5.0, 0.0)};
+    value.geometry_rules = {20.0, 0.06};
+    value.simulation_rules.free_flow_cost = 0.92;
+    value.visual_style = {CorridorSurface::Asphalt, 3.25, 0.10, 0.15, true, 3U};
+    return value;
+}
+
 BuiltInCorridorPreset sanitize(BuiltInCorridorPreset preset) noexcept {
     switch (preset) {
     case BuiltInCorridorPreset::LocalStreet:
     case BuiltInCorridorPreset::Collector:
     case BuiltInCorridorPreset::Arterial:
-    case BuiltInCorridorPreset::Highway: return preset;
+    case BuiltInCorridorPreset::Highway:
+    case BuiltInCorridorPreset::Japanese2Lane:
+    case BuiltInCorridorPreset::Japanese4Lane:
+    case BuiltInCorridorPreset::Japanese6Lane:
+    case BuiltInCorridorPreset::Japanese8Lane: return preset;
     }
     return BuiltInCorridorPreset::LocalStreet;
 }
@@ -180,6 +294,10 @@ const RuntimeCorridorRegistry& built_in_corridor_registry() noexcept {
         add(collector());
         add(arterial());
         add(highway());
+        add(japanese_two_lane());
+        add(japanese_four_lane());
+        add(japanese_six_lane());
+        add(japanese_eight_lane());
         return value;
     }();
     return registry;

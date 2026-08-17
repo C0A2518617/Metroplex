@@ -34,6 +34,16 @@ enum RoadRenderFlags : std::uint32_t {
     RoadRenderElementBoundary = 1U << 3U,
     RoadRenderDashedMarking = 1U << 4U,
     RoadRenderYellowMarking = 1U << 5U,
+    RoadRenderStopLine = 1U << 6U,
+    RoadRenderCrosswalk = 1U << 7U,
+    RoadRenderTactilePaving = 1U << 24U,
+    RoadRenderCurbRamp = 1U << 25U,
+    RoadRenderGuardrail = 1U << 26U,
+    RoadRenderPedestrianFence = 1U << 27U,
+    RoadRenderStreetLight = 1U << 28U,
+    RoadRenderLampHead = 1U << 29U,
+    RoadRenderTrafficSignal = 1U << 30U,
+    RoadRenderRoadsideProp = 1U << 31U,
 };
 
 inline constexpr std::uint32_t road_render_element_shift = 8U;
@@ -52,6 +62,10 @@ inline constexpr double road_surface_render_offset = 0.035;
 inline constexpr double road_junction_render_offset = road_surface_render_offset;
 inline constexpr double road_element_boundary_render_offset = 0.003;
 inline constexpr double road_lane_marking_render_offset = 0.006;
+inline constexpr double road_sidewalk_render_offset = 0.012;
+inline constexpr double road_median_render_offset = 0.020;
+inline constexpr double road_separator_render_offset = 0.015;
+inline constexpr double road_shoulder_render_offset = 0.001;
 
 struct RoadRenderMesh {
     std::vector<RoadRenderVertex> vertices;
@@ -60,11 +74,21 @@ struct RoadRenderMesh {
     std::size_t bridge_deck_vertices = 0;
     std::size_t pier_count = 0;
     std::size_t tunnel_portal_count = 0;
+    std::size_t guardrail_sections = 0;
+    std::size_t fence_sections = 0;
+    std::size_t streetlight_count = 0;
+    std::size_t speed_sign_count = 0;
+    std::size_t traffic_signal_count = 0;
+    std::size_t bollard_count = 0;
+    std::size_t hydrant_count = 0;
 };
 
 struct RoadSegmentEndpointCutback {
     transport::RoadSourceNodeId node_id = 0;
     double distance = 0.0;
+    // Geometry still meets the junction at `distance`; longitudinal paint is
+    // held back farther so it cannot run through stop lines or crossings.
+    double marking_clearance = 0.0;
     transport::RoadGeometryPoint center{};
     transport::RoadGeometryPoint clockwise_edge{};
     transport::RoadGeometryPoint counter_clockwise_edge{};
@@ -75,12 +99,21 @@ struct RoadSegmentCutbacks {
     std::optional<RoadSegmentEndpointCutback> to;
 };
 
+enum class RoadJunctionControl : std::uint8_t {
+    Uncontrolled,
+    Priority,
+    SignalizedPresentation,
+};
+
 struct RoadJunctionApproach {
     transport::RoadSegmentId segment_id = 0;
     bool at_from_node = false;
     double angle = 0.0;
     double clockwise_extent = 0.0;
     double counter_clockwise_extent = 0.0;
+    bool priority = false;
+    bool stop_control = false;
+    bool pedestrian_crossing = false;
     RoadSegmentEndpointCutback cutback{};
 };
 
@@ -100,12 +133,18 @@ struct RoadJunctionMovementDescriptor {
 
 struct RoadJunctionGeometry {
     transport::RoadSourceNodeId node_id = 0;
+    RoadJunctionControl control = RoadJunctionControl::Uncontrolled;
     std::vector<RoadJunctionApproach> approaches;
     std::vector<transport::RoadGeometryPoint> footprint;
     std::vector<RoadJunctionLaneEndpoint> lane_endpoints;
     std::vector<RoadJunctionMovementDescriptor> movements;
     RoadRenderMesh mesh;
     std::size_t sidewalk_corner_patches = 0;
+    std::size_t stop_lines = 0;
+    std::size_t crosswalk_stripes = 0;
+    std::size_t curb_ramps = 0;
+    std::size_t tactile_patches = 0;
+    bool width_transition = false;
     bool used_bounded_fallback = false;
     bool used_convex_hull_fallback = false;
 };
@@ -126,12 +165,14 @@ using RoadCorridorRuntimeMap =
     const transport::RoadNetworkSource& source,
     const transport::RoadSourceNode& node,
     const terrain::TerrainHeightfield* terrain = nullptr,
-    const RoadCorridorRuntimeMap* corridor_bindings = nullptr);
+    const RoadCorridorRuntimeMap* corridor_bindings = nullptr,
+    CorridorRenderLod lod = CorridorRenderLod::Near);
 
 class RoadNodeRenderCache {
 public:
     void set_terrain(const terrain::TerrainHeightfield* terrain) noexcept { terrain_ = terrain; }
     void set_corridor_bindings(std::span<const transport::RoadSegmentCorridorBinding> bindings);
+    bool set_detail_level(CorridorRenderLod lod) noexcept;
     void mark_segment_created(transport::RoadSegmentId segment);
     void mark_segment_modified(transport::RoadSegmentId segment);
     void mark_segment_removed(transport::RoadSegmentId segment);
@@ -168,6 +209,7 @@ private:
     std::vector<transport::RoadSourceNodeId> removed_nodes_;
     std::vector<transport::RoadSegmentId> affected_segments_;
     RoadNodeRenderMetrics metrics_{};
+    CorridorRenderLod detail_level_ = CorridorRenderLod::Near;
 };
 
 struct RoadRenderMetrics {
@@ -241,6 +283,13 @@ struct RoadPagedRenderMetrics {
     std::size_t bridge_deck_vertices = 0;
     std::size_t pier_count = 0;
     std::size_t tunnel_portal_count = 0;
+    std::size_t guardrail_sections = 0;
+    std::size_t fence_sections = 0;
+    std::size_t streetlight_count = 0;
+    std::size_t speed_sign_count = 0;
+    std::size_t traffic_signal_count = 0;
+    std::size_t bollard_count = 0;
+    std::size_t hydrant_count = 0;
 };
 
 struct RoadDebugColor {

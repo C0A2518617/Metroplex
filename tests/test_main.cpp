@@ -1990,8 +1990,8 @@ void corridor_phase_one_compatibility_tests() {
     CHECK(static_cast<std::uint8_t>(RoadProfile::Collector) == 3U);
 
     const auto& registry = built_in_corridor_registry();
-    CHECK(registry.definitions().size() == 4U);
-    CHECK(registry.runtime_types().size() == 4U);
+    CHECK(registry.definitions().size() == 8U);
+    CHECK(registry.runtime_types().size() == 8U);
     CHECK(registry.state_hash() != 0U);
     CHECK(registry.state_hash() == built_in_corridor_registry().state_hash());
 
@@ -2050,6 +2050,33 @@ void corridor_phase_one_compatibility_tests() {
         CHECK(repeated.success());
         CHECK(repeated.runtime.content_hash == runtime.content_hash);
         CHECK(std::abs(repeated.runtime.total_width - runtime.total_width) < 1.0e-12);
+    }
+
+    struct ExpectedJapanesePreset {
+        BuiltInCorridorPreset preset;
+        std::size_t lanes;
+        double width;
+        bool median;
+        bool shoulders;
+    };
+    constexpr std::array japanese_presets{
+        ExpectedJapanesePreset{BuiltInCorridorPreset::Japanese2Lane, 2U, 11.5, false, false},
+        ExpectedJapanesePreset{BuiltInCorridorPreset::Japanese4Lane, 4U, 20.2, true, false},
+        ExpectedJapanesePreset{BuiltInCorridorPreset::Japanese6Lane, 6U, 27.5, true, false},
+        ExpectedJapanesePreset{BuiltInCorridorPreset::Japanese8Lane, 8U, 37.0, true, true}};
+    for (const auto& value : japanese_presets) {
+        const auto& runtime = built_in_runtime_corridor(value.preset);
+        CHECK(std::abs(runtime.total_width - value.width) < 1.0e-9);
+        CHECK(std::count_if(runtime.bands.begin(), runtime.bands.end(), [](const auto& band) {
+            return band.type == CorridorElementType::VehicleLane;
+        }) == static_cast<std::ptrdiff_t>(value.lanes));
+        CHECK((std::any_of(runtime.bands.begin(), runtime.bands.end(), [](const auto& band) {
+            return band.type == CorridorElementType::Median;
+        })) == value.median);
+        CHECK((std::any_of(runtime.bands.begin(), runtime.bands.end(), [](const auto& band) {
+            return band.type == CorridorElementType::Shoulder;
+        })) == value.shoulders);
+        CHECK(runtime.left_extent == runtime.right_extent);
     }
 
     auto invalid = road_corridor_definition(RoadProfile::Local);
@@ -2311,13 +2338,78 @@ void corridor_phase_three_segment_mesh_tests() {
     }) == static_cast<std::ptrdiff_t>(definition.elements.size()));
     CHECK(std::count_if(near_section.bands.begin(), near_section.bands.end(), [](const auto& band) {
         return band.role == graphics::CorridorRenderBandRole::LaneMarking && band.yellow;
-    }) == 2);
+    }) == 0);
     CHECK(std::count_if(near_section.bands.begin(), near_section.bands.end(), [](const auto& band) {
         return band.role == graphics::CorridorRenderBandRole::ElementBoundary;
     }) == 2);
     CHECK(graphics::corridor_render_lod_for_camera(32.0) == graphics::CorridorRenderLod::Near);
     CHECK(graphics::corridor_render_lod_for_camera(256.0) == graphics::CorridorRenderLod::Medium);
     CHECK(graphics::corridor_render_lod_for_camera(2048.0) == graphics::CorridorRenderLod::Far);
+
+    const auto& local_runtime = transport::road_corridor_type(RoadProfile::Local);
+    const auto local_policy = graphics::road_marking_policy(local_runtime);
+    const auto local_section = graphics::build_corridor_render_section(
+        local_runtime, graphics::CorridorRenderLod::Near);
+    CHECK(local_policy.centerline == graphics::RoadCenterlineStyle::None);
+    CHECK(!local_policy.edge_lines);
+    CHECK(std::none_of(local_section.bands.begin(), local_section.bands.end(), [](const auto& band) {
+        return band.role == graphics::CorridorRenderBandRole::LaneMarking;
+    }));
+    const auto& collector_runtime = transport::road_corridor_type(RoadProfile::Collector);
+    const auto collector_policy = graphics::road_marking_policy(collector_runtime);
+    const auto collector_section = graphics::build_corridor_render_section(
+        collector_runtime, graphics::CorridorRenderLod::Near);
+    CHECK(collector_policy.centerline == graphics::RoadCenterlineStyle::WhiteDashed);
+    CHECK(std::count_if(collector_section.bands.begin(), collector_section.bands.end(), [](const auto& band) {
+        return band.role == graphics::CorridorRenderBandRole::LaneMarking && band.dashed && !band.yellow;
+    }) == 1);
+    CHECK(std::none_of(collector_section.bands.begin(), collector_section.bands.end(), [](const auto& band) {
+        return band.role == graphics::CorridorRenderBandRole::LaneMarking && band.yellow;
+    }));
+
+    // A Road Builder asset must be presented from its actual cross-section,
+    // even when it was originally duplicated from the Local preset and still
+    // carries that legacy visual code.
+    const auto builder_lane_runtime = [vehicle_modes](std::size_t lane_count) {
+        CorridorDefinition value{};
+        value.asset_id = {0x4C414E4550524553ULL, static_cast<std::uint64_t>(lane_count)};
+        value.name = "RoadBuilderLanePresentation";
+        value.visual_style = {CorridorSurface::Asphalt, 3.25, 0.10, 0.15, false, 1U};
+        value.elements.push_back({1U, CorridorElementType::Sidewalk, 3.0,
+            CorridorDirection::Bidirectional, mode_mask(CorridorMode::Pedestrian),
+            CorridorSurface::Paving, true, true, 5.0, 0.0});
+        for (std::size_t lane = 0U; lane < lane_count; ++lane) {
+            value.elements.push_back({static_cast<std::uint32_t>(lane + 2U),
+                CorridorElementType::VehicleLane, 3.25,
+                lane < lane_count / 2U ? CorridorDirection::Backward : CorridorDirection::Forward,
+                vehicle_modes, CorridorSurface::Asphalt, false, false,
+                lane_count == 2U ? 40.0 : 50.0, 160.0});
+        }
+        value.elements.push_back({static_cast<std::uint32_t>(lane_count + 2U),
+            CorridorElementType::Sidewalk, 3.0, CorridorDirection::Bidirectional,
+            mode_mask(CorridorMode::Pedestrian), CorridorSurface::Paving, true, true, 5.0, 0.0});
+        return compile_corridor_definition(value);
+    };
+    for (const auto lane_count : {2U, 4U, 6U, 8U}) {
+        const auto lane_compiled = builder_lane_runtime(lane_count);
+        CHECK(lane_compiled.success());
+        if (!lane_compiled.success()) continue;
+        const auto presentation = graphics::road_presentation_profile(lane_compiled.runtime);
+        const auto section = graphics::build_corridor_render_section(
+            lane_compiled.runtime, graphics::CorridorRenderLod::Near);
+        CHECK(presentation.lane_count == lane_count);
+        CHECK(presentation.has_outer_sidewalks);
+        CHECK(presentation.road_class == (lane_count == 2U ?
+            graphics::RoadPresentationClass::Local : graphics::RoadPresentationClass::Arterial));
+        CHECK(std::count_if(section.bands.begin(), section.bands.end(), [](const auto& band) {
+            return band.role == graphics::CorridorRenderBandRole::LaneMarking && band.dashed;
+        }) == static_cast<std::ptrdiff_t>(lane_count == 2U ? 0U : lane_count - 2U));
+        CHECK(section.inferred_median == (lane_count >= 6U));
+        CHECK(std::count_if(section.bands.begin(), section.bands.end(), [](const auto& band) {
+            return band.role == graphics::CorridorRenderBandRole::Element &&
+                band.element_type == CorridorElementType::Median;
+        }) == static_cast<std::ptrdiff_t>(lane_count >= 6U ? 1U : 0U));
+    }
 
     RoadNetworkSource source;
     CHECK(source.add_node({1U, {0.0, 0.0}, {}}));
@@ -2369,13 +2461,58 @@ void corridor_phase_three_segment_mesh_tests() {
     const auto curve_mesh = graphics::build_road_segment_mesh(source, source.segments().front(), nullptr, nullptr,
         &runtime, graphics::CorridorRenderLod::Near);
     CHECK(curve_points.size() > 2U);
-    CHECK(curve_mesh.vertices.size() == curve_points.size() * near_section.bands.size() * 2U);
+    CHECK(curve_mesh.vertices.size() >= curve_points.size() * near_section.bands.size() * 2U);
+    CHECK(curve_mesh.fence_sections == 0U);
+    CHECK(curve_mesh.streetlight_count > 0U);
     for (std::size_t point = 0U; point < curve_points.size(); ++point) {
         const auto& left = curve_mesh.vertices[point * 2U];
         const auto& right = curve_mesh.vertices[point * 2U + 1U];
         CHECK(std::abs(std::hypot(static_cast<double>(right.position[0] - left.position[0]),
             static_cast<double>(right.position[2] - left.position[2])) - 3.0) < 1.0e-4);
     }
+
+    RoadNetworkSource furniture_source;
+    CHECK(furniture_source.add_node({1U, {0.0, 0.0}, {}}));
+    CHECK(furniture_source.add_node({2U, {40.0, 0.0}, {}}));
+    CHECK(furniture_source.add_segment({1U, 1U, 2U, RoadProfile::Arterial}));
+    const auto arterial_furniture = graphics::build_road_segment_mesh(
+        furniture_source, furniture_source.segments().front(), nullptr, nullptr, nullptr,
+        graphics::CorridorRenderLod::Near);
+    CHECK(arterial_furniture.fence_sections > 0U);
+    CHECK(arterial_furniture.guardrail_sections == 0U);
+    CHECK(arterial_furniture.streetlight_count > 0U);
+    CHECK(arterial_furniture.speed_sign_count == 2U);
+    CHECK(arterial_furniture.hydrant_count > 0U);
+    CHECK(furniture_source.remove_segment(1U));
+    CHECK(furniture_source.add_segment({1U, 1U, 2U, RoadProfile::HighCapacity}));
+    const auto highway_furniture = graphics::build_road_segment_mesh(
+        furniture_source, furniture_source.segments().front(), nullptr, nullptr, nullptr,
+        graphics::CorridorRenderLod::Near);
+    CHECK(highway_furniture.guardrail_sections > 0U);
+    CHECK(highway_furniture.fence_sections == 0U);
+    CHECK(highway_furniture.streetlight_count > 0U);
+    CHECK(highway_furniture.speed_sign_count == 2U);
+    CHECK(highway_furniture.hydrant_count == 0U);
+    const auto highway_medium = graphics::build_road_segment_mesh(
+        furniture_source, furniture_source.segments().front(), nullptr, nullptr, nullptr,
+        graphics::CorridorRenderLod::Medium);
+    CHECK(highway_medium.guardrail_sections > 0U);
+    CHECK(highway_medium.streetlight_count == 0U);
+    const auto highway_far = graphics::build_road_segment_mesh(
+        furniture_source, furniture_source.segments().front(), nullptr, nullptr, nullptr,
+        graphics::CorridorRenderLod::Far);
+    CHECK(highway_far.guardrail_sections == 0U);
+    CHECK(highway_far.streetlight_count == 0U);
+    CHECK(furniture_source.remove_segment(1U));
+    CHECK(furniture_source.add_segment({1U, 1U, 2U, RoadProfile::Local}));
+    const auto local_furniture = graphics::build_road_segment_mesh(
+        furniture_source, furniture_source.segments().front(), nullptr, nullptr, nullptr,
+        graphics::CorridorRenderLod::Near);
+    CHECK(local_furniture.guardrail_sections == 0U);
+    CHECK(local_furniture.fence_sections == 0U);
+    CHECK(local_furniture.streetlight_count == 0U);
+    CHECK(local_furniture.speed_sign_count == 2U);
+    CHECK(local_furniture.hydrant_count > 0U);
 
     terrain::TerrainConfig terrain_config{};
     terrain_config.fixture = terrain::TerrainFixture::Flat;
@@ -2449,8 +2586,28 @@ void corridor_phase_three_junction_mesh_tests() {
         reordered_t, *reordered_t.find_node(1U));
     CHECK(first_t.approaches.size() == 3U);
     CHECK(first_t.sidewalk_corner_patches == 3U);
+    CHECK(first_t.control == graphics::RoadJunctionControl::Priority);
+    CHECK(first_t.stop_lines == 1U);
+    CHECK(first_t.crosswalk_stripes == 4U);
+    CHECK(first_t.curb_ramps == 2U);
+    CHECK(first_t.tactile_patches == 2U);
+    CHECK(std::count_if(first_t.approaches.begin(), first_t.approaches.end(), [](const auto& approach) {
+        return approach.priority;
+    }) == 2);
+    CHECK(std::count_if(first_t.approaches.begin(), first_t.approaches.end(), [](const auto& approach) {
+        return approach.stop_control && approach.pedestrian_crossing;
+    }) == 1);
     CHECK(first_t.footprint.size() >= 4U);
     CHECK(!first_t.mesh.indices.empty());
+    for (std::size_t index = 0U; index < first_t.footprint.size(); ++index) {
+        const auto flags = first_t.mesh.vertices[index].road_flags;
+        CHECK((flags & graphics::RoadRenderJunction) != 0U);
+        CHECK((flags & graphics::RoadRenderCorridorBand) != 0U);
+        CHECK(((flags >> graphics::road_render_element_shift) & 0xFFU) ==
+            static_cast<std::uint32_t>(corridor::CorridorElementType::VehicleLane));
+        CHECK(((flags >> graphics::road_render_surface_shift) & 0xFFU) ==
+            static_cast<std::uint32_t>(corridor::CorridorSurface::Asphalt));
+    }
     CHECK(first_t.mesh.indices == second_t.mesh.indices);
     CHECK(first_t.mesh.indices == reordered_geometry.mesh.indices);
     CHECK(first_t.footprint.size() == second_t.footprint.size());
@@ -2483,6 +2640,8 @@ void corridor_phase_three_junction_mesh_tests() {
     CHECK(bend_geometry.approaches.size() == 2U);
     CHECK(!bend_geometry.mesh.indices.empty());
     CHECK(bend_geometry.sidewalk_corner_patches == 2U);
+    CHECK(bend_geometry.stop_lines == 0U);
+    CHECK(bend_geometry.crosswalk_stripes == 0U);
     const auto local_extent = transport::road_corridor_type(RoadProfile::Local).left_extent;
     CHECK(std::any_of(bend_geometry.footprint.begin(), bend_geometry.footprint.end(), [local_extent](const auto& point) {
         return point.x < -local_extent * 0.9 && point.y < -local_extent * 0.9;
@@ -2494,6 +2653,55 @@ void corridor_phase_three_junction_mesh_tests() {
     const auto straight_geometry = graphics::build_road_junction_geometry(
         straight_join, *straight_join.find_node(1U));
     CHECK(straight_geometry.mesh.indices.empty());
+
+    graphics::RoadCorridorRuntimeMap transition_bindings{
+        {1U, &built_in_runtime_corridor(BuiltInCorridorPreset::Japanese2Lane)},
+        {2U, &built_in_runtime_corridor(BuiltInCorridorPreset::Japanese8Lane)}};
+    const auto width_transition = graphics::build_road_junction_geometry(
+        straight_join, *straight_join.find_node(1U), nullptr, &transition_bindings);
+    CHECK(width_transition.width_transition);
+    CHECK(!width_transition.mesh.indices.empty());
+    CHECK(width_transition.footprint.size() == 4U);
+    CHECK(std::all_of(width_transition.approaches.begin(), width_transition.approaches.end(),
+        [](const auto& approach) { return approach.cutback.distance > 0.0; }));
+    CHECK(std::any_of(width_transition.footprint.begin(), width_transition.footprint.end(),
+        [](const auto& point) { return std::abs(point.y) > 18.0; }));
+
+    RoadNetworkSource local_cross;
+    CHECK(local_cross.add_node({1U, {0.0, 0.0}, {}}));
+    add_spoke(local_cross, 1U, 2U, {20.0, 0.0});
+    add_spoke(local_cross, 2U, 3U, {0.0, 20.0});
+    add_spoke(local_cross, 3U, 4U, {-20.0, 0.0});
+    add_spoke(local_cross, 4U, 5U, {0.0, -20.0});
+    const auto local_cross_geometry = graphics::build_road_junction_geometry(
+        local_cross, *local_cross.find_node(1U));
+    CHECK(local_cross_geometry.control == graphics::RoadJunctionControl::Uncontrolled);
+    CHECK(local_cross_geometry.stop_lines == 0U);
+    CHECK(local_cross_geometry.crosswalk_stripes == 0U);
+
+    RoadNetworkSource collector_cross;
+    CHECK(collector_cross.add_node({1U, {0.0, 0.0}, {}}));
+    add_spoke(collector_cross, 1U, 2U, {20.0, 0.0}, RoadProfile::Collector);
+    add_spoke(collector_cross, 2U, 3U, {0.0, 20.0}, RoadProfile::Collector);
+    add_spoke(collector_cross, 3U, 4U, {-20.0, 0.0}, RoadProfile::Collector);
+    add_spoke(collector_cross, 4U, 5U, {0.0, -20.0}, RoadProfile::Collector);
+    const auto collector_cross_geometry = graphics::build_road_junction_geometry(
+        collector_cross, *collector_cross.find_node(1U));
+    CHECK(collector_cross_geometry.control == graphics::RoadJunctionControl::SignalizedPresentation);
+    CHECK(collector_cross_geometry.stop_lines == 4U);
+    CHECK(collector_cross_geometry.crosswalk_stripes == 16U);
+    CHECK(collector_cross_geometry.curb_ramps == 8U);
+    CHECK(collector_cross_geometry.tactile_patches == 8U);
+    CHECK(collector_cross_geometry.mesh.traffic_signal_count == 4U);
+    CHECK(collector_cross_geometry.mesh.bollard_count == 8U);
+    CHECK(std::any_of(collector_cross_geometry.mesh.vertices.begin(),
+        collector_cross_geometry.mesh.vertices.end(), [](const auto& vertex) {
+            return (vertex.road_flags & graphics::RoadRenderTrafficSignal) != 0U;
+        }));
+    CHECK(std::any_of(collector_cross_geometry.mesh.vertices.begin(),
+        collector_cross_geometry.mesh.vertices.end(), [](const auto& vertex) {
+            return (vertex.road_flags & graphics::RoadRenderRoadsideProp) != 0U;
+        }));
 
     constexpr std::uint32_t vehicle_modes = CorridorMode::GeneralVehicle | CorridorMode::Bus |
         CorridorMode::Taxi | CorridorMode::Freight | CorridorMode::Emergency;
@@ -2540,6 +2748,11 @@ void corridor_phase_three_junction_mesh_tests() {
     if (geometry != nullptr) {
         CHECK(geometry->approaches.size() == 4U);
         CHECK(geometry->sidewalk_corner_patches == 4U);
+        CHECK(geometry->control == graphics::RoadJunctionControl::Priority);
+        CHECK(geometry->stop_lines == 2U);
+        CHECK(geometry->crosswalk_stripes == 8U);
+        CHECK(geometry->curb_ramps == 4U);
+        CHECK(geometry->tactile_patches == 4U);
         CHECK(!geometry->lane_endpoints.empty());
         CHECK(!geometry->movements.empty());
         CHECK(std::count_if(geometry->mesh.vertices.begin(), geometry->mesh.vertices.end(), [](const auto& vertex) {
@@ -2570,7 +2783,75 @@ void corridor_phase_three_junction_mesh_tests() {
                         point.y - approach.cutback.counter_clockwise_edge.y) < 1.0e-4;
             }
             CHECK(clockwise_seam && counter_clockwise_seam);
+            if (approach.stop_control) {
+                CHECK(approach.cutback.marking_clearance > 0.0);
+                const transport::RoadGeometryPoint outward{
+                    std::cos(approach.angle), std::sin(approach.angle)};
+                for (const auto& vertex : mesh.vertices) {
+                    if ((vertex.road_flags & graphics::RoadRenderLaneMarking) == 0U) continue;
+                    const auto along =
+                        (static_cast<double>(vertex.position[0]) - approach.cutback.center.x) * outward.x +
+                        (static_cast<double>(vertex.position[2]) - approach.cutback.center.y) * outward.y;
+                    CHECK(along >= approach.cutback.marking_clearance - 1.0e-4);
+                }
+            }
         }
+        CHECK(std::count_if(geometry->mesh.vertices.begin(), geometry->mesh.vertices.end(), [](const auto& vertex) {
+            return (vertex.road_flags & graphics::RoadRenderStopLine) != 0U;
+        }) == 8);
+        CHECK(std::count_if(geometry->mesh.vertices.begin(), geometry->mesh.vertices.end(), [](const auto& vertex) {
+            return (vertex.road_flags & graphics::RoadRenderCrosswalk) != 0U;
+        }) == static_cast<std::ptrdiff_t>(geometry->crosswalk_stripes * 4U));
+        const auto verify_marking_orientation = [&](std::uint32_t flag, bool along_road) {
+            const auto first = std::find_if(geometry->mesh.vertices.begin(), geometry->mesh.vertices.end(),
+                [flag](const auto& vertex) { return (vertex.road_flags & flag) != 0U; });
+            CHECK(first != geometry->mesh.vertices.end());
+            if (first == geometry->mesh.vertices.end() ||
+                std::distance(first, geometry->mesh.vertices.end()) < 4) return;
+            const auto direction_x = std::cos(geometry->approaches.front().angle);
+            const auto direction_y = std::sin(geometry->approaches.front().angle);
+            double along_minimum = std::numeric_limits<double>::max();
+            double along_maximum = std::numeric_limits<double>::lowest();
+            double lateral_minimum = std::numeric_limits<double>::max();
+            double lateral_maximum = std::numeric_limits<double>::lowest();
+            for (std::size_t index = 0U; index < 4U; ++index) {
+                const auto& position = (first + static_cast<std::ptrdiff_t>(index))->position;
+                const auto along = position[0] * direction_x + position[2] * direction_y;
+                const auto lateral = position[0] * -direction_y + position[2] * direction_x;
+                along_minimum = std::min(along_minimum, along);
+                along_maximum = std::max(along_maximum, along);
+                lateral_minimum = std::min(lateral_minimum, lateral);
+                lateral_maximum = std::max(lateral_maximum, lateral);
+            }
+            const auto along_span = along_maximum - along_minimum;
+            const auto lateral_span = lateral_maximum - lateral_minimum;
+            CHECK(along_road ? along_span > lateral_span : lateral_span > along_span);
+        };
+        verify_marking_orientation(graphics::RoadRenderCrosswalk, true);
+        verify_marking_orientation(graphics::RoadRenderStopLine, false);
+    }
+
+    const auto near_junction_vertices = geometry == nullptr ? 0U : geometry->mesh.vertices.size();
+    CHECK(node_cache.set_detail_level(graphics::CorridorRenderLod::Medium));
+    (void)node_cache.rebuild(cross);
+    const auto* medium_geometry = node_cache.find(1U);
+    CHECK(medium_geometry != nullptr);
+    if (medium_geometry != nullptr) {
+        CHECK(medium_geometry->sidewalk_corner_patches == 4U);
+        CHECK(medium_geometry->stop_lines == 2U);
+        CHECK(medium_geometry->crosswalk_stripes == 0U);
+        CHECK(medium_geometry->mesh.vertices.size() < near_junction_vertices);
+    }
+    const auto medium_junction_vertices = medium_geometry == nullptr ? 0U : medium_geometry->mesh.vertices.size();
+    CHECK(node_cache.set_detail_level(graphics::CorridorRenderLod::Far));
+    (void)node_cache.rebuild(cross);
+    const auto* far_geometry = node_cache.find(1U);
+    CHECK(far_geometry != nullptr);
+    if (far_geometry != nullptr) {
+        CHECK(far_geometry->sidewalk_corner_patches == 0U);
+        CHECK(far_geometry->stop_lines == 0U);
+        CHECK(far_geometry->crosswalk_stripes == 0U);
+        CHECK(far_geometry->mesh.vertices.size() < medium_junction_vertices);
     }
 
     RoadNetworkSource acute;
@@ -3026,6 +3307,7 @@ void road_editing_tests() {
     CHECK(junction.segments().size() == 4);
     CHECK(junction.node_degree(3) == 4 || junction.node_degree(4) == 4 || junction.node_degree(5) == 4);
     CHECK(junction.validate());
+
     CHECK(RoadNetwork::compile(junction).edges().size() == 8);
 
     RoadNetworkSource multi;
@@ -3582,6 +3864,38 @@ void world_visual_correctness_contract_tests() {
     using namespace metroplex;
     using namespace transport;
 
+    const auto expected_road_offset = [](std::uint32_t flags) {
+        if ((flags & graphics::RoadRenderLaneMarking) != 0U) {
+            return graphics::road_surface_render_offset + graphics::road_lane_marking_render_offset;
+        }
+        if ((flags & graphics::RoadRenderElementBoundary) != 0U) {
+            return graphics::road_surface_render_offset + graphics::road_element_boundary_render_offset;
+        }
+        if ((flags & graphics::RoadRenderCorridorBand) != 0U) {
+            const auto element = static_cast<corridor::CorridorElementType>(
+                (flags >> graphics::road_render_element_shift) & 0xffU);
+            switch (element) {
+            case corridor::CorridorElementType::Sidewalk:
+                return graphics::road_surface_render_offset + graphics::road_sidewalk_render_offset;
+            case corridor::CorridorElementType::Median:
+            case corridor::CorridorElementType::Platform:
+                return graphics::road_surface_render_offset + graphics::road_median_render_offset;
+            case corridor::CorridorElementType::Separator:
+                return graphics::road_surface_render_offset + graphics::road_separator_render_offset;
+            case corridor::CorridorElementType::Shoulder:
+                return graphics::road_surface_render_offset + graphics::road_shoulder_render_offset;
+            default: break;
+            }
+        }
+        return (flags & graphics::RoadRenderJunction) != 0U ?
+            graphics::road_junction_render_offset : graphics::road_surface_render_offset;
+    };
+    const auto road_furniture = [](std::uint32_t flags) {
+        return (flags & (graphics::RoadRenderGuardrail | graphics::RoadRenderPedestrianFence |
+            graphics::RoadRenderStreetLight | graphics::RoadRenderLampHead |
+            graphics::RoadRenderTrafficSignal | graphics::RoadRenderRoadsideProp)) != 0U;
+    };
+
     terrain::TerrainConfig flat_config{};
     flat_config.fixture = terrain::TerrainFixture::Flat;
     flat_config.water_level = -100.0;
@@ -3613,13 +3927,9 @@ void world_visual_correctness_contract_tests() {
             if (vertex.road_profile == 0U) continue;
             CHECK(vertex.road_profile < profiles.size());
             profiles[vertex.road_profile] = true;
+            if (road_furniture(vertex.road_flags)) continue;
             const auto terrain_height = static_cast<double>(flat.sample_render_height(vertex.position[0], vertex.position[2]));
-            const auto expected_offset = (vertex.road_flags & graphics::RoadRenderJunction) != 0U ?
-                graphics::road_junction_render_offset : graphics::road_surface_render_offset +
-                ((vertex.road_flags & graphics::RoadRenderLaneMarking) != 0U ?
-                    graphics::road_lane_marking_render_offset :
-                ((vertex.road_flags & graphics::RoadRenderElementBoundary) != 0U ?
-                    graphics::road_element_boundary_render_offset : 0.0));
+            const auto expected_offset = expected_road_offset(vertex.road_flags);
             CHECK(std::abs(static_cast<double>(vertex.position[1]) - terrain_height - expected_offset) < 1.0e-5);
             if ((vertex.road_flags & graphics::RoadRenderJunction) != 0U) ++center_junction_vertices;
         }
@@ -3638,6 +3948,20 @@ void world_visual_correctness_contract_tests() {
     CHECK(junction_metrics.junctions == 1U);
     CHECK(std::count_if(junction_cache.mesh().vertices.begin(), junction_cache.mesh().vertices.end(),
         [](const auto& vertex) { return (vertex.road_flags & graphics::RoadRenderJunction) != 0U; }) >= 3);
+    graphics::RoadRenderPageCache junction_page_cache(4.0);
+    junction_page_cache.set_terrain(&flat);
+    junction_page_cache.mark_all_dirty(junction);
+    const auto& junction_page_metrics = junction_page_cache.rebuild_geometry(junction);
+    CHECK(junction_page_metrics.junctions == 1U);
+    std::size_t paged_junctions = 0U;
+    std::size_t paged_junction_vertices = 0U;
+    for (const auto* page : junction_page_cache.pages()) {
+        paged_junctions += page->junction_count;
+        paged_junction_vertices += std::count_if(page->mesh.vertices.begin(), page->mesh.vertices.end(),
+            [](const auto& vertex) { return (vertex.road_flags & graphics::RoadRenderJunction) != 0U; });
+    }
+    CHECK(paged_junctions == 1U);
+    CHECK(paged_junction_vertices >= 3U);
 
     terrain::TerrainConfig rolling_config{};
     rolling_config.fixture = terrain::TerrainFixture::Rolling;
@@ -3651,15 +3975,13 @@ void world_visual_correctness_contract_tests() {
     CHECK(slope.add_node({2U, {76.0, 52.0}, {}}));
     CHECK(slope.add_segment({1U, 1U, 2U, RoadProfile::Arterial, RoadDirectionality::TwoWay, 384.0, 1.0, {}}));
     const auto slope_mesh = graphics::build_road_segment_mesh(slope, slope.segments().front(), nullptr, &rolling);
+    CHECK(slope_mesh.fence_sections > 0U);
+    CHECK(slope_mesh.streetlight_count > 0U);
     for (const auto& vertex : slope_mesh.vertices) {
         if (vertex.road_profile == 0U) continue;
+        if (road_furniture(vertex.road_flags)) continue;
         const double terrain_height = rolling.sample_render_height(vertex.position[0], vertex.position[2]);
-        const double expected_offset = (vertex.road_flags & graphics::RoadRenderJunction) != 0U ?
-            graphics::road_junction_render_offset : graphics::road_surface_render_offset +
-            ((vertex.road_flags & graphics::RoadRenderLaneMarking) != 0U ?
-                graphics::road_lane_marking_render_offset :
-            ((vertex.road_flags & graphics::RoadRenderElementBoundary) != 0U ?
-                graphics::road_element_boundary_render_offset : 0.0));
+        const double expected_offset = expected_road_offset(vertex.road_flags);
         CHECK(std::abs(static_cast<double>(vertex.position[1]) - terrain_height - expected_offset) < 2.0e-4);
     }
 
