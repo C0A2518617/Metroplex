@@ -639,6 +639,23 @@ button {
   font-size:11px;
 }
 .chip.active { border-color:rgba(55,199,255,.48); background:rgba(55,199,255,.12); }
+.chip.zone-chip {
+  display:inline-flex; align-items:center; gap:7px;
+  min-width:92px; padding:7px 10px;
+}
+.zone-swatch {
+  width:10px; height:10px; border-radius:3px; flex:none;
+  box-shadow:0 0 0 1px rgba(255,255,255,.22), 0 0 10px currentColor;
+}
+.zone-chip small { color:var(--muted); font-size:9px; margin-left:auto; }
+.zone-legend {
+  display:flex; align-items:center; gap:8px; flex-wrap:wrap;
+  margin-top:8px; padding-top:8px; border-top:1px solid var(--line);
+  color:var(--muted); font-size:10px;
+}
+.zone-legend .legend-title { color:var(--text); font-weight:700; margin-right:2px; }
+.zone-legend .legend-item { display:inline-flex; align-items:center; gap:4px; }
+.zone-legend .legend-swatch { width:8px; height:8px; border-radius:2px; }
 
 .article-layer {
   position:absolute;
@@ -1764,6 +1781,7 @@ button {
         <button class="close-x" onclick="closeContext()">×</button>
       </div>
       <div class="context-grid" id="contextGrid"></div>
+      <div class="zone-legend" id="zoneLegend" hidden></div>
     </div>
   </div>
 
@@ -2393,6 +2411,29 @@ const assistData = {
     { icon:'✎', label:'FreeMode', on:false, group:'paint' }
   ]
 };
+const zonePalette = {
+  住宅: { type:'residential', colors:['#a4efbf','#70df9c','#39c67a','#169b58','#0b6b3a'] },
+  商業: { type:'commercial', colors:['#b9d4ff','#82b2ff','#4b8ff5','#2564c7','#173e83'] },
+  工業: { type:'industrial', colors:['#fff0a6','#f9dc6b','#f2c94c','#c39a1d','#80620b'] },
+  オフィス: { type:'office', colors:['#dfc9ff','#c09aff','#a66cff','#7b47ce','#4d2888'] }
+};
+const zoneDensityNames = ['自由', '低密度', '中密度', '高密度', '特化'];
+const zoneDensity = (label, index) => {
+  if (label.includes('自由')) return 0;
+  if (label.includes('低密度')) return 1;
+  if (label.includes('中密度')) return 2;
+  if (label.includes('高密度')) return 3;
+  return Math.min(4, Math.max(1, index + 1));
+};
+const renderZoneLegend = genre => {
+  const legend = document.getElementById('zoneLegend');
+  const palette = zonePalette[genre];
+  if (!legend || !palette) { if (legend) legend.hidden = true; return; }
+  legend.hidden = false;
+  legend.innerHTML = `<span class="legend-title">${genre}</span>` +
+    palette.colors.map((color, index) =>
+      `<span class="legend-item"><i class="legend-swatch" style="background:${color}"></i>${zoneDensityNames[index]}</span>`).join('');
+};
 const toolNames = {
   map:'マップ', roads:'道路', zones:'ゾーニング', build:'建築', transit:'交通',
   emergency:'緊急', infra:'生活インフラ', education:'教育',
@@ -2971,22 +3012,45 @@ function renderContext(key) {
     contextGenres.style.display = 'none';
     contextGenres.innerHTML = '';
     fillItems(groups[''] || []);
+    renderZoneLegend('');
     return;
   }
   contextGenres.style.display = '';
   renderChips(contextGenres, genres, genre => {
     fillItems(groups[genre]);
+    renderZoneLegend(key === 'zones' ? genre : '');
   });
   fillItems(groups[genres[0]]);
+  renderZoneLegend(key === 'zones' ? genres[0] : '');
 }
 function fillItems(items) {
   if (!items || !items.length) {
     contextGrid.style.display = 'none';
     contextGrid.innerHTML = '';
+    document.getElementById('zoneLegend')?.setAttribute('hidden', '');
     return;
   }
   contextGrid.style.display = '';
-  renderChips(contextGrid, items);
+  const zoneGenre = document.querySelector('#contextGenres .chip.active')?.textContent || '';
+  const palette = zonePalette[zoneGenre];
+  contextGrid.innerHTML = '';
+  items.forEach((label, index) => {
+    const c = document.createElement('button');
+    c.className = 'chip' + (index === 0 ? ' active' : '');
+    if (palette) {
+      const density = zoneDensity(label, index);
+      const color = palette.colors[density];
+      c.classList.add('zone-chip');
+      c.dataset.zoneType = palette.type;
+      c.dataset.zoneDensity = String(density);
+      c.innerHTML = `<i class="zone-swatch" style="background:${color};color:${color}"></i><span>${label}</span><small>${zoneDensityNames[density]}</small>`;
+    } else c.textContent = label;
+    c.onclick = () => {
+      contextGrid.querySelectorAll('.chip').forEach(x => x.classList.remove('active'));
+      c.classList.add('active');
+    };
+    contextGrid.appendChild(c);
+  });
 }
 
 function renderAssist(key) {

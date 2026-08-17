@@ -72,9 +72,24 @@ ZoningPlacementPreview ZoningPlacementTool::preview() const {
         append_cell(result.area.minimum_x, result.area.minimum_z, result.area.maximum_x, result.area.maximum_z);
         return result;
     }
-    // Grid and marquee paint individual road-frontage cells. This gives zoning
-    // deterministic clear/paint semantics and keeps the preview identical to the
-    // commands emitted on mouse-up.
+    // Grid uses the road-frontage cells supplied by the application. The same
+    // cells are returned to the command path on mouse-up, so the preview never
+    // lies about what will be painted. Fall back to a regular snapped grid for
+    // maps without roads and for the existing marquee tool.
+    if (mode_ == ZoningToolMode::Grid && !grid_cells_.empty()) {
+        const auto selection_margin = road_frontage_ ? frontage_depth_ : cell_size_;
+        const auto expanded = ZoningRect{
+            result.area.minimum_x - selection_margin, result.area.minimum_z - selection_margin,
+            result.area.maximum_x + selection_margin, result.area.maximum_z + selection_margin};
+        for (const auto& cell : grid_cells_) {
+            const auto center_x = (cell.minimum_x + cell.maximum_x) * 0.5;
+            const auto center_z = (cell.minimum_z + cell.maximum_z) * 0.5;
+            if (center_x >= expanded.minimum_x && center_x <= expanded.maximum_x &&
+                center_z >= expanded.minimum_z && center_z <= expanded.maximum_z)
+                result.cells.push_back(cell);
+        }
+        if (!result.cells.empty()) return result;
+    }
     const auto depth = road_frontage_ ? frontage_depth_ : cell_size_;
     const auto count_x = std::min<std::size_t>(512U,
         static_cast<std::size_t>(std::ceil((result.area.maximum_x - result.area.minimum_x) / cell_size_)));

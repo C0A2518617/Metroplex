@@ -118,7 +118,11 @@ enum class NotificationSeverity : std::uint8_t { Info, Notice, Warning, Critical
 enum class UtilityNetworkKind : std::uint8_t { Water, Sewage, Power };
 
 struct BuildRoadCommand { transport::RoadPlacementRequest request{}; };
-struct ApplyZoneCommand { land_use::ZoningRect area{}; land_use::ZoningDesignationType type = land_use::ZoningDesignationType::Residential; };
+struct ApplyZoneCommand {
+    land_use::ZoningRect area{};
+    land_use::ZoningDesignationType type = land_use::ZoningDesignationType::Residential;
+    std::int32_t density = 2;
+};
 struct ClearZoneCommand { double x = 0.0; double z = 0.0; };
 struct RemoveRoadCommand { transport::RoadSegmentId segment_id = 0; };
 struct PlaceCivicCommand {

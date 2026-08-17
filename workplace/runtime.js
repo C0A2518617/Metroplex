@@ -23,7 +23,7 @@
 
   const help = document.createElement('div');
   help.className = 'native-help';
-  help.textContent = '都市部分を直接操作できます · Ctrl+F10 でネイティブ UI 切替';
+  help.textContent = '都市部分を直接操作できます · WebView UI';
   document.getElementById('frame').appendChild(help);
   setTimeout(() => { help.style.opacity = '0'; }, 6500);
 
@@ -122,6 +122,9 @@
     if (contextChip) {
       const controls = contextControl(contextChip);
       controls.forEach(name => send({ type: 'control', name }));
+      if (document.querySelector('.tool.selected')?.dataset.tool === 'zones') {
+        send({ type: 'zoneStyle', density: Number(contextChip.dataset.zoneDensity || 2) });
+      }
       if (!controls.length && document.querySelector('.tool.selected')?.dataset.tool === 'build')
         pushToast({ title: 'この施設は現在のゲームロジックへ未接続です', tag: 'PROTOTYPE', tier: 'important' });
       return;

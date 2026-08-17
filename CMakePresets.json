@@ -34,12 +34,24 @@
       "cacheVariables": {
         "METROPLEX_ENABLE_WEB_UI": "ON"
       }
+    },
+    {
+      "name": "web-ui-release",
+      "displayName": "WebView2 UI Release (Ninja)",
+      "inherits": "web-ui",
+      "binaryDir": "${sourceDir}/build/web-ui-release",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "METROPLEX_ENABLE_DX12_DEBUG_LAYER": "OFF"
+      }
     }
   ],
   "buildPresets": [
     { "name": "dev", "configurePreset": "dev", "jobs": 0 },
     { "name": "release", "configurePreset": "release", "jobs": 0 },
     { "name": "web-ui", "configurePreset": "web-ui", "jobs": 0,
+      "targets": ["metroplex", "metroplex_web_ui_probe"] },
+    { "name": "web-ui-release", "configurePreset": "web-ui-release", "jobs": 0,
       "targets": ["metroplex", "metroplex_web_ui_probe"] }
   ],
   "testPresets": [

@@ -9,7 +9,8 @@ The repository currently contains:
 - A playable C++20/Win32/DirectX 12 city-simulation development build.
 - Chunked terrain, roads, zoning, buildings, utilities, civic services,
   aggregate population/economy/transport, persistence, and diagnostic views.
-- A deterministic native DX12 UI and an optional playable WebView2 HUD.
+- A playable WebView2 UI backed by the deterministic native DX12 renderer;
+  native UI rendering remains only as a startup fallback if WebView2 is unavailable.
 - A manifest-driven Tabler icon system shared by native and WebView UI without
   shipping source SVG/XML.
 - Debug/Release/WebView CMake presets, tests, benchmarks, asset compilers, and
@@ -77,12 +78,11 @@ perspective terrain-following orbit camera: use WASD or middle-drag to pan,
 mouse wheel or Q/E to zoom continuously, and right-drag to change yaw/pitch.
 Press Escape to close it.
 
-## Experimental Web UI probe
+## WebView2 UI
 
-The production renderer continues to use the deterministic native DX12 UI.
-An opt-in WebView2 probe hosts `workplace/final.html` in the same Win32/C++20
-toolchain so that the proposed HTML/CSS presentation can be evaluated without
-changing the game or renderer benchmarks:
+The production player UI is `workplace/final.html` hosted by WebView2 in the
+same Win32/C++20 toolchain. The isolated probe is still available for checking
+the page without starting the game:
 
 ```powershell
 cmake --preset web-ui
@@ -90,10 +90,12 @@ cmake --build --preset web-ui
 build\web-ui\bin\metroplex_web_ui_probe.exe
 ```
 
-To play the current game with the HTML/CSS HUD over the DX12 world:
+To build and play the WebView2 Release configuration:
 
 ```powershell
-build\web-ui\bin\metroplex.exe --web-ui
+cmake --preset web-ui-release
+cmake --build --preset web-ui-release
+build\web-ui-release\bin\metroplex.exe
 ```
 
 For day-to-day Windows development, the helper initializes MSVC when needed,
@@ -115,7 +117,8 @@ python3 scripts\verify_web_ui.py --build-dir build\web-ui
 
 The playable integration starts a fresh city, forwards input from transparent
 page regions to the existing world tools, and keeps C++ authoritative for all
-game state. Use Ctrl+F10 to switch between the WebView2 HUD and the native UI.
+game state. WebView2 is started automatically; the legacy native HUD is not a
+player-facing mode and is used only if WebView2 cannot start.
 
 The first configure downloads the pinned Microsoft WebView2 SDK. The probe uses
 the installed Evergreen WebView2 Runtime and reports a clear error if the
@@ -148,9 +151,10 @@ runtime SVG parsing, or direct Tabler filenames to UI markup. Full provenance,
 licensing, fallback, and raster-size rules are in
 [docs/UI_ICONS.md](docs/UI_ICONS.md).
 
-WebView2 is still an opt-in presentation backend. Keep the native UI buildable,
-use Ctrl+F10 as the runtime fallback, and do not move road previews, zoning
-brushes, selection outlines, heatmaps, or authoritative state into the DOM.
+WebView2 is the authoritative player-facing presentation. Keep the native
+renderer fallback buildable for environments without WebView2, and do not move
+road previews, zoning brushes, selection outlines, heatmaps, or authoritative
+state into the DOM.
 
 ### Web UI diagnostics
 
