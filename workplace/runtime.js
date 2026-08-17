@@ -36,6 +36,48 @@
     routes: 'RailServicesScreen'
   };
 
+  const tutorialTargets = {
+    RoadMenu: '[data-tool="roads"]',
+    ZoningMenu: '[data-tool="zones"]',
+    ElectricityTool: '[data-tool="build"]',
+    WaterTool: '[data-tool="build"]',
+    SewageTool: '[data-tool="build"]',
+    SimulationControls: '.speed',
+    InspectTool: '[data-tool="build"]',
+    DataViewButton: '#heatBtn',
+    FinanceButton: '[data-tool="budget"]',
+    CivicMenu: '[data-tool="build"]',
+    RailMenu: '[data-tool="transit"]'
+  };
+  let lastTutorialKey = '';
+
+  const updateTutorial = tutorial => {
+    const card = document.getElementById('tutorialCard');
+    document.querySelectorAll('.tutorial-highlight').forEach(element =>
+      element.classList.remove('tutorial-highlight'));
+    if (!card || !tutorial?.visible) {
+      if (card) card.hidden = true;
+      lastTutorialKey = '';
+      return;
+    }
+    card.hidden = false;
+    document.getElementById('tutorialStep').textContent =
+      `TUTORIAL · ${Math.min(12, Number(tutorial.step) + 1)} / 12`;
+    document.getElementById('tutorialTitle').textContent = tutorial.title || '';
+    document.getElementById('tutorialInstruction').textContent = tutorial.instruction || '';
+    document.getElementById('tutorialHint').textContent = tutorial.hint || '';
+    document.getElementById('tutorialProgress').style.width =
+      `${Math.max(0, Math.min(100, Number(tutorial.progress) * 100))}%`;
+    document.getElementById('tutorialSkip').hidden = !tutorial.canSkip;
+    const target = document.querySelector(tutorialTargets[tutorial.highlight]);
+    target?.classList.add('tutorial-highlight');
+    const tutorialKey = `${tutorial.step}:${tutorial.substep}:${tutorial.title}`;
+    if (tutorialKey !== lastTutorialKey) {
+      lastTutorialKey = tutorialKey;
+      send({ type: 'tutorialShown', step: Number(tutorial.step) || 0 });
+    }
+  };
+
   const contextControl = chip => {
     const tool = document.querySelector('.tool.selected')?.dataset.tool;
     const genre = document.querySelector('#contextGenres .chip.active')?.textContent || '';
@@ -71,6 +113,11 @@
   };
 
   document.addEventListener('click', event => {
+    const assist = event.target.closest('.assist-btn[data-assist]');
+    if (assist) {
+      send({ type: 'assist', name: assist.dataset.assist });
+      return;
+    }
     const contextChip = event.target.closest('#contextGrid .chip');
     if (contextChip) {
       const controls = contextControl(contextChip);
@@ -88,6 +135,10 @@
     else if (event.target.closest('#settingsBtn')) send({ type: 'control', name: 'OpenMenu' });
     else if (event.target.closest('#mapBtn')) send({ type: 'control', name: 'Overview' });
     else if (event.target.closest('#heatBtn')) send({ type: 'control', name: 'ToggleDataPanel' });
+    if (event.target.closest('#tutorialSkip')) {
+      send({ type: 'control', name: 'TutorialSkip' });
+      return;
+    }
 
     const menu = event.target.closest('[data-menu]')?.dataset.menu;
     const menuMap = {
@@ -157,6 +208,7 @@
     const population = document.querySelector('.metric[data-chart="pop"] .value');
     const cash = document.querySelector('.metric[data-chart="money"] .value');
     const net = document.querySelector('.metric[data-chart="net"] .value');
+    const construction = document.getElementById('constructionReadout');
     if (population) population.textContent = Number(state.population).toLocaleString('ja-JP');
     if (cash) cash.textContent = '$' + Math.round(state.cash).toLocaleString('ja-JP');
     if (net) {
@@ -164,8 +216,15 @@
       net.textContent = `${balance >= 0 ? '+' : '−'}$${Math.abs(Math.round(balance)).toLocaleString('ja-JP')}/月`;
       net.style.color = balance >= 0 ? '#74d79a' : '#ff7a84';
     }
+    if (construction) {
+      const build = state.construction || {};
+      construction.classList.toggle('active', Boolean(build.active));
+      construction.classList.toggle('invalid', build.active && !build.valid);
+      if (build.active) construction.textContent = `${build.valid ? 'VALID' : 'INVALID'} · ${build.reason || 'Ready'} · COST $${Math.round(Number(build.cost) || 0).toLocaleString('ja-JP')}`;
+    }
     const speedIndex = state.speed === 0 ? 0 : state.speed >= 4 ? 2 : 1;
     document.querySelectorAll('.speed button').forEach((button, index) =>
       button.classList.toggle('active', index === speedIndex));
+    updateTutorial(state.tutorial);
   });
 })();

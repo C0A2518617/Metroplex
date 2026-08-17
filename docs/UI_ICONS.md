@@ -301,3 +301,29 @@ Before release:
   disabled, tooltip timing, hierarchy, and viewport occupancy;
 - confirm Residential, Commercial, Industrial, and Office remain immediately
   distinguishable and that no unnecessary text-button wall remains.
+
+## WebView2 export
+
+The optional WebView UI reuses the compiled native atlas; it does not load or
+ship source SVG. With `METROPLEX_ENABLE_WEB_UI=ON`, CMake runs:
+
+```text
+metroplex_asset_compiler --export-web-ui-icons metroplex_ui_icons.masset metroplex_ui_icons.png metroplex_ui_icons.js
+```
+
+The exporter converts the R8 coverage page to a white/alpha PNG and writes
+semantic coordinates, English tooltips, all five raster sizes, and the native
+content hash to JavaScript metadata. Both files are generated from the same
+`.masset`, so `icon_manifest.inc` remains the only semantic mapping.
+
+Web markup requests icons without Tabler filenames:
+
+```html
+<span data-ui-icon="Roads" data-ui-icon-size="21"></span>
+```
+
+`workplace/web_icons.js` selects the smallest raster entry that satisfies the
+CSS size multiplied by `devicePixelRatio`, applies the atlas as a CSS mask, and
+uses `currentColor` for normal, hover, selected, and disabled styling. Unknown
+semantic names resolve to `Missing`. Generated WebView runtime content contains
+PNG/JS only and continues to exclude SVG/XML.

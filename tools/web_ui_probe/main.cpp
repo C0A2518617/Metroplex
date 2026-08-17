@@ -31,6 +31,7 @@ private:
 
 int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int command) {
     using namespace metroplex;
+    core::initialize_logging(executable_directory() / L"web_ui_probe.log");
     const ComApartment apartment;
     if (!apartment.valid()) {
         MessageBoxW(nullptr, L"WebView2 requires an STA UI thread.", L"Metroplex Web UI Probe", MB_ICONERROR);

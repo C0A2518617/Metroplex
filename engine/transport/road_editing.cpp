@@ -343,13 +343,13 @@ RoadEditResult place_road(RoadNetworkSource& source, const RoadPlacementRequest&
     staged.reset_spatial_update_metrics();
     const auto snap_endpoint = [&](std::size_t index) -> bool {
         const auto point = path[index];
-        const auto node = nearest_node(staged, point, config.node_snap_tolerance);
+        const auto node = request.snap_to_nodes ? nearest_node(staged, point, config.node_snap_tolerance) : NodeMatch{};
         if (node.id != 0) {
             path[index] = node.point;
             if (result.snap_node == 0) result.snap_node = node.id;
             return true;
         }
-        const auto segment = nearest_segment(staged, point, config.segment_snap_tolerance, config);
+        const auto segment = request.snap_to_segments ? nearest_segment(staged, point, config.segment_snap_tolerance, config) : SegmentMatch{};
         if (segment.id == 0) return true;
         const auto* existing = staged.find_segment(segment.id);
         if (existing == nullptr) return false;
@@ -381,6 +381,8 @@ RoadEditResult place_road(RoadNetworkSource& source, const RoadPlacementRequest&
         return true;
     };
     if (!snap_endpoint(0) || !snap_endpoint(path.size() - 1U)) { result.error = "failed to snap placement endpoint"; return result; }
+    result.snapped_points.reserve(path.size());
+    for (const auto point : path) result.snapped_points.push_back({point.x, point.y});
 
     const auto spatial_start = std::chrono::steady_clock::now();
     Point minimum = path.front();
@@ -463,6 +465,8 @@ RoadEditResult place_road(RoadNetworkSource& source, const RoadPlacementRequest&
     for (const auto& crossing : applied_crossings) {
         if (unique_crossings.empty() || !near(unique_crossings.back().point, crossing.point, config.intersection_tolerance * 10.0)) unique_crossings.push_back(crossing);
     }
+    result.intersection_points.reserve(unique_crossings.size());
+    for (const auto& crossing : unique_crossings) result.intersection_points.push_back({crossing.point.x, crossing.point.y});
 
     std::vector<Crossing> marks;
     marks.push_back({path.front(), 0.0, 0});
@@ -536,6 +540,23 @@ RoadEditResult place_road(RoadNetworkSource& source, const RoadPlacementRequest&
 RoadEditResult place_straight_road(RoadNetworkSource& source, RoadWorldPosition from, RoadWorldPosition to,
     RoadProfile profile, RoadDirectionality directionality, const RoadGeometryConfig& config) {
     return place_road(source, {{from, to}, profile, directionality}, config);
+}
+
+RoadEditFailure road_edit_failure_from_error(std::string_view error) noexcept {
+    if (error.empty()) return RoadEditFailure::None;
+    if (error.find("capacity") != std::string_view::npos) return RoadEditFailure::CapacityConstraint;
+    if (error.find("fund") != std::string_view::npos || error.find("cash") != std::string_view::npos) return RoadEditFailure::InsufficientFunds;
+    if (error.find("snap") != std::string_view::npos || error.find("intersection") != std::string_view::npos ||
+        error.find("overlap") != std::string_view::npos || error.find("infrastructure") != std::string_view::npos) {
+        return RoadEditFailure::InfrastructureConflict;
+    }
+    return RoadEditFailure::InvalidGeometry;
+}
+
+RoadEditResult preview_road(const RoadNetworkSource& source, const RoadPlacementRequest& request,
+    const RoadGeometryConfig& config) {
+    RoadNetworkSource isolated = source;
+    return place_road(isolated, request, config);
 }
 
 RoadEditResult place_polyline_road(RoadNetworkSource& source, std::span<const RoadWorldPosition> points,

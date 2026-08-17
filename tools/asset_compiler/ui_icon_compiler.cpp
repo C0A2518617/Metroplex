@@ -20,6 +20,12 @@
 #include <utility>
 #include <vector>
 
+#if defined(_WIN32)
+#include <Windows.h>
+#include <wincodec.h>
+#include <wrl/client.h>
+#endif
+
 namespace metroplex::tools::ui_icons {
 namespace {
 
@@ -736,6 +742,123 @@ void fill_report(const ui::UiIconAtlas& atlas, std::size_t icon_count,
     if (ec) report->asset_bytes = 0U;
 }
 
+std::string javascript_string(std::string_view value) {
+    std::string result;
+    result.reserve(value.size() + 2U);
+    result.push_back('"');
+    constexpr char hex[] = "0123456789abcdef";
+    for (const unsigned char c : value) {
+        switch (c) {
+        case '"': result += "\\\""; break;
+        case '\\': result += "\\\\"; break;
+        case '\b': result += "\\b"; break;
+        case '\f': result += "\\f"; break;
+        case '\n': result += "\\n"; break;
+        case '\r': result += "\\r"; break;
+        case '\t': result += "\\t"; break;
+        default:
+            if (c < 0x20U) {
+                result += "\\u00";
+                result.push_back(hex[c >> 4U]);
+                result.push_back(hex[c & 0x0fU]);
+            } else {
+                result.push_back(static_cast<char>(c));
+            }
+            break;
+        }
+    }
+    result.push_back('"');
+    return result;
+}
+
+bool write_web_metadata(const std::filesystem::path& output, const ui::UiIconAtlas& atlas,
+    std::string* error) {
+    std::ofstream stream(output, std::ios::binary | std::ios::trunc);
+    if (!stream) return fail(error, "cannot create Web UI icon metadata: " + output.string());
+    stream << "// Generated from metroplex_ui_icons.masset. Do not edit.\n"
+              "window.MetroplexIconAtlas=Object.freeze({version:1,image:\"metroplex_ui_icons.png\",width:"
+           << atlas.width << ",height:" << atlas.height << ",contentHash:\"" << std::hex
+           << atlas.content_hash << std::dec << "\",sizes:[";
+    for (std::size_t i = 0U; i < ui::ui_icon_raster_sizes.size(); ++i) {
+        if (i != 0U) stream << ',';
+        stream << ui::ui_icon_raster_sizes[i];
+    }
+    stream << "],icons:{";
+    bool first_icon = true;
+    for (std::uint16_t raw = static_cast<std::uint16_t>(ui::UiIcon::Missing);
+         raw < static_cast<std::uint16_t>(ui::UiIcon::Count); ++raw) {
+        const auto icon = static_cast<ui::UiIcon>(raw);
+        if (!first_icon) stream << ',';
+        first_icon = false;
+        stream << javascript_string(ui::ui_icon_name(icon)) << ":{tooltip:"
+               << javascript_string(ui::ui_icon_tooltip(icon)) << ",entries:{";
+        bool first_entry = true;
+        for (const auto& entry : atlas.entries) {
+            if (entry.icon != icon) continue;
+            if (!first_entry) stream << ',';
+            first_entry = false;
+            stream << '"' << entry.pixel_width << "\":[" << entry.x << ',' << entry.y << ','
+                   << entry.pixel_width << ',' << entry.pixel_height << ']';
+        }
+        stream << "}}";
+    }
+    stream << "}});\n";
+    if (!stream) return fail(error, "cannot write Web UI icon metadata: " + output.string());
+    return true;
+}
+
+#if defined(_WIN32)
+bool write_web_png(const std::filesystem::path& output, const ui::UiIconAtlas& atlas,
+    std::string* error) {
+    const HRESULT initialization = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+    if (FAILED(initialization) && initialization != RPC_E_CHANGED_MODE) {
+        return fail(error, "cannot initialize COM for Web UI icon PNG export");
+    }
+    // This command is a short-lived process. Keep COM initialized until process
+    // teardown so WIC interfaces are released before the apartment disappears.
+
+    using Microsoft::WRL::ComPtr;
+    ComPtr<IWICImagingFactory> factory;
+    HRESULT hr = CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER,
+        IID_PPV_ARGS(factory.GetAddressOf()));
+    ComPtr<IWICStream> wic_stream;
+    if (SUCCEEDED(hr)) hr = factory->CreateStream(wic_stream.GetAddressOf());
+    if (SUCCEEDED(hr)) hr = wic_stream->InitializeFromFilename(output.c_str(), GENERIC_WRITE);
+    ComPtr<IWICBitmapEncoder> encoder;
+    if (SUCCEEDED(hr)) hr = factory->CreateEncoder(GUID_ContainerFormatPng, nullptr, encoder.GetAddressOf());
+    if (SUCCEEDED(hr)) hr = encoder->Initialize(wic_stream.Get(), WICBitmapEncoderNoCache);
+    ComPtr<IWICBitmapFrameEncode> frame;
+    ComPtr<IPropertyBag2> properties;
+    if (SUCCEEDED(hr)) hr = encoder->CreateNewFrame(frame.GetAddressOf(), properties.GetAddressOf());
+    if (SUCCEEDED(hr)) hr = frame->Initialize(properties.Get());
+    if (SUCCEEDED(hr)) hr = frame->SetSize(atlas.width, atlas.height);
+    WICPixelFormatGUID format = GUID_WICPixelFormat32bppBGRA;
+    if (SUCCEEDED(hr)) hr = frame->SetPixelFormat(&format);
+    if (SUCCEEDED(hr) && format != GUID_WICPixelFormat32bppBGRA) hr = WINCODEC_ERR_UNSUPPORTEDPIXELFORMAT;
+
+    std::vector<std::uint8_t> bgra;
+    if (SUCCEEDED(hr)) {
+        bgra.resize(atlas.pixels.size() * 4U);
+        for (std::size_t i = 0U; i < atlas.pixels.size(); ++i) {
+            bgra[i * 4U + 0U] = 255U;
+            bgra[i * 4U + 1U] = 255U;
+            bgra[i * 4U + 2U] = 255U;
+            bgra[i * 4U + 3U] = atlas.pixels[i];
+        }
+        const auto stride = atlas.width * 4U;
+        hr = frame->WritePixels(atlas.height, stride, static_cast<UINT>(bgra.size()), bgra.data());
+    }
+    if (SUCCEEDED(hr)) hr = frame->Commit();
+    if (SUCCEEDED(hr)) hr = encoder->Commit();
+    if (FAILED(hr)) return fail(error, "cannot encode Web UI icon PNG: " + output.string());
+    return true;
+}
+#else
+bool write_web_png(const std::filesystem::path&, const ui::UiIconAtlas&, std::string* error) {
+    return fail(error, "Web UI icon PNG export currently requires Windows Imaging Component");
+}
+#endif
+
 } // namespace
 
 bool compile_ui_icon_asset(const std::filesystem::path& manifest, const std::filesystem::path& source_root,
@@ -780,6 +903,21 @@ bool inspect_ui_icon_asset(const std::filesystem::path& input, UiIconCompileRepo
     for (const auto& entry : atlas.entries) icons.insert(static_cast<std::uint16_t>(entry.icon));
     fill_report(atlas, icons.size(), input, report);
     return true;
+}
+
+bool export_web_ui_icon_assets(const std::filesystem::path& input,
+    const std::filesystem::path& png_output, const std::filesystem::path& metadata_output,
+    std::string* error) {
+    ui::UiIconAtlas atlas{};
+    if (!ui::read_ui_icon_atlas(input, atlas, error)) return false;
+    if (atlas.page_count != 1U) return fail(error, "Web UI icon export requires a single-page atlas");
+    std::error_code ec;
+    if (!png_output.parent_path().empty()) std::filesystem::create_directories(png_output.parent_path(), ec);
+    if (ec) return fail(error, "cannot create Web UI icon output directory: " + ec.message());
+    if (!metadata_output.parent_path().empty()) std::filesystem::create_directories(metadata_output.parent_path(), ec);
+    if (ec) return fail(error, "cannot create Web UI icon metadata directory: " + ec.message());
+    if (!write_web_png(png_output, atlas, error)) return false;
+    return write_web_metadata(metadata_output, atlas, error);
 }
 
 } // namespace metroplex::tools::ui_icons

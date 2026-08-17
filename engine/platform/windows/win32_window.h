@@ -24,6 +24,7 @@ public:
     [[nodiscard]] bool pump_messages();
     void show(int command = SW_SHOW);
     [[nodiscard]] bool consume_left_click() noexcept;
+    [[nodiscard]] bool left_button_down() const noexcept { return left_button_down_; }
     [[nodiscard]] bool consume_right_click() noexcept;
     [[nodiscard]] bool consume_key(std::uint8_t virtual_key) noexcept;
     [[nodiscard]] bool key_down(std::uint8_t virtual_key) const noexcept { return down_keys_[virtual_key]; }
@@ -56,6 +57,7 @@ private:
     std::int32_t mouse_x_ = 0;
     std::int32_t mouse_y_ = 0;
     bool left_click_ = false;
+    bool left_button_down_ = false;
     bool right_dragging_ = false;
     bool right_click_ = false;
     bool right_moved_ = false;

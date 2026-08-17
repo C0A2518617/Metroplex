@@ -48,9 +48,17 @@ This is intentionally an intermediate implementation. A shipping overlay
 should use the composition controller so native code owns hit routing without
 depending on browser event forwarding.
 
-All shipping content is local and immutable. Production configuration must
+All shipping content is local and immutable. WebView2 maps the staged
+`web_ui` directory to the private `https://metroplex.local/` virtual host so
+HTML, scripts, and CSS mask atlases share one secure origin; direct `file://`
+navigation is not used. Incoming messages are accepted only from that origin.
+Production configuration must
 disable arbitrary navigation, new windows, downloads, default context menus,
 and DevTools, and must validate the origin and schema of every web message.
+
+UI icons are also local compiled content. `metroplex_asset_compiler` derives a
+PNG mask atlas and semantic JavaScript metadata from the same native `.masset`
+used by DX12. The WebView never reads source SVG; see `docs/UI_ICONS.md`.
 
 ## Acceptance gates
 

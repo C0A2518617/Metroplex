@@ -197,6 +197,14 @@ LRESULT Win32Window::handle_message(UINT message, WPARAM wparam, LPARAM lparam) 
         mouse_x_ = GET_X_LPARAM(lparam);
         mouse_y_ = GET_Y_LPARAM(lparam);
         left_click_ = true;
+        left_button_down_ = true;
+        SetCapture(hwnd_);
+        return 0;
+    case WM_LBUTTONUP:
+        mouse_x_ = GET_X_LPARAM(lparam);
+        mouse_y_ = GET_Y_LPARAM(lparam);
+        left_button_down_ = false;
+        if (!right_dragging_ && !middle_dragging_) ReleaseCapture();
         return 0;
     case WM_RBUTTONDOWN:
         mouse_x_ = GET_X_LPARAM(lparam); mouse_y_ = GET_Y_LPARAM(lparam); right_dragging_ = true; right_moved_ = false;

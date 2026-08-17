@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <filesystem>
+#include <string_view>
 #include <utility>
 
 namespace metroplex::platform::windows {
@@ -16,17 +17,8 @@ namespace {
 using Microsoft::WRL::Callback;
 using Microsoft::WRL::ComPtr;
 
-std::wstring file_uri(const std::filesystem::path& input) {
-    auto value = std::filesystem::absolute(input).generic_wstring();
-    std::wstring encoded;
-    encoded.reserve(value.size() + 16U);
-    for (const wchar_t character : value) {
-        if (character == L' ') encoded += L"%20";
-        else if (character == L'#') encoded += L"%23";
-        else encoded.push_back(character);
-    }
-    return L"file:///" + encoded;
-}
+constexpr std::wstring_view web_ui_host = L"metroplex.local";
+constexpr std::wstring_view web_ui_origin = L"https://metroplex.local/";
 
 std::string result_text(HRESULT result) {
     char buffer[32]{};
@@ -95,10 +87,29 @@ struct WebView2Host::Impl {
             }
         }
 
+        ComPtr<ICoreWebView2_3> webview3;
+        if (FAILED(webview.As(&webview3)) || !webview3) {
+            fail("The installed WebView2 Runtime does not support local virtual hosts");
+            return S_OK;
+        }
+        const auto content_root = std::filesystem::absolute(document.parent_path()).wstring();
+        const HRESULT mapping = webview3->SetVirtualHostNameToFolderMapping(
+            web_ui_host.data(), content_root.c_str(), COREWEBVIEW2_HOST_RESOURCE_ACCESS_KIND_DENY_CORS);
+        if (FAILED(mapping)) {
+            fail("Could not map the local Web UI content: " + result_text(mapping));
+            return S_OK;
+        }
+
         EventRegistrationToken token{};
         const auto message_handler = Callback<ICoreWebView2WebMessageReceivedEventHandler>(
             [this](ICoreWebView2*, ICoreWebView2WebMessageReceivedEventArgs* args) -> HRESULT {
                 if (closing || args == nullptr || !on_message) return S_OK;
+                wchar_t* source = nullptr;
+                if (FAILED(args->get_Source(&source)) || source == nullptr) return S_OK;
+                const std::wstring_view source_view(source);
+                const bool trusted = source_view.starts_with(web_ui_origin);
+                CoTaskMemFree(source);
+                if (!trusted) return S_OK;
                 wchar_t* json = nullptr;
                 if (FAILED(args->get_WebMessageAsJson(&json)) || json == nullptr) return S_OK;
                 const int count = WideCharToMultiByte(CP_UTF8, 0, json, -1, nullptr, 0, nullptr, nullptr);
@@ -116,7 +127,7 @@ struct WebView2Host::Impl {
 
         apply_bounds();
         controller->put_IsVisible(visible ? TRUE : FALSE);
-        auto uri = file_uri(document);
+        auto uri = std::wstring(web_ui_origin) + document.filename().wstring();
         if (transparent) uri += L"?native=1";
         const HRESULT navigation = webview->Navigate(uri.c_str());
         if (FAILED(navigation)) fail("Navigation failed: " + result_text(navigation));

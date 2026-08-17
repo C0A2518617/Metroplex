@@ -1,0 +1,137 @@
+#!/usr/bin/env python3
+"""Verify staged Metroplex WebView content without third-party packages."""
+
+from __future__ import annotations
+
+import argparse
+import re
+import struct
+import sys
+from pathlib import Path
+
+
+MANIFEST_ROW = re.compile(
+    r'^\s*METROPLEX_UI_ICON\(([A-Za-z][A-Za-z0-9]*),\s*"[^"]+",\s*"[^"]+"\)\s*$'
+)
+METADATA_ICON = re.compile(r'"([A-Za-z][A-Za-z0-9]*)":\{tooltip:')
+HTML_ICON = re.compile(r'data-ui-icon="([A-Za-z][A-Za-z0-9]*)"')
+
+
+class Verification:
+    def __init__(self) -> None:
+        self.errors: list[str] = []
+
+    def require(self, condition: bool, message: str) -> None:
+        if not condition:
+            self.errors.append(message)
+
+
+def read_png_header(path: Path) -> tuple[int, int, int]:
+    with path.open("rb") as stream:
+        header = stream.read(33)
+    if len(header) < 33 or header[:8] != b"\x89PNG\r\n\x1a\n":
+        raise ValueError("invalid PNG signature or truncated IHDR")
+    if header[12:16] != b"IHDR":
+        raise ValueError("PNG does not begin with IHDR")
+    width, height = struct.unpack(">II", header[16:24])
+    color_type = header[25]
+    return width, height, color_type
+
+
+def manifest_symbols(path: Path) -> set[str]:
+    result: set[str] = set()
+    for line_number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+        stripped = line.strip()
+        if not stripped or stripped.startswith(("//", "#")):
+            continue
+        match = MANIFEST_ROW.fullmatch(line)
+        if match is None:
+            raise ValueError(f"malformed manifest row at line {line_number}")
+        symbol = match.group(1)
+        if symbol in result:
+            raise ValueError(f"duplicate manifest symbol: {symbol}")
+        result.add(symbol)
+    return result
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(
+        description="Verify staged WebView files and their semantic icon contract"
+    )
+    parser.add_argument("--build-dir", type=Path, default=Path("build/web-ui"))
+    args = parser.parse_args()
+
+    root = Path(__file__).resolve().parents[1]
+    build_dir = args.build_dir if args.build_dir.is_absolute() else root / args.build_dir
+    web_root = build_dir / "bin" / "web_ui"
+    manifest = root / "assets_source" / "ui" / "icons" / "icon_manifest.inc"
+    metadata_path = web_root / "icons" / "metroplex_ui_icons.js"
+    png_path = web_root / "icons" / "metroplex_ui_icons.png"
+    html_path = web_root / "final.html"
+    icon_runtime_path = web_root / "web_icons.js"
+    native_atlas_path = build_dir / "bin" / "assets" / "ui" / "icons" / "metroplex_ui_icons.masset"
+
+    check = Verification()
+    required = (manifest, metadata_path, png_path, html_path, icon_runtime_path, native_atlas_path)
+    for path in required:
+        check.require(path.is_file(), f"required file is missing: {path}")
+    if check.errors:
+        for error in check.errors:
+            print(f"ERROR: {error}", file=sys.stderr)
+        return 1
+
+    try:
+        expected_icons = manifest_symbols(manifest)
+        metadata = metadata_path.read_text(encoding="utf-8")
+        html = html_path.read_text(encoding="utf-8")
+        icon_runtime = icon_runtime_path.read_text(encoding="utf-8")
+        width, height, color_type = read_png_header(png_path)
+    except (OSError, UnicodeError, ValueError) as error:
+        print(f"ERROR: {error}", file=sys.stderr)
+        return 1
+
+    actual_icons = set(METADATA_ICON.findall(metadata))
+    referenced_icons = set(HTML_ICON.findall(html))
+    missing_metadata = sorted(expected_icons - actual_icons)
+    unexpected_metadata = sorted(actual_icons - expected_icons)
+    missing_references = sorted(referenced_icons - actual_icons)
+
+    check.require(actual_icons == expected_icons,
+                  f"metadata/manifest mismatch; missing={missing_metadata}, unexpected={unexpected_metadata}")
+    check.require(not missing_references,
+                  f"HTML references unknown semantic icons: {missing_references}")
+    check.require((width, height) == (512, 1024),
+                  f"unexpected atlas dimensions: {width}x{height}")
+    check.require(color_type in (4, 6),
+                  f"PNG has no alpha channel (color type {color_type})")
+    check.require('sizes:[16,20,24,32,48]' in metadata,
+                  "metadata does not expose all required raster sizes")
+    check.require('data-ui-icon' in icon_runtime and 'icons.Missing' in icon_runtime,
+                  "Web icon runtime is missing semantic lookup or fallback support")
+    check.require('id="tutorialCard"' in html and 'updateTutorial' in (web_root / "runtime.js").read_text(encoding="utf-8"),
+                  "Web UI is missing the native tutorial presentation bridge")
+    check.require('https://metroplex.local/' in (root / "engine/platform/windows/webview2_host.cpp").read_text(encoding="utf-8"),
+                  "WebView host is not using the same-origin virtual host")
+
+    forbidden = sorted(
+        path for path in web_root.rglob("*")
+        if path.is_file() and path.suffix.lower() in {".svg", ".xml"}
+    )
+    check.require(not forbidden,
+                  "source vector/XML files entered the runtime tree: " + ", ".join(map(str, forbidden)))
+
+    if check.errors:
+        for error in check.errors:
+            print(f"ERROR: {error}", file=sys.stderr)
+        return 1
+
+    print(
+        "Web UI verification passed: "
+        f"{len(actual_icons)} semantic icons, {len(referenced_icons)} referenced, "
+        f"atlas {width}x{height}, no SVG/XML runtime files"
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

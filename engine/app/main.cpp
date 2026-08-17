@@ -29,6 +29,9 @@
 // Keep the visual integration translation unit coupled to aggregate freight state layout changes.
 #include "engine/finance/municipal_finance.h"
 #include "engine/transport/road_tool.h"
+#include "engine/transport/road_preview.h"
+#include "engine/land_use/zoning_placement.h"
+#include "engine/placement/placement_solver.h"
 #include "engine/rail/rail_network.h"
 #include "engine/terrain/terrain_heightfield.h"
 #include "engine/terrain/terrain_edit.h"
@@ -83,9 +86,10 @@
 #include <vector>
 
 namespace {
-metroplex::graphics::RoadRenderMesh preview_mesh(const metroplex::transport::RoadPlacementRequest& request,
+metroplex::graphics::RoadRenderMesh preview_mesh(const metroplex::transport::RoadPlacementPreview& placement,
     const metroplex::terrain::TerrainHeightfield* terrain) {
     using namespace metroplex::transport;
+    const auto& request = placement.request;
     if (request.points.size() < 2U) return {};
     RoadNetworkSource preview;
     preview.add_node({1, request.points.front(), {}});
@@ -95,15 +99,74 @@ metroplex::graphics::RoadRenderMesh preview_mesh(const metroplex::transport::Roa
         request.linear_vertical_profile, request.fixed_elevation_end};
     preview.add_segment(segment);
     auto mesh = metroplex::graphics::build_road_segment_mesh(preview, *preview.find_segment(1), nullptr, terrain);
-    auto color = std::array{0.15f, 0.85f, 1.0f};
-    if (terrain != nullptr) {
-        const auto diagnostic = metroplex::terrain::evaluate_road_construction(*terrain, preview, *preview.find_segment(1));
+    auto color = placement.valid ? std::array{0.15f, 0.85f, 1.0f} : std::array{1.0f, 0.12f, 0.12f};
+    if (terrain != nullptr && placement.valid) {
+        const auto& diagnostic = placement.terrain;
         if (diagnostic.classification == metroplex::terrain::RoadConstructionClass::BridgeCandidate) color = {0.25f, 0.65f, 1.0f};
         else if (diagnostic.classification == metroplex::terrain::RoadConstructionClass::TunnelCandidate) color = {0.65f, 0.30f, 0.85f};
         else if (diagnostic.classification == metroplex::terrain::RoadConstructionClass::RequiresIntervention) color = {1.0f, 0.18f, 0.12f};
         else if (diagnostic.classification == metroplex::terrain::RoadConstructionClass::SurfaceWithEarthwork) color = {1.0f, 0.68f, 0.12f};
     }
     for (auto& vertex : mesh.vertices) { vertex.color[0] = color[0]; vertex.color[1] = color[1]; vertex.color[2] = color[2]; }
+
+    const auto marker = [&mesh, terrain](metroplex::transport::RoadWorldPosition point,
+        std::array<float, 4> marker_color) {
+        double height = 0.0;
+        if (terrain != nullptr) height = terrain->sample_height(point.x, point.y).height;
+        constexpr float radius = 0.16F;
+        const auto base = static_cast<std::uint32_t>(mesh.vertices.size());
+        const auto y = static_cast<float>(height + 0.24);
+        const auto add_marker_vertex = [&mesh, marker_color](float x, float y_value, float z) {
+            metroplex::graphics::RoadRenderVertex vertex{};
+            vertex.position[0] = x; vertex.position[1] = y_value; vertex.position[2] = z;
+            for (std::size_t channel = 0U; channel < marker_color.size(); ++channel)
+                vertex.color[channel] = marker_color[channel];
+            mesh.vertices.push_back(vertex);
+        };
+        add_marker_vertex(static_cast<float>(point.x - radius), y, static_cast<float>(point.y - radius));
+        add_marker_vertex(static_cast<float>(point.x + radius), y, static_cast<float>(point.y - radius));
+        add_marker_vertex(static_cast<float>(point.x + radius), y, static_cast<float>(point.y + radius));
+        add_marker_vertex(static_cast<float>(point.x - radius), y, static_cast<float>(point.y + radius));
+        mesh.indices.insert(mesh.indices.end(), {base, base + 1U, base + 2U, base, base + 2U, base + 3U});
+    };
+    if (placement.edit.snapped_points.size() >= 2U) {
+        const auto snap_color = placement.edit.snap_node != 0U ?
+            std::array<float, 4>{0.20F, 1.0F, 0.38F, 0.92F} :
+            std::array<float, 4>{0.25F, 0.72F, 1.0F, 0.92F};
+        marker(placement.edit.snapped_points.front(), snap_color);
+        marker(placement.edit.snapped_points.back(), snap_color);
+    }
+    for (const auto point : placement.edit.intersection_points)
+        marker(point, {1.0F, 0.86F, 0.18F, 0.95F});
+    return mesh;
+}
+
+metroplex::graphics::RoadRenderMesh placement_preview_mesh(const metroplex::placement::PlacementResult& placement,
+    const metroplex::terrain::TerrainHeightfield* terrain) {
+    metroplex::graphics::RoadRenderMesh mesh;
+    const auto& footprint = placement.footprint;
+    const auto half_width = footprint.width * 0.5;
+    const auto half_depth = footprint.depth * 0.5;
+    const auto c = std::cos(footprint.rotation);
+    const auto s = std::sin(footprint.rotation);
+    const auto color = placement.valid ? std::array<float, 4>{0.20F, 0.95F, 0.38F, 0.72F} :
+        std::array<float, 4>{1.0F, 0.12F, 0.12F, 0.72F};
+    const std::array<std::pair<double, double>, 4> corners{{{-half_width, -half_depth},
+        {half_width, -half_depth}, {half_width, half_depth}, {-half_width, half_depth}}};
+    const auto base = static_cast<std::uint32_t>(mesh.vertices.size());
+    double height = 0.0;
+    if (terrain != nullptr) height = terrain->sample_height(footprint.x, footprint.z).height;
+    for (const auto [local_x, local_z] : corners) {
+        const auto x = footprint.x + local_x * c - local_z * s;
+        const auto z = footprint.z + local_x * s + local_z * c;
+        metroplex::graphics::RoadRenderVertex vertex{};
+        vertex.position[0] = static_cast<float>(x);
+        vertex.position[1] = static_cast<float>(height + 0.25);
+        vertex.position[2] = static_cast<float>(z);
+        for (std::size_t channel = 0U; channel < color.size(); ++channel) vertex.color[channel] = color[channel];
+        mesh.vertices.push_back(vertex);
+    }
+    mesh.indices.insert(mesh.indices.end(), {base, base + 1U, base + 2U, base, base + 2U, base + 3U});
     return mesh;
 }
 
@@ -875,7 +938,27 @@ std::optional<metroplex::ui::UiControlId> web_ui_control(std::string_view name) 
     if (name == "PauseLoad") return PauseLoad;
     if (name == "PauseSettings") return PauseSettings;
     if (name == "PauseMainMenu") return PauseMainMenu;
+    if (name == "TutorialSkip") return TutorialSkip;
     return {};
+}
+
+std::string_view web_tutorial_highlight(metroplex::ui::TutorialHighlightTarget target) noexcept {
+    using enum metroplex::ui::TutorialHighlightTarget;
+    switch (target) {
+    case None: return "None";
+    case RoadMenu: return "RoadMenu";
+    case ZoningMenu: return "ZoningMenu";
+    case ElectricityTool: return "ElectricityTool";
+    case WaterTool: return "WaterTool";
+    case SewageTool: return "SewageTool";
+    case SimulationControls: return "SimulationControls";
+    case InspectTool: return "InspectTool";
+    case DataViewButton: return "DataViewButton";
+    case FinanceButton: return "FinanceButton";
+    case CivicMenu: return "CivicMenu";
+    case RailMenu: return "RailMenu";
+    }
+    return "None";
 }
 #endif
 
@@ -1366,6 +1449,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         bool zoning_mode = false;
         bool zoning_erase = false;
         bool zoning_view = false;
+        land_use::ZoningPlacementTool zoning_tool;
+        bool zoning_pointer_active = false;
+        placement::PlacementResult civic_placement_preview{};
+        double civic_preview_cost = 1000.0;
+        double civic_placement_rotation = 0.0;
+        std::vector<placement::PlacementObstacle> civic_obstacles;
         land_use::ZoningDesignationType zoning_type = land_use::ZoningDesignationType::Residential;
         bool land_value_view = false;
         land_use::LandValueUse land_value_use = land_use::LandValueUse::Residential;
@@ -1449,6 +1538,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         };
         road_cache.mark_all_dirty(road_source);
         transport::RoadPlacementTool road_tool;
+        transport::RoadPlacementPreview road_preview_state{};
+        double road_preview_cost = 0.0;
+        bool road_preview_funds_ok = true;
+        std::string road_feedback_storage;
         std::optional<transport::RoadWorldPosition> rail_pending_start;
         std::vector<rail::RailStationId> rail_pending_stations;
         graphics::RoadCamera camera = road_benchmark_count > 0U ?
@@ -1646,6 +1739,17 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             routing_debounce.notify_edit();
             assignment_delay_frames = 0U;
         };
+        const auto evaluate_build_road = [&](const transport::RoadPlacementRequest& request) {
+            auto preview = transport::evaluate_road_preview(road_source, request, &terrain_heightfield);
+            const auto planned_cost = static_cast<double>(preview.edit.created_segments.size()) *
+                visual_finance.config().capital_cost_per_road_segment;
+            if (preview.valid && planned_cost > visual_finance.cash_balance() + 1.0e-6) {
+                preview.valid = false;
+                preview.reason = "InsufficientFunds";
+                preview.edit.failure = transport::RoadEditFailure::InsufficientFunds;
+            }
+            return std::pair{std::move(preview), planned_cost};
+        };
         const auto process_player_commands = [&] {
             for (const auto& command : player_commands.drain()) {
                 auto result = ui::validate_command(command);
@@ -1670,14 +1774,30 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         result.state_changed = visual_finance.set_civic_funding(payload.service, payload.funding);
                         if (!result.state_changed) result.code = ui::CommandResultCode::InvalidInput;
                     } else if constexpr (std::is_same_v<T, ui::BuildRoadCommand>) {
+                        auto [preview, planned_cost] = evaluate_build_road(payload.request);
+                        if (!preview.valid) {
+                            result.code = preview.edit.failure == transport::RoadEditFailure::InsufficientFunds ?
+                                ui::CommandResultCode::InsufficientFunds :
+                                preview.edit.failure == transport::RoadEditFailure::InfrastructureConflict ?
+                                    ui::CommandResultCode::InfrastructureConflict : ui::CommandResultCode::InvalidGeometry;
+                            result.message_key = preview.reason;
+                            return;
+                        }
+                        if (planned_cost > visual_finance.cash_balance() + 1.0e-6) {
+                            result.code = ui::CommandResultCode::InsufficientFunds;
+                            result.message_key = "InsufficientFunds";
+                            return;
+                        }
+                        // Preview and commit share the same authoritative operation;
+                        // the preview ran on an isolated source copy above.
                         const auto edit = transport::place_road(road_source, payload.request);
                         if (!edit.success) {
                             result.code = ui::CommandResultCode::InvalidGeometry;
-                            result.message_key = "InvalidGeometry";
+                            result.message_key = edit.error;
                             return;
                         }
                         result.entity_id = edit.created_segments.empty() ? 0U : edit.created_segments.front();
-                        result.estimated_cost = static_cast<double>(edit.created_segments.size()) * visual_finance.config().capital_cost_per_road_segment;
+                        result.estimated_cost = planned_cost;
                         (void)visual_finance.record_capital_expenditure(result.estimated_cost);
                         for (const auto id : edit.created_segments) road_cache.mark_created(id);
                         for (const auto id : edit.removed_segments) road_cache.mark_removed(id);
@@ -1689,6 +1809,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         pending_traffic_invalidation.insert(pending_traffic_invalidation.end(), edit.replaced_segments.begin(), edit.replaced_segments.end());
                         schedule_routing_rebuild();
                         geometry_dirty = true;
+                        road_tool.cancel();
                         result.state_changed = true;
                         tutorial_action = game::TutorialAction::RoadBuilt;
                     } else if constexpr (std::is_same_v<T, ui::ApplyZoneCommand>) {
@@ -1712,6 +1833,23 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             selected.reset(); road_cache.set_selected({}); schedule_routing_rebuild(); geometry_dirty = true;
                         }
                     } else if constexpr (std::is_same_v<T, ui::PlaceCivicCommand>) {
+                        const placement::PlacementRequest request{
+                            static_cast<double>(payload.chunk.x), static_cast<double>(payload.chunk.y), civic_placement_rotation,
+                            1.0, 1.0, 1000.0, 25.0, payload.capacity, 0.85, 3.0, true, true};
+                        const auto placement = placement::solve(request, road_source, civic_obstacles);
+                        if (!placement.valid) {
+                            result.code = placement.failure == placement::PlacementFailure::Collision ?
+                                ui::CommandResultCode::InfrastructureConflict :
+                                placement.failure == placement::PlacementFailure::InsufficientFunds ?
+                                    ui::CommandResultCode::InsufficientFunds : ui::CommandResultCode::NotConnected;
+                            result.message_key = placement.reason;
+                            return;
+                        }
+                        if (1000.0 > visual_finance.cash_balance() + 1.0e-6) {
+                            result.code = ui::CommandResultCode::InsufficientFunds;
+                            result.message_key = "InsufficientFunds";
+                            return;
+                        }
                         result.entity_id = visual_civic.create_facility(payload.service, payload.chunk, payload.capacity, payload.archetype);
                         result.state_changed = result.entity_id != 0U;
                         if (!result.state_changed) result.code = ui::CommandResultCode::InfrastructureConflict;
@@ -1755,6 +1893,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         };
         const auto clear_player_views = [&] {
             zoning_mode = false; zoning_erase = false; zoning_view = false;
+            zoning_tool.cancel(); zoning_pointer_active = false;
             utility_mode = UtilityMode::Road; pending_utility_node = 0U;
             civic_view = false; civic_placement_mode = false;
             land_value_view = false; outcome_view = false; housing_view = false;
@@ -2533,9 +2672,39 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     web_ui.set_visible(false);
                     continue;
                 }
+                if (*type == "tutorialShown") {
+                    core::log_format(core::LogLevel::Info, "Web UI tutorial rendered: step {}",
+                        web_json_number(message, "step").value_or(0.0));
+                    continue;
+                }
                 if (*type == "control") {
                     if (const auto name = web_json_string(message, "name")) {
                         if (const auto control = web_ui_control(*name)) apply_ui_control(*control);
+                    }
+                    continue;
+                }
+                if (*type == "assist") {
+                    if (const auto name = web_json_string(message, "name")) {
+                        if (*name == "Snap" || *name == "スナップ") {
+                            // Node/segment snapping is authoritative in road_editing;
+                            // this control enables the visual construction assists.
+                            road_tool.toggle_snapping();
+                        } else if (*name == "Angle" || *name == "角度") road_tool.toggle_angle_snap();
+                        else if (*name == "Length" || *name == "長さ") road_tool.toggle_length_snap();
+                        else if (*name == "GridMode") {
+                            if (player_ui.category == ui::BuildCategory::Zoning) zoning_tool.set_mode(land_use::ZoningToolMode::Grid);
+                            else road_tool.toggle_grid_snap();
+                        } else if (*name == "FreeMode") {
+                            if (player_ui.category == ui::BuildCategory::Zoning) zoning_tool.set_mode(land_use::ZoningToolMode::Free);
+                            else road_tool.set_freeform(true);
+                        }
+                        else if (*name == "Brush") zoning_tool.set_mode(land_use::ZoningToolMode::Brush);
+                        else if (*name == "Marquee") zoning_tool.set_mode(land_use::ZoningToolMode::Marquee);
+                        else if (*name == "Fill") zoning_tool.set_mode(land_use::ZoningToolMode::Fill);
+                        else if (*name == "Rotate") civic_placement_rotation += 3.14159265358979323846 * 0.5;
+                        else if (*name == "Parallel" || *name == "並行") road_tool.toggle_parallel();
+                        else if (*name == "Curve" || *name == "曲面") road_tool.toggle_mode();
+                        preview_upload_required = true;
                     }
                     continue;
                 }
@@ -2653,6 +2822,29 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     terrain_pick.status == terrain::TerrainSampleStatus::Resident ? terrain_pick.world_z : projected_cursor.y};
                 const auto previous_preview = road_tool.preview_request();
                 road_tool.move(cursor);
+                if (zoning_tool.active()) {
+                    zoning_tool.move(cursor.x, cursor.y);
+                    preview_upload_required = true;
+                }
+                civic_placement_preview = {};
+                if (civic_placement_mode) {
+                    civic_obstacles.clear();
+                    civic_obstacles.reserve(visual_civic.facilities().size());
+                    for (const auto& facility : visual_civic.facilities()) {
+                        const auto size = facility.archetype == civic::CivicFacilityArchetype::Major ? 1.5 : 1.0;
+                        civic_obstacles.push_back({static_cast<double>(facility.chunk.x),
+                            static_cast<double>(facility.chunk.y), size, size, 0.0});
+                    }
+                    const placement::PlacementRequest request{
+                        cursor.x, cursor.y, civic_placement_rotation, 1.0, 1.0, civic_preview_cost, 25.0, 500.0, 0.85, 3.0, true, true};
+                    civic_placement_preview = placement::solve(request, road_source, civic_obstacles);
+                    if (civic_placement_preview.valid && civic_preview_cost > visual_finance.cash_balance() + 1.0e-6) {
+                        civic_placement_preview.valid = false;
+                        civic_placement_preview.failure = placement::PlacementFailure::InsufficientFunds;
+                        civic_placement_preview.reason = "InsufficientFunds";
+                    }
+                    preview_upload_required = true;
+                }
                 if (road_tool.placing() && (previous_preview.points.empty() || previous_preview.points.back().x != cursor.x || previous_preview.points.back().y != cursor.y)) preview_upload_required = true;
                 if (zoning_mode) preview_upload_required = true;
                 if (window.consume_key('1')) player_commands.enqueue(ui::SetSimulationSpeedCommand{ui::SimulationSpeed::One});
@@ -2666,6 +2858,37 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 if (window.consume_key('B')) { road_tool.set_fixed_profile(3.0, 3.0); preview_upload_required = true; }
                 if (window.consume_key('T')) { road_tool.set_fixed_profile(-3.0, -3.0); preview_upload_required = true; }
                 if (window.consume_key('N')) { road_tool.set_follow_terrain(); preview_upload_required = true; }
+                if (window.consume_key('A')) { road_tool.toggle_angle_snap(); preview_upload_required = true; }
+                if (window.consume_key('L')) { road_tool.toggle_length_snap(); preview_upload_required = true; }
+                if (window.consume_key('X')) { road_tool.toggle_grid_snap(); preview_upload_required = true; }
+                if (window.consume_key('P')) { road_tool.toggle_parallel(); preview_upload_required = true; }
+                if (window.consume_key('R') && civic_placement_mode) {
+                    civic_placement_rotation += 3.14159265358979323846 * 0.5;
+                    preview_upload_required = true;
+                }
+                road_preview_state = {};
+                road_preview_cost = 0.0;
+                road_preview_funds_ok = true;
+                if (road_tool.placing()) {
+                    auto evaluated = evaluate_build_road(road_tool.preview_request());
+                    road_preview_state = std::move(evaluated.first);
+                    road_preview_cost = evaluated.second;
+                    if (road_tool.parallel()) {
+                        const auto parallel = evaluate_build_road(road_tool.parallel_request());
+                        road_preview_cost += parallel.second;
+                        if (!parallel.first.valid && road_preview_state.valid) {
+                            road_preview_state.valid = false;
+                            road_preview_state.reason = parallel.first.reason;
+                            road_preview_state.edit.failure = parallel.first.edit.failure;
+                        }
+                    }
+                    road_preview_funds_ok = road_preview_cost <= visual_finance.cash_balance() + 1.0e-6;
+                    if (!road_preview_funds_ok) {
+                        road_preview_state.valid = false;
+                        road_preview_state.reason = "InsufficientFunds";
+                        road_preview_state.edit.failure = transport::RoadEditFailure::InsufficientFunds;
+                    }
+                }
                 if (window.consume_key(VK_TAB)) { zoning_view = !zoning_view; preview_upload_required = true; }
                 if (window.consume_key(VK_F1)) { housing_view = false; land_value_view = true; civic_view = false; civic_placement_mode = false; outcome_view = false; land_value_use = land_use::LandValueUse::Residential; zoning_view = false; preview_upload_required = true; }
                 if (window.consume_key(VK_F2)) { housing_view = false; land_value_view = true; civic_view = false; civic_placement_mode = false; outcome_view = false; land_value_use = land_use::LandValueUse::Commercial; zoning_view = false; preview_upload_required = true; }
@@ -3293,10 +3516,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             player_commands.enqueue(ui::PlaceCivicCommand{civic_service, chunk->coord(), 500.0});
                         }
                     } else if (zoning_mode) {
-                        const auto radius = std::max(2.0, terrain_brush_radius * 4.0);
-                        const land_use::ZoningRect area{cursor.x - radius, cursor.y - radius, cursor.x + radius, cursor.y + radius};
-                        if (zoning_erase) player_commands.enqueue(ui::ClearZoneCommand{cursor.x, cursor.y});
-                        else player_commands.enqueue(ui::ApplyZoneCommand{area, zoning_type});
+                        zoning_tool.begin(cursor.x, cursor.y);
+                        zoning_pointer_active = true;
                     } else if (utility_mode != UtilityMode::Road) {
                         const auto node = utility_node_at(cursor.x, cursor.y);
                         if (pending_utility_node == 0U) pending_utility_node = node;
@@ -3312,10 +3533,30 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         else {
                             road_tool.move(cursor);
                             player_commands.enqueue(ui::BuildRoadCommand{road_tool.preview_request()});
-                            road_tool.cancel();
+                            if (road_tool.parallel())
+                                player_commands.enqueue(ui::BuildRoadCommand{road_tool.parallel_request()});
                         }
                     }
                     preview_upload_required = true;
+                }
+                if (zoning_pointer_active && zoning_mode) {
+                    zoning_tool.move(cursor.x, cursor.y);
+                    if (!window.left_button_down()) {
+                        const auto painted = zoning_tool.finish();
+                        zoning_pointer_active = false;
+                        if (painted.valid) {
+                            for (const auto& cell : painted.cells) {
+                                if (zoning_erase) {
+                                    player_commands.enqueue(ui::ClearZoneCommand{
+                                        (cell.minimum_x + cell.maximum_x) * 0.5,
+                                        (cell.minimum_z + cell.maximum_z) * 0.5});
+                                } else {
+                                    player_commands.enqueue(ui::ApplyZoneCommand{cell, zoning_type});
+                                }
+                            }
+                        }
+                        preview_upload_required = true;
+                    }
                 }
                 // Menus and modal screens must be quiescent.  Before this gate the
                 // economy/finance systems advanced while the application was still
@@ -3646,21 +3887,6 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     (void)city_history.record(utility_tick, history);
                     last_advisor_tick = utility_tick;
                 }
-                const auto hud = ui::build_hud_snapshot(visual_finance, utility_world, player_ui,
-                    notification_feed.warning_count() + advisor_notifications.active_warning_count());
-#if defined(METROPLEX_WEB_UI_AVAILABLE)
-                if (web_ui_enabled && web_ui.ready() && web_ui.visible() &&
-                    (last_web_ui_snapshot == std::chrono::steady_clock::time_point::min() ||
-                    std::chrono::duration<double>(frame_time - last_web_ui_snapshot).count() >= 0.10)) {
-                    std::ostringstream snapshot;
-                    snapshot << "{\"type\":\"snapshot\",\"population\":" << hud.population
-                        << ",\"cash\":" << hud.municipal_cash
-                        << ",\"revenue\":" << hud.revenue
-                        << ",\"expenses\":" << hud.expenses
-                        << ",\"speed\":" << static_cast<unsigned int>(hud.speed) << '}';
-                    if (web_ui.post_json(snapshot.str())) last_web_ui_snapshot = frame_time;
-                }
-#endif
                 player_ui.tutorial_active = game_session.tutorial().active;
                 const auto tutorial_now = std::chrono::steady_clock::now();
                 if (observed_tutorial_step != game_session.tutorial().current) {
@@ -3678,16 +3904,61 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     tutorial_snapshot.visible = false;
                 }
 #endif
-                const auto road_preview = road_tool.preview_request();
-                const double preview_cost = road_preview.points.size() >= 2U ?
-                    std::hypot(road_preview.points.back().x - road_preview.points.front().x,
-                        road_preview.points.back().y - road_preview.points.front().y) * visual_finance.config().capital_cost_per_road_segment : 0.0;
-                const std::string_view feedback = road_tool.placing() ? "CLICK TO COMMIT / ESC TO CANCEL" :
+                const auto hud = ui::build_hud_snapshot(visual_finance, utility_world, player_ui,
+                    notification_feed.warning_count() + advisor_notifications.active_warning_count());
+#if defined(METROPLEX_WEB_UI_AVAILABLE)
+                if (web_ui_enabled && web_ui.ready() && web_ui.visible() &&
+                    (last_web_ui_snapshot == std::chrono::steady_clock::time_point::min() ||
+                    std::chrono::duration<double>(frame_time - last_web_ui_snapshot).count() >= 0.10)) {
+                    std::ostringstream snapshot;
+                    snapshot << "{\"type\":\"snapshot\",\"population\":" << hud.population
+                        << ",\"cash\":" << hud.municipal_cash
+                        << ",\"revenue\":" << hud.revenue
+                        << ",\"expenses\":" << hud.expenses
+                        << ",\"speed\":" << static_cast<unsigned int>(hud.speed)
+                        << ",\"construction\":{\"active\":" << (road_tool.placing() || civic_placement_mode ? "true" : "false")
+                        << ",\"valid\":" << ((road_tool.placing() ? road_preview_state.valid : !civic_placement_mode || civic_placement_preview.valid) ? "true" : "false")
+                        << ",\"cost\":" << (road_tool.placing() ? road_preview_cost : civic_placement_mode ? civic_preview_cost : 0.0)
+                        << ",\"reason\":\"" << json_escape(road_tool.placing() ? std::string_view{road_preview_state.reason} :
+                            civic_placement_mode ? civic_placement_preview.reason : std::string_view{"Idle"}) << "\"}"
+                        << ",\"tutorial\":{\"visible\":" << (tutorial_snapshot.visible ? "true" : "false")
+                        << ",\"canSkip\":" << (tutorial_snapshot.can_skip ? "true" : "false")
+                        << ",\"step\":" << static_cast<unsigned int>(tutorial_snapshot.step)
+                        << ",\"substep\":" << tutorial_snapshot.substep
+                        << ",\"title\":\"" << json_escape(tutorial_snapshot.title)
+                        << "\",\"instruction\":\"" << json_escape(tutorial_snapshot.instruction)
+                        << "\",\"hint\":\"" << json_escape(tutorial_snapshot.hint)
+                        << "\",\"progress\":" << tutorial_snapshot.progress
+                        << ",\"highlight\":\"" << web_tutorial_highlight(tutorial_snapshot.highlight)
+                        << "\"}}";
+                    if (web_ui.post_json(snapshot.str())) last_web_ui_snapshot = frame_time;
+                }
+#endif
+                const double preview_cost = road_tool.placing() ? road_preview_cost :
+                    civic_placement_mode ? civic_preview_cost : 0.0;
+                if (road_tool.placing()) {
+                    const auto snap_label = road_preview_state.edit.snap_node != 0U ? "NODE" :
+                        road_preview_state.edit.snap_segment != 0U ? "SEGMENT" : "FREE";
+                    road_feedback_storage = std::format("{} D {:.1f}m A {:.0f} G {:.1f}% SNAP {} {} COST {:.0f}",
+                        road_preview_state.valid ? "VALID" : "INVALID", road_preview_state.distance,
+                        road_preview_state.angle_degrees, road_preview_state.maximum_grade * 100.0,
+                        snap_label, road_preview_state.reason, road_preview_cost);
+                } else {
+                    road_feedback_storage.clear();
+                }
+                if (civic_placement_mode) {
+                    road_feedback_storage = std::format("{} FOOTPRINT {:.1f}x{:.1f} ROT {:.0f} ROAD {:.1f}m COST {:.0f} UPKEEP 25 CAP 500 COVER {:.0f}%",
+                        civic_placement_preview.valid ? "VALID" : "INVALID",
+                        civic_placement_preview.footprint.width, civic_placement_preview.footprint.depth,
+                        civic_placement_preview.aligned_rotation * 180.0 / 3.14159265358979323846,
+                        civic_placement_preview.road_distance, civic_preview_cost, civic_placement_preview.coverage * 100.0);
+                }
+                const std::string_view feedback = road_tool.placing() ? road_feedback_storage :
                     player_ui.tool == ui::PlayerTool::Rail ? "CLICK TRACK / STATION / DEPOT / ESC" :
                     player_ui.tool == ui::PlayerTool::Demolition ? "CLICK A ROAD TO REMOVE" :
                     player_ui.category == ui::BuildCategory::Zoning ? "DRAG TO ZONE / DELETE TO CLEAR" :
                     player_ui.category == ui::BuildCategory::Utilities ? "CLICK-CLICK LINE / ESC TO CANCEL" :
-                    player_ui.category == ui::BuildCategory::Civic ? "CLICK TO PLACE CIVIC FACILITY" :
+                    player_ui.category == ui::BuildCategory::Civic ? road_feedback_storage :
                     player_ui.category == ui::BuildCategory::Data ? "SELECT A METRIC / LEGEND BELOW" :
                     "WASD PAN / WHEEL ZOOM / CLICK TO BUILD";
                 std::vector<ui::InspectionRow> management_storage;
@@ -3932,7 +4203,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 presentation.perf.camera_z = camera_eye[2];
                 presentation.perf.target_x = camera.center_x;
                 presentation.perf.target_z = camera.center_y;
-                presentation.estimated_cost = preview_cost; presentation.preview_active = road_tool.placing(); presentation.preview_valid = road_preview.points.size() >= 2U;
+                presentation.estimated_cost = preview_cost;
+                presentation.preview_active = road_tool.placing() || civic_placement_mode;
+                presentation.preview_valid = road_tool.placing() ? road_preview_state.valid :
+                    !civic_placement_mode || civic_placement_preview.valid;
                 presentation.management_title = management_title; presentation.management_rows = management_rows;
                 presentation.build_version = shipping::build_version;
                 presentation.product_label = shipping::edition_label(
@@ -4020,6 +4294,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         renderer.set_preview_mesh(housing_overlay_mesh(utility_world.chunks(), visual_housing.chunks(), housing_view_mode, &terrain_heightfield));
                     } else if (outcome_view) {
                         renderer.set_preview_mesh(outcome_overlay_mesh(utility_world.chunks(), visual_outcomes.chunks(), outcome_health_view, &terrain_heightfield));
+                    } else if (civic_placement_mode) {
+                        renderer.set_preview_mesh(placement_preview_mesh(civic_placement_preview, &terrain_heightfield));
                     } else if (civic_view) {
                         renderer.set_preview_mesh(civic_overlay_mesh(utility_world.chunks(), visual_civic.chunks(), civic_service, &terrain_heightfield));
                     } else if (land_value_view) {
@@ -4035,7 +4311,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         renderer.set_preview_mesh(transport_overlay_mesh(utility_world.chunks(), visual_transport.chunks(), transport_view_mode, &terrain_heightfield));
                     } else if (goods_view) {
                         renderer.set_preview_mesh(goods_overlay_mesh(utility_world.chunks(), visual_goods.chunks(), goods_view_mode, &terrain_heightfield));
-                    } else renderer.set_preview_mesh(road_tool.placing() ? preview_mesh(road_tool.preview_request(), &terrain_heightfield) : graphics::RoadRenderMesh{});
+                    } else renderer.set_preview_mesh(road_tool.placing() ? preview_mesh(road_preview_state, &terrain_heightfield) : graphics::RoadRenderMesh{});
                     preview_upload_required = false;
                 }
                 const auto population = utility_world.total_population();

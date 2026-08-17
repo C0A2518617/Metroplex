@@ -6,12 +6,14 @@ Metroplex is a small, dependency-light C++20 game-engine foundation for a large-
 
 The repository currently contains:
 
-- CMake + Ninja Debug and Release presets.
-- C++20 core library with logging, profiling zones, job-system skeleton, chunk coordinates, and runtime asset I/O.
-- Win32 window and DirectX 12 triangle pipeline with debug-layer support in Debug builds.
-- Thin RHI interfaces which keep gameplay code independent of DirectX 12.
-- HLSL shader sources with optional DXC compilation.
-- `metroplex_tests`, `metroplex_benchmark`, and `metroplex_asset_compiler` executables.
+- A playable C++20/Win32/DirectX 12 city-simulation development build.
+- Chunked terrain, roads, zoning, buildings, utilities, civic services,
+  aggregate population/economy/transport, persistence, and diagnostic views.
+- A deterministic native DX12 UI and an optional playable WebView2 HUD.
+- A manifest-driven Tabler icon system shared by native and WebView UI without
+  shipping source SVG/XML.
+- Debug/Release/WebView CMake presets, tests, benchmarks, asset compilers, and
+  fixed-scene rendering diagnostics.
 
 ## Requirements
 
@@ -27,6 +29,26 @@ The repository currently contains:
 - VSCode and Blender are useful but not required for CLI builds
 
 Use a Visual Studio Developer PowerShell, or run `VsDevCmd.bat` once in the shell, so MSVC's `PATH`, `INCLUDE`, and `LIB` variables are available to Ninja.
+
+## Start here
+
+For native DX12 development:
+
+```powershell
+cmake --preset dev
+cmake --build --preset dev
+build\dev\bin\metroplex.exe
+```
+
+For the playable HTML/CSS HUD, this is the recommended one-command entry:
+
+```powershell
+scripts\dev_web_ui.bat play
+```
+
+The helper initializes MSVC when necessary, configures and builds, verifies
+the staged Web UI/icon contract, and starts the game. Run
+`scripts\dev_web_ui.bat test` before handing off a substantial change.
 
 ## Configure and build
 
@@ -74,6 +96,23 @@ To play the current game with the HTML/CSS HUD over the DX12 world:
 build\web-ui\bin\metroplex.exe --web-ui
 ```
 
+For day-to-day Windows development, the helper initializes MSVC when needed,
+configures/builds the WebView preset, verifies staged semantic icons, and then
+launches the selected target:
+
+```powershell
+scripts\dev_web_ui.bat play
+scripts\dev_web_ui.bat probe
+scripts\dev_web_ui.bat build
+scripts\dev_web_ui.bat test
+```
+
+The verification step is also usable directly in local automation or CI:
+
+```powershell
+python3 scripts\verify_web_ui.py --build-dir build\web-ui
+```
+
 The playable integration starts a fresh city, forwards input from transparent
 page regions to the existing world tools, and keeps C++ authoritative for all
 game state. Use Ctrl+F10 to switch between the WebView2 HUD and the native UI.
@@ -82,6 +121,58 @@ The first configure downloads the pinned Microsoft WebView2 SDK. The probe uses
 the installed Evergreen WebView2 Runtime and reports a clear error if the
 runtime is unavailable. See [docs/WEB_UI.md](docs/WEB_UI.md) for the ownership,
 input, performance, and acceptance rules that govern any production migration.
+
+### Web UI development contract
+
+The following ownership rules prevent generated files and game state from
+silently diverging:
+
+| Concern | Authoritative source | Do not edit |
+| --- | --- | --- |
+| HTML/CSS layout and interactions | `workplace/final.html` | `build/web-ui/bin/web_ui/final.html` |
+| Native bridge behavior | `workplace/runtime.js` and `engine/app/main.cpp` | staged copies under `build/` |
+| Web icon rendering | `workplace/web_icons.js` | generated/staged icon JavaScript |
+| Semantic icon selection | `assets_source/ui/icons/icon_manifest.inc` | generated PNG, JS, or `.masset` |
+| Simulation and saved state | C++ systems under `engine/` | DOM state or JavaScript calculations |
+
+C++ is authoritative for simulation, validation, money, population, tools,
+saves, and world selection. JavaScript owns presentation, transient panel
+state, CSS transitions, and accessibility metadata. Send semantic commands
+through the bridge instead of reproducing simulation rules in JavaScript.
+
+To add or replace an icon, edit the single manifest, update the pinned source
+and checksum through the explicit network command
+`python3 tools/update_ui_icons.py --fetch`, then rebuild. WebView
+icons must use `data-ui-icon="SemanticName"`; never add emoji substitutes,
+runtime SVG parsing, or direct Tabler filenames to UI markup. Full provenance,
+licensing, fallback, and raster-size rules are in
+[docs/UI_ICONS.md](docs/UI_ICONS.md).
+
+WebView2 is still an opt-in presentation backend. Keep the native UI buildable,
+use Ctrl+F10 as the runtime fallback, and do not move road previews, zoning
+brushes, selection outlines, heatmaps, or authoritative state into the DOM.
+
+### Web UI diagnostics
+
+If the HUD is stale or icons are blank, fully close old Metroplex processes,
+run the verifier, rebuild, and relaunch:
+
+```powershell
+python3 scripts\verify_web_ui.py --build-dir build\web-ui
+scripts\dev_web_ui.bat build
+```
+
+Runtime logs and persistent development data are outside the build tree:
+
+```text
+%LOCALAPPDATA%\Metroplex\logs\metroplex.log
+%LOCALAPPDATA%\Metroplex\settings.ini
+%LOCALAPPDATA%\Metroplex\saves\
+```
+
+The isolated probe additionally writes
+`build/web-ui/bin/web_ui_probe.log`. Generated content under `build/` may be
+discarded and must never be treated as source.
 
 ## Tests
 
@@ -156,7 +247,10 @@ build\dev\bin\metroplex_asset_compiler.exe assets_source\test_asset.txt assets\t
 build\dev\bin\metroplex_asset_compiler.exe --inspect assets\test_asset.masset
 ```
 
-The versioned binary header contains `MPLX` magic, version, type, and payload size. The current compiler copies the source payload; format-specific conversion is intentionally deferred.
+The versioned binary header contains `MPLX` magic, version, type, and payload
+size. Format-specific paths compile selected source content into runtime-safe
+assets; the UI icon path rasterizes pinned SVG input into a native `.masset`
+and, for WebView builds, a PNG mask atlas plus semantic metadata.
 
 ## Profiling and dependencies
 
@@ -166,4 +260,16 @@ The project has no required third-party runtime library. `vcpkg.json` is present
 
 ## Layout
 
-See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the dependency direction, [docs/BUILDING.md](docs/BUILDING.md) for toolchain setup, and the other files under `docs/` for simulation, rendering, asset, world, and performance rules.
+Read documentation by task:
+
+| Task | Read first |
+| --- | --- |
+| Toolchain or build failure | [docs/BUILDING.md](docs/BUILDING.md) |
+| Engine/system ownership | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) |
+| HTML/CSS HUD or native bridge | [docs/WEB_UI.md](docs/WEB_UI.md) |
+| UI icons or Tabler updates | [docs/UI_ICONS.md](docs/UI_ICONS.md) |
+| Dependency or license changes | [THIRD_PARTY.md](THIRD_PARTY.md) |
+
+Subsystem-specific design, determinism, performance, and visual acceptance
+documents live under `docs/` and `benchmarks/`. Read the relevant document
+before changing a subsystem contract rather than inferring it from call sites.

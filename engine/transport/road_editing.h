@@ -7,9 +7,18 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace metroplex::transport {
+
+enum class RoadEditFailure : std::uint8_t {
+    None,
+    InvalidGeometry,
+    InfrastructureConflict,
+    CapacityConstraint,
+    InsufficientFunds,
+};
 
 struct RoadPlacementRequest {
     std::vector<RoadWorldPosition> points;
@@ -24,15 +33,20 @@ struct RoadPlacementRequest {
     double fixed_elevation = 0.0;
     bool linear_vertical_profile = false;
     double fixed_elevation_end = 0.0;
+    bool snap_to_nodes = true;
+    bool snap_to_segments = true;
 };
 
 struct RoadEditResult {
     bool success = false;
+    RoadEditFailure failure = RoadEditFailure::None;
     std::vector<RoadSourceNodeId> created_nodes;
     std::vector<RoadSourceNodeId> removed_nodes;
     std::vector<RoadSegmentId> created_segments;
     std::vector<RoadSegmentId> removed_segments;
     std::vector<RoadSegmentId> replaced_segments;
+    std::vector<RoadWorldPosition> snapped_points;
+    std::vector<RoadWorldPosition> intersection_points;
     RoadSourceNodeId snap_node = 0;
     RoadSegmentId snap_segment = 0;
     std::size_t candidate_segments = 0;
@@ -57,6 +71,16 @@ struct RoadEditResult {
     double spatial_index_update_ms = 0.0;
     std::string error;
 };
+
+[[nodiscard]] RoadEditFailure road_edit_failure_from_error(std::string_view error) noexcept;
+
+// Executes the authoritative edit on an isolated copy. The returned result,
+// including snapped endpoints and planned intersections, is therefore the
+// same result the commit path would produce without mutating the live city.
+[[nodiscard]] RoadEditResult preview_road(
+    const RoadNetworkSource& source,
+    const RoadPlacementRequest& request,
+    const RoadGeometryConfig& config = {});
 
 [[nodiscard]] RoadEditResult place_road(
     RoadNetworkSource& source,

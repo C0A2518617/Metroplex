@@ -54,7 +54,10 @@
 #include "engine/transport/congestion_assignment.h"
 #include "engine/transport/network_assignment.h"
 #include "engine/transport/road_editing.h"
+#include "engine/transport/road_preview.h"
 #include "engine/transport/road_tool.h"
+#include "engine/land_use/zoning_placement.h"
+#include "engine/placement/placement_solver.h"
 #include "engine/transport/road_network.h"
 #include "engine/terrain/road_elevation.h"
 #include "engine/terrain/road_construction.h"
@@ -2466,6 +2469,56 @@ void road_render_and_interactive_edit_tests() {
     double alternate_flow = 0.0;
     for (const auto id : alternate_edit.created_segments) alternate_flow += rebuilt.segment_statistics(id).combined_flow;
     CHECK(alternate_flow > 0.0);
+}
+
+void construction_ux_regression_tests() {
+    using namespace metroplex;
+    using namespace transport;
+
+    RoadNetworkSource roads;
+    CHECK(place_straight_road(roads, {0.0, 0.0}, {10.0, 0.0}).success);
+    const auto topology_before = roads.topology_version();
+    RoadPlacementRequest request{};
+    request.points = {{0.1, 0.1}, {5.0, 5.0}};
+    const auto preview = evaluate_road_preview(roads, request);
+    CHECK(preview.valid);
+    CHECK(preview.edit.snap_node != 0U || preview.edit.snap_segment != 0U);
+    CHECK(!preview.edit.snapped_points.empty());
+    CHECK(!preview.edit.intersection_points.empty() || preview.edit.intersection_count == 0U);
+    CHECK(roads.topology_version() == topology_before);
+
+    RoadPlacementTool tool;
+    tool.begin({0.0, 0.0});
+    tool.move({2.2, 1.1});
+    tool.toggle_angle_snap();
+    tool.toggle_length_snap();
+    tool.toggle_grid_snap();
+    CHECK(tool.preview_request().points.size() == 2U);
+    tool.toggle_mode();
+    tool.toggle_mode();
+    CHECK(tool.mode() == RoadToolMode::Freeform);
+    tool.toggle_parallel();
+    CHECK(tool.parallel_request().points.size() == 2U);
+
+    land_use::ZoningPlacementTool zoning_tool;
+    zoning_tool.set_mode(land_use::ZoningToolMode::Grid);
+    zoning_tool.begin(0.2, 0.2);
+    zoning_tool.move(2.2, 1.2);
+    const auto zoning_preview = zoning_tool.preview();
+    CHECK(zoning_preview.active && zoning_preview.valid);
+    CHECK(zoning_preview.cells.size() >= 2U);
+    const auto zoning_finished = zoning_tool.finish();
+    CHECK(!zoning_tool.active() && zoning_finished.cells.size() == zoning_preview.cells.size());
+
+    placement::PlacementRequest facility{};
+    facility.x = 5.0; facility.z = 1.0; facility.service_coverage = 0.85;
+    const auto facility_preview = placement::solve(facility, roads);
+    CHECK(facility_preview.valid);
+    CHECK(facility_preview.road_connected);
+    CHECK(facility_preview.coverage > 0.0);
+    const std::array<placement::PlacementObstacle, 1> collision{{{5.0, 1.0, 1.0, 1.0, 0.0}}};
+    const auto blocked = placement::solve(facility, roads, collision);
+    CHECK(!blocked.valid && blocked.failure == placement::PlacementFailure::Collision);
 }
 
 void world_visual_correctness_contract_tests() {
@@ -6088,6 +6141,7 @@ int main() {
     road_network_source_tests();
     road_editing_tests();
     road_render_and_interactive_edit_tests();
+    construction_ux_regression_tests();
     world_visual_correctness_contract_tests();
     road_visual_snapshot_tests();
     player_ui_command_tests();

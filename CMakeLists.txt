@@ -67,6 +67,8 @@ set(METROPLEX_ENGINE_SOURCES
     engine/finance/municipal_finance.cpp
     engine/transport/road_geometry.cpp
     engine/transport/road_editing.cpp
+    engine/transport/road_preview.cpp
+    engine/placement/placement_solver.cpp
     engine/transport/road_tool.cpp
     engine/transport/road_network_source.cpp
     engine/transport/road_network.cpp
@@ -82,6 +84,7 @@ set(METROPLEX_ENGINE_SOURCES
     engine/civic/civic_services.cpp
     engine/civic/civic_outcomes.cpp
     engine/land_use/zoning.cpp
+    engine/land_use/zoning_placement.cpp
     engine/building/building_development.cpp
     engine/building/parcel_building.cpp
     engine/persistence/world_save.cpp
@@ -205,6 +208,9 @@ if(WIN32 AND METROPLEX_ENABLE_WEB_UI)
             "${CMAKE_CURRENT_SOURCE_DIR}/workplace/runtime.js"
             "$<TARGET_FILE_DIR:metroplex_web_ui_probe>/web_ui/runtime.js"
         COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${CMAKE_CURRENT_SOURCE_DIR}/workplace/web_icons.js"
+            "$<TARGET_FILE_DIR:metroplex_web_ui_probe>/web_ui/web_icons.js"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
             "${metroplex_webview2_sdk_SOURCE_DIR}/LICENSE.txt"
             "$<TARGET_FILE_DIR:metroplex_web_ui_probe>/WebView2-LICENSE.txt"
         COMMAND ${CMAKE_COMMAND} -E copy_if_different
@@ -233,6 +239,9 @@ if(WIN32 AND METROPLEX_ENABLE_WEB_UI)
         COMMAND ${CMAKE_COMMAND} -E copy_if_different
             "${CMAKE_CURRENT_SOURCE_DIR}/workplace/runtime.js"
             "$<TARGET_FILE_DIR:metroplex>/web_ui/runtime.js"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${CMAKE_CURRENT_SOURCE_DIR}/workplace/web_icons.js"
+            "$<TARGET_FILE_DIR:metroplex>/web_ui/web_icons.js"
         COMMAND ${CMAKE_COMMAND} -E copy_if_different
             "${metroplex_webview2_sdk_SOURCE_DIR}/LICENSE.txt"
             "$<TARGET_FILE_DIR:metroplex>/WebView2-LICENSE.txt"
@@ -275,6 +284,9 @@ add_executable(metroplex_asset_compiler
     tools/asset_compiler/ui_icon_compiler.cpp
 )
 target_link_libraries(metroplex_asset_compiler PRIVATE metroplex_engine)
+if(WIN32)
+    target_link_libraries(metroplex_asset_compiler PRIVATE windowscodecs ole32)
+endif()
 
 add_executable(metroplex_shipping_probe tools/shipping_probe.cpp)
 target_link_libraries(metroplex_shipping_probe PRIVATE metroplex_engine)
@@ -298,6 +310,68 @@ add_custom_command(
     VERBATIM
 )
 add_custom_target(metroplex_ui_icon_asset ALL DEPENDS "${METROPLEX_UI_ICON_GENERATED_ASSET}")
+
+if(WIN32 AND METROPLEX_ENABLE_WEB_UI)
+    set(METROPLEX_WEB_UI_ICON_GENERATED_DIR "${CMAKE_BINARY_DIR}/generated/web_ui/icons")
+    set(METROPLEX_WEB_UI_ICON_PNG "${METROPLEX_WEB_UI_ICON_GENERATED_DIR}/metroplex_ui_icons.png")
+    set(METROPLEX_WEB_UI_ICON_METADATA "${METROPLEX_WEB_UI_ICON_GENERATED_DIR}/metroplex_ui_icons.js")
+    add_custom_command(
+        OUTPUT "${METROPLEX_WEB_UI_ICON_PNG}" "${METROPLEX_WEB_UI_ICON_METADATA}"
+        COMMAND ${CMAKE_COMMAND} -E make_directory "${METROPLEX_WEB_UI_ICON_GENERATED_DIR}"
+        COMMAND $<TARGET_FILE:metroplex_asset_compiler> --export-web-ui-icons
+            "${METROPLEX_UI_ICON_GENERATED_ASSET}"
+            "${METROPLEX_WEB_UI_ICON_PNG}"
+            "${METROPLEX_WEB_UI_ICON_METADATA}"
+        DEPENDS metroplex_asset_compiler "${METROPLEX_UI_ICON_GENERATED_ASSET}"
+        COMMENT "Exporting the semantic UI icon atlas for WebView2"
+        VERBATIM
+    )
+    add_custom_target(metroplex_web_ui_icon_assets
+        DEPENDS "${METROPLEX_WEB_UI_ICON_PNG}" "${METROPLEX_WEB_UI_ICON_METADATA}")
+    add_custom_target(metroplex_web_ui_runtime_files
+        COMMAND ${CMAKE_COMMAND} -E make_directory
+            "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/web_ui/icons"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${CMAKE_CURRENT_SOURCE_DIR}/workplace/final.html"
+            "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/web_ui/final.html"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${CMAKE_CURRENT_SOURCE_DIR}/workplace/bg.jpg"
+            "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/web_ui/bg.jpg"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${CMAKE_CURRENT_SOURCE_DIR}/workplace/runtime.js"
+            "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/web_ui/runtime.js"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${CMAKE_CURRENT_SOURCE_DIR}/workplace/web_icons.js"
+            "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/web_ui/web_icons.js"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${METROPLEX_WEB_UI_ICON_PNG}"
+            "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/web_ui/icons/metroplex_ui_icons.png"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${METROPLEX_WEB_UI_ICON_METADATA}"
+            "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/web_ui/icons/metroplex_ui_icons.js"
+        DEPENDS metroplex_web_ui_icon_assets
+            "${CMAKE_CURRENT_SOURCE_DIR}/workplace/final.html"
+            "${CMAKE_CURRENT_SOURCE_DIR}/workplace/bg.jpg"
+            "${CMAKE_CURRENT_SOURCE_DIR}/workplace/runtime.js"
+            "${CMAKE_CURRENT_SOURCE_DIR}/workplace/web_icons.js"
+        VERBATIM
+    )
+    add_dependencies(metroplex metroplex_web_ui_runtime_files)
+    add_dependencies(metroplex_web_ui_probe metroplex_web_ui_runtime_files)
+    foreach(METROPLEX_WEB_UI_TARGET IN ITEMS metroplex metroplex_web_ui_probe)
+        add_custom_command(TARGET ${METROPLEX_WEB_UI_TARGET} POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E make_directory
+                "$<TARGET_FILE_DIR:${METROPLEX_WEB_UI_TARGET}>/web_ui/icons"
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                "${METROPLEX_WEB_UI_ICON_PNG}"
+                "$<TARGET_FILE_DIR:${METROPLEX_WEB_UI_TARGET}>/web_ui/icons/metroplex_ui_icons.png"
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                "${METROPLEX_WEB_UI_ICON_METADATA}"
+                "$<TARGET_FILE_DIR:${METROPLEX_WEB_UI_TARGET}>/web_ui/icons/metroplex_ui_icons.js"
+            VERBATIM
+        )
+    endforeach()
+endif()
 
 # Stage only runtime-readable assets beside the executables. In particular,
 # never copy assets_source/ui wholesale: source SVG/XML is an offline input and

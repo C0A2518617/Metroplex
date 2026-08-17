@@ -6,7 +6,17 @@
 
 namespace metroplex::transport {
 
-enum class RoadToolMode : std::uint8_t { Straight, Curve };
+enum class RoadToolMode : std::uint8_t { Straight, Curve, Freeform };
+
+struct RoadSnapSettings {
+    bool node = true;
+    bool segment = true;
+    bool angle = false;
+    bool length = false;
+    bool grid = false;
+    double grid_size = 1.0;
+    double length_step = 1.0;
+};
 
 struct RoadToolCommit {
     RoadEditResult edit;
@@ -23,6 +33,12 @@ public:
     void toggle_one_way() noexcept;
     void toggle_grade() noexcept;
     void toggle_mode() noexcept;
+    void toggle_snapping() noexcept { snap_.node = !snap_.node; snap_.segment = snap_.node; }
+    void toggle_angle_snap() noexcept { snap_.angle = !snap_.angle; }
+    void toggle_length_snap() noexcept { snap_.length = !snap_.length; }
+    void toggle_grid_snap() noexcept { snap_.grid = !snap_.grid; }
+    void toggle_parallel() noexcept { parallel_ = !parallel_; }
+    void set_freeform(bool enabled) noexcept { mode_ = enabled ? RoadToolMode::Freeform : RoadToolMode::Straight; }
     void set_follow_terrain() noexcept { elevation_mode_ = RoadElevationMode::FollowTerrain; }
     void set_fixed_profile(double start, double end) noexcept {
         elevation_mode_ = RoadElevationMode::Fixed; fixed_elevation_ = start; fixed_elevation_end_ = end; linear_vertical_profile_ = start != end;
@@ -33,12 +49,15 @@ public:
     void cancel() noexcept;
     [[nodiscard]] RoadToolCommit commit(RoadNetworkSource& source, RoadWorldPosition position);
     [[nodiscard]] RoadPlacementRequest preview_request() const;
+    [[nodiscard]] RoadPlacementRequest parallel_request() const;
 
     [[nodiscard]] bool placing() const noexcept { return start_.has_value(); }
     [[nodiscard]] RoadProfile profile() const noexcept { return profile_; }
     [[nodiscard]] RoadDirectionality directionality() const noexcept { return directionality_; }
     [[nodiscard]] RoadGrade grade() const noexcept { return grade_; }
     [[nodiscard]] RoadToolMode mode() const noexcept { return mode_; }
+    [[nodiscard]] const RoadSnapSettings& snap_settings() const noexcept { return snap_; }
+    [[nodiscard]] bool parallel() const noexcept { return parallel_; }
 
 private:
     RoadProfile profile_ = RoadProfile::Local;
@@ -49,6 +68,8 @@ private:
     double fixed_elevation_ = 0.0;
     double fixed_elevation_end_ = 0.0;
     bool linear_vertical_profile_ = false;
+    RoadSnapSettings snap_{};
+    bool parallel_ = false;
     std::optional<RoadWorldPosition> start_;
     RoadWorldPosition cursor_{};
 };

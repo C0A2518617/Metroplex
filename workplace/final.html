@@ -106,6 +106,46 @@ button {
 }
 .bottom .icon-btn:hover .tip { transform:translate(-50%,0); }
 
+.tutorial-card {
+  position:absolute;
+  top:68px;
+  left:50%;
+  transform:translateX(-50%);
+  width:min(470px, calc(100% - 32px));
+  padding:13px 14px 12px;
+  border-radius:13px;
+  border:1px solid rgba(55,199,255,.32);
+  background:rgba(8,14,21,.92);
+  box-shadow:0 14px 36px rgba(0,0,0,.42), inset 0 1px 0 rgba(255,255,255,.05);
+  backdrop-filter:blur(12px) saturate(115%);
+  z-index:38;
+}
+.tutorial-card[hidden] { display:none; }
+.tutorial-head { display:flex; align-items:center; gap:9px; }
+.tutorial-head .ui-icon-sprite { color:var(--accent); }
+.tutorial-heading { flex:1; min-width:0; }
+.tutorial-step { color:var(--accent); font-size:9px; letter-spacing:.12em; font-weight:800; }
+.tutorial-title { margin-top:2px; font-size:14px; font-weight:760; }
+.tutorial-skip {
+  padding:5px 8px;
+  border-radius:7px;
+  border:1px solid rgba(255,255,255,.12);
+  background:rgba(255,255,255,.05);
+  color:var(--muted);
+  font-size:10px;
+}
+.tutorial-skip:hover { color:var(--text); background:rgba(255,255,255,.1); }
+.tutorial-copy { margin-top:8px; color:#dce7f1; font-size:12px; line-height:1.5; }
+.tutorial-hint { margin-top:5px; color:var(--warn); font-size:10px; line-height:1.4; }
+.tutorial-hint:empty { display:none; }
+.tutorial-progress { height:3px; margin-top:10px; border-radius:4px; background:rgba(255,255,255,.08); overflow:hidden; }
+.tutorial-progress > span { display:block; width:0; height:100%; background:linear-gradient(90deg,var(--accent),#77e2bc); transition:width .22s ease; }
+.tutorial-highlight { animation:tutorialPulse 1.15s ease-in-out infinite; }
+@keyframes tutorialPulse {
+  0%,100% { box-shadow:var(--shadow), 0 0 0 1px rgba(55,199,255,.28), 0 0 0 0 rgba(55,199,255,.28); }
+  50% { box-shadow:var(--shadow), 0 0 0 1px rgba(55,199,255,.72), 0 0 0 6px rgba(55,199,255,0); }
+}
+
 .top-status {
   position:absolute;
   top:10px; left:50%;
@@ -487,6 +527,18 @@ button {
   color:var(--muted);
   margin-bottom:8px;
 }
+.construction-readout {
+  display:none;
+  margin-top:8px;
+  max-width:240px;
+  padding-top:7px;
+  border-top:1px solid var(--line);
+  color:var(--muted);
+  font-size:10px;
+  line-height:1.35;
+}
+.construction-readout.active { display:block; }
+.construction-readout.invalid { color:#ff7a84; }
 .assist-list {
   display:grid;
   grid-template-columns:repeat(3, 34px);
@@ -1565,29 +1617,43 @@ button {
   <div id="overview"><div class="overview-label">都市俯瞰モード — クリックで戻る</div></div>
 
   <div class="corner-left">
-    <button class="icon-btn" id="heatBtn"><span class="icon">◉</span><span class="tip">情報ビュー</span></button>
-    <button class="icon-btn" id="mapBtn"><span class="icon">⌁</span><span class="tip">都市俯瞰</span></button>
+    <button class="icon-btn" id="heatBtn"><span class="icon" data-ui-icon="StatusInfoViews" data-ui-icon-size="21"></span><span class="tip">情報ビュー</span></button>
+    <button class="icon-btn" id="mapBtn"><span class="icon" data-ui-icon="Overview" data-ui-icon-size="21"></span><span class="tip">都市俯瞰</span></button>
   </div>
 
   <div class="corner-right">
-    <button class="icon-btn" id="saveBtn"><span class="icon">💾</span><span class="tip">保存</span></button>
-    <button class="icon-btn" id="settingsBtn"><span class="icon">⚙</span><span class="tip">設定</span></button>
+    <button class="icon-btn" id="saveBtn"><span class="icon" data-ui-icon="Save" data-ui-icon-size="21"></span><span class="tip">保存</span></button>
+    <button class="icon-btn" id="settingsBtn"><span class="icon" data-ui-icon="Settings" data-ui-icon-size="21"></span><span class="tip">設定</span></button>
   </div>
 
   <div class="top-status">
-    <div class="status ok" title="現在状態"><span class="sicon">⚡</span><span class="slabel">電力 98%</span></div>
-    <div class="status ok"><span class="sicon">💧</span><span class="slabel">水道 96%</span></div>
-    <div class="status ok"><span class="sicon">♻</span><span class="slabel">ごみ 94%</span></div>
-    <div class="status ok"><span class="sicon">✚</span><span class="slabel">医療 89%</span></div>
-    <div class="status ok"><span class="sicon">🚒</span><span class="slabel">消防 92%</span></div>
-    <div class="status ok"><span class="sicon">🛡</span><span class="slabel">警察 91%</span></div>
-    <div class="status ok"><span class="sicon">🎓</span><span class="slabel">教育 85%</span></div>
-    <div class="status warn"><span class="sicon">🚗</span><span class="slabel">道路 72%</span></div>
-    <div class="status danger" title="現在状態"><span class="sicon">⌂</span><span class="slabel">住宅不足</span></div>
-    <div class="status warn"><span class="sicon">◔</span><span class="slabel">失業 6.3%</span></div>
-    <div class="status ok"><span class="sicon">▤</span><span class="slabel">財政 健全</span></div>
-    <div class="status ok"><span class="sicon">🚆</span><span class="slabel">輸送 88%</span></div>
+    <div class="status ok" title="現在状態"><span class="sicon" data-ui-icon="Electricity" data-ui-icon-size="18"></span><span class="slabel">電力 98%</span></div>
+    <div class="status ok"><span class="sicon" data-ui-icon="WaterSewage" data-ui-icon-size="18"></span><span class="slabel">水道 96%</span></div>
+    <div class="status ok"><span class="sicon" data-ui-icon="Garbage" data-ui-icon-size="18"></span><span class="slabel">ごみ 94%</span></div>
+    <div class="status ok"><span class="sicon" data-ui-icon="Healthcare" data-ui-icon-size="18"></span><span class="slabel">医療 89%</span></div>
+    <div class="status ok"><span class="sicon" data-ui-icon="Fire" data-ui-icon-size="18"></span><span class="slabel">消防 92%</span></div>
+    <div class="status ok"><span class="sicon" data-ui-icon="Police" data-ui-icon-size="18"></span><span class="slabel">警察 91%</span></div>
+    <div class="status ok"><span class="sicon" data-ui-icon="Education" data-ui-icon-size="18"></span><span class="slabel">教育 85%</span></div>
+    <div class="status warn"><span class="sicon" data-ui-icon="InfoViewTraffic" data-ui-icon-size="18"></span><span class="slabel">道路 72%</span></div>
+    <div class="status danger" title="現在状態"><span class="sicon" data-ui-icon="Residential" data-ui-icon-size="18"></span><span class="slabel">住宅不足</span></div>
+    <div class="status warn"><span class="sicon" data-ui-icon="Employment" data-ui-icon-size="18"></span><span class="slabel">失業 6.3%</span></div>
+    <div class="status ok"><span class="sicon" data-ui-icon="Budget" data-ui-icon-size="18"></span><span class="slabel">財政 健全</span></div>
+    <div class="status ok"><span class="sicon" data-ui-icon="Transport" data-ui-icon-size="18"></span><span class="slabel">輸送 88%</span></div>
   </div>
+
+  <aside class="tutorial-card" id="tutorialCard" hidden aria-live="polite">
+    <div class="tutorial-head">
+      <span data-ui-icon="Advisor" data-ui-icon-size="22"></span>
+      <div class="tutorial-heading">
+        <div class="tutorial-step" id="tutorialStep">TUTORIAL</div>
+        <div class="tutorial-title" id="tutorialTitle"></div>
+      </div>
+      <button class="tutorial-skip" id="tutorialSkip">スキップ</button>
+    </div>
+    <div class="tutorial-copy" id="tutorialInstruction"></div>
+    <div class="tutorial-hint" id="tutorialHint"></div>
+    <div class="tutorial-progress" aria-hidden="true"><span id="tutorialProgress"></span></div>
+  </aside>
 
   <div id="heatmapPanel" class="side-panel">
     <div class="panel-head"><span>VIEW</span><button class="close-x" onclick="togglePanel('heatmapPanel', false)">×</button></div>
@@ -1682,6 +1748,7 @@ button {
     <div class="assist" id="assistPanel">
       <div class="assist-title">建設補助</div>
       <div class="assist-list" id="assistList"></div>
+      <div class="construction-readout" id="constructionReadout"></div>
       <div class="assist-depth">
         <span>深さ</span>
         <button id="depthMinus">−</button>
@@ -1724,23 +1791,23 @@ button {
     </div>
 
     <div class="block tools">
-      <button class="icon-btn tool" data-tool="roads"><span class="icon">🛣</span><span class="tip">道路</span></button>
-      <button class="icon-btn tool" data-tool="zones"><span class="icon">▦</span><span class="tip">ゾーニング</span></button>
-      <button class="icon-btn tool" data-tool="build"><span class="icon">🏛</span><span class="tip">建築・公共施設</span></button>
-      <button class="icon-btn tool" data-tool="transit"><span class="icon">🚆</span><span class="tip">交通</span></button>
-      <button class="icon-btn tool" data-tool="districts"><span class="icon">⬡</span><span class="tip">地区</span></button>
-      <button class="icon-btn tool" data-tool="demolish"><span class="icon">⌫</span><span class="tip">撤去</span></button>
-      <button class="icon-btn tool" data-tool="budget"><span class="icon">＄</span><span class="tip">予算</span></button>
-      <button class="icon-btn tool" data-tool="stats"><span class="icon">⌁</span><span class="tip">グラフ</span></button>
-      <button class="icon-btn tool" data-tool="routes"><span class="icon">⤢</span><span class="tip">路線図</span></button>
+      <button class="icon-btn tool" data-tool="roads"><span class="icon" data-ui-icon="Roads" data-ui-icon-size="21"></span><span class="tip">道路</span></button>
+      <button class="icon-btn tool" data-tool="zones"><span class="icon" data-ui-icon="Zoning" data-ui-icon-size="21"></span><span class="tip">ゾーニング</span></button>
+      <button class="icon-btn tool" data-tool="build"><span class="icon" data-ui-icon="CivicServices" data-ui-icon-size="21"></span><span class="tip">建築・公共施設</span></button>
+      <button class="icon-btn tool" data-tool="transit"><span class="icon" data-ui-icon="Transport" data-ui-icon-size="21"></span><span class="tip">交通</span></button>
+      <button class="icon-btn tool" data-tool="districts"><span class="icon" data-ui-icon="District" data-ui-icon-size="21"></span><span class="tip">地区</span></button>
+      <button class="icon-btn tool" data-tool="demolish"><span class="icon" data-ui-icon="Bulldozer" data-ui-icon-size="21"></span><span class="tip">撤去</span></button>
+      <button class="icon-btn tool" data-tool="budget"><span class="icon" data-ui-icon="Budget" data-ui-icon-size="21"></span><span class="tip">予算</span></button>
+      <button class="icon-btn tool" data-tool="stats"><span class="icon" data-ui-icon="Statistics" data-ui-icon-size="21"></span><span class="tip">グラフ</span></button>
+      <button class="icon-btn tool" data-tool="routes"><span class="icon" data-ui-icon="TransitRouteMap" data-ui-icon-size="21"></span><span class="tip">路線図</span></button>
     </div>
 
     <div class="block speed">
       <div class="clock">2030/10/21 · 18:43 · 秋</div>
       <div class="speed-btns">
-        <button class="active">Ⅱ</button>
-        <button>▶</button>
-        <button>≫</button>
+        <button class="active" aria-label="一時停止"><span data-ui-icon="Pause" data-ui-icon-size="16"></span></button>
+        <button aria-label="再生"><span data-ui-icon="Play" data-ui-icon-size="16"></span></button>
+        <button aria-label="早送り"><span data-ui-icon="FastForward" data-ui-icon-size="16"></span></button>
       </div>
     </div>
   </div>
@@ -2265,21 +2332,27 @@ const toolData = {
 };
 const assistData = {
   roads: [
-    { icon:'⌖', label:'スナップ', on:true },
-    { icon:'◠', label:'曲面', on:false },
+    { icon:'⌖', label:'スナップ', assist:'Snap', on:true },
+    { icon:'◠', label:'曲面', assist:'Curve', on:false },
+    { icon:'∠', label:'角度', assist:'Angle', on:false },
+    { icon:'↔', label:'長さ', assist:'Length', on:false },
     { icon:'⊞', label:'GridMode', on:true, group:'paint' },
     { icon:'✎', label:'FreeMode', on:false, group:'paint' },
-    { icon:'☰', label:'並行', on:false }
+    { icon:'☰', label:'並行', assist:'Parallel', on:false }
   ],
   zones: [
     { icon:'⊞', label:'GridMode', on:true, group:'paint' },
     { icon:'✎', label:'FreeMode', on:false, group:'paint' },
+    { icon:'•', label:'Brush', assist:'Brush', on:false, group:'paint' },
+    { icon:'▦', label:'Marquee', assist:'Marquee', on:false, group:'paint' },
+    { icon:'▤', label:'Fill', assist:'Fill', on:false, group:'paint' },
     { icon:'↔', label:'最大奥行', on:false }
   ],
   build: [
     { icon:'⌖', label:'スナップ', on:true },
     { icon:'⊞', label:'GridMode', on:true, group:'paint' },
-    { icon:'✎', label:'FreeMode', on:false, group:'paint' }
+    { icon:'✎', label:'FreeMode', on:false, group:'paint' },
+    { icon:'⟳', label:'回転', assist:'Rotate', on:false }
   ],
   transit: [
     { icon:'⌖', label:'スナップ', on:true },
@@ -2923,6 +2996,8 @@ function renderAssist(key) {
   items.forEach(item => {
     const b = document.createElement('button');
     b.className = 'assist-btn' + (item.on ? ' active' : '');
+    b.dataset.assist = item.assist || item.label;
+    b.title = item.label;
     if (item.group) b.dataset.group = item.group;
     b.innerHTML = key === 'demolish'
       ? item.label
@@ -3792,6 +3867,8 @@ menuLayer.addEventListener('click', e => {
   if (e.target === menuLayer) closeMenu();
 });
 </script>
+<script src="icons/metroplex_ui_icons.js"></script>
+<script src="web_icons.js"></script>
 <script src="runtime.js"></script>
 </body>
 </html>

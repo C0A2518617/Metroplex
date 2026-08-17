@@ -14,7 +14,8 @@ void print_usage() {
                  "       metroplex_asset_compiler --inspect <runtime-asset>\n"
                  "       metroplex_asset_compiler --compile-ui-icons <manifest.inc> <source-root> <output.masset>\n"
                  "       metroplex_asset_compiler --verify-ui-icons <manifest.inc> <source-root> <existing.masset>\n"
-                 "       metroplex_asset_compiler --inspect-ui-icons <runtime-asset>\n";
+                 "       metroplex_asset_compiler --inspect-ui-icons <runtime-asset>\n"
+                 "       metroplex_asset_compiler --export-web-ui-icons <runtime-asset> <output.png> <output.js>\n";
 }
 
 void print_ui_icon_report(const metroplex::tools::ui_icons::UiIconCompileReport& report) {
@@ -57,6 +58,16 @@ int main(int argc, char** argv) {
                 throw std::runtime_error(error.empty() ? "UI icon atlas inspection failed" : error);
             }
             print_ui_icon_report(report);
+            return 0;
+        }
+        if (command == "--export-web-ui-icons") {
+            if (argc != 5) { print_usage(); return 2; }
+            std::string error;
+            if (!metroplex::tools::ui_icons::export_web_ui_icon_assets(argv[2], argv[3], argv[4], &error)) {
+                throw std::runtime_error(error.empty() ? "Web UI icon export failed" : error);
+            }
+            std::cout << "exported Web UI icon atlas " << argv[3]
+                      << " and metadata " << argv[4] << '\n';
             return 0;
         }
         if (std::string(argv[1]) == "--inspect") {

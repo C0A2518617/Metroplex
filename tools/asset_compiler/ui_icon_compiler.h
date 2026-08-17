@@ -37,4 +37,12 @@ struct UiIconCompileReport {
     UiIconCompileReport* report = nullptr,
     std::string* error = nullptr);
 
+// Export the already-compiled R8 atlas for WebView consumption. The PNG and
+// JavaScript metadata contain no SVG/XML and preserve the native semantic IDs.
+[[nodiscard]] bool export_web_ui_icon_assets(
+    const std::filesystem::path& input,
+    const std::filesystem::path& png_output,
+    const std::filesystem::path& metadata_output,
+    std::string* error = nullptr);
+
 } // namespace metroplex::tools::ui_icons
