@@ -31,7 +31,15 @@ cbuffer CameraConstants : register(b0) {
 
 cbuffer BuildingTextureConstants : register(b1) { uint textureSliceCount; };
 Texture2DArray buildingTextures : register(t0);
+Texture2D<float> directionalShadow : register(t1);
 SamplerState buildingSampler : register(s0);
+SamplerComparisonState shadowSampler : register(s1);
+
+cbuffer SceneLightConstants : register(b3) {
+    float4 lightRow0; float4 lightRow1; float4 lightRow2; float4 lightRow3;
+    float2 lightOriginXZ; float shadowEnabled; float shadowStrength;
+    float3 sunDirection; float shadowTexelSize;
+};
 
 static const float3 metroFogColor = float3(0.16f, 0.22f, 0.28f);
 
@@ -77,15 +85,31 @@ float3 applyVisualState(float3 color, uint flags) {
     return color;
 }
 
-float3 applyCityLighting(float3 color, uint surface, uint flags) {
+float shadowFactor(float3 worldPosition, float3 normal) {
+    if (shadowEnabled < 0.5f) return 1.0f;
+    float3 relative = worldPosition; relative.xz -= lightOriginXZ;
+    const float4 world = float4(relative, 1.0f);
+    const float4 clip = float4(dot(lightRow0, world), dot(lightRow1, world),
+        dot(lightRow2, world), dot(lightRow3, world));
+    const float2 uv = float2(clip.x * 0.5f + 0.5f, 0.5f - clip.y * 0.5f);
+    if (clip.z <= 0.0f || clip.z >= 1.0f || any(uv < 0.0f) || any(uv > 1.0f)) return 1.0f;
+    float visibility = 0.0f;
+    [unroll] for (int y = -1; y <= 1; ++y) [unroll] for (int x = -1; x <= 1; ++x)
+        visibility += directionalShadow.SampleCmpLevelZero(shadowSampler,
+            uv + float2(x, y) * shadowTexelSize, clip.z - 0.0008f);
+    return lerp(1.0f, visibility / 9.0f, shadowStrength);
+}
+
+float3 applyCityLighting(float3 color, uint surface, uint flags, float3 worldPosition) {
     // A cheap directional/hemisphere baseline keeps low-poly silhouettes readable
     // without a per-building shadow caster or an expensive global illumination pass.
-    const float3 lightDirection = normalize(float3(-0.35f, 0.82f, -0.42f));
+    const float3 lightDirection = normalize(sunDirection);
     const float3 pseudoNormal = surface == 1 ? float3(0.0f, 1.0f, 0.0f) :
         surface == 2 ? float3(0.0f, 0.35f, -0.94f) : float3(-0.62f, 0.32f, -0.72f);
     const float diffuse = 0.62f + 0.38f * saturate(dot(normalize(pseudoNormal), lightDirection));
     const float ambient = 0.36f + 0.08f * ((flags >> 4) & 3);
-    return saturate(color * (ambient + diffuse * 0.62f));
+    const float shadow = shadowFactor(worldPosition, normalize(pseudoNormal));
+    return saturate(color * (ambient + diffuse * (0.30f + 0.32f * shadow)));
 }
 
 PixelInput main(VertexInput input) {
@@ -114,7 +138,7 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     const uint slice = textureSlice(input.surface, input.assetId, input.visualFlags);
     float4 color = buildingTextures.Sample(buildingSampler, float3(input.uv, (float)slice));
     color.rgb = applyVisualState(color.rgb, input.visualFlags);
-    color.rgb = applyCityLighting(color.rgb, input.surface, input.visualFlags);
+    color.rgb = applyCityLighting(color.rgb, input.surface, input.visualFlags, input.worldPosition);
     if (input.surface == 2 && (((input.visualFlags >> 16) & 1) != 0)) color.rgb = saturate(color.rgb * 1.25f + float3(0.08f, 0.06f, 0.02f));
     color.rgb = lerp(color.rgb, metroFogColor, metroDistanceFog(input.worldPosition));
     return color;

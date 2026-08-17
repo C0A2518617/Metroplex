@@ -306,6 +306,8 @@ PlayerUiLayout build_player_ui_layout(std::uint32_t width, std::uint32_t height,
         modal_button(UiControlId::SettingsZoomUp, 114.0F, 266.0F, "+", "ZOOM");
         modal_button(UiControlId::SettingsEdgeScroll, 204.0F, 220.0F, "E", "EDGE");
         modal_button(UiControlId::SettingsVsync, 204.0F, 266.0F, "V", "VSYNC");
+        modal_button(UiControlId::SettingsFrameRateDown, 24.0F, 312.0F, "-", "FPS LIMIT");
+        modal_button(UiControlId::SettingsFrameRateUp, 114.0F, 312.0F, "+", "FPS LIMIT");
         modal_button(UiControlId::SettingsSave, 24.0F, 360.0F, "S", "SAVE SETTINGS");
         modal_button(UiControlId::SettingsBack, 114.0F, 360.0F, "B", "BACK");
     } else if (state.screen == UiScreen::NewGameSetup) {
@@ -478,6 +480,7 @@ std::string_view ui_control_name(UiControlId control) noexcept {
     case UiControlId::SettingsPanDown: return "SettingsPanDown"; case UiControlId::SettingsPanUp: return "SettingsPanUp";
     case UiControlId::SettingsZoomDown: return "SettingsZoomDown"; case UiControlId::SettingsZoomUp: return "SettingsZoomUp";
     case UiControlId::SettingsEdgeScroll: return "SettingsEdgeScroll"; case UiControlId::SettingsVsync: return "SettingsVsync";
+    case UiControlId::SettingsFrameRateDown: return "SettingsFrameRateDown"; case UiControlId::SettingsFrameRateUp: return "SettingsFrameRateUp";
     case UiControlId::SettingsSave: return "SettingsSave"; case UiControlId::SettingsBack: return "SettingsBack";
     case UiControlId::NewGameTerrainPrev: return "NewGameTerrainPrev"; case UiControlId::NewGameTerrainNext: return "NewGameTerrainNext";
     case UiControlId::NewGameSeedReroll: return "NewGameSeedReroll"; case UiControlId::NewGameWaterDown: return "NewGameWaterDown";

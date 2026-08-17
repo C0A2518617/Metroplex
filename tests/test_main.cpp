@@ -2790,6 +2790,9 @@ void corridor_phase_three_junction_mesh_tests() {
                 ((vertex.road_flags >> graphics::road_render_element_shift) & 0xffU) ==
                     static_cast<std::uint32_t>(CorridorElementType::Sidewalk);
         }) >= 12U);
+        CHECK(std::any_of(geometry->mesh.vertices.begin(), geometry->mesh.vertices.end(), [](const auto& vertex) {
+            return (vertex.road_flags & graphics::RoadRenderCurbFace) != 0U;
+        }));
         for (const auto index : geometry->mesh.indices) CHECK(index < geometry->mesh.vertices.size());
         for (const auto& point : geometry->footprint) {
             CHECK(std::isfinite(point.x) && std::isfinite(point.y));
@@ -2802,6 +2805,18 @@ void corridor_phase_three_junction_mesh_tests() {
             CHECK(cutbacks != nullptr);
             const auto mesh = graphics::build_road_segment_mesh(cross, *segment, nullptr, nullptr, runtime,
                 graphics::CorridorRenderLod::Near, cutbacks);
+            if (approach.segment_id == 1U) {
+                CHECK(std::any_of(mesh.vertices.begin(), mesh.vertices.end(), [](const auto& vertex) {
+                    return (vertex.road_flags & graphics::RoadRenderCurbFace) != 0U;
+                }));
+                CHECK(std::any_of(mesh.vertices.begin(), mesh.vertices.end(), [](const auto& vertex) {
+                    const auto element = (vertex.road_flags >> graphics::road_render_element_shift) & 0xffU;
+                    return element == static_cast<std::uint32_t>(CorridorElementType::Sidewalk) &&
+                        std::abs(static_cast<double>(vertex.position[1]) -
+                            graphics::road_surface_render_offset -
+                            graphics::road_metre_sidewalk_render_offset) < 1.0e-5;
+                }));
+            }
             bool clockwise_seam = false;
             bool counter_clockwise_seam = false;
             for (const auto& vertex : mesh.vertices) {
@@ -7600,9 +7615,14 @@ void shipping_demo_save_tests() {
     std::ofstream corrupt(manager.slot_path(shipping::SaveSlot::ManualSave), std::ios::binary | std::ios::trunc); corrupt << "corrupt"; corrupt.close(); CHECK(manager.load(shipping::SaveSlot::ManualSave, loaded, &report)); CHECK(report.recovered_backup);
 
     shipping::SettingsState settings = shipping::default_settings(); settings.width = 1920U; settings.autosave_interval_seconds = 300U; settings.muted = true;
+    CHECK(settings.frame_rate_limit == 60U);
     settings.pan_speed = 1.5F; settings.zoom_speed = 0.75F; settings.edge_scroll = true; settings.vsync = false;
+    settings.frame_rate_limit = 120U;
     CHECK(shipping::save_settings(paths.settings_path, settings, &error)); shipping::SettingsState restored_settings{}; CHECK(shipping::load_settings(paths.settings_path, restored_settings, &error)); CHECK(restored_settings.width == 1920U && restored_settings.muted && restored_settings.autosave_interval_seconds == 300U);
     CHECK(restored_settings.pan_speed == 1.5F && restored_settings.zoom_speed == 0.75F && restored_settings.edge_scroll && !restored_settings.vsync);
+    CHECK(restored_settings.frame_rate_limit == 120U);
+    restored_settings.frame_rate_limit = 29U; CHECK(!restored_settings.valid());
+    restored_settings.frame_rate_limit = 241U; CHECK(!restored_settings.valid());
     { std::ofstream broken_settings(paths.settings_path, std::ios::trunc); broken_settings << "muted=not-a-boolean\n"; }
     restored_settings.width = 1920U; CHECK(!shipping::load_settings(paths.settings_path, restored_settings, &error));
     CHECK(restored_settings.width == shipping::default_settings().width && !restored_settings.muted);

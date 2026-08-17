@@ -208,6 +208,7 @@ private:
     void create_building_textures();
     void create_road_textures();
     void create_depth_buffer();
+    void create_shadow_resources();
     void upload_ui_font_atlas(const ui::UiFontAtlas& atlas);
     void upload_ui_icon_atlas(const ui::UiIconAtlas& atlas);
     void release_render_targets() noexcept;
@@ -252,10 +253,16 @@ private:
     Microsoft::WRL::ComPtr<ID3D12PipelineState> terrain_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> terrain_overview_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> building_pipeline_state_;
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> road_shadow_pipeline_state_;
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> terrain_shadow_pipeline_state_;
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> building_shadow_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12RootSignature> ui_root_signature_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> ui_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> dsv_heap_;
     Microsoft::WRL::ComPtr<ID3D12Resource> depth_buffer_;
+    Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> shadow_dsv_heap_;
+    Microsoft::WRL::ComPtr<ID3D12Resource> shadow_map_;
+    static constexpr std::uint32_t shadow_map_size_ = 2048U;
     std::uint32_t dsv_descriptor_size_ = 0;
     std::unique_ptr<Dx12Buffer> vertex_buffer_;
     std::unique_ptr<Dx12Buffer> index_buffer_;

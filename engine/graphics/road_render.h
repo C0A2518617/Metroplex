@@ -36,6 +36,7 @@ enum RoadRenderFlags : std::uint32_t {
     RoadRenderYellowMarking = 1U << 5U,
     RoadRenderStopLine = 1U << 6U,
     RoadRenderCrosswalk = 1U << 7U,
+    RoadRenderCurbFace = 1U << 23U,
     RoadRenderTactilePaving = 1U << 24U,
     RoadRenderCurbRamp = 1U << 25U,
     RoadRenderGuardrail = 1U << 26U,
@@ -63,9 +64,14 @@ inline constexpr double road_junction_render_offset = road_surface_render_offset
 inline constexpr double road_element_boundary_render_offset = 0.003;
 inline constexpr double road_lane_marking_render_offset = 0.006;
 inline constexpr double road_sidewalk_render_offset = 0.012;
+inline constexpr double road_metre_sidewalk_render_offset = 0.14;
 inline constexpr double road_median_render_offset = 0.020;
 inline constexpr double road_separator_render_offset = 0.015;
 inline constexpr double road_shoulder_render_offset = 0.001;
+
+[[nodiscard]] inline constexpr double road_sidewalk_render_height(double corridor_width) noexcept {
+    return corridor_width >= 3.0 ? road_metre_sidewalk_render_offset : road_sidewalk_render_offset;
+}
 
 struct RoadRenderMesh {
     std::vector<RoadRenderVertex> vertices;

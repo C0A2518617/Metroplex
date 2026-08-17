@@ -37,6 +37,7 @@ struct PixelInput {
     float2 roadCoordinates : TEXCOORD2;
     nointerpolation uint roadProfile : TEXCOORD3;
     nointerpolation uint roadFlags : TEXCOORD4;
+    float4 materialTint : TEXCOORD5;
 };
 
 cbuffer CameraConstants : register(b0) {
@@ -51,7 +52,9 @@ cbuffer CameraConstants : register(b0) {
 
 cbuffer RoadTextureConstants : register(b1) { uint roadTextureSliceCount; };
 Texture2DArray roadTextures : register(t0);
+Texture2D<float> directionalShadow : register(t1);
 SamplerState roadTextureSampler : register(s0);
+SamplerComparisonState shadowSampler : register(s1);
 
 cbuffer TerrainMaterialConstants : register(b2) {
     uint debugMode;
@@ -64,6 +67,18 @@ cbuffer TerrainMaterialConstants : register(b2) {
     float clipMinZ;
     float clipMaxX;
     float clipMaxZ;
+};
+
+cbuffer SceneLightConstants : register(b3) {
+    float4 lightRow0;
+    float4 lightRow1;
+    float4 lightRow2;
+    float4 lightRow3;
+    float2 lightOriginXZ;
+    float shadowEnabled;
+    float shadowStrength;
+    float3 sunDirection;
+    float shadowTexelSize;
 };
 
 static const float3 metroFogColor = float3(0.16f, 0.22f, 0.28f);
@@ -118,6 +133,7 @@ PixelInput main(VertexInput input) {
     output.roadCoordinates = input.roadCoordinates;
     output.roadProfile = input.roadProfile;
     output.roadFlags = input.roadFlags;
+    output.materialTint = input.vertexColor;
     return output;
 }
 
@@ -133,6 +149,26 @@ float dashMask(float distanceAlongRoad, float dashLength, float gapLength) {
     return 1.0f - smoothstep(dashLength, dashLength + width * 1.5f, phase);
 }
 
+float directionalShadowFactor(float3 worldPosition, float3 normal) {
+    if (shadowEnabled < 0.5f) return 1.0f;
+    float3 relative = worldPosition;
+    relative.xz -= lightOriginXZ;
+    const float4 world = float4(relative, 1.0f);
+    const float4 clip = float4(dot(lightRow0, world), dot(lightRow1, world),
+        dot(lightRow2, world), dot(lightRow3, world));
+    const float2 uv = float2(clip.x * 0.5f + 0.5f, 0.5f - clip.y * 0.5f);
+    if (clip.z <= 0.0f || clip.z >= 1.0f || any(uv < 0.0f) || any(uv > 1.0f)) return 1.0f;
+    const float normalBias = 0.00045f + (1.0f - saturate(dot(normal, sunDirection))) * 0.0012f;
+    float visibility = 0.0f;
+    [unroll] for (int y = -1; y <= 1; ++y) {
+        [unroll] for (int x = -1; x <= 1; ++x) {
+            visibility += directionalShadow.SampleCmpLevelZero(shadowSampler,
+                uv + float2(x, y) * shadowTexelSize, clip.z - normalBias);
+        }
+    }
+    return lerp(1.0f, visibility / 9.0f, shadowStrength);
+}
+
 float3 roadMaterial(PixelInput input) {
     const uint profile = input.roadProfile;
     float3 asphalt = profile == 1 ? float3(0.18f, 0.19f, 0.20f) :
@@ -141,6 +177,8 @@ float3 roadMaterial(PixelInput input) {
     const float lateral = input.roadCoordinates.x;
     const float longitudinal = input.roadCoordinates.y;
     const bool junction = (input.roadFlags & 1U) != 0U;
+    if (junction) asphalt = lerp(float3(0.17f, 0.18f, 0.185f),
+        input.materialTint.rgb, saturate(input.materialTint.a));
     const float detailFade = 1.0f - smoothstep(80.0f, 280.0f, cameraWorldHeight);
     const uint roadSeed = seedLo ^ (seedHi * 0x9e3779b9U) ^ 0x51f15e5dU;
     const float asphaltGrain = water_hash01(input.worldPosition.xz, roadSeed, 0.28f) - 0.5f;
@@ -165,6 +203,9 @@ float3 roadMaterial(PixelInput input) {
         const bool dashedMarking = (input.roadFlags & 16U) != 0U;
         const bool yellowMarking = (input.roadFlags & 32U) != 0U;
         const bool tactilePaving = (input.roadFlags & (1U << 24U)) != 0U;
+        const bool curbFace = (input.roadFlags & (1U << 23U)) != 0U;
+        const bool stopLine = (input.roadFlags & (1U << 6U)) != 0U;
+        const bool crosswalk = (input.roadFlags & (1U << 7U)) != 0U;
         const bool guardrail = (input.roadFlags & (1U << 26U)) != 0U;
         const bool pedestrianFence = (input.roadFlags & (1U << 27U)) != 0U;
         const bool streetLight = (input.roadFlags & (1U << 28U)) != 0U;
@@ -206,6 +247,7 @@ float3 roadMaterial(PixelInput input) {
             bandColor = lerp(float3(0.73f, 0.57f, 0.06f), float3(0.96f, 0.82f, 0.18f),
                 (0.35f + raisedDot * 0.65f) * max(detailFade, 0.4f));
         }
+        if (curbFace) bandColor = float3(0.31f, 0.32f, 0.31f);
         if (guardrail) bandColor = float3(0.55f, 0.57f, 0.58f);
         if (pedestrianFence) bandColor = float3(0.82f, 0.84f, 0.82f);
         if (streetLight) bandColor = float3(0.22f, 0.24f, 0.25f);
@@ -226,9 +268,12 @@ float3 roadMaterial(PixelInput input) {
 
         if (elementBoundary) bandColor = float3(0.085f, 0.09f, 0.095f);
         if (laneMarking) {
-            const float mask = dashedMarking ? dashMask(longitudinal, 3.0f, 2.2f) : 1.0f;
+            const float dashLength = profile >= 4U ? 6.0f : (profile >= 3U ? 5.0f : 3.0f);
+            const float gapLength = profile >= 4U ? 9.0f : (profile >= 3U ? 5.0f : 3.0f);
+            const float mask = dashedMarking ? dashMask(longitudinal, dashLength, gapLength) : 1.0f;
             float3 markingColor = yellowMarking ? float3(0.92f, 0.76f, 0.18f) :
-                float3(0.88f, 0.89f, 0.86f);
+                (crosswalk ? float3(0.70f, 0.71f, 0.68f) :
+                (stopLine ? float3(0.76f, 0.77f, 0.74f) : float3(0.82f, 0.83f, 0.80f)));
             if (!yellowMarking && roadTextureSliceCount >= 3U && detailFade > 0.0f) {
                 const float3 paintTexture = roadTextures.Sample(roadTextureSampler,
                     float3(input.worldPosition.xz / 0.75f, 2.0f)).rgb;
@@ -288,7 +333,8 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     float3 lit = input.roadProfile != 0U ? roadMaterial(input) : input.color.rgb;
     if (input.roadProfile == 0U && input.traffic == 40U) lit = float3(0.25f, 0.27f, 0.29f);
     if (input.roadProfile == 0U && input.traffic == 41U) lit = float3(0.16f, 0.17f, 0.18f);
-    if (input.traffic == 20 || input.traffic == 22 || input.traffic == 23) {
+    const bool waterSurface = input.traffic == 20 || input.traffic == 22 || input.traffic == 23;
+    if (waterSurface) {
         float3 dpdx = ddx(input.worldPosition);
         float3 dpdy = ddy(input.worldPosition);
         float3 base_n = normalize(cross(dpdx, dpdy));
@@ -302,7 +348,7 @@ float4 mainPS(PixelInput input) : SV_TARGET {
         const float hz = water_hash01(ripple_uv + float2(17.0f, -9.0f), seed ^ 0x9e3779b9U, scale * 1.7f);
         const float ripple = (1.0f - lod) * (input.traffic == 23 ? 0.18f : 0.10f);
         float3 normal = normalize(base_n + float3((hx - 0.5f) * ripple, 0.0f, (hz - 0.5f) * ripple));
-        const float3 sun = normalize(float3(-0.35f, 0.82f, -0.42f));
+        const float3 sun = normalize(sunDirection);
         const float ndotl = saturate(dot(normal, sun));
         const float hemi = saturate(normal.y * 0.5f + 0.5f);
         // Match the water-class branch in terrain.hlsl. Detailed water may
@@ -317,6 +363,17 @@ float4 mainPS(PixelInput input) : SV_TARGET {
         const float lighting = 0.48f + hemi * 0.20f + ndotl * 0.38f;
         const float highlight = spec * 0.16f + fresnel * 0.10f;
         lit = saturate(albedo * lighting + highlight);
+    }
+    if (!waterSurface && input.traffic != 254U &&
+        (input.roadProfile != 0U || input.traffic == 40U || input.traffic == 41U)) {
+        float3 dpdx = ddx(input.worldPosition);
+        float3 dpdy = ddy(input.worldPosition);
+        float3 normal = normalize(cross(dpdx, dpdy));
+        if (normal.y < -0.01f) normal = -normal;
+        const float shadow = directionalShadowFactor(input.worldPosition, normal);
+        const float ndotl = saturate(dot(normal, normalize(sunDirection)));
+        const float hemi = saturate(normal.y * 0.5f + 0.5f);
+        lit *= 0.50f + hemi * 0.14f + ndotl * (0.36f * shadow);
     }
     if (debugMode == 0) {
         lit = lerp(lit, metroFogColor, metroDistanceFog(input.worldPosition));

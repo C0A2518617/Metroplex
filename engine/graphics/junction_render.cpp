@@ -315,8 +315,10 @@ void append_marking_quad(RoadRenderMesh& mesh, std::array<transport::RoadGeometr
         const auto height = terrain == nullptr ? road_surface_render_offset + road_lane_marking_render_offset :
             static_cast<double>(terrain->sample_render_height(point.x, point.y)) +
                 road_surface_render_offset + road_lane_marking_render_offset;
+        const bool crosswalk = (special_flag & RoadRenderCrosswalk) != 0U;
         RoadRenderVertex vertex{{static_cast<float>(point.x), static_cast<float>(height),
-            static_cast<float>(point.y)}, {0.90F, 0.90F, 0.87F, 1.0F}};
+            static_cast<float>(point.y)}, {crosswalk ? 0.72F : 0.78F,
+                crosswalk ? 0.73F : 0.79F, crosswalk ? 0.70F : 0.76F, 1.0F}};
         vertex.road_profile = profile_code;
         vertex.road_flags = flags;
         mesh.vertices.push_back(vertex);
@@ -420,7 +422,7 @@ ApproachMarkingLayout approach_marking_layout(const ApproachWork& approach) noex
     const auto total_width = std::max(approach.runtime->total_width, junction_epsilon);
     layout.metre_scale = total_width >= 3.0;
     layout.crosswalk_depth = layout.metre_scale ?
-        std::clamp(total_width * 0.22, 2.4, 3.6) :
+        std::clamp(total_width * 0.16, 2.4, 3.0) :
         std::clamp(total_width * 0.85, 0.55, 1.4);
     layout.marking_gap = layout.metre_scale ?
         std::clamp(total_width * 0.04, 0.40, 0.80) :
@@ -436,6 +438,29 @@ ApproachMarkingLayout approach_marking_layout(const ApproachWork& approach) noex
         approach.counter_clockwise_sidewalk_width > junction_epsilon &&
         layout.crossing_maximum > layout.crossing_minimum + junction_epsilon;
     return layout;
+}
+
+struct ApproachPresentationAnchors {
+    transport::RoadGeometryPoint crosswalk_center{};
+    transport::RoadGeometryPoint stop_line_center{};
+    double vehicle_signal_along = 0.0;
+    double pedestrian_signal_along = 0.0;
+    double bollard_along = 0.0;
+};
+
+ApproachPresentationAnchors approach_presentation_anchors(
+    const ApproachWork& approach, const ApproachMarkingLayout& layout) noexcept {
+    const auto scale = layout.metre_scale ? 1.0 : 0.10;
+    const auto crossing_depth = layout.supports_crosswalk ? layout.crosswalk_depth : 0.0;
+    ApproachPresentationAnchors anchors{};
+    anchors.crosswalk_center = add_scaled(approach.output.cutback.center,
+        approach.direction, crossing_depth * 0.5);
+    anchors.stop_line_center = add_scaled(approach.output.cutback.center,
+        approach.direction, crossing_depth + layout.marking_gap + layout.stop_depth * 0.5);
+    anchors.vehicle_signal_along = crossing_depth + layout.marking_gap + scale * 0.55;
+    anchors.pedestrian_signal_along = crossing_depth + scale * 0.62;
+    anchors.bollard_along = crossing_depth + scale * 0.28;
+    return anchors;
 }
 
 double angle_separation(double left, double right) noexcept {
@@ -589,6 +614,12 @@ RoadJunctionGeometry build_road_junction_geometry(const transport::RoadNetworkSo
     });
     assign_junction_control(approaches, result.control);
 
+    // The former widest-road winner made a highway profile turn the complete
+    // node into a dark octagon.  Use a deterministic neutral road profile for
+    // the shared core; the shader also identifies the Junction semantic and
+    // blends it to the same asphalt family as every approach.
+    profile_code = 2U;
+
     std::vector<double> cutbacks(approaches.size(), 0.0);
     for (std::size_t index = 0U; index < approaches.size(); ++index) {
         const auto next = (index + 1U) % approaches.size();
@@ -737,6 +768,26 @@ RoadJunctionGeometry build_road_junction_geometry(const transport::RoadNetworkSo
     if (result.footprint.size() < 3U) return result;
     auto triangles = triangulate(result.footprint, result.used_convex_hull_fallback);
     if (triangles.empty()) return result;
+    const auto profile_asphalt = [](std::uint32_t code) {
+        return code == 1U ? std::array{0.18F, 0.19F, 0.20F} :
+            (code == 2U ? std::array{0.16F, 0.17F, 0.18F} :
+            (code == 3U ? std::array{0.20F, 0.20F, 0.19F} :
+                std::array{0.12F, 0.13F, 0.15F}));
+    };
+    const auto approach_asphalt = [&](transport::RoadGeometryPoint point) {
+        const ApproachWork* nearest = &approaches.front();
+        auto best = distance_squared(point, nearest->output.cutback.center);
+        for (const auto& approach : approaches) {
+            const auto candidate = distance_squared(point, approach.output.cutback.center);
+            if (candidate < best - junction_epsilon ||
+                (std::abs(candidate - best) <= junction_epsilon &&
+                    approach.output.segment_id < nearest->output.segment_id)) {
+                nearest = &approach;
+                best = candidate;
+            }
+        }
+        return profile_asphalt(nearest->runtime->visual_style.legacy_profile_code);
+    };
     result.mesh.vertices.reserve(result.footprint.size() + triangles.size() / 3U);
     result.mesh.structural_values.reserve(result.mesh.vertices.capacity());
     for (const auto point : result.footprint) {
@@ -746,8 +797,9 @@ RoadJunctionGeometry build_road_junction_geometry(const transport::RoadNetworkSo
         // adjoining sweep mesh.  The explicit semantic also gives the shader
         // a stable material when a custom corridor has no legacy profile code;
         // the neutral vertex colour is the safe fallback for debug pipelines.
+        const auto asphalt = approach_asphalt(point);
         RoadRenderVertex vertex{{static_cast<float>(point.x), static_cast<float>(height),
-            static_cast<float>(point.y)}, {0.16F, 0.17F, 0.18F, 1.0F}};
+            static_cast<float>(point.y)}, {asphalt[0], asphalt[1], asphalt[2], 1.0F}};
         vertex.road_profile = profile_code;
         vertex.road_flags = static_cast<std::uint32_t>(RoadRenderJunction | RoadRenderCorridorBand) |
             (static_cast<std::uint32_t>(corridor::CorridorElementType::VehicleLane) <<
@@ -773,8 +825,14 @@ RoadJunctionGeometry build_road_junction_geometry(const transport::RoadNetworkSo
             (result.footprint[first].y + result.footprint[second].y + result.footprint[third].y) / 3.0};
         const auto height = terrain == nullptr ? road_junction_render_offset :
             static_cast<double>(terrain->sample_render_height(center.x, center.y)) + road_junction_render_offset;
+        const auto& first_color = result.mesh.vertices[first].color;
+        const auto& second_color = result.mesh.vertices[second].color;
+        const auto& third_color = result.mesh.vertices[third].color;
         RoadRenderVertex vertex{{static_cast<float>(center.x), static_cast<float>(height),
-            static_cast<float>(center.y)}, {0.16F, 0.17F, 0.18F, 1.0F}};
+            static_cast<float>(center.y)}, {
+                (first_color[0] + second_color[0] + third_color[0]) / 3.0F,
+                (first_color[1] + second_color[1] + third_color[1]) / 3.0F,
+                (first_color[2] + second_color[2] + third_color[2]) / 3.0F, 1.0F}};
         vertex.road_profile = profile_code;
         vertex.road_flags = static_cast<std::uint32_t>(RoadRenderJunction | RoadRenderCorridorBand) |
             (static_cast<std::uint32_t>(corridor::CorridorElementType::VehicleLane) <<
@@ -839,11 +897,13 @@ RoadJunctionGeometry build_road_junction_geometry(const transport::RoadNetworkSo
         const auto flags = static_cast<std::uint32_t>(RoadRenderJunction | RoadRenderCorridorBand) |
             (static_cast<std::uint32_t>(corridor::CorridorElementType::Sidewalk) << road_render_element_shift) |
             (static_cast<std::uint32_t>(corridor::CorridorSurface::Paving) << road_render_surface_shift);
+        const auto patch_sidewalk_height = road_sidewalk_render_height(
+            std::max(first.runtime->total_width, second.runtime->total_width));
         for (const auto point : patch) {
             const auto height = terrain == nullptr ?
-                road_surface_render_offset + road_sidewalk_render_offset :
+                road_surface_render_offset + patch_sidewalk_height :
                 static_cast<double>(terrain->sample_render_height(point.x, point.y)) +
-                    road_surface_render_offset + road_sidewalk_render_offset;
+                    road_surface_render_offset + patch_sidewalk_height;
             RoadRenderVertex vertex{{static_cast<float>(point.x), static_cast<float>(height),
                 static_cast<float>(point.y)}, {0.43F, 0.44F, 0.42F, 1.0F}};
             vertex.road_profile = profile_code;
@@ -852,6 +912,38 @@ RoadJunctionGeometry build_road_junction_geometry(const transport::RoadNetworkSo
             result.mesh.structural_values.push_back(0U);
         }
         for (const auto patch_index : patch_indices) result.mesh.indices.push_back(base + patch_index);
+        // The road-facing edge of a corner patch is a real curb, not a dark
+        // line painted on a coplanar sidewalk.  The crossing ramps generated
+        // below occupy the mouth edges and therefore remain open.
+        if (patch_sidewalk_height >= road_metre_sidewalk_render_offset - junction_epsilon) {
+            const auto curb_flags = static_cast<std::uint32_t>(RoadRenderJunction |
+                RoadRenderCorridorBand | RoadRenderCurbFace) |
+                (static_cast<std::uint32_t>(corridor::CorridorElementType::Sidewalk) <<
+                    road_render_element_shift) |
+                (static_cast<std::uint32_t>(corridor::CorridorSurface::Concrete) <<
+                    road_render_surface_shift);
+            const auto curb_base = static_cast<std::uint32_t>(result.mesh.vertices.size());
+            for (const auto point : {first_inner, second_inner}) {
+                const auto road_height = terrain == nullptr ? road_surface_render_offset + 0.004 :
+                    static_cast<double>(terrain->sample_render_height(point.x, point.y)) +
+                        road_surface_render_offset + 0.004;
+                const auto top_height = terrain == nullptr ?
+                    road_surface_render_offset + patch_sidewalk_height :
+                    static_cast<double>(terrain->sample_render_height(point.x, point.y)) +
+                        road_surface_render_offset + patch_sidewalk_height;
+                for (const auto height : {road_height, top_height}) {
+                    RoadRenderVertex vertex{{static_cast<float>(point.x), static_cast<float>(height),
+                        static_cast<float>(point.y)}, {0.34F, 0.35F, 0.34F, 1.0F}};
+                    vertex.road_profile = profile_code;
+                    vertex.road_flags = curb_flags;
+                    result.mesh.vertices.push_back(vertex);
+                    result.mesh.structural_values.push_back(0U);
+                }
+            }
+            result.mesh.indices.insert(result.mesh.indices.end(), {
+                curb_base, curb_base + 1U, curb_base + 2U,
+                curb_base + 1U, curb_base + 3U, curb_base + 2U});
+        }
         ++result.sidewalk_corner_patches;
     }
 
@@ -868,11 +960,11 @@ RoadJunctionGeometry build_road_junction_geometry(const transport::RoadNetworkSo
             const auto layout = approach_marking_layout(approach);
             const auto metre_scale = layout.metre_scale;
             const auto crosswalk_depth = layout.crosswalk_depth;
-            const auto marking_gap = layout.marking_gap;
             const auto stop_depth = layout.stop_depth;
             const auto crossing_minimum = layout.crossing_minimum;
             const auto crossing_maximum = layout.crossing_maximum;
             const auto supports_crosswalk = layout.supports_crosswalk;
+            const auto anchors = approach_presentation_anchors(approach, layout);
 
             double inbound_minimum = std::numeric_limits<double>::max();
             double inbound_maximum = std::numeric_limits<double>::lowest();
@@ -884,8 +976,7 @@ RoadJunctionGeometry build_road_junction_geometry(const transport::RoadNetworkSo
                 inbound_maximum = std::max(inbound_maximum, maximum);
             }
             if (approach.output.stop_control && inbound_maximum > inbound_minimum + junction_epsilon) {
-                const auto center = add_scaled(approach.output.cutback.center, approach.direction,
-                    (supports_crosswalk ? crosswalk_depth : 0.0) + marking_gap + stop_depth * 0.5);
+                const auto center = anchors.stop_line_center;
                 append_marking_quad(result.mesh, {
                     add_scaled(add_scaled(center, approach.direction, -stop_depth * 0.5), approach.normal, inbound_minimum),
                     add_scaled(add_scaled(center, approach.direction, stop_depth * 0.5), approach.normal, inbound_minimum),
@@ -904,24 +995,30 @@ RoadJunctionGeometry build_road_junction_geometry(const transport::RoadNetworkSo
             // 0.45 m bars/gaps, while compact legacy roads keep four readable
             // bars fitted proportionally into their carriageway.
             const auto crossing_width = crossing_maximum - crossing_minimum;
+            const auto target_bar = metre_scale ? 0.43 : crossing_width / 9.0;
+            const auto target_gap = metre_scale ? 0.50 : target_bar;
             const auto stripe_count = metre_scale ?
-                std::clamp<std::size_t>(static_cast<std::size_t>(
-                    std::floor((crossing_width + 0.45) / 0.90)), 3U, 16U) : 4U;
-            const auto stripe_pitch = crossing_width / static_cast<double>(stripe_count * 2U + 1U);
+                std::clamp<std::size_t>(static_cast<std::size_t>(std::floor(
+                    (crossing_width + target_gap) / (target_bar + target_gap))), 3U, 40U) : 4U;
+            const auto used_width = static_cast<double>(stripe_count) * target_bar +
+                static_cast<double>(stripe_count - 1U) * target_gap;
+            const auto margin = std::max(0.0, (crossing_width - used_width) * 0.5);
+            const auto fitted_bar = used_width <= crossing_width ? target_bar :
+                crossing_width / static_cast<double>(stripe_count * 2U - 1U);
+            const auto fitted_gap = used_width <= crossing_width ? target_gap : fitted_bar;
             for (std::size_t stripe = 0U; stripe < stripe_count; ++stripe) {
-                const auto lateral = crossing_minimum +
-                    stripe_pitch * (static_cast<double>(stripe * 2U + 1U) + 0.5);
-                const auto center = add_scaled(add_scaled(approach.output.cutback.center,
-                    approach.direction, crosswalk_depth * 0.5), approach.normal, lateral);
+                const auto lateral = crossing_minimum + margin + fitted_bar * 0.5 +
+                    static_cast<double>(stripe) * (fitted_bar + fitted_gap);
+                const auto center = add_scaled(anchors.crosswalk_center, approach.normal, lateral);
                 append_marking_quad(result.mesh, {
                     add_scaled(add_scaled(center, approach.direction, -crosswalk_depth * 0.5),
-                        approach.normal, -stripe_pitch * 0.5),
+                        approach.normal, -fitted_bar * 0.5),
                     add_scaled(add_scaled(center, approach.direction, crosswalk_depth * 0.5),
-                        approach.normal, -stripe_pitch * 0.5),
+                        approach.normal, -fitted_bar * 0.5),
                     add_scaled(add_scaled(center, approach.direction, crosswalk_depth * 0.5),
-                        approach.normal, stripe_pitch * 0.5),
+                        approach.normal, fitted_bar * 0.5),
                     add_scaled(add_scaled(center, approach.direction, -crosswalk_depth * 0.5),
-                        approach.normal, stripe_pitch * 0.5)},
+                        approach.normal, fitted_bar * 0.5)},
                     terrain, profile_code, RoadRenderCrosswalk);
                 ++result.crosswalk_stripes;
             }
@@ -937,8 +1034,8 @@ RoadJunctionGeometry build_road_junction_geometry(const transport::RoadNetworkSo
                     metre_scale ? 1.2 : std::max(0.045, sidewalk_width * 0.75));
                 if (ramp_width <= junction_epsilon) return;
                 const auto outer_lateral = inner_lateral + outward_sign * ramp_width;
-                const auto center = add_scaled(approach.output.cutback.center,
-                    approach.direction, ramp_depth * 0.5);
+                const auto center = anchors.crosswalk_center;
+                const auto sidewalk_height = road_sidewalk_render_height(approach.runtime->total_width);
                 append_pedestrian_quad(result.mesh, {
                     add_scaled(add_scaled(center, approach.direction, -ramp_depth * 0.5),
                         approach.normal, inner_lateral),
@@ -948,7 +1045,7 @@ RoadJunctionGeometry build_road_junction_geometry(const transport::RoadNetworkSo
                         approach.normal, outer_lateral),
                     add_scaled(add_scaled(center, approach.direction, -ramp_depth * 0.5),
                         approach.normal, outer_lateral)},
-                    {0.002, 0.002, road_sidewalk_render_offset, road_sidewalk_render_offset},
+                    {0.002, 0.002, sidewalk_height, sidewalk_height},
                     terrain, profile_code, RoadRenderCurbRamp);
                 ++result.curb_ramps;
 
@@ -964,8 +1061,8 @@ RoadJunctionGeometry build_road_junction_geometry(const transport::RoadNetworkSo
                         approach.normal, tactile_outer),
                     add_scaled(add_scaled(center, approach.direction, -tactile_half_depth),
                         approach.normal, tactile_outer)},
-                    {road_sidewalk_render_offset + 0.002, road_sidewalk_render_offset + 0.002,
-                        road_sidewalk_render_offset + 0.002, road_sidewalk_render_offset + 0.002},
+                    {sidewalk_height + 0.002, sidewalk_height + 0.002,
+                        sidewalk_height + 0.002, sidewalk_height + 0.002},
                     terrain, profile_code, RoadRenderTactilePaving);
                 ++result.tactile_patches;
             };
@@ -980,20 +1077,21 @@ RoadJunctionGeometry build_road_junction_geometry(const transport::RoadNetworkSo
     if (lod == CorridorRenderLod::Near) {
         for (const auto& approach : approaches) {
             const auto layout = approach_marking_layout(approach);
+            const auto anchors = approach_presentation_anchors(approach, layout);
             const auto scale = layout.metre_scale ? 1.0 : 0.10;
             if (result.control == RoadJunctionControl::SignalizedPresentation) {
                 const auto sidewalk_width = approach.counter_clockwise_sidewalk_width;
                 const auto lateral = sidewalk_width > junction_epsilon ?
                     approach.output.counter_clockwise_extent - sidewalk_width * 0.52 :
                     approach.output.counter_clockwise_extent + scale * 0.35;
-                const auto along = (layout.supports_crosswalk ? layout.crosswalk_depth : 0.0) +
-                    layout.marking_gap + scale * 0.55;
+                const auto along = anchors.vehicle_signal_along;
                 const auto pole_point = add_scaled(add_scaled(approach.output.cutback.center,
                     approach.direction, along), approach.normal, lateral);
                 const auto base_height = (terrain == nullptr ? road_surface_render_offset :
                     static_cast<double>(terrain->sample_render_height(pole_point.x, pole_point.y)) +
                         road_surface_render_offset) +
-                    (sidewalk_width > junction_epsilon ? road_sidewalk_render_offset : 0.0);
+                    (sidewalk_width > junction_epsilon ?
+                        road_sidewalk_render_height(approach.runtime->total_width) : 0.0);
                 const auto pole_height = scale * 4.8;
                 const auto pole_width = scale * 0.11;
                 append_junction_prop_box(result.mesh, pole_point.x, base_height, pole_point.y,
@@ -1032,7 +1130,7 @@ RoadJunctionGeometry build_road_junction_geometry(const transport::RoadNetworkSo
 
             if (!approach.output.pedestrian_crossing || !layout.supports_crosswalk) continue;
             if (result.control == RoadJunctionControl::SignalizedPresentation) {
-                const auto signal_along = layout.crosswalk_depth + scale * 0.62;
+                const auto signal_along = anchors.pedestrian_signal_along;
                 const auto crossing_center = (layout.crossing_minimum + layout.crossing_maximum) * 0.5;
                 for (const auto lateral : {
                     layout.crossing_minimum - scale * 0.34,
@@ -1041,7 +1139,8 @@ RoadJunctionGeometry build_road_junction_geometry(const transport::RoadNetworkSo
                         approach.direction, signal_along), approach.normal, lateral);
                     const auto base_height = (terrain == nullptr ? road_surface_render_offset :
                         static_cast<double>(terrain->sample_render_height(point.x, point.y)) +
-                            road_surface_render_offset) + road_sidewalk_render_offset;
+                            road_surface_render_offset) +
+                        road_sidewalk_render_height(approach.runtime->total_width);
                     const auto pole_height = scale * 2.45;
                     const auto pole_width = scale * 0.075;
                     append_junction_prop_box(result.mesh, point.x, base_height, point.y,
@@ -1067,7 +1166,7 @@ RoadJunctionGeometry build_road_junction_geometry(const transport::RoadNetworkSo
                     ++result.mesh.pedestrian_signal_count;
                 }
             }
-            const auto along = layout.crosswalk_depth + scale * 0.28;
+            const auto along = anchors.bollard_along;
             for (const auto lateral : {
                 layout.crossing_minimum - scale * 0.14,
                 layout.crossing_maximum + scale * 0.14}) {
@@ -1075,7 +1174,8 @@ RoadJunctionGeometry build_road_junction_geometry(const transport::RoadNetworkSo
                     approach.direction, along), approach.normal, lateral);
                 const auto base_height = (terrain == nullptr ? road_surface_render_offset :
                     static_cast<double>(terrain->sample_render_height(point.x, point.y)) +
-                        road_surface_render_offset) + road_sidewalk_render_offset;
+                        road_surface_render_offset) +
+                    road_sidewalk_render_height(approach.runtime->total_width);
                 append_junction_prop_box(result.mesh, point.x, base_height, point.y,
                     approach.direction, scale * 0.09, scale * 0.09, scale * 0.82,
                     profile_code, RoadRenderRoadsideProp,

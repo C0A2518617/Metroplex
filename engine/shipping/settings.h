@@ -13,6 +13,7 @@ struct SettingsState {
     std::uint32_t height = 720;
     bool fullscreen = false;
     bool vsync = true;
+    std::uint32_t frame_rate_limit = 60;
     GraphicsPreset graphics = GraphicsPreset::Medium;
     float pan_speed = 1.0F;
     float zoom_speed = 1.0F;

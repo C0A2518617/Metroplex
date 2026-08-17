@@ -34,6 +34,30 @@ cbuffer TerrainMaterialConstants : register(b2) {
     float clipMaxZ;
 };
 
+Texture2D<float> directionalShadow : register(t1);
+SamplerComparisonState shadowSampler : register(s1);
+cbuffer SceneLightConstants : register(b3) {
+    float4 lightRow0; float4 lightRow1; float4 lightRow2; float4 lightRow3;
+    float2 lightOriginXZ; float shadowEnabled; float shadowStrength;
+    float3 sunDirection; float shadowTexelSize;
+};
+
+float shadowFactor(float3 worldPosition, float3 normal) {
+    if (shadowEnabled < 0.5f) return 1.0f;
+    float3 relative = worldPosition; relative.xz -= lightOriginXZ;
+    const float4 world = float4(relative, 1.0f);
+    const float4 clip = float4(dot(lightRow0, world), dot(lightRow1, world),
+        dot(lightRow2, world), dot(lightRow3, world));
+    const float2 uv = float2(clip.x * 0.5f + 0.5f, 0.5f - clip.y * 0.5f);
+    if (clip.z <= 0.0f || clip.z >= 1.0f || any(uv < 0.0f) || any(uv > 1.0f)) return 1.0f;
+    const float bias = 0.0005f + (1.0f - saturate(dot(normal, sunDirection))) * 0.001f;
+    float visibility = 0.0f;
+    [unroll] for (int y = -1; y <= 1; ++y) [unroll] for (int x = -1; x <= 1; ++x)
+        visibility += directionalShadow.SampleCmpLevelZero(shadowSampler,
+            uv + float2(x, y) * shadowTexelSize, clip.z - bias);
+    return lerp(1.0f, visibility / 9.0f, shadowStrength);
+}
+
 static const float3 metroFogColor = float3(0.16f, 0.22f, 0.28f);
 static const float overviewDepthSeparation = 0.75f;
 
@@ -219,10 +243,11 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     color *= (0.78f + material_curvature * 0.22f) * (1.0f - lod * 0.45f) + lod * 0.45f;
     color = saturate(color);
 
-    const float3 sun = normalize(float3(-0.35f, 0.82f, -0.42f));
+    const float3 sun = normalize(sunDirection);
     const float ndotl = saturate(dot(normal, sun));
     const float hemi = saturate(normal.y * 0.5f + 0.5f);
-    const float lighting = 0.30f + hemi * 0.20f + ndotl * 0.68f;
+    const float shadow = shadowFactor(input.worldPosition, normal);
+    const float lighting = 0.30f + hemi * 0.20f + ndotl * 0.68f * shadow;
     float3 lit = saturate(color * lighting);
     const bool on_water = water_type != 0 && shore_packed >= 0.78f;
     if (on_water) {

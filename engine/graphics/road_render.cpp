@@ -102,7 +102,7 @@ std::uint32_t corridor_band_flags(const CorridorRenderBand& band) noexcept {
     return flags;
 }
 
-double band_render_offset(const CorridorRenderBand& band) noexcept {
+double band_render_offset(const CorridorRenderBand& band, double corridor_width) noexcept {
     if (band.role == CorridorRenderBandRole::LaneMarking) {
         return road_surface_render_offset + road_lane_marking_render_offset;
     }
@@ -111,7 +111,7 @@ double band_render_offset(const CorridorRenderBand& band) noexcept {
     }
     switch (band.element_type) {
     case corridor::CorridorElementType::Sidewalk:
-        return road_surface_render_offset + road_sidewalk_render_offset;
+        return road_surface_render_offset + road_sidewalk_render_height(corridor_width);
     case corridor::CorridorElementType::Median:
         return road_surface_render_offset + road_median_render_offset;
     case corridor::CorridorElementType::Separator:
@@ -419,7 +419,7 @@ RoadRenderMesh build_road_segment_mesh(const transport::RoadNetworkSource& sourc
             const double z = band_points[point_index].y + tx * offset;
             const double y = road_edge_height(terrain_heightfield, segment, x, z,
                 band_elevations[point_index],
-                band_render_offset(band));
+                band_render_offset(band, runtime.total_width));
             RoadRenderVertex vertex{{static_cast<float>(x), static_cast<float>(y), static_cast<float>(z)},
                 {color.r, color.g, color.b, color.a}};
             vertex.road_coordinates[0] = static_cast<float>(
@@ -445,6 +445,63 @@ RoadRenderMesh build_road_segment_mesh(const transport::RoadNetworkSource& sourc
             point_index + 1U < static_cast<std::uint32_t>(band_points.size()); ++point_index) {
             const auto row = base + point_index * 2U;
             mesh.indices.insert(mesh.indices.end(), {row, row + 2U, row + 1U, row + 1U, row + 2U, row + 3U});
+        }
+
+        // Metre-scale sidewalks need an actual vertical curb face.  The old
+        // 1.2 cm offset only prevented z-fighting and made poles and pavement
+        // read as if they floated on one plane.  Keep compact legacy roads on
+        // that contract, but give authored metre corridors a 14 cm curb.
+        if (presentation.metre_scale && band.role == CorridorRenderBandRole::Element &&
+            band.element_type == corridor::CorridorElementType::Sidewalk) {
+            std::vector<double> curb_offsets;
+            if (std::abs(band.minimum_offset + runtime.left_extent) <= epsilon &&
+                band.maximum_offset < runtime.right_extent - epsilon) {
+                curb_offsets.push_back(band.maximum_offset);
+            }
+            if (std::abs(band.maximum_offset - runtime.right_extent) <= epsilon &&
+                band.minimum_offset > -runtime.left_extent + epsilon) {
+                curb_offsets.push_back(band.minimum_offset);
+            }
+            for (const auto curb_offset : curb_offsets) {
+                const auto curb_base = static_cast<std::uint32_t>(mesh.vertices.size());
+                const auto curb_flags = static_cast<std::uint32_t>(RoadRenderCorridorBand |
+                    RoadRenderCurbFace) |
+                    (static_cast<std::uint32_t>(corridor::CorridorElementType::Sidewalk) <<
+                        road_render_element_shift) |
+                    (static_cast<std::uint32_t>(corridor::CorridorSurface::Concrete) <<
+                        road_render_surface_shift);
+                for (std::size_t point_index = 0U; point_index < band_points.size(); ++point_index) {
+                    const auto& previous = band_points[point_index == 0U ? 0U : point_index - 1U];
+                    const auto& next = band_points[
+                        point_index + 1U < band_points.size() ? point_index + 1U : point_index];
+                    double tx = next.x - previous.x;
+                    double ty = next.y - previous.y;
+                    const auto tangent_length = std::hypot(tx, ty);
+                    if (tangent_length <= epsilon) { tx = 1.0; ty = 0.0; }
+                    else { tx /= tangent_length; ty /= tangent_length; }
+                    const auto x = band_points[point_index].x - ty * curb_offset;
+                    const auto z = band_points[point_index].y + tx * curb_offset;
+                    const auto lower = road_edge_height(terrain_heightfield, segment, x, z,
+                        band_elevations[point_index], road_surface_render_offset + 0.004);
+                    const auto upper = road_edge_height(terrain_heightfield, segment, x, z,
+                        band_elevations[point_index], road_surface_render_offset +
+                            road_metre_sidewalk_render_offset);
+                    for (const auto y : {lower, upper}) {
+                        RoadRenderVertex vertex{{static_cast<float>(x), static_cast<float>(y),
+                            static_cast<float>(z)}, {0.34F, 0.35F, 0.34F, 1.0F}};
+                        vertex.road_profile = profile_code;
+                        vertex.road_flags = curb_flags;
+                        mesh.vertices.push_back(vertex);
+                        mesh.structural_values.push_back(0U);
+                    }
+                }
+                for (std::uint32_t point_index = 0U;
+                    point_index + 1U < static_cast<std::uint32_t>(band_points.size()); ++point_index) {
+                    const auto row = curb_base + point_index * 2U;
+                    mesh.indices.insert(mesh.indices.end(), {
+                        row, row + 1U, row + 2U, row + 1U, row + 3U, row + 2U});
+                }
+            }
         }
     }
 
@@ -611,7 +668,7 @@ RoadRenderMesh build_road_segment_mesh(const transport::RoadNetworkSource& sourc
                     point.x + normal.x * lateral, point.y + normal.y * lateral};
                 const auto base_height = furniture_base(point, tangent, lateral, elevation,
                     (minimum_sidewalk_width > 0.0 || maximum_sidewalk_width > 0.0) ?
-                        road_sidewalk_render_offset : 0.0);
+                        road_sidewalk_render_height(runtime.total_width) : 0.0);
                 append_oriented_box(mesh, pole_position.x, base_height, pole_position.y,
                     tangent.x, tangent.y, pole_width * 0.5, pole_width * 0.5, pole_height,
                     profile_code, RoadRenderStreetLight);
@@ -653,7 +710,7 @@ RoadRenderMesh build_road_segment_mesh(const transport::RoadNetworkSource& sourc
                 const transport::RoadGeometryPoint position{
                     point.x + normal.x * lateral, point.y + normal.y * lateral};
                 const auto base_height = furniture_base(point, tangent, lateral, elevation,
-                    sidewalk_width > 0.0 ? road_sidewalk_render_offset : 0.0);
+                    sidewalk_width > 0.0 ? road_sidewalk_render_height(runtime.total_width) : 0.0);
                 const auto pole_width = scale * 0.075;
                 const auto pole_height = scale * 1.64;
                 const transport::RoadGeometryPoint pole_position{
@@ -754,7 +811,7 @@ RoadRenderMesh build_road_segment_mesh(const transport::RoadNetworkSource& sourc
                     const transport::RoadGeometryPoint position{
                         point.x + normal.x * lateral, point.y + normal.y * lateral};
                     const auto base_height = furniture_base(point, tangent, lateral,
-                        elevation, road_sidewalk_render_offset);
+                        elevation, road_sidewalk_render_height(runtime.total_width));
                     append_oriented_box(mesh, position.x, base_height, position.y,
                         tangent.x, tangent.y, scale * 0.14, scale * 0.14, scale * 0.52,
                         profile_code, RoadRenderRoadsideProp,

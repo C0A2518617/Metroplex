@@ -84,6 +84,7 @@
 #include <optional>
 #include <numeric>
 #include <stdexcept>
+#include <thread>
 #include <utility>
 #include <unordered_set>
 #include <unordered_map>
@@ -911,6 +912,10 @@ std::string json_escape(std::string_view value) {
     return escaped;
 }
 
+std::string corridor_asset_key(metroplex::corridor::CorridorAssetReference reference) {
+    return std::format("{:016x}:{:016x}:{}", reference.asset_id.high, reference.asset_id.low, reference.revision);
+}
+
 #if defined(METROPLEX_WEB_UI_AVAILABLE)
 std::optional<std::string> web_json_string(std::string_view json, std::string_view key) {
     const std::string token = "\"" + std::string(key) + "\":";
@@ -961,10 +966,6 @@ std::optional<bool> web_json_bool(std::string_view json, std::string_view key) {
     if (json.substr(position, 4U) == "true") return true;
     if (json.substr(position, 5U) == "false") return false;
     return {};
-}
-
-std::string corridor_asset_key(metroplex::corridor::CorridorAssetReference reference) {
-    return std::format("{:016x}:{:016x}:{}", reference.asset_id.high, reference.asset_id.low, reference.revision);
 }
 
 std::optional<metroplex::corridor::CorridorAssetReference> corridor_asset_reference(std::string_view value) {
@@ -2382,6 +2383,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             if (control == SettingsZoomUp) { shipping_settings.zoom_speed = std::min(2.5F, shipping_settings.zoom_speed + 0.15F); return; }
             if (control == SettingsEdgeScroll) { shipping_settings.edge_scroll = !shipping_settings.edge_scroll; return; }
             if (control == SettingsVsync) { shipping_settings.vsync = !shipping_settings.vsync; apply_graphics_quality(); return; }
+            if (control == SettingsFrameRateDown) {
+                shipping_settings.frame_rate_limit = std::max(30U, shipping_settings.frame_rate_limit - 30U); return;
+            }
+            if (control == SettingsFrameRateUp) {
+                shipping_settings.frame_rate_limit = std::min(240U, shipping_settings.frame_rate_limit + 30U); return;
+            }
             if (control == SettingsSave) { std::string save_error; if (!shipping::save_settings(runtime_paths.settings_path, shipping_settings, &save_error)) core::log_format(core::LogLevel::Warning, "Settings save failed: {}", save_error); return; }
             if (control == SettingsBack) { player_ui.screen = game_active ? ui::UiScreen::PauseMenu : ui::UiScreen::MainMenu; audio_system.emit(audio::make_audio_event(audio::AudioEventType::UiClose, utility_tick)); return; }
             if (control == MainQuit || control == PauseQuit || control == ExitDesktop) { PostMessageW(window.native_handle(), WM_CLOSE, 0, 0); return; }
@@ -4528,6 +4535,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     management_title = "SETTINGS / BUILD 1.0.0";
                     management_row("Graphics", shipping_settings.graphics == shipping::GraphicsPreset::Low ? "Low" : shipping_settings.graphics == shipping::GraphicsPreset::High ? "High" : "Medium");
                     management_row("VSync", shipping_settings.vsync ? "On" : "Off");
+                    management_row("Frame rate limit", std::to_string(shipping_settings.frame_rate_limit) + " FPS");
                     management_row("Pan / zoom", ui::format_precise_number(shipping_settings.pan_speed, 2U) + " / " + ui::format_precise_number(shipping_settings.zoom_speed, 2U));
                     management_row("Edge scroll", shipping_settings.edge_scroll ? "On" : "Off");
                     management_row("Resolution", std::to_string(shipping_settings.width) + "x" + std::to_string(shipping_settings.height));
@@ -5148,6 +5156,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     metrics.visible_building_pages, metrics.visible_buildings, metrics.used_buffer_bytes, metrics.allocated_buffer_bytes);
                 break;
             }
+#if !defined(METROPLEX_RENDER_BENCHMARK)
+            if (!render_benchmark && perf_capture_path.empty() && !smoke_test) {
+                const auto target_frame_time = std::chrono::duration_cast<std::chrono::steady_clock::duration>(
+                    std::chrono::duration<double>{1.0 / static_cast<double>(shipping_settings.frame_rate_limit)});
+                std::this_thread::sleep_until(frame_time + target_frame_time);
+            }
+#endif
         }
         if (ui_icon_capture_path.empty()) {
             std::string final_settings_error;

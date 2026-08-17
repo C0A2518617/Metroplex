@@ -78,6 +78,12 @@ perspective terrain-following orbit camera: use WASD or middle-drag to pan,
 mouse wheel or Q/E to zoom continuously, and right-drag to change yaw/pitch.
 Press Escape to close it.
 
+Normal play is frame-limited to 60 FPS by default, independently of VSync.
+The Settings screen can adjust the limit from 30 to 240 FPS in 30 FPS steps;
+the choice is persisted in `%LOCALAPPDATA%\Metroplex\settings.ini`. Renderer
+benchmarks, performance captures, and smoke tests bypass the gameplay limit so
+their measurements remain uncapped.
+
 ## WebView2 UI
 
 The production player UI is `workplace/final.html` hosted by WebView2 in the
