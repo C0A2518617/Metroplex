@@ -105,6 +105,7 @@ struct RoadJunctionGeometry {
     std::vector<RoadJunctionLaneEndpoint> lane_endpoints;
     std::vector<RoadJunctionMovementDescriptor> movements;
     RoadRenderMesh mesh;
+    std::size_t sidewalk_corner_patches = 0;
     bool used_bounded_fallback = false;
     bool used_convex_hull_fallback = false;
 };

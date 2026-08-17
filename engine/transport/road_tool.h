@@ -9,9 +9,11 @@ namespace metroplex::transport {
 enum class RoadToolMode : std::uint8_t { Straight, Curve, Freeform };
 
 struct RoadSnapSettings {
+    bool enabled = true;
     bool node = true;
     bool segment = true;
-    bool angle = false;
+    bool guideline = false;
+    bool orthogonal = false;
     bool length = false;
     bool grid = false;
     double grid_size = 1.0;
@@ -28,13 +30,17 @@ public:
     void set_profile(RoadProfile profile) noexcept { profile_ = profile; }
     void set_directionality(RoadDirectionality directionality) noexcept { directionality_ = directionality; }
     void set_grade(RoadGrade grade) noexcept { grade_ = grade; }
-    void set_mode(RoadToolMode mode) noexcept { mode_ = mode; }
+    void set_mode(RoadToolMode mode) noexcept;
     void cycle_profile() noexcept;
     void toggle_one_way() noexcept;
     void toggle_grade() noexcept;
     void toggle_mode() noexcept;
-    void toggle_snapping() noexcept { snap_.node = !snap_.node; snap_.segment = snap_.node; }
-    void toggle_angle_snap() noexcept { snap_.angle = !snap_.angle; }
+    void toggle_snapping() noexcept { snap_.enabled = !snap_.enabled; }
+    void toggle_node_snap() noexcept { snap_.node = !snap_.node; }
+    void toggle_segment_snap() noexcept { snap_.segment = !snap_.segment; }
+    void toggle_guideline_snap() noexcept { snap_.guideline = !snap_.guideline; }
+    void toggle_orthogonal_snap() noexcept { snap_.orthogonal = !snap_.orthogonal; }
+    void toggle_angle_snap() noexcept { toggle_guideline_snap(); }
     void toggle_length_snap() noexcept { snap_.length = !snap_.length; }
     void toggle_grid_snap() noexcept { snap_.grid = !snap_.grid; }
     void toggle_parallel() noexcept { parallel_ = !parallel_; }
@@ -47,11 +53,15 @@ public:
     void begin(RoadWorldPosition position) noexcept;
     void move(RoadWorldPosition position) noexcept;
     void cancel() noexcept;
+    // Returns true only when the click completes a placement. Curve mode uses
+    // start -> tangent/control -> end, so its second click only locks the guide.
+    [[nodiscard]] bool accept_click(RoadWorldPosition position) noexcept;
     [[nodiscard]] RoadToolCommit commit(RoadNetworkSource& source, RoadWorldPosition position);
     [[nodiscard]] RoadPlacementRequest preview_request() const;
     [[nodiscard]] RoadPlacementRequest parallel_request() const;
 
     [[nodiscard]] bool placing() const noexcept { return start_.has_value(); }
+    [[nodiscard]] bool curve_tangent_locked() const noexcept { return curve_anchor_.has_value(); }
     [[nodiscard]] RoadProfile profile() const noexcept { return profile_; }
     [[nodiscard]] RoadDirectionality directionality() const noexcept { return directionality_; }
     [[nodiscard]] RoadGrade grade() const noexcept { return grade_; }
@@ -71,6 +81,7 @@ private:
     RoadSnapSettings snap_{};
     bool parallel_ = false;
     std::optional<RoadWorldPosition> start_;
+    std::optional<RoadWorldPosition> curve_anchor_;
     RoadWorldPosition cursor_{};
 };
 

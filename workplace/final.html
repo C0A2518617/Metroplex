@@ -2525,12 +2525,16 @@ const toolData = {
 };
 const assistData = {
   roads: [
-    { icon:'⌖', label:'スナップ', assist:'Snap', on:true },
-    { icon:'◠', label:'曲面', assist:'Curve', on:false },
-    { icon:'∠', label:'角度', assist:'Angle', on:false },
-    { icon:'↔', label:'長さ', assist:'Length', on:false },
-    { icon:'⊞', label:'GridMode', on:true, group:'paint' },
-    { icon:'✎', label:'FreeMode', on:false, group:'paint' },
+    { icon:'╱', label:'直線', assist:'Straight', on:true, group:'geometry' },
+    { icon:'◠', label:'シンプルカーブ', assist:'Curve', on:false, group:'geometry' },
+    { icon:'✎', label:'FreeMode', assist:'FreeMode', on:false, group:'geometry' },
+    { icon:'✣', label:'スナップ全体', assist:'SnapMaster', on:true },
+    { icon:'◇', label:'道路ノード', assist:'SnapNode', on:true },
+    { icon:'□', label:'道路中心線', assist:'SnapSegment', on:true },
+    { icon:'⊥', label:'直角', assist:'SnapOrthogonal', on:false },
+    { icon:'↦', label:'角度ガイド', assist:'SnapGuideline', on:false },
+    { icon:'↔', label:'長さ', assist:'SnapLength', on:false },
+    { icon:'▦', label:'グリッド', assist:'SnapGrid', on:false },
     { icon:'☰', label:'並行', assist:'Parallel', on:false }
   ],
   zones: [

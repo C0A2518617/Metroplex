@@ -2605,7 +2605,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         road_cache.rebuild_geometry(road_source);
         if (road_benchmark_count == 0U) run_assignment();
         double terrain_brush_radius = 2.0;
-        core::log(core::LogLevel::Info, "Road: click-click place; O one-way; G grade; C curve; B bridge profile; T tunnel profile; N terrain profile; F select; Delete remove. Simulation: 1/2/4 speed, Space pause/resume. Mouse wheel zoom; hold WASD to smoothly pan; hold Q/E to zoom; right-drag orbit; Z/X yaw. Zoning and road profiles are selected in the UI. Land value: F1/F2/F3/F4 residential/commercial/industrial/mixed heatmap. Civic: F5/F6/F7/F8 Fire/Police/Healthcare/Education heatmap and click-place facility, Delete removes nearest civic facility. Outcomes: F9 Human Capital, F10 Health. Housing: F11 price/rent, F12 vacancy, F13 development pressure, F14 density heatmap. Building development: Insert pressure view, Scroll Lock cycles viability/redevelopment/vacancy/density/construction/condition. Property: F15/F16/F17 commercial rent/vacancy/pressure, F18/F19/F20 industrial rent/vacancy/pressure. Migration: F21 attractiveness, F22 net migration, F23 blocked in-migration, F24 employment access/commute. Transport: PageUp job accessibility; PageDown cycles worker accessibility, commute burden, travel time, traffic flow, congestion, V-C. Goods: Home production, End cycle demand/unmet/freight/logistics/import-export. Terrain: R/L raise/lower; H flatten; J smooth; [/ ] radius. Hydrology debug: --hydrology-debug. Utilities: U water line, Y sewage line, M power line, V water source, I power generator, P population, K treatment, Esc road mode.");
+        core::log(core::LogLevel::Info, "Road: straight uses start/end clicks; simple curve uses start/tangent/end clicks; O one-way; G grade; C cycles geometry; B bridge profile; T tunnel profile; N terrain profile; F select; Delete remove. Simulation: 1/2/4 speed, Space pause/resume. Mouse wheel zoom; hold WASD to smoothly pan; hold Q/E to zoom; right-drag orbit; Z/X yaw. Zoning and road profiles are selected in the UI. Land value: F1/F2/F3/F4 residential/commercial/industrial/mixed heatmap. Civic: F5/F6/F7/F8 Fire/Police/Healthcare/Education heatmap and click-place facility, Delete removes nearest civic facility. Outcomes: F9 Human Capital, F10 Health. Housing: F11 price/rent, F12 vacancy, F13 development pressure, F14 density heatmap. Building development: Insert pressure view, Scroll Lock cycles viability/redevelopment/vacancy/density/construction/condition. Property: F15/F16/F17 commercial rent/vacancy/pressure, F18/F19/F20 industrial rent/vacancy/pressure. Migration: F21 attractiveness, F22 net migration, F23 blocked in-migration, F24 employment access/commute. Transport: PageUp job accessibility; PageDown cycles worker accessibility, commute burden, travel time, traffic flow, congestion, V-C. Goods: Home production, End cycle demand/unmet/freight/logistics/import-export. Terrain: R/L raise/lower; H flatten; J smooth; [/ ] radius. Hydrology debug: --hydrology-debug. Utilities: U water line, Y sewage line, M power line, V water source, I power generator, P population, K treatment, Esc road mode.");
 
         if (save_self_test) {
             const auto city = capture_city_state(); std::string save_error;
@@ -3117,12 +3117,16 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 }
                 if (*type == "assist") {
                     if (const auto name = web_json_string(message, "name")) {
-                        if (*name == "Snap" || *name == "スナップ") {
-                            // Node/segment snapping is authoritative in road_editing;
-                            // this control enables the visual construction assists.
+                        if (*name == "Snap" || *name == "SnapMaster" || *name == "スナップ")
                             road_tool.toggle_snapping();
-                        } else if (*name == "Angle" || *name == "角度") road_tool.toggle_angle_snap();
-                        else if (*name == "Length" || *name == "長さ") road_tool.toggle_length_snap();
+                        else if (*name == "SnapNode") road_tool.toggle_node_snap();
+                        else if (*name == "SnapSegment") road_tool.toggle_segment_snap();
+                        else if (*name == "Angle" || *name == "SnapGuideline" || *name == "角度")
+                            road_tool.toggle_guideline_snap();
+                        else if (*name == "SnapOrthogonal") road_tool.toggle_orthogonal_snap();
+                        else if (*name == "Length" || *name == "SnapLength" || *name == "長さ")
+                            road_tool.toggle_length_snap();
+                        else if (*name == "SnapGrid") road_tool.toggle_grid_snap();
                         else if (*name == "GridMode") {
                             if (player_ui.category == ui::BuildCategory::Zoning) {
                                 zoning_tool.set_alignment_mode(land_use::ZoningAlignmentMode::Grid);
@@ -3135,14 +3139,16 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                                 zoning_tool.set_alignment_mode(land_use::ZoningAlignmentMode::Free);
                                 zoning_tool.set_cell_size(1.0);
                             }
-                            else road_tool.set_freeform(true);
+                            else road_tool.set_mode(transport::RoadToolMode::Freeform);
                         }
                         else if (*name == "Brush") zoning_tool.set_mode(land_use::ZoningToolMode::Brush);
                         else if (*name == "Marquee") zoning_tool.set_mode(land_use::ZoningToolMode::Marquee);
                         else if (*name == "Fill") zoning_tool.set_mode(land_use::ZoningToolMode::Fill);
                         else if (*name == "Rotate") civic_placement_rotation += 3.14159265358979323846 * 0.5;
                         else if (*name == "Parallel" || *name == "並行") road_tool.toggle_parallel();
-                        else if (*name == "Curve" || *name == "曲面") road_tool.toggle_mode();
+                        else if (*name == "Straight") road_tool.set_mode(transport::RoadToolMode::Straight);
+                        else if (*name == "Curve" || *name == "曲面")
+                            road_tool.set_mode(transport::RoadToolMode::Curve);
                         preview_upload_required = true;
                     }
                     continue;
@@ -3991,9 +3997,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         }
                     }
                     if (!civic_placement_mode && !zoning_mode && utility_mode == UtilityMode::Road && player_ui.tool == ui::PlayerTool::Road) {
-                        if (!road_tool.placing()) road_tool.begin(cursor);
-                        else {
-                            road_tool.move(cursor);
+                        if (road_tool.accept_click(cursor)) {
                             player_commands.enqueue(ui::BuildRoadCommand{
                                 configure_road_request(road_tool.preview_request()), active_custom_road});
                             if (road_tool.parallel())

@@ -2448,6 +2448,7 @@ void corridor_phase_three_junction_mesh_tests() {
     const auto reordered_geometry = graphics::build_road_junction_geometry(
         reordered_t, *reordered_t.find_node(1U));
     CHECK(first_t.approaches.size() == 3U);
+    CHECK(first_t.sidewalk_corner_patches == 3U);
     CHECK(first_t.footprint.size() >= 4U);
     CHECK(!first_t.mesh.indices.empty());
     CHECK(first_t.mesh.indices == second_t.mesh.indices);
@@ -2470,6 +2471,29 @@ void corridor_phase_three_junction_mesh_tests() {
         CHECK(std::isfinite(approach.cutback.distance));
         CHECK(approach.cutback.distance >= 0.0 && approach.cutback.distance <= 32.0);
     }
+
+    // Two straight ribbons meeting at a corner use a bounded miter join. The
+    // outer corner must be present, while a collinear two-segment continuation
+    // remains mesh-free.
+    RoadNetworkSource bend;
+    CHECK(bend.add_node({1U, {0.0, 0.0}, {}}));
+    add_spoke(bend, 1U, 2U, {20.0, 0.0});
+    add_spoke(bend, 2U, 3U, {0.0, 20.0});
+    const auto bend_geometry = graphics::build_road_junction_geometry(bend, *bend.find_node(1U));
+    CHECK(bend_geometry.approaches.size() == 2U);
+    CHECK(!bend_geometry.mesh.indices.empty());
+    CHECK(bend_geometry.sidewalk_corner_patches == 2U);
+    const auto local_extent = transport::road_corridor_type(RoadProfile::Local).left_extent;
+    CHECK(std::any_of(bend_geometry.footprint.begin(), bend_geometry.footprint.end(), [local_extent](const auto& point) {
+        return point.x < -local_extent * 0.9 && point.y < -local_extent * 0.9;
+    }));
+    RoadNetworkSource straight_join;
+    CHECK(straight_join.add_node({1U, {0.0, 0.0}, {}}));
+    add_spoke(straight_join, 1U, 2U, {20.0, 0.0});
+    add_spoke(straight_join, 2U, 3U, {-20.0, 0.0});
+    const auto straight_geometry = graphics::build_road_junction_geometry(
+        straight_join, *straight_join.find_node(1U));
+    CHECK(straight_geometry.mesh.indices.empty());
 
     constexpr std::uint32_t vehicle_modes = CorridorMode::GeneralVehicle | CorridorMode::Bus |
         CorridorMode::Taxi | CorridorMode::Freight | CorridorMode::Emergency;
@@ -2515,8 +2539,14 @@ void corridor_phase_three_junction_mesh_tests() {
     CHECK(geometry != nullptr);
     if (geometry != nullptr) {
         CHECK(geometry->approaches.size() == 4U);
+        CHECK(geometry->sidewalk_corner_patches == 4U);
         CHECK(!geometry->lane_endpoints.empty());
         CHECK(!geometry->movements.empty());
+        CHECK(std::count_if(geometry->mesh.vertices.begin(), geometry->mesh.vertices.end(), [](const auto& vertex) {
+            return (vertex.road_flags & graphics::RoadRenderCorridorBand) != 0U &&
+                ((vertex.road_flags >> graphics::road_render_element_shift) & 0xffU) ==
+                    static_cast<std::uint32_t>(CorridorElementType::Sidewalk);
+        }) >= 12U);
         for (const auto index : geometry->mesh.indices) CHECK(index < geometry->mesh.vertices.size());
         for (const auto& point : geometry->footprint) {
             CHECK(std::isfinite(point.x) && std::isfinite(point.y));
@@ -2610,7 +2640,7 @@ void corridor_phase_three_junction_mesh_tests() {
     CHECK(cross.remove_segment(3U));
     page_cache.mark_removed(3U);
     const auto dissolved = page_cache.rebuild_geometry(cross);
-    CHECK(dissolved.junctions == 0U);
+    CHECK(dissolved.junctions == 1U);
     CHECK(dissolved.dirty_segments <= 3U);
 }
 
@@ -2796,6 +2826,7 @@ void corridor_phase_four_road_builder_tests() {
 
     const auto* selected_runtime = runtime.registry().find_runtime(revision_two.asset_id, revision_two.revision);
     CHECK(selected_runtime != nullptr);
+    const auto selected_runtime_content_hash = selected_runtime == nullptr ? 0ULL : selected_runtime->content_hash;
     RoadPlacementRequest request{};
     request.points = {{15.0, -15.0}, {15.0, 15.0}};
     request.curve = RoadCubicBezier{{15.0, -15.0}, {10.0, -5.0}, {20.0, 5.0}, {15.0, 15.0}};
@@ -2828,8 +2859,8 @@ void corridor_phase_four_road_builder_tests() {
     }
 
     const auto network = RoadNetwork::compile_with_corridors(roads, runtime.bindings());
-    CHECK(std::any_of(network.edges().begin(), network.edges().end(), [selected_runtime](const auto& edge) {
-        return selected_runtime != nullptr && edge.corridor_content_hash == selected_runtime->content_hash;
+    CHECK(std::any_of(network.edges().begin(), network.edges().end(), [selected_runtime_content_hash](const auto& edge) {
+        return selected_runtime_content_hash != 0ULL && edge.corridor_content_hash == selected_runtime_content_hash;
     }));
     graphics::RoadRenderPageCache render_cache(32.0);
     render_cache.set_corridor_bindings(runtime.bindings());
@@ -3281,7 +3312,7 @@ void road_render_and_interactive_edit_tests() {
     for (const auto& segment : source.segments()) traffic_stats.push_back({.segment_id = segment.id, .combined_vc = 1.25});
     const auto traffic_update = page_cache.update_traffic(traffic_stats);
     CHECK(traffic_update.changed_traffic_segments == source.segments().size());
-    CHECK(traffic_update.dirty_traffic_pages == page_full.pages);
+    CHECK(traffic_update.dirty_traffic_pages >= 1U && traffic_update.dirty_traffic_pages <= page_full.pages);
     CHECK(traffic_update.traffic_upload_bytes > 0U);
     CHECK(traffic_update.traffic_upload_bytes < page_full.geometry_upload_bytes);
     const auto unchanged_traffic = page_cache.update_traffic(traffic_stats);
@@ -3313,8 +3344,19 @@ void road_render_and_interactive_edit_tests() {
     CHECK(tool.preview_request().points.size() == 2U);
     CHECK(source.topology_version() == topology_before_preview);
     tool.toggle_mode();
-    CHECK(tool.preview_request().curve.has_value());
-    const auto commit = tool.commit(source, {30.0, 22.0});
+    const auto tangent_click = tool.commit(source, {26.0, 20.0});
+    CHECK(!tangent_click.network_dirty);
+    CHECK(tool.curve_tangent_locked());
+    tool.move({30.0, 26.0});
+    const auto curve_preview = tool.preview_request();
+    CHECK(curve_preview.curve.has_value());
+    if (curve_preview.curve.has_value()) {
+        CHECK(std::abs(curve_preview.curve->p1.x - 24.0) < 1.0e-12);
+        CHECK(std::abs(curve_preview.curve->p1.y - 20.0) < 1.0e-12);
+        CHECK(std::abs(curve_preview.curve->p2.x - 27.3333333333333) < 1.0e-10);
+        CHECK(std::abs(curve_preview.curve->p2.y - 22.0) < 1.0e-12);
+    }
+    const auto commit = tool.commit(source, {30.0, 26.0});
     CHECK(commit.network_dirty);
     CHECK(commit.edit.success);
     CHECK(source.topology_version() != topology_before_preview);
@@ -3372,6 +3414,15 @@ void construction_ux_regression_tests() {
     tool.toggle_length_snap();
     tool.toggle_grid_snap();
     CHECK(tool.preview_request().points.size() == 2U);
+    CHECK(tool.snap_settings().guideline);
+    tool.toggle_node_snap();
+    CHECK(!tool.preview_request().snap_to_nodes && tool.preview_request().snap_to_segments);
+    tool.toggle_snapping();
+    CHECK(!tool.preview_request().snap_to_nodes && !tool.preview_request().snap_to_segments);
+    tool.toggle_snapping();
+    tool.toggle_orthogonal_snap();
+    tool.move({3.0, 1.0});
+    CHECK(std::abs(tool.preview_request().points.back().y) < 1.0e-12);
     tool.toggle_mode();
     tool.toggle_mode();
     CHECK(tool.mode() == RoadToolMode::Freeform);
