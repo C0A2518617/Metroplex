@@ -25,11 +25,22 @@
         "METROPLEX_ENABLE_TRACY": "OFF",
         "METROPLEX_ENABLE_DX12_DEBUG_LAYER": "OFF"
       }
+    },
+    {
+      "name": "web-ui",
+      "displayName": "WebView2 UI Probe (Ninja)",
+      "inherits": "dev",
+      "binaryDir": "${sourceDir}/build/web-ui",
+      "cacheVariables": {
+        "METROPLEX_ENABLE_WEB_UI": "ON"
+      }
     }
   ],
   "buildPresets": [
     { "name": "dev", "configurePreset": "dev", "jobs": 0 },
-    { "name": "release", "configurePreset": "release", "jobs": 0 }
+    { "name": "release", "configurePreset": "release", "jobs": 0 },
+    { "name": "web-ui", "configurePreset": "web-ui", "jobs": 0,
+      "targets": ["metroplex", "metroplex_web_ui_probe"] }
   ],
   "testPresets": [
     { "name": "dev", "configurePreset": "dev", "output": { "outputOnFailure": true } },

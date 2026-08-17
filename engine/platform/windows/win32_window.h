@@ -31,6 +31,11 @@ public:
     [[nodiscard]] bool consume_middle_drag(std::int32_t& delta_x, std::int32_t& delta_y) noexcept;
     [[nodiscard]] float consume_mouse_wheel() noexcept;
     [[nodiscard]] std::string consume_text_input();
+    void inject_mouse_move(std::int32_t x, std::int32_t y);
+    void inject_mouse_button(std::uint8_t button, bool pressed,
+        std::int32_t x, std::int32_t y);
+    void inject_mouse_wheel(float delta) noexcept;
+    void inject_key(std::uint8_t virtual_key, bool pressed);
 
     [[nodiscard]] HWND native_handle() const noexcept { return hwnd_; }
     [[nodiscard]] std::uint32_t width() const noexcept { return width_; }

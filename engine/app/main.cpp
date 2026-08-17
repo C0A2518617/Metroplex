@@ -17,6 +17,9 @@
 #include "engine/civic/civic_outcomes.h"
 #include "engine/land_use/zoning.h"
 #include "engine/platform/windows/win32_window.h"
+#if defined(METROPLEX_WEB_UI_AVAILABLE)
+#include "engine/platform/windows/webview2_host.h"
+#endif
 #include "engine/transport/congestion_assignment.h"
 #include "engine/transport/transport_demand.h"
 #include "engine/transport/goods_flow.h"
@@ -58,6 +61,7 @@
 #include <format>
 #include <iomanip>
 #include <chrono>
+#include <charconv>
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -806,6 +810,75 @@ std::string json_escape(std::string_view value) {
     return escaped;
 }
 
+#if defined(METROPLEX_WEB_UI_AVAILABLE)
+std::optional<std::string> web_json_string(std::string_view json, std::string_view key) {
+    const std::string token = "\"" + std::string(key) + "\":";
+    auto position = json.find(token);
+    if (position == std::string_view::npos) return {};
+    position += token.size();
+    while (position < json.size() && json[position] == ' ') ++position;
+    if (position >= json.size() || json[position] != '"') return {};
+    const auto end = json.find('"', position + 1U);
+    if (end == std::string_view::npos) return {};
+    return std::string(json.substr(position + 1U, end - position - 1U));
+}
+
+std::optional<double> web_json_number(std::string_view json, std::string_view key) {
+    const std::string token = "\"" + std::string(key) + "\":";
+    auto position = json.find(token);
+    if (position == std::string_view::npos) return {};
+    position += token.size();
+    while (position < json.size() && json[position] == ' ') ++position;
+    double value = 0.0;
+    const auto result = std::from_chars(json.data() + position, json.data() + json.size(), value);
+    if (result.ec != std::errc{}) return {};
+    return value;
+}
+
+std::optional<metroplex::ui::UiControlId> web_ui_control(std::string_view name) {
+    using enum metroplex::ui::UiControlId;
+    if (name == "Roads") return Roads;
+    if (name == "Zoning") return Zoning;
+    if (name == "Civic") return Civic;
+    if (name == "Rail") return Rail;
+    if (name == "Utilities") return Utilities;
+    if (name == "InspectTool") return InspectTool;
+    if (name == "Demolition") return Demolition;
+    if (name == "MunicipalitiesScreen") return MunicipalitiesScreen;
+    if (name == "FinanceScreen") return FinanceScreen;
+    if (name == "StatisticsScreen") return StatisticsScreen;
+    if (name == "RailServicesScreen") return RailServicesScreen;
+    if (name == "RoadLocal") return RoadLocal;
+    if (name == "RoadCollector") return RoadCollector;
+    if (name == "RoadArterial") return RoadArterial;
+    if (name == "RoadHighway") return RoadHighway;
+    if (name == "ZoneResidential") return ZoneResidential;
+    if (name == "ZoneCommercial") return ZoneCommercial;
+    if (name == "ZoneIndustrial") return ZoneIndustrial;
+    if (name == "ZoneOffice") return ZoneOffice;
+    if (name == "ZoneMixed") return ZoneMixed;
+    if (name == "RailTrack") return RailTrack;
+    if (name == "RailStation") return RailStation;
+    if (name == "RailDepot") return RailDepot;
+    if (name == "CivicFire") return CivicFire;
+    if (name == "CivicPolice") return CivicPolice;
+    if (name == "CivicHealthcare") return CivicHealthcare;
+    if (name == "CivicEducation") return CivicEducation;
+    if (name == "UtilityWater") return UtilityWater;
+    if (name == "UtilitySewage") return UtilitySewage;
+    if (name == "UtilityPower") return UtilityPower;
+    if (name == "QuickSave") return QuickSave;
+    if (name == "OpenMenu") return OpenMenu;
+    if (name == "Overview") return Overview;
+    if (name == "ToggleDataPanel") return ToggleDataPanel;
+    if (name == "PauseResume") return PauseResume;
+    if (name == "PauseLoad") return PauseLoad;
+    if (name == "PauseSettings") return PauseSettings;
+    if (name == "PauseMainMenu") return PauseMainMenu;
+    return {};
+}
+#endif
+
 int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
     using namespace metroplex;
     const auto runtime_paths = shipping::RuntimePaths::from_process();
@@ -888,6 +961,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
 #endif
         const bool smoke_test = arguments.find(L"--smoke-test") != std::wstring::npos;
         const bool save_self_test = arguments.find(L"--save-self-test") != std::wstring::npos;
+#if defined(METROPLEX_WEB_UI_AVAILABLE)
+        const bool web_ui_requested = arguments.find(L"--web-ui") != std::wstring::npos &&
+            !render_benchmark && !smoke_test;
+#endif
         std::filesystem::path perf_capture_path;
         std::filesystem::path ui_icon_capture_path;
         std::wstring perf_scenario = L"static";
@@ -944,8 +1021,16 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         }
         platform::windows::Win32Window window;
         graphics::dx12::Dx12Renderer renderer;
-        if (!window.create(L"Metroplex", shipping_settings.width, shipping_settings.height, [&renderer](std::uint32_t width, std::uint32_t height) {
+#if defined(METROPLEX_WEB_UI_AVAILABLE)
+        std::deque<std::string> web_ui_messages;
+        platform::windows::WebView2Host web_ui;
+        bool web_ui_enabled = false;
+#endif
+        if (!window.create(L"Metroplex", shipping_settings.width, shipping_settings.height, [&](std::uint32_t width, std::uint32_t height) {
                 renderer.resize(width, height);
+#if defined(METROPLEX_WEB_UI_AVAILABLE)
+                web_ui.resize(width, height);
+#endif
             })) {
             core::log(core::LogLevel::Fatal, "Metroplex window creation failed");
             core::shutdown_logging();
@@ -955,6 +1040,17 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         renderer.set_vsync(shipping_settings.vsync);
         renderer.set_draw_distance_scale(shipping_settings.graphics == shipping::GraphicsPreset::Low ? 0.85 :
             shipping_settings.graphics == shipping::GraphicsPreset::High ? 1.15 : 1.0);
+#if defined(METROPLEX_WEB_UI_AVAILABLE)
+        if (web_ui_requested) {
+            const auto document = runtime_paths.install_root / "web_ui" / "final.html";
+            web_ui_enabled = web_ui.initialize(window.native_handle(), document, true,
+                [&web_ui_messages](std::string_view message) {
+                    if (web_ui_messages.size() < 512U) web_ui_messages.emplace_back(message);
+                });
+            if (!web_ui_enabled)
+                core::log_format(core::LogLevel::Warning, "Web UI unavailable; using native UI: {}", web_ui.error());
+        }
+#endif
         window.show();
         core::log_format(core::LogLevel::Info, "Metroplex started with {} backend", renderer.backend_name());
         core::log_format(core::LogLevel::Info, "Metroplex build {}", shipping::build_version);
@@ -2073,6 +2169,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         } perf_accumulator;
         auto last_frame_time = std::chrono::steady_clock::now();
         auto last_ui_build_time = std::chrono::steady_clock::time_point::min();
+#if defined(METROPLEX_WEB_UI_AVAILABLE)
+        auto last_web_ui_snapshot = std::chrono::steady_clock::time_point::min();
+#endif
         double simulation_accumulator = 0.0;
         double camera_velocity_x = 0.0;
         double camera_velocity_z = 0.0;
@@ -2419,6 +2518,70 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             core::log_format(core::LogLevel::Info,
                 "UI icon showcase capture armed for {} ({})", ui_icon_capture_path.string(), capture_mode_name);
         }
+#if defined(METROPLEX_WEB_UI_AVAILABLE)
+        const auto process_web_ui_messages = [&] {
+            while (!web_ui_messages.empty()) {
+                const std::string message = std::move(web_ui_messages.front());
+                web_ui_messages.pop_front();
+                const auto type = web_json_string(message, "type");
+                if (!type) continue;
+                if (*type == "ready") {
+                    core::log(core::LogLevel::Info, "Web UI bridge ready; world input forwarding enabled");
+                    continue;
+                }
+                if (*type == "toggleUi") {
+                    web_ui.set_visible(false);
+                    continue;
+                }
+                if (*type == "control") {
+                    if (const auto name = web_json_string(message, "name")) {
+                        if (const auto control = web_ui_control(*name)) apply_ui_control(*control);
+                    }
+                    continue;
+                }
+                if (*type == "speed") {
+                    const auto value = web_json_number(message, "value").value_or(1.0);
+                    apply_ui_control(value <= 0.0 ? ui::UiControlId::Pause :
+                        value >= 4.0 ? ui::UiControlId::SpeedFour : ui::UiControlId::SpeedOne);
+                    continue;
+                }
+                const auto scale_pointer = [&](std::string_view coordinate,
+                    std::string_view extent, std::uint32_t native_extent) {
+                    const double css_coordinate = web_json_number(message, coordinate).value_or(0.0);
+                    const double css_extent = std::max(1.0,
+                        web_json_number(message, extent).value_or(static_cast<double>(native_extent)));
+                    return static_cast<std::int32_t>(std::lround(css_coordinate *
+                        static_cast<double>(native_extent) / css_extent));
+                };
+                if (*type == "pointer") {
+                    const auto phase = web_json_string(message, "phase");
+                    if (!phase) continue;
+                    const auto x = scale_pointer("x", "viewportWidth", window.width());
+                    const auto y = scale_pointer("y", "viewportHeight", window.height());
+                    const auto button_value = web_json_number(message, "button").value_or(0.0);
+                    const auto button = static_cast<std::uint8_t>(std::clamp(button_value, 0.0, 2.0));
+                    if (*phase == "move") window.inject_mouse_move(x, y);
+                    else window.inject_mouse_button(button, *phase == "down", x, y);
+                    continue;
+                }
+                if (*type == "wheel") {
+                    window.inject_mouse_move(
+                        scale_pointer("x", "viewportWidth", window.width()),
+                        scale_pointer("y", "viewportHeight", window.height()));
+                    window.inject_mouse_wheel(static_cast<float>(
+                        std::clamp(web_json_number(message, "delta").value_or(0.0), -8.0, 8.0)));
+                    continue;
+                }
+                if (*type == "key") {
+                    const auto phase = web_json_string(message, "phase");
+                    const double key_value = web_json_number(message, "key").value_or(0.0);
+                    if (phase && key_value >= 0.0 && key_value <= 255.0)
+                        window.inject_key(static_cast<std::uint8_t>(key_value), *phase == "down");
+                }
+            }
+        };
+        if (web_ui_enabled) start_new_game();
+#endif
         while (window.pump_messages()) {
             METROPLEX_ZONE_SCOPED("frame");
             const auto frame_time = std::chrono::steady_clock::now();
@@ -2431,6 +2594,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             // Start accounting before simulation-driven overview/page updates so
             // their allocations cannot be reset out of the benchmark sample.
             renderer.begin_resource_uploads();
+#if defined(METROPLEX_WEB_UI_AVAILABLE)
+            if (web_ui_enabled) {
+                process_web_ui_messages();
+                if (!web_ui.visible() && window.key_down(VK_CONTROL) && window.consume_key(VK_F10))
+                    web_ui.set_visible(true);
+            }
+#endif
             transport::RoadWorldPosition cursor{};
             {
                 METROPLEX_ZONE_SCOPED("simulation");
@@ -3478,6 +3648,19 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 }
                 const auto hud = ui::build_hud_snapshot(visual_finance, utility_world, player_ui,
                     notification_feed.warning_count() + advisor_notifications.active_warning_count());
+#if defined(METROPLEX_WEB_UI_AVAILABLE)
+                if (web_ui_enabled && web_ui.ready() && web_ui.visible() &&
+                    (last_web_ui_snapshot == std::chrono::steady_clock::time_point::min() ||
+                    std::chrono::duration<double>(frame_time - last_web_ui_snapshot).count() >= 0.10)) {
+                    std::ostringstream snapshot;
+                    snapshot << "{\"type\":\"snapshot\",\"population\":" << hud.population
+                        << ",\"cash\":" << hud.municipal_cash
+                        << ",\"revenue\":" << hud.revenue
+                        << ",\"expenses\":" << hud.expenses
+                        << ",\"speed\":" << static_cast<unsigned int>(hud.speed) << '}';
+                    if (web_ui.post_json(snapshot.str())) last_web_ui_snapshot = frame_time;
+                }
+#endif
                 player_ui.tutorial_active = game_session.tutorial().active;
                 const auto tutorial_now = std::chrono::steady_clock::now();
                 if (observed_tutorial_step != game_session.tutorial().current) {
@@ -3791,6 +3974,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     std::chrono::duration<double>(frame_time - last_ui_build_time).count() >= 1.0 / 20.0;
                 if (ui_refresh_due) {
                     const auto ui_build_started = std::chrono::steady_clock::now();
+#if defined(METROPLEX_WEB_UI_AVAILABLE)
+                    if (web_ui_enabled && web_ui.ready() && web_ui.visible())
+                        renderer.set_player_ui_mesh({});
+                    else
+#endif
                     renderer.set_player_ui_mesh(ui::build_player_ui_mesh(window.width(), window.height(), player_ui, presentation));
                     benchmark_ui_build_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - ui_build_started).count();
                     last_ui_build_time = frame_time;

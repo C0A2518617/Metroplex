@@ -6,6 +6,7 @@ option(METROPLEX_ENABLE_TRACY "Enable Tracy profiling integration when headers a
 option(METROPLEX_ENABLE_DX12_DEBUG_LAYER "Enable the DirectX 12 debug layer in Debug builds" ON)
 option(METROPLEX_ENABLE_GPU_VALIDATION "Enable DirectX 12 GPU-based validation" OFF)
 option(METROPLEX_DEMO_BUILD "Build with Demo branding and Demo rules enabled" OFF)
+option(METROPLEX_ENABLE_WEB_UI "Build the optional WebView2 UI technology probe" OFF)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -121,6 +122,7 @@ target_include_directories(metroplex_engine PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}"
 if(WIN32)
     target_link_libraries(metroplex_engine PUBLIC dwrite)
 endif()
+
 target_compile_definitions(metroplex_engine PUBLIC
     $<$<CONFIG:Debug>:METROPLEX_DEBUG_BUILD=1>
     $<$<BOOL:${METROPLEX_DEMO_BUILD}>:METROPLEX_DEMO_BUILD=1>
@@ -151,12 +153,94 @@ if(WIN32)
     )
 endif()
 
+if(WIN32 AND METROPLEX_ENABLE_WEB_UI)
+    if(NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
+        message(FATAL_ERROR "The WebView2 UI probe currently supports 64-bit Windows builds only")
+    endif()
+
+    include(FetchContent)
+    set(METROPLEX_WEBVIEW2_SDK_VERSION "1.0.4078.44" CACHE STRING
+        "Microsoft.Web.WebView2 NuGet SDK version used by the optional UI probe")
+    FetchContent_Declare(metroplex_webview2_sdk
+        URL "https://www.nuget.org/api/v2/package/Microsoft.Web.WebView2/${METROPLEX_WEBVIEW2_SDK_VERSION}"
+        DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+    )
+    FetchContent_MakeAvailable(metroplex_webview2_sdk)
+
+    set(METROPLEX_WEBVIEW2_ARCH "x64")
+    if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(ARM64|arm64|aarch64)$")
+        set(METROPLEX_WEBVIEW2_ARCH "arm64")
+    endif()
+    add_library(metroplex_webview2_loader STATIC IMPORTED GLOBAL)
+    set_target_properties(metroplex_webview2_loader PROPERTIES
+        IMPORTED_LOCATION
+            "${metroplex_webview2_sdk_SOURCE_DIR}/build/native/${METROPLEX_WEBVIEW2_ARCH}/WebView2LoaderStatic.lib"
+        INTERFACE_INCLUDE_DIRECTORIES
+            "${metroplex_webview2_sdk_SOURCE_DIR}/build/native/include"
+    )
+
+    add_library(metroplex_web_ui STATIC
+        engine/platform/windows/webview2_host.cpp
+    )
+    target_include_directories(metroplex_web_ui PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
+    target_link_libraries(metroplex_web_ui PUBLIC
+        metroplex_engine metroplex_webview2_loader ole32 user32 version)
+
+    add_executable(metroplex_web_ui_probe
+        tools/web_ui_probe/main.cpp
+        engine/platform/windows/metroplex.manifest
+    )
+    target_link_libraries(metroplex_web_ui_probe PRIVATE metroplex_web_ui metroplex_dx12)
+    set_target_properties(metroplex_web_ui_probe PROPERTIES WIN32_EXECUTABLE TRUE)
+    add_custom_command(TARGET metroplex_web_ui_probe POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E make_directory
+            "$<TARGET_FILE_DIR:metroplex_web_ui_probe>/web_ui"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${CMAKE_CURRENT_SOURCE_DIR}/workplace/final.html"
+            "$<TARGET_FILE_DIR:metroplex_web_ui_probe>/web_ui/final.html"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${CMAKE_CURRENT_SOURCE_DIR}/workplace/bg.jpg"
+            "$<TARGET_FILE_DIR:metroplex_web_ui_probe>/web_ui/bg.jpg"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${CMAKE_CURRENT_SOURCE_DIR}/workplace/runtime.js"
+            "$<TARGET_FILE_DIR:metroplex_web_ui_probe>/web_ui/runtime.js"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${metroplex_webview2_sdk_SOURCE_DIR}/LICENSE.txt"
+            "$<TARGET_FILE_DIR:metroplex_web_ui_probe>/WebView2-LICENSE.txt"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${metroplex_webview2_sdk_SOURCE_DIR}/NOTICE.txt"
+            "$<TARGET_FILE_DIR:metroplex_web_ui_probe>/WebView2-NOTICE.txt"
+        VERBATIM
+    )
+endif()
+
 add_executable(metroplex engine/app/main.cpp)
 target_link_libraries(metroplex PRIVATE metroplex_engine)
 if(WIN32)
     target_sources(metroplex PRIVATE engine/platform/windows/metroplex.manifest)
     target_link_libraries(metroplex PRIVATE metroplex_dx12)
     set_target_properties(metroplex PROPERTIES WIN32_EXECUTABLE TRUE)
+endif()
+if(WIN32 AND METROPLEX_ENABLE_WEB_UI)
+    target_link_libraries(metroplex PRIVATE metroplex_web_ui)
+    target_compile_definitions(metroplex PRIVATE METROPLEX_WEB_UI_AVAILABLE=1)
+    add_custom_command(TARGET metroplex POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E make_directory
+            "$<TARGET_FILE_DIR:metroplex>/web_ui"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${CMAKE_CURRENT_SOURCE_DIR}/workplace/final.html"
+            "$<TARGET_FILE_DIR:metroplex>/web_ui/final.html"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${CMAKE_CURRENT_SOURCE_DIR}/workplace/runtime.js"
+            "$<TARGET_FILE_DIR:metroplex>/web_ui/runtime.js"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${metroplex_webview2_sdk_SOURCE_DIR}/LICENSE.txt"
+            "$<TARGET_FILE_DIR:metroplex>/WebView2-LICENSE.txt"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${metroplex_webview2_sdk_SOURCE_DIR}/NOTICE.txt"
+            "$<TARGET_FILE_DIR:metroplex>/WebView2-NOTICE.txt"
+        VERBATIM
+    )
 endif()
 
 add_executable(metroplex_render_benchmark engine/app/main.cpp)

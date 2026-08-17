@@ -55,6 +55,34 @@ perspective terrain-following orbit camera: use WASD or middle-drag to pan,
 mouse wheel or Q/E to zoom continuously, and right-drag to change yaw/pitch.
 Press Escape to close it.
 
+## Experimental Web UI probe
+
+The production renderer continues to use the deterministic native DX12 UI.
+An opt-in WebView2 probe hosts `workplace/final.html` in the same Win32/C++20
+toolchain so that the proposed HTML/CSS presentation can be evaluated without
+changing the game or renderer benchmarks:
+
+```powershell
+cmake --preset web-ui
+cmake --build --preset web-ui
+build\web-ui\bin\metroplex_web_ui_probe.exe
+```
+
+To play the current game with the HTML/CSS HUD over the DX12 world:
+
+```powershell
+build\web-ui\bin\metroplex.exe --web-ui
+```
+
+The playable integration starts a fresh city, forwards input from transparent
+page regions to the existing world tools, and keeps C++ authoritative for all
+game state. Use Ctrl+F10 to switch between the WebView2 HUD and the native UI.
+
+The first configure downloads the pinned Microsoft WebView2 SDK. The probe uses
+the installed Evergreen WebView2 Runtime and reports a clear error if the
+runtime is unavailable. See [docs/WEB_UI.md](docs/WEB_UI.md) for the ownership,
+input, performance, and acceptance rules that govern any production migration.
+
 ## Tests
 
 ```powershell

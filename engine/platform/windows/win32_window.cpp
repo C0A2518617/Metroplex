@@ -84,6 +84,22 @@ std::string Win32Window::consume_text_input() {
     text_input_.clear();
     return result;
 }
+void Win32Window::inject_mouse_move(std::int32_t x, std::int32_t y) {
+    (void)handle_message(WM_MOUSEMOVE, 0U, MAKELPARAM(x, y));
+}
+void Win32Window::inject_mouse_button(std::uint8_t button, bool pressed,
+    std::int32_t x, std::int32_t y) {
+    UINT message = 0U;
+    if (button == 0U) message = pressed ? WM_LBUTTONDOWN : WM_LBUTTONUP;
+    else if (button == 1U) message = pressed ? WM_MBUTTONDOWN : WM_MBUTTONUP;
+    else if (button == 2U) message = pressed ? WM_RBUTTONDOWN : WM_RBUTTONUP;
+    if (message != 0U) (void)handle_message(message, 0U, MAKELPARAM(x, y));
+}
+void Win32Window::inject_mouse_wheel(float delta) noexcept { wheel_delta_ += delta; }
+void Win32Window::inject_key(std::uint8_t virtual_key, bool pressed) {
+    (void)handle_message(pressed ? WM_KEYDOWN : WM_KEYUP,
+        static_cast<WPARAM>(virtual_key), 0U);
+}
 bool Win32Window::consume_right_drag(std::int32_t& delta_x, std::int32_t& delta_y) noexcept {
     delta_x = drag_delta_x_; delta_y = drag_delta_y_; drag_delta_x_ = 0; drag_delta_y_ = 0;
     return delta_x != 0 || delta_y != 0;
