@@ -40,6 +40,7 @@ cbuffer SceneLightConstants : register(b3) {
     float4 lightRow0; float4 lightRow1; float4 lightRow2; float4 lightRow3;
     float2 lightOriginXZ; float shadowEnabled; float shadowStrength;
     float3 sunDirection; float shadowTexelSize;
+    float shadowQuality; float3 shadowPadding;
 };
 
 float shadowFactor(float3 worldPosition, float3 normal) {
@@ -52,10 +53,15 @@ float shadowFactor(float3 worldPosition, float3 normal) {
     if (clip.z <= 0.0f || clip.z >= 1.0f || any(uv < 0.0f) || any(uv > 1.0f)) return 1.0f;
     const float bias = 0.0005f + (1.0f - saturate(dot(normal, sunDirection))) * 0.001f;
     float visibility = 0.0f;
-    [unroll] for (int y = -1; y <= 1; ++y) [unroll] for (int x = -1; x <= 1; ++x)
+    float samples = 0.0f;
+    const int radius = shadowQuality > 1.5f ? 2 : 1;
+    [loop] for (int y = -radius; y <= radius; ++y) [loop] for (int x = -radius; x <= radius; ++x) {
+        if (shadowQuality < 0.5f && (x == 0 || y == 0)) continue;
         visibility += directionalShadow.SampleCmpLevelZero(shadowSampler,
             uv + float2(x, y) * shadowTexelSize, clip.z - bias);
-    return lerp(1.0f, visibility / 9.0f, shadowStrength);
+        samples += 1.0f;
+    }
+    return lerp(1.0f, visibility / max(samples, 1.0f), shadowStrength);
 }
 
 static const float3 metroFogColor = float3(0.16f, 0.22f, 0.28f);

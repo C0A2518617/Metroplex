@@ -101,6 +101,9 @@ public:
     void set_draw_distance_scale(double scale) noexcept {
         draw_distance_scale_ = scale < 0.5 ? 0.5 : (scale > 2.0 ? 2.0 : scale);
     }
+    void set_visual_quality(std::uint32_t quality) noexcept {
+        visual_quality_ = quality > 2U ? 2U : quality;
+    }
     void begin_resource_uploads() noexcept {
         frame_metrics_.last_upload_bytes = 0U;
         frame_metrics_.terrain_upload_pages = 0U;
@@ -209,9 +212,12 @@ private:
     void create_road_textures();
     void create_depth_buffer();
     void create_shadow_resources();
+    void create_post_process_resources();
+    void create_post_process_pipeline();
     void upload_ui_font_atlas(const ui::UiFontAtlas& atlas);
     void upload_ui_icon_atlas(const ui::UiIconAtlas& atlas);
     void release_render_targets() noexcept;
+    void release_post_process_resources() noexcept;
     void wait_for_frame(std::uint32_t frame);
     void read_gpu_timestamp(std::uint32_t frame);
     void retire_default_buffer(std::unique_ptr<Dx12Buffer>& buffer);
@@ -263,6 +269,15 @@ private:
     Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> shadow_dsv_heap_;
     Microsoft::WRL::ComPtr<ID3D12Resource> shadow_map_;
     static constexpr std::uint32_t shadow_map_size_ = 2048U;
+    Microsoft::WRL::ComPtr<ID3D12RootSignature> post_process_root_signature_;
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> ssao_pipeline_state_;
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> tone_map_pipeline_state_;
+    Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> post_process_rtv_heap_;
+    Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> post_process_srv_heap_;
+    Microsoft::WRL::ComPtr<ID3D12Resource> hdr_scene_target_;
+    Microsoft::WRL::ComPtr<ID3D12Resource> ssao_target_;
+    std::uint32_t post_process_rtv_descriptor_size_ = 0U;
+    std::uint32_t post_process_srv_descriptor_size_ = 0U;
     std::uint32_t dsv_descriptor_size_ = 0;
     std::unique_ptr<Dx12Buffer> vertex_buffer_;
     std::unique_ptr<Dx12Buffer> index_buffer_;
@@ -380,6 +395,7 @@ private:
     bool vsync_ = true;
     bool tearing_supported_ = false;
     double draw_distance_scale_ = 1.0;
+    std::uint32_t visual_quality_ = 1U;
     std::uint32_t index_count_ = 0;
     RoadCamera camera_{};
     terrain::TerrainFixture terrain_fixture_ = terrain::TerrainFixture::Rolling;

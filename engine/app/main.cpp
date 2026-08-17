@@ -1212,6 +1212,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         renderer.set_vsync(shipping_settings.vsync);
         renderer.set_draw_distance_scale(shipping_settings.graphics == shipping::GraphicsPreset::Low ? 0.85 :
             shipping_settings.graphics == shipping::GraphicsPreset::High ? 1.15 : 1.0);
+        renderer.set_visual_quality(static_cast<std::uint32_t>(shipping_settings.graphics));
 #if defined(METROPLEX_WEB_UI_AVAILABLE)
         if (web_ui_requested) {
             const auto document = runtime_paths.install_root / "web_ui" / "final.html";
@@ -1313,6 +1314,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             renderer.set_vsync(shipping_settings.vsync);
             renderer.set_draw_distance_scale(shipping_settings.graphics == shipping::GraphicsPreset::Low ? 0.85 :
                 shipping_settings.graphics == shipping::GraphicsPreset::High ? 1.15 : 1.0);
+            renderer.set_visual_quality(static_cast<std::uint32_t>(shipping_settings.graphics));
         };
         graphics::TerrainRenderPageCache terrain_cache;
         graphics::WaterRenderPageCache water_cache;

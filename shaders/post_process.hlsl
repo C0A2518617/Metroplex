@@ -1,0 +1,109 @@
+struct FullscreenOutput {
+    float4 position : SV_POSITION;
+    float2 uv : TEXCOORD0;
+};
+
+Texture2D<float4> hdrScene : register(t0);
+Texture2D<float> sceneDepth : register(t1);
+Texture2D<float> ambientOcclusion : register(t2);
+SamplerState linearClamp : register(s0);
+
+cbuffer PostProcessConstants : register(b0) {
+    float2 inverseFullResolution;
+    float2 inverseAoResolution;
+    float projectionA;
+    float projectionB;
+    float tanHalfFov;
+    float aspectRatio;
+    float aoRadius;
+    float aoBias;
+    float aoStrength;
+    float exposure;
+};
+
+FullscreenOutput mainVS(uint vertexId : SV_VertexID) {
+    FullscreenOutput output;
+    output.uv = float2((vertexId << 1) & 2, vertexId & 2);
+    output.position = float4(output.uv * float2(2.0f, -2.0f) + float2(-1.0f, 1.0f),
+        0.0f, 1.0f);
+    return output;
+}
+
+float linearViewDepth(float depth) {
+    return projectionB / max(1.0e-5f, projectionA - depth);
+}
+
+float3 reconstructViewPosition(float2 uv, float depth) {
+    const float viewDepth = linearViewDepth(depth);
+    const float2 ndc = float2(uv.x * 2.0f - 1.0f, 1.0f - uv.y * 2.0f);
+    return float3(ndc.x * viewDepth * tanHalfFov * aspectRatio,
+        ndc.y * viewDepth * tanHalfFov, viewDepth);
+}
+
+float ssaoPS(FullscreenOutput input) : SV_TARGET {
+    const float centerDepth = sceneDepth.SampleLevel(linearClamp, input.uv, 0.0f);
+    if (centerDepth >= 0.999999f || aoStrength <= 0.0f) return 1.0f;
+
+    const float3 center = reconstructViewPosition(input.uv, centerDepth);
+    const float3 dx = ddx(center);
+    const float3 dy = ddy(center);
+    float3 normal = normalize(cross(dx, dy));
+    if (normal.z > 0.0f) normal = -normal;
+
+    static const float2 sampleDirections[12] = {
+        float2(1.0000f, 0.0000f), float2(0.4330f, 0.7500f),
+        float2(-0.2500f, 0.4330f), float2(-1.0000f, 0.0000f),
+        float2(-0.4330f, -0.7500f), float2(0.2500f, -0.4330f),
+        float2(0.6235f, 0.7818f), float2(-0.7818f, 0.6235f),
+        float2(-0.6235f, -0.7818f), float2(0.7818f, -0.6235f),
+        float2(0.0000f, 0.5200f), float2(0.0000f, -0.8200f)
+    };
+    const float noise = frac(sin(dot(input.position.xy, float2(12.9898f, 78.233f))) * 43758.5453f);
+    const float angle = noise * 6.2831853f;
+    const float2 rotationX = float2(cos(angle), -sin(angle));
+    const float2 rotationY = float2(sin(angle), cos(angle));
+    const float projectedRadius = min(0.075f,
+        aoRadius / max(center.z, 0.25f) / max(0.25f, 2.0f * tanHalfFov));
+
+    float occlusion = 0.0f;
+    float weightSum = 0.0f;
+    [unroll] for (uint index = 0U; index < 12U; ++index) {
+        const float2 direction = float2(dot(sampleDirections[index], rotationX),
+            dot(sampleDirections[index], rotationY));
+        const float radiusScale = 0.32f + 0.68f * (float(index) + 0.5f) / 12.0f;
+        const float2 sampleUv = input.uv + direction * projectedRadius * radiusScale /
+            float2(max(aspectRatio, 0.25f), 1.0f);
+        const float sampleDepth = sceneDepth.SampleLevel(linearClamp, sampleUv, 0.0f);
+        if (sampleDepth >= 0.999999f) continue;
+        const float3 samplePosition = reconstructViewPosition(sampleUv, sampleDepth);
+        const float3 delta = samplePosition - center;
+        const float distanceToSample = length(delta);
+        const float rangeWeight = saturate(1.0f - distanceToSample / max(aoRadius, 0.01f));
+        const float hemisphere = saturate(dot(normal, delta / max(distanceToSample, 1.0e-4f)) - aoBias);
+        const float weight = rangeWeight * rangeWeight;
+        occlusion += hemisphere * weight;
+        weightSum += weight;
+    }
+    const float normalized = weightSum > 0.0f ? occlusion / weightSum : 0.0f;
+    return saturate(1.0f - normalized * aoStrength);
+}
+
+float3 acesFilm(float3 color) {
+    const float a = 2.51f;
+    const float b = 0.03f;
+    const float c = 2.43f;
+    const float d = 0.59f;
+    const float e = 0.14f;
+    return saturate((color * (a * color + b)) / (color * (c * color + d) + e));
+}
+
+float4 toneMapPS(FullscreenOutput input) : SV_TARGET {
+    float3 color = max(0.0f, hdrScene.SampleLevel(linearClamp, input.uv, 0.0f).rgb);
+    const float ao = ambientOcclusion.SampleLevel(linearClamp, input.uv, 0.0f);
+    color *= ao;
+    color = acesFilm(color * exposure);
+    const float luminance = dot(color, float3(0.2126f, 0.7152f, 0.0722f));
+    color = lerp(luminance.xxx, color, 1.035f);
+    const float dither = (frac(sin(dot(input.position.xy, float2(91.3458f, 17.2341f))) * 47453.5453f) - 0.5f) / 255.0f;
+    return float4(saturate(color + dither), 1.0f);
+}

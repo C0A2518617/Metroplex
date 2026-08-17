@@ -28,6 +28,9 @@ using Microsoft::WRL::ComPtr;
 
 namespace {
 
+constexpr DXGI_FORMAT scene_color_format = DXGI_FORMAT_R16G16B16A16_FLOAT;
+constexpr DXGI_FORMAT ssao_format = DXGI_FORMAT_R8_UNORM;
+
 struct BuildingVertex {
     float position[3]{};
     float uv[2]{};
@@ -203,9 +206,11 @@ void Dx12Renderer::initialize(HWND window, std::uint32_t width, std::uint32_t he
     create_render_targets();
     create_depth_buffer();
     create_shadow_resources();
+    create_post_process_resources();
     create_graphics_pipeline();
     create_terrain_pipeline();
     create_building_pipeline();
+    create_post_process_pipeline();
     create_ui_pipeline();
     create_building_mesh();
     create_road_textures();
@@ -338,7 +343,7 @@ void Dx12Renderer::create_depth_buffer() {
     resource_description.Height = extent_.height;
     resource_description.DepthOrArraySize = 1;
     resource_description.MipLevels = 1;
-    resource_description.Format = DXGI_FORMAT_D32_FLOAT;
+    resource_description.Format = DXGI_FORMAT_R32_TYPELESS;
     resource_description.SampleDesc.Count = 1;
     resource_description.Layout = D3D12_TEXTURE_LAYOUT_UNKNOWN;
     resource_description.Flags = D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL;
@@ -387,6 +392,149 @@ void Dx12Renderer::create_shadow_resources() {
         shadow_dsv_heap_->GetCPUDescriptorHandleForHeapStart());
 }
 
+void Dx12Renderer::create_post_process_resources() {
+    D3D12_DESCRIPTOR_HEAP_DESC rtv_heap_description{};
+    rtv_heap_description.Type = D3D12_DESCRIPTOR_HEAP_TYPE_RTV;
+    rtv_heap_description.NumDescriptors = 2U;
+    throw_if_failed(device_->CreateDescriptorHeap(&rtv_heap_description,
+        IID_PPV_ARGS(&post_process_rtv_heap_)), "CreateDescriptorHeap(post-process RTV)");
+    post_process_rtv_descriptor_size_ = device_->GetDescriptorHandleIncrementSize(
+        D3D12_DESCRIPTOR_HEAP_TYPE_RTV);
+
+    D3D12_DESCRIPTOR_HEAP_DESC srv_heap_description{};
+    srv_heap_description.Type = D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV;
+    srv_heap_description.NumDescriptors = 3U;
+    srv_heap_description.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE;
+    throw_if_failed(device_->CreateDescriptorHeap(&srv_heap_description,
+        IID_PPV_ARGS(&post_process_srv_heap_)), "CreateDescriptorHeap(post-process SRV)");
+    post_process_srv_descriptor_size_ = device_->GetDescriptorHandleIncrementSize(
+        D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
+
+    D3D12_HEAP_PROPERTIES heap_properties{};
+    heap_properties.Type = D3D12_HEAP_TYPE_DEFAULT;
+    const auto create_target = [&](DXGI_FORMAT format, std::uint32_t width,
+        std::uint32_t height, const float clear[4], ComPtr<ID3D12Resource>& target,
+        const char* operation) {
+        D3D12_RESOURCE_DESC description{};
+        description.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D;
+        description.Width = width;
+        description.Height = height;
+        description.DepthOrArraySize = 1U;
+        description.MipLevels = 1U;
+        description.Format = format;
+        description.SampleDesc.Count = 1U;
+        description.Layout = D3D12_TEXTURE_LAYOUT_UNKNOWN;
+        description.Flags = D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET;
+        D3D12_CLEAR_VALUE clear_value{};
+        clear_value.Format = format;
+        std::copy_n(clear, 4U, clear_value.Color);
+        throw_if_failed(device_->CreateCommittedResource(&heap_properties,
+            D3D12_HEAP_FLAG_NONE, &description,
+            D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, &clear_value,
+            IID_PPV_ARGS(&target)), operation);
+    };
+    constexpr float scene_clear[]{0.035F, 0.055F, 0.10F, 1.0F};
+    constexpr float ao_clear[]{1.0F, 1.0F, 1.0F, 1.0F};
+    create_target(scene_color_format, extent_.width, extent_.height, scene_clear,
+        hdr_scene_target_, "CreateCommittedResource(HDR scene target)");
+    const auto ao_width = std::max(1U, (extent_.width + 1U) / 2U);
+    const auto ao_height = std::max(1U, (extent_.height + 1U) / 2U);
+    create_target(ssao_format, ao_width, ao_height, ao_clear, ssao_target_,
+        "CreateCommittedResource(half-resolution SSAO target)");
+
+    auto rtv = post_process_rtv_heap_->GetCPUDescriptorHandleForHeapStart();
+    device_->CreateRenderTargetView(hdr_scene_target_.Get(), nullptr, rtv);
+    rtv.ptr += post_process_rtv_descriptor_size_;
+    device_->CreateRenderTargetView(ssao_target_.Get(), nullptr, rtv);
+
+    auto srv = post_process_srv_heap_->GetCPUDescriptorHandleForHeapStart();
+    D3D12_SHADER_RESOURCE_VIEW_DESC scene_srv{};
+    scene_srv.Format = scene_color_format;
+    scene_srv.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
+    scene_srv.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+    scene_srv.Texture2D.MipLevels = 1U;
+    device_->CreateShaderResourceView(hdr_scene_target_.Get(), &scene_srv, srv);
+    srv.ptr += post_process_srv_descriptor_size_;
+    D3D12_SHADER_RESOURCE_VIEW_DESC depth_srv{};
+    depth_srv.Format = DXGI_FORMAT_R32_FLOAT;
+    depth_srv.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
+    depth_srv.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+    depth_srv.Texture2D.MipLevels = 1U;
+    device_->CreateShaderResourceView(depth_buffer_.Get(), &depth_srv, srv);
+    srv.ptr += post_process_srv_descriptor_size_;
+    D3D12_SHADER_RESOURCE_VIEW_DESC ao_srv{};
+    ao_srv.Format = ssao_format;
+    ao_srv.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
+    ao_srv.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+    ao_srv.Texture2D.MipLevels = 1U;
+    device_->CreateShaderResourceView(ssao_target_.Get(), &ao_srv, srv);
+}
+
+void Dx12Renderer::create_post_process_pipeline() {
+    const auto shader_directory = executable_directory() / "shaders";
+    const auto vertex_shader = read_binary_file(shader_directory / "post_process_vs.cso");
+    const auto ssao_shader = read_binary_file(shader_directory / "ssao_ps.cso");
+    const auto tone_map_shader = read_binary_file(shader_directory / "tone_map_ps.cso");
+
+    D3D12_DESCRIPTOR_RANGE texture_range{};
+    texture_range.RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_SRV;
+    texture_range.NumDescriptors = 3U;
+    texture_range.BaseShaderRegister = 0U;
+    texture_range.OffsetInDescriptorsFromTableStart = D3D12_DESCRIPTOR_RANGE_OFFSET_APPEND;
+    D3D12_ROOT_PARAMETER parameters[2]{};
+    parameters[0].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
+    parameters[0].DescriptorTable.NumDescriptorRanges = 1U;
+    parameters[0].DescriptorTable.pDescriptorRanges = &texture_range;
+    parameters[0].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
+    parameters[1].ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS;
+    parameters[1].Constants.ShaderRegister = 0U;
+    parameters[1].Constants.Num32BitValues = 12U;
+    parameters[1].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
+    D3D12_STATIC_SAMPLER_DESC sampler{};
+    sampler.Filter = D3D12_FILTER_MIN_MAG_LINEAR_MIP_POINT;
+    sampler.AddressU = D3D12_TEXTURE_ADDRESS_MODE_CLAMP;
+    sampler.AddressV = D3D12_TEXTURE_ADDRESS_MODE_CLAMP;
+    sampler.AddressW = D3D12_TEXTURE_ADDRESS_MODE_CLAMP;
+    sampler.ComparisonFunc = D3D12_COMPARISON_FUNC_ALWAYS;
+    sampler.MinLOD = 0.0F;
+    sampler.MaxLOD = D3D12_FLOAT32_MAX;
+    D3D12_ROOT_SIGNATURE_DESC root_description{};
+    root_description.NumParameters = static_cast<UINT>(std::size(parameters));
+    root_description.pParameters = parameters;
+    root_description.NumStaticSamplers = 1U;
+    root_description.pStaticSamplers = &sampler;
+    ComPtr<ID3DBlob> serialized_root;
+    ComPtr<ID3DBlob> root_errors;
+    throw_if_failed(D3D12SerializeRootSignature(&root_description,
+        D3D_ROOT_SIGNATURE_VERSION_1, &serialized_root, &root_errors),
+        "D3D12SerializeRootSignature(post-process)");
+    throw_if_failed(device_->CreateRootSignature(0U, serialized_root->GetBufferPointer(),
+        serialized_root->GetBufferSize(), IID_PPV_ARGS(&post_process_root_signature_)),
+        "CreateRootSignature(post-process)");
+
+    D3D12_GRAPHICS_PIPELINE_STATE_DESC description{};
+    description.pRootSignature = post_process_root_signature_.Get();
+    description.VS = {vertex_shader.data(), vertex_shader.size()};
+    description.PS = {ssao_shader.data(), ssao_shader.size()};
+    description.RasterizerState.FillMode = D3D12_FILL_MODE_SOLID;
+    description.RasterizerState.CullMode = D3D12_CULL_MODE_NONE;
+    description.RasterizerState.DepthClipEnable = TRUE;
+    description.BlendState.RenderTarget[0].RenderTargetWriteMask = D3D12_COLOR_WRITE_ENABLE_ALL;
+    description.SampleMask = UINT_MAX;
+    description.PrimitiveTopologyType = D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE;
+    description.NumRenderTargets = 1U;
+    description.RTVFormats[0] = ssao_format;
+    description.SampleDesc.Count = 1U;
+    throw_if_failed(device_->CreateGraphicsPipelineState(&description,
+        IID_PPV_ARGS(&ssao_pipeline_state_)), "CreateGraphicsPipelineState(SSAO)");
+    description.PS = {tone_map_shader.data(), tone_map_shader.size()};
+    description.RTVFormats[0] = DXGI_FORMAT_R8G8B8A8_UNORM;
+    throw_if_failed(device_->CreateGraphicsPipelineState(&description,
+        IID_PPV_ARGS(&tone_map_pipeline_state_)), "CreateGraphicsPipelineState(tone map)");
+    core::log(core::LogLevel::Info,
+        "DirectX 12 HDR, half-resolution SSAO, and tone-map pipelines initialized");
+}
+
 std::unique_ptr<rhi::Buffer> Dx12Renderer::create_buffer(const rhi::BufferDesc& description, std::span<const std::byte> initial_data) {
     const auto started = std::chrono::steady_clock::now();
     ++frame_metrics_.resource_creations;
@@ -419,7 +567,7 @@ void Dx12Renderer::create_graphics_pipeline() {
     parameters[1].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE; parameters[1].DescriptorTable.NumDescriptorRanges = 1; parameters[1].DescriptorTable.pDescriptorRanges = &texture_range; parameters[1].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
     parameters[2].ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS; parameters[2].Constants.ShaderRegister = 1; parameters[2].Constants.Num32BitValues = 1; parameters[2].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
     parameters[3].ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS; parameters[3].Constants.ShaderRegister = 2; parameters[3].Constants.Num32BitValues = 10; parameters[3].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
-    parameters[4].ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS; parameters[4].Constants.ShaderRegister = 3; parameters[4].Constants.Num32BitValues = 24; parameters[4].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
+    parameters[4].ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS; parameters[4].Constants.ShaderRegister = 3; parameters[4].Constants.Num32BitValues = 28; parameters[4].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
     D3D12_STATIC_SAMPLER_DESC sampler{}; sampler.Filter = D3D12_FILTER_MIN_MAG_MIP_LINEAR; sampler.AddressU = D3D12_TEXTURE_ADDRESS_MODE_WRAP; sampler.AddressV = D3D12_TEXTURE_ADDRESS_MODE_WRAP; sampler.AddressW = D3D12_TEXTURE_ADDRESS_MODE_WRAP; sampler.ComparisonFunc = D3D12_COMPARISON_FUNC_ALWAYS; sampler.MaxAnisotropy = 1; sampler.MinLOD = 0.0F; sampler.MaxLOD = D3D12_FLOAT32_MAX; sampler.ShaderRegister = 0; sampler.ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
     D3D12_STATIC_SAMPLER_DESC shadow_sampler{};
     shadow_sampler.Filter = D3D12_FILTER_COMPARISON_MIN_MAG_LINEAR_MIP_POINT;
@@ -475,7 +623,7 @@ void Dx12Renderer::create_graphics_pipeline() {
     pipeline_description.SampleMask = UINT_MAX;
     pipeline_description.PrimitiveTopologyType = D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE;
     pipeline_description.NumRenderTargets = 1;
-    pipeline_description.RTVFormats[0] = DXGI_FORMAT_R8G8B8A8_UNORM;
+    pipeline_description.RTVFormats[0] = scene_color_format;
     pipeline_description.DSVFormat = DXGI_FORMAT_D32_FLOAT;
     pipeline_description.SampleDesc.Count = 1;
     auto shadow_description = pipeline_description;
@@ -564,7 +712,7 @@ void Dx12Renderer::create_terrain_pipeline() {
     pipeline_description.SampleMask = UINT_MAX;
     pipeline_description.PrimitiveTopologyType = D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE;
     pipeline_description.NumRenderTargets = 1;
-    pipeline_description.RTVFormats[0] = DXGI_FORMAT_R8G8B8A8_UNORM;
+    pipeline_description.RTVFormats[0] = scene_color_format;
     pipeline_description.DSVFormat = DXGI_FORMAT_D32_FLOAT;
     pipeline_description.SampleDesc.Count = 1;
     auto shadow_description = pipeline_description;
@@ -623,7 +771,7 @@ void Dx12Renderer::create_building_pipeline() {
     description.SampleMask = UINT_MAX;
     description.PrimitiveTopologyType = D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE;
     description.NumRenderTargets = 1;
-    description.RTVFormats[0] = DXGI_FORMAT_R8G8B8A8_UNORM;
+    description.RTVFormats[0] = scene_color_format;
     description.DSVFormat = DXGI_FORMAT_D32_FLOAT;
     description.SampleDesc.Count = 1;
     auto shadow_description = description;
@@ -1646,6 +1794,15 @@ void Dx12Renderer::release_render_targets() noexcept {
     for (auto& target : render_targets_) target.Reset();
 }
 
+void Dx12Renderer::release_post_process_resources() noexcept {
+    hdr_scene_target_.Reset();
+    ssao_target_.Reset();
+    post_process_rtv_heap_.Reset();
+    post_process_srv_heap_.Reset();
+    post_process_rtv_descriptor_size_ = 0U;
+    post_process_srv_descriptor_size_ = 0U;
+}
+
 void Dx12Renderer::retire_default_buffer(std::unique_ptr<Dx12Buffer>& buffer) {
     if (!buffer) return;
     if (buffer->cpu_visible()) {
@@ -2129,19 +2286,20 @@ void Dx12Renderer::render_frame() {
     const UINT timestamp_start = frame_index_ * 4U;
     command_list_->EndQuery(timestamp_query_heap_.Get(), D3D12_QUERY_TYPE_TIMESTAMP, timestamp_start);
 
-    D3D12_RESOURCE_BARRIER barrier_to_render{};
-    barrier_to_render.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
-    barrier_to_render.Transition.pResource = render_targets_[frame_index_].Get();
-    barrier_to_render.Transition.StateBefore = D3D12_RESOURCE_STATE_PRESENT;
-    barrier_to_render.Transition.StateAfter = D3D12_RESOURCE_STATE_RENDER_TARGET;
-    barrier_to_render.Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
-    command_list_->ResourceBarrier(1, &barrier_to_render);
-    auto rtv = rtv_heap_->GetCPUDescriptorHandleForHeapStart();
-    rtv.ptr += static_cast<SIZE_T>(frame_index_) * rtv_descriptor_size_;
+    D3D12_RESOURCE_BARRIER scene_to_render{};
+    scene_to_render.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+    scene_to_render.Transition.pResource = hdr_scene_target_.Get();
+    scene_to_render.Transition.StateBefore = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
+    scene_to_render.Transition.StateAfter = D3D12_RESOURCE_STATE_RENDER_TARGET;
+    scene_to_render.Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
+    command_list_->ResourceBarrier(1U, &scene_to_render);
+    const auto scene_rtv = post_process_rtv_heap_->GetCPUDescriptorHandleForHeapStart();
+    auto backbuffer_rtv = rtv_heap_->GetCPUDescriptorHandleForHeapStart();
+    backbuffer_rtv.ptr += static_cast<SIZE_T>(frame_index_) * rtv_descriptor_size_;
     constexpr float clear_color[] = {0.035f, 0.055f, 0.10f, 1.0f};
     const auto dsv = dsv_heap_->GetCPUDescriptorHandleForHeapStart();
-    command_list_->OMSetRenderTargets(1, &rtv, FALSE, &dsv);
-    command_list_->ClearRenderTargetView(rtv, clear_color, 0, nullptr);
+    command_list_->OMSetRenderTargets(1U, &scene_rtv, FALSE, &dsv);
+    command_list_->ClearRenderTargetView(scene_rtv, clear_color, 0U, nullptr);
     command_list_->ClearDepthStencilView(dsv, D3D12_CLEAR_FLAG_DEPTH, 1.0F, 0, 0, nullptr);
     const D3D12_VIEWPORT viewport{0.0f, 0.0f, static_cast<float>(extent_.width), static_cast<float>(extent_.height), 0.0f, 1.0f};
     const D3D12_RECT scissor{0, 0, static_cast<LONG>(extent_.width), static_cast<LONG>(extent_.height)};
@@ -2165,7 +2323,9 @@ void Dx12Renderer::render_frame() {
     constexpr float sun_x = -0.35F;
     constexpr float sun_y = 0.82F;
     constexpr float sun_z = -0.42F;
-    const bool shadow_enabled = shadow_map_.Get() != nullptr && camera_.world_height <= 720.0 &&
+    const double shadow_maximum_height = visual_quality_ == 0U ? 420.0 :
+        visual_quality_ == 2U ? 1200.0 : 720.0;
+    const bool shadow_enabled = shadow_map_.Get() != nullptr && camera_.world_height <= shadow_maximum_height &&
         (draw_local_roads || draw_buildings);
     RoadCamera light_camera{};
     const auto shadow_span = std::clamp(camera_.world_height * 2.15, 160.0, 1500.0);
@@ -2179,17 +2339,18 @@ void Dx12Renderer::render_frame() {
     light_camera.pitch = std::acos(0.82);
     light_camera.yaw = std::atan2(0.35, 0.42);
     const auto light_camera_constants = camera_root_constants(light_camera, 1.0);
-    std::array<float, 24U> light_constants{};
+    std::array<float, 28U> light_constants{};
     std::copy_n(light_camera_constants.begin(), 16U, light_constants.begin());
     light_constants[16] = light_camera_constants[16];
     light_constants[17] = light_camera_constants[17];
     light_constants[18] = shadow_enabled ? 1.0F : 0.0F;
-    light_constants[19] = 0.72F;
+    light_constants[19] = visual_quality_ == 0U ? 0.60F : visual_quality_ == 2U ? 0.78F : 0.70F;
     light_constants[20] = sun_x;
     light_constants[21] = sun_y;
     light_constants[22] = sun_z;
     light_constants[23] = 1.0F / static_cast<float>(shadow_map_size_);
-    command_list_->SetGraphicsRoot32BitConstants(4U, 24U, light_constants.data(), 0U);
+    light_constants[24] = static_cast<float>(visual_quality_);
+    command_list_->SetGraphicsRoot32BitConstants(4U, 28U, light_constants.data(), 0U);
 
     if (shadow_enabled) {
         D3D12_RESOURCE_BARRIER to_depth{};
@@ -2272,11 +2433,11 @@ void Dx12Renderer::render_frame() {
         }
         std::swap(to_depth.Transition.StateBefore, to_depth.Transition.StateAfter);
         command_list_->ResourceBarrier(1U, &to_depth);
-        command_list_->OMSetRenderTargets(1U, &rtv, FALSE, &dsv);
+        command_list_->OMSetRenderTargets(1U, &scene_rtv, FALSE, &dsv);
         command_list_->RSSetViewports(1U, &viewport);
         command_list_->RSSetScissorRects(1U, &scissor);
         command_list_->SetGraphicsRoot32BitConstants(0U, 20U, camera_constants.data(), 0U);
-        command_list_->SetGraphicsRoot32BitConstants(4U, 24U, light_constants.data(), 0U);
+        command_list_->SetGraphicsRoot32BitConstants(4U, 28U, light_constants.data(), 0U);
     }
     struct TerrainRootConstants {
         std::uint32_t debug_mode = 0;
@@ -2520,6 +2681,104 @@ void Dx12Renderer::render_frame() {
             frame_metrics_.culled_buildings += batch.instance_count;
         }
     }
+
+    D3D12_RESOURCE_BARRIER post_barriers[3]{};
+    post_barriers[0].Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+    post_barriers[0].Transition.pResource = hdr_scene_target_.Get();
+    post_barriers[0].Transition.StateBefore = D3D12_RESOURCE_STATE_RENDER_TARGET;
+    post_barriers[0].Transition.StateAfter = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
+    post_barriers[0].Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
+    post_barriers[1].Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+    post_barriers[1].Transition.pResource = depth_buffer_.Get();
+    post_barriers[1].Transition.StateBefore = D3D12_RESOURCE_STATE_DEPTH_WRITE;
+    post_barriers[1].Transition.StateAfter = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
+    post_barriers[1].Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
+    post_barriers[2].Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+    post_barriers[2].Transition.pResource = ssao_target_.Get();
+    post_barriers[2].Transition.StateBefore = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
+    post_barriers[2].Transition.StateAfter = D3D12_RESOURCE_STATE_RENDER_TARGET;
+    post_barriers[2].Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
+    command_list_->ResourceBarrier(static_cast<UINT>(std::size(post_barriers)), post_barriers);
+
+    auto ao_rtv = post_process_rtv_heap_->GetCPUDescriptorHandleForHeapStart();
+    ao_rtv.ptr += post_process_rtv_descriptor_size_;
+    constexpr float clear_ao[]{1.0F, 1.0F, 1.0F, 1.0F};
+    command_list_->OMSetRenderTargets(1U, &ao_rtv, FALSE, nullptr);
+    command_list_->ClearRenderTargetView(ao_rtv, clear_ao, 0U, nullptr);
+    const auto ao_width = std::max(1U, (extent_.width + 1U) / 2U);
+    const auto ao_height = std::max(1U, (extent_.height + 1U) / 2U);
+    const D3D12_VIEWPORT ao_viewport{0.0F, 0.0F, static_cast<float>(ao_width),
+        static_cast<float>(ao_height), 0.0F, 1.0F};
+    const D3D12_RECT ao_scissor{0, 0, static_cast<LONG>(ao_width),
+        static_cast<LONG>(ao_height)};
+    command_list_->RSSetViewports(1U, &ao_viewport);
+    command_list_->RSSetScissorRects(1U, &ao_scissor);
+    command_list_->SetGraphicsRootSignature(post_process_root_signature_.Get());
+    ID3D12DescriptorHeap* post_heaps[]{post_process_srv_heap_.Get()};
+    command_list_->SetDescriptorHeaps(1U, post_heaps);
+    command_list_->SetGraphicsRootDescriptorTable(0U,
+        post_process_srv_heap_->GetGPUDescriptorHandleForHeapStart());
+    const double safe_fov = std::clamp(camera_.vertical_fov,
+        0.5235987755982988, 0.9599310885968813);
+    const double safe_world_height = std::max(1.0, camera_.world_height);
+    const double camera_distance = safe_world_height / (2.0 * std::tan(safe_fov * 0.5));
+    const double near_plane = std::max(0.1, camera_distance * 0.001);
+    const double far_plane = std::max(near_plane + 1.0,
+        camera_distance + std::max(1024.0, safe_world_height * 16.0));
+    std::array<float, 12U> post_constants{};
+    post_constants[0] = 1.0F / static_cast<float>(extent_.width);
+    post_constants[1] = 1.0F / static_cast<float>(extent_.height);
+    post_constants[2] = 1.0F / static_cast<float>(ao_width);
+    post_constants[3] = 1.0F / static_cast<float>(ao_height);
+    post_constants[4] = static_cast<float>(far_plane / (far_plane - near_plane));
+    post_constants[5] = static_cast<float>(near_plane * far_plane / (far_plane - near_plane));
+    post_constants[6] = static_cast<float>(std::tan(safe_fov * 0.5));
+    post_constants[7] = aspect;
+    post_constants[8] = visual_quality_ == 2U ? 4.5F : 3.2F;
+    post_constants[9] = visual_quality_ == 2U ? 0.055F : 0.075F;
+    post_constants[10] = visual_quality_ == 2U ? 1.35F : 1.05F;
+    post_constants[11] = visual_quality_ == 2U ? 1.08F : 1.04F;
+    command_list_->SetGraphicsRoot32BitConstants(1U,
+        static_cast<UINT>(post_constants.size()), post_constants.data(), 0U);
+    const bool ao_enabled = visual_quality_ != 0U &&
+        terrain_debug_mode_ == terrain::TerrainMaterialDebugMode::None &&
+        camera_.world_height <= (visual_quality_ == 2U ? 1200.0 : 720.0);
+    if (ao_enabled) {
+        command_list_->SetPipelineState(ssao_pipeline_state_.Get());
+        command_list_->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+        command_list_->DrawInstanced(3U, 1U, 0U, 0U);
+        ++frame_metrics_.draw_calls;
+        ++frame_metrics_.triangles;
+    }
+
+    D3D12_RESOURCE_BARRIER composite_barriers[2]{};
+    composite_barriers[0].Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+    composite_barriers[0].Transition.pResource = ssao_target_.Get();
+    composite_barriers[0].Transition.StateBefore = D3D12_RESOURCE_STATE_RENDER_TARGET;
+    composite_barriers[0].Transition.StateAfter = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
+    composite_barriers[0].Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
+    composite_barriers[1].Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+    composite_barriers[1].Transition.pResource = render_targets_[frame_index_].Get();
+    composite_barriers[1].Transition.StateBefore = D3D12_RESOURCE_STATE_PRESENT;
+    composite_barriers[1].Transition.StateAfter = D3D12_RESOURCE_STATE_RENDER_TARGET;
+    composite_barriers[1].Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
+    command_list_->ResourceBarrier(static_cast<UINT>(std::size(composite_barriers)),
+        composite_barriers);
+    command_list_->OMSetRenderTargets(1U, &backbuffer_rtv, FALSE, nullptr);
+    command_list_->RSSetViewports(1U, &viewport);
+    command_list_->RSSetScissorRects(1U, &scissor);
+    command_list_->SetPipelineState(tone_map_pipeline_state_.Get());
+    command_list_->DrawInstanced(3U, 1U, 0U, 0U);
+    ++frame_metrics_.draw_calls;
+    ++frame_metrics_.triangles;
+    D3D12_RESOURCE_BARRIER depth_to_write{};
+    depth_to_write.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+    depth_to_write.Transition.pResource = depth_buffer_.Get();
+    depth_to_write.Transition.StateBefore = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
+    depth_to_write.Transition.StateAfter = D3D12_RESOURCE_STATE_DEPTH_WRITE;
+    depth_to_write.Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
+    command_list_->ResourceBarrier(1U, &depth_to_write);
+
     const auto copy_backbuffer = [&](ID3D12Resource* destination, D3D12_RESOURCE_STATES final_state) {
         D3D12_RESOURCE_BARRIER to_copy{};
         to_copy.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
@@ -2613,6 +2872,7 @@ void Dx12Renderer::resize(std::uint32_t width, std::uint32_t height) {
     if (extent_.width == width && extent_.height == height) return;
     wait_idle();
     release_render_targets();
+    release_post_process_resources();
     depth_buffer_.Reset();
     dsv_heap_.Reset();
     const UINT swapchain_flags = tearing_supported_ ? DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING : 0U;
@@ -2621,6 +2881,7 @@ void Dx12Renderer::resize(std::uint32_t width, std::uint32_t height) {
     frame_index_ = swapchain_->GetCurrentBackBufferIndex();
     create_render_targets();
     create_depth_buffer();
+    create_post_process_resources();
 }
 
 void Dx12Renderer::wait_idle() {
@@ -2645,6 +2906,7 @@ void Dx12Renderer::shutdown() noexcept {
     pending_frame_capture_.reset();
     completed_frame_capture_.reset();
     release_render_targets();
+    release_post_process_resources();
     vertex_buffer_.reset();
     index_buffer_.reset();
     traffic_buffer_.reset();
@@ -2692,6 +2954,9 @@ void Dx12Renderer::shutdown() noexcept {
     building_pipeline_state_.Reset();
     building_shadow_pipeline_state_.Reset();
     ui_pipeline_state_.Reset();
+    ssao_pipeline_state_.Reset();
+    tone_map_pipeline_state_.Reset();
+    post_process_root_signature_.Reset();
     depth_buffer_.Reset();
     dsv_heap_.Reset();
     shadow_map_.Reset();

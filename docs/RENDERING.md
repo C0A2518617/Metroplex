@@ -2,6 +2,28 @@
 
 Metroplex currently uses DirectX 12. `engine/graphics/rhi` defines the backend-neutral resource vocabulary, while `engine/graphics/dx12` owns the device, swap chain, command submission, synchronization, shaders, and road-page GPU resources. Debug builds enable the D3D12 debug layer when available; GPU-based validation remains optional through `METROPLEX_ENABLE_GPU_VALIDATION`.
 
+## Lighting and post-processing
+
+The world renders into an `R16G16B16A16_FLOAT` HDR scene target. A
+half-resolution depth-reconstructed SSAO pass adds short-range grounding before
+a full-screen filmic tone-map pass writes the SDR swap-chain backbuffer. Native
+UI is submitted after tone mapping, so UI colors and text are not altered by
+scene exposure or ambient occlusion. The scene target costs 8 bytes per full
+resolution pixel and the `R8_UNORM` AO target costs one byte per half-resolution
+pixel (about 17.1 MB combined at 1920 x 1080).
+
+Graphics presets control the cost instead of changing simulation state. Low
+clears AO to white and uses a four-tap shadow filter. Medium uses 12-sample
+half-resolution SSAO and 3 x 3 PCF. High increases AO radius/strength, uses
+5 x 5 PCF, and retains the stable directional shadow over a wider zoom range.
+All presets keep the HDR/tone-map path so presentation does not change color
+space when settings are switched.
+
+The main depth buffer is `R32_TYPELESS`, viewed as `D32_FLOAT` while rendering
+and `R32_FLOAT` while SSAO samples it. Explicit resource barriers return depth
+to `DEPTH_WRITE` before the next frame. GPU frame timestamps and draw/triangle
+metrics include SSAO and tone mapping; UI GPU time remains separately bounded.
+
 ## Road ownership
 
 `RoadNetworkSource` is authoritative for editable geometry and stable `RoadSegmentId` values. It contains no renderer handles. The routing CSR, congestion statistics, selection state, CPU render pages, and DX12 buffers all refer back to source segment IDs, so render allocation changes do not change simulation identity.
