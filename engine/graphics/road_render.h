@@ -79,6 +79,7 @@ struct RoadRenderMesh {
     std::size_t streetlight_count = 0;
     std::size_t speed_sign_count = 0;
     std::size_t traffic_signal_count = 0;
+    std::size_t pedestrian_signal_count = 0;
     std::size_t bollard_count = 0;
     std::size_t hydrant_count = 0;
 };
@@ -288,6 +289,7 @@ struct RoadPagedRenderMetrics {
     std::size_t streetlight_count = 0;
     std::size_t speed_sign_count = 0;
     std::size_t traffic_signal_count = 0;
+    std::size_t pedestrian_signal_count = 0;
     std::size_t bollard_count = 0;
     std::size_t hydrant_count = 0;
 };

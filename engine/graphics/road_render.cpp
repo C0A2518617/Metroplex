@@ -898,6 +898,7 @@ const RoadRenderMetrics& RoadRenderCache::rebuild(const transport::RoadNetworkSo
         combined_.streetlight_count += part.streetlight_count;
         combined_.speed_sign_count += part.speed_sign_count;
         combined_.traffic_signal_count += part.traffic_signal_count;
+        combined_.pedestrian_signal_count += part.pedestrian_signal_count;
         combined_.bollard_count += part.bollard_count;
         combined_.hydrant_count += part.hydrant_count;
     }
@@ -913,6 +914,7 @@ const RoadRenderMetrics& RoadRenderCache::rebuild(const transport::RoadNetworkSo
             part.structural_values.begin(), part.structural_values.end());
         for (const auto index : part.indices) combined_.indices.push_back(base + index);
         combined_.traffic_signal_count += part.traffic_signal_count;
+        combined_.pedestrian_signal_count += part.pedestrian_signal_count;
         combined_.bollard_count += part.bollard_count;
     }
     metrics_.segments = segment_meshes_.size();
@@ -1028,6 +1030,7 @@ void RoadRenderPageCache::rebuild_page(PageEntry& entry) {
         page.mesh.streetlight_count += part.streetlight_count;
         page.mesh.speed_sign_count += part.speed_sign_count;
         page.mesh.traffic_signal_count += part.traffic_signal_count;
+        page.mesh.pedestrian_signal_count += part.pedestrian_signal_count;
         page.mesh.bollard_count += part.bollard_count;
         page.mesh.hydrant_count += part.hydrant_count;
         entry.vertex_ranges.emplace(id, std::pair{vertex_base, part.vertices.size()});
@@ -1045,6 +1048,7 @@ void RoadRenderPageCache::rebuild_page(PageEntry& entry) {
         page.traffic_values.insert(page.traffic_values.end(), part.vertices.size(), std::uint8_t{0U});
         for (const auto index : part.indices) page.mesh.indices.push_back(index_base + index);
         page.mesh.traffic_signal_count += part.traffic_signal_count;
+        page.mesh.pedestrian_signal_count += part.pedestrian_signal_count;
         page.mesh.bollard_count += part.bollard_count;
     }
     page.segment_count = entry.segments.size();
@@ -1168,6 +1172,7 @@ const RoadPagedRenderMetrics& RoadRenderPageCache::rebuild_geometry(const transp
         metrics_.streetlight_count += page->mesh.streetlight_count;
         metrics_.speed_sign_count += page->mesh.speed_sign_count;
         metrics_.traffic_signal_count += page->mesh.traffic_signal_count;
+        metrics_.pedestrian_signal_count += page->mesh.pedestrian_signal_count;
         metrics_.bollard_count += page->mesh.bollard_count;
         metrics_.hydrant_count += page->mesh.hydrant_count;
         const auto used = page->mesh.vertices.size() * sizeof(RoadRenderVertex) + page->mesh.indices.size() * sizeof(std::uint32_t);

@@ -2623,6 +2623,7 @@ void corridor_phase_three_junction_mesh_tests() {
     CHECK(collector_t_geometry.stop_lines == 3U);
     CHECK(collector_t_geometry.crosswalk_stripes == 12U);
     CHECK(collector_t_geometry.mesh.traffic_signal_count == 3U);
+    CHECK(collector_t_geometry.mesh.pedestrian_signal_count == 6U);
     CHECK(std::all_of(collector_t_geometry.approaches.begin(), collector_t_geometry.approaches.end(),
         [](const auto& approach) { return approach.stop_control && approach.pedestrian_crossing; }));
     CHECK(first_t.footprint.size() >= 4U);
@@ -2721,6 +2722,7 @@ void corridor_phase_three_junction_mesh_tests() {
     CHECK(collector_cross_geometry.curb_ramps == 8U);
     CHECK(collector_cross_geometry.tactile_patches == 8U);
     CHECK(collector_cross_geometry.mesh.traffic_signal_count == 4U);
+    CHECK(collector_cross_geometry.mesh.pedestrian_signal_count == 8U);
     CHECK(collector_cross_geometry.mesh.bollard_count == 8U);
     CHECK(std::any_of(collector_cross_geometry.mesh.vertices.begin(),
         collector_cross_geometry.mesh.vertices.end(), [](const auto& vertex) {

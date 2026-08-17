@@ -1031,6 +1031,42 @@ RoadJunctionGeometry build_road_junction_geometry(const transport::RoadNetworkSo
             }
 
             if (!approach.output.pedestrian_crossing || !layout.supports_crosswalk) continue;
+            if (result.control == RoadJunctionControl::SignalizedPresentation) {
+                const auto signal_along = layout.crosswalk_depth + scale * 0.62;
+                const auto crossing_center = (layout.crossing_minimum + layout.crossing_maximum) * 0.5;
+                for (const auto lateral : {
+                    layout.crossing_minimum - scale * 0.34,
+                    layout.crossing_maximum + scale * 0.34}) {
+                    const auto point = add_scaled(add_scaled(approach.output.cutback.center,
+                        approach.direction, signal_along), approach.normal, lateral);
+                    const auto base_height = (terrain == nullptr ? road_surface_render_offset :
+                        static_cast<double>(terrain->sample_render_height(point.x, point.y)) +
+                            road_surface_render_offset) + road_sidewalk_render_offset;
+                    const auto pole_height = scale * 2.45;
+                    const auto pole_width = scale * 0.075;
+                    append_junction_prop_box(result.mesh, point.x, base_height, point.y,
+                        approach.direction, pole_width, pole_width, pole_height, profile_code,
+                        RoadRenderTrafficSignal, corridor::CorridorElementType::Separator);
+                    append_junction_prop_box(result.mesh, point.x,
+                        base_height + scale * 1.58, point.y,
+                        approach.direction, scale * 0.20, scale * 0.11, scale * 0.72,
+                        profile_code, RoadRenderTrafficSignal,
+                        corridor::CorridorElementType::ParkingLane);
+                    const auto face_sign = lateral < crossing_center ? 1.0 : -1.0;
+                    const auto face = add_scaled(point, approach.normal, face_sign * scale * 0.13);
+                    append_junction_prop_box(result.mesh, face.x,
+                        base_height + scale * 2.01, face.y,
+                        approach.direction, scale * 0.085, scale * 0.045, scale * 0.18,
+                        profile_code, RoadRenderTrafficSignal,
+                        corridor::CorridorElementType::BikeLane);
+                    append_junction_prop_box(result.mesh, face.x,
+                        base_height + scale * 1.68, face.y,
+                        approach.direction, scale * 0.085, scale * 0.045, scale * 0.18,
+                        profile_code, RoadRenderTrafficSignal,
+                        corridor::CorridorElementType::Platform);
+                    ++result.mesh.pedestrian_signal_count;
+                }
+            }
             const auto along = layout.crosswalk_depth + scale * 0.28;
             for (const auto lateral : {
                 layout.crossing_minimum - scale * 0.14,
