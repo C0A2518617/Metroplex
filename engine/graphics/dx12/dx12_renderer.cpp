@@ -1,4 +1,5 @@
 #include "engine/graphics/dx12/dx12_renderer.h"
+#include "engine/graphics/day_night.h"
 #include "engine/graphics/rail_render.h"
 #include "engine/graphics/static_instances.h"
 
@@ -567,7 +568,7 @@ void Dx12Renderer::create_graphics_pipeline() {
     parameters[1].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE; parameters[1].DescriptorTable.NumDescriptorRanges = 1; parameters[1].DescriptorTable.pDescriptorRanges = &texture_range; parameters[1].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
     parameters[2].ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS; parameters[2].Constants.ShaderRegister = 1; parameters[2].Constants.Num32BitValues = 1; parameters[2].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
     parameters[3].ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS; parameters[3].Constants.ShaderRegister = 2; parameters[3].Constants.Num32BitValues = 10; parameters[3].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
-    parameters[4].ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS; parameters[4].Constants.ShaderRegister = 3; parameters[4].Constants.Num32BitValues = 28; parameters[4].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
+    parameters[4].ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS; parameters[4].Constants.ShaderRegister = 3; parameters[4].Constants.Num32BitValues = 32; parameters[4].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
     D3D12_STATIC_SAMPLER_DESC sampler{}; sampler.Filter = D3D12_FILTER_MIN_MAG_MIP_LINEAR; sampler.AddressU = D3D12_TEXTURE_ADDRESS_MODE_WRAP; sampler.AddressV = D3D12_TEXTURE_ADDRESS_MODE_WRAP; sampler.AddressW = D3D12_TEXTURE_ADDRESS_MODE_WRAP; sampler.ComparisonFunc = D3D12_COMPARISON_FUNC_ALWAYS; sampler.MaxAnisotropy = 1; sampler.MinLOD = 0.0F; sampler.MaxLOD = D3D12_FLOAT32_MAX; sampler.ShaderRegister = 0; sampler.ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
     D3D12_STATIC_SAMPLER_DESC shadow_sampler{};
     shadow_sampler.Filter = D3D12_FILTER_COMPARISON_MIN_MAG_LINEAR_MIP_POINT;
@@ -630,9 +631,12 @@ void Dx12Renderer::create_graphics_pipeline() {
     shadow_description.PS = {};
     shadow_description.NumRenderTargets = 0U;
     shadow_description.RTVFormats[0] = DXGI_FORMAT_UNKNOWN;
-    shadow_description.RasterizerState.DepthBias = 1800;
-    shadow_description.RasterizerState.DepthBiasClamp = 0.015F;
-    shadow_description.RasterizerState.SlopeScaledDepthBias = 2.0F;
+    // Road pages also contain narrow signal poles, mast arms and lamp heads.
+    // The previous terrain-sized bias erased those thin casters from the map.
+    shadow_description.RasterizerState.CullMode = D3D12_CULL_MODE_NONE;
+    shadow_description.RasterizerState.DepthBias = 550;
+    shadow_description.RasterizerState.DepthBiasClamp = 0.004F;
+    shadow_description.RasterizerState.SlopeScaledDepthBias = 1.0F;
     throw_if_failed(device_->CreateGraphicsPipelineState(&shadow_description,
         IID_PPV_ARGS(&road_shadow_pipeline_state_)),
         "CreateGraphicsPipelineState(road shadow)");
@@ -2296,7 +2300,9 @@ void Dx12Renderer::render_frame() {
     const auto scene_rtv = post_process_rtv_heap_->GetCPUDescriptorHandleForHeapStart();
     auto backbuffer_rtv = rtv_heap_->GetCPUDescriptorHandleForHeapStart();
     backbuffer_rtv.ptr += static_cast<SIZE_T>(frame_index_) * rtv_descriptor_size_;
-    constexpr float clear_color[] = {0.035f, 0.055f, 0.10f, 1.0f};
+    const auto solar_lighting = evaluate_solar_lighting(time_of_day_hours_);
+    const float clear_color[] = {solar_lighting.sky_color[0], solar_lighting.sky_color[1],
+        solar_lighting.sky_color[2], 1.0F};
     const auto dsv = dsv_heap_->GetCPUDescriptorHandleForHeapStart();
     command_list_->OMSetRenderTargets(1U, &scene_rtv, FALSE, &dsv);
     command_list_->ClearRenderTargetView(scene_rtv, clear_color, 0U, nullptr);
@@ -2320,13 +2326,13 @@ void Dx12Renderer::render_frame() {
     // One stable close-range directional shadow map is deliberately used
     // instead of city-scale cascades.  It gives poles, signs, curbs and nearby
     // buildings contact with the ground while avoiding shimmer at map zoom.
-    constexpr float sun_x = -0.35F;
-    constexpr float sun_y = 0.82F;
-    constexpr float sun_z = -0.42F;
+    const float sun_x = solar_lighting.direction[0];
+    const float sun_y = solar_lighting.direction[1];
+    const float sun_z = solar_lighting.direction[2];
     const double shadow_maximum_height = visual_quality_ == 0U ? 420.0 :
         visual_quality_ == 2U ? 1200.0 : 720.0;
-    const bool shadow_enabled = shadow_map_.Get() != nullptr && camera_.world_height <= shadow_maximum_height &&
-        (draw_local_roads || draw_buildings);
+    const bool shadow_enabled = shadow_map_.Get() != nullptr && solar_lighting.casts_shadows &&
+        camera_.world_height <= shadow_maximum_height && (draw_local_roads || draw_buildings);
     RoadCamera light_camera{};
     const auto shadow_span = std::clamp(camera_.world_height * 2.15, 160.0, 1500.0);
     const auto shadow_world_texel = shadow_span / static_cast<double>(shadow_map_size_);
@@ -2336,10 +2342,10 @@ void Dx12Renderer::render_frame() {
     light_camera.world_height = shadow_span;
     light_camera.distance = shadow_span * 1.5;
     light_camera.projection = CameraProjection::Orthographic;
-    light_camera.pitch = std::acos(0.82);
-    light_camera.yaw = std::atan2(0.35, 0.42);
+    light_camera.pitch = std::acos(std::clamp(static_cast<double>(sun_y), 0.035, 0.999));
+    light_camera.yaw = std::atan2(static_cast<double>(-sun_x), static_cast<double>(-sun_z));
     const auto light_camera_constants = camera_root_constants(light_camera, 1.0);
-    std::array<float, 28U> light_constants{};
+    std::array<float, 32U> light_constants{};
     std::copy_n(light_camera_constants.begin(), 16U, light_constants.begin());
     light_constants[16] = light_camera_constants[16];
     light_constants[17] = light_camera_constants[17];
@@ -2350,7 +2356,12 @@ void Dx12Renderer::render_frame() {
     light_constants[22] = sun_z;
     light_constants[23] = 1.0F / static_cast<float>(shadow_map_size_);
     light_constants[24] = static_cast<float>(visual_quality_);
-    command_list_->SetGraphicsRoot32BitConstants(4U, 28U, light_constants.data(), 0U);
+    light_constants[25] = solar_lighting.daylight;
+    light_constants[26] = solar_lighting.night;
+    light_constants[28] = solar_lighting.sun_color[0];
+    light_constants[29] = solar_lighting.sun_color[1];
+    light_constants[30] = solar_lighting.sun_color[2];
+    command_list_->SetGraphicsRoot32BitConstants(4U, 32U, light_constants.data(), 0U);
 
     if (shadow_enabled) {
         D3D12_RESOURCE_BARRIER to_depth{};
@@ -2437,7 +2448,7 @@ void Dx12Renderer::render_frame() {
         command_list_->RSSetViewports(1U, &viewport);
         command_list_->RSSetScissorRects(1U, &scissor);
         command_list_->SetGraphicsRoot32BitConstants(0U, 20U, camera_constants.data(), 0U);
-        command_list_->SetGraphicsRoot32BitConstants(4U, 28U, light_constants.data(), 0U);
+        command_list_->SetGraphicsRoot32BitConstants(4U, 32U, light_constants.data(), 0U);
     }
     struct TerrainRootConstants {
         std::uint32_t debug_mode = 0;
@@ -2737,7 +2748,7 @@ void Dx12Renderer::render_frame() {
     post_constants[8] = visual_quality_ == 2U ? 4.5F : 3.2F;
     post_constants[9] = visual_quality_ == 2U ? 0.055F : 0.075F;
     post_constants[10] = visual_quality_ == 2U ? 1.35F : 1.05F;
-    post_constants[11] = visual_quality_ == 2U ? 1.08F : 1.04F;
+    post_constants[11] = solar_lighting.exposure * (visual_quality_ == 2U ? 1.04F : 1.0F);
     command_list_->SetGraphicsRoot32BitConstants(1U,
         static_cast<UINT>(post_constants.size()), post_constants.data(), 0U);
     const bool ao_enabled = visual_quality_ != 0U &&

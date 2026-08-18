@@ -10,6 +10,7 @@
 #include "engine/graphics/parcel_buildings.h"
 #include "engine/graphics/terrain_render.h"
 #include "engine/graphics/metro_view.h"
+#include "engine/graphics/day_night.h"
 #include "engine/economy/aggregate_economy.h"
 #include "engine/land_use/residential_housing.h"
 #include "engine/land_use/land_value.h"
@@ -1092,6 +1093,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         };
         const auto visual_scene = argument_value(L"--visual-scene=");
         const auto road_density_argument = argument_value(L"--road-density=");
+        std::optional<float> forced_time_of_day;
+        if (const auto value = argument_value(L"--time-of-day="); !value.empty()) {
+            forced_time_of_day = graphics::wrap_hour(std::stof(value));
+        }
         const auto fixed_road_density = road_density_argument == L"empty" ? FixedRoadDensity::Empty :
             road_density_argument == L"small" ? FixedRoadDensity::Small : FixedRoadDensity::Dense;
         double benchmark_focus_x = fixed_renderer_focus_x;
@@ -4411,11 +4416,18 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     (last_web_ui_snapshot == std::chrono::steady_clock::time_point::min() ||
                     std::chrono::duration<double>(frame_time - last_web_ui_snapshot).count() >= 0.10)) {
                     std::ostringstream snapshot;
+                    const auto clock = forced_time_of_day ? graphics::simulation_time_at_hour(*forced_time_of_day) :
+                        graphics::simulation_time_of_day(utility_tick);
                     snapshot << "{\"type\":\"snapshot\",\"population\":" << hud.population
                         << ",\"cash\":" << hud.municipal_cash
                         << ",\"revenue\":" << hud.revenue
                         << ",\"expenses\":" << hud.expenses
                         << ",\"speed\":" << static_cast<unsigned int>(hud.speed)
+                        << ",\"year\":" << game_session.calendar().year
+                        << ",\"month\":" << static_cast<unsigned int>(game_session.calendar().month)
+                        << ",\"hour\":" << static_cast<unsigned int>(clock.display_hour)
+                        << ",\"minute\":" << static_cast<unsigned int>(clock.minute)
+                        << ",\"dayPhase\":\"" << graphics::day_phase_name_ja(clock.phase) << "\""
                         << ",\"construction\":{\"active\":" << (road_tool.placing() || civic_placement_mode ? "true" : "false")
                         << ",\"valid\":" << ((road_tool.placing() ? road_preview_state.valid : !civic_placement_mode || civic_placement_preview.valid) ? "true" : "false")
                         << ",\"cost\":" << (road_tool.placing() ? road_preview_cost : civic_placement_mode ? civic_preview_cost : 0.0)
@@ -4658,6 +4670,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 presentation.city_name = game_session.rules().city_name;
                 presentation.calendar_year = game_session.calendar().year;
                 presentation.calendar_month = game_session.calendar().month;
+                const auto clock = forced_time_of_day ? graphics::simulation_time_at_hour(*forced_time_of_day) :
+                    graphics::simulation_time_of_day(utility_tick);
+                presentation.clock_hour = clock.display_hour;
+                presentation.clock_minute = clock.minute;
+                presentation.day_phase = graphics::day_phase_name_ja(clock.phase);
+                renderer.set_time_of_day(clock.hour);
                 presentation.demand_values = city_demand;
                 presentation.city_feed = city_feed_items;
                 presentation.city_status = {{

@@ -723,9 +723,11 @@ void draw_bottom_hud(Canvas& canvas, const PlayerUiLayout& layout,
     }
 
     const auto& speed = layout.bottom_blocks[4];
-    const auto date = std::format("{:04}/{:02}",
+    const auto date = std::format("{:04}/{:02}  {:02}:{:02}  {}",
         presentation.calendar_year,
-        static_cast<unsigned int>(presentation.calendar_month));
+        static_cast<unsigned int>(presentation.calendar_month),
+        static_cast<unsigned int>(presentation.clock_hour),
+        static_cast<unsigned int>(presentation.clock_minute), presentation.day_phase);
     centered_label(canvas, {speed.x, speed.y + 5.0F * scale,
         speed.width, 15.0F * scale}, date, 0.92F * scale, muted);
     for (const auto& control : layout.controls) {

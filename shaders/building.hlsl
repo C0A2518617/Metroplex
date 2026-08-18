@@ -39,10 +39,19 @@ cbuffer SceneLightConstants : register(b3) {
     float4 lightRow0; float4 lightRow1; float4 lightRow2; float4 lightRow3;
     float2 lightOriginXZ; float shadowEnabled; float shadowStrength;
     float3 sunDirection; float shadowTexelSize;
-    float shadowQuality; float3 shadowPadding;
+    float shadowQuality; float daylight; float nightFactor; float lightPadding0;
+    float3 sunColor; float lightPadding1;
 };
 
-static const float3 metroFogColor = float3(0.16f, 0.22f, 0.28f);
+float3 sceneAmbientColor() {
+    return lerp(float3(0.025f, 0.045f, 0.095f),
+        float3(0.38f, 0.42f, 0.48f), daylight);
+}
+
+float3 metroFogColor() {
+    return lerp(float3(0.008f, 0.016f, 0.045f),
+        float3(0.16f, 0.22f, 0.28f), daylight);
+}
 
 float metroDistanceFog(float3 world_position) {
     const float far_view = smoothstep(2200.0f, 8500.0f, cameraWorldHeight);
@@ -112,10 +121,12 @@ float3 applyCityLighting(float3 color, uint surface, uint flags, float3 worldPos
     const float3 lightDirection = normalize(sunDirection);
     const float3 pseudoNormal = surface == 1 ? float3(0.0f, 1.0f, 0.0f) :
         surface == 2 ? float3(0.0f, 0.35f, -0.94f) : float3(-0.62f, 0.32f, -0.72f);
-    const float diffuse = 0.62f + 0.38f * saturate(dot(normalize(pseudoNormal), lightDirection));
-    const float ambient = 0.36f + 0.08f * ((flags >> 4) & 3);
+    const float diffuse = saturate(dot(normalize(pseudoNormal), lightDirection));
+    const float ageLift = 1.0f + 0.04f * ((flags >> 4) & 3);
     const float shadow = shadowFactor(worldPosition, normalize(pseudoNormal));
-    return saturate(color * (ambient + diffuse * (0.30f + 0.32f * shadow)));
+    const float3 lighting = sceneAmbientColor() * (0.92f * ageLift) +
+        sunColor * (diffuse * shadow * daylight * 0.72f);
+    return saturate(color * lighting);
 }
 
 PixelInput main(VertexInput input) {
@@ -145,7 +156,10 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     float4 color = buildingTextures.Sample(buildingSampler, float3(input.uv, (float)slice));
     color.rgb = applyVisualState(color.rgb, input.visualFlags);
     color.rgb = applyCityLighting(color.rgb, input.surface, input.visualFlags, input.worldPosition);
-    if (input.surface == 2 && (((input.visualFlags >> 16) & 1) != 0)) color.rgb = saturate(color.rgb * 1.25f + float3(0.08f, 0.06f, 0.02f));
-    color.rgb = lerp(color.rgb, metroFogColor, metroDistanceFog(input.worldPosition));
+    if (input.surface == 2 && (((input.visualFlags >> 16) & 1) != 0)) {
+        color.rgb = saturate(color.rgb * (1.0f + nightFactor * 0.25f) +
+            float3(0.38f, 0.24f, 0.07f) * nightFactor);
+    }
+    color.rgb = lerp(color.rgb, metroFogColor(), metroDistanceFog(input.worldPosition));
     return color;
 }

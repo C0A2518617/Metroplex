@@ -80,10 +80,22 @@ cbuffer SceneLightConstants : register(b3) {
     float3 sunDirection;
     float shadowTexelSize;
     float shadowQuality;
-    float3 shadowPadding;
+    float daylight;
+    float nightFactor;
+    float lightPadding0;
+    float3 sunColor;
+    float lightPadding1;
 };
 
-static const float3 metroFogColor = float3(0.16f, 0.22f, 0.28f);
+float3 sceneAmbientColor() {
+    return lerp(float3(0.025f, 0.045f, 0.095f),
+        float3(0.38f, 0.42f, 0.48f), daylight);
+}
+
+float3 metroFogColor() {
+    return lerp(float3(0.008f, 0.016f, 0.045f),
+        float3(0.16f, 0.22f, 0.28f), daylight);
+}
 
 float metroDistanceFog(float3 world_position) {
     const float far_view = smoothstep(2200.0f, 8500.0f, cameraWorldHeight);
@@ -366,9 +378,10 @@ float4 mainPS(PixelInput input) : SV_TARGET {
         float3 albedo = input.traffic == 20 ? float3(0.07f, 0.22f, 0.42f) :
             (input.traffic == 22 ? float3(0.10f, 0.28f, 0.36f) : float3(0.08f, 0.20f, 0.28f));
         albedo *= lerp(0.92f + (hx - 0.5f) * 0.08f, 1.0f, lod);
-        const float lighting = 0.48f + hemi * 0.20f + ndotl * 0.38f;
+        const float3 lighting = sceneAmbientColor() * (0.90f + hemi * 0.34f) +
+            sunColor * (ndotl * 0.52f * daylight);
         const float highlight = spec * 0.16f + fresnel * 0.10f;
-        lit = saturate(albedo * lighting + highlight);
+        lit = saturate(albedo * lighting + highlight * sunColor * daylight);
     }
     if (!waterSurface && input.traffic != 254U &&
         (input.roadProfile != 0U || input.traffic == 40U || input.traffic == 41U)) {
@@ -379,10 +392,18 @@ float4 mainPS(PixelInput input) : SV_TARGET {
         const float shadow = directionalShadowFactor(input.worldPosition, normal);
         const float ndotl = saturate(dot(normal, normalize(sunDirection)));
         const float hemi = saturate(normal.y * 0.5f + 0.5f);
-        lit *= 0.50f + hemi * 0.14f + ndotl * (0.36f * shadow);
+        const float3 lighting = sceneAmbientColor() * (0.86f + hemi * 0.34f) +
+            sunColor * (ndotl * 0.58f * shadow * daylight);
+        lit *= lighting;
+        const uint elementType = (input.roadFlags >> 8U) & 0xffU;
+        const bool signalLamp = (input.roadFlags & (1U << 30U)) != 0U &&
+            (elementType == 6U || elementType == 7U || elementType == 10U);
+        const bool streetLamp = (input.roadFlags & (1U << 29U)) != 0U;
+        if (signalLamp) lit = max(lit, roadMaterial(input) * (0.72f + nightFactor * 0.55f));
+        if (streetLamp) lit += float3(1.0f, 0.72f, 0.32f) * nightFactor * 0.82f;
     }
     if (debugMode == 0) {
-        lit = lerp(lit, metroFogColor, metroDistanceFog(input.worldPosition));
+        lit = lerp(lit, metroFogColor(), metroDistanceFog(input.worldPosition));
     }
     return float4(lit, input.color.a);
 }

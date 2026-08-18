@@ -48,6 +48,7 @@
 #include "engine/audio/audio_system.h"
 #include "engine/graphics/world_scale.h"
 #include "engine/graphics/window_lighting.h"
+#include "engine/graphics/day_night.h"
 #include "engine/shipping/runtime_paths.h"
 #include "engine/shipping/settings.h"
 #include "engine/shipping/save_manager.h"
@@ -2839,6 +2840,20 @@ void corridor_phase_three_junction_mesh_tests() {
                         (static_cast<double>(vertex.position[2]) - approach.cutback.center.y) * outward.y;
                     CHECK(along >= approach.cutback.marking_clearance - 1.0e-4);
                 }
+                if (approach.segment_id == 1U) {
+                    bool closed_median_face = false;
+                    for (const auto& vertex : mesh.vertices) {
+                        const auto element = (vertex.road_flags >> graphics::road_render_element_shift) & 0xffU;
+                        if (element != static_cast<std::uint32_t>(CorridorElementType::Median)) continue;
+                        const auto along =
+                            (static_cast<double>(vertex.position[0]) - approach.cutback.center.x) * outward.x +
+                            (static_cast<double>(vertex.position[2]) - approach.cutback.center.y) * outward.y;
+                        CHECK(along >= approach.cutback.marking_clearance - 1.0e-4);
+                        closed_median_face = closed_median_face ||
+                            (vertex.road_flags & graphics::RoadRenderCurbFace) != 0U;
+                    }
+                    CHECK(closed_median_face);
+                }
             }
         }
         CHECK(std::count_if(geometry->mesh.vertices.begin(), geometry->mesh.vertices.end(), [](const auto& vertex) {
@@ -2874,6 +2889,54 @@ void corridor_phase_three_junction_mesh_tests() {
         };
         verify_marking_orientation(graphics::RoadRenderCrosswalk, true);
         verify_marking_orientation(graphics::RoadRenderStopLine, false);
+    }
+
+    // Use a T junction so the asymmetric, median-bearing approach is guaranteed
+    // to receive a pedestrian crossing even when it belongs to the priority axis.
+    RoadNetworkSource median_crossing;
+    CHECK(median_crossing.add_node({1U, {0.0, 0.0}, {}}));
+    CHECK(median_crossing.add_node({2U, {30.0, 0.0}, {}}));
+    CHECK(median_crossing.add_segment({1U, 2U, 1U, RoadProfile::Local}));
+    add_spoke(median_crossing, 2U, 3U, {0.0, 30.0});
+    add_spoke(median_crossing, 3U, 4U, {-30.0, 0.0});
+    graphics::RoadNodeRenderCache median_crossing_cache;
+    median_crossing_cache.set_corridor_bindings(binding);
+    median_crossing_cache.mark_all_dirty(median_crossing);
+    (void)median_crossing_cache.rebuild(median_crossing);
+    const auto* median_crossing_geometry = median_crossing_cache.find(1U);
+    CHECK(median_crossing_geometry != nullptr);
+    if (median_crossing_geometry != nullptr) {
+        CHECK(median_crossing_geometry->median_crossing_infills == 1U);
+        const auto median_approach = std::find_if(median_crossing_geometry->approaches.begin(),
+            median_crossing_geometry->approaches.end(), [](const auto& approach) {
+                return approach.segment_id == 1U;
+            });
+        CHECK(median_approach != median_crossing_geometry->approaches.end());
+        std::vector<const graphics::RoadRenderVertex*> infill_vertices;
+        for (const auto& vertex : median_crossing_geometry->mesh.vertices) {
+            const auto element = (vertex.road_flags >> graphics::road_render_element_shift) & 0xffU;
+            if ((vertex.road_flags & graphics::RoadRenderCurbRamp) != 0U &&
+                element == static_cast<std::uint32_t>(CorridorElementType::VehicleLane)) {
+                infill_vertices.push_back(&vertex);
+            }
+        }
+        CHECK(infill_vertices.size() == 4U);
+        if (median_approach != median_crossing_geometry->approaches.end() &&
+            infill_vertices.size() == 4U) {
+            const transport::RoadGeometryPoint outward{
+                std::cos(median_approach->angle), std::sin(median_approach->angle)};
+            double minimum_along = std::numeric_limits<double>::max();
+            double maximum_along = std::numeric_limits<double>::lowest();
+            for (const auto* vertex : infill_vertices) {
+                const auto along =
+                    (static_cast<double>(vertex->position[0]) - median_approach->cutback.center.x) * outward.x +
+                    (static_cast<double>(vertex->position[2]) - median_approach->cutback.center.y) * outward.y;
+                minimum_along = std::min(minimum_along, along);
+                maximum_along = std::max(maximum_along, along);
+            }
+            CHECK(std::abs(minimum_along) < 1.0e-4);
+            CHECK(std::abs(maximum_along - median_approach->cutback.marking_clearance) < 1.0e-4);
+        }
     }
 
     const auto near_junction_vertices = geometry == nullptr ? 0U : geometry->mesh.vertices.size();
@@ -3975,7 +4038,13 @@ void world_visual_correctness_contract_tests() {
             if (road_furniture(vertex.road_flags)) continue;
             const auto terrain_height = static_cast<double>(flat.sample_render_height(vertex.position[0], vertex.position[2]));
             const auto expected_offset = expected_road_offset(vertex.road_flags);
-            CHECK(std::abs(static_cast<double>(vertex.position[1]) - terrain_height - expected_offset) < 1.0e-5);
+            const auto actual_offset = static_cast<double>(vertex.position[1]) - terrain_height;
+            if ((vertex.road_flags & graphics::RoadRenderCurbFace) != 0U) {
+                CHECK(std::abs(actual_offset - expected_offset) < 1.0e-5 ||
+                    std::abs(actual_offset - graphics::road_surface_render_offset - 0.004) < 1.0e-5);
+            } else {
+                CHECK(std::abs(actual_offset - expected_offset) < 1.0e-5);
+            }
             if ((vertex.road_flags & graphics::RoadRenderJunction) != 0U) ++center_junction_vertices;
         }
         CHECK(std::find(mesh.structural_values.begin(), mesh.structural_values.end(), std::uint8_t{20U}) == mesh.structural_values.end());
@@ -4027,7 +4096,13 @@ void world_visual_correctness_contract_tests() {
         if (road_furniture(vertex.road_flags)) continue;
         const double terrain_height = rolling.sample_render_height(vertex.position[0], vertex.position[2]);
         const double expected_offset = expected_road_offset(vertex.road_flags);
-        CHECK(std::abs(static_cast<double>(vertex.position[1]) - terrain_height - expected_offset) < 2.0e-4);
+        const auto actual_offset = static_cast<double>(vertex.position[1]) - terrain_height;
+        if ((vertex.road_flags & graphics::RoadRenderCurbFace) != 0U) {
+            CHECK(std::abs(actual_offset - expected_offset) < 2.0e-4 ||
+                std::abs(actual_offset - graphics::road_surface_render_offset - 0.004) < 2.0e-4);
+        } else {
+            CHECK(std::abs(actual_offset - expected_offset) < 2.0e-4);
+        }
     }
 
     const auto grounding = graphics::sample_building_grounding(&rolling, 54.0, 44.0, 0.37, 20.0, 14.0);
@@ -7424,6 +7499,18 @@ void visual_audio_tests() {
     const auto windows_a = graphics::evaluate_window_lighting(42U, graphics::WindowUse::Residential, 0.9F);
     const auto windows_b = graphics::evaluate_window_lighting(42U, graphics::WindowUse::Residential, 0.9F);
     CHECK(windows_a.pattern == windows_b.pattern && windows_a.intensity == windows_b.intensity);
+    const auto morning_clock = graphics::simulation_time_of_day(0U);
+    const auto evening_clock = graphics::simulation_time_of_day(
+        graphics::simulation_ticks_per_hour * 10U);
+    CHECK(morning_clock.display_hour == 8U && morning_clock.minute == 0U);
+    CHECK(evening_clock.display_hour == 18U && evening_clock.phase == graphics::DayPhase::Evening);
+    const auto sunrise = graphics::evaluate_solar_lighting(7.0F);
+    const auto noon = graphics::evaluate_solar_lighting(12.0F);
+    const auto night = graphics::evaluate_solar_lighting(0.0F);
+    CHECK(noon.direction[1] > sunrise.direction[1]);
+    CHECK(noon.daylight > sunrise.daylight && sunrise.daylight > night.daylight);
+    CHECK(noon.casts_shadows && sunrise.casts_shadows && !night.casts_shadows);
+    CHECK(noon.ambient_color[0] > night.ambient_color[0]);
     assets::MaterialDefinition material{}; material.id = 900U; material.name = "fallback_material"; material.material_class = assets::MaterialClass::Opaque;
     CHECK(assets::resolve_material_texture(material, assets::TextureUsage::Normal) == assets::fallback_texture_id);
     assets::apply_material_defaults(material); CHECK(material.roughness > 0.0F && material.metallic >= 0.0F);

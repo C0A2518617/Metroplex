@@ -392,11 +392,17 @@ RoadRenderMesh build_road_segment_mesh(const transport::RoadNetworkSource& sourc
     mesh.indices.reserve((points.size() - 1U) * render_section.bands.size() * 6U);
     const auto profile_code = runtime.visual_style.legacy_profile_code;
     for (const auto& band : render_section.bands) {
-        const bool cleared_marking = band.role == CorridorRenderBandRole::LaneMarking && cutbacks != nullptr;
-        auto band_points = cleared_marking ? unclipped_points : points;
-        auto band_elevations = cleared_marking ? unclipped_elevations : elevations;
-        auto band_distances = cleared_marking ? unclipped_distances : distances;
-        if (cleared_marking) {
+        // A raised median must stop before a pedestrian crossing just like
+        // longitudinal paint. Otherwise the concrete island occupies the
+        // zebra path and its uncapped end looks transparent from the side.
+        const bool crossing_cleared = cutbacks != nullptr &&
+            (band.role == CorridorRenderBandRole::LaneMarking ||
+                (band.role == CorridorRenderBandRole::Element &&
+                    band.element_type == corridor::CorridorElementType::Median));
+        auto band_points = crossing_cleared ? unclipped_points : points;
+        auto band_elevations = crossing_cleared ? unclipped_elevations : elevations;
+        auto band_distances = crossing_cleared ? unclipped_distances : distances;
+        if (crossing_cleared) {
             const auto from_clearance = cutbacks->from ?
                 cutbacks->from->distance + cutbacks->from->marking_clearance : 0.0;
             const auto to_clearance = cutbacks->to ?
@@ -445,6 +451,61 @@ RoadRenderMesh build_road_segment_mesh(const transport::RoadNetworkSource& sourc
             point_index + 1U < static_cast<std::uint32_t>(band_points.size()); ++point_index) {
             const auto row = base + point_index * 2U;
             mesh.indices.insert(mesh.indices.end(), {row, row + 2U, row + 1U, row + 1U, row + 2U, row + 3U});
+        }
+
+        if (band.role == CorridorRenderBandRole::Element &&
+            band.element_type == corridor::CorridorElementType::Median) {
+            const auto face_flags = static_cast<std::uint32_t>(RoadRenderCorridorBand |
+                RoadRenderCurbFace) |
+                (static_cast<std::uint32_t>(corridor::CorridorElementType::Median) <<
+                    road_render_element_shift) |
+                (static_cast<std::uint32_t>(corridor::CorridorSurface::Concrete) <<
+                    road_render_surface_shift);
+            const auto append_face_vertex = [&](std::size_t point_index, double offset, bool upper) {
+                const auto& previous = band_points[point_index == 0U ? 0U : point_index - 1U];
+                const auto& next = band_points[
+                    point_index + 1U < band_points.size() ? point_index + 1U : point_index];
+                double tx = next.x - previous.x;
+                double ty = next.y - previous.y;
+                const auto tangent_length = std::hypot(tx, ty);
+                if (tangent_length <= epsilon) { tx = 1.0; ty = 0.0; }
+                else { tx /= tangent_length; ty /= tangent_length; }
+                const auto x = band_points[point_index].x - ty * offset;
+                const auto z = band_points[point_index].y + tx * offset;
+                const auto render_offset = upper ? band_render_offset(band, runtime.total_width) :
+                    road_surface_render_offset + 0.004;
+                const auto y = road_edge_height(terrain_heightfield, segment, x, z,
+                    band_elevations[point_index], render_offset);
+                RoadRenderVertex vertex{{static_cast<float>(x), static_cast<float>(y),
+                    static_cast<float>(z)}, {0.34F, 0.35F, 0.34F, 1.0F}};
+                vertex.road_profile = profile_code;
+                vertex.road_flags = face_flags;
+                mesh.vertices.push_back(vertex);
+                mesh.structural_values.push_back(0U);
+            };
+            for (const auto side_offset : {band.minimum_offset, band.maximum_offset}) {
+                const auto face_base = static_cast<std::uint32_t>(mesh.vertices.size());
+                for (std::size_t point_index = 0U; point_index < band_points.size(); ++point_index) {
+                    append_face_vertex(point_index, side_offset, false);
+                    append_face_vertex(point_index, side_offset, true);
+                }
+                for (std::uint32_t point_index = 0U;
+                    point_index + 1U < static_cast<std::uint32_t>(band_points.size()); ++point_index) {
+                    const auto row = face_base + point_index * 2U;
+                    mesh.indices.insert(mesh.indices.end(), {
+                        row, row + 1U, row + 2U, row + 1U, row + 3U, row + 2U});
+                }
+            }
+            // Cap both longitudinal ends so the crossing-facing edge is solid.
+            for (const auto point_index : {std::size_t{0U}, band_points.size() - 1U}) {
+                const auto cap_base = static_cast<std::uint32_t>(mesh.vertices.size());
+                append_face_vertex(point_index, band.minimum_offset, false);
+                append_face_vertex(point_index, band.minimum_offset, true);
+                append_face_vertex(point_index, band.maximum_offset, false);
+                append_face_vertex(point_index, band.maximum_offset, true);
+                mesh.indices.insert(mesh.indices.end(), {cap_base, cap_base + 1U, cap_base + 2U,
+                    cap_base + 1U, cap_base + 3U, cap_base + 2U});
+            }
         }
 
         // Metre-scale sidewalks need an actual vertical curb face.  The old

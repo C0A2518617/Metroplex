@@ -244,6 +244,12 @@
     const construction = document.getElementById('constructionReadout');
     if (population) population.textContent = Number(state.population).toLocaleString('ja-JP');
     if (cash) cash.textContent = '$' + Math.round(state.cash).toLocaleString('ja-JP');
+    const clock = document.querySelector('.clock');
+    if (clock) {
+      const two = value => String(Math.max(0, Number(value) || 0)).padStart(2, '0');
+      clock.textContent = `${state.year || 1950}/${two(state.month || 1)} · ` +
+        `${two(state.hour)}:${two(state.minute)} · ${state.dayPhase || '朝'}`;
+    }
     if (net) {
       const balance = state.revenue - state.expenses;
       net.textContent = `${balance >= 0 ? '+' : '−'}$${Math.abs(Math.round(balance)).toLocaleString('ja-JP')}/月`;

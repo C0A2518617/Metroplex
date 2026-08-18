@@ -40,8 +40,19 @@ cbuffer SceneLightConstants : register(b3) {
     float4 lightRow0; float4 lightRow1; float4 lightRow2; float4 lightRow3;
     float2 lightOriginXZ; float shadowEnabled; float shadowStrength;
     float3 sunDirection; float shadowTexelSize;
-    float shadowQuality; float3 shadowPadding;
+    float shadowQuality; float daylight; float nightFactor; float lightPadding0;
+    float3 sunColor; float lightPadding1;
 };
+
+float3 sceneAmbientColor() {
+    return lerp(float3(0.025f, 0.045f, 0.095f),
+        float3(0.38f, 0.42f, 0.48f), daylight);
+}
+
+float3 metroFogColor() {
+    return lerp(float3(0.008f, 0.016f, 0.045f),
+        float3(0.16f, 0.22f, 0.28f), daylight);
+}
 
 float shadowFactor(float3 worldPosition, float3 normal) {
     if (shadowEnabled < 0.5f) return 1.0f;
@@ -64,7 +75,6 @@ float shadowFactor(float3 worldPosition, float3 normal) {
     return lerp(1.0f, visibility / max(samples, 1.0f), shadowStrength);
 }
 
-static const float3 metroFogColor = float3(0.16f, 0.22f, 0.28f);
 static const float overviewDepthSeparation = 0.75f;
 
 float metroDistanceFog(float3 world_position) {
@@ -253,7 +263,8 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     const float ndotl = saturate(dot(normal, sun));
     const float hemi = saturate(normal.y * 0.5f + 0.5f);
     const float shadow = shadowFactor(input.worldPosition, normal);
-    const float lighting = 0.30f + hemi * 0.20f + ndotl * 0.68f * shadow;
+    const float3 lighting = sceneAmbientColor() * (0.82f + hemi * 0.38f) +
+        sunColor * (ndotl * 0.82f * shadow * daylight);
     float3 lit = saturate(color * lighting);
     const bool on_water = water_type != 0 && shore_packed >= 0.78f;
     if (on_water) {
@@ -261,7 +272,10 @@ float4 mainPS(PixelInput input) : SV_TARGET {
             (water_type == 3 ? float3(0.08f, 0.20f, 0.28f) : float3(0.10f, 0.28f, 0.36f));
         const float spec = pow(saturate(dot(normal, normalize(sun + float3(0.0f, 1.0f, 0.0f)))), 48.0f);
         const float fresnel = pow(1.0f - saturate(normal.y), 5.0f);
-        lit = saturate(water_col * (0.48f + hemi * 0.20f + ndotl * 0.38f) + spec * 0.16f + fresnel * 0.10f);
+        const float3 water_light = sceneAmbientColor() * (0.92f + hemi * 0.30f) +
+            sunColor * (ndotl * 0.50f * daylight);
+        lit = saturate(water_col * water_light +
+            (spec * 0.16f + fresnel * 0.10f) * sunColor * daylight);
     }
 
     float3 debug = lit;
@@ -289,7 +303,7 @@ float4 mainPS(PixelInput input) : SV_TARGET {
         debug = float3(curvature, curvature * 0.85f, 0.20f);
     }
     if (debugMode == 0) {
-        debug = lerp(debug, metroFogColor, metroDistanceFog(input.worldPosition));
+        debug = lerp(debug, metroFogColor(), metroDistanceFog(input.worldPosition));
     }
     // Overview is drawn first and remains the authoritative map-scale water
     // coverage. Fade the resident terrain's water/shore material to that color

@@ -149,6 +149,7 @@ struct RoadJunctionGeometry {
     std::size_t sidewalk_corner_patches = 0;
     std::size_t stop_lines = 0;
     std::size_t crosswalk_stripes = 0;
+    std::size_t median_crossing_infills = 0;
     std::size_t curb_ramps = 0;
     std::size_t tactile_patches = 0;
     bool width_transition = false;

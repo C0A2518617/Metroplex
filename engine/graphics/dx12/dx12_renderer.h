@@ -15,6 +15,7 @@
 #include <wrl/client.h>
 
 #include <cstdint>
+#include <cmath>
 #include <filesystem>
 #include <memory>
 #include <optional>
@@ -103,6 +104,9 @@ public:
     }
     void set_visual_quality(std::uint32_t quality) noexcept {
         visual_quality_ = quality > 2U ? 2U : quality;
+    }
+    void set_time_of_day(float hour) noexcept {
+        time_of_day_hours_ = std::isfinite(hour) ? hour : 8.0F;
     }
     void begin_resource_uploads() noexcept {
         frame_metrics_.last_upload_bytes = 0U;
@@ -396,6 +400,7 @@ private:
     bool tearing_supported_ = false;
     double draw_distance_scale_ = 1.0;
     std::uint32_t visual_quality_ = 1U;
+    float time_of_day_hours_ = 8.0F;
     std::uint32_t index_count_ = 0;
     RoadCamera camera_{};
     terrain::TerrainFixture terrain_fixture_ = terrain::TerrainFixture::Rolling;

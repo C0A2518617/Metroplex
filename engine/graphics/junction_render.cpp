@@ -328,6 +328,30 @@ void append_marking_quad(RoadRenderMesh& mesh, std::array<transport::RoadGeometr
         base, base + 2U, base + 3U});
 }
 
+void append_crossing_infill_quad(RoadRenderMesh& mesh,
+    std::array<transport::RoadGeometryPoint, 4U> points,
+    const terrain::TerrainHeightfield* terrain, std::uint32_t profile_code) {
+    if (polygon_area(points) < 0.0) std::swap(points[1], points[3]);
+    const auto base = static_cast<std::uint32_t>(mesh.vertices.size());
+    const auto flags = static_cast<std::uint32_t>(RoadRenderJunction | RoadRenderCorridorBand |
+        RoadRenderCurbRamp) |
+        (static_cast<std::uint32_t>(corridor::CorridorElementType::VehicleLane) << road_render_element_shift) |
+        (static_cast<std::uint32_t>(corridor::CorridorSurface::Asphalt) << road_render_surface_shift);
+    for (const auto point : points) {
+        const auto height = (terrain == nullptr ? road_surface_render_offset :
+            static_cast<double>(terrain->sample_render_height(point.x, point.y)) +
+                road_surface_render_offset) + 0.002;
+        RoadRenderVertex vertex{{static_cast<float>(point.x), static_cast<float>(height),
+            static_cast<float>(point.y)}, {0.32F, 0.33F, 0.34F, 1.0F}};
+        vertex.road_profile = profile_code;
+        vertex.road_flags = flags;
+        mesh.vertices.push_back(vertex);
+        mesh.structural_values.push_back(0U);
+    }
+    mesh.indices.insert(mesh.indices.end(), {base, base + 1U, base + 2U,
+        base, base + 2U, base + 3U});
+}
+
 void append_pedestrian_quad(RoadRenderMesh& mesh,
     std::array<transport::RoadGeometryPoint, 4U> points, std::array<double, 4U> height_offsets,
     const terrain::TerrainHeightfield* terrain, std::uint32_t profile_code,
@@ -1006,6 +1030,36 @@ RoadJunctionGeometry build_road_junction_geometry(const transport::RoadNetworkSo
             const auto fitted_bar = used_width <= crossing_width ? target_bar :
                 crossing_width / static_cast<double>(stripe_count * 2U - 1U);
             const auto fitted_gap = used_width <= crossing_width ? target_gap : fitted_bar;
+
+            // A raised median is cut back through the zebra crossing and its
+            // adjacent stop-line clearance. Keep that entire opening paved at
+            // road level so no terrain strip remains before the median resumes.
+            for (const auto& band : runtime.bands) {
+                if (band.type != corridor::CorridorElementType::Median) continue;
+                const auto band_minimum = approach.output.at_from_node ?
+                    band.minimum_offset : -band.maximum_offset;
+                const auto band_maximum = approach.output.at_from_node ?
+                    band.maximum_offset : -band.minimum_offset;
+                const auto infill_minimum = std::max(crossing_minimum, band_minimum);
+                const auto infill_maximum = std::min(crossing_maximum, band_maximum);
+                if (infill_maximum <= infill_minimum + junction_epsilon) continue;
+                const auto infill_depth = std::max(crosswalk_depth,
+                    approach.output.cutback.marking_clearance);
+                const auto center = add_scaled(approach.output.cutback.center,
+                    approach.direction, infill_depth * 0.5);
+                append_crossing_infill_quad(result.mesh, {
+                    add_scaled(add_scaled(center, approach.direction, -infill_depth * 0.5),
+                        approach.normal, infill_minimum),
+                    add_scaled(add_scaled(center, approach.direction, infill_depth * 0.5),
+                        approach.normal, infill_minimum),
+                    add_scaled(add_scaled(center, approach.direction, infill_depth * 0.5),
+                        approach.normal, infill_maximum),
+                    add_scaled(add_scaled(center, approach.direction, -infill_depth * 0.5),
+                        approach.normal, infill_maximum)},
+                    terrain, profile_code);
+                ++result.median_crossing_infills;
+            }
+
             for (std::size_t stripe = 0U; stripe < stripe_count; ++stripe) {
                 const auto lateral = crossing_minimum + margin + fitted_bar * 0.5 +
                     static_cast<double>(stripe) * (fitted_bar + fitted_gap);

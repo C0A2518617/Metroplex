@@ -1,0 +1,120 @@
+#pragma once
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstdint>
+#include <numbers>
+#include <string_view>
+
+namespace metroplex::graphics {
+
+inline constexpr std::uint64_t simulation_ticks_per_hour = 600U;
+inline constexpr std::uint64_t simulation_ticks_per_day = simulation_ticks_per_hour * 24U;
+inline constexpr double simulation_start_hour = 8.0;
+
+enum class DayPhase : std::uint8_t { Night, Morning, Day, Evening };
+
+struct SimulationTimeOfDay {
+    float hour = static_cast<float>(simulation_start_hour);
+    std::uint8_t display_hour = 8U;
+    std::uint8_t minute = 0U;
+    DayPhase phase = DayPhase::Morning;
+};
+
+struct SolarLighting {
+    std::array<float, 3> direction{-0.35F, 0.82F, -0.42F};
+    std::array<float, 3> sun_color{1.0F, 0.96F, 0.84F};
+    std::array<float, 3> ambient_color{0.38F, 0.42F, 0.48F};
+    std::array<float, 3> sky_color{0.15F, 0.22F, 0.32F};
+    float daylight = 1.0F;
+    float night = 0.0F;
+    float exposure = 1.04F;
+    bool casts_shadows = true;
+};
+
+[[nodiscard]] inline float wrap_hour(float hour) noexcept {
+    if (!std::isfinite(hour)) return static_cast<float>(simulation_start_hour);
+    hour = std::fmod(hour, 24.0F);
+    return hour < 0.0F ? hour + 24.0F : hour;
+}
+
+[[nodiscard]] inline DayPhase day_phase(float hour) noexcept {
+    hour = wrap_hour(hour);
+    if (hour < 5.0F || hour >= 21.0F) return DayPhase::Night;
+    if (hour < 10.0F) return DayPhase::Morning;
+    if (hour < 17.0F) return DayPhase::Day;
+    return DayPhase::Evening;
+}
+
+[[nodiscard]] inline std::string_view day_phase_name_ja(DayPhase phase) noexcept {
+    switch (phase) {
+    case DayPhase::Night: return "夜";
+    case DayPhase::Morning: return "朝";
+    case DayPhase::Day: return "昼";
+    case DayPhase::Evening: return "夕方";
+    }
+    return "昼";
+}
+
+[[nodiscard]] inline SimulationTimeOfDay simulation_time_of_day(
+    std::uint64_t simulation_tick) noexcept {
+    const auto tick_in_day = simulation_tick % simulation_ticks_per_day;
+    const double elapsed_hours = static_cast<double>(tick_in_day) /
+        static_cast<double>(simulation_ticks_per_hour);
+    const float hour = wrap_hour(static_cast<float>(simulation_start_hour + elapsed_hours));
+    const auto total_minutes = static_cast<std::uint32_t>(hour * 60.0F) % (24U * 60U);
+    return {hour, static_cast<std::uint8_t>(total_minutes / 60U),
+        static_cast<std::uint8_t>(total_minutes % 60U), day_phase(hour)};
+}
+
+[[nodiscard]] inline SimulationTimeOfDay simulation_time_at_hour(float requested_hour) noexcept {
+    const float hour = wrap_hour(requested_hour);
+    const auto total_minutes = static_cast<std::uint32_t>(hour * 60.0F) % (24U * 60U);
+    return {hour, static_cast<std::uint8_t>(total_minutes / 60U),
+        static_cast<std::uint8_t>(total_minutes % 60U), day_phase(hour)};
+}
+
+[[nodiscard]] inline SolarLighting evaluate_solar_lighting(float hour) noexcept {
+    hour = wrap_hour(hour);
+    const float solar_phase = (hour - 6.0F) * std::numbers::pi_v<float> / 12.0F;
+    const float elevation_wave = std::sin(solar_phase);
+    const auto smoothstep = [](float minimum, float maximum, float value) {
+        const float t = std::clamp((value - minimum) / (maximum - minimum), 0.0F, 1.0F);
+        return t * t * (3.0F - 2.0F * t);
+    };
+    const float daylight = smoothstep(-0.12F, 0.55F, elevation_wave);
+    const float visible_elevation = std::clamp(elevation_wave * 0.88F, 0.035F, 0.92F);
+    const float horizontal = std::sqrt(std::max(0.0F, 1.0F - visible_elevation * visible_elevation));
+    constexpr float noon_azimuth = -2.4468544F;
+    const float azimuth = noon_azimuth + (hour - 12.0F) * std::numbers::pi_v<float> / 12.0F;
+    const float twilight = daylight * (1.0F - smoothstep(0.12F, 0.58F, elevation_wave));
+    const float high_sun = smoothstep(0.08F, 0.72F, elevation_wave);
+
+    SolarLighting result{};
+    result.direction = {std::sin(azimuth) * horizontal, visible_elevation,
+        std::cos(azimuth) * horizontal};
+    const std::array<float, 3> warm{1.0F, 0.47F, 0.22F};
+    const std::array<float, 3> noon{1.0F, 0.96F, 0.84F};
+    const std::array<float, 3> night_ambient{0.025F, 0.045F, 0.095F};
+    const std::array<float, 3> day_ambient{0.38F, 0.42F, 0.48F};
+    const std::array<float, 3> night_sky{0.008F, 0.016F, 0.045F};
+    const std::array<float, 3> day_sky{0.15F, 0.22F, 0.32F};
+    for (std::size_t index = 0U; index < 3U; ++index) {
+        result.sun_color[index] = (warm[index] + (noon[index] - warm[index]) * high_sun) *
+            (0.20F + daylight * 0.80F);
+        result.ambient_color[index] = night_ambient[index] +
+            (day_ambient[index] - night_ambient[index]) * daylight;
+        result.sky_color[index] = night_sky[index] +
+            (day_sky[index] - night_sky[index]) * daylight;
+    }
+    result.sky_color[0] += twilight * 0.16F;
+    result.sky_color[1] += twilight * 0.055F;
+    result.daylight = daylight;
+    result.night = 1.0F - daylight;
+    result.exposure = 1.16F - daylight * 0.12F;
+    result.casts_shadows = daylight > 0.12F && elevation_wave > 0.025F;
+    return result;
+}
+
+} // namespace metroplex::graphics

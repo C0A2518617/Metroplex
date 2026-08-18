@@ -19,6 +19,20 @@ half-resolution SSAO and 3 x 3 PCF. High increases AO radius/strength, uses
 All presets keep the HDR/tone-map path so presentation does not change color
 space when settings are switched.
 
+The scene clock covers a full 24-hour cycle. One in-game hour is 600 simulation
+ticks, starting at 08:00 for a new city. Solar azimuth and elevation move
+continuously, so morning/evening shadows are longer than noon shadows; sunlight,
+ambient skylight, fog/clear color, exposure, and emissive windows/road lamps
+blend through morning, day, evening, and night. Sun shadows switch off only
+after the sun falls below the horizon. `--time-of-day=<0..24>` freezes a launch
+at a selected hour for deterministic art review.
+
+Raised medians use the pedestrian-crossing clearance from junction geometry,
+leaving the complete zebra path open. Their two sides and both crossing-facing
+ends are capped with curb-face geometry. Traffic signals share the road shadow
+pass, with a thin-caster depth bias sized for poles and mast arms instead of the
+terrain bias.
+
 The main depth buffer is `R32_TYPELESS`, viewed as `D32_FLOAT` while rendering
 and `R32_FLOAT` while SSAO samples it. Explicit resource barriers return depth
 to `DEPTH_WRITE` before the next frame. GPU frame timestamps and draw/triangle

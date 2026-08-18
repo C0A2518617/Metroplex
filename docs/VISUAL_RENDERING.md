@@ -10,6 +10,11 @@ overlay after this pass. This separation keeps text exact while allowing sun,
 water highlights, and future emissive content to exceed the old direct-to-
 backbuffer range without clipping early.
 
+The renderer derives a continuous sun direction and light palette from the
+24-hour simulation clock. Dawn and dusk use warm, low-angle light with long
+shadows; noon uses a high neutral sun; night uses dark blue ambient/sky light,
+emissive windows and road lamps, and no below-horizon directional shadow.
+
 Visual variation is derived from stable instance IDs and is not simulation state. It therefore survives save/load and does not affect simulation determinism.
 
 Window emissive state uses the same principle: `evaluate_window_lighting()` combines a stable building ID, land-use pattern and normalized day phase. Residential, office, commercial and industrial schedules have different day/night tendencies without simulating individual rooms or storing per-window state.
