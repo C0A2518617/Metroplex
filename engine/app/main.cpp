@@ -43,6 +43,8 @@
 #include "engine/terrain/hydrology.h"
 #include "engine/terrain/water_geography.h"
 #include "engine/terrain/terrain_material.h"
+#include "engine/assets/published_asset_catalog.h"
+#include "engine/graphics/asset_preview.h"
 #include "engine/power/power_utility.h"
 #include "engine/water/water_utility.h"
 #include "engine/ui/player_ui.h"
@@ -140,7 +142,11 @@ std::vector<metroplex::graphics::TerrainRenderCutout> tunnel_terrain_cutouts(
                 portal.tangent_z * tunnel_direction,
                 half_length,
                 portal.opening_width * 0.5 + 0.45,
-                1.0e6});
+                // Only remove terrain up to the portal crown.  A very large
+                // sentinel here cuts unrelated hillside triangles and leaves
+                // an oversized void around the entrance; the opaque portal
+                // shell remains responsible for the actual opening.
+                portal.elevation + portal.opening_height + 0.50});
         }
     }
     return result;
@@ -1962,6 +1968,25 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         bool road_start_on_elevated_surface = false;
         corridor::RoadBuilderEditor road_builder_editor;
         std::optional<corridor::CorridorAssetReference> active_custom_road;
+        assets::PublishedAssetCatalog published_asset_catalog;
+        struct AssetBuilderState {
+            bool open = false;
+            assets::AssetDocument draft{};
+            std::optional<assets::AssetRevision> selected;
+            std::string status = "Idle";
+            std::string error;
+            double position_x = 0.0;
+            double position_z = 0.0;
+            graphics::RoadRenderMesh preview_mesh;
+            graphics::RoadRenderMesh placed_mesh;
+        } asset_builder;
+        {
+            std::string catalog_error;
+            if (!published_asset_catalog.load_directory(runtime_paths.user_data_root / "assets", &catalog_error) &&
+                !catalog_error.empty()) {
+                core::log_format(core::LogLevel::Warning, "Published asset catalog load skipped: {}", catalog_error);
+            }
+        }
         transport::RoadPlacementPreview road_preview_state{};
         double road_preview_cost = 0.0;
         bool road_preview_funds_ok = true;
@@ -2023,6 +2048,50 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             sewage_network.add_node({id, x, z});
             power_network.add_node({id, x, z});
             return id;
+        };
+        const auto asset_key = [](assets::AssetRevision ref) {
+            return assets::to_string(ref.id) + ":" + std::to_string(ref.revision);
+        };
+        const auto parse_asset_key = [](std::string_view value) -> std::optional<assets::AssetRevision> {
+            const auto separator = value.rfind(':');
+            if (separator == std::string_view::npos) return {};
+            assets::AssetRevision result{};
+            if (!assets::parse_uuid(std::string(value.substr(0, separator)), result.id)) return {};
+            try {
+                std::size_t used = 0U;
+                result.revision = std::stoull(std::string(value.substr(separator + 1U)), &used);
+                if (used != value.size() - separator - 1U || result.revision == 0U) return {};
+            } catch (...) { return {}; }
+            return result;
+        };
+        const auto translate_asset_mesh = [&](graphics::RoadRenderMesh mesh,
+            double x, double z) {
+            const auto ground = static_cast<float>(terrain_heightfield.sample_render_height(x, z));
+            for (auto& vertex : mesh.vertices) {
+                vertex.position[0] += static_cast<float>(x);
+                vertex.position[1] += ground;
+                vertex.position[2] += static_cast<float>(z);
+            }
+            return mesh;
+        };
+        const auto load_asset_mesh = [&](const assets::AssetDocument& document,
+            double x, double z, graphics::RoadRenderMesh& output, std::string& error) {
+            graphics::RoadRenderMesh loaded;
+            if (!graphics::load_asset_preview_obj(runtime_paths.asset_root, document, loaded, &error)) return false;
+            if (loaded.vertices.size() > 100000U || loaded.indices.size() > 300000U) {
+                error = "Asset preview exceeds render limits"; return false;
+            }
+            output = translate_asset_mesh(std::move(loaded), x, z);
+            return true;
+        };
+        const auto append_asset_mesh = [](graphics::RoadRenderMesh& destination,
+            const graphics::RoadRenderMesh& source) {
+            if (destination.vertices.size() + source.vertices.size() > 200000U ||
+                destination.indices.size() + source.indices.size() > 600000U) return false;
+            const auto base = static_cast<std::uint32_t>(destination.vertices.size());
+            destination.vertices.insert(destination.vertices.end(), source.vertices.begin(), source.vertices.end());
+            for (const auto index : source.indices) destination.indices.push_back(base + index);
+            return true;
         };
         // Only the complete hydrology halo is generated synchronously. The
         // surrounding visible ring streams from the terrain workers after the
@@ -2618,6 +2687,34 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     << ",\"selected\":" << (element.id == road_builder_editor.selected_element_id() ? "true" : "false") << '}';
             }
             snapshot << "]}}";
+        };
+        const auto append_asset_builder_snapshot = [&](std::ostringstream& snapshot) {
+            snapshot << ",\"assetBuilder\":{\"open\":" << (asset_builder.open ? "true" : "false")
+                << ",\"assetId\":\"" << (asset_builder.draft.id == assets::AssetUuid{} ? "" : assets::to_string(asset_builder.draft.id))
+                << "\",\"selectedAssetKey\":\"" << (asset_builder.selected ? asset_key(*asset_builder.selected) : "")
+                << "\",\"assets\":[";
+            bool first = true;
+            for (const auto& ref : published_asset_catalog.revisions()) {
+                const auto* document = published_asset_catalog.resolve(ref);
+                if (document == nullptr) continue;
+                if (!first) snapshot << ',';
+                first = false;
+                snapshot << "{\"key\":\"" << asset_key(ref) << "\",\"id\":\"" << assets::to_string(ref.id)
+                    << "\",\"name\":\"" << json_escape(document->name) << "\",\"revision\":" << ref.revision << '}';
+            }
+            snapshot << "],\"document\":{\"name\":\"" << json_escape(asset_builder.draft.name)
+                << "\",\"meshPath\":\"" << json_escape(asset_builder.draft.mesh_path)
+                << "\",\"positionX\":" << asset_builder.position_x << ",\"positionZ\":" << asset_builder.position_z
+                << ",\"size\":" << asset_builder.draft.transform.size
+                << ",\"groundOffset\":" << asset_builder.draft.transform.ground_offset
+                << ",\"orientation\":" << asset_builder.draft.transform.orientation_degrees
+                << ",\"texture\":\"" << (asset_builder.draft.materials.empty() ? "" : json_escape(asset_builder.draft.materials.front().texture))
+                << "\",\"reflectivity\":" << (asset_builder.draft.materials.empty() ? 0.0F : asset_builder.draft.materials.front().reflectivity)
+                << ",\"roughness\":" << (asset_builder.draft.materials.empty() ? 0.5F : asset_builder.draft.materials.front().roughness)
+                << ",\"emission\":" << (asset_builder.draft.materials.empty() ? 0.0F : asset_builder.draft.materials.front().emission)
+                << "},\"dirty\":false,\"validationError\":\"" << json_escape(asset_builder.error)
+                << "\",\"status\":\"" << json_escape(asset_builder.status)
+                << "\",\"runtimeReady\":" << (asset_builder.selected ? "true" : "false") << '}';
         };
         const auto process_player_commands = [&] {
             for (const auto& command : player_commands.drain()) {
@@ -3932,6 +4029,80 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     if (!builder_error.empty()) {
                         notification_feed.push(builder_error, ui::NotificationSeverity::Warning, utility_tick);
                     }
+                    continue;
+                }
+                if (*type == "assetBuilder") {
+                    const auto action = web_json_string(message, "action").value_or("");
+                    const auto previous = asset_builder;
+                    std::string builder_error;
+                    const auto document_from_message = [&](assets::AssetDocument draft) {
+                        if (const auto value = web_json_string(message, "name")) draft.name = *value;
+                        if (const auto value = web_json_string(message, "meshPath")) draft.mesh_path = *value;
+                        if (const auto value = web_json_number(message, "size")) draft.transform.size = static_cast<float>(*value);
+                        if (const auto value = web_json_number(message, "groundOffset")) draft.transform.ground_offset = static_cast<float>(*value);
+                        if (const auto value = web_json_number(message, "orientation")) draft.transform.orientation_degrees = static_cast<float>(*value);
+                        if (draft.materials.empty()) draft.materials.push_back({"default", "", 0.15F, 0.55F, 0.0F});
+                        if (const auto value = web_json_string(message, "texture")) draft.materials.front().texture = *value;
+                        if (const auto value = web_json_number(message, "reflectivity")) draft.materials.front().reflectivity = static_cast<float>(*value);
+                        if (const auto value = web_json_number(message, "roughness")) draft.materials.front().roughness = static_cast<float>(*value);
+                        if (const auto value = web_json_number(message, "emission")) draft.materials.front().emission = static_cast<float>(*value);
+                        return draft;
+                    };
+                    if (action == "open") {
+                        asset_builder.open = true; asset_builder.error.clear(); asset_builder.status = "Ready";
+                    } else if (action == "close") {
+                        asset_builder.open = false; asset_builder.preview_mesh = {};
+                    } else if (action == "new") {
+                        assets::AssetDocument draft{};
+                        draft.id = assets::make_asset_uuid();
+                        draft.name = "Asset"; draft.mesh_path = "models/asset_builder_demo.obj";
+                        draft.materials.push_back({"default", "", 0.15F, 0.55F, 0.0F});
+                        if (!assets::validate(draft, &builder_error)) { asset_builder = previous; }
+                        else { asset_builder.open = true; asset_builder.draft = std::move(draft); asset_builder.selected.reset(); asset_builder.preview_mesh = {}; asset_builder.error.clear(); asset_builder.status = "Draft"; }
+                    } else if (action == "select" || action == "load") {
+                        const auto reference = parse_asset_key(web_json_string(message, "assetKey").value_or(""));
+                        const auto* document = reference ? published_asset_catalog.resolve(*reference) : nullptr;
+                        if (!reference || document == nullptr) builder_error = "Asset revision is missing";
+                        else { asset_builder.open = true; asset_builder.draft = *document; asset_builder.selected = *reference; asset_builder.status = "Loaded"; asset_builder.error.clear(); }
+                    } else if (action == "preview") {
+                        auto draft = document_from_message(asset_builder.draft);
+                        double preview_x = asset_builder.position_x;
+                        double preview_z = asset_builder.position_z;
+                        if (const auto value = web_json_number(message, "positionX")) preview_x = *value;
+                        if (const auto value = web_json_number(message, "positionZ")) preview_z = *value;
+                        if (!std::isfinite(preview_x) || !std::isfinite(preview_z) ||
+                            std::abs(preview_x) > 1.0e6 || std::abs(preview_z) > 1.0e6)
+                            builder_error = "Asset position is out of range";
+                        if (!builder_error.empty() || !assets::validate(draft, &builder_error) || !load_asset_mesh(draft, preview_x, preview_z, asset_builder.preview_mesh, builder_error)) {
+                            asset_builder = previous;
+                        } else { asset_builder.draft = std::move(draft); asset_builder.position_x = preview_x; asset_builder.position_z = preview_z; asset_builder.error.clear(); asset_builder.status = "Preview"; }
+                    } else if (action == "save") {
+                        auto draft = document_from_message(asset_builder.draft);
+                        if (!assets::validate(draft, &builder_error)) builder_error = builder_error.empty() ? "Invalid asset" : builder_error;
+                        else {
+                            const auto root = runtime_paths.user_data_root / "assets" / "drafts";
+                            std::error_code ec; std::filesystem::create_directories(root, ec);
+                            if (ec || !assets::save_document(root / (assets::to_string(draft.id) + ".masset"), draft, &builder_error)) builder_error = builder_error.empty() ? "Asset save failed" : builder_error;
+                            else { asset_builder.draft = std::move(draft); asset_builder.status = "Saved"; }
+                        }
+                    } else if (action == "publish") {
+                        auto draft = document_from_message(asset_builder.draft);
+                        assets::AssetRevision reference{};
+                        if (!assets::validate(draft, &builder_error) || !published_asset_catalog.publish(draft, runtime_paths.user_data_root / "assets", reference, &builder_error)) builder_error = builder_error.empty() ? "Asset publish failed" : builder_error;
+                        else { asset_builder.draft = std::move(draft); asset_builder.selected = reference; asset_builder.status = "Published"; asset_builder.error.clear(); }
+                    } else if (action == "place") {
+                        const auto reference = parse_asset_key(web_json_string(message, "assetKey").value_or(""));
+                        const auto* published = reference ? published_asset_catalog.resolve(*reference) : nullptr;
+                        if (!reference || published == nullptr) builder_error = "Published asset revision is required";
+                        else {
+                            graphics::RoadRenderMesh candidate;
+                            auto placed = asset_builder.placed_mesh;
+                            if (!load_asset_mesh(*published, asset_builder.position_x, asset_builder.position_z, candidate, builder_error) || !append_asset_mesh(placed, candidate)) builder_error = builder_error.empty() ? "Asset placement limit exceeded" : builder_error;
+                            else { asset_builder.selected = *reference; asset_builder.preview_mesh = std::move(candidate); asset_builder.placed_mesh = std::move(placed); asset_builder.status = "Placed"; asset_builder.error.clear(); preview_upload_required = true; }
+                        }
+                    } else { builder_error = "Unknown asset builder action"; }
+                    if (!builder_error.empty()) { asset_builder.error = builder_error; asset_builder.status = "Error"; asset_builder = (action == "open" || action == "close") ? asset_builder : previous; asset_builder.error = builder_error; asset_builder.status = "Error"; }
+                    else preview_upload_required = true;
                     continue;
                 }
                 if (*type == "control") {
@@ -5470,6 +5641,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         << ",\"highlight\":\"" << web_tutorial_highlight(tutorial_snapshot.highlight)
                         << "\"}";
                     append_road_builder_snapshot(snapshot);
+                    append_asset_builder_snapshot(snapshot);
                     snapshot << '}';
                     if (web_ui.post_json(snapshot.str())) last_web_ui_snapshot = frame_time;
                 }
@@ -5904,7 +6076,15 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                                 std::clamp(camera.world_height * 0.012, 0.72, 4.0),
                                 cursor_on_road_surface, !road_tool.placing() || road_preview_state.valid);
                         }
-                        renderer.set_preview_mesh(road_mesh);
+                        if (!road_tool.placing() && !road_pointer_active &&
+                            (!asset_builder.placed_mesh.vertices.empty() || asset_builder.open)) {
+                            auto asset_mesh = asset_builder.placed_mesh;
+                            if (asset_builder.open)
+                                (void)append_asset_mesh(asset_mesh, asset_builder.preview_mesh);
+                            renderer.set_preview_mesh(asset_mesh);
+                        } else {
+                            renderer.set_preview_mesh(road_mesh);
+                        }
                     }
                     preview_upload_required = false;
                 }

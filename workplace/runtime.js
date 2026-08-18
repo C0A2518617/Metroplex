@@ -29,6 +29,9 @@
   setTimeout(() => { help.style.opacity = '0'; }, 6500);
 
   const send = message => window.chrome.webview.postMessage(message);
+  // Asset Builder uses the same bridge namespace as the existing Road Builder
+  // but keeps its payload isolated from player construction commands.
+  window.sendAssetBuilder = (action, payload = {}) => send({ type: 'assetBuilder', action, ...payload });
   send({ type: 'ready' });
   const controlMap = {
     roads: 'Roads', zones: 'Zoning', build: 'InspectTool', transit: 'Rail',
@@ -280,6 +283,7 @@
   window.chrome.webview.addEventListener('message', event => {
     const state = event.data;
     if (!state || state.type !== 'snapshot') return;
+    window.applyAssetBuilderSnapshot?.(state.assetBuilder);
     const population = document.querySelector('.metric[data-chart="pop"] .value');
     const cash = document.querySelector('.metric[data-chart="money"] .value');
     const net = document.querySelector('.metric[data-chart="net"] .value');

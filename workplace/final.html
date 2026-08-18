@@ -4426,6 +4426,36 @@ menuLayer.addEventListener('click', e => {
   if (e.target === menuLayer) closeMenu();
 });
 </script>
+<button id="assetBuilderOpen" style="position:fixed;left:18px;top:128px;z-index:40;background:#18362c;color:#dfffea;border:1px solid #5bd49a;border-radius:8px;padding:8px 12px">Asset</button>
+<section id="assetBuilderModal" hidden style="position:fixed;top:0;right:0;bottom:0;width:min(480px,42vw);z-index:80;background:#10201d;color:#e6f2ea;border-left:1px solid #5bd49a;padding:22px;box-shadow:-20px 0 80px #000b;font:14px sans-serif;overflow:auto">
+  <header style="display:flex;justify-content:space-between;align-items:center"><h2 style="margin:0">Asset Builder</h2><button id="assetBuilderClose">×</button></header>
+  <p style="color:#72d9a4">左側の3Dビューを操作して配置を確認できます。</p>
+  <div style="display:grid;grid-template-columns:140px 1fr;gap:16px;margin-top:16px">
+    <aside><button id="assetBuilderNew">New Asset</button><button id="assetBuilderLoad">Load</button><div id="assetBuilderList" style="margin-top:12px"></div></aside>
+    <form id="assetBuilderForm" style="display:grid;gap:7px">
+      <label>Name <input name="name"></label><label>OBJ path <input name="meshPath" placeholder="models/asset_builder_demo.obj"></label><label>Position X <input name="positionX" type="number" step=".1" value="0"></label><label>Position Z <input name="positionZ" type="number" step=".1" value="0"></label>
+      <label>Size <input name="size" type="number" step=".01" value="1"></label><label>Ground offset <input name="groundOffset" type="number" step=".01" value="0"></label><label>Orientation° <input name="orientation" type="number" step="1" value="0"></label>
+      <label>Texture <input name="texture"></label><label>Reflection <input name="reflectivity" type="number" min="0" max="1" step=".01" value=".2"></label><label>Roughness <input name="roughness" type="number" min="0" max="1" step=".01" value=".6"></label><label>Emission <input name="emission" type="number" min="0" max="1000" step=".01" value="0"></label>
+      <div id="assetBuilderStatus">No asset selected</div><div><button type="button" data-asset-action="preview">Preview</button><button type="button" data-asset-action="save">Save</button><button type="button" data-asset-action="publish">Publish</button><button type="button" data-asset-action="place">Place</button></div>
+    </form>
+  </div>
+</section>
+<script>
+(() => {
+  const modal=document.getElementById('assetBuilderModal'), form=document.getElementById('assetBuilderForm'), send=m=>window.chrome?.webview?.postMessage({type:'assetBuilder',...m});
+  let selectedAssetKey='';
+  const fields=['name','meshPath','positionX','positionZ','size','groundOffset','orientation','texture','reflectivity','roughness','emission'];
+  const read=()=>Object.fromEntries(fields.map(k=>[k,form.elements[k].type==='number'?Number(form.elements[k].value):form.elements[k].value]));
+  const emit=action=>{const message={action};if(action==='select'||action==='load'||action==='place')message.assetKey=selectedAssetKey;if(action==='new'||action==='preview'||action==='save'||action==='publish')message.document=read();send(message);};
+  document.getElementById('assetBuilderClose').onclick=()=>{modal.hidden=true;send({action:'close'});};
+  document.getElementById('assetBuilderNew').onclick=()=>{selectedAssetKey='';form.reset();modal.hidden=false;send({action:'new',document:read()});};
+  document.getElementById('assetBuilderLoad').onclick=()=>emit('load');
+  form.querySelectorAll('[data-asset-action]').forEach(b=>b.onclick=()=>emit(b.dataset.assetAction));
+  window.openAssetBuilder=()=>{modal.hidden=false;send({action:'open'});};
+  document.getElementById('assetBuilderOpen').onclick=window.openAssetBuilder;
+  window.applyAssetBuilderSnapshot=s=>{if(!s)return;modal.hidden=!s.open;if(Object.prototype.hasOwnProperty.call(s,'selectedAssetKey'))selectedAssetKey=String(s.selectedAssetKey||'');const d=s.document||{};for(const k of fields)if(form.elements[k]&&d[k]!==undefined)form.elements[k].value=d[k];document.getElementById('assetBuilderStatus').textContent=s.validationError||s.status||'Ready';const list=document.getElementById('assetBuilderList');list.replaceChildren();(s.assets||[]).forEach(a=>{const b=document.createElement('button');const key=String(a.key||'');b.dataset.key=key;b.textContent=`${String(a.name||'Unnamed')} · rev ${Number(a.revision)||0}`;b.onclick=()=>{selectedAssetKey=key;send({action:'select',assetKey:key});};list.appendChild(b);});};
+})();
+</script>
 <script src="icons/metroplex_ui_icons.js"></script>
 <script src="web_icons.js"></script>
 <script src="runtime.js"></script>
