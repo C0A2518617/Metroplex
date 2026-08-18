@@ -9,7 +9,7 @@ namespace metroplex::assets {
 AssetType infer_asset_type(const std::filesystem::path& source) {
     const auto extension = source.extension().wstring();
     if (extension == L".png" || extension == L".jpg" || extension == L".jpeg" || extension == L".tga") return AssetType::Texture;
-    if (extension == L".fbx" || extension == L".obj" || extension == L".gltf") return AssetType::Mesh;
+    if (extension == L".fbx" || extension == L".obj" || extension == L".gltf" || extension == L".glb") return AssetType::Mesh;
     if (extension == L".json") return AssetType::Definition;
     if (extension == L".map") return AssetType::Map;
     return AssetType::Generic;

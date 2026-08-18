@@ -1,0 +1,25 @@
+#pragma once
+
+#include "engine/assets/asset_builder.h"
+#include "engine/graphics/road_render.h"
+
+#include <filesystem>
+#include <string>
+
+namespace metroplex::graphics {
+
+struct AssetPreviewLimits {
+    std::size_t max_input_bytes = 8U * 1024U * 1024U;
+    std::size_t max_vertices = 100000;
+    std::size_t max_indices = 300000;
+};
+
+// Loads a safe, root-relative ASCII OBJ and converts it to the existing basic
+// preview mesh contract (authored normals are used for face shading because
+// RoadRenderVertex has no normal attribute). The importer is render-only: it never
+// writes simulation/save state and rejects absolute/parent-traversal paths.
+[[nodiscard]] bool load_asset_preview_obj(const std::filesystem::path& asset_root,
+    const assets::AssetDocument& document, RoadRenderMesh& output,
+    std::string* error = nullptr, AssetPreviewLimits limits = {});
+
+} // namespace metroplex::graphics

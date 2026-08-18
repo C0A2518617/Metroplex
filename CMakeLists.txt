@@ -41,6 +41,9 @@ set(METROPLEX_ENGINE_SOURCES
     engine/assets/runtime_asset.cpp
     engine/assets/material_runtime.cpp
     engine/assets/mtx_asset.cpp
+    engine/assets/asset_builder.cpp
+    engine/assets/published_asset_catalog.cpp
+    engine/graphics/asset_preview.cpp
     engine/graphics/rhi/rhi.cpp
     engine/graphics/corridor_render.cpp
     engine/graphics/junction_render.cpp
@@ -83,6 +86,8 @@ set(METROPLEX_ENGINE_SOURCES
     engine/transport/network_assignment.cpp
     engine/transport/congestion_assignment.cpp
     engine/rail/rail_network.cpp
+    engine/rail/station_builder.cpp
+    engine/rail/train_builder.cpp
     engine/simulation/simulation_utils.cpp
     engine/simulation/population_lod.cpp
     engine/simulation/migration_feedback.cpp
@@ -275,6 +280,12 @@ target_link_libraries(metroplex_tests PRIVATE metroplex_engine)
 add_executable(metroplex_core_simulation_tests tests/core_simulation_tests.cpp)
 target_link_libraries(metroplex_core_simulation_tests PRIVATE metroplex_engine)
 
+add_executable(metroplex_asset_station_train_tests tests/asset_station_train_tests.cpp)
+target_link_libraries(metroplex_asset_station_train_tests PRIVATE metroplex_engine)
+
+add_executable(metroplex_asset_preview_tests tests/asset_preview_tests.cpp)
+target_link_libraries(metroplex_asset_preview_tests PRIVATE metroplex_engine)
+
 add_executable(metroplex_benchmark tools/benchmark/main.cpp)
 target_link_libraries(metroplex_benchmark PRIVATE metroplex_engine)
 
@@ -410,9 +421,20 @@ add_custom_target(metroplex_runtime_assets ALL
     DEPENDS "${METROPLEX_UI_ICON_STAGED_ASSET}"
     VERBATIM
 )
+if(EXISTS "${CMAKE_SOURCE_DIR}/assets_source/models")
+    add_custom_target(metroplex_model_assets ALL
+        COMMAND ${CMAKE_COMMAND} -E make_directory "${METROPLEX_STAGED_ASSET_ROOT}/models"
+        COMMAND ${CMAKE_COMMAND} -E copy_directory
+            "${CMAKE_SOURCE_DIR}/assets_source/models"
+            "${METROPLEX_STAGED_ASSET_ROOT}/models"
+        VERBATIM)
+    add_dependencies(metroplex_runtime_assets metroplex_model_assets)
+endif()
 add_dependencies(metroplex metroplex_runtime_assets)
 add_dependencies(metroplex_render_benchmark metroplex_runtime_assets)
 add_dependencies(metroplex_tests metroplex_runtime_assets)
+add_dependencies(metroplex_asset_station_train_tests metroplex_runtime_assets)
+add_dependencies(metroplex_asset_preview_tests metroplex_runtime_assets)
 
 if(BUILD_TESTING)
     add_test(NAME metroplex_tests COMMAND metroplex_tests)
@@ -424,6 +446,8 @@ if(BUILD_TESTING)
     )
     set_tests_properties(metroplex_ui_icon_asset_verify PROPERTIES LABELS "assets;ui;determinism")
     add_test(NAME metroplex_core_simulation_tests COMMAND metroplex_core_simulation_tests)
+    add_test(NAME metroplex_asset_station_train_tests COMMAND metroplex_asset_station_train_tests)
+    add_test(NAME metroplex_asset_preview_tests COMMAND metroplex_asset_preview_tests)
     add_test(NAME metroplex_building_long_smoke COMMAND $<TARGET_FILE:metroplex_building_benchmark> 1000 10000)
     set_tests_properties(metroplex_building_long_smoke PROPERTIES TIMEOUT 90 LABELS "building;long;determinism")
     add_test(NAME metroplex_lifecycle_smoke COMMAND $<TARGET_FILE:metroplex_benchmark> lifecycle 100000 --population 100000 --chunks 64 --ticks 64 --scenario all --json)
