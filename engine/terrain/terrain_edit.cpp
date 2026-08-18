@@ -4,6 +4,7 @@
 #include <chrono>
 #include <cmath>
 #include <limits>
+#include <optional>
 #include <unordered_map>
 #include <unordered_set>
 
@@ -30,6 +31,64 @@ struct SampleAddressHash {
 struct UndoEntry { SampleAddress address{}; float old_value = 0.0f; float new_value = 0.0f; };
 struct PageState { std::uint64_t version = 0; bool dirty = false; bool edited = false; };
 
+bool valid_operation(TerrainEditOperation operation) noexcept {
+    return operation == TerrainEditOperation::RaiseLower ||
+        operation == TerrainEditOperation::Flatten ||
+        operation == TerrainEditOperation::Smooth ||
+        operation == TerrainEditOperation::Slope ||
+        operation == TerrainEditOperation::Raise ||
+        operation == TerrainEditOperation::Lower ||
+        operation == TerrainEditOperation::Level;
+}
+
+bool valid_brush(const TerrainBrush& brush) noexcept {
+    if (!std::isfinite(brush.center_x) || !std::isfinite(brush.center_z) ||
+        !std::isfinite(brush.radius) || brush.radius <= 0.0 ||
+        !std::isfinite(brush.strength) || !std::isfinite(brush.target_height) ||
+        !valid_operation(brush.operation)) return false;
+    if (brush.operation != TerrainEditOperation::Slope) return true;
+    return std::isfinite(brush.end_x) && std::isfinite(brush.end_z) &&
+        std::isfinite(brush.end_height) &&
+        std::hypot(brush.end_x - brush.center_x, brush.end_z - brush.center_z) > 1.0e-9;
+}
+
+struct BrushBounds { double minimum_x, minimum_z, maximum_x, maximum_z; };
+
+BrushBounds brush_bounds(const TerrainBrush& brush) noexcept {
+    if (brush.operation == TerrainEditOperation::Slope) {
+        return {std::min(brush.center_x, brush.end_x) - brush.radius,
+            std::min(brush.center_z, brush.end_z) - brush.radius,
+            std::max(brush.center_x, brush.end_x) + brush.radius,
+            std::max(brush.center_z, brush.end_z) + brush.radius};
+    }
+    return {brush.center_x - brush.radius, brush.center_z - brush.radius,
+        brush.center_x + brush.radius, brush.center_z + brush.radius};
+}
+
+struct BrushInfluence { double distance = 0.0; double target = 0.0; };
+
+std::optional<BrushInfluence> brush_influence(
+    const TerrainBrush& brush, double world_x, double world_z) noexcept {
+    if (brush.operation != TerrainEditOperation::Slope) {
+        const auto distance = std::hypot(world_x - brush.center_x, world_z - brush.center_z);
+        if (distance > brush.radius) return std::nullopt;
+        return BrushInfluence{distance, brush.target_height};
+    }
+    const auto dx = brush.end_x - brush.center_x;
+    const auto dz = brush.end_z - brush.center_z;
+    const auto length_squared = dx * dx + dz * dz;
+    if (length_squared <= 1.0e-18) return std::nullopt;
+    const auto t = std::clamp(((world_x - brush.center_x) * dx +
+        (world_z - brush.center_z) * dz) / length_squared, 0.0, 1.0);
+    const auto projected_x = brush.center_x + dx * t;
+    const auto projected_z = brush.center_z + dz * t;
+    const auto distance = std::hypot(world_x - projected_x, world_z - projected_z);
+    if (distance > brush.radius) return std::nullopt;
+    const auto blend = t * t * (3.0 - 2.0 * t);
+    return BrushInfluence{distance,
+        brush.target_height + (brush.end_height - brush.target_height) * blend};
+}
+
 double weight_for(const TerrainBrush& brush, double distance) noexcept {
     if (brush.falloff == TerrainBrushFalloff::Constant) return 1.0;
     const double linear = std::clamp(1.0 - distance / brush.radius, 0.0, 1.0);
@@ -54,19 +113,80 @@ std::vector<std::pair<TerrainPageCoord, std::uint32_t>> owners(
 }
 }
 
+std::size_t TerrainEditDelta::byte_size() const noexcept {
+    std::size_t result = pages.capacity() * sizeof(TerrainPageDelta);
+    for (const auto& page : pages) result += page.samples.capacity() * sizeof(TerrainSampleDelta);
+    return result;
+}
+
+TerrainBrushPreview preview_terrain_brush(
+    const TerrainHeightfield& terrain, const TerrainBrush& brush) {
+    TerrainBrushPreview result{};
+    if (!valid_brush(brush)) { result.error = "invalid terrain brush"; return result; }
+    const auto bounds = brush_bounds(brush);
+    result.minimum_x = bounds.minimum_x; result.minimum_z = bounds.minimum_z;
+    result.maximum_x = bounds.maximum_x; result.maximum_z = bounds.maximum_z;
+    result.center_height = terrain.sample_render_height(brush.center_x, brush.center_z);
+    result.target_height = brush.operation == TerrainEditOperation::Slope ?
+        brush.end_height : brush.target_height;
+    const auto spacing = terrain.config().sample_spacing;
+    const auto minimum_x = static_cast<std::int64_t>(std::ceil(bounds.minimum_x / spacing));
+    const auto maximum_x = static_cast<std::int64_t>(std::floor(bounds.maximum_x / spacing));
+    const auto minimum_z = static_cast<std::int64_t>(std::ceil(bounds.minimum_z / spacing));
+    const auto maximum_z = static_cast<std::int64_t>(std::floor(bounds.maximum_z / spacing));
+    const auto sample = [&terrain, spacing](std::int64_t x, std::int64_t z) {
+        return static_cast<double>(terrain.sample_render_height(
+            static_cast<double>(x) * spacing, static_cast<double>(z) * spacing));
+    };
+    for (auto z = minimum_z; z <= maximum_z; ++z) {
+        for (auto x = minimum_x; x <= maximum_x; ++x) {
+            const auto world_x = static_cast<double>(x) * spacing;
+            const auto world_z = static_cast<double>(z) * spacing;
+            const auto influence = brush_influence(brush, world_x, world_z);
+            if (!influence) continue;
+            const auto old_value = sample(x, z);
+            const auto weight = weight_for(brush, influence->distance);
+            double new_value = old_value;
+            if (brush.operation == TerrainEditOperation::RaiseLower)
+                new_value += brush.strength * weight;
+            else if (brush.operation == TerrainEditOperation::Raise)
+                new_value += std::abs(brush.strength) * weight;
+            else if (brush.operation == TerrainEditOperation::Lower)
+                new_value -= std::abs(brush.strength) * weight;
+            else if (brush.operation == TerrainEditOperation::Smooth) {
+                double average = 0.0;
+                for (std::int64_t nz = -1; nz <= 1; ++nz)
+                    for (std::int64_t nx = -1; nx <= 1; ++nx) average += sample(x + nx, z + nz);
+                new_value += (average / 9.0 - new_value) *
+                    std::clamp(std::abs(brush.strength), 0.0, 1.0) * weight;
+            } else {
+                new_value += (influence->target - new_value) *
+                    std::clamp(std::abs(brush.strength), 0.0, 1.0) * weight;
+            }
+            const auto delta = new_value - old_value;
+            if (std::abs(delta) <= 1.0e-12) continue;
+            ++result.affected_samples;
+            const auto volume = std::abs(delta) * spacing * spacing;
+            if (delta > 0.0) result.fill_volume += volume;
+            else result.cut_volume += volume;
+        }
+    }
+    result.valid = result.affected_samples != 0U;
+    if (!result.valid) result.error = "terrain brush changes no samples";
+    return result;
+}
+
 TerrainEditResult apply_terrain_brush(TerrainHeightfield& terrain, const TerrainBrush& brush) {
     TerrainEditResult result{};
-    if (!std::isfinite(brush.center_x) || !std::isfinite(brush.center_z) || !std::isfinite(brush.radius) ||
-        brush.radius <= 0.0 || !std::isfinite(brush.strength) || !std::isfinite(brush.target_height) ||
-        (brush.operation != TerrainEditOperation::RaiseLower && brush.operation != TerrainEditOperation::Flatten &&
-            brush.operation != TerrainEditOperation::Smooth)) {
+    if (!valid_brush(brush)) {
         result.error = "invalid terrain brush"; return result;
     }
     const auto spacing = terrain.config().sample_spacing;
-    const double raw_minimum_x = std::ceil((brush.center_x - brush.radius) / spacing);
-    const double raw_maximum_x = std::floor((brush.center_x + brush.radius) / spacing);
-    const double raw_minimum_z = std::ceil((brush.center_z - brush.radius) / spacing);
-    const double raw_maximum_z = std::floor((brush.center_z + brush.radius) / spacing);
+    const auto bounds = brush_bounds(brush);
+    const double raw_minimum_x = std::ceil(bounds.minimum_x / spacing);
+    const double raw_maximum_x = std::floor(bounds.maximum_x / spacing);
+    const double raw_minimum_z = std::ceil(bounds.minimum_z / spacing);
+    const double raw_maximum_z = std::floor(bounds.maximum_z / spacing);
     constexpr double int64_minimum = static_cast<double>(std::numeric_limits<std::int64_t>::min());
     constexpr double int64_maximum = static_cast<double>(std::numeric_limits<std::int64_t>::max());
     if (!std::isfinite(raw_minimum_x) || !std::isfinite(raw_maximum_x) || !std::isfinite(raw_minimum_z) || !std::isfinite(raw_maximum_z) ||
@@ -100,22 +220,31 @@ TerrainEditResult apply_terrain_brush(TerrainHeightfield& terrain, const Terrain
     for (std::int64_t gz = minimum_z; gz <= maximum_z; ++gz) for (std::int64_t gx = minimum_x; gx <= maximum_x; ++gx) {
         const double world_x = static_cast<double>(gx) * spacing;
         const double world_z = static_cast<double>(gz) * spacing;
-        const double distance = std::hypot(world_x - brush.center_x, world_z - brush.center_z);
-        if (distance > brush.radius) continue;
+        const auto influence = brush_influence(brush, world_x, world_z);
+        if (!influence) continue;
         const float old_value = read_global(gx, gz);
-        const double weight = weight_for(brush, distance);
+        const double weight = weight_for(brush, influence->distance);
         double new_value = old_value;
         if (brush.operation == TerrainEditOperation::RaiseLower) new_value += brush.strength * weight;
-        else if (brush.operation == TerrainEditOperation::Flatten) {
-            new_value += (brush.target_height - new_value) * std::clamp(std::abs(brush.strength), 0.0, 1.0) * weight;
-        } else {
+        else if (brush.operation == TerrainEditOperation::Raise)
+            new_value += std::abs(brush.strength) * weight;
+        else if (brush.operation == TerrainEditOperation::Lower)
+            new_value -= std::abs(brush.strength) * weight;
+        else if (brush.operation == TerrainEditOperation::Smooth) {
             double average = 0.0;
             for (std::int64_t nz = -1; nz <= 1; ++nz) for (std::int64_t nx = -1; nx <= 1; ++nx) average += read_global(gx + nx, gz + nz);
             average /= 9.0;
             new_value += (average - new_value) * std::clamp(std::abs(brush.strength), 0.0, 1.0) * weight;
+        } else {
+            new_value += (influence->target - new_value) *
+                std::clamp(std::abs(brush.strength), 0.0, 1.0) * weight;
         }
         const float stored = static_cast<float>(new_value);
         if (stored == old_value) continue;
+        const auto signed_delta = static_cast<double>(stored) - old_value;
+        const auto volume = std::abs(signed_delta) * spacing * spacing;
+        if (signed_delta > 0.0) result.fill_volume += volume;
+        else result.cut_volume += volume;
         for (const auto [coord, index] : owners(gx, gz, terrain.config().resolution)) {
             auto& page = terrain.ensure_resident(coord);
             page_states.try_emplace(coord, PageState{page.version, page.dirty, page.edited});
@@ -166,10 +295,152 @@ TerrainEditResult apply_terrain_brush(TerrainHeightfield& terrain, const Terrain
     }
     result.success = true;
     result.changed_samples = journal.size();
-    result.rollback_bytes = journal.size() * sizeof(UndoEntry) + page_states.size() * sizeof(PageState);
+    result.delta.pages.reserve(page_states.size());
+    for (const auto& [coord, state] : page_states) {
+        const auto& page = terrain.ensure_resident(coord);
+        result.delta.pages.push_back({coord, state.version, page.version,
+            state.dirty, page.dirty, state.edited, page.edited, {}});
+    }
+    std::sort(result.delta.pages.begin(), result.delta.pages.end(), [](const auto& left, const auto& right) {
+        return left.coord.z != right.coord.z ? left.coord.z < right.coord.z : left.coord.x < right.coord.x;
+    });
+    for (const auto& [address, entry] : journal) {
+        const auto page = std::lower_bound(result.delta.pages.begin(), result.delta.pages.end(), address.page,
+            [](const auto& value, TerrainPageCoord coord) {
+                return value.coord.z != coord.z ? value.coord.z < coord.z : value.coord.x < coord.x;
+            });
+        if (page != result.delta.pages.end() && page->coord == address.page)
+            page->samples.push_back({address.index, entry.old_value, entry.new_value});
+    }
+    for (auto& page : result.delta.pages) {
+        std::sort(page.samples.begin(), page.samples.end(), [](const auto& left, const auto& right) {
+            return left.index < right.index;
+        });
+    }
+    result.rollback_bytes = result.delta.byte_size();
     result.changed_pages.reserve(page_states.size());
     for (const auto& [coord, state] : page_states) { (void)state; result.changed_pages.push_back(coord); }
     std::sort(result.changed_pages.begin(), result.changed_pages.end(), [](auto a, auto b) { return a.z != b.z ? a.z < b.z : a.x < b.x; });
+    return result;
+}
+
+TerrainEditResult apply_terrain_delta(
+    TerrainHeightfield& terrain, const TerrainEditDelta& delta, bool forward) {
+    TerrainEditResult result{};
+    if (delta.empty()) { result.error = "terrain edit delta is empty"; return result; }
+    const auto start = std::chrono::steady_clock::now();
+    for (const auto& change : delta.pages) {
+        auto& page = terrain.ensure_resident(change.coord);
+        if (page.resolution != terrain.config().resolution ||
+            page.heights.size() != static_cast<std::size_t>(page.resolution) * page.resolution) {
+            result.error = "terrain edit delta targets an invalid page";
+            return result;
+        }
+        for (const auto& sample : change.samples) {
+            if (sample.index >= page.heights.size()) {
+                result.error = "terrain edit delta sample is out of range";
+                return result;
+            }
+        }
+    }
+    for (const auto& change : delta.pages) {
+        auto& page = terrain.ensure_resident(change.coord);
+        for (const auto& sample : change.samples)
+            page.heights[sample.index] = forward ? sample.after : sample.before;
+        page.version = forward ? change.after_version : change.before_version;
+        page.dirty = forward ? change.after_dirty : change.before_dirty;
+        page.edited = forward ? change.after_edited : change.before_edited;
+        result.changed_samples += change.samples.size();
+        result.changed_pages.push_back(change.coord);
+    }
+    result.mutation_ms = std::chrono::duration<double, std::milli>(
+        std::chrono::steady_clock::now() - start).count();
+    result.rollback_bytes = delta.byte_size();
+    result.delta = delta;
+    if (!validate_terrain_seams(terrain)) {
+        // A delta produced by apply_terrain_brush must always be reversible.
+        // Refuse corrupted external deltas instead of leaving a torn seam.
+        for (const auto& change : delta.pages) {
+            auto& page = terrain.ensure_resident(change.coord);
+            for (const auto& sample : change.samples)
+                page.heights[sample.index] = forward ? sample.before : sample.after;
+            page.version = forward ? change.before_version : change.after_version;
+            page.dirty = forward ? change.before_dirty : change.after_dirty;
+            page.edited = forward ? change.before_edited : change.after_edited;
+        }
+        result.changed_pages.clear();
+        result.changed_samples = 0U;
+        result.error = "terrain edit delta validation failed";
+        return result;
+    }
+    result.success = true;
+    return result;
+}
+
+void merge_terrain_deltas(TerrainEditDelta& stroke, const TerrainEditDelta& dab) {
+    const auto page_less = [](const TerrainPageDelta& left, TerrainPageCoord right) {
+        return left.coord.z != right.z ? left.coord.z < right.z : left.coord.x < right.x;
+    };
+    for (const auto& incoming : dab.pages) {
+        auto page = std::lower_bound(stroke.pages.begin(), stroke.pages.end(), incoming.coord, page_less);
+        if (page == stroke.pages.end() || !(page->coord == incoming.coord)) {
+            page = stroke.pages.insert(page, incoming);
+            continue;
+        }
+        page->after_version = incoming.after_version;
+        page->after_dirty = incoming.after_dirty;
+        page->after_edited = incoming.after_edited;
+        for (const auto& sample : incoming.samples) {
+            auto existing = std::lower_bound(page->samples.begin(), page->samples.end(), sample.index,
+                [](const TerrainSampleDelta& left, std::uint32_t index) { return left.index < index; });
+            if (existing == page->samples.end() || existing->index != sample.index)
+                page->samples.insert(existing, sample);
+            else
+                existing->after = sample.after;
+        }
+    }
+}
+
+void TerrainEditHistory::clear() noexcept {
+    undo_.clear();
+    redo_.clear();
+}
+
+void TerrainEditHistory::push(TerrainEditDelta delta) {
+    if (delta.empty() || capacity_ == 0U) return;
+    redo_.clear();
+    undo_.push_back(std::move(delta));
+    if (undo_.size() > capacity_)
+        undo_.erase(undo_.begin(), undo_.begin() +
+            static_cast<std::ptrdiff_t>(undo_.size() - capacity_));
+}
+
+TerrainEditResult TerrainEditHistory::undo(TerrainHeightfield& terrain) {
+    TerrainEditResult result{};
+    if (undo_.empty()) { result.error = "terrain undo history is empty"; return result; }
+    auto delta = std::move(undo_.back());
+    undo_.pop_back();
+    result = apply_terrain_delta(terrain, delta, false);
+    if (result.success) redo_.push_back(std::move(delta));
+    else undo_.push_back(std::move(delta));
+    return result;
+}
+
+TerrainEditResult TerrainEditHistory::redo(TerrainHeightfield& terrain) {
+    TerrainEditResult result{};
+    if (redo_.empty()) { result.error = "terrain redo history is empty"; return result; }
+    auto delta = std::move(redo_.back());
+    redo_.pop_back();
+    result = apply_terrain_delta(terrain, delta, true);
+    if (result.success) undo_.push_back(std::move(delta));
+    else redo_.push_back(std::move(delta));
+    return result;
+}
+
+std::size_t TerrainEditHistory::retained_bytes() const noexcept {
+    std::size_t result = 0U;
+    for (const auto& delta : undo_) result += delta.byte_size();
+    for (const auto& delta : redo_) result += delta.byte_size();
     return result;
 }
 

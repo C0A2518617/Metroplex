@@ -91,6 +91,7 @@ public:
     void set_player_ui_mesh(const ui::PlayerUiMesh& mesh);
     void update_metro_overview(const MetroOverviewMesh& overview);
     void set_camera(const RoadCamera& camera) noexcept { camera_ = camera; }
+    void set_underground_view(bool enabled) noexcept { underground_view_ = enabled; }
     void set_terrain_material(terrain::TerrainFixture fixture, std::uint64_t seed, float water_level,
         terrain::TerrainMaterialDebugMode debug = terrain::TerrainMaterialDebugMode::None) noexcept {
         terrain_fixture_ = fixture;
@@ -397,6 +398,7 @@ private:
     bool timestamp_pending_[frame_count]{};
     bool initialized_ = false;
     bool vsync_ = true;
+    bool underground_view_ = false;
     bool tearing_supported_ = false;
     double draw_distance_scale_ = 1.0;
     std::uint32_t visual_quality_ = 1U;

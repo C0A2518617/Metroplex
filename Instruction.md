@@ -1,1009 +1,605 @@
-# Metroplex Corridor Builder 仕様たたき台
+# Instruction.md — Terrain Editing Tool / Tunnel & Underground Foundation
 
-## 目的
+## Goal
 
-Metroplex の道路・線路・路面軌道などの「線形交通インフラ」を、固定プリセットだけでなくプレイヤー自身が断面から設計できるようにする。
+Metroplex に **実用的な地形編集ツール**と、道路・鉄道の双方で再利用できる **トンネル / 地下インフラ基盤**を実装する。
 
-v1.0 では主に道路向けの **Road Builder** として提供してよいが、内部設計は将来的な鉄道・路面電車・BRT・専用軌道追加を前提とした **Corridor Builder** とする。
+これは単なる見た目機能ではない。
 
-この機能は単なる外観エディターではなく、作成した断面がそのまま以下へ接続されることを必須とする。
+最終的に、
 
-* 道路・軌道ネットワーク
-* 経路探索
-* 容量
-* 制限速度
-* 通行可能交通モード
-* 建設費
-* 維持費
-* ゾーニング
-* 交差点
-* 橋梁・高架・トンネル
-* 公共交通
-* 将来の信号・車線運用・鉄道運行
+**地形を編集する → 切土・盛土する → 道路/線路を地表・高架・地下へ連続的に建設する → トンネル坑口が生成される → 地下区間を編集・撤去できる → Save/Load後も完全に復元される**
+
+ところまでを一つの完成条件とする。
+
+既存の道路、Terrain、Save/Load、建設ツール、Undo/Redo、描画、Simulationを壊さないこと。
 
 ---
 
-## 1. 基本思想
+# Phase 1 — Terrain Editing Core
 
-道路を「2車線道路」「4車線道路」といった固定クラスとして大量に持たない。
+## 1. Heightfield編集API
 
-1本の Corridor を、
+現在のTerrain実装を調査し、UIやマウス操作から直接GPUメッシュを書き換えるような実装にはしない。
 
-**Geometry + Cross Section + Network Rules + Simulation Rules + Visual Style**
+Terrainの正規状態に対して決定的に編集できるAPIを用意する。
 
-として定義する。
+最低限：
 
-概念例：
+* Raise
+* Lower
+* Level
+* Smooth
+* Slope
 
-```text
-CorridorDefinition
- ├─ GeometryRules
- ├─ CrossSection
- │   ├─ Element
- │   ├─ Element
- │   ├─ Element
- │   └─ ...
- ├─ NodeRules
- ├─ SimulationRules
- ├─ ConstructionRules
- └─ VisualStyle
-```
+を実装する。
 
-v1.0 の UI 名称は `Road Builder` でもよい。
+各操作は、
 
-ただしコード・保存形式・Asset定義では道路専用名称へ強く依存させない。
+* center
+* radius
+* strength
+* falloff
+* target height
+* start/end point
 
----
+など必要なパラメータを明示的に持つ。
 
-## 2. Cross Section
-
-Corridor の中心概念。
-
-道路幅方向を複数の Element / Band の並びとして表現する。
-
-例：
-
-```text
-[Sidewalk]
-[VehicleLane ←]
-[VehicleLane →]
-[Median]
-[VehicleLane ←]
-[VehicleLane →]
-[Sidewalk]
-```
-
-将来：
-
-```text
-[Sidewalk]
-[VehicleLane]
-[TramTrack]
-[TramTrack]
-[VehicleLane]
-[Sidewalk]
-```
-
-鉄道：
-
-```text
-[RailTrack]
-[RailTrack]
-[Separator]
-[RailTrack]
-[RailTrack]
-```
-
-駅付近：
-
-```text
-[RailTrack]
-[RailTrack]
-[Platform]
-[RailTrack]
-[RailTrack]
-```
-
-Cross Section の順序は決定的に保存する。
+同じ初期Terrain + 同じ操作列なら同じ結果になること。
 
 ---
 
-## 3. Element 基底モデル
+# Phase 2 — Terrain Tool UX
 
-道路専用の `RoadLane` を最上位型にしない。
+プレイヤーが通常ゲーム画面から地形編集できるようにする。
 
-例えば以下のような汎用概念を使う。
+## 必須ツール
 
-```text
-CorridorElement
-```
+### Raise / Lower
 
-最低限保持する属性：
+ブラシ範囲内の地形を上昇・下降。
 
-```text
-id
-type
-width
-offset
-direction
-allowedModes
-surface
-elevationMode
-visualStyle
-simulationProperties
-```
+ブラシ中心だけ極端に尖らないようfalloffを持つ。
 
-追加属性は type ごとに持てるようにする。
+### Level
 
----
+指定地点の高さを取得し、その高さへ周囲を均す。
 
-## 4. v1.0 で必要な Element
+クリックまたはスポイト操作で基準高度を取得できること。
 
-### Vehicle Lane
+### Smooth
 
-設定：
+周囲のheightfieldから局所的に平滑化する。
 
-* 幅
-* 方向
+繰り返し使用してもNaN、不安定振動、異常な地形崩壊を発生させない。
 
-  * Forward
-  * Backward
-  * Bidirectional
-* 制限速度
-* 通行可能車種
-* 一般車
-* バス
-* タクシー
-* 貨物
-* 緊急車両
-* 将来的な時間帯制限
-* 車線容量係数
-* 左右折可否の基本ルール
+### Slope
 
-### Sidewalk
+A地点とB地点を指定し、その間に滑らかな勾配を作る。
 
-設定：
-
-* 幅
-* 歩行者通行
-* 植樹可否
-* 街灯
-* 道路沿い建物アクセス
-* ゾーニング接続
-
-### Median / Separator
-
-設定：
-
-* 幅
-* 物理分離
-* 植樹
-* ガードレール
-* 装飾
-* 横断可能/不可能
-
-### Shoulder
-
-設定：
-
-* 幅
-* 車両通行可否
-* 緊急利用
-* 高速道路向け
-
-### Parking Lane
-
-可能なら v1.0、難しければ後回し。
-
-* 路上駐車
-* 左右
-* 平行駐車
-* 将来的な斜め駐車
-
-### Decoration
-
-シミュレーション上の主要交通帯とは独立させる。
-
-* 街路樹
-* 街灯
-* 防護柵
-* 標識
-* ボラード
-* その他道路家具
+道路・鉄道・駅前造成で実際に使えること。
 
 ---
 
-## 5. 将来追加する Element
+# Phase 3 — Brush Preview
 
-初期実装しなくても保存形式と型システムでは追加可能にする。
+確定前に編集結果を確認できるようにする。
 
-### Bike Lane
+最低限表示：
 
-* 通常
-* 保護型
-* 双方向
-* 幅
-* 車道との分離
+* brush radius
+* falloff
+* center
+* target height
+* affected area
+* estimated earthwork
 
-### Bus Lane
+可能なら、
 
-Vehicle Lane の subtype または lane rule として実装可能。
+* 盛土領域
+* 切土領域
 
-* バス専用
-* バス＋タクシー
-* 時間帯制限
+を視覚的に区別する。
 
-### Tram Track
+マウスホイールまたはUIでradiusを変更できるようにする。
 
-* 専用軌道
-* 併用軌道
-* 軌間
-* 架線
-* 車両通行との共有
-* 最高速度
-
-### Rail Track
-
-* 軌間
-* 電化方式
-* 最高速度
-* 方向
-* 信号系統
-* 使用可能車両
-* 将来的な線路等級
-
-### Platform
-
-* 幅
-* 有効長
-* 対応軌道
-* ホーム方向
-* 駅アクセス
-
-### Utility Corridor
-
-将来必要であれば：
-
-* 電線
-* 上下水
-* 地下インフラ
-
-ただし v1.0 のスコープ外。
+Strengthも操作中に変更可能にする。
 
 ---
 
-## 6. Road Builder UI
+# Phase 4 — Terrain Update Performance
 
-Road Builder では断面を横から見る。
+地形を1回編集しただけで全マップTerrainを再構築してはならない。
 
-例：
+変更されたheightfield領域を特定し、
 
-```text
-← 左側
+* dirty page/chunk
+* affected mesh
+* collision/query data
+* normal
+* terrain material
+* waterとの境界
 
-[歩道][車線←][車線→][中央帯][車線←][車線→][歩道]
+など必要な範囲だけ更新する。
 
-右側 →
-```
+ブラシをドラッグし続けても巨大なCPU/GPU stallを起こさない設計にする。
 
-プレイヤーは Element を追加・削除・並べ替えできる。
-
-基本操作：
-
-* 左右へ Element 追加
-* Element 選択
-* 幅変更
-* 方向変更
-* 制限速度変更
-* 通行モード変更
-* 複製
-* 削除
-* ドラッグによる並び替え
-* 左右反転
-* 道路全体反転
-* 名前変更
+既存のTerrain residency / LOD / chunk systemを尊重する。
 
 ---
 
-## 7. プリセット
+# Phase 5 — Infrastructure / Terrain Interaction
 
-完全な空状態からしか作れない設計にはしない。
-
-初期プリセット例：
-
-* 2車線道路
-* 4車線道路
-* 6車線道路
-* 2車線一方通行
-* 4車線一方通行
-* 住宅街道路
-* 幹線道路
-* 高速道路
-* 高速道路ランプ
-* 歩行者道路
-
-プレイヤーは、
-
-```text
-4車線道路
-↓
-複製
-↓
-中央分離帯追加
-↓
-歩道拡幅
-↓
-保存
-```
-
-という流れで簡単に自作道路を作れる。
-
----
-
-## 8. 保存
-
-ユーザー作成 Corridor は Asset として保存する。
-
-例：
-
-```text
-UserCorridorAsset
-```
-
-保存内容：
-
-* UUID
-* 名前
-* version
-* CrossSection
-* 各 Element 設定
-* NodeRules
-* ConstructionRules
-* SimulationRules
-* VisualStyle
-* thumbnail
-* compatibility/version metadata
-
-セーブデータ内では名前ではなく UUID を参照する。
-
-道路定義を後から編集しても、既設道路が破損しない設計が必要。
-
-候補：
-
-### A. Asset revision 固定
-
-既設 Corridor は配置時の revision を使用。
-
-### B. 自動更新
-
-Asset 修正時に既存道路も更新。
-
-基本は A のほうが安全。
-
-ユーザーが明示的に、
-
-`都市内のこの道路タイプを新Revisionへ更新`
-
-できるようにする。
-
----
-
-## 9. シミュレーションへの接続
-
-Road Builder は見た目だけを作る機能にしてはならない。
-
-Vehicle Lane から自動生成：
-
-* lane graph
-* 方向
-* 容量
-* 最大速度
-* allowed vehicle modes
-* network assignment capacity
-* lane count
-* 道路分類
-* 運用コスト
-
-現在の Metroplex には roads / mobility / network_assignment 系の基盤があるため、生成道路をこれらへ接続する設計とする。
-
----
-
-## 10. 道路幅
-
-総 Corridor 幅は Element 幅の合計から計算する。
-
-```text
-totalWidth = Σ element.width
-```
-
-道路幅は以下へ影響する。
-
-* 地形占有
-* 建設可能空間
-* ゾーニング開始位置
-* 交差点サイズ
-* 橋梁幅
-* トンネル幅
-* 建設費
-* 維持費
-* Mesh生成
-
-任意幅を許可する場合でも合理的な min/max を設定する。
-
----
-
-## 11. ゾーニングとの接続
-
-Sidewalk または road edge から建物アクセス面を決定する。
-
-道路のどの辺でもゾーン接続可能とはしない。
-
-各 edge に、
-
-```text
-supportsBuildingAccess
-supportsZoning
-```
-
-のような属性を持てるようにする。
-
-例：
-
-高速道路：
-
-```text
-supportsZoning = false
-```
-
-住宅街道路：
-
-```text
-supportsZoning = true
-```
-
----
-
-## 12. 曲線道路
-
-Cross Section は道路曲線に沿って Sweep して Mesh 化する。
-
-重要：
-
-* 内側Elementが潰れない
-* 外側Elementが過剰に伸びない
-* 急曲線には最低半径制約
-* 幅広道路では最低曲率半径を自動増加
-
-Road Builder 側で最小曲線半径を設定または算出する。
-
----
-
-## 13. 勾配
-
-Corridor ごとに最大勾配を持つ。
-
-例：
-
-```text
-local street      12%
-arterial            8%
-highway             6%
-rail future         3%
-high-speed rail     2%
-```
-
-数値は最終調整対象。
-
-Builder は初期値を自動設定し、必要なら変更可能にする。
-
-鉄道追加を考慮して、勾配ルールは `Road` 固有にしない。
-
----
-
-## 14. Elevation Mode
-
-同一 Corridor Definition を、
-
-* 地上
-* 盛土
-* 高架
-* 橋梁
-* トンネル
-
-へ展開可能にする。
-
-Cross Section と構造物表現は分離する。
-
-つまり、
-
-```text
-CrossSection = 4 lane arterial
-Structure = Ground
-```
-
-と
-
-```text
-CrossSection = 4 lane arterial
-Structure = Elevated
-```
-
-を別道路Assetとして完全複製する必要をなくす。
-
----
-
-## 15. Mesh生成
-
-Cross Section から道路Meshを自動生成する。
-
-必要：
-
-* 路面
-* lane marking
-* curb
-* sidewalk
-* median
-* shoulder
-* decoration anchors
-
-マテリアルを道路Assetごとに完全Bakeするのではなく、Elementごとの共通Material / Decal / marking system を使う。
-
-大量の道路プリセットが作られても draw call と VRAM が爆発しない設計にする。
-
----
-
-## 16. Lane Marking
-
-Vehicle Lane の境界関係から自動生成できるようにする。
-
-例：
-
-同方向：
-
-```text
-白破線
-```
-
-逆方向：
-
-```text
-中央線
-```
-
-道路端：
-
-```text
-外側線
-```
-
-高速道路：
-
-```text
-専用marking profile
-```
-
-手動overrideも将来可能にする。
-
-v1.0 では自動生成優先。
-
----
-
-## 17. Node / Intersection
-
-最大の技術課題として扱う。
-
-道路を Cross Section で生成できても、交差点が破綻すると製品として成立しない。
-
-Node generator は接続された Corridor の情報から、
-
-* 道路幅
-* lane position
-* lane direction
-* turning movement
-* sidewalk
-* median
-* marking
-
-を取得する。
-
-そして自動で、
-
-* T字路
-* 十字路
-* Y字路
-* 斜め交差
-* 異幅員接続
-
-を生成する。
-
----
-
-## 18. Lane Connection
-
-Node 内で、
-
-```text
-incoming lane
-→
-allowed outgoing lanes
-```
-
-を生成する。
-
-初期はヒューリスティックでよい。
-
-例：
-
-* 左車線 → 左折・直進
-* 中央 → 直進
-* 右車線 → 右折・直進
-
-ただし後から手動 lane connector を追加できる構造にする。
-
----
-
-## 19. 異なる道路幅の接続
-
-必須。
-
-例：
-
-```text
-6車線
-↓
-4車線
-↓
-2車線
-```
-
-道路定義が異なっても接続可能にする。
-
-Transition を自動生成する。
-
-車線が減る場合、
-
-* 左へmerge
-* 右へmerge
-* 均等merge
-
-などを NodeRules から判断する。
-
----
-
-## 20. Build Tool
-
-保存した Corridor は通常の道路建設ツールへ出現する。
-
-カテゴリ：
-
-```text
-Roads
- ├─ Default
- ├─ My Roads
- ├─ Highways
- └─ Favorites
-```
-
-将来：
-
-```text
-Corridors
- ├─ Roads
- ├─ Tram
- ├─ Rail
- └─ My Corridors
-```
-
----
-
-## 21. 建設中プレビュー
-
-配置確定前に必ず表示：
-
-* 実際の道路幅
-* lane marking
-* 接続予定Node
-* 建設費
-* 勾配
-* 長さ
-* 無効箇所
-* ゾーン影響
-
-道路メーカーで作った特殊幅員でも通常道路と同等の建設UXを維持する。
-
----
-
-## 22. Cost Model
-
-建設費を単純な道路カテゴリ固定値にしない。
-
-Elementごとのコストをベースに算出できるようにする。
-
-概念：
-
-```text
-base geometry cost
-+ vehicle lane cost
-+ sidewalk cost
-+ median cost
-+ decoration
-+ structure multiplier
-```
-
-例：
-
-```text
-高架 multiplier > ground
-bridge > elevated
-tunnel >> ground
-```
-
-維持費も同様。
-
----
-
-## 23. 性能
-
-プレイヤーが数百種類の道路Assetを作っても、道路定義数そのものによって大幅な性能低下を起こさないこと。
-
-シミュレーションでは道路Asset名や詳細UI情報を毎tick参照しない。
-
-配置時に必要な runtime representation へ変換する。
-
-例：
-
-```text
-CorridorAsset
-↓ compile
-RuntimeCorridorType
-↓ placement
-Network edges / lane graph / rendering instance
-```
-
-Asset definition と runtime data を分離する。
-
----
-
-## 24. Determinism
-
-同一：
-
-* Corridor definition
-* geometry
-* seed
-* network state
-
-から生成した lane graph / intersection / mesh topology は決定的であること。
-
-Save/Load 後に道路接続結果が変化しないようにする。
-
----
-
-## 25. Mod / Workshop 対応
-
-将来的にユーザー作成 Corridor を共有可能にする。
-
-ただしv1.0でWorkshop UIまで作る必要はない。
-
-Asset format は共有可能であること。
-
-必要：
-
-* stable UUID
-* format version
-* validation
-* missing asset handling
-* safe fallback
-
----
-
-## 26. Missing Asset
-
-他人の都市を読み込んだ際に Corridor Asset が存在しない場合でもセーブを破損扱いにしない。
+道路および将来の鉄道について、Terrainとの関係を共通化する。
 
 最低限、
 
-* Embedded runtime definition
-* fallback rendering
+* Follow Terrain
+* Surface
+* Elevated
+* Bridge
+* Tunnel
 
-のどちらかを用意する。
+を表現できる設計にする。
 
-望ましい：
+道路専用Tunnelクラスを作って後で鉄道用をコピーする構造にはしない。
 
-セーブ内に使用中 Corridor の最小 runtime definition を保存する。
+例えば、
 
----
+`InfrastructureAlignment`
 
-# 将来の Rail Builder
+または同等の抽象化によって、
 
-鉄道アップデート時には別システムをゼロから作らず、Corridor Builder に Track Element を追加する。
+**horizontal alignment + vertical profile**
 
-例：
+を分離して扱えるようにする。
 
-```text
-[Rail][Rail]
-```
+各segmentは少なくとも、
 
-複々線：
+* horizontal position
+* elevation
+* grade
+* clearance
+* infrastructure mode
 
-```text
-[Rail][Rail][Separator][Rail][Rail]
-```
-
-駅：
-
-```text
-[Rail][Rail][Platform][Rail][Rail]
-```
-
-都市内複合回廊：
-
-```text
-[Sidewalk]
-[VehicleLane]
-[VehicleLane]
-[TramTrack]
-[TramTrack]
-[VehicleLane]
-[VehicleLane]
-[Sidewalk]
-```
+を評価可能にする。
 
 ---
 
-## Rail Track 属性候補
+# Phase 6 — Vertical Alignment
 
-```text
-gauge
-direction
-electrification
-maxSpeed
-allowedTrainClasses
-signalSystem
-trackClass
-platformCompatibility
-```
+道路/鉄道建設時に高さを指定できるようにする。
 
-将来的には線路単位で路線・種別・運行系統を割り当てられるようにする。
+建設中に、
 
-例：
+* 地表追従
+* 高さ固定
+* 上昇
+* 下降
 
-```text
-Track 1 = Local Down
-Track 2 = Local Up
-Track 3 = Express Down
-Track 4 = Express Up
-```
+を選択可能にする。
 
-これにより、
+プレビューには、
 
-* 複線
-* 複々線
-* 緩急分離
-* 方向別複々線
-* 路線別複々線
+* current elevation
+* grade %
+* ground clearance
+* tunnel depth
 
-を表現可能にする。
+を表示可能な状態にする。
+
+道路については既存Corridorシステムを破壊せず接続する。
 
 ---
 
-# v1.0 Scope
+# Phase 7 — Tunnel Detection
 
-必須：
+Infrastructure alignment がTerrainより十分低い場合、自動的にTunnel区間として判定できるようにする。
 
-* 汎用 Corridor data model
-* Vehicle Lane
-* Sidewalk
-* Median / Separator
-* Shoulder
-* 道路断面Editor
-* Preset複製
-* User Road保存
-* Mesh自動生成
-* Lane marking
-* Road network接続
-* 基本交差点
-* 異幅員接続
-* コスト
-* 維持費
-* ゾーニング接続
-* 地上/高架/橋/トンネルへの対応可能な構造
+ただし単純な
+
+`roadY < terrainY`
+
+だけで判定しない。
+
+道路/鉄道断面の、
+
+* width
+* height
+* required clearance
+* lining thickness
+
+を考慮する。
+
+Tunnel区間についてTerrain表面に巨大な溝を掘る必要はない。
+
+**地形そのものと地下Infrastructureは別の空間情報として保持する。**
+
+---
+
+# Phase 8 — Tunnel Portal
+
+Surface/Elevated区間とTunnel区間の境界には坑口を生成する。
+
+最低限：
+
+* Terrainとの交点を求める
+* portal positionを決定
+* portal orientationをalignment tangentへ合わせる
+* 道路幅/線路幅に対応
+* Terrainとの隙間を隠す
+* 極端な浮遊・埋没を防ぐ
+
+こと。
+
+Portalは将来Assetへ差し替え可能な構造にする。
+
+現段階ではprocedural/simple meshでもよい。
+
+重要なのは **Tunnel systemとPortal Assetを分離すること**。
+
+---
+
+# Phase 9 — Tunnel Rendering
+
+地下区間を通常カメラから常時描画する必要はない。
+
+通常表示では、
+
+* portal
+* portal付近
+* 必要な地上構造
+
+のみ表示する。
+
+地下表示モードではTerrainを、
+
+* transparent
+* cutaway
+* hidden
+
+など適切な方法で処理し、地下道路/将来の地下鉄を確認できるようにする。
+
+最低限、地下インフラを選択・編集・撤去できなければならない。
+
+---
+
+# Phase 10 — Underground View
+
+地下インフラ用の表示モードを追加する。
+
+地下モードでは、
+
+* Tunnel roads
+* 将来のrail tunnel
+* underground stations
+* underground junctions
+
+を表示できる設計にする。
+
+今回鉄道・地下駅そのものを実装する必要はない。
+
+ただし後から追加するときにTerrain/Tunnel systemを書き直さなくて済む構造にする。
+
+---
+
+# Phase 11 — Tunnel Junction Rules
+
+今回の最低要件として、通常道路の単純なTunnelを確実に成立させる。
+
+地下交差点については、既存Junction systemを無理に地下へ流用して壊さないこと。
+
+最低限：
+
+* straight tunnel
+* curved tunnel
+* surface → tunnel
+* tunnel → surface
+* tunnel → tunnel continuous segment
+
+を成立させる。
+
+地下junctionを実装する場合は、clearanceと立体交差判定を必須とする。
+
+異なる高さのTunnelが交差しただけでintersectionを生成してはならない。
+
+---
+
+# Phase 12 — Clearance / Collision
+
+道路、将来の鉄道、Terrain間について3D clearance判定の基盤を作る。
+
+最低限、
+
+* Surface ↔ Surface
+* Surface ↔ Elevated
+* Elevated ↔ Elevated
+* Tunnel ↔ Surface
+* Tunnel ↔ Tunnel
+
+を区別する。
+
+XY平面で交差していてもZ方向に十分なclearanceがあればJunctionを作らない。
+
+これは将来、
+
+* 道路 × 鉄道
+* 鉄道 × 鉄道
+* 地下鉄
+* 地下駅
+* 多層高速道路
+
+でも使用する。
+
+---
+
+# Phase 13 — Automatic Earthworks
+
+Surface道路/将来の線路について、必要なら限定的な自動造成を行える基盤を作る。
+
+Infrastructure周辺について、
+
+* flatten
+* cut
+* fill
+* slope transition
+
+を生成できるようにする。
+
+ただし建設するたびTerrainを広範囲に破壊しない。
+
+Corridor幅 + shoulder + configurable margin程度に限定する。
+
+プレイヤーが作った地形を不必要に変更しない。
+
+---
+
+# Phase 14 — Cost Foundation
+
+ゲーム経済へ接続可能なearthwork/tunnel costを算出する。
+
+少なくとも、
+
+* edited terrain volume
+* cut volume
+* fill volume
+* tunnel length
+* tunnel cross-section
+* portal count
+
+を取得できるようにする。
+
+現時点でbalanceを完成させる必要はない。
+
+ただし「地下化しても地上道路と同額」になるハードコードは避ける。
+
+---
+
+# Phase 15 — Water Interaction
+
+Terrain編集がWater systemを破壊しないこと。
+
+最低限、
+
+* 海岸を削る
+* 海岸を盛る
+* 河川周辺を編集する
+
+ケースをテストする。
+
+既存Water modelの仕様上リアルタイム流体計算をしないのであれば、勝手に流体シミュレーションを追加しない。
+
+現在のWater/Terrain ownershipに従って必要な境界更新だけ行う。
+
+---
+
+# Phase 16 — Undo / Redo
+
+Terrain編集とTunnel建設はUndo/Redo対象にする。
+
+Terrainについては巨大なworld全体コピーを毎操作保存しない。
+
+変更領域またはcommand/delta方式を使う。
+
+最低限：
+
+1. Terrain編集
+2. Undo
+3. 完全一致
+4. Redo
+5. 完全一致
+
+をテストする。
+
+Tunnel建設/撤去についても同様。
+
+---
+
+# Phase 17 — Save / Load
+
+Terrain編集結果と地下Infrastructureを都市Saveへ保存する。
+
+Saveには少なくとも、
+
+* terrain modifications
+* infrastructure vertical alignment
+* infrastructure mode
+* tunnel segments
+* portal stateまたは再生成に必要な情報
+
+を保持する。
+
+derived meshやGPU resourceをSaveへ直接保存しない。
+
+Load時にdeterministically再構築する。
+
+Save → Load後に、
+
+* Terrain形状
+* 道路位置
+* Tunnel判定
+* Portal位置
+* Network connectivity
+
+が一致すること。
+
+---
+
+# Phase 18 — Tests
+
+最低限、自動テストを追加する。
+
+## Terrain
+
+* Raise determinism
+* Lower determinism
+* Level
+* Smooth stability
+* Slope
+* chunk/page boundary編集
 * Save/Load
-* Determinism
-* Runtime compilation
+* Undo/Redo
 
-可能なら：
+## Tunnel
 
-* Parking
-* Decoration
-* お気に入り
-* thumbnail
-* lane-specific restriction
-
-v1.0では不要：
-
-* Rail Track UI
-* Tram
-* Platform
-* Railway signalling editor
-* 時間帯車線規制
-* 車線ごとの信号現示
-* 高度なIntersection Editor
-* Workshop公開UI
-
-ただし、これらを後から追加するために基礎データ構造を壊す必要がない設計にする。
+* straight tunnel
+* curved tunnel
+* surface → tunnel → surface
+* portal generation
+* tunnel under road
+* tunnel under tunnel
+* insufficient clearance rejection
+* Save/Load connectivity
+* demolition
+* deterministic reconstruction
 
 ---
 
-# 実装前に評価してほしい論点
+# Phase 19 — Performance Test
 
-この仕様をそのまま実装開始せず、現在の Metroplex コードベースを調査し、以下について評価・すり合わせを行うこと。
+Release buildでTerrain編集を連続実行して計測する。
 
-1. 現在の道路データ構造と Corridor Builder の相性
-2. Road/Lane/Network のどこを抽象化すべきか
-3. 現在の network_assignment へ lane-level 情報を入れる適切な方法
-4. CrossSection からのMesh生成方式
-5. 交差点自動生成方式
-6. 道路幅変更とゾーニングの整合性
-7. Bridge / Tunnel / Elevated を同一Corridorから派生させられるか
-8. Save形式への影響
-9. Determinismへの影響
-10. 10M人口目標に対するruntime cost
-11. 現在の道路実装で捨てるべきもの、再利用できるもの
-12. Rail/Tram追加時に設計変更が必要になりそうな箇所
-13. v1.0として過剰な箇所
-14. 逆に今入れないと後で大規模破壊になる箇所
+確認：
+
+* world全体mesh rebuildが発生していない
+* world全体GPU uploadが発生していない
+* unrelated terrain chunksがdirtyにならない
+* tunnel constructionでnetwork全体を毎frame再構築しない
+* camera movementだけではTerrain rebuildしない
+
+必要ならProfilerへ、
+
+* terrain_edit
+* terrain_dirty_update
+* terrain_mesh_update
+* infrastructure_vertical
+* tunnel_detection
+* portal_generation
+
+などのzoneを追加する。
 
 ---
 
-# 評価結果として要求する出力
+# Phase 20 — GUI Playtest
 
-実装前に次を報告すること。
+自動テストだけで完成扱いにしない。
 
-```text
-A. 現行道路アーキテクチャ要約
+実際にmetroplex.exeを起動して、
 
-B. この仕様との一致点
+1. 平地を盛り上げる
+2. 山を作る
+3. Smoothする
+4. 山をSlopeで削る
+5. 道路を山へ向かって建設
+6. 高度を下げる
+7. 道路がTunnelへ入る
+8. 山の反対側へ出る
+9. Portalが両側に生成される
+10. 地下表示へ切り替える
+11. Tunnelを選択する
+12. Tunnelを撤去する
+13. Undoする
+14. Saveする
+15. ゲームを再起動する
+16. Loadする
 
-C. 衝突点・問題点
+まで確認する。
 
-D. 推奨データモデル
+スクリーンショットを証跡として保存する。
 
-E. 推奨runtime model
+---
 
-F. 交差点生成方式
+# Architecture Rules
 
-G. Mesh生成方式
+以下は禁止。
 
-H. Rail/Tram拡張性評価
+* Tunnelを単なる黒い道路テクスチャとして偽装する
+* Terrainを貫通しているだけなのにTunnel扱いする
+* TunnelのためだけにTerrainへ深い溝を生成する
+* 2D交差だけで地下Junctionを生成する
+* 地形編集のたびworld全体を再メッシュ化する
+* Terrain stateをGPU meshだけに持たせる
+* Tunnel道路専用の設計にして鉄道で再実装する
+* Saveへderived meshを大量保存する
+* Debugだけ通して完成扱いする
+* テスト用ダミー実装だけ追加してGUIを確認しない
 
-I. Performanceリスク
+---
 
-J. Save/Load・Determinismリスク
+# Scope Control
 
-K. v1.0に残す項目
+今回は以下を実装しなくてよい。
 
-L. v1.0から削る項目
+* 鉄道そのもの
+* 地下駅
+* 地下鉄路線
+* 複雑な地下高速JCT
+* 掘削工事アニメーション
+* リアルタイム土砂輸送
+* FEM/geotechnical simulation
+* リアルタイム地下水
+* 完全な流体シミュレーション
+* 豪華なTunnel Asset
 
-M. 今実装しないが構造だけ確保する項目
+ただし、**これらを後から追加可能な基盤にはすること。**
 
-N. 推奨実装順序
+特に鉄道を追加するとき、
 
-O. 変更予定ファイル一覧
+「道路Tunnelシステムが道路専用なので全部作り直します」
 
-P. 重大な設計判断で人間側の確認が必要な点
-```
+という状態は禁止。
 
-この評価が終わるまでは、大規模な実装・全面置換を開始しないこと。
+---
 
-特に、既存道路コードを不用意に破壊せず、
+# Definition of Done
 
-**「現在の道路基盤を活かしながら Corridor Builder へ進化できるか」**
+次の状態になるまで完了扱いにしない。
 
-を最優先で検討すること。
+**Terrain**
 
-最終目標は単なる道路Asset Editorではなく、
+* Raise / Lower / Level / Smooth / SlopeがGUIから使用可能
+* previewがある
+* Undo/Redo可能
+* Save/Load可能
+* dirty regionだけ更新
+* Releaseで連続編集可能
 
-**道路・路面電車・鉄道を同じ思想で設計可能な交通回廊システム**
+**Tunnel**
 
-とする。
+* 道路を地表から地下へ連続して建設可能
+* 地下から地表へ戻せる
+* Portalが自動生成される
+* Terrainを不自然に破壊しない
+* 3D clearanceが成立
+* 地下表示で選択/撤去可能
+* Undo/Redo可能
+* Save/Load可能
+* 将来の鉄道から共通利用可能
+
+最終GUIテストとして、
+
+> **「山を作る → 山へ道路を引く → 地下へ潜らせる → 山の反対側へ出す」**
+
+をプレイヤー操作だけで成立させる。
+
+これが成功した時点でTerrain/Tunnel Foundationを完了とし、次フェーズの **Railway / Station / Depot / Service Pattern** 実装へ進む。

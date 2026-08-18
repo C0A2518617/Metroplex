@@ -62,6 +62,7 @@
 #include "engine/transport/road_corridor.h"
 #include "engine/transport/road_preview.h"
 #include "engine/transport/road_tool.h"
+#include "engine/transport/infrastructure_alignment.h"
 #include "engine/land_use/zoning_placement.h"
 #include "engine/placement/placement_solver.h"
 #include "engine/transport/road_network.h"
@@ -1101,6 +1102,168 @@ void terrain_material_tests() {
     CHECK(buildable_samples * 10U >= sampled_slopes * 9U);
 }
 
+void infrastructure_alignment_tests() {
+    using namespace metroplex::transport;
+    const InfrastructureCrossSection road_section{8.0, 4.5, 0.30, 0.35, 0.40};
+    const std::vector<InfrastructureAlignmentSample> through_hill{
+        {0.0, 0.0, 0.0, 0.0, 0.0},
+        {10.0, 10.0, 0.0, 0.0, 8.0},
+        {20.0, 20.0, 4.0, 0.0, 8.0},
+        {30.0, 30.0, 8.0, 0.0, 0.0},
+    };
+    const auto alignment_a = classify_infrastructure_alignment(through_hill, road_section);
+    const auto alignment_b = classify_infrastructure_alignment(through_hill, road_section);
+    CHECK(alignment_a.complete && alignment_a.tunnel_length > 0.0);
+    CHECK(alignment_a.spans == alignment_b.spans);
+    const auto portals = build_tunnel_portals(alignment_a);
+    CHECK(portals.size() == 2U);
+    CHECK(portals.front().enters_tunnel && !portals.back().enters_tunnel);
+    CHECK(std::hypot(portals.front().tangent_x, portals.front().tangent_z) > 0.99);
+    CHECK(portals.front().opening_width > road_section.width);
+    const auto costs = estimate_infrastructure_cost(alignment_a);
+    CHECK(costs.tunnel_length == alignment_a.tunnel_length);
+    CHECK(costs.portal_count == 2U && costs.tunnel_cross_section > 0.0);
+    CHECK(costs.estimated_tunnel_cost > costs.estimated_earthwork_cost);
+    const auto earthworks = build_infrastructure_earthwork_plan(alignment_a,
+        {.shoulder_width = 1.5, .transition_margin = 3.0});
+    CHECK(earthworks.complete);
+    CHECK(earthworks.maximum_affected_half_width == road_section.width * 0.5 + 4.5);
+    CHECK(std::all_of(earthworks.samples.begin(), earthworks.samples.end(),
+        [&](const auto& sample) {
+            return sample.affected_half_width <= road_section.width * 0.5 + 4.5 + 1.0e-9;
+        }));
+    CHECK(std::none_of(earthworks.samples.begin(), earthworks.samples.end(),
+        [&](const auto& sample) {
+            return sample.distance > alignment_a.spans.front().end_distance + 1.0e-8 &&
+                sample.distance < alignment_a.spans.back().start_distance - 1.0e-8;
+        }));
+
+    const std::vector<InfrastructureAlignmentSample> surface_samples{
+        {0.0, 15.0, -10.0, 0.0, 0.0}, {20.0, 15.0, 10.0, 0.0, 0.0}};
+    const auto surface = classify_infrastructure_alignment(surface_samples, road_section);
+    const std::vector<InfrastructureAlignmentSample> deep_samples{
+        {0.0, 0.0, 0.0, -8.0, 0.0}, {30.0, 30.0, 0.0, -8.0, 0.0}};
+    const auto deep = classify_infrastructure_alignment(deep_samples, road_section);
+    const auto tunnel_under_surface = evaluate_infrastructure_clearance(deep, surface);
+    CHECK(tunnel_under_surface.intersects_in_plan);
+    CHECK(tunnel_under_surface.clearance_satisfied);
+    CHECK(!tunnel_under_surface.creates_surface_junction);
+
+    const std::vector<InfrastructureAlignmentSample> shallow_crossing_samples{
+        {0.0, 15.0, -10.0, -10.0, 0.0}, {20.0, 15.0, 10.0, -10.0, 0.0}};
+    const auto shallow_crossing = classify_infrastructure_alignment(
+        shallow_crossing_samples, road_section);
+    const auto tunnel_conflict = evaluate_infrastructure_clearance(deep, shallow_crossing);
+    CHECK(tunnel_conflict.intersects_in_plan && !tunnel_conflict.clearance_satisfied);
+    CHECK(tunnel_conflict.reason == "InsufficientVerticalClearance");
+
+    const std::vector<InfrastructureAlignmentSample> deep_crossing_samples{
+        {0.0, 15.0, -10.0, -22.0, 0.0}, {20.0, 15.0, 10.0, -22.0, 0.0}};
+    const auto deep_crossing = classify_infrastructure_alignment(
+        deep_crossing_samples, road_section);
+    CHECK(evaluate_infrastructure_clearance(deep, deep_crossing).clearance_satisfied);
+    const std::vector<InfrastructureAlignmentSample> surface_crossing_samples{
+        {0.0, 0.0, 0.0, 0.0, 0.0}, {30.0, 30.0, 0.0, 0.0, 0.0}};
+    const auto surface_crossing = classify_infrastructure_alignment(
+        surface_crossing_samples, road_section);
+    const auto junction = evaluate_infrastructure_clearance(surface_crossing, surface);
+    CHECK(junction.creates_surface_junction && junction.clearance_satisfied);
+
+    // A tunnel's logical alignment, classification and portals are derived
+    // deterministically from saved road vertical state; no mesh is persisted.
+    metroplex::terrain::TerrainConfig flat_config{.resolution = 9U, .sample_spacing = 1.0,
+        .fixture = metroplex::terrain::TerrainFixture::Flat, .water_level = -100.0};
+    metroplex::terrain::TerrainHeightfield flat_terrain(flat_config);
+    flat_terrain.update_residency(8.0, 0.0, 3U);
+    metroplex::terrain::TerrainHeightfield hill_terrain(flat_config);
+    hill_terrain.update_residency(8.0, 0.0, 3U);
+    for (std::size_t dab = 0U; dab < 8U; ++dab) {
+        CHECK(metroplex::terrain::apply_terrain_brush(hill_terrain,
+            {metroplex::terrain::TerrainEditOperation::Raise, 8.0, 0.0, 6.0,
+                1.5, 0.0, metroplex::terrain::TerrainBrushFalloff::Smooth}).success);
+    }
+    RoadNetworkSource hill_roads;
+    CHECK(hill_roads.add_node({1U, {0.0, 0.0}, {}}));
+    CHECK(hill_roads.add_node({2U, {16.0, 0.0}, {}}));
+    RoadSourceSegment through_hill_road{1U, 1U, 2U, RoadProfile::Local};
+    through_hill_road.grade = RoadGrade::GradeSeparated;
+    through_hill_road.elevation_mode = RoadElevationMode::Fixed;
+    through_hill_road.fixed_elevation = 0.0;
+    CHECK(hill_roads.add_segment(through_hill_road));
+    const auto hill_profile = metroplex::terrain::build_road_elevation_profile(
+        hill_terrain, hill_roads, *hill_roads.find_segment(1U));
+    const auto hill_alignment = metroplex::terrain::build_road_infrastructure_alignment(
+        hill_terrain, hill_roads, *hill_roads.find_segment(1U), hill_profile);
+    CHECK(hill_alignment.tunnel_length > 0.0);
+    CHECK(build_tunnel_portals(hill_alignment).size() == 2U);
+
+    RoadNetworkSource tunnel_roads;
+    CHECK(tunnel_roads.add_node({1U, {0.0, 0.0}, {}}));
+    CHECK(tunnel_roads.add_node({2U, {16.0, 0.0}, {}}));
+    RoadSourceSegment saved_tunnel{1U, 1U, 2U, RoadProfile::Local};
+    saved_tunnel.grade = RoadGrade::GradeSeparated;
+    saved_tunnel.elevation_mode = RoadElevationMode::Fixed;
+    saved_tunnel.fixed_elevation = -8.0;
+    CHECK(tunnel_roads.add_segment(saved_tunnel));
+    const auto before_profile = metroplex::terrain::build_road_elevation_profile(
+        flat_terrain, tunnel_roads, *tunnel_roads.find_segment(1U));
+    const auto before_alignment = metroplex::terrain::build_road_infrastructure_alignment(
+        flat_terrain, tunnel_roads, *tunnel_roads.find_segment(1U), before_profile);
+    const auto before_portals = build_tunnel_portals(before_alignment);
+    const auto saved_roads = tunnel_roads.capture_persistent_state();
+    CHECK(tunnel_roads.remove_segment(1U));
+    CHECK(!metroplex::graphics::pick_tunnel_road_segment(tunnel_roads, flat_terrain,
+        {8.0, 0.0}, 2.0).has_value());
+    std::string restore_error;
+    CHECK(tunnel_roads.restore_persistent_state(saved_roads, &restore_error));
+    const auto after_profile = metroplex::terrain::build_road_elevation_profile(
+        flat_terrain, tunnel_roads, *tunnel_roads.find_segment(1U));
+    const auto after_alignment = metroplex::terrain::build_road_infrastructure_alignment(
+        flat_terrain, tunnel_roads, *tunnel_roads.find_segment(1U), after_profile);
+    const auto after_portals = build_tunnel_portals(after_alignment);
+    CHECK(before_alignment.spans == after_alignment.spans);
+    CHECK(before_portals.size() == after_portals.size());
+    CHECK(before_portals.size() == 2U);
+    CHECK(std::abs(before_portals.front().x - after_portals.front().x) < 1.0e-9);
+    CHECK(metroplex::graphics::pick_tunnel_road_segment(tunnel_roads, flat_terrain,
+        {8.0, 0.0}, 2.0) == 1U);
+    auto curved_tunnel = *tunnel_roads.find_segment(1U);
+    curved_tunnel.curve = RoadCubicBezier{{0.0, 0.0}, {4.0, 5.0},
+        {12.0, 5.0}, {16.0, 0.0}};
+    CHECK(tunnel_roads.remove_segment(1U));
+    CHECK(tunnel_roads.add_segment(curved_tunnel));
+    const auto curved_profile = metroplex::terrain::build_road_elevation_profile(
+        flat_terrain, tunnel_roads, *tunnel_roads.find_segment(1U));
+    const auto curved_alignment = metroplex::terrain::build_road_infrastructure_alignment(
+        flat_terrain, tunnel_roads, *tunnel_roads.find_segment(1U), curved_profile);
+    const auto curved_portals = build_tunnel_portals(curved_alignment);
+    CHECK(curved_alignment.tunnel_length > 16.0 && curved_portals.size() == 2U);
+    CHECK(std::abs(curved_portals.front().tangent_z) > 0.05);
+    CHECK(tunnel_roads.remove_segment(1U));
+    CHECK(tunnel_roads.add_segment(saved_tunnel));
+    RoadPlacementRequest crossing_request{};
+    crossing_request.points = {{8.0, -8.0}, {8.0, 8.0}};
+    crossing_request.grade = RoadGrade::GradeSeparated;
+    crossing_request.connect_at_grade_intersections = false;
+    crossing_request.elevation_mode = RoadElevationMode::Fixed;
+    crossing_request.fixed_elevation = -10.0;
+    auto crossing_preview = evaluate_road_preview(
+        tunnel_roads, crossing_request, &flat_terrain);
+    CHECK(!crossing_preview.valid);
+    CHECK(crossing_preview.reason == "InsufficientVerticalClearance");
+    crossing_request.fixed_elevation = -22.0;
+    crossing_preview = evaluate_road_preview(tunnel_roads, crossing_request, &flat_terrain);
+    CHECK(crossing_preview.valid);
+    RoadPlacementRequest continuation_request{};
+    continuation_request.points = {{16.0, 0.0}, {24.0, 0.0}};
+    continuation_request.grade = RoadGrade::GradeSeparated;
+    continuation_request.connect_at_grade_intersections = false;
+    continuation_request.elevation_mode = RoadElevationMode::Fixed;
+    continuation_request.fixed_elevation = -8.0;
+    CHECK(evaluate_road_preview(tunnel_roads, continuation_request,
+        &flat_terrain).valid);
+}
+
 void terrain_edit_tests() {
     using namespace metroplex;
     using namespace terrain;
@@ -1125,6 +1288,90 @@ void terrain_edit_tests() {
     CHECK(std::abs(edited.sample_height(4.0, 4.0).height) < 1.0e-7);
     const auto smooth = apply_terrain_brush(edited, {TerrainEditOperation::Smooth, 4.0, 4.0, 2.0, 1.0, 0.0, TerrainBrushFalloff::Smooth});
     CHECK(smooth.success && validate_terrain_seams(edited));
+
+    TerrainHeightfield deterministic_a(config), deterministic_b(config);
+    deterministic_a.update_residency(4.0, 4.0, 2U);
+    deterministic_b.update_residency(4.0, 4.0, 2U);
+    TerrainBrush explicit_raise{TerrainEditOperation::Raise, 4.0, 4.0, 2.5,
+        1.25, 0.0, TerrainBrushFalloff::Smooth};
+    const auto raise_preview = preview_terrain_brush(deterministic_a, explicit_raise);
+    CHECK(raise_preview.valid && raise_preview.fill_volume > 0.0 &&
+        raise_preview.cut_volume == 0.0 && raise_preview.affected_samples > 0U);
+    const auto deterministic_raise_a = apply_terrain_brush(deterministic_a, explicit_raise);
+    const auto deterministic_raise_b = apply_terrain_brush(deterministic_b, explicit_raise);
+    CHECK(deterministic_raise_a.success && deterministic_raise_b.success);
+    CHECK(deterministic_a.state_hash() == deterministic_b.state_hash());
+    CHECK(std::abs(deterministic_raise_a.fill_volume - raise_preview.fill_volume) < 1.0e-5);
+    const auto raised_hash = deterministic_a.state_hash();
+    TerrainEditHistory edit_history;
+    edit_history.push(deterministic_raise_a.delta);
+    const auto base = TerrainHeightfield(config);
+    const auto base_state = base.capture_persistent_state();
+    const auto undo = edit_history.undo(deterministic_a);
+    CHECK(undo.success && edit_history.can_redo());
+    CHECK(deterministic_a.capture_persistent_state().edited_pages.empty());
+    CHECK(base_state.edited_pages.empty());
+    const auto redo = edit_history.redo(deterministic_a);
+    CHECK(redo.success && deterministic_a.state_hash() == raised_hash);
+
+    TerrainBrush slope_brush{TerrainEditOperation::Slope, 1.0, 4.0, 1.25,
+        1.0, 1.0, TerrainBrushFalloff::Smooth};
+    slope_brush.end_x = 7.0;
+    slope_brush.end_z = 4.0;
+    slope_brush.end_height = 7.0;
+    const auto slope_preview = preview_terrain_brush(deterministic_a, slope_brush);
+    CHECK(slope_preview.valid && slope_preview.fill_volume > 0.0);
+    const auto slope_edit = apply_terrain_brush(deterministic_a, slope_brush);
+    CHECK(slope_edit.success && validate_terrain_seams(deterministic_a));
+    CHECK(deterministic_a.sample_height(1.0, 4.0).height <
+        deterministic_a.sample_height(7.0, 4.0).height);
+    const auto lowered = apply_terrain_brush(deterministic_a,
+        {TerrainEditOperation::Lower, 4.0, 4.0, 1.0, 0.5, 0.0,
+            TerrainBrushFalloff::Constant});
+    CHECK(lowered.success && lowered.cut_volume > 0.0);
+    TerrainHeightfield lower_a(config), lower_b(config);
+    lower_a.update_residency(4.0, 4.0, 2U);
+    lower_b.update_residency(4.0, 4.0, 2U);
+    const TerrainBrush explicit_lower{TerrainEditOperation::Lower, 4.0, 4.0,
+        2.0, 0.75, 0.0, TerrainBrushFalloff::Linear};
+    CHECK(apply_terrain_brush(lower_a, explicit_lower).success);
+    CHECK(apply_terrain_brush(lower_b, explicit_lower).success);
+    CHECK(lower_a.state_hash() == lower_b.state_hash());
+    const auto level = apply_terrain_brush(lower_a,
+        {TerrainEditOperation::Level, 4.0, 4.0, 1.5, 1.0, 3.25,
+            TerrainBrushFalloff::Constant});
+    CHECK(level.success);
+    CHECK(std::abs(lower_a.sample_height(4.0, 4.0).height - 3.25) < 1.0e-6);
+    for (std::size_t iteration = 0U; iteration < 32U; ++iteration) {
+        const auto stable_smooth = apply_terrain_brush(lower_a,
+            {TerrainEditOperation::Smooth, 4.0, 4.0, 2.0, 0.35, 0.0,
+                TerrainBrushFalloff::Smooth});
+        CHECK(stable_smooth.success);
+    }
+    for (const auto* page : lower_a.resident_pages())
+        CHECK(std::all_of(page->heights.begin(), page->heights.end(),
+            [](float height) { return std::isfinite(height); }));
+
+    TerrainHeightfield stroke_terrain(config);
+    stroke_terrain.update_residency(4.0, 4.0, 2U);
+    const auto stroke_base_hash = stroke_terrain.state_hash();
+    TerrainEditDelta stroke_delta;
+    auto first_dab = apply_terrain_brush(stroke_terrain,
+        {TerrainEditOperation::Raise, 3.0, 4.0, 1.5, 0.5, 0.0,
+            TerrainBrushFalloff::Smooth});
+    auto second_dab = apply_terrain_brush(stroke_terrain,
+        {TerrainEditOperation::Raise, 5.0, 4.0, 1.5, 0.5, 0.0,
+            TerrainBrushFalloff::Smooth});
+    CHECK(first_dab.success && second_dab.success);
+    merge_terrain_deltas(stroke_delta, first_dab.delta);
+    merge_terrain_deltas(stroke_delta, second_dab.delta);
+    const auto stroke_hash = stroke_terrain.state_hash();
+    TerrainEditHistory stroke_history;
+    stroke_history.push(stroke_delta);
+    CHECK(stroke_history.undo(stroke_terrain).success);
+    CHECK(stroke_terrain.state_hash() == stroke_base_hash);
+    CHECK(stroke_history.redo(stroke_terrain).success);
+    CHECK(stroke_terrain.state_hash() == stroke_hash);
 
     const auto before_failure = edited.state_hash();
     const auto failed = apply_terrain_brush(edited, {TerrainEditOperation::Flatten, 4.0, 4.0, 1.0, 1.0, 2'000'000.0, TerrainBrushFalloff::Constant});
@@ -1224,7 +1471,7 @@ void terrain_edit_tests() {
         std::uint8_t{40U}) != bridge_mesh.structural_values.end());
     CHECK(std::find(bridge_mesh.structural_values.begin(), bridge_mesh.structural_values.end(),
         std::uint8_t{20U}) == bridge_mesh.structural_values.end());
-    fixed.fixed_elevation = -3.0;
+    fixed.fixed_elevation = -8.0;
     CHECK(roads.remove_segment(1U)); CHECK(roads.add_segment(fixed));
     const auto tunnel = evaluate_road_construction(construction_terrain, roads, *roads.find_segment(1U));
     CHECK(tunnel.classification == RoadConstructionClass::TunnelCandidate);
@@ -1238,7 +1485,7 @@ void terrain_edit_tests() {
         std::uint8_t{41U}) != tunnel_mesh.structural_values.end());
     CHECK(std::find(tunnel_mesh.structural_values.begin(), tunnel_mesh.structural_values.end(),
         std::uint8_t{21U}) == tunnel_mesh.structural_values.end());
-    fixed.fixed_elevation = 3.0; fixed.fixed_elevation_end = -3.0; fixed.linear_vertical_profile = true;
+    fixed.fixed_elevation = 3.0; fixed.fixed_elevation_end = -8.0; fixed.linear_vertical_profile = true;
     fixed.geometry = {{1.5, 2.0}, {2.5, 2.0}};
     CHECK(roads.remove_segment(1U)); CHECK(roads.add_segment(fixed));
     const auto mixed_elevation = build_road_elevation_profile(construction_terrain, roads, *roads.find_segment(1U));
@@ -2591,7 +2838,7 @@ void corridor_phase_three_segment_mesh_tests() {
     CHECK(bridge_mesh.fence_sections > 0U);
     CHECK(bridge_mesh.portal_pier_count == bridge_mesh.pier_count);
     CHECK(bridge_mesh.cantilever_pier_count == 0U);
-    structured.fixed_elevation = -3.0;
+    structured.fixed_elevation = -8.0;
     CHECK(source.remove_segment(1U));
     CHECK(source.add_segment(structured));
     const auto tunnel_mesh = graphics::build_road_segment_mesh(source, source.segments().front(), nullptr, &flat,
@@ -7964,6 +8211,7 @@ int main() {
     terrain_tests();
     terrain_material_tests();
     metro_view_tests();
+    infrastructure_alignment_tests();
     terrain_edit_tests();
     population_fidelity_tests();
     population_lod_tests();

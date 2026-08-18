@@ -2529,7 +2529,7 @@ void Dx12Renderer::render_frame() {
         return bounds.maximum_x >= visible.minimum_x && bounds.minimum_x <= visible.maximum_x &&
             bounds.maximum_y >= visible.minimum_y && bounds.minimum_y <= visible.maximum_y;
     };
-    if (draw_overview && metro_overview_.terrain_vertices && metro_overview_.terrain_indices &&
+    if (!underground_view_ && draw_overview && metro_overview_.terrain_vertices && metro_overview_.terrain_indices &&
         metro_overview_.terrain_visual && metro_overview_.terrain_index_count > 0U) {
         bind_terrain_constants(true);
         command_list_->SetPipelineState(draw_detailed_terrain ?
@@ -2546,7 +2546,7 @@ void Dx12Renderer::render_frame() {
         ++frame_metrics_.visible_terrain_pages;
         frame_metrics_.triangles += metro_overview_.terrain_index_count / 3U;
     }
-    if (draw_detailed_terrain) {
+    if (!underground_view_ && draw_detailed_terrain) {
         bind_terrain_constants(false);
         command_list_->SetPipelineState(terrain_pipeline_state_.Get());
         for (const auto& [id, page] : terrain_pages_) {
@@ -2564,7 +2564,7 @@ void Dx12Renderer::render_frame() {
     }
     bind_terrain_constants(false);
     command_list_->SetPipelineState(pipeline_state_.Get());
-    if (draw_detailed_water && !water_pages_.empty()) {
+    if (!underground_view_ && draw_detailed_water && !water_pages_.empty()) {
         for (const auto& [id, page] : water_pages_) {
             (void)id;
             if (page.index_count == 0U || !page.vertices || !page.indices || !page.traffic) continue;
@@ -2579,7 +2579,7 @@ void Dx12Renderer::render_frame() {
             ++frame_metrics_.visible_water_pages;
             frame_metrics_.triangles += page.index_count / 3U;
         }
-    } else if (draw_detailed_water && water_vertex_buffers_[frame_index_] && water_index_buffers_[frame_index_] && water_traffic_buffers_[frame_index_] && !pending_water_.indices.empty()) {
+    } else if (!underground_view_ && draw_detailed_water && water_vertex_buffers_[frame_index_] && water_index_buffers_[frame_index_] && water_traffic_buffers_[frame_index_] && !pending_water_.indices.empty()) {
         const D3D12_VERTEX_BUFFER_VIEW vertex_views[] = {
             water_vertex_buffers_[frame_index_]->vertex_buffer_view(sizeof(RoadRenderVertex)),
             water_traffic_buffers_[frame_index_]->vertex_buffer_view(sizeof(std::uint8_t))};

@@ -11,6 +11,7 @@ struct RoadPlacementPreview {
     RoadPlacementRequest request{};
     RoadEditResult edit{};
     terrain::RoadConstructionDiagnostic terrain{};
+    InfrastructureCostMetrics infrastructure_cost{};
     bool valid = false;
     std::string reason;
     double distance = 0.0;

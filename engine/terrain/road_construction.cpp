@@ -12,80 +12,70 @@ double prototype_width(transport::RoadProfile profile) noexcept {
 }
 }
 
+transport::InfrastructureAlignment build_road_infrastructure_alignment(
+    const TerrainHeightfield& terrain, const transport::RoadNetworkSource& source,
+    const transport::RoadSourceSegment& segment, const RoadElevationProfile& elevation,
+    const RoadConstructionConfig& config) {
+    if (!elevation.complete || elevation.samples.size() < 2U ||
+        source.find_node(segment.from_node) == nullptr || source.find_node(segment.to_node) == nullptr)
+        return {};
+    std::vector<transport::InfrastructureAlignmentSample> samples;
+    const auto interval = std::max(terrain.config().sample_spacing, 2.0);
+    double base_distance = 0.0;
+    for (std::size_t index = 1U; index < elevation.samples.size(); ++index) {
+        const auto& a = elevation.samples[index - 1U];
+        const auto& b = elevation.samples[index];
+        const auto length = std::hypot(b.position.x - a.position.x,
+            b.position.y - a.position.y);
+        const auto steps = std::max<std::size_t>(1U,
+            static_cast<std::size_t>(std::ceil(length / interval)));
+        const auto first_step = index == 1U ? 0U : 1U;
+        for (std::size_t step = first_step; step <= steps; ++step) {
+            const auto t = static_cast<double>(step) / static_cast<double>(steps);
+            const auto x = a.position.x + (b.position.x - a.position.x) * t;
+            const auto z = a.position.y + (b.position.y - a.position.y) * t;
+            const auto road_elevation = a.elevation + (b.elevation - a.elevation) * t;
+            const auto height = terrain.sample_height(x, z);
+            if (!height) return {};
+            samples.push_back({base_distance + length * t, x, z,
+                road_elevation, height.height});
+        }
+        base_distance += length;
+    }
+    const transport::InfrastructureCrossSection section{
+        prototype_width(segment.profile), config.tunnel_internal_height,
+        config.required_clearance, config.lining_thickness, config.deck_thickness};
+    return transport::classify_infrastructure_alignment(samples, section,
+        {config.bridge_clearance, config.tunnel_cover, config.minimum_structure_span});
+}
+
 RoadStructuralProfile build_road_structural_profile(
     const TerrainHeightfield& terrain, const transport::RoadNetworkSource& source,
     const transport::RoadSourceSegment& segment, const RoadElevationProfile& elevation,
     const RoadConstructionConfig& config) {
     RoadStructuralProfile result{};
-    if (!elevation.complete || elevation.samples.size() < 2U || !std::isfinite(config.bridge_clearance) ||
-        !std::isfinite(config.tunnel_cover) || !std::isfinite(config.minimum_structure_span) ||
-        config.bridge_clearance < 0.0 || config.tunnel_cover < 0.0 || config.minimum_structure_span < 0.0) return result;
-    const auto* from = source.find_node(segment.from_node);
-    const auto* to = source.find_node(segment.to_node);
-    if (from == nullptr || to == nullptr) return result;
-
-    struct Sample { double distance = 0.0; double terrain = 0.0; double elevation = 0.0; };
-    std::vector<Sample> samples;
-    samples.reserve(elevation.samples.size());
-    double distance = 0.0;
-    for (std::size_t index = 0; index < elevation.samples.size(); ++index) {
-        if (index != 0U) {
-            const auto& a = elevation.samples[index - 1U].position;
-            const auto& b = elevation.samples[index].position;
-            distance += std::hypot(b.x - a.x, b.y - a.y);
-        }
-        const auto& point = elevation.samples[index];
-        const auto height = terrain.sample_height(point.position.x, point.position.y);
-        ++result.terrain_queries;
-        if (!height) return result;
-        samples.push_back({distance, height.height, point.elevation});
+    const auto alignment = build_road_infrastructure_alignment(
+        terrain, source, segment, elevation, config);
+    if (!alignment.complete) return result;
+    result.terrain_queries = alignment.samples.size();
+    result.bridge_length = alignment.bridge_length;
+    result.tunnel_length = alignment.tunnel_length;
+    bool first_sample = true;
+    for (const auto& sample : alignment.samples) {
+        result.minimum_bridge_clearance = first_sample ? sample.ground_clearance :
+            std::min(result.minimum_bridge_clearance, sample.ground_clearance);
+        result.maximum_tunnel_cover = std::max(result.maximum_tunnel_cover,
+            sample.terrain_elevation - sample.elevation);
+        first_sample = false;
     }
-    if (samples.back().distance <= 1.0e-9) return result;
-
-    result.spans.push_back({transport::RoadStructuralType::Surface, 0.0, samples.back().distance});
-    const auto replace_interval = [&](double start, double end, transport::RoadStructuralType type) {
-        if (end - start < config.minimum_structure_span) return;
-        std::vector<RoadStructuralSpan> next;
-        next.reserve(result.spans.size() + 2U);
-        for (const auto span : result.spans) {
-            if (span.end_distance <= start + 1.0e-9 || span.start_distance >= end - 1.0e-9) {
-                next.push_back(span);
-                continue;
-            }
-            if (span.start_distance < start) next.push_back({span.type, span.start_distance, start});
-            next.push_back({type, std::max(span.start_distance, start), std::min(span.end_distance, end)});
-            if (span.end_distance > end) next.push_back({span.type, end, span.end_distance});
-        }
-        std::sort(next.begin(), next.end(), [](const auto& left, const auto& right) {
-            return left.start_distance < right.start_distance;
-        });
-        result.spans = std::move(next);
-    };
-    auto emit_run = [&](transport::RoadStructuralType type, double start, double end) {
-        if (end - start < config.minimum_structure_span) return;
-        replace_interval(start, end, type);
-        if (type == transport::RoadStructuralType::Bridge) result.bridge_length += end - start;
-        if (type == transport::RoadStructuralType::Tunnel) result.tunnel_length += end - start;
-    };
-    double bridge_start = -1.0; double tunnel_start = -1.0;
-    for (std::size_t index = 0; index + 1U < samples.size(); ++index) {
-        const auto& a = samples[index]; const auto& b = samples[index + 1U];
-        const double interval = b.distance - a.distance;
-        if (interval <= 1.0e-9) continue;
-        const double clearance_a = a.elevation - a.terrain;
-        const double clearance_b = b.elevation - b.terrain;
-        result.minimum_bridge_clearance = index == 0U ? std::min(clearance_a, clearance_b) :
-            std::min(result.minimum_bridge_clearance, std::min(clearance_a, clearance_b));
-        result.maximum_tunnel_cover = std::max(result.maximum_tunnel_cover, std::max(-clearance_a, -clearance_b));
-        const bool bridge = clearance_a >= config.bridge_clearance && clearance_b >= config.bridge_clearance;
-        const bool tunnel = -clearance_a >= config.tunnel_cover && -clearance_b >= config.tunnel_cover;
-        if (bridge && bridge_start < 0.0) bridge_start = a.distance;
-        if (!bridge && bridge_start >= 0.0) { emit_run(transport::RoadStructuralType::Bridge, bridge_start, a.distance); bridge_start = -1.0; }
-        if (tunnel && tunnel_start < 0.0) tunnel_start = a.distance;
-        if (!tunnel && tunnel_start >= 0.0) { emit_run(transport::RoadStructuralType::Tunnel, tunnel_start, a.distance); tunnel_start = -1.0; }
+    result.spans.reserve(alignment.spans.size());
+    for (const auto& span : alignment.spans) {
+        const auto type = span.mode == transport::InfrastructureMode::Tunnel ?
+            transport::RoadStructuralType::Tunnel :
+            span.mode == transport::InfrastructureMode::Bridge ?
+                transport::RoadStructuralType::Bridge : transport::RoadStructuralType::Surface;
+        result.spans.push_back({type, span.start_distance, span.end_distance});
     }
-    if (bridge_start >= 0.0) emit_run(transport::RoadStructuralType::Bridge, bridge_start, samples.back().distance);
-    if (tunnel_start >= 0.0) emit_run(transport::RoadStructuralType::Tunnel, tunnel_start, samples.back().distance);
     result.complete = true;
     return result;
 }
@@ -98,7 +88,11 @@ RoadConstructionDiagnostic evaluate_road_construction(const TerrainHeightfield& 
         !std::isfinite(config.bridge_clearance) || !std::isfinite(config.tunnel_cover) ||
         !std::isfinite(config.minimum_structure_span) || config.normal_grade < 0.0 ||
         config.steep_grade < config.normal_grade || config.bridge_clearance < 0.0 ||
-        config.tunnel_cover < 0.0 || config.minimum_structure_span < 0.0) return result;
+        config.tunnel_cover < 0.0 || config.minimum_structure_span < 0.0 ||
+        !std::isfinite(config.tunnel_internal_height) || !std::isfinite(config.required_clearance) ||
+        !std::isfinite(config.lining_thickness) || !std::isfinite(config.deck_thickness) ||
+        config.tunnel_internal_height < 0.0 || config.required_clearance < 0.0 ||
+        config.lining_thickness < 0.0 || config.deck_thickness < 0.0) return result;
     const auto* from = source.find_node(segment.from_node); const auto* to = source.find_node(segment.to_node);
     if (from == nullptr || to == nullptr) return result;
     auto points = transport::segment_centerline(segment, from->position, to->position);
@@ -142,6 +136,9 @@ RoadConstructionDiagnostic evaluate_road_construction(const TerrainHeightfield& 
     std::sort(result.affected_pages.begin(), result.affected_pages.end(), [](auto a, auto b) { return a.z != b.z ? a.z < b.z : a.x < b.x; });
     result.affected_pages.erase(std::unique(result.affected_pages.begin(), result.affected_pages.end()), result.affected_pages.end());
     const double width = prototype_width(segment.profile);
+    const double bridge_threshold = config.bridge_clearance + config.deck_thickness;
+    const double tunnel_threshold = config.tunnel_cover + config.tunnel_internal_height +
+        config.required_clearance + config.lining_thickness;
     double grade_sum = 0.0; std::size_t grade_count = 0; double bridge_run = 0.0; double tunnel_run = 0.0;
     for (std::size_t index = 0; index < sampled.size(); ++index) {
         const double delta = desired[index] - terrain_heights[index];
@@ -159,9 +156,9 @@ RoadConstructionDiagnostic evaluate_road_construction(const TerrainHeightfield& 
             result.minimum_transition_length, std::abs(elevation_delta) / config.normal_grade);
         grade_sum += grade; ++grade_count; result.max_grade = std::max(result.max_grade, grade);
         result.horizontal_length += horizontal; result.spatial_length += std::hypot(horizontal, elevation_delta);
-        if (delta >= config.bridge_clearance && previous_delta >= config.bridge_clearance) bridge_run += horizontal;
+        if (delta >= bridge_threshold && previous_delta >= bridge_threshold) bridge_run += horizontal;
         else { result.bridge_span = std::max(result.bridge_span, bridge_run); bridge_run = 0.0; }
-        if (-delta >= config.tunnel_cover && -previous_delta >= config.tunnel_cover) tunnel_run += horizontal;
+        if (-delta >= tunnel_threshold && -previous_delta >= tunnel_threshold) tunnel_run += horizontal;
         else { result.tunnel_span = std::max(result.tunnel_span, tunnel_run); tunnel_run = 0.0; }
     }
     result.bridge_span = std::max(result.bridge_span, bridge_run); result.tunnel_span = std::max(result.tunnel_span, tunnel_run);

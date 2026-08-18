@@ -1,6 +1,7 @@
 #pragma once
 
 #include "engine/terrain/road_elevation.h"
+#include "engine/transport/infrastructure_alignment.h"
 
 #include <cstdint>
 #include <span>
@@ -23,7 +24,18 @@ struct RoadConstructionConfig {
     double bridge_clearance = 1.0;
     double tunnel_cover = 1.0;
     double minimum_structure_span = 2.0;
+    double tunnel_internal_height = 4.5;
+    double required_clearance = 0.30;
+    double lining_thickness = 0.35;
+    double deck_thickness = 0.40;
 };
+
+[[nodiscard]] transport::InfrastructureAlignment build_road_infrastructure_alignment(
+    const TerrainHeightfield& terrain,
+    const transport::RoadNetworkSource& source,
+    const transport::RoadSourceSegment& segment,
+    const RoadElevationProfile& elevation,
+    const RoadConstructionConfig& config = {});
 
 struct RoadConstructionDiagnostic {
     RoadConstructionClass classification = RoadConstructionClass::Invalid;

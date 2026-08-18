@@ -652,6 +652,26 @@ button {
   min-width:36px;
   text-align:right;
 }
+.terrain-controls {
+  margin-top:9px;
+  padding-top:8px;
+  border-top:1px solid var(--line);
+  display:grid;
+  gap:6px;
+  min-width:218px;
+}
+.terrain-controls[hidden] { display:none; }
+.terrain-row { display:flex; align-items:center; gap:5px; font-size:10px; color:var(--muted); }
+.terrain-row > span:first-child { width:42px; }
+.terrain-row button, .terrain-row select {
+  height:24px; padding:0 7px; border-radius:7px;
+  background:rgba(255,255,255,.055); border:1px solid rgba(255,255,255,.08);
+  color:var(--text); font-size:10px;
+}
+.terrain-row button:hover { background:rgba(55,199,255,.13); }
+.terrain-row button:disabled { opacity:.35; }
+.terrain-row strong { margin-left:auto; color:var(--text); min-width:48px; text-align:right; }
+.terrain-readout { color:#9fc1d7; font-size:10px; line-height:1.45; }
 .context.ghost {
   visibility:hidden;
   pointer-events:none;
@@ -1941,6 +1961,14 @@ button {
         <button id="depthBridge" title="路面を+6mに設定（床版下は概ね5.5mで、一般道路を跨ぐための標準高さ）">高架6m</button>
         <strong id="assistDepthVal">0m</strong>
       </div>
+      <div class="terrain-controls" id="terrainControls" hidden>
+        <div class="terrain-row"><span>半径</span><button data-terrain-setting="radius" data-delta="-1">−</button><button data-terrain-setting="radius" data-delta="1">＋</button><strong id="terrainRadiusVal">8m</strong></div>
+        <div class="terrain-row"><span>強さ</span><button data-terrain-setting="strength" data-delta="-1">−</button><button data-terrain-setting="strength" data-delta="1">＋</button><strong id="terrainStrengthVal">80%</strong></div>
+        <div class="terrain-row"><span>減衰</span><select id="terrainFalloff"><option value="Smooth">滑らか</option><option value="Linear">線形</option><option value="Constant">一定</option></select></div>
+        <div class="terrain-row"><button id="terrainUndo">↶ Undo</button><button id="terrainRedo">↷ Redo</button><button id="undergroundView">地下表示</button></div>
+        <div class="terrain-row"><span>道路</span><button id="infrastructureUndo">↶ 戻す</button><button id="infrastructureRedo">↷ やり直す</button></div>
+        <div class="terrain-readout" id="terrainReadout">CUT 0m³ · FILL 0m³</div>
+      </div>
     </div>
     <div class="context" id="contextPanel">
       <div class="context-top">
@@ -1979,6 +2007,7 @@ button {
     <div class="block tools">
       <button class="icon-btn tool" data-tool="roads"><span class="icon" data-ui-icon="Roads" data-ui-icon-size="21"></span><span class="tip">道路</span></button>
       <button class="icon-btn tool" data-tool="zones"><span class="icon" data-ui-icon="Zoning" data-ui-icon-size="21"></span><span class="tip">ゾーニング</span></button>
+      <button class="icon-btn tool" data-tool="terrain"><span class="icon" data-ui-icon="District" data-ui-icon-size="21"></span><span class="tip">地形編集</span></button>
       <button class="icon-btn tool" data-tool="build"><span class="icon" data-ui-icon="CivicServices" data-ui-icon-size="21"></span><span class="tip">建築・公共施設</span></button>
       <button class="icon-btn tool" data-tool="transit"><span class="icon" data-ui-icon="Transport" data-ui-icon-size="21"></span><span class="tip">交通</span></button>
       <button class="icon-btn tool" data-tool="districts"><span class="icon" data-ui-icon="District" data-ui-icon-size="21"></span><span class="tip">地区</span></button>
@@ -2560,6 +2589,9 @@ const toolData = {
     工業: ['自由', '一般工業', '倉庫', '先端産業'],
     オフィス: ['自由', '低密度', '高密度']
   },
+  terrain: {
+    地形編集: ['盛る', '削る', '平坦化', '滑らか', '勾配']
+  },
   build: {
     アクティビティ: ['公園', '市民会館', '図書館', 'スポーツ施設'],
     ランドマーク: ['タワー', 'スタジアム', '博物館'],
@@ -2618,6 +2650,9 @@ const assistData = {
     { icon:'▦', label:'Marquee', assist:'Marquee', on:false, group:'selection' },
     { icon:'▤', label:'Fill', assist:'Fill', on:false, group:'selection' },
     { icon:'↔', label:'最大奥行', on:false }
+  ],
+  terrain: [
+    { icon:'◉', label:'ブラシ範囲', on:true }
   ],
   build: [
     { icon:'⌖', label:'スナップ', on:true },
@@ -2683,7 +2718,7 @@ const renderZoneLegend = genre => {
       `<span class="legend-item"><i class="legend-swatch" style="background:${color}"></i>${zoneDensityNames[index]}</span>`).join('');
 };
 const toolNames = {
-  map:'マップ', roads:'道路', zones:'ゾーニング', build:'建築', transit:'交通',
+  map:'マップ', roads:'道路', zones:'ゾーニング', terrain:'地形編集', build:'建築', transit:'交通',
   emergency:'緊急', infra:'生活インフラ', education:'教育',
   districts:'地区', demolish:'撤去', budget:'予算',
   stats:'グラフ', routes:'路線図', advisor:'アドバイザー'
@@ -3491,6 +3526,7 @@ const assistDepthVal = document.getElementById('assistDepthVal');
 const assistDepthLabel = document.getElementById('assistDepthLabel');
 const assistDepthControls = document.getElementById('assistDepthControls');
 const depthBridgeBtn = document.getElementById('depthBridge');
+const terrainControls = document.getElementById('terrainControls');
 function formatDepth(v) {
   if (assistValueKey === 'roads' && v === 0) return '地形';
   return (v > 0 ? '+' : '') + v + 'm';
@@ -3512,6 +3548,7 @@ function publishAssistValue() {
 function updateDepthUI() {
   const supported = assistValueKey === 'roads' || assistValueKey === 'zones';
   assistDepthControls.hidden = !supported;
+  terrainControls.hidden = assistValueKey !== 'terrain';
   assistDepthLabel.textContent = assistValueKey === 'roads' ? '高さ' : '奥行';
   depthBridgeBtn.hidden = assistValueKey !== 'roads';
   depthStepBtn.textContent = depthStep + 'm';

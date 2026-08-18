@@ -18,6 +18,7 @@
       border: 1px solid rgba(255,255,255,.09); font-size: 10px;
       pointer-events: none; transition: opacity .3s ease;
     }
+    html.native-runtime #frame.terrain-active { cursor:none; }
   `;
   document.head.appendChild(style);
 
@@ -133,6 +134,13 @@
         send({ type:'roadBuilder', action:'editAsset', assetKey:contextChip.dataset.editRoadAsset });
         return;
       }
+      if (document.querySelector('.tool.selected')?.dataset.tool === 'terrain') {
+        const label = contextChip.textContent || '';
+        const mode = label.includes('削') ? 'Lower' : label.includes('平坦') ? 'Level' :
+          label.includes('滑らか') ? 'Smooth' : label.includes('勾配') ? 'Slope' : 'Raise';
+        send({ type:'terrainTool', mode });
+        return;
+      }
       const controls = contextControl(contextChip);
       controls.forEach(name => send({ type: 'control', name }));
       if (document.querySelector('.tool.selected')?.dataset.tool === 'zones') {
@@ -154,6 +162,10 @@
       return;
     }
     const tool = event.target.closest('[data-tool]');
+    if (tool?.dataset.tool === 'terrain') {
+      send({ type:'terrainTool', mode:'Raise' });
+      return;
+    }
     if (tool && controlMap[tool.dataset.tool]) {
       send({ type: 'control', name: controlMap[tool.dataset.tool] });
       return;
@@ -181,6 +193,36 @@
       send({ type: 'speed', value: [0, 1, 4][index] });
     }, true);
   });
+
+  let terrainSettings = { radius:8, strength:0.8, falloff:'Smooth' };
+  const publishTerrainSettings = () => send({ type:'terrainSettings', ...terrainSettings });
+  document.querySelectorAll('[data-terrain-setting]').forEach(button => {
+    button.addEventListener('click', () => {
+      const direction = Number(button.dataset.delta) || 0;
+      if (button.dataset.terrainSetting === 'radius')
+        terrainSettings.radius = Math.max(1, Math.min(64, terrainSettings.radius + direction));
+      else
+        terrainSettings.strength = Math.max(0.05, Math.min(1, terrainSettings.strength + direction * 0.05));
+      publishTerrainSettings();
+    }, true);
+  });
+  document.getElementById('terrainFalloff')?.addEventListener('change', event => {
+    terrainSettings.falloff = event.target.value;
+    publishTerrainSettings();
+  }, true);
+  document.getElementById('terrainUndo')?.addEventListener('click', () =>
+    send({ type:'terrainHistory', action:'undo' }), true);
+  document.getElementById('terrainRedo')?.addEventListener('click', () =>
+    send({ type:'terrainHistory', action:'redo' }), true);
+  document.getElementById('infrastructureUndo')?.addEventListener('click', () =>
+    send({ type:'infrastructureHistory', action:'undo' }), true);
+  document.getElementById('infrastructureRedo')?.addEventListener('click', () =>
+    send({ type:'infrastructureHistory', action:'redo' }), true);
+  document.getElementById('undergroundView')?.addEventListener('click', event => {
+    const enabled = !event.currentTarget.classList.contains('active');
+    event.currentTarget.classList.toggle('active', enabled);
+    send({ type:'undergroundView', enabled });
+  }, true);
 
   window.addEventListener('road-builder-action', event => {
     const detail = event.detail || {};
@@ -276,6 +318,35 @@
     window.dispatchEvent(new CustomEvent('metroplex-road-elevation', {
       detail: Number(state.roadElevation) || 0
     }));
+    const terrain = state.terrain || {};
+    if (terrain.active && document.querySelector('.tool.selected')?.dataset.tool !== 'terrain') {
+      document.querySelector('.tool[data-tool="terrain"]')?.click();
+    }
+    terrainSettings = {
+      radius: Number(terrain.radius) || terrainSettings.radius,
+      strength: Number(terrain.strength) || terrainSettings.strength,
+      falloff: terrain.falloff || terrainSettings.falloff
+    };
+    frame.classList.toggle('terrain-active', Boolean(terrain.active));
+    const terrainRadius = document.getElementById('terrainRadiusVal');
+    const terrainStrength = document.getElementById('terrainStrengthVal');
+    const terrainFalloff = document.getElementById('terrainFalloff');
+    const terrainReadout = document.getElementById('terrainReadout');
+    const terrainUndo = document.getElementById('terrainUndo');
+    const terrainRedo = document.getElementById('terrainRedo');
+    const undergroundView = document.getElementById('undergroundView');
+    const infrastructureUndo = document.getElementById('infrastructureUndo');
+    const infrastructureRedo = document.getElementById('infrastructureRedo');
+    if (terrainRadius) terrainRadius.textContent = `${terrainSettings.radius.toFixed(0)}m`;
+    if (terrainStrength) terrainStrength.textContent = `${Math.round(terrainSettings.strength * 100)}%`;
+    if (terrainFalloff) terrainFalloff.value = terrainSettings.falloff;
+    if (terrainReadout) terrainReadout.textContent =
+      `CUT ${Number(terrain.cut || 0).toFixed(1)}m³ · FILL ${Number(terrain.fill || 0).toFixed(1)}m³ · ${Number(terrain.affected || 0).toLocaleString('ja-JP')}点`;
+    if (terrainUndo) terrainUndo.disabled = !terrain.canUndo;
+    if (terrainRedo) terrainRedo.disabled = !terrain.canRedo;
+    if (undergroundView) undergroundView.classList.toggle('active', Boolean(terrain.underground));
+    if (infrastructureUndo) infrastructureUndo.disabled = !terrain.canInfrastructureUndo;
+    if (infrastructureRedo) infrastructureRedo.disabled = !terrain.canInfrastructureRedo;
     const speedIndex = state.speed === 0 ? 0 : state.speed >= 4 ? 2 : 1;
     document.querySelectorAll('.speed button').forEach((button, index) =>
       button.classList.toggle('active', index === speedIndex));

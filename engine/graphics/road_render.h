@@ -477,4 +477,10 @@ void sanitize_camera(RoadCamera& camera, double minimum_world_height = 2.0, doub
     transport::RoadWorldPosition position,
     double tolerance);
 
+[[nodiscard]] std::optional<transport::RoadSegmentId> pick_tunnel_road_segment(
+    const transport::RoadNetworkSource& source,
+    const terrain::TerrainHeightfield& terrain,
+    transport::RoadWorldPosition position,
+    double tolerance);
+
 } // namespace metroplex::graphics

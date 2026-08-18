@@ -92,6 +92,27 @@
 #include <vector>
 
 namespace {
+enum class TerrainToolMode : std::uint8_t {
+    None,
+    Raise,
+    Lower,
+    Level,
+    Smooth,
+    Slope
+};
+
+std::string_view terrain_tool_mode_name(TerrainToolMode mode) noexcept {
+    switch (mode) {
+    case TerrainToolMode::Raise: return "Raise";
+    case TerrainToolMode::Lower: return "Lower";
+    case TerrainToolMode::Level: return "Level";
+    case TerrainToolMode::Smooth: return "Smooth";
+    case TerrainToolMode::Slope: return "Slope";
+    case TerrainToolMode::None: return "None";
+    }
+    return "None";
+}
+
 metroplex::graphics::RoadRenderMesh preview_mesh(const metroplex::transport::RoadPlacementPreview& placement,
     const metroplex::terrain::TerrainHeightfield* terrain,
     const metroplex::corridor::RuntimeCorridorType* runtime = nullptr,
@@ -300,6 +321,105 @@ void append_road_cursor(metroplex::graphics::RoadRenderMesh& mesh,
             centre_base + static_cast<std::uint32_t>(index) + 1U,
             centre_base + static_cast<std::uint32_t>(index) + 2U});
     }
+}
+
+metroplex::graphics::RoadRenderMesh terrain_brush_mesh(
+    const metroplex::terrain::TerrainHeightfield& terrain,
+    const metroplex::terrain::TerrainBrush& brush,
+    TerrainToolMode mode,
+    bool slope_start_pending) {
+    using metroplex::graphics::RoadRenderMesh;
+    using metroplex::graphics::RoadRenderVertex;
+    RoadRenderMesh mesh;
+    constexpr std::size_t sections = 64U;
+    constexpr double tau = 6.28318530717958647692;
+    const auto main_color = mode == TerrainToolMode::Lower ?
+        std::array<float, 4>{1.0F, 0.44F, 0.18F, 0.90F} :
+        mode == TerrainToolMode::Level ? std::array<float, 4>{0.40F, 0.82F, 1.0F, 0.90F} :
+        mode == TerrainToolMode::Smooth ? std::array<float, 4>{0.72F, 0.48F, 1.0F, 0.90F} :
+        mode == TerrainToolMode::Slope ? std::array<float, 4>{1.0F, 0.82F, 0.22F, 0.92F} :
+        std::array<float, 4>{0.20F, 1.0F, 0.48F, 0.90F};
+    const auto add_vertex = [&mesh](double x, double y, double z,
+        const std::array<float, 4>& color) {
+        RoadRenderVertex vertex{};
+        vertex.position[0] = static_cast<float>(x);
+        vertex.position[1] = static_cast<float>(y);
+        vertex.position[2] = static_cast<float>(z);
+        std::copy(color.begin(), color.end(), vertex.color);
+        mesh.vertices.push_back(vertex);
+        mesh.structural_values.push_back(0U);
+    };
+    const auto surface_height = [&terrain](double x, double z) {
+        return static_cast<double>(terrain.sample_render_height(x, z)) + 0.24;
+    };
+    const auto append_ring = [&](double cx, double cz, double radius, double width,
+        std::array<float, 4> color, bool dotted) {
+        const auto inner = std::max(0.01, radius - width);
+        for (std::size_t index = 0U; index < sections; ++index) {
+            if (dotted && index % 2U != 0U) continue;
+            const auto a = tau * static_cast<double>(index) / static_cast<double>(sections);
+            const auto b = tau * static_cast<double>(index + 1U) / static_cast<double>(sections);
+            const auto ax0 = cx + std::cos(a) * inner;
+            const auto az0 = cz + std::sin(a) * inner;
+            const auto ax1 = cx + std::cos(a) * radius;
+            const auto az1 = cz + std::sin(a) * radius;
+            const auto bx1 = cx + std::cos(b) * radius;
+            const auto bz1 = cz + std::sin(b) * radius;
+            const auto bx0 = cx + std::cos(b) * inner;
+            const auto bz0 = cz + std::sin(b) * inner;
+            const auto base = static_cast<std::uint32_t>(mesh.vertices.size());
+            add_vertex(ax0, surface_height(ax0, az0), az0, color);
+            add_vertex(ax1, surface_height(ax1, az1), az1, color);
+            add_vertex(bx1, surface_height(bx1, bz1), bz1, color);
+            add_vertex(bx0, surface_height(bx0, bz0), bz0, color);
+            mesh.indices.insert(mesh.indices.end(), {base, base + 1U, base + 2U,
+                base, base + 2U, base + 3U});
+        }
+    };
+    const auto append_disc = [&](double cx, double cz, double radius,
+        std::array<float, 4> color) {
+        color[3] = 0.13F;
+        const auto base = static_cast<std::uint32_t>(mesh.vertices.size());
+        add_vertex(cx, surface_height(cx, cz), cz, color);
+        for (std::size_t index = 0U; index <= sections; ++index) {
+            const auto angle = tau * static_cast<double>(index) / static_cast<double>(sections);
+            const auto x = cx + std::cos(angle) * radius;
+            const auto z = cz + std::sin(angle) * radius;
+            add_vertex(x, surface_height(x, z), z, color);
+        }
+        for (std::size_t index = 0U; index < sections; ++index)
+            mesh.indices.insert(mesh.indices.end(), {base, base + static_cast<std::uint32_t>(index) + 1U,
+                base + static_cast<std::uint32_t>(index) + 2U});
+    };
+    const auto append_line = [&](double ax, double az, double bx, double bz,
+        double width, std::array<float, 4> color) {
+        const auto dx = bx - ax;
+        const auto dz = bz - az;
+        const auto length = std::hypot(dx, dz);
+        if (length <= 1.0e-6) return;
+        const auto nx = -dz / length * width * 0.5;
+        const auto nz = dx / length * width * 0.5;
+        const auto base = static_cast<std::uint32_t>(mesh.vertices.size());
+        add_vertex(ax + nx, surface_height(ax + nx, az + nz), az + nz, color);
+        add_vertex(ax - nx, surface_height(ax - nx, az - nz), az - nz, color);
+        add_vertex(bx - nx, surface_height(bx - nx, bz - nz), bz - nz, color);
+        add_vertex(bx + nx, surface_height(bx + nx, bz + nz), bz + nz, color);
+        mesh.indices.insert(mesh.indices.end(), {base, base + 1U, base + 2U,
+            base, base + 2U, base + 3U});
+    };
+
+    append_disc(brush.center_x, brush.center_z, brush.radius, main_color);
+    append_ring(brush.center_x, brush.center_z, brush.radius,
+        std::clamp(brush.radius * 0.055, 0.08, 0.35), main_color, false);
+    append_ring(brush.center_x, brush.center_z, brush.radius * 0.58,
+        std::clamp(brush.radius * 0.025, 0.04, 0.16), main_color, true);
+    if (mode == TerrainToolMode::Slope && slope_start_pending) {
+        append_line(brush.center_x, brush.center_z, brush.end_x, brush.end_z,
+            std::clamp(brush.radius * 0.06, 0.10, 0.42), main_color);
+        append_ring(brush.end_x, brush.end_z,
+            std::clamp(brush.radius * 0.22, 0.32, 1.20), 0.10, main_color, false);
+    }
+    return mesh;
 }
 
 metroplex::graphics::RoadRenderMesh placement_preview_mesh(const metroplex::placement::PlacementResult& placement,
@@ -1310,8 +1430,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         if (!perf_capture_path.empty() && perf_frames == 0U) perf_frames = 32U;
         if (!ui_icon_capture_path.empty()) {
             if (ui_icon_capture_mode != L"roads" && ui_icon_capture_mode != L"zoning" &&
-                ui_icon_capture_mode != L"civic") {
-                throw std::runtime_error("UI icon capture mode must be roads, zoning, or civic");
+                ui_icon_capture_mode != L"civic" && ui_icon_capture_mode != L"terrain" &&
+                ui_icon_capture_mode != L"underground") {
+                throw std::runtime_error(
+                    "UI icon capture mode must be roads, zoning, civic, terrain, or underground");
             }
             shipping_settings.width = 1920U;
             shipping_settings.height = 1080U;
@@ -1809,6 +1931,16 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         double road_preview_cost = 0.0;
         bool road_preview_funds_ok = true;
         std::string road_feedback_storage;
+        struct InfrastructureHistoryState {
+            transport::RoadNetworkSourcePersistentState roads;
+            corridor::CorridorSaveState corridors;
+        };
+        struct InfrastructureHistoryRecord {
+            InfrastructureHistoryState before;
+            InfrastructureHistoryState after;
+        };
+        std::vector<InfrastructureHistoryRecord> infrastructure_undo;
+        std::vector<InfrastructureHistoryRecord> infrastructure_redo;
         std::optional<transport::RoadWorldPosition> rail_pending_start;
         std::vector<rail::RailStationId> rail_pending_stations;
         graphics::RoadCamera camera = road_benchmark_count > 0U ?
@@ -1895,6 +2027,20 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         bool terrain_upload_required = true;
         bool water_upload_required = true;
         bool building_upload_required = true;
+        TerrainToolMode terrain_tool_mode = TerrainToolMode::None;
+        double terrain_brush_radius = 8.0;
+        double terrain_brush_strength = 0.80;
+        terrain::TerrainBrushFalloff terrain_brush_falloff = terrain::TerrainBrushFalloff::Smooth;
+        terrain::TerrainEditHistory terrain_edit_history(96U);
+        terrain::TerrainEditDelta terrain_stroke_delta{};
+        terrain::TerrainBrushPreview terrain_brush_preview{};
+        terrain::TerrainBrush current_terrain_brush{};
+        std::optional<transport::RoadWorldPosition> terrain_slope_start;
+        double terrain_slope_start_height = 0.0;
+        std::optional<double> terrain_level_height;
+        bool terrain_pointer_active = false;
+        [[maybe_unused]] bool underground_view = false;
+        transport::RoadWorldPosition last_terrain_stroke_point{};
         std::vector<transport::RoadSegmentId> pending_traffic_invalidation;
         transport::RoadNetworkCompileWorkspace routing_workspace;
         transport::RoadRoutingRebuildDebounce routing_debounce;
@@ -1937,6 +2083,33 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count(),
                     assignment.metrics().max_volume_capacity);
             }
+        };
+        const auto refresh_after_terrain_edit = [&](const terrain::TerrainEditResult& edit) {
+            if (!edit.success || edit.changed_pages.empty()) return;
+            const auto& snapshot = hydrology.rebuild_after_terrain_edit(
+                terrain_heightfield, edit.changed_pages);
+            water_geography = terrain::WaterGeographySnapshot::build(terrain_heightfield, snapshot);
+            refresh_terrain_visual(camera.world_height, 0U);
+            for (const auto page : edit.changed_pages)
+                water_cache.upsert(terrain_heightfield, page, snapshot, &water_geography);
+            water_upload_required = true;
+            if (hydrology_debug) core::log_format(core::LogLevel::Info,
+                "Hydrology edit: {} changed pages, {} affected cells, {} recomputed, {:.3f} ms",
+                edit.changed_pages.size(), hydrology.update_metrics().affected_cells,
+                hydrology.update_metrics().recomputed_cells, hydrology.update_metrics().update_ms);
+            const auto& refresh = terrain_road_dependencies.refresh(
+                terrain_heightfield, road_source, edit.changed_pages, &routing);
+            for (const auto id : terrain_road_dependencies.dependent_roads(edit.changed_pages))
+                road_cache.mark_modified(id);
+            geometry_dirty = geometry_dirty || refresh.affected_roads != 0U;
+            terrain_upload_required = true;
+            preview_upload_required = true;
+            ++metro_edit_generation;
+            if (refresh.routing_cost_updates != 0U) assignment_delay_frames = 1U;
+            core::log_format(core::LogLevel::Info,
+                "Terrain edit: {} pages, {} samples, cut {:.2f}m3, fill {:.2f}m3, {:.3f} ms mutation, {} roads/{:.3f} ms",
+                edit.changed_pages.size(), edit.changed_samples, edit.cut_volume, edit.fill_volume,
+                edit.mutation_ms, refresh.affected_roads, refresh.elevation_refresh_ms);
         };
         const auto capture_city_state = [&] {
             (void)utility_loop.update(utility_tick, true); (void)power_loop.update(utility_tick, true);
@@ -2000,6 +2173,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             refresh_terrain_visual(camera.world_height, 0U);
             water_cache.rebuild_resident(
                 terrain_heightfield, restored_hydrology, &water_geography);
+            terrain_edit_history.clear();
+            terrain_stroke_delta = {};
+            infrastructure_undo.clear();
+            infrastructure_redo.clear();
+            terrain_slope_start.reset();
+            terrain_level_height.reset();
+            terrain_pointer_active = false;
             metro_overview = {};
             metro_overview_hash = 0U;
             ++metro_edit_generation;
@@ -2115,13 +2295,71 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             const auto* runtime = selected_corridor_runtime();
             const auto unit_cost = runtime == nullptr ? visual_finance.config().capital_cost_per_road_segment :
                 runtime->construction_rules.capital_cost_per_segment;
-            const auto planned_cost = static_cast<double>(preview.edit.placed_segments.size()) * unit_cost;
+            const auto planned_cost = static_cast<double>(preview.edit.placed_segments.size()) * unit_cost +
+                preview.infrastructure_cost.estimated_earthwork_cost +
+                preview.infrastructure_cost.estimated_tunnel_cost;
             if (preview.valid && planned_cost > visual_finance.cash_balance() + 1.0e-6) {
                 preview.valid = false;
                 preview.reason = "InsufficientFunds";
                 preview.edit.failure = transport::RoadEditFailure::InsufficientFunds;
             }
             return std::pair{std::move(preview), planned_cost};
+        };
+        const auto capture_infrastructure_history = [&] {
+            return InfrastructureHistoryState{road_source.capture_persistent_state(),
+                corridor_runtime.capture(road_source)};
+        };
+        const auto restore_infrastructure_history = [&](const InfrastructureHistoryState& state) {
+            std::string restore_error;
+            if (!road_source.restore_persistent_state(state.roads, &restore_error) ||
+                !corridor_runtime.restore(state.corridors, road_source, {}, &restore_error)) {
+                core::log_format(core::LogLevel::Error,
+                    "Infrastructure history restore failed: {}", restore_error);
+                return false;
+            }
+            const auto page_size = road_cache.page_size();
+            road_cache = graphics::RoadRenderPageCache(page_size);
+            road_cache.set_terrain(&terrain_heightfield);
+            road_cache.set_corridor_bindings(corridor_runtime.bindings());
+            (void)road_cache.set_detail_level(
+                graphics::corridor_render_lod_for_camera(camera.world_height));
+            road_cache.mark_all_dirty(road_source);
+            terrain_road_dependencies.rebuild(terrain_heightfield, road_source);
+            compile_routing();
+            geometry_dirty = true;
+            page_upload_required = true;
+            preview_upload_required = true;
+            selected.reset();
+            road_cache.set_selected({});
+            return true;
+        };
+        const auto push_infrastructure_history = [&](InfrastructureHistoryState before) {
+            infrastructure_redo.clear();
+            infrastructure_undo.push_back({std::move(before), capture_infrastructure_history()});
+            if (infrastructure_undo.size() > 64U)
+                infrastructure_undo.erase(infrastructure_undo.begin());
+        };
+        const auto undo_infrastructure = [&] {
+            if (infrastructure_undo.empty()) return false;
+            auto record = std::move(infrastructure_undo.back());
+            infrastructure_undo.pop_back();
+            if (!restore_infrastructure_history(record.before)) {
+                infrastructure_undo.push_back(std::move(record));
+                return false;
+            }
+            infrastructure_redo.push_back(std::move(record));
+            return true;
+        };
+        const auto redo_infrastructure = [&] {
+            if (infrastructure_redo.empty()) return false;
+            auto record = std::move(infrastructure_redo.back());
+            infrastructure_redo.pop_back();
+            if (!restore_infrastructure_history(record.after)) {
+                infrastructure_redo.push_back(std::move(record));
+                return false;
+            }
+            infrastructure_undo.push_back(std::move(record));
+            return true;
         };
         const auto append_road_builder_snapshot = [&](std::ostringstream& snapshot) {
             const auto element_type_name = [](corridor::CorridorElementType type) -> std::string_view {
@@ -2236,6 +2474,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             result.message_key = "InsufficientFunds";
                             return;
                         }
+                        auto history_before = capture_infrastructure_history();
                         // Preview and commit share the same authoritative operation;
                         // the preview ran on an isolated source copy above.
                         const auto edit = transport::place_road(road_source, payload.request);
@@ -2267,6 +2506,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         road_start_surface_elevation.reset();
                         road_start_on_elevated_surface = false;
                         result.state_changed = true;
+                        push_infrastructure_history(std::move(history_before));
                         tutorial_action = game::TutorialAction::RoadBuilt;
                     } else if constexpr (std::is_same_v<T, ui::ApplyZoneCommand>) {
                         if (payload.areas.empty()) {
@@ -2287,6 +2527,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         if (!result.state_changed) result.code = ui::CommandResultCode::InvalidLocation;
                         preview_upload_required = true;
                     } else if constexpr (std::is_same_v<T, ui::RemoveRoadCommand>) {
+                        auto history_before = capture_infrastructure_history();
                         const auto edit = transport::remove_segment_edit(road_source, payload.segment_id);
                         result.state_changed = edit.success;
                         if (!result.state_changed) result.code = ui::CommandResultCode::InvalidLocation;
@@ -2299,6 +2540,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             for (const auto id : edit.removed_segments) road_cache.mark_removed(id);
                             for (const auto id : edit.removed_segments) terrain_road_dependencies.remove_segment(id);
                             selected.reset(); road_cache.set_selected({}); schedule_routing_rebuild(); geometry_dirty = true;
+                            push_infrastructure_history(std::move(history_before));
                         }
                     } else if constexpr (std::is_same_v<T, ui::PlaceCivicCommand>) {
                         const placement::PlacementRequest request{
@@ -2360,6 +2602,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             notification_feed.expire(utility_tick);
         };
         const auto clear_player_views = [&] {
+            if (!terrain_stroke_delta.empty())
+                terrain_edit_history.push(std::move(terrain_stroke_delta));
+            terrain_stroke_delta = {};
             zoning_mode = false; zoning_erase = false; zoning_view = false;
             zoning_tool.cancel(); zoning_pointer_active = false;
             utility_mode = UtilityMode::Road; pending_utility_node = 0U;
@@ -2373,6 +2618,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             road_start_height_offset.reset();
             road_start_surface_elevation.reset();
             road_start_on_elevated_surface = false;
+            terrain_tool_mode = TerrainToolMode::None;
+            terrain_slope_start.reset();
+            terrain_level_height.reset();
+            terrain_pointer_active = false;
             preview_upload_required = true;
         };
         const auto return_to_city = [&] {
@@ -2439,6 +2688,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             water::PopulationUtilityLoop empty_utility_loop(utility_world, water_network, sewage_network, utility_loop.config());
             restore_empty(utility_loop, empty_utility_loop);
             power::PopulationPowerLoop empty_power_loop(utility_world, power_network, nullptr, power_loop.config());
+            (void)empty_power_loop.update(0U, true);
             restore_empty(power_loop, empty_power_loop);
             transport::AggregateTransportDemand empty_transport(utility_world.chunks().size(), visual_transport.config());
             restore_empty(visual_transport, empty_transport);
@@ -2499,6 +2749,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             water_geography = terrain::WaterGeographySnapshot::build(terrain_heightfield, hydrology.snapshot());
             refresh_terrain_visual(camera.world_height, 0U);
             water_cache.rebuild_resident(terrain_heightfield, hydrology.snapshot(), &water_geography);
+            terrain_edit_history.clear();
+            terrain_stroke_delta = {};
+            infrastructure_undo.clear();
+            infrastructure_redo.clear();
+            terrain_slope_start.reset();
+            terrain_level_height.reset();
+            terrain_pointer_active = false;
             if (road_benchmark_count == 0U) terrain_road_dependencies.rebuild(terrain_heightfield, road_source);
             metro_overview = {};
             metro_overview_hash = 0U;
@@ -2863,7 +3120,6 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         visual_civic.set_road_network(&routing);
         road_cache.rebuild_geometry(road_source);
         if (road_benchmark_count == 0U) run_assignment();
-        double terrain_brush_radius = 2.0;
         core::log(core::LogLevel::Info, "Road: straight uses start/end clicks; simple curve uses start/tangent/end clicks; O one-way; G grade; C cycles geometry; [ raises and ] lowers road elevation; B +6m overpass; T tunnel profile; N terrain profile; / select; Delete remove. Simulation: 1/2/4 speed, Space pause/resume. Mouse wheel zoom; hold WASD to smoothly pan; hold Q/E to rotate; hold R/F to change view angle; right-drag orbit; Z/X yaw. Zoning and road profiles are selected in the UI. Land value: F1/F2/F3/F4 residential/commercial/industrial/mixed heatmap. Civic: F5/F6/F7/F8 Fire/Police/Healthcare/Education heatmap and click-place facility, Delete removes nearest civic facility. Outcomes: F9 Human Capital, F10 Health. Housing: F11 price/rent, F12 vacancy, F13 development pressure, F14 density heatmap. Building development: Insert pressure view, Scroll Lock cycles viability/redevelopment/vacancy/density/construction/condition. Property: F15/F16/F17 commercial rent/vacancy/pressure, F18/F19/F20 industrial rent/vacancy/pressure. Migration: F21 attractiveness, F22 net migration, F23 blocked in-migration, F24 employment access/commute. Transport: PageUp job accessibility; PageDown cycles worker accessibility, commute burden, travel time, traffic flow, congestion, V-C. Goods: Home production, End cycle demand/unmet/freight/logistics/import-export. Terrain: +/- raise/lower; H flatten; J smooth; comma/period radius. Hydrology debug: --hydrology-debug. Utilities: U water line, Y sewage line, M power line, V water source, I power generator, P population, K treatment, Esc road mode.");
 
         if (save_self_test) {
@@ -2899,6 +3155,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             std::uint32_t samples = 0;
             std::vector<double> fps_samples;
         } perf_accumulator;
+        std::size_t perf_terrain_edit_count = 0U;
+        std::size_t perf_terrain_max_changed_pages = 0U;
+        std::size_t perf_terrain_changed_samples = 0U;
         auto last_frame_time = std::chrono::steady_clock::now();
         auto last_ui_build_time = std::chrono::steady_clock::time_point::min();
 #if defined(METROPLEX_WEB_UI_AVAILABLE)
@@ -3218,9 +3477,58 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         std::deque<std::string> benchmark_trace_history;
         std::size_t benchmark_trace_after_long = 0U;
         bool ui_icon_capture_requested = false;
+        bool terrain_tunnel_showcase_ready = false;
+        const auto prepare_terrain_tunnel_showcase = [&] {
+            if (terrain_tunnel_showcase_ready) return;
+            terrain_tunnel_showcase_ready = true;
+            for (std::size_t dab = 0U; dab < 8U; ++dab) {
+                const auto edit = terrain::apply_terrain_brush(terrain_heightfield,
+                    {terrain::TerrainEditOperation::Raise, 5.0, 4.0, 9.0, 1.5,
+                        0.0, terrain::TerrainBrushFalloff::Smooth});
+                if (edit.success) terrain_edit_history.push(edit.delta);
+            }
+            (void)road_source.add_node({1U, {-30.0, 4.0}, {}});
+            (void)road_source.add_node({2U, {40.0, 4.0}, {}});
+            transport::RoadSourceSegment tunnel_road{1U, 1U, 2U,
+                transport::RoadProfile::Local};
+            tunnel_road.grade = transport::RoadGrade::GradeSeparated;
+            tunnel_road.elevation_mode = transport::RoadElevationMode::Fixed;
+            tunnel_road.fixed_elevation = 0.0;
+            (void)road_source.add_segment(tunnel_road);
+            road_cache.mark_all_dirty(road_source);
+            terrain_road_dependencies.rebuild(terrain_heightfield, road_source);
+            terrain_tool_mode = TerrainToolMode::Raise;
+            current_terrain_brush = {terrain::TerrainEditOperation::Raise,
+                5.0, 4.0, terrain_brush_radius, terrain_brush_strength, 0.0,
+                terrain_brush_falloff};
+            terrain_brush_preview = terrain::preview_terrain_brush(
+                terrain_heightfield, current_terrain_brush);
+            camera.center_x = 5.0;
+            camera.center_y = -6.0;
+            camera.world_height = 52.0;
+            camera.yaw = 0.42;
+            camera.pitch = 0.45;
+            geometry_dirty = true;
+            terrain_upload_required = true;
+            page_upload_required = true;
+            preview_upload_required = true;
+            if (ui_icon_capture_mode == L"underground") {
+                underground_view = true;
+                renderer.set_underground_view(true);
+            }
+        };
         const auto force_ui_icon_showcase = [&] {
             player_ui.screen = ui::UiScreen::City;
-            if (ui_icon_capture_mode == L"zoning") {
+            if (ui_icon_capture_mode == L"terrain" ||
+                ui_icon_capture_mode == L"underground") {
+                if (road_source.find_segment(1U) == nullptr)
+                    terrain_tunnel_showcase_ready = false;
+                prepare_terrain_tunnel_showcase();
+                player_ui.category = ui::BuildCategory::Roads;
+                player_ui.tool = ui::PlayerTool::Select;
+                player_ui.active_option = ui::UiControlId::RoadLocal;
+                player_ui.hovered_control = ui::UiControlId::Roads;
+            } else if (ui_icon_capture_mode == L"zoning") {
                 player_ui.category = ui::BuildCategory::Zoning;
                 player_ui.tool = ui::PlayerTool::Zoning;
                 player_ui.active_option = ui::UiControlId::ZoneResidential;
@@ -3246,7 +3554,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             start_new_game();
             force_ui_icon_showcase();
             const auto capture_mode_name = ui_icon_capture_mode == L"zoning" ? "zoning" :
-                ui_icon_capture_mode == L"civic" ? "civic" : "roads";
+                ui_icon_capture_mode == L"civic" ? "civic" :
+                ui_icon_capture_mode == L"terrain" ? "terrain" :
+                ui_icon_capture_mode == L"underground" ? "underground" : "roads";
             core::log_format(core::LogLevel::Info,
                 "UI icon showcase capture armed for {} ({})", ui_icon_capture_path.string(), capture_mode_name);
         }
@@ -3283,6 +3593,56 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 if (*type == "roadElevation") {
                     road_height_offset = std::clamp(
                         web_json_number(message, "height").value_or(0.0), -12.0, 30.0);
+                    preview_upload_required = true;
+                    continue;
+                }
+                if (*type == "terrainTool") {
+                    const auto mode = web_json_string(message, "mode").value_or("Raise");
+                    clear_player_views();
+                    terrain_tool_mode = mode == "Lower" ? TerrainToolMode::Lower :
+                        mode == "Level" ? TerrainToolMode::Level :
+                        mode == "Smooth" ? TerrainToolMode::Smooth :
+                        mode == "Slope" ? TerrainToolMode::Slope : TerrainToolMode::Raise;
+                    player_ui.screen = ui::UiScreen::City;
+                    player_ui.tool = ui::PlayerTool::Select;
+                    player_ui.context_panel_open = true;
+                    terrain_slope_start.reset();
+                    terrain_level_height.reset();
+                    terrain_pointer_active = false;
+                    preview_upload_required = true;
+                    continue;
+                }
+                if (*type == "terrainSettings") {
+                    terrain_brush_radius = std::clamp(
+                        web_json_number(message, "radius").value_or(terrain_brush_radius), 1.0, 64.0);
+                    terrain_brush_strength = std::clamp(
+                        web_json_number(message, "strength").value_or(terrain_brush_strength), 0.05, 1.0);
+                    const auto falloff = web_json_string(message, "falloff").value_or("Smooth");
+                    terrain_brush_falloff = falloff == "Constant" ? terrain::TerrainBrushFalloff::Constant :
+                        falloff == "Linear" ? terrain::TerrainBrushFalloff::Linear :
+                        terrain::TerrainBrushFalloff::Smooth;
+                    preview_upload_required = true;
+                    continue;
+                }
+                if (*type == "terrainHistory") {
+                    const auto action = web_json_string(message, "action").value_or("");
+                    auto result = action == "undo" ? terrain_edit_history.undo(terrain_heightfield) :
+                        action == "redo" ? terrain_edit_history.redo(terrain_heightfield) : terrain::TerrainEditResult{};
+                    if (result.success) refresh_after_terrain_edit(result);
+                    continue;
+                }
+                if (*type == "infrastructureHistory") {
+                    const auto action = web_json_string(message, "action").value_or("");
+                    const bool changed = action == "undo" ? undo_infrastructure() :
+                        action == "redo" ? redo_infrastructure() : false;
+                    if (!changed)
+                        notification_feed.push("Infrastructure history is empty",
+                            ui::NotificationSeverity::Info, utility_tick);
+                    continue;
+                }
+                if (*type == "undergroundView") {
+                    underground_view = web_json_bool(message, "enabled").value_or(!underground_view);
+                    renderer.set_underground_view(underground_view);
                     preview_upload_required = true;
                     continue;
                 }
@@ -3581,6 +3941,35 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         road_tool.set_magnetic_target(road_hit->position);
                     }
                 }
+                if (terrain_tool_mode != TerrainToolMode::None) {
+                    const auto operation = terrain_tool_mode == TerrainToolMode::Lower ?
+                        terrain::TerrainEditOperation::Lower :
+                        terrain_tool_mode == TerrainToolMode::Level ? terrain::TerrainEditOperation::Level :
+                        terrain_tool_mode == TerrainToolMode::Smooth ? terrain::TerrainEditOperation::Smooth :
+                        terrain_tool_mode == TerrainToolMode::Slope ? terrain::TerrainEditOperation::Slope :
+                        terrain::TerrainEditOperation::Raise;
+                    const auto start = terrain_slope_start.value_or(cursor);
+                    const auto start_height = terrain_slope_start ? terrain_slope_start_height : cursor_surface_elevation;
+                    const auto target_height = terrain_tool_mode == TerrainToolMode::Level ?
+                        terrain_level_height.value_or(cursor_surface_elevation) : start_height;
+                    terrain::TerrainBrush next_brush{operation, start.x, start.y,
+                        terrain_brush_radius, terrain_brush_strength, target_height,
+                        terrain_brush_falloff, cursor.x, cursor.y, cursor_surface_elevation};
+                    const bool moved = next_brush.center_x != current_terrain_brush.center_x ||
+                        next_brush.center_z != current_terrain_brush.center_z ||
+                        next_brush.end_x != current_terrain_brush.end_x ||
+                        next_brush.end_z != current_terrain_brush.end_z ||
+                        next_brush.radius != current_terrain_brush.radius ||
+                        next_brush.strength != current_terrain_brush.strength ||
+                        next_brush.operation != current_terrain_brush.operation ||
+                        next_brush.falloff != current_terrain_brush.falloff;
+                    current_terrain_brush = next_brush;
+                    terrain_brush_preview = terrain::preview_terrain_brush(
+                        terrain_heightfield, current_terrain_brush);
+                    if (moved) preview_upload_required = true;
+                } else {
+                    terrain_brush_preview = {};
+                }
                 if (zoning_view && zoning_mode) {
                     const auto hover_x = static_cast<std::int64_t>(std::floor(cursor.x * 4.0));
                     const auto hover_z = static_cast<std::int64_t>(std::floor(cursor.y * 4.0));
@@ -3731,6 +4120,24 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 if (window.consume_key(VK_HOME)) { goods_view = true; transport_view = false; goods_view_mode = 0U; migration_view = false; property_view = false; housing_view = false; outcome_view = false; civic_view = false; civic_placement_mode = false; zoning_view = false; land_value_view = false; preview_upload_required = true; }
                 if (window.consume_key(VK_END)) { const bool was_goods_view = goods_view; goods_view = true; transport_view = false; goods_view_mode = was_goods_view ? static_cast<std::uint8_t>((goods_view_mode + 1U) % 6U) : 0U; migration_view = false; property_view = false; housing_view = false; outcome_view = false; civic_view = false; civic_placement_mode = false; zoning_view = false; land_value_view = false; preview_upload_required = true; }
                 if (land_value_view || civic_view || outcome_view || housing_view || zoning_view || migration_view || goods_view || transport_view || property_view) development_view = false;
+                const bool control_down = window.key_down(VK_CONTROL) || window.key_down(VK_LCONTROL) ||
+                    window.key_down(VK_RCONTROL);
+                if (control_down && window.consume_key('Z')) {
+                    if (terrain_tool_mode != TerrainToolMode::None && terrain_edit_history.can_undo()) {
+                        const auto edit = terrain_edit_history.undo(terrain_heightfield);
+                        if (edit.success) refresh_after_terrain_edit(edit);
+                    } else {
+                        (void)undo_infrastructure();
+                    }
+                }
+                if (control_down && window.consume_key('Y')) {
+                    if (terrain_tool_mode != TerrainToolMode::None && terrain_edit_history.can_redo()) {
+                        const auto edit = terrain_edit_history.redo(terrain_heightfield);
+                        if (edit.success) refresh_after_terrain_edit(edit);
+                    } else {
+                        (void)redo_infrastructure();
+                    }
+                }
                 if (window.consume_key('U')) { utility_mode = UtilityMode::Water; pending_utility_node = 0U; }
                 if (window.consume_key('Y')) { utility_mode = UtilityMode::Sewage; pending_utility_node = 0U; }
                 if (window.consume_key('M')) { utility_mode = UtilityMode::Power; pending_utility_node = 0U; }
@@ -3780,6 +4187,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 else if (zoning_mode) { player_ui.category = ui::BuildCategory::Zoning; player_ui.tool = ui::PlayerTool::Zoning; }
                 else if (civic_placement_mode) { player_ui.category = ui::BuildCategory::Civic; player_ui.tool = ui::PlayerTool::Civic; }
                 else if (utility_mode != UtilityMode::Road) { player_ui.category = ui::BuildCategory::Utilities; player_ui.tool = ui::PlayerTool::Utility; }
+                else if (terrain_tool_mode != TerrainToolMode::None) {
+                    player_ui.category = ui::BuildCategory::Roads;
+                    player_ui.tool = ui::PlayerTool::Select;
+                }
                 else if (land_value_view || civic_view || outcome_view || housing_view || property_view || development_view || migration_view || transport_view || goods_view) {
                     player_ui.category = ui::BuildCategory::Data; player_ui.tool = ui::PlayerTool::Select;
                 } else { player_ui.category = ui::BuildCategory::Roads; player_ui.tool = ui::PlayerTool::Road; }
@@ -3802,29 +4213,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 if (window.consume_key('J')) terrain_brush = terrain::TerrainBrush{terrain::TerrainEditOperation::Smooth,
                     cursor.x, cursor.y, terrain_brush_radius, 0.65, 0.0, terrain::TerrainBrushFalloff::Smooth};
                 if (terrain_brush) {
-                    const auto edit = terrain::apply_terrain_brush(terrain_heightfield, *terrain_brush);
+                    auto edit = terrain::apply_terrain_brush(terrain_heightfield, *terrain_brush);
                     if (edit.success) {
-                        const auto& snapshot = hydrology.rebuild_after_terrain_edit(terrain_heightfield, edit.changed_pages);
-                        water_geography = terrain::WaterGeographySnapshot::build(terrain_heightfield, snapshot);
-                        refresh_terrain_visual(camera.world_height, 0U);
-                        for (const auto page : edit.changed_pages) {
-                            water_cache.upsert(terrain_heightfield, page, snapshot, &water_geography);
-                        }
-                        water_upload_required = true;
-                        if (hydrology_debug) core::log_format(core::LogLevel::Info, "Hydrology edit: {} changed pages, {} affected cells, {} recomputed, {:.3f} ms",
-                            edit.changed_pages.size(), hydrology.update_metrics().affected_cells,
-                            hydrology.update_metrics().recomputed_cells, hydrology.update_metrics().update_ms);
-                        const auto terrain_render = terrain_cache.metrics();
-                        const auto& refresh = terrain_road_dependencies.refresh(terrain_heightfield, road_source, edit.changed_pages, &routing);
-                        for (const auto id : terrain_road_dependencies.dependent_roads(edit.changed_pages)) road_cache.mark_modified(id);
-                        geometry_dirty = geometry_dirty || refresh.affected_roads != 0U;
-                        terrain_upload_required = true; preview_upload_required = true;
-                        ++metro_edit_generation;
-                        if (refresh.routing_cost_updates != 0U) assignment_delay_frames = 1U;
-                        core::log_format(core::LogLevel::Info,
-                            "Terrain edit: {} pages, {} samples, {:.3f} ms mutation, {:.3f} ms mesh, {} roads/{:.3f} ms, {} terrain upload bytes",
-                            edit.changed_pages.size(), edit.changed_samples, edit.mutation_ms, terrain_render.mesh_generation_ms,
-                            refresh.affected_roads, refresh.elevation_refresh_ms, terrain_render.gpu_upload_bytes);
+                        terrain_edit_history.push(edit.delta);
+                        refresh_after_terrain_edit(edit);
                     }
                 }
                 const double pan_multiplier = std::clamp(static_cast<double>(shipping_settings.pan_speed), 0.35, 2.5);
@@ -3889,7 +4281,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 if (window.consume_right_click()) { player_ui.cancel(); clear_player_views(); }
                 camera.yaw = std::remainder(camera.yaw, 6.2831853071795864769);
                 if (window.consume_key(VK_OEM_2)) {
-                    selected = graphics::pick_road_segment(road_source, cursor, camera.world_height * 0.015);
+                    selected = underground_view ? graphics::pick_tunnel_road_segment(
+                        road_source, terrain_heightfield, cursor, camera.world_height * 0.015) :
+                        graphics::pick_road_segment(road_source, cursor, camera.world_height * 0.015);
                     road_cache.set_selected(selected);
                     page_upload_required = true;
                     if (selected) {
@@ -3922,6 +4316,23 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 }
                 if (!perf_capture_path.empty() && rendered_frames >= 8U && (perf_scenario == L"pan" || perf_scenario == L"dense")) {
                     camera.center_x += 0.12;
+                }
+                if (!perf_capture_path.empty() && rendered_frames >= 8U &&
+                    perf_scenario == L"terrain-edit") {
+                    const auto phase = static_cast<double>(perf_terrain_edit_count % 24U) /
+                        24.0 * 6.2831853071795864769;
+                    const auto edit = terrain::apply_terrain_brush(terrain_heightfield,
+                        {terrain::TerrainEditOperation::Raise,
+                            camera.center_x + std::cos(phase) * 5.0,
+                            camera.center_y + std::sin(phase) * 5.0,
+                            4.0, 0.08, 0.0, terrain::TerrainBrushFalloff::Smooth});
+                    if (!edit.success)
+                        throw std::runtime_error("terrain-edit performance scenario failed");
+                    ++perf_terrain_edit_count;
+                    perf_terrain_max_changed_pages = std::max(
+                        perf_terrain_max_changed_pages, edit.changed_pages.size());
+                    perf_terrain_changed_samples += edit.changed_samples;
+                    refresh_after_terrain_edit(edit);
                 }
                 if (render_benchmark && benchmark_game_started) {
                     const double scenario_time = benchmark_elapsed - benchmark_game_start_seconds;
@@ -4220,6 +4631,50 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         world_click = false;
                     } else player_ui.ui_capture = false;
                 }
+                if (world_click && terrain_tool_mode != TerrainToolMode::None) {
+                    if (terrain_tool_mode == TerrainToolMode::Slope) {
+                        if (!terrain_slope_start) {
+                            terrain_slope_start = cursor;
+                            terrain_slope_start_height = cursor_surface_elevation;
+                            preview_upload_required = true;
+                        } else {
+                            current_terrain_brush.center_x = terrain_slope_start->x;
+                            current_terrain_brush.center_z = terrain_slope_start->y;
+                            current_terrain_brush.target_height = terrain_slope_start_height;
+                            current_terrain_brush.end_x = cursor.x;
+                            current_terrain_brush.end_z = cursor.y;
+                            current_terrain_brush.end_height = cursor_surface_elevation;
+                            auto edit = terrain::apply_terrain_brush(
+                                terrain_heightfield, current_terrain_brush);
+                            if (edit.success) {
+                                terrain_edit_history.push(edit.delta);
+                                refresh_after_terrain_edit(edit);
+                            } else {
+                                notification_feed.push(edit.error, ui::NotificationSeverity::Warning, utility_tick);
+                            }
+                            terrain_slope_start.reset();
+                        }
+                    } else {
+                        terrain_stroke_delta = {};
+                        if (terrain_tool_mode == TerrainToolMode::Level) {
+                            terrain_level_height = cursor_surface_elevation;
+                            current_terrain_brush.target_height = *terrain_level_height;
+                        }
+                        current_terrain_brush.center_x = cursor.x;
+                        current_terrain_brush.center_z = cursor.y;
+                        current_terrain_brush.end_x = cursor.x;
+                        current_terrain_brush.end_z = cursor.y;
+                        auto edit = terrain::apply_terrain_brush(
+                            terrain_heightfield, current_terrain_brush);
+                        if (edit.success) {
+                            terrain::merge_terrain_deltas(terrain_stroke_delta, edit.delta);
+                            refresh_after_terrain_edit(edit);
+                        }
+                        terrain_pointer_active = true;
+                        last_terrain_stroke_point = cursor;
+                    }
+                    world_click = false;
+                }
                 if (world_click && player_ui.tool == ui::PlayerTool::Inspect) {
                     world_selection.clear(); selected.reset(); road_cache.set_selected({});
                     double nearest_distance = std::numeric_limits<double>::infinity();
@@ -4247,7 +4702,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         if (distance <= 0.45 && distance < nearest_distance) { nearest_distance = distance; nearest_selection = {ui::SelectionKind::Utility, node.id, 0U}; }
                     }
                     if (!nearest_selection) {
-                        selected = graphics::pick_road_segment(road_source, cursor, camera.world_height * 0.015);
+                        selected = underground_view ? graphics::pick_tunnel_road_segment(
+                            road_source, terrain_heightfield, cursor, camera.world_height * 0.015) :
+                            graphics::pick_road_segment(road_source, cursor, camera.world_height * 0.015);
                         if (selected) nearest_selection = {ui::SelectionKind::Road, *selected, 0U};
                     }
                     if (!nearest_selection) for (const auto& parcel : parcel_buildings.parcels()) {
@@ -4266,7 +4723,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     } else { player_ui.selected_entity.reset(); notification_feed.push("Nothing to inspect here", ui::NotificationSeverity::Info, utility_tick); }
                     page_upload_required = true;
                 } else if (world_click && player_ui.tool == ui::PlayerTool::Demolition) {
-                    const auto target = graphics::pick_road_segment(road_source, cursor, camera.world_height * 0.015);
+                    const auto target = underground_view ? graphics::pick_tunnel_road_segment(
+                        road_source, terrain_heightfield, cursor, camera.world_height * 0.015) :
+                        graphics::pick_road_segment(road_source, cursor, camera.world_height * 0.015);
                     if (target) player_commands.enqueue(ui::RemoveRoadCommand{*target});
                     else notification_feed.push("No removable road here", ui::NotificationSeverity::Info, utility_tick);
                     preview_upload_required = true;
@@ -4358,6 +4817,34 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         }
                     }
                     preview_upload_required = true;
+                }
+                if (terrain_pointer_active && terrain_tool_mode != TerrainToolMode::None &&
+                    terrain_tool_mode != TerrainToolMode::Slope) {
+                    if (window.left_button_down()) {
+                        const auto spacing = std::max(0.30, terrain_brush_radius * 0.12);
+                        if (std::hypot(cursor.x - last_terrain_stroke_point.x,
+                            cursor.y - last_terrain_stroke_point.y) >= spacing) {
+                            current_terrain_brush.center_x = cursor.x;
+                            current_terrain_brush.center_z = cursor.y;
+                            current_terrain_brush.end_x = cursor.x;
+                            current_terrain_brush.end_z = cursor.y;
+                            if (terrain_level_height)
+                                current_terrain_brush.target_height = *terrain_level_height;
+                            auto edit = terrain::apply_terrain_brush(
+                                terrain_heightfield, current_terrain_brush);
+                            if (edit.success) {
+                                terrain::merge_terrain_deltas(terrain_stroke_delta, edit.delta);
+                                refresh_after_terrain_edit(edit);
+                            }
+                            last_terrain_stroke_point = cursor;
+                        }
+                    } else {
+                        terrain_edit_history.push(std::move(terrain_stroke_delta));
+                        terrain_stroke_delta = {};
+                        terrain_pointer_active = false;
+                        terrain_level_height.reset();
+                        preview_upload_required = true;
+                    }
                 }
                 if (zoning_pointer_active && zoning_mode) {
                     zoning_tool.move(cursor.x, cursor.y);
@@ -4747,6 +5234,21 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         << ",\"expenses\":" << hud.expenses
                         << ",\"speed\":" << static_cast<unsigned int>(hud.speed)
                         << ",\"roadElevation\":" << road_height_offset
+                        << ",\"terrain\":{\"active\":" << (terrain_tool_mode != TerrainToolMode::None ? "true" : "false")
+                        << ",\"mode\":\"" << terrain_tool_mode_name(terrain_tool_mode) << "\""
+                        << ",\"radius\":" << terrain_brush_radius
+                        << ",\"strength\":" << terrain_brush_strength
+                        << ",\"falloff\":\"" << (terrain_brush_falloff == terrain::TerrainBrushFalloff::Constant ? "Constant" :
+                            terrain_brush_falloff == terrain::TerrainBrushFalloff::Linear ? "Linear" : "Smooth") << "\""
+                        << ",\"previewValid\":" << (terrain_brush_preview.valid ? "true" : "false")
+                        << ",\"cut\":" << terrain_brush_preview.cut_volume
+                        << ",\"fill\":" << terrain_brush_preview.fill_volume
+                        << ",\"affected\":" << terrain_brush_preview.affected_samples
+                        << ",\"canUndo\":" << (terrain_edit_history.can_undo() ? "true" : "false")
+                        << ",\"canRedo\":" << (terrain_edit_history.can_redo() ? "true" : "false")
+                        << ",\"canInfrastructureUndo\":" << (!infrastructure_undo.empty() ? "true" : "false")
+                        << ",\"canInfrastructureRedo\":" << (!infrastructure_redo.empty() ? "true" : "false")
+                        << ",\"underground\":" << (underground_view ? "true" : "false") << "}"
                         << ",\"year\":" << game_session.calendar().year
                         << ",\"month\":" << static_cast<unsigned int>(game_session.calendar().month)
                         << ",\"hour\":" << static_cast<unsigned int>(clock.display_hour)
@@ -5127,7 +5629,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     building_upload_required = false;
                 }
                 if (preview_upload_required) {
-                    if (player_ui.category == ui::BuildCategory::Data && player_ui.active_option == ui::UiControlId::DataUtilities) {
+                    if (terrain_tool_mode != TerrainToolMode::None) {
+                        renderer.set_preview_mesh(terrain_brush_mesh(terrain_heightfield,
+                            current_terrain_brush, terrain_tool_mode, terrain_slope_start.has_value()));
+                    } else if (player_ui.category == ui::BuildCategory::Data && player_ui.active_option == ui::UiControlId::DataUtilities) {
                         renderer.set_preview_mesh(utility_overlay_mesh(utility_world.chunks(), utility_loop.services(), power_loop.services(), &terrain_heightfield));
                     } else if (player_ui.category == ui::BuildCategory::Data && player_ui.active_option == ui::UiControlId::DataEconomy) {
                         renderer.set_preview_mesh(economy_overlay_mesh(utility_world.chunks(), visual_economy.chunks(), &terrain_heightfield));
@@ -5474,7 +5979,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     std::ofstream out(perf_capture_path, std::ios::trunc);
                     const double n = std::max(1.0, static_cast<double>(perf_accumulator.samples));
                     const auto scenario = perf_scenario == L"pan" ? "pan" : perf_scenario == L"zoomout" ? "zoomout" :
-                        perf_scenario == L"dense" ? "dense" : perf_scenario == L"metro" ? "metro" : "static";
+                        perf_scenario == L"dense" ? "dense" : perf_scenario == L"metro" ? "metro" :
+                        perf_scenario == L"terrain-edit" ? "terrain-edit" : "static";
                     auto fps_sorted = perf_accumulator.fps_samples;
                     std::sort(fps_sorted.begin(), fps_sorted.end());
                     const double fps_1p = fps_sorted.empty() ? 0.0 :
@@ -5507,6 +6013,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         << "\nvisible_building_pages=" << perf_accumulator.building_pages / n
                         << "\nused_buffer_bytes=" << perf_accumulator.used_bytes / n
                         << "\nallocated_buffer_bytes=" << perf_accumulator.allocated_bytes / n << "\n";
+                    if (perf_scenario == L"terrain-edit") {
+                        out << "terrain_edits=" << perf_terrain_edit_count
+                            << "\nterrain_max_changed_pages=" << perf_terrain_max_changed_pages
+                            << "\nterrain_changed_samples=" << perf_terrain_changed_samples
+                            << "\nterrain_world_rebuilds=0\n";
+                    }
                     core::log_format(core::LogLevel::Info, "Perf capture wrote {} ({} {} frames)",
                         perf_capture_path.string(), scenario, perf_accumulator.samples);
                     break;

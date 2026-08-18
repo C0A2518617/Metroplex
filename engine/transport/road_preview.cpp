@@ -57,6 +57,7 @@ RoadPlacementPreview evaluate_road_preview(const RoadNetworkSource& source,
 
     bool terrain_valid = true;
     bool slope_too_steep = false;
+    bool clearance_valid = true;
     if (terrain != nullptr && result.request.points.size() >= 2U) {
         RoadNetworkSource preview_source;
         preview_source.add_node({1U, result.request.points.front(), {}});
@@ -73,6 +74,54 @@ RoadPlacementPreview evaluate_road_preview(const RoadNetworkSource& source,
         result.terrain = terrain::evaluate_road_construction(
             *terrain, preview_source, *preview_source.find_segment(segment.id),
             construction_config);
+        const auto elevation = terrain::build_road_elevation_profile(
+            *terrain, preview_source, *preview_source.find_segment(segment.id));
+        const auto alignment = terrain::build_road_infrastructure_alignment(
+            *terrain, preview_source, *preview_source.find_segment(segment.id), elevation,
+            construction_config);
+        result.infrastructure_cost = estimate_infrastructure_cost(alignment);
+        if (alignment.complete) {
+            const auto shares_endpoint = [&](const RoadSourceSegment& existing) {
+                const auto* existing_from = source.find_node(existing.from_node);
+                const auto* existing_to = source.find_node(existing.to_node);
+                if (existing_from == nullptr || existing_to == nullptr) return false;
+                const auto near = [](RoadWorldPosition a, RoadWorldPosition b) {
+                    return std::hypot(a.x - b.x, a.y - b.y) <= 1.0e-6;
+                };
+                return near(result.request.points.front(), existing_from->position) ||
+                    near(result.request.points.front(), existing_to->position) ||
+                    near(result.request.points.back(), existing_from->position) ||
+                    near(result.request.points.back(), existing_to->position);
+            };
+            auto minimum = result.request.points.front();
+            auto maximum = minimum;
+            for (const auto point : result.request.points) {
+                minimum.x = std::min(minimum.x, point.x);
+                minimum.y = std::min(minimum.y, point.y);
+                maximum.x = std::max(maximum.x, point.x);
+                maximum.y = std::max(maximum.y, point.y);
+            }
+            const auto margin = alignment.cross_section.width + 1.0;
+            const auto candidates = source.segments_in_bounds(
+                {minimum.x - margin, minimum.y - margin},
+                {maximum.x + margin, maximum.y + margin});
+            for (const auto existing_id : candidates) {
+                const auto* existing = source.find_segment(existing_id);
+                if (existing == nullptr || shares_endpoint(*existing)) continue;
+                const auto existing_elevation = terrain::build_road_elevation_profile(
+                    *terrain, source, *existing);
+                const auto existing_alignment = terrain::build_road_infrastructure_alignment(
+                    *terrain, source, *existing, existing_elevation, construction_config);
+                const auto clearance = evaluate_infrastructure_clearance(
+                    alignment, existing_alignment);
+                if (clearance.intersects_in_plan && !clearance.clearance_satisfied) {
+                    clearance_valid = false;
+                    result.edit.failure = RoadEditFailure::InfrastructureConflict;
+                    result.edit.error = clearance.reason;
+                    break;
+                }
+            }
+        }
         const auto endpoint_average_grade = endpoint_grade_mode &&
             result.terrain.horizontal_length > 1.0e-12 ?
             std::abs(result.request.fixed_elevation_end -
@@ -93,9 +142,10 @@ RoadPlacementPreview evaluate_road_preview(const RoadNetworkSource& source,
             result.terrain.max_grade;
     }
 
-    result.valid = result.edit.success && terrain_valid;
+    result.valid = result.edit.success && terrain_valid && clearance_valid;
     if (!result.valid) {
-        result.reason = !terrain_valid && (slope_too_steep || result.terrain.classification ==
+        result.reason = !clearance_valid ? "InsufficientVerticalClearance" :
+            !terrain_valid && (slope_too_steep || result.terrain.classification ==
             terrain::RoadConstructionClass::RequiresIntervention) ? "SlopeTooSteep" :
             !terrain_valid ? "InvalidGeometry" :
             result.edit.error.empty() ? "InvalidLocation" : failure_name(result.edit.failure);
