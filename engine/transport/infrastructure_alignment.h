@@ -102,6 +102,7 @@ struct InfrastructureEarthworkSample {
     double target_elevation = 0.0;
     double flatten_half_width = 0.0;
     double affected_half_width = 0.0;
+    bool starts_span = false;
 };
 
 struct InfrastructureEarthworkPlan {

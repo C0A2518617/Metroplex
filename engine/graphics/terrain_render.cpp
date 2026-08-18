@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <iterator>
 #include <limits>
 #include <unordered_set>
 #include <vector>
@@ -137,38 +138,170 @@ void append_terrain_source_mesh(TerrainRenderPage& dest, const terrain::TerrainH
             dest.visual_values.push_back(encode_terrain_sample(heightfield, source, sample_x, sample_z, hydrology, water));
         }
     }
+    std::vector<const TerrainRenderCutout*> local_cutouts;
+    local_cutouts.reserve(cutouts.size());
+    const auto page_minimum_x = static_cast<double>(source.coord.x) * extent;
+    const auto page_minimum_z = static_cast<double>(source.coord.z) * extent;
+    const auto page_maximum_x = page_minimum_x + extent;
+    const auto page_maximum_z = page_minimum_z + extent;
+    for (const auto& cutout : cutouts) {
+        const auto radius = std::hypot(cutout.half_length, cutout.half_width);
+        if (cutout.center_x + radius < page_minimum_x ||
+            cutout.center_x - radius > page_maximum_x ||
+            cutout.center_z + radius < page_minimum_z ||
+            cutout.center_z - radius > page_maximum_z) continue;
+        local_cutouts.push_back(&cutout);
+    }
+    struct CutoutVertex {
+        TerrainRenderVertex vertex{};
+        std::uint8_t visual = 0U;
+    };
+    using CutoutPolygon = std::vector<CutoutVertex>;
+    const auto polygon_area = [](const CutoutPolygon& polygon) {
+        double twice_area = 0.0;
+        for (std::size_t index = 0U; index < polygon.size(); ++index) {
+            const auto& current = polygon[index].vertex.position;
+            const auto& next = polygon[(index + 1U) % polygon.size()].vertex.position;
+            twice_area += static_cast<double>(current[0]) * next[2] -
+                static_cast<double>(next[0]) * current[2];
+        }
+        return std::abs(twice_area) * 0.5;
+    };
+    const auto interpolate_vertex = [](const CutoutVertex& a_vertex,
+        const CutoutVertex& b_vertex, double amount) {
+        CutoutVertex result{};
+        const auto t = static_cast<float>(std::clamp(amount, 0.0, 1.0));
+        for (std::size_t component = 0U; component < 3U; ++component) {
+            result.vertex.position[component] = a_vertex.vertex.position[component] +
+                (b_vertex.vertex.position[component] - a_vertex.vertex.position[component]) * t;
+            result.vertex.normal[component] = a_vertex.vertex.normal[component] +
+                (b_vertex.vertex.normal[component] - a_vertex.vertex.normal[component]) * t;
+        }
+        const auto normal_length = std::sqrt(
+            result.vertex.normal[0] * result.vertex.normal[0] +
+            result.vertex.normal[1] * result.vertex.normal[1] +
+            result.vertex.normal[2] * result.vertex.normal[2]);
+        if (normal_length > 1.0e-6F) {
+            for (auto& component : result.vertex.normal) component /= normal_length;
+        }
+        result.visual = t < 0.5F ? a_vertex.visual : b_vertex.visual;
+        return result;
+    };
+    const auto subtract_cutout = [&](const CutoutPolygon& subject,
+        const TerrainRenderCutout& cutout) {
+        std::vector<CutoutPolygon> unchanged{subject};
+        const auto tangent_length = std::hypot(cutout.tangent_x, cutout.tangent_z);
+        if (subject.size() < 3U || tangent_length <= 1.0e-9 ||
+            cutout.half_length <= 0.0 || cutout.half_width <= 0.0) {
+            return std::pair{std::move(unchanged), false};
+        }
+        double mean_height = 0.0;
+        for (const auto& vertex : subject) mean_height += vertex.vertex.position[1];
+        mean_height /= static_cast<double>(subject.size());
+        if (mean_height > cutout.maximum_height) return std::pair{std::move(unchanged), false};
+        const auto tx = cutout.tangent_x / tangent_length;
+        const auto tz = cutout.tangent_z / tangent_length;
+        const auto signed_distance = [&](const CutoutVertex& vertex, std::size_t edge) {
+            const auto dx = static_cast<double>(vertex.vertex.position[0]) - cutout.center_x;
+            const auto dz = static_cast<double>(vertex.vertex.position[2]) - cutout.center_z;
+            const auto along = dx * tx + dz * tz;
+            const auto lateral = -dx * tz + dz * tx;
+            switch (edge) {
+            case 0U: return along - cutout.half_length;
+            case 1U: return -along - cutout.half_length;
+            case 2U: return lateral - cutout.half_width;
+            default: return -lateral - cutout.half_width;
+            }
+        };
+        const auto clip_half_plane = [&](const CutoutPolygon& polygon,
+            std::size_t edge, bool keep_inside) {
+            CutoutPolygon result;
+            if (polygon.empty()) return result;
+            result.reserve(polygon.size() + 1U);
+            for (std::size_t index = 0U; index < polygon.size(); ++index) {
+                const auto& current = polygon[index];
+                const auto& next = polygon[(index + 1U) % polygon.size()];
+                const auto current_distance = signed_distance(current, edge);
+                const auto next_distance = signed_distance(next, edge);
+                const auto current_kept = keep_inside ? current_distance <= 1.0e-9 :
+                    current_distance >= -1.0e-9;
+                const auto next_kept = keep_inside ? next_distance <= 1.0e-9 :
+                    next_distance >= -1.0e-9;
+                if (current_kept != next_kept) {
+                    const auto denominator = current_distance - next_distance;
+                    const auto amount = std::abs(denominator) <= 1.0e-12 ? 0.0 :
+                        current_distance / denominator;
+                    result.push_back(interpolate_vertex(current, next, amount));
+                }
+                if (next_kept) result.push_back(next);
+            }
+            return result;
+        };
+        std::vector<CutoutPolygon> inside_candidates{subject};
+        std::vector<CutoutPolygon> retained;
+        for (std::size_t edge = 0U; edge < 4U && !inside_candidates.empty(); ++edge) {
+            std::vector<CutoutPolygon> next_inside;
+            for (const auto& polygon : inside_candidates) {
+                auto outside = clip_half_plane(polygon, edge, false);
+                if (outside.size() >= 3U && polygon_area(outside) > 1.0e-8)
+                    retained.push_back(std::move(outside));
+                auto inside = clip_half_plane(polygon, edge, true);
+                if (inside.size() >= 3U && polygon_area(inside) > 1.0e-8)
+                    next_inside.push_back(std::move(inside));
+            }
+            inside_candidates = std::move(next_inside);
+        }
+        bool removed_area = false;
+        for (const auto& polygon : inside_candidates)
+            removed_area = removed_area || polygon_area(polygon) > 1.0e-8;
+        if (!removed_area) return std::pair{std::move(unchanged), false};
+        return std::pair{std::move(retained), true};
+    };
+    const auto append_clipped_triangle = [&](std::array<std::uint32_t, 3U> triangle) {
+        CutoutPolygon original;
+        original.reserve(3U);
+        for (const auto index : triangle)
+            original.push_back({dest.mesh.vertices[index], dest.visual_values[index]});
+        std::vector<CutoutPolygon> polygons{original};
+        bool changed = false;
+        for (const auto* cutout : local_cutouts) {
+            std::vector<CutoutPolygon> next;
+            for (const auto& polygon : polygons) {
+                auto [parts, removed] = subtract_cutout(polygon, *cutout);
+                changed = changed || removed;
+                next.insert(next.end(), std::make_move_iterator(parts.begin()),
+                    std::make_move_iterator(parts.end()));
+            }
+            polygons = std::move(next);
+            if (polygons.empty()) break;
+        }
+        if (!changed) {
+            dest.mesh.indices.insert(dest.mesh.indices.end(), triangle.begin(), triangle.end());
+            return;
+        }
+        for (const auto& polygon : polygons) {
+            if (polygon.size() < 3U || polygon_area(polygon) <= 1.0e-8) continue;
+            const auto base = static_cast<std::uint32_t>(dest.mesh.vertices.size());
+            for (const auto& vertex : polygon) {
+                dest.mesh.vertices.push_back(vertex.vertex);
+                dest.visual_values.push_back(vertex.visual);
+            }
+            for (std::uint32_t index = 1U; index + 1U < polygon.size(); ++index)
+                dest.mesh.indices.insert(dest.mesh.indices.end(), {base, base + index, base + index + 1U});
+        }
+    };
     for (std::uint32_t z = 0; z + 1U < render_resolution; ++z) {
         for (std::uint32_t x = 0; x + 1U < render_resolution; ++x) {
-            const auto cell_x = static_cast<double>(source.coord.x) * extent +
-                (static_cast<double>(x) + 0.5) * spacing * step;
-            const auto cell_z = static_cast<double>(source.coord.z) * extent +
-                (static_cast<double>(z) + 0.5) * spacing * step;
-            const auto cell_radius = spacing * step * 0.72;
             const auto a = vertex_offset + z * render_resolution + x;
             const auto b = a + 1U;
             const auto c = a + render_resolution;
             const auto d = c + 1U;
-            const auto cell_minimum_height = std::min({
-                static_cast<double>(dest.mesh.vertices[a].position[1]),
-                static_cast<double>(dest.mesh.vertices[b].position[1]),
-                static_cast<double>(dest.mesh.vertices[c].position[1]),
-                static_cast<double>(dest.mesh.vertices[d].position[1])});
-            const bool cut_out = std::any_of(cutouts.begin(), cutouts.end(), [&](const auto& cutout) {
-                const auto tangent_length = std::hypot(cutout.tangent_x, cutout.tangent_z);
-                if (tangent_length <= 1.0e-9 || cutout.half_length <= 0.0 || cutout.half_width <= 0.0)
-                    return false;
-                const auto tx = cutout.tangent_x / tangent_length;
-                const auto tz = cutout.tangent_z / tangent_length;
-                const auto dx = cell_x - cutout.center_x;
-                const auto dz = cell_z - cutout.center_z;
-                const auto along = dx * tx + dz * tz;
-                const auto lateral = -dx * tz + dz * tx;
-                return cell_minimum_height <= cutout.maximum_height &&
-                    std::abs(along) <= cutout.half_length + cell_radius &&
-                    std::abs(lateral) <= cutout.half_width + cell_radius;
-            });
-            if (cut_out) continue;
-            dest.mesh.indices.insert(dest.mesh.indices.end(), {a, c, b, b, c, d});
+            if (local_cutouts.empty()) {
+                dest.mesh.indices.insert(dest.mesh.indices.end(), {a, c, b, b, c, d});
+                continue;
+            }
+            append_clipped_triangle({a, c, b});
+            append_clipped_triangle({b, c, d});
         }
     }
 }

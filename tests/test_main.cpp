@@ -658,7 +658,28 @@ void terrain_tests() {
         4.0, 4.0, 1.0, 0.0, 2.0, 2.0, 1.0e9}};
     const auto cut_render = cutout_cache.synchronize(
         cutout_field, nullptr, 0U, 1U, 0U, nullptr, cutouts);
-    CHECK(cut_render.indices < uncut_indices);
+    CHECK(cut_render.indices != uncut_indices);
+    const auto check_cutout_open = [&] {
+        for (const auto* page : cutout_cache.pages()) {
+            for (std::size_t index = 0U; index + 2U < page->mesh.indices.size(); index += 3U) {
+                const auto& a = page->mesh.vertices[page->mesh.indices[index]].position;
+                const auto& b = page->mesh.vertices[page->mesh.indices[index + 1U]].position;
+                const auto& c = page->mesh.vertices[page->mesh.indices[index + 2U]].position;
+                const auto center_x = (a[0] + b[0] + c[0]) / 3.0F;
+                const auto center_z = (a[2] + b[2] + c[2]) / 3.0F;
+                CHECK(std::abs(center_x - 4.0F) >= 2.0F - 1.0e-5F ||
+                    std::abs(center_z - 4.0F) >= 2.0F - 1.0e-5F);
+            }
+        }
+    };
+    check_cutout_open();
+    // Close, district and far terrain LODs rebuild different meshes. The
+    // portal opening must survive each rebuild instead of vanishing on zoom.
+    for (const auto render_step : {2U, 4U}) {
+        (void)cutout_cache.synchronize(
+            cutout_field, nullptr, render_step, 1U, 0U, nullptr, cutouts);
+        check_cutout_open();
+    }
     CHECK(cutout_field.state_hash() == cutout_state);
     cutouts.front().maximum_height = -1.0e9;
     const auto height_gated = cutout_cache.synchronize(
@@ -1153,6 +1174,8 @@ void infrastructure_alignment_tests() {
             return sample.distance > alignment_a.spans.front().end_distance + 1.0e-8 &&
                 sample.distance < alignment_a.spans.back().start_distance - 1.0e-8;
         }));
+    CHECK(std::count_if(earthworks.samples.begin(), earthworks.samples.end(),
+        [](const auto& sample) { return sample.starts_span; }) == 2);
 
     const std::vector<InfrastructureAlignmentSample> surface_samples{
         {0.0, 15.0, -10.0, 0.0, 0.0}, {20.0, 15.0, 10.0, 0.0, 0.0}};
@@ -1212,6 +1235,18 @@ void infrastructure_alignment_tests() {
         hill_terrain, hill_roads, *hill_roads.find_segment(1U), hill_profile);
     CHECK(hill_alignment.tunnel_length > 0.0);
     CHECK(build_tunnel_portals(hill_alignment).size() == 2U);
+    // Tunnel classification is world state, not a camera-LOD artifact. Edited
+    // terrain is retained in the stored-page cache after its render pages are
+    // evicted, so zooming away and back must not remove portals.
+    const auto hill_page = hill_terrain.page_coord(8.0, 0.0);
+    CHECK(hill_terrain.release(hill_page));
+    const auto evicted_profile = metroplex::terrain::build_road_elevation_profile(
+        hill_terrain, hill_roads, *hill_roads.find_segment(1U));
+    const auto evicted_alignment = metroplex::terrain::build_road_infrastructure_alignment(
+        hill_terrain, hill_roads, *hill_roads.find_segment(1U), evicted_profile);
+    CHECK(evicted_profile.complete);
+    CHECK(evicted_alignment.complete);
+    CHECK(build_tunnel_portals(evicted_alignment).size() == 2U);
 
     RoadNetworkSource tunnel_roads;
     CHECK(tunnel_roads.add_node({1U, {0.0, 0.0}, {}}));
@@ -1341,6 +1376,19 @@ void terrain_edit_tests() {
     CHECK(slope_edit.success && validate_terrain_seams(deterministic_a));
     CHECK(deterministic_a.sample_height(1.0, 4.0).height <
         deterministic_a.sample_height(7.0, 4.0).height);
+    TerrainHeightfield road_earthwork(config);
+    road_earthwork.update_residency(4.0, 4.0, 2U);
+    TerrainBrush road_slope{TerrainEditOperation::Slope, 1.0, 4.0, 3.0,
+        1.0, 5.0, TerrainBrushFalloff::Smooth};
+    road_slope.end_x = 7.0;
+    road_slope.end_z = 4.0;
+    road_slope.end_height = 5.0;
+    road_slope.inner_radius = 1.0;
+    CHECK(apply_terrain_brush(road_earthwork, road_slope).success);
+    CHECK(std::abs(road_earthwork.sample_height(4.0, 4.0).height - 5.0) < 1.0e-6);
+    CHECK(std::abs(road_earthwork.sample_height(4.0, 5.0).height - 5.0) < 1.0e-6);
+    CHECK(road_earthwork.sample_height(4.0, 6.0).height > 0.0 &&
+        road_earthwork.sample_height(4.0, 6.0).height < 5.0);
     const auto lowered = apply_terrain_brush(deterministic_a,
         {TerrainEditOperation::Lower, 4.0, 4.0, 1.0, 0.5, 0.0,
             TerrainBrushFalloff::Constant});
@@ -1499,6 +1547,13 @@ void terrain_edit_tests() {
     CHECK(tunnel_mesh.tunnel_portal_count == 2U);
     CHECK(std::find(tunnel_mesh.structural_values.begin(), tunnel_mesh.structural_values.end(),
         std::uint8_t{41U}) != tunnel_mesh.structural_values.end());
+    CHECK(std::any_of(tunnel_mesh.vertices.begin(), tunnel_mesh.vertices.end(),
+        [&](const auto& vertex) {
+            const auto index = static_cast<std::size_t>(&vertex - tunnel_mesh.vertices.data());
+            return vertex.road_profile == 0U &&
+                index < tunnel_mesh.structural_values.size() &&
+                tunnel_mesh.structural_values[index] == std::uint8_t{41U};
+        }));
     CHECK(std::find(tunnel_mesh.structural_values.begin(), tunnel_mesh.structural_values.end(),
         std::uint8_t{21U}) == tunnel_mesh.structural_values.end());
     fixed.fixed_elevation = 3.0; fixed.fixed_elevation_end = -8.0; fixed.linear_vertical_profile = true;
@@ -2869,10 +2924,26 @@ void corridor_phase_three_segment_mesh_tests() {
     const auto bound_near = cache.rebuild_geometry(source);
     CHECK(bound_near.vertices == tunnel_mesh.vertices.size());
     CHECK(bound_near.tunnel_portal_count == 2U);
+    const std::array tunnel_traffic{
+        RoadSegmentTrafficStats{.segment_id = 1U, .combined_vc = 1.25}};
+    cache.update_traffic(tunnel_traffic);
+    bool found_opaque_tunnel_lining = false;
+    for (const auto* page : cache.pages()) {
+        CHECK(page->traffic_values.size() == page->mesh.vertices.size());
+        for (std::size_t index = 0U; index < page->mesh.vertices.size(); ++index) {
+            if (page->mesh.vertices[index].road_profile != 0U ||
+                index >= page->structural_values.size() ||
+                page->structural_values[index] != std::uint8_t{41U}) continue;
+            CHECK(page->traffic_values[index] == std::uint8_t{41U});
+            found_opaque_tunnel_lining = true;
+        }
+    }
+    CHECK(found_opaque_tunnel_lining);
     CHECK(cache.set_detail_level(graphics::CorridorRenderLod::Far));
     const auto bound_far = cache.rebuild_geometry(source);
     CHECK(bound_far.dirty_segments == 1U);
     CHECK(bound_far.vertices < bound_near.vertices);
+    CHECK(bound_far.tunnel_portal_count == 2U);
     bool duplicate_binding_rejected = false;
     try {
         const std::array duplicate{

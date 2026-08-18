@@ -45,6 +45,8 @@ bool valid_brush(const TerrainBrush& brush) noexcept {
     if (!std::isfinite(brush.center_x) || !std::isfinite(brush.center_z) ||
         !std::isfinite(brush.radius) || brush.radius <= 0.0 ||
         !std::isfinite(brush.strength) || !std::isfinite(brush.target_height) ||
+        !std::isfinite(brush.inner_radius) || brush.inner_radius < 0.0 ||
+        brush.inner_radius > brush.radius ||
         !valid_operation(brush.operation)) return false;
     if (brush.operation != TerrainEditOperation::Slope) return true;
     return std::isfinite(brush.end_x) && std::isfinite(brush.end_z) &&
@@ -78,8 +80,11 @@ std::optional<BrushInfluence> brush_influence(
     const auto dz = brush.end_z - brush.center_z;
     const auto length_squared = dx * dx + dz * dz;
     if (length_squared <= 1.0e-18) return std::nullopt;
-    const auto t = std::clamp(((world_x - brush.center_x) * dx +
-        (world_z - brush.center_z) * dz) / length_squared, 0.0, 1.0);
+    const auto raw_t = ((world_x - brush.center_x) * dx +
+        (world_z - brush.center_z) * dz) / length_squared;
+    if (brush.clamp_to_segment_ends && (raw_t < 0.0 || raw_t > 1.0))
+        return std::nullopt;
+    const auto t = std::clamp(raw_t, 0.0, 1.0);
     const auto projected_x = brush.center_x + dx * t;
     const auto projected_z = brush.center_z + dz * t;
     const auto distance = std::hypot(world_x - projected_x, world_z - projected_z);
@@ -91,7 +96,10 @@ std::optional<BrushInfluence> brush_influence(
 
 double weight_for(const TerrainBrush& brush, double distance) noexcept {
     if (brush.falloff == TerrainBrushFalloff::Constant) return 1.0;
-    const double linear = std::clamp(1.0 - distance / brush.radius, 0.0, 1.0);
+    if (distance <= brush.inner_radius) return 1.0;
+    const auto falloff_width = brush.radius - brush.inner_radius;
+    const double linear = falloff_width <= 1.0e-12 ? 0.0 :
+        std::clamp(1.0 - (distance - brush.inner_radius) / falloff_width, 0.0, 1.0);
     return brush.falloff == TerrainBrushFalloff::Linear ? linear : linear * linear * (3.0 - 2.0 * linear);
 }
 

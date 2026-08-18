@@ -245,13 +245,24 @@ InfrastructureEarthworkPlan build_infrastructure_earthwork_plan(
         config.shoulder_width;
     const auto affected_half_width = flatten_half_width + config.transition_margin;
     result.maximum_affected_half_width = affected_half_width;
-    result.samples.reserve(alignment.samples.size());
-    for (const auto& sample : alignment.samples) {
-        const auto mode = mode_at(alignment, sample.distance);
-        if (mode != InfrastructureMode::Surface &&
-            mode != InfrastructureMode::FollowTerrain) continue;
-        result.samples.push_back({sample.distance, sample.x, sample.z,
-            sample.elevation, flatten_half_width, affected_half_width});
+    result.samples.reserve(alignment.samples.size() + alignment.spans.size() * 2U);
+    for (const auto& span : alignment.spans) {
+        if (span.mode != InfrastructureMode::Surface &&
+            span.mode != InfrastructureMode::FollowTerrain) continue;
+        std::vector<double> distances{span.start_distance};
+        for (const auto& sample : alignment.samples) {
+            if (sample.distance > span.start_distance + 1.0e-8 &&
+                sample.distance < span.end_distance - 1.0e-8)
+                distances.push_back(sample.distance);
+        }
+        if (span.end_distance > span.start_distance + 1.0e-8)
+            distances.push_back(span.end_distance);
+        for (std::size_t index = 0U; index < distances.size(); ++index) {
+            const auto sample = sample_at(alignment, distances[index]);
+            result.samples.push_back({sample.distance, sample.x, sample.z,
+                sample.elevation, flatten_half_width, affected_half_width,
+                index == 0U});
+        }
     }
     result.complete = true;
     return result;

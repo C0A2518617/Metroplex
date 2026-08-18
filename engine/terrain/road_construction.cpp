@@ -35,10 +35,9 @@ transport::InfrastructureAlignment build_road_infrastructure_alignment(
             const auto x = a.position.x + (b.position.x - a.position.x) * t;
             const auto z = a.position.y + (b.position.y - a.position.y) * t;
             const auto road_elevation = a.elevation + (b.elevation - a.elevation) * t;
-            const auto height = terrain.sample_height(x, z);
-            if (!height) return {};
+            const auto height = static_cast<double>(terrain.sample_render_height(x, z));
             samples.push_back({base_distance + length * t, x, z,
-                road_elevation, height.height});
+                road_elevation, height});
         }
         base_distance += length;
     }
@@ -121,10 +120,10 @@ RoadConstructionDiagnostic evaluate_road_construction(const TerrainHeightfield& 
     }
     for (std::size_t index = 0; index < sampled.size(); ++index) {
         const auto point = sampled[index];
-        const auto height = terrain.sample_height(point.x, point.y); ++result.terrain_queries;
-        if (!height) return result;
-        terrain_heights.push_back(height.height);
-        double constructed = segment.elevation_mode == transport::RoadElevationMode::FollowTerrain ? height.height : segment.fixed_elevation;
+        const auto height = static_cast<double>(terrain.sample_render_height(point.x, point.y));
+        ++result.terrain_queries;
+        terrain_heights.push_back(height);
+        double constructed = segment.elevation_mode == transport::RoadElevationMode::FollowTerrain ? height : segment.fixed_elevation;
         if (segment.elevation_mode == transport::RoadElevationMode::Fixed && segment.linear_vertical_profile && total_horizontal > 1.0e-12) {
             constructed += (segment.fixed_elevation_end - segment.fixed_elevation) *
                 transport::road_vertical_profile_blend(distances[index] / total_horizontal);

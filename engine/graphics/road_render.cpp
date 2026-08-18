@@ -84,6 +84,17 @@ std::uint8_t structural_value(transport::RoadStructuralType type) noexcept {
     return 0U;
 }
 
+std::uint8_t packed_road_visual_value(const RoadRenderVertex& vertex,
+    std::uint8_t structural, std::uint8_t display) noexcept {
+    // Selection deliberately overrides every part of the asset. Ordinary
+    // congestion colouring, however, only belongs on profiled road surfaces;
+    // unprofiled tunnel linings and bridge structures must retain their
+    // opaque material code or they turn into bright traffic-coloured panels.
+    if (display == 255U) return display;
+    if (vertex.road_profile == 0U && structural != 0U) return structural;
+    return display != 0U ? display : structural;
+}
+
 transport::RoadStructuralType structure_at(const terrain::RoadStructuralProfile& profile, double distance) noexcept {
     for (const auto span : profile.spans) {
         if (distance >= span.start_distance - 1.0e-7 && distance <= span.end_distance + 1.0e-7) return span.type;
@@ -201,7 +212,8 @@ void append_structural_sloped_slab(RoadRenderMesh& mesh,
 void append_oriented_box(RoadRenderMesh& mesh, double center_x, double base_y, double center_z,
     double tangent_x, double tangent_z, double half_length, double half_width, double height,
     std::uint32_t profile_code, std::uint32_t special_flag,
-    corridor::CorridorElementType element_type = corridor::CorridorElementType::Separator) {
+    corridor::CorridorElementType element_type = corridor::CorridorElementType::Separator,
+    std::uint8_t visual_value = 0U) {
     const auto magnitude = std::hypot(tangent_x, tangent_z);
     if (magnitude <= epsilon || half_length <= epsilon || half_width <= epsilon || height <= epsilon) return;
     tangent_x /= magnitude;
@@ -223,7 +235,7 @@ void append_oriented_box(RoadRenderMesh& mesh, double center_x, double base_y, d
             vertex.road_profile = profile_code;
             vertex.road_flags = flags;
             mesh.vertices.push_back(vertex);
-            mesh.structural_values.push_back(0U);
+            mesh.structural_values.push_back(visual_value);
         }
     }
     constexpr std::uint32_t faces[] = {0,1,2, 0,2,3, 4,6,5, 4,7,6, 0,4,5, 0,5,1,
@@ -1224,9 +1236,9 @@ RoadRenderMesh build_road_segment_mesh(const transport::RoadNetworkSource& sourc
                     double elevation = 0.0;
                     if (!sample_render_path(points, elevations, distances, distance,
                             point, tangent, elevation)) continue;
-                    const auto height = terrain_heightfield->sample_height(point.x, point.y);
-                    if (!height) continue;
-                    append_bridge_pier(mesh, style, point, tangent, height.height,
+                    const auto height = static_cast<double>(
+                        terrain_heightfield->sample_render_height(point.x, point.y));
+                    append_bridge_pier(mesh, style, point, tangent, height,
                         elevation - deck_depth, deck_half_width,
                         ((segment.id + support) & 1U) == 0U);
                 }
@@ -1237,6 +1249,16 @@ RoadRenderMesh build_road_segment_mesh(const transport::RoadNetworkSource& sourc
         for (const auto& portal : tunnel_portals) {
             const auto normal_x = -portal.tangent_z;
             const auto normal_z = portal.tangent_x;
+            const auto tunnel_direction = portal.enters_tunnel ? 1.0 : -1.0;
+            // Put the visible facade just outside the analytical cover
+            // crossing. The logical portal lies under the first fully covered
+            // terrain sample and can otherwise be depth-occluded by a steep
+            // hillside even though its placement is correct.
+            constexpr double facade_outset = 0.75;
+            const auto facade_x = portal.x -
+                portal.tangent_x * tunnel_direction * facade_outset;
+            const auto facade_z = portal.z -
+                portal.tangent_z * tunnel_direction * facade_outset;
             const auto half_opening = std::max(runtime.left_extent, runtime.right_extent) * 1.12;
             const auto pillar_half_width = std::clamp(runtime.total_width * 0.035, 0.22, 0.55);
             // The descriptor stores the clear opening. Raise the procedural
@@ -1244,36 +1266,57 @@ RoadRenderMesh build_road_segment_mesh(const transport::RoadNetworkSource& sourc
             // terrain/lining intersection instead of being z-fought into the
             // hillside.
             const auto portal_height = std::clamp(portal.opening_height + 0.9, 5.4, 7.5);
+            const auto portal_visual = structural_value(transport::RoadStructuralType::Bridge);
             for (const auto side : {-1.0, 1.0}) {
                 append_oriented_box(mesh,
-                    portal.x + normal_x * side * (half_opening + pillar_half_width), portal.elevation,
-                    portal.z + normal_z * side * (half_opening + pillar_half_width),
+                    facade_x + normal_x * side * (half_opening + pillar_half_width), portal.elevation,
+                    facade_z + normal_z * side * (half_opening + pillar_half_width),
                     portal.tangent_x, portal.tangent_z, 0.34, pillar_half_width,
-                    portal_height, profile_code, RoadRenderRoadsideProp);
+                    portal_height, 0U, RoadRenderRoadsideProp,
+                    corridor::CorridorElementType::Separator, portal_visual);
             }
-            append_oriented_box(mesh, portal.x, portal.elevation + portal_height,
-                portal.z, portal.tangent_x, portal.tangent_z, 0.75,
+            append_oriented_box(mesh, facade_x, portal.elevation + portal_height,
+                facade_z, portal.tangent_x, portal.tangent_z, 0.75,
                 half_opening + pillar_half_width * 2.0, 0.65,
-                profile_code, RoadRenderRoadsideProp);
-            const auto tunnel_direction = portal.enters_tunnel ? 1.0 : -1.0;
-            const auto lining_center_x = portal.x + portal.tangent_x * tunnel_direction * 2.4;
-            const auto lining_center_z = portal.z + portal.tangent_z * tunnel_direction * 2.4;
+                0U, RoadRenderRoadsideProp,
+                corridor::CorridorElementType::Separator, portal_visual);
+            constexpr double lining_center_distance = 0.8;
+            constexpr double lining_half_length = 2.4;
+            const auto lining_center_x = facade_x + portal.tangent_x * tunnel_direction * lining_center_distance;
+            const auto lining_center_z = facade_z + portal.tangent_z * tunnel_direction * lining_center_distance;
             const auto lining_wall_half = std::max(0.28, pillar_half_width * 0.72);
+            const auto shell_half_width = portal.opening_width * 0.5 + 1.05;
+            const auto tunnel_visual = structural_value(transport::RoadStructuralType::Tunnel);
             for (const auto side : {-1.0, 1.0}) {
                 append_oriented_box(mesh,
-                    lining_center_x + normal_x * side * (half_opening + lining_wall_half),
+                    lining_center_x + normal_x * side * (shell_half_width - lining_wall_half),
                     portal.elevation,
-                    lining_center_z + normal_z * side * (half_opening + lining_wall_half),
-                    portal.tangent_x, portal.tangent_z, 2.65, lining_wall_half,
-                    portal_height, profile_code, RoadRenderRoadsideProp);
+                    lining_center_z + normal_z * side * (shell_half_width - lining_wall_half),
+                    portal.tangent_x, portal.tangent_z, lining_half_length, lining_wall_half,
+                    portal_height, 0U, RoadRenderRoadsideProp,
+                    corridor::CorridorElementType::Separator, tunnel_visual);
             }
             append_oriented_box(mesh,
                 lining_center_x,
                 portal.elevation + portal_height - 0.10,
                 lining_center_z,
-                portal.tangent_x, portal.tangent_z, 2.65,
-                half_opening + pillar_half_width, 0.55,
-                profile_code, RoadRenderRoadsideProp);
+                portal.tangent_x, portal.tangent_z, lining_half_length,
+                shell_half_width, 0.55,
+                0U, RoadRenderRoadsideProp,
+                corridor::CorridorElementType::Separator, tunnel_visual);
+            // A short, dark occlusion panel closes the render-only terrain
+            // opening. Without it the deleted heightfield triangles expose
+            // the sky/ground behind the mountain and the portal looks hollow.
+            const auto shadow_distance = 0.18 * tunnel_direction;
+            append_oriented_box(mesh,
+                facade_x + portal.tangent_x * shadow_distance,
+                portal.elevation + 0.10,
+                facade_z + portal.tangent_z * shadow_distance,
+                portal.tangent_x, portal.tangent_z, 0.10,
+                std::max(0.5, half_opening - 0.08),
+                std::max(0.5, portal_height - 0.30),
+                0U, RoadRenderRoadsideProp,
+                corridor::CorridorElementType::Separator, tunnel_visual);
             ++mesh.tunnel_portal_count;
         }
     }
@@ -1492,7 +1535,12 @@ void RoadRenderPageCache::rebuild_page(PageEntry& entry) {
         page.structural_values.insert(page.structural_values.end(), part.structural_values.begin(), part.structural_values.end());
         const auto traffic = selected_ && *selected_ == id ? std::uint8_t{255U} :
             (traffic_classes_.contains(id) ? traffic_classes_.at(id) : std::uint8_t{0U});
-        page.traffic_values.insert(page.traffic_values.end(), part.vertices.size(), traffic);
+        for (std::size_t index = 0U; index < part.vertices.size(); ++index) {
+            const auto structural = index < part.structural_values.size() ?
+                part.structural_values[index] : std::uint8_t{0U};
+            page.traffic_values.push_back(
+                packed_road_visual_value(part.vertices[index], structural, traffic));
+        }
         for (const auto index : part.indices) page.mesh.indices.push_back(index_base + index);
         page.mesh.bridge_deck_vertices += part.bridge_deck_vertices;
         page.mesh.pier_count += part.pier_count;
@@ -1716,8 +1764,10 @@ const RoadPagedRenderMetrics& RoadRenderPageCache::update_traffic(std::span<cons
     for (const auto& value : changed) {
         const auto display_value = selected_ && *selected_ == value.segment_id ? std::uint8_t{255U} : value.value;
         for (std::size_t index = value.range.first; index < value.range.first + value.range.second; ++index) {
-            value.page->page.traffic_values[index] = display_value != 0U ? display_value :
-                (index < value.page->page.structural_values.size() ? value.page->page.structural_values[index] : 0U);
+            const auto structural = index < value.page->page.structural_values.size() ?
+                value.page->page.structural_values[index] : std::uint8_t{0U};
+            value.page->page.traffic_values[index] = packed_road_visual_value(
+                value.page->page.mesh.vertices[index], structural, display_value);
         }
         changed_pages.insert(value.page_id);
     }
@@ -1753,8 +1803,10 @@ void RoadRenderPageCache::set_selected(std::optional<transport::RoadSegmentId> s
         const auto value = selected ? std::uint8_t{255U} :
             (traffic_classes_.contains(id) ? traffic_classes_.at(id) : std::uint8_t{0U});
         for (std::size_t index = range->second.first; index < range->second.first + range->second.second; ++index) {
-            page->second.page.traffic_values[index] = value != 0U ? value :
-                (index < page->second.page.structural_values.size() ? page->second.page.structural_values[index] : 0U);
+            const auto structural = index < page->second.page.structural_values.size() ?
+                page->second.page.structural_values[index] : std::uint8_t{0U};
+            page->second.page.traffic_values[index] = packed_road_visual_value(
+                page->second.page.mesh.vertices[index], structural, value);
         }
         page->second.page.traffic_revision = next_revision_++;
     };

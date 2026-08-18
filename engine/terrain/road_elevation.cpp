@@ -91,11 +91,10 @@ RoadElevationProfile build_road_elevation_profile(const TerrainHeightfield& terr
     }
     for (std::size_t index = 0; index < points.size(); ++index) {
         const auto point = points[index];
-        const auto sample = terrain.sample_height(point.x, point.y);
+        const auto height = static_cast<double>(terrain.sample_render_height(point.x, point.y));
         ++profile.terrain_queries;
-        if (!sample) return profile;
         double elevation = segment.fixed_elevation;
-        if (segment.elevation_mode == transport::RoadElevationMode::FollowTerrain) elevation = sample.height;
+        if (segment.elevation_mode == transport::RoadElevationMode::FollowTerrain) elevation = height;
         else if (segment.linear_vertical_profile && total_horizontal > 1.0e-12) {
             const double t = transport::road_vertical_profile_blend(
                 distances[index] / total_horizontal);

@@ -38,6 +38,14 @@ struct TerrainBrush {
     double end_x = 0.0;
     double end_z = 0.0;
     double end_height = 0.0;
+    // Optional fully levelled core. Falloff begins outside this radius, which
+    // lets road earthworks keep the carriageway clear while blending their
+    // outer shoulder into untouched terrain.
+    double inner_radius = 0.0;
+    // Slope brushes normally have round end caps. Infrastructure approaches
+    // use square ends so grading stops at a tunnel portal instead of carving
+    // farther into the mountain and moving the portal behind untouched cover.
+    bool clamp_to_segment_ends = false;
 };
 
 struct TerrainSampleDelta {
