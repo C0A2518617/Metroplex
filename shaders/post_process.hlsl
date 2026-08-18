@@ -103,7 +103,10 @@ float4 toneMapPS(FullscreenOutput input) : SV_TARGET {
     color *= ao;
     color = acesFilm(color * exposure);
     const float luminance = dot(color, float3(0.2126f, 0.7152f, 0.0722f));
-    color = lerp(luminance.xxx, color, 1.035f);
+    // Keep a small toe in dark scenes and reduce the previous over-contrast
+    // push; this preserves material separation under night lighting.
+    color += (1.0f - saturate(luminance * 3.0f)) * 0.012f;
+    color = lerp(luminance.xxx, color, 1.015f);
     const float dither = (frac(sin(dot(input.position.xy, float2(91.3458f, 17.2341f))) * 47453.5453f) - 0.5f) / 255.0f;
     return float4(saturate(color + dither), 1.0f);
 }

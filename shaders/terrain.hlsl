@@ -164,6 +164,10 @@ float4 mainPS(PixelInput input) : SV_TARGET {
         (1.0f - smoothstep(8500.0f, 10000.0f, cameraWorldHeight));
     normal = normalize(lerp(normal, float3(0.0f, 1.0f, 0.0f), representation_unification));
     const float slope_deg = degrees(atan2(length(float2(normal.x, normal.z)), max(normal.y, 0.0f)));
+    // Widen material transitions by the screen-space slope footprint. This
+    // keeps the low-poly silhouette while preventing one-pixel rock/soil
+    // teeth on steep terrain and at resident/overview LOD boundaries.
+    const float slope_filter = max(1.5f, fwidth(slope_deg) * (1.15f - lod * 0.35f));
     const uint seed = seedLo ^ seedHi;
     const float macro_noise = terrain_hash01(input.worldPosition.xz, seed, 160.0f);
     const float medium_noise = terrain_hash01(input.worldPosition.xz + float2(19.0f, -7.0f), seed ^ 0xa5a5a5a5U, 12.0f);
@@ -232,8 +236,8 @@ float4 mainPS(PixelInput input) : SV_TARGET {
         medium_strength = 0.03f;
     }
 
-    float rock_f = smoothstep(rock_start, rock_full, slope_deg);
-    float soil_f = smoothstep(soil_start, soil_full, slope_deg) * (1.0f - rock_f);
+    float rock_f = smoothstep(rock_start - slope_filter, rock_full + slope_filter, slope_deg);
+    float soil_f = smoothstep(soil_start - slope_filter, soil_full + slope_filter, slope_deg) * (1.0f - rock_f);
     const float highland = smoothstep(6.0f, 18.0f, altitude);
     rock_f = saturate(rock_f + highland * highland_rock * (0.75f + lod * 0.35f));
     const float shore_width = water_type == 1 ? ocean_width : (water_type == 3 ? river_width : lake_width);
@@ -265,7 +269,10 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     const float shadow = shadowFactor(input.worldPosition, normal);
     const float3 lighting = sceneAmbientColor() * (0.82f + hemi * 0.38f) +
         sunColor * (ndotl * 0.82f * shadow * daylight);
-    float3 lit = saturate(color * lighting);
+    // A restrained broad highlight gives rock and wet soil a readable value
+    // response without another texture sample or a new render pass.
+    const float terrainSpec = pow(saturate(dot(reflect(-sun, normal), normalize(float3(0.0f, 1.0f, 0.0f)))), 20.0f);
+    float3 lit = saturate(color * lighting + terrainSpec * (0.018f + highland * 0.022f) * sunColor * daylight);
     const bool on_water = water_type != 0 && shore_packed >= 0.78f;
     if (on_water) {
         float3 water_col = water_type == 1 ? float3(0.07f, 0.22f, 0.42f) :

@@ -395,7 +395,12 @@ float4 mainPS(PixelInput input) : SV_TARGET {
         const float3 lighting = sceneAmbientColor() * (0.86f + hemi * 0.34f) +
             sunColor * (ndotl * 0.58f * shadow * daylight);
         lit *= lighting;
+        // Asphalt/concrete use one broad, cheap reflection term. Keep it
+        // subdued so lane markings and traffic colors remain authoritative.
         const uint elementType = (input.roadFlags >> 8U) & 0xffU;
+        const float roughness = elementType == 1U ? 0.78f : (elementType == 2U ? 0.86f : 0.92f);
+        const float roadSpec = pow(saturate(dot(reflect(-normalize(sunDirection), normal), float3(0.0f, 1.0f, 0.0f))), 8.0f + roughness * 20.0f);
+        lit = saturate(lit + roadSpec * (1.0f - roughness) * 0.055f * sunColor * daylight);
         const bool signalLamp = (input.roadFlags & (1U << 30U)) != 0U &&
             (elementType == 6U || elementType == 7U || elementType == 10U);
         const bool streetLamp = (input.roadFlags & (1U << 29U)) != 0U;

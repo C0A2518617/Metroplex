@@ -126,7 +126,9 @@ float3 applyCityLighting(float3 color, uint surface, uint flags, float3 worldPos
     const float shadow = shadowFactor(worldPosition, normalize(pseudoNormal));
     const float3 lighting = sceneAmbientColor() * (0.92f * ageLift) +
         sunColor * (diffuse * shadow * daylight * 0.72f);
-    return saturate(color * lighting);
+    const float roughness = surface == 1U ? 0.82f : (surface == 2U ? 0.42f : 0.68f);
+    const float broadSpec = pow(saturate(dot(reflect(-lightDirection, normalize(pseudoNormal)), float3(0.0f, 1.0f, 0.0f))), 10.0f + roughness * 26.0f);
+    return saturate(color * lighting + broadSpec * (1.0f - roughness) * 0.075f * sunColor * daylight);
 }
 
 PixelInput main(VertexInput input) {
@@ -157,8 +159,10 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     color.rgb = applyVisualState(color.rgb, input.visualFlags);
     color.rgb = applyCityLighting(color.rgb, input.surface, input.visualFlags, input.worldPosition);
     if (input.surface == 2 && (((input.visualFlags >> 16) & 1) != 0)) {
-        color.rgb = saturate(color.rgb * (1.0f + nightFactor * 0.25f) +
-            float3(0.38f, 0.24f, 0.07f) * nightFactor);
+        // Window emission is intentionally capped to avoid bloom-like white
+        // blocks while retaining a clear night-time city signal.
+        color.rgb = saturate(color.rgb * (1.0f + nightFactor * 0.18f) +
+            float3(0.30f, 0.19f, 0.055f) * nightFactor);
     }
     color.rgb = lerp(color.rgb, metroFogColor(), metroDistanceFog(input.worldPosition));
     return color;

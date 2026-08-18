@@ -654,11 +654,14 @@ void terrain_tests() {
     const auto cutout_state = cutout_field.state_hash();
     graphics::TerrainRenderPageCache cutout_cache;
     const auto uncut_indices = cutout_cache.synchronize(cutout_field).indices;
-    std::array cutouts{graphics::TerrainRenderCutout{
-        4.0, 4.0, 1.0, 0.0, 2.0, 2.0, 1.0e9}};
+    std::vector<graphics::TerrainRenderCutout> cutouts(128, graphics::TerrainRenderCutout{
+        4.0, 4.0, 1.0, 0.0, 2.0, 2.0, 1.0e9});
     const auto cut_render = cutout_cache.synchronize(
         cutout_field, nullptr, 0U, 1U, 0U, nullptr, cutouts);
     CHECK(cut_render.indices != uncut_indices);
+    CHECK(cut_render.indices <= uncut_indices);
+    CHECK(cut_render.vertices <= cutout_field.resident_pages().front()->resolution *
+        cutout_field.resident_pages().front()->resolution);
     const auto check_cutout_open = [&] {
         for (const auto* page : cutout_cache.pages()) {
             for (std::size_t index = 0U; index + 2U < page->mesh.indices.size(); index += 3U) {
@@ -681,7 +684,7 @@ void terrain_tests() {
         check_cutout_open();
     }
     CHECK(cutout_field.state_hash() == cutout_state);
-    cutouts.front().maximum_height = -1.0e9;
+    for (auto& cutout : cutouts) cutout.maximum_height = -1.0e9;
     const auto height_gated = cutout_cache.synchronize(
         cutout_field, nullptr, 0U, 1U, 0U, nullptr, cutouts);
     CHECK(height_gated.indices == uncut_indices);
@@ -1556,6 +1559,50 @@ void terrain_edit_tests() {
         }));
     CHECK(std::find(tunnel_mesh.structural_values.begin(), tunnel_mesh.structural_values.end(),
         std::uint8_t{21U}) == tunnel_mesh.structural_values.end());
+    // Render sampling must remain bounded when an authoritative terrain
+    // profile contains one-metre samples over a long road.  The cap is
+    // presentation-only: the terrain state hash and road endpoints remain
+    // unchanged, and each LOD has its own deterministic budget.
+    transport::RoadNetworkSource long_roads;
+    CHECK(long_roads.add_node({10U, {-1200.0, 0.0}, {}}));
+    CHECK(long_roads.add_node({11U, {1200.0, 0.0}, {}}));
+    transport::RoadSourceSegment long_segment{10U, 10U, 11U, transport::RoadProfile::Local};
+    long_segment.elevation_mode = transport::RoadElevationMode::FollowTerrain;
+    CHECK(long_roads.add_segment(long_segment));
+    TerrainHeightfield long_terrain(config);
+    long_terrain.update_residency(0.0, 0.0, 2U);
+    const auto long_state_hash = long_terrain.state_hash();
+    const auto check_render_budget = [&](graphics::CorridorRenderLod lod, std::size_t point_limit) {
+        const auto mesh = graphics::build_road_segment_mesh(
+            long_roads, *long_roads.find_segment(10U), nullptr, &long_terrain, nullptr, lod);
+        const auto repeat = graphics::build_road_segment_mesh(
+            long_roads, *long_roads.find_segment(10U), nullptr, &long_terrain, nullptr, lod);
+        CHECK(mesh.vertices.size() == repeat.vertices.size());
+        CHECK(mesh.indices == repeat.indices);
+        CHECK(mesh.structural_values == repeat.structural_values);
+        CHECK(std::equal(mesh.vertices.begin(), mesh.vertices.end(), repeat.vertices.begin(),
+            [](const auto& left, const auto& right) {
+                return std::equal(std::begin(left.position), std::end(left.position), std::begin(right.position)) &&
+                    std::equal(std::begin(left.color), std::end(left.color), std::begin(right.color)) &&
+                    std::equal(std::begin(left.road_coordinates), std::end(left.road_coordinates),
+                        std::begin(right.road_coordinates)) &&
+                    left.road_profile == right.road_profile && left.road_flags == right.road_flags;
+            }));
+        CHECK(mesh.vertices.size() <= point_limit * 64U);
+        CHECK(mesh.indices.size() <= point_limit * 64U * 3U);
+        CHECK(!mesh.vertices.empty());
+        auto minimum_x = std::numeric_limits<float>::max();
+        auto maximum_x = std::numeric_limits<float>::lowest();
+        for (const auto& vertex : mesh.vertices) {
+            minimum_x = std::min(minimum_x, vertex.position[0]);
+            maximum_x = std::max(maximum_x, vertex.position[0]);
+        }
+        CHECK(minimum_x < -1190.0F && maximum_x > 1190.0F);
+    };
+    check_render_budget(graphics::CorridorRenderLod::Near, 2048U);
+    check_render_budget(graphics::CorridorRenderLod::Medium, 1024U);
+    check_render_budget(graphics::CorridorRenderLod::Far, 512U);
+    CHECK(long_terrain.state_hash() == long_state_hash);
     fixed.fixed_elevation = 3.0; fixed.fixed_elevation_end = -8.0; fixed.linear_vertical_profile = true;
     fixed.geometry = {{1.5, 2.0}, {2.5, 2.0}};
     CHECK(roads.remove_segment(1U)); CHECK(roads.add_segment(fixed));

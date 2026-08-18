@@ -508,6 +508,27 @@ RoadRenderMesh build_road_segment_mesh(const transport::RoadNetworkSource& sourc
     } else if (segment.grade == transport::RoadGrade::GradeSeparated) {
         for (auto& elevation : elevations) elevation += 0.18;
     }
+    // Terrain elevation profiles are sampled at simulation precision
+    // (roughly 1m). Do not expand that density into every render band for a
+    // long road: it multiplies vertices by the number of bands and can turn a
+    // single fixture segment into megabytes of upload data. Keep endpoints
+    // deterministic and bounded while preserving the authoritative profile.
+    const std::size_t render_point_limit = lod == CorridorRenderLod::Near ? 2048U :
+        (lod == CorridorRenderLod::Medium ? 1024U : 512U);
+    if (points.size() > render_point_limit) {
+        std::vector<transport::RoadGeometryPoint> sampled_points;
+        std::vector<double> sampled_elevations;
+        sampled_points.reserve(render_point_limit);
+        sampled_elevations.reserve(render_point_limit);
+        for (std::size_t index = 0U; index < render_point_limit; ++index) {
+            const auto source_index = index * (points.size() - 1U) /
+                (render_point_limit - 1U);
+            sampled_points.push_back(points[source_index]);
+            sampled_elevations.push_back(elevations[source_index]);
+        }
+        points = std::move(sampled_points);
+        elevations = std::move(sampled_elevations);
+    }
     std::vector<double> distances(points.size(), 0.0);
     for (std::size_t index = 1U; index < points.size(); ++index) {
         distances[index] = distances[index - 1U] +

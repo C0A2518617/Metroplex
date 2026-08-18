@@ -7,7 +7,6 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
-#include <iterator>
 #include <limits>
 #include <unordered_set>
 #include <vector>
@@ -144,151 +143,64 @@ void append_terrain_source_mesh(TerrainRenderPage& dest, const terrain::TerrainH
     const auto page_minimum_z = static_cast<double>(source.coord.z) * extent;
     const auto page_maximum_x = page_minimum_x + extent;
     const auto page_maximum_z = page_minimum_z + extent;
+    std::unordered_set<std::uint64_t> local_cutout_keys;
+    local_cutout_keys.reserve(cutouts.size());
+    const auto cutout_key = [](const TerrainRenderCutout& cutout) noexcept {
+        const auto quantized = [](double value) {
+            return static_cast<std::uint64_t>(static_cast<std::int64_t>(std::llround(value * 1000.0)));
+        };
+        std::uint64_t key = 0x4355544F55544D53ULL;
+        for (const auto value : {cutout.center_x, cutout.center_z, cutout.tangent_x,
+                cutout.tangent_z, cutout.half_length, cutout.half_width, cutout.maximum_height})
+            key = mix_u64(key, quantized(value));
+        return key;
+    };
     for (const auto& cutout : cutouts) {
         const auto radius = std::hypot(cutout.half_length, cutout.half_width);
         if (cutout.center_x + radius < page_minimum_x ||
             cutout.center_x - radius > page_maximum_x ||
             cutout.center_z + radius < page_minimum_z ||
             cutout.center_z - radius > page_maximum_z) continue;
-        local_cutouts.push_back(&cutout);
+        const auto key = cutout_key(cutout);
+        const auto duplicate = std::any_of(local_cutouts.begin(), local_cutouts.end(),
+            [&cutout, key, &local_cutout_keys](const auto* existing) {
+                if (!local_cutout_keys.contains(key)) return false;
+                return existing->center_x == cutout.center_x && existing->center_z == cutout.center_z &&
+                    existing->tangent_x == cutout.tangent_x && existing->tangent_z == cutout.tangent_z &&
+                    existing->half_length == cutout.half_length && existing->half_width == cutout.half_width &&
+                    existing->maximum_height == cutout.maximum_height;
+            });
+        local_cutout_keys.insert(key);
+        if (!duplicate)
+            local_cutouts.push_back(&cutout);
     }
-    struct CutoutVertex {
-        TerrainRenderVertex vertex{};
-        std::uint8_t visual = 0U;
-    };
-    using CutoutPolygon = std::vector<CutoutVertex>;
-    const auto polygon_area = [](const CutoutPolygon& polygon) {
-        double twice_area = 0.0;
-        for (std::size_t index = 0U; index < polygon.size(); ++index) {
-            const auto& current = polygon[index].vertex.position;
-            const auto& next = polygon[(index + 1U) % polygon.size()].vertex.position;
-            twice_area += static_cast<double>(current[0]) * next[2] -
-                static_cast<double>(next[0]) * current[2];
-        }
-        return std::abs(twice_area) * 0.5;
-    };
-    const auto interpolate_vertex = [](const CutoutVertex& a_vertex,
-        const CutoutVertex& b_vertex, double amount) {
-        CutoutVertex result{};
-        const auto t = static_cast<float>(std::clamp(amount, 0.0, 1.0));
-        for (std::size_t component = 0U; component < 3U; ++component) {
-            result.vertex.position[component] = a_vertex.vertex.position[component] +
-                (b_vertex.vertex.position[component] - a_vertex.vertex.position[component]) * t;
-            result.vertex.normal[component] = a_vertex.vertex.normal[component] +
-                (b_vertex.vertex.normal[component] - a_vertex.vertex.normal[component]) * t;
-        }
-        const auto normal_length = std::sqrt(
-            result.vertex.normal[0] * result.vertex.normal[0] +
-            result.vertex.normal[1] * result.vertex.normal[1] +
-            result.vertex.normal[2] * result.vertex.normal[2]);
-        if (normal_length > 1.0e-6F) {
-            for (auto& component : result.vertex.normal) component /= normal_length;
-        }
-        result.visual = t < 0.5F ? a_vertex.visual : b_vertex.visual;
-        return result;
-    };
-    const auto subtract_cutout = [&](const CutoutPolygon& subject,
-        const TerrainRenderCutout& cutout) {
-        std::vector<CutoutPolygon> unchanged{subject};
-        const auto tangent_length = std::hypot(cutout.tangent_x, cutout.tangent_z);
-        if (subject.size() < 3U || tangent_length <= 1.0e-9 ||
-            cutout.half_length <= 0.0 || cutout.half_width <= 0.0) {
-            return std::pair{std::move(unchanged), false};
-        }
-        double mean_height = 0.0;
-        for (const auto& vertex : subject) mean_height += vertex.vertex.position[1];
-        mean_height /= static_cast<double>(subject.size());
-        if (mean_height > cutout.maximum_height) return std::pair{std::move(unchanged), false};
-        const auto tx = cutout.tangent_x / tangent_length;
-        const auto tz = cutout.tangent_z / tangent_length;
-        const auto signed_distance = [&](const CutoutVertex& vertex, std::size_t edge) {
-            const auto dx = static_cast<double>(vertex.vertex.position[0]) - cutout.center_x;
-            const auto dz = static_cast<double>(vertex.vertex.position[2]) - cutout.center_z;
+    const auto append_clipped_triangle = [&](std::array<std::uint32_t, 3U> triangle) {
+        // Terrain portals are backed by an opaque shell.  Cull whole grid
+        // triangles using their centroid instead of recursively clipping and
+        // re-triangulating them for every cutout.  This keeps geometry bounded
+        // (never above the uncut index count), while the 1m grid resolution
+        // limits the visible approximation at the shell edge.
+        const auto& va = dest.mesh.vertices[triangle[0]].position;
+        const auto& vb = dest.mesh.vertices[triangle[1]].position;
+        const auto& vc = dest.mesh.vertices[triangle[2]].position;
+        const double center_x = (static_cast<double>(va[0]) + vb[0] + vc[0]) / 3.0;
+        const double center_z = (static_cast<double>(va[2]) + vb[2] + vc[2]) / 3.0;
+        const double mean_height = (static_cast<double>(va[1]) + vb[1] + vc[1]) / 3.0;
+        for (const auto* cutout : local_cutouts) {
+            const auto tangent_length = std::hypot(cutout->tangent_x, cutout->tangent_z);
+            if (tangent_length <= 1.0e-9 || cutout->half_length <= 0.0 || cutout->half_width <= 0.0 ||
+                mean_height > cutout->maximum_height) continue;
+            const auto tx = cutout->tangent_x / tangent_length;
+            const auto tz = cutout->tangent_z / tangent_length;
+            const auto dx = center_x - cutout->center_x;
+            const auto dz = center_z - cutout->center_z;
             const auto along = dx * tx + dz * tz;
             const auto lateral = -dx * tz + dz * tx;
-            switch (edge) {
-            case 0U: return along - cutout.half_length;
-            case 1U: return -along - cutout.half_length;
-            case 2U: return lateral - cutout.half_width;
-            default: return -lateral - cutout.half_width;
-            }
-        };
-        const auto clip_half_plane = [&](const CutoutPolygon& polygon,
-            std::size_t edge, bool keep_inside) {
-            CutoutPolygon result;
-            if (polygon.empty()) return result;
-            result.reserve(polygon.size() + 1U);
-            for (std::size_t index = 0U; index < polygon.size(); ++index) {
-                const auto& current = polygon[index];
-                const auto& next = polygon[(index + 1U) % polygon.size()];
-                const auto current_distance = signed_distance(current, edge);
-                const auto next_distance = signed_distance(next, edge);
-                const auto current_kept = keep_inside ? current_distance <= 1.0e-9 :
-                    current_distance >= -1.0e-9;
-                const auto next_kept = keep_inside ? next_distance <= 1.0e-9 :
-                    next_distance >= -1.0e-9;
-                if (current_kept != next_kept) {
-                    const auto denominator = current_distance - next_distance;
-                    const auto amount = std::abs(denominator) <= 1.0e-12 ? 0.0 :
-                        current_distance / denominator;
-                    result.push_back(interpolate_vertex(current, next, amount));
-                }
-                if (next_kept) result.push_back(next);
-            }
-            return result;
-        };
-        std::vector<CutoutPolygon> inside_candidates{subject};
-        std::vector<CutoutPolygon> retained;
-        for (std::size_t edge = 0U; edge < 4U && !inside_candidates.empty(); ++edge) {
-            std::vector<CutoutPolygon> next_inside;
-            for (const auto& polygon : inside_candidates) {
-                auto outside = clip_half_plane(polygon, edge, false);
-                if (outside.size() >= 3U && polygon_area(outside) > 1.0e-8)
-                    retained.push_back(std::move(outside));
-                auto inside = clip_half_plane(polygon, edge, true);
-                if (inside.size() >= 3U && polygon_area(inside) > 1.0e-8)
-                    next_inside.push_back(std::move(inside));
-            }
-            inside_candidates = std::move(next_inside);
+            if (std::abs(along) <= cutout->half_length && std::abs(lateral) <= cutout->half_width)
+                return;
         }
-        bool removed_area = false;
-        for (const auto& polygon : inside_candidates)
-            removed_area = removed_area || polygon_area(polygon) > 1.0e-8;
-        if (!removed_area) return std::pair{std::move(unchanged), false};
-        return std::pair{std::move(retained), true};
-    };
-    const auto append_clipped_triangle = [&](std::array<std::uint32_t, 3U> triangle) {
-        CutoutPolygon original;
-        original.reserve(3U);
-        for (const auto index : triangle)
-            original.push_back({dest.mesh.vertices[index], dest.visual_values[index]});
-        std::vector<CutoutPolygon> polygons{original};
-        bool changed = false;
-        for (const auto* cutout : local_cutouts) {
-            std::vector<CutoutPolygon> next;
-            for (const auto& polygon : polygons) {
-                auto [parts, removed] = subtract_cutout(polygon, *cutout);
-                changed = changed || removed;
-                next.insert(next.end(), std::make_move_iterator(parts.begin()),
-                    std::make_move_iterator(parts.end()));
-            }
-            polygons = std::move(next);
-            if (polygons.empty()) break;
-        }
-        if (!changed) {
-            dest.mesh.indices.insert(dest.mesh.indices.end(), triangle.begin(), triangle.end());
-            return;
-        }
-        for (const auto& polygon : polygons) {
-            if (polygon.size() < 3U || polygon_area(polygon) <= 1.0e-8) continue;
-            const auto base = static_cast<std::uint32_t>(dest.mesh.vertices.size());
-            for (const auto& vertex : polygon) {
-                dest.mesh.vertices.push_back(vertex.vertex);
-                dest.visual_values.push_back(vertex.visual);
-            }
-            for (std::uint32_t index = 1U; index + 1U < polygon.size(); ++index)
-                dest.mesh.indices.insert(dest.mesh.indices.end(), {base, base + index, base + index + 1U});
-        }
+        dest.mesh.indices.insert(dest.mesh.indices.end(), triangle.begin(), triangle.end());
+        return;
     };
     for (std::uint32_t z = 0; z + 1U < render_resolution; ++z) {
         for (std::uint32_t x = 0; x + 1U < render_resolution; ++x) {
