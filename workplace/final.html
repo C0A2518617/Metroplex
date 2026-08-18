@@ -38,6 +38,56 @@ body {
   display: grid;
   place-items: center;
 }
+html, body, #frame, #frame * { cursor:none !important; }
+#metroplexCursor {
+  position:fixed;
+  left:0;
+  top:0;
+  width:18px;
+  height:18px;
+  pointer-events:none;
+  z-index:100000;
+  opacity:0;
+  transform:translate(-50%,-50%);
+  filter:drop-shadow(0 2px 3px rgba(0,0,0,.75));
+  transition:opacity .08s ease, width .12s ease, height .12s ease;
+}
+#metroplexCursor.visible { opacity:1; }
+#metroplexCursor::before,
+#metroplexCursor::after {
+  content:"";
+  position:absolute;
+  pointer-events:none;
+}
+#metroplexCursor::before {
+  inset:5px;
+  background:#f5fbff;
+  border:1px solid rgba(4,15,24,.95);
+  transform:rotate(45deg);
+  box-shadow:0 0 0 1px rgba(55,199,255,.72);
+}
+#metroplexCursor::after {
+  inset:1px;
+  border:1.5px solid rgba(55,199,255,.92);
+  border-left-color:transparent;
+  border-right-color:transparent;
+  transform:rotate(-18deg);
+}
+#metroplexCursor.road-mode { width:24px; height:24px; }
+#metroplexCursor.road-mode::before {
+  inset:9px;
+  border-radius:50%;
+  transform:none;
+  background:#dffaff;
+  box-shadow:0 0 0 1px rgba(20,37,47,.95), 0 0 8px rgba(55,199,255,.8);
+}
+#metroplexCursor.road-mode::after {
+  inset:2px;
+  border:2px solid rgba(55,199,255,.96);
+  border-radius:50%;
+  transform:none;
+}
+#metroplexCursor.pressed { transform:translate(-50%,-50%) scale(.82); }
 #frame {
   position: relative;
   width: min(100vw, calc(100vh * 16 / 9));
@@ -1745,6 +1795,7 @@ button {
 </style>
 </head>
 <body>
+<div id="metroplexCursor" aria-hidden="true"></div>
 <div id="frame">
   <div id="overview"><div class="overview-label">都市俯瞰モード — クリックで戻る</div></div>
 
@@ -2435,6 +2486,22 @@ button {
 </div>
 
 <script>
+const metroplexCursor = document.getElementById('metroplexCursor');
+const updateMetroplexCursorMode = () => {
+  const selectedTool = document.querySelector('.tool.selected')?.dataset.tool;
+  metroplexCursor.classList.toggle('road-mode', selectedTool === 'roads');
+};
+document.addEventListener('pointermove', event => {
+  metroplexCursor.style.left = `${event.clientX}px`;
+  metroplexCursor.style.top = `${event.clientY}px`;
+  metroplexCursor.classList.add('visible');
+  updateMetroplexCursorMode();
+}, { passive:true });
+document.addEventListener('pointerdown', () => metroplexCursor.classList.add('pressed'));
+document.addEventListener('pointerup', () => metroplexCursor.classList.remove('pressed'));
+document.documentElement.addEventListener('mouseleave', () => metroplexCursor.classList.remove('visible'));
+window.addEventListener('blur', () => metroplexCursor.classList.remove('visible'));
+
 const heatBtn = document.getElementById('heatBtn');
 const feedBtn = document.getElementById('feedBtn');
 const mapBtn = document.getElementById('mapBtn');

@@ -253,6 +253,55 @@ metroplex::graphics::RoadRenderMesh preview_mesh(const metroplex::transport::Roa
     return mesh;
 }
 
+void append_road_cursor(metroplex::graphics::RoadRenderMesh& mesh,
+    metroplex::transport::RoadWorldPosition centre, double elevation,
+    double radius, bool snapped, bool valid) {
+    using metroplex::graphics::RoadRenderVertex;
+    constexpr std::size_t sections = 48U;
+    constexpr double tau = 6.28318530717958647692;
+    const auto color = !valid ? std::array<float, 4>{1.0F, 0.14F, 0.14F, 0.96F} :
+        snapped ? std::array<float, 4>{0.22F, 1.0F, 0.46F, 0.98F} :
+        std::array<float, 4>{0.10F, 0.80F, 1.0F, 0.94F};
+    const auto inner = radius * 0.80;
+    const auto height = elevation + 0.32;
+    const auto add_vertex = [&mesh, &color, height](double x, double z) {
+        RoadRenderVertex vertex{};
+        vertex.position[0] = static_cast<float>(x);
+        vertex.position[1] = static_cast<float>(height);
+        vertex.position[2] = static_cast<float>(z);
+        for (std::size_t channel = 0U; channel < color.size(); ++channel)
+            vertex.color[channel] = color[channel];
+        mesh.vertices.push_back(vertex);
+        mesh.structural_values.push_back(0U);
+    };
+    for (std::size_t index = 0U; index < sections; ++index) {
+        const auto a = tau * static_cast<double>(index) / static_cast<double>(sections);
+        const auto b = tau * static_cast<double>(index + 1U) / static_cast<double>(sections);
+        const auto base = static_cast<std::uint32_t>(mesh.vertices.size());
+        add_vertex(centre.x + std::cos(a) * inner, centre.y + std::sin(a) * inner);
+        add_vertex(centre.x + std::cos(a) * radius, centre.y + std::sin(a) * radius);
+        add_vertex(centre.x + std::cos(b) * radius, centre.y + std::sin(b) * radius);
+        add_vertex(centre.x + std::cos(b) * inner, centre.y + std::sin(b) * inner);
+        mesh.indices.insert(mesh.indices.end(), {base, base + 1U, base + 2U,
+            base, base + 2U, base + 3U});
+    }
+    // A small centre disc makes the exact snap point readable even when the
+    // surrounding road surface has similar colours.
+    const auto centre_base = static_cast<std::uint32_t>(mesh.vertices.size());
+    add_vertex(centre.x, centre.y);
+    constexpr double dot_radius_scale = 0.13;
+    for (std::size_t index = 0U; index <= sections; ++index) {
+        const auto angle = tau * static_cast<double>(index) / static_cast<double>(sections);
+        add_vertex(centre.x + std::cos(angle) * radius * dot_radius_scale,
+            centre.y + std::sin(angle) * radius * dot_radius_scale);
+    }
+    for (std::size_t index = 0U; index < sections; ++index) {
+        mesh.indices.insert(mesh.indices.end(), {centre_base,
+            centre_base + static_cast<std::uint32_t>(index) + 1U,
+            centre_base + static_cast<std::uint32_t>(index) + 2U});
+    }
+}
+
 metroplex::graphics::RoadRenderMesh placement_preview_mesh(const metroplex::placement::PlacementResult& placement,
     const metroplex::terrain::TerrainHeightfield* terrain) {
     metroplex::graphics::RoadRenderMesh mesh;
@@ -1752,6 +1801,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         transport::RoadPlacementTool road_tool;
         double road_height_offset = 0.0;
         std::optional<double> road_start_height_offset;
+        std::optional<double> road_start_surface_elevation;
+        bool road_start_on_elevated_surface = false;
         corridor::RoadBuilderEditor road_builder_editor;
         std::optional<corridor::CorridorAssetReference> active_custom_road;
         transport::RoadPlacementPreview road_preview_state{};
@@ -1835,6 +1886,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         bool geometry_dirty = true;
         bool page_upload_required = true;
         bool preview_upload_required = true;
+        transport::RoadWorldPosition uploaded_road_cursor{
+            std::numeric_limits<double>::quiet_NaN(),
+            std::numeric_limits<double>::quiet_NaN()};
+        double uploaded_road_cursor_elevation = std::numeric_limits<double>::quiet_NaN();
+        bool uploaded_road_cursor_active = false;
+        bool uploaded_road_cursor_on_surface = false;
         bool terrain_upload_required = true;
         bool water_upload_required = true;
         bool building_upload_required = true;
@@ -2025,9 +2082,14 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             }
             return request;
         };
-        const auto apply_road_height_profile = [&](transport::RoadWorldPosition endpoint) {
+        const auto apply_road_height_profile = [&](transport::RoadWorldPosition endpoint,
+            std::optional<double> endpoint_surface_elevation = std::nullopt,
+            bool endpoint_on_elevated_surface = false) {
             const auto start_offset = road_start_height_offset.value_or(road_height_offset);
-            if (std::abs(start_offset) <= 1.0e-9 && std::abs(road_height_offset) <= 1.0e-9) {
+            const bool joins_elevated_surface = road_start_on_elevated_surface ||
+                endpoint_on_elevated_surface;
+            if (std::abs(start_offset) <= 1.0e-9 && std::abs(road_height_offset) <= 1.0e-9 &&
+                !joins_elevated_surface) {
                 road_tool.set_grade(transport::RoadGrade::AtGrade);
                 road_tool.set_follow_terrain();
                 return;
@@ -2036,10 +2098,14 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             // grade-separated render/simulation lift is applied.
             constexpr double grade_separated_lift = 0.18;
             const auto start = road_tool.start_position().value_or(endpoint);
-            const auto start_elevation = static_cast<double>(
-                terrain_heightfield.sample_render_height(start.x, start.y)) + start_offset;
-            const auto end_elevation = static_cast<double>(
-                terrain_heightfield.sample_render_height(endpoint.x, endpoint.y)) + road_height_offset;
+            const auto start_surface = road_start_on_elevated_surface && road_start_surface_elevation ?
+                *road_start_surface_elevation : static_cast<double>(
+                    terrain_heightfield.sample_render_height(start.x, start.y));
+            const auto end_surface = endpoint_on_elevated_surface && endpoint_surface_elevation ?
+                *endpoint_surface_elevation : static_cast<double>(
+                    terrain_heightfield.sample_render_height(endpoint.x, endpoint.y));
+            const auto start_elevation = start_surface + start_offset;
+            const auto end_elevation = end_surface + road_height_offset;
             road_tool.set_grade(transport::RoadGrade::GradeSeparated);
             road_tool.set_fixed_profile(start_elevation - grade_separated_lift,
                 end_elevation - grade_separated_lift);
@@ -2198,6 +2264,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         geometry_dirty = true;
                         road_tool.cancel();
                         road_start_height_offset.reset();
+                        road_start_surface_elevation.reset();
+                        road_start_on_elevated_surface = false;
                         result.state_changed = true;
                         tutorial_action = game::TutorialAction::RoadBuilt;
                     } else if constexpr (std::is_same_v<T, ui::ApplyZoneCommand>) {
@@ -2303,6 +2371,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             selected.reset(); road_cache.set_selected({}); player_ui.selected_entity.reset(); world_selection.clear();
             road_tool.cancel();
             road_start_height_offset.reset();
+            road_start_surface_elevation.reset();
+            road_start_on_elevated_surface = false;
             preview_upload_required = true;
         };
         const auto return_to_city = [&] {
@@ -3249,6 +3319,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                                 runtime->total_width >= 10.0 ? transport::RoadProfile::Collector : transport::RoadProfile::Local);
                             road_tool.cancel();
                             road_start_height_offset.reset();
+                            road_start_surface_elevation.reset();
+                            road_start_on_elevated_surface = false;
                             player_ui.screen = ui::UiScreen::City;
                             player_ui.category = ui::BuildCategory::Roads;
                             player_ui.tool = ui::PlayerTool::Road;
@@ -3422,6 +3494,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             }
 #endif
             transport::RoadWorldPosition cursor{};
+            double cursor_surface_elevation = 0.0;
+            bool cursor_on_road_surface = false;
+            bool cursor_on_elevated_surface = false;
+            bool road_pointer_active = false;
             {
                 METROPLEX_ZONE_SCOPED("simulation");
                 METROPLEX_ZONE_SCOPED("world update");
@@ -3471,8 +3547,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 const auto projected_cursor = camera.screen_to_world(window.mouse_x(), window.mouse_y(), window.width(), window.height());
                 cursor = {terrain_pick.status == terrain::TerrainSampleStatus::Resident ? terrain_pick.world_x : projected_cursor.x,
                     terrain_pick.status == terrain::TerrainSampleStatus::Resident ? terrain_pick.world_z : projected_cursor.y};
+                cursor_surface_elevation = terrain_pick.status == terrain::TerrainSampleStatus::Resident ?
+                    static_cast<double>(terrain_pick.height) : static_cast<double>(
+                        terrain_heightfield.sample_render_height(cursor.x, cursor.y));
                 road_tool.set_magnetic_target(std::nullopt);
-                const bool road_pointer_active = game_active && player_ui.screen == ui::UiScreen::City &&
+                road_pointer_active = game_active && player_ui.screen == ui::UiScreen::City &&
                     utility_mode == UtilityMode::Road && player_ui.tool == ui::PlayerTool::Road;
                 const auto& road_snap = road_tool.snap_settings();
                 if (road_pointer_active && road_snap.enabled && (road_snap.node || road_snap.segment)) {
@@ -3492,6 +3571,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     // visible Cities-style magnetic pull and exact segment split.
                     if (road_hit && road_hit->ray_distance <= terrain_ray_distance + 0.20) {
                         cursor = road_hit->position;
+                        cursor_surface_elevation = road_hit->elevation;
+                        cursor_on_road_surface = true;
+                        if (const auto* hit_segment = road_source.find_segment(road_hit->segment_id)) {
+                            cursor_on_elevated_surface =
+                                hit_segment->grade == transport::RoadGrade::GradeSeparated ||
+                                hit_segment->elevation_mode == transport::RoadElevationMode::Fixed;
+                        }
                         road_tool.set_magnetic_target(road_hit->position);
                     }
                 }
@@ -3506,7 +3592,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 }
                 const auto previous_preview = road_tool.preview_request();
                 road_tool.move(cursor);
-                if (road_tool.placing()) apply_road_height_profile(cursor);
+                if (road_tool.placing()) apply_road_height_profile(cursor,
+                    cursor_on_road_surface ? std::optional<double>{cursor_surface_elevation} : std::nullopt,
+                    cursor_on_elevated_surface);
                 if (zoning_tool.active()) {
                     zoning_tool.move(cursor.x, cursor.y);
                     zoning_tool.set_grid_cells(road_frontage_grid(road_source, cursor.x, cursor.y,
@@ -3534,6 +3622,17 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     preview_upload_required = true;
                 }
                 if (road_tool.placing() && (previous_preview.points.empty() || previous_preview.points.back().x != cursor.x || previous_preview.points.back().y != cursor.y)) preview_upload_required = true;
+                if (road_pointer_active != uploaded_road_cursor_active ||
+                    (road_pointer_active &&
+                        (cursor.x != uploaded_road_cursor.x || cursor.y != uploaded_road_cursor.y ||
+                         cursor_surface_elevation != uploaded_road_cursor_elevation ||
+                         cursor_on_road_surface != uploaded_road_cursor_on_surface))) {
+                    preview_upload_required = true;
+                    uploaded_road_cursor = cursor;
+                    uploaded_road_cursor_elevation = cursor_surface_elevation;
+                    uploaded_road_cursor_active = road_pointer_active;
+                    uploaded_road_cursor_on_surface = cursor_on_road_surface;
+                }
                 if (zoning_mode) preview_upload_required = true;
                 if (window.consume_key('1')) player_commands.enqueue(ui::SetSimulationSpeedCommand{ui::SimulationSpeed::One});
                 if (window.consume_key('2')) player_commands.enqueue(ui::SetSimulationSpeedCommand{ui::SimulationSpeed::Two});
@@ -4241,8 +4340,15 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         }
                     }
                     if (!civic_placement_mode && !zoning_mode && utility_mode == UtilityMode::Road && player_ui.tool == ui::PlayerTool::Road) {
-                        if (!road_tool.placing()) road_start_height_offset = road_height_offset;
-                        apply_road_height_profile(cursor);
+                        if (!road_tool.placing()) {
+                            road_start_height_offset = road_height_offset;
+                            road_start_surface_elevation = cursor_on_road_surface ?
+                                std::optional<double>{cursor_surface_elevation} : std::nullopt;
+                            road_start_on_elevated_surface = cursor_on_elevated_surface;
+                        }
+                        apply_road_height_profile(cursor,
+                            cursor_on_road_surface ? std::optional<double>{cursor_surface_elevation} : std::nullopt,
+                            cursor_on_elevated_surface);
                         if (road_tool.accept_click(cursor)) {
                             player_commands.enqueue(ui::BuildRoadCommand{
                                 configure_road_request(road_tool.preview_request()), active_custom_road});
@@ -5068,10 +5174,26 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         renderer.set_preview_mesh(transport_overlay_mesh(utility_world.chunks(), visual_transport.chunks(), transport_view_mode, &terrain_heightfield));
                     } else if (goods_view) {
                         renderer.set_preview_mesh(goods_overlay_mesh(utility_world.chunks(), visual_goods.chunks(), goods_view_mode, &terrain_heightfield));
-                    } else renderer.set_preview_mesh(road_tool.placing() ?
-                        preview_mesh(road_preview_state, &terrain_heightfield, selected_corridor_runtime(),
-                            &road_tool.snap_settings()) :
-                        graphics::RoadRenderMesh{});
+                    } else {
+                        auto road_mesh = road_tool.placing() ?
+                            preview_mesh(road_preview_state, &terrain_heightfield, selected_corridor_runtime(),
+                                &road_tool.snap_settings()) : graphics::RoadRenderMesh{};
+                        if (road_pointer_active) {
+                            auto cursor_elevation = cursor_surface_elevation + road_height_offset;
+                            const auto cursor_request = road_tool.preview_request();
+                            if (road_tool.placing() && cursor_request.elevation_mode ==
+                                transport::RoadElevationMode::Fixed) {
+                                constexpr double grade_separated_lift = 0.18;
+                                cursor_elevation = (cursor_request.linear_vertical_profile ?
+                                    cursor_request.fixed_elevation_end : cursor_request.fixed_elevation) +
+                                    grade_separated_lift;
+                            }
+                            append_road_cursor(road_mesh, cursor, cursor_elevation,
+                                std::clamp(camera.world_height * 0.012, 0.72, 4.0),
+                                cursor_on_road_surface, !road_tool.placing() || road_preview_state.valid);
+                        }
+                        renderer.set_preview_mesh(road_mesh);
+                    }
                     preview_upload_required = false;
                 }
                 const auto population = utility_world.total_population();
