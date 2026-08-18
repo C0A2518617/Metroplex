@@ -2073,6 +2073,25 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         bool terrain_pointer_active = false;
         [[maybe_unused]] bool underground_view = false;
         transport::RoadWorldPosition last_terrain_stroke_point{};
+        struct PendingTerrainRefresh {
+            std::unordered_set<terrain::TerrainPageCoord, terrain::TerrainPageCoordHash> pages;
+            std::size_t edits = 0U;
+            std::size_t changed_samples = 0U;
+            double cut_volume = 0.0;
+            double fill_volume = 0.0;
+            double mutation_ms = 0.0;
+            std::chrono::steady_clock::time_point last_edit{};
+
+            void clear() {
+                pages.clear();
+                edits = 0U;
+                changed_samples = 0U;
+                cut_volume = 0.0;
+                fill_volume = 0.0;
+                mutation_ms = 0.0;
+                last_edit = {};
+            }
+        } pending_terrain_refresh;
         std::vector<transport::RoadSegmentId> pending_traffic_invalidation;
         transport::RoadNetworkCompileWorkspace routing_workspace;
         transport::RoadRoutingRebuildDebounce routing_debounce;
@@ -2116,32 +2135,57 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     assignment.metrics().max_volume_capacity);
             }
         };
-        const auto refresh_after_terrain_edit = [&](const terrain::TerrainEditResult& edit) {
-            if (!edit.success || edit.changed_pages.empty()) return;
+        const auto flush_terrain_edit_dependencies = [&] {
+            if (pending_terrain_refresh.pages.empty()) return;
+            std::vector<terrain::TerrainPageCoord> changed_pages(
+                pending_terrain_refresh.pages.begin(), pending_terrain_refresh.pages.end());
+            std::sort(changed_pages.begin(), changed_pages.end(), [](auto left, auto right) {
+                return left.z != right.z ? left.z < right.z : left.x < right.x;
+            });
             const auto& snapshot = hydrology.rebuild_after_terrain_edit(
-                terrain_heightfield, edit.changed_pages);
+                terrain_heightfield, changed_pages);
             water_geography = terrain::WaterGeographySnapshot::build(terrain_heightfield, snapshot);
             refresh_terrain_visual(camera.world_height, 0U);
-            for (const auto page : edit.changed_pages)
+            for (const auto page : changed_pages)
                 water_cache.upsert(terrain_heightfield, page, snapshot, &water_geography);
             water_upload_required = true;
             if (hydrology_debug) core::log_format(core::LogLevel::Info,
                 "Hydrology edit: {} changed pages, {} affected cells, {} recomputed, {:.3f} ms",
-                edit.changed_pages.size(), hydrology.update_metrics().affected_cells,
+                changed_pages.size(), hydrology.update_metrics().affected_cells,
                 hydrology.update_metrics().recomputed_cells, hydrology.update_metrics().update_ms);
             const auto& refresh = terrain_road_dependencies.refresh(
-                terrain_heightfield, road_source, edit.changed_pages, &routing);
-            for (const auto id : terrain_road_dependencies.dependent_roads(edit.changed_pages))
+                terrain_heightfield, road_source, changed_pages, &routing);
+            for (const auto id : terrain_road_dependencies.dependent_roads(changed_pages))
                 road_cache.mark_modified(id);
             geometry_dirty = geometry_dirty || refresh.affected_roads != 0U;
             terrain_upload_required = true;
             preview_upload_required = true;
-            ++metro_edit_generation;
             if (refresh.routing_cost_updates != 0U) assignment_delay_frames = 1U;
             core::log_format(core::LogLevel::Info,
-                "Terrain edit: {} pages, {} samples, cut {:.2f}m3, fill {:.2f}m3, {:.3f} ms mutation, {} roads/{:.3f} ms",
-                edit.changed_pages.size(), edit.changed_samples, edit.cut_volume, edit.fill_volume,
-                edit.mutation_ms, refresh.affected_roads, refresh.elevation_refresh_ms);
+                "Terrain edit batch: {} dabs, {} pages, {} samples, cut {:.2f}m3, fill {:.2f}m3, {:.3f} ms mutation, {} roads/{:.3f} ms",
+                pending_terrain_refresh.edits, changed_pages.size(),
+                pending_terrain_refresh.changed_samples, pending_terrain_refresh.cut_volume,
+                pending_terrain_refresh.fill_volume, pending_terrain_refresh.mutation_ms,
+                refresh.affected_roads, refresh.elevation_refresh_ms);
+            pending_terrain_refresh.clear();
+        };
+        const auto refresh_after_terrain_edit = [&](const terrain::TerrainEditResult& edit) {
+            if (!edit.success || edit.changed_pages.empty()) return;
+            pending_terrain_refresh.pages.insert(edit.changed_pages.begin(), edit.changed_pages.end());
+            ++pending_terrain_refresh.edits;
+            pending_terrain_refresh.changed_samples += edit.changed_samples;
+            pending_terrain_refresh.cut_volume += edit.cut_volume;
+            pending_terrain_refresh.fill_volume += edit.fill_volume;
+            pending_terrain_refresh.mutation_ms += edit.mutation_ms;
+            pending_terrain_refresh.last_edit = std::chrono::steady_clock::now();
+
+            // The sculpted surface must follow the pointer immediately. Water,
+            // road elevation and routing are derived data and are intentionally
+            // rebuilt once after a short idle period instead of once per dab.
+            refresh_terrain_visual(camera.world_height, 8U);
+            terrain_upload_required = true;
+            preview_upload_required = true;
+            ++metro_edit_generation;
         };
         const auto capture_city_state = [&] {
             (void)utility_loop.update(utility_tick, true); (void)power_loop.update(utility_tick, true);
@@ -2212,6 +2256,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             terrain_slope_start.reset();
             terrain_level_height.reset();
             terrain_pointer_active = false;
+            pending_terrain_refresh.clear();
             metro_overview = {};
             metro_overview_hash = 0U;
             ++metro_edit_generation;
@@ -2816,6 +2861,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             terrain_slope_start.reset();
             terrain_level_height.reset();
             terrain_pointer_active = false;
+            pending_terrain_refresh.clear();
             if (road_benchmark_count == 0U) terrain_road_dependencies.rebuild(terrain_heightfield, road_source);
             metro_overview = {};
             metro_overview_hash = 0U;
@@ -4905,6 +4951,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         terrain_level_height.reset();
                         preview_upload_required = true;
                     }
+                }
+                constexpr auto terrain_dependency_idle_delay = std::chrono::milliseconds(120);
+                if (!terrain_pointer_active && !pending_terrain_refresh.pages.empty() &&
+                    std::chrono::steady_clock::now() - pending_terrain_refresh.last_edit >=
+                        terrain_dependency_idle_delay) {
+                    flush_terrain_edit_dependencies();
                 }
                 if (zoning_pointer_active && zoning_mode) {
                     zoning_tool.move(cursor.x, cursor.y);

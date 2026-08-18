@@ -390,14 +390,31 @@ void merge_terrain_deltas(TerrainEditDelta& stroke, const TerrainEditDelta& dab)
         page->after_version = incoming.after_version;
         page->after_dirty = incoming.after_dirty;
         page->after_edited = incoming.after_edited;
-        for (const auto& sample : incoming.samples) {
-            auto existing = std::lower_bound(page->samples.begin(), page->samples.end(), sample.index,
-                [](const TerrainSampleDelta& left, std::uint32_t index) { return left.index < index; });
-            if (existing == page->samples.end() || existing->index != sample.index)
-                page->samples.insert(existing, sample);
-            else
-                existing->after = sample.after;
+        // Both lists are sorted. Merging them in one pass is important for a
+        // dragged brush: inserting every newly covered sample into the middle
+        // of an ever-growing stroke made long strokes approach quadratic time.
+        std::vector<TerrainSampleDelta> merged;
+        merged.reserve(page->samples.size() + incoming.samples.size());
+        std::size_t existing_index = 0U;
+        std::size_t incoming_index = 0U;
+        while (existing_index < page->samples.size() ||
+            incoming_index < incoming.samples.size()) {
+            if (incoming_index >= incoming.samples.size() ||
+                (existing_index < page->samples.size() &&
+                    page->samples[existing_index].index < incoming.samples[incoming_index].index)) {
+                merged.push_back(page->samples[existing_index++]);
+                continue;
+            }
+            if (existing_index >= page->samples.size() ||
+                incoming.samples[incoming_index].index < page->samples[existing_index].index) {
+                merged.push_back(incoming.samples[incoming_index++]);
+                continue;
+            }
+            auto combined = page->samples[existing_index++];
+            combined.after = incoming.samples[incoming_index++].after;
+            merged.push_back(combined);
         }
+        page->samples = std::move(merged);
     }
 }
 
