@@ -113,6 +113,36 @@ std::string_view terrain_tool_mode_name(TerrainToolMode mode) noexcept {
     return "None";
 }
 
+std::vector<metroplex::graphics::TerrainRenderCutout> tunnel_terrain_cutouts(
+    const metroplex::transport::RoadNetworkSource& source,
+    const metroplex::terrain::TerrainHeightfield& terrain) {
+    std::vector<metroplex::graphics::TerrainRenderCutout> result;
+    for (const auto& segment : source.segments()) {
+        if (segment.elevation_mode != metroplex::transport::RoadElevationMode::Fixed &&
+            segment.grade != metroplex::transport::RoadGrade::GradeSeparated) continue;
+        const auto elevation = metroplex::terrain::build_road_elevation_profile(terrain, source, segment);
+        if (!elevation.complete) continue;
+        const auto alignment = metroplex::terrain::build_road_infrastructure_alignment(
+            terrain, source, segment, elevation);
+        for (const auto& portal : metroplex::transport::build_tunnel_portals(alignment)) {
+            const auto tunnel_direction = portal.enters_tunnel ? 1.0 : -1.0;
+            constexpr double outside_reveal = 0.85;
+            constexpr double inside_reveal = 5.25;
+            const auto half_length = (outside_reveal + inside_reveal) * 0.5;
+            const auto center_offset = (inside_reveal - outside_reveal) * 0.5;
+            result.push_back({
+                portal.x + portal.tangent_x * tunnel_direction * center_offset,
+                portal.z + portal.tangent_z * tunnel_direction * center_offset,
+                portal.tangent_x * tunnel_direction,
+                portal.tangent_z * tunnel_direction,
+                half_length,
+                portal.opening_width * 0.5 + 0.45,
+                portal.elevation + portal.opening_height + 0.85});
+        }
+    }
+    return result;
+}
+
 metroplex::graphics::RoadRenderMesh preview_mesh(const metroplex::transport::RoadPlacementPreview& placement,
     const metroplex::terrain::TerrainHeightfield* terrain,
     const metroplex::corridor::RuntimeCorridorType* runtime = nullptr,
@@ -1597,6 +1627,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             renderer.set_visual_quality(static_cast<std::uint32_t>(shipping_settings.graphics));
         };
         graphics::TerrainRenderPageCache terrain_cache;
+        std::uint64_t terrain_cutout_source_hash = 0U;
         graphics::WaterRenderPageCache water_cache;
         graphics::MetroOverviewMesh metro_overview;
         std::uint64_t metro_overview_hash = 0;
@@ -1641,8 +1672,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         const auto refresh_terrain_visual = [&](double world_height, std::uint32_t max_rebuilds) {
             update_zoom_lod(world_height);
             benchmark_terrain_cache_executed = true;
+            const auto cutouts = tunnel_terrain_cutouts(road_source, terrain_heightfield);
             terrain_cache.synchronize(terrain_heightfield, &hydrology.snapshot(),
-                zoom_visual_step, zoom_tile_size, max_rebuilds, &water_geography);
+                zoom_visual_step, zoom_tile_size, max_rebuilds, &water_geography, cutouts);
         };
         water::WaterNetwork water_network;
         water::SewageNetwork sewage_network;
@@ -2268,12 +2300,6 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             const auto start_offset = road_start_height_offset.value_or(road_height_offset);
             const bool joins_elevated_surface = road_start_on_elevated_surface ||
                 endpoint_on_elevated_surface;
-            if (std::abs(start_offset) <= 1.0e-9 && std::abs(road_height_offset) <= 1.0e-9 &&
-                !joins_elevated_surface) {
-                road_tool.set_grade(transport::RoadGrade::AtGrade);
-                road_tool.set_follow_terrain();
-                return;
-            }
             // Fixed profiles store the logical elevation before the small
             // grade-separated render/simulation lift is applied.
             constexpr double grade_separated_lift = 0.18;
@@ -2284,6 +2310,40 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             const auto end_surface = endpoint_on_elevated_surface && endpoint_surface_elevation ?
                 *endpoint_surface_elevation : static_cast<double>(
                     terrain_heightfield.sample_render_height(endpoint.x, endpoint.y));
+            const bool zero_offset = std::abs(start_offset) <= 1.0e-9 &&
+                std::abs(road_height_offset) <= 1.0e-9 && !joins_elevated_surface;
+            bool mountain_requires_tunnel = false;
+            if (zero_offset && road_tool.placing() &&
+                std::hypot(endpoint.x - start.x, endpoint.y - start.y) >= 2.0) {
+                // Height 0 normally follows terrain.  If the endpoint chord is
+                // covered deeply enough to form a real bore, preserve both 0 m
+                // endpoints and automatically switch only this placement to a
+                // fixed vertical profile.  This makes ground -> mountain ->
+                // ground work without the player introducing an artificial
+                // negative elevation merely to opt into tunnel detection.
+                transport::RoadNetworkSource probe;
+                (void)probe.add_node({1U, start, {}});
+                (void)probe.add_node({2U, endpoint, {}});
+                auto request = road_tool.preview_request();
+                transport::RoadSourceSegment segment{1U, 1U, 2U, request.profile,
+                    request.directionality, request.capacity, request.free_flow_cost, {},
+                    transport::RoadGrade::GradeSeparated, request.curve,
+                    transport::RoadElevationMode::Fixed,
+                    start_surface - grade_separated_lift,
+                    std::abs(end_surface - start_surface) > 1.0e-9,
+                    end_surface - grade_separated_lift};
+                if (probe.add_segment(segment)) {
+                    const auto diagnostic = terrain::evaluate_road_construction(
+                        terrain_heightfield, probe, *probe.find_segment(1U));
+                    mountain_requires_tunnel = diagnostic.tunnel_span >=
+                        terrain::RoadConstructionConfig{}.minimum_structure_span;
+                }
+            }
+            if (zero_offset && !mountain_requires_tunnel) {
+                road_tool.set_grade(transport::RoadGrade::AtGrade);
+                road_tool.set_follow_terrain();
+                return;
+            }
             const auto start_elevation = start_surface + start_offset;
             const auto end_elevation = end_surface + road_height_offset;
             road_tool.set_grade(transport::RoadGrade::GradeSeparated);
@@ -5609,6 +5669,15 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 if (terrain_upload_required) { renderer.update_terrain_pages(terrain_cache.pages()); terrain_upload_required = false; }
                 if (water_upload_required) { renderer.update_water_pages(water_cache.pages()); water_upload_required = false; }
                 if (geometry_dirty) {
+                    const auto road_geometry_hash = road_source.state_hash();
+                    if (road_geometry_hash != terrain_cutout_source_hash) {
+                        refresh_terrain_visual(camera.world_height, 0U);
+                        if (terrain_cache.metrics().pages_created != 0U ||
+                            terrain_cache.metrics().pages_updated != 0U ||
+                            terrain_cache.metrics().gpu_upload_bytes != 0U)
+                            terrain_upload_required = true;
+                        terrain_cutout_source_hash = road_geometry_hash;
+                    }
                     const auto& update = road_cache.rebuild_geometry(road_source);
                     road_visual_snapshot = graphics::build_road_visual_snapshot(road_source, road_visual_registry,
                         road_cache.page_size(), {camera.center_x, camera.center_y}, camera.distance);

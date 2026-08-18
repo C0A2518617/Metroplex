@@ -3528,7 +3528,7 @@ const assistDepthControls = document.getElementById('assistDepthControls');
 const depthBridgeBtn = document.getElementById('depthBridge');
 const terrainControls = document.getElementById('terrainControls');
 function formatDepth(v) {
-  if (assistValueKey === 'roads' && v === 0) return '地形';
+  if (assistValueKey === 'roads' && v === 0) return '0m';
   return (v > 0 ? '+' : '') + v + 'm';
 }
 function clampDepth(v) {
@@ -3555,7 +3555,7 @@ function updateDepthUI() {
   const value = assistValues[assistValueKey] ?? 0;
   assistDepthVal.textContent = formatDepth(value);
   assistDepthVal.title = assistValueKey !== 'roads' ? '区画の奥行' :
-    value === 0 ? '地形に沿う道路' :
+    value === 0 ? '通常は地形追従。両端0mの間に十分高い山がある場合は固定縦断のトンネルへ自動切替' :
     value > 0 && value < 4.5 ? '低い盛土・低高架。道路を跨ぐ用途には高架6mを使用' :
     value >= 4.5 ? '高架道路の路面高さ' : '地下・掘割道路の路面高さ';
 }

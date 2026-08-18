@@ -649,6 +649,22 @@ void terrain_tests() {
     CHECK(initial_render.pages == first.resident_pages().size());
     CHECK(initial_render.vertices == initial_render.pages * config.resolution * config.resolution);
     CHECK(initial_render.indices == initial_render.pages * (config.resolution - 1U) * (config.resolution - 1U) * 6U);
+    TerrainHeightfield cutout_field(config);
+    cutout_field.ensure_resident({0, 0});
+    const auto cutout_state = cutout_field.state_hash();
+    graphics::TerrainRenderPageCache cutout_cache;
+    const auto uncut_indices = cutout_cache.synchronize(cutout_field).indices;
+    std::array cutouts{graphics::TerrainRenderCutout{
+        4.0, 4.0, 1.0, 0.0, 2.0, 2.0, 1.0e9}};
+    const auto cut_render = cutout_cache.synchronize(
+        cutout_field, nullptr, 0U, 1U, 0U, nullptr, cutouts);
+    CHECK(cut_render.indices < uncut_indices);
+    CHECK(cutout_field.state_hash() == cutout_state);
+    cutouts.front().maximum_height = -1.0e9;
+    const auto height_gated = cutout_cache.synchronize(
+        cutout_field, nullptr, 0U, 1U, 0U, nullptr, cutouts);
+    CHECK(height_gated.indices == uncut_indices);
+    CHECK(cutout_field.state_hash() == cutout_state);
     first.update_residency(80.0, 0.0, 1U);
     const auto moved_render = render_cache.synchronize(first);
     CHECK(moved_render.pages == 9U);

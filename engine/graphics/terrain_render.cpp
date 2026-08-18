@@ -103,7 +103,8 @@ std::uint8_t encode_terrain_sample(const terrain::TerrainHeightfield& heightfiel
 
 void append_terrain_source_mesh(TerrainRenderPage& dest, const terrain::TerrainHeightfield& heightfield,
     const terrain::TerrainPage& source, double extent, double spacing, std::uint32_t render_step,
-    const terrain::HydrologySnapshot* hydrology, const terrain::WaterGeographySnapshot* water) {
+    const terrain::HydrologySnapshot* hydrology, const terrain::WaterGeographySnapshot* water,
+    std::span<const TerrainRenderCutout> cutouts) {
     const auto resolution = source.resolution;
     const std::uint32_t step = std::max(1U, render_step);
     const std::uint32_t render_resolution = (resolution - 1U) / step + 1U;
@@ -138,13 +139,59 @@ void append_terrain_source_mesh(TerrainRenderPage& dest, const terrain::TerrainH
     }
     for (std::uint32_t z = 0; z + 1U < render_resolution; ++z) {
         for (std::uint32_t x = 0; x + 1U < render_resolution; ++x) {
+            const auto cell_x = static_cast<double>(source.coord.x) * extent +
+                (static_cast<double>(x) + 0.5) * spacing * step;
+            const auto cell_z = static_cast<double>(source.coord.z) * extent +
+                (static_cast<double>(z) + 0.5) * spacing * step;
+            const auto cell_radius = spacing * step * 0.72;
             const auto a = vertex_offset + z * render_resolution + x;
             const auto b = a + 1U;
             const auto c = a + render_resolution;
             const auto d = c + 1U;
+            const auto cell_minimum_height = std::min({
+                static_cast<double>(dest.mesh.vertices[a].position[1]),
+                static_cast<double>(dest.mesh.vertices[b].position[1]),
+                static_cast<double>(dest.mesh.vertices[c].position[1]),
+                static_cast<double>(dest.mesh.vertices[d].position[1])});
+            const bool cut_out = std::any_of(cutouts.begin(), cutouts.end(), [&](const auto& cutout) {
+                const auto tangent_length = std::hypot(cutout.tangent_x, cutout.tangent_z);
+                if (tangent_length <= 1.0e-9 || cutout.half_length <= 0.0 || cutout.half_width <= 0.0)
+                    return false;
+                const auto tx = cutout.tangent_x / tangent_length;
+                const auto tz = cutout.tangent_z / tangent_length;
+                const auto dx = cell_x - cutout.center_x;
+                const auto dz = cell_z - cutout.center_z;
+                const auto along = dx * tx + dz * tz;
+                const auto lateral = -dx * tz + dz * tx;
+                return cell_minimum_height <= cutout.maximum_height &&
+                    std::abs(along) <= cutout.half_length + cell_radius &&
+                    std::abs(lateral) <= cutout.half_width + cell_radius;
+            });
+            if (cut_out) continue;
             dest.mesh.indices.insert(dest.mesh.indices.end(), {a, c, b, b, c, d});
         }
     }
+}
+
+std::uint64_t terrain_cutout_hash(std::span<const TerrainRenderCutout> cutouts,
+    const RoadRenderBounds& bounds) noexcept {
+    std::uint64_t hash = 0x4355544F55544D53ULL;
+    for (const auto& cutout : cutouts) {
+        const auto extent = std::hypot(cutout.half_length, cutout.half_width);
+        if (cutout.center_x + extent < bounds.minimum_x || cutout.center_x - extent > bounds.maximum_x ||
+            cutout.center_z + extent < bounds.minimum_y || cutout.center_z - extent > bounds.maximum_y) continue;
+        const auto quantized = [](double value) {
+            return static_cast<std::uint64_t>(static_cast<std::int64_t>(std::llround(value * 1000.0)));
+        };
+        hash = mix_u64(hash, quantized(cutout.center_x));
+        hash = mix_u64(hash, quantized(cutout.center_z));
+        hash = mix_u64(hash, quantized(cutout.tangent_x));
+        hash = mix_u64(hash, quantized(cutout.tangent_z));
+        hash = mix_u64(hash, quantized(cutout.half_length));
+        hash = mix_u64(hash, quantized(cutout.half_width));
+        hash = mix_u64(hash, quantized(cutout.maximum_height));
+    }
+    return hash;
 }
 
 std::uint64_t local_water_content(const terrain::TerrainHeightfield&, terrain::TerrainPageCoord tile,
@@ -227,7 +274,8 @@ std::uint32_t camera_residency_radius(double world_height, double page_extent, d
 
 const TerrainRenderMetrics& TerrainRenderPageCache::synchronize(const terrain::TerrainHeightfield& heightfield,
     const terrain::HydrologySnapshot* hydrology, std::uint32_t requested_step, std::uint32_t tile_size,
-    std::uint32_t max_rebuilds, const terrain::WaterGeographySnapshot* water) {
+    std::uint32_t max_rebuilds, const terrain::WaterGeographySnapshot* water,
+    std::span<const TerrainRenderCutout> cutouts) {
     const auto start = std::chrono::steady_clock::now();
     metrics_ = {};
     const auto resolution = heightfield.config().resolution;
@@ -274,6 +322,7 @@ const TerrainRenderMetrics& TerrainRenderPageCache::synchronize(const terrain::T
             static_cast<double>(tile.x) * extent, static_cast<double>(tile.z) * extent,
             static_cast<double>(tile.x + static_cast<std::int32_t>(tile_size)) * extent,
             static_cast<double>(tile.z + static_cast<std::int32_t>(tile_size)) * extent};
+        geometry = mix_u64(geometry, terrain_cutout_hash(cutouts, bounds));
         bool any_source = false;
         for (std::uint32_t dz = 0; dz < tile_size; ++dz) {
             for (std::uint32_t dx = 0; dx < tile_size; ++dx) {
@@ -324,7 +373,8 @@ const TerrainRenderMetrics& TerrainRenderPageCache::synchronize(const terrain::T
                 const terrain::TerrainPageCoord coord{tile.x + static_cast<std::int32_t>(dx), tile.z + static_cast<std::int32_t>(dz)};
                 const auto* source = heightfield.find_page(coord);
                 if (source == nullptr) continue;
-                append_terrain_source_mesh(page, heightfield, *source, extent, spacing, render_step, hydrology, water);
+                append_terrain_source_mesh(page, heightfield, *source, extent, spacing, render_step,
+                    hydrology, water, cutouts);
             }
         }
         pages_[tile] = std::move(page);

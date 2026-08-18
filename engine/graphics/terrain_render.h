@@ -35,6 +35,19 @@ struct TerrainRenderMesh {
     std::vector<std::uint32_t> indices;
 };
 
+// Presentation-only opening in the terrain surface.  Tunnel portals use this
+// to reveal the road and lining without modifying the authoritative
+// heightfield or carving a simulation trench through the mountain.
+struct TerrainRenderCutout {
+    double center_x = 0.0;
+    double center_z = 0.0;
+    double tangent_x = 1.0;
+    double tangent_z = 0.0;
+    double half_length = 0.0;
+    double half_width = 0.0;
+    double maximum_height = 1.0e9;
+};
+
 struct TerrainRenderPage {
     terrain::TerrainPageCoord id{};
     RoadRenderBounds bounds{};
@@ -65,7 +78,8 @@ public:
     const TerrainRenderMetrics& synchronize(const terrain::TerrainHeightfield& heightfield,
         const terrain::HydrologySnapshot* hydrology = nullptr, std::uint32_t render_step = 0U,
         std::uint32_t tile_size = 1U, std::uint32_t max_rebuilds = 0U,
-        const terrain::WaterGeographySnapshot* water = nullptr);
+        const terrain::WaterGeographySnapshot* water = nullptr,
+        std::span<const TerrainRenderCutout> cutouts = {});
     [[nodiscard]] std::span<const TerrainRenderPage* const> pages() const noexcept { return page_views_; }
     [[nodiscard]] const TerrainRenderMetrics& metrics() const noexcept { return metrics_; }
 

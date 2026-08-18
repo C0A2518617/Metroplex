@@ -1256,11 +1256,22 @@ RoadRenderMesh build_road_segment_mesh(const transport::RoadNetworkSource& sourc
                 half_opening + pillar_half_width * 2.0, 0.65,
                 profile_code, RoadRenderRoadsideProp);
             const auto tunnel_direction = portal.enters_tunnel ? 1.0 : -1.0;
+            const auto lining_center_x = portal.x + portal.tangent_x * tunnel_direction * 2.4;
+            const auto lining_center_z = portal.z + portal.tangent_z * tunnel_direction * 2.4;
+            const auto lining_wall_half = std::max(0.28, pillar_half_width * 0.72);
+            for (const auto side : {-1.0, 1.0}) {
+                append_oriented_box(mesh,
+                    lining_center_x + normal_x * side * (half_opening + lining_wall_half),
+                    portal.elevation,
+                    lining_center_z + normal_z * side * (half_opening + lining_wall_half),
+                    portal.tangent_x, portal.tangent_z, 2.65, lining_wall_half,
+                    portal_height, profile_code, RoadRenderRoadsideProp);
+            }
             append_oriented_box(mesh,
-                portal.x + portal.tangent_x * tunnel_direction * 1.45,
+                lining_center_x,
                 portal.elevation + portal_height - 0.10,
-                portal.z + portal.tangent_z * tunnel_direction * 1.45,
-                portal.tangent_x, portal.tangent_z, 1.45,
+                lining_center_z,
+                portal.tangent_x, portal.tangent_z, 2.65,
                 half_opening + pillar_half_width, 0.55,
                 profile_code, RoadRenderRoadsideProp);
             ++mesh.tunnel_portal_count;
