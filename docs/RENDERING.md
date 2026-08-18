@@ -175,9 +175,12 @@ basis as the DX12 clip rows, so road placement and terrain editing do not assume
 a flat `y=0` plane. `CameraProjection::Orthographic` preserves the former
 parallel-ray path for a future map/debug view.
 
-Road pages contain bridge deck ribbons, simple bridge piers, and tunnel portal
-placeholder boxes in the same page mesh. Structural marker values reuse the
-existing per-vertex stream and do not add one draw call per pier. Tunnel terrain
-remains opaque in normal rendering; the road and portals are inspectable in the
-development view. These are placeholder geometry, not final art or engineering
-models.
+Road pages contain bridge deck ribbons, a concrete underside slab, and two
+support families in the same page mesh. Narrow ordinary roads use alternating
+single-column cantilever/L supports; expressways and corridors at least 11 m
+wide use two-column portal frames. Footings, columns, transverse caps, and deck
+slabs reuse structural marker value 40 and do not add one draw call per part.
+`append_bridge_pier` is deliberately road/rail-ready so later elevated track can
+reuse the support contract. Tunnel terrain remains opaque in normal rendering;
+the road and portals are inspectable in the development view. These are
+generated structural forms, not final engineering models.

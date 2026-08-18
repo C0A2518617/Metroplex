@@ -139,6 +139,33 @@ void append_box(RoadRenderMesh& mesh, double center_x, double center_y, double c
     for (const auto index : faces) mesh.indices.push_back(base + index);
 }
 
+void append_structural_oriented_box(RoadRenderMesh& mesh, double center_x, double base_y,
+    double center_z, double tangent_x, double tangent_z, double half_length,
+    double half_width, double height, std::uint8_t value) {
+    const auto magnitude = std::hypot(tangent_x, tangent_z);
+    if (magnitude <= epsilon || half_length <= epsilon || half_width <= epsilon || height <= epsilon) return;
+    tangent_x /= magnitude;
+    tangent_z /= magnitude;
+    const double normal_x = -tangent_z;
+    const double normal_z = tangent_x;
+    const auto base = static_cast<std::uint32_t>(mesh.vertices.size());
+    for (const double y : {base_y, base_y + height}) {
+        for (const auto [along, lateral] : std::array<std::pair<double, double>, 4U>{
+            std::pair{-half_length, -half_width}, std::pair{half_length, -half_width},
+            std::pair{half_length, half_width}, std::pair{-half_length, half_width}}) {
+            RoadRenderVertex vertex{};
+            vertex.position[0] = static_cast<float>(center_x + tangent_x * along + normal_x * lateral);
+            vertex.position[1] = static_cast<float>(y);
+            vertex.position[2] = static_cast<float>(center_z + tangent_z * along + normal_z * lateral);
+            mesh.vertices.push_back(vertex);
+            mesh.structural_values.push_back(value);
+        }
+    }
+    constexpr std::uint32_t faces[] = {0,1,2, 0,2,3, 4,6,5, 4,7,6, 0,4,5, 0,5,1,
+        1,5,6, 1,6,2, 2,6,7, 2,7,3, 3,7,4, 3,4,0};
+    for (const auto index : faces) mesh.indices.push_back(base + index);
+}
+
 void append_oriented_box(RoadRenderMesh& mesh, double center_x, double base_y, double center_z,
     double tangent_x, double tangent_z, double half_length, double half_width, double height,
     std::uint32_t profile_code, std::uint32_t special_flag,
@@ -304,6 +331,55 @@ bool clip_segment_centerline(std::vector<transport::RoadGeometryPoint>& points,
     return points.size() >= 2U;
 }
 
+}
+
+void append_bridge_pier(RoadRenderMesh& mesh, BridgePierStyle style,
+    transport::RoadGeometryPoint position, transport::RoadGeometryPoint tangent,
+    double ground_y, double deck_bottom_y, double corridor_half_width,
+    bool cantilever_positive_side) {
+    const auto magnitude = std::hypot(tangent.x, tangent.y);
+    if (magnitude <= epsilon || !std::isfinite(ground_y) || !std::isfinite(deck_bottom_y) ||
+        !std::isfinite(corridor_half_width) || corridor_half_width <= epsilon ||
+        deck_bottom_y <= ground_y + 0.30) return;
+    tangent.x /= magnitude;
+    tangent.y /= magnitude;
+    const transport::RoadGeometryPoint normal{-tangent.y, tangent.x};
+    const auto structural = structural_value(transport::RoadStructuralType::Bridge);
+    const auto column_half = std::clamp(corridor_half_width * 0.055, 0.14, 0.42);
+    const auto along_half = std::clamp(corridor_half_width * 0.060, 0.16, 0.48);
+    const auto cap_depth = std::clamp(corridor_half_width * 0.065, 0.16, 0.42);
+    const auto footing_height = std::min(0.24, (deck_bottom_y - ground_y) * 0.12);
+    const auto column_base = ground_y + footing_height;
+    const auto column_top = deck_bottom_y - cap_depth;
+    if (column_top <= column_base + 0.08) return;
+    const auto add_at_lateral = [&](double lateral, double base_y, double half_lateral,
+        double height, double along = -1.0) {
+        append_structural_oriented_box(mesh,
+            position.x + normal.x * lateral, base_y, position.y + normal.y * lateral,
+            tangent.x, tangent.y, along > 0.0 ? along : along_half, half_lateral, height, structural);
+    };
+    const auto add_column = [&](double lateral) {
+        add_at_lateral(lateral, ground_y, column_half * 1.55, footing_height, along_half * 1.45);
+        add_at_lateral(lateral, column_base, column_half, column_top - column_base);
+    };
+
+    if (style == BridgePierStyle::Portal) {
+        const auto column_offset = corridor_half_width * 0.78;
+        add_column(-column_offset);
+        add_column(column_offset);
+        add_at_lateral(0.0, column_top, corridor_half_width * 1.06, cap_depth, along_half * 1.35);
+        ++mesh.portal_pier_count;
+    } else {
+        const auto side = cantilever_positive_side ? 1.0 : -1.0;
+        const auto column_lateral = side * corridor_half_width * 0.68;
+        const auto beam_far_lateral = -side * corridor_half_width * 1.04;
+        const auto beam_center = (column_lateral + beam_far_lateral) * 0.5;
+        const auto beam_half = std::abs(column_lateral - beam_far_lateral) * 0.5;
+        add_column(column_lateral);
+        add_at_lateral(beam_center, column_top, beam_half, cap_depth, along_half * 1.35);
+        ++mesh.cantilever_pier_count;
+    }
+    ++mesh.pier_count;
 }
 
 double road_visual_width(transport::RoadProfile profile) noexcept {
@@ -889,22 +965,50 @@ RoadRenderMesh build_road_segment_mesh(const transport::RoadNetworkSource& sourc
     if (structural_profile.complete) {
         for (const auto span : structural_profile.spans) {
             if (span.type == transport::RoadStructuralType::Surface) continue;
-            const double spacing = span.type == transport::RoadStructuralType::Bridge ? 8.0 : 0.0;
-            const double start = span.start_distance + 0.5;
-            const double end = span.end_distance - 0.5;
-            if (span.type == transport::RoadStructuralType::Bridge && end >= start) {
-                for (double distance = start; distance <= end + 1.0e-9; distance += spacing) {
+            if (span.type == transport::RoadStructuralType::Bridge) {
+                const auto deck_half_width = std::max(runtime.left_extent, runtime.right_extent) * 1.02;
+                const auto deck_depth = std::clamp(runtime.total_width * 0.028, 0.14, 0.48);
+                // Give the elevated ribbon a visible structural slab instead of
+                // leaving the road bands as a zero-thickness sheet.
+                for (std::size_t index = 0U; index + 1U < points.size(); ++index) {
+                    const auto interval_start = std::max(distances[index], span.start_distance);
+                    const auto interval_end = std::min(distances[index + 1U], span.end_distance);
+                    if (interval_end <= interval_start + epsilon) continue;
+                    transport::RoadGeometryPoint a{}, b{}, tangent{};
+                    double elevation_a = 0.0;
+                    double elevation_b = 0.0;
+                    if (!sample_render_path(points, elevations, distances, interval_start,
+                            a, tangent, elevation_a) ||
+                        !sample_render_path(points, elevations, distances, interval_end,
+                            b, tangent, elevation_b)) continue;
+                    const auto length = std::hypot(b.x - a.x, b.y - a.y);
+                    if (length <= epsilon) continue;
+                    append_structural_oriented_box(mesh, (a.x + b.x) * 0.5,
+                        std::min(elevation_a, elevation_b) - deck_depth,
+                        (a.y + b.y) * 0.5, b.x - a.x, b.y - a.y,
+                        length * 0.5 + 0.01, deck_half_width, deck_depth,
+                        structural_value(span.type));
+                }
+
+                const auto span_length = span.end_distance - span.start_distance;
+                const auto target_spacing = std::clamp(runtime.total_width * 1.35, 8.0, 24.0);
+                const auto support_count = std::max<std::size_t>(1U,
+                    static_cast<std::size_t>(std::floor(span_length / target_spacing)));
+                const auto style = presentation.road_class == RoadPresentationClass::Expressway ||
+                    runtime.total_width >= 11.0 ? BridgePierStyle::Portal : BridgePierStyle::Cantilever;
+                for (std::size_t support = 0U; support < support_count; ++support) {
+                    const auto distance = span.start_distance + span_length *
+                        static_cast<double>(support + 1U) / static_cast<double>(support_count + 1U);
                     if (distance < distances.front() - epsilon || distance > distances.back() + epsilon) continue;
-                    auto found = std::lower_bound(distances.begin(), distances.end(), distance);
-                    const auto index = found == distances.end() ? points.size() - 1U :
-                        static_cast<std::size_t>(found - distances.begin());
-                    const auto& point = points[index];
+                    transport::RoadGeometryPoint point{}, tangent{};
+                    double elevation = 0.0;
+                    if (!sample_render_path(points, elevations, distances, distance,
+                            point, tangent, elevation)) continue;
                     const auto height = terrain_heightfield->sample_height(point.x, point.y);
                     if (!height) continue;
-                    append_box(mesh, point.x, (height.height + elevations[index]) * 0.5, point.y,
-                        0.22, std::abs(elevations[index] - height.height) * 0.5, 0.22,
-                        structural_value(span.type));
-                    ++mesh.pier_count;
+                    append_bridge_pier(mesh, style, point, tangent, height.height,
+                        elevation - deck_depth, deck_half_width,
+                        ((segment.id + support) & 1U) == 0U);
                 }
             } else if (span.type == transport::RoadStructuralType::Tunnel) {
                 for (const double distance : {span.start_distance, span.end_distance}) {
@@ -1010,6 +1114,8 @@ const RoadRenderMetrics& RoadRenderCache::rebuild(const transport::RoadNetworkSo
         for (const auto index : part.indices) combined_.indices.push_back(base + index);
         combined_.bridge_deck_vertices += part.bridge_deck_vertices;
         combined_.pier_count += part.pier_count;
+        combined_.cantilever_pier_count += part.cantilever_pier_count;
+        combined_.portal_pier_count += part.portal_pier_count;
         combined_.tunnel_portal_count += part.tunnel_portal_count;
         combined_.guardrail_sections += part.guardrail_sections;
         combined_.fence_sections += part.fence_sections;
@@ -1142,6 +1248,8 @@ void RoadRenderPageCache::rebuild_page(PageEntry& entry) {
         for (const auto index : part.indices) page.mesh.indices.push_back(index_base + index);
         page.mesh.bridge_deck_vertices += part.bridge_deck_vertices;
         page.mesh.pier_count += part.pier_count;
+        page.mesh.cantilever_pier_count += part.cantilever_pier_count;
+        page.mesh.portal_pier_count += part.portal_pier_count;
         page.mesh.tunnel_portal_count += part.tunnel_portal_count;
         page.mesh.guardrail_sections += part.guardrail_sections;
         page.mesh.fence_sections += part.fence_sections;

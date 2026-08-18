@@ -62,6 +62,7 @@ public:
 
     [[nodiscard]] bool placing() const noexcept { return start_.has_value(); }
     [[nodiscard]] bool curve_tangent_locked() const noexcept { return curve_anchor_.has_value(); }
+    [[nodiscard]] const std::optional<RoadWorldPosition>& start_position() const noexcept { return start_; }
     [[nodiscard]] RoadProfile profile() const noexcept { return profile_; }
     [[nodiscard]] RoadDirectionality directionality() const noexcept { return directionality_; }
     [[nodiscard]] RoadGrade grade() const noexcept { return grade_; }

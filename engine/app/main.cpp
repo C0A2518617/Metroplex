@@ -1646,6 +1646,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         road_cache.mark_all_dirty(road_source);
         road_cache.set_corridor_bindings(corridor_runtime.bindings());
         transport::RoadPlacementTool road_tool;
+        double road_height_offset = 0.0;
+        std::optional<double> road_start_height_offset;
         corridor::RoadBuilderEditor road_builder_editor;
         std::optional<corridor::CorridorAssetReference> active_custom_road;
         transport::RoadPlacementPreview road_preview_state{};
@@ -1881,6 +1883,25 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             if (!forward.routable() && backward.routable()) request.directionality = transport::RoadDirectionality::OneWay;
             return request;
         };
+        const auto apply_road_height_profile = [&](transport::RoadWorldPosition endpoint) {
+            const auto start_offset = road_start_height_offset.value_or(road_height_offset);
+            if (std::abs(start_offset) <= 1.0e-9 && std::abs(road_height_offset) <= 1.0e-9) {
+                road_tool.set_grade(transport::RoadGrade::AtGrade);
+                road_tool.set_follow_terrain();
+                return;
+            }
+            // Fixed profiles store the logical elevation before the small
+            // grade-separated render/simulation lift is applied.
+            constexpr double grade_separated_lift = 0.18;
+            const auto start = road_tool.start_position().value_or(endpoint);
+            const auto start_elevation = static_cast<double>(
+                terrain_heightfield.sample_render_height(start.x, start.y)) + start_offset;
+            const auto end_elevation = static_cast<double>(
+                terrain_heightfield.sample_render_height(endpoint.x, endpoint.y)) + road_height_offset;
+            road_tool.set_grade(transport::RoadGrade::GradeSeparated);
+            road_tool.set_fixed_profile(start_elevation - grade_separated_lift,
+                end_elevation - grade_separated_lift);
+        };
         const auto evaluate_build_road = [&](const transport::RoadPlacementRequest& request) {
             auto preview = transport::evaluate_road_preview(road_source, request, &terrain_heightfield);
             const auto* runtime = selected_corridor_runtime();
@@ -2034,6 +2055,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         schedule_routing_rebuild();
                         geometry_dirty = true;
                         road_tool.cancel();
+                        road_start_height_offset.reset();
                         result.state_changed = true;
                         tutorial_action = game::TutorialAction::RoadBuilt;
                     } else if constexpr (std::is_same_v<T, ui::ApplyZoneCommand>) {
@@ -2138,6 +2160,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             player_ui.overlay = ui::OverlayKind::None;
             selected.reset(); road_cache.set_selected({}); player_ui.selected_entity.reset(); world_selection.clear();
             road_tool.cancel();
+            road_start_height_offset.reset();
             preview_upload_required = true;
         };
         const auto return_to_city = [&] {
@@ -3045,6 +3068,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     preview_upload_required = true;
                     continue;
                 }
+                if (*type == "roadElevation") {
+                    road_height_offset = std::clamp(
+                        web_json_number(message, "height").value_or(0.0), -12.0, 30.0);
+                    preview_upload_required = true;
+                    continue;
+                }
                 if (*type == "tutorialShown") {
                     core::log_format(core::LogLevel::Info, "Web UI tutorial rendered: step {}",
                         web_json_number(message, "step").value_or(0.0));
@@ -3077,6 +3106,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                                 runtime->total_width >= 16.0 ? transport::RoadProfile::Arterial :
                                 runtime->total_width >= 10.0 ? transport::RoadProfile::Collector : transport::RoadProfile::Local);
                             road_tool.cancel();
+                            road_start_height_offset.reset();
                             player_ui.screen = ui::UiScreen::City;
                             player_ui.category = ui::BuildCategory::Roads;
                             player_ui.tool = ui::PlayerTool::Road;
@@ -3310,6 +3340,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 }
                 const auto previous_preview = road_tool.preview_request();
                 road_tool.move(cursor);
+                if (road_tool.placing()) apply_road_height_profile(cursor);
                 if (zoning_tool.active()) {
                     zoning_tool.move(cursor.x, cursor.y);
                     zoning_tool.set_grid_cells(road_frontage_grid(road_source, cursor.x, cursor.y,
@@ -3346,9 +3377,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 if (window.consume_key('O')) { road_tool.toggle_one_way(); preview_upload_required = true; }
                 if (window.consume_key('G')) { road_tool.toggle_grade(); preview_upload_required = true; }
                 if (window.consume_key('C')) { road_tool.toggle_mode(); preview_upload_required = true; }
-                if (window.consume_key('B')) { road_tool.set_fixed_profile(3.0, 3.0); preview_upload_required = true; }
-                if (window.consume_key('T')) { road_tool.set_fixed_profile(-3.0, -3.0); preview_upload_required = true; }
-                if (window.consume_key('N')) { road_tool.set_follow_terrain(); preview_upload_required = true; }
+                if (window.consume_key('B')) { road_height_offset = 3.0; preview_upload_required = true; }
+                if (window.consume_key('T')) { road_height_offset = -3.0; preview_upload_required = true; }
+                if (window.consume_key('N')) { road_height_offset = 0.0; preview_upload_required = true; }
                 if (window.consume_key('A')) { road_tool.toggle_angle_snap(); preview_upload_required = true; }
                 if (window.consume_key('L')) { road_tool.toggle_length_snap(); preview_upload_required = true; }
                 if (window.consume_key('X')) { road_tool.toggle_grid_snap(); preview_upload_required = true; }
@@ -4026,6 +4057,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         }
                     }
                     if (!civic_placement_mode && !zoning_mode && utility_mode == UtilityMode::Road && player_ui.tool == ui::PlayerTool::Road) {
+                        if (!road_tool.placing()) road_start_height_offset = road_height_offset;
+                        apply_road_height_profile(cursor);
                         if (road_tool.accept_click(cursor)) {
                             player_commands.enqueue(ui::BuildRoadCommand{
                                 configure_road_request(road_tool.preview_request()), active_custom_road});

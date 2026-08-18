@@ -79,6 +79,8 @@ struct RoadRenderMesh {
     std::vector<std::uint8_t> structural_values;
     std::size_t bridge_deck_vertices = 0;
     std::size_t pier_count = 0;
+    std::size_t cantilever_pier_count = 0;
+    std::size_t portal_pier_count = 0;
     std::size_t tunnel_portal_count = 0;
     std::size_t guardrail_sections = 0;
     std::size_t fence_sections = 0;
@@ -89,6 +91,19 @@ struct RoadRenderMesh {
     std::size_t bollard_count = 0;
     std::size_t hydrant_count = 0;
 };
+
+enum class BridgePierStyle : std::uint8_t {
+    Cantilever,
+    Portal,
+};
+
+// Shared road/rail-ready support primitive. `tangent` follows the deck,
+// `corridor_half_width` spans outward from its centreline, and `deck_bottom_y`
+// is the underside of the structural slab.
+void append_bridge_pier(RoadRenderMesh& mesh, BridgePierStyle style,
+    transport::RoadGeometryPoint position, transport::RoadGeometryPoint tangent,
+    double ground_y, double deck_bottom_y, double corridor_half_width,
+    bool cantilever_positive_side = true);
 
 struct RoadSegmentEndpointCutback {
     transport::RoadSourceNodeId node_id = 0;

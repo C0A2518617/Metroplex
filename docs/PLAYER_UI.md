@@ -27,7 +27,7 @@ The cards use translucent acrylic and layered shadows. A true backdrop-blur pass
 
 ## Player-facing controls
 
-- Roads: Local Street, Collector, Arterial, and Highway. Two world clicks commit through `BuildRoadCommand`.
+- Roads: Local Street, Collector, Arterial, and Highway. Two world clicks commit through `BuildRoadCommand`. The construction-assist height is terrain-relative: `0 m` follows terrain, positive values build elevated profiles, and negative values request depressed/tunnel profiles. The first click locks the start height while the live value controls the endpoint, so changing `0 m → +6 m` during placement creates a ramp and keeping `+6 m` creates the following viaduct span.
 - Zoning: Residential, Commercial, Industrial, Office, Mixed Use, and Clear Zone.
 - Utilities: Water, Sewage, and Power use the existing two-click line interaction.
 - Civic: Fire, Police, Healthcare, and Education place through `PlaceCivicCommand`.

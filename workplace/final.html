@@ -1881,11 +1881,12 @@ button {
       <div class="assist-title">建設補助</div>
       <div class="assist-list" id="assistList"></div>
       <div class="construction-readout" id="constructionReadout"></div>
-      <div class="assist-depth">
-        <span>深さ</span>
+      <div class="assist-depth" id="assistDepthControls">
+        <span id="assistDepthLabel">高さ</span>
         <button id="depthMinus">−</button>
         <button id="depthStep">1m</button>
         <button id="depthPlus">+</button>
+        <button id="depthReset">地形</button>
         <strong id="assistDepthVal">0m</strong>
       </div>
     </div>
@@ -3378,6 +3379,7 @@ document.getElementById('roadBuilderDirection').onchange = event => roadBuilderA
 document.getElementById('roadBuilderSpeed').onchange = event => roadBuilderAction('setSpeed', { value:Number(event.target.value) });
 
 function renderAssist(key) {
+  assistValueKey = key;
   const items = assistData[key] || [];
   assistList.innerHTML = '';
   assistList.classList.toggle('demolish-list', key === 'demolish');
@@ -3409,42 +3411,61 @@ function renderAssist(key) {
     assistList.appendChild(b);
   });
   assistPanel.classList.add('open');
+  updateDepthUI();
 }
 
 const DEPTH_STEPS = [1, 2, 5, 10];
 let depthStep = 1;
-let depthValue = 4;
+let assistValueKey = 'roads';
+const assistValues = { roads:0, zones:4 };
 const depthStepBtn = document.getElementById('depthStep');
 const assistDepthVal = document.getElementById('assistDepthVal');
+const assistDepthLabel = document.getElementById('assistDepthLabel');
+const assistDepthControls = document.getElementById('assistDepthControls');
 function formatDepth(v) {
+  if (assistValueKey === 'roads' && v === 0) return '地形';
   return (v > 0 ? '+' : '') + v + 'm';
 }
 function clampDepth(v) {
-  return Math.max(1, Math.min(7, v));
+  return assistValueKey === 'roads'
+    ? Math.max(-12, Math.min(30, v))
+    : Math.max(1, Math.min(7, v));
+}
+function publishAssistValue() {
+  if (!window.chrome?.webview) return;
+  const value = assistValues[assistValueKey] ?? 0;
+  if (assistValueKey === 'roads') {
+    window.chrome.webview.postMessage({ type:'roadElevation', height:value });
+  } else if (assistValueKey === 'zones') {
+    window.chrome.webview.postMessage({ type:'zoningDepth', depth:value });
+  }
 }
 function updateDepthUI() {
+  const supported = assistValueKey === 'roads' || assistValueKey === 'zones';
+  assistDepthControls.hidden = !supported;
+  assistDepthLabel.textContent = assistValueKey === 'roads' ? '高さ' : '奥行';
   depthStepBtn.textContent = depthStep + 'm';
-  assistDepthVal.textContent = formatDepth(depthValue);
+  assistDepthVal.textContent = formatDepth(assistValues[assistValueKey] ?? 0);
 }
 document.getElementById('depthMinus').onclick = () => {
-  depthValue = clampDepth(depthValue - depthStep);
+  assistValues[assistValueKey] = clampDepth((assistValues[assistValueKey] ?? 0) - depthStep);
   updateDepthUI();
-  window.dispatchEvent(new CustomEvent('zoning-depth-changed', { detail: depthValue }));
+  publishAssistValue();
 };
 document.getElementById('depthPlus').onclick = () => {
-  depthValue = clampDepth(depthValue + depthStep);
+  assistValues[assistValueKey] = clampDepth((assistValues[assistValueKey] ?? 0) + depthStep);
   updateDepthUI();
-  window.dispatchEvent(new CustomEvent('zoning-depth-changed', { detail: depthValue }));
+  publishAssistValue();
 };
 depthStepBtn.onclick = () => {
   depthStep = DEPTH_STEPS[(DEPTH_STEPS.indexOf(depthStep) + 1) % DEPTH_STEPS.length];
   updateDepthUI();
 };
-window.addEventListener('zoning-depth-changed', event => {
-  if (window.chrome?.webview) window.chrome.webview.postMessage({
-    type: 'zoningDepth', depth: Number(event.detail) || 4
-  });
-});
+document.getElementById('depthReset').onclick = () => {
+  assistValues[assistValueKey] = assistValueKey === 'roads' ? 0 : 4;
+  updateDepthUI();
+  publishAssistValue();
+};
 updateDepthUI();
 
 function closeContext() {

@@ -1184,6 +1184,8 @@ void terrain_edit_tests() {
     const auto bridge_mesh = graphics::build_road_segment_mesh(
         roads, *roads.find_segment(1U), nullptr, &construction_terrain);
     CHECK(bridge_mesh.pier_count > 0U);
+    CHECK(bridge_mesh.cantilever_pier_count == bridge_mesh.pier_count);
+    CHECK(bridge_mesh.portal_pier_count == 0U);
     CHECK(std::find(bridge_mesh.structural_values.begin(), bridge_mesh.structural_values.end(),
         std::uint8_t{40U}) != bridge_mesh.structural_values.end());
     CHECK(std::find(bridge_mesh.structural_values.begin(), bridge_mesh.structural_values.end(),
@@ -2545,6 +2547,8 @@ void corridor_phase_three_segment_mesh_tests() {
         &runtime, graphics::CorridorRenderLod::Near);
     CHECK(bridge_mesh.bridge_deck_vertices > 0U);
     CHECK(bridge_mesh.pier_count > 0U);
+    CHECK(bridge_mesh.portal_pier_count == bridge_mesh.pier_count);
+    CHECK(bridge_mesh.cantilever_pier_count == 0U);
     structured.fixed_elevation = -3.0;
     CHECK(source.remove_segment(1U));
     CHECK(source.add_segment(structured));
@@ -3730,6 +3734,8 @@ void road_render_and_interactive_edit_tests() {
     RoadPlacementTool tool;
     const auto topology_before_preview = source.topology_version();
     tool.begin({20.0, 20.0});
+    CHECK(tool.start_position().has_value());
+    CHECK(tool.start_position()->x == 20.0 && tool.start_position()->y == 20.0);
     tool.move({30.0, 22.0});
     CHECK(tool.preview_request().points.size() == 2U);
     CHECK(source.topology_version() == topology_before_preview);
