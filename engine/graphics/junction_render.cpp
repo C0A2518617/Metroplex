@@ -73,6 +73,43 @@ double distance_squared(transport::RoadGeometryPoint left, transport::RoadGeomet
     return delta.x * delta.x + delta.y * delta.y;
 }
 
+void append_junction_barrier_box(RoadRenderMesh& mesh,
+    transport::RoadGeometryPoint first, transport::RoadGeometryPoint second,
+    double base_y, double width, double height, std::uint32_t profile_code) {
+    const auto dx = second.x - first.x;
+    const auto dz = second.y - first.y;
+    const auto length = std::hypot(dx, dz);
+    if (length <= junction_epsilon || width <= junction_epsilon || height <= junction_epsilon) return;
+    const auto tx = dx / length;
+    const auto tz = dz / length;
+    const auto nx = -tz;
+    const auto nz = tx;
+    const auto half_width = width * 0.5;
+    const auto flags = static_cast<std::uint32_t>(RoadRenderCorridorBand |
+        RoadRenderPedestrianFence) |
+        (static_cast<std::uint32_t>(corridor::CorridorElementType::Separator) <<
+            road_render_element_shift) |
+        (static_cast<std::uint32_t>(corridor::CorridorSurface::Concrete) <<
+            road_render_surface_shift);
+    const auto base = static_cast<std::uint32_t>(mesh.vertices.size());
+    for (const auto y : {base_y, base_y + height}) {
+        for (const auto [point, side] : std::array<std::pair<transport::RoadGeometryPoint, double>, 4U>{
+            std::pair{first, -half_width}, std::pair{second, -half_width},
+            std::pair{second, half_width}, std::pair{first, half_width}}) {
+            RoadRenderVertex vertex{{static_cast<float>(point.x + nx * side),
+                static_cast<float>(y), static_cast<float>(point.y + nz * side)},
+                {0.48F, 0.50F, 0.50F, 1.0F}};
+            vertex.road_profile = profile_code;
+            vertex.road_flags = flags;
+            mesh.vertices.push_back(vertex);
+            mesh.structural_values.push_back(0U);
+        }
+    }
+    constexpr std::uint32_t faces[] = {0,1,2, 0,2,3, 4,6,5, 4,7,6,
+        0,4,5, 0,5,1, 1,5,6, 1,6,2, 2,6,7, 2,7,3, 3,7,4, 3,4,0};
+    for (const auto index : faces) mesh.indices.push_back(base + index);
+}
+
 bool bounded_line_intersection(transport::RoadGeometryPoint first_origin,
     transport::RoadGeometryPoint first_direction, transport::RoadGeometryPoint second_origin,
     transport::RoadGeometryPoint second_direction, double distance_limit,
@@ -750,6 +787,7 @@ RoadJunctionGeometry build_road_junction_geometry(const transport::RoadNetworkSo
         work.normal = normal;
         work.output.cutback.node_id = node.id;
         work.output.cutback.distance = cutbacks[index];
+        work.output.cutback.deck_elevation = junction_deck_elevation;
         work.output.cutback.center = center;
         work.output.cutback.clockwise_edge = add_scaled(center, normal, -work.output.clockwise_extent);
         work.output.cutback.counter_clockwise_edge = add_scaled(center, normal,
@@ -946,6 +984,41 @@ RoadJunctionGeometry build_road_junction_geometry(const transport::RoadNetworkSo
             }
             result.mesh.indices.insert(result.mesh.indices.end(), {wall_base, wall_base + 1U,
                 wall_base + 2U, wall_base, wall_base + 2U, wall_base + 3U});
+        }
+
+        // Segment-side barriers stop at their cutback so they never cross a
+        // road mouth. Continue the safety envelope around the exposed outside
+        // of the elevated node itself, skipping only those mouth edges.
+        const auto same_point = [](transport::RoadGeometryPoint left,
+            transport::RoadGeometryPoint right) {
+            return distance_squared(left, right) <= 1.0e-6;
+        };
+        const bool noise_barrier = widest_width >= 16.0;
+        const auto barrier_base = *junction_deck_elevation + road_surface_render_offset +
+            road_sidewalk_render_height(widest_width);
+        const auto barrier_width = noise_barrier ? 0.08 : 0.065;
+        for (std::size_t index = 0U; index < result.footprint.size(); ++index) {
+            const auto next = (index + 1U) % result.footprint.size();
+            const auto first = result.footprint[index];
+            const auto second = result.footprint[next];
+            const bool road_mouth = std::any_of(approaches.begin(), approaches.end(),
+                [first, second, &same_point](const auto& approach) {
+                    const auto clockwise = approach.output.cutback.clockwise_edge;
+                    const auto counter_clockwise = approach.output.cutback.counter_clockwise_edge;
+                    return (same_point(first, clockwise) && same_point(second, counter_clockwise)) ||
+                        (same_point(first, counter_clockwise) && same_point(second, clockwise));
+                });
+            if (road_mouth) continue;
+            if (noise_barrier) {
+                append_junction_barrier_box(result.mesh, first, second,
+                    barrier_base + 0.08, barrier_width, 1.55, profile_code);
+            } else {
+                append_junction_barrier_box(result.mesh, first, second,
+                    barrier_base + 0.46, barrier_width, 0.07, profile_code);
+                append_junction_barrier_box(result.mesh, first, second,
+                    barrier_base + 0.94, barrier_width, 0.07, profile_code);
+            }
+            ++result.mesh.fence_sections;
         }
     }
 

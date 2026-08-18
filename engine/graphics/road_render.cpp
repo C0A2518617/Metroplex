@@ -503,6 +503,13 @@ RoadRenderMesh build_road_segment_mesh(const transport::RoadNetworkSource& sourc
     if (cutbacks != nullptr && !clip_segment_centerline(points, elevations, distances,
         cutbacks->from ? cutbacks->from->distance : 0.0,
         cutbacks->to ? cutbacks->to->distance : 0.0)) return mesh;
+    // The junction slab and every clipped segment mouth must share the exact
+    // same Y coordinate. This also bends the final ramp sample smoothly into
+    // the node plane instead of leaving a vertical lip at elevated T/bend joins.
+    if (cutbacks != nullptr && cutbacks->from && cutbacks->from->deck_elevation)
+        elevations.front() = *cutbacks->from->deck_elevation;
+    if (cutbacks != nullptr && cutbacks->to && cutbacks->to->deck_elevation)
+        elevations.back() = *cutbacks->to->deck_elevation;
     mesh.vertices.reserve(points.size() * render_section.bands.size() * 2U + 34U);
     mesh.indices.reserve((points.size() - 1U) * render_section.bands.size() * 6U);
     const auto profile_code = runtime.visual_style.legacy_profile_code;
@@ -891,15 +898,26 @@ RoadRenderMesh build_road_segment_mesh(const transport::RoadNetworkSource& sourc
                 road_surface_render_offset + additional_offset);
         };
 
+        const bool has_bridge_span = structural_profile.complete &&
+            std::any_of(structural_profile.spans.begin(), structural_profile.spans.end(),
+                [furniture_start, furniture_end](const auto& span) {
+                    return span.type == transport::RoadStructuralType::Bridge &&
+                        span.end_distance > furniture_start + epsilon &&
+                        span.start_distance < furniture_end - epsilon;
+                });
         if (furniture_end - furniture_start > scale * 2.0 &&
-            presentation.road_class >= RoadPresentationClass::Arterial &&
+            (presentation.road_class >= RoadPresentationClass::Arterial || has_bridge_span) &&
             vehicle_maximum > vehicle_minimum + epsilon) {
             const bool guardrail = presentation.road_class == RoadPresentationClass::Expressway;
+            const bool noise_barrier = has_bridge_span && !guardrail &&
+                presentation.road_class >= RoadPresentationClass::Arterial;
             const auto special_flag = guardrail ? RoadRenderGuardrail : RoadRenderPedestrianFence;
-            const double rail_height = scale * (guardrail ? 0.72 : 0.95);
-            const double rail_thickness = scale * (guardrail ? 0.11 : 0.055);
+            const double rail_height = scale * (guardrail ? 0.72 : (noise_barrier ? 1.55 : 1.10));
+            const double rail_thickness = scale * (guardrail ? 0.11 : (noise_barrier ? 0.08 : 0.065));
             const double section_length = scale * (guardrail ? 12.0 : 10.0);
-            std::vector<double> offsets = guardrail ?
+            std::vector<double> offsets = has_bridge_span ?
+                std::vector<double>{-runtime.left_extent + rail_thickness,
+                    runtime.right_extent - rail_thickness} : guardrail ?
                 std::vector<double>{-runtime.left_extent + rail_thickness,
                     runtime.right_extent - rail_thickness} :
                 std::vector<double>{vehicle_minimum, vehicle_maximum};
@@ -917,8 +935,15 @@ RoadRenderMesh build_road_segment_mesh(const transport::RoadNetworkSource& sourc
                             first_tangent, first_elevation) ||
                         !sample_render_path(points, elevations, distances, end, second,
                             second_tangent, second_elevation)) continue;
-                    if (structural_profile.complete && structure_at(structural_profile,
-                        (start + end) * 0.5) == transport::RoadStructuralType::Tunnel) continue;
+                    const auto structure = structural_profile.complete ?
+                        structure_at(structural_profile, (start + end) * 0.5) :
+                        transport::RoadStructuralType::Surface;
+                    if (structure == transport::RoadStructuralType::Tunnel) continue;
+                    // Collector/local roads only acquire furniture because of
+                    // elevation; keep their barriers confined to actual bridge
+                    // spans instead of continuing them across the ground ramp.
+                    if (presentation.road_class < RoadPresentationClass::Arterial &&
+                        structure != transport::RoadStructuralType::Bridge) continue;
                     const transport::RoadGeometryPoint first_position{
                         first.x - first_tangent.y * lateral, first.y + first_tangent.x * lateral};
                     const transport::RoadGeometryPoint second_position{
@@ -930,13 +955,22 @@ RoadRenderMesh build_road_segment_mesh(const transport::RoadNetworkSource& sourc
                     const auto first_base = furniture_base(first, first_tangent, lateral, first_elevation);
                     const auto second_base = furniture_base(second, second_tangent, lateral, second_elevation);
                     const auto base_height = (first_base + second_base) * 0.5;
-                    append_oriented_box(mesh,
-                        (first_position.x + second_position.x) * 0.5,
-                        base_height + rail_height * (guardrail ? 0.54 : 0.88),
-                        (first_position.y + second_position.y) * 0.5,
-                        dx, dz, length * 0.5, rail_thickness * 0.5, rail_thickness,
-                        profile_code, special_flag);
-                    if (!guardrail) {
+                    if (noise_barrier) {
+                        append_oriented_box(mesh,
+                            (first_position.x + second_position.x) * 0.5,
+                            base_height + scale * 0.08,
+                            (first_position.y + second_position.y) * 0.5,
+                            dx, dz, length * 0.5, rail_thickness * 0.5,
+                            rail_height, profile_code, special_flag);
+                    } else {
+                        append_oriented_box(mesh,
+                            (first_position.x + second_position.x) * 0.5,
+                            base_height + rail_height * (guardrail ? 0.54 : 0.88),
+                            (first_position.y + second_position.y) * 0.5,
+                            dx, dz, length * 0.5, rail_thickness * 0.5, rail_thickness,
+                            profile_code, special_flag);
+                    }
+                    if (!guardrail && !noise_barrier) {
                         append_oriented_box(mesh,
                             (first_position.x + second_position.x) * 0.5,
                             base_height + rail_height * 0.46,
@@ -944,7 +978,7 @@ RoadRenderMesh build_road_segment_mesh(const transport::RoadNetworkSource& sourc
                             dx, dz, length * 0.5, rail_thickness * 0.42, rail_thickness,
                             profile_code, special_flag);
                     }
-                    if (lod == CorridorRenderLod::Near) {
+                    if (lod == CorridorRenderLod::Near && !noise_barrier) {
                         append_oriented_box(mesh, first_position.x, first_base, first_position.y,
                             first_tangent.x, first_tangent.y, rail_thickness * 0.55,
                             rail_thickness * 0.55, rail_height, profile_code, special_flag);

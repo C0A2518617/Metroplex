@@ -56,7 +56,11 @@ inline constexpr std::uint32_t road_render_surface_shift = 16U;
 //   each edge so cross-slopes do not bury or float the ribbon;
 // - this small render-only separation plus the road-only raster bias owns
 //   depth ordering without changing routing, construction, or save state.
-inline constexpr double road_surface_render_offset = 0.035;
+// Seven centimetres is still visually flush at metre scale, but keeps the
+// asphalt above the terrain triangles between height samples. The former
+// 3.5 cm separation allowed small terrain ridges to punch grass-coloured
+// holes through otherwise valid roads.
+inline constexpr double road_surface_render_offset = 0.070;
 // Phase 3B junctions meet clipped segment mouths without overlap, so their
 // base surface shares the exact road height instead of using the legacy
 // raised fan's z-fighting offset.
@@ -108,6 +112,9 @@ void append_bridge_pier(RoadRenderMesh& mesh, BridgePierStyle style,
 struct RoadSegmentEndpointCutback {
     transport::RoadSourceNodeId node_id = 0;
     double distance = 0.0;
+    // Structured junctions own one shared deck plane. Segment mouths consume
+    // this elevation so a sloped bridge cannot meet that plane with a step.
+    std::optional<double> deck_elevation;
     // Geometry still meets the junction at `distance`; longitudinal paint is
     // held back farther so it cannot run through stop lines or crossings.
     double marking_clearance = 0.0;

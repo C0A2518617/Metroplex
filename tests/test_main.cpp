@@ -2588,6 +2588,7 @@ void corridor_phase_three_segment_mesh_tests() {
         &runtime, graphics::CorridorRenderLod::Near);
     CHECK(bridge_mesh.bridge_deck_vertices > 0U);
     CHECK(bridge_mesh.pier_count > 0U);
+    CHECK(bridge_mesh.fence_sections > 0U);
     CHECK(bridge_mesh.portal_pier_count == bridge_mesh.pier_count);
     CHECK(bridge_mesh.cantilever_pier_count == 0U);
     structured.fixed_elevation = -3.0;
@@ -2697,6 +2698,12 @@ void corridor_phase_three_junction_mesh_tests() {
         elevated_t, *elevated_t.find_node(1U), &elevated_terrain);
     CHECK(elevated_t_geometry.approaches.size() == 3U);
     CHECK(!elevated_t_geometry.mesh.indices.empty());
+    CHECK(elevated_t_geometry.mesh.fence_sections > 0U);
+    CHECK(std::all_of(elevated_t_geometry.approaches.begin(),
+        elevated_t_geometry.approaches.end(), [](const auto& approach) {
+            return approach.cutback.deck_elevation.has_value() &&
+                std::abs(*approach.cutback.deck_elevation - 6.0) < 1.0e-9;
+        }));
     CHECK(std::find(elevated_t_geometry.mesh.structural_values.begin(),
         elevated_t_geometry.mesh.structural_values.end(), std::uint8_t{40U}) !=
         elevated_t_geometry.mesh.structural_values.end());
