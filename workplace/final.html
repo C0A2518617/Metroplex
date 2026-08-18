@@ -1887,6 +1887,7 @@ button {
         <button id="depthStep">1m</button>
         <button id="depthPlus">+</button>
         <button id="depthReset">地形</button>
+        <button id="depthBridge" title="一般道路を跨ぐ標準的な高架高さ">高架6m</button>
         <strong id="assistDepthVal">0m</strong>
       </div>
     </div>
@@ -3422,6 +3423,7 @@ const depthStepBtn = document.getElementById('depthStep');
 const assistDepthVal = document.getElementById('assistDepthVal');
 const assistDepthLabel = document.getElementById('assistDepthLabel');
 const assistDepthControls = document.getElementById('assistDepthControls');
+const depthBridgeBtn = document.getElementById('depthBridge');
 function formatDepth(v) {
   if (assistValueKey === 'roads' && v === 0) return '地形';
   return (v > 0 ? '+' : '') + v + 'm';
@@ -3444,6 +3446,7 @@ function updateDepthUI() {
   const supported = assistValueKey === 'roads' || assistValueKey === 'zones';
   assistDepthControls.hidden = !supported;
   assistDepthLabel.textContent = assistValueKey === 'roads' ? '高さ' : '奥行';
+  depthBridgeBtn.hidden = assistValueKey !== 'roads';
   depthStepBtn.textContent = depthStep + 'm';
   assistDepthVal.textContent = formatDepth(assistValues[assistValueKey] ?? 0);
 }
@@ -3463,6 +3466,11 @@ depthStepBtn.onclick = () => {
 };
 document.getElementById('depthReset').onclick = () => {
   assistValues[assistValueKey] = assistValueKey === 'roads' ? 0 : 4;
+  updateDepthUI();
+  publishAssistValue();
+};
+depthBridgeBtn.onclick = () => {
+  assistValues.roads = 6;
   updateDepthUI();
   publishAssistValue();
 };

@@ -29,4 +29,8 @@ struct RoadGeometryConfig {
 
 [[nodiscard]] double polyline_length(std::span<const RoadGeometryPoint> points) noexcept;
 
+// Cubic vertical easing used by ramps. It preserves the requested endpoint
+// elevations while making both ends tangent to a level road deck.
+[[nodiscard]] double road_vertical_profile_blend(double t) noexcept;
+
 } // namespace metroplex::transport

@@ -1870,17 +1870,55 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         };
         const auto configure_road_request = [&](transport::RoadPlacementRequest request) {
             const auto* runtime = selected_corridor_runtime();
-            if (runtime == nullptr) return request;
-            request.capacity = runtime->nominal_direction_capacity;
-            request.free_flow_cost = runtime->free_flow_cost;
-            const auto forward = transport::road_corridor_direction(*runtime, corridor::CorridorDirection::Forward);
-            const auto backward = transport::road_corridor_direction(*runtime, corridor::CorridorDirection::Backward);
-            request.directionality = backward.routable() ? transport::RoadDirectionality::TwoWay :
-                transport::RoadDirectionality::OneWay;
-            request.profile = runtime->total_width >= 24.0 ? transport::RoadProfile::HighCapacity :
-                runtime->total_width >= 16.0 ? transport::RoadProfile::Arterial :
-                runtime->total_width >= 10.0 ? transport::RoadProfile::Collector : transport::RoadProfile::Local;
-            if (!forward.routable() && backward.routable()) request.directionality = transport::RoadDirectionality::OneWay;
+            if (runtime != nullptr) {
+                request.capacity = runtime->nominal_direction_capacity;
+                request.free_flow_cost = runtime->free_flow_cost;
+                const auto forward = transport::road_corridor_direction(*runtime, corridor::CorridorDirection::Forward);
+                const auto backward = transport::road_corridor_direction(*runtime, corridor::CorridorDirection::Backward);
+                request.directionality = backward.routable() ? transport::RoadDirectionality::TwoWay :
+                    transport::RoadDirectionality::OneWay;
+                request.profile = runtime->total_width >= 24.0 ? transport::RoadProfile::HighCapacity :
+                    runtime->total_width >= 16.0 ? transport::RoadProfile::Arterial :
+                    runtime->total_width >= 10.0 ? transport::RoadProfile::Collector : transport::RoadProfile::Local;
+                if (!forward.routable() && backward.routable()) request.directionality = transport::RoadDirectionality::OneWay;
+            }
+            if (request.points.size() >= 2U && (request.snap_to_nodes || request.snap_to_segments)) {
+                constexpr double grade_separated_lift = 0.18;
+                const transport::RoadGeometryConfig geometry_config{};
+                std::array<std::optional<terrain::RoadElevationHit>, 2U> hits{
+                    terrain::find_road_elevation_near(terrain_heightfield, road_source,
+                        request.points.front(), geometry_config.segment_snap_tolerance),
+                    terrain::find_road_elevation_near(terrain_heightfield, road_source,
+                        request.points.back(), geometry_config.segment_snap_tolerance)};
+                const bool joins_elevated = std::any_of(hits.begin(), hits.end(), [](const auto& hit) {
+                    return hit && (hit->grade == transport::RoadGrade::GradeSeparated ||
+                        hit->elevation_mode == transport::RoadElevationMode::Fixed);
+                });
+                if (request.elevation_mode == transport::RoadElevationMode::Fixed || joins_elevated) {
+                    std::array<double, 2U> actual_elevations{};
+                    if (request.elevation_mode == transport::RoadElevationMode::Fixed) {
+                        actual_elevations = {request.fixed_elevation + grade_separated_lift,
+                            (request.linear_vertical_profile ? request.fixed_elevation_end : request.fixed_elevation) +
+                                grade_separated_lift};
+                    } else {
+                        actual_elevations = {
+                            static_cast<double>(terrain_heightfield.sample_render_height(
+                                request.points.front().x, request.points.front().y)),
+                            static_cast<double>(terrain_heightfield.sample_render_height(
+                                request.points.back().x, request.points.back().y))};
+                    }
+                    for (std::size_t index = 0U; index < hits.size(); ++index) {
+                        if (hits[index]) actual_elevations[index] = hits[index]->elevation;
+                    }
+                    request.grade = transport::RoadGrade::GradeSeparated;
+                    request.connect_at_grade_intersections = false;
+                    request.elevation_mode = transport::RoadElevationMode::Fixed;
+                    request.fixed_elevation = actual_elevations.front() - grade_separated_lift;
+                    request.fixed_elevation_end = actual_elevations.back() - grade_separated_lift;
+                    request.linear_vertical_profile = std::abs(
+                        request.fixed_elevation_end - request.fixed_elevation) > 1.0e-9;
+                }
+            }
             return request;
         };
         const auto apply_road_height_profile = [&](transport::RoadWorldPosition endpoint) {
@@ -2652,7 +2690,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         road_cache.rebuild_geometry(road_source);
         if (road_benchmark_count == 0U) run_assignment();
         double terrain_brush_radius = 2.0;
-        core::log(core::LogLevel::Info, "Road: straight uses start/end clicks; simple curve uses start/tangent/end clicks; O one-way; G grade; C cycles geometry; B bridge profile; T tunnel profile; N terrain profile; F select; Delete remove. Simulation: 1/2/4 speed, Space pause/resume. Mouse wheel zoom; hold WASD to smoothly pan; hold Q/E to zoom; right-drag orbit; Z/X yaw. Zoning and road profiles are selected in the UI. Land value: F1/F2/F3/F4 residential/commercial/industrial/mixed heatmap. Civic: F5/F6/F7/F8 Fire/Police/Healthcare/Education heatmap and click-place facility, Delete removes nearest civic facility. Outcomes: F9 Human Capital, F10 Health. Housing: F11 price/rent, F12 vacancy, F13 development pressure, F14 density heatmap. Building development: Insert pressure view, Scroll Lock cycles viability/redevelopment/vacancy/density/construction/condition. Property: F15/F16/F17 commercial rent/vacancy/pressure, F18/F19/F20 industrial rent/vacancy/pressure. Migration: F21 attractiveness, F22 net migration, F23 blocked in-migration, F24 employment access/commute. Transport: PageUp job accessibility; PageDown cycles worker accessibility, commute burden, travel time, traffic flow, congestion, V-C. Goods: Home production, End cycle demand/unmet/freight/logistics/import-export. Terrain: R/L raise/lower; H flatten; J smooth; [/ ] radius. Hydrology debug: --hydrology-debug. Utilities: U water line, Y sewage line, M power line, V water source, I power generator, P population, K treatment, Esc road mode.");
+        core::log(core::LogLevel::Info, "Road: straight uses start/end clicks; simple curve uses start/tangent/end clicks; O one-way; G grade; C cycles geometry; B +6m overpass; T tunnel profile; N terrain profile; F select; Delete remove. Simulation: 1/2/4 speed, Space pause/resume. Mouse wheel zoom; hold WASD to smoothly pan; hold Q/E to rotate; hold [/ ] to change view angle; right-drag orbit; Z/X yaw. Zoning and road profiles are selected in the UI. Land value: F1/F2/F3/F4 residential/commercial/industrial/mixed heatmap. Civic: F5/F6/F7/F8 Fire/Police/Healthcare/Education heatmap and click-place facility, Delete removes nearest civic facility. Outcomes: F9 Human Capital, F10 Health. Housing: F11 price/rent, F12 vacancy, F13 development pressure, F14 density heatmap. Building development: Insert pressure view, Scroll Lock cycles viability/redevelopment/vacancy/density/construction/condition. Property: F15/F16/F17 commercial rent/vacancy/pressure, F18/F19/F20 industrial rent/vacancy/pressure. Migration: F21 attractiveness, F22 net migration, F23 blocked in-migration, F24 employment access/commute. Transport: PageUp job accessibility; PageDown cycles worker accessibility, commute burden, travel time, traffic flow, congestion, V-C. Goods: Home production, End cycle demand/unmet/freight/logistics/import-export. Terrain: R/L raise/lower; H flatten; J smooth; comma/period radius. Hydrology debug: --hydrology-debug. Utilities: U water line, Y sewage line, M power line, V water source, I power generator, P population, K treatment, Esc road mode.");
 
         if (save_self_test) {
             const auto city = capture_city_state(); std::string save_error;
@@ -3377,7 +3415,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 if (window.consume_key('O')) { road_tool.toggle_one_way(); preview_upload_required = true; }
                 if (window.consume_key('G')) { road_tool.toggle_grade(); preview_upload_required = true; }
                 if (window.consume_key('C')) { road_tool.toggle_mode(); preview_upload_required = true; }
-                if (window.consume_key('B')) { road_height_offset = 3.0; preview_upload_required = true; }
+                if (window.consume_key('B')) { road_height_offset = 6.0; preview_upload_required = true; }
                 if (window.consume_key('T')) { road_height_offset = -3.0; preview_upload_required = true; }
                 if (window.consume_key('N')) { road_height_offset = 0.0; preview_upload_required = true; }
                 if (window.consume_key('A')) { road_tool.toggle_angle_snap(); preview_upload_required = true; }
@@ -3498,8 +3536,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     core::log_format(core::LogLevel::Info, "Placed debug sewage treatment at utility node {}", node);
                     utility_mode = UtilityMode::Sewage; log_utility_service();
                 }
-                if (window.consume_key(VK_OEM_4)) terrain_brush_radius = std::max(0.5, terrain_brush_radius * 0.75);
-                if (window.consume_key(VK_OEM_6)) terrain_brush_radius = std::min(12.0, terrain_brush_radius * 1.25);
+                if (window.consume_key(VK_OEM_COMMA)) terrain_brush_radius = std::max(0.5, terrain_brush_radius * 0.75);
+                if (window.consume_key(VK_OEM_PERIOD)) terrain_brush_radius = std::min(12.0, terrain_brush_radius * 1.25);
                 if (player_ui.screen != ui::UiScreen::City) { player_ui.tool = ui::PlayerTool::Select; }
                 else if (player_ui.tool == ui::PlayerTool::Inspect) { }
                 else if (player_ui.tool == ui::PlayerTool::Demolition) { player_ui.category = ui::BuildCategory::Demolition; }
@@ -3594,6 +3632,16 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     camera_velocity_z = 0.0;
                     if (game_active) (void)game_session.record_action(game::TutorialAction::CameraPan, utility_tick);
                 }
+                const double keyboard_rotation = ((window.key_down('E') ? 1.0 : 0.0) -
+                    (window.key_down('Q') ? 1.0 : 0.0)) * frame_delta * 1.7;
+                const double keyboard_angle = ((window.key_down(VK_OEM_4) ? 1.0 : 0.0) -
+                    (window.key_down(VK_OEM_6) ? 1.0 : 0.0)) * frame_delta * 1.2;
+                if (keyboard_rotation != 0.0 || keyboard_angle != 0.0) {
+                    camera.yaw += keyboard_rotation;
+                    camera.pitch = std::clamp(camera.pitch + keyboard_angle,
+                        graphics::road_camera_minimum_pitch, graphics::road_camera_maximum_pitch);
+                    if (game_active) (void)game_session.record_action(game::TutorialAction::CameraRotate, utility_tick);
+                }
                 if (window.consume_key('Z')) { camera.yaw -= 0.18; if (game_active) (void)game_session.record_action(game::TutorialAction::CameraRotate, utility_tick); }
                 if (window.consume_key('X')) { camera.yaw += 0.18; if (game_active) (void)game_session.record_action(game::TutorialAction::CameraRotate, utility_tick); }
                 std::int32_t drag_x = 0; std::int32_t drag_y = 0;
@@ -3628,9 +3676,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             segment->capacity, passenger, freight, stats.combined_vc);
                     }
                 }
-                const double zoom_axis = (window.key_down('E') ? 1.0 : 0.0) - (window.key_down('Q') ? 1.0 : 0.0);
                 const double wheel_axis = static_cast<double>(window.consume_mouse_wheel());
-                const double zoom_axis_total = (zoom_axis * frame_delta * 0.55 + wheel_axis * 0.08) * zoom_multiplier *
+                const double zoom_axis_total = wheel_axis * 0.08 * zoom_multiplier *
                     graphics::adaptive_zoom_input_scale(camera.world_height);
                 if (zoom_axis_total != 0.0) {
                     const double zoom_factor = std::exp(-zoom_axis_total);

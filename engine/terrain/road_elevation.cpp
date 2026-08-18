@@ -16,7 +16,9 @@ RoadElevationProfile build_road_elevation_profile(const TerrainHeightfield& terr
     if (from == nullptr || to == nullptr) return profile;
     auto points = transport::segment_centerline(segment, from->position, to->position);
     if (points.size() < 2U) return profile;
-    if (segment.elevation_mode == transport::RoadElevationMode::FollowTerrain) {
+    if (segment.elevation_mode == transport::RoadElevationMode::FollowTerrain ||
+        (segment.elevation_mode == transport::RoadElevationMode::Fixed &&
+            segment.linear_vertical_profile)) {
         std::vector<transport::RoadGeometryPoint> sampled;
         sampled.reserve(points.size()); sampled.push_back(points.front());
         const double interval = std::max(terrain.config().sample_spacing, 2.0);
@@ -49,7 +51,8 @@ RoadElevationProfile build_road_elevation_profile(const TerrainHeightfield& terr
         double elevation = segment.fixed_elevation;
         if (segment.elevation_mode == transport::RoadElevationMode::FollowTerrain) elevation = sample.height;
         else if (segment.linear_vertical_profile && total_horizontal > 1.0e-12) {
-            const double t = distances[index] / total_horizontal;
+            const double t = transport::road_vertical_profile_blend(
+                distances[index] / total_horizontal);
             elevation += (segment.fixed_elevation_end - segment.fixed_elevation) * t;
         }
         if (segment.grade == transport::RoadGrade::GradeSeparated) elevation += 0.18;
@@ -75,6 +78,46 @@ RoadElevationProfile build_road_elevation_profile(const TerrainHeightfield& terr
         (profile.max_grade <= 0.15 ? RoadSlopeClass::Steep : RoadSlopeClass::Extreme);
     profile.complete = true;
     return profile;
+}
+
+std::optional<RoadElevationHit> find_road_elevation_near(const TerrainHeightfield& terrain,
+    const transport::RoadNetworkSource& source, transport::RoadWorldPosition position,
+    double tolerance) {
+    if (!std::isfinite(position.x) || !std::isfinite(position.y) ||
+        !std::isfinite(tolerance) || tolerance < 0.0) return std::nullopt;
+    const auto candidates = source.segments_in_bounds(
+        {position.x - tolerance, position.y - tolerance},
+        {position.x + tolerance, position.y + tolerance});
+    std::optional<RoadElevationHit> best;
+    for (const auto id : candidates) {
+        const auto* segment = source.find_segment(id);
+        if (segment == nullptr) continue;
+        const auto profile = build_road_elevation_profile(terrain, source, *segment);
+        if (!profile.complete || profile.samples.size() < 2U) continue;
+        for (std::size_t index = 1U; index < profile.samples.size(); ++index) {
+            const auto& a = profile.samples[index - 1U];
+            const auto& b = profile.samples[index];
+            const auto dx = b.position.x - a.position.x;
+            const auto dy = b.position.y - a.position.y;
+            const auto length_squared = dx * dx + dy * dy;
+            if (length_squared <= 1.0e-18) continue;
+            const auto t = std::clamp(((position.x - a.position.x) * dx +
+                (position.y - a.position.y) * dy) / length_squared, 0.0, 1.0);
+            const transport::RoadWorldPosition projected{
+                a.position.x + dx * t, a.position.y + dy * t};
+            const auto offset_x = position.x - projected.x;
+            const auto offset_y = position.y - projected.y;
+            const auto distance_squared = offset_x * offset_x + offset_y * offset_y;
+            if (distance_squared > tolerance * tolerance) continue;
+            if (!best || distance_squared < best->distance_squared ||
+                (distance_squared == best->distance_squared && id < best->segment_id)) {
+                best = RoadElevationHit{id, projected,
+                    a.elevation + (b.elevation - a.elevation) * t, distance_squared,
+                    segment->grade, segment->elevation_mode};
+            }
+        }
+    }
+    return best;
 }
 
 void RoadTerrainDependencyIndex::set_profile(transport::RoadSegmentId id, RoadElevationProfile profile) {

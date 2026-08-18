@@ -210,15 +210,23 @@ RoadEditResult split_impl(
         result.error = "failed to stage split replacement";
         return result;
     }
-    const auto make_segment = [&](RoadSegmentId id, RoadSourceNodeId from, RoadSourceNodeId to, const std::vector<Point>& line) {
+    const auto split_ratio = projection.total_length <= 1.0e-12 ? 0.5 :
+        projection.along / projection.total_length;
+    const auto split_elevation = segment.linear_vertical_profile ? segment.fixed_elevation +
+        (segment.fixed_elevation_end - segment.fixed_elevation) *
+            road_vertical_profile_blend(split_ratio) : segment.fixed_elevation;
+    const auto make_segment = [&](RoadSegmentId id, RoadSourceNodeId from, RoadSourceNodeId to,
+        const std::vector<Point>& line, double elevation_start, double elevation_end) {
         std::vector<RoadGeometryPoint> interior;
         if (line.size() > 2U) interior.assign(line.begin() + 1, line.end() - 1);
         return RoadSourceSegment{id, from, to, segment.profile, segment.directionality, segment.capacity, segment.free_flow_cost,
-            std::move(interior), segment.grade, std::nullopt, segment.elevation_mode, segment.fixed_elevation,
-            segment.linear_vertical_profile, segment.fixed_elevation_end};
+            std::move(interior), segment.grade, std::nullopt, segment.elevation_mode, elevation_start,
+            segment.linear_vertical_profile && elevation_start != elevation_end, elevation_end};
     };
-    if (!source.add_segment(make_segment(first_id, segment.from_node, new_node_id, first_geometry)) ||
-        !source.add_segment(make_segment(second_id, new_node_id, segment.to_node, second_geometry))) {
+    if (!source.add_segment(make_segment(first_id, segment.from_node, new_node_id, first_geometry,
+            segment.fixed_elevation, split_elevation)) ||
+        !source.add_segment(make_segment(second_id, new_node_id, segment.to_node, second_geometry,
+            split_elevation, segment.fixed_elevation_end))) {
         result.error = "failed to create split segments";
         return result;
     }

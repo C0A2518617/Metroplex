@@ -75,7 +75,8 @@ build\dev\bin\metroplex.exe
 
 The app opens the normal DirectX 12 city view. Its default camera is a
 perspective terrain-following orbit camera: use WASD or middle-drag to pan,
-mouse wheel or Q/E to zoom continuously, and right-drag to change yaw/pitch.
+the mouse wheel to zoom, Q/E to rotate left/right, `[`/`]` to raise/lower the
+view angle, and right-drag to change yaw/pitch.
 Press Escape to close it.
 
 Normal play is frame-limited to 60 FPS by default, independently of VSync.

@@ -777,6 +777,28 @@ void terrain_tests() {
     const auto raised = build_road_elevation_profile(roads, source, *source.find_segment(1U));
     CHECK(std::abs(raised.samples.front().elevation - 12.18) < 1.0e-9);
 
+    transport::RoadNetworkSource smooth_source;
+    CHECK(smooth_source.add_node({1U, {0.0, 0.0}, {}}));
+    CHECK(smooth_source.add_node({2U, {10.0, 0.0}, {}}));
+    transport::RoadSourceSegment smooth_segment{1U, 1U, 2U};
+    for (int x = 1; x < 10; ++x) smooth_segment.geometry.push_back({static_cast<double>(x), 0.0});
+    smooth_segment.elevation_mode = transport::RoadElevationMode::Fixed;
+    smooth_segment.fixed_elevation = 2.0;
+    smooth_segment.fixed_elevation_end = 12.0;
+    smooth_segment.linear_vertical_profile = true;
+    CHECK(smooth_source.add_segment(smooth_segment));
+    const auto smooth_profile = build_road_elevation_profile(
+        roads, smooth_source, smooth_source.segments().front());
+    CHECK(smooth_profile.complete && smooth_profile.samples.size() == 11U);
+    CHECK(std::abs(smooth_profile.samples.front().elevation - 2.0) < 1.0e-9);
+    CHECK(std::abs(smooth_profile.samples[5U].elevation - 7.0) < 1.0e-9);
+    CHECK(std::abs(smooth_profile.samples.back().elevation - 12.0) < 1.0e-9);
+    CHECK(smooth_profile.samples[1U].elevation - smooth_profile.samples[0U].elevation <
+        smooth_profile.samples[5U].elevation - smooth_profile.samples[4U].elevation);
+    const auto smooth_hit = find_road_elevation_near(roads, smooth_source, {5.0, 0.1}, 0.35);
+    CHECK(smooth_hit && smooth_hit->segment_id == 1U);
+    CHECK(std::abs(smooth_hit->elevation - 7.0) < 1.0e-9);
+
     const auto pick = graphics::pick_projected_terrain(roads, 3.0, 3.0, 16.0);
     CHECK(pick.status == TerrainSampleStatus::Resident);
     CHECK(std::isfinite(pick.world_z) && std::isfinite(pick.height));
@@ -2448,6 +2470,8 @@ void corridor_phase_three_segment_mesh_tests() {
     for (const auto index : near_mesh.indices) CHECK(index < near_mesh.vertices.size());
     double minimum_z = std::numeric_limits<double>::max();
     double maximum_z = std::numeric_limits<double>::lowest();
+    double minimum_x = std::numeric_limits<double>::max();
+    double maximum_x = std::numeric_limits<double>::lowest();
     bool sidewalk_seen = false;
     bool median_seen = false;
     bool marking_seen = false;
@@ -2455,6 +2479,8 @@ void corridor_phase_three_segment_mesh_tests() {
     for (const auto& vertex : near_mesh.vertices) {
         minimum_z = std::min(minimum_z, static_cast<double>(vertex.position[2]));
         maximum_z = std::max(maximum_z, static_cast<double>(vertex.position[2]));
+        minimum_x = std::min(minimum_x, static_cast<double>(vertex.position[0]));
+        maximum_x = std::max(maximum_x, static_cast<double>(vertex.position[0]));
         const auto element = (vertex.road_flags >> graphics::road_render_element_shift) & 0xffU;
         sidewalk_seen = sidewalk_seen || element == static_cast<std::uint32_t>(CorridorElementType::Sidewalk);
         median_seen = median_seen || element == static_cast<std::uint32_t>(CorridorElementType::Median);
@@ -2463,6 +2489,7 @@ void corridor_phase_three_segment_mesh_tests() {
     }
     CHECK(std::abs(minimum_z + 6.7) < 1.0e-5);
     CHECK(std::abs(maximum_z - 5.2) < 1.0e-5);
+    CHECK(minimum_x < -5.0 && maximum_x > 35.0);
     CHECK(sidewalk_seen && median_seen && marking_seen && boundary_seen);
 
     auto curved = source.segments().front();
@@ -3394,6 +3421,25 @@ void road_editing_tests() {
     CHECK(segment_snap.snap_segment != 0);
     CHECK(segment_snap_source.segments().size() == 3);
     CHECK(segment_snap_source.validate());
+
+    RoadNetworkSource elevated_split_source;
+    CHECK(elevated_split_source.add_node({1U, {0.0, 0.0}, {}}));
+    CHECK(elevated_split_source.add_node({2U, {10.0, 0.0}, {}}));
+    metroplex::transport::RoadSourceSegment elevated_split{1U, 1U, 2U};
+    elevated_split.elevation_mode = metroplex::transport::RoadElevationMode::Fixed;
+    elevated_split.fixed_elevation = 2.0;
+    elevated_split.fixed_elevation_end = 12.0;
+    elevated_split.linear_vertical_profile = true;
+    CHECK(elevated_split_source.add_segment(elevated_split));
+    const auto elevated_split_result = split_segment(elevated_split_source, 1U, {5.0, 0.0});
+    CHECK(elevated_split_result.success && elevated_split_result.created_segments.size() == 2U);
+    const auto* elevated_first = elevated_split_source.find_segment(
+        elevated_split_result.created_segments.front());
+    const auto* elevated_second = elevated_split_source.find_segment(
+        elevated_split_result.created_segments.back());
+    CHECK(elevated_first != nullptr && elevated_second != nullptr);
+    CHECK(std::abs(elevated_first->fixed_elevation_end - 7.0) < 1.0e-9);
+    CHECK(std::abs(elevated_second->fixed_elevation - 7.0) < 1.0e-9);
 
     RoadNetworkSource polyline;
     const std::vector<metroplex::transport::RoadWorldPosition> points{{0.0, 0.0}, {3.0, 4.0}, {6.0, 4.0}};

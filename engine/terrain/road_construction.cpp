@@ -132,7 +132,8 @@ RoadConstructionDiagnostic evaluate_road_construction(const TerrainHeightfield& 
         terrain_heights.push_back(height.height);
         double constructed = segment.elevation_mode == transport::RoadElevationMode::FollowTerrain ? height.height : segment.fixed_elevation;
         if (segment.elevation_mode == transport::RoadElevationMode::Fixed && segment.linear_vertical_profile && total_horizontal > 1.0e-12) {
-            constructed += (segment.fixed_elevation_end - segment.fixed_elevation) * distances[index] / total_horizontal;
+            constructed += (segment.fixed_elevation_end - segment.fixed_elevation) *
+                transport::road_vertical_profile_blend(distances[index] / total_horizontal);
         }
         desired.push_back(constructed +
             (segment.grade == transport::RoadGrade::GradeSeparated ? 0.18 : 0.0));

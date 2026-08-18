@@ -166,6 +166,38 @@ void append_structural_oriented_box(RoadRenderMesh& mesh, double center_x, doubl
     for (const auto index : faces) mesh.indices.push_back(base + index);
 }
 
+void append_structural_sloped_slab(RoadRenderMesh& mesh,
+    transport::RoadGeometryPoint a, transport::RoadGeometryPoint b,
+    double elevation_a, double elevation_b, double half_width, double depth,
+    std::uint8_t value) {
+    auto tangent_x = b.x - a.x;
+    auto tangent_z = b.y - a.y;
+    const auto magnitude = std::hypot(tangent_x, tangent_z);
+    if (magnitude <= epsilon || half_width <= epsilon || depth <= epsilon) return;
+    tangent_x /= magnitude;
+    tangent_z /= magnitude;
+    const auto normal_x = -tangent_z;
+    const auto normal_z = tangent_x;
+    const auto base = static_cast<std::uint32_t>(mesh.vertices.size());
+    const auto append = [&](transport::RoadGeometryPoint point, double lateral, double elevation) {
+        mesh.vertices.push_back({{static_cast<float>(point.x + normal_x * lateral),
+            static_cast<float>(elevation),
+            static_cast<float>(point.y + normal_z * lateral)}, {}});
+        mesh.structural_values.push_back(value);
+    };
+    append(a, -half_width, elevation_a - depth);
+    append(b, -half_width, elevation_b - depth);
+    append(b, -half_width, elevation_b);
+    append(a, -half_width, elevation_a);
+    append(a, half_width, elevation_a - depth);
+    append(b, half_width, elevation_b - depth);
+    append(b, half_width, elevation_b);
+    append(a, half_width, elevation_a);
+    constexpr std::uint32_t faces[] = {0,1,2, 0,2,3, 4,6,5, 4,7,6,
+        0,4,5, 0,5,1, 1,5,6, 1,6,2, 2,6,7, 2,7,3, 3,7,4, 3,4,0};
+    for (const auto index : faces) mesh.indices.push_back(base + index);
+}
+
 void append_oriented_box(RoadRenderMesh& mesh, double center_x, double base_y, double center_z,
     double tangent_x, double tangent_z, double half_length, double half_width, double height,
     std::uint32_t profile_code, std::uint32_t special_flag,
@@ -345,10 +377,17 @@ void append_bridge_pier(RoadRenderMesh& mesh, BridgePierStyle style,
     tangent.y /= magnitude;
     const transport::RoadGeometryPoint normal{-tangent.y, tangent.x};
     const auto structural = structural_value(transport::RoadStructuralType::Bridge);
-    const auto column_half = std::clamp(corridor_half_width * 0.055, 0.14, 0.42);
-    const auto along_half = std::clamp(corridor_half_width * 0.060, 0.16, 0.48);
-    const auto cap_depth = std::clamp(corridor_half_width * 0.065, 0.16, 0.42);
-    const auto footing_height = std::min(0.24, (deck_bottom_y - ground_y) * 0.12);
+    const auto support_height = deck_bottom_y - ground_y;
+    // Tall viaducts need visibly heavier columns and foundations. Furniture is
+    // measured from the deck and remains full-size; scaling the support, not
+    // the lamps or signs, keeps the scene readable and structurally plausible.
+    const auto column_half = std::clamp(std::max(corridor_half_width * 0.055,
+        support_height * 0.024), 0.14, 0.82);
+    const auto along_half = std::clamp(std::max(corridor_half_width * 0.060,
+        support_height * 0.020), 0.16, 0.72);
+    const auto cap_depth = std::clamp(std::max(corridor_half_width * 0.065,
+        support_height * 0.018), 0.16, 0.62);
+    const auto footing_height = std::clamp(support_height * 0.08, 0.16, 0.48);
     const auto column_base = ground_y + footing_height;
     const auto column_top = deck_bottom_y - cap_depth;
     if (column_top <= column_base + 0.08) return;
@@ -641,6 +680,152 @@ RoadRenderMesh build_road_segment_mesh(const transport::RoadNetworkSource& sourc
             }
         }
     }
+
+    // Degree-one nodes are true road ends, not junction mouths. Extend their
+    // corridor with a semicircular cap so surface roads and viaducts do not
+    // finish as a visibly cut rectangular sheet.
+    const auto append_surface_cap = [&](transport::RoadGeometryPoint center,
+        transport::RoadGeometryPoint outward, double logical_elevation,
+        double left_radius, double right_radius, double render_offset,
+        corridor::CorridorElementType element_type, corridor::CorridorSurface surface) {
+        const auto tangent_length = std::hypot(outward.x, outward.y);
+        if (tangent_length <= epsilon || left_radius <= epsilon || right_radius <= epsilon) return;
+        outward.x /= tangent_length;
+        outward.y /= tangent_length;
+        const transport::RoadGeometryPoint normal{-outward.y, outward.x};
+        const auto sections = lod == CorridorRenderLod::Near ? 16U :
+            (lod == CorridorRenderLod::Medium ? 10U : 6U);
+        const auto flags = static_cast<std::uint32_t>(RoadRenderCorridorBand) |
+            (static_cast<std::uint32_t>(element_type) << road_render_element_shift) |
+            (static_cast<std::uint32_t>(surface) << road_render_surface_shift);
+        const auto base = static_cast<std::uint32_t>(mesh.vertices.size());
+        const auto add_vertex = [&](double x, double z, double lateral) {
+            const auto y = road_edge_height(terrain_heightfield, segment, x, z,
+                logical_elevation, render_offset);
+            RoadRenderVertex vertex{{static_cast<float>(x), static_cast<float>(y),
+                static_cast<float>(z)}, {color.r, color.g, color.b, color.a}};
+            vertex.road_coordinates[0] = static_cast<float>(std::clamp(
+                lateral / std::max(left_radius, right_radius), -1.0, 1.0));
+            vertex.road_coordinates[1] = 0.0F;
+            vertex.road_profile = profile_code;
+            vertex.road_flags = flags;
+            mesh.vertices.push_back(vertex);
+            mesh.structural_values.push_back(0U);
+        };
+        add_vertex(center.x, center.y, 0.0);
+        for (std::uint32_t section = 0U; section <= sections; ++section) {
+            const auto theta = -std::numbers::pi * 0.5 + std::numbers::pi *
+                static_cast<double>(section) / static_cast<double>(sections);
+            const auto sine = std::sin(theta);
+            const auto lateral = sine < 0.0 ? sine * left_radius : sine * right_radius;
+            const auto forward_radius = (left_radius + right_radius) * 0.5;
+            add_vertex(center.x + outward.x * std::cos(theta) * forward_radius + normal.x * lateral,
+                center.y + outward.y * std::cos(theta) * forward_radius + normal.y * lateral,
+                lateral);
+        }
+        for (std::uint32_t section = 0U; section < sections; ++section) {
+            mesh.indices.insert(mesh.indices.end(), {base, base + section + 1U,
+                base + section + 2U});
+        }
+    };
+    const auto append_structural_cap = [&](transport::RoadGeometryPoint center,
+        transport::RoadGeometryPoint outward, double deck_elevation,
+        double left_radius, double right_radius, double deck_depth) {
+        const auto tangent_length = std::hypot(outward.x, outward.y);
+        if (tangent_length <= epsilon || deck_depth <= epsilon) return;
+        outward.x /= tangent_length;
+        outward.y /= tangent_length;
+        const transport::RoadGeometryPoint normal{-outward.y, outward.x};
+        const auto sections = lod == CorridorRenderLod::Near ? 16U :
+            (lod == CorridorRenderLod::Medium ? 10U : 6U);
+        const auto structural = structural_value(transport::RoadStructuralType::Bridge);
+        const auto base = static_cast<std::uint32_t>(mesh.vertices.size());
+        const auto bottom = deck_elevation - deck_depth;
+        mesh.vertices.push_back({{static_cast<float>(center.x), static_cast<float>(bottom),
+            static_cast<float>(center.y)}, {}});
+        mesh.structural_values.push_back(structural);
+        for (std::uint32_t section = 0U; section <= sections; ++section) {
+            const auto theta = -std::numbers::pi * 0.5 + std::numbers::pi *
+                static_cast<double>(section) / static_cast<double>(sections);
+            const auto sine = std::sin(theta);
+            const auto lateral = sine < 0.0 ? sine * left_radius : sine * right_radius;
+            const auto forward_radius = (left_radius + right_radius) * 0.5;
+            const auto x = center.x + outward.x * std::cos(theta) * forward_radius + normal.x * lateral;
+            const auto z = center.y + outward.y * std::cos(theta) * forward_radius + normal.y * lateral;
+            mesh.vertices.push_back({{static_cast<float>(x), static_cast<float>(bottom),
+                static_cast<float>(z)}, {}});
+            mesh.structural_values.push_back(structural);
+        }
+        for (std::uint32_t section = 0U; section < sections; ++section) {
+            mesh.indices.insert(mesh.indices.end(), {base, base + section + 2U,
+                base + section + 1U});
+        }
+        const auto wall_base = static_cast<std::uint32_t>(mesh.vertices.size());
+        for (std::uint32_t section = 0U; section <= sections; ++section) {
+            const auto theta = -std::numbers::pi * 0.5 + std::numbers::pi *
+                static_cast<double>(section) / static_cast<double>(sections);
+            const auto sine = std::sin(theta);
+            const auto lateral = sine < 0.0 ? sine * left_radius : sine * right_radius;
+            const auto forward_radius = (left_radius + right_radius) * 0.5;
+            const auto x = center.x + outward.x * std::cos(theta) * forward_radius + normal.x * lateral;
+            const auto z = center.y + outward.y * std::cos(theta) * forward_radius + normal.y * lateral;
+            for (const auto y : {bottom, deck_elevation}) {
+                mesh.vertices.push_back({{static_cast<float>(x), static_cast<float>(y),
+                    static_cast<float>(z)}, {}});
+                mesh.structural_values.push_back(structural);
+            }
+        }
+        for (std::uint32_t section = 0U; section < sections; ++section) {
+            const auto row = wall_base + section * 2U;
+            mesh.indices.insert(mesh.indices.end(), {row, row + 1U, row + 2U,
+                row + 1U, row + 3U, row + 2U});
+        }
+    };
+    double vehicle_left = 0.0;
+    double vehicle_right = 0.0;
+    for (const auto& band : runtime.bands) {
+        if (band.type != corridor::CorridorElementType::VehicleLane) continue;
+        vehicle_left = std::max(vehicle_left, std::max(0.0, -band.minimum_offset));
+        vehicle_right = std::max(vehicle_right, std::max(0.0, band.maximum_offset));
+    }
+    const auto add_end_cap = [&](bool at_from) {
+        const auto node_id = at_from ? segment.from_node : segment.to_node;
+        if (source.node_degree(node_id) != 1U || unclipped_points.size() < 2U) return;
+        const auto point_index = at_from ? 0U : unclipped_points.size() - 1U;
+        const auto adjacent_index = at_from ? 1U : unclipped_points.size() - 2U;
+        const auto center = unclipped_points[point_index];
+        const transport::RoadGeometryPoint outward{
+            center.x - unclipped_points[adjacent_index].x,
+            center.y - unclipped_points[adjacent_index].y};
+        const auto elevation = unclipped_elevations[point_index];
+        // The outward tangent reverses at the from-end, so its local left and
+        // right radii must reverse as well to preserve asymmetric corridors.
+        const auto cap_left = at_from ? runtime.right_extent : runtime.left_extent;
+        const auto cap_right = at_from ? runtime.left_extent : runtime.right_extent;
+        const auto cap_vehicle_left = at_from ? vehicle_right : vehicle_left;
+        const auto cap_vehicle_right = at_from ? vehicle_left : vehicle_right;
+        if (runtime.left_extent > vehicle_left + epsilon ||
+            runtime.right_extent > vehicle_right + epsilon) {
+            append_surface_cap(center, outward, elevation, cap_left,
+                cap_right, road_surface_render_offset +
+                    road_sidewalk_render_height(runtime.total_width),
+                corridor::CorridorElementType::Sidewalk, corridor::CorridorSurface::Concrete);
+        }
+        append_surface_cap(center, outward, elevation,
+            cap_vehicle_left > epsilon ? cap_vehicle_left : cap_left,
+            cap_vehicle_right > epsilon ? cap_vehicle_right : cap_right,
+            road_surface_render_offset, corridor::CorridorElementType::VehicleLane,
+            corridor::CorridorSurface::Asphalt);
+        const auto end_distance = at_from ? unclipped_distances.front() : unclipped_distances.back();
+        if (structural_profile.complete && structure_at(structural_profile, end_distance) ==
+            transport::RoadStructuralType::Bridge) {
+            const auto deck_depth = std::clamp(runtime.total_width * 0.028, 0.14, 0.48);
+            append_structural_cap(center, outward, elevation, cap_left,
+                cap_right, deck_depth);
+        }
+    };
+    add_end_cap(true);
+    add_end_cap(false);
 
     // Presentation furniture is derived from the Corridor and remains
     // render-only.  It therefore follows custom widths without becoming Save
@@ -983,11 +1168,8 @@ RoadRenderMesh build_road_segment_mesh(const transport::RoadNetworkSource& sourc
                             b, tangent, elevation_b)) continue;
                     const auto length = std::hypot(b.x - a.x, b.y - a.y);
                     if (length <= epsilon) continue;
-                    append_structural_oriented_box(mesh, (a.x + b.x) * 0.5,
-                        std::min(elevation_a, elevation_b) - deck_depth,
-                        (a.y + b.y) * 0.5, b.x - a.x, b.y - a.y,
-                        length * 0.5 + 0.01, deck_half_width, deck_depth,
-                        structural_value(span.type));
+                    append_structural_sloped_slab(mesh, a, b, elevation_a, elevation_b,
+                        deck_half_width, deck_depth, structural_value(span.type));
                 }
 
                 const auto span_length = span.end_distance - span.start_distance;

@@ -6,6 +6,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <vector>
 #include <unordered_map>
 #include <unordered_set>
@@ -36,6 +37,23 @@ struct RoadElevationProfile {
     const TerrainHeightfield& terrain,
     const transport::RoadNetworkSource& source,
     const transport::RoadSourceSegment& segment);
+
+struct RoadElevationHit {
+    transport::RoadSegmentId segment_id = 0;
+    transport::RoadWorldPosition position{};
+    double elevation = 0.0;
+    double distance_squared = 0.0;
+    transport::RoadGrade grade = transport::RoadGrade::AtGrade;
+    transport::RoadElevationMode elevation_mode = transport::RoadElevationMode::FollowTerrain;
+};
+
+// Finds the nearest existing road in plan view and samples its actual deck
+// elevation. Placement uses this to join ramps to the middle of elevated roads.
+[[nodiscard]] std::optional<RoadElevationHit> find_road_elevation_near(
+    const TerrainHeightfield& terrain,
+    const transport::RoadNetworkSource& source,
+    transport::RoadWorldPosition position,
+    double tolerance);
 
 struct RoadTerrainRefreshMetrics {
     std::size_t affected_roads = 0;
