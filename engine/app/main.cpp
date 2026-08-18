@@ -94,7 +94,8 @@
 namespace {
 metroplex::graphics::RoadRenderMesh preview_mesh(const metroplex::transport::RoadPlacementPreview& placement,
     const metroplex::terrain::TerrainHeightfield* terrain,
-    const metroplex::corridor::RuntimeCorridorType* runtime = nullptr) {
+    const metroplex::corridor::RuntimeCorridorType* runtime = nullptr,
+    const metroplex::transport::RoadSnapSettings* snap_settings = nullptr) {
     using namespace metroplex::transport;
     const auto& request = placement.request;
     if (request.points.size() < 2U) return {};
@@ -117,35 +118,138 @@ metroplex::graphics::RoadRenderMesh preview_mesh(const metroplex::transport::Roa
     }
     for (auto& vertex : mesh.vertices) { vertex.color[0] = color[0]; vertex.color[1] = color[1]; vertex.color[2] = color[2]; }
 
-    const auto marker = [&mesh, terrain](metroplex::transport::RoadWorldPosition point,
-        std::array<float, 4> marker_color) {
+    const auto preview_height = [&request, terrain](metroplex::transport::RoadWorldPosition point,
+        double along) {
         double height = 0.0;
-        if (terrain != nullptr) height = terrain->sample_height(point.x, point.y).height;
-        constexpr float radius = 0.16F;
+        if (request.elevation_mode == RoadElevationMode::Fixed) {
+            height = request.fixed_elevation;
+            if (request.linear_vertical_profile) {
+                height += (request.fixed_elevation_end - request.fixed_elevation) *
+                    road_vertical_profile_blend(std::clamp(along, 0.0, 1.0));
+            }
+        } else if (terrain != nullptr) {
+            height = terrain->sample_height(point.x, point.y).height;
+        }
+        if (request.grade == RoadGrade::GradeSeparated) height += 0.18;
+        return height + 0.28;
+    };
+    const auto add_vertex = [&mesh](RoadWorldPosition point, double height,
+        std::array<float, 4> vertex_color) {
+        metroplex::graphics::RoadRenderVertex vertex{};
+        vertex.position[0] = static_cast<float>(point.x);
+        vertex.position[1] = static_cast<float>(height);
+        vertex.position[2] = static_cast<float>(point.y);
+        for (std::size_t channel = 0U; channel < vertex_color.size(); ++channel)
+            vertex.color[channel] = vertex_color[channel];
+        mesh.vertices.push_back(vertex);
+        mesh.structural_values.push_back(0U);
+    };
+    const auto line = [&mesh, &add_vertex](RoadWorldPosition from, RoadWorldPosition to,
+        double from_height, double to_height, double width, std::array<float, 4> line_color) {
+        const auto dx = to.x - from.x;
+        const auto dz = to.y - from.y;
+        const auto length = std::hypot(dx, dz);
+        if (length <= 1.0e-8) return;
+        const auto nx = -dz / length * width * 0.5;
+        const auto nz = dx / length * width * 0.5;
         const auto base = static_cast<std::uint32_t>(mesh.vertices.size());
-        const auto y = static_cast<float>(height + 0.24);
-        const auto add_marker_vertex = [&mesh, marker_color](float x, float y_value, float z) {
-            metroplex::graphics::RoadRenderVertex vertex{};
-            vertex.position[0] = x; vertex.position[1] = y_value; vertex.position[2] = z;
-            for (std::size_t channel = 0U; channel < marker_color.size(); ++channel)
-                vertex.color[channel] = marker_color[channel];
-            mesh.vertices.push_back(vertex);
-        };
-        add_marker_vertex(static_cast<float>(point.x - radius), y, static_cast<float>(point.y - radius));
-        add_marker_vertex(static_cast<float>(point.x + radius), y, static_cast<float>(point.y - radius));
-        add_marker_vertex(static_cast<float>(point.x + radius), y, static_cast<float>(point.y + radius));
-        add_marker_vertex(static_cast<float>(point.x - radius), y, static_cast<float>(point.y + radius));
+        add_vertex({from.x + nx, from.y + nz}, from_height, line_color);
+        add_vertex({from.x - nx, from.y - nz}, from_height, line_color);
+        add_vertex({to.x - nx, to.y - nz}, to_height, line_color);
+        add_vertex({to.x + nx, to.y + nz}, to_height, line_color);
+        mesh.indices.insert(mesh.indices.end(), {base, base + 1U, base + 2U,
+            base, base + 2U, base + 3U});
+    };
+    const auto dashed_line = [&line](RoadWorldPosition from, RoadWorldPosition to,
+        double from_height, double to_height, double width, std::array<float, 4> line_color,
+        double dash = 0.75, double gap = 0.55) {
+        const auto dx = to.x - from.x;
+        const auto dz = to.y - from.y;
+        const auto length = std::hypot(dx, dz);
+        if (length <= 1.0e-8) return;
+        for (double distance = 0.0; distance < length; distance += dash + gap) {
+            const auto end_distance = std::min(length, distance + dash);
+            const auto a = distance / length;
+            const auto b = end_distance / length;
+            line({from.x + dx * a, from.y + dz * a}, {from.x + dx * b, from.y + dz * b},
+                from_height + (to_height - from_height) * a,
+                from_height + (to_height - from_height) * b, width, line_color);
+        }
+    };
+    const auto ring = [&line](RoadWorldPosition centre, double height, double radius,
+        std::array<float, 4> ring_color, bool dotted = false) {
+        constexpr std::size_t sections = 32U;
+        constexpr double tau = 6.28318530717958647692;
+        for (std::size_t index = 0U; index < sections; ++index) {
+            if (dotted && index % 2U != 0U) continue;
+            const auto a = tau * static_cast<double>(index) / static_cast<double>(sections);
+            const auto b = tau * static_cast<double>(index + 1U) / static_cast<double>(sections);
+            line({centre.x + std::cos(a) * radius, centre.y + std::sin(a) * radius},
+                {centre.x + std::cos(b) * radius, centre.y + std::sin(b) * radius},
+                height, height, 0.10, ring_color);
+        }
+    };
+    const auto marker = [&mesh, &add_vertex, &preview_height](RoadWorldPosition point,
+        double along, std::array<float, 4> marker_color) {
+        constexpr float radius = 0.20F;
+        const auto base = static_cast<std::uint32_t>(mesh.vertices.size());
+        const auto height = preview_height(point, along);
+        add_vertex({point.x - radius, point.y - radius}, height, marker_color);
+        add_vertex({point.x + radius, point.y - radius}, height, marker_color);
+        add_vertex({point.x + radius, point.y + radius}, height, marker_color);
+        add_vertex({point.x - radius, point.y + radius}, height, marker_color);
         mesh.indices.insert(mesh.indices.end(), {base, base + 1U, base + 2U, base, base + 2U, base + 3U});
     };
+    const auto start = request.points.front();
+    const auto endpoint = request.points.back();
+    const auto start_height = preview_height(start, 0.0);
+    const auto end_height = preview_height(endpoint, 1.0);
+    const auto dx = endpoint.x - start.x;
+    const auto dz = endpoint.y - start.y;
+    const auto length = std::hypot(dx, dz);
+    const std::array<float, 4> guide_color{0.10F, 0.76F, 1.0F, 0.84F};
+    const std::array<float, 4> grid_color{0.18F, 0.68F, 1.0F, 0.42F};
+    if (snap_settings != nullptr && snap_settings->enabled) {
+        if ((snap_settings->guideline || snap_settings->orthogonal) && length > 1.0e-8) {
+            const auto ux = dx / length;
+            const auto uz = dz / length;
+            dashed_line({start.x - ux * 20.0, start.y - uz * 20.0}, start,
+                start_height, start_height, 0.09, guide_color);
+            dashed_line(endpoint, {endpoint.x + ux * 28.0, endpoint.y + uz * 28.0},
+                end_height, end_height, 0.09, guide_color);
+        }
+        if (snap_settings->grid && snap_settings->grid_size > 0.0) {
+            const auto spacing = std::max(0.5, snap_settings->grid_size);
+            const auto extent = std::max(5.0, spacing * 5.0);
+            const auto centre_x = std::round(endpoint.x / spacing) * spacing;
+            const auto centre_z = std::round(endpoint.y / spacing) * spacing;
+            for (double offset = -extent; offset <= extent + 1.0e-8; offset += spacing) {
+                dashed_line({centre_x - extent, centre_z + offset},
+                    {centre_x + extent, centre_z + offset}, end_height, end_height,
+                    0.045, grid_color, 0.28, 0.42);
+                dashed_line({centre_x + offset, centre_z - extent},
+                    {centre_x + offset, centre_z + extent}, end_height, end_height,
+                    0.045, grid_color, 0.28, 0.42);
+            }
+        }
+        if (snap_settings->length && length > 1.0e-8)
+            ring(start, start_height, length, grid_color, true);
+    }
     if (placement.edit.snapped_points.size() >= 2U) {
         const auto snap_color = placement.edit.snap_node != 0U ?
             std::array<float, 4>{0.20F, 1.0F, 0.38F, 0.92F} :
             std::array<float, 4>{0.25F, 0.72F, 1.0F, 0.92F};
-        marker(placement.edit.snapped_points.front(), snap_color);
-        marker(placement.edit.snapped_points.back(), snap_color);
+        marker(placement.edit.snapped_points.front(), 0.0, snap_color);
+        marker(placement.edit.snapped_points.back(), 1.0, snap_color);
+        if (placement.edit.snap_node != 0U || placement.edit.snap_segment != 0U) {
+            ring(placement.edit.snapped_points.back(), end_height,
+                placement.edit.snap_node != 0U ? 0.85 : 0.62, snap_color);
+            ring(placement.edit.snapped_points.back(), end_height,
+                placement.edit.snap_node != 0U ? 1.18 : 0.92, snap_color, true);
+        }
     }
     for (const auto point : placement.edit.intersection_points)
-        marker(point, {1.0F, 0.86F, 0.18F, 0.95F});
+        marker(point, 0.5, {1.0F, 0.86F, 0.18F, 0.95F});
     return mesh;
 }
 
@@ -3367,6 +3471,30 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 const auto projected_cursor = camera.screen_to_world(window.mouse_x(), window.mouse_y(), window.width(), window.height());
                 cursor = {terrain_pick.status == terrain::TerrainSampleStatus::Resident ? terrain_pick.world_x : projected_cursor.x,
                     terrain_pick.status == terrain::TerrainSampleStatus::Resident ? terrain_pick.world_z : projected_cursor.y};
+                road_tool.set_magnetic_target(std::nullopt);
+                const bool road_pointer_active = game_active && player_ui.screen == ui::UiScreen::City &&
+                    utility_mode == UtilityMode::Road && player_ui.tool == ui::PlayerTool::Road;
+                const auto& road_snap = road_tool.snap_settings();
+                if (road_pointer_active && road_snap.enabled && (road_snap.node || road_snap.segment)) {
+                    const auto magnetic_margin = std::clamp(camera.world_height * 0.006, 0.5, 3.0);
+                    const auto road_hit = terrain::find_road_surface_ray(terrain_heightfield,
+                        road_source, ray_origin, ray_direction, magnetic_margin,
+                        &terrain_road_dependencies);
+                    double terrain_ray_distance = std::numeric_limits<double>::infinity();
+                    if (terrain_pick.status == terrain::TerrainSampleStatus::Resident) {
+                        terrain_ray_distance =
+                            (terrain_pick.world_x - ray_origin[0]) * ray_direction[0] +
+                            (static_cast<double>(terrain_pick.height) - ray_origin[1]) * ray_direction[1] +
+                            (terrain_pick.world_z - ray_origin[2]) * ray_direction[2];
+                    }
+                    // Only a road surface in front of the terrain may capture the
+                    // pointer. The target itself is the centreline, producing the
+                    // visible Cities-style magnetic pull and exact segment split.
+                    if (road_hit && road_hit->ray_distance <= terrain_ray_distance + 0.20) {
+                        cursor = road_hit->position;
+                        road_tool.set_magnetic_target(road_hit->position);
+                    }
+                }
                 if (zoning_view && zoning_mode) {
                     const auto hover_x = static_cast<std::int64_t>(std::floor(cursor.x * 4.0));
                     const auto hover_z = static_cast<std::int64_t>(std::floor(cursor.y * 4.0));
@@ -4941,7 +5069,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     } else if (goods_view) {
                         renderer.set_preview_mesh(goods_overlay_mesh(utility_world.chunks(), visual_goods.chunks(), goods_view_mode, &terrain_heightfield));
                     } else renderer.set_preview_mesh(road_tool.placing() ?
-                        preview_mesh(road_preview_state, &terrain_heightfield, selected_corridor_runtime()) :
+                        preview_mesh(road_preview_state, &terrain_heightfield, selected_corridor_runtime(),
+                            &road_tool.snap_settings()) :
                         graphics::RoadRenderMesh{});
                     preview_upload_required = false;
                 }

@@ -798,6 +798,18 @@ void terrain_tests() {
     const auto smooth_hit = find_road_elevation_near(roads, smooth_source, {5.0, 0.1}, 0.35);
     CHECK(smooth_hit && smooth_hit->segment_id == 1U);
     CHECK(std::abs(smooth_hit->elevation - 7.0) < 1.0e-9);
+    const double elevated_ray_origin[3]{5.0, 20.0, 0.0};
+    const double downward_ray[3]{0.0, -1.0, 0.0};
+    const auto elevated_ray_hit = find_road_surface_ray(
+        roads, smooth_source, elevated_ray_origin, downward_ray, 0.75);
+    CHECK(elevated_ray_hit && elevated_ray_hit->segment_id == 1U);
+    CHECK(elevated_ray_hit && std::abs(elevated_ray_hit->elevation - 7.0) < 1.0e-9);
+    CHECK(elevated_ray_hit && std::abs(elevated_ray_hit->position.x - 5.0) < 1.0e-9);
+    const double endpoint_ray_origin[3]{0.2, 20.0, 0.0};
+    const auto endpoint_ray_hit = find_road_surface_ray(
+        roads, smooth_source, endpoint_ray_origin, downward_ray, 0.75);
+    CHECK(endpoint_ray_hit && endpoint_ray_hit->snapped_to_node);
+    CHECK(endpoint_ray_hit && endpoint_ray_hit->position.x == 0.0);
 
     const auto pick = graphics::pick_projected_terrain(roads, 3.0, 3.0, 16.0);
     CHECK(pick.status == TerrainSampleStatus::Resident);
@@ -2357,8 +2369,10 @@ void corridor_phase_three_segment_mesh_tests() {
     const auto medium_section = graphics::build_corridor_render_section(runtime, graphics::CorridorRenderLod::Medium);
     const auto far_section = graphics::build_corridor_render_section(runtime, graphics::CorridorRenderLod::Far);
     CHECK(near_section.bands.size() > medium_section.bands.size());
-    CHECK(medium_section.bands.size() > far_section.bands.size());
-    CHECK(far_section.bands.size() == 1U);
+    CHECK(medium_section.bands.size() == far_section.bands.size());
+    CHECK(std::count_if(far_section.bands.begin(), far_section.bands.end(), [](const auto& band) {
+        return band.role == graphics::CorridorRenderBandRole::Element;
+    }) == static_cast<std::ptrdiff_t>(definition.elements.size()));
     CHECK(std::count_if(near_section.bands.begin(), near_section.bands.end(), [](const auto& band) {
         return band.role == graphics::CorridorRenderBandRole::Element;
     }) == static_cast<std::ptrdiff_t>(definition.elements.size()));
@@ -3019,7 +3033,7 @@ void corridor_phase_three_junction_mesh_tests() {
     const auto* far_geometry = node_cache.find(1U);
     CHECK(far_geometry != nullptr);
     if (far_geometry != nullptr) {
-        CHECK(far_geometry->sidewalk_corner_patches == 0U);
+        CHECK(far_geometry->sidewalk_corner_patches == 4U);
         CHECK(far_geometry->stop_lines == 0U);
         CHECK(far_geometry->crosswalk_stripes == 0U);
         CHECK(far_geometry->mesh.vertices.size() < medium_junction_vertices);
@@ -3835,6 +3849,10 @@ void road_render_and_interactive_edit_tests() {
     page_cache.set_selected({});
 
     RoadPlacementTool tool;
+    // This geometry regression predates assist guides; disable the new default
+    // angle/grid assists so it continues checking the exact unsnapped Bezier.
+    tool.toggle_angle_snap();
+    tool.toggle_grid_snap();
     const auto topology_before_preview = source.topology_version();
     tool.begin({20.0, 20.0});
     CHECK(tool.start_position().has_value());
@@ -3943,13 +3961,15 @@ void construction_ux_regression_tests() {
     }
 
     RoadPlacementTool tool;
+    CHECK(tool.snap_settings().guideline);
+    CHECK(tool.snap_settings().grid);
     tool.begin({0.0, 0.0});
     tool.move({2.2, 1.1});
     tool.toggle_angle_snap();
     tool.toggle_length_snap();
     tool.toggle_grid_snap();
     CHECK(tool.preview_request().points.size() == 2U);
-    CHECK(tool.snap_settings().guideline);
+    CHECK(!tool.snap_settings().guideline);
     tool.toggle_node_snap();
     CHECK(!tool.preview_request().snap_to_nodes && tool.preview_request().snap_to_segments);
     tool.toggle_snapping();
@@ -3963,6 +3983,14 @@ void construction_ux_regression_tests() {
     CHECK(tool.mode() == RoadToolMode::Freeform);
     tool.toggle_parallel();
     CHECK(tool.parallel_request().points.size() == 2U);
+
+    RoadPlacementTool magnetic_tool;
+    magnetic_tool.begin({0.0, 0.0});
+    magnetic_tool.move({4.6, 1.3});
+    magnetic_tool.set_magnetic_target(RoadWorldPosition{5.0, 2.0});
+    const auto magnetic_preview = magnetic_tool.preview_request();
+    CHECK(magnetic_preview.points.size() == 2U);
+    CHECK(magnetic_preview.points.back().x == 5.0 && magnetic_preview.points.back().y == 2.0);
 
     land_use::ZoningPlacementTool zoning_tool;
     zoning_tool.set_alignment_mode(land_use::ZoningAlignmentMode::Grid);

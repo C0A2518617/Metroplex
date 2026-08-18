@@ -47,6 +47,27 @@ struct RoadElevationHit {
     transport::RoadElevationMode elevation_mode = transport::RoadElevationMode::FollowTerrain;
 };
 
+struct RoadRayHit {
+    transport::RoadSegmentId segment_id = 0;
+    transport::RoadWorldPosition position{};
+    double elevation = 0.0;
+    double ray_distance = 0.0;
+    bool snapped_to_node = false;
+};
+
+class RoadTerrainDependencyIndex;
+
+// Intersects the camera ray with the real three-dimensional road ribbon. The
+// returned plan position lies on the road centreline so placement visibly and
+// authoritatively snaps to elevated roads instead of falling through to terrain.
+[[nodiscard]] std::optional<RoadRayHit> find_road_surface_ray(
+    const TerrainHeightfield& terrain,
+    const transport::RoadNetworkSource& source,
+    const double ray_origin[3],
+    const double ray_direction[3],
+    double magnetic_margin = 0.75,
+    const RoadTerrainDependencyIndex* profile_index = nullptr);
+
 // Finds the nearest existing road in plan view and samples its actual deck
 // elevation. Placement uses this to join ramps to the middle of elevated roads.
 [[nodiscard]] std::optional<RoadElevationHit> find_road_elevation_near(

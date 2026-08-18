@@ -90,13 +90,6 @@ CorridorRenderSection build_corridor_render_section(
     result.right_extent = runtime.right_extent;
     if (runtime.total_width <= 0.0 || runtime.bands.empty()) return result;
 
-    if (lod == CorridorRenderLod::Far) {
-        result.bands.push_back({-runtime.left_extent, runtime.right_extent,
-            corridor::CorridorElementType::VehicleLane, runtime.visual_style.surface,
-            CorridorRenderBandRole::Element, false, false});
-        return result;
-    }
-
     result.bands.reserve(runtime.bands.size() * 2U + 4U);
     for (const auto& band : runtime.bands) {
         result.bands.push_back({band.minimum_offset, band.maximum_offset, band.type, band.surface,
@@ -162,7 +155,7 @@ CorridorRenderSection build_corridor_render_section(
         if (marking) {
             // Medium detail keeps only stable solid dividers and road edges;
             // short dashes shimmer when they approach sub-pixel size.
-            if (lod == CorridorRenderLod::Medium && dashed) continue;
+            if (lod != CorridorRenderLod::Near && dashed) continue;
             if (double_marking) {
                 const auto line_width = marking_width * 0.42;
                 const auto separation = marking_width * 0.62;

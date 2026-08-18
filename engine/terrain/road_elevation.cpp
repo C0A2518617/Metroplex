@@ -1,11 +1,52 @@
 #include "engine/terrain/road_elevation.h"
+#include "engine/transport/road_corridor.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <chrono>
 #include <limits>
 
 namespace metroplex::terrain {
+namespace {
+
+using Point3 = std::array<double, 3>;
+
+Point3 subtract(Point3 left, Point3 right) noexcept {
+    return {left[0] - right[0], left[1] - right[1], left[2] - right[2]};
+}
+
+Point3 cross(Point3 left, Point3 right) noexcept {
+    return {left[1] * right[2] - left[2] * right[1],
+        left[2] * right[0] - left[0] * right[2],
+        left[0] * right[1] - left[1] * right[0]};
+}
+
+double dot(Point3 left, Point3 right) noexcept {
+    return left[0] * right[0] + left[1] * right[1] + left[2] * right[2];
+}
+
+std::optional<double> ray_triangle(Point3 origin, Point3 direction,
+    Point3 first, Point3 second, Point3 third) noexcept {
+    constexpr double epsilon = 1.0e-9;
+    const auto edge_one = subtract(second, first);
+    const auto edge_two = subtract(third, first);
+    const auto p = cross(direction, edge_two);
+    const auto determinant = dot(edge_one, p);
+    if (std::abs(determinant) <= epsilon) return std::nullopt;
+    const auto inverse = 1.0 / determinant;
+    const auto from_first = subtract(origin, first);
+    const auto u = dot(from_first, p) * inverse;
+    if (u < -epsilon || u > 1.0 + epsilon) return std::nullopt;
+    const auto q = cross(from_first, edge_one);
+    const auto v = dot(direction, q) * inverse;
+    if (v < -epsilon || u + v > 1.0 + epsilon) return std::nullopt;
+    const auto distance = dot(edge_two, q) * inverse;
+    return distance >= 0.0 && std::isfinite(distance) ?
+        std::optional<double>{distance} : std::nullopt;
+}
+
+} // namespace
 
 RoadElevationProfile build_road_elevation_profile(const TerrainHeightfield& terrain,
     const transport::RoadNetworkSource& source, const transport::RoadSourceSegment& segment) {
@@ -116,6 +157,87 @@ std::optional<RoadElevationHit> find_road_elevation_near(const TerrainHeightfiel
                 best = RoadElevationHit{id, projected,
                     a.elevation + (b.elevation - a.elevation) * t, distance_squared,
                     segment->grade, segment->elevation_mode};
+            }
+        }
+    }
+    return best;
+}
+
+std::optional<RoadRayHit> find_road_surface_ray(const TerrainHeightfield& terrain,
+    const transport::RoadNetworkSource& source, const double ray_origin[3],
+    const double ray_direction[3], double magnetic_margin,
+    const RoadTerrainDependencyIndex* profile_index) {
+    if (ray_origin == nullptr || ray_direction == nullptr ||
+        !std::isfinite(magnetic_margin) || magnetic_margin < 0.0) return std::nullopt;
+    Point3 origin{ray_origin[0], ray_origin[1], ray_origin[2]};
+    Point3 direction{ray_direction[0], ray_direction[1], ray_direction[2]};
+    if (!std::all_of(origin.begin(), origin.end(), [](double value) { return std::isfinite(value); }) ||
+        !std::all_of(direction.begin(), direction.end(), [](double value) { return std::isfinite(value); })) {
+        return std::nullopt;
+    }
+    const auto direction_length = std::sqrt(dot(direction, direction));
+    if (direction_length <= 1.0e-12) return std::nullopt;
+    for (auto& value : direction) value /= direction_length;
+
+    std::optional<RoadRayHit> best;
+    for (const auto& segment : source.segments()) {
+        RoadElevationProfile built_profile;
+        const auto* cached_profile = profile_index == nullptr ? nullptr :
+            profile_index->profile(segment.id);
+        if (cached_profile == nullptr) {
+            built_profile = build_road_elevation_profile(terrain, source, segment);
+            cached_profile = &built_profile;
+        }
+        const auto& profile = *cached_profile;
+        if (!profile.complete || profile.samples.size() < 2U) continue;
+        const auto half_width = transport::road_corridor_type(segment.profile).total_width * 0.5 +
+            magnetic_margin;
+        for (std::size_t index = 1U; index < profile.samples.size(); ++index) {
+            const auto& a = profile.samples[index - 1U];
+            const auto& b = profile.samples[index];
+            const auto dx = b.position.x - a.position.x;
+            const auto dz = b.position.y - a.position.y;
+            const auto horizontal = std::hypot(dx, dz);
+            if (horizontal <= 1.0e-9) continue;
+            const auto nx = -dz / horizontal;
+            const auto nz = dx / horizontal;
+            const Point3 a_left{a.position.x + nx * half_width, a.elevation,
+                a.position.y + nz * half_width};
+            const Point3 a_right{a.position.x - nx * half_width, a.elevation,
+                a.position.y - nz * half_width};
+            const Point3 b_left{b.position.x + nx * half_width, b.elevation,
+                b.position.y + nz * half_width};
+            const Point3 b_right{b.position.x - nx * half_width, b.elevation,
+                b.position.y - nz * half_width};
+            auto distance = ray_triangle(origin, direction, a_left, a_right, b_right);
+            const auto second = ray_triangle(origin, direction, a_left, b_right, b_left);
+            if (!distance || (second && *second < *distance)) distance = second;
+            if (!distance || (best && *distance > best->ray_distance + 1.0e-8)) continue;
+
+            const Point3 hit{origin[0] + direction[0] * *distance,
+                origin[1] + direction[1] * *distance,
+                origin[2] + direction[2] * *distance};
+            const auto along = std::clamp(((hit[0] - a.position.x) * dx +
+                (hit[2] - a.position.y) * dz) / (horizontal * horizontal), 0.0, 1.0);
+            auto position = transport::RoadWorldPosition{
+                a.position.x + dx * along, a.position.y + dz * along};
+            auto elevation = a.elevation + (b.elevation - a.elevation) * along;
+            bool at_node = false;
+            const auto node_margin = std::max(0.75, magnetic_margin * 1.5);
+            if (index == 1U && along * horizontal <= node_margin) {
+                position = {profile.samples.front().position.x, profile.samples.front().position.y};
+                elevation = profile.samples.front().elevation;
+                at_node = true;
+            } else if (index + 1U == profile.samples.size() &&
+                (1.0 - along) * horizontal <= node_margin) {
+                position = {profile.samples.back().position.x, profile.samples.back().position.y};
+                elevation = profile.samples.back().elevation;
+                at_node = true;
+            }
+            if (!best || *distance < best->ray_distance - 1.0e-8 ||
+                (std::abs(*distance - best->ray_distance) <= 1.0e-8 &&
+                    segment.id < best->segment_id)) {
+                best = RoadRayHit{segment.id, position, elevation, *distance, at_node};
             }
         }
     }

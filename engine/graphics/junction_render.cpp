@@ -952,7 +952,10 @@ RoadJunctionGeometry build_road_junction_geometry(const transport::RoadNetworkSo
     // Restore the outer pedestrian bands between adjacent mouths. The
     // 180-degree sector of a T junction becomes one continuous back-side
     // sidewalk, while a four-way junction naturally produces four corners.
-    if (lod != CorridorRenderLod::Far) for (std::size_t index = 0U; index < approaches.size(); ++index) {
+    // Keep the actual curb/sidewalk join at every LOD. Collapsing it in the
+    // far mesh exposed a visibly square asphalt splice until the camera crossed
+    // the near-detail threshold. Paint and roadside props may still simplify.
+    for (std::size_t index = 0U; index < approaches.size(); ++index) {
         const auto next = (index + 1U) % approaches.size();
         const auto& first = approaches[index];
         const auto& second = approaches[next];

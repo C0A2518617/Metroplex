@@ -77,7 +77,8 @@ bool RoadPlacementTool::accept_click(RoadWorldPosition position) noexcept {
     }
     cursor_ = position;
     if (mode_ == RoadToolMode::Curve && !curve_anchor_) {
-        curve_anchor_ = snap_from(*start_, cursor_, snap_);
+        curve_anchor_ = snap_.enabled && (snap_.node || snap_.segment) && magnetic_target_ ?
+            *magnetic_target_ : snap_from(*start_, cursor_, snap_);
         cursor_ = *curve_anchor_;
         return false;
     }
@@ -88,7 +89,8 @@ RoadPlacementRequest RoadPlacementTool::preview_request() const {
     RoadPlacementRequest request{};
     if (!start_) return request;
     const auto snap_origin = mode_ == RoadToolMode::Curve && curve_anchor_ ? *curve_anchor_ : *start_;
-    const auto endpoint = snap_from(snap_origin, cursor_, snap_);
+    const auto endpoint = snap_.enabled && (snap_.node || snap_.segment) && magnetic_target_ ?
+        *magnetic_target_ : snap_from(snap_origin, cursor_, snap_);
     request.points = {*start_, endpoint};
     request.profile = profile_;
     request.directionality = directionality_;

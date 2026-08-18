@@ -12,10 +12,10 @@ struct RoadSnapSettings {
     bool enabled = true;
     bool node = true;
     bool segment = true;
-    bool guideline = false;
+    bool guideline = true;
     bool orthogonal = false;
     bool length = false;
-    bool grid = false;
+    bool grid = true;
     double grid_size = 1.0;
     double length_step = 1.0;
 };
@@ -52,6 +52,9 @@ public:
 
     void begin(RoadWorldPosition position) noexcept;
     void move(RoadWorldPosition position) noexcept;
+    void set_magnetic_target(std::optional<RoadWorldPosition> position) noexcept {
+        magnetic_target_ = position;
+    }
     void cancel() noexcept;
     // Returns true only when the click completes a placement. Curve mode uses
     // start -> tangent/control -> end, so its second click only locks the guide.
@@ -69,6 +72,9 @@ public:
     [[nodiscard]] RoadToolMode mode() const noexcept { return mode_; }
     [[nodiscard]] const RoadSnapSettings& snap_settings() const noexcept { return snap_; }
     [[nodiscard]] bool parallel() const noexcept { return parallel_; }
+    [[nodiscard]] const std::optional<RoadWorldPosition>& magnetic_target() const noexcept {
+        return magnetic_target_;
+    }
 
 private:
     RoadProfile profile_ = RoadProfile::Local;
@@ -83,6 +89,7 @@ private:
     bool parallel_ = false;
     std::optional<RoadWorldPosition> start_;
     std::optional<RoadWorldPosition> curve_anchor_;
+    std::optional<RoadWorldPosition> magnetic_target_;
     RoadWorldPosition cursor_{};
 };
 
