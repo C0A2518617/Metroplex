@@ -1,4 +1,5 @@
 #include "engine/transport/road_preview.h"
+#include "engine/transport/network_grade.h"
 
 #include <algorithm>
 #include <cmath>
@@ -55,22 +56,48 @@ RoadPlacementPreview evaluate_road_preview(const RoadNetworkSource& source,
     }
 
     bool terrain_valid = true;
+    bool slope_too_steep = false;
     if (terrain != nullptr && result.request.points.size() >= 2U) {
         RoadNetworkSource preview_source;
         preview_source.add_node({1U, result.request.points.front(), {}});
         preview_source.add_node({2U, result.request.points.back(), {}});
         const auto segment = make_preview_segment(result.request);
         preview_source.add_segment(segment);
+        const bool endpoint_grade_mode = result.request.elevation_mode ==
+            RoadElevationMode::Fixed && result.request.linear_vertical_profile;
+        terrain::RoadConstructionConfig construction_config{};
+        // The internal C2 profile intentionally becomes steeper in its short
+        // transition curves. Keep that geometry diagnostic, but do not reject
+        // it before applying the Cities-style endpoint-average rule below.
+        if (endpoint_grade_mode) construction_config.steep_grade = 1.0;
         result.terrain = terrain::evaluate_road_construction(
-            *terrain, preview_source, *preview_source.find_segment(segment.id));
-        terrain_valid = result.terrain.classification != terrain::RoadConstructionClass::Invalid;
-        result.mean_grade = result.terrain.mean_grade;
-        result.maximum_grade = result.terrain.max_grade;
+            *terrain, preview_source, *preview_source.find_segment(segment.id),
+            construction_config);
+        const auto endpoint_average_grade = endpoint_grade_mode &&
+            result.terrain.horizontal_length > 1.0e-12 ?
+            std::abs(result.request.fixed_elevation_end -
+                result.request.fixed_elevation) / result.terrain.horizontal_length :
+            result.terrain.mean_grade;
+        slope_too_steep = endpoint_grade_mode ? endpoint_average_grade >
+            network_maximum_average_grade + 1.0e-9 :
+            result.terrain.classification == terrain::RoadConstructionClass::RequiresIntervention;
+        terrain_valid = result.terrain.classification != terrain::RoadConstructionClass::Invalid &&
+            !slope_too_steep;
+        if (result.terrain.horizontal_length > 1.0e-12) {
+            result.distance = result.terrain.horizontal_length;
+        }
+        result.mean_grade = endpoint_average_grade;
+        // This is the construction-guide grade presented to the player. The
+        // diagnostic still retains the denser profile's instantaneous maximum.
+        result.maximum_grade = endpoint_grade_mode ? endpoint_average_grade :
+            result.terrain.max_grade;
     }
 
     result.valid = result.edit.success && terrain_valid;
     if (!result.valid) {
-        result.reason = !terrain_valid ? "InvalidGeometry" :
+        result.reason = !terrain_valid && (slope_too_steep || result.terrain.classification ==
+            terrain::RoadConstructionClass::RequiresIntervention) ? "SlopeTooSteep" :
+            !terrain_valid ? "InvalidGeometry" :
             result.edit.error.empty() ? "InvalidLocation" : failure_name(result.edit.failure);
     } else {
         result.reason = "Ready";

@@ -22,10 +22,10 @@ enum class RoadSurfaceMaterial : std::uint8_t { Asphalt, Concrete };
 struct RoadVisualDefinition {
     transport::RoadProfile profile = transport::RoadProfile::Local;
     const char* name = "LocalStreet";
-    double width = 0.8;
-    double lane_visual_width = 0.32;
-    double marking_width = 0.04;
-    double curb_width = 0.08;
+    double width = 10.0;
+    double lane_visual_width = 3.0;
+    double marking_width = 0.10;
+    double curb_width = 0.15;
     RoadSurfaceMaterial surface = RoadSurfaceMaterial::Asphalt;
     bool median = false;
     std::uint8_t lod_mask = 0x0FU;
@@ -57,7 +57,7 @@ struct RoadVisualSegmentSnapshot {
     RoadVisualLod lod = RoadVisualLod::Far;
     RoadSurfaceMaterial surface = RoadSurfaceMaterial::Asphalt;
     RoadRenderPageId page{};
-    double width = 0.8;
+    double width = 10.0;
     std::uint64_t visual_generation = 0;
     std::vector<transport::RoadGeometryPoint> local_points;
 };

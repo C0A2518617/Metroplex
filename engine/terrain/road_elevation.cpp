@@ -21,7 +21,9 @@ RoadElevationProfile build_road_elevation_profile(const TerrainHeightfield& terr
             segment.linear_vertical_profile)) {
         std::vector<transport::RoadGeometryPoint> sampled;
         sampled.reserve(points.size()); sampled.push_back(points.front());
-        const double interval = std::max(terrain.config().sample_spacing, 2.0);
+        const double interval = segment.elevation_mode == transport::RoadElevationMode::Fixed ?
+            std::clamp(terrain.config().sample_spacing * 0.5, 0.75, 1.0) :
+            std::max(terrain.config().sample_spacing, 2.0);
         for (std::size_t index = 1; index < points.size(); ++index) {
             const auto a = points[index - 1U]; const auto b = points[index];
             const double horizontal = std::hypot(b.x - a.x, b.y - a.y);

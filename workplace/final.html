@@ -1887,7 +1887,7 @@ button {
         <button id="depthStep">1m</button>
         <button id="depthPlus">+</button>
         <button id="depthReset">地形</button>
-        <button id="depthBridge" title="一般道路を跨ぐ標準的な高架高さ">高架6m</button>
+        <button id="depthBridge" title="路面を+6mに設定（床版下は概ね5.5mで、一般道路を跨ぐための標準高さ）">高架6m</button>
         <strong id="assistDepthVal">0m</strong>
       </div>
     </div>
@@ -3448,7 +3448,12 @@ function updateDepthUI() {
   assistDepthLabel.textContent = assistValueKey === 'roads' ? '高さ' : '奥行';
   depthBridgeBtn.hidden = assistValueKey !== 'roads';
   depthStepBtn.textContent = depthStep + 'm';
-  assistDepthVal.textContent = formatDepth(assistValues[assistValueKey] ?? 0);
+  const value = assistValues[assistValueKey] ?? 0;
+  assistDepthVal.textContent = formatDepth(value);
+  assistDepthVal.title = assistValueKey !== 'roads' ? '区画の奥行' :
+    value === 0 ? '地形に沿う道路' :
+    value > 0 && value < 4.5 ? '低い盛土・低高架。道路を跨ぐ用途には高架6mを使用' :
+    value >= 4.5 ? '高架道路の路面高さ' : '地下・掘割道路の路面高さ';
 }
 document.getElementById('depthMinus').onclick = () => {
   assistValues[assistValueKey] = clampDepth((assistValues[assistValueKey] ?? 0) - depthStep);
@@ -3474,6 +3479,10 @@ depthBridgeBtn.onclick = () => {
   updateDepthUI();
   publishAssistValue();
 };
+window.addEventListener('metroplex-road-elevation', event => {
+  assistValues.roads = clampDepth(Number(event.detail) || 0);
+  if (assistValueKey === 'roads') updateDepthUI();
+});
 updateDepthUI();
 
 function closeContext() {

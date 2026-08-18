@@ -1,5 +1,7 @@
 #pragma once
 
+#include "engine/transport/network_grade.h"
+
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -7,8 +9,8 @@
 
 namespace metroplex::corridor {
 
-// Phase 1 keeps the existing world scale unchanged. These are the locked
-// authoring defaults for the later metric migration and editor phases.
+// Corridor dimensions use metres throughout the authoring, simulation, and
+// rendering pipelines: one world unit is one metre.
 enum class TrafficHandedness : std::uint8_t { Left, Right };
 inline constexpr TrafficHandedness default_traffic_handedness = TrafficHandedness::Left;
 inline constexpr double corridor_width_quantum_metres = 0.1;
@@ -78,7 +80,7 @@ struct CorridorElement {
 
 struct CorridorGeometryRules {
     double minimum_curve_radius = 0.0;
-    double maximum_grade = 0.12;
+    double maximum_grade = transport::network_maximum_average_grade;
 };
 
 struct CorridorNodeRules {
@@ -98,9 +100,9 @@ struct CorridorConstructionRules {
 
 struct CorridorVisualStyle {
     CorridorSurface surface = CorridorSurface::Asphalt;
-    double lane_visual_width = 0.32;
-    double marking_width = 0.0;
-    double curb_width = 0.0;
+    double lane_visual_width = 3.2;
+    double marking_width = 0.1;
+    double curb_width = 0.15;
     bool median = false;
     std::uint32_t legacy_profile_code = 1U;
 };

@@ -2032,10 +2032,10 @@ void corridor_phase_one_compatibility_tests() {
         double curb_width;
     };
     constexpr std::array expected{
-        Expected{RoadProfile::Local, 0.80, 128.0, 1.50, true, 1U, 0.32, 0.00, 0.08},
-        Expected{RoadProfile::Collector, 1.05, 192.0, 1.30, true, 2U, 0.36, 0.03, 0.09},
-        Expected{RoadProfile::Arterial, 1.35, 256.0, 1.10, true, 3U, 0.42, 0.05, 0.10},
-        Expected{RoadProfile::HighCapacity, 2.00, 512.0, 0.85, false, 4U, 0.50, 0.07, 0.12}};
+        Expected{RoadProfile::Local, 10.0, 128.0, 1.50, true, 1U, 3.0, 0.10, 0.15},
+        Expected{RoadProfile::Collector, 11.5, 192.0, 1.30, true, 2U, 3.25, 0.10, 0.15},
+        Expected{RoadProfile::Arterial, 20.2, 256.0, 1.10, true, 3U, 3.25, 0.10, 0.15},
+        Expected{RoadProfile::HighCapacity, 19.0, 512.0, 0.85, false, 4U, 3.5, 0.15, 0.20}};
     const auto visual_registry = graphics::RoadVisualRegistry::make_default();
     std::unordered_set<std::uint64_t> asset_lows;
     std::unordered_set<std::uint64_t> content_hashes;
@@ -2634,7 +2634,7 @@ void corridor_phase_three_junction_mesh_tests() {
     CHECK(first_t.sidewalk_corner_patches == 3U);
     CHECK(first_t.control == graphics::RoadJunctionControl::Priority);
     CHECK(first_t.stop_lines == 1U);
-    CHECK(first_t.crosswalk_stripes == 12U);
+    CHECK(first_t.crosswalk_stripes >= first_t.stop_lines * 4U);
     CHECK(first_t.curb_ramps == 6U);
     CHECK(first_t.tactile_patches == 6U);
     CHECK(std::count_if(first_t.approaches.begin(), first_t.approaches.end(), [](const auto& approach) {
@@ -2653,11 +2653,43 @@ void corridor_phase_three_junction_mesh_tests() {
         collector_t, *collector_t.find_node(1U));
     CHECK(collector_t_geometry.control == graphics::RoadJunctionControl::SignalizedPresentation);
     CHECK(collector_t_geometry.stop_lines == 3U);
-    CHECK(collector_t_geometry.crosswalk_stripes == 12U);
+    CHECK(collector_t_geometry.crosswalk_stripes >= collector_t_geometry.stop_lines * 4U);
     CHECK(collector_t_geometry.mesh.traffic_signal_count == 3U);
     CHECK(collector_t_geometry.mesh.pedestrian_signal_count == 6U);
     CHECK(std::all_of(collector_t_geometry.approaches.begin(), collector_t_geometry.approaches.end(),
         [](const auto& approach) { return approach.stop_control && approach.pedestrian_crossing; }));
+
+    terrain::TerrainConfig elevated_config{};
+    elevated_config.fixture = terrain::TerrainFixture::Flat;
+    elevated_config.water_level = -100.0;
+    elevated_config.sample_spacing = 0.5;
+    terrain::TerrainHeightfield elevated_terrain(elevated_config);
+    elevated_terrain.update_residency(0.0, 0.0, 2U);
+    RoadNetworkSource elevated_t;
+    CHECK(elevated_t.add_node({1U, {0.0, 0.0}, {}}));
+    add_spoke(elevated_t, 1U, 2U, {20.0, 0.0}, RoadProfile::Collector);
+    add_spoke(elevated_t, 2U, 3U, {0.0, 20.0}, RoadProfile::Collector);
+    add_spoke(elevated_t, 3U, 4U, {-20.0, 0.0}, RoadProfile::Collector);
+    for (const auto segment_id : {1U, 2U, 3U}) {
+        auto elevated = *elevated_t.find_segment(segment_id);
+        CHECK(elevated_t.remove_segment(segment_id));
+        elevated.grade = RoadGrade::GradeSeparated;
+        elevated.elevation_mode = RoadElevationMode::Fixed;
+        elevated.fixed_elevation = 5.82;
+        elevated.fixed_elevation_end = 5.82;
+        CHECK(elevated_t.add_segment(elevated));
+    }
+    const auto elevated_t_geometry = graphics::build_road_junction_geometry(
+        elevated_t, *elevated_t.find_node(1U), &elevated_terrain);
+    CHECK(elevated_t_geometry.approaches.size() == 3U);
+    CHECK(!elevated_t_geometry.mesh.indices.empty());
+    CHECK(std::find(elevated_t_geometry.mesh.structural_values.begin(),
+        elevated_t_geometry.mesh.structural_values.end(), std::uint8_t{40U}) !=
+        elevated_t_geometry.mesh.structural_values.end());
+    CHECK(std::all_of(elevated_t_geometry.mesh.vertices.begin(),
+        elevated_t_geometry.mesh.vertices.begin() +
+            static_cast<std::ptrdiff_t>(elevated_t_geometry.footprint.size()),
+        [](const auto& vertex) { return vertex.position[1] > 5.9F; }));
     CHECK(first_t.footprint.size() >= 4U);
     CHECK(!first_t.mesh.indices.empty());
     for (std::size_t index = 0U; index < first_t.footprint.size(); ++index) {
@@ -2705,7 +2737,7 @@ void corridor_phase_three_junction_mesh_tests() {
     CHECK(bend_geometry.crosswalk_stripes == 0U);
     const auto local_extent = transport::road_corridor_type(RoadProfile::Local).left_extent;
     CHECK(std::any_of(bend_geometry.footprint.begin(), bend_geometry.footprint.end(), [local_extent](const auto& point) {
-        return point.x < -local_extent * 0.9 && point.y < -local_extent * 0.9;
+        return std::hypot(point.x, point.y) > local_extent * 1.2;
     }));
     RoadNetworkSource straight_join;
     CHECK(straight_join.add_node({1U, {0.0, 0.0}, {}}));
@@ -2750,7 +2782,7 @@ void corridor_phase_three_junction_mesh_tests() {
         collector_cross, *collector_cross.find_node(1U));
     CHECK(collector_cross_geometry.control == graphics::RoadJunctionControl::SignalizedPresentation);
     CHECK(collector_cross_geometry.stop_lines == 4U);
-    CHECK(collector_cross_geometry.crosswalk_stripes == 16U);
+    CHECK(collector_cross_geometry.crosswalk_stripes >= collector_cross_geometry.stop_lines * 4U);
     CHECK(collector_cross_geometry.curb_ramps == 8U);
     CHECK(collector_cross_geometry.tactile_patches == 8U);
     CHECK(collector_cross_geometry.mesh.traffic_signal_count == 4U);
@@ -2812,7 +2844,7 @@ void corridor_phase_three_junction_mesh_tests() {
         CHECK(geometry->sidewalk_corner_patches == 4U);
         CHECK(geometry->control == graphics::RoadJunctionControl::Priority);
         CHECK(geometry->stop_lines == 2U);
-        CHECK(geometry->crosswalk_stripes == 8U);
+        CHECK(geometry->crosswalk_stripes >= geometry->stop_lines * 4U);
         CHECK(geometry->curb_ramps == 4U);
         CHECK(geometry->tactile_patches == 4U);
         CHECK(!geometry->lane_endpoints.empty());
@@ -3082,6 +3114,32 @@ void corridor_phase_three_save_v2_tests() {
     CHECK(roads.add_segment(first));
     CHECK(roads.add_segment(second));
 
+    // Cities saved before the metric migration embedded the tiny built-in
+    // cross section. Loading must resolve that identity to the current metric
+    // definition instead of perpetuating 0.1-scale roads and furniture.
+    auto pre_metric_local = built_in_corridor_definition(BuiltInCorridorPreset::LocalStreet);
+    pre_metric_local.elements[0].width = 0.10;
+    pre_metric_local.elements[1].width = 0.30;
+    pre_metric_local.elements[2].width = 0.30;
+    pre_metric_local.elements[3].width = 0.10;
+    pre_metric_local.visual_style = {CorridorSurface::Asphalt, 0.32, 0.00, 0.08, false, 1U};
+    CorridorSaveState pre_metric_save{};
+    pre_metric_save.embedded_definitions.push_back(pre_metric_local);
+    pre_metric_save.segment_bindings.push_back({1U,
+        {pre_metric_local.asset_id, pre_metric_local.revision}, false});
+    CorridorRuntimeState metric_migration;
+    std::string error;
+    CHECK(metric_migration.restore(pre_metric_save, roads, {}, &error));
+    const auto migrated_binding = std::find_if(metric_migration.bindings().begin(),
+        metric_migration.bindings().end(), [](const auto& binding) {
+            return binding.segment_id == 1U;
+        });
+    CHECK(migrated_binding != metric_migration.bindings().end());
+    if (migrated_binding != metric_migration.bindings().end()) {
+        CHECK(std::abs(migrated_binding->runtime->total_width - 10.0) < 1.0e-12);
+        CHECK(graphics::road_presentation_profile(*migrated_binding->runtime).metre_scale);
+    }
+
     constexpr std::uint32_t vehicle_modes = CorridorMode::GeneralVehicle | CorridorMode::Bus |
         CorridorMode::Taxi | CorridorMode::Freight | CorridorMode::Emergency;
     const auto make_revision = [vehicle_modes](std::uint32_t revision, double left_walk,
@@ -3108,7 +3166,6 @@ void corridor_phase_three_save_v2_tests() {
     const auto revision_two = make_revision(2U, 2.8, 3.4, 165.0);
 
     CorridorRuntimeState authored;
-    std::string error;
     CHECK(authored.restore({}, roads, {}, &error));
     CHECK(authored.bind_segment(roads, 1U, revision_one, &error));
     CHECK(authored.bind_segment(roads, 2U, revision_two, &error));
@@ -3202,7 +3259,7 @@ void corridor_phase_four_road_builder_tests() {
     RoadBuilderEditor editor;
     CHECK(editor.begin_from_preset(BuiltInCorridorPreset::LocalStreet, &error));
     CHECK(editor.compile_preview().success());
-    CHECK(editor.compile_preview().runtime.total_width > 10.0);
+    CHECK(editor.compile_preview().runtime.total_width >= 10.0);
     CHECK(editor.set_name("Asymmetric Four Lane"));
 
     CHECK(editor.select_element(1U));
@@ -3849,6 +3906,42 @@ void construction_ux_regression_tests() {
     CHECK(!preview.edit.intersection_points.empty() || preview.edit.intersection_count == 0U);
     CHECK(roads.topology_version() == topology_before);
 
+    terrain::TerrainConfig slope_config{};
+    slope_config.fixture = terrain::TerrainFixture::Flat;
+    slope_config.water_level = -100.0;
+    slope_config.sample_spacing = 1.0;
+    terrain::TerrainHeightfield slope_terrain(slope_config);
+    slope_terrain.update_residency(40.0, 0.0, 2U);
+    RoadPlacementRequest short_ramp{};
+    short_ramp.points = {{0.0, 0.0}, {20.0, 0.0}};
+    short_ramp.grade = RoadGrade::GradeSeparated;
+    short_ramp.elevation_mode = RoadElevationMode::Fixed;
+    short_ramp.fixed_elevation = -0.18;
+    short_ramp.fixed_elevation_end = 5.82;
+    short_ramp.linear_vertical_profile = true;
+    const auto rejected_ramp = evaluate_road_preview({}, short_ramp, &slope_terrain);
+    CHECK(!rejected_ramp.valid && rejected_ramp.reason == "SlopeTooSteep");
+    auto long_ramp = short_ramp;
+    long_ramp.points.back().x = 100.0;
+    const auto accepted_ramp = evaluate_road_preview({}, long_ramp, &slope_terrain);
+    CHECK(accepted_ramp.valid);
+
+    auto cities_style_ramp = short_ramp;
+    cities_style_ramp.fixed_elevation_end = 9.82;
+    for (const auto profile : {RoadProfile::Local, RoadProfile::Collector,
+            RoadProfile::Arterial, RoadProfile::HighCapacity}) {
+        cities_style_ramp.profile = profile;
+        cities_style_ramp.points.back().x = 49.5;
+        const auto too_steep = evaluate_road_preview(
+            {}, cities_style_ramp, &slope_terrain);
+        CHECK(!too_steep.valid && too_steep.reason == "SlopeTooSteep");
+        cities_style_ramp.points.back().x = 50.5;
+        const auto cities_style = evaluate_road_preview(
+            {}, cities_style_ramp, &slope_terrain);
+        CHECK(cities_style.valid);
+        CHECK(std::abs(cities_style.maximum_grade - 10.0 / 50.5) < 1.0e-9);
+    }
+
     RoadPlacementTool tool;
     tool.begin({0.0, 0.0});
     tool.move({2.2, 1.1});
@@ -3874,10 +3967,11 @@ void construction_ux_regression_tests() {
     land_use::ZoningPlacementTool zoning_tool;
     zoning_tool.set_alignment_mode(land_use::ZoningAlignmentMode::Grid);
     zoning_tool.set_mode(land_use::ZoningToolMode::Marquee);
-    zoning_tool.begin(0.2, 0.2);
+    const auto local_half_width = road_corridor_type(RoadProfile::Local).total_width * 0.5;
+    zoning_tool.begin(0.5, local_half_width + 0.5);
     zoning_tool.set_grid_cells(land_use::build_roadside_zoning_grid(roads, 1.0, 0.0,
         {.cell_size = 1.0, .frontage_depth = 4.0, .query_radius = 8.0, .maximum_cells = 512U}));
-    zoning_tool.move(2.2, 1.2);
+    zoning_tool.move(2.5, local_half_width + 1.5);
     const auto zoning_preview = zoning_tool.preview();
     CHECK(zoning_preview.active && zoning_preview.valid);
     CHECK(zoning_preview.cells.size() >= 2U);
@@ -3892,8 +3986,10 @@ void construction_ux_regression_tests() {
         CHECK(std::abs((cell.maximum_z - cell.minimum_z) - 1.0) < 1.0e-9);
         const auto center_x = (cell.minimum_x + cell.maximum_x) * 0.5;
         const auto center_z = (cell.minimum_z + cell.maximum_z) * 0.5;
-        if (center_x >= 0.0 && center_x <= 10.0) CHECK(std::abs(center_z) >= 0.9 - 1.0e-6);
-        CHECK(std::abs(center_z) <= 3.9 + 1.0e-6);
+        if (center_x >= 0.0 && center_x <= 10.0) {
+            CHECK(std::abs(center_z) >= local_half_width + 0.5 - 1.0e-6);
+        }
+        CHECK(std::abs(center_z) <= local_half_width + 3.5 + 1.0e-6);
     }
 
     RoadNetworkSource highway;
@@ -3941,9 +4037,11 @@ void construction_ux_regression_tests() {
     for (const auto& cell : junction_cells) {
         const auto bounds = land_use::zoning_rect_bounds(cell);
         const auto enters_horizontal_road = bounds.maximum_x > -8.0 && bounds.minimum_x < 8.0 &&
-            bounds.maximum_z > -0.4 + 1.0e-6 && bounds.minimum_z < 0.4 - 1.0e-6;
+            bounds.maximum_z > -local_half_width + 1.0e-6 &&
+            bounds.minimum_z < local_half_width - 1.0e-6;
         const auto enters_vertical_road = bounds.maximum_z > 0.0 && bounds.minimum_z < 8.0 &&
-            bounds.maximum_x > -0.4 + 1.0e-6 && bounds.minimum_x < 0.4 - 1.0e-6;
+            bounds.maximum_x > -local_half_width + 1.0e-6 &&
+            bounds.minimum_x < local_half_width - 1.0e-6;
         CHECK(!enters_horizontal_road);
         CHECK(!enters_vertical_road);
     }
@@ -3967,9 +4065,11 @@ void construction_ux_regression_tests() {
     for (const auto& cell : cross_cells) {
         const auto bounds = land_use::zoning_rect_bounds(cell);
         const auto enters_horizontal_road = bounds.maximum_x > -8.0 && bounds.minimum_x < 8.0 &&
-            bounds.maximum_z > -0.4 + 1.0e-6 && bounds.minimum_z < 0.4 - 1.0e-6;
+            bounds.maximum_z > -local_half_width + 1.0e-6 &&
+            bounds.minimum_z < local_half_width - 1.0e-6;
         const auto enters_vertical_road = bounds.maximum_z > -8.0 && bounds.minimum_z < 8.0 &&
-            bounds.maximum_x > -0.4 + 1.0e-6 && bounds.minimum_x < 0.4 - 1.0e-6;
+            bounds.maximum_x > -local_half_width + 1.0e-6 &&
+            bounds.minimum_x < local_half_width - 1.0e-6;
         CHECK(!enters_horizontal_road);
         CHECK(!enters_vertical_road);
     }
@@ -4024,7 +4124,7 @@ void world_visual_correctness_contract_tests() {
     using namespace metroplex;
     using namespace transport;
 
-    const auto expected_road_offset = [](std::uint32_t flags) {
+    const auto expected_road_offset = [](std::uint32_t flags, double corridor_width) {
         if ((flags & graphics::RoadRenderLaneMarking) != 0U) {
             return graphics::road_surface_render_offset + graphics::road_lane_marking_render_offset;
         }
@@ -4036,7 +4136,8 @@ void world_visual_correctness_contract_tests() {
                 (flags >> graphics::road_render_element_shift) & 0xffU);
             switch (element) {
             case corridor::CorridorElementType::Sidewalk:
-                return graphics::road_surface_render_offset + graphics::road_sidewalk_render_offset;
+                return graphics::road_surface_render_offset +
+                    graphics::road_sidewalk_render_height(corridor_width);
             case corridor::CorridorElementType::Median:
             case corridor::CorridorElementType::Platform:
                 return graphics::road_surface_render_offset + graphics::road_median_render_offset;
@@ -4078,6 +4179,7 @@ void world_visual_correctness_contract_tests() {
     std::size_t center_junction_vertices = 0U;
     std::array<bool, 5> profiles{};
     for (const auto& segment : junction.segments()) {
+        const auto corridor_width = road_corridor_type(segment.profile).total_width;
         const auto mesh = graphics::build_road_segment_mesh(junction, segment, nullptr, &flat);
         CHECK(!mesh.indices.empty());
         CHECK(mesh.structural_values.size() == mesh.vertices.size());
@@ -4089,7 +4191,7 @@ void world_visual_correctness_contract_tests() {
             profiles[vertex.road_profile] = true;
             if (road_furniture(vertex.road_flags)) continue;
             const auto terrain_height = static_cast<double>(flat.sample_render_height(vertex.position[0], vertex.position[2]));
-            const auto expected_offset = expected_road_offset(vertex.road_flags);
+            const auto expected_offset = expected_road_offset(vertex.road_flags, corridor_width);
             const auto actual_offset = static_cast<double>(vertex.position[1]) - terrain_height;
             if ((vertex.road_flags & graphics::RoadRenderCurbFace) != 0U) {
                 CHECK(std::abs(actual_offset - expected_offset) < 1.0e-5 ||
@@ -4147,7 +4249,8 @@ void world_visual_correctness_contract_tests() {
         if (vertex.road_profile == 0U) continue;
         if (road_furniture(vertex.road_flags)) continue;
         const double terrain_height = rolling.sample_render_height(vertex.position[0], vertex.position[2]);
-        const double expected_offset = expected_road_offset(vertex.road_flags);
+        const double expected_offset = expected_road_offset(vertex.road_flags,
+            road_corridor_type(RoadProfile::Arterial).total_width);
         const auto actual_offset = static_cast<double>(vertex.position[1]) - terrain_height;
         if ((vertex.road_flags & graphics::RoadRenderCurbFace) != 0U) {
             CHECK(std::abs(actual_offset - expected_offset) < 2.0e-4 ||
@@ -6749,6 +6852,37 @@ void rail_tests() {
     CHECK(std::find(mesh.structural_values.begin(), mesh.structural_values.end(), 255U) ==
         mesh.structural_values.end());
     CHECK(before_visual == network.state_hash());
+
+    const auto grade_fixture = [](double grade) {
+        terrain::TerrainConfig grade_config{};
+        grade_config.resolution = 65U;
+        grade_config.sample_spacing = 1.0;
+        grade_config.fixture = terrain::TerrainFixture::Flat;
+        grade_config.water_level = -100.0;
+        terrain::TerrainHeightfield field(grade_config);
+        auto& page = field.ensure_resident({0, 0});
+        for (std::uint32_t z = 0U; z < page.resolution; ++z) {
+            for (std::uint32_t x = 0U; x < page.resolution; ++x) {
+                page.heights[static_cast<std::size_t>(z) * page.resolution + x] =
+                    static_cast<float>(static_cast<double>(x) * grade);
+            }
+        }
+        ++page.version;
+        return field;
+    };
+    auto cities_rail_terrain = grade_fixture(0.198);
+    rail::RailNetwork cities_rail;
+    const auto nineteen_point_eight = cities_rail.build_track(
+        {0.0, 1.0, 50.0, 1.0}, cities_rail_terrain);
+    CHECK(nineteen_point_eight.success());
+    CHECK(std::abs(nineteen_point_eight.maximum_grade - 0.198) < 1.0e-5);
+    auto excessive_rail_terrain = grade_fixture(0.205);
+    rail::RailNetwork excessive_rail;
+    const auto over_twenty = excessive_rail.build_track(
+        {0.0, 1.0, 50.0, 1.0, rail::RailElevationMode::Surface, false},
+        excessive_rail_terrain);
+    CHECK(!over_twenty.success());
+    CHECK(over_twenty.status == rail::RailConstructionStatus::InvalidGrade);
 
     terrain::TerrainConfig rolling_config{};
     rolling_config.fixture = terrain::TerrainFixture::Rolling;

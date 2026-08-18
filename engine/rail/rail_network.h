@@ -2,6 +2,7 @@
 
 #include "engine/terrain/terrain_heightfield.h"
 #include "engine/terrain/water_geography.h"
+#include "engine/transport/network_grade.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -78,7 +79,7 @@ struct RailTrackPlacementRequest {
     double end_z = 0.0;
     RailElevationMode elevation_mode = RailElevationMode::Surface;
     bool allow_automatic_bridge = true;
-    double max_grade = 0.03;
+    double max_grade = transport::network_maximum_average_grade;
 };
 
 struct RailConstructionResult {

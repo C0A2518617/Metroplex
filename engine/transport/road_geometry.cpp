@@ -84,7 +84,26 @@ double polyline_length(std::span<const RoadGeometryPoint> points) noexcept {
 
 double road_vertical_profile_blend(double t) noexcept {
     t = std::clamp(t, 0.0, 1.0);
-    return t * t * (3.0 - 2.0 * t);
+    // Use short C2 vertical curves at the ends and a constant grade through
+    // the middle, as a real ramp would. Applying smootherstep to the entire
+    // run made its peak grade 1.875 times the average and forced even a 2 m
+    // rise to consume an unnecessarily long distance. This profile peaks at
+    // only 1.25 times the average while still meeting level decks smoothly.
+    constexpr double transition = 0.20;
+    constexpr double peak_gradient = 1.0 / (1.0 - transition);
+    const auto integrated_smootherstep = [](double u) noexcept {
+        const auto u2 = u * u;
+        const auto u4 = u2 * u2;
+        return u4 * (u2 - 3.0 * u + 2.5);
+    };
+    if (t < transition) {
+        return peak_gradient * transition * integrated_smootherstep(t / transition);
+    }
+    if (t > 1.0 - transition) {
+        return 1.0 - peak_gradient * transition *
+            integrated_smootherstep((1.0 - t) / transition);
+    }
+    return peak_gradient * (t - transition * 0.5);
 }
 
 } // namespace metroplex::transport

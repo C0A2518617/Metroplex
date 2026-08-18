@@ -47,8 +47,8 @@ bool is_user_corridor_asset(CorridorAssetId id) noexcept {
 
 bool RoadBuilderEditor::begin_from_preset(BuiltInCorridorPreset preset, std::string* error) {
     draft_ = built_in_corridor_definition(preset);
-    // Built-ins retain their legacy gameplay scale for old cities. A duplicated
-    // asset is authored in the v2 metric cross-section scale exposed by the UI.
+    // Imported pre-metric assets are expanded into the metric cross-section scale
+    // exposed by the editor. Current built-ins already use metres.
     if (compile_corridor_definition(*draft_).runtime.total_width < 3.0) {
         for (auto& element : draft_->elements) {
             switch (element.type) {

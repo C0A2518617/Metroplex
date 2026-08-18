@@ -22,17 +22,17 @@ CorridorDefinition local_street() {
     value.asset_id = built_in_corridor_asset_id(BuiltInCorridorPreset::LocalStreet);
     value.name = "LocalStreet";
     value.elements = {
-        element(1U, CorridorElementType::Sidewalk, 0.10, CorridorDirection::Bidirectional,
+        element(1U, CorridorElementType::Sidewalk, 2.0, CorridorDirection::Bidirectional,
             mode_mask(CorridorMode::Pedestrian), CorridorSurface::Paving, true, true, 5.0, 0.0),
-        element(2U, CorridorElementType::VehicleLane, 0.30, CorridorDirection::Backward,
+        element(2U, CorridorElementType::VehicleLane, 3.0, CorridorDirection::Backward,
             road_modes, CorridorSurface::Asphalt, false, false, 40.0, 128.0),
-        element(3U, CorridorElementType::VehicleLane, 0.30, CorridorDirection::Forward,
+        element(3U, CorridorElementType::VehicleLane, 3.0, CorridorDirection::Forward,
             road_modes, CorridorSurface::Asphalt, false, false, 40.0, 128.0),
-        element(4U, CorridorElementType::Sidewalk, 0.10, CorridorDirection::Bidirectional,
+        element(4U, CorridorElementType::Sidewalk, 2.0, CorridorDirection::Bidirectional,
             mode_mask(CorridorMode::Pedestrian), CorridorSurface::Paving, true, true, 5.0, 0.0)};
-    value.geometry_rules = {1.0, 0.12};
+    value.geometry_rules = {8.0, transport::network_maximum_average_grade};
     value.simulation_rules.free_flow_cost = 1.50;
-    value.visual_style = {CorridorSurface::Asphalt, 0.32, 0.00, 0.08, false, 1U};
+    value.visual_style = {CorridorSurface::Asphalt, 3.0, 0.10, 0.15, false, 1U};
     return value;
 }
 
@@ -41,17 +41,17 @@ CorridorDefinition collector() {
     value.asset_id = built_in_corridor_asset_id(BuiltInCorridorPreset::Collector);
     value.name = "Collector";
     value.elements = {
-        element(1U, CorridorElementType::Sidewalk, 0.125, CorridorDirection::Bidirectional,
+        element(1U, CorridorElementType::Sidewalk, 2.5, CorridorDirection::Bidirectional,
             mode_mask(CorridorMode::Pedestrian), CorridorSurface::Paving, true, true, 5.0, 0.0),
-        element(2U, CorridorElementType::VehicleLane, 0.40, CorridorDirection::Backward,
+        element(2U, CorridorElementType::VehicleLane, 3.25, CorridorDirection::Backward,
             road_modes, CorridorSurface::Asphalt, false, false, 50.0, 192.0),
-        element(3U, CorridorElementType::VehicleLane, 0.40, CorridorDirection::Forward,
+        element(3U, CorridorElementType::VehicleLane, 3.25, CorridorDirection::Forward,
             road_modes, CorridorSurface::Asphalt, false, false, 50.0, 192.0),
-        element(4U, CorridorElementType::Sidewalk, 0.125, CorridorDirection::Bidirectional,
+        element(4U, CorridorElementType::Sidewalk, 2.5, CorridorDirection::Bidirectional,
             mode_mask(CorridorMode::Pedestrian), CorridorSurface::Paving, true, true, 5.0, 0.0)};
-    value.geometry_rules = {1.5, 0.10};
+    value.geometry_rules = {12.0, transport::network_maximum_average_grade};
     value.simulation_rules.free_flow_cost = 1.30;
-    value.visual_style = {CorridorSurface::Asphalt, 0.36, 0.03, 0.09, false, 2U};
+    value.visual_style = {CorridorSurface::Asphalt, 3.25, 0.10, 0.15, false, 2U};
     return value;
 }
 
@@ -60,23 +60,23 @@ CorridorDefinition arterial() {
     value.asset_id = built_in_corridor_asset_id(BuiltInCorridorPreset::Arterial);
     value.name = "Arterial";
     value.elements = {
-        element(1U, CorridorElementType::Sidewalk, 0.125, CorridorDirection::Bidirectional,
+        element(1U, CorridorElementType::Sidewalk, 3.0, CorridorDirection::Bidirectional,
             mode_mask(CorridorMode::Pedestrian), CorridorSurface::Paving, true, true, 5.0, 0.0),
-        element(2U, CorridorElementType::VehicleLane, 0.25, CorridorDirection::Backward,
+        element(2U, CorridorElementType::VehicleLane, 3.25, CorridorDirection::Backward,
             road_modes, CorridorSurface::Concrete, false, false, 60.0, 128.0),
-        element(3U, CorridorElementType::VehicleLane, 0.25, CorridorDirection::Backward,
+        element(3U, CorridorElementType::VehicleLane, 3.25, CorridorDirection::Backward,
             road_modes, CorridorSurface::Concrete, false, false, 60.0, 128.0),
-        element(4U, CorridorElementType::Median, 0.10, CorridorDirection::None,
+        element(4U, CorridorElementType::Median, 1.2, CorridorDirection::None,
             0U, CorridorSurface::Concrete, false, false, 0.0, 0.0),
-        element(5U, CorridorElementType::VehicleLane, 0.25, CorridorDirection::Forward,
+        element(5U, CorridorElementType::VehicleLane, 3.25, CorridorDirection::Forward,
             road_modes, CorridorSurface::Concrete, false, false, 60.0, 128.0),
-        element(6U, CorridorElementType::VehicleLane, 0.25, CorridorDirection::Forward,
+        element(6U, CorridorElementType::VehicleLane, 3.25, CorridorDirection::Forward,
             road_modes, CorridorSurface::Concrete, false, false, 60.0, 128.0),
-        element(7U, CorridorElementType::Sidewalk, 0.125, CorridorDirection::Bidirectional,
+        element(7U, CorridorElementType::Sidewalk, 3.0, CorridorDirection::Bidirectional,
             mode_mask(CorridorMode::Pedestrian), CorridorSurface::Paving, true, true, 5.0, 0.0)};
-    value.geometry_rules = {2.0, 0.08};
+    value.geometry_rules = {16.0, transport::network_maximum_average_grade};
     value.simulation_rules.free_flow_cost = 1.10;
-    value.visual_style = {CorridorSurface::Concrete, 0.42, 0.05, 0.10, true, 3U};
+    value.visual_style = {CorridorSurface::Concrete, 3.25, 0.10, 0.15, true, 3U};
     return value;
 }
 
@@ -85,24 +85,24 @@ CorridorDefinition highway() {
     value.asset_id = built_in_corridor_asset_id(BuiltInCorridorPreset::Highway);
     value.name = "Highway";
     value.elements = {
-        element(1U, CorridorElementType::Shoulder, 0.10, CorridorDirection::None,
+        element(1U, CorridorElementType::Shoulder, 1.5, CorridorDirection::None,
             mode_mask(CorridorMode::Emergency), CorridorSurface::Asphalt, false, false, 0.0, 0.0),
-        element(2U, CorridorElementType::VehicleLane, 0.40, CorridorDirection::Backward,
+        element(2U, CorridorElementType::VehicleLane, 3.5, CorridorDirection::Backward,
             road_modes, CorridorSurface::Asphalt, false, false, 100.0, 256.0),
-        element(3U, CorridorElementType::VehicleLane, 0.40, CorridorDirection::Backward,
+        element(3U, CorridorElementType::VehicleLane, 3.5, CorridorDirection::Backward,
             road_modes, CorridorSurface::Asphalt, false, false, 100.0, 256.0),
-        element(4U, CorridorElementType::Median, 0.20, CorridorDirection::None,
+        element(4U, CorridorElementType::Median, 2.0, CorridorDirection::None,
             0U, CorridorSurface::Concrete, false, false, 0.0, 0.0),
-        element(5U, CorridorElementType::VehicleLane, 0.40, CorridorDirection::Forward,
+        element(5U, CorridorElementType::VehicleLane, 3.5, CorridorDirection::Forward,
             road_modes, CorridorSurface::Asphalt, false, false, 100.0, 256.0),
-        element(6U, CorridorElementType::VehicleLane, 0.40, CorridorDirection::Forward,
+        element(6U, CorridorElementType::VehicleLane, 3.5, CorridorDirection::Forward,
             road_modes, CorridorSurface::Asphalt, false, false, 100.0, 256.0),
-        element(7U, CorridorElementType::Shoulder, 0.10, CorridorDirection::None,
+        element(7U, CorridorElementType::Shoulder, 1.5, CorridorDirection::None,
             mode_mask(CorridorMode::Emergency), CorridorSurface::Asphalt, false, false, 0.0, 0.0)};
-    value.geometry_rules = {4.0, 0.06};
+    value.geometry_rules = {24.0, transport::network_maximum_average_grade};
     value.node_rules.allow_at_grade_intersections = false;
     value.simulation_rules.free_flow_cost = 0.85;
-    value.visual_style = {CorridorSurface::Asphalt, 0.50, 0.07, 0.12, true, 4U};
+    value.visual_style = {CorridorSurface::Asphalt, 3.5, 0.15, 0.20, true, 4U};
     return value;
 }
 
@@ -119,7 +119,7 @@ CorridorDefinition japanese_two_lane() {
             road_modes, CorridorSurface::Asphalt, false, false, 40.0, 128.0),
         element(4U, CorridorElementType::Sidewalk, 2.5, CorridorDirection::Bidirectional,
             mode_mask(CorridorMode::Pedestrian), CorridorSurface::Paving, true, true, 5.0, 0.0)};
-    value.geometry_rules = {8.0, 0.10};
+    value.geometry_rules = {8.0, transport::network_maximum_average_grade};
     value.simulation_rules.free_flow_cost = 1.50;
     value.visual_style = {CorridorSurface::Asphalt, 3.25, 0.10, 0.15, false, 1U};
     return value;
@@ -157,7 +157,7 @@ CorridorDefinition japanese_four_lane() {
             road_modes, CorridorSurface::Asphalt, false, false, 50.0, 160.0),
         element(7U, CorridorElementType::Sidewalk, 3.0, CorridorDirection::Bidirectional,
             mode_mask(CorridorMode::Pedestrian), CorridorSurface::Paving, true, true, 5.0, 0.0)};
-    value.geometry_rules = {12.0, 0.08};
+    value.geometry_rules = {12.0, transport::network_maximum_average_grade};
     value.simulation_rules.free_flow_cost = 1.15;
     value.visual_style = {CorridorSurface::Asphalt, 3.25, 0.10, 0.15, true, 3U};
     return value;
@@ -186,7 +186,7 @@ CorridorDefinition japanese_six_lane() {
             road_modes, CorridorSurface::Asphalt, false, false, 60.0, 192.0),
         element(9U, CorridorElementType::Sidewalk, 3.0, CorridorDirection::Bidirectional,
             mode_mask(CorridorMode::Pedestrian), CorridorSurface::Paving, true, true, 5.0, 0.0)};
-    value.geometry_rules = {16.0, 0.07};
+    value.geometry_rules = {16.0, transport::network_maximum_average_grade};
     value.simulation_rules.free_flow_cost = 1.00;
     value.visual_style = {CorridorSurface::Asphalt, 3.25, 0.10, 0.15, true, 3U};
     return value;
@@ -223,7 +223,7 @@ CorridorDefinition japanese_eight_lane() {
             mode_mask(CorridorMode::Emergency), CorridorSurface::Asphalt, false, false, 0.0, 0.0),
         element(13U, CorridorElementType::Sidewalk, 3.5, CorridorDirection::Bidirectional,
             mode_mask(CorridorMode::Pedestrian), CorridorSurface::Paving, true, true, 5.0, 0.0)};
-    value.geometry_rules = {20.0, 0.06};
+    value.geometry_rules = {20.0, transport::network_maximum_average_grade};
     value.simulation_rules.free_flow_cost = 0.92;
     value.visual_style = {CorridorSurface::Asphalt, 3.25, 0.10, 0.15, true, 3U};
     return value;

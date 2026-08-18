@@ -75,8 +75,11 @@ build\dev\bin\metroplex.exe
 
 The app opens the normal DirectX 12 city view. Its default camera is a
 perspective terrain-following orbit camera: use WASD or middle-drag to pan,
-the mouse wheel to zoom, Q/E to rotate left/right, `[`/`]` to raise/lower the
-view angle, and right-drag to change yaw/pitch.
+the mouse wheel to zoom, Q/E to rotate left/right, R/F to raise/lower the
+view angle, and right-drag to change yaw/pitch. While building roads, `[`/`]`
+raise/lower the target road elevation by one metre.
+Road and rail construction guides use the endpoint-average grade, with the
+same 20% validity limit for every network type (so a displayed 19.8% is valid).
 Press Escape to close it.
 
 Normal play is frame-limited to 60 FPS by default, independently of VSync.

@@ -2690,7 +2690,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         road_cache.rebuild_geometry(road_source);
         if (road_benchmark_count == 0U) run_assignment();
         double terrain_brush_radius = 2.0;
-        core::log(core::LogLevel::Info, "Road: straight uses start/end clicks; simple curve uses start/tangent/end clicks; O one-way; G grade; C cycles geometry; B +6m overpass; T tunnel profile; N terrain profile; F select; Delete remove. Simulation: 1/2/4 speed, Space pause/resume. Mouse wheel zoom; hold WASD to smoothly pan; hold Q/E to rotate; hold [/ ] to change view angle; right-drag orbit; Z/X yaw. Zoning and road profiles are selected in the UI. Land value: F1/F2/F3/F4 residential/commercial/industrial/mixed heatmap. Civic: F5/F6/F7/F8 Fire/Police/Healthcare/Education heatmap and click-place facility, Delete removes nearest civic facility. Outcomes: F9 Human Capital, F10 Health. Housing: F11 price/rent, F12 vacancy, F13 development pressure, F14 density heatmap. Building development: Insert pressure view, Scroll Lock cycles viability/redevelopment/vacancy/density/construction/condition. Property: F15/F16/F17 commercial rent/vacancy/pressure, F18/F19/F20 industrial rent/vacancy/pressure. Migration: F21 attractiveness, F22 net migration, F23 blocked in-migration, F24 employment access/commute. Transport: PageUp job accessibility; PageDown cycles worker accessibility, commute burden, travel time, traffic flow, congestion, V-C. Goods: Home production, End cycle demand/unmet/freight/logistics/import-export. Terrain: R/L raise/lower; H flatten; J smooth; comma/period radius. Hydrology debug: --hydrology-debug. Utilities: U water line, Y sewage line, M power line, V water source, I power generator, P population, K treatment, Esc road mode.");
+        core::log(core::LogLevel::Info, "Road: straight uses start/end clicks; simple curve uses start/tangent/end clicks; O one-way; G grade; C cycles geometry; [ raises and ] lowers road elevation; B +6m overpass; T tunnel profile; N terrain profile; / select; Delete remove. Simulation: 1/2/4 speed, Space pause/resume. Mouse wheel zoom; hold WASD to smoothly pan; hold Q/E to rotate; hold R/F to change view angle; right-drag orbit; Z/X yaw. Zoning and road profiles are selected in the UI. Land value: F1/F2/F3/F4 residential/commercial/industrial/mixed heatmap. Civic: F5/F6/F7/F8 Fire/Police/Healthcare/Education heatmap and click-place facility, Delete removes nearest civic facility. Outcomes: F9 Human Capital, F10 Health. Housing: F11 price/rent, F12 vacancy, F13 development pressure, F14 density heatmap. Building development: Insert pressure view, Scroll Lock cycles viability/redevelopment/vacancy/density/construction/condition. Property: F15/F16/F17 commercial rent/vacancy/pressure, F18/F19/F20 industrial rent/vacancy/pressure. Migration: F21 attractiveness, F22 net migration, F23 blocked in-migration, F24 employment access/commute. Transport: PageUp job accessibility; PageDown cycles worker accessibility, commute burden, travel time, traffic flow, congestion, V-C. Goods: Home production, End cycle demand/unmet/freight/logistics/import-export. Terrain: +/- raise/lower; H flatten; J smooth; comma/period radius. Hydrology debug: --hydrology-debug. Utilities: U water line, Y sewage line, M power line, V water source, I power generator, P population, K treatment, Esc road mode.");
 
         if (save_self_test) {
             const auto city = capture_city_state(); std::string save_error;
@@ -3418,11 +3418,19 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 if (window.consume_key('B')) { road_height_offset = 6.0; preview_upload_required = true; }
                 if (window.consume_key('T')) { road_height_offset = -3.0; preview_upload_required = true; }
                 if (window.consume_key('N')) { road_height_offset = 0.0; preview_upload_required = true; }
+                if (window.consume_key(VK_OEM_4)) {
+                    road_height_offset = std::min(30.0, road_height_offset + 1.0);
+                    preview_upload_required = true;
+                }
+                if (window.consume_key(VK_OEM_6)) {
+                    road_height_offset = std::max(-12.0, road_height_offset - 1.0);
+                    preview_upload_required = true;
+                }
                 if (window.consume_key('A')) { road_tool.toggle_angle_snap(); preview_upload_required = true; }
                 if (window.consume_key('L')) { road_tool.toggle_length_snap(); preview_upload_required = true; }
                 if (window.consume_key('X')) { road_tool.toggle_grid_snap(); preview_upload_required = true; }
                 if (window.consume_key('P')) { road_tool.toggle_parallel(); preview_upload_required = true; }
-                if (window.consume_key('R') && civic_placement_mode) {
+                if (window.consume_key(VK_TAB) && civic_placement_mode) {
                     civic_placement_rotation += 3.14159265358979323846 * 0.5;
                     preview_upload_required = true;
                 }
@@ -3558,9 +3566,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 else player_ui.overlay = ui::OverlayKind::None;
                 if (!ui_icon_capture_path.empty()) force_ui_icon_showcase();
                 std::optional<terrain::TerrainBrush> terrain_brush;
-                if (window.consume_key('R')) terrain_brush = terrain::TerrainBrush{terrain::TerrainEditOperation::RaiseLower,
+                if (window.consume_key(VK_OEM_PLUS)) terrain_brush = terrain::TerrainBrush{terrain::TerrainEditOperation::RaiseLower,
                     cursor.x, cursor.y, terrain_brush_radius, 0.8, 0.0, terrain::TerrainBrushFalloff::Smooth};
-                if (window.consume_key('L')) terrain_brush = terrain::TerrainBrush{terrain::TerrainEditOperation::RaiseLower,
+                if (window.consume_key(VK_OEM_MINUS)) terrain_brush = terrain::TerrainBrush{terrain::TerrainEditOperation::RaiseLower,
                     cursor.x, cursor.y, terrain_brush_radius, -0.8, 0.0, terrain::TerrainBrushFalloff::Smooth};
                 if (window.consume_key('H')) terrain_brush = terrain::TerrainBrush{terrain::TerrainEditOperation::Flatten,
                     cursor.x, cursor.y, terrain_brush_radius, 0.65, terrain_pick.height, terrain::TerrainBrushFalloff::Smooth};
@@ -3634,8 +3642,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 }
                 const double keyboard_rotation = ((window.key_down('E') ? 1.0 : 0.0) -
                     (window.key_down('Q') ? 1.0 : 0.0)) * frame_delta * 1.7;
-                const double keyboard_angle = ((window.key_down(VK_OEM_4) ? 1.0 : 0.0) -
-                    (window.key_down(VK_OEM_6) ? 1.0 : 0.0)) * frame_delta * 1.2;
+                const double keyboard_angle = ((window.key_down('R') ? 1.0 : 0.0) -
+                    (window.key_down('F') ? 1.0 : 0.0)) * frame_delta * 1.2;
                 if (keyboard_rotation != 0.0 || keyboard_angle != 0.0) {
                     camera.yaw += keyboard_rotation;
                     camera.pitch = std::clamp(camera.pitch + keyboard_angle,
@@ -3653,7 +3661,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 }
                 if (window.consume_right_click()) { player_ui.cancel(); clear_player_views(); }
                 camera.yaw = std::remainder(camera.yaw, 6.2831853071795864769);
-                if (window.consume_key('F')) {
+                if (window.consume_key(VK_OEM_2)) {
                     selected = graphics::pick_road_segment(road_source, cursor, camera.world_height * 0.015);
                     road_cache.set_selected(selected);
                     page_upload_required = true;
@@ -4041,7 +4049,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             if (!rail_pending_start) rail_pending_start = cursor;
                             else {
                                 const rail::RailTrackPlacementRequest request{rail_pending_start->x, rail_pending_start->y, cursor.x, cursor.y,
-                                    rail::RailElevationMode::Surface, true, 0.03};
+                                    rail::RailElevationMode::Surface, true,
+                                    transport::network_maximum_average_grade};
                                 const auto built = rail_network.build_track(request, terrain_heightfield, &water_geography);
                                 if (built.success()) {
                                     (void)visual_finance.record_capital_expenditure(built.estimated_cost);
@@ -4503,6 +4512,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         << ",\"revenue\":" << hud.revenue
                         << ",\"expenses\":" << hud.expenses
                         << ",\"speed\":" << static_cast<unsigned int>(hud.speed)
+                        << ",\"roadElevation\":" << road_height_offset
                         << ",\"year\":" << game_session.calendar().year
                         << ",\"month\":" << static_cast<unsigned int>(game_session.calendar().month)
                         << ",\"hour\":" << static_cast<unsigned int>(clock.display_hour)
@@ -4511,6 +4521,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         << ",\"construction\":{\"active\":" << (road_tool.placing() || civic_placement_mode ? "true" : "false")
                         << ",\"valid\":" << ((road_tool.placing() ? road_preview_state.valid : !civic_placement_mode || civic_placement_preview.valid) ? "true" : "false")
                         << ",\"cost\":" << (road_tool.placing() ? road_preview_cost : civic_placement_mode ? civic_preview_cost : 0.0)
+                        << ",\"distance\":" << (road_tool.placing() ? road_preview_state.distance : 0.0)
+                        << ",\"grade\":" << (road_tool.placing() ? road_preview_state.maximum_grade * 100.0 : 0.0)
                         << ",\"reason\":\"" << json_escape(road_tool.placing() ? std::string_view{road_preview_state.reason} :
                             civic_placement_mode ? civic_placement_preview.reason : std::string_view{"Idle"}) << "\"}"
                         << ",\"tutorial\":{\"visible\":" << (tutorial_snapshot.visible ? "true" : "false")

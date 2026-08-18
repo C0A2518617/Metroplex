@@ -259,8 +259,23 @@
       const build = state.construction || {};
       construction.classList.toggle('active', Boolean(build.active));
       construction.classList.toggle('invalid', build.active && !build.valid);
-      if (build.active) construction.textContent = `${build.valid ? 'VALID' : 'INVALID'} · ${build.reason || 'Ready'} · COST $${Math.round(Number(build.cost) || 0).toLocaleString('ja-JP')}`;
+      const reasons = {
+        Ready: '建設可能',
+        SlopeTooSteep: '勾配が急すぎます',
+        InvalidGeometry: '形状が無効です',
+        InvalidLocation: '建設できない場所です',
+        InfrastructureConflict: '既存設備と干渉します',
+        InsufficientFunds: '資金が不足しています'
+      };
+      if (build.active) {
+        const guide = Number(build.distance) > 0 ?
+          ` · ${Number(build.distance).toFixed(1)}m · 勾配 ${Number(build.grade).toFixed(1)}%` : '';
+        construction.textContent = `${build.valid ? 'VALID' : 'INVALID'} · ${reasons[build.reason] || build.reason || '建設可能'}${guide} · COST $${Math.round(Number(build.cost) || 0).toLocaleString('ja-JP')}`;
+      }
     }
+    window.dispatchEvent(new CustomEvent('metroplex-road-elevation', {
+      detail: Number(state.roadElevation) || 0
+    }));
     const speedIndex = state.speed === 0 ? 0 : state.speed >= 4 ? 2 : 1;
     document.querySelectorAll('.speed button').forEach((button, index) =>
       button.classList.toggle('active', index === speedIndex));

@@ -42,6 +42,13 @@ bool CorridorRuntimeState::restore(const CorridorSaveState& saved,
     for (const auto& definition : saved.embedded_definitions) {
         const auto compiled = compile_corridor_definition(definition);
         if (!compiled.success()) return fail(error, "embedded corridor is invalid: " + compiled.error);
+        // Built-in assets are versioned by the executable, not by the city.  Older
+        // saves embedded the pre-metric cross sections (0.1 world unit per metre),
+        // which made a real 10 m elevation look ten times too tall.  Resolve these
+        // identities from the current built-in registry so loading a city performs
+        // the metric migration while user-authored assets remain self-contained.
+        if (built_in_corridor_registry().find_definition(
+            definition.asset_id, definition.revision) != nullptr) continue;
         const auto [iterator, inserted] = embedded.emplace(key(definition), &definition);
         if (!inserted) {
             const auto previous = compile_corridor_definition(*iterator->second);
