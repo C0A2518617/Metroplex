@@ -21,6 +21,8 @@ inline constexpr std::uint8_t rail_train_visual_code = 31U;
 // retain their existing meaning.
 inline constexpr std::uint32_t rail_station_concrete_surface = 1U;
 inline constexpr std::uint32_t rail_station_tile_surface = 2U;
+inline constexpr std::uint32_t rail_station_tactile_dot_surface = 3U;
+inline constexpr std::uint32_t rail_station_tactile_stripe_surface = 4U;
 inline constexpr std::size_t maximum_commuter_visual_cars = 1024U;
 inline constexpr std::size_t maximum_station_visual_components = 4096U;
 

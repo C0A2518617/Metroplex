@@ -252,20 +252,26 @@ int main() {
     rail::StationRuntimeDescriptor stationPresetRuntime;
     CHECK(rail::compile_station(stationPreset, stationPresetRuntime, &error) && stationPresetRuntime.platforms == 2 && stationPresetRuntime.tracks == 2);
     const auto stationVisual = graphics::build_station_preset_visual(stationPresetRuntime, {});
-    CHECK(stationVisual.vertices.size() == 48 && stationVisual.indices.size() == 216);
+    CHECK(stationVisual.vertices.size() == 80 && stationVisual.indices.size() == 360);
     CHECK(stationVisual.structural_values.size() == stationVisual.vertices.size());
     std::size_t concreteVertices = 0U;
     std::size_t tileVertices = 0U;
+    std::size_t tactileDotVertices = 0U;
+    std::size_t tactileStripeVertices = 0U;
     std::size_t untexturedTrackVertices = 0U;
     for (std::size_t index = 0U; index < stationVisual.vertices.size(); ++index) {
         const auto surface = (stationVisual.vertices[index].road_flags >>
             graphics::road_render_surface_shift) & 0xffU;
         if (surface == graphics::rail_station_concrete_surface) ++concreteVertices;
         else if (surface == graphics::rail_station_tile_surface) ++tileVertices;
+        else if (surface == graphics::rail_station_tactile_dot_surface) ++tactileDotVertices;
+        else if (surface == graphics::rail_station_tactile_stripe_surface) ++tactileStripeVertices;
         else if (surface == 0U && stationVisual.structural_values[index] ==
             graphics::rail_track_visual_code) ++untexturedTrackVertices;
     }
-    CHECK(concreteVertices == 8U && tileVertices == 24U && untexturedTrackVertices == 16U);
+    CHECK(concreteVertices == 8U && tileVertices == 24U &&
+        tactileDotVertices == 16U && tactileStripeVertices == 16U &&
+        untexturedTrackVertices == 16U);
     auto oversizedStationVisual = stationPresetRuntime;
     oversizedStationVisual.components.resize(graphics::maximum_station_visual_components + 1U);
     CHECK(graphics::build_station_preset_visual(oversizedStationVisual, {}).vertices.empty());
@@ -391,7 +397,7 @@ int main() {
     app::RailVerticalSliceMeshMetrics verticalMetrics;
     CHECK(verticalSlice.append_visuals(combinedRailMesh, network, 5.0,
         0.0, 0.0, 0.0, &verticalMetrics));
-    CHECK(verticalMetrics.vertices == 208U && verticalMetrics.indices == 696U);
+    CHECK(verticalMetrics.vertices == 240U && verticalMetrics.indices == 840U);
     CHECK(verticalMetrics.additional_draws == 0U && verticalMetrics.additional_uploads == 0U);
     CHECK(combinedRailMesh.vertices.size() == baseRailVertices + verticalMetrics.vertices);
     CHECK(combinedRailMesh.structural_values.size() == combinedRailMesh.vertices.size());

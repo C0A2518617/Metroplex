@@ -34,6 +34,9 @@ cbuffer TerrainMaterialConstants : register(b2) {
     float clipMaxZ;
 };
 
+cbuffer RoadTextureConstants : register(b1) { uint roadTextureSliceCount; };
+Texture2DArray roadTextures : register(t0);
+SamplerState roadTextureSampler : register(s0);
 Texture2D<float> directionalShadow : register(t1);
 SamplerComparisonState shadowSampler : register(s1);
 cbuffer SceneLightConstants : register(b3) {
@@ -263,6 +266,18 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     const float luma = dot(color, float3(0.30f, 0.59f, 0.11f));
     color = lerp(color, luma.xxx, highland * highland_desat);
     const float detail = 1.0f - lod;
+    if (roadTextureSliceCount >= 6U && detail > 0.0f && grass_f > 0.05f) {
+        const float2 grassUv = input.worldPosition.xz / 7.5f;
+        const float footprint = max(length(ddx(grassUv)), length(ddy(grassUv)));
+        const float grassSampleFade = grass_f * detail *
+            (1.0f - representation_unification) *
+            (1.0f - smoothstep(0.10f, 0.46f, footprint));
+        const float3 grassTexture = roadTextures.Sample(roadTextureSampler,
+            float3(grassUv, 5.0f)).rgb;
+        const float textureLuma = dot(grassTexture, float3(0.30f, 0.59f, 0.11f));
+        color *= lerp(1.0f.xxx, 0.74f + grassTexture * 0.52f +
+            (textureLuma - 0.5f) * 0.12f, grassSampleFade * 0.42f);
+    }
     color *= 0.92f + macro_noise * (macro_strength * 2.0f) * (1.0f - lod * 0.55f);
     color *= 0.94f + far_macro * (macro_strength * 1.6f);
     color *= 1.0f + (medium_noise - 0.5f) * medium_strength * 2.0f * detail;

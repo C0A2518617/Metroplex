@@ -363,6 +363,10 @@ RoadRenderMesh build_station_preset_visual(const rail::StationRuntimeDescriptor&
         return !std::isfinite(component.elevation);
     })) return mesh;
 
+    const std::size_t platform_count = static_cast<std::size_t>(std::count_if(
+        station.components.begin(), station.components.end(), [](const auto& component) {
+            return component.type == rail::StationComponentType::Platform;
+        }));
     const std::size_t prism_count = static_cast<std::size_t>(std::count_if(
         station.components.begin(), station.components.end(), [](const auto& component) {
             return component.type == rail::StationComponentType::Platform ||
@@ -370,9 +374,11 @@ RoadRenderMesh build_station_preset_visual(const rail::StationRuntimeDescriptor&
                 component.type == rail::StationComponentType::Concourse ||
                 component.type == rail::StationComponentType::Entrance;
         }));
-    if (!reserve_prisms(mesh, prism_count)) return {};
+    if (platform_count > (std::numeric_limits<std::size_t>::max() - prism_count) / 2U ||
+        !reserve_prisms(mesh, prism_count + platform_count * 2U)) return {};
 
     const float platform_color[] = {0.56F, 0.58F, 0.60F, 1.0F};
+    const float tactile_color[] = {0.86F, 0.66F, 0.08F, 1.0F};
     const float track_color[] = {0.16F, 0.19F, 0.24F, 1.0F};
     const float building_color[] = {0.46F, 0.48F, 0.50F, 1.0F};
     std::size_t platform_index = 0;
@@ -383,11 +389,22 @@ RoadRenderMesh build_station_preset_visual(const rail::StationRuntimeDescriptor&
     for (const auto& component : station.components) {
         if (component.type == rail::StationComponentType::Platform) {
             const double side = platform_index++ % 2 == 0 ? -3.2 : 3.2;
+            const double track_side = side < 0.0 ? side + 1.18 : side - 1.18;
             oriented_prism(mesh, placement.x - std::sin(placement.heading_radians) * side,
                 placement.z + std::cos(placement.heading_radians) * side,
                 placement.elevation + component.elevation, placement.heading_radians,
                 120.0, 3.0, 0.35, platform_color, rail_station_visual_code,
                 station_surface_flags(rail_station_tile_surface));
+            oriented_prism(mesh, placement.x - std::sin(placement.heading_radians) * track_side,
+                placement.z + std::cos(placement.heading_radians) * track_side,
+                placement.elevation + component.elevation + 0.36, placement.heading_radians,
+                116.0, 0.34, 0.025, tactile_color, rail_station_visual_code,
+                station_surface_flags(rail_station_tactile_dot_surface));
+            oriented_prism(mesh, placement.x - std::sin(placement.heading_radians) * side,
+                placement.z + std::cos(placement.heading_radians) * side,
+                placement.elevation + component.elevation + 0.39, placement.heading_radians,
+                6.0, 1.45, 0.022, tactile_color, rail_station_visual_code,
+                station_surface_flags(rail_station_tactile_stripe_surface));
         } else if (component.type == rail::StationComponentType::Track) {
             const double side = track_index++ % 2 == 0 ? -1.25 : 1.25;
             oriented_prism(mesh, placement.x - std::sin(placement.heading_radians) * side,
