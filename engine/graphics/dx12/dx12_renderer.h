@@ -17,6 +17,7 @@
 #include <cstdint>
 #include <cmath>
 #include <filesystem>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <span>
@@ -80,6 +81,15 @@ public:
     [[nodiscard]] std::uint64_t frame_serial() const noexcept { return frame_serial_; }
     void set_road_mesh(const RoadRenderMesh& mesh);
     void update_road_pages(std::span<const RoadRenderPage* const> pages);
+    [[nodiscard]] bool stage_road_lod(CorridorRenderLod lod,
+        std::span<const RoadRenderPage* const> pages,
+        std::size_t upload_budget_bytes = 4U * 1024U * 1024U,
+        std::size_t* uploaded_bytes = nullptr,
+        bool* capacity_rejected = nullptr);
+    [[nodiscard]] bool activate_staged_road_lod(CorridorRenderLod lod);
+    void reset_road_lod(CorridorRenderLod lod) noexcept;
+    void invalidate_staged_road_lod_traffic(CorridorRenderLod lod) noexcept;
+    void cancel_staged_road_lods() noexcept;
     void update_terrain_pages(std::span<const TerrainRenderPage* const> pages);
     void update_water_pages(std::span<const WaterRenderPage* const> pages);
     void update_building_pages(
@@ -90,6 +100,12 @@ public:
     void set_preview_mesh(const RoadRenderMesh& mesh);
     void set_player_ui_mesh(const ui::PlayerUiMesh& mesh);
     void update_metro_overview(const MetroOverviewMesh& overview);
+    [[nodiscard]] bool stage_metro_overview(const MetroOverviewMesh& overview,
+        std::size_t upload_budget_bytes = 4U * 1024U * 1024U,
+        bool* capacity_rejected = nullptr,
+        bool* oversized = nullptr);
+    [[nodiscard]] bool activate_staged_metro_overview(std::uint64_t content_hash);
+    void cancel_staged_metro_overview() noexcept;
     void set_camera(const RoadCamera& camera) noexcept { camera_ = camera; }
     void set_underground_view(bool enabled) noexcept { underground_view_ = enabled; }
     void set_terrain_material(terrain::TerrainFixture fixture, std::uint64_t seed, float water_level,
@@ -196,6 +212,9 @@ public:
         double ui_gpu_ms = 0.0;
     };
     [[nodiscard]] const FrameMetrics& frame_metrics() const noexcept { return frame_metrics_; }
+    [[nodiscard]] std::uint64_t prewarm_capacity_rejections() const noexcept {
+        return prewarm_capacity_rejections_;
+    }
     [[nodiscard]] std::string_view adapter_name() const noexcept { return adapter_name_; }
     [[nodiscard]] std::string_view adapter_driver_version() const noexcept { return adapter_driver_version_; }
     [[nodiscard]] std::uint32_t adapter_vendor_id() const noexcept { return adapter_vendor_id_; }
@@ -229,7 +248,8 @@ private:
     void collect_retired_default_buffers();
     void replace_default_buffer(std::unique_ptr<Dx12Buffer>& slot, std::size_t capacity);
     void cancel_pending_default_uploads(ID3D12Resource* destination);
-    void queue_default_upload(Dx12Buffer& dest, std::span<const std::byte> data);
+    void queue_default_upload(Dx12Buffer& dest, std::span<const std::byte> data,
+        std::size_t destination_offset = 0U, bool preserve_pending = false);
     void flush_default_uploads();
     void update_resource_pool_metrics() noexcept;
     [[nodiscard]] FrameCaptureResult finish_frame_capture(
@@ -246,6 +266,7 @@ private:
         ID3D12Resource* destination = nullptr;
         ID3D12Resource* source = nullptr;
         UINT64 bytes = 0;
+        UINT64 destination_offset = 0;
         UINT64 destination_capacity = 0;
     };
 
@@ -296,8 +317,17 @@ private:
         std::size_t used_bytes = 0;
         std::uint64_t geometry_revision = 0;
         std::uint64_t traffic_revision = 0;
+        std::uint64_t staging_geometry_revision = 0;
+        std::uint64_t staging_traffic_revision = 0;
+        std::size_t staged_vertex_bytes = 0U;
+        std::size_t staged_index_bytes = 0U;
+        std::size_t staged_traffic_bytes = 0U;
     };
     std::unordered_map<RoadRenderPageId, GpuRoadPage, RoadRenderPageIdHash> road_pages_;
+    std::array<std::unordered_map<RoadRenderPageId, GpuRoadPage, RoadRenderPageIdHash>, 3U>
+        staged_road_pages_{};
+    std::array<bool, 3U> staged_road_lod_has_allocated_{};
+    CorridorRenderLod active_road_lod_ = CorridorRenderLod::Near;
     struct GpuTerrainPage {
         std::unique_ptr<Dx12Buffer> vertices;
         std::unique_ptr<Dx12Buffer> indices;
@@ -331,8 +361,13 @@ private:
         std::uint32_t terrain_index_count = 0;
         std::uint32_t overlay_index_count = 0;
         std::uint64_t content_hash = 0;
+        std::uint64_t staging_content_hash = 0;
         std::size_t used_bytes = 0;
-    } metro_overview_;
+    };
+    void upload_metro_overview(GpuMetroOverview& slot, const MetroOverviewMesh& overview);
+    [[nodiscard]] bool staged_untracked_default_bytes(std::size_t& bytes) const noexcept;
+    GpuMetroOverview metro_overview_;
+    GpuMetroOverview staged_metro_overview_;
     struct GpuInstanceBatch {
         std::unique_ptr<Dx12Buffer> instances;
         RoadRenderBounds bounds{};
@@ -413,6 +448,13 @@ private:
     std::optional<std::filesystem::path> pending_frame_capture_;
     std::optional<FrameCaptureResult> completed_frame_capture_;
     std::uint64_t frame_serial_ = 0;
+    std::uint64_t prewarm_reservation_frame_serial_ = std::numeric_limits<std::uint64_t>::max();
+    std::size_t prewarm_reserved_bytes_this_frame_ = 0U;
+    std::size_t prewarm_default_allocations_this_frame_ = 0U;
+    std::size_t prewarm_upload_creations_this_frame_ = 0U;
+    std::size_t prewarm_external_resource_creations_this_frame_ = 0U;
+    std::size_t resource_creations_after_last_frame_ = 0U;
+    std::uint64_t prewarm_capacity_rejections_ = 0U;
     std::string adapter_name_;
     std::string adapter_driver_version_;
     std::uint32_t adapter_vendor_id_ = 0;

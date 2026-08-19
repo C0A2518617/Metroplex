@@ -17,6 +17,7 @@
 #include <filesystem>
 #include <format>
 #include <fstream>
+#include <initializer_list>
 #include <iterator>
 #include <limits>
 #include <stdexcept>
@@ -31,6 +32,19 @@ namespace {
 
 constexpr DXGI_FORMAT scene_color_format = DXGI_FORMAT_R16G16B16A16_FLOAT;
 constexpr DXGI_FORMAT ssao_format = DXGI_FORMAT_R8_UNORM;
+constexpr std::size_t staged_road_memory_limit = 512U * 1024U * 1024U;
+constexpr std::size_t staged_road_allocation_limit = 2U;
+constexpr std::size_t staged_road_creation_limit = 3U;
+constexpr std::size_t staged_resource_creation_limit = 6U;
+
+constexpr std::size_t road_lod_index(CorridorRenderLod lod) noexcept {
+    switch (lod) {
+    case CorridorRenderLod::Near: return 0U;
+    case CorridorRenderLod::Medium: return 1U;
+    case CorridorRenderLod::Far: return 2U;
+    }
+    return 0U;
+}
 
 struct BuildingVertex {
     float position[3]{};
@@ -83,6 +97,37 @@ ProceduralBuildingMesh make_procedural_building_mesh() {
 
 std::size_t align_up(std::size_t value, std::size_t alignment) noexcept {
     return ((value + alignment - 1U) / alignment) * alignment;
+}
+
+bool checked_add(std::size_t left, std::size_t right, std::size_t& result) noexcept {
+    if (right > std::numeric_limits<std::size_t>::max() - left) return false;
+    result = left + right;
+    return true;
+}
+
+bool checked_aligned_capacity(
+    std::size_t bytes, bool include_growth, std::size_t& capacity) noexcept {
+    std::size_t requested = bytes;
+    if (include_growth && !checked_add(requested, bytes / 4U, requested)) return false;
+    requested = std::max<std::size_t>(4096U, requested);
+    if (requested > std::numeric_limits<std::size_t>::max() - 4095U) return false;
+    capacity = align_up(requested, 4096U);
+    return true;
+}
+
+bool checked_upload_capacity(std::size_t bytes, std::size_t& capacity) noexcept {
+    const auto requested = std::max<std::size_t>(256U, bytes);
+    if (requested > std::numeric_limits<std::size_t>::max() - 255U) return false;
+    capacity = align_up(requested, 256U);
+    return true;
+}
+
+bool checked_sum(std::initializer_list<std::size_t> values, std::size_t& result) noexcept {
+    result = 0U;
+    for (const auto value : values) {
+        if (!checked_add(result, value, result)) return false;
+    }
+    return true;
 }
 
 std::string utf8_from_wide(std::wstring_view value) {
@@ -1156,6 +1201,7 @@ void Dx12Renderer::set_road_mesh(const RoadRenderMesh& mesh) {
         retire_default_buffer(page.indices);
         retire_default_buffer(page.traffic);
     }
+    cancel_staged_road_lods();
     for (auto& [id, page] : terrain_pages_) {
         (void)id;
         retire_default_buffer(page.vertices);
@@ -1169,6 +1215,8 @@ void Dx12Renderer::set_road_mesh(const RoadRenderMesh& mesh) {
         retire_default_buffer(page.traffic);
     }
     road_pages_.clear();
+    for (auto& staged : staged_road_pages_) staged.clear();
+    active_road_lod_ = CorridorRenderLod::Near;
     terrain_pages_.clear();
     water_pages_.clear();
     for (auto& buffer : preview_vertex_buffers_) buffer.reset();
@@ -1278,6 +1326,310 @@ void Dx12Renderer::update_road_pages(std::span<const RoadRenderPage* const> page
             page.vertices->size_bytes() + page.indices->size_bytes() + page.visual_values->size_bytes());
         frame_metrics_.used_buffer_bytes += page.used_bytes;
     }
+}
+
+bool Dx12Renderer::stage_road_lod(CorridorRenderLod lod,
+    std::span<const RoadRenderPage* const> pages, std::size_t upload_budget_bytes,
+    std::size_t* uploaded_bytes, bool* capacity_rejected) {
+    if (uploaded_bytes != nullptr) *uploaded_bytes = 0U;
+    if (capacity_rejected != nullptr) *capacity_rejected = false;
+    if (!initialized_ || upload_budget_bytes == 0U || pages.empty()) return false;
+    if (prewarm_reservation_frame_serial_ != frame_serial_) {
+        prewarm_reservation_frame_serial_ = frame_serial_;
+        prewarm_reserved_bytes_this_frame_ = 0U;
+        prewarm_default_allocations_this_frame_ = 0U;
+        prewarm_upload_creations_this_frame_ = 0U;
+        prewarm_external_resource_creations_this_frame_ =
+            frame_metrics_.resource_creations >= resource_creations_after_last_frame_ ?
+                frame_metrics_.resource_creations - resource_creations_after_last_frame_ :
+                frame_metrics_.resource_creations;
+    }
+    const auto lod_index = road_lod_index(lod);
+    auto& staged = staged_road_pages_[lod_index];
+    const bool preserve_streaming_pool = !staged_road_lod_has_allocated_[lod_index];
+    std::size_t uploaded = 0U;
+    bool upload_capacity_rejected = false;
+    bool upload_creation_deferred = false;
+    std::size_t total_buffer_bytes = 0U;
+    if (!checked_sum({frame_metrics_.live_default_bytes,
+            frame_metrics_.retired_default_bytes, frame_metrics_.pooled_default_bytes,
+            frame_metrics_.pooled_upload_bytes, frame_metrics_.pending_upload_bytes,
+            frame_metrics_.in_flight_upload_bytes}, total_buffer_bytes)) {
+        if (capacity_rejected != nullptr) *capacity_rejected = true;
+        ++prewarm_capacity_rejections_;
+        return false;
+    }
+    std::size_t untracked_staged_bytes = 0U;
+    if (!staged_untracked_default_bytes(untracked_staged_bytes) ||
+        !checked_add(total_buffer_bytes, untracked_staged_bytes, total_buffer_bytes)) {
+        if (capacity_rejected != nullptr) *capacity_rejected = true;
+        ++prewarm_capacity_rejections_;
+        return false;
+    }
+    for (const auto* page : pages) {
+        if (page == nullptr) continue;
+        const auto vertex_bytes = std::span<const std::byte>(
+            reinterpret_cast<const std::byte*>(page->mesh.vertices.data()),
+            page->mesh.vertices.size() * sizeof(RoadRenderVertex));
+        const auto index_bytes = std::span<const std::byte>(
+            reinterpret_cast<const std::byte*>(page->mesh.indices.data()),
+            page->mesh.indices.size() * sizeof(std::uint32_t));
+        const auto traffic_bytes = std::as_bytes(std::span<const std::uint8_t>(page->traffic_values));
+        auto& gpu = staged[page->id];
+        if (gpu.vertices && gpu.indices && gpu.traffic &&
+            gpu.geometry_revision == page->geometry_revision &&
+            gpu.traffic_revision == page->traffic_revision &&
+            gpu.staged_vertex_bytes == vertex_bytes.size_bytes() &&
+            gpu.staged_index_bytes == index_bytes.size_bytes() &&
+            gpu.staged_traffic_bytes == traffic_bytes.size_bytes()) continue;
+        std::size_t vertex_capacity = 0U;
+        std::size_t index_capacity = 0U;
+        std::size_t traffic_capacity = 0U;
+        if (!checked_aligned_capacity(vertex_bytes.size_bytes(), true, vertex_capacity) ||
+            !checked_aligned_capacity(index_bytes.size_bytes(), true, index_capacity) ||
+            !checked_aligned_capacity(traffic_bytes.size_bytes(), true, traffic_capacity)) {
+            if (capacity_rejected != nullptr) *capacity_rejected = true;
+            ++prewarm_capacity_rejections_;
+            break;
+        }
+        const bool begin_geometry_stage =
+            gpu.staging_geometry_revision != page->geometry_revision;
+        if (begin_geometry_stage) {
+            gpu.geometry_revision = 0U;
+            gpu.traffic_revision = 0U;
+            gpu.staging_geometry_revision = page->geometry_revision;
+            gpu.staging_traffic_revision = page->traffic_revision;
+            gpu.staged_vertex_bytes = 0U;
+            gpu.staged_index_bytes = 0U;
+            gpu.staged_traffic_bytes = 0U;
+        } else if (gpu.staging_traffic_revision != page->traffic_revision) {
+            gpu.traffic_revision = 0U;
+            gpu.staging_traffic_revision = page->traffic_revision;
+            gpu.staged_traffic_bytes = 0U;
+        }
+        const bool need_vertices = !gpu.vertices ||
+            gpu.vertices->size_bytes() < vertex_bytes.size_bytes();
+        const bool need_indices = !gpu.indices ||
+            gpu.indices->size_bytes() < index_bytes.size_bytes();
+        const bool need_traffic = !gpu.traffic ||
+            gpu.traffic->size_bytes() < traffic_bytes.size_bytes();
+        const auto occupied_creation_slots = std::min(staged_resource_creation_limit,
+            prewarm_external_resource_creations_this_frame_ +
+                prewarm_default_allocations_this_frame_ +
+                prewarm_upload_creations_this_frame_);
+        const auto available_creation_slots = staged_resource_creation_limit - occupied_creation_slots;
+        auto allocation_slots = std::min(staged_road_allocation_limit, available_creation_slots);
+        const auto take_allocation_slot = [&allocation_slots](bool needed) {
+            if (!needed || allocation_slots == 0U) return false;
+            --allocation_slots;
+            return true;
+        };
+        const bool allocate_vertices = take_allocation_slot(need_vertices);
+        const bool allocate_indices = take_allocation_slot(need_indices);
+        const bool allocate_traffic = take_allocation_slot(need_traffic);
+        const auto selected_allocations = static_cast<std::size_t>(allocate_vertices) +
+            static_cast<std::size_t>(allocate_indices) + static_cast<std::size_t>(allocate_traffic);
+        if ((need_vertices || need_indices || need_traffic) && selected_allocations == 0U) break;
+        std::size_t added_capacity = 0U;
+        if (!checked_sum({
+                allocate_vertices ? vertex_capacity : 0U,
+                allocate_indices ? index_capacity : 0U,
+                allocate_traffic ? traffic_capacity : 0U},
+                added_capacity)) {
+            if (capacity_rejected != nullptr) *capacity_rejected = true;
+            ++prewarm_capacity_rejections_;
+            break;
+        }
+        std::size_t projected_buffer_bytes = 0U;
+        if (!checked_sum({total_buffer_bytes, prewarm_reserved_bytes_this_frame_, added_capacity},
+                projected_buffer_bytes) || projected_buffer_bytes > staged_road_memory_limit) {
+            if (capacity_rejected != nullptr) *capacity_rejected = true;
+            ++prewarm_capacity_rejections_;
+            break;
+        }
+        if (selected_allocations != 0U) {
+            const auto allocate = [this, preserve_streaming_pool](
+                std::unique_ptr<Dx12Buffer>& buffer, std::size_t capacity) {
+                if (!preserve_streaming_pool) {
+                    replace_default_buffer(buffer, capacity);
+                    return;
+                }
+                retire_default_buffer(buffer);
+                auto created = create_buffer({capacity, false});
+                buffer.reset(static_cast<Dx12Buffer*>(created.release()));
+            };
+            if (allocate_vertices) allocate(gpu.vertices, vertex_capacity);
+            if (allocate_indices) allocate(gpu.indices, index_capacity);
+            if (allocate_traffic) allocate(gpu.traffic, traffic_capacity);
+            prewarm_default_allocations_this_frame_ += selected_allocations;
+            if (!checked_add(prewarm_reserved_bytes_this_frame_, added_capacity,
+                    prewarm_reserved_bytes_this_frame_)) {
+                if (capacity_rejected != nullptr) *capacity_rejected = true;
+                ++prewarm_capacity_rejections_;
+                break;
+            }
+        }
+        if (!gpu.vertices || gpu.vertices->size_bytes() < vertex_bytes.size_bytes() ||
+            !gpu.indices || gpu.indices->size_bytes() < index_bytes.size_bytes() ||
+            !gpu.traffic || gpu.traffic->size_bytes() < traffic_bytes.size_bytes()) break;
+        const auto upload_chunk = [&](Dx12Buffer& destination, std::span<const std::byte> bytes,
+                                      std::size_t& progress) {
+            if (upload_capacity_rejected || upload_creation_deferred ||
+                progress >= bytes.size_bytes() ||
+                uploaded >= upload_budget_bytes) return;
+            const auto count = std::min(bytes.size_bytes() - progress,
+                upload_budget_bytes - uploaded);
+            std::size_t staging_capacity = 0U;
+            std::size_t upload_projected_bytes = 0U;
+            if (!checked_upload_capacity(count, staging_capacity) ||
+                !checked_sum({total_buffer_bytes, prewarm_reserved_bytes_this_frame_, staging_capacity},
+                    upload_projected_bytes) || upload_projected_bytes > staged_road_memory_limit) {
+                upload_capacity_rejected = true;
+                if (capacity_rejected != nullptr) *capacity_rejected = true;
+                ++prewarm_capacity_rejections_;
+                return;
+            }
+            const bool creates_upload_buffer = std::none_of(reusable_upload_buffers_.begin(),
+                reusable_upload_buffers_.end(), [staging_capacity](const auto& buffer) {
+                    return buffer->size_bytes() >= staging_capacity;
+                });
+            const auto staged_creations = prewarm_default_allocations_this_frame_ +
+                prewarm_upload_creations_this_frame_;
+            const auto all_creations = prewarm_external_resource_creations_this_frame_ +
+                staged_creations;
+            if (creates_upload_buffer &&
+                (staged_creations >= staged_road_creation_limit ||
+                    all_creations >= staged_resource_creation_limit)) {
+                upload_creation_deferred = true;
+                return;
+            }
+            queue_default_upload(destination, bytes.subspan(progress, count), progress, true);
+            if (creates_upload_buffer) ++prewarm_upload_creations_this_frame_;
+            (void)checked_add(prewarm_reserved_bytes_this_frame_, staging_capacity,
+                prewarm_reserved_bytes_this_frame_);
+            progress += count;
+            uploaded += count;
+            frame_metrics_.last_upload_bytes += count;
+        };
+        upload_chunk(*gpu.vertices, vertex_bytes, gpu.staged_vertex_bytes);
+        upload_chunk(*gpu.indices, index_bytes, gpu.staged_index_bytes);
+        upload_chunk(*gpu.traffic, traffic_bytes, gpu.staged_traffic_bytes);
+        if (upload_capacity_rejected || upload_creation_deferred) break;
+        if (gpu.staged_vertex_bytes == vertex_bytes.size_bytes() &&
+            gpu.staged_index_bytes == index_bytes.size_bytes()) {
+            gpu.geometry_revision = page->geometry_revision;
+        }
+        if (gpu.geometry_revision == page->geometry_revision &&
+            gpu.staged_traffic_bytes == traffic_bytes.size_bytes()) {
+            gpu.traffic_revision = page->traffic_revision;
+            gpu.bounds = page->bounds;
+            gpu.index_count = static_cast<std::uint32_t>(page->mesh.indices.size());
+            gpu.used_bytes = vertex_bytes.size_bytes() + index_bytes.size_bytes() + traffic_bytes.size_bytes();
+        }
+        if (uploaded >= upload_budget_bytes) break;
+    }
+    if (uploaded_bytes != nullptr) *uploaded_bytes = uploaded;
+    if (staged.size() != pages.size()) return false;
+    for (const auto* page : pages) {
+        if (page == nullptr) return false;
+        const auto found = staged.find(page->id);
+        if (found == staged.end() || !found->second.vertices || !found->second.indices ||
+            !found->second.traffic || found->second.geometry_revision != page->geometry_revision ||
+            found->second.traffic_revision != page->traffic_revision ||
+            found->second.staged_vertex_bytes !=
+                page->mesh.vertices.size() * sizeof(RoadRenderVertex) ||
+            found->second.staged_index_bytes !=
+                page->mesh.indices.size() * sizeof(std::uint32_t) ||
+            found->second.staged_traffic_bytes != page->traffic_values.size()) return false;
+    }
+    staged_road_lod_has_allocated_[lod_index] = true;
+    return true;
+}
+
+void Dx12Renderer::invalidate_staged_road_lod_traffic(CorridorRenderLod lod) noexcept {
+    for (auto& [id, page] : staged_road_pages_[road_lod_index(lod)]) {
+        (void)id;
+        page.traffic_revision = 0U;
+        page.staging_traffic_revision = 0U;
+        page.staged_traffic_bytes = 0U;
+    }
+}
+
+bool Dx12Renderer::activate_staged_road_lod(CorridorRenderLod lod) {
+    if (lod == active_road_lod_) return false;
+    auto& staged = staged_road_pages_[road_lod_index(lod)];
+    if (staged.empty()) return false;
+    auto& previous = staged_road_pages_[road_lod_index(active_road_lod_)];
+    for (auto& [id, page] : previous) {
+        (void)id;
+        retire_default_buffer(page.vertices);
+        retire_default_buffer(page.indices);
+        retire_default_buffer(page.traffic);
+    }
+    previous.clear();
+    road_pages_.swap(staged);
+    previous.swap(staged);
+    active_road_lod_ = lod;
+    return true;
+}
+
+void Dx12Renderer::reset_road_lod(CorridorRenderLod lod) noexcept {
+    for (auto& [id, page] : road_pages_) {
+        (void)id;
+        retire_default_buffer(page.vertices);
+        retire_default_buffer(page.indices);
+        retire_default_buffer(page.traffic);
+    }
+    road_pages_.clear();
+    cancel_staged_road_lods();
+    active_road_lod_ = lod;
+}
+
+void Dx12Renderer::cancel_staged_road_lods() noexcept {
+    for (auto& staged : staged_road_pages_) {
+        for (auto& [id, page] : staged) {
+            (void)id;
+            retire_default_buffer(page.vertices);
+            retire_default_buffer(page.indices);
+            retire_default_buffer(page.traffic);
+        }
+        staged.clear();
+    }
+}
+
+bool Dx12Renderer::staged_untracked_default_bytes(std::size_t& bytes) const noexcept {
+    bytes = 0U;
+    std::unordered_set<ID3D12Resource*> seen;
+    const auto add = [this, &bytes, &seen](const std::unique_ptr<Dx12Buffer>& buffer) {
+        if (!buffer || default_resident_.contains(buffer->native_resource()) ||
+            !seen.insert(buffer->native_resource()).second) return true;
+        return checked_add(bytes, static_cast<std::size_t>(buffer->size_bytes()), bytes);
+    };
+    for (const auto& pages : staged_road_pages_) {
+        for (const auto& [id, page] : pages) {
+            (void)id;
+            if (!add(page.vertices) || !add(page.indices) || !add(page.traffic)) return false;
+        }
+    }
+    if (!add(staged_metro_overview_.terrain_vertices) ||
+        !add(staged_metro_overview_.terrain_indices) || !add(staged_metro_overview_.terrain_visual) ||
+        !add(staged_metro_overview_.overlay_vertices) || !add(staged_metro_overview_.overlay_indices) ||
+        !add(staged_metro_overview_.overlay_traffic)) return false;
+    for (const auto& copy : pending_default_copies_) {
+        if (copy.destination == nullptr || default_resident_.contains(copy.destination) ||
+            !seen.insert(copy.destination).second) continue;
+        if (copy.destination_capacity > std::numeric_limits<std::size_t>::max() ||
+            !checked_add(bytes, static_cast<std::size_t>(copy.destination_capacity), bytes)) return false;
+    }
+    // frame_metrics_ describes the last update_resource_pool_metrics snapshot.
+    // Uploads queued by normal update_* calls in the current CPU frame have
+    // not reached pending_upload_bytes yet, so include their actual capacities
+    // here without counting any resource twice.
+    for (const auto& staging : pending_default_staging_) {
+        if (!staging || !seen.insert(staging->native_resource()).second) continue;
+        if (!checked_add(bytes, static_cast<std::size_t>(staging->size_bytes()), bytes)) return false;
+    }
+    return true;
 }
 
 void Dx12Renderer::update_terrain_pages(std::span<const TerrainRenderPage* const> pages) {
@@ -1721,20 +2073,215 @@ void Dx12Renderer::upload_ui_icon_atlas(const ui::UiIconAtlas& atlas) {
 
 void Dx12Renderer::update_metro_overview(const MetroOverviewMesh& overview) {
     if (!initialized_) throw std::logic_error("metro overview upload requires an initialized renderer");
-    if (metro_overview_.content_hash == overview.content_hash && metro_overview_.terrain_vertices &&
-        metro_overview_.terrain_index_count == static_cast<std::uint32_t>(overview.terrain.indices.size())) return;
+    upload_metro_overview(metro_overview_, overview);
+}
+
+bool Dx12Renderer::stage_metro_overview(
+    const MetroOverviewMesh& overview, std::size_t upload_budget_bytes,
+    bool* capacity_rejected, bool* oversized) {
+    if (capacity_rejected != nullptr) *capacity_rejected = false;
+    if (oversized != nullptr) *oversized = false;
+    if (!initialized_) return false;
+    if (prewarm_reservation_frame_serial_ != frame_serial_) {
+        prewarm_reservation_frame_serial_ = frame_serial_;
+        prewarm_reserved_bytes_this_frame_ = 0U;
+        prewarm_default_allocations_this_frame_ = 0U;
+        prewarm_upload_creations_this_frame_ = 0U;
+        prewarm_external_resource_creations_this_frame_ =
+            frame_metrics_.resource_creations >= resource_creations_after_last_frame_ ?
+                frame_metrics_.resource_creations - resource_creations_after_last_frame_ :
+                frame_metrics_.resource_creations;
+    }
+    const std::array<std::size_t, 6U> byte_counts{
+        overview.terrain.vertices.size() * sizeof(TerrainRenderVertex),
+        overview.terrain.indices.size() * sizeof(std::uint32_t), overview.terrain_visual.size(),
+        overview.overlay.vertices.size() * sizeof(RoadRenderVertex),
+        overview.overlay.indices.size() * sizeof(std::uint32_t), overview.overlay.vertices.size()};
+    std::size_t bytes = 0U;
+    for (const auto byte_count : byte_counts) {
+        if (!checked_add(bytes, byte_count, bytes)) {
+            if (capacity_rejected != nullptr) *capacity_rejected = true;
+            ++prewarm_capacity_rejections_;
+            return false;
+        }
+    }
+    if (bytes > upload_budget_bytes) {
+        if (oversized != nullptr) *oversized = true;
+        return false;
+    }
+    if (staged_metro_overview_.staging_content_hash != overview.content_hash) {
+        cancel_staged_metro_overview();
+        staged_metro_overview_.staging_content_hash = overview.content_hash;
+    }
+    if (staged_metro_overview_.content_hash == overview.content_hash &&
+        staged_metro_overview_.terrain_vertices) return true;
+    std::array<std::size_t, 6U> capacities{};
+    std::size_t staging_capacity = 0U;
+    for (std::size_t index = 0U; index < capacities.size(); ++index) {
+        if (!checked_aligned_capacity(byte_counts[index], false, capacities[index])) {
+            if (capacity_rejected != nullptr) *capacity_rejected = true;
+            ++prewarm_capacity_rejections_;
+            return false;
+        }
+        if (byte_counts[index] != 0U) {
+            std::size_t upload_capacity = 0U;
+            if (!checked_upload_capacity(byte_counts[index], upload_capacity) ||
+                !checked_add(staging_capacity, upload_capacity, staging_capacity)) {
+                if (capacity_rejected != nullptr) *capacity_rejected = true;
+                ++prewarm_capacity_rejections_;
+                return false;
+            }
+        }
+    }
+    const std::array<Dx12Buffer*, 6U> current{
+        staged_metro_overview_.terrain_vertices.get(), staged_metro_overview_.terrain_indices.get(),
+        staged_metro_overview_.terrain_visual.get(), staged_metro_overview_.overlay_vertices.get(),
+        staged_metro_overview_.overlay_indices.get(), staged_metro_overview_.overlay_traffic.get()};
+    std::size_t added_capacity = 0U;
+    std::size_t required_allocations = 0U;
+    for (std::size_t index = 0U; index < current.size(); ++index) {
+        if (byte_counts[index] == 0U ||
+            (current[index] != nullptr && current[index]->size_bytes() >= byte_counts[index])) continue;
+        ++required_allocations;
+        if (!checked_add(added_capacity, capacities[index], added_capacity)) {
+            if (capacity_rejected != nullptr) *capacity_rejected = true;
+            ++prewarm_capacity_rejections_;
+            return false;
+        }
+    }
+    const auto occupied_creation_slots = std::min(staged_resource_creation_limit,
+        prewarm_external_resource_creations_this_frame_ +
+            prewarm_default_allocations_this_frame_ + prewarm_upload_creations_this_frame_);
+    // Cold overview staging is deliberately two-phase.  DEFAULT resources are
+    // established first; their UPLOAD resources and copies are queued on a
+    // later frame so six buffers cannot become twelve resource creations in a
+    // single frame.  The staging hash prevents either phase from mixing content.
+    if (required_allocations != 0U) {
+        if (prewarm_default_allocations_this_frame_ != 0U ||
+            required_allocations > staged_resource_creation_limit - occupied_creation_slots) return false;
+        std::size_t total_buffer_bytes = 0U;
+        std::size_t projected_buffer_bytes = 0U;
+        std::size_t untracked_staged_bytes = 0U;
+        if (!checked_sum({frame_metrics_.live_default_bytes,
+                frame_metrics_.retired_default_bytes, frame_metrics_.pooled_default_bytes,
+                frame_metrics_.pooled_upload_bytes, frame_metrics_.pending_upload_bytes,
+                frame_metrics_.in_flight_upload_bytes}, total_buffer_bytes) ||
+            !staged_untracked_default_bytes(untracked_staged_bytes) ||
+            !checked_add(total_buffer_bytes, untracked_staged_bytes, total_buffer_bytes) ||
+            !checked_sum({total_buffer_bytes, prewarm_reserved_bytes_this_frame_, added_capacity},
+                projected_buffer_bytes) || projected_buffer_bytes > staged_road_memory_limit) {
+            if (capacity_rejected != nullptr) *capacity_rejected = true;
+            ++prewarm_capacity_rejections_;
+            return false;
+        }
+        const std::array<std::unique_ptr<Dx12Buffer>*, 6U> slots{
+            &staged_metro_overview_.terrain_vertices, &staged_metro_overview_.terrain_indices,
+            &staged_metro_overview_.terrain_visual, &staged_metro_overview_.overlay_vertices,
+            &staged_metro_overview_.overlay_indices, &staged_metro_overview_.overlay_traffic};
+        for (std::size_t index = 0U; index < slots.size(); ++index) {
+            if (byte_counts[index] == 0U ||
+                (*slots[index] != nullptr && (*slots[index])->size_bytes() >= byte_counts[index])) continue;
+            replace_default_buffer(*slots[index], capacities[index]);
+        }
+        prewarm_default_allocations_this_frame_ += required_allocations;
+        (void)checked_add(prewarm_reserved_bytes_this_frame_, added_capacity,
+            prewarm_reserved_bytes_this_frame_);
+        return false;
+    }
+    std::vector<std::size_t> reusable_upload_capacities;
+    reusable_upload_capacities.reserve(reusable_upload_buffers_.size());
+    for (const auto& buffer : reusable_upload_buffers_)
+        reusable_upload_capacities.push_back(static_cast<std::size_t>(buffer->size_bytes()));
+    std::size_t required_upload_creations = 0U;
+    for (const auto byte_count : byte_counts) {
+        if (byte_count == 0U) continue;
+        std::size_t upload_capacity = 0U;
+        if (!checked_upload_capacity(byte_count, upload_capacity)) {
+            if (capacity_rejected != nullptr) *capacity_rejected = true;
+            ++prewarm_capacity_rejections_;
+            return false;
+        }
+        auto best = reusable_upload_capacities.end();
+        for (auto iterator = reusable_upload_capacities.begin();
+             iterator != reusable_upload_capacities.end(); ++iterator) {
+            if (*iterator < upload_capacity) continue;
+            if (best == reusable_upload_capacities.end() || *iterator < *best) best = iterator;
+        }
+        if (best == reusable_upload_capacities.end()) ++required_upload_creations;
+        else reusable_upload_capacities.erase(best);
+    }
+    // Keep the upload phase off a frame that already advanced road staging;
+    // otherwise two individually bounded jobs combine into one creation spike.
+    if (prewarm_default_allocations_this_frame_ != 0U) return false;
+    if (required_upload_creations > staged_resource_creation_limit - occupied_creation_slots) return false;
+    std::size_t total_buffer_bytes = 0U;
+    std::size_t projected_buffer_bytes = 0U;
+    if (!checked_sum({frame_metrics_.live_default_bytes,
+            frame_metrics_.retired_default_bytes, frame_metrics_.pooled_default_bytes,
+            frame_metrics_.pooled_upload_bytes, frame_metrics_.pending_upload_bytes,
+            frame_metrics_.in_flight_upload_bytes}, total_buffer_bytes)) {
+        if (capacity_rejected != nullptr) *capacity_rejected = true;
+        ++prewarm_capacity_rejections_;
+        return false;
+    }
+    std::size_t untracked_staged_bytes = 0U;
+    if (!staged_untracked_default_bytes(untracked_staged_bytes) ||
+        !checked_add(total_buffer_bytes, untracked_staged_bytes, total_buffer_bytes) ||
+        !checked_sum({total_buffer_bytes, prewarm_reserved_bytes_this_frame_, staging_capacity},
+            projected_buffer_bytes) || projected_buffer_bytes > staged_road_memory_limit) {
+        if (capacity_rejected != nullptr) *capacity_rejected = true;
+        ++prewarm_capacity_rejections_;
+        return false;
+    }
+    upload_metro_overview(staged_metro_overview_, overview);
+    prewarm_upload_creations_this_frame_ += required_upload_creations;
+    (void)checked_add(prewarm_reserved_bytes_this_frame_, staging_capacity,
+        prewarm_reserved_bytes_this_frame_);
+    return staged_metro_overview_.content_hash == overview.content_hash;
+}
+
+bool Dx12Renderer::activate_staged_metro_overview(std::uint64_t content_hash) {
+    if (staged_metro_overview_.content_hash != content_hash ||
+        !staged_metro_overview_.terrain_vertices) return false;
+    const auto retire = [this](std::unique_ptr<Dx12Buffer>& slot) { retire_default_buffer(slot); };
+    retire(metro_overview_.terrain_vertices);
+    retire(metro_overview_.terrain_indices);
+    retire(metro_overview_.terrain_visual);
+    retire(metro_overview_.overlay_vertices);
+    retire(metro_overview_.overlay_indices);
+    retire(metro_overview_.overlay_traffic);
+    metro_overview_ = std::move(staged_metro_overview_);
+    staged_metro_overview_ = {};
+    return true;
+}
+
+void Dx12Renderer::cancel_staged_metro_overview() noexcept {
+    const auto retire = [this](std::unique_ptr<Dx12Buffer>& slot) { retire_default_buffer(slot); };
+    retire(staged_metro_overview_.terrain_vertices);
+    retire(staged_metro_overview_.terrain_indices);
+    retire(staged_metro_overview_.terrain_visual);
+    retire(staged_metro_overview_.overlay_vertices);
+    retire(staged_metro_overview_.overlay_indices);
+    retire(staged_metro_overview_.overlay_traffic);
+    staged_metro_overview_ = {};
+}
+
+void Dx12Renderer::upload_metro_overview(
+    GpuMetroOverview& slot, const MetroOverviewMesh& overview) {
+    if (slot.content_hash == overview.content_hash && slot.terrain_vertices &&
+        slot.terrain_index_count == static_cast<std::uint32_t>(overview.terrain.indices.size())) return;
     auto clear_slot = [this](std::unique_ptr<Dx12Buffer>& slot) {
         retire_default_buffer(slot);
     };
     if (overview.terrain.vertices.empty() || overview.terrain.indices.empty()) {
-        clear_slot(metro_overview_.terrain_vertices);
-        clear_slot(metro_overview_.terrain_indices);
-        clear_slot(metro_overview_.terrain_visual);
-        clear_slot(metro_overview_.overlay_vertices);
-        clear_slot(metro_overview_.overlay_indices);
-        clear_slot(metro_overview_.overlay_traffic);
-        metro_overview_ = {};
-        metro_overview_.content_hash = overview.content_hash;
+        clear_slot(slot.terrain_vertices);
+        clear_slot(slot.terrain_indices);
+        clear_slot(slot.terrain_visual);
+        clear_slot(slot.overlay_vertices);
+        clear_slot(slot.overlay_indices);
+        clear_slot(slot.overlay_traffic);
+        slot = {};
+        slot.content_hash = overview.content_hash;
         return;
     }
     const auto terrain_vertex_bytes = std::span<const std::byte>(reinterpret_cast<const std::byte*>(overview.terrain.vertices.data()),
@@ -1745,20 +2292,20 @@ void Dx12Renderer::update_metro_overview(const MetroOverviewMesh& overview) {
     const auto terrain_vertex_capacity = align_up(std::max<std::size_t>(4096U, terrain_vertex_bytes.size_bytes()), 4096U);
     const auto terrain_index_capacity = align_up(std::max<std::size_t>(4096U, terrain_index_bytes.size_bytes()), 4096U);
     const auto terrain_visual_capacity = align_up(std::max<std::size_t>(4096U, terrain_visual_bytes.size_bytes()), 4096U);
-    if (!metro_overview_.terrain_vertices || metro_overview_.terrain_vertices->size_bytes() < terrain_vertex_bytes.size_bytes()) {
-        replace_default_buffer(metro_overview_.terrain_vertices, terrain_vertex_capacity);
+    if (!slot.terrain_vertices || slot.terrain_vertices->size_bytes() < terrain_vertex_bytes.size_bytes()) {
+        replace_default_buffer(slot.terrain_vertices, terrain_vertex_capacity);
     }
-    if (!metro_overview_.terrain_indices || metro_overview_.terrain_indices->size_bytes() < terrain_index_bytes.size_bytes()) {
-        replace_default_buffer(metro_overview_.terrain_indices, terrain_index_capacity);
+    if (!slot.terrain_indices || slot.terrain_indices->size_bytes() < terrain_index_bytes.size_bytes()) {
+        replace_default_buffer(slot.terrain_indices, terrain_index_capacity);
     }
-    if (!metro_overview_.terrain_visual || metro_overview_.terrain_visual->size_bytes() < terrain_visual_bytes.size_bytes()) {
-        replace_default_buffer(metro_overview_.terrain_visual, terrain_visual_capacity);
+    if (!slot.terrain_visual || slot.terrain_visual->size_bytes() < terrain_visual_bytes.size_bytes()) {
+        replace_default_buffer(slot.terrain_visual, terrain_visual_capacity);
     }
-    queue_default_upload(*metro_overview_.terrain_vertices, terrain_vertex_bytes);
-    queue_default_upload(*metro_overview_.terrain_indices, terrain_index_bytes);
-    queue_default_upload(*metro_overview_.terrain_visual, terrain_visual_bytes);
-    metro_overview_.terrain_index_count = static_cast<std::uint32_t>(overview.terrain.indices.size());
-    metro_overview_.used_bytes = terrain_vertex_bytes.size_bytes() + terrain_index_bytes.size_bytes() + terrain_visual_bytes.size_bytes();
+    queue_default_upload(*slot.terrain_vertices, terrain_vertex_bytes);
+    queue_default_upload(*slot.terrain_indices, terrain_index_bytes);
+    queue_default_upload(*slot.terrain_visual, terrain_visual_bytes);
+    slot.terrain_index_count = static_cast<std::uint32_t>(overview.terrain.indices.size());
+    slot.used_bytes = terrain_vertex_bytes.size_bytes() + terrain_index_bytes.size_bytes() + terrain_visual_bytes.size_bytes();
 
     if (!overview.overlay.vertices.empty() && !overview.overlay.indices.empty()) {
         auto traffic = overview.overlay.structural_values;
@@ -1771,29 +2318,29 @@ void Dx12Renderer::update_metro_overview(const MetroOverviewMesh& overview) {
         const auto overlay_vertex_capacity = align_up(std::max<std::size_t>(4096U, overlay_vertex_bytes.size_bytes()), 4096U);
         const auto overlay_index_capacity = align_up(std::max<std::size_t>(4096U, overlay_index_bytes.size_bytes()), 4096U);
         const auto overlay_traffic_capacity = align_up(std::max<std::size_t>(4096U, overlay_traffic_bytes.size_bytes()), 4096U);
-        if (!metro_overview_.overlay_vertices || metro_overview_.overlay_vertices->size_bytes() < overlay_vertex_bytes.size_bytes()) {
-            replace_default_buffer(metro_overview_.overlay_vertices, overlay_vertex_capacity);
+        if (!slot.overlay_vertices || slot.overlay_vertices->size_bytes() < overlay_vertex_bytes.size_bytes()) {
+            replace_default_buffer(slot.overlay_vertices, overlay_vertex_capacity);
         }
-        if (!metro_overview_.overlay_indices || metro_overview_.overlay_indices->size_bytes() < overlay_index_bytes.size_bytes()) {
-            replace_default_buffer(metro_overview_.overlay_indices, overlay_index_capacity);
+        if (!slot.overlay_indices || slot.overlay_indices->size_bytes() < overlay_index_bytes.size_bytes()) {
+            replace_default_buffer(slot.overlay_indices, overlay_index_capacity);
         }
-        if (!metro_overview_.overlay_traffic || metro_overview_.overlay_traffic->size_bytes() < overlay_traffic_bytes.size_bytes()) {
-            replace_default_buffer(metro_overview_.overlay_traffic, overlay_traffic_capacity);
+        if (!slot.overlay_traffic || slot.overlay_traffic->size_bytes() < overlay_traffic_bytes.size_bytes()) {
+            replace_default_buffer(slot.overlay_traffic, overlay_traffic_capacity);
         }
-        queue_default_upload(*metro_overview_.overlay_vertices, overlay_vertex_bytes);
-        queue_default_upload(*metro_overview_.overlay_indices, overlay_index_bytes);
-        queue_default_upload(*metro_overview_.overlay_traffic, overlay_traffic_bytes);
-        metro_overview_.overlay_index_count = static_cast<std::uint32_t>(overview.overlay.indices.size());
-        metro_overview_.used_bytes += overlay_vertex_bytes.size_bytes() + overlay_index_bytes.size_bytes() + overlay_traffic_bytes.size_bytes();
+        queue_default_upload(*slot.overlay_vertices, overlay_vertex_bytes);
+        queue_default_upload(*slot.overlay_indices, overlay_index_bytes);
+        queue_default_upload(*slot.overlay_traffic, overlay_traffic_bytes);
+        slot.overlay_index_count = static_cast<std::uint32_t>(overview.overlay.indices.size());
+        slot.used_bytes += overlay_vertex_bytes.size_bytes() + overlay_index_bytes.size_bytes() + overlay_traffic_bytes.size_bytes();
     } else {
-        clear_slot(metro_overview_.overlay_vertices);
-        clear_slot(metro_overview_.overlay_indices);
-        clear_slot(metro_overview_.overlay_traffic);
-        metro_overview_.overlay_index_count = 0U;
+        clear_slot(slot.overlay_vertices);
+        clear_slot(slot.overlay_indices);
+        clear_slot(slot.overlay_traffic);
+        slot.overlay_index_count = 0U;
     }
-    metro_overview_.bounds = overview.bounds;
-    metro_overview_.content_hash = overview.content_hash;
-    frame_metrics_.last_upload_bytes += metro_overview_.used_bytes;
+    slot.bounds = overview.bounds;
+    slot.content_hash = overview.content_hash;
+    frame_metrics_.last_upload_bytes += slot.used_bytes;
     ++frame_metrics_.rebuild_count;
 }
 
@@ -1909,14 +2456,16 @@ void Dx12Renderer::cancel_pending_default_uploads(ID3D12Resource* destination) {
     }
 }
 
-void Dx12Renderer::queue_default_upload(Dx12Buffer& dest, std::span<const std::byte> data) {
+void Dx12Renderer::queue_default_upload(Dx12Buffer& dest, std::span<const std::byte> data,
+    std::size_t destination_offset, bool preserve_pending) {
     if (data.empty()) return;
     if (dest.cpu_visible()) throw std::logic_error("DEFAULT upload destination must not be CPU-visible");
-    if (data.size_bytes() > dest.size_bytes()) throw std::out_of_range("DEFAULT upload exceeds destination capacity");
-    // Every upload replaces the whole buffer at offset zero. Coalescing a
-    // second same-frame update avoids submitting stale intermediate data and
-    // keeps the raw copy destination tied to one live slot.
-    cancel_pending_default_uploads(dest.native_resource());
+    if (destination_offset > dest.size_bytes() ||
+        data.size_bytes() > dest.size_bytes() - destination_offset)
+        throw std::out_of_range("DEFAULT upload exceeds destination capacity");
+    // Ordinary updates supersede pending work. The LOD prewarmer explicitly
+    // preserves non-overlapping chunks queued for the same destination.
+    if (!preserve_pending) cancel_pending_default_uploads(dest.native_resource());
     const auto capacity = align_up(std::max<std::size_t>(256U, data.size_bytes()), 256U);
     auto best = reusable_upload_buffers_.end();
     for (auto iterator = reusable_upload_buffers_.begin(); iterator != reusable_upload_buffers_.end(); ++iterator) {
@@ -1936,7 +2485,8 @@ void Dx12Renderer::queue_default_upload(Dx12Buffer& dest, std::span<const std::b
         staging.reset(static_cast<Dx12Buffer*>(created.release()));
     }
     pending_default_copies_.push_back({dest.native_resource(), staging->native_resource(),
-        static_cast<UINT64>(data.size_bytes()), dest.size_bytes()});
+        static_cast<UINT64>(data.size_bytes()), static_cast<UINT64>(destination_offset),
+        dest.size_bytes()});
     pending_default_staging_.push_back(std::move(staging));
 }
 
@@ -1991,7 +2541,8 @@ void Dx12Renderer::flush_default_uploads() {
             to_copy.Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
             command_list_->ResourceBarrier(1, &to_copy);
         }
-        command_list_->CopyBufferRegion(copy.destination, 0, copy.source, 0, copy.bytes);
+        command_list_->CopyBufferRegion(
+            copy.destination, copy.destination_offset, copy.source, 0, copy.bytes);
         D3D12_RESOURCE_BARRIER to_read{};
         to_read.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
         to_read.Transition.pResource = copy.destination;
@@ -2878,6 +3429,7 @@ void Dx12Renderer::render_frame() {
     }
     frame_index_ = swapchain_->GetCurrentBackBufferIndex();
     update_resource_pool_metrics();
+    resource_creations_after_last_frame_ = frame_metrics_.resource_creations;
     frame_metrics_.cpu_submission_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - cpu_start).count();
 }
 
@@ -2925,9 +3477,13 @@ void Dx12Renderer::shutdown() noexcept {
     index_buffer_.reset();
     traffic_buffer_.reset();
     road_pages_.clear();
+    for (auto& staged : staged_road_pages_) staged.clear();
+    staged_road_lod_has_allocated_.fill(false);
+    active_road_lod_ = CorridorRenderLod::Near;
     terrain_pages_.clear();
     water_pages_.clear();
     metro_overview_ = {};
+    staged_metro_overview_ = {};
     instance_batches_.clear();
     building_vertex_buffer_.reset();
     building_index_buffer_.reset();
