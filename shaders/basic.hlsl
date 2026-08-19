@@ -383,6 +383,25 @@ float4 mainPS(PixelInput input) : SV_TARGET {
         const float highlight = spec * 0.16f + fresnel * 0.10f;
         lit = saturate(albedo * lighting + highlight * sunColor * daylight);
     }
+    // Asset Builder previews use the reserved high bit in roadFlags and keep
+    // traffic=254, so ordinary road/tool previews retain their legacy path.
+    if (!waterSurface && input.traffic == 254U && (input.roadFlags & 0x80000000U) != 0U) {
+        float3 dpdx = ddx(input.worldPosition);
+        float3 dpdy = ddy(input.worldPosition);
+        float3 normal = normalize(cross(dpdx, dpdy));
+        if (normal.y < 0.0f) normal = -normal;
+        const float reflectivity = float(input.roadFlags & 0xffU) / 255.0f;
+        const float roughness = float((input.roadFlags >> 8U) & 0xffU) / 255.0f;
+        const float emission = float((input.roadFlags >> 16U) & 0xffU) / 255.0f;
+        const float ndotl = saturate(dot(normal, normalize(sunDirection)));
+        const float hemi = saturate(normal.y * 0.5f + 0.5f);
+        const float3 lighting = sceneAmbientColor() * (0.90f + hemi * 0.30f) +
+            sunColor * (ndotl * 0.70f * daylight);
+        const float specular = pow(saturate(dot(reflect(-normalize(sunDirection), normal), float3(0.0f, 1.0f, 0.0f))),
+            lerp(8.0f, 48.0f, 1.0f - roughness));
+        lit = saturate(input.color.rgb * lighting + specular * reflectivity * 0.12f * sunColor * daylight +
+            input.color.rgb * emission * (0.20f + nightFactor * 0.80f));
+    }
     if (!waterSurface && input.traffic != 254U &&
         (input.roadProfile != 0U || input.traffic == 40U || input.traffic == 41U)) {
         float3 dpdx = ddx(input.worldPosition);

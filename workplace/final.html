@@ -4428,15 +4428,16 @@ menuLayer.addEventListener('click', e => {
 </script>
 <button id="assetBuilderOpen" style="position:fixed;left:18px;top:128px;z-index:40;background:#18362c;color:#dfffea;border:1px solid #5bd49a;border-radius:8px;padding:8px 12px">Asset</button>
 <section id="assetBuilderModal" hidden style="position:fixed;top:0;right:0;bottom:0;width:min(480px,42vw);z-index:80;background:#10201d;color:#e6f2ea;border-left:1px solid #5bd49a;padding:22px;box-shadow:-20px 0 80px #000b;font:14px sans-serif;overflow:auto">
-  <header style="display:flex;justify-content:space-between;align-items:center"><h2 style="margin:0">Asset Builder</h2><button id="assetBuilderClose">×</button></header>
+  <style>#assetBuilderModal button{color:#e6f2ea;background:#1b3b31;border:1px solid #5bd49a;border-radius:6px;padding:7px 10px;cursor:pointer}#assetBuilderModal button:hover{background:#285443}#assetBuilderModal input{box-sizing:border-box;width:100%;color:#e6f2ea;background:#091713;border:1px solid #527d6c;border-radius:4px;padding:6px}#assetBuilderModal label{display:grid;gap:3px;color:#b9d7c8}#assetBuilderModal h2{color:#e6f2ea}#assetBuilderModal #assetBuilderClose{color:#e6f2ea;background:#263d35;border-color:#709789;font-size:18px;line-height:1;padding:5px 9px}#assetBuilderModal [data-asset-action]{margin:4px 3px 0 0}#assetBuilderModal #assetBuilderStatus{color:#9ddbb8;background:#0b1b16;border:1px solid #315c4b;border-radius:5px;padding:7px;min-height:18px}</style>
+  <header style="display:flex;justify-content:space-between;align-items:center"><h2 style="margin:0">Asset Builder</h2><button id="assetBuilderClose" aria-label="Close Asset Builder">×</button></header>
   <p style="color:#72d9a4">左側の3Dビューを操作して配置を確認できます。</p>
   <div style="display:grid;grid-template-columns:140px 1fr;gap:16px;margin-top:16px">
-    <aside><button id="assetBuilderNew">New Asset</button><button id="assetBuilderLoad">Load</button><div id="assetBuilderList" style="margin-top:12px"></div></aside>
+    <aside style="display:grid;align-content:start;gap:7px"><button id="assetBuilderNew">New Asset</button><button id="assetBuilderLoad">Load</button><div id="assetBuilderList" style="display:grid;gap:5px;margin-top:12px"></div></aside>
     <form id="assetBuilderForm" style="display:grid;gap:7px">
       <label>Name <input name="name"></label><label>OBJ path <input name="meshPath" placeholder="models/asset_builder_demo.obj"></label><label>Position X <input name="positionX" type="number" step=".1" value="0"></label><label>Position Z <input name="positionZ" type="number" step=".1" value="0"></label>
       <label>Size <input name="size" type="number" step=".01" value="1"></label><label>Ground offset <input name="groundOffset" type="number" step=".01" value="0"></label><label>Orientation° <input name="orientation" type="number" step="1" value="0"></label>
       <label>Texture <input name="texture"></label><label>Reflection <input name="reflectivity" type="number" min="0" max="1" step=".01" value=".2"></label><label>Roughness <input name="roughness" type="number" min="0" max="1" step=".01" value=".6"></label><label>Emission <input name="emission" type="number" min="0" max="1000" step=".01" value="0"></label>
-      <div id="assetBuilderStatus">No asset selected</div><div><button type="button" data-asset-action="preview">Preview</button><button type="button" data-asset-action="save">Save</button><button type="button" data-asset-action="publish">Publish</button><button type="button" data-asset-action="place">Place</button></div>
+      <div id="assetBuilderStatus">No asset selected</div><div style="display:flex;flex-wrap:wrap;gap:4px"><button type="button" data-asset-action="preview">Preview</button><button type="button" data-asset-action="save">Save</button><button type="button" data-asset-action="publish">Publish</button><button type="button" data-asset-action="place">Place</button></div>
     </form>
   </div>
 </section>

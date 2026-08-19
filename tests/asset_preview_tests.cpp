@@ -2,10 +2,12 @@
 #include "engine/graphics/asset_preview.h"
 
 #include <iostream>
+#include <array>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
 #include <string>
+#include <limits>
 
 namespace {
 using metroplex::assets::AssetDocument;
@@ -53,6 +55,12 @@ int main() {
     auto unsafe = document(tri_path.string()); CHECK(!loads(root, unsafe, mesh));
     auto traversal = document("../tri.obj"); CHECK(!loads(root, traversal, mesh));
     auto transform = document("models/tri.obj"); transform.transform.size = 2.0F; transform.transform.ground_offset = 3.0F; transform.transform.orientation_degrees = 90.0F; CHECK(loads(root, transform, mesh)); CHECK(std::abs(mesh.vertices[0].position[1] - 3.0F) < 1.0e-5F); CHECK(std::abs(mesh.vertices[1].position[0]) < 1.0e-5F && std::abs(mesh.vertices[1].position[2] - 2.0F) < 1.0e-5F);
+    auto material = document("models/tri.obj"); material.materials.push_back({"preview", "", 1.0F, 0.0F, 1.0F}); CHECK(loads(root, material, mesh)); CHECK((mesh.vertices.front().road_flags & 0x80000000U) != 0U); CHECK((mesh.vertices.front().road_flags & 0xffU) == 255U); CHECK(((mesh.vertices.front().road_flags >> 8U) & 0xffU) == 0U); CHECK(((mesh.vertices.front().road_flags >> 16U) & 0xffU) == 255U);
+    // Emission is displayed in a normalized 0..1 preview channel; authored
+    // values above one (up to the document's 1000 limit) intentionally clamp.
+    for (const float emission : {0.0F, 1.0F, 1000.0F}) { auto boundary = document("models/tri.obj"); boundary.materials.push_back({"preview", "", 0.0F, 1.0F, emission}); RoadRenderMesh boundary_mesh{}; CHECK(loads(root, boundary, boundary_mesh)); CHECK(((boundary_mesh.vertices.front().road_flags >> 16U) & 0xffU) == (emission == 0.0F ? 0U : 255U)); }
+    auto material_repeat = material; RoadRenderMesh material_repeat_mesh{}; CHECK(loads(root, material_repeat, material_repeat_mesh)); CHECK(material_repeat_mesh.vertices.front().road_flags == mesh.vertices.front().road_flags);
+    for (const auto& invalid_material : {std::array<float, 3>{-0.1F, 0.5F, 0.0F}, std::array<float, 3>{0.5F, 1.1F, 0.0F}, std::array<float, 3>{0.5F, 0.5F, std::numeric_limits<float>::quiet_NaN()}}) { auto invalid = document("models/tri.obj"); invalid.materials.push_back({"preview", "", invalid_material[0], invalid_material[1], invalid_material[2]}); RoadRenderMesh unchanged{}; unchanged.indices = {4U, 5U, 6U}; const auto before = unchanged.indices; CHECK(!loads(root, invalid, unchanged)); CHECK(unchanged.indices == before); }
     auto caps = AssetPreviewLimits{}; caps.max_input_bytes = 1U; CHECK(!loads(root, document("models/tri.obj"), mesh, nullptr, caps)); caps = {}; caps.max_vertices = 2U; CHECK(!loads(root, document("models/tri.obj"), mesh, nullptr, caps)); caps = {}; caps.max_vertices = 4U; CHECK(!loads(root, document("models/quad.obj"), mesh, nullptr, caps)); caps = {}; caps.max_indices = 2U; CHECK(!loads(root, document("models/tri.obj"), mesh, nullptr, caps)); caps = {}; caps.max_vertices = 0U; CHECK(!loads(root, document("models/tri.obj"), mesh, nullptr, caps));
     std::filesystem::remove_all(root, ec);
     return 0;

@@ -21,6 +21,14 @@ bool contained(const std::filesystem::path& root, const std::filesystem::path& p
     for (; r != root.end() && p != path.end(); ++r, ++p) if (*r != *p) return false;
     return r == root.end();
 }
+std::uint32_t material_flags(const assets::AssetDocument& document) noexcept {
+    const auto* material = document.materials.empty() ? nullptr : &document.materials.front();
+    const auto quantize = [](float value, float maximum) { return static_cast<std::uint32_t>(std::lround(std::clamp(value, 0.0F, maximum) * 255.0F / maximum)); };
+    const auto reflectivity = quantize(material == nullptr ? 0.2F : material->reflectivity, 1.0F);
+    const auto roughness = quantize(material == nullptr ? 0.65F : material->roughness, 1.0F);
+    const auto emission = quantize(material == nullptr ? 0.0F : material->emission, 1.0F);
+    return 0x80000000U | reflectivity | (roughness << 8U) | (emission << 16U);
+}
 void fail(std::string* e, const char* message) { if (e) *e = message; }
 }
 
@@ -71,7 +79,8 @@ bool load_asset_preview_obj(const std::filesystem::path& asset_root,
         const float ux=p[1][0]-p[0][0], uy=p[1][1]-p[0][1], uz=p[1][2]-p[0][2], vx=p[2][0]-p[0][0], vy=p[2][1]-p[0][1], vz=p[2][2]-p[0][2]; float normal[3]{uy*vz-uz*vy, uz*vx-ux*vz, ux*vy-uy*vx}; const float length=std::sqrt(normal[0]*normal[0]+normal[1]*normal[1]+normal[2]*normal[2]); if (!(length > 1.0e-7F) || !std::isfinite(length)) { fail(error, "degenerate OBJ face"); return false; } for(float& value:normal)value/=length;
         if (face.n[0] >= 0) { const auto& authored = normals[face.n[0]].n; const float authoredLength=std::sqrt(authored[0]*authored[0]+authored[1]*authored[1]+authored[2]*authored[2]); if (!(authoredLength > 1.0e-7F) || !std::isfinite(authoredLength)) { fail(error, "invalid OBJ face normal"); return false; } normal[0]=authored[0]/authoredLength; normal[1]=authored[1]/authoredLength; normal[2]=authored[2]/authoredLength; }
         const auto base = static_cast<std::uint32_t>(generated.vertices.size());
-        for (std::size_t corner=0; corner<3U; ++corner) { float shade=0.72F+0.18F*std::abs(normal[1]); generated.vertices.push_back({{p[corner][0],p[corner][1],p[corner][2]}, {shade,shade+0.03F,shade+0.07F,1.0F}, {}, 0U, 0U}); }
+        const auto packed_material = material_flags(document);
+        for (std::size_t corner=0; corner<3U; ++corner) { float shade=0.72F+0.18F*std::abs(normal[1]); generated.vertices.push_back({{p[corner][0],p[corner][1],p[corner][2]}, {shade,shade+0.03F,shade+0.07F,1.0F}, {}, 0U, packed_material}); }
         generated.indices.insert(generated.indices.end(), {base, base + 1U, base + 2U});
     }
     output = std::move(generated);
