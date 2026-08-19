@@ -158,6 +158,17 @@ int main() {
     const auto oldLoaded = loaded;
     { std::ofstream malformed(path, std::ios::trunc); malformed << "broken\n"; }
     CHECK(!assets::load_document(path, loaded, &error) && asset_equal(loaded, oldLoaded));
+    auto controlDocument = hashBase;
+    controlDocument.name.push_back('\x01');
+    CHECK(!assets::validate(controlDocument, &error));
+    const std::string trailingMaterialDocument = "MPLX_ASSET_BUILDER 2\n" +
+        assets::to_string(hashBase.id) + "\nslice\nslice.gltf\nsource\n1 0 0\n1\n"
+        "body\tbody.png\t0.2 0.4 0.1 trailing\norbit\nthumbnail\n";
+    CHECK(write_text(path, trailingMaterialDocument));
+    CHECK(!assets::load_document(path, loaded, &error) && asset_equal(loaded, oldLoaded));
+    constexpr std::size_t oversizedAssetDocumentBytes = 16U * 1024U * 1024U + 1U;
+    CHECK(write_text(path, std::string(oversizedAssetDocumentBytes, 'x')));
+    CHECK(!assets::load_document(path, loaded, &error) && asset_equal(loaded, oldLoaded));
 
     assets::RuntimeAsset runtime;
     CHECK(assets::publish_initial_revision(persistedDocument, r1, &runtime, &error));
@@ -179,6 +190,15 @@ int main() {
 
     assets::AssetDocument decoded = oldLoaded;
     assets::AssetRevision decodedRef = {assets::make_test_asset_uuid(77), 77};
+    CHECK(!assets::decode_runtime(std::span<const std::byte>{}, decoded, decodedRef, &error) &&
+        decoded.name == oldLoaded.name && decodedRef.revision == 77);
+    const std::string trailingRuntimeText = "MPLX_RUNTIME 2\n" +
+        assets::to_string(hashBase.id) + " 7\nslice\nslice.gltf\nsource\n1 0 0\n1\n"
+        "body\tbody.png\t0.2 0.4 0.1 trailing\norbit\nthumbnail\n";
+    std::vector<std::byte> trailingRuntime(trailingRuntimeText.size());
+    std::memcpy(trailingRuntime.data(), trailingRuntimeText.data(), trailingRuntimeText.size());
+    CHECK(!assets::decode_runtime(trailingRuntime, decoded, decodedRef, &error) &&
+        decoded.name == oldLoaded.name && decodedRef.revision == 77);
     auto malformedRuntime = runtime.payload;
     malformedRuntime.push_back(std::byte{0x01});
     CHECK(!assets::decode_runtime(malformedRuntime, decoded, decodedRef, &error) && decoded.name == oldLoaded.name && decodedRef.revision == 77);

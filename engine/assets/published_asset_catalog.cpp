@@ -1,5 +1,6 @@
 #include "engine/assets/published_asset_catalog.h"
 #include <algorithm>
+#include <bit>
 #include <limits>
 #include <sstream>
 
@@ -21,6 +22,32 @@ bool parse_filename(const std::filesystem::path& file, AssetRevision& ref) {
     try { const auto suffix = stem.substr(separator + 1); std::size_t consumed = 0; ref.revision = std::stoull(suffix, &consumed); if (consumed != suffix.size()) return false; } catch (...) { return false; }
     return ref.revision != 0;
 }
+bool same_bits(float a, float b) noexcept {
+    return std::bit_cast<std::uint32_t>(a) == std::bit_cast<std::uint32_t>(b);
+}
+bool same_document(const AssetDocument& a, const AssetDocument& b) noexcept {
+    if (a.id != b.id || a.revision != b.revision || a.name != b.name ||
+        a.mesh_path != b.mesh_path || a.provenance != b.provenance ||
+        !same_bits(a.transform.size, b.transform.size) ||
+        !same_bits(a.transform.ground_offset, b.transform.ground_offset) ||
+        !same_bits(a.transform.orientation_degrees, b.transform.orientation_degrees) ||
+        a.preview.camera != b.preview.camera ||
+        a.preview.thumbnail != b.preview.thumbnail ||
+        a.materials.size() != b.materials.size()) {
+        return false;
+    }
+    for (std::size_t index = 0; index < a.materials.size(); ++index) {
+        const auto& left = a.materials[index];
+        const auto& right = b.materials[index];
+        if (left.name != right.name || left.texture != right.texture ||
+            !same_bits(left.reflectivity, right.reflectivity) ||
+            !same_bits(left.roughness, right.roughness) ||
+            !same_bits(left.emission, right.emission)) {
+            return false;
+        }
+    }
+    return true;
+}
 }
 
 bool PublishedAssetCatalog::publish(const AssetDocument& document, const std::filesystem::path& root, AssetRevision& out, std::string* error) {
@@ -28,7 +55,7 @@ bool PublishedAssetCatalog::publish(const AssetDocument& document, const std::fi
     const auto contentHash = deterministic_hash(document); std::uint64_t maximum = 0; AssetRevision candidateRef{};
     for (const auto& record : records_) if (record.ref.id == document.id) {
         maximum = std::max(maximum, record.ref.revision);
-        if (record.hash == contentHash) {
+        if (record.hash == contentHash && same_document(record.document, document)) {
             candidateRef = record.ref;
             const auto existing = root / "published" / (to_string(record.ref.id) + "-" + std::to_string(record.ref.revision) + ".mplxasset");
             if (!std::filesystem::exists(existing)) { if (error) *error = "published file is missing"; return false; }
