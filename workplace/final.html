@@ -2602,7 +2602,18 @@ const toolData = {
     追加アセットまとめ: ['アセット一覧', '名前で検索']
   },
   transit: {
-    鉄道: ['複線', '単線', '高架', '地下鉄', '地上駅', '高架駅', '地下駅', '鉄道車庫', '鉄道路線', '快速路線'],
+    鉄道: [
+      { label:'複線', title:'始点と終点をクリック。既存の線路端に近づけると磁着して接続します。' },
+      { label:'単線', title:'始点と終点をクリック。既存の線路端に近づけると磁着して接続します。' },
+      { label:'高架', title:'高架線路を建設します。地上線とは別レイヤーです。' },
+      { label:'地下鉄', title:'地下線路を建設します。' },
+      { label:'地上駅', title:'2面2線の駅。各線の水色丸が停車・乗車ポイントです。' },
+      { label:'高架駅', title:'高架の2面2線駅を配置します。' },
+      { label:'地下駅', title:'地下の2面2線駅を配置します。' },
+      { label:'鉄道車庫', title:'線路端へ接続すると、路線の列車を配備できます。' },
+      { label:'鉄道路線', title:'最初の駅の停車ポイントをクリックし、次の駅へカーソルを合わせます。色線で経路を確認してクリックします。' },
+      { label:'快速路線', title:'快速用の橙色経路を確認して、2駅を選びます。' }
+    ],
     バス: ['停留所', 'バスレーン', 'BRT', 'バス車庫']
   },
   emergency: {
@@ -2661,8 +2672,8 @@ const assistData = {
     { icon:'⟳', label:'回転', assist:'Rotate', on:false }
   ],
   transit: [
-    { icon:'⌖', label:'スナップ', on:true },
-    { icon:'◠', label:'曲面', on:false },
+    { icon:'⌖', label:'端点スナップ（既存の線路端へ接続）', on:true },
+    { icon:'◠', label:'カーブ（始点→通過点→終点）', on:false },
     { icon:'⊞', label:'GridMode', on:true, group:'paint' },
     { icon:'✎', label:'FreeMode', on:false, group:'paint' }
   ],
@@ -3284,6 +3295,7 @@ function fillItems(items) {
     if (item.roadBuilder) c.dataset.roadBuilder = 'open';
     if (item.assetKey) c.dataset.roadAsset = item.assetKey;
     if (item.editAssetKey) c.dataset.editRoadAsset = item.editAssetKey;
+    c.title = item.title || label;
     if (palette) {
       const density = zoneDensity(label, index);
       const color = palette.colors[density];

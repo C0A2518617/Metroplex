@@ -5,6 +5,9 @@
 #include <cmath>
 #include <cstring>
 #include <limits>
+#include <queue>
+#include <unordered_map>
+#include <unordered_set>
 
 namespace metroplex::rail {
 namespace {
@@ -76,11 +79,32 @@ RailConstructionResult RailNetwork::build_track(const RailTrackPlacementRequest&
         result.status = RailConstructionStatus::InvalidWaterCrossing;
         return result;
     }
-    result.from = next_node_id_++;
-    result.to = next_node_id_++;
+    // Endpoints placed on an existing compatible endpoint reuse that node.
+    // The UI supplies the magnetic snap position, while this second guard
+    // makes programmatic/imported construction just as topologically sound.
+    const auto node_at = [&](double x, double z) -> RailNodeId {
+        for (const auto& node : nodes_) {
+            if (std::hypot(node.x - x, node.z - z) > 0.05) continue;
+            bool attached = false;
+            bool compatible = false;
+            for (const auto& edge : edges_) {
+                if (edge.from != node.id && edge.to != node.id) continue;
+                attached = true;
+                compatible = compatible || edge.elevation_mode == result.applied_mode;
+            }
+            if (!attached || compatible) return node.id;
+        }
+        return 0;
+    };
+    result.from = node_at(request.start_x, request.start_z);
+    result.to = node_at(request.end_x, request.end_z);
+    if (result.from == 0U) result.from = next_node_id_++;
+    if (result.to == 0U) result.to = next_node_id_++;
     result.edge = next_edge_id_++;
-    nodes_.push_back({result.from, request.start_x, request.start_z, start.height});
-    nodes_.push_back({result.to, request.end_x, request.end_z, end.height});
+    if (find_node(result.from) == nullptr)
+        nodes_.push_back({result.from, request.start_x, request.start_z, start.height});
+    if (find_node(result.to) == nullptr)
+        nodes_.push_back({result.to, request.end_x, request.end_z, end.height});
     edges_.push_back({result.edge, result.from, result.to, result.length, result.maximum_grade,
         result.applied_mode == RailElevationMode::Underground ? 90.0 : 120.0,
         result.applied_mode == RailElevationMode::Bridge ? 18.0 : 24.0,
@@ -154,6 +178,82 @@ RailServiceId RailNetwork::create_service(std::string name, RailServiceType type
     services_.push_back(std::move(service));
     recompute_hash();
     return id;
+}
+
+std::vector<RailEdgeId> RailNetwork::route_between_stations(RailStationId from_id,
+    RailStationId to_id) const {
+    const auto* from_station = find_station(from_id);
+    const auto* to_station = find_station(to_id);
+    if (from_station == nullptr || to_station == nullptr || from_id == to_id) return {};
+
+    using Adjacency = std::pair<RailNodeId, RailEdgeId>;
+    std::unordered_map<RailNodeId, std::vector<Adjacency>> graph;
+    std::unordered_map<RailEdgeId, double> lengths;
+    for (const auto& edge : edges_) {
+        if (!edge.enabled || find_node(edge.from) == nullptr || find_node(edge.to) == nullptr) continue;
+        graph[edge.from].push_back({edge.to, edge.id});
+        graph[edge.to].push_back({edge.from, edge.id});
+        lengths.emplace(edge.id, edge.length);
+    }
+    const auto station_nodes = [&](const RailStation& station) {
+        std::vector<RailNodeId> result;
+        for (const auto edge_id : station.connected_edges) {
+            const auto* edge = find_edge(edge_id);
+            if (edge == nullptr || !edge->enabled) continue;
+            const auto* from = find_node(edge->from);
+            const auto* to = find_node(edge->to);
+            if (from != nullptr && std::hypot(from->x - station.x, from->z - station.z) <= 2.5)
+                result.push_back(edge->from);
+            if (to != nullptr && std::hypot(to->x - station.x, to->z - station.z) <= 2.5)
+                result.push_back(edge->to);
+        }
+        std::sort(result.begin(), result.end());
+        result.erase(std::unique(result.begin(), result.end()), result.end());
+        return result;
+    };
+    const auto starts = station_nodes(*from_station);
+    const auto targets = station_nodes(*to_station);
+    if (starts.empty() || targets.empty()) return {};
+    const std::unordered_set<RailNodeId> target_nodes(targets.begin(), targets.end());
+    using QueueEntry = std::pair<double, RailNodeId>;
+    std::priority_queue<QueueEntry, std::vector<QueueEntry>, std::greater<QueueEntry>> open;
+    std::unordered_map<RailNodeId, double> distance;
+    struct Previous { RailNodeId node = 0; RailEdgeId edge = 0; };
+    std::unordered_map<RailNodeId, Previous> previous;
+    for (const auto start : starts) {
+        distance.emplace(start, 0.0);
+        open.push({0.0, start});
+    }
+    RailNodeId reached = 0U;
+    while (!open.empty()) {
+        const auto [cost, node] = open.top();
+        open.pop();
+        const auto current = distance.find(node);
+        if (current == distance.end() || cost != current->second) continue;
+        if (target_nodes.contains(node)) { reached = node; break; }
+        const auto neighbours = graph.find(node);
+        if (neighbours == graph.end()) continue;
+        for (const auto [next, edge] : neighbours->second) {
+            const auto length = lengths.find(edge);
+            if (length == lengths.end()) continue;
+            const double candidate = cost + length->second;
+            const auto known = distance.find(next);
+            if (known != distance.end() && candidate >= known->second) continue;
+            distance[next] = candidate;
+            previous[next] = {node, edge};
+            open.push({candidate, next});
+        }
+    }
+    if (reached == 0U) return {};
+    std::vector<RailEdgeId> path;
+    while (!starts.empty() && std::find(starts.begin(), starts.end(), reached) == starts.end()) {
+        const auto step = previous.find(reached);
+        if (step == previous.end()) return {};
+        path.push_back(step->second.edge);
+        reached = step->second.node;
+    }
+    std::reverse(path.begin(), path.end());
+    return path;
 }
 
 bool RailNetwork::set_service_pattern(RailServiceId id, std::span<const bool> stopping_pattern) {
@@ -304,6 +404,7 @@ RailEdge* RailNetwork::find_edge(RailEdgeId id) noexcept { return find_by_id(edg
 RailStation* RailNetwork::find_station(RailStationId id) noexcept { return find_by_id(stations_, id); }
 RailDepot* RailNetwork::find_depot(RailDepotId id) noexcept { return find_by_id(depots_, id); }
 RailService* RailNetwork::find_service(RailServiceId id) noexcept { return find_by_id(services_, id); }
+const RailNode* RailNetwork::find_node(RailNodeId id) const noexcept { return find_by_id(nodes_, id); }
 const RailEdge* RailNetwork::find_edge(RailEdgeId id) const noexcept { return find_by_id(edges_, id); }
 const RailStation* RailNetwork::find_station(RailStationId id) const noexcept { return find_by_id(stations_, id); }
 const RailDepot* RailNetwork::find_depot(RailDepotId id) const noexcept { return find_by_id(depots_, id); }

@@ -166,6 +166,11 @@ public:
     bool remove_edge(RailEdgeId id);
     RailServiceId create_service(std::string name, RailServiceType type,
         std::span<const RailStationId> stops, std::span<const RailEdgeId> route_edges);
+    // Returns the shortest enabled physical rail path between station
+    // connection points.  An empty result means the stations are not joined
+    // by snapped rail nodes, so callers must not present a fictional route.
+    [[nodiscard]] std::vector<RailEdgeId> route_between_stations(
+        RailStationId from, RailStationId to) const;
     bool set_service_pattern(RailServiceId id, std::span<const bool> stopping_pattern);
     bool set_service_pattern(RailServiceId id, std::span<const std::uint8_t> stopping_pattern);
     bool assign_depot(RailServiceId id, RailDepotId depot);
@@ -190,6 +195,7 @@ private:
     [[nodiscard]] RailStation* find_station(RailStationId id) noexcept;
     [[nodiscard]] RailDepot* find_depot(RailDepotId id) noexcept;
     [[nodiscard]] RailService* find_service(RailServiceId id) noexcept;
+    [[nodiscard]] const RailNode* find_node(RailNodeId id) const noexcept;
     [[nodiscard]] const RailEdge* find_edge(RailEdgeId id) const noexcept;
     [[nodiscard]] const RailStation* find_station(RailStationId id) const noexcept;
     [[nodiscard]] const RailDepot* find_depot(RailDepotId id) const noexcept;

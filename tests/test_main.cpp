@@ -7308,6 +7308,14 @@ void rail_tests() {
     CHECK(first.success()); CHECK(first.applied_mode == rail::RailElevationMode::Surface);
     const auto second = network.build_track({10.0, 1.0, 18.0, 1.0, rail::RailElevationMode::Elevated}, terrain, &water);
     CHECK(second.success()); CHECK(network.edges().size() == 2U);
+    const auto snapped = network.build_track({10.0, 1.0, 18.0, 1.0}, terrain, &water);
+    CHECK(snapped.success());
+    const auto snapped_edge = std::find_if(network.edges().begin(), network.edges().end(),
+        [&snapped](const auto& edge) { return edge.id == snapped.edge; });
+    const auto first_edge = std::find_if(network.edges().begin(), network.edges().end(),
+        [&first](const auto& edge) { return edge.id == first.edge; });
+    CHECK(snapped_edge != network.edges().end() && first_edge != network.edges().end());
+    CHECK(snapped_edge->from == first_edge->to);
     const auto station_a = network.add_station(1.0, 1.0, "Suburb A", terrain);
     const auto station_b = network.add_station(10.0, 1.0, "Center", terrain);
     const auto station_c = network.add_station(18.0, 1.0, "Airport", terrain);
@@ -7316,6 +7324,16 @@ void rail_tests() {
     const std::vector<rail::RailEdgeId> route{network.edges()[0].id, network.edges()[1].id};
     const auto local = network.create_service("Local", rail::RailServiceType::Local, local_stops, route);
     const auto rapid = network.create_service("Rapid", rail::RailServiceType::Rapid, local_stops, route);
+    const auto station_path = network.route_between_stations(station_a, station_c);
+    CHECK(station_path.size() == 2U);
+    if (station_path.size() == 2U)
+        CHECK(station_path[0] == first.edge && station_path[1] == snapped.edge);
+    const std::array<float, 4> route_preview_color{0.15F, 0.78F, 1.0F, 1.0F};
+    const auto route_preview = graphics::build_rail_service_preview_mesh(
+        network, station_path, std::array<rail::RailStationId, 2U>{station_a, station_c},
+        route_preview_color, &terrain);
+    CHECK(!route_preview.indices.empty());
+    CHECK(route_preview.structural_values.size() == route_preview.vertices.size());
     CHECK(local != 0U && rapid != 0U); CHECK(network.assign_depot(local, depot)); CHECK(network.assign_depot(rapid, depot));
     CHECK(network.assign_trainsets(local, 4U)); CHECK(network.assign_trainsets(rapid, 2U));
     const bool rapid_pattern[] = {true, false, true}; CHECK(network.set_service_pattern(rapid, rapid_pattern));

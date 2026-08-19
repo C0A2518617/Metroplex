@@ -4712,6 +4712,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             }
 #endif
             transport::RoadWorldPosition cursor{};
+            transport::RoadWorldPosition rail_cursor{};
             double cursor_surface_elevation = 0.0;
             bool cursor_on_road_surface = false;
             bool cursor_on_elevated_surface = false;
@@ -4797,6 +4798,29 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                                 hit_segment->elevation_mode == transport::RoadElevationMode::Fixed;
                         }
                         road_tool.set_magnetic_target(road_hit->position);
+                    }
+                }
+                // Rail uses an explicit endpoint snap rather than borrowing
+                // road geometry: it shares the RailNetwork node itself, so
+                // junctions are physically connected for routing as well as
+                // visually aligned. The tolerance scales with camera height
+                // but remains deliberately small at street level.
+                rail_cursor = cursor;
+                const bool rail_track_active = player_ui.category == ui::BuildCategory::Rail &&
+                    player_ui.tool == ui::PlayerTool::Rail &&
+                    (player_ui.active_option == ui::UiControlId::RailTrack ||
+                     player_ui.active_option == ui::UiControlId::RailTrackSingle ||
+                     player_ui.active_option == ui::UiControlId::RailTrackDouble ||
+                     player_ui.active_option == ui::UiControlId::RailTrackElevated ||
+                     player_ui.active_option == ui::UiControlId::RailTrackUnderground);
+                if (rail_track_active) {
+                    const double snap_radius = std::clamp(camera.world_height * 0.006, 0.75, 3.0);
+                    double nearest_distance = snap_radius;
+                    for (const auto& node : rail_network.nodes()) {
+                        const double distance = std::hypot(node.x - cursor.x, node.z - cursor.y);
+                        if (distance > nearest_distance) continue;
+                        nearest_distance = distance;
+                        rail_cursor = {node.x, node.z};
                     }
                 }
                 if (terrain_tool_mode != TerrainToolMode::None) {
@@ -4888,13 +4912,16 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 const bool rail_preview_active = game_active &&
                     player_ui.screen == ui::UiScreen::City &&
                     player_ui.category == ui::BuildCategory::Rail &&
-                    player_ui.tool == ui::PlayerTool::Rail && rail_track_option &&
-                    rail_pending_start.has_value();
+                    player_ui.tool == ui::PlayerTool::Rail &&
+                    ((rail_track_option && rail_pending_start.has_value()) ||
+                     ((player_ui.active_option == ui::UiControlId::RailService ||
+                       player_ui.active_option == ui::UiControlId::RailServiceRapid) &&
+                      !rail_pending_stations.empty()));
                 if (rail_preview_active != uploaded_rail_preview_active ||
-                    (rail_preview_active && (cursor.x != uploaded_rail_preview_cursor.x ||
-                        cursor.y != uploaded_rail_preview_cursor.y))) {
+                    (rail_preview_active && (rail_cursor.x != uploaded_rail_preview_cursor.x ||
+                        rail_cursor.y != uploaded_rail_preview_cursor.y))) {
                     uploaded_rail_preview_active = rail_preview_active;
-                    uploaded_rail_preview_cursor = cursor;
+                    uploaded_rail_preview_cursor = rail_cursor;
                     preview_upload_required = true;
                 }
                 if (zoning_mode) preview_upload_required = true;
@@ -5692,8 +5719,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             option == ui::UiControlId::RailTrackSingle || option == ui::UiControlId::RailTrackDouble ||
                             option == ui::UiControlId::RailTrackElevated || option == ui::UiControlId::RailTrackUnderground;
                         if (track_option) {
-                            if (!rail_pending_start) rail_pending_start = cursor;
-                            else if (rail_curve_mode && !rail_pending_control) rail_pending_control = cursor;
+                            if (!rail_pending_start) rail_pending_start = rail_cursor;
+                            else if (rail_curve_mode && !rail_pending_control) rail_pending_control = rail_cursor;
                             else {
                                 const auto elevation = option == ui::UiControlId::RailTrackElevated ? rail::RailElevationMode::Elevated :
                                     option == ui::UiControlId::RailTrackUnderground ? rail::RailElevationMode::Underground : rail::RailElevationMode::Surface;
@@ -5729,8 +5756,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                                     // samples follow the same terrain/grade validation path.
                                     const auto chord = std::hypot(rail_pending_control->x - rail_pending_start->x,
                                         rail_pending_control->y - rail_pending_start->y) +
-                                        std::hypot(cursor.x - rail_pending_control->x,
-                                            cursor.y - rail_pending_control->y);
+                                        std::hypot(rail_cursor.x - rail_pending_control->x,
+                                            rail_cursor.y - rail_pending_control->y);
                                     const auto segment_count = static_cast<std::size_t>(std::clamp(
                                         static_cast<int>(std::ceil(chord / 3.0)), 8, 32));
                                     auto previous = *rail_pending_start;
@@ -5741,18 +5768,18 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                                         const double inverse = 1.0 - t;
                                         const transport::RoadWorldPosition next{
                                             inverse * inverse * rail_pending_start->x + 2.0 * inverse * t * rail_pending_control->x +
-                                                t * t * cursor.x,
+                                                t * t * rail_cursor.x,
                                             inverse * inverse * rail_pending_start->y + 2.0 * inverse * t * rail_pending_control->y +
-                                                t * t * cursor.y};
+                                                t * t * rail_cursor.y};
                                         if (!build_segment(previous, next)) { built_all = false; break; }
                                         previous = next;
                                     }
-                                } else built_all = build_segment(*rail_pending_start, cursor);
+                                } else built_all = build_segment(*rail_pending_start, rail_cursor);
                                 if (built_all) {
                                     (void)visual_finance.record_capital_expenditure(total_cost);
                                     notification_feed.push("Rail track built", ui::NotificationSeverity::Info, utility_tick);
                                     (void)game_session.record_action(game::TutorialAction::RailTrackBuilt, utility_tick);
-                                    audio_bridge.command_succeeded(audio::PlayerAudioAction::Rail, utility_tick, audio::AudioWorldPosition{static_cast<float>(cursor.x), 0.0F, static_cast<float>(cursor.y)});
+                                    audio_bridge.command_succeeded(audio::PlayerAudioAction::Rail, utility_tick, audio::AudioWorldPosition{static_cast<float>(rail_cursor.x), 0.0F, static_cast<float>(rail_cursor.y)});
                                 } else notification_feed.push("Rail track invalid", ui::NotificationSeverity::Warning, utility_tick);
                                 rail_pending_start.reset();
                                 rail_pending_control.reset();
@@ -5774,23 +5801,32 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                                 for (const auto& station : rail_network.stations()) { const auto candidate = std::hypot(station.x - cursor.x, station.z - cursor.y); if (candidate < distance) { distance = candidate; id = station.id; } }
                                 return distance <= 3.0 ? id : 0;
                             }();
-                            if (nearest != 0U && std::find(rail_pending_stations.begin(), rail_pending_stations.end(), nearest) == rail_pending_stations.end())
+                            if (nearest == 0U) {
+                                notification_feed.push("Select a station boarding point", ui::NotificationSeverity::Info, utility_tick);
+                            } else if (rail_pending_stations.empty()) {
                                 rail_pending_stations.push_back(nearest);
-                            if (rail_pending_stations.size() >= 2U && !rail_network.edges().empty()) {
-                                std::vector<rail::RailEdgeId> route;
-                                for (const auto& edge : rail_network.edges()) route.push_back(edge.id);
-                                const auto rapid = player_ui.active_option == ui::UiControlId::RailServiceRapid;
-                                const auto service = rail_network.create_service(rapid ? "Metro Rapid" : "Metro Local",
-                                    rapid ? rail::RailServiceType::Rapid : rail::RailServiceType::Local, rail_pending_stations, route);
-                                bool service_ready = false;
-                                if (service != 0U && !rail_network.depots().empty()) {
-                                    service_ready = rail_network.assign_depot(service, rail_network.depots().front().id) &&
-                                        rail_network.assign_trainsets(service, 2U) && rail_network.set_service_state(service, rail::RailOperatingState::Active);
+                                notification_feed.push("Stop selected: choose the next station", ui::NotificationSeverity::Info, utility_tick);
+                                preview_upload_required = true;
+                            } else if (nearest != rail_pending_stations.back()) {
+                                const auto route = rail_network.route_between_stations(rail_pending_stations.back(), nearest);
+                                if (route.empty()) {
+                                    notification_feed.push("No snapped rail path to that station", ui::NotificationSeverity::Warning, utility_tick);
+                                    preview_upload_required = true;
+                                } else {
+                                    rail_pending_stations.push_back(nearest);
+                                    const auto rapid = player_ui.active_option == ui::UiControlId::RailServiceRapid;
+                                    const auto service = rail_network.create_service(rapid ? "Metro Rapid" : "Metro Local",
+                                        rapid ? rail::RailServiceType::Rapid : rail::RailServiceType::Local, rail_pending_stations, route);
+                                    bool service_ready = false;
+                                    if (service != 0U && !rail_network.depots().empty()) {
+                                        service_ready = rail_network.assign_depot(service, rail_network.depots().front().id) &&
+                                            rail_network.assign_trainsets(service, 2U) && rail_network.set_service_state(service, rail::RailOperatingState::Active);
+                                    }
+                                    if (service != 0U) managed_rail_service = service;
+                                    if (service_ready) { (void)game_session.record_action(game::TutorialAction::RailServiceCreated, utility_tick); audio_bridge.update_rail_service_count(rail_network.services().size(), utility_tick); }
+                                    else notification_feed.push("Rail service needs a connected depot and valid route", ui::NotificationSeverity::Warning, utility_tick);
+                                    rail_pending_stations.clear();
                                 }
-                                if (service != 0U) managed_rail_service = service;
-                                if (service_ready) { (void)game_session.record_action(game::TutorialAction::RailServiceCreated, utility_tick); audio_bridge.update_rail_service_count(rail_network.services().size(), utility_tick); }
-                                else notification_feed.push("Rail service needs a connected depot and valid route", ui::NotificationSeverity::Warning, utility_tick);
-                                rail_pending_stations.clear();
                             }
                         }
                     } else if (civic_placement_mode) {
@@ -6904,8 +6940,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         if (rail_curve_mode && rail_pending_control.has_value()) {
                             const auto chord = std::hypot(rail_pending_control->x - rail_pending_start->x,
                                 rail_pending_control->y - rail_pending_start->y) +
-                                std::hypot(cursor.x - rail_pending_control->x,
-                                    cursor.y - rail_pending_control->y);
+                                std::hypot(rail_cursor.x - rail_pending_control->x,
+                                    rail_cursor.y - rail_pending_control->y);
                             const auto segment_count = static_cast<std::size_t>(std::clamp(
                                 static_cast<int>(std::ceil(chord / 3.0)), 8, 32));
                             preview_x.reserve(segment_count + 1U);
@@ -6915,13 +6951,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                                     static_cast<double>(segment_count);
                                 const double inverse = 1.0 - t;
                                 preview_x.push_back(inverse * inverse * rail_pending_start->x +
-                                    2.0 * inverse * t * rail_pending_control->x + t * t * cursor.x);
+                                    2.0 * inverse * t * rail_pending_control->x + t * t * rail_cursor.x);
                                 preview_z.push_back(inverse * inverse * rail_pending_start->y +
-                                    2.0 * inverse * t * rail_pending_control->y + t * t * cursor.y);
+                                    2.0 * inverse * t * rail_pending_control->y + t * t * rail_cursor.y);
                             }
                         } else {
-                            preview_x.push_back(cursor.x);
-                            preview_z.push_back(cursor.y);
+                            preview_x.push_back(rail_cursor.x);
+                            preview_z.push_back(rail_cursor.y);
                         }
                         const auto preview_elevation = player_ui.active_option == ui::UiControlId::RailTrackElevated ?
                             rail::RailElevationMode::Elevated : player_ui.active_option == ui::UiControlId::RailTrackUnderground ?
@@ -6929,6 +6965,31 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         renderer.set_preview_mesh(graphics::build_rail_preview_mesh(
                             preview_x, preview_z, player_ui.active_option == ui::UiControlId::RailTrackDouble,
                             preview_elevation, &terrain_heightfield));
+                    } else if (player_ui.category == ui::BuildCategory::Rail &&
+                        player_ui.tool == ui::PlayerTool::Rail &&
+                        (player_ui.active_option == ui::UiControlId::RailService ||
+                         player_ui.active_option == ui::UiControlId::RailServiceRapid) &&
+                        !rail_pending_stations.empty()) {
+                        rail::RailStationId hovered_station = 0U;
+                        double hover_distance = 3.0;
+                        for (const auto& station : rail_network.stations()) {
+                            const double distance = std::hypot(station.x - cursor.x, station.z - cursor.y);
+                            if (distance > hover_distance) continue;
+                            hover_distance = distance;
+                            hovered_station = station.id;
+                        }
+                        std::vector<rail::RailStationId> stops = rail_pending_stations;
+                        std::vector<rail::RailEdgeId> route;
+                        if (hovered_station != 0U && hovered_station != rail_pending_stations.back()) {
+                            route = rail_network.route_between_stations(rail_pending_stations.back(), hovered_station);
+                            stops.push_back(hovered_station);
+                        }
+                        const std::array<float, 4> route_color =
+                            player_ui.active_option == ui::UiControlId::RailServiceRapid ?
+                                std::array<float, 4>{1.0F, 0.55F, 0.16F, 1.0F} :
+                                std::array<float, 4>{0.15F, 0.78F, 1.0F, 1.0F};
+                        renderer.set_preview_mesh(graphics::build_rail_service_preview_mesh(
+                            rail_network, route, stops, route_color, &terrain_heightfield));
                     } else {
                         auto road_mesh = road_tool.placing() ?
                             preview_mesh(road_preview_state, &terrain_heightfield, selected_corridor_runtime(),
