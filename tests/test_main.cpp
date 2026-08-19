@@ -7347,6 +7347,17 @@ void rail_tests() {
         mesh.structural_values.end());
     CHECK(before_visual == network.state_hash());
 
+    // A station asset must remain visibly railway infrastructure even before
+    // approach tracks are connected by the player.
+    rail::RailNetwork standalone_station_network;
+    const auto standalone_station = standalone_station_network.add_station(4.0, 4.0, "Standalone", terrain);
+    CHECK(standalone_station != 0U);
+    const auto standalone_station_mesh = graphics::build_rail_mesh(standalone_station_network, 1.0, &terrain);
+    CHECK(std::find(standalone_station_mesh.structural_values.begin(), standalone_station_mesh.structural_values.end(),
+        graphics::rail_station_visual_code) != standalone_station_mesh.structural_values.end());
+    CHECK(std::find(standalone_station_mesh.structural_values.begin(), standalone_station_mesh.structural_values.end(),
+        graphics::rail_track_visual_code) != standalone_station_mesh.structural_values.end());
+
     const auto grade_fixture = [](double grade) {
         terrain::TerrainConfig grade_config{};
         grade_config.resolution = 65U;

@@ -1327,6 +1327,8 @@ std::optional<metroplex::ui::UiControlId> web_ui_control(std::string_view name) 
     if (name == "RailStationElevated") return RailStationElevated;
     if (name == "RailStationUnderground") return RailStationUnderground;
     if (name == "RailDepot") return RailDepot;
+    if (name == "RailService") return RailService;
+    if (name == "RailServiceRapid") return RailServiceRapid;
     if (name == "CivicFire") return CivicFire;
     if (name == "CivicPolice") return CivicPolice;
     if (name == "CivicHealthcare") return CivicHealthcare;
@@ -5720,9 +5722,32 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                                     }
                                     return true;
                                 };
-                                built_all = rail_pending_control ?
-                                    (build_segment(*rail_pending_start, *rail_pending_control) && build_segment(*rail_pending_control, cursor)) :
-                                    build_segment(*rail_pending_start, cursor);
+                                if (rail_pending_control) {
+                                    // A quadratic Bézier passes through the user's middle click.
+                                    // Split it into short immutable rail edges so the existing
+                                    // rail save/runtime model remains deterministic and all
+                                    // samples follow the same terrain/grade validation path.
+                                    const auto chord = std::hypot(rail_pending_control->x - rail_pending_start->x,
+                                        rail_pending_control->y - rail_pending_start->y) +
+                                        std::hypot(cursor.x - rail_pending_control->x,
+                                            cursor.y - rail_pending_control->y);
+                                    const auto segment_count = static_cast<std::size_t>(std::clamp(
+                                        static_cast<int>(std::ceil(chord / 3.0)), 8, 32));
+                                    auto previous = *rail_pending_start;
+                                    built_all = true;
+                                    for (std::size_t segment = 1U; segment <= segment_count; ++segment) {
+                                        const double t = static_cast<double>(segment) /
+                                            static_cast<double>(segment_count);
+                                        const double inverse = 1.0 - t;
+                                        const transport::RoadWorldPosition next{
+                                            inverse * inverse * rail_pending_start->x + 2.0 * inverse * t * rail_pending_control->x +
+                                                t * t * cursor.x,
+                                            inverse * inverse * rail_pending_start->y + 2.0 * inverse * t * rail_pending_control->y +
+                                                t * t * cursor.y};
+                                        if (!build_segment(previous, next)) { built_all = false; break; }
+                                        previous = next;
+                                    }
+                                } else built_all = build_segment(*rail_pending_start, cursor);
                                 if (built_all) {
                                     (void)visual_finance.record_capital_expenditure(total_cost);
                                     notification_feed.push("Rail track built", ui::NotificationSeverity::Info, utility_tick);
@@ -5749,8 +5774,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                                 for (const auto& station : rail_network.stations()) { const auto candidate = std::hypot(station.x - cursor.x, station.z - cursor.y); if (candidate < distance) { distance = candidate; id = station.id; } }
                                 return distance <= 3.0 ? id : 0;
                             }();
-                            if (nearest != 0U) rail_pending_stations.push_back(nearest);
-                            if (rail_pending_stations.size() >= 2U && rail_network.edges().size() > 0U && rail_pending_stations.size() >= rail_network.stations().size()) {
+                            if (nearest != 0U && std::find(rail_pending_stations.begin(), rail_pending_stations.end(), nearest) == rail_pending_stations.end())
+                                rail_pending_stations.push_back(nearest);
+                            if (rail_pending_stations.size() >= 2U && !rail_network.edges().empty()) {
                                 std::vector<rail::RailEdgeId> route;
                                 for (const auto& edge : rail_network.edges()) route.push_back(edge.id);
                                 const auto rapid = player_ui.active_option == ui::UiControlId::RailServiceRapid;
@@ -6270,6 +6296,50 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         << ",\"grade\":" << (road_tool.placing() ? road_preview_state.maximum_grade * 100.0 : 0.0)
                         << ",\"reason\":\"" << json_escape(road_tool.placing() ? std::string_view{road_preview_state.reason} :
                             civic_placement_mode ? civic_placement_preview.reason : std::string_view{"Idle"}) << "\"}"
+                        << ",\"rail\":{\"services\":[";
+                    const auto rail_type_name = [](rail::RailServiceType type) {
+                        return type == rail::RailServiceType::Rapid ? "Rapid" :
+                            type == rail::RailServiceType::Express ? "Express" :
+                            type == rail::RailServiceType::Freight ? "Freight" : "Local";
+                    };
+                    const auto rail_state_name = [](rail::RailOperatingState state) {
+                        return state == rail::RailOperatingState::Active ? "Active" :
+                            state == rail::RailOperatingState::Disconnected ? "Disconnected" :
+                            state == rail::RailOperatingState::DepotUnavailable ? "DepotUnavailable" : "Suspended";
+                    };
+                    for (std::size_t service_index = 0U; service_index < rail_network.services().size(); ++service_index) {
+                        const auto& service = rail_network.services()[service_index];
+                        if (service_index != 0U) snapshot << ',';
+                        double length = 0.0;
+                        for (const auto edge_id : service.route_edges) {
+                            const auto edge = std::find_if(rail_network.edges().begin(), rail_network.edges().end(),
+                                [edge_id](const auto& value) { return value.id == edge_id; });
+                            if (edge != rail_network.edges().end()) length += edge->length;
+                        }
+                        const char* color = service.type == rail::RailServiceType::Rapid ? "#ffb347" :
+                            service.type == rail::RailServiceType::Express ? "#c984ff" :
+                            service.type == rail::RailServiceType::Freight ? "#8fd4ff" : "#37c7ff";
+                        snapshot << "{\"id\":" << service.id
+                            << ",\"name\":\"" << json_escape(service.name) << "\""
+                            << ",\"type\":\"" << rail_type_name(service.type) << "\""
+                            << ",\"state\":\"" << rail_state_name(service.state) << "\""
+                            << ",\"color\":\"" << color << "\""
+                            << ",\"lengthKm\":" << length / 1000.0
+                            << ",\"riders\":" << service.ridership_per_hour
+                            << ",\"load\":" << service.load_factor
+                            << ",\"frequency\":" << service.frequency_per_hour
+                            << ",\"stops\":[";
+                        for (std::size_t stop_index = 0U; stop_index < service.stops.size(); ++stop_index) {
+                            if (stop_index != 0U) snapshot << ',';
+                            const auto station_id = service.stops[stop_index];
+                            const auto station = std::find_if(rail_network.stations().begin(), rail_network.stations().end(),
+                                [station_id](const auto& value) { return value.id == station_id; });
+                            snapshot << "\"" << json_escape(station != rail_network.stations().end() ?
+                                std::string_view{station->name} : std::string_view{"Unknown station"}) << "\"";
+                        }
+                        snapshot << "]}";
+                    }
+                    snapshot << "]}"
                         << ",\"tutorial\":{\"visible\":" << (tutorial_snapshot.visible ? "true" : "false")
                         << ",\"canSkip\":" << (tutorial_snapshot.can_skip ? "true" : "false")
                         << ",\"step\":" << static_cast<unsigned int>(tutorial_snapshot.step)
@@ -6832,11 +6902,27 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         std::vector<double> preview_x{rail_pending_start->x};
                         std::vector<double> preview_z{rail_pending_start->y};
                         if (rail_curve_mode && rail_pending_control.has_value()) {
-                            preview_x.push_back(rail_pending_control->x);
-                            preview_z.push_back(rail_pending_control->y);
+                            const auto chord = std::hypot(rail_pending_control->x - rail_pending_start->x,
+                                rail_pending_control->y - rail_pending_start->y) +
+                                std::hypot(cursor.x - rail_pending_control->x,
+                                    cursor.y - rail_pending_control->y);
+                            const auto segment_count = static_cast<std::size_t>(std::clamp(
+                                static_cast<int>(std::ceil(chord / 3.0)), 8, 32));
+                            preview_x.reserve(segment_count + 1U);
+                            preview_z.reserve(segment_count + 1U);
+                            for (std::size_t segment = 1U; segment <= segment_count; ++segment) {
+                                const double t = static_cast<double>(segment) /
+                                    static_cast<double>(segment_count);
+                                const double inverse = 1.0 - t;
+                                preview_x.push_back(inverse * inverse * rail_pending_start->x +
+                                    2.0 * inverse * t * rail_pending_control->x + t * t * cursor.x);
+                                preview_z.push_back(inverse * inverse * rail_pending_start->y +
+                                    2.0 * inverse * t * rail_pending_control->y + t * t * cursor.y);
+                            }
+                        } else {
+                            preview_x.push_back(cursor.x);
+                            preview_z.push_back(cursor.y);
                         }
-                        preview_x.push_back(cursor.x);
-                        preview_z.push_back(cursor.y);
                         const auto preview_elevation = player_ui.active_option == ui::UiControlId::RailTrackElevated ?
                             rail::RailElevationMode::Elevated : player_ui.active_option == ui::UiControlId::RailTrackUnderground ?
                             rail::RailElevationMode::Underground : rail::RailElevationMode::Surface;

@@ -2602,7 +2602,7 @@ const toolData = {
     追加アセットまとめ: ['アセット一覧', '名前で検索']
   },
   transit: {
-    鉄道: ['複線', '単線', '高架', '地下鉄', '地上駅', '高架駅', '地下駅', '鉄道車庫'],
+    鉄道: ['複線', '単線', '高架', '地下鉄', '地上駅', '高架駅', '地下駅', '鉄道車庫', '鉄道路線', '快速路線'],
     バス: ['停留所', 'バスレーン', 'BRT', 'バス車庫']
   },
   emergency: {
@@ -2756,65 +2756,33 @@ document.querySelectorAll('.tool').forEach(btn => {
 
 const extraTypeNames = ['急行', '特急', '通勤快速', '区間快速', '準急'];
 const extraTypeColors = ['#ffb347', '#c984ff', '#50d47b', '#8fd4ff', '#ff7a84'];
-const routeData = {
-  rail: [
-    {
-      id:'soga', name:'蘇我線', color:'#37c7ff', km:18.4, riders:42800, crowd:92, fare:240, loop:false,
-      stations:['大宮','武蔵浦和','北戸田','戸田','赤羽'],
-      board:[21400, 9800, 2400, 2100, 18600],
-      types:[
-        { name:'各駅停車', color:'#7ec8e3', runs:6, fare:240, stops:[1,1,1,1,1], stock:[{ name:'E235系', sets:4 }, { name:'E231系', sets:2 }] },
-        { name:'快速', color:'#e8a0c4', runs:3, fare:280, stops:[1,1,0,0,1], stock:[{ name:'E235系', sets:3 }] }
-      ]
-    },
-    {
-      id:'rinkai', name:'臨海線', color:'#ffb347', km:12.1, riders:18600, crowd:71, fare:210, loop:false,
-      stations:['蘇我','海浜幕張','稲毛海岸','検見川浜','千葉みなと'],
-      board:[7200, 5400, 2100, 1800, 6100],
-      types:[
-        { name:'各駅停車', color:'#7ec8e3', runs:4, fare:210, stops:[1,1,1,1,1], stock:[{ name:'E233系', sets:4 }] },
-        { name:'通勤快速', color:'#c984ff', runs:2, fare:250, stops:[1,1,0,0,1], stock:[{ name:'E233系', sets:2 }] }
-      ]
-    },
-    {
-      id:'loop', name:'環状線', color:'#50d47b', km:9.6, riders:31200, crowd:84, fare:180, loop:true,
-      stations:['蘇我中央','Midtown','Central','港','西工業'],
-      board:[8900, 11200, 7600, 4300, 5400],
-      types:[
-        { name:'各駅停車', color:'#7ec8e3', runs:8, fare:180, stops:[1,1,1,1,1], stock:[{ name:'209系', sets:5 }, { name:'E231系', sets:3 }] },
-        { name:'区間快速', color:'#ffd166', runs:3, fare:180, stops:[1,1,0,1,1], stock:[{ name:'E231系', sets:3 }] }
-      ]
-    }
-  ],
-  bus: [
-    {
-      id:'bus4', name:'4系統', color:'#ff5a65', km:7.8, riders:9400, crowd:66, fare:180, loop:false,
-      stations:['蘇我駅','市役所','中央病院','Midtown','港入口'],
-      board:[3200, 1800, 4100, 2200, 900],
-      types:[
-        { name:'各停', color:'#ff8a92', runs:12, fare:180, stops:[1,1,1,1,1], stock:[{ name:'エルガ', sets:12 }] }
-      ]
-    },
-    {
-      id:'bus12', name:'12系統', color:'#ffd166', km:11.2, riders:12100, crowd:78, fare:180, loop:false,
-      stations:['西工業','Route 4','蘇我駅','中央','港'],
-      board:[2800, 1900, 4500, 2100, 1700],
-      types:[
-        { name:'各停', color:'#ffe08a', runs:8, fare:180, stops:[1,1,1,1,1], stock:[{ name:'ブルーリボン', sets:8 }] },
-        { name:'急行', color:'#ffb347', runs:4, fare:220, stops:[1,0,1,0,1], stock:[{ name:'エルガ', sets:4 }] }
-      ]
-    }
-  ],
-  tram: [
-    {
-      id:'tram', name:'臨海トラム', color:'#5ee0c8', km:6.4, riders:5600, crowd:54, fare:160, loop:false,
-      stations:['蘇我','公園','海浜','港'],
-      board:[2400, 1100, 1600, 1900],
-      types:[
-        { name:'各停', color:'#8fd4ff', runs:10, fare:160, stops:[1,1,1,1], stock:[{ name:'1000形', sets:10 }] }
-      ]
-    }
-  ]
+// The route window is fed by the running RailNetwork. Empty categories are
+// intentional: it must never present a fictional timetable as city state.
+const routeData = { rail: [], bus: [], tram: [] };
+window.updateLiveRailRoutes = snapshot => {
+  if (!snapshot) return;
+  const typeName = type => type === 'Rapid' ? '快速' : type === 'Express' ? '急行' :
+    type === 'Freight' ? '貨物' : '各駅停車';
+  const stateName = state => state === 'Active' ? '運行中' : state === 'Disconnected' ? '未接続' :
+    state === 'DepotUnavailable' ? '車庫未接続' : '準備中';
+  routeData.rail = (snapshot.services || []).map(service => ({
+    id: `rail-${service.id}`,
+    name: service.name || `路線 ${service.id}`,
+    color: service.color || '#37c7ff',
+    km: Number(service.lengthKm) || 0,
+    riders: Number(service.riders) || 0,
+    crowd: Math.round(Math.max(0, Number(service.load) || 0) * 100),
+    fare: 0,
+    loop: false,
+    stations: Array.isArray(service.stops) ? service.stops : [],
+    board: [],
+    state: stateName(service.state),
+    types: [{ name:typeName(service.type), color:service.color || '#37c7ff',
+      runs:Number(service.frequency) || 0,
+      fare:0, stops:(service.stops || []).map(() => 1), stock:[] }]
+  }));
+  if (document.querySelector('.modal-window[data-win="routes"]')?.classList.contains('open'))
+    renderRouteWindow();
 };
 const routeModeNames = { rail:'鉄道', bus:'バス', tram:'路面電車' };
 let routeMode = 'rail';
@@ -2907,20 +2875,11 @@ function renderRouteWindow() {
       <div class="route-swatch" style="background:${line.color}"></div>
       <div>
         <div class="route-name" data-line="${line.id}">${line.name}</div>
-        <div class="route-meta">総延長 ${line.km.toFixed(1)} km · ${line.stations.length} 駅</div>
+        <div class="route-meta">総延長 ${line.km.toFixed(1)} km · ${line.stations.length} 駅${line.state ? ` · ${line.state}` : ''}</div>
         <div class="route-types">${line.types.slice(0,5).map(t => `<span class="route-type" style="background:${t.color}33">${t.name}</span>`).join('')}</div>
       </div>
-      <div class="route-acts">
-        <button type="button" data-act="see" title="路線情報">🔍</button>
-        <button type="button" class="del" data-act="del" title="削除">×</button>
-      </div>`;
+      <div class="route-acts"><button type="button" data-act="see" title="路線情報">🔍</button></div>`;
     row.querySelector('[data-act="see"]').onclick = () => openRouteInfo(line.id);
-    bindLineRename(row.querySelector('.route-name'), line);
-    row.querySelector('[data-act="del"]').onclick = () => {
-      routeData[routeMode] = routeData[routeMode].filter(l => l.id !== line.id);
-      if (inspectId === line.id) closeRoutePanel();
-      renderRouteWindow();
-    };
     list.appendChild(row);
   });
 }

@@ -110,6 +110,8 @@
       if (item === '地下駅') return ['RailStationUnderground'];
       if (item.includes('駅')) return ['RailStationSurface'];
       if (item.includes('車庫')) return ['RailDepot'];
+      if (item.includes('快速路線')) return ['RailServiceRapid'];
+      if (item.includes('路線')) return ['RailService'];
       return ['RailTrackSingle'];
     }
     if (tool === 'build') {
@@ -362,6 +364,7 @@
     document.querySelectorAll('.speed button').forEach((button, index) =>
       button.classList.toggle('active', index === speedIndex));
     window.updateRoadBuilder?.(state.roadBuilder);
+    window.updateLiveRailRoutes?.(state.rail);
     updateTutorial(state.tutorial);
   });
 })();

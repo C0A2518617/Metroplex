@@ -232,9 +232,35 @@ RoadRenderMesh build_rail_mesh(const rail::RailNetwork& network, double visual_t
             }
         }
         const auto platform_count = std::max(1U, std::min(station.platforms, 8U));
+        // A station is a 2-platform/2-track asset even before the player has
+        // connected approach tracks. This makes placement legible and gives
+        // the later connection a consistent visual centreline.
+        const double tx = std::cos(heading);
+        const double tz = std::sin(heading);
+        const double nx = -tz;
+        const double nz = tx;
+        const float station_ballast[] = {0.20F, 0.17F, 0.15F, 1.0F};
+        const float station_track[] = {0.10F, 0.12F, 0.15F, 1.0F};
+        const float station_rail[] = {0.66F, 0.70F, 0.73F, 1.0F};
+        const float station_sleeper[] = {0.30F, 0.23F, 0.17F, 1.0F};
+        for (const double track_offset : std::array<double, 2U>{-1.55, 1.55}) {
+            const RailPathSample first{station.x + nx * track_offset - tx * 10.5,
+                station.z + nz * track_offset - tz * 10.5, elevation};
+            const RailPathSample second{station.x + nx * track_offset + tx * 10.5,
+                station.z + nz * track_offset + tz * 10.5, elevation};
+            quad(mesh, first.x, first.z, first.elevation, second.x, second.z, second.elevation,
+                0.92, station_ballast, rail_track_visual_code);
+            offset_ribbon(mesh, first, second, 0.0, 0.15, station_track, rail_track_visual_code, 0.050);
+            offset_ribbon(mesh, first, second, -0.36, 0.035, station_rail, rail_track_visual_code, 0.085);
+            offset_ribbon(mesh, first, second, 0.36, 0.035, station_rail, rail_track_visual_code, 0.085);
+            for (std::size_t sleeper_index = 0U; sleeper_index <= 7U; ++sleeper_index)
+                sleeper(mesh, first, second, static_cast<double>(sleeper_index) / 7.0,
+                    station_sleeper, rail_track_visual_code);
+        }
+        const double platform_spacing = platform_count == 2U ? 6.4 : 3.0;
         for (std::uint32_t platform = 0U; platform < platform_count; ++platform) {
             const double offset = (static_cast<double>(platform) -
-                static_cast<double>(platform_count - 1U) * 0.5) * 3.0;
+                static_cast<double>(platform_count - 1U) * 0.5) * platform_spacing;
             oriented_platform(mesh, station.x, station.z, elevation, heading,
                 18.0, 1.15, station_color, rail_station_visual_code, offset, 0.08,
                 rail_station_concrete_surface << road_render_surface_shift);
@@ -284,7 +310,7 @@ RoadRenderMesh build_rail_preview_mesh(std::span<const double> x_positions,
     rail::RailElevationMode elevation_mode, const terrain::TerrainHeightfield* terrain) {
     RoadRenderMesh mesh;
     if (x_positions.size() != z_positions.size() || x_positions.size() < 2U ||
-        x_positions.size() > 8U) return mesh;
+        x_positions.size() > 64U) return mesh;
     const float ballast[] = {0.18F, 0.42F, 0.52F, 0.78F};
     const float rail_color[] = {0.50F, 0.90F, 0.98F, 0.95F};
     const double vertical_offset = elevation_mode == rail::RailElevationMode::Elevated ? 6.0 :
