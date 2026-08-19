@@ -4,6 +4,7 @@
 #include "engine/graphics/dx12/dx12_renderer.h"
 #include "engine/graphics/road_render.h"
 #include "engine/graphics/rail_render.h"
+#include "engine/app/rail_vertical_slice.h"
 #include "engine/graphics/road_visuals.h"
 #include "engine/graphics/residential_buildings.h"
 #include "engine/graphics/generalized_buildings.h"
@@ -1647,6 +1648,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         terrain::WaterGeographySnapshot water_geography;
         std::unordered_set<terrain::TerrainPageCoord, terrain::TerrainPageCoordHash> water_stream_pending;
         std::uint64_t cached_rail_render_hash = std::numeric_limits<std::uint64_t>::max();
+        std::uint64_t cached_rail_slice_revision = std::numeric_limits<std::uint64_t>::max();
         graphics::RoadRenderBounds cached_rail_render_bounds{1.0, 1.0, -1.0, -1.0};
         bool benchmark_terrain_cache_executed = false;
         bool benchmark_water_hydrology_executed = false;
@@ -1989,6 +1991,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             graphics::RoadRenderMesh preview_mesh;
             graphics::RoadRenderMesh placed_mesh;
         } asset_builder;
+        app::RailVerticalSliceRuntime rail_vertical_slice;
+        const auto rail_preset_root = runtime_paths.user_data_root / "assets" / "rail_presets";
+        const auto station_preset_artifact = rail_preset_root / "surface_side_platform.mstation";
+        const auto train_preset_artifact = rail_preset_root / "orange_line_commuter.mtrain";
         {
             std::string catalog_error;
             if (!published_asset_catalog.load_directory(runtime_paths.user_data_root / "assets", &catalog_error) &&
@@ -2723,7 +2729,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 << ",\"emission\":" << (asset_builder.draft.materials.empty() ? 0.0F : asset_builder.draft.materials.front().emission)
                 << "},\"dirty\":false,\"validationError\":\"" << json_escape(asset_builder.error)
                 << "\",\"status\":\"" << json_escape(asset_builder.status)
-                << "\",\"runtimeReady\":" << (asset_builder.selected ? "true" : "false") << '}';
+                << "\",\"runtimeReady\":" << (asset_builder.selected ? "true" : "false")
+                << ",\"railPresets\":{\"stationVisible\":"
+                << (rail_vertical_slice.station_visible() ? "true" : "false")
+                << ",\"trainVisible\":" << (rail_vertical_slice.train_visible() ? "true" : "false")
+                << ",\"status\":\"" << json_escape(rail_vertical_slice.status()) << "\"}}";
         };
         const auto process_player_commands = [&] {
             for (const auto& command : player_commands.drain()) {
@@ -4114,6 +4124,19 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     const auto action = web_json_string(message, "action").value_or("");
                     const auto previous = asset_builder;
                     std::string builder_error;
+                    const auto selected_published_revision = [&]() -> std::optional<assets::AssetRevision> {
+                        if (const auto key = web_json_string(message, "assetKey"); key && !key->empty()) {
+                            const auto reference = parse_asset_key(*key);
+                            if (reference && published_asset_catalog.resolve(*reference) != nullptr)
+                                return reference;
+                        }
+                        if (asset_builder.selected &&
+                            published_asset_catalog.resolve(*asset_builder.selected) != nullptr)
+                            return asset_builder.selected;
+                        const auto revisions = published_asset_catalog.revisions();
+                        return revisions.empty() ? std::optional<assets::AssetRevision>{} :
+                            std::optional<assets::AssetRevision>{revisions.back()};
+                    };
                     const auto document_from_message = [&](assets::AssetDocument draft) {
                         if (const auto value = web_json_string(message, "name")) draft.name = *value;
                         if (const auto value = web_json_string(message, "meshPath")) draft.mesh_path = *value;
@@ -4127,7 +4150,30 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         if (const auto value = web_json_number(message, "emission")) draft.materials.front().emission = static_cast<float>(*value);
                         return draft;
                     };
-                    if (action == "open") {
+                    if (action == "generateStation") {
+                        const auto dependency = selected_published_revision();
+                        if (!dependency) builder_error = "Publish or select an Asset revision first";
+                        else (void)rail_vertical_slice.generate_station(*dependency,
+                            published_asset_catalog, station_preset_artifact, &builder_error);
+                    } else if (action == "generateTrain") {
+                        const auto dependency = selected_published_revision();
+                        const auto service = rail_network.services().empty() ? 0U :
+                            rail_network.services().front().id;
+                        if (!dependency) builder_error = "Publish or select an Asset revision first";
+                        else (void)rail_vertical_slice.generate_train(*dependency, service,
+                            rail_network, published_asset_catalog, train_preset_artifact,
+                            &builder_error);
+                    } else if (action == "loadStationPreset") {
+                        (void)rail_vertical_slice.load_station(station_preset_artifact,
+                            published_asset_catalog, &builder_error);
+                    } else if (action == "loadTrainPreset") {
+                        (void)rail_vertical_slice.load_train(train_preset_artifact,
+                            rail_network, published_asset_catalog, &builder_error);
+                    } else if (action == "clearStationPreset") {
+                        rail_vertical_slice.clear_station();
+                    } else if (action == "clearTrainPreset") {
+                        rail_vertical_slice.clear_train();
+                    } else if (action == "open") {
                         asset_builder.open = true; asset_builder.error.clear(); asset_builder.status = "Ready";
                     } else if (action == "close") {
                         asset_builder.open = false; asset_builder.preview_mesh = {};
@@ -4181,7 +4227,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         }
                     } else { builder_error = "Unknown asset builder action"; }
                     if (!builder_error.empty()) { asset_builder.error = builder_error; asset_builder.status = "Error"; asset_builder = (action == "open" || action == "close") ? asset_builder : previous; asset_builder.error = builder_error; asset_builder.status = "Error"; }
-                    else preview_upload_required = true;
+                    else {
+                        if (action == "generateStation" || action == "generateTrain" ||
+                            action == "loadStationPreset" || action == "loadTrainPreset" ||
+                            action == "clearStationPreset" || action == "clearTrainPreset")
+                            asset_builder.error.clear();
+                        preview_upload_required = true;
+                    }
                     continue;
                 }
                 if (*type == "control") {
@@ -5520,13 +5572,27 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     rail_render_bounds.minimum_y != cached_rail_render_bounds.minimum_y ||
                     rail_render_bounds.maximum_x != cached_rail_render_bounds.maximum_x ||
                     rail_render_bounds.maximum_y != cached_rail_render_bounds.maximum_y;
+                const bool animated_vertical_slice = rail_vertical_slice.train_visible();
                 if (graphics::metro_draw_local_roads(rail_zoom_band) &&
-                    (animated_rail || cached_rail_render_hash != rail_network.state_hash() || rail_bounds_changed)) {
-                    renderer.set_rail_mesh(graphics::build_rail_mesh(
+                    (animated_rail || animated_vertical_slice ||
+                        cached_rail_render_hash != rail_network.state_hash() || rail_bounds_changed ||
+                        cached_rail_slice_revision != rail_vertical_slice.revision())) {
+                    auto rail_mesh = graphics::build_rail_mesh(
                         rail_network, static_cast<double>(utility_tick) * 0.05,
-                        &terrain_heightfield, &rail_render_bounds));
+                        &terrain_heightfield, &rail_render_bounds);
+                    app::RailVerticalSliceMeshMetrics slice_metrics;
+                    if (!rail_vertical_slice.append_visuals(rail_mesh, rail_network,
+                        static_cast<double>(utility_tick) * 0.05, camera.center_x, camera.center_y,
+                        terrain_heightfield.sample_render_height(camera.center_x, camera.center_y),
+                        &slice_metrics) &&
+                        cached_rail_slice_revision != rail_vertical_slice.revision()) {
+                        core::log(core::LogLevel::Warning,
+                            "Rail vertical slice mesh rejected; preserving the base rail mesh");
+                    }
+                    renderer.set_rail_mesh(rail_mesh);
                     cached_rail_render_hash = rail_network.state_hash();
                     cached_rail_render_bounds = rail_render_bounds;
+                    cached_rail_slice_revision = rail_vertical_slice.revision();
                 }
                 if (last_advisor_tick != utility_tick) {
                     cached_max_road_vc = 0.0;

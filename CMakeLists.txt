@@ -34,6 +34,7 @@ include(CTest)
 include(cmake/MetroplexShaders.cmake)
 
 set(METROPLEX_ENGINE_SOURCES
+    engine/app/rail_vertical_slice.cpp
     engine/core/log.cpp
     engine/core/profiling.cpp
     engine/memory/allocations.cpp

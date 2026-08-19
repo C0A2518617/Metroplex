@@ -1,5 +1,6 @@
 #include "engine/assets/asset_builder.h"
 #include "engine/assets/published_asset_catalog.h"
+#include "engine/app/rail_vertical_slice.h"
 #include "engine/rail/station_builder.h"
 #include "engine/rail/train_builder.h"
 #include "engine/graphics/rail_render.h"
@@ -141,6 +142,8 @@ int main() {
     const auto trainVisual = graphics::build_commuter_train_visual(commuterPreset, {});
     CHECK(trainVisual.vertices.size() == 160 && trainVisual.indices.size() == 720);
     CHECK(trainVisual.structural_values.size() == trainVisual.vertices.size());
+    CHECK(std::all_of(trainVisual.vertices.begin(), trainVisual.vertices.end(),
+        [](const auto& vertex) { return vertex.road_flags == 0U; }));
     const auto deterministicTrainVisual = graphics::build_commuter_train_visual(commuterPreset, {});
     CHECK(deterministicTrainVisual.indices == trainVisual.indices);
     CHECK(std::memcmp(deterministicTrainVisual.vertices.data(), trainVisual.vertices.data(),
@@ -168,6 +171,18 @@ int main() {
     const auto stationVisual = graphics::build_station_preset_visual(stationPresetRuntime, {});
     CHECK(stationVisual.vertices.size() == 48 && stationVisual.indices.size() == 216);
     CHECK(stationVisual.structural_values.size() == stationVisual.vertices.size());
+    std::size_t concreteVertices = 0U;
+    std::size_t tileVertices = 0U;
+    std::size_t untexturedTrackVertices = 0U;
+    for (std::size_t index = 0U; index < stationVisual.vertices.size(); ++index) {
+        const auto surface = (stationVisual.vertices[index].road_flags >>
+            graphics::road_render_surface_shift) & 0xffU;
+        if (surface == graphics::rail_station_concrete_surface) ++concreteVertices;
+        else if (surface == graphics::rail_station_tile_surface) ++tileVertices;
+        else if (surface == 0U && stationVisual.structural_values[index] ==
+            graphics::rail_track_visual_code) ++untexturedTrackVertices;
+    }
+    CHECK(concreteVertices == 8U && tileVertices == 24U && untexturedTrackVertices == 16U);
     auto oversizedStationVisual = stationPresetRuntime;
     oversizedStationVisual.components.resize(graphics::maximum_station_visual_components + 1U);
     CHECK(graphics::build_station_preset_visual(oversizedStationVisual, {}).vertices.empty());
@@ -235,6 +250,85 @@ int main() {
     auto unpublishedTrain = publishedTrain; unpublishedTrain.cars[0].asset.revision = 99;
     CHECK(!rail::compile_train(unpublishedTrain, network, restarted, trainRuntime, &error));
     CHECK(published.publish(hashBase, publishRoot, publishedRef, &error));
+
+    rail::RailPersistentState verticalRailState;
+    verticalRailState.nodes = {{1, 0.0, 0.0, 1.0}, {2, 500.0, 0.0, 1.0}};
+    rail::RailEdge verticalEdge;
+    verticalEdge.id = 1;
+    verticalEdge.from = 1;
+    verticalEdge.to = 2;
+    verticalEdge.length = 500.0;
+    verticalRailState.edges.push_back(verticalEdge);
+    rail::RailStation verticalStationA;
+    verticalStationA.id = 1;
+    verticalStationA.name = "West";
+    verticalStationA.elevation = 1.0;
+    rail::RailStation verticalStationB;
+    verticalStationB.id = 2;
+    verticalStationB.name = "East";
+    verticalStationB.x = 500.0;
+    verticalStationB.elevation = 1.0;
+    verticalRailState.stations = {verticalStationA, verticalStationB};
+    rail::RailService verticalService;
+    verticalService.id = 1;
+    verticalService.name = "Orange";
+    verticalService.route_edges = {1};
+    verticalService.stops = {1, 2};
+    verticalService.stopping_pattern = {true, true};
+    verticalRailState.services.push_back(verticalService);
+    verticalRailState.next_node_id = 3;
+    verticalRailState.next_edge_id = 2;
+    verticalRailState.next_station_id = 3;
+    verticalRailState.next_service_id = 2;
+    CHECK(network.restore_persistent_state(verticalRailState, &error));
+
+    const auto verticalRoot = publishRoot / "rail_presets";
+    const auto verticalStationPath = verticalRoot / "surface_side_platform.mstation";
+    const auto verticalTrainPath = verticalRoot / "orange_line_commuter.mtrain";
+    app::RailVerticalSliceRuntime verticalSlice;
+    CHECK(verticalSlice.generate_station(publishedRef, published,
+        verticalStationPath, &error));
+    CHECK(verticalSlice.generate_train(publishedRef, 1, network, published,
+        verticalTrainPath, &error));
+    CHECK(std::filesystem::exists(verticalStationPath));
+    CHECK(std::filesystem::exists(verticalTrainPath));
+    CHECK(verticalSlice.station_visible() && verticalSlice.train_visible());
+
+    auto combinedRailMesh = graphics::build_rail_mesh(network);
+    const auto baseRailVertices = combinedRailMesh.vertices.size();
+    app::RailVerticalSliceMeshMetrics verticalMetrics;
+    CHECK(verticalSlice.append_visuals(combinedRailMesh, network, 5.0,
+        0.0, 0.0, 0.0, &verticalMetrics));
+    CHECK(verticalMetrics.vertices == 208U && verticalMetrics.indices == 936U);
+    CHECK(verticalMetrics.additional_draws == 0U && verticalMetrics.additional_uploads == 0U);
+    CHECK(combinedRailMesh.vertices.size() == baseRailVertices + verticalMetrics.vertices);
+    CHECK(combinedRailMesh.structural_values.size() == combinedRailMesh.vertices.size());
+
+    app::RailVerticalSliceRuntime reloadedVerticalSlice;
+    CHECK(reloadedVerticalSlice.load_station(verticalStationPath, published, &error));
+    CHECK(reloadedVerticalSlice.load_train(verticalTrainPath, network, published, &error));
+    const auto preservedRevision = reloadedVerticalSlice.revision();
+    CHECK(!reloadedVerticalSlice.generate_train({publishedRef.id, 999U}, 1,
+        network, published, verticalTrainPath, &error));
+    CHECK(reloadedVerticalSlice.revision() == preservedRevision &&
+        reloadedVerticalSlice.train_visible());
+    reloadedVerticalSlice.clear_station();
+    reloadedVerticalSlice.clear_train();
+    CHECK(!reloadedVerticalSlice.station_visible() && !reloadedVerticalSlice.train_visible());
+
+    const auto verticalVisualStart = std::chrono::steady_clock::now();
+    for (std::uint32_t i = 0; i < 100U; ++i) {
+        graphics::RoadRenderMesh headlessMesh;
+        CHECK(verticalSlice.append_visuals(headlessMesh, network,
+            static_cast<double>(i), 0.0, 0.0, 0.0));
+    }
+    const auto verticalVisualMs = std::chrono::duration<double, std::milli>(
+        std::chrono::steady_clock::now() - verticalVisualStart).count();
+    std::cout << "vertical_slice_100_ms=" << verticalVisualMs
+        << " upload_delta_bytes=" << verticalMetrics.additional_upload_bytes
+        << " draw_delta=" << verticalMetrics.additional_draws
+        << " upload_count_delta=" << verticalMetrics.additional_uploads << "\n";
+
     { std::ofstream corrupt(publishRoot / "published" / "corrupt-00000000-00000000-00000000-00000001-1.mplxasset", std::ios::binary); corrupt << "bad"; }
     assets::PublishedAssetCatalog safe;
     CHECK(!safe.load_directory(publishRoot, &error) && safe.size() == 0);
