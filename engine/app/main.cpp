@@ -2088,6 +2088,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         std::vector<InfrastructureHistoryRecord> infrastructure_undo;
         std::vector<InfrastructureHistoryRecord> infrastructure_redo;
         std::optional<transport::RoadWorldPosition> rail_pending_start;
+        std::optional<transport::RoadWorldPosition> rail_pending_control;
+        bool rail_curve_mode = false;
+        transport::RoadWorldPosition uploaded_rail_preview_cursor{};
+        bool uploaded_rail_preview_active = false;
         std::vector<rail::RailStationId> rail_pending_stations;
         graphics::RoadCamera camera = road_benchmark_count > 0U ?
             graphics::RoadCamera{static_cast<double>(road_benchmark_count) * 0.5, 0.0,
@@ -3238,6 +3242,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             transport_view = false; goods_view = false;
             player_ui.overlay = ui::OverlayKind::None;
             selected.reset(); road_cache.set_selected({}); player_ui.selected_entity.reset(); world_selection.clear();
+            rail_pending_start.reset();
+            rail_pending_control.reset();
+            rail_pending_stations.clear();
             road_tool.cancel();
             road_start_height_offset.reset();
             road_start_surface_elevation.reset();
@@ -3708,6 +3715,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 control == RailDepot || control == RailService || control == RailServiceRapid) {
                 player_ui.overlay = ui::OverlayKind::Rail;
                 rail_pending_start.reset();
+                rail_pending_control.reset();
                 rail_pending_stations.clear();
             } else if (control == RoadLocal) { road_tool.set_profile(transport::RoadProfile::Local); active_custom_road.reset(); }
             else if (control == RoadCollector) { road_tool.set_profile(transport::RoadProfile::Collector); active_custom_road.reset(); }
@@ -4616,9 +4624,20 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         else if (*name == "Fill") zoning_tool.set_mode(land_use::ZoningToolMode::Fill);
                         else if (*name == "Rotate") civic_placement_rotation += 3.14159265358979323846 * 0.5;
                         else if (*name == "Parallel" || *name == "並行") road_tool.toggle_parallel();
-                        else if (*name == "Straight") road_tool.set_mode(transport::RoadToolMode::Straight);
-                        else if (*name == "Curve" || *name == "曲面")
-                            road_tool.set_mode(transport::RoadToolMode::Curve);
+                        else if (*name == "Straight") {
+                            if (player_ui.category == ui::BuildCategory::Rail) {
+                                rail_curve_mode = false;
+                                rail_pending_start.reset();
+                                rail_pending_control.reset();
+                            } else road_tool.set_mode(transport::RoadToolMode::Straight);
+                        }
+                        else if (*name == "Curve" || *name == "曲面") {
+                            if (player_ui.category == ui::BuildCategory::Rail) {
+                                rail_curve_mode = true;
+                                rail_pending_start.reset();
+                                rail_pending_control.reset();
+                            } else road_tool.set_mode(transport::RoadToolMode::Curve);
+                        }
                         preview_upload_required = true;
                     }
                     continue;
@@ -4858,6 +4877,23 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     uploaded_road_cursor_elevation = cursor_surface_elevation;
                     uploaded_road_cursor_active = road_pointer_active;
                     uploaded_road_cursor_on_surface = cursor_on_road_surface;
+                }
+                const auto rail_track_option = player_ui.active_option == ui::UiControlId::RailTrack ||
+                    player_ui.active_option == ui::UiControlId::RailTrackSingle ||
+                    player_ui.active_option == ui::UiControlId::RailTrackDouble ||
+                    player_ui.active_option == ui::UiControlId::RailTrackElevated ||
+                    player_ui.active_option == ui::UiControlId::RailTrackUnderground;
+                const bool rail_preview_active = game_active &&
+                    player_ui.screen == ui::UiScreen::City &&
+                    player_ui.category == ui::BuildCategory::Rail &&
+                    player_ui.tool == ui::PlayerTool::Rail && rail_track_option &&
+                    rail_pending_start.has_value();
+                if (rail_preview_active != uploaded_rail_preview_active ||
+                    (rail_preview_active && (cursor.x != uploaded_rail_preview_cursor.x ||
+                        cursor.y != uploaded_rail_preview_cursor.y))) {
+                    uploaded_rail_preview_active = rail_preview_active;
+                    uploaded_rail_preview_cursor = cursor;
+                    preview_upload_required = true;
                 }
                 if (zoning_mode) preview_upload_required = true;
                 if (window.consume_key('1')) player_commands.enqueue(ui::SetSimulationSpeedCommand{ui::SimulationSpeed::One});
@@ -5115,7 +5151,23 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         graphics::road_camera_minimum_pitch, graphics::road_camera_maximum_pitch);
                     if (game_active) (void)game_session.record_action(game::TutorialAction::CameraRotate, utility_tick);
                 }
-                if (window.consume_right_click()) { player_ui.cancel(); clear_player_views(); }
+                if (window.consume_right_click()) {
+                    // Rail construction keeps its context panel open. A right
+                    // click cancels only the in-progress endpoint sequence;
+                    // the old unconditional PlayerUiState::cancel() changed
+                    // the tool to Select and made the web panel appear stuck
+                    // on the road defaults until the category was reopened.
+                    if (player_ui.category == ui::BuildCategory::Rail &&
+                        player_ui.tool == ui::PlayerTool::Rail) {
+                        rail_pending_start.reset();
+                        rail_pending_control.reset();
+                        rail_pending_stations.clear();
+                        preview_upload_required = true;
+                    } else {
+                        player_ui.cancel();
+                        clear_player_views();
+                    }
+                }
                 camera.yaw = std::remainder(camera.yaw, 6.2831853071795864769);
                 if (window.consume_key(VK_OEM_2)) {
                     selected = underground_view ? graphics::pick_tunnel_road_segment(
@@ -5639,29 +5691,38 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             option == ui::UiControlId::RailTrackElevated || option == ui::UiControlId::RailTrackUnderground;
                         if (track_option) {
                             if (!rail_pending_start) rail_pending_start = cursor;
+                            else if (rail_curve_mode && !rail_pending_control) rail_pending_control = cursor;
                             else {
-                                const double dx = cursor.x - rail_pending_start->x;
-                                const double dz = cursor.y - rail_pending_start->y;
-                                const double length = std::hypot(dx, dz);
-                                const double nx = length > 0.001 ? -dz / length : 0.0;
-                                const double nz = length > 0.001 ? dx / length : 0.0;
                                 const auto elevation = option == ui::UiControlId::RailTrackElevated ? rail::RailElevationMode::Elevated :
                                     option == ui::UiControlId::RailTrackUnderground ? rail::RailElevationMode::Underground : rail::RailElevationMode::Surface;
                                 const bool double_track = option == ui::UiControlId::RailTrackDouble;
                                 const std::array<double, 2> offsets = double_track ? std::array<double, 2>{-2.2, 2.2} : std::array<double, 2>{0.0, 0.0};
                                 const std::size_t track_count = double_track ? 2U : 1U;
-                                bool built_all = length > 0.001;
+                                bool built_all = false;
                                 double total_cost = 0.0;
-                                for (std::size_t track = 0U; track < track_count; ++track) {
-                                    const auto offset = offsets[track];
-                                    const rail::RailTrackPlacementRequest request{
-                                        rail_pending_start->x + nx * offset, rail_pending_start->y + nz * offset,
-                                        cursor.x + nx * offset, cursor.y + nz * offset, elevation, true,
-                                        transport::network_maximum_average_grade};
-                                    const auto built = rail_network.build_track(request, terrain_heightfield, &water_geography);
-                                    if (!built.success()) { built_all = false; break; }
-                                    total_cost += built.estimated_cost;
-                                }
+                                const auto build_segment = [&](const transport::RoadWorldPosition& first,
+                                    const transport::RoadWorldPosition& second) {
+                                    const double dx = second.x - first.x;
+                                    const double dz = second.y - first.y;
+                                    const double segment_length = std::hypot(dx, dz);
+                                    if (!(segment_length > 0.001)) return false;
+                                    const double nx = -dz / segment_length;
+                                    const double nz = dx / segment_length;
+                                    for (std::size_t track = 0U; track < track_count; ++track) {
+                                        const auto offset = offsets[track];
+                                        const rail::RailTrackPlacementRequest request{
+                                            first.x + nx * offset, first.y + nz * offset,
+                                            second.x + nx * offset, second.y + nz * offset, elevation, true,
+                                            transport::network_maximum_average_grade};
+                                        const auto built = rail_network.build_track(request, terrain_heightfield, &water_geography);
+                                        if (!built.success()) return false;
+                                        total_cost += built.estimated_cost;
+                                    }
+                                    return true;
+                                };
+                                built_all = rail_pending_control ?
+                                    (build_segment(*rail_pending_start, *rail_pending_control) && build_segment(*rail_pending_control, cursor)) :
+                                    build_segment(*rail_pending_start, cursor);
                                 if (built_all) {
                                     (void)visual_finance.record_capital_expenditure(total_cost);
                                     notification_feed.push("Rail track built", ui::NotificationSeverity::Info, utility_tick);
@@ -5669,6 +5730,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                                     audio_bridge.command_succeeded(audio::PlayerAudioAction::Rail, utility_tick, audio::AudioWorldPosition{static_cast<float>(cursor.x), 0.0F, static_cast<float>(cursor.y)});
                                 } else notification_feed.push("Rail track invalid", ui::NotificationSeverity::Warning, utility_tick);
                                 rail_pending_start.reset();
+                                rail_pending_control.reset();
                             }
                         } else if (option == ui::UiControlId::RailStation || option == ui::UiControlId::RailStationSurface ||
                             option == ui::UiControlId::RailStationElevated || option == ui::UiControlId::RailStationUnderground) {
@@ -6759,6 +6821,28 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         renderer.set_preview_mesh(transport_overlay_mesh(utility_world.chunks(), visual_transport.chunks(), transport_view_mode, &terrain_heightfield));
                     } else if (goods_view) {
                         renderer.set_preview_mesh(goods_overlay_mesh(utility_world.chunks(), visual_goods.chunks(), goods_view_mode, &terrain_heightfield));
+                    } else if (player_ui.category == ui::BuildCategory::Rail &&
+                        player_ui.tool == ui::PlayerTool::Rail &&
+                        (player_ui.active_option == ui::UiControlId::RailTrack ||
+                         player_ui.active_option == ui::UiControlId::RailTrackSingle ||
+                         player_ui.active_option == ui::UiControlId::RailTrackDouble ||
+                         player_ui.active_option == ui::UiControlId::RailTrackElevated ||
+                         player_ui.active_option == ui::UiControlId::RailTrackUnderground) &&
+                        rail_pending_start.has_value()) {
+                        std::vector<double> preview_x{rail_pending_start->x};
+                        std::vector<double> preview_z{rail_pending_start->y};
+                        if (rail_curve_mode && rail_pending_control.has_value()) {
+                            preview_x.push_back(rail_pending_control->x);
+                            preview_z.push_back(rail_pending_control->y);
+                        }
+                        preview_x.push_back(cursor.x);
+                        preview_z.push_back(cursor.y);
+                        const auto preview_elevation = player_ui.active_option == ui::UiControlId::RailTrackElevated ?
+                            rail::RailElevationMode::Elevated : player_ui.active_option == ui::UiControlId::RailTrackUnderground ?
+                            rail::RailElevationMode::Underground : rail::RailElevationMode::Surface;
+                        renderer.set_preview_mesh(graphics::build_rail_preview_mesh(
+                            preview_x, preview_z, player_ui.active_option == ui::UiControlId::RailTrackDouble,
+                            preview_elevation, &terrain_heightfield));
                     } else {
                         auto road_mesh = road_tool.placing() ?
                             preview_mesh(road_preview_state, &terrain_heightfield, selected_corridor_runtime(),

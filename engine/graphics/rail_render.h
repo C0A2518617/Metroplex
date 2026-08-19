@@ -6,6 +6,7 @@
 #include "engine/rail/train_builder.h"
 
 #include <cstddef>
+#include <span>
 
 namespace metroplex::graphics {
 
@@ -30,6 +31,14 @@ inline constexpr std::size_t maximum_station_visual_components = 4096U;
     const rail::RailNetwork& network, double visual_time_seconds = 0.0,
     const terrain::TerrainHeightfield* terrain = nullptr,
     const RoadRenderBounds* render_bounds = nullptr);
+
+// Construction-only preview. It deliberately does not touch RailNetwork;
+// the authoritative edge is still created by the click handler. A point
+// span with two or more positions draws a connected bend preview.
+[[nodiscard]] RoadRenderMesh build_rail_preview_mesh(
+    std::span<const double> x_positions, std::span<const double> z_positions,
+    bool double_track, rail::RailElevationMode elevation_mode,
+    const terrain::TerrainHeightfield* terrain = nullptr);
 
 struct RailPresetPlacement {
     double x = 0.0;
