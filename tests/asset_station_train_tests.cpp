@@ -13,6 +13,7 @@
 #include <fstream>
 #include <iostream>
 #include <limits>
+#include <sstream>
 
 #define CHECK(condition) do { if (!(condition)) { std::cerr << "FAIL " << __FILE__ << ":" << __LINE__ << ": " << #condition << "\n"; return 1; } } while (false)
 
@@ -29,6 +30,37 @@ static assets::AssetDocument make_asset() {
 
 static assets::AssetRevision make_ref() {
     return {assets::make_test_asset_uuid(42), 1};
+}
+
+static bool asset_equal(const assets::AssetDocument& left,
+    const assets::AssetDocument& right) {
+    if (left.id != right.id || left.revision != right.revision || left.name != right.name ||
+        left.mesh_path != right.mesh_path || left.provenance != right.provenance ||
+        std::bit_cast<std::uint32_t>(left.transform.size) !=
+            std::bit_cast<std::uint32_t>(right.transform.size) ||
+        std::bit_cast<std::uint32_t>(left.transform.ground_offset) !=
+            std::bit_cast<std::uint32_t>(right.transform.ground_offset) ||
+        std::bit_cast<std::uint32_t>(left.transform.orientation_degrees) !=
+            std::bit_cast<std::uint32_t>(right.transform.orientation_degrees) ||
+        left.preview.camera != right.preview.camera ||
+        left.preview.thumbnail != right.preview.thumbnail ||
+        left.materials.size() != right.materials.size()) {
+        return false;
+    }
+    for (std::size_t index = 0; index < left.materials.size(); ++index) {
+        const auto& a = left.materials[index];
+        const auto& b = right.materials[index];
+        if (a.name != b.name || a.texture != b.texture ||
+            std::bit_cast<std::uint32_t>(a.reflectivity) !=
+                std::bit_cast<std::uint32_t>(b.reflectivity) ||
+            std::bit_cast<std::uint32_t>(a.roughness) !=
+                std::bit_cast<std::uint32_t>(b.roughness) ||
+            std::bit_cast<std::uint32_t>(a.emission) !=
+                std::bit_cast<std::uint32_t>(b.emission)) {
+            return false;
+        }
+    }
+    return true;
 }
 
 static bool write_text(const std::filesystem::path& path, const std::string& text) {
@@ -106,19 +138,45 @@ int main() {
     assets::AssetUuid sentinel = assets::make_test_asset_uuid(9);
     CHECK(!assets::parse_uuid("bad", sentinel) && sentinel == assets::make_test_asset_uuid(9));
     CHECK(!assets::parse_uuid("0000000g-00000000-00000000-00000001", sentinel) && sentinel == assets::make_test_asset_uuid(9));
+    auto persistedDocument = hashBase;
+    persistedDocument.provenance = "tests/original-source.obj";
+    persistedDocument.preview.camera = "orbit:35,20,4";
+    persistedDocument.preview.thumbnail = "cache/preview-42.png";
+    persistedDocument.transform.size = std::nextafter(1.0F, 2.0F);
+    persistedDocument.transform.ground_offset = std::nextafter(0.0F, 1.0F);
+    persistedDocument.transform.orientation_degrees = std::nextafter(15.0F, 16.0F);
+    persistedDocument.materials[0].reflectivity = std::nextafter(0.2F, 1.0F);
+    persistedDocument.materials[0].roughness = std::nextafter(0.4F, 1.0F);
+    persistedDocument.materials[0].emission = std::nextafter(0.1F, 1.0F);
     const auto path = std::filesystem::temp_directory_path() / "metroplex_asset_station_train.masset";
-    CHECK(assets::save_document(path, hashBase, &error));
-    auto second = hashBase;
+    CHECK(assets::save_document(path, persistedDocument, &error));
+    auto second = persistedDocument;
     second.name = "second";
     CHECK(assets::save_document(path, second, &error));
     assets::AssetDocument loaded;
-    CHECK(assets::load_document(path, loaded, &error) && loaded.name == "second");
+    CHECK(assets::load_document(path, loaded, &error) && asset_equal(loaded, second));
     const auto oldLoaded = loaded;
     { std::ofstream malformed(path, std::ios::trunc); malformed << "broken\n"; }
-    CHECK(!assets::load_document(path, loaded, &error) && loaded.name == oldLoaded.name);
+    CHECK(!assets::load_document(path, loaded, &error) && asset_equal(loaded, oldLoaded));
 
     assets::RuntimeAsset runtime;
-    CHECK(assets::publish_initial_revision(hashBase, r1, &runtime, &error));
+    CHECK(assets::publish_initial_revision(persistedDocument, r1, &runtime, &error));
+    assets::AssetDocument runtimeRoundtrip;
+    assets::AssetRevision runtimeRoundtripRef{};
+    CHECK(assets::decode_runtime(runtime.payload, runtimeRoundtrip, runtimeRoundtripRef, &error));
+    CHECK(runtimeRoundtripRef == r1 && asset_equal(runtimeRoundtrip, persistedDocument));
+
+    const std::string legacyText = "MPLX_RUNTIME 1\n" +
+        assets::to_string(hashBase.id) + " 7\nslice\nslice.gltf\n1 0 0\n1\n"
+        "body\tbody.png\t0.2 0.4 0.1\n";
+    std::vector<std::byte> legacyBytes(legacyText.size());
+    std::memcpy(legacyBytes.data(), legacyText.data(), legacyText.size());
+    assets::AssetDocument legacyDocument;
+    assets::AssetRevision legacyRef{};
+    CHECK(assets::decode_runtime(legacyBytes, legacyDocument, legacyRef, &error));
+    CHECK(legacyRef.revision == 7 && legacyDocument.provenance.empty() &&
+        legacyDocument.preview.camera.empty() && legacyDocument.preview.thumbnail.empty());
+
     assets::AssetDocument decoded = oldLoaded;
     assets::AssetRevision decodedRef = {assets::make_test_asset_uuid(77), 77};
     auto malformedRuntime = runtime.payload;
@@ -235,12 +293,20 @@ int main() {
     std::filesystem::remove_all(publishRoot);
     assets::PublishedAssetCatalog published;
     assets::AssetRevision publishedRef{};
-    CHECK(published.publish(hashBase, publishRoot, publishedRef, &error));
+    CHECK(published.publish(persistedDocument, publishRoot, publishedRef, &error));
     assets::PublishedAssetCatalog restarted;
-    CHECK(restarted.load_directory(publishRoot, &error) && restarted.resolve(publishedRef) != nullptr);
+    CHECK(restarted.load_directory(publishRoot, &error));
+    CHECK(restarted.resolve(publishedRef) != nullptr &&
+        asset_equal(*restarted.resolve(publishedRef), persistedDocument));
     CHECK(restarted.revisions().size() == 1 && restarted.revisions().front() == publishedRef);
-    auto newerDocument = hashBase; newerDocument.name = "published-v2"; assets::AssetRevision newerRef{};
-    CHECK(published.publish(newerDocument, publishRoot, newerRef, &error) && newerRef.revision == 2);
+    assets::AssetRevision republishedRef{};
+    CHECK(restarted.publish(persistedDocument, publishRoot, republishedRef, &error) &&
+        republishedRef == publishedRef && restarted.size() == 1);
+    auto newerDocument = persistedDocument;
+    newerDocument.name = "published-v2";
+    assets::AssetRevision newerRef{};
+    CHECK(restarted.publish(newerDocument, publishRoot, newerRef, &error) &&
+        newerRef.revision == 2);
     rail::StationComponent publishedPlatform{rail::StationComponentType::Platform, 101}; publishedPlatform.asset = publishedRef;
     rail::StationDocument publishedStation{"published", {publishedPlatform, {rail::StationComponentType::Track, 102}}};
     CHECK(rail::compile_station(publishedStation, restarted, compiled, &error));
@@ -254,7 +320,8 @@ int main() {
     CHECK(rail::compile_train(publishedTrain, network, legacyPublishedTrain, &error) && trainRuntime.formation_hash == legacyPublishedTrain.formation_hash);
     auto unpublishedTrain = publishedTrain; unpublishedTrain.cars[0].asset.revision = 99;
     CHECK(!rail::compile_train(unpublishedTrain, network, restarted, trainRuntime, &error));
-    CHECK(published.publish(hashBase, publishRoot, publishedRef, &error));
+    CHECK(restarted.publish(persistedDocument, publishRoot, republishedRef, &error) &&
+        republishedRef == publishedRef && restarted.size() == 2);
 
     rail::RailPersistentState verticalRailState;
     verticalRailState.nodes = {{1, 0.0, 0.0, 1.0}, {2, 500.0, 0.0, 1.0}};

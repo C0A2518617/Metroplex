@@ -4,6 +4,9 @@
 #include <bit>
 #include <cstring>
 #include <fstream>
+#include <iomanip>
+#include <limits>
+#include <locale>
 #include <sstream>
 #include <atomic>
 #include <random>
@@ -19,6 +22,8 @@ bool save_document(const std::filesystem::path& path, const AssetDocument& docum
     auto temporary = path; temporary += L".tmp";
     std::ofstream output(temporary, std::ios::trunc);
     if (!output) { if (error) *error = "open temp failed"; return false; }
+    output.imbue(std::locale::classic());
+    output << std::setprecision(std::numeric_limits<float>::max_digits10);
     output << "MPLX_ASSET_BUILDER 2\n" << to_string(document.id) << '\n' << document.name << '\n' << document.mesh_path << '\n' << document.provenance << '\n' << document.transform.size << ' ' << document.transform.ground_offset << ' ' << document.transform.orientation_degrees << '\n' << document.materials.size() << '\n';
     for (const auto& material : document.materials) output << material.name << '\t' << material.texture << '\t' << material.reflectivity << ' ' << material.roughness << ' ' << material.emission << '\n';
     output << document.preview.camera << '\n' << document.preview.thumbnail << '\n'; output.close();
@@ -33,14 +38,172 @@ bool save_document(const std::filesystem::path& path, const AssetDocument& docum
         return false;
     }
     std::filesystem::remove(backup, cleanup); return true;
-}bool load_document(const std::filesystem::path&p,AssetDocument&out,std::string*e){std::ifstream i(p);if(!i){if(e)*e="open failed";return false;}AssetDocument a;std::string l;if(!std::getline(i,l)||l!="MPLX_ASSET_BUILDER 2"||!std::getline(i,l)||!parse_uuid(l,a.id)||!std::getline(i,a.name)||!std::getline(i,a.mesh_path)||!std::getline(i,a.provenance)||!std::getline(i,l)){if(e)*e="malformed header";return false;}std::stringstream z(l);if(!(z>>a.transform.size>>a.transform.ground_offset>>a.transform.orientation_degrees)||z.rdbuf()->in_avail()!=0||!std::getline(i,l)){if(e)*e="malformed transform";return false;}size_t n;try{std::size_t consumed=0;n=std::stoull(l,&consumed);if(consumed!=l.size())return false;}catch(...){return false;}if(n>256)return false;for(size_t k=0;k<n;k++){if(!std::getline(i,l))return false;std::stringstream m(l);AssetMaterialSlot v;if(!std::getline(m,v.name,'\t')||!std::getline(m,v.texture,'\t')||!(m>>v.reflectivity>>v.roughness>>v.emission))return false;a.materials.push_back(v);}if(!std::getline(i,a.preview.camera)||!std::getline(i,a.preview.thumbnail)||std::getline(i,l)||!validate(a,e))return false;out=std::move(a);return true;}
-bool encode_runtime(const AssetDocument&a,AssetRevision r,std::vector<std::byte>&out,std::string*e){if(!validate(a,e)||r.id!=a.id||r.revision==0)return false;std::ostringstream o;o<<"MPLX_RUNTIME 1\n"<<to_string(a.id)<<' '<<r.revision<<'\n'<<a.name<<'\n'<<a.mesh_path<<'\n'<<a.transform.size<<' '<<a.transform.ground_offset<<' '<<a.transform.orientation_degrees<<'\n'<<a.materials.size()<<'\n';for(auto&m:a.materials)o<<m.name<<'\t'<<m.texture<<'\t'<<m.reflectivity<<' '<<m.roughness<<' '<<m.emission<<'\n';auto s=o.str();out.resize(s.size());std::memcpy(out.data(),s.data(),s.size());return true;}
+}
+
+bool load_document(const std::filesystem::path& path, AssetDocument& out, std::string* error) {
+    std::ifstream input(path);
+    if (!input) {
+        if (error) *error = "open failed";
+        return false;
+    }
+    input.imbue(std::locale::classic());
+    AssetDocument document;
+    std::string line;
+    if (!std::getline(input, line) || line != "MPLX_ASSET_BUILDER 2" ||
+        !std::getline(input, line) || !parse_uuid(line, document.id) ||
+        !std::getline(input, document.name) || !std::getline(input, document.mesh_path) ||
+        !std::getline(input, document.provenance) || !std::getline(input, line)) {
+        if (error) *error = "malformed header";
+        return false;
+    }
+    std::stringstream transform(line);
+    transform.imbue(std::locale::classic());
+    if (!(transform >> document.transform.size >> document.transform.ground_offset >>
+            document.transform.orientation_degrees) ||
+        transform.rdbuf()->in_avail() != 0 || !std::getline(input, line)) {
+        if (error) *error = "malformed transform";
+        return false;
+    }
+    std::size_t material_count = 0;
+    try {
+        std::size_t consumed = 0;
+        material_count = std::stoull(line, &consumed);
+        if (consumed != line.size()) {
+            if (error) *error = "malformed material count";
+            return false;
+        }
+    } catch (...) {
+        if (error) *error = "malformed material count";
+        return false;
+    }
+    if (material_count > 256) {
+        if (error) *error = "too many materials";
+        return false;
+    }
+    for (std::size_t index = 0; index < material_count; ++index) {
+        if (!std::getline(input, line)) {
+            if (error) *error = "truncated material";
+            return false;
+        }
+        std::stringstream material_stream(line);
+        material_stream.imbue(std::locale::classic());
+        AssetMaterialSlot material;
+        if (!std::getline(material_stream, material.name, '\t') ||
+            !std::getline(material_stream, material.texture, '\t') ||
+            !(material_stream >> material.reflectivity >> material.roughness >> material.emission)) {
+            if (error) *error = "malformed material";
+            return false;
+        }
+        document.materials.push_back(std::move(material));
+    }
+    if (!std::getline(input, document.preview.camera) ||
+        !std::getline(input, document.preview.thumbnail) || std::getline(input, line) ||
+        !validate(document, error)) {
+        if (error && error->empty()) *error = "malformed preview or trailing data";
+        return false;
+    }
+    out = std::move(document);
+    return true;
+}
+
+bool encode_runtime(const AssetDocument& document, AssetRevision ref,
+    std::vector<std::byte>& out, std::string* error) {
+    if (!validate(document, error)) return false;
+    if (ref.id != document.id || ref.revision == 0) {
+        if (error) *error = "invalid runtime revision";
+        return false;
+    }
+    std::ostringstream output;
+    output.imbue(std::locale::classic());
+    output << std::setprecision(std::numeric_limits<float>::max_digits10);
+    output << "MPLX_RUNTIME 2\n" << to_string(document.id) << ' ' << ref.revision << '\n'
+        << document.name << '\n' << document.mesh_path << '\n' << document.provenance << '\n'
+        << document.transform.size << ' ' << document.transform.ground_offset << ' '
+        << document.transform.orientation_degrees << '\n' << document.materials.size() << '\n';
+    for (const auto& material : document.materials) {
+        output << material.name << '\t' << material.texture << '\t' << material.reflectivity
+            << ' ' << material.roughness << ' ' << material.emission << '\n';
+    }
+    output << document.preview.camera << '\n' << document.preview.thumbnail << '\n';
+    const auto text = output.str();
+    std::vector<std::byte> encoded(text.size());
+    std::memcpy(encoded.data(), text.data(), text.size());
+    out = std::move(encoded);
+    return true;
+}
 bool decode_runtime(std::span<const std::byte> bytes, AssetDocument& out, AssetRevision& outRef, std::string* error) {
-    AssetDocument doc; AssetRevision ref{}; std::string text(reinterpret_cast<const char*>(bytes.data()), bytes.size()); std::stringstream input(text); std::string line;
-    if (!std::getline(input,line) || line != "MPLX_RUNTIME 1" || !std::getline(input,line)) return false;
-    auto split=line.find(' '); if (split==std::string::npos || !parse_uuid(line.substr(0,split),ref.id)) return false; try { std::size_t consumed=0; auto suffix=line.substr(split+1); ref.revision=std::stoull(suffix,&consumed); if(consumed!=suffix.size())return false; } catch (...) { return false; } if (!ref.revision) return false;
-    doc.id=ref.id; if (!std::getline(input,doc.name)||!std::getline(input,doc.mesh_path)||!std::getline(input,line)) return false; std::stringstream tr(line); if (!(tr>>doc.transform.size>>doc.transform.ground_offset>>doc.transform.orientation_degrees)||tr.rdbuf()->in_avail()!=0||!std::getline(input,line)) return false;
-    std::size_t count; try { std::size_t consumed=0; count=std::stoull(line,&consumed); if(consumed!=line.size())return false; } catch (...) { return false; } if (count>256) return false; for(std::size_t i=0;i<count;++i){if(!std::getline(input,line))return false;std::stringstream m(line);AssetMaterialSlot slot;if(!std::getline(m,slot.name,'\t')||!std::getline(m,slot.texture,'\t')||!(m>>slot.reflectivity>>slot.roughness>>slot.emission))return false;doc.materials.push_back(slot);} if(std::getline(input,line))return false; if(!validate(doc,error))return false; out=std::move(doc);outRef=ref;return true;
+    constexpr std::size_t maximum_runtime_bytes = 16U * 1024U * 1024U;
+    auto fail = [&](const char* message) {
+        if (error) *error = message;
+        return false;
+    };
+    if (bytes.size() > maximum_runtime_bytes) return fail("runtime payload too large");
+
+    AssetDocument document;
+    AssetRevision ref{};
+    const std::string text(reinterpret_cast<const char*>(bytes.data()), bytes.size());
+    std::stringstream input(text);
+    input.imbue(std::locale::classic());
+    std::string line;
+    if (!std::getline(input, line)) return fail("missing runtime header");
+    const bool has_editor_metadata = line == "MPLX_RUNTIME 2";
+    if (!has_editor_metadata && line != "MPLX_RUNTIME 1")
+        return fail("unsupported runtime payload version");
+    if (!std::getline(input, line)) return fail("missing runtime revision");
+    const auto split = line.find(' ');
+    if (split == std::string::npos || !parse_uuid(line.substr(0, split), ref.id))
+        return fail("malformed runtime uuid");
+    try {
+        std::size_t consumed = 0;
+        const auto suffix = line.substr(split + 1);
+        ref.revision = std::stoull(suffix, &consumed);
+        if (consumed != suffix.size() || ref.revision == 0)
+            return fail("malformed runtime revision");
+    } catch (...) {
+        return fail("malformed runtime revision");
+    }
+
+    document.id = ref.id;
+    if (!std::getline(input, document.name) || !std::getline(input, document.mesh_path))
+        return fail("truncated runtime identity");
+    if (has_editor_metadata && !std::getline(input, document.provenance))
+        return fail("truncated runtime provenance");
+    if (!std::getline(input, line)) return fail("missing runtime transform");
+    std::stringstream transform(line);
+    transform.imbue(std::locale::classic());
+    if (!(transform >> document.transform.size >> document.transform.ground_offset >>
+            document.transform.orientation_degrees) || transform.rdbuf()->in_avail() != 0)
+        return fail("malformed runtime transform");
+    if (!std::getline(input, line)) return fail("missing runtime material count");
+    std::size_t material_count = 0;
+    try {
+        std::size_t consumed = 0;
+        material_count = std::stoull(line, &consumed);
+        if (consumed != line.size()) return fail("malformed runtime material count");
+    } catch (...) {
+        return fail("malformed runtime material count");
+    }
+    if (material_count > 256) return fail("too many runtime materials");
+    for (std::size_t index = 0; index < material_count; ++index) {
+        if (!std::getline(input, line)) return fail("truncated runtime material");
+        std::stringstream material_stream(line);
+        material_stream.imbue(std::locale::classic());
+        AssetMaterialSlot material;
+        if (!std::getline(material_stream, material.name, '\t') ||
+            !std::getline(material_stream, material.texture, '\t') ||
+            !(material_stream >> material.reflectivity >> material.roughness >> material.emission))
+            return fail("malformed runtime material");
+        document.materials.push_back(std::move(material));
+    }
+    if (has_editor_metadata &&
+        (!std::getline(input, document.preview.camera) ||
+            !std::getline(input, document.preview.thumbnail)))
+        return fail("truncated runtime preview");
+    if (std::getline(input, line)) return fail("trailing runtime data");
+    if (!validate(document, error)) return false;
+    out = std::move(document);
+    outRef = ref;
+    return true;
 }
 bool AssetRevisionCatalog::publish(const AssetDocument& document, AssetRevision& out, std::string* error) {
     if (!validate(document, error)) return false;
