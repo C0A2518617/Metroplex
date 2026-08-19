@@ -244,7 +244,13 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     const bool height_shore_allowed = fixture == 3 || fixture == 4;
     const float height_shore = height_shore_allowed ?
         (1.0f - smoothstep(0.05f, max(0.5f, shore_width), max(0.0f, altitude))) : 0.0f;
-    float shore_f = saturate(max(height_shore, shore_packed) * (1.0f - rock_f * 0.65f));
+    // Coarse overview vertices interpolate the packed 3-bit proximity over a
+    // large footprint. Narrow only the material response at distance; water
+    // classification below keeps using the unmodified packed value.
+    const float overview_shore = smoothstep(0.62f, 0.90f, shore_packed);
+    const float material_shore = lerp(shore_packed, overview_shore, lod);
+    const float material_height_shore = height_shore * (1.0f - lod);
+    float shore_f = saturate(max(material_height_shore, material_shore) * (1.0f - rock_f * 0.65f));
     soil_f *= (1.0f - shore_f);
     rock_f *= (1.0f - shore_f);
     const float grass_f = saturate(1.0f - soil_f - rock_f - shore_f);

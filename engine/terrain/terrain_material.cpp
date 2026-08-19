@@ -196,7 +196,13 @@ TerrainMaterialSample evaluate_terrain_material(const TerrainMaterialInput& inpu
     const float height_shore = height_shore_allowed ?
         (1.0F - smoothstep(0.05F, std::max(0.5F, shore_width), std::max(0.0F, sample.altitude))) : 0.0F;
     const float packed_shore = input.near_water ? (1.0F - sample.water_proximity) : 0.0F;
-    sample.shore = saturate(std::max(height_shore, packed_shore) * (1.0F - sample.rock * 0.65F));
+    // Overview vertices cover far more world space than resident vertices.
+    // Remap their quantized proximity toward the actual bank so the 3-bit
+    // signal does not become a sequence of kilometre-wide material bands.
+    const float overview_shore = smoothstep(0.62F, 0.90F, packed_shore);
+    const float material_shore = packed_shore + (overview_shore - packed_shore) * sample.lod;
+    const float material_height_shore = height_shore * (1.0F - sample.lod);
+    sample.shore = saturate(std::max(material_height_shore, material_shore) * (1.0F - sample.rock * 0.65F));
     sample.soil = sample.soil * (1.0F - sample.shore);
     sample.rock = sample.rock * (1.0F - sample.shore);
     sample.grass = saturate(1.0F - sample.soil - sample.rock - sample.shore);
