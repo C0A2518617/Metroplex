@@ -140,10 +140,15 @@ int main() {
         CHECK(commuterPreset.cars[i].motor == motor);
     }
     const auto trainVisual = graphics::build_commuter_train_visual(commuterPreset, {});
-    CHECK(trainVisual.vertices.size() == 160 && trainVisual.indices.size() == 720);
+    CHECK(trainVisual.vertices.size() == 160 && trainVisual.indices.size() == 480);
     CHECK(trainVisual.structural_values.size() == trainVisual.vertices.size());
     CHECK(std::all_of(trainVisual.vertices.begin(), trainVisual.vertices.end(),
         [](const auto& vertex) { return vertex.road_flags == 0U; }));
+    const auto silverVertices = std::count_if(trainVisual.vertices.begin(), trainVisual.vertices.end(),
+        [](const auto& vertex) { return vertex.color[0] == 0.70F && vertex.color[1] == 0.74F; });
+    const auto orangeVertices = std::count_if(trainVisual.vertices.begin(), trainVisual.vertices.end(),
+        [](const auto& vertex) { return vertex.color[0] == 0.95F && vertex.color[1] == 0.35F; });
+    CHECK(silverVertices == 80 && orangeVertices == 80);
     const auto deterministicTrainVisual = graphics::build_commuter_train_visual(commuterPreset, {});
     CHECK(deterministicTrainVisual.indices == trainVisual.indices);
     CHECK(std::memcmp(deterministicTrainVisual.vertices.data(), trainVisual.vertices.data(),
@@ -299,7 +304,7 @@ int main() {
     app::RailVerticalSliceMeshMetrics verticalMetrics;
     CHECK(verticalSlice.append_visuals(combinedRailMesh, network, 5.0,
         0.0, 0.0, 0.0, &verticalMetrics));
-    CHECK(verticalMetrics.vertices == 208U && verticalMetrics.indices == 936U);
+    CHECK(verticalMetrics.vertices == 208U && verticalMetrics.indices == 696U);
     CHECK(verticalMetrics.additional_draws == 0U && verticalMetrics.additional_uploads == 0U);
     CHECK(combinedRailMesh.vertices.size() == baseRailVertices + verticalMetrics.vertices);
     CHECK(combinedRailMesh.structural_values.size() == combinedRailMesh.vertices.size());
@@ -343,7 +348,7 @@ int main() {
     const auto trainStart = std::chrono::steady_clock::now(); CHECK(rail::compile_train(longTrain, network, trainRuntime, &error));
     const auto longTrainVisual = graphics::build_commuter_train_visual(longTrain, {});
     CHECK(longTrainVisual.vertices.size() == 1024U * 16U);
-    CHECK(longTrainVisual.indices.size() == 1024U * 72U);
+    CHECK(longTrainVisual.indices.size() == 1024U * 48U);
     CHECK(longTrainVisual.structural_values.size() == longTrainVisual.vertices.size());
     longTrain.cars.push_back({reference, 20, 100, 120, 1, 1, false, "D"});
     CHECK(graphics::build_commuter_train_visual(longTrain, {}).vertices.empty());

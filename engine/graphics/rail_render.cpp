@@ -199,9 +199,12 @@ RoadRenderMesh build_rail_mesh(const rail::RailNetwork& network, double visual_t
 namespace {
 constexpr std::size_t prism_vertex_count = 8U;
 constexpr std::size_t prism_index_count = 36U;
-constexpr std::size_t commuter_prisms_per_car = 2U;
+constexpr std::size_t side_band_vertex_count = 8U;
+constexpr std::size_t side_band_index_count = 12U;
+constexpr std::size_t commuter_vertex_count = prism_vertex_count + side_band_vertex_count;
+constexpr std::size_t commuter_index_count = prism_index_count + side_band_index_count;
 
-static_assert(maximum_commuter_visual_cars * commuter_prisms_per_car * prism_vertex_count <=
+static_assert(maximum_commuter_visual_cars * commuter_vertex_count <=
     std::numeric_limits<std::uint32_t>::max());
 
 bool reserve_prisms(RoadRenderMesh& mesh, std::size_t prism_count) {
@@ -212,6 +215,21 @@ bool reserve_prisms(RoadRenderMesh& mesh, std::size_t prism_count) {
     }
     const std::size_t vertex_count = prism_count * prism_vertex_count;
     const std::size_t index_count = prism_count * prism_index_count;
+    if (vertex_count > std::numeric_limits<std::uint32_t>::max()) return false;
+    mesh.vertices.reserve(vertex_count);
+    mesh.indices.reserve(index_count);
+    mesh.structural_values.reserve(vertex_count);
+    return true;
+}
+
+bool reserve_commuter_visual(RoadRenderMesh& mesh, std::size_t car_count) {
+    if (car_count > mesh.vertices.max_size() / commuter_vertex_count ||
+        car_count > mesh.indices.max_size() / commuter_index_count ||
+        car_count > mesh.structural_values.max_size() / commuter_vertex_count) {
+        return false;
+    }
+    const std::size_t vertex_count = car_count * commuter_vertex_count;
+    const std::size_t index_count = car_count * commuter_index_count;
     if (vertex_count > std::numeric_limits<std::uint32_t>::max()) return false;
     mesh.vertices.reserve(vertex_count);
     mesh.indices.reserve(index_count);
@@ -258,6 +276,37 @@ void oriented_prism(RoadRenderMesh& mesh, double x, double z, double y, double h
     for (const auto index : faces) mesh.indices.push_back(base + index);
 }
 
+void oriented_side_band(RoadRenderMesh& mesh, double x, double z, double y, double heading,
+    double length, double width, double height, const float color[4], std::uint8_t code) {
+    const double cosine = std::cos(heading);
+    const double sine = std::sin(heading);
+    const double half_length = length * 0.5;
+    const double half_width = width * 0.5;
+    const auto append_vertex = [&](double local_x, double local_z, double local_y) {
+        mesh.vertices.push_back({{static_cast<float>(x + local_x * cosine - local_z * sine),
+            static_cast<float>(y + local_y),
+            static_cast<float>(z + local_x * sine + local_z * cosine)},
+            {color[0], color[1], color[2], color[3]}});
+        mesh.structural_values.push_back(code);
+    };
+
+    const auto negative_side = static_cast<std::uint32_t>(mesh.vertices.size());
+    append_vertex(-half_length, -half_width, 0.0);
+    append_vertex(-half_length, -half_width, height);
+    append_vertex(half_length, -half_width, height);
+    append_vertex(half_length, -half_width, 0.0);
+    mesh.indices.insert(mesh.indices.end(), {negative_side, negative_side + 1U,
+        negative_side + 2U, negative_side, negative_side + 2U, negative_side + 3U});
+
+    const auto positive_side = static_cast<std::uint32_t>(mesh.vertices.size());
+    append_vertex(-half_length, half_width, 0.0);
+    append_vertex(half_length, half_width, 0.0);
+    append_vertex(half_length, half_width, height);
+    append_vertex(-half_length, half_width, height);
+    mesh.indices.insert(mesh.indices.end(), {positive_side, positive_side + 1U,
+        positive_side + 2U, positive_side, positive_side + 2U, positive_side + 3U});
+}
+
 bool valid_placement(const RailPresetPlacement& placement) {
     return std::isfinite(placement.x) && std::isfinite(placement.z) &&
         std::isfinite(placement.elevation) && std::isfinite(placement.heading_radians);
@@ -269,8 +318,6 @@ RoadRenderMesh build_commuter_train_visual(const rail::TrainDocument& train,
     RoadRenderMesh mesh;
     if (!valid_placement(placement) || train.cars.size() > maximum_commuter_visual_cars ||
         !rail::validate_train(train, nullptr)) return mesh;
-    if (train.cars.size() > std::numeric_limits<std::size_t>::max() /
-        commuter_prisms_per_car) return mesh;
 
     double validation_cursor = 0.0;
     for (const auto& car : train.cars) {
@@ -285,7 +332,7 @@ RoadRenderMesh build_commuter_train_visual(const rail::TrainDocument& train,
         validation_cursor += car.length + 0.35;
         if (!std::isfinite(validation_cursor)) return {};
     }
-    if (!reserve_prisms(mesh, train.cars.size() * commuter_prisms_per_car)) return {};
+    if (!reserve_commuter_visual(mesh, train.cars.size())) return {};
 
     const float silver[] = {0.70F, 0.74F, 0.76F, 1.0F};
     const float orange[] = {0.95F, 0.35F, 0.04F, 1.0F};
@@ -296,8 +343,12 @@ RoadRenderMesh build_commuter_train_visual(const rail::TrainDocument& train,
         const double z = placement.z + std::sin(placement.heading_radians) * center;
         oriented_prism(mesh, x, z, placement.elevation, placement.heading_radians,
             car.length, 2.95, 3.62, silver, rail_train_visual_code);
-        oriented_prism(mesh, x, z, placement.elevation + 1.15, placement.heading_radians,
-            car.length + 0.02, 2.97, 0.32, orange, rail_train_visual_code);
+        // Keep the livery outside the body instead of intersecting it. Two
+        // authored side panels remain visible from either camera side without
+        // adding a material pass or a draw call.
+        oriented_side_band(mesh, x, z, placement.elevation + 1.15,
+            placement.heading_radians, car.length + 0.02, 2.97, 0.32,
+            orange, rail_train_visual_code);
         cursor += car.length + 0.35;
     }
     return mesh;
@@ -321,9 +372,9 @@ RoadRenderMesh build_station_preset_visual(const rail::StationRuntimeDescriptor&
         }));
     if (!reserve_prisms(mesh, prism_count)) return {};
 
-    const float platform_color[] = {0.62F, 0.65F, 0.67F, 1.0F};
+    const float platform_color[] = {0.56F, 0.58F, 0.60F, 1.0F};
     const float track_color[] = {0.16F, 0.19F, 0.24F, 1.0F};
-    const float building_color[] = {0.38F, 0.56F, 0.64F, 1.0F};
+    const float building_color[] = {0.46F, 0.48F, 0.50F, 1.0F};
     std::size_t platform_index = 0;
     std::size_t track_index = 0;
     const auto station_surface_flags = [](std::uint32_t surface) noexcept {

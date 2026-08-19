@@ -141,7 +141,10 @@ PixelInput main(VertexInput input) {
     // 254 is the authored-overlay sentinel. Preview and data-view meshes carry
     // their semantic RGBA in the vertex stream; treating every preview as the
     // road-selection value (255) used to turn all zoning cells cyan.
-    output.color = input.traffic == 254U ? input.vertexColor : trafficColor(input.traffic);
+    const bool authoredRailColor = input.traffic == 21U || input.traffic == 29U ||
+        input.traffic == 30U || input.traffic == 31U;
+    output.color = input.traffic == 254U || authoredRailColor ?
+        input.vertexColor : trafficColor(input.traffic);
     output.worldPosition = input.position;
     output.traffic = input.traffic;
     output.roadCoordinates = input.roadCoordinates;
@@ -417,6 +420,29 @@ float4 mainPS(PixelInput input) : SV_TARGET {
             lerp(8.0f, 48.0f, 1.0f - roughness));
         lit = saturate(input.color.rgb * lighting + specular * reflectivity * 0.12f * sunColor * daylight +
             input.color.rgb * emission * (0.20f + nightFactor * 0.80f));
+    }
+    const bool railSurface = input.roadProfile == 0U &&
+        (input.traffic == 21U || input.traffic == 29U ||
+            input.traffic == 30U || input.traffic == 31U);
+    if (!waterSurface && railSurface) {
+        float3 dpdx = ddx(input.worldPosition);
+        float3 dpdy = ddy(input.worldPosition);
+        float3 normal = normalize(cross(dpdx, dpdy));
+        if (normal.y < -0.01f) normal = -normal;
+        const float shadow = directionalShadowFactor(input.worldPosition, normal);
+        const float ndotl = saturate(dot(normal, normalize(sunDirection)));
+        const float hemi = saturate(normal.y * 0.5f + 0.5f);
+        // A restrained moonlit floor keeps authored silver/concrete readable
+        // without making rail surfaces behave like emissive overlays.
+        const float3 railAmbient = max(sceneAmbientColor(), float3(0.085f, 0.095f, 0.12f));
+        const float3 lighting = railAmbient * (0.82f + hemi * 0.28f) +
+            sunColor * (ndotl * 0.64f * shadow * daylight);
+        lit *= lighting;
+        const float roughness = input.traffic == 31U ? 0.38f :
+            (input.traffic == 21U ? 0.76f : 0.88f);
+        const float railSpec = pow(saturate(dot(reflect(-normalize(sunDirection), normal),
+            float3(0.0f, 1.0f, 0.0f))), lerp(10.0f, 36.0f, 1.0f - roughness));
+        lit = saturate(lit + railSpec * (1.0f - roughness) * 0.07f * sunColor * daylight);
     }
     if (!waterSurface && input.traffic != 254U &&
         (input.roadProfile != 0U || input.traffic == 40U || input.traffic == 41U)) {
