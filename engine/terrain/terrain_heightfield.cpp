@@ -379,6 +379,7 @@ const TerrainResidencyMetrics& TerrainHeightfield::apply_streaming_pages(double 
         pages_.emplace(page.coord, std::move(page));
         ++created;
     }
+    const auto installed = std::chrono::steady_clock::now();
     std::size_t destroyed = 0U;
     for (auto iterator = pages_.begin(); iterator != pages_.end();) {
         if (inside_keep(iterator->first)) {
@@ -389,13 +390,20 @@ const TerrainResidencyMetrics& TerrainHeightfield::apply_streaming_pages(double 
         iterator = pages_.erase(iterator);
         ++destroyed;
     }
+    const auto evicted = std::chrono::steady_clock::now();
     publish_pages();
+    const auto published = std::chrono::steady_clock::now();
     residency_metrics_ = {};
     residency_metrics_.resident_pages = pages_.size();
     residency_metrics_.pages_created = created;
     residency_metrics_.pages_destroyed = destroyed;
     for (const auto& [coord, page] : pages_) { (void)coord; residency_metrics_.height_bytes += page.height_bytes(); }
-    residency_metrics_.update_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+    const auto metrics_finished = std::chrono::steady_clock::now();
+    residency_metrics_.install_ms = std::chrono::duration<double, std::milli>(installed - start).count();
+    residency_metrics_.evict_ms = std::chrono::duration<double, std::milli>(evicted - installed).count();
+    residency_metrics_.publish_ms = std::chrono::duration<double, std::milli>(published - evicted).count();
+    residency_metrics_.metrics_ms = std::chrono::duration<double, std::milli>(metrics_finished - published).count();
+    residency_metrics_.update_ms = std::chrono::duration<double, std::milli>(metrics_finished - start).count();
     return residency_metrics_;
 }
 

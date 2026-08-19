@@ -81,6 +81,10 @@ struct TerrainResidencyMetrics {
     std::size_t pages_destroyed = 0;
     std::size_t height_bytes = 0;
     double update_ms = 0.0;
+    double install_ms = 0.0;
+    double evict_ms = 0.0;
+    double publish_ms = 0.0;
+    double metrics_ms = 0.0;
 };
 
 class TerrainHeightfield {

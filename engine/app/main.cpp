@@ -1637,6 +1637,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         };
         graphics::TerrainRenderPageCache terrain_cache;
         std::uint64_t terrain_cutout_source_hash = 0U;
+        std::uint64_t terrain_cutout_edit_generation = std::numeric_limits<std::uint64_t>::max();
+        std::vector<graphics::TerrainRenderCutout> cached_terrain_cutouts;
         graphics::WaterRenderPageCache water_cache;
         graphics::MetroOverviewMesh metro_overview;
         std::uint64_t metro_overview_hash = 0;
@@ -1681,9 +1683,16 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         const auto refresh_terrain_visual = [&](double world_height, std::uint32_t max_rebuilds) {
             update_zoom_lod(world_height);
             benchmark_terrain_cache_executed = true;
-            const auto cutouts = tunnel_terrain_cutouts(road_source, terrain_heightfield);
+            const auto road_hash = road_source.state_hash();
+            if (road_hash != terrain_cutout_source_hash ||
+                metro_edit_generation != terrain_cutout_edit_generation) {
+                cached_terrain_cutouts = tunnel_terrain_cutouts(road_source, terrain_heightfield);
+                terrain_cutout_source_hash = road_hash;
+                terrain_cutout_edit_generation = metro_edit_generation;
+            }
             terrain_cache.synchronize(terrain_heightfield, &hydrology.snapshot(),
-                zoom_visual_step, zoom_tile_size, max_rebuilds, &water_geography, cutouts);
+                zoom_visual_step, zoom_tile_size, max_rebuilds, &water_geography,
+                cached_terrain_cutouts);
         };
         water::WaterNetwork water_network;
         water::SewageNetwork sewage_network;
@@ -2255,10 +2264,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             // The sculpted surface must follow the pointer immediately. Water,
             // road elevation and routing are derived data and are intentionally
             // rebuilt once after a short idle period instead of once per dab.
+            ++metro_edit_generation;
             refresh_terrain_visual(camera.world_height, 8U);
             terrain_upload_required = true;
             preview_upload_required = true;
-            ++metro_edit_generation;
         };
         const auto capture_city_state = [&] {
             (void)utility_loop.update(utility_tick, true); (void)power_loop.update(utility_tick, true);
@@ -2562,13 +2571,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 terrain_heightfield, hydrology.snapshot());
             terrain_cache = {};
             water_cache = {};
+            ++metro_edit_generation;
             refresh_terrain_visual(camera.world_height, 0U);
             water_cache.rebuild_resident(
                 terrain_heightfield, hydrology.snapshot(), &water_geography);
             pending_terrain_refresh.clear();
             terrain_upload_required = true;
             water_upload_required = true;
-            ++metro_edit_generation;
             const auto page_size = road_cache.page_size();
             road_cache = graphics::RoadRenderPageCache(page_size);
             road_cache.set_terrain(&terrain_heightfield);
@@ -3491,6 +3500,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             std::size_t in_flight_upload_bytes = 0U;
             double wait_for_frame_ms = 0.0;
             double terrain_install_ms = 0.0;
+            double streaming_apply_ms = 0.0;
+            double streaming_install_ms = 0.0;
+            double streaming_evict_ms = 0.0;
+            double streaming_publish_ms = 0.0;
+            double streaming_metrics_ms = 0.0;
             double terrain_cache_ms = 0.0;
             double water_hydrology_ms = 0.0;
             double overview_ms = 0.0;
@@ -3695,14 +3709,25 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 std::size_t plateau_samples_checked = 0U;
                 std::size_t plateau_creation_frames = 0U;
                 std::size_t plateau_non_ui_creations = 0U;
-                double wait_for_frame = 0.0, terrain_install = 0.0, terrain_cache = 0.0, water_hydrology = 0.0, overview = 0.0, resource_creation = 0.0, ui_build = 0.0, screenshot = 0.0;
+                double wait_for_frame = 0.0, terrain_install = 0.0, streaming_apply = 0.0,
+                    streaming_install = 0.0, streaming_evict = 0.0, streaming_publish = 0.0,
+                    streaming_metrics = 0.0, terrain_cache = 0.0, water_hydrology = 0.0,
+                    overview = 0.0, resource_creation = 0.0, ui_build = 0.0, screenshot = 0.0;
                 for (std::size_t sample_index = 0U; sample_index < segment.samples.size(); ++sample_index) {
                     const auto& sample = segment.samples[sample_index];
                     frame_times.push_back(sample.frame_ms); cpu += sample.cpu_ms; gpu += sample.gpu_ms; simulation += sample.simulation_ms;
                     draws += sample.draw_calls; triangles += sample.triangles; visible += sample.visible_terrain_pages; resident += sample.resident_terrain_pages; pending += sample.pending_terrain_pages;
-                    generated += sample.generated; rebuilt += sample.rebuilt; uploaded += sample.uploaded; bytes += sample.upload_bytes; water += sample.visible_water_pages; resources += sample.resource_creations; lod += sample.lod_switches;
+                    generated += sample.generated; rebuilt += sample.rebuilt;
+                    uploaded += sample.uploaded; bytes += sample.upload_bytes; water += sample.visible_water_pages;
+                    resources += sample.resource_creations; lod += sample.lod_switches;
                     resource_terrain += sample.resource_creations_terrain; resource_water += sample.resource_creations_water; resource_staging += sample.resource_creations_staging; resource_ui += sample.resource_creations_ui; resource_screenshot += sample.resource_creations_screenshot; resource_other += sample.resource_creations_other;
-                    wait_for_frame += sample.wait_for_frame_ms; terrain_install += sample.terrain_install_ms; terrain_cache += sample.terrain_cache_ms; water_hydrology += sample.water_hydrology_ms; overview += sample.overview_ms; resource_creation += sample.resource_creation_ms; ui_build += sample.ui_build_ms; screenshot += sample.screenshot_ms;
+                    wait_for_frame += sample.wait_for_frame_ms; terrain_install += sample.terrain_install_ms;
+                    streaming_apply += sample.streaming_apply_ms; streaming_install += sample.streaming_install_ms;
+                    streaming_evict += sample.streaming_evict_ms; streaming_publish += sample.streaming_publish_ms;
+                    streaming_metrics += sample.streaming_metrics_ms; terrain_cache += sample.terrain_cache_ms;
+                    water_hydrology += sample.water_hydrology_ms; overview += sample.overview_ms;
+                    resource_creation += sample.resource_creation_ms; ui_build += sample.ui_build_ms;
+                    screenshot += sample.screenshot_ms;
                     fallbacks += sample.fallbacks; terrain_holes += sample.terrain_holes;
                     invalid_pages += sample.invalid_pages; nan_detections += sample.nan_detections;
                     live_default += sample.live_default_resources; retired_default += sample.retired_default_resources;
@@ -3745,9 +3770,20 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     << ",\"fps\":" << fps << ",\"frame_time_p50_ms\":" << p50 << ",\"frame_time_p95_ms\":" << p95 << ",\"frame_time_p99_ms\":" << p99 << ",\"frame_time_max_ms\":" << (frame_times.empty() ? 0.0 : *std::max_element(frame_times.begin(), frame_times.end()))
                     << ",\"cpu_submission_ms\":" << avg_double(cpu) << ",\"gpu_frame_ms\":" << avg_double(gpu) << ",\"simulation_ms\":" << avg_double(simulation) << ",\"draw_calls\":" << avg(draws) << ",\"triangles\":" << avg(triangles)
                     << ",\"final_frame_draw_calls\":" << segment.final_draw_calls << ",\"final_frame_triangles\":" << segment.final_triangles << ",\"screenshot_matches_final_frame\":" << (segment.screenshot_matches_final_frame ? "true" : "false")
-                    << ",\"wait_for_frame_ms\":" << avg_double(wait_for_frame) << ",\"terrain_install_ms\":" << avg_double(terrain_install) << ",\"terrain_cache_ms\":" << avg_double(terrain_cache) << ",\"water_hydrology_ms\":" << avg_double(water_hydrology) << ",\"overview_build_upload_ms\":" << avg_double(overview) << ",\"resource_creation_ms\":" << avg_double(resource_creation) << ",\"ui_build_ms\":" << avg_double(ui_build) << ",\"screenshot_ms\":" << avg_double(screenshot)
+                    << ",\"wait_for_frame_ms\":" << avg_double(wait_for_frame) << ",\"terrain_install_ms\":" << avg_double(terrain_install)
+                    << ",\"streaming_apply_ms\":" << avg_double(streaming_apply)
+                    << ",\"streaming_install_ms\":" << avg_double(streaming_install)
+                    << ",\"streaming_evict_ms\":" << avg_double(streaming_evict)
+                    << ",\"streaming_publish_ms\":" << avg_double(streaming_publish)
+                    << ",\"streaming_metrics_ms\":" << avg_double(streaming_metrics)
+                    << ",\"terrain_cache_ms\":" << avg_double(terrain_cache) << ",\"water_hydrology_ms\":" << avg_double(water_hydrology) << ",\"overview_build_upload_ms\":" << avg_double(overview) << ",\"resource_creation_ms\":" << avg_double(resource_creation) << ",\"ui_build_ms\":" << avg_double(ui_build) << ",\"screenshot_ms\":" << avg_double(screenshot)
                     << timing_fields("wait_for_frame", segment.samples, [](const auto& sample) { return sample.wait_for_frame_ms; })
                     << timing_fields("terrain_install", segment.samples, [](const auto& sample) { return sample.terrain_install_ms; })
+                    << timing_fields("streaming_apply", segment.samples, [](const auto& sample) { return sample.streaming_apply_ms; })
+                    << timing_fields("streaming_install", segment.samples, [](const auto& sample) { return sample.streaming_install_ms; })
+                    << timing_fields("streaming_evict", segment.samples, [](const auto& sample) { return sample.streaming_evict_ms; })
+                    << timing_fields("streaming_publish", segment.samples, [](const auto& sample) { return sample.streaming_publish_ms; })
+                    << timing_fields("streaming_metrics", segment.samples, [](const auto& sample) { return sample.streaming_metrics_ms; })
                     << timing_fields("terrain_cache", segment.samples, [](const auto& sample) { return sample.terrain_cache_ms; })
                     << timing_fields("water_hydrology", segment.samples, [](const auto& sample) { return sample.water_hydrology_ms; })
                     << timing_fields("overview_build_upload", segment.samples, [](const auto& sample) { return sample.overview_ms; })
@@ -6268,6 +6304,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             sample.pending_upload_bytes = frame_metrics.pending_upload_bytes;
                             sample.in_flight_upload_bytes = frame_metrics.in_flight_upload_bytes;
                             sample.wait_for_frame_ms = frame_metrics.wait_for_frame_ms; sample.terrain_install_ms = frame_metrics.terrain_install_ms; sample.resource_creation_ms = frame_metrics.resource_creation_ms;
+                            sample.streaming_apply_ms = residency_metrics.update_ms;
+                            sample.streaming_install_ms = residency_metrics.install_ms;
+                            sample.streaming_evict_ms = residency_metrics.evict_ms;
+                            sample.streaming_publish_ms = residency_metrics.publish_ms;
+                            sample.streaming_metrics_ms = residency_metrics.metrics_ms;
                             sample.terrain_cache_ms = benchmark_terrain_cache_executed ? terrain_cache.metrics().mesh_generation_ms : 0.0;
                             sample.water_hydrology_ms = benchmark_water_hydrology_executed ? hydrology.update_metrics().update_ms + water_cache.metrics().generation_ms : 0.0;
                             sample.overview_ms = benchmark_overview_ms; sample.ui_build_ms = benchmark_ui_build_ms;
@@ -6301,7 +6342,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             << ",\"terrain_upload_pages\":" << frame_metrics.terrain_upload_pages << ",\"terrain_upload_bytes\":" << frame_metrics.terrain_upload_bytes
                             << ",\"overview_updated\":" << (benchmark_overview_updated ? "true" : "false")
                             << ",\"wait_idle_calls\":" << frame_metrics.wait_idle_calls << ",\"wait_for_frame_ms\":" << frame_metrics.wait_for_frame_ms
-                            << ",\"terrain_install_ms\":" << frame_metrics.terrain_install_ms << ",\"terrain_cache_ms\":" << (benchmark_terrain_cache_executed ? terrain_cache.metrics().mesh_generation_ms : 0.0)
+                            << ",\"terrain_install_ms\":" << frame_metrics.terrain_install_ms
+                            << ",\"streaming_apply_ms\":" << residency_metrics.update_ms
+                            << ",\"streaming_install_ms\":" << residency_metrics.install_ms
+                            << ",\"streaming_evict_ms\":" << residency_metrics.evict_ms
+                            << ",\"streaming_publish_ms\":" << residency_metrics.publish_ms
+                            << ",\"streaming_metrics_ms\":" << residency_metrics.metrics_ms
+                            << ",\"terrain_cache_ms\":" << (benchmark_terrain_cache_executed ? terrain_cache.metrics().mesh_generation_ms : 0.0)
                             << ",\"water_hydrology_ms\":" << (benchmark_water_hydrology_executed ? hydrology.update_metrics().update_ms + water_cache.metrics().generation_ms : 0.0)
                             << ",\"overview_build_upload_ms\":" << benchmark_overview_ms << ",\"resource_creation_ms\":" << frame_metrics.resource_creation_ms
                             << ",\"ui_build_ms\":" << benchmark_ui_build_ms << ",\"screenshot_ms\":0,\"resource_creations\":" << frame_metrics.resource_creations << "}";
