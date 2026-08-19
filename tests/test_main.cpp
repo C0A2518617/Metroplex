@@ -684,6 +684,59 @@ void terrain_tests() {
         check_cutout_open();
     }
     CHECK(cutout_field.state_hash() == cutout_state);
+
+    // A portal straddling a terrain-page boundary must invalidate every
+    // affected page immediately. Duplicate/intersecting entrances must remain
+    // bounded and produce the same mesh regardless of input ordering.
+    TerrainHeightfield boundary_field(config);
+    boundary_field.update_residency(4.0, 4.0, 1U);
+    const graphics::TerrainRenderCutout boundary_cutout{8.0, 4.0, 1.0, 0.0, 2.5, 1.5, 1.0e9};
+    graphics::TerrainRenderPageCache boundary_cache;
+    const auto boundary_uncut = boundary_cache.synchronize(boundary_field);
+    const auto boundary_uncut_indices = boundary_uncut.indices;
+    const auto boundary_before = [&] (terrain::TerrainPageCoord id) {
+        for (const auto* page : boundary_cache.pages()) if (page->id == id) return page->source_version;
+        return std::uint64_t{0};
+    };
+    const auto left_before = boundary_before({0, 0});
+    const auto right_before = boundary_before({1, 0});
+    CHECK(left_before != 0U);
+    CHECK(right_before != 0U);
+    const auto boundary_update = boundary_cache.synchronize(boundary_field, nullptr, 0U, 1U, 0U, nullptr,
+        std::span<const graphics::TerrainRenderCutout>(&boundary_cutout, 1U));
+    CHECK(boundary_update.pages_updated + boundary_update.pages_created >= 2U);
+    CHECK(boundary_before({0, 0}) != left_before);
+    CHECK(boundary_before({1, 0}) != right_before);
+    const std::vector<graphics::TerrainRenderCutout> overlapping{
+        boundary_cutout, boundary_cutout,
+        {8.25, 4.0, 0.0, 1.0, 2.0, 1.25, 1.0e9}};
+    graphics::TerrainRenderPageCache overlap_a;
+    graphics::TerrainRenderPageCache overlap_b;
+    const auto overlap_a_metrics = overlap_a.synchronize(boundary_field, nullptr, 0U, 1U, 0U, nullptr, overlapping);
+    auto reversed = overlapping;
+    std::reverse(reversed.begin(), reversed.end());
+    const auto overlap_b_metrics = overlap_b.synchronize(boundary_field, nullptr, 0U, 1U, 0U, nullptr, reversed);
+    CHECK(overlap_a_metrics.indices <= boundary_uncut_indices && overlap_b_metrics.indices <= boundary_uncut_indices);
+    CHECK(overlap_a_metrics.indices == overlap_b_metrics.indices);
+    CHECK(overlap_a_metrics.vertices == overlap_b_metrics.vertices);
+    CHECK(overlap_a.pages().size() == overlap_b.pages().size());
+    for (const auto* page_a : overlap_a.pages()) {
+        const auto page_b = std::find_if(overlap_b.pages().begin(), overlap_b.pages().end(),
+            [page_a](const auto* page) { return page->id == page_a->id; });
+        CHECK(page_b != overlap_b.pages().end());
+        CHECK((*page_b)->mesh.indices == page_a->mesh.indices);
+        CHECK((*page_b)->mesh.vertices.size() == page_a->mesh.vertices.size());
+        CHECK((*page_b)->visual_values == page_a->visual_values);
+        CHECK(std::equal((*page_b)->mesh.vertices.begin(), (*page_b)->mesh.vertices.end(),
+            page_a->mesh.vertices.begin(), page_a->mesh.vertices.end(),
+            [](const auto& left, const auto& right) {
+                return left.position[0] == right.position[0] &&
+                    left.position[1] == right.position[1] && left.position[2] == right.position[2] &&
+                    left.normal[0] == right.normal[0] && left.normal[1] == right.normal[1] &&
+                    left.normal[2] == right.normal[2];
+            }));
+    }
+
     for (auto& cutout : cutouts) cutout.maximum_height = -1.0e9;
     const auto height_gated = cutout_cache.synchronize(
         cutout_field, nullptr, 0U, 1U, 0U, nullptr, cutouts);
@@ -817,6 +870,31 @@ void terrain_tests() {
     CHECK(transport::RoadNetwork::compile(source).edges().size() == routing_edges);
     const auto raised = build_road_elevation_profile(roads, source, *source.find_segment(1U));
     CHECK(std::abs(raised.samples.front().elevation - 12.18) < 1.0e-9);
+
+    transport::RoadNetworkSource switched_source;
+    CHECK(switched_source.add_node({1U, {0.0, 0.0}, {}}));
+    CHECK(switched_source.add_node({2U, {16.0, 0.0}, {}}));
+    transport::RoadSourceSegment switched_segment{1U, 1U, 2U};
+    CHECK(switched_source.add_segment(switched_segment));
+    terrain::RoadTerrainDependencyIndex switched_dependencies;
+    switched_dependencies.rebuild(roads, switched_source);
+    CHECK(switched_dependencies.validate());
+    CHECK(switched_dependencies.profile(1U) != nullptr);
+    auto switched_fixed = switched_segment;
+    switched_fixed.elevation_mode = transport::RoadElevationMode::Fixed;
+    switched_fixed.fixed_elevation = 9.0;
+    CHECK(switched_source.remove_segment(1U));
+    CHECK(switched_source.add_segment(switched_fixed));
+    switched_dependencies.update_segment(roads, switched_source, 1U);
+    CHECK(switched_dependencies.profile(1U) != nullptr);
+    CHECK(switched_dependencies.profile(1U)->mode == transport::RoadElevationMode::Fixed);
+    CHECK(switched_dependencies.validate());
+    CHECK(switched_source.remove_segment(1U));
+    switched_dependencies.update_segment(roads, switched_source, 1U);
+    CHECK(switched_dependencies.profile(1U) == nullptr);
+    const std::array<terrain::TerrainPageCoord, 2U> switched_pages{{{0, 0}, {1, 0}}};
+    CHECK(switched_dependencies.dependent_roads(switched_pages).empty());
+    CHECK(switched_dependencies.validate());
 
     transport::RoadNetworkSource smooth_source;
     CHECK(smooth_source.add_node({1U, {0.0, 0.0}, {}}));
