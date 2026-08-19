@@ -191,4 +191,157 @@ RoadRenderMesh build_rail_mesh(const rail::RailNetwork& network, double visual_t
     return mesh;
 }
 
+namespace {
+constexpr std::size_t prism_vertex_count = 8U;
+constexpr std::size_t prism_index_count = 36U;
+constexpr std::size_t commuter_prisms_per_car = 2U;
+
+static_assert(maximum_commuter_visual_cars * commuter_prisms_per_car * prism_vertex_count <=
+    std::numeric_limits<std::uint32_t>::max());
+
+bool reserve_prisms(RoadRenderMesh& mesh, std::size_t prism_count) {
+    if (prism_count > mesh.vertices.max_size() / prism_vertex_count ||
+        prism_count > mesh.indices.max_size() / prism_index_count ||
+        prism_count > mesh.structural_values.max_size() / prism_vertex_count) {
+        return false;
+    }
+    const std::size_t vertex_count = prism_count * prism_vertex_count;
+    const std::size_t index_count = prism_count * prism_index_count;
+    if (vertex_count > std::numeric_limits<std::uint32_t>::max()) return false;
+    mesh.vertices.reserve(vertex_count);
+    mesh.indices.reserve(index_count);
+    mesh.structural_values.reserve(vertex_count);
+    return true;
+}
+
+bool prism_fits_float(double x, double z, double y, double length, double width,
+    double height) {
+    constexpr double maximum_float = static_cast<double>(std::numeric_limits<float>::max());
+    if (!std::isfinite(x) || !std::isfinite(z) || !std::isfinite(y) ||
+        !std::isfinite(length) || !std::isfinite(width) || !std::isfinite(height) ||
+        length <= 0.0 || width <= 0.0 || height <= 0.0) {
+        return false;
+    }
+    const double horizontal_radius = length * 0.5 + width * 0.5;
+    return std::isfinite(horizontal_radius) && horizontal_radius <= maximum_float &&
+        std::abs(x) <= maximum_float - horizontal_radius &&
+        std::abs(z) <= maximum_float - horizontal_radius &&
+        std::abs(y) <= maximum_float - height;
+}
+
+void oriented_prism(RoadRenderMesh& mesh, double x, double z, double y, double heading,
+    double length, double width, double height, const float color[4], std::uint8_t code) {
+    const double cosine = std::cos(heading);
+    const double sine = std::sin(heading);
+    const double half_length = length * 0.5;
+    const double half_width = width * 0.5;
+    const auto base = static_cast<std::uint32_t>(mesh.vertices.size());
+    for (int upper = 0; upper < 2; ++upper) {
+        for (int corner = 0; corner < 4; ++corner) {
+            const double local_x = (corner == 0 || corner == 3) ? -half_length : half_length;
+            const double local_z = corner < 2 ? -half_width : half_width;
+            mesh.vertices.push_back({{static_cast<float>(x + local_x * cosine - local_z * sine),
+                static_cast<float>(y + upper * height),
+                static_cast<float>(z + local_x * sine + local_z * cosine)},
+                {color[0], color[1], color[2], color[3]}});
+            mesh.structural_values.push_back(code);
+        }
+    }
+    constexpr std::uint32_t faces[] = {0,1,2,0,2,3,4,6,5,4,7,6,0,4,5,0,5,1,
+        1,5,6,1,6,2,2,6,7,2,7,3,3,7,4,3,4,0};
+    for (const auto index : faces) mesh.indices.push_back(base + index);
+}
+
+bool valid_placement(const RailPresetPlacement& placement) {
+    return std::isfinite(placement.x) && std::isfinite(placement.z) &&
+        std::isfinite(placement.elevation) && std::isfinite(placement.heading_radians);
+}
+}
+
+RoadRenderMesh build_commuter_train_visual(const rail::TrainDocument& train,
+    const RailPresetPlacement& placement) {
+    RoadRenderMesh mesh;
+    if (!valid_placement(placement) || train.cars.size() > maximum_commuter_visual_cars ||
+        !rail::validate_train(train, nullptr)) return mesh;
+    if (train.cars.size() > std::numeric_limits<std::size_t>::max() /
+        commuter_prisms_per_car) return mesh;
+
+    double validation_cursor = 0.0;
+    for (const auto& car : train.cars) {
+        const double center = validation_cursor + car.length * 0.5;
+        const double x = placement.x + std::cos(placement.heading_radians) * center;
+        const double z = placement.z + std::sin(placement.heading_radians) * center;
+        if (!prism_fits_float(x, z, placement.elevation, car.length, 2.95, 3.62) ||
+            !prism_fits_float(x, z, placement.elevation + 1.15,
+                car.length + 0.02, 2.97, 0.32)) {
+            return {};
+        }
+        validation_cursor += car.length + 0.35;
+        if (!std::isfinite(validation_cursor)) return {};
+    }
+    if (!reserve_prisms(mesh, train.cars.size() * commuter_prisms_per_car)) return {};
+
+    const float silver[] = {0.70F, 0.74F, 0.76F, 1.0F};
+    const float orange[] = {0.95F, 0.35F, 0.04F, 1.0F};
+    double cursor = 0.0;
+    for (const auto& car : train.cars) {
+        const double center = cursor + car.length * 0.5;
+        const double x = placement.x + std::cos(placement.heading_radians) * center;
+        const double z = placement.z + std::sin(placement.heading_radians) * center;
+        oriented_prism(mesh, x, z, placement.elevation, placement.heading_radians,
+            car.length, 2.95, 3.62, silver, rail_train_visual_code);
+        oriented_prism(mesh, x, z, placement.elevation + 1.15, placement.heading_radians,
+            car.length + 0.02, 2.97, 0.32, orange, rail_train_visual_code);
+        cursor += car.length + 0.35;
+    }
+    return mesh;
+}
+
+RoadRenderMesh build_station_preset_visual(const rail::StationRuntimeDescriptor& station,
+    const RailPresetPlacement& placement) {
+    RoadRenderMesh mesh;
+    if (!valid_placement(placement) ||
+        station.components.size() > maximum_station_visual_components) return mesh;
+    if (std::any_of(station.components.begin(), station.components.end(), [](const auto& component) {
+        return !std::isfinite(component.elevation);
+    })) return mesh;
+
+    const std::size_t prism_count = static_cast<std::size_t>(std::count_if(
+        station.components.begin(), station.components.end(), [](const auto& component) {
+            return component.type == rail::StationComponentType::Platform ||
+                component.type == rail::StationComponentType::Track ||
+                component.type == rail::StationComponentType::Concourse ||
+                component.type == rail::StationComponentType::Entrance;
+        }));
+    if (!reserve_prisms(mesh, prism_count)) return {};
+
+    const float platform_color[] = {0.62F, 0.65F, 0.67F, 1.0F};
+    const float track_color[] = {0.16F, 0.19F, 0.24F, 1.0F};
+    const float building_color[] = {0.38F, 0.56F, 0.64F, 1.0F};
+    std::size_t platform_index = 0;
+    std::size_t track_index = 0;
+    for (const auto& component : station.components) {
+        if (component.type == rail::StationComponentType::Platform) {
+            const double side = platform_index++ % 2 == 0 ? -3.2 : 3.2;
+            oriented_prism(mesh, placement.x - std::sin(placement.heading_radians) * side,
+                placement.z + std::cos(placement.heading_radians) * side,
+                placement.elevation + component.elevation, placement.heading_radians,
+                120.0, 3.0, 0.35, platform_color, rail_station_visual_code);
+        } else if (component.type == rail::StationComponentType::Track) {
+            const double side = track_index++ % 2 == 0 ? -1.25 : 1.25;
+            oriented_prism(mesh, placement.x - std::sin(placement.heading_radians) * side,
+                placement.z + std::cos(placement.heading_radians) * side,
+                placement.elevation + component.elevation, placement.heading_radians,
+                120.0, 0.18, 0.12, track_color, rail_track_visual_code);
+        } else if (component.type == rail::StationComponentType::Concourse ||
+            component.type == rail::StationComponentType::Entrance) {
+            const double length = component.type == rail::StationComponentType::Concourse ? 18.0 : 5.0;
+            oriented_prism(mesh, placement.x, placement.z,
+                placement.elevation + component.elevation, placement.heading_radians,
+                length, 7.0, 2.8, building_color, rail_station_visual_code);
+        }
+    }
+    return mesh;
+}
+
 } // namespace metroplex::graphics

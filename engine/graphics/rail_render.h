@@ -2,6 +2,10 @@
 
 #include "engine/graphics/road_render.h"
 #include "engine/rail/rail_network.h"
+#include "engine/rail/station_builder.h"
+#include "engine/rail/train_builder.h"
+
+#include <cstddef>
 
 namespace metroplex::graphics {
 
@@ -12,10 +16,23 @@ inline constexpr std::uint8_t rail_track_visual_code = 21U;
 inline constexpr std::uint8_t rail_station_visual_code = 29U;
 inline constexpr std::uint8_t rail_depot_visual_code = 30U;
 inline constexpr std::uint8_t rail_train_visual_code = 31U;
+inline constexpr std::size_t maximum_commuter_visual_cars = 1024U;
+inline constexpr std::size_t maximum_station_visual_components = 4096U;
 
 [[nodiscard]] RoadRenderMesh build_rail_mesh(
     const rail::RailNetwork& network, double visual_time_seconds = 0.0,
     const terrain::TerrainHeightfield* terrain = nullptr,
     const RoadRenderBounds* render_bounds = nullptr);
+
+struct RailPresetPlacement {
+    double x = 0.0;
+    double z = 0.0;
+    double elevation = 0.0;
+    double heading_radians = 0.0;
+};
+[[nodiscard]] RoadRenderMesh build_commuter_train_visual(
+    const rail::TrainDocument&, const RailPresetPlacement&);
+[[nodiscard]] RoadRenderMesh build_station_preset_visual(
+    const rail::StationRuntimeDescriptor&, const RailPresetPlacement&);
 
 } // namespace metroplex::graphics

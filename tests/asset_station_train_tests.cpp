@@ -2,6 +2,7 @@
 #include "engine/assets/published_asset_catalog.h"
 #include "engine/rail/station_builder.h"
 #include "engine/rail/train_builder.h"
+#include "engine/graphics/rail_render.h"
 #include <chrono>
 #include <algorithm>
 #include <bit>
@@ -124,6 +125,29 @@ int main() {
     CHECK(!assets::decode_runtime(malformedRuntime, decoded, decodedRef, &error) && decoded.name == oldLoaded.name && decodedRef.revision == 77);
 
     const auto reference = make_ref();
+    const auto commuterPreset = rail::make_orange_line_commuter_preset(reference);
+    CHECK(commuterPreset.cars.size() == 10);
+    CHECK(std::count_if(commuterPreset.cars.begin(), commuterPreset.cars.end(), [](const auto& car) { return car.motor; }) == 6);
+    for (std::size_t i = 0; i < commuterPreset.cars.size(); ++i) {
+        const bool lead = i == 0 || i == 9;
+        const bool motor = i == 1 || i == 2 || i == 4 || i == 5 || i == 7 || i == 8;
+        CHECK(commuterPreset.cars[i].length == (lead ? 19.57 : 19.5));
+        CHECK(commuterPreset.cars[i].capacity == (lead ? 143U : 160U));
+        CHECK(commuterPreset.cars[i].max_speed_kmh == 120.0);
+        CHECK(commuterPreset.cars[i].acceleration == 3.0);
+        CHECK(commuterPreset.cars[i].deceleration == 5.0);
+        CHECK(commuterPreset.cars[i].motor == motor);
+    }
+    const auto trainVisual = graphics::build_commuter_train_visual(commuterPreset, {});
+    CHECK(trainVisual.vertices.size() == 160 && trainVisual.indices.size() == 720);
+    CHECK(trainVisual.structural_values.size() == trainVisual.vertices.size());
+    const auto deterministicTrainVisual = graphics::build_commuter_train_visual(commuterPreset, {});
+    CHECK(deterministicTrainVisual.indices == trainVisual.indices);
+    CHECK(std::memcmp(deterministicTrainVisual.vertices.data(), trainVisual.vertices.data(),
+        trainVisual.vertices.size() * sizeof(trainVisual.vertices.front())) == 0);
+    graphics::RailPresetPlacement invalidPlacement{};
+    invalidPlacement.heading_radians = std::numeric_limits<double>::quiet_NaN();
+    CHECK(graphics::build_commuter_train_visual(commuterPreset, invalidPlacement).vertices.empty());
     rail::StationComponent platformA{rail::StationComponentType::Platform, 10};
     platformA.asset = reference;
     platformA.connections = {20, 30};
@@ -138,6 +162,24 @@ int main() {
     rail::StationDocument station{"two-face-through", {platformA, platformB, track, track2, track3, track4}};
     rail::StationRuntimeDescriptor compiled;
     CHECK(rail::compile_station(station, compiled, &error) && compiled.platforms == 2 && compiled.tracks == 4);
+    const auto stationPreset = rail::make_surface_side_platform_station_preset(reference, reference, reference);
+    rail::StationRuntimeDescriptor stationPresetRuntime;
+    CHECK(rail::compile_station(stationPreset, stationPresetRuntime, &error) && stationPresetRuntime.platforms == 2 && stationPresetRuntime.tracks == 2);
+    const auto stationVisual = graphics::build_station_preset_visual(stationPresetRuntime, {});
+    CHECK(stationVisual.vertices.size() == 48 && stationVisual.indices.size() == 216);
+    CHECK(stationVisual.structural_values.size() == stationVisual.vertices.size());
+    auto oversizedStationVisual = stationPresetRuntime;
+    oversizedStationVisual.components.resize(graphics::maximum_station_visual_components + 1U);
+    CHECK(graphics::build_station_preset_visual(oversizedStationVisual, {}).vertices.empty());
+    auto renumberedStation = stationPresetRuntime;
+    for (auto& component : renumberedStation.components) component.id += 1000;
+    const auto renumberedVisual = graphics::build_station_preset_visual(renumberedStation, {});
+    CHECK(renumberedVisual.vertices.size() == stationVisual.vertices.size());
+    CHECK(renumberedVisual.indices == stationVisual.indices);
+    for (std::size_t i = 0; i < stationVisual.vertices.size(); ++i) {
+        CHECK(std::memcmp(stationVisual.vertices[i].position,
+            renumberedVisual.vertices[i].position, sizeof(stationVisual.vertices[i].position)) == 0);
+    }
     auto reordered = station;
     std::reverse(reordered.components.begin(), reordered.components.end());
     std::reverse(reordered.components.back().connections.begin(), reordered.components.back().connections.end());
@@ -205,7 +247,19 @@ int main() {
     rail::TrainDocument longTrain{"long", {}}; longTrain.cars.reserve(1024);
     for (std::uint32_t i = 0; i < 1024; ++i) longTrain.cars.push_back({reference, 20, 100, 120, 1, 1, i == 0, "D"});
     const auto trainStart = std::chrono::steady_clock::now(); CHECK(rail::compile_train(longTrain, network, trainRuntime, &error));
-    std::cout << "station_1000_ms=" << std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - stationStart).count() << " train_1024_ms=" << std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - trainStart).count() << "\n";
+    const auto longTrainVisual = graphics::build_commuter_train_visual(longTrain, {});
+    CHECK(longTrainVisual.vertices.size() == 1024U * 16U);
+    CHECK(longTrainVisual.indices.size() == 1024U * 72U);
+    CHECK(longTrainVisual.structural_values.size() == longTrainVisual.vertices.size());
+    longTrain.cars.push_back({reference, 20, 100, 120, 1, 1, false, "D"});
+    CHECK(graphics::build_commuter_train_visual(longTrain, {}).vertices.empty());
+    const auto visualStart = std::chrono::steady_clock::now();
+    for (int i = 0; i < 100; ++i) CHECK(!graphics::build_commuter_train_visual(commuterPreset, {}).vertices.empty());
+    const auto trainVisualMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - visualStart).count();
+    const auto stationVisualStart = std::chrono::steady_clock::now();
+    for (int i = 0; i < 1000; ++i) CHECK(!graphics::build_station_preset_visual(stationPresetRuntime, {}).vertices.empty());
+    const auto stationVisualMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - stationVisualStart).count();
+    std::cout << "station_1000_ms=" << std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - stationStart).count() << " train_1024_ms=" << std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - trainStart).count() << " visual_100_trains_ms=" << trainVisualMs << " visual_1000_stations_ms=" << stationVisualMs << "\n";
     const auto stationPath = std::filesystem::temp_directory_path() / "metroplex_station_document.mplx";
     const auto trainPath = std::filesystem::temp_directory_path() / "metroplex_train_document.mplx";
     std::filesystem::remove(stationPath);

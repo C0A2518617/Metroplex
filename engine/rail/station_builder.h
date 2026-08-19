@@ -17,4 +17,8 @@ bool compile_station(const StationDocument&, const assets::PublishedAssetCatalog
 bool bind_station(RailNetwork&, const StationRuntimeDescriptor&, double x,double z,const terrain::TerrainHeightfield&, RailStationId& out,std::string* error=nullptr);
 bool save_station_document(const std::filesystem::path&, const StationDocument&, std::string* error=nullptr);
 bool load_station_document(const std::filesystem::path&, StationDocument&, std::string* error=nullptr);
+[[nodiscard]] StationDocument make_surface_side_platform_station_preset(
+    assets::AssetRevision platform_asset,
+    assets::AssetRevision concourse_asset,
+    assets::AssetRevision entrance_asset);
 }

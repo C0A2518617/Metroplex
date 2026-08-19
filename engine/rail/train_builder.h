@@ -47,4 +47,8 @@ bool compile_train(const TrainDocument&, const RailNetwork&, const assets::Publi
 bool bind_train(RailNetwork&, const TrainRuntimeSpec&, std::string* error = nullptr);
 bool save_train_document(const std::filesystem::path&, const TrainDocument&, std::string* error = nullptr);
 bool load_train_document(const std::filesystem::path&, TrainDocument&, std::string* error = nullptr);
+
+[[nodiscard]] TrainDocument make_orange_line_commuter_preset(
+    assets::AssetRevision vehicle_asset, RailServiceId service_id = 0,
+    std::uint32_t trainsets = 1);
 }

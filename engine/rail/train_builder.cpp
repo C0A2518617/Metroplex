@@ -105,6 +105,19 @@ bool replace_file(const std::filesystem::path& temporary, const std::filesystem:
 }
 }
 
+TrainDocument make_orange_line_commuter_preset(assets::AssetRevision vehicle_asset,
+    RailServiceId service_id, std::uint32_t trainsets) {
+    TrainDocument result{"Orange Line 10-car Commuter", {}, trainsets, service_id};
+    result.cars.reserve(10);
+    for (std::size_t index = 0; index < 10; ++index) {
+        const bool lead = index == 0 || index == 9;
+        const bool motor = index == 1 || index == 2 || index == 4 || index == 5 || index == 7 || index == 8;
+        result.cars.push_back({vehicle_asset, lead ? 19.57 : 19.5,
+            lead ? 143U : 160U, 120.0, 3.0, 5.0, motor, "Orange Line"});
+    }
+    return result;
+}
+
 bool validate_train(const TrainDocument& document, std::string* error) {
     auto invalid = [&](const char* message) { return fail(error, message); };
     if (document.name.empty() || !safe_line_field(document.name) || document.name.size() > max_line_bytes || document.cars.empty() || document.cars.size() > max_cars || document.trainsets == 0 || document.trainsets > 10000) return invalid("invalid train");

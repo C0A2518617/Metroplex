@@ -122,6 +122,21 @@ bool replace_file(const std::filesystem::path& temporary, const std::filesystem:
     return true;
 }
 }
+
+StationDocument make_surface_side_platform_station_preset(
+    assets::AssetRevision platform_asset, assets::AssetRevision concourse_asset,
+    assets::AssetRevision entrance_asset) {
+    StationDocument result{"Surface Side Platform Station", {}};
+    result.components = {
+        {StationComponentType::Platform, 1, 5, 0, 0.0, RailElevationMode::Surface, platform_asset, {3}},
+        {StationComponentType::Platform, 2, 5, 0, 0.0, RailElevationMode::Surface, platform_asset, {4}},
+        {StationComponentType::Track, 3, 0, 0, 0.0, RailElevationMode::Surface, {}, {1}},
+        {StationComponentType::Track, 4, 0, 0, 0.0, RailElevationMode::Surface, {}, {2}},
+        {StationComponentType::Concourse, 5, 0, 1, 4.5, RailElevationMode::Elevated, concourse_asset, {1, 2, 6}},
+        {StationComponentType::Entrance, 6, 5, 0, 0.0, RailElevationMode::Surface, entrance_asset, {5}},
+    };
+    return result;
+}
 bool validate_station(const StationDocument& d, std::string* error) {
     auto fail = [&](const char* message) { if (error) *error = message; return false; };
     if (!valid_line_field(d.name) || d.name.size() > max_line_bytes || d.components.empty() || d.components.size() > max_components) return fail("invalid station");
