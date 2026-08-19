@@ -992,6 +992,8 @@ void Dx12Renderer::create_road_textures() {
                 unsigned char red = 48U, green = 49U, blue = 50U;
                 if (slice == 1U) { red = 91U; green = 70U; blue = 47U; }
                 if (slice == 2U) { red = 222U; green = 222U; blue = 214U; }
+                if (slice == 3U) { red = 174U; green = 174U; blue = 170U; }
+                if (slice == 4U) { red = 158U; green = 159U; blue = 156U; }
                 const auto offset = (static_cast<std::size_t>(y) * width + x) * bytes_per_pixel;
                 const auto variation = static_cast<int>(noise) - 15;
                 pixels[offset] = std::byte{static_cast<unsigned char>(std::clamp(static_cast<int>(red) + variation, 0, 255))};
@@ -1021,7 +1023,8 @@ void Dx12Renderer::create_road_textures() {
     };
     const auto texture_root = shipping::RuntimePaths::from_process().asset_root / "textures/roads";
     const std::array paths{texture_root / "asphalt.png", texture_root / "dirt.png",
-        texture_root / "white_line.png"};
+        texture_root / "white_line.png", texture_root / "concrete.png",
+        texture_root / "concrete_tile.png"};
     std::vector<std::vector<std::byte>> images;
     images.reserve(paths.size());
     for (std::size_t slice = 0U; slice < paths.size(); ++slice) {

@@ -79,15 +79,19 @@ void quad(RoadRenderMesh& mesh, double x0, double z0, double y0, double x1, doub
 }
 
 void box(RoadRenderMesh& mesh, double x, double z, double y, float size, const float color[4],
-    std::uint8_t visual_code) {
+    std::uint8_t visual_code, std::uint32_t road_flags = 0U) {
     if (!finite_position(x, z, y) || !std::isfinite(size) || !(size > 0.0F)) return;
     const auto base = static_cast<std::uint32_t>(mesh.vertices.size());
     const float left = static_cast<float>(x) - size; const float right = static_cast<float>(x) + size;
     const float top = static_cast<float>(z) - size; const float bottom = static_cast<float>(z) + size;
-    mesh.vertices.push_back({{left, static_cast<float>(y) + 0.08F, top}, {color[0], color[1], color[2], color[3]}});
-    mesh.vertices.push_back({{right, static_cast<float>(y) + 0.08F, top}, {color[0], color[1], color[2], color[3]}});
-    mesh.vertices.push_back({{right, static_cast<float>(y) + 0.08F, bottom}, {color[0], color[1], color[2], color[3]}});
-    mesh.vertices.push_back({{left, static_cast<float>(y) + 0.08F, bottom}, {color[0], color[1], color[2], color[3]}});
+    mesh.vertices.push_back({{left, static_cast<float>(y) + 0.08F, top},
+        {color[0], color[1], color[2], color[3]}, {}, 0U, road_flags});
+    mesh.vertices.push_back({{right, static_cast<float>(y) + 0.08F, top},
+        {color[0], color[1], color[2], color[3]}, {}, 0U, road_flags});
+    mesh.vertices.push_back({{right, static_cast<float>(y) + 0.08F, bottom},
+        {color[0], color[1], color[2], color[3]}, {}, 0U, road_flags});
+    mesh.vertices.push_back({{left, static_cast<float>(y) + 0.08F, bottom},
+        {color[0], color[1], color[2], color[3]}, {}, 0U, road_flags});
     mesh.indices.insert(mesh.indices.end(), {base, base + 1U, base + 2U, base, base + 2U, base + 3U});
     mesh.structural_values.insert(mesh.structural_values.end(), 4U, visual_code);
 }
@@ -156,7 +160,8 @@ RoadRenderMesh build_rail_mesh(const rail::RailNetwork& network, double visual_t
         if (!point_in_bounds(station.x, station.z, render_bounds)) continue;
         const double elevation = terrain != nullptr && station.elevation_mode == rail::RailElevationMode::Surface ?
             terrain->sample_render_height(station.x, station.z) : station.elevation;
-        box(mesh, station.x, station.z, elevation, 0.32F, station_color, rail_station_visual_code);
+        box(mesh, station.x, station.z, elevation, 0.32F, station_color, rail_station_visual_code,
+            rail_station_concrete_surface << road_render_surface_shift);
     }
     for (const auto& depot : network.depots()) {
         if (!point_in_bounds(depot.x, depot.z, render_bounds)) continue;
@@ -230,7 +235,8 @@ bool prism_fits_float(double x, double z, double y, double length, double width,
 }
 
 void oriented_prism(RoadRenderMesh& mesh, double x, double z, double y, double heading,
-    double length, double width, double height, const float color[4], std::uint8_t code) {
+    double length, double width, double height, const float color[4], std::uint8_t code,
+    std::uint32_t road_flags = 0U) {
     const double cosine = std::cos(heading);
     const double sine = std::sin(heading);
     const double half_length = length * 0.5;
@@ -243,7 +249,7 @@ void oriented_prism(RoadRenderMesh& mesh, double x, double z, double y, double h
             mesh.vertices.push_back({{static_cast<float>(x + local_x * cosine - local_z * sine),
                 static_cast<float>(y + upper * height),
                 static_cast<float>(z + local_x * sine + local_z * cosine)},
-                {color[0], color[1], color[2], color[3]}});
+                {color[0], color[1], color[2], color[3]}, {}, 0U, road_flags});
             mesh.structural_values.push_back(code);
         }
     }
@@ -320,13 +326,17 @@ RoadRenderMesh build_station_preset_visual(const rail::StationRuntimeDescriptor&
     const float building_color[] = {0.38F, 0.56F, 0.64F, 1.0F};
     std::size_t platform_index = 0;
     std::size_t track_index = 0;
+    const auto station_surface_flags = [](std::uint32_t surface) noexcept {
+        return surface << road_render_surface_shift;
+    };
     for (const auto& component : station.components) {
         if (component.type == rail::StationComponentType::Platform) {
             const double side = platform_index++ % 2 == 0 ? -3.2 : 3.2;
             oriented_prism(mesh, placement.x - std::sin(placement.heading_radians) * side,
                 placement.z + std::cos(placement.heading_radians) * side,
                 placement.elevation + component.elevation, placement.heading_radians,
-                120.0, 3.0, 0.35, platform_color, rail_station_visual_code);
+                120.0, 3.0, 0.35, platform_color, rail_station_visual_code,
+                station_surface_flags(rail_station_tile_surface));
         } else if (component.type == rail::StationComponentType::Track) {
             const double side = track_index++ % 2 == 0 ? -1.25 : 1.25;
             oriented_prism(mesh, placement.x - std::sin(placement.heading_radians) * side,
@@ -336,9 +346,12 @@ RoadRenderMesh build_station_preset_visual(const rail::StationRuntimeDescriptor&
         } else if (component.type == rail::StationComponentType::Concourse ||
             component.type == rail::StationComponentType::Entrance) {
             const double length = component.type == rail::StationComponentType::Concourse ? 18.0 : 5.0;
+            const auto surface = component.type == rail::StationComponentType::Concourse ?
+                rail_station_tile_surface : rail_station_concrete_surface;
             oriented_prism(mesh, placement.x, placement.z,
                 placement.elevation + component.elevation, placement.heading_radians,
-                length, 7.0, 2.8, building_color, rail_station_visual_code);
+                length, 7.0, 2.8, building_color, rail_station_visual_code,
+                station_surface_flags(surface));
         }
     }
     return mesh;

@@ -16,6 +16,11 @@ inline constexpr std::uint8_t rail_track_visual_code = 21U;
 inline constexpr std::uint8_t rail_station_visual_code = 29U;
 inline constexpr std::uint8_t rail_depot_visual_code = 30U;
 inline constexpr std::uint8_t rail_train_visual_code = 31U;
+// Station preset materials reuse the road vertex surface byte. They are
+// interpreted only alongside rail_station_visual_code, so road/train flags
+// retain their existing meaning.
+inline constexpr std::uint32_t rail_station_concrete_surface = 1U;
+inline constexpr std::uint32_t rail_station_tile_surface = 2U;
 inline constexpr std::size_t maximum_commuter_visual_cars = 1024U;
 inline constexpr std::size_t maximum_station_visual_components = 4096U;
 

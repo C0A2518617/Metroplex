@@ -351,6 +351,22 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     float3 lit = input.roadProfile != 0U ? roadMaterial(input) : input.color.rgb;
     if (input.roadProfile == 0U && input.traffic == 40U) lit = float3(0.25f, 0.27f, 0.29f);
     if (input.roadProfile == 0U && input.traffic == 41U) lit = float3(0.16f, 0.17f, 0.18f);
+    const uint stationSurface = (input.roadFlags >> 16U) & 0xffU;
+    if (input.roadProfile == 0U && input.traffic == 29U && roadTextureSliceCount >= 5U &&
+        (stationSurface == 1U || stationSurface == 2U)) {
+        const float detailFade = 1.0f - smoothstep(80.0f, 280.0f, cameraWorldHeight);
+        const float textureScale = stationSurface == 2U ? 6.0f : 4.5f;
+        const float2 materialUv = input.worldPosition.xz / textureScale;
+        // Without mipmaps, suppress sampling once the projected footprint is
+        // too large. This preserves world-space stability without shimmer.
+        const float footprint = max(length(ddx(materialUv)), length(ddy(materialUv)));
+        const float sampleFade = detailFade * (1.0f - smoothstep(0.18f, 0.55f, footprint));
+        const float slice = stationSurface == 2U ? 4.0f : 3.0f;
+        const float3 stationTexture = roadTextures.Sample(roadTextureSampler,
+            float3(materialUv, slice)).rgb;
+        const float3 materialValue = 0.72f + stationTexture * 0.55f;
+        lit *= lerp(1.0f.xxx, materialValue, sampleFade * 0.68f);
+    }
     const bool waterSurface = input.traffic == 20 || input.traffic == 22 || input.traffic == 23;
     if (waterSurface) {
         float3 dpdx = ddx(input.worldPosition);
