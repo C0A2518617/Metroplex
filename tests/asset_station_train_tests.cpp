@@ -4,6 +4,7 @@
 #include "engine/rail/train_builder.h"
 #include <chrono>
 #include <algorithm>
+#include <bit>
 #include <cmath>
 #include <cstring>
 #include <filesystem>
@@ -26,6 +27,58 @@ static assets::AssetDocument make_asset() {
 
 static assets::AssetRevision make_ref() {
     return {assets::make_test_asset_uuid(42), 1};
+}
+
+static bool write_text(const std::filesystem::path& path, const std::string& text) {
+    std::ofstream output(path, std::ios::binary | std::ios::trunc);
+    output.write(text.data(), static_cast<std::streamsize>(text.size()));
+    output.close();
+    return static_cast<bool>(output);
+}
+
+static std::string read_text(const std::filesystem::path& path) {
+    std::ifstream input(path, std::ios::binary);
+    return {std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>()};
+}
+
+static bool station_equal(const rail::StationDocument& left, const rail::StationDocument& right) {
+    if (left.name != right.name || left.components.size() != right.components.size()) return false;
+    for (std::size_t i = 0; i < left.components.size(); ++i) {
+        const auto& a = left.components[i];
+        const auto& b = right.components[i];
+        if (a.type != b.type || a.id != b.id || a.parent != b.parent || a.level != b.level ||
+            std::bit_cast<std::uint64_t>(a.elevation) != std::bit_cast<std::uint64_t>(b.elevation) ||
+            a.elevation_mode != b.elevation_mode || a.asset != b.asset || a.connections != b.connections) return false;
+    }
+    return true;
+}
+
+static bool train_equal(const rail::TrainDocument& left, const rail::TrainDocument& right) {
+    if (left.name != right.name || left.trainsets != right.trainsets || left.service_id != right.service_id || left.cars.size() != right.cars.size()) return false;
+    for (std::size_t i = 0; i < left.cars.size(); ++i) {
+        const auto& a = left.cars[i];
+        const auto& b = right.cars[i];
+        if (a.asset != b.asset || std::bit_cast<std::uint64_t>(a.length) != std::bit_cast<std::uint64_t>(b.length) ||
+            a.capacity != b.capacity || std::bit_cast<std::uint64_t>(a.max_speed_kmh) != std::bit_cast<std::uint64_t>(b.max_speed_kmh) ||
+            std::bit_cast<std::uint64_t>(a.acceleration) != std::bit_cast<std::uint64_t>(b.acceleration) ||
+            std::bit_cast<std::uint64_t>(a.deceleration) != std::bit_cast<std::uint64_t>(b.deceleration) ||
+            a.motor != b.motor || a.destination_display != b.destination_display) return false;
+    }
+    return true;
+}
+
+static bool station_load_fails_transactionally(const std::filesystem::path& path, const std::string& text, const rail::StationDocument& sentinel) {
+    if (!write_text(path, text)) return false;
+    auto output = sentinel;
+    std::string error;
+    return !rail::load_station_document(path, output, &error) && !error.empty() && station_equal(output, sentinel);
+}
+
+static bool train_load_fails_transactionally(const std::filesystem::path& path, const std::string& text, const rail::TrainDocument& sentinel) {
+    if (!write_text(path, text)) return false;
+    auto output = sentinel;
+    std::string error;
+    return !rail::load_train_document(path, output, &error) && !error.empty() && train_equal(output, sentinel);
 }
 
 int main() {
@@ -153,6 +206,113 @@ int main() {
     for (std::uint32_t i = 0; i < 1024; ++i) longTrain.cars.push_back({reference, 20, 100, 120, 1, 1, i == 0, "D"});
     const auto trainStart = std::chrono::steady_clock::now(); CHECK(rail::compile_train(longTrain, network, trainRuntime, &error));
     std::cout << "station_1000_ms=" << std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - stationStart).count() << " train_1024_ms=" << std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - trainStart).count() << "\n";
+    const auto stationPath = std::filesystem::temp_directory_path() / "metroplex_station_document.mplx";
+    const auto trainPath = std::filesystem::temp_directory_path() / "metroplex_train_document.mplx";
+    std::filesystem::remove(stationPath);
+    std::filesystem::remove(trainPath);
+
+    rail::StationComponent savedPlatform{rail::StationComponentType::Platform, 101};
+    savedPlatform.level = -2;
+    savedPlatform.elevation = std::nextafter(-12.25, -13.0);
+    savedPlatform.elevation_mode = rail::RailElevationMode::Underground;
+    savedPlatform.asset = {assets::make_test_asset_uuid(501), 77};
+    savedPlatform.connections = {102, 103};
+    rail::StationComponent savedTrack{rail::StationComponentType::Track, 102};
+    savedTrack.parent = 103;
+    savedTrack.level = 4;
+    savedTrack.elevation = std::nextafter(18.75, 19.0);
+    savedTrack.elevation_mode = rail::RailElevationMode::Bridge;
+    savedTrack.connections = {101};
+    rail::StationComponent savedConcourse{rail::StationComponentType::Concourse, 103};
+    savedConcourse.level = -1;
+    savedConcourse.elevation = -3.5;
+    savedConcourse.elevation_mode = rail::RailElevationMode::Elevated;
+    savedConcourse.asset = {assets::make_test_asset_uuid(777), std::numeric_limits<std::uint64_t>::max()};
+    savedConcourse.connections = {101, 102};
+    rail::StationDocument savedStation{"persisted-station", {savedPlatform, savedTrack, savedConcourse}};
+    CHECK(rail::save_station_document(stationPath, savedStation, &error));
+    auto overwrittenStation = savedStation;
+    overwrittenStation.name = "persisted-station-overwrite";
+    overwrittenStation.components[1].level = 9;
+    CHECK(rail::save_station_document(stationPath, overwrittenStation, &error));
+    rail::StationDocument stationRoundTrip;
+    CHECK(rail::load_station_document(stationPath, stationRoundTrip, &error));
+    CHECK(station_equal(stationRoundTrip, overwrittenStation));
+    const auto validStationText = read_text(stationPath);
+    CHECK(rail::save_station_document(stationPath, overwrittenStation, &error));
+    CHECK(read_text(stationPath) == validStationText);
+    CHECK(!std::filesystem::exists(stationPath.string() + ".tmp") && !std::filesystem::exists(stationPath.string() + ".backup"));
+
+    rail::TrainDocument savedTrain;
+    savedTrain.name = "express-formation";
+    savedTrain.trainsets = 27;
+    savedTrain.service_id = std::numeric_limits<rail::RailServiceId>::max() - 5;
+    savedTrain.cars.push_back({{assets::make_test_asset_uuid(901), 123}, std::nextafter(19.95, 20.0), 143,
+                               std::nextafter(130.0, 131.0), std::nextafter(1.25, 2.0), std::nextafter(1.4, 2.0), true, "Airport Express"});
+    savedTrain.cars.push_back({{assets::make_test_asset_uuid(902), std::numeric_limits<std::uint64_t>::max()}, std::nextafter(20.1, 21.0), 97,
+                               std::nextafter(125.0, 126.0), std::nextafter(0.95, 1.0), std::nextafter(1.1, 2.0), false, "Harbour Limited"});
+    CHECK(rail::save_train_document(trainPath, savedTrain, &error));
+    auto overwrittenTrain = savedTrain;
+    overwrittenTrain.name = "express-formation-overwrite";
+    overwrittenTrain.trainsets = 31;
+    overwrittenTrain.cars[1].destination_display = "Terminal 2";
+    CHECK(rail::save_train_document(trainPath, overwrittenTrain, &error));
+    rail::TrainDocument trainRoundTrip;
+    CHECK(rail::load_train_document(trainPath, trainRoundTrip, &error));
+    CHECK(train_equal(trainRoundTrip, overwrittenTrain));
+    const auto validTrainText = read_text(trainPath);
+    CHECK(rail::save_train_document(trainPath, overwrittenTrain, &error));
+    CHECK(read_text(trainPath) == validTrainText);
+    CHECK(!std::filesystem::exists(trainPath.string() + ".tmp") && !std::filesystem::exists(trainPath.string() + ".backup"));
+
+    const auto zeroUuid = std::string("00000000-00000000-00000000-00000000");
+    const auto refUuid = assets::to_string(savedPlatform.asset.id);
+    const auto stationPrefix = std::string("MPLX_STATION 1\nmalformed\n1\n");
+    CHECK(station_load_fails_transactionally(stationPath, "MPLX_STATION 1\nname\n1junk\n", overwrittenStation));
+    CHECK(station_load_fails_transactionally(stationPath, stationPrefix + "0\t1\t0\t0\tnan\t0\t" + refUuid + "\t1\t\n", overwrittenStation));
+    CHECK(station_load_fails_transactionally(stationPath, stationPrefix + "99\t1\t0\t0\t0\t0\t" + refUuid + "\t1\t\n", overwrittenStation));
+    CHECK(station_load_fails_transactionally(stationPath, stationPrefix + "0\t1\t0\t0\t0\t99\t" + refUuid + "\t1\t\n", overwrittenStation));
+    CHECK(station_load_fails_transactionally(stationPath, "MPLX_STATION 1\nbad\x01name\n1\n", overwrittenStation));
+    CHECK(station_load_fails_transactionally(stationPath, "MPLX_STATION 1\ntruncated\n1\n", overwrittenStation));
+    CHECK(station_load_fails_transactionally(stationPath, validStationText + "extra\n", overwrittenStation));
+    CHECK(station_load_fails_transactionally(stationPath, stationPrefix + "0\t1\t0\t0\t0\t0\t" + refUuid + "\t1\t\textra\n", overwrittenStation));
+    CHECK(station_load_fails_transactionally(stationPath,
+        "MPLX_STATION 1\nduplicate\n2\n0\t1\t0\t0\t0\t0\t" + refUuid + "\t1\t\n1\t1\t0\t0\t0\t0\t" + zeroUuid + "\t0\t\n", overwrittenStation));
+    CHECK(station_load_fails_transactionally(stationPath,
+        "MPLX_STATION 1\nbad-parent\n2\n0\t1\t99\t0\t0\t0\t" + refUuid + "\t1\t2\n1\t2\t0\t0\t0\t0\t" + zeroUuid + "\t0\t1\n", overwrittenStation));
+    CHECK(station_load_fails_transactionally(stationPath, "MPLX_STATION 1\ncount\n100001\n", overwrittenStation));
+    CHECK(station_load_fails_transactionally(stationPath, "MPLX_STATION 1\n" + std::string(65537, 'n') + "\n1\n", overwrittenStation));
+    auto tooManyConnections = savedStation;
+    tooManyConnections.components[0].connections.assign(100001, 102);
+    error.clear();
+    CHECK(!rail::save_station_document(stationPath, tooManyConnections, &error) && !error.empty());
+
+    {
+        std::ofstream oversized(stationPath, std::ios::binary | std::ios::trunc);
+        oversized << "MPLX_STATION 1\n";
+        oversized.seekp(16ULL * 1024ULL * 1024ULL);
+        oversized.put('x');
+    }
+    rail::StationDocument oversizedOutput = overwrittenStation;
+    error.clear();
+    CHECK(!rail::load_station_document(stationPath, oversizedOutput, &error) && !error.empty() && station_equal(oversizedOutput, overwrittenStation));
+
+    const auto trainPrefix = std::string("MPLX_TRAIN 1\nmalformed\n1\t0\n1\n");
+    const auto trainCarPrefix = assets::to_string(savedTrain.cars[0].asset.id);
+    const auto validCar = trainCarPrefix + "\t1\t20\t100\t120\t1\t1\t1\tDestination\n";
+    CHECK(train_load_fails_transactionally(trainPath, trainPrefix + trainCarPrefix + "\t1junk\t20\t100\t120\t1\t1\t1\tDestination\n", overwrittenTrain));
+    CHECK(train_load_fails_transactionally(trainPath, trainPrefix + trainCarPrefix + "\t1\tinf\t100\t120\t1\t1\t1\tDestination\n", overwrittenTrain));
+    CHECK(train_load_fails_transactionally(trainPath, trainPrefix + trainCarPrefix + "\t1\t20\t100\t120\t1\t1\t2\tDestination\n", overwrittenTrain));
+    CHECK(train_load_fails_transactionally(trainPath, trainPrefix + zeroUuid + "\t1\t20\t100\t120\t1\t1\t1\tDestination\n", overwrittenTrain));
+    CHECK(train_load_fails_transactionally(trainPath, trainPrefix + trainCarPrefix + "\t1\t20\t100\t120\t1\t1\t1\tBad" + std::string(1, '\x01') + "Display\n", overwrittenTrain));
+    CHECK(train_load_fails_transactionally(trainPath, "MPLX_TRAIN 1\nbad\x01name\n1\t0\n1\n" + validCar, overwrittenTrain));
+    CHECK(train_load_fails_transactionally(trainPath, "MPLX_TRAIN 1\ntruncated\n1\t0\n1\n", overwrittenTrain));
+    CHECK(train_load_fails_transactionally(trainPath, validTrainText + "extra\n", overwrittenTrain));
+    CHECK(train_load_fails_transactionally(trainPath, trainPrefix + trainCarPrefix + "\t1\t20\t100\t120\t1\t1\t1\tDestination\textra\n", overwrittenTrain));
+    CHECK(train_load_fails_transactionally(trainPath, "MPLX_TRAIN 1\ncount\n1\t0\n1025\n", overwrittenTrain));
+    CHECK(train_load_fails_transactionally(trainPath, trainPrefix + trainCarPrefix + "\t1\t20\t100\t120\t1\t1\t1\t" + std::string(65537, 'd') + "\n", overwrittenTrain));
+
+    std::filesystem::remove(stationPath); std::filesystem::remove(trainPath);
     std::filesystem::remove(path);
     return 0;
 }

@@ -3,6 +3,7 @@
 #include "engine/assets/published_asset_catalog.h"
 #include "engine/rail/rail_network.h"
 #include <cstdint>
+#include <filesystem>
 #include <string>
 #include <vector>
 namespace metroplex::rail {
@@ -14,4 +15,6 @@ bool validate_station(const StationDocument&, std::string* error=nullptr);
 bool compile_station(const StationDocument&, StationRuntimeDescriptor&, std::string* error=nullptr);
 bool compile_station(const StationDocument&, const assets::PublishedAssetCatalog&, StationRuntimeDescriptor&, std::string* error=nullptr);
 bool bind_station(RailNetwork&, const StationRuntimeDescriptor&, double x,double z,const terrain::TerrainHeightfield&, RailStationId& out,std::string* error=nullptr);
+bool save_station_document(const std::filesystem::path&, const StationDocument&, std::string* error=nullptr);
+bool load_station_document(const std::filesystem::path&, StationDocument&, std::string* error=nullptr);
 }
