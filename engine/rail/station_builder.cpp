@@ -61,5 +61,15 @@ bool compile_station(const StationDocument& d, StationRuntimeDescriptor& out, st
     compiled.layout_hash = h; out = std::move(compiled); return true;
 }
 
+bool compile_station(const StationDocument& document, const assets::PublishedAssetCatalog& catalog, StationRuntimeDescriptor& out, std::string* error) {
+    for (const auto& component : document.components) {
+        const bool required = component.type == StationComponentType::Platform || component.type == StationComponentType::Concourse || component.type == StationComponentType::Entrance || component.type == StationComponentType::Building;
+        if (required && catalog.resolve(component.asset) == nullptr) { if (error) *error = "station references unpublished asset revision"; return false; }
+    }
+    StationRuntimeDescriptor candidate;
+    if (!compile_station(document, candidate, error)) return false;
+    out = std::move(candidate); return true;
+}
+
 bool bind_station(RailNetwork& network, const StationRuntimeDescriptor& d, double x, double z, const terrain::TerrainHeightfield& terrain, RailStationId& out, std::string*) { out = network.add_station(x, z, d.name, terrain, d.platforms); return out != 0; }
 }

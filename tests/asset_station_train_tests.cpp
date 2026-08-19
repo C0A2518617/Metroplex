@@ -124,6 +124,21 @@ int main() {
     assets::PublishedAssetCatalog restarted;
     CHECK(restarted.load_directory(publishRoot, &error) && restarted.resolve(publishedRef) != nullptr);
     CHECK(restarted.revisions().size() == 1 && restarted.revisions().front() == publishedRef);
+    auto newerDocument = hashBase; newerDocument.name = "published-v2"; assets::AssetRevision newerRef{};
+    CHECK(published.publish(newerDocument, publishRoot, newerRef, &error) && newerRef.revision == 2);
+    rail::StationComponent publishedPlatform{rail::StationComponentType::Platform, 101}; publishedPlatform.asset = publishedRef;
+    rail::StationDocument publishedStation{"published", {publishedPlatform, {rail::StationComponentType::Track, 102}}};
+    CHECK(rail::compile_station(publishedStation, restarted, compiled, &error));
+    rail::StationRuntimeDescriptor legacyPublishedStation;
+    CHECK(rail::compile_station(publishedStation, legacyPublishedStation, &error) && compiled.layout_hash == legacyPublishedStation.layout_hash);
+    auto unpublishedStation = publishedStation; unpublishedStation.components[0].asset.revision = 99;
+    CHECK(!rail::compile_station(unpublishedStation, restarted, compiled, &error));
+    rail::TrainDocument publishedTrain{"published-train", {{publishedRef, 20, 100, 120, 1, 1, true, "D"}}};
+    rail::TrainRuntimeSpec legacyPublishedTrain;
+    CHECK(rail::compile_train(publishedTrain, network, restarted, trainRuntime, &error));
+    CHECK(rail::compile_train(publishedTrain, network, legacyPublishedTrain, &error) && trainRuntime.formation_hash == legacyPublishedTrain.formation_hash);
+    auto unpublishedTrain = publishedTrain; unpublishedTrain.cars[0].asset.revision = 99;
+    CHECK(!rail::compile_train(unpublishedTrain, network, restarted, trainRuntime, &error));
     CHECK(published.publish(hashBase, publishRoot, publishedRef, &error));
     { std::ofstream corrupt(publishRoot / "published" / "corrupt-00000000-00000000-00000000-00000001-1.mplxasset", std::ios::binary); corrupt << "bad"; }
     assets::PublishedAssetCatalog safe;

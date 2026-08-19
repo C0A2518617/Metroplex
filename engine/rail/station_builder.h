@@ -1,5 +1,6 @@
 #pragma once
 #include "engine/assets/asset_builder.h"
+#include "engine/assets/published_asset_catalog.h"
 #include "engine/rail/rail_network.h"
 #include <cstdint>
 #include <string>
@@ -11,5 +12,6 @@ struct StationDocument { std::string name; std::vector<StationComponent> compone
 struct StationRuntimeDescriptor { std::string name; std::uint32_t platforms=0, tracks=0; RailElevationMode elevation_mode=RailElevationMode::Surface; std::uint64_t layout_hash=0; std::vector<StationComponent> components; };
 bool validate_station(const StationDocument&, std::string* error=nullptr);
 bool compile_station(const StationDocument&, StationRuntimeDescriptor&, std::string* error=nullptr);
+bool compile_station(const StationDocument&, const assets::PublishedAssetCatalog&, StationRuntimeDescriptor&, std::string* error=nullptr);
 bool bind_station(RailNetwork&, const StationRuntimeDescriptor&, double x,double z,const terrain::TerrainHeightfield&, RailStationId& out,std::string* error=nullptr);
 }
