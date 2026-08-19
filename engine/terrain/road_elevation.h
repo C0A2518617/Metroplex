@@ -31,6 +31,12 @@ struct RoadElevationProfile {
     std::size_t terrain_queries = 0;
     double horizontal_length = 0.0;
     double spatial_length = 0.0;
+    double minimum_x = 0.0;
+    double minimum_z = 0.0;
+    double maximum_x = 0.0;
+    double maximum_z = 0.0;
+    double minimum_elevation = 0.0;
+    double maximum_elevation = 0.0;
 };
 
 [[nodiscard]] RoadElevationProfile build_road_elevation_profile(

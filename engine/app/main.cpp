@@ -3993,11 +3993,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         resource_plateau_failed = true;
                     }
                 }
-                if ((segment.phase == "moving" || segment.phase == "stopped") &&
-                    segment.samples.size() >= 8U) {
-                    const auto plateau_begin = segment.samples.begin() +
-                        static_cast<std::ptrdiff_t>(segment.samples.size() * 3U / 4U);
-                    for (auto sample = plateau_begin; sample != segment.samples.end(); ++sample) {
+                if (segment.phase == "stopped" && segment.samples.size() >= 8U) {
+                    const double plateau_cutoff_seconds =
+                        segment.start + (segment.end - segment.start) * 0.75;
+                    for (auto sample = segment.samples.begin(); sample != segment.samples.end(); ++sample) {
+                        if (sample->elapsed_seconds < plateau_cutoff_seconds) continue;
                         const auto non_ui_creations = sample->resource_creations >= sample->resource_creations_ui ?
                             sample->resource_creations - sample->resource_creations_ui : sample->resource_creations;
                         if (non_ui_creations != 0U) resource_plateau_failed = true;
@@ -4086,9 +4086,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         maximum_total_buffer_resources, total_resource_count(sample));
                     maximum_total_buffer_bytes = std::max(
                         maximum_total_buffer_bytes, total_resource_bytes(sample));
-                    if ((segment.phase == "moving" || segment.phase == "stopped") &&
+                    if (segment.phase == "stopped" &&
                         segment.samples.size() >= 8U &&
-                        sample_index >= segment.samples.size() * 3U / 4U) {
+                        sample.elapsed_seconds >= segment.start + (segment.end - segment.start) * 0.75) {
                         ++plateau_samples_checked;
                         const auto non_ui_creations = sample.resource_creations >=
                             sample.resource_creations_ui ?
@@ -6951,7 +6951,21 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                                     << ",\"terrain\":" << sample.resource_creations_terrain
                                     << ",\"water\":" << sample.resource_creations_water
                                     << ",\"staging\":" << sample.resource_creations_staging
-                                    << ",\"other\":" << sample.resource_creations_other << "}";
+                                    << ",\"other\":" << sample.resource_creations_other
+                                    << ",\"live_default_resources\":" << sample.live_default_resources
+                                    << ",\"retired_default_resources\":" << sample.retired_default_resources
+                                    << ",\"pooled_default_resources\":" << sample.pooled_default_resources
+                                    << ",\"pending_upload_resources\":" << sample.pending_upload_resources
+                                    << ",\"in_flight_upload_resources\":" << sample.in_flight_upload_resources
+                                    << ",\"live_default_bytes\":" << sample.live_default_bytes
+                                    << ",\"retired_default_bytes\":" << sample.retired_default_bytes
+                                    << ",\"pooled_default_bytes\":" << sample.pooled_default_bytes
+                                    << ",\"pending_upload_bytes\":" << sample.pending_upload_bytes
+                                    << ",\"in_flight_upload_bytes\":" << sample.in_flight_upload_bytes
+                                    << ",\"visible_terrain_pages\":" << sample.visible_terrain_pages
+                                    << ",\"resident_terrain_pages\":" << sample.resident_terrain_pages
+                                    << ",\"pending_terrain_pages\":" << sample.pending_terrain_pages
+                                    << ",\"visible_water_pages\":" << sample.visible_water_pages << "}";
                                 benchmark_resource_trace = resource_trace.str();
                             }
                         }

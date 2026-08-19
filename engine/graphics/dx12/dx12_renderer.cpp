@@ -1649,10 +1649,15 @@ void Dx12Renderer::update_terrain_pages(std::span<const TerrainRenderPage* const
     // not stall the whole queue every time the residency ring moves.
     for (const auto& [id, page] : terrain_pages_) { (void)page; if (!incoming.contains(id)) changed = true; }
     if (!changed) { resource_category_ = ResourceCategory::Other; frame_metrics_.terrain_install_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started).count(); return; }
-    std::unordered_set<terrain::TerrainPageCoord, terrain::TerrainPageCoordHash> active;
-    active.reserve(pages.size());
+    for (auto iterator = terrain_pages_.begin(); iterator != terrain_pages_.end();) {
+        if (!incoming.contains(iterator->first)) {
+            retire_default_buffer(iterator->second.vertices);
+            retire_default_buffer(iterator->second.indices);
+            retire_default_buffer(iterator->second.visual_values);
+            iterator = terrain_pages_.erase(iterator);
+        } else ++iterator;
+    }
     for (const auto* page : pages) {
-        active.insert(page->id);
         auto& gpu = terrain_pages_[page->id];
         if (gpu.source_version != page->source_version) {
             const auto vertex_bytes = std::span<const std::byte>(reinterpret_cast<const std::byte*>(page->mesh.vertices.data()),
@@ -1693,14 +1698,6 @@ void Dx12Renderer::update_terrain_pages(std::span<const TerrainRenderPage* const
         }
         gpu.bounds = page->bounds;
     }
-    for (auto iterator = terrain_pages_.begin(); iterator != terrain_pages_.end();) {
-        if (!active.contains(iterator->first)) {
-            retire_default_buffer(iterator->second.vertices);
-            retire_default_buffer(iterator->second.indices);
-            retire_default_buffer(iterator->second.visual_values);
-            iterator = terrain_pages_.erase(iterator);
-        } else ++iterator;
-    }
     frame_metrics_.allocated_buffer_bytes = 0U; frame_metrics_.used_buffer_bytes = 0U;
     for (const auto& [id, page] : road_pages_) {
         (void)id; frame_metrics_.allocated_buffer_bytes += static_cast<std::size_t>(
@@ -1734,10 +1731,15 @@ void Dx12Renderer::update_water_pages(std::span<const WaterRenderPage* const> pa
     // Water page removals use the same fence-backed retirement as Terrain.
     for (const auto& [id, page] : water_pages_) { (void)page; if (!incoming.contains(id)) changed = true; }
     if (!changed) { resource_category_ = ResourceCategory::Other; frame_metrics_.water_install_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started).count(); return; }
-    std::unordered_set<terrain::TerrainPageCoord, terrain::TerrainPageCoordHash> active;
-    active.reserve(pages.size());
+    for (auto iterator = water_pages_.begin(); iterator != water_pages_.end();) {
+        if (!incoming.contains(iterator->first)) {
+            retire_default_buffer(iterator->second.vertices);
+            retire_default_buffer(iterator->second.indices);
+            retire_default_buffer(iterator->second.traffic);
+            iterator = water_pages_.erase(iterator);
+        } else ++iterator;
+    }
     for (const auto* page : pages) {
-        active.insert(page->id);
         auto& gpu = water_pages_[page->id];
         const auto vertex_bytes = std::span<const std::byte>(reinterpret_cast<const std::byte*>(page->mesh.vertices.data()),
             page->mesh.vertices.size() * sizeof(RoadRenderVertex));
@@ -1791,14 +1793,6 @@ void Dx12Renderer::update_water_pages(std::span<const WaterRenderPage* const> pa
             ++frame_metrics_.rebuild_count;
         }
         gpu.bounds = page->bounds;
-    }
-    for (auto iterator = water_pages_.begin(); iterator != water_pages_.end();) {
-        if (!active.contains(iterator->first)) {
-            retire_default_buffer(iterator->second.vertices);
-            retire_default_buffer(iterator->second.indices);
-            retire_default_buffer(iterator->second.traffic);
-            iterator = water_pages_.erase(iterator);
-        } else ++iterator;
     }
     resource_category_ = ResourceCategory::Other;
     frame_metrics_.water_install_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started).count();

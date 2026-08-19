@@ -46,6 +46,28 @@ std::optional<double> ray_triangle(Point3 origin, Point3 direction,
         std::optional<double>{distance} : std::nullopt;
 }
 
+bool ray_box(Point3 origin, Point3 direction,
+    double minimum_x, double minimum_y, double minimum_z,
+    double maximum_x, double maximum_y, double maximum_z,
+    double maximum_distance) noexcept {
+    constexpr double epsilon = 1.0e-12;
+    double t_min = 0.0;
+    double t_max = std::isfinite(maximum_distance) ? maximum_distance :
+        std::numeric_limits<double>::infinity();
+    const auto slab = [&](double start, double delta, double minimum, double maximum) {
+        if (std::abs(delta) <= epsilon) return start >= minimum && start <= maximum;
+        double near_t = (minimum - start) / delta;
+        double far_t = (maximum - start) / delta;
+        if (near_t > far_t) std::swap(near_t, far_t);
+        t_min = std::max(t_min, near_t);
+        t_max = std::min(t_max, far_t);
+        return t_max >= t_min;
+    };
+    return slab(origin[0], direction[0], minimum_x, maximum_x) &&
+        slab(origin[1], direction[1], minimum_y, maximum_y) &&
+        slab(origin[2], direction[2], minimum_z, maximum_z);
+}
+
 } // namespace
 
 RoadElevationProfile build_road_elevation_profile(const TerrainHeightfield& terrain,
@@ -103,6 +125,19 @@ RoadElevationProfile build_road_elevation_profile(const TerrainHeightfield& terr
         if (segment.grade == transport::RoadGrade::GradeSeparated) elevation += 0.18;
         profile.samples.push_back({point, elevation});
         profile.dependencies.push_back(terrain.page_coord(point.x, point.y));
+    }
+    if (!profile.samples.empty()) {
+        profile.minimum_x = profile.maximum_x = profile.samples.front().position.x;
+        profile.minimum_z = profile.maximum_z = profile.samples.front().position.y;
+        profile.minimum_elevation = profile.maximum_elevation = profile.samples.front().elevation;
+        for (const auto& sample : profile.samples) {
+            profile.minimum_x = std::min(profile.minimum_x, sample.position.x);
+            profile.maximum_x = std::max(profile.maximum_x, sample.position.x);
+            profile.minimum_z = std::min(profile.minimum_z, sample.position.y);
+            profile.maximum_z = std::max(profile.maximum_z, sample.position.y);
+            profile.minimum_elevation = std::min(profile.minimum_elevation, sample.elevation);
+            profile.maximum_elevation = std::max(profile.maximum_elevation, sample.elevation);
+        }
     }
     std::sort(profile.dependencies.begin(), profile.dependencies.end(), [](auto a, auto b) { return a.z != b.z ? a.z < b.z : a.x < b.x; });
     profile.dependencies.erase(std::unique(profile.dependencies.begin(), profile.dependencies.end()), profile.dependencies.end());
@@ -194,6 +229,14 @@ std::optional<RoadRayHit> find_road_surface_ray(const TerrainHeightfield& terrai
         if (!profile.complete || profile.samples.size() < 2U) continue;
         const auto half_width = transport::road_corridor_type(segment.profile).total_width * 0.5 +
             magnetic_margin;
+        const double elevation_margin = std::max(2.0, magnetic_margin * 2.0);
+        if (!ray_box(origin, direction,
+            profile.minimum_x - half_width, profile.minimum_elevation - elevation_margin,
+            profile.minimum_z - half_width, profile.maximum_x + half_width,
+            profile.maximum_elevation + elevation_margin, profile.maximum_z + half_width,
+            best ? best->ray_distance : std::numeric_limits<double>::infinity())) {
+            continue;
+        }
         for (std::size_t index = 1U; index < profile.samples.size(); ++index) {
             const auto& a = profile.samples[index - 1U];
             const auto& b = profile.samples[index];
