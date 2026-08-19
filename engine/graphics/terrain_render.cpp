@@ -64,20 +64,66 @@ terrain::WaterClassification query_authoritative_water(const terrain::TerrainHei
     return classified;
 }
 
-std::uint8_t encode_terrain_sample(const terrain::TerrainHeightfield& heightfield, const terrain::TerrainPage& source,
-    std::uint32_t sample_x, std::uint32_t sample_z, const terrain::HydrologySnapshot* hydrology,
-    const terrain::WaterGeographySnapshot* water) {
+struct TerrainGridSample {
+    std::int64_t x = 0;
+    std::int64_t z = 0;
+    friend bool operator==(const TerrainGridSample&, const TerrainGridSample&) = default;
+};
+
+struct TerrainGridSampleHash {
+    std::size_t operator()(TerrainGridSample sample) const noexcept {
+        std::uint64_t hash = 0x5445525247524944ULL;
+        hash = mix_u64(hash, static_cast<std::uint64_t>(sample.x));
+        hash = mix_u64(hash, static_cast<std::uint64_t>(sample.z));
+        return static_cast<std::size_t>(hash);
+    }
+};
+
+struct TerrainRenderSampleMemo {
+    TerrainRenderSampleMemo(const terrain::TerrainHeightfield& source,
+        const terrain::HydrologySnapshot* hydrology_snapshot,
+        const terrain::WaterGeographySnapshot* water_snapshot, bool memoize)
+        : heightfield(source), hydrology(hydrology_snapshot), water(water_snapshot), enabled(memoize) {}
+
+    const terrain::TerrainHeightfield& heightfield;
+    const terrain::HydrologySnapshot* hydrology = nullptr;
+    const terrain::WaterGeographySnapshot* water = nullptr;
+    bool enabled = false;
+    std::unordered_map<TerrainGridSample, float, TerrainGridSampleHash> heights;
+    std::unordered_map<TerrainGridSample, terrain::WaterClassification, TerrainGridSampleHash> water_samples;
+
+    float height(std::int64_t x, std::int64_t z) {
+        if (!enabled) return sample_world_height(heightfield, x, z);
+        const TerrainGridSample key{x, z};
+        if (const auto found = heights.find(key); found != heights.end()) return found->second;
+        const auto value = sample_world_height(heightfield, x, z);
+        heights.emplace(key, value);
+        return value;
+    }
+
+    terrain::WaterClassification classified_water(std::int64_t x, std::int64_t z) {
+        if (!enabled) return query_authoritative_water(heightfield, x, z, hydrology, water);
+        const TerrainGridSample key{x, z};
+        if (const auto found = water_samples.find(key); found != water_samples.end()) return found->second;
+        const auto value = query_authoritative_water(heightfield, x, z, hydrology, water);
+        water_samples.emplace(key, value);
+        return value;
+    }
+};
+
+std::uint8_t encode_terrain_sample(const terrain::TerrainPage& source,
+    std::uint32_t sample_x, std::uint32_t sample_z, TerrainRenderSampleMemo& memo) {
     const auto resolution = source.resolution;
     const auto stride = static_cast<std::int64_t>(resolution - 1U);
     const auto origin_x = static_cast<std::int64_t>(source.coord.x) * stride;
     const auto origin_z = static_cast<std::int64_t>(source.coord.z) * stride;
     const auto gx = origin_x + static_cast<std::int64_t>(sample_x);
     const auto gz = origin_z + static_cast<std::int64_t>(sample_z);
-    const auto height = sample_world_height(heightfield, gx, gz);
-    const auto n = sample_world_height(heightfield, gx, gz - 1);
-    const auto s = sample_world_height(heightfield, gx, gz + 1);
-    const auto w = sample_world_height(heightfield, gx - 1, gz);
-    const auto e = sample_world_height(heightfield, gx + 1, gz);
+    const auto height = memo.height(gx, gz);
+    const auto n = memo.height(gx, gz - 1);
+    const auto s = memo.height(gx, gz + 1);
+    const auto w = memo.height(gx - 1, gz);
+    const auto e = memo.height(gx + 1, gz);
     const float curvature = std::clamp((height - (n + s + w + e) * 0.25F) / 1.5F + 0.5F, 0.0F, 1.0F);
     constexpr int search_radius = 4;
     int water_distance = search_radius + 1;
@@ -86,7 +132,7 @@ std::uint8_t encode_terrain_sample(const terrain::TerrainHeightfield& heightfiel
         for (int dz = -radius; dz <= radius; ++dz) {
             for (int dx = -radius; dx <= radius; ++dx) {
                 if (std::max(std::abs(dx), std::abs(dz)) != radius) continue;
-                const auto classified = query_authoritative_water(heightfield, gx + dx, gz + dz, hydrology, water);
+                const auto classified = memo.classified_water(gx + dx, gz + dz);
                 if (!classified.water) continue;
                 water_distance = radius;
                 water_type = classified.type;
@@ -101,10 +147,9 @@ std::uint8_t encode_terrain_sample(const terrain::TerrainHeightfield& heightfiel
     return terrain::pack_terrain_visual(near_water, water_type, proximity, curvature);
 }
 
-void append_terrain_source_mesh(TerrainRenderPage& dest, const terrain::TerrainHeightfield& heightfield,
-    const terrain::TerrainPage& source, double extent, double spacing, std::uint32_t render_step,
-    const terrain::HydrologySnapshot* hydrology, const terrain::WaterGeographySnapshot* water,
-    std::span<const TerrainRenderCutout> cutouts) {
+void append_terrain_source_mesh(TerrainRenderPage& dest, const terrain::TerrainPage& source,
+    double extent, double spacing, std::uint32_t render_step,
+    std::span<const TerrainRenderCutout> cutouts, TerrainRenderSampleMemo& memo) {
     const auto resolution = source.resolution;
     const std::uint32_t step = std::max(1U, render_step);
     const std::uint32_t render_resolution = (resolution - 1U) / step + 1U;
@@ -126,15 +171,16 @@ void append_terrain_source_mesh(TerrainRenderPage& dest, const terrain::TerrainH
             const auto height = source.heights[static_cast<std::size_t>(sample_z) * resolution + sample_x];
             const float world_x = static_cast<float>(static_cast<double>(source.coord.x) * extent + sample_x * spacing);
             const float world_z = static_cast<float>(static_cast<double>(source.coord.z) * extent + sample_z * spacing);
-            const float west = sample_world_height(heightfield, gx - static_cast<std::int64_t>(step), gz);
-            const float east = sample_world_height(heightfield, gx + static_cast<std::int64_t>(step), gz);
-            const float north = sample_world_height(heightfield, gx, gz - static_cast<std::int64_t>(step));
-            const float south = sample_world_height(heightfield, gx, gz + static_cast<std::int64_t>(step));
+            const float west = memo.height(gx - static_cast<std::int64_t>(step), gz);
+            const float east = memo.height(gx + static_cast<std::int64_t>(step), gz);
+            const float north = memo.height(gx, gz - static_cast<std::int64_t>(step));
+            const float south = memo.height(gx, gz + static_cast<std::int64_t>(step));
             const float dx = (east - west) * inv_span;
             const float dz = (south - north) * inv_span;
             const float inv = 1.0F / std::max(1.0e-5F, std::sqrt(dx * dx + 1.0F + dz * dz));
             dest.mesh.vertices.push_back({{world_x, height, world_z}, {-dx * inv, inv, -dz * inv}});
-            dest.visual_values.push_back(encode_terrain_sample(heightfield, source, sample_x, sample_z, hydrology, water));
+            dest.visual_values.push_back(encode_terrain_sample(
+                source, sample_x, sample_z, memo));
         }
     }
     std::vector<const TerrainRenderCutout*> local_cutouts;
@@ -250,9 +296,8 @@ std::uint64_t local_water_content(const terrain::TerrainHeightfield&, terrain::T
     return hash;
 }
 
-void append_terrain_source_visual(std::vector<std::uint8_t>& dest, const terrain::TerrainHeightfield& heightfield,
-    const terrain::TerrainPage& source, std::uint32_t render_step, const terrain::HydrologySnapshot* hydrology,
-    const terrain::WaterGeographySnapshot* water) {
+void append_terrain_source_visual(std::vector<std::uint8_t>& dest,
+    const terrain::TerrainPage& source, std::uint32_t render_step, TerrainRenderSampleMemo& memo) {
     const auto resolution = source.resolution;
     const std::uint32_t step = std::max(1U, render_step);
     const std::uint32_t render_resolution = (resolution - 1U) / step + 1U;
@@ -261,7 +306,8 @@ void append_terrain_source_visual(std::vector<std::uint8_t>& dest, const terrain
         for (std::uint32_t x = 0; x < render_resolution; ++x) {
             const auto sample_x = std::min(x * step, resolution - 1U);
             const auto sample_z = std::min(z * step, resolution - 1U);
-            dest.push_back(encode_terrain_sample(heightfield, source, sample_x, sample_z, hydrology, water));
+            dest.push_back(encode_terrain_sample(
+                source, sample_x, sample_z, memo));
         }
     }
 }
@@ -332,6 +378,9 @@ const TerrainRenderMetrics& TerrainRenderPageCache::synchronize(const terrain::T
     const bool tile_layout_changed = std::any_of(pages_.begin(), pages_.end(),
         [tile_size](const auto& entry) { return entry.second.tile_size != tile_size; });
     if (tile_layout_changed) max_rebuilds = 0U;
+    // The dense Close mesh reuses most samples dozens of times. Coarser LODs
+    // touch too few vertices per source page to amortize hash-table insertion.
+    TerrainRenderSampleMemo sample_memo(heightfield, hydrology, water, render_step <= 2U);
     // A streamed tile is only drawable when every source page it covers is
     // resident. Publishing a partial tile is dangerous when the overview
     // mesh is clipped to detailed bounds: the mesh may contain one quadrant
@@ -393,7 +442,8 @@ const TerrainRenderMetrics& TerrainRenderPageCache::synchronize(const terrain::T
                     const terrain::TerrainPageCoord coord{tile.x + static_cast<std::int32_t>(dx), tile.z + static_cast<std::int32_t>(dz)};
                     const auto* source = heightfield.find_page(coord);
                     if (source == nullptr) continue;
-                    append_terrain_source_visual(page.visual_values, heightfield, *source, render_step, hydrology, water);
+                    append_terrain_source_visual(
+                        page.visual_values, *source, render_step, sample_memo);
                 }
             }
             if (page.visual_values.size() == page.mesh.vertices.size()) {
@@ -418,8 +468,8 @@ const TerrainRenderMetrics& TerrainRenderPageCache::synchronize(const terrain::T
                 const terrain::TerrainPageCoord coord{tile.x + static_cast<std::int32_t>(dx), tile.z + static_cast<std::int32_t>(dz)};
                 const auto* source = heightfield.find_page(coord);
                 if (source == nullptr) continue;
-                append_terrain_source_mesh(page, heightfield, *source, extent, spacing, render_step,
-                    hydrology, water, cutouts);
+                append_terrain_source_mesh(page, *source, extent, spacing, render_step,
+                    cutouts, sample_memo);
             }
         }
         pages_[tile] = std::move(page);
