@@ -47,6 +47,10 @@ enum class UiControlId : std::uint8_t {
     UtilityWater, UtilitySewage, UtilityPower,
     CivicFire, CivicPolice, CivicHealthcare, CivicEducation,
     RailTrack, RailStation, RailDepot, RailService, RailServiceRapid,
+    // Web construction presets keep the rail subtype explicit. The legacy
+    // controls above remain the native/default surface options.
+    RailTrackSingle, RailTrackDouble, RailTrackElevated, RailTrackUnderground,
+    RailStationSurface, RailStationElevated, RailStationUnderground,
     DataDevelopment, DataLandValue, DataTransportation, DataRail, DataFreight, DataUtilities, DataCivic, DataEconomy,
     TaxResidentialDown, TaxResidentialUp, TaxCommercialDown, TaxCommercialUp, TaxIndustrialDown, TaxIndustrialUp, TaxOfficeDown, TaxOfficeUp,
     FundingFireDown, FundingFireUp, FundingPoliceDown, FundingPoliceUp,

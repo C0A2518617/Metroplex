@@ -56,7 +56,7 @@ bool clip_edge_to_bounds(const rail::RailNode& from, const rail::RailNode& to,
 }
 
 void quad(RoadRenderMesh& mesh, double x0, double z0, double y0, double x1, double z1, double y1,
-    double width, const float color[4], std::uint8_t visual_code) {
+    double width, const float color[4], std::uint8_t visual_code, double height_offset = 0.04) {
     if (!finite_position(x0, z0, y0) || !finite_position(x1, z1, y1) ||
         !std::isfinite(width) || !(width > 0.0)) return;
     const double dx = x1 - x0;
@@ -66,13 +66,13 @@ void quad(RoadRenderMesh& mesh, double x0, double z0, double y0, double x1, doub
     const double nx = -dz / length * width;
     const double nz = dx / length * width;
     const auto base = static_cast<std::uint32_t>(mesh.vertices.size());
-    mesh.vertices.push_back({{static_cast<float>(x0 - nx), static_cast<float>(y0 + 0.04),
+    mesh.vertices.push_back({{static_cast<float>(x0 - nx), static_cast<float>(y0 + height_offset),
         static_cast<float>(z0 - nz)}, {color[0], color[1], color[2], color[3]}});
-    mesh.vertices.push_back({{static_cast<float>(x0 + nx), static_cast<float>(y0 + 0.04),
+    mesh.vertices.push_back({{static_cast<float>(x0 + nx), static_cast<float>(y0 + height_offset),
         static_cast<float>(z0 + nz)}, {color[0], color[1], color[2], color[3]}});
-    mesh.vertices.push_back({{static_cast<float>(x1 + nx), static_cast<float>(y1 + 0.04),
+    mesh.vertices.push_back({{static_cast<float>(x1 + nx), static_cast<float>(y1 + height_offset),
         static_cast<float>(z1 + nz)}, {color[0], color[1], color[2], color[3]}});
-    mesh.vertices.push_back({{static_cast<float>(x1 - nx), static_cast<float>(y1 + 0.04),
+    mesh.vertices.push_back({{static_cast<float>(x1 - nx), static_cast<float>(y1 + height_offset),
         static_cast<float>(z1 - nz)}, {color[0], color[1], color[2], color[3]}});
     mesh.indices.insert(mesh.indices.end(), {base, base + 1U, base + 2U, base, base + 2U, base + 3U});
     mesh.structural_values.insert(mesh.structural_values.end(), 4U, visual_code);
@@ -94,6 +94,53 @@ void box(RoadRenderMesh& mesh, double x, double z, double y, float size, const f
         {color[0], color[1], color[2], color[3]}, {}, 0U, road_flags});
     mesh.indices.insert(mesh.indices.end(), {base, base + 1U, base + 2U, base, base + 2U, base + 3U});
     mesh.structural_values.insert(mesh.structural_values.end(), 4U, visual_code);
+}
+
+void oriented_platform(RoadRenderMesh& mesh, double center_x, double center_z, double elevation,
+    double heading, double length, double width, const float color[4], std::uint8_t visual_code,
+    double offset = 0.0, double height_offset = 0.08, std::uint32_t road_flags = 0U) {
+    const double tx = std::cos(heading);
+    const double tz = std::sin(heading);
+    const double nx = -tz;
+    const double nz = tx;
+    const double x0 = center_x + nx * offset - tx * length * 0.5;
+    const double z0 = center_z + nz * offset - tz * length * 0.5;
+    const double x1 = center_x + nx * offset + tx * length * 0.5;
+    const double z1 = center_z + nz * offset + tz * length * 0.5;
+    quad(mesh, x0, z0, elevation, x1, z1, elevation, width, color, visual_code, height_offset);
+    if (!mesh.vertices.empty() && road_flags != 0U) {
+        const auto first = mesh.vertices.size() - 4U;
+        for (std::size_t index = first; index < mesh.vertices.size(); ++index)
+            mesh.vertices[index].road_flags = road_flags;
+    }
+}
+
+void offset_ribbon(RoadRenderMesh& mesh, const RailPathSample& first, const RailPathSample& second,
+    double offset, double width, const float color[4], std::uint8_t visual_code, double height_offset) {
+    const double dx = second.x - first.x;
+    const double dz = second.z - first.z;
+    const double length = std::hypot(dx, dz);
+    if (!(length > 0.001) || !std::isfinite(length)) return;
+    const double nx = -dz / length;
+    const double nz = dx / length;
+    quad(mesh, first.x + nx * offset, first.z + nz * offset, first.elevation,
+        second.x + nx * offset, second.z + nz * offset, second.elevation,
+        width, color, visual_code, height_offset);
+}
+
+void sleeper(RoadRenderMesh& mesh, const RailPathSample& first, const RailPathSample& second,
+    double local_t, const float color[4], std::uint8_t visual_code) {
+    const double dx = second.x - first.x;
+    const double dz = second.z - first.z;
+    const double length = std::hypot(dx, dz);
+    if (!(length > 0.001) || !std::isfinite(length)) return;
+    const double tx = dx / length;
+    const double tz = dz / length;
+    const double x = first.x + dx * local_t;
+    const double z = first.z + dz * local_t;
+    const double y = first.elevation + (second.elevation - first.elevation) * local_t;
+    quad(mesh, x - tx * 0.82, z - tz * 0.82, y, x + tx * 0.82, z + tz * 0.82,
+        y, 0.095, color, visual_code, 0.065);
 }
 
 std::vector<RailPathSample> edge_path(const rail::RailEdge& edge, const rail::RailNode& from,
@@ -137,8 +184,12 @@ std::vector<RailPathSample> edge_path(const rail::RailEdge& edge, const rail::Ra
 RoadRenderMesh build_rail_mesh(const rail::RailNetwork& network, double visual_time_seconds,
     const terrain::TerrainHeightfield* terrain, const RoadRenderBounds* render_bounds) {
     RoadRenderMesh mesh;
-    const float track_color[] = {0.16F, 0.19F, 0.24F, 1.0F};
-    const float station_color[] = {0.20F, 0.85F, 0.90F, 1.0F};
+    const float track_color[] = {0.10F, 0.12F, 0.15F, 1.0F};
+    const float ballast_color[] = {0.20F, 0.17F, 0.15F, 1.0F};
+    const float sleeper_color[] = {0.30F, 0.23F, 0.17F, 1.0F};
+    const float rail_color[] = {0.66F, 0.70F, 0.73F, 1.0F};
+    const float station_color[] = {0.56F, 0.59F, 0.60F, 1.0F};
+    const float platform_edge_color[] = {0.92F, 0.70F, 0.12F, 1.0F};
     const float depot_color[] = {0.92F, 0.62F, 0.18F, 1.0F};
     for (const auto& edge : network.edges()) {
         const auto from = std::find_if(network.nodes().begin(), network.nodes().end(), [&edge](const auto& node) { return node.id == edge.from; });
@@ -146,22 +197,53 @@ RoadRenderMesh build_rail_mesh(const rail::RailNetwork& network, double visual_t
         if (from == network.nodes().end() || to == network.nodes().end() || !edge.enabled || edge.elevation_mode == rail::RailElevationMode::Underground) continue;
         const auto path = edge_path(edge, *from, *to, terrain, render_bounds);
         if (path.size() < 2U) continue;
-        const float tie_color[] = {0.48F, 0.36F, 0.25F, 1.0F};
         for (std::size_t index = 1U; index < path.size(); ++index) {
             const auto& first = path[index - 1U];
             const auto& second = path[index];
             quad(mesh, first.x, first.z, first.elevation, second.x, second.z, second.elevation,
-                0.18, tie_color, rail_track_visual_code);
-            quad(mesh, first.x, first.z, first.elevation + 0.01, second.x, second.z,
-                second.elevation + 0.01, 0.10, track_color, rail_track_visual_code);
+                0.92, ballast_color, rail_track_visual_code);
+            offset_ribbon(mesh, first, second, 0.0, 0.15, track_color, rail_track_visual_code, 0.050);
+            offset_ribbon(mesh, first, second, -0.36, 0.035, rail_color, rail_track_visual_code, 0.085);
+            offset_ribbon(mesh, first, second, 0.36, 0.035, rail_color, rail_track_visual_code, 0.085);
+            const double length = std::hypot(second.x - first.x, second.z - first.z);
+            const auto sleeper_count = std::min<std::size_t>(64U,
+                std::max<std::size_t>(1U, static_cast<std::size_t>(std::ceil(length / 3.0))));
+            for (std::size_t sleeper_index = 0U; sleeper_index <= sleeper_count; ++sleeper_index)
+                sleeper(mesh, first, second, static_cast<double>(sleeper_index) /
+                    static_cast<double>(sleeper_count), sleeper_color, rail_track_visual_code);
         }
     }
     for (const auto& station : network.stations()) {
         if (!point_in_bounds(station.x, station.z, render_bounds)) continue;
         const double elevation = terrain != nullptr && station.elevation_mode == rail::RailElevationMode::Surface ?
             terrain->sample_render_height(station.x, station.z) : station.elevation;
-        box(mesh, station.x, station.z, elevation, 0.32F, station_color, rail_station_visual_code,
-            rail_station_concrete_surface << road_render_surface_shift);
+        double heading = 0.0;
+        if (!station.connected_edges.empty()) {
+            const auto edge = std::find_if(network.edges().begin(), network.edges().end(),
+                [&station](const auto& candidate) { return candidate.id == station.connected_edges.front(); });
+            if (edge != network.edges().end()) {
+                const auto from = std::find_if(network.nodes().begin(), network.nodes().end(),
+                    [edge](const auto& node) { return node.id == edge->from; });
+                const auto to = std::find_if(network.nodes().begin(), network.nodes().end(),
+                    [edge](const auto& node) { return node.id == edge->to; });
+                if (from != network.nodes().end() && to != network.nodes().end())
+                    heading = std::atan2(to->z - from->z, to->x - from->x);
+            }
+        }
+        const auto platform_count = std::max(1U, std::min(station.platforms, 8U));
+        for (std::uint32_t platform = 0U; platform < platform_count; ++platform) {
+            const double offset = (static_cast<double>(platform) -
+                static_cast<double>(platform_count - 1U) * 0.5) * 3.0;
+            oriented_platform(mesh, station.x, station.z, elevation, heading,
+                18.0, 1.15, station_color, rail_station_visual_code, offset, 0.08,
+                rail_station_concrete_surface << road_render_surface_shift);
+            oriented_platform(mesh, station.x, station.z, elevation, heading,
+                17.2, 0.055, platform_edge_color, rail_station_visual_code,
+                offset + (platform == 0U ? -0.92 : 0.92), 0.125,
+                rail_station_tile_surface << road_render_surface_shift);
+        }
+        box(mesh, station.x, station.z, elevation + 0.02, 0.22F, platform_edge_color,
+            rail_station_visual_code, rail_station_tactile_dot_surface << road_render_surface_shift);
     }
     for (const auto& depot : network.depots()) {
         if (!point_in_bounds(depot.x, depot.z, render_bounds)) continue;

@@ -96,13 +96,17 @@ RailConstructionResult RailNetwork::build_track(const RailTrackPlacementRequest&
 }
 
 RailStationId RailNetwork::add_station(double x, double z, std::string name,
-    const terrain::TerrainHeightfield& terrain, std::uint32_t platforms) {
+    const terrain::TerrainHeightfield& terrain, std::uint32_t platforms,
+    RailElevationMode elevation_mode) {
     const auto sample = terrain.sample_height(x, z);
     if (!sample) return 0;
     const RailStationId id = next_station_id_++;
-    stations_.push_back({id, std::move(name), x, z, sample.height, std::max(1U, platforms),
+    const double station_elevation = elevation_mode == RailElevationMode::Elevated ?
+        sample.height + 6.0 : elevation_mode == RailElevationMode::Underground ? sample.height - 6.0 : sample.height;
+    stations_.push_back({id, std::move(name), x, z, station_elevation, std::max(1U, platforms),
         static_cast<double>(std::max(1U, platforms)) * 600.0,
         static_cast<double>(std::max(1U, platforms)) * 1200.0, 0.5, RailElevationMode::Surface});
+    stations_.back().elevation_mode = elevation_mode;
     recompute_connectivity();
     recompute_hash();
     return id;

@@ -159,7 +159,8 @@ public:
     RailConstructionResult build_track(const RailTrackPlacementRequest& request,
         const terrain::TerrainHeightfield& terrain, const terrain::WaterGeographySnapshot* water = nullptr);
     RailStationId add_station(double x, double z, std::string name,
-        const terrain::TerrainHeightfield& terrain, std::uint32_t platforms = 2);
+        const terrain::TerrainHeightfield& terrain, std::uint32_t platforms = 2,
+        RailElevationMode elevation_mode = RailElevationMode::Surface);
     RailDepotId add_depot(double x, double z, const terrain::TerrainHeightfield& terrain,
         std::uint32_t trainset_capacity = 8);
     bool remove_edge(RailEdgeId id);

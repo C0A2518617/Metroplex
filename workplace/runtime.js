@@ -101,9 +101,16 @@
       return ['ZoneResidential'];
     }
     if (tool === 'transit') {
-      if (item.includes('駅')) return ['RailStation'];
+      if (item === '複線') return ['RailTrackDouble'];
+      if (item === '単線') return ['RailTrackSingle'];
+      if (item === '高架') return ['RailTrackElevated'];
+      if (item === '地下鉄') return ['RailTrackUnderground'];
+      if (item === '地上駅') return ['RailStationSurface'];
+      if (item === '高架駅') return ['RailStationElevated'];
+      if (item === '地下駅') return ['RailStationUnderground'];
+      if (item.includes('駅')) return ['RailStationSurface'];
       if (item.includes('車庫')) return ['RailDepot'];
-      return ['RailTrack'];
+      return ['RailTrackSingle'];
     }
     if (tool === 'build') {
       if (item.includes('消防')) return ['Civic', 'CivicFire'];

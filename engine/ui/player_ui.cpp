@@ -441,7 +441,14 @@ std::string_view ui_control_name(UiControlId control) noexcept {
     case UiControlId::CivicHealthcare: return "Healthcare";
     case UiControlId::CivicEducation: return "Education";
     case UiControlId::RailTrack: return "RailTrack";
+    case UiControlId::RailTrackSingle: return "RailTrackSingle";
+    case UiControlId::RailTrackDouble: return "RailTrackDouble";
+    case UiControlId::RailTrackElevated: return "RailTrackElevated";
+    case UiControlId::RailTrackUnderground: return "RailTrackUnderground";
     case UiControlId::RailStation: return "RailStation";
+    case UiControlId::RailStationSurface: return "RailStationSurface";
+    case UiControlId::RailStationElevated: return "RailStationElevated";
+    case UiControlId::RailStationUnderground: return "RailStationUnderground";
     case UiControlId::RailDepot: return "RailDepot";
     case UiControlId::RailService: return "RailService";
     case UiControlId::RailServiceRapid: return "RailServiceRapid";
@@ -535,7 +542,14 @@ std::string_view ui_control_tooltip(UiControlId control) noexcept {
     case UiControlId::CivicHealthcare: return "Healthcare";
     case UiControlId::CivicEducation: return "Education";
     case UiControlId::RailTrack: return "Rail Track";
+    case UiControlId::RailTrackSingle: return "Single Rail Track";
+    case UiControlId::RailTrackDouble: return "Double Rail Track";
+    case UiControlId::RailTrackElevated: return "Elevated Rail Track";
+    case UiControlId::RailTrackUnderground: return "Underground Rail Track";
     case UiControlId::RailStation: return "Station";
+    case UiControlId::RailStationSurface: return "Surface Station";
+    case UiControlId::RailStationElevated: return "Elevated Station";
+    case UiControlId::RailStationUnderground: return "Underground Station";
     case UiControlId::RailDepot: return "Depot";
     case UiControlId::RailService: return "Rail Route";
     case UiControlId::RailServiceRapid: return "Rapid Service";
@@ -606,7 +620,11 @@ UiIcon ui_control_icon(UiControlId control) noexcept {
     case UiControlId::CivicHealthcare: return UiIcon::Healthcare;
     case UiControlId::CivicEducation: return UiIcon::Education;
     case UiControlId::RailTrack: return UiIcon::Rail;
+    case UiControlId::RailTrackSingle: case UiControlId::RailTrackDouble:
+    case UiControlId::RailTrackElevated: case UiControlId::RailTrackUnderground: return UiIcon::Rail;
     case UiControlId::RailStation: return UiIcon::Station;
+    case UiControlId::RailStationSurface: case UiControlId::RailStationElevated:
+    case UiControlId::RailStationUnderground: return UiIcon::Station;
     case UiControlId::RailDepot: return UiIcon::Depot;
     case UiControlId::RailService: return UiIcon::Route;
     case UiControlId::RailServiceRapid: return UiIcon::Train;

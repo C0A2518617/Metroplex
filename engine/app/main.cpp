@@ -1318,7 +1318,14 @@ std::optional<metroplex::ui::UiControlId> web_ui_control(std::string_view name) 
     if (name == "ZoneOffice") return ZoneOffice;
     if (name == "ZoneMixed") return ZoneMixed;
     if (name == "RailTrack") return RailTrack;
+    if (name == "RailTrackSingle") return RailTrackSingle;
+    if (name == "RailTrackDouble") return RailTrackDouble;
+    if (name == "RailTrackElevated") return RailTrackElevated;
+    if (name == "RailTrackUnderground") return RailTrackUnderground;
     if (name == "RailStation") return RailStation;
+    if (name == "RailStationSurface") return RailStationSurface;
+    if (name == "RailStationElevated") return RailStationElevated;
+    if (name == "RailStationUnderground") return RailStationUnderground;
     if (name == "RailDepot") return RailDepot;
     if (name == "CivicFire") return CivicFire;
     if (name == "CivicPolice") return CivicPolice;
@@ -3695,7 +3702,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 player_ui.category == ui::BuildCategory::Zoning ? ui::PlayerTool::Zoning :
                 player_ui.category == ui::BuildCategory::Utilities ? ui::PlayerTool::Utility :
                 player_ui.category == ui::BuildCategory::Civic ? ui::PlayerTool::Civic : ui::PlayerTool::Select;
-            if (control == RailTrack || control == RailStation || control == RailDepot || control == RailService || control == RailServiceRapid) {
+            if (control == RailTrack || control == RailTrackSingle || control == RailTrackDouble ||
+                control == RailTrackElevated || control == RailTrackUnderground || control == RailStation ||
+                control == RailStationSurface || control == RailStationElevated || control == RailStationUnderground ||
+                control == RailDepot || control == RailService || control == RailServiceRapid) {
                 player_ui.overlay = ui::OverlayKind::Rail;
                 rail_pending_start.reset();
                 rail_pending_stations.clear();
@@ -5623,23 +5633,48 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     preview_upload_required = true;
                 } else if (world_click) {
                     if (player_ui.tool == ui::PlayerTool::Rail) {
-                        if (player_ui.active_option == ui::UiControlId::RailTrack) {
+                        const auto option = player_ui.active_option;
+                        const bool track_option = option == ui::UiControlId::RailTrack ||
+                            option == ui::UiControlId::RailTrackSingle || option == ui::UiControlId::RailTrackDouble ||
+                            option == ui::UiControlId::RailTrackElevated || option == ui::UiControlId::RailTrackUnderground;
+                        if (track_option) {
                             if (!rail_pending_start) rail_pending_start = cursor;
                             else {
-                                const rail::RailTrackPlacementRequest request{rail_pending_start->x, rail_pending_start->y, cursor.x, cursor.y,
-                                    rail::RailElevationMode::Surface, true,
-                                    transport::network_maximum_average_grade};
-                                const auto built = rail_network.build_track(request, terrain_heightfield, &water_geography);
-                                if (built.success()) {
-                                    (void)visual_finance.record_capital_expenditure(built.estimated_cost);
+                                const double dx = cursor.x - rail_pending_start->x;
+                                const double dz = cursor.y - rail_pending_start->y;
+                                const double length = std::hypot(dx, dz);
+                                const double nx = length > 0.001 ? -dz / length : 0.0;
+                                const double nz = length > 0.001 ? dx / length : 0.0;
+                                const auto elevation = option == ui::UiControlId::RailTrackElevated ? rail::RailElevationMode::Elevated :
+                                    option == ui::UiControlId::RailTrackUnderground ? rail::RailElevationMode::Underground : rail::RailElevationMode::Surface;
+                                const bool double_track = option == ui::UiControlId::RailTrackDouble;
+                                const std::array<double, 2> offsets = double_track ? std::array<double, 2>{-2.2, 2.2} : std::array<double, 2>{0.0, 0.0};
+                                const std::size_t track_count = double_track ? 2U : 1U;
+                                bool built_all = length > 0.001;
+                                double total_cost = 0.0;
+                                for (std::size_t track = 0U; track < track_count; ++track) {
+                                    const auto offset = offsets[track];
+                                    const rail::RailTrackPlacementRequest request{
+                                        rail_pending_start->x + nx * offset, rail_pending_start->y + nz * offset,
+                                        cursor.x + nx * offset, cursor.y + nz * offset, elevation, true,
+                                        transport::network_maximum_average_grade};
+                                    const auto built = rail_network.build_track(request, terrain_heightfield, &water_geography);
+                                    if (!built.success()) { built_all = false; break; }
+                                    total_cost += built.estimated_cost;
+                                }
+                                if (built_all) {
+                                    (void)visual_finance.record_capital_expenditure(total_cost);
                                     notification_feed.push("Rail track built", ui::NotificationSeverity::Info, utility_tick);
                                     (void)game_session.record_action(game::TutorialAction::RailTrackBuilt, utility_tick);
                                     audio_bridge.command_succeeded(audio::PlayerAudioAction::Rail, utility_tick, audio::AudioWorldPosition{static_cast<float>(cursor.x), 0.0F, static_cast<float>(cursor.y)});
                                 } else notification_feed.push("Rail track invalid", ui::NotificationSeverity::Warning, utility_tick);
                                 rail_pending_start.reset();
                             }
-                        } else if (player_ui.active_option == ui::UiControlId::RailStation) {
-                            const auto id = rail_network.add_station(cursor.x, cursor.y, "Station " + std::to_string(rail_network.stations().size() + 1U), terrain_heightfield);
+                        } else if (option == ui::UiControlId::RailStation || option == ui::UiControlId::RailStationSurface ||
+                            option == ui::UiControlId::RailStationElevated || option == ui::UiControlId::RailStationUnderground) {
+                            const auto station_mode = option == ui::UiControlId::RailStationElevated ? rail::RailElevationMode::Elevated :
+                                option == ui::UiControlId::RailStationUnderground ? rail::RailElevationMode::Underground : rail::RailElevationMode::Surface;
+                            const auto id = rail_network.add_station(cursor.x, cursor.y, "Station " + std::to_string(rail_network.stations().size() + 1U), terrain_heightfield, 2U, station_mode);
                             if (id != 0U) { (void)visual_finance.record_capital_expenditure(2400.0); (void)game_session.record_action(game::TutorialAction::RailStationBuilt, utility_tick); audio_bridge.command_succeeded(audio::PlayerAudioAction::Rail, utility_tick, audio::AudioWorldPosition{static_cast<float>(cursor.x), 0.0F, static_cast<float>(cursor.y)}); }
                             else notification_feed.push("Station location invalid", ui::NotificationSeverity::Warning, utility_tick);
                         } else if (player_ui.active_option == ui::UiControlId::RailDepot) {
