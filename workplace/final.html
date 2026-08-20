@@ -589,6 +589,49 @@ button {
 }
 .construction-readout.active { display:block; }
 .construction-readout.invalid { color:#ff7a84; }
+.construction-readout.snapped { color:#83e6a5; }
+.rail-line-builder {
+  display:none;
+  margin-top:8px;
+  padding-top:8px;
+  border-top:1px solid var(--line);
+  min-width:244px;
+}
+.rail-line-builder.active { display:block; }
+.rail-line-head {
+  display:flex;
+  align-items:baseline;
+  justify-content:space-between;
+  gap:8px;
+  color:var(--text);
+  font-size:11px;
+  font-weight:700;
+}
+.rail-line-count { color:var(--accent); font-variant-numeric:tabular-nums; }
+.rail-line-actions { display:flex; gap:5px; margin-top:7px; }
+.rail-line-actions button {
+  min-height:27px;
+  padding:0 7px;
+  border:1px solid rgba(255,255,255,.12);
+  border-radius:7px;
+  background:rgba(255,255,255,.055);
+  color:#dce8f3;
+  font-size:10px;
+  white-space:nowrap;
+}
+.rail-line-actions button[data-rail-line-action="finish"] {
+  border-color:rgba(55,199,255,.45);
+  background:rgba(55,199,255,.12);
+  color:#c6f1ff;
+}
+.rail-line-actions button:disabled { opacity:.43; }
+.rail-line-message {
+  margin-top:6px;
+  color:var(--muted);
+  font-size:10px;
+  line-height:1.35;
+}
+.rail-line-message.invalid { color:#ff8d95; }
 .assist-list {
   display:grid;
   grid-template-columns:repeat(3, 34px);
@@ -1952,6 +1995,15 @@ button {
       <div class="assist-title">建設補助</div>
       <div class="assist-list" id="assistList"></div>
       <div class="construction-readout" id="constructionReadout"></div>
+      <div class="rail-line-builder" id="railLineBuilder" hidden>
+        <div class="rail-line-head"><span>路線を作成</span><strong class="rail-line-count" id="railLineCount">0 停車駅</strong></div>
+        <div class="rail-line-actions">
+          <button type="button" data-rail-line-action="back" id="railLineBack" title="最後に選んだ停車駅を戻す">↶ 戻す</button>
+          <button type="button" data-rail-line-action="cancel" title="この路線案を破棄">取消</button>
+          <button type="button" data-rail-line-action="finish" id="railLineFinish" title="2駅以上を接続した路線を確定">路線を確定</button>
+        </div>
+        <div class="rail-line-message" id="railLineMessage"></div>
+      </div>
       <div class="assist-depth" id="assistDepthControls">
         <span id="assistDepthLabel">高さ</span>
         <button id="depthMinus">−</button>
@@ -2672,10 +2724,9 @@ const assistData = {
     { icon:'⟳', label:'回転', assist:'Rotate', on:false }
   ],
   transit: [
-    { icon:'⌖', label:'端点スナップ（既存の線路端へ接続）', on:true },
-    { icon:'◠', label:'カーブ（始点→通過点→終点）', on:false },
-    { icon:'⊞', label:'GridMode', on:true, group:'paint' },
-    { icon:'✎', label:'FreeMode', on:false, group:'paint' }
+    { icon:'⌖', label:'スナップ（線路端・駅番線）', assist:'RailSnap', on:true },
+    { icon:'╱', label:'自動接続（2クリック）', assist:'Straight', on:true, group:'geometry' },
+    { icon:'◠', label:'手動カーブ（始点→通過点→終点）', assist:'Curve', on:false, group:'geometry' }
   ],
   districts: [
     { icon:'⌖', label:'スナップ', on:true }
@@ -3487,6 +3538,52 @@ function renderAssist(key) {
   assistPanel.classList.add('open');
   updateDepthUI();
 }
+
+// The native simulation owns rail construction state.  Keep these assist
+// buttons as a reflection of that state rather than a client-only toggle;
+// otherwise a highlighted Curve button can silently leave the builder in
+// straight-track mode.
+function applyRailAssistState(rail) {
+  const transitItems = assistData.transit || [];
+  const desired = {
+    RailSnap: rail?.snapEnabled !== false,
+    Straight: !rail?.manualCurve,
+    Curve: Boolean(rail?.manualCurve)
+  };
+  Object.entries(desired).forEach(([assist, enabled]) => {
+    const item = transitItems.find(value => value.assist === assist);
+    if (item) item.on = enabled;
+    const button = assistList.querySelector(`.assist-btn[data-assist="${assist}"]`);
+    if (button) {
+      button.classList.toggle('active', enabled);
+      button.setAttribute('aria-pressed', enabled ? 'true' : 'false');
+    }
+  });
+}
+window.applyRailAssistState = applyRailAssistState;
+
+function updateRailLineBuilder(line) {
+  const panel = document.getElementById('railLineBuilder');
+  if (!panel) return;
+  const active = Boolean(line?.active);
+  panel.hidden = !active;
+  panel.classList.toggle('active', active);
+  if (!active) return;
+  const count = Math.max(0, Number(line.stopCount) || 0);
+  const countElement = document.getElementById('railLineCount');
+  const message = document.getElementById('railLineMessage');
+  const back = document.getElementById('railLineBack');
+  const finish = document.getElementById('railLineFinish');
+  if (countElement) countElement.textContent = `${count} 停車駅`;
+  if (back) back.disabled = count === 0;
+  if (finish) finish.disabled = !line.canFinish;
+  if (message) {
+    const text = line.message || (count < 2 ? '停車ポイントを2つ以上選択してください' : '路線を確定できます');
+    message.textContent = text;
+    message.classList.toggle('invalid', Boolean(line.invalid));
+  }
+}
+window.updateRailLineBuilder = updateRailLineBuilder;
 
 const DEPTH_STEPS = [1, 2, 5, 10];
 let depthStep = 1;

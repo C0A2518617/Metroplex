@@ -127,6 +127,11 @@
   };
 
   document.addEventListener('click', event => {
+    const railLineAction = event.target.closest('[data-rail-line-action]');
+    if (railLineAction) {
+      send({ type: 'railLine', action: railLineAction.dataset.railLineAction });
+      return;
+    }
     const assist = event.target.closest('.assist-btn[data-assist]');
     if (assist) {
       send({ type: 'assist', name: assist.dataset.assist });
@@ -311,23 +316,51 @@
       net.style.color = balance >= 0 ? '#74d79a' : '#ff7a84';
     }
     if (construction) {
+      const rail = state.rail || {};
+      const railBuild = rail.construction || {};
       const build = state.construction || {};
-      construction.classList.toggle('active', Boolean(build.active));
-      construction.classList.toggle('invalid', build.active && !build.valid);
+      const showingRail = Boolean(railBuild.active);
+      const active = showingRail || Boolean(build.active);
+      const valid = showingRail ? railBuild.valid !== false : Boolean(build.valid);
+      construction.classList.toggle('active', active);
+      construction.classList.toggle('invalid', active && !valid);
+      construction.classList.toggle('snapped', active && valid && Boolean(railBuild.snapped));
       const reasons = {
         Ready: '建設可能',
         SlopeTooSteep: '勾配が急すぎます',
         InvalidGeometry: '形状が無効です',
         InvalidLocation: '建設できない場所です',
         InfrastructureConflict: '既存設備と干渉します',
-        InsufficientFunds: '資金が不足しています'
+        InsufficientFunds: '資金が不足しています',
+        TooShort: '線路が短すぎます',
+        SharpAngle: '接続角度が急すぎます',
+        ManualControl: '通過点を選択してください'
       };
-      if (build.active) {
+      if (showingRail) {
+        const phase = {
+          Start: '始点を選択',
+          Control: '通過点を選択',
+          End: '終点を選択'
+        }[railBuild.phase] || '建設準備';
+        const snap = railBuild.snapped ? ` · ${railBuild.snapLabel || 'スナップ'}` : '';
+        const curve = railBuild.manualCurve ? ' · 手動カーブ' :
+          railBuild.autoCurve ? ' · 自動カーブ' : '';
+        const approach = railBuild.singleApproach ? ' · 番線へ単線接続' : '';
+        const guide = Number(railBuild.distance) > 0 ?
+          ` · ${Number(railBuild.distance).toFixed(1)}m` : '';
+        const verdict = valid ? 'READY' : 'INVALID';
+        construction.textContent = `線路 · ${verdict} · ${phase}${snap}${curve}${approach}${guide}` +
+          `${railBuild.reason ? ` · ${reasons[railBuild.reason] || railBuild.reason}` : ''}`;
+      } else if (build.active) {
         const guide = Number(build.distance) > 0 ?
           ` · ${Number(build.distance).toFixed(1)}m · 勾配 ${Number(build.grade).toFixed(1)}%` : '';
         construction.textContent = `${build.valid ? 'VALID' : 'INVALID'} · ${reasons[build.reason] || build.reason || '建設可能'}${guide} · COST $${Math.round(Number(build.cost) || 0).toLocaleString('ja-JP')}`;
+      } else {
+        construction.textContent = '';
       }
     }
+    window.applyRailAssistState?.(state.rail || {});
+    window.updateRailLineBuilder?.(state.rail?.line || {});
     window.dispatchEvent(new CustomEvent('metroplex-road-elevation', {
       detail: Number(state.roadElevation) || 0
     }));
