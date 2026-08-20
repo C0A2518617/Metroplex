@@ -5,6 +5,7 @@
 #include "engine/graphics/road_render.h"
 #include "engine/graphics/rail_render.h"
 #include "engine/app/rail_vertical_slice.h"
+#include "engine/app/render_benchmark_rail_fixture.h"
 #include "engine/graphics/road_visuals.h"
 #include "engine/graphics/residential_buildings.h"
 #include "engine/graphics/generalized_buildings.h"
@@ -1225,72 +1226,6 @@ metroplex::transport::RoadNetworkSource make_camera_world_surface_fixture(FixedR
     return source;
 }
 
-metroplex::rail::RailPersistentState make_camera_world_surface_rail_fixture(
-    const metroplex::terrain::TerrainConfig& terrain_config) {
-    using namespace metroplex;
-    rail::RailPersistentState state;
-    const auto elevation = [&terrain_config](double x, double z) {
-        return static_cast<double>(terrain::overview_height(terrain_config, x, z)) + 0.30;
-    };
-    const auto add_node = [&](double x, double z) {
-        const auto id = state.next_node_id++;
-        state.nodes.push_back({id, x, z, elevation(x, z)});
-        return id;
-    };
-    const auto add_edge = [&](rail::RailNodeId from, rail::RailNodeId to,
-                              rail::RailElevationMode mode = rail::RailElevationMode::Surface) {
-        const auto& first = state.nodes[static_cast<std::size_t>(from - 1U)];
-        const auto& second = state.nodes[static_cast<std::size_t>(to - 1U)];
-        const double length = std::hypot(second.x - first.x, second.z - first.z);
-        const double grade = length > 0.0 ? std::abs(second.elevation - first.elevation) / length : 0.0;
-        const auto id = state.next_edge_id++;
-        state.edges.push_back({id, from, to, length, grade, 140.0, 30.0,
-            mode, mode == rail::RailElevationMode::Bridge, true, 0.0, 0.0});
-        return id;
-    };
-    const auto add_station = [&](rail::RailNodeId node, std::string name, std::uint32_t platforms) {
-        const auto& value = state.nodes[static_cast<std::size_t>(node - 1U)];
-        const auto id = state.next_station_id++;
-        state.stations.push_back({id, std::move(name), value.x, value.z, value.elevation, platforms});
-        return id;
-    };
-
-    const auto southwest = add_node(-14000.0, -6000.0);
-    const auto inner_southwest = add_node(-7000.0, -3000.0);
-    const auto west_bank_south = add_node(-60.0, -4.0);
-    const auto waterfront_south = add_node(40.0, -4.0);
-    const auto west_bank_central = add_node(-60.0, 8.0);
-    const auto central = add_node(40.0, 8.0);
-    const auto waterfront_north = add_node(40.0, 28.0);
-    const auto midtown = add_node(5000.0, 4500.0);
-    const auto regional = add_node(12000.0, 9000.0);
-    const auto northeast = add_node(22000.0, 18000.0);
-    const auto northwest = add_node(-12000.0, 6500.0);
-    const auto west = add_node(-6000.0, 3200.0);
-    const auto east = add_node(6000.0, -2500.0);
-    const auto southeast = add_node(15000.0, -6500.0);
-    (void)add_edge(southwest, inner_southwest);
-    (void)add_edge(inner_southwest, west_bank_south);
-    (void)add_edge(west_bank_south, waterfront_south, rail::RailElevationMode::Bridge);
-    (void)add_edge(waterfront_south, central);
-    (void)add_edge(central, waterfront_north);
-    (void)add_edge(waterfront_north, midtown);
-    (void)add_edge(midtown, regional);
-    (void)add_edge(regional, northeast);
-    (void)add_edge(northwest, west);
-    (void)add_edge(west, west_bank_central);
-    (void)add_edge(west_bank_central, central, rail::RailElevationMode::Bridge);
-    (void)add_edge(central, east);
-    (void)add_edge(east, southeast);
-    (void)add_station(central, "River Exchange", 6U);
-    (void)add_station(west, "West Junction", 4U);
-    (void)add_station(midtown, "Midtown", 4U);
-    (void)add_station(regional, "Regional Central", 6U);
-    (void)add_station(east, "East Junction", 4U);
-    const auto& depot_node = state.nodes[static_cast<std::size_t>(waterfront_south - 1U)];
-    state.depots.push_back({state.next_depot_id++, depot_node.x, depot_node.z, depot_node.elevation, 12U});
-    return state;
-}
 }
 
 bool append_benchmark_metadata(const std::filesystem::path& path, std::string_view metadata) {
@@ -1910,11 +1845,14 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         // explicit transient UI state; the draft itself remains entirely in
         // RailLineBuilder and is never serialized here.
         bool rail_line_error = false;
+        std::optional<app::RenderBenchmarkRailFixture> render_benchmark_rail_fixture;
         if (render_benchmark && visual_scene != L"terrain-showcase" &&
             visual_scene != L"building-slope") {
+            render_benchmark_rail_fixture =
+                app::make_render_benchmark_rail_fixture(terrain_config);
             std::string rail_error;
             if (!rail_network.restore_persistent_state(
-                    make_camera_world_surface_rail_fixture(terrain_config), &rail_error)) {
+                    render_benchmark_rail_fixture->persistent_state, &rail_error)) {
                 throw std::runtime_error("fixed renderer rail fixture invalid: " + rail_error);
             }
         }
@@ -2173,6 +2111,31 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             if (!published_asset_catalog.load_directory(runtime_paths.user_data_root / "assets", &catalog_error) &&
                 !catalog_error.empty()) {
                 core::log_format(core::LogLevel::Warning, "Published asset catalog load skipped: {}", catalog_error);
+            }
+        }
+        if (render_benchmark_rail_fixture) {
+            // Keep the test asset and its generated train artifact underneath
+            // the requested benchmark output. This prevents a fixed renderer
+            // run from reading or modifying the user's published asset data.
+            const auto fixture_root = benchmark_output_dir / "rail_runtime_fixture" /
+                std::to_string(GetCurrentProcessId());
+            assets::PublishedAssetCatalog fixture_catalog;
+            std::string fixture_error;
+            if (!fixture_catalog.load_directory(fixture_root, &fixture_error)) {
+                throw std::runtime_error("fixed renderer rail asset catalog invalid: " + fixture_error);
+            }
+            assets::AssetRevision fixture_asset_revision{};
+            if (!fixture_catalog.publish(render_benchmark_rail_fixture->vehicle_asset,
+                    fixture_root, fixture_asset_revision, &fixture_error)) {
+                throw std::runtime_error("fixed renderer rail asset publish failed: " + fixture_error);
+            }
+            if (!rail_vertical_slice.generate_train(fixture_asset_revision,
+                    render_benchmark_rail_fixture->service_id, rail_network, fixture_catalog,
+                    fixture_root / "active_commuter.mtrain", &fixture_error) ||
+                !rail_vertical_slice.train_loaded() || !rail_vertical_slice.train_visible() ||
+                rail_vertical_slice.train_poses().empty()) {
+                throw std::runtime_error("fixed renderer active rail train setup failed: " +
+                    (fixture_error.empty() ? std::string(rail_vertical_slice.status()) : fixture_error));
             }
         }
         transport::RoadPlacementPreview road_preview_state{};
@@ -3453,6 +3416,19 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             restore_empty(visual_finance, empty_finance);
             rail::RailNetwork empty_rail;
             restore_empty(rail_network, empty_rail);
+            // The fixed renderer samples only after it has entered a new
+            // game. Restore its immutable rail fixture after the ordinary
+            // blank-world reset so the measured interval includes the active
+            // service and fixed-tick vehicle, never a stale pre-reset mesh.
+            if (render_benchmark_rail_fixture) {
+                std::string rail_fixture_error;
+                if (!rail_network.restore_persistent_state(
+                        render_benchmark_rail_fixture->persistent_state,
+                        &rail_fixture_error)) {
+                    throw std::runtime_error("fixed renderer rail fixture reset failed: " +
+                        rail_fixture_error);
+                }
+            }
             rail_line_builder.clear();
             rail_line_validation = {};
             rail_line_message.clear();
@@ -3528,6 +3504,24 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             player_ui.overview_active = false;
             overview_return_world_height = camera.world_height;
             return_to_city();
+            if (render_benchmark_rail_fixture) {
+                const auto service = std::find_if(rail_network.services().begin(),
+                    rail_network.services().end(), [&](const rail::RailService& value) {
+                        return value.id == render_benchmark_rail_fixture->service_id;
+                    });
+                const auto poses = rail_vertical_slice.train_poses();
+                const bool has_valid_pose = std::any_of(poses.begin(), poses.end(),
+                    [](const rail::RailVehiclePose& pose) { return pose.valid; });
+                if (service == rail_network.services().end() ||
+                    service->state != rail::RailOperatingState::Active ||
+                    service->assigned_trainsets != render_benchmark_rail_fixture->active_trainsets ||
+                    !rail_network.depot_has_physical_connection(
+                        render_benchmark_rail_fixture->depot_id) ||
+                    !rail_vertical_slice.train_visible() || !has_valid_pose) {
+                    throw std::runtime_error(
+                        "fixed renderer active rail fixture was not restored after New Game");
+                }
+            }
             audio_system.emit(audio::make_audio_event(audio::AudioEventType::GameEnter, utility_tick));
             core::log_format(core::LogLevel::Info, "UI: New Game terrain seed {}", terrain_heightfield.config().seed);
             core::log(core::LogLevel::Info, "UI: New Game ready");
@@ -4015,8 +4009,32 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             std::string metadata;
             std::uint64_t non_ui_pixel_hash = 0U;
         };
+        // This is deliberately a black-box probe of the app-level vertical
+        // slice: it observes a valid rendered pose only after main's fixed
+        // simulation loop has called RailVerticalSliceRuntime::tick().
+        struct RenderBenchmarkRailRuntimeProbe {
+            bool required = false;
+            bool setup_ready = false;
+            bool service_operating_seen = false;
+            bool train_visible_seen = false;
+            bool valid_pose_seen = false;
+            bool motion_seen = false;
+            bool initial_pose_captured = false;
+            std::uint64_t fixed_tick_calls = 0U;
+            std::size_t maximum_pose_count = 0U;
+            double initial_x = 0.0;
+            double initial_z = 0.0;
+            double maximum_displacement_metres = 0.0;
+            // Populated only once the train has demonstrably left its first
+            // station dwell; this supplies a p99/max specific to a moving
+            // asset train rather than the static rail fixture.
+            std::vector<double> active_motion_frame_times_ms;
+        };
         std::vector<RenderBenchmarkSegment> render_benchmark_segments;
         std::vector<RenderBenchmarkScreenshot> render_benchmark_screenshots;
+        RenderBenchmarkRailRuntimeProbe benchmark_rail_runtime{};
+        benchmark_rail_runtime.required = render_benchmark_rail_fixture.has_value();
+        benchmark_rail_runtime.active_motion_frame_times_ms.reserve(65'536U);
         bool correctness_failed = false;
         bool performance_failed = false;
         bool resource_plateau_failed = false;
@@ -4043,6 +4061,50 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             benchmark_trace_lines.push_back(std::move(line));
             return true;
         };
+        constexpr double benchmark_rail_motion_threshold_metres = 0.25;
+        const auto sample_benchmark_rail_runtime = [&] {
+            if (!benchmark_rail_runtime.required) return;
+            const auto service = std::find_if(rail_network.services().begin(),
+                rail_network.services().end(), [&](const rail::RailService& value) {
+                    return value.id == render_benchmark_rail_fixture->service_id;
+                });
+            const bool service_operating = service != rail_network.services().end() &&
+                service->state == rail::RailOperatingState::Active &&
+                service->assigned_trainsets == render_benchmark_rail_fixture->active_trainsets &&
+                rail_network.depot_has_physical_connection(
+                    render_benchmark_rail_fixture->depot_id);
+            benchmark_rail_runtime.service_operating_seen =
+                benchmark_rail_runtime.service_operating_seen || service_operating;
+            benchmark_rail_runtime.train_visible_seen =
+                benchmark_rail_runtime.train_visible_seen || rail_vertical_slice.train_visible();
+            const auto poses = rail_vertical_slice.train_poses();
+            benchmark_rail_runtime.maximum_pose_count = std::max(
+                benchmark_rail_runtime.maximum_pose_count, poses.size());
+            bool valid_pose = false;
+            for (const auto& pose : poses) {
+                if (!pose.valid) continue;
+                valid_pose = true;
+                if (!benchmark_rail_runtime.initial_pose_captured) {
+                    benchmark_rail_runtime.initial_pose_captured = true;
+                    benchmark_rail_runtime.initial_x = pose.x;
+                    benchmark_rail_runtime.initial_z = pose.z;
+                }
+                const double displacement = std::hypot(
+                    pose.x - benchmark_rail_runtime.initial_x,
+                    pose.z - benchmark_rail_runtime.initial_z);
+                benchmark_rail_runtime.maximum_displacement_metres = std::max(
+                    benchmark_rail_runtime.maximum_displacement_metres, displacement);
+            }
+            benchmark_rail_runtime.valid_pose_seen =
+                benchmark_rail_runtime.valid_pose_seen || valid_pose;
+            benchmark_rail_runtime.motion_seen = benchmark_rail_runtime.motion_seen ||
+                benchmark_rail_runtime.maximum_displacement_metres >
+                    benchmark_rail_motion_threshold_metres;
+            benchmark_rail_runtime.setup_ready = benchmark_rail_runtime.setup_ready ||
+                (service_operating && rail_vertical_slice.train_loaded() &&
+                    rail_vertical_slice.train_visible() && valid_pose && !poses.empty());
+        };
+        sample_benchmark_rail_runtime();
         constexpr double benchmark_camera_pan_distance = 180.0;
         constexpr double benchmark_camera_moving_seconds = 5.0;
         constexpr double benchmark_camera_pan_speed =
@@ -4088,6 +4150,56 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             }
             if (render_benchmark_screenshots.size() != 5U || non_ui_hashes.size() != 5U ||
                 non_ui_hashes.contains(0U)) correctness_failed = true;
+            sample_benchmark_rail_runtime();
+            const auto active_rail_service = benchmark_rail_runtime.required ?
+                std::find_if(rail_network.services().begin(), rail_network.services().end(),
+                    [&](const rail::RailService& value) {
+                        return value.id == render_benchmark_rail_fixture->service_id;
+                    }) : rail_network.services().end();
+            const bool active_rail_service_current = !benchmark_rail_runtime.required ||
+                (active_rail_service != rail_network.services().end() &&
+                    active_rail_service->state == rail::RailOperatingState::Active &&
+                    active_rail_service->assigned_trainsets ==
+                        render_benchmark_rail_fixture->active_trainsets &&
+                    rail_network.depot_has_physical_connection(
+                        render_benchmark_rail_fixture->depot_id));
+            const auto active_rail_poses = rail_vertical_slice.train_poses();
+            const bool active_rail_pose_current = !benchmark_rail_runtime.required ||
+                (rail_vertical_slice.train_visible() && std::any_of(
+                    active_rail_poses.begin(), active_rail_poses.end(),
+                    [](const rail::RailVehiclePose& pose) { return pose.valid; }));
+            const bool rail_runtime_verification_failed = benchmark_rail_runtime.required &&
+                (!benchmark_rail_runtime.setup_ready ||
+                    !benchmark_rail_runtime.service_operating_seen ||
+                    !benchmark_rail_runtime.train_visible_seen ||
+                    !benchmark_rail_runtime.valid_pose_seen ||
+                    !benchmark_rail_runtime.motion_seen ||
+                    benchmark_rail_runtime.fixed_tick_calls == 0U ||
+                    benchmark_rail_runtime.maximum_pose_count !=
+                        render_benchmark_rail_fixture->active_trainsets ||
+                    benchmark_rail_runtime.active_motion_frame_times_ms.empty() ||
+                    !active_rail_service_current || !active_rail_pose_current);
+            if (rail_runtime_verification_failed) correctness_failed = true;
+
+            std::size_t measured_frame_count = 0U;
+            double measured_frame_max_ms = 0.0;
+            for (const auto& segment : render_benchmark_segments) {
+                for (const auto& sample : segment.samples) {
+                    ++measured_frame_count;
+                    measured_frame_max_ms = std::max(measured_frame_max_ms, sample.frame_ms);
+                }
+            }
+            const bool absolute_60fps_verified = measured_frame_count != 0U &&
+                measured_frame_max_ms <= 16.67;
+            auto active_motion_frame_times = benchmark_rail_runtime.active_motion_frame_times_ms;
+            std::sort(active_motion_frame_times.begin(), active_motion_frame_times.end());
+            const auto active_motion_p99_index = active_motion_frame_times.empty() ? 0U :
+                static_cast<std::size_t>(0.99 *
+                    static_cast<double>(active_motion_frame_times.size() - 1U));
+            const double active_motion_p99_ms = active_motion_frame_times.empty() ? 0.0 :
+                active_motion_frame_times[active_motion_p99_index];
+            const double active_motion_max_ms = active_motion_frame_times.empty() ? 0.0 :
+                active_motion_frame_times.back();
             const auto trace_path = benchmark_output_dir / "render_benchmark_trace.jsonl";
             std::ofstream trace(trace_path, std::ios::trunc);
             if (!trace) {
@@ -4150,7 +4262,28 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 << "\",\"vendor_id\":" << renderer.adapter_vendor_id()
                 << ",\"device_id\":" << renderer.adapter_device_id()
                 << ",\"dedicated_video_memory_bytes\":" << renderer.adapter_dedicated_video_memory() << "},\n"
-                << "  \"correctness_failed\": " << (correctness_failed ? "true" : "false") << ",\n  \"performance_failed\": " << (performance_failed ? "true" : "false") << ",\n  \"resource_plateau_failed\": " << (resource_plateau_failed ? "true" : "false") << ",\n  \"startup_seconds\": " << std::chrono::duration<double>(benchmark_started_at - benchmark_started_at).count() << ",\n  \"new_game_start_seconds\": " << benchmark_game_start_seconds << ",\n  \"world_authority_ready_seconds\": " << benchmark_world_authority_ready << ",\n  \"first_valid_ground_frame_seconds\": " << benchmark_first_valid_ground_frame << ",\n  \"steady_ready_seconds\": " << benchmark_steady_ready << ",\n  \"terrain_fixture\": \"" << terrain_fixture_name(terrain_heightfield.config().fixture) << "\",\n  \"seed\": " << terrain_config.seed << ",\n  \"segments\": [\n";
+                << "  \"correctness_failed\": " << (correctness_failed ? "true" : "false") << ",\n  \"performance_failed\": " << (performance_failed ? "true" : "false") << ",\n  \"resource_plateau_failed\": " << (resource_plateau_failed ? "true" : "false") << ",\n  \"startup_seconds\": " << std::chrono::duration<double>(benchmark_started_at - benchmark_started_at).count() << ",\n  \"new_game_start_seconds\": " << benchmark_game_start_seconds << ",\n  \"world_authority_ready_seconds\": " << benchmark_world_authority_ready << ",\n  \"first_valid_ground_frame_seconds\": " << benchmark_first_valid_ground_frame << ",\n  \"steady_ready_seconds\": " << benchmark_steady_ready << ",\n  \"terrain_fixture\": \"" << terrain_fixture_name(terrain_heightfield.config().fixture) << "\",\n  \"seed\": " << terrain_config.seed
+                << ",\n  \"frame_budget_contract\": {\"target_fps\":60,\"legacy_p99_frame_time_budget_ms\":16.67,\"legacy_zoom_transition_max_frame_time_budget_ms\":33.3,\"observed_max_frame_time_ms\":" << measured_frame_max_ms
+                << ",\"absolute_60fps_verified\":" << (absolute_60fps_verified ? "true" : "false") << "},\n"
+                << "  \"rail_runtime\": {\"fixture_active\":" << (benchmark_rail_runtime.required ? "true" : "false")
+                << ",\"service_id\":" << (render_benchmark_rail_fixture ? render_benchmark_rail_fixture->service_id : 0U)
+                << ",\"expected_trainsets\":" << (render_benchmark_rail_fixture ? render_benchmark_rail_fixture->active_trainsets : 0U)
+                << ",\"setup_ready\":" << (benchmark_rail_runtime.setup_ready ? "true" : "false")
+                << ",\"service_operating_seen\":" << (benchmark_rail_runtime.service_operating_seen ? "true" : "false")
+                << ",\"train_visible_seen\":" << (benchmark_rail_runtime.train_visible_seen ? "true" : "false")
+                << ",\"valid_pose_seen\":" << (benchmark_rail_runtime.valid_pose_seen ? "true" : "false")
+                << ",\"motion_seen\":" << (benchmark_rail_runtime.motion_seen ? "true" : "false")
+                << ",\"fixed_tick_calls\":" << benchmark_rail_runtime.fixed_tick_calls
+                << ",\"maximum_pose_count\":" << benchmark_rail_runtime.maximum_pose_count
+                << ",\"motion_threshold_metres\":" << benchmark_rail_motion_threshold_metres
+                << ",\"maximum_displacement_metres\":" << benchmark_rail_runtime.maximum_displacement_metres
+                << ",\"active_motion_sample_count\":" << active_motion_frame_times.size()
+                << ",\"active_motion_frame_time_p99_ms\":" << active_motion_p99_ms
+                << ",\"active_motion_frame_time_max_ms\":" << active_motion_max_ms
+                << ",\"active_motion_p99_within_60fps\":" <<
+                    (!active_motion_frame_times.empty() && active_motion_p99_ms <= 16.67 ? "true" : "false")
+                << ",\"verification_failed\":" << (rail_runtime_verification_failed ? "true" : "false") << "},\n"
+                << "  \"segments\": [\n";
             const auto percentile = [](std::vector<double> values, double p) {
                 if (values.empty()) return 0.0;
                 std::sort(values.begin(), values.end());
@@ -6342,6 +6475,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     ++utility_tick;
                     rail_network.tick(utility_tick);
                     rail_vertical_slice.tick(rail_network);
+                    if (benchmark_rail_runtime.required) {
+                        ++benchmark_rail_runtime.fixed_tick_calls;
+                        sample_benchmark_rail_runtime();
+                    }
                     if (routing_debounce.advance_frame()) {
                     compile_routing();
                     assignment_delay_frames = 2U;
@@ -7639,6 +7776,19 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             sample.nan_detections = nan_detections;
                             sample.invalid = invalid_pages != 0U || nan_detections != 0U || terrain_holes != 0U;
                             iterator->samples.push_back(sample);
+                            const auto active_train_poses = rail_vertical_slice.train_poses();
+                            if (benchmark_rail_runtime.required &&
+                                benchmark_rail_runtime.motion_seen &&
+                                rail_vertical_slice.train_visible() &&
+                                benchmark_rail_runtime.active_motion_frame_times_ms.size() <
+                                    benchmark_rail_runtime.active_motion_frame_times_ms.capacity() &&
+                                std::any_of(active_train_poses.begin(), active_train_poses.end(),
+                                    [](const rail::RailVehiclePose& pose) {
+                                        return pose.valid && !pose.dwelling;
+                                    })) {
+                                benchmark_rail_runtime.active_motion_frame_times_ms.push_back(
+                                    sample.frame_ms);
+                            }
                             iterator->end = sample.elapsed_seconds;
                             iterator->final_draw_calls = sample.draw_calls; iterator->final_triangles = sample.triangles;
                             const auto non_ui_creations = sample.resource_creations >=

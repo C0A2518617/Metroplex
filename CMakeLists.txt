@@ -35,6 +35,7 @@ include(cmake/MetroplexShaders.cmake)
 
 set(METROPLEX_ENGINE_SOURCES
     engine/app/rail_vertical_slice.cpp
+    engine/app/render_benchmark_rail_fixture.cpp
     engine/core/log.cpp
     engine/core/profiling.cpp
     engine/memory/allocations.cpp
@@ -292,6 +293,10 @@ target_link_libraries(metroplex_rail_line_builder_tests PRIVATE metroplex_engine
 add_executable(metroplex_rail_vehicle_runtime_tests tests/rail_vehicle_runtime_tests.cpp)
 target_link_libraries(metroplex_rail_vehicle_runtime_tests PRIVATE metroplex_engine)
 
+add_executable(metroplex_render_benchmark_rail_fixture_tests
+    tests/render_benchmark_rail_fixture_tests.cpp)
+target_link_libraries(metroplex_render_benchmark_rail_fixture_tests PRIVATE metroplex_engine)
+
 add_executable(metroplex_asset_preview_tests tests/asset_preview_tests.cpp)
 target_link_libraries(metroplex_asset_preview_tests PRIVATE metroplex_engine)
 
@@ -445,6 +450,7 @@ add_dependencies(metroplex_tests metroplex_runtime_assets)
 add_dependencies(metroplex_asset_station_train_tests metroplex_runtime_assets)
 add_dependencies(metroplex_rail_line_builder_tests metroplex_runtime_assets)
 add_dependencies(metroplex_rail_vehicle_runtime_tests metroplex_runtime_assets)
+add_dependencies(metroplex_render_benchmark_rail_fixture_tests metroplex_runtime_assets)
 add_dependencies(metroplex_asset_preview_tests metroplex_runtime_assets)
 
 if(BUILD_TESTING)
@@ -460,6 +466,8 @@ if(BUILD_TESTING)
     add_test(NAME metroplex_asset_station_train_tests COMMAND metroplex_asset_station_train_tests)
     add_test(NAME metroplex_rail_line_builder_tests COMMAND metroplex_rail_line_builder_tests)
     add_test(NAME metroplex_rail_vehicle_runtime_tests COMMAND metroplex_rail_vehicle_runtime_tests)
+    add_test(NAME metroplex_render_benchmark_rail_fixture_tests
+        COMMAND metroplex_render_benchmark_rail_fixture_tests)
     add_test(NAME metroplex_asset_preview_tests COMMAND metroplex_asset_preview_tests)
     add_test(NAME metroplex_building_long_smoke COMMAND $<TARGET_FILE:metroplex_building_benchmark> 1000 10000)
     set_tests_properties(metroplex_building_long_smoke PROPERTIES TIMEOUT 90 LABELS "building;long;determinism")
