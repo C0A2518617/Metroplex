@@ -6,6 +6,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <string>
 #include <vector>
@@ -22,6 +23,14 @@ enum class RailElevationMode : std::uint8_t { Surface, Elevated, Underground, Br
 enum class RailServiceType : std::uint8_t { Local, Rapid, Express, Freight };
 enum class RailOperatingState : std::uint8_t { Suspended, Active, Disconnected, DepotUnavailable };
 enum class RailConstructionStatus : std::uint8_t { Valid, InvalidCoordinate, InvalidGrade, RequiresBridge, RequiresTunnel, InvalidWaterCrossing };
+enum class RailSnapKind : std::uint8_t { None, Node, StationPort, StationStop };
+
+// The first playable station slice is deliberately fixed at two tracks.  The
+// values mirror the station renderer and are public so construction and UI
+// code can present the same ports without duplicating magic coordinates.
+inline constexpr std::uint32_t rail_standard_station_track_count = 2U;
+inline constexpr double rail_standard_station_track_offset = 1.55;
+inline constexpr double rail_standard_station_half_length = 10.5;
 
 struct RailNode {
     RailNodeId id = 0;
@@ -43,6 +52,12 @@ struct RailEdge {
     bool enabled = true;
     double service_usage = 0.0;
     double volume_capacity_ratio = 0.0;
+    // Derived deterministically for old saves by RailNetwork.  Kept trailing
+    // so the existing binary save schema and aggregate initializers remain
+    // compatible.
+    bool station_internal = false;
+    RailStationId station_id = 0;
+    std::uint8_t station_track_index = 0;
 };
 
 struct RailStation {
@@ -59,6 +74,56 @@ struct RailStation {
     std::vector<RailEdgeId> connected_edges;
     double waiting_passengers = 0.0;
     double usage = 0.0;
+};
+
+// A physical endpoint of a station track.  There are always two endpoints
+// for each standard station track; they are backed by ordinary RailNode IDs
+// so approach tracks can snap and route through them.
+struct RailStationPort {
+    RailStationId station_id = 0;
+    RailNodeId node_id = 0;
+    std::uint32_t track_index = 0;
+    std::uint32_t end_index = 0;
+    double x = 0.0;
+    double z = 0.0;
+    double elevation = 0.0;
+    RailElevationMode elevation_mode = RailElevationMode::Surface;
+};
+
+// The actual stop location for one station track.  It is also a real node,
+// allowing route selection to refer to a platform rather than a vague station
+// centre point.
+struct RailStationStop {
+    RailStationId station_id = 0;
+    RailNodeId node_id = 0;
+    std::uint32_t track_index = 0;
+    double x = 0.0;
+    double z = 0.0;
+    double elevation = 0.0;
+    RailElevationMode elevation_mode = RailElevationMode::Surface;
+};
+
+struct RailSnapQuery {
+    double x = 0.0;
+    double z = 0.0;
+    double radius = 0.0;
+    RailElevationMode elevation_mode = RailElevationMode::Surface;
+    bool include_nodes = true;
+    bool include_station_ports = true;
+    bool include_station_stops = false;
+};
+
+struct RailSnapTarget {
+    RailSnapKind kind = RailSnapKind::None;
+    RailNodeId node_id = 0;
+    RailStationId station_id = 0;
+    std::uint32_t track_index = 0;
+    std::uint32_t end_index = 0;
+    double x = 0.0;
+    double z = 0.0;
+    double elevation = 0.0;
+    double distance = 0.0;
+    RailElevationMode elevation_mode = RailElevationMode::Surface;
 };
 
 struct RailDepot {
@@ -93,6 +158,20 @@ struct RailConstructionResult {
     bool crosses_water = false;
     RailElevationMode applied_mode = RailElevationMode::Surface;
     [[nodiscard]] bool success() const noexcept { return status == RailConstructionStatus::Valid; }
+};
+
+// A construction transaction.  On failure the network is returned to its
+// exact pre-call topology and edge_ids is empty; callers can therefore build a
+// curve or a double-track pair without leaving orphaned fragments behind.
+struct RailBatchConstructionResult {
+    RailConstructionStatus status = RailConstructionStatus::InvalidCoordinate;
+    std::vector<RailConstructionResult> segments;
+    std::vector<RailEdgeId> edge_ids;
+    std::size_t failed_segment = static_cast<std::size_t>(-1);
+    std::string error;
+    [[nodiscard]] bool success() const noexcept {
+        return status == RailConstructionStatus::Valid && failed_segment == static_cast<std::size_t>(-1);
+    }
 };
 
 struct RailService {
@@ -158,6 +237,10 @@ public:
 
     RailConstructionResult build_track(const RailTrackPlacementRequest& request,
         const terrain::TerrainHeightfield& terrain, const terrain::WaterGeographySnapshot* water = nullptr);
+    [[nodiscard]] RailBatchConstructionResult build_tracks_atomic(
+        std::span<const RailTrackPlacementRequest> requests,
+        const terrain::TerrainHeightfield& terrain,
+        const terrain::WaterGeographySnapshot* water = nullptr);
     RailStationId add_station(double x, double z, std::string name,
         const terrain::TerrainHeightfield& terrain, std::uint32_t platforms = 2,
         RailElevationMode elevation_mode = RailElevationMode::Surface);
@@ -171,6 +254,11 @@ public:
     // by snapped rail nodes, so callers must not present a fictional route.
     [[nodiscard]] std::vector<RailEdgeId> route_between_stations(
         RailStationId from, RailStationId to) const;
+    // Station topology is derived from the legacy station centre on restore,
+    // so these accessors are safe for both new games and v1 saves.
+    [[nodiscard]] std::vector<RailStationPort> station_ports(RailStationId station) const;
+    [[nodiscard]] std::vector<RailStationStop> station_stops(RailStationId station) const;
+    [[nodiscard]] std::optional<RailSnapTarget> find_snap_target(const RailSnapQuery& query) const;
     bool set_service_pattern(RailServiceId id, std::span<const bool> stopping_pattern);
     bool set_service_pattern(RailServiceId id, std::span<const std::uint8_t> stopping_pattern);
     bool assign_depot(RailServiceId id, RailDepotId depot);
@@ -183,6 +271,7 @@ public:
     [[nodiscard]] std::span<const RailStation> stations() const noexcept { return stations_; }
     [[nodiscard]] std::span<const RailDepot> depots() const noexcept { return depots_; }
     [[nodiscard]] std::span<const RailService> services() const noexcept { return services_; }
+    [[nodiscard]] bool depot_has_physical_connection(RailDepotId depot) const noexcept;
     [[nodiscard]] const RailOperationsMetrics& metrics() const noexcept { return metrics_; }
     [[nodiscard]] std::uint64_t state_hash() const noexcept { return metrics_.state_hash; }
     [[nodiscard]] bool validate_invariants() const noexcept;
@@ -199,6 +288,7 @@ private:
     [[nodiscard]] const RailEdge* find_edge(RailEdgeId id) const noexcept;
     [[nodiscard]] const RailStation* find_station(RailStationId id) const noexcept;
     [[nodiscard]] const RailDepot* find_depot(RailDepotId id) const noexcept;
+    void ensure_station_topology();
     void recompute_hash() noexcept;
     void recompute_connectivity();
 

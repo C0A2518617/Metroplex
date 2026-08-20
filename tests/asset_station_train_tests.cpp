@@ -4,8 +4,10 @@
 #include "engine/rail/station_builder.h"
 #include "engine/rail/train_builder.h"
 #include "engine/graphics/rail_render.h"
+#include "engine/terrain/terrain_heightfield.h"
 #include <chrono>
 #include <algorithm>
+#include <array>
 #include <bit>
 #include <cmath>
 #include <cstring>
@@ -379,6 +381,74 @@ int main() {
     verticalRailState.next_station_id = 3;
     verticalRailState.next_service_id = 2;
     CHECK(network.restore_persistent_state(verticalRailState, &error));
+
+    // The playable two-track station slice exposes real approach ports and
+    // platform stop nodes.  A route must use those nodes, while the returned
+    // service path remains the player-built approach edge rather than the
+    // station's internal track halves.
+    terrain::TerrainConfig topologyConfig{};
+    topologyConfig.fixture = terrain::TerrainFixture::Flat;
+    topologyConfig.water_level = -100.0;
+    topologyConfig.sample_spacing = 1.0;
+    terrain::TerrainHeightfield topologyTerrain(topologyConfig);
+    topologyTerrain.update_residency(32.0, 0.0, 2U);
+    rail::RailNetwork topologyNetwork;
+    const auto topologyStationA = topologyNetwork.add_station(0.0, 0.0, "Port A", topologyTerrain);
+    const auto topologyStationB = topologyNetwork.add_station(60.0, 0.0, "Port B", topologyTerrain);
+    const auto portsA = topologyNetwork.station_ports(topologyStationA);
+    const auto portsB = topologyNetwork.station_ports(topologyStationB);
+    const auto stopsA = topologyNetwork.station_stops(topologyStationA);
+    CHECK(portsA.size() == 4U && portsB.size() == 4U && stopsA.size() == 2U);
+    CHECK(std::all_of(portsA.begin(), portsA.end(), [](const auto& port) { return port.node_id != 0U; }));
+    CHECK(std::all_of(stopsA.begin(), stopsA.end(), [](const auto& stop) { return stop.node_id != 0U; }));
+    const auto portSnap = topologyNetwork.find_snap_target({portsA[1].x + 0.1, portsA[1].z, 1.0,
+        rail::RailElevationMode::Surface, false, true, false});
+    CHECK(portSnap && portSnap->kind == rail::RailSnapKind::StationPort && portSnap->node_id == portsA[1].node_id);
+    const auto approach = topologyNetwork.build_track({portsA[1].x, portsA[1].z, portsB[0].x, portsB[0].z}, topologyTerrain);
+    CHECK(approach.success());
+    const auto portRoute = topologyNetwork.route_between_stations(topologyStationA, topologyStationB);
+    CHECK(portRoute.size() == 1U && portRoute.front() == approach.edge);
+    const auto topologyDepot = topologyNetwork.add_depot(portsA[1].x, portsA[1].z, topologyTerrain);
+    CHECK(topologyNetwork.depot_has_physical_connection(topologyDepot));
+    const auto topologyHash = topologyNetwork.state_hash();
+    const auto topologyEdgeCount = topologyNetwork.edges().size();
+    const std::array<rail::RailTrackPlacementRequest, 2U> atomicRequests{{
+        {portsA[3].x, portsA[3].z, portsB[2].x, portsB[2].z},
+        {0.0, 0.0, 0.1, 0.0},
+    }};
+    const auto failedBatch = topologyNetwork.build_tracks_atomic(atomicRequests, topologyTerrain);
+    CHECK(!failedBatch.success() && failedBatch.failed_segment == 1U && failedBatch.edge_ids.empty());
+    CHECK(topologyNetwork.edges().size() == topologyEdgeCount && topologyNetwork.state_hash() == topologyHash);
+
+    // v1 saves only had a station centre plus a nearby endpoint.  Restoring
+    // them derives port and stop nodes, then retains the legacy connection.
+    rail::RailPersistentState legacyRailState{};
+    legacyRailState.nodes = {{1U, 0.0, 0.0, 0.0}, {2U, 60.0, 0.0, 0.0}};
+    rail::RailEdge legacyApproach{};
+    legacyApproach.id = 1U;
+    legacyApproach.from = 1U;
+    legacyApproach.to = 2U;
+    legacyApproach.length = 60.0;
+    legacyRailState.edges.push_back(legacyApproach);
+    rail::RailStation legacyStationA{};
+    legacyStationA.id = 1U;
+    legacyStationA.name = "Legacy A";
+    rail::RailStation legacyStationB{};
+    legacyStationB.id = 2U;
+    legacyStationB.name = "Legacy B";
+    legacyStationB.x = 60.0;
+    legacyRailState.stations = {legacyStationA, legacyStationB};
+    legacyRailState.next_node_id = 3U;
+    legacyRailState.next_edge_id = 2U;
+    legacyRailState.next_station_id = 3U;
+    rail::RailNetwork legacyRailNetwork;
+    CHECK(legacyRailNetwork.restore_persistent_state(legacyRailState, &error));
+    const auto legacyRoute = legacyRailNetwork.route_between_stations(1U, 2U);
+    CHECK(legacyRailNetwork.station_ports(1U).size() == 4U && legacyRoute.size() == 1U && legacyRoute.front() == 1U);
+    const auto repairedState = legacyRailNetwork.capture_persistent_state();
+    rail::RailNetwork repairedReload;
+    CHECK(repairedReload.restore_persistent_state(repairedState, &error));
+    CHECK(repairedReload.state_hash() == legacyRailNetwork.state_hash());
 
     const auto verticalRoot = publishRoot / "rail_presets";
     const auto verticalStationPath = verticalRoot / "surface_side_platform.mstation";
