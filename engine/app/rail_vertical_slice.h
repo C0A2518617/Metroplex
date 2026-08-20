@@ -2,13 +2,17 @@
 
 #include "engine/assets/published_asset_catalog.h"
 #include "engine/graphics/rail_render.h"
+#include "engine/rail/rail_vehicle_runtime.h"
 #include "engine/rail/station_builder.h"
 #include "engine/rail/train_builder.h"
 
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <memory>
+#include <span>
 #include <string>
+#include <string_view>
 
 namespace metroplex::app {
 
@@ -33,11 +37,21 @@ public:
     bool load_train(const std::filesystem::path& artifact, const rail::RailNetwork& network,
         const assets::PublishedAssetCatalog& catalog, std::string* error = nullptr);
 
+    // Called once for each simulation step.  The vehicle runtime owns its
+    // own fixed tick, so wall-clock rendering never advances a train.
+    void tick(const rail::RailNetwork& network);
+
     void clear_station() noexcept;
     void clear_train() noexcept;
 
     [[nodiscard]] bool station_visible() const noexcept { return station_visible_; }
+    // A loaded artifact is not necessarily safe to render.  A train becomes
+    // visible only while its service is active, depot-connected, and has a
+    // valid bound route.
     [[nodiscard]] bool train_visible() const noexcept { return train_visible_; }
+    [[nodiscard]] bool train_loaded() const noexcept { return train_loaded_; }
+    [[nodiscard]] bool train_operating() const noexcept { return train_visible_; }
+    [[nodiscard]] std::span<const rail::RailVehiclePose> train_poses() const noexcept;
     [[nodiscard]] assets::AssetRevision dependency() const noexcept { return dependency_; }
     [[nodiscard]] std::uint64_t revision() const noexcept { return revision_; }
     [[nodiscard]] const std::string& status() const noexcept { return status_; }
@@ -55,14 +69,25 @@ public:
 
 private:
     bool fail(std::string message, std::string* error);
+    [[nodiscard]] bool bind_train_runtime(const rail::RailNetwork&, std::string& error);
+    [[nodiscard]] std::uint64_t binding_signature(const rail::RailNetwork&) const noexcept;
+    void refresh_train_presentation(const rail::RailNetwork&,
+        const rail::RailVehicleTickResult* tick_result = nullptr);
+    void set_train_presentation(bool visible, std::string_view status);
 
     bool station_visible_ = false;
     bool train_visible_ = false;
+    bool train_loaded_ = false;
     assets::AssetRevision dependency_{};
     rail::StationDocument station_document_{};
     rail::StationRuntimeDescriptor station_runtime_{};
     rail::TrainDocument train_document_{};
     rail::TrainRuntimeSpec train_runtime_{};
+    std::unique_ptr<rail::RailVehicleRuntime> train_vehicle_runtime_;
+    std::string train_binding_error_;
+    std::uint64_t pending_binding_signature_ = 0U;
+    bool binding_attempted_ = false;
+    bool topology_rebind_attempted_ = false;
     std::string status_ = "Rail presets are not generated";
     std::uint64_t revision_ = 0U;
 };

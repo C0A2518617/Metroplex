@@ -375,12 +375,22 @@ int main() {
     verticalService.route_edges = {1};
     verticalService.stops = {1, 2};
     verticalService.stopping_pattern = {true, true};
+    verticalService.depot_id = 1;
+    verticalService.assigned_trainsets = 1U;
+    verticalService.state = rail::RailOperatingState::Active;
+    rail::RailDepot verticalDepot;
+    verticalDepot.id = 1;
+    verticalDepot.elevation = 1.0;
+    verticalDepot.trainset_capacity = 4U;
+    verticalRailState.depots.push_back(verticalDepot);
     verticalRailState.services.push_back(verticalService);
     verticalRailState.next_node_id = 3;
     verticalRailState.next_edge_id = 2;
     verticalRailState.next_station_id = 3;
+    verticalRailState.next_depot_id = 2;
     verticalRailState.next_service_id = 2;
     CHECK(network.restore_persistent_state(verticalRailState, &error));
+    CHECK(network.depot_has_physical_connection(1U));
 
     // The playable two-track station slice exposes real approach ports and
     // platform stop nodes.  A route must use those nodes, while the returned
@@ -468,13 +478,30 @@ int main() {
         verticalTrainPath, &error));
     CHECK(std::filesystem::exists(verticalStationPath));
     CHECK(std::filesystem::exists(verticalTrainPath));
-    CHECK(verticalSlice.station_visible() && verticalSlice.train_visible());
+    CHECK(verticalSlice.station_visible() && verticalSlice.train_loaded() &&
+        verticalSlice.train_visible());
+    CHECK(verticalSlice.train_poses().size() == 1U &&
+        verticalSlice.train_poses().front().valid);
+    const auto initialTrainX = verticalSlice.train_poses().front().x;
+    const auto revisionBeforeFirstTrainTick = verticalSlice.revision();
+    verticalSlice.tick(network);
+    CHECK(verticalSlice.revision() > revisionBeforeFirstTrainTick);
+    for (std::uint32_t tick = 1U; tick < 100U; ++tick) verticalSlice.tick(network);
+    CHECK(verticalSlice.train_poses().front().x > initialTrainX + 1.0);
+    CHECK(network.set_service_state(1U, rail::RailOperatingState::Suspended));
+    verticalSlice.tick(network);
+    CHECK(verticalSlice.train_loaded() && !verticalSlice.train_visible());
+    CHECK(network.set_service_state(1U, rail::RailOperatingState::Active));
+    verticalSlice.tick(network);
+    CHECK(verticalSlice.train_visible() && verticalSlice.train_poses().front().valid);
 
     auto combinedRailMesh = graphics::build_rail_mesh(network);
     const auto baseRailVertices = combinedRailMesh.vertices.size();
+    const auto revisionBeforeRailVisualAppend = verticalSlice.revision();
     app::RailVerticalSliceMeshMetrics verticalMetrics;
     CHECK(verticalSlice.append_visuals(combinedRailMesh, network, 5.0,
         0.0, 0.0, 0.0, &verticalMetrics));
+    CHECK(verticalSlice.revision() == revisionBeforeRailVisualAppend);
     CHECK(verticalMetrics.vertices == 240U && verticalMetrics.indices == 840U);
     CHECK(verticalMetrics.additional_draws == 0U && verticalMetrics.additional_uploads == 0U);
     CHECK(combinedRailMesh.vertices.size() == baseRailVertices + verticalMetrics.vertices);
@@ -483,6 +510,17 @@ int main() {
     app::RailVerticalSliceRuntime reloadedVerticalSlice;
     CHECK(reloadedVerticalSlice.load_station(verticalStationPath, published, &error));
     CHECK(reloadedVerticalSlice.load_train(verticalTrainPath, network, published, &error));
+    CHECK(network.set_service_state(1U, rail::RailOperatingState::Suspended));
+    CHECK(network.assign_trainsets(1U, 0U));
+    app::RailVerticalSliceRuntime deferredVerticalSlice;
+    CHECK(deferredVerticalSlice.load_train(verticalTrainPath, network, published, &error));
+    CHECK(deferredVerticalSlice.train_loaded() && !deferredVerticalSlice.train_visible() &&
+        deferredVerticalSlice.train_poses().empty());
+    CHECK(network.assign_trainsets(1U, 1U));
+    CHECK(network.set_service_state(1U, rail::RailOperatingState::Active));
+    deferredVerticalSlice.tick(network);
+    CHECK(deferredVerticalSlice.train_visible() &&
+        deferredVerticalSlice.train_poses().size() == 1U);
     const auto preservedRevision = reloadedVerticalSlice.revision();
     CHECK(!reloadedVerticalSlice.generate_train({publishedRef.id, 999U}, 1,
         network, published, verticalTrainPath, &error));

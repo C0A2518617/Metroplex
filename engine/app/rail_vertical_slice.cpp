@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <memory>
 #include <system_error>
 
 namespace metroplex::app {
@@ -36,6 +37,17 @@ const rail::RailService* find_service(const rail::RailNetwork& network,
     return found == network.services().end() ? nullptr : &*found;
 }
 
+constexpr std::uint64_t initial_binding_hash = 1469598103934665603ULL;
+
+std::uint64_t mix_binding_hash(std::uint64_t hash, std::uint64_t value) noexcept {
+    return (hash ^ value) * 1099511628211ULL;
+}
+
+bool is_operating_vehicle(rail::RailVehicleStatus status) noexcept {
+    return status == rail::RailVehicleStatus::Running ||
+        status == rail::RailVehicleStatus::Dwelling;
+}
+
 graphics::RailPresetPlacement station_placement(const rail::RailNetwork& network,
     double fallback_x, double fallback_z, double fallback_elevation) {
     graphics::RailPresetPlacement placement{fallback_x, fallback_z, fallback_elevation, 0.0};
@@ -52,39 +64,6 @@ graphics::RailPresetPlacement station_placement(const rail::RailNetwork& network
     if (from != nullptr && to != nullptr)
         placement.heading_radians = std::atan2(to->z - from->z, to->x - from->x);
     return placement;
-}
-
-bool train_placement(const rail::TrainDocument& document, const rail::RailNetwork& network,
-    double visual_time_seconds, graphics::RailPresetPlacement& placement) {
-    if (!std::isfinite(visual_time_seconds)) return false;
-    const rail::RailService* service = document.service_id == 0U ? nullptr :
-        find_service(network, document.service_id);
-    const std::size_t route_size = service == nullptr ? 0U : service->route_edges.size();
-    const double phase = std::fmod(std::max(0.0, visual_time_seconds) * 0.02, 1.0);
-
-    const rail::RailEdge* edge = nullptr;
-    double edge_position = phase;
-    if (route_size != 0U) {
-        const double route_position = phase * static_cast<double>(route_size);
-        const auto route_index = std::min(static_cast<std::size_t>(route_position), route_size - 1U);
-        edge = find_edge(network, service->route_edges[route_index]);
-        edge_position = route_position - static_cast<double>(route_index);
-    }
-    if (edge == nullptr) {
-        const auto found = std::find_if(network.edges().begin(), network.edges().end(),
-            [](const auto& candidate) { return candidate.enabled; });
-        if (found == network.edges().end()) return false;
-        edge = &*found;
-    }
-
-    const auto* from = find_node(network, edge->from);
-    const auto* to = find_node(network, edge->to);
-    if (from == nullptr || to == nullptr) return false;
-    placement.x = from->x + (to->x - from->x) * edge_position;
-    placement.z = from->z + (to->z - from->z) * edge_position;
-    placement.elevation = from->elevation + (to->elevation - from->elevation) * edge_position;
-    placement.heading_radians = std::atan2(to->z - from->z, to->x - from->x);
-    return true;
 }
 
 bool append_mesh(graphics::RoadRenderMesh& destination,
@@ -125,6 +104,151 @@ bool RailVerticalSliceRuntime::fail(std::string message, std::string* error) {
     return false;
 }
 
+std::uint64_t RailVerticalSliceRuntime::binding_signature(
+    const rail::RailNetwork& network) const noexcept {
+    std::uint64_t hash = initial_binding_hash;
+    const auto add = [&hash](std::uint64_t value) { hash = mix_binding_hash(hash, value); };
+    add(train_runtime_.formation_hash);
+    add(train_runtime_.service_id);
+    add(train_runtime_.trainsets);
+
+    const auto* service = find_service(network, train_runtime_.service_id);
+    if (service == nullptr) return hash;
+    add(service->id);
+    add(static_cast<std::uint64_t>(service->state));
+    add(service->depot_id);
+    add(service->assigned_trainsets);
+    add(network.depot_has_physical_connection(service->depot_id) ? 1U : 0U);
+    // Service edits are cheap to fingerprint here.  RailVehicleRuntime
+    // independently validates route edges/nodes every fixed tick, so we do
+    // not repeat its O(route * topology lookup) work merely to decide whether
+    // a pending asset should retry binding.
+    add(service->route_edges.size());
+    for (const auto edge_id : service->route_edges) add(edge_id);
+    add(service->stops.size());
+    for (const auto station : service->stops) add(station);
+    add(service->stopping_pattern.size());
+    for (const auto stopping : service->stopping_pattern) add(stopping ? 1U : 0U);
+    return hash;
+}
+
+bool RailVerticalSliceRuntime::bind_train_runtime(const rail::RailNetwork& network,
+    std::string& error) {
+    if (train_runtime_.service_id == 0U) {
+        error = "select a rail service for the train asset";
+        return false;
+    }
+
+    // The operating service remains the authority for the number of consists
+    // assigned to its physically connected depot.  The asset defines the
+    // formation and motion properties; it never silently overwrites the
+    // player's service allocation while being loaded or previewed.
+    auto candidate = std::make_unique<rail::RailVehicleRuntime>();
+    const auto result = candidate->bind_service(network, train_runtime_.service_id,
+        rail::make_rail_vehicle_motion_spec(train_runtime_));
+    if (!result.success()) {
+        error = std::string(rail::rail_vehicle_bind_status_message(result.status));
+        return false;
+    }
+    train_vehicle_runtime_ = std::move(candidate);
+    train_binding_error_.clear();
+    return true;
+}
+
+void RailVerticalSliceRuntime::set_train_presentation(bool visible, std::string_view status) {
+    if (train_visible_ == visible && status_ == status) return;
+    train_visible_ = visible;
+    status_.assign(status);
+    ++revision_;
+}
+
+void RailVerticalSliceRuntime::refresh_train_presentation(const rail::RailNetwork& network,
+    const rail::RailVehicleTickResult* tick_result) {
+    if (!train_loaded_) return;
+    const auto* service = find_service(network, train_runtime_.service_id);
+    if (service == nullptr) {
+        set_train_presentation(false, "Train asset is waiting: its rail service no longer exists");
+        return;
+    }
+    if (service->state != rail::RailOperatingState::Active) {
+        set_train_presentation(false,
+            "Train asset is waiting for its rail service to be activated");
+        return;
+    }
+    if (service->depot_id == 0U || !network.depot_has_physical_connection(service->depot_id)) {
+        set_train_presentation(false,
+            "Train asset is waiting for a physically connected depot");
+        return;
+    }
+    if (service->assigned_trainsets == 0U) {
+        set_train_presentation(false,
+            "Train asset is waiting for a trainset assignment");
+        return;
+    }
+    if (train_vehicle_runtime_ == nullptr) {
+        set_train_presentation(false, train_binding_error_.empty() ?
+            "Train asset is waiting for a valid rail route" :
+            "Train asset is waiting: " + train_binding_error_);
+        return;
+    }
+
+    const auto states = train_vehicle_runtime_->states();
+    const auto poses = train_vehicle_runtime_->poses();
+    if (states.empty() || states.size() != poses.size()) {
+        set_train_presentation(false,
+            "Train asset is waiting for a valid rail vehicle binding");
+        return;
+    }
+
+    std::size_t running = 0U;
+    std::size_t dwelling = 0U;
+    std::size_t inactive = 0U;
+    std::size_t invalid = 0U;
+    std::size_t transition_limited = 0U;
+    for (std::size_t index = 0U; index < states.size(); ++index) {
+        switch (states[index].status) {
+        case rail::RailVehicleStatus::Running:
+            if (poses[index].valid) ++running;
+            else ++invalid;
+            break;
+        case rail::RailVehicleStatus::Dwelling:
+            if (poses[index].valid) ++dwelling;
+            else ++invalid;
+            break;
+        case rail::RailVehicleStatus::ServiceInactive:
+            ++inactive;
+            break;
+        case rail::RailVehicleStatus::RouteInvalid:
+            ++invalid;
+            break;
+        case rail::RailVehicleStatus::TransitionLimitReached:
+            ++transition_limited;
+            break;
+        }
+    }
+    if (tick_result != nullptr && tick_result->invalid_vehicles != 0U) ++invalid;
+    if (invalid != 0U) {
+        set_train_presentation(false,
+            "Train asset stopped: its rail route is invalid or disconnected");
+        return;
+    }
+    if (transition_limited != 0U) {
+        set_train_presentation(false,
+            "Train asset stopped: the rail route has too many short transitions");
+        return;
+    }
+    if (inactive != 0U || running + dwelling == 0U) {
+        set_train_presentation(false,
+            "Train asset is waiting for its rail service to be activated");
+        return;
+    }
+    if (running == 0U && dwelling != 0U) {
+        set_train_presentation(true, "Train is dwelling at a station");
+        return;
+    }
+    set_train_presentation(true, "Train is running on its assigned rail service");
+}
+
 bool RailVerticalSliceRuntime::generate_station(assets::AssetRevision dependency,
     const assets::PublishedAssetCatalog& catalog,
     const std::filesystem::path& artifact, std::string* error) {
@@ -157,9 +281,6 @@ bool RailVerticalSliceRuntime::generate_train(assets::AssetRevision dependency,
     std::string operation_error;
     if (!rail::compile_train(document, network, catalog, runtime, &operation_error))
         return fail(operation_error.empty() ? "Train preset validation failed" : operation_error, error);
-    graphics::RailPresetPlacement initial_placement{};
-    if (!train_placement(document, network, 0.0, initial_placement))
-        return fail("A valid rail edge is required to display the train preset", error);
     if (!ensure_parent_directory(artifact, operation_error) ||
         !rail::save_train_document(artifact, document, &operation_error)) {
         return fail(operation_error.empty() ? "Train artifact save failed" : operation_error, error);
@@ -167,10 +288,18 @@ bool RailVerticalSliceRuntime::generate_train(assets::AssetRevision dependency,
     train_document_ = std::move(document);
     train_runtime_ = std::move(runtime);
     dependency_ = dependency;
-    train_visible_ = true;
-    status_ = service == 0U ? "10-car 6M4T train generated on the first rail edge" :
-        "10-car 6M4T train generated for an existing service";
-    ++revision_;
+    train_loaded_ = true;
+    train_visible_ = false;
+    train_vehicle_runtime_.reset();
+    pending_binding_signature_ = binding_signature(network);
+    binding_attempted_ = true;
+    topology_rebind_attempted_ = false;
+    if (!bind_train_runtime(network, operation_error)) {
+        train_binding_error_ = operation_error;
+        set_train_presentation(false, "Train asset generated; waiting: " + operation_error);
+    } else {
+        refresh_train_presentation(network);
+    }
     if (error != nullptr) error->clear();
     return true;
 }
@@ -204,17 +333,70 @@ bool RailVerticalSliceRuntime::load_train(const std::filesystem::path& artifact,
         !rail::compile_train(document, network, catalog, runtime, &operation_error)) {
         return fail(operation_error.empty() ? "Train artifact load failed" : operation_error, error);
     }
-    graphics::RailPresetPlacement initial_placement{};
-    if (!train_placement(document, network, 0.0, initial_placement))
-        return fail("A valid rail edge is required to display the train artifact", error);
     train_document_ = std::move(document);
     train_runtime_ = std::move(runtime);
     dependency_ = train_document_.cars.front().asset;
-    train_visible_ = true;
-    status_ = "Train artifact loaded";
-    ++revision_;
+    train_loaded_ = true;
+    train_visible_ = false;
+    train_vehicle_runtime_.reset();
+    pending_binding_signature_ = binding_signature(network);
+    binding_attempted_ = true;
+    topology_rebind_attempted_ = false;
+    if (!bind_train_runtime(network, operation_error)) {
+        train_binding_error_ = operation_error;
+        set_train_presentation(false, "Train asset loaded; waiting: " + operation_error);
+    } else {
+        refresh_train_presentation(network);
+    }
     if (error != nullptr) error->clear();
     return true;
+}
+
+void RailVerticalSliceRuntime::tick(const rail::RailNetwork& network) {
+    if (!train_loaded_) return;
+
+    const auto signature = binding_signature(network);
+    if (signature != pending_binding_signature_) {
+        pending_binding_signature_ = signature;
+        binding_attempted_ = false;
+        topology_rebind_attempted_ = false;
+        train_vehicle_runtime_.reset();
+    }
+    if (train_vehicle_runtime_ == nullptr && !binding_attempted_) {
+        binding_attempted_ = true;
+        std::string operation_error;
+        if (!bind_train_runtime(network, operation_error)) {
+            train_binding_error_ = operation_error;
+            set_train_presentation(false, "Train asset is waiting: " + operation_error);
+            return;
+        }
+    }
+    if (train_vehicle_runtime_ == nullptr) {
+        refresh_train_presentation(network);
+        return;
+    }
+    auto result = train_vehicle_runtime_->tick(network);
+    // Topology edits are detected by RailVehicleRuntime itself.  Rebind once
+    // against the edited route so a valid speed/geometry change restarts the
+    // consist deterministically; an invalid route remains hidden until a
+    // subsequent service/depot edit changes the pending signature.
+    if (result.invalid_vehicles != 0U && !topology_rebind_attempted_) {
+        topology_rebind_attempted_ = true;
+        train_vehicle_runtime_.reset();
+        binding_attempted_ = true;
+        std::string operation_error;
+        if (!bind_train_runtime(network, operation_error)) {
+            train_binding_error_ = operation_error;
+            set_train_presentation(false, "Train asset stopped: " + operation_error);
+            return;
+        }
+        result = train_vehicle_runtime_->tick(network);
+    }
+    refresh_train_presentation(network, &result);
+    // The renderer uses this revision as its pose cache key.  Increment only
+    // from the simulation fixed tick (or an explicit presentation change),
+    // never from a frame-time animation path.
+    if (result.running_vehicles != 0U || result.dwelling_vehicles != 0U) ++revision_;
 }
 
 void RailVerticalSliceRuntime::clear_station() noexcept {
@@ -227,16 +409,30 @@ void RailVerticalSliceRuntime::clear_station() noexcept {
 
 void RailVerticalSliceRuntime::clear_train() noexcept {
     train_visible_ = false;
+    train_loaded_ = false;
     train_document_ = {};
     train_runtime_ = {};
+    train_vehicle_runtime_.reset();
+    train_binding_error_.clear();
+    pending_binding_signature_ = 0U;
+    binding_attempted_ = false;
+    topology_rebind_attempted_ = false;
     status_ = "Train visual removed; artifact retained";
     ++revision_;
+}
+
+std::span<const rail::RailVehiclePose> RailVerticalSliceRuntime::train_poses() const noexcept {
+    return train_vehicle_runtime_ == nullptr ? std::span<const rail::RailVehiclePose>{} :
+        train_vehicle_runtime_->poses();
 }
 
 bool RailVerticalSliceRuntime::append_visuals(graphics::RoadRenderMesh& rail_mesh,
     const rail::RailNetwork& network, double visual_time_seconds,
     double fallback_x, double fallback_z, double fallback_elevation,
     RailVerticalSliceMeshMetrics* metrics) const {
+    // Rendering is intentionally read-only.  Train poses advance only from
+    // tick(), which keeps the asset train deterministic at any frame rate.
+    (void)visual_time_seconds;
     graphics::RoadRenderMesh station_mesh;
     graphics::RoadRenderMesh train_mesh;
     if (station_visible_) {
@@ -245,9 +441,17 @@ bool RailVerticalSliceRuntime::append_visuals(graphics::RoadRenderMesh& rail_mes
         if (station_mesh.vertices.empty()) return false;
     }
     if (train_visible_) {
-        graphics::RailPresetPlacement placement{};
-        if (!train_placement(train_document_, network, visual_time_seconds, placement)) return false;
-        train_mesh = graphics::build_commuter_train_visual(train_document_, placement);
+        if (train_vehicle_runtime_ == nullptr) return false;
+        const auto states = train_vehicle_runtime_->states();
+        const auto poses = train_vehicle_runtime_->poses();
+        if (states.empty() || states.size() != poses.size()) return false;
+        for (std::size_t index = 0U; index < poses.size(); ++index) {
+            if (!poses[index].valid || !is_operating_vehicle(states[index].status)) continue;
+            const graphics::RailPresetPlacement placement{poses[index].x, poses[index].z,
+                poses[index].elevation, poses[index].heading_radians};
+            const auto vehicle_mesh = graphics::build_commuter_train_visual(train_document_, placement);
+            if (vehicle_mesh.vertices.empty() || !append_mesh(train_mesh, vehicle_mesh)) return false;
+        }
         if (train_mesh.vertices.empty()) return false;
     }
 

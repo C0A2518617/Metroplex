@@ -3164,6 +3164,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 << ",\"railPresets\":{\"stationVisible\":"
                 << (rail_vertical_slice.station_visible() ? "true" : "false")
                 << ",\"trainVisible\":" << (rail_vertical_slice.train_visible() ? "true" : "false")
+                << ",\"trainLoaded\":" << (rail_vertical_slice.train_loaded() ? "true" : "false")
+                << ",\"trainOperating\":" << (rail_vertical_slice.train_operating() ? "true" : "false")
                 << ",\"status\":\"" << json_escape(rail_vertical_slice.status()) << "\"}}";
         };
         const auto process_player_commands = [&] {
@@ -4627,12 +4629,64 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             published_asset_catalog, station_preset_artifact, &builder_error);
                     } else if (action == "generateTrain") {
                         const auto dependency = selected_published_revision();
-                        const auto service = rail_network.services().empty() ? 0U :
-                            rail_network.services().front().id;
                         if (!dependency) builder_error = "Publish or select an Asset revision first";
-                        else (void)rail_vertical_slice.generate_train(*dependency, service,
-                            rail_network, published_asset_catalog, train_preset_artifact,
-                            &builder_error);
+                        else {
+                            // A line can legitimately be confirmed before its depot is built.
+                            // Generating its first asset train is the convenient point to
+                            // connect an available depot, allocate a formation, and start it.
+                            const auto services = rail_network.services();
+                            auto service = std::find_if(services.begin(), services.end(),
+                                [&](const auto& candidate) {
+                                    return candidate.id == managed_rail_service &&
+                                        !candidate.route_edges.empty();
+                                });
+                            if (service == services.end()) {
+                                service = std::find_if(services.begin(), services.end(),
+                                    [](const auto& candidate) { return !candidate.route_edges.empty(); });
+                            }
+                            if (service == services.end()) {
+                                builder_error = "Confirm a rail line with at least two station stops first";
+                            } else {
+                                const auto service_id = service->id;
+                                const auto depots = rail_network.depots();
+                                const auto connected_depot = std::find_if(depots.begin(),
+                                    depots.end(), [&](const rail::RailDepot& depot) {
+                                        return depot.id == service->depot_id && depot.enabled &&
+                                            rail_network.depot_has_physical_connection(depot.id);
+                                    });
+                                const auto any_connected_depot = connected_depot != depots.end() ?
+                                    connected_depot : std::find_if(depots.begin(),
+                                        depots.end(), [&rail_network](const rail::RailDepot& depot) {
+                                            return depot.enabled && rail_network.depot_has_physical_connection(depot.id);
+                                        });
+                                if (any_connected_depot == depots.end()) {
+                                    builder_error = "Place a depot snapped to an enabled rail track before generating a train";
+                                } else if (!rail_network.assign_depot(service_id, any_connected_depot->id)) {
+                                    builder_error = "Could not assign the connected depot to this rail line";
+                                } else {
+                                    const auto configured_services = rail_network.services();
+                                    const auto configured = std::find_if(configured_services.begin(),
+                                        configured_services.end(), [service_id](const auto& candidate) {
+                                            return candidate.id == service_id;
+                                        });
+                                    const auto requested_trainsets = configured == configured_services.end() ||
+                                        configured->assigned_trainsets == 0U ? 1U : configured->assigned_trainsets;
+                                    const bool assigned = rail_network.assign_trainsets(service_id,
+                                        requested_trainsets);
+                                    if (!assigned) {
+                                        builder_error = "The connected depot has no capacity for this trainset";
+                                    } else if (!rail_network.set_service_state(service_id,
+                                        rail::RailOperatingState::Active)) {
+                                        builder_error = "The rail service could not be activated; check its depot connection";
+                                    } else {
+                                        managed_rail_service = service_id;
+                                        (void)rail_vertical_slice.generate_train(*dependency, service_id,
+                                            rail_network, published_asset_catalog, train_preset_artifact,
+                                            &builder_error);
+                                    }
+                                }
+                            }
+                        }
                     } else if (action == "loadStationPreset") {
                         (void)rail_vertical_slice.load_station(station_preset_artifact,
                             published_asset_catalog, &builder_error);
@@ -4747,7 +4801,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             if (connected_depot != rail_network.depots().end()) {
                                 service_ready = rail_network.assign_depot(result.service_id,
                                     connected_depot->id) &&
-                                    rail_network.assign_trainsets(result.service_id, 2U) &&
+                                    rail_network.assign_trainsets(result.service_id, 1U) &&
                                     rail_network.set_service_state(result.service_id,
                                         rail::RailOperatingState::Active);
                             }
@@ -6287,6 +6341,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 for (std::uint8_t simulation_step = 0U; simulation_step < simulation_steps; ++simulation_step) {
                     ++utility_tick;
                     rail_network.tick(utility_tick);
+                    rail_vertical_slice.tick(rail_network);
                     if (routing_debounce.advance_frame()) {
                     compile_routing();
                     assignment_delay_frames = 2U;
@@ -6435,8 +6490,6 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             {
                 METROPLEX_ZONE_SCOPED("rendering");
                 renderer.set_camera(camera);
-                const bool animated_rail = std::any_of(rail_network.services().begin(), rail_network.services().end(),
-                    [](const auto& service) { return service.state == rail::RailOperatingState::Active && service.assigned_trainsets > 0U; });
                 const auto rail_zoom_band = graphics::metro_zoom_band(camera.world_height,
                     static_cast<double>(window.width()) / std::max(1U, window.height()));
                 // Detailed rail is one upload/draw today, so build only the
@@ -6458,10 +6511,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     rail_render_bounds.minimum_y != cached_rail_render_bounds.minimum_y ||
                     rail_render_bounds.maximum_x != cached_rail_render_bounds.maximum_x ||
                     rail_render_bounds.maximum_y != cached_rail_render_bounds.maximum_y;
-                const bool animated_vertical_slice = rail_vertical_slice.train_visible();
                 if (graphics::metro_draw_local_roads(rail_zoom_band) &&
-                    (animated_rail || animated_vertical_slice ||
-                        cached_rail_render_hash != rail_network.state_hash() || rail_bounds_changed ||
+                    (cached_rail_render_hash != rail_network.state_hash() || rail_bounds_changed ||
                         cached_rail_slice_revision != rail_vertical_slice.revision())) {
                     auto rail_mesh = graphics::build_rail_mesh(
                         rail_network, static_cast<double>(utility_tick) * 0.05,
