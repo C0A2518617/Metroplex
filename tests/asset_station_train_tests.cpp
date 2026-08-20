@@ -411,17 +411,41 @@ int main() {
     CHECK(portsA.size() == 4U && portsB.size() == 4U && stopsA.size() == 2U);
     CHECK(std::all_of(portsA.begin(), portsA.end(), [](const auto& port) { return port.node_id != 0U; }));
     CHECK(std::all_of(stopsA.begin(), stopsA.end(), [](const auto& stop) { return stop.node_id != 0U; }));
+    const auto canonicalPort = topologyNetwork.station_port(topologyStationA, 0U, 1U);
+    const auto oppositePort = topologyNetwork.opposite_station_port(topologyStationA, 0U, 1U);
+    const auto parallelPort = topologyNetwork.parallel_station_port(topologyStationA, 0U, 1U);
+    CHECK(canonicalPort && canonicalPort->node_id == portsA[1].node_id);
+    CHECK(oppositePort && oppositePort->node_id == portsA[0].node_id);
+    CHECK(parallelPort && parallelPort->node_id == portsA[3].node_id);
+    CHECK(!topologyNetwork.station_port(topologyStationA, 2U, 0U));
+    CHECK(!topologyNetwork.parallel_station_port(topologyStationA, 0U, 2U));
     const auto portSnap = topologyNetwork.find_snap_target({portsA[1].x + 0.1, portsA[1].z, 1.0,
         rail::RailElevationMode::Surface, false, true, false});
     CHECK(portSnap && portSnap->kind == rail::RailSnapKind::StationPort && portSnap->node_id == portsA[1].node_id);
-    const auto approach = topologyNetwork.build_track({portsA[1].x, portsA[1].z, portsB[0].x, portsB[0].z}, topologyTerrain);
-    CHECK(approach.success());
+    const auto pairedSnapPort = topologyNetwork.parallel_station_port(*portSnap);
+    const auto pairedDestination = topologyNetwork.parallel_station_port(topologyStationB, 0U, 0U);
+    CHECK(pairedSnapPort && pairedSnapPort->node_id == portsA[3].node_id);
+    CHECK(pairedDestination && pairedDestination->node_id == portsB[2].node_id);
+    // Station-internal stops and ports are real nodes, but callers that did
+    // not request that topology must not receive them disguised as generic
+    // construction nodes.
+    CHECK(!topologyNetwork.find_snap_target({portsA[1].x, portsA[1].z, 1.0,
+        rail::RailElevationMode::Surface, true, false, false}));
+    CHECK(!topologyNetwork.find_snap_target({stopsA[0].x, stopsA[0].z, 1.0,
+        rail::RailElevationMode::Surface, true, false, false}));
+    const std::array<rail::RailTrackPlacementRequest, 2U> pairedApproachRequests{{
+        {canonicalPort->x, canonicalPort->z, portsB[0].x, portsB[0].z},
+        {pairedSnapPort->x, pairedSnapPort->z, pairedDestination->x, pairedDestination->z},
+    }};
+    const auto pairedApproach = topologyNetwork.build_tracks_atomic(pairedApproachRequests, topologyTerrain);
+    CHECK(pairedApproach.success() && pairedApproach.edge_ids.size() == 2U);
     const auto portRoute = topologyNetwork.route_between_stations(topologyStationA, topologyStationB);
-    CHECK(portRoute.size() == 1U && portRoute.front() == approach.edge);
+    CHECK(portRoute.size() == 1U && std::find(pairedApproach.edge_ids.begin(), pairedApproach.edge_ids.end(),
+        portRoute.front()) != pairedApproach.edge_ids.end());
     const auto topologyDepot = topologyNetwork.add_depot(portsA[1].x, portsA[1].z, topologyTerrain);
     CHECK(topologyNetwork.depot_has_physical_connection(topologyDepot));
     const std::array<rail::RailStationId, 2U> topologyStops{topologyStationA, topologyStationB};
-    const std::array<rail::RailEdgeId, 1U> topologyRoute{approach.edge};
+    const std::array<rail::RailEdgeId, 1U> topologyRoute{portRoute.front()};
     const auto topologyService = topologyNetwork.create_service("Port service",
         rail::RailServiceType::Local, topologyStops, topologyRoute);
     CHECK(topologyService != 0U);
@@ -467,6 +491,51 @@ int main() {
     rail::RailNetwork repairedReload;
     CHECK(repairedReload.restore_persistent_state(repairedState, &error));
     CHECK(repairedReload.state_hash() == legacyRailNetwork.state_hash());
+
+    // A close diagonal station pair is a normal playable construction: both
+    // tracks snap to their true ports, then survive the marker-free wire-save
+    // representation and still form a routable service leg after restore.
+    rail::RailNetwork diagonalNetwork;
+    const auto diagonalA = diagonalNetwork.add_station(0.0, 20.0, "Diagonal A", topologyTerrain);
+    const auto diagonalB = diagonalNetwork.add_station(25.0, 28.0, "Diagonal B", topologyTerrain);
+    const auto diagonalPortsA = diagonalNetwork.station_ports(diagonalA);
+    const auto diagonalPortsB = diagonalNetwork.station_ports(diagonalB);
+    CHECK(diagonalPortsA.size() == 4U && diagonalPortsB.size() == 4U);
+    const std::array<rail::RailTrackPlacementRequest, 2U> diagonalRequests{{
+        {diagonalPortsA[1].x, diagonalPortsA[1].z, diagonalPortsB[0].x, diagonalPortsB[0].z},
+        {diagonalPortsA[3].x, diagonalPortsA[3].z, diagonalPortsB[2].x, diagonalPortsB[2].z},
+    }};
+    const auto diagonalBuild = diagonalNetwork.build_tracks_atomic(diagonalRequests, topologyTerrain);
+    CHECK(diagonalBuild.success() && diagonalBuild.edge_ids.size() == 2U);
+    const auto diagonalRoute = diagonalNetwork.route_between_stations(diagonalA, diagonalB);
+    CHECK(diagonalRoute.size() == 1U && std::find(diagonalBuild.edge_ids.begin(),
+        diagonalBuild.edge_ids.end(), diagonalRoute.front()) != diagonalBuild.edge_ids.end());
+    const auto diagonalDepot = diagonalNetwork.add_depot(diagonalPortsA[1].x, diagonalPortsA[1].z,
+        topologyTerrain);
+    const std::array<rail::RailStationId, 2U> diagonalStops{diagonalA, diagonalB};
+    const auto diagonalService = diagonalNetwork.create_service("Diagonal local",
+        rail::RailServiceType::Local, diagonalStops, diagonalRoute);
+    CHECK(diagonalDepot != 0U && diagonalService != 0U &&
+        diagonalNetwork.assign_depot(diagonalService, diagonalDepot) &&
+        diagonalNetwork.assign_trainsets(diagonalService, 1U) &&
+        diagonalNetwork.set_service_state(diagonalService, rail::RailOperatingState::Active));
+    auto diagonalSaved = diagonalNetwork.capture_persistent_state();
+    // world_save deliberately does not serialize these derived fields; clear
+    // them here to test the exact repair path without changing save schema.
+    for (auto& edge : diagonalSaved.edges) {
+        edge.station_internal = false;
+        edge.station_id = 0U;
+        edge.station_track_index = 0U;
+    }
+    rail::RailNetwork diagonalReload;
+    CHECK(diagonalReload.restore_persistent_state(diagonalSaved, &error));
+    const auto diagonalReloadRoute = diagonalReload.route_between_stations(diagonalA, diagonalB);
+    CHECK(diagonalReload.validate_invariants() && diagonalReload.depot_has_physical_connection(diagonalDepot));
+    CHECK(diagonalReloadRoute.size() == 1U && std::find(diagonalBuild.edge_ids.begin(),
+        diagonalBuild.edge_ids.end(), diagonalReloadRoute.front()) != diagonalBuild.edge_ids.end());
+    CHECK(diagonalReload.services().size() == 1U &&
+        diagonalReload.services().front().route_edges == diagonalRoute &&
+        diagonalReload.services().front().state == rail::RailOperatingState::Active);
 
     const auto verticalRoot = publishRoot / "rail_presets";
     const auto verticalStationPath = verticalRoot / "surface_side_platform.mstation";

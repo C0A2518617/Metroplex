@@ -258,6 +258,22 @@ public:
     // so these accessors are safe for both new games and v1 saves.
     [[nodiscard]] std::vector<RailStationPort> station_ports(RailStationId station) const;
     [[nodiscard]] std::vector<RailStationStop> station_stops(RailStationId station) const;
+    // Resolve a canonical endpoint of the fixed two-track station.  The
+    // parallel helper returns the other track at the same throat; the
+    // opposite helper stays on the same track and returns its other throat.
+    // Together they let construction submit a true two-track approach as one
+    // atomic batch, rather than offsetting a snapped endpoint away from its
+    // real rail node.
+    [[nodiscard]] std::optional<RailStationPort> station_port(RailStationId station,
+        std::uint32_t track_index, std::uint32_t end_index) const;
+    [[nodiscard]] std::optional<RailStationPort> parallel_station_port(
+        RailStationId station, std::uint32_t track_index, std::uint32_t end_index) const;
+    [[nodiscard]] std::optional<RailStationPort> opposite_station_port(
+        RailStationId station, std::uint32_t track_index, std::uint32_t end_index) const;
+    // Convenience overload for a fresh StationPort snap target.  A stale or
+    // non-port target is rejected instead of guessing a different endpoint.
+    [[nodiscard]] std::optional<RailStationPort> parallel_station_port(
+        const RailSnapTarget& target) const;
     [[nodiscard]] std::optional<RailSnapTarget> find_snap_target(const RailSnapQuery& query) const;
     bool set_service_pattern(RailServiceId id, std::span<const bool> stopping_pattern);
     bool set_service_pattern(RailServiceId id, std::span<const std::uint8_t> stopping_pattern);

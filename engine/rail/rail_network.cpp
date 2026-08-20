@@ -304,6 +304,44 @@ std::vector<RailStationStop> RailNetwork::station_stops(RailStationId station_id
     return result;
 }
 
+std::optional<RailStationPort> RailNetwork::station_port(RailStationId station_id,
+    std::uint32_t track_index, std::uint32_t end_index) const {
+    if (track_index >= rail_standard_station_track_count || end_index >= 2U) return std::nullopt;
+    const auto* station = find_station(station_id);
+    if (station == nullptr) return std::nullopt;
+    const auto topology = station_topology_nodes(nodes_, *station);
+    const auto node_id = topology.ports[track_index * 2U + end_index];
+    if (node_id == 0U) return std::nullopt;
+    const auto point = station_port_point(*station, track_index, end_index);
+    return RailStationPort{station->id, node_id, track_index, end_index,
+        point.x, point.z, station->elevation, station->elevation_mode};
+}
+
+std::optional<RailStationPort> RailNetwork::parallel_station_port(RailStationId station_id,
+    std::uint32_t track_index, std::uint32_t end_index) const {
+    if (track_index >= rail_standard_station_track_count || end_index >= 2U) return std::nullopt;
+    // This playable slice deliberately has exactly two tracks.  Keeping the
+    // mapping explicit avoids silently choosing a non-deterministic neighbour
+    // when a future station asset adds more tracks.
+    static_assert(rail_standard_station_track_count == 2U,
+        "parallel_station_port must be redesigned for a station with more than two tracks");
+    return station_port(station_id, track_index == 0U ? 1U : 0U, end_index);
+}
+
+std::optional<RailStationPort> RailNetwork::opposite_station_port(RailStationId station_id,
+    std::uint32_t track_index, std::uint32_t end_index) const {
+    if (track_index >= rail_standard_station_track_count || end_index >= 2U) return std::nullopt;
+    return station_port(station_id, track_index, end_index == 0U ? 1U : 0U);
+}
+
+std::optional<RailStationPort> RailNetwork::parallel_station_port(
+    const RailSnapTarget& target) const {
+    if (target.kind != RailSnapKind::StationPort) return std::nullopt;
+    const auto source = station_port(target.station_id, target.track_index, target.end_index);
+    if (!source || source->node_id != target.node_id) return std::nullopt;
+    return parallel_station_port(target.station_id, target.track_index, target.end_index);
+}
+
 std::optional<RailSnapTarget> RailNetwork::find_snap_target(const RailSnapQuery& query) const {
     if (!std::isfinite(query.x) || !std::isfinite(query.z) || !std::isfinite(query.radius) ||
         query.radius <= 0.0) return std::nullopt;
@@ -327,25 +365,41 @@ std::optional<RailSnapTarget> RailNetwork::find_snap_target(const RailSnapQuery&
         }
     };
 
+    // Internal station nodes must never leak out as generic rail nodes.  In
+    // particular, a construction query that asks only for ports must not snap
+    // to the midpoint of a platform just because that stop is implemented as
+    // a real graph node.  Restrict the topology lookup to stations close
+    // enough to contribute a candidate so this remains inexpensive while a
+    // player moves the construction cursor over a large map.
+    std::unordered_set<RailNodeId> reserved_station_nodes;
+    const double station_reach = std::hypot(rail_standard_station_half_length,
+        rail_standard_station_track_offset) + station_topology_position_epsilon;
     for (const auto& station : stations_) {
-        if (station.elevation_mode != query.elevation_mode) continue;
-        if (query.include_station_ports) {
-            for (const auto& port : station_ports(station.id)) {
-                if (port.node_id == 0U) continue;
-                consider({RailSnapKind::StationPort, port.node_id, port.station_id, port.track_index,
-                    port.end_index, port.x, port.z, port.elevation, 0.0, port.elevation_mode});
+        if (station.elevation_mode != query.elevation_mode ||
+            std::hypot(station.x - query.x, station.z - query.z) > query.radius + station_reach) continue;
+        const auto topology = station_topology_nodes(nodes_, station);
+        for (std::uint32_t track = 0U; track < rail_standard_station_track_count; ++track) {
+            for (std::uint32_t end = 0U; end < 2U; ++end) {
+                const auto node_id = topology.ports[track * 2U + end];
+                if (node_id == 0U) continue;
+                reserved_station_nodes.insert(node_id);
+                if (!query.include_station_ports) continue;
+                const auto point = station_port_point(station, track, end);
+                consider({RailSnapKind::StationPort, node_id, station.id, track, end,
+                    point.x, point.z, station.elevation, 0.0, station.elevation_mode});
             }
-        }
-        if (query.include_station_stops) {
-            for (const auto& stop : station_stops(station.id)) {
-                if (stop.node_id == 0U) continue;
-                consider({RailSnapKind::StationStop, stop.node_id, stop.station_id, stop.track_index,
-                    0U, stop.x, stop.z, stop.elevation, 0.0, stop.elevation_mode});
-            }
+            const auto stop_id = topology.stops[track];
+            if (stop_id == 0U) continue;
+            reserved_station_nodes.insert(stop_id);
+            if (!query.include_station_stops) continue;
+            const auto point = station_stop_point(station, track);
+            consider({RailSnapKind::StationStop, stop_id, station.id, track, 0U,
+                point.x, point.z, station.elevation, 0.0, station.elevation_mode});
         }
     }
     if (query.include_nodes) {
         for (const auto& node : nodes_) {
+            if (reserved_station_nodes.contains(node.id)) continue;
             if (!node_supports_mode(edges_, node.id, query.elevation_mode)) continue;
             consider({RailSnapKind::Node, node.id, 0U, 0U, 0U, node.x, node.z, node.elevation,
                 0.0, query.elevation_mode});
