@@ -174,6 +174,40 @@ struct RailBatchConstructionResult {
     }
 };
 
+// A scheduled passenger boarding point.  `stops` on RailService remains the
+// station-level compatibility projection used by existing UI and operations
+// code; this record keeps the physical platform/track selected by a line.
+//
+// A zero `stop_node_id` is accepted only as a legacy station-level input and
+// is deterministically resolved to track zero by RailNetwork.  Persisted
+// services always contain the resolved real node.  `port_node_id` and
+// `platform_index` are source-compatibility fields from the first line-draft
+// prototype; platform_index must be zero for the fixed two-track slice.
+struct RailServiceStop {
+    RailStationId station_id = 0;
+    union {
+        RailNodeId stop_node_id = 0;
+        RailNodeId port_node_id;
+    };
+    std::uint32_t platform_index = 0;
+    std::uint32_t track_index = 0;
+
+    [[nodiscard]] constexpr bool has_explicit_stop() const noexcept {
+        return stop_node_id != 0U || platform_index != 0U || track_index != 0U;
+    }
+    [[nodiscard]] constexpr bool has_explicit_port() const noexcept {
+        return has_explicit_stop();
+    }
+
+    friend constexpr bool operator==(const RailServiceStop& first,
+        const RailServiceStop& second) noexcept {
+        return first.station_id == second.station_id &&
+            first.stop_node_id == second.stop_node_id &&
+            first.platform_index == second.platform_index &&
+            first.track_index == second.track_index;
+    }
+};
+
 struct RailService {
     RailServiceId id = 0;
     std::string name;
@@ -181,7 +215,11 @@ struct RailService {
     RailOperatingState state = RailOperatingState::Suspended;
     RailDepotId depot_id = 0;
     std::vector<RailEdgeId> route_edges;
+    // Compatibility projection for systems that currently operate at
+    // station granularity.  It is kept in lockstep with stop_points.
     std::vector<RailStationId> stops;
+    // Exact boarding points, one for every entry in stops.
+    std::vector<RailServiceStop> stop_points;
     std::vector<bool> stopping_pattern;
     std::uint32_t assigned_trainsets = 0;
     double color_r = 0.25;
@@ -249,15 +287,32 @@ public:
     bool remove_edge(RailEdgeId id);
     RailServiceId create_service(std::string name, RailServiceType type,
         std::span<const RailStationId> stops, std::span<const RailEdgeId> route_edges);
+    // Creates a service pinned to real station stop nodes.  The legacy
+    // station-only overload above remains valid and deterministically maps
+    // each station to its track-zero stop before delegating here.
+    RailServiceId create_service(std::string name, RailServiceType type,
+        std::span<const RailServiceStop> stops, std::span<const RailEdgeId> route_edges);
     // Returns the shortest enabled physical rail path between station
     // connection points.  An empty result means the stations are not joined
     // by snapped rail nodes, so callers must not present a fictional route.
     [[nodiscard]] std::vector<RailEdgeId> route_between_stations(
         RailStationId from, RailStationId to) const;
+    // Resolves the shortest enabled physical path from one exact station
+    // stop node to another.  Structural station-internal edges participate
+    // in the graph but are omitted from the returned player-built route,
+    // matching route_between_stations' long-standing contract.
+    [[nodiscard]] std::vector<RailEdgeId> route_between_stops(
+        const RailServiceStop& from, const RailServiceStop& to) const;
     // Station topology is derived from the legacy station centre on restore,
     // so these accessors are safe for both new games and v1 saves.
     [[nodiscard]] std::vector<RailStationPort> station_ports(RailStationId station) const;
     [[nodiscard]] std::vector<RailStationStop> station_stops(RailStationId station) const;
+    [[nodiscard]] std::optional<RailStationStop> station_stop(RailStationId station,
+        std::uint32_t track_index) const;
+    // Validates an explicit platform stop, or resolves a legacy station-only
+    // request to its deterministic track-zero stop.
+    [[nodiscard]] std::optional<RailServiceStop> resolve_service_stop(
+        const RailServiceStop& stop) const;
     // Resolve a canonical endpoint of the fixed two-track station.  The
     // parallel helper returns the other track at the same throat; the
     // opposite helper stays on the same track and returns its other throat.

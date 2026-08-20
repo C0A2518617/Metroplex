@@ -97,11 +97,9 @@ RailLineStopResolution StationLevelRailLinePathResolver::validate_stop(
     const RailNetwork& network, const RailStationStopRef& stop) const {
     if (find_station(network, stop.station_id) == nullptr)
         return {RailLineStopStatus::StationMissing};
-    // The existing network only has station-centre topology.  Rejecting a
-    // specific port is deliberate: accepting it would make a highlighted
-    // platform marker look functional while silently routing somewhere else.
-    if (stop.has_explicit_port()) return {RailLineStopStatus::StopPointUnsupported};
-    return {RailLineStopStatus::Valid};
+    return network.resolve_service_stop(stop) ?
+        RailLineStopResolution{RailLineStopStatus::Valid} :
+        RailLineStopResolution{RailLineStopStatus::StopPointMissing};
 }
 
 RailLinePathResolution StationLevelRailLinePathResolver::resolve_leg(
@@ -112,7 +110,7 @@ RailLinePathResolution StationLevelRailLinePathResolver::resolve_leg(
     const auto to_status = validate_stop(network, to);
     if (!to_status.success()) return {RailLinePathStatus::ToStopInvalid, {}};
     if (from.station_id == to.station_id) return {RailLinePathStatus::SameStation, {}};
-    auto route = network.route_between_stations(from.station_id, to.station_id);
+    auto route = network.route_between_stops(from, to);
     if (route.empty()) return {RailLinePathStatus::Disconnected, {}};
     return {RailLinePathStatus::Valid, std::move(route)};
 }
@@ -383,14 +381,12 @@ RailLineFinalizeResult RailLineBuilder::finalize(RailNetwork& network) {
     result.validation = validate(network);
     if (!result.validation.can_finalize() || !draft_) return result;
 
-    std::vector<RailStationId> stations;
     std::vector<RailEdgeId> route_edges;
-    stations.reserve(draft_->stops.size());
-    for (const auto& stop : draft_->stops) stations.push_back(stop.station_id);
     for (const auto& leg : draft_->legs)
         route_edges.insert(route_edges.end(), leg.route_edges.begin(), leg.route_edges.end());
 
-    const auto service = network.create_service(draft_->name, draft_->type, stations, route_edges);
+    const auto service = network.create_service(draft_->name, draft_->type,
+        draft_->stops, route_edges);
     if (service == 0U) {
         append_issue(result.validation, RailLineIssueCode::ServiceCreationRejected);
         return result;

@@ -7198,6 +7198,39 @@ void persistence_tests() {
     state.municipal_finance = municipal_finance.capture_persistent_state();
     state.land_use = land_use.capture_persistent_state();
     state.housing = housing.capture_persistent_state();
+    // Rail section v2 persists the exact platform stop selected by a line,
+    // not merely its station-level compatibility projection.
+    terrain::TerrainConfig rail_save_terrain_config{};
+    rail_save_terrain_config.fixture = terrain::TerrainFixture::Flat;
+    terrain::TerrainHeightfield rail_save_terrain(rail_save_terrain_config);
+    rail_save_terrain.ensure_resident({0, 0});
+    rail::RailNetwork rail_save_network;
+    const auto rail_save_a = rail_save_network.add_station(1.0, 16.0, "Save A", rail_save_terrain);
+    const auto rail_save_b = rail_save_network.add_station(30.0, 16.0, "Save B", rail_save_terrain);
+    const auto rail_save_a_port = rail_save_network.station_port(rail_save_a, 1U, 1U);
+    const auto rail_save_b_port = rail_save_network.station_port(rail_save_b, 1U, 0U);
+    const auto rail_save_a_stop = rail_save_network.station_stop(rail_save_a, 1U);
+    const auto rail_save_b_stop = rail_save_network.station_stop(rail_save_b, 1U);
+    CHECK(rail_save_a != 0U && rail_save_b != 0U && rail_save_a_port && rail_save_b_port &&
+        rail_save_a_stop && rail_save_b_stop);
+    const auto rail_save_track = rail_save_network.build_track({rail_save_a_port->x,
+        rail_save_a_port->z, rail_save_b_port->x, rail_save_b_port->z}, rail_save_terrain);
+    CHECK(rail_save_track.success());
+    std::array<rail::RailServiceStop, 2U> rail_save_stops{};
+    rail_save_stops[0].station_id = rail_save_a;
+    rail_save_stops[0].stop_node_id = rail_save_a_stop->node_id;
+    rail_save_stops[0].track_index = rail_save_a_stop->track_index;
+    rail_save_stops[1].station_id = rail_save_b;
+    rail_save_stops[1].stop_node_id = rail_save_b_stop->node_id;
+    rail_save_stops[1].track_index = rail_save_b_stop->track_index;
+    const auto rail_save_route = rail_save_network.route_between_stops(
+        rail_save_stops[0], rail_save_stops[1]);
+    CHECK(rail_save_route.size() == 1U && rail_save_route.front() == rail_save_track.edge);
+    const auto rail_save_service = rail_save_network.create_service("Platform save",
+        rail::RailServiceType::Local, rail_save_stops, rail_save_route);
+    CHECK(rail_save_service != 0U);
+    const auto expected_rail_save_stops = rail_save_network.services().front().stop_points;
+    state.rail = rail_save_network.capture_persistent_state();
     persistence::SaveError error{};
     persistence::SaveReport save_report{};
     CHECK(persistence::save_world(path, state, &save_report, &error));
@@ -7214,6 +7247,10 @@ void persistence_tests() {
         return section.id == persistence::SaveSectionId::Corridors;
     });
     CHECK(corridor_section != save_report.sections.end() && corridor_section->version == 1U);
+    const auto rail_section = std::find_if(save_report.sections.begin(), save_report.sections.end(), [](const auto& section) {
+        return section.id == persistence::SaveSectionId::Rail;
+    });
+    CHECK(rail_section != save_report.sections.end() && rail_section->version == 2U);
     persistence::WorldSaveState loaded{};
     persistence::SaveReport load_report{};
     CHECK(persistence::load_world(path, loaded, &load_report, &error));
@@ -7221,6 +7258,12 @@ void persistence_tests() {
     CHECK(loaded.terrain.config.generator_version == terrain::terrain_generator_legacy_version);
     CHECK(loaded.zoning.designations.size() == 1U);
     CHECK(std::abs(loaded.zoning.designations.front().area.rotation - 0.625) < 1.0e-12);
+    CHECK(loaded.rail.services.size() == 1U &&
+        loaded.rail.services.front().stop_points == expected_rail_save_stops);
+    rail::RailNetwork loaded_rail_save_network;
+    CHECK(loaded_rail_save_network.restore_persistent_state(loaded.rail));
+    CHECK(loaded_rail_save_network.services().front().stop_points == expected_rail_save_stops &&
+        loaded_rail_save_network.services().front().stop_points.front().track_index == 1U);
     CHECK(loaded.corridors.embedded_definitions.size() == state.corridors.embedded_definitions.size());
     CHECK(loaded.corridors.segment_bindings.size() == roads.segments().size());
     corridor::CorridorRuntimeState loaded_corridors;

@@ -60,7 +60,7 @@ int main() {
     const auto unsupported_port = builder.append_stop(network,
         {station_b, first.to, 0U, 0U});
     CHECK(!unsupported_port.changed && has_issue(unsupported_port.validation,
-        RailLineIssueCode::StopPointUnsupported));
+        RailLineIssueCode::StopPointMissing));
 
     const auto second_stop = builder.append_stop(network, {station_b});
     const auto third_stop = builder.append_stop(network, {station_c});
@@ -77,6 +77,106 @@ int main() {
     CHECK(finalized.success() && finalized.service_id != 0U && !builder.active());
     CHECK(network.services().size() == 1U && network.services().front().stops.size() == 3U &&
         network.services().front().route_edges.size() == 2U);
+    // A station-only draft remains supported, but the completed service now
+    // owns a deterministic physical track-zero stop for every station.
+    CHECK(network.services().front().stop_points.size() == 3U);
+    for (const auto& stop : network.services().front().stop_points) {
+        CHECK(stop.stop_node_id != 0U && stop.track_index == 0U);
+    }
+
+    // Build two independently connected station tracks.  Selecting each
+    // platform must choose the matching physical route rather than collapsing
+    // both dots back to the station centre.
+    RailNetwork platform_network;
+    const auto platform_a = platform_network.add_station(1.0, 16.0, "Platform A", terrain);
+    const auto platform_b = platform_network.add_station(30.0, 16.0, "Platform B", terrain);
+    CHECK(platform_a != 0U && platform_b != 0U);
+    const auto a_port_0 = platform_network.station_port(platform_a, 0U, 1U);
+    const auto b_port_0 = platform_network.station_port(platform_b, 0U, 0U);
+    const auto a_port_1 = platform_network.station_port(platform_a, 1U, 1U);
+    const auto b_port_1 = platform_network.station_port(platform_b, 1U, 0U);
+    CHECK(a_port_0 && b_port_0 && a_port_1 && b_port_1);
+    const auto track_zero = platform_network.build_track(
+        {a_port_0->x, a_port_0->z, b_port_0->x, b_port_0->z}, terrain);
+    const auto track_one = platform_network.build_track(
+        {a_port_1->x, a_port_1->z, b_port_1->x, b_port_1->z}, terrain);
+    CHECK(track_zero.success() && track_one.success() && track_zero.edge != track_one.edge);
+    const auto a_stop_0 = platform_network.station_stop(platform_a, 0U);
+    const auto b_stop_0 = platform_network.station_stop(platform_b, 0U);
+    const auto a_stop_1 = platform_network.station_stop(platform_a, 1U);
+    const auto b_stop_1 = platform_network.station_stop(platform_b, 1U);
+    CHECK(a_stop_0 && b_stop_0 && a_stop_1 && b_stop_1);
+    const auto as_ref = [](const metroplex::rail::RailStationStop& stop) {
+        RailStationStopRef result{};
+        result.station_id = stop.station_id;
+        result.stop_node_id = stop.node_id;
+        result.track_index = stop.track_index;
+        return result;
+    };
+    const auto a0 = as_ref(*a_stop_0);
+    const auto b0 = as_ref(*b_stop_0);
+    const auto a1 = as_ref(*a_stop_1);
+    const auto b1 = as_ref(*b_stop_1);
+    const auto route_zero = platform_network.route_between_stops(a0, b0);
+    const auto route_one = platform_network.route_between_stops(a1, b1);
+    CHECK(route_zero.size() == 1U && route_zero.front() == track_zero.edge);
+    CHECK(route_one.size() == 1U && route_one.front() == track_one.edge);
+    CHECK(route_zero != route_one);
+    auto mismatched_stop = a0;
+    mismatched_stop.stop_node_id = a1.stop_node_id;
+    RailLineBuilder platform_builder(resolver);
+    platform_builder.begin("Invalid platform", RailServiceType::Local);
+    const auto rejected_mismatched = platform_builder.append_stop(platform_network, mismatched_stop);
+    CHECK(!rejected_mismatched.changed && has_issue(rejected_mismatched.validation,
+        RailLineIssueCode::StopPointMissing));
+    CHECK(has_issue(platform_builder.validate(platform_network), RailLineIssueCode::AtLeastTwoStopsRequired));
+    platform_builder.clear();
+
+    platform_builder.begin("Track zero", RailServiceType::Local);
+    CHECK(platform_builder.append_stop(platform_network, a0).changed);
+    const auto zero_append = platform_builder.append_stop(platform_network, b0);
+    CHECK(zero_append.changed && platform_builder.draft() != nullptr &&
+        platform_builder.draft()->legs.front().route_edges == route_zero);
+    CHECK(platform_builder.finalize(platform_network).success());
+
+    platform_builder.begin("Track one", RailServiceType::Local);
+    CHECK(platform_builder.append_stop(platform_network, a1).changed);
+    const auto one_append = platform_builder.append_stop(platform_network, b1);
+    CHECK(one_append.changed && platform_builder.draft() != nullptr &&
+        platform_builder.draft()->legs.front().route_edges == route_one);
+    CHECK(platform_builder.finalize(platform_network).success());
+    CHECK(platform_network.services().size() == 2U);
+    const auto& zero_service = platform_network.services()[0];
+    const auto& one_service = platform_network.services()[1];
+    CHECK(zero_service.stops == one_service.stops &&
+        zero_service.stop_points.size() == 2U && one_service.stop_points.size() == 2U);
+    CHECK(zero_service.stop_points[0] == a0 && zero_service.stop_points[1] == b0);
+    CHECK(one_service.stop_points[0] == a1 && one_service.stop_points[1] == b1);
+    CHECK(zero_service.stop_points != one_service.stop_points);
+
+    // Explicit track selections survive an in-memory save/restore exactly.
+    const auto explicit_saved = platform_network.capture_persistent_state();
+    RailNetwork explicit_reloaded;
+    CHECK(explicit_reloaded.restore_persistent_state(explicit_saved));
+    CHECK(explicit_reloaded.state_hash() == platform_network.state_hash());
+    CHECK(explicit_reloaded.services().size() == 2U &&
+        explicit_reloaded.services()[1].stop_points == one_service.stop_points);
+
+    // A v1-style state did not contain stop_points.  Restore derives the
+    // same deterministic track-zero point used by the legacy create API.
+    auto v1_state = explicit_saved;
+    v1_state.services.erase(v1_state.services.begin() + 1U, v1_state.services.end());
+    RailNetwork legacy_source;
+    CHECK(legacy_source.restore_persistent_state(v1_state));
+    const auto legacy_hash = legacy_source.state_hash();
+    auto v1_without_stop_points = legacy_source.capture_persistent_state();
+    v1_without_stop_points.services.front().stop_points.clear();
+    RailNetwork migrated_v1;
+    CHECK(migrated_v1.restore_persistent_state(v1_without_stop_points));
+    CHECK(migrated_v1.state_hash() == legacy_hash);
+    CHECK(migrated_v1.services().front().stop_points.size() == 2U &&
+        migrated_v1.services().front().stop_points[0] == a0 &&
+        migrated_v1.services().front().stop_points[1] == b0);
 
     builder.begin("Needs re-route", RailServiceType::Rapid);
     CHECK(builder.append_stop(network, {station_a}).changed);

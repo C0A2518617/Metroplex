@@ -11,24 +11,10 @@
 
 namespace metroplex::rail {
 
-// A reference to a passenger boarding point.  The station id is always
-// required.  The remaining fields are deliberately optional metadata for a
-// future station-port topology: current saves can use a station-level stop,
-// while a station implementation with real platform/track ports can pin a
-// service to the exact RailNodeId that owns the stop.
-struct RailStationStopRef {
-    RailStationId station_id = 0;
-    RailNodeId port_node_id = 0;
-    std::uint32_t platform_index = 0;
-    std::uint32_t track_index = 0;
-
-    [[nodiscard]] constexpr bool has_explicit_port() const noexcept {
-        return port_node_id != 0U || platform_index != 0U || track_index != 0U;
-    }
-
-    friend constexpr bool operator==(const RailStationStopRef&,
-        const RailStationStopRef&) noexcept = default;
-};
+// Line drafts use the same record that RailService persists.  Keeping the
+// legacy name as an alias lets existing station-only callers keep compiling
+// while a new UI may select station_id + stop_node_id + track_index directly.
+using RailStationStopRef = RailServiceStop;
 
 enum class RailLineStopStatus : std::uint8_t {
     Valid,
@@ -78,10 +64,9 @@ public:
         const RailStationStopRef& to) const = 0;
 };
 
-// Compatibility adapter for the current RailNetwork API.  It only accepts a
-// station-level stop and delegates every path query to
-// RailNetwork::route_between_stations.  A future port resolver can be passed
-// to RailLineBuilder without changing its draft/save-facing API.
+// Compatibility adapter for the RailNetwork API.  Station-only draft stops
+// continue to resolve exactly as before, while an explicit physical stop is
+// validated and routed through RailNetwork's station topology.
 class StationLevelRailLinePathResolver final : public RailLinePathResolver {
 public:
     [[nodiscard]] RailLineStopResolution validate_stop(
