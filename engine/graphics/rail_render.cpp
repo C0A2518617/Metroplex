@@ -385,7 +385,7 @@ RoadRenderMesh build_rail_preview_mesh(std::span<const double> x_positions,
 }
 
 RoadRenderMesh build_rail_service_preview_mesh(const rail::RailNetwork& network,
-    std::span<const rail::RailEdgeId> route_edges, std::span<const rail::RailStationId> stops,
+    std::span<const rail::RailEdgeId> route_edges, std::span<const rail::RailServiceStop> stops,
     const std::array<float, 4>& color, const terrain::TerrainHeightfield* terrain) {
     RoadRenderMesh mesh;
     const float route_casing[] = {0.03F, 0.08F, 0.11F, 0.88F};
@@ -410,26 +410,38 @@ RoadRenderMesh build_rail_service_preview_mesh(const rail::RailNetwork& network,
             offset_ribbon(mesh, first, second, 0.0, 0.065, route_center, rail_track_visual_code, 0.195);
         }
     }
-    for (const auto stop_id : stops) {
-        const auto station = std::find_if(network.stations().begin(), network.stations().end(),
-            [stop_id](const auto& candidate) { return candidate.id == stop_id; });
-        if (station == network.stations().end()) continue;
-        const double elevation = terrain != nullptr && station->elevation_mode == rail::RailElevationMode::Surface ?
-            terrain->sample_render_height(station->x, station->z) : station->elevation;
-        const double heading = station_heading(network, *station);
-        const double nx = -std::sin(heading);
-        const double nz = std::cos(heading);
-        for (const double track_offset : std::array<double, 2U>{
-                 -rail::rail_standard_station_track_offset,
-                 rail::rail_standard_station_track_offset}) {
-            const double x = station->x + nx * track_offset;
-            const double z = station->z + nz * track_offset;
-            stop_marker(mesh, x, z, elevation, 0.66, route_casing, rail_track_visual_code, 0.205);
-            stop_marker(mesh, x, z, elevation, 0.45, route_core, rail_track_visual_code, 0.215);
-            stop_marker(mesh, x, z, elevation, 0.19, route_center, rail_track_visual_code, 0.225);
-        }
+    for (const auto& requested_stop : stops) {
+        const auto resolved_stop = network.resolve_service_stop(requested_stop);
+        if (!resolved_stop) continue;
+        const auto physical_stop = network.station_stop(resolved_stop->station_id,
+            resolved_stop->track_index);
+        if (!physical_stop || physical_stop->node_id != resolved_stop->stop_node_id) continue;
+        const double elevation = terrain != nullptr &&
+                physical_stop->elevation_mode == rail::RailElevationMode::Surface ?
+            terrain->sample_render_height(physical_stop->x, physical_stop->z) :
+            physical_stop->elevation;
+        stop_marker(mesh, physical_stop->x, physical_stop->z, elevation, 0.66,
+            route_casing, rail_track_visual_code, 0.205);
+        stop_marker(mesh, physical_stop->x, physical_stop->z, elevation, 0.45,
+            route_core, rail_track_visual_code, 0.215);
+        stop_marker(mesh, physical_stop->x, physical_stop->z, elevation, 0.19,
+            route_center, rail_track_visual_code, 0.225);
     }
     return mesh;
+}
+
+RoadRenderMesh build_rail_service_preview_mesh(const rail::RailNetwork& network,
+    std::span<const rail::RailEdgeId> route_edges, std::span<const rail::RailStationId> stops,
+    const std::array<float, 4>& color, const terrain::TerrainHeightfield* terrain) {
+    std::vector<rail::RailServiceStop> explicit_stops;
+    explicit_stops.reserve(stops.size());
+    for (const auto station_id : stops) {
+        rail::RailServiceStop stop{};
+        stop.station_id = station_id;
+        if (const auto resolved = network.resolve_service_stop(stop))
+            explicit_stops.push_back(*resolved);
+    }
+    return build_rail_service_preview_mesh(network, route_edges, explicit_stops, color, terrain);
 }
 
 namespace {

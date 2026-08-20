@@ -608,6 +608,26 @@ button {
   font-weight:700;
 }
 .rail-line-count { color:var(--accent); font-variant-numeric:tabular-nums; }
+.rail-line-stops {
+  display:grid;
+  gap:3px;
+  margin:7px 0 0;
+  padding:0;
+  list-style:none;
+  color:var(--muted);
+  font-size:10px;
+  line-height:1.3;
+}
+.rail-line-stop {
+  overflow:hidden;
+  padding:3px 5px;
+  border:1px solid rgba(88,182,214,.22);
+  border-radius:5px;
+  background:rgba(16,43,53,.34);
+  white-space:nowrap;
+  text-overflow:ellipsis;
+}
+.rail-line-stop-track { color:#9cecff; }
 .rail-line-actions { display:flex; gap:5px; margin-top:7px; }
 .rail-line-actions button {
   min-height:27px;
@@ -1997,6 +2017,7 @@ button {
       <div class="construction-readout" id="constructionReadout"></div>
       <div class="rail-line-builder" id="railLineBuilder" hidden>
         <div class="rail-line-head"><span>路線を作成</span><strong class="rail-line-count" id="railLineCount">0 停車駅</strong></div>
+        <ol class="rail-line-stops" id="railLineStops" aria-label="選択済み停車ポイント"></ol>
         <div class="rail-line-actions">
           <button type="button" data-rail-line-action="back" id="railLineBack" title="最後に選んだ停車駅を戻す">↶ 戻す</button>
           <button type="button" data-rail-line-action="cancel" title="この路線案を破棄">取消</button>
@@ -2662,7 +2683,7 @@ const toolData = {
       { label:'地上駅', title:'2面2線の駅。各線の水色丸が停車・乗車ポイントです。' },
       { label:'高架駅', title:'高架の2面2線駅を配置します。' },
       { label:'地下駅', title:'地下の2面2線駅を配置します。' },
-      { label:'鉄道車庫', title:'線路端へ接続すると、路線の列車を配備できます。' },
+      { label:'鉄道車庫', title:'地上線路のノードまたは駅番線端へカーソルが磁着した位置に設置します。接続済み車庫から路線の列車を配備できます。' },
       { label:'鉄道路線', title:'最初の駅の停車ポイントをクリックし、次の駅へカーソルを合わせます。色線で経路を確認してクリックします。' },
       { label:'快速路線', title:'快速用の橙色経路を確認して、2駅を選びます。' }
     ],
@@ -3571,10 +3592,30 @@ function updateRailLineBuilder(line) {
   if (!active) return;
   const count = Math.max(0, Number(line.stopCount) || 0);
   const countElement = document.getElementById('railLineCount');
+  const stopsElement = document.getElementById('railLineStops');
   const message = document.getElementById('railLineMessage');
   const back = document.getElementById('railLineBack');
   const finish = document.getElementById('railLineFinish');
   if (countElement) countElement.textContent = `${count} 停車駅`;
+  if (stopsElement) {
+    stopsElement.replaceChildren();
+    const stops = Array.isArray(line?.stops) ? line.stops : [];
+    stops.forEach((stop, index) => {
+      const stationId = Number(stop?.stationId);
+      const trackIndex = Number(stop?.trackIndex);
+      const station = Number.isFinite(stationId) ? `駅 ${stationId}` : '駅';
+      const track = Number.isFinite(trackIndex) ? `${trackIndex + 1}番線` : '番線未指定';
+      const item = document.createElement('li');
+      item.className = 'rail-line-stop';
+      item.title = `停車 ${index + 1}: ${station}・${track}。色付きの丸を選ぶと、その番線に停車します。`;
+      item.textContent = `停車 ${index + 1}: ${station}・${track}`;
+      const label = document.createElement('span');
+      label.className = 'rail-line-stop-track';
+      label.textContent = ' ●';
+      item.append(label);
+      stopsElement.append(item);
+    });
+  }
   if (back) back.disabled = count === 0;
   if (finish) finish.disabled = !line.canFinish;
   if (message) {

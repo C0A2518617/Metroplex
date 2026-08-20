@@ -5284,7 +5284,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             if (service_ready) {
                                 (void)game_session.record_action(game::TutorialAction::RailServiceCreated, utility_tick);
                                 audio_bridge.update_rail_service_count(rail_network.services().size(), utility_tick);
-                                notification_feed.push("Rail line is now running", ui::NotificationSeverity::Info, utility_tick);
+                                notification_feed.push("Rail line activated: Asset > Generate Train starts the visible train",
+                                    ui::NotificationSeverity::Info, utility_tick);
                             } else {
                                 notification_feed.push("Rail line saved: add a physically connected depot and trainsets to start it",
                                     ui::NotificationSeverity::Warning, utility_tick);
@@ -5564,13 +5565,17 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                       player_ui.active_option == ui::UiControlId::RailTrackDouble ||
                       player_ui.active_option == ui::UiControlId::RailTrackElevated ||
                       player_ui.active_option == ui::UiControlId::RailTrackUnderground);
+                const bool rail_depot_active = player_ui.category == ui::BuildCategory::Rail &&
+                    player_ui.tool == ui::PlayerTool::Rail &&
+                    player_ui.active_option == ui::UiControlId::RailDepot;
                 const auto rail_active_elevation = player_ui.active_option == ui::UiControlId::RailTrackElevated ?
                     rail::RailElevationMode::Elevated : player_ui.active_option == ui::UiControlId::RailTrackUnderground ?
                     rail::RailElevationMode::Underground : rail::RailElevationMode::Surface;
-                if (rail_track_active && rail_snap_enabled) {
+                if ((rail_track_active || rail_depot_active) && rail_snap_enabled) {
                     const double snap_radius = std::clamp(camera.world_height * 0.006, 0.75, 3.0);
                     rail_cursor_snap = rail_network.find_snap_target({cursor.x, cursor.y, snap_radius,
-                        rail_active_elevation, true, true, false});
+                        rail_depot_active ? rail::RailElevationMode::Surface : rail_active_elevation,
+                        true, rail_track_active || rail_depot_active, false});
                     if (rail_cursor_snap) {
                         rail_cursor = {rail_cursor_snap->x, rail_cursor_snap->z};
                     }
@@ -6767,9 +6772,28 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             if (id != 0U) { (void)visual_finance.record_capital_expenditure(2400.0); (void)game_session.record_action(game::TutorialAction::RailStationBuilt, utility_tick); audio_bridge.command_succeeded(audio::PlayerAudioAction::Rail, utility_tick, audio::AudioWorldPosition{static_cast<float>(cursor.x), 0.0F, static_cast<float>(cursor.y)}); }
                             else notification_feed.push("Station location invalid", ui::NotificationSeverity::Warning, utility_tick);
                         } else if (player_ui.active_option == ui::UiControlId::RailDepot) {
-                            const auto id = rail_network.add_depot(cursor.x, cursor.y, terrain_heightfield);
-                            if (id != 0U) { (void)visual_finance.record_capital_expenditure(3600.0); (void)game_session.record_action(game::TutorialAction::RailDepotBuilt, utility_tick); audio_bridge.command_succeeded(audio::PlayerAudioAction::Rail, utility_tick, audio::AudioWorldPosition{static_cast<float>(cursor.x), 0.0F, static_cast<float>(cursor.y)}); }
-                            else notification_feed.push("Depot location invalid", ui::NotificationSeverity::Warning, utility_tick);
+                            const bool depot_snap_valid = rail_cursor_snap &&
+                                (rail_cursor_snap->kind == rail::RailSnapKind::Node ||
+                                    rail_cursor_snap->kind == rail::RailSnapKind::StationPort);
+                            if (!depot_snap_valid) {
+                                notification_feed.push("Snap the depot to a surface rail node or station track end before placing it",
+                                    ui::NotificationSeverity::Warning, utility_tick);
+                            } else {
+                                const auto id = rail_network.add_depot(rail_cursor.x, rail_cursor.y,
+                                    terrain_heightfield);
+                                if (id != 0U && rail_network.depot_has_physical_connection(id)) {
+                                    (void)visual_finance.record_capital_expenditure(3600.0);
+                                    (void)game_session.record_action(game::TutorialAction::RailDepotBuilt, utility_tick);
+                                    audio_bridge.command_succeeded(audio::PlayerAudioAction::Rail, utility_tick,
+                                        audio::AudioWorldPosition{static_cast<float>(rail_cursor.x), 0.0F,
+                                            static_cast<float>(rail_cursor.y)});
+                                    notification_feed.push("Rail depot snapped to a connected rail endpoint",
+                                        ui::NotificationSeverity::Info, utility_tick);
+                                } else {
+                                    notification_feed.push("Depot location invalid", ui::NotificationSeverity::Warning,
+                                        utility_tick);
+                                }
+                            }
                         } else if (player_ui.active_option == ui::UiControlId::RailService || player_ui.active_option == ui::UiControlId::RailServiceRapid) {
                             std::optional<rail::RailSnapTarget> nearest_stop;
                             constexpr std::array rail_stop_modes{rail::RailElevationMode::Surface,
@@ -6798,21 +6822,37 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                                         rail::RailServiceType::Local);
                                     rail_line_error = false;
                                 }
-                                const auto result = rail_line_builder.append_stop(rail_network,
-                                    rail::RailStationStopRef{nearest_stop->station_id});
-                                rail_line_validation = rail_line_builder.validate(rail_network);
-                                if (result.changed) {
-                                    const auto* draft = rail_line_builder.draft();
-                                    const auto count = draft != nullptr ? draft->stops.size() : 0U;
-                                    rail_line_message = count < 2U ?
-                                        "Choose the next coloured stop point." : "Add more stops or confirm the line.";
-                                    rail_line_error = false;
-                                    notification_feed.push("Rail stop selected", ui::NotificationSeverity::Info, utility_tick);
-                                } else if (!result.validation.issues.empty()) {
+                                const auto physical_stop = rail_network.station_stop(nearest_stop->station_id,
+                                    nearest_stop->track_index);
+                                if (!physical_stop || physical_stop->node_id != nearest_stop->node_id) {
+                                    rail_line_validation = rail_line_builder.validate(rail_network);
                                     rail_line_error = true;
-                                    rail_line_message = std::string(rail::rail_line_issue_message(
-                                        result.validation.issues.front().code));
-                                    notification_feed.push(rail_line_message, ui::NotificationSeverity::Warning, utility_tick);
+                                    rail_line_message = "Selected station stop is no longer available.";
+                                    notification_feed.push(rail_line_message, ui::NotificationSeverity::Warning,
+                                        utility_tick);
+                                } else {
+                                    rail::RailStationStopRef selected_stop{};
+                                    selected_stop.station_id = physical_stop->station_id;
+                                    selected_stop.stop_node_id = physical_stop->node_id;
+                                    selected_stop.track_index = physical_stop->track_index;
+                                    const auto result = rail_line_builder.append_stop(rail_network, selected_stop);
+                                    rail_line_validation = rail_line_builder.validate(rail_network);
+                                    if (result.changed) {
+                                        const auto* draft = rail_line_builder.draft();
+                                        const auto count = draft != nullptr ? draft->stops.size() : 0U;
+                                        rail_line_message = count < 2U ?
+                                            "Choose the next coloured stop point." : "Add more stops or confirm the line.";
+                                        rail_line_error = false;
+                                        notification_feed.push("Rail stop selected: track " +
+                                            std::to_string(physical_stop->track_index + 1U),
+                                            ui::NotificationSeverity::Info, utility_tick);
+                                    } else if (!result.validation.issues.empty()) {
+                                        rail_line_error = true;
+                                        rail_line_message = std::string(rail::rail_line_issue_message(
+                                            result.validation.issues.front().code));
+                                        notification_feed.push(rail_line_message, ui::NotificationSeverity::Warning,
+                                            utility_tick);
+                                    }
                                 }
                                 preview_upload_required = true;
                             }
@@ -7403,6 +7443,18 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     const auto* web_rail_draft = rail_line_builder.draft();
                     const auto web_rail_stop_count = web_rail_draft != nullptr ?
                         web_rail_draft->stops.size() : 0U;
+                    std::ostringstream web_rail_stops_json;
+                    web_rail_stops_json << '[';
+                    if (web_rail_draft != nullptr) {
+                        for (std::size_t index = 0U; index < web_rail_draft->stops.size(); ++index) {
+                            const auto& stop = web_rail_draft->stops[index];
+                            if (index != 0U) web_rail_stops_json << ',';
+                            web_rail_stops_json << "{\"stationId\":" << stop.station_id
+                                << ",\"trackIndex\":" << stop.track_index
+                                << ",\"stopNodeId\":" << stop.stop_node_id << '}';
+                        }
+                    }
+                    web_rail_stops_json << ']';
                     snapshot << "{\"type\":\"snapshot\",\"population\":" << hud.population
                         << ",\"cash\":" << hud.municipal_cash
                         << ",\"revenue\":" << hud.revenue
@@ -7450,6 +7502,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             std::string_view{"Ready"}) << "\"}"
                         << ",\"line\":{\"active\":" << (rail_line_builder.active() ? "true" : "false")
                         << ",\"stopCount\":" << web_rail_stop_count
+                        << ",\"stops\":" << web_rail_stops_json.str()
                         << ",\"canFinish\":" << (rail_line_builder.active() && rail_line_validation.can_finalize() ? "true" : "false")
                         << ",\"invalid\":" << (rail_line_error ? "true" : "false")
                         << ",\"message\":\"" << json_escape(rail_line_message) << "\"}"
@@ -8104,11 +8157,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                          player_ui.active_option == ui::UiControlId::RailServiceRapid) &&
                         rail_line_builder.active()) {
                         const auto* draft = rail_line_builder.draft();
-                        std::vector<rail::RailStationId> stops;
+                        std::vector<rail::RailServiceStop> stops;
                         std::vector<rail::RailEdgeId> route;
                         if (draft != nullptr) {
                             stops.reserve(draft->stops.size() + 1U);
-                            for (const auto& stop : draft->stops) stops.push_back(stop.station_id);
+                            stops.insert(stops.end(), draft->stops.begin(), draft->stops.end());
                             for (const auto& leg : draft->legs)
                                 route.insert(route.end(), leg.route_edges.begin(), leg.route_edges.end());
                         }
@@ -8126,11 +8179,21 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                                 hovered_stop = candidate;
                             }
                         }
-                        if (hovered_stop && !stops.empty() && hovered_stop->station_id != stops.back()) {
-                            auto hover_route = rail_network.route_between_stations(stops.back(), hovered_stop->station_id);
-                            if (!hover_route.empty()) {
-                                route.insert(route.end(), hover_route.begin(), hover_route.end());
-                                stops.push_back(hovered_stop->station_id);
+                        if (hovered_stop && !stops.empty()) {
+                            const auto physical_stop = rail_network.station_stop(hovered_stop->station_id,
+                                hovered_stop->track_index);
+                            if (physical_stop && physical_stop->node_id == hovered_stop->node_id) {
+                                rail::RailServiceStop hover_stop{};
+                                hover_stop.station_id = physical_stop->station_id;
+                                hover_stop.stop_node_id = physical_stop->node_id;
+                                hover_stop.track_index = physical_stop->track_index;
+                                if (!(hover_stop == stops.back())) {
+                                    const auto hover_route = rail_network.route_between_stops(stops.back(), hover_stop);
+                                    if (!hover_route.empty()) {
+                                        route.insert(route.end(), hover_route.begin(), hover_route.end());
+                                        stops.push_back(hover_stop);
+                                    }
+                                }
                             }
                         }
                         const std::array<float, 4> route_color =

@@ -50,9 +50,15 @@ inline constexpr std::size_t maximum_station_visual_components = 4096U;
     bool double_track, rail::RailElevationMode elevation_mode,
     const terrain::TerrainHeightfield* terrain = nullptr);
 
-// Route-planning overlay: follows actual rail edges and marks both boarding
-// points of every selected station. It is preview-only and never mutates a
-// save or the RailNetwork.
+// Route-planning overlay: follows actual rail edges and marks the selected
+// physical boarding point on each station track. It is preview-only and never
+// mutates a save or the RailNetwork.
+[[nodiscard]] RoadRenderMesh build_rail_service_preview_mesh(
+    const rail::RailNetwork&, std::span<const rail::RailEdgeId> route_edges,
+    std::span<const rail::RailServiceStop> stops, const std::array<float, 4>& color,
+    const terrain::TerrainHeightfield* terrain = nullptr);
+// Compatibility overload for station-only callers. Each station is resolved
+// deterministically to track zero; new route UI should pass explicit stops.
 [[nodiscard]] RoadRenderMesh build_rail_service_preview_mesh(
     const rail::RailNetwork&, std::span<const rail::RailEdgeId> route_edges,
     std::span<const rail::RailStationId> stops, const std::array<float, 4>& color,
