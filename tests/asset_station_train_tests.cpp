@@ -615,6 +615,40 @@ int main() {
     app::RailVerticalSliceRuntime verticalSlice;
     CHECK(verticalSlice.generate_station(publishedRef, published,
         verticalStationPath, &error));
+    const auto westStationBinding = verticalSlice.active_station_binding();
+    CHECK(westStationBinding && westStationBinding->source_asset == publishedRef &&
+        westStationBinding->kind == rail::StationDocumentKind::SurfaceSidePlatform);
+    app::RailVerticalSliceRuntime alternateStationSlice;
+    const auto alternateStationPath = verticalRoot / "surface_side_platform_v2.mstation";
+    CHECK(alternateStationSlice.generate_station(newerRef, restarted,
+        alternateStationPath, &error));
+    const auto eastStationBinding = alternateStationSlice.active_station_binding();
+    CHECK(eastStationBinding && eastStationBinding->source_asset == newerRef &&
+        eastStationBinding->layout_hash != westStationBinding->layout_hash);
+    CHECK(network.set_station_document(1U, *westStationBinding));
+    CHECK(network.set_station_document(2U, *eastStationBinding));
+    CHECK(network.stations().size() == 2U &&
+        network.stations()[0].document_revision == *westStationBinding &&
+        network.stations()[1].document_revision == *eastStationBinding);
+    const auto boundStationState = network.capture_persistent_state();
+    rail::RailNetwork boundStationReload;
+    CHECK(boundStationReload.restore_persistent_state(boundStationState, &error));
+    CHECK(boundStationReload.stations().size() == 2U &&
+        boundStationReload.stations()[0].document_revision == *westStationBinding &&
+        boundStationReload.stations()[1].document_revision == *eastStationBinding &&
+        boundStationReload.state_hash() == network.state_hash());
+    // Rail v1/v2 did not contain document_revision.  Its zero default remains
+    // generic and retains the same topology after the migration restore.
+    auto legacyStationState = boundStationState;
+    for (auto& placed_station : legacyStationState.stations)
+        placed_station.document_revision = {};
+    rail::RailNetwork legacyStationReload;
+    CHECK(legacyStationReload.restore_persistent_state(legacyStationState, &error));
+    CHECK(std::all_of(legacyStationReload.stations().begin(),
+        legacyStationReload.stations().end(), [](const auto& placed_station) {
+            return !placed_station.document_revision.bound();
+        }) && legacyStationReload.nodes().size() == boundStationReload.nodes().size() &&
+        legacyStationReload.edges().size() == boundStationReload.edges().size());
     CHECK(verticalSlice.generate_train(publishedRef, 1, network, published,
         verticalTrainPath, &error));
     CHECK(std::filesystem::exists(verticalStationPath));
@@ -653,7 +687,7 @@ int main() {
     CHECK(verticalSlice.append_visuals(combinedRailMesh, network, 5.0,
         0.0, 0.0, 0.0, &verticalMetrics));
     CHECK(verticalSlice.revision() == revisionBeforeRailVisualAppend);
-    CHECK(verticalMetrics.vertices == 240U && verticalMetrics.indices == 840U);
+    CHECK(verticalMetrics.vertices == 320U && verticalMetrics.indices == 1'200U);
     CHECK(verticalMetrics.additional_draws == 0U && verticalMetrics.additional_uploads == 0U);
     CHECK(combinedRailMesh.vertices.size() == baseRailVertices + verticalMetrics.vertices);
     CHECK(combinedRailMesh.structural_values.size() == combinedRailMesh.vertices.size());

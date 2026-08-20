@@ -10,6 +10,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -53,6 +54,11 @@ public:
     [[nodiscard]] bool train_operating() const noexcept { return train_visible_; }
     [[nodiscard]] std::span<const rail::RailVehiclePose> train_poses() const noexcept;
     [[nodiscard]] assets::AssetRevision dependency() const noexcept { return dependency_; }
+    // The ready station preset is an immutable binding candidate.  Placement
+    // owns the resulting copy on its individual RailStation; it is never a
+    // global visual applied to whichever station happens to be first.
+    [[nodiscard]] std::optional<rail::StationDocumentRevision>
+    active_station_binding() const noexcept { return station_binding_; }
     // The immutable rail/station layer and the moving train layer deliberately
     // have independent cache keys.  A fixed-tick vehicle pose must never make
     // the renderer rebuild the (potentially large) terrain-clipped rail mesh.
@@ -93,6 +99,11 @@ public:
 private:
     bool fail(std::string message, std::string* error);
     [[nodiscard]] bool bind_train_runtime(const rail::RailNetwork&, std::string& error);
+    [[nodiscard]] std::optional<rail::StationDocumentRevision>
+    make_station_binding(const rail::StationDocument&,
+        const rail::StationRuntimeDescriptor&) const;
+    [[nodiscard]] static std::optional<rail::StationRuntimeDescriptor>
+    runtime_for_station_binding(const rail::StationDocumentRevision&);
     [[nodiscard]] std::uint64_t binding_signature(const rail::RailNetwork&) const noexcept;
     void refresh_train_presentation(const rail::RailNetwork&,
         const rail::RailVehicleTickResult* tick_result = nullptr);
@@ -106,6 +117,7 @@ private:
     assets::AssetRevision dependency_{};
     rail::StationDocument station_document_{};
     rail::StationRuntimeDescriptor station_runtime_{};
+    std::optional<rail::StationDocumentRevision> station_binding_;
     rail::TrainDocument train_document_{};
     rail::TrainRuntimeSpec train_runtime_{};
     std::unique_ptr<rail::RailVehicleRuntime> train_vehicle_runtime_;

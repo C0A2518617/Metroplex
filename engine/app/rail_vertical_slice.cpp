@@ -48,11 +48,14 @@ bool is_operating_vehicle(rail::RailVehicleStatus status) noexcept {
         status == rail::RailVehicleStatus::Dwelling;
 }
 
+bool valid_asset_revision(const assets::AssetRevision& revision) noexcept {
+    return revision.id != assets::AssetUuid{} && revision.revision != 0U;
+}
+
 graphics::RailPresetPlacement station_placement(const rail::RailNetwork& network,
-    double fallback_x, double fallback_z, double fallback_elevation) {
+    const rail::RailStation& station, double fallback_x, double fallback_z,
+    double fallback_elevation) {
     graphics::RailPresetPlacement placement{fallback_x, fallback_z, fallback_elevation, 0.0};
-    if (network.stations().empty()) return placement;
-    const auto& station = network.stations().front();
     placement = {station.x, station.z, station.elevation, 0.0};
 
     const rail::RailEdge* edge = nullptr;
@@ -165,6 +168,51 @@ bool RailVerticalSliceRuntime::bind_train_runtime(const rail::RailNetwork& netwo
     return true;
 }
 
+std::optional<rail::StationDocumentRevision>
+RailVerticalSliceRuntime::make_station_binding(const rail::StationDocument& document,
+    const rail::StationRuntimeDescriptor& runtime) const {
+    // The first asset-backed station intentionally supports one compact,
+    // deterministic recipe.  Hash matching proves that loading an artifact
+    // did not silently turn a different builder document into this preset.
+    for (const auto& component : document.components) {
+        if (!valid_asset_revision(component.asset)) continue;
+        const auto expected = rail::make_surface_side_platform_station_preset(
+            component.asset, component.asset, component.asset);
+        rail::StationRuntimeDescriptor expected_runtime;
+        if (!rail::compile_station(expected, expected_runtime, nullptr) ||
+            expected_runtime.layout_hash != runtime.layout_hash) {
+            continue;
+        }
+        return rail::StationDocumentRevision{
+            rail::StationDocumentKind::SurfaceSidePlatform,
+            rail::rail_surface_side_platform_recipe_revision, component.asset,
+            runtime.layout_hash};
+    }
+    return std::nullopt;
+}
+
+std::optional<rail::StationRuntimeDescriptor>
+RailVerticalSliceRuntime::runtime_for_station_binding(
+    const rail::StationDocumentRevision& binding) {
+    if (binding.kind != rail::StationDocumentKind::SurfaceSidePlatform ||
+        binding.recipe_revision != rail::rail_surface_side_platform_recipe_revision ||
+        !valid_asset_revision(binding.source_asset) || binding.layout_hash == 0U) {
+        return std::nullopt;
+    }
+
+    // Station visuals are generated geometry, so rehydration does not need to
+    // mutate or look up the asset catalog.  The immutable asset revision is
+    // still present in the regenerated document and was validated on publish.
+    rail::StationRuntimeDescriptor runtime;
+    const auto document = rail::make_surface_side_platform_station_preset(
+        binding.source_asset, binding.source_asset, binding.source_asset);
+    if (!rail::compile_station(document, runtime, nullptr) ||
+        runtime.layout_hash != binding.layout_hash) {
+        return std::nullopt;
+    }
+    return runtime;
+}
+
 void RailVerticalSliceRuntime::set_train_presentation(bool visible, std::string_view status) {
     if (train_visible_ == visible && status_ == status) return;
     const bool visual_changed = train_visible_ != visible;
@@ -270,12 +318,15 @@ bool RailVerticalSliceRuntime::generate_station(assets::AssetRevision dependency
     std::string operation_error;
     if (!rail::compile_station(document, catalog, runtime, &operation_error))
         return fail(operation_error.empty() ? "Station preset validation failed" : operation_error, error);
+    const auto binding = make_station_binding(document, runtime);
+    if (!binding) return fail("Station preset is not a supported immutable surface recipe", error);
     if (!ensure_parent_directory(artifact, operation_error) ||
         !rail::save_station_document(artifact, document, &operation_error)) {
         return fail(operation_error.empty() ? "Station artifact save failed" : operation_error, error);
     }
     station_document_ = std::move(document);
     station_runtime_ = std::move(runtime);
+    station_binding_ = *binding;
     dependency_ = dependency;
     station_visible_ = true;
     status_ = "2-platform / 2-track station generated";
@@ -327,9 +378,12 @@ bool RailVerticalSliceRuntime::load_station(const std::filesystem::path& artifac
         !rail::compile_station(document, catalog, runtime, &operation_error)) {
         return fail(operation_error.empty() ? "Station artifact load failed" : operation_error, error);
     }
+    const auto binding = make_station_binding(document, runtime);
+    if (!binding) return fail("Station artifact is not a supported immutable surface recipe", error);
     station_document_ = std::move(document);
     station_runtime_ = std::move(runtime);
-    dependency_ = station_document_.components.front().asset;
+    station_binding_ = *binding;
+    dependency_ = binding->source_asset;
     station_visible_ = true;
     status_ = "Station artifact loaded";
     invalidate_static_visual();
@@ -418,7 +472,10 @@ void RailVerticalSliceRuntime::clear_station() noexcept {
     station_visible_ = false;
     station_document_ = {};
     station_runtime_ = {};
-    status_ = "Station visual removed; artifact retained";
+    station_binding_.reset();
+    // A placed station owns its own immutable binding in RailNetwork.  Closing
+    // the authoring preset must never make previously built stations vanish.
+    status_ = "Station preset cleared; placed station assets remain";
     invalidate_static_visual();
 }
 
@@ -446,10 +503,14 @@ bool RailVerticalSliceRuntime::append_static_visuals(graphics::RoadRenderMesh& r
     double fallback_elevation, RailVerticalSliceMeshMetrics* metrics) const {
     if (metrics != nullptr) *metrics = {};
     graphics::RoadRenderMesh station_mesh;
-    if (station_visible_) {
-        station_mesh = graphics::build_station_preset_visual(station_runtime_,
-            station_placement(network, fallback_x, fallback_z, fallback_elevation));
-        if (station_mesh.vertices.empty()) return false;
+    for (const auto& station : network.stations()) {
+        if (!station.document_revision.bound()) continue;
+        const auto runtime = runtime_for_station_binding(station.document_revision);
+        if (!runtime) return false;
+        const auto visual = graphics::build_station_preset_visual(*runtime,
+            station_placement(network, station, fallback_x, fallback_z,
+                fallback_elevation));
+        if (visual.vertices.empty() || !append_mesh(station_mesh, visual)) return false;
     }
     if (!append_mesh(rail_mesh, station_mesh)) return false;
     if (metrics != nullptr) {

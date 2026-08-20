@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/assets/asset_builder.h"
 #include "engine/terrain/terrain_heightfield.h"
 #include "engine/terrain/water_geography.h"
 #include "engine/transport/network_grade.h"
@@ -20,6 +21,10 @@ using RailDepotId = std::uint64_t;
 using RailServiceId = std::uint64_t;
 
 enum class RailElevationMode : std::uint8_t { Surface, Elevated, Underground, Bridge };
+// A placed station keeps the immutable authored recipe it was built from.
+// `None` is the intentional compatibility spelling for pre-Asset-Builder
+// stations, which continue to use the generic rail-station presentation.
+enum class StationDocumentKind : std::uint8_t { None, SurfaceSidePlatform };
 enum class RailServiceType : std::uint8_t { Local, Rapid, Express, Freight };
 enum class RailOperatingState : std::uint8_t { Suspended, Active, Disconnected, DepotUnavailable };
 enum class RailConstructionStatus : std::uint8_t { Valid, InvalidCoordinate, InvalidGrade, RequiresBridge, RequiresTunnel, InvalidWaterCrossing };
@@ -31,6 +36,25 @@ enum class RailSnapKind : std::uint8_t { None, Node, StationPort, StationStop };
 inline constexpr std::uint32_t rail_standard_station_track_count = 2U;
 inline constexpr double rail_standard_station_track_offset = 1.55;
 inline constexpr double rail_standard_station_half_length = 10.5;
+inline constexpr std::uint32_t rail_surface_side_platform_recipe_revision = 1U;
+
+// This is deliberately a compact immutable reference rather than an embedded
+// editable StationDocument.  The fixed vertical slice can deterministically
+// regenerate its known recipe from this record, while future builders can add
+// new kinds without making every placed station share mutable editor state.
+struct StationDocumentRevision {
+    StationDocumentKind kind = StationDocumentKind::None;
+    std::uint32_t recipe_revision = 0U;
+    assets::AssetRevision source_asset{};
+    std::uint64_t layout_hash = 0U;
+
+    [[nodiscard]] constexpr bool bound() const noexcept {
+        return kind != StationDocumentKind::None;
+    }
+
+    friend constexpr bool operator==(const StationDocumentRevision&,
+        const StationDocumentRevision&) = default;
+};
 
 struct RailNode {
     RailNodeId id = 0;
@@ -74,6 +98,9 @@ struct RailStation {
     std::vector<RailEdgeId> connected_edges;
     double waiting_passengers = 0.0;
     double usage = 0.0;
+    // Trailing to preserve existing aggregate initializers and binary v1/v2
+    // migration defaults.  A zero record denotes the generic station asset.
+    StationDocumentRevision document_revision{};
 };
 
 // A physical endpoint of a station track.  There are always two endpoints
@@ -281,7 +308,11 @@ public:
         const terrain::WaterGeographySnapshot* water = nullptr);
     RailStationId add_station(double x, double z, std::string name,
         const terrain::TerrainHeightfield& terrain, std::uint32_t platforms = 2,
-        RailElevationMode elevation_mode = RailElevationMode::Surface);
+        RailElevationMode elevation_mode = RailElevationMode::Surface,
+        StationDocumentRevision document_revision = {});
+    // Retargeting is intentionally explicit and revision-valued: callers
+    // cannot mutate the document behind already-placed stations.
+    bool set_station_document(RailStationId station, StationDocumentRevision document_revision);
     RailDepotId add_depot(double x, double z, const terrain::TerrainHeightfield& terrain,
         std::uint32_t trainset_capacity = 8);
     bool remove_edge(RailEdgeId id);

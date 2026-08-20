@@ -6768,8 +6768,24 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             option == ui::UiControlId::RailStationElevated || option == ui::UiControlId::RailStationUnderground) {
                             const auto station_mode = option == ui::UiControlId::RailStationElevated ? rail::RailElevationMode::Elevated :
                                 option == ui::UiControlId::RailStationUnderground ? rail::RailElevationMode::Underground : rail::RailElevationMode::Surface;
-                            const auto id = rail_network.add_station(cursor.x, cursor.y, "Station " + std::to_string(rail_network.stations().size() + 1U), terrain_heightfield, 2U, station_mode);
-                            if (id != 0U) { (void)visual_finance.record_capital_expenditure(2400.0); (void)game_session.record_action(game::TutorialAction::RailStationBuilt, utility_tick); audio_bridge.command_succeeded(audio::PlayerAudioAction::Rail, utility_tick, audio::AudioWorldPosition{static_cast<float>(cursor.x), 0.0F, static_cast<float>(cursor.y)}); }
+                            const auto station_binding = station_mode == rail::RailElevationMode::Surface ?
+                                rail_vertical_slice.active_station_binding() :
+                                std::optional<rail::StationDocumentRevision>{};
+                            const auto id = rail_network.add_station(cursor.x, cursor.y,
+                                "Station " + std::to_string(rail_network.stations().size() + 1U),
+                                terrain_heightfield, 2U, station_mode,
+                                station_binding.value_or(rail::StationDocumentRevision{}));
+                            if (id != 0U) {
+                                (void)visual_finance.record_capital_expenditure(2400.0);
+                                (void)game_session.record_action(game::TutorialAction::RailStationBuilt, utility_tick);
+                                audio_bridge.command_succeeded(audio::PlayerAudioAction::Rail, utility_tick,
+                                    audio::AudioWorldPosition{static_cast<float>(cursor.x), 0.0F,
+                                        static_cast<float>(cursor.y)});
+                                if (station_binding) {
+                                    notification_feed.push("Station asset revision bound to this 2-platform station",
+                                        ui::NotificationSeverity::Info, utility_tick);
+                                }
+                            }
                             else notification_feed.push("Station location invalid", ui::NotificationSeverity::Warning, utility_tick);
                         } else if (player_ui.active_option == ui::UiControlId::RailDepot) {
                             const bool depot_snap_valid = rail_cursor_snap &&

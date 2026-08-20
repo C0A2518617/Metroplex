@@ -7198,14 +7198,22 @@ void persistence_tests() {
     state.municipal_finance = municipal_finance.capture_persistent_state();
     state.land_use = land_use.capture_persistent_state();
     state.housing = housing.capture_persistent_state();
-    // Rail section v2 persists the exact platform stop selected by a line,
-    // not merely its station-level compatibility projection.
+    // Rail section v3 persists both the exact platform stop selected by a
+    // line and the immutable per-station Asset Builder binding.  A station
+    // with no binding remains the intentional generic compatibility path.
     terrain::TerrainConfig rail_save_terrain_config{};
     rail_save_terrain_config.fixture = terrain::TerrainFixture::Flat;
     terrain::TerrainHeightfield rail_save_terrain(rail_save_terrain_config);
     rail_save_terrain.ensure_resident({0, 0});
     rail::RailNetwork rail_save_network;
-    const auto rail_save_a = rail_save_network.add_station(1.0, 16.0, "Save A", rail_save_terrain);
+    const rail::StationDocumentRevision rail_save_station_asset{
+        rail::StationDocumentKind::SurfaceSidePlatform,
+        rail::rail_surface_side_platform_recipe_revision,
+        {assets::AssetUuid{{0x51A71001U, 0xA55E7001U, 0x00000001U, 0x00000007U}}, 1U},
+        0x7E11A55E00000001ULL};
+    const auto rail_save_a = rail_save_network.add_station(1.0, 16.0, "Save A",
+        rail_save_terrain, 2U, rail::RailElevationMode::Surface,
+        rail_save_station_asset);
     const auto rail_save_b = rail_save_network.add_station(30.0, 16.0, "Save B", rail_save_terrain);
     const auto rail_save_a_port = rail_save_network.station_port(rail_save_a, 1U, 1U);
     const auto rail_save_b_port = rail_save_network.station_port(rail_save_b, 1U, 0U);
@@ -7231,6 +7239,9 @@ void persistence_tests() {
     CHECK(rail_save_service != 0U);
     const auto expected_rail_save_stops = rail_save_network.services().front().stop_points;
     state.rail = rail_save_network.capture_persistent_state();
+    CHECK(state.rail.stations.size() == 2U &&
+        state.rail.stations[0].document_revision == rail_save_station_asset &&
+        !state.rail.stations[1].document_revision.bound());
     persistence::SaveError error{};
     persistence::SaveReport save_report{};
     CHECK(persistence::save_world(path, state, &save_report, &error));
@@ -7250,7 +7261,7 @@ void persistence_tests() {
     const auto rail_section = std::find_if(save_report.sections.begin(), save_report.sections.end(), [](const auto& section) {
         return section.id == persistence::SaveSectionId::Rail;
     });
-    CHECK(rail_section != save_report.sections.end() && rail_section->version == 2U);
+    CHECK(rail_section != save_report.sections.end() && rail_section->version == 3U);
     persistence::WorldSaveState loaded{};
     persistence::SaveReport load_report{};
     CHECK(persistence::load_world(path, loaded, &load_report, &error));
@@ -7260,10 +7271,24 @@ void persistence_tests() {
     CHECK(std::abs(loaded.zoning.designations.front().area.rotation - 0.625) < 1.0e-12);
     CHECK(loaded.rail.services.size() == 1U &&
         loaded.rail.services.front().stop_points == expected_rail_save_stops);
+    CHECK(loaded.rail.stations.size() == 2U &&
+        loaded.rail.stations[0].document_revision == rail_save_station_asset &&
+        !loaded.rail.stations[1].document_revision.bound());
     rail::RailNetwork loaded_rail_save_network;
     CHECK(loaded_rail_save_network.restore_persistent_state(loaded.rail));
     CHECK(loaded_rail_save_network.services().front().stop_points == expected_rail_save_stops &&
         loaded_rail_save_network.services().front().stop_points.front().track_index == 1U);
+    // v1/v2 state has no trailing station document record.  Its default
+    // value restores as a generic station without altering rail topology.
+    auto legacy_rail_state = loaded.rail;
+    for (auto& station : legacy_rail_state.stations) station.document_revision = {};
+    rail::RailNetwork legacy_rail_save_network;
+    CHECK(legacy_rail_save_network.restore_persistent_state(legacy_rail_state));
+    CHECK(std::all_of(legacy_rail_save_network.stations().begin(),
+        legacy_rail_save_network.stations().end(), [](const auto& station) {
+            return !station.document_revision.bound();
+        }) && legacy_rail_save_network.validate_invariants() &&
+        legacy_rail_save_network.state_hash() != loaded_rail_save_network.state_hash());
     CHECK(loaded.corridors.embedded_definitions.size() == state.corridors.embedded_definitions.size());
     CHECK(loaded.corridors.segment_bindings.size() == roads.segments().size());
     corridor::CorridorRuntimeState loaded_corridors;

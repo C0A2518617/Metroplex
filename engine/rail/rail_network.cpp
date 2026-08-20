@@ -54,6 +54,26 @@ double elevation_for_mode(double terrain_elevation, RailElevationMode mode) noex
     }
 }
 
+bool valid_station_document_revision(const StationDocumentRevision& revision,
+    RailElevationMode station_mode) noexcept {
+    switch (revision.kind) {
+    case StationDocumentKind::None:
+        return revision.recipe_revision == 0U &&
+            revision.source_asset.id == assets::AssetUuid{} &&
+            revision.source_asset.revision == 0U && revision.layout_hash == 0U;
+    case StationDocumentKind::SurfaceSidePlatform:
+        // The first asset-backed station recipe is deliberately surface-only.
+        // Elevated and underground presets remain generic until their own
+        // explicit immutable recipes are introduced.
+        return station_mode == RailElevationMode::Surface &&
+            revision.recipe_revision == rail_surface_side_platform_recipe_revision &&
+            revision.source_asset.id != assets::AssetUuid{} &&
+            revision.source_asset.revision != 0U && revision.layout_hash != 0U;
+    default:
+        return false;
+    }
+}
+
 struct StationTopologyNodeIds {
     std::array<RailNodeId, rail_standard_station_track_count * 2U> ports{};
     std::array<RailNodeId, rail_standard_station_track_count> stops{};
@@ -319,19 +339,41 @@ RailBatchConstructionResult RailNetwork::build_tracks_atomic(
 
 RailStationId RailNetwork::add_station(double x, double z, std::string name,
     const terrain::TerrainHeightfield& terrain, std::uint32_t platforms,
-    RailElevationMode elevation_mode) {
+    RailElevationMode elevation_mode, StationDocumentRevision document_revision) {
     const auto sample = terrain.sample_height(x, z);
-    if (!sample) return 0;
+    if (!sample || !valid_station_document_revision(document_revision, elevation_mode)) return 0;
     const RailStationId id = next_station_id_++;
     const double station_elevation = elevation_for_mode(sample.height, elevation_mode);
-    stations_.push_back({id, std::move(name), x, z, station_elevation, std::max(1U, platforms),
-        static_cast<double>(std::max(1U, platforms)) * 600.0,
-        static_cast<double>(std::max(1U, platforms)) * 1200.0, 0.5, RailElevationMode::Surface});
-    stations_.back().elevation_mode = elevation_mode;
+    RailStation station{};
+    station.id = id;
+    station.name = std::move(name);
+    station.x = x;
+    station.z = z;
+    station.elevation = station_elevation;
+    station.platforms = std::max(1U, platforms);
+    station.platform_capacity = static_cast<double>(station.platforms) * 600.0;
+    station.passenger_capacity = static_cast<double>(station.platforms) * 1200.0;
+    station.access = 0.5;
+    station.elevation_mode = elevation_mode;
+    station.document_revision = document_revision;
+    stations_.push_back(std::move(station));
     ensure_station_topology();
     recompute_connectivity();
     recompute_hash();
     return id;
+}
+
+bool RailNetwork::set_station_document(RailStationId station_id,
+    StationDocumentRevision document_revision) {
+    auto* station = find_station(station_id);
+    if (station == nullptr || !valid_station_document_revision(document_revision,
+            station->elevation_mode)) {
+        return false;
+    }
+    if (station->document_revision == document_revision) return true;
+    station->document_revision = document_revision;
+    recompute_hash();
+    return true;
 }
 
 RailDepotId RailNetwork::add_depot(double x, double z, const terrain::TerrainHeightfield& terrain,
@@ -838,7 +880,9 @@ bool RailNetwork::validate_invariants() const noexcept {
         edge.length <= 0.0 || edge.maximum_grade < 0.0 || !std::isfinite(edge.length)) return false;
     for (const auto& station : stations_) {
         if (station.id == 0U || !std::isfinite(station.x) || !std::isfinite(station.z) ||
-            !std::isfinite(station.elevation)) return false;
+            !std::isfinite(station.elevation) ||
+            !valid_station_document_revision(station.document_revision,
+                station.elevation_mode)) return false;
         const auto topology = station_topology_nodes(nodes_, station);
         for (const auto port : topology.ports) if (port == 0U || find_node(port) == nullptr) return false;
         for (const auto stop : topology.stops) if (stop == 0U || find_node(stop) == nullptr) return false;
@@ -970,7 +1014,21 @@ void RailNetwork::recompute_hash() noexcept {
         hash = mix(hash, edge.station_id);
         hash = mix(hash, edge.station_track_index);
     }
-    for (const auto& station : stations_) { hash = mix(hash, station.id); hash = mix(hash, double_bits(station.x)); hash = mix(hash, double_bits(station.usage)); }
+    for (const auto& station : stations_) {
+        hash = mix(hash, station.id);
+        hash = mix(hash, double_bits(station.x));
+        hash = mix(hash, double_bits(station.usage));
+        // Keep v1/v2 generic worlds byte-for-byte hash compatible.  Only an
+        // actual immutable asset binding participates in simulation state.
+        if (station.document_revision.bound()) {
+            hash = mix(hash, static_cast<std::uint8_t>(station.document_revision.kind));
+            hash = mix(hash, station.document_revision.recipe_revision);
+            for (const auto word : station.document_revision.source_asset.id.words)
+                hash = mix(hash, word);
+            hash = mix(hash, station.document_revision.source_asset.revision);
+            hash = mix(hash, station.document_revision.layout_hash);
+        }
+    }
     for (const auto& depot : depots_) { hash = mix(hash, depot.id); hash = mix(hash, depot.assigned_trainsets); }
     for (const auto& service : services_) {
         hash = mix(hash, service.id);
