@@ -170,6 +170,22 @@ std::uint64_t active_component_count(const std::vector<UtilityNode>& nodes, cons
 
 bool finite_positive(double value) noexcept { return std::isfinite(value) && value >= 0.0; }
 
+bool equal_population_utility_demand_inputs(std::span<const PopulationUtilityDemandInput> left,
+    std::span<const PopulationUtilityDemandInput> right) noexcept {
+    if (left.size() != right.size()) return false;
+    for (std::size_t index = 0; index < left.size(); ++index) {
+        const auto& a = left[index];
+        const auto& b = right[index];
+        // Inputs are simulation state, so preserve bit-exact behavior for -0
+        // and NaN payloads instead of using an epsilon comparison.
+        if (std::bit_cast<std::uint64_t>(a.commercial_activity) != std::bit_cast<std::uint64_t>(b.commercial_activity) ||
+            std::bit_cast<std::uint64_t>(a.industrial_activity) != std::bit_cast<std::uint64_t>(b.industrial_activity) ||
+            std::bit_cast<std::uint64_t>(a.industrial_production) != std::bit_cast<std::uint64_t>(b.industrial_production) ||
+            std::bit_cast<std::uint64_t>(a.office_activity) != std::bit_cast<std::uint64_t>(b.office_activity)) return false;
+    }
+    return true;
+}
+
 } // namespace
 
 bool WaterNetwork::add_node(UtilityNode node) {
@@ -488,6 +504,9 @@ PopulationUtilityLoop::PopulationUtilityLoop(world::ChunkWorld& world, WaterNetw
 
 void PopulationUtilityLoop::set_demand_inputs(std::span<const PopulationUtilityDemandInput> inputs) {
     if (inputs.size() != world_.chunks().size()) return;
+    // main may publish a freshly-built vector on every fixed tick. Only make
+    // that publication dirty when the simulation inputs actually changed.
+    if (equal_population_utility_demand_inputs(inputs, demand_inputs_)) return;
     demand_inputs_.assign(inputs.begin(), inputs.end());
     last_demand_hash_ = 0;
 }
@@ -612,17 +631,36 @@ void PopulationUtilityLoop::solve(std::uint64_t tick, std::uint64_t population_h
     last_sewage_network_generation_ = sewage_.network_generation();
 }
 
-bool PopulationUtilityLoop::update(std::uint64_t tick, bool force) {
+PopulationUtilityLoop::UpdateDecision PopulationUtilityLoop::evaluate_update(std::uint64_t tick, bool force) const noexcept {
     const auto current_hash = demand_hash();
-    const bool demand_changed = current_hash != last_demand_hash_;
-    const bool network_changed = water_.network_generation() != last_water_network_generation_ || sewage_.network_generation() != last_sewage_network_generation_;
-    const bool due = metrics_.solve_count == 0 || tick >= metrics_.last_solve_tick + config_.solve_period_ticks;
-    if (!force && !demand_changed && !network_changed && !due) {
+    if (force) return {PopulationUtilityUpdateReason::Forced, current_hash};
+    if (metrics_.solve_count == 0) return {PopulationUtilityUpdateReason::Initial, current_hash};
+    if (current_hash != last_demand_hash_) return {PopulationUtilityUpdateReason::DemandChanged, current_hash};
+    if (water_.network_generation() != last_water_network_generation_ ||
+        sewage_.network_generation() != last_sewage_network_generation_) {
+        return {PopulationUtilityUpdateReason::NetworkChanged, current_hash};
+    }
+    const bool due = tick >= metrics_.last_solve_tick &&
+        tick - metrics_.last_solve_tick >= config_.solve_period_ticks;
+    return {due ? PopulationUtilityUpdateReason::Cadence : PopulationUtilityUpdateReason::Reused, current_hash};
+}
+
+PopulationUtilityUpdateReason PopulationUtilityLoop::update_reason(std::uint64_t tick, bool force) const noexcept {
+    return evaluate_update(tick, force).reason;
+}
+
+bool PopulationUtilityLoop::update_if_needed(std::uint64_t tick) {
+    return update(tick, false);
+}
+
+bool PopulationUtilityLoop::update(std::uint64_t tick, bool force) {
+    const auto decision = evaluate_update(tick, force);
+    if (decision.reason == PopulationUtilityUpdateReason::Reused) {
         metrics_.service_state_age = tick >= metrics_.last_solve_tick ? tick - metrics_.last_solve_tick : 0;
         metrics_.max_service_state_age = std::max(metrics_.max_service_state_age, metrics_.service_state_age);
         return false;
     }
-    solve(tick, current_hash);
+    solve(tick, decision.demand_hash);
     return true;
 }
 

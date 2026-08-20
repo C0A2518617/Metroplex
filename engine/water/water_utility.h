@@ -295,6 +295,19 @@ struct PopulationUtilityDemandInput {
     double office_activity = 0.0;
 };
 
+// Why the population utility loop will perform its next full network solve.
+// `Reused` means the last solved service state remains valid until the bounded
+// cadence period expires. This is intentionally a diagnostic/policy surface:
+// callers should use update_if_needed() rather than duplicating its checks.
+enum class PopulationUtilityUpdateReason : std::uint8_t {
+    Reused,
+    Initial,
+    DemandChanged,
+    NetworkChanged,
+    Cadence,
+    Forced,
+};
+
 struct PopulationUtilityMetrics {
     double demand_derivation_ms = 0.0;
     double water_solve_ms = 0.0;
@@ -327,7 +340,14 @@ public:
     PopulationUtilityLoop(world::ChunkWorld& world, WaterNetwork& water, SewageNetwork& sewage,
         PopulationUtilityConfig config = {});
 
+    // Compatibility entry point. Passing force=true deliberately bypasses the
+    // deterministic dirty/cadence policy and performs a full solve.
     [[nodiscard]] bool update(std::uint64_t tick, bool force = false);
+    // Preferred fixed-tick entry point. Solves immediately after population,
+    // demand input, or utility-network changes; otherwise reuses service state
+    // for at most config().solve_period_ticks ticks.
+    [[nodiscard]] bool update_if_needed(std::uint64_t tick);
+    [[nodiscard]] PopulationUtilityUpdateReason update_reason(std::uint64_t tick, bool force = false) const noexcept;
     [[nodiscard]] std::span<const ChunkUtilityService> services() const noexcept { return services_; }
     [[nodiscard]] const PopulationUtilityMetrics& metrics() const noexcept { return metrics_; }
     [[nodiscard]] const PopulationUtilityConfig& config() const noexcept { return config_; }
@@ -340,6 +360,12 @@ public:
     [[nodiscard]] double average_reliability() const noexcept { return average_reliability_; }
 
 private:
+    struct UpdateDecision {
+        PopulationUtilityUpdateReason reason = PopulationUtilityUpdateReason::Reused;
+        std::uint64_t demand_hash = 0;
+    };
+
+    [[nodiscard]] UpdateDecision evaluate_update(std::uint64_t tick, bool force) const noexcept;
     [[nodiscard]] std::uint64_t demand_hash() const noexcept;
     void solve(std::uint64_t tick, std::uint64_t demand_hash);
 

@@ -303,6 +303,9 @@ target_link_libraries(metroplex_asset_preview_tests PRIVATE metroplex_engine)
 add_executable(metroplex_terrain_render_staging_tests tests/terrain_render_staging_tests.cpp)
 target_link_libraries(metroplex_terrain_render_staging_tests PRIVATE metroplex_engine)
 
+add_executable(metroplex_population_utility_cadence_tests tests/population_utility_cadence_tests.cpp)
+target_link_libraries(metroplex_population_utility_cadence_tests PRIVATE metroplex_engine)
+
 add_executable(metroplex_benchmark tools/benchmark/main.cpp)
 target_link_libraries(metroplex_benchmark PRIVATE metroplex_engine)
 
@@ -474,6 +477,7 @@ if(BUILD_TESTING)
         COMMAND metroplex_render_benchmark_rail_fixture_tests)
     add_test(NAME metroplex_asset_preview_tests COMMAND metroplex_asset_preview_tests)
     add_test(NAME metroplex_terrain_render_staging_tests COMMAND metroplex_terrain_render_staging_tests)
+    add_test(NAME metroplex_population_utility_cadence_tests COMMAND metroplex_population_utility_cadence_tests)
     add_test(NAME metroplex_building_long_smoke COMMAND $<TARGET_FILE:metroplex_building_benchmark> 1000 10000)
     set_tests_properties(metroplex_building_long_smoke PROPERTIES TIMEOUT 90 LABELS "building;long;determinism")
     add_test(NAME metroplex_lifecycle_smoke COMMAND $<TARGET_FILE:metroplex_benchmark> lifecycle 100000 --population 100000 --chunks 64 --ticks 64 --scenario all --json)
