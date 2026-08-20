@@ -422,10 +422,39 @@ int main() {
     const auto portSnap = topologyNetwork.find_snap_target({portsA[1].x + 0.1, portsA[1].z, 1.0,
         rail::RailElevationMode::Surface, false, true, false});
     CHECK(portSnap && portSnap->kind == rail::RailSnapKind::StationPort && portSnap->node_id == portsA[1].node_id);
+    const auto destinationSnap = topologyNetwork.find_snap_target({portsB[0].x - 0.1, portsB[0].z, 1.0,
+        rail::RailElevationMode::Surface, false, true, false});
+    CHECK(destinationSnap && destinationSnap->kind == rail::RailSnapKind::StationPort &&
+        destinationSnap->node_id == portsB[0].node_id &&
+        destinationSnap->track_index == portSnap->track_index);
     const auto pairedSnapPort = topologyNetwork.parallel_station_port(*portSnap);
-    const auto pairedDestination = topologyNetwork.parallel_station_port(topologyStationB, 0U, 0U);
+    const auto pairedDestination = topologyNetwork.parallel_station_port(*destinationSnap);
     CHECK(pairedSnapPort && pairedSnapPort->node_id == portsA[3].node_id);
     CHECK(pairedDestination && pairedDestination->node_id == portsB[2].node_id);
+    // The same mapping works when the player begins on the other rail; the
+    // paired path below therefore exercises both track indices, not a
+    // hard-coded "track zero is primary" convention.
+    const auto reversePortSnap = topologyNetwork.find_snap_target({portsA[3].x + 0.1, portsA[3].z, 1.0,
+        rail::RailElevationMode::Surface, false, true, false});
+    const auto reverseDestinationSnap = topologyNetwork.find_snap_target({portsB[2].x - 0.1, portsB[2].z, 1.0,
+        rail::RailElevationMode::Surface, false, true, false});
+    const auto reversePairedPort = reversePortSnap ? topologyNetwork.parallel_station_port(*reversePortSnap) :
+        std::optional<rail::RailStationPort>{};
+    const auto reversePairedDestination = reverseDestinationSnap ?
+        topologyNetwork.parallel_station_port(*reverseDestinationSnap) : std::optional<rail::RailStationPort>{};
+    CHECK(reversePortSnap && reverseDestinationSnap && reversePairedPort && reversePairedDestination &&
+        reversePortSnap->track_index == pairedSnapPort->track_index &&
+        reverseDestinationSnap->track_index == pairedDestination->track_index &&
+        reversePairedPort->node_id == portSnap->node_id &&
+        reversePairedDestination->node_id == destinationSnap->node_id);
+    const rail::RailSnapTarget stalePort{rail::RailSnapKind::StationPort, portSnap->node_id + 999U,
+        portSnap->station_id, portSnap->track_index, portSnap->end_index, portSnap->x, portSnap->z,
+        portSnap->elevation, portSnap->distance, portSnap->elevation_mode};
+    const rail::RailSnapTarget genericNode{rail::RailSnapKind::Node, portSnap->node_id,
+        portSnap->station_id, portSnap->track_index, portSnap->end_index, portSnap->x, portSnap->z,
+        portSnap->elevation, portSnap->distance, portSnap->elevation_mode};
+    CHECK(!topologyNetwork.parallel_station_port(stalePort));
+    CHECK(!topologyNetwork.parallel_station_port(genericNode));
     // Station-internal stops and ports are real nodes, but callers that did
     // not request that topology must not receive them disguised as generic
     // construction nodes.
@@ -433,19 +462,34 @@ int main() {
         rail::RailElevationMode::Surface, true, false, false}));
     CHECK(!topologyNetwork.find_snap_target({stopsA[0].x, stopsA[0].z, 1.0,
         rail::RailElevationMode::Surface, true, false, false}));
-    const std::array<rail::RailTrackPlacementRequest, 2U> pairedApproachRequests{{
-        {canonicalPort->x, canonicalPort->z, portsB[0].x, portsB[0].z},
-        {pairedSnapPort->x, pairedSnapPort->z, pairedDestination->x, pairedDestination->z},
+    // Mirrors a sampled curved UI path: both rails are submitted together,
+    // retain their exact port nodes, and use separate intermediate nodes.
+    const std::array<rail::RailTrackPlacementRequest, 4U> pairedApproachRequests{{
+        {canonicalPort->x, canonicalPort->z, 30.0, 2.5},
+        {30.0, 2.5, destinationSnap->x, destinationSnap->z},
+        {pairedSnapPort->x, pairedSnapPort->z, 30.0, 5.6},
+        {30.0, 5.6, pairedDestination->x, pairedDestination->z},
     }};
     const auto pairedApproach = topologyNetwork.build_tracks_atomic(pairedApproachRequests, topologyTerrain);
-    CHECK(pairedApproach.success() && pairedApproach.edge_ids.size() == 2U);
+    CHECK(pairedApproach.success() && pairedApproach.edge_ids.size() == pairedApproachRequests.size());
+    CHECK(pairedApproach.segments.size() == pairedApproachRequests.size());
+    CHECK(pairedApproach.segments[0].from == canonicalPort->node_id &&
+        pairedApproach.segments[1].to == destinationSnap->node_id &&
+        pairedApproach.segments[2].from == pairedSnapPort->node_id &&
+        pairedApproach.segments[3].to == pairedDestination->node_id);
+    CHECK(pairedApproach.segments[0].to == pairedApproach.segments[1].from &&
+        pairedApproach.segments[2].to == pairedApproach.segments[3].from &&
+        pairedApproach.segments[0].to != pairedApproach.segments[2].to);
     const auto portRoute = topologyNetwork.route_between_stations(topologyStationA, topologyStationB);
-    CHECK(portRoute.size() == 1U && std::find(pairedApproach.edge_ids.begin(), pairedApproach.edge_ids.end(),
-        portRoute.front()) != pairedApproach.edge_ids.end());
+    CHECK(portRoute.size() == 2U && std::all_of(portRoute.begin(), portRoute.end(),
+        [&pairedApproach](const auto edge) {
+            return std::find(pairedApproach.edge_ids.begin(), pairedApproach.edge_ids.end(), edge) !=
+                pairedApproach.edge_ids.end();
+        }));
     const auto topologyDepot = topologyNetwork.add_depot(portsA[1].x, portsA[1].z, topologyTerrain);
     CHECK(topologyNetwork.depot_has_physical_connection(topologyDepot));
     const std::array<rail::RailStationId, 2U> topologyStops{topologyStationA, topologyStationB};
-    const std::array<rail::RailEdgeId, 1U> topologyRoute{portRoute.front()};
+    const auto topologyRoute = portRoute;
     const auto topologyService = topologyNetwork.create_service("Port service",
         rail::RailServiceType::Local, topologyStops, topologyRoute);
     CHECK(topologyService != 0U);
@@ -454,13 +498,41 @@ int main() {
     CHECK(topologyNetwork.set_service_state(topologyService, rail::RailOperatingState::Active));
     const auto topologyHash = topologyNetwork.state_hash();
     const auto topologyEdgeCount = topologyNetwork.edges().size();
-    const std::array<rail::RailTrackPlacementRequest, 2U> atomicRequests{{
-        {portsA[3].x, portsA[3].z, portsB[2].x, portsB[2].z},
+    const std::array<rail::RailTrackPlacementRequest, 3U> atomicRequests{{
+        {portsA[3].x, portsA[3].z, 24.0, 8.5},
+        {24.0, 8.5, portsB[2].x, portsB[2].z},
         {0.0, 0.0, 0.1, 0.0},
     }};
     const auto failedBatch = topologyNetwork.build_tracks_atomic(atomicRequests, topologyTerrain);
-    CHECK(!failedBatch.success() && failedBatch.failed_segment == 1U && failedBatch.edge_ids.empty());
+    CHECK(!failedBatch.success() && failedBatch.failed_segment == 2U && failedBatch.edge_ids.empty());
     CHECK(topologyNetwork.edges().size() == topologyEdgeCount && topologyNetwork.state_hash() == topologyHash);
+
+    // A double approach may terminate in open terrain.  Its companion still
+    // starts at the real parallel station port and gets a separate free end;
+    // this is the same endpoint contract used by the UI's port-to-free path.
+    rail::RailNetwork portFreeNetwork;
+    const auto portFreeStation = portFreeNetwork.add_station(0.0, -35.0, "Port free", topologyTerrain);
+    const auto portFreePorts = portFreeNetwork.station_ports(portFreeStation);
+    const auto portFreeSnap = portFreeNetwork.find_snap_target({portFreePorts[1].x + 0.1,
+        portFreePorts[1].z, 1.0, rail::RailElevationMode::Surface, false, true, false});
+    const auto portFreePair = portFreeSnap ? portFreeNetwork.parallel_station_port(*portFreeSnap) :
+        std::optional<rail::RailStationPort>{};
+    CHECK(portFreeSnap && portFreeSnap->kind == rail::RailSnapKind::StationPort && portFreePair);
+    const std::array<rail::RailTrackPlacementRequest, 4U> portFreeRequests{{
+        {portFreeSnap->x, portFreeSnap->z, 27.0, -31.0},
+        {27.0, -31.0, 48.0, -26.0},
+        {portFreePair->x, portFreePair->z, 27.0, -27.9},
+        {27.0, -27.9, 48.0, -22.9},
+    }};
+    const auto portFreeBuild = portFreeNetwork.build_tracks_atomic(portFreeRequests, topologyTerrain);
+    CHECK(portFreeBuild.success() && portFreeBuild.edge_ids.size() == portFreeRequests.size() &&
+        portFreeBuild.segments.size() == portFreeRequests.size());
+    CHECK(portFreeBuild.segments[0].from == portFreeSnap->node_id &&
+        portFreeBuild.segments[2].from == portFreePair->node_id &&
+        portFreeBuild.segments[0].to == portFreeBuild.segments[1].from &&
+        portFreeBuild.segments[2].to == portFreeBuild.segments[3].from &&
+        portFreeBuild.segments[1].to != portFreeBuild.segments[3].to &&
+        portFreeNetwork.validate_invariants());
 
     // v1 saves only had a station centre plus a nearby endpoint.  Restoring
     // them derives port and stop nodes, then retains the legacy connection.

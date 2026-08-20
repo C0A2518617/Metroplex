@@ -209,6 +209,84 @@ std::vector<RailWorldPoint> rail_offset_path(std::span<const RailWorldPoint> poi
     return result;
 }
 
+// A double-track build that starts or ends on a station port cannot use the
+// usual normal offset: that would move the endpoint away from the other real
+// station rail.  Instead, carry the resolved port displacement along the
+// already-sampled path.  With today's fixed station orientation both endpoint
+// displacements are equal, but interpolating them also keeps a future rotated
+// station pair smooth and deterministic.
+std::vector<RailWorldPoint> rail_paired_station_path(std::span<const RailWorldPoint> primary,
+    const std::optional<RailWorldPoint>& paired_start,
+    const std::optional<RailWorldPoint>& paired_end) {
+    std::vector<RailWorldPoint> result;
+    if (primary.size() < 2U || (!paired_start && !paired_end)) return result;
+    const auto length = rail_path_length(primary);
+    if (!std::isfinite(length) || length <= 1.0e-8) return result;
+
+    const RailWorldPoint start_delta = paired_start ? RailWorldPoint{
+        paired_start->x - primary.front().x, paired_start->y - primary.front().y} :
+        RailWorldPoint{paired_end->x - primary.back().x, paired_end->y - primary.back().y};
+    const RailWorldPoint end_delta = paired_end ? RailWorldPoint{
+        paired_end->x - primary.back().x, paired_end->y - primary.back().y} : start_delta;
+    if (!std::isfinite(start_delta.x) || !std::isfinite(start_delta.y) ||
+        !std::isfinite(end_delta.x) || !std::isfinite(end_delta.y)) return result;
+
+    result.reserve(primary.size());
+    double travelled = 0.0;
+    for (std::size_t index = 0U; index < primary.size(); ++index) {
+        if (index > 0U) travelled += std::hypot(primary[index].x - primary[index - 1U].x,
+            primary[index].y - primary[index - 1U].y);
+        const auto t = std::clamp(travelled / length, 0.0, 1.0);
+        result.push_back({primary[index].x + start_delta.x + (end_delta.x - start_delta.x) * t,
+            primary[index].y + start_delta.y + (end_delta.y - start_delta.y) * t});
+    }
+    if (paired_start) result.front() = *paired_start;
+    if (paired_end) result.back() = *paired_end;
+    return result;
+}
+
+bool rail_path_has_constructible_segments(std::span<const RailWorldPoint> points) noexcept {
+    if (points.size() < 2U) return false;
+    for (std::size_t index = 1U; index < points.size(); ++index) {
+        const auto length = std::hypot(points[index].x - points[index - 1U].x,
+            points[index].y - points[index - 1U].y);
+        if (!std::isfinite(length) || length < 0.5) return false;
+    }
+    return true;
+}
+
+bool append_rail_preview_mesh(metroplex::graphics::RoadRenderMesh& destination,
+    const metroplex::graphics::RoadRenderMesh& source) {
+    const auto maximum_vertices = static_cast<std::size_t>(
+        std::numeric_limits<std::uint32_t>::max());
+    if (source.vertices.size() > maximum_vertices - destination.vertices.size()) return false;
+    const auto base = static_cast<std::uint32_t>(destination.vertices.size());
+    destination.vertices.insert(destination.vertices.end(), source.vertices.begin(), source.vertices.end());
+    destination.indices.reserve(destination.indices.size() + source.indices.size());
+    for (const auto index : source.indices) destination.indices.push_back(base + index);
+    if (source.structural_values.size() == source.vertices.size()) {
+        destination.structural_values.insert(destination.structural_values.end(),
+            source.structural_values.begin(), source.structural_values.end());
+    } else {
+        destination.structural_values.insert(destination.structural_values.end(),
+            source.vertices.size(), 0U);
+    }
+    destination.bridge_deck_vertices += source.bridge_deck_vertices;
+    destination.pier_count += source.pier_count;
+    destination.cantilever_pier_count += source.cantilever_pier_count;
+    destination.portal_pier_count += source.portal_pier_count;
+    destination.tunnel_portal_count += source.tunnel_portal_count;
+    destination.guardrail_sections += source.guardrail_sections;
+    destination.fence_sections += source.fence_sections;
+    destination.streetlight_count += source.streetlight_count;
+    destination.speed_sign_count += source.speed_sign_count;
+    destination.traffic_signal_count += source.traffic_signal_count;
+    destination.pedestrian_signal_count += source.pedestrian_signal_count;
+    destination.bollard_count += source.bollard_count;
+    destination.hydrant_count += source.hydrant_count;
+    return true;
+}
+
 std::vector<metroplex::graphics::TerrainRenderCutout> tunnel_terrain_cutouts(
     const metroplex::transport::RoadNetworkSource& source,
     const metroplex::terrain::TerrainHeightfield& terrain) {
@@ -5089,8 +5167,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             transport::RoadWorldPosition rail_cursor{};
             std::optional<rail::RailSnapTarget> rail_cursor_snap;
             std::vector<RailWorldPoint> rail_current_path;
+            std::vector<RailWorldPoint> rail_current_paired_path;
             bool rail_current_path_auto_curve = false;
             bool rail_current_path_valid = true;
+            bool rail_current_path_has_station_pair = false;
             bool rail_current_path_single_approach = false;
             std::string_view rail_current_path_reason = "Ready";
             double cursor_surface_elevation = 0.0;
@@ -5204,6 +5284,16 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     }
                 }
                 if (rail_track_active && rail_pending_start) {
+                    // These values describe the current cursor proposal, not
+                    // the construction gesture as a whole. Reset them before
+                    // sampling so a prior station-port pair or invalid reason
+                    // cannot leak into a later free/node endpoint preview.
+                    rail_current_paired_path.clear();
+                    rail_current_path_auto_curve = false;
+                    rail_current_path_valid = true;
+                    rail_current_path_has_station_pair = false;
+                    rail_current_path_single_approach = false;
+                    rail_current_path_reason = "Ready";
                     const auto endpoint_tangent = [&](const RailWorldPoint& endpoint,
                         const std::optional<rail::RailSnapTarget>& snap,
                         const std::array<double, 2U>& chord_direction)
@@ -5285,20 +5375,76 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             }
                         }
                     }
-                    rail_current_path_valid = rail_current_path.size() >= 2U;
-                    for (std::size_t index = 1U; index < rail_current_path.size(); ++index) {
-                        if (std::hypot(rail_current_path[index].x - rail_current_path[index - 1U].x,
-                                rail_current_path[index].y - rail_current_path[index - 1U].y) < 0.5) {
+                    rail_current_path_valid = rail_path_has_constructible_segments(rail_current_path);
+                    if (!rail_current_path_valid) rail_current_path_reason = "TooShort";
+
+                    const bool double_track =
+                        player_ui.active_option == ui::UiControlId::RailTrackDouble;
+                    const auto is_station_port = [](const std::optional<rail::RailSnapTarget>& snap) {
+                        return snap && snap->kind == rail::RailSnapKind::StationPort;
+                    };
+                    const auto is_non_port_snap = [&is_station_port](
+                        const std::optional<rail::RailSnapTarget>& snap) {
+                        return snap.has_value() && !is_station_port(snap);
+                    };
+                    const bool start_station_port = is_station_port(rail_pending_start_snap);
+                    const bool end_station_port = is_station_port(rail_cursor_snap);
+                    const bool generic_node_endpoint = is_non_port_snap(rail_pending_start_snap) ||
+                        is_non_port_snap(rail_cursor_snap);
+                    const bool crossed_station_pair = start_station_port && end_station_port &&
+                        rail_pending_start_snap->track_index != rail_cursor_snap->track_index;
+                    if (double_track && rail_current_path_valid &&
+                        (start_station_port || end_station_port) && generic_node_endpoint) {
+                        // There is no companion for a generic topology node.
+                        // Reject this mixed request instead of claiming that a
+                        // double station approach was built while only one rail
+                        // reaches the existing node.
+                        rail_current_path_valid = false;
+                        rail_current_path_reason = "PairedPortRequiresFreeOrPort";
+                    } else if (double_track && rail_current_path_valid && crossed_station_pair) {
+                        // Pairing unlike tracks would create an X crossing in
+                        // the approach. Turnout/crossing topology is not part
+                        // of this vertical slice, so reject it explicitly.
+                        rail_current_path_valid = false;
+                        rail_current_path_reason = "PairedPortTrackMismatch";
+                    } else if (double_track && rail_current_path_valid &&
+                        (start_station_port || end_station_port)) {
+                        const auto paired_start = start_station_port ?
+                            rail_network.parallel_station_port(*rail_pending_start_snap) :
+                            std::optional<rail::RailStationPort>{};
+                        const auto paired_end = end_station_port ?
+                            rail_network.parallel_station_port(*rail_cursor_snap) :
+                            std::optional<rail::RailStationPort>{};
+                        if ((start_station_port && !paired_start) ||
+                            (end_station_port && !paired_end)) {
+                            // A port snap identifies an actual station rail. Do
+                            // not silently offset the other rail away from it.
                             rail_current_path_valid = false;
-                            rail_current_path_reason = "TooShort";
-                            break;
+                            rail_current_path_reason = "PairedPortUnavailable";
+                        } else {
+                            const auto paired_start_point = paired_start ?
+                                std::optional<RailWorldPoint>{{paired_start->x, paired_start->z}} :
+                                std::optional<RailWorldPoint>{};
+                            const auto paired_end_point = paired_end ?
+                                std::optional<RailWorldPoint>{{paired_end->x, paired_end->z}} :
+                                std::optional<RailWorldPoint>{};
+                            rail_current_paired_path = rail_paired_station_path(rail_current_path,
+                                paired_start_point, paired_end_point);
+                            if (!rail_path_has_constructible_segments(rail_current_paired_path)) {
+                                rail_current_path_valid = false;
+                                rail_current_path_reason = "PairedPathInvalid";
+                            } else {
+                                rail_current_path_has_station_pair = true;
+                            }
                         }
                     }
-                    if (!rail_current_path_valid && rail_current_path_reason == "Ready")
-                        rail_current_path_reason = "InvalidGeometry";
-                    rail_current_path_single_approach =
-                        player_ui.active_option == ui::UiControlId::RailTrackDouble &&
-                        (rail_pending_start_snap.has_value() || rail_cursor_snap.has_value());
+                    // A generic node is one real rail, so a node-only snap
+                    // remains a deliberate single approach. A station port
+                    // either gets the paired construction above or fails
+                    // visibly; the mixed port/node case is never downgraded.
+                    rail_current_path_single_approach = double_track &&
+                        !rail_current_path_has_station_pair &&
+                        !start_station_port && !end_station_port && generic_node_endpoint;
                 }
                 if (terrain_tool_mode != TerrainToolMode::None) {
                     const auto operation = terrain_tool_mode == TerrainToolMode::Lower ?
@@ -6234,25 +6380,35 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                                     option == ui::UiControlId::RailTrackUnderground ? rail::RailElevationMode::Underground : rail::RailElevationMode::Surface;
                                 const bool double_track = option == ui::UiControlId::RailTrackDouble;
                                 std::vector<rail::RailTrackPlacementRequest> requests;
-                                const auto append_path = [&](std::span<const RailWorldPoint> path) {
+                                const auto append_path = [&](std::span<const RailWorldPoint> path,
+                                    bool allow_automatic_bridge = true) {
                                     if (path.size() < 2U) return false;
                                     for (std::size_t segment = 1U; segment < path.size(); ++segment) {
                                         if (std::hypot(path[segment].x - path[segment - 1U].x,
                                                 path[segment].y - path[segment - 1U].y) < 0.5) return false;
                                         requests.push_back({path[segment - 1U].x, path[segment - 1U].y,
-                                            path[segment].x, path[segment].y, elevation, true,
+                                            path[segment].x, path[segment].y, elevation, allow_automatic_bridge,
                                             transport::network_maximum_average_grade});
                                     }
                                     return true;
                                 };
                                 bool request_geometry_valid = rail_current_path_valid;
-                                // A selected topology node is one real rail,
-                                // not a corridor centreline. Build a sound
-                                // approach to that exact rail rather than
-                                // offsetting away from it and faking a snap.
+                                const bool paired_station_approach = double_track &&
+                                    rail_current_path_has_station_pair;
                                 const bool single_approach = double_track &&
-                                    (rail_pending_start_snap.has_value() || rail_cursor_snap.has_value());
-                                if (request_geometry_valid && double_track && !single_approach) {
+                                    rail_current_path_single_approach;
+                                if (request_geometry_valid && paired_station_approach) {
+                                    // Both paths have exact station-port
+                                    // endpoints. Submit their complete sampled
+                                    // geometries as one transaction so a failed
+                                    // companion cannot leave a half approach.
+                                    // A promoted bridge endpoint would no
+                                    // longer reuse a surface station-port
+                                    // node. Reject instead of reporting a
+                                    // disconnected station approach as built.
+                                    request_geometry_valid = append_path(rail_current_path, false) &&
+                                        append_path(rail_current_paired_path, false);
+                                } else if (request_geometry_valid && double_track && !single_approach) {
                                     const auto first = rail_offset_path(rail_current_path, -2.2);
                                     const auto second = rail_offset_path(rail_current_path, 2.2);
                                     request_geometry_valid = append_path(first) && append_path(second);
@@ -6260,7 +6416,17 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                                     request_geometry_valid = append_path(rail_current_path);
                                 }
                                 if (!request_geometry_valid || requests.empty()) {
-                                    notification_feed.push("Rail track is too short or has invalid geometry",
+                                    const auto* construction_error =
+                                        rail_current_path_reason == "PairedPortRequiresFreeOrPort" ?
+                                            "Double station rail needs a free end or another station port; use single track for an existing rail" :
+                                        rail_current_path_reason == "PairedPortTrackMismatch" ?
+                                            "Double station rail must use the same track number at both station ports" :
+                                        rail_current_path_reason == "PairedPortUnavailable" ?
+                                            "Station port pair is no longer available; reselect the port" :
+                                        rail_current_path_reason == "PairedPathInvalid" ?
+                                            "Paired station approach is too short or has invalid geometry" :
+                                            "Rail track is too short or has invalid geometry";
+                                    notification_feed.push(construction_error,
                                         ui::NotificationSeverity::Warning, utility_tick);
                                 } else {
                                     const auto built = rail_network.build_tracks_atomic(requests,
@@ -6273,8 +6439,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                                         notification_feed.push("Rail track built", ui::NotificationSeverity::Info, utility_tick);
                                         (void)game_session.record_action(game::TutorialAction::RailTrackBuilt, utility_tick);
                                         audio_bridge.command_succeeded(audio::PlayerAudioAction::Rail, utility_tick, audio::AudioWorldPosition{static_cast<float>(rail_cursor.x), 0.0F, static_cast<float>(rail_cursor.y)});
-                                        if (single_approach) {
-                                            notification_feed.push("Snapped port: built one approach rail; select the paired port for the second track",
+                                        if (paired_station_approach) {
+                                            notification_feed.push("Station ports paired: built both approach rails atomically",
+                                                ui::NotificationSeverity::Info, utility_tick);
+                                        } else if (single_approach) {
+                                            notification_feed.push("Snapped existing rail: built one approach rail",
                                                 ui::NotificationSeverity::Info, utility_tick);
                                         }
                                     } else {
@@ -7493,22 +7662,34 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                          player_ui.active_option == ui::UiControlId::RailTrackElevated ||
                          player_ui.active_option == ui::UiControlId::RailTrackUnderground) &&
                         rail_pending_start.has_value()) {
-                        std::vector<double> preview_x;
-                        std::vector<double> preview_z;
-                        preview_x.reserve(rail_current_path.size());
-                        preview_z.reserve(rail_current_path.size());
-                        for (const auto& point : rail_current_path) {
-                            preview_x.push_back(point.x);
-                            preview_z.push_back(point.y);
-                        }
                         const auto preview_elevation = player_ui.active_option == ui::UiControlId::RailTrackElevated ?
                             rail::RailElevationMode::Elevated : player_ui.active_option == ui::UiControlId::RailTrackUnderground ?
                             rail::RailElevationMode::Underground : rail::RailElevationMode::Surface;
+                        const auto build_preview_path = [&](std::span<const RailWorldPoint> path,
+                            bool double_track) {
+                            std::vector<double> preview_x;
+                            std::vector<double> preview_z;
+                            preview_x.reserve(path.size());
+                            preview_z.reserve(path.size());
+                            for (const auto& point : path) {
+                                preview_x.push_back(point.x);
+                                preview_z.push_back(point.y);
+                            }
+                            return graphics::build_rail_preview_mesh(preview_x, preview_z,
+                                double_track, preview_elevation, &terrain_heightfield);
+                        };
                         const bool preview_double_track =
                             player_ui.active_option == ui::UiControlId::RailTrackDouble &&
-                            !rail_current_path_single_approach;
-                        auto rail_preview = graphics::build_rail_preview_mesh(preview_x, preview_z,
-                            preview_double_track, preview_elevation, &terrain_heightfield);
+                            !rail_current_path_single_approach &&
+                            !rail_current_path_has_station_pair;
+                        auto rail_preview = build_preview_path(rail_current_path, preview_double_track);
+                        if (rail_current_path_has_station_pair) {
+                            // The primary path already sits on a real station
+                            // rail. Render each member independently instead
+                            // of offsetting that rail away from its port.
+                            const auto paired_preview = build_preview_path(rail_current_paired_path, false);
+                            (void)append_rail_preview_mesh(rail_preview, paired_preview);
+                        }
                         // Preview feedback uses a high-contrast tint only; permanent
                         // rail materials remain untouched after the atomic build.
                         const std::array<float, 4> preview_color = !rail_current_path_valid ?
