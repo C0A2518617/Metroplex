@@ -1829,6 +1829,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         graphics::RoadRenderBounds cached_rail_render_bounds{1.0, 1.0, -1.0, -1.0};
         bool benchmark_terrain_cache_executed = false;
         bool benchmark_water_hydrology_executed = false;
+        // Every call goes through refresh_terrain_visual, so this tracks a
+        // staging advance across input, edit, and streaming paths alike.
+        bool terrain_visual_refreshed_this_frame = false;
         std::uint64_t new_game_serial = 0U;
         const auto new_game_seed = [&] {
             auto value = static_cast<std::uint64_t>(std::chrono::high_resolution_clock::now().time_since_epoch().count());
@@ -1860,6 +1863,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             }
         };
         const auto refresh_terrain_visual = [&](double world_height, std::uint32_t max_rebuilds) {
+            terrain_visual_refreshed_this_frame = true;
             update_zoom_lod(world_height);
             benchmark_terrain_cache_executed = true;
             const auto road_hash = road_source.state_hash();
@@ -4023,6 +4027,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             double cpu_ms = 0.0;
             double gpu_ms = 0.0;
             double simulation_ms = 0.0;
+            std::size_t simulation_steps = 0U;
             std::size_t draw_calls = 0U;
             std::size_t triangles = 0U;
             std::size_t visible_terrain_pages = 0U;
@@ -4065,6 +4070,28 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             double resource_creation_ms = 0.0;
             double ui_build_ms = 0.0;
             double screenshot_ms = 0.0;
+            bool rail_train_active = false;
+            std::uint64_t rail_slice_revision = 0U;
+            bool rail_mesh_rebuilt = false;
+            bool rail_mesh_rebuild_network_changed = false;
+            bool rail_mesh_rebuild_bounds_changed = false;
+            bool rail_mesh_rebuild_slice_revision_changed = false;
+            double rail_mesh_build_ms = 0.0;
+            double rail_mesh_append_ms = 0.0;
+            double rail_mesh_set_ms = 0.0;
+            std::size_t rail_mesh_vertices = 0U;
+            std::size_t rail_mesh_indices = 0U;
+            std::size_t rail_mesh_upload_bytes = 0U;
+            bool rail_upload_performed = false;
+            std::uint64_t rail_upload_revision = 0U;
+            std::size_t rail_upload_vertices = 0U;
+            std::size_t rail_upload_indices = 0U;
+            std::size_t rail_upload_bytes = 0U;
+            double rail_upload_ms = 0.0;
+            double command_list_close_ms = 0.0;
+            double execute_command_lists_ms = 0.0;
+            double present_ms = 0.0;
+            double queue_signal_ms = 0.0;
             std::size_t lod_switches = 0U;
             std::size_t fallbacks = 0U;
             std::size_t terrain_holes = 0U;
@@ -4472,6 +4499,21 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 std::size_t live_default_bytes = 0U, retired_default_bytes = 0U;
                 std::size_t pooled_default_bytes = 0U, pooled_upload_bytes = 0U;
                 std::size_t pending_upload_bytes = 0U, in_flight_upload_bytes = 0U;
+                std::size_t simulation_steps_total = 0U;
+                std::size_t rail_train_active_frames = 0U;
+                std::size_t rail_mesh_rebuilds = 0U;
+                std::size_t rail_mesh_rebuild_network_changed = 0U;
+                std::size_t rail_mesh_rebuild_bounds_changed = 0U;
+                std::size_t rail_mesh_rebuild_slice_revision_changed = 0U;
+                std::size_t rail_mesh_vertices_max = 0U;
+                std::size_t rail_mesh_indices_max = 0U;
+                std::size_t rail_mesh_upload_bytes_total = 0U;
+                std::size_t rail_upload_events = 0U;
+                std::size_t rail_upload_vertices_max = 0U;
+                std::size_t rail_upload_indices_max = 0U;
+                std::size_t rail_upload_bytes_total = 0U;
+                std::uint64_t rail_slice_revision_max = 0U;
+                std::uint64_t rail_upload_revision_max = 0U;
                 std::size_t maximum_total_buffer_resources = 0U;
                 std::size_t maximum_total_buffer_bytes = 0U;
                 std::size_t plateau_samples_checked = 0U;
@@ -4484,6 +4526,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 for (std::size_t sample_index = 0U; sample_index < segment.samples.size(); ++sample_index) {
                     const auto& sample = segment.samples[sample_index];
                     frame_times.push_back(sample.frame_ms); cpu += sample.cpu_ms; gpu += sample.gpu_ms; simulation += sample.simulation_ms;
+                    simulation_steps_total += sample.simulation_steps;
                     draws += sample.draw_calls; triangles += sample.triangles; visible += sample.visible_terrain_pages; resident += sample.resident_terrain_pages; pending += sample.pending_terrain_pages;
                     generated += sample.generated; rebuilt += sample.rebuilt;
                     uploaded += sample.uploaded; bytes += sample.upload_bytes; water += sample.visible_water_pages;
@@ -4507,6 +4550,20 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     pooled_default_bytes += sample.pooled_default_bytes; pooled_upload_bytes += sample.pooled_upload_bytes;
                     pending_upload_bytes += sample.pending_upload_bytes;
                     in_flight_upload_bytes += sample.in_flight_upload_bytes;
+                    rail_train_active_frames += sample.rail_train_active ? 1U : 0U;
+                    rail_slice_revision_max = std::max(rail_slice_revision_max, sample.rail_slice_revision);
+                    rail_mesh_rebuilds += sample.rail_mesh_rebuilt ? 1U : 0U;
+                    rail_mesh_rebuild_network_changed += sample.rail_mesh_rebuild_network_changed ? 1U : 0U;
+                    rail_mesh_rebuild_bounds_changed += sample.rail_mesh_rebuild_bounds_changed ? 1U : 0U;
+                    rail_mesh_rebuild_slice_revision_changed += sample.rail_mesh_rebuild_slice_revision_changed ? 1U : 0U;
+                    rail_mesh_vertices_max = std::max(rail_mesh_vertices_max, sample.rail_mesh_vertices);
+                    rail_mesh_indices_max = std::max(rail_mesh_indices_max, sample.rail_mesh_indices);
+                    rail_mesh_upload_bytes_total += sample.rail_mesh_upload_bytes;
+                    rail_upload_events += sample.rail_upload_performed ? 1U : 0U;
+                    rail_upload_revision_max = std::max(rail_upload_revision_max, sample.rail_upload_revision);
+                    rail_upload_vertices_max = std::max(rail_upload_vertices_max, sample.rail_upload_vertices);
+                    rail_upload_indices_max = std::max(rail_upload_indices_max, sample.rail_upload_indices);
+                    rail_upload_bytes_total += sample.rail_upload_bytes;
                     maximum_total_buffer_resources = std::max(
                         maximum_total_buffer_resources, total_resource_count(sample));
                     maximum_total_buffer_bytes = std::max(
@@ -4538,7 +4595,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 if (p99 > 16.67 || (segment.phase == "zoom_transition" && max_frame > 33.3)) performance_failed = true;
                 json << "    {\"zoom_band\":\"" << segment.band << "\",\"phase\":\"" << segment.phase << "\",\"start_seconds\":" << segment.start << ",\"end_seconds\":" << segment.end << ",\"duration_seconds\":" << duration << ",\"sample_count\":" << segment.samples.size()
                     << ",\"fps\":" << fps << ",\"frame_time_p50_ms\":" << p50 << ",\"frame_time_p95_ms\":" << p95 << ",\"frame_time_p99_ms\":" << p99 << ",\"frame_time_max_ms\":" << (frame_times.empty() ? 0.0 : *std::max_element(frame_times.begin(), frame_times.end()))
-                    << ",\"cpu_submission_ms\":" << avg_double(cpu) << ",\"gpu_frame_ms\":" << avg_double(gpu) << ",\"simulation_ms\":" << avg_double(simulation) << ",\"draw_calls\":" << avg(draws) << ",\"triangles\":" << avg(triangles)
+                    << ",\"cpu_submission_ms\":" << avg_double(cpu) << ",\"gpu_frame_ms\":" << avg_double(gpu) << ",\"simulation_ms\":" << avg_double(simulation) << ",\"simulation_steps_total\":" << simulation_steps_total << ",\"simulation_steps_mean\":" << avg(simulation_steps_total) << ",\"draw_calls\":" << avg(draws) << ",\"triangles\":" << avg(triangles)
                     << ",\"final_frame_draw_calls\":" << segment.final_draw_calls << ",\"final_frame_triangles\":" << segment.final_triangles << ",\"screenshot_matches_final_frame\":" << (segment.screenshot_matches_final_frame ? "true" : "false")
                     << ",\"wait_for_frame_ms\":" << avg_double(wait_for_frame) << ",\"terrain_install_ms\":" << avg_double(terrain_install)
                     << ",\"streaming_apply_ms\":" << avg_double(streaming_apply)
@@ -4560,7 +4617,29 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     << timing_fields("resource_creation", segment.samples, [](const auto& sample) { return sample.resource_creation_ms; })
                     << timing_fields("ui_build", segment.samples, [](const auto& sample) { return sample.ui_build_ms; })
                     << timing_fields("screenshot", segment.samples, [](const auto& sample) { return sample.screenshot_ms; })
+                    << timing_fields("rail_mesh_build", segment.samples, [](const auto& sample) { return sample.rail_mesh_build_ms; })
+                    << timing_fields("rail_mesh_append", segment.samples, [](const auto& sample) { return sample.rail_mesh_append_ms; })
+                    << timing_fields("rail_mesh_set", segment.samples, [](const auto& sample) { return sample.rail_mesh_set_ms; })
+                    << timing_fields("rail_upload", segment.samples, [](const auto& sample) { return sample.rail_upload_ms; })
+                    << timing_fields("command_list_close", segment.samples, [](const auto& sample) { return sample.command_list_close_ms; })
+                    << timing_fields("execute_command_lists", segment.samples, [](const auto& sample) { return sample.execute_command_lists_ms; })
+                    << timing_fields("present", segment.samples, [](const auto& sample) { return sample.present_ms; })
+                    << timing_fields("queue_signal", segment.samples, [](const auto& sample) { return sample.queue_signal_ms; })
                     << ",\"timing_inclusive\":\"frame\",\"timing_exclusive\":\"frame_minus_capture\""
+                    << ",\"rail_train_active_frames\":" << rail_train_active_frames
+                    << ",\"rail_slice_revision_max\":" << rail_slice_revision_max
+                    << ",\"rail_mesh_rebuilds\":" << rail_mesh_rebuilds
+                    << ",\"rail_mesh_rebuild_network_changed\":" << rail_mesh_rebuild_network_changed
+                    << ",\"rail_mesh_rebuild_bounds_changed\":" << rail_mesh_rebuild_bounds_changed
+                    << ",\"rail_mesh_rebuild_slice_revision_changed\":" << rail_mesh_rebuild_slice_revision_changed
+                    << ",\"rail_mesh_vertices_max\":" << rail_mesh_vertices_max
+                    << ",\"rail_mesh_indices_max\":" << rail_mesh_indices_max
+                    << ",\"rail_mesh_upload_bytes_total\":" << rail_mesh_upload_bytes_total
+                    << ",\"rail_upload_events\":" << rail_upload_events
+                    << ",\"rail_upload_revision_max\":" << rail_upload_revision_max
+                    << ",\"rail_upload_vertices_max\":" << rail_upload_vertices_max
+                    << ",\"rail_upload_indices_max\":" << rail_upload_indices_max
+                    << ",\"rail_upload_bytes_total\":" << rail_upload_bytes_total
                     << ",\"visible_terrain_pages\":" << avg(visible) << ",\"resident_terrain_pages\":" << avg(resident) << ",\"pending_terrain_pages\":" << avg(pending) << ",\"terrain_pages_generated\":" << generated << ",\"terrain_pages_rebuilt\":" << rebuilt << ",\"terrain_pages_uploaded\":" << uploaded << ",\"terrain_upload_bytes\":" << bytes << ",\"visible_water_pages\":" << avg(water) << ",\"resource_creations\":" << resources << ",\"lod_switches\":" << lod << ",\"resource_creations_terrain\":" << resource_terrain << ",\"resource_creations_water\":" << resource_water << ",\"resource_creations_staging\":" << resource_staging << ",\"resource_creations_ui\":" << resource_ui << ",\"resource_creations_screenshot\":" << resource_screenshot << ",\"resource_creations_other\":" << resource_other << ",\"fallbacks\":" << fallbacks << ",\"terrain_holes\":" << terrain_holes << ",\"invalid_pages\":" << invalid_pages << ",\"nan_detections\":" << nan_detections << ",\"live_default_resources\":" << avg(live_default) << ",\"retired_default_resources\":" << avg(retired_default) << ",\"pooled_default_resources\":" << avg(pooled_default) << ",\"pooled_upload_resources\":" << avg(pooled_upload) << ",\"pending_upload_resources\":" << avg(pending_upload) << ",\"in_flight_upload_resources\":" << avg(in_flight_upload) << ",\"live_default_bytes\":" << avg(live_default_bytes) << ",\"retired_default_bytes\":" << avg(retired_default_bytes) << ",\"pooled_default_bytes\":" << avg(pooled_default_bytes) << ",\"pooled_upload_bytes\":" << avg(pooled_upload_bytes) << ",\"pending_upload_bytes\":" << avg(pending_upload_bytes) << ",\"in_flight_upload_bytes\":" << avg(in_flight_upload_bytes)
                     << ",\"maximum_total_buffer_resources\":" << maximum_total_buffer_resources
                     << ",\"maximum_total_buffer_bytes\":" << maximum_total_buffer_bytes
@@ -5237,10 +5316,27 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
 #endif
         while (window.pump_messages()) {
             METROPLEX_ZONE_SCOPED("frame");
+            terrain_visual_refreshed_this_frame = false;
             const auto frame_time = std::chrono::steady_clock::now();
             const double frame_delta = std::clamp(
                 std::chrono::duration<double>(frame_time - last_frame_time).count(), 0.0, 0.10);
             last_frame_time = frame_time;
+            // These diagnostics only describe work done by this loop iteration.
+            // They are emitted for long benchmark frames so a train pose update
+            // cannot be mistaken for a capture, terrain, or Present stall.
+            std::size_t frame_simulation_steps = 0U;
+            bool frame_rail_train_active = false;
+            std::uint64_t frame_rail_slice_revision = rail_vertical_slice.revision();
+            bool frame_rail_mesh_rebuilt = false;
+            bool frame_rail_mesh_rebuild_network_changed = false;
+            bool frame_rail_mesh_rebuild_bounds_changed = false;
+            bool frame_rail_mesh_rebuild_slice_revision_changed = false;
+            double frame_rail_mesh_build_ms = 0.0;
+            double frame_rail_mesh_append_ms = 0.0;
+            double frame_rail_mesh_set_ms = 0.0;
+            std::size_t frame_rail_mesh_vertices = 0U;
+            std::size_t frame_rail_mesh_indices = 0U;
+            std::size_t frame_rail_mesh_upload_bytes = 0U;
             benchmark_capture_path.reset();
             benchmark_capture_band.clear();
             bool ui_hover_changed = false;
@@ -6152,6 +6248,17 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         terrain_upload_required = true;
                     }
                 }
+                // A layout transition leaves the published page set intact
+                // while TerrainRenderPageCache builds its replacement.  Keep
+                // advancing that staging cache under a small per-frame budget;
+                // only its final atomic swap is allowed to request a GPU upload.
+                if (terrain_cache.has_pending_layout() && !terrain_visual_refreshed_this_frame) {
+                    refresh_terrain_visual(camera.world_height, camera_busy ? 2U : 4U);
+                    if (terrain_cache.metrics().pages_created != 0U ||
+                        terrain_cache.metrics().pages_destroyed != 0U ||
+                        terrain_cache.metrics().gpu_upload_bytes != 0U)
+                        terrain_upload_required = true;
+                }
                 if (!graphics::metro_draw_detailed_water(zoom_band) &&
                     (!water_cache.pages().empty() || !water_stream_pending.empty())) {
                     // The raised per-page water mesh is a Close-only detail layer.
@@ -6886,8 +6993,15 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     }
                     if (game_session.paused_for_critical()) player_ui.speed = ui::SimulationSpeed::Paused;
                 }
+                frame_simulation_steps = simulation_steps;
                 last_simulation_ms = simulation_steps == 0U ? 0.0 :
                     std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - simulation_started).count();
+                frame_rail_slice_revision = rail_vertical_slice.revision();
+                if (render_benchmark && rail_vertical_slice.train_visible()) {
+                    const auto poses = rail_vertical_slice.train_poses();
+                    frame_rail_train_active = std::any_of(poses.begin(), poses.end(),
+                        [](const rail::RailVehiclePose& pose) { return pose.valid && !pose.dwelling; });
+                }
             }
             {
                 METROPLEX_ZONE_SCOPED("rendering");
@@ -6913,13 +7027,23 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     rail_render_bounds.minimum_y != cached_rail_render_bounds.minimum_y ||
                     rail_render_bounds.maximum_x != cached_rail_render_bounds.maximum_x ||
                     rail_render_bounds.maximum_y != cached_rail_render_bounds.maximum_y;
+                const bool rail_network_changed = cached_rail_render_hash != rail_network.state_hash();
+                const bool rail_slice_revision_changed =
+                    cached_rail_slice_revision != rail_vertical_slice.revision();
                 if (graphics::metro_draw_local_roads(rail_zoom_band) &&
-                    (cached_rail_render_hash != rail_network.state_hash() || rail_bounds_changed ||
-                        cached_rail_slice_revision != rail_vertical_slice.revision())) {
+                    (rail_network_changed || rail_bounds_changed || rail_slice_revision_changed)) {
+                    frame_rail_mesh_rebuilt = true;
+                    frame_rail_mesh_rebuild_network_changed = rail_network_changed;
+                    frame_rail_mesh_rebuild_bounds_changed = rail_bounds_changed;
+                    frame_rail_mesh_rebuild_slice_revision_changed = rail_slice_revision_changed;
+                    const auto rail_mesh_build_started = std::chrono::steady_clock::now();
                     auto rail_mesh = graphics::build_rail_mesh(
                         rail_network, static_cast<double>(utility_tick) * 0.05,
                         &terrain_heightfield, &rail_render_bounds);
+                    frame_rail_mesh_build_ms = std::chrono::duration<double, std::milli>(
+                        std::chrono::steady_clock::now() - rail_mesh_build_started).count();
                     app::RailVerticalSliceMeshMetrics slice_metrics;
+                    const auto rail_mesh_append_started = std::chrono::steady_clock::now();
                     if (!rail_vertical_slice.append_visuals(rail_mesh, rail_network,
                         static_cast<double>(utility_tick) * 0.05, camera.center_x, camera.center_y,
                         terrain_heightfield.sample_render_height(camera.center_x, camera.center_y),
@@ -6928,7 +7052,16 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         core::log(core::LogLevel::Warning,
                             "Rail vertical slice mesh rejected; preserving the base rail mesh");
                     }
+                    frame_rail_mesh_append_ms = std::chrono::duration<double, std::milli>(
+                        std::chrono::steady_clock::now() - rail_mesh_append_started).count();
+                    frame_rail_mesh_vertices = rail_mesh.vertices.size();
+                    frame_rail_mesh_indices = rail_mesh.indices.size();
+                    frame_rail_mesh_upload_bytes = rail_mesh.vertices.size() * sizeof(graphics::RoadRenderVertex) +
+                        rail_mesh.indices.size() * sizeof(std::uint32_t) + rail_mesh.structural_values.size();
+                    const auto rail_mesh_set_started = std::chrono::steady_clock::now();
                     renderer.set_rail_mesh(rail_mesh);
+                    frame_rail_mesh_set_ms = std::chrono::duration<double, std::milli>(
+                        std::chrono::steady_clock::now() - rail_mesh_set_started).count();
                     cached_rail_render_hash = rail_network.state_hash();
                     cached_rail_render_bounds = rail_render_bounds;
                     cached_rail_slice_revision = rail_vertical_slice.revision();
@@ -8046,6 +8179,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             sample.frame_ms = measured_frame_seconds * 1000.0;
                             sample.fps = 1.0 / measured_frame_seconds;
                             sample.cpu_ms = frame_metrics.cpu_submission_ms; sample.gpu_ms = frame_metrics.gpu_frame_ms; sample.simulation_ms = last_simulation_ms;
+                            sample.simulation_steps = frame_simulation_steps;
                             sample.draw_calls = frame_metrics.scene_draw_calls; sample.triangles = frame_metrics.scene_triangles; sample.visible_terrain_pages = frame_metrics.visible_terrain_pages;
                             sample.resident_terrain_pages = residency_metrics.resident_pages; sample.pending_terrain_pages = pending_pages;
                             sample.generated = residency_metrics.pages_created; sample.rebuilt = frame_metrics.terrain_upload_pages; sample.uploaded = frame_metrics.terrain_upload_pages; sample.upload_bytes = frame_metrics.terrain_upload_bytes;
@@ -8073,6 +8207,28 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             sample.terrain_cache_ms = benchmark_terrain_cache_executed ? terrain_cache.metrics().mesh_generation_ms : 0.0;
                             sample.water_hydrology_ms = benchmark_water_hydrology_executed ? hydrology.update_metrics().update_ms + water_cache.metrics().generation_ms : 0.0;
                             sample.overview_ms = benchmark_overview_ms; sample.ui_build_ms = benchmark_ui_build_ms;
+                            sample.rail_train_active = frame_rail_train_active;
+                            sample.rail_slice_revision = frame_rail_slice_revision;
+                            sample.rail_mesh_rebuilt = frame_rail_mesh_rebuilt;
+                            sample.rail_mesh_rebuild_network_changed = frame_rail_mesh_rebuild_network_changed;
+                            sample.rail_mesh_rebuild_bounds_changed = frame_rail_mesh_rebuild_bounds_changed;
+                            sample.rail_mesh_rebuild_slice_revision_changed = frame_rail_mesh_rebuild_slice_revision_changed;
+                            sample.rail_mesh_build_ms = frame_rail_mesh_build_ms;
+                            sample.rail_mesh_append_ms = frame_rail_mesh_append_ms;
+                            sample.rail_mesh_set_ms = frame_rail_mesh_set_ms;
+                            sample.rail_mesh_vertices = frame_rail_mesh_vertices;
+                            sample.rail_mesh_indices = frame_rail_mesh_indices;
+                            sample.rail_mesh_upload_bytes = frame_rail_mesh_upload_bytes;
+                            sample.rail_upload_performed = frame_metrics.rail_upload_performed;
+                            sample.rail_upload_revision = frame_metrics.rail_upload_revision;
+                            sample.rail_upload_vertices = frame_metrics.rail_upload_vertices;
+                            sample.rail_upload_indices = frame_metrics.rail_upload_indices;
+                            sample.rail_upload_bytes = frame_metrics.rail_upload_bytes;
+                            sample.rail_upload_ms = frame_metrics.rail_upload_ms;
+                            sample.command_list_close_ms = frame_metrics.command_list_close_ms;
+                            sample.execute_command_lists_ms = frame_metrics.execute_command_lists_ms;
+                            sample.present_ms = frame_metrics.present_ms;
+                            sample.queue_signal_ms = frame_metrics.queue_signal_ms;
                             sample.lod_switches = lod_switch; sample.fallbacks = fallbacks;
                             sample.terrain_holes = terrain_holes; sample.invalid_pages = invalid_pages;
                             sample.nan_detections = nan_detections;
@@ -8129,9 +8285,35 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         std::ostringstream trace_line;
                         trace_line << "{\"elapsed_seconds\":" << capture_time << ",\"zoom_band\":\"" << band_name << "\",\"phase\":\"" << phase
                             << "\",\"frame_ms\":" << measured_frame_seconds * 1000.0 << ",\"generated_pages\":" << residency_metrics.pages_created
+                            << ",\"simulation_steps\":" << frame_simulation_steps
+                            << ",\"simulation_ms\":" << last_simulation_ms
+                            << ",\"rail_train_active\":" << (frame_rail_train_active ? "true" : "false")
+                            << ",\"rail_slice_revision\":" << frame_rail_slice_revision
+                            << ",\"rail_mesh_rebuilt\":" << (frame_rail_mesh_rebuilt ? "true" : "false")
+                            << ",\"rail_mesh_rebuild_network_changed\":" << (frame_rail_mesh_rebuild_network_changed ? "true" : "false")
+                            << ",\"rail_mesh_rebuild_bounds_changed\":" << (frame_rail_mesh_rebuild_bounds_changed ? "true" : "false")
+                            << ",\"rail_mesh_rebuild_slice_revision_changed\":" << (frame_rail_mesh_rebuild_slice_revision_changed ? "true" : "false")
+                            << ",\"rail_mesh_build_ms\":" << frame_rail_mesh_build_ms
+                            << ",\"rail_mesh_append_ms\":" << frame_rail_mesh_append_ms
+                            << ",\"rail_mesh_set_ms\":" << frame_rail_mesh_set_ms
+                            << ",\"rail_mesh_vertices\":" << frame_rail_mesh_vertices
+                            << ",\"rail_mesh_indices\":" << frame_rail_mesh_indices
+                            << ",\"rail_mesh_upload_bytes\":" << frame_rail_mesh_upload_bytes
                             << ",\"terrain_upload_pages\":" << frame_metrics.terrain_upload_pages << ",\"terrain_upload_bytes\":" << frame_metrics.terrain_upload_bytes
                             << ",\"overview_updated\":" << (benchmark_overview_updated ? "true" : "false")
                             << ",\"wait_idle_calls\":" << frame_metrics.wait_idle_calls << ",\"wait_for_frame_ms\":" << frame_metrics.wait_for_frame_ms
+                            << ",\"cpu_submission_ms\":" << frame_metrics.cpu_submission_ms
+                            << ",\"gpu_frame_ms\":" << frame_metrics.gpu_frame_ms
+                            << ",\"rail_upload_performed\":" << (frame_metrics.rail_upload_performed ? "true" : "false")
+                            << ",\"rail_upload_revision\":" << frame_metrics.rail_upload_revision
+                            << ",\"rail_upload_vertices\":" << frame_metrics.rail_upload_vertices
+                            << ",\"rail_upload_indices\":" << frame_metrics.rail_upload_indices
+                            << ",\"rail_upload_bytes\":" << frame_metrics.rail_upload_bytes
+                            << ",\"rail_upload_ms\":" << frame_metrics.rail_upload_ms
+                            << ",\"command_list_close_ms\":" << frame_metrics.command_list_close_ms
+                            << ",\"execute_command_lists_ms\":" << frame_metrics.execute_command_lists_ms
+                            << ",\"present_ms\":" << frame_metrics.present_ms
+                            << ",\"queue_signal_ms\":" << frame_metrics.queue_signal_ms
                             << ",\"terrain_install_ms\":" << frame_metrics.terrain_install_ms
                             << ",\"streaming_apply_ms\":" << residency_metrics.update_ms
                             << ",\"streaming_install_ms\":" << residency_metrics.install_ms

@@ -152,6 +152,19 @@ public:
         frame_metrics_.frame_capture_cpu_readback_ms = 0.0;
         frame_metrics_.frame_capture_bmp_write_ms = 0.0;
         frame_metrics_.frame_capture_total_ms = 0.0;
+        // Rail geometry is a separately observable dynamic upload.  The
+        // benchmark uses these values to distinguish an active train mesh
+        // update from an unrelated CPU or Present stall.
+        frame_metrics_.rail_upload_performed = false;
+        frame_metrics_.rail_upload_revision = 0U;
+        frame_metrics_.rail_upload_vertices = 0U;
+        frame_metrics_.rail_upload_indices = 0U;
+        frame_metrics_.rail_upload_bytes = 0U;
+        frame_metrics_.rail_upload_ms = 0.0;
+        frame_metrics_.command_list_close_ms = 0.0;
+        frame_metrics_.execute_command_lists_ms = 0.0;
+        frame_metrics_.present_ms = 0.0;
+        frame_metrics_.queue_signal_ms = 0.0;
     }
     void resize(std::uint32_t width, std::uint32_t height);
     [[nodiscard]] std::unique_ptr<rhi::Buffer> create_buffer(const rhi::BufferDesc& description, std::span<const std::byte> initial_data = {}) override;
@@ -235,6 +248,19 @@ public:
         double frame_capture_cpu_readback_ms = 0.0;
         double frame_capture_bmp_write_ms = 0.0;
         double frame_capture_total_ms = 0.0;
+        // Per-frame DirectX 12 submission detail.  All values are CPU wall
+        // time; gpu_frame_ms remains the timestamp-query result for the
+        // completed backbuffer frame.
+        bool rail_upload_performed = false;
+        std::uint64_t rail_upload_revision = 0U;
+        std::size_t rail_upload_vertices = 0U;
+        std::size_t rail_upload_indices = 0U;
+        std::size_t rail_upload_bytes = 0U;
+        double rail_upload_ms = 0.0;
+        double command_list_close_ms = 0.0;
+        double execute_command_lists_ms = 0.0;
+        double present_ms = 0.0;
+        double queue_signal_ms = 0.0;
     };
     [[nodiscard]] const FrameMetrics& frame_metrics() const noexcept { return frame_metrics_; }
     [[nodiscard]] std::uint64_t prewarm_capacity_rejections() const noexcept {

@@ -2809,6 +2809,9 @@ void Dx12Renderer::render_frame() {
         water_buffer_revisions_[frame_index_] = water_revision_;
     }
     if (rail_buffer_revisions_[frame_index_] != rail_revision_) {
+        const auto rail_upload_started = std::chrono::steady_clock::now();
+        frame_metrics_.rail_upload_performed = true;
+        frame_metrics_.rail_upload_revision = rail_revision_;
         auto& vertices = rail_vertex_buffers_[frame_index_];
         auto& indices = rail_index_buffers_[frame_index_];
         auto& traffic = rail_traffic_buffers_[frame_index_];
@@ -2828,8 +2831,14 @@ void Dx12Renderer::render_frame() {
             if (!indices || indices->size_bytes() < index_bytes.size_bytes()) { auto buffer = create_buffer({align_up(std::max<std::size_t>(4096U, index_bytes.size_bytes()), 4096U), true}); indices.reset(static_cast<Dx12Buffer*>(buffer.release())); }
             if (!traffic || traffic->size_bytes() < traffic_bytes.size_bytes()) { auto buffer = create_buffer({align_up(std::max<std::size_t>(4096U, traffic_bytes.size_bytes()), 4096U), true}); traffic.reset(static_cast<Dx12Buffer*>(buffer.release())); }
             vertices->update(vertex_bytes); indices->update(index_bytes); traffic->update(traffic_bytes);
+            frame_metrics_.rail_upload_vertices = pending_rail_.vertices.size();
+            frame_metrics_.rail_upload_indices = pending_rail_.indices.size();
+            frame_metrics_.rail_upload_bytes = vertex_bytes.size_bytes() + index_bytes.size_bytes() +
+                traffic_bytes.size_bytes();
         }
         rail_buffer_revisions_[frame_index_] = rail_revision_;
+        frame_metrics_.rail_upload_ms = std::chrono::duration<double, std::milli>(
+            std::chrono::steady_clock::now() - rail_upload_started).count();
     }
     if (ui_buffer_revisions_[frame_index_] != ui_revision_) {
         resource_category_ = ResourceCategory::Ui;
@@ -3425,14 +3434,26 @@ void Dx12Renderer::render_frame() {
     command_list_->EndQuery(timestamp_query_heap_.Get(), D3D12_QUERY_TYPE_TIMESTAMP, timestamp_start + 1U);
     command_list_->ResolveQueryData(timestamp_query_heap_.Get(), D3D12_QUERY_TYPE_TIMESTAMP, timestamp_start, 4U,
         timestamp_readback_.Get(), static_cast<UINT64>(timestamp_start) * sizeof(std::uint64_t));
+    const auto command_list_close_started = std::chrono::steady_clock::now();
     throw_if_failed(command_list_->Close(), "Close command list");
+    frame_metrics_.command_list_close_ms = std::chrono::duration<double, std::milli>(
+        std::chrono::steady_clock::now() - command_list_close_started).count();
     ID3D12CommandList* lists[] = {command_list_.Get()};
+    const auto execute_started = std::chrono::steady_clock::now();
     command_queue_->ExecuteCommandLists(1, lists);
+    frame_metrics_.execute_command_lists_ms = std::chrono::duration<double, std::milli>(
+        std::chrono::steady_clock::now() - execute_started).count();
     const UINT present_interval = vsync_ ? 1U : 0U;
     const UINT present_flags = (!vsync_ && tearing_supported_) ? DXGI_PRESENT_ALLOW_TEARING : 0U;
+    const auto present_started = std::chrono::steady_clock::now();
     throw_if_failed(swapchain_->Present(present_interval, present_flags), "Present");
+    frame_metrics_.present_ms = std::chrono::duration<double, std::milli>(
+        std::chrono::steady_clock::now() - present_started).count();
     const auto submitted_value = next_fence_value_++;
+    const auto queue_signal_started = std::chrono::steady_clock::now();
     throw_if_failed(command_queue_->Signal(fence_.Get(), submitted_value), "Signal fence");
+    frame_metrics_.queue_signal_ms = std::chrono::duration<double, std::milli>(
+        std::chrono::steady_clock::now() - queue_signal_started).count();
     fence_values_[frame_index_] = submitted_value;
     timestamp_pending_[frame_index_] = true;
     if (capture_path) {
