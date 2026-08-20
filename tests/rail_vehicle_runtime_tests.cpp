@@ -18,6 +18,7 @@ using metroplex::rail::RailEdgeId;
 using metroplex::rail::RailNetwork;
 using metroplex::rail::RailOperatingState;
 using metroplex::rail::RailServiceId;
+using metroplex::rail::RailServiceStop;
 using metroplex::rail::RailServiceType;
 using metroplex::rail::RailVehicleBindStatus;
 using metroplex::rail::RailVehicleMotionSpec;
@@ -153,6 +154,89 @@ int main() {
     CHECK(port_service != 0U);
     RailVehicleRuntime port_runtime(runtime_config());
     CHECK(port_runtime.bind_service(port_network, port_service, motion_spec(), 1U).success());
+
+    // Platform selections are runtime topology, not just line-editor
+    // metadata.  The track-one service must reach and dwell at the physical
+    // track-one stops even though track zero is an equally valid parallel
+    // route through all three stations.
+    RailNetwork platform_network;
+    const auto platform_a = platform_network.add_station(0.0, 90.0, "Platform A", terrain);
+    const auto platform_b = platform_network.add_station(60.0, 90.0, "Platform B", terrain);
+    const auto platform_c = platform_network.add_station(120.0, 90.0, "Platform C", terrain);
+    const auto platform_ports_a = platform_network.station_ports(platform_a);
+    const auto platform_ports_b = platform_network.station_ports(platform_b);
+    const auto platform_ports_c = platform_network.station_ports(platform_c);
+    const auto platform_stops_a = platform_network.station_stops(platform_a);
+    const auto platform_stops_b = platform_network.station_stops(platform_b);
+    const auto platform_stops_c = platform_network.station_stops(platform_c);
+    CHECK(platform_ports_a.size() == 4U && platform_ports_b.size() == 4U &&
+        platform_ports_c.size() == 4U && platform_stops_a.size() == 2U &&
+        platform_stops_b.size() == 2U && platform_stops_c.size() == 2U);
+    const auto track_zero_ab = platform_network.build_track({platform_ports_a[1].x,
+        platform_ports_a[1].z, platform_ports_b[0].x, platform_ports_b[0].z}, terrain);
+    const auto track_zero_bc = platform_network.build_track({platform_ports_b[1].x,
+        platform_ports_b[1].z, platform_ports_c[0].x, platform_ports_c[0].z}, terrain);
+    const auto track_one_ab = platform_network.build_track({platform_ports_a[3].x,
+        platform_ports_a[3].z, platform_ports_b[2].x, platform_ports_b[2].z}, terrain);
+    const auto track_one_bc = platform_network.build_track({platform_ports_b[3].x,
+        platform_ports_b[3].z, platform_ports_c[2].x, platform_ports_c[2].z}, terrain);
+    CHECK(track_zero_ab.success() && track_zero_bc.success() && track_one_ab.success() &&
+        track_one_bc.success());
+    const std::vector<RailServiceStop> platform_stops_one{
+        {platform_a, platform_stops_a[1].node_id, 0U, 1U},
+        {platform_b, platform_stops_b[1].node_id, 0U, 1U},
+        {platform_c, platform_stops_c[1].node_id, 0U, 1U}};
+    const std::vector<RailServiceStop> platform_stops_zero{
+        {platform_a, platform_stops_a[0].node_id, 0U, 0U},
+        {platform_b, platform_stops_b[0].node_id, 0U, 0U},
+        {platform_c, platform_stops_c[0].node_id, 0U, 0U}};
+    const std::vector<RailEdgeId> platform_route_one{track_one_ab.edge, track_one_bc.edge};
+    const std::vector<RailEdgeId> platform_route_zero{track_zero_ab.edge, track_zero_bc.edge};
+    const auto platform_service = platform_network.create_service("Track one local",
+        RailServiceType::Local, platform_stops_one, platform_route_one);
+    const auto mixed_platform_service = platform_network.create_service("Wrong platform local",
+        RailServiceType::Local, platform_stops_one, platform_route_zero);
+    CHECK(platform_service != 0U && mixed_platform_service != 0U);
+    const auto platform_depot = platform_network.add_depot(platform_ports_a[1].x,
+        platform_ports_a[1].z, terrain, 2U);
+    CHECK(platform_depot != 0U && platform_network.assign_depot(platform_service, platform_depot) &&
+        platform_network.assign_trainsets(platform_service, 1U) &&
+        platform_network.set_service_state(platform_service, RailOperatingState::Active));
+    RailVehicleRuntime platform_runtime(runtime_config());
+    CHECK(platform_runtime.bind_service(platform_network, platform_service, motion_spec()).success());
+    CHECK(platform_runtime.poses().front().dwelling &&
+        nearly_equal(platform_runtime.poses().front().z, platform_stops_a[1].z));
+    RailVehicleRuntime mixed_platform_runtime(runtime_config());
+    CHECK(mixed_platform_runtime.bind_service(platform_network, mixed_platform_service,
+        motion_spec(), 1U).status == RailVehicleBindStatus::RouteDisconnected);
+    bool visited_track_one_middle = false;
+    for (std::uint32_t tick = 0U; tick < 500U; ++tick) {
+        const auto tick_result = platform_runtime.tick(platform_network);
+        CHECK(tick_result.invalid_vehicles == 0U);
+        const auto& pose = platform_runtime.poses().front();
+        if (pose.dwelling && pose.station_id == platform_b) {
+            CHECK(nearly_equal(pose.z, platform_stops_b[1].z));
+            visited_track_one_middle = true;
+            break;
+        }
+    }
+    CHECK(visited_track_one_middle);
+
+    // A changed line is replanned at a tick boundary.  It moves the bound
+    // train to the newly selected physical track instead of continuing a
+    // stale track-one pose, while preserving the service and train binding.
+    auto platform_state = platform_network.capture_persistent_state();
+    auto updated_service = std::find_if(platform_state.services.begin(), platform_state.services.end(),
+        [platform_service](const auto& service) { return service.id == platform_service; });
+    CHECK(updated_service != platform_state.services.end());
+    updated_service->route_edges = platform_route_zero;
+    updated_service->stop_points = platform_stops_zero;
+    std::string platform_restore_error;
+    CHECK(platform_network.restore_persistent_state(platform_state, &platform_restore_error));
+    const auto replanned_tick = platform_runtime.tick(platform_network);
+    CHECK(replanned_tick.invalid_vehicles == 0U && platform_runtime.poses().front().valid &&
+        platform_runtime.poses().front().dwelling &&
+        nearly_equal(platform_runtime.poses().front().z, platform_stops_a[0].z));
 
     // A route with no shared rail node or shared station port is rejected at
     // bind time instead of teleporting between its two detached pieces.

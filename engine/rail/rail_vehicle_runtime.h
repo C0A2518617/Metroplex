@@ -144,9 +144,10 @@ public:
     bool unbind_service(RailServiceId);
     void clear() noexcept;
 
-    // Advances exactly one configured fixed tick.  It performs no dynamic
-    // allocation.  If a bound service changes route, loses an edge, or is
-    // disabled, poses are marked invalid instead of following stale topology.
+    // Advances exactly one configured fixed tick.  Steady-state advancement
+    // performs no dynamic allocation.  A service route or platform-stop
+    // revision is rebuilt deterministically at the tick boundary; an invalid
+    // replacement never leaves a pose following stale topology.
     [[nodiscard]] RailVehicleTickResult tick(const RailNetwork&);
 
     [[nodiscard]] std::span<const RailVehicleState> states() const noexcept {
@@ -164,16 +165,15 @@ private:
 
     [[nodiscard]] static StationAnchor station_anchor_at(const RailNetwork&,
         RailNodeId, RailEdgeId);
-    [[nodiscard]] static bool anchors_bridge_station(const StationAnchor&,
-        const StationAnchor&) noexcept;
     [[nodiscard]] bool valid_config() const noexcept;
     [[nodiscard]] RailVehicleBindResult make_plan(const RailNetwork&, RailServiceId,
         RailVehicleMotionSpec, std::uint32_t requested_trainsets, RoutePlan&) const;
     void erase_plan(std::size_t index);
+    void reset_plan_vehicles(const RailNetwork&, std::size_t index) noexcept;
     [[nodiscard]] bool plan_matches_service(const RailNetwork&, const RoutePlan&,
         const RailService&) const noexcept;
     [[nodiscard]] bool station_is_scheduled_stop(const RoutePlan&,
-        RailStationId) const noexcept;
+        const StationAnchor&) const noexcept;
     void advance_vehicle(const RailNetwork&, const RoutePlan&, RailVehicleState&) const noexcept;
     void update_pose(const RailNetwork&, const RoutePlan&, RailVehicleState&,
         RailVehiclePose&) const noexcept;
