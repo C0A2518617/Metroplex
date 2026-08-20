@@ -1,0 +1,766 @@
+#include "engine/rail/rail_vehicle_runtime.h"
+
+#include "engine/rail/train_builder.h"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <limits>
+#include <numbers>
+#include <utility>
+
+namespace metroplex::rail {
+namespace {
+
+constexpr double kilometre_per_hour_to_metres_per_second = 1.0 / 3.6;
+constexpr double position_epsilon = 1.0e-8;
+constexpr double station_elevation_epsilon = 0.25;
+
+const RailService* find_service(const RailNetwork& network, RailServiceId id) noexcept {
+    const auto found = std::find_if(network.services().begin(), network.services().end(),
+        [id](const RailService& service) { return service.id == id; });
+    return found == network.services().end() ? nullptr : &*found;
+}
+
+const RailEdge* find_edge(const RailNetwork& network, RailEdgeId id) noexcept {
+    const auto found = std::find_if(network.edges().begin(), network.edges().end(),
+        [id](const RailEdge& edge) { return edge.id == id; });
+    return found == network.edges().end() ? nullptr : &*found;
+}
+
+const RailNode* find_node(const RailNetwork& network, RailNodeId id) noexcept {
+    const auto found = std::find_if(network.nodes().begin(), network.nodes().end(),
+        [id](const RailNode& node) { return node.id == id; });
+    return found == network.nodes().end() ? nullptr : &*found;
+}
+
+bool finite_positive(double value) noexcept {
+    return std::isfinite(value) && value > 0.0;
+}
+
+bool nearly_equal(double first, double second) noexcept {
+    return std::abs(first - second) <= 1.0e-9;
+}
+
+double limited_speed_mps(double kilometres_per_hour) noexcept {
+    return std::max(0.0, kilometres_per_hour) * kilometre_per_hour_to_metres_per_second;
+}
+
+} // namespace
+
+struct RailVehicleRuntime::StationAnchor {
+    RailStationId station_id = 0U;
+    std::uint32_t track_index = 0U;
+    double stop_x = 0.0;
+    double stop_z = 0.0;
+    double stop_elevation = 0.0;
+    bool present = false;
+};
+
+struct RailVehicleRuntime::RouteSegment {
+    RailEdgeId edge_id = 0U;
+    RailNodeId start_node = 0U;
+    RailNodeId end_node = 0U;
+    double length = 0.0;
+    double maximum_speed_metres_per_second = 0.0;
+    RailElevationMode elevation_mode = RailElevationMode::Surface;
+    bool starts_at_edge_from = true;
+    StationAnchor start_station{};
+    StationAnchor end_station{};
+};
+
+struct RailVehicleRuntime::RoutePlan {
+    RailServiceId service_id = 0U;
+    RailVehicleMotionSpec motion{};
+    std::uint32_t trainsets = 0U;
+    std::vector<RouteSegment> segments;
+    std::vector<RailEdgeId> source_route_edges;
+    std::vector<RailStationId> source_stops;
+    std::vector<std::uint8_t> source_stopping_pattern;
+};
+
+RailVehicleRuntime::StationAnchor RailVehicleRuntime::station_anchor_at(
+    const RailNetwork& network, RailNodeId node_id, RailEdgeId edge_id) {
+    RailVehicleRuntime::StationAnchor best{};
+    int best_priority = std::numeric_limits<int>::max();
+
+    const auto* node = find_node(network, node_id);
+    if (node == nullptr) return best;
+
+    const auto consider = [&](RailStationId station_id, std::uint32_t track_index,
+        double stop_x, double stop_z, double stop_elevation, int priority) {
+        if (!best.present || priority < best_priority ||
+            (priority == best_priority && station_id < best.station_id) ||
+            (priority == best_priority && station_id == best.station_id &&
+                track_index < best.track_index)) {
+            best.station_id = station_id;
+            best.track_index = track_index;
+            best.stop_x = stop_x;
+            best.stop_z = stop_z;
+            best.stop_elevation = stop_elevation;
+            best.present = true;
+            best_priority = priority;
+        }
+    };
+
+    for (const auto& station : network.stations()) {
+        const auto stops = network.station_stops(station.id);
+        const auto stop_for_track = [&](std::uint32_t track_index) {
+            const auto matching = std::find_if(stops.begin(), stops.end(), [track_index](
+                const RailStationStop& stop) { return stop.track_index == track_index; });
+            if (matching != stops.end()) return *matching;
+            if (!stops.empty()) return stops.front();
+            return RailStationStop{station.id, 0U, track_index, station.x, station.z,
+                station.elevation, station.elevation_mode};
+        };
+
+        for (const auto& stop : stops) {
+            if (stop.node_id == node_id) {
+                consider(station.id, stop.track_index, stop.x, stop.z, stop.elevation, 0);
+            }
+        }
+        for (const auto& port : network.station_ports(station.id)) {
+            if (port.node_id == node_id) {
+                const auto stop = stop_for_track(port.track_index);
+                consider(station.id, port.track_index, stop.x, stop.z, stop.elevation, 1);
+            }
+        }
+
+        // Pre-port saves (and a few programmatic fixtures) connect a rail
+        // edge at the station centre.  Preserve their gameplay semantics by
+        // treating only a nearby endpoint of a known connected edge as a
+        // station anchor.  Exact stop/port nodes always win above.
+        const bool edge_is_connected = std::find(station.connected_edges.begin(),
+            station.connected_edges.end(), edge_id) != station.connected_edges.end();
+        if (edge_is_connected && std::hypot(node->x - station.x, node->z - station.z) <= 2.5 &&
+            std::abs(node->elevation - station.elevation) <= station_elevation_epsilon) {
+            const auto stop = stop_for_track(0U);
+            consider(station.id, stop.track_index, stop.x, stop.z, stop.elevation, 2);
+        }
+    }
+    return best;
+}
+
+bool RailVehicleRuntime::anchors_bridge_station(const StationAnchor& first,
+    const StationAnchor& second) noexcept {
+    return first.present && second.present && first.station_id != 0U &&
+        first.station_id == second.station_id &&
+        std::abs(first.stop_elevation - second.stop_elevation) <= station_elevation_epsilon;
+}
+
+RailVehicleMotionSpec make_rail_vehicle_motion_spec(const TrainRuntimeSpec& train) noexcept {
+    return {train.length, train.max_speed_kmh, train.acceleration, train.deceleration};
+}
+
+std::string_view rail_vehicle_bind_status_message(RailVehicleBindStatus status) noexcept {
+    switch (status) {
+    case RailVehicleBindStatus::Valid:
+        return "Rail vehicle service bound.";
+    case RailVehicleBindStatus::InvalidRuntimeConfig:
+        return "Rail vehicle runtime configuration is invalid.";
+    case RailVehicleBindStatus::ServiceMissing:
+        return "The selected rail service does not exist.";
+    case RailVehicleBindStatus::ServiceHasNoRoute:
+        return "The selected rail service has no route edges.";
+    case RailVehicleBindStatus::TooManyRouteEdges:
+        return "The rail service route exceeds the runtime safety limit.";
+    case RailVehicleBindStatus::InvalidStoppingPattern:
+        return "The rail service stop pattern is invalid.";
+    case RailVehicleBindStatus::InvalidMotionSpec:
+        return "The train speed or acceleration specification is invalid.";
+    case RailVehicleBindStatus::NoTrainsets:
+        return "At least one trainset is required to run the service.";
+    case RailVehicleBindStatus::TooManyTrainsets:
+        return "The requested trainsets exceed the runtime safety limit.";
+    case RailVehicleBindStatus::MissingRouteEdge:
+        return "The rail service references a missing route edge.";
+    case RailVehicleBindStatus::DisabledRouteEdge:
+        return "The rail service references a disabled route edge.";
+    case RailVehicleBindStatus::MissingRouteNode:
+        return "A rail route edge references a missing node.";
+    case RailVehicleBindStatus::InvalidRouteGeometry:
+        return "A rail route edge has invalid geometry or a speed limit of zero.";
+    case RailVehicleBindStatus::RouteDisconnected:
+        return "The ordered rail route contains disconnected edges.";
+    }
+    return "Unknown rail vehicle binding error.";
+}
+
+RailVehicleRuntime::RailVehicleRuntime(RailVehicleRuntimeConfig config)
+    : config_(config) {}
+
+RailVehicleRuntime::~RailVehicleRuntime() = default;
+
+std::size_t RailVehicleRuntime::bound_service_count() const noexcept {
+    return plans_.size();
+}
+
+bool RailVehicleRuntime::valid_config() const noexcept {
+    return finite_positive(config_.fixed_tick_seconds) && config_.fixed_tick_seconds <= 5.0 &&
+        std::isfinite(config_.station_dwell_seconds) && config_.station_dwell_seconds >= 0.0 &&
+        config_.station_dwell_seconds <= 600.0 && config_.maximum_route_edges > 0U &&
+        config_.maximum_route_edges <= 100'000U && config_.maximum_trainsets_per_service > 0U &&
+        config_.maximum_trainsets_per_service <= 4'096U &&
+        config_.maximum_segment_transitions_per_tick > 0U &&
+        config_.maximum_segment_transitions_per_tick <= 65'536U;
+}
+
+RailVehicleBindResult RailVehicleRuntime::make_plan(const RailNetwork& network,
+    RailServiceId service_id, RailVehicleMotionSpec motion,
+    std::uint32_t requested_trainsets, RoutePlan& output) const {
+    RailVehicleBindResult result{};
+    result.service_id = service_id;
+    if (!valid_config()) {
+        result.status = RailVehicleBindStatus::InvalidRuntimeConfig;
+        return result;
+    }
+    const auto* service = find_service(network, service_id);
+    if (service == nullptr) {
+        result.status = RailVehicleBindStatus::ServiceMissing;
+        return result;
+    }
+    if (service->route_edges.empty()) {
+        result.status = RailVehicleBindStatus::ServiceHasNoRoute;
+        return result;
+    }
+    if (service->route_edges.size() > config_.maximum_route_edges) {
+        result.status = RailVehicleBindStatus::TooManyRouteEdges;
+        return result;
+    }
+    if (service->stops.size() < 2U || service->stopping_pattern.size() != service->stops.size()) {
+        result.status = RailVehicleBindStatus::InvalidStoppingPattern;
+        return result;
+    }
+    if (!std::isfinite(motion.train_length_metres) || motion.train_length_metres < 0.0 ||
+        !finite_positive(motion.maximum_speed_kmh) || motion.maximum_speed_kmh > 500.0 ||
+        !finite_positive(motion.acceleration_metres_per_second_squared) ||
+        motion.acceleration_metres_per_second_squared > 30.0 ||
+        !finite_positive(motion.deceleration_metres_per_second_squared) ||
+        motion.deceleration_metres_per_second_squared > 30.0) {
+        result.status = RailVehicleBindStatus::InvalidMotionSpec;
+        return result;
+    }
+    const std::uint32_t trainsets = requested_trainsets == 0U ? service->assigned_trainsets :
+        requested_trainsets;
+    if (trainsets == 0U) {
+        result.status = RailVehicleBindStatus::NoTrainsets;
+        return result;
+    }
+    if (trainsets > config_.maximum_trainsets_per_service) {
+        result.status = RailVehicleBindStatus::TooManyTrainsets;
+        return result;
+    }
+
+    struct EdgeView {
+        const RailEdge* edge = nullptr;
+        StationAnchor from_station{};
+        StationAnchor to_station{};
+    };
+    std::vector<EdgeView> edges;
+    edges.reserve(service->route_edges.size());
+    for (std::size_t index = 0U; index < service->route_edges.size(); ++index) {
+        const auto edge_id = service->route_edges[index];
+        const auto* edge = find_edge(network, edge_id);
+        if (edge == nullptr) {
+            result.status = RailVehicleBindStatus::MissingRouteEdge;
+            result.route_index = index;
+            result.edge_id = edge_id;
+            return result;
+        }
+        if (!edge->enabled) {
+            result.status = RailVehicleBindStatus::DisabledRouteEdge;
+            result.route_index = index;
+            result.edge_id = edge_id;
+            return result;
+        }
+        const auto* from = find_node(network, edge->from);
+        const auto* to = find_node(network, edge->to);
+        if (from == nullptr || to == nullptr) {
+            result.status = RailVehicleBindStatus::MissingRouteNode;
+            result.route_index = index;
+            result.edge_id = edge_id;
+            return result;
+        }
+        if (!finite_positive(edge->length) || !finite_positive(edge->maximum_speed_kmh) ||
+            !std::isfinite(edge->maximum_grade) || !std::isfinite(from->x) ||
+            !std::isfinite(from->z) || !std::isfinite(from->elevation) ||
+            !std::isfinite(to->x) || !std::isfinite(to->z) || !std::isfinite(to->elevation)) {
+            result.status = RailVehicleBindStatus::InvalidRouteGeometry;
+            result.route_index = index;
+            result.edge_id = edge_id;
+            return result;
+        }
+        if (std::hypot(to->x - from->x, to->z - from->z) <= position_epsilon) {
+            result.status = RailVehicleBindStatus::InvalidRouteGeometry;
+            result.route_index = index;
+            result.edge_id = edge_id;
+            return result;
+        }
+        edges.push_back({edge, station_anchor_at(network, edge->from, edge_id),
+            station_anchor_at(network, edge->to, edge_id)});
+    }
+
+    struct Choice {
+        bool reachable = false;
+        int score = std::numeric_limits<int>::min();
+        std::uint8_t parent_orientation = 0U;
+    };
+    std::vector<std::array<Choice, 2U>> choices(edges.size());
+    const auto start_node = [&edges](std::size_t edge_index, std::uint8_t orientation) {
+        const auto& edge = *edges[edge_index].edge;
+        return orientation == 0U ? edge.from : edge.to;
+    };
+    const auto end_node = [&edges](std::size_t edge_index, std::uint8_t orientation) {
+        const auto& edge = *edges[edge_index].edge;
+        return orientation == 0U ? edge.to : edge.from;
+    };
+    const auto start_anchor = [&edges](std::size_t edge_index, std::uint8_t orientation)
+        -> const StationAnchor& {
+        return orientation == 0U ? edges[edge_index].from_station : edges[edge_index].to_station;
+    };
+    const auto end_anchor = [&edges](std::size_t edge_index, std::uint8_t orientation)
+        -> const StationAnchor& {
+        return orientation == 0U ? edges[edge_index].to_station : edges[edge_index].from_station;
+    };
+
+    for (std::uint8_t orientation = 0U; orientation < 2U; ++orientation) {
+        auto& choice = choices.front()[orientation];
+        choice.reachable = true;
+        choice.score = start_anchor(0U, orientation).station_id == service->stops.front() ? 1'000 : 0;
+    }
+    for (std::size_t index = 1U; index < edges.size(); ++index) {
+        for (std::uint8_t previous_orientation = 0U; previous_orientation < 2U;
+            ++previous_orientation) {
+            const auto& previous = choices[index - 1U][previous_orientation];
+            if (!previous.reachable) continue;
+            for (std::uint8_t orientation = 0U; orientation < 2U; ++orientation) {
+                int connection_score = -1;
+                if (end_node(index - 1U, previous_orientation) == start_node(index, orientation)) {
+                    connection_score = 4;
+                } else if (edges[index - 1U].edge->elevation_mode == edges[index].edge->elevation_mode &&
+                    anchors_bridge_station(end_anchor(index - 1U, previous_orientation),
+                        start_anchor(index, orientation))) {
+                    // Service routes omit deterministic station-internal
+                    // track halves.  A shared station anchor therefore forms
+                    // the one legitimate virtual bridge between adjacent
+                    // public route edges.
+                    connection_score = 2;
+                }
+                if (connection_score < 0) continue;
+                const int score = previous.score + connection_score;
+                auto& candidate = choices[index][orientation];
+                if (!candidate.reachable || score > candidate.score ||
+                    (score == candidate.score && previous_orientation < candidate.parent_orientation)) {
+                    candidate.reachable = true;
+                    candidate.score = score;
+                    candidate.parent_orientation = previous_orientation;
+                }
+            }
+        }
+    }
+
+    std::uint8_t final_orientation = 0U;
+    bool found_orientation = false;
+    int final_score = std::numeric_limits<int>::min();
+    const auto last_index = edges.size() - 1U;
+    for (std::uint8_t orientation = 0U; orientation < 2U; ++orientation) {
+        const auto& choice = choices[last_index][orientation];
+        if (!choice.reachable) continue;
+        const int score = choice.score +
+            (end_anchor(last_index, orientation).station_id == service->stops.back() ? 100 : 0);
+        if (!found_orientation || score > final_score ||
+            (score == final_score && orientation < final_orientation)) {
+            found_orientation = true;
+            final_score = score;
+            final_orientation = orientation;
+        }
+    }
+    if (!found_orientation) {
+        result.status = RailVehicleBindStatus::RouteDisconnected;
+        return result;
+    }
+
+    std::vector<std::uint8_t> orientations(edges.size(), 0U);
+    orientations[last_index] = final_orientation;
+    for (std::size_t index = last_index; index > 0U; --index)
+        orientations[index - 1U] = choices[index][orientations[index]].parent_orientation;
+
+    RoutePlan candidate{};
+    candidate.service_id = service_id;
+    candidate.motion = motion;
+    candidate.trainsets = trainsets;
+    candidate.segments.reserve(edges.size());
+    candidate.source_route_edges = service->route_edges;
+    candidate.source_stops = service->stops;
+    candidate.source_stopping_pattern.reserve(service->stopping_pattern.size());
+    for (const bool stopping : service->stopping_pattern)
+        candidate.source_stopping_pattern.push_back(stopping ? 1U : 0U);
+    for (std::size_t index = 0U; index < edges.size(); ++index) {
+        const auto& view = edges[index];
+        const bool starts_at_edge_from = orientations[index] == 0U;
+        const auto& edge = *view.edge;
+        candidate.segments.push_back({edge.id,
+            starts_at_edge_from ? edge.from : edge.to,
+            starts_at_edge_from ? edge.to : edge.from,
+            edge.length, limited_speed_mps(edge.maximum_speed_kmh), edge.elevation_mode,
+            starts_at_edge_from,
+            starts_at_edge_from ? view.from_station : view.to_station,
+            starts_at_edge_from ? view.to_station : view.from_station});
+    }
+    output = std::move(candidate);
+    result.status = RailVehicleBindStatus::Valid;
+    result.trainsets = trainsets;
+    return result;
+}
+
+RailVehicleBindResult RailVehicleRuntime::bind_service(const RailNetwork& network,
+    RailServiceId service_id, RailVehicleMotionSpec motion, std::uint32_t trainsets) {
+    RoutePlan candidate;
+    auto result = make_plan(network, service_id, motion, trainsets, candidate);
+    if (!result.success()) return result;
+
+    const auto existing = std::find_if(plans_.begin(), plans_.end(), [service_id](
+        const RoutePlan& plan) { return plan.service_id == service_id; });
+    if (existing != plans_.end()) erase_plan(static_cast<std::size_t>(existing - plans_.begin()));
+
+    const auto plan_index = plans_.size();
+    plans_.push_back(std::move(candidate));
+    const auto& plan = plans_.back();
+    double total_length = 0.0;
+    for (const auto& segment : plan.segments) total_length += segment.length;
+    for (std::uint32_t trainset_index = 0U; trainset_index < plan.trainsets; ++trainset_index) {
+        RailVehicleState state{};
+        state.service_id = plan.service_id;
+        state.trainset_index = trainset_index;
+        state.status = RailVehicleStatus::Running;
+        const double phase = plan.trainsets > 1U ? static_cast<double>(trainset_index) /
+            static_cast<double>(plan.trainsets) : 0.0;
+        double remaining_distance = phase * total_length;
+        for (std::size_t route_index = 0U; route_index < plan.segments.size(); ++route_index) {
+            const auto& segment = plan.segments[route_index];
+            if (remaining_distance > segment.length && route_index + 1U < plan.segments.size()) {
+                remaining_distance -= segment.length;
+                continue;
+            }
+            state.route_index = route_index;
+            state.metres_along_route_edge = std::clamp(remaining_distance, 0.0, segment.length);
+            break;
+        }
+        if (trainset_index == 0U && !plan.segments.empty()) {
+            const auto& anchor = plan.segments.front().start_station;
+            if (station_is_scheduled_stop(plan, anchor.station_id) && config_.station_dwell_seconds > 0.0) {
+                state.status = RailVehicleStatus::Dwelling;
+                state.dwell_remaining_seconds = config_.station_dwell_seconds;
+                state.dwelling_station_id = anchor.station_id;
+                state.dwelling_x = anchor.stop_x;
+                state.dwelling_z = anchor.stop_z;
+                state.dwelling_elevation = anchor.stop_elevation;
+            }
+        }
+        vehicle_plan_indices_.push_back(plan_index);
+        states_.push_back(state);
+        poses_.push_back({});
+        update_pose(network, plan, states_.back(), poses_.back());
+    }
+    return result;
+}
+
+RailVehicleBindResult RailVehicleRuntime::bind_train(const RailNetwork& network,
+    const TrainRuntimeSpec& train) {
+    return bind_service(network, train.service_id, make_rail_vehicle_motion_spec(train),
+        train.trainsets);
+}
+
+bool RailVehicleRuntime::unbind_service(RailServiceId service_id) {
+    const auto found = std::find_if(plans_.begin(), plans_.end(), [service_id](
+        const RoutePlan& plan) { return plan.service_id == service_id; });
+    if (found == plans_.end()) return false;
+    erase_plan(static_cast<std::size_t>(found - plans_.begin()));
+    return true;
+}
+
+void RailVehicleRuntime::clear() noexcept {
+    plans_.clear();
+    vehicle_plan_indices_.clear();
+    states_.clear();
+    poses_.clear();
+}
+
+void RailVehicleRuntime::erase_plan(std::size_t index) {
+    std::size_t destination = 0U;
+    for (std::size_t source = 0U; source < vehicle_plan_indices_.size(); ++source) {
+        const auto source_plan_index = vehicle_plan_indices_[source];
+        if (source_plan_index == index) continue;
+        vehicle_plan_indices_[destination] = source_plan_index > index ? source_plan_index - 1U :
+            source_plan_index;
+        states_[destination] = states_[source];
+        poses_[destination] = poses_[source];
+        ++destination;
+    }
+    vehicle_plan_indices_.resize(destination);
+    states_.resize(destination);
+    poses_.resize(destination);
+    plans_.erase(plans_.begin() + static_cast<std::ptrdiff_t>(index));
+}
+
+bool RailVehicleRuntime::plan_matches_service(const RailNetwork& network,
+    const RoutePlan& plan, const RailService& service) const noexcept {
+    if (service.id != plan.service_id || service.route_edges.size() != plan.source_route_edges.size() ||
+        service.stops.size() != plan.source_stops.size() ||
+        service.stopping_pattern.size() != plan.source_stopping_pattern.size() ||
+        plan.segments.size() != plan.source_route_edges.size()) return false;
+    for (std::size_t index = 0U; index < plan.source_route_edges.size(); ++index) {
+        if (service.route_edges[index] != plan.source_route_edges[index]) return false;
+        const auto* edge = find_edge(network, plan.source_route_edges[index]);
+        const auto& segment = plan.segments[index];
+        if (edge == nullptr || !edge->enabled || edge->id != segment.edge_id ||
+            !finite_positive(edge->length) || !finite_positive(edge->maximum_speed_kmh) ||
+            !nearly_equal(edge->length, segment.length) ||
+            !nearly_equal(limited_speed_mps(edge->maximum_speed_kmh),
+                segment.maximum_speed_metres_per_second) ||
+            edge->elevation_mode != segment.elevation_mode ||
+            (segment.starts_at_edge_from && (edge->from != segment.start_node || edge->to != segment.end_node)) ||
+            (!segment.starts_at_edge_from && (edge->to != segment.start_node || edge->from != segment.end_node)) ||
+            find_node(network, edge->from) == nullptr || find_node(network, edge->to) == nullptr) return false;
+    }
+    for (std::size_t index = 0U; index < plan.source_stops.size(); ++index) {
+        if (service.stops[index] != plan.source_stops[index] ||
+            static_cast<std::uint8_t>(service.stopping_pattern[index] ? 1U : 0U) !=
+                plan.source_stopping_pattern[index]) return false;
+    }
+    return true;
+}
+
+bool RailVehicleRuntime::station_is_scheduled_stop(const RoutePlan& plan,
+    RailStationId station_id) const noexcept {
+    if (station_id == 0U) return false;
+    for (std::size_t index = 0U; index < plan.source_stops.size(); ++index) {
+        if (plan.source_stops[index] == station_id && plan.source_stopping_pattern[index] != 0U)
+            return true;
+    }
+    return false;
+}
+
+void RailVehicleRuntime::advance_vehicle(const RailNetwork&,
+    const RoutePlan& plan, RailVehicleState& state) const noexcept {
+    if (state.route_index >= plan.segments.size()) {
+        state.status = RailVehicleStatus::RouteInvalid;
+        return;
+    }
+    double seconds_remaining = config_.fixed_tick_seconds;
+    std::uint32_t transitions = 0U;
+    if (state.status == RailVehicleStatus::TransitionLimitReached) state.status = RailVehicleStatus::Running;
+
+    while (seconds_remaining > position_epsilon) {
+        if (state.dwell_remaining_seconds > position_epsilon) {
+            const double consumed = std::min(seconds_remaining, state.dwell_remaining_seconds);
+            state.dwell_remaining_seconds = std::max(0.0, state.dwell_remaining_seconds - consumed);
+            seconds_remaining -= consumed;
+            state.speed_metres_per_second = 0.0;
+            if (state.dwell_remaining_seconds > position_epsilon || seconds_remaining <= position_epsilon) {
+                state.status = RailVehicleStatus::Dwelling;
+                return;
+            }
+            state.dwelling_station_id = 0U;
+            state.status = RailVehicleStatus::Running;
+        }
+
+        if (transitions >= config_.maximum_segment_transitions_per_tick) {
+            state.status = RailVehicleStatus::TransitionLimitReached;
+            return;
+        }
+        const auto& segment = plan.segments[state.route_index];
+        state.metres_along_route_edge = std::clamp(state.metres_along_route_edge, 0.0,
+            segment.length);
+        const double distance_to_boundary = state.travelling_forward ?
+            segment.length - state.metres_along_route_edge : state.metres_along_route_edge;
+        const auto& arrival_anchor = state.travelling_forward ? segment.end_station :
+            segment.start_station;
+        const bool stopping_here = station_is_scheduled_stop(plan, arrival_anchor.station_id);
+
+        if (distance_to_boundary <= position_epsilon) {
+            if (state.travelling_forward) {
+                if (state.route_index + 1U < plan.segments.size()) {
+                    ++state.route_index;
+                    state.metres_along_route_edge = 0.0;
+                } else {
+                    state.travelling_forward = false;
+                    state.metres_along_route_edge = segment.length;
+                }
+            } else if (state.route_index > 0U) {
+                --state.route_index;
+                state.metres_along_route_edge = plan.segments[state.route_index].length;
+            } else {
+                state.travelling_forward = true;
+                state.metres_along_route_edge = 0.0;
+            }
+            state.speed_metres_per_second = 0.0;
+            ++transitions;
+            if (stopping_here && config_.station_dwell_seconds > position_epsilon) {
+                state.status = RailVehicleStatus::Dwelling;
+                state.dwell_remaining_seconds = config_.station_dwell_seconds;
+                state.dwelling_station_id = arrival_anchor.station_id;
+                state.dwelling_x = arrival_anchor.stop_x;
+                state.dwelling_z = arrival_anchor.stop_z;
+                state.dwelling_elevation = arrival_anchor.stop_elevation;
+            }
+            continue;
+        }
+
+        double speed_limit = std::min(limited_speed_mps(plan.motion.maximum_speed_kmh),
+            segment.maximum_speed_metres_per_second);
+        if (stopping_here) {
+            const double braking_limit = std::sqrt(std::max(0.0,
+                2.0 * plan.motion.deceleration_metres_per_second_squared * distance_to_boundary));
+            speed_limit = std::min(speed_limit, braking_limit);
+        }
+        const double previous_speed = std::clamp(state.speed_metres_per_second, 0.0, speed_limit);
+        const double rate = speed_limit >= previous_speed ?
+            plan.motion.acceleration_metres_per_second_squared :
+            plan.motion.deceleration_metres_per_second_squared;
+        const double speed_delta = rate * seconds_remaining;
+        const double next_speed = speed_limit >= previous_speed ?
+            std::min(speed_limit, previous_speed + speed_delta) :
+            std::max(speed_limit, previous_speed - speed_delta);
+        const double average_speed = (previous_speed + next_speed) * 0.5;
+        const double proposed_distance = average_speed * seconds_remaining;
+        if (proposed_distance + position_epsilon < distance_to_boundary) {
+            state.metres_along_route_edge += state.travelling_forward ? proposed_distance :
+                -proposed_distance;
+            state.speed_metres_per_second = next_speed;
+            state.status = RailVehicleStatus::Running;
+            return;
+        }
+
+        // The small fixed step makes this trapezoidal estimate stable while
+        // preserving leftover time for a neighbouring segment or dwell.
+        const double used_seconds = average_speed > position_epsilon ?
+            std::min(seconds_remaining, distance_to_boundary / average_speed) : seconds_remaining;
+        seconds_remaining = std::max(0.0, seconds_remaining - used_seconds);
+        state.metres_along_route_edge = state.travelling_forward ? segment.length : 0.0;
+        state.speed_metres_per_second = stopping_here ? 0.0 : next_speed;
+        ++transitions;
+        if (state.travelling_forward) {
+            if (state.route_index + 1U < plan.segments.size()) {
+                ++state.route_index;
+                state.metres_along_route_edge = 0.0;
+            } else {
+                state.travelling_forward = false;
+                state.metres_along_route_edge = segment.length;
+            }
+        } else if (state.route_index > 0U) {
+            --state.route_index;
+            state.metres_along_route_edge = plan.segments[state.route_index].length;
+        } else {
+            state.travelling_forward = true;
+            state.metres_along_route_edge = 0.0;
+        }
+        if (stopping_here && config_.station_dwell_seconds > position_epsilon) {
+            state.status = RailVehicleStatus::Dwelling;
+            state.dwell_remaining_seconds = config_.station_dwell_seconds;
+            state.dwelling_station_id = arrival_anchor.station_id;
+            state.dwelling_x = arrival_anchor.stop_x;
+            state.dwelling_z = arrival_anchor.stop_z;
+            state.dwelling_elevation = arrival_anchor.stop_elevation;
+        }
+    }
+    if (state.status != RailVehicleStatus::Dwelling)
+        state.status = RailVehicleStatus::Running;
+}
+
+void RailVehicleRuntime::update_pose(const RailNetwork& network, const RoutePlan& plan,
+    RailVehicleState& state, RailVehiclePose& pose) const noexcept {
+    pose = {};
+    pose.service_id = state.service_id;
+    pose.trainset_index = state.trainset_index;
+    pose.station_id = state.dwell_remaining_seconds > position_epsilon ?
+        state.dwelling_station_id : 0U;
+    pose.speed_metres_per_second = state.speed_metres_per_second;
+    pose.dwelling = state.dwell_remaining_seconds > position_epsilon;
+    if (state.status == RailVehicleStatus::RouteInvalid || state.route_index >= plan.segments.size())
+        return;
+    const auto& segment = plan.segments[state.route_index];
+    const auto* edge = find_edge(network, segment.edge_id);
+    if (edge == nullptr) return;
+    const auto* from = find_node(network, edge->from);
+    const auto* to = find_node(network, edge->to);
+    if (from == nullptr || to == nullptr || !finite_positive(edge->length)) return;
+    const double segment_distance = std::clamp(state.metres_along_route_edge, 0.0,
+        segment.length);
+    pose.edge_id = edge->id;
+    pose.metres_from_edge_origin = segment.starts_at_edge_from ? segment_distance :
+        segment.length - segment_distance;
+    const double edge_fraction = std::clamp(pose.metres_from_edge_origin / edge->length, 0.0, 1.0);
+    pose.x = from->x + (to->x - from->x) * edge_fraction;
+    pose.z = from->z + (to->z - from->z) * edge_fraction;
+    pose.elevation = from->elevation + (to->elevation - from->elevation) * edge_fraction;
+    const bool travelling_from_edge_from = state.travelling_forward == segment.starts_at_edge_from;
+    pose.heading_radians = std::remainder(std::atan2(to->z - from->z, to->x - from->x) +
+        (travelling_from_edge_from ? 0.0 : std::numbers::pi), 2.0 * std::numbers::pi);
+    if (pose.dwelling) {
+        pose.x = state.dwelling_x;
+        pose.z = state.dwelling_z;
+        pose.elevation = state.dwelling_elevation;
+    }
+    pose.valid = std::isfinite(pose.x) && std::isfinite(pose.z) &&
+        std::isfinite(pose.elevation) && std::isfinite(pose.heading_radians);
+}
+
+RailVehicleTickResult RailVehicleRuntime::tick(const RailNetwork& network) {
+    RailVehicleTickResult result{};
+    for (std::size_t vehicle_index = 0U; vehicle_index < states_.size(); ++vehicle_index) {
+        auto& state = states_[vehicle_index];
+        auto& pose = poses_[vehicle_index];
+        if (vehicle_index >= vehicle_plan_indices_.size() ||
+            vehicle_plan_indices_[vehicle_index] >= plans_.size()) {
+            state.status = RailVehicleStatus::RouteInvalid;
+            pose = {};
+            pose.service_id = state.service_id;
+            pose.trainset_index = state.trainset_index;
+            ++state.fixed_ticks_elapsed;
+            ++result.invalid_vehicles;
+            continue;
+        }
+        const auto& plan = plans_[vehicle_plan_indices_[vehicle_index]];
+        const auto* service = find_service(network, plan.service_id);
+        if (service == nullptr || !plan_matches_service(network, plan, *service)) {
+            state.status = RailVehicleStatus::RouteInvalid;
+            state.speed_metres_per_second = 0.0;
+            update_pose(network, plan, state, pose);
+            ++state.fixed_ticks_elapsed;
+            ++result.invalid_vehicles;
+            continue;
+        }
+        if (service->state != RailOperatingState::Active) {
+            state.status = RailVehicleStatus::ServiceInactive;
+            state.speed_metres_per_second = 0.0;
+            update_pose(network, plan, state, pose);
+            ++state.fixed_ticks_elapsed;
+            ++result.inactive_vehicles;
+            continue;
+        }
+        advance_vehicle(network, plan, state);
+        update_pose(network, plan, state, pose);
+        ++state.fixed_ticks_elapsed;
+        switch (state.status) {
+        case RailVehicleStatus::Running:
+            ++result.running_vehicles;
+            break;
+        case RailVehicleStatus::Dwelling:
+            ++result.dwelling_vehicles;
+            break;
+        case RailVehicleStatus::ServiceInactive:
+            ++result.inactive_vehicles;
+            break;
+        case RailVehicleStatus::RouteInvalid:
+            ++result.invalid_vehicles;
+            break;
+        case RailVehicleStatus::TransitionLimitReached:
+            ++result.transition_limited_vehicles;
+            break;
+        }
+    }
+    return result;
+}
+
+} // namespace metroplex::rail

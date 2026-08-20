@@ -1,0 +1,204 @@
+#include "engine/rail/rail_vehicle_runtime.h"
+#include "engine/rail/train_builder.h"
+#include "engine/terrain/terrain_heightfield.h"
+
+#include <algorithm>
+#include <cmath>
+#include <iostream>
+#include <string>
+#include <vector>
+
+namespace {
+
+#define CHECK(expression) do { if (!(expression)) { \
+    std::cerr << "rail vehicle runtime check failed: " << #expression << '\n'; return 1; \
+} } while (false)
+
+using metroplex::rail::RailEdgeId;
+using metroplex::rail::RailNetwork;
+using metroplex::rail::RailOperatingState;
+using metroplex::rail::RailServiceId;
+using metroplex::rail::RailServiceType;
+using metroplex::rail::RailVehicleBindStatus;
+using metroplex::rail::RailVehicleMotionSpec;
+using metroplex::rail::RailVehicleRuntime;
+using metroplex::rail::RailVehicleRuntimeConfig;
+using metroplex::rail::RailVehicleStatus;
+using metroplex::terrain::TerrainHeightfield;
+
+struct LinearNetwork {
+    RailNetwork network;
+    RailServiceId service = 0U;
+    RailEdgeId first_edge = 0U;
+    RailEdgeId second_edge = 0U;
+    metroplex::rail::RailStationId first_station = 0U;
+    metroplex::rail::RailStationId middle_station = 0U;
+    metroplex::rail::RailStationId last_station = 0U;
+};
+
+TerrainHeightfield make_flat_terrain() {
+    metroplex::terrain::TerrainConfig config{};
+    config.fixture = metroplex::terrain::TerrainFixture::Flat;
+    config.water_level = -100.0;
+    config.sample_spacing = 1.0;
+    TerrainHeightfield terrain(config);
+    (void)terrain.update_residency(100.0, 30.0, 8U);
+    return terrain;
+}
+
+LinearNetwork make_linear_network(const TerrainHeightfield& terrain, bool reverse_first = false) {
+    LinearNetwork result{};
+    const auto first = reverse_first ? result.network.build_track({100.0, 0.0, 0.0, 0.0}, terrain) :
+        result.network.build_track({0.0, 0.0, 100.0, 0.0}, terrain);
+    const auto second = result.network.build_track({100.0, 0.0, 200.0, 0.0}, terrain);
+    if (!first.success() || !second.success()) return result;
+    result.first_edge = first.edge;
+    result.second_edge = second.edge;
+    result.first_station = result.network.add_station(0.0, 0.0, "A", terrain);
+    result.middle_station = result.network.add_station(100.0, 0.0, "B", terrain);
+    result.last_station = result.network.add_station(200.0, 0.0, "C", terrain);
+    const std::vector<metroplex::rail::RailStationId> stops{
+        result.first_station, result.middle_station, result.last_station};
+    const std::vector<RailEdgeId> route{result.first_edge, result.second_edge};
+    result.service = result.network.create_service("Local", RailServiceType::Local, stops, route);
+    const auto depot = result.network.add_depot(0.0, 0.0, terrain, 8U);
+    if (result.service != 0U && depot != 0U && result.network.assign_depot(result.service, depot) &&
+        result.network.assign_trainsets(result.service, 2U)) {
+        (void)result.network.set_service_state(result.service, RailOperatingState::Active);
+    }
+    return result;
+}
+
+RailVehicleRuntimeConfig runtime_config() {
+    RailVehicleRuntimeConfig config{};
+    config.fixed_tick_seconds = 0.25;
+    config.station_dwell_seconds = 0.5;
+    config.maximum_route_edges = 32U;
+    config.maximum_trainsets_per_service = 8U;
+    config.maximum_segment_transitions_per_tick = 64U;
+    return config;
+}
+
+RailVehicleMotionSpec motion_spec() {
+    return {195.1, 120.0, 3.0, 5.0};
+}
+
+bool nearly_equal(double first, double second, double epsilon = 1.0e-6) {
+    return std::abs(first - second) <= epsilon;
+}
+
+} // namespace
+
+int main() {
+    auto terrain = make_flat_terrain();
+    auto linear = make_linear_network(terrain);
+    CHECK(linear.service != 0U);
+
+    RailVehicleRuntime runtime(runtime_config());
+    const auto bound = runtime.bind_service(linear.network, linear.service, motion_spec());
+    CHECK(bound.success() && bound.trainsets == 2U);
+    CHECK(runtime.bound_service_count() == 1U && runtime.states().size() == 2U &&
+        runtime.poses().size() == 2U);
+    CHECK(runtime.states().front().status == RailVehicleStatus::Dwelling);
+    CHECK(runtime.poses().front().valid && runtime.poses().front().dwelling &&
+        runtime.poses().front().station_id == linear.first_station);
+    // A standard station maps the centre-line service stop to one of its real
+    // platform stop nodes rather than leaving a train in the road-like centre.
+    CHECK(nearly_equal(runtime.poses().front().x, 0.0));
+    CHECK(nearly_equal(runtime.poses().front().z, -1.55));
+
+    bool visited_middle = false;
+    double observed_speed = 0.0;
+    for (std::uint32_t tick = 0U; tick < 500U; ++tick) {
+        const auto tick_result = runtime.tick(linear.network);
+        CHECK(tick_result.invalid_vehicles == 0U);
+        for (const auto& pose : runtime.poses()) {
+            observed_speed = std::max(observed_speed, pose.speed_metres_per_second);
+            if (pose.trainset_index == 0U && pose.dwelling &&
+                pose.station_id == linear.middle_station) visited_middle = true;
+        }
+        if (visited_middle) break;
+    }
+    CHECK(visited_middle);
+    CHECK(observed_speed > 0.0 && observed_speed <= 120.0 / 3.6 + 1.0e-6);
+
+    // Reversed RailEdge storage must not reverse a player-authored A -> B -> C
+    // service.  Ordered connectivity resolves the first segment backwards.
+    auto reversed = make_linear_network(terrain, true);
+    RailVehicleRuntime reversed_runtime(runtime_config());
+    CHECK(reversed_runtime.bind_service(reversed.network, reversed.service, motion_spec()).success());
+    CHECK(reversed_runtime.poses().front().valid);
+    CHECK(std::abs(reversed_runtime.poses().front().heading_radians) < 1.0e-6);
+
+    // The topology builder omits station-internal edges from a public service
+    // route.  Distinct station ports on B are nevertheless a legal ordered
+    // connection for a route that stops there.
+    RailNetwork port_network;
+    const auto station_a = port_network.add_station(0.0, 30.0, "Port A", terrain);
+    const auto station_b = port_network.add_station(50.0, 30.0, "Port B", terrain);
+    const auto station_c = port_network.add_station(100.0, 30.0, "Port C", terrain);
+    const auto ports_a = port_network.station_ports(station_a);
+    const auto ports_b = port_network.station_ports(station_b);
+    const auto ports_c = port_network.station_ports(station_c);
+    CHECK(ports_a.size() == 4U && ports_b.size() == 4U && ports_c.size() == 4U);
+    const auto port_first = port_network.build_track(
+        {ports_a[1].x, ports_a[1].z, ports_b[0].x, ports_b[0].z}, terrain);
+    const auto port_second = port_network.build_track(
+        {ports_b[1].x, ports_b[1].z, ports_c[0].x, ports_c[0].z}, terrain);
+    CHECK(port_first.success() && port_second.success());
+    const std::vector<metroplex::rail::RailStationId> port_stops{station_a, station_b, station_c};
+    const std::vector<RailEdgeId> port_route{port_first.edge, port_second.edge};
+    const auto port_service = port_network.create_service("Port Local", RailServiceType::Local,
+        port_stops, port_route);
+    CHECK(port_service != 0U);
+    RailVehicleRuntime port_runtime(runtime_config());
+    CHECK(port_runtime.bind_service(port_network, port_service, motion_spec(), 1U).success());
+
+    // A route with no shared rail node or shared station port is rejected at
+    // bind time instead of teleporting between its two detached pieces.
+    RailNetwork disconnected_network;
+    const auto disconnected_first = disconnected_network.build_track({0.0, 60.0, 10.0, 60.0}, terrain);
+    const auto disconnected_second = disconnected_network.build_track({100.0, 60.0, 110.0, 60.0}, terrain);
+    CHECK(disconnected_first.success() && disconnected_second.success());
+    const auto disconnected_a = disconnected_network.add_station(0.0, 60.0, "X", terrain);
+    const auto disconnected_b = disconnected_network.add_station(110.0, 60.0, "Y", terrain);
+    const std::vector<metroplex::rail::RailStationId> disconnected_stops{disconnected_a, disconnected_b};
+    const std::vector<RailEdgeId> disconnected_route{disconnected_first.edge, disconnected_second.edge};
+    const auto disconnected_service = disconnected_network.create_service("Broken", RailServiceType::Local,
+        disconnected_stops, disconnected_route);
+    CHECK(disconnected_service != 0U);
+    RailVehicleRuntime disconnected_runtime(runtime_config());
+    const auto disconnected = disconnected_runtime.bind_service(disconnected_network,
+        disconnected_service, motion_spec(), 1U);
+    CHECK(disconnected.status == RailVehicleBindStatus::RouteDisconnected &&
+        disconnected_runtime.poses().empty());
+
+    // A later topology mutation cannot leave the train following stale cached
+    // geometry; all bound trainset poses are invalidated deterministically.
+    CHECK(linear.network.remove_edge(linear.second_edge));
+    const auto invalid_tick = runtime.tick(linear.network);
+    CHECK(invalid_tick.invalid_vehicles == 2U);
+    CHECK(std::all_of(runtime.states().begin(), runtime.states().end(), [](const auto& state) {
+        return state.status == RailVehicleStatus::RouteInvalid;
+    }));
+    CHECK(std::none_of(runtime.poses().begin(), runtime.poses().end(), [](const auto& pose) {
+        return pose.valid;
+    }));
+
+    // Direct TrainRuntimeSpec integration keeps the Asset/Train Builder as
+    // the only formation authority.
+    auto train_linear = make_linear_network(terrain);
+    metroplex::rail::TrainRuntimeSpec train{};
+    train.name = "E233-shaped commuter";
+    train.length = 195.1;
+    train.max_speed_kmh = 120.0;
+    train.acceleration = 3.0;
+    train.deceleration = 5.0;
+    train.trainsets = 1U;
+    train.service_id = train_linear.service;
+    RailVehicleRuntime train_runtime(runtime_config());
+    CHECK(train_runtime.bind_train(train_linear.network, train).success());
+    CHECK(train_runtime.poses().size() == 1U);
+
+    return 0;
+}
