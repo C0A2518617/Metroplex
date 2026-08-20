@@ -512,7 +512,12 @@ const TerrainRenderMetrics& TerrainRenderPageCache::synchronize(const terrain::T
         }
 
         constexpr std::uint32_t default_layout_staging_budget = 4U;
-        const auto staging_budget = max_rebuilds == 0U ? default_layout_staging_budget : max_rebuilds;
+        // Existing callers use larger values for ordinary dirty-page work.
+        // Once a coherent-layout transition is active, however, its CPU work
+        // must stay bounded even if an edit path supplied that larger budget.
+        const auto staging_budget = std::clamp(
+            max_rebuilds == 0U ? default_layout_staging_budget : max_rebuilds,
+            1U, default_layout_staging_budget);
         std::uint32_t staged = 0U;
         bool staging_valid = true;
         while (layout_staging_next_target_ < layout_staging_targets_.size() && staged < staging_budget) {
