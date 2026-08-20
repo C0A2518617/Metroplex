@@ -4498,7 +4498,7 @@ menuLayer.addEventListener('click', e => {
 <section id="assetBuilderModal" hidden style="position:fixed;top:0;right:0;bottom:0;width:min(480px,42vw);z-index:80;background:#10201d;color:#e6f2ea;border-left:1px solid #5bd49a;padding:22px;box-shadow:-20px 0 80px #000b;font:14px sans-serif;overflow:auto">
   <style>#assetBuilderModal button{color:#e6f2ea;background:#1b3b31;border:1px solid #5bd49a;border-radius:6px;padding:7px 10px;cursor:pointer}#assetBuilderModal button:hover{background:#285443}#assetBuilderModal input{box-sizing:border-box;width:100%;color:#e6f2ea;background:#091713;border:1px solid #527d6c;border-radius:4px;padding:6px}#assetBuilderModal label{display:grid;gap:3px;color:#b9d7c8}#assetBuilderModal h2{color:#e6f2ea}#assetBuilderModal #assetBuilderClose{color:#e6f2ea;background:#263d35;border-color:#709789;font-size:18px;line-height:1;padding:5px 9px}#assetBuilderModal [data-asset-action]{margin:4px 3px 0 0}#assetBuilderModal #assetBuilderStatus{color:#9ddbb8;background:#0b1b16;border:1px solid #315c4b;border-radius:5px;padding:7px;min-height:18px}</style>
   <header style="display:flex;justify-content:space-between;align-items:center"><h2 style="margin:0">Asset Builder</h2><button id="assetBuilderClose" aria-label="Close Asset Builder">×</button></header>
-  <p style="color:#72d9a4">左側の3Dビューを操作して配置を確認できます。</p>
+  <p style="color:#72d9a4">New Assetで下書きを作成してから編集し、左側の3Dビューで配置を確認できます。</p>
   <div style="display:grid;grid-template-columns:140px 1fr;gap:16px;margin-top:16px">
     <aside style="display:grid;align-content:start;gap:7px"><button id="assetBuilderNew">New Asset</button><button id="assetBuilderLoad">Load</button><div id="assetBuilderList" style="display:grid;gap:5px;margin-top:12px"></div></aside>
     <form id="assetBuilderForm" style="display:grid;gap:7px">
@@ -4513,17 +4513,52 @@ menuLayer.addEventListener('click', e => {
 <script>
 (() => {
   const modal=document.getElementById('assetBuilderModal'), form=document.getElementById('assetBuilderForm'), send=m=>window.chrome?.webview?.postMessage({type:'assetBuilder',...m});
-  let selectedAssetKey='';
+  let selectedAssetKey='', documentDirty=false, hydrateOnNextSnapshot=true, currentAssetId='';
   const fields=['name','meshPath','positionX','positionZ','size','groundOffset','orientation','texture','reflectivity','roughness','emission'];
+  const documentActions=new Set(['preview','save','publish']);
   const read=()=>Object.fromEntries(fields.map(k=>[k,form.elements[k].type==='number'?Number(form.elements[k].value):form.elements[k].value]));
-  const emit=action=>{const message={action};if(action==='select'||action==='load'||action==='place'||action==='generateStation'||action==='generateTrain')message.assetKey=selectedAssetKey;if(action==='new'||action==='preview'||action==='save'||action==='publish')message.document=read();send(message);};
+  const editingDocument=()=>form.contains(document.activeElement);
+  const requestAuthoritativeDocument=()=>{documentDirty=false;hydrateOnNextSnapshot=true;};
+  const emit=action=>{
+    const message={action};
+    if(action==='select'||action==='load'||action==='place'||action==='generateStation'||action==='generateTrain')message.assetKey=selectedAssetKey;
+    // Native Asset Builder fields are top-level; nesting them under `document` silently discarded edits.
+    if(documentActions.has(action))Object.assign(message,read());
+    if(documentActions.has(action)&&!currentAssetId){document.getElementById('assetBuilderStatus').textContent='New Asset を押して下書きを作成してください。';return;}
+    send(message);
+  };
+  form.addEventListener('input',()=>{documentDirty=true;hydrateOnNextSnapshot=false;});
+  form.addEventListener('change',()=>{documentDirty=true;hydrateOnNextSnapshot=false;});
   document.getElementById('assetBuilderClose').onclick=()=>{modal.hidden=true;send({action:'close'});};
-  document.getElementById('assetBuilderNew').onclick=()=>{selectedAssetKey='';form.reset();modal.hidden=false;send({action:'new',document:read()});};
-  document.getElementById('assetBuilderLoad').onclick=()=>emit('load');
+  document.getElementById('assetBuilderNew').onclick=()=>{selectedAssetKey='';form.reset();requestAuthoritativeDocument();modal.hidden=false;send({action:'new'});};
+  document.getElementById('assetBuilderLoad').onclick=()=>{requestAuthoritativeDocument();emit('load');};
   form.querySelectorAll('[data-asset-action]').forEach(b=>b.onclick=()=>emit(b.dataset.assetAction));
-  window.openAssetBuilder=()=>{modal.hidden=false;send({action:'open'});};
+  window.openAssetBuilder=()=>{requestAuthoritativeDocument();modal.hidden=false;send({action:'open'});};
   document.getElementById('assetBuilderOpen').onclick=window.openAssetBuilder;
-  window.applyAssetBuilderSnapshot=s=>{if(!s)return;modal.hidden=!s.open;if(Object.prototype.hasOwnProperty.call(s,'selectedAssetKey'))selectedAssetKey=String(s.selectedAssetKey||'');const d=s.document||{};for(const k of fields)if(form.elements[k]&&d[k]!==undefined)form.elements[k].value=d[k];document.getElementById('assetBuilderStatus').textContent=s.validationError||s.status||'Ready';const rail=s.railPresets||{};document.getElementById('railPresetStatus').textContent=`${rail.status||'Not generated'} · Station ${rail.stationVisible?'ON':'OFF'} · Train ${rail.trainVisible?'ON':'OFF'}`;const list=document.getElementById('assetBuilderList');list.replaceChildren();(s.assets||[]).forEach(a=>{const b=document.createElement('button');const key=String(a.key||'');b.dataset.key=key;b.textContent=`${String(a.name||'Unnamed')} · rev ${Number(a.revision)||0}`;b.onclick=()=>{selectedAssetKey=key;send({action:'select',assetKey:key});};list.appendChild(b);});};
+  window.applyAssetBuilderSnapshot=s=>{
+    if(!s)return;
+    modal.hidden=!s.open;
+    if(Object.prototype.hasOwnProperty.call(s,'selectedAssetKey'))selectedAssetKey=String(s.selectedAssetKey||'');
+    const assetId=String(s.assetId||''), assetChanged=assetId!==currentAssetId, d=s.document||{};
+    if(hydrateOnNextSnapshot||assetChanged||(!documentDirty&&!editingDocument())){
+      for(const k of fields)if(form.elements[k]&&d[k]!==undefined)form.elements[k].value=d[k];
+      documentDirty=false;
+      hydrateOnNextSnapshot=false;
+    }
+    currentAssetId=assetId;
+    document.getElementById('assetBuilderStatus').textContent=s.validationError||s.status||'Ready';
+    const rail=s.railPresets||{};
+    document.getElementById('railPresetStatus').textContent=`${rail.status||'Not generated'} · Station ${rail.stationVisible?'ON':'OFF'} · Train ${rail.trainVisible?'ON':'OFF'}`;
+    const list=document.getElementById('assetBuilderList');
+    list.replaceChildren();
+    (s.assets||[]).forEach(a=>{
+      const b=document.createElement('button'), key=String(a.key||'');
+      b.dataset.key=key;
+      b.textContent=`${String(a.name||'Unnamed')} · rev ${Number(a.revision)||0}`;
+      b.onclick=()=>{selectedAssetKey=key;requestAuthoritativeDocument();send({action:'select',assetKey:key});};
+      list.appendChild(b);
+    });
+  };
 })();
 </script>
 <script src="icons/metroplex_ui_icons.js"></script>
