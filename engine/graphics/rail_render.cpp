@@ -181,16 +181,13 @@ std::vector<RailPathSample> edge_path(const rail::RailEdge& edge, const rail::Ra
 }
 
 double station_heading(const rail::RailNetwork& network, const rail::RailStation& station) {
-    if (station.connected_edges.empty()) return 0.0;
-    const auto edge = std::find_if(network.edges().begin(), network.edges().end(),
-        [&station](const auto& candidate) { return candidate.id == station.connected_edges.front(); });
-    if (edge == network.edges().end()) return 0.0;
-    const auto from = std::find_if(network.nodes().begin(), network.nodes().end(),
-        [edge](const auto& node) { return node.id == edge->from; });
-    const auto to = std::find_if(network.nodes().begin(), network.nodes().end(),
-        [edge](const auto& node) { return node.id == edge->to; });
-    return from != network.nodes().end() && to != network.nodes().end() ?
-        std::atan2(to->z - from->z, to->x - from->x) : 0.0;
+    // Station ports are real, canonical east-west RailNodes in the first
+    // playable station slice.  Do not rotate only the render asset toward an
+    // approach edge: that would make a visible platform disagree with the
+    // places a player can snap and route to.
+    (void)network;
+    (void)station;
+    return 0.0;
 }
 
 void stop_marker(RoadRenderMesh& mesh, double x, double z, double elevation, double radius,
@@ -232,7 +229,8 @@ RoadRenderMesh build_rail_mesh(const rail::RailNetwork& network, double visual_t
     for (const auto& edge : network.edges()) {
         const auto from = std::find_if(network.nodes().begin(), network.nodes().end(), [&edge](const auto& node) { return node.id == edge.from; });
         const auto to = std::find_if(network.nodes().begin(), network.nodes().end(), [&edge](const auto& node) { return node.id == edge.to; });
-        if (from == network.nodes().end() || to == network.nodes().end() || !edge.enabled || edge.elevation_mode == rail::RailElevationMode::Underground) continue;
+        if (from == network.nodes().end() || to == network.nodes().end() || !edge.enabled ||
+            edge.station_internal || edge.elevation_mode == rail::RailElevationMode::Underground) continue;
         const auto path = edge_path(edge, *from, *to, terrain, render_bounds);
         if (path.size() < 2U) continue;
         for (std::size_t index = 1U; index < path.size(); ++index) {
@@ -268,11 +266,13 @@ RoadRenderMesh build_rail_mesh(const rail::RailNetwork& network, double visual_t
         const float station_track[] = {0.10F, 0.12F, 0.15F, 1.0F};
         const float station_rail[] = {0.66F, 0.70F, 0.73F, 1.0F};
         const float station_sleeper[] = {0.30F, 0.23F, 0.17F, 1.0F};
-        for (const double track_offset : std::array<double, 2U>{-1.55, 1.55}) {
-            const RailPathSample first{station.x + nx * track_offset - tx * 10.5,
-                station.z + nz * track_offset - tz * 10.5, elevation};
-            const RailPathSample second{station.x + nx * track_offset + tx * 10.5,
-                station.z + nz * track_offset + tz * 10.5, elevation};
+        for (const double track_offset : std::array<double, 2U>{
+                 -rail::rail_standard_station_track_offset,
+                 rail::rail_standard_station_track_offset}) {
+            const RailPathSample first{station.x + nx * track_offset - tx * rail::rail_standard_station_half_length,
+                station.z + nz * track_offset - tz * rail::rail_standard_station_half_length, elevation};
+            const RailPathSample second{station.x + nx * track_offset + tx * rail::rail_standard_station_half_length,
+                station.z + nz * track_offset + tz * rail::rail_standard_station_half_length, elevation};
             quad(mesh, first.x, first.z, first.elevation, second.x, second.z, second.elevation,
                 0.92, station_ballast, rail_track_visual_code);
             offset_ribbon(mesh, first, second, 0.0, 0.15, station_track, rail_track_visual_code, 0.050);
@@ -301,7 +301,9 @@ RoadRenderMesh build_rail_mesh(const rail::RailNetwork& network, double visual_t
         // draws its own route-coloured rings above them.
         const float stop_outer[] = {0.08F, 0.20F, 0.24F, 1.0F};
         const float stop_inner[] = {0.22F, 0.86F, 0.96F, 1.0F};
-        for (const double track_offset : std::array<double, 2U>{-1.55, 1.55}) {
+        for (const double track_offset : std::array<double, 2U>{
+                 -rail::rail_standard_station_track_offset,
+                 rail::rail_standard_station_track_offset}) {
             const double x = station.x + nx * track_offset;
             const double z = station.z + nz * track_offset;
             stop_marker(mesh, x, z, elevation, 0.52, stop_outer, rail_station_visual_code, 0.145);
@@ -406,7 +408,9 @@ RoadRenderMesh build_rail_service_preview_mesh(const rail::RailNetwork& network,
         const double heading = station_heading(network, *station);
         const double nx = -std::sin(heading);
         const double nz = std::cos(heading);
-        for (const double track_offset : std::array<double, 2U>{-1.55, 1.55}) {
+        for (const double track_offset : std::array<double, 2U>{
+                 -rail::rail_standard_station_track_offset,
+                 rail::rail_standard_station_track_offset}) {
             const double x = station->x + nx * track_offset;
             const double z = station->z + nz * track_offset;
             stop_marker(mesh, x, z, elevation, 0.66, route_casing, rail_track_visual_code, 0.205);

@@ -410,6 +410,14 @@ int main() {
     CHECK(portRoute.size() == 1U && portRoute.front() == approach.edge);
     const auto topologyDepot = topologyNetwork.add_depot(portsA[1].x, portsA[1].z, topologyTerrain);
     CHECK(topologyNetwork.depot_has_physical_connection(topologyDepot));
+    const std::array<rail::RailStationId, 2U> topologyStops{topologyStationA, topologyStationB};
+    const std::array<rail::RailEdgeId, 1U> topologyRoute{approach.edge};
+    const auto topologyService = topologyNetwork.create_service("Port service",
+        rail::RailServiceType::Local, topologyStops, topologyRoute);
+    CHECK(topologyService != 0U);
+    CHECK(topologyNetwork.assign_depot(topologyService, topologyDepot));
+    CHECK(topologyNetwork.assign_trainsets(topologyService, 1U));
+    CHECK(topologyNetwork.set_service_state(topologyService, rail::RailOperatingState::Active));
     const auto topologyHash = topologyNetwork.state_hash();
     const auto topologyEdgeCount = topologyNetwork.edges().size();
     const std::array<rail::RailTrackPlacementRequest, 2U> atomicRequests{{

@@ -614,7 +614,9 @@ bool RailNetwork::assign_trainsets(RailServiceId id, std::uint32_t trainsets) {
 bool RailNetwork::set_service_state(RailServiceId id, RailOperatingState state) {
     auto* service = find_service(id);
     if (service == nullptr) return false;
-    if (state == RailOperatingState::Active && (service->depot_id == 0 || service->assigned_trainsets == 0)) return false;
+    if (state == RailOperatingState::Active &&
+        (service->depot_id == 0U || service->assigned_trainsets == 0U ||
+         !depot_has_physical_connection(service->depot_id))) return false;
     service->state = state;
     recompute_hash();
     return true;
@@ -631,7 +633,8 @@ void RailNetwork::tick(std::uint64_t tick) {
     for (auto& service : services_) {
         if (service.state != RailOperatingState::Active) continue;
         const auto* depot = find_depot(service.depot_id);
-        const bool connected = depot != nullptr && depot->enabled && !service.route_edges.empty() &&
+        const bool connected = depot != nullptr && depot->enabled &&
+            depot_has_physical_connection(service.depot_id) && !service.route_edges.empty() &&
             std::all_of(service.route_edges.begin(), service.route_edges.end(), [this](RailEdgeId id) {
                 const auto* edge = find_edge(id); return edge != nullptr && edge->enabled;
             });

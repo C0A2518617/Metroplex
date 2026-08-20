@@ -669,7 +669,12 @@ MetroOverviewMesh build_metro_overview(
 
     if (rails != nullptr && draw_aggregate_overlay) {
         for (const auto& edge : rails->edges()) {
-            if (!edge.enabled || edge.elevation_mode == rail::RailElevationMode::Underground) continue;
+            // Station track halves are authoritative topology, but the
+            // station asset owns their overview depiction.  Counting them
+            // here would inflate the player's rail total after v1-save
+            // topology repair and double-render each station track.
+            if (!edge.enabled || edge.station_internal ||
+                edge.elevation_mode == rail::RailElevationMode::Underground) continue;
             const auto from = std::find_if(rails->nodes().begin(), rails->nodes().end(),
                 [&edge](const auto& node) { return node.id == edge.from; });
             const auto to = std::find_if(rails->nodes().begin(), rails->nodes().end(),
