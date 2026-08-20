@@ -5,6 +5,7 @@
 #include "engine/terrain/water_geography.h"
 
 #include <algorithm>
+#include <bit>
 #include <chrono>
 #include <cmath>
 #include <limits>
@@ -16,6 +17,24 @@ namespace {
 std::uint64_t mix_u64(std::uint64_t hash, std::uint64_t value) noexcept {
     hash ^= value + 0x9E3779B97F4A7C15ULL + (hash << 6U) + (hash >> 2U);
     return hash;
+}
+
+// Terrain page versions cover normal edits, but a reset can replace an entire
+// heightfield with freshly generated pages whose per-page versions begin at the
+// same value. Include the procedural/render-relevant configuration in every
+// page key so a staged LOD transition never commits geometry from the old
+// heightfield after such a reset.
+std::uint64_t terrain_render_config_hash(const terrain::TerrainHeightfield& heightfield) noexcept {
+    const auto& config = heightfield.config();
+    std::uint64_t hash = 0x54455252434F4E46ULL;
+    hash = mix_u64(hash, config.resolution);
+    hash = mix_u64(hash, std::bit_cast<std::uint64_t>(config.sample_spacing));
+    hash = mix_u64(hash, static_cast<std::uint8_t>(config.fixture));
+    hash = mix_u64(hash, config.seed);
+    hash = mix_u64(hash, std::bit_cast<std::uint64_t>(config.amplitude));
+    hash = mix_u64(hash, std::bit_cast<std::uint64_t>(config.frequency));
+    hash = mix_u64(hash, std::bit_cast<std::uint64_t>(config.water_level));
+    return mix_u64(hash, config.generator_version);
 }
 
 std::int32_t align_down(std::int32_t value, std::uint32_t tile) noexcept {
@@ -375,9 +394,11 @@ const TerrainRenderMetrics& TerrainRenderPageCache::synchronize(const terrain::T
     tile_size = std::max(1U, tile_size);
     const auto spacing = heightfield.config().sample_spacing;
     const auto extent = heightfield.page_extent();
-    const bool tile_layout_changed = std::any_of(pages_.begin(), pages_.end(),
-        [tile_size](const auto& entry) { return entry.second.tile_size != tile_size; });
-    if (tile_layout_changed) max_rebuilds = 0U;
+    const auto source_config_hash = terrain_render_config_hash(heightfield);
+    const bool active_layout_changed = !pages_.empty() && std::any_of(pages_.begin(), pages_.end(),
+        [render_step, tile_size](const auto& entry) {
+            return entry.second.visual_step != render_step || entry.second.tile_size != tile_size;
+        });
     // The dense Close mesh reuses most samples dozens of times. Coarser LODs
     // touch too few vertices per source page to amortize hash-table insertion.
     TerrainRenderSampleMemo sample_memo(heightfield, hydrology, water, render_step <= 2U);
@@ -406,11 +427,180 @@ const TerrainRenderMetrics& TerrainRenderPageCache::synchronize(const terrain::T
         }
         if (complete) tiles.insert(tile);
     }
+
+    const auto summarize_published_pages = [&] {
+        publish_pages();
+        metrics_.pages = pages_.size();
+        for (const auto* page : page_views_) {
+            metrics_.vertices += page->mesh.vertices.size();
+            metrics_.indices += page->mesh.indices.size();
+            metrics_.cpu_bytes += page->mesh.vertices.capacity() * sizeof(TerrainRenderVertex) +
+                page->mesh.indices.capacity() * sizeof(std::uint32_t) + page->visual_values.capacity();
+            metrics_.gpu_bytes += page->mesh.vertices.size() * sizeof(TerrainRenderVertex) +
+                page->mesh.indices.size() * sizeof(std::uint32_t) + page->visual_values.size();
+        }
+    };
+
+    // A tile-size/mesh-step change used to override the page budget and rebuild
+    // every page in this call.  On a 4x4 resident ring that can make a single
+    // terrain-cache frame cost tens of milliseconds.  Build the replacement
+    // privately, retain the last coherent layout for rendering, then publish
+    // exactly one atomic swap when every target is ready.
+    if (layout_staging_active_ && !active_layout_changed) {
+        // The player returned to the original LOD before the staged layout was
+        // ready. The active cache is once again the requested layout, so throw
+        // away only derived staging data and let the normal path process edits.
+        layout_staging_pages_.clear();
+        layout_staging_targets_.clear();
+        layout_staging_next_target_ = 0U;
+        layout_staging_active_ = false;
+    }
+    if (layout_staging_active_ || (active_layout_changed && max_rebuilds == 0U)) {
+        std::vector<terrain::TerrainPageCoord> ordered_tiles;
+        ordered_tiles.reserve(tiles.size());
+        for (const auto tile : tiles) ordered_tiles.push_back(tile);
+        std::sort(ordered_tiles.begin(), ordered_tiles.end(), [](const auto left, const auto right) {
+            return left.z != right.z ? left.z < right.z : left.x < right.x;
+        });
+        std::vector<LayoutTarget> targets;
+        targets.reserve(ordered_tiles.size());
+        for (const auto tile : ordered_tiles) {
+            std::uint64_t geometry = 0x54494C4547454F4DULL;
+            geometry = mix_u64(geometry, render_step);
+            geometry = mix_u64(geometry, tile_size);
+            geometry = mix_u64(geometry, source_config_hash);
+            const auto visual = local_water_content(heightfield, tile, tile_size, hydrology, water);
+            RoadRenderBounds bounds{
+                static_cast<double>(tile.x) * extent, static_cast<double>(tile.z) * extent,
+                static_cast<double>(tile.x + static_cast<std::int32_t>(tile_size)) * extent,
+                static_cast<double>(tile.z + static_cast<std::int32_t>(tile_size)) * extent};
+            geometry = mix_u64(geometry, terrain_cutout_hash(cutouts, bounds));
+            bool any_source = false;
+            for (std::uint32_t dz = 0; dz < tile_size; ++dz) {
+                for (std::uint32_t dx = 0; dx < tile_size; ++dx) {
+                    const terrain::TerrainPageCoord coord{tile.x + static_cast<std::int32_t>(dx),
+                        tile.z + static_cast<std::int32_t>(dz)};
+                    const auto* source = heightfield.find_page(coord);
+                    geometry = mix_u64(geometry, source == nullptr ? 0U : source->version);
+                    if (source != nullptr) any_source = true;
+                }
+            }
+            if (any_source) targets.push_back({tile, bounds, mix_u64(geometry, visual), geometry, visual});
+        }
+        const auto target_matches_staging = [&] {
+            if (!layout_staging_active_ || layout_staging_render_step_ != render_step ||
+                layout_staging_tile_size_ != tile_size || layout_staging_targets_.size() != targets.size()) return false;
+            for (std::size_t index = 0U; index < targets.size(); ++index) {
+                const auto& staged = layout_staging_targets_[index];
+                const auto& target = targets[index];
+                if (staged.id != target.id || staged.source_version != target.source_version ||
+                    staged.geometry_version != target.geometry_version ||
+                    staged.visual_version != target.visual_version) return false;
+            }
+            return true;
+        };
+        if (!target_matches_staging()) {
+            // A terrain edit/reset, streamed-page eviction, hydrology result,
+            // cutout edit, or another zoom change makes every staged page a
+            // different generation. Never mix those generations at commit.
+            layout_staging_pages_.clear();
+            layout_staging_targets_ = std::move(targets);
+            layout_staging_next_target_ = 0U;
+            layout_staging_render_step_ = render_step;
+            layout_staging_tile_size_ = tile_size;
+            layout_staging_active_ = true;
+        }
+
+        constexpr std::uint32_t default_layout_staging_budget = 4U;
+        const auto staging_budget = max_rebuilds == 0U ? default_layout_staging_budget : max_rebuilds;
+        std::uint32_t staged = 0U;
+        bool staging_valid = true;
+        while (layout_staging_next_target_ < layout_staging_targets_.size() && staged < staging_budget) {
+            const auto& target = layout_staging_targets_[layout_staging_next_target_];
+            TerrainRenderPage page{};
+            page.id = target.id;
+            page.source_version = target.source_version;
+            page.geometry_version = target.geometry_version;
+            page.visual_version = target.visual_version;
+            page.visual_step = render_step;
+            page.tile_size = tile_size;
+            page.bounds = target.bounds;
+            for (std::uint32_t dz = 0; dz < tile_size && staging_valid; ++dz) {
+                for (std::uint32_t dx = 0; dx < tile_size; ++dx) {
+                    const terrain::TerrainPageCoord coord{target.id.x + static_cast<std::int32_t>(dx),
+                        target.id.z + static_cast<std::int32_t>(dz)};
+                    const auto* source = heightfield.find_page(coord);
+                    // The target set above contains only complete resident
+                    // tiles. This guard makes an asynchronous reset fail
+                    // closed instead of creating a hole/NaN page.
+                    if (source == nullptr || source->resolution < 2U) {
+                        staging_valid = false;
+                        break;
+                    }
+                    append_terrain_source_mesh(page, *source, extent, spacing, render_step,
+                        cutouts, sample_memo);
+                }
+            }
+            if (!staging_valid || page.visual_values.size() != page.mesh.vertices.size()) break;
+            layout_staging_pages_[target.id] = std::move(page);
+            ++layout_staging_next_target_;
+            ++staged;
+        }
+        if (!staging_valid) {
+            layout_staging_pages_.clear();
+            layout_staging_targets_.clear();
+            layout_staging_next_target_ = 0U;
+            layout_staging_active_ = false;
+        } else if (layout_staging_next_target_ == layout_staging_targets_.size()) {
+            std::size_t created = 0U;
+            std::size_t updated = 0U;
+            std::size_t destroyed = 0U;
+            std::size_t uploaded = 0U;
+            for (const auto& [id, page] : layout_staging_pages_) {
+                const auto old = pages_.find(id);
+                if (old == pages_.end()) {
+                    ++created;
+                    uploaded += page.mesh.vertices.size() * sizeof(TerrainRenderVertex) +
+                        page.mesh.indices.size() * sizeof(std::uint32_t) + page.visual_values.size();
+                } else if (old->second.geometry_version != page.geometry_version) {
+                    ++updated;
+                    uploaded += page.mesh.vertices.size() * sizeof(TerrainRenderVertex) +
+                        page.mesh.indices.size() * sizeof(std::uint32_t) + page.visual_values.size();
+                } else if (old->second.visual_version != page.visual_version) {
+                    ++updated;
+                    uploaded += page.visual_values.size();
+                }
+            }
+            for (const auto& [id, page] : pages_) {
+                (void)page;
+                if (!layout_staging_pages_.contains(id)) ++destroyed;
+            }
+            pages_.swap(layout_staging_pages_);
+            layout_staging_pages_.clear();
+            layout_staging_targets_.clear();
+            layout_staging_next_target_ = 0U;
+            layout_staging_active_ = false;
+            metrics_.pages_created = created;
+            metrics_.pages_updated = updated;
+            metrics_.pages_destroyed = destroyed;
+            metrics_.gpu_upload_bytes = uploaded;
+        }
+        summarize_published_pages();
+        metrics_.mesh_generation_ms = std::chrono::duration<double, std::milli>(
+            std::chrono::steady_clock::now() - start).count();
+        return metrics_;
+    }
+
+    // Preserve the legacy synchronous behavior for direct callers that pass
+    // an explicit rebuild budget during a layout transition. The interactive
+    // application path uses zero and therefore takes the staged branch above.
+    if (active_layout_changed) max_rebuilds = 0U;
     std::uint32_t rebuilt = 0;
     for (const auto tile : tiles) {
         std::uint64_t geometry = 0x54494C4547454F4DULL;
         geometry = mix_u64(geometry, render_step);
         geometry = mix_u64(geometry, tile_size);
+        geometry = mix_u64(geometry, source_config_hash);
         const auto visual = local_water_content(heightfield, tile, tile_size, hydrology, water);
         RoadRenderBounds bounds{
             static_cast<double>(tile.x) * extent, static_cast<double>(tile.z) * extent,
@@ -496,6 +686,11 @@ const TerrainRenderMetrics& TerrainRenderPageCache::synchronize(const terrain::T
     }
     metrics_.mesh_generation_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
     return metrics_;
+}
+
+std::size_t TerrainRenderPageCache::pending_layout_pages() const noexcept {
+    if (!layout_staging_active_ || layout_staging_next_target_ >= layout_staging_targets_.size()) return 0U;
+    return layout_staging_targets_.size() - layout_staging_next_target_;
 }
 
 namespace {

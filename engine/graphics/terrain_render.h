@@ -82,11 +82,32 @@ public:
         std::span<const TerrainRenderCutout> cutouts = {});
     [[nodiscard]] std::span<const TerrainRenderPage* const> pages() const noexcept { return page_views_; }
     [[nodiscard]] const TerrainRenderMetrics& metrics() const noexcept { return metrics_; }
+    // A zoom layout transition builds a complete replacement cache off-screen.
+    // Call synchronize again while this is true; the old pages stay published
+    // until the replacement can be installed as one coherent layout.
+    [[nodiscard]] bool has_pending_layout() const noexcept { return layout_staging_active_; }
+    [[nodiscard]] std::size_t pending_layout_pages() const noexcept;
 
 private:
+    struct LayoutTarget {
+        terrain::TerrainPageCoord id{};
+        RoadRenderBounds bounds{};
+        std::uint64_t source_version = 0;
+        std::uint64_t geometry_version = 0;
+        std::uint64_t visual_version = 0;
+    };
+
     void publish_pages();
     std::unordered_map<terrain::TerrainPageCoord, TerrainRenderPage, terrain::TerrainPageCoordHash> pages_;
     std::vector<const TerrainRenderPage*> page_views_;
+    // Staging is CPU-only.  `pages_` and `page_views_` remain the last fully
+    // coherent layout until every target tile below has been generated.
+    std::unordered_map<terrain::TerrainPageCoord, TerrainRenderPage, terrain::TerrainPageCoordHash> layout_staging_pages_;
+    std::vector<LayoutTarget> layout_staging_targets_;
+    std::size_t layout_staging_next_target_ = 0U;
+    std::uint32_t layout_staging_render_step_ = 1U;
+    std::uint32_t layout_staging_tile_size_ = 1U;
+    bool layout_staging_active_ = false;
     TerrainRenderMetrics metrics_{};
 };
 

@@ -300,6 +300,9 @@ target_link_libraries(metroplex_render_benchmark_rail_fixture_tests PRIVATE metr
 add_executable(metroplex_asset_preview_tests tests/asset_preview_tests.cpp)
 target_link_libraries(metroplex_asset_preview_tests PRIVATE metroplex_engine)
 
+add_executable(metroplex_terrain_render_staging_tests tests/terrain_render_staging_tests.cpp)
+target_link_libraries(metroplex_terrain_render_staging_tests PRIVATE metroplex_engine)
+
 add_executable(metroplex_benchmark tools/benchmark/main.cpp)
 target_link_libraries(metroplex_benchmark PRIVATE metroplex_engine)
 
@@ -452,6 +455,7 @@ add_dependencies(metroplex_rail_line_builder_tests metroplex_runtime_assets)
 add_dependencies(metroplex_rail_vehicle_runtime_tests metroplex_runtime_assets)
 add_dependencies(metroplex_render_benchmark_rail_fixture_tests metroplex_runtime_assets)
 add_dependencies(metroplex_asset_preview_tests metroplex_runtime_assets)
+add_dependencies(metroplex_terrain_render_staging_tests metroplex_runtime_assets)
 
 if(BUILD_TESTING)
     add_test(NAME metroplex_tests COMMAND metroplex_tests)
@@ -469,6 +473,7 @@ if(BUILD_TESTING)
     add_test(NAME metroplex_render_benchmark_rail_fixture_tests
         COMMAND metroplex_render_benchmark_rail_fixture_tests)
     add_test(NAME metroplex_asset_preview_tests COMMAND metroplex_asset_preview_tests)
+    add_test(NAME metroplex_terrain_render_staging_tests COMMAND metroplex_terrain_render_staging_tests)
     add_test(NAME metroplex_building_long_smoke COMMAND $<TARGET_FILE:metroplex_building_benchmark> 1000 10000)
     set_tests_properties(metroplex_building_long_smoke PROPERTIES TIMEOUT 90 LABELS "building;long;determinism")
     add_test(NAME metroplex_lifecycle_smoke COMMAND $<TARGET_FILE:metroplex_benchmark> lifecycle 100000 --population 100000 --chunks 64 --ticks 64 --scenario all --json)
