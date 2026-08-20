@@ -75,7 +75,8 @@ public:
     // Captures the next rendered swapchain backbuffer. The renderer copies one
     // image immediately before UI submission for the non-UI hash and the final
     // image after UI submission for the BMP. Capture is synchronous by design;
-    // the fixed benchmark excludes these five diagnostic frames from timing.
+    // callers can use FrameMetrics::frame_capture_* to keep it out of normal
+    // frame-time accounting while retaining a separate diagnostic record.
     [[nodiscard]] bool request_frame_capture(const std::filesystem::path& path);
     [[nodiscard]] std::optional<FrameCaptureResult> take_frame_capture_result();
     [[nodiscard]] std::uint64_t frame_serial() const noexcept { return frame_serial_; }
@@ -141,6 +142,16 @@ public:
         frame_metrics_.water_install_ms = 0.0;
         frame_metrics_.wait_idle_calls = 0U;
         frame_metrics_.rebuild_count = 0U;
+        frame_metrics_.frame_capture_requested = false;
+        frame_metrics_.frame_capture_completed = false;
+        frame_metrics_.frame_capture_succeeded = false;
+        frame_metrics_.frame_capture_readback_resources = 0U;
+        frame_metrics_.frame_capture_readback_bytes = 0U;
+        frame_metrics_.frame_capture_readback_creation_ms = 0.0;
+        frame_metrics_.frame_capture_fence_wait_ms = 0.0;
+        frame_metrics_.frame_capture_cpu_readback_ms = 0.0;
+        frame_metrics_.frame_capture_bmp_write_ms = 0.0;
+        frame_metrics_.frame_capture_total_ms = 0.0;
     }
     void resize(std::uint32_t width, std::uint32_t height);
     [[nodiscard]] std::unique_ptr<rhi::Buffer> create_buffer(const rhi::BufferDesc& description, std::span<const std::byte> initial_data = {}) override;
@@ -210,6 +221,20 @@ public:
         double water_install_ms = 0.0;
         double resource_creation_ms = 0.0;
         double ui_gpu_ms = 0.0;
+        // Synchronous screenshot capture is deliberately kept separate from
+        // normal render-frame work.  A benchmark can exclude a frame whenever
+        // either of the first two flags is set, yet still publish the full
+        // readback/fence/BMP cost in a capture-only record.
+        bool frame_capture_requested = false;
+        bool frame_capture_completed = false;
+        bool frame_capture_succeeded = false;
+        std::size_t frame_capture_readback_resources = 0U;
+        std::size_t frame_capture_readback_bytes = 0U;
+        double frame_capture_readback_creation_ms = 0.0;
+        double frame_capture_fence_wait_ms = 0.0;
+        double frame_capture_cpu_readback_ms = 0.0;
+        double frame_capture_bmp_write_ms = 0.0;
+        double frame_capture_total_ms = 0.0;
     };
     [[nodiscard]] const FrameMetrics& frame_metrics() const noexcept { return frame_metrics_; }
     [[nodiscard]] std::uint64_t prewarm_capacity_rejections() const noexcept {
@@ -259,7 +284,8 @@ private:
         const D3D12_PLACED_SUBRESOURCE_FOOTPRINT& footprint,
         std::uint32_t width,
         std::uint32_t height,
-        std::uint64_t frame_serial);
+        std::uint64_t frame_serial,
+        FrameMetrics& metrics);
     static void throw_if_failed(HRESULT result, const char* operation);
 
     struct PendingDefaultCopy {

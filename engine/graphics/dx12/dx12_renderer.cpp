@@ -2573,6 +2573,7 @@ bool Dx12Renderer::request_frame_capture(const std::filesystem::path& path) {
     if (!initialized_ || path.empty() || pending_frame_capture_) return false;
     pending_frame_capture_ = path;
     completed_frame_capture_.reset();
+    frame_metrics_.frame_capture_requested = true;
     return true;
 }
 
@@ -2589,7 +2590,8 @@ Dx12Renderer::FrameCaptureResult Dx12Renderer::finish_frame_capture(
     const D3D12_PLACED_SUBRESOURCE_FOOTPRINT& footprint,
     std::uint32_t width,
     std::uint32_t height,
-    std::uint64_t frame_serial) {
+    std::uint64_t frame_serial,
+    FrameMetrics& metrics) {
     FrameCaptureResult result{};
     result.width = width;
     result.height = height;
@@ -2622,18 +2624,26 @@ Dx12Renderer::FrameCaptureResult Dx12Renderer::finish_frame_capture(
         return true;
     };
 
+    const auto readback_started = std::chrono::steady_clock::now();
     std::vector<std::byte> final_pixels;
     std::vector<std::byte> non_ui_pixels;
     if (!read_pixels(final_readback, final_pixels) || !read_pixels(non_ui_readback, non_ui_pixels)) {
+        metrics.frame_capture_cpu_readback_ms =
+            std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - readback_started).count();
         result.error = "failed to map capture readback";
         return result;
     }
     result.pixel_hash = hash_pixels(final_pixels);
     result.non_ui_pixel_hash = hash_pixels(non_ui_pixels);
+    metrics.frame_capture_cpu_readback_ms =
+        std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - readback_started).count();
 
+    const auto bmp_write_started = std::chrono::steady_clock::now();
     std::error_code directory_error;
     if (!path.parent_path().empty()) std::filesystem::create_directories(path.parent_path(), directory_error);
     if (directory_error) {
+        metrics.frame_capture_bmp_write_ms =
+            std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - bmp_write_started).count();
         result.error = "failed to create capture directory: " + directory_error.message();
         return result;
     }
@@ -2651,6 +2661,8 @@ Dx12Renderer::FrameCaptureResult Dx12Renderer::finish_frame_capture(
     info_header.biSizeImage = static_cast<DWORD>(final_pixels.size());
     std::ofstream stream(path, std::ios::binary | std::ios::trunc);
     if (!stream) {
+        metrics.frame_capture_bmp_write_ms =
+            std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - bmp_write_started).count();
         result.error = "failed to open capture output";
         return result;
     }
@@ -2658,9 +2670,13 @@ Dx12Renderer::FrameCaptureResult Dx12Renderer::finish_frame_capture(
     stream.write(reinterpret_cast<const char*>(&info_header), sizeof(info_header));
     stream.write(reinterpret_cast<const char*>(final_pixels.data()), static_cast<std::streamsize>(final_pixels.size()));
     if (!stream) {
+        metrics.frame_capture_bmp_write_ms =
+            std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - bmp_write_started).count();
         result.error = "failed to write capture output";
         return result;
     }
+    metrics.frame_capture_bmp_write_ms =
+        std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - bmp_write_started).count();
     result.success = true;
     return result;
 }
@@ -2694,10 +2710,12 @@ void Dx12Renderer::render_frame() {
     update_resource_pool_metrics();
     read_gpu_timestamp(frame_index_);
     const auto capture_path = pending_frame_capture_;
+    const auto capture_started = std::chrono::steady_clock::now();
     ComPtr<ID3D12Resource> final_capture_readback;
     ComPtr<ID3D12Resource> non_ui_capture_readback;
     D3D12_PLACED_SUBRESOURCE_FOOTPRINT capture_footprint{};
     if (capture_path) {
+        frame_metrics_.frame_capture_requested = true;
         const auto creation_started = std::chrono::steady_clock::now();
         const auto source_description = render_targets_[frame_index_]->GetDesc();
         UINT64 readback_bytes = 0U;
@@ -2721,8 +2739,12 @@ void Dx12Renderer::render_frame() {
             IID_PPV_ARGS(&non_ui_capture_readback)), "CreateCommittedResource(non-UI capture readback)");
         frame_metrics_.resource_creations += 2U;
         frame_metrics_.resource_creations_screenshot += 2U;
-        frame_metrics_.resource_creation_ms += std::chrono::duration<double, std::milli>(
+        frame_metrics_.frame_capture_readback_resources += 2U;
+        frame_metrics_.frame_capture_readback_bytes += static_cast<std::size_t>(readback_bytes) * 2U;
+        const auto creation_ms = std::chrono::duration<double, std::milli>(
             std::chrono::steady_clock::now() - creation_started).count();
+        frame_metrics_.resource_creation_ms += creation_ms;
+        frame_metrics_.frame_capture_readback_creation_ms += creation_ms;
     }
     if (preview_buffer_revisions_[frame_index_] != preview_revision_) {
         auto& vertices = preview_vertex_buffers_[frame_index_];
@@ -3414,14 +3436,21 @@ void Dx12Renderer::render_frame() {
     fence_values_[frame_index_] = submitted_value;
     timestamp_pending_[frame_index_] = true;
     if (capture_path) {
+        const auto capture_wait_started = std::chrono::steady_clock::now();
         if (fence_->GetCompletedValue() < submitted_value) {
             throw_if_failed(fence_->SetEventOnCompletion(submitted_value, fence_event_),
                 "SetEventOnCompletion capture fence");
             WaitForSingleObject(fence_event_, INFINITE);
         }
+        frame_metrics_.frame_capture_fence_wait_ms =
+            std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - capture_wait_started).count();
         completed_frame_capture_ = finish_frame_capture(*capture_path, final_capture_readback.Get(),
             non_ui_capture_readback.Get(), capture_footprint, extent_.width, extent_.height,
-            rendered_frame_serial);
+            rendered_frame_serial, frame_metrics_);
+        frame_metrics_.frame_capture_completed = true;
+        frame_metrics_.frame_capture_succeeded = completed_frame_capture_->success;
+        frame_metrics_.frame_capture_total_ms =
+            std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - capture_started).count();
         pending_frame_capture_.reset();
     }
     frame_index_ = swapchain_->GetCurrentBackBufferIndex();

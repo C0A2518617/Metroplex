@@ -4087,6 +4087,26 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             std::string metadata;
             std::uint64_t non_ui_pixel_hash = 0U;
         };
+        // Capture frames intentionally do not enter RenderBenchmarkSegment::samples.
+        // Keep their synchronous readback and disk-write costs in a separate
+        // record so the normal FPS contract stays meaningful and diagnosis
+        // remains possible from the same benchmark artifact.
+        struct RenderBenchmarkCapture {
+            double elapsed_seconds = 0.0;
+            double frame_ms = 0.0;
+            std::string band;
+            std::string phase;
+            bool requested = false;
+            bool completed = false;
+            bool succeeded = false;
+            std::size_t readback_resources = 0U;
+            std::size_t readback_bytes = 0U;
+            double readback_creation_ms = 0.0;
+            double fence_wait_ms = 0.0;
+            double cpu_readback_ms = 0.0;
+            double bmp_write_ms = 0.0;
+            double total_ms = 0.0;
+        };
         // This is deliberately a black-box probe of the app-level vertical
         // slice: it observes a valid rendered pose only after main's fixed
         // simulation loop has called RailVerticalSliceRuntime::tick().
@@ -4110,6 +4130,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         };
         std::vector<RenderBenchmarkSegment> render_benchmark_segments;
         std::vector<RenderBenchmarkScreenshot> render_benchmark_screenshots;
+        std::vector<RenderBenchmarkCapture> render_benchmark_captures;
         RenderBenchmarkRailRuntimeProbe benchmark_rail_runtime{};
         benchmark_rail_runtime.required = render_benchmark_rail_fixture.has_value();
         benchmark_rail_runtime.active_motion_frame_times_ms.reserve(65'536U);
@@ -4269,6 +4290,39 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             }
             const bool absolute_60fps_verified = measured_frame_count != 0U &&
                 measured_frame_max_ms <= 16.67;
+            std::size_t capture_request_count = 0U;
+            std::size_t capture_completion_count = 0U;
+            std::size_t capture_success_count = 0U;
+            std::size_t capture_readback_resources = 0U;
+            std::size_t capture_readback_bytes = 0U;
+            double capture_readback_creation_ms = 0.0;
+            double capture_fence_wait_ms = 0.0;
+            double capture_cpu_readback_ms = 0.0;
+            double capture_bmp_write_ms = 0.0;
+            double capture_total_ms = 0.0;
+            std::vector<double> capture_frame_times;
+            capture_frame_times.reserve(render_benchmark_captures.size());
+            for (const auto& capture : render_benchmark_captures) {
+                capture_request_count += capture.requested ? 1U : 0U;
+                capture_completion_count += capture.completed ? 1U : 0U;
+                capture_success_count += capture.succeeded ? 1U : 0U;
+                capture_readback_resources += capture.readback_resources;
+                capture_readback_bytes += capture.readback_bytes;
+                capture_readback_creation_ms += capture.readback_creation_ms;
+                capture_fence_wait_ms += capture.fence_wait_ms;
+                capture_cpu_readback_ms += capture.cpu_readback_ms;
+                capture_bmp_write_ms += capture.bmp_write_ms;
+                capture_total_ms += capture.total_ms;
+                capture_frame_times.push_back(capture.frame_ms);
+            }
+            std::sort(capture_frame_times.begin(), capture_frame_times.end());
+            const auto capture_p99_index = capture_frame_times.empty() ? 0U :
+                static_cast<std::size_t>(0.99 *
+                    static_cast<double>(capture_frame_times.size() - 1U));
+            const double capture_frame_p99_ms = capture_frame_times.empty() ? 0.0 :
+                capture_frame_times[capture_p99_index];
+            const double capture_frame_max_ms = capture_frame_times.empty() ? 0.0 :
+                capture_frame_times.back();
             auto active_motion_frame_times = benchmark_rail_runtime.active_motion_frame_times_ms;
             std::sort(active_motion_frame_times.begin(), active_motion_frame_times.end());
             const auto active_motion_p99_index = active_motion_frame_times.empty() ? 0U :
@@ -4327,8 +4381,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         segment.start + (segment.end - segment.start) * 0.75;
                     for (auto sample = segment.samples.begin(); sample != segment.samples.end(); ++sample) {
                         if (sample->elapsed_seconds < plateau_cutoff_seconds) continue;
-                        const auto non_ui_creations = sample->resource_creations >= sample->resource_creations_ui ?
-                            sample->resource_creations - sample->resource_creations_ui : sample->resource_creations;
+                        const auto after_ui_creations = sample->resource_creations >
+                            sample->resource_creations_ui ?
+                            sample->resource_creations - sample->resource_creations_ui : 0U;
+                        const auto non_ui_creations = after_ui_creations >
+                            sample->resource_creations_screenshot ?
+                            after_ui_creations - sample->resource_creations_screenshot : 0U;
                         if (non_ui_creations != 0U) resource_plateau_failed = true;
                     }
                 }
@@ -4342,6 +4400,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 << ",\"dedicated_video_memory_bytes\":" << renderer.adapter_dedicated_video_memory() << "},\n"
                 << "  \"correctness_failed\": " << (correctness_failed ? "true" : "false") << ",\n  \"performance_failed\": " << (performance_failed ? "true" : "false") << ",\n  \"resource_plateau_failed\": " << (resource_plateau_failed ? "true" : "false") << ",\n  \"startup_seconds\": " << std::chrono::duration<double>(benchmark_started_at - benchmark_started_at).count() << ",\n  \"new_game_start_seconds\": " << benchmark_game_start_seconds << ",\n  \"world_authority_ready_seconds\": " << benchmark_world_authority_ready << ",\n  \"first_valid_ground_frame_seconds\": " << benchmark_first_valid_ground_frame << ",\n  \"steady_ready_seconds\": " << benchmark_steady_ready << ",\n  \"terrain_fixture\": \"" << terrain_fixture_name(terrain_heightfield.config().fixture) << "\",\n  \"seed\": " << terrain_config.seed
                 << ",\n  \"frame_budget_contract\": {\"target_fps\":60,\"legacy_p99_frame_time_budget_ms\":16.67,\"legacy_zoom_transition_max_frame_time_budget_ms\":33.3,\"observed_max_frame_time_ms\":" << measured_frame_max_ms
+                << ",\"measured_frame_count\":" << measured_frame_count
+                << ",\"capture_frame_count_excluded\":" << render_benchmark_captures.size()
+                << ",\"capture_frames_excluded_from_percentiles\":true"
                 << ",\"absolute_60fps_verified\":" << (absolute_60fps_verified ? "true" : "false") << "},\n"
                 << "  \"rail_runtime\": {\"fixture_active\":" << (benchmark_rail_runtime.required ? "true" : "false")
                 << ",\"service_id\":" << (render_benchmark_rail_fixture ? render_benchmark_rail_fixture->service_id : 0U)
@@ -4361,6 +4422,20 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 << ",\"active_motion_p99_within_60fps\":" <<
                     (!active_motion_frame_times.empty() && active_motion_p99_ms <= 16.67 ? "true" : "false")
                 << ",\"verification_failed\":" << (rail_runtime_verification_failed ? "true" : "false") << "},\n"
+                << "  \"capture_metrics\": {\"capture_frame_count\":" << render_benchmark_captures.size()
+                << ",\"request_count\":" << capture_request_count
+                << ",\"completion_count\":" << capture_completion_count
+                << ",\"success_count\":" << capture_success_count
+                << ",\"readback_resources\":" << capture_readback_resources
+                << ",\"readback_bytes\":" << capture_readback_bytes
+                << ",\"readback_creation_ms\":" << capture_readback_creation_ms
+                << ",\"fence_wait_ms\":" << capture_fence_wait_ms
+                << ",\"cpu_readback_ms\":" << capture_cpu_readback_ms
+                << ",\"bmp_write_ms\":" << capture_bmp_write_ms
+                << ",\"total_ms\":" << capture_total_ms
+                << ",\"frame_time_p99_ms\":" << capture_frame_p99_ms
+                << ",\"frame_time_max_ms\":" << capture_frame_max_ms
+                << ",\"excluded_from_normal_frame_statistics\":true},\n"
                 << "  \"segments\": [\n";
             const auto percentile = [](std::vector<double> values, double p) {
                 if (values.empty()) return 0.0;
@@ -4440,10 +4515,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         segment.samples.size() >= 8U &&
                         sample.elapsed_seconds >= segment.start + (segment.end - segment.start) * 0.75) {
                         ++plateau_samples_checked;
-                        const auto non_ui_creations = sample.resource_creations >=
+                        const auto after_ui_creations = sample.resource_creations >
                             sample.resource_creations_ui ?
-                            sample.resource_creations - sample.resource_creations_ui :
-                            sample.resource_creations;
+                            sample.resource_creations - sample.resource_creations_ui : 0U;
+                        const auto non_ui_creations = after_ui_creations >
+                            sample.resource_creations_screenshot ?
+                            after_ui_creations - sample.resource_creations_screenshot : 0U;
                         if (non_ui_creations != 0U) {
                             ++plateau_creation_frames;
                             plateau_non_ui_creations += non_ui_creations;
@@ -4493,6 +4570,25 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     << (index + 1U == render_benchmark_segments.size() ? "\n" : ",\n");
                 csv << "fixed_renderer," << segment.band << ',' << segment.phase << ',' << segment.start << ',' << segment.end << ',' << fps << ',' << p50 << ',' << p95 << ',' << p99 << ',' << (frame_times.empty() ? 0.0 : *std::max_element(frame_times.begin(), frame_times.end())
                     ) << ',' << avg_double(cpu) << ',' << avg_double(gpu) << ',' << avg_double(simulation) << ',' << avg(draws) << ',' << avg(triangles) << ',' << avg(visible) << ',' << avg(resident) << ',' << avg(pending) << ',' << generated << ',' << rebuilt << ',' << uploaded << ',' << bytes << ',' << avg(water) << ',' << resources << ',' << lod << ',' << fallbacks << ',' << terrain_holes << ',' << invalid_pages << ',' << nan_detections << ',' << avg(live_default) << ',' << avg(retired_default) << ',' << avg(pooled_default) << ',' << avg(pooled_upload) << ',' << avg(pending_upload) << ',' << avg(in_flight_upload) << ',' << avg(live_default_bytes) << ',' << avg(retired_default_bytes) << ',' << avg(pooled_default_bytes) << ',' << avg(pooled_upload_bytes) << ',' << avg(pending_upload_bytes) << ',' << avg(in_flight_upload_bytes) << "\n";
+            }
+            json << "  ],\n  \"captures\": [\n";
+            for (std::size_t index = 0U; index < render_benchmark_captures.size(); ++index) {
+                const auto& capture = render_benchmark_captures[index];
+                json << "    {\"elapsed_seconds\":" << capture.elapsed_seconds
+                    << ",\"zoom_band\":\"" << capture.band << "\",\"phase\":\"" << capture.phase
+                    << "\",\"frame_time_ms\":" << capture.frame_ms
+                    << ",\"requested\":" << (capture.requested ? "true" : "false")
+                    << ",\"completed\":" << (capture.completed ? "true" : "false")
+                    << ",\"succeeded\":" << (capture.succeeded ? "true" : "false")
+                    << ",\"readback_resources\":" << capture.readback_resources
+                    << ",\"readback_bytes\":" << capture.readback_bytes
+                    << ",\"readback_creation_ms\":" << capture.readback_creation_ms
+                    << ",\"fence_wait_ms\":" << capture.fence_wait_ms
+                    << ",\"cpu_readback_ms\":" << capture.cpu_readback_ms
+                    << ",\"bmp_write_ms\":" << capture.bmp_write_ms
+                    << ",\"total_ms\":" << capture.total_ms
+                    << ",\"excluded_from_normal_frame_statistics\":true}"
+                    << (index + 1U == render_benchmark_captures.size() ? "\n" : ",\n");
             }
             json << "  ],\n  \"screenshots\": [\n";
             for (std::size_t index = 0U; index < render_benchmark_screenshots.size(); ++index) {
@@ -7909,8 +8005,16 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         if (benchmark_steady_ready < 0.0 && benchmark_steady_frames >= 30U) benchmark_steady_ready = benchmark_game_start_seconds + capture_time;
                         const auto lod_switch = (benchmark_last_lod_switches != 0U && benchmark_last_lod_switches != zoom_tile_size + zoom_visual_step) ? 1U : 0U;
                         benchmark_last_lod_switches = zoom_tile_size + zoom_visual_step;
-                        const bool screenshot_frame = benchmark_capture_path.has_value();
-                        const bool measure_this_frame = !screenshot_frame;
+                        // Treat the renderer's capture state as authoritative:
+                        // the app-level path is only a scheduling request, while
+                        // these flags prove that this frame allocated/read back
+                        // a swapchain image.  Capture frames are never added to
+                        // normal samples, percentile/max calculations, active
+                        // train timing, or plateau/resource checks.
+                        const bool capture_frame = frame_metrics.frame_capture_requested ||
+                            frame_metrics.frame_capture_completed;
+                        const bool benchmark_screenshot_frame = benchmark_capture_path.has_value();
+                        const bool measure_this_frame = !capture_frame;
                         std::optional<std::string> benchmark_resource_trace;
                         // frame_delta belongs to the interval that ended at this
                         // loop's start. Measure the update + submission + Present
@@ -7919,6 +8023,23 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         const double measured_frame_seconds = std::max(1.0e-9,
                             std::chrono::duration<double>(
                                 std::chrono::steady_clock::now() - frame_time).count());
+                        if (capture_frame) {
+                            render_benchmark_captures.push_back({
+                                benchmark_game_start_seconds + capture_time,
+                                measured_frame_seconds * 1000.0,
+                                band_name,
+                                phase,
+                                frame_metrics.frame_capture_requested,
+                                frame_metrics.frame_capture_completed,
+                                frame_metrics.frame_capture_succeeded,
+                                frame_metrics.frame_capture_readback_resources,
+                                frame_metrics.frame_capture_readback_bytes,
+                                frame_metrics.frame_capture_readback_creation_ms,
+                                frame_metrics.frame_capture_fence_wait_ms,
+                                frame_metrics.frame_capture_cpu_readback_ms,
+                                frame_metrics.frame_capture_bmp_write_ms,
+                                frame_metrics.frame_capture_total_ms});
+                        }
                         if (measure_this_frame) {
                             RenderBenchmarkSample sample{};
                             sample.elapsed_seconds = benchmark_game_start_seconds + capture_time;
@@ -7972,10 +8093,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             }
                             iterator->end = sample.elapsed_seconds;
                             iterator->final_draw_calls = sample.draw_calls; iterator->final_triangles = sample.triangles;
-                            const auto non_ui_creations = sample.resource_creations >=
+                            const auto after_ui_creations = sample.resource_creations >
                                 sample.resource_creations_ui ?
-                                sample.resource_creations - sample.resource_creations_ui :
-                                sample.resource_creations;
+                                sample.resource_creations - sample.resource_creations_ui : 0U;
+                            const auto non_ui_creations = after_ui_creations >
+                                sample.resource_creations_screenshot ?
+                                after_ui_creations - sample.resource_creations_screenshot : 0U;
                             if (non_ui_creations != 0U) {
                                 std::ostringstream resource_trace;
                                 resource_trace << "{\"event\":\"resource_creation\",\"elapsed_seconds\":"
@@ -8018,7 +8141,20 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             << ",\"terrain_cache_ms\":" << (benchmark_terrain_cache_executed ? terrain_cache.metrics().mesh_generation_ms : 0.0)
                             << ",\"water_hydrology_ms\":" << (benchmark_water_hydrology_executed ? hydrology.update_metrics().update_ms + water_cache.metrics().generation_ms : 0.0)
                             << ",\"overview_build_upload_ms\":" << benchmark_overview_ms << ",\"resource_creation_ms\":" << frame_metrics.resource_creation_ms
-                            << ",\"ui_build_ms\":" << benchmark_ui_build_ms << ",\"screenshot_ms\":0,\"resource_creations\":" << frame_metrics.resource_creations << "}";
+                            << ",\"ui_build_ms\":" << benchmark_ui_build_ms
+                            << ",\"screenshot_ms\":" << frame_metrics.frame_capture_total_ms
+                            << ",\"resource_creations\":" << frame_metrics.resource_creations
+                            << ",\"capture_requested\":" << (frame_metrics.frame_capture_requested ? "true" : "false")
+                            << ",\"capture_completed\":" << (frame_metrics.frame_capture_completed ? "true" : "false")
+                            << ",\"capture_succeeded\":" << (frame_metrics.frame_capture_succeeded ? "true" : "false")
+                            << ",\"capture_readback_resources\":" << frame_metrics.frame_capture_readback_resources
+                            << ",\"capture_readback_bytes\":" << frame_metrics.frame_capture_readback_bytes
+                            << ",\"capture_readback_creation_ms\":" << frame_metrics.frame_capture_readback_creation_ms
+                            << ",\"capture_fence_wait_ms\":" << frame_metrics.frame_capture_fence_wait_ms
+                            << ",\"capture_cpu_readback_ms\":" << frame_metrics.frame_capture_cpu_readback_ms
+                            << ",\"capture_bmp_write_ms\":" << frame_metrics.frame_capture_bmp_write_ms
+                            << ",\"capture_excluded_from_measurements\":" << (capture_frame ? "true" : "false")
+                            << "}";
                         benchmark_trace_history.push_back(
                             {++benchmark_trace_sequence, trace_line.str()});
                         while (benchmark_trace_history.size() > 3U) benchmark_trace_history.pop_front();
@@ -8035,7 +8171,25 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         }
                         if (benchmark_resource_trace)
                             (void)append_benchmark_trace(std::move(*benchmark_resource_trace));
-                        if (screenshot_frame) {
+                        if (capture_frame) {
+                            std::ostringstream capture_trace;
+                            capture_trace << "{\"event\":\"frame_capture\",\"elapsed_seconds\":" << capture_time
+                                << ",\"zoom_band\":\"" << band_name << "\",\"phase\":\"" << phase
+                                << "\",\"frame_ms\":" << measured_frame_seconds * 1000.0
+                                << ",\"requested\":" << (frame_metrics.frame_capture_requested ? "true" : "false")
+                                << ",\"completed\":" << (frame_metrics.frame_capture_completed ? "true" : "false")
+                                << ",\"succeeded\":" << (frame_metrics.frame_capture_succeeded ? "true" : "false")
+                                << ",\"readback_resources\":" << frame_metrics.frame_capture_readback_resources
+                                << ",\"readback_bytes\":" << frame_metrics.frame_capture_readback_bytes
+                                << ",\"readback_creation_ms\":" << frame_metrics.frame_capture_readback_creation_ms
+                                << ",\"fence_wait_ms\":" << frame_metrics.frame_capture_fence_wait_ms
+                                << ",\"cpu_readback_ms\":" << frame_metrics.frame_capture_cpu_readback_ms
+                                << ",\"bmp_write_ms\":" << frame_metrics.frame_capture_bmp_write_ms
+                                << ",\"total_ms\":" << frame_metrics.frame_capture_total_ms
+                                << ",\"excluded_from_measurements\":true}";
+                            (void)append_benchmark_trace(capture_trace.str());
+                        }
+                        if (benchmark_screenshot_frame) {
                             const auto screenshot_key = band_name + "_stopped";
                             const auto capture_result = renderer.take_frame_capture_result();
                             const bool hud_matches_metrics = frame_metrics.scene_draw_calls == benchmark_capture_hud_draw_calls &&
@@ -8081,13 +8235,18 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                                 screenshot_trace << "{\"event\":\"gpu_backbuffer_capture\",\"zoom_band\":\"" << band_name
                                     << "\",\"frame_serial\":" << capture_result->frame_serial << ",\"pixel_hash\":\""
                                     << std::format("{:016x}", capture_result->pixel_hash) << "\",\"non_ui_pixel_hash\":\""
-                                    << std::format("{:016x}", capture_result->non_ui_pixel_hash) << "\"}";
+                                    << std::format("{:016x}", capture_result->non_ui_pixel_hash)
+                                    << "\",\"capture_fence_wait_ms\":" << frame_metrics.frame_capture_fence_wait_ms
+                                    << ",\"capture_bmp_write_ms\":" << frame_metrics.frame_capture_bmp_write_ms
+                                    << ",\"capture_total_ms\":" << frame_metrics.frame_capture_total_ms
+                                    << ",\"excluded_from_measurements\":true}";
                                 (void)append_benchmark_trace(screenshot_trace.str());
                             }
-                            // Exclude only the synchronous capture itself. The sample immediately
-                            // before it remains present, so a pre-capture spike cannot be hidden.
-                            last_frame_time = std::chrono::steady_clock::now();
                         }
+                        // Do not let a synchronous capture's CPU wait leak into
+                        // the following regular frame interval.
+                        if (capture_frame)
+                            last_frame_time = std::chrono::steady_clock::now();
                     }
                     if (benchmark_finished) {
                         benchmark_write_results();
