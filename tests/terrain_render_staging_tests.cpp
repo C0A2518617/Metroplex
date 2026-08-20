@@ -115,7 +115,9 @@ int main() {
     edited.heights.front() += 2.0F;
     ++edited.version;
     const auto reset_hash = reset_field.state_hash();
-    const auto restarted = staged.synchronize(reset_field, nullptr, 1U, 1U, 0U);
+    // The normal sculpt path may request a larger dirty-page budget. An active
+    // layout transition still caps its own work to four pages this refresh.
+    const auto restarted = staged.synchronize(reset_field, nullptr, 1U, 1U, 8U);
     CHECK(staged.has_pending_layout() && staged.pending_layout_pages() == 12U);
     CHECK(restarted.pages == 1U && restarted.pages_created == 0U &&
         restarted.pages_updated == 0U && restarted.pages_destroyed == 0U &&
