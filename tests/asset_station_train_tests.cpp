@@ -625,8 +625,18 @@ int main() {
         verticalSlice.train_poses().front().valid);
     const auto initialTrainX = verticalSlice.train_poses().front().x;
     const auto revisionBeforeFirstTrainTick = verticalSlice.revision();
+    const auto staticVisualRevisionBeforeFirstTrainTick =
+        verticalSlice.static_visual_revision();
+    const auto trainVisualRevisionBeforeFirstTrainTick =
+        verticalSlice.train_visual_revision();
     verticalSlice.tick(network);
     CHECK(verticalSlice.revision() > revisionBeforeFirstTrainTick);
+    // A fixed vehicle pose update must invalidate only the small moving
+    // overlay.  The terrain-clipped rail/station mesh stays cacheable.
+    CHECK(verticalSlice.static_visual_revision() ==
+        staticVisualRevisionBeforeFirstTrainTick);
+    CHECK(verticalSlice.train_visual_revision() >
+        trainVisualRevisionBeforeFirstTrainTick);
     for (std::uint32_t tick = 1U; tick < 100U; ++tick) verticalSlice.tick(network);
     CHECK(verticalSlice.train_poses().front().x > initialTrainX + 1.0);
     CHECK(network.set_service_state(1U, rail::RailOperatingState::Suspended));
@@ -647,6 +657,24 @@ int main() {
     CHECK(verticalMetrics.additional_draws == 0U && verticalMetrics.additional_uploads == 0U);
     CHECK(combinedRailMesh.vertices.size() == baseRailVertices + verticalMetrics.vertices);
     CHECK(combinedRailMesh.structural_values.size() == combinedRailMesh.vertices.size());
+
+    auto staticRailMesh = graphics::build_rail_mesh(network);
+    app::RailVerticalSliceMeshMetrics staticVisualMetrics;
+    CHECK(verticalSlice.append_static_visuals(staticRailMesh, network, 0.0, 0.0, 0.0,
+        &staticVisualMetrics));
+    graphics::RoadRenderMesh dynamicTrainMesh;
+    app::RailVerticalSliceMeshMetrics dynamicTrainMetrics;
+    CHECK(verticalSlice.build_train_visuals(dynamicTrainMesh, &dynamicTrainMetrics));
+    CHECK(staticVisualMetrics.vertices + dynamicTrainMetrics.vertices ==
+        verticalMetrics.vertices);
+    CHECK(staticVisualMetrics.indices + dynamicTrainMetrics.indices ==
+        verticalMetrics.indices);
+    CHECK(staticVisualMetrics.additional_draws == 0U &&
+        staticVisualMetrics.additional_uploads == 0U);
+    CHECK(dynamicTrainMetrics.additional_draws == 1U &&
+        dynamicTrainMetrics.additional_uploads == 1U);
+    CHECK(dynamicTrainMesh.vertices.size() == dynamicTrainMetrics.vertices &&
+        dynamicTrainMesh.indices.size() == dynamicTrainMetrics.indices);
 
     app::RailVerticalSliceRuntime reloadedVerticalSlice;
     CHECK(reloadedVerticalSlice.load_station(verticalStationPath, published, &error));

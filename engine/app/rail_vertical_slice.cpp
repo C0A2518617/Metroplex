@@ -104,6 +104,16 @@ bool RailVerticalSliceRuntime::fail(std::string message, std::string* error) {
     return false;
 }
 
+void RailVerticalSliceRuntime::invalidate_static_visual() noexcept {
+    ++static_visual_revision_;
+    ++revision_;
+}
+
+void RailVerticalSliceRuntime::invalidate_train_visual() noexcept {
+    ++train_visual_revision_;
+    ++revision_;
+}
+
 std::uint64_t RailVerticalSliceRuntime::binding_signature(
     const rail::RailNetwork& network) const noexcept {
     std::uint64_t hash = initial_binding_hash;
@@ -157,9 +167,11 @@ bool RailVerticalSliceRuntime::bind_train_runtime(const rail::RailNetwork& netwo
 
 void RailVerticalSliceRuntime::set_train_presentation(bool visible, std::string_view status) {
     if (train_visible_ == visible && status_ == status) return;
+    const bool visual_changed = train_visible_ != visible;
     train_visible_ = visible;
     status_.assign(status);
     ++revision_;
+    if (visual_changed) ++train_visual_revision_;
 }
 
 void RailVerticalSliceRuntime::refresh_train_presentation(const rail::RailNetwork& network,
@@ -267,7 +279,7 @@ bool RailVerticalSliceRuntime::generate_station(assets::AssetRevision dependency
     dependency_ = dependency;
     station_visible_ = true;
     status_ = "2-platform / 2-track station generated";
-    ++revision_;
+    invalidate_static_visual();
     if (error != nullptr) error->clear();
     return true;
 }
@@ -289,8 +301,10 @@ bool RailVerticalSliceRuntime::generate_train(assets::AssetRevision dependency,
     train_runtime_ = std::move(runtime);
     dependency_ = dependency;
     train_loaded_ = true;
-    train_visible_ = false;
     train_vehicle_runtime_.reset();
+    // A newly authored formation must replace any already submitted dynamic
+    // overlay even when its presentation state remains hidden while it binds.
+    invalidate_train_visual();
     pending_binding_signature_ = binding_signature(network);
     binding_attempted_ = true;
     topology_rebind_attempted_ = false;
@@ -318,7 +332,7 @@ bool RailVerticalSliceRuntime::load_station(const std::filesystem::path& artifac
     dependency_ = station_document_.components.front().asset;
     station_visible_ = true;
     status_ = "Station artifact loaded";
-    ++revision_;
+    invalidate_static_visual();
     if (error != nullptr) error->clear();
     return true;
 }
@@ -337,8 +351,8 @@ bool RailVerticalSliceRuntime::load_train(const std::filesystem::path& artifact,
     train_runtime_ = std::move(runtime);
     dependency_ = train_document_.cars.front().asset;
     train_loaded_ = true;
-    train_visible_ = false;
     train_vehicle_runtime_.reset();
+    invalidate_train_visual();
     pending_binding_signature_ = binding_signature(network);
     binding_attempted_ = true;
     topology_rebind_attempted_ = false;
@@ -396,7 +410,8 @@ void RailVerticalSliceRuntime::tick(const rail::RailNetwork& network) {
     // The renderer uses this revision as its pose cache key.  Increment only
     // from the simulation fixed tick (or an explicit presentation change),
     // never from a frame-time animation path.
-    if (result.running_vehicles != 0U || result.dwelling_vehicles != 0U) ++revision_;
+    if (result.running_vehicles != 0U || result.dwelling_vehicles != 0U)
+        invalidate_train_visual();
 }
 
 void RailVerticalSliceRuntime::clear_station() noexcept {
@@ -404,7 +419,7 @@ void RailVerticalSliceRuntime::clear_station() noexcept {
     station_document_ = {};
     station_runtime_ = {};
     status_ = "Station visual removed; artifact retained";
-    ++revision_;
+    invalidate_static_visual();
 }
 
 void RailVerticalSliceRuntime::clear_train() noexcept {
@@ -418,7 +433,7 @@ void RailVerticalSliceRuntime::clear_train() noexcept {
     binding_attempted_ = false;
     topology_rebind_attempted_ = false;
     status_ = "Train visual removed; artifact retained";
-    ++revision_;
+    invalidate_train_visual();
 }
 
 std::span<const rail::RailVehiclePose> RailVerticalSliceRuntime::train_poses() const noexcept {
@@ -426,20 +441,30 @@ std::span<const rail::RailVehiclePose> RailVerticalSliceRuntime::train_poses() c
         train_vehicle_runtime_->poses();
 }
 
-bool RailVerticalSliceRuntime::append_visuals(graphics::RoadRenderMesh& rail_mesh,
-    const rail::RailNetwork& network, double visual_time_seconds,
-    double fallback_x, double fallback_z, double fallback_elevation,
-    RailVerticalSliceMeshMetrics* metrics) const {
-    // Rendering is intentionally read-only.  Train poses advance only from
-    // tick(), which keeps the asset train deterministic at any frame rate.
-    (void)visual_time_seconds;
+bool RailVerticalSliceRuntime::append_static_visuals(graphics::RoadRenderMesh& rail_mesh,
+    const rail::RailNetwork& network, double fallback_x, double fallback_z,
+    double fallback_elevation, RailVerticalSliceMeshMetrics* metrics) const {
+    if (metrics != nullptr) *metrics = {};
     graphics::RoadRenderMesh station_mesh;
-    graphics::RoadRenderMesh train_mesh;
     if (station_visible_) {
         station_mesh = graphics::build_station_preset_visual(station_runtime_,
             station_placement(network, fallback_x, fallback_z, fallback_elevation));
         if (station_mesh.vertices.empty()) return false;
     }
+    if (!append_mesh(rail_mesh, station_mesh)) return false;
+    if (metrics != nullptr) {
+        metrics->vertices = station_mesh.vertices.size();
+        metrics->indices = station_mesh.indices.size();
+        metrics->additional_upload_bytes = metrics->vertices * sizeof(graphics::RoadRenderVertex) +
+            metrics->indices * sizeof(std::uint32_t) + metrics->vertices * sizeof(std::uint8_t);
+    }
+    return true;
+}
+
+bool RailVerticalSliceRuntime::build_train_visuals(graphics::RoadRenderMesh& train_mesh,
+    RailVerticalSliceMeshMetrics* metrics) const {
+    if (metrics != nullptr) *metrics = {};
+    train_mesh = {};
     if (train_visible_) {
         if (train_vehicle_runtime_ == nullptr) return false;
         const auto states = train_vehicle_runtime_->states();
@@ -454,16 +479,39 @@ bool RailVerticalSliceRuntime::append_visuals(graphics::RoadRenderMesh& rail_mes
         }
         if (train_mesh.vertices.empty()) return false;
     }
-
-    graphics::RoadRenderMesh slice_mesh;
-    if (!append_mesh(slice_mesh, station_mesh) || !append_mesh(slice_mesh, train_mesh) ||
-        !append_mesh(rail_mesh, slice_mesh)) return false;
     if (metrics != nullptr) {
-        metrics->vertices = station_mesh.vertices.size() + train_mesh.vertices.size();
-        metrics->indices = station_mesh.indices.size() + train_mesh.indices.size();
+        metrics->vertices = train_mesh.vertices.size();
+        metrics->indices = train_mesh.indices.size();
         metrics->additional_upload_bytes = metrics->vertices * sizeof(graphics::RoadRenderVertex) +
             metrics->indices * sizeof(std::uint32_t) + metrics->vertices * sizeof(std::uint8_t);
-        // Geometry is appended before the existing set_rail_mesh call.
+        // The independent renderer overlay uses its own draw/upload.
+        metrics->additional_draws = train_mesh.indices.empty() ? 0U : 1U;
+        metrics->additional_uploads = 1U;
+    }
+    return true;
+}
+
+bool RailVerticalSliceRuntime::append_visuals(graphics::RoadRenderMesh& rail_mesh,
+    const rail::RailNetwork& network, double visual_time_seconds,
+    double fallback_x, double fallback_z, double fallback_elevation,
+    RailVerticalSliceMeshMetrics* metrics) const {
+    // Rendering is intentionally read-only.  Train poses advance only from
+    // tick(), which keeps the asset train deterministic at any frame rate.
+    (void)visual_time_seconds;
+    RailVerticalSliceMeshMetrics static_metrics;
+    RailVerticalSliceMeshMetrics train_metrics;
+    if (!append_static_visuals(rail_mesh, network, fallback_x, fallback_z,
+            fallback_elevation, &static_metrics)) return false;
+    graphics::RoadRenderMesh train_mesh;
+    if (!build_train_visuals(train_mesh, &train_metrics) || !append_mesh(rail_mesh, train_mesh))
+        return false;
+    if (metrics != nullptr) {
+        metrics->vertices = static_metrics.vertices + train_metrics.vertices;
+        metrics->indices = static_metrics.indices + train_metrics.indices;
+        metrics->additional_upload_bytes = static_metrics.additional_upload_bytes +
+            train_metrics.additional_upload_bytes;
+        // Compatibility callers append into a single mesh, so they do not
+        // add a distinct renderer draw/upload.
         metrics->additional_draws = 0U;
         metrics->additional_uploads = 0U;
     }

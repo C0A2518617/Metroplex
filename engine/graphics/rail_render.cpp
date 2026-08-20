@@ -218,6 +218,10 @@ void stop_marker(RoadRenderMesh& mesh, double x, double z, double elevation, dou
 
 RoadRenderMesh build_rail_mesh(const rail::RailNetwork& network, double visual_time_seconds,
     const terrain::TerrainHeightfield* terrain, const RoadRenderBounds* render_bounds) {
+    // Kept in the signature for compatibility.  All time-varying service
+    // geometry is emitted by build_rail_service_train_visuals() below so this
+    // result remains safe to cache across train poses.
+    (void)visual_time_seconds;
     RoadRenderMesh mesh;
     const float track_color[] = {0.10F, 0.12F, 0.15F, 1.0F};
     const float ballast_color[] = {0.20F, 0.17F, 0.15F, 1.0F};
@@ -315,6 +319,13 @@ RoadRenderMesh build_rail_mesh(const rail::RailNetwork& network, double visual_t
         const double elevation = terrain != nullptr ? terrain->sample_render_height(depot.x, depot.z) : depot.elevation;
         box(mesh, depot.x, depot.z, elevation, 0.42F, depot_color, rail_depot_visual_code);
     }
+    return mesh;
+}
+
+RoadRenderMesh build_rail_service_train_visuals(const rail::RailNetwork& network,
+    double visual_time_seconds, const terrain::TerrainHeightfield* terrain,
+    const RoadRenderBounds* render_bounds) {
+    RoadRenderMesh mesh;
     const double safe_visual_time = std::isfinite(visual_time_seconds) ? std::max(0.0, visual_time_seconds) : 0.0;
     for (const auto& service : network.services()) {
         if (service.state != rail::RailOperatingState::Active || service.assigned_trainsets == 0U) continue;

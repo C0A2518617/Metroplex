@@ -1825,7 +1825,14 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         terrain::WaterGeographySnapshot water_geography;
         std::unordered_set<terrain::TerrainPageCoord, terrain::TerrainPageCoordHash> water_stream_pending;
         std::uint64_t cached_rail_render_hash = std::numeric_limits<std::uint64_t>::max();
-        std::uint64_t cached_rail_slice_revision = std::numeric_limits<std::uint64_t>::max();
+        std::uint64_t cached_rail_static_slice_revision =
+            std::numeric_limits<std::uint64_t>::max();
+        std::uint64_t cached_rail_train_visual_revision =
+            std::numeric_limits<std::uint64_t>::max();
+        // Generic RailNetwork service markers are visual-only and move at the
+        // same deterministic tick as the asset-backed train overlay.
+        std::uint64_t cached_rail_service_visual_tick =
+            std::numeric_limits<std::uint64_t>::max();
         graphics::RoadRenderBounds cached_rail_render_bounds{1.0, 1.0, -1.0, -1.0};
         bool benchmark_terrain_cache_executed = false;
         bool benchmark_water_hydrology_executed = false;
@@ -2823,6 +2830,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             metro_overview_hash = 0U;
             ++metro_edit_generation;
             cached_rail_render_hash = std::numeric_limits<std::uint64_t>::max();
+            cached_rail_static_slice_revision = std::numeric_limits<std::uint64_t>::max();
+            cached_rail_train_visual_revision = std::numeric_limits<std::uint64_t>::max();
+            cached_rail_service_visual_tick = std::numeric_limits<std::uint64_t>::max();
             cached_rail_render_bounds = {1.0, 1.0, -1.0, -1.0};
             renderer.set_terrain_material(terrain_config.fixture, terrain_config.seed,
                 static_cast<float>(terrain_config.water_level), terrain_debug_mode);
@@ -3548,6 +3558,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             road_cache.mark_all_dirty(road_source);
             water_stream_pending.clear();
             cached_rail_render_hash = std::numeric_limits<std::uint64_t>::max();
+            cached_rail_static_slice_revision = std::numeric_limits<std::uint64_t>::max();
+            cached_rail_train_visual_revision = std::numeric_limits<std::uint64_t>::max();
+            cached_rail_service_visual_tick = std::numeric_limits<std::uint64_t>::max();
             cached_rail_render_bounds = {1.0, 1.0, -1.0, -1.0};
             terrain_heightfield.update_residency(camera.center_x, camera.center_y, 1U);
             (void)graphics::constrain_camera_to_terrain(
@@ -4072,6 +4085,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             double screenshot_ms = 0.0;
             bool rail_train_active = false;
             std::uint64_t rail_slice_revision = 0U;
+            std::uint64_t rail_static_slice_revision = 0U;
+            std::uint64_t rail_train_visual_revision = 0U;
             bool rail_mesh_rebuilt = false;
             bool rail_mesh_rebuild_network_changed = false;
             bool rail_mesh_rebuild_bounds_changed = false;
@@ -4082,12 +4097,26 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             std::size_t rail_mesh_vertices = 0U;
             std::size_t rail_mesh_indices = 0U;
             std::size_t rail_mesh_upload_bytes = 0U;
+            bool rail_train_mesh_rebuilt = false;
+            double rail_train_mesh_build_ms = 0.0;
+            double rail_train_mesh_set_ms = 0.0;
+            std::size_t rail_train_mesh_vertices = 0U;
+            std::size_t rail_train_mesh_indices = 0U;
+            std::size_t rail_train_mesh_upload_bytes = 0U;
             bool rail_upload_performed = false;
             std::uint64_t rail_upload_revision = 0U;
             std::size_t rail_upload_vertices = 0U;
             std::size_t rail_upload_indices = 0U;
             std::size_t rail_upload_bytes = 0U;
             double rail_upload_ms = 0.0;
+            bool rail_train_upload_performed = false;
+            std::uint64_t rail_train_upload_revision = 0U;
+            std::size_t rail_train_upload_vertices = 0U;
+            std::size_t rail_train_upload_indices = 0U;
+            std::size_t rail_train_upload_bytes = 0U;
+            std::size_t rail_train_upload_capacity_bytes = 0U;
+            std::size_t rail_train_upload_resource_creations = 0U;
+            double rail_train_upload_ms = 0.0;
             double command_list_close_ms = 0.0;
             double execute_command_lists_ms = 0.0;
             double present_ms = 0.0;
@@ -4508,12 +4537,27 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 std::size_t rail_mesh_vertices_max = 0U;
                 std::size_t rail_mesh_indices_max = 0U;
                 std::size_t rail_mesh_upload_bytes_total = 0U;
+                std::size_t rail_static_rebuilds_during_motion = 0U;
                 std::size_t rail_upload_events = 0U;
+                std::size_t rail_static_upload_events_during_motion = 0U;
                 std::size_t rail_upload_vertices_max = 0U;
                 std::size_t rail_upload_indices_max = 0U;
                 std::size_t rail_upload_bytes_total = 0U;
+                std::size_t rail_train_mesh_rebuilds = 0U;
+                std::size_t rail_train_mesh_vertices_max = 0U;
+                std::size_t rail_train_mesh_indices_max = 0U;
+                std::size_t rail_train_mesh_upload_bytes_total = 0U;
+                std::size_t rail_train_upload_events = 0U;
+                std::size_t rail_train_upload_vertices_max = 0U;
+                std::size_t rail_train_upload_indices_max = 0U;
+                std::size_t rail_train_upload_bytes_total = 0U;
+                std::size_t rail_train_upload_capacity_bytes_max = 0U;
+                std::size_t rail_train_upload_resource_creations = 0U;
                 std::uint64_t rail_slice_revision_max = 0U;
+                std::uint64_t rail_static_slice_revision_max = 0U;
+                std::uint64_t rail_train_visual_revision_max = 0U;
                 std::uint64_t rail_upload_revision_max = 0U;
+                std::uint64_t rail_train_upload_revision_max = 0U;
                 std::size_t maximum_total_buffer_resources = 0U;
                 std::size_t maximum_total_buffer_bytes = 0U;
                 std::size_t plateau_samples_checked = 0U;
@@ -4552,6 +4596,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     in_flight_upload_bytes += sample.in_flight_upload_bytes;
                     rail_train_active_frames += sample.rail_train_active ? 1U : 0U;
                     rail_slice_revision_max = std::max(rail_slice_revision_max, sample.rail_slice_revision);
+                    rail_static_slice_revision_max = std::max(rail_static_slice_revision_max,
+                        sample.rail_static_slice_revision);
+                    rail_train_visual_revision_max = std::max(rail_train_visual_revision_max,
+                        sample.rail_train_visual_revision);
                     rail_mesh_rebuilds += sample.rail_mesh_rebuilt ? 1U : 0U;
                     rail_mesh_rebuild_network_changed += sample.rail_mesh_rebuild_network_changed ? 1U : 0U;
                     rail_mesh_rebuild_bounds_changed += sample.rail_mesh_rebuild_bounds_changed ? 1U : 0U;
@@ -4560,10 +4608,34 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     rail_mesh_indices_max = std::max(rail_mesh_indices_max, sample.rail_mesh_indices);
                     rail_mesh_upload_bytes_total += sample.rail_mesh_upload_bytes;
                     rail_upload_events += sample.rail_upload_performed ? 1U : 0U;
+                    if (sample.rail_train_active) {
+                        rail_static_rebuilds_during_motion += sample.rail_mesh_rebuilt ? 1U : 0U;
+                        rail_static_upload_events_during_motion +=
+                            sample.rail_upload_performed ? 1U : 0U;
+                    }
                     rail_upload_revision_max = std::max(rail_upload_revision_max, sample.rail_upload_revision);
                     rail_upload_vertices_max = std::max(rail_upload_vertices_max, sample.rail_upload_vertices);
                     rail_upload_indices_max = std::max(rail_upload_indices_max, sample.rail_upload_indices);
                     rail_upload_bytes_total += sample.rail_upload_bytes;
+                    rail_train_mesh_rebuilds += sample.rail_train_mesh_rebuilt ? 1U : 0U;
+                    rail_train_mesh_vertices_max = std::max(rail_train_mesh_vertices_max,
+                        sample.rail_train_mesh_vertices);
+                    rail_train_mesh_indices_max = std::max(rail_train_mesh_indices_max,
+                        sample.rail_train_mesh_indices);
+                    rail_train_mesh_upload_bytes_total += sample.rail_train_mesh_upload_bytes;
+                    rail_train_upload_events += sample.rail_train_upload_performed ? 1U : 0U;
+                    rail_train_upload_revision_max = std::max(rail_train_upload_revision_max,
+                        sample.rail_train_upload_revision);
+                    rail_train_upload_vertices_max = std::max(rail_train_upload_vertices_max,
+                        sample.rail_train_upload_vertices);
+                    rail_train_upload_indices_max = std::max(rail_train_upload_indices_max,
+                        sample.rail_train_upload_indices);
+                    rail_train_upload_bytes_total += sample.rail_train_upload_bytes;
+                    rail_train_upload_capacity_bytes_max = std::max(
+                        rail_train_upload_capacity_bytes_max,
+                        sample.rail_train_upload_capacity_bytes);
+                    rail_train_upload_resource_creations +=
+                        sample.rail_train_upload_resource_creations;
                     maximum_total_buffer_resources = std::max(
                         maximum_total_buffer_resources, total_resource_count(sample));
                     maximum_total_buffer_bytes = std::max(
@@ -4620,7 +4692,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     << timing_fields("rail_mesh_build", segment.samples, [](const auto& sample) { return sample.rail_mesh_build_ms; })
                     << timing_fields("rail_mesh_append", segment.samples, [](const auto& sample) { return sample.rail_mesh_append_ms; })
                     << timing_fields("rail_mesh_set", segment.samples, [](const auto& sample) { return sample.rail_mesh_set_ms; })
+                    << timing_fields("rail_train_mesh_build", segment.samples, [](const auto& sample) { return sample.rail_train_mesh_build_ms; })
+                    << timing_fields("rail_train_mesh_set", segment.samples, [](const auto& sample) { return sample.rail_train_mesh_set_ms; })
                     << timing_fields("rail_upload", segment.samples, [](const auto& sample) { return sample.rail_upload_ms; })
+                    << timing_fields("rail_train_upload", segment.samples, [](const auto& sample) { return sample.rail_train_upload_ms; })
                     << timing_fields("command_list_close", segment.samples, [](const auto& sample) { return sample.command_list_close_ms; })
                     << timing_fields("execute_command_lists", segment.samples, [](const auto& sample) { return sample.execute_command_lists_ms; })
                     << timing_fields("present", segment.samples, [](const auto& sample) { return sample.present_ms; })
@@ -4628,6 +4703,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     << ",\"timing_inclusive\":\"frame\",\"timing_exclusive\":\"frame_minus_capture\""
                     << ",\"rail_train_active_frames\":" << rail_train_active_frames
                     << ",\"rail_slice_revision_max\":" << rail_slice_revision_max
+                    << ",\"rail_static_slice_revision_max\":" << rail_static_slice_revision_max
+                    << ",\"rail_train_visual_revision_max\":" << rail_train_visual_revision_max
                     << ",\"rail_mesh_rebuilds\":" << rail_mesh_rebuilds
                     << ",\"rail_mesh_rebuild_network_changed\":" << rail_mesh_rebuild_network_changed
                     << ",\"rail_mesh_rebuild_bounds_changed\":" << rail_mesh_rebuild_bounds_changed
@@ -4635,11 +4712,24 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     << ",\"rail_mesh_vertices_max\":" << rail_mesh_vertices_max
                     << ",\"rail_mesh_indices_max\":" << rail_mesh_indices_max
                     << ",\"rail_mesh_upload_bytes_total\":" << rail_mesh_upload_bytes_total
+                    << ",\"rail_static_rebuilds_during_motion\":" << rail_static_rebuilds_during_motion
                     << ",\"rail_upload_events\":" << rail_upload_events
+                    << ",\"rail_static_upload_events_during_motion\":" << rail_static_upload_events_during_motion
                     << ",\"rail_upload_revision_max\":" << rail_upload_revision_max
                     << ",\"rail_upload_vertices_max\":" << rail_upload_vertices_max
                     << ",\"rail_upload_indices_max\":" << rail_upload_indices_max
                     << ",\"rail_upload_bytes_total\":" << rail_upload_bytes_total
+                    << ",\"rail_train_mesh_rebuilds\":" << rail_train_mesh_rebuilds
+                    << ",\"rail_train_mesh_vertices_max\":" << rail_train_mesh_vertices_max
+                    << ",\"rail_train_mesh_indices_max\":" << rail_train_mesh_indices_max
+                    << ",\"rail_train_mesh_upload_bytes_total\":" << rail_train_mesh_upload_bytes_total
+                    << ",\"rail_train_upload_events\":" << rail_train_upload_events
+                    << ",\"rail_train_upload_revision_max\":" << rail_train_upload_revision_max
+                    << ",\"rail_train_upload_vertices_max\":" << rail_train_upload_vertices_max
+                    << ",\"rail_train_upload_indices_max\":" << rail_train_upload_indices_max
+                    << ",\"rail_train_upload_bytes_total\":" << rail_train_upload_bytes_total
+                    << ",\"rail_train_upload_capacity_bytes_max\":" << rail_train_upload_capacity_bytes_max
+                    << ",\"rail_train_upload_resource_creations\":" << rail_train_upload_resource_creations
                     << ",\"visible_terrain_pages\":" << avg(visible) << ",\"resident_terrain_pages\":" << avg(resident) << ",\"pending_terrain_pages\":" << avg(pending) << ",\"terrain_pages_generated\":" << generated << ",\"terrain_pages_rebuilt\":" << rebuilt << ",\"terrain_pages_uploaded\":" << uploaded << ",\"terrain_upload_bytes\":" << bytes << ",\"visible_water_pages\":" << avg(water) << ",\"resource_creations\":" << resources << ",\"lod_switches\":" << lod << ",\"resource_creations_terrain\":" << resource_terrain << ",\"resource_creations_water\":" << resource_water << ",\"resource_creations_staging\":" << resource_staging << ",\"resource_creations_ui\":" << resource_ui << ",\"resource_creations_screenshot\":" << resource_screenshot << ",\"resource_creations_other\":" << resource_other << ",\"fallbacks\":" << fallbacks << ",\"terrain_holes\":" << terrain_holes << ",\"invalid_pages\":" << invalid_pages << ",\"nan_detections\":" << nan_detections << ",\"live_default_resources\":" << avg(live_default) << ",\"retired_default_resources\":" << avg(retired_default) << ",\"pooled_default_resources\":" << avg(pooled_default) << ",\"pooled_upload_resources\":" << avg(pooled_upload) << ",\"pending_upload_resources\":" << avg(pending_upload) << ",\"in_flight_upload_resources\":" << avg(in_flight_upload) << ",\"live_default_bytes\":" << avg(live_default_bytes) << ",\"retired_default_bytes\":" << avg(retired_default_bytes) << ",\"pooled_default_bytes\":" << avg(pooled_default_bytes) << ",\"pooled_upload_bytes\":" << avg(pooled_upload_bytes) << ",\"pending_upload_bytes\":" << avg(pending_upload_bytes) << ",\"in_flight_upload_bytes\":" << avg(in_flight_upload_bytes)
                     << ",\"maximum_total_buffer_resources\":" << maximum_total_buffer_resources
                     << ",\"maximum_total_buffer_bytes\":" << maximum_total_buffer_bytes
@@ -5327,6 +5417,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             std::size_t frame_simulation_steps = 0U;
             bool frame_rail_train_active = false;
             std::uint64_t frame_rail_slice_revision = rail_vertical_slice.revision();
+            std::uint64_t frame_rail_static_slice_revision =
+                rail_vertical_slice.static_visual_revision();
+            std::uint64_t frame_rail_train_visual_revision =
+                rail_vertical_slice.train_visual_revision();
             bool frame_rail_mesh_rebuilt = false;
             bool frame_rail_mesh_rebuild_network_changed = false;
             bool frame_rail_mesh_rebuild_bounds_changed = false;
@@ -5337,6 +5431,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             std::size_t frame_rail_mesh_vertices = 0U;
             std::size_t frame_rail_mesh_indices = 0U;
             std::size_t frame_rail_mesh_upload_bytes = 0U;
+            bool frame_rail_train_mesh_rebuilt = false;
+            double frame_rail_train_mesh_build_ms = 0.0;
+            double frame_rail_train_mesh_set_ms = 0.0;
+            std::size_t frame_rail_train_mesh_vertices = 0U;
+            std::size_t frame_rail_train_mesh_indices = 0U;
+            std::size_t frame_rail_train_mesh_upload_bytes = 0U;
             benchmark_capture_path.reset();
             benchmark_capture_band.clear();
             bool ui_hover_changed = false;
@@ -6997,6 +7097,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 last_simulation_ms = simulation_steps == 0U ? 0.0 :
                     std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - simulation_started).count();
                 frame_rail_slice_revision = rail_vertical_slice.revision();
+                frame_rail_static_slice_revision =
+                    rail_vertical_slice.static_visual_revision();
+                frame_rail_train_visual_revision =
+                    rail_vertical_slice.train_visual_revision();
                 if (render_benchmark && rail_vertical_slice.train_visible()) {
                     const auto poses = rail_vertical_slice.train_poses();
                     frame_rail_train_active = std::any_of(poses.begin(), poses.end(),
@@ -7028,14 +7132,34 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     rail_render_bounds.maximum_x != cached_rail_render_bounds.maximum_x ||
                     rail_render_bounds.maximum_y != cached_rail_render_bounds.maximum_y;
                 const bool rail_network_changed = cached_rail_render_hash != rail_network.state_hash();
-                const bool rail_slice_revision_changed =
-                    cached_rail_slice_revision != rail_vertical_slice.revision();
-                if (graphics::metro_draw_local_roads(rail_zoom_band) &&
-                    (rail_network_changed || rail_bounds_changed || rail_slice_revision_changed)) {
+                const bool rail_static_slice_revision_changed =
+                    cached_rail_static_slice_revision !=
+                        rail_vertical_slice.static_visual_revision();
+                const bool rail_train_visual_revision_changed =
+                    cached_rail_train_visual_revision !=
+                        rail_vertical_slice.train_visual_revision();
+                const bool rail_service_train_visuals_active = std::any_of(
+                    rail_network.services().begin(), rail_network.services().end(),
+                    [](const rail::RailService& service) {
+                        return service.state == rail::RailOperatingState::Active &&
+                            service.assigned_trainsets > 0U && !service.route_edges.empty();
+                    });
+                const bool rail_service_visual_tick_changed =
+                    rail_service_train_visuals_active &&
+                    cached_rail_service_visual_tick != utility_tick;
+                // Changes to service state, route, material, or bounds must
+                // redraw the small overlay once even when simulation is paused.
+                const bool rail_dynamic_train_visual_changed =
+                    rail_train_visual_revision_changed || rail_service_visual_tick_changed ||
+                    rail_network_changed || rail_bounds_changed;
+                const bool draw_local_rail = graphics::metro_draw_local_roads(rail_zoom_band);
+                if (draw_local_rail &&
+                    (rail_network_changed || rail_bounds_changed ||
+                        rail_static_slice_revision_changed)) {
                     frame_rail_mesh_rebuilt = true;
                     frame_rail_mesh_rebuild_network_changed = rail_network_changed;
                     frame_rail_mesh_rebuild_bounds_changed = rail_bounds_changed;
-                    frame_rail_mesh_rebuild_slice_revision_changed = rail_slice_revision_changed;
+                    frame_rail_mesh_rebuild_slice_revision_changed = rail_static_slice_revision_changed;
                     const auto rail_mesh_build_started = std::chrono::steady_clock::now();
                     auto rail_mesh = graphics::build_rail_mesh(
                         rail_network, static_cast<double>(utility_tick) * 0.05,
@@ -7044,13 +7168,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         std::chrono::steady_clock::now() - rail_mesh_build_started).count();
                     app::RailVerticalSliceMeshMetrics slice_metrics;
                     const auto rail_mesh_append_started = std::chrono::steady_clock::now();
-                    if (!rail_vertical_slice.append_visuals(rail_mesh, rail_network,
-                        static_cast<double>(utility_tick) * 0.05, camera.center_x, camera.center_y,
+                    if (!rail_vertical_slice.append_static_visuals(rail_mesh, rail_network,
+                        camera.center_x, camera.center_y,
                         terrain_heightfield.sample_render_height(camera.center_x, camera.center_y),
                         &slice_metrics) &&
-                        cached_rail_slice_revision != rail_vertical_slice.revision()) {
+                        rail_static_slice_revision_changed) {
                         core::log(core::LogLevel::Warning,
-                            "Rail vertical slice mesh rejected; preserving the base rail mesh");
+                            "Static rail preset mesh rejected; preserving the base rail mesh");
                     }
                     frame_rail_mesh_append_ms = std::chrono::duration<double, std::milli>(
                         std::chrono::steady_clock::now() - rail_mesh_append_started).count();
@@ -7064,7 +7188,48 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         std::chrono::steady_clock::now() - rail_mesh_set_started).count();
                     cached_rail_render_hash = rail_network.state_hash();
                     cached_rail_render_bounds = rail_render_bounds;
-                    cached_rail_slice_revision = rail_vertical_slice.revision();
+                    cached_rail_static_slice_revision =
+                        rail_vertical_slice.static_visual_revision();
+                }
+                // A train pose advances at the deterministic simulation rate.
+                // Keep that tiny visual payload separate from the topology and
+                // station mesh so it cannot rebuild/upload the local rail
+                // rectangle on every vehicle tick.
+                if (draw_local_rail && rail_dynamic_train_visual_changed) {
+                    frame_rail_train_mesh_rebuilt = true;
+                    const auto rail_train_mesh_build_started = std::chrono::steady_clock::now();
+                    auto train_mesh = graphics::build_rail_service_train_visuals(
+                        rail_network, static_cast<double>(utility_tick) * 0.05,
+                        &terrain_heightfield, &rail_render_bounds);
+                    app::RailVerticalSliceMeshMetrics train_metrics;
+                    graphics::RoadRenderMesh asset_train_mesh;
+                    if (!rail_vertical_slice.build_train_visuals(asset_train_mesh, &train_metrics)) {
+                        core::log(core::LogLevel::Warning,
+                            "Dynamic rail train mesh rejected; clearing the train overlay");
+                        asset_train_mesh = {};
+                    }
+                    if (!append_rail_preview_mesh(train_mesh, asset_train_mesh)) {
+                        core::log(core::LogLevel::Warning,
+                            "Dynamic rail train mesh exceeded the overlay vertex limit");
+                        train_mesh = {};
+                    }
+                    frame_rail_train_mesh_build_ms = std::chrono::duration<double, std::milli>(
+                        std::chrono::steady_clock::now() -
+                            rail_train_mesh_build_started).count();
+                    frame_rail_train_mesh_vertices = train_mesh.vertices.size();
+                    frame_rail_train_mesh_indices = train_mesh.indices.size();
+                    frame_rail_train_mesh_upload_bytes =
+                        train_mesh.vertices.size() * sizeof(graphics::RoadRenderVertex) +
+                        train_mesh.indices.size() * sizeof(std::uint32_t) +
+                        train_mesh.structural_values.size();
+                    const auto rail_train_mesh_set_started = std::chrono::steady_clock::now();
+                    renderer.set_rail_train_mesh(train_mesh);
+                    frame_rail_train_mesh_set_ms = std::chrono::duration<double, std::milli>(
+                        std::chrono::steady_clock::now() -
+                            rail_train_mesh_set_started).count();
+                    cached_rail_train_visual_revision =
+                        rail_vertical_slice.train_visual_revision();
+                    cached_rail_service_visual_tick = utility_tick;
                 }
                 if (last_advisor_tick != utility_tick) {
                     cached_max_road_vc = 0.0;
@@ -8209,6 +8374,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             sample.overview_ms = benchmark_overview_ms; sample.ui_build_ms = benchmark_ui_build_ms;
                             sample.rail_train_active = frame_rail_train_active;
                             sample.rail_slice_revision = frame_rail_slice_revision;
+                            sample.rail_static_slice_revision = frame_rail_static_slice_revision;
+                            sample.rail_train_visual_revision = frame_rail_train_visual_revision;
                             sample.rail_mesh_rebuilt = frame_rail_mesh_rebuilt;
                             sample.rail_mesh_rebuild_network_changed = frame_rail_mesh_rebuild_network_changed;
                             sample.rail_mesh_rebuild_bounds_changed = frame_rail_mesh_rebuild_bounds_changed;
@@ -8219,12 +8386,33 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             sample.rail_mesh_vertices = frame_rail_mesh_vertices;
                             sample.rail_mesh_indices = frame_rail_mesh_indices;
                             sample.rail_mesh_upload_bytes = frame_rail_mesh_upload_bytes;
+                            sample.rail_train_mesh_rebuilt = frame_rail_train_mesh_rebuilt;
+                            sample.rail_train_mesh_build_ms = frame_rail_train_mesh_build_ms;
+                            sample.rail_train_mesh_set_ms = frame_rail_train_mesh_set_ms;
+                            sample.rail_train_mesh_vertices = frame_rail_train_mesh_vertices;
+                            sample.rail_train_mesh_indices = frame_rail_train_mesh_indices;
+                            sample.rail_train_mesh_upload_bytes = frame_rail_train_mesh_upload_bytes;
                             sample.rail_upload_performed = frame_metrics.rail_upload_performed;
                             sample.rail_upload_revision = frame_metrics.rail_upload_revision;
                             sample.rail_upload_vertices = frame_metrics.rail_upload_vertices;
                             sample.rail_upload_indices = frame_metrics.rail_upload_indices;
                             sample.rail_upload_bytes = frame_metrics.rail_upload_bytes;
                             sample.rail_upload_ms = frame_metrics.rail_upload_ms;
+                            sample.rail_train_upload_performed =
+                                frame_metrics.rail_train_upload_performed;
+                            sample.rail_train_upload_revision =
+                                frame_metrics.rail_train_upload_revision;
+                            sample.rail_train_upload_vertices =
+                                frame_metrics.rail_train_upload_vertices;
+                            sample.rail_train_upload_indices =
+                                frame_metrics.rail_train_upload_indices;
+                            sample.rail_train_upload_bytes =
+                                frame_metrics.rail_train_upload_bytes;
+                            sample.rail_train_upload_capacity_bytes =
+                                frame_metrics.rail_train_upload_capacity_bytes;
+                            sample.rail_train_upload_resource_creations =
+                                frame_metrics.rail_train_upload_resource_creations;
+                            sample.rail_train_upload_ms = frame_metrics.rail_train_upload_ms;
                             sample.command_list_close_ms = frame_metrics.command_list_close_ms;
                             sample.execute_command_lists_ms = frame_metrics.execute_command_lists_ms;
                             sample.present_ms = frame_metrics.present_ms;
@@ -8289,6 +8477,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             << ",\"simulation_ms\":" << last_simulation_ms
                             << ",\"rail_train_active\":" << (frame_rail_train_active ? "true" : "false")
                             << ",\"rail_slice_revision\":" << frame_rail_slice_revision
+                            << ",\"rail_static_slice_revision\":" << frame_rail_static_slice_revision
+                            << ",\"rail_train_visual_revision\":" << frame_rail_train_visual_revision
                             << ",\"rail_mesh_rebuilt\":" << (frame_rail_mesh_rebuilt ? "true" : "false")
                             << ",\"rail_mesh_rebuild_network_changed\":" << (frame_rail_mesh_rebuild_network_changed ? "true" : "false")
                             << ",\"rail_mesh_rebuild_bounds_changed\":" << (frame_rail_mesh_rebuild_bounds_changed ? "true" : "false")
@@ -8299,6 +8489,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             << ",\"rail_mesh_vertices\":" << frame_rail_mesh_vertices
                             << ",\"rail_mesh_indices\":" << frame_rail_mesh_indices
                             << ",\"rail_mesh_upload_bytes\":" << frame_rail_mesh_upload_bytes
+                            << ",\"rail_train_mesh_rebuilt\":" << (frame_rail_train_mesh_rebuilt ? "true" : "false")
+                            << ",\"rail_train_mesh_build_ms\":" << frame_rail_train_mesh_build_ms
+                            << ",\"rail_train_mesh_set_ms\":" << frame_rail_train_mesh_set_ms
+                            << ",\"rail_train_mesh_vertices\":" << frame_rail_train_mesh_vertices
+                            << ",\"rail_train_mesh_indices\":" << frame_rail_train_mesh_indices
+                            << ",\"rail_train_mesh_upload_bytes\":" << frame_rail_train_mesh_upload_bytes
                             << ",\"terrain_upload_pages\":" << frame_metrics.terrain_upload_pages << ",\"terrain_upload_bytes\":" << frame_metrics.terrain_upload_bytes
                             << ",\"overview_updated\":" << (benchmark_overview_updated ? "true" : "false")
                             << ",\"wait_idle_calls\":" << frame_metrics.wait_idle_calls << ",\"wait_for_frame_ms\":" << frame_metrics.wait_for_frame_ms
@@ -8310,6 +8506,14 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             << ",\"rail_upload_indices\":" << frame_metrics.rail_upload_indices
                             << ",\"rail_upload_bytes\":" << frame_metrics.rail_upload_bytes
                             << ",\"rail_upload_ms\":" << frame_metrics.rail_upload_ms
+                            << ",\"rail_train_upload_performed\":" << (frame_metrics.rail_train_upload_performed ? "true" : "false")
+                            << ",\"rail_train_upload_revision\":" << frame_metrics.rail_train_upload_revision
+                            << ",\"rail_train_upload_vertices\":" << frame_metrics.rail_train_upload_vertices
+                            << ",\"rail_train_upload_indices\":" << frame_metrics.rail_train_upload_indices
+                            << ",\"rail_train_upload_bytes\":" << frame_metrics.rail_train_upload_bytes
+                            << ",\"rail_train_upload_capacity_bytes\":" << frame_metrics.rail_train_upload_capacity_bytes
+                            << ",\"rail_train_upload_resource_creations\":" << frame_metrics.rail_train_upload_resource_creations
+                            << ",\"rail_train_upload_ms\":" << frame_metrics.rail_train_upload_ms
                             << ",\"command_list_close_ms\":" << frame_metrics.command_list_close_ms
                             << ",\"execute_command_lists_ms\":" << frame_metrics.execute_command_lists_ms
                             << ",\"present_ms\":" << frame_metrics.present_ms

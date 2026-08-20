@@ -7402,8 +7402,16 @@ void rail_tests() {
         graphics::rail_station_visual_code) != mesh.structural_values.end());
     CHECK(std::find(mesh.structural_values.begin(), mesh.structural_values.end(),
         graphics::rail_depot_visual_code) != mesh.structural_values.end());
+    // Train poses are a small dynamic overlay. They must not cause this
+    // terrain-clipped topology mesh to be rebuilt each simulation tick.
     CHECK(std::find(mesh.structural_values.begin(), mesh.structural_values.end(),
-        graphics::rail_train_visual_code) != mesh.structural_values.end());
+        graphics::rail_train_visual_code) == mesh.structural_values.end());
+    const auto service_train_mesh = graphics::build_rail_service_train_visuals(network, 1.0, &terrain);
+    CHECK(!service_train_mesh.indices.empty());
+    CHECK(service_train_mesh.structural_values.size() == service_train_mesh.vertices.size());
+    CHECK(std::find(service_train_mesh.structural_values.begin(),
+        service_train_mesh.structural_values.end(), graphics::rail_train_visual_code) !=
+        service_train_mesh.structural_values.end());
     CHECK(std::find(mesh.structural_values.begin(), mesh.structural_values.end(), 255U) ==
         mesh.structural_values.end());
     CHECK(before_visual == network.state_hash());

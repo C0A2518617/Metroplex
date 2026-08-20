@@ -1887,6 +1887,12 @@ void Dx12Renderer::set_rail_mesh(const RoadRenderMesh& mesh) {
     ++rail_revision_;
 }
 
+void Dx12Renderer::set_rail_train_mesh(const RoadRenderMesh& mesh) {
+    if (!initialized_) return;
+    pending_rail_train_ = mesh;
+    ++rail_train_revision_;
+}
+
 void Dx12Renderer::set_player_ui_mesh(const ui::PlayerUiMesh& mesh) {
     if (!initialized_) throw std::logic_error("UI mesh upload requires an initialized renderer");
     if (mesh.font_atlas && (!ui_font_texture_ || mesh.font_atlas->generation != ui_font_generation_)) {
@@ -2840,6 +2846,61 @@ void Dx12Renderer::render_frame() {
         frame_metrics_.rail_upload_ms = std::chrono::duration<double, std::milli>(
             std::chrono::steady_clock::now() - rail_upload_started).count();
     }
+    if (rail_train_buffer_revisions_[frame_index_] != rail_train_revision_) {
+        const auto rail_train_upload_started = std::chrono::steady_clock::now();
+        frame_metrics_.rail_train_upload_performed = true;
+        frame_metrics_.rail_train_upload_revision = rail_train_revision_;
+        auto& vertices = rail_train_vertex_buffers_[frame_index_];
+        auto& indices = rail_train_index_buffers_[frame_index_];
+        auto& traffic = rail_train_traffic_buffers_[frame_index_];
+        // An empty overlay is suppressed by the draw path below. Keep the
+        // three upload buffers alive in that case so a temporarily hidden
+        // train can resume without re-creating GPU resources.
+        if (!pending_rail_train_.vertices.empty() && !pending_rail_train_.indices.empty()) {
+            const auto vertex_bytes = std::span<const std::byte>(
+                reinterpret_cast<const std::byte*>(pending_rail_train_.vertices.data()),
+                pending_rail_train_.vertices.size() * sizeof(RoadRenderVertex));
+            const auto index_bytes = std::span<const std::byte>(
+                reinterpret_cast<const std::byte*>(pending_rail_train_.indices.data()),
+                pending_rail_train_.indices.size() * sizeof(std::uint32_t));
+            std::span<const std::uint8_t> traffic_values = pending_rail_train_.structural_values;
+            std::vector<std::uint8_t> fallback_traffic_values;
+            if (traffic_values.size() != pending_rail_train_.vertices.size()) {
+                fallback_traffic_values = pending_rail_train_.structural_values;
+                fallback_traffic_values.resize(pending_rail_train_.vertices.size(),
+                    rail_track_visual_code);
+                traffic_values = fallback_traffic_values;
+            }
+            const auto traffic_bytes = std::as_bytes(traffic_values);
+            const auto create_dynamic_buffer = [&](std::unique_ptr<Dx12Buffer>& buffer,
+                std::size_t size) {
+                auto created = create_buffer({align_up(std::max<std::size_t>(4096U, size), 4096U),
+                    true});
+                buffer.reset(static_cast<Dx12Buffer*>(created.release()));
+                ++frame_metrics_.rail_train_upload_resource_creations;
+            };
+            if (!vertices || vertices->size_bytes() < vertex_bytes.size_bytes())
+                create_dynamic_buffer(vertices, vertex_bytes.size_bytes());
+            if (!indices || indices->size_bytes() < index_bytes.size_bytes())
+                create_dynamic_buffer(indices, index_bytes.size_bytes());
+            if (!traffic || traffic->size_bytes() < traffic_bytes.size_bytes())
+                create_dynamic_buffer(traffic, traffic_bytes.size_bytes());
+            vertices->update(vertex_bytes);
+            indices->update(index_bytes);
+            traffic->update(traffic_bytes);
+            frame_metrics_.rail_train_upload_vertices = pending_rail_train_.vertices.size();
+            frame_metrics_.rail_train_upload_indices = pending_rail_train_.indices.size();
+            frame_metrics_.rail_train_upload_bytes = vertex_bytes.size_bytes() +
+                index_bytes.size_bytes() + traffic_bytes.size_bytes();
+            frame_metrics_.rail_train_upload_capacity_bytes =
+                static_cast<std::size_t>(vertices->size_bytes()) +
+                static_cast<std::size_t>(indices->size_bytes()) +
+                static_cast<std::size_t>(traffic->size_bytes());
+        }
+        rail_train_buffer_revisions_[frame_index_] = rail_train_revision_;
+        frame_metrics_.rail_train_upload_ms = std::chrono::duration<double, std::milli>(
+            std::chrono::steady_clock::now() - rail_train_upload_started).count();
+    }
     if (ui_buffer_revisions_[frame_index_] != ui_revision_) {
         resource_category_ = ResourceCategory::Ui;
         auto& vertices = ui_vertex_buffers_[frame_index_];
@@ -3196,6 +3257,21 @@ void Dx12Renderer::render_frame() {
         command_list_->DrawIndexedInstanced(static_cast<UINT>(pending_rail_.indices.size()), 1, 0, 0, 0);
         ++frame_metrics_.draw_calls;
         frame_metrics_.triangles += static_cast<std::size_t>(pending_rail_.indices.size()) / 3U;
+    }
+    if (draw_local_roads && rail_train_vertex_buffers_[frame_index_] &&
+        rail_train_index_buffers_[frame_index_] && rail_train_traffic_buffers_[frame_index_] &&
+        !pending_rail_train_.indices.empty()) {
+        const D3D12_VERTEX_BUFFER_VIEW vertex_views[] = {
+            rail_train_vertex_buffers_[frame_index_]->vertex_buffer_view(sizeof(RoadRenderVertex)),
+            rail_train_traffic_buffers_[frame_index_]->vertex_buffer_view(sizeof(std::uint8_t))};
+        const auto index_view = rail_train_index_buffers_[frame_index_]->index_buffer_view();
+        command_list_->IASetVertexBuffers(0, 2, vertex_views);
+        command_list_->IASetIndexBuffer(&index_view);
+        command_list_->DrawIndexedInstanced(static_cast<UINT>(pending_rail_train_.indices.size()),
+            1, 0, 0, 0);
+        ++frame_metrics_.draw_calls;
+        frame_metrics_.triangles +=
+            static_cast<std::size_t>(pending_rail_train_.indices.size()) / 3U;
     }
     if (draw_local_roads && !road_pages_.empty()) {
         command_list_->SetPipelineState(road_pipeline_state_.Get());
@@ -3556,11 +3632,15 @@ void Dx12Renderer::shutdown() noexcept {
     for (auto& buffer : rail_vertex_buffers_) buffer.reset();
     for (auto& buffer : rail_index_buffers_) buffer.reset();
     for (auto& buffer : rail_traffic_buffers_) buffer.reset();
+    for (auto& buffer : rail_train_vertex_buffers_) buffer.reset();
+    for (auto& buffer : rail_train_index_buffers_) buffer.reset();
+    for (auto& buffer : rail_train_traffic_buffers_) buffer.reset();
     for (auto& buffer : ui_vertex_buffers_) buffer.reset();
     for (auto& buffer : ui_index_buffers_) buffer.reset();
     pending_preview_ = {};
     pending_water_ = {};
     pending_rail_ = {};
+    pending_rail_train_ = {};
     pending_ui_ = {};
     index_count_ = 0;
     building_index_counts_ = {};

@@ -97,7 +97,11 @@ public:
         std::span<const BuildingVisualPage> pages,
         const BuildingAssetCatalog& assets);
     void set_water_mesh(const RoadRenderMesh& mesh);
+    // Static rail topology/station geometry and moving train geometry have
+    // separate revisions.  The latter is a small persistent upload-buffer
+    // overlay updated at the fixed vehicle cadence.
     void set_rail_mesh(const RoadRenderMesh& mesh);
+    void set_rail_train_mesh(const RoadRenderMesh& mesh);
     void set_preview_mesh(const RoadRenderMesh& mesh);
     void set_player_ui_mesh(const ui::PlayerUiMesh& mesh);
     void update_metro_overview(const MetroOverviewMesh& overview);
@@ -152,15 +156,22 @@ public:
         frame_metrics_.frame_capture_cpu_readback_ms = 0.0;
         frame_metrics_.frame_capture_bmp_write_ms = 0.0;
         frame_metrics_.frame_capture_total_ms = 0.0;
-        // Rail geometry is a separately observable dynamic upload.  The
-        // benchmark uses these values to distinguish an active train mesh
-        // update from an unrelated CPU or Present stall.
+        // Static rail topology/station upload.  The benchmark keeps this
+        // separate from the fixed-tick train overlay below.
         frame_metrics_.rail_upload_performed = false;
         frame_metrics_.rail_upload_revision = 0U;
         frame_metrics_.rail_upload_vertices = 0U;
         frame_metrics_.rail_upload_indices = 0U;
         frame_metrics_.rail_upload_bytes = 0U;
         frame_metrics_.rail_upload_ms = 0.0;
+        frame_metrics_.rail_train_upload_performed = false;
+        frame_metrics_.rail_train_upload_revision = 0U;
+        frame_metrics_.rail_train_upload_vertices = 0U;
+        frame_metrics_.rail_train_upload_indices = 0U;
+        frame_metrics_.rail_train_upload_bytes = 0U;
+        frame_metrics_.rail_train_upload_capacity_bytes = 0U;
+        frame_metrics_.rail_train_upload_resource_creations = 0U;
+        frame_metrics_.rail_train_upload_ms = 0.0;
         frame_metrics_.command_list_close_ms = 0.0;
         frame_metrics_.execute_command_lists_ms = 0.0;
         frame_metrics_.present_ms = 0.0;
@@ -257,6 +268,16 @@ public:
         std::size_t rail_upload_indices = 0U;
         std::size_t rail_upload_bytes = 0U;
         double rail_upload_ms = 0.0;
+        bool rail_train_upload_performed = false;
+        std::uint64_t rail_train_upload_revision = 0U;
+        std::size_t rail_train_upload_vertices = 0U;
+        std::size_t rail_train_upload_indices = 0U;
+        std::size_t rail_train_upload_bytes = 0U;
+        // Capacity is intentionally exposed so the active fixture can prove
+        // that pose updates reuse a small persistent overlay allocation.
+        std::size_t rail_train_upload_capacity_bytes = 0U;
+        std::size_t rail_train_upload_resource_creations = 0U;
+        double rail_train_upload_ms = 0.0;
         double command_list_close_ms = 0.0;
         double execute_command_lists_ms = 0.0;
         double present_ms = 0.0;
@@ -457,6 +478,12 @@ private:
     std::uint64_t rail_buffer_revisions_[frame_count]{};
     RoadRenderMesh pending_rail_;
     std::uint64_t rail_revision_ = 1;
+    std::unique_ptr<Dx12Buffer> rail_train_vertex_buffers_[frame_count];
+    std::unique_ptr<Dx12Buffer> rail_train_index_buffers_[frame_count];
+    std::unique_ptr<Dx12Buffer> rail_train_traffic_buffers_[frame_count];
+    std::uint64_t rail_train_buffer_revisions_[frame_count]{};
+    RoadRenderMesh pending_rail_train_;
+    std::uint64_t rail_train_revision_ = 1;
     std::unique_ptr<Dx12Buffer> ui_vertex_buffers_[frame_count];
     std::unique_ptr<Dx12Buffer> ui_index_buffers_[frame_count];
     std::uint64_t ui_buffer_revisions_[frame_count]{};

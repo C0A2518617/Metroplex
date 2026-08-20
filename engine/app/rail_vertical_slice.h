@@ -53,6 +53,15 @@ public:
     [[nodiscard]] bool train_operating() const noexcept { return train_visible_; }
     [[nodiscard]] std::span<const rail::RailVehiclePose> train_poses() const noexcept;
     [[nodiscard]] assets::AssetRevision dependency() const noexcept { return dependency_; }
+    // The immutable rail/station layer and the moving train layer deliberately
+    // have independent cache keys.  A fixed-tick vehicle pose must never make
+    // the renderer rebuild the (potentially large) terrain-clipped rail mesh.
+    [[nodiscard]] std::uint64_t static_visual_revision() const noexcept {
+        return static_visual_revision_;
+    }
+    [[nodiscard]] std::uint64_t train_visual_revision() const noexcept {
+        return train_visual_revision_;
+    }
     [[nodiscard]] std::uint64_t revision() const noexcept { return revision_; }
     [[nodiscard]] const std::string& status() const noexcept { return status_; }
     [[nodiscard]] const rail::StationDocument& station_document() const noexcept {
@@ -62,6 +71,20 @@ public:
         return train_document_;
     }
 
+    // Static preset visuals (currently station components) are appended to
+    // the rail topology mesh.  They change only when an authoring/preset
+    // action changes their content or visibility.
+    bool append_static_visuals(graphics::RoadRenderMesh& rail_mesh,
+        const rail::RailNetwork& network, double fallback_x, double fallback_z,
+        double fallback_elevation, RailVerticalSliceMeshMetrics* metrics = nullptr) const;
+    // The train is a tiny independently uploaded overlay.  Its geometry is
+    // rebuilt only at the simulation pose cadence and is never appended to
+    // the static topology mesh.
+    bool build_train_visuals(graphics::RoadRenderMesh& train_mesh,
+        RailVerticalSliceMeshMetrics* metrics = nullptr) const;
+
+    // Compatibility composition used by focused non-renderer tests.  Runtime
+    // rendering should call the two methods above independently.
     bool append_visuals(graphics::RoadRenderMesh& rail_mesh,
         const rail::RailNetwork& network, double visual_time_seconds,
         double fallback_x, double fallback_z, double fallback_elevation,
@@ -74,6 +97,8 @@ private:
     void refresh_train_presentation(const rail::RailNetwork&,
         const rail::RailVehicleTickResult* tick_result = nullptr);
     void set_train_presentation(bool visible, std::string_view status);
+    void invalidate_static_visual() noexcept;
+    void invalidate_train_visual() noexcept;
 
     bool station_visible_ = false;
     bool train_visible_ = false;
@@ -89,6 +114,8 @@ private:
     bool binding_attempted_ = false;
     bool topology_rebind_attempted_ = false;
     std::string status_ = "Rail presets are not generated";
+    std::uint64_t static_visual_revision_ = 0U;
+    std::uint64_t train_visual_revision_ = 0U;
     std::uint64_t revision_ = 0U;
 };
 

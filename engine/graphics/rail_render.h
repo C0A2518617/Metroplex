@@ -33,6 +33,15 @@ inline constexpr std::size_t maximum_station_visual_components = 4096U;
     const terrain::TerrainHeightfield* terrain = nullptr,
     const RoadRenderBounds* render_bounds = nullptr);
 
+// Moving service markers are deliberately separate from build_rail_mesh().
+// The rail alignment/station mesh can then remain immutable while a service
+// advances at the deterministic simulation cadence. visual_time_seconds is
+// retained on build_rail_mesh for source compatibility with older callers.
+[[nodiscard]] RoadRenderMesh build_rail_service_train_visuals(
+    const rail::RailNetwork& network, double visual_time_seconds = 0.0,
+    const terrain::TerrainHeightfield* terrain = nullptr,
+    const RoadRenderBounds* render_bounds = nullptr);
+
 // Construction-only preview. It deliberately does not touch RailNetwork;
 // the authoritative edge is still created by the click handler. A point
 // span with two or more positions draws a connected bend preview.
