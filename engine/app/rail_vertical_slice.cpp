@@ -1,4 +1,5 @@
 #include "engine/app/rail_vertical_slice.h"
+#include "engine/graphics/asset_preview.h"
 
 #include <algorithm>
 #include <cmath>
@@ -16,18 +17,6 @@ bool ensure_parent_directory(const std::filesystem::path& path, std::string& err
     if (!filesystem_error) return true;
     error = "Could not create rail preset artifact directory: " + filesystem_error.message();
     return false;
-}
-
-const rail::RailNode* find_node(const rail::RailNetwork& network, rail::RailNodeId id) {
-    const auto found = std::find_if(network.nodes().begin(), network.nodes().end(),
-        [id](const auto& node) { return node.id == id; });
-    return found == network.nodes().end() ? nullptr : &*found;
-}
-
-const rail::RailEdge* find_edge(const rail::RailNetwork& network, rail::RailEdgeId id) {
-    const auto found = std::find_if(network.edges().begin(), network.edges().end(),
-        [id](const auto& edge) { return edge.id == id; });
-    return found == network.edges().end() ? nullptr : &*found;
 }
 
 const rail::RailService* find_service(const rail::RailNetwork& network,
@@ -57,16 +46,37 @@ graphics::RailPresetPlacement station_placement(const rail::RailNetwork& network
     double fallback_elevation) {
     graphics::RailPresetPlacement placement{fallback_x, fallback_z, fallback_elevation, 0.0};
     placement = {station.x, station.z, station.elevation, 0.0};
-
-    const rail::RailEdge* edge = nullptr;
-    if (!station.connected_edges.empty()) edge = find_edge(network, station.connected_edges.front());
-    if (edge == nullptr && !network.edges().empty()) edge = &network.edges().front();
-    if (edge == nullptr) return placement;
-    const auto* from = find_node(network, edge->from);
-    const auto* to = find_node(network, edge->to);
-    if (from != nullptr && to != nullptr)
-        placement.heading_radians = std::atan2(to->z - from->z, to->x - from->x);
+    // The first station recipe has canonical east-west physical ports.  An
+    // approach may arrive diagonally, but rotating only its render asset would
+    // make the visible track disagree with snapping and routing topology.
+    (void)network;
     return placement;
+}
+
+bool station_visual_intersects_bounds(const rail::RailStation& station,
+    const graphics::RoadRenderBounds* bounds) noexcept {
+    if (bounds == nullptr) return true;
+    constexpr double half_x = rail::rail_standard_station_half_length + 0.5;
+    constexpr double half_z = 5.0;
+    return station.x + half_x >= bounds->minimum_x &&
+        station.x - half_x <= bounds->maximum_x &&
+        station.z + half_z >= bounds->minimum_y &&
+        station.z - half_z <= bounds->maximum_y;
+}
+
+graphics::RoadRenderMesh place_station_decorator(const graphics::RoadRenderMesh& local,
+    const graphics::RailPresetPlacement& placement) {
+    auto placed = local;
+    const double cosine = std::cos(placement.heading_radians);
+    const double sine = std::sin(placement.heading_radians);
+    for (auto& vertex : placed.vertices) {
+        const double local_x = vertex.position[0];
+        const double local_z = vertex.position[2];
+        vertex.position[0] = static_cast<float>(placement.x + local_x * cosine - local_z * sine);
+        vertex.position[1] += static_cast<float>(placement.elevation);
+        vertex.position[2] = static_cast<float>(placement.z + local_x * sine + local_z * cosine);
+    }
+    return placed;
 }
 
 bool append_mesh(graphics::RoadRenderMesh& destination,
@@ -211,6 +221,38 @@ RailVerticalSliceRuntime::runtime_for_station_binding(
         return std::nullopt;
     }
     return runtime;
+}
+
+const graphics::RoadRenderMesh* RailVerticalSliceRuntime::station_asset_decorator(
+    const rail::StationDocumentRevision& binding,
+    const assets::PublishedAssetCatalog* catalog,
+    const std::filesystem::path& asset_root) const {
+    if (catalog == nullptr || asset_root.empty()) return nullptr;
+    const auto* document = catalog->resolve(binding.source_asset);
+    if (document == nullptr) return nullptr;
+    const auto document_hash = assets::deterministic_hash(*document);
+    const auto normalized_root = asset_root.lexically_normal();
+    const auto found = std::find_if(station_decorator_cache_.begin(),
+        station_decorator_cache_.end(), [&](const StationDecoratorCacheEntry& entry) {
+            return entry.revision == binding.source_asset &&
+                entry.document_hash == document_hash && entry.asset_root == normalized_root;
+        });
+    if (found != station_decorator_cache_.end()) return &found->mesh;
+
+    graphics::RoadRenderMesh loaded;
+    if (!graphics::load_asset_preview_obj(normalized_root, *document, loaded, nullptr))
+        return nullptr;
+    if (loaded.vertices.empty() || loaded.indices.empty()) return nullptr;
+    // Rail meshes require one semantic code per vertex.  Material parameters
+    // remain packed in road_flags by the safe OBJ preview importer.
+    loaded.structural_values.assign(loaded.vertices.size(),
+        graphics::rail_station_visual_code);
+    constexpr std::size_t maximum_cached_station_decorators = 8U;
+    if (station_decorator_cache_.size() >= maximum_cached_station_decorators)
+        station_decorator_cache_.erase(station_decorator_cache_.begin());
+    station_decorator_cache_.push_back({binding.source_asset, document_hash,
+        normalized_root, std::move(loaded)});
+    return &station_decorator_cache_.back().mesh;
 }
 
 void RailVerticalSliceRuntime::set_train_presentation(bool visible, std::string_view status) {
@@ -500,17 +542,44 @@ std::span<const rail::RailVehiclePose> RailVerticalSliceRuntime::train_poses() c
 
 bool RailVerticalSliceRuntime::append_static_visuals(graphics::RoadRenderMesh& rail_mesh,
     const rail::RailNetwork& network, double fallback_x, double fallback_z,
-    double fallback_elevation, RailVerticalSliceMeshMetrics* metrics) const {
+    double fallback_elevation, RailVerticalSliceMeshMetrics* metrics,
+    const graphics::RoadRenderBounds* render_bounds,
+    const assets::PublishedAssetCatalog* asset_catalog,
+    const std::filesystem::path& asset_root) const {
     if (metrics != nullptr) *metrics = {};
     graphics::RoadRenderMesh station_mesh;
+    bool active_binding_is_placed = false;
     for (const auto& station : network.stations()) {
         if (!station.document_revision.bound()) continue;
+        active_binding_is_placed = active_binding_is_placed ||
+            (station_binding_ && station.document_revision == *station_binding_);
+        if (!station_visual_intersects_bounds(station, render_bounds)) continue;
         const auto runtime = runtime_for_station_binding(station.document_revision);
-        if (!runtime) return false;
+        if (!runtime) continue;
+        const auto placement = station_placement(network, station, fallback_x, fallback_z,
+            fallback_elevation);
         const auto visual = graphics::build_station_preset_visual(*runtime,
-            station_placement(network, station, fallback_x, fallback_z,
-                fallback_elevation));
+            placement);
         if (visual.vertices.empty() || !append_mesh(station_mesh, visual)) return false;
+        if (const auto* decorator = station_asset_decorator(station.document_revision,
+                asset_catalog, asset_root)) {
+            const auto placed = place_station_decorator(*decorator, placement);
+            if (!append_mesh(station_mesh, placed)) return false;
+        }
+    }
+    // The active authoring preset is a preview, not shared placed state.  Show
+    // it at the editor fallback only until a station with that exact immutable
+    // binding exists; clearing the preset never removes placed station assets.
+    if (station_visible_ && station_binding_ && !active_binding_is_placed) {
+        const graphics::RailPresetPlacement preview{fallback_x, fallback_z,
+            fallback_elevation, 0.0};
+        const auto visual = graphics::build_station_preset_visual(station_runtime_, preview);
+        if (visual.vertices.empty() || !append_mesh(station_mesh, visual)) return false;
+        if (const auto* decorator = station_asset_decorator(*station_binding_, asset_catalog,
+                asset_root)) {
+            const auto placed = place_station_decorator(*decorator, preview);
+            if (!append_mesh(station_mesh, placed)) return false;
+        }
     }
     if (!append_mesh(rail_mesh, station_mesh)) return false;
     if (metrics != nullptr) {

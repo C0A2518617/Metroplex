@@ -7119,6 +7119,8 @@ void persistence_tests() {
     const auto path = std::filesystem::temp_directory_path() / "metroplex_persistence_test.mplxsave";
     const auto bad_path = std::filesystem::temp_directory_path() / "metroplex_persistence_test_bad.mplxsave";
     const auto legacy_path = std::filesystem::temp_directory_path() / "metroplex_persistence_test_v15.mplxsave";
+    const auto rail_v2_path = std::filesystem::temp_directory_path() /
+        "metroplex_persistence_test_rail_v2.mplxsave";
     world::ChunkWorld world({1'000, 4, 0x515A7E});
     economy::AggregateEconomy economy(world);
     water::WaterNetwork water;
@@ -7308,6 +7310,105 @@ void persistence_tests() {
     std::ifstream input(path, std::ios::binary);
     std::vector<char> bytes((std::istreambuf_iterator<char>(input)), {});
     CHECK(!bytes.empty());
+    // Exercise the real on-disk Rail v2 decoder.  Rail is the final section,
+    // so removing the v3 per-station 37-byte immutable binding records does
+    // not require relocating any other payload.
+    auto rail_v2_bytes = bytes;
+    const auto v2_read_u32 = [&rail_v2_bytes](std::size_t offset) {
+        std::uint32_t value = 0U;
+        for (std::size_t byte = 0U; byte < 4U; ++byte)
+            value |= static_cast<std::uint32_t>(static_cast<unsigned char>(
+                rail_v2_bytes[offset + byte])) << (byte * 8U);
+        return value;
+    };
+    const auto v2_read_u64 = [&rail_v2_bytes](std::size_t offset) {
+        std::uint64_t value = 0U;
+        for (std::size_t byte = 0U; byte < 8U; ++byte)
+            value |= static_cast<std::uint64_t>(static_cast<unsigned char>(
+                rail_v2_bytes[offset + byte])) << (byte * 8U);
+        return value;
+    };
+    const auto v2_write_u32 = [&rail_v2_bytes](std::size_t offset, std::uint32_t value) {
+        for (std::size_t byte = 0U; byte < 4U; ++byte)
+            rail_v2_bytes[offset + byte] = static_cast<char>(value >> (byte * 8U));
+    };
+    const auto v2_write_u64 = [&rail_v2_bytes](std::size_t offset, std::uint64_t value) {
+        for (std::size_t byte = 0U; byte < 8U; ++byte)
+            rail_v2_bytes[offset + byte] = static_cast<char>(value >> (byte * 8U));
+    };
+    const auto v2_hash_range = [&rail_v2_bytes](std::size_t begin, std::size_t length) {
+        std::uint64_t hash = 1469598103934665603ULL;
+        for (std::size_t offset = begin; offset < begin + length; ++offset) {
+            hash ^= static_cast<unsigned char>(rail_v2_bytes[offset]);
+            hash *= 1099511628211ULL;
+        }
+        return hash;
+    };
+    const auto v2_directory_count = v2_read_u32(20U);
+    std::size_t rail_directory_entry = std::numeric_limits<std::size_t>::max();
+    for (std::uint32_t index = 0U; index < v2_directory_count; ++index) {
+        const auto entry = 40U + static_cast<std::size_t>(index) * 32U;
+        if (v2_read_u32(entry) == static_cast<std::uint32_t>(
+                persistence::SaveSectionId::Rail)) {
+            rail_directory_entry = entry;
+            break;
+        }
+    }
+    CHECK(rail_directory_entry != std::numeric_limits<std::size_t>::max());
+    const auto rail_payload_offset = static_cast<std::size_t>(
+        v2_read_u64(rail_directory_entry + 8U));
+    const auto rail_v3_size = static_cast<std::size_t>(
+        v2_read_u64(rail_directory_entry + 16U));
+    CHECK(v2_read_u32(rail_directory_entry + 4U) == 3U &&
+        rail_payload_offset + rail_v3_size == rail_v2_bytes.size());
+    std::size_t rail_cursor = rail_payload_offset;
+    rail_cursor += 8U + state.rail.nodes.size() * 32U;
+    rail_cursor += 8U + state.rail.edges.size() * 75U;
+    rail_cursor += 8U;
+    std::vector<std::size_t> station_revision_offsets;
+    station_revision_offsets.reserve(state.rail.stations.size());
+    for (const auto& station : state.rail.stations) {
+        rail_cursor += 93U + station.name.size() + station.connected_edges.size() * 8U;
+        station_revision_offsets.push_back(rail_cursor);
+        rail_cursor += 37U;
+    }
+    CHECK(rail_cursor <= rail_payload_offset + rail_v3_size);
+    for (auto iterator = station_revision_offsets.rbegin();
+        iterator != station_revision_offsets.rend(); ++iterator) {
+        CHECK(*iterator + 37U <= rail_v2_bytes.size());
+        rail_v2_bytes.erase(rail_v2_bytes.begin() + static_cast<std::ptrdiff_t>(*iterator),
+            rail_v2_bytes.begin() + static_cast<std::ptrdiff_t>(*iterator + 37U));
+    }
+    const auto rail_v2_size = rail_v3_size - station_revision_offsets.size() * 37U;
+    v2_write_u32(rail_directory_entry + 4U, 2U);
+    v2_write_u64(rail_directory_entry + 16U, rail_v2_size);
+    v2_write_u64(rail_directory_entry + 24U,
+        v2_hash_range(rail_payload_offset, rail_v2_size));
+    v2_write_u64(24U, rail_v2_bytes.size());
+    v2_write_u64(32U, 0U);
+    v2_write_u64(32U, v2_hash_range(0U, rail_v2_bytes.size()));
+    { std::ofstream rail_v2_output(rail_v2_path, std::ios::binary | std::ios::trunc);
+      rail_v2_output.write(rail_v2_bytes.data(),
+          static_cast<std::streamsize>(rail_v2_bytes.size())); }
+    persistence::WorldSaveState rail_v2_loaded{};
+    persistence::SaveReport rail_v2_report{};
+    CHECK(persistence::load_world(rail_v2_path, rail_v2_loaded, &rail_v2_report, &error));
+    const auto rail_v2_section = std::find_if(rail_v2_report.sections.begin(),
+        rail_v2_report.sections.end(), [](const auto& section) {
+            return section.id == persistence::SaveSectionId::Rail;
+        });
+    CHECK(rail_v2_section != rail_v2_report.sections.end() &&
+        rail_v2_section->version == 2U);
+    CHECK(rail_v2_loaded.rail.services.size() == 1U &&
+        rail_v2_loaded.rail.services.front().stop_points == expected_rail_save_stops &&
+        rail_v2_loaded.rail.services.front().stop_points.front().track_index == 1U);
+    CHECK(std::all_of(rail_v2_loaded.rail.stations.begin(),
+        rail_v2_loaded.rail.stations.end(), [](const auto& station) {
+            return !station.document_revision.bound();
+        }));
+    rail::RailNetwork rail_v2_migrated;
+    CHECK(rail_v2_migrated.restore_persistent_state(rail_v2_loaded.rail) &&
+        rail_v2_migrated.validate_invariants());
     auto legacy_bytes = bytes;
     const auto read_u32 = [&legacy_bytes](std::size_t offset) {
         std::uint32_t value = 0U;
@@ -7363,6 +7464,7 @@ void persistence_tests() {
     std::filesystem::remove(path, fs_error);
     std::filesystem::remove(bad_path, fs_error);
     std::filesystem::remove(legacy_path, fs_error);
+    std::filesystem::remove(rail_v2_path, fs_error);
 }
 
 void rail_tests() {

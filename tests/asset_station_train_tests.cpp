@@ -350,6 +350,24 @@ int main() {
     CHECK(!rail::compile_train(unpublishedTrain, network, restarted, trainRuntime, &error));
     CHECK(restarted.publish(persistedDocument, publishRoot, republishedRef, &error) &&
         republishedRef == publishedRef && restarted.size() == 2);
+    CHECK(write_text(publishRoot / "station_decorator_a.obj",
+        "v -1 0 0\nv 1 0 0\nv 0 2 0\nf 1 2 3\n"));
+    CHECK(write_text(publishRoot / "station_decorator_b.obj",
+        "v -1 0 0\nv 1 0 0\nv 1 2 0\nv -1 2 0\nf 1 2 3 4\n"));
+    auto stationDecoratorA = persistedDocument;
+    stationDecoratorA.id = assets::make_test_asset_uuid(6'001U);
+    stationDecoratorA.name = "Station decorator A";
+    stationDecoratorA.mesh_path = "station_decorator_a.obj";
+    stationDecoratorA.transform = {};
+    auto stationDecoratorB = stationDecoratorA;
+    stationDecoratorB.id = assets::make_test_asset_uuid(6'002U);
+    stationDecoratorB.name = "Station decorator B";
+    stationDecoratorB.mesh_path = "station_decorator_b.obj";
+    stationDecoratorB.materials.front().emission = 0.75F;
+    assets::AssetRevision stationDecoratorRefA{};
+    assets::AssetRevision stationDecoratorRefB{};
+    CHECK(restarted.publish(stationDecoratorA, publishRoot, stationDecoratorRefA, &error));
+    CHECK(restarted.publish(stationDecoratorB, publishRoot, stationDecoratorRefB, &error));
 
     rail::RailPersistentState verticalRailState;
     verticalRailState.nodes = {{1, 0.0, 0.0, 1.0}, {2, 500.0, 0.0, 1.0}};
@@ -618,6 +636,15 @@ int main() {
     const auto westStationBinding = verticalSlice.active_station_binding();
     CHECK(westStationBinding && westStationBinding->source_asset == publishedRef &&
         westStationBinding->kind == rail::StationDocumentKind::SurfaceSidePlatform);
+    // Generating an authoring preset still produces a fallback preview before
+    // the immutable binding is attached to a placed station.
+    rail::RailNetwork emptyPreviewNetwork;
+    graphics::RoadRenderMesh activeStationPreview;
+    app::RailVerticalSliceMeshMetrics activeStationPreviewMetrics;
+    CHECK(verticalSlice.append_static_visuals(activeStationPreview, emptyPreviewNetwork,
+        12.0, 18.0, 2.0, &activeStationPreviewMetrics));
+    CHECK(activeStationPreviewMetrics.vertices > 0U &&
+        activeStationPreviewMetrics.indices > 0U && !activeStationPreview.vertices.empty());
     app::RailVerticalSliceRuntime alternateStationSlice;
     const auto alternateStationPath = verticalRoot / "surface_side_platform_v2.mstation";
     CHECK(alternateStationSlice.generate_station(newerRef, restarted,
@@ -630,6 +657,71 @@ int main() {
     CHECK(network.stations().size() == 2U &&
         network.stations()[0].document_revision == *westStationBinding &&
         network.stations()[1].document_revision == *eastStationBinding);
+    // A diagonal approach must not rotate the fixed east-west station body
+    // away from its physical ports.  Its authored extent is the same 21 m as
+    // the canonical station topology, not the old 120 m prototype.
+    CHECK(diagonalNetwork.set_station_document(diagonalA, *westStationBinding));
+    graphics::RoadRenderMesh diagonalStationVisual;
+    app::RailVerticalSliceMeshMetrics diagonalStationMetrics;
+    const graphics::RoadRenderBounds diagonalStationBounds{-15.0, 5.0, 15.0, 35.0};
+    CHECK(verticalSlice.append_static_visuals(diagonalStationVisual, diagonalNetwork,
+        0.0, 20.0, 0.0, &diagonalStationMetrics, &diagonalStationBounds));
+    float minimumStationX = std::numeric_limits<float>::max();
+    float maximumStationX = std::numeric_limits<float>::lowest();
+    float minimumStationZ = std::numeric_limits<float>::max();
+    float maximumStationZ = std::numeric_limits<float>::lowest();
+    for (const auto& vertex : diagonalStationVisual.vertices) {
+        minimumStationX = std::min(minimumStationX, vertex.position[0]);
+        maximumStationX = std::max(maximumStationX, vertex.position[0]);
+        minimumStationZ = std::min(minimumStationZ, vertex.position[2]);
+        maximumStationZ = std::max(maximumStationZ, vertex.position[2]);
+    }
+    CHECK(maximumStationX - minimumStationX <=
+        static_cast<float>(rail::rail_standard_station_half_length * 2.0 + 0.01));
+    CHECK(maximumStationX - minimumStationX > 18.0F &&
+        maximumStationZ - minimumStationZ < 10.0F);
+
+    // Distinct immutable Asset Builder revisions decorate otherwise identical
+    // structural stations with distinct safe OBJ geometry.
+    app::RailVerticalSliceRuntime decoratorSliceA;
+    app::RailVerticalSliceRuntime decoratorSliceB;
+    const auto decoratorArtifactA = verticalRoot / "decorator_a.mstation";
+    const auto decoratorArtifactB = verticalRoot / "decorator_b.mstation";
+    CHECK(decoratorSliceA.generate_station(stationDecoratorRefA, restarted,
+        decoratorArtifactA, &error));
+    CHECK(decoratorSliceB.generate_station(stationDecoratorRefB, restarted,
+        decoratorArtifactB, &error));
+    rail::RailNetwork decoratorNetworkA;
+    rail::RailNetwork decoratorNetworkB;
+    const auto decoratorBindingA = decoratorSliceA.active_station_binding();
+    const auto decoratorBindingB = decoratorSliceB.active_station_binding();
+    CHECK(decoratorBindingA && decoratorBindingB);
+    CHECK(decoratorNetworkA.add_station(0.0, 0.0, "Decorator A", topologyTerrain,
+        2U, rail::RailElevationMode::Surface, *decoratorBindingA) != 0U);
+    CHECK(decoratorNetworkB.add_station(0.0, 0.0, "Decorator B", topologyTerrain,
+        2U, rail::RailElevationMode::Surface, *decoratorBindingB) != 0U);
+    graphics::RoadRenderMesh decoratedStationA;
+    graphics::RoadRenderMesh decoratedStationB;
+    app::RailVerticalSliceMeshMetrics decoratedMetricsA;
+    app::RailVerticalSliceMeshMetrics decoratedMetricsB;
+    CHECK(decoratorSliceA.append_static_visuals(decoratedStationA, decoratorNetworkA,
+        0.0, 0.0, 0.0, &decoratedMetricsA, nullptr, &restarted, publishRoot));
+    CHECK(decoratorSliceB.append_static_visuals(decoratedStationB, decoratorNetworkB,
+        0.0, 0.0, 0.0, &decoratedMetricsB, nullptr, &restarted, publishRoot));
+    CHECK(decoratedMetricsA.vertices + 3U == decoratedMetricsB.vertices &&
+        decoratedMetricsA.indices + 3U == decoratedMetricsB.indices);
+    CHECK(decoratedStationA.structural_values.size() == decoratedStationA.vertices.size() &&
+        decoratedStationB.structural_values.size() == decoratedStationB.vertices.size());
+
+    // Bound station assets outside the local rail rectangle contribute no
+    // geometry, while their immutable state remains intact.
+    graphics::RoadRenderMesh culledStationVisual;
+    app::RailVerticalSliceMeshMetrics culledStationMetrics;
+    const graphics::RoadRenderBounds remoteBounds{10'000.0, 10'000.0, 10'100.0, 10'100.0};
+    CHECK(verticalSlice.append_static_visuals(culledStationVisual, network,
+        0.0, 0.0, 0.0, &culledStationMetrics, &remoteBounds));
+    CHECK(culledStationMetrics.vertices == 0U && culledStationMetrics.indices == 0U &&
+        culledStationVisual.vertices.empty());
     const auto boundStationState = network.capture_persistent_state();
     rail::RailNetwork boundStationReload;
     CHECK(boundStationReload.restore_persistent_state(boundStationState, &error));

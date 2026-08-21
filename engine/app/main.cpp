@@ -7227,7 +7227,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     if (!rail_vertical_slice.append_static_visuals(rail_mesh, rail_network,
                         camera.center_x, camera.center_y,
                         terrain_heightfield.sample_render_height(camera.center_x, camera.center_y),
-                        &slice_metrics) &&
+                        &slice_metrics, &rail_render_bounds, &published_asset_catalog,
+                        runtime_paths.asset_root) &&
                         rail_static_slice_revision_changed) {
                         core::log(core::LogLevel::Warning,
                             "Static rail preset mesh rejected; preserving the base rail mesh");

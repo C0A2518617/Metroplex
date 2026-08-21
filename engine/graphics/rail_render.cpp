@@ -259,47 +259,49 @@ RoadRenderMesh build_rail_mesh(const rail::RailNetwork& network, double visual_t
             terrain->sample_render_height(station.x, station.z) : station.elevation;
         const double heading = station_heading(network, station);
         const auto platform_count = std::max(1U, std::min(station.platforms, 8U));
-        // A station is a 2-platform/2-track asset even before the player has
-        // connected approach tracks. This makes placement legible and gives
-        // the later connection a consistent visual centreline.
         const double tx = std::cos(heading);
         const double tz = std::sin(heading);
         const double nx = -tz;
         const double nz = tx;
-        const float station_ballast[] = {0.20F, 0.17F, 0.15F, 1.0F};
-        const float station_track[] = {0.10F, 0.12F, 0.15F, 1.0F};
-        const float station_rail[] = {0.66F, 0.70F, 0.73F, 1.0F};
-        const float station_sleeper[] = {0.30F, 0.23F, 0.17F, 1.0F};
-        for (const double track_offset : std::array<double, 2U>{
-                 -rail::rail_standard_station_track_offset,
-                 rail::rail_standard_station_track_offset}) {
-            const RailPathSample first{station.x + nx * track_offset - tx * rail::rail_standard_station_half_length,
-                station.z + nz * track_offset - tz * rail::rail_standard_station_half_length, elevation};
-            const RailPathSample second{station.x + nx * track_offset + tx * rail::rail_standard_station_half_length,
-                station.z + nz * track_offset + tz * rail::rail_standard_station_half_length, elevation};
-            quad(mesh, first.x, first.z, first.elevation, second.x, second.z, second.elevation,
-                0.92, station_ballast, rail_track_visual_code);
-            offset_ribbon(mesh, first, second, 0.0, 0.15, station_track, rail_track_visual_code, 0.050);
-            offset_ribbon(mesh, first, second, -0.36, 0.035, station_rail, rail_track_visual_code, 0.085);
-            offset_ribbon(mesh, first, second, 0.36, 0.035, station_rail, rail_track_visual_code, 0.085);
-            for (std::size_t sleeper_index = 0U; sleeper_index <= 7U; ++sleeper_index)
-                sleeper(mesh, first, second, static_cast<double>(sleeper_index) / 7.0,
-                    station_sleeper, rail_track_visual_code);
+        if (!station.document_revision.bound()) {
+            // Generic stations own their complete base visual.  A bound fixed
+            // recipe is emitted by RailVerticalSliceRuntime instead, so it
+            // must not receive a second overlapping platform/track body here.
+            const float station_ballast[] = {0.20F, 0.17F, 0.15F, 1.0F};
+            const float station_track[] = {0.10F, 0.12F, 0.15F, 1.0F};
+            const float station_rail[] = {0.66F, 0.70F, 0.73F, 1.0F};
+            const float station_sleeper[] = {0.30F, 0.23F, 0.17F, 1.0F};
+            for (const double track_offset : std::array<double, 2U>{
+                     -rail::rail_standard_station_track_offset,
+                     rail::rail_standard_station_track_offset}) {
+                const RailPathSample first{station.x + nx * track_offset - tx * rail::rail_standard_station_half_length,
+                    station.z + nz * track_offset - tz * rail::rail_standard_station_half_length, elevation};
+                const RailPathSample second{station.x + nx * track_offset + tx * rail::rail_standard_station_half_length,
+                    station.z + nz * track_offset + tz * rail::rail_standard_station_half_length, elevation};
+                quad(mesh, first.x, first.z, first.elevation, second.x, second.z, second.elevation,
+                    0.92, station_ballast, rail_track_visual_code);
+                offset_ribbon(mesh, first, second, 0.0, 0.15, station_track, rail_track_visual_code, 0.050);
+                offset_ribbon(mesh, first, second, -0.36, 0.035, station_rail, rail_track_visual_code, 0.085);
+                offset_ribbon(mesh, first, second, 0.36, 0.035, station_rail, rail_track_visual_code, 0.085);
+                for (std::size_t sleeper_index = 0U; sleeper_index <= 7U; ++sleeper_index)
+                    sleeper(mesh, first, second, static_cast<double>(sleeper_index) / 7.0,
+                        station_sleeper, rail_track_visual_code);
+            }
+            const double platform_spacing = platform_count == 2U ? 6.4 : 3.0;
+            for (std::uint32_t platform = 0U; platform < platform_count; ++platform) {
+                const double offset = (static_cast<double>(platform) -
+                    static_cast<double>(platform_count - 1U) * 0.5) * platform_spacing;
+                oriented_platform(mesh, station.x, station.z, elevation, heading,
+                    18.0, 1.15, station_color, rail_station_visual_code, offset, 0.08,
+                    rail_station_concrete_surface << road_render_surface_shift);
+                oriented_platform(mesh, station.x, station.z, elevation, heading,
+                    17.2, 0.055, platform_edge_color, rail_station_visual_code,
+                    offset + (platform == 0U ? -0.92 : 0.92), 0.125,
+                    rail_station_tile_surface << road_render_surface_shift);
+            }
+            box(mesh, station.x, station.z, elevation + 0.02, 0.22F, platform_edge_color,
+                rail_station_visual_code, rail_station_tactile_dot_surface << road_render_surface_shift);
         }
-        const double platform_spacing = platform_count == 2U ? 6.4 : 3.0;
-        for (std::uint32_t platform = 0U; platform < platform_count; ++platform) {
-            const double offset = (static_cast<double>(platform) -
-                static_cast<double>(platform_count - 1U) * 0.5) * platform_spacing;
-            oriented_platform(mesh, station.x, station.z, elevation, heading,
-                18.0, 1.15, station_color, rail_station_visual_code, offset, 0.08,
-                rail_station_concrete_surface << road_render_surface_shift);
-            oriented_platform(mesh, station.x, station.z, elevation, heading,
-                17.2, 0.055, platform_edge_color, rail_station_visual_code,
-                offset + (platform == 0U ? -0.92 : 0.92), 0.125,
-                rail_station_tile_surface << road_render_surface_shift);
-        }
-        box(mesh, station.x, station.z, elevation + 0.02, 0.22F, platform_edge_color,
-            rail_station_visual_code, rail_station_tactile_dot_surface << road_render_surface_shift);
         // Each of the two station tracks owns a visible boarding target. The
         // neutral cyan rings make a bare station legible; service planning
         // draws its own route-coloured rings above them.
@@ -629,6 +631,9 @@ RoadRenderMesh build_station_preset_visual(const rail::StationRuntimeDescriptor&
     const float tactile_color[] = {0.86F, 0.66F, 0.08F, 1.0F};
     const float track_color[] = {0.16F, 0.19F, 0.24F, 1.0F};
     const float building_color[] = {0.46F, 0.48F, 0.50F, 1.0F};
+    constexpr double station_track_length = rail::rail_standard_station_half_length * 2.0;
+    constexpr double station_platform_length = station_track_length - 3.0;
+    constexpr double station_tactile_length = station_platform_length - 0.8;
     std::size_t platform_index = 0;
     std::size_t track_index = 0;
     const auto station_surface_flags = [](std::uint32_t surface) noexcept {
@@ -641,12 +646,12 @@ RoadRenderMesh build_station_preset_visual(const rail::StationRuntimeDescriptor&
             oriented_prism(mesh, placement.x - std::sin(placement.heading_radians) * side,
                 placement.z + std::cos(placement.heading_radians) * side,
                 placement.elevation + component.elevation, placement.heading_radians,
-                120.0, 3.0, 0.35, platform_color, rail_station_visual_code,
+                station_platform_length, 3.0, 0.35, platform_color, rail_station_visual_code,
                 station_surface_flags(rail_station_tile_surface));
             oriented_prism(mesh, placement.x - std::sin(placement.heading_radians) * track_side,
                 placement.z + std::cos(placement.heading_radians) * track_side,
                 placement.elevation + component.elevation + 0.36, placement.heading_radians,
-                116.0, 0.34, 0.025, tactile_color, rail_station_visual_code,
+                station_tactile_length, 0.34, 0.025, tactile_color, rail_station_visual_code,
                 station_surface_flags(rail_station_tactile_dot_surface));
             oriented_prism(mesh, placement.x - std::sin(placement.heading_radians) * side,
                 placement.z + std::cos(placement.heading_radians) * side,
@@ -654,11 +659,13 @@ RoadRenderMesh build_station_preset_visual(const rail::StationRuntimeDescriptor&
                 6.0, 1.45, 0.022, tactile_color, rail_station_visual_code,
                 station_surface_flags(rail_station_tactile_stripe_surface));
         } else if (component.type == rail::StationComponentType::Track) {
-            const double side = track_index++ % 2 == 0 ? -1.25 : 1.25;
+            const double side = track_index++ % 2 == 0 ?
+                -rail::rail_standard_station_track_offset :
+                rail::rail_standard_station_track_offset;
             oriented_prism(mesh, placement.x - std::sin(placement.heading_radians) * side,
                 placement.z + std::cos(placement.heading_radians) * side,
                 placement.elevation + component.elevation, placement.heading_radians,
-                120.0, 0.18, 0.12, track_color, rail_track_visual_code);
+                station_track_length, 0.18, 0.12, track_color, rail_track_visual_code);
         } else if (component.type == rail::StationComponentType::Concourse ||
             component.type == rail::StationComponentType::Entrance) {
             const double length = component.type == rail::StationComponentType::Concourse ? 18.0 : 5.0;

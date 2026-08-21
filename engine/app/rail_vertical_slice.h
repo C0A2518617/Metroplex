@@ -14,6 +14,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace metroplex::app {
 
@@ -82,7 +83,10 @@ public:
     // action changes their content or visibility.
     bool append_static_visuals(graphics::RoadRenderMesh& rail_mesh,
         const rail::RailNetwork& network, double fallback_x, double fallback_z,
-        double fallback_elevation, RailVerticalSliceMeshMetrics* metrics = nullptr) const;
+        double fallback_elevation, RailVerticalSliceMeshMetrics* metrics = nullptr,
+        const graphics::RoadRenderBounds* render_bounds = nullptr,
+        const assets::PublishedAssetCatalog* asset_catalog = nullptr,
+        const std::filesystem::path& asset_root = {}) const;
     // The train is a tiny independently uploaded overlay.  Its geometry is
     // rebuilt only at the simulation pose cadence and is never appended to
     // the static topology mesh.
@@ -111,6 +115,16 @@ private:
     void invalidate_static_visual() noexcept;
     void invalidate_train_visual() noexcept;
 
+    struct StationDecoratorCacheEntry {
+        assets::AssetRevision revision{};
+        std::uint64_t document_hash = 0U;
+        std::filesystem::path asset_root;
+        graphics::RoadRenderMesh mesh;
+    };
+    [[nodiscard]] const graphics::RoadRenderMesh* station_asset_decorator(
+        const rail::StationDocumentRevision&, const assets::PublishedAssetCatalog*,
+        const std::filesystem::path&) const;
+
     bool station_visible_ = false;
     bool train_visible_ = false;
     bool train_loaded_ = false;
@@ -129,6 +143,10 @@ private:
     std::uint64_t static_visual_revision_ = 0U;
     std::uint64_t train_visual_revision_ = 0U;
     std::uint64_t revision_ = 0U;
+    // Published revisions are immutable.  Cache a small number of successfully
+    // decoded local-space decorators so rail mesh rebuilds never re-read the
+    // same OBJ for every placed station.
+    mutable std::vector<StationDecoratorCacheEntry> station_decorator_cache_;
 };
 
 } // namespace metroplex::app
