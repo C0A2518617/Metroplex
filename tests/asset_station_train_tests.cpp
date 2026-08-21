@@ -440,6 +440,15 @@ int main() {
     const auto portSnap = topologyNetwork.find_snap_target({portsA[1].x + 0.1, portsA[1].z, 1.0,
         rail::RailElevationMode::Surface, false, true, false});
     CHECK(portSnap && portSnap->kind == rail::RailSnapKind::StationPort && portSnap->node_id == portsA[1].node_id);
+    // Close-zoom UI picking deliberately gives a station throat a wider
+    // magnetic target than a generic free rail end. A cursor visibly over the
+    // throat must resolve to the real topology node rather than leave a
+    // disconnected near-miss that only looks attached.
+    const auto robustPortSnap = topologyNetwork.find_snap_target({portsA[1].x - 1.20,
+        portsA[1].z, 1.75, rail::RailElevationMode::Surface, false, true, false});
+    CHECK(robustPortSnap && robustPortSnap->kind == rail::RailSnapKind::StationPort &&
+        robustPortSnap->node_id == portsA[1].node_id && robustPortSnap->track_index == 0U &&
+        robustPortSnap->end_index == 1U);
     const auto destinationSnap = topologyNetwork.find_snap_target({portsB[0].x - 0.1, portsB[0].z, 1.0,
         rail::RailElevationMode::Surface, false, true, false});
     CHECK(destinationSnap && destinationSnap->kind == rail::RailSnapKind::StationPort &&
@@ -500,6 +509,36 @@ int main() {
         pairedApproach.segments[0].to != pairedApproach.segments[2].to);
     const auto portRoute = topologyNetwork.route_between_stations(topologyStationA, topologyStationB);
     CHECK(portRoute.size() == 2U && std::all_of(portRoute.begin(), portRoute.end(),
+        [&pairedApproach](const auto edge) {
+            return std::find(pairedApproach.edge_ids.begin(), pairedApproach.edge_ids.end(), edge) !=
+                pairedApproach.edge_ids.end();
+        }));
+    const auto route_for_track = [&](std::uint32_t track) {
+        const auto start = topologyNetwork.station_stop(topologyStationA, track);
+        const auto end = topologyNetwork.station_stop(topologyStationB, track);
+        CHECK(start && end);
+        rail::RailServiceStop start_ref{};
+        rail::RailServiceStop end_ref{};
+        if (start && end) {
+            start_ref.station_id = start->station_id;
+            start_ref.stop_node_id = start->node_id;
+            start_ref.track_index = start->track_index;
+            end_ref.station_id = end->station_id;
+            end_ref.stop_node_id = end->node_id;
+            end_ref.track_index = end->track_index;
+        }
+        return topologyNetwork.route_between_stops(start_ref, end_ref);
+    };
+    const auto platformZeroRoute = route_for_track(0U);
+    const auto platformOneRoute = route_for_track(1U);
+    CHECK(platformZeroRoute.size() == 2U && platformOneRoute.size() == 2U &&
+        platformZeroRoute != platformOneRoute);
+    CHECK(std::all_of(platformZeroRoute.begin(), platformZeroRoute.end(),
+        [&pairedApproach](const auto edge) {
+            return std::find(pairedApproach.edge_ids.begin(), pairedApproach.edge_ids.end(), edge) !=
+                pairedApproach.edge_ids.end();
+        }));
+    CHECK(std::all_of(platformOneRoute.begin(), platformOneRoute.end(),
         [&pairedApproach](const auto edge) {
             return std::find(pairedApproach.edge_ids.begin(), pairedApproach.edge_ids.end(), edge) !=
                 pairedApproach.edge_ids.end();

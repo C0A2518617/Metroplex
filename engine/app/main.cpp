@@ -122,6 +122,8 @@ std::string_view terrain_tool_mode_name(TerrainToolMode mode) noexcept {
 using RailWorldPoint = metroplex::transport::RoadWorldPosition;
 
 constexpr double rail_auto_curve_maximum_angle_degrees = 52.0;
+constexpr double rail_station_port_snap_minimum_radius = 1.75;
+constexpr double rail_station_port_snap_maximum_radius = 4.0;
 
 double rail_path_length(std::span<const RailWorldPoint> points) noexcept {
     double result = 0.0;
@@ -5728,10 +5730,24 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     rail::RailElevationMode::Elevated : player_ui.active_option == ui::UiControlId::RailTrackUnderground ?
                     rail::RailElevationMode::Underground : rail::RailElevationMode::Surface;
                 if ((rail_track_active || rail_depot_active) && rail_snap_enabled) {
-                    const double snap_radius = std::clamp(camera.world_height * 0.006, 0.75, 3.0);
-                    rail_cursor_snap = rail_network.find_snap_target({cursor.x, cursor.y, snap_radius,
-                        rail_depot_active ? rail::RailElevationMode::Surface : rail_active_elevation,
-                        true, rail_track_active || rail_depot_active, false});
+                    const auto snap_elevation = rail_depot_active ?
+                        rail::RailElevationMode::Surface : rail_active_elevation;
+                    const double station_port_snap_radius = std::clamp(camera.world_height * 0.009,
+                        rail_station_port_snap_minimum_radius, rail_station_port_snap_maximum_radius);
+                    // A station throat is a small target at close zoom. Prefer
+                    // its real topology port over a visually adjacent free end
+                    // so a rail that looks connected cannot silently be built
+                    // as a disconnected near miss. Ordinary rail nodes retain
+                    // the tighter existing magnetic radius below.
+                    rail_cursor_snap = rail_network.find_snap_target({cursor.x, cursor.y,
+                        station_port_snap_radius, snap_elevation, false,
+                        rail_track_active || rail_depot_active, false});
+                    if (!rail_cursor_snap) {
+                        const double generic_snap_radius = std::clamp(camera.world_height * 0.006,
+                            0.75, 3.0);
+                        rail_cursor_snap = rail_network.find_snap_target({cursor.x, cursor.y,
+                            generic_snap_radius, snap_elevation, true, false, false});
+                    }
                     if (rail_cursor_snap) {
                         rail_cursor = {rail_cursor_snap->x, rail_cursor_snap->z};
                     }
@@ -6825,10 +6841,16 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             if (!rail_pending_start) {
                                 rail_pending_start = rail_cursor;
                                 rail_pending_start_snap = rail_cursor_snap;
-                                notification_feed.push(rail_curve_mode ?
-                                    "Rail start selected: choose a curve control point" :
-                                    "Rail start selected: choose an end point", ui::NotificationSeverity::Info,
-                                    utility_tick);
+                                const bool station_port_locked = rail_pending_start_snap &&
+                                    rail_pending_start_snap->kind == rail::RailSnapKind::StationPort;
+                                notification_feed.push(station_port_locked ?
+                                    (rail_curve_mode ?
+                                        "Station port locked: choose a curve control point" :
+                                        "Station port locked: choose an end point") :
+                                    (rail_curve_mode ?
+                                        "Rail start selected: choose a curve control point" :
+                                        "Rail start selected: choose an end point"),
+                                    ui::NotificationSeverity::Info, utility_tick);
                                 preview_upload_required = true;
                             } else if (rail_curve_mode && !rail_pending_control) {
                                 // A manual curve's middle click is intentionally
@@ -6893,9 +6915,94 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                                     notification_feed.push(construction_error,
                                         ui::NotificationSeverity::Warning, utility_tick);
                                 } else {
+                                    const auto before_construction = paired_station_approach ?
+                                        std::optional<rail::RailPersistentState>{
+                                            rail_network.capture_persistent_state()} :
+                                        std::optional<rail::RailPersistentState>{};
                                     const auto built = rail_network.build_tracks_atomic(requests,
                                         terrain_heightfield, &water_geography);
-                                    if (built.success()) {
+                                    bool station_port_contract_valid = built.success();
+                                    if (station_port_contract_valid && paired_station_approach) {
+                                        const std::size_t primary_segment_count =
+                                            rail_current_path.size() - 1U;
+                                        const std::size_t paired_segment_count =
+                                            rail_current_paired_path.size() - 1U;
+                                        station_port_contract_valid =
+                                            built.segments.size() ==
+                                                primary_segment_count + paired_segment_count;
+                                        const auto endpoint_matches = [&](const auto& snap,
+                                            std::size_t segment_index, bool from) {
+                                            return !snap || snap->kind != rail::RailSnapKind::StationPort ||
+                                                (segment_index < built.segments.size() &&
+                                                    (from ? built.segments[segment_index].from :
+                                                        built.segments[segment_index].to) == snap->node_id);
+                                        };
+                                        station_port_contract_valid = station_port_contract_valid &&
+                                            endpoint_matches(rail_pending_start_snap, 0U, true) &&
+                                            endpoint_matches(rail_cursor_snap,
+                                                primary_segment_count - 1U, false);
+                                        const auto paired_start = rail_pending_start_snap &&
+                                                rail_pending_start_snap->kind == rail::RailSnapKind::StationPort ?
+                                            rail_network.parallel_station_port(*rail_pending_start_snap) :
+                                            std::optional<rail::RailStationPort>{};
+                                        const auto paired_end = rail_cursor_snap &&
+                                                rail_cursor_snap->kind == rail::RailSnapKind::StationPort ?
+                                            rail_network.parallel_station_port(*rail_cursor_snap) :
+                                            std::optional<rail::RailStationPort>{};
+                                        station_port_contract_valid = station_port_contract_valid &&
+                                            (!paired_start ||
+                                                built.segments[primary_segment_count].from ==
+                                                    paired_start->node_id) &&
+                                            (!paired_end ||
+                                                built.segments[primary_segment_count +
+                                                    paired_segment_count - 1U].to ==
+                                                    paired_end->node_id);
+
+                                        // With two station endpoints, both
+                                        // platform tracks must immediately be
+                                        // routable. This catches a visually
+                                        // touching but topologically free end
+                                        // before the player pays for it.
+                                        if (station_port_contract_valid && rail_pending_start_snap &&
+                                            rail_cursor_snap &&
+                                            rail_pending_start_snap->kind == rail::RailSnapKind::StationPort &&
+                                            rail_cursor_snap->kind == rail::RailSnapKind::StationPort &&
+                                            rail_pending_start_snap->station_id !=
+                                                rail_cursor_snap->station_id) {
+                                            for (std::uint32_t track = 0U;
+                                                track < rail::rail_standard_station_track_count; ++track) {
+                                                const auto start_stop = rail_network.station_stop(
+                                                    rail_pending_start_snap->station_id, track);
+                                                const auto end_stop = rail_network.station_stop(
+                                                    rail_cursor_snap->station_id, track);
+                                                rail::RailServiceStop start_ref{};
+                                                rail::RailServiceStop end_ref{};
+                                                if (start_stop && end_stop) {
+                                                    start_ref.station_id = start_stop->station_id;
+                                                    start_ref.stop_node_id = start_stop->node_id;
+                                                    start_ref.track_index = start_stop->track_index;
+                                                    end_ref.station_id = end_stop->station_id;
+                                                    end_ref.stop_node_id = end_stop->node_id;
+                                                    end_ref.track_index = end_stop->track_index;
+                                                }
+                                                if (!start_stop || !end_stop ||
+                                                    rail_network.route_between_stops(start_ref,
+                                                        end_ref).empty()) {
+                                                    station_port_contract_valid = false;
+                                                    break;
+                                                }
+                                            }
+                                        }
+                                    }
+                                    if (built.success() && !station_port_contract_valid) {
+                                        std::string rollback_error;
+                                        if (before_construction)
+                                            (void)rail_network.restore_persistent_state(
+                                                *before_construction, &rollback_error);
+                                        notification_feed.push(
+                                            "Station connection rejected: both platform tracks must attach to real station ports",
+                                            ui::NotificationSeverity::Warning, utility_tick);
+                                    } else if (built.success()) {
                                         double total_cost = 0.0;
                                         for (const auto& segment : built.segments)
                                             total_cost += segment.estimated_cost;
@@ -7773,6 +7880,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         << ",\"snapEnabled\":" << (rail_snap_enabled ? "true" : "false")
                         << ",\"snapped\":" << (web_rail_track_active && rail_cursor_snap ? "true" : "false")
                         << ",\"snapLabel\":\"" << rail_snap_label(rail_cursor_snap) << "\""
+                        << ",\"startSnapped\":" << (rail_pending_start && rail_pending_start_snap ? "true" : "false")
+                        << ",\"startSnapLabel\":\"" << rail_snap_label(rail_pending_start_snap) << "\""
                         << ",\"manualCurve\":" << (rail_curve_mode ? "true" : "false")
                         << ",\"autoCurve\":" << (rail_current_path_auto_curve ? "true" : "false")
                         << ",\"singleApproach\":" << (rail_current_path_single_approach ? "true" : "false")
