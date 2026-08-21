@@ -186,6 +186,30 @@ Screenshot用Assetを短時間で反復制作できる状態を目標とする�
 - 任意AssetのWorld Save永続配置
 - 自由構成Station Builderと一般Train Builder UI
 
+### Phase 1直後 — authored BuildingをGrowableへ接続する
+
+Asset Builderの完成品を、住宅 / 商業 / 工業 / オフィスの自動建設へ使用する最初の縦切り。Phase 1のauthoring受入とは分離し、まず単一区画内の建て替えを完成させる。小建物をmeshとして合成・引き伸ばすのではなく、同じ敷地に適合する上位Assetへ交換する。
+
+- [ ] Building metadataへ用途、low / medium / high、建物level、基準footprint、道路正面、許容scale範囲を追加する。収容力や税収はsimulationを正とし、Asset側へ重複保存しない
+- [ ] Published `(UUID, revision)`を列挙し、parcel寸法、用途、密度、level、theme、deterministic seedから候補を選ぶ`BuildingAssetSelector`を実装する
+- [ ] `Vacant → Planned → UnderConstruction → Active`で選択Assetを表示し、建設中は共通proxyから開始できるようにする
+- [ ] level upは建物identityとparcelを維持したまま上位Assetへ建て替え、許容scale外のAssetは選ばない
+- [ ] `BuildingEntity`と`.mplxbuild`へ選択済みAsset revisionを保存し、旧saveをmigrationする
+- [ ] authored Assetが不足・破損している場合は既存procedural buildingへfallbackし、都市成長を停止させない
+- [ ] 住宅 / 商業 / 工業 / オフィス × low / medium / highの最低12枠で、更地から完成、save/load、level upまでE2E確認する
+
+**この縦切りでは実装しない:** 隣接する既存parcelの買収・統合、居住者補償、複雑な不整形敷地、建物mesh同士の結合。
+
+### Growable接続後 — SC4型Parcel Assembly
+
+需要、地価、用途、道路接続、再開発hysteresisを満たす隣接parcelを一つの`DevelopmentSite`として扱い、既存建物を解体して大型Assetへ建て替える。将来の統合に備え、Asset選択APIは単一`parcel_id`ではなく敷地geometryを入力にし、buildingとparcelの所有関係をselectorへ埋め込まない。
+
+- [ ] 複数parcel参照、統合footprint、道路正面、世代を持つ`DevelopmentSite`を追加する
+- [ ] 同一用途の隣接parcelを決定論的に探索し、保護建物、道路非接続、急斜面、統合cost超過を拒否する
+- [ ] `Active → RedevelopmentCandidate → acquisition / demolition → UnderConstruction → Active`を実装する
+- [ ] 統合・分割後もparcel / buildingのstale referenceが復活しないgeneration規則とsave migrationを追加する
+- [ ] 小規模住宅群から中層・大型住宅へ統合再開発するE2E fixtureを追加する
+
 ## 2. Rendering / Visual Improvement
 
 実装の有無とSteam掲載品質を分けて追跡する。技術基盤は存在するが、最後は同一sceneで総合目視判定する。

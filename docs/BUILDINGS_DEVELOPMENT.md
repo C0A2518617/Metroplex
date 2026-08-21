@@ -10,6 +10,12 @@ Development pressure is bounded to `[0,1]` and combines demand, vacancy, availab
 
 The lifecycle is `Vacant → Planned → UnderConstruction → Active → Declining → Abandoned → RedevelopmentCandidate → Demolished`. Construction duration varies by low/medium/high density and completion is held if material availability is critically low. Occupancy approaches demand through smoothing. Sustained low occupancy or viability decays condition; renewed demand and services can recover stock. Mixed-use buildings retain independent residential and commercial shares/capacity/occupancy.
 
+## Authored growable building direction
+
+The first Asset Builder integration keeps the existing parcel fixed while a building develops or levels up. A selector will filter immutable published `(UUID, revision)` assets by land use, density, building level, footprint, road-facing edge, theme and a bounded scale range, then make a deterministic weighted choice from the building variation seed. A level-up replaces the visual asset on the same parcel; it does not stretch windowed geometry arbitrarily or merge source meshes. Simulation remains authoritative for capacity, occupancy, viability and tax values. If no authored revision fits, the current procedural catalog remains the fallback so development cannot stall because content is incomplete.
+
+SC4-style parcel assembly is a later development milestone. It will represent adjacent parcels as a `DevelopmentSite`, demolish their existing buildings and select one larger authored asset for the combined footprint. The selection boundary therefore consumes site geometry rather than owning parcel aggregation. Acquisition, displacement, parcel generation changes, save migration and irregular-lot handling are intentionally outside the first authored-growable vertical slice.
+
 Chunk aggregates expose floor area, capacity, occupancy, vacancy and tax base. Municipality aggregates expose floor area, vacancy, building count and construction activity for finance, utilities, transport and regional systems.
 
 ## Simulation-to-render bridge
