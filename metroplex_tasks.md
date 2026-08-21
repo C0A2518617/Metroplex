@@ -3,7 +3,8 @@
 Codex向け開発タスク。マーケティング作業、Steamworks入力、動画制作等は含めない。
 
 - 最終更新: 2026-08-21
-- 基準: `HEAD 78ac6d2`
+- 基準commit: `d7c4626`
+- 作業branch: `codex/asset-builder-phase1`
 - 必須ビルド: `web-ui-release`
 - 現在の最優先目標: **8/24のSteam Store Screenshot撮影**
 
@@ -23,11 +24,13 @@ Codex向け開発タスク。マーケティング作業、Steamworks入力、�
 
 | 項目 | 現状 | 次の完了条件 |
 |---|---|---|
+| Asset Builder Phase 1 | 単一OBJの数値調整、Preview、Save、immutable Publish、駅・列車presetへのrevision接続まで実装済み | P0-0〜P0-5を順に閉じ、Building / Station Component / Propを外部DCCなしで作成・再編集・`.masset` Buildできる実UI E2Eを通す |
 | Rail vertical slice | 駅Topology、番線port、曲線・複線、路線draft、停車番線、車庫、列車runtime、Rail Save v4まで実装済み。現HEADの実UIではAsset生成、2駅配置、駅番線の認識、平行2線のvisualまで確認。正確なTopology接続はunit test済み | 現HEADで「2停車点→路線確定→車庫→列車生成→走行・停車→QuickSave→再起動Continue」を最初から最後まで通す |
 | 時間スケール | **未解決**。1xでも約4.8秒でゲーム内1年進む。20 Hzのsimulation tickと8 ticks/month、および列車runtimeの0.25秒/tickが実時間と不整合 | カレンダー・経済cadence・列車物理時間を分離し、1x/2x/4xを実UIで確認 |
 | Autosave | `8ab02a0`でevent historyを最新256件へ制限し、失敗時の毎tick再試行・ログ連打を修正。自動試験済み | 現HEADで60分soakとQuickSave/Continueを実施し、保存失敗・ログstormがないことを確認 |
 | 60 fps | `e71265a`時点のactive-rail fixtureはnon-capture max 15.7340 ms、16.67 ms超過0、全gate pass。`a3bc221`時点の3-runもmax 12.8751 / 14.0232 / 12.9003 msでpass | 最新2commit後の現HEADでstrict 3-run。単一fixtureの合格を全ゲーム状況の絶対保証とは呼ばない |
 | Screenshot quality | Renderer基盤は大きく進んだが、Steam掲載画像としての総合目視合格、撮影専用都市、5枚の最終構図は未完 | Lighting、Material、Terrain、Road、UI、Cameraを同一sceneで調整し、最低5枚を採用判定 |
+- 8/24まではScreenshot P0をDemo P0より優先する。Rail E2E、time scale、60-minute soakはScreenshot撮影を阻害する場合のみ先行し、それ以外は撮影後へ延期する。
 
 ## 今回までに完了したこと
 
@@ -76,9 +79,10 @@ Codex向け開発タスク。マーケティング作業、Steamworks入力、�
 
 ### Validation record
 
-- [x] `web-ui-release` build成功
-- [x] CTest **19/19** 成功
-- [x] UI icon asset verifyを含むCTest成功
+- [x] `d7c4626`の`web-ui-release`本体build成功
+- [x] `metroplex_tests`と`metroplex_asset_preview_tests`成功
+- [ ] `metroplex_asset_station_train_tests`のcompile回帰を修正。lambda内の`CHECK`が`return 1`へ展開され、戻り値型が衝突している
+- [ ] 修正後に現HEADの全CTestを再実行し、件数と結果を更新
 - [x] `8ab02a0` / `78ac6d2`の独立read-only reviewでP0/P1指摘なし
 - [ ] 現HEADのperformance 3-runと60分soak
 
@@ -103,20 +107,79 @@ Codex向け開発タスク。マーケティング作業、Steamworks入力、�
 
 ## 1. Asset Builder — screenshot-ready
 
-Screenshot用Assetを短時間で量産できる状態を目標とする。現在は「単一OBJを調整・保存・Publishし、駅/列車presetへ利用する」vertical sliceまで到達。
+Screenshot用Assetを短時間で反復制作できる状態を目標とする。現在は「単一OBJを数値調整し、Save / Publish / Previewして駅・列車presetへ渡す」vertical sliceまで到達している。長期製品仕様とPhase 1の境界は `Instruction.md` 0章を正とする。
 
-- [ ] 基本primitiveの生成・配置・変形
-- [ ] 複数primitiveから1 Assetを構成
-- [~] Material指定 — 現在は1 slot中心
-- [~] Texture指定・編集 — 参照とmetadata保存は実装済み、画像編集と汎用OBJ texture samplingは未完
-- [~] Reflection / Roughness等のMaterial parameter — parameterと廉価specular基盤あり
-- [~] Emission — parameterと限定runtime反映あり
-- [x] Asset保存 / Load / immutable Publish
-- [~] RuntimeへのAsset配置 — 駅decoratorと列車preset dependencyは実装済み、任意建物のWorld Save配置は未完
-- [ ] 建物を量産できるworkflow
-- [~] 建物・駅・鉄道車両・都市小物の共通authoring — 共通document/revision基盤と駅・列車sliceまで実装
+### Branch / integration policy
 
-**Phase 1完了条件:** 完全な3D DCCではなく、撮影に必要な建物・駅・列車を十分な速度で用意できること。
+- base: `codex/metroplex-builders-vertical-slice` (`d7c4626`)
+- work: `codex/asset-builder-phase1`
+- 既存vertical slice branchは比較・rollback用に固定し、Phase 1実装を直接積まない
+- Rail、Terrain、performance等の無関係な修正を同じcommitへ混ぜない
+- commitは `test baseline → project schema → primitives/array → material → compiler/preview → UI/E2E` の単位に分ける
+- `web-ui-release` buildと関連testがgreenでないcommitをPhase 1完了候補にしない
+- merge前に未追跡素材の出所、ライセンス、配置先を確認し、必要なAssetだけを明示的に追加する
+
+### P0-0 — Baselineをgreenに戻す
+
+- [ ] `metroplex_asset_station_train_tests`のcompile errorを修正する
+- [ ] Asset Builder関連testをCTest labelまたは明示的なtest groupで一括実行できるようにする
+- [ ] 現HEADの`web-ui-release` buildと全CTest結果を記録する
+
+### P0-1 — 編集ProjectとRuntime Assetを分離する
+
+- [~] stable UUID、immutable revision、transactional serialization、published catalogは実装済み
+- [ ] `.massetproj`を編集Project、`.masset`をRuntime Assetとして扱うschemaを定義する
+- [ ] `New / Save / Save As / Load`をProjectに対して実装し、再起動後もAsset Browserから再編集できるようにする
+- [ ] 現行document version 2と`.mplxasset` published revisionの読込互換testを追加する
+- [ ] UIとCLIが同じCompiler Interfaceを使い、Builder側の独自runtime encode経路を廃止する
+
+### P0-2 — 都市Assetを組み立てる最小Geometry authoring
+
+- [ ] Box / Plane / CylinderをObjectとして生成する
+- [ ] 1 Projectに複数Objectを保持し、一覧選択、複製、削除できるようにする
+- [ ] ObjectごとのPosition / Rotation / ScaleをXYZ数値編集できるようにする
+- [ ] Viewportで選択とaxis-constrained Moveを実装する。完全なRotate / Scale gizmoはPhase 1後へ送る
+- [ ] 1D / 2D Arrayをinstanceとして保持し、count / spacingを再編集できるようにする
+- [~] OBJ import / previewは実装済み。Imported Mesh ObjectとしてProjectへ統合する
+
+### P0-3 — 撮影に使えるMaterial
+
+- [~] Reflection / Roughness / Emissionのdataと限定Preview反映は実装済み
+- [ ] 複数Materialの作成、複製、削除とObject単位割当を実装する
+- [ ] Base Colorを追加し、ReflectionまたはMetallic、Roughness、EmissionとともにRuntimeと1:1にする
+- [ ] Texture参照をPreviewとBuild後Runtimeで実際にsamplingする。画像編集は対象外
+- [ ] Missing Textureと不正Material値をValidation ERROR / WARNINGとして表示する
+
+### P0-4 — Validation / Build / Preview
+
+- [~] Runtime内OBJ Preview、Publish、revision解決は実装済み
+- [ ] Asset Type、source dependency、Triangles、Vertices、Materials、InstancesをProjectとValidationへ追加する
+- [ ] ERRORがある場合にBuildを拒否し、WARNINGと区別して一覧表示する
+- [ ] `.masset`をBuildしてRuntime Previewへ再読込するE2Eを実装する
+- [ ] Day / Night Previewを切り替え、Emissionを確認できるようにする
+- [ ] Asset BrowserへProjectのName / Type / modified timeを表示する。Thumbnailと高度な検索はPhase 1後へ送る
+
+### P0-5 — Phase 1 acceptance
+
+- [ ] BoxとArrayから5階以上の簡易Buildingを15分以内に作成する
+- [ ] Box / Plane / CylinderからStation ComponentとPropを各1件作成する
+- [ ] OBJを1件Importし、MaterialとTextureがPreviewへ反映されることを確認する
+- [ ] Save → 終了 → 再起動 → LoadでObject、Array、Material、UUIDが一致する
+- [ ] Validation → `.masset` Build → Runtime Previewを通し、意図的なERROR時にはBuildが拒否される
+- [ ] Building / Station Component / Propを同一Preview SceneでDay / Night確認する
+- [ ] `web-ui-release` build、Asset Builder test、全CTestをgreenにし、実UI所要時間と結果を記録する
+
+**Phase 1完了条件:** 上記P0-0〜P0-5がすべて`[x]`であり、外部DCCなしでBuilding / Station Component / Propを作成・再編集・Buildできること。
+
+### Phase 1後へ送るもの
+
+- `MetroplexAssetBuilder.exe`としての独立hosting
+- GLB / glTF / FBXの実Runtime importer
+- Face Material Paint、Texture Paint、Vertex / Edge / Face編集
+- 完全な3軸Move / Rotate / Scale gizmoと任意parenting
+- Attachment Point、Collision、LOD、Thumbnail自動生成
+- 任意AssetのWorld Save永続配置
+- 自由構成Station Builderと一般Train Builder UI
 
 ## 2. Rendering / Visual Improvement
 
@@ -288,21 +351,22 @@ Core City Simulationには既存vertical sliceがあるが、以下はDemo品質
 
 # CURRENT EXECUTION ORDER
 
-1. **Rail final E2Eを閉じる** — 2 stop、Confirm、depot、train、走行、QuickSave、再起動Continue
-2. **時間scaleを修正する** — calendar/economy cadenceとtrain physicsを分離
-3. **現HEADでstrict 3-run + 60-minute soak** — Autosave、Save/Load、resource plateauを含む
-4. **Asset Builderをscreenshot-readyにする** — 建物量産の最短workflow
-5. **Rendering / Visual Improvement**
-6. **GUI Visual Overhaul**
-7. **Screenshot Camera / UI Hide / high-resolution capture**
-8. **Screenshot Cityを作成し、最低5枚を採用**
-9. **8/24 Screenshot Build完成**
-10. **Demo Core / Railway Simulationの未実装部分**
-11. **Demo Stability**
-12. **v1.0 Feature Completion / Release Candidate**
+1. **Asset Builder P0-0** — compile回帰を修正し、`web-ui-release`と全CTestをgreenにする
+2. **Asset Builder P0-1** — `.massetproj`、再起動後Load、共有Compiler Interface、`.masset`を確立する
+3. **Asset Builder P0-2** — Box / Plane / Cylinder、複数Object、Transform、Duplicate / Arrayを実装する
+4. **Asset Builder P0-3** — Object単位Materialと実Texture samplingを完成する
+5. **Asset Builder P0-4 / P0-5** — Validation、Build、Day / Night Preview、3 Assetの実UI受入を閉じる
+6. **Rendering / Visual Improvement**
+7. **GUI Visual Overhaul**
+8. **Screenshot Camera / UI Hide / high-resolution capture**
+9. **Screenshot Cityを作成し、最低5枚を採用**
+10. **8/24 Screenshot Build完成**
+11. **Rail final E2E、時間scale、strict 3-run、60-minute soak**
+12. **Demo Core / Railway Simulationの未実装部分とDemo Stability**
+13. **v1.0 Feature Completion / Release Candidate**
 
 ## Critical Rule
 
-8/24までは新しいsimulation scopeを増やさない。ただし、すでに前倒し実装したRail vertical sliceのE2E閉鎖、データ消失、crash、Save互換、重大なperformance regression、時間scale異常の修正は例外として行う。
+8/24までは新しいsimulation scopeを増やさない。Asset Builderは本章P0-0〜P0-5だけを実装し、Phase 1後へ送った項目へ拡張しない。Rail vertical slice、時間scale、soakはScreenshot撮影を直接阻害するregressionだけを先行修正する。
 
 Passenger、運賃、ダイヤ、信号、追越、貨物、巨大駅等の新規拡張はScreenshot Build後へ送る。完成度の低い巨大機能より、実際にゲーム内で通る小さなvertical sliceと撮影品質を優先する。
