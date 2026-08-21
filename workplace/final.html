@@ -4501,7 +4501,6 @@ function closeMenu() { menuLayer.classList.remove('open'); resetExitChoices(); }
 document.getElementById('settingsBtn').onclick = openMenu;
 document.getElementById('saveBtn').onclick = () => {
   closeMenu();
-  pushToast({ title:'保存しました', tag:'SAVE', tier:'ok' });
 };
 document.querySelectorAll('.menu-item').forEach(btn => {
   btn.onclick = () => {
@@ -4516,12 +4515,10 @@ document.querySelectorAll('.menu-item').forEach(btn => {
     if (act === 'exitCancel') { resetExitChoices(); return; }
     if (act === 'save') {
       closeMenu();
-      pushToast({ title:'保存しました', tag:'SAVE', tier:'ok' });
       return;
     }
     if (act === 'load') {
       closeMenu();
-      pushToast({ title:'セーブを読み込みました', tag:'LOAD', tier:'ok' });
       return;
     }
     const msg = {
