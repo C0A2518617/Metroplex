@@ -7021,7 +7021,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     visual_utility_demand_inputs[i].office_activity = economy_state.office_activity;
                 }
                 utility_loop.set_demand_inputs(visual_utility_demand_inputs);
-                (void)utility_loop.update(utility_tick, true);
+                (void)utility_loop.update_if_needed(utility_tick);
                 (void)visual_finance.set_utility_operating_cost(
                     static_cast<double>(water_network.pipes().size() + sewage_network.pipes().size()) * 0.35 +
                     static_cast<double>(water_network.sources().size() + water_network.treatments().size() + sewage_network.treatments().size()) * 2.0);
