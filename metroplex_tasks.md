@@ -24,7 +24,7 @@ Codex向け開発タスク。マーケティング作業、Steamworks入力、�
 
 | 項目 | 現状 | 次の完了条件 |
 |---|---|---|
-| Asset Builder Phase 1 | Project schema v3、`.massetproj`、Box / Plane / Cylinder、複数Object、XYZ、Array、6面Material、建物Texture sampling、Validation、immutable Buildまで実装。実UIで1 Box / 5 instance / 120 vertices / 60 trianglesのBuildingをSave・Build確認済み | Gizmo、Material CRUD、Day / Night、Station Component / Prop受入、Runtime拡張子の`.masset`統一を閉じる |
+| Asset Builder Phase 1 | Project schema v3、`.massetproj`、Box / Plane / Cylinder、複数Object、XYZ、Array、6面Material、建物Texture sampling、Validation、immutable Buildに加え、AI向けtransactional JSON Command CLIを実装。実UIで1 Box / 5 instance / 120 vertices / 60 trianglesのBuildingをSave・Build確認済み | Gizmo、Material CRUD、Day / Night、Station Component / Prop受入、Runtime拡張子の`.masset`統一を閉じる |
 | Rail vertical slice | 駅Topology、番線port、曲線・複線、路線draft、停車番線、車庫、列車runtime、Rail Save v4まで実装済み。現HEADの実UIではAsset生成、2駅配置、駅番線の認識、平行2線のvisualまで確認。正確なTopology接続はunit test済み | 現HEADで「2停車点→路線確定→車庫→列車生成→走行・停車→QuickSave→再起動Continue」を最初から最後まで通す |
 | 時間スケール | **未解決**。1xでも約4.8秒でゲーム内1年進む。20 Hzのsimulation tickと8 ticks/month、および列車runtimeの0.25秒/tickが実時間と不整合 | カレンダー・経済cadence・列車物理時間を分離し、1x/2x/4xを実UIで確認 |
 | Autosave | `8ab02a0`でevent historyを最新256件へ制限し、失敗時の毎tick再試行・ログ連打を修正。自動試験済み | 現HEADで60分soakとQuickSave/Continueを実施し、保存失敗・ログstormがないことを確認 |
@@ -41,6 +41,7 @@ Codex向け開発タスク。マーケティング作業、Steamworks入力、�
 - [x] Box / Plane / Cylinder、複数Object、選択 / 複製 / 削除、XYZ数値編集、1D / 2D / 3D Array
 - [x] Boxの側面 / 屋根 / 底面Material、Base Color、Reflection、Roughness、Emission、建物TextureのPreview sampling
 - [x] Missing Texture、不正寸法、Material index、Array上限をBuild前に拒否し、Object / Instance / Vertex / Triangle / Material数を表示
+- [x] AI向け`metroplex_asset_cli`。versioned JSON batchからNew / Patch / Validate / Buildでき、未知field・重複key・不正参照をatomicに拒否
 - [~] OBJ preview/import、Texture参照、size、ground offset、orientation、metadata。OBJはProject root fieldの互換経路で、Imported Mesh Object化は未完
 - [x] Asset Builderのform同期を修正し、`New Asset → Save → Publish → Generate Station`を実UIで確認
 - [x] data-drivenな2面2線地上駅presetと、配置駅ごとのimmutable Asset revision binding
@@ -84,7 +85,7 @@ Codex向け開発タスク。マーケティング作業、Steamworks入力、�
 ### Validation record
 
 - [x] 2026-08-21現HEADの`web-ui-release`全target build成功
-- [x] 全CTest 19 / 19成功（9.12秒）。`asset-builder` labelは2 / 2成功
+- [x] 全CTest 20 / 20成功。`asset-builder` labelは3 / 3成功（JSON Command CLI testを追加）
 - [x] `metroplex_asset_station_train_tests`のlambda戻り値compile回帰を修正
 - [x] DX12 smoke、WebView inline script構文検査、実WebViewのNew → Array 5 → Preview → Save → Build成功
 - [x] `8ab02a0` / `78ac6d2`の独立read-only reviewでP0/P1指摘なし
@@ -135,7 +136,7 @@ Screenshot用Assetを短時間で反復制作できる状態を目標とする�
 - [~] `.massetproj`を編集Projectとするschema v3を実装。Runtimeは既存互換の`.mplxasset`のため、最終`.masset`命名への移行は未完
 - [x] `New / Save / Save As / Load`をProjectに実装し、起動時にdraft directoryをAsset Browserへ復元する
 - [x] document version 2と`.mplxasset` published revisionの読込互換test
-- [~] UIのBuild / Publishは共通`encode_runtime`を使用。CLIを含む明示的なCompiler Interfaceへの一本化は未完
+- [x] UIと`metroplex_asset_cli`が共通`validate` / `save_document` / `PublishedAssetCatalog::publish` / `encode_runtime`を使用するCompiler Interfaceを確立
 
 ### P0-2 — 都市Assetを組み立てる最小Geometry authoring
 

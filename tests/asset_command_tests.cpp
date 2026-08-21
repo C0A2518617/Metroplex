@@ -1,0 +1,99 @@
+#include "engine/assets/asset_command.h"
+
+#include <iostream>
+#include <string>
+
+namespace {
+
+#define CHECK(expression) do { if (!(expression)) { \
+    std::cerr << "asset command check failed: " << #expression << '\n'; return 1; \
+} } while (false)
+
+constexpr auto create_building = R"json(
+{
+  "version": 1,
+  "commands": [
+    {"op":"new", "id":"00000001-00000002-00000003-00000004",
+     "name":"AI Office", "asset_type":"building", "provenance":"AI command test"},
+    {"op":"upsert_material", "name":"Facade", "texture":"window01_dark",
+     "reflectivity":0.08, "roughness":0.62, "color":[1,1,1,1], "texture_scale_m":4},
+    {"op":"upsert_material", "name":"Roof", "texture":"totan", "roughness":0.8},
+    {"op":"upsert_material", "name":"Foundation", "texture":"concrete001"},
+    {"op":"upsert_object", "name":"Building mass", "kind":"box",
+     "position":[0,6,0], "dimensions":[10,12,8],
+     "array_count":[1,1,1], "array_spacing":[0,0,0],
+     "materials":{"sides":"Facade", "top":"Roof", "bottom":"Foundation"}},
+    {"op":"upsert_object", "name":"Roof equipment", "kind":"cylinder",
+     "position":[0,12.5,0], "dimensions":[2,1,2], "segments":8,
+     "materials":"Roof"}
+  ]
+})json";
+
+} // namespace
+
+int main() {
+    using namespace metroplex::assets;
+    AssetDocument document;
+    AssetCommandReport report;
+    std::string error;
+    CHECK(apply_asset_command_json(create_building, document, &report, &error));
+    CHECK(error.empty() && report.commands_applied == 6U);
+    CHECK(document.name == "AI Office" && document.asset_type == AssetBuilderType::Building);
+    CHECK(document.materials.size() == 3U && document.objects.size() == 2U);
+    CHECK(document.objects[0].id == 1U && document.objects[1].id == 2U);
+    CHECK((document.objects[0].face_materials ==
+        std::array<std::uint16_t, 6>{0U, 0U, 0U, 0U, 1U, 2U}));
+    CHECK(document.objects[1].kind == AssetObjectKind::Cylinder &&
+        document.objects[1].segments == 8U);
+    CHECK(validate(document, &error));
+
+    constexpr auto patch = R"json({
+      "version":1,
+      "commands":[
+        {"op":"set_asset", "name":"\u90fd\u5fc3 AI Office", "orientation":15},
+        {"op":"upsert_material", "name":"Facade", "emission":0.25},
+        {"op":"upsert_object", "id":1, "dimensions":[12,16,10],
+         "array_count":[2,1,1], "array_spacing":[14,0,0]},
+        {"op":"delete_object", "name":"Roof equipment"}
+      ]
+    })json";
+    CHECK(apply_asset_command_json(patch, document, &report, &error));
+    CHECK(report.commands_applied == 4U && document.name == "都心 AI Office");
+    CHECK(document.materials[0].emission == 0.25F && document.objects.size() == 1U);
+    CHECK(document.objects[0].dimensions[1] == 16.0F &&
+        document.objects[0].array_count[0] == 2U);
+
+    const auto stable_hash = deterministic_hash(document);
+    const auto stable_name = document.name;
+    constexpr auto missing_material = R"json({"version":1,"commands":[
+      {"op":"upsert_object","id":1,"materials":{"top":"Does not exist"}}
+    ]})json";
+    CHECK(!apply_asset_command_json(missing_material, document, nullptr, &error));
+    CHECK(error.find("unknown material") != std::string::npos);
+    CHECK(deterministic_hash(document) == stable_hash && document.name == stable_name);
+
+    constexpr auto invalid_final = R"json({"version":1,"commands":[
+      {"op":"upsert_object","id":1,"dimensions":[12,0,10]}
+    ]})json";
+    CHECK(!apply_asset_command_json(invalid_final, document, nullptr, &error));
+    CHECK(error.find("final asset validation failed") != std::string::npos);
+    CHECK(deterministic_hash(document) == stable_hash);
+
+    constexpr auto duplicate_key = R"json({"version":1,"version":1,"commands":[]})json";
+    CHECK(!apply_asset_command_json(duplicate_key, document, nullptr, &error));
+    CHECK(error.find("duplicate JSON key") != std::string::npos);
+
+    constexpr auto unknown_field = R"json({"version":1,"commands":[
+      {"op":"set_asset","naem":"typo"}
+    ]})json";
+    CHECK(!apply_asset_command_json(unknown_field, document, nullptr, &error));
+    CHECK(error.find("unknown command field") != std::string::npos);
+
+    AssetDocument empty;
+    constexpr auto missing_new = R"json({"version":1,"commands":[
+      {"op":"upsert_material","name":"Facade"}
+    ]})json";
+    CHECK(!apply_asset_command_json(missing_new, empty, nullptr, &error));
+    CHECK(empty.id == AssetUuid{} && error.find("first command") != std::string::npos);
+    return 0;
+}

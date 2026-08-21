@@ -159,6 +159,24 @@ Run the focused tests with:
 ctest --test-dir build/web-ui-release -L asset-builder --output-on-failure
 ```
 
+Asset Builder also has a headless JSON command interface for AI-assisted
+authoring. It applies a whole command batch transactionally, can validate the
+same textures and preview geometry as the in-game tool, and builds through the
+same immutable published catalog:
+
+```powershell
+$cli = ".\build\web-ui-release\bin\metroplex_asset_cli.exe"
+$project = ".\build\web-ui-release\ai-office.massetproj"
+& $cli apply .\examples\asset_builder\ai_office.commands.json $project `
+  --asset-root .\assets_source
+& $cli validate $project --asset-root .\assets_source
+& $cli build $project .\build\web-ui-release\ai-assets `
+  --asset-root .\assets_source
+```
+
+See [docs/ASSET_COMMANDS.md](docs/ASSET_COMMANDS.md) for patching existing
+projects, stdin usage, the versioned command schema, and safety limits.
+
 ### Web UI development contract
 
 The following ownership rules prevent generated files and game state from

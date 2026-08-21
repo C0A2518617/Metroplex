@@ -44,6 +44,7 @@ set(METROPLEX_ENGINE_SOURCES
     engine/assets/material_runtime.cpp
     engine/assets/mtx_asset.cpp
     engine/assets/asset_builder.cpp
+    engine/assets/asset_command.cpp
     engine/assets/published_asset_catalog.cpp
     engine/graphics/asset_preview.cpp
     engine/graphics/rhi/rhi.cpp
@@ -300,6 +301,9 @@ target_link_libraries(metroplex_render_benchmark_rail_fixture_tests PRIVATE metr
 add_executable(metroplex_asset_preview_tests tests/asset_preview_tests.cpp)
 target_link_libraries(metroplex_asset_preview_tests PRIVATE metroplex_engine)
 
+add_executable(metroplex_asset_command_tests tests/asset_command_tests.cpp)
+target_link_libraries(metroplex_asset_command_tests PRIVATE metroplex_engine)
+
 add_executable(metroplex_terrain_render_staging_tests tests/terrain_render_staging_tests.cpp)
 target_link_libraries(metroplex_terrain_render_staging_tests PRIVATE metroplex_engine)
 
@@ -326,6 +330,9 @@ target_link_libraries(metroplex_asset_compiler PRIVATE metroplex_engine)
 if(WIN32)
     target_link_libraries(metroplex_asset_compiler PRIVATE windowscodecs ole32)
 endif()
+
+add_executable(metroplex_asset_cli tools/asset_cli/main.cpp)
+target_link_libraries(metroplex_asset_cli PRIVATE metroplex_engine)
 
 add_executable(metroplex_shipping_probe tools/shipping_probe.cpp)
 target_link_libraries(metroplex_shipping_probe PRIVATE metroplex_engine)
@@ -458,6 +465,7 @@ add_dependencies(metroplex_rail_line_builder_tests metroplex_runtime_assets)
 add_dependencies(metroplex_rail_vehicle_runtime_tests metroplex_runtime_assets)
 add_dependencies(metroplex_render_benchmark_rail_fixture_tests metroplex_runtime_assets)
 add_dependencies(metroplex_asset_preview_tests metroplex_runtime_assets)
+add_dependencies(metroplex_asset_command_tests metroplex_runtime_assets)
 add_dependencies(metroplex_terrain_render_staging_tests metroplex_runtime_assets)
 
 if(BUILD_TESTING)
@@ -478,6 +486,8 @@ if(BUILD_TESTING)
         COMMAND metroplex_render_benchmark_rail_fixture_tests)
     add_test(NAME metroplex_asset_preview_tests COMMAND metroplex_asset_preview_tests)
     set_tests_properties(metroplex_asset_preview_tests PROPERTIES LABELS "asset-builder;graphics")
+    add_test(NAME metroplex_asset_command_tests COMMAND metroplex_asset_command_tests)
+    set_tests_properties(metroplex_asset_command_tests PROPERTIES LABELS "asset-builder;cli")
     add_test(NAME metroplex_terrain_render_staging_tests COMMAND metroplex_terrain_render_staging_tests)
     add_test(NAME metroplex_population_utility_cadence_tests COMMAND metroplex_population_utility_cadence_tests)
     add_test(NAME metroplex_building_long_smoke COMMAND $<TARGET_FILE:metroplex_building_benchmark> 1000 10000)
@@ -501,6 +511,6 @@ endif()
 
 metroplex_add_shader_targets()
 
-    install(TARGETS metroplex metroplex_render_benchmark metroplex_tests metroplex_core_simulation_tests metroplex_benchmark metroplex_core_benchmark metroplex_building_benchmark metroplex_asset_compiler metroplex_shipping_probe
+    install(TARGETS metroplex metroplex_render_benchmark metroplex_tests metroplex_core_simulation_tests metroplex_benchmark metroplex_core_benchmark metroplex_building_benchmark metroplex_asset_compiler metroplex_asset_cli metroplex_shipping_probe
     RUNTIME DESTINATION bin
 )

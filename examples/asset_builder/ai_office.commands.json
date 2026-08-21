@@ -1,0 +1,53 @@
+{
+  "version": 1,
+  "commands": [
+    {
+      "op": "new",
+      "name": "AI Office",
+      "asset_type": "building",
+      "provenance": "Generated through metroplex_asset_cli"
+    },
+    {
+      "op": "upsert_material",
+      "name": "Facade",
+      "texture": "window01_dark",
+      "reflectivity": 0.08,
+      "roughness": 0.62,
+      "color": [1, 1, 1, 1],
+      "texture_scale_m": 4
+    },
+    {
+      "op": "upsert_material",
+      "name": "Roof",
+      "texture": "totan",
+      "roughness": 0.8
+    },
+    {
+      "op": "upsert_material",
+      "name": "Foundation",
+      "texture": "concrete001",
+      "roughness": 0.9
+    },
+    {
+      "op": "upsert_object",
+      "name": "Building mass",
+      "kind": "box",
+      "position": [0, 6, 0],
+      "dimensions": [10, 12, 8],
+      "materials": {
+        "sides": "Facade",
+        "top": "Roof",
+        "bottom": "Foundation"
+      }
+    },
+    {
+      "op": "upsert_object",
+      "name": "Roof equipment",
+      "kind": "cylinder",
+      "position": [0, 12.5, 0],
+      "dimensions": [2, 1, 2],
+      "segments": 8,
+      "materials": "Roof"
+    }
+  ]
+}

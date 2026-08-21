@@ -1,0 +1,292 @@
+#include "engine/assets/asset_builder.h"
+#include "engine/assets/asset_command.h"
+#include "engine/assets/published_asset_catalog.h"
+#include "engine/graphics/asset_preview.h"
+
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+#include <optional>
+#include <sstream>
+#include <string>
+
+namespace {
+
+constexpr std::size_t maximum_command_bytes = 1024U * 1024U;
+
+void usage() {
+    std::cerr <<
+        "Usage:\n"
+        "  metroplex_asset_cli apply <commands.json|-> <output.massetproj>"
+        " [--input <project.massetproj>] [--asset-root <assets>]\n"
+        "  metroplex_asset_cli validate <project.massetproj> [--asset-root <assets>]\n"
+        "  metroplex_asset_cli build <project.massetproj> <publish-root>"
+        " [--asset-root <assets>]\n"
+        "  metroplex_asset_cli inspect <project.massetproj>\n";
+}
+
+std::string json_escape(std::string_view input) {
+    std::string output;
+    output.reserve(input.size() + 8U);
+    for (const unsigned char character : input) {
+        if (character == '"') output += "\\\"";
+        else if (character == '\\') output += "\\\\";
+        else if (character == '\b') output += "\\b";
+        else if (character == '\f') output += "\\f";
+        else if (character == '\n') output += "\\n";
+        else if (character == '\r') output += "\\r";
+        else if (character == '\t') output += "\\t";
+        else if (character < 0x20U) {
+            constexpr char digits[] = "0123456789abcdef";
+            output += "\\u00";
+            output.push_back(digits[character >> 4U]);
+            output.push_back(digits[character & 0x0fU]);
+        } else output.push_back(static_cast<char>(character));
+    }
+    return output;
+}
+
+void print_error(std::string_view error) {
+    std::cerr << "{\"ok\":false,\"error\":\"" << json_escape(error) << "\"}\n";
+}
+
+bool project_extension(const std::filesystem::path& path) {
+    return path.extension() == L".massetproj";
+}
+
+bool read_bounded(std::istream& input, std::string& output, std::string& error) {
+    output.clear();
+    char buffer[16384];
+    while (input) {
+        input.read(buffer, static_cast<std::streamsize>(sizeof(buffer)));
+        const auto count = input.gcount();
+        if (count > 0) {
+            if (output.size() + static_cast<std::size_t>(count) > maximum_command_bytes) {
+                error = "command JSON exceeds 1 MiB";
+                return false;
+            }
+            output.append(buffer, static_cast<std::size_t>(count));
+        }
+    }
+    if (!input.eof()) { error = "failed to read command JSON"; return false; }
+    return true;
+}
+
+bool read_commands(const std::string& source, std::string& output, std::string& error) {
+    if (source == "-") return read_bounded(std::cin, output, error);
+    std::ifstream input(source, std::ios::binary);
+    if (!input) { error = "failed to open command JSON"; return false; }
+    return read_bounded(input, output, error);
+}
+
+struct Options {
+    std::optional<std::filesystem::path> input;
+    std::optional<std::filesystem::path> asset_root;
+};
+
+bool parse_options(int argc, char** argv, int first, Options& options, std::string& error) {
+    for (int index = first; index < argc; ++index) {
+        const std::string option = argv[index];
+        if ((option == "--input" || option == "--asset-root") && index + 1 < argc) {
+            auto& target = option == "--input" ? options.input : options.asset_root;
+            if (target.has_value()) { error = "duplicate option: " + option; return false; }
+            target = std::filesystem::path(argv[++index]);
+        } else { error = "unknown or incomplete option: " + option; return false; }
+    }
+    return true;
+}
+
+bool validate_for_cli(const metroplex::assets::AssetDocument& document,
+    const std::optional<std::filesystem::path>& asset_root, std::string& error,
+    std::size_t* vertices = nullptr, std::size_t* triangles = nullptr) {
+    if (!metroplex::assets::validate(document, &error)) return false;
+    if (!asset_root.has_value()) return true;
+    metroplex::graphics::RoadRenderMesh mesh;
+    if (!metroplex::graphics::build_asset_preview_mesh(*asset_root, document, mesh, &error)) return false;
+    if (vertices != nullptr) *vertices = mesh.vertices.size();
+    if (triangles != nullptr) *triangles = mesh.indices.size() / 3U;
+    return true;
+}
+
+std::uint64_t instance_count(const metroplex::assets::AssetDocument& document) {
+    std::uint64_t total = 0U;
+    for (const auto& object : document.objects) {
+        std::uint64_t count = 1U;
+        for (const auto axis : object.array_count) count *= axis;
+        total += count;
+    }
+    return total;
+}
+
+void print_summary(std::string_view operation, const std::filesystem::path& project,
+    const metroplex::assets::AssetDocument& document, std::size_t commands,
+    std::optional<std::size_t> vertices = std::nullopt,
+    std::optional<std::size_t> triangles = std::nullopt) {
+    std::cout << "{\"ok\":true,\"operation\":\"" << operation
+        << "\",\"project\":\"" << json_escape(project.generic_string())
+        << "\",\"id\":\"" << metroplex::assets::to_string(document.id)
+        << "\",\"name\":\"" << json_escape(document.name)
+        << "\",\"commands\":" << commands
+        << ",\"materials\":" << document.materials.size()
+        << ",\"objects\":" << document.objects.size()
+        << ",\"instances\":" << instance_count(document);
+    if (vertices.has_value()) std::cout << ",\"vertices\":" << *vertices;
+    if (triangles.has_value()) std::cout << ",\"triangles\":" << *triangles;
+    std::cout << "}\n";
+}
+
+int apply(int argc, char** argv) {
+    if (argc < 4) { usage(); return 2; }
+    const std::filesystem::path output = argv[3];
+    if (!project_extension(output)) { print_error("output must use .massetproj"); return 2; }
+    Options options;
+    std::string error;
+    if (!parse_options(argc, argv, 4, options, error)) { print_error(error); return 2; }
+    metroplex::assets::AssetDocument document;
+    if (options.input.has_value()) {
+        if (!project_extension(*options.input) ||
+            !metroplex::assets::load_document(*options.input, document, &error)) {
+            print_error(error.empty() ? "invalid input project" : error);
+            return 1;
+        }
+    }
+    std::string commands;
+    if (!read_commands(argv[2], commands, error)) { print_error(error); return 1; }
+    metroplex::assets::AssetCommandReport report;
+    if (!metroplex::assets::apply_asset_command_json(commands, document, &report, &error)) {
+        print_error(error); return 1;
+    }
+    std::size_t vertices = 0U, triangles = 0U;
+    if (!validate_for_cli(document, options.asset_root, error, &vertices, &triangles)) {
+        print_error(error); return 1;
+    }
+    std::error_code directory_error;
+    const auto parent = output.parent_path();
+    if (!parent.empty() && !std::filesystem::create_directories(parent, directory_error) && directory_error) {
+        print_error(directory_error.message()); return 1;
+    }
+    if (!metroplex::assets::save_document(output, document, &error)) { print_error(error); return 1; }
+    print_summary("apply", output, document, report.commands_applied,
+        options.asset_root.has_value() ? std::optional<std::size_t>(vertices) : std::nullopt,
+        options.asset_root.has_value() ? std::optional<std::size_t>(triangles) : std::nullopt);
+    return 0;
+}
+
+int validate_project(int argc, char** argv) {
+    if (argc < 3) { usage(); return 2; }
+    Options options;
+    std::string error;
+    if (!parse_options(argc, argv, 3, options, error) || options.input.has_value()) {
+        print_error(error.empty() ? "validate does not accept --input" : error); return 2;
+    }
+    const std::filesystem::path project = argv[2];
+    metroplex::assets::AssetDocument document;
+    if (!project_extension(project) || !metroplex::assets::load_document(project, document, &error)) {
+        print_error(error.empty() ? "invalid project" : error); return 1;
+    }
+    std::size_t vertices = 0U, triangles = 0U;
+    if (!validate_for_cli(document, options.asset_root, error, &vertices, &triangles)) {
+        print_error(error); return 1;
+    }
+    print_summary("validate", project, document, 0U,
+        options.asset_root.has_value() ? std::optional<std::size_t>(vertices) : std::nullopt,
+        options.asset_root.has_value() ? std::optional<std::size_t>(triangles) : std::nullopt);
+    return 0;
+}
+
+int build(int argc, char** argv) {
+    if (argc < 4) { usage(); return 2; }
+    Options options;
+    std::string error;
+    if (!parse_options(argc, argv, 4, options, error) || options.input.has_value()) {
+        print_error(error.empty() ? "build does not accept --input" : error); return 2;
+    }
+    const std::filesystem::path project = argv[2];
+    const std::filesystem::path publish_root = argv[3];
+    metroplex::assets::AssetDocument document;
+    if (!project_extension(project) || !metroplex::assets::load_document(project, document, &error) ||
+        !validate_for_cli(document, options.asset_root, error)) {
+        print_error(error.empty() ? "invalid project" : error); return 1;
+    }
+    metroplex::assets::PublishedAssetCatalog catalog;
+    if (!catalog.load_directory(publish_root, &error)) { print_error(error); return 1; }
+    metroplex::assets::AssetRevision revision;
+    if (!catalog.publish(document, publish_root, revision, &error)) { print_error(error); return 1; }
+    const auto runtime = publish_root / "published" /
+        (metroplex::assets::to_string(revision.id) + "-" + std::to_string(revision.revision) + ".mplxasset");
+    std::cout << "{\"ok\":true,\"operation\":\"build\",\"project\":\""
+        << json_escape(project.generic_string()) << "\",\"runtime\":\""
+        << json_escape(runtime.generic_string()) << "\",\"id\":\""
+        << metroplex::assets::to_string(revision.id) << "\",\"revision\":"
+        << revision.revision << "}\n";
+    return 0;
+}
+
+const char* type_name(metroplex::assets::AssetBuilderType type) {
+    using metroplex::assets::AssetBuilderType;
+    switch (type) {
+    case AssetBuilderType::Building: return "building";
+    case AssetBuilderType::StationComponent: return "station_component";
+    case AssetBuilderType::Prop: return "prop";
+    case AssetBuilderType::Vehicle: return "vehicle";
+    case AssetBuilderType::Infrastructure: return "infrastructure";
+    }
+    return "unknown";
+}
+
+const char* kind_name(metroplex::assets::AssetObjectKind kind) {
+    using metroplex::assets::AssetObjectKind;
+    switch (kind) {
+    case AssetObjectKind::Box: return "box";
+    case AssetObjectKind::Plane: return "plane";
+    case AssetObjectKind::Cylinder: return "cylinder";
+    case AssetObjectKind::ImportedMesh: return "imported_mesh";
+    }
+    return "unknown";
+}
+
+int inspect(int argc, char** argv) {
+    if (argc != 3) { usage(); return 2; }
+    const std::filesystem::path project = argv[2];
+    metroplex::assets::AssetDocument document;
+    std::string error;
+    if (!project_extension(project) || !metroplex::assets::load_document(project, document, &error)) {
+        print_error(error.empty() ? "invalid project" : error); return 1;
+    }
+    std::cout << "{\"ok\":true,\"operation\":\"inspect\",\"id\":\""
+        << metroplex::assets::to_string(document.id) << "\",\"name\":\""
+        << json_escape(document.name) << "\",\"asset_type\":\""
+        << type_name(document.asset_type) << "\",\"materials\":[";
+    for (std::size_t index = 0U; index < document.materials.size(); ++index) {
+        if (index != 0U) std::cout << ',';
+        std::cout << "{\"name\":\"" << json_escape(document.materials[index].name)
+            << "\",\"texture\":\"" << json_escape(document.materials[index].texture) << "\"}";
+    }
+    std::cout << "],\"objects\":[";
+    for (std::size_t index = 0U; index < document.objects.size(); ++index) {
+        if (index != 0U) std::cout << ',';
+        const auto& object = document.objects[index];
+        std::cout << "{\"id\":" << object.id << ",\"name\":\""
+            << json_escape(object.name) << "\",\"kind\":\"" << kind_name(object.kind) << "\"}";
+    }
+    std::cout << "]}\n";
+    return 0;
+}
+
+} // namespace
+
+int main(int argc, char** argv) {
+    if (argc < 2) { usage(); return 2; }
+    try {
+        const std::string operation = argv[1];
+        if (operation == "apply") return apply(argc, argv);
+        if (operation == "validate") return validate_project(argc, argv);
+        if (operation == "build") return build(argc, argv);
+        if (operation == "inspect") return inspect(argc, argv);
+        usage();
+        return 2;
+    } catch (const std::exception& exception) {
+        print_error(exception.what());
+        return 1;
+    }
+}
