@@ -614,7 +614,7 @@ void Dx12Renderer::create_graphics_pipeline() {
     parameters[2].ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS; parameters[2].Constants.ShaderRegister = 1; parameters[2].Constants.Num32BitValues = 1; parameters[2].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
     parameters[3].ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS; parameters[3].Constants.ShaderRegister = 2; parameters[3].Constants.Num32BitValues = 10; parameters[3].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
     parameters[4].ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS; parameters[4].Constants.ShaderRegister = 3; parameters[4].Constants.Num32BitValues = 32; parameters[4].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
-    D3D12_STATIC_SAMPLER_DESC sampler{}; sampler.Filter = D3D12_FILTER_MIN_MAG_MIP_LINEAR; sampler.AddressU = D3D12_TEXTURE_ADDRESS_MODE_WRAP; sampler.AddressV = D3D12_TEXTURE_ADDRESS_MODE_WRAP; sampler.AddressW = D3D12_TEXTURE_ADDRESS_MODE_WRAP; sampler.ComparisonFunc = D3D12_COMPARISON_FUNC_ALWAYS; sampler.MaxAnisotropy = 1; sampler.MinLOD = 0.0F; sampler.MaxLOD = D3D12_FLOAT32_MAX; sampler.ShaderRegister = 0; sampler.ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
+    D3D12_STATIC_SAMPLER_DESC sampler{}; sampler.Filter = D3D12_FILTER_ANISOTROPIC; sampler.AddressU = D3D12_TEXTURE_ADDRESS_MODE_WRAP; sampler.AddressV = D3D12_TEXTURE_ADDRESS_MODE_WRAP; sampler.AddressW = D3D12_TEXTURE_ADDRESS_MODE_WRAP; sampler.ComparisonFunc = D3D12_COMPARISON_FUNC_ALWAYS; sampler.MaxAnisotropy = 8; sampler.MinLOD = 0.0F; sampler.MaxLOD = D3D12_FLOAT32_MAX; sampler.ShaderRegister = 0; sampler.ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
     D3D12_STATIC_SAMPLER_DESC shadow_sampler{};
     shadow_sampler.Filter = D3D12_FILTER_COMPARISON_MIN_MAG_LINEAR_MIP_POINT;
     shadow_sampler.AddressU = D3D12_TEXTURE_ADDRESS_MODE_BORDER;
@@ -967,6 +967,7 @@ void Dx12Renderer::create_building_textures() {
     ComPtr<IWICImagingFactory> factory;
     throw_if_failed(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&factory)), "CoCreateInstance(WIC)");
     constexpr std::uint32_t width = 256U, height = 256U, bytes_per_pixel = 4U;
+    constexpr std::uint32_t mip_levels = 9U;
     const auto fallback = [=] {
         std::vector<std::byte> pixels(static_cast<std::size_t>(width) * height * bytes_per_pixel);
         for (std::uint32_t y = 0; y < height; ++y) for (std::uint32_t x = 0; x < width; ++x) {
@@ -982,40 +983,108 @@ void Dx12Renderer::create_building_textures() {
         pixels.resize(static_cast<std::size_t>(width) * height * bytes_per_pixel);
         return SUCCEEDED(converter->CopyPixels(nullptr, width * bytes_per_pixel, static_cast<UINT>(pixels.size()), reinterpret_cast<BYTE*>(pixels.data())));
     };
-    std::vector<std::vector<std::byte>> images; assets::TextureRegistry registry; std::string error;
+    const auto make_mip_chain = [=](std::vector<std::byte> base) {
+        std::vector<std::vector<std::byte>> chain;
+        chain.reserve(mip_levels);
+        chain.push_back(std::move(base));
+        auto source_width = width;
+        auto source_height = height;
+        for (std::uint32_t mip = 1U; mip < mip_levels; ++mip) {
+            const auto destination_width = std::max(1U, source_width / 2U);
+            const auto destination_height = std::max(1U, source_height / 2U);
+            std::vector<std::byte> destination(
+                static_cast<std::size_t>(destination_width) * destination_height * bytes_per_pixel);
+            const auto& source = chain.back();
+            for (std::uint32_t y = 0U; y < destination_height; ++y) {
+                for (std::uint32_t x = 0U; x < destination_width; ++x) {
+                    for (std::uint32_t channel = 0U; channel < bytes_per_pixel; ++channel) {
+                        unsigned sum = 0U;
+                        for (std::uint32_t offset_y = 0U; offset_y < 2U; ++offset_y) {
+                            for (std::uint32_t offset_x = 0U; offset_x < 2U; ++offset_x) {
+                                const auto source_x = std::min(source_width - 1U, x * 2U + offset_x);
+                                const auto source_y = std::min(source_height - 1U, y * 2U + offset_y);
+                                const auto source_offset =
+                                    (static_cast<std::size_t>(source_y) * source_width + source_x) *
+                                        bytes_per_pixel +
+                                    channel;
+                                sum += std::to_integer<unsigned>(source[source_offset]);
+                            }
+                        }
+                        const auto destination_offset =
+                            (static_cast<std::size_t>(y) * destination_width + x) *
+                                bytes_per_pixel +
+                            channel;
+                        destination[destination_offset] =
+                            std::byte{static_cast<unsigned char>((sum + 2U) / 4U)};
+                    }
+                }
+            }
+            chain.push_back(std::move(destination));
+            source_width = destination_width;
+            source_height = destination_height;
+        }
+        return chain;
+    };
+    std::vector<std::vector<std::vector<std::byte>>> images;
+    assets::TextureRegistry registry;
+    std::string error;
     const auto manifest = shipping::RuntimePaths::from_process().asset_root / "textures/buildings/textures.manifest";
     if (registry.load_manifest(manifest, &error)) {
         for (const auto& texture : registry.definitions()) {
             if (texture.id == assets::fallback_texture_id) continue; std::vector<std::byte> pixels;
             if (!decode(texture.source_path, pixels)) { pixels = fallback(); core::log(core::LogLevel::Warning, "building texture decode failed; using generated fallback"); }
-            images.push_back(std::move(pixels));
+            images.push_back(make_mip_chain(std::move(pixels)));
         }
     }
-    if (images.empty()) { images.push_back(fallback()); core::log(core::LogLevel::Warning, "building texture manifest unavailable; using generated fallback"); }
-    building_texture_slices_ = static_cast<std::uint32_t>(images.size()); building_texture_bytes_ = images.size() * static_cast<std::size_t>(width) * height * bytes_per_pixel;
+    if (images.empty()) { images.push_back(make_mip_chain(fallback())); core::log(core::LogLevel::Warning, "building texture manifest unavailable; using generated fallback"); }
+    building_texture_slices_ = static_cast<std::uint32_t>(images.size());
+    building_texture_bytes_ = 0U;
+    for (const auto& image : images) {
+        for (const auto& mip : image) building_texture_bytes_ += mip.size();
+    }
 
     D3D12_HEAP_PROPERTIES default_heap{}; default_heap.Type = D3D12_HEAP_TYPE_DEFAULT;
-    D3D12_RESOURCE_DESC texture_desc{}; texture_desc.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D; texture_desc.Width = width; texture_desc.Height = height; texture_desc.DepthOrArraySize = static_cast<UINT16>(images.size()); texture_desc.MipLevels = 1; texture_desc.Format = DXGI_FORMAT_R8G8B8A8_UNORM; texture_desc.SampleDesc.Count = 1; texture_desc.Layout = D3D12_TEXTURE_LAYOUT_UNKNOWN;
+    D3D12_RESOURCE_DESC texture_desc{}; texture_desc.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D; texture_desc.Width = width; texture_desc.Height = height; texture_desc.DepthOrArraySize = static_cast<UINT16>(images.size()); texture_desc.MipLevels = static_cast<UINT16>(mip_levels); texture_desc.Format = DXGI_FORMAT_R8G8B8A8_UNORM; texture_desc.SampleDesc.Count = 1; texture_desc.Layout = D3D12_TEXTURE_LAYOUT_UNKNOWN;
     throw_if_failed(device_->CreateCommittedResource(&default_heap, D3D12_HEAP_FLAG_NONE, &texture_desc, D3D12_RESOURCE_STATE_COPY_DEST, nullptr, IID_PPV_ARGS(&building_texture_array_)), "CreateCommittedResource(building texture array)");
-    std::vector<D3D12_PLACED_SUBRESOURCE_FOOTPRINT> layouts(images.size()); std::vector<UINT> row_counts(images.size()); std::vector<UINT64> row_sizes(images.size()); UINT64 upload_size = 0;
-    device_->GetCopyableFootprints(&texture_desc, 0, static_cast<UINT>(images.size()), 0, layouts.data(), row_counts.data(), row_sizes.data(), &upload_size);
+    const auto subresource_count = static_cast<UINT>(images.size() * mip_levels);
+    std::vector<D3D12_PLACED_SUBRESOURCE_FOOTPRINT> layouts(subresource_count); std::vector<UINT> row_counts(subresource_count); std::vector<UINT64> row_sizes(subresource_count); UINT64 upload_size = 0;
+    device_->GetCopyableFootprints(&texture_desc, 0, subresource_count, 0, layouts.data(), row_counts.data(), row_sizes.data(), &upload_size);
     D3D12_HEAP_PROPERTIES upload_heap{}; upload_heap.Type = D3D12_HEAP_TYPE_UPLOAD; D3D12_RESOURCE_DESC upload_desc{}; upload_desc.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER; upload_desc.Width = upload_size; upload_desc.Height = 1; upload_desc.DepthOrArraySize = 1; upload_desc.MipLevels = 1; upload_desc.SampleDesc.Count = 1; upload_desc.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
     ComPtr<ID3D12Resource> upload; throw_if_failed(device_->CreateCommittedResource(&upload_heap, D3D12_HEAP_FLAG_NONE, &upload_desc, D3D12_RESOURCE_STATE_GENERIC_READ, nullptr, IID_PPV_ARGS(&upload)), "CreateCommittedResource(building texture upload)");
     std::byte* mapped = nullptr; D3D12_RANGE no_read{0, 0}; throw_if_failed(upload->Map(0, &no_read, reinterpret_cast<void**>(&mapped)), "Map(building texture upload)");
-    for (std::size_t slice = 0; slice < images.size(); ++slice) for (std::uint32_t row = 0; row < height; ++row) std::memcpy(mapped + layouts[slice].Offset + static_cast<std::size_t>(row) * layouts[slice].Footprint.RowPitch, images[slice].data() + static_cast<std::size_t>(row) * width * bytes_per_pixel, static_cast<std::size_t>(width) * bytes_per_pixel);
+    for (std::size_t slice = 0U; slice < images.size(); ++slice) {
+        for (std::uint32_t mip = 0U; mip < mip_levels; ++mip) {
+            const auto subresource = static_cast<std::size_t>(slice * mip_levels + mip);
+            const auto mip_width = std::max(1U, width >> mip);
+            const auto mip_height = std::max(1U, height >> mip);
+            for (std::uint32_t row = 0U; row < mip_height; ++row) {
+                std::memcpy(
+                    mapped + layouts[subresource].Offset +
+                        static_cast<std::size_t>(row) * layouts[subresource].Footprint.RowPitch,
+                    images[slice][mip].data() +
+                        static_cast<std::size_t>(row) * mip_width * bytes_per_pixel,
+                    static_cast<std::size_t>(mip_width) * bytes_per_pixel);
+            }
+        }
+    }
     upload->Unmap(0, nullptr);
     throw_if_failed(command_allocators_[0]->Reset(), "Reset texture command allocator"); throw_if_failed(command_list_->Reset(command_allocators_[0].Get(), nullptr), "Reset texture command list");
-    for (std::size_t slice = 0; slice < images.size(); ++slice) { D3D12_TEXTURE_COPY_LOCATION destination{}; destination.pResource = building_texture_array_.Get(); destination.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX; destination.SubresourceIndex = static_cast<UINT>(slice); D3D12_TEXTURE_COPY_LOCATION source{}; source.pResource = upload.Get(); source.Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT; source.PlacedFootprint = layouts[slice]; command_list_->CopyTextureRegion(&destination, 0, 0, 0, &source, nullptr); }
+    for (std::size_t slice = 0U; slice < images.size(); ++slice) {
+        for (std::uint32_t mip = 0U; mip < mip_levels; ++mip) {
+            const auto subresource = static_cast<UINT>(slice * mip_levels + mip);
+            D3D12_TEXTURE_COPY_LOCATION destination{}; destination.pResource = building_texture_array_.Get(); destination.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX; destination.SubresourceIndex = subresource; D3D12_TEXTURE_COPY_LOCATION source{}; source.pResource = upload.Get(); source.Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT; source.PlacedFootprint = layouts[subresource]; command_list_->CopyTextureRegion(&destination, 0, 0, 0, &source, nullptr);
+        }
+    }
     D3D12_RESOURCE_BARRIER barrier{}; barrier.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION; barrier.Transition.pResource = building_texture_array_.Get(); barrier.Transition.StateBefore = D3D12_RESOURCE_STATE_COPY_DEST; barrier.Transition.StateAfter = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE; barrier.Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES; command_list_->ResourceBarrier(1, &barrier);
     throw_if_failed(command_list_->Close(), "Close texture command list"); ID3D12CommandList* lists[]{command_list_.Get()}; command_queue_->ExecuteCommandLists(1, lists); wait_idle();
     D3D12_DESCRIPTOR_HEAP_DESC heap_desc{}; heap_desc.Type = D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV; heap_desc.NumDescriptors = 2; heap_desc.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE; throw_if_failed(device_->CreateDescriptorHeap(&heap_desc, IID_PPV_ARGS(&building_texture_heap_)), "CreateDescriptorHeap(building textures)");
-    D3D12_SHADER_RESOURCE_VIEW_DESC srv{}; srv.Format = DXGI_FORMAT_R8G8B8A8_UNORM; srv.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2DARRAY; srv.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING; srv.Texture2DArray.MipLevels = 1; srv.Texture2DArray.ArraySize = building_texture_slices_; device_->CreateShaderResourceView(building_texture_array_.Get(), &srv, building_texture_heap_->GetCPUDescriptorHandleForHeapStart());
+    D3D12_SHADER_RESOURCE_VIEW_DESC srv{}; srv.Format = DXGI_FORMAT_R8G8B8A8_UNORM; srv.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2DARRAY; srv.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING; srv.Texture2DArray.MipLevels = mip_levels; srv.Texture2DArray.ArraySize = building_texture_slices_; device_->CreateShaderResourceView(building_texture_array_.Get(), &srv, building_texture_heap_->GetCPUDescriptorHandleForHeapStart());
     auto shadow_descriptor = building_texture_heap_->GetCPUDescriptorHandleForHeapStart();
     shadow_descriptor.ptr += device_->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
     D3D12_SHADER_RESOURCE_VIEW_DESC shadow_srv{}; shadow_srv.Format = DXGI_FORMAT_R32_FLOAT;
     shadow_srv.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D; shadow_srv.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING; shadow_srv.Texture2D.MipLevels = 1U;
     device_->CreateShaderResourceView(shadow_map_.Get(), &shadow_srv, shadow_descriptor);
-    factory.Reset(); if (uninitialize_com) CoUninitialize(); core::log(core::LogLevel::Info, "manifest building textures uploaded to a shared DX12 texture array");
+    factory.Reset(); if (uninitialize_com) CoUninitialize(); core::log(core::LogLevel::Info, "manifest building textures uploaded to a mipmapped shared DX12 texture array");
 }
 
 void Dx12Renderer::create_road_textures() {
