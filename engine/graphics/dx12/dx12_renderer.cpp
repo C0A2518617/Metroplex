@@ -3302,6 +3302,13 @@ void Dx12Renderer::render_frame() {
     command_list_->SetPipelineState(preview_pipeline_state_.Get());
     if (preview_vertex_buffers_[frame_index_] && preview_index_buffers_[frame_index_] &&
         preview_traffic_buffers_[frame_index_] && !pending_preview_.indices.empty()) {
+        if (building_texture_heap_) {
+            ID3D12DescriptorHeap* descriptor_heaps[]{building_texture_heap_.Get()};
+            command_list_->SetDescriptorHeaps(1U, descriptor_heaps);
+            command_list_->SetGraphicsRootDescriptorTable(1U,
+                building_texture_heap_->GetGPUDescriptorHandleForHeapStart());
+            command_list_->SetGraphicsRoot32BitConstant(2U, building_texture_slices_, 0U);
+        }
         const D3D12_VERTEX_BUFFER_VIEW vertex_views[] = {preview_vertex_buffers_[frame_index_]->vertex_buffer_view(sizeof(RoadRenderVertex)),
             preview_traffic_buffers_[frame_index_]->vertex_buffer_view(sizeof(std::uint8_t))};
         const auto index_view = preview_index_buffers_[frame_index_]->index_buffer_view();

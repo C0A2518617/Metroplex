@@ -28,6 +28,14 @@ AssetDocument document(std::string path) {
 bool loads(const std::filesystem::path& root, AssetDocument d, RoadRenderMesh& mesh, std::string* error = nullptr, AssetPreviewLimits limits = {}) {
     return metroplex::graphics::load_asset_preview_obj(root, d, mesh, error, limits);
 }
+AssetDocument procedural_document(metroplex::assets::AssetObjectKind kind) {
+    AssetDocument d{}; d.id=metroplex::assets::make_test_asset_uuid(71); d.name="procedural";
+    d.materials.push_back({"Facade","",.1F,.7F,0.0F});
+    d.materials.push_back({"Roof","",.2F,.8F,0.0F});
+    metroplex::assets::AssetObject object; object.id=1U; object.name="shape"; object.kind=kind;
+    object.dimensions={4.0F,6.0F,8.0F}; object.position={0.0F,3.0F,0.0F};
+    object.face_materials={0U,0U,0U,0U,1U,0U}; d.objects.push_back(object); return d;
+}
 }
 
 int main() {
@@ -61,6 +69,33 @@ int main() {
     for (const float emission : {0.0F, 1.0F, 1000.0F}) { auto boundary = document("models/tri.obj"); boundary.materials.push_back({"preview", "", 0.0F, 1.0F, emission}); RoadRenderMesh boundary_mesh{}; CHECK(loads(root, boundary, boundary_mesh)); CHECK(((boundary_mesh.vertices.front().road_flags >> 16U) & 0xffU) == (emission == 0.0F ? 0U : 255U)); }
     auto material_repeat = material; RoadRenderMesh material_repeat_mesh{}; CHECK(loads(root, material_repeat, material_repeat_mesh)); CHECK(material_repeat_mesh.vertices.front().road_flags == mesh.vertices.front().road_flags);
     for (const auto& invalid_material : {std::array<float, 3>{-0.1F, 0.5F, 0.0F}, std::array<float, 3>{0.5F, 1.1F, 0.0F}, std::array<float, 3>{0.5F, 0.5F, std::numeric_limits<float>::quiet_NaN()}}) { auto invalid = document("models/tri.obj"); invalid.materials.push_back({"preview", "", invalid_material[0], invalid_material[1], invalid_material[2]}); RoadRenderMesh unchanged{}; unchanged.indices = {4U, 5U, 6U}; const auto before = unchanged.indices; CHECK(!loads(root, invalid, unchanged)); CHECK(unchanged.indices == before); }
+    auto box=procedural_document(metroplex::assets::AssetObjectKind::Box); RoadRenderMesh box_mesh{};
+    CHECK(metroplex::graphics::build_asset_preview_mesh(root,box,box_mesh,&error));
+    CHECK(box_mesh.vertices.size()==24U && box_mesh.indices.size()==36U);
+    CHECK((box_mesh.vertices[0].road_flags&0xffU)==26U && ((box_mesh.vertices[16].road_flags>>8U)&0xffU)==204U);
+    auto array_box=box; array_box.objects[0].array_count={2U,1U,2U}; array_box.objects[0].array_spacing={5.0F,0.0F,9.0F};
+    CHECK(metroplex::graphics::build_asset_preview_mesh(root,array_box,box_mesh,&error));
+    CHECK(box_mesh.vertices.size()==96U && box_mesh.indices.size()==144U);
+    auto plane=procedural_document(metroplex::assets::AssetObjectKind::Plane);
+    CHECK(metroplex::graphics::build_asset_preview_mesh(root,plane,box_mesh,&error) && box_mesh.vertices.size()==4U && box_mesh.indices.size()==6U);
+    auto cylinder=procedural_document(metroplex::assets::AssetObjectKind::Cylinder); cylinder.objects[0].segments=8U;
+    CHECK(metroplex::graphics::build_asset_preview_mesh(root,cylinder,box_mesh,&error));
+    CHECK(box_mesh.vertices.size()==80U && box_mesh.indices.size()==96U);
+    std::filesystem::create_directories(root/"textures/buildings");
+    std::ofstream(root/"textures/buildings/wall.png") << "test";
+    std::ofstream(root/"textures/buildings/roof.png") << "test";
+    std::ofstream(root/"textures/buildings/textures.manifest")
+        << "texture|1|wall|wall.png|BaseColor|test|generated|project\n"
+        << "texture|2|roof|roof.png|BaseColor|test|generated|project\n";
+    auto textured=box; textured.materials[0].texture="wall"; textured.materials[1].texture="roof";
+    CHECK(metroplex::graphics::build_asset_preview_mesh(root,textured,box_mesh,&error));
+    CHECK(((box_mesh.vertices[0].road_flags>>24U)&0x7fU)==1U);
+    CHECK(((box_mesh.vertices[16].road_flags>>24U)&0x7fU)==2U);
+    auto missing=textured; missing.materials[0].texture="missing";
+    CHECK(!metroplex::graphics::build_asset_preview_mesh(root,missing,box_mesh,&error) && error.find("unknown building texture")!=std::string::npos);
+    auto bad_dimension=box; bad_dimension.objects[0].dimensions[1]=0.0F; CHECK(!metroplex::assets::validate(bad_dimension,&error));
+    auto bad_face=box; bad_face.objects[0].face_materials[2]=9U; CHECK(!metroplex::assets::validate(bad_face,&error));
+    auto too_many=box; too_many.objects[0].array_count={64U,64U,2U}; CHECK(!metroplex::assets::validate(too_many,&error));
     auto caps = AssetPreviewLimits{}; caps.max_input_bytes = 1U; CHECK(!loads(root, document("models/tri.obj"), mesh, nullptr, caps)); caps = {}; caps.max_vertices = 2U; CHECK(!loads(root, document("models/tri.obj"), mesh, nullptr, caps)); caps = {}; caps.max_vertices = 4U; CHECK(!loads(root, document("models/quad.obj"), mesh, nullptr, caps)); caps = {}; caps.max_indices = 2U; CHECK(!loads(root, document("models/tri.obj"), mesh, nullptr, caps)); caps = {}; caps.max_vertices = 0U; CHECK(!loads(root, document("models/tri.obj"), mesh, nullptr, caps));
     std::filesystem::remove_all(root, ec);
     return 0;

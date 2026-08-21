@@ -8,10 +8,39 @@
 namespace metroplex::assets {
 struct AssetUuid { std::array<std::uint32_t,4> words{}; friend bool operator==(const AssetUuid&,const AssetUuid&)=default; };
 struct AssetRevision { AssetUuid id{}; std::uint64_t revision=0; friend bool operator==(const AssetRevision&,const AssetRevision&)=default; };
+enum class AssetBuilderType : std::uint8_t { Building, StationComponent, Prop, Vehicle, Infrastructure };
+enum class AssetObjectKind : std::uint8_t { Box, Plane, Cylinder, ImportedMesh };
 struct AssetTransform { float size=1,ground_offset=0,orientation_degrees=0; };
-struct AssetMaterialSlot { std::string name,texture; float reflectivity=0,roughness=.5F,emission=0; };
+struct AssetMaterialSlot {
+    std::string name,texture;
+    float reflectivity=0,roughness=.5F,emission=0;
+    std::array<float,4> base_color{1,1,1,1};
+    float texture_scale_m=4;
+};
+struct AssetObject {
+    std::uint32_t id=1;
+    AssetObjectKind kind=AssetObjectKind::Box;
+    std::string name="Object";
+    std::array<float,3> position{};
+    std::array<float,3> rotation_degrees{};
+    std::array<float,3> dimensions{1,1,1};
+    // front, back, left, right, top, bottom. Plane/Cylinder use the first slot.
+    std::array<std::uint16_t,6> face_materials{};
+    std::array<std::uint32_t,3> array_count{1,1,1};
+    std::array<float,3> array_spacing{};
+    std::uint32_t segments=12;
+};
 struct AssetPreview { std::string camera,thumbnail; };
-struct AssetDocument { AssetUuid id{}; std::uint64_t revision=0; std::string name,mesh_path,provenance; AssetTransform transform{}; std::vector<AssetMaterialSlot> materials; AssetPreview preview{}; };
+struct AssetDocument {
+    AssetUuid id{};
+    std::uint64_t revision=0;
+    std::string name,mesh_path,provenance;
+    AssetBuilderType asset_type=AssetBuilderType::Building;
+    AssetTransform transform{};
+    std::vector<AssetMaterialSlot> materials;
+    std::vector<AssetObject> objects;
+    AssetPreview preview{};
+};
 AssetUuid make_test_asset_uuid(std::uint64_t seed) noexcept;
 // Editor metadata identity only; never use for simulation/save state.
 AssetUuid make_asset_uuid() noexcept;

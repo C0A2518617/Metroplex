@@ -421,14 +421,20 @@ float4 mainPS(PixelInput input) : SV_TARGET {
         const float reflectivity = float(input.roadFlags & 0xffU) / 255.0f;
         const float roughness = float((input.roadFlags >> 8U) & 0xffU) / 255.0f;
         const float emission = float((input.roadFlags >> 16U) & 0xffU) / 255.0f;
+        const uint encodedTexture = (input.roadFlags >> 24U) & 0x7fU;
+        float3 assetAlbedo = input.color.rgb;
+        if (input.traffic == 254U && encodedTexture != 0U && encodedTexture <= roadTextureSliceCount) {
+            assetAlbedo *= roadTextures.Sample(roadTextureSampler,
+                float3(input.roadCoordinates, float(encodedTexture - 1U))).rgb;
+        }
         const float ndotl = saturate(dot(normal, normalize(sunDirection)));
         const float hemi = saturate(normal.y * 0.5f + 0.5f);
         const float3 lighting = sceneAmbientColor() * (0.90f + hemi * 0.30f) +
             sunColor * (ndotl * 0.70f * daylight);
         const float specular = pow(saturate(dot(reflect(-normalize(sunDirection), normal), float3(0.0f, 1.0f, 0.0f))),
             lerp(8.0f, 48.0f, 1.0f - roughness));
-        lit = saturate(input.color.rgb * lighting + specular * reflectivity * 0.12f * sunColor * daylight +
-            input.color.rgb * emission * (0.20f + nightFactor * 0.80f));
+        lit = saturate(assetAlbedo * lighting + specular * reflectivity * 0.12f * sunColor * daylight +
+            assetAlbedo * emission * (0.20f + nightFactor * 0.80f));
     }
     const bool railSurface = input.roadProfile == 0U &&
         (input.traffic == 21U || input.traffic == 29U ||

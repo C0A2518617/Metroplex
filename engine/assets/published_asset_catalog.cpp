@@ -25,15 +25,23 @@ bool parse_filename(const std::filesystem::path& file, AssetRevision& ref) {
 bool same_bits(float a, float b) noexcept {
     return std::bit_cast<std::uint32_t>(a) == std::bit_cast<std::uint32_t>(b);
 }
+template <std::size_t Size>
+bool same_floats(const std::array<float, Size>& a,
+    const std::array<float, Size>& b) noexcept {
+    for (std::size_t index = 0; index < Size; ++index)
+        if (!same_bits(a[index], b[index])) return false;
+    return true;
+}
 bool same_document(const AssetDocument& a, const AssetDocument& b) noexcept {
     if (a.id != b.id || a.revision != b.revision || a.name != b.name ||
         a.mesh_path != b.mesh_path || a.provenance != b.provenance ||
+        a.asset_type != b.asset_type ||
         !same_bits(a.transform.size, b.transform.size) ||
         !same_bits(a.transform.ground_offset, b.transform.ground_offset) ||
         !same_bits(a.transform.orientation_degrees, b.transform.orientation_degrees) ||
         a.preview.camera != b.preview.camera ||
         a.preview.thumbnail != b.preview.thumbnail ||
-        a.materials.size() != b.materials.size()) {
+        a.materials.size() != b.materials.size() || a.objects.size() != b.objects.size()) {
         return false;
     }
     for (std::size_t index = 0; index < a.materials.size(); ++index) {
@@ -42,9 +50,23 @@ bool same_document(const AssetDocument& a, const AssetDocument& b) noexcept {
         if (left.name != right.name || left.texture != right.texture ||
             !same_bits(left.reflectivity, right.reflectivity) ||
             !same_bits(left.roughness, right.roughness) ||
-            !same_bits(left.emission, right.emission)) {
+            !same_bits(left.emission, right.emission) ||
+            !same_floats(left.base_color, right.base_color) ||
+            !same_bits(left.texture_scale_m, right.texture_scale_m)) {
             return false;
         }
+    }
+    for (std::size_t index = 0; index < a.objects.size(); ++index) {
+        const auto& left = a.objects[index];
+        const auto& right = b.objects[index];
+        if (left.id != right.id || left.kind != right.kind || left.name != right.name ||
+            !same_floats(left.position, right.position) ||
+            !same_floats(left.rotation_degrees, right.rotation_degrees) ||
+            !same_floats(left.dimensions, right.dimensions) ||
+            left.face_materials != right.face_materials ||
+            left.array_count != right.array_count ||
+            !same_floats(left.array_spacing, right.array_spacing) ||
+            left.segments != right.segments) return false;
     }
     return true;
 }

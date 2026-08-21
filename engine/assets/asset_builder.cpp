@@ -1,246 +1,553 @@
 #include "engine/assets/asset_builder.h"
+
 #include <algorithm>
-#include <cmath>
+#include <atomic>
 #include <bit>
+#include <cmath>
 #include <cstring>
 #include <fstream>
 #include <iomanip>
 #include <limits>
 #include <locale>
-#include <sstream>
-#include <atomic>
 #include <random>
-namespace metroplex::assets { namespace { constexpr std::uintmax_t maximum_asset_document_bytes = 16ULL * 1024ULL * 1024ULL; bool bad(const std::string&s){for(unsigned char c:s)if(c<0x20U||c==0x7fU)return true;return false;} std::uint64_t h(std::string_view s,std::uint64_t x=1469598103934665603ULL)noexcept{for(unsigned char c:s){x^=c;x*=1099511628211ULL;}return x;} void add(std::string&s,std::string_view x){s+=x;s+='\n';}
-bool same_bits(float a,float b)noexcept{return std::bit_cast<std::uint32_t>(a)==std::bit_cast<std::uint32_t>(b);}
-bool same_document(const AssetDocument&a,const AssetDocument&b)noexcept{
-    if(a.id!=b.id||a.revision!=b.revision||a.name!=b.name||a.mesh_path!=b.mesh_path||
-        a.provenance!=b.provenance||!same_bits(a.transform.size,b.transform.size)||
-        !same_bits(a.transform.ground_offset,b.transform.ground_offset)||
-        !same_bits(a.transform.orientation_degrees,b.transform.orientation_degrees)||
-        a.preview.camera!=b.preview.camera||a.preview.thumbnail!=b.preview.thumbnail||
-        a.materials.size()!=b.materials.size())return false;
-    for(std::size_t i=0;i<a.materials.size();++i){const auto&x=a.materials[i];const auto&y=b.materials[i];
-        if(x.name!=y.name||x.texture!=y.texture||!same_bits(x.reflectivity,y.reflectivity)||
-            !same_bits(x.roughness,y.roughness)||!same_bits(x.emission,y.emission))return false;}
-    return true;
-}
-bool material_line_trailing(std::stringstream&stream)noexcept{return stream.rdbuf()->in_avail()!=0;} }
-AssetUuid make_test_asset_uuid(std::uint64_t s)noexcept{return AssetUuid{{(std::uint32_t)s,(std::uint32_t)(s>>32),(std::uint32_t)(s*0x9e3779b9U),(std::uint32_t)((s>>17)^0xa5a5a5a5U)}};}
-AssetUuid make_asset_uuid() noexcept { static std::atomic<std::uint64_t> sequence{1}; static const std::uint64_t entropy = [] { try { return (std::uint64_t{std::random_device{}()} << 32) ^ std::random_device{}(); } catch (...) { return 0xD1B54A32D192ED03ULL; } }(); const auto value = entropy ^ sequence.fetch_add(1, std::memory_order_relaxed); auto uuid = make_test_asset_uuid(value); if (uuid == AssetUuid{}) uuid.words[0] = 1; return uuid; }
-std::string to_string(const AssetUuid&u){std::ostringstream o;o<<std::hex;for(size_t i=0;i<4;i++){if(i)o<<'-';o.width(8);o.fill('0');o<<u.words[i];}return o.str();}
-bool parse_uuid(const std::string& s, AssetUuid& out) { AssetUuid parsed{}; std::stringstream q(s); for (auto& word : parsed.words) { std::string part; if (!std::getline(q, part, '-') || part.size() != 8) return false; try { std::size_t consumed = 0; word = static_cast<std::uint32_t>(std::stoul(part, &consumed, 16)); if (consumed != part.size()) return false; } catch (...) { return false; } } if (q.rdbuf()->in_avail() != 0 || parsed == AssetUuid{}) return false; out = parsed; return true; }
-bool validate(const AssetDocument&a,std::string*e){auto f=[&](const char*x){if(e)*e=x;return false;};if(a.id==AssetUuid{}||a.name.empty()||a.mesh_path.empty())return f("missing identity");if(a.revision!=0)return f("editable revision must be zero");if(bad(a.name)||bad(a.mesh_path)||bad(a.provenance))return f("control character");std::filesystem::path p;try{p=std::filesystem::path(a.mesh_path);}catch(...){return f("unsafe mesh path");}if(p.is_absolute()||std::find(p.begin(),p.end(),std::filesystem::path(".."))!=p.end())return f("unsafe mesh path");auto x=p.extension().string();std::transform(x.begin(),x.end(),x.begin(),[](char c){return(char)std::tolower((unsigned char)c);});if(x!=".gltf"&&x!=".glb"&&x!=".obj"&&x!=".fbx")return f("unsupported mesh");if(a.materials.size()>256||!std::isfinite(a.transform.size)||a.transform.size<=0||a.transform.size>10000||!std::isfinite(a.transform.ground_offset)||std::abs(a.transform.ground_offset)>100000||!std::isfinite(a.transform.orientation_degrees))return f("invalid transform");std::vector<std::string>names;for(auto&m:a.materials){if(m.name.empty()||bad(m.name)||bad(m.texture)||std::find(names.begin(),names.end(),m.name)!=names.end()||!std::isfinite(m.reflectivity)||m.reflectivity<0||m.reflectivity>1||!std::isfinite(m.roughness)||m.roughness<0||m.roughness>1||!std::isfinite(m.emission)||std::abs(m.emission)>1000)return f("invalid material");names.push_back(m.name);}if(bad(a.preview.camera)||bad(a.preview.thumbnail))return f("invalid preview");return true;}
-std::uint64_t deterministic_hash(const AssetDocument& a) noexcept { std::uint64_t value = 1469598103934665603ULL; auto addValue = [&](std::uint64_t x) { value ^= x; value *= 1099511628211ULL; }; auto text = [&](std::string_view s) { addValue(s.size()); for (unsigned char c : s) addValue(c); }; auto real = [&](float x) { addValue(std::bit_cast<std::uint32_t>(x)); }; for (auto word : a.id.words) addValue(word); text(a.name); text(a.mesh_path); text(a.provenance); real(a.transform.size); real(a.transform.ground_offset); real(a.transform.orientation_degrees); for (const auto& m : a.materials) { text(m.name); text(m.texture); real(m.reflectivity); real(m.roughness); real(m.emission); } text(a.preview.camera); text(a.preview.thumbnail); return value; }
-bool save_document(const std::filesystem::path& path, const AssetDocument& document, std::string* error) {
-    if (!validate(document, error)) return false;
-    auto temporary = path; temporary += L".tmp";
-    std::ofstream output(temporary, std::ios::trunc);
-    if (!output) { if (error) *error = "open temp failed"; return false; }
-    output.imbue(std::locale::classic());
-    output << std::setprecision(std::numeric_limits<float>::max_digits10);
-    output << "MPLX_ASSET_BUILDER 2\n" << to_string(document.id) << '\n' << document.name << '\n' << document.mesh_path << '\n' << document.provenance << '\n' << document.transform.size << ' ' << document.transform.ground_offset << ' ' << document.transform.orientation_degrees << '\n' << document.materials.size() << '\n';
-    for (const auto& material : document.materials) output << material.name << '\t' << material.texture << '\t' << material.reflectivity << ' ' << material.roughness << ' ' << material.emission << '\n';
-    output << document.preview.camera << '\n' << document.preview.thumbnail << '\n'; output.close();
-    if (!output) {
-        std::error_code cleanup;
-        std::filesystem::remove(temporary, cleanup);
-        if (error) *error = "write temp failed";
-        return false;
-    }
-    std::error_code cleanup; auto backup = path; backup += L".backup"; std::filesystem::remove(backup, cleanup); cleanup.clear();
-    bool hadOriginal = std::filesystem::exists(path, cleanup); cleanup.clear(); std::error_code operation;
-    if (hadOriginal) std::filesystem::rename(path, backup, operation);
-    if (!operation) std::filesystem::rename(temporary, path, operation);
-    if (operation) {
-        std::error_code restore; if (hadOriginal) std::filesystem::rename(backup, path, restore);
-        std::filesystem::remove(temporary, cleanup);
-        if (error) *error = restore ? "atomic replace failed and restore failed" : "atomic replace failed";
-        return false;
-    }
-    std::filesystem::remove(backup, cleanup); return true;
+#include <sstream>
+
+namespace metroplex::assets {
+namespace {
+
+constexpr std::uintmax_t maximum_asset_document_bytes = 16ULL * 1024ULL * 1024ULL;
+constexpr std::size_t maximum_materials = 256U;
+constexpr std::size_t maximum_objects = 512U;
+constexpr std::uint64_t maximum_instances = 4096U;
+
+bool fail(std::string* error, const char* message) {
+    if (error != nullptr) *error = message;
+    return false;
 }
 
-bool load_document(const std::filesystem::path& path, AssetDocument& out, std::string* error) {
-    std::ifstream input(path);
-    if (!input) {
-        if (error) *error = "open failed";
-        return false;
+bool bad_text(const std::string& value) {
+    for (const unsigned char character : value)
+        if (character < 0x20U || character == 0x7fU) return true;
+    return false;
+}
+
+bool same_bits(float left, float right) noexcept {
+    return std::bit_cast<std::uint32_t>(left) == std::bit_cast<std::uint32_t>(right);
+}
+
+template <std::size_t Size>
+bool same_floats(const std::array<float, Size>& left,
+    const std::array<float, Size>& right) noexcept {
+    for (std::size_t index = 0; index < Size; ++index)
+        if (!same_bits(left[index], right[index])) return false;
+    return true;
+}
+
+bool same_document(const AssetDocument& left, const AssetDocument& right) noexcept {
+    if (left.id != right.id || left.revision != right.revision ||
+        left.name != right.name || left.mesh_path != right.mesh_path ||
+        left.provenance != right.provenance || left.asset_type != right.asset_type ||
+        !same_bits(left.transform.size, right.transform.size) ||
+        !same_bits(left.transform.ground_offset, right.transform.ground_offset) ||
+        !same_bits(left.transform.orientation_degrees, right.transform.orientation_degrees) ||
+        left.preview.camera != right.preview.camera ||
+        left.preview.thumbnail != right.preview.thumbnail ||
+        left.materials.size() != right.materials.size() ||
+        left.objects.size() != right.objects.size()) return false;
+    for (std::size_t index = 0; index < left.materials.size(); ++index) {
+        const auto& a = left.materials[index];
+        const auto& b = right.materials[index];
+        if (a.name != b.name || a.texture != b.texture ||
+            !same_bits(a.reflectivity, b.reflectivity) ||
+            !same_bits(a.roughness, b.roughness) ||
+            !same_bits(a.emission, b.emission) ||
+            !same_floats(a.base_color, b.base_color) ||
+            !same_bits(a.texture_scale_m, b.texture_scale_m)) return false;
     }
-    std::error_code size_error;
-    const auto size = std::filesystem::file_size(path, size_error);
-    if (size_error || size > maximum_asset_document_bytes) {
-        if (error) *error = "asset document too large or inaccessible";
-        return false;
+    for (std::size_t index = 0; index < left.objects.size(); ++index) {
+        const auto& a = left.objects[index];
+        const auto& b = right.objects[index];
+        if (a.id != b.id || a.kind != b.kind || a.name != b.name ||
+            !same_floats(a.position, b.position) ||
+            !same_floats(a.rotation_degrees, b.rotation_degrees) ||
+            !same_floats(a.dimensions, b.dimensions) ||
+            a.face_materials != b.face_materials || a.array_count != b.array_count ||
+            !same_floats(a.array_spacing, b.array_spacing) || a.segments != b.segments)
+            return false;
     }
-    input.imbue(std::locale::classic());
-    AssetDocument document;
+    return true;
+}
+
+bool parse_size(const std::string& line, std::size_t maximum, std::size_t& output) {
+    try {
+        std::size_t consumed = 0;
+        const auto value = std::stoull(line, &consumed);
+        if (consumed != line.size() || value > maximum) return false;
+        output = static_cast<std::size_t>(value);
+        return true;
+    } catch (...) { return false; }
+}
+
+bool trailing(std::stringstream& stream) noexcept {
+    stream >> std::ws;
+    return stream.peek() != std::char_traits<char>::eof();
+}
+
+bool parse_material(const std::string& line, bool legacy, AssetMaterialSlot& material) {
+    std::stringstream stream(line);
+    stream.imbue(std::locale::classic());
+    if (!std::getline(stream, material.name, '\t') ||
+        !std::getline(stream, material.texture, '\t') ||
+        !(stream >> material.reflectivity >> material.roughness >> material.emission)) return false;
+    if (!legacy && !(stream >> material.base_color[0] >> material.base_color[1] >>
+        material.base_color[2] >> material.base_color[3] >> material.texture_scale_m)) return false;
+    return !trailing(stream);
+}
+
+bool parse_object(const std::string& line, AssetObject& object) {
+    std::stringstream stream(line);
+    stream.imbue(std::locale::classic());
+    std::string id_text, kind_text;
+    if (!std::getline(stream, id_text, '\t') || !std::getline(stream, kind_text, '\t') ||
+        !std::getline(stream, object.name, '\t')) return false;
+    try {
+        std::size_t used = 0;
+        const auto id = std::stoull(id_text, &used);
+        if (used != id_text.size() || id > std::numeric_limits<std::uint32_t>::max()) return false;
+        object.id = static_cast<std::uint32_t>(id);
+        used = 0;
+        const auto kind = std::stoull(kind_text, &used);
+        if (used != kind_text.size() || kind > static_cast<unsigned>(AssetObjectKind::ImportedMesh)) return false;
+        object.kind = static_cast<AssetObjectKind>(kind);
+    } catch (...) { return false; }
+    for (auto& value : object.position) if (!(stream >> value)) return false;
+    for (auto& value : object.rotation_degrees) if (!(stream >> value)) return false;
+    for (auto& value : object.dimensions) if (!(stream >> value)) return false;
+    for (auto& value : object.face_materials) {
+        unsigned parsed = 0;
+        if (!(stream >> parsed) || parsed > std::numeric_limits<std::uint16_t>::max()) return false;
+        value = static_cast<std::uint16_t>(parsed);
+    }
+    for (auto& value : object.array_count) if (!(stream >> value)) return false;
+    for (auto& value : object.array_spacing) if (!(stream >> value)) return false;
+    return (stream >> object.segments) && !trailing(stream);
+}
+
+void write_material(std::ostream& output, const AssetMaterialSlot& material) {
+    output << material.name << '\t' << material.texture << '\t' << material.reflectivity
+        << ' ' << material.roughness << ' ' << material.emission;
+    for (const auto value : material.base_color) output << ' ' << value;
+    output << ' ' << material.texture_scale_m << '\n';
+}
+
+void write_object(std::ostream& output, const AssetObject& object) {
+    output << object.id << '\t' << static_cast<unsigned>(object.kind) << '\t'
+        << object.name << '\t';
+    for (const auto value : object.position) output << value << ' ';
+    for (const auto value : object.rotation_degrees) output << value << ' ';
+    for (const auto value : object.dimensions) output << value << ' ';
+    for (const auto value : object.face_materials) output << value << ' ';
+    for (const auto value : object.array_count) output << value << ' ';
+    for (const auto value : object.array_spacing) output << value << ' ';
+    output << object.segments << '\n';
+}
+
+bool read_v3_body(std::istream& input, AssetDocument& document, std::string* error) {
     std::string line;
-    if (!std::getline(input, line) || line != "MPLX_ASSET_BUILDER 2" ||
-        !std::getline(input, line) || !parse_uuid(line, document.id) ||
-        !std::getline(input, document.name) || !std::getline(input, document.mesh_path) ||
-        !std::getline(input, document.provenance) || !std::getline(input, line)) {
-        if (error) *error = "malformed header";
-        return false;
-    }
+    if (!std::getline(input, document.name) || !std::getline(input, line))
+        return fail(error, "truncated asset identity");
+    try {
+        std::size_t consumed = 0;
+        const auto type = std::stoul(line, &consumed);
+        if (consumed != line.size() || type > static_cast<unsigned>(AssetBuilderType::Infrastructure))
+            return fail(error, "invalid asset type");
+        document.asset_type = static_cast<AssetBuilderType>(type);
+    } catch (...) { return fail(error, "invalid asset type"); }
+    if (!std::getline(input, document.mesh_path) || !std::getline(input, document.provenance) ||
+        !std::getline(input, line)) return fail(error, "truncated asset metadata");
     std::stringstream transform(line);
     transform.imbue(std::locale::classic());
     if (!(transform >> document.transform.size >> document.transform.ground_offset >>
-            document.transform.orientation_degrees) ||
-        transform.rdbuf()->in_avail() != 0 || !std::getline(input, line)) {
-        if (error) *error = "malformed transform";
-        return false;
-    }
+        document.transform.orientation_degrees) || trailing(transform))
+        return fail(error, "malformed transform");
+    if (!std::getline(input, line)) return fail(error, "missing material count");
     std::size_t material_count = 0;
-    try {
-        std::size_t consumed = 0;
-        material_count = std::stoull(line, &consumed);
-        if (consumed != line.size()) {
-            if (error) *error = "malformed material count";
-            return false;
-        }
-    } catch (...) {
-        if (error) *error = "malformed material count";
-        return false;
-    }
-    if (material_count > 256) {
-        if (error) *error = "too many materials";
-        return false;
-    }
+    if (!parse_size(line, maximum_materials, material_count))
+        return fail(error, "malformed material count");
+    document.materials.reserve(material_count);
     for (std::size_t index = 0; index < material_count; ++index) {
-        if (!std::getline(input, line)) {
-            if (error) *error = "truncated material";
-            return false;
-        }
-        std::stringstream material_stream(line);
-        material_stream.imbue(std::locale::classic());
         AssetMaterialSlot material;
-        if (!std::getline(material_stream, material.name, '\t') ||
-            !std::getline(material_stream, material.texture, '\t') ||
-            !(material_stream >> material.reflectivity >> material.roughness >> material.emission) ||
-            material_line_trailing(material_stream)) {
-            if (error) *error = "malformed material";
-            return false;
-        }
+        if (!std::getline(input, line) || !parse_material(line, false, material))
+            return fail(error, "malformed material");
         document.materials.push_back(std::move(material));
     }
-    if (!std::getline(input, document.preview.camera) ||
-        !std::getline(input, document.preview.thumbnail) || std::getline(input, line) ||
-        !validate(document, error)) {
-        if (error && error->empty()) *error = "malformed preview or trailing data";
-        return false;
+    if (!std::getline(input, line)) return fail(error, "missing object count");
+    std::size_t object_count = 0;
+    if (!parse_size(line, maximum_objects, object_count))
+        return fail(error, "malformed object count");
+    document.objects.reserve(object_count);
+    for (std::size_t index = 0; index < object_count; ++index) {
+        AssetObject object;
+        if (!std::getline(input, line) || !parse_object(line, object))
+            return fail(error, "malformed object");
+        document.objects.push_back(std::move(object));
     }
-    out = std::move(document);
+    if (!std::getline(input, document.preview.camera) ||
+        !std::getline(input, document.preview.thumbnail))
+        return fail(error, "truncated preview");
     return true;
 }
 
-bool encode_runtime(const AssetDocument& document, AssetRevision ref,
-    std::vector<std::byte>& out, std::string* error) {
-    if (!validate(document, error)) return false;
-    if (ref.id != document.id || ref.revision == 0) {
-        if (error) *error = "invalid runtime revision";
-        return false;
+bool read_legacy_body(std::istream& input, AssetDocument& document,
+    bool editor_metadata, std::string* error) {
+    std::string line;
+    if (!std::getline(input, document.name) || !std::getline(input, document.mesh_path))
+        return fail(error, "truncated asset identity");
+    if (editor_metadata && !std::getline(input, document.provenance))
+        return fail(error, "truncated asset provenance");
+    if (!std::getline(input, line)) return fail(error, "missing transform");
+    std::stringstream transform(line);
+    transform.imbue(std::locale::classic());
+    if (!(transform >> document.transform.size >> document.transform.ground_offset >>
+        document.transform.orientation_degrees) || trailing(transform))
+        return fail(error, "malformed transform");
+    if (!std::getline(input, line)) return fail(error, "missing material count");
+    std::size_t material_count = 0;
+    if (!parse_size(line, maximum_materials, material_count))
+        return fail(error, "malformed material count");
+    document.materials.reserve(material_count);
+    for (std::size_t index = 0; index < material_count; ++index) {
+        AssetMaterialSlot material;
+        if (!std::getline(input, line) || !parse_material(line, true, material))
+            return fail(error, "malformed material");
+        document.materials.push_back(std::move(material));
     }
+    if (editor_metadata && (!std::getline(input, document.preview.camera) ||
+        !std::getline(input, document.preview.thumbnail)))
+        return fail(error, "truncated preview");
+    return true;
+}
+
+} // namespace
+
+AssetUuid make_test_asset_uuid(std::uint64_t seed) noexcept {
+    return AssetUuid{{static_cast<std::uint32_t>(seed), static_cast<std::uint32_t>(seed >> 32),
+        static_cast<std::uint32_t>(seed * 0x9e3779b9U),
+        static_cast<std::uint32_t>((seed >> 17) ^ 0xa5a5a5a5U)}};
+}
+
+AssetUuid make_asset_uuid() noexcept {
+    static std::atomic<std::uint64_t> sequence{1};
+    static const std::uint64_t entropy = [] {
+        try { return (std::uint64_t{std::random_device{}()} << 32) ^ std::random_device{}(); }
+        catch (...) { return 0xD1B54A32D192ED03ULL; }
+    }();
+    auto uuid = make_test_asset_uuid(entropy ^ sequence.fetch_add(1, std::memory_order_relaxed));
+    if (uuid == AssetUuid{}) uuid.words[0] = 1;
+    return uuid;
+}
+
+std::string to_string(const AssetUuid& uuid) {
     std::ostringstream output;
+    output << std::hex;
+    for (std::size_t index = 0; index < uuid.words.size(); ++index) {
+        if (index != 0) output << '-';
+        output.width(8); output.fill('0'); output << uuid.words[index];
+    }
+    return output.str();
+}
+
+bool parse_uuid(const std::string& text, AssetUuid& output) {
+    AssetUuid parsed{};
+    std::stringstream stream(text);
+    for (auto& word : parsed.words) {
+        std::string part;
+        if (!std::getline(stream, part, '-') || part.size() != 8) return false;
+        try {
+            std::size_t consumed = 0;
+            word = static_cast<std::uint32_t>(std::stoul(part, &consumed, 16));
+            if (consumed != part.size()) return false;
+        } catch (...) { return false; }
+    }
+    if (stream.rdbuf()->in_avail() != 0 || parsed == AssetUuid{}) return false;
+    output = parsed;
+    return true;
+}
+
+bool validate(const AssetDocument& document, std::string* error) {
+    if (document.id == AssetUuid{} || document.name.empty() ||
+        (document.mesh_path.empty() && document.objects.empty()))
+        return fail(error, "missing identity or geometry");
+    if (document.revision != 0) return fail(error, "editable revision must be zero");
+    if (bad_text(document.name) || bad_text(document.mesh_path) || bad_text(document.provenance))
+        return fail(error, "control character");
+    if (static_cast<unsigned>(document.asset_type) >
+        static_cast<unsigned>(AssetBuilderType::Infrastructure)) return fail(error, "invalid asset type");
+    if (!document.mesh_path.empty()) {
+        std::filesystem::path path;
+        try { path = std::filesystem::path(document.mesh_path); }
+        catch (...) { return fail(error, "unsafe mesh path"); }
+        if (path.is_absolute() ||
+            std::find(path.begin(), path.end(), std::filesystem::path("..")) != path.end())
+            return fail(error, "unsafe mesh path");
+        auto extension = path.extension().string();
+        std::transform(extension.begin(), extension.end(), extension.begin(),
+            [](unsigned char character) { return static_cast<char>(std::tolower(character)); });
+        if (extension != ".gltf" && extension != ".glb" &&
+            extension != ".obj" && extension != ".fbx") return fail(error, "unsupported mesh");
+    }
+    if (document.materials.size() > maximum_materials || document.objects.size() > maximum_objects ||
+        !std::isfinite(document.transform.size) || document.transform.size <= 0 ||
+        document.transform.size > 10000 || !std::isfinite(document.transform.ground_offset) ||
+        std::abs(document.transform.ground_offset) > 100000 ||
+        !std::isfinite(document.transform.orientation_degrees)) return fail(error, "invalid transform");
+
+    std::vector<std::string> material_names;
+    for (const auto& material : document.materials) {
+        if (material.name.empty() || bad_text(material.name) || bad_text(material.texture) ||
+            std::find(material_names.begin(), material_names.end(), material.name) != material_names.end() ||
+            !std::isfinite(material.reflectivity) || material.reflectivity < 0 || material.reflectivity > 1 ||
+            !std::isfinite(material.roughness) || material.roughness < 0 || material.roughness > 1 ||
+            !std::isfinite(material.emission) || material.emission < 0 || material.emission > 1000 ||
+            !std::isfinite(material.texture_scale_m) || material.texture_scale_m <= 0 ||
+            material.texture_scale_m > 10000) return fail(error, "invalid material");
+        for (const auto component : material.base_color)
+            if (!std::isfinite(component) || component < 0 || component > 1)
+                return fail(error, "invalid material color");
+        material_names.push_back(material.name);
+    }
+
+    std::vector<std::uint32_t> object_ids;
+    std::uint64_t instance_count = 0;
+    for (const auto& object : document.objects) {
+        if (object.id == 0 || object.name.empty() || bad_text(object.name) ||
+            std::find(object_ids.begin(), object_ids.end(), object.id) != object_ids.end() ||
+            static_cast<unsigned>(object.kind) > static_cast<unsigned>(AssetObjectKind::ImportedMesh))
+            return fail(error, "invalid object identity");
+        object_ids.push_back(object.id);
+        for (const auto value : object.position)
+            if (!std::isfinite(value) || std::abs(value) > 100000) return fail(error, "invalid object position");
+        for (const auto value : object.rotation_degrees)
+            if (!std::isfinite(value)) return fail(error, "invalid object rotation");
+        for (const auto value : object.dimensions)
+            if (!std::isfinite(value) || value <= 0 || value > 10000) return fail(error, "invalid object dimensions");
+        if (document.materials.empty()) return fail(error, "object requires a material");
+        for (const auto material : object.face_materials)
+            if (material >= document.materials.size()) return fail(error, "object material is out of range");
+        std::uint64_t object_instances = 1;
+        for (const auto count : object.array_count) {
+            if (count == 0 || count > 64) return fail(error, "invalid array count");
+            object_instances *= count;
+        }
+        instance_count += object_instances;
+        if (instance_count > maximum_instances) return fail(error, "asset instance limit exceeded");
+        for (const auto spacing : object.array_spacing)
+            if (!std::isfinite(spacing) || std::abs(spacing) > 10000) return fail(error, "invalid array spacing");
+        if (object.kind == AssetObjectKind::Cylinder && (object.segments < 3 || object.segments > 64))
+            return fail(error, "invalid cylinder segments");
+        if (object.kind == AssetObjectKind::ImportedMesh && document.mesh_path.empty())
+            return fail(error, "imported mesh requires a mesh path");
+    }
+    if (bad_text(document.preview.camera) || bad_text(document.preview.thumbnail))
+        return fail(error, "invalid preview");
+    if (error != nullptr) error->clear();
+    return true;
+}
+
+std::uint64_t deterministic_hash(const AssetDocument& document) noexcept {
+    std::uint64_t value = 1469598103934665603ULL;
+    const auto integer = [&](std::uint64_t item) { value ^= item; value *= 1099511628211ULL; };
+    const auto text = [&](std::string_view item) {
+        integer(item.size()); for (const unsigned char character : item) integer(character);
+    };
+    const auto real = [&](float item) { integer(std::bit_cast<std::uint32_t>(item)); };
+    for (const auto word : document.id.words) integer(word);
+    text(document.name); text(document.mesh_path); text(document.provenance);
+    integer(static_cast<unsigned>(document.asset_type));
+    real(document.transform.size); real(document.transform.ground_offset);
+    real(document.transform.orientation_degrees);
+    for (const auto& material : document.materials) {
+        text(material.name); text(material.texture); real(material.reflectivity);
+        real(material.roughness); real(material.emission);
+        for (const auto component : material.base_color) real(component);
+        real(material.texture_scale_m);
+    }
+    for (const auto& object : document.objects) {
+        integer(object.id); integer(static_cast<unsigned>(object.kind)); text(object.name);
+        for (const auto component : object.position) real(component);
+        for (const auto component : object.rotation_degrees) real(component);
+        for (const auto component : object.dimensions) real(component);
+        for (const auto material : object.face_materials) integer(material);
+        for (const auto count : object.array_count) integer(count);
+        for (const auto spacing : object.array_spacing) real(spacing);
+        integer(object.segments);
+    }
+    text(document.preview.camera); text(document.preview.thumbnail);
+    return value;
+}
+
+bool save_document(const std::filesystem::path& path, const AssetDocument& document,
+    std::string* error) {
+    if (!validate(document, error)) return false;
+    auto temporary = path; temporary += L".tmp";
+    std::ofstream output(temporary, std::ios::trunc);
+    if (!output) return fail(error, "open temp failed");
     output.imbue(std::locale::classic());
     output << std::setprecision(std::numeric_limits<float>::max_digits10);
-    output << "MPLX_RUNTIME 2\n" << to_string(document.id) << ' ' << ref.revision << '\n'
-        << document.name << '\n' << document.mesh_path << '\n' << document.provenance << '\n'
+    output << "MPLX_ASSET_BUILDER 3\n" << to_string(document.id) << '\n'
+        << document.name << '\n' << static_cast<unsigned>(document.asset_type) << '\n'
+        << document.mesh_path << '\n' << document.provenance << '\n'
         << document.transform.size << ' ' << document.transform.ground_offset << ' '
         << document.transform.orientation_degrees << '\n' << document.materials.size() << '\n';
-    for (const auto& material : document.materials) {
-        output << material.name << '\t' << material.texture << '\t' << material.reflectivity
-            << ' ' << material.roughness << ' ' << material.emission << '\n';
-    }
+    for (const auto& material : document.materials) write_material(output, material);
+    output << document.objects.size() << '\n';
+    for (const auto& object : document.objects) write_object(output, object);
     output << document.preview.camera << '\n' << document.preview.thumbnail << '\n';
-    const auto text = output.str();
-    std::vector<std::byte> encoded(text.size());
-    std::memcpy(encoded.data(), text.data(), text.size());
-    out = std::move(encoded);
+    output.close();
+    if (!output) {
+        std::error_code cleanup; std::filesystem::remove(temporary, cleanup);
+        return fail(error, "write temp failed");
+    }
+    std::error_code cleanup;
+    auto backup = path; backup += L".backup";
+    std::filesystem::remove(backup, cleanup); cleanup.clear();
+    const bool had_original = std::filesystem::exists(path, cleanup); cleanup.clear();
+    std::error_code operation;
+    if (had_original) std::filesystem::rename(path, backup, operation);
+    if (!operation) std::filesystem::rename(temporary, path, operation);
+    if (operation) {
+        std::error_code restore;
+        if (had_original) std::filesystem::rename(backup, path, restore);
+        std::filesystem::remove(temporary, cleanup);
+        return fail(error, restore ? "atomic replace failed and restore failed" : "atomic replace failed");
+    }
+    std::filesystem::remove(backup, cleanup);
+    if (error != nullptr) error->clear();
     return true;
 }
-bool decode_runtime(std::span<const std::byte> bytes, AssetDocument& out, AssetRevision& outRef, std::string* error) {
-    constexpr std::size_t maximum_runtime_bytes = 16U * 1024U * 1024U;
-    auto fail = [&](const char* message) {
-        if (error) *error = message;
-        return false;
-    };
-    if (bytes.empty()) return fail("missing runtime payload");
-    if (bytes.size() > maximum_runtime_bytes) return fail("runtime payload too large");
 
+bool load_document(const std::filesystem::path& path, AssetDocument& output,
+    std::string* error) {
+    std::ifstream input(path);
+    if (!input) return fail(error, "open failed");
+    std::error_code size_error;
+    const auto size = std::filesystem::file_size(path, size_error);
+    if (size_error || size > maximum_asset_document_bytes)
+        return fail(error, "asset document too large or inaccessible");
+    input.imbue(std::locale::classic());
     AssetDocument document;
-    AssetRevision ref{};
+    std::string line;
+    if (!std::getline(input, line)) return fail(error, "malformed header");
+    const bool current = line == "MPLX_ASSET_BUILDER 3";
+    if (!current && line != "MPLX_ASSET_BUILDER 2") return fail(error, "unsupported project version");
+    if (!std::getline(input, line) || !parse_uuid(line, document.id))
+        return fail(error, "malformed project uuid");
+    if (!(current ? read_v3_body(input, document, error) :
+        read_legacy_body(input, document, true, error))) return false;
+    if (std::getline(input, line)) return fail(error, "trailing project data");
+    if (!validate(document, error)) return false;
+    output = std::move(document);
+    return true;
+}
+
+bool encode_runtime(const AssetDocument& document, AssetRevision reference,
+    std::vector<std::byte>& output, std::string* error) {
+    if (!validate(document, error)) return false;
+    if (reference.id != document.id || reference.revision == 0)
+        return fail(error, "invalid runtime revision");
+    std::ostringstream stream;
+    stream.imbue(std::locale::classic());
+    stream << std::setprecision(std::numeric_limits<float>::max_digits10);
+    stream << "MPLX_RUNTIME 3\n" << to_string(document.id) << ' ' << reference.revision << '\n'
+        << document.name << '\n' << static_cast<unsigned>(document.asset_type) << '\n'
+        << document.mesh_path << '\n' << document.provenance << '\n'
+        << document.transform.size << ' ' << document.transform.ground_offset << ' '
+        << document.transform.orientation_degrees << '\n' << document.materials.size() << '\n';
+    for (const auto& material : document.materials) write_material(stream, material);
+    stream << document.objects.size() << '\n';
+    for (const auto& object : document.objects) write_object(stream, object);
+    stream << document.preview.camera << '\n' << document.preview.thumbnail << '\n';
+    const auto text = stream.str();
+    std::vector<std::byte> encoded(text.size());
+    std::memcpy(encoded.data(), text.data(), text.size());
+    output = std::move(encoded);
+    return true;
+}
+
+bool decode_runtime(std::span<const std::byte> bytes, AssetDocument& output,
+    AssetRevision& output_reference, std::string* error) {
+    if (bytes.empty()) return fail(error, "missing runtime payload");
+    if (bytes.size() > maximum_asset_document_bytes) return fail(error, "runtime payload too large");
     const std::string text(reinterpret_cast<const char*>(bytes.data()), bytes.size());
     std::stringstream input(text);
     input.imbue(std::locale::classic());
     std::string line;
-    if (!std::getline(input, line)) return fail("missing runtime header");
-    const bool has_editor_metadata = line == "MPLX_RUNTIME 2";
-    if (!has_editor_metadata && line != "MPLX_RUNTIME 1")
-        return fail("unsupported runtime payload version");
-    if (!std::getline(input, line)) return fail("missing runtime revision");
+    if (!std::getline(input, line)) return fail(error, "missing runtime header");
+    const bool current = line == "MPLX_RUNTIME 3";
+    const bool editor_metadata = current || line == "MPLX_RUNTIME 2";
+    if (!editor_metadata && line != "MPLX_RUNTIME 1")
+        return fail(error, "unsupported runtime payload version");
+    if (!std::getline(input, line)) return fail(error, "missing runtime revision");
     const auto split = line.find(' ');
-    if (split == std::string::npos || !parse_uuid(line.substr(0, split), ref.id))
-        return fail("malformed runtime uuid");
+    AssetRevision reference{};
+    if (split == std::string::npos || !parse_uuid(line.substr(0, split), reference.id))
+        return fail(error, "malformed runtime uuid");
     try {
         std::size_t consumed = 0;
         const auto suffix = line.substr(split + 1);
-        ref.revision = std::stoull(suffix, &consumed);
-        if (consumed != suffix.size() || ref.revision == 0)
-            return fail("malformed runtime revision");
-    } catch (...) {
-        return fail("malformed runtime revision");
-    }
-
-    document.id = ref.id;
-    if (!std::getline(input, document.name) || !std::getline(input, document.mesh_path))
-        return fail("truncated runtime identity");
-    if (has_editor_metadata && !std::getline(input, document.provenance))
-        return fail("truncated runtime provenance");
-    if (!std::getline(input, line)) return fail("missing runtime transform");
-    std::stringstream transform(line);
-    transform.imbue(std::locale::classic());
-    if (!(transform >> document.transform.size >> document.transform.ground_offset >>
-            document.transform.orientation_degrees) || transform.rdbuf()->in_avail() != 0)
-        return fail("malformed runtime transform");
-    if (!std::getline(input, line)) return fail("missing runtime material count");
-    std::size_t material_count = 0;
-    try {
-        std::size_t consumed = 0;
-        material_count = std::stoull(line, &consumed);
-        if (consumed != line.size()) return fail("malformed runtime material count");
-    } catch (...) {
-        return fail("malformed runtime material count");
-    }
-    if (material_count > 256) return fail("too many runtime materials");
-    for (std::size_t index = 0; index < material_count; ++index) {
-        if (!std::getline(input, line)) return fail("truncated runtime material");
-        std::stringstream material_stream(line);
-        material_stream.imbue(std::locale::classic());
-        AssetMaterialSlot material;
-        if (!std::getline(material_stream, material.name, '\t') ||
-            !std::getline(material_stream, material.texture, '\t') ||
-            !(material_stream >> material.reflectivity >> material.roughness >> material.emission) ||
-            material_line_trailing(material_stream))
-            return fail("malformed runtime material");
-        document.materials.push_back(std::move(material));
-    }
-    if (has_editor_metadata &&
-        (!std::getline(input, document.preview.camera) ||
-            !std::getline(input, document.preview.thumbnail)))
-        return fail("truncated runtime preview");
-    if (std::getline(input, line)) return fail("trailing runtime data");
+        reference.revision = std::stoull(suffix, &consumed);
+        if (consumed != suffix.size() || reference.revision == 0)
+            return fail(error, "malformed runtime revision");
+    } catch (...) { return fail(error, "malformed runtime revision"); }
+    AssetDocument document;
+    document.id = reference.id;
+    if (!(current ? read_v3_body(input, document, error) :
+        read_legacy_body(input, document, editor_metadata, error))) return false;
+    if (std::getline(input, line)) return fail(error, "trailing runtime data");
     if (!validate(document, error)) return false;
-    out = std::move(document);
-    outRef = ref;
+    output = std::move(document);
+    output_reference = reference;
     return true;
 }
-bool AssetRevisionCatalog::publish(const AssetDocument& document, AssetRevision& out, std::string* error) {
+
+bool AssetRevisionCatalog::publish(const AssetDocument& document, AssetRevision& output,
+    std::string* error) {
     if (!validate(document, error)) return false;
-    const auto contentHash = deterministic_hash(document); std::uint64_t maximum = 0;
-    for (const auto& record : records_) { if (record.ref.id != document.id) continue; maximum = std::max(maximum, record.ref.revision); if (record.hash == contentHash && same_document(record.doc, document)) { out = record.ref; return true; } }
-    if (maximum == UINT64_MAX) return false; out = {document.id, maximum + 1}; records_.push_back({out, document, contentHash}); return true;
-}
-const AssetDocument* AssetRevisionCatalog::get(const AssetRevision&r)const noexcept{for(auto&x:records_)if(x.ref==r)return &x.doc;return nullptr;}
-bool publish_initial_revision(const AssetDocument& a, AssetRevision& out, RuntimeAsset* runtime, std::string* error) { AssetRevisionCatalog catalog; if (!catalog.publish(a, out, error)) return false; if (runtime) { std::vector<std::byte> bytes; if (!encode_runtime(a, out, bytes, error)) return false; runtime->header = {runtime_asset_magic, runtime_asset_version, static_cast<std::uint16_t>(AssetType::Definition), static_cast<std::uint64_t>(bytes.size())}; runtime->payload = std::move(bytes); } return true; }
+    const auto content_hash = deterministic_hash(document);
+    std::uint64_t maximum = 0;
+    for (const auto& record : records_) {
+        if (record.ref.id != document.id) continue;
+        maximum = std::max(maximum, record.ref.revision);
+        if (record.hash == content_hash && same_document(record.doc, document)) {
+            output = record.ref;
+            return true;
+        }
+    }
+    if (maximum == std::numeric_limits<std::uint64_t>::max())
+        return fail(error, "revision overflow");
+    output = {document.id, maximum + 1};
+    records_.push_back({output, document, content_hash});
+    return true;
 }
 
+const AssetDocument* AssetRevisionCatalog::get(const AssetRevision& reference) const noexcept {
+    for (const auto& record : records_) if (record.ref == reference) return &record.doc;
+    return nullptr;
+}
+
+bool publish_initial_revision(const AssetDocument& document, AssetRevision& output,
+    RuntimeAsset* runtime, std::string* error) {
+    AssetRevisionCatalog catalog;
+    if (!catalog.publish(document, output, error)) return false;
+    if (runtime != nullptr) {
+        std::vector<std::byte> bytes;
+        if (!encode_runtime(document, output, bytes, error)) return false;
+        runtime->header = {runtime_asset_magic, runtime_asset_version,
+            static_cast<std::uint16_t>(AssetType::Definition),
+            static_cast<std::uint64_t>(bytes.size())};
+        runtime->payload = std::move(bytes);
+    }
+    return true;
+}
+
+} // namespace metroplex::assets

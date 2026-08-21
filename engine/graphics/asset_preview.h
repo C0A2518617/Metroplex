@@ -14,6 +14,12 @@ struct AssetPreviewLimits {
     std::size_t max_indices = 300000;
 };
 
+// Builds the complete editable document (procedural objects, arrays, and an
+// optional legacy OBJ) into the shared runtime preview mesh.
+[[nodiscard]] bool build_asset_preview_mesh(const std::filesystem::path& asset_root,
+    const assets::AssetDocument& document, RoadRenderMesh& output,
+    std::string* error = nullptr, AssetPreviewLimits limits = {});
+
 // Loads a safe, root-relative ASCII OBJ and converts it to the existing basic
 // preview mesh contract (authored normals are used for face shading because
 // RoadRenderVertex has no normal attribute). The importer is render-only: it never

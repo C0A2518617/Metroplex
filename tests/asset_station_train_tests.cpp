@@ -38,6 +38,7 @@ static bool asset_equal(const assets::AssetDocument& left,
     const assets::AssetDocument& right) {
     if (left.id != right.id || left.revision != right.revision || left.name != right.name ||
         left.mesh_path != right.mesh_path || left.provenance != right.provenance ||
+        left.asset_type != right.asset_type ||
         std::bit_cast<std::uint32_t>(left.transform.size) !=
             std::bit_cast<std::uint32_t>(right.transform.size) ||
         std::bit_cast<std::uint32_t>(left.transform.ground_offset) !=
@@ -46,7 +47,8 @@ static bool asset_equal(const assets::AssetDocument& left,
             std::bit_cast<std::uint32_t>(right.transform.orientation_degrees) ||
         left.preview.camera != right.preview.camera ||
         left.preview.thumbnail != right.preview.thumbnail ||
-        left.materials.size() != right.materials.size()) {
+        left.materials.size() != right.materials.size() ||
+        left.objects.size() != right.objects.size()) {
         return false;
     }
     for (std::size_t index = 0; index < left.materials.size(); ++index) {
@@ -58,8 +60,25 @@ static bool asset_equal(const assets::AssetDocument& left,
             std::bit_cast<std::uint32_t>(a.roughness) !=
                 std::bit_cast<std::uint32_t>(b.roughness) ||
             std::bit_cast<std::uint32_t>(a.emission) !=
-                std::bit_cast<std::uint32_t>(b.emission)) {
+                std::bit_cast<std::uint32_t>(b.emission) ||
+            std::bit_cast<std::uint32_t>(a.texture_scale_m) !=
+                std::bit_cast<std::uint32_t>(b.texture_scale_m)) {
             return false;
+        }
+        for (std::size_t component = 0; component < a.base_color.size(); ++component)
+            if (std::bit_cast<std::uint32_t>(a.base_color[component]) !=
+                std::bit_cast<std::uint32_t>(b.base_color[component])) return false;
+    }
+    for (std::size_t index = 0; index < left.objects.size(); ++index) {
+        const auto& a = left.objects[index]; const auto& b = right.objects[index];
+        if (a.id != b.id || a.kind != b.kind || a.name != b.name ||
+            a.face_materials != b.face_materials || a.array_count != b.array_count ||
+            a.segments != b.segments) return false;
+        for (std::size_t component = 0; component < 3U; ++component) {
+            if (std::bit_cast<std::uint32_t>(a.position[component]) != std::bit_cast<std::uint32_t>(b.position[component]) ||
+                std::bit_cast<std::uint32_t>(a.rotation_degrees[component]) != std::bit_cast<std::uint32_t>(b.rotation_degrees[component]) ||
+                std::bit_cast<std::uint32_t>(a.dimensions[component]) != std::bit_cast<std::uint32_t>(b.dimensions[component]) ||
+                std::bit_cast<std::uint32_t>(a.array_spacing[component]) != std::bit_cast<std::uint32_t>(b.array_spacing[component])) return false;
         }
     }
     return true;
@@ -150,6 +169,16 @@ int main() {
     persistedDocument.materials[0].reflectivity = std::nextafter(0.2F, 1.0F);
     persistedDocument.materials[0].roughness = std::nextafter(0.4F, 1.0F);
     persistedDocument.materials[0].emission = std::nextafter(0.1F, 1.0F);
+    persistedDocument.materials[0].base_color = {0.25F, 0.5F, 0.75F, 1.0F};
+    persistedDocument.materials[0].texture_scale_m = 2.5F;
+    persistedDocument.asset_type = assets::AssetBuilderType::StationComponent;
+    assets::AssetObject persistedObject;
+    persistedObject.id = 17U; persistedObject.kind = assets::AssetObjectKind::Box;
+    persistedObject.name = "platform canopy"; persistedObject.position = {1.0F, 2.0F, 3.0F};
+    persistedObject.rotation_degrees = {5.0F, 15.0F, 0.0F};
+    persistedObject.dimensions = {12.0F, 0.5F, 3.0F};
+    persistedObject.array_count = {1U, 1U, 4U}; persistedObject.array_spacing = {0.0F, 0.0F, 3.5F};
+    persistedDocument.objects.push_back(persistedObject);
     const auto path = std::filesystem::temp_directory_path() / "metroplex_asset_station_train.masset";
     CHECK(assets::save_document(path, persistedDocument, &error));
     auto second = persistedDocument;
@@ -158,6 +187,15 @@ int main() {
     assets::AssetDocument loaded;
     CHECK(assets::load_document(path, loaded, &error) && asset_equal(loaded, second));
     const auto oldLoaded = loaded;
+    const std::string legacyProjectText = "MPLX_ASSET_BUILDER 2\n" +
+        assets::to_string(hashBase.id) + "\nslice\nslice.gltf\nlegacy source\n1 0 0\n1\n"
+        "body\tbody.png\t0.2 0.4 0.1\nlegacy camera\nlegacy thumbnail\n";
+    CHECK(write_text(path, legacyProjectText));
+    assets::AssetDocument legacyProject;
+    CHECK(assets::load_document(path, legacyProject, &error));
+    const std::array<float, 4> whiteMaterial{1.0F, 1.0F, 1.0F, 1.0F};
+    CHECK(legacyProject.asset_type == assets::AssetBuilderType::Building && legacyProject.objects.empty() &&
+        legacyProject.materials[0].base_color == whiteMaterial);
     { std::ofstream malformed(path, std::ios::trunc); malformed << "broken\n"; }
     CHECK(!assets::load_document(path, loaded, &error) && asset_equal(loaded, oldLoaded));
     auto controlDocument = hashBase;
@@ -358,6 +396,7 @@ int main() {
     stationDecoratorA.id = assets::make_test_asset_uuid(6'001U);
     stationDecoratorA.name = "Station decorator A";
     stationDecoratorA.mesh_path = "station_decorator_a.obj";
+    stationDecoratorA.objects.clear();
     stationDecoratorA.transform = {};
     auto stationDecoratorB = stationDecoratorA;
     stationDecoratorB.id = assets::make_test_asset_uuid(6'002U);
@@ -513,20 +552,18 @@ int main() {
             return std::find(pairedApproach.edge_ids.begin(), pairedApproach.edge_ids.end(), edge) !=
                 pairedApproach.edge_ids.end();
         }));
-    const auto route_for_track = [&](std::uint32_t track) {
+    const auto route_for_track = [&](std::uint32_t track) -> std::vector<rail::RailEdgeId> {
         const auto start = topologyNetwork.station_stop(topologyStationA, track);
         const auto end = topologyNetwork.station_stop(topologyStationB, track);
-        CHECK(start && end);
+        if (!start || !end) return {};
         rail::RailServiceStop start_ref{};
         rail::RailServiceStop end_ref{};
-        if (start && end) {
-            start_ref.station_id = start->station_id;
-            start_ref.stop_node_id = start->node_id;
-            start_ref.track_index = start->track_index;
-            end_ref.station_id = end->station_id;
-            end_ref.stop_node_id = end->node_id;
-            end_ref.track_index = end->track_index;
-        }
+        start_ref.station_id = start->station_id;
+        start_ref.stop_node_id = start->node_id;
+        start_ref.track_index = start->track_index;
+        end_ref.station_id = end->station_id;
+        end_ref.stop_node_id = end->node_id;
+        end_ref.track_index = end->track_index;
         return topologyNetwork.route_between_stops(start_ref, end_ref);
     };
     const auto platformZeroRoute = route_for_track(0U);

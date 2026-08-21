@@ -345,7 +345,7 @@ bool RailVerticalSliceRuntime::prime_station_asset_decorators(
 
         graphics::RoadRenderMesh loaded;
         std::string load_error;
-        if (!graphics::load_asset_preview_obj(normalized_root, *candidate.document,
+        if (!graphics::build_asset_preview_mesh(normalized_root, *candidate.document,
                 loaded, &load_error) || loaded.vertices.empty() || loaded.indices.empty()) {
             remember_error(load_error.empty() ?
                 "Station OBJ has no drawable geometry; structural station visual retained" :
