@@ -4033,6 +4033,48 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         double camera_velocity_x = 0.0;
         double camera_velocity_z = 0.0;
         double last_simulation_ms = 0.0;
+        struct SimulationFrameDiagnostics {
+            std::uint64_t first_tick = 0U;
+            std::uint64_t last_tick = 0U;
+            bool thread_cpu_sampled = false;
+            double thread_cpu_ms = 0.0;
+            double rail_ms = 0.0;
+            double routing_ms = 0.0;
+            double economy_ms = 0.0;
+            double utility_ms = 0.0;
+            double housing_ms = 0.0;
+            double goods_ms = 0.0;
+            double migration_ms = 0.0;
+            double land_use_ms = 0.0;
+            double civic_development_ms = 0.0;
+            double parcel_projection_ms = 0.0;
+            double outcomes_finance_ms = 0.0;
+            double session_ms = 0.0;
+            std::uint32_t utility_update_calls = 0U;
+            std::uint32_t utility_solve_count = 0U;
+            std::uint32_t utility_reused_count = 0U;
+            std::uint32_t utility_initial_count = 0U;
+            std::uint32_t utility_demand_changed_count = 0U;
+            std::uint32_t utility_network_changed_count = 0U;
+            std::uint32_t utility_cadence_count = 0U;
+            std::uint32_t utility_forced_count = 0U;
+            double utility_full_solve_ms = 0.0;
+            double utility_demand_derivation_ms = 0.0;
+            double utility_water_solve_ms = 0.0;
+            double utility_sewage_generation_ms = 0.0;
+            double utility_sewage_solve_ms = 0.0;
+        } frame_simulation_diagnostics{};
+        const auto current_thread_cpu_time = []() noexcept -> std::optional<std::uint64_t> {
+            FILETIME creation{}, exit{}, kernel{}, user{};
+            if (!GetThreadTimes(GetCurrentThread(), &creation, &exit, &kernel, &user)) return std::nullopt;
+            ULARGE_INTEGER kernel_value{};
+            kernel_value.LowPart = kernel.dwLowDateTime;
+            kernel_value.HighPart = kernel.dwHighDateTime;
+            ULARGE_INTEGER user_value{};
+            user_value.LowPart = user.dwLowDateTime;
+            user_value.HighPart = user.dwHighDateTime;
+            return kernel_value.QuadPart + user_value.QuadPart;
+        };
         struct RenderBenchmarkSample {
             double elapsed_seconds = 0.0;
             double frame_ms = 0.0;
@@ -4041,6 +4083,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             double gpu_ms = 0.0;
             double simulation_ms = 0.0;
             std::size_t simulation_steps = 0U;
+            SimulationFrameDiagnostics simulation_diagnostics{};
             std::size_t draw_calls = 0U;
             std::size_t triangles = 0U;
             std::size_t visible_terrain_pages = 0U;
@@ -4659,6 +4702,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 const auto count = std::max<std::size_t>(1U, segment.samples.size());
                 const auto avg = [count](std::size_t value) { return static_cast<double>(value) / static_cast<double>(count); };
                 const auto avg_double = [count](double value) { return value / static_cast<double>(count); };
+                const auto simulation_counter_total = [&segment](auto accessor) {
+                    return std::accumulate(segment.samples.begin(), segment.samples.end(), std::uint64_t{0U},
+                        [&](std::uint64_t total, const RenderBenchmarkSample& sample) {
+                            return total + static_cast<std::uint64_t>(accessor(sample.simulation_diagnostics));
+                        });
+                };
                 const double elapsed_seconds = std::accumulate(frame_times.begin(), frame_times.end(), 0.0) / 1000.0;
                 const double fps = frame_times.empty() || elapsed_seconds <= 0.0 ? 0.0 : static_cast<double>(frame_times.size()) / elapsed_seconds;
                 const double p50 = percentile(frame_times, 0.50), p95 = percentile(frame_times, 0.95), p99 = percentile(frame_times, 0.99);
@@ -4700,6 +4749,33 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     << timing_fields("execute_command_lists", segment.samples, [](const auto& sample) { return sample.execute_command_lists_ms; })
                     << timing_fields("present", segment.samples, [](const auto& sample) { return sample.present_ms; })
                     << timing_fields("queue_signal", segment.samples, [](const auto& sample) { return sample.queue_signal_ms; })
+                    << timing_fields("simulation_thread_cpu", segment.samples, [](const auto& sample) { return sample.simulation_diagnostics.thread_cpu_ms; })
+                    << timing_fields("simulation_rail", segment.samples, [](const auto& sample) { return sample.simulation_diagnostics.rail_ms; })
+                    << timing_fields("simulation_routing", segment.samples, [](const auto& sample) { return sample.simulation_diagnostics.routing_ms; })
+                    << timing_fields("simulation_economy", segment.samples, [](const auto& sample) { return sample.simulation_diagnostics.economy_ms; })
+                    << timing_fields("simulation_utility", segment.samples, [](const auto& sample) { return sample.simulation_diagnostics.utility_ms; })
+                    << timing_fields("simulation_housing", segment.samples, [](const auto& sample) { return sample.simulation_diagnostics.housing_ms; })
+                    << timing_fields("simulation_goods", segment.samples, [](const auto& sample) { return sample.simulation_diagnostics.goods_ms; })
+                    << timing_fields("simulation_migration", segment.samples, [](const auto& sample) { return sample.simulation_diagnostics.migration_ms; })
+                    << timing_fields("simulation_land_use", segment.samples, [](const auto& sample) { return sample.simulation_diagnostics.land_use_ms; })
+                    << timing_fields("simulation_civic_development", segment.samples, [](const auto& sample) { return sample.simulation_diagnostics.civic_development_ms; })
+                    << timing_fields("simulation_parcel_projection", segment.samples, [](const auto& sample) { return sample.simulation_diagnostics.parcel_projection_ms; })
+                    << timing_fields("simulation_outcomes_finance", segment.samples, [](const auto& sample) { return sample.simulation_diagnostics.outcomes_finance_ms; })
+                    << timing_fields("simulation_session", segment.samples, [](const auto& sample) { return sample.simulation_diagnostics.session_ms; })
+                    << timing_fields("utility_full_solve", segment.samples, [](const auto& sample) { return sample.simulation_diagnostics.utility_full_solve_ms; })
+                    << timing_fields("utility_demand_derivation", segment.samples, [](const auto& sample) { return sample.simulation_diagnostics.utility_demand_derivation_ms; })
+                    << timing_fields("utility_water_solve", segment.samples, [](const auto& sample) { return sample.simulation_diagnostics.utility_water_solve_ms; })
+                    << timing_fields("utility_sewage_generation", segment.samples, [](const auto& sample) { return sample.simulation_diagnostics.utility_sewage_generation_ms; })
+                    << timing_fields("utility_sewage_solve", segment.samples, [](const auto& sample) { return sample.simulation_diagnostics.utility_sewage_solve_ms; })
+                    << ",\"simulation_thread_cpu_samples_total\":" << simulation_counter_total([](const auto& value) { return value.thread_cpu_sampled ? 1U : 0U; })
+                    << ",\"utility_update_calls_total\":" << simulation_counter_total([](const auto& value) { return value.utility_update_calls; })
+                    << ",\"utility_solve_count_total\":" << simulation_counter_total([](const auto& value) { return value.utility_solve_count; })
+                    << ",\"utility_reused_count_total\":" << simulation_counter_total([](const auto& value) { return value.utility_reused_count; })
+                    << ",\"utility_initial_count_total\":" << simulation_counter_total([](const auto& value) { return value.utility_initial_count; })
+                    << ",\"utility_demand_changed_count_total\":" << simulation_counter_total([](const auto& value) { return value.utility_demand_changed_count; })
+                    << ",\"utility_network_changed_count_total\":" << simulation_counter_total([](const auto& value) { return value.utility_network_changed_count; })
+                    << ",\"utility_cadence_count_total\":" << simulation_counter_total([](const auto& value) { return value.utility_cadence_count; })
+                    << ",\"utility_forced_count_total\":" << simulation_counter_total([](const auto& value) { return value.utility_forced_count; })
                     << ",\"timing_inclusive\":\"frame\",\"timing_exclusive\":\"frame_minus_capture\""
                     << ",\"rail_train_active_frames\":" << rail_train_active_frames
                     << ",\"rail_slice_revision_max\":" << rail_slice_revision_max
@@ -6998,156 +7074,259 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     simulation_accumulator -= simulation_tick_period;
                     ++simulation_steps;
                 }
+                frame_simulation_diagnostics = {};
+                if (render_benchmark && simulation_steps != 0U) {
+                    frame_simulation_diagnostics.first_tick = utility_tick + 1U;
+                    frame_simulation_diagnostics.last_tick = utility_tick + simulation_steps;
+                }
                 const auto simulation_started = std::chrono::steady_clock::now();
+                const auto simulation_thread_cpu_started =
+                    render_benchmark && simulation_steps != 0U ? current_thread_cpu_time() : std::nullopt;
+                const auto measure_simulation_phase = [&](double& elapsed_ms, auto&& work) {
+                    if (!render_benchmark) {
+                        std::forward<decltype(work)>(work)();
+                        return;
+                    }
+                    const auto started = std::chrono::steady_clock::now();
+                    std::forward<decltype(work)>(work)();
+                    elapsed_ms += std::chrono::duration<double, std::milli>(
+                        std::chrono::steady_clock::now() - started).count();
+                };
                 for (std::uint8_t simulation_step = 0U; simulation_step < simulation_steps; ++simulation_step) {
                     ++utility_tick;
-                    rail_network.tick(utility_tick);
-                    rail_vertical_slice.tick(rail_network);
-                    if (benchmark_rail_runtime.required) {
-                        ++benchmark_rail_runtime.fixed_tick_calls;
-                        sample_benchmark_rail_runtime();
-                    }
-                    if (routing_debounce.advance_frame()) {
-                    compile_routing();
-                    assignment_delay_frames = 2U;
-                    }
-                    if (assignment_delay_frames > 0U && --assignment_delay_frames == 0U) run_assignment();
-                    (void)visual_economy.tick(utility_tick, economy::EconomyMode::Lod);
-                for (std::size_t i = 0; i < visual_utility_demand_inputs.size(); ++i) {
-                    const auto& economy_state = visual_economy.chunks()[i];
-                    visual_utility_demand_inputs[i].commercial_activity = economy_state.sectors[static_cast<std::size_t>(economy::Sector::Services)].employment;
-                    visual_utility_demand_inputs[i].industrial_activity = economy_state.sectors[static_cast<std::size_t>(economy::Sector::Manufacturing)].employment;
-                    visual_utility_demand_inputs[i].industrial_production = economy_state.sectors[static_cast<std::size_t>(economy::Sector::Manufacturing)].production;
-                    visual_utility_demand_inputs[i].office_activity = economy_state.office_activity;
-                }
-                utility_loop.set_demand_inputs(visual_utility_demand_inputs);
-                (void)utility_loop.update_if_needed(utility_tick);
-                (void)visual_finance.set_utility_operating_cost(
-                    static_cast<double>(water_network.pipes().size() + sewage_network.pipes().size()) * 0.35 +
-                    static_cast<double>(water_network.sources().size() + water_network.treatments().size() + sewage_network.treatments().size()) * 2.0);
-                for (std::size_t i = 0; i < visual_housing_inputs.size(); ++i) {
-                    const auto& external = visual_land_value.external_inputs()[i];
-                    const double civic_outcome = visual_outcomes.chunks()[i].health * 0.5 + visual_outcomes.chunks()[i].human_capital * 0.5;
-                    const auto& utility = utility_loop.services()[i];
-                    visual_housing_inputs[i] = land_use::HousingMarketInput{
-                        visual_land_value.value(i, land_use::LandValueUse::Residential),
-                        external.passenger_accessibility,
-                        civic_outcome,
-                        i < visual_finance.tax_bases().size() ? visual_finance.tax_bases()[i].residential_burden : 0.0,
-                        utility.water_service_reliability, utility.sewage_service_reliability};
-                }
-                visual_housing.set_market_inputs(visual_housing_inputs);
-                (void)visual_housing.update(utility_tick, visual_economy, {}, {}, {}, zoning.residential_development_permissions());
-                if (!routing.nodes().empty()) {
-                    const auto transport_mapping = transport::map_chunks_to_network(utility_world, routing);
-                    (void)visual_goods.tick(utility_tick, utility_world, visual_economy, visual_land_use, visual_transport, routing, transport_mapping);
-                    visual_goods.apply_economy_feedback(visual_economy);
-                    visual_transport.apply_economy_feedback(visual_economy);
-                }
-                auto visual_logistics_inputs = std::vector<land_use::LandUseLogisticsInput>(
-                    visual_land_use.logistics_inputs().begin(), visual_land_use.logistics_inputs().end());
-                for (std::size_t i = 0; i < visual_logistics_inputs.size(); ++i) {
-                    const auto& utility = utility_loop.services()[i];
-                    visual_logistics_inputs[i].commercial_water_reliability = utility.water_service_reliability;
-                    visual_logistics_inputs[i].commercial_sewage_reliability = utility.sewage_service_reliability;
-                    visual_logistics_inputs[i].industrial_water_reliability = utility.water_service_reliability;
-                    visual_logistics_inputs[i].industrial_sewage_reliability = utility.sewage_service_reliability;
-                    visual_logistics_inputs[i].office_water_reliability = utility.water_service_reliability;
-                    visual_logistics_inputs[i].office_sewage_reliability = utility.sewage_service_reliability;
-                    visual_logistics_inputs[i].office_accessibility = visual_land_value_inputs[i].passenger_accessibility;
-                    visual_land_value_inputs[i].water_service_reliability = utility.water_service_reliability;
-                    visual_land_value_inputs[i].sewage_service_reliability = utility.sewage_service_reliability;
-                }
-                visual_land_use.set_logistics_inputs(visual_logistics_inputs);
-                for (std::size_t i = 0; i < visual_migration_inputs.size(); ++i) {
-                    const auto& housing = visual_housing.chunks()[i];
-                    const auto& external = visual_land_value.external_inputs()[i];
-                    const auto& transport_state = visual_transport.chunks()[i];
-                    visual_migration_inputs[i] = simulation::MigrationResidentialInput{
-                        utility_world.chunks()[i].coord(), housing.affordability,
-                        housing.residential_capacity > 0 ? static_cast<double>(housing.vacant_units) / static_cast<double>(housing.residential_capacity) : 0.0,
-                        static_cast<double>(housing.residential_capacity),
-                        visual_land_value.value(i, land_use::LandValueUse::Residential),
-                        visual_transport.metrics().updated ? transport_state.employment_accessibility : external.passenger_accessibility,
-                        visual_transport.metrics().updated ? transport_state.commute_burden : external.congestion,
-                        visual_outcomes.chunks()[i].health * 0.5 + visual_outcomes.chunks()[i].human_capital * 0.5,
-                        visual_economy.chunks()[i].infrastructure_condition};
-                }
-                visual_migration.set_residential_inputs(visual_migration_inputs);
-                (void)visual_migration.tick(utility_tick, utility_world, visual_economy, visual_housing.receiving_capacity_people());
-                visual_housing.sync_after_migration();
-                for (std::size_t i = 0; i < visual_land_value_inputs.size(); ++i) {
-                    const auto& property = visual_land_use.chunks()[i];
-                    visual_land_value_inputs[i].commercial_rent = property.commercial.rent_index;
-                    visual_land_value_inputs[i].industrial_rent = property.industrial.rent_index;
-                    visual_land_value_inputs[i].commercial_pressure = property.commercial.potential_development_pressure;
-                    visual_land_value_inputs[i].industrial_pressure = property.industrial.potential_development_pressure;
-                    visual_land_value_inputs[i].office_rent = property.office.rent_index;
-                    visual_land_value_inputs[i].office_pressure = property.office.potential_development_pressure;
-                    visual_land_value_inputs[i].office_accessibility = visual_land_value_inputs[i].passenger_accessibility;
-                    visual_land_value_inputs[i].education_signal = visual_outcomes.chunks()[i].human_capital;
-                }
-                visual_land_value.set_external_inputs(visual_land_value_inputs);
-                (void)visual_land_value.update(utility_tick);
-                (void)visual_land_use.update(utility_tick);
-                const auto funding = visual_finance.civic_funding();
-                for (std::size_t i = 0; i < funding.size(); ++i) (void)visual_civic.set_funding_level(static_cast<civic::CivicServiceType>(i), funding[i]);
-                (void)visual_civic.update(utility_tick);
-                (void)visual_development.tick(utility_tick, zoning, visual_housing, visual_land_use, visual_land_value,
-                    visual_economy, visual_transport, visual_goods, utility_loop.services(), power_loop.services(), visual_civic);
-                for (std::size_t i = 0; i < parcel_development_inputs.size(); ++i) {
-                    const auto& housing = visual_housing.chunks()[i]; const auto& land = visual_land_use.chunks()[i]; const auto& utility = utility_loop.services()[i]; const auto power_ratio = i < power_loop.services().size() ? power_loop.services()[i].service_ratio : 1.0; auto& input = parcel_development_inputs[i];
-                    input.demand[0] = std::clamp(housing.potential_development_pressure, 0.0, 1.0); input.demand[1] = std::clamp(land.commercial.potential_development_pressure, 0.0, 1.0); input.demand[2] = std::clamp(land.industrial.potential_development_pressure, 0.0, 1.0); input.demand[3] = (input.demand[0] + input.demand[1]) * 0.5; input.demand[4] = std::clamp(land.office.potential_development_pressure, 0.0, 1.0);
-                    input.land_value = std::clamp(visual_land_value.value(i, land_use::LandValueUse::Residential), 0.0, 1.0); input.accessibility = visual_land_value_inputs[i].passenger_accessibility; input.freight_accessibility = visual_land_value_inputs[i].freight_accessibility; input.utility_service = {power_ratio, utility.water_service_reliability, utility.sewage_service_reliability, 1.0, 1.0}; input.utility_capacity = std::min({power_ratio, utility.water_service_reliability, utility.sewage_service_reliability}); input.civic_quality = (visual_outcomes.chunks()[i].health + visual_outcomes.chunks()[i].human_capital) * 0.5; input.tax_burden = i < visual_finance.tax_bases().size() ? visual_finance.tax_bases()[i].residential_burden : 0.0; input.office_tax_burden = i < visual_finance.tax_bases().size() ? visual_finance.tax_bases()[i].office_burden : 0.0;
-                }
-                const auto parcel_hash_before = parcel_buildings.metrics().state_hash; (void)parcel_buildings.tick(utility_tick + 8U, parcel_development_inputs); if (parcel_hash_before != parcel_buildings.metrics().state_hash) { parcel_visual_pages = graphics::project_parcel_buildings(parcel_buildings, building_projection.assets(), utility_tick, nullptr, &terrain_heightfield); append_visual_scene_building(); building_upload_required = true; }
-                visual_outcomes.set_external_health_stress(utility_loop.health_stress());
-                (void)visual_outcomes.update(utility_tick);
-                const auto fiscal = visual_finance.tick(utility_tick, utility_world, visual_economy, visual_housing, visual_land_use, visual_civic, road_source);
-                if (fiscal.updated) core::log_format(core::LogLevel::Info, "Fiscal period {} revenue {:.1f} operating {:.1f} capital {:.1f} cash {:.1f} debt {:.1f} balance {:.1f} stress {:.3f}",
-                    fiscal.fiscal_period, fiscal.annualized_revenue, fiscal.annualized_operating_expenditure, fiscal.annualized_capital_expenditure,
-                    visual_finance.cash_balance(), visual_finance.outstanding_debt(), fiscal.total_balance, fiscal.fiscal_stress_index);
-                const auto building_hash_before = building_projection.state_hash();
-                building_projection.synchronize();
-                    building_upload_required = building_upload_required || building_hash_before != building_projection.state_hash();
-                    const auto economy_totals = visual_economy.totals();
-                    double utility_coverage = 1.0;
-                    if (!utility_loop.services().empty()) {
-                        utility_coverage = 0.0;
-                        for (const auto& service : utility_loop.services()) utility_coverage += std::min(service.water_service_reliability, service.sewage_service_reliability);
-                        utility_coverage /= static_cast<double>(utility_loop.services().size());
-                    }
-                    game::ProgressMetrics session_metrics{};
-                    session_metrics.population = utility_world.total_population();
-                    session_metrics.developed_floor_area = parcel_buildings.metrics().total_floor_area;
-                    session_metrics.municipal_revenue = visual_finance.revenue().total;
-                    session_metrics.employment = economy_totals.employment;
-                    session_metrics.service_coverage = utility_coverage;
-                    session_metrics.utility_coverage = utility_coverage;
-                    session_metrics.rail_ridership = static_cast<double>(rail_network.metrics().passenger_trips);
-                    session_metrics.congestion = cached_max_road_vc;
-                    session_metrics.cash = visual_finance.cash_balance();
-                    session_metrics.debt = visual_finance.outstanding_debt();
-                    session_metrics.fiscal_stress = visual_finance.fiscal_stress_index();
-                    session_metrics.unemployment = economy_totals.unemployment_rate;
-                    session_metrics.freight_access = 1.0;
-                    session_metrics.infrastructure_scale = static_cast<double>(road_source.segments().size() + rail_network.edges().size() + water_network.pipes().size() + sewage_network.pipes().size());
-                    if (game_active) game_session.tick(utility_tick, session_metrics);
-                    if (game_active && save_manager.autosave_due(std::chrono::steady_clock::now())) {
-                        std::string autosave_error;
-                        if (!save_manager.save(shipping::SaveSlot::Autosave, capture_city_state(), {}, &autosave_error)) core::log_format(core::LogLevel::Warning, "Autosave failed: {}", autosave_error);
-                    }
-                    if (game_active && game_session.demo_state() == game::DemoState::Ending) {
-                        player_ui.screen = ui::UiScreen::DemoEnding; player_ui.speed = ui::SimulationSpeed::Paused;
-                    }
-                    for (const auto& event : game_session.active_events()) {
-                        if (event.id > last_game_event_sequence) {
-                            if (!render_benchmark) notification_feed.push(std::string("Event: ") + std::string(game::GameSession::event_name(event.type)), ui::NotificationSeverity::Info, utility_tick);
-                            audio_system.emit(audio::make_audio_event(audio::AudioEventType::NotificationInfo, utility_tick));
-                            last_game_event_sequence = event.id;
+                    measure_simulation_phase(frame_simulation_diagnostics.rail_ms, [&] {
+                        rail_network.tick(utility_tick);
+                        rail_vertical_slice.tick(rail_network);
+                        if (benchmark_rail_runtime.required) {
+                            ++benchmark_rail_runtime.fixed_tick_calls;
+                            sample_benchmark_rail_runtime();
                         }
+                    });
+                    measure_simulation_phase(frame_simulation_diagnostics.routing_ms, [&] {
+                        if (routing_debounce.advance_frame()) {
+                            compile_routing();
+                            assignment_delay_frames = 2U;
+                        }
+                        if (assignment_delay_frames > 0U && --assignment_delay_frames == 0U)
+                            run_assignment();
+                    });
+                    measure_simulation_phase(frame_simulation_diagnostics.economy_ms, [&] {
+                        (void)visual_economy.tick(utility_tick, economy::EconomyMode::Lod);
+                        for (std::size_t i = 0; i < visual_utility_demand_inputs.size(); ++i) {
+                            const auto& economy_state = visual_economy.chunks()[i];
+                            visual_utility_demand_inputs[i].commercial_activity = economy_state.sectors[static_cast<std::size_t>(economy::Sector::Services)].employment;
+                            visual_utility_demand_inputs[i].industrial_activity = economy_state.sectors[static_cast<std::size_t>(economy::Sector::Manufacturing)].employment;
+                            visual_utility_demand_inputs[i].industrial_production = economy_state.sectors[static_cast<std::size_t>(economy::Sector::Manufacturing)].production;
+                            visual_utility_demand_inputs[i].office_activity = economy_state.office_activity;
+                        }
+                    });
+                    measure_simulation_phase(frame_simulation_diagnostics.utility_ms, [&] {
+                        utility_loop.set_demand_inputs(visual_utility_demand_inputs);
+                        auto update_reason = water::PopulationUtilityUpdateReason::Reused;
+                        if (render_benchmark) update_reason = utility_loop.update_reason(utility_tick);
+                        const bool utility_solved = utility_loop.update_if_needed(utility_tick);
+                        if (render_benchmark) {
+                            ++frame_simulation_diagnostics.utility_update_calls;
+                            switch (update_reason) {
+                            case water::PopulationUtilityUpdateReason::Reused:
+                                ++frame_simulation_diagnostics.utility_reused_count;
+                                break;
+                            case water::PopulationUtilityUpdateReason::Initial:
+                                ++frame_simulation_diagnostics.utility_initial_count;
+                                break;
+                            case water::PopulationUtilityUpdateReason::DemandChanged:
+                                ++frame_simulation_diagnostics.utility_demand_changed_count;
+                                break;
+                            case water::PopulationUtilityUpdateReason::NetworkChanged:
+                                ++frame_simulation_diagnostics.utility_network_changed_count;
+                                break;
+                            case water::PopulationUtilityUpdateReason::Cadence:
+                                ++frame_simulation_diagnostics.utility_cadence_count;
+                                break;
+                            case water::PopulationUtilityUpdateReason::Forced:
+                                ++frame_simulation_diagnostics.utility_forced_count;
+                                break;
+                            }
+                            if (utility_solved) {
+                                ++frame_simulation_diagnostics.utility_solve_count;
+                                const auto& metrics = utility_loop.metrics();
+                                frame_simulation_diagnostics.utility_full_solve_ms += metrics.full_solve_ms;
+                                frame_simulation_diagnostics.utility_demand_derivation_ms += metrics.demand_derivation_ms;
+                                frame_simulation_diagnostics.utility_water_solve_ms += metrics.water_solve_ms;
+                                frame_simulation_diagnostics.utility_sewage_generation_ms += metrics.sewage_generation_ms;
+                                frame_simulation_diagnostics.utility_sewage_solve_ms += metrics.sewage_solve_ms;
+                            }
+                        }
+                        (void)visual_finance.set_utility_operating_cost(
+                            static_cast<double>(water_network.pipes().size() + sewage_network.pipes().size()) * 0.35 +
+                            static_cast<double>(water_network.sources().size() + water_network.treatments().size() + sewage_network.treatments().size()) * 2.0);
+                    });
+                    measure_simulation_phase(frame_simulation_diagnostics.housing_ms, [&] {
+                        for (std::size_t i = 0; i < visual_housing_inputs.size(); ++i) {
+                            const auto& external = visual_land_value.external_inputs()[i];
+                            const double civic_outcome = visual_outcomes.chunks()[i].health * 0.5 + visual_outcomes.chunks()[i].human_capital * 0.5;
+                            const auto& utility = utility_loop.services()[i];
+                            visual_housing_inputs[i] = land_use::HousingMarketInput{
+                                visual_land_value.value(i, land_use::LandValueUse::Residential),
+                                external.passenger_accessibility,
+                                civic_outcome,
+                                i < visual_finance.tax_bases().size() ? visual_finance.tax_bases()[i].residential_burden : 0.0,
+                                utility.water_service_reliability, utility.sewage_service_reliability};
+                        }
+                        visual_housing.set_market_inputs(visual_housing_inputs);
+                        (void)visual_housing.update(utility_tick, visual_economy, {}, {}, {}, zoning.residential_development_permissions());
+                    });
+                    measure_simulation_phase(frame_simulation_diagnostics.goods_ms, [&] {
+                        if (!routing.nodes().empty()) {
+                            const auto transport_mapping = transport::map_chunks_to_network(utility_world, routing);
+                            (void)visual_goods.tick(utility_tick, utility_world, visual_economy, visual_land_use, visual_transport, routing, transport_mapping);
+                            visual_goods.apply_economy_feedback(visual_economy);
+                            visual_transport.apply_economy_feedback(visual_economy);
+                        }
+                        auto visual_logistics_inputs = std::vector<land_use::LandUseLogisticsInput>(
+                            visual_land_use.logistics_inputs().begin(), visual_land_use.logistics_inputs().end());
+                        for (std::size_t i = 0; i < visual_logistics_inputs.size(); ++i) {
+                            const auto& utility = utility_loop.services()[i];
+                            visual_logistics_inputs[i].commercial_water_reliability = utility.water_service_reliability;
+                            visual_logistics_inputs[i].commercial_sewage_reliability = utility.sewage_service_reliability;
+                            visual_logistics_inputs[i].industrial_water_reliability = utility.water_service_reliability;
+                            visual_logistics_inputs[i].industrial_sewage_reliability = utility.sewage_service_reliability;
+                            visual_logistics_inputs[i].office_water_reliability = utility.water_service_reliability;
+                            visual_logistics_inputs[i].office_sewage_reliability = utility.sewage_service_reliability;
+                            visual_logistics_inputs[i].office_accessibility = visual_land_value_inputs[i].passenger_accessibility;
+                            visual_land_value_inputs[i].water_service_reliability = utility.water_service_reliability;
+                            visual_land_value_inputs[i].sewage_service_reliability = utility.sewage_service_reliability;
+                        }
+                        visual_land_use.set_logistics_inputs(visual_logistics_inputs);
+                    });
+                    measure_simulation_phase(frame_simulation_diagnostics.migration_ms, [&] {
+                        for (std::size_t i = 0; i < visual_migration_inputs.size(); ++i) {
+                            const auto& housing = visual_housing.chunks()[i];
+                            const auto& external = visual_land_value.external_inputs()[i];
+                            const auto& transport_state = visual_transport.chunks()[i];
+                            visual_migration_inputs[i] = simulation::MigrationResidentialInput{
+                                utility_world.chunks()[i].coord(), housing.affordability,
+                                housing.residential_capacity > 0 ? static_cast<double>(housing.vacant_units) / static_cast<double>(housing.residential_capacity) : 0.0,
+                                static_cast<double>(housing.residential_capacity),
+                                visual_land_value.value(i, land_use::LandValueUse::Residential),
+                                visual_transport.metrics().updated ? transport_state.employment_accessibility : external.passenger_accessibility,
+                                visual_transport.metrics().updated ? transport_state.commute_burden : external.congestion,
+                                visual_outcomes.chunks()[i].health * 0.5 + visual_outcomes.chunks()[i].human_capital * 0.5,
+                                visual_economy.chunks()[i].infrastructure_condition};
+                        }
+                        visual_migration.set_residential_inputs(visual_migration_inputs);
+                        (void)visual_migration.tick(utility_tick, utility_world, visual_economy, visual_housing.receiving_capacity_people());
+                        visual_housing.sync_after_migration();
+                    });
+                    measure_simulation_phase(frame_simulation_diagnostics.land_use_ms, [&] {
+                        for (std::size_t i = 0; i < visual_land_value_inputs.size(); ++i) {
+                            const auto& property = visual_land_use.chunks()[i];
+                            visual_land_value_inputs[i].commercial_rent = property.commercial.rent_index;
+                            visual_land_value_inputs[i].industrial_rent = property.industrial.rent_index;
+                            visual_land_value_inputs[i].commercial_pressure = property.commercial.potential_development_pressure;
+                            visual_land_value_inputs[i].industrial_pressure = property.industrial.potential_development_pressure;
+                            visual_land_value_inputs[i].office_rent = property.office.rent_index;
+                            visual_land_value_inputs[i].office_pressure = property.office.potential_development_pressure;
+                            visual_land_value_inputs[i].office_accessibility = visual_land_value_inputs[i].passenger_accessibility;
+                            visual_land_value_inputs[i].education_signal = visual_outcomes.chunks()[i].human_capital;
+                        }
+                        visual_land_value.set_external_inputs(visual_land_value_inputs);
+                        (void)visual_land_value.update(utility_tick);
+                        (void)visual_land_use.update(utility_tick);
+                    });
+                    measure_simulation_phase(frame_simulation_diagnostics.civic_development_ms, [&] {
+                        const auto funding = visual_finance.civic_funding();
+                        for (std::size_t i = 0; i < funding.size(); ++i)
+                            (void)visual_civic.set_funding_level(static_cast<civic::CivicServiceType>(i), funding[i]);
+                        (void)visual_civic.update(utility_tick);
+                        (void)visual_development.tick(utility_tick, zoning, visual_housing, visual_land_use, visual_land_value,
+                            visual_economy, visual_transport, visual_goods, utility_loop.services(), power_loop.services(), visual_civic);
+                    });
+                    measure_simulation_phase(frame_simulation_diagnostics.parcel_projection_ms, [&] {
+                        for (std::size_t i = 0; i < parcel_development_inputs.size(); ++i) {
+                            const auto& housing = visual_housing.chunks()[i]; const auto& land = visual_land_use.chunks()[i]; const auto& utility = utility_loop.services()[i]; const auto power_ratio = i < power_loop.services().size() ? power_loop.services()[i].service_ratio : 1.0; auto& input = parcel_development_inputs[i];
+                            input.demand[0] = std::clamp(housing.potential_development_pressure, 0.0, 1.0); input.demand[1] = std::clamp(land.commercial.potential_development_pressure, 0.0, 1.0); input.demand[2] = std::clamp(land.industrial.potential_development_pressure, 0.0, 1.0); input.demand[3] = (input.demand[0] + input.demand[1]) * 0.5; input.demand[4] = std::clamp(land.office.potential_development_pressure, 0.0, 1.0);
+                            input.land_value = std::clamp(visual_land_value.value(i, land_use::LandValueUse::Residential), 0.0, 1.0); input.accessibility = visual_land_value_inputs[i].passenger_accessibility; input.freight_accessibility = visual_land_value_inputs[i].freight_accessibility; input.utility_service = {power_ratio, utility.water_service_reliability, utility.sewage_service_reliability, 1.0, 1.0}; input.utility_capacity = std::min({power_ratio, utility.water_service_reliability, utility.sewage_service_reliability}); input.civic_quality = (visual_outcomes.chunks()[i].health + visual_outcomes.chunks()[i].human_capital) * 0.5; input.tax_burden = i < visual_finance.tax_bases().size() ? visual_finance.tax_bases()[i].residential_burden : 0.0; input.office_tax_burden = i < visual_finance.tax_bases().size() ? visual_finance.tax_bases()[i].office_burden : 0.0;
+                        }
+                        const auto parcel_hash_before = parcel_buildings.metrics().state_hash;
+                        (void)parcel_buildings.tick(utility_tick + 8U, parcel_development_inputs);
+                        if (parcel_hash_before != parcel_buildings.metrics().state_hash) {
+                            parcel_visual_pages = graphics::project_parcel_buildings(parcel_buildings,
+                                building_projection.assets(), utility_tick, nullptr, &terrain_heightfield);
+                            append_visual_scene_building();
+                            building_upload_required = true;
+                        }
+                    });
+                    measure_simulation_phase(frame_simulation_diagnostics.outcomes_finance_ms, [&] {
+                        visual_outcomes.set_external_health_stress(utility_loop.health_stress());
+                        (void)visual_outcomes.update(utility_tick);
+                        const auto fiscal = visual_finance.tick(utility_tick, utility_world, visual_economy,
+                            visual_housing, visual_land_use, visual_civic, road_source);
+                        if (fiscal.updated) core::log_format(core::LogLevel::Info, "Fiscal period {} revenue {:.1f} operating {:.1f} capital {:.1f} cash {:.1f} debt {:.1f} balance {:.1f} stress {:.3f}",
+                            fiscal.fiscal_period, fiscal.annualized_revenue, fiscal.annualized_operating_expenditure, fiscal.annualized_capital_expenditure,
+                            visual_finance.cash_balance(), visual_finance.outstanding_debt(), fiscal.total_balance, fiscal.fiscal_stress_index);
+                    });
+                    measure_simulation_phase(frame_simulation_diagnostics.parcel_projection_ms, [&] {
+                        const auto building_hash_before = building_projection.state_hash();
+                        building_projection.synchronize();
+                        building_upload_required = building_upload_required ||
+                            building_hash_before != building_projection.state_hash();
+                    });
+                    measure_simulation_phase(frame_simulation_diagnostics.session_ms, [&] {
+                        const auto economy_totals = visual_economy.totals();
+                        double utility_coverage = 1.0;
+                        if (!utility_loop.services().empty()) {
+                            utility_coverage = 0.0;
+                            for (const auto& service : utility_loop.services())
+                                utility_coverage += std::min(service.water_service_reliability, service.sewage_service_reliability);
+                            utility_coverage /= static_cast<double>(utility_loop.services().size());
+                        }
+                        game::ProgressMetrics session_metrics{};
+                        session_metrics.population = utility_world.total_population();
+                        session_metrics.developed_floor_area = parcel_buildings.metrics().total_floor_area;
+                        session_metrics.municipal_revenue = visual_finance.revenue().total;
+                        session_metrics.employment = economy_totals.employment;
+                        session_metrics.service_coverage = utility_coverage;
+                        session_metrics.utility_coverage = utility_coverage;
+                        session_metrics.rail_ridership = static_cast<double>(rail_network.metrics().passenger_trips);
+                        session_metrics.congestion = cached_max_road_vc;
+                        session_metrics.cash = visual_finance.cash_balance();
+                        session_metrics.debt = visual_finance.outstanding_debt();
+                        session_metrics.fiscal_stress = visual_finance.fiscal_stress_index();
+                        session_metrics.unemployment = economy_totals.unemployment_rate;
+                        session_metrics.freight_access = 1.0;
+                        session_metrics.infrastructure_scale = static_cast<double>(road_source.segments().size() +
+                            rail_network.edges().size() + water_network.pipes().size() + sewage_network.pipes().size());
+                        if (game_active) game_session.tick(utility_tick, session_metrics);
+                        if (game_active && save_manager.autosave_due(std::chrono::steady_clock::now())) {
+                            std::string autosave_error;
+                            if (!save_manager.save(shipping::SaveSlot::Autosave, capture_city_state(), {}, &autosave_error))
+                                core::log_format(core::LogLevel::Warning, "Autosave failed: {}", autosave_error);
+                        }
+                        if (game_active && game_session.demo_state() == game::DemoState::Ending) {
+                            player_ui.screen = ui::UiScreen::DemoEnding;
+                            player_ui.speed = ui::SimulationSpeed::Paused;
+                        }
+                        for (const auto& event : game_session.active_events()) {
+                            if (event.id > last_game_event_sequence) {
+                                if (!render_benchmark) notification_feed.push(std::string("Event: ") +
+                                    std::string(game::GameSession::event_name(event.type)),
+                                    ui::NotificationSeverity::Info, utility_tick);
+                                audio_system.emit(audio::make_audio_event(
+                                    audio::AudioEventType::NotificationInfo, utility_tick));
+                                last_game_event_sequence = event.id;
+                            }
+                        }
+                        if (game_session.paused_for_critical()) player_ui.speed = ui::SimulationSpeed::Paused;
+                    });
+                }
+                if (simulation_thread_cpu_started) {
+                    const auto finished = current_thread_cpu_time();
+                    if (finished && *finished >= *simulation_thread_cpu_started) {
+                        frame_simulation_diagnostics.thread_cpu_sampled = true;
+                        frame_simulation_diagnostics.thread_cpu_ms =
+                            static_cast<double>(*finished - *simulation_thread_cpu_started) * 0.0001;
                     }
-                    if (game_session.paused_for_critical()) player_ui.speed = ui::SimulationSpeed::Paused;
                 }
                 frame_simulation_steps = simulation_steps;
                 last_simulation_ms = simulation_steps == 0U ? 0.0 :
@@ -8425,6 +8604,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             sample.fps = 1.0 / measured_frame_seconds;
                             sample.cpu_ms = frame_metrics.cpu_submission_ms; sample.gpu_ms = frame_metrics.gpu_frame_ms; sample.simulation_ms = last_simulation_ms;
                             sample.simulation_steps = frame_simulation_steps;
+                            sample.simulation_diagnostics = frame_simulation_diagnostics;
                             sample.draw_calls = frame_metrics.scene_draw_calls; sample.triangles = frame_metrics.scene_triangles; sample.visible_terrain_pages = frame_metrics.visible_terrain_pages;
                             sample.resident_terrain_pages = residency_metrics.resident_pages; sample.pending_terrain_pages = pending_pages;
                             sample.generated = residency_metrics.pages_created; sample.rebuilt = frame_metrics.terrain_upload_pages; sample.uploaded = frame_metrics.terrain_upload_pages; sample.upload_bytes = frame_metrics.terrain_upload_bytes;
@@ -8555,6 +8735,35 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             << "\",\"frame_ms\":" << measured_frame_seconds * 1000.0 << ",\"generated_pages\":" << residency_metrics.pages_created
                             << ",\"simulation_steps\":" << frame_simulation_steps
                             << ",\"simulation_ms\":" << last_simulation_ms
+                            << ",\"simulation_tick_first\":" << frame_simulation_diagnostics.first_tick
+                            << ",\"simulation_tick_last\":" << frame_simulation_diagnostics.last_tick
+                            << ",\"simulation_thread_cpu_sampled\":" << (frame_simulation_diagnostics.thread_cpu_sampled ? "true" : "false")
+                            << ",\"simulation_thread_cpu_ms\":" << frame_simulation_diagnostics.thread_cpu_ms
+                            << ",\"simulation_rail_ms\":" << frame_simulation_diagnostics.rail_ms
+                            << ",\"simulation_routing_ms\":" << frame_simulation_diagnostics.routing_ms
+                            << ",\"simulation_economy_ms\":" << frame_simulation_diagnostics.economy_ms
+                            << ",\"simulation_utility_ms\":" << frame_simulation_diagnostics.utility_ms
+                            << ",\"simulation_housing_ms\":" << frame_simulation_diagnostics.housing_ms
+                            << ",\"simulation_goods_ms\":" << frame_simulation_diagnostics.goods_ms
+                            << ",\"simulation_migration_ms\":" << frame_simulation_diagnostics.migration_ms
+                            << ",\"simulation_land_use_ms\":" << frame_simulation_diagnostics.land_use_ms
+                            << ",\"simulation_civic_development_ms\":" << frame_simulation_diagnostics.civic_development_ms
+                            << ",\"simulation_parcel_projection_ms\":" << frame_simulation_diagnostics.parcel_projection_ms
+                            << ",\"simulation_outcomes_finance_ms\":" << frame_simulation_diagnostics.outcomes_finance_ms
+                            << ",\"simulation_session_ms\":" << frame_simulation_diagnostics.session_ms
+                            << ",\"utility_update_calls\":" << frame_simulation_diagnostics.utility_update_calls
+                            << ",\"utility_solve_count\":" << frame_simulation_diagnostics.utility_solve_count
+                            << ",\"utility_reused_count\":" << frame_simulation_diagnostics.utility_reused_count
+                            << ",\"utility_initial_count\":" << frame_simulation_diagnostics.utility_initial_count
+                            << ",\"utility_demand_changed_count\":" << frame_simulation_diagnostics.utility_demand_changed_count
+                            << ",\"utility_network_changed_count\":" << frame_simulation_diagnostics.utility_network_changed_count
+                            << ",\"utility_cadence_count\":" << frame_simulation_diagnostics.utility_cadence_count
+                            << ",\"utility_forced_count\":" << frame_simulation_diagnostics.utility_forced_count
+                            << ",\"utility_full_solve_ms\":" << frame_simulation_diagnostics.utility_full_solve_ms
+                            << ",\"utility_demand_derivation_ms\":" << frame_simulation_diagnostics.utility_demand_derivation_ms
+                            << ",\"utility_water_solve_ms\":" << frame_simulation_diagnostics.utility_water_solve_ms
+                            << ",\"utility_sewage_generation_ms\":" << frame_simulation_diagnostics.utility_sewage_generation_ms
+                            << ",\"utility_sewage_solve_ms\":" << frame_simulation_diagnostics.utility_sewage_solve_ms
                             << ",\"rail_train_active\":" << (frame_rail_train_active ? "true" : "false")
                             << ",\"rail_slice_revision\":" << frame_rail_slice_revision
                             << ",\"rail_static_slice_revision\":" << frame_rail_static_slice_revision
