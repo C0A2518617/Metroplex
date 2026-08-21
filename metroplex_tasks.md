@@ -24,7 +24,7 @@ Codex向け開発タスク。マーケティング作業、Steamworks入力、�
 
 | 項目 | 現状 | 次の完了条件 |
 |---|---|---|
-| Asset Builder Phase 1 | 単一OBJの数値調整、Preview、Save、immutable Publish、駅・列車presetへのrevision接続まで実装済み | P0-0〜P0-5を順に閉じ、Building / Station Component / Propを外部DCCなしで作成・再編集・`.masset` Buildできる実UI E2Eを通す |
+| Asset Builder Phase 1 | Project schema v3、`.massetproj`、Box / Plane / Cylinder、複数Object、XYZ、Array、6面Material、建物Texture sampling、Validation、immutable Buildまで実装。実UIで1 Box / 5 instance / 120 vertices / 60 trianglesのBuildingをSave・Build確認済み | Gizmo、Material CRUD、Day / Night、Station Component / Prop受入、Runtime拡張子の`.masset`統一を閉じる |
 | Rail vertical slice | 駅Topology、番線port、曲線・複線、路線draft、停車番線、車庫、列車runtime、Rail Save v4まで実装済み。現HEADの実UIではAsset生成、2駅配置、駅番線の認識、平行2線のvisualまで確認。正確なTopology接続はunit test済み | 現HEADで「2停車点→路線確定→車庫→列車生成→走行・停車→QuickSave→再起動Continue」を最初から最後まで通す |
 | 時間スケール | **未解決**。1xでも約4.8秒でゲーム内1年進む。20 Hzのsimulation tickと8 ticks/month、および列車runtimeの0.25秒/tickが実時間と不整合 | カレンダー・経済cadence・列車物理時間を分離し、1x/2x/4xを実UIで確認 |
 | Autosave | `8ab02a0`でevent historyを最新256件へ制限し、失敗時の毎tick再試行・ログ連打を修正。自動試験済み | 現HEADで60分soakとQuickSave/Continueを実施し、保存失敗・ログstormがないことを確認 |
@@ -37,14 +37,18 @@ Codex向け開発タスク。マーケティング作業、Steamworks入力、�
 ### Asset / Station / Train
 
 - [x] Asset documentのstable UUID、immutable revision、Save / Load / Publish、published catalog永続化
-- [~] OBJ preview/import、1 Material slot、Texture参照、Reflectivity、Roughness、Emission、size、ground offset、orientation、metadata
+- [x] Project schema v3、`.massetproj` Save / Load、旧version 2 / published revision読込互換
+- [x] Box / Plane / Cylinder、複数Object、選択 / 複製 / 削除、XYZ数値編集、1D / 2D / 3D Array
+- [x] Boxの側面 / 屋根 / 底面Material、Base Color、Reflection、Roughness、Emission、建物TextureのPreview sampling
+- [x] Missing Texture、不正寸法、Material index、Array上限をBuild前に拒否し、Object / Instance / Vertex / Triangle / Material数を表示
+- [~] OBJ preview/import、Texture参照、size、ground offset、orientation、metadata。OBJはProject root fieldの互換経路で、Imported Mesh Object化は未完
 - [x] Asset Builderのform同期を修正し、`New Asset → Save → Publish → Generate Station`を実UIで確認
 - [x] data-drivenな2面2線地上駅presetと、配置駅ごとのimmutable Asset revision binding
 - [x] 駅ごとの実Rail topology: 2 tracks、4 station ports、2 platform stop nodes
 - [x] 駅Assetの二重描画、向き、寸法不一致、同期OBJ読込を修正し、事前primeとfailure-safe fallbackを実装
 - [x] E233系0番台相当の架空10両6M4T preset、固定tick走行core、停車・折返し、動的train overlay
 - [x] 列車Asset revisionをRail Save v4へ保存し、v1-v3 migrationとcity load後の列車再構築を実装
-- [ ] 基本primitive生成、複数primitive編集、汎用3D gizmo、任意建物のworld配置、建物量産workflow
+- [~] 基本primitive生成、複数primitive編集、Array、公開後world配置は実装。Viewport選択 / axis gizmoと撮影用建物量産の受入は未完
 - [ ] GLB / glTF / FBXの実runtime importer。現状はpath/metadata contractのみで、実描画はOBJ中心
 - [ ] 自由構成Station Builder、高架・地下・複層・多数ホーム・コンコース・出入口
 - [ ] 一般的なTrain Builder UI、複数編成管理、信号・進路予約・ダイヤ
@@ -79,10 +83,10 @@ Codex向け開発タスク。マーケティング作業、Steamworks入力、�
 
 ### Validation record
 
-- [x] `d7c4626`の`web-ui-release`本体build成功
-- [x] `metroplex_tests`と`metroplex_asset_preview_tests`成功
-- [ ] `metroplex_asset_station_train_tests`のcompile回帰を修正。lambda内の`CHECK`が`return 1`へ展開され、戻り値型が衝突している
-- [ ] 修正後に現HEADの全CTestを再実行し、件数と結果を更新
+- [x] 2026-08-21現HEADの`web-ui-release`全target build成功
+- [x] 全CTest 19 / 19成功（9.12秒）。`asset-builder` labelは2 / 2成功
+- [x] `metroplex_asset_station_train_tests`のlambda戻り値compile回帰を修正
+- [x] DX12 smoke、WebView inline script構文検査、実WebViewのNew → Array 5 → Preview → Save → Build成功
 - [x] `8ab02a0` / `78ac6d2`の独立read-only reviewでP0/P1指摘なし
 - [ ] 現HEADのperformance 3-runと60分soak
 
@@ -121,53 +125,53 @@ Screenshot用Assetを短時間で反復制作できる状態を目標とする�
 
 ### P0-0 — Baselineをgreenに戻す
 
-- [ ] `metroplex_asset_station_train_tests`のcompile errorを修正する
-- [ ] Asset Builder関連testをCTest labelまたは明示的なtest groupで一括実行できるようにする
-- [ ] 現HEADの`web-ui-release` buildと全CTest結果を記録する
+- [x] `metroplex_asset_station_train_tests`のcompile errorを修正する
+- [x] Asset Builder関連testを`asset-builder` CTest labelで一括実行できるようにする
+- [x] 現HEADの`web-ui-release` build成功、全CTest 19 / 19成功（2026-08-21、9.12秒）
 
 ### P0-1 — 編集ProjectとRuntime Assetを分離する
 
-- [~] stable UUID、immutable revision、transactional serialization、published catalogは実装済み
-- [ ] `.massetproj`を編集Project、`.masset`をRuntime Assetとして扱うschemaを定義する
-- [ ] `New / Save / Save As / Load`をProjectに対して実装し、再起動後もAsset Browserから再編集できるようにする
-- [ ] 現行document version 2と`.mplxasset` published revisionの読込互換testを追加する
-- [ ] UIとCLIが同じCompiler Interfaceを使い、Builder側の独自runtime encode経路を廃止する
+- [x] stable UUID、immutable revision、transactional serialization、published catalog
+- [~] `.massetproj`を編集Projectとするschema v3を実装。Runtimeは既存互換の`.mplxasset`のため、最終`.masset`命名への移行は未完
+- [x] `New / Save / Save As / Load`をProjectに実装し、起動時にdraft directoryをAsset Browserへ復元する
+- [x] document version 2と`.mplxasset` published revisionの読込互換test
+- [~] UIのBuild / Publishは共通`encode_runtime`を使用。CLIを含む明示的なCompiler Interfaceへの一本化は未完
 
 ### P0-2 — 都市Assetを組み立てる最小Geometry authoring
 
-- [ ] Box / Plane / CylinderをObjectとして生成する
-- [ ] 1 Projectに複数Objectを保持し、一覧選択、複製、削除できるようにする
-- [ ] ObjectごとのPosition / Rotation / ScaleをXYZ数値編集できるようにする
+- [x] Box / Plane / CylinderをObjectとして生成する
+- [x] 1 Projectに複数Objectを保持し、一覧選択、複製、削除できるようにする
+- [x] ObjectごとのPosition / Rotation / DimensionsをXYZ数値編集できるようにする
 - [ ] Viewportで選択とaxis-constrained Moveを実装する。完全なRotate / Scale gizmoはPhase 1後へ送る
-- [ ] 1D / 2D Arrayをinstanceとして保持し、count / spacingを再編集できるようにする
+- [x] XYZ Arrayをinstanceとして保持し、count / spacingを再編集できるようにする
 - [~] OBJ import / previewは実装済み。Imported Mesh ObjectとしてProjectへ統合する
 
 ### P0-3 — 撮影に使えるMaterial
 
 - [~] Reflection / Roughness / Emissionのdataと限定Preview反映は実装済み
-- [ ] 複数Materialの作成、複製、削除とObject単位割当を実装する
-- [ ] Base Colorを追加し、ReflectionまたはMetallic、Roughness、EmissionとともにRuntimeと1:1にする
-- [ ] Texture参照をPreviewとBuild後Runtimeで実際にsamplingする。画像編集は対象外
-- [ ] Missing Textureと不正Material値をValidation ERROR / WARNINGとして表示する
+- [~] Facade / Roof / Foundationの3 MaterialとBox 6面割当を実装。任意Materialの作成 / 複製 / 削除は未完
+- [x] Base Color、Reflection、Roughness、EmissionをProject / Runtimeへ保持しPreviewへ反映
+- [x] Texture参照をPreviewとBuild後Runtime documentで共有し、Building texture arrayからsamplingする
+- [~] Missing Textureと不正Material値をValidation ERRORとしてBuild拒否。WARNING分類は未完
 
 ### P0-4 — Validation / Build / Preview
 
 - [~] Runtime内OBJ Preview、Publish、revision解決は実装済み
-- [ ] Asset Type、source dependency、Triangles、Vertices、Materials、InstancesをProjectとValidationへ追加する
-- [ ] ERRORがある場合にBuildを拒否し、WARNINGと区別して一覧表示する
-- [ ] `.masset`をBuildしてRuntime Previewへ再読込するE2Eを実装する
+- [~] Asset Type、Triangles、Vertices、Materials、InstancesをProject / UIへ追加。明示的なsource dependency一覧は未完
+- [~] ERRORがある場合にBuildを拒否する。WARNINGとの表示分離は未完
+- [~] immutable Runtime revisionをBuildして同じRuntime rendererへ再読込するE2Eを実装。出力拡張子は互換`.mplxasset`のまま
 - [ ] Day / Night Previewを切り替え、Emissionを確認できるようにする
-- [ ] Asset BrowserへProjectのName / Type / modified timeを表示する。Thumbnailと高度な検索はPhase 1後へ送る
+- [~] Asset BrowserへProjectのName / TypeとBuilt revisionを表示。modified timeは未完
 
 ### P0-5 — Phase 1 acceptance
 
-- [ ] BoxとArrayから5階以上の簡易Buildingを15分以内に作成する
+- [~] 実UIでBoxのY Array count 5をPreviewし、1 Object / 5 Instances / 120 Vertices / 60 TrianglesをSave・Build済み。階間spacingを含む撮影用完成形の目視は未完
 - [ ] Box / Plane / CylinderからStation ComponentとPropを各1件作成する
 - [ ] OBJを1件Importし、MaterialとTextureがPreviewへ反映されることを確認する
-- [ ] Save → 終了 → 再起動 → LoadでObject、Array、Material、UUIDが一致する
-- [ ] Validation → `.masset` Build → Runtime Previewを通し、意図的なERROR時にはBuildが拒否される
+- [~] Save / Loadのschema roundtrip testと起動時Project列挙は通過。実UIの終了→再起動→Load目視は未完
+- [~] Validation → immutable Runtime Build → Runtime Previewを実UIで通過し、意図的なERROR拒否はunit testで確認。拡張子`.masset`移行は未完
 - [ ] Building / Station Component / Propを同一Preview SceneでDay / Night確認する
-- [ ] `web-ui-release` build、Asset Builder test、全CTestをgreenにし、実UI所要時間と結果を記録する
+- [x] `web-ui-release` build、Asset Builder test 2 / 2、全CTest 19 / 19がgreen。実UIでNew → Array 5 → Preview → Save → Buildを約3分で確認
 
 **Phase 1完了条件:** 上記P0-0〜P0-5がすべて`[x]`であり、外部DCCなしでBuilding / Station Component / Propを作成・再編集・Buildできること。
 

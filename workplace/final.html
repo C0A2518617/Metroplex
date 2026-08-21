@@ -4533,69 +4533,59 @@ menuLayer.addEventListener('click', e => {
 });
 </script>
 <button id="assetBuilderOpen" style="position:fixed;left:18px;top:128px;z-index:40;background:#18362c;color:#dfffea;border:1px solid #5bd49a;border-radius:8px;padding:8px 12px">Asset</button>
-<section id="assetBuilderModal" hidden style="position:fixed;top:0;right:0;bottom:0;width:min(480px,42vw);z-index:80;background:#10201d;color:#e6f2ea;border-left:1px solid #5bd49a;padding:22px;box-shadow:-20px 0 80px #000b;font:14px sans-serif;overflow:auto">
-  <style>#assetBuilderModal button{color:#e6f2ea;background:#1b3b31;border:1px solid #5bd49a;border-radius:6px;padding:7px 10px;cursor:pointer}#assetBuilderModal button:hover{background:#285443}#assetBuilderModal input{box-sizing:border-box;width:100%;color:#e6f2ea;background:#091713;border:1px solid #527d6c;border-radius:4px;padding:6px}#assetBuilderModal label{display:grid;gap:3px;color:#b9d7c8}#assetBuilderModal h2{color:#e6f2ea}#assetBuilderModal #assetBuilderClose{color:#e6f2ea;background:#263d35;border-color:#709789;font-size:18px;line-height:1;padding:5px 9px}#assetBuilderModal [data-asset-action]{margin:4px 3px 0 0}#assetBuilderModal #assetBuilderStatus{color:#9ddbb8;background:#0b1b16;border:1px solid #315c4b;border-radius:5px;padding:7px;min-height:18px}</style>
-  <header style="display:flex;justify-content:space-between;align-items:center"><h2 style="margin:0">Asset Builder</h2><button id="assetBuilderClose" aria-label="Close Asset Builder">×</button></header>
-  <p style="color:#72d9a4">New Assetで下書きを作成してから編集し、左側の3Dビューで配置を確認できます。</p>
-  <div style="display:grid;grid-template-columns:140px 1fr;gap:16px;margin-top:16px">
-    <aside style="display:grid;align-content:start;gap:7px"><button id="assetBuilderNew">New Asset</button><button id="assetBuilderLoad">Load</button><div id="assetBuilderList" style="display:grid;gap:5px;margin-top:12px"></div></aside>
-    <form id="assetBuilderForm" style="display:grid;gap:7px">
-      <label>Name <input name="name"></label><label>OBJ path <input name="meshPath" placeholder="models/asset_builder_demo.obj"></label><label>Position X <input name="positionX" type="number" step=".1" value="0"></label><label>Position Z <input name="positionZ" type="number" step=".1" value="0"></label>
-      <label>Size <input name="size" type="number" step=".01" value="1"></label><label>Ground offset <input name="groundOffset" type="number" step=".01" value="0"></label><label>Orientation° <input name="orientation" type="number" step="1" value="0"></label>
-      <label>Texture <input name="texture"></label><label>Reflection <input name="reflectivity" type="number" min="0" max="1" step=".01" value=".2"></label><label>Roughness <input name="roughness" type="number" min="0" max="1" step=".01" value=".6"></label><label>Emission <input name="emission" type="number" min="0" max="1000" step=".01" value="0"></label>
-      <div id="assetBuilderStatus">No asset selected</div><div style="display:flex;flex-wrap:wrap;gap:4px"><button type="button" data-asset-action="preview">Preview</button><button type="button" data-asset-action="save">Save</button><button type="button" data-asset-action="publish">Publish</button><button type="button" data-asset-action="place">Place</button></div>
-      <fieldset style="display:grid;gap:7px;border:1px solid #315c4b;border-radius:6px;padding:9px"><legend>Rail vertical slices</legend><div id="railPresetStatus" style="color:#9ddbb8;min-height:18px">Not generated</div><div style="display:flex;flex-wrap:wrap;gap:4px"><button type="button" data-asset-action="generateStation">Generate Station</button><button type="button" data-asset-action="loadStationPreset">Reload Station</button><button type="button" data-asset-action="clearStationPreset">Remove Station</button><button type="button" data-asset-action="generateTrain">Generate Train</button><button type="button" data-asset-action="loadTrainPreset">Reload Train</button><button type="button" data-asset-action="clearTrainPreset">Remove Train</button></div></fieldset>
+<section id="assetBuilderModal" hidden style="position:fixed;top:0;right:0;bottom:0;width:min(680px,56vw);z-index:80;background:#10201d;color:#e6f2ea;border-left:1px solid #5bd49a;padding:20px;box-shadow:-20px 0 80px #000b;font:13px sans-serif;overflow:auto">
+  <style>#assetBuilderModal button{color:#e6f2ea;background:#1b3b31;border:1px solid #5bd49a;border-radius:6px;padding:7px 9px;cursor:pointer}#assetBuilderModal button:hover{background:#285443}#assetBuilderModal input,#assetBuilderModal select{box-sizing:border-box;width:100%;color:#e6f2ea;background:#091713;border:1px solid #527d6c;border-radius:4px;padding:6px}#assetBuilderModal label{display:grid;gap:3px;color:#b9d7c8}#assetBuilderModal h2{color:#e6f2ea}#assetBuilderModal fieldset{display:grid;gap:8px;border:1px solid #315c4b;border-radius:7px;padding:10px}#assetBuilderModal legend{color:#72d9a4;padding:0 5px}#assetBuilderModal .asset-grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}#assetBuilderModal .asset-actions{display:flex;flex-wrap:wrap;gap:5px}#assetBuilderModal #assetBuilderClose{color:#e6f2ea;background:#263d35;border-color:#709789;font-size:18px;line-height:1;padding:5px 9px}#assetBuilderModal #assetBuilderStatus{color:#9ddbb8;background:#0b1b16;border:1px solid #315c4b;border-radius:5px;padding:8px;min-height:18px}#assetBuilderModal .asset-section-title{margin:10px 0 3px;color:#72d9a4;font-weight:700}#assetBuilderModal #assetObjectList button[aria-current="true"]{background:#39735b}</style>
+  <header style="display:flex;justify-content:space-between;align-items:center"><h2 style="margin:0">Asset Builder · Phase 1</h2><button id="assetBuilderClose" aria-label="Close Asset Builder">×</button></header>
+  <p style="color:#9ddbb8">Boxを組み合わせ、側面・屋根・底面へ建物Textureを割り当てます。Previewで検証後、Buildでimmutable revisionを作成します。</p>
+  <div style="display:grid;grid-template-columns:170px minmax(0,1fr);gap:14px;margin-top:12px">
+    <aside style="display:grid;align-content:start;gap:7px"><button id="assetBuilderNew">New Building</button><button id="assetBuilderLoad">Load latest Project</button><div id="assetBuilderList" style="display:grid;gap:5px;margin-top:8px"></div></aside>
+    <form id="assetBuilderForm" style="display:grid;gap:9px">
+      <div class="asset-grid3"><label style="grid-column:span 2">Name <input name="name"></label><label>Asset type <select name="assetType"><option value="0">Building</option><option value="1">Station Component</option><option value="2">Prop</option><option value="3">Vehicle</option><option value="4">Infrastructure</option></select></label></div>
+      <details><summary style="color:#9ddbb8;cursor:pointer">Legacy OBJ import</summary><label style="margin-top:7px">OBJ path <input name="meshPath" placeholder="models/example.obj"></label></details>
+      <div class="asset-grid3"><label>World X <input name="positionX" type="number" step=".1" value="0"></label><label>World Z <input name="positionZ" type="number" step=".1" value="0"></label><label>Global size <input name="size" type="number" min=".001" step=".01" value="1"></label><label>Ground offset <input name="groundOffset" type="number" step=".01" value="0"></label><label>Orientation° <input name="orientation" type="number" step="1" value="0"></label></div>
+      <fieldset><legend>Objects</legend><div class="asset-actions"><button type="button" data-asset-action="addBox">+ Box</button><button type="button" data-asset-action="addPlane">+ Plane</button><button type="button" data-asset-action="addCylinder">+ Cylinder</button><button type="button" data-asset-action="duplicateObject">Duplicate</button><button type="button" data-asset-action="deleteObject">Delete</button></div><div id="assetObjectList" class="asset-actions"></div>
+        <div class="asset-grid3"><label style="grid-column:span 2">Object name <input name="objectName"></label><label>Kind <select name="objectKind"><option value="0">Box</option><option value="1">Plane</option><option value="2">Cylinder</option></select></label></div>
+        <div class="asset-section-title">Position XYZ</div><div class="asset-grid3"><input aria-label="Object X" name="objectX" type="number" step=".1"><input aria-label="Object Y" name="objectY" type="number" step=".1"><input aria-label="Object Z" name="objectZ" type="number" step=".1"></div>
+        <div class="asset-section-title">Rotation XYZ</div><div class="asset-grid3"><input aria-label="Rotation X" name="rotationX" type="number" step="1"><input aria-label="Rotation Y" name="rotationY" type="number" step="1"><input aria-label="Rotation Z" name="rotationZ" type="number" step="1"></div>
+        <div class="asset-section-title">Dimensions XYZ</div><div class="asset-grid3"><input aria-label="Width" name="dimensionX" type="number" min=".01" step=".1"><input aria-label="Height" name="dimensionY" type="number" min=".01" step=".1"><input aria-label="Depth" name="dimensionZ" type="number" min=".01" step=".1"></div>
+        <div class="asset-section-title">Array count XYZ / spacing XYZ</div><div class="asset-grid3"><input name="countX" type="number" min="1" max="64" step="1"><input name="countY" type="number" min="1" max="64" step="1"><input name="countZ" type="number" min="1" max="64" step="1"><input name="spacingX" type="number" step=".1"><input name="spacingY" type="number" step=".1"><input name="spacingZ" type="number" step=".1"></div>
+        <div class="asset-grid3"><label>Sides <select name="sideMaterial"><option value="0">Facade</option><option value="1">Roof</option><option value="2">Foundation</option></select></label><label>Top <select name="topMaterial"><option value="0">Facade</option><option value="1">Roof</option><option value="2">Foundation</option></select></label><label>Bottom <select name="bottomMaterial"><option value="0">Facade</option><option value="1">Roof</option><option value="2">Foundation</option></select></label><label>Cylinder segments <input name="segments" type="number" min="3" max="64" step="1"></label></div>
+      </fieldset>
+      <fieldset><legend>Materials</legend><datalist id="buildingTextureNames"><option value="window01_dark"><option value="window01_light"><option value="window02_dark"><option value="window02_light"><option value="window03_dark"><option value="window04_dark"><option value="brick001"><option value="concrete001"><option value="totan"><option value="tile_roof"><option value="terracotta_tile_dark"></datalist>
+        <div class="asset-grid3"><label>Facade texture <input name="facadeTexture" list="buildingTextureNames"></label><label>Roof texture <input name="roofTexture" list="buildingTextureNames"></label><label>Foundation texture <input name="foundationTexture" list="buildingTextureNames"></label></div>
+        <div class="asset-grid3"><label>Facade reflect <input name="facadeReflectivity" type="number" min="0" max="1" step=".01"></label><label>Facade roughness <input name="facadeRoughness" type="number" min="0" max="1" step=".01"></label><label>Facade emission <input name="facadeEmission" type="number" min="0" max="1000" step=".01"></label><label>Texture metres <input name="facadeTextureScale" type="number" min=".01" step=".1"></label><label>Color R <input name="facadeR" type="number" min="0" max="1" step=".05"></label><label>Color G <input name="facadeG" type="number" min="0" max="1" step=".05"></label><label>Color B <input name="facadeB" type="number" min="0" max="1" step=".05"></label></div>
+      </fieldset>
+      <div id="assetBuilderMetrics" style="color:#9db9ae">0 objects</div><div id="assetBuilderStatus">No Project selected</div><div class="asset-actions"><button type="button" data-asset-action="preview">Preview / Validate</button><button type="button" data-asset-action="save">Save Project</button><button type="button" data-asset-action="saveAs">Save As</button><button type="button" data-asset-action="publish">Build Runtime</button><button type="button" data-asset-action="place">Place Built</button></div>
+      <fieldset><legend>Rail vertical slices</legend><div id="railPresetStatus" style="color:#9ddbb8;min-height:18px">Not generated</div><div class="asset-actions"><button type="button" data-asset-action="generateStation">Generate Station</button><button type="button" data-asset-action="loadStationPreset">Reload Station</button><button type="button" data-asset-action="clearStationPreset">Remove Station</button><button type="button" data-asset-action="generateTrain">Generate Train</button><button type="button" data-asset-action="loadTrainPreset">Reload Train</button><button type="button" data-asset-action="clearTrainPreset">Remove Train</button></div></fieldset>
     </form>
   </div>
 </section>
 <script>
 (() => {
-  const modal=document.getElementById('assetBuilderModal'), form=document.getElementById('assetBuilderForm'), send=m=>window.chrome?.webview?.postMessage({type:'assetBuilder',...m});
-  let selectedAssetKey='', documentDirty=false, hydrateOnNextSnapshot=true, currentAssetId='';
-  const fields=['name','meshPath','positionX','positionZ','size','groundOffset','orientation','texture','reflectivity','roughness','emission'];
-  const documentActions=new Set(['preview','save','publish']);
-  const read=()=>Object.fromEntries(fields.map(k=>[k,form.elements[k].type==='number'?Number(form.elements[k].value):form.elements[k].value]));
+  const modal=document.getElementById('assetBuilderModal'),form=document.getElementById('assetBuilderForm'),send=m=>window.chrome?.webview?.postMessage({type:'assetBuilder',...m});
+  let selectedAssetKey='',selectedObject=0,documentDirty=false,hydrateOnNextSnapshot=true,currentAssetId='',hydratedObject=-1;
+  const fields=['name','assetType','meshPath','positionX','positionZ','size','groundOffset','orientation','objectName','objectKind','objectX','objectY','objectZ','rotationX','rotationY','rotationZ','dimensionX','dimensionY','dimensionZ','countX','countY','countZ','spacingX','spacingY','spacingZ','sideMaterial','topMaterial','bottomMaterial','segments','facadeTexture','roofTexture','foundationTexture','facadeReflectivity','facadeRoughness','facadeEmission','facadeTextureScale','facadeR','facadeG','facadeB'];
+  const numeric=new Set(fields.filter(k=>!['name','meshPath','objectName','facadeTexture','roofTexture','foundationTexture'].includes(k)));
+  const documentActions=new Set(['preview','save','saveAs','publish','addBox','addPlane','addCylinder','duplicateObject','deleteObject']);
+  const read=()=>Object.fromEntries(fields.map(k=>[k,numeric.has(k)?Number(form.elements[k].value):form.elements[k].value]));
   const editingDocument=()=>form.contains(document.activeElement);
   const requestAuthoritativeDocument=()=>{documentDirty=false;hydrateOnNextSnapshot=true;};
-  const emit=action=>{
-    const message={action};
-    if(action==='select'||action==='load'||action==='place'||action==='generateStation'||action==='generateTrain')message.assetKey=selectedAssetKey;
-    // Native Asset Builder fields are top-level; nesting them under `document` silently discarded edits.
-    if(documentActions.has(action))Object.assign(message,read());
-    if(documentActions.has(action)&&!currentAssetId){document.getElementById('assetBuilderStatus').textContent='New Asset を押して下書きを作成してください。';return;}
-    send(message);
-  };
-  form.addEventListener('input',()=>{documentDirty=true;hydrateOnNextSnapshot=false;});
-  form.addEventListener('change',()=>{documentDirty=true;hydrateOnNextSnapshot=false;});
+  const emit=action=>{const message={action};if(action==='place'||action==='generateStation'||action==='generateTrain')message.assetKey=selectedAssetKey;if(documentActions.has(action))Object.assign(message,read(),{selectedObject});if(documentActions.has(action)&&!currentAssetId){document.getElementById('assetBuilderStatus').textContent='New Building を押してください。';return;}send(message);};
+  form.addEventListener('input',()=>{documentDirty=true;hydrateOnNextSnapshot=false;});form.addEventListener('change',()=>{documentDirty=true;hydrateOnNextSnapshot=false;});
   document.getElementById('assetBuilderClose').onclick=()=>{modal.hidden=true;send({action:'close'});};
   document.getElementById('assetBuilderNew').onclick=()=>{selectedAssetKey='';form.reset();requestAuthoritativeDocument();modal.hidden=false;send({action:'new'});};
-  document.getElementById('assetBuilderLoad').onclick=()=>{requestAuthoritativeDocument();emit('load');};
+  document.getElementById('assetBuilderLoad').onclick=()=>{requestAuthoritativeDocument();send({action:'load'});};
   form.querySelectorAll('[data-asset-action]').forEach(b=>b.onclick=()=>emit(b.dataset.assetAction));
-  window.openAssetBuilder=()=>{requestAuthoritativeDocument();modal.hidden=false;send({action:'open'});};
-  document.getElementById('assetBuilderOpen').onclick=window.openAssetBuilder;
-  window.applyAssetBuilderSnapshot=s=>{
-    if(!s)return;
-    modal.hidden=!s.open;
-    if(Object.prototype.hasOwnProperty.call(s,'selectedAssetKey'))selectedAssetKey=String(s.selectedAssetKey||'');
-    const assetId=String(s.assetId||''), assetChanged=assetId!==currentAssetId, d=s.document||{};
-    if(hydrateOnNextSnapshot||assetChanged||(!documentDirty&&!editingDocument())){
-      for(const k of fields)if(form.elements[k]&&d[k]!==undefined)form.elements[k].value=d[k];
-      documentDirty=false;
-      hydrateOnNextSnapshot=false;
-    }
-    currentAssetId=assetId;
-    document.getElementById('assetBuilderStatus').textContent=s.validationError||s.status||'Ready';
-    const rail=s.railPresets||{};
-    document.getElementById('railPresetStatus').textContent=`${rail.status||'Not generated'} · Station ${rail.stationVisible?'ON':'OFF'} · Train ${rail.trainVisible?'ON':'OFF'}`;
-    const list=document.getElementById('assetBuilderList');
-    list.replaceChildren();
-    (s.assets||[]).forEach(a=>{
-      const b=document.createElement('button'), key=String(a.key||'');
-      b.dataset.key=key;
-      b.textContent=`${String(a.name||'Unnamed')} · rev ${Number(a.revision)||0}`;
-      b.onclick=()=>{selectedAssetKey=key;requestAuthoritativeDocument();send({action:'select',assetKey:key});};
-      list.appendChild(b);
-    });
+  window.openAssetBuilder=()=>{requestAuthoritativeDocument();modal.hidden=false;send({action:'open'});};document.getElementById('assetBuilderOpen').onclick=window.openAssetBuilder;
+  const set=(key,value)=>{if(form.elements[key]&&value!==undefined)form.elements[key].value=value;};
+  window.applyAssetBuilderSnapshot=s=>{if(!s)return;modal.hidden=!s.open;if(Object.prototype.hasOwnProperty.call(s,'selectedAssetKey'))selectedAssetKey=String(s.selectedAssetKey||'');
+    const assetId=String(s.assetId||''),assetChanged=assetId!==currentAssetId,d=s.document||{},objects=d.objects||[],nextSelected=Math.max(0,Math.min(Number(s.selectedObject)||0,Math.max(0,objects.length-1))),selectionChanged=nextSelected!==hydratedObject;
+    selectedObject=nextSelected;
+    if(hydrateOnNextSnapshot||assetChanged||selectionChanged||(!documentDirty&&!editingDocument())){['name','assetType','meshPath','positionX','positionZ','size','groundOffset','orientation'].forEach(k=>set(k,d[k]));const materials=d.materials||[],facade=materials[0]||{},roof=materials[1]||{},foundation=materials[2]||{};set('facadeTexture',facade.texture);set('roofTexture',roof.texture);set('foundationTexture',foundation.texture);set('facadeReflectivity',facade.reflectivity);set('facadeRoughness',facade.roughness);set('facadeEmission',facade.emission);set('facadeTextureScale',facade.textureScale);set('facadeR',(facade.color||[])[0]);set('facadeG',(facade.color||[])[1]);set('facadeB',(facade.color||[])[2]);const o=objects[selectedObject]||{};set('objectName',o.name);set('objectKind',o.kind);set('objectX',(o.position||[])[0]);set('objectY',(o.position||[])[1]);set('objectZ',(o.position||[])[2]);set('rotationX',(o.rotation||[])[0]);set('rotationY',(o.rotation||[])[1]);set('rotationZ',(o.rotation||[])[2]);set('dimensionX',(o.dimensions||[])[0]);set('dimensionY',(o.dimensions||[])[1]);set('dimensionZ',(o.dimensions||[])[2]);set('sideMaterial',(o.faceMaterials||[])[0]);set('topMaterial',(o.faceMaterials||[])[4]);set('bottomMaterial',(o.faceMaterials||[])[5]);set('countX',(o.arrayCount||[])[0]);set('countY',(o.arrayCount||[])[1]);set('countZ',(o.arrayCount||[])[2]);set('spacingX',(o.arraySpacing||[])[0]);set('spacingY',(o.arraySpacing||[])[1]);set('spacingZ',(o.arraySpacing||[])[2]);set('segments',o.segments);documentDirty=false;hydrateOnNextSnapshot=false;hydratedObject=selectedObject;}
+    currentAssetId=assetId;document.getElementById('assetBuilderStatus').textContent=s.validationError||s.status||'Ready';const m=s.metrics||{};document.getElementById('assetBuilderMetrics').textContent=`${m.objects||0} objects · ${m.instances||0} instances · ${m.vertices||0} vertices · ${m.triangles||0} triangles · ${m.materials||0} materials`;
+    const objectList=document.getElementById('assetObjectList');objectList.replaceChildren();objects.forEach((o,index)=>{const b=document.createElement('button');b.type='button';b.textContent=String(o.name||`Object ${index+1}`);b.setAttribute('aria-current',index===selectedObject?'true':'false');b.onclick=()=>{const message={action:'selectObject',...read(),selectedObject,targetObject:index};documentDirty=false;hydrateOnNextSnapshot=true;send(message);};objectList.appendChild(b);});
+    const rail=s.railPresets||{};document.getElementById('railPresetStatus').textContent=`${rail.status||'Not generated'} · Station ${rail.stationVisible?'ON':'OFF'} · Train ${rail.trainVisible?'ON':'OFF'}`;
+    const list=document.getElementById('assetBuilderList');list.replaceChildren();const heading=text=>{const h=document.createElement('div');h.className='asset-section-title';h.textContent=text;list.appendChild(h);};heading('Projects');(s.projects||[]).forEach(p=>{const b=document.createElement('button');b.textContent=String(p.name||'Unnamed Project');b.onclick=()=>{selectedAssetKey='';requestAuthoritativeDocument();send({action:'loadProject',projectId:String(p.id||'')});};list.appendChild(b);});heading('Built revisions');(s.assets||[]).forEach(a=>{const b=document.createElement('button'),key=String(a.key||'');b.textContent=`${String(a.name||'Unnamed')} · r${Number(a.revision)||0}`;b.onclick=()=>{selectedAssetKey=key;requestAuthoritativeDocument();send({action:'select',assetKey:key});};list.appendChild(b);});
   };
 })();
 </script>

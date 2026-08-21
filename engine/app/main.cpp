@@ -2192,6 +2192,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             double position_z = 0.0;
             graphics::RoadRenderMesh preview_mesh;
             graphics::RoadRenderMesh placed_mesh;
+            std::vector<assets::AssetDocument> projects;
+            std::size_t selected_object = 0;
         } asset_builder;
         app::RailVerticalSliceRuntime rail_vertical_slice;
         const auto rail_preset_root = runtime_paths.user_data_root / "assets" / "rail_presets";
@@ -2202,6 +2204,37 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             if (!published_asset_catalog.load_directory(runtime_paths.user_data_root / "assets", &catalog_error) &&
                 !catalog_error.empty()) {
                 core::log_format(core::LogLevel::Warning, "Published asset catalog load skipped: {}", catalog_error);
+            }
+        }
+        {
+            const auto drafts = runtime_paths.user_data_root / "assets" / "drafts";
+            std::error_code ec;
+            if (std::filesystem::exists(drafts, ec) && !ec) {
+                std::vector<std::filesystem::path> files;
+                for (std::filesystem::directory_iterator iterator(drafts, ec);
+                    !ec && iterator != std::filesystem::directory_iterator(); iterator.increment(ec)) {
+                    const auto extension = iterator->path().extension();
+                    if (iterator->is_regular_file() &&
+                        (extension == L".massetproj" || extension == L".masset"))
+                        files.push_back(iterator->path());
+                }
+                std::sort(files.begin(), files.end());
+                for (const auto& file : files) {
+                    assets::AssetDocument project;
+                    std::string project_error;
+                    if (assets::load_document(file, project, &project_error)) {
+                        const auto existing = std::find_if(asset_builder.projects.begin(),
+                            asset_builder.projects.end(), [&](const auto& candidate) {
+                                return candidate.id == project.id;
+                            });
+                        if (existing == asset_builder.projects.end())
+                            asset_builder.projects.push_back(std::move(project));
+                        else
+                            *existing = std::move(project);
+                    } else
+                        core::log_format(core::LogLevel::Warning,
+                            "Asset project load skipped: {} ({})", file.string(), project_error);
+                }
             }
         }
         if (render_benchmark_rail_fixture) {
@@ -2575,7 +2608,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         const auto load_asset_mesh = [&](const assets::AssetDocument& document,
             double x, double z, graphics::RoadRenderMesh& output, std::string& error) {
             graphics::RoadRenderMesh loaded;
-            if (!graphics::load_asset_preview_obj(runtime_paths.asset_root, document, loaded, &error)) return false;
+            if (!graphics::build_asset_preview_mesh(runtime_paths.asset_root, document, loaded, &error)) return false;
             if (loaded.vertices.size() > 100000U || loaded.indices.size() > 300000U) {
                 error = "Asset preview exceeds render limits"; return false;
             }
@@ -3241,11 +3274,27 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             snapshot << "]}}";
         };
         const auto append_asset_builder_snapshot = [&](std::ostringstream& snapshot) {
+            std::uint64_t instance_count = 0;
+            for (const auto& object : asset_builder.draft.objects) {
+                std::uint64_t count = 1;
+                for (const auto axis_count : object.array_count) count *= axis_count;
+                instance_count += count;
+            }
             snapshot << ",\"assetBuilder\":{\"open\":" << (asset_builder.open ? "true" : "false")
                 << ",\"assetId\":\"" << (asset_builder.draft.id == assets::AssetUuid{} ? "" : assets::to_string(asset_builder.draft.id))
                 << "\",\"selectedAssetKey\":\"" << (asset_builder.selected ? asset_key(*asset_builder.selected) : "")
-                << "\",\"assets\":[";
+                << "\",\"selectedObject\":" << asset_builder.selected_object
+                << ",\"projects\":[";
             bool first = true;
+            for (const auto& project : asset_builder.projects) {
+                if (!first) snapshot << ',';
+                first = false;
+                snapshot << "{\"id\":\"" << assets::to_string(project.id)
+                    << "\",\"name\":\"" << json_escape(project.name)
+                    << "\",\"type\":" << static_cast<unsigned>(project.asset_type) << '}';
+            }
+            snapshot << "],\"assets\":[";
+            first = true;
             for (const auto& ref : published_asset_catalog.revisions()) {
                 const auto* document = published_asset_catalog.resolve(ref);
                 if (document == nullptr) continue;
@@ -3256,14 +3305,44 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             }
             snapshot << "],\"document\":{\"name\":\"" << json_escape(asset_builder.draft.name)
                 << "\",\"meshPath\":\"" << json_escape(asset_builder.draft.mesh_path)
-                << "\",\"positionX\":" << asset_builder.position_x << ",\"positionZ\":" << asset_builder.position_z
+                << "\",\"assetType\":" << static_cast<unsigned>(asset_builder.draft.asset_type)
+                << ",\"positionX\":" << asset_builder.position_x << ",\"positionZ\":" << asset_builder.position_z
                 << ",\"size\":" << asset_builder.draft.transform.size
                 << ",\"groundOffset\":" << asset_builder.draft.transform.ground_offset
                 << ",\"orientation\":" << asset_builder.draft.transform.orientation_degrees
-                << ",\"texture\":\"" << (asset_builder.draft.materials.empty() ? "" : json_escape(asset_builder.draft.materials.front().texture))
-                << "\",\"reflectivity\":" << (asset_builder.draft.materials.empty() ? 0.0F : asset_builder.draft.materials.front().reflectivity)
-                << ",\"roughness\":" << (asset_builder.draft.materials.empty() ? 0.5F : asset_builder.draft.materials.front().roughness)
-                << ",\"emission\":" << (asset_builder.draft.materials.empty() ? 0.0F : asset_builder.draft.materials.front().emission)
+                << ",\"materials\":[";
+            for (std::size_t index = 0; index < asset_builder.draft.materials.size(); ++index) {
+                const auto& material = asset_builder.draft.materials[index];
+                if (index != 0U) snapshot << ',';
+                snapshot << "{\"name\":\"" << json_escape(material.name)
+                    << "\",\"texture\":\"" << json_escape(material.texture)
+                    << "\",\"reflectivity\":" << material.reflectivity
+                    << ",\"roughness\":" << material.roughness
+                    << ",\"emission\":" << material.emission
+                    << ",\"color\":[" << material.base_color[0] << ',' << material.base_color[1]
+                    << ',' << material.base_color[2] << ',' << material.base_color[3]
+                    << "],\"textureScale\":" << material.texture_scale_m << '}';
+            }
+            snapshot << "],\"objects\":[";
+            for (std::size_t index = 0; index < asset_builder.draft.objects.size(); ++index) {
+                const auto& object = asset_builder.draft.objects[index];
+                if (index != 0U) snapshot << ',';
+                snapshot << "{\"id\":" << object.id << ",\"name\":\"" << json_escape(object.name)
+                    << "\",\"kind\":" << static_cast<unsigned>(object.kind)
+                    << ",\"position\":[" << object.position[0] << ',' << object.position[1] << ',' << object.position[2]
+                    << "],\"rotation\":[" << object.rotation_degrees[0] << ',' << object.rotation_degrees[1] << ',' << object.rotation_degrees[2]
+                    << "],\"dimensions\":[" << object.dimensions[0] << ',' << object.dimensions[1] << ',' << object.dimensions[2]
+                    << "],\"faceMaterials\":[" << object.face_materials[0] << ',' << object.face_materials[1] << ','
+                    << object.face_materials[2] << ',' << object.face_materials[3] << ',' << object.face_materials[4] << ',' << object.face_materials[5]
+                    << "],\"arrayCount\":[" << object.array_count[0] << ',' << object.array_count[1] << ',' << object.array_count[2]
+                    << "],\"arraySpacing\":[" << object.array_spacing[0] << ',' << object.array_spacing[1] << ',' << object.array_spacing[2]
+                    << "],\"segments\":" << object.segments << '}';
+            }
+            snapshot << "]},\"metrics\":{\"objects\":" << asset_builder.draft.objects.size()
+                << ",\"instances\":" << instance_count
+                << ",\"materials\":" << asset_builder.draft.materials.size()
+                << ",\"vertices\":" << asset_builder.preview_mesh.vertices.size()
+                << ",\"triangles\":" << asset_builder.preview_mesh.indices.size() / 3U
                 << "},\"dirty\":false,\"validationError\":\"" << json_escape(asset_builder.error)
                 << "\",\"status\":\"" << json_escape(asset_builder.status)
                 << "\",\"runtimeReady\":" << (asset_builder.selected ? "true" : "false")
@@ -5215,14 +5294,61 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     const auto document_from_message = [&](assets::AssetDocument draft) {
                         if (const auto value = web_json_string(message, "name")) draft.name = *value;
                         if (const auto value = web_json_string(message, "meshPath")) draft.mesh_path = *value;
+                        if (const auto value = web_json_number(message, "assetType"); value &&
+                            *value >= 0.0 && *value <= static_cast<double>(assets::AssetBuilderType::Infrastructure) &&
+                            std::floor(*value) == *value)
+                            draft.asset_type = static_cast<assets::AssetBuilderType>(static_cast<unsigned>(*value));
                         if (const auto value = web_json_number(message, "size")) draft.transform.size = static_cast<float>(*value);
                         if (const auto value = web_json_number(message, "groundOffset")) draft.transform.ground_offset = static_cast<float>(*value);
                         if (const auto value = web_json_number(message, "orientation")) draft.transform.orientation_degrees = static_cast<float>(*value);
-                        if (draft.materials.empty()) draft.materials.push_back({"default", "", 0.15F, 0.55F, 0.0F});
-                        if (const auto value = web_json_string(message, "texture")) draft.materials.front().texture = *value;
-                        if (const auto value = web_json_number(message, "reflectivity")) draft.materials.front().reflectivity = static_cast<float>(*value);
-                        if (const auto value = web_json_number(message, "roughness")) draft.materials.front().roughness = static_cast<float>(*value);
-                        if (const auto value = web_json_number(message, "emission")) draft.materials.front().emission = static_cast<float>(*value);
+                        while (draft.materials.size() < 3U) {
+                            assets::AssetMaterialSlot material;
+                            material.name = draft.materials.empty() ? "Facade" :
+                                (draft.materials.size() == 1U ? "Roof" : "Foundation");
+                            draft.materials.push_back(std::move(material));
+                        }
+                        const auto apply_material = [&](std::size_t index, std::string_view prefix) {
+                            const std::string key(prefix);
+                            if (const auto value = web_json_string(message, key + "Texture")) draft.materials[index].texture = *value;
+                            if (const auto value = web_json_number(message, key + "Reflectivity")) draft.materials[index].reflectivity = static_cast<float>(*value);
+                            if (const auto value = web_json_number(message, key + "Roughness")) draft.materials[index].roughness = static_cast<float>(*value);
+                            if (const auto value = web_json_number(message, key + "Emission")) draft.materials[index].emission = static_cast<float>(*value);
+                            if (const auto value = web_json_number(message, key + "TextureScale")) draft.materials[index].texture_scale_m = static_cast<float>(*value);
+                            if (const auto value = web_json_number(message, key + "R")) draft.materials[index].base_color[0] = static_cast<float>(*value);
+                            if (const auto value = web_json_number(message, key + "G")) draft.materials[index].base_color[1] = static_cast<float>(*value);
+                            if (const auto value = web_json_number(message, key + "B")) draft.materials[index].base_color[2] = static_cast<float>(*value);
+                        };
+                        apply_material(0U, "facade"); apply_material(1U, "roof"); apply_material(2U, "foundation");
+                        std::size_t selected_object = asset_builder.selected_object;
+                        if (const auto value = web_json_number(message, "selectedObject"); value && *value >= 0.0 && std::floor(*value) == *value)
+                            selected_object = static_cast<std::size_t>(*value);
+                        if (selected_object < draft.objects.size()) {
+                            auto& object = draft.objects[selected_object];
+                            if (const auto value = web_json_string(message, "objectName")) object.name = *value;
+                            if (const auto value = web_json_number(message, "objectKind"); value && *value >= 0.0 &&
+                                *value <= static_cast<double>(assets::AssetObjectKind::Cylinder) && std::floor(*value) == *value)
+                                object.kind = static_cast<assets::AssetObjectKind>(static_cast<unsigned>(*value));
+                            const auto set_float = [&](const char* key, float& target) {
+                                if (const auto value = web_json_number(message, key)) target = static_cast<float>(*value);
+                            };
+                            set_float("objectX", object.position[0]); set_float("objectY", object.position[1]); set_float("objectZ", object.position[2]);
+                            set_float("rotationX", object.rotation_degrees[0]); set_float("rotationY", object.rotation_degrees[1]); set_float("rotationZ", object.rotation_degrees[2]);
+                            set_float("dimensionX", object.dimensions[0]); set_float("dimensionY", object.dimensions[1]); set_float("dimensionZ", object.dimensions[2]);
+                            set_float("spacingX", object.array_spacing[0]); set_float("spacingY", object.array_spacing[1]); set_float("spacingZ", object.array_spacing[2]);
+                            const auto set_count = [&](const char* key, std::uint32_t& target) {
+                                if (const auto value = web_json_number(message, key); value && *value >= 0.0 &&
+                                    *value <= 64.0 && std::floor(*value) == *value) target = static_cast<std::uint32_t>(*value);
+                            };
+                            set_count("countX", object.array_count[0]); set_count("countY", object.array_count[1]); set_count("countZ", object.array_count[2]);
+                            const auto set_material = [&](const char* key, std::uint16_t& target) {
+                                if (const auto value = web_json_number(message, key); value && *value >= 0.0 &&
+                                    *value < static_cast<double>(draft.materials.size()) && std::floor(*value) == *value)
+                                    target = static_cast<std::uint16_t>(*value);
+                            };
+                            for (std::size_t face = 0; face < 4U; ++face) set_material("sideMaterial", object.face_materials[face]);
+                            set_material("topMaterial", object.face_materials[4]); set_material("bottomMaterial", object.face_materials[5]);
+                            set_count("segments", object.segments);
+                        }
                         return draft;
                     };
                     if (action == "generateStation") {
@@ -5338,15 +5464,100 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     } else if (action == "new") {
                         assets::AssetDocument draft{};
                         draft.id = assets::make_asset_uuid();
-                        draft.name = "Asset"; draft.mesh_path = "models/asset_builder_demo.obj";
-                        draft.materials.push_back({"default", "", 0.15F, 0.55F, 0.0F});
-                        if (!assets::validate(draft, &builder_error)) { asset_builder = previous; }
-                        else { asset_builder.open = true; asset_builder.draft = std::move(draft); asset_builder.selected.reset(); asset_builder.preview_mesh = {}; asset_builder.error.clear(); asset_builder.status = "Draft"; }
-                    } else if (action == "select" || action == "load") {
+                        draft.name = "Low-poly Building";
+                        draft.materials.push_back({"Facade", "window01_dark", 0.08F, 0.62F, 0.0F});
+                        draft.materials.push_back({"Roof", "totan", 0.12F, 0.72F, 0.0F});
+                        draft.materials.push_back({"Foundation", "concrete001", 0.04F, 0.86F, 0.0F});
+                        assets::AssetObject building;
+                        building.id = 1U; building.name = "Building mass";
+                        building.position = {0.0F, 6.0F, 0.0F};
+                        building.dimensions = {10.0F, 12.0F, 8.0F};
+                        building.face_materials = {0U, 0U, 0U, 0U, 1U, 2U};
+                        draft.objects.push_back(std::move(building));
+                        graphics::RoadRenderMesh preview;
+                        if (!assets::validate(draft, &builder_error) ||
+                            !load_asset_mesh(draft, 0.0, 0.0, preview, builder_error)) {
+                            asset_builder = previous;
+                        } else {
+                            asset_builder.open = true; asset_builder.draft = std::move(draft);
+                            asset_builder.selected.reset(); asset_builder.selected_object = 0U;
+                            asset_builder.position_x = 0.0; asset_builder.position_z = 0.0;
+                            asset_builder.preview_mesh = std::move(preview); asset_builder.error.clear();
+                            asset_builder.status = "Building draft ready";
+                        }
+                    } else if (action == "loadProject" || action == "load") {
+                        assets::AssetUuid project_id{};
+                        const auto id_text = web_json_string(message, "projectId").value_or("");
+                        const auto project = std::find_if(asset_builder.projects.begin(), asset_builder.projects.end(),
+                            [&](const auto& candidate) { return (!id_text.empty() && assets::parse_uuid(id_text, project_id) && candidate.id == project_id); });
+                        const auto selected_project = project != asset_builder.projects.end() ? project :
+                            (asset_builder.projects.empty() ? asset_builder.projects.end() : std::prev(asset_builder.projects.end()));
+                        if (selected_project == asset_builder.projects.end()) builder_error = "No saved Asset Project";
+                        else {
+                            graphics::RoadRenderMesh preview;
+                            if (!load_asset_mesh(*selected_project, asset_builder.position_x,
+                                asset_builder.position_z, preview, builder_error)) asset_builder = previous;
+                            else {
+                                asset_builder.open = true; asset_builder.draft = *selected_project;
+                                asset_builder.selected.reset(); asset_builder.selected_object = 0U;
+                                asset_builder.preview_mesh = std::move(preview);
+                                asset_builder.status = "Project loaded"; asset_builder.error.clear();
+                            }
+                        }
+                    } else if (action == "select") {
                         const auto reference = parse_asset_key(web_json_string(message, "assetKey").value_or(""));
                         const auto* document = reference ? published_asset_catalog.resolve(*reference) : nullptr;
                         if (!reference || document == nullptr) builder_error = "Asset revision is missing";
-                        else { asset_builder.open = true; asset_builder.draft = *document; asset_builder.selected = *reference; asset_builder.status = "Loaded"; asset_builder.error.clear(); }
+                        else {
+                            graphics::RoadRenderMesh preview;
+                            if (!load_asset_mesh(*document, asset_builder.position_x, asset_builder.position_z,
+                                preview, builder_error)) asset_builder = previous;
+                            else { asset_builder.open = true; asset_builder.draft = *document; asset_builder.selected = *reference;
+                                asset_builder.selected_object = 0U; asset_builder.preview_mesh = std::move(preview);
+                                asset_builder.status = "Published revision loaded"; asset_builder.error.clear(); }
+                        }
+                    } else if (action == "selectObject" || action == "addBox" || action == "addPlane" ||
+                        action == "addCylinder" || action == "duplicateObject" || action == "deleteObject") {
+                        auto draft = document_from_message(asset_builder.draft);
+                        std::size_t selected = asset_builder.selected_object;
+                        if (action == "selectObject") {
+                            if (const auto value = web_json_number(message, "targetObject"); value && *value >= 0.0 &&
+                                std::floor(*value) == *value && *value < static_cast<double>(draft.objects.size()))
+                                selected = static_cast<std::size_t>(*value);
+                            else builder_error = "Object selection is out of range";
+                        } else if (action == "deleteObject") {
+                            if (draft.objects.size() <= 1U || selected >= draft.objects.size())
+                                builder_error = "A project must keep at least one object";
+                            else { draft.objects.erase(draft.objects.begin() + static_cast<std::ptrdiff_t>(selected));
+                                selected = std::min(selected, draft.objects.size() - 1U); }
+                        } else {
+                            std::uint32_t next_id = 1U;
+                            for (const auto& object : draft.objects) next_id = std::max(next_id, object.id + 1U);
+                            assets::AssetObject object;
+                            if (action == "duplicateObject" && selected < draft.objects.size()) {
+                                object = draft.objects[selected]; object.name += " copy";
+                                object.position[0] += object.dimensions[0] + 1.0F;
+                            } else {
+                                object.kind = action == "addPlane" ? assets::AssetObjectKind::Plane :
+                                    (action == "addCylinder" ? assets::AssetObjectKind::Cylinder : assets::AssetObjectKind::Box);
+                                object.name = action == "addPlane" ? "Plane" : (action == "addCylinder" ? "Cylinder" : "Box");
+                                object.dimensions = object.kind == assets::AssetObjectKind::Plane ?
+                                    std::array<float, 3>{8.0F, 0.1F, 8.0F} : std::array<float, 3>{4.0F, 4.0F, 4.0F};
+                                object.position[1] = object.kind == assets::AssetObjectKind::Plane ? 0.05F : 2.0F;
+                                object.face_materials = {0U, 0U, 0U, 0U, 1U, 2U};
+                            }
+                            object.id = next_id; draft.objects.push_back(std::move(object));
+                            selected = draft.objects.size() - 1U;
+                        }
+                        graphics::RoadRenderMesh preview;
+                        if (builder_error.empty() && (!assets::validate(draft, &builder_error) ||
+                            !load_asset_mesh(draft, asset_builder.position_x, asset_builder.position_z,
+                                preview, builder_error))) asset_builder = previous;
+                        else if (builder_error.empty()) {
+                            asset_builder.draft = std::move(draft); asset_builder.selected_object = selected;
+                            asset_builder.preview_mesh = std::move(preview); asset_builder.selected.reset();
+                            asset_builder.error.clear(); asset_builder.status = "Object updated";
+                        }
                     } else if (action == "preview") {
                         auto draft = document_from_message(asset_builder.draft);
                         double preview_x = asset_builder.position_x;
@@ -5359,20 +5570,34 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         if (!builder_error.empty() || !assets::validate(draft, &builder_error) || !load_asset_mesh(draft, preview_x, preview_z, asset_builder.preview_mesh, builder_error)) {
                             asset_builder = previous;
                         } else { asset_builder.draft = std::move(draft); asset_builder.position_x = preview_x; asset_builder.position_z = preview_z; asset_builder.error.clear(); asset_builder.status = "Preview"; }
-                    } else if (action == "save") {
+                    } else if (action == "save" || action == "saveAs") {
                         auto draft = document_from_message(asset_builder.draft);
+                        if (action == "saveAs") draft.id = assets::make_asset_uuid();
                         if (!assets::validate(draft, &builder_error)) builder_error = builder_error.empty() ? "Invalid asset" : builder_error;
                         else {
                             const auto root = runtime_paths.user_data_root / "assets" / "drafts";
                             std::error_code ec; std::filesystem::create_directories(root, ec);
-                            if (ec || !assets::save_document(root / (assets::to_string(draft.id) + ".masset"), draft, &builder_error)) builder_error = builder_error.empty() ? "Asset save failed" : builder_error;
-                            else { asset_builder.draft = std::move(draft); asset_builder.status = "Saved"; }
+                            if (ec || !assets::save_document(root / (assets::to_string(draft.id) + ".massetproj"), draft, &builder_error)) builder_error = builder_error.empty() ? "Asset save failed" : builder_error;
+                            else {
+                                const auto existing = std::find_if(asset_builder.projects.begin(), asset_builder.projects.end(),
+                                    [&](const auto& project) { return project.id == draft.id; });
+                                if (existing == asset_builder.projects.end()) asset_builder.projects.push_back(draft);
+                                else *existing = draft;
+                                asset_builder.draft = std::move(draft); asset_builder.selected.reset();
+                                asset_builder.status = action == "saveAs" ? "Saved as new Project" : "Project saved";
+                            }
                         }
                     } else if (action == "publish") {
                         auto draft = document_from_message(asset_builder.draft);
                         assets::AssetRevision reference{};
-                        if (!assets::validate(draft, &builder_error) || !published_asset_catalog.publish(draft, runtime_paths.user_data_root / "assets", reference, &builder_error)) builder_error = builder_error.empty() ? "Asset publish failed" : builder_error;
-                        else { asset_builder.draft = std::move(draft); asset_builder.selected = reference; asset_builder.status = "Published"; asset_builder.error.clear(); }
+                        graphics::RoadRenderMesh validated_mesh;
+                        if (!assets::validate(draft, &builder_error) ||
+                            !load_asset_mesh(draft, asset_builder.position_x, asset_builder.position_z,
+                                validated_mesh, builder_error) ||
+                            !published_asset_catalog.publish(draft, runtime_paths.user_data_root / "assets", reference, &builder_error)) builder_error = builder_error.empty() ? "Asset publish failed" : builder_error;
+                        else { asset_builder.draft = std::move(draft); asset_builder.selected = reference;
+                            asset_builder.preview_mesh = std::move(validated_mesh);
+                            asset_builder.status = "Published"; asset_builder.error.clear(); }
                     } else if (action == "place") {
                         const auto reference = parse_asset_key(web_json_string(message, "assetKey").value_or(""));
                         const auto* published = reference ? published_asset_catalog.resolve(*reference) : nullptr;
@@ -5386,10 +5611,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     } else { builder_error = "Unknown asset builder action"; }
                     if (!builder_error.empty()) { asset_builder.error = builder_error; asset_builder.status = "Error"; asset_builder = (action == "open" || action == "close") ? asset_builder : previous; asset_builder.error = builder_error; asset_builder.status = "Error"; }
                     else {
-                        if (action == "generateStation" || action == "generateTrain" ||
-                            action == "loadStationPreset" || action == "loadTrainPreset" ||
-                            action == "clearStationPreset" || action == "clearTrainPreset")
-                            asset_builder.error.clear();
+                        asset_builder.error.clear();
                         preview_upload_required = true;
                     }
                     continue;

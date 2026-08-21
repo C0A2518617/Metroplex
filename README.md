@@ -135,6 +135,30 @@ the installed Evergreen WebView2 Runtime and reports a clear error if the
 runtime is unavailable. See [docs/WEB_UI.md](docs/WEB_UI.md) for the ownership,
 input, performance, and acceptance rules that govern any production migration.
 
+### Asset Builder Phase 1
+
+Open **Asset** in the running game, then choose **New Building**. The current
+working vertical slice supports Box, Plane, and Cylinder objects; multiple
+objects; XYZ position/rotation/dimensions; editable XYZ arrays; and separate
+Facade, Roof, and Foundation materials. A Box maps these materials onto its four
+sides, top, and bottom, keeping the low-poly building at 24 vertices / 12
+triangles per instance while sampling the shipped building texture array.
+
+**Preview / Validate** rejects invalid dimensions, material references, array
+limits, and missing building textures. **Save Project** writes editable schema-v3
+`.massetproj` files below `%LOCALAPPDATA%\Metroplex\assets\drafts`; they are
+listed again on the next launch. **Build Runtime** creates an immutable published
+revision below `%LOCALAPPDATA%\Metroplex\assets\published`. The published file
+keeps the existing `.mplxasset` extension for compatibility during Phase 1.
+Version-2 Asset Builder documents and existing published revisions remain
+readable.
+
+Run the focused tests with:
+
+```powershell
+ctest --test-dir build/web-ui-release -L asset-builder --output-on-failure
+```
+
 ### Web UI development contract
 
 The following ownership rules prevent generated files and game state from
@@ -182,6 +206,8 @@ Runtime logs and persistent development data are outside the build tree:
 %LOCALAPPDATA%\Metroplex\logs\metroplex.log
 %LOCALAPPDATA%\Metroplex\settings.ini
 %LOCALAPPDATA%\Metroplex\saves\
+%LOCALAPPDATA%\Metroplex\assets\drafts\
+%LOCALAPPDATA%\Metroplex\assets\published\
 ```
 
 The isolated probe additionally writes
