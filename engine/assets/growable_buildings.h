@@ -1,0 +1,41 @@
+#pragma once
+
+#include "engine/assets/asset_builder.h"
+#include "engine/assets/published_asset_catalog.h"
+
+#include <cstdint>
+#include <optional>
+#include <span>
+#include <vector>
+
+namespace metroplex::assets {
+
+struct PublishedBuildingAsset {
+    AssetRevision revision{};
+    AssetDocument document{};
+};
+
+struct GrowableBuildingSelection {
+    AssetRevision revision{};
+    float scale = 1.0F;
+};
+
+class GrowableBuildingCatalog {
+public:
+    void reset_to_builtins();
+    void append(const PublishedAssetCatalog& catalog);
+    [[nodiscard]] std::optional<GrowableBuildingSelection> select(
+        GrowableBuildingUse use, GrowableBuildingDensity density,
+        std::uint8_t level, float site_width, float site_depth,
+        std::uint64_t variation_seed) const;
+    [[nodiscard]] const AssetDocument* resolve(const AssetRevision& revision) const noexcept;
+    [[nodiscard]] std::span<const PublishedBuildingAsset> assets() const noexcept { return assets_; }
+    [[nodiscard]] std::size_t size() const noexcept { return assets_.size(); }
+
+private:
+    std::vector<PublishedBuildingAsset> assets_;
+};
+
+[[nodiscard]] std::vector<PublishedBuildingAsset> make_builtin_growable_buildings();
+
+} // namespace metroplex::assets

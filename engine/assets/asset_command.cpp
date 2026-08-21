@@ -292,6 +292,16 @@ bool optional_float(const JsonValue::Object& object, std::string_view name,
     return true;
 }
 
+bool optional_bool(const JsonValue::Object& object, std::string_view name,
+    bool& output, std::string* error) {
+    const auto* value = field(object, name);
+    if (value == nullptr) return true;
+    const auto* boolean = std::get_if<bool>(&value->value);
+    if (boolean == nullptr) return fail(error, "non-boolean field: " + std::string(name));
+    output = *boolean;
+    return true;
+}
+
 template <std::size_t Size>
 bool optional_float_array(const JsonValue::Object& object, std::string_view name,
     std::array<float, Size>& output, std::string* error) {
@@ -362,6 +372,26 @@ bool parse_object_kind(std::string text, AssetObjectKind& output, std::string* e
     return true;
 }
 
+bool parse_growable_use(std::string text, GrowableBuildingUse& output, std::string* error) {
+    text = normalized(std::move(text));
+    if (text == "residential") output = GrowableBuildingUse::Residential;
+    else if (text == "commercial") output = GrowableBuildingUse::Commercial;
+    else if (text == "industrial") output = GrowableBuildingUse::Industrial;
+    else if (text == "office") output = GrowableBuildingUse::Office;
+    else return fail(error, "unknown growable building use: " + text);
+    return true;
+}
+
+bool parse_growable_density(std::string text, GrowableBuildingDensity& output,
+    std::string* error) {
+    text = normalized(std::move(text));
+    if (text == "low") output = GrowableBuildingDensity::Low;
+    else if (text == "medium") output = GrowableBuildingDensity::Medium;
+    else if (text == "high") output = GrowableBuildingDensity::High;
+    else return fail(error, "unknown growable building density: " + text);
+    return true;
+}
+
 bool set_type(const JsonValue::Object& command, AssetDocument& document, std::string* error) {
     const auto* value = field(command, "asset_type");
     if (value == nullptr) return true;
@@ -401,6 +431,40 @@ bool execute_set_asset(const JsonValue::Object& command, AssetDocument& document
         optional_float(command, "orientation", document.transform.orientation_degrees, error) &&
         optional_string(command, "preview_camera", document.preview.camera, error) &&
         optional_string(command, "thumbnail", document.preview.thumbnail, error);
+}
+
+bool optional_uint(const JsonValue::Object& object, std::string_view name,
+    std::uint32_t& output, std::string* error);
+
+bool execute_set_building(const JsonValue::Object& command, AssetDocument& document,
+    std::string* error) {
+    if (!only_fields(command, {"op", "enabled", "use", "density", "level",
+        "footprint", "road_frontage", "scale_range", "theme"}, error)) return false;
+    auto metadata = document.growable;
+    std::array<float, 2> footprint{metadata.footprint_width, metadata.footprint_depth};
+    std::array<float, 2> scale_range{metadata.minimum_scale, metadata.maximum_scale};
+    if (!optional_bool(command, "enabled", metadata.enabled, error) ||
+        !optional_float_array(command, "footprint", footprint, error) ||
+        !optional_float(command, "road_frontage", metadata.road_frontage, error) ||
+        !optional_float_array(command, "scale_range", scale_range, error) ||
+        !optional_string(command, "theme", metadata.theme, error)) return false;
+    metadata.footprint_width = footprint[0];
+    metadata.footprint_depth = footprint[1];
+    metadata.minimum_scale = scale_range[0];
+    metadata.maximum_scale = scale_range[1];
+    const auto* use = field(command, "use");
+    if (use != nullptr && (use->string() == nullptr ||
+        !parse_growable_use(*use->string(), metadata.use, error))) return false;
+    const auto* density = field(command, "density");
+    if (density != nullptr && (density->string() == nullptr ||
+        !parse_growable_density(*density->string(), metadata.density, error))) return false;
+    std::uint32_t level = metadata.level;
+    if (!optional_uint(command, "level", level, error) ||
+        level > std::numeric_limits<std::uint8_t>::max())
+        return fail(error, "invalid growable building level");
+    metadata.level = static_cast<std::uint8_t>(level);
+    document.growable = std::move(metadata);
+    return true;
 }
 
 bool execute_upsert_material(const JsonValue::Object& command, AssetDocument& document,
@@ -545,6 +609,7 @@ bool execute_command(const JsonValue& value, AssetDocument& document, std::strin
     if (operation == "new") return execute_new(*command, document, error);
     if (document.id == AssetUuid{}) return fail(error, "first command must create an asset");
     if (operation == "set_asset") return execute_set_asset(*command, document, error);
+    if (operation == "set_building") return execute_set_building(*command, document, error);
     if (operation == "upsert_material") return execute_upsert_material(*command, document, error);
     if (operation == "upsert_object") return execute_upsert_object(*command, document, error);
     if (operation == "delete_object") return execute_delete_object(*command, document, error);

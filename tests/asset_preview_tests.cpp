@@ -1,4 +1,5 @@
 #include "engine/assets/asset_builder.h"
+#include "engine/assets/growable_buildings.h"
 #include "engine/graphics/asset_preview.h"
 
 #include <iostream>
@@ -97,6 +98,15 @@ int main() {
     auto bad_face=box; bad_face.objects[0].face_materials[2]=9U; CHECK(!metroplex::assets::validate(bad_face,&error));
     auto too_many=box; too_many.objects[0].array_count={64U,64U,2U}; CHECK(!metroplex::assets::validate(too_many,&error));
     auto caps = AssetPreviewLimits{}; caps.max_input_bytes = 1U; CHECK(!loads(root, document("models/tri.obj"), mesh, nullptr, caps)); caps = {}; caps.max_vertices = 2U; CHECK(!loads(root, document("models/tri.obj"), mesh, nullptr, caps)); caps = {}; caps.max_vertices = 4U; CHECK(!loads(root, document("models/quad.obj"), mesh, nullptr, caps)); caps = {}; caps.max_indices = 2U; CHECK(!loads(root, document("models/tri.obj"), mesh, nullptr, caps)); caps = {}; caps.max_vertices = 0U; CHECK(!loads(root, document("models/tri.obj"), mesh, nullptr, caps));
+    const auto packaged_assets = std::filesystem::current_path()/"bin"/"assets";
+    const auto builtins = metroplex::assets::make_builtin_growable_buildings();
+    CHECK(builtins.size() == 30U && std::filesystem::exists(packaged_assets/"textures"/"buildings"/"textures.manifest"));
+    for (const auto& builtin : builtins) {
+        RoadRenderMesh building_mesh;
+        CHECK(metroplex::graphics::build_asset_preview_mesh(
+            packaged_assets,builtin.document,building_mesh,&error));
+        CHECK(!building_mesh.vertices.empty() && !building_mesh.indices.empty());
+    }
     std::filesystem::remove_all(root, ec);
     return 0;
 }

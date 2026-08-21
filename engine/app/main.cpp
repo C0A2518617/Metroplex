@@ -48,6 +48,8 @@
 #include "engine/terrain/terrain_material.h"
 #include "engine/assets/published_asset_catalog.h"
 #include "engine/graphics/asset_preview.h"
+#include "engine/assets/growable_buildings.h"
+#include "engine/graphics/growable_building_mesh.h"
 #include "engine/power/power_utility.h"
 #include "engine/water/water_utility.h"
 #include "engine/ui/player_ui.h"
@@ -1972,7 +1974,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         parcel_building_config.maximum_frontage = render_benchmark ? 5.0 : 8.0;
         parcel_building_config.usable_depth = render_benchmark ? 6.0 : 10.0;
         parcel_building_config.update_period = 1U;
+        assets::GrowableBuildingCatalog growable_building_catalog;
+        growable_building_catalog.reset_to_builtins();
         building::ParcelBuildingSystem parcel_buildings(utility_world.chunks().size(), parcel_building_config);
+        parcel_buildings.set_growable_asset_catalog(&growable_building_catalog);
         std::vector<building::ParcelFormationInput> parcel_formation(utility_world.chunks().size());
         std::vector<building::ParcelDevelopmentInput> parcel_development_inputs(utility_world.chunks().size());
         for (std::size_t i = 0; i < parcel_formation.size(); ++i) {
@@ -1996,6 +2001,18 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         building_projection.set_terrain(&terrain_heightfield);
         building_projection.project_all();
         auto parcel_visual_pages = graphics::project_parcel_buildings(parcel_buildings, building_projection.assets(), 0U, nullptr, &terrain_heightfield);
+        graphics::RoadRenderMesh authored_building_mesh;
+        graphics::GrowableBuildingMeshMetrics authored_building_metrics;
+        {
+            std::string authored_error;
+            if (!graphics::build_growable_building_mesh(parcel_buildings,
+                    growable_building_catalog, runtime_paths.asset_root,
+                    &terrain_heightfield, 0U, authored_building_mesh,
+                    &authored_building_metrics, &authored_error)) {
+                core::log_format(core::LogLevel::Warning,
+                    "Authored growable mesh initialization skipped: {}", authored_error);
+            }
+        }
         std::optional<std::array<double, 2U>> visual_building_location;
         const auto append_visual_scene_building = [&] {
             if (visual_scene == L"terrain-showcase") {
@@ -2205,6 +2222,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 !catalog_error.empty()) {
                 core::log_format(core::LogLevel::Warning, "Published asset catalog load skipped: {}", catalog_error);
             }
+            growable_building_catalog.append(published_asset_catalog);
+            parcel_buildings.set_growable_asset_catalog(&growable_building_catalog);
         }
         {
             const auto drafts = runtime_paths.user_data_root / "assets" / "drafts";
@@ -2617,8 +2636,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         };
         const auto append_asset_mesh = [](graphics::RoadRenderMesh& destination,
             const graphics::RoadRenderMesh& source) {
-            if (destination.vertices.size() + source.vertices.size() > 200000U ||
-                destination.indices.size() + source.indices.size() > 600000U) return false;
+            if (destination.vertices.size() + source.vertices.size() > 1200000U ||
+                destination.indices.size() + source.indices.size() > 3600000U) return false;
             const auto base = static_cast<std::uint32_t>(destination.vertices.size());
             destination.vertices.insert(destination.vertices.end(), source.vertices.begin(), source.vertices.end());
             for (const auto index : source.indices) destination.indices.push_back(base + index);
@@ -2654,6 +2673,23 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         bool geometry_dirty = true;
         bool page_upload_required = true;
         bool preview_upload_required = true;
+        const auto rebuild_authored_buildings = [&] {
+            graphics::RoadRenderMesh rebuilt;
+            graphics::GrowableBuildingMeshMetrics metrics;
+            std::string authored_error;
+            if (!graphics::build_growable_building_mesh(parcel_buildings,
+                    growable_building_catalog, runtime_paths.asset_root,
+                    &terrain_heightfield, utility_tick, rebuilt, &metrics,
+                    &authored_error)) {
+                core::log_format(core::LogLevel::Warning,
+                    "Authored growable mesh rebuild skipped: {}", authored_error);
+                return false;
+            }
+            authored_building_mesh = std::move(rebuilt);
+            authored_building_metrics = metrics;
+            preview_upload_required = true;
+            return true;
+        };
         transport::RoadWorldPosition uploaded_road_cursor{
             std::numeric_limits<double>::quiet_NaN(),
             std::numeric_limits<double>::quiet_NaN()};
@@ -2920,7 +2956,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             cached_rail_render_bounds = {1.0, 1.0, -1.0, -1.0};
             renderer.set_terrain_material(terrain_config.fixture, terrain_config.seed,
                 static_cast<float>(terrain_config.water_level), terrain_debug_mode);
-            compile_routing(); building_projection.project_all(); parcel_visual_pages = graphics::project_parcel_buildings(parcel_buildings, building_projection.assets(), utility_tick, nullptr, &terrain_heightfield); append_visual_scene_building();
+            compile_routing(); building_projection.project_all(); parcel_visual_pages = graphics::project_parcel_buildings(parcel_buildings, building_projection.assets(), utility_tick, nullptr, &terrain_heightfield); (void)rebuild_authored_buildings(); append_visual_scene_building();
             advisor_notifications = ui::NotificationCenter{}; advisor_system = ui::AdvisorSystem{}; city_news = ui::NewsFeed{};
             std::uint64_t restored_audio_milestones = 0U;
             for (const auto& milestone : game_session.milestones()) if (milestone.completed)
@@ -5597,6 +5633,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             !published_asset_catalog.publish(draft, runtime_paths.user_data_root / "assets", reference, &builder_error)) builder_error = builder_error.empty() ? "Asset publish failed" : builder_error;
                         else { asset_builder.draft = std::move(draft); asset_builder.selected = reference;
                             asset_builder.preview_mesh = std::move(validated_mesh);
+                            growable_building_catalog.append(published_asset_catalog);
+                            parcel_buildings.set_growable_asset_catalog(&growable_building_catalog);
                             asset_builder.status = "Published"; asset_builder.error.clear(); }
                     } else if (action == "place") {
                         const auto reference = parse_asset_key(web_json_string(message, "assetKey").value_or(""));
@@ -7668,6 +7706,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         if (parcel_hash_before != parcel_buildings.metrics().state_hash) {
                             parcel_visual_pages = graphics::project_parcel_buildings(parcel_buildings,
                                 building_projection.assets(), utility_tick, nullptr, &terrain_heightfield);
+                            (void)rebuild_authored_buildings();
                             append_visual_scene_building();
                             building_upload_required = true;
                         }
@@ -8760,6 +8799,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             vertex.color[2] = preview_color[2];
                             vertex.color[3] = preview_color[3];
                         }
+                        (void)append_asset_mesh(rail_preview, authored_building_mesh);
                         renderer.set_preview_mesh(std::move(rail_preview));
                     } else if (player_ui.category == ui::BuildCategory::Rail &&
                         player_ui.tool == ui::PlayerTool::Rail &&
@@ -8810,8 +8850,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             player_ui.active_option == ui::UiControlId::RailServiceRapid ?
                                 std::array<float, 4>{1.0F, 0.55F, 0.16F, 1.0F} :
                                 std::array<float, 4>{0.15F, 0.78F, 1.0F, 1.0F};
-                        renderer.set_preview_mesh(graphics::build_rail_service_preview_mesh(
-                            rail_network, route, stops, route_color, &terrain_heightfield));
+                        auto service_preview = graphics::build_rail_service_preview_mesh(
+                            rail_network, route, stops, route_color, &terrain_heightfield);
+                        (void)append_asset_mesh(service_preview, authored_building_mesh);
+                        renderer.set_preview_mesh(service_preview);
                     } else {
                         auto road_mesh = road_tool.placing() ?
                             preview_mesh(road_preview_state, &terrain_heightfield, selected_corridor_runtime(),
@@ -8832,11 +8874,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         }
                         if (!road_tool.placing() && !road_pointer_active &&
                             (!asset_builder.placed_mesh.vertices.empty() || asset_builder.open)) {
-                            auto asset_mesh = asset_builder.placed_mesh;
+                            auto asset_mesh = authored_building_mesh;
+                            (void)append_asset_mesh(asset_mesh, asset_builder.placed_mesh);
                             if (asset_builder.open)
                                 (void)append_asset_mesh(asset_mesh, asset_builder.preview_mesh);
                             renderer.set_preview_mesh(asset_mesh);
                         } else {
+                            (void)append_asset_mesh(road_mesh, authored_building_mesh);
                             renderer.set_preview_mesh(road_mesh);
                         }
                     }

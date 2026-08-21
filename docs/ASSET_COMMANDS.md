@@ -2,7 +2,7 @@
 
 `metroplex_asset_cli` is the headless, AI-friendly entry point for Asset Builder
 Phase 1. It does not bypass the game rules: command batches use the same
-`AssetDocument` validation, schema-v3 `.massetproj` serialization, preview mesh
+`AssetDocument` validation, schema-v4 `.massetproj` serialization, preview mesh
 compiler, and immutable `PublishedAssetCatalog` as the in-game UI.
 
 ## End-to-end example
@@ -49,6 +49,7 @@ Supported operations:
 | --- | --- | --- |
 | `new` | `name` | `id`, `asset_type`, `provenance` |
 | `set_asset` | — | `name`, `asset_type`, `mesh_path`, `provenance`, `size`, `ground_offset`, `orientation`, `preview_camera`, `thumbnail` |
+| `set_building` | — | `enabled`, `use`, `density`, `level`, `footprint` (width/depth), `road_frontage`, `scale_range`, `theme` |
 | `upsert_material` | `name` | `texture`, `reflectivity`, `roughness`, `emission`, `color` (RGBA), `texture_scale_m` |
 | `upsert_object` | `name` and `kind` for a new object; `id` or `name` for an update | `position`, `rotation`, `dimensions`, `array_count`, `array_spacing`, `segments`, `materials` |
 | `delete_object` | exactly one of `id` or `name` | — |
@@ -56,6 +57,20 @@ Supported operations:
 Asset types are `building`, `station_component`, `prop`, `vehicle`, and
 `infrastructure`. Object kinds are `box`, `plane`, `cylinder`, and
 `imported_mesh`.
+
+`set_building` marks a Building as a zoned growable candidate. `use` is
+`residential`, `commercial`, `industrial`, or `office`; `density` is `low`,
+`medium`, or `high`; and `level` is 1..5. `footprint` describes the complete lot
+contract, including yard/setback, rather than only the visible mesh bounds.
+`road_frontage` must fit that width. The runtime selector rejects a candidate
+when the uniform scale needed to fit the parcel falls outside `scale_range`.
+Population, employment, occupancy, tax and viability remain simulation-owned.
+
+```json
+{"op":"set_building", "enabled":true, "use":"residential",
+ "density":"low", "level":1, "footprint":[7,9],
+ "road_frontage":7, "scale_range":[0.85,1.15], "theme":"metroplex"}
+```
 
 `materials` may be one material name for every face, or an object using `all`,
 `sides`, `front`, `back`, `left`, `right`, `top`, and `bottom`. Later, more

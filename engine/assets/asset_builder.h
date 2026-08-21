@@ -10,6 +10,27 @@ struct AssetUuid { std::array<std::uint32_t,4> words{}; friend bool operator==(c
 struct AssetRevision { AssetUuid id{}; std::uint64_t revision=0; friend bool operator==(const AssetRevision&,const AssetRevision&)=default; };
 enum class AssetBuilderType : std::uint8_t { Building, StationComponent, Prop, Vehicle, Infrastructure };
 enum class AssetObjectKind : std::uint8_t { Box, Plane, Cylinder, ImportedMesh };
+enum class GrowableBuildingUse : std::uint8_t {
+    None = 0U,
+    Residential = 1U << 0U,
+    Commercial = 1U << 1U,
+    Industrial = 1U << 2U,
+    Office = 1U << 3U,
+};
+enum class GrowableBuildingDensity : std::uint8_t { Unspecified, Low, Medium, High };
+struct GrowableBuildingMetadata {
+    bool enabled = false;
+    GrowableBuildingUse use = GrowableBuildingUse::None;
+    GrowableBuildingDensity density = GrowableBuildingDensity::Unspecified;
+    std::uint8_t level = 0U;
+    float footprint_width = 0.0F;
+    float footprint_depth = 0.0F;
+    float road_frontage = 0.0F;
+    float minimum_scale = 0.85F;
+    float maximum_scale = 1.15F;
+    std::string theme = "metroplex";
+    friend bool operator==(const GrowableBuildingMetadata&, const GrowableBuildingMetadata&) = default;
+};
 struct AssetTransform { float size=1,ground_offset=0,orientation_degrees=0; };
 struct AssetMaterialSlot {
     std::string name,texture;
@@ -36,6 +57,7 @@ struct AssetDocument {
     std::uint64_t revision=0;
     std::string name,mesh_path,provenance;
     AssetBuilderType asset_type=AssetBuilderType::Building;
+    GrowableBuildingMetadata growable{};
     AssetTransform transform{};
     std::vector<AssetMaterialSlot> materials;
     std::vector<AssetObject> objects;

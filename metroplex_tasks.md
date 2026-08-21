@@ -2,7 +2,7 @@
 
 Codex向け開発タスク。マーケティング作業、Steamworks入力、動画制作等は含めない。
 
-- 最終更新: 2026-08-21
+- 最終更新: 2026-08-22
 - 基準commit: `d7c4626`
 - 作業branch: `codex/asset-builder-phase1`
 - 必須ビルド: `web-ui-release`
@@ -24,7 +24,7 @@ Codex向け開発タスク。マーケティング作業、Steamworks入力、�
 
 | 項目 | 現状 | 次の完了条件 |
 |---|---|---|
-| Asset Builder Phase 1 | Project schema v3、`.massetproj`、Box / Plane / Cylinder、複数Object、XYZ、Array、6面Material、建物Texture sampling、Validation、immutable Buildに加え、AI向けtransactional JSON Command CLIを実装。実UIで1 Box / 5 instance / 120 vertices / 60 trianglesのBuildingをSave・Build確認済み | Gizmo、Material CRUD、Day / Night、Station Component / Prop受入、Runtime拡張子の`.masset`統一を閉じる |
+| Asset Builder Phase 1 | Project schema v4、`.massetproj`、Box / Plane / Cylinder、複数Object、XYZ、Array、6面Material、建物Texture sampling、Validation、immutable Build、AI向けtransactional JSON Command CLIを実装。Growable metadata、30棟の組み込み建物、parcel自動選択・建設中・同一区画level up・save bindingまで接続済み | Gizmo、Material CRUD、Day / Night、Station Component / Prop受入、Runtime拡張子の`.masset`統一を閉じる |
 | Rail vertical slice | 駅Topology、番線port、曲線・複線、路線draft、停車番線、車庫、列車runtime、Rail Save v4まで実装済み。現HEADの実UIではAsset生成、2駅配置、駅番線の認識、平行2線のvisualまで確認。正確なTopology接続はunit test済み | 現HEADで「2停車点→路線確定→車庫→列車生成→走行・停車→QuickSave→再起動Continue」を最初から最後まで通す |
 | 時間スケール | **未解決**。1xでも約4.8秒でゲーム内1年進む。20 Hzのsimulation tickと8 ticks/month、および列車runtimeの0.25秒/tickが実時間と不整合 | カレンダー・経済cadence・列車物理時間を分離し、1x/2x/4xを実UIで確認 |
 | Autosave | `8ab02a0`でevent historyを最新256件へ制限し、失敗時の毎tick再試行・ログ連打を修正。自動試験済み | 現HEADで60分soakとQuickSave/Continueを実施し、保存失敗・ログstormがないことを確認 |
@@ -37,7 +37,7 @@ Codex向け開発タスク。マーケティング作業、Steamworks入力、�
 ### Asset / Station / Train
 
 - [x] Asset documentのstable UUID、immutable revision、Save / Load / Publish、published catalog永続化
-- [x] Project schema v3、`.massetproj` Save / Load、旧version 2 / published revision読込互換
+- [x] Project schema v4、`.massetproj` Save / Load、旧version 2 / 3 / published revision読込互換
 - [x] Box / Plane / Cylinder、複数Object、選択 / 複製 / 削除、XYZ数値編集、1D / 2D / 3D Array
 - [x] Boxの側面 / 屋根 / 底面Material、Base Color、Reflection、Roughness、Emission、建物TextureのPreview sampling
 - [x] Missing Texture、不正寸法、Material index、Array上限をBuild前に拒否し、Object / Instance / Vertex / Triangle / Material数を表示
@@ -128,14 +128,14 @@ Screenshot用Assetを短時間で反復制作できる状態を目標とする�
 
 - [x] `metroplex_asset_station_train_tests`のcompile errorを修正する
 - [x] Asset Builder関連testを`asset-builder` CTest labelで一括実行できるようにする
-- [x] 現HEADの`web-ui-release` build成功、全CTest 19 / 19成功（2026-08-21、9.12秒）
+- [x] 現HEADの`web-ui-release` build成功、全CTest 20 / 20成功（2026-08-22、8.90秒）
 
 ### P0-1 — 編集ProjectとRuntime Assetを分離する
 
 - [x] stable UUID、immutable revision、transactional serialization、published catalog
-- [~] `.massetproj`を編集Projectとするschema v3を実装。Runtimeは既存互換の`.mplxasset`のため、最終`.masset`命名への移行は未完
+- [~] `.massetproj`を編集Projectとするschema v4を実装。Runtimeは既存互換の`.mplxasset`のため、最終`.masset`命名への移行は未完
 - [x] `New / Save / Save As / Load`をProjectに実装し、起動時にdraft directoryをAsset Browserへ復元する
-- [x] document version 2と`.mplxasset` published revisionの読込互換test
+- [x] document version 2 / 3と`.mplxasset` published revisionの読込互換test
 - [x] UIと`metroplex_asset_cli`が共通`validate` / `save_document` / `PublishedAssetCatalog::publish` / `encode_runtime`を使用するCompiler Interfaceを確立
 
 ### P0-2 — 都市Assetを組み立てる最小Geometry authoring
@@ -190,13 +190,13 @@ Screenshot用Assetを短時間で反復制作できる状態を目標とする�
 
 Asset Builderの完成品を、住宅 / 商業 / 工業 / オフィスの自動建設へ使用する最初の縦切り。Phase 1のauthoring受入とは分離し、まず単一区画内の建て替えを完成させる。小建物をmeshとして合成・引き伸ばすのではなく、同じ敷地に適合する上位Assetへ交換する。
 
-- [ ] Building metadataへ用途、low / medium / high、建物level、基準footprint、道路正面、許容scale範囲を追加する。収容力や税収はsimulationを正とし、Asset側へ重複保存しない
-- [ ] Published `(UUID, revision)`を列挙し、parcel寸法、用途、密度、level、theme、deterministic seedから候補を選ぶ`BuildingAssetSelector`を実装する
-- [ ] `Vacant → Planned → UnderConstruction → Active`で選択Assetを表示し、建設中は共通proxyから開始できるようにする
-- [ ] level upは建物identityとparcelを維持したまま上位Assetへ建て替え、許容scale外のAssetは選ばない
-- [ ] `BuildingEntity`と`.mplxbuild`へ選択済みAsset revisionを保存し、旧saveをmigrationする
-- [ ] authored Assetが不足・破損している場合は既存procedural buildingへfallbackし、都市成長を停止させない
-- [ ] 住宅 / 商業 / 工業 / オフィス × low / medium / highの最低12枠で、更地から完成、save/load、level upまでE2E確認する
+- [x] Schema v4 Building metadataへ用途、low / medium / high、建物level、完全lot footprint、道路正面、許容scale範囲を追加。収容力や税収はsimulationを正とする
+- [x] Built-inとuser-published `(UUID, revision)`を列挙し、parcel寸法、用途、密度、level、theme、deterministic seedから候補を選ぶ`GrowableBuildingCatalog`を実装
+- [x] `Vacant → UnderConstruction → Active`で選択Assetを表示し、建設中は進捗に応じて伸びる共通proxyを表示
+- [x] level upはbuilding identityとparcelを維持したまま上位Assetへ建て替え、許容scale外のAssetを拒否
+- [x] `.mplxbuild` v2の独立binding表へ選択済みAsset revisionとscaleを保存し、v1をbindingなしでmigration
+- [x] authored Assetが不足・破損している場合は既存procedural buildingへfallbackし、都市成長を停止させない
+- [x] 住宅8 / 商業7 / 工業7 / オフィス8の計30棟でlow / medium / highを各2件以上cover。更地、建設、同一ID level up、save/load、全30 preview compile、DX12 smokeを自動確認（全CTest 20 / 20）
 
 **この縦切りでは実装しない:** 隣接する既存parcelの買収・統合、居住者補償、複雑な不整形敷地、建物mesh同士の結合。
 

@@ -28,11 +28,13 @@ struct Reader {
 };
 
 void write_state(Writer& writer, const building::ParcelBuildingPersistentState& state) {
-    writer.pod(state.config); writer.vector(state.parcels); writer.vector(state.buildings); writer.vector(state.dirty_chunks); writer.vector(state.parcel_begin_by_chunk); writer.vector(state.parcel_count_by_chunk); writer.pod(state.metrics); writer.pod(state.next_parcel_id); writer.pod(state.next_building_id); writer.vector(state.chunk_aggregates); writer.vector(state.municipality_aggregates); writer.pod(state.parcel_cursor); writer.pod(state.building_cursor); writer.pod(state.last_update_tick); writer.pod(state.has_update_tick);
+    writer.pod(state.config); writer.vector(state.parcels); writer.vector(state.buildings); writer.vector(state.dirty_chunks); writer.vector(state.parcel_begin_by_chunk); writer.vector(state.parcel_count_by_chunk); writer.pod(state.metrics); writer.pod(state.next_parcel_id); writer.pod(state.next_building_id); writer.vector(state.chunk_aggregates); writer.vector(state.municipality_aggregates); writer.pod(state.parcel_cursor); writer.pod(state.building_cursor); writer.pod(state.last_update_tick); writer.pod(state.has_update_tick); writer.vector(state.asset_bindings);
 }
 
-bool read_state(Reader& reader, building::ParcelBuildingPersistentState& state) {
-    return reader.pod(state.config) && reader.vector(state.parcels) && reader.vector(state.buildings) && reader.vector(state.dirty_chunks) && reader.vector(state.parcel_begin_by_chunk) && reader.vector(state.parcel_count_by_chunk) && reader.pod(state.metrics) && reader.pod(state.next_parcel_id) && reader.pod(state.next_building_id) && reader.vector(state.chunk_aggregates) && reader.vector(state.municipality_aggregates) && reader.pod(state.parcel_cursor) && reader.pod(state.building_cursor) && reader.pod(state.last_update_tick) && reader.pod(state.has_update_tick);
+bool read_state(Reader& reader, std::uint32_t version,
+    building::ParcelBuildingPersistentState& state) {
+    if (!(reader.pod(state.config) && reader.vector(state.parcels) && reader.vector(state.buildings) && reader.vector(state.dirty_chunks) && reader.vector(state.parcel_begin_by_chunk) && reader.vector(state.parcel_count_by_chunk) && reader.pod(state.metrics) && reader.pod(state.next_parcel_id) && reader.pod(state.next_building_id) && reader.vector(state.chunk_aggregates) && reader.vector(state.municipality_aggregates) && reader.pod(state.parcel_cursor) && reader.pod(state.building_cursor) && reader.pod(state.last_update_tick) && reader.pod(state.has_update_tick))) return false;
+    return version < 2U || reader.vector(state.asset_bindings);
 }
 
 bool validate(const building::ParcelBuildingPersistentState& state) {
@@ -56,10 +58,10 @@ bool load_buildings(const std::filesystem::path& path, building::ParcelBuildingP
     Reader reader{bytes}; std::uint64_t magic = 0, payload_size = 0, stored_checksum = 0; std::uint32_t version = 0, endian = 0;
     if (!reader.pod(magic) || !reader.pod(version) || !reader.pod(endian) || !reader.pod(payload_size) || !reader.pod(stored_checksum)) { set_error(error, BuildingSaveErrorCode::Truncated, "building save header is truncated"); return false; }
     if (magic != BuildingSaveMagic) { set_error(error, BuildingSaveErrorCode::BadMagic, "invalid building save magic"); return false; }
-    if (version != BuildingSaveVersion || endian != EndianMarker) { set_error(error, BuildingSaveErrorCode::UnsupportedVersion, "unsupported building save version or endian"); return false; }
+    if ((version != 1U && version != BuildingSaveVersion) || endian != EndianMarker) { set_error(error, BuildingSaveErrorCode::UnsupportedVersion, "unsupported building save version or endian"); return false; }
     if (payload_size != bytes.size() - reader.offset) { set_error(error, BuildingSaveErrorCode::Bounds, "invalid building save payload size"); return false; }
     const auto payload = std::span<const std::uint8_t>(bytes).subspan(reader.offset); if (checksum(payload) != stored_checksum) { set_error(error, BuildingSaveErrorCode::ChecksumMismatch, "building save checksum mismatch"); return false; }
-    Reader payload_reader{payload}; building::ParcelBuildingPersistentState decoded{}; if (!read_state(payload_reader, decoded) || payload_reader.offset != payload.size()) { set_error(error, BuildingSaveErrorCode::Truncated, "invalid building save payload"); return false; }
+    Reader payload_reader{payload}; building::ParcelBuildingPersistentState decoded{}; if (!read_state(payload_reader, version, decoded) || payload_reader.offset != payload.size()) { set_error(error, BuildingSaveErrorCode::Truncated, "invalid building save payload"); return false; }
     if (!validate(decoded)) { set_error(error, BuildingSaveErrorCode::InvalidState, "building save failed validation"); return false; }
     state = std::move(decoded); if (error != nullptr) *error = {}; return true;
 }

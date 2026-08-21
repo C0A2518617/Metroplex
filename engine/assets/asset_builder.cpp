@@ -47,6 +47,7 @@ bool same_document(const AssetDocument& left, const AssetDocument& right) noexce
     if (left.id != right.id || left.revision != right.revision ||
         left.name != right.name || left.mesh_path != right.mesh_path ||
         left.provenance != right.provenance || left.asset_type != right.asset_type ||
+        left.growable != right.growable ||
         !same_bits(left.transform.size, right.transform.size) ||
         !same_bits(left.transform.ground_offset, right.transform.ground_offset) ||
         !same_bits(left.transform.orientation_degrees, right.transform.orientation_degrees) ||
@@ -152,7 +153,38 @@ void write_object(std::ostream& output, const AssetObject& object) {
     output << object.segments << '\n';
 }
 
-bool read_v3_body(std::istream& input, AssetDocument& document, std::string* error) {
+void write_growable(std::ostream& output, const GrowableBuildingMetadata& metadata) {
+    output << (metadata.enabled ? 1U : 0U) << ' '
+        << static_cast<unsigned>(metadata.use) << ' '
+        << static_cast<unsigned>(metadata.density) << ' '
+        << static_cast<unsigned>(metadata.level) << ' '
+        << metadata.footprint_width << ' ' << metadata.footprint_depth << ' '
+        << metadata.road_frontage << ' ' << metadata.minimum_scale << ' '
+        << metadata.maximum_scale << '\t' << metadata.theme << '\n';
+}
+
+bool parse_growable(const std::string& line, GrowableBuildingMetadata& metadata) {
+    const auto separator = line.find('\t');
+    if (separator == std::string::npos) return false;
+    std::stringstream stream(line.substr(0U, separator));
+    stream.imbue(std::locale::classic());
+    unsigned enabled = 0U, use = 0U, density = 0U, level = 0U;
+    if (!(stream >> enabled >> use >> density >> level >> metadata.footprint_width >>
+        metadata.footprint_depth >> metadata.road_frontage >> metadata.minimum_scale >>
+        metadata.maximum_scale) || trailing(stream) || enabled > 1U ||
+        use > static_cast<unsigned>(GrowableBuildingUse::Office) ||
+        density > static_cast<unsigned>(GrowableBuildingDensity::High) ||
+        level > std::numeric_limits<std::uint8_t>::max()) return false;
+    metadata.enabled = enabled != 0U;
+    metadata.use = static_cast<GrowableBuildingUse>(use);
+    metadata.density = static_cast<GrowableBuildingDensity>(density);
+    metadata.level = static_cast<std::uint8_t>(level);
+    metadata.theme = line.substr(separator + 1U);
+    return true;
+}
+
+bool read_current_body(std::istream& input, AssetDocument& document,
+    bool growable_metadata, std::string* error) {
     std::string line;
     if (!std::getline(input, document.name) || !std::getline(input, line))
         return fail(error, "truncated asset identity");
@@ -163,8 +195,12 @@ bool read_v3_body(std::istream& input, AssetDocument& document, std::string* err
             return fail(error, "invalid asset type");
         document.asset_type = static_cast<AssetBuilderType>(type);
     } catch (...) { return fail(error, "invalid asset type"); }
-    if (!std::getline(input, document.mesh_path) || !std::getline(input, document.provenance) ||
-        !std::getline(input, line)) return fail(error, "truncated asset metadata");
+    if (!std::getline(input, document.mesh_path) || !std::getline(input, document.provenance))
+        return fail(error, "truncated asset metadata");
+    if (growable_metadata &&
+        (!std::getline(input, line) || !parse_growable(line, document.growable)))
+        return fail(error, "malformed growable building metadata");
+    if (!std::getline(input, line)) return fail(error, "truncated asset transform");
     std::stringstream transform(line);
     transform.imbue(std::locale::classic());
     if (!(transform >> document.transform.size >> document.transform.ground_offset >>
@@ -283,6 +319,33 @@ bool validate(const AssetDocument& document, std::string* error) {
         return fail(error, "control character");
     if (static_cast<unsigned>(document.asset_type) >
         static_cast<unsigned>(AssetBuilderType::Infrastructure)) return fail(error, "invalid asset type");
+    const auto growable_use = static_cast<unsigned>(document.growable.use);
+    const bool valid_growable_use = document.growable.use == GrowableBuildingUse::Residential ||
+        document.growable.use == GrowableBuildingUse::Commercial ||
+        document.growable.use == GrowableBuildingUse::Industrial ||
+        document.growable.use == GrowableBuildingUse::Office;
+    if (growable_use > static_cast<unsigned>(GrowableBuildingUse::Office) ||
+        static_cast<unsigned>(document.growable.density) >
+            static_cast<unsigned>(GrowableBuildingDensity::High) ||
+        bad_text(document.growable.theme)) return fail(error, "invalid growable building metadata");
+    if (document.growable.enabled) {
+        if (document.asset_type != AssetBuilderType::Building || !valid_growable_use ||
+            document.growable.density == GrowableBuildingDensity::Unspecified ||
+            document.growable.level < 1U || document.growable.level > 5U ||
+            document.growable.theme.empty() || !std::isfinite(document.growable.footprint_width) ||
+            !std::isfinite(document.growable.footprint_depth) ||
+            !std::isfinite(document.growable.road_frontage) ||
+            !std::isfinite(document.growable.minimum_scale) ||
+            !std::isfinite(document.growable.maximum_scale) ||
+            document.growable.footprint_width <= 0.0F || document.growable.footprint_width > 256.0F ||
+            document.growable.footprint_depth <= 0.0F || document.growable.footprint_depth > 256.0F ||
+            document.growable.road_frontage <= 0.0F ||
+            document.growable.road_frontage > document.growable.footprint_width ||
+            document.growable.minimum_scale < 0.5F || document.growable.minimum_scale > 2.0F ||
+            document.growable.maximum_scale < document.growable.minimum_scale ||
+            document.growable.maximum_scale > 2.0F)
+            return fail(error, "invalid enabled growable building metadata");
+    }
     if (!document.mesh_path.empty()) {
         std::filesystem::path path;
         try { path = std::filesystem::path(document.mesh_path); }
@@ -364,6 +427,13 @@ std::uint64_t deterministic_hash(const AssetDocument& document) noexcept {
     for (const auto word : document.id.words) integer(word);
     text(document.name); text(document.mesh_path); text(document.provenance);
     integer(static_cast<unsigned>(document.asset_type));
+    integer(document.growable.enabled ? 1U : 0U);
+    integer(static_cast<unsigned>(document.growable.use));
+    integer(static_cast<unsigned>(document.growable.density));
+    integer(document.growable.level);
+    real(document.growable.footprint_width); real(document.growable.footprint_depth);
+    real(document.growable.road_frontage); real(document.growable.minimum_scale);
+    real(document.growable.maximum_scale); text(document.growable.theme);
     real(document.transform.size); real(document.transform.ground_offset);
     real(document.transform.orientation_degrees);
     for (const auto& material : document.materials) {
@@ -394,10 +464,11 @@ bool save_document(const std::filesystem::path& path, const AssetDocument& docum
     if (!output) return fail(error, "open temp failed");
     output.imbue(std::locale::classic());
     output << std::setprecision(std::numeric_limits<float>::max_digits10);
-    output << "MPLX_ASSET_BUILDER 3\n" << to_string(document.id) << '\n'
+    output << "MPLX_ASSET_BUILDER 4\n" << to_string(document.id) << '\n'
         << document.name << '\n' << static_cast<unsigned>(document.asset_type) << '\n'
-        << document.mesh_path << '\n' << document.provenance << '\n'
-        << document.transform.size << ' ' << document.transform.ground_offset << ' '
+        << document.mesh_path << '\n' << document.provenance << '\n';
+    write_growable(output, document.growable);
+    output << document.transform.size << ' ' << document.transform.ground_offset << ' '
         << document.transform.orientation_degrees << '\n' << document.materials.size() << '\n';
     for (const auto& material : document.materials) write_material(output, material);
     output << document.objects.size() << '\n';
@@ -438,11 +509,13 @@ bool load_document(const std::filesystem::path& path, AssetDocument& output,
     AssetDocument document;
     std::string line;
     if (!std::getline(input, line)) return fail(error, "malformed header");
-    const bool current = line == "MPLX_ASSET_BUILDER 3";
-    if (!current && line != "MPLX_ASSET_BUILDER 2") return fail(error, "unsupported project version");
+    const bool current = line == "MPLX_ASSET_BUILDER 4";
+    const bool version_three = line == "MPLX_ASSET_BUILDER 3";
+    if (!current && !version_three && line != "MPLX_ASSET_BUILDER 2")
+        return fail(error, "unsupported project version");
     if (!std::getline(input, line) || !parse_uuid(line, document.id))
         return fail(error, "malformed project uuid");
-    if (!(current ? read_v3_body(input, document, error) :
+    if (!((current || version_three) ? read_current_body(input, document, current, error) :
         read_legacy_body(input, document, true, error))) return false;
     if (std::getline(input, line)) return fail(error, "trailing project data");
     if (!validate(document, error)) return false;
@@ -458,10 +531,11 @@ bool encode_runtime(const AssetDocument& document, AssetRevision reference,
     std::ostringstream stream;
     stream.imbue(std::locale::classic());
     stream << std::setprecision(std::numeric_limits<float>::max_digits10);
-    stream << "MPLX_RUNTIME 3\n" << to_string(document.id) << ' ' << reference.revision << '\n'
+    stream << "MPLX_RUNTIME 4\n" << to_string(document.id) << ' ' << reference.revision << '\n'
         << document.name << '\n' << static_cast<unsigned>(document.asset_type) << '\n'
-        << document.mesh_path << '\n' << document.provenance << '\n'
-        << document.transform.size << ' ' << document.transform.ground_offset << ' '
+        << document.mesh_path << '\n' << document.provenance << '\n';
+    write_growable(stream, document.growable);
+    stream << document.transform.size << ' ' << document.transform.ground_offset << ' '
         << document.transform.orientation_degrees << '\n' << document.materials.size() << '\n';
     for (const auto& material : document.materials) write_material(stream, material);
     stream << document.objects.size() << '\n';
@@ -483,8 +557,9 @@ bool decode_runtime(std::span<const std::byte> bytes, AssetDocument& output,
     input.imbue(std::locale::classic());
     std::string line;
     if (!std::getline(input, line)) return fail(error, "missing runtime header");
-    const bool current = line == "MPLX_RUNTIME 3";
-    const bool editor_metadata = current || line == "MPLX_RUNTIME 2";
+    const bool current = line == "MPLX_RUNTIME 4";
+    const bool version_three = line == "MPLX_RUNTIME 3";
+    const bool editor_metadata = current || version_three || line == "MPLX_RUNTIME 2";
     if (!editor_metadata && line != "MPLX_RUNTIME 1")
         return fail(error, "unsupported runtime payload version");
     if (!std::getline(input, line)) return fail(error, "missing runtime revision");
@@ -501,7 +576,7 @@ bool decode_runtime(std::span<const std::byte> bytes, AssetDocument& output,
     } catch (...) { return fail(error, "malformed runtime revision"); }
     AssetDocument document;
     document.id = reference.id;
-    if (!(current ? read_v3_body(input, document, error) :
+    if (!((current || version_three) ? read_current_body(input, document, current, error) :
         read_legacy_body(input, document, editor_metadata, error))) return false;
     if (std::getline(input, line)) return fail(error, "trailing runtime data");
     if (!validate(document, error)) return false;

@@ -145,13 +145,22 @@ sides, top, and bottom, keeping the low-poly building at 24 vertices / 12
 triangles per instance while sampling the shipped building texture array.
 
 **Preview / Validate** rejects invalid dimensions, material references, array
-limits, and missing building textures. **Save Project** writes editable schema-v3
+limits, and missing building textures. **Save Project** writes editable schema-v4
 `.massetproj` files below `%LOCALAPPDATA%\Metroplex\assets\drafts`; they are
 listed again on the next launch. **Build Runtime** creates an immutable published
 revision below `%LOCALAPPDATA%\Metroplex\assets\published`. The published file
 keeps the existing `.mplxasset` extension for compatibility during Phase 1.
-Version-2 Asset Builder documents and existing published revisions remain
+Version-2/3 Asset Builder documents and existing published revisions remain
 readable.
+
+Schema-v4 Building projects may declare growable metadata through the AI
+command interface. The runtime includes 30 low-poly growable buildings covering
+Residential, Commercial, Industrial, and Office at low/medium/high density.
+Zoned parcels select a fitting immutable revision deterministically, show a
+construction proxy, and rebuild on the same parcel at higher levels. Missing or
+oversized authored content falls back to the existing procedural buildings.
+The complete built-in roster is in
+[docs/BUILTIN_GROWABLE_BUILDINGS.md](docs/BUILTIN_GROWABLE_BUILDINGS.md).
 
 Run the focused tests with:
 

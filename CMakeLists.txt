@@ -45,8 +45,10 @@ set(METROPLEX_ENGINE_SOURCES
     engine/assets/mtx_asset.cpp
     engine/assets/asset_builder.cpp
     engine/assets/asset_command.cpp
+    engine/assets/growable_buildings.cpp
     engine/assets/published_asset_catalog.cpp
     engine/graphics/asset_preview.cpp
+    engine/graphics/growable_building_mesh.cpp
     engine/graphics/rhi/rhi.cpp
     engine/graphics/corridor_render.cpp
     engine/graphics/junction_render.cpp

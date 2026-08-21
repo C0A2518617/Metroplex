@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/assets/asset_builder.h"
 #include "engine/building/building_development.h"
 #include "engine/regional/regional_system.h"
 #include "engine/transport/road_network_source.h"
@@ -12,6 +13,8 @@
 #include <string>
 #include <unordered_map>
 #include <vector>
+
+namespace metroplex::assets { class GrowableBuildingCatalog; }
 
 namespace metroplex::building {
 
@@ -42,6 +45,11 @@ struct ParcelFootprint {
 
 struct ParcelReference { ParcelId id = 0; std::uint32_t generation = 0; };
 struct BuildingReference { BuildingId id = 0; std::uint32_t generation = 0; };
+struct BuildingAssetBinding {
+    BuildingId building_id = 0;
+    assets::AssetRevision revision{};
+    float scale = 1.0F;
+};
 
 struct ParcelRecord {
     ParcelId id = 0;
@@ -211,6 +219,7 @@ struct ParcelBuildingPersistentState {
     std::uint64_t building_cursor = 0;
     std::uint64_t last_update_tick = 0;
     bool has_update_tick = false;
+    std::vector<BuildingAssetBinding> asset_bindings;
 };
 
 class ParcelBuildingSystem {
@@ -226,6 +235,9 @@ public:
         bool force = false);
     BuildingReference force_develop(ParcelReference parcel, const ParcelDevelopmentInput& input,
         std::uint64_t tick);
+    void set_growable_asset_catalog(const assets::GrowableBuildingCatalog* catalog) noexcept;
+    [[nodiscard]] const BuildingAssetBinding* asset_binding(BuildingId building_id) const noexcept;
+    [[nodiscard]] bool authored_asset_available(BuildingId building_id) const noexcept;
 
     [[nodiscard]] const ParcelRecord* find(ParcelReference reference) const noexcept;
     [[nodiscard]] const BuildingEntity* find(BuildingReference reference) const noexcept;
@@ -257,6 +269,9 @@ private:
         const ParcelDevelopmentInput& input, std::uint64_t tick);
     void update_building(BuildingEntity& building, const ParcelDevelopmentInput& input,
         std::uint64_t tick);
+    void bind_asset(const BuildingEntity& building, const ParcelRecord& parcel);
+    bool start_redevelopment(BuildingEntity& building, const ParcelDevelopmentInput& input,
+        std::uint64_t tick);
     void refresh_aggregates();
 
     ParcelBuildingConfig config_{};
@@ -276,6 +291,8 @@ private:
     std::uint64_t last_update_tick_ = 0;
     bool has_update_tick_ = false;
     bool defer_metric_refresh_ = false;
+    const assets::GrowableBuildingCatalog* growable_assets_ = nullptr;
+    std::vector<BuildingAssetBinding> asset_bindings_;
 };
 
 } // namespace metroplex::building

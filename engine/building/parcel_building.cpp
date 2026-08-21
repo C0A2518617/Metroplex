@@ -1,4 +1,5 @@
 #include "engine/building/parcel_building.h"
+#include "engine/assets/growable_buildings.h"
 
 #include <algorithm>
 #include <bit>
@@ -16,6 +17,28 @@ std::uint64_t bits(double value) noexcept { return std::bit_cast<std::uint64_t>(
 std::uint64_t splitmix64(std::uint64_t value) noexcept { value += 0x9E3779B97F4A7C15ULL; value = (value ^ (value >> 30U)) * 0xBF58476D1CE4E5B9ULL; value = (value ^ (value >> 27U)) * 0x94D049BB133111EBULL; return value ^ (value >> 31U); }
 bool finite_nonnegative(double value) noexcept { return std::isfinite(value) && value >= 0.0; }
 std::size_t use_index(BuildingUse use) noexcept { return static_cast<std::size_t>(use); }
+assets::GrowableBuildingUse growable_use(BuildingUse use) noexcept {
+    switch (use) {
+    case BuildingUse::Residential: return assets::GrowableBuildingUse::Residential;
+    case BuildingUse::Commercial: return assets::GrowableBuildingUse::Commercial;
+    case BuildingUse::Industrial: return assets::GrowableBuildingUse::Industrial;
+    case BuildingUse::Office: return assets::GrowableBuildingUse::Office;
+    case BuildingUse::Mixed: return assets::GrowableBuildingUse::None;
+    }
+    return assets::GrowableBuildingUse::None;
+}
+assets::GrowableBuildingDensity growable_density(DevelopmentDensity density) noexcept {
+    switch (density) {
+    case DevelopmentDensity::Low: return assets::GrowableBuildingDensity::Low;
+    case DevelopmentDensity::Medium: return assets::GrowableBuildingDensity::Medium;
+    case DevelopmentDensity::High: return assets::GrowableBuildingDensity::High;
+    }
+    return assets::GrowableBuildingDensity::Unspecified;
+}
+std::uint16_t floors_for(DevelopmentDensity density) noexcept {
+    return density == DevelopmentDensity::High ? 12U :
+        density == DevelopmentDensity::Medium ? 5U : 2U;
+}
 }
 
 ParcelBuildingSystem::ParcelBuildingSystem(std::size_t chunk_count, ParcelBuildingConfig config)
@@ -28,6 +51,46 @@ ParcelBuildingSystem::ParcelBuildingSystem(std::size_t chunk_count, ParcelBuildi
     config_.pressure_smoothing = std::clamp(config_.pressure_smoothing, 0.0, 1.0);
     config_.occupancy_smoothing = std::clamp(config_.occupancy_smoothing, 0.0, 1.0);
     refresh_metrics();
+}
+
+void ParcelBuildingSystem::set_growable_asset_catalog(
+    const assets::GrowableBuildingCatalog* catalog) noexcept {
+    growable_assets_ = catalog;
+    if (growable_assets_ == nullptr) return;
+    for (const auto& building : buildings_) {
+        if (building.lifecycle == BuildingLifecycleState::Demolished ||
+            asset_binding(building.id) != nullptr) continue;
+        if (const auto* parcel = find(building.parcel)) bind_asset(building, *parcel);
+    }
+    recompute_hash();
+}
+
+const BuildingAssetBinding* ParcelBuildingSystem::asset_binding(BuildingId building_id) const noexcept {
+    const auto found = std::lower_bound(asset_bindings_.begin(), asset_bindings_.end(), building_id,
+        [](const BuildingAssetBinding& binding, BuildingId id) { return binding.building_id < id; });
+    return found != asset_bindings_.end() && found->building_id == building_id ? &*found : nullptr;
+}
+
+bool ParcelBuildingSystem::authored_asset_available(BuildingId building_id) const noexcept {
+    const auto* binding = asset_binding(building_id);
+    return binding != nullptr && growable_assets_ != nullptr &&
+        growable_assets_->resolve(binding->revision) != nullptr;
+}
+
+void ParcelBuildingSystem::bind_asset(const BuildingEntity& building, const ParcelRecord& parcel) {
+    if (growable_assets_ == nullptr) return;
+    const auto use = growable_use(building.land_use);
+    if (use == assets::GrowableBuildingUse::None) return;
+    const auto selected = growable_assets_->select(use, growable_density(building.development_level),
+        static_cast<std::uint8_t>(building.development_level) + 1U,
+        static_cast<float>(parcel.footprint.width), static_cast<float>(parcel.footprint.depth),
+        building.variation_seed);
+    if (!selected) return;
+    BuildingAssetBinding binding{building.id, selected->revision, selected->scale};
+    const auto found = std::lower_bound(asset_bindings_.begin(), asset_bindings_.end(), building.id,
+        [](const BuildingAssetBinding& value, BuildingId id) { return value.building_id < id; });
+    if (found != asset_bindings_.end() && found->building_id == building.id) *found = binding;
+    else asset_bindings_.insert(found, binding);
 }
 
 bool ParcelBuildingSystem::mark_chunk_dirty(std::uint32_t chunk_index) noexcept {
@@ -133,7 +196,7 @@ BuildingReference ParcelBuildingSystem::start_development(ParcelRecord& parcel, 
     BuildingEntity building{}; building.asset_id = 1U + static_cast<std::uint64_t>(use) * 10U;
     const double intensity = std::clamp(input.land_value * 0.40 + input.accessibility * 0.35 + input.rail_accessibility * 0.25, 0.0, 1.0);
     building.development_level = intensity >= 0.72 ? DevelopmentDensity::High : intensity >= 0.45 ? DevelopmentDensity::Medium : DevelopmentDensity::Low;
-    const std::uint16_t floors = building.development_level == DevelopmentDensity::High ? 12U : building.development_level == DevelopmentDensity::Medium ? 5U : 2U;
+    const std::uint16_t floors = floors_for(building.development_level);
     building.floor_count = floors; building.floor_area = parcel.area * 0.55 * static_cast<double>(floors); building.land_use = use;
     building.use_shares = {};
     if (use == BuildingUse::Mixed) { building.use_shares[static_cast<std::size_t>(BuildingUse::Residential)] = 0.65; building.use_shares[static_cast<std::size_t>(BuildingUse::Commercial)] = 0.35; }
@@ -147,7 +210,54 @@ BuildingReference ParcelBuildingSystem::start_development(ParcelRecord& parcel, 
     building.construction_duration = building.development_level == DevelopmentDensity::High ? config_.construction_duration_high : building.development_level == DevelopmentDensity::Medium ? config_.construction_duration_medium : config_.construction_duration_low;
     building.construction_cost = building.floor_area * (1.0 + static_cast<double>(building.development_level) * 0.35) / std::max(0.25, input.construction_material_availability);
     building.tax_base_contribution = building.floor_area * input.land_value; parcel.land_use = use;
-    const auto result = create_building({parcel.id, parcel.generation}, building); if (result.id != 0U) { ++metrics_.construction_starts; parcel.development_state = ParcelDevelopmentState::UnderConstruction; } return result;
+    const auto result = create_building({parcel.id, parcel.generation}, building);
+    if (result.id != 0U) {
+        ++metrics_.construction_starts;
+        parcel.development_state = ParcelDevelopmentState::UnderConstruction;
+        if (const auto* created = find(result)) bind_asset(*created, parcel);
+    }
+    return result;
+}
+
+bool ParcelBuildingSystem::start_redevelopment(BuildingEntity& building,
+    const ParcelDevelopmentInput& input, std::uint64_t tick_value) {
+    if (building.development_level == DevelopmentDensity::High ||
+        !input.development_enabled || input.construction_material_availability < 0.25) return false;
+    auto* parcel = find(building.parcel);
+    if (parcel == nullptr) return false;
+    building.development_level = building.development_level == DevelopmentDensity::Low ?
+        DevelopmentDensity::Medium : DevelopmentDensity::High;
+    building.floor_count = floors_for(building.development_level);
+    building.floor_area = parcel->area * 0.55 * static_cast<double>(building.floor_count);
+    building.residential_capacity = building.floor_area * building.use_shares[0] / 45.0;
+    building.commercial_capacity = building.floor_area * building.use_shares[1] / 32.0;
+    building.industrial_capacity = building.floor_area * building.use_shares[2] / 55.0;
+    building.office_capacity = building.floor_area *
+        building.use_shares[static_cast<std::size_t>(BuildingUse::Office)] / 38.0;
+    building.employment_capacity = building.commercial_capacity +
+        building.industrial_capacity + building.office_capacity;
+    building.residential_occupancy = std::min(building.residential_occupancy,
+        building.residential_capacity);
+    building.commercial_occupancy = std::min(building.commercial_occupancy,
+        building.commercial_capacity);
+    building.industrial_occupancy = std::min(building.industrial_occupancy,
+        building.industrial_capacity);
+    building.office_occupancy = std::min(building.office_occupancy, building.office_capacity);
+    building.employment_occupancy = building.commercial_occupancy +
+        building.industrial_occupancy + building.office_occupancy;
+    building.lifecycle = BuildingLifecycleState::UnderConstruction;
+    building.construction_started_tick = tick_value;
+    building.construction_duration = building.development_level == DevelopmentDensity::High ?
+        config_.construction_duration_high : config_.construction_duration_medium;
+    building.construction_cost = building.floor_area *
+        (1.0 + static_cast<double>(building.development_level) * 0.35) /
+        std::max(0.25, input.construction_material_availability);
+    building.tax_base_contribution = building.floor_area * input.land_value;
+    parcel->development_state = ParcelDevelopmentState::UnderConstruction;
+    bind_asset(building, *parcel);
+    ++metrics_.redevelopment_count;
+    ++metrics_.construction_starts;
+    return true;
 }
 
 void ParcelBuildingSystem::update_building(BuildingEntity& building, const ParcelDevelopmentInput& input,
@@ -159,6 +269,10 @@ void ParcelBuildingSystem::update_building(BuildingEntity& building, const Parce
             building.lifecycle = BuildingLifecycleState::Active; ++metrics_.construction_completions;
             if (auto* parcel = find(building.parcel)) parcel->development_state = ParcelDevelopmentState::Developed;
         }
+        return;
+    }
+    if (building.lifecycle == BuildingLifecycleState::RedevelopmentCandidate) {
+        (void)start_redevelopment(building, input, tick_value);
         return;
     }
     const auto smooth = config_.occupancy_smoothing;
@@ -238,6 +352,9 @@ bool ParcelBuildingSystem::demolish(BuildingReference reference) {
     building->lifecycle = BuildingLifecycleState::Demolished; building->residential_occupancy = 0.0; building->commercial_occupancy = 0.0;
     building->industrial_occupancy = 0.0; building->office_occupancy = 0.0; building->employment_occupancy = 0.0; ++building->generation;
     parcel->building = {}; parcel->development_state = ParcelDevelopmentState::Vacant; ++parcel->generation;
+    std::erase_if(asset_bindings_, [&](const BuildingAssetBinding& binding) {
+        return binding.building_id == reference.id;
+    });
     refresh_metrics(); return true;
 }
 
@@ -274,7 +391,9 @@ void ParcelBuildingSystem::refresh_metrics() {
         if (building.lifecycle == BuildingLifecycleState::Abandoned) ++metrics_.abandoned_buildings;
     }
     metrics_.parcel_state_bytes = parcels_.capacity() * sizeof(ParcelRecord) + parcel_begin_by_chunk_.capacity() * sizeof(std::uint32_t) + parcel_count_by_chunk_.capacity() * sizeof(std::uint32_t) + dirty_chunks_.capacity() + parcel_index_by_id_.size() * (sizeof(ParcelId) + sizeof(std::size_t));
-    metrics_.building_state_bytes = buildings_.capacity() * sizeof(BuildingEntity); recompute_hash(); metrics_.stable = validate_invariants();
+    metrics_.building_state_bytes = buildings_.capacity() * sizeof(BuildingEntity) +
+        asset_bindings_.capacity() * sizeof(BuildingAssetBinding);
+    recompute_hash(); metrics_.stable = validate_invariants();
 }
 
 void ParcelBuildingSystem::refresh_aggregates() {
@@ -319,14 +438,29 @@ bool ParcelBuildingSystem::validate_invariants() const noexcept {
         if (building.lifecycle != BuildingLifecycleState::Demolished) { const auto* parcel = find(building.parcel); if (parcel == nullptr || parcel->building.id != building.id || parcel->building.generation != building.generation || parcel->municipality != building.municipality) return false; }
     }
     for (const auto& parcel : parcels_) if (parcel.building.id != 0U && find(parcel.building) == nullptr) return false;
+    BuildingId previous_binding = 0U;
+    for (const auto& binding : asset_bindings_) {
+        const auto found = std::lower_bound(buildings_.begin(), buildings_.end(), binding.building_id,
+            [](const BuildingEntity& value, BuildingId id) { return value.id < id; });
+        if (binding.building_id == 0U || binding.building_id <= previous_binding ||
+            found == buildings_.end() || found->id != binding.building_id ||
+            binding.revision.id == assets::AssetUuid{} || binding.revision.revision == 0U ||
+            !std::isfinite(binding.scale) || binding.scale < 0.5F || binding.scale > 2.0F) return false;
+        previous_binding = binding.building_id;
+    }
     for (std::uint32_t chunk = 0; chunk < dirty_chunks_.size(); ++chunk) { const auto begin = parcel_begin_by_chunk_[chunk]; const auto count = parcel_count_by_chunk_[chunk]; if (begin > parcels_.size() || count > parcels_.size() - begin) return false; for (std::uint32_t i = 0; i < count; ++i) if (parcels_[begin + i].chunk_index != chunk) return false; }
     return true;
 }
 
-ParcelBuildingPersistentState ParcelBuildingSystem::capture_persistent_state() const { return {config_, parcels_, buildings_, dirty_chunks_, parcel_begin_by_chunk_, parcel_count_by_chunk_, metrics_, next_parcel_id_, next_building_id_, chunk_aggregates_, municipality_aggregates_, parcel_cursor_, building_cursor_, last_update_tick_, has_update_tick_}; }
+ParcelBuildingPersistentState ParcelBuildingSystem::capture_persistent_state() const {
+    return {config_, parcels_, buildings_, dirty_chunks_, parcel_begin_by_chunk_,
+        parcel_count_by_chunk_, metrics_, next_parcel_id_, next_building_id_,
+        chunk_aggregates_, municipality_aggregates_, parcel_cursor_, building_cursor_,
+        last_update_tick_, has_update_tick_, asset_bindings_};
+}
 bool ParcelBuildingSystem::restore_persistent_state(const ParcelBuildingPersistentState& state, std::string* error) {
     const auto fail = [&](const char* message) { if (error != nullptr) *error = message; return false; };
-    ParcelBuildingSystem candidate(state.dirty_chunks.size(), state.config); candidate.parcels_ = state.parcels; candidate.buildings_ = state.buildings; candidate.dirty_chunks_ = state.dirty_chunks; candidate.parcel_begin_by_chunk_ = state.parcel_begin_by_chunk; candidate.parcel_count_by_chunk_ = state.parcel_count_by_chunk; candidate.metrics_ = state.metrics; candidate.next_parcel_id_ = state.next_parcel_id; candidate.next_building_id_ = state.next_building_id; candidate.chunk_aggregates_ = state.chunk_aggregates; candidate.municipality_aggregates_ = state.municipality_aggregates; candidate.parcel_cursor_ = state.parcel_cursor; candidate.building_cursor_ = state.building_cursor; candidate.last_update_tick_ = state.last_update_tick; candidate.has_update_tick_ = state.has_update_tick;
+    ParcelBuildingSystem candidate(state.dirty_chunks.size(), state.config); candidate.parcels_ = state.parcels; candidate.buildings_ = state.buildings; candidate.dirty_chunks_ = state.dirty_chunks; candidate.parcel_begin_by_chunk_ = state.parcel_begin_by_chunk; candidate.parcel_count_by_chunk_ = state.parcel_count_by_chunk; candidate.metrics_ = state.metrics; candidate.next_parcel_id_ = state.next_parcel_id; candidate.next_building_id_ = state.next_building_id; candidate.chunk_aggregates_ = state.chunk_aggregates; candidate.municipality_aggregates_ = state.municipality_aggregates; candidate.parcel_cursor_ = state.parcel_cursor; candidate.building_cursor_ = state.building_cursor; candidate.last_update_tick_ = state.last_update_tick; candidate.has_update_tick_ = state.has_update_tick; candidate.asset_bindings_ = state.asset_bindings;
     candidate.rebuild_chunk_index(); if (!candidate.validate_invariants()) return fail("invalid parcel/building persistent state"); candidate.recompute_hash(); if (state.metrics.state_hash != 0U && candidate.metrics_.state_hash != state.metrics.state_hash) return fail("parcel/building state hash mismatch"); *this = std::move(candidate); return true;
 }
 
@@ -334,6 +468,12 @@ void ParcelBuildingSystem::recompute_hash() noexcept {
     auto hash = Offset; hash = mix(hash, next_parcel_id_); hash = mix(hash, next_building_id_); hash = mix(hash, parcel_cursor_); hash = mix(hash, building_cursor_); hash = mix(hash, last_update_tick_); hash = mix(hash, has_update_tick_ ? 1U : 0U);
     for (const auto& parcel : parcels_) { hash = mix(hash, parcel.id); hash = mix(hash, parcel.generation); hash = mix(hash, parcel.chunk_index); hash = mix(hash, parcel.municipality); hash = mix(hash, bits(parcel.footprint.center_x)); hash = mix(hash, bits(parcel.footprint.center_z)); hash = mix(hash, bits(parcel.footprint.width)); hash = mix(hash, bits(parcel.footprint.depth)); hash = mix(hash, bits(parcel.area)); hash = mix(hash, bits(parcel.road_access)); hash = mix(hash, parcel.road_id); hash = mix(hash, static_cast<std::uint8_t>(parcel.land_use)); hash = mix(hash, static_cast<std::uint8_t>(parcel.development_state)); hash = mix(hash, parcel.building.id); hash = mix(hash, parcel.building.generation); }
     for (const auto& building : buildings_) { hash = mix(hash, building.id); hash = mix(hash, building.generation); hash = mix(hash, building.parcel.id); hash = mix(hash, building.parcel.generation); hash = mix(hash, building.asset_id); hash = mix(hash, building.municipality); hash = mix(hash, static_cast<std::uint8_t>(building.land_use)); hash = mix(hash, static_cast<std::uint8_t>(building.development_level)); hash = mix(hash, building.floor_count); hash = mix(hash, bits(building.floor_area)); for (const auto value : building.use_shares) hash = mix(hash, bits(value)); for (const auto value : {building.residential_capacity, building.commercial_capacity, building.industrial_capacity, building.employment_capacity, building.residential_occupancy, building.commercial_occupancy, building.industrial_occupancy, building.employment_occupancy, building.condition}) hash = mix(hash, bits(value)); hash = mix(hash, static_cast<std::uint8_t>(building.lifecycle)); hash = mix(hash, building.age_ticks); hash = mix(hash, building.variation_seed); }
+    for (const auto& binding : asset_bindings_) {
+        hash = mix(hash, binding.building_id);
+        for (const auto word : binding.revision.id.words) hash = mix(hash, word);
+        hash = mix(hash, binding.revision.revision);
+        hash = mix(hash, std::bit_cast<std::uint32_t>(binding.scale));
+    }
     metrics_.state_hash = hash;
 }
 

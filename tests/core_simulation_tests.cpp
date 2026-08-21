@@ -1,4 +1,5 @@
 #include "engine/economy/aggregate_economy.h"
+#include "engine/assets/growable_buildings.h"
 #include "engine/building/parcel_building.h"
 #include "engine/graphics/parcel_buildings.h"
 #include "engine/freight/logistics_system.h"
@@ -320,6 +321,73 @@ void building_save_continuation_tests() {
     CHECK(!persistence::load_buildings(bad_path, loaded, &error)); CHECK(error.code == persistence::BuildingSaveErrorCode::ChecksumMismatch);
     std::error_code fs_error; std::filesystem::remove(path, fs_error); std::filesystem::remove(bad_path, fs_error);
 }
+
+void authored_growable_redevelopment_tests() {
+    using namespace metroplex;
+    assets::GrowableBuildingCatalog catalog;
+    catalog.reset_to_builtins();
+    building::ParcelBuildingConfig config{};
+    config.chunk_world_size = 8.0;
+    config.minimum_area = 20.0;
+    config.minimum_frontage = 4.0;
+    config.maximum_frontage = 8.0;
+    config.usable_depth = 10.0;
+    config.update_period = 1U;
+    config.maximum_parcel_evaluations = 8U;
+    config.maximum_building_evaluations = 8U;
+    building::ParcelBuildingSystem system(1U, config);
+    system.set_growable_asset_catalog(&catalog);
+    std::vector<building::ParcelFormationInput> formation(1U);
+    formation[0] = {1U, 1.0, 1U, 0.95, 0.0,
+        building::BuildingUse::Residential, 1.0};
+    CHECK(system.rebuild_dirty(formation) == 1U && system.parcels().size() == 1U);
+    std::vector<building::ParcelDevelopmentInput> input(1U);
+    input[0].demand[0] = 1.0;
+    input[0].land_value = 0.20;
+    input[0].accessibility = 0.20;
+    input[0].civic_quality = 0.5;
+    input[0].freight_accessibility = 0.5;
+    input[0].municipality_condition = 0.5;
+    for (std::uint64_t tick = 0U; tick < 80U; ++tick) (void)system.tick(tick, input, true);
+    CHECK(system.buildings().size() == 1U);
+    const auto stable_id = system.buildings().front().id;
+    const auto* low_binding = system.asset_binding(stable_id);
+    CHECK(low_binding != nullptr);
+    const auto low_revision = low_binding == nullptr ? assets::AssetRevision{} : low_binding->revision;
+    CHECK(system.buildings().front().development_level == building::DevelopmentDensity::Low);
+
+    input[0].land_value = 1.0;
+    input[0].accessibility = 1.0;
+    input[0].rail_accessibility = 1.0;
+    for (std::uint64_t tick = 80U; tick < 700U; ++tick) (void)system.tick(tick, input, true);
+    CHECK(system.buildings().front().id == stable_id);
+    CHECK(system.buildings().front().development_level == building::DevelopmentDensity::High);
+    CHECK(system.metrics().redevelopment_count == 2U);
+    const auto* high_binding = system.asset_binding(stable_id);
+    CHECK(high_binding != nullptr && high_binding->revision != low_revision);
+
+    const auto path = std::filesystem::temp_directory_path() /
+        "metroplex_authored_growable.mplxbuild";
+    persistence::BuildingSaveError save_error{};
+    CHECK(persistence::save_buildings(path, system.capture_persistent_state(), &save_error));
+    building::ParcelBuildingPersistentState loaded{};
+    CHECK(persistence::load_buildings(path, loaded, &save_error));
+    building::ParcelBuildingSystem restored(0U);
+    std::string restore_error;
+    CHECK(restored.restore_persistent_state(loaded, &restore_error));
+    const auto* restored_binding = restored.asset_binding(stable_id);
+    CHECK(restored_binding != nullptr && high_binding != nullptr &&
+        restored_binding->revision == high_binding->revision &&
+        restored_binding->scale == high_binding->scale);
+    graphics::ParcelBuildingProjectionMetrics fallback_metrics{};
+    const auto fallback_pages = graphics::project_parcel_buildings(restored,
+        graphics::BuildingAssetCatalog::make_procedural_generalized(), 700U,
+        &fallback_metrics);
+    CHECK(!restored.authored_asset_available(stable_id) &&
+        fallback_metrics.visual_buildings == 1U && !fallback_pages.empty());
+    std::error_code cleanup;
+    std::filesystem::remove(path, cleanup);
+}
 }
 
 int main() {
@@ -329,6 +397,8 @@ int main() {
     statistical_development_scenario_tests();
     std::cout << "core: building save continuation\n" << std::flush;
     building_save_continuation_tests();
+    std::cout << "core: authored growable redevelopment\n" << std::flush;
+    authored_growable_redevelopment_tests();
     std::cout << "core: utilities\n" << std::flush;
     utility_phase_tests();
     std::cout << "core: freight\n" << std::flush;

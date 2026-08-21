@@ -35,7 +35,7 @@ bool same_floats(const std::array<float, Size>& a,
 bool same_document(const AssetDocument& a, const AssetDocument& b) noexcept {
     if (a.id != b.id || a.revision != b.revision || a.name != b.name ||
         a.mesh_path != b.mesh_path || a.provenance != b.provenance ||
-        a.asset_type != b.asset_type ||
+        a.asset_type != b.asset_type || a.growable != b.growable ||
         !same_bits(a.transform.size, b.transform.size) ||
         !same_bits(a.transform.ground_offset, b.transform.ground_offset) ||
         !same_bits(a.transform.orientation_degrees, b.transform.orientation_degrees) ||

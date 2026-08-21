@@ -245,6 +245,29 @@ const char* kind_name(metroplex::assets::AssetObjectKind kind) {
     return "unknown";
 }
 
+const char* growable_use_name(metroplex::assets::GrowableBuildingUse use) {
+    using metroplex::assets::GrowableBuildingUse;
+    switch (use) {
+    case GrowableBuildingUse::Residential: return "residential";
+    case GrowableBuildingUse::Commercial: return "commercial";
+    case GrowableBuildingUse::Industrial: return "industrial";
+    case GrowableBuildingUse::Office: return "office";
+    case GrowableBuildingUse::None: return "none";
+    }
+    return "none";
+}
+
+const char* growable_density_name(metroplex::assets::GrowableBuildingDensity density) {
+    using metroplex::assets::GrowableBuildingDensity;
+    switch (density) {
+    case GrowableBuildingDensity::Low: return "low";
+    case GrowableBuildingDensity::Medium: return "medium";
+    case GrowableBuildingDensity::High: return "high";
+    case GrowableBuildingDensity::Unspecified: return "unspecified";
+    }
+    return "unspecified";
+}
+
 int inspect(int argc, char** argv) {
     if (argc != 3) { usage(); return 2; }
     const std::filesystem::path project = argv[2];
@@ -256,7 +279,16 @@ int inspect(int argc, char** argv) {
     std::cout << "{\"ok\":true,\"operation\":\"inspect\",\"id\":\""
         << metroplex::assets::to_string(document.id) << "\",\"name\":\""
         << json_escape(document.name) << "\",\"asset_type\":\""
-        << type_name(document.asset_type) << "\",\"materials\":[";
+        << type_name(document.asset_type) << "\",\"growable\":{\"enabled\":"
+        << (document.growable.enabled ? "true" : "false") << ",\"use\":\""
+        << growable_use_name(document.growable.use) << "\",\"density\":\""
+        << growable_density_name(document.growable.density) << "\",\"level\":"
+        << static_cast<unsigned>(document.growable.level) << ",\"footprint\":["
+        << document.growable.footprint_width << ',' << document.growable.footprint_depth
+        << "],\"road_frontage\":" << document.growable.road_frontage
+        << ",\"scale_range\":[" << document.growable.minimum_scale << ','
+        << document.growable.maximum_scale << "],\"theme\":\""
+        << json_escape(document.growable.theme) << "\"},\"materials\":[";
     for (std::size_t index = 0U; index < document.materials.size(); ++index) {
         if (index != 0U) std::cout << ',';
         std::cout << "{\"name\":\"" << json_escape(document.materials[index].name)

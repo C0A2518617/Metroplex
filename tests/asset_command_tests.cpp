@@ -1,4 +1,5 @@
 #include "engine/assets/asset_command.h"
+#include "engine/assets/growable_buildings.h"
 
 #include <iostream>
 #include <string>
@@ -15,6 +16,9 @@ constexpr auto create_building = R"json(
   "commands": [
     {"op":"new", "id":"00000001-00000002-00000003-00000004",
      "name":"AI Office", "asset_type":"building", "provenance":"AI command test"},
+    {"op":"set_building", "enabled":true, "use":"office", "density":"medium",
+     "level":2, "footprint":[10,8], "road_frontage":10,
+     "scale_range":[0.8,1.2], "theme":"metroplex"},
     {"op":"upsert_material", "name":"Facade", "texture":"window01_dark",
      "reflectivity":0.08, "roughness":0.62, "color":[1,1,1,1], "texture_scale_m":4},
     {"op":"upsert_material", "name":"Roof", "texture":"totan", "roughness":0.8},
@@ -37,8 +41,11 @@ int main() {
     AssetCommandReport report;
     std::string error;
     CHECK(apply_asset_command_json(create_building, document, &report, &error));
-    CHECK(error.empty() && report.commands_applied == 6U);
+    CHECK(error.empty() && report.commands_applied == 7U);
     CHECK(document.name == "AI Office" && document.asset_type == AssetBuilderType::Building);
+    CHECK(document.growable.enabled && document.growable.use == GrowableBuildingUse::Office &&
+        document.growable.density == GrowableBuildingDensity::Medium &&
+        document.growable.level == 2U && document.growable.footprint_width == 10.0F);
     CHECK(document.materials.size() == 3U && document.objects.size() == 2U);
     CHECK(document.objects[0].id == 1U && document.objects[1].id == 2U);
     CHECK((document.objects[0].face_materials ==
@@ -95,5 +102,27 @@ int main() {
     ]})json";
     CHECK(!apply_asset_command_json(missing_new, empty, nullptr, &error));
     CHECK(empty.id == AssetUuid{} && error.find("first command") != std::string::npos);
+
+    GrowableBuildingCatalog growables;
+    growables.reset_to_builtins();
+    CHECK(growables.size() == 30U);
+    std::array<std::array<std::size_t, 3>, 4> coverage{};
+    for (const auto& asset : growables.assets()) {
+        CHECK(asset.revision.revision == 1U && validate(asset.document, &error));
+        const auto use = asset.document.growable.use == GrowableBuildingUse::Residential ? 0U :
+            asset.document.growable.use == GrowableBuildingUse::Commercial ? 1U :
+            asset.document.growable.use == GrowableBuildingUse::Industrial ? 2U : 3U;
+        const auto density = static_cast<std::size_t>(asset.document.growable.density) - 1U;
+        ++coverage[use][density];
+    }
+    for (const auto& uses : coverage) for (const auto count : uses) CHECK(count >= 2U);
+    const auto selected = growables.select(GrowableBuildingUse::Office,
+        GrowableBuildingDensity::Medium, 2U, 7.0F, 9.0F, 42U);
+    const auto repeated = growables.select(GrowableBuildingUse::Office,
+        GrowableBuildingDensity::Medium, 2U, 7.0F, 9.0F, 42U);
+    CHECK(selected.has_value() && repeated.has_value() &&
+        selected->revision == repeated->revision && selected->scale == repeated->scale);
+    CHECK(!growables.select(GrowableBuildingUse::Office,
+        GrowableBuildingDensity::High, 3U, 3.0F, 3.0F, 42U).has_value());
     return 0;
 }

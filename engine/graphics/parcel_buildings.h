@@ -12,6 +12,7 @@ struct ParcelBuildingProjectionMetrics {
     std::uint64_t simulation_buildings = 0;
     std::uint64_t visual_buildings = 0;
     std::uint64_t skipped_missing_asset = 0;
+    std::uint64_t authored_buildings = 0;
     std::uint64_t skipped_demolished = 0;
     std::uint64_t skipped_steep_terrain = 0;
     std::array<std::uint64_t, 3> lod_counts{};

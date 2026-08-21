@@ -28,6 +28,7 @@ std::vector<BuildingVisualPage> project_parcel_buildings(
     for (std::size_t chunk = 0; chunk < pages.size(); ++chunk) { auto& page = pages[chunk]; page.chunk_index = static_cast<std::uint32_t>(chunk); page.coord = {static_cast<std::int32_t>(chunk % 1024U), static_cast<std::int32_t>(chunk / 1024U)}; page.resident = true; page.minimum_x = static_cast<double>(page.coord.x) * chunk_size; page.minimum_z = static_cast<double>(page.coord.y) * chunk_size; page.maximum_x = page.minimum_x + chunk_size; page.maximum_z = page.minimum_z + chunk_size; }
     for (const auto& building : system.buildings()) {
         if (building.lifecycle == building::BuildingLifecycleState::Demolished) { ++metrics.skipped_demolished; continue; }
+        if (system.authored_asset_available(building.id)) { ++metrics.authored_buildings; continue; }
         const auto* parcel = system.find(building.parcel); const auto* asset = assets.find(static_cast<std::uint16_t>(building.asset_id));
         if (parcel == nullptr || asset == nullptr || parcel->chunk_index >= pages.size()) { ++metrics.skipped_missing_asset; continue; }
         auto& page = pages[parcel->chunk_index]; const auto lod = static_cast<std::uint8_t>(building.development_level == building::DevelopmentDensity::High ? BuildingVisualLod::Near : building.development_level == building::DevelopmentDensity::Medium ? BuildingVisualLod::Medium : BuildingVisualLod::Far);

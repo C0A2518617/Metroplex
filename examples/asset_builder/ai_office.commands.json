@@ -8,6 +8,17 @@
       "provenance": "Generated through metroplex_asset_cli"
     },
     {
+      "op": "set_building",
+      "enabled": true,
+      "use": "office",
+      "density": "medium",
+      "level": 2,
+      "footprint": [10, 9],
+      "road_frontage": 10,
+      "scale_range": [0.85, 1.15],
+      "theme": "metroplex"
+    },
+    {
       "op": "upsert_material",
       "name": "Facade",
       "texture": "window01_dark",

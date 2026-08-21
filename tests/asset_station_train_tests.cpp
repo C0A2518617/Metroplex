@@ -1,5 +1,6 @@
 #include "engine/assets/asset_builder.h"
 #include "engine/assets/published_asset_catalog.h"
+#include "engine/assets/growable_buildings.h"
 #include "engine/app/rail_vertical_slice.h"
 #include "engine/rail/station_builder.h"
 #include "engine/rail/train_builder.h"
@@ -38,7 +39,7 @@ static bool asset_equal(const assets::AssetDocument& left,
     const assets::AssetDocument& right) {
     if (left.id != right.id || left.revision != right.revision || left.name != right.name ||
         left.mesh_path != right.mesh_path || left.provenance != right.provenance ||
-        left.asset_type != right.asset_type ||
+        left.asset_type != right.asset_type || left.growable != right.growable ||
         std::bit_cast<std::uint32_t>(left.transform.size) !=
             std::bit_cast<std::uint32_t>(right.transform.size) ||
         std::bit_cast<std::uint32_t>(left.transform.ground_offset) !=
@@ -187,6 +188,18 @@ int main() {
     assets::AssetDocument loaded;
     CHECK(assets::load_document(path, loaded, &error) && asset_equal(loaded, second));
     const auto oldLoaded = loaded;
+    const auto growable = assets::make_builtin_growable_buildings().front().document;
+    CHECK(assets::save_document(path, growable, &error));
+    assets::AssetDocument growableRoundtrip;
+    CHECK(assets::load_document(path, growableRoundtrip, &error) &&
+        asset_equal(growableRoundtrip, growable));
+    std::vector<std::byte> growableRuntime;
+    const assets::AssetRevision growableRef{growable.id, 1U};
+    CHECK(assets::encode_runtime(growable, growableRef, growableRuntime, &error));
+    assets::AssetRevision decodedGrowableRef{};
+    CHECK(assets::decode_runtime(growableRuntime, growableRoundtrip,
+        decodedGrowableRef, &error) && decodedGrowableRef == growableRef &&
+        asset_equal(growableRoundtrip, growable));
     const std::string legacyProjectText = "MPLX_ASSET_BUILDER 2\n" +
         assets::to_string(hashBase.id) + "\nslice\nslice.gltf\nlegacy source\n1 0 0\n1\n"
         "body\tbody.png\t0.2 0.4 0.1\nlegacy camera\nlegacy thumbnail\n";
