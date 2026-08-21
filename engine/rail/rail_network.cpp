@@ -74,6 +74,12 @@ bool valid_station_document_revision(const StationDocumentRevision& revision,
     }
 }
 
+bool valid_optional_asset_revision(const assets::AssetRevision& revision) noexcept {
+    const bool empty_id = revision.id == assets::AssetUuid{};
+    const bool empty_revision = revision.revision == 0U;
+    return empty_id == empty_revision;
+}
+
 struct StationTopologyNodeIds {
     std::array<RailNodeId, rail_standard_station_track_count * 2U> ports{};
     std::array<RailNodeId, rail_standard_station_track_count> stops{};
@@ -805,6 +811,15 @@ bool RailNetwork::assign_trainsets(RailServiceId id, std::uint32_t trainsets) {
     return true;
 }
 
+bool RailNetwork::set_service_vehicle_asset(RailServiceId id,
+    assets::AssetRevision vehicle_asset) {
+    auto* service = find_service(id);
+    if (service == nullptr || !valid_optional_asset_revision(vehicle_asset)) return false;
+    service->vehicle_asset = vehicle_asset;
+    recompute_hash();
+    return true;
+}
+
 bool RailNetwork::set_service_state(RailServiceId id, RailOperatingState state) {
     auto* service = find_service(id);
     if (service == nullptr) return false;
@@ -899,6 +914,7 @@ bool RailNetwork::validate_invariants() const noexcept {
             if (!resolved || !(*resolved == service.stop_points[index])) return false;
         }
         if (service.depot_id != 0 && find_by_id(depots_, service.depot_id) == nullptr) return false;
+        if (!valid_optional_asset_revision(service.vehicle_asset)) return false;
     }
     for (const auto& depot : depots_) if (depot.assigned_trainsets > depot.trainset_capacity) return false;
     return true;
@@ -1041,6 +1057,12 @@ void RailNetwork::recompute_hash() noexcept {
             hash = mix(hash, stop.track_index);
         }
         for (const auto stop : service.stopping_pattern) hash = mix(hash, stop ? 1U : 0U);
+        // Empty is the exact Rail v1-v3 compatibility value.  Omitting it
+        // from the hash keeps old worlds deterministic across migration.
+        if (service.vehicle_asset.id != assets::AssetUuid{}) {
+            for (const auto word : service.vehicle_asset.id.words) hash = mix(hash, word);
+            hash = mix(hash, service.vehicle_asset.revision);
+        }
     }
     metrics_.state_hash = hash;
 }

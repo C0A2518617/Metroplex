@@ -260,6 +260,10 @@ struct RailService {
     double waiting_time_minutes = 0.0;
     double load_factor = 0.0;
     double operating_cost_per_hour = 0.0;
+    // Immutable Asset Builder revision used to reconstruct the generated
+    // train after loading a city.  Empty is the compatibility value for
+    // Rail v1-v3 services and preserves their historic state hash.
+    assets::AssetRevision vehicle_asset{};
 };
 
 struct RailOperationsMetrics {
@@ -365,6 +369,8 @@ public:
     bool set_service_pattern(RailServiceId id, std::span<const std::uint8_t> stopping_pattern);
     bool assign_depot(RailServiceId id, RailDepotId depot);
     bool assign_trainsets(RailServiceId id, std::uint32_t trainsets);
+    bool set_service_vehicle_asset(RailServiceId id,
+        assets::AssetRevision vehicle_asset);
     bool set_service_state(RailServiceId id, RailOperatingState state);
     void tick(std::uint64_t tick);
 

@@ -828,6 +828,7 @@ int main() {
             return !placed_station.document_revision.bound();
         }) && legacyStationReload.nodes().size() == boundStationReload.nodes().size() &&
         legacyStationReload.edges().size() == boundStationReload.edges().size());
+    CHECK(network.set_service_vehicle_asset(1U, publishedRef));
     CHECK(verticalSlice.generate_train(publishedRef, 1, network, published,
         verticalTrainPath, &error));
     CHECK(std::filesystem::exists(verticalStationPath));
@@ -903,6 +904,36 @@ int main() {
     deferredVerticalSlice.tick(network);
     CHECK(deferredVerticalSlice.train_visible() &&
         deferredVerticalSlice.train_poses().size() == 1U);
+    // Save/load reconstruction uses the immutable service binding and the
+    // deterministic ten-car preset. It does not read the optional authoring
+    // artifact or require the Asset catalog to still contain the revision.
+    std::error_code removedTrainArtifact;
+    CHECK(std::filesystem::remove(verticalTrainPath, removedTrainArtifact) &&
+        !removedTrainArtifact);
+    app::RailVerticalSliceRuntime restoredGeneratedTrain;
+    CHECK(restoredGeneratedTrain.restore_generated_train(publishedRef, 1U,
+        network, &error));
+    CHECK(restoredGeneratedTrain.train_loaded() &&
+        restoredGeneratedTrain.train_visible() &&
+        restoredGeneratedTrain.dependency() == publishedRef &&
+        restoredGeneratedTrain.train_document().cars.size() == 10U &&
+        restoredGeneratedTrain.train_poses().size() == 1U &&
+        restoredGeneratedTrain.train_poses().front().valid);
+    const auto restoredTrainX = restoredGeneratedTrain.train_poses().front().x;
+    for (std::uint32_t tick = 0U; tick < 100U; ++tick)
+        restoredGeneratedTrain.tick(network);
+    CHECK(restoredGeneratedTrain.train_poses().front().x > restoredTrainX + 1.0);
+    const auto restoredTrainRevision = restoredGeneratedTrain.revision();
+    const auto restoredTrainPose = restoredGeneratedTrain.train_poses().front();
+    CHECK(!restoredGeneratedTrain.restore_generated_train(publishedRef, 999'999U,
+        network, &error));
+    CHECK(restoredGeneratedTrain.revision() == restoredTrainRevision &&
+        restoredGeneratedTrain.train_visible() &&
+        restoredGeneratedTrain.train_document().cars.size() == 10U &&
+        restoredGeneratedTrain.train_poses().size() == 1U &&
+        restoredGeneratedTrain.train_poses().front().valid ==
+            restoredTrainPose.valid &&
+        restoredGeneratedTrain.train_poses().front().x == restoredTrainPose.x);
     const auto preservedRevision = reloadedVerticalSlice.revision();
     CHECK(!reloadedVerticalSlice.generate_train({publishedRef.id, 999U}, 1,
         network, published, verticalTrainPath, &error));

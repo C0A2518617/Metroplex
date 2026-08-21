@@ -1070,12 +1070,21 @@ bool read_building_development(Reader& r, building::BuildingDevelopmentPersisten
     return true;
 }
 
+void write_asset_revision(Writer& w, const assets::AssetRevision& revision) {
+    for (const auto word : revision.id.words) w.u32(word);
+    w.u64(revision.revision);
+}
+
+bool read_asset_revision(Reader& r, assets::AssetRevision& revision) {
+    for (auto& word : revision.id.words) if (!r.u32(word)) return false;
+    return r.u64(revision.revision);
+}
+
 void write_station_document_revision(Writer& w,
     const rail::StationDocumentRevision& revision) {
     w.u8(static_cast<std::uint8_t>(revision.kind));
     w.u32(revision.recipe_revision);
-    for (const auto word : revision.source_asset.id.words) w.u32(word);
-    w.u64(revision.source_asset.revision);
+    write_asset_revision(w, revision.source_asset);
     w.u64(revision.layout_hash);
 }
 
@@ -1088,8 +1097,7 @@ bool read_station_document_revision(Reader& r,
         return false;
     }
     revision.kind = static_cast<rail::StationDocumentKind>(kind);
-    for (auto& word : revision.source_asset.id.words) if (!r.u32(word)) return false;
-    return r.u64(revision.source_asset.revision) && r.u64(revision.layout_hash);
+    return read_asset_revision(r, revision.source_asset) && r.u64(revision.layout_hash);
 }
 
 void write_rail(Writer& w, const rail::RailPersistentState& s) {
@@ -1102,7 +1110,7 @@ void write_rail(Writer& w, const rail::RailPersistentState& s) {
     write_count(w, s.depots);
     for (const auto& v : s.depots) { w.u64(v.id); w.f64(v.x); w.f64(v.z); w.f64(v.elevation); w.u32(v.trainset_capacity); w.u32(v.assigned_trainsets); write_count(w, v.connected_edges); for (const auto id : v.connected_edges) w.u64(id); w.boolean(v.enabled); }
     write_count(w, s.services);
-    for (const auto& v : s.services) { w.u64(v.id); w.string(v.name); w.u8(static_cast<std::uint8_t>(v.type)); w.u8(static_cast<std::uint8_t>(v.state)); w.u64(v.depot_id); write_count(w, v.route_edges); for (const auto id : v.route_edges) w.u64(id); write_count(w, v.stops); for (const auto id : v.stops) w.u64(id); write_count(w, v.stop_points); for (const auto& stop : v.stop_points) { w.u64(stop.station_id); w.u64(stop.stop_node_id); w.u32(stop.track_index); } write_count(w, v.stopping_pattern); for (const auto stop : v.stopping_pattern) w.boolean(stop); w.u32(v.assigned_trainsets); w.f64(v.color_r); w.f64(v.color_g); w.f64(v.color_b); w.f64(v.cycle_time_minutes); w.f64(v.headway_minutes); w.f64(v.frequency_per_hour); w.f64(v.capacity_per_hour); w.f64(v.ridership_per_hour); w.f64(v.waiting_time_minutes); w.f64(v.load_factor); w.f64(v.operating_cost_per_hour); }
+    for (const auto& v : s.services) { w.u64(v.id); w.string(v.name); w.u8(static_cast<std::uint8_t>(v.type)); w.u8(static_cast<std::uint8_t>(v.state)); w.u64(v.depot_id); write_count(w, v.route_edges); for (const auto id : v.route_edges) w.u64(id); write_count(w, v.stops); for (const auto id : v.stops) w.u64(id); write_count(w, v.stop_points); for (const auto& stop : v.stop_points) { w.u64(stop.station_id); w.u64(stop.stop_node_id); w.u32(stop.track_index); } write_count(w, v.stopping_pattern); for (const auto stop : v.stopping_pattern) w.boolean(stop); w.u32(v.assigned_trainsets); w.f64(v.color_r); w.f64(v.color_g); w.f64(v.color_b); w.f64(v.cycle_time_minutes); w.f64(v.headway_minutes); w.f64(v.frequency_per_hour); w.f64(v.capacity_per_hour); w.f64(v.ridership_per_hour); w.f64(v.waiting_time_minutes); w.f64(v.load_factor); w.f64(v.operating_cost_per_hour); write_asset_revision(w, v.vehicle_asset); }
     const auto& m = s.metrics; w.u64(m.tick); w.u64(m.passenger_trips); w.u64(m.unserved_passengers); w.f64(m.mean_headway_minutes); w.f64(m.mean_waiting_time_minutes); w.f64(m.mean_travel_time_minutes); w.f64(m.mean_load_factor); w.f64(m.rail_mode_share); w.f64(m.road_relief); w.f64(m.accessibility); w.u64(m.overloaded_services); w.u64(m.overloaded_stations); w.u64(m.congested_edges); w.u64(m.evaluated_station_candidates); w.u64(m.transfer_candidates); w.f64(m.operations_ms); w.u64(m.state_hash); w.u64(s.next_node_id); w.u64(s.next_edge_id); w.u64(s.next_station_id); w.u64(s.next_depot_id); w.u64(s.next_service_id);
 }
 
@@ -1111,7 +1119,7 @@ bool read_rail(Reader& r, rail::RailPersistentState& s, std::uint32_t section_ve
     if (!read_vector(r, s.edges, 10'000'000ULL, [&r](Reader&, rail::RailEdge& v) { std::uint8_t mode{}; return r.u64(v.id) && r.u64(v.from) && r.u64(v.to) && r.f64(v.length) && r.f64(v.maximum_grade) && r.f64(v.maximum_speed_kmh) && r.f64(v.capacity_paths_per_hour) && r.u8(mode) && mode <= static_cast<std::uint8_t>(rail::RailElevationMode::Bridge) && (v.elevation_mode = static_cast<rail::RailElevationMode>(mode), true) && r.boolean(v.crosses_water) && r.boolean(v.enabled) && r.f64(v.service_usage) && r.f64(v.volume_capacity_ratio); })) return false;
     if (!read_vector(r, s.stations, 1'000'000ULL, [&r, section_version](Reader&, rail::RailStation& v) { std::uint8_t mode{}; return r.u64(v.id) && r.string(v.name) && r.f64(v.x) && r.f64(v.z) && r.f64(v.elevation) && r.u32(v.platforms) && r.f64(v.platform_capacity) && r.f64(v.passenger_capacity) && r.f64(v.access) && r.u8(mode) && mode <= static_cast<std::uint8_t>(rail::RailElevationMode::Bridge) && (v.elevation_mode = static_cast<rail::RailElevationMode>(mode), true) && read_vector(r, v.connected_edges, 10'000'000ULL, [&r](Reader&, rail::RailEdgeId& id) { return r.u64(id); }) && r.f64(v.waiting_passengers) && r.f64(v.usage) && (section_version < 3U || read_station_document_revision(r, v.document_revision)); })) return false;
     if (!read_vector(r, s.depots, 1'000'000ULL, [&r](Reader&, rail::RailDepot& v) { return r.u64(v.id) && r.f64(v.x) && r.f64(v.z) && r.f64(v.elevation) && r.u32(v.trainset_capacity) && r.u32(v.assigned_trainsets) && read_vector(r, v.connected_edges, 10'000'000ULL, [&r](Reader&, rail::RailEdgeId& id) { return r.u64(id); }) && r.boolean(v.enabled); })) return false;
-    if (!read_vector(r, s.services, 1'000'000ULL, [&r, section_version](Reader&, rail::RailService& v) { std::uint8_t type{}, state{}; return r.u64(v.id) && r.string(v.name) && r.u8(type) && type <= static_cast<std::uint8_t>(rail::RailServiceType::Freight) && (v.type = static_cast<rail::RailServiceType>(type), true) && r.u8(state) && state <= static_cast<std::uint8_t>(rail::RailOperatingState::DepotUnavailable) && (v.state = static_cast<rail::RailOperatingState>(state), true) && r.u64(v.depot_id) && read_vector(r, v.route_edges, 10'000'000ULL, [&r](Reader&, rail::RailEdgeId& id) { return r.u64(id); }) && read_vector(r, v.stops, 1'000'000ULL, [&r](Reader&, rail::RailStationId& id) { return r.u64(id); }) && (section_version < 2U || read_vector(r, v.stop_points, 1'000'000ULL, [&r](Reader&, rail::RailServiceStop& stop) { return r.u64(stop.station_id) && r.u64(stop.stop_node_id) && r.u32(stop.track_index); })) && read_vector(r, v.stopping_pattern, 1'000'000ULL, [&r](Reader&, bool& stop) { return r.boolean(stop); }) && r.u32(v.assigned_trainsets) && r.f64(v.color_r) && r.f64(v.color_g) && r.f64(v.color_b) && r.f64(v.cycle_time_minutes) && r.f64(v.headway_minutes) && r.f64(v.frequency_per_hour) && r.f64(v.capacity_per_hour) && r.f64(v.ridership_per_hour) && r.f64(v.waiting_time_minutes) && r.f64(v.load_factor) && r.f64(v.operating_cost_per_hour); })) return false;
+    if (!read_vector(r, s.services, 1'000'000ULL, [&r, section_version](Reader&, rail::RailService& v) { std::uint8_t type{}, state{}; return r.u64(v.id) && r.string(v.name) && r.u8(type) && type <= static_cast<std::uint8_t>(rail::RailServiceType::Freight) && (v.type = static_cast<rail::RailServiceType>(type), true) && r.u8(state) && state <= static_cast<std::uint8_t>(rail::RailOperatingState::DepotUnavailable) && (v.state = static_cast<rail::RailOperatingState>(state), true) && r.u64(v.depot_id) && read_vector(r, v.route_edges, 10'000'000ULL, [&r](Reader&, rail::RailEdgeId& id) { return r.u64(id); }) && read_vector(r, v.stops, 1'000'000ULL, [&r](Reader&, rail::RailStationId& id) { return r.u64(id); }) && (section_version < 2U || read_vector(r, v.stop_points, 1'000'000ULL, [&r](Reader&, rail::RailServiceStop& stop) { return r.u64(stop.station_id) && r.u64(stop.stop_node_id) && r.u32(stop.track_index); })) && read_vector(r, v.stopping_pattern, 1'000'000ULL, [&r](Reader&, bool& stop) { return r.boolean(stop); }) && r.u32(v.assigned_trainsets) && r.f64(v.color_r) && r.f64(v.color_g) && r.f64(v.color_b) && r.f64(v.cycle_time_minutes) && r.f64(v.headway_minutes) && r.f64(v.frequency_per_hour) && r.f64(v.capacity_per_hour) && r.f64(v.ridership_per_hour) && r.f64(v.waiting_time_minutes) && r.f64(v.load_factor) && r.f64(v.operating_cost_per_hour) && (section_version < 4U || read_asset_revision(r, v.vehicle_asset)); })) return false;
     auto& m = s.metrics;
     if (!(r.u64(m.tick) && r.u64(m.passenger_trips) && r.u64(m.unserved_passengers) && r.f64(m.mean_headway_minutes) && r.f64(m.mean_waiting_time_minutes) && r.f64(m.mean_travel_time_minutes) && r.f64(m.mean_load_factor) && r.f64(m.rail_mode_share) && r.f64(m.road_relief) && r.f64(m.accessibility) && r.u64(m.overloaded_services) && r.u64(m.overloaded_stations) && r.u64(m.congested_edges) && r.u64(m.evaluated_station_candidates) && r.u64(m.transfer_candidates) && r.f64(m.operations_ms) && r.u64(m.state_hash) && r.u64(s.next_node_id) && r.u64(s.next_edge_id) && r.u64(s.next_station_id) && r.u64(s.next_depot_id) && r.u64(s.next_service_id))) return false;
     if (section_version < 2U) {
@@ -1134,7 +1142,7 @@ std::uint32_t section_version(SaveSectionId id) noexcept {
     if (id == SaveSectionId::Power) return 2U;
     if (id == SaveSectionId::BuildingDevelopment) return 2U;
     if (id == SaveSectionId::Zoning) return 2U;
-    if (id == SaveSectionId::Rail) return 3U;
+    if (id == SaveSectionId::Rail) return 4U;
     if (id == SaveSectionId::Economy || id == SaveSectionId::HousingLandUse || id == SaveSectionId::LandValue || id == SaveSectionId::MunicipalFinance) return 2U;
     return 1U;
 }

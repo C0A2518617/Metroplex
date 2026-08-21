@@ -7119,6 +7119,8 @@ void persistence_tests() {
     const auto path = std::filesystem::temp_directory_path() / "metroplex_persistence_test.mplxsave";
     const auto bad_path = std::filesystem::temp_directory_path() / "metroplex_persistence_test_bad.mplxsave";
     const auto legacy_path = std::filesystem::temp_directory_path() / "metroplex_persistence_test_v15.mplxsave";
+    const auto rail_v3_path = std::filesystem::temp_directory_path() /
+        "metroplex_persistence_test_rail_v3.mplxsave";
     const auto rail_v2_path = std::filesystem::temp_directory_path() /
         "metroplex_persistence_test_rail_v2.mplxsave";
     world::ChunkWorld world({1'000, 4, 0x515A7E});
@@ -7239,6 +7241,19 @@ void persistence_tests() {
     const auto rail_save_service = rail_save_network.create_service("Platform save",
         rail::RailServiceType::Local, rail_save_stops, rail_save_route);
     CHECK(rail_save_service != 0U);
+    const assets::AssetRevision rail_save_vehicle_asset{
+        assets::AssetUuid{{0xE2330000U, 0x00000010U, 0xA55E7001U, 0x00000001U}}, 7U};
+    const auto rail_hash_without_vehicle_asset = rail_save_network.state_hash();
+    CHECK(!rail_save_network.set_service_vehicle_asset(rail_save_service,
+        {rail_save_vehicle_asset.id, 0U}));
+    CHECK(rail_save_network.state_hash() == rail_hash_without_vehicle_asset);
+    CHECK(rail_save_network.set_service_vehicle_asset(rail_save_service,
+        rail_save_vehicle_asset));
+    CHECK(rail_save_network.state_hash() != rail_hash_without_vehicle_asset);
+    CHECK(rail_save_network.set_service_vehicle_asset(rail_save_service, {}) &&
+        rail_save_network.state_hash() == rail_hash_without_vehicle_asset);
+    CHECK(rail_save_network.set_service_vehicle_asset(rail_save_service,
+        rail_save_vehicle_asset));
     const auto expected_rail_save_stops = rail_save_network.services().front().stop_points;
     state.rail = rail_save_network.capture_persistent_state();
     CHECK(state.rail.stations.size() == 2U &&
@@ -7263,7 +7278,7 @@ void persistence_tests() {
     const auto rail_section = std::find_if(save_report.sections.begin(), save_report.sections.end(), [](const auto& section) {
         return section.id == persistence::SaveSectionId::Rail;
     });
-    CHECK(rail_section != save_report.sections.end() && rail_section->version == 3U);
+    CHECK(rail_section != save_report.sections.end() && rail_section->version == 4U);
     persistence::WorldSaveState loaded{};
     persistence::SaveReport load_report{};
     CHECK(persistence::load_world(path, loaded, &load_report, &error));
@@ -7272,14 +7287,17 @@ void persistence_tests() {
     CHECK(loaded.zoning.designations.size() == 1U);
     CHECK(std::abs(loaded.zoning.designations.front().area.rotation - 0.625) < 1.0e-12);
     CHECK(loaded.rail.services.size() == 1U &&
-        loaded.rail.services.front().stop_points == expected_rail_save_stops);
+        loaded.rail.services.front().stop_points == expected_rail_save_stops &&
+        loaded.rail.services.front().vehicle_asset == rail_save_vehicle_asset);
     CHECK(loaded.rail.stations.size() == 2U &&
         loaded.rail.stations[0].document_revision == rail_save_station_asset &&
         !loaded.rail.stations[1].document_revision.bound());
     rail::RailNetwork loaded_rail_save_network;
     CHECK(loaded_rail_save_network.restore_persistent_state(loaded.rail));
     CHECK(loaded_rail_save_network.services().front().stop_points == expected_rail_save_stops &&
-        loaded_rail_save_network.services().front().stop_points.front().track_index == 1U);
+        loaded_rail_save_network.services().front().stop_points.front().track_index == 1U &&
+        loaded_rail_save_network.services().front().vehicle_asset ==
+            rail_save_vehicle_asset);
     // v1/v2 state has no trailing station document record.  Its default
     // value restores as a generic station without altering rail topology.
     auto legacy_rail_state = loaded.rail;
@@ -7310,10 +7328,125 @@ void persistence_tests() {
     std::ifstream input(path, std::ios::binary);
     std::vector<char> bytes((std::istreambuf_iterator<char>(input)), {});
     CHECK(!bytes.empty());
+    // Exercise the real Rail v3 migration by stripping the 24-byte immutable
+    // vehicle revision from every service in the final Rail section.
+    auto rail_v3_bytes = bytes;
+    const auto v3_read_u32 = [&rail_v3_bytes](std::size_t offset) {
+        std::uint32_t value = 0U;
+        for (std::size_t byte = 0U; byte < 4U; ++byte)
+            value |= static_cast<std::uint32_t>(static_cast<unsigned char>(
+                rail_v3_bytes[offset + byte])) << (byte * 8U);
+        return value;
+    };
+    const auto v3_read_u64 = [&rail_v3_bytes](std::size_t offset) {
+        std::uint64_t value = 0U;
+        for (std::size_t byte = 0U; byte < 8U; ++byte)
+            value |= static_cast<std::uint64_t>(static_cast<unsigned char>(
+                rail_v3_bytes[offset + byte])) << (byte * 8U);
+        return value;
+    };
+    const auto v3_write_u32 = [&rail_v3_bytes](std::size_t offset,
+        std::uint32_t value) {
+        for (std::size_t byte = 0U; byte < 4U; ++byte)
+            rail_v3_bytes[offset + byte] = static_cast<char>(value >> (byte * 8U));
+    };
+    const auto v3_write_u64 = [&rail_v3_bytes](std::size_t offset,
+        std::uint64_t value) {
+        for (std::size_t byte = 0U; byte < 8U; ++byte)
+            rail_v3_bytes[offset + byte] = static_cast<char>(value >> (byte * 8U));
+    };
+    const auto v3_hash_range = [&rail_v3_bytes](std::size_t begin,
+        std::size_t length) {
+        std::uint64_t hash = 1469598103934665603ULL;
+        for (std::size_t offset = begin; offset < begin + length; ++offset) {
+            hash ^= static_cast<unsigned char>(rail_v3_bytes[offset]);
+            hash *= 1099511628211ULL;
+        }
+        return hash;
+    };
+    const auto v3_directory_count = v3_read_u32(20U);
+    std::size_t v3_rail_directory_entry = std::numeric_limits<std::size_t>::max();
+    for (std::uint32_t index = 0U; index < v3_directory_count; ++index) {
+        const auto entry = 40U + static_cast<std::size_t>(index) * 32U;
+        if (v3_read_u32(entry) == static_cast<std::uint32_t>(
+                persistence::SaveSectionId::Rail)) {
+            v3_rail_directory_entry = entry;
+            break;
+        }
+    }
+    CHECK(v3_rail_directory_entry != std::numeric_limits<std::size_t>::max());
+    const auto v3_rail_payload_offset = static_cast<std::size_t>(
+        v3_read_u64(v3_rail_directory_entry + 8U));
+    const auto rail_v4_size = static_cast<std::size_t>(
+        v3_read_u64(v3_rail_directory_entry + 16U));
+    CHECK(v3_read_u32(v3_rail_directory_entry + 4U) == 4U &&
+        v3_rail_payload_offset + rail_v4_size == rail_v3_bytes.size());
+    std::size_t v3_cursor = v3_rail_payload_offset;
+    v3_cursor += 8U + state.rail.nodes.size() * 32U;
+    v3_cursor += 8U + state.rail.edges.size() * 75U;
+    v3_cursor += 8U;
+    for (const auto& station : state.rail.stations)
+        v3_cursor += 130U + station.name.size() +
+            station.connected_edges.size() * 8U;
+    v3_cursor += 8U;
+    for (const auto& depot : state.rail.depots)
+        v3_cursor += 49U + depot.connected_edges.size() * 8U;
+    v3_cursor += 8U;
+    std::vector<std::size_t> vehicle_asset_offsets;
+    vehicle_asset_offsets.reserve(state.rail.services.size());
+    for (const auto& service : state.rail.services) {
+        v3_cursor += 150U + service.name.size() +
+            service.route_edges.size() * 8U + service.stops.size() * 8U +
+            service.stop_points.size() * 20U +
+            service.stopping_pattern.size();
+        vehicle_asset_offsets.push_back(v3_cursor);
+        v3_cursor += 24U;
+    }
+    CHECK(v3_cursor <= v3_rail_payload_offset + rail_v4_size);
+    for (auto iterator = vehicle_asset_offsets.rbegin();
+        iterator != vehicle_asset_offsets.rend(); ++iterator) {
+        CHECK(*iterator + 24U <= rail_v3_bytes.size());
+        rail_v3_bytes.erase(
+            rail_v3_bytes.begin() + static_cast<std::ptrdiff_t>(*iterator),
+            rail_v3_bytes.begin() + static_cast<std::ptrdiff_t>(*iterator + 24U));
+    }
+    const auto generated_rail_v3_size = rail_v4_size -
+        vehicle_asset_offsets.size() * 24U;
+    v3_write_u32(v3_rail_directory_entry + 4U, 3U);
+    v3_write_u64(v3_rail_directory_entry + 16U, generated_rail_v3_size);
+    v3_write_u64(v3_rail_directory_entry + 24U,
+        v3_hash_range(v3_rail_payload_offset, generated_rail_v3_size));
+    v3_write_u64(24U, rail_v3_bytes.size());
+    v3_write_u64(32U, 0U);
+    v3_write_u64(32U, v3_hash_range(0U, rail_v3_bytes.size()));
+    { std::ofstream rail_v3_output(rail_v3_path,
+          std::ios::binary | std::ios::trunc);
+      rail_v3_output.write(rail_v3_bytes.data(),
+          static_cast<std::streamsize>(rail_v3_bytes.size())); }
+    persistence::WorldSaveState rail_v3_loaded{};
+    persistence::SaveReport rail_v3_report{};
+    CHECK(persistence::load_world(rail_v3_path, rail_v3_loaded,
+        &rail_v3_report, &error));
+    const auto rail_v3_section = std::find_if(rail_v3_report.sections.begin(),
+        rail_v3_report.sections.end(), [](const auto& section) {
+            return section.id == persistence::SaveSectionId::Rail;
+        });
+    CHECK(rail_v3_section != rail_v3_report.sections.end() &&
+        rail_v3_section->version == 3U);
+    CHECK(rail_v3_loaded.rail.services.size() == 1U &&
+        rail_v3_loaded.rail.services.front().vehicle_asset ==
+            assets::AssetRevision{});
+    auto expected_v3_state = loaded.rail;
+    for (auto& service : expected_v3_state.services) service.vehicle_asset = {};
+    rail::RailNetwork expected_v3_network;
+    rail::RailNetwork migrated_v3_network;
+    CHECK(expected_v3_network.restore_persistent_state(expected_v3_state) &&
+        migrated_v3_network.restore_persistent_state(rail_v3_loaded.rail) &&
+        migrated_v3_network.state_hash() == expected_v3_network.state_hash());
     // Exercise the real on-disk Rail v2 decoder.  Rail is the final section,
     // so removing the v3 per-station 37-byte immutable binding records does
     // not require relocating any other payload.
-    auto rail_v2_bytes = bytes;
+    auto rail_v2_bytes = rail_v3_bytes;
     const auto v2_read_u32 = [&rail_v2_bytes](std::size_t offset) {
         std::uint32_t value = 0U;
         for (std::size_t byte = 0U; byte < 4U; ++byte)
@@ -7401,7 +7534,9 @@ void persistence_tests() {
         rail_v2_section->version == 2U);
     CHECK(rail_v2_loaded.rail.services.size() == 1U &&
         rail_v2_loaded.rail.services.front().stop_points == expected_rail_save_stops &&
-        rail_v2_loaded.rail.services.front().stop_points.front().track_index == 1U);
+        rail_v2_loaded.rail.services.front().stop_points.front().track_index == 1U &&
+        rail_v2_loaded.rail.services.front().vehicle_asset ==
+            assets::AssetRevision{});
     CHECK(std::all_of(rail_v2_loaded.rail.stations.begin(),
         rail_v2_loaded.rail.stations.end(), [](const auto& station) {
             return !station.document_revision.bound();
@@ -7464,6 +7599,7 @@ void persistence_tests() {
     std::filesystem::remove(path, fs_error);
     std::filesystem::remove(bad_path, fs_error);
     std::filesystem::remove(legacy_path, fs_error);
+    std::filesystem::remove(rail_v3_path, fs_error);
     std::filesystem::remove(rail_v2_path, fs_error);
 }
 

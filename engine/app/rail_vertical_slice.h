@@ -34,6 +34,12 @@ public:
     bool generate_train(assets::AssetRevision dependency, rail::RailServiceId service,
         const rail::RailNetwork& network, const assets::PublishedAssetCatalog& catalog,
         const std::filesystem::path& artifact, std::string* error = nullptr);
+    // Rebuilds the deterministic ten-car generated preset from the immutable
+    // revision stored on RailService. City loading must not depend on the
+    // optional authoring .mtrain file still existing on disk.
+    bool restore_generated_train(assets::AssetRevision dependency,
+        rail::RailServiceId service, const rail::RailNetwork& network,
+        std::string* error = nullptr);
     bool load_station(const std::filesystem::path& artifact,
         const assets::PublishedAssetCatalog& catalog, std::string* error = nullptr);
     bool load_train(const std::filesystem::path& artifact, const rail::RailNetwork& network,

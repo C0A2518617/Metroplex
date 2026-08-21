@@ -525,6 +525,36 @@ bool RailVerticalSliceRuntime::generate_train(assets::AssetRevision dependency,
     return true;
 }
 
+bool RailVerticalSliceRuntime::restore_generated_train(
+    assets::AssetRevision dependency, rail::RailServiceId service,
+    const rail::RailNetwork& network, std::string* error) {
+    auto document = rail::make_orange_line_commuter_preset(dependency, service);
+    rail::TrainRuntimeSpec runtime;
+    std::string operation_error;
+    if (!rail::compile_train(document, network, runtime, &operation_error))
+        return fail(operation_error.empty() ?
+            "Saved train preset validation failed" : operation_error, error);
+
+    train_document_ = std::move(document);
+    train_runtime_ = std::move(runtime);
+    dependency_ = dependency;
+    train_loaded_ = true;
+    train_vehicle_runtime_.reset();
+    invalidate_train_visual();
+    pending_binding_signature_ = binding_signature(network);
+    binding_attempted_ = true;
+    topology_rebind_attempted_ = false;
+    if (!bind_train_runtime(network, operation_error)) {
+        train_binding_error_ = operation_error;
+        set_train_presentation(false,
+            "Saved train restored; waiting: " + operation_error);
+    } else {
+        refresh_train_presentation(network);
+    }
+    if (error != nullptr) error->clear();
+    return true;
+}
+
 bool RailVerticalSliceRuntime::load_station(const std::filesystem::path& artifact,
     const assets::PublishedAssetCatalog& catalog, std::string* error) {
     rail::StationDocument document;

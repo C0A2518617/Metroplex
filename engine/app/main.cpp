@@ -2811,6 +2811,41 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 !power_network.restore_persistent_state(city.world.power, error) || !power_loop.restore_persistent_state(city.world.power_loop, error) || !visual_land_value.restore_persistent_state(city.world.land_value, error) ||
                 !visual_civic.restore_persistent_state(city.world.civic, error) || !visual_outcomes.restore_persistent_state(city.world.outcomes, error) || !visual_transport.restore_persistent_state(city.world.transport_demand, error) || !visual_goods.restore_persistent_state(city.world.goods_flow, error) ||
                 !visual_development.restore_persistent_state(city.world.building_development, error) || !visual_finance.restore_persistent_state(city.world.municipal_finance, error) || !rail_network.restore_persistent_state(city.world.rail, error)) return false;
+            // The authoring artifact is optional and may have been moved or
+            // deleted between sessions. Reconstruct one deterministic visible
+            // train from an active bound service (then lowest ID) in
+            // authoritative save state, and always clear a train left over
+            // from the previous city.
+            rail_vertical_slice.clear_train();
+            managed_rail_service = 0U;
+            const rail::RailService* restored_train_service = nullptr;
+            for (const auto& service : rail_network.services()) {
+                if (service.vehicle_asset.id == assets::AssetUuid{} ||
+                    service.vehicle_asset.revision == 0U) continue;
+                const bool service_is_active =
+                    service.state == rail::RailOperatingState::Active;
+                const bool selected_is_active = restored_train_service != nullptr &&
+                    restored_train_service->state == rail::RailOperatingState::Active;
+                if (restored_train_service == nullptr ||
+                    (service_is_active && !selected_is_active) ||
+                    (service_is_active == selected_is_active &&
+                        service.id < restored_train_service->id)) {
+                    restored_train_service = &service;
+                }
+            }
+            if (restored_train_service != nullptr) {
+                std::string train_restore_error;
+                if (rail_vertical_slice.restore_generated_train(
+                        restored_train_service->vehicle_asset,
+                        restored_train_service->id, rail_network,
+                        &train_restore_error)) {
+                    managed_rail_service = restored_train_service->id;
+                } else {
+                    core::log_format(core::LogLevel::Warning,
+                        "Saved train restore skipped for service {}: {}",
+                        restored_train_service->id, train_restore_error);
+                }
+            }
             (void)prime_station_asset_decorators("city restore");
             terrain_config = terrain_heightfield.config();
             pending_terrain_config = terrain_config;
@@ -5234,9 +5269,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                                         });
                                 if (any_connected_depot == depots.end()) {
                                     builder_error = "Place a depot snapped to an enabled rail track before generating a train";
-                                } else if (!rail_network.assign_depot(service_id, any_connected_depot->id)) {
-                                    builder_error = "Could not assign the connected depot to this rail line";
                                 } else {
+                                    const auto network_before_train_generation =
+                                        rail_network.capture_persistent_state();
                                     const auto configured_services = rail_network.services();
                                     const auto configured = std::find_if(configured_services.begin(),
                                         configured_services.end(), [service_id](const auto& candidate) {
@@ -5244,18 +5279,34 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                                         });
                                     const auto requested_trainsets = configured == configured_services.end() ||
                                         configured->assigned_trainsets == 0U ? 1U : configured->assigned_trainsets;
-                                    const bool assigned = rail_network.assign_trainsets(service_id,
-                                        requested_trainsets);
-                                    if (!assigned) {
+                                    if (!rail_network.assign_depot(service_id,
+                                            any_connected_depot->id)) {
+                                        builder_error = "Could not assign the connected depot to this rail line";
+                                    } else if (!rail_network.assign_trainsets(service_id,
+                                            requested_trainsets)) {
                                         builder_error = "The connected depot has no capacity for this trainset";
                                     } else if (!rail_network.set_service_state(service_id,
                                         rail::RailOperatingState::Active)) {
                                         builder_error = "The rail service could not be activated; check its depot connection";
+                                    } else if (!rail_network.set_service_vehicle_asset(
+                                            service_id, *dependency)) {
+                                        builder_error = "Could not bind the selected Asset revision to this rail line";
+                                    } else if (!rail_vertical_slice.generate_train(*dependency,
+                                            service_id, rail_network, published_asset_catalog,
+                                            train_preset_artifact, &builder_error)) {
+                                        if (builder_error.empty())
+                                            builder_error = "Train preset generation failed";
                                     } else {
                                         managed_rail_service = service_id;
-                                        (void)rail_vertical_slice.generate_train(*dependency, service_id,
-                                            rail_network, published_asset_catalog, train_preset_artifact,
-                                            &builder_error);
+                                    }
+                                    if (!builder_error.empty()) {
+                                        std::string rollback_error;
+                                        if (!rail_network.restore_persistent_state(
+                                                network_before_train_generation,
+                                                &rollback_error)) {
+                                            builder_error += "; rail rollback failed: " +
+                                                rollback_error;
+                                        }
                                     }
                                 }
                             }
