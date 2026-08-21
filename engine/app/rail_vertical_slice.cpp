@@ -2,6 +2,7 @@
 #include "engine/graphics/asset_preview.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <limits>
 #include <memory>
@@ -39,6 +40,34 @@ bool is_operating_vehicle(rail::RailVehicleStatus status) noexcept {
 
 bool valid_asset_revision(const assets::AssetRevision& revision) noexcept {
     return revision.id != assets::AssetUuid{} && revision.revision != 0U;
+}
+
+constexpr std::size_t maximum_cached_station_decorators = 8U;
+
+std::string lowercase_extension(std::string_view path) {
+    auto extension = std::filesystem::path(path).extension().string();
+    std::transform(extension.begin(), extension.end(), extension.begin(),
+        [](unsigned char value) { return static_cast<char>(std::tolower(value)); });
+    return extension;
+}
+
+bool station_asset_is_renderable(const assets::AssetDocument& document,
+    std::string& error) {
+    const auto extension = lowercase_extension(document.mesh_path);
+    if (extension == ".obj") return true;
+    error = "Station assets currently render OBJ meshes only; selected asset uses " +
+        (extension.empty() ? std::string{"a path without a mesh extension"} : extension);
+    return false;
+}
+
+bool validate_station_asset_binding(const rail::StationDocumentRevision& binding,
+    const assets::PublishedAssetCatalog& catalog, std::string& error) {
+    const auto* document = catalog.resolve(binding.source_asset);
+    if (document == nullptr) {
+        error = "Station asset revision is missing from the published asset catalog";
+        return false;
+    }
+    return station_asset_is_renderable(*document, error);
 }
 
 graphics::RailPresetPlacement station_placement(const rail::RailNetwork& network,
@@ -223,7 +252,7 @@ RailVerticalSliceRuntime::runtime_for_station_binding(
     return runtime;
 }
 
-const graphics::RoadRenderMesh* RailVerticalSliceRuntime::station_asset_decorator(
+const graphics::RoadRenderMesh* RailVerticalSliceRuntime::ready_station_asset_decorator(
     const rail::StationDocumentRevision& binding,
     const assets::PublishedAssetCatalog* catalog,
     const std::filesystem::path& asset_root) const {
@@ -237,22 +266,105 @@ const graphics::RoadRenderMesh* RailVerticalSliceRuntime::station_asset_decorato
             return entry.revision == binding.source_asset &&
                 entry.document_hash == document_hash && entry.asset_root == normalized_root;
         });
-    if (found != station_decorator_cache_.end()) return &found->mesh;
+    return found == station_decorator_cache_.end() ? nullptr : &found->mesh;
+}
 
-    graphics::RoadRenderMesh loaded;
-    if (!graphics::load_asset_preview_obj(normalized_root, *document, loaded, nullptr))
-        return nullptr;
-    if (loaded.vertices.empty() || loaded.indices.empty()) return nullptr;
-    // Rail meshes require one semantic code per vertex.  Material parameters
-    // remain packed in road_flags by the safe OBJ preview importer.
-    loaded.structural_values.assign(loaded.vertices.size(),
-        graphics::rail_station_visual_code);
-    constexpr std::size_t maximum_cached_station_decorators = 8U;
-    if (station_decorator_cache_.size() >= maximum_cached_station_decorators)
-        station_decorator_cache_.erase(station_decorator_cache_.begin());
-    station_decorator_cache_.push_back({binding.source_asset, document_hash,
-        normalized_root, std::move(loaded)});
-    return &station_decorator_cache_.back().mesh;
+bool RailVerticalSliceRuntime::prime_station_asset_decorators(
+    const rail::RailNetwork& network, const assets::PublishedAssetCatalog& catalog,
+    const std::filesystem::path& asset_root, std::string* error) {
+    if (asset_root.empty()) {
+        if (error != nullptr) *error = "Station asset root is empty";
+        return false;
+    }
+
+    struct DesiredDecorator {
+        assets::AssetRevision revision{};
+        std::uint64_t document_hash = 0U;
+        const assets::AssetDocument* document = nullptr;
+    };
+    std::vector<DesiredDecorator> desired;
+    desired.reserve(maximum_cached_station_decorators);
+    std::vector<assets::AssetRevision> requested;
+    requested.reserve(maximum_cached_station_decorators);
+    bool all_ready = true;
+    std::string first_error;
+    const auto remember_error = [&](std::string message) {
+        all_ready = false;
+        if (first_error.empty()) first_error = std::move(message);
+    };
+    const auto request = [&](const rail::StationDocumentRevision& binding) {
+        if (!binding.bound()) return;
+        if (std::find(requested.begin(), requested.end(), binding.source_asset) !=
+            requested.end()) return;
+        if (requested.size() >= maximum_cached_station_decorators) {
+            remember_error("Station decorator preload limit reached; remaining stations use structural visuals");
+            return;
+        }
+        requested.push_back(binding.source_asset);
+        const auto* document = catalog.resolve(binding.source_asset);
+        if (document == nullptr) {
+            remember_error("Station asset revision is missing; structural station visual retained");
+            return;
+        }
+        std::string format_error;
+        if (!station_asset_is_renderable(*document, format_error)) {
+            remember_error(format_error + "; structural station visual retained");
+            return;
+        }
+        desired.push_back({binding.source_asset, assets::deterministic_hash(*document), document});
+    };
+
+    // The active authoring preset is the most likely next placement and gets
+    // deterministic priority when more than the bounded cache capacity is in
+    // view. Placed stations then follow their stable network order.
+    if (station_binding_) request(*station_binding_);
+    for (const auto& station : network.stations()) request(station.document_revision);
+
+    const auto normalized_root = asset_root.lexically_normal();
+    const auto wanted = [&](const StationDecoratorCacheEntry& entry) {
+        return std::any_of(desired.begin(), desired.end(), [&](const auto& candidate) {
+            return entry.revision == candidate.revision &&
+                entry.document_hash == candidate.document_hash &&
+                entry.asset_root == normalized_root;
+        });
+    };
+    const auto old_size = station_decorator_cache_.size();
+    station_decorator_cache_.erase(std::remove_if(station_decorator_cache_.begin(),
+        station_decorator_cache_.end(), [&](const auto& entry) { return !wanted(entry); }),
+        station_decorator_cache_.end());
+    bool cache_changed = station_decorator_cache_.size() != old_size;
+
+    for (const auto& candidate : desired) {
+        const auto cached = std::find_if(station_decorator_cache_.begin(),
+            station_decorator_cache_.end(), [&](const auto& entry) {
+                return entry.revision == candidate.revision &&
+                    entry.document_hash == candidate.document_hash &&
+                    entry.asset_root == normalized_root;
+            });
+        if (cached != station_decorator_cache_.end()) continue;
+
+        graphics::RoadRenderMesh loaded;
+        std::string load_error;
+        if (!graphics::load_asset_preview_obj(normalized_root, *candidate.document,
+                loaded, &load_error) || loaded.vertices.empty() || loaded.indices.empty()) {
+            remember_error(load_error.empty() ?
+                "Station OBJ has no drawable geometry; structural station visual retained" :
+                "Station OBJ preload failed: " + load_error +
+                    "; structural station visual retained");
+            continue;
+        }
+        // The semantic code selects authored station coloring. The importer
+        // keeps the high-bit material contract in road_flags for the shader.
+        loaded.structural_values.assign(loaded.vertices.size(),
+            graphics::rail_station_visual_code);
+        station_decorator_cache_.push_back({candidate.revision,
+            candidate.document_hash, normalized_root, std::move(loaded)});
+        cache_changed = true;
+    }
+
+    if (cache_changed) invalidate_static_visual();
+    if (error != nullptr) *error = first_error;
+    return all_ready;
 }
 
 void RailVerticalSliceRuntime::set_train_presentation(bool visible, std::string_view status) {
@@ -362,6 +474,8 @@ bool RailVerticalSliceRuntime::generate_station(assets::AssetRevision dependency
         return fail(operation_error.empty() ? "Station preset validation failed" : operation_error, error);
     const auto binding = make_station_binding(document, runtime);
     if (!binding) return fail("Station preset is not a supported immutable surface recipe", error);
+    if (!validate_station_asset_binding(*binding, catalog, operation_error))
+        return fail(operation_error, error);
     if (!ensure_parent_directory(artifact, operation_error) ||
         !rail::save_station_document(artifact, document, &operation_error)) {
         return fail(operation_error.empty() ? "Station artifact save failed" : operation_error, error);
@@ -422,6 +536,8 @@ bool RailVerticalSliceRuntime::load_station(const std::filesystem::path& artifac
     }
     const auto binding = make_station_binding(document, runtime);
     if (!binding) return fail("Station artifact is not a supported immutable surface recipe", error);
+    if (!validate_station_asset_binding(*binding, catalog, operation_error))
+        return fail(operation_error, error);
     station_document_ = std::move(document);
     station_runtime_ = std::move(runtime);
     station_binding_ = *binding;
@@ -561,7 +677,7 @@ bool RailVerticalSliceRuntime::append_static_visuals(graphics::RoadRenderMesh& r
         const auto visual = graphics::build_station_preset_visual(*runtime,
             placement);
         if (visual.vertices.empty() || !append_mesh(station_mesh, visual)) return false;
-        if (const auto* decorator = station_asset_decorator(station.document_revision,
+        if (const auto* decorator = ready_station_asset_decorator(station.document_revision,
                 asset_catalog, asset_root)) {
             const auto placed = place_station_decorator(*decorator, placement);
             if (!append_mesh(station_mesh, placed)) return false;
@@ -575,7 +691,7 @@ bool RailVerticalSliceRuntime::append_static_visuals(graphics::RoadRenderMesh& r
             fallback_elevation, 0.0};
         const auto visual = graphics::build_station_preset_visual(station_runtime_, preview);
         if (visual.vertices.empty() || !append_mesh(station_mesh, visual)) return false;
-        if (const auto* decorator = station_asset_decorator(*station_binding_, asset_catalog,
+        if (const auto* decorator = ready_station_asset_decorator(*station_binding_, asset_catalog,
                 asset_root)) {
             const auto placed = place_station_decorator(*decorator, preview);
             if (!append_mesh(station_mesh, placed)) return false;

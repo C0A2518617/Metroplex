@@ -631,11 +631,26 @@ int main() {
     const auto verticalStationPath = verticalRoot / "surface_side_platform.mstation";
     const auto verticalTrainPath = verticalRoot / "orange_line_commuter.mtrain";
     app::RailVerticalSliceRuntime verticalSlice;
-    CHECK(verticalSlice.generate_station(publishedRef, published,
+    // Asset Builder accepts several future-facing mesh formats, but the
+    // current station runtime importer is deliberately OBJ-only. Generation
+    // rejects an unsupported selected revision before writing an artifact.
+    CHECK(!verticalSlice.generate_station(publishedRef, published,
+        verticalStationPath, &error));
+    CHECK(error.find("OBJ") != std::string::npos &&
+        !std::filesystem::exists(verticalStationPath));
+    CHECK(verticalSlice.generate_station(stationDecoratorRefA, restarted,
         verticalStationPath, &error));
     const auto westStationBinding = verticalSlice.active_station_binding();
-    CHECK(westStationBinding && westStationBinding->source_asset == publishedRef &&
+    CHECK(westStationBinding && westStationBinding->source_asset == stationDecoratorRefA &&
         westStationBinding->kind == rail::StationDocumentKind::SurfaceSidePlatform);
+    const auto unsupportedStationPath = verticalRoot / "unsupported_mesh.mstation";
+    CHECK(rail::save_station_document(unsupportedStationPath,
+        rail::make_surface_side_platform_station_preset(
+            publishedRef, publishedRef, publishedRef), &error));
+    app::RailVerticalSliceRuntime unsupportedStationSlice;
+    CHECK(!unsupportedStationSlice.load_station(unsupportedStationPath, published, &error));
+    CHECK(error.find("OBJ") != std::string::npos &&
+        !unsupportedStationSlice.station_visible());
     // Generating an authoring preset still produces a fallback preview before
     // the immutable binding is attached to a placed station.
     rail::RailNetwork emptyPreviewNetwork;
@@ -647,10 +662,10 @@ int main() {
         activeStationPreviewMetrics.indices > 0U && !activeStationPreview.vertices.empty());
     app::RailVerticalSliceRuntime alternateStationSlice;
     const auto alternateStationPath = verticalRoot / "surface_side_platform_v2.mstation";
-    CHECK(alternateStationSlice.generate_station(newerRef, restarted,
+    CHECK(alternateStationSlice.generate_station(stationDecoratorRefB, restarted,
         alternateStationPath, &error));
     const auto eastStationBinding = alternateStationSlice.active_station_binding();
-    CHECK(eastStationBinding && eastStationBinding->source_asset == newerRef &&
+    CHECK(eastStationBinding && eastStationBinding->source_asset == stationDecoratorRefB &&
         eastStationBinding->layout_hash != westStationBinding->layout_hash);
     CHECK(network.set_station_document(1U, *westStationBinding));
     CHECK(network.set_station_document(2U, *eastStationBinding));
@@ -704,6 +719,17 @@ int main() {
     graphics::RoadRenderMesh decoratedStationB;
     app::RailVerticalSliceMeshMetrics decoratedMetricsA;
     app::RailVerticalSliceMeshMetrics decoratedMetricsB;
+    // Render rebuilds are cache-only: before explicit priming each station
+    // remains completely usable through its generated structural visual.
+    graphics::RoadRenderMesh unprimedStationA;
+    app::RailVerticalSliceMeshMetrics unprimedMetricsA;
+    CHECK(decoratorSliceA.append_static_visuals(unprimedStationA, decoratorNetworkA,
+        0.0, 0.0, 0.0, &unprimedMetricsA, nullptr, &restarted, publishRoot));
+    CHECK(unprimedMetricsA.vertices == 80U && unprimedMetricsA.indices == 360U);
+    CHECK(decoratorSliceA.prime_station_asset_decorators(decoratorNetworkA,
+        restarted, publishRoot, &error));
+    CHECK(decoratorSliceB.prime_station_asset_decorators(decoratorNetworkB,
+        restarted, publishRoot, &error));
     CHECK(decoratorSliceA.append_static_visuals(decoratedStationA, decoratorNetworkA,
         0.0, 0.0, 0.0, &decoratedMetricsA, nullptr, &restarted, publishRoot));
     CHECK(decoratorSliceB.append_static_visuals(decoratedStationB, decoratorNetworkB,
@@ -712,6 +738,67 @@ int main() {
         decoratedMetricsA.indices + 3U == decoratedMetricsB.indices);
     CHECK(decoratedStationA.structural_values.size() == decoratedStationA.vertices.size() &&
         decoratedStationB.structural_values.size() == decoratedStationB.vertices.size());
+    const auto authoredDecoratorVerticesA = std::count_if(decoratedStationA.vertices.begin(),
+        decoratedStationA.vertices.end(), [](const auto& vertex) {
+            return (vertex.road_flags & 0x80000000U) != 0U;
+        });
+    const auto authoredDecoratorVerticesB = std::count_if(decoratedStationB.vertices.begin(),
+        decoratedStationB.vertices.end(), [](const auto& vertex) {
+            return (vertex.road_flags & 0x80000000U) != 0U;
+        });
+    CHECK(authoredDecoratorVerticesA == 3U && authoredDecoratorVerticesB == 6U);
+    CHECK(std::all_of(decoratedStationB.vertices.begin(), decoratedStationB.vertices.end(),
+        [](const auto& vertex) {
+            return (vertex.road_flags & 0x80000000U) == 0U ||
+                (((vertex.road_flags >> 16U) & 0xffU) > 0U);
+        }));
+
+    // Once primed, removing the source file cannot cause a render-time disk
+    // access or visual loss. The immutable local-space mesh is already ready.
+    const auto decoratorSourceA = publishRoot / "station_decorator_a.obj";
+    const auto decoratorOfflineA = publishRoot / "station_decorator_a.obj.offline";
+    std::error_code decoratorRenameError;
+    std::filesystem::rename(decoratorSourceA, decoratorOfflineA, decoratorRenameError);
+    CHECK(!decoratorRenameError);
+    graphics::RoadRenderMesh cachedStationA;
+    app::RailVerticalSliceMeshMetrics cachedMetricsA;
+    CHECK(decoratorSliceA.append_static_visuals(cachedStationA, decoratorNetworkA,
+        0.0, 0.0, 0.0, &cachedMetricsA, nullptr, &restarted, publishRoot));
+    CHECK(cachedMetricsA.vertices == decoratedMetricsA.vertices &&
+        cachedMetricsA.indices == decoratedMetricsA.indices);
+    std::filesystem::rename(decoratorOfflineA, decoratorSourceA, decoratorRenameError);
+    CHECK(!decoratorRenameError);
+
+    // A missing catalog entry is a deterministic structural fallback rather
+    // than a render failure or an attempted filesystem lookup.
+    assets::PublishedAssetCatalog missingDecoratorCatalog;
+    app::RailVerticalSliceRuntime missingDecoratorSlice;
+    CHECK(missingDecoratorSlice.generate_station(stationDecoratorRefA, restarted,
+        verticalRoot / "missing_decorator_fallback.mstation", &error));
+    const auto missingDecoratorBinding = missingDecoratorSlice.active_station_binding();
+    rail::RailNetwork missingDecoratorNetwork;
+    CHECK(missingDecoratorBinding && missingDecoratorNetwork.add_station(0.0, 0.0,
+        "Missing decorator", topologyTerrain, 2U, rail::RailElevationMode::Surface,
+        *missingDecoratorBinding) != 0U);
+    CHECK(!missingDecoratorSlice.prime_station_asset_decorators(missingDecoratorNetwork,
+        missingDecoratorCatalog, publishRoot, &error));
+    CHECK(error.find("missing") != std::string::npos);
+    graphics::RoadRenderMesh missingDecoratorVisual;
+    app::RailVerticalSliceMeshMetrics missingDecoratorMetrics;
+    CHECK(missingDecoratorSlice.append_static_visuals(missingDecoratorVisual,
+        missingDecoratorNetwork, 0.0, 0.0, 0.0, &missingDecoratorMetrics, nullptr,
+        &missingDecoratorCatalog, publishRoot));
+    CHECK(missingDecoratorMetrics.vertices == 80U &&
+        missingDecoratorMetrics.indices == 360U);
+
+    // Keep the HLSL/mesh contract explicit: traffic=29 decorators must use
+    // their packed Asset material branch and skip the generic rail material.
+    auto sourceRoot = std::filesystem::path(__FILE__).parent_path().parent_path();
+    if (!std::filesystem::exists(sourceRoot / "shaders" / "basic.hlsl"))
+        sourceRoot = std::filesystem::current_path().parent_path().parent_path();
+    const auto basicShaderSource = read_text(sourceRoot / "shaders" / "basic.hlsl");
+    CHECK(basicShaderSource.find("const bool authoredAssetMaterial") != std::string::npos &&
+        basicShaderSource.find("!authoredAssetMaterial && railSurface") != std::string::npos);
 
     // Bound station assets outside the local rail rectangle contribute no
     // geometry, while their immutable state remains intact.
@@ -803,7 +890,7 @@ int main() {
         dynamicTrainMesh.indices.size() == dynamicTrainMetrics.indices);
 
     app::RailVerticalSliceRuntime reloadedVerticalSlice;
-    CHECK(reloadedVerticalSlice.load_station(verticalStationPath, published, &error));
+    CHECK(reloadedVerticalSlice.load_station(verticalStationPath, restarted, &error));
     CHECK(reloadedVerticalSlice.load_train(verticalTrainPath, network, published, &error));
     CHECK(network.set_service_state(1U, rail::RailOperatingState::Suspended));
     CHECK(network.assign_trainsets(1U, 0U));

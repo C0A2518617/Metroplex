@@ -78,9 +78,21 @@ public:
         return train_document_;
     }
 
+    // OBJ decoding is an explicit, bounded authoring/loading step. Rendering
+    // only consumes entries made ready here and therefore never opens an
+    // asset file while rebuilding the static rail mesh. The active station
+    // preset is primed first, followed by unique placed-station revisions.
+    // At most eight immutable decorators are retained; additional or missing
+    // assets keep their generated structural station visual.
+    bool prime_station_asset_decorators(const rail::RailNetwork& network,
+        const assets::PublishedAssetCatalog& catalog,
+        const std::filesystem::path& asset_root, std::string* error = nullptr);
+
     // Static preset visuals (currently station components) are appended to
     // the rail topology mesh.  They change only when an authoring/preset
-    // action changes their content or visibility.
+    // action changes their content or visibility. The catalog and root are
+    // lookup keys for already-primed decorators; this method performs no
+    // filesystem reads and safely falls back to structural station geometry.
     bool append_static_visuals(graphics::RoadRenderMesh& rail_mesh,
         const rail::RailNetwork& network, double fallback_x, double fallback_z,
         double fallback_elevation, RailVerticalSliceMeshMetrics* metrics = nullptr,
@@ -121,7 +133,7 @@ private:
         std::filesystem::path asset_root;
         graphics::RoadRenderMesh mesh;
     };
-    [[nodiscard]] const graphics::RoadRenderMesh* station_asset_decorator(
+    [[nodiscard]] const graphics::RoadRenderMesh* ready_station_asset_decorator(
         const rail::StationDocumentRevision&, const assets::PublishedAssetCatalog*,
         const std::filesystem::path&) const;
 
@@ -143,10 +155,9 @@ private:
     std::uint64_t static_visual_revision_ = 0U;
     std::uint64_t train_visual_revision_ = 0U;
     std::uint64_t revision_ = 0U;
-    // Published revisions are immutable.  Cache a small number of successfully
-    // decoded local-space decorators so rail mesh rebuilds never re-read the
-    // same OBJ for every placed station.
-    mutable std::vector<StationDecoratorCacheEntry> station_decorator_cache_;
+    // Published revisions are immutable. Cache a small number of explicitly
+    // primed local-space decorators; const render paths can only read it.
+    std::vector<StationDecoratorCacheEntry> station_decorator_cache_;
 };
 
 } // namespace metroplex::app

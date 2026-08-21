@@ -355,7 +355,8 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     if (input.roadProfile == 0U && input.traffic == 40U) lit = float3(0.25f, 0.27f, 0.29f);
     if (input.roadProfile == 0U && input.traffic == 41U) lit = float3(0.16f, 0.17f, 0.18f);
     const uint stationSurface = (input.roadFlags >> 16U) & 0xffU;
-    if (input.roadProfile == 0U && input.traffic == 29U && roadTextureSliceCount >= 8U &&
+    if (input.roadProfile == 0U && input.traffic == 29U &&
+        (input.roadFlags & 0x80000000U) == 0U && roadTextureSliceCount >= 8U &&
         (stationSurface >= 1U && stationSurface <= 4U)) {
         const float detailFade = 1.0f - smoothstep(80.0f, 280.0f, cameraWorldHeight);
         const bool tactileSurface = stationSurface == 3U || stationSurface == 4U;
@@ -405,9 +406,14 @@ float4 mainPS(PixelInput input) : SV_TARGET {
         const float highlight = spec * 0.16f + fresnel * 0.10f;
         lit = saturate(albedo * lighting + highlight * sunColor * daylight);
     }
-    // Asset Builder previews use the reserved high bit in roadFlags and keep
-    // traffic=254, so ordinary road/tool previews retain their legacy path.
-    if (!waterSurface && input.traffic == 254U && (input.roadFlags & 0x80000000U) != 0U) {
+    // Asset Builder preview meshes and asset-backed station decorators share
+    // the reserved high-bit material contract. Decorators carry traffic=29
+    // for authored station color, but their reflectivity/roughness/emission
+    // must remain authoritative instead of being overwritten by rail shading.
+    const bool authoredAssetMaterial = !waterSurface &&
+        (input.traffic == 254U || input.traffic == 29U) &&
+        (input.roadFlags & 0x80000000U) != 0U;
+    if (authoredAssetMaterial) {
         float3 dpdx = ddx(input.worldPosition);
         float3 dpdy = ddy(input.worldPosition);
         float3 normal = normalize(cross(dpdx, dpdy));
@@ -427,7 +433,7 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     const bool railSurface = input.roadProfile == 0U &&
         (input.traffic == 21U || input.traffic == 29U ||
             input.traffic == 30U || input.traffic == 31U);
-    if (!waterSurface && railSurface) {
+    if (!waterSurface && !authoredAssetMaterial && railSurface) {
         float3 dpdx = ddx(input.worldPosition);
         float3 dpdy = ddy(input.worldPosition);
         float3 normal = normalize(cross(dpdx, dpdy));
