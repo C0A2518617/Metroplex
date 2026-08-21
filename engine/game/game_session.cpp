@@ -18,6 +18,8 @@ std::uint64_t mix(std::uint64_t hash, std::uint64_t value) noexcept {
 std::uint64_t bits(double value) noexcept { std::uint64_t raw{}; std::memcpy(&raw, &value, sizeof(raw)); return raw; }
 bool finite(double value) noexcept { return std::isfinite(value); }
 
+constexpr std::size_t maximum_event_history = 256U;
+
 template <typename T>
 bool contains(std::span<const T> values, T value) noexcept { return std::find(values.begin(), values.end(), value) != values.end(); }
 
@@ -117,6 +119,11 @@ void GameSession::update_objectives(const ProgressMetrics& metrics) {
 void GameSession::update_events(std::uint64_t tick, const ProgressMetrics& metrics) {
     for (auto& event : active_events_) if (!event.resolved && tick >= event.end_tick) {
         event.resolved = true; event_history_.push_back({event, tick});
+    }
+    if (event_history_.size() > maximum_event_history) {
+        event_history_.erase(event_history_.begin(),
+            event_history_.begin() + static_cast<std::ptrdiff_t>(
+                event_history_.size() - maximum_event_history));
     }
     active_events_.erase(std::remove_if(active_events_.begin(), active_events_.end(), [](const auto& event) { return event.resolved; }), active_events_.end());
     if (!rules_.events_enabled || rules_.mode == GameMode::Sandbox || tick % 24U != 0U) return;
@@ -276,7 +283,7 @@ bool GameSession::valid_state(std::string* error) const {
     const auto fail = [error](const char* message) { if (error != nullptr) *error = message; return false; };
     if (static_cast<std::uint8_t>(rules_.mode) > static_cast<std::uint8_t>(GameMode::Demo) || static_cast<std::uint8_t>(rules_.difficulty) > static_cast<std::uint8_t>(Difficulty::Hard)) return fail("invalid game mode or difficulty");
     if (rules_.ticks_per_month == 0U || rules_.months_per_year == 0U || calendar_.month == 0U || calendar_.month > rules_.months_per_year) return fail("invalid game calendar");
-    if (milestones_.size() != 5U || objectives_.size() != 6U || active_events_.size() > 8U || event_history_.size() > 256U) return fail("invalid session collection size");
+    if (milestones_.size() != 5U || objectives_.size() != 6U || active_events_.size() > 8U || event_history_.size() > maximum_event_history) return fail("invalid session collection size");
     if (!finite(difficulty_config_.starting_cash) || difficulty_config_.starting_cash < 0.0 || difficulty_config_.construction_cost_multiplier <= 0.0 || difficulty_config_.maintenance_cost_multiplier <= 0.0 || difficulty_config_.event_severity < 0.0 || difficulty_config_.recovery_assistance < 0.0) return fail("invalid difficulty configuration");
     if (static_cast<std::uint8_t>(failure_state_) > static_cast<std::uint8_t>(FailureState::Failed) || static_cast<std::uint8_t>(tutorial_.current) > static_cast<std::uint8_t>(TutorialStepId::Complete) || static_cast<std::uint8_t>(demo_state_) > static_cast<std::uint8_t>(DemoState::Ended)) return fail("invalid failure, tutorial, or demo state");
     if (tutorial_.substep > 4U || tutorial_.rail_stations_built > 2U ||

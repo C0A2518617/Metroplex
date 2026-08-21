@@ -7812,6 +7812,32 @@ void game_session_tests() {
     }
     CHECK(deterministic_a.state_hash() == deterministic_b.state_hash());
 
+    GameSession bounded_history{rules}; bounded_history.start_new_game();
+    ProgressMetrics recurring_incident{};
+    recurring_incident.population = 100U;
+    recurring_incident.cash = 10'000.0;
+    recurring_incident.utility_coverage = 0.0;
+    recurring_incident.unemployment = 0.10;
+    for (std::uint64_t tick = 0U; tick < 10'000U; ++tick)
+        bounded_history.tick(tick, recurring_incident);
+    CHECK(bounded_history.event_history().size() == 256U);
+    const auto bounded_history_state = bounded_history.capture_persistent_state();
+    GameSession bounded_history_restored{rules}; std::string bounded_history_error;
+    CHECK(bounded_history_restored.restore_persistent_state(
+        bounded_history_state, &bounded_history_error));
+    const auto bounded_history_path = std::filesystem::temp_directory_path() /
+        "metroplex_bounded_event_history.bin";
+    CHECK(save_game_session(bounded_history_path, bounded_history_state,
+        &bounded_history_error));
+    GameSessionPersistentState bounded_history_loaded{};
+    CHECK(load_game_session(bounded_history_path, bounded_history_loaded,
+        &bounded_history_error));
+    CHECK(bounded_history_loaded.event_history.size() == 256U);
+    std::error_code bounded_history_cleanup;
+    std::filesystem::remove(bounded_history_path, bounded_history_cleanup);
+    std::filesystem::remove(bounded_history_path.string() + ".bak",
+        bounded_history_cleanup);
+
     ProgressMetrics recession = healthy; recession.unemployment = 0.20; recession.cash = 0.0; recession.fiscal_stress = 0.95;
     GameSession events{rules}; events.tick(24U, recession);
     CHECK(!events.active_events().empty());
@@ -8713,6 +8739,15 @@ void shipping_demo_save_tests() {
     std::error_code cleanup; std::filesystem::remove_all(root, cleanup);
     auto paths = shipping::RuntimePaths::from_executable(root / "package" / "metroplex.exe"); paths.user_data_root = root / "user"; paths.save_root = paths.user_data_root / "saves"; paths.settings_path = paths.user_data_root / "settings.ini";
     shipping::SaveManager manager(paths); std::string error;
+    auto invalid_autosave = demo_state;
+    invalid_autosave.event_history.resize(257U);
+    shipping::CitySaveState invalid_city_autosave{};
+    invalid_city_autosave.session = invalid_autosave;
+    CHECK(manager.autosave_due(std::chrono::steady_clock::now()));
+    CHECK(!manager.save(shipping::SaveSlot::Autosave, invalid_city_autosave, {}, &error));
+    const auto failed_autosave_at = std::chrono::steady_clock::now();
+    CHECK(!manager.autosave_due(failed_autosave_at));
+    CHECK(manager.autosave_due(failed_autosave_at + std::chrono::seconds{121}));
     CHECK(manager.save(shipping::SaveSlot::ManualSave, demo_state, {}, &error)); CHECK(manager.has_save(shipping::SaveSlot::ManualSave));
     game::GameSessionPersistentState loaded{}; shipping::SaveLoadReport report{}; CHECK(manager.load(shipping::SaveSlot::ManualSave, loaded, &report));
     CHECK(loaded.rules.mode == game::GameMode::Demo && loaded.demo_state == game::DemoState::Ending); CHECK(report.metadata.save_version == 3U && report.metadata.product_edition == game::ProductEdition::Demo);

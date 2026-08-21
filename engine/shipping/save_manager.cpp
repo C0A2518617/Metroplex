@@ -15,13 +15,17 @@ std::filesystem::path SaveManager::backup_path(SaveSlot slot) const { return slo
 
 bool SaveManager::save(SaveSlot slot, const game::GameSessionPersistentState& state, const game::SaveMetadata& metadata, std::string* error) {
     const bool result = game::save_game_session(slot_path(slot), state, error, metadata);
-    if (result && slot == SaveSlot::Autosave) mark_autosave(std::chrono::steady_clock::now());
+    // A failed automatic attempt must still consume one cadence interval;
+    // otherwise a persistent validation or I/O error retries every fixed tick.
+    if (slot == SaveSlot::Autosave) mark_autosave(std::chrono::steady_clock::now());
     return result;
 }
 
 bool SaveManager::save(SaveSlot slot, const CitySaveState& state, const game::SaveMetadata& metadata, std::string* error) {
     const bool result = save_city(slot_path(slot), state, metadata, error);
-    if (result && slot == SaveSlot::Autosave) mark_autosave(std::chrono::steady_clock::now());
+    // City autosaves use this overload in the product loop and need the same
+    // failure backoff as the standalone session overload above.
+    if (slot == SaveSlot::Autosave) mark_autosave(std::chrono::steady_clock::now());
     return result;
 }
 
