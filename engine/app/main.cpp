@@ -2783,6 +2783,19 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             city.world.building_development = visual_development.capture_persistent_state(); city.world.municipal_finance = visual_finance.capture_persistent_state(); city.world.rail = rail_network.capture_persistent_state();
             return city;
         };
+        const auto prime_station_asset_decorators = [&](std::string_view context,
+            std::string* warning = nullptr) {
+            std::string preload_error;
+            const bool ready = rail_vertical_slice.prime_station_asset_decorators(
+                rail_network, published_asset_catalog, runtime_paths.asset_root,
+                &preload_error);
+            if (!ready && !preload_error.empty()) {
+                core::log_format(core::LogLevel::Warning,
+                    "Station asset preload during {}: {}", context, preload_error);
+            }
+            if (warning != nullptr) *warning = std::move(preload_error);
+            return ready;
+        };
         const auto restore_city_state = [&](const shipping::CitySaveState& city, std::string* error) {
             reset_async_terrain_generation();
             if (!game_session.restore_persistent_state(city.session, error)) return false;
@@ -2798,6 +2811,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 !power_network.restore_persistent_state(city.world.power, error) || !power_loop.restore_persistent_state(city.world.power_loop, error) || !visual_land_value.restore_persistent_state(city.world.land_value, error) ||
                 !visual_civic.restore_persistent_state(city.world.civic, error) || !visual_outcomes.restore_persistent_state(city.world.outcomes, error) || !visual_transport.restore_persistent_state(city.world.transport_demand, error) || !visual_goods.restore_persistent_state(city.world.goods_flow, error) ||
                 !visual_development.restore_persistent_state(city.world.building_development, error) || !visual_finance.restore_persistent_state(city.world.municipal_finance, error) || !rail_network.restore_persistent_state(city.world.rail, error)) return false;
+            (void)prime_station_asset_decorators("city restore");
             terrain_config = terrain_heightfield.config();
             pending_terrain_config = terrain_config;
             // Save data is authoritative; every render-side surface is derived.
@@ -5177,8 +5191,15 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     if (action == "generateStation") {
                         const auto dependency = selected_published_revision();
                         if (!dependency) builder_error = "Publish or select an Asset revision first";
-                        else (void)rail_vertical_slice.generate_station(*dependency,
-                            published_asset_catalog, station_preset_artifact, &builder_error);
+                        else if (rail_vertical_slice.generate_station(*dependency,
+                            published_asset_catalog, station_preset_artifact, &builder_error)) {
+                            std::string preload_warning;
+                            if (!prime_station_asset_decorators("station generation", &preload_warning) &&
+                                !preload_warning.empty()) {
+                                notification_feed.push(preload_warning,
+                                    ui::NotificationSeverity::Warning, utility_tick);
+                            }
+                        }
                     } else if (action == "generateTrain") {
                         const auto dependency = selected_published_revision();
                         if (!dependency) builder_error = "Publish or select an Asset revision first";
@@ -5240,13 +5261,21 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             }
                         }
                     } else if (action == "loadStationPreset") {
-                        (void)rail_vertical_slice.load_station(station_preset_artifact,
-                            published_asset_catalog, &builder_error);
+                        if (rail_vertical_slice.load_station(station_preset_artifact,
+                            published_asset_catalog, &builder_error)) {
+                            std::string preload_warning;
+                            if (!prime_station_asset_decorators("station preset load", &preload_warning) &&
+                                !preload_warning.empty()) {
+                                notification_feed.push(preload_warning,
+                                    ui::NotificationSeverity::Warning, utility_tick);
+                            }
+                        }
                     } else if (action == "loadTrainPreset") {
                         (void)rail_vertical_slice.load_train(train_preset_artifact,
                             rail_network, published_asset_catalog, &builder_error);
                     } else if (action == "clearStationPreset") {
                         rail_vertical_slice.clear_station();
+                        (void)prime_station_asset_decorators("station preset clear");
                     } else if (action == "clearTrainPreset") {
                         rail_vertical_slice.clear_train();
                     } else if (action == "open") {
@@ -6852,6 +6881,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                                 terrain_heightfield, 2U, station_mode,
                                 station_binding.value_or(rail::StationDocumentRevision{}));
                             if (id != 0U) {
+                                std::string preload_warning;
+                                if (!prime_station_asset_decorators("station placement", &preload_warning) &&
+                                    !preload_warning.empty()) {
+                                    notification_feed.push(preload_warning,
+                                        ui::NotificationSeverity::Warning, utility_tick);
+                                }
                                 (void)visual_finance.record_capital_expenditure(2400.0);
                                 (void)game_session.record_action(game::TutorialAction::RailStationBuilt, utility_tick);
                                 audio_bridge.command_succeeded(audio::PlayerAudioAction::Rail, utility_tick,
