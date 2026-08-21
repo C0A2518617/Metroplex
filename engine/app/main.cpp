@@ -7260,11 +7260,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     measure_simulation_phase(frame_simulation_diagnostics.outcomes_finance_ms, [&] {
                         visual_outcomes.set_external_health_stress(utility_loop.health_stress());
                         (void)visual_outcomes.update(utility_tick);
-                        const auto fiscal = visual_finance.tick(utility_tick, utility_world, visual_economy,
+                        (void)visual_finance.tick(utility_tick, utility_world, visual_economy,
                             visual_housing, visual_land_use, visual_civic, road_source);
-                        if (fiscal.updated) core::log_format(core::LogLevel::Info, "Fiscal period {} revenue {:.1f} operating {:.1f} capital {:.1f} cash {:.1f} debt {:.1f} balance {:.1f} stress {:.3f}",
-                            fiscal.fiscal_period, fiscal.annualized_revenue, fiscal.annualized_operating_expenditure, fiscal.annualized_capital_expenditure,
-                            visual_finance.cash_balance(), visual_finance.outstanding_debt(), fiscal.total_balance, fiscal.fiscal_stress_index);
                     });
                     measure_simulation_phase(frame_simulation_diagnostics.parcel_projection_ms, [&] {
                         const auto building_hash_before = building_projection.state_hash();
