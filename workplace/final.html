@@ -791,6 +791,25 @@ button {
 .zone-legend .legend-title { color:var(--text); font-weight:700; margin-right:2px; }
 .zone-legend .legend-item { display:inline-flex; align-items:center; gap:4px; }
 .zone-legend .legend-swatch { width:8px; height:8px; border-radius:2px; }
+.zone-development-status {
+  display:grid;
+  grid-template-columns:auto 1fr;
+  gap:3px 9px;
+  margin-top:8px;
+  padding:8px 10px;
+  border:1px solid rgba(159,193,215,.2);
+  border-radius:8px;
+  background:rgba(13,29,37,.48);
+  color:var(--muted);
+  font-size:10px;
+  line-height:1.35;
+}
+.zone-development-status[hidden] { display:none; }
+.zone-development-status .zone-development-state { color:var(--text); font-weight:750; }
+.zone-development-status.good .zone-development-state { color:#83e6a5; }
+.zone-development-status.warn .zone-development-state { color:#ffd06a; }
+.zone-development-status.bad .zone-development-state { color:#ff8d95; }
+.zone-development-status .zone-development-metrics { grid-column:1 / -1; color:#8faaba; }
 
 .article-layer {
   position:absolute;
@@ -1996,6 +2015,10 @@ button {
       </div>
       <div class="context-grid" id="contextGrid"></div>
       <div class="zone-legend" id="zoneLegend" hidden></div>
+      <div class="zone-development-status" id="zoneDevelopmentStatus" hidden>
+        <span>開発状況</span><strong class="zone-development-state">判定待ち</strong>
+        <span class="zone-development-metrics">ゾーンと道路沿い敷地を確認しています。</span>
+      </div>
     </div>
   </div>
 
@@ -2703,6 +2726,70 @@ const renderZoneLegend = genre => {
     palette.colors.map((color, index) =>
       `<span class="legend-item"><i class="legend-swatch" style="background:${color}"></i>${zoneDensityNames[index]}</span>`).join('');
 };
+let latestDevelopmentSnapshot = null;
+let previousDevelopmentRejections = null;
+let latestDevelopmentRejectionDelta = null;
+const developmentRejectionLabels = [
+  '', '需要不足', '道路アクセス不足', '電力・上下水不足', '地価不足',
+  'ゾーン用途の不一致', '敷地面積不足', '貨物アクセス不足', '建設件数の上限'
+];
+function renderZoneDevelopmentStatus() {
+  const status = document.getElementById('zoneDevelopmentStatus');
+  if (!status) return;
+  const zoningOpen = document.getElementById('contextTitle')?.textContent === toolNames.zones;
+  status.hidden = !zoningOpen;
+  if (!zoningOpen) return;
+  const snapshot = latestDevelopmentSnapshot;
+  const state = status.querySelector('.zone-development-state');
+  const metrics = status.querySelector('.zone-development-metrics');
+  status.classList.remove('good', 'warn', 'bad');
+  if (!snapshot) {
+    state.textContent = '判定待ち';
+    metrics.textContent = 'ゾーンと道路沿い敷地を確認しています。';
+    return;
+  }
+  const zoneCells = Math.max(0, Number(snapshot.zoneCells) || 0);
+  const frontage = Math.max(0, Number(snapshot.frontageCells) || 0);
+  const parcels = Math.max(0, Number(snapshot.formedParcels ?? snapshot.parcels) || 0);
+  const buildings = Math.max(0, Number(snapshot.buildings) || 0);
+  const construction = Math.max(0, Number(snapshot.underConstruction) || 0);
+  const counts = Array.isArray(latestDevelopmentRejectionDelta) ?
+    latestDevelopmentRejectionDelta : [];
+  let mainReason = 0;
+  for (let index = 1; index < Math.min(counts.length, developmentRejectionLabels.length); ++index)
+    if ((counts[index] || 0) > (counts[mainReason] || 0)) mainReason = index;
+  if (construction > 0) {
+    status.classList.add('good');
+    state.textContent = `${construction.toLocaleString('ja-JP')}棟を建設中`;
+  } else if (zoneCells <= 0) {
+    status.classList.add('warn');
+    state.textContent = 'ゾーンがありません';
+  } else if (frontage <= 0 || parcels <= 0) {
+    status.classList.add('bad');
+    state.textContent = frontage <= 0 ? '道路に接していません' : '建築可能な敷地を作れません';
+  } else if (mainReason > 0) {
+    status.classList.add(mainReason === 8 ? 'warn' : 'bad');
+    state.textContent = `建設保留：${developmentRejectionLabels[mainReason]}`;
+  } else if (buildings > 0) {
+    status.classList.add('good');
+    state.textContent = `${buildings.toLocaleString('ja-JP')}棟が完成`;
+  } else {
+    status.classList.add('warn');
+    state.textContent = '開発判定中';
+  }
+  metrics.textContent = `ゾーン ${zoneCells.toLocaleString('ja-JP')}セル · 接道 ${frontage.toLocaleString('ja-JP')}セル · 敷地 ${parcels.toLocaleString('ja-JP')}区画`;
+}
+window.applyDevelopmentSnapshot = snapshot => {
+  if (!snapshot) return;
+  latestDevelopmentSnapshot = snapshot;
+  const current = Array.isArray(snapshot.rejections) ? snapshot.rejections.map(value =>
+    Math.max(0, Number(value) || 0)) : [];
+  const delta = current.map((value, index) => Math.max(0, value -
+    (previousDevelopmentRejections?.[index] ?? value)));
+  latestDevelopmentRejectionDelta = delta.some(value => value > 0) ? delta : current;
+  previousDevelopmentRejections = current;
+  renderZoneDevelopmentStatus();
+};
 const toolNames = {
   map:'マップ', roads:'道路', zones:'ゾーニング', terrain:'地形編集', build:'建築', transit:'交通',
   emergency:'緊急', infra:'生活インフラ', education:'教育',
@@ -3241,6 +3328,7 @@ function renderContext(key) {
     contextGenres.innerHTML = '';
     fillItems(groups[''] || []);
     renderZoneLegend('');
+    renderZoneDevelopmentStatus();
     return;
   }
   contextGenres.style.display = '';
@@ -3250,6 +3338,7 @@ function renderContext(key) {
   });
   fillItems(groups[genres[0]]);
   renderZoneLegend(key === 'zones' ? genres[0] : '');
+  renderZoneDevelopmentStatus();
 }
 function fillItems(items) {
   if (!items || !items.length) {

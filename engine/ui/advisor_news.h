@@ -72,6 +72,7 @@ struct AdvisorSnapshot {
 };
 
 struct AdvisorInputs {
+    std::uint64_t population = 0;
     std::array<double, 5> utility_service{1.0, 1.0, 1.0, 1.0, 1.0};
     std::array<double, 5> utility_reliability{1.0, 1.0, 1.0, 1.0, 1.0};
     std::size_t utility_disconnected_areas = 0;

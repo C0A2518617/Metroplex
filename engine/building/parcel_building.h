@@ -169,6 +169,9 @@ struct ParcelDevelopmentInput {
     double municipality_condition = 0.5;
     double available_floor_space = 0.0;
     bool development_enabled = true;
+    // Allows one viable residential project to break an empty-city deadlock.
+    // Road access and core utility service remain mandatory.
+    bool starter_bootstrap = false;
 };
 
 struct ChunkBuildingAggregate {

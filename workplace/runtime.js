@@ -590,6 +590,7 @@
     }
     updateCityStatus(state.cityStatus);
     window.applyDemandSnapshot?.(state.demand);
+    window.applyDevelopmentSnapshot?.(state.development);
     window.applyHistorySnapshot?.(state.history, { year:state.year, month:state.month });
     window.applyFinanceSnapshot?.(state.finance);
     if (construction) {

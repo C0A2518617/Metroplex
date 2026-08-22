@@ -8159,7 +8159,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         for (std::size_t i = 0; i < parcel_development_inputs.size(); ++i) {
                             const auto& housing = visual_housing.chunks()[i]; const auto& land = visual_land_use.chunks()[i]; const auto& utility = utility_loop.services()[i]; const auto power_ratio = i < power_loop.services().size() ? power_loop.services()[i].service_ratio : 1.0; auto& input = parcel_development_inputs[i];
                             input.demand[0] = std::clamp(housing.potential_development_pressure, 0.0, 1.0); input.demand[1] = std::clamp(land.commercial.potential_development_pressure, 0.0, 1.0); input.demand[2] = std::clamp(land.industrial.potential_development_pressure, 0.0, 1.0); input.demand[3] = (input.demand[0] + input.demand[1]) * 0.5; input.demand[4] = std::clamp(land.office.potential_development_pressure, 0.0, 1.0);
-                            if (utility_world.total_population() == 0U) {
+                            input.starter_bootstrap = false;
+                            if (utility_world.total_population() == 0U &&
+                                parcel_buildings.metrics().building_count == 0U) {
                                 const auto parcels = parcel_buildings.parcels_for_chunk(
                                     static_cast<std::uint32_t>(i));
                                 const bool has_residential_seed = std::any_of(parcels.begin(), parcels.end(),
@@ -8167,7 +8169,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                                         return parcel.land_use == building::BuildingUse::Residential ||
                                             parcel.land_use == building::BuildingUse::Mixed;
                                     });
-                                if (has_residential_seed) input.demand[0] = std::max(input.demand[0], 0.80);
+                                if (has_residential_seed) {
+                                    input.demand[0] = std::max(input.demand[0], 0.80);
+                                    input.starter_bootstrap = true;
+                                }
                             }
                             input.land_value = std::clamp(visual_land_value.value(i, land_use::LandValueUse::Residential), 0.0, 1.0); input.accessibility = visual_land_value_inputs[i].passenger_accessibility; input.freight_accessibility = visual_land_value_inputs[i].freight_accessibility; input.utility_service = {power_ratio, utility.water_service_reliability, utility.sewage_service_reliability, 1.0, 1.0}; input.utility_capacity = std::min({power_ratio, utility.water_service_reliability, utility.sewage_service_reliability}); input.civic_quality = (visual_outcomes.chunks()[i].health + visual_outcomes.chunks()[i].human_capital) * 0.5; input.tax_burden = i < visual_finance.tax_bases().size() ? visual_finance.tax_bases()[i].residential_burden : 0.0; input.office_tax_burden = i < visual_finance.tax_bases().size() ? visual_finance.tax_bases()[i].office_burden : 0.0;
                         }
@@ -8398,6 +8403,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     const double demand_total = std::accumulate(economy_totals.demand.begin(), economy_totals.demand.end(), 0.0);
                     const double unmet_total = std::accumulate(economy_totals.unmet_demand.begin(), economy_totals.unmet_demand.end(), 0.0);
                     ui::AdvisorInputs advisor_inputs{};
+                    advisor_inputs.population = utility_world.total_population();
                     advisor_inputs.utility_service = {
                         ratio(power_network.metrics().delivered, power_network.metrics().total_demand),
                         ratio(water_network.metrics().delivered, water_network.metrics().total_demand),

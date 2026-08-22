@@ -239,13 +239,17 @@ std::array<double, BuildingUseCount> ParcelBuildingSystem::pressure_for(const Pa
 
 DevelopmentRejectionReason ParcelBuildingSystem::rejection_for(const ParcelRecord& parcel,
     const ParcelDevelopmentInput& input, BuildingUse use, double pressure) const noexcept {
-    if (!input.development_enabled || pressure < config_.development_threshold) return DevelopmentRejectionReason::NoDemand;
+    const bool starter_home = input.starter_bootstrap &&
+        (use == BuildingUse::Residential || use == BuildingUse::Mixed);
+    if (!input.development_enabled || (!starter_home && pressure < config_.development_threshold))
+        return DevelopmentRejectionReason::NoDemand;
     if (parcel.road_access < config_.road_access_threshold) return DevelopmentRejectionReason::NoRoadAccess;
     if (parcel.area < config_.minimum_area) return DevelopmentRejectionReason::ParcelTooSmall;
     if (parcel.land_use != use && parcel.land_use != BuildingUse::Mixed) return DevelopmentRejectionReason::ZoningMismatch;
     const double utility_core = std::min({input.utility_service[0], input.utility_service[1], input.utility_service[2], input.utility_capacity});
     if (utility_core < config_.minimum_utility_service) return DevelopmentRejectionReason::UtilityShortage;
-    if (input.land_value < config_.minimum_land_value) return DevelopmentRejectionReason::LandValueTooLow;
+    if (!starter_home && input.land_value < config_.minimum_land_value)
+        return DevelopmentRejectionReason::LandValueTooLow;
     if ((use == BuildingUse::Industrial || use == BuildingUse::Commercial) && input.freight_accessibility < config_.minimum_freight_access) return DevelopmentRejectionReason::FreightConstraint;
     return DevelopmentRejectionReason::None;
 }
@@ -387,6 +391,9 @@ ParcelBuildingMetrics ParcelBuildingSystem::tick(std::uint64_t tick_value,
                     parcel.development_pressure.end()) - parcel.development_pressure.begin())) :
             static_cast<std::size_t>(parcel.land_use);
         const auto use = static_cast<BuildingUse>(best); auto reason = rejection_for(parcel, inputs[parcel.chunk_index], use, parcel.development_pressure[best]);
+        if (reason == DevelopmentRejectionReason::None &&
+            inputs[parcel.chunk_index].starter_bootstrap && starts > 0U)
+            reason = DevelopmentRejectionReason::RateLimited;
         if (reason == DevelopmentRejectionReason::None && starts >= config_.maximum_starts) reason = DevelopmentRejectionReason::RateLimited;
         if (reason != DevelopmentRejectionReason::None) { ++metrics_.rejected_reasons[static_cast<std::size_t>(reason)]; continue; }
         if (start_development(parcel, use, inputs[parcel.chunk_index], tick_value).id != 0U) ++starts;

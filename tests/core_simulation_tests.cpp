@@ -445,6 +445,32 @@ void statistical_development_scenario_tests() {
     for (std::uint64_t tick = 0; tick < 32U; ++tick) (void)constrained.tick(tick, constrained_input, true);
     CHECK(constrained.metrics().building_count == 0U); CHECK(constrained.metrics().rejected_reasons[static_cast<std::size_t>(building::DevelopmentRejectionReason::UtilityShortage)] > 0U);
 
+    // A zoned, serviced empty city must be able to start its first home even
+    // after land value and ordinary demand have collapsed. The bootstrap is
+    // explicitly residential and still respects utility constraints.
+    auto bootstrap_formation = one_formation;
+    bootstrap_formation[0].usable_fraction = 1.0;
+    building::ParcelBuildingSystem bootstrap(1U, config);
+    CHECK(bootstrap.rebuild_dirty(bootstrap_formation) == 1U);
+    CHECK(bootstrap.metrics().parcel_count > 1U);
+    std::vector<building::ParcelDevelopmentInput> bootstrap_input(1U);
+    bootstrap_input[0].land_value = 0.0;
+    bootstrap_input[0].demand = {};
+    bootstrap_input[0].utility_service = {1.0, 1.0, 1.0, 1.0, 1.0};
+    bootstrap_input[0].utility_capacity = 1.0;
+    bootstrap_input[0].starter_bootstrap = true;
+    (void)bootstrap.tick(0U, bootstrap_input, true);
+    CHECK(bootstrap.metrics().building_count == 1U);
+    CHECK(bootstrap.metrics().buildings_under_construction == 1U);
+
+    building::ParcelBuildingSystem unserved_bootstrap(1U, config);
+    CHECK(unserved_bootstrap.rebuild_dirty(bootstrap_formation) == 1U);
+    bootstrap_input[0].utility_service[0] = 0.0;
+    (void)unserved_bootstrap.tick(0U, bootstrap_input, true);
+    CHECK(unserved_bootstrap.metrics().building_count == 0U);
+    CHECK(unserved_bootstrap.metrics().rejected_reasons[static_cast<std::size_t>(
+        building::DevelopmentRejectionReason::UtilityShortage)] > 0U);
+
     // Transit raises otherwise equal parcel attractiveness.
     building::ParcelBuildingSystem transit(2U, config); std::vector<building::ParcelFormationInput> transit_formation(2U, formation[0]); CHECK(transit.rebuild_dirty(transit_formation) == 2U);
     std::vector<building::ParcelDevelopmentInput> transit_input(2U, input[0]); transit_input[0].rail_accessibility = 0.0; transit_input[1].rail_accessibility = 1.0;

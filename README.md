@@ -165,8 +165,12 @@ road segments share one projected metre lattice, so their grid phase does not
 restart at a segment boundary. Fill follows the connected road-frontage cells
 rather than adding another translucent layer on repeated clicks. Parcel
 formation samples real terrain slope and water exclusion. Specifically zoned
-parcels evaluate demand for their own use, and an empty city has a small
-residential bootstrap so the first valid home can start construction. City save format v17
+parcels evaluate demand for their own use. While both population and the
+building count are zero, one serviced residential or mixed parcel may bypass
+collapsed demand and land value so the first valid home can start construction;
+road access and power/water/sewage remain mandatory. The zoning panel reports
+live zone, frontage, parcel and construction counts plus the current rejection
+reason. City save format v17
 retains parcel/building identity, lifecycle progress, and the selected immutable
 asset revision; compatible v14-v16 saves rebuild that derived bridge from roads
 and zoning.
@@ -180,8 +184,9 @@ source command batches live under `examples/asset_builder/utilities`.
 The visible City Feed is driven by command results, advisor diagnoses, and city
 news instead of placeholder incidents. A live toast opens the same detailed
 article as its feed entry, and an empty city no longer raises a capacity
-incident before it has any demand. Oil power plants, water plants, and sewage
-plants are separate placeable facilities with a translucent low-poly 3D
+incident or resident civic-coverage emergency before it has any demand. Oil
+power plants, water plants, and sewage plants are separate placeable facilities
+with a translucent low-poly 3D
 preview, road/collision/cost validation, real utility capacity, and a Phase-1
 automatic connection to the nearest aggregate service node. Opaque photographic
 utility materials use their coarse mip colour to avoid camera-dependent grain;

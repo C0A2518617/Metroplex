@@ -5608,12 +5608,22 @@ void advisor_news_tests() {
     CHECK(electricity->causes.size() <= 3U);
 
     AdvisorInputs civic{};
+    civic.population = 1'000U;
     civic.civic_coverage[0] = 0.50;
     civic.civic_capacity[1] = 0.50;
     const auto civic_issues = diagnose_advisor_issues(civic);
     CHECK(std::any_of(civic_issues.begin(), civic_issues.end(), [](const auto& issue) { return issue.issue_key == "civic.fire.coverage"; }));
     CHECK(std::any_of(civic_issues.begin(), civic_issues.end(), [](const auto& issue) { return issue.issue_key == "civic.police.capacity"; }));
     CHECK(!std::any_of(civic_issues.begin(), civic_issues.end(), [](const auto& issue) { return issue.issue_key == "civic.fire.capacity"; }));
+
+    AdvisorInputs empty_city_civic{};
+    empty_city_civic.population = 0U;
+    empty_city_civic.civic_coverage.fill(0.0);
+    empty_city_civic.civic_capacity.fill(0.0);
+    const auto empty_city_issues = diagnose_advisor_issues(empty_city_civic);
+    CHECK(!std::any_of(empty_city_issues.begin(), empty_city_issues.end(), [](const auto& issue) {
+        return issue.issue_key.starts_with("civic.");
+    }));
 
     AdvisorSystem advisor(8U);
     AdvisorInputs congestion{};

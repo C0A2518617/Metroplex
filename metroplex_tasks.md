@@ -2,7 +2,7 @@
 
 Codex向け開発タスク。マーケティング作業、Steamworks入力、動画制作等は含めない。
 
-- 最終更新: 2026-08-22
+- 最終更新: 2026-08-23
 - 基準commit: `7a0552a`
 - 作業branch: `codex/asset-builder-phase1`
 - 必須ビルド: `web-ui-release`
@@ -106,6 +106,7 @@ Codex向け開発タスク。マーケティング作業、Steamworks入力、�
 - [x] DX12 smoke、WebView inline script構文検査、実WebViewのNew → Array 5 → Preview → Save → Build成功
 - [x] `8ab02a0` / `78ac6d2`の独立read-only reviewでP0/P1指摘なし
 - [x] 2026-08-22 UI truthfulness更新後の`web-ui-release` build、Web UI semantic verifier、DX12 smoke成功
+- [x] 2026-08-23 初回住宅bootstrap、人口0 civic通知抑制、ゾーニング拒否理由表示後の`web-ui-release` build、全CTest 20 / 20、Web UI script構文検査成功
 - [ ] 現HEADのperformance 3-runと60分soak
 
 主な直近commit:
@@ -225,14 +226,14 @@ New Gameとプレイヤーの道路・ゾーン操作へ接続したvertical sli
 - [x] 道路segmentごとにgrid位相を再始動せず、正規化した道路方向と共有1m latticeへcell中心を投影してsegment境界のずれを除去する
 - [~] zone用途、道路接続、minimum lot、utility policy、実terrain slope / water exclusionをparcelへ投影し、人工的な`chunk_index % BuildingUseCount`用途割当を製品経路から除去。zone密度上限のparcel投影は残る
 - [x] Standard開始時に全chunkへ接続したスターター電力、上水源・浄水、下水処理を各1基用意し、通常UIだけで最初の住宅が成立する
-- [x] 表示terrain外側のparcelを捨てず最寄りaggregate chunkへ割り当て、明示zoneは都市全体で最大の別用途需要ではなく自身の用途を評価する。人口0では住宅需要にbootstrap floorを設ける
+- [x] 表示terrain外側のparcelを捨てず最寄りaggregate chunkへ割り当て、明示zoneは都市全体で最大の別用途需要ではなく自身の用途を評価する。人口・建物とも0の場合は、道路と電力・上下水を必須のまま需要・最低地価を越えて最初の住宅1棟だけを着工し、以後は通常判定へ戻す
 - [x] ゾーニング時の道路沿い候補gridをcursor周辺限定から全道路cacheへ変更し、標準奥行を10m、上限を12mにする
 - [x] 石油発電所、給水塔、下水処理場を管線toolから分離し、道路接続・衝突・資金を判定する半透明のbundled Asset配置previewと実utility capacityへ接続する。Phase 1では配置nodeを最寄りaggregate service nodeへ自動接続する
 - [x] 石炭 / 石油 / 原子力 / メガソーラー / 風車 / 給水塔 / 揚水ポンプ / 下水ポンプ / 下水処理 / 埋立地 / 焼却場の11 ProjectをAI Commandから再生成可能にする
 - [x] City Feedの固定demo記事を除去し、建設結果、Advisor診断、News Feedを重要度filter、badge、詳細記事、toastへ接続する。live toastも対応記事を開き、人口も床面積も0の都市ではutility capacity incidentを発生させない
 - [x] 写真由来の不透明utility材は最粗mipの平均色で描画し、カメラ移動時の側面micro-grainを抑制する。窓とalpha mask fenceは必要なdetailを維持する
 - [x] World Save v17へparcel/building lifecycle、同一building identity、選択Asset revisionを格納し、v14–16は道路・zoneから再構築する互換経路を維持する
-- [x] development countsとrejection reasonをWeb UI snapshotへ、固定scenario結果をJSON textとして公開する
+- [x] development countsとrejection reasonをWeb UI snapshotへ、固定scenario結果をJSON textとして公開する。ゾーニングUIに直近の主拒否理由とzone / 接道 / parcel / 建設中の実数を日本語表示し、人口0では住民向け公共サービス不足を緊急通知しない
 - [~] `road → residential zone → under construction → active authored building`を固定tickで実行するlogic/text testは合格。固定cameraの3 screenshot自動出力は未実装
 
 **この縦切りでは実装しない:** 隣接する既存parcelの買収・統合、居住者補償、複雑な不整形敷地、建物mesh同士の結合。

@@ -8,6 +8,8 @@ Parcel formation is dirty-chunk based. `ParcelFormationInput` provides municipal
 
 Development pressure is bounded to `[0,1]` and combines demand, vacancy, available floor space, land value, road/rail accessibility, utilities and capacity, civic quality, freight access, construction materials, tax burden and municipality condition. Evaluation cadence, parcel/building budgets and starts-per-update cap bound work. The deterministic cursor and tie order are persisted.
 
+The playable empty-city path has an explicit one-building bootstrap. When both population and the building count are zero and a residential or mixed parcel exists, exactly one project may bypass ordinary demand pressure and minimum land value. Road access, parcel size, zoning and core power/water/sewage service are still enforced. As soon as that project starts, subsequent parcels return to the normal market rules. The Web UI receives cumulative rejection counters and derives a recent leading reason for the zoning panel, alongside zone-cell, frontage-cell, parcel, construction and completion counts.
+
 The lifecycle is `Vacant → Planned → UnderConstruction → Active → Declining → Abandoned → RedevelopmentCandidate → Demolished`. Construction duration varies by low/medium/high density and completion is held if material availability is critically low. Occupancy approaches demand through smoothing. Sustained low occupancy or viability decays condition; renewed demand and services can recover stock. Mixed-use buildings retain independent residential and commercial shares/capacity/occupancy.
 
 ## Authored growable buildings
