@@ -2,9 +2,13 @@
 
 #include "engine/transport/road_corridor.h"
 #include "engine/transport/road_geometry.h"
+#include "engine/terrain/terrain_heightfield.h"
+#include "engine/terrain/water_geography.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <limits>
 #include <map>
 #include <tuple>
 
@@ -117,6 +121,7 @@ std::vector<ParcelFormationInput> build_zoned_parcel_formation(
     config.maximum_frontage = std::max(config.minimum_frontage, config.maximum_frontage);
     config.parcel_depth = std::max(config.frontage_cell_size, config.parcel_depth);
     config.road_search_radius = std::max(1.0, config.road_search_radius);
+    config.maximum_buildable_slope = std::max(0.01, config.maximum_buildable_slope);
     std::vector<ParcelFormationInput> result(world.chunks().size());
     for (auto& input : result) input.use_explicit_candidates = true;
 
@@ -185,6 +190,45 @@ std::vector<ParcelFormationInput> build_zoned_parcel_formation(
                     candidate.road_id = cells[begin].road.road_id;
                     candidate.land_use = cells[begin].use;
                     candidate.road_access = 1.0;
+                    const double half_frontage = frontage * 0.5;
+                    const double half_depth = config.parcel_depth * 0.5;
+                    const std::array<std::pair<double, double>, 5> sample_offsets{{
+                        {0.0, 0.0}, {-half_frontage, -half_depth}, {half_frontage, -half_depth},
+                        {half_frontage, half_depth}, {-half_frontage, half_depth}}};
+                    double minimum_height = std::numeric_limits<double>::max();
+                    double maximum_height = std::numeric_limits<double>::lowest();
+                    std::size_t water_samples = 0U;
+                    for (const auto [along_offset, depth_offset] : sample_offsets) {
+                        const auto sample_x = candidate.footprint.center_x +
+                            tangent_x * along_offset + normal_x * depth_offset;
+                        const auto sample_z = candidate.footprint.center_z +
+                            tangent_z * along_offset + normal_z * depth_offset;
+                        if (config.terrain != nullptr) {
+                            const auto sample_height = static_cast<double>(
+                                config.terrain->sample_render_height(sample_x, sample_z));
+                            minimum_height = std::min(minimum_height, sample_height);
+                            maximum_height = std::max(maximum_height, sample_height);
+                        }
+                        if (config.water != nullptr && config.terrain != nullptr &&
+                            config.water->sample(sample_x, sample_z,
+                                config.terrain->config().sample_spacing).status ==
+                                terrain::WaterSampleStatus::Water)
+                            ++water_samples;
+                    }
+                    if (config.terrain != nullptr) {
+                        const auto slope = (maximum_height - minimum_height) /
+                            std::max(frontage, config.parcel_depth);
+                        candidate.terrain_suitability = std::clamp(
+                            1.0 - slope / config.maximum_buildable_slope, 0.0, 1.0);
+                        ++result_metrics.terrain_sampled_parcels;
+                        if (candidate.terrain_suitability < 0.35) ++result_metrics.steep_parcels;
+                    }
+                    if (config.water != nullptr) {
+                        candidate.water_exclusion = static_cast<double>(water_samples) /
+                            static_cast<double>(sample_offsets.size());
+                        ++result_metrics.water_sampled_parcels;
+                        if (candidate.water_exclusion > 0.50) ++result_metrics.water_blocked_parcels;
+                    }
                     const auto chunk_index = chunk_index_at(world, candidate.footprint.center_x,
                         candidate.footprint.center_z, config.chunk_world_size);
                     if (chunk_index >= result.size()) {

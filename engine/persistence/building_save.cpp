@@ -43,9 +43,45 @@ bool validate(const building::ParcelBuildingPersistentState& state) {
 
 } // namespace
 
+bool encode_building_state(const building::ParcelBuildingPersistentState& state,
+    std::vector<std::uint8_t>& bytes, BuildingSaveError* error) {
+    if (!validate(state)) {
+        set_error(error, BuildingSaveErrorCode::InvalidState, "building state is invalid");
+        return false;
+    }
+    Writer payload;
+    write_state(payload, state);
+    bytes = std::move(payload.bytes);
+    if (error != nullptr) *error = {};
+    return true;
+}
+
+bool decode_building_state(std::span<const std::uint8_t> bytes,
+    building::ParcelBuildingPersistentState& state, BuildingSaveError* error,
+    std::uint32_t version) {
+    if (version == 0U || version > BuildingSaveVersion) {
+        set_error(error, BuildingSaveErrorCode::UnsupportedVersion, "unsupported building state version");
+        return false;
+    }
+    Reader reader{bytes};
+    building::ParcelBuildingPersistentState decoded{};
+    if (!read_state(reader, version, decoded) || reader.offset != bytes.size()) {
+        set_error(error, BuildingSaveErrorCode::Truncated, "invalid building state payload");
+        return false;
+    }
+    if (!validate(decoded)) {
+        set_error(error, BuildingSaveErrorCode::InvalidState, "building state failed validation");
+        return false;
+    }
+    state = std::move(decoded);
+    if (error != nullptr) *error = {};
+    return true;
+}
+
 bool save_buildings(const std::filesystem::path& path, const building::ParcelBuildingPersistentState& state, BuildingSaveError* error) {
-    if (!validate(state)) { set_error(error, BuildingSaveErrorCode::InvalidState, "building state is invalid"); return false; }
-    Writer payload; write_state(payload, state); Writer file; file.pod(BuildingSaveMagic); file.pod(BuildingSaveVersion); file.pod(EndianMarker); file.pod(static_cast<std::uint64_t>(payload.bytes.size())); file.pod(checksum(payload.bytes)); file.bytes.insert(file.bytes.end(), payload.bytes.begin(), payload.bytes.end());
+    std::vector<std::uint8_t> payload_bytes;
+    if (!encode_building_state(state, payload_bytes, error)) return false;
+    Writer file; file.pod(BuildingSaveMagic); file.pod(BuildingSaveVersion); file.pod(EndianMarker); file.pod(static_cast<std::uint64_t>(payload_bytes.size())); file.pod(checksum(payload_bytes)); file.bytes.insert(file.bytes.end(), payload_bytes.begin(), payload_bytes.end());
     const auto temporary = std::filesystem::path(path.string() + ".tmp"); { std::ofstream output(temporary, std::ios::binary | std::ios::trunc); if (!output) { set_error(error, BuildingSaveErrorCode::Io, "cannot open building save temporary file"); return false; } output.write(reinterpret_cast<const char*>(file.bytes.data()), static_cast<std::streamsize>(file.bytes.size())); if (!output) { set_error(error, BuildingSaveErrorCode::Io, "cannot write building save"); return false; } }
     std::error_code fs_error; std::filesystem::remove(path, fs_error); fs_error.clear(); std::filesystem::rename(temporary, path, fs_error); if (fs_error) { std::filesystem::remove(temporary); set_error(error, BuildingSaveErrorCode::Io, "cannot replace building save"); return false; }
     if (error != nullptr) *error = {}; return true;
@@ -61,9 +97,7 @@ bool load_buildings(const std::filesystem::path& path, building::ParcelBuildingP
     if ((version != 1U && version != BuildingSaveVersion) || endian != EndianMarker) { set_error(error, BuildingSaveErrorCode::UnsupportedVersion, "unsupported building save version or endian"); return false; }
     if (payload_size != bytes.size() - reader.offset) { set_error(error, BuildingSaveErrorCode::Bounds, "invalid building save payload size"); return false; }
     const auto payload = std::span<const std::uint8_t>(bytes).subspan(reader.offset); if (checksum(payload) != stored_checksum) { set_error(error, BuildingSaveErrorCode::ChecksumMismatch, "building save checksum mismatch"); return false; }
-    Reader payload_reader{payload}; building::ParcelBuildingPersistentState decoded{}; if (!read_state(payload_reader, version, decoded) || payload_reader.offset != payload.size()) { set_error(error, BuildingSaveErrorCode::Truncated, "invalid building save payload"); return false; }
-    if (!validate(decoded)) { set_error(error, BuildingSaveErrorCode::InvalidState, "building save failed validation"); return false; }
-    state = std::move(decoded); if (error != nullptr) *error = {}; return true;
+    return decode_building_state(payload, state, error, version);
 }
 
 } // namespace metroplex::persistence

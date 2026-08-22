@@ -1,4 +1,5 @@
 #include "engine/persistence/world_save.h"
+#include "engine/persistence/building_save.h"
 
 // Keep save serialization coupled to aggregate freight state layout changes.
 
@@ -1070,6 +1071,29 @@ bool read_building_development(Reader& r, building::BuildingDevelopmentPersisten
     return true;
 }
 
+void write_parcel_buildings(Writer& writer, const WorldSaveState& state) {
+    writer.boolean(state.has_parcel_buildings);
+    if (!state.has_parcel_buildings) return;
+    std::vector<std::uint8_t> bytes;
+    BuildingSaveError ignored;
+    if (!encode_building_state(state.parcel_buildings, bytes, &ignored)) bytes.clear();
+    writer.u64(static_cast<std::uint64_t>(bytes.size()));
+    writer.bytes_raw(bytes);
+}
+
+bool read_parcel_buildings(Reader& reader, WorldSaveState& state, std::uint32_t section_version) {
+    if (!reader.boolean(state.has_parcel_buildings)) return false;
+    if (!state.has_parcel_buildings) return true;
+    std::uint64_t size = 0U;
+    if (!reader.u64(size) || size == 0U || size > 2ULL * 1024ULL * 1024ULL * 1024ULL ||
+        size > reader.remaining()) return false;
+    std::span<const std::uint8_t> bytes;
+    if (!reader.raw(bytes, static_cast<std::size_t>(size))) return false;
+    BuildingSaveError ignored;
+    return decode_building_state(bytes, state.parcel_buildings, &ignored,
+        std::min(section_version, BuildingSaveVersion));
+}
+
 void write_asset_revision(Writer& w, const assets::AssetRevision& revision) {
     for (const auto word : revision.id.words) w.u32(word);
     w.u64(revision.revision);
@@ -1143,6 +1167,7 @@ std::uint32_t section_version(SaveSectionId id) noexcept {
     if (id == SaveSectionId::BuildingDevelopment) return 2U;
     if (id == SaveSectionId::Zoning) return 2U;
     if (id == SaveSectionId::Rail) return 4U;
+    if (id == SaveSectionId::ParcelBuildings) return BuildingSaveVersion;
     if (id == SaveSectionId::Economy || id == SaveSectionId::HousingLandUse || id == SaveSectionId::LandValue || id == SaveSectionId::MunicipalFinance) return 2U;
     return 1U;
 }
@@ -1170,6 +1195,7 @@ std::vector<SectionBytes> build_sections(const WorldSaveState& state) {
     add(SaveSectionId::GoodsFlow, [&state](Writer& w) { write_goods_flow(w, state.goods_flow); });
     add(SaveSectionId::MunicipalFinance, [&state](Writer& w) { write_municipal_finance(w, state.municipal_finance); });
     add(SaveSectionId::BuildingDevelopment, [&state](Writer& w) { write_building_development(w, state.building_development); });
+    add(SaveSectionId::ParcelBuildings, [&state](Writer& w) { write_parcel_buildings(w, state); });
     add(SaveSectionId::Rail, [&state](Writer& w) { write_rail(w, state.rail); });
     return sections;
 }
@@ -1199,7 +1225,7 @@ bool decode_sections(const std::vector<std::uint8_t>& bytes, WorldSaveState& sta
         entry.id = static_cast<SaveSectionId>(id); entry.version = section_version; directory.push_back(entry);
         if (report != nullptr) report->sections.push_back({entry.id, entry.version, entry.size});
     }
-    bool world_seen = false, economy_seen = false, terrain_seen = false, roads_seen = false, corridors_seen = false, zoning_seen = false, land_use_seen = false, migration_seen = false, water_seen = false, sewage_seen = false, power_seen = false, land_value_seen = false, civic_seen = false, outcomes_seen = false, transport_seen = false, goods_seen = false, finance_seen = false, building_seen = false, rail_seen = false;
+    bool world_seen = false, economy_seen = false, terrain_seen = false, roads_seen = false, corridors_seen = false, zoning_seen = false, land_use_seen = false, migration_seen = false, water_seen = false, sewage_seen = false, power_seen = false, land_value_seen = false, civic_seen = false, outcomes_seen = false, transport_seen = false, goods_seen = false, finance_seen = false, building_seen = false, parcel_buildings_seen = false, rail_seen = false;
     for (const auto& entry : directory) {
         const auto payload = std::span<const std::uint8_t>(bytes).subspan(static_cast<std::size_t>(entry.offset), static_cast<std::size_t>(entry.size));
         if (hash_bytes(payload) != entry.checksum) { error(error_out, SaveErrorCode::ChecksumMismatch, "section checksum mismatch"); return false; }
@@ -1223,13 +1249,16 @@ bool decode_sections(const std::vector<std::uint8_t>& bytes, WorldSaveState& sta
         case SaveSectionId::GoodsFlow: goods_seen = true; ok = read_goods_flow(reader, state.goods_flow); break;
         case SaveSectionId::MunicipalFinance: finance_seen = true; ok = read_municipal_finance(reader, state.municipal_finance, entry.version); break;
         case SaveSectionId::BuildingDevelopment: building_seen = true; ok = read_building_development(reader, state.building_development, entry.version); break;
+        case SaveSectionId::ParcelBuildings: parcel_buildings_seen = true; ok = read_parcel_buildings(reader, state, entry.version); break;
         case SaveSectionId::Rail: rail_seen = true; ok = read_rail(reader, state.rail, entry.version); break;
         default: ok = true; break;
         }
         if (!ok || reader.remaining() != 0U) { const auto message = "invalid save section payload id=" + std::to_string(static_cast<std::uint32_t>(entry.id)) + " remaining=" + std::to_string(reader.remaining()); error(error_out, SaveErrorCode::InvalidRecord, message.c_str()); return false; }
     }
     if (!(world_seen && economy_seen && terrain_seen && roads_seen && zoning_seen && land_use_seen && migration_seen && water_seen && sewage_seen && power_seen && land_value_seen && civic_seen && outcomes_seen && transport_seen && goods_seen && finance_seen && building_seen && rail_seen) ||
-        (version >= 16U && !corridors_seen)) { error(error_out, SaveErrorCode::MissingSection, "mandatory save section is missing"); return false; }
+        (version >= 16U && !corridors_seen) || (version >= 17U && !parcel_buildings_seen)) {
+        error(error_out, SaveErrorCode::MissingSection, "mandatory save section is missing"); return false;
+    }
     {
         std::set<std::pair<corridor::CorridorAssetId, std::uint32_t>> definition_ids;
         for (const auto& definition : state.corridors.embedded_definitions) {
@@ -1577,6 +1606,10 @@ bool decode_sections(const std::vector<std::uint8_t>& bytes, WorldSaveState& sta
         }
         for (const auto value : building_state.capacity) if (!std::isfinite(value) || value < 0.0 || value > development.config.max_capacity_per_chunk + 1.0e-6) { error(error_out, SaveErrorCode::InvalidRecord, "building capacity is invalid"); return false; }
     }
+    if (state.has_parcel_buildings && state.parcel_buildings.dirty_chunks.size() != chunk_count) {
+        error(error_out, SaveErrorCode::InvalidRecord, "parcel building chunk count mismatch");
+        return false;
+    }
     return true;
 }
 
@@ -1592,6 +1625,14 @@ std::uint64_t authoritative_state_hash(const WorldSaveState& state) noexcept {
 bool save_world(const std::filesystem::path& path, const WorldSaveState& state, SaveReport* report, SaveError* error_out) {
     const auto total_start = std::chrono::steady_clock::now();
     if (report != nullptr) *report = {};
+    if (state.has_parcel_buildings) {
+        std::vector<std::uint8_t> validation_bytes;
+        BuildingSaveError building_error;
+        if (!encode_building_state(state.parcel_buildings, validation_bytes, &building_error)) {
+            error(error_out, SaveErrorCode::InvalidRecord, "parcel building save state is invalid");
+            return false;
+        }
+    }
     const auto sections = build_sections(state);
     const auto serialization_end = std::chrono::steady_clock::now();
     const std::uint64_t directory_bytes = static_cast<std::uint64_t>(sections.size()) * 32U;

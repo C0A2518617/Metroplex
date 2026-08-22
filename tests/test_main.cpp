@@ -37,6 +37,7 @@
 #include "engine/civic/civic_outcomes.h"
 #include "engine/land_use/zoning.h"
 #include "engine/persistence/world_save.h"
+#include "engine/persistence/building_save.h"
 #include "engine/simulation/simulation_utils.h"
 #include "engine/transport/mobility_demand.h"
 #include "engine/transport/transport_demand.h"
@@ -4475,6 +4476,14 @@ void construction_ux_regression_tests() {
     const auto roadside_cells = land_use::build_roadside_zoning_grid(roads, 5.0, 0.0,
         {.cell_size = 1.0, .frontage_depth = 4.0, .query_radius = 8.0, .maximum_cells = 512U});
     CHECK(!roadside_cells.empty());
+    const auto complete_roadside_cells = land_use::build_complete_roadside_zoning_grid(roads,
+        {.cell_size = 1.0, .frontage_depth = 10.0, .maximum_cells = 4'096U});
+    CHECK(complete_roadside_cells.size() > roadside_cells.size());
+    const auto repeated_complete_cells = land_use::build_complete_roadside_zoning_grid(roads,
+        {.cell_size = 1.0, .frontage_depth = 10.0, .maximum_cells = 4'096U});
+    CHECK(repeated_complete_cells.size() == complete_roadside_cells.size());
+    CHECK(repeated_complete_cells.front().minimum_x == complete_roadside_cells.front().minimum_x);
+    CHECK(repeated_complete_cells.back().maximum_z == complete_roadside_cells.back().maximum_z);
     for (const auto& cell : roadside_cells) {
         CHECK(std::abs((cell.maximum_x - cell.minimum_x) - 1.0) < 1.0e-9);
         CHECK(std::abs((cell.maximum_z - cell.minimum_z) - 1.0) < 1.0e-9);
@@ -4848,6 +4857,12 @@ void player_ui_command_tests() {
     CHECK(validate_command(commands[1]).success());
     PlayerCommand utility_command{5U, PlaceUtilityLineCommand{UtilityNetworkKind::Water, 10U, 11U, 100.0}};
     CHECK(validate_command(utility_command).success());
+    PlayerCommand utility_facility{6U, PlaceUtilityFacilityCommand{
+        UtilityFacilityKind::PowerSubstation, 4.0, 8.0, 0.0, 250.0}};
+    CHECK(validate_command(utility_facility).success());
+    PlayerCommand invalid_utility_facility{7U, PlaceUtilityFacilityCommand{
+        UtilityFacilityKind::WaterPlant, NAN, 8.0, 0.0, 250.0}};
+    CHECK(validate_command(invalid_utility_facility).code == CommandResultCode::InvalidLocation);
     PlayerCommand invalid{3U, SetTaxRateCommand{finance::RevenueCategory::Sales, 1.5}};
     const auto invalid_result = validate_command(invalid);
     CHECK(invalid_result.code == CommandResultCode::InvalidInput);
@@ -7198,6 +7213,9 @@ void persistence_tests() {
     state.outcomes = outcomes.capture_persistent_state();
     building::BuildingDevelopmentSystem development(world);
     state.building_development = development.capture_persistent_state();
+    building::ParcelBuildingSystem parcel_building_save(world.chunks().size());
+    state.has_parcel_buildings = true;
+    state.parcel_buildings = parcel_building_save.capture_persistent_state();
     municipal_finance.tick(0, world, economy, housing, land_use, civic_system, roads);
     state.municipal_finance = municipal_finance.capture_persistent_state();
     state.land_use = land_use.capture_persistent_state();
@@ -7279,12 +7297,19 @@ void persistence_tests() {
         return section.id == persistence::SaveSectionId::Rail;
     });
     CHECK(rail_section != save_report.sections.end() && rail_section->version == 4U);
+    const auto parcel_building_section = std::find_if(save_report.sections.begin(), save_report.sections.end(), [](const auto& section) {
+        return section.id == persistence::SaveSectionId::ParcelBuildings;
+    });
+    CHECK(parcel_building_section != save_report.sections.end() &&
+        parcel_building_section->version == persistence::BuildingSaveVersion);
     persistence::WorldSaveState loaded{};
     persistence::SaveReport load_report{};
     CHECK(persistence::load_world(path, loaded, &load_report, &error));
     CHECK(load_report.format_version == persistence::SaveFormatVersion);
     CHECK(loaded.terrain.config.generator_version == terrain::terrain_generator_legacy_version);
     CHECK(loaded.zoning.designations.size() == 1U);
+    CHECK(loaded.has_parcel_buildings &&
+        loaded.parcel_buildings.dirty_chunks.size() == world.chunks().size());
     CHECK(std::abs(loaded.zoning.designations.front().area.rotation - 0.625) < 1.0e-12);
     CHECK(loaded.rail.services.size() == 1U &&
         loaded.rail.services.front().stop_points == expected_rail_save_stops &&

@@ -685,6 +685,11 @@ PlayerCommandResult validate_command(const PlayerCommand& command) noexcept {
             if (payload.from == 0U || payload.to == 0U || payload.from == payload.to || !finite(payload.capacity) || payload.capacity <= 0.0) {
                 result.code = CommandResultCode::InfrastructureConflict;
             }
+        } else if constexpr (std::is_same_v<T, PlaceUtilityFacilityCommand>) {
+            if (!finite(payload.x) || !finite(payload.z) || !finite(payload.rotation))
+                result.code = CommandResultCode::InvalidLocation;
+            else if (!finite(payload.capacity) || payload.capacity <= 0.0)
+                result.code = CommandResultCode::CapacityConstraint;
         } else if constexpr (std::is_same_v<T, SetTaxRateCommand>) {
             if (!finite(payload.rate) || payload.rate < 0.0 || payload.rate > 0.20) result.code = CommandResultCode::InvalidInput;
         } else if constexpr (std::is_same_v<T, SetFundingCommand>) {

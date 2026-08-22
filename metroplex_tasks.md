@@ -215,8 +215,12 @@ New Gameとプレイヤーの道路・ゾーン操作へ接続したvertical sli
 
 - [x] New Game reset後にparcel formation stateを再初期化し、空のまま固定しない
 - [x] 道路作成・削除、Undo / Redo、ゾーン作成・消去から再形成し、実際の道路正面へ4–8m間口 × 10m奥行のparcelを形成する
-- [~] zone用途、道路接続、minimum lot、utility policyをparcelへ投影し、人工的な`chunk_index % BuildingUseCount`用途割当を製品経路から除去。zone密度上限と実terrain / water samplingは次段
+- [~] zone用途、道路接続、minimum lot、utility policy、実terrain slope / water exclusionをparcelへ投影し、人工的な`chunk_index % BuildingUseCount`用途割当を製品経路から除去。zone密度上限のparcel投影は残る
 - [x] Standard開始時に全chunkへ接続したスターター電力、上水源・浄水、下水処理を各1基用意し、通常UIだけで最初の住宅が成立する
+- [x] ゾーニング時の道路沿い候補gridをcursor周辺限定から全道路cacheへ変更し、標準奥行を10m、上限を12mにする
+- [x] 変電所、浄水場、下水処理場を管線toolから分離し、道路接続・衝突・資金を判定する半透明low-poly 3D配置previewと実utility capacityへ接続する
+- [x] City Feedの固定demo記事を除去し、建設結果、Advisor診断、News Feedを重要度filter、badge、詳細記事、toastへ接続する
+- [x] World Save v17へparcel/building lifecycle、同一building identity、選択Asset revisionを格納し、v14–16は道路・zoneから再構築する互換経路を維持する
 - [x] development countsとrejection reasonをWeb UI snapshotへ、固定scenario結果をJSON textとして公開する
 - [~] `road → residential zone → under construction → active authored building`を固定tickで実行するlogic/text testは合格。固定cameraの3 screenshot自動出力は未実装
 

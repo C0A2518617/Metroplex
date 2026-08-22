@@ -4,7 +4,9 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <span>
 #include <string>
+#include <vector>
 
 namespace metroplex::persistence {
 
@@ -16,5 +18,10 @@ struct BuildingSaveError { BuildingSaveErrorCode code = BuildingSaveErrorCode::N
 
 bool save_buildings(const std::filesystem::path& path, const building::ParcelBuildingPersistentState& state, BuildingSaveError* error = nullptr);
 bool load_buildings(const std::filesystem::path& path, building::ParcelBuildingPersistentState& state, BuildingSaveError* error = nullptr);
+bool encode_building_state(const building::ParcelBuildingPersistentState& state,
+    std::vector<std::uint8_t>& bytes, BuildingSaveError* error = nullptr);
+bool decode_building_state(std::span<const std::uint8_t> bytes,
+    building::ParcelBuildingPersistentState& state, BuildingSaveError* error = nullptr,
+    std::uint32_t version = BuildingSaveVersion);
 
 } // namespace metroplex::persistence

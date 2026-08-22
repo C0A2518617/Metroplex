@@ -54,6 +54,86 @@
     RailMenu: '[data-tool="transit"]'
   };
   let lastTutorialKey = '';
+  let cityFeedInitialized = false;
+  const knownCityFeedIds = new Set();
+
+  const openLiveCityFeedArticle = item => {
+    const layer = document.getElementById('articleLayer');
+    if (!layer) return;
+    const time = item.time || '';
+    document.getElementById('articleKicker').textContent =
+      `${String(item.tier || 'daily').toUpperCase()} · ${item.category || '都市'}${time ? ` · ${time}` : ''}`;
+    document.getElementById('articleTitle').textContent = item.title || '都市の変化';
+    document.getElementById('articleBody').textContent = item.summary || item.title || '';
+    const chain = document.getElementById('articleChain');
+    chain.textContent = '';
+    const stages = [item.cause, item.title].filter(Boolean);
+    stages.forEach((label, index) => {
+      if (index) {
+        const arrow = document.createElement('span');
+        arrow.className = 'cause-arr';
+        chain.appendChild(arrow);
+      }
+      const node = document.createElement('div');
+      node.className = 'cause-node' + (index === stages.length - 1 ? ' result' : '');
+      node.textContent = label;
+      chain.appendChild(node);
+    });
+    const factors = document.getElementById('articleFactors');
+    factors.textContent = '';
+    if (item.action) {
+      const action = document.createElement('span');
+      action.className = 'cause-factor';
+      action.textContent = item.action;
+      factors.appendChild(action);
+    }
+    layer.classList.add('open');
+  };
+
+  const updateCityFeed = items => {
+    if (!Array.isArray(items)) return;
+    const list = document.getElementById('feedList');
+    const badge = document.getElementById('feedBadge');
+    if (!list || !badge) return;
+    const activeTier = document.querySelector('.feed-filter.active')?.dataset.tier || 'all';
+    list.textContent = '';
+    const visibleItems = items.slice(0, 64);
+    visibleItems.forEach(item => {
+      const tier = ['crucial', 'important', 'daily'].includes(item.tier) ? item.tier : 'daily';
+      const button = document.createElement('button');
+      button.className = 'feed-item';
+      button.dataset.tier = tier;
+      button.hidden = activeTier !== 'all' && activeTier !== tier;
+      const title = document.createElement('div');
+      title.className = 'feed-title';
+      title.textContent = item.title || '都市の変化';
+      const meta = document.createElement('div');
+      meta.className = 'feed-meta';
+      const category = document.createElement('span');
+      category.textContent = item.category || '都市';
+      const tag = document.createElement('span');
+      tag.className = 'feed-tag';
+      tag.textContent = tier.toUpperCase();
+      meta.append(category, tag);
+      button.append(title, meta);
+      button.addEventListener('click', () => openLiveCityFeedArticle(item));
+      list.appendChild(button);
+      const id = String(item.id || `${tier}:${item.title}`);
+      if (cityFeedInitialized && !knownCityFeedIds.has(id) && tier !== 'daily')
+        pushToast({ title: item.title || '都市の変化', tag: tier.toUpperCase(), tier, linger: tier === 'crucial' ? false : undefined });
+      knownCityFeedIds.add(id);
+    });
+    if (!visibleItems.length) {
+      const empty = document.createElement('div');
+      empty.className = 'feed-empty';
+      empty.textContent = '都市の変化はまだありません';
+      list.appendChild(empty);
+    }
+    const warnings = visibleItems.filter(item => item.tier === 'crucial' || item.tier === 'important').length;
+    badge.textContent = String(warnings);
+    badge.hidden = warnings === 0;
+    cityFeedInitialized = true;
+  };
 
   const updateTutorial = tutorial => {
     const card = document.getElementById('tutorialCard');
@@ -119,9 +199,9 @@
       if (item.includes('警察') || item.includes('交番')) return ['Civic', 'CivicPolice'];
       if (item.includes('病院')) return ['Civic', 'CivicHealthcare'];
       if (item.includes('学校') || item.includes('大学')) return ['Civic', 'CivicEducation'];
-      if (item.includes('変電') || item.includes('発電')) return ['Utilities', 'UtilityPower'];
-      if (item.includes('下水')) return ['Utilities', 'UtilitySewage'];
-      if (item.includes('浄水')) return ['Utilities', 'UtilityWater'];
+      if (item.includes('送電線')) return ['Utilities', 'UtilityPower'];
+      if (item.includes('下水管')) return ['Utilities', 'UtilitySewage'];
+      if (item.includes('水道管')) return ['Utilities', 'UtilityWater'];
     }
     return [];
   };
@@ -157,6 +237,16 @@
           label.includes('滑らか') ? 'Smooth' : label.includes('勾配') ? 'Slope' : 'Raise';
         send({ type:'terrainTool', mode });
         return;
+      }
+      if (document.querySelector('.tool.selected')?.dataset.tool === 'build') {
+        const label = contextChip.textContent || '';
+        const facilityKind = label.includes('変電') || label.includes('発電') ? 'Power' :
+          label.includes('浄水') || label.includes('ポンプ') ? 'Water' :
+          label.includes('下水処理') ? 'Sewage' : '';
+        if (facilityKind) {
+          send({ type:'utilityFacility', kind:facilityKind });
+          return;
+        }
       }
       const controls = contextControl(contextChip);
       controls.forEach(name => send({ type: 'control', name }));
@@ -398,6 +488,7 @@
       button.classList.toggle('active', index === speedIndex));
     window.updateRoadBuilder?.(state.roadBuilder);
     window.updateLiveRailRoutes?.(state.rail);
+    updateCityFeed(state.cityFeed);
     updateTutorial(state.tutorial);
   });
 })();

@@ -159,6 +159,17 @@ Residential, Commercial, Industrial, and Office at low/medium/high density.
 Zoned parcels select a fitting immutable revision deterministically, show a
 construction proxy, and rebuild on the same parcel at higher levels. Missing or
 oversized authored content falls back to the existing procedural buildings.
+The player zoning overlay caches buildable cells along the complete road
+network (10 m default depth), while interaction queries remain local. Parcel
+formation samples real terrain slope and water exclusion. City save format v17
+retains parcel/building identity, lifecycle progress, and the selected immutable
+asset revision; compatible v14-v16 saves rebuild that derived bridge from roads
+and zoning.
+
+The visible City Feed is driven by command results, advisor diagnoses, and city
+news instead of placeholder incidents. Power substations, water plants, and
+sewage plants are separate placeable facilities with a translucent low-poly 3D
+preview, road/collision/cost validation, and real utility capacity.
 The complete built-in roster is in
 [docs/BUILTIN_GROWABLE_BUILDINGS.md](docs/BUILTIN_GROWABLE_BUILDINGS.md).
 

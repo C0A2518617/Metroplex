@@ -38,6 +38,12 @@ struct RoadsideZoningGridConfig {
     double center_z,
     RoadsideZoningGridConfig config = {});
 
+// Persistent overlay variant. It covers every zoneable surface road; pointer
+// interaction should continue using the bounded query above.
+[[nodiscard]] std::vector<ZoningRect> build_complete_roadside_zoning_grid(
+    const transport::RoadNetworkSource& roads,
+    RoadsideZoningGridConfig config = {});
+
 // Interaction-only state. It deliberately emits ordinary ZoningRect commands so
 // simulation and save formats remain unchanged while the UI gets continuous paint.
 class ZoningPlacementTool {

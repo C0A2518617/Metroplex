@@ -122,6 +122,7 @@ enum class CommandResultCode : std::uint8_t {
 
 enum class NotificationSeverity : std::uint8_t { Info, Notice, Warning, Critical };
 enum class UtilityNetworkKind : std::uint8_t { Water, Sewage, Power };
+enum class UtilityFacilityKind : std::uint8_t { WaterPlant, SewagePlant, PowerSubstation };
 
 struct BuildRoadCommand {
     transport::RoadPlacementRequest request{};
@@ -147,12 +148,20 @@ struct PlaceUtilityLineCommand {
     std::uint64_t to = 0;
     double capacity = 0.0;
 };
+struct PlaceUtilityFacilityCommand {
+    UtilityFacilityKind kind = UtilityFacilityKind::PowerSubstation;
+    double x = 0.0;
+    double z = 0.0;
+    double rotation = 0.0;
+    double capacity = 250.0;
+};
 struct SetTaxRateCommand { finance::RevenueCategory category = finance::RevenueCategory::ResidentialProperty; double rate = 0.0; };
 struct SetFundingCommand { civic::CivicServiceType service = civic::CivicServiceType::Fire; double funding = 1.0; };
 struct SetSimulationSpeedCommand { SimulationSpeed speed = SimulationSpeed::One; };
 
 using PlayerCommandPayload = std::variant<BuildRoadCommand, ApplyZoneCommand, ClearZoneCommand, RemoveRoadCommand,
-    PlaceCivicCommand, PlaceUtilityLineCommand, SetTaxRateCommand, SetFundingCommand, SetSimulationSpeedCommand>;
+    PlaceCivicCommand, PlaceUtilityLineCommand, PlaceUtilityFacilityCommand, SetTaxRateCommand, SetFundingCommand,
+    SetSimulationSpeedCommand>;
 
 struct PlayerCommand {
     std::uint64_t sequence = 0;

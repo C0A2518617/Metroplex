@@ -146,26 +146,34 @@ double parallel_angle_difference(double left, double right) noexcept {
 
 } // namespace
 
-std::vector<ZoningRect> build_roadside_zoning_grid(
-    const transport::RoadNetworkSource& roads, double center_x, double center_z,
+std::vector<ZoningRect> build_roadside_zoning_grid_impl(
+    const transport::RoadNetworkSource& roads, std::optional<ZoningPoint> query_center,
     RoadsideZoningGridConfig config) {
     std::vector<ZoningRect> cells;
-    if (!std::isfinite(center_x) || !std::isfinite(center_z) ||
+    if ((query_center && (!std::isfinite(query_center->x) || !std::isfinite(query_center->z))) ||
         !std::isfinite(config.cell_size) || config.cell_size <= 0.05 ||
         !std::isfinite(config.frontage_depth) || config.frontage_depth < config.cell_size ||
         !std::isfinite(config.query_radius) || config.query_radius <= 0.0 ||
         config.maximum_cells == 0U) return cells;
 
-    config.frontage_depth = std::clamp(config.frontage_depth, config.cell_size, 7.0);
+    config.frontage_depth = std::clamp(config.frontage_depth, config.cell_size, 12.0);
     config.query_radius = std::clamp(config.query_radius, config.cell_size, 256.0);
     const auto padding = config.frontage_depth + 2.0;
-    const transport::RoadWorldPosition minimum{center_x - config.query_radius - padding,
-        center_z - config.query_radius - padding};
-    const transport::RoadWorldPosition maximum{center_x + config.query_radius + padding,
-        center_z + config.query_radius + padding};
+    const transport::RoadWorldPosition minimum{
+        query_center ? query_center->x - config.query_radius - padding : 0.0,
+        query_center ? query_center->z - config.query_radius - padding : 0.0};
+    const transport::RoadWorldPosition maximum{
+        query_center ? query_center->x + config.query_radius + padding : 0.0,
+        query_center ? query_center->z + config.query_radius + padding : 0.0};
 
     std::vector<RoadPolyline> polylines;
-    for (const auto segment_id : roads.segments_in_bounds(minimum, maximum)) {
+    std::vector<transport::RoadSegmentId> segment_ids;
+    if (query_center) segment_ids = roads.segments_in_bounds(minimum, maximum);
+    else {
+        segment_ids.reserve(roads.segments().size());
+        for (const auto& segment : roads.segments()) segment_ids.push_back(segment.id);
+    }
+    for (const auto segment_id : segment_ids) {
         const auto* segment = roads.find_segment(segment_id);
         if (segment == nullptr || segment->grade != transport::RoadGrade::AtGrade) continue;
         const auto* from = roads.find_node(segment->from_node);
@@ -221,7 +229,8 @@ std::vector<ZoningRect> build_roadside_zoning_grid(
                 const auto offset = frontage.half_width + (static_cast<double>(depth) + 0.5) * config.cell_size;
                 const auto x = road_x + normal_x * side * offset;
                 const auto z = road_z + normal_z * side * offset;
-                if (std::hypot(x - center_x, z - center_z) > config.query_radius) continue;
+                if (query_center && std::hypot(x - query_center->x, z - query_center->z) >
+                    config.query_radius) continue;
                 const auto half = config.cell_size * 0.5;
                 const ZoningRect candidate{x - half, z - half, x + half, z + half, rotation};
                 bool intersects_road = false;
@@ -263,12 +272,23 @@ std::vector<ZoningRect> build_roadside_zoning_grid(
     return cells;
 }
 
+std::vector<ZoningRect> build_roadside_zoning_grid(
+    const transport::RoadNetworkSource& roads, double center_x, double center_z,
+    RoadsideZoningGridConfig config) {
+    return build_roadside_zoning_grid_impl(roads, ZoningPoint{center_x, center_z}, config);
+}
+
+std::vector<ZoningRect> build_complete_roadside_zoning_grid(
+    const transport::RoadNetworkSource& roads, RoadsideZoningGridConfig config) {
+    return build_roadside_zoning_grid_impl(roads, std::nullopt, config);
+}
+
 void ZoningPlacementTool::set_cell_size(double size) noexcept {
     if (std::isfinite(size) && size > 0.05) cell_size_ = size;
 }
 
 void ZoningPlacementTool::set_frontage_depth(double depth) noexcept {
-    if (std::isfinite(depth) && depth > 0.05) frontage_depth_ = std::clamp(depth, 0.25, 7.0);
+    if (std::isfinite(depth) && depth > 0.05) frontage_depth_ = std::clamp(depth, 0.25, 12.0);
 }
 
 void ZoningPlacementTool::set_grid_cells(std::vector<ZoningRect> cells) {

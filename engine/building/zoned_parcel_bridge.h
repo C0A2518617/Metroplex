@@ -8,6 +8,11 @@
 #include <cstdint>
 #include <vector>
 
+namespace metroplex::terrain {
+class TerrainHeightfield;
+class WaterGeographySnapshot;
+}
+
 namespace metroplex::building {
 
 struct ZonedParcelBridgeConfig {
@@ -18,6 +23,9 @@ struct ZonedParcelBridgeConfig {
     double parcel_depth = 10.0;
     double road_search_radius = 16.0;
     double frontage_row_tolerance = 1.25;
+    const terrain::TerrainHeightfield* terrain = nullptr;
+    const terrain::WaterGeographySnapshot* water = nullptr;
+    double maximum_buildable_slope = 0.35;
 };
 
 struct ZonedParcelBridgeMetrics {
@@ -26,6 +34,10 @@ struct ZonedParcelBridgeMetrics {
     std::uint64_t formed_parcels = 0;
     std::uint64_t cells_without_road = 0;
     std::uint64_t cells_outside_world = 0;
+    std::uint64_t terrain_sampled_parcels = 0;
+    std::uint64_t water_sampled_parcels = 0;
+    std::uint64_t steep_parcels = 0;
+    std::uint64_t water_blocked_parcels = 0;
 };
 
 [[nodiscard]] std::vector<ParcelFormationInput> build_zoned_parcel_formation(

@@ -1949,55 +1949,8 @@ button {
       <button class="feed-filter" data-tier="important">IMPORTANT</button>
       <button class="feed-filter" data-tier="daily">DAILY</button>
     </div>
-    <div class="panel-scroll">
-      <button class="feed-item" data-feed="blackout" data-tier="crucial">
-        <div class="feed-title">West Industrial で広域停電</div>
-        <div class="feed-meta"><span>電力</span><span class="feed-tag">CRUCIAL</span></div>
-      </button>
-      <button class="feed-item" data-feed="sinkhole" data-tier="crucial">
-        <div class="feed-title">Route 4 の路面が陥没</div>
-        <div class="feed-meta"><span>災害</span><span class="feed-tag">CRUCIAL</span></div>
-      </button>
-      <button class="feed-item" data-feed="storm" data-tier="crucial">
-        <div class="feed-title">強風で足場が倒壊、3街区が通行止</div>
-        <div class="feed-meta"><span>災害</span><span class="feed-tag">CRUCIAL</span></div>
-      </button>
-      <button class="feed-item" data-feed="hospital" data-tier="important">
-        <div class="feed-title">Central Hospital が定員を超過</div>
-        <div class="feed-meta"><span>医療</span><span class="feed-tag">IMPORTANT</span></div>
-      </button>
-      <button class="feed-item" data-feed="housing" data-tier="important">
-        <div class="feed-title">Midtown の住宅価格が 12% 上昇</div>
-        <div class="feed-meta"><span>住宅市場</span><span class="feed-tag">IMPORTANT</span></div>
-      </button>
-      <button class="feed-item" data-feed="traffic" data-tier="important">
-        <div class="feed-title">Route 4 が容量の 112% に到達</div>
-        <div class="feed-meta"><span>交通</span><span class="feed-tag">IMPORTANT</span></div>
-      </button>
-      <button class="feed-item" data-feed="jobs" data-tier="important">
-        <div class="feed-title">West Industrial の失業率が 8.4%</div>
-        <div class="feed-meta"><span>雇用</span><span class="feed-tag">IMPORTANT</span></div>
-      </button>
-      <button class="feed-item" data-feed="bond" data-tier="important">
-        <div class="feed-title">市債利回りが 4.2% に上昇</div>
-        <div class="feed-meta"><span>財政</span><span class="feed-tag">IMPORTANT</span></div>
-      </button>
-      <button class="feed-item" data-feed="hiho" data-tier="daily">
-        <div class="feed-title">工場のシムが「ハイホー」を合唱中</div>
-        <div class="feed-meta"><span>日常</span><span class="feed-tag">DAILY</span></div>
-      </button>
-      <button class="feed-item" data-feed="pigeon" data-tier="daily">
-        <div class="feed-title">鳩が市庁舎の屋根を占拠した</div>
-        <div class="feed-meta"><span>日常</span><span class="feed-tag">DAILY</span></div>
-      </button>
-      <button class="feed-item" data-feed="bench" data-tier="daily">
-        <div class="feed-title">交差点にベンチが1つ、置かれた</div>
-        <div class="feed-meta"><span>日常</span><span class="feed-tag">DAILY</span></div>
-      </button>
-      <button class="feed-item" data-feed="cloud" data-tier="daily">
-        <div class="feed-title">信号待ちの市民が雲を品評している</div>
-        <div class="feed-meta"><span>日常</span><span class="feed-tag">DAILY</span></div>
-      </button>
+    <div class="panel-scroll" id="feedList">
+      <div class="feed-empty">都市の変化はまだありません</div>
     </div>
   </div>
 
@@ -2007,7 +1960,7 @@ button {
 
   <div class="news-dock">
     <div class="toasts" id="toastStack"></div>
-    <button class="news-pill" id="feedBtn"><span>☰</span><span>City Feed</span><span class="badge">3</span></button>
+    <button class="news-pill" id="feedBtn"><span>☰</span><span>City Feed</span><span class="badge" id="feedBadge" hidden>0</span></button>
   </div>
 
   <div class="context-dock" id="contextDock">
@@ -2641,8 +2594,6 @@ function pushToast({ title, tag, tier, feed, linger }) {
   if (stack.children.length > 4) stack.firstElementChild.remove();
   if (linger !== false) setTimeout(() => { if (el.parentNode) remove(); }, linger || (tier === 'crucial' ? 12000 : 5000));
 }
-pushToast({ title:'West Industrial で広域停電', tag:'CRUCIAL', tier:'crucial', feed:'blackout', linger:false });
-pushToast({ title:'Route 4 の路面が陥没', tag:'CRUCIAL', tier:'crucial', feed:'sinkhole', linger:false });
 
 mapBtn.onclick = () => overview.classList.toggle('active');
 overview.onclick = () => overview.classList.remove('active');
@@ -3629,7 +3580,7 @@ window.updateRailLineBuilder = updateRailLineBuilder;
 const DEPTH_STEPS = [1, 2, 5, 10];
 let depthStep = 1;
 let assistValueKey = 'roads';
-const assistValues = { roads:0, zones:4 };
+const assistValues = { roads:0, zones:10 };
 const depthStepBtn = document.getElementById('depthStep');
 const assistDepthVal = document.getElementById('assistDepthVal');
 const assistDepthLabel = document.getElementById('assistDepthLabel');
@@ -3643,7 +3594,7 @@ function formatDepth(v) {
 function clampDepth(v) {
   return assistValueKey === 'roads'
     ? Math.max(-12, Math.min(30, v))
-    : Math.max(1, Math.min(7, v));
+    : Math.max(1, Math.min(12, v));
 }
 function publishAssistValue() {
   if (!window.chrome?.webview) return;
@@ -3683,7 +3634,7 @@ depthStepBtn.onclick = () => {
   updateDepthUI();
 };
 document.getElementById('depthReset').onclick = () => {
-  assistValues[assistValueKey] = assistValueKey === 'roads' ? 0 : 4;
+  assistValues[assistValueKey] = assistValueKey === 'roads' ? 0 : 10;
   updateDepthUI();
   publishAssistValue();
 };
