@@ -139,7 +139,8 @@ PlacementResult solve(const PlacementRequest& request, const transport::RoadNetw
     const auto can_snap = request.snap_to_road && snap_target.found &&
         snap_target.snap_movement <= request.road_snap_radius;
     const auto& selected = can_snap ? snap_target : nearest;
-    result.aligned_rotation = request.align_to_road && selected.found ?
+    result.aligned_to_road = request.align_to_road && selected.found;
+    result.aligned_rotation = result.aligned_to_road ?
         wrapped_angle(selected.angle + request.rotation) : request.rotation;
     result.footprint.rotation = result.aligned_rotation;
     if (can_snap) {

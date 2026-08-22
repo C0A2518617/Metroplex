@@ -2139,7 +2139,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         placement::PlacementResult utility_facility_preview{};
         double utility_facility_rotation = 0.0;
         double utility_facility_cost = 5000.0;
-        bool utility_facility_snap_enabled = true;
+        bool utility_facility_position_snap_enabled = true;
+        bool utility_facility_angle_snap_enabled = true;
         bool zoning_mode = false;
         bool zoning_erase = false;
         bool zoning_view = false;
@@ -6025,9 +6026,15 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     if (const auto name = web_json_string(message, "name")) {
                         if (*name == "RailSnap") {
                             if (player_ui.category == ui::BuildCategory::Rail) rail_snap_enabled = !rail_snap_enabled;
+                        } else if (*name == "FacilityPositionSnap") {
+                            if (player_ui.category == ui::BuildCategory::Utilities)
+                                utility_facility_position_snap_enabled = !utility_facility_position_snap_enabled;
+                        } else if (*name == "FacilityAngleSnap") {
+                            if (player_ui.category == ui::BuildCategory::Utilities)
+                                utility_facility_angle_snap_enabled = !utility_facility_angle_snap_enabled;
                         } else if (*name == "Snap" || *name == "SnapMaster" || *name == "スナップ") {
                             if (player_ui.category == ui::BuildCategory::Utilities)
-                                utility_facility_snap_enabled = !utility_facility_snap_enabled;
+                                utility_facility_position_snap_enabled = !utility_facility_position_snap_enabled;
                             else road_tool.toggle_snapping();
                         }
                         else if (*name == "SnapNode") road_tool.toggle_node_snap();
@@ -6569,9 +6576,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     request.capacity = 250.0;
                     request.service_coverage = 0.85;
                     request.road_connection_radius = 3.0;
-                    request.align_to_road = true;
+                    request.align_to_road = utility_facility_angle_snap_enabled;
                     request.require_road_connection = true;
-                    request.snap_to_road = utility_facility_snap_enabled;
+                    request.snap_to_road = utility_facility_position_snap_enabled;
                     utility_facility_preview = placement::solve(request, road_source, civic_obstacles);
                     if (utility_facility_preview.valid &&
                         utility_facility_cost > visual_finance.cash_balance() + 1.0e-6) {
@@ -8559,8 +8566,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         << ",\"reason\":\"" << json_escape(road_tool.placing() ? std::string_view{road_preview_state.reason} :
                             utility_facility_mode ? std::string_view{utility_facility_preview.reason} :
                             civic_placement_mode ? std::string_view{civic_placement_preview.reason} : std::string_view{"Idle"}) << "\""
-                        << ",\"snapEnabled\":" << (utility_facility_mode && utility_facility_snap_enabled ? "true" : "false")
-                        << ",\"snapped\":" << (utility_facility_mode && utility_facility_preview.snapped_to_road ? "true" : "false") << "}"
+                        << ",\"snapEnabled\":" << (utility_facility_position_snap_enabled ? "true" : "false")
+                        << ",\"snapped\":" << (utility_facility_mode && utility_facility_preview.snapped_to_road ? "true" : "false")
+                        << ",\"positionSnapEnabled\":" << (utility_facility_position_snap_enabled ? "true" : "false")
+                        << ",\"angleSnapEnabled\":" << (utility_facility_angle_snap_enabled ? "true" : "false")
+                        << ",\"positionSnapped\":" << (utility_facility_mode && utility_facility_preview.snapped_to_road ? "true" : "false")
+                        << ",\"angleSnapped\":" << (utility_facility_mode && utility_facility_preview.aligned_to_road ? "true" : "false") << "}"
                         << ",\"rail\":{\"construction\":{\"active\":" << (web_rail_track_active ? "true" : "false")
                         << ",\"valid\":" << (web_rail_construction_valid ? "true" : "false")
                         << ",\"phase\":\"" << web_rail_phase << "\""

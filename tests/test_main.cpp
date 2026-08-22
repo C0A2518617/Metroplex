@@ -4655,6 +4655,41 @@ void construction_ux_regression_tests() {
         {20.0, snapped_preview.footprint.z, 4.0, 4.0, 0.0}}};
     const auto blocked_large_preview = placement::solve(snapped_facility, roads, overlapping_rectangle);
     CHECK(!blocked_large_preview.valid && blocked_large_preview.failure == placement::PlacementFailure::Collision);
+
+    RoadNetworkSource diagonal_road;
+    CHECK(place_straight_road(diagonal_road, {0.0, 0.0}, {20.0, 20.0}).success);
+    placement::PlacementRequest independent_snaps{};
+    independent_snaps.x = 10.0; independent_snaps.z = 10.0;
+    independent_snaps.width = 8.0; independent_snaps.depth = 4.0;
+    independent_snaps.road_connection_radius = 3.0;
+    independent_snaps.snap_to_road = true;
+    independent_snaps.align_to_road = true;
+    const auto both_snaps = placement::solve(independent_snaps, diagonal_road);
+    CHECK(both_snaps.valid && both_snaps.snapped_to_road && both_snaps.aligned_to_road);
+    CHECK(std::abs(both_snaps.aligned_rotation - 3.14159265358979323846 * 0.25) < 1.0e-9);
+    CHECK(std::hypot(both_snaps.footprint.x - 10.0, both_snaps.footprint.z - 10.0) > 1.0);
+
+    independent_snaps.align_to_road = false;
+    const auto position_only = placement::solve(independent_snaps, diagonal_road);
+    CHECK(position_only.valid && position_only.snapped_to_road && !position_only.aligned_to_road);
+    CHECK(std::abs(position_only.aligned_rotation) < 1.0e-9);
+    CHECK(std::hypot(position_only.footprint.x - 10.0, position_only.footprint.z - 10.0) > 1.0);
+
+    independent_snaps.snap_to_road = false;
+    independent_snaps.align_to_road = true;
+    const auto angle_only = placement::solve(independent_snaps, diagonal_road);
+    CHECK(angle_only.valid && !angle_only.snapped_to_road && angle_only.aligned_to_road);
+    CHECK(std::abs(angle_only.footprint.x - 10.0) < 1.0e-9 &&
+        std::abs(angle_only.footprint.z - 10.0) < 1.0e-9);
+    CHECK(std::abs(angle_only.aligned_rotation - 3.14159265358979323846 * 0.25) < 1.0e-9);
+
+    independent_snaps.align_to_road = false;
+    const auto neither_snap = placement::solve(independent_snaps, diagonal_road);
+    CHECK(neither_snap.valid && !neither_snap.snapped_to_road && !neither_snap.aligned_to_road);
+    CHECK(std::abs(neither_snap.footprint.x - 10.0) < 1.0e-9 &&
+        std::abs(neither_snap.footprint.z - 10.0) < 1.0e-9 &&
+        std::abs(neither_snap.aligned_rotation) < 1.0e-9);
+
     const std::array<placement::PlacementObstacle, 1> collision{{{5.0, 1.0, 1.0, 1.0, 0.0}}};
     const auto blocked = placement::solve(facility, roads, collision);
     CHECK(!blocked.valid && blocked.failure == placement::PlacementFailure::Collision);

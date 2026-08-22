@@ -2690,7 +2690,8 @@ const assistData = {
     { icon:'◉', label:'ブラシ範囲', on:true }
   ],
   build: [
-    { icon:'⌖', label:'スナップ', on:true },
+    { icon:'⌖', label:'位置スナップ', assist:'FacilityPositionSnap', on:true },
+    { icon:'∠', label:'角度スナップ', assist:'FacilityAngleSnap', on:true },
     { icon:'⊞', label:'GridMode', on:true, group:'paint' },
     { icon:'✎', label:'FreeMode', on:false, group:'paint' },
     { icon:'⟳', label:'回転', assist:'Rotate', on:false }
@@ -3533,6 +3534,24 @@ function applyRailAssistState(rail) {
   });
 }
 window.applyRailAssistState = applyRailAssistState;
+
+function applyUtilityAssistState(construction) {
+  const utilityItems = assistData.build || [];
+  const desired = {
+    FacilityPositionSnap: construction?.positionSnapEnabled !== false,
+    FacilityAngleSnap: construction?.angleSnapEnabled !== false
+  };
+  Object.entries(desired).forEach(([assist, enabled]) => {
+    const item = utilityItems.find(value => value.assist === assist);
+    if (item) item.on = enabled;
+    const button = assistList.querySelector(`.assist-btn[data-assist="${assist}"]`);
+    if (button) {
+      button.classList.toggle('active', enabled);
+      button.setAttribute('aria-pressed', enabled ? 'true' : 'false');
+    }
+  });
+}
+window.applyUtilityAssistState = applyUtilityAssistState;
 
 function updateRailLineBuilder(line) {
   const panel = document.getElementById('railLineBuilder');

@@ -54,6 +54,7 @@ struct PlacementResult {
     double coverage = 0.0;
     bool road_connected = false;
     bool snapped_to_road = false;
+    bool aligned_to_road = false;
 };
 
 [[nodiscard]] PlacementResult solve(

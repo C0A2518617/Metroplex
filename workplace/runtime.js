@@ -414,8 +414,8 @@
       const valid = showingRail ? railBuild.valid !== false : Boolean(build.valid);
       construction.classList.toggle('active', active);
       construction.classList.toggle('invalid', active && !valid);
-      construction.classList.toggle('snapped', active && valid &&
-        Boolean(showingRail ? railBuild.snapped : build.snapped));
+      construction.classList.toggle('snapped', active && valid && Boolean(showingRail ?
+        railBuild.snapped : build.positionSnapped || build.angleSnapped));
       const reasons = {
         Ready: '建設可能',
         SlopeTooSteep: '勾配が急すぎます',
@@ -448,13 +448,17 @@
       } else if (build.active) {
         const guide = Number(build.distance) > 0 ?
           ` · ${Number(build.distance).toFixed(1)}m · 勾配 ${Number(build.grade).toFixed(1)}%` : '';
-        const snap = build.snapped ? ' · 道路脇へスナップ' :
-          build.snapEnabled ? ' · スナップ待機' : '';
+        const positionSnap = build.positionSnapped ? ' · 位置スナップ' :
+          build.positionSnapEnabled ? ' · 位置待機' : '';
+        const angleSnap = build.angleSnapped ? ' · 角度スナップ' :
+          build.angleSnapEnabled ? ' · 角度待機' : '';
+        const snap = `${positionSnap}${angleSnap}`;
         construction.textContent = `${build.valid ? 'VALID' : 'INVALID'} · ${reasons[build.reason] || build.reason || '建設可能'}${snap}${guide} · COST $${Math.round(Number(build.cost) || 0).toLocaleString('ja-JP')}`;
       } else {
         construction.textContent = '';
       }
     }
+    window.applyUtilityAssistState?.(state.construction || {});
     window.applyRailAssistState?.(state.rail || {});
     window.updateRailLineBuilder?.(state.rail?.line || {});
     window.dispatchEvent(new CustomEvent('metroplex-road-elevation', {
