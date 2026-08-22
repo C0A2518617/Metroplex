@@ -85,6 +85,7 @@ def main() -> int:
         metadata = metadata_path.read_text(encoding="utf-8")
         html = html_path.read_text(encoding="utf-8")
         icon_runtime = icon_runtime_path.read_text(encoding="utf-8")
+        native_app = (root / "engine/app/main.cpp").read_text(encoding="utf-8")
         width, height, color_type = read_png_header(png_path)
     except (OSError, UnicodeError, ValueError) as error:
         print(f"ERROR: {error}", file=sys.stderr)
@@ -116,6 +117,10 @@ def main() -> int:
                   "zoning status revives cumulative historical rejection reasons")
     check.require('まず住宅ゾーンが必要' in html and 'powerService' in html and 'developmentAttempts' in html,
                   "zoning status is missing actionable empty-city or live utility diagnostics")
+    check.require(all(token in native_app for token in (
+                      "power_network.generators().empty()", "water_network.sources().empty()",
+                      "sewage_network.treatments().empty()")),
+                  "city status treats zero demand as unmeasured even when utility service is installed")
 
     forbidden = sorted(
         path for path in web_root.rglob("*")

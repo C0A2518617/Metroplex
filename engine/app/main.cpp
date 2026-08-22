@@ -8844,9 +8844,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         "教育", "道路", "住宅", "雇用", "財政", "鉄道"};
                     for (std::size_t status_index = 0U; status_index < city_status.size(); ++status_index) {
                         if (status_index != 0U) snapshot << ',';
-                        const auto idle = (status_index == 0U && power_network.metrics().total_demand <= 0.0) ||
-                            (status_index == 1U && water_network.metrics().total_demand <= 0.0) ||
-                            (status_index == 2U && sewage_network.metrics().generated <= 0.0) ||
+                        const auto idle = (status_index == 0U && power_network.metrics().total_demand <= 0.0 &&
+                                power_network.generators().empty()) ||
+                            (status_index == 1U && water_network.metrics().total_demand <= 0.0 &&
+                                water_network.sources().empty()) ||
+                            (status_index == 2U && sewage_network.metrics().generated <= 0.0 &&
+                                sewage_network.treatments().empty()) ||
                             (status_index == 11U && rail_network.services().empty());
                         snapshot << "{\"key\":\"" << status_keys[status_index]
                             << "\",\"label\":\"" << status_labels[status_index]

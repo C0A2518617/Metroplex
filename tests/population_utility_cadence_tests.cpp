@@ -48,6 +48,7 @@ int main() {
     const auto first_solve_count = loop.metrics().solve_count;
     const auto first_total_demand = fixture.water.metrics().total_demand;
     CHECK(first_solve_count == 1U);
+    CHECK(loop.services().front().water_service_reliability > 0.99);
 
     // The application can republish an equal freshly-built input vector each
     // fixed tick without invalidating the cached service state.
@@ -62,6 +63,9 @@ int main() {
     CHECK(loop.update_if_needed(4U));
     CHECK(loop.metrics().solve_count == first_solve_count + 1U);
     CHECK(std::abs(fixture.water.metrics().total_demand - first_total_demand) < 1.0e-9);
+    // Reliability is temporal state. Rebuilding the per-chunk service vector
+    // must not reset a fully supplied network to one smoothing step (20%).
+    CHECK(loop.services().front().water_service_reliability > 0.99);
     CHECK(loop.update_reason(5U, true) == PopulationUtilityUpdateReason::Forced);
 
     // A real input edit still invalidates and solves in the same fixed tick;

@@ -537,6 +537,10 @@ std::uint64_t PopulationUtilityLoop::demand_hash() const noexcept {
 void PopulationUtilityLoop::solve(std::uint64_t tick, std::uint64_t population_hash) {
     const auto start = std::chrono::steady_clock::now();
     const auto demand_start = std::chrono::steady_clock::now();
+    std::unordered_map<std::uint64_t, ChunkUtilityService> previous_services;
+    previous_services.reserve(services_.size());
+    for (const auto& service : services_)
+        previous_services.emplace(chunk_utility_node_id(service.chunk), service);
     services_.clear(); services_.reserve(world_.chunks().size());
     water_.clear_demands(); sewage_.clear_generation();
     const bool first_solve = metrics_.solve_count == 0;
@@ -560,6 +564,12 @@ void PopulationUtilityLoop::solve(std::uint64_t tick, std::uint64_t population_h
         const auto demand = residential + commercial + office + industrial;
         water_.add_demand({id, id, chunk.aggregate().population, demand, categories});
         ChunkUtilityService service{};
+        if (const auto previous = previous_services.find(id); previous != previous_services.end()) {
+            service.water_service_reliability = previous->second.water_service_reliability;
+            service.water_shortage_duration = previous->second.water_shortage_duration;
+            service.sewage_service_reliability = previous->second.sewage_service_reliability;
+            service.sewage_shortage_duration = previous->second.sewage_shortage_duration;
+        }
         service.chunk = chunk.coord(); service.population = chunk.aggregate().population; service.water_demand = demand;
         service.water_demand_by_category = categories; service.water_category = demand <= 0.0 ? WaterServiceCategory::Served : WaterServiceCategory::Unserved;
         services_.push_back(service);
