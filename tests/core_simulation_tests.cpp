@@ -283,6 +283,22 @@ void player_growable_bridge_scenario_tests() {
     CHECK(bridge_metrics.zoning_cells == cells.size());
     CHECK(bridge_metrics.frontage_cells > 0U);
     CHECK(bridge_metrics.formed_parcels >= 2U);
+    // The playable terrain extends beyond the compact aggregate chunk strip.
+    // A road and zone there must still form parcels through the nearest chunk.
+    transport::RoadNetworkSource off_world_roads;
+    CHECK(off_world_roads.add_node({11U, {-300.0, -220.0}, {}}));
+    CHECK(off_world_roads.add_node({12U, {-252.0, -220.0}, {}}));
+    CHECK(off_world_roads.add_segment({11U, 11U, 12U, transport::RoadProfile::Local,
+        transport::RoadDirectionality::TwoWay, 128.0, 1.0, {}}));
+    land_use::ZoningSystem off_world_zoning(world, {.chunk_world_size = 128.0});
+    const auto off_world_cells = land_use::build_roadside_zoning_grid(off_world_roads,
+        -276.0, -220.0, {.cell_size = 1.0, .frontage_depth = 4.0,
+            .query_radius = 30.0, .maximum_cells = 4096U});
+    CHECK(!off_world_cells.empty());
+    CHECK(!off_world_zoning.create_rectangles(off_world_cells,
+        land_use::ZoningDesignationType::Residential, 1).empty());
+    CHECK(!building::build_zoned_parcel_formation(world, off_world_zoning,
+        off_world_roads).empty());
     building::ParcelBuildingConfig config{};
     config.minimum_area = 40.0;
     config.minimum_frontage = 4.0;
@@ -310,6 +326,9 @@ void player_growable_bridge_scenario_tests() {
     std::vector<building::ParcelDevelopmentInput> development(world.chunks().size());
     for (auto& input : development) {
         input.demand[0] = 1.0;
+        // Competing citywide pressure must not make a specifically residential
+        // parcel reject itself as a zoning mismatch.
+        input.demand[1] = 1.0;
         input.land_value = 0.65;
         input.accessibility = 0.75;
         input.freight_accessibility = 0.75;

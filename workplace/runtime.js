@@ -89,6 +89,7 @@
     }
     layer.classList.add('open');
   };
+  window.openLiveCityFeedArticle = openLiveCityFeedArticle;
 
   const updateCityFeed = items => {
     if (!Array.isArray(items)) return;
@@ -120,7 +121,8 @@
       list.appendChild(button);
       const id = String(item.id || `${tier}:${item.title}`);
       if (cityFeedInitialized && !knownCityFeedIds.has(id) && tier !== 'daily')
-        pushToast({ title: item.title || '都市の変化', tag: tier.toUpperCase(), tier, linger: tier === 'crucial' ? false : undefined });
+        pushToast({ title: item.title || '都市の変化', tag: tier.toUpperCase(), tier,
+          liveItem: item, linger: tier === 'crucial' ? false : undefined });
       knownCityFeedIds.add(id);
     });
     if (!visibleItems.length) {

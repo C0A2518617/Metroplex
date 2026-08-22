@@ -4498,6 +4498,20 @@ void construction_ux_regression_tests() {
         CHECK(std::abs(center_z) <= local_half_width + 3.5 + 1.0e-6);
     }
 
+    RoadNetworkSource phased_frontage;
+    CHECK(phased_frontage.add_node({1U, {0.0, 0.0}, {}}));
+    CHECK(phased_frontage.add_node({2U, {10.3, 0.0}, {}}));
+    CHECK(phased_frontage.add_node({3U, {20.7, 0.0}, {}}));
+    CHECK(phased_frontage.add_segment({1U, 1U, 2U, RoadProfile::Local}));
+    CHECK(phased_frontage.add_segment({2U, 2U, 3U, RoadProfile::Local}));
+    const auto phased_cells = land_use::build_complete_roadside_zoning_grid(phased_frontage,
+        {.cell_size = 1.0, .frontage_depth = 1.0, .maximum_cells = 512U});
+    CHECK(!phased_cells.empty());
+    for (const auto& cell : phased_cells) {
+        const auto center = land_use::zoning_rect_center(cell);
+        CHECK(std::abs(std::abs(std::remainder(center.x, 1.0)) - 0.5) < 1.0e-6);
+    }
+
     RoadNetworkSource highway;
     CHECK(highway.add_node({1U, {0.0, 0.0}, {}}));
     CHECK(highway.add_node({2U, {10.0, 0.0}, {}}));
@@ -7939,6 +7953,13 @@ void game_session_tests() {
     CHECK(deterministic_a.state_hash() == deterministic_b.state_hash());
 
     GameSession bounded_history{rules}; bounded_history.start_new_game();
+    GameSession empty_city{rules}; empty_city.start_new_game();
+    ProgressMetrics empty_metrics{};
+    empty_metrics.cash = 10'000.0;
+    empty_metrics.utility_coverage = 0.0;
+    empty_city.tick(24U, empty_metrics);
+    CHECK(std::none_of(empty_city.active_events().begin(), empty_city.active_events().end(),
+        [](const auto& event) { return event.type == EventType::UtilityIncident; }));
     ProgressMetrics recurring_incident{};
     recurring_incident.population = 100U;
     recurring_incident.cash = 10'000.0;

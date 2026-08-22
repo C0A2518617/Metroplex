@@ -134,7 +134,11 @@ void GameSession::update_events(std::uint64_t tick, const ProgressMetrics& metri
     };
     if (metrics.unemployment > 0.14) spawn(EventType::RegionalRecession, EventCategory::Economic, 1, 48, {-0.12 * difficulty_config_.event_severity, -0.10, 0.08, 0.0, 0.05});
     else if (metrics.employment > 2'000.0 && metrics.unemployment < 0.06) spawn(EventType::IndustrialBoom, EventCategory::PositiveOpportunity, 1, 32, {0.10, 0.12, -0.04, 0.0, 0.0});
-    if (metrics.utility_coverage < 0.55) spawn(EventType::UtilityIncident, EventCategory::Infrastructure, 1, 16, {-0.04, 0.0, 0.05, 0.08 * difficulty_config_.event_severity, 0.12 * difficulty_config_.event_severity});
+    if ((metrics.population > 0U || metrics.developed_floor_area > 0.0) &&
+        metrics.utility_coverage < 0.55)
+        spawn(EventType::UtilityIncident, EventCategory::Infrastructure, 1, 16,
+            {-0.04, 0.0, 0.05, 0.08 * difficulty_config_.event_severity,
+                0.12 * difficulty_config_.event_severity});
     if (metrics.congestion > 1.10) spawn(EventType::MajorRoadDisruption, EventCategory::Transport, 1, 12, {-0.03, 0.0, 0.03, 0.0, 0.15 * difficulty_config_.event_severity});
     if (metrics.rail_ridership > 500.0 && metrics.congestion < 0.80) spawn(EventType::TradeOpportunity, EventCategory::PositiveOpportunity, 1, 40, {0.05, 0.15, -0.03, 0.0, 0.0});
     if (active_events_.size() > 8U) active_events_.erase(active_events_.begin());

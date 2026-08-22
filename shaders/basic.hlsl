@@ -433,8 +433,19 @@ float4 mainPS(PixelInput input) : SV_TARGET {
             const bool windowGraphic = encodedTexture >= 15U && encodedTexture <= 22U;
             const float lodBias = (input.assetMaterial & 1U) != 0U ? 0.65f :
                 (windowGraphic ? 0.35f : 2.50f);
-            const float4 assetTexture = roadTextures.SampleBias(roadTextureSampler,
+            const float4 detailedTexture = roadTextures.SampleBias(roadTextureSampler,
                 float3(input.roadCoordinates, float(encodedTexture - 1U)), lodBias);
+            const float4 broadTexture = roadTextures.SampleLevel(roadTextureSampler,
+                float3(input.roadCoordinates, float(encodedTexture - 1U)), 8.0f);
+            const bool maskedGraphic = (input.assetMaterial & 1U) != 0U;
+            // Utility walls use photographic source textures on very simple
+            // low-poly faces. Their high-frequency grain has no useful silhouette
+            // information and crawls as the camera moves, so opaque utility faces
+            // use the texture's 1x1 average. Windows keep their authored graphic
+            // and alpha-masked fences retain enough detail for the mesh.
+            const float detailAmount = windowGraphic ? 1.0f : (maskedGraphic ? 0.45f : 0.0f);
+            const float4 assetTexture = float4(
+                lerp(broadTexture.rgb, detailedTexture.rgb, detailAmount), detailedTexture.a);
             if ((input.assetMaterial & 1U) != 0U) {
                 const float alphaCutoff = float((input.assetMaterial >> 8U) & 0xffU) / 255.0f;
                 clip(assetTexture.a - alphaCutoff);

@@ -2655,6 +2655,23 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             power_network.add_node({id, x, z});
             return id;
         };
+        const auto aggregate_utility_node_at = [&](double x, double z) {
+            const auto scale = zoning.config().chunk_world_size;
+            const auto target_x = x / scale;
+            const auto target_z = z / scale;
+            const world::Chunk* nearest = nullptr;
+            auto nearest_distance = std::numeric_limits<double>::infinity();
+            for (const auto& chunk : utility_world.chunks()) {
+                const auto dx = static_cast<double>(chunk.coord().x) - target_x;
+                const auto dz = static_cast<double>(chunk.coord().y) - target_z;
+                const auto distance = dx * dx + dz * dz;
+                if (distance < nearest_distance) {
+                    nearest = &chunk;
+                    nearest_distance = distance;
+                }
+            }
+            return nearest != nullptr ? water::chunk_utility_node_id(nearest->coord()) : 0U;
+        };
         const auto utility_facility_dimensions = [](ui::UtilityFacilityKind kind) {
             return kind == ui::UtilityFacilityKind::WaterPlant ? std::pair{26.0, 24.0} :
                 kind == ui::UtilityFacilityKind::SewagePlant ? std::pair{48.0, 44.0} :
@@ -3745,20 +3762,34 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             return;
                         }
                         const auto node = utility_node_at(placement.footprint.x, placement.footprint.z);
+                        const auto service_node = aggregate_utility_node_at(
+                            placement.footprint.x, placement.footprint.z);
                         bool placed = false;
                         if (payload.kind == ui::UtilityFacilityKind::WaterPlant) {
                             const bool source = water_network.add_source({next_utility_record_id++, node,
                                 water::WaterSourceType::Reservoir, payload.capacity, 1.0});
                             const bool treatment = water_network.add_treatment({next_utility_record_id++, node,
                                 payload.capacity, true});
-                            placed = source && treatment;
+                            const bool connected = service_node == 0U || service_node == node ||
+                                water_network.add_pipe({next_utility_pipe_id++, node, service_node,
+                                    payload.capacity, true, true});
+                            placed = source && treatment && connected;
                             tutorial_action = game::TutorialAction::WaterBuilt;
                         } else if (payload.kind == ui::UtilityFacilityKind::SewagePlant) {
-                            placed = sewage_network.add_treatment({next_utility_record_id++, node, payload.capacity});
+                            const bool treatment = sewage_network.add_treatment(
+                                {next_utility_record_id++, node, payload.capacity});
+                            const bool connected = service_node == 0U || service_node == node ||
+                                sewage_network.add_pipe({next_utility_pipe_id++, node, service_node,
+                                    payload.capacity, true, true});
+                            placed = treatment && connected;
                             tutorial_action = game::TutorialAction::SewageBuilt;
                         } else {
-                            placed = power_network.add_generator({next_utility_record_id++, node,
+                            const bool generator = power_network.add_generator({next_utility_record_id++, node,
                                 power::PowerGeneratorType::Generic, payload.capacity, true});
+                            const bool connected = service_node == 0U || service_node == node ||
+                                power_network.add_line({next_utility_pipe_id++, node, service_node,
+                                    payload.capacity, true, true});
+                            placed = generator && connected;
                             tutorial_action = game::TutorialAction::ElectricityBuilt;
                         }
                         result.entity_id = node;
@@ -8115,6 +8146,16 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         for (std::size_t i = 0; i < parcel_development_inputs.size(); ++i) {
                             const auto& housing = visual_housing.chunks()[i]; const auto& land = visual_land_use.chunks()[i]; const auto& utility = utility_loop.services()[i]; const auto power_ratio = i < power_loop.services().size() ? power_loop.services()[i].service_ratio : 1.0; auto& input = parcel_development_inputs[i];
                             input.demand[0] = std::clamp(housing.potential_development_pressure, 0.0, 1.0); input.demand[1] = std::clamp(land.commercial.potential_development_pressure, 0.0, 1.0); input.demand[2] = std::clamp(land.industrial.potential_development_pressure, 0.0, 1.0); input.demand[3] = (input.demand[0] + input.demand[1]) * 0.5; input.demand[4] = std::clamp(land.office.potential_development_pressure, 0.0, 1.0);
+                            if (utility_world.total_population() == 0U) {
+                                const auto parcels = parcel_buildings.parcels_for_chunk(
+                                    static_cast<std::uint32_t>(i));
+                                const bool has_residential_seed = std::any_of(parcels.begin(), parcels.end(),
+                                    [](const auto& parcel) {
+                                        return parcel.land_use == building::BuildingUse::Residential ||
+                                            parcel.land_use == building::BuildingUse::Mixed;
+                                    });
+                                if (has_residential_seed) input.demand[0] = std::max(input.demand[0], 0.80);
+                            }
                             input.land_value = std::clamp(visual_land_value.value(i, land_use::LandValueUse::Residential), 0.0, 1.0); input.accessibility = visual_land_value_inputs[i].passenger_accessibility; input.freight_accessibility = visual_land_value_inputs[i].freight_accessibility; input.utility_service = {power_ratio, utility.water_service_reliability, utility.sewage_service_reliability, 1.0, 1.0}; input.utility_capacity = std::min({power_ratio, utility.water_service_reliability, utility.sewage_service_reliability}); input.civic_quality = (visual_outcomes.chunks()[i].health + visual_outcomes.chunks()[i].human_capital) * 0.5; input.tax_burden = i < visual_finance.tax_bases().size() ? visual_finance.tax_bases()[i].residential_burden : 0.0; input.office_tax_burden = i < visual_finance.tax_bases().size() ? visual_finance.tax_bases()[i].office_burden : 0.0;
                         }
                         const auto parcel_hash_before = parcel_buildings.metrics().state_hash;

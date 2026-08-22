@@ -105,7 +105,24 @@ std::size_t chunk_index_at(const world::ChunkWorld& world, double x, double z,
     const auto chunks = world.chunks();
     for (std::size_t index = 0; index < chunks.size(); ++index)
         if (chunks[index].coord() == coord) return index;
-    return chunks.size();
+    // The Phase 1 simulation owns a compact aggregate strip while the playable
+    // terrain is larger and may extend into negative coordinates. Keep an
+    // authored roadside parcel usable by assigning it to the nearest aggregate
+    // chunk instead of silently dropping it outside that strip.
+    std::size_t nearest = chunks.size();
+    double nearest_distance = std::numeric_limits<double>::infinity();
+    for (std::size_t index = 0; index < chunks.size(); ++index) {
+        const auto dx = static_cast<double>(chunks[index].coord().x) -
+            static_cast<double>(coord.x);
+        const auto dz = static_cast<double>(chunks[index].coord().y) -
+            static_cast<double>(coord.y);
+        const auto distance = dx * dx + dz * dz;
+        if (distance < nearest_distance) {
+            nearest = index;
+            nearest_distance = distance;
+        }
+    }
+    return nearest;
 }
 
 } // namespace

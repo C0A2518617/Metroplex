@@ -8,6 +8,7 @@
 #include <cmath>
 #include <limits>
 #include <queue>
+#include <tuple>
 #include <unordered_map>
 #include <unordered_set>
 
@@ -144,6 +145,11 @@ double parallel_angle_difference(double left, double right) noexcept {
     return std::abs(std::remainder(left - right, pi));
 }
 
+double positive_remainder(double value, double divisor) noexcept {
+    const auto remainder = std::fmod(value, divisor);
+    return remainder < 0.0 ? remainder + divisor : remainder;
+}
+
 } // namespace
 
 std::vector<ZoningRect> build_roadside_zoning_grid_impl(
@@ -181,6 +187,13 @@ std::vector<ZoningRect> build_roadside_zoning_grid_impl(
         if (from == nullptr || to == nullptr) continue;
         auto points = transport::segment_centerline(*segment, from->position, to->position);
         if (points.size() < 2U) continue;
+        // Keep every independently-authored road segment on the same one-metre
+        // lattice. Previously each segment restarted at +0.5 m, so two visually
+        // continuous segments acquired different zoning phases at their join.
+        // Canonical endpoint order also makes reversed segments use the same phase.
+        if (std::tie(points.back().x, points.back().y) <
+            std::tie(points.front().x, points.front().y))
+            std::reverse(points.begin(), points.end());
         const auto& runtime = transport::road_corridor_type(segment->profile);
         polylines.push_back({std::move(points), segment_id, road_width(segment->profile) * 0.5,
             runtime.supports_zoning_left || runtime.supports_zoning_right});
@@ -202,11 +215,21 @@ std::vector<ZoningRect> build_roadside_zoning_grid_impl(
         if (!frontage.creates_frontage || cells.size() >= config.maximum_cells) continue;
         const auto length = transport::polyline_length(frontage.points);
         if (length < config.cell_size * 0.25) continue;
+        const auto initial_dx = frontage.points[1U].x - frontage.points[0U].x;
+        const auto initial_dz = frontage.points[1U].y - frontage.points[0U].y;
+        const auto initial_length = std::hypot(initial_dx, initial_dz);
+        if (initial_length <= 1.0e-9) continue;
+        const auto initial_tangent_x = initial_dx / initial_length;
+        const auto initial_tangent_z = initial_dz / initial_length;
+        const auto start_projection = frontage.points.front().x * initial_tangent_x +
+            frontage.points.front().y * initial_tangent_z;
+        const auto first_along = positive_remainder(
+            config.cell_size * 0.5 - start_projection, config.cell_size);
         std::size_t piece = 1U;
         double piece_start = 0.0;
         double piece_length = std::hypot(frontage.points[1].x - frontage.points[0].x,
             frontage.points[1].y - frontage.points[0].y);
-        for (double along = config.cell_size * 0.5; along < length + 1.0e-6 &&
+        for (double along = first_along; along < length + 1.0e-6 &&
             cells.size() < config.maximum_cells; along += config.cell_size) {
             while (piece + 1U < frontage.points.size() && along > piece_start + piece_length) {
                 piece_start += piece_length;

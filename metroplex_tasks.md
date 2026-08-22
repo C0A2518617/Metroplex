@@ -216,12 +216,15 @@ New Gameとプレイヤーの道路・ゾーン操作へ接続したvertical sli
 
 - [x] New Game reset後にparcel formation stateを再初期化し、空のまま固定しない
 - [x] 道路作成・削除、Undo / Redo、ゾーン作成・消去から再形成し、実際の道路正面へ4–8m間口 × 10m奥行のparcelを形成する
+- [x] 道路segmentごとにgrid位相を再始動せず、正規化した道路方向と共有1m latticeへcell中心を投影してsegment境界のずれを除去する
 - [~] zone用途、道路接続、minimum lot、utility policy、実terrain slope / water exclusionをparcelへ投影し、人工的な`chunk_index % BuildingUseCount`用途割当を製品経路から除去。zone密度上限のparcel投影は残る
 - [x] Standard開始時に全chunkへ接続したスターター電力、上水源・浄水、下水処理を各1基用意し、通常UIだけで最初の住宅が成立する
+- [x] 表示terrain外側のparcelを捨てず最寄りaggregate chunkへ割り当て、明示zoneは都市全体で最大の別用途需要ではなく自身の用途を評価する。人口0では住宅需要にbootstrap floorを設ける
 - [x] ゾーニング時の道路沿い候補gridをcursor周辺限定から全道路cacheへ変更し、標準奥行を10m、上限を12mにする
-- [x] 石油発電所、給水塔、下水処理場を管線toolから分離し、道路接続・衝突・資金を判定する半透明のbundled Asset配置previewと実utility capacityへ接続する
+- [x] 石油発電所、給水塔、下水処理場を管線toolから分離し、道路接続・衝突・資金を判定する半透明のbundled Asset配置previewと実utility capacityへ接続する。Phase 1では配置nodeを最寄りaggregate service nodeへ自動接続する
 - [x] 石炭 / 石油 / 原子力 / メガソーラー / 風車 / 給水塔 / 揚水ポンプ / 下水ポンプ / 下水処理 / 埋立地 / 焼却場の11 ProjectをAI Commandから再生成可能にする
-- [x] City Feedの固定demo記事を除去し、建設結果、Advisor診断、News Feedを重要度filter、badge、詳細記事、toastへ接続する
+- [x] City Feedの固定demo記事を除去し、建設結果、Advisor診断、News Feedを重要度filter、badge、詳細記事、toastへ接続する。live toastも対応記事を開き、人口も床面積も0の都市ではutility capacity incidentを発生させない
+- [x] 写真由来の不透明utility材は最粗mipの平均色で描画し、カメラ移動時の側面micro-grainを抑制する。窓とalpha mask fenceは必要なdetailを維持する
 - [x] World Save v17へparcel/building lifecycle、同一building identity、選択Asset revisionを格納し、v14–16は道路・zoneから再構築する互換経路を維持する
 - [x] development countsとrejection reasonをWeb UI snapshotへ、固定scenario結果をJSON textとして公開する
 - [~] `road → residential zone → under construction → active authored building`を固定tickで実行するlogic/text testは合格。固定cameraの3 screenshot自動出力は未実装

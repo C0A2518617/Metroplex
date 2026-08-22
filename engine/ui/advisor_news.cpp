@@ -377,8 +377,15 @@ NewsSnapshot NewsFeed::evaluate(std::uint64_t tick, const NewsInputs& inputs) {
     std::unordered_map<std::uint64_t, std::string> current_events;
     for (const auto& event : inputs.active_events) {
         current_events[event.id] = event.name;
-        if (!active_events_.contains(event.id)) publish(tick, NewsCategory::Event, NotificationSeverity::Notice,
-            "event." + std::to_string(event.id), event.name + " Begins", "The event is now affecting conditions across the city.");
+        if (!active_events_.contains(event.id)) {
+            const auto utility_incident = event.name == "Utility Capacity Incident";
+            publish(tick, utility_incident ? NewsCategory::Utilities : NewsCategory::Event,
+                utility_incident ? NotificationSeverity::Warning : NotificationSeverity::Notice,
+                "event." + std::to_string(event.id), event.name + " Begins",
+                utility_incident ?
+                    "At least one developed area is receiving under 55% of required water or sewage service. Open the Utilities data view, then connect the affected area to a water supply and sewage treatment network." :
+                    "The event is now affecting conditions across the city.");
+        }
     }
     for (const auto& [id, name] : active_events_) if (!current_events.contains(id)) {
         publish(tick, NewsCategory::Event, NotificationSeverity::Info, "event." + std::to_string(id), name + " Ends", "Conditions associated with the event have returned to normal.");

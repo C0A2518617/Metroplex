@@ -378,9 +378,14 @@ ParcelBuildingMetrics ParcelBuildingSystem::tick(std::uint64_t tick_value,
         ++metrics_.development_attempts; const auto pressures = pressure_for(parcel, inputs[parcel.chunk_index]);
         for (std::size_t use = 0; use < BuildingUseCount; ++use) parcel.development_pressure[use] += (pressures[use] - parcel.development_pressure[use]) * config_.pressure_smoothing;
         const auto mixed_index = static_cast<std::size_t>(BuildingUse::Mixed);
-        const auto best = parcel.land_use == BuildingUse::Mixed && inputs[parcel.chunk_index].demand[mixed_index] > 0.0
-            ? mixed_index
-            : static_cast<std::size_t>(std::max_element(parcel.development_pressure.begin(), parcel.development_pressure.end()) - parcel.development_pressure.begin());
+        // A specifically zoned parcel must evaluate that use. Picking the global
+        // maximum pressure first made (for example) residential parcels repeatedly
+        // reject themselves as ZoningMismatch when commercial pressure was higher.
+        const auto best = parcel.land_use == BuildingUse::Mixed ?
+            (inputs[parcel.chunk_index].demand[mixed_index] > 0.0 ? mixed_index :
+                static_cast<std::size_t>(std::max_element(parcel.development_pressure.begin(),
+                    parcel.development_pressure.end()) - parcel.development_pressure.begin())) :
+            static_cast<std::size_t>(parcel.land_use);
         const auto use = static_cast<BuildingUse>(best); auto reason = rejection_for(parcel, inputs[parcel.chunk_index], use, parcel.development_pressure[best]);
         if (reason == DevelopmentRejectionReason::None && starts >= config_.maximum_starts) reason = DevelopmentRejectionReason::RateLimited;
         if (reason != DevelopmentRejectionReason::None) { ++metrics_.rejected_reasons[static_cast<std::size_t>(reason)]; continue; }

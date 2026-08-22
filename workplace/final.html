@@ -2579,7 +2579,7 @@ feedBtn.onclick = () => {
   togglePanel('feedPanel');
 };
 
-function pushToast({ title, tag, tier, feed, linger }) {
+function pushToast({ title, tag, tier, feed, liveItem, linger }) {
   const stack = document.getElementById('toastStack');
   const el = document.createElement('button');
   el.className = 'toast ' + (tier || 'ok');
@@ -2587,7 +2587,8 @@ function pushToast({ title, tag, tier, feed, linger }) {
   const remove = () => { el.remove(); };
   el.querySelector('.toast-x').onclick = e => { e.stopPropagation(); remove(); };
   el.onclick = () => {
-    if (feed) openArticle(feed);
+    if (liveItem && window.openLiveCityFeedArticle) window.openLiveCityFeedArticle(liveItem);
+    else if (feed) openArticle(feed);
     remove();
   };
   stack.appendChild(el);
