@@ -62,6 +62,16 @@ int main() {
             mesh.vertices[i].asset_material == repeat.vertices[i].asset_material);
     }
     CHECK(loads(root, document("models/quad.obj"), mesh) && mesh.indices.size() == 6U);
+    RoadRenderMesh world_transform{};
+    world_transform.vertices.resize(1U);
+    world_transform.vertices[0].position[0] = 2.0F;
+    world_transform.vertices[0].position[1] = 3.0F;
+    world_transform.vertices[0].position[2] = 4.0F;
+    metroplex::graphics::transform_asset_preview_mesh(world_transform, 10.0, 1.0, 20.0,
+        3.14159265358979323846 * 0.5);
+    CHECK(std::abs(world_transform.vertices[0].position[0] - 6.0F) < 1.0e-5F);
+    CHECK(std::abs(world_transform.vertices[0].position[1] - 4.0F) < 1.0e-5F);
+    CHECK(std::abs(world_transform.vertices[0].position[2] - 22.0F) < 1.0e-5F);
     CHECK(loads(root, document("models/negative.obj"), mesh) && mesh.indices.size() == 3U);
     for (const auto& path : {malformed, out_of_range, degenerate, nonfinite}) { RoadRenderMesh unchanged{}; unchanged.indices = {9U, 8U, 7U}; const auto before = unchanged.indices; CHECK(!loads(root, document(std::filesystem::relative(path, root).string()), unchanged)); CHECK(unchanged.indices == before); }
     auto unsafe = document(tri_path.string()); CHECK(!loads(root, unsafe, mesh));

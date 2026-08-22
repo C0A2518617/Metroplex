@@ -28,6 +28,7 @@ void fail(std::string* error, const char* message) { if (error != nullptr) *erro
 bool finite(Point point) noexcept {
     return std::isfinite(point.x) && std::isfinite(point.y) && std::isfinite(point.z);
 }
+
 bool safe_relative(const std::filesystem::path& path) {
     return !path.empty() && !path.is_absolute() &&
         std::find(path.begin(), path.end(), "..") == path.end();
@@ -357,6 +358,24 @@ bool append_obj(const std::filesystem::path& asset_root, const assets::AssetDocu
 }
 
 } // namespace
+
+void transform_asset_preview_mesh(RoadRenderMesh& mesh, double world_x,
+    double world_y, double world_z, double rotation_radians) noexcept {
+    if (!std::isfinite(world_x) || !std::isfinite(world_y) || !std::isfinite(world_z) ||
+        !std::isfinite(rotation_radians)) return;
+    const auto c = static_cast<float>(std::cos(rotation_radians));
+    const auto s = static_cast<float>(std::sin(rotation_radians));
+    const auto translation_x = static_cast<float>(world_x);
+    const auto translation_y = static_cast<float>(world_y);
+    const auto translation_z = static_cast<float>(world_z);
+    for (auto& vertex : mesh.vertices) {
+        const auto local_x = vertex.position[0];
+        const auto local_z = vertex.position[2];
+        vertex.position[0] = local_x * c - local_z * s + translation_x;
+        vertex.position[1] += translation_y;
+        vertex.position[2] = local_x * s + local_z * c + translation_z;
+    }
+}
 
 bool build_asset_preview_mesh(const std::filesystem::path& asset_root,
     const assets::AssetDocument& document, RoadRenderMesh& output,

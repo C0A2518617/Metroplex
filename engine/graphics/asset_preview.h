@@ -28,4 +28,10 @@ struct AssetPreviewLimits {
     const assets::AssetDocument& document, RoadRenderMesh& output,
     std::string* error = nullptr, AssetPreviewLimits limits = {});
 
+// Applies the world transform used by placed/previewed Asset Builder models.
+// RoadRenderVertex carries baked face shading rather than normals, so rotating
+// its positions is sufficient for the shared basic pipeline.
+void transform_asset_preview_mesh(RoadRenderMesh& mesh, double world_x,
+    double world_y, double world_z, double rotation_radians) noexcept;
+
 } // namespace metroplex::graphics

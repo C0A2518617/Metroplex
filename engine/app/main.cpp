@@ -2680,39 +2680,43 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             } catch (...) { return {}; }
             return result;
         };
-        const auto translate_asset_mesh = [&](graphics::RoadRenderMesh mesh,
-            double x, double z) {
+        const auto transform_asset_mesh = [&](graphics::RoadRenderMesh mesh,
+            double x, double z, double rotation) {
             const auto ground = static_cast<float>(terrain_heightfield.sample_render_height(x, z));
-            for (auto& vertex : mesh.vertices) {
-                vertex.position[0] += static_cast<float>(x);
-                vertex.position[1] += ground;
-                vertex.position[2] += static_cast<float>(z);
-            }
+            graphics::transform_asset_preview_mesh(mesh, x, ground, z, rotation);
             return mesh;
         };
         const auto load_asset_mesh = [&](const assets::AssetDocument& document,
-            double x, double z, graphics::RoadRenderMesh& output, std::string& error) {
+            double x, double z, graphics::RoadRenderMesh& output, std::string& error,
+            double rotation = 0.0) {
             graphics::RoadRenderMesh loaded;
             if (!graphics::build_asset_preview_mesh(runtime_paths.asset_root, document, loaded, &error)) return false;
             if (loaded.vertices.size() > 100000U || loaded.indices.size() > 300000U) {
                 error = "Asset preview exceeds render limits"; return false;
             }
-            output = translate_asset_mesh(std::move(loaded), x, z);
+            output = transform_asset_mesh(std::move(loaded), x, z, rotation);
             return true;
         };
-        const auto utility_facility_model_preview = [&](const placement::PlacementResult& placement,
-            ui::UtilityFacilityKind kind) {
+        const auto utility_facility_project = [&](ui::UtilityFacilityKind kind) -> const assets::AssetDocument* {
             const std::string_view model_name = kind == ui::UtilityFacilityKind::WaterPlant ?
                 "Water Tower" : kind == ui::UtilityFacilityKind::SewagePlant ?
                 "Sewage Treatment Plant" : "Oil Power Plant";
             const auto project = std::find_if(asset_builder.projects.begin(), asset_builder.projects.end(),
                 [&](const auto& candidate) { return candidate.name == model_name; });
-            if (project == asset_builder.projects.end())
-                return placement_preview_mesh(placement, &terrain_heightfield,
-                    utility_facility_preview_style(kind));
-            graphics::RoadRenderMesh mesh;
+            return project == asset_builder.projects.end() ? nullptr : &*project;
+        };
+        const auto load_utility_facility_model = [&](ui::UtilityFacilityKind kind,
+            double x, double z, double rotation, graphics::RoadRenderMesh& mesh) {
+            const auto* project = utility_facility_project(kind);
+            if (project == nullptr) return false;
             std::string error;
-            if (!load_asset_mesh(*project, placement.footprint.x, placement.footprint.z, mesh, error))
+            return load_asset_mesh(*project, x, z, mesh, error, rotation);
+        };
+        const auto utility_facility_model_preview = [&](const placement::PlacementResult& placement,
+            ui::UtilityFacilityKind kind) {
+            graphics::RoadRenderMesh mesh;
+            if (!load_utility_facility_model(kind, placement.footprint.x, placement.footprint.z,
+                    placement.footprint.rotation, mesh))
                 return placement_preview_mesh(placement, &terrain_heightfield,
                     utility_facility_preview_style(kind));
             for (auto& vertex : mesh.vertices) {
@@ -2775,6 +2779,24 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 core::log_format(core::LogLevel::Warning,
                     "Authored growable mesh rebuild skipped: {}", authored_error);
                 return false;
+            }
+            for (const auto& facility : utility_facility_placements) {
+                graphics::RoadRenderMesh facility_mesh;
+                if (!load_utility_facility_model(facility.kind, facility.x, facility.z,
+                        facility.rotation, facility_mesh)) {
+                    placement::PlacementResult fallback{};
+                    fallback.valid = true;
+                    fallback.footprint = {facility.x, facility.z, facility.width,
+                        facility.depth, facility.rotation};
+                    facility_mesh = placement_preview_mesh(fallback, &terrain_heightfield,
+                        utility_facility_preview_style(facility.kind));
+                }
+                for (auto& vertex : facility_mesh.vertices) vertex.color[3] = 1.0F;
+                if (!append_asset_mesh(rebuilt, facility_mesh)) {
+                    core::log(core::LogLevel::Warning,
+                        "Placed utility facility mesh limit reached");
+                    break;
+                }
             }
             authored_building_mesh = std::move(rebuilt);
             authored_building_metrics = metrics;
@@ -3738,6 +3760,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             utility_facility_placements.push_back({node, payload.kind,
                                 placement.footprint.x, placement.footprint.z, width, depth,
                                 placement.footprint.rotation});
+                            (void)rebuild_authored_buildings();
                             (void)visual_finance.record_capital_expenditure(utility_facility_cost);
                             log_utility_service();
                             preview_upload_required = true;
@@ -9161,8 +9184,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     } else if (outcome_view) {
                         renderer.set_preview_mesh(outcome_overlay_mesh(utility_world.chunks(), visual_outcomes.chunks(), outcome_health_view, &terrain_heightfield));
                     } else if (utility_facility_mode) {
-                        renderer.set_preview_mesh(utility_facility_model_preview(
-                            utility_facility_preview, *utility_facility_mode));
+                        auto facility_preview = utility_facility_model_preview(
+                            utility_facility_preview, *utility_facility_mode);
+                        (void)append_asset_mesh(facility_preview, authored_building_mesh);
+                        renderer.set_preview_mesh(std::move(facility_preview));
                     } else if (civic_placement_mode) {
                         renderer.set_preview_mesh(placement_preview_mesh(civic_placement_preview, &terrain_heightfield));
                     } else if (civic_view) {
