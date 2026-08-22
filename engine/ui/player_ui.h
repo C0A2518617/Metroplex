@@ -134,7 +134,11 @@ struct ApplyZoneCommand {
     std::int32_t density = 2;
     std::vector<land_use::ZoningRect> areas;
 };
-struct ClearZoneCommand { double x = 0.0; double z = 0.0; };
+struct ClearZoneCommand {
+    double x = 0.0;
+    double z = 0.0;
+    std::vector<land_use::ZoningRect> areas;
+};
 struct RemoveRoadCommand { transport::RoadSegmentId segment_id = 0; };
 struct PlaceCivicCommand {
     civic::CivicServiceType service = civic::CivicServiceType::Fire;

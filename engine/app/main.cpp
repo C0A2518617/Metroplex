@@ -3637,7 +3637,15 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         if (result.state_changed) refresh_zoned_parcels();
                         preview_upload_required = true;
                     } else if constexpr (std::is_same_v<T, ui::ClearZoneCommand>) {
-                        result.state_changed = zoning.remove_at(payload.x, payload.z);
+                        if (payload.areas.empty()) {
+                            result.state_changed = zoning.remove_at(payload.x, payload.z);
+                        } else {
+                            for (const auto& area : payload.areas) {
+                                result.state_changed = zoning.remove_at(
+                                    (area.minimum_x + area.maximum_x) * 0.5,
+                                    (area.minimum_z + area.maximum_z) * 0.5) || result.state_changed;
+                            }
+                        }
                         if (!result.state_changed) result.code = ui::CommandResultCode::InvalidLocation;
                         if (result.state_changed) refresh_zoned_parcels();
                         preview_upload_required = true;
@@ -3829,6 +3837,20 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             terrain_level_height.reset();
             terrain_pointer_active = false;
             preview_upload_required = true;
+        };
+        const auto ensure_complete_zoning_grid = [&]() -> const std::vector<land_use::ZoningRect>& {
+            const auto road_hash = road_source.state_hash();
+            if (complete_zoning_grid_road_hash != road_hash ||
+                std::abs(complete_zoning_grid_depth - zoning_frontage_depth) > 1.0e-6) {
+                complete_zoning_grid = land_use::build_complete_roadside_zoning_grid(
+                    road_source, {.cell_size = 1.0,
+                        .frontage_depth = zoning_frontage_depth,
+                        .query_radius = 256.0,
+                        .maximum_cells = 131'072U});
+                complete_zoning_grid_road_hash = road_hash;
+                complete_zoning_grid_depth = zoning_frontage_depth;
+            }
+            return complete_zoning_grid;
         };
         const auto return_to_city = [&] {
             player_ui.screen = ui::UiScreen::City;
@@ -6764,8 +6786,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 if (window.consume_key('M')) { utility_mode = UtilityMode::Power; pending_utility_node = 0U; }
                 if (window.consume_key(VK_ESCAPE)) {
                     const auto previous_screen = player_ui.screen;
+                    const bool closes_construction = previous_screen == ui::UiScreen::City &&
+                        (player_ui.context_panel_open || player_ui.tool != ui::PlayerTool::Select ||
+                            zoning_view || utility_facility_mode || civic_placement_mode ||
+                            terrain_tool_mode != TerrainToolMode::None);
                     player_ui.cancel(); clear_player_views();
-                    if (previous_screen == ui::UiScreen::NewGameSetup) { player_ui.screen = ui::UiScreen::MainMenu; player_ui.speed = ui::SimulationSpeed::Paused; }
+                    if (closes_construction) { player_ui.screen = ui::UiScreen::City; }
+                    else if (previous_screen == ui::UiScreen::NewGameSetup) { player_ui.screen = ui::UiScreen::MainMenu; player_ui.speed = ui::SimulationSpeed::Paused; }
                     else if (previous_screen == ui::UiScreen::Settings) player_ui.screen = game_active ? ui::UiScreen::PauseMenu : ui::UiScreen::MainMenu;
                     else if ((previous_screen == ui::UiScreen::City || previous_screen == ui::UiScreen::ExitMenu) && game_active) { player_ui.speed = ui::SimulationSpeed::Paused; player_ui.screen = ui::UiScreen::PauseMenu; }
                 }
@@ -6905,7 +6932,25 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     // the old unconditional PlayerUiState::cancel() changed
                     // the tool to Select and made the web panel appear stuck
                     // on the road defaults until the category was reopened.
-                    if (player_ui.category == ui::BuildCategory::Rail &&
+                    if (zoning_mode) {
+                        // Right-click is the zoning eraser.  It uses the same
+                        // brush/fill selection as the active tool and leaves the
+                        // zoning grid visible instead of cancelling the view.
+                        land_use::ZoningPlacementTool erase_tool;
+                        erase_tool.set_alignment_mode(zoning_tool.alignment_mode());
+                        erase_tool.set_mode(zoning_tool.mode());
+                        erase_tool.set_cell_size(1.0);
+                        erase_tool.set_frontage_depth(zoning_frontage_depth);
+                        erase_tool.begin(cursor.x, cursor.y);
+                        erase_tool.set_grid_cells(ensure_complete_zoning_grid());
+                        const auto erased = erase_tool.finish();
+                        if (!erased.cells.empty()) {
+                            ui::ClearZoneCommand command{};
+                            command.areas = erased.cells;
+                            player_commands.enqueue(std::move(command));
+                        }
+                        preview_upload_required = true;
+                    } else if (player_ui.category == ui::BuildCategory::Rail &&
                         player_ui.tool == ui::PlayerTool::Rail) {
                         rail_pending_start.reset();
                         rail_pending_start_snap.reset();
@@ -7786,9 +7831,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         }
                     } else if (zoning_mode) {
                         zoning_tool.begin(cursor.x, cursor.y);
-                        zoning_tool.set_grid_cells(road_frontage_grid(road_source, cursor.x, cursor.y,
-                            zoning_frontage_depth,
-                            zoning_tool.mode() == land_use::ZoningToolMode::Fill ? 48.0 : 16.0));
+                        zoning_tool.set_grid_cells(ensure_complete_zoning_grid());
                         zoning_pointer_active = true;
                     } else if (utility_mode != UtilityMode::Road) {
                         const auto node = utility_node_at(cursor.x, cursor.y);
@@ -7856,9 +7899,6 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 }
                 if (zoning_pointer_active && zoning_mode) {
                     zoning_tool.move(cursor.x, cursor.y);
-                    zoning_tool.set_grid_cells(road_frontage_grid(road_source, cursor.x, cursor.y,
-                        zoning_frontage_depth,
-                        zoning_tool.mode() == land_use::ZoningToolMode::Fill ? 48.0 : 16.0));
                     if (!window.left_button_down()) {
                         const auto painted = zoning_tool.finish();
                         zoning_pointer_active = false;
@@ -7870,12 +7910,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                                 command.density = zoning_density;
                                 command.areas = painted.cells;
                                 player_commands.enqueue(std::move(command));
-                            } else for (const auto& cell : painted.cells) {
-                                if (zoning_erase) {
-                                    player_commands.enqueue(ui::ClearZoneCommand{
-                                        (cell.minimum_x + cell.maximum_x) * 0.5,
-                                        (cell.minimum_z + cell.maximum_z) * 0.5});
-                                }
+                            } else if (zoning_erase && !painted.cells.empty()) {
+                                ui::ClearZoneCommand command{};
+                                command.areas = painted.cells;
+                                player_commands.enqueue(std::move(command));
                             }
                         }
                         preview_upload_required = true;
@@ -9196,18 +9234,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         renderer.set_preview_mesh(land_value_overlay_mesh(utility_world.chunks(), visual_land_value.chunks(), land_value_use, &terrain_heightfield));
                     } else if (zoning_view) {
                         const auto preview = zoning_tool.preview();
-                        const auto road_hash = road_source.state_hash();
-                        if (complete_zoning_grid_road_hash != road_hash ||
-                            std::abs(complete_zoning_grid_depth - zoning_frontage_depth) > 1.0e-6) {
-                            complete_zoning_grid = land_use::build_complete_roadside_zoning_grid(
-                                road_source, {.cell_size = 1.0,
-                                    .frontage_depth = zoning_frontage_depth,
-                                    .query_radius = 256.0,
-                                    .maximum_cells = 131'072U});
-                            complete_zoning_grid_road_hash = road_hash;
-                            complete_zoning_grid_depth = zoning_frontage_depth;
-                        }
-                        const auto& available_grid = complete_zoning_grid;
+                        const auto& available_grid = ensure_complete_zoning_grid();
                         std::vector<land_use::ZoningRect> hover_cells;
                         if (zoning_mode && !zoning_tool.active() && !available_grid.empty()) {
                             land_use::ZoningPlacementTool hover_tool;
@@ -9222,10 +9249,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             (zoning_tool.active() ? std::span<const land_use::ZoningRect>{preview.cells} :
                                 std::span<const land_use::ZoningRect>{hover_cells}) :
                             std::span<const land_use::ZoningRect>{};
-                        renderer.set_preview_mesh(zoning_overlay_mesh(zoning.designations(), available_grid,
+                        auto zoning_mesh = zoning_overlay_mesh(zoning.designations(), available_grid,
                             preview_cells, zoning_erase ? land_use::ZoningDesignationType::NoDevelopment : zoning_type,
                             zoning_density, zoning_tool.alignment_mode() == land_use::ZoningAlignmentMode::Grid,
-                            &terrain_heightfield));
+                            &terrain_heightfield);
+                        (void)append_asset_mesh(zoning_mesh, authored_building_mesh);
+                        renderer.set_preview_mesh(std::move(zoning_mesh));
                     } else if (transport_view) {
                         renderer.set_preview_mesh(transport_overlay_mesh(utility_world.chunks(), visual_transport.chunks(), transport_view_mode, &terrain_heightfield));
                     } else if (goods_view) {

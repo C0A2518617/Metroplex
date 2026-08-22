@@ -4602,6 +4602,23 @@ void construction_ux_regression_tests() {
     CHECK(fill_preview.valid);
     CHECK(fill_preview.cells.size() == 3U);
 
+    RoadNetworkSource long_frontage;
+    CHECK(long_frontage.add_node({1U, {0.0, 0.0}, {}}));
+    CHECK(long_frontage.add_node({2U, {120.0, 0.0}, {}}));
+    CHECK(long_frontage.add_segment({1U, 1U, 2U, RoadProfile::Local}));
+    const auto complete_long_cells = land_use::build_complete_roadside_zoning_grid(long_frontage,
+        {.cell_size = 1.0, .frontage_depth = 4.0, .maximum_cells = 4'096U});
+    land_use::ZoningPlacementTool long_fill_tool;
+    long_fill_tool.set_mode(land_use::ZoningToolMode::Fill);
+    long_fill_tool.begin(0.5, local_half_width + 0.5);
+    long_fill_tool.set_grid_cells(complete_long_cells);
+    const auto long_fill = long_fill_tool.preview();
+    CHECK(long_fill.valid);
+    CHECK(long_fill.cells.size() >= 400U);
+    CHECK(std::any_of(long_fill.cells.begin(), long_fill.cells.end(), [](const auto& cell) {
+        return land_use::zoning_rect_center(cell).x > 100.0;
+    }));
+
     const std::vector<land_use::ZoningRect> bent_stroke_cells{
         {0.0, 0.0, 1.0, 1.0}, {1.0, 0.0, 2.0, 1.0}, {2.0, 0.0, 3.0, 1.0},
         {2.0, 1.0, 3.0, 2.0}, {2.0, 2.0, 3.0, 3.0}};
@@ -6849,6 +6866,18 @@ void zoning_tests() {
     CHECK(residential_policy.allowed_fraction[component(LandUseComponent::Residential)] == 1.0);
     CHECK(residential_policy.allowed_fraction[component(LandUseComponent::Commercial)] == 0.0);
     CHECK(zoning.residential_development_permissions()[0] == 1.0);
+    const auto designation_count = zoning.designations().size();
+    CHECK(zoning.create_rectangle(full_chunk(0), ZoningDesignationType::Residential) == residential_id);
+    CHECK(zoning.designations().size() == designation_count);
+
+    world::ChunkWorld erase_world({1'000, 1, 0xE2A5EU});
+    ZoningSystem erase_zoning(erase_world);
+    const ZoningRect erase_area{-10'000.0, -10'000.0, 10'000.0, 10'000.0};
+    CHECK(erase_zoning.create_rectangle(erase_area, ZoningDesignationType::Residential, 0) != 0U);
+    CHECK(erase_zoning.create_rectangle(erase_area, ZoningDesignationType::Commercial, 4) != 0U);
+    CHECK(erase_zoning.designations().size() == 2U);
+    CHECK(erase_zoning.remove_at(1.0, 1.0));
+    CHECK(erase_zoning.designations().empty());
 
     auto partial = full_chunk(1);
     partial.maximum_x = partial.minimum_x + 64.0;

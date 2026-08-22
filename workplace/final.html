@@ -3672,6 +3672,7 @@ function closeContext() {
   contextDock.classList.remove('open');
   document.querySelectorAll('.tool').forEach(b => b.classList.remove('selected'));
 }
+window.closeConstructionUi = closeContext;
 
 document.querySelectorAll('.speed button').forEach(btn => {
   btn.onclick = () => {

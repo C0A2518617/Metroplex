@@ -58,18 +58,17 @@ float ssaoPS(FullscreenOutput input) : SV_TARGET {
         float2(-0.6235f, -0.7818f), float2(0.7818f, -0.6235f),
         float2(0.0000f, 0.5200f), float2(0.0000f, -0.8200f)
     };
-    const float noise = frac(sin(dot(input.position.xy, float2(12.9898f, 78.233f))) * 43758.5453f);
-    const float angle = noise * 6.2831853f;
-    const float2 rotationX = float2(cos(angle), -sin(angle));
-    const float2 rotationY = float2(sin(angle), cos(angle));
     const float projectedRadius = min(0.075f,
         aoRadius / max(center.z, 0.25f) / max(0.25f, 2.0f * tanHalfFov));
 
     float occlusion = 0.0f;
     float weightSum = 0.0f;
     [unroll] for (uint index = 0U; index < 12U; ++index) {
-        const float2 direction = float2(dot(sampleDirections[index], rotationX),
-            dot(sampleDirections[index], rotationY));
+        // A screen-space random rotation made stationary materials look grainy
+        // and caused the pattern to crawl whenever the camera moved.  The
+        // symmetric fixed kernel is temporally stable; the composite pass below
+        // removes the remaining low-resolution quantisation.
+        const float2 direction = sampleDirections[index];
         const float radiusScale = 0.32f + 0.68f * (float(index) + 0.5f) / 12.0f;
         const float2 sampleUv = input.uv + direction * projectedRadius * radiusScale /
             float2(max(aspectRatio, 0.25f), 1.0f);
@@ -99,7 +98,25 @@ float3 acesFilm(float3 color) {
 
 float4 toneMapPS(FullscreenOutput input) : SV_TARGET {
     float3 color = max(0.0f, hdrScene.SampleLevel(linearClamp, input.uv, 0.0f).rgb);
-    const float ao = ambientOcclusion.SampleLevel(linearClamp, input.uv, 0.0f);
+    const float centerDepth = linearViewDepth(sceneDepth.SampleLevel(linearClamp, input.uv, 0.0f));
+    float ao = 0.0f;
+    float aoWeight = 0.0f;
+    static const float2 aoOffsets[9] = {
+        float2(-1.0f, -1.0f), float2(0.0f, -1.0f), float2(1.0f, -1.0f),
+        float2(-1.0f, 0.0f), float2(0.0f, 0.0f), float2(1.0f, 0.0f),
+        float2(-1.0f, 1.0f), float2(0.0f, 1.0f), float2(1.0f, 1.0f)
+    };
+    [unroll] for (uint index = 0U; index < 9U; ++index) {
+        const float2 sampleUv = input.uv + aoOffsets[index] * inverseAoResolution;
+        const float sampleViewDepth = linearViewDepth(sceneDepth.SampleLevel(linearClamp, sampleUv, 0.0f));
+        const float depthWeight = abs(sampleViewDepth - centerDepth) <= max(0.08f, centerDepth * 0.006f) ? 1.0f : 0.0f;
+        const float spatialWeight = index == 4U ? 2.0f :
+            ((index & 1U) != 0U ? 1.0f : 0.72f);
+        const float weight = depthWeight * spatialWeight;
+        ao += ambientOcclusion.SampleLevel(linearClamp, sampleUv, 0.0f) * weight;
+        aoWeight += weight;
+    }
+    ao /= max(aoWeight, 1.0e-4f);
     color *= ao;
     color = acesFilm(color * exposure);
     const float luminance = dot(color, float3(0.2126f, 0.7152f, 0.0722f));
@@ -107,6 +124,5 @@ float4 toneMapPS(FullscreenOutput input) : SV_TARGET {
     // push; this preserves material separation under night lighting.
     color += (1.0f - saturate(luminance * 3.0f)) * 0.012f;
     color = lerp(luminance.xxx, color, 1.015f);
-    const float dither = (frac(sin(dot(input.position.xy, float2(91.3458f, 17.2341f))) * 47453.5453f) - 0.5f) / 255.0f;
-    return float4(saturate(color + dither), 1.0f);
+    return float4(saturate(color), 1.0f);
 }

@@ -1104,6 +1104,7 @@ void Dx12Renderer::create_road_textures() {
     constexpr std::uint32_t width = 512U;
     constexpr std::uint32_t height = 512U;
     constexpr std::uint32_t bytes_per_pixel = 4U;
+    constexpr std::uint32_t mip_levels = 10U;
     const auto fallback = [](std::size_t slice) {
         std::vector<std::byte> pixels(static_cast<std::size_t>(width) * height * bytes_per_pixel);
         for (std::uint32_t y = 0U; y < height; ++y) {
@@ -1145,12 +1146,49 @@ void Dx12Renderer::create_road_textures() {
         return SUCCEEDED(converter->CopyPixels(nullptr, width * bytes_per_pixel,
             static_cast<UINT>(pixels.size()), reinterpret_cast<BYTE*>(pixels.data())));
     };
+    const auto make_mip_chain = [=](std::vector<std::byte> base) {
+        std::vector<std::vector<std::byte>> chain;
+        chain.reserve(mip_levels);
+        chain.push_back(std::move(base));
+        auto source_width = width;
+        auto source_height = height;
+        for (std::uint32_t mip = 1U; mip < mip_levels; ++mip) {
+            const auto destination_width = std::max(1U, source_width / 2U);
+            const auto destination_height = std::max(1U, source_height / 2U);
+            std::vector<std::byte> destination(
+                static_cast<std::size_t>(destination_width) * destination_height * bytes_per_pixel);
+            const auto& source = chain.back();
+            for (std::uint32_t y = 0U; y < destination_height; ++y) {
+                for (std::uint32_t x = 0U; x < destination_width; ++x) {
+                    for (std::uint32_t channel = 0U; channel < bytes_per_pixel; ++channel) {
+                        unsigned sum = 0U;
+                        for (std::uint32_t offset_y = 0U; offset_y < 2U; ++offset_y) {
+                            for (std::uint32_t offset_x = 0U; offset_x < 2U; ++offset_x) {
+                                const auto source_x = std::min(source_width - 1U, x * 2U + offset_x);
+                                const auto source_y = std::min(source_height - 1U, y * 2U + offset_y);
+                                sum += std::to_integer<unsigned>(source[
+                                    (static_cast<std::size_t>(source_y) * source_width + source_x) *
+                                        bytes_per_pixel + channel]);
+                            }
+                        }
+                        destination[(static_cast<std::size_t>(y) * destination_width + x) *
+                            bytes_per_pixel + channel] =
+                            std::byte{static_cast<unsigned char>((sum + 2U) / 4U)};
+                    }
+                }
+            }
+            chain.push_back(std::move(destination));
+            source_width = destination_width;
+            source_height = destination_height;
+        }
+        return chain;
+    };
     const auto texture_root = shipping::RuntimePaths::from_process().asset_root / "textures/roads";
     const std::array paths{texture_root / "asphalt.png", texture_root / "dirt.png",
         texture_root / "white_line.png", texture_root / "concrete.png",
         texture_root / "concrete_tile.png", texture_root / "grass.png",
         texture_root / "tenji_circle.png", texture_root / "tenji_stripe.png"};
-    std::vector<std::vector<std::byte>> images;
+    std::vector<std::vector<std::vector<std::byte>>> images;
     images.reserve(paths.size());
     for (std::size_t slice = 0U; slice < paths.size(); ++slice) {
         std::vector<std::byte> pixels;
@@ -1159,10 +1197,12 @@ void Dx12Renderer::create_road_textures() {
             core::log(core::LogLevel::Warning,
                 std::format("road texture decode failed for {}; using generated fallback", paths[slice].string()));
         }
-        images.push_back(std::move(pixels));
+        images.push_back(make_mip_chain(std::move(pixels)));
     }
     road_texture_slices_ = static_cast<std::uint32_t>(images.size());
-    road_texture_bytes_ = images.size() * static_cast<std::size_t>(width) * height * bytes_per_pixel;
+    road_texture_bytes_ = 0U;
+    for (const auto& image : images) for (const auto& mip : image)
+        road_texture_bytes_ += mip.size();
 
     D3D12_HEAP_PROPERTIES default_heap{};
     default_heap.Type = D3D12_HEAP_TYPE_DEFAULT;
@@ -1171,18 +1211,19 @@ void Dx12Renderer::create_road_textures() {
     texture_desc.Width = width;
     texture_desc.Height = height;
     texture_desc.DepthOrArraySize = static_cast<UINT16>(images.size());
-    texture_desc.MipLevels = 1U;
+    texture_desc.MipLevels = static_cast<UINT16>(mip_levels);
     texture_desc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
     texture_desc.SampleDesc.Count = 1U;
     texture_desc.Layout = D3D12_TEXTURE_LAYOUT_UNKNOWN;
     throw_if_failed(device_->CreateCommittedResource(&default_heap, D3D12_HEAP_FLAG_NONE,
         &texture_desc, D3D12_RESOURCE_STATE_COPY_DEST, nullptr,
         IID_PPV_ARGS(&road_texture_array_)), "CreateCommittedResource(road texture array)");
-    std::vector<D3D12_PLACED_SUBRESOURCE_FOOTPRINT> layouts(images.size());
-    std::vector<UINT> row_counts(images.size());
-    std::vector<UINT64> row_sizes(images.size());
+    const auto subresource_count = static_cast<UINT>(images.size() * mip_levels);
+    std::vector<D3D12_PLACED_SUBRESOURCE_FOOTPRINT> layouts(subresource_count);
+    std::vector<UINT> row_counts(subresource_count);
+    std::vector<UINT64> row_sizes(subresource_count);
     UINT64 upload_size = 0U;
-    device_->GetCopyableFootprints(&texture_desc, 0U, static_cast<UINT>(images.size()), 0U,
+    device_->GetCopyableFootprints(&texture_desc, 0U, subresource_count, 0U,
         layouts.data(), row_counts.data(), row_sizes.data(), &upload_size);
     D3D12_HEAP_PROPERTIES upload_heap{};
     upload_heap.Type = D3D12_HEAP_TYPE_UPLOAD;
@@ -1203,11 +1244,17 @@ void Dx12Renderer::create_road_textures() {
     throw_if_failed(upload->Map(0U, &no_read, reinterpret_cast<void**>(&mapped)),
         "Map(road texture upload)");
     for (std::size_t slice = 0U; slice < images.size(); ++slice) {
-        for (std::uint32_t row = 0U; row < height; ++row) {
-            std::memcpy(mapped + layouts[slice].Offset +
-                static_cast<std::size_t>(row) * layouts[slice].Footprint.RowPitch,
-                images[slice].data() + static_cast<std::size_t>(row) * width * bytes_per_pixel,
-                static_cast<std::size_t>(width) * bytes_per_pixel);
+        for (std::uint32_t mip = 0U; mip < mip_levels; ++mip) {
+            const auto subresource = static_cast<std::size_t>(slice * mip_levels + mip);
+            const auto mip_width = std::max(1U, width >> mip);
+            const auto mip_height = std::max(1U, height >> mip);
+            for (std::uint32_t row = 0U; row < mip_height; ++row) {
+                std::memcpy(mapped + layouts[subresource].Offset +
+                    static_cast<std::size_t>(row) * layouts[subresource].Footprint.RowPitch,
+                    images[slice][mip].data() +
+                        static_cast<std::size_t>(row) * mip_width * bytes_per_pixel,
+                    static_cast<std::size_t>(mip_width) * bytes_per_pixel);
+            }
         }
     }
     upload->Unmap(0U, nullptr);
@@ -1215,15 +1262,18 @@ void Dx12Renderer::create_road_textures() {
     throw_if_failed(command_list_->Reset(command_allocators_[0].Get(), nullptr),
         "Reset road texture command list");
     for (std::size_t slice = 0U; slice < images.size(); ++slice) {
-        D3D12_TEXTURE_COPY_LOCATION destination{};
-        destination.pResource = road_texture_array_.Get();
-        destination.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
-        destination.SubresourceIndex = static_cast<UINT>(slice);
-        D3D12_TEXTURE_COPY_LOCATION source{};
-        source.pResource = upload.Get();
-        source.Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;
-        source.PlacedFootprint = layouts[slice];
-        command_list_->CopyTextureRegion(&destination, 0U, 0U, 0U, &source, nullptr);
+        for (std::uint32_t mip = 0U; mip < mip_levels; ++mip) {
+            const auto subresource = static_cast<UINT>(slice * mip_levels + mip);
+            D3D12_TEXTURE_COPY_LOCATION destination{};
+            destination.pResource = road_texture_array_.Get();
+            destination.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
+            destination.SubresourceIndex = subresource;
+            D3D12_TEXTURE_COPY_LOCATION source{};
+            source.pResource = upload.Get();
+            source.Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;
+            source.PlacedFootprint = layouts[subresource];
+            command_list_->CopyTextureRegion(&destination, 0U, 0U, 0U, &source, nullptr);
+        }
     }
     D3D12_RESOURCE_BARRIER barrier{};
     barrier.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
@@ -1247,7 +1297,7 @@ void Dx12Renderer::create_road_textures() {
     srv.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
     srv.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2DARRAY;
     srv.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
-    srv.Texture2DArray.MipLevels = 1U;
+    srv.Texture2DArray.MipLevels = mip_levels;
     srv.Texture2DArray.ArraySize = road_texture_slices_;
     device_->CreateShaderResourceView(road_texture_array_.Get(), &srv,
         road_texture_heap_->GetCPUDescriptorHandleForHeapStart());
@@ -3489,7 +3539,10 @@ void Dx12Renderer::render_frame() {
     post_constants[7] = aspect;
     post_constants[8] = visual_quality_ == 2U ? 4.5F : 3.2F;
     post_constants[9] = visual_quality_ == 2U ? 0.055F : 0.075F;
-    post_constants[10] = visual_quality_ == 2U ? 1.35F : 1.05F;
+    // Half-resolution SSAO currently aliases on low-poly facility silhouettes.
+    // Keep it disabled until the pass has temporal reconstruction; directional
+    // shadows and material lighting still carry the large-scale form.
+    post_constants[10] = 0.0F;
     post_constants[11] = solar_lighting.exposure * (visual_quality_ == 2U ? 1.04F : 1.0F);
     command_list_->SetGraphicsRoot32BitConstants(1U,
         static_cast<UINT>(post_constants.size()), post_constants.data(), 0U);

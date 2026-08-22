@@ -36,6 +36,18 @@ bool overlaps(const ZoningRect& left, const ZoningRect& right) noexcept {
         left_bounds.minimum_z < right_bounds.maximum_z && left_bounds.maximum_z > right_bounds.minimum_z;
 }
 
+bool same_designation(const ZoningDesignation& designation, const ZoningRect& area,
+    ZoningDesignationType type, std::int32_t priority) noexcept {
+    constexpr double epsilon = 1.0e-7;
+    return designation.type == type && designation.priority == priority &&
+        std::abs(designation.area.minimum_x - area.minimum_x) <= epsilon &&
+        std::abs(designation.area.minimum_z - area.minimum_z) <= epsilon &&
+        std::abs(designation.area.maximum_x - area.maximum_x) <= epsilon &&
+        std::abs(designation.area.maximum_z - area.maximum_z) <= epsilon &&
+        std::abs(std::remainder(designation.area.rotation - area.rotation,
+            6.2831853071795864769)) <= epsilon;
+}
+
 struct ZoningMapping {
     std::uint8_t allowed_mask = 0;
     std::array<double, LandUseComponentCount> preferred{};
@@ -297,6 +309,14 @@ std::vector<std::uint64_t> ZoningSystem::create_rectangles(
     for (auto area : areas) {
         area = normalized_rect(area);
         if (area.minimum_x >= area.maximum_x || area.minimum_z >= area.maximum_z) continue;
+        const auto existing = std::find_if(designations_.begin(), designations_.end(),
+            [&](const auto& designation) { return same_designation(designation, area, type, priority); });
+        if (existing != designations_.end()) {
+            // Painting the same cell twice is idempotent.  In particular this
+            // prevents translucent zoning faces from accumulating visually.
+            ids.push_back(existing->id);
+            continue;
+        }
         const auto id = splitmix64(config_.seed ^ next_serial_++);
         designations_.push_back({id, area, type, priority});
         ids.push_back(id);
@@ -338,10 +358,20 @@ bool ZoningSystem::remove(std::uint64_t id) {
 }
 
 bool ZoningSystem::remove_at(double x, double z) {
-    const ZoningDesignation* best = nullptr;
-    for (const auto& designation : designations_) if (zoning_rect_contains(designation.area, x, z) &&
-        (best == nullptr || designation.priority > best->priority || (designation.priority == best->priority && designation.id > best->id))) best = &designation;
-    return best != nullptr && remove(best->id);
+    std::vector<std::size_t> affected;
+    const auto remove_begin = std::remove_if(designations_.begin(), designations_.end(),
+        [&](const auto& designation) {
+            if (!zoning_rect_contains(designation.area, x, z)) return false;
+            const auto area_chunks = affected_chunks(designation.area);
+            affected.insert(affected.end(), area_chunks.begin(), area_chunks.end());
+            return true;
+        });
+    if (remove_begin == designations_.end()) return false;
+    designations_.erase(remove_begin, designations_.end());
+    std::sort(affected.begin(), affected.end());
+    affected.erase(std::unique(affected.begin(), affected.end()), affected.end());
+    refresh_chunks(affected);
+    return true;
 }
 
 void ZoningSystem::rebuild_all() {

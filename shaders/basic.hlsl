@@ -427,8 +427,14 @@ float4 mainPS(PixelInput input) : SV_TARGET {
         const uint encodedTexture = (input.roadFlags >> 24U) & 0x7fU;
         float3 assetAlbedo = input.color.rgb;
         if (input.traffic == 254U && encodedTexture != 0U && encodedTexture <= roadTextureSliceCount) {
-            const float4 assetTexture = roadTextures.Sample(roadTextureSampler,
-                float3(input.roadCoordinates, float(encodedTexture - 1U)));
+            // Source materials are often photographic.  A positive LOD bias
+            // keeps their micro-detail from turning into crawling pixel noise
+            // on deliberately simple low-poly utility geometry.
+            const bool windowGraphic = encodedTexture >= 15U && encodedTexture <= 22U;
+            const float lodBias = (input.assetMaterial & 1U) != 0U ? 0.65f :
+                (windowGraphic ? 0.35f : 2.50f);
+            const float4 assetTexture = roadTextures.SampleBias(roadTextureSampler,
+                float3(input.roadCoordinates, float(encodedTexture - 1U)), lodBias);
             if ((input.assetMaterial & 1U) != 0U) {
                 const float alphaCutoff = float((input.assetMaterial >> 8U) & 0xffU) / 255.0f;
                 clip(assetTexture.a - alphaCutoff);

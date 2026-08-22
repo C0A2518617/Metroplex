@@ -676,7 +676,16 @@ PlayerCommandResult validate_command(const PlayerCommand& command) noexcept {
                         [&valid_area](const auto& area) { return !valid_area(area); })))
                 result.code = CommandResultCode::InvalidLocation;
         } else if constexpr (std::is_same_v<T, ClearZoneCommand>) {
-            if (!finite(payload.x) || !finite(payload.z)) result.code = CommandResultCode::InvalidLocation;
+            const auto valid_area = [](const land_use::ZoningRect& area) {
+                return finite(area.minimum_x) && finite(area.minimum_z) &&
+                    finite(area.maximum_x) && finite(area.maximum_z) &&
+                    area.minimum_x < area.maximum_x && area.minimum_z < area.maximum_z;
+            };
+            if ((!payload.areas.empty() && (payload.areas.size() > 16'384U ||
+                    std::any_of(payload.areas.begin(), payload.areas.end(),
+                        [&valid_area](const auto& area) { return !valid_area(area); }))) ||
+                (payload.areas.empty() && (!finite(payload.x) || !finite(payload.z))))
+                result.code = CommandResultCode::InvalidLocation;
         } else if constexpr (std::is_same_v<T, RemoveRoadCommand>) {
             if (payload.segment_id == 0U) result.code = CommandResultCode::InvalidInput;
         } else if constexpr (std::is_same_v<T, PlaceCivicCommand>) {

@@ -377,6 +377,7 @@
       event.preventDefault();
       return;
     }
+    if (event.key === 'Escape') window.closeConstructionUi?.();
     send({ type: 'key', phase: 'down', key: event.keyCode });
   });
   document.addEventListener('keyup', event => {
