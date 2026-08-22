@@ -323,8 +323,56 @@ void player_growable_bridge_scenario_tests() {
         CHECK(std::abs(parcel.footprint.center_z - 10.0) < 0.25 ||
             std::abs(parcel.footprint.center_z - 30.0) < 0.25);
     }
+    // Exercise the same empty-city utility path as the product New Game flow.
+    // A regression here previously surfaced in the zoning UI as a misleading
+    // power/water/sewage hold even though the starter networks existed.
+    water::WaterNetwork water_network;
+    water::SewageNetwork sewage_network;
+    power::PowerNetwork power_network;
+    for (const auto& chunk : world.chunks()) {
+        const auto node = water::chunk_utility_node_id(chunk.coord());
+        CHECK(water_network.add_node({node, static_cast<double>(chunk.coord().x),
+            static_cast<double>(chunk.coord().y)}));
+        CHECK(sewage_network.add_node({node, static_cast<double>(chunk.coord().x),
+            static_cast<double>(chunk.coord().y)}));
+        CHECK(power_network.add_node({node, static_cast<double>(chunk.coord().x),
+            static_cast<double>(chunk.coord().y)}));
+    }
+    CHECK(utilities::install_starter_utilities(world, water_network,
+        sewage_network, power_network).installed);
+    water::PopulationUtilityLoop utility_loop(world, water_network, sewage_network);
+    power::PopulationPowerLoop power_loop(world, power_network);
+    CHECK(utility_loop.update(0U, true));
+    CHECK(power_loop.update(0U, true));
+    CHECK(utility_loop.services().size() == world.chunks().size());
+    CHECK(power_loop.services().size() == world.chunks().size());
+
+    building::ParcelBuildingSystem bootstrap_buildings(world.chunks().size(), config);
+    bootstrap_buildings.set_growable_asset_catalog(&catalog);
+    CHECK(bootstrap_buildings.rebuild_dirty(formation,
+        static_cast<std::uint32_t>(formation.size())) == formation.size());
+    std::vector<building::ParcelDevelopmentInput> bootstrap_development(world.chunks().size());
+    for (std::size_t index = 0U; index < bootstrap_development.size(); ++index) {
+        auto& input = bootstrap_development[index];
+        const auto& utility = utility_loop.services()[index];
+        const auto power = power_loop.services()[index].service_ratio;
+        input.land_value = 0.0;
+        input.demand = {};
+        input.utility_service = {power, utility.water_service_reliability,
+            utility.sewage_service_reliability, 1.0, 1.0};
+        input.utility_capacity = std::min({power, utility.water_service_reliability,
+            utility.sewage_service_reliability});
+        input.starter_bootstrap = true;
+    }
+    (void)bootstrap_buildings.tick(0U, bootstrap_development, true);
+    CHECK(bootstrap_buildings.metrics().building_count == 1U);
+    CHECK(bootstrap_buildings.metrics().buildings_under_construction == 1U);
+    CHECK(bootstrap_buildings.metrics().rejected_reasons[static_cast<std::size_t>(
+        building::DevelopmentRejectionReason::UtilityShortage)] == 0U);
+
     std::vector<building::ParcelDevelopmentInput> development(world.chunks().size());
-    for (auto& input : development) {
+    for (std::size_t index = 0U; index < development.size(); ++index) {
+        auto& input = development[index];
         input.demand[0] = 1.0;
         // Competing citywide pressure must not make a specifically residential
         // parcel reject itself as a zoning mismatch.
@@ -332,8 +380,13 @@ void player_growable_bridge_scenario_tests() {
         input.land_value = 0.65;
         input.accessibility = 0.75;
         input.freight_accessibility = 0.75;
-        input.utility_service = {1.0, 1.0, 1.0, 1.0, 1.0};
-        input.utility_capacity = 1.0;
+        const auto& utility = utility_loop.services()[index];
+        const auto power = power_loop.services()[index].service_ratio;
+        input.utility_service = {power, utility.water_service_reliability,
+            utility.sewage_service_reliability, 1.0, 1.0};
+        input.utility_capacity = std::min({power, utility.water_service_reliability,
+            utility.sewage_service_reliability});
+        CHECK(input.utility_capacity > 0.99);
     }
     bool saw_under_construction = false;
     for (std::uint64_t tick = 0U; tick < 160U; ++tick) {

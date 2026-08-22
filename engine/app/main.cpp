@@ -8635,12 +8635,30 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     web_rail_stops_json << ']';
                     std::ostringstream web_development_json;
                     const auto& parcel_metrics = parcel_buildings.metrics();
+                    const auto minimum_service = [](const auto& services, auto projection) {
+                        if (services.empty()) return 0.0;
+                        double result = 1.0;
+                        for (const auto& service : services)
+                            result = std::min(result, std::clamp(projection(service), 0.0, 1.0));
+                        return result;
+                    };
+                    const auto development_power_service = minimum_service(power_loop.services(),
+                        [](const auto& service) { return service.service_ratio; });
+                    const auto development_water_service = minimum_service(utility_loop.services(),
+                        [](const auto& service) { return service.water_service_reliability; });
+                    const auto development_sewage_service = minimum_service(utility_loop.services(),
+                        [](const auto& service) { return service.sewage_service_reliability; });
                     web_development_json << "{\"zoneCells\":" << zoned_parcel_metrics.zoning_cells
                         << ",\"frontageCells\":" << zoned_parcel_metrics.frontage_cells
                         << ",\"formedParcels\":" << zoned_parcel_metrics.formed_parcels
                         << ",\"parcels\":" << parcel_metrics.parcel_count
                         << ",\"buildings\":" << parcel_metrics.building_count
                         << ",\"underConstruction\":" << parcel_metrics.buildings_under_construction
+                        << ",\"developmentAttempts\":" << parcel_metrics.development_attempts
+                        << ",\"population\":" << utility_world.total_population()
+                        << ",\"powerService\":" << development_power_service
+                        << ",\"waterService\":" << development_water_service
+                        << ",\"sewageService\":" << development_sewage_service
                         << ",\"constructionStarts\":" << parcel_metrics.construction_starts
                         << ",\"constructionCompletions\":" << parcel_metrics.construction_completions
                         << ",\"authoredBuildings\":" << authored_building_metrics.authored_buildings

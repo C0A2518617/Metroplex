@@ -2728,6 +2728,8 @@ const renderZoneLegend = genre => {
 };
 let latestDevelopmentSnapshot = null;
 let previousDevelopmentRejections = null;
+let previousDevelopmentAttempts = null;
+let previousDevelopmentTopology = '';
 let latestDevelopmentRejectionDelta = null;
 const developmentRejectionLabels = [
   '', '需要不足', '道路アクセス不足', '電力・上下水不足', '地価不足',
@@ -2753,6 +2755,8 @@ function renderZoneDevelopmentStatus() {
   const parcels = Math.max(0, Number(snapshot.formedParcels ?? snapshot.parcels) || 0);
   const buildings = Math.max(0, Number(snapshot.buildings) || 0);
   const construction = Math.max(0, Number(snapshot.underConstruction) || 0);
+  const population = Math.max(0, Number(snapshot.population) || 0);
+  const servicePercent = value => `${Math.round(Math.max(0, Math.min(1, Number(value) || 0)) * 100)}%`;
   const counts = Array.isArray(latestDevelopmentRejectionDelta) ?
     latestDevelopmentRejectionDelta : [];
   let mainReason = 0;
@@ -2769,7 +2773,10 @@ function renderZoneDevelopmentStatus() {
     state.textContent = frontage <= 0 ? '道路に接していません' : '建築可能な敷地を作れません';
   } else if (mainReason > 0) {
     status.classList.add(mainReason === 8 ? 'warn' : 'bad');
-    state.textContent = `建設保留：${developmentRejectionLabels[mainReason]}`;
+    const activeGenre = document.querySelector('#contextGenres .chip.active')?.textContent || '';
+    state.textContent = mainReason === 1 && population === 0 && activeGenre !== '住宅' ?
+      '建設保留：まず住宅ゾーンが必要' :
+      `建設保留：${developmentRejectionLabels[mainReason]}`;
   } else if (buildings > 0) {
     status.classList.add('good');
     state.textContent = `${buildings.toLocaleString('ja-JP')}棟が完成`;
@@ -2777,17 +2784,30 @@ function renderZoneDevelopmentStatus() {
     status.classList.add('warn');
     state.textContent = '開発判定中';
   }
-  metrics.textContent = `ゾーン ${zoneCells.toLocaleString('ja-JP')}セル · 接道 ${frontage.toLocaleString('ja-JP')}セル · 敷地 ${parcels.toLocaleString('ja-JP')}区画`;
+  metrics.textContent = `ゾーン ${zoneCells.toLocaleString('ja-JP')}セル · 接道 ${frontage.toLocaleString('ja-JP')}セル · 敷地 ${parcels.toLocaleString('ja-JP')}区画 · 供給 電力${servicePercent(snapshot.powerService)} / 上水${servicePercent(snapshot.waterService)} / 下水${servicePercent(snapshot.sewageService)}`;
 }
 window.applyDevelopmentSnapshot = snapshot => {
   if (!snapshot) return;
   latestDevelopmentSnapshot = snapshot;
   const current = Array.isArray(snapshot.rejections) ? snapshot.rejections.map(value =>
     Math.max(0, Number(value) || 0)) : [];
+  const attempts = Math.max(0, Number(snapshot.developmentAttempts) || 0);
+  const topology = [snapshot.zoneCells, snapshot.frontageCells,
+    snapshot.formedParcels ?? snapshot.parcels].map(value => Math.max(0, Number(value) || 0)).join(':');
+  const countersReset = Array.isArray(previousDevelopmentRejections) && current.some((value, index) =>
+    value < (previousDevelopmentRejections[index] || 0));
   const delta = current.map((value, index) => Math.max(0, value -
     (previousDevelopmentRejections?.[index] ?? value)));
-  latestDevelopmentRejectionDelta = delta.some(value => value > 0) ? delta : current;
+  if (!previousDevelopmentRejections || countersReset || topology !== previousDevelopmentTopology) {
+    // A new city or changed zoning has not been evaluated yet. Never revive a
+    // cumulative historical rejection as if it described the current lots.
+    latestDevelopmentRejectionDelta = null;
+  } else if (attempts !== previousDevelopmentAttempts && delta.some(value => value > 0)) {
+    latestDevelopmentRejectionDelta = delta;
+  }
   previousDevelopmentRejections = current;
+  previousDevelopmentAttempts = attempts;
+  previousDevelopmentTopology = topology;
   renderZoneDevelopmentStatus();
 };
 const toolNames = {

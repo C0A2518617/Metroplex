@@ -112,6 +112,10 @@ def main() -> int:
                   "Web UI is missing the native tutorial presentation bridge")
     check.require('https://metroplex.local/' in (root / "engine/platform/windows/webview2_host.cpp").read_text(encoding="utf-8"),
                   "WebView host is not using the same-origin virtual host")
+    check.require('latestDevelopmentRejectionDelta = delta.some(value => value > 0) ? delta : current' not in html,
+                  "zoning status revives cumulative historical rejection reasons")
+    check.require('まず住宅ゾーンが必要' in html and 'powerService' in html and 'developmentAttempts' in html,
+                  "zoning status is missing actionable empty-city or live utility diagnostics")
 
     forbidden = sorted(
         path for path in web_root.rglob("*")
