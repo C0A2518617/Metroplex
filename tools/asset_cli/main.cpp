@@ -292,7 +292,12 @@ int inspect(int argc, char** argv) {
     for (std::size_t index = 0U; index < document.materials.size(); ++index) {
         if (index != 0U) std::cout << ',';
         std::cout << "{\"name\":\"" << json_escape(document.materials[index].name)
-            << "\",\"texture\":\"" << json_escape(document.materials[index].texture) << "\"}";
+            << "\",\"texture\":\"" << json_escape(document.materials[index].texture)
+            << "\",\"alpha_mode\":\""
+            << (document.materials[index].alpha_mode == metroplex::assets::AssetAlphaMode::Mask ?
+                "mask" : "opaque") << "\",\"alpha_cutoff\":"
+            << document.materials[index].alpha_cutoff << ",\"double_sided\":"
+            << (document.materials[index].double_sided ? "true" : "false") << '}';
     }
     std::cout << "],\"objects\":[";
     for (std::size_t index = 0U; index < document.objects.size(); ++index) {

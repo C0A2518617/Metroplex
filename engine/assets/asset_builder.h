@@ -10,6 +10,7 @@ struct AssetUuid { std::array<std::uint32_t,4> words{}; friend bool operator==(c
 struct AssetRevision { AssetUuid id{}; std::uint64_t revision=0; friend bool operator==(const AssetRevision&,const AssetRevision&)=default; };
 enum class AssetBuilderType : std::uint8_t { Building, StationComponent, Prop, Vehicle, Infrastructure };
 enum class AssetObjectKind : std::uint8_t { Box, Plane, Cylinder, ImportedMesh };
+enum class AssetAlphaMode : std::uint8_t { Opaque, Mask };
 enum class GrowableBuildingUse : std::uint8_t {
     None = 0U,
     Residential = 1U << 0U,
@@ -37,6 +38,11 @@ struct AssetMaterialSlot {
     float reflectivity=0,roughness=.5F,emission=0;
     std::array<float,4> base_color{1,1,1,1};
     float texture_scale_m=4;
+    // Mask is a depth-writing alpha-test material for foliage, railings and
+    // fences. It deliberately does not imply alpha blending or draw sorting.
+    AssetAlphaMode alpha_mode=AssetAlphaMode::Opaque;
+    float alpha_cutoff=.5F;
+    bool double_sided=false;
 };
 struct AssetObject {
     std::uint32_t id=1;

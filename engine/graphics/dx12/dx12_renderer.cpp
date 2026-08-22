@@ -643,6 +643,7 @@ void Dx12Renderer::create_graphics_pipeline() {
         {"TEXCOORD", 0, DXGI_FORMAT_R32G32_FLOAT, 0, 28, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0},
         {"ROAD_PROFILE", 0, DXGI_FORMAT_R32_UINT, 0, 36, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0},
         {"ROAD_FLAGS", 0, DXGI_FORMAT_R32_UINT, 0, 40, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0},
+        {"ASSET_MATERIAL", 0, DXGI_FORMAT_R32_UINT, 0, 44, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0},
         {"TRAFFIC", 0, DXGI_FORMAT_R8_UINT, 1, 0, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0}
     };
     D3D12_GRAPHICS_PIPELINE_STATE_DESC pipeline_description{};
@@ -978,8 +979,15 @@ void Dx12Renderer::create_building_textures() {
     const auto decode = [&](const std::filesystem::path& path, std::vector<std::byte>& pixels) {
         ComPtr<IWICBitmapDecoder> decoder; if (FAILED(factory->CreateDecoderFromFilename(path.c_str(), nullptr, GENERIC_READ, WICDecodeMetadataCacheOnDemand, &decoder))) return false;
         ComPtr<IWICBitmapFrameDecode> frame; if (FAILED(decoder->GetFrame(0, &frame))) return false; UINT source_width = 0, source_height = 0;
-        if (FAILED(frame->GetSize(&source_width, &source_height)) || source_width != width || source_height != height) return false;
-        ComPtr<IWICFormatConverter> converter; if (FAILED(factory->CreateFormatConverter(&converter)) || FAILED(converter->Initialize(frame.Get(), GUID_WICPixelFormat32bppRGBA, WICBitmapDitherTypeNone, nullptr, 0.0, WICBitmapPaletteTypeCustom))) return false;
+        if (FAILED(frame->GetSize(&source_width, &source_height)) || source_width == 0U || source_height == 0U) return false;
+        IWICBitmapSource* source = frame.Get();
+        ComPtr<IWICBitmapScaler> scaler;
+        if (source_width != width || source_height != height) {
+            if (FAILED(factory->CreateBitmapScaler(&scaler)) ||
+                FAILED(scaler->Initialize(source, width, height, WICBitmapInterpolationModeFant))) return false;
+            source = scaler.Get();
+        }
+        ComPtr<IWICFormatConverter> converter; if (FAILED(factory->CreateFormatConverter(&converter)) || FAILED(converter->Initialize(source, GUID_WICPixelFormat32bppRGBA, WICBitmapDitherTypeNone, nullptr, 0.0, WICBitmapPaletteTypeCustom))) return false;
         pixels.resize(static_cast<std::size_t>(width) * height * bytes_per_pixel);
         return SUCCEEDED(converter->CopyPixels(nullptr, width * bytes_per_pixel, static_cast<UINT>(pixels.size()), reinterpret_cast<BYTE*>(pixels.data())));
     };

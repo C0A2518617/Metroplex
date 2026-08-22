@@ -52,7 +52,10 @@ bool same_document(const AssetDocument& a, const AssetDocument& b) noexcept {
             !same_bits(left.roughness, right.roughness) ||
             !same_bits(left.emission, right.emission) ||
             !same_floats(left.base_color, right.base_color) ||
-            !same_bits(left.texture_scale_m, right.texture_scale_m)) {
+            !same_bits(left.texture_scale_m, right.texture_scale_m) ||
+            left.alpha_mode != right.alpha_mode ||
+            !same_bits(left.alpha_cutoff, right.alpha_cutoff) ||
+            left.double_sided != right.double_sided) {
             return false;
         }
     }

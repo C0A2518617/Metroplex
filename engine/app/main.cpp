@@ -639,7 +639,7 @@ metroplex::graphics::RoadRenderMesh terrain_brush_mesh(
     return mesh;
 }
 
-enum class PlacementPreviewStyle : std::uint8_t { Civic, WaterPlant, SewagePlant, PowerSubstation };
+enum class PlacementPreviewStyle : std::uint8_t { Civic, WaterPlant, SewagePlant, OilPowerPlant };
 
 metroplex::graphics::RoadRenderMesh placement_preview_mesh(const metroplex::placement::PlacementResult& placement,
     const metroplex::terrain::TerrainHeightfield* terrain,
@@ -681,7 +681,7 @@ metroplex::graphics::RoadRenderMesh placement_preview_mesh(const metroplex::plac
         for (const auto index : indices) mesh.indices.push_back(base + index);
     };
     append_box(0.0, 0.0, footprint.width, footprint.depth, 0.18, 0.10, 0.72F);
-    if (style == PlacementPreviewStyle::PowerSubstation) {
+    if (style == PlacementPreviewStyle::OilPowerPlant) {
         append_box(-footprint.width * 0.22, 0.0, footprint.width * 0.24, footprint.depth * 0.58, 1.15, 0.28, 0.88F);
         append_box(footprint.width * 0.22, 0.0, footprint.width * 0.24, footprint.depth * 0.58, 1.15, 0.28, 0.88F);
         append_box(0.0, -footprint.depth * 0.34, footprint.width * 0.76, footprint.depth * 0.08, 1.9, 0.28, 1.0F);
@@ -2121,7 +2121,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         std::vector<UtilityPlacement> utility_placements;
         struct UtilityFacilityPlacement {
             std::uint64_t id = 0U;
-            ui::UtilityFacilityKind kind = ui::UtilityFacilityKind::PowerSubstation;
+            ui::UtilityFacilityKind kind = ui::UtilityFacilityKind::OilPowerPlant;
             double x = 0.0;
             double z = 0.0;
             double width = 0.0;
@@ -2275,35 +2275,40 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             parcel_buildings.set_growable_asset_catalog(&growable_building_catalog);
         }
         {
-            const auto drafts = runtime_paths.user_data_root / "assets" / "drafts";
-            std::error_code ec;
-            if (std::filesystem::exists(drafts, ec) && !ec) {
-                std::vector<std::filesystem::path> files;
-                for (std::filesystem::directory_iterator iterator(drafts, ec);
-                    !ec && iterator != std::filesystem::directory_iterator(); iterator.increment(ec)) {
-                    const auto extension = iterator->path().extension();
-                    if (iterator->is_regular_file() &&
-                        (extension == L".massetproj" || extension == L".masset"))
-                        files.push_back(iterator->path());
+            const auto load_projects = [&](const std::filesystem::path& project_root) {
+                std::error_code ec;
+                if (std::filesystem::exists(project_root, ec) && !ec) {
+                    std::vector<std::filesystem::path> files;
+                    for (std::filesystem::recursive_directory_iterator iterator(project_root, ec);
+                        !ec && iterator != std::filesystem::recursive_directory_iterator(); iterator.increment(ec)) {
+                        const auto extension = iterator->path().extension();
+                        if (iterator->is_regular_file() &&
+                            (extension == L".massetproj" || extension == L".masset"))
+                            files.push_back(iterator->path());
+                    }
+                    std::sort(files.begin(), files.end());
+                    for (const auto& file : files) {
+                        assets::AssetDocument project;
+                        std::string project_error;
+                        if (assets::load_document(file, project, &project_error)) {
+                            const auto existing = std::find_if(asset_builder.projects.begin(),
+                                asset_builder.projects.end(), [&](const auto& candidate) {
+                                    return candidate.id == project.id;
+                                });
+                            if (existing == asset_builder.projects.end())
+                                asset_builder.projects.push_back(std::move(project));
+                            else
+                                *existing = std::move(project);
+                        } else
+                            core::log_format(core::LogLevel::Warning,
+                                "Asset project load skipped: {} ({})", file.string(), project_error);
+                    }
                 }
-                std::sort(files.begin(), files.end());
-                for (const auto& file : files) {
-                    assets::AssetDocument project;
-                    std::string project_error;
-                    if (assets::load_document(file, project, &project_error)) {
-                        const auto existing = std::find_if(asset_builder.projects.begin(),
-                            asset_builder.projects.end(), [&](const auto& candidate) {
-                                return candidate.id == project.id;
-                            });
-                        if (existing == asset_builder.projects.end())
-                            asset_builder.projects.push_back(std::move(project));
-                        else
-                            *existing = std::move(project);
-                    } else
-                        core::log_format(core::LogLevel::Warning,
-                            "Asset project load skipped: {} ({})", file.string(), project_error);
-                }
-            }
+            };
+            // Shipped projects are editable starting points. A user draft with
+            // the same UUID is loaded second and therefore overrides it.
+            load_projects(runtime_paths.asset_root / "projects");
+            load_projects(runtime_paths.user_data_root / "assets" / "drafts");
         }
         if (render_benchmark_rail_fixture) {
             // Keep the test asset and its generated train artifact underneath
@@ -2649,14 +2654,14 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             return id;
         };
         const auto utility_facility_dimensions = [](ui::UtilityFacilityKind kind) {
-            return kind == ui::UtilityFacilityKind::WaterPlant ? std::pair{6.0, 5.0} :
-                kind == ui::UtilityFacilityKind::SewagePlant ? std::pair{7.0, 6.0} :
-                std::pair{5.0, 4.0};
+            return kind == ui::UtilityFacilityKind::WaterPlant ? std::pair{26.0, 24.0} :
+                kind == ui::UtilityFacilityKind::SewagePlant ? std::pair{48.0, 44.0} :
+                std::pair{40.0, 34.0};
         };
         const auto utility_facility_preview_style = [](ui::UtilityFacilityKind kind) {
             return kind == ui::UtilityFacilityKind::WaterPlant ? PlacementPreviewStyle::WaterPlant :
                 kind == ui::UtilityFacilityKind::SewagePlant ? PlacementPreviewStyle::SewagePlant :
-                PlacementPreviewStyle::PowerSubstation;
+                PlacementPreviewStyle::OilPowerPlant;
         };
         const auto asset_key = [](assets::AssetRevision ref) {
             return assets::to_string(ref.id) + ":" + std::to_string(ref.revision);
@@ -2692,6 +2697,31 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             }
             output = translate_asset_mesh(std::move(loaded), x, z);
             return true;
+        };
+        const auto utility_facility_model_preview = [&](const placement::PlacementResult& placement,
+            ui::UtilityFacilityKind kind) {
+            const std::string_view model_name = kind == ui::UtilityFacilityKind::WaterPlant ?
+                "Water Tower" : kind == ui::UtilityFacilityKind::SewagePlant ?
+                "Sewage Treatment Plant" : "Oil Power Plant";
+            const auto project = std::find_if(asset_builder.projects.begin(), asset_builder.projects.end(),
+                [&](const auto& candidate) { return candidate.name == model_name; });
+            if (project == asset_builder.projects.end())
+                return placement_preview_mesh(placement, &terrain_heightfield,
+                    utility_facility_preview_style(kind));
+            graphics::RoadRenderMesh mesh;
+            std::string error;
+            if (!load_asset_mesh(*project, placement.footprint.x, placement.footprint.z, mesh, error))
+                return placement_preview_mesh(placement, &terrain_heightfield,
+                    utility_facility_preview_style(kind));
+            for (auto& vertex : mesh.vertices) {
+                vertex.color[3] = placement.valid ? 0.48F : 0.58F;
+                if (!placement.valid) {
+                    vertex.color[0] = std::max(vertex.color[0], 0.92F);
+                    vertex.color[1] *= 0.16F;
+                    vertex.color[2] *= 0.16F;
+                }
+            }
+            return mesh;
         };
         const auto append_asset_mesh = [](graphics::RoadRenderMesh& destination,
             const graphics::RoadRenderMesh& source) {
@@ -3454,7 +3484,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     << ",\"emission\":" << material.emission
                     << ",\"color\":[" << material.base_color[0] << ',' << material.base_color[1]
                     << ',' << material.base_color[2] << ',' << material.base_color[3]
-                    << "],\"textureScale\":" << material.texture_scale_m << '}';
+                    << "],\"textureScale\":" << material.texture_scale_m
+                    << ",\"alphaMode\":" << static_cast<unsigned>(material.alpha_mode)
+                    << ",\"alphaCutoff\":" << material.alpha_cutoff
+                    << ",\"doubleSided\":" << (material.double_sided ? "true" : "false") << '}';
             }
             snapshot << "],\"objects\":[";
             for (std::size_t index = 0; index < asset_builder.draft.objects.size(); ++index) {
@@ -5321,7 +5354,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 player_ui.active_option = ui::UiControlId::UtilityPower;
                 player_ui.hovered_control = ui::UiControlId::UtilityWater;
                 utility_mode = UtilityMode::Power;
-                utility_facility_mode = ui::UtilityFacilityKind::PowerSubstation;
+                utility_facility_mode = ui::UtilityFacilityKind::OilPowerPlant;
+                camera.center_x = 0.0;
+                camera.center_y = 18.0;
+                camera.world_height = 82.0;
+                camera.yaw = 0.72;
+                camera.pitch = 0.70;
+                camera.distance = camera.world_height * 1.8;
             } else {
                 player_ui.category = ui::BuildCategory::Roads;
                 player_ui.tool = ui::PlayerTool::Road;
@@ -5373,7 +5412,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     clear_player_views();
                     utility_facility_mode = kind == "Water" ? ui::UtilityFacilityKind::WaterPlant :
                         kind == "Sewage" ? ui::UtilityFacilityKind::SewagePlant :
-                        ui::UtilityFacilityKind::PowerSubstation;
+                        ui::UtilityFacilityKind::OilPowerPlant;
                     utility_mode = kind == "Water" ? UtilityMode::Water :
                         kind == "Sewage" ? UtilityMode::Sewage : UtilityMode::Power;
                     player_ui.screen = ui::UiScreen::City;
@@ -5585,6 +5624,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             if (const auto value = web_json_number(message, key + "Roughness")) draft.materials[index].roughness = static_cast<float>(*value);
                             if (const auto value = web_json_number(message, key + "Emission")) draft.materials[index].emission = static_cast<float>(*value);
                             if (const auto value = web_json_number(message, key + "TextureScale")) draft.materials[index].texture_scale_m = static_cast<float>(*value);
+                            if (const auto value = web_json_number(message, key + "AlphaMode"); value &&
+                                *value >= 0.0 && *value <= static_cast<double>(assets::AssetAlphaMode::Mask) &&
+                                std::floor(*value) == *value)
+                                draft.materials[index].alpha_mode = static_cast<assets::AssetAlphaMode>(static_cast<unsigned>(*value));
+                            if (const auto value = web_json_number(message, key + "AlphaCutoff")) draft.materials[index].alpha_cutoff = static_cast<float>(*value);
+                            if (const auto value = web_json_bool(message, key + "DoubleSided")) draft.materials[index].double_sided = *value;
                             if (const auto value = web_json_number(message, key + "R")) draft.materials[index].base_color[0] = static_cast<float>(*value);
                             if (const auto value = web_json_number(message, key + "G")) draft.materials[index].base_color[1] = static_cast<float>(*value);
                             if (const auto value = web_json_number(message, key + "B")) draft.materials[index].base_color[2] = static_cast<float>(*value);
@@ -6492,7 +6537,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         civic_obstacles.push_back({facility.x, facility.z, facility.width, facility.depth, facility.rotation});
                     const auto [width, depth] = utility_facility_dimensions(*utility_facility_mode);
                     const auto preview_x = ui_icon_capture_mode == L"utility" && !ui_icon_capture_path.empty() ? 0.0 : cursor.x;
-                    const auto preview_z = ui_icon_capture_mode == L"utility" && !ui_icon_capture_path.empty() ? 6.0 : cursor.y;
+                    const auto preview_z = ui_icon_capture_mode == L"utility" && !ui_icon_capture_path.empty() ? 20.0 : cursor.y;
                     const placement::PlacementRequest request{preview_x, preview_z, utility_facility_rotation,
                         width, depth, utility_facility_cost, 25.0, 250.0, 0.85, 3.0, true, true};
                     utility_facility_preview = placement::solve(request, road_source, civic_obstacles);
@@ -9071,8 +9116,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     } else if (outcome_view) {
                         renderer.set_preview_mesh(outcome_overlay_mesh(utility_world.chunks(), visual_outcomes.chunks(), outcome_health_view, &terrain_heightfield));
                     } else if (utility_facility_mode) {
-                        renderer.set_preview_mesh(placement_preview_mesh(utility_facility_preview,
-                            &terrain_heightfield, utility_facility_preview_style(*utility_facility_mode)));
+                        renderer.set_preview_mesh(utility_facility_model_preview(
+                            utility_facility_preview, *utility_facility_mode));
                     } else if (civic_placement_mode) {
                         renderer.set_preview_mesh(placement_preview_mesh(civic_placement_preview, &terrain_heightfield));
                     } else if (civic_view) {

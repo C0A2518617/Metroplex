@@ -51,12 +51,25 @@ PlacementResult solve(const PlacementRequest& request, const transport::RoadNetw
         const auto* from = roads.find_node(segment.from_node);
         const auto* to = roads.find_node(segment.to_node);
         if (from == nullptr || to == nullptr) continue;
-        const auto distance = distance_to_segment(request.x, request.z,
+        const auto center_distance = distance_to_segment(request.x, request.z,
             from->position.x, from->position.y, to->position.x, to->position.y);
-        if (distance < best_distance) {
-            best_distance = distance;
-            best_angle = std::atan2(to->position.y - from->position.y,
-                to->position.x - from->position.x);
+        const auto road_angle = std::atan2(to->position.y - from->position.y,
+            to->position.x - from->position.x);
+        const auto footprint_angle = request.align_to_road ?
+            wrapped_angle(road_angle + request.rotation) : request.rotation;
+        const auto normal_x = -std::sin(road_angle);
+        const auto normal_z = std::cos(road_angle);
+        const auto local_x_x = std::cos(footprint_angle);
+        const auto local_x_z = std::sin(footprint_angle);
+        const auto local_z_x = -local_x_z;
+        const auto local_z_z = local_x_x;
+        const auto perpendicular_extent =
+            std::abs(normal_x * local_x_x + normal_z * local_x_z) * request.width * 0.5 +
+            std::abs(normal_x * local_z_x + normal_z * local_z_z) * request.depth * 0.5;
+        const auto edge_distance = std::max(0.0, center_distance - perpendicular_extent);
+        if (edge_distance < best_distance) {
+            best_distance = edge_distance;
+            best_angle = road_angle;
         }
     }
     result.road_distance = best_distance;

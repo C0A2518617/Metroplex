@@ -25,6 +25,9 @@ struct RoadRenderVertex {
     float road_coordinates[2]{}; // lateral [-1, 1], longitudinal world metres
     std::uint32_t road_profile = 0; // 0 = not a road, otherwise profile + 1
     std::uint32_t road_flags = 0;
+    // Asset Builder-only alpha-test metadata. Keeping it separate avoids
+    // stealing bits from the mature road/material flag contracts.
+    std::uint32_t asset_material = 0;
 };
 
 enum RoadRenderFlags : std::uint32_t {

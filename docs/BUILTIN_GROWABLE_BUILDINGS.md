@@ -19,7 +19,7 @@ available only when a wider parcel fits; otherwise the selector chooses one of
 the 7 metre candidates. Selection is deterministic for a building variation
 seed.
 
-Built-ins are the guaranteed fallback authored set. User-published schema-v4
+Built-ins are the guaranteed fallback authored set. User-published schema-v4/v5
 Building revisions with enabled growable metadata are appended to the same
 catalog and participate in selection for newly developed or redeveloped
 buildings. If no authored revision fits, the older procedural building catalog

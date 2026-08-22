@@ -2,7 +2,7 @@
 
 `metroplex_asset_cli` is the headless, AI-friendly entry point for Asset Builder
 Phase 1. It does not bypass the game rules: command batches use the same
-`AssetDocument` validation, schema-v4 `.massetproj` serialization, preview mesh
+`AssetDocument` validation, schema-v5 `.massetproj` serialization, preview mesh
 compiler, and immutable `PublishedAssetCatalog` as the in-game UI.
 
 ## End-to-end example
@@ -50,7 +50,7 @@ Supported operations:
 | `new` | `name` | `id`, `asset_type`, `provenance` |
 | `set_asset` | — | `name`, `asset_type`, `mesh_path`, `provenance`, `size`, `ground_offset`, `orientation`, `preview_camera`, `thumbnail` |
 | `set_building` | — | `enabled`, `use`, `density`, `level`, `footprint` (width/depth), `road_frontage`, `scale_range`, `theme` |
-| `upsert_material` | `name` | `texture`, `reflectivity`, `roughness`, `emission`, `color` (RGBA), `texture_scale_m` |
+| `upsert_material` | `name` | `texture`, `reflectivity`, `roughness`, `emission`, `color` (RGBA), `texture_scale_m`, `alpha_mode` (`opaque` / `mask`), `alpha_cutoff`, `double_sided` |
 | `upsert_object` | `name` and `kind` for a new object; `id` or `name` for an update | `position`, `rotation`, `dimensions`, `array_count`, `array_spacing`, `segments`, `materials` |
 | `delete_object` | exactly one of `id` or `name` | — |
 
@@ -95,3 +95,21 @@ and preview geometry limits still apply after those parsing limits.
 Passing `--asset-root` enables the stronger Preview / Validate path, including
 Texture manifest lookup, Texture file existence, safe OBJ loading, and generated
 vertex/index limits. AI-driven production work should always pass it.
+
+For a texture such as `iron_fence.png`, use a plane with a mask material; do not
+use alpha blending:
+
+```json
+{"op":"upsert_material", "name":"Fence", "texture":"iron_fence",
+ "alpha_mode":"mask", "alpha_cutoff":0.42, "double_sided":true}
+```
+
+The bundled utility set is reproducible with:
+
+```powershell
+python3 .\tools\generate_utility_asset_projects.py `
+  --cli .\build\web-ui-release\bin\metroplex_asset_cli.exe `
+  --asset-root .\assets_source `
+  --output-root .\assets_source\projects\utilities `
+  --command-root .\examples\asset_builder\utilities
+```

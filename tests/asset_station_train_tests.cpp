@@ -63,7 +63,11 @@ static bool asset_equal(const assets::AssetDocument& left,
             std::bit_cast<std::uint32_t>(a.emission) !=
                 std::bit_cast<std::uint32_t>(b.emission) ||
             std::bit_cast<std::uint32_t>(a.texture_scale_m) !=
-                std::bit_cast<std::uint32_t>(b.texture_scale_m)) {
+                std::bit_cast<std::uint32_t>(b.texture_scale_m) ||
+            a.alpha_mode != b.alpha_mode ||
+            std::bit_cast<std::uint32_t>(a.alpha_cutoff) !=
+                std::bit_cast<std::uint32_t>(b.alpha_cutoff) ||
+            a.double_sided != b.double_sided) {
             return false;
         }
         for (std::size_t component = 0; component < a.base_color.size(); ++component)
@@ -172,6 +176,9 @@ int main() {
     persistedDocument.materials[0].emission = std::nextafter(0.1F, 1.0F);
     persistedDocument.materials[0].base_color = {0.25F, 0.5F, 0.75F, 1.0F};
     persistedDocument.materials[0].texture_scale_m = 2.5F;
+    persistedDocument.materials[0].alpha_mode = assets::AssetAlphaMode::Mask;
+    persistedDocument.materials[0].alpha_cutoff = std::nextafter(0.42F, 1.0F);
+    persistedDocument.materials[0].double_sided = true;
     persistedDocument.asset_type = assets::AssetBuilderType::StationComponent;
     assets::AssetObject persistedObject;
     persistedObject.id = 17U; persistedObject.kind = assets::AssetObjectKind::Box;

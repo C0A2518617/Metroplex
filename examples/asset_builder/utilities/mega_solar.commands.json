@@ -1,0 +1,261 @@
+{
+  "version": 1,
+  "commands": [
+    {
+      "op": "new",
+      "name": "Mega Solar Farm",
+      "asset_type": "infrastructure",
+      "id": "a5510004-75000004-b1000004-c0000004",
+      "provenance": "Metroplex procedural low-poly utility set"
+    },
+    {
+      "op": "set_asset",
+      "preview_camera": "orbit:42,28,55",
+      "thumbnail": "bundled/utilities/mega_solar"
+    },
+    {
+      "op": "upsert_material",
+      "name": "Concrete",
+      "texture": "concrete001",
+      "reflectivity": 0.02,
+      "roughness": 0.86,
+      "emission": 0,
+      "color": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "texture_scale_m": 4,
+      "alpha_mode": "opaque",
+      "alpha_cutoff": 0.5,
+      "double_sided": false
+    },
+    {
+      "op": "upsert_material",
+      "name": "IronPlate",
+      "texture": "iron_plate",
+      "reflectivity": 0.18,
+      "roughness": 0.52,
+      "emission": 0,
+      "color": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "texture_scale_m": 4,
+      "alpha_mode": "opaque",
+      "alpha_cutoff": 0.5,
+      "double_sided": false
+    },
+    {
+      "op": "upsert_material",
+      "name": "Fence",
+      "texture": "iron_fence",
+      "reflectivity": 0.08,
+      "roughness": 0.72,
+      "emission": 0,
+      "color": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "texture_scale_m": 4,
+      "alpha_mode": "mask",
+      "alpha_cutoff": 0.42,
+      "double_sided": true
+    },
+    {
+      "op": "upsert_material",
+      "name": "Roof",
+      "texture": "totan",
+      "reflectivity": 0.12,
+      "roughness": 0.62,
+      "emission": 0,
+      "color": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "texture_scale_m": 4,
+      "alpha_mode": "opaque",
+      "alpha_cutoff": 0.5,
+      "double_sided": false
+    },
+    {
+      "op": "upsert_material",
+      "name": "Asphalt",
+      "texture": "asphalt001",
+      "reflectivity": 0.01,
+      "roughness": 0.92,
+      "emission": 0,
+      "color": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "texture_scale_m": 4,
+      "alpha_mode": "opaque",
+      "alpha_cutoff": 0.5,
+      "double_sided": false
+    },
+    {
+      "op": "upsert_material",
+      "name": "Window",
+      "texture": "window03_dark",
+      "reflectivity": 0.24,
+      "roughness": 0.38,
+      "emission": 0,
+      "color": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "texture_scale_m": 4,
+      "alpha_mode": "opaque",
+      "alpha_cutoff": 0.5,
+      "double_sided": false
+    },
+    {
+      "op": "upsert_object",
+      "name": "Solar Panels",
+      "kind": "plane",
+      "position": [
+        -10,
+        2.4,
+        -12
+      ],
+      "rotation": [
+        -12,
+        0,
+        0
+      ],
+      "dimensions": [
+        5.5,
+        1,
+        3
+      ],
+      "materials": "IronPlate",
+      "array_count": [
+        5,
+        1,
+        7
+      ],
+      "array_spacing": [
+        5,
+        0,
+        4
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "Inverter House",
+      "kind": "box",
+      "position": [
+        14,
+        2,
+        13
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        8,
+        4,
+        6
+      ],
+      "materials": "IronPlate"
+    },
+    {
+      "op": "upsert_object",
+      "name": "Fence North",
+      "kind": "plane",
+      "position": [
+        0,
+        1.1,
+        -19.0
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "dimensions": [
+        48,
+        1,
+        2.2
+      ],
+      "materials": "Fence"
+    },
+    {
+      "op": "upsert_object",
+      "name": "Fence South",
+      "kind": "plane",
+      "position": [
+        0,
+        1.1,
+        19.0
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "dimensions": [
+        48,
+        1,
+        2.2
+      ],
+      "materials": "Fence"
+    },
+    {
+      "op": "upsert_object",
+      "name": "Fence West",
+      "kind": "plane",
+      "position": [
+        -24.0,
+        1.1,
+        0
+      ],
+      "rotation": [
+        90,
+        90,
+        0
+      ],
+      "dimensions": [
+        38,
+        1,
+        2.2
+      ],
+      "materials": "Fence"
+    },
+    {
+      "op": "upsert_object",
+      "name": "Fence East",
+      "kind": "plane",
+      "position": [
+        24.0,
+        1.1,
+        0
+      ],
+      "rotation": [
+        90,
+        90,
+        0
+      ],
+      "dimensions": [
+        38,
+        1,
+        2.2
+      ],
+      "materials": "Fence"
+    }
+  ]
+}

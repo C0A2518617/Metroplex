@@ -4,6 +4,7 @@ struct VertexInput {
     float2 roadCoordinates : TEXCOORD0;
     uint roadProfile : ROAD_PROFILE;
     uint roadFlags : ROAD_FLAGS;
+    uint assetMaterial : ASSET_MATERIAL;
     uint traffic : TRAFFIC0;
 };
 
@@ -38,6 +39,7 @@ struct PixelInput {
     nointerpolation uint roadProfile : TEXCOORD3;
     nointerpolation uint roadFlags : TEXCOORD4;
     float4 materialTint : TEXCOORD5;
+    nointerpolation uint assetMaterial : TEXCOORD6;
 };
 
 cbuffer CameraConstants : register(b0) {
@@ -151,6 +153,7 @@ PixelInput main(VertexInput input) {
     output.roadProfile = input.roadProfile;
     output.roadFlags = input.roadFlags;
     output.materialTint = input.vertexColor;
+    output.assetMaterial = input.assetMaterial;
     return output;
 }
 
@@ -424,8 +427,13 @@ float4 mainPS(PixelInput input) : SV_TARGET {
         const uint encodedTexture = (input.roadFlags >> 24U) & 0x7fU;
         float3 assetAlbedo = input.color.rgb;
         if (input.traffic == 254U && encodedTexture != 0U && encodedTexture <= roadTextureSliceCount) {
-            assetAlbedo *= roadTextures.Sample(roadTextureSampler,
-                float3(input.roadCoordinates, float(encodedTexture - 1U))).rgb;
+            const float4 assetTexture = roadTextures.Sample(roadTextureSampler,
+                float3(input.roadCoordinates, float(encodedTexture - 1U)));
+            if ((input.assetMaterial & 1U) != 0U) {
+                const float alphaCutoff = float((input.assetMaterial >> 8U) & 0xffU) / 255.0f;
+                clip(assetTexture.a - alphaCutoff);
+            }
+            assetAlbedo *= assetTexture.rgb;
         }
         const float ndotl = saturate(dot(normal, normalize(sunDirection)));
         const float hemi = saturate(normal.y * 0.5f + 0.5f);

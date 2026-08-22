@@ -35,7 +35,7 @@ Codex向け開発タスク。マーケティング作業、Steamworks入力、�
 
 | 項目 | 現状 | 次の完了条件 |
 |---|---|---|
-| Asset Builder Phase 1 | Project schema v4、`.massetproj`、Box / Plane / Cylinder、複数Object、XYZ、Array、6面Material、建物Texture sampling、Validation、immutable Build、AI向けtransactional JSON Command CLIを実装。Growable metadata、30棟の組み込み建物、道路沿いゾーンからの4–8m間口parcel形成、建設中・完成、スターター電力 / 上水 / 下水まで製品経路へ接続。固定tickのlogic scenarioと20/20 CTestは合格 | 固定cameraの`zoned` / `under_construction` / `active` 3 screenshot artifactを自動出力し、実UIの短い最終E2Eを行う。その後Gizmo、Material CRUD、Day / Night、Station Component / Prop、`.masset`統一を閉じる |
+| Asset Builder Phase 1 | Project schema v5、`.massetproj`、Box / Plane / Cylinder、複数Object、XYZ、Array、6面Material、Alpha Mask / Cutout、建物Texture sampling、Validation、immutable Build、AI向けtransactional JSON Command CLIを実装。`iron_fence` / `iron_plate`を使うutility 11種の編集可能Project、Growable metadata、30棟の組み込み建物、道路沿いゾーンからの4–8m間口parcel形成、建設中・完成、スターター電力 / 上水 / 下水まで製品経路へ接続 | 固定cameraの`zoned` / `under_construction` / `active` 3 screenshot artifactを自動出力し、実UIの短い最終E2Eを行う。その後Gizmo、Material CRUD、Day / Night、Station Component / Prop、`.masset`統一を閉じる |
 | Rail vertical slice | 駅Topology、番線port、曲線・複線、路線draft、停車番線、車庫、列車runtime、Rail Save v4まで実装済み。現HEADの実UIではAsset生成、2駅配置、駅番線の認識、平行2線のvisualまで確認。正確なTopology接続はunit test済み | 現HEADで「2停車点→路線確定→車庫→列車生成→走行・停車→QuickSave→再起動Continue」を最初から最後まで通す |
 | 時間スケール | **未解決**。1xでも約4.8秒でゲーム内1年進む一方、昼夜時計は現実1秒でゲーム120秒しか進まず、カレンダーと時刻が不一致。20 Hz simulation tick、8 ticks/month、列車runtimeの物理時間も同じtickへ混在 | wall clock、表示時刻、経済calendar、車両物理を分離。固定tick testで換算を検証し、実時間1倍からSC4 Cheetah相当までを短いGUI captureで確認 |
 | Autosave | `8ab02a0`でevent historyを最新256件へ制限し、失敗時の毎tick再試行・ログ連打を修正。自動試験済み | 現HEADで60分soakとQuickSave/Continueを実施し、保存失敗・ログstormがないことを確認 |
@@ -48,7 +48,7 @@ Codex向け開発タスク。マーケティング作業、Steamworks入力、�
 ### Asset / Station / Train
 
 - [x] Asset documentのstable UUID、immutable revision、Save / Load / Publish、published catalog永続化
-- [x] Project schema v4、`.massetproj` Save / Load、旧version 2 / 3 / published revision読込互換
+- [x] Project schema v5、`.massetproj` Save / Load、旧version 2 / 3 / 4 / published revision読込互換
 - [x] Box / Plane / Cylinder、複数Object、選択 / 複製 / 削除、XYZ数値編集、1D / 2D / 3D Array
 - [x] Boxの側面 / 屋根 / 底面Material、Base Color、Reflection、Roughness、Emission、建物TextureのPreview sampling
 - [x] Missing Texture、不正寸法、Material index、Array上限をBuild前に拒否し、Object / Instance / Vertex / Triangle / Material数を表示
@@ -144,7 +144,7 @@ Screenshot用Assetを短時間で反復制作できる状態を目標とする�
 ### P0-1 — 編集ProjectとRuntime Assetを分離する
 
 - [x] stable UUID、immutable revision、transactional serialization、published catalog
-- [~] `.massetproj`を編集Projectとするschema v4を実装。Runtimeは既存互換の`.mplxasset`のため、最終`.masset`命名への移行は未完
+- [~] `.massetproj`を編集Projectとするschema v5を実装。Runtimeは既存互換の`.mplxasset`のため、最終`.masset`命名への移行は未完
 - [x] `New / Save / Save As / Load`をProjectに実装し、起動時にdraft directoryをAsset Browserへ復元する
 - [x] document version 2 / 3と`.mplxasset` published revisionの読込互換test
 - [x] UIと`metroplex_asset_cli`が共通`validate` / `save_document` / `PublishedAssetCatalog::publish` / `encode_runtime`を使用するCompiler Interfaceを確立
@@ -164,6 +164,7 @@ Screenshot用Assetを短時間で反復制作できる状態を目標とする�
 - [~] Facade / Roof / Foundationの3 MaterialとBox 6面割当を実装。任意Materialの作成 / 複製 / 削除は未完
 - [x] Base Color、Reflection、Roughness、EmissionをProject / Runtimeへ保持しPreviewへ反映
 - [x] Texture参照をPreviewとBuild後Runtime documentで共有し、Building texture arrayからsamplingする
+- [x] Schema v5へAlpha Mask / cutoff / double-sidedを追加し、`iron_fence`をdepth-writing CutoutとしてPreview / Runtimeへ保持する
 - [~] Missing Textureと不正Material値をValidation ERRORとしてBuild拒否。WARNING分類は未完
 
 ### P0-4 — Validation / Build / Preview
@@ -218,7 +219,8 @@ New Gameとプレイヤーの道路・ゾーン操作へ接続したvertical sli
 - [~] zone用途、道路接続、minimum lot、utility policy、実terrain slope / water exclusionをparcelへ投影し、人工的な`chunk_index % BuildingUseCount`用途割当を製品経路から除去。zone密度上限のparcel投影は残る
 - [x] Standard開始時に全chunkへ接続したスターター電力、上水源・浄水、下水処理を各1基用意し、通常UIだけで最初の住宅が成立する
 - [x] ゾーニング時の道路沿い候補gridをcursor周辺限定から全道路cacheへ変更し、標準奥行を10m、上限を12mにする
-- [x] 変電所、浄水場、下水処理場を管線toolから分離し、道路接続・衝突・資金を判定する半透明low-poly 3D配置previewと実utility capacityへ接続する
+- [x] 石油発電所、給水塔、下水処理場を管線toolから分離し、道路接続・衝突・資金を判定する半透明のbundled Asset配置previewと実utility capacityへ接続する
+- [x] 石炭 / 石油 / 原子力 / メガソーラー / 風車 / 給水塔 / 揚水ポンプ / 下水ポンプ / 下水処理 / 埋立地 / 焼却場の11 ProjectをAI Commandから再生成可能にする
 - [x] City Feedの固定demo記事を除去し、建設結果、Advisor診断、News Feedを重要度filter、badge、詳細記事、toastへ接続する
 - [x] World Save v17へparcel/building lifecycle、同一building identity、選択Asset revisionを格納し、v14–16は道路・zoneから再構築する互換経路を維持する
 - [x] development countsとrejection reasonをWeb UI snapshotへ、固定scenario結果をJSON textとして公開する

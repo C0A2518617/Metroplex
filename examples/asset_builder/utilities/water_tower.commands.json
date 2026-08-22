@@ -1,0 +1,284 @@
+{
+  "version": 1,
+  "commands": [
+    {
+      "op": "new",
+      "name": "Water Tower",
+      "asset_type": "infrastructure",
+      "id": "a5510006-75000006-b1000006-c0000006",
+      "provenance": "Metroplex procedural low-poly utility set"
+    },
+    {
+      "op": "set_asset",
+      "preview_camera": "orbit:42,28,55",
+      "thumbnail": "bundled/utilities/water_tower"
+    },
+    {
+      "op": "upsert_material",
+      "name": "Concrete",
+      "texture": "concrete001",
+      "reflectivity": 0.02,
+      "roughness": 0.86,
+      "emission": 0,
+      "color": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "texture_scale_m": 4,
+      "alpha_mode": "opaque",
+      "alpha_cutoff": 0.5,
+      "double_sided": false
+    },
+    {
+      "op": "upsert_material",
+      "name": "IronPlate",
+      "texture": "iron_plate",
+      "reflectivity": 0.18,
+      "roughness": 0.52,
+      "emission": 0,
+      "color": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "texture_scale_m": 4,
+      "alpha_mode": "opaque",
+      "alpha_cutoff": 0.5,
+      "double_sided": false
+    },
+    {
+      "op": "upsert_material",
+      "name": "Fence",
+      "texture": "iron_fence",
+      "reflectivity": 0.08,
+      "roughness": 0.72,
+      "emission": 0,
+      "color": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "texture_scale_m": 4,
+      "alpha_mode": "mask",
+      "alpha_cutoff": 0.42,
+      "double_sided": true
+    },
+    {
+      "op": "upsert_material",
+      "name": "Roof",
+      "texture": "totan",
+      "reflectivity": 0.12,
+      "roughness": 0.62,
+      "emission": 0,
+      "color": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "texture_scale_m": 4,
+      "alpha_mode": "opaque",
+      "alpha_cutoff": 0.5,
+      "double_sided": false
+    },
+    {
+      "op": "upsert_material",
+      "name": "Asphalt",
+      "texture": "asphalt001",
+      "reflectivity": 0.01,
+      "roughness": 0.92,
+      "emission": 0,
+      "color": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "texture_scale_m": 4,
+      "alpha_mode": "opaque",
+      "alpha_cutoff": 0.5,
+      "double_sided": false
+    },
+    {
+      "op": "upsert_material",
+      "name": "Window",
+      "texture": "window03_dark",
+      "reflectivity": 0.24,
+      "roughness": 0.38,
+      "emission": 0,
+      "color": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "texture_scale_m": 4,
+      "alpha_mode": "opaque",
+      "alpha_cutoff": 0.5,
+      "double_sided": false
+    },
+    {
+      "op": "upsert_object",
+      "name": "Tank",
+      "kind": "cylinder",
+      "position": [
+        0,
+        17,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        11,
+        7,
+        11
+      ],
+      "materials": "IronPlate",
+      "segments": 16
+    },
+    {
+      "op": "upsert_object",
+      "name": "Legs",
+      "kind": "cylinder",
+      "position": [
+        -3.2,
+        7,
+        -3.2
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.75,
+        14,
+        0.75
+      ],
+      "materials": "IronPlate",
+      "array_count": [
+        2,
+        1,
+        2
+      ],
+      "array_spacing": [
+        6.4,
+        0,
+        6.4
+      ],
+      "segments": 8
+    },
+    {
+      "op": "upsert_object",
+      "name": "Service Hut",
+      "kind": "box",
+      "position": [
+        8,
+        2,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        6,
+        4,
+        7
+      ],
+      "materials": "Concrete"
+    },
+    {
+      "op": "upsert_object",
+      "name": "Fence North",
+      "kind": "plane",
+      "position": [
+        0,
+        1.1,
+        -12.0
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "dimensions": [
+        26,
+        1,
+        2.2
+      ],
+      "materials": "Fence"
+    },
+    {
+      "op": "upsert_object",
+      "name": "Fence South",
+      "kind": "plane",
+      "position": [
+        0,
+        1.1,
+        12.0
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "dimensions": [
+        26,
+        1,
+        2.2
+      ],
+      "materials": "Fence"
+    },
+    {
+      "op": "upsert_object",
+      "name": "Fence West",
+      "kind": "plane",
+      "position": [
+        -13.0,
+        1.1,
+        0
+      ],
+      "rotation": [
+        90,
+        90,
+        0
+      ],
+      "dimensions": [
+        24,
+        1,
+        2.2
+      ],
+      "materials": "Fence"
+    },
+    {
+      "op": "upsert_object",
+      "name": "Fence East",
+      "kind": "plane",
+      "position": [
+        13.0,
+        1.1,
+        0
+      ],
+      "rotation": [
+        90,
+        90,
+        0
+      ],
+      "dimensions": [
+        24,
+        1,
+        2.2
+      ],
+      "materials": "Fence"
+    }
+  ]
+}

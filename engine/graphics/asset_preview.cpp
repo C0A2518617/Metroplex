@@ -66,6 +66,14 @@ std::uint32_t material_flags(const assets::AssetMaterialSlot* material,
         ((encoded_texture&0x7fU)<<24U);
 }
 
+std::uint32_t asset_material_flags(const assets::AssetMaterialSlot* material) noexcept {
+    if (material == nullptr) return 0U;
+    const auto cutoff = static_cast<std::uint32_t>(std::lround(
+        std::clamp(material->alpha_cutoff, 0.0F, 1.0F) * 255.0F));
+    return (material->alpha_mode == assets::AssetAlphaMode::Mask ? 1U : 0U) |
+        (material->double_sided ? 2U : 0U) | (cutoff << 8U);
+}
+
 bool resolve_texture_slots(const std::filesystem::path& root,
     const assets::AssetDocument& document, std::vector<std::uint32_t>& slots,
     std::string* error) {
@@ -123,13 +131,14 @@ bool append_quad(RoadRenderMesh& mesh, const assets::AssetDocument& document,
     const auto* material=material_index<document.materials.size()?&document.materials[material_index]:nullptr;
     const auto encoded=material_index<texture_slots.size()?texture_slots[material_index]:0U;
     const auto flags=material_flags(material,encoded);
+    const auto asset_flags=asset_material_flags(material);
     const std::array<std::array<float,2>,4> uv{{{0,repeat_v},{repeat_u,repeat_v},{repeat_u,0},{0,0}}};
     const auto base=static_cast<std::uint32_t>(mesh.vertices.size());
     for (std::size_t corner=0;corner<4U;++corner) {
         const auto point=document_transform(local[corner],document);
         const auto color=material==nullptr?std::array<float,4>{0.75F,0.78F,0.82F,1.0F}:material->base_color;
         mesh.vertices.push_back({{point.x,point.y,point.z},{color[0],color[1],color[2],color[3]},
-            {uv[corner][0],uv[corner][1]},0U,flags});
+            {uv[corner][0],uv[corner][1]},0U,flags,asset_flags});
     }
     mesh.indices.insert(mesh.indices.end(),{base,base+1U,base+2U,base,base+2U,base+3U});
     return true;
@@ -191,12 +200,13 @@ bool append_triangle(RoadRenderMesh& mesh, const assets::AssetDocument& document
     }
     const auto& material=document.materials[material_index];
     const auto flags=material_flags(&material,texture_slots[material_index]);
+    const auto asset_flags=asset_material_flags(&material);
     const auto base=static_cast<std::uint32_t>(mesh.vertices.size());
     for (std::size_t corner=0;corner<3U;++corner) {
         const auto point=document_transform(points[corner],document);
         mesh.vertices.push_back({{point.x,point.y,point.z},
             {material.base_color[0],material.base_color[1],material.base_color[2],material.base_color[3]},
-            {uv[corner].u,uv[corner].v},0U,flags});
+            {uv[corner].u,uv[corner].v},0U,flags,asset_flags});
     }
     mesh.indices.insert(mesh.indices.end(),{base,base+1U,base+2U});
     return true;
@@ -318,6 +328,7 @@ bool append_obj(const std::filesystem::path& asset_root, const assets::AssetDocu
     if (positions.empty() || faces.empty()) { fail(error,"OBJ has no drawable geometry"); return false; }
     const auto* material=document.materials.empty()?nullptr:&document.materials.front();
     const auto flags=material_flags(material,texture_slots.empty()?0U:texture_slots.front());
+    const auto asset_flags=asset_material_flags(material);
     for (const auto& face:faces) {
         if (mesh.vertices.size()+3U>limits.max_vertices || mesh.indices.size()+3U>limits.max_indices) {
             fail(error,"preview geometry limit exceeded"); return false;
@@ -338,7 +349,7 @@ bool append_obj(const std::filesystem::path& asset_root, const assets::AssetDocu
             const auto uv=face.uv[corner]>=0?uvs[face.uv[corner]]:ObjUv{};
             const auto color=material==nullptr?std::array<float,4>{0.75F,0.78F,0.82F,1.0F}:material->base_color;
             mesh.vertices.push_back({{point.x,point.y,point.z},{color[0],color[1],color[2],color[3]},
-                {uv.u,1.0F-uv.v},0U,flags});
+                {uv.u,1.0F-uv.v},0U,flags,asset_flags});
         }
         mesh.indices.insert(mesh.indices.end(),{base,base+1U,base+2U});
     }

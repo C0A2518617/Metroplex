@@ -240,9 +240,9 @@
       }
       if (document.querySelector('.tool.selected')?.dataset.tool === 'build') {
         const label = contextChip.textContent || '';
-        const facilityKind = label.includes('変電') || label.includes('発電') ? 'Power' :
-          label.includes('浄水') || label.includes('ポンプ') ? 'Water' :
-          label.includes('下水処理') ? 'Sewage' : '';
+        const facilityKind = label.includes('下水') ? 'Sewage' :
+          label.includes('給水') || label.includes('浄水') || label.includes('揚水') ? 'Water' :
+          label.includes('変電') || label.includes('発電') ? 'Power' : '';
         if (facilityKind) {
           send({ type:'utilityFacility', kind:facilityKind });
           return;

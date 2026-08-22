@@ -1,0 +1,294 @@
+{
+  "version": 1,
+  "commands": [
+    {
+      "op": "new",
+      "name": "Waste Incinerator",
+      "asset_type": "infrastructure",
+      "id": "a551000b-7500000b-b100000b-c000000b",
+      "provenance": "Metroplex procedural low-poly utility set"
+    },
+    {
+      "op": "set_asset",
+      "preview_camera": "orbit:42,28,55",
+      "thumbnail": "bundled/utilities/waste_incinerator"
+    },
+    {
+      "op": "upsert_material",
+      "name": "Concrete",
+      "texture": "concrete001",
+      "reflectivity": 0.02,
+      "roughness": 0.86,
+      "emission": 0,
+      "color": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "texture_scale_m": 4,
+      "alpha_mode": "opaque",
+      "alpha_cutoff": 0.5,
+      "double_sided": false
+    },
+    {
+      "op": "upsert_material",
+      "name": "IronPlate",
+      "texture": "iron_plate",
+      "reflectivity": 0.18,
+      "roughness": 0.52,
+      "emission": 0,
+      "color": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "texture_scale_m": 4,
+      "alpha_mode": "opaque",
+      "alpha_cutoff": 0.5,
+      "double_sided": false
+    },
+    {
+      "op": "upsert_material",
+      "name": "Fence",
+      "texture": "iron_fence",
+      "reflectivity": 0.08,
+      "roughness": 0.72,
+      "emission": 0,
+      "color": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "texture_scale_m": 4,
+      "alpha_mode": "mask",
+      "alpha_cutoff": 0.42,
+      "double_sided": true
+    },
+    {
+      "op": "upsert_material",
+      "name": "Roof",
+      "texture": "totan",
+      "reflectivity": 0.12,
+      "roughness": 0.62,
+      "emission": 0,
+      "color": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "texture_scale_m": 4,
+      "alpha_mode": "opaque",
+      "alpha_cutoff": 0.5,
+      "double_sided": false
+    },
+    {
+      "op": "upsert_material",
+      "name": "Asphalt",
+      "texture": "asphalt001",
+      "reflectivity": 0.01,
+      "roughness": 0.92,
+      "emission": 0,
+      "color": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "texture_scale_m": 4,
+      "alpha_mode": "opaque",
+      "alpha_cutoff": 0.5,
+      "double_sided": false
+    },
+    {
+      "op": "upsert_material",
+      "name": "Window",
+      "texture": "window03_dark",
+      "reflectivity": 0.24,
+      "roughness": 0.38,
+      "emission": 0,
+      "color": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "texture_scale_m": 4,
+      "alpha_mode": "opaque",
+      "alpha_cutoff": 0.5,
+      "double_sided": false
+    },
+    {
+      "op": "upsert_object",
+      "name": "Tipping Hall",
+      "kind": "box",
+      "position": [
+        -6,
+        5,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        20,
+        10,
+        16
+      ],
+      "materials": "IronPlate"
+    },
+    {
+      "op": "upsert_object",
+      "name": "Boiler Hall",
+      "kind": "box",
+      "position": [
+        9,
+        7,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        10,
+        14,
+        13
+      ],
+      "materials": "Roof"
+    },
+    {
+      "op": "upsert_object",
+      "name": "Flue Stack",
+      "kind": "cylinder",
+      "position": [
+        14,
+        17,
+        7
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        3,
+        34,
+        3
+      ],
+      "materials": "IronPlate",
+      "segments": 12
+    },
+    {
+      "op": "upsert_object",
+      "name": "Ash Bunker",
+      "kind": "box",
+      "position": [
+        -7,
+        2.5,
+        12
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        14,
+        5,
+        6
+      ],
+      "materials": "Concrete"
+    },
+    {
+      "op": "upsert_object",
+      "name": "Fence North",
+      "kind": "plane",
+      "position": [
+        0,
+        1.1,
+        -17.0
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "dimensions": [
+        40,
+        1,
+        2.2
+      ],
+      "materials": "Fence"
+    },
+    {
+      "op": "upsert_object",
+      "name": "Fence South",
+      "kind": "plane",
+      "position": [
+        0,
+        1.1,
+        17.0
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "dimensions": [
+        40,
+        1,
+        2.2
+      ],
+      "materials": "Fence"
+    },
+    {
+      "op": "upsert_object",
+      "name": "Fence West",
+      "kind": "plane",
+      "position": [
+        -20.0,
+        1.1,
+        0
+      ],
+      "rotation": [
+        90,
+        90,
+        0
+      ],
+      "dimensions": [
+        34,
+        1,
+        2.2
+      ],
+      "materials": "Fence"
+    },
+    {
+      "op": "upsert_object",
+      "name": "Fence East",
+      "kind": "plane",
+      "position": [
+        20.0,
+        1.1,
+        0
+      ],
+      "rotation": [
+        90,
+        90,
+        0
+      ],
+      "dimensions": [
+        34,
+        1,
+        2.2
+      ],
+      "materials": "Fence"
+    }
+  ]
+}

@@ -3,6 +3,7 @@
 #include "engine/graphics/asset_preview.h"
 
 #include <iostream>
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <filesystem>
@@ -56,7 +57,9 @@ int main() {
     for (std::size_t i = 0; i < mesh.vertices.size(); ++i) {
         for (std::size_t c = 0; c < 3U; ++c) CHECK(mesh.vertices[i].position[c] == repeat.vertices[i].position[c]);
         for (std::size_t c = 0; c < 4U; ++c) CHECK(mesh.vertices[i].color[c] == repeat.vertices[i].color[c]);
-        CHECK(mesh.vertices[i].road_profile == repeat.vertices[i].road_profile && mesh.vertices[i].road_flags == repeat.vertices[i].road_flags);
+        CHECK(mesh.vertices[i].road_profile == repeat.vertices[i].road_profile &&
+            mesh.vertices[i].road_flags == repeat.vertices[i].road_flags &&
+            mesh.vertices[i].asset_material == repeat.vertices[i].asset_material);
     }
     CHECK(loads(root, document("models/quad.obj"), mesh) && mesh.indices.size() == 6U);
     CHECK(loads(root, document("models/negative.obj"), mesh) && mesh.indices.size() == 3U);
@@ -89,9 +92,14 @@ int main() {
         << "texture|1|wall|wall.png|BaseColor|test|generated|project\n"
         << "texture|2|roof|roof.png|BaseColor|test|generated|project\n";
     auto textured=box; textured.materials[0].texture="wall"; textured.materials[1].texture="roof";
+    textured.materials[0].alpha_mode=metroplex::assets::AssetAlphaMode::Mask;
+    textured.materials[0].alpha_cutoff=0.42F; textured.materials[0].double_sided=true;
     CHECK(metroplex::graphics::build_asset_preview_mesh(root,textured,box_mesh,&error));
     CHECK(((box_mesh.vertices[0].road_flags>>24U)&0x7fU)==1U);
     CHECK(((box_mesh.vertices[16].road_flags>>24U)&0x7fU)==2U);
+    CHECK((box_mesh.vertices[0].asset_material&1U)!=0U);
+    CHECK((box_mesh.vertices[0].asset_material&2U)!=0U);
+    CHECK(((box_mesh.vertices[0].asset_material>>8U)&0xffU)==107U);
     auto missing=textured; missing.materials[0].texture="missing";
     CHECK(!metroplex::graphics::build_asset_preview_mesh(root,missing,box_mesh,&error) && error.find("unknown building texture")!=std::string::npos);
     auto bad_dimension=box; bad_dimension.objects[0].dimensions[1]=0.0F; CHECK(!metroplex::assets::validate(bad_dimension,&error));
@@ -107,6 +115,22 @@ int main() {
             packaged_assets,builtin.document,building_mesh,&error));
         CHECK(!building_mesh.vertices.empty() && !building_mesh.indices.empty());
     }
+    const auto utility_projects = packaged_assets/"projects"/"utilities";
+    std::size_t utility_count=0U, masked_utility_count=0U;
+    for (const auto& entry:std::filesystem::directory_iterator(utility_projects)) {
+        if (!entry.is_regular_file() || entry.path().extension()!=".massetproj") continue;
+        metroplex::assets::AssetDocument utility;
+        CHECK(metroplex::assets::load_document(entry.path(),utility,&error));
+        RoadRenderMesh utility_mesh;
+        CHECK(metroplex::graphics::build_asset_preview_mesh(
+            packaged_assets,utility,utility_mesh,&error));
+        CHECK(!utility_mesh.vertices.empty() && !utility_mesh.indices.empty());
+        if (std::any_of(utility_mesh.vertices.begin(),utility_mesh.vertices.end(),
+            [](const auto& vertex){return (vertex.asset_material&1U)!=0U;}))
+            ++masked_utility_count;
+        ++utility_count;
+    }
+    CHECK(utility_count==11U && masked_utility_count==10U);
     std::filesystem::remove_all(root, ec);
     return 0;
 }

@@ -20,7 +20,8 @@ constexpr auto create_building = R"json(
      "level":2, "footprint":[10,8], "road_frontage":10,
      "scale_range":[0.8,1.2], "theme":"metroplex"},
     {"op":"upsert_material", "name":"Facade", "texture":"window01_dark",
-     "reflectivity":0.08, "roughness":0.62, "color":[1,1,1,1], "texture_scale_m":4},
+     "reflectivity":0.08, "roughness":0.62, "color":[1,1,1,1], "texture_scale_m":4,
+     "alpha_mode":"mask", "alpha_cutoff":0.42, "double_sided":true},
     {"op":"upsert_material", "name":"Roof", "texture":"totan", "roughness":0.8},
     {"op":"upsert_material", "name":"Foundation", "texture":"concrete001"},
     {"op":"upsert_object", "name":"Building mass", "kind":"box",
@@ -47,6 +48,8 @@ int main() {
         document.growable.density == GrowableBuildingDensity::Medium &&
         document.growable.level == 2U && document.growable.footprint_width == 10.0F);
     CHECK(document.materials.size() == 3U && document.objects.size() == 2U);
+    CHECK(document.materials[0].alpha_mode == AssetAlphaMode::Mask &&
+        document.materials[0].alpha_cutoff == 0.42F && document.materials[0].double_sided);
     CHECK(document.objects[0].id == 1U && document.objects[1].id == 2U);
     CHECK((document.objects[0].face_materials ==
         std::array<std::uint16_t, 6>{0U, 0U, 0U, 0U, 1U, 2U}));

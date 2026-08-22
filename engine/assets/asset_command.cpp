@@ -372,6 +372,14 @@ bool parse_object_kind(std::string text, AssetObjectKind& output, std::string* e
     return true;
 }
 
+bool parse_alpha_mode(std::string text, AssetAlphaMode& output, std::string* error) {
+    text = normalized(std::move(text));
+    if (text == "opaque") output = AssetAlphaMode::Opaque;
+    else if (text == "mask" || text == "cutout") output = AssetAlphaMode::Mask;
+    else return fail(error, "unknown alpha_mode: " + text);
+    return true;
+}
+
 bool parse_growable_use(std::string text, GrowableBuildingUse& output, std::string* error) {
     text = normalized(std::move(text));
     if (text == "residential") output = GrowableBuildingUse::Residential;
@@ -470,7 +478,8 @@ bool execute_set_building(const JsonValue::Object& command, AssetDocument& docum
 bool execute_upsert_material(const JsonValue::Object& command, AssetDocument& document,
     std::string* error) {
     if (!only_fields(command, {"op", "name", "texture", "reflectivity", "roughness",
-        "emission", "color", "texture_scale_m"}, error)) return false;
+        "emission", "color", "texture_scale_m", "alpha_mode", "alpha_cutoff",
+        "double_sided"}, error)) return false;
     std::string name;
     if (!required_string(command, "name", name, error)) return false;
     auto found = std::find_if(document.materials.begin(), document.materials.end(),
@@ -483,7 +492,12 @@ bool execute_upsert_material(const JsonValue::Object& command, AssetDocument& do
         !optional_float(command, "roughness", material.roughness, error) ||
         !optional_float(command, "emission", material.emission, error) ||
         !optional_float_array(command, "color", material.base_color, error) ||
-        !optional_float(command, "texture_scale_m", material.texture_scale_m, error)) return false;
+        !optional_float(command, "texture_scale_m", material.texture_scale_m, error) ||
+        !optional_float(command, "alpha_cutoff", material.alpha_cutoff, error) ||
+        !optional_bool(command, "double_sided", material.double_sided, error)) return false;
+    const auto* alpha_mode = field(command, "alpha_mode");
+    if (alpha_mode != nullptr && (alpha_mode->string() == nullptr ||
+        !parse_alpha_mode(*alpha_mode->string(), material.alpha_mode, error))) return false;
     if (found == document.materials.end()) document.materials.push_back(std::move(material));
     else *found = std::move(material);
     return true;

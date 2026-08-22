@@ -145,12 +145,12 @@ sides, top, and bottom, keeping the low-poly building at 24 vertices / 12
 triangles per instance while sampling the shipped building texture array.
 
 **Preview / Validate** rejects invalid dimensions, material references, array
-limits, and missing building textures. **Save Project** writes editable schema-v4
+limits, and missing building textures. **Save Project** writes editable schema-v5
 `.massetproj` files below `%LOCALAPPDATA%\Metroplex\assets\drafts`; they are
 listed again on the next launch. **Build Runtime** creates an immutable published
 revision below `%LOCALAPPDATA%\Metroplex\assets\published`. The published file
 keeps the existing `.mplxasset` extension for compatibility during Phase 1.
-Version-2/3 Asset Builder documents and existing published revisions remain
+Version-2/3/4 Asset Builder documents and existing published revisions remain
 readable.
 
 Schema-v4 Building projects may declare growable metadata through the AI
@@ -166,8 +166,14 @@ retains parcel/building identity, lifecycle progress, and the selected immutable
 asset revision; compatible v14-v16 saves rebuild that derived bridge from roads
 and zoning.
 
+Schema v5 adds depth-writing Alpha Mask/Cutout materials with an adjustable
+cutoff and double-sided intent. The bundled `iron_fence` texture uses this path,
+while `iron_plate` remains opaque. Eleven editable low-poly utility projects are
+packaged in Asset Builder (power, water, sewage and waste starters) and their
+source command batches live under `examples/asset_builder/utilities`.
+
 The visible City Feed is driven by command results, advisor diagnoses, and city
-news instead of placeholder incidents. Power substations, water plants, and
+news instead of placeholder incidents. Oil power plants, water plants, and
 sewage plants are separate placeable facilities with a translucent low-poly 3D
 preview, road/collision/cost validation, and real utility capacity.
 The complete built-in roster is in

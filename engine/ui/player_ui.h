@@ -122,7 +122,7 @@ enum class CommandResultCode : std::uint8_t {
 
 enum class NotificationSeverity : std::uint8_t { Info, Notice, Warning, Critical };
 enum class UtilityNetworkKind : std::uint8_t { Water, Sewage, Power };
-enum class UtilityFacilityKind : std::uint8_t { WaterPlant, SewagePlant, PowerSubstation };
+enum class UtilityFacilityKind : std::uint8_t { WaterPlant, SewagePlant, OilPowerPlant };
 
 struct BuildRoadCommand {
     transport::RoadPlacementRequest request{};
@@ -149,7 +149,7 @@ struct PlaceUtilityLineCommand {
     double capacity = 0.0;
 };
 struct PlaceUtilityFacilityCommand {
-    UtilityFacilityKind kind = UtilityFacilityKind::PowerSubstation;
+    UtilityFacilityKind kind = UtilityFacilityKind::OilPowerPlant;
     double x = 0.0;
     double z = 0.0;
     double rotation = 0.0;

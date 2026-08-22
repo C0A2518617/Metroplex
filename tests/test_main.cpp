@@ -135,16 +135,19 @@ void asset_tests() {
     asset_root /= "assets_source";
     TextureRegistry textures; std::string message;
     CHECK(textures.load_manifest(asset_root / "textures/buildings/textures.manifest", &message));
-    CHECK(textures.definitions().size() == 29U);
+    CHECK(textures.definitions().size() == 31U);
     for (const auto& texture : textures.definitions()) {
         if (texture.id == fallback_texture_id) continue;
         const bool requested = textures.request(texture.id, &message);
         if (!requested) std::cerr << "texture load: " << texture.name << ": " << message << '\n';
         CHECK(requested);
         const auto* resident = textures.find(texture.id);
-        CHECK(resident != nullptr && resident->width == 256U && resident->height == 256U);
+        const auto expected_width = texture.name == "iron_fence" ? 1024U :
+            texture.name == "iron_plate" ? 1254U : 256U;
+        CHECK(resident != nullptr && resident->width == expected_width &&
+            resident->height == expected_width);
     }
-    CHECK(textures.metrics().resident == 29U);
+    CHECK(textures.metrics().resident == 31U);
     CHECK(textures.resolve(123456U, true) == fallback_texture_id);
     CHECK(textures.resolve(123456U, false) == 0U);
     TextureDefinition duplicate{}; duplicate.id = 1U; duplicate.name = "duplicate"; duplicate.source_path = "duplicate.jpg";
@@ -4618,6 +4621,12 @@ void construction_ux_regression_tests() {
     CHECK(facility_preview.valid);
     CHECK(facility_preview.road_connected);
     CHECK(facility_preview.coverage > 0.0);
+    placement::PlacementRequest large_facility{};
+    large_facility.x = 5.0; large_facility.z = 12.0;
+    large_facility.width = 20.0; large_facility.depth = 20.0;
+    large_facility.road_connection_radius = 2.5;
+    const auto large_preview = placement::solve(large_facility, roads);
+    CHECK(large_preview.valid && large_preview.road_distance == 2.0);
     const std::array<placement::PlacementObstacle, 1> collision{{{5.0, 1.0, 1.0, 1.0, 0.0}}};
     const auto blocked = placement::solve(facility, roads, collision);
     CHECK(!blocked.valid && blocked.failure == placement::PlacementFailure::Collision);
@@ -4858,7 +4867,7 @@ void player_ui_command_tests() {
     PlayerCommand utility_command{5U, PlaceUtilityLineCommand{UtilityNetworkKind::Water, 10U, 11U, 100.0}};
     CHECK(validate_command(utility_command).success());
     PlayerCommand utility_facility{6U, PlaceUtilityFacilityCommand{
-        UtilityFacilityKind::PowerSubstation, 4.0, 8.0, 0.0, 250.0}};
+        UtilityFacilityKind::OilPowerPlant, 4.0, 8.0, 0.0, 250.0}};
     CHECK(validate_command(utility_facility).success());
     PlayerCommand invalid_utility_facility{7U, PlaceUtilityFacilityCommand{
         UtilityFacilityKind::WaterPlant, NAN, 8.0, 0.0, 250.0}};

@@ -449,6 +449,9 @@ add_custom_target(metroplex_runtime_assets ALL
     COMMAND ${CMAKE_COMMAND} -E copy_directory
         "${CMAKE_SOURCE_DIR}/assets_source/textures"
         "${METROPLEX_STAGED_ASSET_ROOT}/textures"
+    COMMAND ${CMAKE_COMMAND} -E copy_directory
+        "${CMAKE_SOURCE_DIR}/assets_source/projects"
+        "${METROPLEX_STAGED_ASSET_ROOT}/projects"
     DEPENDS "${METROPLEX_UI_ICON_STAGED_ASSET}"
     VERBATIM
 )

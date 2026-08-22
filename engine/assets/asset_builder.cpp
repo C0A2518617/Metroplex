@@ -63,7 +63,10 @@ bool same_document(const AssetDocument& left, const AssetDocument& right) noexce
             !same_bits(a.roughness, b.roughness) ||
             !same_bits(a.emission, b.emission) ||
             !same_floats(a.base_color, b.base_color) ||
-            !same_bits(a.texture_scale_m, b.texture_scale_m)) return false;
+            !same_bits(a.texture_scale_m, b.texture_scale_m) ||
+            a.alpha_mode != b.alpha_mode ||
+            !same_bits(a.alpha_cutoff, b.alpha_cutoff) ||
+            a.double_sided != b.double_sided) return false;
     }
     for (std::size_t index = 0; index < left.objects.size(); ++index) {
         const auto& a = left.objects[index];
@@ -94,7 +97,8 @@ bool trailing(std::stringstream& stream) noexcept {
     return stream.peek() != std::char_traits<char>::eof();
 }
 
-bool parse_material(const std::string& line, bool legacy, AssetMaterialSlot& material) {
+bool parse_material(const std::string& line, bool legacy, bool alpha_metadata,
+    AssetMaterialSlot& material) {
     std::stringstream stream(line);
     stream.imbue(std::locale::classic());
     if (!std::getline(stream, material.name, '\t') ||
@@ -102,6 +106,14 @@ bool parse_material(const std::string& line, bool legacy, AssetMaterialSlot& mat
         !(stream >> material.reflectivity >> material.roughness >> material.emission)) return false;
     if (!legacy && !(stream >> material.base_color[0] >> material.base_color[1] >>
         material.base_color[2] >> material.base_color[3] >> material.texture_scale_m)) return false;
+    if (alpha_metadata) {
+        unsigned alpha_mode = 0U, double_sided = 0U;
+        if (!(stream >> alpha_mode >> material.alpha_cutoff >> double_sided) ||
+            alpha_mode > static_cast<unsigned>(AssetAlphaMode::Mask) || double_sided > 1U)
+            return false;
+        material.alpha_mode = static_cast<AssetAlphaMode>(alpha_mode);
+        material.double_sided = double_sided != 0U;
+    }
     return !trailing(stream);
 }
 
@@ -138,7 +150,9 @@ void write_material(std::ostream& output, const AssetMaterialSlot& material) {
     output << material.name << '\t' << material.texture << '\t' << material.reflectivity
         << ' ' << material.roughness << ' ' << material.emission;
     for (const auto value : material.base_color) output << ' ' << value;
-    output << ' ' << material.texture_scale_m << '\n';
+    output << ' ' << material.texture_scale_m << ' '
+        << static_cast<unsigned>(material.alpha_mode) << ' ' << material.alpha_cutoff
+        << ' ' << (material.double_sided ? 1U : 0U) << '\n';
 }
 
 void write_object(std::ostream& output, const AssetObject& object) {
@@ -184,7 +198,7 @@ bool parse_growable(const std::string& line, GrowableBuildingMetadata& metadata)
 }
 
 bool read_current_body(std::istream& input, AssetDocument& document,
-    bool growable_metadata, std::string* error) {
+    bool growable_metadata, bool alpha_metadata, std::string* error) {
     std::string line;
     if (!std::getline(input, document.name) || !std::getline(input, line))
         return fail(error, "truncated asset identity");
@@ -213,7 +227,7 @@ bool read_current_body(std::istream& input, AssetDocument& document,
     document.materials.reserve(material_count);
     for (std::size_t index = 0; index < material_count; ++index) {
         AssetMaterialSlot material;
-        if (!std::getline(input, line) || !parse_material(line, false, material))
+        if (!std::getline(input, line) || !parse_material(line, false, alpha_metadata, material))
             return fail(error, "malformed material");
         document.materials.push_back(std::move(material));
     }
@@ -254,7 +268,7 @@ bool read_legacy_body(std::istream& input, AssetDocument& document,
     document.materials.reserve(material_count);
     for (std::size_t index = 0; index < material_count; ++index) {
         AssetMaterialSlot material;
-        if (!std::getline(input, line) || !parse_material(line, true, material))
+        if (!std::getline(input, line) || !parse_material(line, true, false, material))
             return fail(error, "malformed material");
         document.materials.push_back(std::move(material));
     }
@@ -373,7 +387,12 @@ bool validate(const AssetDocument& document, std::string* error) {
             !std::isfinite(material.roughness) || material.roughness < 0 || material.roughness > 1 ||
             !std::isfinite(material.emission) || material.emission < 0 || material.emission > 1000 ||
             !std::isfinite(material.texture_scale_m) || material.texture_scale_m <= 0 ||
-            material.texture_scale_m > 10000) return fail(error, "invalid material");
+            material.texture_scale_m > 10000 ||
+            static_cast<unsigned>(material.alpha_mode) > static_cast<unsigned>(AssetAlphaMode::Mask) ||
+            !std::isfinite(material.alpha_cutoff) || material.alpha_cutoff < 0 ||
+            material.alpha_cutoff > 1) return fail(error, "invalid material");
+        if (material.alpha_mode == AssetAlphaMode::Mask && material.texture.empty())
+            return fail(error, "alpha mask material requires a texture");
         for (const auto component : material.base_color)
             if (!std::isfinite(component) || component < 0 || component > 1)
                 return fail(error, "invalid material color");
@@ -440,7 +459,8 @@ std::uint64_t deterministic_hash(const AssetDocument& document) noexcept {
         text(material.name); text(material.texture); real(material.reflectivity);
         real(material.roughness); real(material.emission);
         for (const auto component : material.base_color) real(component);
-        real(material.texture_scale_m);
+        real(material.texture_scale_m); integer(static_cast<unsigned>(material.alpha_mode));
+        real(material.alpha_cutoff); integer(material.double_sided ? 1U : 0U);
     }
     for (const auto& object : document.objects) {
         integer(object.id); integer(static_cast<unsigned>(object.kind)); text(object.name);
@@ -464,7 +484,7 @@ bool save_document(const std::filesystem::path& path, const AssetDocument& docum
     if (!output) return fail(error, "open temp failed");
     output.imbue(std::locale::classic());
     output << std::setprecision(std::numeric_limits<float>::max_digits10);
-    output << "MPLX_ASSET_BUILDER 4\n" << to_string(document.id) << '\n'
+    output << "MPLX_ASSET_BUILDER 5\n" << to_string(document.id) << '\n'
         << document.name << '\n' << static_cast<unsigned>(document.asset_type) << '\n'
         << document.mesh_path << '\n' << document.provenance << '\n';
     write_growable(output, document.growable);
@@ -509,13 +529,15 @@ bool load_document(const std::filesystem::path& path, AssetDocument& output,
     AssetDocument document;
     std::string line;
     if (!std::getline(input, line)) return fail(error, "malformed header");
-    const bool current = line == "MPLX_ASSET_BUILDER 4";
+    const bool current = line == "MPLX_ASSET_BUILDER 5";
+    const bool version_four = line == "MPLX_ASSET_BUILDER 4";
     const bool version_three = line == "MPLX_ASSET_BUILDER 3";
-    if (!current && !version_three && line != "MPLX_ASSET_BUILDER 2")
+    if (!current && !version_four && !version_three && line != "MPLX_ASSET_BUILDER 2")
         return fail(error, "unsupported project version");
     if (!std::getline(input, line) || !parse_uuid(line, document.id))
         return fail(error, "malformed project uuid");
-    if (!((current || version_three) ? read_current_body(input, document, current, error) :
+    if (!((current || version_four || version_three) ? read_current_body(input, document,
+        current || version_four, current, error) :
         read_legacy_body(input, document, true, error))) return false;
     if (std::getline(input, line)) return fail(error, "trailing project data");
     if (!validate(document, error)) return false;
@@ -531,7 +553,7 @@ bool encode_runtime(const AssetDocument& document, AssetRevision reference,
     std::ostringstream stream;
     stream.imbue(std::locale::classic());
     stream << std::setprecision(std::numeric_limits<float>::max_digits10);
-    stream << "MPLX_RUNTIME 4\n" << to_string(document.id) << ' ' << reference.revision << '\n'
+    stream << "MPLX_RUNTIME 5\n" << to_string(document.id) << ' ' << reference.revision << '\n'
         << document.name << '\n' << static_cast<unsigned>(document.asset_type) << '\n'
         << document.mesh_path << '\n' << document.provenance << '\n';
     write_growable(stream, document.growable);
@@ -557,9 +579,10 @@ bool decode_runtime(std::span<const std::byte> bytes, AssetDocument& output,
     input.imbue(std::locale::classic());
     std::string line;
     if (!std::getline(input, line)) return fail(error, "missing runtime header");
-    const bool current = line == "MPLX_RUNTIME 4";
+    const bool current = line == "MPLX_RUNTIME 5";
+    const bool version_four = line == "MPLX_RUNTIME 4";
     const bool version_three = line == "MPLX_RUNTIME 3";
-    const bool editor_metadata = current || version_three || line == "MPLX_RUNTIME 2";
+    const bool editor_metadata = current || version_four || version_three || line == "MPLX_RUNTIME 2";
     if (!editor_metadata && line != "MPLX_RUNTIME 1")
         return fail(error, "unsupported runtime payload version");
     if (!std::getline(input, line)) return fail(error, "missing runtime revision");
@@ -576,7 +599,8 @@ bool decode_runtime(std::span<const std::byte> bytes, AssetDocument& output,
     } catch (...) { return fail(error, "malformed runtime revision"); }
     AssetDocument document;
     document.id = reference.id;
-    if (!((current || version_three) ? read_current_body(input, document, current, error) :
+    if (!((current || version_four || version_three) ? read_current_body(input, document,
+        current || version_four, current, error) :
         read_legacy_body(input, document, editor_metadata, error))) return false;
     if (std::getline(input, line)) return fail(error, "trailing runtime data");
     if (!validate(document, error)) return false;
