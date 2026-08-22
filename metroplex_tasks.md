@@ -3,7 +3,7 @@
 Codex向け開発タスク。マーケティング作業、Steamworks入力、動画制作等は含めない。
 
 - 最終更新: 2026-08-22
-- 基準commit: `d7c4626`
+- 基準commit: `7a0552a`
 - 作業branch: `codex/asset-builder-phase1`
 - 必須ビルド: `web-ui-release`
 - 現在の最優先目標: **8/24のSteam Store Screenshot撮影**
@@ -16,6 +16,17 @@ Codex向け開発タスク。マーケティング作業、Steamworks入力、�
 
 実装の存在と製品としての完成を混同しない。自動試験だけ通った機能は、必要な実UI E2Eが終わるまで完了扱いにしない。
 
+### GUI / visual test policy
+
+長時間のComputer Use操作を通常の回帰試験にしない。製品UIの受入は、再現可能なsemantic command、固定simulation tick、機械判定できるtext artifact、少数のGPU screenshotを組み合わせる。
+
+1. **Logic gate:** unit test / CTestでzoning、parcel、utility、building lifecycle、calendar換算を検証する。必須presetは`web-ui-release`。
+2. **Scenario gate:** `metroplex.exe`へ固定seedの短いgameplay scenarioを与え、マウス操作やwall-clock待機なしでcommand列と指定tickを実行する。各scenarioは終了時に非zero exitで失敗を返す。
+3. **Text artifact:** scenarioごとにJSONを出力し、tick、calendar、時刻、zone cell、parcel、building use / lifecycle / asset revision、utility service、development rejection reason、通知、UI snapshot、scene hashを記録する。正常系だけでなく「なぜ建たないか」をtextで判定可能にする。
+4. **Screenshot artifact:** 状態遷移の境界だけを固定cameraで撮る。Growableは`zoned`、`under_construction`、`active`の3枚、時間は`realtime`と`cheetah`の2枚を基本とし、毎frameや長時間動画は要求しない。DX12 sceneはnon-UI hash、WebView文字はJSON/DOM snapshotを正とし、画像の完全一致だけへ依存しない。
+5. **Human visual check:** 生成済み画像は`view_image`で直接確認する。Computer Useは通常起動、実クリック経路、focus/input、WebView合成を確認する節目の最終E2Eに限定し、1ケース5分以内、同じ確認の反復は禁止する。
+6. **Acceptance bundle:** `summary.json`、短いpass/fail text、代表PNG/BMP、実行command、build/test結果を一つの出力directoryへ残す。失敗時はスクリーンショットを見る前にrejection reasonとstate差分を読めるようにする。
+
 ---
 
 # CURRENT STATUS
@@ -24,9 +35,9 @@ Codex向け開発タスク。マーケティング作業、Steamworks入力、�
 
 | 項目 | 現状 | 次の完了条件 |
 |---|---|---|
-| Asset Builder Phase 1 | Project schema v4、`.massetproj`、Box / Plane / Cylinder、複数Object、XYZ、Array、6面Material、建物Texture sampling、Validation、immutable Build、AI向けtransactional JSON Command CLIを実装。Growable metadata、30棟の組み込み建物、parcel自動選択・建設中・同一区画level up・save bindingまで接続済み | Gizmo、Material CRUD、Day / Night、Station Component / Prop受入、Runtime拡張子の`.masset`統一を閉じる |
+| Asset Builder Phase 1 | Project schema v4、`.massetproj`、Box / Plane / Cylinder、複数Object、XYZ、Array、6面Material、建物Texture sampling、Validation、immutable Build、AI向けtransactional JSON Command CLIを実装。Growable metadata、30棟の組み込み建物、道路沿いゾーンからの4–8m間口parcel形成、建設中・完成、スターター電力 / 上水 / 下水まで製品経路へ接続。固定tickのlogic scenarioと20/20 CTestは合格 | 固定cameraの`zoned` / `under_construction` / `active` 3 screenshot artifactを自動出力し、実UIの短い最終E2Eを行う。その後Gizmo、Material CRUD、Day / Night、Station Component / Prop、`.masset`統一を閉じる |
 | Rail vertical slice | 駅Topology、番線port、曲線・複線、路線draft、停車番線、車庫、列車runtime、Rail Save v4まで実装済み。現HEADの実UIではAsset生成、2駅配置、駅番線の認識、平行2線のvisualまで確認。正確なTopology接続はunit test済み | 現HEADで「2停車点→路線確定→車庫→列車生成→走行・停車→QuickSave→再起動Continue」を最初から最後まで通す |
-| 時間スケール | **未解決**。1xでも約4.8秒でゲーム内1年進む。20 Hzのsimulation tickと8 ticks/month、および列車runtimeの0.25秒/tickが実時間と不整合 | カレンダー・経済cadence・列車物理時間を分離し、1x/2x/4xを実UIで確認 |
+| 時間スケール | **未解決**。1xでも約4.8秒でゲーム内1年進む一方、昼夜時計は現実1秒でゲーム120秒しか進まず、カレンダーと時刻が不一致。20 Hz simulation tick、8 ticks/month、列車runtimeの物理時間も同じtickへ混在 | wall clock、表示時刻、経済calendar、車両物理を分離。固定tick testで換算を検証し、実時間1倍からSC4 Cheetah相当までを短いGUI captureで確認 |
 | Autosave | `8ab02a0`でevent historyを最新256件へ制限し、失敗時の毎tick再試行・ログ連打を修正。自動試験済み | 現HEADで60分soakとQuickSave/Continueを実施し、保存失敗・ログstormがないことを確認 |
 | 60 fps | `e71265a`時点のactive-rail fixtureはnon-capture max 15.7340 ms、16.67 ms超過0、全gate pass。`a3bc221`時点の3-runもmax 12.8751 / 14.0232 / 12.9003 msでpass | 最新2commit後の現HEADでstrict 3-run。単一fixtureの合格を全ゲーム状況の絶対保証とは呼ばない |
 | Screenshot quality | Renderer基盤は大きく進んだが、Steam掲載画像としての総合目視合格、撮影専用都市、5枚の最終構図は未完 | Lighting、Material、Terrain、Road、UI、Cameraを同一sceneで調整し、最低5枚を採用判定 |
@@ -197,6 +208,17 @@ Asset Builderの完成品を、住宅 / 商業 / 工業 / オフィスの自動�
 - [x] `.mplxbuild` v2の独立binding表へ選択済みAsset revisionとscaleを保存し、v1をbindingなしでmigration
 - [x] authored Assetが不足・破損している場合は既存procedural buildingへfallbackし、都市成長を停止させない
 - [x] 住宅8 / 商業7 / 工業7 / オフィス8の計30棟でlow / medium / highを各2件以上cover。更地、建設、同一ID level up、save/load、全30 preview compile、DX12 smokeを自動確認（全CTest 20 / 20）
+
+#### Player-facing Growable bridge
+
+New Gameとプレイヤーの道路・ゾーン操作へ接続したvertical slice。固定tickのlogic/text gateは合格済み。画像artifactと短い実UI E2Eが残るため、visual受入完了とはまだ扱わない。
+
+- [x] New Game reset後にparcel formation stateを再初期化し、空のまま固定しない
+- [x] 道路作成・削除、Undo / Redo、ゾーン作成・消去から再形成し、実際の道路正面へ4–8m間口 × 10m奥行のparcelを形成する
+- [~] zone用途、道路接続、minimum lot、utility policyをparcelへ投影し、人工的な`chunk_index % BuildingUseCount`用途割当を製品経路から除去。zone密度上限と実terrain / water samplingは次段
+- [x] Standard開始時に全chunkへ接続したスターター電力、上水源・浄水、下水処理を各1基用意し、通常UIだけで最初の住宅が成立する
+- [x] development countsとrejection reasonをWeb UI snapshotへ、固定scenario結果をJSON textとして公開する
+- [~] `road → residential zone → under construction → active authored building`を固定tickで実行するlogic/text testは合格。固定cameraの3 screenshot自動出力は未実装
 
 **この縦切りでは実装しない:** 隣接する既存parcelの買収・統合、居住者補償、複雑な不整形敷地、建物mesh同士の結合。
 

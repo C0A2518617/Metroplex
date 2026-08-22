@@ -108,6 +108,17 @@ struct ParcelFormationInput {
     double water_exclusion = 0.0;
     BuildingUse preferred_land_use = BuildingUse::Residential;
     double usable_fraction = 1.0;
+    bool use_explicit_candidates = false;
+    struct Candidate {
+        ParcelFootprint footprint{};
+        transport::RoadSegmentId road_id = 0;
+        BuildingUse land_use = BuildingUse::Residential;
+        regional::MunicipalityId municipality = 1;
+        double road_access = 1.0;
+        double terrain_suitability = 1.0;
+        double water_exclusion = 0.0;
+    };
+    std::vector<Candidate> candidates;
 };
 
 struct ParcelBuildingConfig {

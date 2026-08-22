@@ -1,6 +1,7 @@
 #include "engine/economy/aggregate_economy.h"
 #include "engine/assets/growable_buildings.h"
 #include "engine/building/parcel_building.h"
+#include "engine/building/zoned_parcel_bridge.h"
 #include "engine/graphics/parcel_buildings.h"
 #include "engine/freight/logistics_system.h"
 #include "engine/persistence/core_simulation_save.h"
@@ -8,8 +9,12 @@
 #include "engine/regional/regional_system.h"
 #include "engine/rail/rail_network.h"
 #include "engine/terrain/terrain_heightfield.h"
+#include "engine/land_use/zoning_placement.h"
+#include "engine/power/power_utility.h"
 #include "engine/transport/multimodal_transport.h"
+#include "engine/utilities/starter_utilities.h"
 #include "engine/utilities/utility_system.h"
+#include "engine/water/water_utility.h"
 #include "engine/world/chunk_world.h"
 
 #include <cmath>
@@ -254,6 +259,143 @@ void parcel_building_foundation_tests() {
     CHECK(excluded.rebuild_dirty(excluded_input) == 1U); CHECK(excluded.parcels().empty());
 }
 
+void player_growable_bridge_scenario_tests() {
+    using namespace metroplex;
+    world::ChunkWorld world({0U, 4U, 0xB81D63U});
+    transport::RoadNetworkSource roads;
+    CHECK(roads.add_node({1U, {10.0, 20.0}, {}}));
+    CHECK(roads.add_node({2U, {58.0, 20.0}, {}}));
+    CHECK(roads.add_segment({1U, 1U, 2U, transport::RoadProfile::Local,
+        transport::RoadDirectionality::TwoWay, 128.0, 1.0, {}}));
+    land_use::ZoningSystem zoning(world, {.chunk_world_size = 128.0});
+    const auto cells = land_use::build_roadside_zoning_grid(roads, 34.0, 20.0,
+        {.cell_size = 1.0, .frontage_depth = 4.0, .query_radius = 30.0,
+            .maximum_cells = 4096U});
+    CHECK(!cells.empty());
+    const auto zoning_ids = zoning.create_rectangles(cells,
+        land_use::ZoningDesignationType::Residential, 1);
+    CHECK(zoning_ids.size() == cells.size());
+    building::ZonedParcelBridgeMetrics bridge_metrics{};
+    auto formation = building::build_zoned_parcel_formation(world, zoning, roads,
+        {.chunk_world_size = 128.0, .frontage_cell_size = 1.0,
+            .minimum_frontage = 4.0, .maximum_frontage = 8.0,
+            .parcel_depth = 10.0}, &bridge_metrics);
+    CHECK(bridge_metrics.zoning_cells == cells.size());
+    CHECK(bridge_metrics.frontage_cells > 0U);
+    CHECK(bridge_metrics.formed_parcels >= 2U);
+    building::ParcelBuildingConfig config{};
+    config.minimum_area = 40.0;
+    config.minimum_frontage = 4.0;
+    config.maximum_frontage = 8.0;
+    config.usable_depth = 10.0;
+    config.update_period = 1U;
+    config.maximum_parcel_evaluations = 64U;
+    config.maximum_building_evaluations = 64U;
+    building::ParcelBuildingSystem buildings(world.chunks().size(), config);
+    assets::GrowableBuildingCatalog catalog;
+    catalog.reset_to_builtins();
+    CHECK(catalog.size() == 30U);
+    buildings.set_growable_asset_catalog(&catalog);
+    CHECK(buildings.rebuild_dirty(formation,
+        static_cast<std::uint32_t>(formation.size())) == formation.size());
+    CHECK(buildings.metrics().parcel_count == bridge_metrics.formed_parcels);
+    for (const auto& parcel : buildings.parcels()) {
+        CHECK(parcel.road_id == 1U);
+        CHECK(parcel.land_use == building::BuildingUse::Residential);
+        CHECK(parcel.footprint.width >= 4.0 && parcel.footprint.width <= 8.0);
+        CHECK(std::abs(parcel.footprint.depth - 10.0) < 1.0e-9);
+        CHECK(std::abs(parcel.footprint.center_z - 10.0) < 0.25 ||
+            std::abs(parcel.footprint.center_z - 30.0) < 0.25);
+    }
+    std::vector<building::ParcelDevelopmentInput> development(world.chunks().size());
+    for (auto& input : development) {
+        input.demand[0] = 1.0;
+        input.land_value = 0.65;
+        input.accessibility = 0.75;
+        input.freight_accessibility = 0.75;
+        input.utility_service = {1.0, 1.0, 1.0, 1.0, 1.0};
+        input.utility_capacity = 1.0;
+    }
+    bool saw_under_construction = false;
+    for (std::uint64_t tick = 0U; tick < 160U; ++tick) {
+        (void)buildings.tick(tick, development, true);
+        saw_under_construction = saw_under_construction ||
+            buildings.metrics().buildings_under_construction > 0U;
+    }
+    CHECK(saw_under_construction);
+    CHECK(buildings.metrics().construction_starts == buildings.metrics().parcel_count);
+    CHECK(buildings.metrics().construction_completions == buildings.metrics().parcel_count);
+    CHECK(buildings.metrics().buildings_under_construction == 0U);
+    CHECK(buildings.metrics().building_count == buildings.metrics().parcel_count);
+    for (const auto& entity : buildings.buildings()) {
+        const auto* binding = buildings.asset_binding(entity.id);
+        CHECK(entity.lifecycle == building::BuildingLifecycleState::Active);
+        CHECK(binding != nullptr);
+        CHECK(binding != nullptr && catalog.resolve(binding->revision) != nullptr);
+    }
+    std::cout << "scenario-json: {\"scenario\":\"road-zone-growable\",\"zoneCells\":"
+              << bridge_metrics.zoning_cells << ",\"frontageCells\":"
+              << bridge_metrics.frontage_cells << ",\"parcels\":"
+              << buildings.metrics().parcel_count << ",\"catalogAssets\":" << catalog.size()
+              << ",\"constructionStarts\":" << buildings.metrics().construction_starts
+              << ",\"constructionCompletions\":"
+              << buildings.metrics().construction_completions
+              << ",\"underConstructionObserved\":"
+              << (saw_under_construction ? "true" : "false") << "}\n";
+
+    // Removing vacant zoning follows the explicit formation while occupied lots survive
+    // as non-conforming stock until a later redevelopment/demolition policy handles them.
+    for (const auto id : zoning_ids) CHECK(zoning.remove(id));
+    auto empty_formation = building::build_zoned_parcel_formation(world, zoning, roads);
+    for (std::uint32_t chunk = 0U; chunk < buildings.chunk_count(); ++chunk)
+        CHECK(buildings.mark_chunk_dirty(chunk));
+    CHECK(buildings.rebuild_dirty(empty_formation,
+        static_cast<std::uint32_t>(empty_formation.size())) == empty_formation.size());
+    CHECK(buildings.metrics().building_count > 0U);
+    CHECK(buildings.validate_invariants());
+}
+
+void starter_utility_scenario_tests() {
+    using namespace metroplex;
+    world::ChunkWorld world({400U, 4U, 0x571A7U});
+    water::WaterNetwork water_network;
+    water::SewageNetwork sewage_network;
+    power::PowerNetwork power_network;
+    for (const auto& chunk : world.chunks()) {
+        const auto node = water::chunk_utility_node_id(chunk.coord());
+        CHECK(water_network.add_node({node, static_cast<double>(chunk.coord().x),
+            static_cast<double>(chunk.coord().y)}));
+        CHECK(sewage_network.add_node({node, static_cast<double>(chunk.coord().x),
+            static_cast<double>(chunk.coord().y)}));
+        CHECK(power_network.add_node({node, static_cast<double>(chunk.coord().x),
+            static_cast<double>(chunk.coord().y)}));
+    }
+    const auto starter = utilities::install_starter_utilities(world, water_network,
+        sewage_network, power_network);
+    CHECK(starter.installed);
+    CHECK(water_network.sources().size() == 1U);
+    CHECK(water_network.treatments().size() == 1U);
+    CHECK(sewage_network.treatments().size() == 1U);
+    CHECK(power_network.generators().size() == 1U);
+    CHECK(starter.connections == 9U);
+    water::PopulationUtilityLoop utility_loop(world, water_network, sewage_network,
+        {.water_per_person = 1.0, .sewage_return_fraction = 0.8, .solve_period_ticks = 1U});
+    power::PopulationPowerLoop power_loop(world, power_network);
+    CHECK(utility_loop.update(0U, true));
+    CHECK(power_loop.update(0U, true));
+    for (const auto& service : utility_loop.services()) {
+        CHECK(service.water_service_reliability > 0.99);
+        CHECK(service.sewage_service_reliability > 0.99);
+    }
+    for (const auto& service : power_loop.services()) CHECK(service.service_ratio > 0.99);
+    std::cout << "scenario-json: {\"scenario\":\"starter-utilities\",\"waterSources\":"
+              << water_network.sources().size() << ",\"waterTreatments\":"
+              << water_network.treatments().size() << ",\"sewageTreatments\":"
+              << sewage_network.treatments().size() << ",\"powerGenerators\":"
+              << power_network.generators().size() << ",\"connections\":"
+              << starter.connections << ",\"serviceOk\":true}\n";
+}
+
 void statistical_development_scenario_tests() {
     using namespace metroplex;
     building::ParcelBuildingConfig config{}; config.update_period = 1U; config.maximum_parcel_evaluations = 64U; config.maximum_building_evaluations = 64U;
@@ -393,6 +535,10 @@ void authored_growable_redevelopment_tests() {
 int main() {
     std::cout << "core: parcel foundation\n" << std::flush;
     parcel_building_foundation_tests();
+    std::cout << "core: player growable bridge\n" << std::flush;
+    player_growable_bridge_scenario_tests();
+    std::cout << "core: starter utilities\n" << std::flush;
+    starter_utility_scenario_tests();
     std::cout << "core: development scenarios\n" << std::flush;
     statistical_development_scenario_tests();
     std::cout << "core: building save continuation\n" << std::flush;

@@ -28,6 +28,7 @@
 #include "engine/transport/goods_flow.h"
 #include "engine/building/building_development.h"
 #include "engine/building/parcel_building.h"
+#include "engine/building/zoned_parcel_bridge.h"
 #include "engine/corridor/corridor_save.h"
 #include "engine/corridor/road_builder.h"
 
@@ -52,6 +53,7 @@
 #include "engine/graphics/growable_building_mesh.h"
 #include "engine/power/power_utility.h"
 #include "engine/water/water_utility.h"
+#include "engine/utilities/starter_utilities.h"
 #include "engine/ui/player_ui.h"
 #include "engine/ui/player_ui_render.h"
 #include "engine/ui/data_visualization.h"
@@ -1969,7 +1971,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         // uses a wider east-bank strip with smaller real parcel buildings, so
         // Close shows streets, façades, shoreline, and relief in one frame.
         parcel_building_config.chunk_world_size = render_benchmark ? 32.0 : 16.0;
-        parcel_building_config.minimum_area = render_benchmark ? 20.0 : 48.0;
+        parcel_building_config.minimum_area = render_benchmark ? 20.0 : 40.0;
         parcel_building_config.minimum_frontage = 4.0;
         parcel_building_config.maximum_frontage = render_benchmark ? 5.0 : 8.0;
         parcel_building_config.usable_depth = render_benchmark ? 6.0 : 10.0;
@@ -2699,6 +2701,29 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         bool terrain_upload_required = true;
         bool water_upload_required = true;
         bool building_upload_required = true;
+        building::ZonedParcelBridgeMetrics zoned_parcel_metrics{};
+        const auto refresh_zoned_parcels = [&] {
+            parcel_formation = building::build_zoned_parcel_formation(utility_world, zoning,
+                road_source, {.chunk_world_size = zoning.config().chunk_world_size,
+                    .frontage_cell_size = 1.0,
+                    .minimum_frontage = parcel_building_config.minimum_frontage,
+                    .maximum_frontage = parcel_building_config.maximum_frontage,
+                    .parcel_depth = parcel_building_config.usable_depth},
+                &zoned_parcel_metrics);
+            for (std::uint32_t chunk = 0U; chunk < parcel_buildings.chunk_count(); ++chunk)
+                (void)parcel_buildings.mark_chunk_dirty(chunk);
+            const auto rebuilt = parcel_buildings.rebuild_dirty(parcel_formation,
+                static_cast<std::uint32_t>(parcel_buildings.chunk_count()));
+            parcel_visual_pages = graphics::project_parcel_buildings(parcel_buildings,
+                building_projection.assets(), utility_tick, nullptr, &terrain_heightfield);
+            (void)rebuild_authored_buildings();
+            append_visual_scene_building();
+            building_upload_required = true;
+            core::log_format(core::LogLevel::Info,
+                "Zoned parcels: {} cells, {} frontage cells, {} parcels, {} chunks rebuilt",
+                zoned_parcel_metrics.zoning_cells, zoned_parcel_metrics.frontage_cells,
+                zoned_parcel_metrics.formed_parcels, rebuilt);
+        };
         TerrainToolMode terrain_tool_mode = TerrainToolMode::None;
         double terrain_brush_radius = 8.0;
         double terrain_brush_strength = 0.80;
@@ -2882,6 +2907,14 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 !power_network.restore_persistent_state(city.world.power, error) || !power_loop.restore_persistent_state(city.world.power_loop, error) || !visual_land_value.restore_persistent_state(city.world.land_value, error) ||
                 !visual_civic.restore_persistent_state(city.world.civic, error) || !visual_outcomes.restore_persistent_state(city.world.outcomes, error) || !visual_transport.restore_persistent_state(city.world.transport_demand, error) || !visual_goods.restore_persistent_state(city.world.goods_flow, error) ||
                 !visual_development.restore_persistent_state(city.world.building_development, error) || !visual_finance.restore_persistent_state(city.world.municipal_finance, error) || !rail_network.restore_persistent_state(city.world.rail, error)) return false;
+            // Parcel buildings are currently reconstructed from authoritative city zoning and
+            // roads. Reset first so an occupied lot from the previously open city cannot survive
+            // the load merely because occupied parcels are deliberately preserved on live edits.
+            parcel_buildings = building::ParcelBuildingSystem(
+                utility_world.chunks().size(), parcel_building_config);
+            parcel_buildings.set_growable_asset_catalog(&growable_building_catalog);
+            parcel_development_inputs.assign(utility_world.chunks().size(), {});
+            refresh_zoned_parcels();
             // The authoring artifact is optional and may have been moved or
             // deleted between sessions. Reconstruct one deterministic visible
             // train from an active bound service (then lowest ID) in
@@ -3199,6 +3232,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             road_cache.mark_all_dirty(road_source);
             terrain_road_dependencies.rebuild(terrain_heightfield, road_source);
             compile_routing();
+            refresh_zoned_parcels();
             geometry_dirty = true;
             page_upload_required = true;
             preview_upload_required = true;
@@ -3464,6 +3498,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         road_start_surface_elevation.reset();
                         road_start_on_elevated_surface = false;
                         result.state_changed = true;
+                        refresh_zoned_parcels();
                         push_infrastructure_history(std::move(history_before));
                         tutorial_action = game::TutorialAction::RoadBuilt;
                     } else if constexpr (std::is_same_v<T, ui::ApplyZoneCommand>) {
@@ -3479,10 +3514,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         if (!result.state_changed) result.code = ui::CommandResultCode::ZoningConflict;
                         if (result.state_changed) tutorial_action = payload.type == land_use::ZoningDesignationType::Residential ?
                             game::TutorialAction::ZoneAppliedResidential : game::TutorialAction::ZoneAppliedOther;
+                        if (result.state_changed) refresh_zoned_parcels();
                         preview_upload_required = true;
                     } else if constexpr (std::is_same_v<T, ui::ClearZoneCommand>) {
                         result.state_changed = zoning.remove_at(payload.x, payload.z);
                         if (!result.state_changed) result.code = ui::CommandResultCode::InvalidLocation;
+                        if (result.state_changed) refresh_zoned_parcels();
                         preview_upload_required = true;
                     } else if constexpr (std::is_same_v<T, ui::RemoveRoadCommand>) {
                         auto history_before = capture_infrastructure_history();
@@ -3498,6 +3535,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             for (const auto id : edit.removed_segments) road_cache.mark_removed(id);
                             for (const auto id : edit.removed_segments) terrain_road_dependencies.remove_segment(id);
                             selected.reset(); road_cache.set_selected({}); schedule_routing_rebuild(); geometry_dirty = true;
+                            refresh_zoned_parcels();
                             push_infrastructure_history(std::move(history_before));
                         }
                     } else if constexpr (std::is_same_v<T, ui::PlaceCivicCommand>) {
@@ -3627,6 +3665,18 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 sewage_network.add_node({node, static_cast<double>(chunk.coord().x), static_cast<double>(chunk.coord().y)});
                 power_network.add_node({node, static_cast<double>(chunk.coord().x), static_cast<double>(chunk.coord().y)});
             }
+            next_utility_node_id = 1U;
+            next_utility_record_id = 1U;
+            next_utility_pipe_id = 1U;
+            pending_utility_node = 0U;
+            utility_placements.clear();
+            const auto starter_utilities = utilities::install_starter_utilities(utility_world,
+                water_network, sewage_network, power_network,
+                next_utility_record_id, next_utility_pipe_id);
+            next_utility_record_id = starter_utilities.next_record_id;
+            next_utility_pipe_id = starter_utilities.next_connection_id;
+            if (!starter_utilities.installed)
+                core::log(core::LogLevel::Error, "New Game starter utilities failed to install");
 
             const auto restore_empty = [](auto& target, const auto& source) {
                 std::string error;
@@ -3655,6 +3705,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             power::PopulationPowerLoop empty_power_loop(utility_world, power_network, nullptr, power_loop.config());
             (void)empty_power_loop.update(0U, true);
             restore_empty(power_loop, empty_power_loop);
+            (void)utility_loop.update(0U, true);
+            (void)power_loop.update(0U, true);
             transport::AggregateTransportDemand empty_transport(utility_world.chunks().size(), visual_transport.config());
             restore_empty(visual_transport, empty_transport);
             transport::AggregateGoodsFlow empty_goods(utility_world.chunks().size(), visual_goods.config());
@@ -3666,7 +3718,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             building::BuildingDevelopmentSystem empty_development(utility_world, visual_development.config());
             restore_empty(visual_development, empty_development);
             building::ParcelBuildingSystem empty_parcels(utility_world.chunks().size(), parcel_buildings.config());
+            empty_parcels.set_growable_asset_catalog(&growable_building_catalog);
             restore_empty(parcel_buildings, empty_parcels);
+            parcel_buildings.set_growable_asset_catalog(&growable_building_catalog);
+            refresh_zoned_parcels();
 
             auto finance_config = visual_finance.config();
             finance_config.initial_cash = 500'000.0;
@@ -6969,6 +7024,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 } else if (window.consume_key(VK_DELETE) && zoning_mode) {
                     if (zoning.remove_at(cursor.x, cursor.y)) {
                         core::log_format(core::LogLevel::Info, "Removed zoning designation at ({:.1f}, {:.1f})", cursor.x, cursor.y);
+                        refresh_zoned_parcels();
                         preview_upload_required = true;
                     }
                 } else if (window.consume_key(VK_DELETE) && selected) {
@@ -8102,6 +8158,25 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         }
                     }
                     web_rail_stops_json << ']';
+                    std::ostringstream web_development_json;
+                    const auto& parcel_metrics = parcel_buildings.metrics();
+                    web_development_json << "{\"zoneCells\":" << zoned_parcel_metrics.zoning_cells
+                        << ",\"frontageCells\":" << zoned_parcel_metrics.frontage_cells
+                        << ",\"formedParcels\":" << zoned_parcel_metrics.formed_parcels
+                        << ",\"parcels\":" << parcel_metrics.parcel_count
+                        << ",\"buildings\":" << parcel_metrics.building_count
+                        << ",\"underConstruction\":" << parcel_metrics.buildings_under_construction
+                        << ",\"constructionStarts\":" << parcel_metrics.construction_starts
+                        << ",\"constructionCompletions\":" << parcel_metrics.construction_completions
+                        << ",\"authoredBuildings\":" << authored_building_metrics.authored_buildings
+                        << ",\"constructionProxies\":" << authored_building_metrics.construction_proxies
+                        << ",\"missingRevisions\":" << authored_building_metrics.missing_revisions
+                        << ",\"rejections\":[";
+                    for (std::size_t index = 0U; index < parcel_metrics.rejected_reasons.size(); ++index) {
+                        if (index != 0U) web_development_json << ',';
+                        web_development_json << parcel_metrics.rejected_reasons[index];
+                    }
+                    web_development_json << "]}";
                     snapshot << "{\"type\":\"snapshot\",\"population\":" << hud.population
                         << ",\"cash\":" << hud.municipal_cash
                         << ",\"revenue\":" << hud.revenue
@@ -8127,6 +8202,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         << ",\"month\":" << static_cast<unsigned int>(game_session.calendar().month)
                         << ",\"hour\":" << static_cast<unsigned int>(clock.display_hour)
                         << ",\"minute\":" << static_cast<unsigned int>(clock.minute)
+                        << ",\"development\":" << web_development_json.str()
                         << ",\"dayPhase\":\"" << graphics::day_phase_name_ja(clock.phase) << "\""
                         << ",\"construction\":{\"active\":" << (road_tool.placing() || civic_placement_mode ? "true" : "false")
                         << ",\"valid\":" << ((road_tool.placing() ? road_preview_state.valid : !civic_placement_mode || civic_placement_preview.valid) ? "true" : "false")

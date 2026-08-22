@@ -1,0 +1,208 @@
+#include "engine/building/zoned_parcel_bridge.h"
+
+#include "engine/transport/road_corridor.h"
+#include "engine/transport/road_geometry.h"
+
+#include <algorithm>
+#include <cmath>
+#include <map>
+#include <tuple>
+
+namespace metroplex::building {
+namespace {
+
+struct RoadSample {
+    bool valid = false;
+    transport::RoadSegmentId road_id = 0;
+    double road_x = 0.0;
+    double road_z = 0.0;
+    double tangent_x = 1.0;
+    double tangent_z = 0.0;
+    double along = 0.0;
+    double half_width = 0.0;
+    int side = 1;
+};
+
+struct FrontageCell {
+    RoadSample road{};
+    BuildingUse use = BuildingUse::Residential;
+    std::int32_t density = 0;
+};
+
+using GroupKey = std::tuple<transport::RoadSegmentId, int, BuildingUse, std::int32_t, std::int32_t>;
+
+BuildingUse building_use(land_use::ZoningDesignationType type) noexcept {
+    switch (type) {
+    case land_use::ZoningDesignationType::Residential: return BuildingUse::Residential;
+    case land_use::ZoningDesignationType::Commercial: return BuildingUse::Commercial;
+    case land_use::ZoningDesignationType::Industrial: return BuildingUse::Industrial;
+    case land_use::ZoningDesignationType::Mixed: return BuildingUse::Mixed;
+    case land_use::ZoningDesignationType::Office: return BuildingUse::Office;
+    default: return static_cast<BuildingUse>(BuildingUseCount);
+    }
+}
+
+RoadSample nearest_road(const transport::RoadNetworkSource& roads, double x, double z,
+    double search_radius) {
+    RoadSample best{};
+    double best_distance_squared = search_radius * search_radius;
+    const transport::RoadWorldPosition minimum{x - search_radius, z - search_radius};
+    const transport::RoadWorldPosition maximum{x + search_radius, z + search_radius};
+    for (const auto segment_id : roads.segments_in_bounds(minimum, maximum)) {
+        const auto* segment = roads.find_segment(segment_id);
+        if (segment == nullptr || segment->grade != transport::RoadGrade::AtGrade) continue;
+        const auto* from = roads.find_node(segment->from_node);
+        const auto* to = roads.find_node(segment->to_node);
+        if (from == nullptr || to == nullptr) continue;
+        const auto points = transport::segment_centerline(*segment, from->position, to->position);
+        if (points.size() < 2U) continue;
+        const auto& runtime = transport::road_corridor_type(segment->profile);
+        if (!runtime.supports_zoning_left && !runtime.supports_zoning_right) continue;
+        double piece_start = 0.0;
+        for (std::size_t piece = 1U; piece < points.size(); ++piece) {
+            const double dx = points[piece].x - points[piece - 1U].x;
+            const double dz = points[piece].y - points[piece - 1U].y;
+            const double length_squared = dx * dx + dz * dz;
+            if (length_squared <= 1.0e-12) continue;
+            const double length = std::sqrt(length_squared);
+            const double t = std::clamp(((x - points[piece - 1U].x) * dx +
+                (z - points[piece - 1U].y) * dz) / length_squared, 0.0, 1.0);
+            const double road_x = points[piece - 1U].x + dx * t;
+            const double road_z = points[piece - 1U].y + dz * t;
+            const double offset_x = x - road_x;
+            const double offset_z = z - road_z;
+            const double distance_squared = offset_x * offset_x + offset_z * offset_z;
+            if (distance_squared >= best_distance_squared) {
+                piece_start += length;
+                continue;
+            }
+            const double tangent_x = dx / length;
+            const double tangent_z = dz / length;
+            const double side_value = offset_x * -tangent_z + offset_z * tangent_x;
+            const int side = side_value < 0.0 ? -1 : 1;
+            if ((side > 0 && !runtime.supports_zoning_left) ||
+                (side < 0 && !runtime.supports_zoning_right)) {
+                piece_start += length;
+                continue;
+            }
+            best_distance_squared = distance_squared;
+            best = {true, segment_id, road_x, road_z, tangent_x, tangent_z,
+                piece_start + length * t, runtime.total_width * 0.5, side};
+            piece_start += length;
+        }
+    }
+    return best;
+}
+
+std::size_t chunk_index_at(const world::ChunkWorld& world, double x, double z,
+    double chunk_world_size) noexcept {
+    const world::ChunkCoord coord{static_cast<std::int32_t>(std::floor(x / chunk_world_size)),
+        static_cast<std::int32_t>(std::floor(z / chunk_world_size))};
+    const auto chunks = world.chunks();
+    for (std::size_t index = 0; index < chunks.size(); ++index)
+        if (chunks[index].coord() == coord) return index;
+    return chunks.size();
+}
+
+} // namespace
+
+std::vector<ParcelFormationInput> build_zoned_parcel_formation(
+    const world::ChunkWorld& world, const land_use::ZoningSystem& zoning,
+    const transport::RoadNetworkSource& roads, ZonedParcelBridgeConfig config,
+    ZonedParcelBridgeMetrics* output_metrics) {
+    ZonedParcelBridgeMetrics result_metrics{};
+    config.chunk_world_size = std::max(1.0, config.chunk_world_size);
+    config.frontage_cell_size = std::clamp(config.frontage_cell_size, 0.25, 8.0);
+    config.minimum_frontage = std::max(config.frontage_cell_size, config.minimum_frontage);
+    config.maximum_frontage = std::max(config.minimum_frontage, config.maximum_frontage);
+    config.parcel_depth = std::max(config.frontage_cell_size, config.parcel_depth);
+    config.road_search_radius = std::max(1.0, config.road_search_radius);
+    std::vector<ParcelFormationInput> result(world.chunks().size());
+    for (auto& input : result) input.use_explicit_candidates = true;
+
+    std::map<GroupKey, std::vector<FrontageCell>> groups;
+    for (const auto& designation : zoning.designations()) {
+        const auto use = building_use(designation.type);
+        if (static_cast<std::size_t>(use) >= BuildingUseCount) continue;
+        ++result_metrics.zoning_cells;
+        const auto center = land_use::zoning_rect_center(designation.area);
+        const auto road = nearest_road(roads, center.x, center.z, config.road_search_radius);
+        if (!road.valid) {
+            ++result_metrics.cells_without_road;
+            continue;
+        }
+        const double distance = std::hypot(center.x - road.road_x, center.z - road.road_z);
+        const double frontage_offset = distance - road.half_width;
+        if (frontage_offset < -0.05 || frontage_offset > config.frontage_row_tolerance) continue;
+        const auto angle_bucket = static_cast<std::int32_t>(std::llround(
+            std::atan2(road.tangent_z, road.tangent_x) / 0.05));
+        groups[{road.road_id, road.side, use, designation.priority, angle_bucket}].push_back(
+            {road, use, designation.priority});
+        ++result_metrics.frontage_cells;
+    }
+
+    for (auto& [key, cells] : groups) {
+        std::sort(cells.begin(), cells.end(), [](const auto& left, const auto& right) {
+            return left.road.along < right.road.along;
+        });
+        cells.erase(std::unique(cells.begin(), cells.end(), [&](const auto& left, const auto& right) {
+            return std::abs(left.road.along - right.road.along) < config.frontage_cell_size * 0.25;
+        }), cells.end());
+        std::size_t run_begin = 0U;
+        while (run_begin < cells.size()) {
+            std::size_t run_end = run_begin + 1U;
+            while (run_end < cells.size() && cells[run_end].road.along - cells[run_end - 1U].road.along <=
+                config.frontage_cell_size * 1.6) ++run_end;
+            const auto run_cells = run_end - run_begin;
+            const double run_frontage = static_cast<double>(run_cells) * config.frontage_cell_size;
+            if (run_frontage + 1.0e-6 >= config.minimum_frontage) {
+                const auto lot_count = std::max<std::size_t>(1U, static_cast<std::size_t>(
+                    std::ceil(run_frontage / config.maximum_frontage)));
+                for (std::size_t lot = 0U; lot < lot_count; ++lot) {
+                    const std::size_t begin = run_begin + run_cells * lot / lot_count;
+                    const std::size_t end = run_begin + run_cells * (lot + 1U) / lot_count;
+                    if (end <= begin) continue;
+                    const double frontage = static_cast<double>(end - begin) * config.frontage_cell_size;
+                    if (frontage + 1.0e-6 < config.minimum_frontage) continue;
+                    double road_x = 0.0, road_z = 0.0, tangent_x = 0.0, tangent_z = 0.0;
+                    for (std::size_t index = begin; index < end; ++index) {
+                        road_x += cells[index].road.road_x;
+                        road_z += cells[index].road.road_z;
+                        tangent_x += cells[index].road.tangent_x;
+                        tangent_z += cells[index].road.tangent_z;
+                    }
+                    const double count = static_cast<double>(end - begin);
+                    road_x /= count; road_z /= count;
+                    const double tangent_length = std::max(1.0e-9, std::hypot(tangent_x, tangent_z));
+                    tangent_x /= tangent_length; tangent_z /= tangent_length;
+                    const int side = cells[begin].road.side;
+                    const double normal_x = -tangent_z * static_cast<double>(side);
+                    const double normal_z = tangent_x * static_cast<double>(side);
+                    const double offset = cells[begin].road.half_width + config.parcel_depth * 0.5;
+                    ParcelFormationInput::Candidate candidate{};
+                    candidate.footprint = {road_x + normal_x * offset, road_z + normal_z * offset,
+                        frontage, config.parcel_depth, std::atan2(tangent_z, tangent_x)};
+                    candidate.road_id = cells[begin].road.road_id;
+                    candidate.land_use = cells[begin].use;
+                    candidate.road_access = 1.0;
+                    const auto chunk_index = chunk_index_at(world, candidate.footprint.center_x,
+                        candidate.footprint.center_z, config.chunk_world_size);
+                    if (chunk_index >= result.size()) {
+                        ++result_metrics.cells_outside_world;
+                        continue;
+                    }
+                    result[chunk_index].candidates.push_back(candidate);
+                    result[chunk_index].road_access = 1.0;
+                    result[chunk_index].road_id = candidate.road_id;
+                    result[chunk_index].preferred_land_use = candidate.land_use;
+                    ++result_metrics.formed_parcels;
+                }
+            }
+            run_begin = run_end;
+        }
+    }
+    if (output_metrics != nullptr) *output_metrics = result_metrics;
+    return result;
+}
+
+} // namespace metroplex::building

@@ -99,6 +99,34 @@ bool ParcelBuildingSystem::mark_chunk_dirty(std::uint32_t chunk_index) noexcept 
 
 std::vector<ParcelRecord> ParcelBuildingSystem::form_chunk(std::uint32_t chunk_index, const ParcelFormationInput& input) const {
     std::vector<ParcelRecord> result;
+    if (input.use_explicit_candidates) {
+        result.reserve(input.candidates.size());
+        for (const auto& candidate : input.candidates) {
+            const auto& footprint = candidate.footprint;
+            const double area = footprint.width * footprint.depth;
+            if (candidate.municipality == 0U || candidate.road_id == 0U ||
+                !finite_nonnegative(candidate.road_access) || candidate.road_access < config_.road_access_threshold ||
+                !finite_nonnegative(candidate.terrain_suitability) || candidate.terrain_suitability < config_.terrain_suitability_threshold ||
+                !finite_nonnegative(candidate.water_exclusion) || candidate.water_exclusion > config_.maximum_water_exclusion ||
+                !std::isfinite(footprint.center_x) || !std::isfinite(footprint.center_z) ||
+                !std::isfinite(footprint.rotation) || !finite_nonnegative(footprint.width) ||
+                !finite_nonnegative(footprint.depth) || area < config_.minimum_area ||
+                footprint.width < config_.minimum_frontage || footprint.width > config_.maximum_frontage + 1.0e-6 ||
+                static_cast<std::size_t>(candidate.land_use) >= BuildingUseCount) continue;
+            ParcelRecord parcel{};
+            parcel.chunk_index = chunk_index;
+            parcel.municipality = candidate.municipality;
+            parcel.footprint = footprint;
+            parcel.area = area;
+            parcel.road_access = std::clamp(candidate.road_access, 0.0, 1.0);
+            parcel.road_id = candidate.road_id;
+            parcel.land_use = candidate.land_use;
+            parcel.terrain_suitability = candidate.terrain_suitability;
+            parcel.water_exclusion = candidate.water_exclusion;
+            result.push_back(parcel);
+        }
+        return result;
+    }
     if (!finite_nonnegative(input.road_access) || input.road_access < config_.road_access_threshold ||
         !finite_nonnegative(input.terrain_suitability) || input.terrain_suitability < config_.terrain_suitability_threshold ||
         !finite_nonnegative(input.water_exclusion) || input.water_exclusion > config_.maximum_water_exclusion ||
@@ -132,7 +160,38 @@ std::uint64_t ParcelBuildingSystem::rebuild_dirty(std::span<const ParcelFormatio
         if (dirty_chunks_[chunk] == 0U) continue;
         const auto begin = parcel_begin_by_chunk_[chunk]; const auto count = parcel_count_by_chunk_[chunk];
         bool occupied = false; for (std::uint32_t i = 0; i < count; ++i) if (parcels_[begin + i].building.id != 0U) occupied = true;
-        if (!occupied) {
+        if (inputs[chunk].use_explicit_candidates) {
+            auto formed = form_chunk(chunk, inputs[chunk]);
+            std::vector<ParcelRecord> replacement;
+            replacement.reserve(static_cast<std::size_t>(count) + formed.size());
+            for (std::uint32_t i = 0; i < count; ++i) {
+                auto& existing = parcels_[begin + i];
+                if (existing.building.id == 0U) continue;
+                const auto match = std::find_if(formed.begin(), formed.end(), [&](const ParcelRecord& candidate) {
+                    return candidate.road_id == existing.road_id && candidate.land_use == existing.land_use &&
+                        std::hypot(candidate.footprint.center_x - existing.footprint.center_x,
+                            candidate.footprint.center_z - existing.footprint.center_z) <= 1.0 &&
+                        std::abs(candidate.footprint.rotation - existing.footprint.rotation) <= 0.10;
+                });
+                if (match != formed.end()) formed.erase(match);
+                replacement.push_back(existing);
+            }
+            for (auto& parcel : formed) {
+                parcel.id = next_parcel_id_++;
+                parcel.generation = 1U;
+                replacement.push_back(parcel);
+            }
+            std::sort(replacement.begin(), replacement.end(), [](const auto& left, const auto& right) {
+                return left.id < right.id;
+            });
+            parcels_.erase(parcels_.begin() + begin, parcels_.begin() + begin + count);
+            parcels_.insert(parcels_.begin() + begin, replacement.begin(), replacement.end());
+            const auto new_count = static_cast<std::uint32_t>(replacement.size());
+            const auto delta = static_cast<std::int64_t>(new_count) - static_cast<std::int64_t>(count);
+            parcel_count_by_chunk_[chunk] = new_count;
+            if (delta != 0) for (std::uint32_t later = chunk + 1U; later < parcel_begin_by_chunk_.size(); ++later)
+                parcel_begin_by_chunk_[later] = static_cast<std::uint32_t>(static_cast<std::int64_t>(parcel_begin_by_chunk_[later]) + delta);
+        } else if (!occupied) {
             parcels_.erase(parcels_.begin() + begin, parcels_.begin() + begin + count);
             auto formed = form_chunk(chunk, inputs[chunk]);
             for (auto& parcel : formed) { parcel.id = next_parcel_id_++; parcel.generation = 1U; }

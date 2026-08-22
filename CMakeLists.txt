@@ -107,6 +107,7 @@ set(METROPLEX_ENGINE_SOURCES
     engine/land_use/zoning_placement.cpp
     engine/building/building_development.cpp
     engine/building/parcel_building.cpp
+    engine/building/zoned_parcel_bridge.cpp
     engine/persistence/world_save.cpp
     engine/persistence/core_simulation_save.cpp
     engine/persistence/building_save.cpp
@@ -114,6 +115,7 @@ set(METROPLEX_ENGINE_SOURCES
     engine/graphics/parcel_buildings.cpp
     engine/power/power_utility.cpp
     engine/water/water_utility.cpp
+    engine/utilities/starter_utilities.cpp
     engine/utilities/utility_system.cpp
     engine/freight/logistics_system.cpp
     engine/regional/regional_system.cpp
