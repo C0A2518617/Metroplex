@@ -5486,6 +5486,19 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     core::log(core::LogLevel::Info, "Web UI bridge ready; world input forwarding enabled");
                     continue;
                 }
+                if (*type == "financeTax") {
+                    const auto category_index = static_cast<std::size_t>(std::clamp(
+                        web_json_number(message, "category").value_or(0.0), 0.0, 3.0));
+                    constexpr std::array categories{
+                        finance::RevenueCategory::ResidentialProperty,
+                        finance::RevenueCategory::CommercialProperty,
+                        finance::RevenueCategory::IndustrialProperty,
+                        finance::RevenueCategory::OfficeProperty};
+                    const auto rate = std::clamp(
+                        web_json_number(message, "rate").value_or(0.0), 0.0, 0.20);
+                    player_commands.enqueue(ui::SetTaxRateCommand{categories[category_index], rate});
+                    continue;
+                }
                 if (*type == "toggleUi") {
                     // WebView is the authoritative player UI. Keep the bridge
                     // visible even if an old keyboard shortcut is still sent.
@@ -8516,6 +8529,61 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
 #endif
                 const auto hud = ui::build_hud_snapshot(visual_finance, utility_world, player_ui,
                     notification_feed.warning_count() + advisor_notifications.active_warning_count());
+                const auto economy_status = visual_economy.totals();
+                std::array<double, 4> city_demand{};
+                if (!parcel_development_inputs.empty()) {
+                    for (const auto& input : parcel_development_inputs) {
+                        city_demand[0] += std::clamp(input.demand[0], 0.0, 1.0);
+                        city_demand[1] += std::clamp(input.demand[1], 0.0, 1.0);
+                        city_demand[2] += std::clamp(input.demand[2], 0.0, 1.0);
+                        city_demand[3] += std::clamp(input.demand[4], 0.0, 1.0);
+                    }
+                    for (auto& value : city_demand)
+                        value /= static_cast<double>(parcel_development_inputs.size());
+                }
+#if defined(METROPLEX_WEB_UI_AVAILABLE)
+                const double web_vacancy = parcel_buildings.metrics().residential_capacity <= 0.0 ? 0.0 :
+                    std::clamp(1.0 - parcel_buildings.metrics().residential_occupancy /
+                        parcel_buildings.metrics().residential_capacity, 0.0, 1.0);
+                const double web_accessibility = rail_network.metrics().accessibility <= 0.0 ?
+                    1.0 : std::clamp(rail_network.metrics().accessibility, 0.0, 1.0);
+                const double web_demand_total = std::accumulate(economy_status.demand.begin(),
+                    economy_status.demand.end(), 0.0);
+                const double web_unmet_total = std::accumulate(economy_status.unmet_demand.begin(),
+                    economy_status.unmet_demand.end(), 0.0);
+                const double web_freight_constraint = web_demand_total <= 0.0 ? 0.0 :
+                    std::clamp(web_unmet_total / web_demand_total, 0.0, 1.0);
+#endif
+                const auto status_ratio = [](double supplied, double demand) {
+                    return demand <= 0.0 ? 1.0 : std::clamp(supplied / demand, 0.0, 1.0);
+                };
+                const auto& civic_status = visual_civic.services();
+                const double rail_quality = rail_network.services().empty() ? 1.0 : std::clamp(1.0 -
+                    static_cast<double>(rail_network.metrics().overloaded_services) /
+                    static_cast<double>(rail_network.services().size()), 0.0, 1.0);
+                const std::array<ui::HudStatus, 12> city_status{{
+                    {"PWR", "POWER", status_ratio(power_network.metrics().delivered,
+                        power_network.metrics().total_demand), ui::UiIcon::Electricity},
+                    {"WTR", "WATER", status_ratio(water_network.metrics().delivered,
+                        water_network.metrics().total_demand), ui::UiIcon::Water},
+                    {"SEW", "SEWAGE", status_ratio(sewage_network.metrics().treated,
+                        sewage_network.metrics().generated), ui::UiIcon::WaterSewage},
+                    {"FIR", "FIRE", civic_status[static_cast<std::size_t>(
+                        civic::CivicServiceType::Fire)].mean_service_ratio, ui::UiIcon::Fire},
+                    {"POL", "POLICE", civic_status[static_cast<std::size_t>(
+                        civic::CivicServiceType::Police)].mean_service_ratio, ui::UiIcon::Police},
+                    {"MED", "HEALTH", civic_status[static_cast<std::size_t>(
+                        civic::CivicServiceType::Healthcare)].mean_service_ratio, ui::UiIcon::Healthcare},
+                    {"EDU", "EDUCATION", civic_status[static_cast<std::size_t>(
+                        civic::CivicServiceType::Education)].mean_service_ratio, ui::UiIcon::Education},
+                    {"RD", "ROAD", std::clamp(1.5 - cached_max_road_vc, 0.0, 1.0), ui::UiIcon::Roads},
+                    {"HSE", "HOUSING", std::clamp(1.0 - city_demand[0], 0.0, 1.0), ui::UiIcon::Buildings},
+                    {"JOB", "EMPLOYMENT", std::clamp(1.0 - economy_status.unemployment_rate * 5.0,
+                        0.0, 1.0), ui::UiIcon::Employment},
+                    {"FIN", "FINANCE", std::clamp(1.0 - visual_finance.fiscal_stress_index(),
+                        0.0, 1.0), ui::UiIcon::Budget},
+                    {"RAIL", "RAIL", rail_quality, ui::UiIcon::Rail}
+                }};
 #if defined(METROPLEX_WEB_UI_AVAILABLE)
                 if (web_ui_enabled && web_ui.ready() && web_ui.visible() &&
                     (last_web_ui_snapshot == std::chrono::steady_clock::time_point::min() ||
@@ -8603,7 +8671,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     bool web_feed_first = true;
                     const auto append_web_feed = [&](std::string_view id, std::string_view title,
                         std::string_view summary, std::string_view category, ui::NotificationSeverity severity,
-                        std::string_view cause = {}, std::string_view action = {}) {
+                        std::string_view cause = {}, std::string_view action = {},
+                        std::string_view source_key = {}) {
                         if (!web_feed_first) web_city_feed_json << ',';
                         web_feed_first = false;
                         web_city_feed_json << "{\"id\":\"" << json_escape(id)
@@ -8614,22 +8683,89 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             << "\",\"time\":\"" << static_cast<unsigned int>(clock.display_hour) << ':'
                             << std::setfill('0') << std::setw(2) << static_cast<unsigned int>(clock.minute)
                             << std::setfill(' ') << "\",\"cause\":\"" << json_escape(cause)
-                            << "\",\"action\":\"" << json_escape(action) << "\"}";
+                            << "\",\"action\":\"" << json_escape(action)
+                            << "\",\"sourceKey\":\"" << json_escape(source_key) << "\"}";
                     };
                     for (const auto& item : notification_feed.visible()) {
                         append_web_feed("command-" + std::to_string(item.id), item.message_key,
-                            item.message_key, "建設・操作", item.severity);
+                            item.message_key, "建設・操作", item.severity, {}, {}, item.message_key);
                     }
                     for (const auto& item : advisor_system.snapshot().messages) {
                         append_web_feed("advisor-" + std::to_string(item.id), item.headline,
-                            item.body, "アドバイザー", item.severity, item.cause, item.recommended_action);
+                            item.body, "アドバイザー", item.severity, item.cause,
+                            item.recommended_action, item.issue_key);
                     }
                     for (const auto& item : city_news.snapshot().items) {
                         append_web_feed("news-" + std::to_string(item.id), item.headline,
-                            item.summary, web_news_category(item.category), item.importance);
+                            item.summary, web_news_category(item.category), item.importance,
+                            {}, {}, item.related_issue_key);
                     }
                     web_city_feed_json << ']';
+                    const auto append_history_series = [&](std::ostringstream& output,
+                        ui::HistoryMetric metric, double scale = 1.0) {
+                        const auto series = city_history.series(metric);
+                        const auto first = series.size() > 12U ? series.size() - 12U : 0U;
+                        output << '[';
+                        for (std::size_t sample = first; sample < series.size(); ++sample) {
+                            if (sample != first) output << ',';
+                            output << series[sample] * scale;
+                        }
+                        output << ']';
+                    };
+                    std::ostringstream web_history_json;
+                    web_history_json << "{\"population\":";
+                    append_history_series(web_history_json, ui::HistoryMetric::Population);
+                    web_history_json << ",\"employment\":";
+                    append_history_series(web_history_json, ui::HistoryMetric::Employment);
+                    web_history_json << ",\"congestion\":";
+                    append_history_series(web_history_json, ui::HistoryMetric::Congestion, 100.0);
+                    web_history_json << ",\"railRidership\":";
+                    append_history_series(web_history_json, ui::HistoryMetric::RailRidership);
+                    web_history_json << ",\"cash\":";
+                    append_history_series(web_history_json, ui::HistoryMetric::Cash);
+                    const auto revenue_history = city_history.series(ui::HistoryMetric::Revenue);
+                    const auto expense_history = city_history.series(ui::HistoryMetric::Expenses);
+                    const auto history_count = std::min(revenue_history.size(), expense_history.size());
+                    const auto history_first = history_count > 12U ? history_count - 12U : 0U;
+                    web_history_json << ",\"net\":[";
+                    for (std::size_t sample = history_first; sample < history_count; ++sample) {
+                        if (sample != history_first) web_history_json << ',';
+                        web_history_json << revenue_history[sample] - expense_history[sample];
+                    }
+                    web_history_json << "]}";
+                    const auto web_tax_rates = visual_finance.tax_rates();
+                    const auto& web_revenue = visual_finance.revenue();
+                    const auto& web_expenditure = visual_finance.expenditure();
+                    std::ostringstream web_finance_json;
+                    web_finance_json << "{\"cash\":" << visual_finance.cash_balance()
+                        << ",\"reserve\":" << visual_finance.reserve_balance()
+                        << ",\"debt\":" << visual_finance.outstanding_debt()
+                        << ",\"stress\":" << visual_finance.fiscal_stress_index()
+                        << ",\"operatingBalance\":" << visual_finance.metrics().operating_balance
+                        << ",\"totalBalance\":" << visual_finance.metrics().total_balance
+                        << ",\"debtToRevenue\":" << visual_finance.metrics().debt_to_revenue_ratio
+                        << ",\"revenueTotal\":" << web_revenue.total
+                        << ",\"expenseTotal\":" << web_expenditure.total
+                        << ",\"operatingTotal\":" << web_expenditure.operating_total
+                        << ",\"capitalTotal\":" << web_expenditure.capital_total
+                        << ",\"interest\":" << web_expenditure.interest
+                        << ",\"principal\":" << web_expenditure.principal_repayment
+                        << ",\"debtService\":" << web_expenditure.debt_service
+                        << ",\"taxRates\":[" << web_tax_rates[0] << ',' << web_tax_rates[1]
+                        << ',' << web_tax_rates[2] << ',' << web_tax_rates[3] << "]"
+                        << ",\"revenueCategories\":[";
+                    for (std::size_t index = 0U; index < web_revenue.categories.size(); ++index) {
+                        if (index != 0U) web_finance_json << ',';
+                        web_finance_json << web_revenue.categories[index];
+                    }
+                    web_finance_json << "],\"operatingCategories\":[";
+                    for (std::size_t index = 0U; index < web_expenditure.operating.size(); ++index) {
+                        if (index != 0U) web_finance_json << ',';
+                        web_finance_json << web_expenditure.operating[index];
+                    }
+                    web_finance_json << "]}";
                     snapshot << "{\"type\":\"snapshot\",\"population\":" << hud.population
+                        << ",\"cityName\":\"" << json_escape(game_session.rules().city_name) << "\""
                         << ",\"cash\":" << hud.municipal_cash
                         << ",\"revenue\":" << hud.revenue
                         << ",\"expenses\":" << hud.expenses
@@ -8654,6 +8790,49 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         << ",\"month\":" << static_cast<unsigned int>(game_session.calendar().month)
                         << ",\"hour\":" << static_cast<unsigned int>(clock.display_hour)
                         << ",\"minute\":" << static_cast<unsigned int>(clock.minute)
+                        << ",\"demand\":{\"values\":[" << city_demand[0] << ',' << city_demand[1]
+                        << ',' << city_demand[2] << ',' << city_demand[3] << "],\"history\":[";
+                    constexpr std::array demand_history_metrics{
+                        ui::HistoryMetric::ResidentialDemand, ui::HistoryMetric::CommercialDemand,
+                        ui::HistoryMetric::IndustrialDemand, ui::HistoryMetric::OfficeDemand};
+                    for (std::size_t demand_index = 0U;
+                        demand_index < demand_history_metrics.size(); ++demand_index) {
+                        if (demand_index != 0U) snapshot << ',';
+                        const auto series = city_history.series(demand_history_metrics[demand_index]);
+                        const auto first = series.size() > 12U ? series.size() - 12U : 0U;
+                        snapshot << '[';
+                        for (std::size_t sample = first; sample < series.size(); ++sample) {
+                            if (sample != first) snapshot << ',';
+                            snapshot << std::clamp(series[sample], 0.0, 1.0);
+                        }
+                        snapshot << ']';
+                    }
+                    snapshot << "],\"vacancy\":" << web_vacancy
+                        << ",\"unemployment\":" << economy_status.unemployment_rate
+                        << ",\"accessibility\":" << web_accessibility
+                        << ",\"freightConstraint\":" << web_freight_constraint
+                        << ",\"infrastructureShortage\":0"
+                        << ",\"zoningMismatch\":0}"
+                        << ",\"cityStatus\":[";
+                    constexpr std::array status_keys{"power", "water", "sewage", "fire", "police",
+                        "health", "education", "road", "housing", "employment", "finance", "rail"};
+                    constexpr std::array status_labels{"電力", "上水", "下水", "消防", "警察", "医療",
+                        "教育", "道路", "住宅", "雇用", "財政", "鉄道"};
+                    for (std::size_t status_index = 0U; status_index < city_status.size(); ++status_index) {
+                        if (status_index != 0U) snapshot << ',';
+                        const auto idle = (status_index == 0U && power_network.metrics().total_demand <= 0.0) ||
+                            (status_index == 1U && water_network.metrics().total_demand <= 0.0) ||
+                            (status_index == 2U && sewage_network.metrics().generated <= 0.0) ||
+                            (status_index == 11U && rail_network.services().empty());
+                        snapshot << "{\"key\":\"" << status_keys[status_index]
+                            << "\",\"label\":\"" << status_labels[status_index]
+                            << "\",\"quality\":" << std::clamp(city_status[status_index].quality, 0.0, 1.0)
+                            << ",\"icon\":\"" << ui::ui_icon_name(city_status[status_index].icon)
+                            << "\",\"idle\":" << (idle ? "true" : "false") << '}';
+                    }
+                    snapshot << ']'
+                        << ",\"history\":" << web_history_json.str()
+                        << ",\"finance\":" << web_finance_json.str()
                         << ",\"development\":" << web_development_json.str()
                         << ",\"cityFeed\":" << web_city_feed_json.str()
                         << ",\"dayPhase\":\"" << graphics::day_phase_name_ja(clock.phase) << "\""
@@ -8958,24 +9137,6 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     return static_cast<std::uint8_t>(left.severity) > static_cast<std::uint8_t>(right.severity);
                 });
 
-                std::array<double, 4> city_demand{};
-                if (!parcel_development_inputs.empty()) {
-                    for (const auto& input : parcel_development_inputs) {
-                        city_demand[0] += std::clamp(input.demand[0], 0.0, 1.0);
-                        city_demand[1] += std::clamp(input.demand[1], 0.0, 1.0);
-                        city_demand[2] += std::clamp(input.demand[2], 0.0, 1.0);
-                        city_demand[3] += std::clamp(input.demand[4], 0.0, 1.0);
-                    }
-                    for (auto& value : city_demand) value /= static_cast<double>(parcel_development_inputs.size());
-                }
-                const auto status_ratio = [](double supplied, double demand) {
-                    return demand <= 0.0 ? 1.0 : std::clamp(supplied / demand, 0.0, 1.0);
-                };
-                const auto economy_status = visual_economy.totals();
-                const auto& civic_status = visual_civic.services();
-                const double rail_quality = rail_network.services().empty() ? 1.0 : std::clamp(1.0 -
-                    static_cast<double>(rail_network.metrics().overloaded_services) /
-                    static_cast<double>(rail_network.services().size()), 0.0, 1.0);
                 ui::PlayerUiPresentation presentation{};
                 presentation.hud = hud; presentation.notifications = notification_feed.visible(); presentation.feedback = feedback;
                 presentation.city_name = game_session.rules().city_name;
@@ -8989,20 +9150,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 renderer.set_time_of_day(clock.hour);
                 presentation.demand_values = city_demand;
                 presentation.city_feed = city_feed_items;
-                presentation.city_status = {{
-                    {"PWR", "POWER", status_ratio(power_network.metrics().delivered, power_network.metrics().total_demand), ui::UiIcon::Electricity},
-                    {"WTR", "WATER", status_ratio(water_network.metrics().delivered, water_network.metrics().total_demand), ui::UiIcon::Water},
-                    {"SEW", "SEWAGE", status_ratio(sewage_network.metrics().treated, sewage_network.metrics().generated), ui::UiIcon::WaterSewage},
-                    {"FIR", "FIRE", civic_status[static_cast<std::size_t>(civic::CivicServiceType::Fire)].mean_service_ratio, ui::UiIcon::Fire},
-                    {"POL", "POLICE", civic_status[static_cast<std::size_t>(civic::CivicServiceType::Police)].mean_service_ratio, ui::UiIcon::Police},
-                    {"MED", "HEALTH", civic_status[static_cast<std::size_t>(civic::CivicServiceType::Healthcare)].mean_service_ratio, ui::UiIcon::Healthcare},
-                    {"EDU", "EDUCATION", civic_status[static_cast<std::size_t>(civic::CivicServiceType::Education)].mean_service_ratio, ui::UiIcon::Education},
-                    {"RD", "ROAD", std::clamp(1.5 - cached_max_road_vc, 0.0, 1.0), ui::UiIcon::Roads},
-                    {"HSE", "HOUSING", std::clamp(1.0 - city_demand[0], 0.0, 1.0), ui::UiIcon::Buildings},
-                    {"JOB", "EMPLOYMENT", std::clamp(1.0 - economy_status.unemployment_rate * 5.0, 0.0, 1.0), ui::UiIcon::Employment},
-                    {"FIN", "FINANCE", std::clamp(1.0 - visual_finance.fiscal_stress_index(), 0.0, 1.0), ui::UiIcon::Budget},
-                    {"RAIL", "RAIL", rail_quality, ui::UiIcon::Rail}
-                }};
+                presentation.city_status = city_status;
                 presentation.city_status_count = static_cast<std::uint8_t>(presentation.city_status.size());
                 presentation.perf.visible = false;
                 presentation.perf.fps = frame_delta > 0.0 ? 1.0 / frame_delta : 0.0;

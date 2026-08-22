@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Metroplex UI Final Prototype</title>
+<title>Metroplex</title>
 <style>
 /* Metroplex visual language: restrained frosted acrylic, not Liquid Glass.
    HUD is translucent; operational panels are denser; analysis/modal surfaces are nearly opaque. */
@@ -251,6 +251,7 @@ button {
 .status.warn { box-shadow:inset 0 -3px 0 var(--warn); }
 .status.danger { box-shadow:inset 0 -3px 0 var(--danger); }
 .status.ok { box-shadow:inset 0 -3px 0 var(--ok); }
+.status.idle { box-shadow:inset 0 -3px 0 var(--muted); color:var(--muted); }
 
 .corner-left, .corner-right {
   position:absolute; top:11px; display:flex; gap:7px; z-index:14;
@@ -482,7 +483,7 @@ button {
 
 .demand {
   display:grid;
-  grid-template-columns:auto 1fr;
+  grid-template-columns:auto 1fr 30px;
   gap:5px 8px;
   width:100%;
   font-size:10px;
@@ -490,6 +491,7 @@ button {
 }
 .bar { height:6px; border-radius:6px; background:rgba(255,255,255,.08); overflow:hidden; }
 .fill { height:100%; background:linear-gradient(90deg,#50d47b,#a9e65f); }
+.demand-value { text-align:right; color:var(--muted); font-variant-numeric:tabular-nums; }
 
 .vitals {
   display:grid; grid-template-columns:1fr 1fr;
@@ -1415,6 +1417,7 @@ button {
 }
 .adv-card.warn { border-color:rgba(255,179,71,.4); }
 .adv-card.danger { border-color:rgba(255,90,101,.45); }
+.adv-list:not([data-live]) .adv-card { display:none; }
 .adv-ico {
   width:42px; height:42px;
   border-radius:11px;
@@ -1892,26 +1895,15 @@ button {
     <button class="icon-btn" id="settingsBtn"><span class="icon" data-ui-icon="Settings" data-ui-icon-size="21"></span><span class="tip">設定</span></button>
   </div>
 
-  <div class="top-status">
-    <div class="status ok" title="現在状態"><span class="sicon" data-ui-icon="Electricity" data-ui-icon-size="18"></span><span class="slabel">電力 98%</span></div>
-    <div class="status ok"><span class="sicon" data-ui-icon="WaterSewage" data-ui-icon-size="18"></span><span class="slabel">水道 96%</span></div>
-    <div class="status ok"><span class="sicon" data-ui-icon="Garbage" data-ui-icon-size="18"></span><span class="slabel">ごみ 94%</span></div>
-    <div class="status ok"><span class="sicon" data-ui-icon="Healthcare" data-ui-icon-size="18"></span><span class="slabel">医療 89%</span></div>
-    <div class="status ok"><span class="sicon" data-ui-icon="Fire" data-ui-icon-size="18"></span><span class="slabel">消防 92%</span></div>
-    <div class="status ok"><span class="sicon" data-ui-icon="Police" data-ui-icon-size="18"></span><span class="slabel">警察 91%</span></div>
-    <div class="status ok"><span class="sicon" data-ui-icon="Education" data-ui-icon-size="18"></span><span class="slabel">教育 85%</span></div>
-    <div class="status warn"><span class="sicon" data-ui-icon="InfoViewTraffic" data-ui-icon-size="18"></span><span class="slabel">道路 72%</span></div>
-    <div class="status danger" title="現在状態"><span class="sicon" data-ui-icon="Residential" data-ui-icon-size="18"></span><span class="slabel">住宅不足</span></div>
-    <div class="status warn"><span class="sicon" data-ui-icon="Employment" data-ui-icon-size="18"></span><span class="slabel">失業 6.3%</span></div>
-    <div class="status ok"><span class="sicon" data-ui-icon="Budget" data-ui-icon-size="18"></span><span class="slabel">財政 健全</span></div>
-    <div class="status ok"><span class="sicon" data-ui-icon="Transport" data-ui-icon-size="18"></span><span class="slabel">輸送 88%</span></div>
+  <div class="top-status" id="topStatus" aria-label="都市サービス状態" aria-live="polite">
+    <div class="status idle" title="シミュレーションと同期中"><span class="sicon" data-ui-icon="StatusInfoViews" data-ui-icon-size="18"></span><span class="slabel">同期中</span></div>
   </div>
 
   <aside class="tutorial-card" id="tutorialCard" hidden aria-live="polite">
     <div class="tutorial-head">
       <span data-ui-icon="Advisor" data-ui-icon-size="22"></span>
       <div class="tutorial-heading">
-        <div class="tutorial-step" id="tutorialStep">TUTORIAL</div>
+        <div class="tutorial-step" id="tutorialStep">チュートリアル</div>
         <div class="tutorial-title" id="tutorialTitle"></div>
       </div>
       <button class="tutorial-skip" id="tutorialSkip">スキップ</button>
@@ -1942,12 +1934,12 @@ button {
   </div>
 
   <div id="feedPanel" class="side-panel">
-    <div class="panel-head"><span>CITY FEED · CHANGES</span><button class="close-x" onclick="togglePanel('feedPanel', false)">×</button></div>
+    <div class="panel-head"><span>都市フィード · 最新情報</span><button class="close-x" onclick="togglePanel('feedPanel', false)">×</button></div>
     <div class="feed-filters">
-      <button class="feed-filter active" data-tier="all">ALL</button>
-      <button class="feed-filter" data-tier="crucial">CRUCIAL</button>
-      <button class="feed-filter" data-tier="important">IMPORTANT</button>
-      <button class="feed-filter" data-tier="daily">DAILY</button>
+      <button class="feed-filter active" data-tier="all">すべて</button>
+      <button class="feed-filter" data-tier="crucial">緊急</button>
+      <button class="feed-filter" data-tier="important">重要</button>
+      <button class="feed-filter" data-tier="daily">日常</button>
     </div>
     <div class="panel-scroll" id="feedList">
       <div class="feed-empty">都市の変化はまだありません</div>
@@ -1960,7 +1952,7 @@ button {
 
   <div class="news-dock">
     <div class="toasts" id="toastStack"></div>
-    <button class="news-pill" id="feedBtn"><span>☰</span><span>City Feed</span><span class="badge" id="feedBadge" hidden>0</span></button>
+    <button class="news-pill" id="feedBtn"><span>☰</span><span>都市フィード</span><span class="badge" id="feedBadge" hidden>0</span></button>
   </div>
 
   <div class="context-dock" id="contextDock">
@@ -2014,19 +2006,19 @@ button {
 
     <div class="block">
       <div class="demand" id="demandBlock" title="ゾーン需要指数 0–100。クリックで要因を表示">
-        <span>住宅</span><div class="bar"><div class="fill" style="width:72%"></div></div>
-        <span>商業</span><div class="bar"><div class="fill" style="width:47%"></div></div>
-        <span>工業</span><div class="bar"><div class="fill" style="width:58%"></div></div>
-        <span>オフィス</span><div class="bar"><div class="fill" style="width:36%"></div></div>
+        <span>住宅</span><div class="bar"><div class="fill" data-demand-fill="0" style="width:0%"></div></div><span class="demand-value" data-demand-value="0">0</span>
+        <span>商業</span><div class="bar"><div class="fill" data-demand-fill="1" style="width:0%"></div></div><span class="demand-value" data-demand-value="1">0</span>
+        <span>工業</span><div class="bar"><div class="fill" data-demand-fill="2" style="width:0%"></div></div><span class="demand-value" data-demand-value="2">0</span>
+        <span>オフィス</span><div class="bar"><div class="fill" data-demand-fill="3" style="width:0%"></div></div><span class="demand-value" data-demand-value="3">0</span>
       </div>
     </div>
 
     <div class="block">
       <div class="vitals">
-        <div class="metric" data-chart="temp"><div class="label">気温</div><div class="value">21°C</div></div>
-        <div class="metric" data-chart="pop"><div class="label">人口</div><div class="value">204,883</div></div>
-        <div class="metric" data-chart="money"><div class="label">資金</div><div class="value">$228,884</div></div>
-        <div class="metric" data-chart="net"><div class="label">収支</div><div class="value" style="color:#74d79a">+$3,341/月</div></div>
+        <div class="metric" data-chart="temp" aria-disabled="true" title="気温シミュレーションは未接続"><div class="label">気温</div><div class="value">—</div></div>
+        <div class="metric" data-chart="pop"><div class="label">人口</div><div class="value">0</div></div>
+        <div class="metric" data-chart="money"><div class="label">資金</div><div class="value">$0</div></div>
+        <div class="metric" data-chart="net"><div class="label">収支</div><div class="value">$0/月</div></div>
       </div>
     </div>
 
@@ -2150,74 +2142,49 @@ button {
         <div class="win-right">
           <div class="win-pane active" id="bud-main">
             <div class="kpi-row">
-              <div class="kpi"><div class="k">資金</div><div class="v">$228,884</div><div class="d">手元流動性 14 日</div></div>
-              <div class="kpi"><div class="k">月次収支</div><div class="v" style="color:#74d79a">+$3,341</div><div class="d">収入 $18,620 / 支出 $15,279</div></div>
-              <div class="kpi"><div class="k">市債利回り</div><div class="v">4.2%</div><div class="d down">前月 3.8% から上昇</div></div>
+              <div class="kpi"><div class="k">資金</div><div class="v" id="financeCash">—</div><div class="d" id="financeReserve">準備金 —</div></div>
+              <div class="kpi"><div class="k">会計期間収支</div><div class="v" id="financeBalance">—</div><div class="d" id="financeTotals">収入 — / 支出 —</div></div>
+              <div class="kpi"><div class="k">財政ストレス</div><div class="v" id="financeStress">—</div><div class="d" id="financeDebtSummary">債務 —</div></div>
             </div>
             <div class="fin-cols">
               <div>
-                <div class="fin-head"><span>収入</span><span style="color:#74d79a">$18,620</span></div>
-                <div class="fin-row"><span>所得税</span><div class="fin-bar"><i style="width:82%;background:#50d47b"></i></div><span>$8,640</span></div>
-                <div class="fin-row"><span>法人税</span><div class="fin-bar"><i style="width:58%;background:#6fd18c"></i></div><span>$5,210</span></div>
-                <div class="fin-row"><span>土地税</span><div class="fin-bar"><i style="width:36%;background:#a9e65f"></i></div><span>$2,890</span></div>
-                <div class="fin-row"><span>料金</span><div class="fin-bar"><i style="width:22%;background:#c8f08a"></i></div><span>$1,880</span></div>
+                <div class="fin-head"><span>収入</span><span id="financeRevenueTotal" style="color:#74d79a">—</span></div>
+                <div id="financeRevenueRows"></div>
               </div>
               <div>
-                <div class="fin-head"><span>支出</span><span style="color:#ff8a92">$15,279</span></div>
-                <div class="fin-row"><span>道路</span><div class="fin-bar"><i style="width:28%;background:#ffb347"></i></div><span>$2,140</span></div>
-                <div class="fin-row"><span>交通</span><div class="fin-bar"><i style="width:42%;background:#ffb347"></i></div><span>$3,280</span></div>
-                <div class="fin-row"><span>公共</span><div class="fin-bar"><i style="width:64%;background:#ff7a84"></i></div><span>$4,920</span></div>
-                <div class="fin-row"><span>教育医療</span><div class="fin-bar"><i style="width:46%;background:#ff5a65"></i></div><span>$3,610</span></div>
-                <div class="fin-row"><span>債務返済</span><div class="fin-bar"><i style="width:18%;background:#c984ff"></i></div><span>$1,329</span></div>
+                <div class="fin-head"><span>支出</span><span id="financeExpenseTotal" style="color:#ff8a92">—</span></div>
+                <div id="financeExpenseRows"></div>
               </div>
             </div>
-            <div class="note">住宅不足が所得税の伸びを止めている。医療と Route 4 の補正が支出側を押し上げている。</div>
+            <div class="note" id="financeNote">ゲーム内会計の最新値を表示します。</div>
           </div>
           <div class="win-pane" id="bud-tax">
             <div class="tax-groups">
               <section class="tax-group">
-                <h3>低所得</h3>
-                <div class="tax-row" data-cat="住宅" data-full="4200"><span>住宅</span><input type="range" min="0" max="20" value="8"><strong>8%</strong></div>
-                <div class="tax-row" data-cat="商業" data-full="2800"><span>商業</span><input type="range" min="0" max="20" value="10"><strong>10%</strong></div>
-                <div class="tax-row" data-cat="工業" data-full="1800"><span>工業</span><input type="range" min="0" max="20" value="9"><strong>9%</strong></div>
-                <div class="tax-row" data-cat="オフィス" data-full="1600"><span>オフィス</span><input type="range" min="0" max="20" value="9"><strong>9%</strong></div>
-              </section>
-              <section class="tax-group">
-                <h3>中所得</h3>
-                <div class="tax-row" data-cat="住宅" data-full="5600"><span>住宅</span><input type="range" min="0" max="20" value="9"><strong>9%</strong></div>
-                <div class="tax-row" data-cat="商業" data-full="3600"><span>商業</span><input type="range" min="0" max="20" value="11"><strong>11%</strong></div>
-                <div class="tax-row" data-cat="工業" data-full="2200"><span>工業</span><input type="range" min="0" max="20" value="10"><strong>10%</strong></div>
-                <div class="tax-row" data-cat="オフィス" data-full="2000"><span>オフィス</span><input type="range" min="0" max="20" value="10"><strong>10%</strong></div>
-              </section>
-              <section class="tax-group">
-                <h3>高所得</h3>
-                <div class="tax-row" data-cat="住宅" data-full="6400"><span>住宅</span><input type="range" min="0" max="20" value="11"><strong>11%</strong></div>
-                <div class="tax-row" data-cat="商業" data-full="4000"><span>商業</span><input type="range" min="0" max="20" value="12"><strong>12%</strong></div>
-                <div class="tax-row" data-cat="工業" data-full="2400"><span>工業</span><input type="range" min="0" max="20" value="11"><strong>11%</strong></div>
-                <div class="tax-row" data-cat="オフィス" data-full="2800"><span>オフィス</span><input type="range" min="0" max="20" value="12"><strong>12%</strong></div>
+                <h3>用途別税率</h3>
+                <div class="tax-row" data-tax-index="0"><span>住宅</span><input type="range" min="0" max="20" step="0.1" value="0"><strong>—</strong></div>
+                <div class="tax-row" data-tax-index="1"><span>商業</span><input type="range" min="0" max="20" step="0.1" value="0"><strong>—</strong></div>
+                <div class="tax-row" data-tax-index="2"><span>工業</span><input type="range" min="0" max="20" step="0.1" value="0"><strong>—</strong></div>
+                <div class="tax-row" data-tax-index="3"><span>オフィス</span><input type="range" min="0" max="20" step="0.1" value="0"><strong>—</strong></div>
               </section>
             </div>
-            <div class="note">低所得の住宅税を上げると転出が早く、高所得だけ上げるとオフィス需要が先に冷える。</div>
+            <div class="note">変更はゲーム側の税収・需要計算へ反映されます。</div>
           </div>
           <div class="win-pane" id="bud-maint">
-            <div class="maint-row" data-full="34800"><span>道路</span><input type="range" min="0" max="100" value="92"><strong>92%</strong><span class="maint-cost">$32,016</span><em class="maint-state ok">良好</em></div>
-            <div class="maint-row" data-full="44300"><span>公共交通</span><input type="range" min="0" max="100" value="74"><strong>74%</strong><span class="maint-cost">$32,782</span><em class="maint-state warn">注意</em></div>
-            <div class="maint-row" data-full="8900"><span>電力</span><input type="range" min="0" max="100" value="96"><strong>96%</strong><span class="maint-cost">$8,544</span><em class="maint-state ok">健全</em></div>
-            <div class="maint-row" data-full="7200"><span>水道</span><input type="range" min="0" max="100" value="94"><strong>94%</strong><span class="maint-cost">$6,768</span><em class="maint-state ok">健全</em></div>
-            <div class="maint-row" data-full="14800"><span>医療施設</span><input type="range" min="0" max="100" value="61"><strong>61%</strong><span class="maint-cost">$9,028</span><em class="maint-state danger">不足</em></div>
-            <div class="note">維持費を落とすと当面の収支は改善するが、Route 4 と病院の劣化が先に表面化する。</div>
+            <div class="note">維持費の個別設定はまだシミュレーションへ接続されていません。現在の実支出は「予算」タブで確認できます。</div>
           </div>
           <div class="win-pane" id="bud-debt">
             <div class="kpi-row">
-              <div class="kpi"><div class="k">債務残高</div><div class="v" id="debtBal">$41.2M</div><div class="d warn" id="debtGdp">GDP 比 18%</div></div>
-              <div class="kpi"><div class="k">格付け</div><div class="v" id="debtRate">A-</div><div class="d warn">見通し ネガティブ</div></div>
-              <div class="kpi"><div class="k">月次返済</div><div class="v" id="debtPay">$1,329</div><div class="d">利息 $862 / 元金 $467</div></div>
+              <div class="kpi"><div class="k">債務残高</div><div class="v" id="debtBal">—</div><div class="d" id="debtGdp">収入比 —</div></div>
+              <div class="kpi"><div class="k">財政健全度</div><div class="v" id="debtRate">—</div><div class="d">実会計値から算出</div></div>
+              <div class="kpi"><div class="k">返済額</div><div class="v" id="debtPay">—</div><div class="d">利息 — / 元金 —</div></div>
             </div>
-            <div class="ceiling">
+            <div class="note" id="debtActualNote">借入・借換・任意返済の操作はまだシミュレーションへ接続されていません。</div>
+            <div class="ceiling" hidden>
               <div class="ceiling-top"><span>債務上限 $80.0M</span><span id="debtUsed">使用 51.5%</span></div>
               <div class="ceiling-bar"><i id="debtUsedBar"></i></div>
             </div>
-            <div class="debt-grid">
+            <div class="debt-grid" hidden>
               <div>
                 <table class="bond-table">
                   <thead>
@@ -2286,7 +2253,7 @@ button {
             </div>
           </div>
           <div class="stack-net">
-            <div class="k">見込み収支 / 月</div>
+            <div class="k">現在の会計収支</div>
             <div class="v" id="liveNet">$0</div>
           </div>
           <div class="budget-tip" id="budgetTip"></div>
@@ -2303,10 +2270,6 @@ button {
         <div class="win-head-tools">
           <select class="win-select win-select-head" id="statsRegion">
             <option value="all">全市</option>
-            <option value="midtown">Midtown</option>
-            <option value="central">Central</option>
-            <option value="west">West Industrial</option>
-            <option value="route4">Route 4 沿線</option>
           </select>
           <button class="close-x" data-close-modal>×</button>
         </div>
@@ -2315,21 +2278,17 @@ button {
         <div class="win-left" data-nav="stats">
           <button class="side-tab active" data-chart="pop">人口</button>
           <div class="side-sub open" id="popSubs">
-            <button class="side-subtab" data-series="child">子供</button>
-            <button class="side-subtab" data-series="youth">若者</button>
-            <button class="side-subtab" data-series="teen">ティーン</button>
-            <button class="side-subtab" data-series="adult">大人</button>
-            <button class="side-subtab" data-series="elder">老齢</button>
+            <button class="side-subtab" disabled title="年齢別人口は未接続">年齢別（未接続）</button>
           </div>
-          <button class="side-tab" data-chart="temp">気温</button>
           <button class="side-tab" data-chart="money">資金</button>
           <button class="side-tab" data-chart="net">収支</button>
-          <button class="side-tab" data-chart="jobs">雇用</button>
-          <button class="side-tab" data-chart="gdp">GDP</button>
-          <button class="side-tab" data-chart="land">地価</button>
+          <button class="side-tab" data-chart="jobs">就業者</button>
           <button class="side-tab" data-chart="traffic">交通</button>
-          <button class="side-tab" data-chart="transit">公共交通</button>
-          <div class="side-adds">
+          <button class="side-tab" data-chart="transit">鉄道利用</button>
+          <button class="side-tab" disabled title="気温シミュレーションは未接続">気温（未接続）</button>
+          <button class="side-tab" disabled title="GDP統計は未接続">GDP（未接続）</button>
+          <button class="side-tab" disabled title="地価履歴は未接続">地価（未接続）</button>
+          <div class="side-adds" hidden title="カスタム統計の追加は未接続">
             <button class="side-add" id="addDataBtn" title="新しいデータを追加">+</button>
             <button class="side-add side-add-csv" id="csvDataBtn" title="CSVを読み込む">csv</button>
           </div>
@@ -2351,7 +2310,7 @@ button {
     <div class="modal-window" data-win="demand">
       <div class="win-head">
         <div>
-          <div class="win-kicker">ZONE DEMAND</div>
+          <div class="win-kicker">ゾーン需要</div>
           <h2 class="win-title">需要</h2>
         </div>
         <button class="close-x" data-close-modal>×</button>
@@ -2365,8 +2324,8 @@ button {
         </div>
         <div class="win-right">
           <div class="kpi-row">
-            <div class="kpi"><div class="k">現在の需要</div><div class="v" id="demandPct">72%</div><div class="d" id="demandTone">供給が追いついていない</div></div>
-            <div class="kpi"><div class="k">前月比</div><div class="v" id="demandDelta">+3pt</div><div class="d warn" id="demandHint">住宅不足が加速</div></div>
+            <div class="kpi"><div class="k">現在の需要</div><div class="v" id="demandPct">0%</div><div class="d" id="demandTone">同期中</div></div>
+            <div class="kpi"><div class="k">前期間比</div><div class="v" id="demandDelta">0pt</div><div class="d" id="demandHint">履歴を蓄積中</div></div>
           </div>
           <div class="chart-box" id="demandChart" style="min-height:220px;flex:none;height:220px"></div>
           <div class="demand-cause" id="demandCause"></div>
@@ -2377,7 +2336,7 @@ button {
     <div class="modal-window" data-win="advisor">
       <div class="win-head">
         <div>
-          <div class="win-kicker">ADVISORY BOARD</div>
+          <div class="win-kicker">都市アドバイザー</div>
           <h2 class="win-title">アドバイザー</h2>
         </div>
         <button class="close-x" data-close-modal>×</button>
@@ -2386,20 +2345,11 @@ button {
         <div class="win-left">
           <select class="win-select" id="advRegion">
             <option value="all">全市</option>
-            <option value="midtown">Midtown</option>
-            <option value="central">Central</option>
-            <option value="west">West Industrial</option>
-            <option value="route4">Route 4 沿線</option>
           </select>
-          <button class="side-tab active" data-filter="all">ALL</button>
-          <button class="side-tab" data-filter="住宅">住宅</button>
-          <button class="side-tab" data-filter="医療">医療</button>
-          <button class="side-tab" data-filter="交通">交通</button>
-          <button class="side-tab" data-filter="財政">財政</button>
-          <button class="side-tab" data-filter="雇用">雇用</button>
+          <button class="side-tab active" data-filter="all">すべて</button>
         </div>
         <div class="win-right">
-          <div class="adv-list" id="advList">
+          <div class="adv-list" id="advList" aria-busy="true">
             <div class="adv-card danger" data-cat="住宅" data-region="midtown">
               <div class="adv-ico">⌂</div>
               <div>
@@ -2454,7 +2404,7 @@ button {
     <div class="modal-window" data-win="routes">
       <div class="win-head">
         <div>
-          <div class="win-kicker">TRANSIT MAP</div>
+          <div class="win-kicker">交通路線</div>
           <h2 class="win-title">路線図</h2>
         </div>
         <div class="win-head-tools">
@@ -2473,7 +2423,7 @@ button {
     <div class="data-window">
       <div class="win-head">
         <div>
-          <div class="win-kicker">IMPORT SERIES</div>
+          <div class="win-kicker">データ読み込み</div>
           <h2 class="win-title">CSVを読み込む</h2>
         </div>
         <button class="close-x" id="csvAddClose">×</button>
@@ -2492,7 +2442,7 @@ button {
     <div class="data-window">
       <div class="win-head">
         <div>
-          <div class="win-kicker">CUSTOM SERIES</div>
+          <div class="win-kicker">カスタムデータ</div>
           <h2 class="win-title">新しいデータを追加</h2>
         </div>
         <button class="close-x" id="dataAddClose">×</button>
@@ -2511,7 +2461,7 @@ button {
     <div class="data-window">
       <div class="win-head">
         <div>
-          <div class="win-kicker">ROLLING STOCK</div>
+          <div class="win-kicker">鉄道車両</div>
           <h2 class="win-title" id="stockTitle">編成</h2>
         </div>
         <button class="close-x" id="stockClose">×</button>
@@ -2522,18 +2472,18 @@ button {
 
   <div class="menu-layer" id="menuLayer">
     <div class="menu-window">
-      <div class="win-kicker">PAUSED</div>
+      <div class="win-kicker">一時停止中</div>
       <h2 id="menuCity">蘇我</h2>
-      <button type="button" class="menu-item" data-menu="resume">Resume</button>
-      <button type="button" class="menu-item" data-menu="setting">Setting</button>
-      <button type="button" class="menu-item" data-menu="save">Save</button>
-      <button type="button" class="menu-item" data-menu="load">Load</button>
-      <button type="button" class="menu-item" data-menu="mods">Mods</button>
-      <button type="button" class="menu-item" data-menu="exit">Exit</button>
+      <button type="button" class="menu-item" data-menu="resume">ゲームに戻る</button>
+      <button type="button" class="menu-item" data-menu="setting">設定</button>
+      <button type="button" class="menu-item" data-menu="save">保存</button>
+      <button type="button" class="menu-item" data-menu="load" disabled title="準備中">読み込み（準備中）</button>
+      <button type="button" class="menu-item" data-menu="mods" disabled title="準備中">MOD（準備中）</button>
+      <button type="button" class="menu-item" data-menu="exit">終了</button>
       <div id="exitChoices" hidden>
-        <button type="button" class="menu-item" data-menu="exitDesktop">Return to Desktop</button>
-        <button type="button" class="menu-item" data-menu="exitTitle">Return to Title Screen</button>
-        <button type="button" class="menu-item" data-menu="exitCancel">Cancel</button>
+        <button type="button" class="menu-item" data-menu="exitDesktop">デスクトップへ戻る</button>
+        <button type="button" class="menu-item" data-menu="exitTitle">タイトル画面へ戻る</button>
+        <button type="button" class="menu-item" data-menu="exitCancel">キャンセル</button>
       </div>
       <div class="menu-note" id="menuNote"></div>
     </div>
@@ -3830,25 +3780,41 @@ const statsChart = document.getElementById('statsChart');
 const statsChartLabel = document.getElementById('statsChartLabel');
 const chartTip = document.getElementById('chartTip');
 const chartLegend = document.getElementById('chartLegend');
-const chartMonths = ['2029/11','2029/12','2030/01','2030/02','2030/03','2030/04','2030/05','2030/06','2030/07','2030/08','2030/09','2030/10'];
-const popTotal = [168420,172080,176210,181040,186330,190150,194420,197310,199880,201540,203210,204883];
-const popSeries = {
-  child: { name:'子供', color:'#6fd18c', values:[22230,22610,23080,23600,24140,24520,24980,25250,25480,25690,25840,26020] },
-  youth: { name:'若者', color:'#5ee0c8', values:[16000,16240,16560,16920,17320,17600,17890,18050,18190,18240,18300,18340] },
-  teen:  { name:'ティーン', color:'#c984ff', values:[13810,14010,14270,14580,14910,15120,15360,15490,15590,15620,15650,15670] },
-  adult: { name:'大人', color:'#ffb347', values:[87620,89310,91350,93780,96330,98080,100120,101420,102540,103190,103840,104490] },
-  elder: { name:'老齢', color:'#ff7a84', values:[28760,29910,30950,32160,33630,34830,36070,37100,38080,38800,39580,40363] }
-};
+let chartMonths = ['—','—'];
+const popTotal = [0, 0];
+const popSeries = {};
 const chartData = {
   pop:     { label:'人口 · 直近 12 ヶ月', unit:'人', color:'#37c7ff', values: popTotal, name:'総人口' },
-  jobs:    { label:'雇用率 · 直近 12 ヶ月', unit:'%', color:'#6fd18c', values:[93,93,92,92,91,90,89,88,88,87,86,85], name:'雇用率' },
-  gdp:     { label:'名目 GDP 指数', unit:'index', color:'#a9e65f', values:[100,102,103,106,108,109,111,113,114,116,118,121], name:'GDP' },
-  land:    { label:'Midtown 地価指数', unit:'index', color:'#ffb347', values:[100,101,103,104,107,110,112,118,124,131,138,146], name:'地価' },
-  traffic: { label:'幹線混雑率', unit:'%', color:'#ff5a65', values:[58,59,60,61,63,64,66,67,68,70,71,72], name:'混雑率' },
-  transit: { label:'公共交通利用率', unit:'%', color:'#c984ff', values:[70,71,73,74,76,78,80,81,83,85,86,88], name:'利用率' },
-  temp:    { label:'気温 · 直近 12 ヶ月', unit:'°C', color:'#8fd4ff', values:[8,10,14,18,22,26,29,28,24,19,14,11], name:'気温' },
-  money:   { label:'手元資金', unit:'$', color:'#a9e65f', values:[198400,201200,205800,208400,211900,214600,218200,221100,223400,225800,227200,228884], name:'資金' },
-  net:     { label:'月次収支', unit:'$', color:'#74d79a', values:[1840,1920,2100,1980,2210,2400,2680,2510,2740,3010,3180,3341], name:'収支' }
+  jobs:    { label:'就業者 · 直近 12 期間', unit:'人', color:'#6fd18c', values:[0,0], name:'就業者' },
+  traffic: { label:'最大道路混雑率 · 直近 12 期間', unit:'%', color:'#ff5a65', values:[0,0], name:'混雑率' },
+  transit: { label:'鉄道旅客数 · 直近 12 期間', unit:'人', color:'#c984ff', values:[0,0], name:'鉄道旅客数' },
+  money:   { label:'手元資金 · 直近 12 期間', unit:'$', color:'#a9e65f', values:[0,0], name:'資金' },
+  net:     { label:'会計収支 · 直近 12 期間', unit:'$', color:'#74d79a', values:[0,0], name:'収支' }
+};
+window.applyHistorySnapshot = (history, calendar = {}) => {
+  if (!history) return;
+  const normalized = values => {
+    const result = Array.isArray(values) ? values.map(Number).filter(Number.isFinite).slice(-12) : [];
+    if (result.length === 0) return [0, 0];
+    if (result.length === 1) return [result[0], result[0]];
+    return result;
+  };
+  chartData.pop.values = normalized(history.population);
+  chartData.jobs.values = normalized(history.employment);
+  chartData.traffic.values = normalized(history.congestion);
+  chartData.transit.values = normalized(history.railRidership);
+  chartData.money.values = normalized(history.cash);
+  chartData.net.values = normalized(history.net);
+  const count = Math.max(2, chartData.pop.values.length);
+  const year = Math.max(1, Number(calendar.year) || 1950);
+  const month = Math.min(12, Math.max(1, Number(calendar.month) || 1));
+  chartMonths = Array.from({length: count}, (_, index) => {
+    const offset = count - 1 - index;
+    const absolute = year * 12 + month - 1 - offset;
+    return `${Math.floor(absolute / 12)}/${String(absolute % 12 + 1).padStart(2, '0')}`;
+  });
+  const active = document.querySelector('[data-nav="stats"] .side-tab.active');
+  if (modalLayer?.classList.contains('open') && active?.dataset.chart) drawChart(active.dataset.chart);
 };
 
 let chartView = null;
@@ -4080,9 +4046,13 @@ document.querySelectorAll('#popSubs .side-subtab').forEach(tab => {
 
 document.querySelectorAll('.tax-row input').forEach(input => {
   input.oninput = () => {
-    input.parentElement.querySelector('strong').textContent = input.value + '%';
-    updateBudgetLive();
+    input.parentElement.querySelector('strong').textContent = Number(input.value).toFixed(1) + '%';
   };
+  input.onchange = () => window.chrome?.webview?.postMessage({
+    type:'financeTax',
+    category:Number(input.closest('.tax-row').dataset.taxIndex),
+    rate:Number(input.value) / 100
+  });
 });
 
 function maintLabel(v) {
@@ -4120,32 +4090,22 @@ function renderVBar(track, parts, maxTotal) {
   });
 }
 function updateBudgetLive() {
-  const incMap = { 住宅:0, 商業:0, 工業:0, オフィス:0 };
-  document.querySelectorAll('.tax-row').forEach(row => {
-    const cat = row.dataset.cat;
-    const rate = Number(row.querySelector('input').value);
-    const full = Number(row.dataset.full);
-    incMap[cat] += full * rate / 20;
-  });
-  const incParts = [
-    { name:'住宅', v:incMap['住宅'], color:'#50d47b' },
-    { name:'商業', v:incMap['商業'], color:'#6fd18c' },
-    { name:'工業', v:incMap['工業'], color:'#a9e65f' },
-    { name:'オフィス', v:incMap['オフィス'], color:'#c8f08a' },
-    { name:'料金', v:1880, color:'#8fd4ff' }
-  ];
-  const expParts = [];
-  document.querySelectorAll('.maint-row').forEach((row, i) => {
-    const name = row.querySelector('span').textContent.trim();
-    const pct = Number(row.querySelector('input').value);
-    const full = Number(row.dataset.full);
-    const cost = full * pct / 100;
-    const costEl = row.querySelector('.maint-cost');
-    if (costEl) costEl.textContent = money(cost);
-    const colors = ['#ffb347','#ff9a4a','#ffd166','#37c7ff','#ff5a65'];
-    expParts.push({ name, v:cost, color:colors[i] || '#ff7a84' });
-  });
-  expParts.push({ name:'債務返済', v:debtPayMonthly, color:'#c984ff' });
+  const finance = window.latestFinanceSnapshot;
+  if (!finance) return;
+  const revenueNames = ['住宅税','商業税','工業税','所得税','売上税','その他収入','オフィス税'];
+  const revenueColors = ['#50d47b','#6fd18c','#a9e65f','#5ee0c8','#8fd4ff','#c8f08a','#c984ff'];
+  const expenseNames = ['教育','医療','警察','消防','道路','インフラ','その他運営'];
+  const expenseColors = ['#ffd166','#ff5a65','#8fd4ff','#ff7a84','#ffb347','#37c7ff','#9fb0c2'];
+  const incParts = (finance.revenueCategories || []).map((value, index) => ({
+    name:revenueNames[index] || `収入 ${index + 1}`, v:Number(value) || 0,
+    color:revenueColors[index] || '#74d79a'
+  }));
+  const expParts = (finance.operatingCategories || []).map((value, index) => ({
+    name:expenseNames[index] || `支出 ${index + 1}`, v:Number(value) || 0,
+    color:expenseColors[index] || '#ff7a84'
+  }));
+  if (Number(finance.capitalTotal) > 0) expParts.push({name:'建設投資',v:Number(finance.capitalTotal),color:'#ff9a4a'});
+  if (Number(finance.debtService) > 0) expParts.push({name:'債務返済',v:Number(finance.debtService),color:'#c984ff'});
   const incTotal = incParts.reduce((s, p) => s + p.v, 0);
   const expTotal = expParts.reduce((s, p) => s + p.v, 0);
   document.getElementById('liveIncome').textContent = money(incTotal);
@@ -4158,6 +4118,52 @@ function updateBudgetLive() {
   renderVBar(document.getElementById('incomeStack'), incParts, maxTotal);
   renderVBar(document.getElementById('expenseStack'), expParts, maxTotal);
 }
+window.applyFinanceSnapshot = finance => {
+  if (!finance) return;
+  window.latestFinanceSnapshot = finance;
+  const balance = Number(finance.totalBalance) || 0;
+  const setText = (id, value) => { const element = document.getElementById(id); if (element) element.textContent = value; };
+  setText('financeCash', money(Number(finance.cash) || 0));
+  setText('financeReserve', `準備金 ${money(Number(finance.reserve) || 0)}`);
+  setText('financeBalance', `${balance >= 0 ? '+' : '−'}${money(Math.abs(balance))}`);
+  const balanceElement = document.getElementById('financeBalance');
+  if (balanceElement) balanceElement.style.color = balance >= 0 ? '#74d79a' : '#ff7a84';
+  setText('financeTotals', `収入 ${money(Number(finance.revenueTotal) || 0)} / 支出 ${money(Number(finance.expenseTotal) || 0)}`);
+  setText('financeStress', `${Math.round((Number(finance.stress) || 0) * 100)}%`);
+  setText('financeDebtSummary', `債務 ${money(Number(finance.debt) || 0)}`);
+  setText('financeRevenueTotal', money(Number(finance.revenueTotal) || 0));
+  setText('financeExpenseTotal', money(Number(finance.expenseTotal) || 0));
+  setText('financeNote', balance >= 0 ? '現在の会計期間は黒字です。' : '現在の会計期間は赤字です。税率と建設支出を確認してください。');
+  const makeRows = (hostId, parts, total) => {
+    const host = document.getElementById(hostId);
+    if (!host) return;
+    host.innerHTML = parts.map(part => `<div class="fin-row"><span>${part.name}</span><div class="fin-bar"><i style="width:${total > 0 ? Math.min(100, part.v / total * 100) : 0}%;background:${part.color}"></i></div><span>${money(part.v)}</span></div>`).join('');
+  };
+  const revenueNames = ['住宅税','商業税','工業税','所得税','売上税','その他収入','オフィス税'];
+  const revenueColors = ['#50d47b','#6fd18c','#a9e65f','#5ee0c8','#8fd4ff','#c8f08a','#c984ff'];
+  const expenseNames = ['教育','医療','警察','消防','道路','インフラ','その他運営'];
+  const expenseColors = ['#ffd166','#ff5a65','#8fd4ff','#ff7a84','#ffb347','#37c7ff','#9fb0c2'];
+  const revenues = (finance.revenueCategories || []).map((v,i) => ({name:revenueNames[i],v:Number(v)||0,color:revenueColors[i]}));
+  const expenses = (finance.operatingCategories || []).map((v,i) => ({name:expenseNames[i],v:Number(v)||0,color:expenseColors[i]}));
+  if (Number(finance.capitalTotal) > 0) expenses.push({name:'建設投資',v:Number(finance.capitalTotal),color:'#ff9a4a'});
+  if (Number(finance.debtService) > 0) expenses.push({name:'債務返済',v:Number(finance.debtService),color:'#c984ff'});
+  makeRows('financeRevenueRows', revenues, Number(finance.revenueTotal) || 0);
+  makeRows('financeExpenseRows', expenses, Number(finance.expenseTotal) || 0);
+  document.querySelectorAll('.tax-row[data-tax-index]').forEach(row => {
+    const rate = Number(finance.taxRates?.[Number(row.dataset.taxIndex)]) * 100;
+    if (!Number.isFinite(rate)) return;
+    row.querySelector('input').value = rate.toFixed(1);
+    row.querySelector('strong').textContent = rate.toFixed(1) + '%';
+  });
+  setText('debtBal', money(Number(finance.debt) || 0));
+  setText('debtGdp', `収入比 ${((Number(finance.debtToRevenue) || 0) * 100).toFixed(1)}%`);
+  const health = Math.max(0, 100 - Math.round((Number(finance.stress) || 0) * 100));
+  setText('debtRate', `${health}/100`);
+  setText('debtPay', money(Number(finance.debtService) || 0));
+  const debtPayDetail = document.getElementById('debtPay')?.nextElementSibling;
+  if (debtPayDetail) debtPayDetail.textContent = `利息 ${money(Number(finance.interest) || 0)} / 元金 ${money(Number(finance.principal) || 0)}`;
+  updateBudgetLive();
+};
 const budgetTip = document.getElementById('budgetTip');
 const budgetAside = document.querySelector('.win-aside');
 budgetAside.addEventListener('mousemove', e => {
@@ -4276,7 +4282,6 @@ document.querySelectorAll('[data-debt]').forEach(btn => {
   };
 });
 issuePreview();
-refreshDebt();
 
 function filterAdvisors() {
   const region = document.getElementById('advRegion').value;
@@ -4408,27 +4413,65 @@ document.querySelectorAll('.metric[data-chart]').forEach(el => {
   el.onclick = () => openStatsChart(el.dataset.chart);
 });
 
-const demandData = {
-  住宅: {
-    pct:72, delta:'+3pt', tone:'供給が追いついていない', hint:'住宅不足が加速', color:'#50d47b',
-    values:[52,55,58,60,63,65,66,68,69,70,71,72],
-    causes:['Midtown の住宅供給が需要の 0.7 倍しかない。','Route 4 沿線の低密度帯がボトルネックになっている。','転入超過が続いて価格が前月比 12% 上昇した。']
-  },
-  商業: {
-    pct:47, delta:'+1pt', tone:'おおむね均衡', hint:'オフィス需要が先に伸びている', color:'#6fd18c',
-    values:[41,42,43,44,44,45,45,46,46,46,47,47],
-    causes:['Midtown の歩行者通行は増えているが、店舗区画が不足。','工業からの買い物流出が西へ偏っている。']
-  },
-  工業: {
-    pct:58, delta:'+2pt', tone:'倉庫が足りない', hint:'輸出停滞でも用地需要は残る', color:'#a9e65f',
-    values:[49,50,51,52,53,54,55,55,56,57,57,58],
-    causes:['West Industrial の倉庫空きが 8% まで落ちた。','港へのトラック動線が渋滞し、新規立地を止めている。']
-  },
-  オフィス: {
-    pct:36, delta:'−1pt', tone:'供給は足りている', hint:'需要は穏やか', color:'#37c7ff',
-    values:[40,40,39,39,38,38,37,37,37,36,36,36],
-    causes:['リモート勤務の定着で床需要が頭打ち。','高所得税の引き上げが新規テナントを冷やしている。']
-  }
+const demandData = Object.fromEntries([
+  ['住宅', '#50d47b'], ['商業', '#6fd18c'],
+  ['工業', '#a9e65f'], ['オフィス', '#37c7ff']
+].map(([name, color]) => [name, {
+  pct:0, delta:'履歴蓄積中', tone:'シミュレーションと同期中',
+  hint:'実需要を計算しています', color, values:[0, 0],
+  causes:['需要データを待っています。']
+}]));
+
+function demandTone(value) {
+  if (value >= 70) return '需要が強い';
+  if (value >= 40) return '需要は中程度';
+  if (value > 0) return '需要は弱い';
+  return '現在の需要はない';
+}
+
+window.applyDemandSnapshot = snapshot => {
+  if (!snapshot || !Array.isArray(snapshot.values)) return;
+  const names = ['住宅', '商業', '工業', 'オフィス'];
+  const history = Array.isArray(snapshot.history) ? snapshot.history : [];
+  names.forEach((name, index) => {
+    const current = Math.round(Math.max(0, Math.min(1, Number(snapshot.values[index]) || 0)) * 100);
+    const rawHistory = Array.isArray(history[index]) ? history[index] : [];
+    const values = rawHistory.map(value =>
+      Math.round(Math.max(0, Math.min(1, Number(value) || 0)) * 100));
+    if (!values.length || values[values.length - 1] !== current) values.push(current);
+    while (values.length > 12) values.shift();
+    while (values.length < 2) values.unshift(current);
+    const previous = values.length > 1 ? values[values.length - 2] : current;
+    const delta = current - previous;
+    const causes = [];
+    if (Number(snapshot.infrastructureShortage) > 0.25)
+      causes.push('電力・上下水・交通などのインフラ不足が開発を抑えています。');
+    if (Number(snapshot.zoningMismatch) > 0.25)
+      causes.push('現在の需要と用意されたゾーンの用途が一致していません。');
+    if (Number(snapshot.accessibility) < 0.65)
+      causes.push('道路や公共交通からの到達性が低く、立地条件が悪化しています。');
+    if (name === '住宅' && Number(snapshot.vacancy) > 0.18)
+      causes.push('空室率が高いため、新しい住宅開発が抑制されています。');
+    if (name === '商業' && Number(snapshot.unemployment) > 0.12)
+      causes.push('失業率が高く、世帯消費と商業需要が弱まっています。');
+    if (name === '工業' && Number(snapshot.freightConstraint) > 0.20)
+      causes.push('貨物輸送の制約が工業立地を妨げています。');
+    if (!causes.length)
+      causes.push(current > 0 ? '重大な共通阻害要因は検出されていません。道路沿いの空きゾーンと敷地条件を確認してください。' :
+        '現在の経済・人口条件では、この用途の新規開発圧力はほとんどありません。');
+    Object.assign(demandData[name], {
+      pct:current,
+      delta:delta === 0 ? '前回比 0pt' : `前回比 ${delta > 0 ? '+' : '−'}${Math.abs(delta)}pt`,
+      tone:demandTone(current),
+      hint:delta > 0 ? '需要は上昇傾向' : delta < 0 ? '需要は低下傾向' : '需要は横ばい',
+      values, causes
+    });
+    document.querySelector(`[data-demand-fill="${index}"]`)?.style.setProperty('width', `${current}%`);
+    const value = document.querySelector(`[data-demand-value="${index}"]`);
+    if (value) value.textContent = String(current);
+  });
+  const active = document.querySelector('[data-nav="demand"] .side-tab.active')?.dataset.demand;
+  if (active) renderDemand(active);
 };
 function renderDemand(key) {
   const k = key || document.querySelector('[data-nav="demand"] .side-tab.active').dataset.demand;
@@ -4440,7 +4483,8 @@ function renderDemand(key) {
   document.getElementById('demandCause').innerHTML = d.causes.map(c => `<div class="note">${c}</div>`).join('');
   const w = 640, h = 220, x0 = 36, y0 = 16, x1 = 620, y1 = 190;
   const n = d.values.length;
-  const min = Math.min(...d.values) - 4, max = Math.max(...d.values) + 4;
+  const min = Math.max(0, Math.min(...d.values) - 4);
+  const max = Math.min(100, Math.max(min + 8, Math.max(...d.values) + 4));
   const xAt = i => x0 + i * (x1 - x0) / (n - 1);
   const yAt = v => y1 - (v - min) / (max - min) * (y1 - y0);
   const pts = d.values.map((v, i) => `${xAt(i)},${yAt(v)}`).join(' ');
@@ -4494,8 +4538,8 @@ document.querySelectorAll('.menu-item').forEach(btn => {
       return;
     }
     const msg = {
-      setting: 'Setting: グラフィック / 操作 / 言語',
-      mods: 'Mods: 有効 2 / 購読 5'
+      setting: '設定画面は準備中です。',
+      mods: 'MOD管理画面は準備中です。'
     };
     document.getElementById('menuNote').textContent = msg[act] || '';
   };
@@ -4504,31 +4548,31 @@ menuLayer.addEventListener('click', e => {
   if (e.target === menuLayer) closeMenu();
 });
 </script>
-<button id="assetBuilderOpen" style="position:fixed;left:18px;top:128px;z-index:40;background:#18362c;color:#dfffea;border:1px solid #5bd49a;border-radius:8px;padding:8px 12px">Asset</button>
+<button id="assetBuilderOpen" style="position:fixed;left:18px;top:128px;z-index:40;background:#18362c;color:#dfffea;border:1px solid #5bd49a;border-radius:8px;padding:8px 12px">アセット</button>
 <section id="assetBuilderModal" hidden style="position:fixed;top:0;right:0;bottom:0;width:min(680px,56vw);z-index:80;background:#10201d;color:#e6f2ea;border-left:1px solid #5bd49a;padding:20px;box-shadow:-20px 0 80px #000b;font:13px sans-serif;overflow:auto">
   <style>#assetBuilderModal button{color:#e6f2ea;background:#1b3b31;border:1px solid #5bd49a;border-radius:6px;padding:7px 9px;cursor:pointer}#assetBuilderModal button:hover{background:#285443}#assetBuilderModal input,#assetBuilderModal select{box-sizing:border-box;width:100%;color:#e6f2ea;background:#091713;border:1px solid #527d6c;border-radius:4px;padding:6px}#assetBuilderModal label{display:grid;gap:3px;color:#b9d7c8}#assetBuilderModal h2{color:#e6f2ea}#assetBuilderModal fieldset{display:grid;gap:8px;border:1px solid #315c4b;border-radius:7px;padding:10px}#assetBuilderModal legend{color:#72d9a4;padding:0 5px}#assetBuilderModal .asset-grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}#assetBuilderModal .asset-actions{display:flex;flex-wrap:wrap;gap:5px}#assetBuilderModal #assetBuilderClose{color:#e6f2ea;background:#263d35;border-color:#709789;font-size:18px;line-height:1;padding:5px 9px}#assetBuilderModal #assetBuilderStatus{color:#9ddbb8;background:#0b1b16;border:1px solid #315c4b;border-radius:5px;padding:8px;min-height:18px}#assetBuilderModal .asset-section-title{margin:10px 0 3px;color:#72d9a4;font-weight:700}#assetBuilderModal #assetObjectList button[aria-current="true"]{background:#39735b}</style>
-  <header style="display:flex;justify-content:space-between;align-items:center"><h2 style="margin:0">Asset Builder · Phase 1</h2><button id="assetBuilderClose" aria-label="Close Asset Builder">×</button></header>
-  <p style="color:#9ddbb8">Boxを組み合わせ、側面・屋根・底面へ建物Textureを割り当てます。Previewで検証後、Buildでimmutable revisionを作成します。</p>
+  <header style="display:flex;justify-content:space-between;align-items:center"><h2 style="margin:0">アセットビルダー · Phase 1</h2><button id="assetBuilderClose" aria-label="アセットビルダーを閉じる">×</button></header>
+  <p style="color:#9ddbb8">直方体などを組み合わせ、側面・屋根・底面へ建物テクスチャを割り当てます。プレビュー検証後、変更不能な実行用リビジョンを作成します。</p>
   <div style="display:grid;grid-template-columns:170px minmax(0,1fr);gap:14px;margin-top:12px">
-    <aside style="display:grid;align-content:start;gap:7px"><button id="assetBuilderNew">New Building</button><button id="assetBuilderLoad">Load latest Project</button><div id="assetBuilderList" style="display:grid;gap:5px;margin-top:8px"></div></aside>
+    <aside style="display:grid;align-content:start;gap:7px"><button id="assetBuilderNew">新規建物</button><button id="assetBuilderLoad">最新プロジェクトを開く</button><div id="assetBuilderList" style="display:grid;gap:5px;margin-top:8px"></div></aside>
     <form id="assetBuilderForm" style="display:grid;gap:9px">
-      <div class="asset-grid3"><label style="grid-column:span 2">Name <input name="name"></label><label>Asset type <select name="assetType"><option value="0">Building</option><option value="1">Station Component</option><option value="2">Prop</option><option value="3">Vehicle</option><option value="4">Infrastructure</option></select></label></div>
-      <details><summary style="color:#9ddbb8;cursor:pointer">Legacy OBJ import</summary><label style="margin-top:7px">OBJ path <input name="meshPath" placeholder="models/example.obj"></label></details>
-      <div class="asset-grid3"><label>World X <input name="positionX" type="number" step=".1" value="0"></label><label>World Z <input name="positionZ" type="number" step=".1" value="0"></label><label>Global size <input name="size" type="number" min=".001" step=".01" value="1"></label><label>Ground offset <input name="groundOffset" type="number" step=".01" value="0"></label><label>Orientation° <input name="orientation" type="number" step="1" value="0"></label></div>
-      <fieldset><legend>Objects</legend><div class="asset-actions"><button type="button" data-asset-action="addBox">+ Box</button><button type="button" data-asset-action="addPlane">+ Plane</button><button type="button" data-asset-action="addCylinder">+ Cylinder</button><button type="button" data-asset-action="duplicateObject">Duplicate</button><button type="button" data-asset-action="deleteObject">Delete</button></div><div id="assetObjectList" class="asset-actions"></div>
-        <div class="asset-grid3"><label style="grid-column:span 2">Object name <input name="objectName"></label><label>Kind <select name="objectKind"><option value="0">Box</option><option value="1">Plane</option><option value="2">Cylinder</option></select></label></div>
-        <div class="asset-section-title">Position XYZ</div><div class="asset-grid3"><input aria-label="Object X" name="objectX" type="number" step=".1"><input aria-label="Object Y" name="objectY" type="number" step=".1"><input aria-label="Object Z" name="objectZ" type="number" step=".1"></div>
-        <div class="asset-section-title">Rotation XYZ</div><div class="asset-grid3"><input aria-label="Rotation X" name="rotationX" type="number" step="1"><input aria-label="Rotation Y" name="rotationY" type="number" step="1"><input aria-label="Rotation Z" name="rotationZ" type="number" step="1"></div>
-        <div class="asset-section-title">Dimensions XYZ</div><div class="asset-grid3"><input aria-label="Width" name="dimensionX" type="number" min=".01" step=".1"><input aria-label="Height" name="dimensionY" type="number" min=".01" step=".1"><input aria-label="Depth" name="dimensionZ" type="number" min=".01" step=".1"></div>
-        <div class="asset-section-title">Array count XYZ / spacing XYZ</div><div class="asset-grid3"><input name="countX" type="number" min="1" max="64" step="1"><input name="countY" type="number" min="1" max="64" step="1"><input name="countZ" type="number" min="1" max="64" step="1"><input name="spacingX" type="number" step=".1"><input name="spacingY" type="number" step=".1"><input name="spacingZ" type="number" step=".1"></div>
-        <div class="asset-grid3"><label>Sides <select name="sideMaterial"><option value="0">Facade</option><option value="1">Roof</option><option value="2">Foundation</option></select></label><label>Top <select name="topMaterial"><option value="0">Facade</option><option value="1">Roof</option><option value="2">Foundation</option></select></label><label>Bottom <select name="bottomMaterial"><option value="0">Facade</option><option value="1">Roof</option><option value="2">Foundation</option></select></label><label>Cylinder segments <input name="segments" type="number" min="3" max="64" step="1"></label></div>
+      <div class="asset-grid3"><label style="grid-column:span 2">名前 <input name="name"></label><label>アセット種別 <select name="assetType"><option value="0">建物</option><option value="1">駅部品</option><option value="2">小物</option><option value="3">車両</option><option value="4">インフラ</option></select></label></div>
+      <details><summary style="color:#9ddbb8;cursor:pointer">従来OBJの読み込み</summary><label style="margin-top:7px">OBJパス <input name="meshPath" placeholder="models/example.obj"></label></details>
+      <div class="asset-grid3"><label>配置 X <input name="positionX" type="number" step=".1" value="0"></label><label>配置 Z <input name="positionZ" type="number" step=".1" value="0"></label><label>全体サイズ <input name="size" type="number" min=".001" step=".01" value="1"></label><label>地面オフセット <input name="groundOffset" type="number" step=".01" value="0"></label><label>向き° <input name="orientation" type="number" step="1" value="0"></label></div>
+      <fieldset><legend>オブジェクト</legend><div class="asset-actions"><button type="button" data-asset-action="addBox">+ 直方体</button><button type="button" data-asset-action="addPlane">+ 平面</button><button type="button" data-asset-action="addCylinder">+ 円柱</button><button type="button" data-asset-action="duplicateObject">複製</button><button type="button" data-asset-action="deleteObject">削除</button></div><div id="assetObjectList" class="asset-actions"></div>
+        <div class="asset-grid3"><label style="grid-column:span 2">オブジェクト名 <input name="objectName"></label><label>形状 <select name="objectKind"><option value="0">直方体</option><option value="1">平面</option><option value="2">円柱</option></select></label></div>
+        <div class="asset-section-title">位置 XYZ</div><div class="asset-grid3"><input aria-label="オブジェクト X" name="objectX" type="number" step=".1"><input aria-label="オブジェクト Y" name="objectY" type="number" step=".1"><input aria-label="オブジェクト Z" name="objectZ" type="number" step=".1"></div>
+        <div class="asset-section-title">回転 XYZ</div><div class="asset-grid3"><input aria-label="回転 X" name="rotationX" type="number" step="1"><input aria-label="回転 Y" name="rotationY" type="number" step="1"><input aria-label="回転 Z" name="rotationZ" type="number" step="1"></div>
+        <div class="asset-section-title">寸法 XYZ</div><div class="asset-grid3"><input aria-label="幅" name="dimensionX" type="number" min=".01" step=".1"><input aria-label="高さ" name="dimensionY" type="number" min=".01" step=".1"><input aria-label="奥行" name="dimensionZ" type="number" min=".01" step=".1"></div>
+        <div class="asset-section-title">配列数 XYZ / 間隔 XYZ</div><div class="asset-grid3"><input name="countX" type="number" min="1" max="64" step="1"><input name="countY" type="number" min="1" max="64" step="1"><input name="countZ" type="number" min="1" max="64" step="1"><input name="spacingX" type="number" step=".1"><input name="spacingY" type="number" step=".1"><input name="spacingZ" type="number" step=".1"></div>
+        <div class="asset-grid3"><label>側面 <select name="sideMaterial"><option value="0">外壁</option><option value="1">屋根</option><option value="2">基礎</option></select></label><label>上面 <select name="topMaterial"><option value="0">外壁</option><option value="1">屋根</option><option value="2">基礎</option></select></label><label>下面 <select name="bottomMaterial"><option value="0">外壁</option><option value="1">屋根</option><option value="2">基礎</option></select></label><label>円柱分割数 <input name="segments" type="number" min="3" max="64" step="1"></label></div>
       </fieldset>
-      <fieldset><legend>Materials</legend><datalist id="buildingTextureNames"><option value="window01_dark"><option value="window01_light"><option value="window02_dark"><option value="window02_light"><option value="window03_dark"><option value="window04_dark"><option value="brick001"><option value="concrete001"><option value="totan"><option value="tile_roof"><option value="terracotta_tile_dark"><option value="iron_fence"><option value="iron_plate"></datalist>
-        <div class="asset-grid3"><label>Facade texture <input name="facadeTexture" list="buildingTextureNames"></label><label>Roof texture <input name="roofTexture" list="buildingTextureNames"></label><label>Foundation texture <input name="foundationTexture" list="buildingTextureNames"></label></div>
-        <div class="asset-grid3"><label>Facade reflect <input name="facadeReflectivity" type="number" min="0" max="1" step=".01"></label><label>Facade roughness <input name="facadeRoughness" type="number" min="0" max="1" step=".01"></label><label>Facade emission <input name="facadeEmission" type="number" min="0" max="1000" step=".01"></label><label>Texture metres <input name="facadeTextureScale" type="number" min=".01" step=".1"></label><label>Alpha mode <select name="facadeAlphaMode"><option value="0">Opaque</option><option value="1">Mask / Cutout</option></select></label><label>Alpha cutoff <input name="facadeAlphaCutoff" type="number" min="0" max="1" step=".05"></label><label style="display:flex;align-items:center;gap:6px;margin-top:18px"><input name="facadeDoubleSided" type="checkbox" style="width:auto">Double sided</label><label>Color R <input name="facadeR" type="number" min="0" max="1" step=".05"></label><label>Color G <input name="facadeG" type="number" min="0" max="1" step=".05"></label><label>Color B <input name="facadeB" type="number" min="0" max="1" step=".05"></label></div>
+      <fieldset><legend>マテリアル</legend><datalist id="buildingTextureNames"><option value="window01_dark"><option value="window01_light"><option value="window02_dark"><option value="window02_light"><option value="window03_dark"><option value="window04_dark"><option value="brick001"><option value="concrete001"><option value="totan"><option value="tile_roof"><option value="terracotta_tile_dark"><option value="iron_fence"><option value="iron_plate"></datalist>
+        <div class="asset-grid3"><label>外壁テクスチャ <input name="facadeTexture" list="buildingTextureNames"></label><label>屋根テクスチャ <input name="roofTexture" list="buildingTextureNames"></label><label>基礎テクスチャ <input name="foundationTexture" list="buildingTextureNames"></label></div>
+        <div class="asset-grid3"><label>反射率 <input name="facadeReflectivity" type="number" min="0" max="1" step=".01"></label><label>粗さ <input name="facadeRoughness" type="number" min="0" max="1" step=".01"></label><label>発光 <input name="facadeEmission" type="number" min="0" max="1000" step=".01"></label><label>テクスチャ実寸(m) <input name="facadeTextureScale" type="number" min=".01" step=".1"></label><label>透過方式 <select name="facadeAlphaMode"><option value="0">不透明</option><option value="1">マスク / 切り抜き</option></select></label><label>透過しきい値 <input name="facadeAlphaCutoff" type="number" min="0" max="1" step=".05"></label><label style="display:flex;align-items:center;gap:6px;margin-top:18px"><input name="facadeDoubleSided" type="checkbox" style="width:auto">両面表示</label><label>色 R <input name="facadeR" type="number" min="0" max="1" step=".05"></label><label>色 G <input name="facadeG" type="number" min="0" max="1" step=".05"></label><label>色 B <input name="facadeB" type="number" min="0" max="1" step=".05"></label></div>
       </fieldset>
-      <div id="assetBuilderMetrics" style="color:#9db9ae">0 objects</div><div id="assetBuilderStatus">No Project selected</div><div class="asset-actions"><button type="button" data-asset-action="preview">Preview / Validate</button><button type="button" data-asset-action="save">Save Project</button><button type="button" data-asset-action="saveAs">Save As</button><button type="button" data-asset-action="publish">Build Runtime</button><button type="button" data-asset-action="place">Place Built</button></div>
-      <fieldset><legend>Rail vertical slices</legend><div id="railPresetStatus" style="color:#9ddbb8;min-height:18px">Not generated</div><div class="asset-actions"><button type="button" data-asset-action="generateStation">Generate Station</button><button type="button" data-asset-action="loadStationPreset">Reload Station</button><button type="button" data-asset-action="clearStationPreset">Remove Station</button><button type="button" data-asset-action="generateTrain">Generate Train</button><button type="button" data-asset-action="loadTrainPreset">Reload Train</button><button type="button" data-asset-action="clearTrainPreset">Remove Train</button></div></fieldset>
+      <div id="assetBuilderMetrics" style="color:#9db9ae">オブジェクト 0</div><div id="assetBuilderStatus">プロジェクト未選択</div><div class="asset-actions"><button type="button" data-asset-action="preview">プレビュー / 検証</button><button type="button" data-asset-action="save">プロジェクト保存</button><button type="button" data-asset-action="saveAs">別名保存</button><button type="button" data-asset-action="publish">実行用にビルド</button><button type="button" data-asset-action="place">完成物を配置</button></div>
+      <fieldset><legend>鉄道用プリセット</legend><div id="railPresetStatus" style="color:#9ddbb8;min-height:18px">未生成</div><div class="asset-actions"><button type="button" data-asset-action="generateStation">駅を生成</button><button type="button" data-asset-action="loadStationPreset">駅を再読込</button><button type="button" data-asset-action="clearStationPreset">駅を削除</button><button type="button" data-asset-action="generateTrain">列車を生成</button><button type="button" data-asset-action="loadTrainPreset">列車を再読込</button><button type="button" data-asset-action="clearTrainPreset">列車を削除</button></div></fieldset>
     </form>
   </div>
 </section>
@@ -4542,7 +4586,9 @@ menuLayer.addEventListener('click', e => {
   const read=()=>Object.fromEntries(fields.map(k=>[k,k==='facadeDoubleSided'?form.elements[k].checked:(numeric.has(k)?Number(form.elements[k].value):form.elements[k].value)]));
   const editingDocument=()=>form.contains(document.activeElement);
   const requestAuthoritativeDocument=()=>{documentDirty=false;hydrateOnNextSnapshot=true;};
-  const emit=action=>{const message={action};if(action==='place'||action==='generateStation'||action==='generateTrain')message.assetKey=selectedAssetKey;if(documentActions.has(action))Object.assign(message,read(),{selectedObject});if(documentActions.has(action)&&!currentAssetId){document.getElementById('assetBuilderStatus').textContent='New Building を押してください。';return;}send(message);};
+  const assetStatusJa=value=>({Idle:'待機中',Ready:'準備完了','Building draft ready':'建物の下書きを作成しました','Project loaded':'プロジェクトを読み込みました','Published revision loaded':'公開済みリビジョンを読み込みました','Object updated':'オブジェクトを更新しました',Preview:'プレビューを更新しました','Saved as new Project':'新しいプロジェクトとして保存しました','Project saved':'プロジェクトを保存しました',Published:'実行用リビジョンをビルドしました',Placed:'完成物を配置しました',Error:'エラー'}[value]||value);
+  const railStatusJa=value=>({'Rail presets are not generated':'鉄道プリセットは未生成です','2-platform / 2-track station generated':'2面2線駅を生成しました','Station artifact loaded':'駅アセットを読み込みました','Station preset cleared; placed station assets remain':'駅プリセットを削除しました（配置済み駅は残ります）','Train visual removed; artifact retained':'列車表示を削除しました（アセットは残ります）'}[value]||value);
+  const emit=action=>{const message={action};if(action==='place'||action==='generateStation'||action==='generateTrain')message.assetKey=selectedAssetKey;if(documentActions.has(action))Object.assign(message,read(),{selectedObject});if(documentActions.has(action)&&!currentAssetId){document.getElementById('assetBuilderStatus').textContent='「新規建物」を押してください。';return;}send(message);};
   form.addEventListener('input',()=>{documentDirty=true;hydrateOnNextSnapshot=false;});form.addEventListener('change',()=>{documentDirty=true;hydrateOnNextSnapshot=false;});
   document.getElementById('assetBuilderClose').onclick=()=>{modal.hidden=true;send({action:'close'});};
   document.getElementById('assetBuilderNew').onclick=()=>{selectedAssetKey='';form.reset();requestAuthoritativeDocument();modal.hidden=false;send({action:'new'});};
@@ -4554,10 +4600,10 @@ menuLayer.addEventListener('click', e => {
     const assetId=String(s.assetId||''),assetChanged=assetId!==currentAssetId,d=s.document||{},objects=d.objects||[],nextSelected=Math.max(0,Math.min(Number(s.selectedObject)||0,Math.max(0,objects.length-1))),selectionChanged=nextSelected!==hydratedObject;
     selectedObject=nextSelected;
     if(hydrateOnNextSnapshot||assetChanged||selectionChanged||(!documentDirty&&!editingDocument())){['name','assetType','meshPath','positionX','positionZ','size','groundOffset','orientation'].forEach(k=>set(k,d[k]));const materials=d.materials||[],facade=materials[0]||{},roof=materials[1]||{},foundation=materials[2]||{};set('facadeTexture',facade.texture);set('roofTexture',roof.texture);set('foundationTexture',foundation.texture);set('facadeReflectivity',facade.reflectivity);set('facadeRoughness',facade.roughness);set('facadeEmission',facade.emission);set('facadeTextureScale',facade.textureScale);set('facadeAlphaMode',facade.alphaMode);set('facadeAlphaCutoff',facade.alphaCutoff);const doubleSided=form.elements.namedItem('facadeDoubleSided');if(doubleSided)doubleSided.checked=!!facade.doubleSided;set('facadeR',(facade.color||[])[0]);set('facadeG',(facade.color||[])[1]);set('facadeB',(facade.color||[])[2]);const o=objects[selectedObject]||{};set('objectName',o.name);set('objectKind',o.kind);set('objectX',(o.position||[])[0]);set('objectY',(o.position||[])[1]);set('objectZ',(o.position||[])[2]);set('rotationX',(o.rotation||[])[0]);set('rotationY',(o.rotation||[])[1]);set('rotationZ',(o.rotation||[])[2]);set('dimensionX',(o.dimensions||[])[0]);set('dimensionY',(o.dimensions||[])[1]);set('dimensionZ',(o.dimensions||[])[2]);set('sideMaterial',(o.faceMaterials||[])[0]);set('topMaterial',(o.faceMaterials||[])[4]);set('bottomMaterial',(o.faceMaterials||[])[5]);set('countX',(o.arrayCount||[])[0]);set('countY',(o.arrayCount||[])[1]);set('countZ',(o.arrayCount||[])[2]);set('spacingX',(o.arraySpacing||[])[0]);set('spacingY',(o.arraySpacing||[])[1]);set('spacingZ',(o.arraySpacing||[])[2]);set('segments',o.segments);documentDirty=false;hydrateOnNextSnapshot=false;hydratedObject=selectedObject;}
-    currentAssetId=assetId;document.getElementById('assetBuilderStatus').textContent=s.validationError||s.status||'Ready';const m=s.metrics||{};document.getElementById('assetBuilderMetrics').textContent=`${m.objects||0} objects · ${m.instances||0} instances · ${m.vertices||0} vertices · ${m.triangles||0} triangles · ${m.materials||0} materials`;
-    const objectList=document.getElementById('assetObjectList');objectList.replaceChildren();objects.forEach((o,index)=>{const b=document.createElement('button');b.type='button';b.textContent=String(o.name||`Object ${index+1}`);b.setAttribute('aria-current',index===selectedObject?'true':'false');b.onclick=()=>{const message={action:'selectObject',...read(),selectedObject,targetObject:index};documentDirty=false;hydrateOnNextSnapshot=true;send(message);};objectList.appendChild(b);});
-    const rail=s.railPresets||{};document.getElementById('railPresetStatus').textContent=`${rail.status||'Not generated'} · Station ${rail.stationVisible?'ON':'OFF'} · Train ${rail.trainVisible?'ON':'OFF'}`;
-    const list=document.getElementById('assetBuilderList');list.replaceChildren();const heading=text=>{const h=document.createElement('div');h.className='asset-section-title';h.textContent=text;list.appendChild(h);};heading('Projects');(s.projects||[]).forEach(p=>{const b=document.createElement('button');b.textContent=String(p.name||'Unnamed Project');b.onclick=()=>{selectedAssetKey='';requestAuthoritativeDocument();send({action:'loadProject',projectId:String(p.id||'')});};list.appendChild(b);});heading('Built revisions');(s.assets||[]).forEach(a=>{const b=document.createElement('button'),key=String(a.key||'');b.textContent=`${String(a.name||'Unnamed')} · r${Number(a.revision)||0}`;b.onclick=()=>{selectedAssetKey=key;requestAuthoritativeDocument();send({action:'select',assetKey:key});};list.appendChild(b);});
+    currentAssetId=assetId;document.getElementById('assetBuilderStatus').textContent=s.validationError||assetStatusJa(s.status)||'準備完了';const m=s.metrics||{};document.getElementById('assetBuilderMetrics').textContent=`オブジェクト ${m.objects||0} · 配置数 ${m.instances||0} · 頂点 ${m.vertices||0} · 三角形 ${m.triangles||0} · マテリアル ${m.materials||0}`;
+    const objectList=document.getElementById('assetObjectList');objectList.replaceChildren();objects.forEach((o,index)=>{const b=document.createElement('button');b.type='button';b.textContent=String(o.name||`オブジェクト ${index+1}`);b.setAttribute('aria-current',index===selectedObject?'true':'false');b.onclick=()=>{const message={action:'selectObject',...read(),selectedObject,targetObject:index};documentDirty=false;hydrateOnNextSnapshot=true;send(message);};objectList.appendChild(b);});
+    const rail=s.railPresets||{};document.getElementById('railPresetStatus').textContent=`${railStatusJa(rail.status)||'未生成'} · 駅 ${rail.stationVisible?'ON':'OFF'} · 列車 ${rail.trainVisible?'ON':'OFF'}`;
+    const list=document.getElementById('assetBuilderList');list.replaceChildren();const heading=text=>{const h=document.createElement('div');h.className='asset-section-title';h.textContent=text;list.appendChild(h);};heading('プロジェクト');(s.projects||[]).forEach(p=>{const b=document.createElement('button');b.textContent=String(p.name||'名称未設定プロジェクト');b.onclick=()=>{selectedAssetKey='';requestAuthoritativeDocument();send({action:'loadProject',projectId:String(p.id||'')});};list.appendChild(b);});heading('ビルド済みリビジョン');(s.assets||[]).forEach(a=>{const b=document.createElement('button'),key=String(a.key||'');b.textContent=`${String(a.name||'名称未設定')} · r${Number(a.revision)||0}`;b.onclick=()=>{selectedAssetKey=key;requestAuthoritativeDocument();send({action:'select',assetKey:key});};list.appendChild(b);});
   };
 })();
 </script>

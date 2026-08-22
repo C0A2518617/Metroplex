@@ -1,6 +1,12 @@
 # Production UI
 
-Metroplex's production UI is a retained state/model layer rendered through the existing DX12 screen-mesh pass. It does not own simulation state: buttons produce validated player commands or call the existing rail management API, while panels read immutable snapshots from the simulation systems.
+Metroplex's production player UI is `workplace/final.html`, hosted by WebView2 over the DX12 world. The retained native screen-mesh UI remains a startup fallback and automated renderer fixture. Neither presentation path owns simulation state: buttons produce validated player commands or call existing management APIs, while panels read snapshots from the simulation systems.
+
+## WebView snapshot truthfulness
+
+The native bridge publishes one bounded JSON snapshot at 10 Hz. The WebView currently consumes authoritative population, cash, revenue, expenses, calendar/time, simulation speed, four zone-demand values and histories, twelve city-service quality values, development diagnostics, finance details, tax rates, statistics history, tutorial state, construction validity, rail state, and City Feed items.
+
+The finance screen may change the four implemented land-use tax rates; the values are sent as `SetTaxRateCommand` and then read back from the next snapshot. Individual maintenance sliders, bond issuance/refinancing, temperature, GDP, land-value history, age cohorts, and custom/CSV statistics are not connected yet. The UI labels these as unavailable or hides their controls instead of presenting fabricated values. Advisor cards are rebuilt from the current `AdvisorSystem` snapshot, and City Feed strings are localized in Japanese from stable diagnostic keys.
 
 ## Layout and navigation
 
@@ -12,7 +18,7 @@ The layout is anchored and resolution-independent. It is validated at 1280×720,
 - Right side: the combined command/advisor/news city feed or the selected entity's inspector.
 - Management layer: dimmed statistics, finance, municipality, rail-service, notification, settings, menu, and setup modals.
 
-`engine/ui/production_ui.*` defines reusable widgets (panel, button, toggle, tab, label, icon, tooltip, slider, numeric input, dropdown, scroll view, list, progress bar, graph, legend, modal, notification), responsive anchors, input routing, localization fallback, formatting, persistent preferences, and the explicit tool session.
+`engine/ui/production_ui.*` defines reusable fallback widgets and the native read models. `workplace/runtime.js` owns the WebView bridge binding, while `workplace/final.html` owns the player-facing layout and presentation-only formatting.
 
 ## Input ownership
 

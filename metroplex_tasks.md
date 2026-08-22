@@ -90,6 +90,11 @@ Codex向け開発タスク。マーケティング作業、Steamworks入力、�
 - [x] Station / Train builder artifactのstrict transactional persistence、deterministic bytes、bounded input
 - [x] Rail section migration、platform stops、station Asset binding、generated train Asset revisionを保存
 - [x] Web UIの楽観的Save/Load成功toastを除去し、native結果を唯一の通知に変更
+- [x] 下部需要バーと上部12状態をnative snapshotへ接続し、固定の飾り数値を除去
+- [x] 統計の人口 / 就業 / 混雑 / 鉄道旅客 / 資金 / 収支をbounded historyへ接続。未実装の気温 / GDP / 地価 / 年齢別は未接続と明示
+- [x] 財政の実収支・内訳・準備金・債務・財政ストレスを表示し、住宅 / 商業 / 工業 / オフィス税率を`SetTaxRateCommand`へ接続
+- [x] City Feed / Advisor / Tutorial / ポーズメニュー / Asset Builderの主要表示を日本語へ統一し、Advisor固定ダミーカードを実診断へ置換
+- [~] 維持費個別設定、債券操作、設定画面、Load、MOD管理は未接続。UIは準備中表示または操作無効化済み
 - [x] GameSession event history overflowとAutosave failure stormを修正
 - [ ] 最終実UIでQuickSave → 終了 → Continueを再検証
 
@@ -100,6 +105,7 @@ Codex向け開発タスク。マーケティング作業、Steamworks入力、�
 - [x] `metroplex_asset_station_train_tests`のlambda戻り値compile回帰を修正
 - [x] DX12 smoke、WebView inline script構文検査、実WebViewのNew → Array 5 → Preview → Save → Build成功
 - [x] `8ab02a0` / `78ac6d2`の独立read-only reviewでP0/P1指摘なし
+- [x] 2026-08-22 UI truthfulness更新後の`web-ui-release` build、Web UI semantic verifier、DX12 smoke成功
 - [ ] 現HEADのperformance 3-runと60分soak
 
 主な直近commit:

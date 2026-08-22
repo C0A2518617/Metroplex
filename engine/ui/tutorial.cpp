@@ -15,31 +15,31 @@ struct TutorialText {
 };
 
 constexpr std::array<TutorialText, 13> texts{{
-    {"Camera Controls", "Pan with WASD or middle-drag, then zoom with the mouse wheel or Q/E.",
-        "Move the view with WASD or hold the middle mouse button.", "Scroll the mouse wheel, or hold Q/E, to change zoom.", TutorialHighlightTarget::None},
-    {"Build a Road", "Open Roads, choose Local Street, then click a start and end point.",
-        "Select Roads from the construction rail.", "Choose Local Street and click twice; a preview or cancel does not count.", TutorialHighlightTarget::RoadMenu},
-    {"Zone for Homes", "Open Zoning and apply Residential zoning beside a road.",
-        "Select Zoning, then Residential.", "Zoning permits development; demand, roads, and utilities determine when buildings appear.", TutorialHighlightTarget::ZoningMenu},
-    {"Electricity", "Open Utilities, select Power, and connect two distinct points with a power line.",
-        "Select Utilities, then Power.", "Click one endpoint and then another. A successful line build completes this step.", TutorialHighlightTarget::ElectricityTool},
-    {"Water", "Select Water in Utilities and build a pipe between two distinct points.",
-        "Open Utilities and choose Water.", "Click two endpoints. Connection and supply capacity are separate concerns.", TutorialHighlightTarget::WaterTool},
-    {"Sewage", "Select Sewage in Utilities and build a separate sewage connection.",
-        "Open Utilities and choose Sewage.", "Click two endpoints. Sewage treatment remains separate from water delivery.", TutorialHighlightTarget::SewageTool},
-    {"Simulation Speed", "Use Pause, 1x, 2x, or 4x and change the current simulation speed.",
-        "The speed controls are in the lower-right dock.", "Choose a speed different from the current setting.", TutorialHighlightTarget::SimulationControls},
-    {"Inspect the City", "Choose Inspect and select a valid building, road, facility, or utility.",
-        "Select the Inspect tool marked with a question mark.", "Click an existing entity, not empty terrain, to open its read model.", TutorialHighlightTarget::InspectTool},
-    {"Use a Data View", "Open Data Views and activate any available diagnostic overlay.",
-        "Use the upper-left Data Views button.", "Development, utilities, traffic, and land value are useful starting points.", TutorialHighlightTarget::DataViewButton},
-    {"Municipal Finance", "Open Finance to review revenue, operating expenses, cash, reserves, and debt.",
-        "Select Finance in the bottom tool dock.", "Viewing the screen is enough; no tax or budget change is required.", TutorialHighlightTarget::FinanceButton},
-    {"Civic Services", "Build one civic facility. Coverage shows reach; capacity shows how much demand it can serve.",
-        "Open Civic and choose an available fire, police, healthcare, or education facility.", "A covered area can still lack capacity when too many residents need service.", TutorialHighlightTarget::CivicMenu},
-    {"Build a Rail Service", "Build track, two stations, a depot, and then create a valid local service.",
-        "Start with surface track and place two stations along the route.", "Add a depot, select Service, and choose the stations. Normal connection rules still apply.", TutorialHighlightTarget::RailMenu},
-    {"Tutorial Complete", "You can keep developing this city with every system you just used.",
+    {"カメラ操作", "WASDまたは中ボタンドラッグで移動し、ホイールかQ/Eでズームしてください。",
+        "WASDを押すか、マウスの中ボタンを押したまま動かします。", "ホイールを回すか、Q/Eを押してズームを変更します。", TutorialHighlightTarget::None},
+    {"道路を建設", "道路メニューで一般道路を選び、始点と終点をクリックしてください。",
+        "下部の建設メニューから道路を選びます。", "一般道路を選んで2地点をクリックします。プレビューや取消だけでは完了しません。", TutorialHighlightTarget::RoadMenu},
+    {"住宅ゾーンを指定", "ゾーニングを開き、道路沿いを住宅ゾーンに指定してください。",
+        "ゾーニングを開いて住宅を選びます。", "ゾーンは建設を許可します。実際の着工時期は需要・道路・インフラで決まります。", TutorialHighlightTarget::ZoningMenu},
+    {"電力網", "生活インフラから電力を選び、異なる2地点を送電線で接続してください。",
+        "生活インフラを開いて電力を選びます。", "始点と終点をクリックします。送電線の建設に成功すると完了です。", TutorialHighlightTarget::ElectricityTool},
+    {"上水道", "生活インフラで上水を選び、異なる2地点の間に水道管を建設してください。",
+        "生活インフラを開いて上水を選びます。", "2地点をクリックします。管の接続と供給能力は別々に判定されます。", TutorialHighlightTarget::WaterTool},
+    {"下水道", "生活インフラで下水を選び、上水とは別の下水管を接続してください。",
+        "生活インフラを開いて下水を選びます。", "2地点をクリックします。下水処理能力は上水供給とは別に必要です。", TutorialHighlightTarget::SewageTool},
+    {"シミュレーション速度", "一時停止、1倍、2倍、4倍のいずれかを選び、現在の速度を変更してください。",
+        "速度ボタンは画面右下にあります。", "現在とは異なる速度を選びます。", TutorialHighlightTarget::SimulationControls},
+    {"都市を調査", "調査ツールを選び、建物・道路・施設・インフラのいずれかを選択してください。",
+        "疑問符の付いた調査ツールを選びます。", "何もない地面ではなく、既存の対象をクリックして詳細を開きます。", TutorialHighlightTarget::InspectTool},
+    {"情報ビュー", "情報ビューを開き、利用可能な診断オーバーレイを1つ有効にしてください。",
+        "左上の情報ビューボタンを使います。", "開発、インフラ、交通、地価から確認するのがおすすめです。", TutorialHighlightTarget::DataViewButton},
+    {"都市財政", "財政画面を開き、収入・経常支出・現金・準備金・債務を確認してください。",
+        "下部メニューから財政を選びます。", "画面を開くだけで完了します。税率や予算を変更する必要はありません。", TutorialHighlightTarget::FinanceButton},
+    {"公共サービス", "公共施設を1つ建設してください。到達範囲と処理能力は別の指標です。",
+        "公共施設を開き、消防・警察・医療・教育から建設可能な施設を選びます。", "範囲内でも、利用者が多すぎると処理能力不足になります。", TutorialHighlightTarget::CivicMenu},
+    {"鉄道路線を開設", "線路、2駅、車両基地を建設し、有効な普通列車の路線を作成してください。",
+        "まず地上線路を敷き、経路上に2駅を配置します。", "車両基地を接続し、路線作成で駅を順番に選びます。通常の接続条件も必要です。", TutorialHighlightTarget::RailMenu},
+    {"チュートリアル完了", "学んだ機能を使って、このまま都市を発展させられます。",
         "", "", TutorialHighlightTarget::None},
 }};
 
@@ -77,9 +77,9 @@ TutorialSnapshot build_tutorial_snapshot(const game::TutorialState& state, doubl
     snapshot.progress = state.current == game::TutorialStepId::Complete ? 1.0F :
         std::clamp((static_cast<float>(index) + step_fraction(state)) / step_count, 0.0F, 1.0F);
     if (state.current == game::TutorialStepId::Rail) {
-        if (state.substep == 1U) snapshot.instruction = "Place two stations along the rail route.";
-        else if (state.substep == 2U) snapshot.instruction = "Build a depot connected to the rail network.";
-        else if (state.substep == 3U) snapshot.instruction = "Create a valid local service using the stations and route.";
+        if (state.substep == 1U) snapshot.instruction = "線路沿いに駅を2つ配置してください。";
+        else if (state.substep == 2U) snapshot.instruction = "鉄道網へ接続した車両基地を建設してください。";
+        else if (state.substep == 3U) snapshot.instruction = "駅と線路を使い、有効な普通列車の路線を作成してください。";
     }
     return snapshot;
 }
