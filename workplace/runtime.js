@@ -414,14 +414,18 @@
       const valid = showingRail ? railBuild.valid !== false : Boolean(build.valid);
       construction.classList.toggle('active', active);
       construction.classList.toggle('invalid', active && !valid);
-      construction.classList.toggle('snapped', active && valid && Boolean(railBuild.snapped));
+      construction.classList.toggle('snapped', active && valid &&
+        Boolean(showingRail ? railBuild.snapped : build.snapped));
       const reasons = {
         Ready: '建設可能',
         SlopeTooSteep: '勾配が急すぎます',
         InvalidGeometry: '形状が無効です',
         InvalidLocation: '建設できない場所です',
+        InvalidFootprint: '施設の大きさまたは位置が無効です',
         InfrastructureConflict: '既存設備と干渉します',
+        Collision: '既存施設と重なっています',
         InsufficientFunds: '資金が不足しています',
+        NotConnected: '道路から遠すぎます',
         TooShort: '線路が短すぎます',
         SharpAngle: '接続角度が急すぎます',
         ManualControl: '通過点を選択してください'
@@ -444,7 +448,9 @@
       } else if (build.active) {
         const guide = Number(build.distance) > 0 ?
           ` · ${Number(build.distance).toFixed(1)}m · 勾配 ${Number(build.grade).toFixed(1)}%` : '';
-        construction.textContent = `${build.valid ? 'VALID' : 'INVALID'} · ${reasons[build.reason] || build.reason || '建設可能'}${guide} · COST $${Math.round(Number(build.cost) || 0).toLocaleString('ja-JP')}`;
+        const snap = build.snapped ? ' · 道路脇へスナップ' :
+          build.snapEnabled ? ' · スナップ待機' : '';
+        construction.textContent = `${build.valid ? 'VALID' : 'INVALID'} · ${reasons[build.reason] || build.reason || '建設可能'}${snap}${guide} · COST $${Math.round(Number(build.cost) || 0).toLocaleString('ja-JP')}`;
       } else {
         construction.textContent = '';
       }

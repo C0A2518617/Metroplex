@@ -4626,7 +4626,35 @@ void construction_ux_regression_tests() {
     large_facility.width = 20.0; large_facility.depth = 20.0;
     large_facility.road_connection_radius = 2.5;
     const auto large_preview = placement::solve(large_facility, roads);
-    CHECK(large_preview.valid && large_preview.road_distance == 2.0);
+    CHECK(large_preview.valid && large_preview.road_distance == 0.0);
+
+    placement::PlacementRequest snapped_facility{};
+    snapped_facility.x = 5.0; snapped_facility.z = 0.0;
+    snapped_facility.width = 40.0; snapped_facility.depth = 34.0;
+    snapped_facility.road_connection_radius = 3.0;
+    snapped_facility.road_setback = 0.5;
+    snapped_facility.snap_to_road = true;
+    const auto snapped_preview = placement::solve(snapped_facility, roads);
+    CHECK(snapped_preview.valid && snapped_preview.snapped_to_road);
+    CHECK(std::abs(snapped_preview.footprint.x - 5.0) < 1.0e-9);
+    CHECK(std::abs(snapped_preview.footprint.z - (17.0 + local_half_width + 0.5)) < 1.0e-9);
+    CHECK(std::abs(snapped_preview.road_distance - 0.5) < 1.0e-9);
+
+    auto unsnapped_facility = snapped_facility;
+    unsnapped_facility.z = 70.0;
+    unsnapped_facility.snap_to_road = false;
+    const auto unsnapped_preview = placement::solve(unsnapped_facility, roads);
+    CHECK(!unsnapped_preview.valid && !unsnapped_preview.snapped_to_road &&
+        unsnapped_preview.failure == placement::PlacementFailure::NotConnected);
+
+    const std::array<placement::PlacementObstacle, 1> separated_rectangle{{
+        {28.0, snapped_preview.footprint.z, 4.0, 4.0, 0.0}}};
+    const auto clear_large_preview = placement::solve(snapped_facility, roads, separated_rectangle);
+    CHECK(clear_large_preview.valid);
+    const std::array<placement::PlacementObstacle, 1> overlapping_rectangle{{
+        {20.0, snapped_preview.footprint.z, 4.0, 4.0, 0.0}}};
+    const auto blocked_large_preview = placement::solve(snapped_facility, roads, overlapping_rectangle);
+    CHECK(!blocked_large_preview.valid && blocked_large_preview.failure == placement::PlacementFailure::Collision);
     const std::array<placement::PlacementObstacle, 1> collision{{{5.0, 1.0, 1.0, 1.0, 0.0}}};
     const auto blocked = placement::solve(facility, roads, collision);
     CHECK(!blocked.valid && blocked.failure == placement::PlacementFailure::Collision);

@@ -2139,6 +2139,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         placement::PlacementResult utility_facility_preview{};
         double utility_facility_rotation = 0.0;
         double utility_facility_cost = 5000.0;
+        bool utility_facility_snap_enabled = true;
         bool zoning_mode = false;
         bool zoning_erase = false;
         bool zoning_view = false;
@@ -3683,8 +3684,21 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         }
                         for (const auto& facility : utility_facility_placements)
                             obstacles.push_back({facility.x, facility.z, facility.width, facility.depth, facility.rotation});
-                        const placement::PlacementRequest request{payload.x, payload.z, payload.rotation,
-                            width, depth, utility_facility_cost, 25.0, payload.capacity, 0.85, 3.0, true, true};
+                        placement::PlacementRequest request{};
+                        request.x = payload.x;
+                        request.z = payload.z;
+                        request.rotation = payload.rotation;
+                        request.width = width;
+                        request.depth = depth;
+                        request.construction_cost = utility_facility_cost;
+                        request.upkeep_cost = 25.0;
+                        request.capacity = payload.capacity;
+                        request.service_coverage = 0.85;
+                        request.road_connection_radius = 3.0;
+                        // The command already contains the authoritative preview footprint.
+                        // Revalidate it without applying the road angle or magnetic offset twice.
+                        request.align_to_road = false;
+                        request.require_road_connection = true;
                         const auto placement = placement::solve(request, road_source, obstacles);
                         if (!placement.valid) {
                             result.code = placement.failure == placement::PlacementFailure::Collision ?
@@ -6011,8 +6025,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     if (const auto name = web_json_string(message, "name")) {
                         if (*name == "RailSnap") {
                             if (player_ui.category == ui::BuildCategory::Rail) rail_snap_enabled = !rail_snap_enabled;
-                        } else if (*name == "Snap" || *name == "SnapMaster" || *name == "スナップ")
-                            road_tool.toggle_snapping();
+                        } else if (*name == "Snap" || *name == "SnapMaster" || *name == "スナップ") {
+                            if (player_ui.category == ui::BuildCategory::Utilities)
+                                utility_facility_snap_enabled = !utility_facility_snap_enabled;
+                            else road_tool.toggle_snapping();
+                        }
                         else if (*name == "SnapNode") road_tool.toggle_node_snap();
                         else if (*name == "SnapSegment") road_tool.toggle_segment_snap();
                         else if (*name == "Angle" || *name == "SnapGuideline" || *name == "角度")
@@ -6038,7 +6055,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         else if (*name == "Brush") zoning_tool.set_mode(land_use::ZoningToolMode::Brush);
                         else if (*name == "Marquee") zoning_tool.set_mode(land_use::ZoningToolMode::Marquee);
                         else if (*name == "Fill") zoning_tool.set_mode(land_use::ZoningToolMode::Fill);
-                        else if (*name == "Rotate") civic_placement_rotation += 3.14159265358979323846 * 0.5;
+                        else if (*name == "Rotate") {
+                            if (utility_facility_mode) utility_facility_rotation += 3.14159265358979323846 * 0.5;
+                            else civic_placement_rotation += 3.14159265358979323846 * 0.5;
+                        }
                         else if (*name == "Parallel" || *name == "並行") road_tool.toggle_parallel();
                         else if (*name == "Straight") {
                             if (player_ui.category == ui::BuildCategory::Rail) {
@@ -6538,8 +6558,20 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     const auto [width, depth] = utility_facility_dimensions(*utility_facility_mode);
                     const auto preview_x = ui_icon_capture_mode == L"utility" && !ui_icon_capture_path.empty() ? 0.0 : cursor.x;
                     const auto preview_z = ui_icon_capture_mode == L"utility" && !ui_icon_capture_path.empty() ? 20.0 : cursor.y;
-                    const placement::PlacementRequest request{preview_x, preview_z, utility_facility_rotation,
-                        width, depth, utility_facility_cost, 25.0, 250.0, 0.85, 3.0, true, true};
+                    placement::PlacementRequest request{};
+                    request.x = preview_x;
+                    request.z = preview_z;
+                    request.rotation = utility_facility_rotation;
+                    request.width = width;
+                    request.depth = depth;
+                    request.construction_cost = utility_facility_cost;
+                    request.upkeep_cost = 25.0;
+                    request.capacity = 250.0;
+                    request.service_coverage = 0.85;
+                    request.road_connection_radius = 3.0;
+                    request.align_to_road = true;
+                    request.require_road_connection = true;
+                    request.snap_to_road = utility_facility_snap_enabled;
                     utility_facility_preview = placement::solve(request, road_source, civic_obstacles);
                     if (utility_facility_preview.valid &&
                         utility_facility_cost > visual_finance.cash_balance() + 1.0e-6) {
@@ -8526,7 +8558,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         << ",\"grade\":" << (road_tool.placing() ? road_preview_state.maximum_grade * 100.0 : 0.0)
                         << ",\"reason\":\"" << json_escape(road_tool.placing() ? std::string_view{road_preview_state.reason} :
                             utility_facility_mode ? std::string_view{utility_facility_preview.reason} :
-                            civic_placement_mode ? std::string_view{civic_placement_preview.reason} : std::string_view{"Idle"}) << "\"}"
+                            civic_placement_mode ? std::string_view{civic_placement_preview.reason} : std::string_view{"Idle"}) << "\""
+                        << ",\"snapEnabled\":" << (utility_facility_mode && utility_facility_snap_enabled ? "true" : "false")
+                        << ",\"snapped\":" << (utility_facility_mode && utility_facility_preview.snapped_to_road ? "true" : "false") << "}"
                         << ",\"rail\":{\"construction\":{\"active\":" << (web_rail_track_active ? "true" : "false")
                         << ",\"valid\":" << (web_rail_construction_valid ? "true" : "false")
                         << ",\"phase\":\"" << web_rail_phase << "\""

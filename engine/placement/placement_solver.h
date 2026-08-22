@@ -39,6 +39,9 @@ struct PlacementRequest {
     double road_connection_radius = 2.5;
     bool align_to_road = true;
     bool require_road_connection = true;
+    bool snap_to_road = false;
+    double road_setback = 0.5;
+    double road_snap_radius = 32.0;
 };
 
 struct PlacementResult {
@@ -50,6 +53,7 @@ struct PlacementResult {
     double road_distance = 0.0;
     double coverage = 0.0;
     bool road_connected = false;
+    bool snapped_to_road = false;
 };
 
 [[nodiscard]] PlacementResult solve(
