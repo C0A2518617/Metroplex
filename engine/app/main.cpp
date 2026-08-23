@@ -8518,19 +8518,82 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     history[static_cast<std::size_t>(ui::HistoryMetric::Congestion)] = cached_max_road_vc;
                     history[static_cast<std::size_t>(ui::HistoryMetric::RailRidership)] = static_cast<double>(rail_network.metrics().passenger_trips);
                     history[static_cast<std::size_t>(ui::HistoryMetric::OfficeDemand)] = economy_totals.office_demand;
-                    double office_zoned_area = 0.0;
-                    double office_capacity = 0.0;
-                    double office_occupied = 0.0;
-                    for (const auto& land_chunk : visual_land_use.chunks()) {
-                        office_zoned_area += land_chunk.existing[land_use::LandUseComponent::Office];
-                        office_capacity += land_chunk.office.floor_space;
-                        office_occupied += land_chunk.office.occupied_space;
+                    std::array<double, 4> zoning_totals{};
+                    std::array<double, 4> zoning_planned{};
+                    std::array<double, 4> zoning_properties{};
+                    const auto zoning_index = [](land_use::ZoningDesignationType type) -> std::optional<std::size_t> {
+                        switch (type) {
+                        case land_use::ZoningDesignationType::Residential: return 0U;
+                        case land_use::ZoningDesignationType::Commercial: return 1U;
+                        case land_use::ZoningDesignationType::Industrial: return 2U;
+                        case land_use::ZoningDesignationType::Office: return 3U;
+                        default: return std::nullopt;
+                        }
+                    };
+                    const auto building_use_index = [](building::BuildingUse use) -> std::optional<std::size_t> {
+                        switch (use) {
+                        case building::BuildingUse::Residential: return 0U;
+                        case building::BuildingUse::Commercial: return 1U;
+                        case building::BuildingUse::Industrial: return 2U;
+                        case building::BuildingUse::Office: return 3U;
+                        default: return std::nullopt;
+                        }
+                    };
+                    for (const auto& designation : zoning.designations()) {
+                        if (const auto index = zoning_index(designation.type)) zoning_totals[*index] += 1.0;
                     }
-                    history[static_cast<std::size_t>(ui::HistoryMetric::OfficeZonedArea)] = office_zoned_area;
-                    history[static_cast<std::size_t>(ui::HistoryMetric::OfficeCapacity)] = office_capacity;
-                    history[static_cast<std::size_t>(ui::HistoryMetric::OfficeOccupied)] = office_occupied;
-                    history[static_cast<std::size_t>(ui::HistoryMetric::OfficeJobs)] = economy_totals.office_jobs_available;
-                    history[static_cast<std::size_t>(ui::HistoryMetric::OfficeEmployment)] = economy_totals.office_jobs_filled;
+                    for (const auto& parcel : parcel_buildings.parcels()) {
+                        const auto index = building_use_index(parcel.land_use);
+                        if (!index || parcel.development_state == building::ParcelDevelopmentState::Demolished) continue;
+                        const auto* parcel_building = parcel.building.id == 0U ? nullptr : parcel_buildings.find(parcel.building);
+                        if (parcel_building == nullptr ||
+                            parcel_building->lifecycle == building::BuildingLifecycleState::Vacant ||
+                            parcel_building->lifecycle == building::BuildingLifecycleState::Planned ||
+                            parcel_building->lifecycle == building::BuildingLifecycleState::UnderConstruction) {
+                            zoning_planned[*index] += 1.0;
+                        } else if (parcel_building->lifecycle != building::BuildingLifecycleState::Demolished) {
+                            zoning_properties[*index] += 1.0;
+                        }
+                    }
+                    constexpr std::array zoning_total_metrics{
+                        ui::HistoryMetric::ResidentialZoningTotal, ui::HistoryMetric::CommercialZoningTotal,
+                        ui::HistoryMetric::IndustrialZoningTotal, ui::HistoryMetric::OfficeZoningTotal};
+                    constexpr std::array zoning_planned_metrics{
+                        ui::HistoryMetric::ResidentialZoningPlanned, ui::HistoryMetric::CommercialZoningPlanned,
+                        ui::HistoryMetric::IndustrialZoningPlanned, ui::HistoryMetric::OfficeZoningPlanned};
+                    constexpr std::array zoning_property_metrics{
+                        ui::HistoryMetric::ResidentialZoningProperties, ui::HistoryMetric::CommercialZoningProperties,
+                        ui::HistoryMetric::IndustrialZoningProperties, ui::HistoryMetric::OfficeZoningProperties};
+                    for (std::size_t index = 0; index < zoning_totals.size(); ++index) {
+                        history[static_cast<std::size_t>(zoning_total_metrics[index])] = zoning_totals[index];
+                        history[static_cast<std::size_t>(zoning_planned_metrics[index])] = zoning_planned[index];
+                        history[static_cast<std::size_t>(zoning_property_metrics[index])] = zoning_properties[index];
+                    }
+                    std::array<double, 4> jobs_available{};
+                    const auto completed_jobs = parcel_buildings.completed_job_capacity_by_chunk();
+                    for (const auto& capacity : completed_jobs) {
+                        jobs_available[1] += capacity.commercial;
+                        jobs_available[2] += capacity.industrial;
+                        jobs_available[3] += capacity.office;
+                    }
+                    std::array<double, 4> jobs_filled{};
+                    for (const auto& economy_chunk : visual_economy.chunks()) {
+                        const auto services = economy_chunk.sectors[static_cast<std::size_t>(economy::Sector::Services)].employment;
+                        jobs_filled[3] += economy_chunk.office_jobs_filled;
+                        jobs_filled[1] += std::max(0.0, services - economy_chunk.office_jobs_filled);
+                        jobs_filled[2] += economy_chunk.sectors[static_cast<std::size_t>(economy::Sector::Food)].employment +
+                            economy_chunk.sectors[static_cast<std::size_t>(economy::Sector::Manufacturing)].employment;
+                    }
+                    constexpr std::array job_metrics{
+                        ui::HistoryMetric::ResidentialJobs, ui::HistoryMetric::CommercialJobs,
+                        ui::HistoryMetric::IndustrialJobs, ui::HistoryMetric::OfficeJobs};
+                    constexpr std::array employment_metrics{
+                        ui::HistoryMetric::ResidentialEmployment, ui::HistoryMetric::CommercialEmployment,
+                        ui::HistoryMetric::IndustrialEmployment, ui::HistoryMetric::OfficeEmployment};
+                    for (std::size_t index = 0; index < jobs_available.size(); ++index) {
+                        history[static_cast<std::size_t>(job_metrics[index])] = jobs_available[index];
+                        history[static_cast<std::size_t>(employment_metrics[index])] = jobs_filled[index];
+                    }
                     history[static_cast<std::size_t>(ui::HistoryMetric::OfficeTaxRevenue)] = visual_finance.revenue().categories[static_cast<std::size_t>(finance::RevenueCategory::OfficeProperty)];
                     (void)city_history.record(utility_tick, history);
                     last_advisor_tick = utility_tick;
@@ -8760,6 +8823,30 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     append_history_series(web_history_json, ui::HistoryMetric::Population);
                     web_history_json << ",\"employment\":";
                     append_history_series(web_history_json, ui::HistoryMetric::Employment);
+                    const auto append_named_history = [&](std::string_view name, ui::HistoryMetric metric) {
+                        web_history_json << ",\"" << name << "\":";
+                        append_history_series(web_history_json, metric);
+                    };
+                    append_named_history("zoningResidentialTotal", ui::HistoryMetric::ResidentialZoningTotal);
+                    append_named_history("zoningResidentialPlanned", ui::HistoryMetric::ResidentialZoningPlanned);
+                    append_named_history("zoningResidentialProperties", ui::HistoryMetric::ResidentialZoningProperties);
+                    append_named_history("zoningCommercialTotal", ui::HistoryMetric::CommercialZoningTotal);
+                    append_named_history("zoningCommercialPlanned", ui::HistoryMetric::CommercialZoningPlanned);
+                    append_named_history("zoningCommercialProperties", ui::HistoryMetric::CommercialZoningProperties);
+                    append_named_history("zoningIndustrialTotal", ui::HistoryMetric::IndustrialZoningTotal);
+                    append_named_history("zoningIndustrialPlanned", ui::HistoryMetric::IndustrialZoningPlanned);
+                    append_named_history("zoningIndustrialProperties", ui::HistoryMetric::IndustrialZoningProperties);
+                    append_named_history("zoningOfficeTotal", ui::HistoryMetric::OfficeZoningTotal);
+                    append_named_history("zoningOfficePlanned", ui::HistoryMetric::OfficeZoningPlanned);
+                    append_named_history("zoningOfficeProperties", ui::HistoryMetric::OfficeZoningProperties);
+                    append_named_history("jobsResidentialAvailable", ui::HistoryMetric::ResidentialJobs);
+                    append_named_history("jobsCommercialAvailable", ui::HistoryMetric::CommercialJobs);
+                    append_named_history("jobsIndustrialAvailable", ui::HistoryMetric::IndustrialJobs);
+                    append_named_history("jobsOfficeAvailable", ui::HistoryMetric::OfficeJobs);
+                    append_named_history("jobsResidentialFilled", ui::HistoryMetric::ResidentialEmployment);
+                    append_named_history("jobsCommercialFilled", ui::HistoryMetric::CommercialEmployment);
+                    append_named_history("jobsIndustrialFilled", ui::HistoryMetric::IndustrialEmployment);
+                    append_named_history("jobsOfficeFilled", ui::HistoryMetric::OfficeEmployment);
                     web_history_json << ",\"congestion\":";
                     append_history_series(web_history_json, ui::HistoryMetric::Congestion, 100.0);
                     web_history_json << ",\"railRidership\":";

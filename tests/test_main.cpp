@@ -5482,6 +5482,9 @@ void data_visualization_tests() {
     std::array<double, HistoryMetricCount> sample{};
     sample[static_cast<std::size_t>(HistoryMetric::Population)] = 100.0;
     sample[static_cast<std::size_t>(HistoryMetric::Cash)] = -20.0;
+    sample[static_cast<std::size_t>(HistoryMetric::CommercialZoningTotal)] = 7.0;
+    sample[static_cast<std::size_t>(HistoryMetric::CommercialJobs)] = 5.0;
+    sample[static_cast<std::size_t>(HistoryMetric::CommercialEmployment)] = 3.0;
     CHECK(history.record(8U, sample));
     CHECK(!history.record(9U, sample));
     sample[static_cast<std::size_t>(HistoryMetric::Population)] = 150.0;
@@ -5492,6 +5495,9 @@ void data_visualization_tests() {
     CHECK(history.samples().front().tick == 16U);
     const auto population_series = history.series(HistoryMetric::Population);
     CHECK(population_series.size() == 3U);
+    CHECK(history.series(HistoryMetric::CommercialZoningTotal).back() == 7.0);
+    CHECK(history.series(HistoryMetric::CommercialJobs).back() == 5.0);
+    CHECK(history.series(HistoryMetric::CommercialEmployment).back() == 3.0);
     const std::array metrics{HistoryMetric::Population, HistoryMetric::Cash};
     const auto range = history.range(metrics, false);
     CHECK(range.minimum == -20.0);

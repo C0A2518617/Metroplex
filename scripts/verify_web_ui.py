@@ -121,6 +121,15 @@ def main() -> int:
                       "power_network.generators().empty()", "water_network.sources().empty()",
                       "sewage_network.treatments().empty()")),
                   "city status treats zero demand as unmeasured even when utility service is installed")
+    check.require(all(token in html for token in (
+                      'data-chart="zoning"', 'id="zoningSubs"', 'id="jobSubs"',
+                      'zoningResidentialTotal', 'zoningOfficeProperties',
+                      'jobsCommercialAvailable', 'jobsOfficeFilled')),
+                  "statistics UI is missing zoning or R/C/I/O employment series controls")
+    check.require(all(token in native_app for token in (
+                      '"zoningResidentialTotal"', '"zoningOfficeProperties"',
+                      '"jobsCommercialAvailable"', '"jobsOfficeFilled"')),
+                  "native history snapshot is missing zoning or R/C/I/O employment series")
 
     forbidden = sorted(
         path for path in web_root.rglob("*")

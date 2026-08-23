@@ -2305,7 +2305,32 @@ button {
           </div>
           <button class="side-tab" data-chart="money">資金</button>
           <button class="side-tab" data-chart="net">収支</button>
-          <button class="side-tab" data-chart="jobs">就業者</button>
+          <button class="side-tab" data-chart="zoning">ゾーニング</button>
+          <div class="side-sub" id="zoningSubs" data-chart-owner="zoning">
+            <button class="side-subtab active" data-series="zoningResidentialTotal">住宅 合計</button>
+            <button class="side-subtab" data-series="zoningResidentialPlanned">住宅 予定</button>
+            <button class="side-subtab" data-series="zoningResidentialProperties">住宅 物件</button>
+            <button class="side-subtab" data-series="zoningCommercialTotal">商業 合計</button>
+            <button class="side-subtab" data-series="zoningCommercialPlanned">商業 予定</button>
+            <button class="side-subtab" data-series="zoningCommercialProperties">商業 物件</button>
+            <button class="side-subtab" data-series="zoningIndustrialTotal">工業 合計</button>
+            <button class="side-subtab" data-series="zoningIndustrialPlanned">工業 予定</button>
+            <button class="side-subtab" data-series="zoningIndustrialProperties">工業 物件</button>
+            <button class="side-subtab" data-series="zoningOfficeTotal">オフィス 合計</button>
+            <button class="side-subtab" data-series="zoningOfficePlanned">オフィス 予定</button>
+            <button class="side-subtab" data-series="zoningOfficeProperties">オフィス 物件</button>
+          </div>
+          <button class="side-tab" data-chart="jobs">求人・雇用</button>
+          <div class="side-sub" id="jobSubs" data-chart-owner="jobs">
+            <button class="side-subtab" data-series="jobsResidentialAvailable" title="住宅用途の求人。在宅雇用は未実装のため現在は0です">求人 R</button>
+            <button class="side-subtab active" data-series="jobsCommercialAvailable">求人 C</button>
+            <button class="side-subtab" data-series="jobsIndustrialAvailable">求人 I</button>
+            <button class="side-subtab" data-series="jobsOfficeAvailable">求人 O</button>
+            <button class="side-subtab" data-series="jobsResidentialFilled" title="住宅用途の雇用。在宅雇用は未実装のため現在は0です">雇用済 R</button>
+            <button class="side-subtab active" data-series="jobsCommercialFilled">雇用済 C</button>
+            <button class="side-subtab" data-series="jobsIndustrialFilled">雇用済 I</button>
+            <button class="side-subtab" data-series="jobsOfficeFilled">雇用済 O</button>
+          </div>
           <button class="side-tab" data-chart="traffic">交通</button>
           <button class="side-tab" data-chart="transit">鉄道利用</button>
           <button class="side-tab" disabled title="気温シミュレーションは未接続">気温（未接続）</button>
@@ -3892,9 +3917,34 @@ const chartLegend = document.getElementById('chartLegend');
 let chartMonths = ['—','—'];
 const popTotal = [0, 0];
 const popSeries = {};
+const zoningSeries = {
+  zoningResidentialTotal:      { name:'住宅 合計', color:'#50d47b', values:[0,0] },
+  zoningResidentialPlanned:    { name:'住宅 予定', color:'#9af0b3', values:[0,0] },
+  zoningResidentialProperties: { name:'住宅 物件', color:'#278d4d', values:[0,0] },
+  zoningCommercialTotal:       { name:'商業 合計', color:'#37c7ff', values:[0,0] },
+  zoningCommercialPlanned:     { name:'商業 予定', color:'#8ddfff', values:[0,0] },
+  zoningCommercialProperties:  { name:'商業 物件', color:'#287fb7', values:[0,0] },
+  zoningIndustrialTotal:       { name:'工業 合計', color:'#e8bf55', values:[0,0] },
+  zoningIndustrialPlanned:     { name:'工業 予定', color:'#ffe18a', values:[0,0] },
+  zoningIndustrialProperties:  { name:'工業 物件', color:'#a57424', values:[0,0] },
+  zoningOfficeTotal:           { name:'オフィス 合計', color:'#c984ff', values:[0,0] },
+  zoningOfficePlanned:         { name:'オフィス 予定', color:'#e0b5ff', values:[0,0] },
+  zoningOfficeProperties:      { name:'オフィス 物件', color:'#8650b8', values:[0,0] }
+};
+const jobSeries = {
+  jobsResidentialAvailable: { name:'求人 R', color:'#9af0b3', values:[0,0] },
+  jobsCommercialAvailable:  { name:'求人 C', color:'#8ddfff', values:[0,0] },
+  jobsIndustrialAvailable:  { name:'求人 I', color:'#ffe18a', values:[0,0] },
+  jobsOfficeAvailable:      { name:'求人 O', color:'#e0b5ff', values:[0,0] },
+  jobsResidentialFilled:    { name:'雇用済 R', color:'#50d47b', values:[0,0] },
+  jobsCommercialFilled:     { name:'雇用済 C', color:'#338cff', values:[0,0] },
+  jobsIndustrialFilled:     { name:'雇用済 I', color:'#d89b2b', values:[0,0] },
+  jobsOfficeFilled:         { name:'雇用済 O', color:'#9b62e8', values:[0,0] }
+};
 const chartData = {
   pop:     { label:'人口 · 直近 12 ヶ月', unit:'人', color:'#37c7ff', values: popTotal, name:'総人口' },
-  jobs:    { label:'就業者 · 直近 12 期間', unit:'人', color:'#6fd18c', values:[0,0], name:'就業者' },
+  zoning:  { label:'ゾーニング · 直近 12 期間', unit:'区画' },
+  jobs:    { label:'求人・雇用 · 直近 12 期間', unit:'人' },
   traffic: { label:'最大道路混雑率 · 直近 12 期間', unit:'%', color:'#ff5a65', values:[0,0], name:'混雑率' },
   transit: { label:'鉄道旅客数 · 直近 12 期間', unit:'人', color:'#c984ff', values:[0,0], name:'鉄道旅客数' },
   money:   { label:'手元資金 · 直近 12 期間', unit:'$', color:'#a9e65f', values:[0,0], name:'資金' },
@@ -3909,7 +3959,8 @@ window.applyHistorySnapshot = (history, calendar = {}) => {
     return result;
   };
   chartData.pop.values = normalized(history.population);
-  chartData.jobs.values = normalized(history.employment);
+  Object.keys(zoningSeries).forEach(key => zoningSeries[key].values = normalized(history[key]));
+  Object.keys(jobSeries).forEach(key => jobSeries[key].values = normalized(history[key]));
   chartData.traffic.values = normalized(history.congestion);
   chartData.transit.values = normalized(history.railRidership);
   chartData.money.values = normalized(history.cash);
@@ -3957,6 +4008,11 @@ function niceTicks(min, max, count) {
 function currentPopSeries() {
   return [...document.querySelectorAll('#popSubs .side-subtab.active')].map(b => popSeries[b.dataset.series]);
 }
+function selectedStatsSeries(container, source) {
+  return [...document.querySelectorAll(`${container} .side-subtab.active`)]
+    .map(button => source[button.dataset.series])
+    .filter(Boolean);
+}
 function seriesFor(key) {
   if (key === 'pop') {
     const selected = currentPopSeries();
@@ -3964,6 +4020,10 @@ function seriesFor(key) {
     const d = chartData.pop;
     return [{ name:d.name, color:d.color, values:d.values, unit:d.unit }];
   }
+  if (key === 'zoning')
+    return selectedStatsSeries('#zoningSubs', zoningSeries).map(series => ({ ...series, unit:'区画' }));
+  if (key === 'jobs')
+    return selectedStatsSeries('#jobSubs', jobSeries).map(series => ({ ...series, unit:'人' }));
   const d = chartData[key];
   return [{ name:d.name, color:d.color, values:d.values, unit:d.unit }];
 }
@@ -4082,8 +4142,10 @@ statsChart.addEventListener('mousemove', e => {
 });
 statsChart.addEventListener('mouseleave', hideChartTip);
 
-function setPopSubs(open) {
-  document.getElementById('popSubs').classList.toggle('open', open);
+function setStatsSubs(key) {
+  document.getElementById('popSubs').classList.toggle('open', key === 'pop');
+  document.getElementById('zoningSubs').classList.toggle('open', key === 'zoning');
+  document.getElementById('jobSubs').classList.toggle('open', key === 'jobs');
 }
 
 function openModal(key) {
@@ -4093,7 +4155,7 @@ function openModal(key) {
   });
   if (key === 'stats') {
     const active = document.querySelector('[data-nav="stats"] .side-tab.active');
-    setPopSubs(active.dataset.chart === 'pop');
+    setStatsSubs(active.dataset.chart);
     drawChart(active.dataset.chart);
   }
   if (key === 'advisor') filterAdvisors();
@@ -4126,7 +4188,7 @@ document.querySelectorAll('[data-nav]').forEach(group => {
       tab.classList.add('active');
       const win = tab.closest('.modal-window');
       if (group.dataset.nav === 'stats') {
-        setPopSubs(tab.dataset.chart === 'pop');
+        setStatsSubs(tab.dataset.chart);
         drawChart(tab.dataset.chart);
         return;
       }
@@ -4148,8 +4210,21 @@ document.querySelectorAll('#popSubs .side-subtab').forEach(tab => {
     document.querySelectorAll('[data-nav="stats"] .side-tab').forEach(t => {
       if (t.dataset.chart !== 'pop') t.classList.remove('active');
     });
-    setPopSubs(true);
+    setStatsSubs('pop');
     drawChart('pop');
+  };
+});
+
+document.querySelectorAll('#zoningSubs .side-subtab, #jobSubs .side-subtab').forEach(tab => {
+  tab.onclick = () => {
+    const group = tab.closest('.side-sub');
+    const key = group.dataset.chartOwner;
+    tab.classList.toggle('active');
+    if (!group.querySelector('.side-subtab.active')) tab.classList.add('active');
+    document.querySelectorAll('[data-nav="stats"] .side-tab').forEach(button =>
+      button.classList.toggle('active', button.dataset.chart === key));
+    setStatsSubs(key);
+    drawChart(key);
   };
 });
 
@@ -4515,7 +4590,7 @@ function openStatsChart(key) {
   openModal('stats');
   const group = document.querySelector('[data-nav="stats"]');
   group.querySelectorAll('.side-tab').forEach(t => t.classList.toggle('active', t.dataset.chart === key));
-  setPopSubs(key === 'pop');
+  setStatsSubs(key);
   drawChart(key);
 }
 document.querySelectorAll('.metric[data-chart]').forEach(el => {
