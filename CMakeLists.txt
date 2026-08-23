@@ -84,6 +84,7 @@ set(METROPLEX_ENGINE_SOURCES
     engine/transport/road_corridor.cpp
     engine/transport/road_editing.cpp
     engine/transport/road_preview.cpp
+    engine/transport/road_grid.cpp
     engine/placement/placement_solver.cpp
     engine/transport/road_tool.cpp
     engine/transport/road_network_source.cpp

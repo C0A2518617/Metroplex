@@ -690,6 +690,15 @@ button {
   transform:translate(-50%,4px);
 }
 .assist-btn:hover .tip { opacity:1; transform:translate(-50%,0); }
+.road-grid-spacing {
+  display:flex; align-items:center; justify-content:space-between; gap:8px;
+  color:#aebcc5; font-size:11px; border-top:1px solid rgba(255,255,255,.08); padding-top:8px;
+}
+.road-grid-spacing[hidden] { display:none; }
+.road-grid-spacing select {
+  color:#e8f3f4; background:#142129; border:1px solid rgba(117,219,184,.28);
+  border-radius:6px; padding:4px 6px;
+}
 .assist-depth {
   margin-top:10px;
   padding-top:8px;
@@ -1979,6 +1988,14 @@ button {
       <div class="assist-title">建設補助</div>
       <div class="assist-list" id="assistList"></div>
       <div class="construction-readout" id="constructionReadout"></div>
+      <label class="road-grid-spacing" id="roadGridSpacingControl" hidden>
+        <span>街区間隔</span>
+        <select id="roadGridSpacing" aria-label="道路グリッドの街区間隔">
+          <option value="16">16m</option><option value="24">24m</option>
+          <option value="32" selected>32m</option><option value="40">40m</option>
+          <option value="48">48m</option><option value="64">64m</option>
+        </select>
+      </label>
       <div class="rail-line-builder" id="railLineBuilder" hidden>
         <div class="rail-line-head"><span>路線を作成</span><strong class="rail-line-count" id="railLineCount">0 停車駅</strong></div>
         <ol class="rail-line-stops" id="railLineStops" aria-label="選択済み停車ポイント"></ol>
@@ -2719,13 +2736,14 @@ const assistData = {
     { icon:'╱', label:'直線', assist:'Straight', on:true, group:'geometry' },
     { icon:'◠', label:'シンプルカーブ', assist:'Curve', on:false, group:'geometry' },
     { icon:'✎', label:'FreeMode', assist:'FreeMode', on:false, group:'geometry' },
+    { icon:'▦', label:'道路グリッド（3クリック）', assist:'RoadGrid', on:false, group:'geometry' },
     { icon:'✣', label:'スナップ全体', assist:'SnapMaster', on:true },
     { icon:'◇', label:'道路ノード', assist:'SnapNode', on:true },
     { icon:'□', label:'道路中心線', assist:'SnapSegment', on:true },
     { icon:'⊥', label:'直角', assist:'SnapOrthogonal', on:false },
     { icon:'↦', label:'角度ガイド', assist:'SnapGuideline', on:true },
     { icon:'↔', label:'長さ', assist:'SnapLength', on:false },
-    { icon:'▦', label:'グリッド', assist:'SnapGrid', on:true },
+    { icon:'▦', label:'座標グリッドへ吸着', assist:'SnapGrid', on:true },
     { icon:'☰', label:'並行', assist:'Parallel', on:false }
   ],
   zones: [
@@ -3626,6 +3644,9 @@ document.getElementById('roadBuilderSpeed').onchange = event => roadBuilderActio
 function renderAssist(key) {
   assistValueKey = key;
   const items = assistData[key] || [];
+  const gridSpacingControl = document.getElementById('roadGridSpacingControl');
+  if (gridSpacingControl) gridSpacingControl.hidden =
+    !(key === 'roads' && items.some(item => item.assist === 'RoadGrid' && item.on));
   assistList.innerHTML = '';
   assistList.classList.toggle('demolish-list', key === 'demolish');
   assistList.classList.remove('cols-2');
@@ -3648,6 +3669,8 @@ function renderAssist(key) {
         items.filter(x => x.group === item.group).forEach(x => { x.on = false; });
         item.on = true;
         b.classList.add('active');
+        document.getElementById('roadGridSpacingControl').hidden =
+          !(key === 'roads' && item.assist === 'RoadGrid');
         return;
       }
       item.on = !item.on;
@@ -3658,6 +3681,9 @@ function renderAssist(key) {
   assistPanel.classList.add('open');
   updateDepthUI();
 }
+
+document.getElementById('roadGridSpacing').onchange = event =>
+  window.chrome?.webview?.postMessage({ type:'roadGridSpacing', spacing:Number(event.target.value) });
 
 // The native simulation owns rail construction state.  Keep these assist
 // buttons as a reflection of that state rather than a client-only toggle;
@@ -3699,6 +3725,25 @@ function applyUtilityAssistState(construction) {
   });
 }
 window.applyUtilityAssistState = applyUtilityAssistState;
+
+function applyRoadAssistState(construction) {
+  const mode = construction?.roadMode || 'Straight';
+  const desired = {
+    Straight: mode === 'Straight', Curve: mode === 'Curve',
+    FreeMode: mode === 'Freeform', RoadGrid: mode === 'Grid'
+  };
+  (assistData.roads || []).forEach(item => {
+    if (!(item.assist in desired)) return;
+    item.on = desired[item.assist];
+    const button = assistList.querySelector(`.assist-btn[data-assist="${item.assist}"]`);
+    if (button) button.classList.toggle('active', item.on);
+  });
+  const control = document.getElementById('roadGridSpacingControl');
+  if (control) control.hidden = !(assistValueKey === 'roads' && mode === 'Grid');
+  const spacing = document.getElementById('roadGridSpacing');
+  if (spacing && construction?.gridSpacing) spacing.value = String(Math.round(construction.gridSpacing));
+}
+window.applyRoadAssistState = applyRoadAssistState;
 
 function updateRailLineBuilder(line) {
   const panel = document.getElementById('railLineBuilder');

@@ -128,6 +128,10 @@ struct BuildRoadCommand {
     transport::RoadPlacementRequest request{};
     std::optional<corridor::CorridorAssetReference> corridor;
 };
+struct BuildRoadGridCommand {
+    std::vector<transport::RoadPlacementRequest> requests;
+    std::optional<corridor::CorridorAssetReference> corridor;
+};
 struct ApplyZoneCommand {
     land_use::ZoningRect area{};
     land_use::ZoningDesignationType type = land_use::ZoningDesignationType::Residential;
@@ -163,7 +167,7 @@ struct SetTaxRateCommand { finance::RevenueCategory category = finance::RevenueC
 struct SetFundingCommand { civic::CivicServiceType service = civic::CivicServiceType::Fire; double funding = 1.0; };
 struct SetSimulationSpeedCommand { SimulationSpeed speed = SimulationSpeed::One; };
 
-using PlayerCommandPayload = std::variant<BuildRoadCommand, ApplyZoneCommand, ClearZoneCommand, RemoveRoadCommand,
+using PlayerCommandPayload = std::variant<BuildRoadCommand, BuildRoadGridCommand, ApplyZoneCommand, ClearZoneCommand, RemoveRoadCommand,
     PlaceCivicCommand, PlaceUtilityLineCommand, PlaceUtilityFacilityCommand, SetTaxRateCommand, SetFundingCommand,
     SetSimulationSpeedCommand>;
 

@@ -54,21 +54,48 @@ void RoadPlacementTool::toggle_grade() noexcept {
 }
 void RoadPlacementTool::toggle_mode() noexcept {
     mode_ = mode_ == RoadToolMode::Straight ? RoadToolMode::Curve :
-        mode_ == RoadToolMode::Curve ? RoadToolMode::Freeform : RoadToolMode::Straight;
+        mode_ == RoadToolMode::Curve ? RoadToolMode::Freeform :
+        mode_ == RoadToolMode::Freeform ? RoadToolMode::Grid : RoadToolMode::Straight;
     curve_anchor_.reset();
+    grid_width_anchor_.reset();
 }
 void RoadPlacementTool::set_mode(RoadToolMode mode) noexcept {
     if (mode_ == mode) return;
     mode_ = mode;
     curve_anchor_.reset();
+    grid_width_anchor_.reset();
+}
+void RoadPlacementTool::set_grid_spacing(double spacing) noexcept {
+    if (std::isfinite(spacing)) grid_config_.block_spacing = std::clamp(spacing, 8.0, 128.0);
 }
 void RoadPlacementTool::begin(RoadWorldPosition position) noexcept {
     start_ = position;
     curve_anchor_.reset();
+    grid_width_anchor_.reset();
     cursor_ = position;
 }
 void RoadPlacementTool::move(RoadWorldPosition position) noexcept { cursor_ = position; }
-void RoadPlacementTool::cancel() noexcept { start_.reset(); curve_anchor_.reset(); }
+void RoadPlacementTool::cancel() noexcept {
+    start_.reset();
+    curve_anchor_.reset();
+    grid_width_anchor_.reset();
+}
+
+bool RoadPlacementTool::cancel_step() noexcept {
+    if (mode_ == RoadToolMode::Grid && grid_width_anchor_) {
+        cursor_ = *grid_width_anchor_;
+        grid_width_anchor_.reset();
+        return true;
+    }
+    if (mode_ == RoadToolMode::Curve && curve_anchor_) {
+        cursor_ = *curve_anchor_;
+        curve_anchor_.reset();
+        return true;
+    }
+    if (!start_) return false;
+    cancel();
+    return true;
+}
 
 bool RoadPlacementTool::accept_click(RoadWorldPosition position) noexcept {
     if (!start_) {
@@ -82,13 +109,20 @@ bool RoadPlacementTool::accept_click(RoadWorldPosition position) noexcept {
         cursor_ = *curve_anchor_;
         return false;
     }
+    if (mode_ == RoadToolMode::Grid && !grid_width_anchor_) {
+        grid_width_anchor_ = snap_.enabled && (snap_.node || snap_.segment) && magnetic_target_ ?
+            *magnetic_target_ : snap_from(*start_, cursor_, snap_);
+        cursor_ = *grid_width_anchor_;
+        return false;
+    }
     return true;
 }
 
 RoadPlacementRequest RoadPlacementTool::preview_request() const {
     RoadPlacementRequest request{};
     if (!start_) return request;
-    const auto snap_origin = mode_ == RoadToolMode::Curve && curve_anchor_ ? *curve_anchor_ : *start_;
+    const auto snap_origin = mode_ == RoadToolMode::Curve && curve_anchor_ ? *curve_anchor_ :
+        mode_ == RoadToolMode::Grid && grid_width_anchor_ ? *grid_width_anchor_ : *start_;
     const auto endpoint = snap_.enabled && (snap_.node || snap_.segment) && magnetic_target_ ?
         *magnetic_target_ : snap_from(snap_origin, cursor_, snap_);
     request.points = {*start_, endpoint};
@@ -128,6 +162,25 @@ RoadPlacementRequest RoadPlacementTool::preview_request() const {
     return request;
 }
 
+RoadGridLayout RoadPlacementTool::grid_layout() const {
+    if (mode_ != RoadToolMode::Grid || !start_ || !grid_width_anchor_) {
+        RoadGridLayout empty{};
+        empty.error = "GridWidthNotSet";
+        return empty;
+    }
+    // The third stage is already constrained to the baseline normal. Applying
+    // the ordinary 15-degree guide first would change the requested depth and
+    // make a visually 64 m rectangle become 64.77 m, adding a tiny extra row.
+    auto depth_snap = snap_;
+    depth_snap.guideline = false;
+    depth_snap.orthogonal = false;
+    auto depth_cursor = snap_from(*start_, cursor_, depth_snap);
+    auto road_template = preview_request();
+    road_template.curve.reset();
+    return build_road_grid(*start_, *grid_width_anchor_, depth_cursor,
+        road_template, grid_config_);
+}
+
 RoadPlacementRequest RoadPlacementTool::parallel_request() const {
     auto request = preview_request();
     if (!parallel_ || request.points.size() < 2U) return request;
@@ -150,6 +203,42 @@ RoadPlacementRequest RoadPlacementTool::parallel_request() const {
 
 RoadToolCommit RoadPlacementTool::commit(RoadNetworkSource& source, RoadWorldPosition position) {
     if (!accept_click(position)) return {};
+    if (mode_ == RoadToolMode::Grid) {
+        const auto layout = grid_layout();
+        RoadEditResult combined{};
+        if (!layout.valid) {
+            combined.failure = RoadEditFailure::InvalidGeometry;
+            combined.error = layout.error;
+            return {std::move(combined), false};
+        }
+        auto staged = source;
+        for (const auto& request : layout.roads) {
+            auto edit = place_road(staged, request);
+            if (!edit.success) return {std::move(edit), false};
+            combined.created_nodes.insert(combined.created_nodes.end(),
+                edit.created_nodes.begin(), edit.created_nodes.end());
+            combined.removed_nodes.insert(combined.removed_nodes.end(),
+                edit.removed_nodes.begin(), edit.removed_nodes.end());
+            combined.created_segments.insert(combined.created_segments.end(),
+                edit.created_segments.begin(), edit.created_segments.end());
+            combined.removed_segments.insert(combined.removed_segments.end(),
+                edit.removed_segments.begin(), edit.removed_segments.end());
+            combined.replaced_segments.insert(combined.replaced_segments.end(),
+                edit.replaced_segments.begin(), edit.replaced_segments.end());
+            combined.placed_segments.insert(combined.placed_segments.end(),
+                edit.placed_segments.begin(), edit.placed_segments.end());
+            combined.replacement_map.insert(combined.replacement_map.end(),
+                edit.replacement_map.begin(), edit.replacement_map.end());
+            combined.intersection_points.insert(combined.intersection_points.end(),
+                edit.intersection_points.begin(), edit.intersection_points.end());
+            combined.intersection_count += edit.intersection_count;
+        }
+        source = std::move(staged);
+        combined.success = true;
+        combined.error.clear();
+        cancel();
+        return {std::move(combined), true};
+    }
     auto request = preview_request();
     auto edit = place_road(source, request);
     const bool dirty = edit.success;

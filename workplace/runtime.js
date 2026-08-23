@@ -617,6 +617,10 @@
         TooShort: '線路が短すぎます',
         SharpAngle: '接続角度が急すぎます',
         ManualControl: '通過点を選択してください'
+        ,GridWidthTooShort: '基準辺が短すぎます'
+        ,GridDepthTooShort: '奥行きが短すぎます'
+        ,GridTooLarge: '道路グリッドが大きすぎます'
+        ,InvalidGridGeometry: '道路グリッドの形状が無効です'
       };
       if (showingRail) {
         const phase = {
@@ -641,12 +645,15 @@
         const angleSnap = build.angleSnapped ? ' · 角度スナップ' :
           build.angleSnapEnabled ? ' · 角度待機' : '';
         const snap = `${positionSnap}${angleSnap}`;
-        construction.textContent = `${build.valid ? '建設可能' : '建設不可'} · ${reasons[build.reason] || build.reason || '建設可能'}${snap}${guide} · 費用 $${Math.round(Number(build.cost) || 0).toLocaleString('ja-JP')}`;
+        const gridPhase = build.roadMode === 'Grid' ? ` · ${build.roadPhase === 'Width' ? '2点目: 幅を指定' :
+          build.roadPhase === 'Depth' ? `3点目: 奥行きを指定 · ${Number(build.gridRoads) || 0}本` : '1点目: 始点を指定'}` : '';
+        construction.textContent = `${build.valid ? '建設可能' : '建設不可'} · ${reasons[build.reason] || build.reason || '建設可能'}${gridPhase}${snap}${guide} · 費用 $${Math.round(Number(build.cost) || 0).toLocaleString('ja-JP')}`;
       } else {
         construction.textContent = '';
       }
     }
     window.applyUtilityAssistState?.(state.construction || {});
+    window.applyRoadAssistState?.(state.construction || {});
     window.applyRailAssistState?.(state.rail || {});
     window.updateRailLineBuilder?.(state.rail?.line || {});
     window.dispatchEvent(new CustomEvent('metroplex-road-elevation', {

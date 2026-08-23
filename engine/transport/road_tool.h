@@ -1,12 +1,13 @@
 #pragma once
 
 #include "engine/transport/road_editing.h"
+#include "engine/transport/road_grid.h"
 
 #include <optional>
 
 namespace metroplex::transport {
 
-enum class RoadToolMode : std::uint8_t { Straight, Curve, Freeform };
+enum class RoadToolMode : std::uint8_t { Straight, Curve, Freeform, Grid };
 
 struct RoadSnapSettings {
     bool enabled = true;
@@ -44,6 +45,7 @@ public:
     void toggle_length_snap() noexcept { snap_.length = !snap_.length; }
     void toggle_grid_snap() noexcept { snap_.grid = !snap_.grid; }
     void toggle_parallel() noexcept { parallel_ = !parallel_; }
+    void set_grid_spacing(double spacing) noexcept;
     void set_freeform(bool enabled) noexcept { mode_ = enabled ? RoadToolMode::Freeform : RoadToolMode::Straight; }
     void set_follow_terrain() noexcept { elevation_mode_ = RoadElevationMode::FollowTerrain; }
     void set_fixed_profile(double start, double end) noexcept {
@@ -56,15 +58,20 @@ public:
         magnetic_target_ = position;
     }
     void cancel() noexcept;
+    // Cancels only the most recently locked point. Returns false when no road
+    // placement stage was active.
+    [[nodiscard]] bool cancel_step() noexcept;
     // Returns true only when the click completes a placement. Curve mode uses
     // start -> tangent/control -> end, so its second click only locks the guide.
     [[nodiscard]] bool accept_click(RoadWorldPosition position) noexcept;
     [[nodiscard]] RoadToolCommit commit(RoadNetworkSource& source, RoadWorldPosition position);
     [[nodiscard]] RoadPlacementRequest preview_request() const;
     [[nodiscard]] RoadPlacementRequest parallel_request() const;
+    [[nodiscard]] RoadGridLayout grid_layout() const;
 
     [[nodiscard]] bool placing() const noexcept { return start_.has_value(); }
     [[nodiscard]] bool curve_tangent_locked() const noexcept { return curve_anchor_.has_value(); }
+    [[nodiscard]] bool grid_width_locked() const noexcept { return grid_width_anchor_.has_value(); }
     [[nodiscard]] const std::optional<RoadWorldPosition>& start_position() const noexcept { return start_; }
     [[nodiscard]] RoadProfile profile() const noexcept { return profile_; }
     [[nodiscard]] RoadDirectionality directionality() const noexcept { return directionality_; }
@@ -72,6 +79,7 @@ public:
     [[nodiscard]] RoadToolMode mode() const noexcept { return mode_; }
     [[nodiscard]] const RoadSnapSettings& snap_settings() const noexcept { return snap_; }
     [[nodiscard]] bool parallel() const noexcept { return parallel_; }
+    [[nodiscard]] double grid_spacing() const noexcept { return grid_config_.block_spacing; }
     [[nodiscard]] const std::optional<RoadWorldPosition>& magnetic_target() const noexcept {
         return magnetic_target_;
     }
@@ -89,8 +97,10 @@ private:
     bool parallel_ = false;
     std::optional<RoadWorldPosition> start_;
     std::optional<RoadWorldPosition> curve_anchor_;
+    std::optional<RoadWorldPosition> grid_width_anchor_;
     std::optional<RoadWorldPosition> magnetic_target_;
     RoadWorldPosition cursor_{};
+    RoadGridConfig grid_config_{};
 };
 
 } // namespace metroplex::transport

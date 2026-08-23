@@ -657,13 +657,29 @@ PlayerCommandResult validate_command(const PlayerCommand& command) noexcept {
     result.sequence = command.sequence;
     std::visit([&result](const auto& payload) {
         using T = std::decay_t<decltype(payload)>;
-        if constexpr (std::is_same_v<T, BuildRoadCommand>) {
-            if (payload.request.points.size() < 2U || !finite(payload.request.capacity) || payload.request.capacity <= 0.0 ||
-                !finite(payload.request.free_flow_cost) || payload.request.free_flow_cost <= 0.0) {
-                result.code = CommandResultCode::InvalidGeometry; return;
-            }
-            for (const auto point : payload.request.points) if (!finite(point.x) || !finite(point.y)) {
-                result.code = CommandResultCode::InvalidLocation; return;
+        if constexpr (std::is_same_v<T, BuildRoadCommand> || std::is_same_v<T, BuildRoadGridCommand>) {
+            const auto validate_road = [&result](const transport::RoadPlacementRequest& request) {
+                if (request.points.size() < 2U || !finite(request.capacity) || request.capacity <= 0.0 ||
+                    !finite(request.free_flow_cost) || request.free_flow_cost <= 0.0) {
+                    result.code = CommandResultCode::InvalidGeometry;
+                    return;
+                }
+                for (const auto point : request.points) if (!finite(point.x) || !finite(point.y)) {
+                    result.code = CommandResultCode::InvalidLocation;
+                    return;
+                }
+            };
+            if constexpr (std::is_same_v<T, BuildRoadGridCommand>) {
+                if (payload.requests.size() < 4U || payload.requests.size() > 64U) {
+                    result.code = CommandResultCode::InvalidGeometry;
+                    return;
+                }
+                for (const auto& request : payload.requests) {
+                    validate_road(request);
+                    if (result.code != CommandResultCode::Success) return;
+                }
+            } else {
+                validate_road(payload.request);
             }
         } else if constexpr (std::is_same_v<T, ApplyZoneCommand>) {
             const auto valid_area = [](const land_use::ZoningRect& area) {

@@ -4517,6 +4517,49 @@ void construction_ux_regression_tests() {
     tool.toggle_parallel();
     CHECK(tool.parallel_request().points.size() == 2U);
 
+    RoadPlacementRequest grid_template{};
+    grid_template.profile = RoadProfile::Collector;
+    const auto regular_grid = build_road_grid({0.0, 0.0}, {96.0, 0.0},
+        {70.0, 64.0}, grid_template);
+    CHECK(regular_grid.valid);
+    CHECK(regular_grid.width == 96.0 && regular_grid.depth == 64.0);
+    CHECK(regular_grid.width_lines == 3U && regular_grid.depth_lines == 4U);
+    CHECK(regular_grid.roads.size() == 7U);
+    CHECK(regular_grid.roads.front().points.front().x == 0.0);
+    CHECK(regular_grid.roads.front().points.back().x == 96.0);
+    CHECK(regular_grid.roads.back().points.front().x == 96.0);
+    CHECK(regular_grid.roads.back().points.back().y == 64.0);
+    const auto remainder_grid = build_road_grid({0.0, 0.0}, {70.0, 0.0},
+        {20.0, -50.0}, grid_template);
+    CHECK(remainder_grid.valid && remainder_grid.roads.size() == 7U);
+    CHECK(remainder_grid.depth_corner.y == -50.0);
+    CHECK(remainder_grid.roads[2U].points.front().y == -50.0);
+
+    RoadPlacementTool grid_tool;
+    grid_tool.set_mode(RoadToolMode::Grid);
+    CHECK(!grid_tool.accept_click({0.0, 0.0}));
+    CHECK(!grid_tool.accept_click({64.0, 0.0}));
+    CHECK(grid_tool.grid_width_locked());
+    grid_tool.move({20.0, 64.0});
+    CHECK(grid_tool.grid_layout().valid);
+    CHECK(grid_tool.grid_layout().roads.size() == 6U);
+    CHECK(grid_tool.cancel_step());
+    CHECK(grid_tool.placing() && !grid_tool.grid_width_locked());
+    CHECK(grid_tool.cancel_step());
+    CHECK(!grid_tool.placing());
+
+    RoadPlacementTool committed_grid_tool;
+    committed_grid_tool.set_mode(RoadToolMode::Grid);
+    committed_grid_tool.set_grid_spacing(32.0);
+    RoadNetworkSource committed_grid;
+    CHECK(!committed_grid_tool.commit(committed_grid, {0.0, 0.0}).network_dirty);
+    CHECK(!committed_grid_tool.commit(committed_grid, {64.0, 0.0}).network_dirty);
+    const auto grid_commit = committed_grid_tool.commit(committed_grid, {20.0, 64.0});
+    CHECK(grid_commit.network_dirty && grid_commit.edit.success);
+    CHECK(committed_grid.validate());
+    CHECK(committed_grid.nodes().size() == 9U);
+    CHECK(committed_grid.segments().size() == 12U);
+
     RoadPlacementTool magnetic_tool;
     magnetic_tool.begin({0.0, 0.0});
     magnetic_tool.move({4.6, 1.3});
@@ -5035,6 +5078,12 @@ void player_ui_command_tests() {
     CHECK(invalid_result.message_key == "InvalidInput");
     PlayerCommand bad_road{4U, BuildRoadCommand{transport::RoadPlacementRequest{{{0.0, 0.0}, {NAN, 1.0}}}}};
     CHECK(validate_command(bad_road).code == CommandResultCode::InvalidLocation);
+    std::vector<transport::RoadPlacementRequest> grid_requests(4U, road_request);
+    PlayerCommand road_grid{8U, BuildRoadGridCommand{grid_requests}};
+    CHECK(validate_command(road_grid).success());
+    grid_requests.resize(3U);
+    PlayerCommand short_road_grid{9U, BuildRoadGridCommand{grid_requests}};
+    CHECK(validate_command(short_road_grid).code == CommandResultCode::InvalidGeometry);
 
     NotificationFeed notifications;
     CHECK(notifications.push("SevereCongestion", NotificationSeverity::Warning, 1U));

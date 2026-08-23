@@ -370,7 +370,7 @@ Municipality 0 = 域外。域内 OD は regional flow、片端 0 は external。
 失敗は部分適用しない。UI タイミングは hash に入らない。`PlayerUiState` はセーブしない。
 
 建設カテゴリ: Roads, Rail (track/station/depot/service), Zoning, Utilities, Civic, Demolition, Inspect, Data Views。  
-道路/軌道は 2 クリック。施設・駅は 1 クリック。Esc / 右クリック（未ドラッグ）でキャンセル。推定費用は HUD。成功は資本支出を財政へ。
+道路は直線2クリック、曲線/道路グリッド3クリック（角→幅→奥行）。軌道は2クリック、施設・駅は1クリック。Escでツール終了、右クリック（未ドラッグ）は道路グリッド等の入力を一段戻す。推定費用は HUD。成功は資本支出を財政へ。
 
 速度: Pause / 1× / 2× / 4×。`SetSimulationSpeedCommand`。
 
