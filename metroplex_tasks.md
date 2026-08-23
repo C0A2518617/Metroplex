@@ -235,6 +235,7 @@ New Gameとプレイヤーの道路・ゾーン操作へ接続したvertical sli
 - [x] 写真由来の不透明utility材は最粗mipの平均色で描画し、カメラ移動時の側面micro-grainを抑制する。窓とalpha mask fenceは必要なdetailを維持する
 - [x] World Save v17へparcel/building lifecycle、同一building identity、選択Asset revisionを格納し、v14–16は道路・zoneから再構築する互換経路を維持する
 - [x] 完成した商業 / 工業 / オフィス建物の用途別収容力を実求人枠としてAggregate Economyへ渡し、都市全体の労働力を住宅chunk外の職場にも配分する。建設中・廃墟・解体済みは求人に含めず、就業履歴は充足済み求人から生成する
+- [x] 1人単位の外部転入を累積人口構成へ丸め、転入者が全員非就労年齢になる問題を修正。旧セーブの特徴的なall-senior aggregateは読み込み時に補正し、人口→労働力→C / I / O雇用を接続する
 - [x] development countsとrejection reasonをWeb UI snapshotへ、固定scenario結果をJSON textとして公開する。ゾーニングUIに直近の主拒否理由とzone / 接道 / parcel / 建設中の実数を日本語表示し、人口0では住民向け公共サービス不足を緊急通知しない
 - [~] `road → residential zone → under construction → active authored building`を固定tickで実行するlogic/text testは合格。固定cameraの3 screenshot自動出力は未実装
 

@@ -18,6 +18,14 @@ also bounded by receiving capacity, so external demand cannot bypass the housing
 market. Internal migration conserves population exactly; external changes report
 their accounting separately.
 
+Age, income, and employment cohorts for external arrivals are rounded against
+the cumulative chunk population. This is important for starter cities, where
+arrivals are commonly applied one person at a time: independent per-batch
+rounding would otherwise classify every singleton outside the working-age
+cohort. Aggregate-only saves containing the unmistakable legacy all-senior
+profile are normalized once during load; detailed resident records are never
+rewritten by this compatibility repair.
+
 `MigrationChunkState` exposes desired, realized, blocked, and net migration,
 housing constraint, employment accessibility, and jobs-to-housing ratio.
 `MigrationTickMetrics` reports candidate work, same/cross-region flow, distance

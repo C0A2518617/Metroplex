@@ -6385,6 +6385,46 @@ void migration_feedback_tests() {
     CHECK(external_world.total_population() == external_before + 83 - 37);
     CHECK(external_world.validate_invariants());
 
+    // Small cities usually receive external migrants one person at a time. The
+    // rounding must converge on the cumulative demographic profile instead of
+    // classifying every singleton arrival as a senior with no labor supply.
+    world::ChunkWorld singleton_arrival_world({0U, 1U, 0x51A61EULL});
+    for (std::uint64_t arrival = 0; arrival < 244U; ++arrival) {
+        const world::PopulationExternalMigration change{0U, 1U, 0U};
+        CHECK(singleton_arrival_world.apply_external_migration(
+            std::span<const world::PopulationExternalMigration>(&change, 1)).valid);
+    }
+    const auto& singleton_population = singleton_arrival_world.chunks()[0].aggregate();
+    CHECK(singleton_population.population == 244U);
+    CHECK(singleton_population.child_population == 48U);
+    CHECK(singleton_population.working_age_population == 158U);
+    CHECK(singleton_population.senior_population == 38U);
+    CHECK(singleton_arrival_world.validate_invariants());
+    economy::AggregateEconomy singleton_arrival_economy(singleton_arrival_world);
+    const economy::JobCapacityInput singleton_jobs{
+        singleton_arrival_world.chunks()[0].coord(), 56.0, 0.0, 0.0};
+    singleton_arrival_economy.set_job_capacity_inputs(
+        std::span<const economy::JobCapacityInput>(&singleton_jobs, 1));
+    CHECK(singleton_arrival_economy.tick(0U, economy::EconomyMode::AllHotReference).stable);
+    CHECK(singleton_arrival_economy.totals().employment > 0.0);
+
+    // Loading a city created by the old singleton-rounding path repairs the
+    // unmistakable all-senior aggregate so the existing save gains workers.
+    auto legacy_state = world::ChunkWorld({0U, 1U, 0x1E6AC7ULL}).capture_persistent_state();
+    auto& legacy_population = legacy_state.chunks[0].aggregate;
+    legacy_state.config.population = 244U;
+    legacy_population = {};
+    legacy_population.population = 244U;
+    legacy_population.working_age_population = 1U;
+    legacy_population.senior_population = 243U;
+    legacy_population.unemployed = 1U;
+    legacy_population.households = 82U;
+    legacy_population.high_income = 244U;
+    world::ChunkWorld repaired_world({0U, 1U, 0x1E6AC7ULL});
+    CHECK(repaired_world.restore_persistent_state(legacy_state));
+    CHECK(repaired_world.chunks()[0].aggregate().working_age_population == 158U);
+    CHECK(repaired_world.validate_invariants());
+
     MigrationAttractivenessConfig config{};
     config.enabled = true;
     config.update_period = 1;

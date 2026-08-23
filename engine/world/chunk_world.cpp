@@ -382,11 +382,9 @@ bool ChunkWorld::set_chunk_population(ChunkCoord coord, std::uint64_t population
     auto* chunk = find(coord);
     if (chunk == nullptr) return false;
     if (!chunk->detail_.empty()) chunk->dematerialize();
-    chunk->aggregate_ = {};
-    chunk->aggregate_.population = population;
-    chunk->aggregate_.senior_population = population;
-    chunk->aggregate_.households = (population + 2ULL) / 3ULL;
-    chunk->aggregate_.generation += 1U;
+    const auto generation = chunk->aggregate_.generation + 1U;
+    chunk->aggregate_ = make_aggregate(population);
+    chunk->aggregate_.generation = generation;
     config_.population = total_population();
     return true;
 }
@@ -462,7 +460,19 @@ bool ChunkWorld::restore_persistent_state(const ChunkWorldPersistentState& state
     chunks_.reserve(state.chunks.size());
     index_.reserve(state.chunks.size());
     for (const auto& saved : state.chunks) {
-        chunks_.emplace_back(saved.coord, saved.state, saved.resident, saved.aggregate);
+        auto aggregate = saved.aggregate;
+        // Saves produced before cumulative external-migration rounding was
+        // fixed can contain hundreds of residents but virtually no children or
+        // working-age adults. Repair only the unmistakable aggregate-only
+        // signature; detailed population records remain authoritative.
+        if (saved.detail.empty() && aggregate.population >= 4U &&
+            aggregate.child_population <= aggregate.population / 10U &&
+            aggregate.working_age_population <= aggregate.population / 10U) {
+            const auto generation = aggregate.generation;
+            aggregate = make_aggregate(aggregate.population);
+            aggregate.generation = generation;
+        }
+        chunks_.emplace_back(saved.coord, saved.state, saved.resident, aggregate);
         auto& chunk = chunks_.back();
         chunk.detail_ = saved.detail;
         chunk.hot_update_count_ = saved.hot_update_count;
@@ -610,24 +620,42 @@ PopulationExternalMigrationResult ChunkWorld::apply_external_migration(
         remove(outgoing[index]);
         if (incoming[index] > 0) {
             const auto added = incoming[index];
-            const auto percent = [added](std::uint64_t share) {
-                return (added / 100ULL) * share + (added % 100ULL) * share / 100ULL;
+            const auto target = make_aggregate(aggregate.population + added);
+            const auto allocate_toward = [](std::uint64_t amount,
+                                            std::array<std::uint64_t, 3> current,
+                                            std::array<std::uint64_t, 3> desired) {
+                std::array<std::uint64_t, 3> deficits{};
+                std::uint64_t deficit_total = 0U;
+                for (std::size_t component = 0; component < deficits.size(); ++component) {
+                    deficits[component] = desired[component] > current[component] ?
+                        desired[component] - current[component] : 0U;
+                    deficit_total += deficits[component];
+                }
+                // Positive deficits cover the incoming members; if an old save
+                // has a skewed profile they may be larger than this batch.
+                // Distributing toward the cumulative target keeps repeated
+                // one-person arrivals from being rounded into the same cohort.
+                return proportional_counts(deficit_total, std::min(amount, deficit_total), deficits);
             };
-            const auto children = percent(20ULL);
-            const auto working = percent(65ULL);
-            const auto seniors = added - children - working;
-            const auto employed = (working / 100ULL) * 60ULL + (working % 100ULL) * 60ULL / 100ULL;
-            const auto low_income = percent(50ULL);
-            const auto middle_income = percent(35ULL);
+            const auto ages = allocate_toward(added,
+                {aggregate.child_population, aggregate.working_age_population, aggregate.senior_population},
+                {target.child_population, target.working_age_population, target.senior_population});
+            const auto incomes = allocate_toward(added,
+                {aggregate.low_income, aggregate.middle_income, aggregate.high_income},
+                {target.low_income, target.middle_income, target.high_income});
+            const auto working = ages[1];
+            const auto employment = allocate_toward(working,
+                {aggregate.employed, aggregate.unemployed, 0U},
+                {target.employed, target.unemployed, 0U});
             aggregate.population += added;
-            aggregate.child_population += children;
-            aggregate.working_age_population += working;
-            aggregate.senior_population += seniors;
-            aggregate.employed += employed;
-            aggregate.unemployed += working - employed;
-            aggregate.low_income += low_income;
-            aggregate.middle_income += middle_income;
-            aggregate.high_income += added - low_income - middle_income;
+            aggregate.child_population += ages[0];
+            aggregate.working_age_population += ages[1];
+            aggregate.senior_population += ages[2];
+            aggregate.employed += employment[0];
+            aggregate.unemployed += employment[1];
+            aggregate.low_income += incomes[0];
+            aggregate.middle_income += incomes[1];
+            aggregate.high_income += incomes[2];
         }
         aggregate.households = (aggregate.population + 2ULL) / 3ULL;
         aggregate.generation += 1U;
