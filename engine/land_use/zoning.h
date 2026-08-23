@@ -92,6 +92,12 @@ public:
         ZoningRect area, ZoningDesignationType type, std::int32_t priority = 0);
     [[nodiscard]] std::vector<std::uint64_t> create_rectangles(
         std::span<const ZoningRect> areas, ZoningDesignationType type, std::int32_t priority = 0);
+    // Player painting is single-valued per grid cell: repainting the same
+    // geometry changes its type/density instead of layering another record.
+    std::uint64_t paint_rectangle(
+        ZoningRect area, ZoningDesignationType type, std::int32_t priority = 0);
+    [[nodiscard]] std::vector<std::uint64_t> paint_rectangles(
+        std::span<const ZoningRect> areas, ZoningDesignationType type, std::int32_t priority = 0);
     bool modify_rectangle(
         std::uint64_t id, ZoningRect area, ZoningDesignationType type, std::int32_t priority = 0);
     bool remove(std::uint64_t id);

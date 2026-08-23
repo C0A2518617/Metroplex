@@ -229,6 +229,7 @@ New Gameとプレイヤーの道路・ゾーン操作へ接続したvertical sli
 - [x] Standard開始時に全chunkへ接続したスターター電力、上水源・浄水、下水処理を各1基用意し、通常UIだけで最初の住宅が成立する
 - [x] 表示terrain外側のparcelを捨てず最寄りaggregate chunkへ割り当て、明示zoneは都市全体で最大の別用途需要ではなく自身の用途を評価する。人口・建物とも0の場合は、道路と電力・上下水を必須のまま需要・最低地価を越えて最初の住宅1棟だけを着工し、以後は通常判定へ戻す
 - [x] ゾーニング時の道路沿い候補gridをcursor周辺限定から全道路cacheへ変更し、標準奥行を10m、上限を12mにする
+- [x] プレイヤーのzone paintをcell単位の単一値にし、別用途・別密度の再塗装は積層ではなく置換、同一塗装の連打は冪等にする。再塗装時は旧版の完全一致layerも1件へ畳み込む
 - [x] 石油発電所、給水塔、下水処理場を管線toolから分離し、道路接続・衝突・資金を判定する半透明のbundled Asset配置previewと実utility capacityへ接続する。Phase 1では配置nodeを最寄りaggregate service nodeへ自動接続する
 - [x] 石炭 / 石油 / 原子力 / メガソーラー / 風車 / 給水塔 / 揚水ポンプ / 下水ポンプ / 下水処理 / 埋立地 / 焼却場の11 ProjectをAI Commandから再生成可能にする
 - [x] City Feedの固定demo記事を除去し、建設結果、Advisor診断、News Feedを重要度filter、badge、詳細記事、toastへ接続する。live toastも対応記事を開き、人口も床面積も0の都市ではutility capacity incidentを発生させない

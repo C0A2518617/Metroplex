@@ -3644,10 +3644,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         tutorial_action = game::TutorialAction::RoadBuilt;
                     } else if constexpr (std::is_same_v<T, ui::ApplyZoneCommand>) {
                         if (payload.areas.empty()) {
-                            result.entity_id = zoning.create_rectangle(payload.area, payload.type,
+                            result.entity_id = zoning.paint_rectangle(payload.area, payload.type,
                                 std::clamp(payload.density, 0, 4));
                         } else {
-                            const auto ids = zoning.create_rectangles(payload.areas, payload.type,
+                            const auto ids = zoning.paint_rectangles(payload.areas, payload.type,
                                 std::clamp(payload.density, 0, 4));
                             result.entity_id = ids.empty() ? 0U : ids.front();
                         }

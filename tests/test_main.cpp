@@ -7027,6 +7027,28 @@ void zoning_tests() {
     CHECK(zoning.create_rectangle(full_chunk(0), ZoningDesignationType::Residential) == residential_id);
     CHECK(zoning.designations().size() == designation_count);
 
+    world::ChunkWorld paint_world({1'000, 1, 0xA11CEULL});
+    ZoningSystem paint_zoning(paint_world);
+    const ZoningRect paint_cell{1.0, 1.0, 2.0, 2.0};
+    const auto painted_id = paint_zoning.paint_rectangle(
+        paint_cell, ZoningDesignationType::Residential, 1);
+    CHECK(painted_id != 0U);
+    CHECK(paint_zoning.paint_rectangle(
+        paint_cell, ZoningDesignationType::Commercial, 4) == painted_id);
+    CHECK(paint_zoning.designations().size() == 1U);
+    CHECK(paint_zoning.designations()[0].type == ZoningDesignationType::Commercial);
+    CHECK(paint_zoning.designations()[0].priority == 4);
+    CHECK(paint_zoning.paint_rectangle(
+        paint_cell, ZoningDesignationType::Commercial, 4) == painted_id);
+    CHECK(paint_zoning.designations().size() == 1U);
+    CHECK(paint_zoning.create_rectangle(
+        paint_cell, ZoningDesignationType::Industrial, 2) != 0U);
+    CHECK(paint_zoning.designations().size() == 2U);
+    CHECK(paint_zoning.paint_rectangle(
+        paint_cell, ZoningDesignationType::Residential, 1) == painted_id);
+    CHECK(paint_zoning.designations().size() == 1U);
+    CHECK(paint_zoning.designations()[0].type == ZoningDesignationType::Residential);
+
     world::ChunkWorld erase_world({1'000, 1, 0xE2A5EU});
     ZoningSystem erase_zoning(erase_world);
     const ZoningRect erase_area{-10'000.0, -10'000.0, 10'000.0, 10'000.0};

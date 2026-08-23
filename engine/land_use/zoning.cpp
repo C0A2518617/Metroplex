@@ -4,6 +4,7 @@
 #include <bit>
 #include <chrono>
 #include <cmath>
+#include <iterator>
 #include <limits>
 
 namespace metroplex::land_use {
@@ -36,16 +37,20 @@ bool overlaps(const ZoningRect& left, const ZoningRect& right) noexcept {
         left_bounds.minimum_z < right_bounds.maximum_z && left_bounds.maximum_z > right_bounds.minimum_z;
 }
 
+bool same_area(const ZoningRect& left, const ZoningRect& right) noexcept {
+    constexpr double epsilon = 1.0e-7;
+    return std::abs(left.minimum_x - right.minimum_x) <= epsilon &&
+        std::abs(left.minimum_z - right.minimum_z) <= epsilon &&
+        std::abs(left.maximum_x - right.maximum_x) <= epsilon &&
+        std::abs(left.maximum_z - right.maximum_z) <= epsilon &&
+        std::abs(std::remainder(left.rotation - right.rotation,
+            6.2831853071795864769)) <= epsilon;
+}
+
 bool same_designation(const ZoningDesignation& designation, const ZoningRect& area,
     ZoningDesignationType type, std::int32_t priority) noexcept {
-    constexpr double epsilon = 1.0e-7;
     return designation.type == type && designation.priority == priority &&
-        std::abs(designation.area.minimum_x - area.minimum_x) <= epsilon &&
-        std::abs(designation.area.minimum_z - area.minimum_z) <= epsilon &&
-        std::abs(designation.area.maximum_x - area.maximum_x) <= epsilon &&
-        std::abs(designation.area.maximum_z - area.maximum_z) <= epsilon &&
-        std::abs(std::remainder(designation.area.rotation - area.rotation,
-            6.2831853071795864769)) <= epsilon;
+        same_area(designation.area, area);
 }
 
 struct ZoningMapping {
@@ -322,6 +327,55 @@ std::vector<std::uint64_t> ZoningSystem::create_rectangles(
         ids.push_back(id);
         const auto area_chunks = affected_chunks(area);
         affected.insert(affected.end(), area_chunks.begin(), area_chunks.end());
+    }
+    std::sort(affected.begin(), affected.end());
+    affected.erase(std::unique(affected.begin(), affected.end()), affected.end());
+    if (!affected.empty()) refresh_chunks(affected);
+    else last_edit_metrics_ = {};
+    return ids;
+}
+
+std::uint64_t ZoningSystem::paint_rectangle(
+    ZoningRect area, ZoningDesignationType type, std::int32_t priority) {
+    const std::array areas{area};
+    const auto ids = paint_rectangles(areas, type, priority);
+    return ids.empty() ? 0U : ids.front();
+}
+
+std::vector<std::uint64_t> ZoningSystem::paint_rectangles(
+    std::span<const ZoningRect> areas, ZoningDesignationType type, std::int32_t priority) {
+    std::vector<std::uint64_t> ids;
+    std::vector<std::size_t> affected;
+    ids.reserve(areas.size());
+    for (auto area : areas) {
+        area = normalized_rect(area);
+        if (area.minimum_x >= area.maximum_x || area.minimum_z >= area.maximum_z) continue;
+        const auto existing = std::find_if(designations_.begin(), designations_.end(),
+            [&](const auto& designation) { return same_area(designation.area, area); });
+        if (existing == designations_.end()) {
+            const auto id = splitmix64(config_.seed ^ next_serial_++);
+            designations_.push_back({id, area, type, priority});
+            ids.push_back(id);
+            const auto area_chunks = affected_chunks(area);
+            affected.insert(affected.end(), area_chunks.begin(), area_chunks.end());
+            continue;
+        }
+
+        const auto id = existing->id;
+        const bool changed = existing->type != type || existing->priority != priority;
+        existing->area = area;
+        existing->type = type;
+        existing->priority = priority;
+        // Collapse exact legacy layers while this cell is being repainted.
+        const auto duplicate_begin = std::remove_if(std::next(existing), designations_.end(),
+            [&](const auto& designation) { return same_area(designation.area, area); });
+        const bool collapsed_duplicates = duplicate_begin != designations_.end();
+        designations_.erase(duplicate_begin, designations_.end());
+        ids.push_back(id);
+        if (changed || collapsed_duplicates) {
+            const auto area_chunks = affected_chunks(area);
+            affected.insert(affected.end(), area_chunks.begin(), area_chunks.end());
+        }
     }
     std::sort(affected.begin(), affected.end());
     affected.erase(std::unique(affected.begin(), affected.end()), affected.end());
