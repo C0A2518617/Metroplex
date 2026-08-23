@@ -3,6 +3,7 @@
 #include "engine/graphics/asset_preview.h"
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
 #include <unordered_map>
 
@@ -11,6 +12,12 @@ namespace {
 
 constexpr std::size_t maximum_vertices = 1'000'000U;
 constexpr std::size_t maximum_indices = 3'000'000U;
+constexpr std::uint64_t revision_offset = 1469598103934665603ULL;
+
+std::uint64_t mix_revision(std::uint64_t hash, std::uint64_t value) noexcept {
+    hash ^= value + 0x9E3779B97F4A7C15ULL + (hash << 6U) + (hash >> 2U);
+    return hash;
+}
 
 struct RevisionHash {
     std::size_t operator()(const assets::AssetRevision& revision) const noexcept {
@@ -80,6 +87,45 @@ bool append_transformed(RoadRenderMesh& destination, const RoadRenderMesh& sourc
 }
 
 } // namespace
+
+std::uint64_t growable_building_mesh_revision(
+    const building::ParcelBuildingSystem& system,
+    const terrain::TerrainHeightfield* terrain,
+    std::uint64_t tick) {
+    auto hash = revision_offset;
+    for (const auto& building : system.buildings()) {
+        if (building.lifecycle == building::BuildingLifecycleState::Demolished) continue;
+        const auto* binding = system.asset_binding(building.id);
+        const auto* parcel = system.find(building.parcel);
+        if (binding == nullptr || parcel == nullptr) continue;
+        hash = mix_revision(hash, building.id);
+        for (const auto word : binding->revision.id.words) hash = mix_revision(hash, word);
+        hash = mix_revision(hash, binding->revision.revision);
+        hash = mix_revision(hash, std::bit_cast<std::uint32_t>(binding->scale));
+        hash = mix_revision(hash, std::bit_cast<std::uint64_t>(parcel->footprint.center_x));
+        hash = mix_revision(hash, std::bit_cast<std::uint64_t>(parcel->footprint.center_z));
+        hash = mix_revision(hash, std::bit_cast<std::uint64_t>(parcel->footprint.rotation));
+        const auto ground = terrain == nullptr ? 0.0F : static_cast<float>(
+            terrain->sample_render_height(parcel->footprint.center_x, parcel->footprint.center_z));
+        hash = mix_revision(hash, std::bit_cast<std::uint32_t>(ground));
+        const bool constructing =
+            building.lifecycle == building::BuildingLifecycleState::UnderConstruction;
+        hash = mix_revision(hash, constructing ? 1U : 0U);
+        if (constructing) {
+            const auto elapsed = tick > building.construction_started_tick ?
+                tick - building.construction_started_tick : 0U;
+            const auto duration = std::max<std::uint64_t>(1U, building.construction_duration);
+            constexpr std::uint64_t construction_steps = 16U;
+            const auto step = std::min(construction_steps,
+                static_cast<std::uint64_t>(static_cast<long double>(elapsed) *
+                    construction_steps / duration));
+            hash = mix_revision(hash, building.construction_started_tick);
+            hash = mix_revision(hash, building.construction_duration);
+            hash = mix_revision(hash, step);
+        }
+    }
+    return hash;
+}
 
 bool build_growable_building_mesh(const building::ParcelBuildingSystem& system,
     const assets::GrowableBuildingCatalog& catalog, const std::filesystem::path& asset_root,

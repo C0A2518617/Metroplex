@@ -102,6 +102,10 @@ public:
     // overlay updated at the fixed vehicle cadence.
     void set_rail_mesh(const RoadRenderMesh& mesh);
     void set_rail_train_mesh(const RoadRenderMesh& mesh);
+    // Authored growable buildings are static world geometry. Keeping them out
+    // of the cursor/overlay preview prevents a full-city CPU copy and upload
+    // whenever the pointer moves.
+    void set_authored_building_mesh(const RoadRenderMesh& mesh);
     void set_preview_mesh(const RoadRenderMesh& mesh);
     void set_player_ui_mesh(const ui::PlayerUiMesh& mesh);
     void update_metro_overview(const MetroOverviewMesh& overview);
@@ -456,6 +460,11 @@ private:
     Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> building_texture_heap_;
     std::uint32_t building_texture_slices_ = 0;
     std::size_t building_texture_bytes_ = 0;
+    std::unique_ptr<Dx12Buffer> authored_building_vertex_buffer_;
+    std::unique_ptr<Dx12Buffer> authored_building_index_buffer_;
+    std::unique_ptr<Dx12Buffer> authored_building_traffic_buffer_;
+    std::uint32_t authored_building_index_count_ = 0U;
+    std::size_t authored_building_used_bytes_ = 0U;
     Microsoft::WRL::ComPtr<ID3D12Resource> road_texture_array_;
     Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> road_texture_heap_;
     std::uint32_t road_texture_slices_ = 0;

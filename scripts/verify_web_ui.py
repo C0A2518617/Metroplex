@@ -86,6 +86,7 @@ def main() -> int:
         html = html_path.read_text(encoding="utf-8")
         icon_runtime = icon_runtime_path.read_text(encoding="utf-8")
         native_app = (root / "engine/app/main.cpp").read_text(encoding="utf-8")
+        native_renderer = (root / "engine/graphics/dx12/dx12_renderer.cpp").read_text(encoding="utf-8")
         width, height, color_type = read_png_header(png_path)
     except (OSError, UnicodeError, ValueError) as error:
         print(f"ERROR: {error}", file=sys.stderr)
@@ -139,6 +140,15 @@ def main() -> int:
                   "statistics UI is missing selectable history periods or signed-axis rendering")
     check.require('.slice(-12)' not in html,
                   "statistics UI still discards retained history before period selection")
+    check.require(all(token in native_app for token in (
+                      'for (std::size_t sample = 0U; sample < series.size(); ++sample)',
+                      'for (std::size_t sample = 0U; sample < history_count; ++sample)')),
+                  "native WebView snapshot still truncates retained history before period selection")
+    check.require(re.search(r'append_asset_mesh\([^;]*authored_building_mesh', native_app) is None and
+                  'renderer.set_authored_building_mesh(authored_building_mesh)' in native_app and
+                  'void Dx12Renderer::set_authored_building_mesh' in native_renderer and
+                  'growable_building_mesh_revision(' in native_app,
+                  "authored city buildings have regressed into transient preview uploads")
     check.require(all(token in native_app for token in (
                       '"zoningResidentialTotal"', '"zoningOfficeProperties"',
                       '"jobsCommercialAvailable"', '"jobsOfficeFilled"')),

@@ -82,6 +82,7 @@ Codex向け開発タスク。マーケティング作業、Steamworks入力、�
 - [x] Close viewのterrain height sample memo、moving trainをstatic rail meshからdynamic overlayへ分離
 - [x] fixed simulation phase計測を追加し、同期fiscal log I/O spikeを除去
 - [x] unchanged utility solveのdeterministic cadence再利用
+- [x] authored建物meshをroad / zoning / facility / rail / cursor previewから分離。年齢・入居率等を除外したvisual revisionと16段階の建設進捗で、pointer移動・通常simulation tickごとの街全体mesh再生成 / CPU copy / GPU uploadを除去
 - [ ] 地上/地下view切替、Tunnel入口、Terrain干渉、編集後再生成の現HEAD実UI総合回帰
 - [ ] 最新HEAD strict 3-run、60分soak、大都市・大量列車fixture
 
@@ -94,7 +95,7 @@ Codex向け開発タスク。マーケティング作業、Steamworks入力、�
 - [x] 統計の人口 / 就業 / 混雑 / 鉄道旅客 / 資金 / 収支をbounded historyへ接続。未実装の気温 / GDP / 地価 / 年齢別は未接続と明示
 - [x] 統計へ住宅 / 商業 / 工業 / オフィス別のゾーン合計・予定parcel・完成物件、および用途別の求人・雇用済み系列を追加。C / I / Oは完成建物容量と実雇用へ接続し、未実装の住宅内就業は0として明示
 - [x] 統計へ失業率、労働力 / 就業者 / 失業者 / 求人総数 / 空き求人、住宅容量 / 入居戸数 / 空室率、R / C / I / O需要、歳入 / 歳出を追加し、native bounded historyと複数系列切替へ接続
-- [x] 統計の表示期間を12か月 / 3年 / 5年 / 10年 / 全履歴から切替可能にし、負の財政値を0線付きの適正な縦軸範囲へ表示
+- [x] 統計の表示期間を12か月 / 3年 / 5年 / 10年 / 全履歴から切替可能にし、native snapshotの直近12件固定切捨てを除去。負の財政値を0線付きの適正な縦軸範囲へ表示
 - [x] 財政の実収支・内訳・準備金・債務・財政ストレスを表示し、住宅 / 商業 / 工業 / オフィス税率を`SetTaxRateCommand`へ接続
 - [x] City Feed / Advisor / Tutorial / ポーズメニュー / Asset Builderの主要表示を日本語へ統一し、Advisor固定ダミーカードを実診断へ置換
 - [~] 維持費個別設定、債券操作、設定画面、Load、MOD管理は未接続。UIは準備中表示または操作無効化済み

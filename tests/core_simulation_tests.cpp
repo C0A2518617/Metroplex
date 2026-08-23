@@ -3,6 +3,7 @@
 #include "engine/building/parcel_building.h"
 #include "engine/building/zoned_parcel_bridge.h"
 #include "engine/graphics/parcel_buildings.h"
+#include "engine/graphics/growable_building_mesh.h"
 #include "engine/freight/logistics_system.h"
 #include "engine/persistence/core_simulation_save.h"
 #include "engine/persistence/building_save.h"
@@ -618,6 +619,9 @@ void authored_growable_redevelopment_tests() {
     CHECK(system.metrics().redevelopment_count == 2U);
     const auto* high_binding = system.asset_binding(stable_id);
     CHECK(high_binding != nullptr && high_binding->revision != low_revision);
+    const auto visual_revision = graphics::growable_building_mesh_revision(system, nullptr, 700U);
+    for (std::uint64_t tick = 700U; tick < 720U; ++tick) (void)system.tick(tick, input, true);
+    CHECK(graphics::growable_building_mesh_revision(system, nullptr, 720U) == visual_revision);
 
     const auto path = std::filesystem::temp_directory_path() /
         "metroplex_authored_growable.mplxbuild";
@@ -638,6 +642,12 @@ void authored_growable_redevelopment_tests() {
         &fallback_metrics);
     CHECK(!restored.authored_asset_available(stable_id) &&
         fallback_metrics.visual_buildings == 1U && !fallback_pages.empty());
+    const auto restored_visual_revision =
+        graphics::growable_building_mesh_revision(restored, nullptr, 720U);
+    CHECK(restored.demolish({restored.buildings().front().id,
+        restored.buildings().front().generation}));
+    CHECK(graphics::growable_building_mesh_revision(restored, nullptr, 720U) !=
+        restored_visual_revision);
     std::error_code cleanup;
     std::filesystem::remove(path, cleanup);
 }

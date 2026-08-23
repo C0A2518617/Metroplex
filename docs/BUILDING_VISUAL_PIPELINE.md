@@ -28,6 +28,14 @@ draw per non-empty LOD batch per visible page. The current prototype uses the
 shared low-poly building mesh for all three batches; separate mesh payloads and
 camera-distance hysteresis are reserved for a later asset-format phase.
 
+Authored growable assets use a dedicated DEFAULT-heap world mesh. A visual-only
+revision ignores simulation age, occupancy, and condition; it changes for
+placement, immutable Asset binding, terrain grounding, utility facilities, and
+one of 16 bounded construction-progress steps. The mesh is never appended to
+transient road, zoning, facility, rail, or cursor previews. Pointer movement,
+overlay refreshes, and ordinary occupancy ticks therefore no longer rebuild,
+copy, or upload the whole city.
+
 The GPU instance layout is 40 bytes: position, rotation/scale, archetype size,
 asset ID, and packed visual flags. Missing asset IDs fall back to the first
 validated catalog asset. An empty or invalid catalog is rejected at projection

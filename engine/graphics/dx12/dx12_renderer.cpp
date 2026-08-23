@@ -2002,6 +2002,46 @@ void Dx12Renderer::set_preview_mesh(const RoadRenderMesh& mesh) {
     ++preview_revision_;
 }
 
+void Dx12Renderer::set_authored_building_mesh(const RoadRenderMesh& mesh) {
+    if (!initialized_) return;
+    if (mesh.vertices.empty() || mesh.indices.empty()) {
+        retire_default_buffer(authored_building_vertex_buffer_);
+        retire_default_buffer(authored_building_index_buffer_);
+        retire_default_buffer(authored_building_traffic_buffer_);
+        authored_building_index_count_ = 0U;
+        authored_building_used_bytes_ = 0U;
+        return;
+    }
+
+    const auto vertex_bytes = std::as_bytes(std::span<const RoadRenderVertex>(mesh.vertices));
+    const auto index_bytes = std::as_bytes(std::span<const std::uint32_t>(mesh.indices));
+    const std::vector<std::uint8_t> traffic_values(mesh.vertices.size(), 254U);
+    const auto traffic_bytes = std::as_bytes(std::span<const std::uint8_t>(traffic_values));
+    const auto capacity_for = [](std::size_t bytes) {
+        return align_up(std::max<std::size_t>(4096U, bytes + bytes / 4U), 4096U);
+    };
+    if (!authored_building_vertex_buffer_ || authored_building_vertex_buffer_->cpu_visible() ||
+        authored_building_vertex_buffer_->size_bytes() < vertex_bytes.size_bytes()) {
+        replace_default_buffer(authored_building_vertex_buffer_, capacity_for(vertex_bytes.size_bytes()));
+    }
+    if (!authored_building_index_buffer_ || authored_building_index_buffer_->cpu_visible() ||
+        authored_building_index_buffer_->size_bytes() < index_bytes.size_bytes()) {
+        replace_default_buffer(authored_building_index_buffer_, capacity_for(index_bytes.size_bytes()));
+    }
+    if (!authored_building_traffic_buffer_ || authored_building_traffic_buffer_->cpu_visible() ||
+        authored_building_traffic_buffer_->size_bytes() < traffic_bytes.size_bytes()) {
+        replace_default_buffer(authored_building_traffic_buffer_, capacity_for(traffic_bytes.size_bytes()));
+    }
+    queue_default_upload(*authored_building_vertex_buffer_, vertex_bytes);
+    queue_default_upload(*authored_building_index_buffer_, index_bytes);
+    queue_default_upload(*authored_building_traffic_buffer_, traffic_bytes);
+    authored_building_index_count_ = static_cast<std::uint32_t>(mesh.indices.size());
+    authored_building_used_bytes_ = vertex_bytes.size_bytes() + index_bytes.size_bytes() +
+        traffic_bytes.size_bytes();
+    frame_metrics_.last_upload_bytes += authored_building_used_bytes_;
+    ++frame_metrics_.rebuild_count;
+}
+
 void Dx12Renderer::set_water_mesh(const RoadRenderMesh& mesh) {
     if (!initialized_) return;
     pending_water_ = mesh;
@@ -3427,6 +3467,25 @@ void Dx12Renderer::render_frame() {
         frame_metrics_.triangles += index_count_ / 3U;
     }
     command_list_->SetPipelineState(preview_pipeline_state_.Get());
+    if (draw_buildings && authored_building_vertex_buffer_ && authored_building_index_buffer_ &&
+        authored_building_traffic_buffer_ && authored_building_index_count_ > 0U) {
+        if (building_texture_heap_) {
+            ID3D12DescriptorHeap* descriptor_heaps[]{building_texture_heap_.Get()};
+            command_list_->SetDescriptorHeaps(1U, descriptor_heaps);
+            command_list_->SetGraphicsRootDescriptorTable(1U,
+                building_texture_heap_->GetGPUDescriptorHandleForHeapStart());
+            command_list_->SetGraphicsRoot32BitConstant(2U, building_texture_slices_, 0U);
+        }
+        const D3D12_VERTEX_BUFFER_VIEW vertex_views[] = {
+            authored_building_vertex_buffer_->vertex_buffer_view(sizeof(RoadRenderVertex)),
+            authored_building_traffic_buffer_->vertex_buffer_view(sizeof(std::uint8_t))};
+        const auto index_view = authored_building_index_buffer_->index_buffer_view();
+        command_list_->IASetVertexBuffers(0, 2, vertex_views);
+        command_list_->IASetIndexBuffer(&index_view);
+        command_list_->DrawIndexedInstanced(authored_building_index_count_, 1, 0, 0, 0);
+        ++frame_metrics_.draw_calls;
+        frame_metrics_.triangles += authored_building_index_count_ / 3U;
+    }
     if (preview_vertex_buffers_[frame_index_] && preview_index_buffers_[frame_index_] &&
         preview_traffic_buffers_[frame_index_] && !pending_preview_.indices.empty()) {
         if (building_texture_heap_) {
@@ -3747,6 +3806,11 @@ void Dx12Renderer::shutdown() noexcept {
     instance_batches_.clear();
     building_vertex_buffer_.reset();
     building_index_buffer_.reset();
+    authored_building_vertex_buffer_.reset();
+    authored_building_index_buffer_.reset();
+    authored_building_traffic_buffer_.reset();
+    authored_building_index_count_ = 0U;
+    authored_building_used_bytes_ = 0U;
     building_texture_array_.Reset();
     building_texture_heap_.Reset();
     road_texture_array_.Reset();

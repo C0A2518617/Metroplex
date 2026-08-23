@@ -17,6 +17,15 @@ struct GrowableBuildingMeshMetrics {
     std::uint64_t skipped_limits = 0U;
 };
 
+// Hash only inputs that can change the authored world geometry. Simulation
+// values such as occupancy, condition, and age must not force a full-city mesh
+// rebuild. Construction progress is deliberately quantized to bounded visual
+// steps so a growing city cannot rebuild every authored building every tick.
+[[nodiscard]] std::uint64_t growable_building_mesh_revision(
+    const building::ParcelBuildingSystem& system,
+    const terrain::TerrainHeightfield* terrain,
+    std::uint64_t tick);
+
 [[nodiscard]] bool build_growable_building_mesh(
     const building::ParcelBuildingSystem& system,
     const assets::GrowableBuildingCatalog& catalog,
