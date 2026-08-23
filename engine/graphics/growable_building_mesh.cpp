@@ -28,8 +28,53 @@ struct RevisionHash {
     }
 };
 
+struct ConstructionMeshKey {
+    assets::AssetRevision revision{};
+    std::uint8_t step = 0U;
+
+    bool operator==(const ConstructionMeshKey&) const noexcept = default;
+};
+
+struct ConstructionMeshKeyHash {
+    std::size_t operator()(const ConstructionMeshKey& key) const noexcept {
+        auto value = RevisionHash{}(key.revision);
+        value ^= static_cast<std::size_t>(key.step) + 0x9e3779b9U +
+            (value << 6U) + (value >> 2U);
+        return value;
+    }
+};
+
+struct MeshTemplateCache {
+    std::filesystem::path asset_root;
+    std::unordered_map<assets::AssetRevision, RoadRenderMesh, RevisionHash> authored;
+    std::unordered_map<ConstructionMeshKey, RoadRenderMesh,
+        ConstructionMeshKeyHash> construction;
+};
+
+MeshTemplateCache& mesh_template_cache(const std::filesystem::path& asset_root) {
+    thread_local MeshTemplateCache cache;
+    const auto normalized_root = asset_root.lexically_normal();
+    if (cache.asset_root != normalized_root) {
+        cache = {};
+        cache.asset_root = normalized_root;
+    }
+    return cache;
+}
+
+constexpr std::uint64_t construction_steps = 16U;
+
+std::uint8_t construction_step(const building::BuildingEntity& building,
+    std::uint64_t tick) noexcept {
+    const auto elapsed = tick > building.construction_started_tick ?
+        tick - building.construction_started_tick : 0U;
+    const auto duration = std::max<std::uint64_t>(1U, building.construction_duration);
+    return static_cast<std::uint8_t>(std::min(construction_steps,
+        static_cast<std::uint64_t>(static_cast<long double>(elapsed) *
+            construction_steps / duration)));
+}
+
 assets::AssetDocument construction_proxy(const assets::AssetDocument& source,
-    const building::BuildingEntity& building, std::uint64_t tick) {
+    std::uint8_t step) {
     assets::AssetDocument proxy;
     proxy.id = assets::make_test_asset_uuid(0x434F4E5354525543ULL);
     proxy.name = "Construction proxy";
@@ -38,11 +83,8 @@ assets::AssetDocument construction_proxy(const assets::AssetDocument& source,
         {"Concrete", "concrete001", 0.02F, 0.92F, 0.0F, {0.48F,0.50F,0.52F,1.0F}, 2.0F},
         {"Structure", "totan", 0.04F, 0.76F, 0.0F, {0.62F,0.64F,0.66F,1.0F}, 3.0F},
     };
-    const auto elapsed = tick > building.construction_started_tick ?
-        tick - building.construction_started_tick : 0U;
-    const auto progress = building.construction_duration == 0U ? 1.0F :
-        std::clamp(static_cast<float>(elapsed) /
-            static_cast<float>(building.construction_duration), 0.08F, 1.0F);
+    const auto progress = std::clamp(static_cast<float>(step) /
+        static_cast<float>(construction_steps), 0.08F, 1.0F);
     float full_height = 3.0F;
     for (const auto& object : source.objects)
         full_height = std::max(full_height, object.position[1] + object.dimensions[1] * 0.5F);
@@ -112,16 +154,9 @@ std::uint64_t growable_building_mesh_revision(
             building.lifecycle == building::BuildingLifecycleState::UnderConstruction;
         hash = mix_revision(hash, constructing ? 1U : 0U);
         if (constructing) {
-            const auto elapsed = tick > building.construction_started_tick ?
-                tick - building.construction_started_tick : 0U;
-            const auto duration = std::max<std::uint64_t>(1U, building.construction_duration);
-            constexpr std::uint64_t construction_steps = 16U;
-            const auto step = std::min(construction_steps,
-                static_cast<std::uint64_t>(static_cast<long double>(elapsed) *
-                    construction_steps / duration));
             hash = mix_revision(hash, building.construction_started_tick);
             hash = mix_revision(hash, building.construction_duration);
-            hash = mix_revision(hash, step);
+            hash = mix_revision(hash, construction_step(building, tick));
         }
     }
     return hash;
@@ -133,7 +168,19 @@ bool build_growable_building_mesh(const building::ParcelBuildingSystem& system,
     GrowableBuildingMeshMetrics* output_metrics, std::string* error) {
     GrowableBuildingMeshMetrics metrics;
     RoadRenderMesh generated;
-    std::unordered_map<assets::AssetRevision, RoadRenderMesh, RevisionHash> cache;
+    // Appending one authored template per building used to reserve exactly the
+    // next size on every iteration. A synchronized construction wave therefore
+    // copied the accumulated city mesh hundreds of times. Built-in authored
+    // buildings stay below these conservative template estimates; the hard
+    // mesh limits still protect unusually large imported assets.
+    const auto building_count = system.buildings().size();
+    generated.vertices.reserve(std::min(maximum_vertices,
+        building_count > maximum_vertices / 128U ? maximum_vertices :
+            building_count * 128U));
+    generated.indices.reserve(std::min(maximum_indices,
+        building_count > maximum_indices / 192U ? maximum_indices :
+            building_count * 192U));
+    auto& templates = mesh_template_cache(asset_root);
     for (const auto& building : system.buildings()) {
         if (building.lifecycle == building::BuildingLifecycleState::Demolished) continue;
         const auto* binding = system.asset_binding(building.id);
@@ -143,14 +190,22 @@ bool build_growable_building_mesh(const building::ParcelBuildingSystem& system,
         if (document == nullptr || parcel == nullptr) { ++metrics.missing_revisions; continue; }
         RoadRenderMesh mesh;
         if (building.lifecycle == building::BuildingLifecycleState::UnderConstruction) {
-            const auto proxy = construction_proxy(*document, building, tick);
-            if (!build_asset_preview_mesh(asset_root, proxy, mesh, error)) return false;
+            const ConstructionMeshKey key{binding->revision,
+                construction_step(building, tick)};
+            const auto found = templates.construction.find(key);
+            if (found == templates.construction.end()) {
+                const auto proxy = construction_proxy(*document, key.step);
+                if (!build_asset_preview_mesh(asset_root, proxy, mesh, error)) return false;
+                templates.construction.emplace(key, mesh);
+            } else {
+                mesh = found->second;
+            }
             ++metrics.construction_proxies;
         } else {
-            const auto found = cache.find(binding->revision);
-            if (found == cache.end()) {
+            const auto found = templates.authored.find(binding->revision);
+            if (found == templates.authored.end()) {
                 if (!build_asset_preview_mesh(asset_root, *document, mesh, error)) return false;
-                cache.emplace(binding->revision, mesh);
+                templates.authored.emplace(binding->revision, mesh);
             } else mesh = found->second;
         }
         const auto ground = terrain == nullptr ? 0.0F : static_cast<float>(

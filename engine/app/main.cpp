@@ -1774,8 +1774,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             throw std::runtime_error("could not initialize corridor runtime: " + corridor_restore_error);
         }
         const auto road_visual_registry = graphics::RoadVisualRegistry::make_default();
-        auto road_visual_snapshot = graphics::build_road_visual_snapshot(road_source, road_visual_registry, road_benchmark_count > 0U ? 512.0 : 4.0);
-        graphics::RoadRenderPageCache road_cache(road_benchmark_count > 0U ? 512.0 : 4.0);
+        const double road_render_page_size = road_benchmark_count > 0U ? 512.0 :
+            render_benchmark ? 4.0 : 32.0;
+        auto road_visual_snapshot = graphics::build_road_visual_snapshot(
+            road_source, road_visual_registry, road_render_page_size);
+        graphics::RoadRenderPageCache road_cache(road_render_page_size);
         terrain::TerrainConfig terrain_config{};
 #ifdef METROPLEX_RENDER_BENCHMARK
         terrain_config.seed = 0x4D4554524F504C58ULL;
@@ -2170,7 +2173,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             graphics::BuildingAssetCatalog::make_procedural_generalized(), &visual_development);
         building_projection.set_road_source(&road_source);
         building_projection.set_terrain(&terrain_heightfield);
-        building_projection.project_all();
+        // Rendering below consumes parcel_visual_pages; the generalized
+        // projection is retained only as the fallback asset catalog. Running
+        // its legacy city-wide lot generator here would create a second,
+        // invisible building city beside the authoritative parcel system.
         auto parcel_visual_pages = graphics::project_parcel_buildings(parcel_buildings, building_projection.assets(), 0U, nullptr, &terrain_heightfield);
         graphics::RoadRenderMesh authored_building_mesh;
         graphics::GrowableBuildingMeshMetrics authored_building_metrics;
@@ -3303,7 +3309,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             cached_rail_render_bounds = {1.0, 1.0, -1.0, -1.0};
             renderer.set_terrain_material(terrain_config.fixture, terrain_config.seed,
                 static_cast<float>(terrain_config.water_level), terrain_debug_mode);
-            compile_routing(); building_projection.project_all(); parcel_visual_pages = graphics::project_parcel_buildings(parcel_buildings, building_projection.assets(), utility_tick, nullptr, &terrain_heightfield); (void)rebuild_authored_buildings(); append_visual_scene_building();
+            compile_routing(); parcel_visual_pages = graphics::project_parcel_buildings(parcel_buildings, building_projection.assets(), utility_tick, nullptr, &terrain_heightfield); (void)rebuild_authored_buildings(); append_visual_scene_building();
             advisor_notifications = ui::NotificationCenter{}; advisor_system = ui::AdvisorSystem{}; city_news = ui::NewsFeed{};
             std::uint64_t restored_audio_milestones = 0U;
             for (const auto& milestone : game_session.milestones()) if (milestone.completed)
@@ -4668,6 +4674,20 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             double cpu_ms = 0.0;
             double gpu_ms = 0.0;
             double sim_ms = 0.0;
+            double sim_rail_ms = 0.0;
+            double sim_routing_ms = 0.0;
+            double sim_economy_ms = 0.0;
+            double sim_utility_ms = 0.0;
+            double sim_housing_ms = 0.0;
+            double sim_goods_ms = 0.0;
+            double sim_migration_ms = 0.0;
+            double sim_land_use_ms = 0.0;
+            double sim_civic_development_ms = 0.0;
+            double sim_parcel_projection_ms = 0.0;
+            double sim_parcel_updates_ms = 0.0;
+            double sim_visual_projection_ms = 0.0;
+            double sim_outcomes_finance_ms = 0.0;
+            double sim_session_ms = 0.0;
             double draw_calls = 0.0;
             double instance_draws = 0.0;
             double triangles = 0.0;
@@ -4712,6 +4732,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             double land_use_ms = 0.0;
             double civic_development_ms = 0.0;
             double parcel_projection_ms = 0.0;
+            double parcel_updates_ms = 0.0;
+            double visual_projection_ms = 0.0;
             double outcomes_finance_ms = 0.0;
             double session_ms = 0.0;
             std::uint32_t utility_update_calls = 0U;
@@ -8175,15 +8197,16 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     ++simulation_steps;
                 }
                 frame_simulation_diagnostics = {};
-                if (render_benchmark && simulation_steps != 0U) {
+                const bool measure_simulation = render_benchmark || !perf_capture_path.empty();
+                if (measure_simulation && simulation_steps != 0U) {
                     frame_simulation_diagnostics.first_tick = utility_tick + 1U;
                     frame_simulation_diagnostics.last_tick = utility_tick + simulation_steps;
                 }
                 const auto simulation_started = std::chrono::steady_clock::now();
                 const auto simulation_thread_cpu_started =
-                    render_benchmark && simulation_steps != 0U ? current_thread_cpu_time() : std::nullopt;
+                    measure_simulation && simulation_steps != 0U ? current_thread_cpu_time() : std::nullopt;
                 const auto measure_simulation_phase = [&](double& elapsed_ms, auto&& work) {
-                    if (!render_benchmark) {
+                    if (!measure_simulation) {
                         std::forward<decltype(work)>(work)();
                         return;
                     }
@@ -8232,9 +8255,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     measure_simulation_phase(frame_simulation_diagnostics.utility_ms, [&] {
                         utility_loop.set_demand_inputs(visual_utility_demand_inputs);
                         auto update_reason = water::PopulationUtilityUpdateReason::Reused;
-                        if (render_benchmark) update_reason = utility_loop.update_reason(utility_tick);
+                        if (measure_simulation) update_reason = utility_loop.update_reason(utility_tick);
                         const bool utility_solved = utility_loop.update_if_needed(utility_tick);
-                        if (render_benchmark) {
+                        if (measure_simulation) {
                             ++frame_simulation_diagnostics.utility_update_calls;
                             switch (update_reason) {
                             case water::PopulationUtilityUpdateReason::Reused:
@@ -8357,7 +8380,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         (void)visual_development.tick(utility_tick, zoning, visual_housing, visual_land_use, visual_land_value,
                             visual_economy, visual_transport, visual_goods, utility_loop.services(), power_loop.services(), visual_civic);
                     });
-                    measure_simulation_phase(frame_simulation_diagnostics.parcel_projection_ms, [&] {
+                    bool parcel_visual_update_required = false;
+                    measure_simulation_phase(frame_simulation_diagnostics.parcel_updates_ms, [&] {
                         for (std::size_t i = 0; i < parcel_development_inputs.size(); ++i) {
                             const auto& housing = visual_housing.chunks()[i]; const auto& land = visual_land_use.chunks()[i]; const auto& utility = utility_loop.services()[i]; const auto power_ratio = i < power_loop.services().size() ? power_loop.services()[i].service_ratio : 1.0; auto& input = parcel_development_inputs[i];
                             input.demand[0] = std::clamp(housing.potential_development_pressure, 0.0, 1.0); input.demand[1] = std::clamp(land.commercial.potential_development_pressure, 0.0, 1.0); input.demand[2] = std::clamp(land.industrial.potential_development_pressure, 0.0, 1.0); input.demand[3] = (input.demand[0] + input.demand[1]) * 0.5; input.demand[4] = std::clamp(land.office.potential_development_pressure, 0.0, 1.0);
@@ -8380,7 +8404,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         }
                         const auto parcel_hash_before = parcel_buildings.metrics().state_hash;
                         (void)parcel_buildings.tick(utility_tick + 8U, parcel_development_inputs);
-                        if (parcel_hash_before != parcel_buildings.metrics().state_hash) {
+                        parcel_visual_update_required =
+                            parcel_hash_before != parcel_buildings.metrics().state_hash;
+                    });
+                    measure_simulation_phase(frame_simulation_diagnostics.visual_projection_ms, [&] {
+                        if (parcel_visual_update_required) {
                             parcel_visual_pages = graphics::project_parcel_buildings(parcel_buildings,
                                 building_projection.assets(), utility_tick, nullptr, &terrain_heightfield);
                             (void)rebuild_authored_buildings();
@@ -8393,12 +8421,6 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         (void)visual_outcomes.update(utility_tick);
                         (void)visual_finance.tick(utility_tick, utility_world, visual_economy,
                             visual_housing, visual_land_use, visual_civic, road_source);
-                    });
-                    measure_simulation_phase(frame_simulation_diagnostics.parcel_projection_ms, [&] {
-                        const auto building_hash_before = building_projection.state_hash();
-                        building_projection.synchronize();
-                        building_upload_required = building_upload_required ||
-                            building_hash_before != building_projection.state_hash();
                     });
                     measure_simulation_phase(frame_simulation_diagnostics.session_ms, [&] {
                         const auto economy_totals = visual_economy.totals();
@@ -8448,6 +8470,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         if (game_session.paused_for_critical()) player_ui.speed = ui::SimulationSpeed::Paused;
                     });
                 }
+                frame_simulation_diagnostics.parcel_projection_ms =
+                    frame_simulation_diagnostics.parcel_updates_ms +
+                    frame_simulation_diagnostics.visual_projection_ms;
                 if (simulation_thread_cpu_started) {
                     const auto finished = current_thread_cpu_time();
                     if (finished && *finished >= *simulation_thread_cpu_started) {
@@ -10445,6 +10470,20 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 perf_accumulator.cpu_ms += metrics.cpu_submission_ms;
                 perf_accumulator.gpu_ms += metrics.gpu_frame_ms;
                 perf_accumulator.sim_ms += last_simulation_ms;
+                perf_accumulator.sim_rail_ms += frame_simulation_diagnostics.rail_ms;
+                perf_accumulator.sim_routing_ms += frame_simulation_diagnostics.routing_ms;
+                perf_accumulator.sim_economy_ms += frame_simulation_diagnostics.economy_ms;
+                perf_accumulator.sim_utility_ms += frame_simulation_diagnostics.utility_ms;
+                perf_accumulator.sim_housing_ms += frame_simulation_diagnostics.housing_ms;
+                perf_accumulator.sim_goods_ms += frame_simulation_diagnostics.goods_ms;
+                perf_accumulator.sim_migration_ms += frame_simulation_diagnostics.migration_ms;
+                perf_accumulator.sim_land_use_ms += frame_simulation_diagnostics.land_use_ms;
+                perf_accumulator.sim_civic_development_ms += frame_simulation_diagnostics.civic_development_ms;
+                perf_accumulator.sim_parcel_projection_ms += frame_simulation_diagnostics.parcel_projection_ms;
+                perf_accumulator.sim_parcel_updates_ms += frame_simulation_diagnostics.parcel_updates_ms;
+                perf_accumulator.sim_visual_projection_ms += frame_simulation_diagnostics.visual_projection_ms;
+                perf_accumulator.sim_outcomes_finance_ms += frame_simulation_diagnostics.outcomes_finance_ms;
+                perf_accumulator.sim_session_ms += frame_simulation_diagnostics.session_ms;
                 perf_accumulator.draw_calls += static_cast<double>(metrics.draw_calls);
                 perf_accumulator.instance_draws += static_cast<double>(metrics.instance_draws);
                 perf_accumulator.triangles += static_cast<double>(metrics.triangles);
@@ -10491,6 +10530,20 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         << "\ncpu_ms=" << perf_accumulator.cpu_ms / n
                         << "\ngpu_ms=" << perf_accumulator.gpu_ms / n
                         << "\nsim_ms=" << perf_accumulator.sim_ms / n
+                        << "\nsim_rail_ms=" << perf_accumulator.sim_rail_ms / n
+                        << "\nsim_routing_ms=" << perf_accumulator.sim_routing_ms / n
+                        << "\nsim_economy_ms=" << perf_accumulator.sim_economy_ms / n
+                        << "\nsim_utility_ms=" << perf_accumulator.sim_utility_ms / n
+                        << "\nsim_housing_ms=" << perf_accumulator.sim_housing_ms / n
+                        << "\nsim_goods_ms=" << perf_accumulator.sim_goods_ms / n
+                        << "\nsim_migration_ms=" << perf_accumulator.sim_migration_ms / n
+                        << "\nsim_land_use_ms=" << perf_accumulator.sim_land_use_ms / n
+                        << "\nsim_civic_development_ms=" << perf_accumulator.sim_civic_development_ms / n
+                        << "\nsim_parcel_projection_ms=" << perf_accumulator.sim_parcel_projection_ms / n
+                        << "\nsim_parcel_updates_ms=" << perf_accumulator.sim_parcel_updates_ms / n
+                        << "\nsim_visual_projection_ms=" << perf_accumulator.sim_visual_projection_ms / n
+                        << "\nsim_outcomes_finance_ms=" << perf_accumulator.sim_outcomes_finance_ms / n
+                        << "\nsim_session_ms=" << perf_accumulator.sim_session_ms / n
                         << "\ndraw_calls=" << perf_accumulator.draw_calls / n
                         << "\ninstance_draws=" << perf_accumulator.instance_draws / n
                         << "\ntriangles=" << perf_accumulator.triangles / n
