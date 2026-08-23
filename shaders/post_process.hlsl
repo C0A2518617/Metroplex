@@ -19,6 +19,7 @@ cbuffer PostProcessConstants : register(b0) {
     float aoBias;
     float aoStrength;
     float exposure;
+    float nightFactor;
 };
 
 FullscreenOutput mainVS(uint vertexId : SV_VertexID) {
@@ -98,6 +99,22 @@ float3 acesFilm(float3 color) {
 
 float4 toneMapPS(FullscreenOutput input) : SV_TARGET {
     float3 color = max(0.0f, hdrScene.SampleLevel(linearClamp, input.uv, 0.0f).rgb);
+    if (nightFactor > 0.01f) {
+        // Four stable taps are enough to make HDR lamp heads and windows read
+        // as light sources without a costly full-resolution blur chain.
+        static const float2 bloomDirections[4] = {
+            float2(-1.0f, 0.0f), float2(1.0f, 0.0f),
+            float2(0.0f, -1.0f), float2(0.0f, 1.0f)
+        };
+        float3 bloom = 0.0f;
+        [unroll] for (uint bloomIndex = 0U; bloomIndex < 4U; ++bloomIndex) {
+            const float3 sampleColor = max(0.0f, hdrScene.SampleLevel(linearClamp,
+                input.uv + bloomDirections[bloomIndex] * inverseFullResolution * 3.5f, 0.0f).rgb);
+            const float samplePeak = max(sampleColor.r, max(sampleColor.g, sampleColor.b));
+            bloom += sampleColor * smoothstep(0.82f, 1.65f, samplePeak);
+        }
+        color += bloom * (nightFactor * 0.045f);
+    }
     const float centerDepth = linearViewDepth(sceneDepth.SampleLevel(linearClamp, input.uv, 0.0f));
     float ao = 0.0f;
     float aoWeight = 0.0f;

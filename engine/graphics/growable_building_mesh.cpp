@@ -94,7 +94,8 @@ assets::AssetDocument construction_proxy(const assets::AssetDocument& source,
     proxy.asset_type = assets::AssetBuilderType::Building;
     proxy.materials = {
         {"Concrete", "concrete001", 0.02F, 0.92F, 0.0F, {0.48F,0.50F,0.52F,1.0F}, 2.0F},
-        {"Structure", "totan", 0.04F, 0.76F, 0.0F, {0.62F,0.64F,0.66F,1.0F}, 3.0F},
+        {"Structure", "totan", 0.12F, 0.62F, 0.0F, {0.34F,0.38F,0.42F,1.0F}, 3.0F},
+        {"Safety", "", 0.03F, 0.82F, 0.0F, {0.96F,0.48F,0.08F,1.0F}, 4.0F},
     };
     const auto progress = std::clamp(static_cast<float>(step) /
         static_cast<float>(construction_steps), 0.08F, 1.0F);
@@ -109,14 +110,47 @@ assets::AssetDocument construction_proxy(const assets::AssetDocument& source,
         source.growable.footprint_depth};
     foundation.face_materials.fill(0U);
     proxy.objects.push_back(foundation);
-    assets::AssetObject frame;
-    frame.id = 2U;
-    frame.name = "Rising structure";
-    frame.position = {0.0F, full_height * progress * 0.5F + 0.3F, 0.0F};
-    frame.dimensions = {source.growable.footprint_width * 0.82F,
-        std::max(0.5F, full_height * progress), source.growable.footprint_depth * 0.82F};
-    frame.face_materials.fill(1U);
-    proxy.objects.push_back(frame);
+    const auto built_height = std::max(0.5F, full_height * progress);
+    const auto frame_width = std::max(0.8F, source.growable.footprint_width * 0.82F);
+    const auto frame_depth = std::max(0.8F, source.growable.footprint_depth * 0.82F);
+    const auto column_width = std::clamp(std::min(frame_width, frame_depth) * 0.055F,
+        0.14F, 0.32F);
+    std::uint32_t object_id = 2U;
+    const auto add_box = [&proxy, &object_id](std::string name,
+        std::array<float, 3> position, std::array<float, 3> dimensions,
+        std::uint16_t material) {
+        assets::AssetObject object;
+        object.id = object_id++;
+        object.name = std::move(name);
+        object.position = position;
+        object.dimensions = dimensions;
+        object.face_materials.fill(material);
+        proxy.objects.push_back(std::move(object));
+    };
+    const auto half_x = frame_width * 0.5F - column_width * 0.5F;
+    const auto half_z = frame_depth * 0.5F - column_width * 0.5F;
+    for (const auto x : {-half_x, half_x}) {
+        for (const auto z : {-half_z, half_z}) {
+            add_box("Steel column", {x, built_height * 0.5F + 0.3F, z},
+                {column_width, built_height, column_width}, 1U);
+        }
+    }
+    constexpr float floor_height = 3.0F;
+    for (float floor_y = 0.45F; floor_y <= built_height + 0.01F;
+        floor_y += floor_height) {
+        add_box("Floor slab", {0.0F, floor_y + 0.3F, 0.0F},
+            {frame_width, 0.16F, frame_depth}, 0U);
+    }
+    // The orange top beams make the temporary mesh unmistakably a live
+    // construction state instead of a completed building left underneath.
+    add_box("Safety beam front", {0.0F, built_height + 0.3F, half_z},
+        {frame_width, 0.13F, column_width}, 2U);
+    add_box("Safety beam back", {0.0F, built_height + 0.3F, -half_z},
+        {frame_width, 0.13F, column_width}, 2U);
+    add_box("Safety beam left", {-half_x, built_height + 0.3F, 0.0F},
+        {column_width, 0.13F, frame_depth}, 2U);
+    add_box("Safety beam right", {half_x, built_height + 0.3F, 0.0F},
+        {column_width, 0.13F, frame_depth}, 2U);
     return proxy;
 }
 

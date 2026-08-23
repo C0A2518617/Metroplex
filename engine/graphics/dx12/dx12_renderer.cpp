@@ -534,7 +534,7 @@ void Dx12Renderer::create_post_process_pipeline() {
     parameters[0].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
     parameters[1].ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS;
     parameters[1].Constants.ShaderRegister = 0U;
-    parameters[1].Constants.Num32BitValues = 12U;
+    parameters[1].Constants.Num32BitValues = 13U;
     parameters[1].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
     D3D12_STATIC_SAMPLER_DESC sampler{};
     sampler.Filter = D3D12_FILTER_MIN_MAG_LINEAR_MIP_POINT;
@@ -3588,7 +3588,7 @@ void Dx12Renderer::render_frame() {
     const double near_plane = std::max(0.1, camera_distance * 0.001);
     const double far_plane = std::max(near_plane + 1.0,
         camera_distance + std::max(1024.0, safe_world_height * 16.0));
-    std::array<float, 12U> post_constants{};
+    std::array<float, 13U> post_constants{};
     post_constants[0] = 1.0F / static_cast<float>(extent_.width);
     post_constants[1] = 1.0F / static_cast<float>(extent_.height);
     post_constants[2] = 1.0F / static_cast<float>(ao_width);
@@ -3604,6 +3604,7 @@ void Dx12Renderer::render_frame() {
     // shadows and material lighting still carry the large-scale form.
     post_constants[10] = 0.0F;
     post_constants[11] = solar_lighting.exposure * (visual_quality_ == 2U ? 1.04F : 1.0F);
+    post_constants[12] = solar_lighting.night;
     command_list_->SetGraphicsRoot32BitConstants(1U,
         static_cast<UINT>(post_constants.size()), post_constants.data(), 0U);
     const bool ao_enabled = visual_quality_ != 0U &&

@@ -1026,15 +1026,18 @@ RoadRenderMesh build_road_segment_mesh(const transport::RoadNetworkSource& sourc
             }
         }
 
-        if (lod == CorridorRenderLod::Near && furniture_end - furniture_start > scale * 8.0 &&
-            presentation.road_class >= RoadPresentationClass::Collector) {
+        if (lod == CorridorRenderLod::Near && furniture_end - furniture_start > scale * 8.0) {
             const double spacing = scale *
                 (presentation.road_class == RoadPresentationClass::Expressway ? 38.0 :
-                (presentation.road_class == RoadPresentationClass::Arterial ? 28.0 : 34.0));
+                (presentation.road_class == RoadPresentationClass::Arterial ? 28.0 :
+                (presentation.road_class == RoadPresentationClass::Collector ? 34.0 : 26.0)));
             const double pole_height = scale *
-                (presentation.road_class == RoadPresentationClass::Expressway ? 10.0 : 8.0);
-            const double pole_width = scale * 0.14;
-            const double arm_length = scale * 1.8;
+                (presentation.road_class == RoadPresentationClass::Expressway ? 10.0 :
+                (presentation.road_class == RoadPresentationClass::Local ? 6.5 : 8.0));
+            const double pole_width = scale *
+                (presentation.road_class == RoadPresentationClass::Local ? 0.11 : 0.14);
+            const double arm_length = scale *
+                (presentation.road_class == RoadPresentationClass::Local ? 1.35 : 1.8);
             std::size_t light_index = 0U;
             for (double distance = furniture_start + spacing * 0.5;
                 distance <= furniture_end - spacing * 0.25; distance += spacing, ++light_index) {

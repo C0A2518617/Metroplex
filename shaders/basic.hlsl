@@ -440,8 +440,11 @@ float4 mainPS(PixelInput input) : SV_TARGET {
                 (((encodedTexture & 1U) != 0U) ? encodedTexture : encodedTexture - 1U) : encodedTexture;
             const uint lightWindowTexture = windowGraphic ?
                 (((encodedTexture & 1U) != 0U) ? encodedTexture + 1U : encodedTexture) : encodedTexture;
-            const float lodBias = (input.assetMaterial & 1U) != 0U ? 0.65f :
-                (windowGraphic ? 0.35f : 2.50f);
+            const float textureFootprint = max(length(ddx(input.roadCoordinates)),
+                length(ddy(input.roadCoordinates)));
+            const float windowStabilization = smoothstep(0.018f, 0.12f, textureFootprint);
+            const float lodBias = (input.assetMaterial & 1U) != 0U ? 0.75f :
+                (windowGraphic ? lerp(0.72f, 1.85f, windowStabilization) : 2.50f);
             const float4 detailedTexture = roadTextures.SampleBias(roadTextureSampler,
                 float3(input.roadCoordinates, float(darkWindowTexture - 1U)), lodBias);
             const float4 broadTexture = roadTextures.SampleLevel(roadTextureSampler,
@@ -452,13 +455,15 @@ float4 mainPS(PixelInput input) : SV_TARGET {
             // information and crawls as the camera moves, so opaque utility faces
             // use the texture's 1x1 average. Windows keep their authored graphic
             // and alpha-masked fences retain enough detail for the mesh.
-            const float detailAmount = windowGraphic ? 1.0f : (maskedGraphic ? 0.45f : 0.0f);
+            const float detailAmount = windowGraphic ?
+                lerp(0.92f, 0.48f, windowStabilization) :
+                (maskedGraphic ? 0.45f : 0.0f);
             const float4 assetTexture = float4(
                 lerp(broadTexture.rgb, detailedTexture.rgb, detailAmount), detailedTexture.a);
             if (windowGraphic && emission > 0.0f && nightFactor > 0.001f &&
                 lightWindowTexture <= roadTextureSliceCount) {
                 const float3 emissiveTexture = roadTextures.SampleBias(roadTextureSampler,
-                    float3(input.roadCoordinates, float(lightWindowTexture - 1U)), 0.35f).rgb;
+                    float3(input.roadCoordinates, float(lightWindowTexture - 1U)), lodBias).rgb;
                 const float emissiveLuminance = dot(emissiveTexture,
                     float3(0.2126f, 0.7152f, 0.0722f));
                 const float interiorBounce = smoothstep(0.18f, 0.80f, emissiveLuminance) * 0.28f;
@@ -533,11 +538,14 @@ float4 mainPS(PixelInput input) : SV_TARGET {
             emissionSchedule = roomRandom < occupancy ?
                 lerp(0.52f, 0.92f, roomVariation) : 0.0f;
         }
-        lit = saturate(assetAlbedo * lighting +
+        const float3 reflectedLight = saturate(assetAlbedo * lighting +
             specular * reflectivity * 0.12f * sunColor * daylight +
-            moonSpecular * reflectivity * 0.10f * moonColor +
-            authoredEmissionColor * emissionTint * authoredEmissionMask * emission * emissionSchedule *
-                (nightFactor * 0.92f));
+            moonSpecular * reflectivity * 0.10f * moonColor);
+        // Keep emissive energy in HDR.  Clamping it here made a bright office
+        // window look merely white and left the tone-map pass nothing to bloom.
+        const float3 emittedLight = authoredEmissionColor * emissionTint *
+            authoredEmissionMask * emission * emissionSchedule * (nightFactor * 1.85f);
+        lit = reflectedLight + emittedLight;
     }
     const bool railSurface = input.roadProfile == 0U &&
         (input.traffic == 21U || input.traffic == 29U ||
@@ -583,7 +591,9 @@ float4 mainPS(PixelInput input) : SV_TARGET {
             max(0.32f, sunDirection.y), -sunDirection.z));
         const float moonNdotl = saturate(dot(normal, moonDirection));
         const float3 moonColor = float3(0.15f, 0.20f, 0.34f) * nightFactor;
-        const float3 lighting = sceneAmbientColor() * (0.86f + hemi * 0.34f) +
+        const float3 roadAmbient = max(sceneAmbientColor(),
+            lerp(float3(0.20f, 0.22f, 0.28f), sceneAmbientColor(), daylight));
+        const float3 lighting = roadAmbient * (0.86f + hemi * 0.34f) +
             moonColor * moonNdotl * 0.16f +
             sunColor * (ndotl * 0.58f * shadow * daylight);
         lit *= lighting;
@@ -600,7 +610,7 @@ float4 mainPS(PixelInput input) : SV_TARGET {
             (elementType == 6U || elementType == 7U || elementType == 10U);
         const bool streetLamp = (input.roadFlags & (1U << 29U)) != 0U;
         if (signalLamp) lit = max(lit, roadMaterial(input) * (0.72f + nightFactor * 0.55f));
-        if (streetLamp) lit += float3(1.0f, 0.72f, 0.32f) * nightFactor * 0.82f;
+        if (streetLamp) lit += float3(1.0f, 0.72f, 0.32f) * nightFactor * 2.40f;
     }
     if (debugMode == 0) {
         lit = lerp(lit, metroFogColor(), metroDistanceFog(input.worldPosition));

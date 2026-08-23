@@ -740,6 +740,7 @@ metroplex::graphics::RoadRenderMesh zoning_overlay_mesh(
     metroplex::land_use::ZoningDesignationType preview_type,
     std::int32_t preview_density,
     bool show_cell_boundaries,
+    double available_cell_step,
     const metroplex::terrain::TerrainHeightfield* terrain) {
     metroplex::graphics::RoadRenderMesh mesh;
     const auto append_rect = [&mesh, terrain, show_cell_boundaries](const metroplex::land_use::ZoningRect& raw_area,
@@ -766,8 +767,43 @@ metroplex::graphics::RoadRenderMesh zoning_overlay_mesh(
             {color[0], color[1], color[2], color[3]}});
         mesh.indices.insert(mesh.indices.end(), {base, base + 1U, base + 2U, base, base + 2U, base + 3U});
     };
-    for (const auto& cell : available_cells)
-        append_rect(cell, metroplex::land_use::ZoningDesignationType::Unrestricted, 0, 0);
+    // The complete roadside grid can contain more than one hundred thousand
+    // one-metre cells.  At city zoom those cells are sub-pixel, so merge only
+    // the neutral "available" layer into stable screen-appropriate buckets.
+    // Painted zones and the active brush remain exact one-metre geometry.
+    const auto grid_step = std::max(1.0, available_cell_step);
+    if (grid_step <= 1.0 + 1.0e-6) {
+        for (const auto& cell : available_cells)
+            append_rect(cell, metroplex::land_use::ZoningDesignationType::Unrestricted, 0, 0);
+    } else {
+        std::vector<metroplex::land_use::ZoningRect> buckets;
+        std::unordered_map<std::uint64_t, std::size_t> bucket_indices;
+        buckets.reserve(available_cells.size() / 4U + 1U);
+        bucket_indices.reserve(available_cells.size() / 4U + 1U);
+        for (const auto& raw_cell : available_cells) {
+            auto cell = raw_cell;
+            if (cell.minimum_x > cell.maximum_x) std::swap(cell.minimum_x, cell.maximum_x);
+            if (cell.minimum_z > cell.maximum_z) std::swap(cell.minimum_z, cell.maximum_z);
+            const auto center_x = (cell.minimum_x + cell.maximum_x) * 0.5;
+            const auto center_z = (cell.minimum_z + cell.maximum_z) * 0.5;
+            const auto bucket_x = static_cast<std::int64_t>(std::floor(center_x / grid_step));
+            const auto bucket_z = static_cast<std::int64_t>(std::floor(center_z / grid_step));
+            const auto key = (static_cast<std::uint64_t>(static_cast<std::uint32_t>(bucket_x)) << 32U) |
+                static_cast<std::uint32_t>(bucket_z);
+            const auto [found, inserted] = bucket_indices.emplace(key, buckets.size());
+            if (inserted) {
+                buckets.push_back(cell);
+            } else {
+                auto& area = buckets[found->second];
+                area.minimum_x = std::min(area.minimum_x, cell.minimum_x);
+                area.minimum_z = std::min(area.minimum_z, cell.minimum_z);
+                area.maximum_x = std::max(area.maximum_x, cell.maximum_x);
+                area.maximum_z = std::max(area.maximum_z, cell.maximum_z);
+            }
+        }
+        for (const auto& area : buckets)
+            append_rect(area, metroplex::land_use::ZoningDesignationType::Unrestricted, 0, 0);
+    }
     for (const auto& designation : designations)
         append_rect(designation.area, designation.type, designation.priority, 1);
     for (const auto& cell : preview_cells) append_rect(cell, preview_type, preview_density, 2);
@@ -6940,8 +6976,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     terrain_brush_preview = {};
                 }
                 if (zoning_view && zoning_mode) {
-                    const auto hover_x = static_cast<std::int64_t>(std::floor(cursor.x * 4.0));
-                    const auto hover_z = static_cast<std::int64_t>(std::floor(cursor.y * 4.0));
+                    const auto hover_x = static_cast<std::int64_t>(std::floor(cursor.x));
+                    const auto hover_z = static_cast<std::int64_t>(std::floor(cursor.y));
                     if (hover_x != zoning_hover_cell_x || hover_z != zoning_hover_cell_z) {
                         zoning_hover_cell_x = hover_x;
                         zoning_hover_cell_z = hover_z;
@@ -7048,7 +7084,6 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     uploaded_rail_preview_cursor = rail_cursor;
                     preview_upload_required = true;
                 }
-                if (zoning_mode) preview_upload_required = true;
                 if (window.consume_key('1')) player_commands.enqueue(ui::SetSimulationSpeedCommand{ui::SimulationSpeed::One});
                 if (window.consume_key('2')) player_commands.enqueue(ui::SetSimulationSpeedCommand{ui::SimulationSpeed::Two});
                 if (window.consume_key('4')) player_commands.enqueue(ui::SetSimulationSpeedCommand{ui::SimulationSpeed::Four});
@@ -7414,6 +7449,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     const double zoom_factor = std::exp(-zoom_axis_total);
                     camera.world_height *= zoom_factor;
                     camera.distance *= zoom_factor;
+                    if (zoning_view) preview_upload_required = true;
                     if (game_active) (void)game_session.record_action(game::TutorialAction::CameraZoom, utility_tick);
                 }
                 if (!perf_capture_path.empty() && rendered_frames >= perf_warmup_frames &&
@@ -10155,6 +10191,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         auto zoning_mesh = zoning_overlay_mesh(zoning.designations(), available_grid,
                             preview_cells, zoning_erase ? land_use::ZoningDesignationType::NoDevelopment : zoning_type,
                             zoning_density, zoning_tool.alignment_mode() == land_use::ZoningAlignmentMode::Grid,
+                            camera.world_height >= 140.0 ? 4.0 : camera.world_height >= 55.0 ? 2.0 : 1.0,
                             &terrain_heightfield);
                         renderer.set_preview_mesh(std::move(zoning_mesh));
                     } else if (transport_view) {

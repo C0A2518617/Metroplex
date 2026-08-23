@@ -162,14 +162,17 @@ PixelInput main(VertexInput input) {
 
 float4 mainPS(PixelInput input) : SV_TARGET {
     const uint slice = textureSlice(input.surface, input.assetId, input.visualFlags);
-    float4 color = buildingTextures.Sample(buildingSampler, float3(input.uv, (float)slice));
+    const float textureFootprint = max(length(ddx(input.uv)), length(ddy(input.uv)));
+    const float lodBias = lerp(0.42f, 1.55f,
+        smoothstep(0.025f, 0.18f, textureFootprint));
+    float4 color = buildingTextures.SampleBias(buildingSampler,
+        float3(input.uv, (float)slice), lodBias);
     color.rgb = applyVisualState(color.rgb, input.visualFlags);
     color.rgb = applyCityLighting(color.rgb, input.surface, input.visualFlags, input.worldPosition);
     if (input.surface == 2 && (((input.visualFlags >> 16) & 1) != 0)) {
-        // Window emission is intentionally capped to avoid bloom-like white
-        // blocks while retaining a clear night-time city signal.
-        color.rgb = saturate(color.rgb * (1.0f + nightFactor * 0.18f) +
-            float3(0.30f, 0.19f, 0.055f) * nightFactor);
+        // Emission must remain above 1.0 in the HDR target; tone mapping and
+        // bloom decide its final footprint on screen.
+        color.rgb += float3(1.12f, 0.72f, 0.24f) * nightFactor;
     }
     color.rgb = lerp(color.rgb, metroFogColor(), metroDistanceFog(input.worldPosition));
     return color;

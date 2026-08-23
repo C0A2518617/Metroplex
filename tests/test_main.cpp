@@ -3042,7 +3042,7 @@ void corridor_phase_three_segment_mesh_tests() {
         graphics::CorridorRenderLod::Near);
     CHECK(local_furniture.guardrail_sections == 0U);
     CHECK(local_furniture.fence_sections == 0U);
-    CHECK(local_furniture.streetlight_count == 0U);
+    CHECK(local_furniture.streetlight_count > 0U);
     CHECK(local_furniture.speed_sign_count == 2U);
     CHECK(local_furniture.hydrant_count > 0U);
 
