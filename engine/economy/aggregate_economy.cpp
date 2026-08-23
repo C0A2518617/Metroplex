@@ -58,7 +58,8 @@ double coordinate_factor(world::ChunkCoord coord) noexcept {
 
 AggregateEconomy::AggregateEconomy(const world::ChunkWorld& world, EconomyConfig config)
     : world_(world), config_(config), states_(world.chunks().size()), last_local_tick_(world.chunks().size(), std::numeric_limits<std::uint64_t>::max()),
-      infrastructure_services_(world.chunks().size()), outcome_modifiers_(world.chunks().size()), firm_inputs_(world.chunks().size()) {
+      infrastructure_services_(world.chunks().size()), outcome_modifiers_(world.chunks().size()), firm_inputs_(world.chunks().size()),
+      job_capacity_inputs_(world.chunks().size()) {
     config_.warm_period = std::max<std::uint32_t>(1, config_.warm_period);
     config_.cold_period = std::max(config_.warm_period, std::max<std::uint32_t>(1, config_.cold_period));
     config_.warm_substeps = std::max<std::uint32_t>(1, config_.warm_substeps);
@@ -108,6 +109,7 @@ AggregateEconomy::AggregateEconomy(const world::ChunkWorld& world, EconomyConfig
         infrastructure_services_[chunk_index].chunk = world_.chunks()[chunk_index].coord();
         outcome_modifiers_[chunk_index].chunk = world_.chunks()[chunk_index].coord();
         firm_inputs_[chunk_index].chunk = world_.chunks()[chunk_index].coord();
+        job_capacity_inputs_[chunk_index].chunk = world_.chunks()[chunk_index].coord();
         const auto factor = coordinate_factor(world_.chunks()[chunk_index].coord());
         for (std::size_t sector_index = 0; sector_index < SectorCount; ++sector_index) {
             auto& sector = states_[chunk_index].sectors[sector_index];
@@ -120,6 +122,31 @@ AggregateEconomy::AggregateEconomy(const world::ChunkWorld& world, EconomyConfig
             states_[chunk_index].firms[industry].industry = static_cast<FirmIndustry>(industry);
             states_[chunk_index].firms[industry].sector = kIndustrySectors[industry];
         }
+    }
+}
+
+void AggregateEconomy::set_job_capacity_inputs(std::span<const JobCapacityInput> inputs) {
+    job_capacity_inputs_enabled_ = true;
+    std::fill(job_capacity_inputs_.begin(), job_capacity_inputs_.end(), JobCapacityInput{});
+    for (std::size_t index = 0; index < job_capacity_inputs_.size(); ++index) {
+        job_capacity_inputs_[index].chunk = world_.chunks()[index].coord();
+    }
+    if (inputs.size() == job_capacity_inputs_.size()) {
+        for (std::size_t index = 0; index < inputs.size(); ++index) job_capacity_inputs_[index] = inputs[index];
+    } else {
+        for (const auto& input : inputs) {
+            for (std::size_t index = 0; index < world_.chunks().size(); ++index) {
+                if (world_.chunks()[index].coord() == input.chunk) {
+                    job_capacity_inputs_[index] = input;
+                    break;
+                }
+            }
+        }
+    }
+    for (auto& input : job_capacity_inputs_) {
+        input.commercial = clamp_finite(input.commercial, 0.0, 1.0e12, 0.0);
+        input.industrial = clamp_finite(input.industrial, 0.0, 1.0e12, 0.0);
+        input.office = clamp_finite(input.office, 0.0, 1.0e12, 0.0);
     }
 }
 
@@ -260,6 +287,9 @@ void AggregateEconomy::update_infrastructure_feedback(std::uint64_t tick_value, 
 }
 
 bool AggregateEconomy::local_update_due(std::size_t chunk_index, std::uint64_t tick, EconomyMode mode) const noexcept {
+    // Building job capacity is a citywide labor market: stale chunks would
+    // otherwise retain workers after capacity moves to another district.
+    if (job_capacity_inputs_enabled_) return true;
     if (mode == EconomyMode::AllHotReference) return true;
     const auto state = world_.chunks()[chunk_index].state();
     if (state == world::ChunkState::Hot) return true;
@@ -309,7 +339,10 @@ void AggregateEconomy::update_household_and_firm_state(const EconomyShock& shock
             chunk.housing_cost_burden += cohort.housing_cost_burden * static_cast<double>(cohort.population);
             chunk.tax_burden += cohort.tax_burden * static_cast<double>(cohort.population);
         }
-        const auto total_employed = std::max(0.0, static_cast<double>(aggregate.employed));
+        const auto total_employed = job_capacity_inputs_enabled_ ?
+            std::accumulate(chunk.sectors.begin(), chunk.sectors.end(), 0.0,
+                [](double total, const SectorState& sector) { return total + sector.employment; }) :
+            std::max(0.0, static_cast<double>(aggregate.employed));
         double wage_weight_total = 0.0;
         for (std::size_t class_index = 0; class_index < HouseholdClassCount; ++class_index) {
             auto& cohort = chunk.household_cohorts[class_index];
@@ -354,23 +387,31 @@ void AggregateEconomy::update_household_and_firm_state(const EconomyShock& shock
         // Keep the demand index inertial so a single tax/access shock cannot
         // make the Office market oscillate every simulation tick.
         chunk.office_demand += (office_raw_demand - chunk.office_demand) * 0.20;
-        const auto commercial_capacity = working_age * config_.commercial_job_share *
+        auto commercial_capacity = working_age * config_.commercial_job_share *
             std::clamp(0.70 + safe_ratio(service_demand, population, 0.0) * 0.10, 0.40, 1.30) * access_factor *
             std::clamp(1.0 - input.rent_pressure * 0.30 - input.tax_burden * 0.25, 0.10, 1.0);
-        const auto industrial_capacity = working_age * config_.industrial_job_share *
+        auto industrial_capacity = working_age * config_.industrial_job_share *
             std::clamp(0.70 + external_demand * config_.external_demand_response + safe_ratio(industrial_demand, population, 0.0) * 0.05, 0.20, 2.0) * access_factor *
             std::clamp(1.0 - input.rent_pressure * 0.20 - input.tax_burden * 0.20, 0.10, 1.0);
-        const auto office_capacity = working_age * config_.office_job_share *
+        auto office_capacity = working_age * config_.office_job_share *
             std::clamp(0.60 + 0.80 * chunk.office_demand, 0.20, 1.60) * access_factor *
             std::clamp(1.0 - input.rent_pressure * 0.25 - input.tax_burden * 0.25, 0.10, 1.0);
+        if (job_capacity_inputs_enabled_) {
+            commercial_capacity = job_capacity_inputs_[chunk_index].commercial;
+            industrial_capacity = job_capacity_inputs_[chunk_index].industrial;
+            office_capacity = job_capacity_inputs_[chunk_index].office;
+        }
         const auto services_employment = chunk.sectors[static_cast<std::size_t>(Sector::Services)].employment;
-        const auto office_share = std::clamp(0.20 + 0.45 * chunk.office_demand, 0.10, 0.70);
+        const auto service_capacity = commercial_capacity + office_capacity;
+        const auto office_share = job_capacity_inputs_enabled_ ?
+            safe_ratio(office_capacity, service_capacity, 0.0) :
+            std::clamp(0.20 + 0.45 * chunk.office_demand, 0.10, 0.70);
         const auto office_filled = services_employment * office_share;
         const auto commercial_filled = std::max(0.0, services_employment - office_filled);
         const auto industrial_filled = chunk.sectors[static_cast<std::size_t>(Sector::Food)].employment + chunk.sectors[static_cast<std::size_t>(Sector::Manufacturing)].employment;
-        const auto commercial_jobs = std::max(commercial_capacity, commercial_filled);
-        const auto industrial_jobs = std::max(industrial_capacity, industrial_filled);
-        const auto office_jobs = std::max(office_capacity, office_filled);
+        const auto commercial_jobs = job_capacity_inputs_enabled_ ? commercial_capacity : std::max(commercial_capacity, commercial_filled);
+        const auto industrial_jobs = job_capacity_inputs_enabled_ ? industrial_capacity : std::max(industrial_capacity, industrial_filled);
+        const auto office_jobs = job_capacity_inputs_enabled_ ? office_capacity : std::max(office_capacity, office_filled);
         chunk.office_jobs_available = office_jobs;
         chunk.office_jobs_filled = office_filled;
         chunk.office_vacancies = std::max(0.0, office_jobs - office_filled);
@@ -454,6 +495,15 @@ EconomyTickMetrics AggregateEconomy::tick(std::uint64_t tick_value, EconomyMode 
     std::vector<std::uint64_t> deltas(chunk_count, 1);
     std::vector<std::uint32_t> substeps(chunk_count, 1);
     std::uint32_t maximum_substeps = 1;
+    double city_labor = 0.0;
+    double city_job_capacity = 0.0;
+    for (std::size_t chunk_index = 0; chunk_index < chunk_count; ++chunk_index) {
+        city_labor += static_cast<double>(world_.chunks()[chunk_index].aggregate().working_age_population);
+        if (job_capacity_inputs_enabled_) {
+            const auto& jobs = job_capacity_inputs_[chunk_index];
+            city_job_capacity += jobs.commercial + jobs.industrial + jobs.office;
+        }
+    }
     for (std::size_t chunk_index = 0; chunk_index < chunk_count; ++chunk_index) {
         due[chunk_index] = local_update_due(chunk_index, tick_value, mode);
         if (due[chunk_index]) {
@@ -490,14 +540,30 @@ EconomyTickMetrics AggregateEconomy::tick(std::uint64_t tick_value, EconomyMode 
                 signal_total += safe_ratio(sector.demand + 1.0, inventory + 1.0, 1.0);
             }
             const auto market_signal = std::clamp(signal_total / static_cast<double>(SectorCount), 0.25, 2.0);
-            const auto desired_employment = std::min(labor, employed * std::clamp(0.88 + market_signal * 0.06, 0.88, 1.0));
+            const auto market_fill = std::clamp(0.88 + market_signal * 0.06, 0.88, 1.0);
+            const auto desired_employment = std::min(labor, employed * market_fill);
             for (std::size_t sector_index = 0; sector_index < SectorCount; ++sector_index) {
                 auto& sector = states_[chunk_index].sectors[sector_index];
-                sector.labor_supply = labor * kLaborShares[sector_index];
                 const auto inventory = config_.enable_inventory_feedback ? sector.inventory : sector.demand;
                 const auto sector_signal = std::clamp(safe_ratio(sector.demand + 1.0, inventory + 1.0, 1.0), 0.25, 2.0);
-                const auto request = desired_employment * kLaborShares[sector_index] * std::clamp(0.80 + sector_signal * 0.10, 0.80, 1.0);
-                sector.employment = std::min(sector.labor_supply, std::max(0.0, request));
+                if (job_capacity_inputs_enabled_) {
+                    const auto& jobs = job_capacity_inputs_[chunk_index];
+                    const auto sector_capacity = sector_index == static_cast<std::size_t>(Sector::Food) ?
+                        jobs.industrial * kLaborShares[0] / (kLaborShares[0] + kLaborShares[1]) :
+                        sector_index == static_cast<std::size_t>(Sector::Manufacturing) ?
+                            jobs.industrial * kLaborShares[1] / (kLaborShares[0] + kLaborShares[1]) :
+                            jobs.commercial + jobs.office;
+                    sector.labor_supply = city_job_capacity > 0.0 ?
+                        city_labor * sector_capacity / city_job_capacity : 0.0;
+                    const auto request = sector_capacity * market_fill *
+                        std::clamp(0.80 + sector_signal * 0.10, 0.80, 1.0);
+                    sector.employment = std::min({sector_capacity, sector.labor_supply, std::max(0.0, request)});
+                } else {
+                    sector.labor_supply = labor * kLaborShares[sector_index];
+                    const auto request = desired_employment * kLaborShares[sector_index] *
+                        std::clamp(0.80 + sector_signal * 0.10, 0.80, 1.0);
+                    sector.employment = std::min(sector.labor_supply, std::max(0.0, request));
+                }
             }
         }
         metrics.labor_ms += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - phase_start).count();
@@ -954,9 +1020,11 @@ std::uint64_t AggregateEconomy::state_hash() const noexcept {
 }
 
 bool AggregateEconomy::validate_invariants() const noexcept {
-    if (outcome_modifiers_.size() != states_.size()) return false;
+    if (outcome_modifiers_.size() != states_.size() || job_capacity_inputs_.size() != states_.size()) return false;
+    double city_labor = 0.0;
+    double city_employment = 0.0;
     for (std::size_t chunk_index = 0; chunk_index < states_.size(); ++chunk_index) {
-        const auto labor = static_cast<double>(world_.chunks()[chunk_index].aggregate().working_age_population);
+        city_labor += static_cast<double>(world_.chunks()[chunk_index].aggregate().working_age_population);
         double total_employment = 0.0;
         for (const auto& sector : states_[chunk_index].sectors) {
             if (!std::isfinite(sector.labor_supply) || !std::isfinite(sector.employment) || !std::isfinite(sector.productivity) ||
@@ -969,6 +1037,7 @@ bool AggregateEconomy::validate_invariants() const noexcept {
                 sector.unmet_demand < 0.0 || sector.exports < 0.0 || sector.imports < 0.0) return false;
             total_employment += sector.employment;
         }
+        city_employment += total_employment;
         const auto& chunk = states_[chunk_index];
         for (const auto modifier : outcome_modifiers_[chunk_index].human_capital_modifier) {
             if (!std::isfinite(modifier) || modifier < 0.50 || modifier > 1.50) return false;
@@ -983,8 +1052,7 @@ bool AggregateEconomy::validate_invariants() const noexcept {
                 chunk.infrastructure_modifier[sector_index] > 1.0) return false;
         }
         if (!std::isfinite(chunk.household_income) || chunk.household_income < 0.0 ||
-            !std::isfinite(chunk.household_demand) || chunk.household_demand < 0.0 ||
-            total_employment > labor + 1.0e-6) return false;
+            !std::isfinite(chunk.household_demand) || chunk.household_demand < 0.0) return false;
         for (const auto& cohort : chunk.household_cohorts) {
             for (const auto value : {cohort.labor_force, cohort.employed, cohort.unemployed, cohort.wage_income,
                 cohort.disposable_income, cohort.consumption_capacity, cohort.housing_cost_burden, cohort.tax_burden}) {
@@ -1013,7 +1081,12 @@ bool AggregateEconomy::validate_invariants() const noexcept {
         if (chunk.housing_cost_burden > 1.0 || chunk.tax_burden > 1.0 || chunk.commercial_activity > 1.0 || chunk.industrial_activity > 1.0 ||
             chunk.office_activity > 1.0 || chunk.office_demand > 1.0 || chunk.office_jobs_filled > chunk.office_jobs_available + 1.0e-6) return false;
     }
+    if (city_employment > city_labor + 1.0e-6) return false;
     if (firm_inputs_.size() != states_.size()) return false;
+    for (const auto& input : job_capacity_inputs_) {
+        if (!std::isfinite(input.commercial) || !std::isfinite(input.industrial) || !std::isfinite(input.office) ||
+            input.commercial < 0.0 || input.industrial < 0.0 || input.office < 0.0) return false;
+    }
     const auto& external = external_economy_;
     for (const auto value : {external.consumer_demand_index, external.industrial_demand_index, external.labor_supply_index,
         external.goods_supply_index, external.capital_availability, external.import_capacity, external.export_capacity,

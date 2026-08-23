@@ -503,6 +503,24 @@ std::vector<std::uint64_t> ParcelBuildingSystem::completed_residential_capacity_
     return result;
 }
 
+std::vector<CompletedJobCapacity> ParcelBuildingSystem::completed_job_capacity_by_chunk() const {
+    std::vector<CompletedJobCapacity> result(dirty_chunks_.size());
+    for (const auto& building : buildings_) {
+        if (building.lifecycle == BuildingLifecycleState::UnderConstruction ||
+            building.lifecycle == BuildingLifecycleState::Abandoned ||
+            building.lifecycle == BuildingLifecycleState::Demolished) {
+            continue;
+        }
+        const auto* parcel = find(building.parcel);
+        if (parcel == nullptr || parcel->chunk_index >= result.size()) continue;
+        auto& capacity = result[parcel->chunk_index];
+        capacity.commercial += building.commercial_capacity;
+        capacity.industrial += building.industrial_capacity;
+        capacity.office += building.office_capacity;
+    }
+    return result;
+}
+
 bool ParcelBuildingSystem::validate_invariants() const noexcept {
     if (!finite_nonnegative(config_.chunk_world_size) || config_.chunk_world_size <= 0.0 || config_.maximum_parcels_per_chunk == 0U || parcel_begin_by_chunk_.size() != dirty_chunks_.size() || parcel_count_by_chunk_.size() != dirty_chunks_.size()) return false;
     std::unordered_set<ParcelId> parcel_ids; std::unordered_set<BuildingId> building_ids;

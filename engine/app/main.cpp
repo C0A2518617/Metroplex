@@ -8028,6 +8028,15 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             run_assignment();
                     });
                     measure_simulation_phase(frame_simulation_diagnostics.economy_ms, [&] {
+                        const auto completed_job_capacity = parcel_buildings.completed_job_capacity_by_chunk();
+                        std::vector<economy::JobCapacityInput> job_capacity_inputs(completed_job_capacity.size());
+                        for (std::size_t i = 0; i < completed_job_capacity.size(); ++i) {
+                            job_capacity_inputs[i].chunk = utility_world.chunks()[i].coord();
+                            job_capacity_inputs[i].commercial = completed_job_capacity[i].commercial;
+                            job_capacity_inputs[i].industrial = completed_job_capacity[i].industrial;
+                            job_capacity_inputs[i].office = completed_job_capacity[i].office;
+                        }
+                        visual_economy.set_job_capacity_inputs(job_capacity_inputs);
                         (void)visual_economy.tick(utility_tick, economy::EconomyMode::Lod);
                         for (std::size_t i = 0; i < visual_utility_demand_inputs.size(); ++i) {
                             const auto& economy_state = visual_economy.chunks()[i];

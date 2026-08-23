@@ -183,6 +183,12 @@ struct ChunkBuildingAggregate {
     std::uint64_t buildings = 0;
 };
 
+struct CompletedJobCapacity {
+    double commercial = 0.0;
+    double industrial = 0.0;
+    double office = 0.0;
+};
+
 struct MunicipalityBuildingAggregate {
     regional::MunicipalityId municipality = 0;
     std::array<double, BuildingUseCount> floor_area{};
@@ -262,6 +268,7 @@ public:
     [[nodiscard]] std::span<const BuildingEntity> buildings() const noexcept { return buildings_; }
     [[nodiscard]] std::span<const ParcelRecord> parcels_for_chunk(std::uint32_t chunk_index) const noexcept;
     [[nodiscard]] std::vector<std::uint64_t> completed_residential_capacity_by_chunk() const;
+    [[nodiscard]] std::vector<CompletedJobCapacity> completed_job_capacity_by_chunk() const;
     [[nodiscard]] const ParcelBuildingMetrics& metrics() const noexcept { return metrics_; }
     [[nodiscard]] std::span<const ChunkBuildingAggregate> chunk_aggregates() const noexcept { return chunk_aggregates_; }
     [[nodiscard]] std::span<const MunicipalityBuildingAggregate> municipality_aggregates() const noexcept { return municipality_aggregates_; }

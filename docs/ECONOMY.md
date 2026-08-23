@@ -45,6 +45,16 @@ rent, accessibility, utility reliability, tax burden, and industry capacity. The
 `ExternalEconomyState` supplies bounded regional demand, labor/goods supply, capital,
 trade capacity, wage reference, interest, and currency signals.
 
+The playable growable-building path additionally supplies derived
+`JobCapacityInput` values from completed commercial, industrial, and office
+buildings. These are physical job-slot limits, not persisted economy authority.
+Industrial slots are split between Food and Manufacturing; commercial and office
+slots feed Services. Labor is allocated from the citywide pool so a resident may
+work in a different chunk. Employment remains bounded by both completed capacity
+and available working-age population. Constructing a building creates no workers
+by itself: it raises employment only while unemployed labor exists, and abandoned
+or demolished buildings provide no jobs.
+
 The layer is intentionally one-way and bounded: existing sector production, sales,
 employment, housing, land value, civic, utility, and finance state feed the derived
 household/firm diagnostics; those diagnostics do not directly mutate those systems.

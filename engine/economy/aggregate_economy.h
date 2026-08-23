@@ -82,6 +82,15 @@ struct FirmInput {
     double office_tax_burden = 0.0;
 };
 
+// Physical job slots supplied by completed growable buildings. These are
+// derived runtime inputs rather than saved economy state.
+struct JobCapacityInput {
+    world::ChunkCoord chunk{};
+    double commercial = 0.0;
+    double industrial = 0.0;
+    double office = 0.0;
+};
+
 struct ExternalEconomyState {
     double consumer_demand_index = 1.0;
     double industrial_demand_index = 1.0;
@@ -386,6 +395,8 @@ public:
         std::uint64_t state_age = 0);
     void set_firm_inputs(std::span<const FirmInput> inputs);
     [[nodiscard]] std::span<const FirmInput> firm_inputs() const noexcept { return firm_inputs_; }
+    void set_job_capacity_inputs(std::span<const JobCapacityInput> inputs);
+    [[nodiscard]] std::span<const JobCapacityInput> job_capacity_inputs() const noexcept { return job_capacity_inputs_; }
     void set_external_economy(const ExternalEconomyState& state) noexcept;
     [[nodiscard]] std::span<const OutcomeModifierInput> outcome_modifiers() const noexcept { return outcome_modifiers_; }
     [[nodiscard]] std::uint64_t outcome_input_generation() const noexcept { return outcome_input_generation_; }
@@ -420,6 +431,8 @@ private:
     std::uint64_t last_infrastructure_update_tick_ = std::numeric_limits<std::uint64_t>::max();
     std::vector<OutcomeModifierInput> outcome_modifiers_;
     std::vector<FirmInput> firm_inputs_;
+    std::vector<JobCapacityInput> job_capacity_inputs_;
+    bool job_capacity_inputs_enabled_ = false;
     ExternalEconomyState external_economy_{};
     std::uint64_t outcome_input_generation_ = 0;
     std::uint64_t outcome_state_age_ = 0;

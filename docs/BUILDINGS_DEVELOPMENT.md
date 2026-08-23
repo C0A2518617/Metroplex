@@ -22,6 +22,8 @@ SC4-style parcel assembly is a later development milestone. It will represent ad
 
 Chunk aggregates expose floor area, capacity, occupancy, vacancy and tax base. Municipality aggregates expose floor area, vacancy, building count and construction activity for finance, utilities, transport and regional systems.
 
+Completed commercial, industrial and office capacity is also exported per chunk as physical job slots. `UnderConstruction`, `Abandoned` and `Demolished` buildings contribute no slots. The app feeds this derived snapshot into `AggregateEconomy` before its tick; the economy fills those slots from the citywide labor pool, so homes and workplaces may occupy different chunks. Sector employment, firm vacancies and the bounded employment history therefore reflect completed growable buildings rather than a population-only estimate.
+
 ## Simulation-to-render bridge
 
 `project_parcel_buildings` maps every non-demolished authoritative `BuildingEntity` to a `BuildingInstance` with the same stable ID, asset ID, lifecycle flags, condition, age, deterministic material/roof/window/attachment variants and use capacities. The app passes these pages into the DX12 renderer. The visual cache is never saved and can be reconstructed from authoritative state.

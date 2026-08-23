@@ -1848,6 +1848,29 @@ void economy_tests() {
     CHECK(totals.office_demand >= 0.0 && totals.office_demand <= 1.0);
     CHECK(totals.office_jobs_available >= totals.office_jobs_filled);
 
+    // Completed job buildings provide physical job slots. Workers may commute
+    // from another chunk, and adding capacity must increase actual employment
+    // while remaining bounded by the citywide labor pool.
+    metroplex::world::ChunkWorld job_world({2'000, 2, 0xEC0B51});
+    CHECK(job_world.set_chunk_population(job_world.chunks()[0].coord(), 0U));
+    AggregateEconomy job_economy(job_world);
+    std::vector<metroplex::economy::JobCapacityInput> job_inputs(job_world.chunks().size());
+    for (std::size_t index = 0; index < job_inputs.size(); ++index) {
+        job_inputs[index].chunk = job_world.chunks()[index].coord();
+    }
+    job_inputs[0].commercial = 10.0;
+    job_economy.set_job_capacity_inputs(job_inputs);
+    CHECK(job_economy.tick(0, EconomyMode::AllHotReference).stable);
+    const auto starter_employment = job_economy.totals().employment;
+    CHECK(starter_employment > 0.0);
+    CHECK(job_economy.chunks()[0].sectors[static_cast<std::size_t>(Sector::Services)].employment > 0.0);
+    CHECK(job_economy.chunks()[0].jobs_available == 10.0);
+    job_inputs[0].commercial = 100.0;
+    job_economy.set_job_capacity_inputs(job_inputs);
+    CHECK(job_economy.tick(1, EconomyMode::AllHotReference).stable);
+    CHECK(job_economy.totals().employment > starter_employment);
+    CHECK(job_economy.totals().employment <= static_cast<double>(job_world.total_population()));
+
     metroplex::world::ChunkWorld office_low_world({12'000, 1, 0xEC0FF1});
     metroplex::world::ChunkWorld office_high_world({12'000, 1, 0xEC0FF1});
     AggregateEconomy office_low(office_low_world);

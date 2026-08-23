@@ -483,6 +483,10 @@ void statistical_development_scenario_tests() {
     input[3].demand[0] = 0.95; input[3].demand[1] = 1.0; input[3].demand[3] = 1.0; input[3].rail_accessibility = 0.9;
     for (std::uint64_t tick = 0; tick < 16U; ++tick) (void)system.tick(tick, input, true);
     CHECK(system.metrics().construction_starts == 4U); CHECK(system.metrics().buildings_by_use[0] >= 1U); CHECK(system.metrics().buildings_by_use[1] >= 1U); CHECK(system.metrics().buildings_by_use[2] >= 1U); CHECK(system.metrics().buildings_by_use[3] >= 1U);
+    const auto constructing_job_capacity = system.completed_job_capacity_by_chunk();
+    CHECK(std::none_of(constructing_job_capacity.begin(), constructing_job_capacity.end(), [](const auto& capacity) {
+        return capacity.commercial > 0.0 || capacity.industrial > 0.0 || capacity.office > 0.0;
+    }));
     for (std::uint64_t tick = 16U; tick < 128U; ++tick) (void)system.tick(tick, input, true);
     CHECK(system.metrics().construction_completions == 4U); CHECK(system.metrics().buildings_under_construction == 0U);
     const auto mixed = std::find_if(system.buildings().begin(), system.buildings().end(), [](const auto& value) { return value.land_use == building::BuildingUse::Mixed; });
@@ -493,6 +497,11 @@ void statistical_development_scenario_tests() {
     CHECK(completed_residential_capacity.size() == system.chunk_count());
     CHECK(completed_residential_capacity[0] > 0U);
     CHECK(completed_residential_capacity[3] > 0U);
+    const auto completed_job_capacity = system.completed_job_capacity_by_chunk();
+    CHECK(completed_job_capacity.size() == system.chunk_count());
+    CHECK(completed_job_capacity[1].commercial > 0.0);
+    CHECK(completed_job_capacity[2].industrial > 0.0);
+    CHECK(completed_job_capacity[3].commercial > 0.0);
     graphics::ParcelBuildingProjectionMetrics visual_metrics{}; const auto visual_pages = graphics::project_parcel_buildings(system, graphics::BuildingAssetCatalog::make_procedural_generalized(), 128U, &visual_metrics);
     CHECK(visual_metrics.simulation_buildings == system.buildings().size()); CHECK(visual_metrics.visual_buildings == system.metrics().building_count); CHECK(visual_metrics.skipped_missing_asset == 0U); CHECK(visual_pages.size() == system.chunk_count());
 
