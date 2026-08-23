@@ -20,4 +20,6 @@ The zoning graph exposes Residential, Commercial, Industrial, and Office indepen
 
 The jobs graph can overlay available and filled jobs for Residential, Commercial, Industrial, and Office. Commercial, Industrial, and Office availability comes from completed growable building capacity; construction sites, ruins, and demolished buildings contribute no jobs. Filled series come from the aggregate economy's actual allocation. Residential jobs remain an explicit zero-valued series until home employment is implemented, rather than presenting an invented estimate.
 
+Operational graphs also expose labor force, employed and unemployed residents, total and vacant jobs, unemployment rate, residential capacity and occupancy, residential vacancy rate, R/C/I/O development demand, and revenue versus expenses. Counts and percentages use separate chart surfaces so unlike units are never plotted against one shared axis. Demand history is sampled from the same normalized parcel-development inputs as the HUD demand bars.
+
 Statistics uses these time-series snapshots; overlays do not write to simulation state. Overlay computation and UI mesh construction remain separable from world rendering, so future GPU heatmaps can consume the same definitions without changing simulation APIs.

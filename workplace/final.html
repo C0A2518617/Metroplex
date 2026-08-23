@@ -2303,7 +2303,34 @@ button {
           <div class="side-sub open" id="popSubs">
             <button class="side-subtab" disabled title="年齢別人口は未接続">年齢別（未接続）</button>
           </div>
+          <button class="side-tab" data-chart="labour">労働市場</button>
+          <div class="side-sub" id="labourSubs" data-chart-owner="labour">
+            <button class="side-subtab active" data-series="laborForce">労働力人口</button>
+            <button class="side-subtab active" data-series="employment">就業者</button>
+            <button class="side-subtab" data-series="unemployedCount">失業者</button>
+            <button class="side-subtab" data-series="jobsAvailableTotal">求人総数</button>
+            <button class="side-subtab" data-series="jobVacancies">空き求人</button>
+          </div>
+          <button class="side-tab" data-chart="unemployment">失業率</button>
+          <button class="side-tab" data-chart="housing">住宅供給</button>
+          <div class="side-sub" id="housingSubs" data-chart-owner="housing">
+            <button class="side-subtab active" data-series="housingCapacity">住宅容量</button>
+            <button class="side-subtab active" data-series="housingOccupied">入居戸数</button>
+          </div>
+          <button class="side-tab" data-chart="vacancy">住宅空室率</button>
+          <button class="side-tab" data-chart="demand">需要</button>
+          <div class="side-sub" id="demandSubs" data-chart-owner="demand">
+            <button class="side-subtab active" data-series="demandResidential">住宅</button>
+            <button class="side-subtab active" data-series="demandCommercial">商業</button>
+            <button class="side-subtab active" data-series="demandIndustrial">工業</button>
+            <button class="side-subtab active" data-series="demandOffice">オフィス</button>
+          </div>
           <button class="side-tab" data-chart="money">資金</button>
+          <button class="side-tab" data-chart="financeFlow">歳入・歳出</button>
+          <div class="side-sub" id="financeFlowSubs" data-chart-owner="financeFlow">
+            <button class="side-subtab active" data-series="revenue">歳入</button>
+            <button class="side-subtab active" data-series="expenses">歳出</button>
+          </div>
           <button class="side-tab" data-chart="net">収支</button>
           <button class="side-tab" data-chart="zoning">ゾーニング</button>
           <div class="side-sub" id="zoningSubs" data-chart-owner="zoning">
@@ -3941,8 +3968,35 @@ const jobSeries = {
   jobsIndustrialFilled:     { name:'雇用済 I', color:'#d89b2b', values:[0,0] },
   jobsOfficeFilled:         { name:'雇用済 O', color:'#9b62e8', values:[0,0] }
 };
+const labourSeries = {
+  laborForce:         { name:'労働力人口', color:'#8ddfff', values:[0,0] },
+  employment:         { name:'就業者', color:'#50d47b', values:[0,0] },
+  unemployedCount:    { name:'失業者', color:'#ff8b94', values:[0,0] },
+  jobsAvailableTotal: { name:'求人総数', color:'#ffe18a', values:[0,0] },
+  jobVacancies:       { name:'空き求人', color:'#c984ff', values:[0,0] }
+};
+const housingSeries = {
+  housingCapacity: { name:'住宅容量', color:'#9af0b3', values:[0,0] },
+  housingOccupied: { name:'入居戸数', color:'#278d4d', values:[0,0] }
+};
+const demandSeries = {
+  demandResidential: { name:'住宅需要', color:'#50d47b', values:[0,0] },
+  demandCommercial:  { name:'商業需要', color:'#37c7ff', values:[0,0] },
+  demandIndustrial:  { name:'工業需要', color:'#e8bf55', values:[0,0] },
+  demandOffice:      { name:'オフィス需要', color:'#c984ff', values:[0,0] }
+};
+const financeFlowSeries = {
+  revenue:  { name:'歳入', color:'#50d47b', values:[0,0] },
+  expenses: { name:'歳出', color:'#ff8b94', values:[0,0] }
+};
 const chartData = {
   pop:     { label:'人口 · 直近 12 ヶ月', unit:'人', color:'#37c7ff', values: popTotal, name:'総人口' },
+  labour:  { label:'労働市場 · 直近 12 期間', unit:'人' },
+  unemployment: { label:'失業率 · 直近 12 期間', unit:'%', color:'#ff5a65', values:[0,0], name:'失業率' },
+  housing: { label:'住宅供給 · 直近 12 期間', unit:'戸' },
+  vacancy: { label:'住宅空室率 · 直近 12 期間', unit:'%', color:'#e8bf55', values:[0,0], name:'住宅空室率' },
+  demand:  { label:'ゾーン需要 · 直近 12 期間', unit:'%' },
+  financeFlow: { label:'歳入・歳出 · 直近 12 期間', unit:'$' },
   zoning:  { label:'ゾーニング · 直近 12 期間', unit:'区画' },
   jobs:    { label:'求人・雇用 · 直近 12 期間', unit:'人' },
   traffic: { label:'最大道路混雑率 · 直近 12 期間', unit:'%', color:'#ff5a65', values:[0,0], name:'混雑率' },
@@ -3959,8 +4013,14 @@ window.applyHistorySnapshot = (history, calendar = {}) => {
     return result;
   };
   chartData.pop.values = normalized(history.population);
+  Object.keys(labourSeries).forEach(key => labourSeries[key].values = normalized(history[key]));
+  Object.keys(housingSeries).forEach(key => housingSeries[key].values = normalized(history[key]));
+  Object.keys(demandSeries).forEach(key => demandSeries[key].values = normalized(history[key]));
+  Object.keys(financeFlowSeries).forEach(key => financeFlowSeries[key].values = normalized(history[key]));
   Object.keys(zoningSeries).forEach(key => zoningSeries[key].values = normalized(history[key]));
   Object.keys(jobSeries).forEach(key => jobSeries[key].values = normalized(history[key]));
+  chartData.unemployment.values = normalized(history.unemploymentRate);
+  chartData.vacancy.values = normalized(history.housingVacancyRate);
   chartData.traffic.values = normalized(history.congestion);
   chartData.transit.values = normalized(history.railRidership);
   chartData.money.values = normalized(history.cash);
@@ -4024,6 +4084,14 @@ function seriesFor(key) {
     return selectedStatsSeries('#zoningSubs', zoningSeries).map(series => ({ ...series, unit:'区画' }));
   if (key === 'jobs')
     return selectedStatsSeries('#jobSubs', jobSeries).map(series => ({ ...series, unit:'人' }));
+  if (key === 'labour')
+    return selectedStatsSeries('#labourSubs', labourSeries).map(series => ({ ...series, unit:'人' }));
+  if (key === 'housing')
+    return selectedStatsSeries('#housingSubs', housingSeries).map(series => ({ ...series, unit:'戸' }));
+  if (key === 'demand')
+    return selectedStatsSeries('#demandSubs', demandSeries).map(series => ({ ...series, unit:'%' }));
+  if (key === 'financeFlow')
+    return selectedStatsSeries('#financeFlowSubs', financeFlowSeries).map(series => ({ ...series, unit:'$' }));
   const d = chartData[key];
   return [{ name:d.name, color:d.color, values:d.values, unit:d.unit }];
 }
@@ -4034,12 +4102,19 @@ function drawChart(key) {
   const all = series.flatMap(s => s.values);
   let min = Math.min(...all);
   let max = Math.max(...all);
-  const pad = (max - min) * 0.12 || 1;
-  min = Math.max(0, min - pad);
-  max = max + pad;
-  const ticks = niceTicks(min, max, 4);
-  min = Math.min(min, ticks[0]);
-  max = Math.max(max, ticks[ticks.length - 1]);
+  let ticks;
+  if (unit === '%') {
+    min = 0;
+    max = 100;
+    ticks = [0, 25, 50, 75, 100];
+  } else {
+    const pad = (max - min) * 0.12 || 1;
+    min = Math.max(0, min - pad);
+    max = max + pad;
+    ticks = niceTicks(min, max, 4);
+    min = Math.min(min, ticks[0]);
+    max = Math.max(max, ticks[ticks.length - 1]);
+  }
   const w = 640, h = 280;
   const x0 = 54, y0 = 18, x1 = 626, y1 = 242;
   const n = chartMonths.length;
@@ -4144,8 +4219,8 @@ statsChart.addEventListener('mouseleave', hideChartTip);
 
 function setStatsSubs(key) {
   document.getElementById('popSubs').classList.toggle('open', key === 'pop');
-  document.getElementById('zoningSubs').classList.toggle('open', key === 'zoning');
-  document.getElementById('jobSubs').classList.toggle('open', key === 'jobs');
+  document.querySelectorAll('[data-nav="stats"] .side-sub[data-chart-owner]').forEach(group =>
+    group.classList.toggle('open', group.dataset.chartOwner === key));
 }
 
 function openModal(key) {
@@ -4215,7 +4290,7 @@ document.querySelectorAll('#popSubs .side-subtab').forEach(tab => {
   };
 });
 
-document.querySelectorAll('#zoningSubs .side-subtab, #jobSubs .side-subtab').forEach(tab => {
+document.querySelectorAll('[data-nav="stats"] .side-sub[data-chart-owner] .side-subtab').forEach(tab => {
   tab.onclick = () => {
     const group = tab.closest('.side-sub');
     const key = group.dataset.chartOwner;

@@ -84,9 +84,11 @@ private:
 };
 
 enum class HistoryMetric : std::uint8_t {
-    Population, Employment, Unemployment, Cash, Revenue, Expenses,
+    Population, Employment, Unemployment, LaborForce, UnemployedCount,
+    JobsAvailableTotal, JobVacancies, Cash, Revenue, Expenses,
     ResidentialDemand, CommercialDemand, IndustrialDemand, Imports, Exports,
     Congestion, RailRidership, OfficeDemand,
+    ResidentialCapacity, ResidentialOccupancy, ResidentialVacancyRate,
     ResidentialZoningTotal, ResidentialZoningPlanned, ResidentialZoningProperties,
     CommercialZoningTotal, CommercialZoningPlanned, CommercialZoningProperties,
     IndustrialZoningTotal, IndustrialZoningPlanned, IndustrialZoningProperties,

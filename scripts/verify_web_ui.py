@@ -126,10 +126,22 @@ def main() -> int:
                       'zoningResidentialTotal', 'zoningOfficeProperties',
                       'jobsCommercialAvailable', 'jobsOfficeFilled')),
                   "statistics UI is missing zoning or R/C/I/O employment series controls")
+    check.require(all(token in html for token in (
+                      'data-chart="labour"', 'data-chart="unemployment"',
+                      'id="housingSubs"', 'id="demandSubs"', 'id="financeFlowSubs"',
+                      'unemployedCount', 'jobVacancies', 'housingVacancyRate',
+                      'demandOffice', 'revenue', 'expenses')),
+                  "statistics UI is missing labor, housing, demand, or finance history controls")
     check.require(all(token in native_app for token in (
                       '"zoningResidentialTotal"', '"zoningOfficeProperties"',
                       '"jobsCommercialAvailable"', '"jobsOfficeFilled"')),
                   "native history snapshot is missing zoning or R/C/I/O employment series")
+    check.require(all(token in native_app for token in (
+                      '"unemploymentRate"', '"laborForce"', '"unemployedCount"',
+                      '"jobsAvailableTotal"', '"jobVacancies"',
+                      '"housingCapacity"', '"housingVacancyRate"',
+                      '"demandResidential"', '"demandOffice"', '"revenue"', '"expenses"')),
+                  "native history snapshot is missing labor, housing, demand, or finance series")
 
     forbidden = sorted(
         path for path in web_root.rglob("*")
