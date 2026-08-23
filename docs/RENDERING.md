@@ -32,9 +32,18 @@ material: the dark member supplies daylight base color and the light member
 supplies a luminance-derived night emission mask. Bright fixtures emit strongly,
 interior bounce emits softly, and dark frames/furniture remain non-emissive.
 Residential, commercial, industrial, and office buildings use deterministic
-per-building schedules, so a district does not switch every window at once.
+per-room schedules. One repeated facade UV tile is treated as one room and is
+hashed with its building and face, producing stable floor-by-floor variation
+without geometry, draw-call, or simulation-state growth. Residential windows
+remain scattered after midnight; commercial and office windows become sparse,
+and industrial windows retain a small shift-light population. Each room also
+receives a restrained warm/cool variation, so the source photograph does not
+read as one uniformly luminous sheet.
 Night ambient and a cool directional moon term preserve silhouettes and apply
 the authored reflectivity/roughness response without making roofs self-lit.
+The same bounded moon diffuse/specular term reaches road and rail surfaces, so
+their alignment remains readable at night without adding point lights or light
+volumes.
 
 Raised medians use the pedestrian-crossing clearance from junction geometry,
 leaving the complete zebra path open. Their two sides and both crossing-facing

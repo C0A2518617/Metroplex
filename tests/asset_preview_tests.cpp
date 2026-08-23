@@ -8,6 +8,7 @@
 #include <cmath>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <string>
 #include <limits>
 
@@ -29,6 +30,10 @@ AssetDocument document(std::string path) {
 }
 bool loads(const std::filesystem::path& root, AssetDocument d, RoadRenderMesh& mesh, std::string* error = nullptr, AssetPreviewLimits limits = {}) {
     return metroplex::graphics::load_asset_preview_obj(root, d, mesh, error, limits);
+}
+std::string read_text(const std::filesystem::path& path) {
+    std::ifstream input(path, std::ios::binary);
+    return {std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>()};
 }
 AssetDocument procedural_document(metroplex::assets::AssetObjectKind kind) {
     AssetDocument d{}; d.id=metroplex::assets::make_test_asset_uuid(71); d.name="procedural";
@@ -132,6 +137,13 @@ int main() {
         CHECK(!building_mesh.vertices.empty() && !building_mesh.indices.empty());
     }
     CHECK(emissive_window_facades>=20U);
+    auto source_root=std::filesystem::path(__FILE__).parent_path().parent_path();
+    if (!std::filesystem::exists(source_root/"shaders"/"basic.hlsl"))
+        source_root=std::filesystem::current_path().parent_path().parent_path();
+    const auto shader=read_text(source_root/"shaders"/"basic.hlsl");
+    CHECK(shader.find("const int2 roomCell")!=std::string::npos);
+    CHECK(shader.find("roomRandom < occupancy")!=std::string::npos);
+    CHECK(shader.find("roadMoonSpec")!=std::string::npos);
     const auto utility_projects = packaged_assets/"projects"/"utilities";
     std::size_t utility_count=0U, masked_utility_count=0U;
     for (const auto& entry:std::filesystem::directory_iterator(utility_projects)) {

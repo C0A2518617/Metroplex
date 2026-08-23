@@ -487,26 +487,57 @@ float4 mainPS(PixelInput input) : SV_TARGET {
             float3(0.0f, 1.0f, 0.0f))), lerp(8.0f, 48.0f, 1.0f - roughness));
 
         float emissionSchedule = 1.0f;
+        float3 emissionTint = float3(1.0f, 1.0f, 1.0f);
         if ((input.assetMaterial & (1U << 22U)) != 0U) {
             const uint use = (input.assetMaterial >> 16U) & 3U;
             const uint pattern = (input.assetMaterial >> 18U) & 15U;
             const float normalizedDay = lightPadding0;
-            const bool residentialHours = normalizedDay < 0.25f || normalizedDay > 0.75f;
-            const bool commercialHours = normalizedDay < 0.05f || normalizedDay > 0.58f;
-            const bool officeHours = normalizedDay > 0.25f && normalizedDay < 0.86f;
-            bool occupiedLight = false;
-            if (use == 0U) occupiedLight = residentialHours && (pattern % 3U != 0U);
-            else if (use == 1U) occupiedLight = commercialHours && (pattern % 5U != 0U);
-            else if (use == 2U) occupiedLight = pattern % 6U == 0U ||
-                (residentialHours && pattern % 4U == 1U);
-            else occupiedLight = officeHours && (pattern % 4U != 0U);
-            emissionSchedule = occupiedLight ? 1.0f : 0.0f;
+            // A repeated facade texture covers roughly one room per UV tile.
+            // Hash that tile with the building pattern and face direction so
+            // floors and sides do not illuminate as one photographic sheet.
+            const int2 roomCell = int2(floor(input.roadCoordinates + 0.0001f));
+            uint faceCode = abs(normal.x) > abs(normal.z) ?
+                (normal.x >= 0.0f ? 1U : 2U) : (normal.z >= 0.0f ? 3U : 4U);
+            uint roomHash = hash_u32(pattern * 0x9e3779b9U ^ faceCode * 0x85ebca6bU);
+            roomHash = hash_u32(roomHash ^ asuint(roomCell.x) * 0xc2b2ae35U);
+            roomHash = hash_u32(roomHash ^ asuint(roomCell.y) * 0x27d4eb2fU);
+            const float roomRandom = float(roomHash & 0xffffU) * (1.0f / 65535.0f);
+            const float roomVariation = float((roomHash >> 16U) & 0xffU) * (1.0f / 255.0f);
+
+            // Schedules express the chance that an individual room is lit.
+            // Deep-night offices and shops become sparse, while residences
+            // retain a scattered pattern instead of switching off by block.
+            float occupancy = 0.0f;
+            if (use == 0U) {
+                occupancy = normalizedDay < 0.22f ? 0.24f :
+                    (normalizedDay > 0.72f ? 0.58f : 0.05f);
+                emissionTint = lerp(float3(1.00f, 0.74f, 0.50f),
+                    float3(1.00f, 0.90f, 0.72f), roomVariation);
+            } else if (use == 1U) {
+                occupancy = normalizedDay < 0.20f ? 0.04f :
+                    (normalizedDay > 0.62f ? 0.46f : 0.12f);
+                emissionTint = lerp(float3(1.00f, 0.72f, 0.42f),
+                    float3(1.00f, 0.88f, 0.64f), roomVariation);
+            } else if (use == 2U) {
+                occupancy = normalizedDay < 0.24f || normalizedDay > 0.72f ? 0.14f : 0.08f;
+                emissionTint = lerp(float3(1.00f, 0.66f, 0.38f),
+                    float3(0.78f, 0.88f, 1.00f), roomVariation);
+            } else {
+                occupancy = normalizedDay < 0.22f ? 0.025f :
+                    (normalizedDay < 0.34f ? 0.22f :
+                    (normalizedDay < 0.75f ? 0.52f :
+                    (normalizedDay < 0.88f ? 0.18f : 0.04f)));
+                emissionTint = lerp(float3(0.82f, 0.90f, 1.00f),
+                    float3(1.00f, 0.82f, 0.58f), roomVariation);
+            }
+            emissionSchedule = roomRandom < occupancy ?
+                lerp(0.52f, 0.92f, roomVariation) : 0.0f;
         }
         lit = saturate(assetAlbedo * lighting +
             specular * reflectivity * 0.12f * sunColor * daylight +
             moonSpecular * reflectivity * 0.10f * moonColor +
-            authoredEmissionColor * authoredEmissionMask * emission * emissionSchedule *
-                (nightFactor * 1.10f));
+            authoredEmissionColor * emissionTint * authoredEmissionMask * emission * emissionSchedule *
+                (nightFactor * 0.92f));
     }
     const bool railSurface = input.roadProfile == 0U &&
         (input.traffic == 21U || input.traffic == 29U ||
@@ -519,17 +550,25 @@ float4 mainPS(PixelInput input) : SV_TARGET {
         const float shadow = directionalShadowFactor(input.worldPosition, normal);
         const float ndotl = saturate(dot(normal, normalize(sunDirection)));
         const float hemi = saturate(normal.y * 0.5f + 0.5f);
+        const float3 moonDirection = normalize(float3(-sunDirection.x,
+            max(0.32f, sunDirection.y), -sunDirection.z));
+        const float moonNdotl = saturate(dot(normal, moonDirection));
+        const float3 moonColor = float3(0.15f, 0.20f, 0.34f) * nightFactor;
         // A restrained moonlit floor keeps authored silver/concrete readable
         // without making rail surfaces behave like emissive overlays.
         const float3 railAmbient = max(sceneAmbientColor(), float3(0.085f, 0.095f, 0.12f));
         const float3 lighting = railAmbient * (0.82f + hemi * 0.28f) +
+            moonColor * moonNdotl * 0.18f +
             sunColor * (ndotl * 0.64f * shadow * daylight);
         lit *= lighting;
         const float roughness = input.traffic == 31U ? 0.38f :
             (input.traffic == 21U ? 0.76f : 0.88f);
         const float railSpec = pow(saturate(dot(reflect(-normalize(sunDirection), normal),
             float3(0.0f, 1.0f, 0.0f))), lerp(10.0f, 36.0f, 1.0f - roughness));
-        lit = saturate(lit + railSpec * (1.0f - roughness) * 0.07f * sunColor * daylight);
+        const float railMoonSpec = pow(saturate(dot(reflect(-moonDirection, normal),
+            float3(0.0f, 1.0f, 0.0f))), lerp(10.0f, 36.0f, 1.0f - roughness));
+        lit = saturate(lit + railSpec * (1.0f - roughness) * 0.07f * sunColor * daylight +
+            railMoonSpec * (1.0f - roughness) * 0.035f * moonColor);
     }
     if (!waterSurface && input.traffic != 254U &&
         (input.roadProfile != 0U || input.traffic == 40U || input.traffic == 41U)) {
@@ -540,7 +579,12 @@ float4 mainPS(PixelInput input) : SV_TARGET {
         const float shadow = directionalShadowFactor(input.worldPosition, normal);
         const float ndotl = saturate(dot(normal, normalize(sunDirection)));
         const float hemi = saturate(normal.y * 0.5f + 0.5f);
+        const float3 moonDirection = normalize(float3(-sunDirection.x,
+            max(0.32f, sunDirection.y), -sunDirection.z));
+        const float moonNdotl = saturate(dot(normal, moonDirection));
+        const float3 moonColor = float3(0.15f, 0.20f, 0.34f) * nightFactor;
         const float3 lighting = sceneAmbientColor() * (0.86f + hemi * 0.34f) +
+            moonColor * moonNdotl * 0.16f +
             sunColor * (ndotl * 0.58f * shadow * daylight);
         lit *= lighting;
         // Asphalt/concrete use one broad, cheap reflection term. Keep it
@@ -548,7 +592,10 @@ float4 mainPS(PixelInput input) : SV_TARGET {
         const uint elementType = (input.roadFlags >> 8U) & 0xffU;
         const float roughness = elementType == 1U ? 0.78f : (elementType == 2U ? 0.86f : 0.92f);
         const float roadSpec = pow(saturate(dot(reflect(-normalize(sunDirection), normal), float3(0.0f, 1.0f, 0.0f))), 8.0f + roughness * 20.0f);
-        lit = saturate(lit + roadSpec * (1.0f - roughness) * 0.055f * sunColor * daylight);
+        const float roadMoonSpec = pow(saturate(dot(reflect(-moonDirection, normal),
+            float3(0.0f, 1.0f, 0.0f))), 8.0f + roughness * 20.0f);
+        lit = saturate(lit + roadSpec * (1.0f - roughness) * 0.055f * sunColor * daylight +
+            roadMoonSpec * (1.0f - roughness) * 0.028f * moonColor);
         const bool signalLamp = (input.roadFlags & (1U << 30U)) != 0U &&
             (elementType == 6U || elementType == 7U || elementType == 10U);
         const bool streetLamp = (input.roadFlags & (1U << 29U)) != 0U;
