@@ -284,6 +284,15 @@ void player_growable_bridge_scenario_tests() {
     CHECK(bridge_metrics.zoning_cells == cells.size());
     CHECK(bridge_metrics.frontage_cells > 0U);
     CHECK(bridge_metrics.formed_parcels >= 2U);
+    for (const auto& chunk : formation) {
+        for (const auto& candidate : chunk.candidates) {
+            const auto front_x = -std::sin(candidate.footprint.rotation);
+            const auto front_z = std::cos(candidate.footprint.rotation);
+            const auto to_road_z = 20.0 - candidate.footprint.center_z;
+            CHECK(front_z * to_road_z > 0.0);
+            CHECK(std::abs(front_x) < 1.0e-9);
+        }
+    }
     // The playable terrain extends beyond the compact aggregate chunk strip.
     // A road and zone there must still form parcels through the nearest chunk.
     transport::RoadNetworkSource off_world_roads;
@@ -312,6 +321,42 @@ void player_growable_bridge_scenario_tests() {
     assets::GrowableBuildingCatalog catalog;
     catalog.reset_to_builtins();
     CHECK(catalog.size() == 30U);
+
+    // Older saves may contain the same rectangular parcel facing 180 degrees
+    // away from its road. Rebuilding must migrate the occupied parcel in place,
+    // not retain the old one and add a duplicate over it.
+    auto legacy_formation = formation;
+    constexpr double pi = 3.14159265358979323846;
+    for (auto& chunk : legacy_formation)
+        for (auto& candidate : chunk.candidates)
+            candidate.footprint.rotation += pi;
+    building::ParcelBuildingSystem migration_buildings(world.chunks().size(), config);
+    CHECK(migration_buildings.rebuild_dirty(legacy_formation,
+        static_cast<std::uint32_t>(legacy_formation.size())) == legacy_formation.size());
+    CHECK(!migration_buildings.parcels().empty());
+    const auto legacy_parcel = migration_buildings.parcels().front();
+    building::BuildingEntity legacy_building{};
+    legacy_building.asset_id = 1U;
+    legacy_building.floor_count = 1U;
+    legacy_building.floor_area = 80.0;
+    legacy_building.lifecycle = building::BuildingLifecycleState::Active;
+    CHECK(migration_buildings.create_building(
+        {legacy_parcel.id, legacy_parcel.generation}, legacy_building).id != 0U);
+    for (std::uint32_t chunk = 0U; chunk < migration_buildings.chunk_count(); ++chunk)
+        CHECK(migration_buildings.mark_chunk_dirty(chunk));
+    CHECK(migration_buildings.rebuild_dirty(formation,
+        static_cast<std::uint32_t>(formation.size())) == formation.size());
+    CHECK(migration_buildings.parcels().size() == bridge_metrics.formed_parcels);
+    const auto migrated = std::find_if(migration_buildings.parcels().begin(),
+        migration_buildings.parcels().end(), [](const auto& parcel) {
+            return parcel.building.id != 0U;
+        });
+    CHECK(migrated != migration_buildings.parcels().end());
+    if (migrated != migration_buildings.parcels().end()) {
+        const auto front_z = std::cos(migrated->footprint.rotation);
+        CHECK(front_z * (20.0 - migrated->footprint.center_z) > 0.0);
+    }
+
     buildings.set_growable_asset_catalog(&catalog);
     CHECK(buildings.rebuild_dirty(formation,
         static_cast<std::uint32_t>(formation.size())) == formation.size());

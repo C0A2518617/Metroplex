@@ -443,8 +443,8 @@ float4 mainPS(PixelInput input) : SV_TARGET {
             const float textureFootprint = max(length(ddx(input.roadCoordinates)),
                 length(ddy(input.roadCoordinates)));
             const float windowStabilization = smoothstep(0.018f, 0.12f, textureFootprint);
-            const float lodBias = (input.assetMaterial & 1U) != 0U ? 0.75f :
-                (windowGraphic ? lerp(0.72f, 1.85f, windowStabilization) : 2.50f);
+            const float lodBias = (input.assetMaterial & 1U) != 0U ? 0.90f :
+                (windowGraphic ? lerp(1.35f, 2.85f, windowStabilization) : 3.25f);
             const float4 detailedTexture = roadTextures.SampleBias(roadTextureSampler,
                 float3(input.roadCoordinates, float(darkWindowTexture - 1U)), lodBias);
             const float4 broadTexture = roadTextures.SampleLevel(roadTextureSampler,
@@ -456,8 +456,8 @@ float4 mainPS(PixelInput input) : SV_TARGET {
             // use the texture's 1x1 average. Windows keep their authored graphic
             // and alpha-masked fences retain enough detail for the mesh.
             const float detailAmount = windowGraphic ?
-                lerp(0.92f, 0.48f, windowStabilization) :
-                (maskedGraphic ? 0.45f : 0.0f);
+                lerp(0.68f, 0.26f, windowStabilization) :
+                (maskedGraphic ? 0.38f : 0.0f);
             const float4 assetTexture = float4(
                 lerp(broadTexture.rgb, detailedTexture.rgb, detailAmount), detailedTexture.a);
             if (windowGraphic && emission > 0.0f && nightFactor > 0.001f &&
@@ -611,6 +611,37 @@ float4 mainPS(PixelInput input) : SV_TARGET {
         const bool streetLamp = (input.roadFlags & (1U << 29U)) != 0U;
         if (signalLamp) lit = max(lit, roadMaterial(input) * (0.72f + nightFactor * 0.55f));
         if (streetLamp) lit += float3(1.0f, 0.72f, 0.32f) * nightFactor * 2.40f;
+
+        const uint furnitureMask = (1U << 26U) | (1U << 27U) | (1U << 28U) |
+            (1U << 29U) | (1U << 30U) | (1U << 31U);
+        const bool lampLitRoadSurface = (input.roadFlags & furnitureMask) == 0U &&
+            (input.roadFlags & 1U) == 0U && elementType <= 1U &&
+            (input.assetMaterial & 0x80000000U) != 0U;
+        if (lampLitRoadSurface && nightFactor > 0.01f) {
+            const float spacing = input.roadProfile >= 4U ? 38.0f :
+                (input.roadProfile >= 3U ? 28.0f :
+                (input.roadProfile >= 2U ? 34.0f : 26.0f));
+            const float furnitureStart = float(input.assetMaterial & 0x7fffU) * 0.5f;
+            const float furnitureEnd = float((input.assetMaterial >> 15U) & 0x7fffU) * 0.5f;
+            const bool shortLocal = input.roadProfile == 1U &&
+                furnitureEnd - furnitureStart < spacing * 0.75f;
+            const float firstLamp = shortLocal ? (furnitureStart + furnitureEnd) * 0.5f :
+                furnitureStart + spacing * 0.5f;
+            const float lastLamp = shortLocal ? firstLamp : furnitureEnd - spacing * 0.25f;
+            const float lampIndex = round((input.roadCoordinates.y - firstLamp) / spacing);
+            const float lampPosition = firstLamp + lampIndex * spacing;
+            const bool validLamp = lampIndex >= 0.0f && lampPosition <= lastLamp + 0.26f;
+            const float alongDistance = abs(input.roadCoordinates.y - lampPosition);
+            const uint segmentParity = (input.assetMaterial >> 30U) & 1U;
+            const bool minimumSide = (uint(abs(lampIndex)) + segmentParity) % 2U == 0U;
+            const float lampSide = minimumSide ? -0.88f : 0.88f;
+            const float longitudinalFalloff = 1.0f - smoothstep(spacing * 0.08f,
+                spacing * 0.38f, alongDistance);
+            const float lateralFalloff = 1.0f - smoothstep(0.08f, 1.75f,
+                abs(input.roadCoordinates.x - lampSide));
+            const float lightPool = validLamp ? longitudinalFalloff * lateralFalloff : 0.0f;
+            lit += float3(1.0f, 0.64f, 0.25f) * lightPool * nightFactor * 0.24f;
+        }
     }
     if (debugMode == 0) {
         lit = lerp(lit, metroFogColor(), metroDistanceFog(input.worldPosition));

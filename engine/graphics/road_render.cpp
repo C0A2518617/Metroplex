@@ -547,6 +547,31 @@ RoadRenderMesh build_road_segment_mesh(const transport::RoadNetworkSource& sourc
         elevations.front() = *cutbacks->from->deck_elevation;
     if (cutbacks != nullptr && cutbacks->to && cutbacks->to->deck_elevation)
         elevations.back() = *cutbacks->to->deck_elevation;
+    // The pixel shader projects a performance-friendly pool onto the road for
+    // every rendered lamp. Pack the exact furniture interval and segment
+    // parity so those pools stay under the poles after junction cutbacks.
+    std::uint32_t road_lighting_metadata = 0U;
+    if (lod == CorridorRenderLod::Near) {
+        const bool metre_scale = runtime.total_width >= 3.0;
+        const double scale = metre_scale ? 1.0 : 0.10;
+        const double furniture_buffer = metre_scale ? 1.0 : 0.12;
+        double lighting_start = distances.front();
+        double lighting_end = distances.back();
+        if (cutbacks != nullptr && cutbacks->from)
+            lighting_start += std::max(furniture_buffer, cutbacks->from->marking_clearance);
+        if (cutbacks != nullptr && cutbacks->to)
+            lighting_end -= std::max(furniture_buffer, cutbacks->to->marking_clearance);
+        if (lighting_end - lighting_start > scale * 4.0) {
+            const auto encode_half_metres = [](double distance) {
+                return static_cast<std::uint32_t>(std::clamp(
+                    std::llround(distance * 2.0), 0LL, 0x7fffLL));
+            };
+            road_lighting_metadata = 0x80000000U |
+                ((static_cast<std::uint32_t>(segment.id) & 1U) << 30U) |
+                (encode_half_metres(lighting_end) << 15U) |
+                encode_half_metres(lighting_start);
+        }
+    }
     mesh.vertices.reserve(points.size() * render_section.bands.size() * 2U + 34U);
     mesh.indices.reserve((points.size() - 1U) * render_section.bands.size() * 6U);
     const auto profile_code = runtime.visual_style.legacy_profile_code;
@@ -1026,7 +1051,7 @@ RoadRenderMesh build_road_segment_mesh(const transport::RoadNetworkSource& sourc
             }
         }
 
-        if (lod == CorridorRenderLod::Near && furniture_end - furniture_start > scale * 8.0) {
+        if (lod == CorridorRenderLod::Near && furniture_end - furniture_start > scale * 4.0) {
             const double spacing = scale *
                 (presentation.road_class == RoadPresentationClass::Expressway ? 38.0 :
                 (presentation.road_class == RoadPresentationClass::Arterial ? 28.0 :
@@ -1039,8 +1064,14 @@ RoadRenderMesh build_road_segment_mesh(const transport::RoadNetworkSource& sourc
             const double arm_length = scale *
                 (presentation.road_class == RoadPresentationClass::Local ? 1.35 : 1.8);
             std::size_t light_index = 0U;
-            for (double distance = furniture_start + spacing * 0.5;
-                distance <= furniture_end - spacing * 0.25; distance += spacing, ++light_index) {
+            const auto furniture_length = furniture_end - furniture_start;
+            const bool short_local = presentation.road_class == RoadPresentationClass::Local &&
+                furniture_length < spacing * 0.75;
+            const auto first_light = short_local ?
+                (furniture_start + furniture_end) * 0.5 : furniture_start + spacing * 0.5;
+            const auto last_light = short_local ? first_light : furniture_end - spacing * 0.25;
+            for (double distance = first_light;
+                distance <= last_light + epsilon; distance += spacing, ++light_index) {
                 transport::RoadGeometryPoint point{}, tangent{};
                 double elevation = 0.0;
                 if (!sample_render_path(points, elevations, distances, distance, point, tangent, elevation)) continue;
@@ -1344,6 +1375,9 @@ RoadRenderMesh build_road_segment_mesh(const transport::RoadNetworkSource& sourc
             ++mesh.tunnel_portal_count;
         }
     }
+    if (road_lighting_metadata != 0U)
+        for (auto& vertex : mesh.vertices)
+            vertex.asset_material = road_lighting_metadata;
     return mesh;
 }
 

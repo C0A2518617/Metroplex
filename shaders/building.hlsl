@@ -163,10 +163,20 @@ PixelInput main(VertexInput input) {
 float4 mainPS(PixelInput input) : SV_TARGET {
     const uint slice = textureSlice(input.surface, input.assetId, input.visualFlags);
     const float textureFootprint = max(length(ddx(input.uv)), length(ddy(input.uv)));
-    const float lodBias = lerp(0.42f, 1.55f,
-        smoothstep(0.025f, 0.18f, textureFootprint));
-    float4 color = buildingTextures.SampleBias(buildingSampler,
+    const float stabilization = smoothstep(0.025f, 0.18f, textureFootprint);
+    const float lodBias = lerp(0.80f, 2.10f,
+        stabilization);
+    const float4 detailedColor = buildingTextures.SampleBias(buildingSampler,
         float3(input.uv, (float)slice), lodBias);
+    const float4 broadColor = buildingTextures.SampleLevel(buildingSampler,
+        float3(input.uv, (float)slice), input.surface == 2U ? 4.0f : 6.0f);
+    // Wall photography contains excellent large forms but too much sub-pixel
+    // detail for low-poly city scale. Roofs/foundations retain their original
+    // sampling; facade and window surfaces blend toward a stable mip average.
+    const float wallDetail = input.surface == 2U ? lerp(0.66f, 0.30f, stabilization) :
+        (input.surface == 0U ? lerp(0.24f, 0.08f, stabilization) : 1.0f);
+    float4 color = float4(lerp(broadColor.rgb, detailedColor.rgb, wallDetail),
+        detailedColor.a);
     color.rgb = applyVisualState(color.rgb, input.visualFlags);
     color.rgb = applyCityLighting(color.rgb, input.surface, input.visualFlags, input.worldPosition);
     if (input.surface == 2 && (((input.visualFlags >> 16) & 1) != 0)) {

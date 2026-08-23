@@ -3045,6 +3045,18 @@ void corridor_phase_three_segment_mesh_tests() {
     CHECK(local_furniture.streetlight_count > 0U);
     CHECK(local_furniture.speed_sign_count == 2U);
     CHECK(local_furniture.hydrant_count > 0U);
+    RoadNetworkSource short_local_source;
+    CHECK(short_local_source.add_node({1U, {0.0, 0.0}, {}}));
+    CHECK(short_local_source.add_node({2U, {12.0, 0.0}, {}}));
+    CHECK(short_local_source.add_segment({1U, 1U, 2U, RoadProfile::Local}));
+    const auto short_local_furniture = graphics::build_road_segment_mesh(
+        short_local_source, short_local_source.segments().front(), nullptr, nullptr,
+        nullptr, graphics::CorridorRenderLod::Near);
+    CHECK(short_local_furniture.streetlight_count == 1U);
+    CHECK(std::any_of(short_local_furniture.vertices.begin(),
+        short_local_furniture.vertices.end(), [](const auto& vertex) {
+            return (vertex.asset_material & 0x80000000U) != 0U;
+        }));
 
     terrain::TerrainConfig terrain_config{};
     terrain_config.fixture = terrain::TerrainFixture::Flat;

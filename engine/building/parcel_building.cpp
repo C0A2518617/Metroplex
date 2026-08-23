@@ -16,6 +16,13 @@ std::uint64_t mix(std::uint64_t hash, std::uint64_t value) noexcept { return (ha
 std::uint64_t bits(double value) noexcept { return std::bit_cast<std::uint64_t>(value); }
 std::uint64_t splitmix64(std::uint64_t value) noexcept { value += 0x9E3779B97F4A7C15ULL; value = (value ^ (value >> 30U)) * 0xBF58476D1CE4E5B9ULL; value = (value ^ (value >> 27U)) * 0x94D049BB133111EBULL; return value ^ (value >> 31U); }
 bool finite_nonnegative(double value) noexcept { return std::isfinite(value) && value >= 0.0; }
+double rectangular_orientation_delta(double left, double right) noexcept {
+    constexpr double pi = 3.14159265358979323846;
+    // A rectangular lot occupies the same ground after a half turn. Treat that
+    // as the same parcel so a frontage-direction migration can rotate an
+    // occupied building instead of producing a second overlapping parcel.
+    return std::abs(std::remainder(left - right, pi));
+}
 std::size_t use_index(BuildingUse use) noexcept { return static_cast<std::size_t>(use); }
 assets::GrowableBuildingUse growable_use(BuildingUse use) noexcept {
     switch (use) {
@@ -171,9 +178,15 @@ std::uint64_t ParcelBuildingSystem::rebuild_dirty(std::span<const ParcelFormatio
                     return candidate.road_id == existing.road_id && candidate.land_use == existing.land_use &&
                         std::hypot(candidate.footprint.center_x - existing.footprint.center_x,
                             candidate.footprint.center_z - existing.footprint.center_z) <= 1.0 &&
-                        std::abs(candidate.footprint.rotation - existing.footprint.rotation) <= 0.10;
+                        rectangular_orientation_delta(candidate.footprint.rotation,
+                            existing.footprint.rotation) <= 0.10;
                 });
-                if (match != formed.end()) formed.erase(match);
+                if (match != formed.end()) {
+                    // Keep the building/reference identity, but adopt the
+                    // newly derived road-facing orientation immediately.
+                    existing.footprint.rotation = match->footprint.rotation;
+                    formed.erase(match);
+                }
                 replacement.push_back(existing);
             }
             for (auto& parcel : formed) {

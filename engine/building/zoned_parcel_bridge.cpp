@@ -202,8 +202,14 @@ std::vector<ParcelFormationInput> build_zoned_parcel_formation(
                     const double normal_z = tangent_x * static_cast<double>(side);
                     const double offset = cells[begin].road.half_width + config.parcel_depth * 0.5;
                     ParcelFormationInput::Candidate candidate{};
+                    constexpr double pi = 3.14159265358979323846;
+                    // Asset Builder's front face is local +Z.  A parcel on the
+                    // road's left side therefore needs a half turn so that +Z
+                    // points back toward the carriageway on both road sides.
+                    const auto road_aligned_rotation = std::atan2(tangent_z, tangent_x) +
+                        (side > 0 ? pi : 0.0);
                     candidate.footprint = {road_x + normal_x * offset, road_z + normal_z * offset,
-                        frontage, config.parcel_depth, std::atan2(tangent_z, tangent_x)};
+                        frontage, config.parcel_depth, road_aligned_rotation};
                     candidate.road_id = cells[begin].road.road_id;
                     candidate.land_use = cells[begin].use;
                     candidate.road_access = 1.0;
