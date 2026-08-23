@@ -365,10 +365,14 @@ MigrationTickMetrics MigrationAttractivenessSystem::tick(
         const auto population = world.chunks()[index].aggregate().population;
         const auto advantage = states_[index].smoothed_attractiveness - mean_attractiveness;
         const auto disadvantage = mean_attractiveness - states_[index].smoothed_attractiveness;
-        const auto regional_market_advantage = states_[index].smoothed_attractiveness - 0.5;
+        // External arrivals compare the city's absolute attractiveness with the
+        // configured market threshold. Comparing only with the mean chunk made
+        // every equally serviced starter neighbourhood neutral, so a valid city
+        // could admit its seed household and then remain at three residents.
+        const auto external_attractiveness = states_[index].smoothed_attractiveness;
         const auto desired_external_in = bounded_population_ceil(static_cast<double>(population),
             config_.external_in_migration_rate * std::max(0.0,
-                std::max(advantage, regional_market_advantage) - config_.external_attractiveness_threshold));
+                std::max(advantage, external_attractiveness) - config_.external_attractiveness_threshold));
         const auto desired_external_out = bounded_population(static_cast<double>(population),
             config_.external_out_migration_rate * std::max(0.0, disadvantage - config_.external_attractiveness_threshold));
         const auto external_out = std::min(desired_external_out,

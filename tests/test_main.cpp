@@ -6415,6 +6415,11 @@ void migration_feedback_tests() {
         0U, empty_world, empty_economy, bootstrap_capacity);
     CHECK(bootstrap_metrics.external_in_population == 3U);
     CHECK(empty_world.total_population() == 3U);
+    const std::array<std::uint64_t, 1> continuing_capacity{93U};
+    const auto continuing_metrics = bootstrap_system.tick(
+        1U, empty_world, empty_economy, continuing_capacity);
+    CHECK(continuing_metrics.external_in_population > 0U);
+    CHECK(empty_world.total_population() > 3U);
     CHECK(empty_world.validate_invariants());
 
     MigrationAttractivenessSystem deterministic_system(attractive_world.chunks().size(), config);
