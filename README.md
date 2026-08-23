@@ -306,6 +306,19 @@ Supported workloads include `population`, `buildings`, `roads`, `chunks`, `econo
 
 Fidelity supports `--warm-period`, `--cold-period`, and diagnostic `--disable-migration`, `--disable-employment`, and `--disable-income` options. Its JSON includes the long-run error curve and the reconciliation/conservation result.
 
+For a short end-to-end city frame test, build the mandatory `web-ui-release`
+configuration and run:
+
+```bat
+scripts\benchmark_city_50000.bat
+```
+
+The batch creates a deterministic 50,000-person fixture with a 32 x 32 road
+grid and 1,024 authored growable properties. It records both a steady city and
+a synchronized construction burst in `out\city_50000`. The text captures
+include average FPS, 1% low, CPU/GPU/simulation time, uploads/rebuilds, geometry
+counts, and fixture validation counts. Pass `--no-pause` for CI or scripted use.
+
 The fixed 1920×1080 renderer regression runs Release/VSync-off captures for
 Close, Block, District, City, and Metropolitan, checks frame budgets and ground
 coverage, and saves the actual DX12 backbuffers plus per-frame camera/draw

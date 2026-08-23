@@ -1166,6 +1166,56 @@ metroplex::transport::RoadNetworkSource make_render_fixture(std::uint64_t count,
     return source;
 }
 
+constexpr std::uint32_t population_benchmark_city_side = 32U;
+constexpr double population_benchmark_block_spacing = 12.0;
+
+metroplex::transport::RoadNetworkSource make_population_benchmark_road_fixture() {
+    using namespace metroplex::transport;
+    RoadNetworkSource source;
+    constexpr auto node_side = population_benchmark_city_side + 1U;
+    std::array<std::array<RoadSourceNodeId, node_side>, node_side> nodes{};
+    RoadSourceNodeId next_node = 1U;
+    RoadSegmentId next_segment = 1U;
+    for (std::uint32_t z = 0U; z < node_side; ++z) {
+        for (std::uint32_t x = 0U; x < node_side; ++x) {
+            const auto id = next_node++;
+            nodes[z][x] = id;
+            if (!source.add_node({id,
+                    {static_cast<double>(x) * population_benchmark_block_spacing,
+                     static_cast<double>(z) * population_benchmark_block_spacing}, {}})) {
+                throw std::runtime_error("population benchmark road node rejected");
+            }
+        }
+    }
+    const auto add_segment = [&](RoadSourceNodeId from, RoadSourceNodeId to,
+                                 RoadProfile profile) {
+        const double capacity = profile == RoadProfile::Arterial ? 384.0 :
+            profile == RoadProfile::Collector ? 224.0 : 128.0;
+        const double cost = profile == RoadProfile::Arterial ? 0.95 :
+            profile == RoadProfile::Collector ? 1.15 : 1.45;
+        if (!source.add_segment({next_segment++, from, to, profile,
+                RoadDirectionality::TwoWay, capacity, cost, {}})) {
+            throw std::runtime_error("population benchmark road segment rejected");
+        }
+    };
+    for (std::uint32_t z = 0U; z < node_side; ++z) {
+        const auto profile = z % 16U == 0U ? RoadProfile::Arterial :
+            z % 8U == 0U ? RoadProfile::Collector : RoadProfile::Local;
+        for (std::uint32_t x = 0U; x < population_benchmark_city_side; ++x)
+            add_segment(nodes[z][x], nodes[z][x + 1U], profile);
+    }
+    for (std::uint32_t x = 0U; x < node_side; ++x) {
+        const auto profile = x % 16U == 0U ? RoadProfile::Arterial :
+            x % 8U == 0U ? RoadProfile::Collector : RoadProfile::Local;
+        for (std::uint32_t z = 0U; z < population_benchmark_city_side; ++z)
+            add_segment(nodes[z][x], nodes[z + 1U][x], profile);
+    }
+    std::string error;
+    if (!source.validate(&error))
+        throw std::runtime_error("population benchmark road fixture invalid: " + error);
+    return source;
+}
+
 constexpr double fixed_renderer_focus_x = 80.0;
 constexpr double fixed_renderer_focus_z = 4.0;
 constexpr double fixed_renderer_yaw = 0.28;
@@ -1555,6 +1605,14 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             if (end != std::wstring::npos) value.resize(end);
             return value;
         };
+        std::uint64_t benchmark_city_population = 0U;
+        if (const auto value = argument_value(L"--benchmark-city="); !value.empty()) {
+            benchmark_city_population = std::stoull(value);
+            if (benchmark_city_population == 0U)
+                throw std::runtime_error("benchmark city population must be greater than zero");
+        }
+        const bool benchmark_city_build_burst = benchmark_city_population > 0U &&
+            arguments.find(L"--benchmark-city-build-burst") != std::wstring::npos;
         const auto visual_scene = argument_value(L"--visual-scene=");
         const auto road_density_argument = argument_value(L"--road-density=");
         std::optional<float> forced_time_of_day;
@@ -1604,19 +1662,24 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         // The WebView is the product UI. Keep benchmark/smoke-test runs
         // headless and deterministic, but do not require a launch flag for
         // normal desktop play.
-        const bool web_ui_requested = !render_benchmark && !smoke_test;
+        const bool web_ui_requested = !render_benchmark && !smoke_test &&
+            benchmark_city_population == 0U;
 #endif
         std::filesystem::path perf_capture_path;
         std::filesystem::path ui_icon_capture_path;
         std::wstring perf_scenario = L"static";
         std::wstring ui_icon_capture_mode = L"roads";
         std::uint32_t perf_frames = 0;
+        std::uint32_t perf_warmup_frames = 8U;
         if (const auto value = argument_value(L"--perf-capture="); !value.empty()) perf_capture_path = value;
         if (const auto value = argument_value(L"--ui-icon-capture="); !value.empty()) ui_icon_capture_path = value;
         if (const auto value = argument_value(L"--ui-icon-capture-mode="); !value.empty()) ui_icon_capture_mode = value;
         if (const auto value = argument_value(L"--perf-scenario="); !value.empty()) perf_scenario = value;
         if (const auto value = argument_value(L"--perf-frames="); !value.empty()) {
             perf_frames = static_cast<std::uint32_t>(std::stoul(value));
+        }
+        if (const auto value = argument_value(L"--perf-warmup="); !value.empty()) {
+            perf_warmup_frames = static_cast<std::uint32_t>(std::stoul(value));
         }
         if (!perf_capture_path.empty() && perf_frames == 0U) perf_frames = 32U;
         if (!ui_icon_capture_path.empty()) {
@@ -1700,8 +1763,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         core::log_format(core::LogLevel::Info, "Metroplex build {}", shipping::build_version);
 
         transport::RoadNetworkSource road_source = road_benchmark_count > 0U ?
-            make_render_fixture(road_benchmark_count, curve_benchmark) : render_benchmark ?
-            make_camera_world_surface_fixture(fixed_road_density) : transport::RoadNetworkSource::make_irregular_fixture();
+            make_render_fixture(road_benchmark_count, curve_benchmark) :
+            benchmark_city_population > 0U ? make_population_benchmark_road_fixture() :
+            render_benchmark ? make_camera_world_surface_fixture(fixed_road_density) :
+            transport::RoadNetworkSource::make_irregular_fixture();
         transport::RoadNetwork routing;
         corridor::CorridorRuntimeState corridor_runtime;
         std::string corridor_restore_error;
@@ -1924,7 +1989,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         water::WaterNetwork water_network;
         water::SewageNetwork sewage_network;
         power::PowerNetwork power_network;
-        world::ChunkWorld utility_world({1'000, 4, 0xC175EED});
+        world::ChunkWorld utility_world({benchmark_city_population > 0U ?
+            benchmark_city_population : 1'000U, 4, 0xC175EED});
         economy::AggregateEconomy visual_economy(utility_world);
         visual_economy.tick(0, economy::EconomyMode::Lod);
         land_use::ResidentialHousingConfig visual_housing_config{};
@@ -1958,6 +2024,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         visual_migration_config.candidate_radius = 3;
         visual_migration_config.external_in_migration_rate = 0.002;
         visual_migration_config.external_out_migration_rate = 0.001;
+        if (benchmark_city_population > 0U) {
+            // Keep the fixture at its requested population so repeated runs
+            // compare the same city instead of benchmarking migration growth.
+            visual_migration_config.enabled = false;
+            visual_migration_config.external_in_migration_rate = 0.0;
+            visual_migration_config.external_out_migration_rate = 0.0;
+        }
         simulation::MigrationAttractivenessSystem visual_migration(utility_world.chunks().size(), visual_migration_config);
         std::vector<simulation::MigrationResidentialInput> visual_migration_inputs(utility_world.chunks().size());
         transport::AggregateTransportDemand visual_transport(utility_world.chunks().size());
@@ -2004,7 +2077,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         parcel_building_config.chunk_world_size = render_benchmark ? 32.0 : 16.0;
         parcel_building_config.minimum_area = render_benchmark ? 20.0 : 40.0;
         parcel_building_config.minimum_frontage = 4.0;
-        parcel_building_config.maximum_frontage = render_benchmark ? 5.0 : 8.0;
+        parcel_building_config.maximum_frontage = benchmark_city_population > 0U ? 9.0 :
+            render_benchmark ? 5.0 : 8.0;
         parcel_building_config.usable_depth = render_benchmark ? 6.0 : 10.0;
         parcel_building_config.update_period = 1U;
         assets::GrowableBuildingCatalog growable_building_catalog;
@@ -2013,18 +2087,82 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         parcel_buildings.set_growable_asset_catalog(&growable_building_catalog);
         std::vector<building::ParcelFormationInput> parcel_formation(utility_world.chunks().size());
         std::vector<building::ParcelDevelopmentInput> parcel_development_inputs(utility_world.chunks().size());
-        for (std::size_t i = 0; i < parcel_formation.size(); ++i) {
-            // The fixed Close shot uses the two compact street-facing assets;
-            // warehouse and mixed-use footprints remain available in ordinary
-            // play but would occlude this 16 m representative camera view.
-            const auto preferred = render_benchmark ?
-                (i % 2U == 0U ? building::BuildingUse::Residential : building::BuildingUse::Commercial) :
-                static_cast<building::BuildingUse>(i % building::BuildingUseCount);
-            parcel_formation[i] = {1U, std::clamp(visual_land_value_inputs[i].road_access, 0.0, 1.0), static_cast<transport::RoadSegmentId>(i + 1U), 0.9, 0.0, preferred, 0.5};
-            parcel_development_inputs[i].demand[static_cast<std::size_t>(preferred)] = 0.9; parcel_development_inputs[i].land_value = 0.65; parcel_development_inputs[i].accessibility = visual_land_value_inputs[i].passenger_accessibility; parcel_development_inputs[i].freight_accessibility = visual_land_value_inputs[i].freight_accessibility;
+        if (benchmark_city_population > 0U) {
+            for (auto& formation : parcel_formation)
+                formation.use_explicit_candidates = true;
+            for (std::uint32_t z = 0U; z < population_benchmark_city_side; ++z) {
+                for (std::uint32_t x = 0U; x < population_benchmark_city_side; ++x) {
+                    const auto linear = z * population_benchmark_city_side + x;
+                    const auto chunk = static_cast<std::size_t>(linear % parcel_formation.size());
+                    building::ParcelFormationInput::Candidate candidate{};
+                    candidate.footprint = {
+                        (static_cast<double>(x) + 0.5) * population_benchmark_block_spacing,
+                        (static_cast<double>(z) + 0.5) * population_benchmark_block_spacing,
+                        9.0, 9.0, 0.0};
+                    candidate.road_id = 1U + linear;
+                    candidate.land_use = building::BuildingUse::Residential;
+                    candidate.municipality = 1U;
+                    candidate.road_access = 1.0;
+                    candidate.terrain_suitability = 1.0;
+                    parcel_formation[chunk].candidates.push_back(candidate);
+                }
+            }
+            for (auto& input : parcel_development_inputs) {
+                input.demand[static_cast<std::size_t>(building::BuildingUse::Residential)] = 0.9;
+                input.land_value = 0.65;
+                input.accessibility = 0.8;
+                input.freight_accessibility = 0.8;
+            }
+        } else {
+            for (std::size_t i = 0; i < parcel_formation.size(); ++i) {
+                // The fixed Close shot uses the two compact street-facing assets;
+                // warehouse and mixed-use footprints remain available in ordinary
+                // play but would occlude this 16 m representative camera view.
+                const auto preferred = render_benchmark ?
+                    (i % 2U == 0U ? building::BuildingUse::Residential : building::BuildingUse::Commercial) :
+                    static_cast<building::BuildingUse>(i % building::BuildingUseCount);
+                parcel_formation[i] = {1U, std::clamp(visual_land_value_inputs[i].road_access, 0.0, 1.0), static_cast<transport::RoadSegmentId>(i + 1U), 0.9, 0.0, preferred, 0.5};
+                parcel_development_inputs[i].demand[static_cast<std::size_t>(preferred)] = 0.9; parcel_development_inputs[i].land_value = 0.65; parcel_development_inputs[i].accessibility = visual_land_value_inputs[i].passenger_accessibility; parcel_development_inputs[i].freight_accessibility = visual_land_value_inputs[i].freight_accessibility;
+            }
         }
         (void)parcel_buildings.rebuild_dirty(parcel_formation);
-        for (std::uint64_t warmup = 0; warmup < 8U; ++warmup) (void)parcel_buildings.tick(warmup, parcel_development_inputs, true);
+        if (benchmark_city_population > 0U) {
+            const auto building_count = static_cast<std::uint64_t>(parcel_buildings.parcels().size());
+            const auto capacity_each = benchmark_city_population / std::max<std::uint64_t>(1U, building_count);
+            const auto capacity_remainder = benchmark_city_population % std::max<std::uint64_t>(1U, building_count);
+            std::uint64_t index = 0U;
+            for (const auto& parcel : parcel_buildings.parcels()) {
+                building::BuildingEntity prototype{};
+                prototype.asset_id = 1U;
+                prototype.development_level = index % 5U == 0U ? building::DevelopmentDensity::High :
+                    index % 3U == 0U ? building::DevelopmentDensity::Low :
+                    building::DevelopmentDensity::Medium;
+                prototype.floor_count = prototype.development_level == building::DevelopmentDensity::High ? 12U :
+                    prototype.development_level == building::DevelopmentDensity::Medium ? 5U : 2U;
+                prototype.floor_area = parcel.area * 0.72 * static_cast<double>(prototype.floor_count);
+                prototype.use_shares = {};
+                prototype.use_shares[static_cast<std::size_t>(building::BuildingUse::Residential)] = 1.0;
+                prototype.residential_capacity = static_cast<double>(capacity_each +
+                    (index < capacity_remainder ? 1U : 0U));
+                prototype.residential_occupancy = benchmark_city_build_burst ? 0.0 :
+                    prototype.residential_capacity;
+                prototype.lifecycle = benchmark_city_build_burst ?
+                    building::BuildingLifecycleState::UnderConstruction :
+                    building::BuildingLifecycleState::Active;
+                prototype.construction_started_tick = 0U;
+                prototype.construction_duration = benchmark_city_build_burst ? 1'000U : 0U;
+                prototype.variation_seed = 0x50000U + index;
+                if (parcel_buildings.create_building({parcel.id, parcel.generation}, prototype).id == 0U)
+                    throw std::runtime_error("population benchmark building fixture rejected");
+                ++index;
+            }
+            // Bind all directly created buildings to the ordinary authored
+            // growable catalog, exactly as gameplay development does.
+            parcel_buildings.set_growable_asset_catalog(&growable_building_catalog);
+        } else {
+            for (std::uint64_t warmup = 0; warmup < 8U; ++warmup)
+                (void)parcel_buildings.tick(warmup, parcel_development_inputs, true);
+        }
         graphics::GeneralizedVisualProjectionConfig building_config{};
         building_config.lots.minimum_frontage = 20.0;
         building_config.lots.intersection_exclusion_radius = 0.5;
@@ -2188,7 +2326,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         // The demo must be playable through its timed ending even when the
         // intentionally minimal starter city enters fiscal distress. Keep
         // critical auto-pause for the full game, but let the demo timer win.
-        game_rules.auto_pause_critical = !demo_build;
+        game_rules.auto_pause_critical = !demo_build && benchmark_city_population == 0U;
         game_rules.difficulty = game::Difficulty::Normal;
         game_rules.seed = terrain_config.seed;
         game_rules.city_name = "Metroplex";
@@ -2198,8 +2336,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         game::GameSession game_session(game_rules, game_start);
         game::TutorialStepId observed_tutorial_step = game_session.tutorial().current;
         auto tutorial_step_started_at = std::chrono::steady_clock::now();
-        bool game_active = false;
-        player_ui.screen = ui::UiScreen::MainMenu;
+        bool game_active = benchmark_city_population > 0U;
+        player_ui.screen = game_active ? ui::UiScreen::City : ui::UiScreen::MainMenu;
+        if (game_active) {
+            game_session.start_new_game();
+            player_ui.speed = benchmark_city_build_burst ?
+                ui::SimulationSpeed::Four : ui::SimulationSpeed::One;
+        }
         audio::AudioRuntime audio_runtime;
         std::string audio_error;
         if (!audio::register_default_builtin_audio_assets(audio_runtime, &audio_error))
@@ -2366,12 +2509,23 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         graphics::RoadCamera camera = road_benchmark_count > 0U ?
             graphics::RoadCamera{static_cast<double>(road_benchmark_count) * 0.5, 0.0,
                 std::max(16.0, static_cast<double>(road_benchmark_count) * 0.60)} : graphics::RoadCamera{5.5, 4.0, 16.0};
+        if (benchmark_city_population > 0U) {
+            const auto city_extent = static_cast<double>(population_benchmark_city_side) *
+                population_benchmark_block_spacing;
+            const auto aspect = window.height() == 0U ? 1.0 :
+                static_cast<double>(window.width()) / static_cast<double>(window.height());
+            camera.center_x = city_extent * 0.5;
+            camera.center_y = city_extent * 0.5;
+            camera.world_height = graphics::world_height_for_visible_width(city_extent * 1.18, aspect);
+            camera.yaw = 0.36;
+        }
         if (render_benchmark) {
             camera.center_x = benchmark_focus_x;
             camera.center_y = benchmark_focus_z;
             camera.yaw = benchmark_yaw;
         }
         camera.pitch = road_benchmark_count > 0U ? 0.45 :
+            benchmark_city_population > 0U ? 0.64 :
             visual_scene == L"terrain-showcase" ? 0.44 : 0.72;
         camera.distance = std::max(8.0, camera.world_height * 1.8);
         active_road_lod = graphics::corridor_render_lod_for_camera(camera.world_height);
@@ -6253,8 +6407,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             METROPLEX_ZONE_SCOPED("frame");
             terrain_visual_refreshed_this_frame = false;
             const auto frame_time = std::chrono::steady_clock::now();
-            const double frame_delta = std::clamp(
-                std::chrono::duration<double>(frame_time - last_frame_time).count(), 0.0, 0.10);
+            const double raw_frame_delta = std::max(0.0,
+                std::chrono::duration<double>(frame_time - last_frame_time).count());
+            const double frame_delta = std::clamp(raw_frame_delta, 0.0, 0.10);
             last_frame_time = frame_time;
             // These diagnostics only describe work done by this loop iteration.
             // They are emitted for long benchmark frames so a train pose update
@@ -7076,10 +7231,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     camera.distance *= zoom_factor;
                     if (game_active) (void)game_session.record_action(game::TutorialAction::CameraZoom, utility_tick);
                 }
-                if (!perf_capture_path.empty() && rendered_frames >= 8U && (perf_scenario == L"pan" || perf_scenario == L"dense")) {
+                if (!perf_capture_path.empty() && rendered_frames >= perf_warmup_frames &&
+                    (perf_scenario == L"pan" || perf_scenario == L"dense" ||
+                     perf_scenario == L"city50k" || perf_scenario == L"city50k-burst")) {
                     camera.center_x += 0.12;
                 }
-                if (!perf_capture_path.empty() && rendered_frames >= 8U &&
+                if (!perf_capture_path.empty() && rendered_frames >= perf_warmup_frames &&
                     perf_scenario == L"terrain-edit") {
                     const auto phase = static_cast<double>(perf_terrain_edit_count % 24U) /
                         24.0 * 6.2831853071795864769;
@@ -10282,9 +10439,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 }
             }
             ++rendered_frames;
-            if (!perf_capture_path.empty() && rendered_frames > 8U) {
+            if (!perf_capture_path.empty() && rendered_frames > perf_warmup_frames) {
                 const auto& metrics = renderer.frame_metrics();
-                perf_accumulator.fps += frame_delta > 0.0 ? 1.0 / frame_delta : 0.0;
+                perf_accumulator.fps += raw_frame_delta > 0.0 ? 1.0 / raw_frame_delta : 0.0;
                 perf_accumulator.cpu_ms += metrics.cpu_submission_ms;
                 perf_accumulator.gpu_ms += metrics.gpu_frame_ms;
                 perf_accumulator.sim_ms += last_simulation_ms;
@@ -10303,7 +10460,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 perf_accumulator.used_bytes += static_cast<double>(metrics.used_buffer_bytes);
                 perf_accumulator.allocated_bytes += static_cast<double>(metrics.allocated_buffer_bytes);
                 ++perf_accumulator.samples;
-                perf_accumulator.fps_samples.push_back(frame_delta > 0.0 ? 1.0 / frame_delta : 0.0);
+                perf_accumulator.fps_samples.push_back(raw_frame_delta > 0.0 ?
+                    1.0 / raw_frame_delta : 0.0);
                 if (perf_accumulator.samples >= perf_frames) {
                     std::error_code directory_error;
                     if (!perf_capture_path.parent_path().empty()) std::filesystem::create_directories(perf_capture_path.parent_path(), directory_error);
@@ -10311,7 +10469,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     const double n = std::max(1.0, static_cast<double>(perf_accumulator.samples));
                     const auto scenario = perf_scenario == L"pan" ? "pan" : perf_scenario == L"zoomout" ? "zoomout" :
                         perf_scenario == L"dense" ? "dense" : perf_scenario == L"metro" ? "metro" :
-                        perf_scenario == L"terrain-edit" ? "terrain-edit" : "static";
+                        perf_scenario == L"terrain-edit" ? "terrain-edit" :
+                        perf_scenario == L"city50k" ? "city50k" :
+                        perf_scenario == L"city50k-burst" ? "city50k-burst" : "static";
                     auto fps_sorted = perf_accumulator.fps_samples;
                     std::sort(fps_sorted.begin(), fps_sorted.end());
                     const double fps_1p = fps_sorted.empty() ? 0.0 :
@@ -10325,6 +10485,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         << "width=" << window.width() << "\nheight=" << window.height()
                         << "\ngraphics=" << static_cast<int>(shipping_settings.graphics)
                         << "\nvsync=0\nframes=" << perf_accumulator.samples
+                        << "\nwarmup_frames=" << perf_warmup_frames
                         << "\nfps=" << perf_accumulator.fps / n
                         << "\nfps_1p_low=" << fps_1p
                         << "\ncpu_ms=" << perf_accumulator.cpu_ms / n
@@ -10344,6 +10505,20 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         << "\nvisible_building_pages=" << perf_accumulator.building_pages / n
                         << "\nused_buffer_bytes=" << perf_accumulator.used_bytes / n
                         << "\nallocated_buffer_bytes=" << perf_accumulator.allocated_bytes / n << "\n";
+                    if (benchmark_city_population > 0U) {
+                        out << "target_population=" << benchmark_city_population
+                            << "\nfixture_population=" << utility_world.total_population()
+                            << "\nfixture_parcels=" << parcel_buildings.parcels().size()
+                            << "\nfixture_buildings=" << parcel_buildings.buildings().size()
+                            << "\nfixture_residential_capacity=" <<
+                                parcel_buildings.metrics().residential_capacity
+                            << "\nfixture_under_construction=" <<
+                                parcel_buildings.metrics().buildings_under_construction
+                            << "\nfixture_road_segments=" << road_source.segments().size()
+                            << "\nauthored_building_vertices=" << authored_building_mesh.vertices.size()
+                            << "\nauthored_building_triangles=" << authored_building_mesh.indices.size() / 3U
+                            << "\n";
+                    }
                     if (perf_scenario == L"terrain-edit") {
                         out << "terrain_edits=" << perf_terrain_edit_count
                             << "\nterrain_max_changed_pages=" << perf_terrain_max_changed_pages
