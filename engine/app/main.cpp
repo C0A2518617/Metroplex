@@ -2090,6 +2090,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         parcel_buildings.set_growable_asset_catalog(&growable_building_catalog);
         std::vector<building::ParcelFormationInput> parcel_formation(utility_world.chunks().size());
         std::vector<building::ParcelDevelopmentInput> parcel_development_inputs(utility_world.chunks().size());
+        const auto current_parcel_development_pressure = [&] {
+            if (parcel_development_inputs.empty()) return 0.0;
+            double total = 0.0;
+            for (const auto& input : parcel_development_inputs)
+                total += *std::max_element(input.demand.begin(), input.demand.end());
+            return total / static_cast<double>(parcel_development_inputs.size());
+        };
         if (benchmark_city_population > 0U) {
             for (auto& formation : parcel_formation)
                 formation.use_explicit_candidates = true;
@@ -3102,11 +3109,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         const auto run_assignment = [&] {
             if (routing.revision() != road_source.topology_version()) return;
             const auto start = std::chrono::steady_clock::now();
-            if (routing.nodes().size() >= 2U) {
-                transport::ChunkAccessMapping mapping{{0U, static_cast<transport::RoadNodeId>(routing.nodes().size() - 1U)}, 1U};
-                const transport::PassengerODFlow demand{0U, 1U, 420.0, 0.0};
-                transport::AggregateCongestionAssignment assignment({.max_iterations = 4U});
-                assignment.assign(routing, mapping, std::span<const transport::PassengerODFlow>(&demand, 1U), {});
+            if (!routing.nodes().empty()) {
+                const auto mapping = transport::map_chunks_to_network(utility_world, routing);
+                const auto metrics = visual_transport.tick(utility_tick, utility_world,
+                    visual_economy, routing, mapping, visual_goods.freight_od());
                 road_cache.update_traffic(routing.all_segment_statistics());
                 assignment_generation = routing.revision();
                 assignment_cost_generation = routing.cost_capacity_revision();
@@ -3114,7 +3120,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 core::log_format(core::LogLevel::Info, "Deferred traffic assignment topology/cost generation {}/{} completed in {:.3f} ms, max V/C {:.3f}",
                     assignment_generation, assignment_cost_generation,
                     std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count(),
-                    assignment.metrics().max_volume_capacity);
+                    metrics.max_volume_capacity_ratio);
             }
         };
         const auto flush_terrain_edit_dependencies = [&] {
@@ -8243,7 +8249,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             job_capacity_inputs[i].office = completed_job_capacity[i].office;
                         }
                         visual_economy.set_job_capacity_inputs(job_capacity_inputs);
-                        (void)visual_economy.tick(utility_tick, economy::EconomyMode::Lod);
+                        const auto event_modifier = game_session.effective_modifiers();
+                        economy::EconomyShock event_shock{};
+                        event_shock.external_demand_multiplier = std::max(0.0, 1.0 + event_modifier.demand);
+                        event_shock.employment_multiplier = std::max(0.0, 1.0 - event_modifier.unemployment);
+                        event_shock.export_capacity_multiplier = std::max(0.0, 1.0 + event_modifier.export_capacity);
+                        (void)visual_economy.tick(utility_tick, economy::EconomyMode::Lod, event_shock);
                         for (std::size_t i = 0; i < visual_utility_demand_inputs.size(); ++i) {
                             const auto& economy_state = visual_economy.chunks()[i];
                             visual_utility_demand_inputs[i].commercial_activity = economy_state.sectors[static_cast<std::size_t>(economy::Sector::Services)].employment;
@@ -8318,6 +8329,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         if (!routing.nodes().empty()) {
                             const auto transport_mapping = transport::map_chunks_to_network(utility_world, routing);
                             (void)visual_goods.tick(utility_tick, utility_world, visual_economy, visual_land_use, visual_transport, routing, transport_mapping);
+                            if (visual_transport.metrics().updated) {
+                                road_cache.update_traffic(routing.all_segment_statistics());
+                                page_upload_required = true;
+                            }
                             visual_goods.apply_economy_feedback(visual_economy);
                             visual_transport.apply_economy_feedback(visual_economy);
                         }
@@ -8357,6 +8372,16 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         visual_housing.sync_after_migration();
                     });
                     measure_simulation_phase(frame_simulation_diagnostics.land_use_ms, [&] {
+                        const auto completed_job_capacity = parcel_buildings.completed_job_capacity_by_chunk();
+                        const auto& land_use_config = visual_land_use.config();
+                        for (std::size_t i = 0; i < completed_job_capacity.size(); ++i) {
+                            (void)visual_land_use.set_built_capacity(i, land_use::LandUseComponent::Commercial,
+                                completed_job_capacity[i].commercial * land_use_config.commercial_space_per_job);
+                            (void)visual_land_use.set_built_capacity(i, land_use::LandUseComponent::Industrial,
+                                completed_job_capacity[i].industrial * land_use_config.industrial_space_per_job);
+                            (void)visual_land_use.set_built_capacity(i, land_use::LandUseComponent::Office,
+                                completed_job_capacity[i].office * land_use_config.office_space_per_job);
+                        }
                         for (std::size_t i = 0; i < visual_land_value_inputs.size(); ++i) {
                             const auto& property = visual_land_use.chunks()[i];
                             visual_land_value_inputs[i].commercial_rent = property.commercial.rent_index;
@@ -8377,14 +8402,25 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         for (std::size_t i = 0; i < funding.size(); ++i)
                             (void)visual_civic.set_funding_level(static_cast<civic::CivicServiceType>(i), funding[i]);
                         (void)visual_civic.update(utility_tick);
-                        (void)visual_development.tick(utility_tick, zoning, visual_housing, visual_land_use, visual_land_value,
-                            visual_economy, visual_transport, visual_goods, utility_loop.services(), power_loop.services(), visual_civic);
                     });
                     bool parcel_visual_update_required = false;
                     measure_simulation_phase(frame_simulation_diagnostics.parcel_updates_ms, [&] {
+                        const auto completed_job_capacity = parcel_buildings.completed_job_capacity_by_chunk();
+                        const auto vacancy_ratio = [](double capacity, double occupied) {
+                            return capacity > 0.0 ?
+                                std::clamp(1.0 - occupied / capacity, 0.0, 1.0) : 0.0;
+                        };
                         for (std::size_t i = 0; i < parcel_development_inputs.size(); ++i) {
-                            const auto& housing = visual_housing.chunks()[i]; const auto& land = visual_land_use.chunks()[i]; const auto& utility = utility_loop.services()[i]; const auto power_ratio = i < power_loop.services().size() ? power_loop.services()[i].service_ratio : 1.0; auto& input = parcel_development_inputs[i];
+                            const auto& housing = visual_housing.chunks()[i]; const auto& land = visual_land_use.chunks()[i]; const auto& utility = utility_loop.services()[i]; const auto& economy_chunk = visual_economy.chunks()[i]; const auto power_ratio = i < power_loop.services().size() ? power_loop.services()[i].service_ratio : 1.0; auto& input = parcel_development_inputs[i];
                             input.demand[0] = std::clamp(housing.potential_development_pressure, 0.0, 1.0); input.demand[1] = std::clamp(land.commercial.potential_development_pressure, 0.0, 1.0); input.demand[2] = std::clamp(land.industrial.potential_development_pressure, 0.0, 1.0); input.demand[3] = (input.demand[0] + input.demand[1]) * 0.5; input.demand[4] = std::clamp(land.office.potential_development_pressure, 0.0, 1.0);
+                            const auto services_filled = economy_chunk.sectors[static_cast<std::size_t>(economy::Sector::Services)].employment;
+                            const auto industrial_filled = economy_chunk.sectors[static_cast<std::size_t>(economy::Sector::Food)].employment + economy_chunk.sectors[static_cast<std::size_t>(economy::Sector::Manufacturing)].employment;
+                            input.vacancy[0] = vacancy_ratio(static_cast<double>(housing.residential_capacity), static_cast<double>(housing.occupied_units));
+                            input.vacancy[1] = vacancy_ratio(completed_job_capacity[i].commercial, std::max(0.0, services_filled - economy_chunk.office_jobs_filled));
+                            input.vacancy[2] = vacancy_ratio(completed_job_capacity[i].industrial, industrial_filled);
+                            input.vacancy[3] = (input.vacancy[0] + input.vacancy[1]) * 0.5;
+                            input.vacancy[4] = vacancy_ratio(completed_job_capacity[i].office, economy_chunk.office_jobs_filled);
+                            input.available_floor_space = land.commercial.vacant_space + land.industrial.vacant_space + land.office.vacant_space;
                             input.starter_bootstrap = false;
                             if (utility_world.total_population() == 0U &&
                                 parcel_buildings.metrics().building_count == 0U) {
@@ -8435,7 +8471,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         session_metrics.population = utility_world.total_population();
                         session_metrics.developed_floor_area = parcel_buildings.metrics().total_floor_area;
                         session_metrics.municipal_revenue = visual_finance.revenue().total;
-                        session_metrics.employment = economy_totals.employment;
+                        session_metrics.employment = economy_totals.employed;
                         session_metrics.service_coverage = utility_coverage;
                         session_metrics.utility_coverage = utility_coverage;
                         session_metrics.rail_ridership = static_cast<double>(rail_network.metrics().passenger_trips);
@@ -8625,8 +8661,14 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     for (const auto& value : routing.all_segment_statistics()) cached_max_road_vc = std::max(cached_max_road_vc, value.combined_vc);
                     const auto ratio = [](double supplied, double demand) { return demand <= 0.0 ? 1.0 : std::clamp(supplied / demand, 0.0, 1.0); };
                     const auto economy_totals = visual_economy.totals();
-                    const double vacancy = parcel_buildings.metrics().residential_capacity <= 0.0 ? 0.0 :
-                        1.0 - parcel_buildings.metrics().residential_occupancy / parcel_buildings.metrics().residential_capacity;
+                    double housing_capacity = 0.0;
+                    double housing_occupancy = 0.0;
+                    for (const auto& housing : visual_housing.chunks()) {
+                        housing_capacity += static_cast<double>(housing.residential_capacity);
+                        housing_occupancy += static_cast<double>(housing.occupied_units);
+                    }
+                    const double vacancy = housing_capacity <= 0.0 ? 0.0 :
+                        std::clamp(1.0 - housing_occupancy / housing_capacity, 0.0, 1.0);
                     const double demand_total = std::accumulate(economy_totals.demand.begin(), economy_totals.demand.end(), 0.0);
                     const double unmet_total = std::accumulate(economy_totals.unmet_demand.begin(), economy_totals.unmet_demand.end(), 0.0);
                     ui::AdvisorInputs advisor_inputs{};
@@ -8706,14 +8748,14 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     audio_bridge.update_milestones(milestone_mask, utility_tick);
                     audio_bridge.update_rail_service_count(rail_network.services().size(), utility_tick);
                     const double minimum_utility_service = *std::min_element(advisor_inputs.utility_service.begin(), advisor_inputs.utility_service.end());
-                    if (!render_benchmark) (void)city_news.evaluate(utility_tick, {utility_world.total_population(), economy_totals.employment,
+                    if (!render_benchmark) (void)city_news.evaluate(utility_tick, {utility_world.total_population(), economy_totals.employed,
                         advisor_inputs.industrial_strength, advisor_inputs.commercial_strength, cached_max_road_vc,
                         rail_network.services().size(), static_cast<double>(rail_network.metrics().passenger_trips), minimum_utility_service,
-                        visual_finance.fiscal_stress_index(), visual_development.metrics().average_development_pressure, vacancy,
+                        visual_finance.fiscal_stress_index(), current_parcel_development_pressure(), vacancy,
                         milestone_mask, news_events});
                     std::array<double, ui::HistoryMetricCount> history{};
                     history[static_cast<std::size_t>(ui::HistoryMetric::Population)] = static_cast<double>(utility_world.total_population());
-                    history[static_cast<std::size_t>(ui::HistoryMetric::Employment)] = economy_totals.employment;
+                    history[static_cast<std::size_t>(ui::HistoryMetric::Employment)] = economy_totals.employed;
                     history[static_cast<std::size_t>(ui::HistoryMetric::Unemployment)] = economy_totals.unemployment_rate;
                     history[static_cast<std::size_t>(ui::HistoryMetric::LaborForce)] = economy_totals.labor_force;
                     history[static_cast<std::size_t>(ui::HistoryMetric::UnemployedCount)] = economy_totals.unemployed;
@@ -8739,23 +8781,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     history[static_cast<std::size_t>(ui::HistoryMetric::Congestion)] = cached_max_road_vc;
                     history[static_cast<std::size_t>(ui::HistoryMetric::RailRidership)] = static_cast<double>(rail_network.metrics().passenger_trips);
                     history[static_cast<std::size_t>(ui::HistoryMetric::OfficeDemand)] = history_demand[3];
-                    history[static_cast<std::size_t>(ui::HistoryMetric::ResidentialCapacity)] =
-                        parcel_buildings.metrics().residential_capacity;
-                    history[static_cast<std::size_t>(ui::HistoryMetric::ResidentialOccupancy)] =
-                        parcel_buildings.metrics().residential_occupancy;
+                    history[static_cast<std::size_t>(ui::HistoryMetric::ResidentialCapacity)] = housing_capacity;
+                    history[static_cast<std::size_t>(ui::HistoryMetric::ResidentialOccupancy)] = housing_occupancy;
                     history[static_cast<std::size_t>(ui::HistoryMetric::ResidentialVacancyRate)] = vacancy;
                     std::array<double, 4> zoning_totals{};
                     std::array<double, 4> zoning_planned{};
                     std::array<double, 4> zoning_properties{};
-                    const auto zoning_index = [](land_use::ZoningDesignationType type) -> std::optional<std::size_t> {
-                        switch (type) {
-                        case land_use::ZoningDesignationType::Residential: return 0U;
-                        case land_use::ZoningDesignationType::Commercial: return 1U;
-                        case land_use::ZoningDesignationType::Industrial: return 2U;
-                        case land_use::ZoningDesignationType::Office: return 3U;
-                        default: return std::nullopt;
-                        }
-                    };
                     const auto building_use_index = [](building::BuildingUse use) -> std::optional<std::size_t> {
                         switch (use) {
                         case building::BuildingUse::Residential: return 0U;
@@ -8765,20 +8796,28 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         default: return std::nullopt;
                         }
                     };
-                    for (const auto& designation : zoning.designations()) {
-                        if (const auto index = zoning_index(designation.type)) zoning_totals[*index] += 1.0;
-                    }
                     for (const auto& parcel : parcel_buildings.parcels()) {
-                        const auto index = building_use_index(parcel.land_use);
-                        if (!index || parcel.development_state == building::ParcelDevelopmentState::Demolished) continue;
+                        if (parcel.development_state == building::ParcelDevelopmentState::Demolished) continue;
+                        // Keep all three zoning series in parcel units. Counting
+                        // designation records made one large fill equal to one
+                        // cell and allowed brush fragmentation to change totals.
                         const auto* parcel_building = parcel.building.id == 0U ? nullptr : parcel_buildings.find(parcel.building);
-                        if (parcel_building == nullptr ||
-                            parcel_building->lifecycle == building::BuildingLifecycleState::Vacant ||
-                            parcel_building->lifecycle == building::BuildingLifecycleState::Planned ||
-                            parcel_building->lifecycle == building::BuildingLifecycleState::UnderConstruction) {
-                            zoning_planned[*index] += 1.0;
-                        } else if (parcel_building->lifecycle != building::BuildingLifecycleState::Demolished) {
-                            zoning_properties[*index] += 1.0;
+                        const auto count_for_use = [&](std::size_t index) {
+                            zoning_totals[index] += 1.0;
+                            if (parcel_building == nullptr ||
+                                parcel_building->lifecycle == building::BuildingLifecycleState::Vacant ||
+                                parcel_building->lifecycle == building::BuildingLifecycleState::Planned ||
+                                parcel_building->lifecycle == building::BuildingLifecycleState::UnderConstruction) {
+                                zoning_planned[index] += 1.0;
+                            } else if (parcel_building->lifecycle != building::BuildingLifecycleState::Demolished) {
+                                zoning_properties[index] += 1.0;
+                            }
+                        };
+                        if (parcel.land_use == building::BuildingUse::Mixed) {
+                            count_for_use(0U);
+                            count_for_use(1U);
+                        } else if (const auto index = building_use_index(parcel.land_use)) {
+                            count_for_use(*index);
                         }
                     }
                     constexpr std::array zoning_total_metrics{
@@ -8851,6 +8890,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 const auto hud = ui::build_hud_snapshot(visual_finance, utility_world, player_ui,
                     notification_feed.warning_count() + advisor_notifications.active_warning_count());
                 const auto economy_status = visual_economy.totals();
+                double web_housing_capacity = 0.0;
+                double web_housing_occupancy = 0.0;
+                for (const auto& housing : visual_housing.chunks()) {
+                    web_housing_capacity += static_cast<double>(housing.residential_capacity);
+                    web_housing_occupancy += static_cast<double>(housing.occupied_units);
+                }
                 std::array<double, 4> city_demand{};
                 if (!parcel_development_inputs.empty()) {
                     for (const auto& input : parcel_development_inputs) {
@@ -8863,11 +8908,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         value /= static_cast<double>(parcel_development_inputs.size());
                 }
 #if defined(METROPLEX_WEB_UI_AVAILABLE)
-                const double web_vacancy = parcel_buildings.metrics().residential_capacity <= 0.0 ? 0.0 :
-                    std::clamp(1.0 - parcel_buildings.metrics().residential_occupancy /
-                        parcel_buildings.metrics().residential_capacity, 0.0, 1.0);
-                const double web_accessibility = rail_network.metrics().accessibility <= 0.0 ?
-                    1.0 : std::clamp(rail_network.metrics().accessibility, 0.0, 1.0);
+                const double web_vacancy = web_housing_capacity <= 0.0 ? 0.0 :
+                    std::clamp(1.0 - web_housing_occupancy / web_housing_capacity, 0.0, 1.0);
+                const double web_accessibility = visual_transport.metrics().updated ?
+                    std::clamp(visual_transport.metrics().average_job_accessibility, 0.0, 1.0) :
+                    rail_network.metrics().accessibility <= 0.0 ? 1.0 :
+                        std::clamp(rail_network.metrics().accessibility, 0.0, 1.0);
                 const double web_demand_total = std::accumulate(economy_status.demand.begin(),
                     economy_status.demand.end(), 0.0);
                 const double web_unmet_total = std::accumulate(economy_status.unmet_demand.begin(),
@@ -8963,6 +9009,27 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         [](const auto& service) { return service.water_service_reliability; });
                     const auto development_sewage_service = minimum_service(utility_loop.services(),
                         [](const auto& service) { return service.sewage_service_reliability; });
+                    const double web_infrastructure_shortage = 1.0 - std::min({
+                        development_power_service, development_water_service,
+                        development_sewage_service});
+                    std::array<std::size_t, 4> web_zoned_parcels{};
+                    for (const auto& parcel : parcel_buildings.parcels()) {
+                        if (parcel.development_state == building::ParcelDevelopmentState::Demolished) continue;
+                        switch (parcel.land_use) {
+                        case building::BuildingUse::Residential: ++web_zoned_parcels[0]; break;
+                        case building::BuildingUse::Commercial: ++web_zoned_parcels[1]; break;
+                        case building::BuildingUse::Industrial: ++web_zoned_parcels[2]; break;
+                        case building::BuildingUse::Office: ++web_zoned_parcels[3]; break;
+                        case building::BuildingUse::Mixed:
+                            ++web_zoned_parcels[0]; ++web_zoned_parcels[1]; break;
+                        default: break;
+                        }
+                    }
+                    double web_zoning_mismatch = 0.0;
+                    for (std::size_t index = 0; index < web_zoned_parcels.size(); ++index) {
+                        if (web_zoned_parcels[index] == 0U)
+                            web_zoning_mismatch = std::max(web_zoning_mismatch, city_demand[index]);
+                    }
                     web_development_json << "{\"zoneCells\":" << zoned_parcel_metrics.zoning_cells
                         << ",\"frontageCells\":" << zoned_parcel_metrics.frontage_cells
                         << ",\"formedParcels\":" << zoned_parcel_metrics.formed_parcels
@@ -9187,8 +9254,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         << ",\"unemployment\":" << economy_status.unemployment_rate
                         << ",\"accessibility\":" << web_accessibility
                         << ",\"freightConstraint\":" << web_freight_constraint
-                        << ",\"infrastructureShortage\":0"
-                        << ",\"zoningMismatch\":0}"
+                        << ",\"infrastructureShortage\":" << web_infrastructure_shortage
+                        << ",\"zoningMismatch\":" << web_zoning_mismatch << "}"
                         << ",\"cityStatus\":[";
                     constexpr std::array status_keys{"power", "water", "sewage", "fire", "police",
                         "health", "education", "road", "housing", "employment", "finance", "rail"};
@@ -10000,7 +10067,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     player_ui.speed == ui::SimulationSpeed::Paused, population, fiscal_stress,
                     game_session.paused_for_critical() || fiscal_stress > 0.90}, utility_tick);
                 audio_system.set_ambient_mix({std::clamp(static_cast<float>(population) / 25'000.0F, 0.0F, 1.0F),
-                    std::clamp(static_cast<float>(visual_development.metrics().average_development_pressure), 0.0F, 1.0F),
+                    std::clamp(static_cast<float>(current_parcel_development_pressure()), 0.0F, 1.0F),
                     terrain_config.fixture == terrain::TerrainFixture::Coastal ? 1.0F : 0.0F,
                     std::clamp(static_cast<float>(rail_network.services().size()) / 8.0F, 0.0F, 1.0F)});
                 audio_system.update(utility_tick);

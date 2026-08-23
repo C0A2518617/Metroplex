@@ -337,6 +337,8 @@ struct EconomyShock {
     std::uint64_t last_tick = 0;
     double multiplier = 1.0;
     double external_demand_multiplier = 1.0;
+    double employment_multiplier = 1.0;
+    double export_capacity_multiplier = 1.0;
 };
 
 struct AggregateEconomyPersistentState {

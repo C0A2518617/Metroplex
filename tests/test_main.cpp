@@ -1837,6 +1837,8 @@ void economy_tests() {
     CHECK(totals.employment > 0.0);
     CHECK(totals.household_income > 0.0);
     CHECK(totals.labor_force > 0.0);
+    CHECK(std::abs(totals.employment - totals.employed) < 1.0e-6);
+    CHECK(totals.employed <= totals.labor_force + 1.0e-6);
     CHECK(totals.disposable_income >= 0.0);
     CHECK(totals.consumption_capacity >= 0.0);
     CHECK(totals.jobs_available >= totals.jobs_filled);
@@ -1869,7 +1871,8 @@ void economy_tests() {
     job_economy.set_job_capacity_inputs(job_inputs);
     CHECK(job_economy.tick(1, EconomyMode::AllHotReference).stable);
     CHECK(job_economy.totals().employment > starter_employment);
-    CHECK(job_economy.totals().employment <= static_cast<double>(job_world.total_population()));
+    CHECK(job_economy.totals().employment <= job_economy.totals().labor_force + 1.0e-6);
+    CHECK(std::abs(job_economy.totals().employment - job_economy.totals().employed) < 1.0e-6);
 
     metroplex::world::ChunkWorld office_low_world({12'000, 1, 0xEC0FF1});
     metroplex::world::ChunkWorld office_high_world({12'000, 1, 0xEC0FF1});
@@ -8140,7 +8143,8 @@ void game_session_tests() {
     recurring_incident.unemployment = 0.10;
     for (std::uint64_t tick = 0U; tick < 10'000U; ++tick)
         bounded_history.tick(tick, recurring_incident);
-    CHECK(bounded_history.event_history().size() == 256U);
+    CHECK(!bounded_history.event_history().empty());
+    CHECK(bounded_history.event_history().size() < 256U);
     const auto bounded_history_state = bounded_history.capture_persistent_state();
     GameSession bounded_history_restored{rules}; std::string bounded_history_error;
     CHECK(bounded_history_restored.restore_persistent_state(
@@ -8152,7 +8156,8 @@ void game_session_tests() {
     GameSessionPersistentState bounded_history_loaded{};
     CHECK(load_game_session(bounded_history_path, bounded_history_loaded,
         &bounded_history_error));
-    CHECK(bounded_history_loaded.event_history.size() == 256U);
+    CHECK(bounded_history_loaded.event_history.size() ==
+        bounded_history_state.event_history.size());
     std::error_code bounded_history_cleanup;
     std::filesystem::remove(bounded_history_path, bounded_history_cleanup);
     std::filesystem::remove(bounded_history_path.string() + ".bak",

@@ -339,11 +339,18 @@ void ParcelBuildingSystem::update_building(BuildingEntity& building, const Parce
         return;
     }
     const auto smooth = config_.occupancy_smoothing;
-    const auto target_residential = building.residential_capacity * std::clamp(input.demand[0] * (1.0 - input.vacancy[0]), 0.0, 1.0);
-    const auto target_commercial = building.commercial_capacity * std::clamp(input.demand[1] * (1.0 - input.vacancy[1]), 0.0, 1.0);
-    const auto target_industrial = building.industrial_capacity * std::clamp(input.demand[2] * (1.0 - input.vacancy[2]), 0.0, 1.0);
-    const auto target_office = building.office_capacity * std::clamp(input.demand[static_cast<std::size_t>(BuildingUse::Office)] *
-        (1.0 - input.vacancy[static_cast<std::size_t>(BuildingUse::Office)]), 0.0, 1.0);
+    // Demand decides whether new development starts. Occupancy is an outcome of
+    // the authoritative household/job markets, represented here by vacancy.
+    // Multiplying by demand a second time made visible buildings disagree with
+    // actual households and workers and produced artificial 80%+ vacancy.
+    const auto target_residential = building.residential_capacity *
+        std::clamp(1.0 - input.vacancy[0], 0.0, 1.0);
+    const auto target_commercial = building.commercial_capacity *
+        std::clamp(1.0 - input.vacancy[1], 0.0, 1.0);
+    const auto target_industrial = building.industrial_capacity *
+        std::clamp(1.0 - input.vacancy[2], 0.0, 1.0);
+    const auto target_office = building.office_capacity * std::clamp(
+        1.0 - input.vacancy[static_cast<std::size_t>(BuildingUse::Office)], 0.0, 1.0);
     building.residential_occupancy += (target_residential - building.residential_occupancy) * smooth;
     building.commercial_occupancy += (target_commercial - building.commercial_occupancy) * smooth;
     building.industrial_occupancy += (target_industrial - building.industrial_occupancy) * smooth;

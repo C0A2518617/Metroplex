@@ -122,7 +122,11 @@ void AggregateMobilityDemand::generate_passenger(
     for (std::size_t index = 0; index < chunk_count; ++index) {
         const auto population_multiplier = shock.kind == MobilityShockKind::Population ? shock_multiplier(shock, tick, static_cast<ChunkIndex>(index)) : 1.0;
         const auto employment_multiplier = shock.kind == MobilityShockKind::Employment ? shock_multiplier(shock, tick, static_cast<ChunkIndex>(index)) : 1.0;
-        workers[index] = static_cast<double>(world.chunks()[index].aggregate().employed) * interval_ticks * population_multiplier;
+        const auto resident_employment = std::accumulate(
+            economy.chunk_at(index).household_cohorts.begin(),
+            economy.chunk_at(index).household_cohorts.end(), 0.0,
+            [](double total, const auto& cohort) { return total + cohort.employed; });
+        workers[index] = resident_employment * interval_ticks * population_multiplier;
         for (const auto& sector : economy.chunk_at(index).sectors) remaining_jobs[index] += sector.employment * interval_ticks * employment_multiplier;
         metrics_.employed_population += workers[index];
         metrics_.job_capacity += remaining_jobs[index];

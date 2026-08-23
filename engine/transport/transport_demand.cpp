@@ -135,7 +135,10 @@ TransportDemandMetrics AggregateTransportDemand::tick(
     double assigned_total = 0.0;
     double unreachable_total = 0.0;
     for (std::size_t index = 0; index < world.chunks().size(); ++index) {
-        chunks_[index].resident_workers = static_cast<double>(world.chunks()[index].aggregate().employed);
+        chunks_[index].resident_workers = std::accumulate(
+            economy.chunk_at(index).household_cohorts.begin(),
+            economy.chunk_at(index).household_cohorts.end(), 0.0,
+            [](double total, const auto& cohort) { return total + cohort.employed; });
         // The aggregate filled-job total includes commercial, industrial, and
         // office employment. Vacancies are demand-side capacity, not commuters.
         chunks_[index].local_jobs = std::max(0.0, economy.chunk_at(index).jobs_filled);

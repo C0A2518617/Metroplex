@@ -19,6 +19,7 @@ std::uint64_t bits(double value) noexcept { std::uint64_t raw{}; std::memcpy(&ra
 bool finite(double value) noexcept { return std::isfinite(value); }
 
 constexpr std::size_t maximum_event_history = 256U;
+constexpr std::uint64_t event_repeat_cooldown_ticks = 96U;
 
 template <typename T>
 bool contains(std::span<const T> values, T value) noexcept { return std::find(values.begin(), values.end(), value) != values.end(); }
@@ -128,8 +129,14 @@ void GameSession::update_events(std::uint64_t tick, const ProgressMetrics& metri
     active_events_.erase(std::remove_if(active_events_.begin(), active_events_.end(), [](const auto& event) { return event.resolved; }), active_events_.end());
     if (!rules_.events_enabled || rules_.mode == GameMode::Sandbox || tick % 24U != 0U) return;
     const auto active = [&](EventType type) { return std::any_of(active_events_.begin(), active_events_.end(), [type](const auto& event) { return event.type == type; }); };
+    const auto cooling_down = [&](EventType type) {
+        return std::any_of(event_history_.rbegin(), event_history_.rend(), [&](const auto& entry) {
+            return entry.event.type == type && tick >= entry.resolved_tick &&
+                tick - entry.resolved_tick < event_repeat_cooldown_ticks;
+        });
+    };
     const auto spawn = [&](EventType type, EventCategory category, std::uint32_t severity, std::uint64_t duration, EventModifier modifier) {
-        if (active(type)) return;
+        if (active(type) || cooling_down(type)) return;
         active_events_.push_back({type, category, event_sequence_++, tick, tick + duration, severity, modifier, false});
     };
     if (metrics.unemployment > 0.14) spawn(EventType::RegionalRecession, EventCategory::Economic, 1, 48, {-0.12 * difficulty_config_.event_severity, -0.10, 0.08, 0.0, 0.05});

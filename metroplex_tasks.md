@@ -95,6 +95,12 @@ Codex向け開発タスク。マーケティング作業、Steamworks入力、�
 - [x] 統計の人口 / 就業 / 混雑 / 鉄道旅客 / 資金 / 収支をbounded historyへ接続。未実装の気温 / GDP / 地価 / 年齢別は未接続と明示
 - [x] 統計へ住宅 / 商業 / 工業 / オフィス別のゾーン合計・予定parcel・完成物件、および用途別の求人・雇用済み系列を追加。C / I / Oは完成建物容量と実雇用へ接続し、未実装の住宅内就業は0として明示
 - [x] 統計へ失業率、労働力 / 就業者 / 失業者 / 求人総数 / 空き求人、住宅容量 / 入居戸数 / 空室率、R / C / I / O需要、歳入 / 歳出を追加し、native bounded historyと複数系列切替へ接続
+- [x] 住民コホートの労働力と完成建物の雇用済み枠を単一の都市雇用配分へ統合し、`就業者 > 労働人口`と固定的な失業率収束を解消。通勤需要も同じ住民就業者を使用する
+- [x] 住宅容量 / 入居戸数 / 空室率を完成Parcel容量と実世帯数へ統一し、建物表示の入居率も実住宅・求人市場の空室率へ追従させる
+- [x] 固定420トリップの道路割当を除去し、人口・職場・貨物から生成したODを渋滞、道路表示、アクセシビリティ、都市イベントへ接続する
+- [x] 商業 / 工業 / オフィスの土地利用容量と課税基礎を完成Parcel建物の求人容量へ同期し、旧Building Developmentとの二重建設進行を停止する
+- [x] ゾーニング統計の合計 / 予定 / 完成をすべてparcel単位へ統一し、需要詳細のインフラ不足・ゾーン不足をlive値へ接続する
+- [~] GameSessionイベントの需要 / 輸出 / 失業補正をAggregate Economyへ適用し、同種イベントへ96 tickの再通知cooldownを追加。工事費 / 維持費補正と難易度倍率の全面接続は残る
 - [x] 統計の表示期間を12か月 / 3年 / 5年 / 10年 / 全履歴から切替可能にし、native snapshotの直近12件固定切捨てを除去。負の財政値を0線付きの適正な縦軸範囲へ表示
 - [x] 財政の実収支・内訳・準備金・債務・財政ストレスを表示し、住宅 / 商業 / 工業 / オフィス税率を`SetTaxRateCommand`へ接続
 - [x] City Feed / Advisor / Tutorial / ポーズメニュー / Asset Builderの主要表示を日本語へ統一し、Advisor固定ダミーカードを実診断へ置換
@@ -111,6 +117,7 @@ Codex向け開発タスク。マーケティング作業、Steamworks入力、�
 - [x] `8ab02a0` / `78ac6d2`の独立read-only reviewでP0/P1指摘なし
 - [x] 2026-08-22 UI truthfulness更新後の`web-ui-release` build、Web UI semantic verifier、DX12 smoke成功
 - [x] 2026-08-23 初回住宅bootstrap、人口0 civic通知抑制、ゾーニング拒否理由表示後の`web-ui-release` build、全CTest 20 / 20、Web UI script構文検査成功
+- [x] 2026-08-23 人口・雇用・住宅・交通の権威データ統合後に`web-ui-release` build、全CTest 20 / 20成功。50,000人 / 1,024物件benchmarkはsteady 564 fps（1% low 80.9 fps）、一斉建設456 fps（1% low 49.8 fps）
 - [ ] 現HEADのperformance 3-runと60分soak
 
 主な直近commit:
