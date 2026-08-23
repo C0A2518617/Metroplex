@@ -44,12 +44,12 @@ cbuffer SceneLightConstants : register(b3) {
 };
 
 float3 sceneAmbientColor() {
-    return lerp(float3(0.025f, 0.045f, 0.095f),
+    return lerp(float3(0.120f, 0.140f, 0.200f),
         float3(0.38f, 0.42f, 0.48f), daylight);
 }
 
 float3 metroFogColor() {
-    return lerp(float3(0.008f, 0.016f, 0.045f),
+    return lerp(float3(0.025f, 0.040f, 0.085f),
         float3(0.16f, 0.22f, 0.28f), daylight);
 }
 
@@ -126,9 +126,16 @@ float3 applyCityLighting(float3 color, uint surface, uint flags, float3 worldPos
     const float shadow = shadowFactor(worldPosition, normalize(pseudoNormal));
     const float3 lighting = sceneAmbientColor() * (0.92f * ageLift) +
         sunColor * (diffuse * shadow * daylight * 0.72f);
+    const float3 moonDirection = normalize(float3(-lightDirection.x, max(0.32f, lightDirection.y), -lightDirection.z));
+    const float moonDiffuse = saturate(dot(normalize(pseudoNormal), moonDirection));
+    const float3 moonColor = float3(0.15f, 0.20f, 0.34f) * nightFactor;
     const float roughness = surface == 1U ? 0.82f : (surface == 2U ? 0.42f : 0.68f);
     const float broadSpec = pow(saturate(dot(reflect(-lightDirection, normalize(pseudoNormal)), float3(0.0f, 1.0f, 0.0f))), 10.0f + roughness * 26.0f);
-    return saturate(color * lighting + broadSpec * (1.0f - roughness) * 0.075f * sunColor * daylight);
+    const float moonSpec = pow(saturate(dot(reflect(-moonDirection, normalize(pseudoNormal)),
+        float3(0.0f, 1.0f, 0.0f))), 10.0f + roughness * 26.0f);
+    return saturate(color * (lighting + moonColor * moonDiffuse * 0.34f) +
+        broadSpec * (1.0f - roughness) * 0.075f * sunColor * daylight +
+        moonSpec * (1.0f - roughness) * 0.055f * moonColor);
 }
 
 PixelInput main(VertexInput input) {

@@ -96,9 +96,12 @@ struct SolarLighting {
         std::cos(azimuth) * horizontal};
     const std::array<float, 3> warm{1.0F, 0.47F, 0.22F};
     const std::array<float, 3> noon{1.0F, 0.96F, 0.84F};
-    const std::array<float, 3> night_ambient{0.025F, 0.045F, 0.095F};
+    // Moonlit nights still need enough hemispheric fill to preserve low-poly
+    // silhouettes.  Window and street-light emission supplies the local
+    // contrast; ambient light must not reduce the city to a black cut-out.
+    const std::array<float, 3> night_ambient{0.120F, 0.140F, 0.200F};
     const std::array<float, 3> day_ambient{0.38F, 0.42F, 0.48F};
-    const std::array<float, 3> night_sky{0.008F, 0.016F, 0.045F};
+    const std::array<float, 3> night_sky{0.025F, 0.040F, 0.085F};
     const std::array<float, 3> day_sky{0.15F, 0.22F, 0.32F};
     for (std::size_t index = 0U; index < 3U; ++index) {
         result.sun_color[index] = (warm[index] + (noon[index] - warm[index]) * high_sun) *
@@ -112,7 +115,7 @@ struct SolarLighting {
     result.sky_color[1] += twilight * 0.055F;
     result.daylight = daylight;
     result.night = 1.0F - daylight;
-    result.exposure = 1.16F - daylight * 0.12F;
+    result.exposure = 1.34F - daylight * 0.30F;
     result.casts_shadows = daylight > 0.12F && elevation_wave > 0.025F;
     return result;
 }

@@ -549,6 +549,10 @@ void statistical_development_scenario_tests() {
     std::vector<building::ParcelFormationInput> floor_space_formation(2U, formation[0]);
     CHECK(floor_space_isolation.rebuild_dirty(floor_space_formation) == 2U);
     std::vector<building::ParcelDevelopmentInput> floor_space_input(2U, input[0]);
+    // Keep both lots vacant so this remains a pressure-isolation assertion;
+    // otherwise a valid first-tick start makes evaluate_development correctly
+    // return an empty result for the now-occupied parcel.
+    for (auto& value : floor_space_input) value.development_enabled = false;
     floor_space_input[0].available_floor_space[static_cast<std::size_t>(
         building::BuildingUse::Commercial)] = 1.0e9;
     (void)floor_space_isolation.tick(0U, floor_space_input, true);
@@ -640,6 +644,15 @@ void authored_growable_redevelopment_tests() {
     const auto visual_revision = graphics::growable_building_mesh_revision(system, nullptr, 700U);
     for (std::uint64_t tick = 700U; tick < 720U; ++tick) (void)system.tick(tick, input, true);
     CHECK(graphics::growable_building_mesh_revision(system, nullptr, 720U) == visual_revision);
+    graphics::RoadRenderMesh night_mesh;
+    graphics::GrowableBuildingMeshMetrics night_metrics{};
+    std::string night_mesh_error;
+    CHECK(graphics::build_growable_building_mesh(system, catalog,
+        std::filesystem::current_path()/"bin"/"assets", nullptr, 720U,
+        night_mesh, &night_metrics, &night_mesh_error));
+    CHECK(!night_mesh.vertices.empty() && night_metrics.authored_buildings==1U);
+    CHECK(std::all_of(night_mesh.vertices.begin(),night_mesh.vertices.end(),
+        [](const auto& vertex){return (vertex.asset_material&(1U<<22U))!=0U;}));
 
     const auto path = std::filesystem::temp_directory_path() /
         "metroplex_authored_growable.mplxbuild";

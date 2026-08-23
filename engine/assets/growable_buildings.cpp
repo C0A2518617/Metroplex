@@ -4,6 +4,7 @@
 #include <array>
 #include <cmath>
 #include <string>
+#include <string_view>
 
 namespace metroplex::assets {
 namespace {
@@ -68,8 +69,11 @@ AssetDocument make_document(const SeedDefinition& definition, std::size_t index)
     const auto lot_depth = std::max(9.0F, definition.depth);
     document.growable = {true, definition.use, definition.density, definition.level,
         lot_width, lot_depth, lot_width, 0.75F, 1.25F, "metroplex"};
+    const bool window_facade = std::string_view(definition.facade).starts_with("window");
     document.materials = {
-        {"Facade", definition.facade, 0.08F, 0.65F, 0.0F, definition.tint, 3.0F},
+        {"Facade", definition.facade, window_facade ? 0.18F : 0.08F,
+            window_facade ? 0.42F : 0.65F, window_facade ? 0.82F : 0.0F,
+            definition.tint, 3.0F},
         {"Roof", definition.roof, 0.04F, 0.82F, 0.0F, {0.72F,0.74F,0.76F,1.0F}, 3.0F},
         {"Foundation", "concrete001", 0.02F, 0.90F, 0.0F, {0.48F,0.50F,0.52F,1.0F}, 2.0F},
     };

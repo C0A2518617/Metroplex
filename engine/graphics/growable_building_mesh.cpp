@@ -62,6 +62,19 @@ MeshTemplateCache& mesh_template_cache(const std::filesystem::path& asset_root) 
 }
 
 constexpr std::uint64_t construction_steps = 16U;
+constexpr std::uint32_t window_schedule_marker = 1U << 22U;
+constexpr std::uint32_t window_use_shift = 16U;
+constexpr std::uint32_t window_pattern_shift = 18U;
+
+std::uint32_t window_use_code(assets::GrowableBuildingUse use) noexcept {
+    switch (use) {
+    case assets::GrowableBuildingUse::Residential: return 0U;
+    case assets::GrowableBuildingUse::Commercial: return 1U;
+    case assets::GrowableBuildingUse::Industrial: return 2U;
+    case assets::GrowableBuildingUse::Office: return 3U;
+    default: return 0U;
+    }
+}
 
 std::uint8_t construction_step(const building::BuildingEntity& building,
     std::uint64_t tick) noexcept {
@@ -108,12 +121,18 @@ assets::AssetDocument construction_proxy(const assets::AssetDocument& source,
 }
 
 bool append_transformed(RoadRenderMesh& destination, const RoadRenderMesh& source,
-    const building::ParcelRecord& parcel, float scale, float ground_height) {
+    const building::ParcelRecord& parcel, float scale, float ground_height,
+    std::uint64_t building_id, assets::GrowableBuildingUse use) {
     if (destination.vertices.size() + source.vertices.size() > maximum_vertices ||
         destination.indices.size() + source.indices.size() > maximum_indices) return false;
     const auto base = static_cast<std::uint32_t>(destination.vertices.size());
     const auto sine = static_cast<float>(std::sin(parcel.footprint.rotation));
     const auto cosine = static_cast<float>(std::cos(parcel.footprint.rotation));
+    const auto lighting_pattern = static_cast<std::uint32_t>(
+        (building_id ^ (building_id >> 29U) ^ (building_id >> 47U)) & 0x0FU);
+    const auto lighting_metadata = window_schedule_marker |
+        (window_use_code(use) << window_use_shift) |
+        (lighting_pattern << window_pattern_shift);
     destination.vertices.reserve(destination.vertices.size() + source.vertices.size());
     for (auto vertex : source.vertices) {
         const auto x = vertex.position[0] * scale;
@@ -121,6 +140,7 @@ bool append_transformed(RoadRenderMesh& destination, const RoadRenderMesh& sourc
         vertex.position[0] = static_cast<float>(parcel.footprint.center_x) + x * cosine - z * sine;
         vertex.position[1] = ground_height + vertex.position[1] * scale;
         vertex.position[2] = static_cast<float>(parcel.footprint.center_z) + x * sine + z * cosine;
+        vertex.asset_material |= lighting_metadata;
         destination.vertices.push_back(vertex);
     }
     destination.indices.reserve(destination.indices.size() + source.indices.size());
@@ -210,7 +230,8 @@ bool build_growable_building_mesh(const building::ParcelBuildingSystem& system,
         }
         const auto ground = terrain == nullptr ? 0.0F : static_cast<float>(
             terrain->sample_render_height(parcel->footprint.center_x, parcel->footprint.center_z));
-        if (!append_transformed(generated, mesh, *parcel, binding->scale, ground)) {
+        if (!append_transformed(generated, mesh, *parcel, binding->scale, ground,
+                building.id, document->growable.use)) {
             ++metrics.skipped_limits;
             continue;
         }

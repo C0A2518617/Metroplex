@@ -8890,6 +8890,8 @@ void visual_audio_tests() {
     CHECK(noon.daylight > sunrise.daylight && sunrise.daylight > night.daylight);
     CHECK(noon.casts_shadows && sunrise.casts_shadows && !night.casts_shadows);
     CHECK(noon.ambient_color[0] > night.ambient_color[0]);
+    CHECK(night.ambient_color[0] >= 0.10F && night.sky_color[2] >= 0.08F);
+    CHECK(night.exposure > noon.exposure);
     assets::MaterialDefinition material{}; material.id = 900U; material.name = "fallback_material"; material.material_class = assets::MaterialClass::Opaque;
     CHECK(assets::resolve_material_texture(material, assets::TextureUsage::Normal) == assets::fallback_texture_id);
     assets::apply_material_defaults(material); CHECK(material.roughness > 0.0F && material.metallic >= 0.0F);

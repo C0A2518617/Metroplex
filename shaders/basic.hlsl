@@ -90,12 +90,12 @@ cbuffer SceneLightConstants : register(b3) {
 };
 
 float3 sceneAmbientColor() {
-    return lerp(float3(0.025f, 0.045f, 0.095f),
+    return lerp(float3(0.120f, 0.140f, 0.200f),
         float3(0.38f, 0.42f, 0.48f), daylight);
 }
 
 float3 metroFogColor() {
-    return lerp(float3(0.008f, 0.016f, 0.045f),
+    return lerp(float3(0.025f, 0.040f, 0.085f),
         float3(0.16f, 0.22f, 0.28f), daylight);
 }
 
@@ -426,17 +426,26 @@ float4 mainPS(PixelInput input) : SV_TARGET {
         const float emission = float((input.roadFlags >> 16U) & 0xffU) / 255.0f;
         const uint encodedTexture = (input.roadFlags >> 24U) & 0x7fU;
         float3 assetAlbedo = input.color.rgb;
+        float3 authoredEmissionColor = assetAlbedo;
+        float authoredEmissionMask = 1.0f;
         if (input.traffic == 254U && encodedTexture != 0U && encodedTexture <= roadTextureSliceCount) {
             // Source materials are often photographic.  A positive LOD bias
             // keeps their micro-detail from turning into crawling pixel noise
             // on deliberately simple low-poly utility geometry.
             const bool windowGraphic = encodedTexture >= 15U && encodedTexture <= 22U;
+            // Window pairs are stored dark/light.  The dark image remains the
+            // physical base color in daylight; the matching light image is a
+            // separate, luminance-derived emissive source after dusk.
+            const uint darkWindowTexture = windowGraphic ?
+                (((encodedTexture & 1U) != 0U) ? encodedTexture : encodedTexture - 1U) : encodedTexture;
+            const uint lightWindowTexture = windowGraphic ?
+                (((encodedTexture & 1U) != 0U) ? encodedTexture + 1U : encodedTexture) : encodedTexture;
             const float lodBias = (input.assetMaterial & 1U) != 0U ? 0.65f :
                 (windowGraphic ? 0.35f : 2.50f);
             const float4 detailedTexture = roadTextures.SampleBias(roadTextureSampler,
-                float3(input.roadCoordinates, float(encodedTexture - 1U)), lodBias);
+                float3(input.roadCoordinates, float(darkWindowTexture - 1U)), lodBias);
             const float4 broadTexture = roadTextures.SampleLevel(roadTextureSampler,
-                float3(input.roadCoordinates, float(encodedTexture - 1U)), 8.0f);
+                float3(input.roadCoordinates, float(darkWindowTexture - 1U)), 8.0f);
             const bool maskedGraphic = (input.assetMaterial & 1U) != 0U;
             // Utility walls use photographic source textures on very simple
             // low-poly faces. Their high-frequency grain has no useful silhouette
@@ -446,6 +455,17 @@ float4 mainPS(PixelInput input) : SV_TARGET {
             const float detailAmount = windowGraphic ? 1.0f : (maskedGraphic ? 0.45f : 0.0f);
             const float4 assetTexture = float4(
                 lerp(broadTexture.rgb, detailedTexture.rgb, detailAmount), detailedTexture.a);
+            if (windowGraphic && emission > 0.0f && nightFactor > 0.001f &&
+                lightWindowTexture <= roadTextureSliceCount) {
+                const float3 emissiveTexture = roadTextures.SampleBias(roadTextureSampler,
+                    float3(input.roadCoordinates, float(lightWindowTexture - 1U)), 0.35f).rgb;
+                const float emissiveLuminance = dot(emissiveTexture,
+                    float3(0.2126f, 0.7152f, 0.0722f));
+                const float interiorBounce = smoothstep(0.18f, 0.80f, emissiveLuminance) * 0.28f;
+                const float directLight = smoothstep(0.72f, 0.96f, emissiveLuminance);
+                authoredEmissionMask = max(interiorBounce, directLight);
+                authoredEmissionColor = input.color.rgb * emissiveTexture;
+            }
             if ((input.assetMaterial & 1U) != 0U) {
                 const float alphaCutoff = float((input.assetMaterial >> 8U) & 0xffU) / 255.0f;
                 clip(assetTexture.a - alphaCutoff);
@@ -454,12 +474,39 @@ float4 mainPS(PixelInput input) : SV_TARGET {
         }
         const float ndotl = saturate(dot(normal, normalize(sunDirection)));
         const float hemi = saturate(normal.y * 0.5f + 0.5f);
+        const float3 moonDirection = normalize(float3(-sunDirection.x,
+            max(0.32f, sunDirection.y), -sunDirection.z));
+        const float moonNdotl = saturate(dot(normal, moonDirection));
+        const float3 moonColor = float3(0.15f, 0.20f, 0.34f) * nightFactor;
         const float3 lighting = sceneAmbientColor() * (0.90f + hemi * 0.30f) +
+            moonColor * moonNdotl * 0.36f +
             sunColor * (ndotl * 0.70f * daylight);
         const float specular = pow(saturate(dot(reflect(-normalize(sunDirection), normal), float3(0.0f, 1.0f, 0.0f))),
             lerp(8.0f, 48.0f, 1.0f - roughness));
-        lit = saturate(assetAlbedo * lighting + specular * reflectivity * 0.12f * sunColor * daylight +
-            assetAlbedo * emission * (0.20f + nightFactor * 0.80f));
+        const float moonSpecular = pow(saturate(dot(reflect(-moonDirection, normal),
+            float3(0.0f, 1.0f, 0.0f))), lerp(8.0f, 48.0f, 1.0f - roughness));
+
+        float emissionSchedule = 1.0f;
+        if ((input.assetMaterial & (1U << 22U)) != 0U) {
+            const uint use = (input.assetMaterial >> 16U) & 3U;
+            const uint pattern = (input.assetMaterial >> 18U) & 15U;
+            const float normalizedDay = lightPadding0;
+            const bool residentialHours = normalizedDay < 0.25f || normalizedDay > 0.75f;
+            const bool commercialHours = normalizedDay < 0.05f || normalizedDay > 0.58f;
+            const bool officeHours = normalizedDay > 0.25f && normalizedDay < 0.86f;
+            bool occupiedLight = false;
+            if (use == 0U) occupiedLight = residentialHours && (pattern % 3U != 0U);
+            else if (use == 1U) occupiedLight = commercialHours && (pattern % 5U != 0U);
+            else if (use == 2U) occupiedLight = pattern % 6U == 0U ||
+                (residentialHours && pattern % 4U == 1U);
+            else occupiedLight = officeHours && (pattern % 4U != 0U);
+            emissionSchedule = occupiedLight ? 1.0f : 0.0f;
+        }
+        lit = saturate(assetAlbedo * lighting +
+            specular * reflectivity * 0.12f * sunColor * daylight +
+            moonSpecular * reflectivity * 0.10f * moonColor +
+            authoredEmissionColor * authoredEmissionMask * emission * emissionSchedule *
+                (nightFactor * 1.10f));
     }
     const bool railSurface = input.roadProfile == 0U &&
         (input.traffic == 21U || input.traffic == 29U ||

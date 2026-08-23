@@ -3168,6 +3168,7 @@ void Dx12Renderer::render_frame() {
     light_constants[24] = static_cast<float>(visual_quality_);
     light_constants[25] = solar_lighting.daylight;
     light_constants[26] = solar_lighting.night;
+    light_constants[27] = wrap_hour(time_of_day_hours_) / 24.0F;
     light_constants[28] = solar_lighting.sun_color[0];
     light_constants[29] = solar_lighting.sun_color[1];
     light_constants[30] = solar_lighting.sun_color[2];

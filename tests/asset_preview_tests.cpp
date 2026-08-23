@@ -119,12 +119,19 @@ int main() {
     const auto packaged_assets = std::filesystem::current_path()/"bin"/"assets";
     const auto builtins = metroplex::assets::make_builtin_growable_buildings();
     CHECK(builtins.size() == 30U && std::filesystem::exists(packaged_assets/"textures"/"buildings"/"textures.manifest"));
+    std::size_t emissive_window_facades=0U;
     for (const auto& builtin : builtins) {
+        CHECK(!builtin.document.materials.empty());
+        const auto& facade=builtin.document.materials.front();
+        const bool window_facade=facade.texture.rfind("window",0U)==0U;
+        CHECK(window_facade ? facade.emission>0.0F : facade.emission==0.0F);
+        if (window_facade) ++emissive_window_facades;
         RoadRenderMesh building_mesh;
         CHECK(metroplex::graphics::build_asset_preview_mesh(
             packaged_assets,builtin.document,building_mesh,&error));
         CHECK(!building_mesh.vertices.empty() && !building_mesh.indices.empty());
     }
+    CHECK(emissive_window_facades>=20U);
     const auto utility_projects = packaged_assets/"projects"/"utilities";
     std::size_t utility_count=0U, masked_utility_count=0U;
     for (const auto& entry:std::filesystem::directory_iterator(utility_projects)) {

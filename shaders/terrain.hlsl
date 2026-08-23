@@ -48,12 +48,12 @@ cbuffer SceneLightConstants : register(b3) {
 };
 
 float3 sceneAmbientColor() {
-    return lerp(float3(0.025f, 0.045f, 0.095f),
+    return lerp(float3(0.120f, 0.140f, 0.200f),
         float3(0.38f, 0.42f, 0.48f), daylight);
 }
 
 float3 metroFogColor() {
-    return lerp(float3(0.008f, 0.016f, 0.045f),
+    return lerp(float3(0.025f, 0.040f, 0.085f),
         float3(0.16f, 0.22f, 0.28f), daylight);
 }
 
@@ -288,12 +288,20 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     const float ndotl = saturate(dot(normal, sun));
     const float hemi = saturate(normal.y * 0.5f + 0.5f);
     const float shadow = shadowFactor(input.worldPosition, normal);
+    const float3 moonDirection = normalize(float3(-sun.x, max(0.32f, sun.y), -sun.z));
+    const float moonNdotl = saturate(dot(normal, moonDirection));
+    const float3 moonColor = float3(0.15f, 0.20f, 0.34f) * nightFactor;
     const float3 lighting = sceneAmbientColor() * (0.82f + hemi * 0.38f) +
+        moonColor * moonNdotl * 0.22f +
         sunColor * (ndotl * 0.82f * shadow * daylight);
     // A restrained broad highlight gives rock and wet soil a readable value
     // response without another texture sample or a new render pass.
     const float terrainSpec = pow(saturate(dot(reflect(-sun, normal), normalize(float3(0.0f, 1.0f, 0.0f)))), 20.0f);
-    float3 lit = saturate(color * lighting + terrainSpec * (0.018f + highland * 0.022f) * sunColor * daylight);
+    const float moonSpec = pow(saturate(dot(reflect(-moonDirection, normal),
+        normalize(float3(0.0f, 1.0f, 0.0f)))), 20.0f);
+    float3 lit = saturate(color * lighting +
+        terrainSpec * (0.018f + highland * 0.022f) * sunColor * daylight +
+        moonSpec * (0.012f + highland * 0.016f) * moonColor);
     const bool on_water = water_type != 0 && shore_packed >= 0.78f;
     if (on_water) {
         float3 water_col = water_type == 1 ? float3(0.07f, 0.22f, 0.42f) :
@@ -301,9 +309,11 @@ float4 mainPS(PixelInput input) : SV_TARGET {
         const float spec = pow(saturate(dot(normal, normalize(sun + float3(0.0f, 1.0f, 0.0f)))), 48.0f);
         const float fresnel = pow(1.0f - saturate(normal.y), 5.0f);
         const float3 water_light = sceneAmbientColor() * (0.92f + hemi * 0.30f) +
+            moonColor * moonNdotl * 0.30f +
             sunColor * (ndotl * 0.50f * daylight);
         lit = saturate(water_col * water_light +
-            (spec * 0.16f + fresnel * 0.10f) * sunColor * daylight);
+            (spec * 0.16f + fresnel * 0.10f) * sunColor * daylight +
+            (moonSpec * 0.12f + fresnel * 0.055f) * moonColor);
     }
 
     float3 debug = lit;

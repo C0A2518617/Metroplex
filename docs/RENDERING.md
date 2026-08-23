@@ -27,6 +27,15 @@ blend through morning, day, evening, and night. Sun shadows switch off only
 after the sun falls below the horizon. `--time-of-day=<0..24>` freezes a launch
 at a selected hour for deterministic art review.
 
+Authored growable facades use each `windowNN_dark`/`windowNN_light` pair as one
+material: the dark member supplies daylight base color and the light member
+supplies a luminance-derived night emission mask. Bright fixtures emit strongly,
+interior bounce emits softly, and dark frames/furniture remain non-emissive.
+Residential, commercial, industrial, and office buildings use deterministic
+per-building schedules, so a district does not switch every window at once.
+Night ambient and a cool directional moon term preserve silhouettes and apply
+the authored reflectivity/roughness response without making roofs self-lit.
+
 Raised medians use the pedestrian-crossing clearance from junction geometry,
 leaving the complete zebra path open. Their two sides and both crossing-facing
 ends are capped with curb-face geometry. Traffic signals share the road shadow
