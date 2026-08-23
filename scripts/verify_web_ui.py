@@ -129,9 +129,10 @@ def main() -> int:
                   "statistics UI is missing zoning or R/C/I/O employment series controls")
     check.require(all(token in html for token in (
                       'data-chart="labour"', 'data-chart="unemployment"',
-                      'id="housingSubs"', 'id="demandSubs"', 'id="financeFlowSubs"',
-                      'unemployedCount', 'jobVacancies', 'housingVacancyRate',
-                      'demandOffice', 'revenue', 'expenses')),
+                      'id="housingSubs"', 'id="vacancySubs"', 'id="demandSubs"',
+                      'id="rejectionSubs"', 'id="financeFlowSubs"',
+                      'unemployedCount', 'jobVacancies', 'vacancyResidential',
+                      'demandOffice', 'rejectionPressure', 'revenue', 'expenses')),
                   "statistics UI is missing labor, housing, demand, or finance history controls")
     check.require(all(token in html for token in (
                       'id="statsPeriod"', '<option value="36">直近3年</option>',
@@ -156,8 +157,9 @@ def main() -> int:
     check.require(all(token in native_app for token in (
                       '"unemploymentRate"', '"laborForce"', '"unemployedCount"',
                       '"jobsAvailableTotal"', '"jobVacancies"',
-                      '"housingCapacity"', '"housingVacancyRate"',
-                      '"demandResidential"', '"demandOffice"', '"revenue"', '"expenses"')),
+                      '"housingCapacity"', '"vacancyResidential"', '"vacancyOffice"',
+                      '"demandResidential"', '"demandOffice"', '"rejectionPressure"',
+                      '"rejectionFreight"', '"revenue"', '"expenses"')),
                   "native history snapshot is missing labor, housing, demand, or finance series")
 
     forbidden = sorted(

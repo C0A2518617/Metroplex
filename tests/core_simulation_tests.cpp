@@ -543,6 +543,24 @@ void statistical_development_scenario_tests() {
     std::vector<building::ParcelDevelopmentInput> transit_input(2U, input[0]); transit_input[0].rail_accessibility = 0.0; transit_input[1].rail_accessibility = 1.0;
     (void)transit.tick(0U, transit_input, true); CHECK(transit.parcels_for_chunk(1U)[0].development_pressure[0] > transit.parcels_for_chunk(0U)[0].development_pressure[0]);
 
+    // Vacant floor space is use-specific. Empty commercial property must not
+    // suppress an otherwise identical residential parcel.
+    building::ParcelBuildingSystem floor_space_isolation(2U, config);
+    std::vector<building::ParcelFormationInput> floor_space_formation(2U, formation[0]);
+    CHECK(floor_space_isolation.rebuild_dirty(floor_space_formation) == 2U);
+    std::vector<building::ParcelDevelopmentInput> floor_space_input(2U, input[0]);
+    floor_space_input[0].available_floor_space[static_cast<std::size_t>(
+        building::BuildingUse::Commercial)] = 1.0e9;
+    (void)floor_space_isolation.tick(0U, floor_space_input, true);
+    const auto first_pressure = floor_space_isolation.parcels_for_chunk(0U)[0].development_pressure[0];
+    const auto second_pressure = floor_space_isolation.parcels_for_chunk(1U)[0].development_pressure[0];
+    CHECK(std::abs(first_pressure - second_pressure) < 1.0e-9);
+    const auto evaluation = floor_space_isolation.evaluate_development(
+        {floor_space_isolation.parcels_for_chunk(0U)[0].id,
+            floor_space_isolation.parcels_for_chunk(0U)[0].generation}, floor_space_input[0]);
+    CHECK(evaluation.use == building::BuildingUse::Residential);
+    CHECK(std::abs(evaluation.pressure - first_pressure) < 1.0e-9);
+
     // Sustained vacancy causes decline/abandonment; restored demand permits recovery.
     for (auto& value : input) { value.demand = {}; value.vacancy = {1.0, 1.0, 1.0, 1.0}; }
     for (std::uint64_t tick = 128U; tick < 700U; ++tick) (void)system.tick(tick, input, true);

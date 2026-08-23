@@ -89,13 +89,18 @@ enum class HistoryMetric : std::uint8_t {
     ResidentialDemand, CommercialDemand, IndustrialDemand, Imports, Exports,
     Congestion, RailRidership, OfficeDemand,
     ResidentialCapacity, ResidentialOccupancy, ResidentialVacancyRate,
+    CommercialVacancyRate, IndustrialVacancyRate, OfficeVacancyRate,
     ResidentialZoningTotal, ResidentialZoningPlanned, ResidentialZoningProperties,
     CommercialZoningTotal, CommercialZoningPlanned, CommercialZoningProperties,
     IndustrialZoningTotal, IndustrialZoningPlanned, IndustrialZoningProperties,
     OfficeZoningTotal, OfficeZoningPlanned, OfficeZoningProperties,
     ResidentialJobs, CommercialJobs, IndustrialJobs, OfficeJobs,
     ResidentialEmployment, CommercialEmployment, IndustrialEmployment, OfficeEmployment,
-    OfficeTaxRevenue, Count
+    OfficeTaxRevenue,
+    DevelopmentPressureRejections, RoadAccessRejections, UtilityRejections,
+    LandValueRejections, ZoningRejections, ParcelSizeRejections,
+    FreightRejections,
+    Count
 };
 inline constexpr std::size_t HistoryMetricCount = static_cast<std::size_t>(HistoryMetric::Count);
 

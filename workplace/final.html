@@ -2028,7 +2028,7 @@ button {
     </div>
 
     <div class="block">
-      <div class="demand" id="demandBlock" title="ゾーン需要指数 0–100。クリックで要因を表示">
+      <div class="demand" id="demandBlock" title="用途別の開発圧力 0–100。クリックで要因を表示">
         <span>住宅</span><div class="bar"><div class="fill" data-demand-fill="0" style="width:0%"></div></div><span class="demand-value" data-demand-value="0">0</span>
         <span>商業</span><div class="bar"><div class="fill" data-demand-fill="1" style="width:0%"></div></div><span class="demand-value" data-demand-value="1">0</span>
         <span>工業</span><div class="bar"><div class="fill" data-demand-fill="2" style="width:0%"></div></div><span class="demand-value" data-demand-value="2">0</span>
@@ -2324,13 +2324,30 @@ button {
             <button class="side-subtab active" data-series="housingCapacity">住宅容量</button>
             <button class="side-subtab active" data-series="housingOccupied">入居戸数</button>
           </div>
-          <button class="side-tab" data-chart="vacancy">住宅空室率</button>
-          <button class="side-tab" data-chart="demand">需要</button>
+          <button class="side-tab" data-chart="vacancy">空室率</button>
+          <div class="side-sub" id="vacancySubs" data-chart-owner="vacancy">
+            <button class="side-subtab active" data-series="vacancyResidential">住宅</button>
+            <button class="side-subtab active" data-series="vacancyCommercial">商業</button>
+            <button class="side-subtab active" data-series="vacancyIndustrial">工業</button>
+            <button class="side-subtab active" data-series="vacancyOffice">オフィス</button>
+          </div>
+          <button class="side-tab" data-chart="demand">開発圧力</button>
           <div class="side-sub" id="demandSubs" data-chart-owner="demand">
             <button class="side-subtab active" data-series="demandResidential">住宅</button>
             <button class="side-subtab active" data-series="demandCommercial">商業</button>
             <button class="side-subtab active" data-series="demandIndustrial">工業</button>
             <button class="side-subtab active" data-series="demandOffice">オフィス</button>
+            <button class="side-subtab active" data-series="developmentThreshold">建設基準</button>
+          </div>
+          <button class="side-tab" data-chart="rejections">建設保留</button>
+          <div class="side-sub" id="rejectionSubs" data-chart-owner="rejections">
+            <button class="side-subtab active" data-series="rejectionPressure">開発圧力</button>
+            <button class="side-subtab" data-series="rejectionRoad">接道</button>
+            <button class="side-subtab active" data-series="rejectionUtility">電力・上下水</button>
+            <button class="side-subtab" data-series="rejectionLandValue">地価</button>
+            <button class="side-subtab" data-series="rejectionZoning">用途不一致</button>
+            <button class="side-subtab" data-series="rejectionParcelSize">敷地面積</button>
+            <button class="side-subtab" data-series="rejectionFreight">貨物アクセス</button>
           </div>
           <button class="side-tab" data-chart="money">資金</button>
           <button class="side-tab" data-chart="financeFlow">歳入・歳出</button>
@@ -2392,8 +2409,8 @@ button {
     <div class="modal-window" data-win="demand">
       <div class="win-head">
         <div>
-          <div class="win-kicker">ゾーン需要</div>
-          <h2 class="win-title">需要</h2>
+          <div class="win-kicker">ゾーン開発</div>
+          <h2 class="win-title">開発圧力</h2>
         </div>
         <button class="close-x" data-close-modal>×</button>
       </div>
@@ -2406,7 +2423,7 @@ button {
         </div>
         <div class="win-right">
           <div class="kpi-row">
-            <div class="kpi"><div class="k">現在の需要</div><div class="v" id="demandPct">0%</div><div class="d" id="demandTone">同期中</div></div>
+            <div class="kpi"><div class="k">現在の開発圧力</div><div class="v" id="demandPct">0%</div><div class="d" id="demandTone">同期中</div></div>
             <div class="kpi"><div class="k">前期間比</div><div class="v" id="demandDelta">0pt</div><div class="d" id="demandHint">履歴を蓄積中</div></div>
           </div>
           <div class="chart-box" id="demandChart" style="min-height:220px;flex:none;height:220px"></div>
@@ -2791,7 +2808,7 @@ let previousDevelopmentAttempts = null;
 let previousDevelopmentTopology = '';
 let latestDevelopmentRejectionDelta = null;
 const developmentRejectionLabels = [
-  '', '需要不足', '道路アクセス不足', '電力・上下水不足', '地価不足',
+  '', '開発圧力不足', '道路アクセス不足', '電力・上下水不足', '地価不足',
   'ゾーン用途の不一致', '敷地面積不足', '貨物アクセス不足', '建設件数の上限'
 ];
 function renderZoneDevelopmentStatus() {
@@ -2816,11 +2833,20 @@ function renderZoneDevelopmentStatus() {
   const construction = Math.max(0, Number(snapshot.underConstruction) || 0);
   const population = Math.max(0, Number(snapshot.population) || 0);
   const servicePercent = value => `${Math.round(Math.max(0, Math.min(1, Number(value) || 0)) * 100)}%`;
-  const counts = Array.isArray(latestDevelopmentRejectionDelta) ?
-    latestDevelopmentRejectionDelta : [];
+  const activeGenre = document.querySelector('#contextGenres .chip.active')?.textContent || '住宅';
+  const useIndex = activeGenre === '商業' ? 1 : activeGenre === '工業' ? 2 :
+    activeGenre === 'オフィス' ? 3 : 0;
+  const byUse = Array.isArray(snapshot.rejectionsByUse) ? snapshot.rejectionsByUse : [];
+  const counts = Array.isArray(byUse[useIndex]) ? byUse[useIndex] :
+    Array.isArray(latestDevelopmentRejectionDelta) ? latestDevelopmentRejectionDelta : [];
   let mainReason = 0;
-  for (let index = 1; index < Math.min(counts.length, developmentRejectionLabels.length); ++index)
-    if ((counts[index] || 0) > (counts[mainReason] || 0)) mainReason = index;
+  let mainReasonCount = 0;
+  for (let index = 1; index < Math.min(counts.length, developmentRejectionLabels.length); ++index) {
+    if ((counts[index] || 0) > mainReasonCount) {
+      mainReason = index;
+      mainReasonCount = counts[index] || 0;
+    }
+  }
   if (construction > 0) {
     status.classList.add('good');
     state.textContent = `${construction.toLocaleString('ja-JP')}棟を建設中`;
@@ -2832,7 +2858,6 @@ function renderZoneDevelopmentStatus() {
     state.textContent = frontage <= 0 ? '道路に接していません' : '建築可能な敷地を作れません';
   } else if (mainReason > 0) {
     status.classList.add(mainReason === 8 ? 'warn' : 'bad');
-    const activeGenre = document.querySelector('#contextGenres .chip.active')?.textContent || '';
     state.textContent = mainReason === 1 && population === 0 && activeGenre !== '住宅' ?
       '建設保留：まず住宅ゾーンが必要' :
       `建設保留：${developmentRejectionLabels[mainReason]}`;
@@ -2843,7 +2868,10 @@ function renderZoneDevelopmentStatus() {
     status.classList.add('warn');
     state.textContent = '開発判定中';
   }
-  metrics.textContent = `ゾーン ${zoneCells.toLocaleString('ja-JP')}セル · 接道 ${frontage.toLocaleString('ja-JP')}セル · 敷地 ${parcels.toLocaleString('ja-JP')}区画 · 供給 電力${servicePercent(snapshot.powerService)} / 上水${servicePercent(snapshot.waterService)} / 下水${servicePercent(snapshot.sewageService)}`;
+  const pressure = Array.isArray(snapshot.pressureByUse) ? snapshot.pressureByUse[useIndex] : 0;
+  const threshold = Math.max(0, Number(snapshot.developmentThreshold) || 0.44);
+  const vacancy = Array.isArray(snapshot.vacancyByUse) ? snapshot.vacancyByUse[useIndex] : 0;
+  metrics.textContent = `ゾーン ${zoneCells.toLocaleString('ja-JP')}セル · 接道 ${frontage.toLocaleString('ja-JP')}セル · 敷地 ${parcels.toLocaleString('ja-JP')}区画 · ${activeGenre}の開発圧力 ${servicePercent(pressure)}（基準${servicePercent(threshold)}）· 空室率 ${servicePercent(vacancy)} · 供給 電力${servicePercent(snapshot.powerService)} / 上水${servicePercent(snapshot.waterService)} / 下水${servicePercent(snapshot.sewageService)}`;
 }
 window.applyDevelopmentSnapshot = snapshot => {
   if (!snapshot) return;
@@ -3988,10 +4016,26 @@ const housingSeries = {
   housingOccupied: { name:'入居戸数', color:'#278d4d', values:[0,0] }
 };
 const demandSeries = {
-  demandResidential: { name:'住宅需要', color:'#50d47b', values:[0,0] },
-  demandCommercial:  { name:'商業需要', color:'#37c7ff', values:[0,0] },
-  demandIndustrial:  { name:'工業需要', color:'#e8bf55', values:[0,0] },
-  demandOffice:      { name:'オフィス需要', color:'#c984ff', values:[0,0] }
+  demandResidential:   { name:'住宅開発圧力', color:'#50d47b', values:[0,0] },
+  demandCommercial:    { name:'商業開発圧力', color:'#37c7ff', values:[0,0] },
+  demandIndustrial:    { name:'工業開発圧力', color:'#e8bf55', values:[0,0] },
+  demandOffice:        { name:'オフィス開発圧力', color:'#c984ff', values:[0,0] },
+  developmentThreshold:{ name:'建設基準', color:'#ff8b94', values:[44,44] }
+};
+const vacancySeries = {
+  vacancyResidential: { name:'住宅空室率', color:'#50d47b', values:[0,0] },
+  vacancyCommercial:  { name:'商業空室率', color:'#37c7ff', values:[0,0] },
+  vacancyIndustrial:  { name:'工業空室率', color:'#e8bf55', values:[0,0] },
+  vacancyOffice:      { name:'オフィス空室率', color:'#c984ff', values:[0,0] }
+};
+const rejectionSeries = {
+  rejectionPressure:   { name:'開発圧力不足', color:'#ff8b94', values:[0,0] },
+  rejectionRoad:       { name:'接道不足', color:'#8ddfff', values:[0,0] },
+  rejectionUtility:    { name:'電力・上下水不足', color:'#e8bf55', values:[0,0] },
+  rejectionLandValue:  { name:'地価不足', color:'#c984ff', values:[0,0] },
+  rejectionZoning:     { name:'用途不一致', color:'#a9e65f', values:[0,0] },
+  rejectionParcelSize: { name:'敷地面積不足', color:'#ffb16c', values:[0,0] },
+  rejectionFreight:    { name:'貨物アクセス不足', color:'#6fd4c8', values:[0,0] }
 };
 const financeFlowSeries = {
   revenue:  { name:'歳入', color:'#50d47b', values:[0,0] },
@@ -4002,8 +4046,9 @@ const chartData = {
   labour:  { label:'労働市場', unit:'人' },
   unemployment: { label:'失業率', unit:'%', color:'#ff5a65', values:[0,0], name:'失業率' },
   housing: { label:'住宅供給', unit:'戸' },
-  vacancy: { label:'住宅空室率', unit:'%', color:'#e8bf55', values:[0,0], name:'住宅空室率' },
-  demand:  { label:'ゾーン需要', unit:'%' },
+  vacancy: { label:'用途別空室率', unit:'%' },
+  demand:  { label:'用途別開発圧力', unit:'%' },
+  rejections: { label:'建設保留敷地', unit:'区画' },
   financeFlow: { label:'歳入・歳出', unit:'$' },
   zoning:  { label:'ゾーニング', unit:'区画' },
   jobs:    { label:'求人・雇用', unit:'人' },
@@ -4024,11 +4069,14 @@ window.applyHistorySnapshot = (history, calendar = {}) => {
   Object.keys(labourSeries).forEach(key => labourSeries[key].values = normalized(history[key]));
   Object.keys(housingSeries).forEach(key => housingSeries[key].values = normalized(history[key]));
   Object.keys(demandSeries).forEach(key => demandSeries[key].values = normalized(history[key]));
+  Object.keys(vacancySeries).forEach(key => vacancySeries[key].values = normalized(history[key]));
+  Object.keys(rejectionSeries).forEach(key => rejectionSeries[key].values = normalized(history[key]));
+  const pressureLength = Math.max(2, demandSeries.demandResidential.values.length);
+  demandSeries.developmentThreshold.values = Array(pressureLength).fill(44);
   Object.keys(financeFlowSeries).forEach(key => financeFlowSeries[key].values = normalized(history[key]));
   Object.keys(zoningSeries).forEach(key => zoningSeries[key].values = normalized(history[key]));
   Object.keys(jobSeries).forEach(key => jobSeries[key].values = normalized(history[key]));
   chartData.unemployment.values = normalized(history.unemploymentRate);
-  chartData.vacancy.values = normalized(history.housingVacancyRate);
   chartData.traffic.values = normalized(history.congestion);
   chartData.transit.values = normalized(history.railRidership);
   chartData.money.values = normalized(history.cash);
@@ -4101,8 +4149,12 @@ function seriesFor(key) {
     return selectedStatsSeries('#labourSubs', labourSeries).map(series => ({ ...series, unit:'人' }));
   if (key === 'housing')
     return selectedStatsSeries('#housingSubs', housingSeries).map(series => ({ ...series, unit:'戸' }));
+  if (key === 'vacancy')
+    return selectedStatsSeries('#vacancySubs', vacancySeries).map(series => ({ ...series, unit:'%' }));
   if (key === 'demand')
     return selectedStatsSeries('#demandSubs', demandSeries).map(series => ({ ...series, unit:'%' }));
+  if (key === 'rejections')
+    return selectedStatsSeries('#rejectionSubs', rejectionSeries).map(series => ({ ...series, unit:'区画' }));
   if (key === 'financeFlow')
     return selectedStatsSeries('#financeFlowSubs', financeFlowSeries).map(series => ({ ...series, unit:'$' }));
   const d = chartData[key];
@@ -4704,15 +4756,15 @@ const demandData = Object.fromEntries([
   ['工業', '#a9e65f'], ['オフィス', '#37c7ff']
 ].map(([name, color]) => [name, {
   pct:0, delta:'履歴蓄積中', tone:'シミュレーションと同期中',
-  hint:'実需要を計算しています', color, values:[0, 0],
-  causes:['需要データを待っています。']
+  hint:'開発条件を計算しています', color, values:[0, 0],
+  causes:['開発圧力データを待っています。']
 }]));
 
 function demandTone(value) {
-  if (value >= 70) return '需要が強い';
-  if (value >= 40) return '需要は中程度';
-  if (value > 0) return '需要は弱い';
-  return '現在の需要はない';
+  if (value >= 70) return '開発圧力が強い';
+  if (value >= 44) return '建設基準を満たす';
+  if (value > 0) return '建設基準を下回る';
+  return '現在の開発圧力はない';
 }
 
 window.applyDemandSnapshot = snapshot => {
@@ -4749,7 +4801,7 @@ window.applyDemandSnapshot = snapshot => {
       pct:current,
       delta:delta === 0 ? '前回比 0pt' : `前回比 ${delta > 0 ? '+' : '−'}${Math.abs(delta)}pt`,
       tone:demandTone(current),
-      hint:delta > 0 ? '需要は上昇傾向' : delta < 0 ? '需要は低下傾向' : '需要は横ばい',
+      hint:delta > 0 ? '開発圧力は上昇傾向' : delta < 0 ? '開発圧力は低下傾向' : '開発圧力は横ばい',
       values, causes
     });
     document.querySelector(`[data-demand-fill="${index}"]`)?.style.setProperty('width', `${current}%`);

@@ -2090,6 +2090,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         parcel_buildings.set_growable_asset_catalog(&growable_building_catalog);
         std::vector<building::ParcelFormationInput> parcel_formation(utility_world.chunks().size());
         std::vector<building::ParcelDevelopmentInput> parcel_development_inputs(utility_world.chunks().size());
+        std::array<std::array<std::uint64_t, building::DevelopmentRejectionReasonCount>, 4>
+            current_development_rejections_by_use{};
+        std::array<std::uint64_t, building::DevelopmentRejectionReasonCount>
+            current_development_rejections{};
+        std::array<double, 4> current_development_pressure_by_use{};
+        std::array<double, 4> current_development_vacancy_by_use{};
         const auto current_parcel_development_pressure = [&] {
             if (parcel_development_inputs.empty()) return 0.0;
             double total = 0.0;
@@ -8420,7 +8426,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             input.vacancy[2] = vacancy_ratio(completed_job_capacity[i].industrial, industrial_filled);
                             input.vacancy[3] = (input.vacancy[0] + input.vacancy[1]) * 0.5;
                             input.vacancy[4] = vacancy_ratio(completed_job_capacity[i].office, economy_chunk.office_jobs_filled);
-                            input.available_floor_space = land.commercial.vacant_space + land.industrial.vacant_space + land.office.vacant_space;
+                            input.available_floor_space = {};
+                            input.available_floor_space[static_cast<std::size_t>(building::BuildingUse::Commercial)] = land.commercial.vacant_space;
+                            input.available_floor_space[static_cast<std::size_t>(building::BuildingUse::Industrial)] = land.industrial.vacant_space;
+                            input.available_floor_space[static_cast<std::size_t>(building::BuildingUse::Office)] = land.office.vacant_space;
+                            input.available_floor_space[static_cast<std::size_t>(building::BuildingUse::Mixed)] = land.commercial.vacant_space;
                             input.starter_bootstrap = false;
                             if (utility_world.total_population() == 0U &&
                                 parcel_buildings.metrics().building_count == 0U) {
@@ -8753,6 +8763,41 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         rail_network.services().size(), static_cast<double>(rail_network.metrics().passenger_trips), minimum_utility_service,
                         visual_finance.fiscal_stress_index(), current_parcel_development_pressure(), vacancy,
                         milestone_mask, news_events});
+                    current_development_rejections = {};
+                    current_development_rejections_by_use = {};
+                    current_development_pressure_by_use = {};
+                    std::array<std::uint64_t, 4> pressure_samples{};
+                    for (const auto& parcel : parcel_buildings.parcels()) {
+                        if (parcel.building.id != 0U ||
+                            parcel.development_state == building::ParcelDevelopmentState::Demolished ||
+                            parcel.chunk_index >= parcel_development_inputs.size()) continue;
+                        const auto evaluation = parcel_buildings.evaluate_development(
+                            {parcel.id, parcel.generation}, parcel_development_inputs[parcel.chunk_index]);
+                        const auto reason = static_cast<std::size_t>(evaluation.rejection);
+                        if (reason < current_development_rejections.size())
+                            ++current_development_rejections[reason];
+                        const auto record_for_use = [&](std::size_t index) {
+                            current_development_pressure_by_use[index] += evaluation.pressure;
+                            ++pressure_samples[index];
+                            if (reason < current_development_rejections_by_use[index].size())
+                                ++current_development_rejections_by_use[index][reason];
+                        };
+                        switch (evaluation.use) {
+                        case building::BuildingUse::Residential: record_for_use(0U); break;
+                        case building::BuildingUse::Commercial: record_for_use(1U); break;
+                        case building::BuildingUse::Industrial: record_for_use(2U); break;
+                        case building::BuildingUse::Office: record_for_use(3U); break;
+                        case building::BuildingUse::Mixed:
+                            record_for_use(0U);
+                            record_for_use(1U);
+                            break;
+                        default: break;
+                        }
+                    }
+                    for (std::size_t index = 0; index < current_development_pressure_by_use.size(); ++index) {
+                        if (pressure_samples[index] > 0U)
+                            current_development_pressure_by_use[index] /= static_cast<double>(pressure_samples[index]);
+                    }
                     std::array<double, ui::HistoryMetricCount> history{};
                     history[static_cast<std::size_t>(ui::HistoryMetric::Population)] = static_cast<double>(utility_world.total_population());
                     history[static_cast<std::size_t>(ui::HistoryMetric::Employment)] = economy_totals.employed;
@@ -8762,25 +8807,18 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     history[static_cast<std::size_t>(ui::HistoryMetric::Cash)] = visual_finance.cash_balance();
                     history[static_cast<std::size_t>(ui::HistoryMetric::Revenue)] = visual_finance.revenue().total;
                     history[static_cast<std::size_t>(ui::HistoryMetric::Expenses)] = visual_finance.expenditure().total;
-                    std::array<double, 4> history_demand{};
-                    if (!parcel_development_inputs.empty()) {
-                        for (const auto& input : parcel_development_inputs) {
-                            history_demand[0] += std::clamp(input.demand[0], 0.0, 1.0);
-                            history_demand[1] += std::clamp(input.demand[1], 0.0, 1.0);
-                            history_demand[2] += std::clamp(input.demand[2], 0.0, 1.0);
-                            history_demand[3] += std::clamp(input.demand[4], 0.0, 1.0);
-                        }
-                        for (auto& value : history_demand)
-                            value /= static_cast<double>(parcel_development_inputs.size());
-                    }
-                    history[static_cast<std::size_t>(ui::HistoryMetric::ResidentialDemand)] = history_demand[0];
-                    history[static_cast<std::size_t>(ui::HistoryMetric::CommercialDemand)] = history_demand[1];
-                    history[static_cast<std::size_t>(ui::HistoryMetric::IndustrialDemand)] = history_demand[2];
+                    history[static_cast<std::size_t>(ui::HistoryMetric::ResidentialDemand)] =
+                        current_development_pressure_by_use[0];
+                    history[static_cast<std::size_t>(ui::HistoryMetric::CommercialDemand)] =
+                        current_development_pressure_by_use[1];
+                    history[static_cast<std::size_t>(ui::HistoryMetric::IndustrialDemand)] =
+                        current_development_pressure_by_use[2];
                     history[static_cast<std::size_t>(ui::HistoryMetric::Imports)] = economy_totals.external_imports;
                     history[static_cast<std::size_t>(ui::HistoryMetric::Exports)] = economy_totals.external_exports;
                     history[static_cast<std::size_t>(ui::HistoryMetric::Congestion)] = cached_max_road_vc;
                     history[static_cast<std::size_t>(ui::HistoryMetric::RailRidership)] = static_cast<double>(rail_network.metrics().passenger_trips);
-                    history[static_cast<std::size_t>(ui::HistoryMetric::OfficeDemand)] = history_demand[3];
+                    history[static_cast<std::size_t>(ui::HistoryMetric::OfficeDemand)] =
+                        current_development_pressure_by_use[3];
                     history[static_cast<std::size_t>(ui::HistoryMetric::ResidentialCapacity)] = housing_capacity;
                     history[static_cast<std::size_t>(ui::HistoryMetric::ResidentialOccupancy)] = housing_occupancy;
                     history[static_cast<std::size_t>(ui::HistoryMetric::ResidentialVacancyRate)] = vacancy;
@@ -8866,6 +8904,29 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     history[static_cast<std::size_t>(ui::HistoryMetric::JobsAvailableTotal)] = total_jobs_available;
                     history[static_cast<std::size_t>(ui::HistoryMetric::JobVacancies)] =
                         std::max(0.0, total_jobs_available - total_jobs_filled);
+                    current_development_vacancy_by_use[0] = vacancy;
+                    for (std::size_t index = 1; index < current_development_vacancy_by_use.size(); ++index) {
+                        current_development_vacancy_by_use[index] = jobs_available[index] > 0.0 ?
+                            std::clamp(1.0 - jobs_filled[index] / jobs_available[index], 0.0, 1.0) : 0.0;
+                    }
+                    history[static_cast<std::size_t>(ui::HistoryMetric::CommercialVacancyRate)] =
+                        current_development_vacancy_by_use[1];
+                    history[static_cast<std::size_t>(ui::HistoryMetric::IndustrialVacancyRate)] =
+                        current_development_vacancy_by_use[2];
+                    history[static_cast<std::size_t>(ui::HistoryMetric::OfficeVacancyRate)] =
+                        current_development_vacancy_by_use[3];
+                    constexpr std::array rejection_history_metrics{
+                        ui::HistoryMetric::DevelopmentPressureRejections,
+                        ui::HistoryMetric::RoadAccessRejections,
+                        ui::HistoryMetric::UtilityRejections,
+                        ui::HistoryMetric::LandValueRejections,
+                        ui::HistoryMetric::ZoningRejections,
+                        ui::HistoryMetric::ParcelSizeRejections,
+                        ui::HistoryMetric::FreightRejections};
+                    for (std::size_t index = 0; index < rejection_history_metrics.size(); ++index) {
+                        history[static_cast<std::size_t>(rejection_history_metrics[index])] =
+                            static_cast<double>(current_development_rejections[index + 1U]);
+                    }
                     history[static_cast<std::size_t>(ui::HistoryMetric::OfficeTaxRevenue)] = visual_finance.revenue().categories[static_cast<std::size_t>(finance::RevenueCategory::OfficeProperty)];
                     (void)city_history.record(utility_tick, history);
                     last_advisor_tick = utility_tick;
@@ -9046,6 +9107,27 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         << ",\"authoredBuildings\":" << authored_building_metrics.authored_buildings
                         << ",\"constructionProxies\":" << authored_building_metrics.construction_proxies
                         << ",\"missingRevisions\":" << authored_building_metrics.missing_revisions
+                        << ",\"developmentThreshold\":" << parcel_buildings.config().development_threshold
+                        << ",\"pressureByUse\":[" << current_development_pressure_by_use[0] << ','
+                        << current_development_pressure_by_use[1] << ','
+                        << current_development_pressure_by_use[2] << ','
+                        << current_development_pressure_by_use[3] << ']'
+                        << ",\"vacancyByUse\":[" << current_development_vacancy_by_use[0] << ','
+                        << current_development_vacancy_by_use[1] << ','
+                        << current_development_vacancy_by_use[2] << ','
+                        << current_development_vacancy_by_use[3] << ']'
+                        << ",\"rejectionsByUse\":[";
+                    for (std::size_t use = 0U; use < current_development_rejections_by_use.size(); ++use) {
+                        if (use != 0U) web_development_json << ',';
+                        web_development_json << '[';
+                        for (std::size_t reason = 0U;
+                            reason < current_development_rejections_by_use[use].size(); ++reason) {
+                            if (reason != 0U) web_development_json << ',';
+                            web_development_json << current_development_rejections_by_use[use][reason];
+                        }
+                        web_development_json << ']';
+                    }
+                    web_development_json << ']'
                         << ",\"rejections\":[";
                     for (std::size_t index = 0U; index < parcel_metrics.rejected_reasons.size(); ++index) {
                         if (index != 0U) web_development_json << ',';
@@ -9138,7 +9220,17 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     append_named_history("demandOffice", ui::HistoryMetric::OfficeDemand, 100.0);
                     append_named_history("housingCapacity", ui::HistoryMetric::ResidentialCapacity);
                     append_named_history("housingOccupied", ui::HistoryMetric::ResidentialOccupancy);
-                    append_named_history("housingVacancyRate", ui::HistoryMetric::ResidentialVacancyRate, 100.0);
+                    append_named_history("vacancyResidential", ui::HistoryMetric::ResidentialVacancyRate, 100.0);
+                    append_named_history("vacancyCommercial", ui::HistoryMetric::CommercialVacancyRate, 100.0);
+                    append_named_history("vacancyIndustrial", ui::HistoryMetric::IndustrialVacancyRate, 100.0);
+                    append_named_history("vacancyOffice", ui::HistoryMetric::OfficeVacancyRate, 100.0);
+                    append_named_history("rejectionPressure", ui::HistoryMetric::DevelopmentPressureRejections);
+                    append_named_history("rejectionRoad", ui::HistoryMetric::RoadAccessRejections);
+                    append_named_history("rejectionUtility", ui::HistoryMetric::UtilityRejections);
+                    append_named_history("rejectionLandValue", ui::HistoryMetric::LandValueRejections);
+                    append_named_history("rejectionZoning", ui::HistoryMetric::ZoningRejections);
+                    append_named_history("rejectionParcelSize", ui::HistoryMetric::ParcelSizeRejections);
+                    append_named_history("rejectionFreight", ui::HistoryMetric::FreightRejections);
                     append_named_history("revenue", ui::HistoryMetric::Revenue);
                     append_named_history("expenses", ui::HistoryMetric::Expenses);
                     append_named_history("zoningResidentialTotal", ui::HistoryMetric::ResidentialZoningTotal);
@@ -9233,8 +9325,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         << ",\"month\":" << static_cast<unsigned int>(game_session.calendar().month)
                         << ",\"hour\":" << static_cast<unsigned int>(clock.display_hour)
                         << ",\"minute\":" << static_cast<unsigned int>(clock.minute)
-                        << ",\"demand\":{\"values\":[" << city_demand[0] << ',' << city_demand[1]
-                        << ',' << city_demand[2] << ',' << city_demand[3] << "],\"history\":[";
+                        << ",\"demand\":{\"values\":[" << current_development_pressure_by_use[0] << ','
+                        << current_development_pressure_by_use[1] << ','
+                        << current_development_pressure_by_use[2] << ','
+                        << current_development_pressure_by_use[3] << "],\"history\":[";
                     constexpr std::array demand_history_metrics{
                         ui::HistoryMetric::ResidentialDemand, ui::HistoryMetric::CommercialDemand,
                         ui::HistoryMetric::IndustrialDemand, ui::HistoryMetric::OfficeDemand};

@@ -100,6 +100,7 @@ Codex向け開発タスク。マーケティング作業、Steamworks入力、�
 - [x] 固定420トリップの道路割当を除去し、人口・職場・貨物から生成したODを渋滞、道路表示、アクセシビリティ、都市イベントへ接続する
 - [x] 商業 / 工業 / オフィスの土地利用容量と課税基礎を完成Parcel建物の求人容量へ同期し、旧Building Developmentとの二重建設進行を停止する
 - [x] ゾーニング統計の合計 / 予定 / 完成をすべてparcel単位へ統一し、需要詳細のインフラ不足・ゾーン不足をlive値へ接続する
+- [x] 「需要」を実態に合わせて「開発圧力」へ改称し、選択用途別の現在の保留理由・圧力 / 建設基準 / 空室率を表示。住宅へ商業・工業・オフィスの空き床ペナルティが混入する不具合を修正し、用途別空室率と保留理由を履歴グラフへ追加
 - [~] GameSessionイベントの需要 / 輸出 / 失業補正をAggregate Economyへ適用し、同種イベントへ96 tickの再通知cooldownを追加。工事費 / 維持費補正と難易度倍率の全面接続は残る
 - [x] 統計の表示期間を12か月 / 3年 / 5年 / 10年 / 全履歴から切替可能にし、native snapshotの直近12件固定切捨てを除去。負の財政値を0線付きの適正な縦軸範囲へ表示
 - [x] 財政の実収支・内訳・準備金・債務・財政ストレスを表示し、住宅 / 商業 / 工業 / オフィス税率を`SetTaxRateCommand`へ接続
@@ -118,6 +119,7 @@ Codex向け開発タスク。マーケティング作業、Steamworks入力、�
 - [x] 2026-08-22 UI truthfulness更新後の`web-ui-release` build、Web UI semantic verifier、DX12 smoke成功
 - [x] 2026-08-23 初回住宅bootstrap、人口0 civic通知抑制、ゾーニング拒否理由表示後の`web-ui-release` build、全CTest 20 / 20、Web UI script構文検査成功
 - [x] 2026-08-23 人口・雇用・住宅・交通の権威データ統合後に`web-ui-release` build、全CTest 20 / 20成功。50,000人 / 1,024物件benchmarkはsteady 564 fps（1% low 80.9 fps）、一斉建設456 fps（1% low 49.8 fps）
+- [x] 2026-08-23 開発圧力診断・用途別空室率・保留理由履歴追加後に`web-ui-release` build、全CTest 20 / 20、Web UI verifier成功。50,000人benchmarkはsteady 558 fps（1% low 82.8 fps）、一斉建設520 fps（1% low 59.0 fps）
 - [ ] 現HEADのperformance 3-runと60分soak
 
 主な直近commit:

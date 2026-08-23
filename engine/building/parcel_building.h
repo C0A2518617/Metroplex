@@ -30,7 +30,7 @@ enum class BuildingLifecycleState : std::uint8_t {
 };
 
 enum class DevelopmentRejectionReason : std::uint8_t {
-    None, NoDemand, NoRoadAccess, UtilityShortage, LandValueTooLow, ZoningMismatch,
+    None, InsufficientDevelopmentPressure, NoRoadAccess, UtilityShortage, LandValueTooLow, ZoningMismatch,
     ParcelTooSmall, FreightConstraint, RateLimited,
 };
 inline constexpr std::size_t DevelopmentRejectionReasonCount = 9;
@@ -167,11 +167,19 @@ struct ParcelDevelopmentInput {
     double tax_burden = 0.0;
     double office_tax_burden = 0.0;
     double municipality_condition = 0.5;
-    double available_floor_space = 0.0;
+    // Vacant space competes only with development of the same use. Keeping
+    // this per-use prevents empty shops or factories from suppressing homes.
+    std::array<double, BuildingUseCount> available_floor_space{};
     bool development_enabled = true;
     // Allows one viable residential project to break an empty-city deadlock.
     // Road access and core utility service remain mandatory.
     bool starter_bootstrap = false;
+};
+
+struct ParcelDevelopmentEvaluation {
+    BuildingUse use = BuildingUse::Residential;
+    double pressure = 0.0;
+    DevelopmentRejectionReason rejection = DevelopmentRejectionReason::None;
 };
 
 struct ChunkBuildingAggregate {
@@ -269,6 +277,8 @@ public:
     [[nodiscard]] std::span<const ParcelRecord> parcels_for_chunk(std::uint32_t chunk_index) const noexcept;
     [[nodiscard]] std::vector<std::uint64_t> completed_residential_capacity_by_chunk() const;
     [[nodiscard]] std::vector<CompletedJobCapacity> completed_job_capacity_by_chunk() const;
+    [[nodiscard]] ParcelDevelopmentEvaluation evaluate_development(
+        ParcelReference parcel, const ParcelDevelopmentInput& input) const noexcept;
     [[nodiscard]] const ParcelBuildingMetrics& metrics() const noexcept { return metrics_; }
     [[nodiscard]] std::span<const ChunkBuildingAggregate> chunk_aggregates() const noexcept { return chunk_aggregates_; }
     [[nodiscard]] std::span<const MunicipalityBuildingAggregate> municipality_aggregates() const noexcept { return municipality_aggregates_; }

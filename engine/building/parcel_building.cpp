@@ -227,7 +227,8 @@ std::array<double, BuildingUseCount> ParcelBuildingSystem::pressure_for(const Pa
         const double freight = use == static_cast<std::size_t>(BuildingUse::Industrial) || use == static_cast<std::size_t>(BuildingUse::Commercial) || use == static_cast<std::size_t>(BuildingUse::Mixed)
             ? input.freight_accessibility : 0.5;
         const double vacancy_penalty = std::clamp(input.vacancy[use], 0.0, 1.0) * 0.30;
-        const double space_penalty = std::clamp(input.available_floor_space / std::max(1.0, parcel.area * 8.0), 0.0, 1.0) * 0.12;
+        const double space_penalty = std::clamp(input.available_floor_space[use] /
+            std::max(1.0, parcel.area * 8.0), 0.0, 1.0) * 0.12;
         const double tax_burden = use == static_cast<std::size_t>(BuildingUse::Office) ? input.office_tax_burden : input.tax_burden;
         const double signal = input.demand[use] * 0.30 + input.land_value * 0.12 + access * 0.14 + parcel.road_access * 0.08 +
             utility * 0.12 + input.civic_quality * 0.05 + freight * 0.06 + input.municipality_condition * 0.05 +
@@ -237,12 +238,29 @@ std::array<double, BuildingUseCount> ParcelBuildingSystem::pressure_for(const Pa
     return result;
 }
 
+ParcelDevelopmentEvaluation ParcelBuildingSystem::evaluate_development(
+    ParcelReference parcel_reference, const ParcelDevelopmentInput& input) const noexcept {
+    const auto* parcel = find(parcel_reference);
+    if (parcel == nullptr || parcel->building.id != 0U ||
+        parcel->development_state == ParcelDevelopmentState::Demolished)
+        return {};
+    const auto mixed_index = static_cast<std::size_t>(BuildingUse::Mixed);
+    const auto use_index = parcel->land_use == BuildingUse::Mixed ?
+        (input.demand[mixed_index] > 0.0 ? mixed_index :
+            static_cast<std::size_t>(std::max_element(parcel->development_pressure.begin(),
+                parcel->development_pressure.end()) - parcel->development_pressure.begin())) :
+        static_cast<std::size_t>(parcel->land_use);
+    const auto use = static_cast<BuildingUse>(use_index);
+    const auto pressure = parcel->development_pressure[use_index];
+    return {use, pressure, rejection_for(*parcel, input, use, pressure)};
+}
+
 DevelopmentRejectionReason ParcelBuildingSystem::rejection_for(const ParcelRecord& parcel,
     const ParcelDevelopmentInput& input, BuildingUse use, double pressure) const noexcept {
     const bool starter_home = input.starter_bootstrap &&
         (use == BuildingUse::Residential || use == BuildingUse::Mixed);
-    if (!input.development_enabled || (!starter_home && pressure < config_.development_threshold))
-        return DevelopmentRejectionReason::NoDemand;
+    if (!input.development_enabled)
+        return DevelopmentRejectionReason::InsufficientDevelopmentPressure;
     if (parcel.road_access < config_.road_access_threshold) return DevelopmentRejectionReason::NoRoadAccess;
     if (parcel.area < config_.minimum_area) return DevelopmentRejectionReason::ParcelTooSmall;
     if (parcel.land_use != use && parcel.land_use != BuildingUse::Mixed) return DevelopmentRejectionReason::ZoningMismatch;
@@ -251,6 +269,8 @@ DevelopmentRejectionReason ParcelBuildingSystem::rejection_for(const ParcelRecor
     if (!starter_home && input.land_value < config_.minimum_land_value)
         return DevelopmentRejectionReason::LandValueTooLow;
     if ((use == BuildingUse::Industrial || use == BuildingUse::Commercial) && input.freight_accessibility < config_.minimum_freight_access) return DevelopmentRejectionReason::FreightConstraint;
+    if (!starter_home && pressure < config_.development_threshold)
+        return DevelopmentRejectionReason::InsufficientDevelopmentPressure;
     return DevelopmentRejectionReason::None;
 }
 
