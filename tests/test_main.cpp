@@ -87,6 +87,7 @@
 #include <fstream>
 #include <iostream>
 #include <limits>
+#include <numbers>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
@@ -3230,6 +3231,42 @@ void corridor_phase_three_junction_mesh_tests() {
     const auto straight_geometry = graphics::build_road_junction_geometry(
         straight_join, *straight_join.find_node(1U));
     CHECK(straight_geometry.mesh.indices.empty());
+
+    RoadNetworkSource shallow_join;
+    CHECK(shallow_join.add_node({1U, {0.0, 0.0}, {}}));
+    add_spoke(shallow_join, 1U, 2U, {40.0, 0.0});
+    const auto shallow_angle = std::numbers::pi * 165.0 / 180.0;
+    add_spoke(shallow_join, 2U, 3U,
+        {40.0 * std::cos(shallow_angle), 40.0 * std::sin(shallow_angle)});
+    const auto shallow_geometry = graphics::build_road_junction_geometry(
+        shallow_join, *shallow_join.find_node(1U));
+    CHECK(shallow_geometry.used_bounded_fallback);
+    CHECK(!shallow_geometry.mesh.indices.empty());
+    const auto local_maximum_extent = std::max(
+        transport::road_corridor_type(RoadProfile::Local).left_extent,
+        transport::road_corridor_type(RoadProfile::Local).right_extent);
+    CHECK(std::all_of(shallow_geometry.footprint.begin(), shallow_geometry.footprint.end(),
+        [local_maximum_extent](const auto& point) {
+            return std::hypot(point.x, point.y) <= local_maximum_extent * 1.75 + 1.0e-9;
+        }));
+
+    RoadNetworkSource incremental_straight;
+    CHECK(place_straight_road(incremental_straight, {0.0, 0.0}, {20.0, 0.0}).success);
+    graphics::RoadRenderPageCache incremental_cache(64.0);
+    incremental_cache.mark_all_dirty(incremental_straight);
+    (void)incremental_cache.rebuild_geometry(incremental_straight);
+    const auto extension = place_straight_road(
+        incremental_straight, {20.0, 0.0}, {40.0, 0.0});
+    CHECK(extension.success && extension.snap_node != 0U);
+    CHECK(incremental_straight.node_degree(extension.snap_node) == 2U);
+    CHECK(RoadNetwork::compile(incremental_straight).edges().size() == 4U);
+    for (const auto segment : extension.created_segments) incremental_cache.mark_created(segment);
+    const auto incremental_metrics = incremental_cache.rebuild_geometry(incremental_straight);
+    graphics::RoadRenderPageCache rebuilt_cache(64.0);
+    rebuilt_cache.mark_all_dirty(incremental_straight);
+    const auto rebuilt_metrics = rebuilt_cache.rebuild_geometry(incremental_straight);
+    CHECK(incremental_metrics.vertices == rebuilt_metrics.vertices);
+    CHECK(incremental_metrics.indices == rebuilt_metrics.indices);
 
     graphics::RoadCorridorRuntimeMap transition_bindings{
         {1U, &built_in_runtime_corridor(BuiltInCorridorPreset::Japanese2Lane)},

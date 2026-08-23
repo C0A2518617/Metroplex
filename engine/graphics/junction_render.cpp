@@ -242,6 +242,17 @@ double bounded_corner_cutback(const ApproachWork& clockwise, const ApproachWork&
         second_distance / std::max(counter_clockwise.cutback_limit, junction_epsilon));
 }
 
+double visual_miter_limit(const ApproachWork& first, const ApproachWork& second) noexcept {
+    const auto maximum_extent = std::max({first.output.clockwise_extent,
+        first.output.counter_clockwise_extent, second.output.clockwise_extent,
+        second.output.counter_clockwise_extent});
+    // A mathematically exact miter becomes a long knife shape when two road
+    // segments differ by only a shallow angle. Keep 90-degree corners intact,
+    // but fall back to a compact bevel before the join exceeds its road width.
+    return std::min(std::max(first.cutback_limit, second.cutback_limit),
+        maximum_extent * 1.75);
+}
+
 double orientation(transport::RoadGeometryPoint a, transport::RoadGeometryPoint b,
     transport::RoadGeometryPoint c) noexcept {
     return cross(subtract(b, a), subtract(c, a));
@@ -765,7 +776,14 @@ RoadJunctionGeometry build_road_junction_geometry(const transport::RoadNetworkSo
         const bool metre_scale = std::max(approaches[0].runtime->total_width,
             approaches[1].runtime->total_width) >= 3.0;
         const auto meaningful_delta = metre_scale ? 0.20 : 0.02;
-        if (std::abs(pi - separation) <= 0.12 && extent_delta > meaningful_delta) {
+        const auto bend_angle = std::abs(pi - separation);
+        if (bend_angle <= pi / 6.0 && extent_delta <= meaningful_delta) {
+            // Equal-width shallow continuations already overlap at their
+            // common centre node. Keep the join local instead of cutting both
+            // roads back by several widths to satisfy an unstable miter.
+            std::fill(cutbacks.begin(), cutbacks.end(), 0.0);
+            result.used_bounded_fallback = bend_angle > junction_epsilon;
+        } else if (bend_angle <= 0.12 && extent_delta > meaningful_delta) {
             const auto total_taper = std::clamp(extent_delta * 4.0,
                 metre_scale ? 6.0 : 0.6, metre_scale ? 48.0 : 4.8);
             for (std::size_t index = 0U; index < approaches.size(); ++index) {
@@ -848,7 +866,7 @@ RoadJunctionGeometry build_road_junction_geometry(const transport::RoadNetworkSo
             append_unique(result.footprint, first.output.cutback.clockwise_edge);
             append_unique(result.footprint, first.output.cutback.counter_clockwise_edge);
             transport::RoadGeometryPoint corner{};
-            const auto miter_limit = std::max(first.cutback_limit, second.cutback_limit);
+            const auto miter_limit = visual_miter_limit(first, second);
             if (bounded_line_intersection(first.output.cutback.counter_clockwise_edge, first.direction,
                 second.output.cutback.clockwise_edge, second.direction, miter_limit, corner)) {
                 append_unique(result.footprint, corner);
@@ -1045,7 +1063,7 @@ RoadJunctionGeometry build_road_junction_geometry(const transport::RoadNetworkSo
             patch.reserve(6U);
             append_unique(patch, first.output.cutback.counter_clockwise_edge);
             transport::RoadGeometryPoint outer_corner{};
-            const auto miter_limit = std::max(first.cutback_limit, second.cutback_limit);
+            const auto miter_limit = visual_miter_limit(first, second);
             if (bounded_line_intersection(first.output.cutback.counter_clockwise_edge, first.direction,
                 second.output.cutback.clockwise_edge, second.direction, miter_limit, outer_corner)) {
                 append_unique(patch, outer_corner);
@@ -1504,12 +1522,14 @@ const RoadNodeRenderMetrics& RoadNodeRenderCache::rebuild(const transport::RoadN
         RoadJunctionGeometry geometry{};
         if (node != nullptr) geometry = build_road_junction_geometry(
             source, *node, terrain_, &corridor_bindings_, detail_level_);
+        for (const auto& approach : geometry.approaches) {
+            affected_segments_.push_back(approach.segment_id);
+        }
         if (!geometry.mesh.indices.empty()) {
             for (const auto& approach : geometry.approaches) {
                 auto& cutback = segment_cutbacks_[approach.segment_id];
                 if (approach.at_from_node) cutback.from = approach.cutback;
                 else cutback.to = approach.cutback;
-                affected_segments_.push_back(approach.segment_id);
             }
             junctions_[node_id] = std::move(geometry);
             updated_nodes_.push_back(node_id);
