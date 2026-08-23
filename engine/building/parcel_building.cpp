@@ -485,6 +485,24 @@ void ParcelBuildingSystem::refresh_aggregates() {
     std::sort(municipality_aggregates_.begin(), municipality_aggregates_.end(), [](const auto& a, const auto& b) { return a.municipality < b.municipality; });
 }
 
+std::vector<std::uint64_t> ParcelBuildingSystem::completed_residential_capacity_by_chunk() const {
+    std::vector<double> capacity(dirty_chunks_.size(), 0.0);
+    for (const auto& building : buildings_) {
+        if (building.lifecycle == BuildingLifecycleState::UnderConstruction ||
+            building.lifecycle == BuildingLifecycleState::Demolished) {
+            continue;
+        }
+        const auto* parcel = find(building.parcel);
+        if (parcel == nullptr || parcel->chunk_index >= capacity.size()) continue;
+        capacity[parcel->chunk_index] += building.residential_capacity;
+    }
+    std::vector<std::uint64_t> result(capacity.size(), 0U);
+    for (std::size_t index = 0; index < capacity.size(); ++index) {
+        result[index] = static_cast<std::uint64_t>(std::llround(capacity[index]));
+    }
+    return result;
+}
+
 bool ParcelBuildingSystem::validate_invariants() const noexcept {
     if (!finite_nonnegative(config_.chunk_world_size) || config_.chunk_world_size <= 0.0 || config_.maximum_parcels_per_chunk == 0U || parcel_begin_by_chunk_.size() != dirty_chunks_.size() || parcel_count_by_chunk_.size() != dirty_chunks_.size()) return false;
     std::unordered_set<ParcelId> parcel_ids; std::unordered_set<BuildingId> building_ids;

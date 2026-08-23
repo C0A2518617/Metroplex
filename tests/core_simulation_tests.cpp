@@ -489,6 +489,10 @@ void statistical_development_scenario_tests() {
     CHECK(mixed != system.buildings().end());
     if (mixed != system.buildings().end()) { CHECK(mixed->residential_capacity > 0.0); CHECK(mixed->commercial_capacity > 0.0); }
     CHECK(system.chunk_aggregates()[0].capacity[0] > 0.0); CHECK(system.municipality_aggregates().size() == 2U);
+    const auto completed_residential_capacity = system.completed_residential_capacity_by_chunk();
+    CHECK(completed_residential_capacity.size() == system.chunk_count());
+    CHECK(completed_residential_capacity[0] > 0U);
+    CHECK(completed_residential_capacity[3] > 0U);
     graphics::ParcelBuildingProjectionMetrics visual_metrics{}; const auto visual_pages = graphics::project_parcel_buildings(system, graphics::BuildingAssetCatalog::make_procedural_generalized(), 128U, &visual_metrics);
     CHECK(visual_metrics.simulation_buildings == system.buildings().size()); CHECK(visual_metrics.visual_buildings == system.metrics().building_count); CHECK(visual_metrics.skipped_missing_asset == 0U); CHECK(visual_pages.size() == system.chunk_count());
 

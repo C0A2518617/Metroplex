@@ -3575,6 +3575,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         const auto previous_speed = player_ui.speed;
                         player_ui.speed = payload.speed;
                         result.state_changed = previous_speed != payload.speed;
+                        if (previous_speed == ui::SimulationSpeed::Paused &&
+                            payload.speed != ui::SimulationSpeed::Paused) {
+                            game_session.acknowledge_critical_pause();
+                        }
                         if (result.state_changed) tutorial_action = previous_speed == ui::SimulationSpeed::Paused && payload.speed != ui::SimulationSpeed::Paused ?
                             game::TutorialAction::SimulationStarted : game::TutorialAction::SimulationSpeedChanged;
                     } else if constexpr (std::is_same_v<T, ui::SetTaxRateCommand>) {
@@ -8075,6 +8079,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             static_cast<double>(water_network.sources().size() + water_network.treatments().size() + sewage_network.treatments().size()) * 2.0);
                     });
                     measure_simulation_phase(frame_simulation_diagnostics.housing_ms, [&] {
+                        const auto completed_residential_capacity =
+                            parcel_buildings.completed_residential_capacity_by_chunk();
+                        for (std::size_t i = 0; i < completed_residential_capacity.size(); ++i) {
+                            (void)visual_housing.set_residential_capacity(
+                                i, completed_residential_capacity[i]);
+                        }
                         for (std::size_t i = 0; i < visual_housing_inputs.size(); ++i) {
                             const auto& external = visual_land_value.external_inputs()[i];
                             const double civic_outcome = visual_outcomes.chunks()[i].health * 0.5 + visual_outcomes.chunks()[i].human_capital * 0.5;

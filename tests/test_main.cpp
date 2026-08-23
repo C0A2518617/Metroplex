@@ -6395,6 +6395,28 @@ void migration_feedback_tests() {
     CHECK(residential_system.states()[3].desired_in_migration >= residential_system.states()[3].realized_in_migration);
     CHECK(residential_world.validate_invariants());
 
+    world::ChunkWorld empty_world({0U, 1U, 0xE4B7U});
+    economy::AggregateEconomy empty_economy(empty_world);
+    empty_economy.tick(0U, economy::EconomyMode::AllHotReference);
+    MigrationAttractivenessConfig bootstrap_config = residential_config;
+    bootstrap_config.external_in_migration_rate = 0.002;
+    MigrationAttractivenessSystem bootstrap_system(1U, bootstrap_config);
+    std::array<simulation::MigrationResidentialInput, 1> bootstrap_inputs{};
+    bootstrap_inputs[0].housing_affordability = 1.0;
+    bootstrap_inputs[0].housing_vacancy = 1.0;
+    bootstrap_inputs[0].residential_capacity = 32.0;
+    bootstrap_inputs[0].residential_land_value = 0.8;
+    bootstrap_inputs[0].employment_accessibility = 0.8;
+    bootstrap_inputs[0].civic_outcome = 0.8;
+    bootstrap_inputs[0].local_economic_condition = 0.8;
+    bootstrap_system.set_residential_inputs(bootstrap_inputs);
+    const std::array<std::uint64_t, 1> bootstrap_capacity{96U};
+    const auto bootstrap_metrics = bootstrap_system.tick(
+        0U, empty_world, empty_economy, bootstrap_capacity);
+    CHECK(bootstrap_metrics.external_in_population == 3U);
+    CHECK(empty_world.total_population() == 3U);
+    CHECK(empty_world.validate_invariants());
+
     MigrationAttractivenessSystem deterministic_system(attractive_world.chunks().size(), config);
     world::ChunkWorld deterministic_world({4'000, 4, 0xA77AC7ULL});
     economy::AggregateEconomy deterministic_economy(deterministic_world);
@@ -8017,6 +8039,16 @@ void game_session_tests() {
     for (std::uint64_t tick = 0U; tick < 200U; ++tick) failure.tick(tick, crisis);
     CHECK(failure.failure_state() == FailureState::Failed || failure.failure_state() == FailureState::FailureCandidate);
     failure.tick(201U, healthy); failure.acknowledge_critical_pause(); CHECK(failure.failure_state() != FailureState::Failed || failure.paused_for_critical() == false);
+
+    GameRules auto_pause_rules = rules; auto_pause_rules.auto_pause_critical = true;
+    GameSession acknowledged{auto_pause_rules};
+    for (std::uint64_t tick = 0U; tick < 48U; ++tick) acknowledged.tick(tick, crisis);
+    CHECK(acknowledged.failure_state() == FailureState::FailureCandidate);
+    CHECK(acknowledged.paused_for_critical());
+    acknowledged.acknowledge_critical_pause();
+    acknowledged.tick(48U, crisis);
+    CHECK(acknowledged.failure_state() == FailureState::FailureCandidate);
+    CHECK(!acknowledged.paused_for_critical());
 
     const auto saved = session.capture_persistent_state();
     GameSession restored{rules}; std::string error;

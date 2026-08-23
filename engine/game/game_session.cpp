@@ -145,6 +145,7 @@ void GameSession::update_events(std::uint64_t tick, const ProgressMetrics& metri
 }
 
 void GameSession::update_failure(std::uint64_t tick, const ProgressMetrics& metrics) {
+    const auto previous_failure_state = failure_state_;
     const bool insolvency = metrics.cash < 0.0 && metrics.fiscal_stress > 0.80;
     const bool impossible_debt = metrics.debt > std::max(1'000.0, metrics.municipal_revenue * 4.0) && metrics.fiscal_stress > 0.90;
     // A blank New Game intentionally starts with zero population.  Treat an
@@ -160,7 +161,10 @@ void GameSession::update_failure(std::uint64_t tick, const ProgressMetrics& metr
     else if (failure_ticks_ < grace / 2U) failure_state_ = FailureState::FiscalDistress;
     else if (failure_ticks_ < grace) failure_state_ = FailureState::FailureCandidate;
     else failure_state_ = FailureState::Failed;
-    if (rules_.auto_pause_critical && failure_state_ == FailureState::FailureCandidate) paused_for_critical_ = true;
+    if (rules_.auto_pause_critical && failure_state_ == FailureState::FailureCandidate &&
+        previous_failure_state != FailureState::FailureCandidate) {
+        paused_for_critical_ = true;
+    }
     (void)tick;
 }
 

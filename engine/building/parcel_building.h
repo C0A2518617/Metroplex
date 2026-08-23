@@ -261,6 +261,7 @@ public:
     [[nodiscard]] const ParcelBuildingConfig& config() const noexcept { return config_; }
     [[nodiscard]] std::span<const BuildingEntity> buildings() const noexcept { return buildings_; }
     [[nodiscard]] std::span<const ParcelRecord> parcels_for_chunk(std::uint32_t chunk_index) const noexcept;
+    [[nodiscard]] std::vector<std::uint64_t> completed_residential_capacity_by_chunk() const;
     [[nodiscard]] const ParcelBuildingMetrics& metrics() const noexcept { return metrics_; }
     [[nodiscard]] std::span<const ChunkBuildingAggregate> chunk_aggregates() const noexcept { return chunk_aggregates_; }
     [[nodiscard]] std::span<const MunicipalityBuildingAggregate> municipality_aggregates() const noexcept { return municipality_aggregates_; }
