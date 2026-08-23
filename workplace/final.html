@@ -2291,6 +2291,13 @@ button {
           <h2 class="win-title">グラフ</h2>
         </div>
         <div class="win-head-tools">
+          <select class="win-select win-select-head" id="statsPeriod" title="表示期間">
+            <option value="12">直近12か月</option>
+            <option value="36">直近3年</option>
+            <option value="60">直近5年</option>
+            <option value="120">直近10年</option>
+            <option value="0">全履歴</option>
+          </select>
           <select class="win-select win-select-head" id="statsRegion">
             <option value="all">全市</option>
           </select>
@@ -2374,7 +2381,7 @@ button {
               <div class="chart-tip" id="chartTip"></div>
             </div>
             <div class="chart-meta">
-              <span id="statsChartLabel">人口 · 直近 12 ヶ月</span>
+              <span id="statsChartLabel">人口 · 直近12か月</span>
               <div class="chart-legend" id="chartLegend"></div>
             </div>
           </div>
@@ -3941,6 +3948,7 @@ const statsChart = document.getElementById('statsChart');
 const statsChartLabel = document.getElementById('statsChartLabel');
 const chartTip = document.getElementById('chartTip');
 const chartLegend = document.getElementById('chartLegend');
+const statsPeriod = document.getElementById('statsPeriod');
 let chartMonths = ['—','—'];
 const popTotal = [0, 0];
 const popSeries = {};
@@ -3990,24 +3998,24 @@ const financeFlowSeries = {
   expenses: { name:'歳出', color:'#ff8b94', values:[0,0] }
 };
 const chartData = {
-  pop:     { label:'人口 · 直近 12 ヶ月', unit:'人', color:'#37c7ff', values: popTotal, name:'総人口' },
-  labour:  { label:'労働市場 · 直近 12 期間', unit:'人' },
-  unemployment: { label:'失業率 · 直近 12 期間', unit:'%', color:'#ff5a65', values:[0,0], name:'失業率' },
-  housing: { label:'住宅供給 · 直近 12 期間', unit:'戸' },
-  vacancy: { label:'住宅空室率 · 直近 12 期間', unit:'%', color:'#e8bf55', values:[0,0], name:'住宅空室率' },
-  demand:  { label:'ゾーン需要 · 直近 12 期間', unit:'%' },
-  financeFlow: { label:'歳入・歳出 · 直近 12 期間', unit:'$' },
-  zoning:  { label:'ゾーニング · 直近 12 期間', unit:'区画' },
-  jobs:    { label:'求人・雇用 · 直近 12 期間', unit:'人' },
-  traffic: { label:'最大道路混雑率 · 直近 12 期間', unit:'%', color:'#ff5a65', values:[0,0], name:'混雑率' },
-  transit: { label:'鉄道旅客数 · 直近 12 期間', unit:'人', color:'#c984ff', values:[0,0], name:'鉄道旅客数' },
-  money:   { label:'手元資金 · 直近 12 期間', unit:'$', color:'#a9e65f', values:[0,0], name:'資金' },
-  net:     { label:'会計収支 · 直近 12 期間', unit:'$', color:'#74d79a', values:[0,0], name:'収支' }
+  pop:     { label:'人口', unit:'人', color:'#37c7ff', values: popTotal, name:'総人口' },
+  labour:  { label:'労働市場', unit:'人' },
+  unemployment: { label:'失業率', unit:'%', color:'#ff5a65', values:[0,0], name:'失業率' },
+  housing: { label:'住宅供給', unit:'戸' },
+  vacancy: { label:'住宅空室率', unit:'%', color:'#e8bf55', values:[0,0], name:'住宅空室率' },
+  demand:  { label:'ゾーン需要', unit:'%' },
+  financeFlow: { label:'歳入・歳出', unit:'$' },
+  zoning:  { label:'ゾーニング', unit:'区画' },
+  jobs:    { label:'求人・雇用', unit:'人' },
+  traffic: { label:'最大道路混雑率', unit:'%', color:'#ff5a65', values:[0,0], name:'混雑率' },
+  transit: { label:'鉄道旅客数', unit:'人', color:'#c984ff', values:[0,0], name:'鉄道旅客数' },
+  money:   { label:'手元資金', unit:'$', color:'#a9e65f', values:[0,0], name:'資金' },
+  net:     { label:'会計収支', unit:'$', color:'#74d79a', values:[0,0], name:'収支' }
 };
 window.applyHistorySnapshot = (history, calendar = {}) => {
   if (!history) return;
   const normalized = values => {
-    const result = Array.isArray(values) ? values.map(Number).filter(Number.isFinite).slice(-12) : [];
+    const result = Array.isArray(values) ? values.map(Number).filter(Number.isFinite) : [];
     if (result.length === 0) return [0, 0];
     if (result.length === 1) return [result[0], result[0]];
     return result;
@@ -4043,7 +4051,11 @@ function axisLabel(v, unit) {
   if (unit === '%') return Math.round(v) + '%';
   if (unit === 'index') return String(Math.round(v));
   if (unit === '°C') return Math.round(v) + '°';
-  if (unit === '$') return (v >= 10000 ? '$' + Math.round(v / 1000) + 'k' : '$' + Math.round(v));
+  if (unit === '$') {
+    const absolute = Math.abs(v);
+    const amount = absolute >= 10000 ? '$' + Math.round(absolute / 1000) + 'k' : '$' + Math.round(absolute);
+    return v < 0 ? '−' + amount : amount;
+  }
   if (v >= 10000) return (v / 10000).toFixed(v >= 100000 ? 1 : 1) + '万';
   return Math.round(v).toLocaleString('en-US');
 }
@@ -4051,7 +4063,7 @@ function formatVal(v, unit) {
   if (unit === '%') return Math.round(v) + '%';
   if (unit === 'index') return String(Math.round(v));
   if (unit === '°C') return Math.round(v) + '°C';
-  if (unit === '$') return '$' + Math.round(v).toLocaleString('en-US');
+  if (unit === '$') return (v < 0 ? '−$' : '$') + Math.abs(Math.round(v)).toLocaleString('en-US');
   return Math.round(v).toLocaleString('en-US');
 }
 function niceTicks(min, max, count) {
@@ -4061,8 +4073,9 @@ function niceTicks(min, max, count) {
   const err = raw / mag;
   const step = err >= 7.5 ? mag * 10 : err >= 3 ? mag * 5 : err >= 1.5 ? mag * 2 : mag;
   const start = Math.floor(min / step) * step;
+  const end = Math.ceil(max / step) * step;
   const ticks = [];
-  for (let v = start; v <= max + step * 0.01; v += step) ticks.push(v);
+  for (let v = start; v <= end + step * 0.01; v += step) ticks.push(v);
   return ticks;
 }
 function currentPopSeries() {
@@ -4097,7 +4110,13 @@ function seriesFor(key) {
 }
 
 function drawChart(key) {
-  const series = seriesFor(key);
+  const sourceSeries = seriesFor(key);
+  const requestedPeriod = Number(statsPeriod?.value ?? 12);
+  const availableCount = Math.max(2, Math.min(chartMonths.length,
+    ...sourceSeries.map(series => series.values.length)));
+  const visibleCount = requestedPeriod > 0 ? Math.min(requestedPeriod, availableCount) : availableCount;
+  const series = sourceSeries.map(item => ({ ...item, values:item.values.slice(-visibleCount) }));
+  const visibleMonths = chartMonths.slice(-visibleCount);
   const unit = series[0].unit;
   const all = series.flatMap(s => s.values);
   let min = Math.min(...all);
@@ -4109,30 +4128,33 @@ function drawChart(key) {
     ticks = [0, 25, 50, 75, 100];
   } else {
     const pad = (max - min) * 0.12 || 1;
-    min = Math.max(0, min - pad);
-    max = max + pad;
+    min = min < 0 ? min - pad : Math.max(0, min - pad);
+    max = max > 0 ? max + pad : 0;
     ticks = niceTicks(min, max, 4);
     min = Math.min(min, ticks[0]);
     max = Math.max(max, ticks[ticks.length - 1]);
   }
   const w = 640, h = 280;
   const x0 = 54, y0 = 18, x1 = 626, y1 = 242;
-  const n = chartMonths.length;
+  const n = visibleMonths.length;
   const xAt = i => x0 + i * (x1 - x0) / (n - 1);
   const yAt = v => y1 - (v - min) / (max - min) * (y1 - y0);
   const grid = ticks.map(v => {
     const y = yAt(v);
-    return `<line x1="${x0}" y1="${y}" x2="${x1}" y2="${y}" stroke="rgba(255,255,255,.08)"/>
+    const zeroLine = Math.abs(v) < 1.0e-9 && min < 0 && max > 0;
+    return `<line x1="${x0}" y1="${y}" x2="${x1}" y2="${y}" stroke="${zeroLine ? 'rgba(237,244,251,.46)' : 'rgba(255,255,255,.08)'}"${zeroLine ? ' stroke-width="1.4"' : ''}/>
       <text x="${x0 - 8}" y="${y + 3}" text-anchor="end" fill="#9fb0c2" font-size="10">${axisLabel(v, unit)}</text>`;
   }).join('');
-  const xLabels = chartMonths.map((m, i) => {
-    if (i % 2 !== 0 && i !== n - 1) return '';
+  const labelStep = Math.max(1, Math.ceil((n - 1) / 6));
+  const xLabels = visibleMonths.map((m, i) => {
+    if (i % labelStep !== 0 && i !== n - 1) return '';
     return `<text x="${xAt(i)}" y="${h - 12}" text-anchor="middle" fill="#9fb0c2" font-size="10">${m.slice(2)}</text>`;
   }).join('');
   const lines = series.map(s => {
     const pts = s.values.map((v, i) => `${xAt(i)},${yAt(v)}`).join(' ');
+    const fillBase = min <= 0 && max >= 0 ? yAt(0) : y1;
     const fill = series.length === 1
-      ? `<polygon points="${xAt(0)},${y1} ${pts} ${xAt(n-1)},${y1}" fill="${s.color}" opacity=".16"></polygon>`
+      ? `<polygon points="${xAt(0)},${fillBase} ${pts} ${xAt(n-1)},${fillBase}" fill="${s.color}" opacity=".16"></polygon>`
       : '';
     return `${fill}<polyline points="${pts}" fill="none" stroke="${s.color}" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"></polyline>`;
   }).join('');
@@ -4152,9 +4174,10 @@ function drawChart(key) {
   if (tipEl && tipEl.parentNode !== statsChart) statsChart.appendChild(tipEl);
   const regionSel = document.getElementById('statsRegion');
   const regionName = regionSel ? regionSel.options[regionSel.selectedIndex].text : '全市';
-  statsChartLabel.textContent = chartData[key].label + ' · ' + regionName;
+  const periodName = statsPeriod?.options[statsPeriod.selectedIndex]?.text ?? '直近12か月';
+  statsChartLabel.textContent = chartData[key].label + ' · ' + periodName + ' · ' + regionName;
   chartLegend.innerHTML = series.map(s => `<span><i style="background:${s.color}"></i>${s.name}</span>`).join('');
-  chartView = { key, series, unit, x0, y0, x1, y1, min, max, xAt, yAt, n };
+  chartView = { key, series, months:visibleMonths, unit, x0, y0, x1, y1, min, max, xAt, yAt, n };
 }
 
 function svgPoint(svg, e) {
@@ -4172,7 +4195,7 @@ statsChart.addEventListener('mousemove', e => {
   const svg = statsChart.querySelector('svg');
   if (!svg) return;
   const p = svgPoint(svg, e);
-  const { x0, x1, n, series, unit, xAt, yAt } = chartView;
+  const { x0, x1, n, series, months, unit, xAt, yAt } = chartView;
   let i = Math.round((p.x - x0) / (x1 - x0) * (n - 1));
   i = Math.max(0, Math.min(n - 1, i));
   const x = xAt(i);
@@ -4185,7 +4208,7 @@ statsChart.addEventListener('mousemove', e => {
     dot.setAttribute('cy', yAt(s.values[i]));
   });
   document.getElementById('chartHover').setAttribute('opacity', '1');
-  const date = chartMonths[i];
+  const date = months[i];
   let nearest = 0;
   if (series.length > 1) {
     let best = Infinity;
@@ -4580,6 +4603,10 @@ document.querySelectorAll('.adv-act').forEach(btn => {
 });
 
 document.getElementById('statsRegion').onchange = () => {
+  const active = document.querySelector('[data-nav="stats"] .side-tab.active');
+  if (active) drawChart(active.dataset.chart);
+};
+statsPeriod.onchange = () => {
   const active = document.querySelector('[data-nav="stats"] .side-tab.active');
   if (active) drawChart(active.dataset.chart);
 };

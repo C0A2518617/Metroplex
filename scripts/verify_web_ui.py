@@ -132,6 +132,13 @@ def main() -> int:
                       'unemployedCount', 'jobVacancies', 'housingVacancyRate',
                       'demandOffice', 'revenue', 'expenses')),
                   "statistics UI is missing labor, housing, demand, or finance history controls")
+    check.require(all(token in html for token in (
+                      'id="statsPeriod"', '<option value="36">直近3年</option>',
+                      '<option value="120">直近10年</option>', '<option value="0">全履歴</option>',
+                      'min = min < 0 ? min - pad', 'const fillBase = min <= 0 && max >= 0 ? yAt(0) : y1')),
+                  "statistics UI is missing selectable history periods or signed-axis rendering")
+    check.require('.slice(-12)' not in html,
+                  "statistics UI still discards retained history before period selection")
     check.require(all(token in native_app for token in (
                       '"zoningResidentialTotal"', '"zoningOfficeProperties"',
                       '"jobsCommercialAvailable"', '"jobsOfficeFilled"')),
