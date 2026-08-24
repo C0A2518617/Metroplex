@@ -1644,11 +1644,17 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             if (end != std::wstring::npos) value.resize(end);
             return value;
         };
+        const auto benchmark_city_argument = argument_value(L"--benchmark-city=");
+        const auto playable_city_argument = argument_value(L"--play-city=");
+        if (!benchmark_city_argument.empty() && !playable_city_argument.empty())
+            throw std::runtime_error("benchmark-city and play-city cannot be combined");
+        const bool playable_city_fixture = !playable_city_argument.empty();
         std::uint64_t benchmark_city_population = 0U;
-        if (const auto value = argument_value(L"--benchmark-city="); !value.empty()) {
-            benchmark_city_population = std::stoull(value);
+        if (!benchmark_city_argument.empty() || playable_city_fixture) {
+            benchmark_city_population = std::stoull(playable_city_fixture ?
+                playable_city_argument : benchmark_city_argument);
             if (benchmark_city_population == 0U)
-                throw std::runtime_error("benchmark city population must be greater than zero");
+                throw std::runtime_error("city fixture population must be greater than zero");
         }
         const bool benchmark_city_build_burst = benchmark_city_population > 0U &&
             arguments.find(L"--benchmark-city-build-burst") != std::wstring::npos;
@@ -1714,7 +1720,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         // headless and deterministic, but do not require a launch flag for
         // normal desktop play.
         const bool web_ui_requested = !render_benchmark && !smoke_test &&
-            benchmark_city_population == 0U && !building_visual_capture &&
+            (benchmark_city_population == 0U || playable_city_fixture) && !building_visual_capture &&
             !japan_night_showcase;
 #endif
         std::filesystem::path perf_capture_path;
@@ -2127,7 +2133,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         visual_migration_config.candidate_radius = 3;
         visual_migration_config.external_in_migration_rate = 0.002;
         visual_migration_config.external_out_migration_rate = 0.001;
-        if (benchmark_city_population > 0U) {
+        if (benchmark_city_population > 0U && !playable_city_fixture) {
             // Keep the fixture at its requested population so repeated runs
             // compare the same city instead of benchmarking migration growth.
             visual_migration_config.enabled = false;
@@ -2159,15 +2165,20 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             }
         }
         transport::AggregateGoodsFlow visual_goods(utility_world.chunks().size());
-        visual_goods.add_gateway({1U, 0U, 5000.0, 5000.0, 5000.0, 5000.0, 1.0, 1.0, true});
+        const double fixture_gateway_capacity = playable_city_fixture ?
+            std::max(100'000.0, static_cast<double>(benchmark_city_population) * 2.0) : 5'000.0;
+        visual_goods.add_gateway({1U, 0U, fixture_gateway_capacity, fixture_gateway_capacity,
+            fixture_gateway_capacity, fixture_gateway_capacity, 1.0, 1.0, true});
         finance::MunicipalFinanceSystem visual_finance(utility_world.chunks().size());
         civic::CivicServiceConfig visual_civic_config{};
         visual_civic_config.update_period = 8;
         civic::CivicServiceSystem visual_civic(utility_world, visual_economy, visual_housing, visual_land_use, visual_civic_config);
-        visual_civic.create_facility(civic::CivicServiceType::Fire, utility_world.chunks()[0].coord(), 1'000.0);
-        visual_civic.create_facility(civic::CivicServiceType::Police, utility_world.chunks()[1].coord(), 1'000.0);
-        visual_civic.create_facility(civic::CivicServiceType::Healthcare, utility_world.chunks()[2].coord(), 1'000.0);
-        visual_civic.create_facility(civic::CivicServiceType::Education, utility_world.chunks()[3].coord(), 1'000.0);
+        const double fixture_civic_capacity = playable_city_fixture ?
+            std::max(100'000.0, static_cast<double>(benchmark_city_population) * 2.0) : 1'000.0;
+        visual_civic.create_facility(civic::CivicServiceType::Fire, utility_world.chunks()[0].coord(), fixture_civic_capacity);
+        visual_civic.create_facility(civic::CivicServiceType::Police, utility_world.chunks()[1].coord(), fixture_civic_capacity);
+        visual_civic.create_facility(civic::CivicServiceType::Healthcare, utility_world.chunks()[2].coord(), fixture_civic_capacity);
+        visual_civic.create_facility(civic::CivicServiceType::Education, utility_world.chunks()[3].coord(), fixture_civic_capacity);
         civic::CivicOutcomeSystem visual_outcomes(utility_world, visual_civic, visual_economy);
         building::BuildingDevelopmentConfig visual_development_config{};
         visual_development_config.update_period = 1;
@@ -2216,7 +2227,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         (static_cast<double>(z) + 0.5) * population_benchmark_block_spacing,
                         9.0, 9.0, 0.0};
                     candidate.road_id = 1U + linear;
-                    candidate.land_use = building::BuildingUse::Residential;
+                    if (playable_city_fixture) {
+                        const auto use_band = linear % 10U;
+                        candidate.land_use = use_band < 7U ? building::BuildingUse::Residential :
+                            use_band == 7U ? building::BuildingUse::Commercial :
+                            use_band == 8U ? building::BuildingUse::Industrial :
+                            building::BuildingUse::Office;
+                    } else candidate.land_use = building::BuildingUse::Residential;
                     candidate.municipality = 1U;
                     candidate.road_access = 1.0;
                     candidate.terrain_suitability = 1.0;
@@ -2225,6 +2242,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             }
             for (auto& input : parcel_development_inputs) {
                 input.demand[static_cast<std::size_t>(building::BuildingUse::Residential)] = 0.9;
+                if (playable_city_fixture) {
+                    input.demand[static_cast<std::size_t>(building::BuildingUse::Commercial)] = 0.72;
+                    input.demand[static_cast<std::size_t>(building::BuildingUse::Industrial)] = 0.68;
+                    input.demand[static_cast<std::size_t>(building::BuildingUse::Office)] = 0.70;
+                }
                 input.land_value = 0.65;
                 input.accessibility = 0.8;
                 input.freight_accessibility = 0.8;
@@ -2244,12 +2266,26 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         (void)parcel_buildings.rebuild_dirty(parcel_formation);
         if (benchmark_city_population > 0U) {
             const auto building_count = static_cast<std::uint64_t>(parcel_buildings.parcels().size());
-            const auto capacity_each = benchmark_city_population / std::max<std::uint64_t>(1U, building_count);
-            const auto capacity_remainder = benchmark_city_population % std::max<std::uint64_t>(1U, building_count);
+            const auto residential_count = static_cast<std::uint64_t>(std::count_if(
+                parcel_buildings.parcels().begin(), parcel_buildings.parcels().end(),
+                [](const auto& parcel) { return parcel.land_use == building::BuildingUse::Residential; }));
+            const auto job_count = building_count - residential_count;
+            const auto housing_divisor = playable_city_fixture ? residential_count : building_count;
+            const auto capacity_each = benchmark_city_population /
+                std::max<std::uint64_t>(1U, housing_divisor);
+            const auto capacity_remainder = benchmark_city_population %
+                std::max<std::uint64_t>(1U, housing_divisor);
+            const auto jobs_target = static_cast<std::uint64_t>(std::llround(
+                static_cast<double>(benchmark_city_population) * 0.68));
+            const auto jobs_each = jobs_target / std::max<std::uint64_t>(1U, job_count);
+            const auto jobs_remainder = jobs_target % std::max<std::uint64_t>(1U, job_count);
             std::uint64_t index = 0U;
+            std::uint64_t residential_index = 0U;
+            std::uint64_t job_index = 0U;
             for (const auto& parcel : parcel_buildings.parcels()) {
                 building::BuildingEntity prototype{};
-                prototype.asset_id = 1U;
+                prototype.land_use = playable_city_fixture ? parcel.land_use : building::BuildingUse::Residential;
+                prototype.asset_id = 1U + static_cast<std::uint64_t>(prototype.land_use) * 10U;
                 prototype.development_level = index % 5U == 0U ? building::DevelopmentDensity::High :
                     index % 3U == 0U ? building::DevelopmentDensity::Low :
                     building::DevelopmentDensity::Medium;
@@ -2257,11 +2293,26 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     prototype.development_level == building::DevelopmentDensity::Medium ? 5U : 2U;
                 prototype.floor_area = parcel.area * 0.72 * static_cast<double>(prototype.floor_count);
                 prototype.use_shares = {};
-                prototype.use_shares[static_cast<std::size_t>(building::BuildingUse::Residential)] = 1.0;
-                prototype.residential_capacity = static_cast<double>(capacity_each +
-                    (index < capacity_remainder ? 1U : 0U));
-                prototype.residential_occupancy = benchmark_city_build_burst ? 0.0 :
-                    prototype.residential_capacity;
+                prototype.use_shares[static_cast<std::size_t>(prototype.land_use)] = 1.0;
+                if (prototype.land_use == building::BuildingUse::Residential) {
+                    prototype.residential_capacity = static_cast<double>(capacity_each +
+                        (residential_index < capacity_remainder ? 1U : 0U));
+                    prototype.residential_occupancy = benchmark_city_build_burst ? 0.0 :
+                        prototype.residential_capacity;
+                    ++residential_index;
+                } else {
+                    const double job_capacity = static_cast<double>(jobs_each +
+                        (job_index < jobs_remainder ? 1U : 0U));
+                    if (prototype.land_use == building::BuildingUse::Commercial)
+                        prototype.commercial_capacity = prototype.commercial_occupancy = job_capacity;
+                    else if (prototype.land_use == building::BuildingUse::Industrial)
+                        prototype.industrial_capacity = prototype.industrial_occupancy = job_capacity;
+                    else if (prototype.land_use == building::BuildingUse::Office)
+                        prototype.office_capacity = prototype.office_occupancy = job_capacity;
+                    prototype.employment_capacity = job_capacity;
+                    prototype.employment_occupancy = job_capacity;
+                    ++job_index;
+                }
                 prototype.lifecycle = benchmark_city_build_burst ?
                     building::BuildingLifecycleState::UnderConstruction :
                     building::BuildingLifecycleState::Active;
@@ -2402,6 +2453,18 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         std::uint64_t next_utility_node_id = 1U;
         std::uint64_t next_utility_record_id = 1U;
         std::uint64_t next_utility_pipe_id = 1U;
+        if (playable_city_fixture) {
+            const double capacity = std::max(100'000.0,
+                static_cast<double>(benchmark_city_population) * 2.0);
+            const auto starter_utilities = utilities::install_starter_utilities(
+                utility_world, water_network, sewage_network, power_network,
+                next_utility_record_id, next_utility_pipe_id,
+                {capacity, capacity, capacity, capacity});
+            next_utility_record_id = starter_utilities.next_record_id;
+            next_utility_pipe_id = starter_utilities.next_connection_id;
+            if (!starter_utilities.installed)
+                throw std::runtime_error("playable city fixture utilities failed to install");
+        }
         std::uint64_t pending_utility_node = 0U;
         enum class UtilityMode : std::uint8_t { Road, Water, Sewage, Power };
         UtilityMode utility_mode = UtilityMode::Road;
@@ -2465,10 +2528,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         game_rules.auto_pause_critical = !demo_build && benchmark_city_population == 0U;
         game_rules.difficulty = game::Difficulty::Normal;
         game_rules.seed = terrain_config.seed;
-        game_rules.city_name = "Metroplex";
+        game_rules.city_name = playable_city_fixture ? "Metroplex 50K Sandbox" : "Metroplex";
         game_rules.region_name = "Metroplex Region";
         game::StartConfiguration game_start{};
-        game_start.starting_cash_override = 500'000.0;
+        game_start.starting_cash_override = playable_city_fixture ? 5'000'000.0 : 500'000.0;
         game::GameSession game_session(game_rules, game_start);
         game::TutorialStepId observed_tutorial_step = game_session.tutorial().current;
         auto tutorial_step_started_at = std::chrono::steady_clock::now();
@@ -6834,7 +6897,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 }
             }
         };
-        if (web_ui_enabled) start_new_game();
+        // A playable fixture is already a fully initialized game. Starting a
+        // second blank game here would discard it just before the first frame.
+        if (web_ui_enabled && !playable_city_fixture) start_new_game();
 #endif
         while (window.pump_messages()) {
             METROPLEX_ZONE_SCOPED("frame");
@@ -11413,12 +11478,28 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         << "\nused_buffer_bytes=" << perf_accumulator.used_bytes / n
                         << "\nallocated_buffer_bytes=" << perf_accumulator.allocated_bytes / n << "\n";
                     if (benchmark_city_population > 0U) {
+                        std::array<std::uint64_t, 4U> fixture_use_counts{};
+                        for (const auto& building : parcel_buildings.buildings()) {
+                            switch (building.land_use) {
+                            case building::BuildingUse::Residential: ++fixture_use_counts[0]; break;
+                            case building::BuildingUse::Commercial: ++fixture_use_counts[1]; break;
+                            case building::BuildingUse::Industrial: ++fixture_use_counts[2]; break;
+                            case building::BuildingUse::Office: ++fixture_use_counts[3]; break;
+                            default: break;
+                            }
+                        }
                         out << "target_population=" << benchmark_city_population
                             << "\nfixture_population=" << utility_world.total_population()
                             << "\nfixture_parcels=" << parcel_buildings.parcels().size()
                             << "\nfixture_buildings=" << parcel_buildings.buildings().size()
+                            << "\nfixture_residential_buildings=" << fixture_use_counts[0]
+                            << "\nfixture_commercial_buildings=" << fixture_use_counts[1]
+                            << "\nfixture_industrial_buildings=" << fixture_use_counts[2]
+                            << "\nfixture_office_buildings=" << fixture_use_counts[3]
                             << "\nfixture_residential_capacity=" <<
                                 parcel_buildings.metrics().residential_capacity
+                            << "\nfixture_employment_capacity=" <<
+                                parcel_buildings.metrics().employment_capacity
                             << "\nfixture_under_construction=" <<
                                 parcel_buildings.metrics().buildings_under_construction
                             << "\nfixture_road_segments=" << road_source.segments().size()

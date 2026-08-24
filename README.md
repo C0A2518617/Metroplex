@@ -324,6 +324,19 @@ a synchronized construction burst in `out\city_50000`. The text captures
 include average FPS, 1% low, CPU/GPU/simulation time, uploads/rebuilds, geometry
 counts, and fixture validation counts. Pass `--no-pause` for CI or scripted use.
 
+To play the equivalent city through the production WebView UI, run:
+
+```bat
+scripts\play_city_50000.bat
+```
+
+This configures and builds the mandatory `web-ui-release` target, verifies its
+staged UI, and starts `--play-city=50000`. The playable fixture keeps the same
+32 x 32 road grid and 1,024 properties but uses a 70/10/10/10 residential,
+commercial, industrial, and office mix, approximately 34,000 jobs, sufficient
+starter utilities and civic capacity, and a $5,000,000 sandbox treasury. Unlike
+the performance fixture it enables migration and the production WebView UI.
+
 For fast building-material review without GUI interaction, run the mandatory
 `web-ui-release` build and then:
 
