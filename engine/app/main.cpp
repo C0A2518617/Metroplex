@@ -87,6 +87,7 @@
 #include <limits>
 #include <map>
 #include <mutex>
+#include <numbers>
 #include <span>
 #include <sstream>
 #include <string>
@@ -1694,12 +1695,16 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
 #endif
         const bool smoke_test = arguments.find(L"--smoke-test") != std::wstring::npos;
         const bool save_self_test = arguments.find(L"--save-self-test") != std::wstring::npos;
+        std::filesystem::path building_visual_capture_dir;
+        if (const auto value = argument_value(L"--building-visual-capture="); !value.empty())
+            building_visual_capture_dir = value;
+        const bool building_visual_capture = !building_visual_capture_dir.empty();
 #if defined(METROPLEX_WEB_UI_AVAILABLE)
         // The WebView is the product UI. Keep benchmark/smoke-test runs
         // headless and deterministic, but do not require a launch flag for
         // normal desktop play.
         const bool web_ui_requested = !render_benchmark && !smoke_test &&
-            benchmark_city_population == 0U;
+            benchmark_city_population == 0U && !building_visual_capture;
 #endif
         std::filesystem::path perf_capture_path;
         std::filesystem::path ui_icon_capture_path;
@@ -1735,8 +1740,17 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             }
             shipping_settings.vsync = false;
         }
+        if (building_visual_capture) {
+            shipping_settings.width = 1920U;
+            shipping_settings.height = 1080U;
+            shipping_settings.vsync = false;
+            shipping_settings.edge_scroll = false;
+            shipping_settings.graphics = shipping::GraphicsPreset::High;
+            forced_time_of_day = 0.0F;
+        }
         const bool curve_benchmark = arguments.find(L"--curve-heavy") != std::wstring::npos;
-        const bool flat_terrain = !render_benchmark && arguments.find(L"--flat-terrain") != std::wstring::npos;
+        const bool flat_terrain = building_visual_capture ||
+            (!render_benchmark && arguments.find(L"--flat-terrain") != std::wstring::npos);
         const bool hydrology_debug = arguments.find(L"--hydrology-debug") != std::wstring::npos;
         auto terrain_debug_mode = terrain::TerrainMaterialDebugMode::None;
         if (const auto value = argument_value(L"--terrain-debug="); !value.empty()) {
@@ -1801,6 +1815,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         transport::RoadNetworkSource road_source = road_benchmark_count > 0U ?
             make_render_fixture(road_benchmark_count, curve_benchmark) :
             benchmark_city_population > 0U ? make_population_benchmark_road_fixture() :
+            building_visual_capture ? transport::RoadNetworkSource{} :
             render_benchmark ? make_camera_world_surface_fixture(fixed_road_density) :
             transport::RoadNetworkSource::make_irregular_fixture();
         transport::RoadNetwork routing;
@@ -2301,6 +2316,18 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             parcel_visual_pages.push_back(std::move(page));
         };
         append_visual_scene_building();
+        graphics::GrowableBuildingGalleryLayout building_gallery_layout{};
+        if (building_visual_capture) {
+            std::string gallery_error;
+            if (!graphics::build_growable_building_gallery_mesh(
+                    growable_building_catalog, runtime_paths.asset_root,
+                    authored_building_mesh, &building_gallery_layout, &gallery_error)) {
+                throw std::runtime_error("could not build building visual gallery: " + gallery_error);
+            }
+            parcel_visual_pages.clear();
+            authored_building_metrics = {};
+            authored_building_metrics.authored_buildings = building_gallery_layout.building_count;
+        }
         for (const auto& chunk : utility_world.chunks()) {
             const auto node = water::chunk_utility_node_id(chunk.coord());
             water_network.add_node({node, static_cast<double>(chunk.coord().x), static_cast<double>(chunk.coord().y)});
@@ -2391,7 +2418,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         game::GameSession game_session(game_rules, game_start);
         game::TutorialStepId observed_tutorial_step = game_session.tutorial().current;
         auto tutorial_step_started_at = std::chrono::steady_clock::now();
-        bool game_active = benchmark_city_population > 0U;
+        bool game_active = benchmark_city_population > 0U || building_visual_capture;
         player_ui.screen = game_active ? ui::UiScreen::City : ui::UiScreen::MainMenu;
         if (game_active) {
             game_session.start_new_game();
@@ -2581,8 +2608,23 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             camera.center_y = benchmark_focus_z;
             camera.yaw = benchmark_yaw;
         }
+        if (building_visual_capture) {
+            camera.center_x = building_gallery_layout.center_x;
+            camera.center_y = building_gallery_layout.center_z;
+            // Leave a generous border around the complete gallery.  At a 45
+            // degree pitch the tallest facades add substantially to the
+            // projected depth, so framing only the ground footprint clips the
+            // front and rear rows on a 16:9 capture.
+            camera.world_height = std::max({building_gallery_layout.width / 1.25,
+                building_gallery_layout.depth * 1.55,
+                building_gallery_layout.maximum_height * 3.10, 132.0});
+            camera.yaw = std::numbers::pi / 4.0;
+            camera.pitch = std::numbers::pi / 4.0;
+            camera.target_height = building_gallery_layout.maximum_height * 0.28;
+        }
         camera.pitch = road_benchmark_count > 0U ? 0.45 :
             benchmark_city_population > 0U ? 0.64 :
+            building_visual_capture ? camera.pitch :
             visual_scene == L"terrain-showcase" ? 0.44 : 0.72;
         camera.distance = std::max(8.0, camera.world_height * 1.8);
         active_road_lod = graphics::corridor_render_lod_for_camera(camera.world_height);
@@ -3001,6 +3043,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         std::uint64_t authored_building_revision = 0U;
         bool authored_building_revision_valid = false;
         const auto rebuild_authored_buildings = [&] {
+            if (building_visual_capture) return true;
             auto revision = graphics::growable_building_mesh_revision(
                 parcel_buildings, &terrain_heightfield, utility_tick);
             const auto mix_revision = [](std::uint64_t hash, std::uint64_t value) {
@@ -5722,6 +5765,22 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         std::uint64_t benchmark_trace_last_emitted = 0U;
         std::size_t benchmark_trace_after_long = 0U;
         bool ui_icon_capture_requested = false;
+        constexpr std::array<float, 2U> building_capture_hours{0.0F, 12.0F};
+        constexpr std::array<std::string_view, 2U> building_capture_names{
+            "buildings_0000.bmp", "buildings_1200.bmp"};
+        std::array<graphics::dx12::Dx12Renderer::FrameCaptureResult, 2U>
+            building_capture_results{};
+        std::size_t building_capture_index = 0U;
+        bool building_capture_requested = false;
+        std::uint32_t building_capture_next_frame = 8U;
+        if (building_visual_capture) {
+            std::error_code directory_error;
+            std::filesystem::create_directories(building_visual_capture_dir, directory_error);
+            if (directory_error) {
+                throw std::runtime_error("could not create building visual capture directory: " +
+                    directory_error.message());
+            }
+        }
         bool terrain_tunnel_showcase_ready = false;
         const auto prepare_terrain_tunnel_showcase = [&] {
             if (terrain_tunnel_showcase_ready) return;
@@ -9976,12 +10035,17 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     std::chrono::duration<double>(frame_time - last_ui_build_time).count() >= 1.0 / 20.0;
                 if (ui_refresh_due) {
                     const auto ui_build_started = std::chrono::steady_clock::now();
-#if defined(METROPLEX_WEB_UI_AVAILABLE)
-                    if (web_ui_enabled && web_ui.ready() && web_ui.visible())
+                    if (building_visual_capture) {
                         renderer.set_player_ui_mesh({});
-                    else
+                    } else {
+#if defined(METROPLEX_WEB_UI_AVAILABLE)
+                        if (web_ui_enabled && web_ui.ready() && web_ui.visible())
+                            renderer.set_player_ui_mesh({});
+                        else
 #endif
-                    renderer.set_player_ui_mesh(ui::build_player_ui_mesh(window.width(), window.height(), player_ui, presentation));
+                        renderer.set_player_ui_mesh(ui::build_player_ui_mesh(
+                            window.width(), window.height(), player_ui, presentation));
+                    }
                     benchmark_ui_build_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - ui_build_started).count();
                     last_ui_build_time = frame_time;
                 }
@@ -10144,7 +10208,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     authored_building_upload_required = false;
                 }
                 if (preview_upload_required) {
-                    if (terrain_tool_mode != TerrainToolMode::None) {
+                    if (building_visual_capture) {
+                        renderer.set_preview_mesh({});
+                    } else if (terrain_tool_mode != TerrainToolMode::None) {
                         renderer.set_preview_mesh(terrain_brush_mesh(terrain_heightfield,
                             current_terrain_brush, terrain_tool_mode, terrain_slope_start.has_value()));
                     } else if (player_ui.category == ui::BuildCategory::Data && player_ui.active_option == ui::UiControlId::DataUtilities) {
@@ -10386,6 +10452,19 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     benchmark_capture_path.reset();
                     benchmark_capture_band.clear();
                 }
+                if (building_visual_capture &&
+                    building_capture_index < building_capture_hours.size() &&
+                    rendered_frames >= building_capture_next_frame &&
+                    !building_capture_requested) {
+                    forced_time_of_day = building_capture_hours[building_capture_index];
+                    renderer.set_time_of_day(*forced_time_of_day);
+                    const auto capture_path = building_visual_capture_dir /
+                        building_capture_names[building_capture_index];
+                    if (!renderer.request_frame_capture(capture_path)) {
+                        throw std::runtime_error("could not request building visual capture");
+                    }
+                    building_capture_requested = true;
+                }
                 if (!ui_icon_capture_path.empty() && rendered_frames >= 8U &&
                     !ui_icon_capture_requested) {
                     if (!renderer.request_frame_capture(ui_icon_capture_path)) {
@@ -10394,6 +10473,60 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     ui_icon_capture_requested = true;
                 }
                 renderer.render_frame();
+                if (building_capture_requested) {
+                    const auto result = renderer.take_frame_capture_result();
+                    if (!result) {
+                        throw std::runtime_error("building visual capture returned no result");
+                    }
+                    if (!result->success) {
+                        throw std::runtime_error("building visual capture failed: " + result->error);
+                    }
+                    building_capture_results[building_capture_index] = *result;
+                    core::log_format(core::LogLevel::Info,
+                        "Building visual captured {} at {:02.0f}:00 ({}x{}, hash {:016x})",
+                        (building_visual_capture_dir /
+                            building_capture_names[building_capture_index]).string(),
+                        building_capture_hours[building_capture_index], result->width,
+                        result->height, result->non_ui_pixel_hash);
+                    ++building_capture_index;
+                    building_capture_requested = false;
+                    if (building_capture_index < building_capture_hours.size()) {
+                        forced_time_of_day = building_capture_hours[building_capture_index];
+                        building_capture_next_frame = rendered_frames + 4U;
+                    } else {
+                        if (building_capture_results[0].non_ui_pixel_hash == 0U ||
+                            building_capture_results[1].non_ui_pixel_hash == 0U ||
+                            building_capture_results[0].non_ui_pixel_hash ==
+                                building_capture_results[1].non_ui_pixel_hash) {
+                            throw std::runtime_error(
+                                "building visual day/night captures were empty or identical");
+                        }
+                        const auto manifest_path = building_visual_capture_dir /
+                            "building_visual_capture.txt";
+                        std::ofstream manifest(manifest_path, std::ios::trunc);
+                        if (!manifest) {
+                            throw std::runtime_error(
+                                "could not write building visual capture manifest");
+                        }
+                        manifest << "mode=building-visual-capture\n"
+                            << "building_count=" << building_gallery_layout.building_count << "\n"
+                            << "width=" << building_capture_results[0].width << "\n"
+                            << "height=" << building_capture_results[0].height << "\n"
+                            << "camera_yaw_degrees=45\n"
+                            << "camera_pitch_degrees=45\n"
+                            << "midnight_file=" << building_capture_names[0] << "\n"
+                            << "midnight_hour=0\n"
+                            << "midnight_hash=" << std::format("{:016x}",
+                                building_capture_results[0].non_ui_pixel_hash) << "\n"
+                            << "noon_file=" << building_capture_names[1] << "\n"
+                            << "noon_hour=12\n"
+                            << "noon_hash=" << std::format("{:016x}",
+                                building_capture_results[1].non_ui_pixel_hash) << "\n";
+                        core::log_format(core::LogLevel::Info,
+                            "Building visual capture completed: {}", manifest_path.string());
+                        break;
+                    }
+                }
                 if (ui_icon_capture_requested) {
                     const auto capture_result = renderer.take_frame_capture_result();
                     if (!capture_result) {
@@ -10976,14 +11109,15 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 break;
             }
 #if !defined(METROPLEX_RENDER_BENCHMARK)
-            if (!render_benchmark && perf_capture_path.empty() && !smoke_test) {
+            if (!render_benchmark && perf_capture_path.empty() && !smoke_test &&
+                !building_visual_capture) {
                 const auto target_frame_time = std::chrono::duration_cast<std::chrono::steady_clock::duration>(
                     std::chrono::duration<double>{1.0 / static_cast<double>(shipping_settings.frame_rate_limit)});
                 std::this_thread::sleep_until(frame_time + target_frame_time);
             }
 #endif
         }
-        if (ui_icon_capture_path.empty()) {
+        if (ui_icon_capture_path.empty() && !building_visual_capture) {
             std::string final_settings_error;
             (void)shipping::save_settings(runtime_paths.settings_path, shipping_settings, &final_settings_error);
         }

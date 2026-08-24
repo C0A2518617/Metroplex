@@ -319,6 +319,20 @@ a synchronized construction burst in `out\city_50000`. The text captures
 include average FPS, 1% low, CPU/GPU/simulation time, uploads/rebuilds, geometry
 counts, and fixture validation counts. Pass `--no-pause` for CI or scripted use.
 
+For fast building-material review without GUI interaction, run the mandatory
+`web-ui-release` build and then:
+
+```bat
+scripts\capture_building_visuals.bat --no-pause
+```
+
+The command arranges all 30 built-in growable buildings in a deterministic QA
+gallery, fixes the camera at 45-degree yaw and 45-degree pitch, hides the UI,
+and writes `buildings_0000.bmp`, `buildings_1200.bmp`, and a hash/scene manifest
+to `out\building_visuals`. An alternative output directory can be passed as the
+first argument. The executable form is
+`metroplex.exe --building-visual-capture="<output-directory>"`.
+
 The fixed 1920×1080 renderer regression runs Release/VSync-off captures for
 Close, Block, District, City, and Metropolitan, checks frame budgets and ground
 coverage, and saves the actual DX12 backbuffers plus per-frame camera/draw

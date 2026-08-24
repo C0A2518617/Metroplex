@@ -1,6 +1,7 @@
 #include "engine/assets/asset_builder.h"
 #include "engine/assets/growable_buildings.h"
 #include "engine/graphics/asset_preview.h"
+#include "engine/graphics/growable_building_mesh.h"
 
 #include <iostream>
 #include <algorithm>
@@ -137,6 +138,22 @@ int main() {
         CHECK(!building_mesh.vertices.empty() && !building_mesh.indices.empty());
     }
     CHECK(emissive_window_facades>=20U);
+    metroplex::assets::GrowableBuildingCatalog gallery_catalog;
+    gallery_catalog.reset_to_builtins();
+    metroplex::graphics::GrowableBuildingGalleryLayout gallery_layout{};
+    RoadRenderMesh gallery_mesh;
+    CHECK(metroplex::graphics::build_growable_building_gallery_mesh(
+        gallery_catalog, packaged_assets, gallery_mesh, &gallery_layout, &error));
+    CHECK(gallery_layout.building_count==30U);
+    CHECK(gallery_layout.width>80.0 && gallery_layout.depth>70.0);
+    CHECK(gallery_layout.maximum_height>=44.0);
+    CHECK(!gallery_mesh.vertices.empty() && !gallery_mesh.indices.empty());
+    RoadRenderMesh repeated_gallery;
+    metroplex::graphics::GrowableBuildingGalleryLayout repeated_layout{};
+    CHECK(metroplex::graphics::build_growable_building_gallery_mesh(
+        gallery_catalog, packaged_assets, repeated_gallery, &repeated_layout, &error));
+    CHECK(repeated_gallery.vertices.size()==gallery_mesh.vertices.size());
+    CHECK(repeated_gallery.indices==gallery_mesh.indices);
     auto source_root=std::filesystem::path(__FILE__).parent_path().parent_path();
     if (!std::filesystem::exists(source_root/"shaders"/"basic.hlsl"))
         source_root=std::filesystem::current_path().parent_path().parent_path();
