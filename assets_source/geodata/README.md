@@ -8,9 +8,16 @@ python3 scripts/import_gsi_japan_dem.py
 ```
 
 Source: Geospatial Information Authority of Japan, GSI Tiles, elevation tiles
-(`dem_png` and the `demgm_png` fallback), zoom 7. The runtime asset covers
-122.0°E–149.0°E and 23.0°N–46.5°N at 769 x 769 samples. Ocean/no-data samples
-use a sentinel and are rendered as ocean by the national LOD.
+(`dem_png` and the `demgm_png` fallback), zoom 7. The runtime asset covers an
+East-Asia guard band of 112.0°E–160.0°E and 20.0°N–49.0°N at 1025 x 1025
+samples. The guard band keeps a 16:9 store capture inside real source coverage
+instead of exposing a rectangular DEM edge. Ocean/no-data samples use a
+sentinel and are rendered as ocean by the national LOD.
+
+The national renderer derives map-scale agricultural/forest/upland color,
+mountain hillshade, and a restrained coastal shelf from the offline heightfield.
+It is an in-engine DEM-driven aerial style, not an orthophoto or surveyed land
+cover map.
 
 Attribution (Japanese):
 

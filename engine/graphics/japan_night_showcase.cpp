@@ -6,6 +6,7 @@
 #include <array>
 #include <bit>
 #include <cmath>
+#include <deque>
 #include <fstream>
 #include <limits>
 #include <numbers>
@@ -197,6 +198,37 @@ MetroOverviewMesh build_japan_night_showcase(
     result.terrain_visual.resize(result.core_vertex_count);
     result.terrain.indices.reserve(result.core_index_count);
 
+    // Encode an eight-cell coastal shelf into the existing overview proximity
+    // field. Far ocean remains identical to the night-sky clear color, while
+    // the national shader can give coastlines a restrained aerial-photo edge.
+    constexpr std::uint8_t maximum_coast_distance = 8U;
+    std::vector<std::uint8_t> coast_distance(result.core_vertex_count,
+        maximum_coast_distance);
+    std::deque<std::size_t> coast_queue;
+    for (std::size_t index = 0U; index < terrain.elevations_m.size(); ++index) {
+        if (terrain.elevations_m[index] == japan_terrain_invalid_height) continue;
+        coast_distance[index] = 0U;
+        coast_queue.push_back(index);
+    }
+    while (!coast_queue.empty()) {
+        const auto index = coast_queue.front();
+        coast_queue.pop_front();
+        const auto distance = coast_distance[index];
+        if (distance >= maximum_coast_distance) continue;
+        const auto x = static_cast<std::uint32_t>(index % terrain.width);
+        const auto y = static_cast<std::uint32_t>(index / terrain.width);
+        const auto visit = [&](std::uint32_t next_x, std::uint32_t next_y) {
+            const auto next = static_cast<std::size_t>(next_y) * terrain.width + next_x;
+            if (coast_distance[next] <= distance + 1U) return;
+            coast_distance[next] = static_cast<std::uint8_t>(distance + 1U);
+            coast_queue.push_back(next);
+        };
+        if (x > 0U) visit(x - 1U, y);
+        if (x + 1U < terrain.width) visit(x + 1U, y);
+        if (y > 0U) visit(x, y - 1U);
+        if (y + 1U < terrain.height) visit(x, y + 1U);
+    }
+
     const auto height_at = [&](std::uint32_t x, std::uint32_t y) {
         const auto value = terrain.elevations_m[static_cast<std::size_t>(y) * terrain.width + x];
         return value == japan_terrain_invalid_height ? 0.0 :
@@ -227,8 +259,11 @@ MetroOverviewMesh build_japan_night_showcase(
             vertex.normal[0] = static_cast<float>(-slope_x / normal_length);
             vertex.normal[1] = static_cast<float>(1.0 / normal_length);
             vertex.normal[2] = static_cast<float>(-slope_z / normal_length);
+            const float ocean_distance = ocean ?
+                static_cast<float>(coast_distance[index]) /
+                    static_cast<float>(maximum_coast_distance) : 1.0F;
             result.terrain_visual[index] = terrain::pack_terrain_visual(ocean,
-                terrain::WaterBodyType::Ocean, ocean ? 0.0F : 1.0F, 0.5F);
+                terrain::WaterBodyType::Ocean, ocean_distance, 0.5F);
             result.water_cells += ocean;
         }
     }
@@ -332,11 +367,12 @@ RoadCamera japan_night_showcase_camera(
     const double depth = northwest[1] - southeast[1];
     const double safe_aspect = std::isfinite(aspect) && aspect > 0.0 ? aspect : 1.0;
     camera.center_x = 120000.0;
-    camera.center_y = 0.0;
-    // Crop unused ocean around the source bounds while retaining Sapporo and
-    // Naha. The archipelago, rather than the source tile rectangle, owns the
-    // store composition.
-    camera.world_height = std::max(depth * 0.85, width * 0.85 / safe_aspect);
+    camera.center_y = 35000.0;
+    // The offline DEM includes an East-Asia guard band so a 16:9 capture can
+    // crop unused ocean without exposing a rectangular dataset edge. Keep
+    // Hokkaido and Okinawa in frame while letting the archipelago, rather
+    // than the source bounds, own the store composition.
+    camera.world_height = std::max(depth * 0.74, width * 0.74 / safe_aspect);
     camera.yaw = 0.0;
     camera.pitch = road_camera_minimum_pitch;
     camera.target_height = 2500.0;

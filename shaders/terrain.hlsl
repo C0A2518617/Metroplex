@@ -302,14 +302,15 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     float3 lit = saturate(color * lighting +
         terrainSpec * (0.018f + highland * 0.022f) * sunColor * daylight +
         moonSpec * (0.012f + highland * 0.016f) * moonColor);
-    const bool on_water = water_type != 0 && shore_packed >= 0.78f;
+    const float national_lod = smoothstep(500000.0f, 900000.0f, cameraWorldHeight);
+    const bool on_water = water_type != 0 &&
+        (shore_packed >= 0.78f || national_lod > 0.0f);
     if (on_water) {
         float3 water_col = water_type == 1 ? float3(0.07f, 0.22f, 0.42f) :
             (water_type == 3 ? float3(0.08f, 0.20f, 0.28f) : float3(0.10f, 0.28f, 0.36f));
         // The national presentation is effectively an orbital exposure. Deep
         // ocean should merge into the night background instead of reading as
         // the edge of a bright blue rectangular terrain tile.
-        const float national_lod = smoothstep(500000.0f, 900000.0f, cameraWorldHeight);
         water_col = lerp(water_col, float3(0.004f, 0.012f, 0.045f), national_lod);
         const float spec = pow(saturate(dot(normal, normalize(sun + float3(0.0f, 1.0f, 0.0f)))), 48.0f);
         const float fresnel = pow(1.0f - saturate(normal.y), 5.0f);
@@ -322,17 +323,65 @@ float4 mainPS(PixelInput input) : SV_TARGET {
         // Match the orbital ocean to the night-sky clear color before tone
         // mapping.  This removes the rectangular DEM boundary without a
         // screenshot-only matte or post-process trick.
-        lit = lerp(lit, float3(0.025f, 0.040f, 0.085f), national_lod);
+        const float coastalShelf = pow(saturate(shore_packed), 1.55f);
+        const float oceanVariation = terrain_hash01(input.worldPosition.xz,
+            seed ^ 0x4a504e34U, 76000.0f) - 0.5f;
+        const float3 orbitalOcean = float3(0.025f, 0.040f, 0.085f) +
+            coastalShelf * float3(0.004f, 0.014f, 0.016f) +
+            coastalShelf * oceanVariation * float3(0.003f, 0.006f, 0.007f);
+        lit = lerp(lit, orbitalOcean, national_lod);
     }
-    const float national_land_lod = smoothstep(500000.0f, 900000.0f, cameraWorldHeight);
+    const float national_land_lod = national_lod;
     if (!on_water && national_land_lod > 0.0f) {
-        // Satellite distance needs a coherent land silhouette. Ordinary
-        // hemisphere lighting is physically too dim to survive an 8-bit store
-        // capture here, so this is an exposure floor, not terrain emission.
-        const float3 lowlandExposure = float3(0.018f, 0.052f, 0.023f);
-        const float3 highlandExposure = float3(0.032f, 0.046f, 0.055f);
-        lit = lerp(lit, lerp(lowlandExposure, highlandExposure, highland),
-            national_land_lod);
+        // The source DEM is vertically exaggerated 4x for orbital readability.
+        // Recover metres here instead of reusing the ordinary 6-18 m gameplay
+        // highland ramp, which classified almost the entire country identically
+        // and reduced the national view to one flat fill color.
+        const float nationalHeightM = max(0.0f,
+            (input.worldPosition.y - overviewDepthSeparation) * 0.25f);
+        const float foothill = smoothstep(90.0f, 720.0f, nationalHeightM);
+        const float mountain = smoothstep(550.0f, 1850.0f, nationalHeightM);
+        const float alpine = smoothstep(1650.0f, 3100.0f, nationalHeightM);
+        const float nationalSlope = saturate(length(normal.xz) * 1.45f);
+
+        // Multi-kilometre variation reads as forest, agricultural plain and
+        // bare upland at 1080p instead of screen-space grain. All terms are
+        // stable in world coordinates, so captures remain deterministic.
+        const float regionalCover = terrain_hash01(input.worldPosition.xz,
+            seed ^ 0x4a504e31U, 42000.0f);
+        const float forestCover = terrain_hash01(input.worldPosition.xz +
+            float2(17000.0f, -9000.0f), seed ^ 0x4a504e32U, 13500.0f);
+        const float fieldCover = terrain_hash01(input.worldPosition.xz +
+            float2(-3100.0f, 7300.0f), seed ^ 0x4a504e33U, 5200.0f);
+
+        const float3 agricultural = lerp(float3(0.070f, 0.118f, 0.046f),
+            float3(0.105f, 0.112f, 0.055f), fieldCover);
+        const float3 forest = lerp(float3(0.026f, 0.076f, 0.038f),
+            float3(0.042f, 0.094f, 0.046f), regionalCover);
+        const float3 upland = float3(0.068f, 0.082f, 0.058f);
+        const float3 exposedRock = float3(0.105f, 0.108f, 0.102f);
+        const float3 summit = float3(0.155f, 0.170f, 0.186f);
+        const float wooded = saturate((0.35f + forestCover * 0.75f) *
+            smoothstep(35.0f, 360.0f, nationalHeightM) * (1.0f - alpine));
+        float3 aerialAlbedo = lerp(agricultural, forest, wooded);
+        aerialAlbedo = lerp(aerialAlbedo, upland,
+            foothill * (0.28f + nationalSlope * 0.42f));
+        aerialAlbedo = lerp(aerialAlbedo, exposedRock,
+            mountain * (0.24f + nationalSlope * 0.58f));
+        aerialAlbedo = lerp(aerialAlbedo, summit, alpine * 0.72f);
+
+        // A camera-side moon key and a weak opposing fill preserve both sides
+        // of mountain ranges. This is DEM hillshade, not texture-baked relief,
+        // so Honshu's spine and the Kyushu/Hokkaido ranges remain coherent.
+        const float3 aerialKey = normalize(float3(-0.58f, 0.73f, -0.36f));
+        const float3 aerialFill = normalize(float3(0.42f, 0.82f, 0.39f));
+        const float keyLight = saturate(dot(normal, aerialKey));
+        const float fillLight = saturate(dot(normal, aerialFill));
+        const float reliefShade = 0.43f + keyLight * 0.74f + fillLight * 0.16f;
+        const float landVariation = 0.88f + regionalCover * 0.16f +
+            (fieldCover - 0.5f) * 0.08f;
+        const float3 aerialExposure = aerialAlbedo * reliefShade * landVariation;
+        lit = lerp(lit, aerialExposure, national_land_lod);
     }
 
     float3 debug = lit;

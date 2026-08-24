@@ -9,6 +9,12 @@ an offline national terrain and an aggregate urban-light mesh:
 
 - GSI elevation tiles are converted by `scripts/import_gsi_japan_dem.py` into
   `assets/geodata/japan_national.mjp`; the game performs no network request.
+  Its East-Asia guard band keeps a 16:9 capture inside source coverage, so no
+  rectangular DEM boundary is visible around China, Russia, or the Pacific.
+- Actual height, surface normal, and coastal distance drive deterministic
+  map-scale agricultural/forest/upland color, mountain hillshade, and shallow
+  coastal variation. This is an in-engine DEM-driven aerial style, not an
+  orthophoto texture or a claim of surveyed land cover.
 - At this scale individual buildings are intentionally replaced by deterministic
   kilometre-scale light points around Japanese metropolitan areas and major
   urban corridors. This is a visual LOD, not a claim that every light is a

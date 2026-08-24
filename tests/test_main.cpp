@@ -8564,6 +8564,16 @@ void metro_view_tests() {
     CHECK(national_showcase.terrain.indices[1] == 1U);
     CHECK(national_showcase.terrain.indices[2] == 3U);
     CHECK(national_metrics.land_samples == 7U);
+    bool national_near_water = false;
+    terrain::WaterBodyType national_water_type{};
+    float national_water_proximity = 0.0F;
+    float national_curvature = 0.0F;
+    terrain::unpack_terrain_visual(national_showcase.terrain_visual.front(),
+        national_near_water, national_water_type, national_water_proximity,
+        national_curvature);
+    CHECK(national_near_water);
+    CHECK(national_water_type == terrain::WaterBodyType::Ocean);
+    CHECK(national_water_proximity > 0.0F && national_water_proximity < 1.0F);
     auto national_camera = japan_night_showcase_camera(national_sample, aspect);
     CHECK(national_camera.projection == CameraProjection::Orthographic);
     CHECK(national_camera.pitch == road_camera_minimum_pitch);

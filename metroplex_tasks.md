@@ -123,7 +123,7 @@ Codex向け開発タスク。マーケティング作業、Steamworks入力、�
 - [x] 2026-08-24 密度別parcel間口（低8m / 中12m / 高・特化18m）、高密度8棟の幅広podium / wing構成、旧セーブの占有区画保護とfootprint再fit後に`web-ui-release`全target build、全CTest 20 / 20、Web UI verifier、固定45度の昼夜建物capture成功。50,000人benchmarkはsteady 544 fps（1% low 72.3 fps）、一斉建設466 fps（1% low 57.1 fps）。一斉建設のstrict 60 fps lowは未達のためperformance 3-run課題は継続
 - [x] 2026-08-24 代表車両 / 歩行者、軽量FXAA、建物寸法・色差、用途別敷地小物、入口 / 道路灯の夜間局所照明、permit cohortによる着工分散後に`web-ui-release`全target build、全CTest 20 / 20、Web UI verifier、固定45度の昼夜12枚capture成功。50,000人benchmarkはsteady 542.9 fps（1% low 82.2 fps）、同期建設負荷484.9 fps（1% low 56.8 fps）
 - [x] 2026-08-24 代表車両の逆方向車線符号、同一平面の車体重複を修正し、道路灯の照射場を車体 / 歩行者へ接続。建物variation seedを全面hashし、4段階の高さと4種の屋上輪郭を追加。`web-ui-release`全target build、全CTest 20 / 20、固定45度の昼夜12枚capture成功。50,000人benchmarkはsteady 502.7 fps（1% low 78.2 fps）、同期建設負荷438.4 fps（1% low 54.3 fps）。同期建設のstrict 60 fps lowは未達のためperformance 3-run課題は継続
-- [x] 2026-08-24 国土地理院の標高タイルをoffline national LODへ変換し、北海道から沖縄までを収める日本全国夜景showcaseを実装。個別建物を描かず都市圏・幹線回廊の決定的な集約光へ置換し、DEM境界のないUI-free 1920 x 1080 PNGを`web-ui-release`の実rendererで自動生成。DEM再生成のSHA-256一致、全target build、全CTest 20 / 20、DX12実captureを確認
+- [x] 2026-08-24 国土地理院の標高タイルをoffline national LODへ変換し、北海道から沖縄までを収める日本全国夜景showcaseを実装。個別建物を描かず都市圏・幹線回廊の決定的な集約光へ置換し、UI-free 1920 x 1080 PNGを`web-ui-release`の実rendererで自動生成。East Asia guard band、実標高・法線による森林 / 平野 / 高地色と山岳hillshade、海岸浅瀬を追加し、航空写真調の地形と境界のない構図へ改善。実航空写真 / 実土地被覆ではないことを明記。DEM再生成SHA-256 `62AF7FA3...D202F46`、2回のDX12 capture SHA-256 `0023AE24...FC599`一致、全target build、全CTest 20 / 20を確認
 - [ ] 現HEADのperformance 3-runと60分soak
 
 主な直近commit:

@@ -21,7 +21,7 @@ from PIL import Image
 
 MAGIC = b"MJPDEM1\0"
 INVALID_HEIGHT = -32768
-DEFAULT_BOUNDS = (122.0, 23.0, 149.0, 46.5)  # west, south, east, north
+DEFAULT_BOUNDS = (112.0, 20.0, 160.0, 49.0)  # East-Asia guard band for 16:9 capture
 TILE_SIZE = 256
 LAYERS = ("dem_png", "demgm_png")
 
@@ -37,7 +37,7 @@ def parse_args() -> argparse.Namespace:
         "--cache", type=pathlib.Path, default=pathlib.Path("out/gsi_dem_cache")
     )
     parser.add_argument("--zoom", type=int, default=7)
-    parser.add_argument("--resolution", type=int, default=769)
+    parser.add_argument("--resolution", type=int, default=1025)
     parser.add_argument(
         "--bounds",
         nargs=4,
