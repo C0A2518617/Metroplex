@@ -420,7 +420,11 @@ float4 mainPS(PixelInput input) : SV_TARGET {
         float3 dpdx = ddx(input.worldPosition);
         float3 dpdy = ddy(input.worldPosition);
         float3 normal = normalize(cross(dpdx, dpdy));
-        if (normal.y < 0.0f) normal = -normal;
+        // A vertical face has normal.y ~= 0.  Flipping on the exact sign made
+        // derivative round-off alternate the complete wall normal between
+        // adjacent 2x2 pixel quads, producing crawling black grain whenever
+        // the camera moved.  Only correct an unambiguously downward face.
+        if (normal.y < -0.01f) normal = -normal;
         const float reflectivity = float(input.roadFlags & 0xffU) / 255.0f;
         const float roughness = float((input.roadFlags >> 8U) & 0xffU) / 255.0f;
         const float emission = float((input.roadFlags >> 16U) & 0xffU) / 255.0f;
