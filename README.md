@@ -130,6 +130,11 @@ page regions to the existing world tools, and keeps C++ authoritative for all
 game state. WebView2 is started automatically; the legacy native HUD is not a
 player-facing mode and is used only if WebView2 cannot start.
 
+The player UI supports Japanese and English. Open the pause menu, choose
+**Settings**, and change **Display Language**; the preference is stored locally
+and applies immediately to the HUD, construction panels, statistics, tutorial,
+City Feed, and Asset Builder. Japanese remains the default for a fresh profile.
+
 The first configure downloads the pinned Microsoft WebView2 SDK. The probe uses
 the installed Evergreen WebView2 Runtime and reports a clear error if the
 runtime is unavailable. See [docs/WEB_UI.md](docs/WEB_UI.md) for the ownership,

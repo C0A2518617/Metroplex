@@ -104,8 +104,8 @@ Codex向け開発タスク。マーケティング作業、Steamworks入力、�
 - [~] GameSessionイベントの需要 / 輸出 / 失業補正をAggregate Economyへ適用し、同種イベントへ96 tickの再通知cooldownを追加。工事費 / 維持費補正と難易度倍率の全面接続は残る
 - [x] 統計の表示期間を12か月 / 3年 / 5年 / 10年 / 全履歴から切替可能にし、native snapshotの直近12件固定切捨てを除去。負の財政値を0線付きの適正な縦軸範囲へ表示
 - [x] 財政の実収支・内訳・準備金・債務・財政ストレスを表示し、住宅 / 商業 / 工業 / オフィス税率を`SetTaxRateCommand`へ接続
-- [x] City Feed / Advisor / Tutorial / ポーズメニュー / Asset Builderの主要表示を日本語へ統一し、Advisor固定ダミーカードを実診断へ置換
-- [~] 維持費個別設定、債券操作、設定画面、Load、MOD管理は未接続。UIは準備中表示または操作無効化済み
+- [x] City Feed / Advisor / Tutorial / ポーズメニュー / Asset Builderを共通ローカライズ層へ接続し、日本語既定のままSettingsから英語へ即時切替・保存可能にする。翻訳済み表示文字列をzone / facility / terrain / rail command判定へ使わないsemantic source復元も追加
+- [~] Settingsは表示言語のみ接続済み。維持費個別設定、債券操作、Load、MOD管理、その他設定は未接続。UIは準備中表示または操作無効化済み
 - [x] GameSession event history overflowとAutosave failure stormを修正
 - [ ] 最終実UIでQuickSave → 終了 → Continueを再検証
 
@@ -124,6 +124,7 @@ Codex向け開発タスク。マーケティング作業、Steamworks入力、�
 - [x] 2026-08-24 代表車両 / 歩行者、軽量FXAA、建物寸法・色差、用途別敷地小物、入口 / 道路灯の夜間局所照明、permit cohortによる着工分散後に`web-ui-release`全target build、全CTest 20 / 20、Web UI verifier、固定45度の昼夜12枚capture成功。50,000人benchmarkはsteady 542.9 fps（1% low 82.2 fps）、同期建設負荷484.9 fps（1% low 56.8 fps）
 - [x] 2026-08-24 代表車両の逆方向車線符号、同一平面の車体重複を修正し、道路灯の照射場を車体 / 歩行者へ接続。建物variation seedを全面hashし、4段階の高さと4種の屋上輪郭を追加。`web-ui-release`全target build、全CTest 20 / 20、固定45度の昼夜12枚capture成功。50,000人benchmarkはsteady 502.7 fps（1% low 78.2 fps）、同期建設負荷438.4 fps（1% low 54.3 fps）。同期建設のstrict 60 fps lowは未達のためperformance 3-run課題は継続
 - [x] 2026-08-24 国土地理院の標高タイルをoffline national LODへ変換し、北海道から沖縄までを収める日本全国夜景showcaseを実装。個別建物を描かず都市圏・幹線回廊の決定的な集約光へ置換し、UI-free 1920 x 1080 PNGを`web-ui-release`の実rendererで自動生成。East Asia guard band、実標高・法線による森林 / 平野 / 高地色と山岳hillshade、海岸浅瀬を追加し、航空写真調の地形と境界のない構図へ改善。実航空写真 / 実土地被覆ではないことを明記。DEM再生成SHA-256 `62AF7FA3...D202F46`、2回のDX12 capture SHA-256 `0023AE24...FC599`一致、全target build、全CTest 20 / 20を確認
+- [x] 2026-08-25 日本語 / 英語UI切替、locale保存、動的UI再翻訳、semantic command非依存化後の`web-ui-release`全target build、Web UI verifier、全CTest 20 / 20、localization runtime往復検査成功
 - [ ] 現HEADのperformance 3-runと60分soak
 
 主な直近commit:

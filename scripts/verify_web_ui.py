@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import html as html_module
 import re
 import struct
 import sys
@@ -15,6 +16,8 @@ MANIFEST_ROW = re.compile(
 )
 METADATA_ICON = re.compile(r'"([A-Za-z][A-Za-z0-9]*)":\{tooltip:')
 HTML_ICON = re.compile(r'data-ui-icon="([A-Za-z][A-Za-z0-9]*)"')
+JAPANESE_TEXT = re.compile(r'[ぁ-んァ-ヶ一-龠]')
+LOCALIZATION_KEY = re.compile(r"'([^'\\]*(?:\\.[^'\\]*)*)'\s*:")
 
 
 class Verification:
@@ -68,11 +71,13 @@ def main() -> int:
     metadata_path = web_root / "icons" / "metroplex_ui_icons.js"
     png_path = web_root / "icons" / "metroplex_ui_icons.png"
     html_path = web_root / "final.html"
+    localization_path = web_root / "localization.js"
     icon_runtime_path = web_root / "web_icons.js"
     native_atlas_path = build_dir / "bin" / "assets" / "ui" / "icons" / "metroplex_ui_icons.masset"
 
     check = Verification()
-    required = (manifest, metadata_path, png_path, html_path, icon_runtime_path, native_atlas_path)
+    required = (manifest, metadata_path, png_path, html_path, localization_path,
+                icon_runtime_path, native_atlas_path)
     for path in required:
         check.require(path.is_file(), f"required file is missing: {path}")
     if check.errors:
@@ -84,6 +89,7 @@ def main() -> int:
         expected_icons = manifest_symbols(manifest)
         metadata = metadata_path.read_text(encoding="utf-8")
         html = html_path.read_text(encoding="utf-8")
+        localization = localization_path.read_text(encoding="utf-8")
         icon_runtime = icon_runtime_path.read_text(encoding="utf-8")
         native_app = (root / "engine/app/main.cpp").read_text(encoding="utf-8")
         native_renderer = (root / "engine/graphics/dx12/dx12_renderer.cpp").read_text(encoding="utf-8")
@@ -110,7 +116,42 @@ def main() -> int:
                   "metadata does not expose all required raster sizes")
     check.require('data-ui-icon' in icon_runtime and 'icons.Missing' in icon_runtime,
                   "Web icon runtime is missing semantic lookup or fallback support")
-    check.require('id="tutorialCard"' in html and 'updateTutorial' in (web_root / "runtime.js").read_text(encoding="utf-8"),
+    check.require(all(token in localization for token in (
+                      "metroplex.ui.locale", "'ja-JP'", "'en-US'",
+                      "window.MetroplexI18n", "MutationObserver")),
+                  "Web UI localization runtime is missing locale persistence or live translation")
+    presentation_html = re.sub(
+        r'<(script|style)\b.*?</\1>', '', html, flags=re.IGNORECASE | re.DOTALL
+    )
+    static_phrases = {
+        html_module.unescape(' '.join(value.split()))
+        for value in re.findall(r'>([^<>]+)<', presentation_html)
+        if JAPANESE_TEXT.search(value)
+    }
+    static_phrases.update(
+        html_module.unescape(value)
+        for value in re.findall(
+            r'(?:title|aria-label|placeholder)="([^"]*[ぁ-んァ-ヶ一-龠][^"]*)"',
+            presentation_html,
+        )
+    )
+    localization_keys = set(LOCALIZATION_KEY.findall(localization))
+    missing_static_translations = sorted(static_phrases - localization_keys)
+    check.require(not missing_static_translations,
+                  "English UI is missing static translations: " +
+                  repr(missing_static_translations[:10]))
+    check.require(all(token in html for token in (
+                      'id="languageSettings"', 'id="uiLanguage"',
+                      '<script src="localization.js"></script>')),
+                  "Web UI is missing the Japanese/English language selector")
+    check.require(html.index('src="localization.js"') < html.index('src="runtime.js"'),
+                  "localization must load before the native WebView runtime")
+    runtime = (web_root / "runtime.js").read_text(encoding="utf-8")
+    check.require('sourceText(contextChip.textContent' in runtime and
+                  'sourceText(genreChip.textContent)' in runtime and
+                  'uiSource(document.querySelector' in html,
+                  "localized labels are still being used as gameplay command identifiers")
+    check.require('id="tutorialCard"' in html and 'updateTutorial' in runtime,
                   "Web UI is missing the native tutorial presentation bridge")
     check.require('https://metroplex.local/' in (root / "engine/platform/windows/webview2_host.cpp").read_text(encoding="utf-8"),
                   "WebView host is not using the same-origin virtual host")

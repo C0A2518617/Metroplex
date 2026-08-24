@@ -2596,6 +2596,15 @@ button {
       <button type="button" class="menu-item" data-menu="load" disabled title="準備中">読み込み（準備中）</button>
       <button type="button" class="menu-item" data-menu="mods" disabled title="準備中">MOD（準備中）</button>
       <button type="button" class="menu-item" data-menu="exit">終了</button>
+      <div id="languageSettings" hidden style="margin:10px 0;padding:12px;border:1px solid rgba(255,255,255,.12);border-radius:9px;background:rgba(255,255,255,.035)">
+        <label for="uiLanguage" style="display:grid;gap:7px;color:#d8e4ee;font-size:12px">表示言語
+          <select id="uiLanguage" style="width:100%;padding:9px;border:1px solid rgba(255,255,255,.18);border-radius:7px;color:#edf6fb;background:#111c24">
+            <option value="ja-JP">日本語</option>
+            <option value="en-US">英語</option>
+          </select>
+        </label>
+        <div style="margin-top:7px;color:#91a5b5;font-size:10px">言語設定は自動的に保存されます。</div>
+      </div>
       <div id="exitChoices" hidden>
         <button type="button" class="menu-item" data-menu="exitDesktop">デスクトップへ戻る</button>
         <button type="button" class="menu-item" data-menu="exitTitle">タイトル画面へ戻る</button>
@@ -2608,6 +2617,8 @@ button {
 
 <script>
 const metroplexCursor = document.getElementById('metroplexCursor');
+const uiSource = value => window.MetroplexI18n?.source(value) || String(value ?? '');
+const uiLocale = () => window.MetroplexI18n?.locale || 'ja-JP';
 const updateMetroplexCursorMode = () => {
   const selectedTool = document.querySelector('.tool.selected')?.dataset.tool;
   metroplexCursor.classList.toggle('road-mode', selectedTool === 'roads');
@@ -2832,7 +2843,7 @@ const developmentRejectionLabels = [
 function renderZoneDevelopmentStatus() {
   const status = document.getElementById('zoneDevelopmentStatus');
   if (!status) return;
-  const zoningOpen = document.getElementById('contextTitle')?.textContent === toolNames.zones;
+  const zoningOpen = uiSource(document.getElementById('contextTitle')?.textContent) === toolNames.zones;
   status.hidden = !zoningOpen;
   if (!zoningOpen) return;
   const snapshot = latestDevelopmentSnapshot;
@@ -2851,7 +2862,7 @@ function renderZoneDevelopmentStatus() {
   const construction = Math.max(0, Number(snapshot.underConstruction) || 0);
   const population = Math.max(0, Number(snapshot.population) || 0);
   const servicePercent = value => `${Math.round(Math.max(0, Math.min(1, Number(value) || 0)) * 100)}%`;
-  const activeGenre = document.querySelector('#contextGenres .chip.active')?.textContent || '住宅';
+  const activeGenre = uiSource(document.querySelector('#contextGenres .chip.active')?.textContent || '住宅');
   const useIndex = activeGenre === '商業' ? 1 : activeGenre === '工業' ? 2 :
     activeGenre === 'オフィス' ? 3 : 0;
   const byUse = Array.isArray(snapshot.rejectionsByUse) ? snapshot.rejectionsByUse : [];
@@ -2867,7 +2878,7 @@ function renderZoneDevelopmentStatus() {
   }
   if (construction > 0) {
     status.classList.add('good');
-    state.textContent = `${construction.toLocaleString('ja-JP')}棟を建設中`;
+    state.textContent = `${construction.toLocaleString(uiLocale())}棟を建設中`;
   } else if (zoneCells <= 0) {
     status.classList.add('warn');
     state.textContent = 'ゾーンがありません';
@@ -2881,7 +2892,7 @@ function renderZoneDevelopmentStatus() {
       `建設保留：${developmentRejectionLabels[mainReason]}`;
   } else if (buildings > 0) {
     status.classList.add('good');
-    state.textContent = `${buildings.toLocaleString('ja-JP')}棟が完成`;
+    state.textContent = `${buildings.toLocaleString(uiLocale())}棟が完成`;
   } else {
     status.classList.add('warn');
     state.textContent = '開発判定中';
@@ -2889,7 +2900,7 @@ function renderZoneDevelopmentStatus() {
   const pressure = Array.isArray(snapshot.pressureByUse) ? snapshot.pressureByUse[useIndex] : 0;
   const threshold = Math.max(0, Number(snapshot.developmentThreshold) || 0.44);
   const vacancy = Array.isArray(snapshot.vacancyByUse) ? snapshot.vacancyByUse[useIndex] : 0;
-  metrics.textContent = `ゾーン ${zoneCells.toLocaleString('ja-JP')}セル · 接道 ${frontage.toLocaleString('ja-JP')}セル · 敷地 ${parcels.toLocaleString('ja-JP')}区画 · ${activeGenre}の開発圧力 ${servicePercent(pressure)}（基準${servicePercent(threshold)}）· 空室率 ${servicePercent(vacancy)} · 供給 電力${servicePercent(snapshot.powerService)} / 上水${servicePercent(snapshot.waterService)} / 下水${servicePercent(snapshot.sewageService)}`;
+  metrics.textContent = `ゾーン ${zoneCells.toLocaleString(uiLocale())}セル · 接道 ${frontage.toLocaleString(uiLocale())}セル · 敷地 ${parcels.toLocaleString(uiLocale())}区画 · ${activeGenre}の開発圧力 ${servicePercent(pressure)}（基準${servicePercent(threshold)}）· 空室率 ${servicePercent(vacancy)} · 供給 電力${servicePercent(snapshot.powerService)} / 上水${servicePercent(snapshot.waterService)} / 下水${servicePercent(snapshot.sewageService)}`;
 }
 window.applyDevelopmentSnapshot = snapshot => {
   if (!snapshot) return;
@@ -3473,7 +3484,7 @@ function fillItems(items) {
     return;
   }
   contextGrid.style.display = '';
-  const zoneGenre = document.querySelector('#contextGenres .chip.active')?.textContent || '';
+  const zoneGenre = uiSource(document.querySelector('#contextGenres .chip.active')?.textContent || '');
   const palette = zonePalette[zoneGenre];
   contextGrid.innerHTML = '';
   items.forEach((entry, index) => {
@@ -3521,7 +3532,7 @@ window.updateRoadBuilder = state => {
     myRoads.push({ label:`編集: ${asset.name}`, editAssetKey:asset.key });
   });
   toolData.roads['My Roads'] = myRoads;
-  const activeGenre = document.querySelector('#contextGenres .chip.active')?.textContent;
+  const activeGenre = uiSource(document.querySelector('#contextGenres .chip.active')?.textContent);
   if (document.querySelector('.tool.selected')?.dataset.tool === 'roads' && activeGenre === 'My Roads') fillItems(myRoads);
 
   roadBuilderLayer.hidden = !roadBuilderState.open;
@@ -4886,12 +4897,16 @@ document.getElementById('demandBlock').onclick = () => {
 
 const menuLayer = document.getElementById('menuLayer');
 const exitChoices = document.getElementById('exitChoices');
+const languageSettings = document.getElementById('languageSettings');
+const uiLanguage = document.getElementById('uiLanguage');
 const resetExitChoices = () => {
   exitChoices.hidden = true;
+  languageSettings.hidden = true;
   document.querySelectorAll('#menuLayer > .menu-window > .menu-item').forEach(button => { button.hidden = false; });
 };
 function openMenu() {
   resetExitChoices();
+  uiLanguage.value = window.MetroplexI18n?.locale || 'ja-JP';
   document.getElementById('menuCity').textContent = cityName.textContent.trim() || '蘇我';
   document.getElementById('menuNote').textContent = '';
   menuLayer.classList.add('open');
@@ -4901,6 +4916,7 @@ document.getElementById('settingsBtn').onclick = openMenu;
 document.getElementById('saveBtn').onclick = () => {
   closeMenu();
 };
+uiLanguage.addEventListener('change', () => window.MetroplexI18n?.setLocale(uiLanguage.value));
 document.querySelectorAll('.menu-item').forEach(btn => {
   btn.onclick = () => {
     const act = btn.dataset.menu;
@@ -4912,6 +4928,11 @@ document.querySelectorAll('.menu-item').forEach(btn => {
     }
     if (act === 'exitDesktop' || act === 'exitTitle') { closeMenu(); return; }
     if (act === 'exitCancel') { resetExitChoices(); return; }
+    if (act === 'setting') {
+      languageSettings.hidden = !languageSettings.hidden;
+      uiLanguage.value = window.MetroplexI18n?.locale || 'ja-JP';
+      return;
+    }
     if (act === 'save') {
       closeMenu();
       return;
@@ -4920,10 +4941,7 @@ document.querySelectorAll('.menu-item').forEach(btn => {
       closeMenu();
       return;
     }
-    const msg = {
-      setting: '設定画面は準備中です。',
-      mods: 'MOD管理画面は準備中です。'
-    };
+    const msg = { mods: 'MOD管理画面は準備中です。' };
     document.getElementById('menuNote').textContent = msg[act] || '';
   };
 });
@@ -4990,6 +5008,7 @@ menuLayer.addEventListener('click', e => {
   };
 })();
 </script>
+<script src="localization.js"></script>
 <script src="icons/metroplex_ui_icons.js"></script>
 <script src="web_icons.js"></script>
 <script src="runtime.js"></script>

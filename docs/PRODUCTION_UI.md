@@ -6,7 +6,11 @@ Metroplex's production player UI is `workplace/final.html`, hosted by WebView2 o
 
 The native bridge publishes one bounded JSON snapshot at 10 Hz. The WebView currently consumes authoritative population, cash, revenue, expenses, calendar/time, simulation speed, four zone-demand values and histories, twelve city-service quality values, development diagnostics, finance details, tax rates, statistics history, tutorial state, construction validity, rail state, and City Feed items.
 
-The finance screen may change the four implemented land-use tax rates; the values are sent as `SetTaxRateCommand` and then read back from the next snapshot. Individual maintenance sliders, bond issuance/refinancing, temperature, GDP, land-value history, age cohorts, and custom/CSV statistics are not connected yet. The UI labels these as unavailable or hides their controls instead of presenting fabricated values. Advisor cards are rebuilt from the current `AdvisorSystem` snapshot, and City Feed strings are localized in Japanese from stable diagnostic keys.
+The finance screen may change the four implemented land-use tax rates; the values are sent as `SetTaxRateCommand` and then read back from the next snapshot. Individual maintenance sliders, bond issuance/refinancing, temperature, GDP, land-value history, age cohorts, and custom/CSV statistics are not connected yet. The UI labels these as unavailable or hides their controls instead of presenting fabricated values. Advisor cards are rebuilt from the current `AdvisorSystem` snapshot, and City Feed strings are localized from stable diagnostic keys.
+
+## Localization
+
+`workplace/localization.js` owns the WebView presentation locale. Japanese (`ja-JP`) is the default and English (`en-US`) is selectable from Pause → Settings; the choice is stored in local WebView storage and is applied without restarting the game. Static labels, attributes, dynamically inserted construction/statistics text, tutorial copy, City Feed, and Asset Builder share the same locale. The native bridge continues to exchange stable command/source keys, never translated labels. Legacy panel code that still presents Japanese source labels recovers their source phrase through `MetroplexI18n.source()` before mapping it to a gameplay command, so changing language cannot change the selected zone, facility, terrain operation, or rail tool.
 
 ## Layout and navigation
 
@@ -18,7 +22,7 @@ The layout is anchored and resolution-independent. It is validated at 1280×720,
 - Right side: the combined command/advisor/news city feed or the selected entity's inspector.
 - Management layer: dimmed statistics, finance, municipality, rail-service, notification, settings, menu, and setup modals.
 
-`engine/ui/production_ui.*` defines reusable fallback widgets and the native read models. `workplace/runtime.js` owns the WebView bridge binding, while `workplace/final.html` owns the player-facing layout and presentation-only formatting.
+`engine/ui/production_ui.*` defines reusable fallback widgets and the native read models. `workplace/runtime.js` owns the WebView bridge binding, `workplace/localization.js` owns the presentation locale, and `workplace/final.html` owns the player-facing layout and presentation-only formatting.
 
 ## Input ownership
 

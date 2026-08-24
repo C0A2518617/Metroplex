@@ -233,6 +233,9 @@ if(WIN32 AND METROPLEX_ENABLE_WEB_UI)
             "${CMAKE_CURRENT_SOURCE_DIR}/workplace/runtime.js"
             "$<TARGET_FILE_DIR:metroplex_web_ui_probe>/web_ui/runtime.js"
         COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${CMAKE_CURRENT_SOURCE_DIR}/workplace/localization.js"
+            "$<TARGET_FILE_DIR:metroplex_web_ui_probe>/web_ui/localization.js"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
             "${CMAKE_CURRENT_SOURCE_DIR}/workplace/web_icons.js"
             "$<TARGET_FILE_DIR:metroplex_web_ui_probe>/web_ui/web_icons.js"
         COMMAND ${CMAKE_COMMAND} -E copy_if_different
@@ -264,6 +267,9 @@ if(WIN32 AND METROPLEX_ENABLE_WEB_UI)
         COMMAND ${CMAKE_COMMAND} -E copy_if_different
             "${CMAKE_CURRENT_SOURCE_DIR}/workplace/runtime.js"
             "$<TARGET_FILE_DIR:metroplex>/web_ui/runtime.js"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${CMAKE_CURRENT_SOURCE_DIR}/workplace/localization.js"
+            "$<TARGET_FILE_DIR:metroplex>/web_ui/localization.js"
         COMMAND ${CMAKE_COMMAND} -E copy_if_different
             "${CMAKE_CURRENT_SOURCE_DIR}/workplace/web_icons.js"
             "$<TARGET_FILE_DIR:metroplex>/web_ui/web_icons.js"
@@ -394,6 +400,9 @@ if(WIN32 AND METROPLEX_ENABLE_WEB_UI)
             "${CMAKE_CURRENT_SOURCE_DIR}/workplace/runtime.js"
             "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/web_ui/runtime.js"
         COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${CMAKE_CURRENT_SOURCE_DIR}/workplace/localization.js"
+            "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/web_ui/localization.js"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
             "${CMAKE_CURRENT_SOURCE_DIR}/workplace/web_icons.js"
             "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/web_ui/web_icons.js"
         COMMAND ${CMAKE_COMMAND} -E copy_if_different
@@ -406,6 +415,7 @@ if(WIN32 AND METROPLEX_ENABLE_WEB_UI)
             "${CMAKE_CURRENT_SOURCE_DIR}/workplace/final.html"
             "${CMAKE_CURRENT_SOURCE_DIR}/workplace/bg.jpg"
             "${CMAKE_CURRENT_SOURCE_DIR}/workplace/runtime.js"
+            "${CMAKE_CURRENT_SOURCE_DIR}/workplace/localization.js"
             "${CMAKE_CURRENT_SOURCE_DIR}/workplace/web_icons.js"
         VERBATIM
     )

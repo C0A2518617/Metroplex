@@ -3,6 +3,8 @@
       !window.chrome?.webview) return;
 
   document.documentElement.classList.add('native-runtime');
+  const sourceText = value => window.MetroplexI18n?.source(value) || String(value ?? '');
+  const currentLocale = () => window.MetroplexI18n?.locale || 'ja-JP';
   const style = document.createElement('style');
   style.textContent = `
     html.native-runtime, html.native-runtime body { background: transparent !important; }
@@ -55,6 +57,7 @@
   };
   let lastTutorialKey = '';
   let cityFeedInitialized = false;
+  let latestCityFeed = [];
   const knownCityFeedIds = new Set();
   const tierLabels = { crucial:'緊急', important:'重要', daily:'日常' };
   const utilityLabels = {
@@ -115,6 +118,10 @@
 
   const localizeFeedItem = source => {
     const item = { ...source };
+    // Native feed payloads use English source copy. Japanese remains the
+    // localized presentation; English can therefore use the authoritative
+    // payload without translating it to Japanese and back again.
+    if (currentLocale() === 'en-US') return item;
     const key = String(item.sourceKey || '');
     if (String(item.id || '').startsWith('command-') && commandText[key]) {
       item.title = commandText[key];
@@ -266,6 +273,7 @@
 
   const updateCityFeed = items => {
     if (!Array.isArray(items)) return;
+    latestCityFeed = items;
     const list = document.getElementById('feedList');
     const badge = document.getElementById('feedBadge');
     if (!list || !badge) return;
@@ -310,6 +318,9 @@
     badge.hidden = warnings === 0;
     cityFeedInitialized = true;
   };
+  document.addEventListener('metroplex:localechange', () => {
+    if (latestCityFeed.length) updateCityFeed(latestCityFeed);
+  });
 
   const updateTutorial = tutorial => {
     const card = document.getElementById('tutorialCard');
@@ -340,8 +351,8 @@
 
   const contextControl = chip => {
     const tool = document.querySelector('.tool.selected')?.dataset.tool;
-    const genre = document.querySelector('#contextGenres .chip.active')?.textContent || '';
-    const item = chip.textContent || '';
+    const genre = sourceText(document.querySelector('#contextGenres .chip.active')?.textContent || '');
+    const item = sourceText(chip.textContent || '');
     if (tool === 'roads') {
       if (genre === 'My Roads') return [];
       if (genre === 'Collector') return ['RoadCollector'];
@@ -408,14 +419,14 @@
         return;
       }
       if (document.querySelector('.tool.selected')?.dataset.tool === 'terrain') {
-        const label = contextChip.textContent || '';
+        const label = sourceText(contextChip.textContent || '');
         const mode = label.includes('削') ? 'Lower' : label.includes('平坦') ? 'Level' :
           label.includes('滑らか') ? 'Smooth' : label.includes('勾配') ? 'Slope' : 'Raise';
         send({ type:'terrainTool', mode });
         return;
       }
       if (document.querySelector('.tool.selected')?.dataset.tool === 'build') {
-        const label = contextChip.textContent || '';
+        const label = sourceText(contextChip.textContent || '');
         const facilityKind = label.includes('下水') ? 'Sewage' :
           label.includes('給水') || label.includes('浄水') || label.includes('揚水') ? 'Water' :
           label.includes('変電') || label.includes('発電') ? 'Power' : '';
@@ -438,8 +449,9 @@
       const controls = {
         住宅: 'ZoneResidential', 商業: 'ZoneCommercial', 工業: 'ZoneIndustrial', オフィス: 'ZoneOffice'
       };
-      if (controls[genreChip.textContent]) {
-        send({ type: 'control', name: controls[genreChip.textContent] });
+      const genre = sourceText(genreChip.textContent);
+      if (controls[genre]) {
+        send({ type: 'control', name: controls[genre] });
         send({ type: 'zoneStyle', density: 2 });
       }
       return;
@@ -569,8 +581,8 @@
     const cash = document.querySelector('.metric[data-chart="money"] .value');
     const net = document.querySelector('.metric[data-chart="net"] .value');
     const construction = document.getElementById('constructionReadout');
-    if (population) population.textContent = Number(state.population).toLocaleString('ja-JP');
-    if (cash) cash.textContent = '$' + Math.round(state.cash).toLocaleString('ja-JP');
+    if (population) population.textContent = Number(state.population).toLocaleString(currentLocale());
+    if (cash) cash.textContent = '$' + Math.round(state.cash).toLocaleString(currentLocale());
     const clock = document.querySelector('.clock');
     if (clock) {
       const two = value => String(Math.max(0, Number(value) || 0)).padStart(2, '0');
@@ -579,7 +591,7 @@
     }
     if (net) {
       const balance = state.revenue - state.expenses;
-      net.textContent = `${balance >= 0 ? '+' : '−'}$${Math.abs(Math.round(balance)).toLocaleString('ja-JP')}/月`;
+      net.textContent = `${balance >= 0 ? '+' : '−'}$${Math.abs(Math.round(balance)).toLocaleString(currentLocale())}/月`;
       net.style.color = balance >= 0 ? '#74d79a' : '#ff7a84';
     }
     const cityName = document.getElementById('cityName');
@@ -647,7 +659,7 @@
         const snap = `${positionSnap}${angleSnap}`;
         const gridPhase = build.roadMode === 'Grid' ? ` · ${build.roadPhase === 'Width' ? '2点目: 幅を指定' :
           build.roadPhase === 'Depth' ? `3点目: 奥行きを指定 · ${Number(build.gridRoads) || 0}本` : '1点目: 始点を指定'}` : '';
-        construction.textContent = `${build.valid ? '建設可能' : '建設不可'} · ${reasons[build.reason] || build.reason || '建設可能'}${gridPhase}${snap}${guide} · 費用 $${Math.round(Number(build.cost) || 0).toLocaleString('ja-JP')}`;
+        construction.textContent = `${build.valid ? '建設可能' : '建設不可'} · ${reasons[build.reason] || build.reason || '建設可能'}${gridPhase}${snap}${guide} · 費用 $${Math.round(Number(build.cost) || 0).toLocaleString(currentLocale())}`;
       } else {
         construction.textContent = '';
       }
@@ -682,7 +694,7 @@
     if (terrainStrength) terrainStrength.textContent = `${Math.round(terrainSettings.strength * 100)}%`;
     if (terrainFalloff) terrainFalloff.value = terrainSettings.falloff;
     if (terrainReadout) terrainReadout.textContent =
-      `CUT ${Number(terrain.cut || 0).toFixed(1)}m³ · FILL ${Number(terrain.fill || 0).toFixed(1)}m³ · ${Number(terrain.affected || 0).toLocaleString('ja-JP')}点`;
+      `CUT ${Number(terrain.cut || 0).toFixed(1)}m³ · FILL ${Number(terrain.fill || 0).toFixed(1)}m³ · ${Number(terrain.affected || 0).toLocaleString(currentLocale())}点`;
     if (terrainUndo) terrainUndo.disabled = !terrain.canUndo;
     if (terrainRedo) terrainRedo.disabled = !terrain.canRedo;
     if (undergroundView) undergroundView.classList.toggle('active', Boolean(terrain.underground));
