@@ -9,7 +9,8 @@ congested travel cost back into chunk accessibility and commute burden. It does
 not simulate individual vehicles or commuters. The renderer projects a bounded,
 deterministic sample of cars, trucks, and pedestrians from aggregate segment
 flow. Those figures are moving visual representatives, not authoritative agents,
-and therefore do not own routes, households, jobs, collisions, or save records.
+and therefore do not own authoritative routes, households, jobs, collision
+physics, or save records.
 
 The ownership boundary is:
 
@@ -46,9 +47,20 @@ actors use stable hash priority before their hard budgets are applied, avoiding
 the former preference for low segment IDs while keeping district-scale CPU and
 GPU work bounded.
 
+Direction-specific representatives use right-hand lanes. Before a frame mesh is
+accepted, padded oriented vehicle footprints are tested against the already
+accepted deterministic sample. Conflicting candidates at the same elevation are
+omitted, including in junction space; grade-separated crossings do not conflict.
+This is a presentation headway/occupancy rule only. It prevents two visible cars
+from occupying one place without pretending that individual-car collision is
+the transport authority.
+
 At close range the presentation uses individual prisms with cheap emissive
 head/tail-lamp geometry. From block to district range they cross-fade into thin
 aggregate-flow/headlight ribbons, capped separately from individual actors.
+Close representatives also carry their parent segment's procedural street-lamp
+coordinates, so the same bounded lamp field that illuminates the road warms car
+and pedestrian surfaces at night without creating hundreds of point lights.
 Neither representation affects OD demand,
 assignment, V/C, population, employment, pathfinding, collisions, or save data.
 The aggregate pipeline in the table above remains authoritative citywide at

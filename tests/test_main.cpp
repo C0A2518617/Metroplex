@@ -133,6 +133,11 @@ void representative_road_activity_tests() {
             return value == graphics::road_activity_actor_visual_code ||
                 value == graphics::road_activity_lamp_visual_code;
         }));
+    CHECK(std::any_of(first.vertices.begin(), first.vertices.end(),
+        [](const auto& vertex) {
+            return vertex.road_flags != 0U &&
+                (vertex.asset_material & 0x80000000U) != 0U;
+        }));
     const auto repeat = graphics::build_representative_road_activity(source,
         statistics, 12.0, nullptr, &bounds);
     CHECK(repeat.vertices.size() == first.vertices.size());
@@ -158,6 +163,23 @@ void representative_road_activity_tests() {
     CHECK(transition_visibility.individual > 0.0 && transition_visibility.individual < 1.0);
     CHECK(transition_visibility.flow > 0.0 && transition_visibility.flow < 1.0);
     CHECK(distant_visibility.individual == 0.0 && distant_visibility.flow == 1.0);
+
+    // A very short two-way link intentionally produces more analytical
+    // candidates than can occupy its lanes. The presentation layer must thin
+    // those representatives instead of rendering cars through one another.
+    transport::RoadNetworkSource dense_source;
+    CHECK(dense_source.add_node({31U, {0.0, 0.0}, {}}));
+    CHECK(dense_source.add_node({32U, {5.0, 0.0}, {}}));
+    CHECK(dense_source.add_segment({41U, 31U, 32U, transport::RoadProfile::Local,
+        transport::RoadDirectionality::TwoWay, 128.0, 1.0, {}}));
+    const std::array dense_statistics{transport::RoadSegmentTrafficStats{
+        41U, 2U, 120.0, 120.0, 240.0, 0.95, 0.95, 1.90}};
+    graphics::RoadActivityMetrics dense_metrics{};
+    const auto dense_mesh = graphics::build_representative_road_activity(dense_source,
+        dense_statistics, 7.0, nullptr, nullptr, {}, &dense_metrics);
+    CHECK(!dense_mesh.vertices.empty());
+    CHECK(dense_metrics.candidate_vehicle_count > dense_metrics.vehicle_count);
+    CHECK(dense_metrics.collision_rejected_vehicle_count > 0U);
 
     // A representative has a camera-independent analytical trip: it can
     // traverse multiple connected road segments and produces the same pose in

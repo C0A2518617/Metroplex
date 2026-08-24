@@ -122,6 +122,7 @@ Codex向け開発タスク。マーケティング作業、Steamworks入力、�
 - [x] 2026-08-23 開発圧力診断・用途別空室率・保留理由履歴追加後に`web-ui-release` build、全CTest 20 / 20、Web UI verifier成功。50,000人benchmarkはsteady 558 fps（1% low 82.8 fps）、一斉建設520 fps（1% low 59.0 fps）
 - [x] 2026-08-24 密度別parcel間口（低8m / 中12m / 高・特化18m）、高密度8棟の幅広podium / wing構成、旧セーブの占有区画保護とfootprint再fit後に`web-ui-release`全target build、全CTest 20 / 20、Web UI verifier、固定45度の昼夜建物capture成功。50,000人benchmarkはsteady 544 fps（1% low 72.3 fps）、一斉建設466 fps（1% low 57.1 fps）。一斉建設のstrict 60 fps lowは未達のためperformance 3-run課題は継続
 - [x] 2026-08-24 代表車両 / 歩行者、軽量FXAA、建物寸法・色差、用途別敷地小物、入口 / 道路灯の夜間局所照明、permit cohortによる着工分散後に`web-ui-release`全target build、全CTest 20 / 20、Web UI verifier、固定45度の昼夜12枚capture成功。50,000人benchmarkはsteady 542.9 fps（1% low 82.2 fps）、同期建設負荷484.9 fps（1% low 56.8 fps）
+- [x] 2026-08-24 代表車両の逆方向車線符号、同一平面の車体重複を修正し、道路灯の照射場を車体 / 歩行者へ接続。建物variation seedを全面hashし、4段階の高さと4種の屋上輪郭を追加。`web-ui-release`全target build、全CTest 20 / 20、固定45度の昼夜12枚capture成功。50,000人benchmarkはsteady 502.7 fps（1% low 78.2 fps）、同期建設負荷438.4 fps（1% low 54.3 fps）。同期建設のstrict 60 fps lowは未達のためperformance 3-run課題は継続
 - [ ] 現HEADのperformance 3-runと60分soak
 
 主な直近commit:

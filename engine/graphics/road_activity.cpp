@@ -43,7 +43,9 @@ double smooth_range(double value, double start, double end) noexcept {
 
 void append_prism(RoadRenderMesh& mesh, double x, double z, double y,
     double heading, double length, double width, double height,
-    const std::array<float, 4>& color, std::uint8_t visual_code) {
+    const std::array<float, 4>& color, std::uint8_t visual_code,
+    std::uint32_t lighting_profile = 0U, std::uint32_t lighting_metadata = 0U,
+    float road_lateral = 0.0F, float road_distance = 0.0F) {
     const auto cosine = std::cos(heading);
     const auto sine = std::sin(heading);
     const auto half_length = length * 0.5;
@@ -58,6 +60,14 @@ void append_prism(RoadRenderMesh& mesh, double x, double z, double y,
             vertex.position[1] = static_cast<float>(y + static_cast<double>(upper) * height);
             vertex.position[2] = static_cast<float>(z + local_x * sine + local_z * cosine);
             std::copy(color.begin(), color.end(), vertex.color);
+            // Road activity shares the basic pipeline with roads. Keep
+            // road_profile zero so vehicle paint is not replaced by asphalt;
+            // the compact profile code in road_flags is consumed only by the
+            // actor street-light branch in basic.hlsl.
+            vertex.road_flags = lighting_profile;
+            vertex.asset_material = lighting_metadata;
+            vertex.road_coordinates[0] = road_lateral;
+            vertex.road_coordinates[1] = road_distance;
             mesh.vertices.push_back(vertex);
             mesh.structural_values.push_back(visual_code);
         }
@@ -238,6 +248,8 @@ struct RoutePose {
     const transport::RoadSourceSegment* segment = nullptr;
     bool reverse = false;
     double endpoint_alpha = 1.0;
+    double segment_distance = 0.0;
+    double segment_length = 0.0;
 };
 
 bool sample_route(const transport::RoadNetworkSource& source, const AnalyticalRoute& route,
@@ -266,6 +278,8 @@ bool sample_route(const transport::RoadNetworkSource& source, const AnalyticalRo
         const auto local_distance = leg.reverse ? leg.length - distance : distance;
         if (!sample_path(points, cumulative, local_distance, output.sample)) return false;
         output.reverse = leg.reverse;
+        output.segment_distance = local_distance;
+        output.segment_length = leg.length;
         if (leg.reverse) {
             output.sample.tangent.x = -output.sample.tangent.x;
             output.sample.tangent.y = -output.sample.tangent.y;
@@ -286,6 +300,76 @@ struct ActorCandidate {
     std::array<float, 4> color{};
 };
 
+std::uint32_t road_lighting_metadata(const ActorCandidate& actor) noexcept {
+    if (actor.pose.segment == nullptr || actor.pose.segment_length <= 4.0) return 0U;
+    const auto encode_half_metres = [](double distance) noexcept {
+        return static_cast<std::uint32_t>(std::clamp(
+            std::llround(distance * 2.0), 0LL, 0x7fffLL));
+    };
+    return 0x80000000U |
+        ((static_cast<std::uint32_t>(actor.pose.segment->id) & 1U) << 30U) |
+        (encode_half_metres(actor.pose.segment_length - 1.0) << 15U) |
+        encode_half_metres(1.0);
+}
+
+struct VehicleFootprint {
+    double x = 0.0;
+    double z = 0.0;
+    double elevation = 0.0;
+    double axis_x = 1.0;
+    double axis_z = 0.0;
+    double half_length = 0.0;
+    double half_width = 0.0;
+};
+
+VehicleFootprint vehicle_footprint(const ActorCandidate& actor,
+    const terrain::TerrainHeightfield* terrain, bool padded) noexcept {
+    const auto& sample = actor.pose.sample;
+    const auto& segment = *actor.pose.segment;
+    const auto road_half_width = profile_width(segment.profile) * 0.5;
+    const auto lane_offset = std::min(road_half_width * 0.36, 3.25);
+    // Right-hand traffic is always to the right of the actor's direction.
+    // The former reverse-specific sign put both directions on the same
+    // physical lane and was the largest source of apparent interpenetration.
+    const auto lateral = -lane_offset;
+    const auto normal_x = -sample.tangent.y;
+    const auto normal_z = sample.tangent.x;
+    const auto length = actor.freight ? 6.2 : 4.2;
+    const auto width = actor.freight ? 2.25 : 1.78;
+    return {sample.point.x + normal_x * lateral,
+        sample.point.y + normal_z * lateral,
+        visual_elevation(segment, sample, terrain),
+        sample.tangent.x, sample.tangent.y,
+        length * 0.5 + (padded ? 1.15 : 0.0),
+        width * 0.5 + (padded ? 0.12 : 0.0)};
+}
+
+bool overlaps(const VehicleFootprint& left, const VehicleFootprint& right) noexcept {
+    // Roads that cross on separate decks may overlap in XZ without sharing
+    // road space.
+    if (std::abs(left.elevation - right.elevation) > 2.8) return false;
+    const auto dx = right.x - left.x;
+    const auto dz = right.z - left.z;
+    const auto left_normal_x = -left.axis_z;
+    const auto left_normal_z = left.axis_x;
+    const auto right_normal_x = -right.axis_z;
+    const auto right_normal_z = right.axis_x;
+    const auto separated = [&](double axis_x, double axis_z) noexcept {
+        const auto centre_distance = std::abs(dx * axis_x + dz * axis_z);
+        const auto left_radius = left.half_length *
+            std::abs(left.axis_x * axis_x + left.axis_z * axis_z) +
+            left.half_width * std::abs(left_normal_x * axis_x + left_normal_z * axis_z);
+        const auto right_radius = right.half_length *
+            std::abs(right.axis_x * axis_x + right.axis_z * axis_z) +
+            right.half_width * std::abs(right_normal_x * axis_x + right_normal_z * axis_z);
+        return centre_distance >= left_radius + right_radius;
+    };
+    return !separated(left.axis_x, left.axis_z) &&
+        !separated(left_normal_x, left_normal_z) &&
+        !separated(right.axis_x, right.axis_z) &&
+        !separated(right_normal_x, right_normal_z);
+}
+
 void append_actor(RoadRenderMesh& mesh, const ActorCandidate& actor,
     const terrain::TerrainHeightfield* terrain) {
     const auto& sample = actor.pose.sample;
@@ -300,17 +384,26 @@ void append_actor(RoadRenderMesh& mesh, const ActorCandidate& actor,
         const auto x = sample.point.x - sample.tangent.y * pedestrian_offset * side;
         const auto z = sample.point.y + sample.tangent.x * pedestrian_offset * side;
         const auto elevation = visual_elevation(segment, sample, terrain) + 0.14;
+        const auto original_side = actor.pose.reverse ? -side : side;
+        const auto road_lateral = static_cast<float>(std::clamp(
+            original_side * pedestrian_offset / road_half_width, -1.25, 1.25));
+        const auto lighting_profile = road_visual_profile_code(segment.profile);
+        const auto lighting_metadata = road_lighting_metadata(actor);
         append_prism(mesh, x, z, elevation, 0.0, 0.34, 0.34, 1.48,
-            color, road_activity_actor_visual_code);
+            color, road_activity_actor_visual_code, lighting_profile,
+            lighting_metadata, road_lateral,
+            static_cast<float>(actor.pose.segment_distance));
         std::array<float, 4> head{0.72F, 0.55F, 0.42F, color[3]};
         append_prism(mesh, x, z, elevation + 1.48, 0.0, 0.30, 0.30, 0.30,
-            head, road_activity_actor_visual_code);
+            head, road_activity_actor_visual_code, lighting_profile,
+            lighting_metadata, road_lateral,
+            static_cast<float>(actor.pose.segment_distance));
         return;
     }
 
     const auto normal_x = -sample.tangent.y;
     const auto normal_z = sample.tangent.x;
-    const auto lateral = actor.pose.reverse ? lane_offset : -lane_offset;
+    const auto lateral = -lane_offset;
     const auto x = sample.point.x + normal_x * lateral;
     const auto z = sample.point.y + normal_z * lateral;
     const auto heading = std::atan2(sample.tangent.y, sample.tangent.x);
@@ -318,15 +411,23 @@ void append_actor(RoadRenderMesh& mesh, const ActorCandidate& actor,
     const auto vehicle_length = actor.freight ? 6.2 : 4.2;
     const auto vehicle_width = actor.freight ? 2.25 : 1.78;
     const auto vehicle_height = actor.freight ? 2.45 : 1.25;
+    const auto lighting_profile = road_visual_profile_code(segment.profile);
+    const auto lighting_metadata = road_lighting_metadata(actor);
+    const auto road_lateral = static_cast<float>((actor.pose.reverse ?
+        lane_offset : -lane_offset) / road_half_width);
     append_prism(mesh, x, z, elevation, heading, vehicle_length,
         vehicle_width, vehicle_height,
-        color, road_activity_actor_visual_code);
+        color, road_activity_actor_visual_code, lighting_profile,
+        lighting_metadata, road_lateral,
+        static_cast<float>(actor.pose.segment_distance));
     if (!actor.freight) {
         auto roof = color;
         roof[0] *= 0.74F; roof[1] *= 0.78F; roof[2] *= 0.84F;
         append_prism(mesh, x - std::cos(heading) * 0.18,
             z - std::sin(heading) * 0.18, elevation + 1.25, heading,
-            2.15, 1.48, 0.46, roof, road_activity_actor_visual_code);
+            2.15, 1.48, 0.46, roof, road_activity_actor_visual_code,
+            lighting_profile, lighting_metadata, road_lateral,
+            static_cast<float>(actor.pose.segment_distance));
     }
     // Lamps are tiny emissive geometry rather than point lights. They remain
     // cheap, survive the close-to-flow cross-fade, and make direction readable
@@ -558,8 +659,26 @@ RoadRenderMesh build_representative_road_activity(
     };
     std::sort(vehicle_candidates.begin(), vehicle_candidates.end(), priority_order);
     std::sort(pedestrian_candidates.begin(), pedestrian_candidates.end(), priority_order);
-    if (vehicle_candidates.size() > config.maximum_vehicles)
-        vehicle_candidates.resize(config.maximum_vehicles);
+    std::vector<ActorCandidate> separated_vehicles;
+    std::vector<VehicleFootprint> occupied_vehicle_space;
+    separated_vehicles.reserve(std::min(config.maximum_vehicles,
+        vehicle_candidates.size()));
+    occupied_vehicle_space.reserve(separated_vehicles.capacity());
+    for (const auto& candidate : vehicle_candidates) {
+        const auto footprint = vehicle_footprint(candidate, terrain, true);
+        const auto collision = std::any_of(occupied_vehicle_space.begin(),
+            occupied_vehicle_space.end(), [&](const auto& occupied) {
+                return overlaps(footprint, occupied);
+            });
+        if (collision) {
+            ++metrics.collision_rejected_vehicle_count;
+            continue;
+        }
+        separated_vehicles.push_back(candidate);
+        occupied_vehicle_space.push_back(footprint);
+        if (separated_vehicles.size() >= config.maximum_vehicles) break;
+    }
+    vehicle_candidates = std::move(separated_vehicles);
     if (pedestrian_candidates.size() > config.maximum_pedestrians)
         pedestrian_candidates.resize(config.maximum_pedestrians);
     std::unordered_set<transport::RoadSegmentId> represented;

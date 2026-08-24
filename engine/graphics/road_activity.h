@@ -55,6 +55,10 @@ struct RoadActivityMetrics {
     std::size_t pedestrian_count = 0U;
     std::size_t candidate_vehicle_count = 0U;
     std::size_t candidate_pedestrian_count = 0U;
+    // Presentation-only representatives rejected because their padded vehicle
+    // footprints would occupy the same road space. The aggregate transport
+    // simulation remains unchanged.
+    std::size_t collision_rejected_vehicle_count = 0U;
     std::size_t multi_segment_trip_count = 0U;
     std::size_t flow_ribbon_count = 0U;
 };

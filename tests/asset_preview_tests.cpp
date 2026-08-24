@@ -206,6 +206,7 @@ int main() {
     CHECK(shader.find("roomRandom < occupancy")!=std::string::npos);
     CHECK(shader.find("liftedGlass")!=std::string::npos);
     CHECK(shader.find("roadMoonSpec")!=std::string::npos);
+    CHECK(shader.find("streetLampPool(input, activityProfile)")!=std::string::npos);
     const auto utility_projects = packaged_assets/"projects"/"utilities";
     std::size_t utility_count=0U, masked_utility_count=0U;
     for (const auto& entry:std::filesystem::directory_iterator(utility_projects)) {

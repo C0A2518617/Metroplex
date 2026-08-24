@@ -21,6 +21,34 @@ std::uint64_t mix_revision(std::uint64_t hash, std::uint64_t value) noexcept {
     return hash;
 }
 
+std::uint64_t splitmix64(std::uint64_t value) noexcept {
+    value += 0x9E3779B97F4A7C15ULL;
+    value = (value ^ (value >> 30U)) * 0xBF58476D1CE4E5B9ULL;
+    value = (value ^ (value >> 27U)) * 0x94D049BB133111EBULL;
+    return value ^ (value >> 31U);
+}
+
+struct BuildingVisualVariation {
+    std::uint64_t hash = 0U;
+    float height_factor = 1.0F;
+    std::uint32_t roof_variant = 0U;
+};
+
+BuildingVisualVariation building_visual_variation(std::uint64_t seed,
+    assets::GrowableBuildingUse use) noexcept {
+    const auto hash = splitmix64(seed ^
+        (static_cast<std::uint64_t>(use) * 0xD6E8FEB86659FD93ULL));
+    // Four readable height bands break the cloned skyline while retaining
+    // believable floor proportions on the deliberately low-poly facades.
+    constexpr std::array<float, 4U> urban_heights{0.86F, 0.96F, 1.07F, 1.18F};
+    constexpr std::array<float, 4U> industrial_heights{0.94F, 0.99F, 1.04F, 1.10F};
+    const auto band = static_cast<std::size_t>((hash >> 20U) & 3U);
+    return {hash,
+        use == assets::GrowableBuildingUse::Industrial ?
+            industrial_heights[band] : urban_heights[band],
+        static_cast<std::uint32_t>((hash >> 34U) & 3U)};
+}
+
 struct RevisionHash {
     std::size_t operator()(const assets::AssetRevision& revision) const noexcept {
         std::size_t value = static_cast<std::size_t>(revision.revision);
@@ -159,32 +187,29 @@ assets::AssetDocument construction_proxy(const assets::AssetDocument& source,
 
 bool append_transformed(RoadRenderMesh& destination, const RoadRenderMesh& source,
     const building::ParcelRecord& parcel, float scale, float ground_height,
-    std::uint64_t building_id, assets::GrowableBuildingUse use) {
+    std::uint64_t visual_seed, assets::GrowableBuildingUse use) {
     if (destination.vertices.size() + source.vertices.size() > maximum_vertices ||
         destination.indices.size() + source.indices.size() > maximum_indices) return false;
     const auto base = static_cast<std::uint32_t>(destination.vertices.size());
     const auto sine = static_cast<float>(std::sin(parcel.footprint.rotation));
     const auto cosine = static_cast<float>(std::cos(parcel.footprint.rotation));
-    const auto lighting_pattern = static_cast<std::uint32_t>(
-        (building_id ^ (building_id >> 29U) ^ (building_id >> 47U)) & 0x0FU);
+    const auto variation = building_visual_variation(visual_seed, use);
+    const auto lighting_pattern = static_cast<std::uint32_t>(variation.hash & 0x0FU);
     const auto lighting_metadata = window_schedule_marker |
         (window_use_code(use) << window_use_shift) |
         (lighting_pattern << window_pattern_shift);
-    const auto tint_seed = building_id ^ (building_id >> 17U) ^
-        (static_cast<std::uint64_t>(window_use_code(use)) << 41U);
+    const auto tint_seed = splitmix64(variation.hash ^ 0x54494E5456415259ULL);
     const std::array<float, 3> tint{
         0.94F + static_cast<float>(tint_seed & 0x0FU) * (0.07F / 15.0F),
         0.95F + static_cast<float>((tint_seed >> 4U) & 0x0FU) * (0.06F / 15.0F),
         0.94F + static_cast<float>((tint_seed >> 8U) & 0x0FU) * (0.08F / 15.0F)};
-    const auto height_range = use == assets::GrowableBuildingUse::Industrial ? 0.10F : 0.22F;
-    const auto height_factor = 1.0F - height_range * 0.5F +
-        static_cast<float>((tint_seed >> 12U) & 0x1FU) * (height_range / 31.0F);
     destination.vertices.reserve(destination.vertices.size() + source.vertices.size());
     for (auto vertex : source.vertices) {
         const auto x = vertex.position[0] * scale;
         const auto z = vertex.position[2] * scale;
         vertex.position[0] = static_cast<float>(parcel.footprint.center_x) + x * cosine - z * sine;
-        vertex.position[1] = ground_height + vertex.position[1] * scale * height_factor;
+        vertex.position[1] = ground_height + vertex.position[1] * scale *
+            variation.height_factor;
         vertex.position[2] = static_cast<float>(parcel.footprint.center_z) + x * sine + z * cosine;
         vertex.color[0] = std::clamp(vertex.color[0] * tint[0], 0.0F, 1.0F);
         vertex.color[1] = std::clamp(vertex.color[1] * tint[1], 0.0F, 1.0F);
@@ -250,6 +275,7 @@ void append_lot_dressing(RoadRenderMesh& mesh, const building::ParcelRecord& par
     const building::BuildingEntity& building) {
     const auto seed = building.variation_seed == 0U ? building.id : building.variation_seed;
     const auto use = document.growable.use;
+    const auto visual_variation = building_visual_variation(seed, use);
     const auto parcel_width = static_cast<float>(parcel.footprint.width);
     const auto parcel_depth = static_cast<float>(parcel.footprint.depth);
     const auto building_width = std::min(parcel_width,
@@ -313,6 +339,70 @@ void append_lot_dressing(RoadRenderMesh& mesh, const building::ParcelRecord& par
             window_schedule_marker | (window_use_code(use) << window_use_shift) |
                 (static_cast<std::uint32_t>(seed & 0x0FU) << window_pattern_shift));
     }
+
+    float authored_roof = 0.0F;
+    for (const auto& object : document.objects) {
+        // Find the structural roof, not the top of an already-authored HVAC
+        // box, stack, or tank. Using the latter as a base made the additional
+        // deterministic equipment float one storey above some buildings.
+        if (object.name.find("equipment") != std::string::npos ||
+            object.name.find("Equipment") != std::string::npos ||
+            object.name.find("stack") != std::string::npos ||
+            object.name.find("Stack") != std::string::npos ||
+            object.name.find("tank") != std::string::npos ||
+            object.name.find("Tank") != std::string::npos)
+            continue;
+        authored_roof = std::max(authored_roof,
+            object.position[1] + object.dimensions[1] * 0.5F);
+    }
+    const auto roof_y = ground_height + authored_roof * scale *
+        visual_variation.height_factor + 0.02F;
+    if (authored_roof * scale > 5.0F && building_width > 4.0F && building_depth > 4.0F) {
+        const auto tone = 0.32F + static_cast<float>(
+            (visual_variation.hash >> 48U) & 0x0FU) * (0.10F / 15.0F);
+        const std::array<float, 4> equipment{tone, tone + 0.015F, tone + 0.025F, 1.0F};
+        const auto equipment_material = authored_material_flags(0.16F, 0.62F);
+        const auto width = building_width * 0.18F;
+        const auto depth = building_depth * 0.16F;
+        if (visual_variation.roof_variant == 0U) {
+            (void)append_local_box(mesh, parcel, -building_width * 0.20F, roof_y,
+                building_depth * 0.08F, width, 0.62F, depth, equipment,
+                equipment_material);
+            (void)append_local_box(mesh, parcel, building_width * 0.20F, roof_y,
+                -building_depth * 0.10F, width * 0.82F, 0.48F, depth,
+                equipment, equipment_material);
+        } else if (visual_variation.roof_variant == 1U) {
+            (void)append_local_box(mesh, parcel, 0.0F, roof_y, 0.0F,
+                building_width * 0.38F, 0.94F, building_depth * 0.28F,
+                equipment, equipment_material);
+        } else if (visual_variation.roof_variant == 2U) {
+            (void)append_local_box(mesh, parcel, -building_width * 0.16F, roof_y,
+                0.0F, width * 0.72F, 0.50F, depth * 1.45F, equipment,
+                equipment_material);
+            (void)append_local_box(mesh, parcel, building_width * 0.16F, roof_y,
+                0.0F, width * 0.72F, 0.50F, depth * 1.45F, equipment,
+                equipment_material);
+            const std::array<float, 4> mast{0.22F,0.23F,0.25F,1.0F};
+            (void)append_local_box(mesh, parcel, building_width * 0.29F,
+                roof_y, -building_depth * 0.18F, 0.12F, 2.15F, 0.12F,
+                mast, authored_material_flags(0.22F, 0.42F));
+        } else {
+            const auto parapet = std::max(0.12F, std::min(building_width,
+                building_depth) * 0.018F);
+            (void)append_local_box(mesh, parcel, 0.0F, roof_y,
+                building_depth * 0.43F, building_width * 0.86F, 0.32F,
+                parapet, equipment, equipment_material);
+            (void)append_local_box(mesh, parcel, 0.0F, roof_y,
+                -building_depth * 0.43F, building_width * 0.86F, 0.32F,
+                parapet, equipment, equipment_material);
+            (void)append_local_box(mesh, parcel, building_width * 0.43F,
+                roof_y, 0.0F, parapet, 0.32F, building_depth * 0.86F,
+                equipment, equipment_material);
+            (void)append_local_box(mesh, parcel, -building_width * 0.43F,
+                roof_y, 0.0F, parapet, 0.32F, building_depth * 0.86F,
+                equipment, equipment_material);
+        }
+    }
 }
 
 } // namespace
@@ -322,6 +412,7 @@ std::uint64_t growable_building_mesh_revision(
     const terrain::TerrainHeightfield* terrain,
     std::uint64_t tick) {
     auto hash = revision_offset;
+    hash = mix_revision(hash, 0x4255494C44564152ULL); // visual variation v2
     for (const auto& building : system.buildings()) {
         if (building.lifecycle == building::BuildingLifecycleState::Demolished) continue;
         const auto* binding = system.asset_binding(building.id);
@@ -334,6 +425,7 @@ std::uint64_t growable_building_mesh_revision(
         hash = mix_revision(hash, std::bit_cast<std::uint64_t>(parcel->footprint.center_x));
         hash = mix_revision(hash, std::bit_cast<std::uint64_t>(parcel->footprint.center_z));
         hash = mix_revision(hash, std::bit_cast<std::uint64_t>(parcel->footprint.rotation));
+        hash = mix_revision(hash, building.variation_seed);
         const auto ground = terrain == nullptr ? 0.0F : static_cast<float>(
             terrain->sample_render_height(parcel->footprint.center_x, parcel->footprint.center_z));
         hash = mix_revision(hash, std::bit_cast<std::uint32_t>(ground));
@@ -408,8 +500,10 @@ bool build_growable_building_mesh(const building::ParcelBuildingSystem& system,
                 std::max(0.01F, document->growable.footprint_depth));
         const auto effective_scale = std::max(0.05F,
             std::min(binding->scale, parcel_fit_scale));
+        const auto visual_seed = building.variation_seed == 0U ?
+            building.id : building.variation_seed;
         if (!append_transformed(generated, mesh, *parcel, effective_scale, ground,
-                building.id, document->growable.use)) {
+                visual_seed, document->growable.use)) {
             ++metrics.skipped_limits;
             continue;
         }

@@ -361,6 +361,32 @@ float3 roadMaterial(PixelInput input) {
     return color;
 }
 
+float streetLampPool(PixelInput input, uint profile) {
+    if (profile == 0U || (input.assetMaterial & 0x80000000U) == 0U)
+        return 0.0f;
+    const float spacing = profile >= 4U ? 38.0f :
+        (profile >= 3U ? 28.0f : (profile >= 2U ? 34.0f : 26.0f));
+    const float furnitureStart = float(input.assetMaterial & 0x7fffU) * 0.5f;
+    const float furnitureEnd = float((input.assetMaterial >> 15U) & 0x7fffU) * 0.5f;
+    const bool shortLocal = profile == 1U &&
+        furnitureEnd - furnitureStart < spacing * 0.75f;
+    const float firstLamp = shortLocal ? (furnitureStart + furnitureEnd) * 0.5f :
+        furnitureStart + spacing * 0.5f;
+    const float lastLamp = shortLocal ? firstLamp : furnitureEnd - spacing * 0.25f;
+    const float lampIndex = round((input.roadCoordinates.y - firstLamp) / spacing);
+    const float lampPosition = firstLamp + lampIndex * spacing;
+    const bool validLamp = lampIndex >= 0.0f && lampPosition <= lastLamp + 0.26f;
+    const float alongDistance = abs(input.roadCoordinates.y - lampPosition);
+    const uint segmentParity = (input.assetMaterial >> 30U) & 1U;
+    const bool minimumSide = (uint(abs(lampIndex)) + segmentParity) % 2U == 0U;
+    const float lampSide = minimumSide ? -0.88f : 0.88f;
+    const float longitudinalFalloff = 1.0f - smoothstep(spacing * 0.06f,
+        spacing * 0.43f, alongDistance);
+    const float lateralFalloff = 1.0f - smoothstep(0.04f, 1.92f,
+        abs(input.roadCoordinates.x - lampSide));
+    return validLamp ? longitudinalFalloff * lateralFalloff : 0.0f;
+}
+
 float4 mainPS(PixelInput input) : SV_TARGET {
     if (clipEnabled != 0 &&
         input.worldPosition.x >= clipMinX && input.worldPosition.x <= clipMaxX &&
@@ -604,6 +630,16 @@ float4 mainPS(PixelInput input) : SV_TARGET {
             float3(0.0f, 1.0f, 0.0f))), lerp(10.0f, 36.0f, 1.0f - roughness));
         lit = saturate(lit + railSpec * (1.0f - roughness) * 0.07f * sunColor * daylight +
             railMoonSpec * (1.0f - roughness) * 0.035f * moonColor);
+        if (input.traffic == 50U && nightFactor > 0.01f) {
+            // Vehicle and pedestrian representatives keep their authored
+            // paint, but carry the parent road's lamp field in otherwise
+            // unused metadata. This lets the same inexpensive pools that
+            // illuminate asphalt reach moving bodies without allocating a
+            // shadow-casting light for every pole.
+            const uint activityProfile = input.roadFlags & 7U;
+            const float activityLamp = streetLampPool(input, activityProfile);
+            lit += float3(1.0f, 0.68f, 0.31f) * activityLamp * nightFactor * 0.68f;
+        }
     }
     if (input.traffic == 51U || input.traffic == 52U) {
         // At district distance individual cars cross-fade into a restrained
@@ -661,28 +697,7 @@ float4 mainPS(PixelInput input) : SV_TARGET {
             (input.roadFlags & 1U) == 0U && elementType <= 1U &&
             (input.assetMaterial & 0x80000000U) != 0U;
         if (lampLitRoadSurface && nightFactor > 0.01f) {
-            const float spacing = input.roadProfile >= 4U ? 38.0f :
-                (input.roadProfile >= 3U ? 28.0f :
-                (input.roadProfile >= 2U ? 34.0f : 26.0f));
-            const float furnitureStart = float(input.assetMaterial & 0x7fffU) * 0.5f;
-            const float furnitureEnd = float((input.assetMaterial >> 15U) & 0x7fffU) * 0.5f;
-            const bool shortLocal = input.roadProfile == 1U &&
-                furnitureEnd - furnitureStart < spacing * 0.75f;
-            const float firstLamp = shortLocal ? (furnitureStart + furnitureEnd) * 0.5f :
-                furnitureStart + spacing * 0.5f;
-            const float lastLamp = shortLocal ? firstLamp : furnitureEnd - spacing * 0.25f;
-            const float lampIndex = round((input.roadCoordinates.y - firstLamp) / spacing);
-            const float lampPosition = firstLamp + lampIndex * spacing;
-            const bool validLamp = lampIndex >= 0.0f && lampPosition <= lastLamp + 0.26f;
-            const float alongDistance = abs(input.roadCoordinates.y - lampPosition);
-            const uint segmentParity = (input.assetMaterial >> 30U) & 1U;
-            const bool minimumSide = (uint(abs(lampIndex)) + segmentParity) % 2U == 0U;
-            const float lampSide = minimumSide ? -0.88f : 0.88f;
-            const float longitudinalFalloff = 1.0f - smoothstep(spacing * 0.06f,
-                spacing * 0.43f, alongDistance);
-            const float lateralFalloff = 1.0f - smoothstep(0.04f, 1.92f,
-                abs(input.roadCoordinates.x - lampSide));
-            const float lightPool = validLamp ? longitudinalFalloff * lateralFalloff : 0.0f;
+            const float lightPool = streetLampPool(input, input.roadProfile);
             lit += float3(1.0f, 0.68f, 0.31f) * lightPool * nightFactor * 0.52f;
         }
         if (overviewStructure && nightFactor > 0.01f) {
