@@ -4,8 +4,8 @@ Metroplex keeps one continuous perspective orbit camera from intersection scale
 to a **128 km** metropolitan region. The legacy orthographic projection remains
 available as an explicit map/debug mode; normal play uses a 42-degree vertical
 field of view. Far zoom does not stream every heightfield page. It switches to a
-coarse overview mesh, aggregated urban footprint, and world-space major
-road/rail ribbons.
+coarse overview mesh, grounded silhouettes from the authored city, and
+world-space major road/rail ribbons.
 
 ## Zoom bands
 
@@ -13,9 +13,9 @@ road/rail ribbons.
 | --- | ---: | --- |
 | Close | < 0.5 km | Detailed terrain/water, roads, rails, buildings + overview fallback |
 | Block | 0.5–3 km | Detailed terrain/material, roads, rails, building LOD + overview water/fallback |
-| District | 3–15 km | Detailed terrain/material + continuous overview water/backdrop |
-| City | 15–50 km | Overview only; buildings culled |
-| Metropolitan | ≥ 50 km, max ≥ 128 km | Overview + major network / urban density |
+| District | 3–15 km | Detailed terrain/material and roads + authored building silhouettes |
+| City | 15–50 km | Overview + authored roofs / major network |
+| Metropolitan | ≥ 50 km, max ≥ 128 km | Overview + authored city / major network |
 
 `world_height` remains the zoom-control span in meters (`1 unit = 1 m`) and is
 converted to perspective orbit distance by the current field of view. At 16:9,
@@ -45,9 +45,11 @@ render residency. Overview vertices always retain underlying terrain beneath a
 wet material classification, then sit 0.75 m below detailed terrain. At Close,
 Block, and District the overview is never clipped out: it
 remains a continuous safety backdrop while individual detailed pages stream.
-Its aggregate urban/network overlay is suppressed in those bands because the
-detailed roads, rails, and buildings are still active. City / Metropolitan
-draw the overview terrain plus the aggregate overlay only.
+Its aggregate network overlay is suppressed in the closer bands because the
+detailed roads and rails are still active. The authored building silhouettes
+start at District, exactly where detailed building meshes stop, so a real city
+does not disappear between the Block and City bands. City / Metropolitan draw
+the overview terrain plus the authored-city and transport overlay only.
 Overview-scale D8 accumulation plus `classify_water_sample` paint coherent rivers and
 coast using the same standing-water / stream / ocean rules as detailed
 `WaterGeographySnapshot`. On-water overview cells use water albedo rather than
@@ -66,10 +68,17 @@ change the Overview shoreline. Rolling/Ridge
 headwater cells remain simulation-only; coherent
 Coastal / River Valley water remains visible.
 
-Urban footprint is a density surface from the real road network plus a core /
-suburb falloff around the origin. It is not fake simulation entities. Arterials,
-highways, and rails are ribbons whose **visual** width grows with zoom band;
-simulation geometry is unchanged.
+The overview no longer invents a radial city or square density markers around
+world origin. A camera-independent snapshot is made from the actual parcel
+footprints, rotations, land uses, construction states, floor counts, stable
+visual seeds, and placed power/water/sewage facility footprints. Each eligible
+structure becomes one grounded low-poly roof/block silhouette; utility height is
+chosen by facility type. Small footprints receive only the minimum size needed
+to survive a one-pixel far view. Arterials, highways, rails, and stations use neutral
+satellite-view asphalt, steel, and concrete colors; congestion and zone colors
+remain data overlays and are not baked into the ordinary far view. Their
+**visual** widths grow modestly with zoom band while simulation geometry is
+unchanged.
 
 Overview transport work is bounded by the current overview rectangle, not by
 total world topology. Roads first use the source spatial index, then each
@@ -81,7 +90,9 @@ updates surface road/rail height even when the coarse terrain samples do not
 change, while out-of-bounds topology does not force a new overview upload.
 
 Overview GPU buffers live on the DEFAULT heap and upload only when terrain
-edits, road/rail topology, zoom band, or a snapped overview center changes.
+edits, road/rail topology, authored building geometry, zoom band, or a snapped
+overview center changes. Occupancy, population, and other ordinary simulation
+ticks do not rebuild the far-city mesh.
 Ordinary panning inside the current snapped safety cell does not rebuild it;
 Perspective footprint centers use thirty-second-extent cells so every legal yaw at
 maximum zoom still has a snapped center that preserves the required margin.
@@ -132,6 +143,18 @@ procedural bilinear surface. A bounded re-sample loop increases orbit distance
 or lifts the target until the final eye preserves minimum ground clearance.
 These values are presentation state and do not enter save data or the simulation
 hash.
+
+## Road furniture continuity
+
+The detailed corridor cache uses `Near`, `Medium`, and `Far` meshes with 12%
+hysteresis so zooming near a threshold cannot alternate two meshes every frame.
+Near detail remains through `world_height=220 m` (about 391 m visible width at
+16:9). Medium remains through `1400 m` (about 2.49 km visible width) and keeps a
+simplified streetlight silhouette at twice the normal spacing while omitting
+small signs and hydrants. Far drops the individual furniture just before the
+3 km District transition, where the authored overview takes over. The LOD
+cache is prewarmed, so the switch does not require rebuilding the active page
+set on the transition frame.
 
 ## Measure
 

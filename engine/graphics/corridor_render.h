@@ -8,6 +8,14 @@
 namespace metroplex::graphics {
 
 enum class CorridorRenderLod : std::uint8_t { Near, Medium, Far };
+
+// Road geometry and furniture use screen-scale bands rather than individual
+// object distances.  Keep the public thresholds together so the app can use
+// the same values for pre-warm and hysteresis instead of duplicating magic
+// numbers around the render loop.
+inline constexpr double corridor_near_maximum_world_height = 220.0;
+inline constexpr double corridor_medium_maximum_world_height = 1400.0;
+inline constexpr double corridor_lod_hysteresis_ratio = 0.12;
 enum class CorridorRenderBandRole : std::uint8_t { Element, ElementBoundary, LaneMarking };
 enum class RoadCenterlineStyle : std::uint8_t { None, WhiteDashed, WhiteSolid, YellowSolid, DoubleYellow };
 enum class RoadPresentationClass : std::uint8_t { Local, Collector, Arterial, Expressway };
@@ -58,5 +66,7 @@ struct CorridorRenderSection {
 [[nodiscard]] RoadPresentationProfile road_presentation_profile(
     const corridor::RuntimeCorridorType& runtime) noexcept;
 [[nodiscard]] CorridorRenderLod corridor_render_lod_for_camera(double world_height) noexcept;
+[[nodiscard]] CorridorRenderLod corridor_render_lod_for_camera(
+    double world_height, CorridorRenderLod current) noexcept;
 
 } // namespace metroplex::graphics

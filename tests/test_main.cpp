@@ -2900,6 +2900,18 @@ void corridor_phase_three_segment_mesh_tests() {
     CHECK(graphics::corridor_render_lod_for_camera(32.0) == graphics::CorridorRenderLod::Near);
     CHECK(graphics::corridor_render_lod_for_camera(256.0) == graphics::CorridorRenderLod::Medium);
     CHECK(graphics::corridor_render_lod_for_camera(2048.0) == graphics::CorridorRenderLod::Far);
+    CHECK(graphics::corridor_render_lod_for_camera(
+        graphics::corridor_near_maximum_world_height * 1.05,
+        graphics::CorridorRenderLod::Near) == graphics::CorridorRenderLod::Near);
+    CHECK(graphics::corridor_render_lod_for_camera(
+        graphics::corridor_near_maximum_world_height * 1.20,
+        graphics::CorridorRenderLod::Near) == graphics::CorridorRenderLod::Medium);
+    CHECK(graphics::corridor_render_lod_for_camera(
+        graphics::corridor_medium_maximum_world_height * 0.94,
+        graphics::CorridorRenderLod::Far) == graphics::CorridorRenderLod::Far);
+    CHECK(graphics::corridor_render_lod_for_camera(
+        graphics::corridor_medium_maximum_world_height * 0.80,
+        graphics::CorridorRenderLod::Far) == graphics::CorridorRenderLod::Medium);
 
     const auto& local_runtime = transport::road_corridor_type(RoadProfile::Local);
     const auto local_policy = graphics::road_marking_policy(local_runtime);
@@ -3070,7 +3082,8 @@ void corridor_phase_three_segment_mesh_tests() {
         furniture_source, furniture_source.segments().front(), nullptr, nullptr, nullptr,
         graphics::CorridorRenderLod::Medium);
     CHECK(highway_medium.guardrail_sections > 0U);
-    CHECK(highway_medium.streetlight_count == 0U);
+    CHECK(highway_medium.streetlight_count > 0U);
+    CHECK(highway_medium.vertices.size() < highway_furniture.vertices.size());
     const auto highway_far = graphics::build_road_segment_mesh(
         furniture_source, furniture_source.segments().front(), nullptr, nullptr, nullptr,
         graphics::CorridorRenderLod::Far);
@@ -8591,22 +8604,15 @@ void metro_view_tests() {
     CHECK(overview.terrain_visual.size() == overview.terrain.vertices.size());
     CHECK(overview.horizon_skirt_depth == metro_horizon_skirt_depth(overview.extent));
     CHECK(!overview.terrain.indices.empty());
-    CHECK(overview.urban_cells > 0U);
+    // Empty terrain must stay empty. The old Overview invented a radial city
+    // around world origin, which made the far view look like a tiled map.
+    CHECK(overview.urban_cells == 0U);
     CHECK(overview.water_cells == 0U);
     CHECK(overview.overlay.structural_values.size() == overview.overlay.vertices.size());
     CHECK(metro_overview_road_layer_m < metro_overview_rail_layer_m);
-    CHECK(metro_overview_rail_layer_m < metro_overview_urban_layer_m);
-    CHECK(metro_overview_urban_layer_m < metro_overview_station_layer_m);
-    CHECK(overview.overlay.vertices.size() >= 4U);
-    if (overview.overlay.vertices.size() >= 4U) {
-        const auto& marker = overview.overlay.vertices;
-        const double marker_x = (marker[0].position[0] + marker[1].position[0] +
-            marker[2].position[0] + marker[3].position[0]) * 0.25;
-        const double marker_z = (marker[0].position[2] + marker[1].position[2] +
-            marker[2].position[2] + marker[3].position[2]) * 0.25;
-        CHECK(std::abs(marker[0].position[1] -
-            (field.sample_render_height(marker_x, marker_z) + metro_overview_urban_layer_m)) < 0.02);
-    }
+    CHECK(metro_overview_rail_layer_m < metro_overview_station_layer_m);
+    CHECK(metro_overview_structure_base_offset_m < 1.0);
+    CHECK(overview.overlay.vertices.empty());
     bool checked_dry_height = false;
     for (std::size_t index = 0; index < overview.core_vertex_count; ++index) {
         const auto& vertex = overview.terrain.vertices[index];
@@ -8647,6 +8653,27 @@ void metro_view_tests() {
     CHECK(close_overview.horizon_skirt_depth < overview.horizon_skirt_depth);
     CHECK(close_overview.overlay.indices.empty());
     CHECK(close_overview.content_hash != overview.content_hash);
+
+    const std::array<MetroOverviewStructure, 2U> overview_structures{{
+        {120.0, 80.0, 18.0, 12.0, 0.25, 24.0, 1001U, 0U},
+        {-140.0, -60.0, 32.0, 20.0, -0.4, 12.0, 1002U, 2U}}};
+    const auto structure_overview = build_metro_overview(field, nullptr, nullptr,
+        MetroZoomBand::District, nullptr, {}, true, overview_structures);
+    CHECK(structure_overview.urban_cells == overview_structures.size());
+    CHECK(structure_overview.overlay.vertices.size() == overview_structures.size() * 8U);
+    CHECK(structure_overview.overlay.indices.size() == overview_structures.size() * 36U);
+    CHECK(structure_overview.overlay.structural_values.size() ==
+        structure_overview.overlay.vertices.size());
+    CHECK(structure_overview.overlay.structural_values[0] == 42U);
+    CHECK(structure_overview.overlay.structural_values[8] == 44U);
+    CHECK(structure_overview.content_hash != overview.content_hash);
+    const auto first_structure_base = field.sample_render_height(
+        overview_structures[0].center_x, overview_structures[0].center_z) +
+        metro_overview_structure_base_offset_m;
+    CHECK(std::abs(structure_overview.overlay.vertices[0].position[1] -
+        static_cast<float>(first_structure_base)) < 0.01F);
+    CHECK(std::abs(structure_overview.overlay.vertices[4].position[1] -
+        static_cast<float>(first_structure_base + overview_structures[0].height)) < 0.01F);
 
     // Detailed and Overview use different depth layers, but their logical
     // world-space material inputs must agree at a shared surface sample. This
@@ -8805,6 +8832,10 @@ void metro_view_tests() {
     CHECK(road_overview.major_road_segments >= 2U);
     CHECK(!road_overview.overlay.indices.empty());
     CHECK(road_overview.overlay.structural_values.size() == road_overview.overlay.vertices.size());
+    CHECK(std::all_of(road_overview.overlay.structural_values.begin(),
+        road_overview.overlay.structural_values.end(), [](std::uint8_t visual) {
+            return visual == metro_overview_road_visual_code;
+        }));
     if (road_overview.overlay.vertices.size() >= 4U) {
         const auto& ribbon = road_overview.overlay.vertices;
         const double road_x = (ribbon[0].position[0] + ribbon[1].position[0]) * 0.5;
@@ -8835,7 +8866,7 @@ void metro_view_tests() {
     for (std::size_t base = 0U; base + 3U < rail_overview.overlay.vertices.size(); base += 4U) {
         const auto visual = rail_overview.overlay.structural_values[base];
         const auto& vertices = rail_overview.overlay.vertices;
-        if (visual == graphics::rail_track_visual_code) {
+        if (visual == graphics::metro_overview_rail_visual_code) {
             overview_rail_vertices += 4U;
             const double first_x = (vertices[base].position[0] + vertices[base + 1U].position[0]) * 0.5;
             const double first_z = (vertices[base].position[2] + vertices[base + 1U].position[2]) * 0.5;
@@ -8845,7 +8876,7 @@ void metro_view_tests() {
                 (field.sample_render_height(first_x, first_z) + metro_overview_rail_layer_m)) < 0.02);
             CHECK(std::abs(vertices[base + 2U].position[1] -
                 (field.sample_render_height(second_x, second_z) + metro_overview_rail_layer_m)) < 0.02);
-        } else if (visual == graphics::rail_station_visual_code) {
+        } else if (visual == graphics::metro_overview_station_visual_code) {
             const double station_x = (vertices[base].position[0] + vertices[base + 1U].position[0] +
                 vertices[base + 2U].position[0] + vertices[base + 3U].position[0]) * 0.25;
             const double station_z = (vertices[base].position[2] + vertices[base + 1U].position[2] +
@@ -8947,7 +8978,8 @@ void metro_view_tests() {
     bool surface_rail_height_changed = false;
     for (std::size_t index = 0U; index < overlay_hash_before.overlay.vertices.size() &&
         index < overlay_hash_after.overlay.vertices.size(); ++index) {
-        if (overlay_hash_before.overlay.structural_values[index] != graphics::rail_track_visual_code) continue;
+        if (overlay_hash_before.overlay.structural_values[index] !=
+            graphics::metro_overview_rail_visual_code) continue;
         surface_rail_height_changed = surface_rail_height_changed ||
             std::abs(overlay_hash_before.overlay.vertices[index].position[1] -
                 overlay_hash_after.overlay.vertices[index].position[1]) > 5.0F;

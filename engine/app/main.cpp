@@ -1915,6 +1915,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         graphics::MetroOverviewMesh metro_overview;
         std::uint64_t metro_overview_hash = 0;
         std::uint64_t metro_edit_generation = 0;
+        std::uint64_t metro_structure_generation = 0;
         struct CompletedRoadLod {
             std::uint64_t generation = 0U;
             graphics::CorridorRenderLod lod = graphics::CorridorRenderLod::Near;
@@ -1937,6 +1938,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             transport::RoadNetworkSource roads;
             rail::RailPersistentState rails;
             terrain::WaterGeographySnapshot water;
+            std::vector<graphics::MetroOverviewStructure> structures;
             bool aggregate_overlay = true;
         };
         std::mutex road_lod_prewarm_mutex;
@@ -2768,6 +2770,40 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 schedule_road_lod_prewarm(graphics::CorridorRenderLod::Medium);
             }
         };
+        const auto capture_metro_overview_structures = [&](graphics::MetroZoomBand band) {
+            std::vector<graphics::MetroOverviewStructure> structures;
+            if (band < graphics::MetroZoomBand::District || visual_scene == L"terrain-showcase")
+                return structures;
+            structures.reserve(parcel_buildings.buildings().size() +
+                utility_facility_placements.size());
+            for (const auto& entity : parcel_buildings.buildings()) {
+                if (entity.lifecycle == building::BuildingLifecycleState::Vacant ||
+                    entity.lifecycle == building::BuildingLifecycleState::Planned ||
+                    entity.lifecycle == building::BuildingLifecycleState::Demolished) continue;
+                const auto* parcel = parcel_buildings.find(entity.parcel);
+                if (parcel == nullptr) continue;
+                const double completed_height = std::max(2.8,
+                    static_cast<double>(std::max<std::uint16_t>(
+                        std::uint16_t{1}, entity.floor_count)) * 3.2);
+                const double visible_height = entity.lifecycle ==
+                    building::BuildingLifecycleState::UnderConstruction ?
+                    std::max(2.5, completed_height * 0.45) : completed_height;
+                structures.push_back({parcel->footprint.center_x, parcel->footprint.center_z,
+                    parcel->footprint.width, parcel->footprint.depth, parcel->footprint.rotation,
+                    visible_height, entity.variation_seed == 0U ? entity.id : entity.variation_seed,
+                    static_cast<std::uint8_t>(entity.land_use)});
+            }
+            for (const auto& facility : utility_facility_placements) {
+                double height = 14.0;
+                if (facility.kind == ui::UtilityFacilityKind::WaterPlant) height = 30.0;
+                else if (facility.kind == ui::UtilityFacilityKind::OilPowerPlant) height = 38.0;
+                structures.push_back({facility.x, facility.z, facility.width, facility.depth,
+                    facility.rotation, height,
+                    facility.id ^ (static_cast<std::uint64_t>(facility.kind) << 56U),
+                    static_cast<std::uint8_t>(building::BuildingUse::Industrial)});
+            }
+            return structures;
+        };
         const auto metro_overview_request_hash = [&](graphics::MetroZoomBand band,
             transport::RoadWorldPosition center) {
             auto hash = metro_edit_generation ^ road_source.state_hash() ^ rail_network.state_hash();
@@ -2778,6 +2814,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             hash ^= static_cast<std::uint64_t>(std::llround(center.x));
             hash ^= static_cast<std::uint64_t>(std::llround(center.y)) << 1U;
             hash ^= water_geography.state_hash();
+            if (band >= graphics::MetroZoomBand::District)
+                hash ^= metro_structure_generation + 0xD6E8FEB86659FD93ULL;
             return hash;
         };
         const auto drain_metro_overview_prewarm = [&] {
@@ -2825,6 +2863,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             request.roads = road_source;
             request.rails = rail_network.capture_persistent_state();
             request.water = water_geography;
+            request.structures = capture_metro_overview_structures(band);
             request.aggregate_overlay = visual_scene != L"terrain-showcase";
             {
                 std::scoped_lock lock(road_lod_prewarm_mutex);
@@ -2864,7 +2903,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         completed.mesh = std::make_unique<graphics::MetroOverviewMesh>(
                             graphics::build_metro_overview(terrain_snapshot, &request.roads,
                                 &rail_snapshot, request.band, &request.water, request.center,
-                                request.aggregate_overlay));
+                                request.aggregate_overlay, request.structures));
                     } catch (const std::exception& exception) {
                         completed.error = exception.what();
                     }
@@ -3104,6 +3143,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             authored_building_metrics = metrics;
             authored_building_revision = revision;
             authored_building_revision_valid = true;
+            ++metro_structure_generation;
             authored_building_upload_required = true;
             return true;
         };
@@ -7640,7 +7680,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 const auto previous_tile_size = zoom_tile_size;
                 const auto previous_visual_step = zoom_visual_step;
                 update_zoom_lod(camera.world_height);
-                const auto desired_road_lod = graphics::corridor_render_lod_for_camera(camera.world_height);
+                const auto desired_road_lod = graphics::corridor_render_lod_for_camera(
+                    camera.world_height, active_road_lod);
                 refresh_road_lod_prewarm(desired_road_lod);
                 const auto residency_radius = graphics::metro_draw_detailed_terrain(zoom_band) ?
                     graphics::camera_residency_radius(
@@ -7846,7 +7887,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         } else {
                             metro_overview = graphics::build_metro_overview(
                                 terrain_heightfield, &road_source, &rail_network, zoom_band, &water_geography,
-                                overview_center, visual_scene != L"terrain-showcase");
+                                overview_center, visual_scene != L"terrain-showcase",
+                                capture_metro_overview_structures(zoom_band));
                             renderer.update_metro_overview(metro_overview);
                             overview_changed = true;
                         }
@@ -10134,7 +10176,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 }
                 const auto run_render_prewarm = [&] {
                 const auto upload_desired_road_lod =
-                    graphics::corridor_render_lod_for_camera(camera.world_height);
+                    graphics::corridor_render_lod_for_camera(camera.world_height, active_road_lod);
                 std::size_t prewarm_upload_budget = 4U * 1024U * 1024U;
                 auto staging_road_lod = upload_desired_road_lod;
                 if (staging_road_lod == active_road_lod) {

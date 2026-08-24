@@ -398,7 +398,7 @@ Inspect: Building, Parcel, Road, RailTrack, Station, Depot, Service, Utility, Ci
 - Terrain material: height / slope / water proximity / preset / 大中ノイズ → grass, soil, rock, shore。距離 LOD。VRAM はマップサイズに比例させない
 - Roads: `RoadRenderPageCache`。DEFAULT heap。交通色は別 `R8_UINT` ストリーム（5 段階 V/C）。パンで幾何 rebuild しない
 - Buildings: GPU instancing。安定 BuildingId。容量増は候補スロット末尾追加。人口減だけで再配置しない。VisualLot は法的パーセルではない
-- Metropolitan: 256 km overview メッシュ、都市密度フットプリント、主要道路/鉄道リボン。City 以上は詳細建物カリング
+- Metropolitan: 256 km overview メッシュ、実parcel由来の簡略建物シルエット、中立色の主要道路/鉄道リボン。City 以上は詳細建物をカリングし簡略表現へ連続移行
 - オーディオ: フィードバックのみ。UI/Construction/Notification/Transport/Ambient/Music。hash 非依存
 - アセット: `.masset` (`MPLX` ヘッダ)、建物 `.mtx`、テクスチャ manifest。実行ファイル相対で解決
 

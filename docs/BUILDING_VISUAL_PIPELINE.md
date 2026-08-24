@@ -36,6 +36,13 @@ transient road, zoning, facility, rail, or cursor previews. Pointer movement,
 overlay refreshes, and ordinary occupancy ticks therefore no longer rebuild,
 copy, or upload the whole city.
 
+At the 3 km District boundary the detailed authored mesh is replaced by a
+camera-independent overview snapshot of the same parcel footprints, rotations,
+floor-derived heights, construction state, land use, and stable visual seeds.
+City and Metropolitan therefore retain the real city silhouette rather than a
+generated density tile. This overview revision changes with building geometry,
+not with population or occupancy ticks.
+
 The GPU instance layout is 40 bytes: position, rotation/scale, archetype size,
 asset ID, and packed visual flags. Missing asset IDs fall back to the first
 validated catalog asset. An empty or invalid catalog is rejected at projection

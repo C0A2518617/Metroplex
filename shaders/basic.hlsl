@@ -16,6 +16,16 @@ float4 trafficColor(uint value) {
     if (value == 22) return float4(0.10f, 0.28f, 0.36f, 1.0f);
     if (value == 23) return float4(0.08f, 0.20f, 0.28f, 1.0f);
     if (value == 21) return float4(0.66f, 0.30f, 0.88f, 1.0f);
+    // Satellite/overview structures use subdued roof colors instead of zone
+    // colors. Their real footprint and land use drive the aerial composite.
+    if (value == 42) return float4(0.38f, 0.40f, 0.42f, 1.0f); // residential
+    if (value == 43) return float4(0.31f, 0.35f, 0.38f, 1.0f); // commercial
+    if (value == 44) return float4(0.48f, 0.46f, 0.41f, 1.0f); // industrial
+    if (value == 45) return float4(0.34f, 0.37f, 0.39f, 1.0f); // mixed
+    if (value == 46) return float4(0.28f, 0.32f, 0.37f, 1.0f); // office
+    if (value == 47) return float4(0.14f, 0.15f, 0.16f, 1.0f); // overview road
+    if (value == 48) return float4(0.20f, 0.19f, 0.18f, 1.0f); // overview rail
+    if (value == 49) return float4(0.36f, 0.37f, 0.36f, 1.0f); // overview station
     if (value >= 10 && value <= 16) {
         float t = (value - 10) / 6.0f;
         return float4(0.10f + 0.18f * t, 0.22f + 0.30f * t, 0.12f + 0.12f * t, 1.0f);
@@ -594,8 +604,15 @@ float4 mainPS(PixelInput input) : SV_TARGET {
         lit = saturate(lit + railSpec * (1.0f - roughness) * 0.07f * sunColor * daylight +
             railMoonSpec * (1.0f - roughness) * 0.035f * moonColor);
     }
+    const bool overviewStructure = input.traffic >= 42U && input.traffic <= 46U;
+    const bool overviewTransport = input.traffic >= 47U && input.traffic <= 49U;
+    if (overviewStructure) {
+        const float roofVariation = (float(hash_u32(input.assetMaterial) & 255U) / 255.0f - 0.5f) * 0.16f;
+        lit *= 1.0f + roofVariation;
+    }
     if (!waterSurface && input.traffic != 254U &&
-        (input.roadProfile != 0U || input.traffic == 40U || input.traffic == 41U)) {
+        (input.roadProfile != 0U || input.traffic == 40U || input.traffic == 41U ||
+            overviewStructure || overviewTransport)) {
         float3 dpdx = ddx(input.worldPosition);
         float3 dpdy = ddy(input.worldPosition);
         float3 normal = normalize(cross(dpdx, dpdy));
@@ -657,6 +674,14 @@ float4 mainPS(PixelInput input) : SV_TARGET {
                 abs(input.roadCoordinates.x - lampSide));
             const float lightPool = validLamp ? longitudinalFalloff * lateralFalloff : 0.0f;
             lit += float3(1.0f, 0.68f, 0.31f) * lightPool * nightFactor * 0.52f;
+        }
+        if (overviewStructure && nightFactor > 0.01f) {
+            const float occupied = water_hash01(input.worldPosition.xz,
+                seedLo ^ seedHi ^ (input.traffic * 0x9e3779b9U), 18.0f);
+            const float windowField = smoothstep(0.58f, 0.82f, occupied);
+            const float3 cityLight = input.traffic == 44U ? float3(1.0f, 0.58f, 0.26f) :
+                float3(1.0f, 0.76f, 0.44f);
+            lit += cityLight * windowField * nightFactor * 0.52f;
         }
     }
     if (debugMode == 0) {

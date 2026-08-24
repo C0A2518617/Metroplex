@@ -194,9 +194,32 @@ CorridorRenderSection build_corridor_render_section(
 }
 
 CorridorRenderLod corridor_render_lod_for_camera(double world_height) noexcept {
-    if (!std::isfinite(world_height) || world_height <= 96.0) return CorridorRenderLod::Near;
-    if (world_height <= 640.0) return CorridorRenderLod::Medium;
+    if (!std::isfinite(world_height) || world_height <= corridor_near_maximum_world_height)
+        return CorridorRenderLod::Near;
+    if (world_height <= corridor_medium_maximum_world_height) return CorridorRenderLod::Medium;
     return CorridorRenderLod::Far;
+}
+
+CorridorRenderLod corridor_render_lod_for_camera(
+    double world_height, CorridorRenderLod current) noexcept {
+    if (!std::isfinite(world_height)) return CorridorRenderLod::Near;
+    const double lower = 1.0 - corridor_lod_hysteresis_ratio;
+    const double upper = 1.0 + corridor_lod_hysteresis_ratio;
+    switch (current) {
+    case CorridorRenderLod::Near:
+        return world_height > corridor_near_maximum_world_height * upper ?
+            corridor_render_lod_for_camera(world_height) : CorridorRenderLod::Near;
+    case CorridorRenderLod::Medium:
+        if (world_height < corridor_near_maximum_world_height * lower)
+            return CorridorRenderLod::Near;
+        if (world_height > corridor_medium_maximum_world_height * upper)
+            return CorridorRenderLod::Far;
+        return CorridorRenderLod::Medium;
+    case CorridorRenderLod::Far:
+        return world_height < corridor_medium_maximum_world_height * lower ?
+            corridor_render_lod_for_camera(world_height) : CorridorRenderLod::Far;
+    }
+    return corridor_render_lod_for_camera(world_height);
 }
 
 } // namespace metroplex::graphics

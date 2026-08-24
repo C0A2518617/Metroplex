@@ -1051,11 +1051,13 @@ RoadRenderMesh build_road_segment_mesh(const transport::RoadNetworkSource& sourc
             }
         }
 
-        if (lod == CorridorRenderLod::Near && furniture_end - furniture_start > scale * 4.0) {
+        if (lod != CorridorRenderLod::Far && furniture_end - furniture_start > scale * 4.0) {
+            const bool simplified_lights = lod == CorridorRenderLod::Medium;
             const double spacing = scale *
                 (presentation.road_class == RoadPresentationClass::Expressway ? 38.0 :
                 (presentation.road_class == RoadPresentationClass::Arterial ? 28.0 :
-                (presentation.road_class == RoadPresentationClass::Collector ? 34.0 : 26.0)));
+                (presentation.road_class == RoadPresentationClass::Collector ? 34.0 : 26.0))) *
+                (simplified_lights ? 2.0 : 1.0);
             const double pole_height = scale *
                 (presentation.road_class == RoadPresentationClass::Expressway ? 10.0 :
                 (presentation.road_class == RoadPresentationClass::Local ? 6.5 : 8.0));
@@ -1065,11 +1067,10 @@ RoadRenderMesh build_road_segment_mesh(const transport::RoadNetworkSource& sourc
                 (presentation.road_class == RoadPresentationClass::Local ? 1.35 : 1.8);
             std::size_t light_index = 0U;
             const auto furniture_length = furniture_end - furniture_start;
-            const bool short_local = presentation.road_class == RoadPresentationClass::Local &&
-                furniture_length < spacing * 0.75;
-            const auto first_light = short_local ?
+            const bool short_segment = furniture_length < spacing * 0.75;
+            const auto first_light = short_segment ?
                 (furniture_start + furniture_end) * 0.5 : furniture_start + spacing * 0.5;
-            const auto last_light = short_local ? first_light : furniture_end - spacing * 0.25;
+            const auto last_light = short_segment ? first_light : furniture_end - spacing * 0.25;
             for (double distance = first_light;
                 distance <= last_light + epsilon; distance += spacing, ++light_index) {
                 transport::RoadGeometryPoint point{}, tangent{};
@@ -1101,17 +1102,21 @@ RoadRenderMesh build_road_segment_mesh(const transport::RoadNetworkSource& sourc
                     profile_code, RoadRenderStreetLight);
                 const auto arm_direction_x = normal.x * inward_sign;
                 const auto arm_direction_z = normal.y * inward_sign;
+                if (!simplified_lights) {
+                    append_oriented_box(mesh,
+                        pole_position.x + arm_direction_x * arm_length * 0.5,
+                        base_height + pole_height - pole_width,
+                        pole_position.y + arm_direction_z * arm_length * 0.5,
+                        arm_direction_x, arm_direction_z, arm_length * 0.5, pole_width * 0.42,
+                        pole_width, profile_code, RoadRenderStreetLight);
+                }
+                const double medium_head_offset = simplified_lights ? arm_length * 0.30 : arm_length;
                 append_oriented_box(mesh,
-                    pole_position.x + arm_direction_x * arm_length * 0.5,
-                    base_height + pole_height - pole_width,
-                    pole_position.y + arm_direction_z * arm_length * 0.5,
-                    arm_direction_x, arm_direction_z, arm_length * 0.5, pole_width * 0.42,
-                    pole_width, profile_code, RoadRenderStreetLight);
-                append_oriented_box(mesh,
-                    pole_position.x + arm_direction_x * arm_length,
+                    pole_position.x + arm_direction_x * medium_head_offset,
                     base_height + pole_height - pole_width * 1.4,
-                    pole_position.y + arm_direction_z * arm_length,
-                    tangent.x, tangent.y, scale * 0.34, scale * 0.18, scale * 0.12,
+                    pole_position.y + arm_direction_z * medium_head_offset,
+                    tangent.x, tangent.y, scale * (simplified_lights ? 0.42 : 0.34),
+                    scale * (simplified_lights ? 0.22 : 0.18), scale * 0.12,
                     profile_code, RoadRenderLampHead);
                 ++mesh.streetlight_count;
             }

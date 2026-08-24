@@ -20,17 +20,21 @@ inline constexpr double metro_minimum_visible_width_m = 128000.0;
 inline constexpr double metro_design_aspect = 16.0 / 9.0;
 inline constexpr double metro_overview_extent_m = 262144.0;
 // The overview carries kilometre-scale relief while roads, rails, stations,
-// and urban-density markers use a separate overlay. 97^2 keeps a 2.7 km sample
+// and authored city structures use a separate overlay. 97^2 keeps a 2.7 km sample
 // at the 256 km band and reduces synchronous band-transition generation to a
 // quarter of the former 257^2 workload.
 inline constexpr std::uint32_t metro_overview_resolution = 97;
 inline constexpr float metro_overview_depth_separation_m = 0.75F;
-// Semantic overlay layers are deliberately separated in world Y. Their order
-// removes coplanar road/rail/urban intersections without extra draw calls.
+// Semantic transport overlay layers are deliberately separated in world Y.
+// Overview structures remain grounded; only a tiny offset prevents terrain
+// z-fighting at their bottom edge.
 inline constexpr double metro_overview_road_layer_m = 8.0;
 inline constexpr double metro_overview_rail_layer_m = 10.0;
-inline constexpr double metro_overview_urban_layer_m = 12.0;
 inline constexpr double metro_overview_station_layer_m = 14.0;
+inline constexpr double metro_overview_structure_base_offset_m = 0.08;
+inline constexpr std::uint8_t metro_overview_road_visual_code = 47U;
+inline constexpr std::uint8_t metro_overview_rail_visual_code = 48U;
+inline constexpr std::uint8_t metro_overview_station_visual_code = 49U;
 inline constexpr double metro_overview_transport_sample_spacing_m = 64.0;
 inline constexpr std::size_t metro_overview_transport_max_segments = 4096U;
 inline constexpr double metro_horizon_skirt_depth_ratio = 1.0 / 32.0;
@@ -54,6 +58,20 @@ struct MetroSurfaceCoverageState {
     bool detailed_valid = false;
     bool overview_valid = false;
     bool fallback_valid = false;
+};
+
+// Camera-independent snapshot consumed by the asynchronous Overview builder.
+// It deliberately contains no simulation pointers so a far-view roof/block
+// composite can be rebuilt safely while the live city continues to tick.
+struct MetroOverviewStructure {
+    double center_x = 0.0;
+    double center_z = 0.0;
+    double width = 0.0;
+    double depth = 0.0;
+    double rotation = 0.0;
+    double height = 0.0;
+    std::uint64_t visual_seed = 0U;
+    std::uint8_t use = 0U;
 };
 
 [[nodiscard]] double visible_world_width(double world_height, double aspect) noexcept;
@@ -116,6 +134,7 @@ struct MetroOverviewMesh {
     MetroZoomBand band = MetroZoomBand::Metropolitan,
     const terrain::WaterGeographySnapshot* water = nullptr,
     transport::RoadWorldPosition center = {},
-    bool aggregate_overlay = true);
+    bool aggregate_overlay = true,
+    std::span<const MetroOverviewStructure> structures = {});
 
 } // namespace metroplex::graphics
