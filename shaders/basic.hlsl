@@ -651,12 +651,12 @@ float4 mainPS(PixelInput input) : SV_TARGET {
             const uint segmentParity = (input.assetMaterial >> 30U) & 1U;
             const bool minimumSide = (uint(abs(lampIndex)) + segmentParity) % 2U == 0U;
             const float lampSide = minimumSide ? -0.88f : 0.88f;
-            const float longitudinalFalloff = 1.0f - smoothstep(spacing * 0.08f,
-                spacing * 0.38f, alongDistance);
-            const float lateralFalloff = 1.0f - smoothstep(0.08f, 1.75f,
+            const float longitudinalFalloff = 1.0f - smoothstep(spacing * 0.06f,
+                spacing * 0.43f, alongDistance);
+            const float lateralFalloff = 1.0f - smoothstep(0.04f, 1.92f,
                 abs(input.roadCoordinates.x - lampSide));
             const float lightPool = validLamp ? longitudinalFalloff * lateralFalloff : 0.0f;
-            lit += float3(1.0f, 0.64f, 0.25f) * lightPool * nightFactor * 0.24f;
+            lit += float3(1.0f, 0.68f, 0.31f) * lightPool * nightFactor * 0.52f;
         }
     }
     if (debugMode == 0) {

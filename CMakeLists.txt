@@ -53,6 +53,7 @@ set(METROPLEX_ENGINE_SOURCES
     engine/graphics/corridor_render.cpp
     engine/graphics/junction_render.cpp
     engine/graphics/road_render.cpp
+    engine/graphics/road_activity.cpp
     engine/graphics/rail_render.cpp
     engine/graphics/road_visuals.cpp
     engine/graphics/residential_buildings.cpp

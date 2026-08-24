@@ -3,7 +3,7 @@
 Codex向け開発タスク。マーケティング作業、Steamworks入力、動画制作等は含めない。
 
 - 最終更新: 2026-08-24
-- 基準commit: `7a0552a`
+- 基準commit: `84c8ade`
 - 作業branch: `codex/asset-builder-phase1`
 - 必須ビルド: `web-ui-release`
 - 現在の最優先目標: **8/24のSteam Store Screenshot撮影**
@@ -121,6 +121,7 @@ Codex向け開発タスク。マーケティング作業、Steamworks入力、�
 - [x] 2026-08-23 人口・雇用・住宅・交通の権威データ統合後に`web-ui-release` build、全CTest 20 / 20成功。50,000人 / 1,024物件benchmarkはsteady 564 fps（1% low 80.9 fps）、一斉建設456 fps（1% low 49.8 fps）
 - [x] 2026-08-23 開発圧力診断・用途別空室率・保留理由履歴追加後に`web-ui-release` build、全CTest 20 / 20、Web UI verifier成功。50,000人benchmarkはsteady 558 fps（1% low 82.8 fps）、一斉建設520 fps（1% low 59.0 fps）
 - [x] 2026-08-24 密度別parcel間口（低8m / 中12m / 高・特化18m）、高密度8棟の幅広podium / wing構成、旧セーブの占有区画保護とfootprint再fit後に`web-ui-release`全target build、全CTest 20 / 20、Web UI verifier、固定45度の昼夜建物capture成功。50,000人benchmarkはsteady 544 fps（1% low 72.3 fps）、一斉建設466 fps（1% low 57.1 fps）。一斉建設のstrict 60 fps lowは未達のためperformance 3-run課題は継続
+- [x] 2026-08-24 代表車両 / 歩行者、軽量FXAA、建物寸法・色差、用途別敷地小物、入口 / 道路灯の夜間局所照明、permit cohortによる着工分散後に`web-ui-release`全target build、全CTest 20 / 20、Web UI verifier、固定45度の昼夜12枚capture成功。50,000人benchmarkはsteady 542.9 fps（1% low 82.2 fps）、同期建設負荷484.9 fps（1% low 56.8 fps）
 - [ ] 現HEADのperformance 3-runと60分soak
 
 主な直近commit:
@@ -247,6 +248,9 @@ New Gameとプレイヤーの道路・ゾーン操作へ接続したvertical sli
 - [x] 石炭 / 石油 / 原子力 / メガソーラー / 風車 / 給水塔 / 揚水ポンプ / 下水ポンプ / 下水処理 / 埋立地 / 焼却場の11 ProjectをAI Commandから再生成可能にする
 - [x] City Feedの固定demo記事を除去し、建設結果、Advisor診断、News Feedを重要度filter、badge、詳細記事、toastへ接続する。live toastも対応記事を開き、人口も床面積も0の都市ではutility capacity incidentを発生させない
 - [x] 写真由来の不透明utility材は最粗mipの平均色で描画し、カメラ移動時の側面micro-grainを抑制する。窓とalpha mask fenceは必要なdetailを維持する
+- [x] 集約道路flowから決定論的かつ上限付きの車・トラック・歩行者を描画する。個別AIやsave entityは作らず、交通量0では表示しない
+- [x] 建物ごとに小幅な高さ・色差を与え、用途別の基礎、入口、植栽、搬入口、工事資材を同一authored meshへ追加して画一的な更地感を抑える
+- [x] 大規模な一括ゾーニングは1更新あたり2–8件、4 permit cohortへ決定論的に分散し、初回住宅bootstrapを妨げず建設開始の一斉波を抑える
 - [x] World Save v17へparcel/building lifecycle、同一building identity、選択Asset revisionを格納し、v14–16は道路・zoneから再構築する互換経路を維持する
 - [x] 完成した商業 / 工業 / オフィス建物の用途別収容力を実求人枠としてAggregate Economyへ渡し、都市全体の労働力を住宅chunk外の職場にも配分する。建設中・廃墟・解体済みは求人に含めず、就業履歴は充足済み求人から生成する
 - [x] 1人単位の外部転入を累積人口構成へ丸め、転入者が全員非就労年齢になる問題を修正。旧セーブの特徴的なall-senior aggregateは読み込み時に補正し、人口→労働力→C / I / O雇用を接続する
@@ -271,12 +275,12 @@ New Gameとプレイヤーの道路・ゾーン操作へ接続したvertical sli
 
 - [x] Directional shadow + PCF基盤
 - [x] Half-resolution SSAO基盤
-- [ ] Anti-Aliasing
-- [ ] Bloom
+- [x] Anti-Aliasing — tone-map前の軽量FXAAを実装
+- [~] Bloom — tone-map内の限定的なhighlight bloomのみ。本格的な多段blurは未実装
 - [x] HDR / ACES Tonemapping基盤
 - [x] Exposure基盤
 - [~] Reflection — 廉価specular基盤から品質を引き上げる
-- [~] Emission — station/train/buildingを含む夜景の統一が未完
+- [~] Emission — 建物窓、商業 / オフィス入口、道路灯の局所照明は接続。station/trainを含む夜景の統一は未完
 - [x] Atmospheric / Distance Fog基盤
 - [x] Day / Night Lighting基盤
 - [~] Material表現改善

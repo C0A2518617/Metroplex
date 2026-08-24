@@ -365,7 +365,7 @@ for the fixed-scene measurements.
 
 The economy workload is an **Experimental Aggregate Economy Prototype**. It reports All-Hot versus Hot/Warm/Cold timing and fidelity for employment, production, inventory, demand, prices, income, and trade. See [docs/ECONOMY.md](docs/ECONOMY.md) for ownership, tick ordering, invariants, and scope limits.
 
-The mobility workload is an **Experimental Aggregate Mobility Demand Prototype**. It reports sparse passenger/freight OD demand, candidate scaling, conservation residuals, refresh amortization, and deterministic state hashes. The `network_assignment` workload continues from those OD flows through a synthetic CSR road grid and reports aggregate link-flow assignment, capacity diagnostics, cache behavior, and determinism. Neither workload simulates vehicles. See [docs/TRANSPORT.md](docs/TRANSPORT.md).
+The mobility workload is an **Experimental Aggregate Mobility Demand Prototype**. It reports sparse passenger/freight OD demand, candidate scaling, conservation residuals, refresh amortization, and deterministic state hashes. The `network_assignment` workload continues from those OD flows through a synthetic CSR road grid and reports aggregate link-flow assignment, capacity diagnostics, cache behavior, and determinism. Neither workload simulates individual vehicle agents. The game renderer instead derives a bounded deterministic sample of visible cars, trucks, and pedestrians from aggregate link flow, so road activity remains consistent with the authoritative transport totals without creating one simulation entity per road user. See [docs/TRANSPORT.md](docs/TRANSPORT.md).
 
 ## Asset compiler
 

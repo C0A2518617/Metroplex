@@ -443,6 +443,16 @@ ParcelBuildingMetrics ParcelBuildingSystem::tick(std::uint64_t tick_value,
     if (inputs.size() != dirty_chunks_.size()) { metrics_.stable = false; return metrics_; }
     if (!force && has_update_tick_ && tick_value - last_update_tick_ < config_.update_period) return metrics_;
     std::uint32_t evaluated = 0U, starts = 0U;
+    // Scale permit throughput slowly with the developed map rather than
+    // allowing every eligible lot to break ground in the same update. Four
+    // deterministic permit cohorts spread a zoning wave over several updates
+    // without persisting another timer in every parcel.
+    const auto natural_start_limit = static_cast<std::uint32_t>(std::clamp<std::size_t>(
+        2U + parcels_.size() / 128U, 2U, 8U));
+    const auto start_limit = std::min(config_.maximum_starts, natural_start_limit);
+    constexpr std::uint64_t permit_cohorts = 4U;
+    const auto permit_cohort = (tick_value / std::max<std::uint64_t>(1U,
+        config_.update_period)) % permit_cohorts;
     defer_metric_refresh_ = true;
     for (; evaluated < config_.maximum_parcel_evaluations && !parcels_.empty(); ++evaluated) {
         const auto index = static_cast<std::size_t>(parcel_cursor_++ % parcels_.size()); auto& parcel = parcels_[index];
@@ -462,7 +472,12 @@ ParcelBuildingMetrics ParcelBuildingSystem::tick(std::uint64_t tick_value,
         if (reason == DevelopmentRejectionReason::None &&
             inputs[parcel.chunk_index].starter_bootstrap && starts > 0U)
             reason = DevelopmentRejectionReason::RateLimited;
-        if (reason == DevelopmentRejectionReason::None && starts >= config_.maximum_starts) reason = DevelopmentRejectionReason::RateLimited;
+        if (reason == DevelopmentRejectionReason::None && parcels_.size() >= 32U &&
+            !inputs[parcel.chunk_index].starter_bootstrap &&
+            splitmix64(config_.seed ^ parcel.id) % permit_cohorts != permit_cohort)
+            reason = DevelopmentRejectionReason::RateLimited;
+        if (reason == DevelopmentRejectionReason::None && starts >= start_limit)
+            reason = DevelopmentRejectionReason::RateLimited;
         if (reason != DevelopmentRejectionReason::None) { ++metrics_.rejected_reasons[static_cast<std::size_t>(reason)]; continue; }
         if (start_development(parcel, use, inputs[parcel.chunk_index], tick_value).id != 0U) ++starts;
     }
@@ -641,6 +656,11 @@ bool ParcelBuildingSystem::restore_persistent_state(const ParcelBuildingPersiste
     // density-aware lot assembly can create new medium/high-density parcels.
     restored_config.maximum_frontage = std::max(
         restored_config.maximum_frontage, config_.maximum_frontage);
+    // Saves made before permit staggering stored the former 64-start default.
+    // Adopt the executable's safer ceiling while preserving stricter custom
+    // configurations and all authoritative building/parcel state.
+    restored_config.maximum_starts = std::min(
+        restored_config.maximum_starts, config_.maximum_starts);
     ParcelBuildingSystem candidate(state.dirty_chunks.size(), restored_config); candidate.parcels_ = state.parcels; candidate.buildings_ = state.buildings; candidate.dirty_chunks_ = state.dirty_chunks; candidate.parcel_begin_by_chunk_ = state.parcel_begin_by_chunk; candidate.parcel_count_by_chunk_ = state.parcel_count_by_chunk; candidate.metrics_ = state.metrics; candidate.next_parcel_id_ = state.next_parcel_id; candidate.next_building_id_ = state.next_building_id; candidate.chunk_aggregates_ = state.chunk_aggregates; candidate.municipality_aggregates_ = state.municipality_aggregates; candidate.parcel_cursor_ = state.parcel_cursor; candidate.building_cursor_ = state.building_cursor; candidate.last_update_tick_ = state.last_update_tick; candidate.has_update_tick_ = state.has_update_tick; candidate.asset_bindings_ = state.asset_bindings;
     candidate.rebuild_chunk_index(); if (!candidate.validate_invariants()) return fail("invalid parcel/building persistent state"); candidate.recompute_hash(); if (state.metrics.state_hash != 0U && candidate.metrics_.state_hash != state.metrics.state_hash) return fail("parcel/building state hash mismatch"); *this = std::move(candidate); return true;
 }

@@ -6,7 +6,10 @@ The transport prototype is an aggregate pipeline. It turns the existing chunk
 and economy aggregates into sparse passenger and freight origin-destination
 (OD) flows, assigns those OD pairs to a compact directed road graph, and feeds
 congested travel cost back into chunk accessibility and commute burden. It does
-not simulate individual vehicles or commuters.
+not simulate individual vehicles or commuters. The renderer projects a bounded,
+deterministic sample of cars, trucks, and pedestrians from aggregate segment
+flow. Those figures are moving visual representatives, not authoritative agents,
+and therefore do not own routes, households, jobs, collisions, or save records.
 
 The ownership boundary is:
 
@@ -18,6 +21,7 @@ The ownership boundary is:
 | Passenger and freight OD demand | `AggregateMobilityDemand` |
 | Sparse road graph, aggregate link flows, and congestion cost | `RoadNetwork`, `AggregateNetworkAssignment`, and `AggregateCongestionAssignment` |
 | Commuting accessibility, burden, traffic volume, and V/C feedback | `AggregateTransportDemand` |
+| Representative road users for presentation | `build_representative_road_activity()` from aggregate link flow |
 | Individual vehicles and detailed traffic | Future transport phases |
 
 Freight therefore consumes the economy's current-interval exports/imports. It

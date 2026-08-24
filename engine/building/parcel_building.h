@@ -135,7 +135,9 @@ struct ParcelBuildingConfig {
     std::uint32_t update_period = 8;
     std::uint32_t maximum_parcel_evaluations = 512;
     std::uint32_t maximum_building_evaluations = 512;
-    std::uint32_t maximum_starts = 64;
+    // Construction permits are intentionally a small visual/economic stream.
+    // Large synchronized waves make both the city and the frame time jump.
+    std::uint32_t maximum_starts = 8;
     double development_threshold = 0.44;
     double redevelopment_threshold = 0.70;
     double minimum_utility_service = 0.35;

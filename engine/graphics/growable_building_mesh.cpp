@@ -67,6 +67,7 @@ constexpr std::uint64_t construction_steps = 16U;
 constexpr std::uint32_t window_schedule_marker = 1U << 22U;
 constexpr std::uint32_t window_use_shift = 16U;
 constexpr std::uint32_t window_pattern_shift = 18U;
+constexpr std::uint32_t authored_material_marker = 0x80000000U;
 
 std::uint32_t window_use_code(assets::GrowableBuildingUse use) noexcept {
     switch (use) {
@@ -169,19 +170,149 @@ bool append_transformed(RoadRenderMesh& destination, const RoadRenderMesh& sourc
     const auto lighting_metadata = window_schedule_marker |
         (window_use_code(use) << window_use_shift) |
         (lighting_pattern << window_pattern_shift);
+    const auto tint_seed = building_id ^ (building_id >> 17U) ^
+        (static_cast<std::uint64_t>(window_use_code(use)) << 41U);
+    const std::array<float, 3> tint{
+        0.94F + static_cast<float>(tint_seed & 0x0FU) * (0.07F / 15.0F),
+        0.95F + static_cast<float>((tint_seed >> 4U) & 0x0FU) * (0.06F / 15.0F),
+        0.94F + static_cast<float>((tint_seed >> 8U) & 0x0FU) * (0.08F / 15.0F)};
+    const auto height_range = use == assets::GrowableBuildingUse::Industrial ? 0.10F : 0.22F;
+    const auto height_factor = 1.0F - height_range * 0.5F +
+        static_cast<float>((tint_seed >> 12U) & 0x1FU) * (height_range / 31.0F);
     destination.vertices.reserve(destination.vertices.size() + source.vertices.size());
     for (auto vertex : source.vertices) {
         const auto x = vertex.position[0] * scale;
         const auto z = vertex.position[2] * scale;
         vertex.position[0] = static_cast<float>(parcel.footprint.center_x) + x * cosine - z * sine;
-        vertex.position[1] = ground_height + vertex.position[1] * scale;
+        vertex.position[1] = ground_height + vertex.position[1] * scale * height_factor;
         vertex.position[2] = static_cast<float>(parcel.footprint.center_z) + x * sine + z * cosine;
+        vertex.color[0] = std::clamp(vertex.color[0] * tint[0], 0.0F, 1.0F);
+        vertex.color[1] = std::clamp(vertex.color[1] * tint[1], 0.0F, 1.0F);
+        vertex.color[2] = std::clamp(vertex.color[2] * tint[2], 0.0F, 1.0F);
         vertex.asset_material |= lighting_metadata;
         destination.vertices.push_back(vertex);
     }
     destination.indices.reserve(destination.indices.size() + source.indices.size());
     for (const auto index : source.indices) destination.indices.push_back(base + index);
     return true;
+}
+
+std::uint32_t authored_material_flags(float reflectivity, float roughness,
+    float emission = 0.0F) noexcept {
+    const auto encode = [](float value) noexcept {
+        return static_cast<std::uint32_t>(std::lround(
+            std::clamp(value, 0.0F, 1.0F) * 255.0F));
+    };
+    return authored_material_marker | encode(reflectivity) |
+        (encode(roughness) << 8U) | (encode(emission) << 16U);
+}
+
+bool append_local_box(RoadRenderMesh& mesh, const building::ParcelRecord& parcel,
+    float center_x, float center_y, float center_z, float width, float height, float depth,
+    const std::array<float, 4>& color, std::uint32_t material,
+    std::uint32_t asset_metadata = 0U) {
+    if (mesh.vertices.size() + 8U > maximum_vertices ||
+        mesh.indices.size() + 36U > maximum_indices || width <= 0.0F ||
+        height <= 0.0F || depth <= 0.0F) return false;
+    const auto sine = static_cast<float>(std::sin(parcel.footprint.rotation));
+    const auto cosine = static_cast<float>(std::cos(parcel.footprint.rotation));
+    const auto half_width = width * 0.5F;
+    const auto half_depth = depth * 0.5F;
+    const auto base = static_cast<std::uint32_t>(mesh.vertices.size());
+    for (std::uint32_t upper = 0U; upper < 2U; ++upper) {
+        for (std::uint32_t corner = 0U; corner < 4U; ++corner) {
+            const auto local_x = center_x +
+                ((corner == 0U || corner == 3U) ? -half_width : half_width);
+            const auto local_z = center_z + (corner < 2U ? -half_depth : half_depth);
+            RoadRenderVertex vertex{};
+            vertex.position[0] = static_cast<float>(parcel.footprint.center_x) +
+                local_x * cosine - local_z * sine;
+            vertex.position[1] = center_y + static_cast<float>(upper) * height;
+            vertex.position[2] = static_cast<float>(parcel.footprint.center_z) +
+                local_x * sine + local_z * cosine;
+            std::copy(color.begin(), color.end(), vertex.color);
+            vertex.road_flags = material;
+            // Keep the authored-building metadata contract uniform across the
+            // main asset and its inexpensive lot dressing. Emission is still
+            // zero unless the material explicitly requests it.
+            vertex.asset_material = asset_metadata | window_schedule_marker;
+            mesh.vertices.push_back(vertex);
+        }
+    }
+    constexpr std::uint32_t faces[]{0,1,2,0,2,3,4,6,5,4,7,6,0,4,5,0,5,1,
+        1,5,6,1,6,2,2,6,7,2,7,3,3,7,4,3,4,0};
+    for (const auto index : faces) mesh.indices.push_back(base + index);
+    return true;
+}
+
+void append_lot_dressing(RoadRenderMesh& mesh, const building::ParcelRecord& parcel,
+    const assets::AssetDocument& document, float scale, float ground_height,
+    const building::BuildingEntity& building) {
+    const auto seed = building.variation_seed == 0U ? building.id : building.variation_seed;
+    const auto use = document.growable.use;
+    const auto parcel_width = static_cast<float>(parcel.footprint.width);
+    const auto parcel_depth = static_cast<float>(parcel.footprint.depth);
+    const auto building_width = std::min(parcel_width,
+        std::max(1.0F, document.growable.footprint_width * scale));
+    const auto building_depth = std::min(parcel_depth,
+        std::max(1.0F, document.growable.footprint_depth * scale));
+    const auto completed = building.lifecycle !=
+        building::BuildingLifecycleState::UnderConstruction;
+
+    // A slightly oversized plinth removes the floating-box look and gives a
+    // stable material transition even when the terrain slopes between samples.
+    const auto plinth_color = use == assets::GrowableBuildingUse::Industrial ?
+        std::array<float, 4>{0.30F,0.31F,0.30F,1.0F} :
+        std::array<float, 4>{0.40F,0.41F,0.39F,1.0F};
+    (void)append_local_box(mesh, parcel, 0.0F, ground_height + 0.015F, 0.0F,
+        std::min(parcel_width + 0.34F, building_width + 0.70F), 0.12F,
+        std::min(parcel_depth + 0.30F, building_depth + 0.62F), plinth_color,
+        authored_material_flags(0.03F, 0.90F));
+
+    const auto front_z = building_depth * 0.5F + 0.18F;
+    if (!completed) {
+        const std::array<float, 4> barrier{0.96F,0.48F,0.06F,1.0F};
+        (void)append_local_box(mesh, parcel, 0.0F, ground_height + 0.14F, front_z,
+            std::max(1.5F, building_width * 0.55F), 0.34F, 0.12F, barrier,
+            authored_material_flags(0.04F, 0.76F));
+        const std::array<float, 4> materials{0.34F,0.37F,0.39F,1.0F};
+        (void)append_local_box(mesh, parcel, building_width * 0.30F,
+            ground_height + 0.08F, front_z + 0.22F, building_width * 0.22F,
+            0.16F, 0.65F, materials, authored_material_flags(0.10F, 0.70F));
+        return;
+    }
+
+    const auto variant = static_cast<std::uint32_t>((seed ^ (seed >> 32U)) & 3U);
+    if (use == assets::GrowableBuildingUse::Residential) {
+        const std::array<float, 4> planter{0.20F,0.29F,0.15F,1.0F};
+        const auto side = std::max(0.65F, building_width * 0.34F);
+        (void)append_local_box(mesh, parcel, -side, ground_height + 0.10F, front_z,
+            0.72F, 0.24F, 0.52F, planter, authored_material_flags(0.02F, 0.96F));
+        if (variant != 0U) {
+            (void)append_local_box(mesh, parcel, side, ground_height + 0.10F, front_z,
+                0.72F, 0.24F, 0.52F, planter, authored_material_flags(0.02F, 0.96F));
+        }
+    } else if (use == assets::GrowableBuildingUse::Industrial) {
+        const std::array<float, 4> dock{0.28F,0.29F,0.30F,1.0F};
+        (void)append_local_box(mesh, parcel, 0.0F, ground_height + 0.08F, front_z,
+            building_width * 0.62F, 0.16F, 1.10F, dock,
+            authored_material_flags(0.02F, 0.94F));
+        const std::array<float, 4> safety{0.86F,0.62F,0.08F,1.0F};
+        (void)append_local_box(mesh, parcel, -building_width * 0.31F,
+            ground_height + 0.03F, front_z + 0.58F, 0.16F, 0.06F, 1.15F,
+            safety, authored_material_flags(0.03F, 0.84F));
+    } else {
+        const std::array<float, 4> canopy{0.48F,0.51F,0.54F,1.0F};
+        (void)append_local_box(mesh, parcel, 0.0F, ground_height + 2.55F, front_z,
+            std::min(3.8F, building_width * 0.42F), 0.16F, 0.85F, canopy,
+            authored_material_flags(0.18F, 0.42F));
+        const std::array<float, 4> entrance{0.82F,0.64F,0.35F,1.0F};
+        (void)append_local_box(mesh, parcel, 0.0F, ground_height + 0.025F,
+            front_z + 0.42F, std::min(3.2F, building_width * 0.34F), 0.05F,
+            1.15F, entrance, authored_material_flags(0.05F, 0.82F, 0.22F),
+            window_schedule_marker | (window_use_code(use) << window_use_shift) |
+                (static_cast<std::uint32_t>(seed & 0x0FU) << window_pattern_shift));
+    }
 }
 
 } // namespace
@@ -282,6 +413,8 @@ bool build_growable_building_mesh(const building::ParcelBuildingSystem& system,
             ++metrics.skipped_limits;
             continue;
         }
+        append_lot_dressing(generated, *parcel, *document, effective_scale, ground,
+            building);
         ++metrics.authored_buildings;
     }
     output = std::move(generated);
@@ -359,6 +492,12 @@ bool build_growable_building_gallery_range_mesh(
             if (error != nullptr) *error = "growable building gallery exceeded mesh limits";
             return false;
         }
+        building::BuildingEntity gallery_building{};
+        gallery_building.id = static_cast<std::uint64_t>(asset_index + 1U);
+        gallery_building.variation_seed = gallery_building.id * 0x9E3779B97F4A7C15ULL;
+        gallery_building.lifecycle = building::BuildingLifecycleState::Active;
+        append_lot_dressing(generated, parcel, asset.document, 1.0F, 0.0F,
+            gallery_building);
         const auto half_width = static_cast<double>(parcel.footprint.width) * 0.5;
         const auto half_depth = static_cast<double>(parcel.footprint.depth) * 0.5;
         minimum_x = std::min(minimum_x, parcel.footprint.center_x - half_width);

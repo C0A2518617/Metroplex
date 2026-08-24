@@ -3,6 +3,7 @@
 #include "engine/jobs/job_system.h"
 #include "engine/graphics/dx12/dx12_renderer.h"
 #include "engine/graphics/road_render.h"
+#include "engine/graphics/road_activity.h"
 #include "engine/graphics/rail_render.h"
 #include "engine/app/rail_vertical_slice.h"
 #include "engine/app/render_benchmark_rail_fixture.h"
@@ -1988,6 +1989,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         // Generic RailNetwork service markers are visual-only and move at the
         // same deterministic tick as the asset-backed train overlay.
         std::uint64_t cached_rail_service_visual_tick =
+            std::numeric_limits<std::uint64_t>::max();
+        std::uint64_t cached_road_activity_visual_tick =
             std::numeric_limits<std::uint64_t>::max();
         graphics::RoadRenderBounds cached_rail_render_bounds{1.0, 1.0, -1.0, -1.0};
         bool benchmark_terrain_cache_executed = false;
@@ -8881,11 +8884,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 const bool rail_service_visual_tick_changed =
                     rail_service_train_visuals_active &&
                     cached_rail_service_visual_tick != utility_tick;
+                const bool road_activity_visual_tick_changed =
+                    cached_road_activity_visual_tick != utility_tick;
                 // Changes to service state, route, material, or bounds must
                 // redraw the small overlay once even when simulation is paused.
                 const bool rail_dynamic_train_visual_changed =
                     rail_train_visual_revision_changed || rail_service_visual_tick_changed ||
-                    rail_network_changed || rail_bounds_changed;
+                    road_activity_visual_tick_changed || rail_network_changed || rail_bounds_changed;
                 const bool draw_local_rail = graphics::metro_draw_local_roads(rail_zoom_band);
                 if (draw_local_rail &&
                     (rail_network_changed || rail_bounds_changed ||
@@ -8948,6 +8953,15 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             "Dynamic rail train mesh exceeded the overlay vertex limit");
                         train_mesh = {};
                     }
+                    const auto road_statistics = routing.all_segment_statistics();
+                    auto road_activity_mesh = graphics::build_representative_road_activity(
+                        road_source, road_statistics,
+                        static_cast<double>(utility_tick) * 0.05,
+                        &terrain_heightfield, &rail_render_bounds);
+                    if (!append_rail_preview_mesh(train_mesh, road_activity_mesh)) {
+                        core::log(core::LogLevel::Warning,
+                            "Representative road activity exceeded the dynamic overlay limit");
+                    }
                     frame_rail_train_mesh_build_ms = std::chrono::duration<double, std::milli>(
                         std::chrono::steady_clock::now() -
                             rail_train_mesh_build_started).count();
@@ -8965,6 +8979,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     cached_rail_train_visual_revision =
                         rail_vertical_slice.train_visual_revision();
                     cached_rail_service_visual_tick = utility_tick;
+                    cached_road_activity_visual_tick = utility_tick;
                 }
                 if (last_advisor_tick != utility_tick) {
                     cached_max_road_vc = 0.0;

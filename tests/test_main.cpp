@@ -8,6 +8,7 @@
 #include "engine/corridor/road_builder.h"
 #include "engine/jobs/job_system.h"
 #include "engine/graphics/road_render.h"
+#include "engine/graphics/road_activity.h"
 #include "engine/graphics/rail_render.h"
 #include "engine/graphics/road_visuals.h"
 #include "engine/graphics/residential_buildings.h"
@@ -106,6 +107,46 @@ void math_tests() {
     CHECK((a + b).x == 4.0f);
     CHECK((a - b).y == -2.0f);
     CHECK(a.dot(b) == 11.0f);
+}
+
+void representative_road_activity_tests() {
+    using namespace metroplex;
+    transport::RoadNetworkSource source;
+    CHECK(source.add_node({1U, {0.0, 0.0}, {}}));
+    CHECK(source.add_node({2U, {120.0, 0.0}, {}}));
+    CHECK(source.add_segment({7U, 1U, 2U, transport::RoadProfile::Local,
+        transport::RoadDirectionality::TwoWay, 128.0, 1.0, {}}));
+    const std::array statistics{transport::RoadSegmentTrafficStats{
+        7U, 2U, 48.0, 36.0, 84.0, 0.38, 0.29, 0.67}};
+    graphics::RoadActivityMetrics metrics{};
+    const graphics::RoadRenderBounds bounds{-16.0, -24.0, 136.0, 24.0};
+    const auto first = graphics::build_representative_road_activity(source,
+        statistics, 12.0, nullptr, &bounds, {}, &metrics);
+    CHECK(metrics.considered_segments == 1U);
+    CHECK(metrics.represented_segments == 1U);
+    CHECK(metrics.vehicle_count > 0U && metrics.vehicle_count <= 6U);
+    CHECK(metrics.pedestrian_count > 0U && metrics.pedestrian_count <= 3U);
+    CHECK(!first.vertices.empty() && !first.indices.empty());
+    CHECK(first.structural_values.size() == first.vertices.size());
+    CHECK(std::all_of(first.structural_values.begin(), first.structural_values.end(),
+        [](std::uint8_t value) { return value == graphics::rail_train_visual_code; }));
+    const auto repeat = graphics::build_representative_road_activity(source,
+        statistics, 12.0, nullptr, &bounds);
+    CHECK(repeat.vertices.size() == first.vertices.size());
+    CHECK(repeat.indices == first.indices);
+    if (!first.vertices.empty() && repeat.vertices.size() == first.vertices.size()) {
+        CHECK(repeat.vertices.front().position[0] == first.vertices.front().position[0]);
+        CHECK(repeat.vertices.front().position[2] == first.vertices.front().position[2]);
+    }
+    const auto advanced = graphics::build_representative_road_activity(source,
+        statistics, 13.0, nullptr, &bounds);
+    CHECK(advanced.vertices.size() == first.vertices.size());
+    if (!first.vertices.empty() && advanced.vertices.size() == first.vertices.size()) {
+        CHECK(advanced.vertices.front().position[0] != first.vertices.front().position[0] ||
+            advanced.vertices.front().position[2] != first.vertices.front().position[2]);
+    }
+    const std::array idle{transport::RoadSegmentTrafficStats{7U, 2U}};
+    CHECK(graphics::build_representative_road_activity(source, idle, 12.0).vertices.empty());
 }
 
 void utility_tests() {
@@ -9184,6 +9225,7 @@ void shipping_demo_save_tests() {
 
 int main() {
     math_tests();
+    representative_road_activity_tests();
     utility_tests();
     asset_tests();
     ui_icon_system_tests();

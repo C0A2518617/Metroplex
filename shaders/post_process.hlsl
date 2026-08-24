@@ -97,8 +97,47 @@ float3 acesFilm(float3 color) {
     return saturate((color * (a * color + b)) / (color * (c * color + d) + e));
 }
 
+float3 fxaaScene(float2 uv) {
+    const float3 center = max(0.0f, hdrScene.SampleLevel(linearClamp, uv, 0.0f).rgb);
+    const float3 north = max(0.0f, hdrScene.SampleLevel(linearClamp,
+        uv + float2(0.0f, -inverseFullResolution.y), 0.0f).rgb);
+    const float3 south = max(0.0f, hdrScene.SampleLevel(linearClamp,
+        uv + float2(0.0f, inverseFullResolution.y), 0.0f).rgb);
+    const float3 west = max(0.0f, hdrScene.SampleLevel(linearClamp,
+        uv + float2(-inverseFullResolution.x, 0.0f), 0.0f).rgb);
+    const float3 east = max(0.0f, hdrScene.SampleLevel(linearClamp,
+        uv + float2(inverseFullResolution.x, 0.0f), 0.0f).rgb);
+    const float3 lumaWeights = float3(0.2126f, 0.7152f, 0.0722f);
+    const float centerLuma = dot(center, lumaWeights);
+    const float northLuma = dot(north, lumaWeights);
+    const float southLuma = dot(south, lumaWeights);
+    const float westLuma = dot(west, lumaWeights);
+    const float eastLuma = dot(east, lumaWeights);
+    const float minimumLuma = min(centerLuma,
+        min(min(northLuma, southLuma), min(westLuma, eastLuma)));
+    const float maximumLuma = max(centerLuma,
+        max(max(northLuma, southLuma), max(westLuma, eastLuma)));
+    const float range = maximumLuma - minimumLuma;
+    // Avoid softening facade photographs and pavement when there is no real
+    // silhouette edge. The threshold is relative in bright HDR windows and
+    // absolute in dark scenes.
+    if (range < max(0.025f, maximumLuma * 0.105f)) return center;
+    const float horizontalEdge = abs(northLuma - southLuma);
+    const float verticalEdge = abs(westLuma - eastLuma);
+    const bool horizontal = horizontalEdge >= verticalEdge;
+    const float2 direction = horizontal ? float2(inverseFullResolution.x, 0.0f) :
+        float2(0.0f, inverseFullResolution.y);
+    const float3 first = max(0.0f, hdrScene.SampleLevel(linearClamp,
+        uv - direction * 0.55f, 0.0f).rgb);
+    const float3 second = max(0.0f, hdrScene.SampleLevel(linearClamp,
+        uv + direction * 0.55f, 0.0f).rgb);
+    const float edgeStrength = saturate((range - max(0.025f, maximumLuma * 0.105f)) /
+        max(range, 1.0e-4f));
+    return lerp(center, (first + second) * 0.5f, edgeStrength * 0.72f);
+}
+
 float4 toneMapPS(FullscreenOutput input) : SV_TARGET {
-    float3 color = max(0.0f, hdrScene.SampleLevel(linearClamp, input.uv, 0.0f).rgb);
+    float3 color = fxaaScene(input.uv);
     if (nightFactor > 0.01f) {
         // Four stable taps are enough to make HDR lamp heads and windows read
         // as light sources without a costly full-resolution blur chain.

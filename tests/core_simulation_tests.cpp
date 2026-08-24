@@ -803,6 +803,52 @@ void authored_growable_redevelopment_tests() {
     std::error_code cleanup;
     std::filesystem::remove(path, cleanup);
 }
+
+void staggered_construction_permit_tests() {
+    using namespace metroplex;
+    building::ParcelBuildingConfig config{};
+    config.minimum_area = 16.0;
+    config.minimum_frontage = 4.0;
+    config.maximum_frontage = 8.0;
+    config.update_period = 1U;
+    config.maximum_parcel_evaluations = 256U;
+    config.maximum_building_evaluations = 256U;
+    // A legacy/custom high value must still be bounded by natural throughput.
+    config.maximum_starts = 64U;
+    config.construction_duration_low = 1000U;
+    building::ParcelBuildingSystem system(1U, config);
+    std::vector<building::ParcelFormationInput> formation(1U);
+    formation[0].use_explicit_candidates = true;
+    for (std::uint32_t index = 0U; index < 64U; ++index) {
+        building::ParcelFormationInput::Candidate candidate{};
+        candidate.footprint.center_x = static_cast<double>(index % 16U) * 6.0;
+        candidate.footprint.center_z = static_cast<double>(index / 16U) * 7.0;
+        candidate.footprint.width = 4.0;
+        candidate.footprint.depth = 5.0;
+        candidate.road_id = 1U;
+        candidate.land_use = building::BuildingUse::Residential;
+        formation[0].candidates.push_back(candidate);
+    }
+    CHECK(system.rebuild_dirty(formation) == 1U);
+    CHECK(system.parcels().size() == 64U);
+    std::vector<building::ParcelDevelopmentInput> inputs(1U);
+    inputs[0].demand[0] = 1.0;
+    inputs[0].land_value = 1.0;
+    inputs[0].accessibility = 1.0;
+    inputs[0].civic_quality = 1.0;
+    inputs[0].municipality_condition = 1.0;
+    std::uint64_t previous_starts = 0U;
+    std::uint64_t largest_wave = 0U;
+    for (std::uint64_t tick = 0U; tick < 80U; ++tick) {
+        const auto result = system.tick(tick, inputs, true);
+        const auto wave = result.construction_starts - previous_starts;
+        largest_wave = std::max(largest_wave, wave);
+        previous_starts = result.construction_starts;
+    }
+    CHECK(largest_wave <= 2U);
+    CHECK(previous_starts == 64U);
+    CHECK(system.metrics().buildings_under_construction == 64U);
+}
 }
 
 int main() {
@@ -818,6 +864,8 @@ int main() {
     building_save_continuation_tests();
     std::cout << "core: authored growable redevelopment\n" << std::flush;
     authored_growable_redevelopment_tests();
+    std::cout << "core: staggered construction permits\n" << std::flush;
+    staggered_construction_permit_tests();
     std::cout << "core: utilities\n" << std::flush;
     utility_phase_tests();
     std::cout << "core: freight\n" << std::flush;
