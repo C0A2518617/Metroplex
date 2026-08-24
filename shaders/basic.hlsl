@@ -154,7 +154,8 @@ PixelInput main(VertexInput input) {
     // their semantic RGBA in the vertex stream; treating every preview as the
     // road-selection value (255) used to turn all zoning cells cyan.
     const bool authoredRailColor = input.traffic == 21U || input.traffic == 29U ||
-        input.traffic == 30U || input.traffic == 31U;
+        input.traffic == 30U || input.traffic == 31U || input.traffic == 50U ||
+        input.traffic == 51U || input.traffic == 52U;
     output.color = input.traffic == 254U || authoredRailColor ?
         input.vertexColor : trafficColor(input.traffic);
     output.worldPosition = input.position;
@@ -575,7 +576,7 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     }
     const bool railSurface = input.roadProfile == 0U &&
         (input.traffic == 21U || input.traffic == 29U ||
-            input.traffic == 30U || input.traffic == 31U);
+            input.traffic == 30U || input.traffic == 31U || input.traffic == 50U);
     if (!waterSurface && !authoredAssetMaterial && railSurface) {
         float3 dpdx = ddx(input.worldPosition);
         float3 dpdy = ddy(input.worldPosition);
@@ -595,7 +596,7 @@ float4 mainPS(PixelInput input) : SV_TARGET {
             moonColor * moonNdotl * 0.18f +
             sunColor * (ndotl * 0.64f * shadow * daylight);
         lit *= lighting;
-        const float roughness = input.traffic == 31U ? 0.38f :
+        const float roughness = (input.traffic == 31U || input.traffic == 50U) ? 0.38f :
             (input.traffic == 21U ? 0.76f : 0.88f);
         const float railSpec = pow(saturate(dot(reflect(-normalize(sunDirection), normal),
             float3(0.0f, 1.0f, 0.0f))), lerp(10.0f, 36.0f, 1.0f - roughness));
@@ -603,6 +604,15 @@ float4 mainPS(PixelInput input) : SV_TARGET {
             float3(0.0f, 1.0f, 0.0f))), lerp(10.0f, 36.0f, 1.0f - roughness));
         lit = saturate(lit + railSpec * (1.0f - roughness) * 0.07f * sunColor * daylight +
             railMoonSpec * (1.0f - roughness) * 0.035f * moonColor);
+    }
+    if (input.traffic == 51U || input.traffic == 52U) {
+        // At district distance individual cars cross-fade into a restrained
+        // analytical traffic ribbon.  It is deliberately self-lit at night:
+        // this represents the aggregate stream of head/tail lights, not road
+        // paint, and remains legible without thousands of tiny vehicle meshes.
+        const float pulse = input.traffic == 52U ? 1.0f : 0.72f + 0.28f *
+            (sin(input.roadCoordinates.y * 0.22f) * 0.5f + 0.5f);
+        lit = input.color.rgb * lerp(0.22f, 1.18f * pulse, nightFactor);
     }
     const bool overviewStructure = input.traffic >= 42U && input.traffic <= 46U;
     const bool overviewTransport = input.traffic >= 47U && input.traffic <= 49U;

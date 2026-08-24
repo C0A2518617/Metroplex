@@ -4,16 +4,48 @@
 #include "engine/transport/road_network_source.h"
 
 #include <cstddef>
+#include <cstdint>
 #include <span>
 
 namespace metroplex::terrain { class TerrainHeightfield; }
 
 namespace metroplex::graphics {
 
+inline constexpr std::uint8_t road_activity_actor_visual_code = 50U;
+inline constexpr std::uint8_t road_activity_flow_visual_code = 51U;
+inline constexpr std::uint8_t road_activity_lamp_visual_code = 52U;
+inline constexpr double road_activity_individual_fade_start_height = 320.0;
+inline constexpr double road_activity_individual_fade_end_height = 900.0;
+inline constexpr double road_activity_flow_fade_start_height = 420.0;
+inline constexpr double road_activity_flow_fade_end_height = 900.0;
+
+struct RoadActivityVisibility {
+    double individual = 1.0;
+    double flow = 0.0;
+};
+
+// Cross-fades individual representatives into a much cheaper aggregate flow
+// ribbon. Both values are camera presentation only and never affect transport.
+[[nodiscard]] RoadActivityVisibility road_activity_visibility_for_camera(
+    double world_height) noexcept;
+
 struct RoadActivityConfig {
     std::size_t maximum_vehicles = 320U;
     std::size_t maximum_pedestrians = 192U;
+    std::size_t maximum_flow_ribbons = 1024U;
+    // Slightly above the combined default actor budget: enough origins to
+    // fill it without paying to construct routes that cannot be drawn.
+    std::size_t maximum_origin_segments = 640U;
+    std::size_t maximum_route_legs = 8U;
     double minimum_visible_flow = 0.25;
+    // Candidate origin roads are queried beyond the guard bounds so a trip
+    // that started offscreen can enter without being created by the camera.
+    double origin_query_margin = 768.0;
+    // Actors are alpha-faded only at the outer guard boundary. The application
+    // keeps that boundary outside the visible ground footprint.
+    double boundary_fade_distance = 96.0;
+    double individual_visibility = 1.0;
+    double flow_visibility = 0.0;
 };
 
 struct RoadActivityMetrics {
@@ -21,11 +53,18 @@ struct RoadActivityMetrics {
     std::size_t represented_segments = 0U;
     std::size_t vehicle_count = 0U;
     std::size_t pedestrian_count = 0U;
+    std::size_t candidate_vehicle_count = 0U;
+    std::size_t candidate_pedestrian_count = 0U;
+    std::size_t multi_segment_trip_count = 0U;
+    std::size_t flow_ribbon_count = 0U;
 };
 
 // The transport simulation remains aggregate. This creates a bounded,
-// deterministic sample of that aggregate state so roads do not look deserted
-// and avoids turning every citizen or trip into an individual simulation object.
+// deterministic, camera-independent analytical sample of that aggregate state.
+// Stable {origin segment, slot, kind} identities follow deterministic routes
+// across intersections. Offscreen actors are not stored or ticked, but their
+// positions remain recoverable from world time, so the camera never owns their
+// lifetime. This avoids turning every citizen into a simulation object.
 [[nodiscard]] RoadRenderMesh build_representative_road_activity(
     const transport::RoadNetworkSource& source,
     std::span<const transport::RoadSegmentTrafficStats> statistics,

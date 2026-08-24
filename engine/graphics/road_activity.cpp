@@ -1,6 +1,5 @@
 #include "engine/graphics/road_activity.h"
 
-#include "engine/graphics/rail_render.h"
 #include "engine/terrain/terrain_heightfield.h"
 #include "engine/transport/road_geometry.h"
 
@@ -9,12 +8,14 @@
 #include <cmath>
 #include <cstdint>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 namespace metroplex::graphics {
 namespace {
 
 constexpr double surface_offset = 0.095;
+constexpr std::size_t maximum_supported_route_legs = 16U;
 
 std::uint64_t splitmix64(std::uint64_t value) noexcept {
     value += 0x9E3779B97F4A7C15ULL;
@@ -23,9 +24,26 @@ std::uint64_t splitmix64(std::uint64_t value) noexcept {
     return value ^ (value >> 31U);
 }
 
+double smooth_unit(double value) noexcept {
+    value = std::clamp(value, 0.0, 1.0);
+    return value * value * (3.0 - 2.0 * value);
+}
+
+double inverse_smooth_range(double value, double start, double end) noexcept {
+    if (!std::isfinite(value)) return 0.0;
+    if (end <= start) return value <= start ? 1.0 : 0.0;
+    return 1.0 - smooth_unit((value - start) / (end - start));
+}
+
+double smooth_range(double value, double start, double end) noexcept {
+    if (!std::isfinite(value)) return 0.0;
+    if (end <= start) return value >= end ? 1.0 : 0.0;
+    return smooth_unit((value - start) / (end - start));
+}
+
 void append_prism(RoadRenderMesh& mesh, double x, double z, double y,
     double heading, double length, double width, double height,
-    const std::array<float, 4>& color) {
+    const std::array<float, 4>& color, std::uint8_t visual_code) {
     const auto cosine = std::cos(heading);
     const auto sine = std::sin(heading);
     const auto half_length = length * 0.5;
@@ -41,7 +59,7 @@ void append_prism(RoadRenderMesh& mesh, double x, double z, double y,
             vertex.position[2] = static_cast<float>(z + local_x * sine + local_z * cosine);
             std::copy(color.begin(), color.end(), vertex.color);
             mesh.vertices.push_back(vertex);
-            mesh.structural_values.push_back(rail_train_visual_code);
+            mesh.structural_values.push_back(visual_code);
         }
     }
     constexpr std::uint32_t faces[]{0,1,2,0,2,3,4,6,5,4,7,6,0,4,5,0,5,1,
@@ -78,6 +96,17 @@ bool sample_path(std::span<const transport::RoadGeometryPoint> points,
     return true;
 }
 
+std::vector<double> cumulative_lengths(
+    std::span<const transport::RoadGeometryPoint> points) {
+    std::vector<double> result(points.size(), 0.0);
+    for (std::size_t index = 1U; index < points.size(); ++index) {
+        result[index] = result[index - 1U] + std::hypot(
+            points[index].x - points[index - 1U].x,
+            points[index].y - points[index - 1U].y);
+    }
+    return result;
+}
+
 double visual_elevation(const transport::RoadSourceSegment& segment,
     const PathSample& sample, const terrain::TerrainHeightfield* terrain) noexcept {
     if (segment.elevation_mode == transport::RoadElevationMode::FollowTerrain) {
@@ -90,13 +119,301 @@ double visual_elevation(const transport::RoadSourceSegment& segment,
         (segment.fixed_elevation_end - segment.fixed_elevation) * t + surface_offset;
 }
 
+bool valid_bounds(const RoadRenderBounds* bounds) noexcept {
+    return bounds != nullptr && bounds->minimum_x <= bounds->maximum_x &&
+        bounds->minimum_y <= bounds->maximum_y;
+}
+
 bool within_bounds(const transport::RoadGeometryPoint& point,
     const RoadRenderBounds* bounds) noexcept {
-    return bounds == nullptr || (point.x >= bounds->minimum_x && point.x <= bounds->maximum_x &&
-        point.y >= bounds->minimum_y && point.y <= bounds->maximum_y);
+    return !valid_bounds(bounds) ||
+        (point.x >= bounds->minimum_x && point.x <= bounds->maximum_x &&
+            point.y >= bounds->minimum_y && point.y <= bounds->maximum_y);
+}
+
+double boundary_alpha(const transport::RoadGeometryPoint& point,
+    const RoadRenderBounds* bounds, double fade_distance) noexcept {
+    if (!valid_bounds(bounds) || fade_distance <= 0.0) return 1.0;
+    const auto edge_distance = std::min({point.x - bounds->minimum_x,
+        bounds->maximum_x - point.x, point.y - bounds->minimum_y,
+        bounds->maximum_y - point.y});
+    return smooth_unit(edge_distance / fade_distance);
+}
+
+double profile_width(transport::RoadProfile profile) noexcept {
+    switch (profile) {
+    case transport::RoadProfile::HighCapacity: return 18.0;
+    case transport::RoadProfile::Arterial: return 13.0;
+    case transport::RoadProfile::Collector: return 10.0;
+    case transport::RoadProfile::Local: return 7.0;
+    }
+    return 7.0;
+}
+
+struct RouteLeg {
+    transport::RoadSegmentId segment = 0U;
+    bool reverse = false;
+    double length = 0.0;
+};
+
+struct AnalyticalRoute {
+    std::array<RouteLeg, maximum_supported_route_legs> legs{};
+    std::size_t count = 0U;
+    double length = 0.0;
+    bool closed = false;
+};
+
+bool append_route_leg(AnalyticalRoute& route, const transport::RoadNetworkSource& source,
+    const transport::RoadSourceSegment& segment, bool reverse) {
+    const auto* from = source.find_node(segment.from_node);
+    const auto* to = source.find_node(segment.to_node);
+    if (from == nullptr || to == nullptr || route.count >= route.legs.size()) return false;
+    const auto points = transport::segment_centerline(segment, from->position, to->position);
+    const auto cumulative = cumulative_lengths(points);
+    if (cumulative.empty() || cumulative.back() < 0.5) return false;
+    route.legs[route.count++] = {segment.id, reverse, cumulative.back()};
+    route.length += cumulative.back();
+    return true;
+}
+
+AnalyticalRoute build_route(const transport::RoadNetworkSource& source,
+    const transport::RoadSourceSegment& origin, bool reverse, std::uint64_t stable_id,
+    std::size_t maximum_legs) {
+    AnalyticalRoute route{};
+    maximum_legs = std::clamp(maximum_legs, std::size_t{2U}, maximum_supported_route_legs);
+    if (reverse && origin.directionality != transport::RoadDirectionality::TwoWay) reverse = false;
+    if (!append_route_leg(route, source, origin, reverse)) return route;
+    const auto start_node = reverse ? origin.to_node : origin.from_node;
+    auto current_node = reverse ? origin.from_node : origin.to_node;
+    auto previous_segment = origin.id;
+
+    while (route.count < maximum_legs) {
+        if (current_node == start_node && route.count > 1U) {
+            route.closed = true;
+            break;
+        }
+        const auto* node = source.find_node(current_node);
+        if (node == nullptr) break;
+        struct Continuation { const transport::RoadSourceSegment* segment = nullptr; bool reverse = false; };
+        std::vector<Continuation> candidates;
+        candidates.reserve(node->connected_segments.size());
+        for (const auto id : node->connected_segments) {
+            if (id == previous_segment) continue;
+            const auto* segment = source.find_segment(id);
+            if (segment == nullptr) continue;
+            if (segment->from_node == current_node) candidates.push_back({segment, false});
+            else if (segment->to_node == current_node &&
+                segment->directionality == transport::RoadDirectionality::TwoWay)
+                candidates.push_back({segment, true});
+        }
+        std::sort(candidates.begin(), candidates.end(), [](const auto& left, const auto& right) {
+            return left.segment->id != right.segment->id ?
+                left.segment->id < right.segment->id : left.reverse < right.reverse;
+        });
+        if (candidates.empty()) {
+            // A two-way cul-de-sac has a physical U-turn rather than an actor
+            // vanishing at the node. One-way dead ends retain endpoint fading.
+            const auto* previous = source.find_segment(previous_segment);
+            if (previous == nullptr ||
+                previous->directionality != transport::RoadDirectionality::TwoWay) break;
+            const bool turn_reverse = previous->to_node == current_node;
+            if (!append_route_leg(route, source, *previous, turn_reverse)) break;
+            current_node = turn_reverse ? previous->from_node : previous->to_node;
+            continue;
+        }
+        const auto choice = static_cast<std::size_t>(splitmix64(stable_id ^
+            (static_cast<std::uint64_t>(route.count) * 0xD6E8FEB86659FD93ULL) ^ current_node) %
+            candidates.size());
+        const auto selected = candidates[choice];
+        if (!append_route_leg(route, source, *selected.segment, selected.reverse)) break;
+        previous_segment = selected.segment->id;
+        current_node = selected.reverse ? selected.segment->from_node : selected.segment->to_node;
+    }
+    if (current_node == start_node && route.count > 1U) route.closed = true;
+    return route;
+}
+
+struct RoutePose {
+    PathSample sample{};
+    const transport::RoadSourceSegment* segment = nullptr;
+    bool reverse = false;
+    double endpoint_alpha = 1.0;
+};
+
+bool sample_route(const transport::RoadNetworkSource& source, const AnalyticalRoute& route,
+    double distance, RoutePose& output) {
+    if (route.count == 0U || route.length <= 0.0) return false;
+    distance = std::fmod(std::max(0.0, distance), route.length);
+    if (!route.closed) {
+        constexpr double endpoint_fade_m = 9.0;
+        output.endpoint_alpha = smooth_unit(std::min(distance, route.length - distance) /
+            endpoint_fade_m);
+    }
+    for (std::size_t index = 0U; index < route.count; ++index) {
+        const auto& leg = route.legs[index];
+        if (distance > leg.length && index + 1U < route.count) {
+            distance -= leg.length;
+            continue;
+        }
+        output.segment = source.find_segment(leg.segment);
+        if (output.segment == nullptr) return false;
+        const auto* from = source.find_node(output.segment->from_node);
+        const auto* to = source.find_node(output.segment->to_node);
+        if (from == nullptr || to == nullptr) return false;
+        const auto points = transport::segment_centerline(*output.segment,
+            from->position, to->position);
+        const auto cumulative = cumulative_lengths(points);
+        const auto local_distance = leg.reverse ? leg.length - distance : distance;
+        if (!sample_path(points, cumulative, local_distance, output.sample)) return false;
+        output.reverse = leg.reverse;
+        if (leg.reverse) {
+            output.sample.tangent.x = -output.sample.tangent.x;
+            output.sample.tangent.y = -output.sample.tangent.y;
+        }
+        return true;
+    }
+    return false;
+}
+
+struct ActorCandidate {
+    std::uint64_t stable_id = 0U;
+    std::uint64_t priority = 0U;
+    transport::RoadSegmentId origin_segment = 0U;
+    RoutePose pose{};
+    double alpha = 1.0;
+    bool pedestrian = false;
+    bool freight = false;
+    std::array<float, 4> color{};
+};
+
+void append_actor(RoadRenderMesh& mesh, const ActorCandidate& actor,
+    const terrain::TerrainHeightfield* terrain) {
+    const auto& sample = actor.pose.sample;
+    const auto& segment = *actor.pose.segment;
+    const auto road_half_width = profile_width(segment.profile) * 0.5;
+    const auto lane_offset = std::min(road_half_width * 0.36, 3.25);
+    auto color = actor.color;
+    color[3] = static_cast<float>(std::clamp(actor.alpha, 0.0, 1.0));
+    if (actor.pedestrian) {
+        const auto pedestrian_offset = std::max(road_half_width - 0.95, lane_offset + 1.5);
+        const auto side = ((actor.stable_id >> 7U) & 1U) == 0U ? -1.0 : 1.0;
+        const auto x = sample.point.x - sample.tangent.y * pedestrian_offset * side;
+        const auto z = sample.point.y + sample.tangent.x * pedestrian_offset * side;
+        const auto elevation = visual_elevation(segment, sample, terrain) + 0.14;
+        append_prism(mesh, x, z, elevation, 0.0, 0.34, 0.34, 1.48,
+            color, road_activity_actor_visual_code);
+        std::array<float, 4> head{0.72F, 0.55F, 0.42F, color[3]};
+        append_prism(mesh, x, z, elevation + 1.48, 0.0, 0.30, 0.30, 0.30,
+            head, road_activity_actor_visual_code);
+        return;
+    }
+
+    const auto normal_x = -sample.tangent.y;
+    const auto normal_z = sample.tangent.x;
+    const auto lateral = actor.pose.reverse ? lane_offset : -lane_offset;
+    const auto x = sample.point.x + normal_x * lateral;
+    const auto z = sample.point.y + normal_z * lateral;
+    const auto heading = std::atan2(sample.tangent.y, sample.tangent.x);
+    const auto elevation = visual_elevation(segment, sample, terrain);
+    const auto vehicle_length = actor.freight ? 6.2 : 4.2;
+    const auto vehicle_width = actor.freight ? 2.25 : 1.78;
+    const auto vehicle_height = actor.freight ? 2.45 : 1.25;
+    append_prism(mesh, x, z, elevation, heading, vehicle_length,
+        vehicle_width, vehicle_height,
+        color, road_activity_actor_visual_code);
+    if (!actor.freight) {
+        auto roof = color;
+        roof[0] *= 0.74F; roof[1] *= 0.78F; roof[2] *= 0.84F;
+        append_prism(mesh, x - std::cos(heading) * 0.18,
+            z - std::sin(heading) * 0.18, elevation + 1.25, heading,
+            2.15, 1.48, 0.46, roof, road_activity_actor_visual_code);
+    }
+    // Lamps are tiny emissive geometry rather than point lights. They remain
+    // cheap, survive the close-to-flow cross-fade, and make direction readable
+    // at night without introducing hundreds of shadow-casting lights.
+    const auto lamp_y = elevation + (actor.freight ? 0.72 : 0.43);
+    const auto lamp_lateral = vehicle_width * 0.28;
+    for (const auto side : {-1.0, 1.0}) {
+        const auto lamp_x_offset = normal_x * lamp_lateral * side;
+        const auto lamp_z_offset = normal_z * lamp_lateral * side;
+        const auto front_x = x + sample.tangent.x * vehicle_length * 0.49 + lamp_x_offset;
+        const auto front_z = z + sample.tangent.y * vehicle_length * 0.49 + lamp_z_offset;
+        const auto rear_x = x - sample.tangent.x * vehicle_length * 0.49 + lamp_x_offset;
+        const auto rear_z = z - sample.tangent.y * vehicle_length * 0.49 + lamp_z_offset;
+        const std::array<float, 4> headlamp{1.00F, 0.91F, 0.66F, color[3]};
+        const std::array<float, 4> tail_lamp{0.95F, 0.05F, 0.025F, color[3]};
+        append_prism(mesh, front_x, front_z, lamp_y, heading,
+            0.12, 0.20, 0.13, headlamp, road_activity_lamp_visual_code);
+        append_prism(mesh, rear_x, rear_z, lamp_y, heading,
+            0.12, 0.20, 0.13, tail_lamp, road_activity_lamp_visual_code);
+    }
+}
+
+bool append_flow_ribbon(RoadRenderMesh& mesh, const transport::RoadNetworkSource& source,
+    const transport::RoadSourceSegment& segment, double alpha, double intensity,
+    const terrain::TerrainHeightfield* terrain, const RoadRenderBounds* bounds,
+    double fade_distance) {
+    const auto* from = source.find_node(segment.from_node);
+    const auto* to = source.find_node(segment.to_node);
+    if (from == nullptr || to == nullptr) return false;
+    const auto points = transport::segment_centerline(segment, from->position, to->position);
+    const auto cumulative = cumulative_lengths(points);
+    if (points.size() < 2U || cumulative.back() < 2.0) return false;
+    const auto width = 0.18 + intensity * 0.48;
+    const std::array<float, 3> color{1.0F,
+        static_cast<float>(0.64 + intensity * 0.16),
+        static_cast<float>(0.30 + intensity * 0.16)};
+    bool appended = false;
+    for (std::size_t index = 1U; index < points.size(); ++index) {
+        const auto dx = points[index].x - points[index - 1U].x;
+        const auto dz = points[index].y - points[index - 1U].y;
+        const auto length = std::hypot(dx, dz);
+        if (length <= 1.0e-6) continue;
+        const auto nx = -dz / length * width;
+        const auto nz = dx / length * width;
+        PathSample left_sample{points[index - 1U], {dx / length, dz / length},
+            cumulative[index - 1U] / cumulative.back()};
+        PathSample right_sample{points[index], {dx / length, dz / length},
+            cumulative[index] / cumulative.back()};
+        const auto left_alpha = alpha * boundary_alpha(points[index - 1U], bounds, fade_distance);
+        const auto right_alpha = alpha * boundary_alpha(points[index], bounds, fade_distance);
+        if (left_alpha < 0.01 && right_alpha < 0.01) continue;
+        const auto base = static_cast<std::uint32_t>(mesh.vertices.size());
+        const auto left_y = visual_elevation(segment, left_sample, terrain) + 0.025;
+        const auto right_y = visual_elevation(segment, right_sample, terrain) + 0.025;
+        const std::array<transport::RoadGeometryPoint, 4U> positions{{
+            {points[index - 1U].x - nx, points[index - 1U].y - nz},
+            {points[index - 1U].x + nx, points[index - 1U].y + nz},
+            {points[index].x + nx, points[index].y + nz},
+            {points[index].x - nx, points[index].y - nz}}};
+        for (std::size_t vertex_index = 0U; vertex_index < positions.size(); ++vertex_index) {
+            RoadRenderVertex vertex{};
+            vertex.position[0] = static_cast<float>(positions[vertex_index].x);
+            vertex.position[1] = static_cast<float>(vertex_index < 2U ? left_y : right_y);
+            vertex.position[2] = static_cast<float>(positions[vertex_index].y);
+            vertex.color[0] = color[0]; vertex.color[1] = color[1]; vertex.color[2] = color[2];
+            vertex.color[3] = static_cast<float>(vertex_index < 2U ? left_alpha : right_alpha);
+            vertex.road_coordinates[0] = vertex_index == 0U || vertex_index == 3U ? -1.0F : 1.0F;
+            vertex.road_coordinates[1] = static_cast<float>(vertex_index < 2U ?
+                cumulative[index - 1U] : cumulative[index]);
+            mesh.vertices.push_back(vertex);
+            mesh.structural_values.push_back(road_activity_flow_visual_code);
+        }
+        constexpr std::uint32_t indices[]{0U,1U,2U,0U,2U,3U};
+        for (const auto value : indices) mesh.indices.push_back(base + value);
+        appended = true;
+    }
+    return appended;
 }
 
 } // namespace
+
+RoadActivityVisibility road_activity_visibility_for_camera(double world_height) noexcept {
+    return {inverse_smooth_range(world_height, road_activity_individual_fade_start_height,
+                road_activity_individual_fade_end_height),
+        smooth_range(world_height, road_activity_flow_fade_start_height,
+            road_activity_flow_fade_end_height)};
+}
 
 RoadRenderMesh build_representative_road_activity(
     const transport::RoadNetworkSource& source,
@@ -108,21 +425,50 @@ RoadRenderMesh build_representative_road_activity(
     RoadActivityMetrics metrics{};
     config.maximum_vehicles = std::min<std::size_t>(config.maximum_vehicles, 2048U);
     config.maximum_pedestrians = std::min<std::size_t>(config.maximum_pedestrians, 2048U);
+    config.maximum_flow_ribbons = std::min<std::size_t>(config.maximum_flow_ribbons, 4096U);
+    config.maximum_origin_segments = std::clamp<std::size_t>(
+        config.maximum_origin_segments, 1U, 8192U);
+    config.maximum_route_legs = std::clamp(config.maximum_route_legs,
+        std::size_t{2U}, maximum_supported_route_legs);
     config.minimum_visible_flow = std::max(0.0, config.minimum_visible_flow);
+    config.origin_query_margin = std::max(0.0, config.origin_query_margin);
+    config.boundary_fade_distance = std::max(0.0, config.boundary_fade_distance);
+    config.individual_visibility = std::clamp(config.individual_visibility, 0.0, 1.0);
+    config.flow_visibility = std::clamp(config.flow_visibility, 0.0, 1.0);
 
     std::unordered_map<transport::RoadSegmentId, const transport::RoadSegmentTrafficStats*> by_segment;
     by_segment.reserve(statistics.size());
     for (const auto& value : statistics) by_segment[value.segment_id] = &value;
 
-    std::vector<transport::RoadSegmentId> segment_ids;
-    if (render_bounds != nullptr) {
-        segment_ids = source.segments_in_bounds({render_bounds->minimum_x, render_bounds->minimum_y},
-            {render_bounds->maximum_x, render_bounds->maximum_y});
-    } else {
-        segment_ids.reserve(source.segments().size());
-        for (const auto& segment : source.segments()) segment_ids.push_back(segment.id);
+    std::vector<transport::RoadSegmentId> origin_ids;
+    if (config.individual_visibility > 0.001) {
+        if (valid_bounds(render_bounds)) {
+            origin_ids = source.segments_in_bounds(
+                {render_bounds->minimum_x - config.origin_query_margin,
+                    render_bounds->minimum_y - config.origin_query_margin},
+                {render_bounds->maximum_x + config.origin_query_margin,
+                    render_bounds->maximum_y + config.origin_query_margin});
+        } else {
+            origin_ids.reserve(source.segments().size());
+            for (const auto& segment : source.segments()) origin_ids.push_back(segment.id);
+        }
+        // A district can contain tens of thousands of roads. Select a stable,
+        // ID-unbiased origin reservoir before building routes so the presentation
+        // layer has a hard CPU bound as well as a vertex bound. This selection is
+        // deterministic and independent of camera iteration order.
+        std::erase_if(origin_ids, [&](transport::RoadSegmentId id) {
+            const auto found = by_segment.find(id);
+            return found == by_segment.end() ||
+                found->second->combined_flow < config.minimum_visible_flow;
+        });
+        std::sort(origin_ids.begin(), origin_ids.end(), [](const auto left, const auto right) {
+            const auto left_priority = splitmix64(left ^ 0x4F524947494E5345ULL);
+            const auto right_priority = splitmix64(right ^ 0x4F524947494E5345ULL);
+            return left_priority != right_priority ? left_priority < right_priority : left < right;
+        });
+        if (origin_ids.size() > config.maximum_origin_segments)
+            origin_ids.resize(config.maximum_origin_segments);
     }
-    std::sort(segment_ids.begin(), segment_ids.end());
 
     constexpr std::array<std::array<float, 4>, 8U> vehicle_colors{{
         {0.76F,0.12F,0.10F,1.0F}, {0.08F,0.23F,0.54F,1.0F},
@@ -134,101 +480,139 @@ RoadRenderMesh build_representative_road_activity(
         {0.88F,0.67F,0.18F,1.0F}, {0.18F,0.54F,0.36F,1.0F},
         {0.54F,0.28F,0.67F,1.0F}, {0.78F,0.78F,0.75F,1.0F}}};
 
-    for (const auto segment_id : segment_ids) {
-        if (metrics.vehicle_count >= config.maximum_vehicles &&
-            metrics.pedestrian_count >= config.maximum_pedestrians) break;
-        const auto* segment = source.find_segment(segment_id);
-        const auto found = by_segment.find(segment_id);
-        ++metrics.considered_segments;
-        if (segment == nullptr || found == by_segment.end() ||
-            found->second->combined_flow < config.minimum_visible_flow) continue;
-        const auto* from = source.find_node(segment->from_node);
-        const auto* to = source.find_node(segment->to_node);
-        if (from == nullptr || to == nullptr) continue;
-        auto points = transport::segment_centerline(*segment, from->position, to->position);
-        if (points.size() < 2U) continue;
-        std::vector<double> cumulative(points.size(), 0.0);
-        for (std::size_t index = 1U; index < points.size(); ++index) {
-            cumulative[index] = cumulative[index - 1U] + std::hypot(
-                points[index].x - points[index - 1U].x,
-                points[index].y - points[index - 1U].y);
-        }
-        const auto length = cumulative.back();
-        if (length < 8.0) continue;
+    std::vector<ActorCandidate> vehicle_candidates;
+    std::vector<ActorCandidate> pedestrian_candidates;
+    if (config.individual_visibility > 0.001) {
+        for (const auto segment_id : origin_ids) {
+            const auto* segment = source.find_segment(segment_id);
+            const auto found = by_segment.find(segment_id);
+            ++metrics.considered_segments;
+            if (segment == nullptr || found == by_segment.end()) continue;
+            const auto& traffic = *found->second;
+            const auto flow_score = std::log2(traffic.combined_flow + 1.0) * 0.72 +
+                std::clamp(traffic.combined_vc, 0.0, 2.0) * 1.7;
+            const auto vehicles = static_cast<std::size_t>(
+                std::clamp(std::floor(flow_score), 1.0, 6.0));
+            const auto pedestrians = segment->profile == transport::RoadProfile::HighCapacity ? 0U :
+                static_cast<std::size_t>(std::clamp(std::floor(flow_score * 0.42), 0.0, 3.0));
+            const auto reverse_share = segment->directionality == transport::RoadDirectionality::TwoWay &&
+                traffic.combined_flow > 1.0e-9 ?
+                std::clamp(traffic.direction_b_flow / traffic.combined_flow, 0.0, 1.0) : 0.0;
 
-        const auto& traffic = *found->second;
-        const auto flow_score = std::log2(traffic.combined_flow + 1.0) * 0.72 +
-            std::clamp(traffic.combined_vc, 0.0, 2.0) * 1.7;
-        auto vehicles = static_cast<std::size_t>(std::clamp(std::floor(flow_score), 1.0, 6.0));
-        vehicles = std::min(vehicles, config.maximum_vehicles - metrics.vehicle_count);
-        auto pedestrians = segment->profile == transport::RoadProfile::HighCapacity ? 0U :
-            static_cast<std::size_t>(std::clamp(std::floor(flow_score * 0.42), 0.0, 3.0));
-        pedestrians = std::min(pedestrians,
-            config.maximum_pedestrians - metrics.pedestrian_count);
-        const auto seed = splitmix64(segment_id ^ 0x524F414441435449ULL);
-        const auto speed = 4.5 + 9.5 * (1.0 - std::clamp(traffic.combined_vc, 0.0, 1.0));
-        const auto road_half_width = road_visual_width(segment->profile) * 0.5;
-        const auto lane_offset = std::min(road_half_width * 0.36, 3.25);
-
-        bool represented = false;
-        for (std::size_t index = 0U; index < vehicles; ++index) {
-            const bool reverse = segment->directionality == transport::RoadDirectionality::TwoWay &&
-                ((index + static_cast<std::size_t>(seed & 1U)) & 1U) != 0U;
-            const auto phase = std::fmod(visual_time_seconds * speed +
-                static_cast<double>((seed >> (index % 8U)) & 0xffffU) * 0.013 +
-                static_cast<double>(index) * length / std::max<std::size_t>(1U, vehicles), length);
-            PathSample sample{};
-            if (!sample_path(points, cumulative, reverse ? length - phase : phase, sample) ||
-                !within_bounds(sample.point, render_bounds)) continue;
-            const auto normal_x = -sample.tangent.y;
-            const auto normal_z = sample.tangent.x;
-            const auto lateral = reverse ? lane_offset : -lane_offset;
-            const auto x = sample.point.x + normal_x * lateral;
-            const auto z = sample.point.y + normal_z * lateral;
-            const auto heading = std::atan2(sample.tangent.y, sample.tangent.x) +
-                (reverse ? 3.14159265358979323846 : 0.0);
-            const auto color_index = static_cast<std::size_t>(splitmix64(seed + index) %
-                vehicle_colors.size());
-            const bool freight = ((splitmix64(seed + index * 17U) >> 8U) & 7U) == 0U;
-            const auto elevation = visual_elevation(*segment, sample, terrain);
-            append_prism(mesh, x, z, elevation, heading, freight ? 6.2 : 4.2,
-                freight ? 2.25 : 1.78, freight ? 2.45 : 1.25,
-                vehicle_colors[color_index]);
-            if (!freight) {
-                auto roof = vehicle_colors[color_index];
-                roof[0] *= 0.74F; roof[1] *= 0.78F; roof[2] *= 0.84F;
-                append_prism(mesh, x - std::cos(heading) * 0.18,
-                    z - std::sin(heading) * 0.18, elevation + 1.25, heading,
-                    2.15, 1.48, 0.46, roof);
+            for (std::size_t index = 0U; index < vehicles; ++index) {
+                const auto stable_id = splitmix64(segment_id ^ 0x56454849434C4500ULL ^
+                    (static_cast<std::uint64_t>(index) * 0x9E3779B97F4A7C15ULL));
+                const auto direction_sample = static_cast<double>((stable_id >> 16U) & 0xffffU) / 65535.0;
+                const bool reverse = direction_sample < reverse_share;
+                const auto route = build_route(source, *segment, reverse, stable_id,
+                    config.maximum_route_legs);
+                RoutePose pose{};
+                const auto speed = 4.5 + 9.5 *
+                    (1.0 - std::clamp(traffic.combined_vc, 0.0, 1.0));
+                const auto phase = route.length *
+                    (static_cast<double>(stable_id & 0xffffffU) / 16777215.0);
+                if (!sample_route(source, route, visual_time_seconds * speed + phase, pose) ||
+                    !within_bounds(pose.sample.point, render_bounds)) continue;
+                const auto alpha = config.individual_visibility * pose.endpoint_alpha *
+                    boundary_alpha(pose.sample.point, render_bounds,
+                        config.boundary_fade_distance);
+                if (alpha < 0.01) continue;
+                const auto color_index = static_cast<std::size_t>(splitmix64(stable_id) %
+                    vehicle_colors.size());
+                const bool freight = ((splitmix64(stable_id ^ 0x46524549474854ULL) >> 8U) & 7U) == 0U;
+                vehicle_candidates.push_back({stable_id, splitmix64(stable_id ^ 0x5052494F52495459ULL),
+                    segment_id, pose, alpha, false, freight, vehicle_colors[color_index]});
+                if (route.count > 1U) ++metrics.multi_segment_trip_count;
             }
-            ++metrics.vehicle_count;
-            represented = true;
-        }
 
-        const auto pedestrian_offset = std::max(road_half_width - 0.95, lane_offset + 1.5);
-        for (std::size_t index = 0U; index < pedestrians; ++index) {
-            const auto walking_speed = 1.25 + static_cast<double>((seed >> 20U) & 7U) * 0.04;
-            const auto phase = std::fmod(visual_time_seconds * walking_speed +
-                static_cast<double>((seed >> ((index + 3U) % 8U)) & 0xffffU) * 0.009 +
-                static_cast<double>(index) * length / std::max<std::size_t>(1U, pedestrians), length);
-            PathSample sample{};
-            if (!sample_path(points, cumulative, phase, sample) ||
-                !within_bounds(sample.point, render_bounds)) continue;
-            const auto side = ((seed >> index) & 1U) == 0U ? -1.0 : 1.0;
-            const auto x = sample.point.x - sample.tangent.y * pedestrian_offset * side;
-            const auto z = sample.point.y + sample.tangent.x * pedestrian_offset * side;
-            const auto elevation = visual_elevation(*segment, sample, terrain) + 0.14;
-            const auto color_index = static_cast<std::size_t>(splitmix64(seed + index * 31U) %
-                pedestrian_colors.size());
-            append_prism(mesh, x, z, elevation, 0.0, 0.34, 0.34, 1.48,
-                pedestrian_colors[color_index]);
-            std::array<float, 4> head{0.72F,0.55F,0.42F,1.0F};
-            append_prism(mesh, x, z, elevation + 1.48, 0.0, 0.30, 0.30, 0.30, head);
-            ++metrics.pedestrian_count;
-            represented = true;
+            for (std::size_t index = 0U; index < pedestrians; ++index) {
+                const auto stable_id = splitmix64(segment_id ^ 0x5045444553545249ULL ^
+                    (static_cast<std::uint64_t>(index) * 0xD6E8FEB86659FD93ULL));
+                const auto route = build_route(source, *segment, false, stable_id,
+                    std::min<std::size_t>(config.maximum_route_legs, 5U));
+                RoutePose pose{};
+                const auto walking_speed = 1.25 + static_cast<double>((stable_id >> 20U) & 7U) * 0.04;
+                const auto phase = route.length *
+                    (static_cast<double>(stable_id & 0xffffffU) / 16777215.0);
+                if (!sample_route(source, route, visual_time_seconds * walking_speed + phase, pose) ||
+                    !within_bounds(pose.sample.point, render_bounds)) continue;
+                const auto alpha = config.individual_visibility * pose.endpoint_alpha *
+                    boundary_alpha(pose.sample.point, render_bounds,
+                        config.boundary_fade_distance);
+                if (alpha < 0.01) continue;
+                const auto color_index = static_cast<std::size_t>(splitmix64(stable_id) %
+                    pedestrian_colors.size());
+                pedestrian_candidates.push_back({stable_id,
+                    splitmix64(stable_id ^ 0x5045445052494FULL), segment_id, pose, alpha,
+                    true, false, pedestrian_colors[color_index]});
+                if (route.count > 1U) ++metrics.multi_segment_trip_count;
+            }
         }
-        if (represented) ++metrics.represented_segments;
     }
+
+    metrics.candidate_vehicle_count = vehicle_candidates.size();
+    metrics.candidate_pedestrian_count = pedestrian_candidates.size();
+    const auto priority_order = [](const ActorCandidate& left, const ActorCandidate& right) {
+        return left.priority != right.priority ? left.priority < right.priority :
+            left.stable_id < right.stable_id;
+    };
+    std::sort(vehicle_candidates.begin(), vehicle_candidates.end(), priority_order);
+    std::sort(pedestrian_candidates.begin(), pedestrian_candidates.end(), priority_order);
+    if (vehicle_candidates.size() > config.maximum_vehicles)
+        vehicle_candidates.resize(config.maximum_vehicles);
+    if (pedestrian_candidates.size() > config.maximum_pedestrians)
+        pedestrian_candidates.resize(config.maximum_pedestrians);
+    std::unordered_set<transport::RoadSegmentId> represented;
+    for (const auto& actor : vehicle_candidates) {
+        append_actor(mesh, actor, terrain);
+        represented.insert(actor.origin_segment);
+        ++metrics.vehicle_count;
+    }
+    for (const auto& actor : pedestrian_candidates) {
+        append_actor(mesh, actor, terrain);
+        represented.insert(actor.origin_segment);
+        ++metrics.pedestrian_count;
+    }
+
+    if (config.flow_visibility > 0.001) {
+        struct FlowCandidate {
+            const transport::RoadSourceSegment* segment = nullptr;
+            std::uint64_t priority = 0U;
+            double intensity = 0.0;
+        };
+        std::vector<FlowCandidate> flows;
+        std::vector<transport::RoadSegmentId> flow_ids;
+        if (valid_bounds(render_bounds)) {
+            flow_ids = source.segments_in_bounds(
+                {render_bounds->minimum_x, render_bounds->minimum_y},
+                {render_bounds->maximum_x, render_bounds->maximum_y});
+        } else {
+            for (const auto& segment : source.segments()) flow_ids.push_back(segment.id);
+        }
+        for (const auto id : flow_ids) {
+            const auto* segment = source.find_segment(id);
+            const auto found = by_segment.find(id);
+            if (segment == nullptr || found == by_segment.end() ||
+                found->second->combined_flow < config.minimum_visible_flow) continue;
+            const auto intensity = std::clamp(std::log2(found->second->combined_flow + 1.0) / 9.0,
+                0.08, 1.0);
+            flows.push_back({segment, splitmix64(id ^ 0x464C4F575249424FULL), intensity});
+        }
+        std::sort(flows.begin(), flows.end(), [](const auto& left, const auto& right) {
+            return left.priority < right.priority;
+        });
+        if (flows.size() > config.maximum_flow_ribbons) flows.resize(config.maximum_flow_ribbons);
+        for (const auto& flow : flows) {
+            const auto alpha = config.flow_visibility * (0.12 + flow.intensity * 0.42);
+            if (append_flow_ribbon(mesh, source, *flow.segment, alpha, flow.intensity,
+                    terrain, render_bounds, config.boundary_fade_distance)) {
+                represented.insert(flow.segment->id);
+                ++metrics.flow_ribbon_count;
+            }
+        }
+    }
+
+    metrics.represented_segments = represented.size();
     if (output_metrics != nullptr) *output_metrics = metrics;
     return mesh;
 }

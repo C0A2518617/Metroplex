@@ -1995,6 +1995,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         std::uint64_t cached_road_activity_visual_tick =
             std::numeric_limits<std::uint64_t>::max();
         graphics::RoadRenderBounds cached_rail_render_bounds{1.0, 1.0, -1.0, -1.0};
+        graphics::RoadRenderBounds cached_road_activity_bounds{1.0, 1.0, -1.0, -1.0};
+        graphics::RoadActivityVisibility cached_road_activity_visibility{-1.0, -1.0};
         bool benchmark_terrain_cache_executed = false;
         bool benchmark_water_hydrology_executed = false;
         // Every call goes through refresh_terrain_visual, so this tracks a
@@ -3449,6 +3451,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             cached_rail_train_visual_revision = std::numeric_limits<std::uint64_t>::max();
             cached_rail_service_visual_tick = std::numeric_limits<std::uint64_t>::max();
             cached_rail_render_bounds = {1.0, 1.0, -1.0, -1.0};
+            cached_road_activity_visual_tick = std::numeric_limits<std::uint64_t>::max();
+            cached_road_activity_bounds = {1.0, 1.0, -1.0, -1.0};
+            cached_road_activity_visibility = {-1.0, -1.0};
             renderer.set_terrain_material(terrain_config.fixture, terrain_config.seed,
                 static_cast<float>(terrain_config.water_level), terrain_debug_mode);
             compile_routing(); parcel_visual_pages = graphics::project_parcel_buildings(parcel_buildings, building_projection.assets(), utility_tick, nullptr, &terrain_heightfield); (void)rebuild_authored_buildings(); append_visual_scene_building();
@@ -4484,6 +4489,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             cached_rail_train_visual_revision = std::numeric_limits<std::uint64_t>::max();
             cached_rail_service_visual_tick = std::numeric_limits<std::uint64_t>::max();
             cached_rail_render_bounds = {1.0, 1.0, -1.0, -1.0};
+            cached_road_activity_visual_tick = std::numeric_limits<std::uint64_t>::max();
+            cached_road_activity_bounds = {1.0, 1.0, -1.0, -1.0};
+            cached_road_activity_visibility = {-1.0, -1.0};
             terrain_heightfield.update_residency(camera.center_x, camera.center_y, 1U);
             (void)graphics::constrain_camera_to_terrain(
                 camera, terrain_heightfield, 0.0, 10.0, 2.0, camera_maximum_world_height());
@@ -8906,6 +8914,48 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 const graphics::RoadRenderBounds rail_render_bounds{
                     rail_render_center.x - rail_render_half, rail_render_center.y - rail_render_half,
                     rail_render_center.x + rail_render_half, rail_render_center.y + rail_render_half};
+                // Road users are presentation representatives of citywide
+                // aggregate flow. Build them for the actual perspective
+                // footprint plus a quantized guard band, rather than a fixed
+                // camera-centred square that can end inside the viewport.
+                const auto activity_footprint = graphics::metro_camera_ground_footprint(
+                    camera, window.width(), window.height(), camera.target_height);
+                const auto activity_visible_width = graphics::visible_world_width(
+                    camera.world_height,
+                    static_cast<double>(window.width()) / std::max(1U, window.height()));
+                const auto activity_guard_margin = std::max(120.0, activity_visible_width * 0.22);
+                const auto activity_snap = std::max(32.0, activity_guard_margin * 0.5);
+                auto road_activity_bounds = rail_render_bounds;
+                if (activity_footprint.valid) {
+                    road_activity_bounds.minimum_x = std::floor(
+                        (activity_footprint.bounds.minimum_x - activity_guard_margin) /
+                            activity_snap) * activity_snap;
+                    road_activity_bounds.minimum_y = std::floor(
+                        (activity_footprint.bounds.minimum_y - activity_guard_margin) /
+                            activity_snap) * activity_snap;
+                    road_activity_bounds.maximum_x = std::ceil(
+                        (activity_footprint.bounds.maximum_x + activity_guard_margin) /
+                            activity_snap) * activity_snap;
+                    road_activity_bounds.maximum_y = std::ceil(
+                        (activity_footprint.bounds.maximum_y + activity_guard_margin) /
+                            activity_snap) * activity_snap;
+                }
+                auto road_activity_visibility = graphics::road_activity_visibility_for_camera(
+                    camera.world_height);
+                // Avoid dynamic-buffer churn from sub-pixel zoom changes while
+                // retaining a smooth sixteen-step cross-fade.
+                road_activity_visibility.individual = std::round(
+                    road_activity_visibility.individual * 16.0) / 16.0;
+                road_activity_visibility.flow = std::round(
+                    road_activity_visibility.flow * 16.0) / 16.0;
+                const bool road_activity_bounds_changed =
+                    road_activity_bounds.minimum_x != cached_road_activity_bounds.minimum_x ||
+                    road_activity_bounds.minimum_y != cached_road_activity_bounds.minimum_y ||
+                    road_activity_bounds.maximum_x != cached_road_activity_bounds.maximum_x ||
+                    road_activity_bounds.maximum_y != cached_road_activity_bounds.maximum_y;
+                const bool road_activity_lod_changed =
+                    road_activity_visibility.individual != cached_road_activity_visibility.individual ||
+                    road_activity_visibility.flow != cached_road_activity_visibility.flow;
                 const bool rail_bounds_changed = rail_render_bounds.minimum_x != cached_rail_render_bounds.minimum_x ||
                     rail_render_bounds.minimum_y != cached_rail_render_bounds.minimum_y ||
                     rail_render_bounds.maximum_x != cached_rail_render_bounds.maximum_x ||
@@ -8932,7 +8982,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 // redraw the small overlay once even when simulation is paused.
                 const bool rail_dynamic_train_visual_changed =
                     rail_train_visual_revision_changed || rail_service_visual_tick_changed ||
-                    road_activity_visual_tick_changed || rail_network_changed || rail_bounds_changed;
+                    road_activity_visual_tick_changed || rail_network_changed || rail_bounds_changed ||
+                    road_activity_bounds_changed || road_activity_lod_changed;
                 const bool draw_local_rail = graphics::metro_draw_local_roads(rail_zoom_band);
                 if (draw_local_rail &&
                     (rail_network_changed || rail_bounds_changed ||
@@ -8996,10 +9047,17 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         train_mesh = {};
                     }
                     const auto road_statistics = routing.all_segment_statistics();
+                    graphics::RoadActivityConfig road_activity_config;
+                    road_activity_config.individual_visibility =
+                        road_activity_visibility.individual;
+                    road_activity_config.flow_visibility = road_activity_visibility.flow;
+                    road_activity_config.boundary_fade_distance = activity_guard_margin * 0.72;
+                    road_activity_config.origin_query_margin = std::max(
+                        512.0, activity_visible_width * 0.30);
                     auto road_activity_mesh = graphics::build_representative_road_activity(
                         road_source, road_statistics,
                         static_cast<double>(utility_tick) * 0.05,
-                        &terrain_heightfield, &rail_render_bounds);
+                        &terrain_heightfield, &road_activity_bounds, road_activity_config);
                     if (!append_rail_preview_mesh(train_mesh, road_activity_mesh)) {
                         core::log(core::LogLevel::Warning,
                             "Representative road activity exceeded the dynamic overlay limit");
@@ -9022,6 +9080,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         rail_vertical_slice.train_visual_revision();
                     cached_rail_service_visual_tick = utility_tick;
                     cached_road_activity_visual_tick = utility_tick;
+                    cached_road_activity_bounds = road_activity_bounds;
+                    cached_road_activity_visibility = road_activity_visibility;
                 }
                 if (last_advisor_tick != utility_tick) {
                     cached_max_road_vc = 0.0;

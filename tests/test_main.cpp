@@ -129,7 +129,10 @@ void representative_road_activity_tests() {
     CHECK(!first.vertices.empty() && !first.indices.empty());
     CHECK(first.structural_values.size() == first.vertices.size());
     CHECK(std::all_of(first.structural_values.begin(), first.structural_values.end(),
-        [](std::uint8_t value) { return value == graphics::rail_train_visual_code; }));
+        [](std::uint8_t value) {
+            return value == graphics::road_activity_actor_visual_code ||
+                value == graphics::road_activity_lamp_visual_code;
+        }));
     const auto repeat = graphics::build_representative_road_activity(source,
         statistics, 12.0, nullptr, &bounds);
     CHECK(repeat.vertices.size() == first.vertices.size());
@@ -147,6 +150,66 @@ void representative_road_activity_tests() {
     }
     const std::array idle{transport::RoadSegmentTrafficStats{7U, 2U}};
     CHECK(graphics::build_representative_road_activity(source, idle, 12.0).vertices.empty());
+
+    const auto close_visibility = graphics::road_activity_visibility_for_camera(100.0);
+    const auto transition_visibility = graphics::road_activity_visibility_for_camera(600.0);
+    const auto distant_visibility = graphics::road_activity_visibility_for_camera(1200.0);
+    CHECK(close_visibility.individual == 1.0 && close_visibility.flow == 0.0);
+    CHECK(transition_visibility.individual > 0.0 && transition_visibility.individual < 1.0);
+    CHECK(transition_visibility.flow > 0.0 && transition_visibility.flow < 1.0);
+    CHECK(distant_visibility.individual == 0.0 && distant_visibility.flow == 1.0);
+
+    // A representative has a camera-independent analytical trip: it can
+    // traverse multiple connected road segments and produces the same pose in
+    // overlapping view queries at the same simulation time.
+    transport::RoadNetworkSource route_source;
+    CHECK(route_source.add_node({11U, {0.0, 0.0}, {}}));
+    CHECK(route_source.add_node({12U, {100.0, 0.0}, {}}));
+    CHECK(route_source.add_node({13U, {200.0, 0.0}, {}}));
+    CHECK(route_source.add_node({14U, {300.0, 0.0}, {}}));
+    CHECK(route_source.add_segment({21U, 11U, 12U, transport::RoadProfile::Local,
+        transport::RoadDirectionality::TwoWay, 128.0, 1.0, {}}));
+    CHECK(route_source.add_segment({22U, 12U, 13U, transport::RoadProfile::Local,
+        transport::RoadDirectionality::TwoWay, 128.0, 1.0, {}}));
+    CHECK(route_source.add_segment({23U, 13U, 14U, transport::RoadProfile::Local,
+        transport::RoadDirectionality::TwoWay, 128.0, 1.0, {}}));
+    const std::array route_statistics{
+        transport::RoadSegmentTrafficStats{21U, 2U, 52.0, 41.0, 93.0, 0.42, 0.33, 0.75},
+        transport::RoadSegmentTrafficStats{22U, 2U, 54.0, 39.0, 93.0, 0.43, 0.31, 0.74},
+        transport::RoadSegmentTrafficStats{23U, 2U, 48.0, 37.0, 85.0, 0.38, 0.30, 0.68}};
+    graphics::RoadActivityConfig stable_config;
+    stable_config.boundary_fade_distance = 0.0;
+    stable_config.origin_query_margin = 0.0;
+    const graphics::RoadRenderBounds route_bounds{-20.0, -30.0, 320.0, 30.0};
+    const graphics::RoadRenderBounds larger_route_bounds{-80.0, -80.0, 380.0, 80.0};
+    graphics::RoadActivityMetrics route_metrics{};
+    const auto route_mesh = graphics::build_representative_road_activity(route_source,
+        route_statistics, 19.0, nullptr, &route_bounds, stable_config, &route_metrics);
+    const auto larger_route_mesh = graphics::build_representative_road_activity(route_source,
+        route_statistics, 19.0, nullptr, &larger_route_bounds, stable_config);
+    CHECK(route_metrics.multi_segment_trip_count > 0U);
+    CHECK(route_mesh.indices == larger_route_mesh.indices);
+    CHECK(route_mesh.vertices.size() == larger_route_mesh.vertices.size());
+    if (!route_mesh.vertices.empty() &&
+        route_mesh.vertices.size() == larger_route_mesh.vertices.size()) {
+        CHECK(route_mesh.vertices.front().position[0] ==
+            larger_route_mesh.vertices.front().position[0]);
+        CHECK(route_mesh.vertices.front().position[2] ==
+            larger_route_mesh.vertices.front().position[2]);
+    }
+
+    graphics::RoadActivityConfig flow_config;
+    flow_config.individual_visibility = 0.0;
+    flow_config.flow_visibility = 1.0;
+    flow_config.boundary_fade_distance = 0.0;
+    graphics::RoadActivityMetrics flow_metrics{};
+    const auto flow_mesh = graphics::build_representative_road_activity(route_source,
+        route_statistics, 19.0, nullptr, &route_bounds, flow_config, &flow_metrics);
+    CHECK(flow_metrics.vehicle_count == 0U && flow_metrics.pedestrian_count == 0U);
+    CHECK(flow_metrics.flow_ribbon_count == 3U);
+    CHECK(!flow_mesh.vertices.empty());
+    CHECK(std::all_of(flow_mesh.structural_values.begin(), flow_mesh.structural_values.end(),
+        [](std::uint8_t value) { return value == graphics::road_activity_flow_visual_code; }));
 }
 
 void utility_tests() {

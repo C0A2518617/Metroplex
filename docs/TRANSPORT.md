@@ -27,6 +27,33 @@ The ownership boundary is:
 Freight therefore consumes the economy's current-interval exports/imports. It
 does not reinterpret or duplicate the economy's cumulative trade volume.
 
+### Representative traffic lifecycle
+
+Cars, trucks, and pedestrians are not spawned by the camera and are not deleted
+when they leave it. Each visual representative has a deterministic analytical
+identity derived from `{origin segment, slot, kind}`. That identity selects a
+bounded route through connected road segments; its position at any time is a
+pure function of identity, aggregate link state, and simulation time. The mesh
+for an offscreen representative is omitted, but its analytical position remains
+recoverable. Returning the camera to the same place and time therefore produces
+the same representative instead of a newly spawned one.
+
+The renderer queries the real perspective ground footprint plus a snapped guard
+band. Representatives are generated from origin roads beyond that guard so a
+trip may enter the frame naturally. Alpha is reduced only near the outer guard
+edge, which remains outside the visible footprint. Candidate origins and final
+actors use stable hash priority before their hard budgets are applied, avoiding
+the former preference for low segment IDs while keeping district-scale CPU and
+GPU work bounded.
+
+At close range the presentation uses individual prisms with cheap emissive
+head/tail-lamp geometry. From block to district range they cross-fade into thin
+aggregate-flow/headlight ribbons, capped separately from individual actors.
+Neither representation affects OD demand,
+assignment, V/C, population, employment, pathfinding, collisions, or save data.
+The aggregate pipeline in the table above remains authoritative citywide at
+every camera position and zoom level.
+
 ## Pipeline
 
 ```text

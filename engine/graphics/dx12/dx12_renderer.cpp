@@ -3429,6 +3429,11 @@ void Dx12Renderer::render_frame() {
     if (draw_local_roads && rail_train_vertex_buffers_[frame_index_] &&
         rail_train_index_buffers_[frame_index_] && rail_train_traffic_buffers_[frame_index_] &&
         !pending_rail_train_.indices.empty()) {
+        // The dynamic transport overlay contains opaque trains plus road users
+        // and far-flow ribbons whose alpha fades at the camera guard boundary.
+        // Using the existing alpha PSO makes entry/exit continuous; opaque
+        // train vertices remain unchanged at alpha 1.
+        command_list_->SetPipelineState(preview_pipeline_state_.Get());
         const D3D12_VERTEX_BUFFER_VIEW vertex_views[] = {
             rail_train_vertex_buffers_[frame_index_]->vertex_buffer_view(sizeof(RoadRenderVertex)),
             rail_train_traffic_buffers_[frame_index_]->vertex_buffer_view(sizeof(std::uint8_t))};
