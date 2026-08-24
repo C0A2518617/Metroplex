@@ -327,9 +327,12 @@ scripts\capture_building_visuals.bat --no-pause
 ```
 
 The command arranges all 30 built-in growable buildings in a deterministic QA
-gallery, fixes the camera at 45-degree yaw and 45-degree pitch, hides the UI,
-and writes `buildings_0000.bmp`, `buildings_1200.bmp`, and a hash/scene manifest
-to `out\building_visuals`. An alternative output directory can be passed as the
+gallery, fixes the camera at 45-degree yaw and 45-degree pitch, and hides the UI.
+It writes the complete-gallery `buildings_0000.bmp` and `buildings_1200.bmp`,
+then five closer six-building pages at both times as
+`buildings_page_01_0000.bmp` through `buildings_page_05_1200.bmp`. A text
+manifest records every page's asset names and non-UI pixel hashes in
+`out\building_visuals`. An alternative output directory can be passed as the
 first argument. The executable form is
 `metroplex.exe --building-visual-capture="<output-directory>"`.
 

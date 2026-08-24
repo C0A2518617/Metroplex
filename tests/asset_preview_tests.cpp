@@ -154,6 +154,18 @@ int main() {
         gallery_catalog, packaged_assets, repeated_gallery, &repeated_layout, &error));
     CHECK(repeated_gallery.vertices.size()==gallery_mesh.vertices.size());
     CHECK(repeated_gallery.indices==gallery_mesh.indices);
+    metroplex::graphics::GrowableBuildingGalleryLayout page_layout{};
+    RoadRenderMesh page_mesh;
+    CHECK(metroplex::graphics::build_growable_building_gallery_page_mesh(
+        gallery_catalog,packaged_assets,12U,6U,page_mesh,&page_layout,&error));
+    CHECK(page_layout.building_count==6U);
+    CHECK(page_layout.width>25.0 && page_layout.depth>25.0);
+    CHECK(!page_mesh.vertices.empty() && !page_mesh.indices.empty());
+    metroplex::graphics::GrowableBuildingGalleryLayout final_page_layout{};
+    RoadRenderMesh final_page_mesh;
+    CHECK(metroplex::graphics::build_growable_building_gallery_page_mesh(
+        gallery_catalog,packaged_assets,24U,12U,final_page_mesh,&final_page_layout,&error));
+    CHECK(final_page_layout.building_count==6U);
     auto source_root=std::filesystem::path(__FILE__).parent_path().parent_path();
     if (!std::filesystem::exists(source_root/"shaders"/"basic.hlsl"))
         source_root=std::filesystem::current_path().parent_path().parent_path();

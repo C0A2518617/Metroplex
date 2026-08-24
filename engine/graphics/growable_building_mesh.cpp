@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <bit>
 #include <cmath>
+#include <limits>
 #include <unordered_map>
 
 namespace metroplex::graphics {
@@ -277,31 +278,39 @@ bool build_growable_building_mesh(const building::ParcelBuildingSystem& system,
     return true;
 }
 
-bool build_growable_building_gallery_mesh(
+namespace {
+
+bool build_growable_building_gallery_range_mesh(
     const assets::GrowableBuildingCatalog& catalog,
-    const std::filesystem::path& asset_root, RoadRenderMesh& output,
+    const std::filesystem::path& asset_root, std::size_t first_asset,
+    std::size_t maximum_buildings, std::size_t requested_columns,
+    bool align_to_capture_camera, RoadRenderMesh& output,
     GrowableBuildingGalleryLayout* output_layout, std::string* error) {
-    constexpr std::size_t columns = 6U;
     constexpr double spacing_x = 18.0;
     constexpr double spacing_z = 18.0;
     const auto assets = catalog.assets();
-    if (assets.empty()) {
-        if (error != nullptr) *error = "growable building gallery has no assets";
+    if (assets.empty() || first_asset >= assets.size() || maximum_buildings == 0U) {
+        if (error != nullptr) *error = "growable building gallery range is empty";
         return false;
     }
+    const auto building_count = std::min(maximum_buildings, assets.size() - first_asset);
+    const auto columns = std::min(std::max<std::size_t>(1U, requested_columns), building_count);
+    const auto rows = (building_count + columns - 1U) / columns;
 
     RoadRenderMesh generated;
-    generated.vertices.reserve(std::min(maximum_vertices, assets.size() * 128U));
-    generated.indices.reserve(std::min(maximum_indices, assets.size() * 192U));
+    generated.vertices.reserve(std::min(maximum_vertices, building_count * 128U));
+    generated.indices.reserve(std::min(maximum_indices, building_count * 192U));
     GrowableBuildingGalleryLayout layout{};
-    layout.building_count = assets.size();
-    const auto rows = (assets.size() + columns - 1U) / columns;
-    layout.width = static_cast<double>(std::min(columns, assets.size()) - 1U) * spacing_x + 12.0;
-    layout.depth = static_cast<double>(rows - 1U) * spacing_z + 14.0;
+    layout.building_count = building_count;
+    auto minimum_x = std::numeric_limits<double>::max();
+    auto minimum_z = std::numeric_limits<double>::max();
+    auto maximum_x = std::numeric_limits<double>::lowest();
+    auto maximum_z = std::numeric_limits<double>::lowest();
 
     auto& templates = mesh_template_cache(asset_root);
-    for (std::size_t index = 0U; index < assets.size(); ++index) {
-        const auto& asset = assets[index];
+    for (std::size_t local_index = 0U; local_index < building_count; ++local_index) {
+        const auto asset_index = first_asset + local_index;
+        const auto& asset = assets[asset_index];
         const auto found = templates.authored.find(asset.revision);
         RoadRenderMesh mesh;
         if (found == templates.authored.end()) {
@@ -311,30 +320,67 @@ bool build_growable_building_gallery_mesh(
             mesh = found->second;
         }
 
-        const auto column = index % columns;
-        const auto row = index / columns;
-        building::ParcelRecord parcel{};
-        parcel.footprint.center_x =
+        const auto column = local_index % columns;
+        const auto row = local_index / columns;
+        const auto local_x =
             (static_cast<double>(column) - static_cast<double>(columns - 1U) * 0.5) * spacing_x;
-        parcel.footprint.center_z =
+        const auto local_z =
             (static_cast<double>(row) - static_cast<double>(rows - 1U) * 0.5) * spacing_z;
+        building::ParcelRecord parcel{};
+        if (align_to_capture_camera) {
+            constexpr double inverse_root_two = 0.70710678118654752440;
+            parcel.footprint.center_x = (local_x + local_z) * inverse_root_two;
+            parcel.footprint.center_z = (-local_x + local_z) * inverse_root_two;
+        } else {
+            parcel.footprint.center_x = local_x;
+            parcel.footprint.center_z = local_z;
+        }
         parcel.footprint.width = asset.document.growable.footprint_width;
         parcel.footprint.depth = asset.document.growable.footprint_depth;
         parcel.footprint.rotation = 0.0;
         if (!append_transformed(generated, mesh, parcel, 1.0F, 0.0F,
-                static_cast<std::uint64_t>(index + 1U), asset.document.growable.use)) {
+                static_cast<std::uint64_t>(asset_index + 1U), asset.document.growable.use)) {
             if (error != nullptr) *error = "growable building gallery exceeded mesh limits";
             return false;
         }
+        const auto half_width = static_cast<double>(parcel.footprint.width) * 0.5;
+        const auto half_depth = static_cast<double>(parcel.footprint.depth) * 0.5;
+        minimum_x = std::min(minimum_x, parcel.footprint.center_x - half_width);
+        maximum_x = std::max(maximum_x, parcel.footprint.center_x + half_width);
+        minimum_z = std::min(minimum_z, parcel.footprint.center_z - half_depth);
+        maximum_z = std::max(maximum_z, parcel.footprint.center_z + half_depth);
         for (const auto& object : asset.document.objects) {
             layout.maximum_height = std::max(layout.maximum_height,
                 static_cast<double>(object.position[1] + object.dimensions[1] * 0.5F));
         }
     }
+    layout.center_x = (minimum_x + maximum_x) * 0.5;
+    layout.center_z = (minimum_z + maximum_z) * 0.5;
+    layout.width = maximum_x - minimum_x;
+    layout.depth = maximum_z - minimum_z;
     output = std::move(generated);
     if (output_layout != nullptr) *output_layout = layout;
     if (error != nullptr) error->clear();
     return true;
+}
+
+} // namespace
+
+bool build_growable_building_gallery_mesh(
+    const assets::GrowableBuildingCatalog& catalog,
+    const std::filesystem::path& asset_root, RoadRenderMesh& output,
+    GrowableBuildingGalleryLayout* output_layout, std::string* error) {
+    return build_growable_building_gallery_range_mesh(catalog, asset_root, 0U,
+        catalog.size(), 6U, false, output, output_layout, error);
+}
+
+bool build_growable_building_gallery_page_mesh(
+    const assets::GrowableBuildingCatalog& catalog,
+    const std::filesystem::path& asset_root, std::size_t first_asset,
+    std::size_t maximum_buildings, RoadRenderMesh& output,
+    GrowableBuildingGalleryLayout* output_layout, std::string* error) {
+    return build_growable_building_gallery_range_mesh(catalog, asset_root,
+        first_asset, maximum_buildings, 6U, true, output, output_layout, error);
 }
 
 } // namespace metroplex::graphics

@@ -55,4 +55,16 @@ struct GrowableBuildingGalleryLayout {
     GrowableBuildingGalleryLayout* layout = nullptr,
     std::string* error = nullptr);
 
+// Builds a camera-aligned one-row detail page from a consecutive slice of the
+// catalog.  It is used for close material/contact-sheet captures where the
+// complete gallery would make individual facades too small to inspect.
+[[nodiscard]] bool build_growable_building_gallery_page_mesh(
+    const assets::GrowableBuildingCatalog& catalog,
+    const std::filesystem::path& asset_root,
+    std::size_t first_asset,
+    std::size_t maximum_buildings,
+    RoadRenderMesh& output,
+    GrowableBuildingGalleryLayout* layout = nullptr,
+    std::string* error = nullptr);
+
 } // namespace metroplex::graphics

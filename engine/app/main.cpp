@@ -2608,20 +2608,24 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             camera.center_y = benchmark_focus_z;
             camera.yaw = benchmark_yaw;
         }
-        if (building_visual_capture) {
-            camera.center_x = building_gallery_layout.center_x;
-            camera.center_y = building_gallery_layout.center_z;
-            // Leave a generous border around the complete gallery.  At a 45
-            // degree pitch the tallest facades add substantially to the
-            // projected depth, so framing only the ground footprint clips the
-            // front and rear rows on a 16:9 capture.
-            camera.world_height = std::max({building_gallery_layout.width / 1.25,
-                building_gallery_layout.depth * 1.55,
-                building_gallery_layout.maximum_height * 3.10, 132.0});
+        const auto frame_building_visual_gallery = [&](const auto& layout, bool detail_page) {
+            camera.center_x = layout.center_x;
+            camera.center_y = layout.center_z;
+            // The overview leaves a broad border around all thirty buildings.
+            // Detail pages are intentionally closer but still account for the
+            // projected height of a tower at the fixed 45-degree pitch.
+            camera.world_height = detail_page ?
+                std::max({layout.width / 1.10, layout.depth * 1.18,
+                    layout.maximum_height * 1.82, 54.0}) :
+                std::max({layout.width / 1.25, layout.depth * 1.55,
+                    layout.maximum_height * 3.10, 132.0});
             camera.yaw = std::numbers::pi / 4.0;
             camera.pitch = std::numbers::pi / 4.0;
-            camera.target_height = building_gallery_layout.maximum_height * 0.28;
-        }
+            camera.target_height = layout.maximum_height * (detail_page ? 0.34 : 0.28);
+            camera.distance = std::max(8.0, camera.world_height * 1.8);
+        };
+        if (building_visual_capture)
+            frame_building_visual_gallery(building_gallery_layout, false);
         camera.pitch = road_benchmark_count > 0U ? 0.45 :
             benchmark_city_population > 0U ? 0.64 :
             building_visual_capture ? camera.pitch :
@@ -5765,14 +5769,50 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         std::uint64_t benchmark_trace_last_emitted = 0U;
         std::size_t benchmark_trace_after_long = 0U;
         bool ui_icon_capture_requested = false;
-        constexpr std::array<float, 2U> building_capture_hours{0.0F, 12.0F};
-        constexpr std::array<std::string_view, 2U> building_capture_names{
-            "buildings_0000.bmp", "buildings_1200.bmp"};
-        std::array<graphics::dx12::Dx12Renderer::FrameCaptureResult, 2U>
+        struct BuildingVisualCaptureJob {
+            std::string_view name;
+            float hour = 0.0F;
+            std::size_t first_asset = 0U;
+            std::size_t building_count = 0U;
+            bool detail_page = false;
+        };
+        constexpr std::array<BuildingVisualCaptureJob, 12U> building_capture_jobs{{
+            {"buildings_0000.bmp", 0.0F, 0U, 30U, false},
+            {"buildings_1200.bmp", 12.0F, 0U, 30U, false},
+            {"buildings_page_01_0000.bmp", 0.0F, 0U, 6U, true},
+            {"buildings_page_01_1200.bmp", 12.0F, 0U, 6U, true},
+            {"buildings_page_02_0000.bmp", 0.0F, 6U, 6U, true},
+            {"buildings_page_02_1200.bmp", 12.0F, 6U, 6U, true},
+            {"buildings_page_03_0000.bmp", 0.0F, 12U, 6U, true},
+            {"buildings_page_03_1200.bmp", 12.0F, 12U, 6U, true},
+            {"buildings_page_04_0000.bmp", 0.0F, 18U, 6U, true},
+            {"buildings_page_04_1200.bmp", 12.0F, 18U, 6U, true},
+            {"buildings_page_05_0000.bmp", 0.0F, 24U, 6U, true},
+            {"buildings_page_05_1200.bmp", 12.0F, 24U, 6U, true},
+        }};
+        std::array<graphics::dx12::Dx12Renderer::FrameCaptureResult, 12U>
             building_capture_results{};
         std::size_t building_capture_index = 0U;
+        std::size_t active_building_capture_page = std::numeric_limits<std::size_t>::max();
         bool building_capture_requested = false;
         std::uint32_t building_capture_next_frame = 8U;
+        const auto prepare_building_capture_job = [&](const auto& job) {
+            if (!job.detail_page || active_building_capture_page == job.first_asset) return;
+            graphics::GrowableBuildingGalleryLayout page_layout{};
+            std::string page_error;
+            if (!graphics::build_growable_building_gallery_page_mesh(
+                    growable_building_catalog, runtime_paths.asset_root,
+                    job.first_asset, job.building_count, authored_building_mesh,
+                    &page_layout, &page_error)) {
+                throw std::runtime_error("could not build building visual detail page: " +
+                    page_error);
+            }
+            active_building_capture_page = job.first_asset;
+            authored_building_metrics = {};
+            authored_building_metrics.authored_buildings = page_layout.building_count;
+            authored_building_upload_required = true;
+            frame_building_visual_gallery(page_layout, true);
+        };
         if (building_visual_capture) {
             std::error_code directory_error;
             std::filesystem::create_directories(building_visual_capture_dir, directory_error);
@@ -8712,7 +8752,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             parcel_hash_before != parcel_buildings.metrics().state_hash;
                     });
                     measure_simulation_phase(frame_simulation_diagnostics.visual_projection_ms, [&] {
-                        if (parcel_visual_update_required) {
+                        if (parcel_visual_update_required && !building_visual_capture) {
                             parcel_visual_pages = graphics::project_parcel_buildings(parcel_buildings,
                                 building_projection.assets(), utility_tick, nullptr, &terrain_heightfield);
                             (void)rebuild_authored_buildings();
@@ -10453,13 +10493,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     benchmark_capture_band.clear();
                 }
                 if (building_visual_capture &&
-                    building_capture_index < building_capture_hours.size() &&
+                    building_capture_index < building_capture_jobs.size() &&
                     rendered_frames >= building_capture_next_frame &&
                     !building_capture_requested) {
-                    forced_time_of_day = building_capture_hours[building_capture_index];
+                    const auto& job = building_capture_jobs[building_capture_index];
+                    forced_time_of_day = job.hour;
                     renderer.set_time_of_day(*forced_time_of_day);
-                    const auto capture_path = building_visual_capture_dir /
-                        building_capture_names[building_capture_index];
+                    const auto capture_path = building_visual_capture_dir / job.name;
                     if (!renderer.request_frame_capture(capture_path)) {
                         throw std::runtime_error("could not request building visual capture");
                     }
@@ -10482,24 +10522,35 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         throw std::runtime_error("building visual capture failed: " + result->error);
                     }
                     building_capture_results[building_capture_index] = *result;
+                    const auto& completed_job = building_capture_jobs[building_capture_index];
                     core::log_format(core::LogLevel::Info,
                         "Building visual captured {} at {:02.0f}:00 ({}x{}, hash {:016x})",
-                        (building_visual_capture_dir /
-                            building_capture_names[building_capture_index]).string(),
-                        building_capture_hours[building_capture_index], result->width,
+                        (building_visual_capture_dir / completed_job.name).string(),
+                        completed_job.hour, result->width,
                         result->height, result->non_ui_pixel_hash);
                     ++building_capture_index;
                     building_capture_requested = false;
-                    if (building_capture_index < building_capture_hours.size()) {
-                        forced_time_of_day = building_capture_hours[building_capture_index];
+                    if (building_capture_index < building_capture_jobs.size()) {
+                        const auto& next_job = building_capture_jobs[building_capture_index];
+                        prepare_building_capture_job(next_job);
+                        forced_time_of_day = next_job.hour;
                         building_capture_next_frame = rendered_frames + 4U;
                     } else {
-                        if (building_capture_results[0].non_ui_pixel_hash == 0U ||
-                            building_capture_results[1].non_ui_pixel_hash == 0U ||
-                            building_capture_results[0].non_ui_pixel_hash ==
-                                building_capture_results[1].non_ui_pixel_hash) {
-                            throw std::runtime_error(
-                                "building visual day/night captures were empty or identical");
+                        for (std::size_t index = 0U;
+                            index < building_capture_results.size(); ++index) {
+                            if (building_capture_results[index].non_ui_pixel_hash == 0U) {
+                                throw std::runtime_error(
+                                    "building visual capture produced an empty image");
+                            }
+                        }
+                        for (std::size_t pair = 0U; pair < 6U; ++pair) {
+                            const auto midnight = pair * 2U;
+                            const auto noon = midnight + 1U;
+                            if (building_capture_results[midnight].non_ui_pixel_hash ==
+                                building_capture_results[noon].non_ui_pixel_hash) {
+                                throw std::runtime_error(
+                                    "building visual day/night capture pair was identical");
+                            }
                         }
                         const auto manifest_path = building_visual_capture_dir /
                             "building_visual_capture.txt";
@@ -10514,14 +10565,37 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             << "height=" << building_capture_results[0].height << "\n"
                             << "camera_yaw_degrees=45\n"
                             << "camera_pitch_degrees=45\n"
-                            << "midnight_file=" << building_capture_names[0] << "\n"
-                            << "midnight_hour=0\n"
-                            << "midnight_hash=" << std::format("{:016x}",
+                            << "capture_count=" << building_capture_jobs.size() << "\n"
+                            << "overview_midnight_file=" << building_capture_jobs[0].name << "\n"
+                            << "overview_midnight_hour=0\n"
+                            << "overview_midnight_hash=" << std::format("{:016x}",
                                 building_capture_results[0].non_ui_pixel_hash) << "\n"
-                            << "noon_file=" << building_capture_names[1] << "\n"
-                            << "noon_hour=12\n"
-                            << "noon_hash=" << std::format("{:016x}",
-                                building_capture_results[1].non_ui_pixel_hash) << "\n";
+                            << "overview_noon_file=" << building_capture_jobs[1].name << "\n"
+                            << "overview_noon_hour=12\n"
+                            << "overview_noon_hash=" << std::format("{:016x}",
+                                building_capture_results[1].non_ui_pixel_hash) << "\n"
+                            << "detail_page_count=5\n";
+                        const auto gallery_assets = growable_building_catalog.assets();
+                        for (std::size_t page = 0U; page < 5U; ++page) {
+                            const auto midnight = 2U + page * 2U;
+                            const auto noon = midnight + 1U;
+                            const auto& job = building_capture_jobs[midnight];
+                            const auto prefix = std::format("page_{:02}", page + 1U);
+                            manifest << prefix << "_first_asset=" << job.first_asset + 1U << "\n"
+                                << prefix << "_building_count=" << job.building_count << "\n"
+                                << prefix << "_assets=";
+                            for (std::size_t local = 0U; local < job.building_count; ++local) {
+                                if (local != 0U) manifest << '|';
+                                manifest << gallery_assets[job.first_asset + local].document.name;
+                            }
+                            manifest << "\n"
+                                << prefix << "_midnight_file=" << job.name << "\n"
+                                << prefix << "_midnight_hash=" << std::format("{:016x}",
+                                    building_capture_results[midnight].non_ui_pixel_hash) << "\n"
+                                << prefix << "_noon_file=" << building_capture_jobs[noon].name << "\n"
+                                << prefix << "_noon_hash=" << std::format("{:016x}",
+                                    building_capture_results[noon].non_ui_pixel_hash) << "\n";
+                        }
                         core::log_format(core::LogLevel::Info,
                             "Building visual capture completed: {}", manifest_path.string());
                         break;
