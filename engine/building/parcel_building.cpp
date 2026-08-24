@@ -23,6 +23,28 @@ double rectangular_orientation_delta(double left, double right) noexcept {
     // occupied building instead of producing a second overlapping parcel.
     return std::abs(std::remainder(left - right, pi));
 }
+bool footprints_overlap(const ParcelFootprint& left, const ParcelFootprint& right) noexcept {
+    const auto left_x = std::array{std::cos(left.rotation), std::sin(left.rotation)};
+    const auto left_z = std::array{-std::sin(left.rotation), std::cos(left.rotation)};
+    const auto right_x = std::array{std::cos(right.rotation), std::sin(right.rotation)};
+    const auto right_z = std::array{-std::sin(right.rotation), std::cos(right.rotation)};
+    const auto delta = std::array{right.center_x - left.center_x,
+        right.center_z - left.center_z};
+    const std::array axes{left_x, left_z, right_x, right_z};
+    for (const auto& axis : axes) {
+        const auto left_radius = std::abs(left_x[0] * axis[0] + left_x[1] * axis[1]) *
+                left.width * 0.5 +
+            std::abs(left_z[0] * axis[0] + left_z[1] * axis[1]) * left.depth * 0.5;
+        const auto right_radius = std::abs(right_x[0] * axis[0] + right_x[1] * axis[1]) *
+                right.width * 0.5 +
+            std::abs(right_z[0] * axis[0] + right_z[1] * axis[1]) * right.depth * 0.5;
+        const auto separation = std::abs(delta[0] * axis[0] + delta[1] * axis[1]);
+        // Edge touching is legal; only suppress candidates that occupy the
+        // interior of an already-developed legacy parcel.
+        if (separation >= left_radius + right_radius - 1.0e-5) return false;
+    }
+    return true;
+}
 std::size_t use_index(BuildingUse use) noexcept { return static_cast<std::size_t>(use); }
 assets::GrowableBuildingUse growable_use(BuildingUse use) noexcept {
     switch (use) {
@@ -189,6 +211,12 @@ std::uint64_t ParcelBuildingSystem::rebuild_dirty(std::span<const ParcelFormatio
                 }
                 replacement.push_back(existing);
             }
+            std::erase_if(formed, [&](const ParcelRecord& candidate) {
+                return std::any_of(replacement.begin(), replacement.end(),
+                    [&](const ParcelRecord& existing) {
+                        return footprints_overlap(candidate.footprint, existing.footprint);
+                    });
+            });
             for (auto& parcel : formed) {
                 parcel.id = next_parcel_id_++;
                 parcel.generation = 1U;
@@ -607,7 +635,13 @@ ParcelBuildingPersistentState ParcelBuildingSystem::capture_persistent_state() c
 }
 bool ParcelBuildingSystem::restore_persistent_state(const ParcelBuildingPersistentState& state, std::string* error) {
     const auto fail = [&](const char* message) { if (error != nullptr) *error = message; return false; };
-    ParcelBuildingSystem candidate(state.dirty_chunks.size(), state.config); candidate.parcels_ = state.parcels; candidate.buildings_ = state.buildings; candidate.dirty_chunks_ = state.dirty_chunks; candidate.parcel_begin_by_chunk_ = state.parcel_begin_by_chunk; candidate.parcel_count_by_chunk_ = state.parcel_count_by_chunk; candidate.metrics_ = state.metrics; candidate.next_parcel_id_ = state.next_parcel_id; candidate.next_building_id_ = state.next_building_id; candidate.chunk_aggregates_ = state.chunk_aggregates; candidate.municipality_aggregates_ = state.municipality_aggregates; candidate.parcel_cursor_ = state.parcel_cursor; candidate.building_cursor_ = state.building_cursor; candidate.last_update_tick_ = state.last_update_tick; candidate.has_update_tick_ = state.has_update_tick; candidate.asset_bindings_ = state.asset_bindings;
+    auto restored_config = state.config;
+    // Frontage is a formation/validation ceiling rather than authored city
+    // state. Adopt a wider current executable ceiling so v17 saves made before
+    // density-aware lot assembly can create new medium/high-density parcels.
+    restored_config.maximum_frontage = std::max(
+        restored_config.maximum_frontage, config_.maximum_frontage);
+    ParcelBuildingSystem candidate(state.dirty_chunks.size(), restored_config); candidate.parcels_ = state.parcels; candidate.buildings_ = state.buildings; candidate.dirty_chunks_ = state.dirty_chunks; candidate.parcel_begin_by_chunk_ = state.parcel_begin_by_chunk; candidate.parcel_count_by_chunk_ = state.parcel_count_by_chunk; candidate.metrics_ = state.metrics; candidate.next_parcel_id_ = state.next_parcel_id; candidate.next_building_id_ = state.next_building_id; candidate.chunk_aggregates_ = state.chunk_aggregates; candidate.municipality_aggregates_ = state.municipality_aggregates; candidate.parcel_cursor_ = state.parcel_cursor; candidate.building_cursor_ = state.building_cursor; candidate.last_update_tick_ = state.last_update_tick; candidate.has_update_tick_ = state.has_update_tick; candidate.asset_bindings_ = state.asset_bindings;
     candidate.rebuild_chunk_index(); if (!candidate.validate_invariants()) return fail("invalid parcel/building persistent state"); candidate.recompute_hash(); if (state.metrics.state_hash != 0U && candidate.metrics_.state_hash != state.metrics.state_hash) return fail("parcel/building state hash mismatch"); *this = std::move(candidate); return true;
 }
 

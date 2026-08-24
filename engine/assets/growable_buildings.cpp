@@ -30,24 +30,24 @@ constexpr std::array<SeedDefinition, 30> definitions{{
     {"Sakura Walkup", GrowableBuildingUse::Residential, GrowableBuildingDensity::Medium, 2, 6.0F, 8.0F, 13.0F, "window01_light", "concrete001", {0.90F,0.82F,0.78F,1}, 1},
     {"Riverside Flats", GrowableBuildingUse::Residential, GrowableBuildingDensity::Medium, 2, 6.5F, 8.5F, 15.0F, "window02_light", "concrete001", {0.75F,0.82F,0.88F,1}, 2},
     {"Garden Court", GrowableBuildingUse::Residential, GrowableBuildingDensity::Medium, 2, 7.0F, 8.5F, 17.0F, "window03_light", "marble-wonder", {0.86F,0.86F,0.78F,1}, 3},
-    {"Metro Residence", GrowableBuildingUse::Residential, GrowableBuildingDensity::High, 3, 7.0F, 9.0F, 30.0F, "window02_dark", "concrete001", {0.72F,0.78F,0.86F,1}, 2},
-    {"Skyline Apartments", GrowableBuildingUse::Residential, GrowableBuildingDensity::High, 3, 7.5F, 9.0F, 38.0F, "window04_dark", "granite_brown", {0.68F,0.72F,0.80F,1}, 3},
+    {"Metro Residence", GrowableBuildingUse::Residential, GrowableBuildingDensity::High, 3, 13.0F, 10.0F, 30.0F, "window02_dark", "concrete001", {0.72F,0.78F,0.86F,1}, 2},
+    {"Skyline Apartments", GrowableBuildingUse::Residential, GrowableBuildingDensity::High, 3, 15.5F, 10.0F, 38.0F, "window04_dark", "granite_brown", {0.68F,0.72F,0.80F,1}, 3},
 
     {"Corner Grocery", GrowableBuildingUse::Commercial, GrowableBuildingDensity::Low, 1, 4.5F, 6.0F, 4.5F, "window01_light", "totan", {0.88F,0.72F,0.50F,1}, 1},
     {"Neighborhood Cafe", GrowableBuildingUse::Commercial, GrowableBuildingDensity::Low, 1, 5.0F, 6.5F, 5.0F, "window03_light", "totan", {0.76F,0.66F,0.54F,1}, 2},
     {"Market Arcade", GrowableBuildingUse::Commercial, GrowableBuildingDensity::Low, 1, 5.5F, 7.0F, 6.0F, "window04_light", "concrete001", {0.80F,0.78F,0.68F,1}, 3},
     {"Central Shops", GrowableBuildingUse::Commercial, GrowableBuildingDensity::Medium, 2, 6.5F, 8.0F, 13.0F, "window01_dark", "concrete001", {0.72F,0.76F,0.78F,1}, 2},
     {"Station Mall", GrowableBuildingUse::Commercial, GrowableBuildingDensity::Medium, 2, 7.0F, 8.5F, 16.0F, "window03_dark", "totan", {0.66F,0.72F,0.76F,1}, 3},
-    {"Commerce Plaza", GrowableBuildingUse::Commercial, GrowableBuildingDensity::High, 3, 7.0F, 9.0F, 28.0F, "window01_dark", "concrete001", {0.60F,0.68F,0.76F,1}, 2},
-    {"Grand Department", GrowableBuildingUse::Commercial, GrowableBuildingDensity::High, 3, 7.5F, 9.0F, 34.0F, "window04_dark", "marble-wonder", {0.74F,0.70F,0.66F,1}, 3},
+    {"Commerce Plaza", GrowableBuildingUse::Commercial, GrowableBuildingDensity::High, 3, 14.0F, 10.0F, 28.0F, "window01_dark", "concrete001", {0.60F,0.68F,0.76F,1}, 2},
+    {"Grand Department", GrowableBuildingUse::Commercial, GrowableBuildingDensity::High, 3, 16.0F, 10.0F, 34.0F, "window04_dark", "marble-wonder", {0.74F,0.70F,0.66F,1}, 3},
 
     {"Repair Workshop", GrowableBuildingUse::Industrial, GrowableBuildingDensity::Low, 1, 5.0F, 7.0F, 4.5F, "totan_damaged", "totan", {0.62F,0.60F,0.54F,1}, 1},
     {"Light Fabrication", GrowableBuildingUse::Industrial, GrowableBuildingDensity::Low, 1, 5.5F, 7.5F, 5.0F, "totan", "totan", {0.58F,0.66F,0.62F,1}, 2},
     {"Local Warehouse", GrowableBuildingUse::Industrial, GrowableBuildingDensity::Low, 1, 6.0F, 8.0F, 5.5F, "concrete001", "totan", {0.68F,0.66F,0.60F,1}, 3},
     {"Assembly Works", GrowableBuildingUse::Industrial, GrowableBuildingDensity::Medium, 2, 6.5F, 8.5F, 9.0F, "totan", "totan", {0.56F,0.62F,0.66F,1}, 2},
     {"Freight Processing", GrowableBuildingUse::Industrial, GrowableBuildingDensity::Medium, 2, 7.0F, 9.0F, 11.0F, "concrete001", "totan_damaged", {0.62F,0.62F,0.58F,1}, 3},
-    {"Metro Foundry", GrowableBuildingUse::Industrial, GrowableBuildingDensity::High, 3, 7.0F, 9.0F, 17.0F, "totan_damaged", "totan", {0.50F,0.54F,0.56F,1}, 2},
-    {"Automated Plant", GrowableBuildingUse::Industrial, GrowableBuildingDensity::High, 3, 7.5F, 9.0F, 20.0F, "window01_dark", "totan", {0.54F,0.60F,0.64F,1}, 3},
+    {"Metro Foundry", GrowableBuildingUse::Industrial, GrowableBuildingDensity::High, 3, 14.5F, 10.0F, 17.0F, "totan_damaged", "totan", {0.50F,0.54F,0.56F,1}, 2},
+    {"Automated Plant", GrowableBuildingUse::Industrial, GrowableBuildingDensity::High, 3, 16.0F, 10.0F, 20.0F, "window01_dark", "totan", {0.54F,0.60F,0.64F,1}, 3},
 
     {"Startup Studio", GrowableBuildingUse::Office, GrowableBuildingDensity::Low, 1, 4.5F, 6.5F, 6.0F, "window02_light", "concrete001", {0.74F,0.80F,0.84F,1}, 1},
     {"Civic Accountants", GrowableBuildingUse::Office, GrowableBuildingDensity::Low, 1, 5.0F, 7.0F, 7.0F, "window03_light", "concrete001", {0.80F,0.78F,0.72F,1}, 2},
@@ -55,8 +55,8 @@ constexpr std::array<SeedDefinition, 30> definitions{{
     {"Metro Business Center", GrowableBuildingUse::Office, GrowableBuildingDensity::Medium, 2, 6.0F, 8.0F, 16.0F, "window01_dark", "concrete001", {0.62F,0.70F,0.78F,1}, 1},
     {"Harbor Offices", GrowableBuildingUse::Office, GrowableBuildingDensity::Medium, 2, 6.5F, 8.5F, 19.0F, "window02_dark", "granite_brown", {0.66F,0.70F,0.72F,1}, 2},
     {"Crescent Tech", GrowableBuildingUse::Office, GrowableBuildingDensity::Medium, 2, 7.0F, 8.5F, 22.0F, "window04_dark", "concrete001", {0.58F,0.68F,0.76F,1}, 3},
-    {"Metroplex Tower", GrowableBuildingUse::Office, GrowableBuildingDensity::High, 3, 7.0F, 9.0F, 36.0F, "window02_dark", "marble-wonder", {0.54F,0.64F,0.74F,1}, 2},
-    {"Aurora Corporate", GrowableBuildingUse::Office, GrowableBuildingDensity::High, 3, 7.5F, 9.0F, 44.0F, "window04_dark", "granite_brown", {0.50F,0.60F,0.70F,1}, 3},
+    {"Metroplex Tower", GrowableBuildingUse::Office, GrowableBuildingDensity::High, 3, 13.5F, 10.0F, 36.0F, "window02_dark", "marble-wonder", {0.54F,0.64F,0.74F,1}, 2},
+    {"Aurora Corporate", GrowableBuildingUse::Office, GrowableBuildingDensity::High, 3, 15.5F, 10.0F, 44.0F, "window04_dark", "granite_brown", {0.50F,0.60F,0.70F,1}, 3},
 }};
 
 AssetDocument make_document(const SeedDefinition& definition, std::size_t index) {
@@ -234,8 +234,14 @@ AssetDocument make_document(const SeedDefinition& definition, std::size_t index)
                 {definition.width, podium_height, definition.depth}, 3U, 4U, 1U, 2U);
             add_box("Residential tower", {variant_offset,
                 podium_height + tower_height * 0.5F, -definition.depth * 0.08F},
-                {definition.width * 0.78F, tower_height, definition.depth * 0.78F},
+                {definition.width * 0.62F, tower_height, definition.depth * 0.78F},
                 0U, 5U, 1U, 2U);
+            const auto wing_height = tower_height * 0.58F;
+            const auto wing_side = index % 2U == 0U ? -1.0F : 1.0F;
+            add_box("Residential street wing", {definition.width * 0.30F * wing_side,
+                podium_height + wing_height * 0.5F, definition.depth * 0.10F},
+                {definition.width * 0.30F, wing_height, definition.depth * 0.58F},
+                5U, 0U, 1U, 2U);
             add_box("Setback crown", {-variant_offset * 0.45F,
                 definition.height - crown_height * 0.5F, -definition.depth * 0.12F},
                 {definition.width * 0.62F, crown_height, definition.depth * 0.62F},
@@ -262,9 +268,16 @@ AssetDocument make_document(const SeedDefinition& definition, std::size_t index)
                 {definition.width, podium_height, definition.depth}, 3U, 4U, 1U, 2U);
             add_box("Commercial upper floors", {variant_offset,
                 podium_height + upper_height * 0.5F, -definition.depth * 0.07F},
-                {definition.width * 0.82F, upper_height, definition.depth * 0.80F},
+                {definition.width * (definition.density == GrowableBuildingDensity::High ?
+                    0.66F : 0.82F), upper_height, definition.depth * 0.80F},
                 0U, 5U, 1U, 2U);
             if (crown_height > 0.0F) {
+                const auto wing_height = upper_height * 0.54F;
+                const auto wing_side = index % 2U == 0U ? -1.0F : 1.0F;
+                add_box("Commercial side wing", {definition.width * 0.31F * wing_side,
+                    podium_height + wing_height * 0.5F, definition.depth * 0.08F},
+                    {definition.width * 0.30F, wing_height, definition.depth * 0.60F},
+                    5U, 0U, 1U, 2U);
                 add_box("Commercial crown", {-variant_offset * 0.5F,
                     definition.height - crown_height * 0.5F, -definition.depth * 0.10F},
                     {definition.width * 0.66F, crown_height, definition.depth * 0.64F},
@@ -321,7 +334,9 @@ AssetDocument make_document(const SeedDefinition& definition, std::size_t index)
             const auto crown_height = definition.density == GrowableBuildingDensity::High ?
                 definition.height * 0.20F : definition.height * 0.12F;
             const auto tower_height = definition.height - podium_height - crown_height;
-            const auto tower_width_scale = index % 2U == 0U ? 0.64F : 0.80F;
+            const auto tower_width_scale = definition.density == GrowableBuildingDensity::High ?
+                (index % 2U == 0U ? 0.56F : 0.68F) :
+                (index % 2U == 0U ? 0.64F : 0.80F);
             const auto tower_depth_scale = index % 2U == 0U ? 0.86F : 0.68F;
             add_box("Office podium", {0.0F, podium_height * 0.5F, 0.0F},
                 {definition.width, podium_height, definition.depth}, 3U, 4U, 1U, 2U);
@@ -330,6 +345,14 @@ AssetDocument make_document(const SeedDefinition& definition, std::size_t index)
                 {definition.width * tower_width_scale, tower_height,
                     definition.depth * tower_depth_scale},
                 0U, 5U, 1U, 2U);
+            if (definition.density == GrowableBuildingDensity::High) {
+                const auto wing_height = tower_height * 0.56F;
+                const auto wing_side = index % 2U == 0U ? -1.0F : 1.0F;
+                add_box("Office street wing", {definition.width * 0.30F * wing_side,
+                    podium_height + wing_height * 0.5F, definition.depth * 0.10F},
+                    {definition.width * 0.28F, wing_height, definition.depth * 0.58F},
+                    5U, 0U, 1U, 2U);
+            }
             add_box("Office crown", {-variant_offset * 0.60F,
                 definition.height - crown_height * 0.5F, -definition.depth * 0.11F},
                 {definition.width * 0.60F, crown_height, definition.depth * 0.58F},

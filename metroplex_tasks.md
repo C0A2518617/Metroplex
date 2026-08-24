@@ -2,7 +2,7 @@
 
 Codex向け開発タスク。マーケティング作業、Steamworks入力、動画制作等は含めない。
 
-- 最終更新: 2026-08-23
+- 最終更新: 2026-08-24
 - 基準commit: `7a0552a`
 - 作業branch: `codex/asset-builder-phase1`
 - 必須ビルド: `web-ui-release`
@@ -35,7 +35,7 @@ Codex向け開発タスク。マーケティング作業、Steamworks入力、�
 
 | 項目 | 現状 | 次の完了条件 |
 |---|---|---|
-| Asset Builder Phase 1 | Project schema v5、`.massetproj`、Box / Plane / Cylinder、複数Object、XYZ、Array、6面Material、Alpha Mask / Cutout、建物Texture sampling、Validation、immutable Build、AI向けtransactional JSON Command CLIを実装。`iron_fence` / `iron_plate`を使うutility 11種の編集可能Project、Growable metadata、30棟の組み込み建物、道路沿いゾーンからの4–8m間口parcel形成、建設中・完成、スターター電力 / 上水 / 下水まで製品経路へ接続 | 固定cameraの`zoned` / `under_construction` / `active` 3 screenshot artifactを自動出力し、実UIの短い最終E2Eを行う。その後Gizmo、Material CRUD、Day / Night、Station Component / Prop、`.masset`統一を閉じる |
+| Asset Builder Phase 1 | Project schema v5、`.massetproj`、Box / Plane / Cylinder、複数Object、XYZ、Array、6面Material、Alpha Mask / Cutout、建物Texture sampling、Validation、immutable Build、AI向けtransactional JSON Command CLIを実装。`iron_fence` / `iron_plate`を使うutility 11種の編集可能Project、Growable metadata、30棟の組み込み建物、道路沿いゾーンから密度別4–18m間口parcel形成、建設中・完成、スターター電力 / 上水 / 下水まで製品経路へ接続 | 固定cameraの`zoned` / `under_construction` / `active` 3 screenshot artifactを自動出力し、実UIの短い最終E2Eを行う。その後Gizmo、Material CRUD、Day / Night、Station Component / Prop、`.masset`統一を閉じる |
 | Rail vertical slice | 駅Topology、番線port、曲線・複線、路線draft、停車番線、車庫、列車runtime、Rail Save v4まで実装済み。現HEADの実UIではAsset生成、2駅配置、駅番線の認識、平行2線のvisualまで確認。正確なTopology接続はunit test済み | 現HEADで「2停車点→路線確定→車庫→列車生成→走行・停車→QuickSave→再起動Continue」を最初から最後まで通す |
 | 時間スケール | **未解決**。1xでも約4.8秒でゲーム内1年進む一方、昼夜時計は現実1秒でゲーム120秒しか進まず、カレンダーと時刻が不一致。20 Hz simulation tick、8 ticks/month、列車runtimeの物理時間も同じtickへ混在 | wall clock、表示時刻、経済calendar、車両物理を分離。固定tick testで換算を検証し、実時間1倍からSC4 Cheetah相当までを短いGUI captureで確認 |
 | Autosave | `8ab02a0`でevent historyを最新256件へ制限し、失敗時の毎tick再試行・ログ連打を修正。自動試験済み | 現HEADで60分soakとQuickSave/Continueを実施し、保存失敗・ログstormがないことを確認 |
@@ -120,6 +120,7 @@ Codex向け開発タスク。マーケティング作業、Steamworks入力、�
 - [x] 2026-08-23 初回住宅bootstrap、人口0 civic通知抑制、ゾーニング拒否理由表示後の`web-ui-release` build、全CTest 20 / 20、Web UI script構文検査成功
 - [x] 2026-08-23 人口・雇用・住宅・交通の権威データ統合後に`web-ui-release` build、全CTest 20 / 20成功。50,000人 / 1,024物件benchmarkはsteady 564 fps（1% low 80.9 fps）、一斉建設456 fps（1% low 49.8 fps）
 - [x] 2026-08-23 開発圧力診断・用途別空室率・保留理由履歴追加後に`web-ui-release` build、全CTest 20 / 20、Web UI verifier成功。50,000人benchmarkはsteady 558 fps（1% low 82.8 fps）、一斉建設520 fps（1% low 59.0 fps）
+- [x] 2026-08-24 密度別parcel間口（低8m / 中12m / 高・特化18m）、高密度8棟の幅広podium / wing構成、旧セーブの占有区画保護とfootprint再fit後に`web-ui-release`全target build、全CTest 20 / 20、Web UI verifier、固定45度の昼夜建物capture成功。50,000人benchmarkはsteady 544 fps（1% low 72.3 fps）、一斉建設466 fps（1% low 57.1 fps）。一斉建設のstrict 60 fps lowは未達のためperformance 3-run課題は継続
 - [ ] 現HEADのperformance 3-runと60分soak
 
 主な直近commit:

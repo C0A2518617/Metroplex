@@ -35,6 +35,19 @@ struct FrontageCell {
 
 using GroupKey = std::tuple<transport::RoadSegmentId, int, BuildingUse, std::int32_t, std::int32_t>;
 
+double maximum_frontage_for_density(const ZonedParcelBridgeConfig& config,
+    std::int32_t density) noexcept {
+    // Player zoning stores Free/Low/Medium/High/Specialized as 0..4. Keep
+    // detached and low-density frontage compact, while allowing contiguous
+    // medium/high cells to form the larger development sites their buildings
+    // need. The global maximum remains the hard safety ceiling.
+    if (density <= 1)
+        return std::min(config.maximum_frontage, config.low_density_maximum_frontage);
+    if (density == 2)
+        return std::min(config.maximum_frontage, config.medium_density_maximum_frontage);
+    return config.maximum_frontage;
+}
+
 BuildingUse building_use(land_use::ZoningDesignationType type) noexcept {
     switch (type) {
     case land_use::ZoningDesignationType::Residential: return BuildingUse::Residential;
@@ -136,6 +149,12 @@ std::vector<ParcelFormationInput> build_zoned_parcel_formation(
     config.frontage_cell_size = std::clamp(config.frontage_cell_size, 0.25, 8.0);
     config.minimum_frontage = std::max(config.frontage_cell_size, config.minimum_frontage);
     config.maximum_frontage = std::max(config.minimum_frontage, config.maximum_frontage);
+    config.low_density_maximum_frontage = std::clamp(
+        config.low_density_maximum_frontage, config.minimum_frontage,
+        config.maximum_frontage);
+    config.medium_density_maximum_frontage = std::clamp(
+        config.medium_density_maximum_frontage,
+        config.low_density_maximum_frontage, config.maximum_frontage);
     config.parcel_depth = std::max(config.frontage_cell_size, config.parcel_depth);
     config.road_search_radius = std::max(1.0, config.road_search_radius);
     config.maximum_buildable_slope = std::max(0.01, config.maximum_buildable_slope);
@@ -178,8 +197,10 @@ std::vector<ParcelFormationInput> build_zoned_parcel_formation(
             const auto run_cells = run_end - run_begin;
             const double run_frontage = static_cast<double>(run_cells) * config.frontage_cell_size;
             if (run_frontage + 1.0e-6 >= config.minimum_frontage) {
+                const auto lot_maximum_frontage = maximum_frontage_for_density(
+                    config, cells[run_begin].density);
                 const auto lot_count = std::max<std::size_t>(1U, static_cast<std::size_t>(
-                    std::ceil(run_frontage / config.maximum_frontage)));
+                    std::ceil(run_frontage / lot_maximum_frontage)));
                 for (std::size_t lot = 0U; lot < lot_count; ++lot) {
                     const std::size_t begin = run_begin + run_cells * lot / lot_count;
                     const std::size_t end = run_begin + run_cells * (lot + 1U) / lot_count;

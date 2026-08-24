@@ -11,6 +11,13 @@ middle, top, and visible faces do not read as one repeated photograph. Roof tint
 also varies by use. Keep each definition at eight objects or fewer so a large
 city remains cheap to render.
 
+Roadside parcel frontage is density-aware. Low-density zoning keeps parcels at
+8 m or less, medium density can assemble up to 12 m, and high/special density can
+assemble up to 18 m. The high-density built-ins use 13--16 m footprints with
+podiums, wings, and setbacks so they read as urban blocks instead of thin towers.
+Occupied parcels loaded from an older save remain intact; new vacant parcels use
+the wider rules, and authored geometry is fitted to its saved parcel footprint.
+
 After changing geometry or materials, build the `web-ui-release` preset and run:
 
 ```bat

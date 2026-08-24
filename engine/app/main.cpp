@@ -2132,7 +2132,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         parcel_building_config.minimum_area = render_benchmark ? 20.0 : 40.0;
         parcel_building_config.minimum_frontage = 4.0;
         parcel_building_config.maximum_frontage = benchmark_city_population > 0U ? 9.0 :
-            render_benchmark ? 5.0 : 8.0;
+            render_benchmark ? 5.0 : 18.0;
         parcel_building_config.usable_depth = render_benchmark ? 6.0 : 10.0;
         parcel_building_config.update_period = 1U;
         assets::GrowableBuildingCatalog growable_building_catalog;
@@ -3120,6 +3120,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     .frontage_cell_size = 1.0,
                     .minimum_frontage = parcel_building_config.minimum_frontage,
                     .maximum_frontage = parcel_building_config.maximum_frontage,
+                    .low_density_maximum_frontage = 8.0,
+                    .medium_density_maximum_frontage = 12.0,
                     .parcel_depth = parcel_building_config.usable_depth,
                     .terrain = &terrain_heightfield,
                     .water = &water_geography},

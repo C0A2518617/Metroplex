@@ -293,6 +293,42 @@ void player_growable_bridge_scenario_tests() {
             CHECK(std::abs(front_x) < 1.0e-9);
         }
     }
+    // Density controls frontage aggregation. Low-density zoning stays on the
+    // established <=8 m lots, while high-density zoning may assemble adjacent
+    // cells into fewer, wider sites for podium/tower massing.
+    land_use::ZoningSystem high_density_zoning(world, {.chunk_world_size = 128.0});
+    CHECK(!high_density_zoning.create_rectangles(cells,
+        land_use::ZoningDesignationType::Residential, 3).empty());
+    building::ZonedParcelBridgeMetrics high_density_metrics{};
+    const auto high_density_formation = building::build_zoned_parcel_formation(
+        world, high_density_zoning, roads,
+        {.chunk_world_size = 128.0, .frontage_cell_size = 1.0,
+            .minimum_frontage = 4.0, .maximum_frontage = 18.0,
+            .low_density_maximum_frontage = 8.0,
+            .medium_density_maximum_frontage = 12.0,
+            .parcel_depth = 10.0}, &high_density_metrics);
+    CHECK(high_density_metrics.formed_parcels < bridge_metrics.formed_parcels);
+    bool saw_assembled_high_density_lot = false;
+    for (const auto& chunk : high_density_formation) {
+        for (const auto& candidate : chunk.candidates) {
+            CHECK(candidate.footprint.width >= 4.0 &&
+                candidate.footprint.width <= 18.0);
+            saw_assembled_high_density_lot = saw_assembled_high_density_lot ||
+                candidate.footprint.width > 8.0;
+        }
+    }
+    CHECK(saw_assembled_high_density_lot);
+    building::ParcelBuildingConfig legacy_frontage_config{};
+    legacy_frontage_config.maximum_frontage = 8.0;
+    building::ParcelBuildingSystem legacy_frontage_system(
+        world.chunks().size(), legacy_frontage_config);
+    auto upgraded_frontage_config = legacy_frontage_config;
+    upgraded_frontage_config.maximum_frontage = 18.0;
+    building::ParcelBuildingSystem upgraded_frontage_system(
+        world.chunks().size(), upgraded_frontage_config);
+    CHECK(upgraded_frontage_system.restore_persistent_state(
+        legacy_frontage_system.capture_persistent_state()));
+    CHECK(upgraded_frontage_system.config().maximum_frontage == 18.0);
     // The playable terrain extends beyond the compact aggregate chunk strip.
     // A road and zone there must still form parcels through the nearest chunk.
     transport::RoadNetworkSource off_world_roads;
@@ -355,6 +391,46 @@ void player_growable_bridge_scenario_tests() {
     if (migrated != migration_buildings.parcels().end()) {
         const auto front_z = std::cos(migrated->footprint.rotation);
         CHECK(front_z * (20.0 - migrated->footprint.center_z) > 0.0);
+    }
+
+    // Re-parcelling an established low-density street as high density must not
+    // add a newly assembled vacant lot on top of occupied legacy parcels.
+    auto aggregation_config = config;
+    aggregation_config.maximum_frontage = 18.0;
+    building::ParcelBuildingSystem aggregation_buildings(
+        world.chunks().size(), aggregation_config);
+    CHECK(aggregation_buildings.rebuild_dirty(formation,
+        static_cast<std::uint32_t>(formation.size())) == formation.size());
+    std::size_t seeded_buildings = 0U;
+    for (const auto& parcel : aggregation_buildings.parcels()) {
+        if (seeded_buildings >= 2U) break;
+        building::BuildingEntity established{};
+        established.asset_id = 1U;
+        established.floor_count = 1U;
+        established.floor_area = parcel.area;
+        established.lifecycle = building::BuildingLifecycleState::Active;
+        if (aggregation_buildings.create_building(
+            {parcel.id, parcel.generation}, established).id != 0U)
+            ++seeded_buildings;
+    }
+    CHECK(seeded_buildings == 2U);
+    for (std::uint32_t chunk = 0U; chunk < aggregation_buildings.chunk_count(); ++chunk)
+        CHECK(aggregation_buildings.mark_chunk_dirty(chunk));
+    CHECK(aggregation_buildings.rebuild_dirty(high_density_formation,
+        static_cast<std::uint32_t>(high_density_formation.size())) ==
+        high_density_formation.size());
+    for (const auto& vacant : aggregation_buildings.parcels()) {
+        if (vacant.building.id != 0U) continue;
+        for (const auto& occupied_parcel : aggregation_buildings.parcels()) {
+            if (occupied_parcel.building.id == 0U) continue;
+            const auto horizontal_overlap =
+                std::abs(vacant.footprint.center_x - occupied_parcel.footprint.center_x) <
+                (vacant.footprint.width + occupied_parcel.footprint.width) * 0.5 - 1.0e-5;
+            const auto vertical_overlap =
+                std::abs(vacant.footprint.center_z - occupied_parcel.footprint.center_z) <
+                (vacant.footprint.depth + occupied_parcel.footprint.depth) * 0.5 - 1.0e-5;
+            CHECK(!(horizontal_overlap && vertical_overlap));
+        }
     }
 
     buildings.set_growable_asset_catalog(&catalog);

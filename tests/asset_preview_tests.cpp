@@ -126,6 +126,7 @@ int main() {
     const auto builtins = metroplex::assets::make_builtin_growable_buildings();
     CHECK(builtins.size() == 30U && std::filesystem::exists(packaged_assets/"textures"/"buildings"/"textures.manifest"));
     std::size_t emissive_window_facades=0U;
+    std::size_t broad_high_density_assets=0U;
     for (const auto& builtin : builtins) {
         CHECK(builtin.document.materials.size()==6U);
         CHECK(builtin.document.materials[3].name=="Road frontage");
@@ -136,6 +137,12 @@ int main() {
         const bool window_facade=facade.texture.rfind("window",0U)==0U;
         CHECK(window_facade ? facade.emission>0.0F : facade.emission==0.0F);
         if (window_facade) ++emissive_window_facades;
+        if (builtin.document.growable.density ==
+            metroplex::assets::GrowableBuildingDensity::High) {
+            CHECK(builtin.document.growable.footprint_width>=13.0F);
+            CHECK(builtin.document.growable.footprint_depth>=10.0F);
+            ++broad_high_density_assets;
+        }
         const auto has_named_part=[&builtin](const std::string& text) {
             return std::any_of(builtin.document.objects.begin(),builtin.document.objects.end(),
                 [&text](const auto& object){return object.name.find(text)!=std::string::npos;});
@@ -162,6 +169,7 @@ int main() {
         CHECK(!building_mesh.vertices.empty() && !building_mesh.indices.empty());
     }
     CHECK(emissive_window_facades>=20U);
+    CHECK(broad_high_density_assets==8U);
     metroplex::assets::GrowableBuildingCatalog gallery_catalog;
     gallery_catalog.reset_to_builtins();
     metroplex::graphics::GrowableBuildingGalleryLayout gallery_layout{};

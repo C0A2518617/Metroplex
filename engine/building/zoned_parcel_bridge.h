@@ -20,6 +20,8 @@ struct ZonedParcelBridgeConfig {
     double frontage_cell_size = 1.0;
     double minimum_frontage = 4.0;
     double maximum_frontage = 8.0;
+    double low_density_maximum_frontage = 8.0;
+    double medium_density_maximum_frontage = 12.0;
     double parcel_depth = 10.0;
     double road_search_radius = 16.0;
     double frontage_row_tolerance = 1.25;

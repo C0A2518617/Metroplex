@@ -266,7 +266,18 @@ bool build_growable_building_mesh(const building::ParcelBuildingSystem& system,
         }
         const auto ground = terrain == nullptr ? 0.0F : static_cast<float>(
             terrain->sample_render_height(parcel->footprint.center_x, parcel->footprint.center_z));
-        if (!append_transformed(generated, mesh, *parcel, binding->scale, ground,
+        // Built-in authored geometry can improve between executable versions
+        // while an older save still carries the scale selected for the previous
+        // footprint. Never let that stale scale push a widened building across
+        // its legacy parcel boundary.
+        const auto parcel_fit_scale = std::min(
+            static_cast<float>(parcel->footprint.width) /
+                std::max(0.01F, document->growable.footprint_width),
+            static_cast<float>(parcel->footprint.depth) /
+                std::max(0.01F, document->growable.footprint_depth));
+        const auto effective_scale = std::max(0.05F,
+            std::min(binding->scale, parcel_fit_scale));
+        if (!append_transformed(generated, mesh, *parcel, effective_scale, ground,
                 building.id, document->growable.use)) {
             ++metrics.skipped_limits;
             continue;
