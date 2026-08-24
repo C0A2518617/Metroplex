@@ -2,6 +2,8 @@
 
 Metroplex's production player UI is `workplace/final.html`, hosted by WebView2 over the DX12 world. The retained native screen-mesh UI remains a startup fallback and automated renderer fixture. Neither presentation path owns simulation state: buttons produce validated player commands or call existing management APIs, while panels read snapshots from the simulation systems.
 
+The in-game pause menu is also WebView-owned. Opening it pauses the native simulation while leaving the native screen in the city scene; the snapshot publishes `pauseMenuOpen` so toolbar clicks, Escape, backdrop resume, and confirmed exit actions converge on one state. Settings and exit confirmation are Web subviews and never open duplicate native modals. If WebView2 cannot initialize, the retained `UiScreen::PauseMenu` path remains available as the startup fallback.
+
 ## WebView snapshot truthfulness
 
 The native bridge publishes one bounded JSON snapshot at 10 Hz. The WebView currently consumes authoritative population, cash, revenue, expenses, calendar/time, simulation speed, four zone-demand values and histories, twelve city-service quality values, development diagnostics, finance details, tax rates, statistics history, tutorial state, construction validity, rail state, and City Feed items.

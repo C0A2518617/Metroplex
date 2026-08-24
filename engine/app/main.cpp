@@ -2448,6 +2448,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         bool goods_view = false;
         std::uint8_t goods_view_mode = 0;
         ui::PlayerUiState player_ui;
+        // The product pause overlay lives in WebView. Keep its visibility
+        // separate from UiScreen so the native city renderer remains active;
+        // UiScreen::PauseMenu is retained only as the WebView2 fallback.
+        bool web_pause_menu_open = false;
+        ui::SimulationSpeed web_pause_resume_speed = ui::SimulationSpeed::One;
         shipping::SaveManager save_manager(runtime_paths);
         save_manager.set_autosave_interval(std::chrono::seconds{shipping_settings.autosave_interval_seconds});
         player_ui.saved_game_available = save_manager.continue_slot().has_value();
@@ -4639,7 +4644,17 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 return;
             }
             if (control == OpenMenu) {
+                if (player_ui.speed != ui::SimulationSpeed::Paused)
+                    web_pause_resume_speed = player_ui.speed;
                 player_ui.speed = ui::SimulationSpeed::Paused;
+#if defined(METROPLEX_WEB_UI_AVAILABLE)
+                if (web_ui_enabled) {
+                    player_ui.screen = ui::UiScreen::City;
+                    web_pause_menu_open = true;
+                    audio_system.emit(audio::make_audio_event(audio::AudioEventType::Pause, utility_tick));
+                    return;
+                }
+#endif
                 player_ui.screen = ui::UiScreen::PauseMenu;
                 audio_system.emit(audio::make_audio_event(audio::AudioEventType::Pause, utility_tick));
                 return;
@@ -4715,7 +4730,18 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             if (control == SettingsSave) { std::string save_error; if (!shipping::save_settings(runtime_paths.settings_path, shipping_settings, &save_error)) core::log_format(core::LogLevel::Warning, "Settings save failed: {}", save_error); return; }
             if (control == SettingsBack) { player_ui.screen = game_active ? ui::UiScreen::PauseMenu : ui::UiScreen::MainMenu; audio_system.emit(audio::make_audio_event(audio::AudioEventType::UiClose, utility_tick)); return; }
             if (control == MainQuit || control == PauseQuit || control == ExitDesktop) { PostMessageW(window.native_handle(), WM_CLOSE, 0, 0); return; }
-            if (control == PauseResume) { return_to_city(); audio_system.emit(audio::make_audio_event(audio::AudioEventType::Resume, utility_tick)); return; }
+            if (control == PauseResume) {
+#if defined(METROPLEX_WEB_UI_AVAILABLE)
+                if (web_ui_enabled) {
+                    web_pause_menu_open = false;
+                    player_ui.screen = ui::UiScreen::City;
+                    player_ui.speed = web_pause_resume_speed;
+                    audio_system.emit(audio::make_audio_event(audio::AudioEventType::Resume, utility_tick));
+                    return;
+                }
+#endif
+                return_to_city(); audio_system.emit(audio::make_audio_event(audio::AudioEventType::Resume, utility_tick)); return;
+            }
             if (control == PauseExit) {
                 player_ui.screen = ui::UiScreen::ExitMenu;
                 player_ui.speed = ui::SimulationSpeed::Paused;
@@ -4729,6 +4755,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             }
             if (control == ExitTitle) {
                 if (game_active) { std::string save_error; (void)save_manager.save(shipping::SaveSlot::QuickSave, capture_city_state(), {}, &save_error); }
+                web_pause_menu_open = false;
                 game_active = false;
                 player_ui.screen = ui::UiScreen::MainMenu;
                 player_ui.speed = ui::SimulationSpeed::Paused;
@@ -4743,7 +4770,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             if (control == PauseLoad) {
                 if (const auto slot = save_manager.continue_slot()) {
                     shipping::CitySaveState loaded{}; shipping::SaveLoadReport report{}; std::string load_error;
-                    if (save_manager.load(*slot, loaded, &report) && restore_city_state(loaded, &load_error)) { game_rules = loaded.session.rules; utility_tick = loaded.world.simulation_tick; game_active = true; return_to_city(); }
+                    if (save_manager.load(*slot, loaded, &report) && restore_city_state(loaded, &load_error)) { game_rules = loaded.session.rules; utility_tick = loaded.world.simulation_tick; game_active = true; web_pause_menu_open = false; return_to_city(); }
                     else notification_feed.push(report.user_message.empty() ? "Unable to load save" : report.user_message, ui::NotificationSeverity::Critical, utility_tick);
                 }
                 return;
@@ -7453,7 +7480,23 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     if (closes_construction) { player_ui.screen = ui::UiScreen::City; }
                     else if (previous_screen == ui::UiScreen::NewGameSetup) { player_ui.screen = ui::UiScreen::MainMenu; player_ui.speed = ui::SimulationSpeed::Paused; }
                     else if (previous_screen == ui::UiScreen::Settings) player_ui.screen = game_active ? ui::UiScreen::PauseMenu : ui::UiScreen::MainMenu;
-                    else if ((previous_screen == ui::UiScreen::City || previous_screen == ui::UiScreen::ExitMenu) && game_active) { player_ui.speed = ui::SimulationSpeed::Paused; player_ui.screen = ui::UiScreen::PauseMenu; }
+                    else if ((previous_screen == ui::UiScreen::City || previous_screen == ui::UiScreen::ExitMenu) && game_active) {
+#if defined(METROPLEX_WEB_UI_AVAILABLE)
+                        if (web_ui_enabled) {
+                            if (web_pause_menu_open) {
+                                web_pause_menu_open = false;
+                                player_ui.speed = web_pause_resume_speed;
+                            } else {
+                                if (player_ui.speed != ui::SimulationSpeed::Paused)
+                                    web_pause_resume_speed = player_ui.speed;
+                                player_ui.speed = ui::SimulationSpeed::Paused;
+                                web_pause_menu_open = true;
+                            }
+                            player_ui.screen = ui::UiScreen::City;
+                        } else
+#endif
+                        { player_ui.speed = ui::SimulationSpeed::Paused; player_ui.screen = ui::UiScreen::PauseMenu; }
+                    }
                 }
                 if (window.consume_key('V')) {
                     const auto node = utility_node_at(cursor.x, cursor.y);
@@ -9789,6 +9832,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         << ",\"revenue\":" << hud.revenue
                         << ",\"expenses\":" << hud.expenses
                         << ",\"speed\":" << static_cast<unsigned int>(hud.speed)
+                        << ",\"pauseMenuOpen\":" << (web_pause_menu_open ? "true" : "false")
                         << ",\"roadElevation\":" << road_height_offset
                         << ",\"terrain\":{\"active\":" << (terrain_tool_mode != TerrainToolMode::None ? "true" : "false")
                         << ",\"mode\":\"" << terrain_tool_mode_name(terrain_tool_mode) << "\""

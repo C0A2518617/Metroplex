@@ -105,6 +105,7 @@ Codex向け開発タスク。マーケティング作業、Steamworks入力、�
 - [x] 統計の表示期間を12か月 / 3年 / 5年 / 10年 / 全履歴から切替可能にし、native snapshotの直近12件固定切捨てを除去。負の財政値を0線付きの適正な縦軸範囲へ表示
 - [x] 財政の実収支・内訳・準備金・債務・財政ストレスを表示し、住宅 / 商業 / 工業 / オフィス税率を`SetTaxRateCommand`へ接続
 - [x] City Feed / Advisor / Tutorial / ポーズメニュー / Asset Builderを共通ローカライズ層へ接続し、日本語既定のままSettingsから英語へ即時切替・保存可能にする。翻訳済み表示文字列をzone / facility / terrain / rail command判定へ使わないsemantic source復元も追加
+- [x] 通常プレイのポーズメニューをWebViewへ一本化。Esc / 右上設定 / 背景クリック / 再開をnative snapshotの`pauseMenuOpen`で同期し、設定・終了確認が旧native modalを二重起動しないよう分離。WebView2 unavailable時のみnative PauseMenuへfallback
 - [~] Settingsは表示言語のみ接続済み。維持費個別設定、債券操作、Load、MOD管理、その他設定は未接続。UIは準備中表示または操作無効化済み
 - [x] GameSession event history overflowとAutosave failure stormを修正
 - [ ] 最終実UIでQuickSave → 終了 → Continueを再検証

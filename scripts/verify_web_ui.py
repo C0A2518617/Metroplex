@@ -147,6 +147,17 @@ def main() -> int:
     check.require(html.index('src="localization.js"') < html.index('src="runtime.js"'),
                   "localization must load before the native WebView runtime")
     runtime = (web_root / "runtime.js").read_text(encoding="utf-8")
+    check.require(all(token in html for token in (
+                      'window.syncPauseMenu', 'window.handlePauseMenuEscape',
+                      "window.chrome?.webview?.postMessage({ type:'control', name:'PauseResume' })")) and
+                  all(token in runtime for token in (
+                      'Boolean(state.pauseMenuOpen)', "pauseAction === 'resume'")) and
+                  all(token in native_app for token in (
+                      'bool web_pause_menu_open = false;',
+                      'pauseMenuOpen', 'if (web_ui_enabled)')),
+                  "pause menu is not fully owned and synchronized by the WebView UI")
+    check.require("setting: 'PauseSettings'" not in runtime and "exit: 'PauseExit'" not in runtime,
+                  "Web pause subviews still open duplicate native settings or exit menus")
     check.require('sourceText(contextChip.textContent' in runtime and
                   'sourceText(genreChip.textContent)' in runtime and
                   'uiSource(document.querySelector' in html,

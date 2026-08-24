@@ -477,8 +477,7 @@
     const menu = event.target.closest('[data-menu]')?.dataset.menu;
     const menuMap = {
       resume: 'PauseResume', save: 'QuickSave', load: 'PauseLoad',
-      setting: 'PauseSettings', exit: 'PauseExit',
-      exitDesktop: 'ExitDesktop', exitTitle: 'ExitTitle', exitCancel: 'ExitCancel'
+      exitDesktop: 'ExitDesktop', exitTitle: 'ExitTitle'
     };
     if (menuMap[menu]) send({ type: 'control', name: menuMap[menu] });
   }, true);
@@ -565,7 +564,15 @@
       event.preventDefault();
       return;
     }
-    if (event.key === 'Escape') window.closeConstructionUi?.();
+    if (event.key === 'Escape') {
+      const pauseAction = window.handlePauseMenuEscape?.();
+      if (pauseAction) {
+        if (pauseAction === 'resume') send({ type: 'control', name: 'PauseResume' });
+        event.preventDefault();
+        return;
+      }
+      window.closeConstructionUi?.();
+    }
     send({ type: 'key', phase: 'down', key: event.keyCode });
   });
   document.addEventListener('keyup', event => {
@@ -703,6 +710,7 @@
     const speedIndex = state.speed === 0 ? 0 : state.speed >= 4 ? 2 : 1;
     document.querySelectorAll('.speed button').forEach((button, index) =>
       button.classList.toggle('active', index === speedIndex));
+    window.syncPauseMenu?.(Boolean(state.pauseMenuOpen));
     window.updateRoadBuilder?.(state.roadBuilder);
     window.updateLiveRailRoutes?.(state.rail);
     updateCityFeed(state.cityFeed);

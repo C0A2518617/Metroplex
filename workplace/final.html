@@ -4912,6 +4912,20 @@ function openMenu() {
   menuLayer.classList.add('open');
 }
 function closeMenu() { menuLayer.classList.remove('open'); resetExitChoices(); }
+window.syncPauseMenu = open => {
+  if (open) {
+    if (!menuLayer.classList.contains('open')) openMenu();
+  } else if (menuLayer.classList.contains('open')) closeMenu();
+};
+window.handlePauseMenuEscape = () => {
+  if (!menuLayer.classList.contains('open')) return '';
+  if (!exitChoices.hidden || !languageSettings.hidden) {
+    resetExitChoices();
+    return 'subview';
+  }
+  closeMenu();
+  return 'resume';
+};
 document.getElementById('settingsBtn').onclick = openMenu;
 document.getElementById('saveBtn').onclick = () => {
   closeMenu();
@@ -4934,7 +4948,7 @@ document.querySelectorAll('.menu-item').forEach(btn => {
       return;
     }
     if (act === 'save') {
-      closeMenu();
+      document.getElementById('menuNote').textContent = '保存しました';
       return;
     }
     if (act === 'load') {
@@ -4946,7 +4960,10 @@ document.querySelectorAll('.menu-item').forEach(btn => {
   };
 });
 menuLayer.addEventListener('click', e => {
-  if (e.target === menuLayer) closeMenu();
+  if (e.target === menuLayer) {
+    closeMenu();
+    window.chrome?.webview?.postMessage({ type:'control', name:'PauseResume' });
+  }
 });
 </script>
 <button id="assetBuilderOpen" style="position:fixed;left:18px;top:128px;z-index:40;background:#18362c;color:#dfffea;border:1px solid #5bd49a;border-radius:8px;padding:8px 12px">アセット</button>
