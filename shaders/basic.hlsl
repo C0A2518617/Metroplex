@@ -155,7 +155,7 @@ PixelInput main(VertexInput input) {
     // road-selection value (255) used to turn all zoning cells cyan.
     const bool authoredRailColor = input.traffic == 21U || input.traffic == 29U ||
         input.traffic == 30U || input.traffic == 31U || input.traffic == 50U ||
-        input.traffic == 51U || input.traffic == 52U;
+        input.traffic == 51U || input.traffic == 52U || input.traffic == 53U;
     output.color = input.traffic == 254U || authoredRailColor ?
         input.vertexColor : trafficColor(input.traffic);
     output.worldPosition = input.position;
@@ -649,6 +649,17 @@ float4 mainPS(PixelInput input) : SV_TARGET {
         const float pulse = input.traffic == 52U ? 1.0f : 0.72f + 0.28f *
             (sin(input.roadCoordinates.y * 0.22f) * 0.5f + 0.5f);
         lit = input.color.rgb * lerp(0.22f, 1.18f * pulse, nightFactor);
+    }
+    if (input.traffic == 53U) {
+        // National showcase lights are kilometre-scale aggregate city glow,
+        // not geometry pretending to be individual buildings. A soft alpha
+        // footprint keeps the same mesh useful from 1080p through 4K.
+        const float radius = length(input.roadCoordinates);
+        const float glow = 1.0f - smoothstep(0.16f, 1.18f, radius);
+        clip(glow - 0.004f);
+        const float3 nightGlow = input.color.rgb * glow * glow *
+            (0.08f + nightFactor * 1.34f);
+        return float4(nightGlow, input.color.a * glow);
     }
     const bool overviewStructure = input.traffic >= 42U && input.traffic <= 46U;
     const bool overviewTransport = input.traffic >= 47U && input.traffic <= 49U;

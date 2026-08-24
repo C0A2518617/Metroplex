@@ -306,6 +306,11 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     if (on_water) {
         float3 water_col = water_type == 1 ? float3(0.07f, 0.22f, 0.42f) :
             (water_type == 3 ? float3(0.08f, 0.20f, 0.28f) : float3(0.10f, 0.28f, 0.36f));
+        // The national presentation is effectively an orbital exposure. Deep
+        // ocean should merge into the night background instead of reading as
+        // the edge of a bright blue rectangular terrain tile.
+        const float national_lod = smoothstep(500000.0f, 900000.0f, cameraWorldHeight);
+        water_col = lerp(water_col, float3(0.004f, 0.012f, 0.045f), national_lod);
         const float spec = pow(saturate(dot(normal, normalize(sun + float3(0.0f, 1.0f, 0.0f)))), 48.0f);
         const float fresnel = pow(1.0f - saturate(normal.y), 5.0f);
         const float3 water_light = sceneAmbientColor() * (0.92f + hemi * 0.30f) +
@@ -314,6 +319,20 @@ float4 mainPS(PixelInput input) : SV_TARGET {
         lit = saturate(water_col * water_light +
             (spec * 0.16f + fresnel * 0.10f) * sunColor * daylight +
             (moonSpec * 0.12f + fresnel * 0.055f) * moonColor);
+        // Match the orbital ocean to the night-sky clear color before tone
+        // mapping.  This removes the rectangular DEM boundary without a
+        // screenshot-only matte or post-process trick.
+        lit = lerp(lit, float3(0.025f, 0.040f, 0.085f), national_lod);
+    }
+    const float national_land_lod = smoothstep(500000.0f, 900000.0f, cameraWorldHeight);
+    if (!on_water && national_land_lod > 0.0f) {
+        // Satellite distance needs a coherent land silhouette. Ordinary
+        // hemisphere lighting is physically too dim to survive an 8-bit store
+        // capture here, so this is an exposure floor, not terrain emission.
+        const float3 lowlandExposure = float3(0.018f, 0.052f, 0.023f);
+        const float3 highlandExposure = float3(0.032f, 0.046f, 0.055f);
+        lit = lerp(lit, lerp(lowlandExposure, highlandExposure, highland),
+            national_land_lod);
     }
 
     float3 debug = lit;

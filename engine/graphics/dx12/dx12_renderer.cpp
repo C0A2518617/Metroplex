@@ -712,11 +712,12 @@ void Dx12Renderer::create_graphics_pipeline() {
     throw_if_failed(device_->CreateGraphicsPipelineState(
         &pipeline_description, IID_PPV_ARGS(&preview_pipeline_state_)),
         "CreateGraphicsPipelineState(alpha preview)");
-    preview_blend.BlendEnable = FALSE;
     // The far overview packs roads, rail, density cells, and hubs into one
     // low-draw mesh. Let all semantic layers test against terrain without
     // writing depth into each other; otherwise near-coplanar crossings turn
-    // into striped wedges at Metropolitan precision.
+    // into striped wedges at Metropolitan precision. Alpha remains enabled so
+    // national city-light quads can have soft edges; existing overview roads,
+    // structures and stations all carry alpha 1 and remain opaque.
     pipeline_description.DepthStencilState.DepthWriteMask = D3D12_DEPTH_WRITE_MASK_ZERO;
     throw_if_failed(device_->CreateGraphicsPipelineState(
         &pipeline_description, IID_PPV_ARGS(&overview_overlay_pipeline_state_)),

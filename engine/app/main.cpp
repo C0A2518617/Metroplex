@@ -13,6 +13,7 @@
 #include "engine/graphics/parcel_buildings.h"
 #include "engine/graphics/terrain_render.h"
 #include "engine/graphics/metro_view.h"
+#include "engine/graphics/japan_night_showcase.h"
 #include "engine/graphics/day_night.h"
 #include "engine/economy/aggregate_economy.h"
 #include "engine/land_use/residential_housing.h"
@@ -1700,12 +1701,21 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         if (const auto value = argument_value(L"--building-visual-capture="); !value.empty())
             building_visual_capture_dir = value;
         const bool building_visual_capture = !building_visual_capture_dir.empty();
+        std::filesystem::path japan_night_capture_dir;
+        if (const auto value = argument_value(L"--japan-night-capture="); !value.empty())
+            japan_night_capture_dir = value;
+        const bool japan_night_capture = !japan_night_capture_dir.empty();
+        const bool japan_night_showcase = japan_night_capture ||
+            arguments.find(L"--japan-night-showcase") != std::wstring::npos;
+        if (building_visual_capture && japan_night_showcase)
+            throw std::runtime_error("building and Japan showcase capture modes cannot be combined");
 #if defined(METROPLEX_WEB_UI_AVAILABLE)
         // The WebView is the product UI. Keep benchmark/smoke-test runs
         // headless and deterministic, but do not require a launch flag for
         // normal desktop play.
         const bool web_ui_requested = !render_benchmark && !smoke_test &&
-            benchmark_city_population == 0U && !building_visual_capture;
+            benchmark_city_population == 0U && !building_visual_capture &&
+            !japan_night_showcase;
 #endif
         std::filesystem::path perf_capture_path;
         std::filesystem::path ui_icon_capture_path;
@@ -1749,8 +1759,18 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             shipping_settings.graphics = shipping::GraphicsPreset::High;
             forced_time_of_day = 0.0F;
         }
+        if (japan_night_showcase) {
+            shipping_settings.vsync = false;
+            shipping_settings.edge_scroll = false;
+            shipping_settings.graphics = shipping::GraphicsPreset::High;
+            forced_time_of_day = 0.0F;
+        }
+        if (japan_night_capture) {
+            shipping_settings.width = 1920U;
+            shipping_settings.height = 1080U;
+        }
         const bool curve_benchmark = arguments.find(L"--curve-heavy") != std::wstring::npos;
-        const bool flat_terrain = building_visual_capture ||
+        const bool flat_terrain = building_visual_capture || japan_night_showcase ||
             (!render_benchmark && arguments.find(L"--flat-terrain") != std::wstring::npos);
         const bool hydrology_debug = arguments.find(L"--hydrology-debug") != std::wstring::npos;
         auto terrain_debug_mode = terrain::TerrainMaterialDebugMode::None;
@@ -1816,7 +1836,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         transport::RoadNetworkSource road_source = road_benchmark_count > 0U ?
             make_render_fixture(road_benchmark_count, curve_benchmark) :
             benchmark_city_population > 0U ? make_population_benchmark_road_fixture() :
-            building_visual_capture ? transport::RoadNetworkSource{} :
+            (building_visual_capture || japan_night_showcase) ? transport::RoadNetworkSource{} :
             render_benchmark ? make_camera_world_surface_fixture(fixed_road_density) :
             transport::RoadNetworkSource::make_irregular_fixture();
         transport::RoadNetwork routing;
@@ -1914,6 +1934,28 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         graphics::WaterRenderPageCache water_cache;
         graphics::MetroOverviewMesh metro_overview;
         std::uint64_t metro_overview_hash = 0;
+        graphics::JapanTerrainDataset japan_terrain;
+        graphics::JapanNightShowcaseMetrics japan_showcase_metrics{};
+        if (japan_night_showcase) {
+            std::string japan_error;
+            const auto japan_path = runtime_paths.asset_root / "geodata" / "japan_national.mjp";
+            if (!graphics::load_japan_terrain_dataset(japan_path, japan_terrain, &japan_error))
+                throw std::runtime_error("could not load Japan showcase terrain: " + japan_error);
+            metro_overview = graphics::build_japan_night_showcase(
+                japan_terrain, &japan_showcase_metrics);
+            if (metro_overview.terrain.vertices.empty() ||
+                metro_overview.overlay.vertices.empty())
+                throw std::runtime_error("Japan showcase terrain or city lights are empty");
+            renderer.update_metro_overview(metro_overview);
+            metro_overview_hash = metro_overview.content_hash;
+            core::log_format(core::LogLevel::Info,
+                "Japan night showcase: {}x{} DEM, {} land samples, {} light points, {:.0f}x{:.0f} km",
+                japan_terrain.width, japan_terrain.height,
+                japan_showcase_metrics.land_samples,
+                japan_showcase_metrics.light_points,
+                japan_showcase_metrics.world_width_m / 1000.0,
+                japan_showcase_metrics.world_depth_m / 1000.0);
+        }
         std::uint64_t metro_edit_generation = 0;
         std::uint64_t metro_structure_generation = 0;
         struct CompletedRoadLod {
@@ -2425,7 +2467,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         game::GameSession game_session(game_rules, game_start);
         game::TutorialStepId observed_tutorial_step = game_session.tutorial().current;
         auto tutorial_step_started_at = std::chrono::steady_clock::now();
-        bool game_active = benchmark_city_population > 0U || building_visual_capture;
+        bool game_active = benchmark_city_population > 0U || building_visual_capture ||
+            japan_night_showcase;
         player_ui.screen = game_active ? ui::UiScreen::City : ui::UiScreen::MainMenu;
         if (game_active) {
             game_session.start_new_game();
@@ -2633,9 +2676,14 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         };
         if (building_visual_capture)
             frame_building_visual_gallery(building_gallery_layout, false);
+        if (japan_night_showcase) {
+            const auto aspect = window.height() == 0U ? 1.0 :
+                static_cast<double>(window.width()) / static_cast<double>(window.height());
+            camera = graphics::japan_night_showcase_camera(japan_terrain, aspect);
+        }
         camera.pitch = road_benchmark_count > 0U ? 0.45 :
             benchmark_city_population > 0U ? 0.64 :
-            building_visual_capture ? camera.pitch :
+            (building_visual_capture || japan_night_showcase) ? camera.pitch :
             visual_scene == L"terrain-showcase" ? 0.44 : 0.72;
         camera.distance = std::max(8.0, camera.world_height * 1.8);
         active_road_lod = graphics::corridor_render_lod_for_camera(camera.world_height);
@@ -2924,9 +2972,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 }
             });
         };
-        const auto camera_maximum_world_height = [&window] {
+        const auto camera_maximum_world_height = [&window, japan_night_showcase,
+            &japan_showcase_metrics] {
             const double aspect = window.height() == 0U ? 1.0 :
                 static_cast<double>(window.width()) / static_cast<double>(window.height());
+            if (japan_night_showcase) return std::max(2.0,
+                std::max(japan_showcase_metrics.world_depth_m,
+                    japan_showcase_metrics.world_width_m / aspect) * 2.0);
             return graphics::metro_maximum_world_height(aspect);
         };
         double overview_return_world_height = camera.world_height;
@@ -3061,8 +3113,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         // surrounding visible ring streams from the terrain workers after the
         // first frame, keeping New World confirmation responsive.
         terrain_heightfield.update_residency(camera.center_x, camera.center_y, 1U);
-        (void)graphics::constrain_camera_to_terrain(
-            camera, terrain_heightfield, 0.0, 10.0, 2.0, camera_maximum_world_height());
+        if (!japan_night_showcase) {
+            (void)graphics::constrain_camera_to_terrain(
+                camera, terrain_heightfield, 0.0, 10.0, 2.0, camera_maximum_world_height());
+        }
         {
             const auto& snapshot = hydrology.rebuild(terrain_heightfield);
             water_geography = terrain::WaterGeographySnapshot::build(terrain_heightfield, snapshot);
@@ -3091,7 +3145,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         std::uint64_t authored_building_revision = 0U;
         bool authored_building_revision_valid = false;
         const auto rebuild_authored_buildings = [&] {
-            if (building_visual_capture) return true;
+            if (building_visual_capture || japan_night_showcase) return true;
             auto revision = graphics::growable_building_mesh_revision(
                 parcel_buildings, &terrain_heightfield, utility_tick);
             const auto mix_revision = [](std::uint64_t hash, std::uint64_t value) {
@@ -5849,6 +5903,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         std::size_t active_building_capture_page = std::numeric_limits<std::size_t>::max();
         bool building_capture_requested = false;
         std::uint32_t building_capture_next_frame = 8U;
+        bool japan_capture_requested = false;
+        const auto japan_capture_path = japan_night_capture_dir / "japan_night_store.bmp";
         const auto prepare_building_capture_job = [&](const auto& job) {
             if (!job.detail_page || active_building_capture_page == job.first_asset) return;
             graphics::GrowableBuildingGalleryLayout page_layout{};
@@ -5871,6 +5927,14 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             std::filesystem::create_directories(building_visual_capture_dir, directory_error);
             if (directory_error) {
                 throw std::runtime_error("could not create building visual capture directory: " +
+                    directory_error.message());
+            }
+        }
+        if (japan_night_capture) {
+            std::error_code directory_error;
+            std::filesystem::create_directories(japan_night_capture_dir, directory_error);
+            if (directory_error) {
+                throw std::runtime_error("could not create Japan night capture directory: " +
                     directory_error.message());
             }
         }
@@ -7680,10 +7744,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 }
                 const double camera_aspect = window.height() == 0U ? 1.0 :
                     static_cast<double>(window.width()) / static_cast<double>(window.height());
-                graphics::sanitize_camera(camera, 2.0, graphics::metro_maximum_world_height(camera_aspect));
-                (void)graphics::constrain_camera_to_terrain(
-                    camera, terrain_heightfield, frame_delta, 10.0, 2.0,
-                    graphics::metro_maximum_world_height(camera_aspect));
+                graphics::sanitize_camera(camera, 2.0,
+                    camera_maximum_world_height());
+                if (!japan_night_showcase) {
+                    (void)graphics::constrain_camera_to_terrain(
+                        camera, terrain_heightfield, frame_delta, 10.0, 2.0,
+                        graphics::metro_maximum_world_height(camera_aspect));
+                }
                 const auto zoom_band = graphics::metro_zoom_band(camera.world_height, camera_aspect);
                 const auto previous_tile_size = zoom_tile_size;
                 const auto previous_visual_step = zoom_visual_step;
@@ -7843,7 +7910,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     terrain_upload_required = true;
                     water_upload_required = true;
                 }
-                if (graphics::metro_draw_overview(zoom_band)) {
+                if (graphics::metro_draw_overview(zoom_band) && !japan_night_showcase) {
                     drain_metro_overview_prewarm();
                     const auto ground_footprint = graphics::metro_camera_ground_footprint(
                         camera, window.width(), window.height(), camera.target_height);
@@ -10194,7 +10261,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     std::chrono::duration<double>(frame_time - last_ui_build_time).count() >= 1.0 / 20.0;
                 if (ui_refresh_due) {
                     const auto ui_build_started = std::chrono::steady_clock::now();
-                    if (building_visual_capture) {
+                    if (building_visual_capture || japan_night_showcase) {
                         renderer.set_player_ui_mesh({});
                     } else {
 #if defined(METROPLEX_WEB_UI_AVAILABLE)
@@ -10367,7 +10434,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     authored_building_upload_required = false;
                 }
                 if (preview_upload_required) {
-                    if (building_visual_capture) {
+                    if (building_visual_capture || japan_night_showcase) {
                         renderer.set_preview_mesh({});
                     } else if (terrain_tool_mode != TerrainToolMode::None) {
                         renderer.set_preview_mesh(terrain_brush_mesh(terrain_heightfield,
@@ -10624,6 +10691,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     }
                     building_capture_requested = true;
                 }
+                if (japan_night_capture && rendered_frames >= 10U &&
+                    !japan_capture_requested) {
+                    if (!renderer.request_frame_capture(japan_capture_path)) {
+                        throw std::runtime_error("could not request Japan night capture");
+                    }
+                    japan_capture_requested = true;
+                }
                 if (!ui_icon_capture_path.empty() && rendered_frames >= 8U &&
                     !ui_icon_capture_requested) {
                     if (!renderer.request_frame_capture(ui_icon_capture_path)) {
@@ -10632,6 +10706,39 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     ui_icon_capture_requested = true;
                 }
                 renderer.render_frame();
+                if (japan_capture_requested) {
+                    const auto result = renderer.take_frame_capture_result();
+                    if (!result) throw std::runtime_error(
+                        "Japan night capture returned no result");
+                    if (!result->success) throw std::runtime_error(
+                        "Japan night capture failed: " + result->error);
+                    if (result->non_ui_pixel_hash == 0U) throw std::runtime_error(
+                        "Japan night capture produced an empty image");
+                    const auto manifest_path = japan_night_capture_dir /
+                        "japan_night_capture.txt";
+                    std::ofstream manifest(manifest_path, std::ios::trunc);
+                    if (!manifest) throw std::runtime_error(
+                        "could not write Japan night capture manifest");
+                    manifest << "mode=japan-night-showcase\n"
+                        << "file=" << japan_capture_path.filename().string() << "\n"
+                        << "width=" << result->width << "\n"
+                        << "height=" << result->height << "\n"
+                        << "hour=0\n"
+                        << "pixel_hash=" << std::format("{:016x}",
+                            result->non_ui_pixel_hash) << "\n"
+                        << "terrain_resolution=" << japan_terrain.width << "x" <<
+                            japan_terrain.height << "\n"
+                        << "terrain_source_zoom=" << japan_terrain.source_zoom << "\n"
+                        << "land_samples=" << japan_showcase_metrics.land_samples << "\n"
+                        << "light_points=" << japan_showcase_metrics.light_points << "\n"
+                        << "source=Geospatial Information Authority of Japan elevation tiles\n"
+                        << "attribution=Created by processing GSI Tiles (elevation tiles)\n";
+                    core::log_format(core::LogLevel::Info,
+                        "Japan night showcase captured {} ({}x{}, hash {:016x})",
+                        japan_capture_path.string(), result->width, result->height,
+                        result->non_ui_pixel_hash);
+                    break;
+                }
                 if (building_capture_requested) {
                     const auto result = renderer.take_frame_capture_result();
                     if (!result) {
@@ -11303,14 +11410,15 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             }
 #if !defined(METROPLEX_RENDER_BENCHMARK)
             if (!render_benchmark && perf_capture_path.empty() && !smoke_test &&
-                !building_visual_capture) {
+                !building_visual_capture && !japan_night_capture) {
                 const auto target_frame_time = std::chrono::duration_cast<std::chrono::steady_clock::duration>(
                     std::chrono::duration<double>{1.0 / static_cast<double>(shipping_settings.frame_rate_limit)});
                 std::this_thread::sleep_until(frame_time + target_frame_time);
             }
 #endif
         }
-        if (ui_icon_capture_path.empty() && !building_visual_capture) {
+        if (ui_icon_capture_path.empty() && !building_visual_capture &&
+            !japan_night_capture) {
             std::string final_settings_error;
             (void)shipping::save_settings(runtime_paths.settings_path, shipping_settings, &final_settings_error);
         }

@@ -16,6 +16,7 @@
 #include "engine/graphics/generalized_buildings.h"
 #include "engine/graphics/terrain_render.h"
 #include "engine/graphics/metro_view.h"
+#include "engine/graphics/japan_night_showcase.h"
 #include "engine/terrain/terrain_material.h"
 #include "engine/ui/player_ui.h"
 #include "engine/ui/player_ui_render.h"
@@ -8538,6 +8539,36 @@ void metro_view_tests() {
     CHECK(close_overview_center.x == 2048.0 && close_overview_center.y == -2048.0);
     const auto moved_overview_center = metro_overview_center(5000.0, -2600.0, MetroZoomBand::Close);
     CHECK(moved_overview_center.x != close_overview_center.x);
+
+    JapanTerrainDataset national_sample{};
+    national_sample.width = 3U;
+    national_sample.height = 3U;
+    national_sample.west = 122.0;
+    national_sample.south = 23.0;
+    national_sample.east = 149.0;
+    national_sample.north = 46.5;
+    national_sample.source_zoom = 7U;
+    national_sample.elevations_m = {
+        japan_terrain_invalid_height, 20, 30,
+        40, 50, 60,
+        70, 80, japan_terrain_invalid_height};
+    CHECK(national_sample.valid());
+    CHECK(national_sample.sample_height(135.5, 34.75).value_or(-1.0) == 50.0);
+    CHECK(!national_sample.sample_height(122.0, 46.5).has_value());
+    JapanNightShowcaseMetrics national_metrics{};
+    const auto national_showcase = build_japan_night_showcase(national_sample, &national_metrics);
+    CHECK(national_showcase.core_vertex_count == 9U);
+    CHECK(national_showcase.core_index_count == 24U);
+    CHECK(national_showcase.terrain.indices.size() == 24U);
+    CHECK(national_showcase.terrain.indices[0] == 0U);
+    CHECK(national_showcase.terrain.indices[1] == 1U);
+    CHECK(national_showcase.terrain.indices[2] == 3U);
+    CHECK(national_metrics.land_samples == 7U);
+    auto national_camera = japan_night_showcase_camera(national_sample, aspect);
+    CHECK(national_camera.projection == CameraProjection::Orthographic);
+    CHECK(national_camera.pitch == road_camera_minimum_pitch);
+    sanitize_camera(national_camera, 2.0, national_camera.world_height * 2.0);
+    CHECK(national_camera.pitch == road_camera_minimum_pitch);
 
     struct FootprintBandCase {
         MetroZoomBand band;

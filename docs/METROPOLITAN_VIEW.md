@@ -1,5 +1,29 @@
 # Extreme Zoom-Out / Metropolitan View
 
+## National Japan night showcase
+
+`--japan-night-showcase` adds a store-capture presentation above the normal
+Metropolitan band. It uses the same executable, DirectX renderer, day/night
+pipeline, terrain shader, and overview upload path as gameplay, but substitutes
+an offline national terrain and an aggregate urban-light mesh:
+
+- GSI elevation tiles are converted by `scripts/import_gsi_japan_dem.py` into
+  `assets/geodata/japan_national.mjp`; the game performs no network request.
+- At this scale individual buildings are intentionally replaced by deterministic
+  kilometre-scale light points around Japanese metropolitan areas and major
+  urban corridors. This is a visual LOD, not a claim that every light is a
+  surveyed building.
+- The orthographic camera frames the whole archipelago. The interactive mode
+  remains navigable; `--japan-night-capture=<directory>` fixes midnight and
+  captures a UI-free 1920 x 1080 store frame.
+
+Run `scripts/capture_japan_night.bat` after building the mandatory
+`web-ui-release` preset. It keeps the renderer-native BMP for diagnostics and
+converts the same frame to `japan_night_store.png` for store submission. The
+output manifest records terrain resolution, light count, image hash, source
+attribution, and the store-ready filename. The conversion step requires the
+same Python 3 + Pillow environment as the GSI importer.
+
 Metroplex keeps one continuous perspective orbit camera from intersection scale
 to a **128 km** metropolitan region. The legacy orthographic projection remains
 available as an explicit map/debug mode; normal play uses a 42-degree vertical

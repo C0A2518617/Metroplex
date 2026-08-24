@@ -60,6 +60,7 @@ set(METROPLEX_ENGINE_SOURCES
     engine/graphics/static_instances.cpp
     engine/graphics/terrain_render.cpp
     engine/graphics/metro_view.cpp
+    engine/graphics/japan_night_showcase.cpp
     engine/terrain/terrain_heightfield.cpp
     engine/terrain/terrain_edit.cpp
     engine/terrain/road_elevation.cpp
@@ -454,6 +455,9 @@ add_custom_target(metroplex_runtime_assets ALL
     COMMAND ${CMAKE_COMMAND} -E copy_directory
         "${CMAKE_SOURCE_DIR}/assets_source/projects"
         "${METROPLEX_STAGED_ASSET_ROOT}/projects"
+    COMMAND ${CMAKE_COMMAND} -E copy_directory
+        "${CMAKE_SOURCE_DIR}/assets_source/geodata"
+        "${METROPLEX_STAGED_ASSET_ROOT}/geodata"
     DEPENDS "${METROPLEX_UI_ICON_STAGED_ASSET}"
     VERBATIM
 )
