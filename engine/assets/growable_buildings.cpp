@@ -63,7 +63,7 @@ AssetDocument make_document(const SeedDefinition& definition, std::size_t index)
     AssetDocument document;
     document.id = make_test_asset_uuid(0x47524F5741424C45ULL + index);
     document.name = definition.name;
-    document.provenance = "Metroplex built-in growable set v2";
+    document.provenance = "Metroplex built-in growable set v3";
     document.asset_type = AssetBuilderType::Building;
     const auto lot_width = std::max(7.0F, definition.width);
     const auto lot_depth = std::max(9.0F, definition.depth);
@@ -101,12 +101,39 @@ AssetDocument make_document(const SeedDefinition& definition, std::size_t index)
         }
     }();
     const bool lit_frontage = definition.use != GrowableBuildingUse::Industrial;
+    constexpr std::array<const char*, 4> upper_window_textures{
+        "window01_dark", "window02_dark", "window03_dark", "window04_dark"};
+    const auto upper_facade_texture = window_facade ?
+        upper_window_textures[(index + 1U) % upper_window_textures.size()] : accent_texture;
+    auto upper_tint = facade_tint;
+    upper_tint[0] = std::clamp(upper_tint[0] * 0.90F + 0.06F, 0.0F, 1.0F);
+    upper_tint[1] = std::clamp(upper_tint[1] * 0.94F + 0.04F, 0.0F, 1.0F);
+    upper_tint[2] = std::clamp(upper_tint[2] * 1.04F, 0.0F, 1.0F);
+    const auto facade_scale = 2.85F + static_cast<float>(index % 4U) * 0.28F;
+    const auto roof_tint = [&definition, index]() -> std::array<float, 4> {
+        const auto variation = static_cast<float>(index % 3U) * 0.035F;
+        switch (definition.use) {
+        case GrowableBuildingUse::Residential:
+            return definition.density == GrowableBuildingDensity::Low ?
+                std::array<float, 4>{0.58F + variation, 0.52F + variation,
+                    0.48F + variation, 1.0F} :
+                std::array<float, 4>{0.68F + variation, 0.70F + variation,
+                    0.72F + variation, 1.0F};
+        case GrowableBuildingUse::Commercial:
+            return {0.62F + variation, 0.61F + variation, 0.58F + variation, 1.0F};
+        case GrowableBuildingUse::Industrial:
+            return {0.50F + variation, 0.53F + variation, 0.56F + variation, 1.0F};
+        case GrowableBuildingUse::Office:
+            return {0.62F + variation, 0.67F + variation, 0.74F + variation, 1.0F};
+        default: return {0.70F, 0.72F, 0.74F, 1.0F};
+        }
+    }();
     document.materials = {
         {"Facade", definition.facade, window_facade ? 0.16F : 0.08F,
             window_facade ? 0.46F : 0.65F,
             window_facade ? (light_facade ? 0.74F : 0.58F) : 0.0F,
-            facade_tint, 3.2F},
-        {"Roof", definition.roof, 0.04F, 0.82F, 0.0F, {0.72F,0.74F,0.76F,1.0F}, 3.0F},
+            facade_tint, facade_scale},
+        {"Roof", definition.roof, 0.04F, 0.82F, 0.0F, roof_tint, 3.0F},
         {"Foundation", "concrete001", 0.02F, 0.90F, 0.0F, {0.48F,0.50F,0.52F,1.0F}, 2.0F},
         {"Road frontage", frontage_texture, lit_frontage ? 0.16F : 0.18F,
             lit_frontage ? 0.38F : 0.58F, lit_frontage ? 0.78F : 0.0F,
@@ -115,6 +142,9 @@ AssetDocument make_document(const SeedDefinition& definition, std::size_t index)
             definition.use == GrowableBuildingUse::Industrial ? 0.20F : 0.07F,
             definition.use == GrowableBuildingUse::Industrial ? 0.52F : 0.76F,
             0.0F, {0.78F,0.80F,0.82F,1.0F}, 2.8F},
+        {"Secondary facade", upper_facade_texture,
+            window_facade ? 0.18F : 0.08F, window_facade ? 0.42F : 0.70F,
+            window_facade ? 0.62F : 0.0F, upper_tint, facade_scale * 1.08F},
     };
 
     std::uint32_t next_id = 1U;
@@ -193,7 +223,7 @@ AssetDocument make_document(const SeedDefinition& definition, std::size_t index)
             add_box("Apartment wing", {variant_offset,
                 podium_height + upper_height * 0.5F, -definition.depth * 0.08F},
                 {definition.width * (definition.detail >= 3U ? 0.76F : 0.86F),
-                    upper_height, definition.depth * 0.82F}, 0U, 0U, 1U, 2U);
+                    upper_height, definition.depth * 0.82F}, 0U, 5U, 1U, 2U);
             add_canopy(0.40F, 2.75F, 0.85F);
             add_roof_equipment();
         } else {
@@ -205,11 +235,11 @@ AssetDocument make_document(const SeedDefinition& definition, std::size_t index)
             add_box("Residential tower", {variant_offset,
                 podium_height + tower_height * 0.5F, -definition.depth * 0.08F},
                 {definition.width * 0.78F, tower_height, definition.depth * 0.78F},
-                0U, 0U, 1U, 2U);
+                0U, 5U, 1U, 2U);
             add_box("Setback crown", {-variant_offset * 0.45F,
                 definition.height - crown_height * 0.5F, -definition.depth * 0.12F},
                 {definition.width * 0.62F, crown_height, definition.depth * 0.62F},
-                0U, 0U, 1U, 2U);
+                5U, 5U, 1U, 2U);
             add_canopy(0.38F, 3.15F, 0.9F);
             add_roof_equipment();
         }
@@ -233,12 +263,12 @@ AssetDocument make_document(const SeedDefinition& definition, std::size_t index)
             add_box("Commercial upper floors", {variant_offset,
                 podium_height + upper_height * 0.5F, -definition.depth * 0.07F},
                 {definition.width * 0.82F, upper_height, definition.depth * 0.80F},
-                0U, 0U, 1U, 2U);
+                0U, 5U, 1U, 2U);
             if (crown_height > 0.0F) {
                 add_box("Commercial crown", {-variant_offset * 0.5F,
                     definition.height - crown_height * 0.5F, -definition.depth * 0.10F},
                     {definition.width * 0.66F, crown_height, definition.depth * 0.64F},
-                    0U, 0U, 1U, 2U);
+                    5U, 5U, 1U, 2U);
             }
             add_frontage("Continuous shopfront", 0.92F, 3.0F, 0.22F);
             add_canopy(0.96F, 3.2F, 0.9F);
@@ -282,7 +312,7 @@ AssetDocument make_document(const SeedDefinition& definition, std::size_t index)
     case GrowableBuildingUse::Office:
         if (definition.density == GrowableBuildingDensity::Low) {
             add_box("Office block", {0.0F, definition.height * 0.5F, 0.0F},
-                {definition.width, definition.height, definition.depth}, 0U, 0U, 1U, 2U);
+                {definition.width, definition.height, definition.depth}, 0U, 5U, 1U, 2U);
             add_frontage("Office lobby", 0.64F, 2.9F, 0.22F);
             add_canopy(0.52F, 3.05F, 0.82F);
             add_roof_equipment();
@@ -299,11 +329,11 @@ AssetDocument make_document(const SeedDefinition& definition, std::size_t index)
                 podium_height + tower_height * 0.5F, -definition.depth * 0.08F},
                 {definition.width * tower_width_scale, tower_height,
                     definition.depth * tower_depth_scale},
-                0U, 0U, 1U, 2U);
+                0U, 5U, 1U, 2U);
             add_box("Office crown", {-variant_offset * 0.60F,
                 definition.height - crown_height * 0.5F, -definition.depth * 0.11F},
                 {definition.width * 0.60F, crown_height, definition.depth * 0.58F},
-                0U, 0U, 1U, 2U);
+                5U, 5U, 1U, 2U);
             add_frontage("Office lobby", 0.68F, 3.0F, 0.22F);
             add_canopy(0.54F, 3.15F, 0.86F);
             add_roof_equipment();

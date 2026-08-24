@@ -432,11 +432,13 @@ float4 mainPS(PixelInput input) : SV_TARGET {
         float3 assetAlbedo = input.color.rgb;
         float3 authoredEmissionColor = assetAlbedo;
         float authoredEmissionMask = 1.0f;
+        bool assetWindowGraphic = false;
         if (input.traffic == 254U && encodedTexture != 0U && encodedTexture <= roadTextureSliceCount) {
             // Source materials are often photographic.  A positive LOD bias
             // keeps their micro-detail from turning into crawling pixel noise
             // on deliberately simple low-poly utility geometry.
             const bool windowGraphic = encodedTexture >= 15U && encodedTexture <= 22U;
+            assetWindowGraphic = windowGraphic;
             // Window pairs are stored dark/light.  The dark image remains the
             // physical base color in daylight; the matching light image is a
             // separate, luminance-derived emissive source after dusk.
@@ -481,6 +483,16 @@ float4 mainPS(PixelInput input) : SV_TARGET {
             }
             assetAlbedo *= assetTexture.rgb;
         }
+        if (assetWindowGraphic) {
+            // The supplied daytime window photographs average only 4-8% luminance.
+            // Preserve their frames and room detail while adding the restrained
+            // sky reflection that real glazing would show instead of crushing the
+            // complete wall to black.  Fade it out at night so emissive rooms keep
+            // their contrast and the facade does not become self-lit.
+            const float3 liftedGlass = sqrt(saturate(assetAlbedo));
+            assetAlbedo = lerp(assetAlbedo, liftedGlass, daylight * 0.28f);
+            assetAlbedo += float3(0.024f, 0.034f, 0.052f) * daylight;
+        }
         const float ndotl = saturate(dot(normal, normalize(sunDirection)));
         const float hemi = saturate(normal.y * 0.5f + 0.5f);
         const float3 moonDirection = normalize(float3(-sunDirection.x,
@@ -518,24 +530,24 @@ float4 mainPS(PixelInput input) : SV_TARGET {
             // retain a scattered pattern instead of switching off by block.
             float occupancy = 0.0f;
             if (use == 0U) {
-                occupancy = normalizedDay < 0.22f ? 0.24f :
-                    (normalizedDay > 0.72f ? 0.58f : 0.05f);
+                occupancy = normalizedDay < 0.22f ? 0.32f :
+                    (normalizedDay > 0.72f ? 0.62f : 0.05f);
                 emissionTint = lerp(float3(1.00f, 0.74f, 0.50f),
                     float3(1.00f, 0.90f, 0.72f), roomVariation);
             } else if (use == 1U) {
-                occupancy = normalizedDay < 0.20f ? 0.04f :
-                    (normalizedDay > 0.62f ? 0.46f : 0.12f);
+                occupancy = normalizedDay < 0.20f ? 0.08f :
+                    (normalizedDay > 0.62f ? 0.50f : 0.12f);
                 emissionTint = lerp(float3(1.00f, 0.72f, 0.42f),
                     float3(1.00f, 0.88f, 0.64f), roomVariation);
             } else if (use == 2U) {
-                occupancy = normalizedDay < 0.24f || normalizedDay > 0.72f ? 0.14f : 0.08f;
+                occupancy = normalizedDay < 0.24f || normalizedDay > 0.72f ? 0.16f : 0.08f;
                 emissionTint = lerp(float3(1.00f, 0.66f, 0.38f),
                     float3(0.78f, 0.88f, 1.00f), roomVariation);
             } else {
-                occupancy = normalizedDay < 0.22f ? 0.025f :
+                occupancy = normalizedDay < 0.22f ? 0.08f :
                     (normalizedDay < 0.34f ? 0.22f :
-                    (normalizedDay < 0.75f ? 0.52f :
-                    (normalizedDay < 0.88f ? 0.18f : 0.04f)));
+                    (normalizedDay < 0.75f ? 0.55f :
+                    (normalizedDay < 0.88f ? 0.22f : 0.06f)));
                 emissionTint = lerp(float3(0.82f, 0.90f, 1.00f),
                     float3(1.00f, 0.82f, 0.58f), roomVariation);
             }

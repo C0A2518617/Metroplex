@@ -127,9 +127,10 @@ int main() {
     CHECK(builtins.size() == 30U && std::filesystem::exists(packaged_assets/"textures"/"buildings"/"textures.manifest"));
     std::size_t emissive_window_facades=0U;
     for (const auto& builtin : builtins) {
-        CHECK(builtin.document.materials.size()==5U);
+        CHECK(builtin.document.materials.size()==6U);
         CHECK(builtin.document.materials[3].name=="Road frontage");
         CHECK(builtin.document.materials[4].name=="Architectural accent");
+        CHECK(builtin.document.materials[5].name=="Secondary facade");
         CHECK(!builtin.document.objects.empty() && builtin.document.objects.size()<=8U);
         const auto& facade=builtin.document.materials.front();
         const bool window_facade=facade.texture.rfind("window",0U)==0U;
@@ -195,6 +196,7 @@ int main() {
     const auto shader=read_text(source_root/"shaders"/"basic.hlsl");
     CHECK(shader.find("const int2 roomCell")!=std::string::npos);
     CHECK(shader.find("roomRandom < occupancy")!=std::string::npos);
+    CHECK(shader.find("liftedGlass")!=std::string::npos);
     CHECK(shader.find("roadMoonSpec")!=std::string::npos);
     const auto utility_projects = packaged_assets/"projects"/"utilities";
     std::size_t utility_count=0U, masked_utility_count=0U;

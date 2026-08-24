@@ -6,8 +6,10 @@ front; parcel placement rotates that front toward the nearest road.
 
 Built-ins use a small set of readable parts rather than a single textured box:
 podiums, towers or halls, entrances, canopies, roof equipment, and use-specific
-accents. Keep each definition at eight objects or fewer so a large city remains
-cheap to render.
+accents. Towers use a secondary facade on their side and crown so their base,
+middle, top, and visible faces do not read as one repeated photograph. Roof tint
+also varies by use. Keep each definition at eight objects or fewer so a large
+city remains cheap to render.
 
 After changing geometry or materials, build the `web-ui-release` preset and run:
 
