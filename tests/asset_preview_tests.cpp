@@ -127,11 +127,34 @@ int main() {
     CHECK(builtins.size() == 30U && std::filesystem::exists(packaged_assets/"textures"/"buildings"/"textures.manifest"));
     std::size_t emissive_window_facades=0U;
     for (const auto& builtin : builtins) {
-        CHECK(!builtin.document.materials.empty());
+        CHECK(builtin.document.materials.size()==5U);
+        CHECK(builtin.document.materials[3].name=="Road frontage");
+        CHECK(builtin.document.materials[4].name=="Architectural accent");
+        CHECK(!builtin.document.objects.empty() && builtin.document.objects.size()<=8U);
         const auto& facade=builtin.document.materials.front();
         const bool window_facade=facade.texture.rfind("window",0U)==0U;
         CHECK(window_facade ? facade.emission>0.0F : facade.emission==0.0F);
         if (window_facade) ++emissive_window_facades;
+        const auto has_named_part=[&builtin](const std::string& text) {
+            return std::any_of(builtin.document.objects.begin(),builtin.document.objects.end(),
+                [&text](const auto& object){return object.name.find(text)!=std::string::npos;});
+        };
+        switch (builtin.document.growable.use) {
+        case metroplex::assets::GrowableBuildingUse::Residential:
+            CHECK(has_named_part("House") || has_named_part("Residential") ||
+                has_named_part("Apartment"));
+            break;
+        case metroplex::assets::GrowableBuildingUse::Commercial:
+            CHECK(has_named_part("Shopfront") || has_named_part("shopfront"));
+            break;
+        case metroplex::assets::GrowableBuildingUse::Industrial:
+            CHECK(has_named_part("Production hall") && has_named_part("Exhaust stack"));
+            break;
+        case metroplex::assets::GrowableBuildingUse::Office:
+            CHECK(has_named_part("Office"));
+            break;
+        default: CHECK(false); break;
+        }
         RoadRenderMesh building_mesh;
         CHECK(metroplex::graphics::build_asset_preview_mesh(
             packaged_assets,builtin.document,building_mesh,&error));

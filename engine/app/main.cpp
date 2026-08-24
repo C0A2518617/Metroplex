@@ -2616,7 +2616,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             // projected height of a tower at the fixed 45-degree pitch.
             camera.world_height = detail_page ?
                 std::max({layout.width / 1.10, layout.depth * 1.18,
-                    layout.maximum_height * 1.82, 54.0}) :
+                    layout.maximum_height * 1.65, 42.0}) :
                 std::max({layout.width / 1.25, layout.depth * 1.55,
                     layout.maximum_height * 3.10, 132.0});
             camera.yaw = std::numbers::pi / 4.0;

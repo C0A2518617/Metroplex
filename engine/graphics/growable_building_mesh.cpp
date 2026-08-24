@@ -6,6 +6,7 @@
 #include <bit>
 #include <cmath>
 #include <limits>
+#include <numbers>
 #include <unordered_map>
 
 namespace metroplex::graphics {
@@ -337,7 +338,11 @@ bool build_growable_building_gallery_range_mesh(
         }
         parcel.footprint.width = asset.document.growable.footprint_width;
         parcel.footprint.depth = asset.document.growable.footprint_depth;
-        parcel.footprint.rotation = 0.0;
+        // The fixed capture camera looks toward +X/+Z, so its eye is on the
+        // -X/-Z side of the gallery.  Built assets define local +Z as their
+        // road frontage; turn detail-page buildings around to expose that
+        // authored front together with one side in the 45-degree review shot.
+        parcel.footprint.rotation = align_to_capture_camera ? std::numbers::pi : 0.0;
         if (!append_transformed(generated, mesh, parcel, 1.0F, 0.0F,
                 static_cast<std::uint64_t>(asset_index + 1U), asset.document.growable.use)) {
             if (error != nullptr) *error = "growable building gallery exceeded mesh limits";
