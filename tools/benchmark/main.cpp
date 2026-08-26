@@ -3849,10 +3849,29 @@ LifecycleScenarioResult run_lifecycle_once(LifecycleScenario scenario, std::uint
         const auto& development = runtime.development.metrics();
         result.construction_starts += development.construction_starts; result.construction_completions += development.construction_completions;
         result.redevelopments += development.redevelopments; result.abandonments += development.abandonments; result.demolitions += development.demolitions;
-        const auto tick_stable = runtime.world.validate_invariants() && runtime.economy.validate_invariants() && runtime.housing.validate_invariants() &&
-            runtime.land_use.validate_invariants() && runtime.land_value.validate_invariants() && runtime.transport.validate_invariants() && runtime.goods.validate_invariants() &&
-            runtime.development.validate_invariants() && runtime.water.validate() && runtime.sewage.validate() && runtime.power.validate() && runtime.civic.validate_invariants() && runtime.finance.validate_invariants();
-        if (!tick_stable && result.stable) result.failure_tick = static_cast<std::uint32_t>(runtime.tick);
+        const std::array subsystem_stability{
+            std::pair{"world", runtime.world.validate_invariants()},
+            std::pair{"economy", runtime.economy.validate_invariants()},
+            std::pair{"housing", runtime.housing.validate_invariants()},
+            std::pair{"land-use", runtime.land_use.validate_invariants()},
+            std::pair{"land-value", runtime.land_value.validate_invariants()},
+            std::pair{"transport", runtime.transport.validate_invariants()},
+            std::pair{"goods", runtime.goods.validate_invariants()},
+            std::pair{"development", runtime.development.validate_invariants()},
+            std::pair{"water", runtime.water.validate()},
+            std::pair{"sewage", runtime.sewage.validate()},
+            std::pair{"power", runtime.power.validate()},
+            std::pair{"civic", runtime.civic.validate_invariants()},
+            std::pair{"finance", runtime.finance.validate_invariants()},
+        };
+        const auto tick_stable = std::all_of(subsystem_stability.begin(), subsystem_stability.end(),
+            [](const auto& subsystem) { return subsystem.second; });
+        if (!tick_stable && result.stable) {
+            result.failure_tick = static_cast<std::uint32_t>(runtime.tick);
+            result.failure_reason = "invariant failure:";
+            for (const auto& [name, stable] : subsystem_stability)
+                if (!stable) result.failure_reason += " " + std::string{name};
+        }
         result.stable = result.stable && tick_stable;
         if (save_midpoint && !saved && runtime.tick >= midpoint) {
             const auto path = std::filesystem::temp_directory_path() / "metroplex_lifecycle_midpoint.mplxsave";
@@ -3889,7 +3908,7 @@ LifecycleScenarioResult run_lifecycle_once(LifecycleScenario scenario, std::uint
         (scenario == LifecycleScenario::RegionalDivergence && result.regional_value_gap > 0.0) ||
         scenario == LifecycleScenario::LongTermEquilibrium;
     result.pass = result.stable && result.trigger_observed;
-    if (!result.stable) result.failure_reason = "invariant or numeric stability failure";
+    if (!result.stable && result.failure_reason.empty()) result.failure_reason = "invariant or numeric stability failure";
     else if (!result.trigger_observed) result.failure_reason = "scheduled intervention was not observable";
     return result;
 }

@@ -1060,6 +1060,7 @@ std::uint64_t AggregateEconomy::state_hash() const noexcept {
 bool AggregateEconomy::validate_invariants() const noexcept {
     if (outcome_modifiers_.size() != states_.size() || job_capacity_inputs_.size() != states_.size()) return false;
     double city_labor = 0.0;
+    double city_allocated_labor = 0.0;
     double city_employment = 0.0;
     for (std::size_t chunk_index = 0; chunk_index < states_.size(); ++chunk_index) {
         city_labor += resident_labor_force(world_.chunks()[chunk_index].aggregate(),
@@ -1075,6 +1076,7 @@ bool AggregateEconomy::validate_invariants() const noexcept {
                 sector.effective_productivity < 0.0 || sector.production < 0.0 || sector.inventory < 0.0 || sector.demand < 0.0 || sector.price <= 0.0 ||
                 sector.unmet_demand < 0.0 || sector.exports < 0.0 || sector.imports < 0.0) return false;
             total_employment += sector.employment;
+            city_allocated_labor += sector.labor_supply;
         }
         city_employment += total_employment;
         const auto& chunk = states_[chunk_index];
@@ -1120,7 +1122,11 @@ bool AggregateEconomy::validate_invariants() const noexcept {
         if (chunk.housing_cost_burden > 1.0 || chunk.tax_burden > 1.0 || chunk.commercial_activity > 1.0 || chunk.industrial_activity > 1.0 ||
             chunk.office_activity > 1.0 || chunk.office_demand > 1.0 || chunk.office_jobs_filled > chunk.office_jobs_available + 1.0e-6) return false;
     }
-    if (city_employment > city_labor + 1.0e-6) return false;
+    // LOD chunks intentionally retain their most recently allocated labor
+    // until their cadence is due. After an external participation change,
+    // compare employment against both the current city signal and that stored
+    // allocation; each sector is still strictly bounded by its own supply.
+    if (city_employment > std::max(city_labor, city_allocated_labor) + 1.0e-6) return false;
     if (firm_inputs_.size() != states_.size()) return false;
     for (const auto& input : job_capacity_inputs_) {
         if (!std::isfinite(input.commercial) || !std::isfinite(input.industrial) || !std::isfinite(input.office) ||

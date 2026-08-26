@@ -2035,6 +2035,21 @@ void economy_tests() {
     CHECK(economy.chunks()[0].growth_constraint != metroplex::economy::GrowthConstraint::None);
     CHECK(economy.diagnostics().finite);
 
+    // A citywide labor participation change must remain valid while warm/cold
+    // LOD chunks wait for their normal update cadence. Their stored sector
+    // allocation is authoritative until each chunk refreshes.
+    metroplex::world::ChunkWorld labor_lod_world({100'000, 64, 0xEC0B00});
+    AggregateEconomy labor_lod_economy(labor_lod_world);
+    auto labor_external = labor_lod_economy.external_economy();
+    labor_external.labor_supply_index = 1.15;
+    labor_lod_economy.set_external_economy(labor_external);
+    for (std::uint64_t tick = 0; tick < 38; ++tick)
+        CHECK(labor_lod_economy.tick(tick, EconomyMode::Lod).stable);
+    labor_external.labor_supply_index = 1.0;
+    labor_lod_economy.set_external_economy(labor_external);
+    CHECK(labor_lod_economy.tick(38, EconomyMode::Lod).stable);
+    CHECK(labor_lod_economy.validate_invariants());
+
     metroplex::world::ChunkWorld trade_world({3'000, 3, 0xEC0456});
     trade_world.set_state(trade_world.chunks()[0].coord(), ChunkState::Hot);
     trade_world.set_state(trade_world.chunks()[1].coord(), ChunkState::Warm);
