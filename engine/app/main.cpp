@@ -9022,7 +9022,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         session_metrics.infrastructure_scale = static_cast<double>(road_source.segments().size() +
                             rail_network.edges().size() + water_network.pipes().size() + sewage_network.pipes().size());
                         if (game_active) game_session.tick(utility_tick, session_metrics);
-                        if (game_active && save_manager.autosave_due(std::chrono::steady_clock::now())) {
+                        // Deterministic captures are read-only diagnostics. They
+                        // must never replace the player's real autosave slot.
+                        if (game_active && perf_capture_path.empty() &&
+                            save_manager.autosave_due(std::chrono::steady_clock::now())) {
                             std::string autosave_error;
                             if (!save_manager.save(shipping::SaveSlot::Autosave, capture_city_state(), {}, &autosave_error))
                                 core::log_format(core::LogLevel::Warning, "Autosave failed: {}", autosave_error);

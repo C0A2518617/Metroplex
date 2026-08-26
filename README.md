@@ -33,23 +33,30 @@ Use a Visual Studio Developer PowerShell, or run `VsDevCmd.bat` once in the shel
 
 ## Start here
 
-For native DX12 development:
+The canonical Windows entry point configures and builds every target with the
+mandatory WebView2 Release preset:
 
-```powershell
-cmake --preset dev
-cmake --build --preset dev
-build\dev\bin\metroplex.exe
+```bat
+build.bat
+build.bat test
+build.bat run
+build.bat run 50000
 ```
 
-For the playable HTML/CSS HUD, this is the recommended one-command entry:
+Run `verify_head.bat quick` at the start of a fresh development session. It
+builds and tests the current HEAD, probes the playable 50K fixture, and writes a
+machine-readable result to `out\verification\latest\summary.json`. See
+`DEVELOPMENT_HANDOFF.md` for the operational handoff and open gates.
 
-```powershell
-scripts\dev_web_ui.bat play
+For the playable HTML/CSS HUD, use the same canonical entry:
+
+```bat
+build.bat run
 ```
 
-The helper initializes MSVC when necessary, configures and builds, verifies
-the staged Web UI/icon contract, and starts the game. Run
-`scripts\dev_web_ui.bat test` before handing off a substantial change.
+The older `dev`, `release`, `web-ui`, and `scripts\dev_web_ui.bat` paths remain
+available for focused debugging and compatibility only. Do not use them as a
+handoff or acceptance build; Metroplex acceptance builds use `web-ui-release`.
 
 ## Configure and build
 
@@ -108,9 +115,7 @@ cmake --build --preset web-ui-release
 build\web-ui-release\bin\metroplex.exe
 ```
 
-For day-to-day Windows development, the helper initializes MSVC when needed,
-configures/builds the WebView preset, verifies staged semantic icons, and then
-launches the selected target:
+The legacy helper can still be useful for focused debug investigation:
 
 ```powershell
 scripts\dev_web_ui.bat play
@@ -119,10 +124,11 @@ scripts\dev_web_ui.bat build
 scripts\dev_web_ui.bat test
 ```
 
-The verification step is also usable directly in local automation or CI:
+For acceptance, verify the staged Release UI directly (this is also usable in
+local automation or CI):
 
 ```powershell
-python3 scripts\verify_web_ui.py --build-dir build\web-ui
+python3 scripts\verify_web_ui.py --build-dir build\web-ui-release
 ```
 
 The playable integration starts a fresh city, forwards input from transparent
@@ -260,8 +266,8 @@ If the HUD is stale or icons are blank, fully close old Metroplex processes,
 run the verifier, rebuild, and relaunch:
 
 ```powershell
-python3 scripts\verify_web_ui.py --build-dir build\web-ui
-scripts\dev_web_ui.bat build
+build.bat
+python3 scripts\verify_web_ui.py --build-dir build\web-ui-release
 ```
 
 Runtime logs and persistent development data are outside the build tree:

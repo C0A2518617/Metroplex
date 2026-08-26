@@ -2,11 +2,12 @@
 
 Codex向け開発タスク。マーケティング作業、Steamworks入力、動画制作等は含めない。
 
-- 最終更新: 2026-08-24
-- 基準commit: `84c8ade`
+- 最終更新: 2026-08-26
+- 引継ぎ基準commit: `0d204aa`
 - 作業branch: `codex/asset-builder-phase1`
 - 必須ビルド: `web-ui-release`
-- 現在の最優先目標: **8/24のSteam Store Screenshot撮影**
+- 新規会話の入口: `DEVELOPMENT_HANDOFF.md` → `verify_head.bat quick`
+- 現在の最優先目標: **現HEADの再現可能な検証を維持し、P0残件を一つずつ閉じる**
 
 ## Status rule
 
@@ -112,6 +113,7 @@ Codex向け開発タスク。マーケティング作業、Steamworks入力、�
 
 ### Validation record
 
+- [x] 2026-08-26 正規Windows入口`build.bat`、現HEAD検証`verify_head.bat`、機械可読summary、運用引継ぎ`DEVELOPMENT_HANDOFF.md`を追加。検証が検出した労働参加率急変後のLOD経済不変条件を修正し、回帰testを追加。`web-ui-release`全target build、Web UI verifier、全CTest 20 / 20、通常プレイ可能な50,000人fixture probe（人口50,248、1,024物件、34,000求人、2,112道路、62.8 fps）を確認
 - [x] 2026-08-21現HEADの`web-ui-release`全target build成功
 - [x] 全CTest 20 / 20成功。`asset-builder` labelは3 / 3成功（JSON Command CLI testを追加）
 - [x] `metroplex_asset_station_train_tests`のlambda戻り値compile回帰を修正

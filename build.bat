@@ -1,0 +1,102 @@
+@echo off
+setlocal EnableExtensions EnableDelayedExpansion
+
+cd /d "%~dp0"
+if errorlevel 1 exit /b 1
+
+set "ACTION=%~1"
+if "%ACTION%"=="" set "ACTION=build"
+if /i "%ACTION%"=="play" set "ACTION=run"
+
+if /i not "%ACTION%"=="build" if /i not "%ACTION%"=="test" if /i not "%ACTION%"=="run" if /i not "%ACTION%"=="clean" if /i not "%ACTION%"=="rebuild" goto :usage
+
+where cmake >nul 2>nul
+if errorlevel 1 (
+  echo [ERROR] cmake was not found in PATH.
+  exit /b 1
+)
+
+where python3 >nul 2>nul
+if errorlevel 1 (
+  echo [ERROR] python3 was not found in PATH.
+  exit /b 1
+)
+
+where cl >nul 2>nul
+if errorlevel 1 call :setup_msvc
+if errorlevel 1 exit /b 1
+
+if /i "%ACTION%"=="clean" goto :clean_only
+
+echo [Metroplex] Configuring the mandatory web-ui-release preset...
+cmake --preset web-ui-release
+if errorlevel 1 exit /b !errorlevel!
+
+if /i "%ACTION%"=="rebuild" (
+  echo [Metroplex] Cleaning configured web-ui-release targets...
+  cmake --build build\web-ui-release --config Release --target clean
+  if errorlevel 1 exit /b !errorlevel!
+)
+
+echo [Metroplex] Building every web-ui-release target...
+cmake --build build\web-ui-release --config Release --parallel
+if errorlevel 1 exit /b !errorlevel!
+
+echo [Metroplex] Verifying the staged Web UI...
+python3 scripts\verify_web_ui.py --build-dir build\web-ui-release
+if errorlevel 1 exit /b !errorlevel!
+
+if /i "%ACTION%"=="test" (
+  echo [Metroplex] Running the complete web-ui-release CTest suite...
+  ctest --test-dir build\web-ui-release -C Release --output-on-failure
+  exit /b !errorlevel!
+)
+
+if /i "%ACTION%"=="run" goto :run_game
+
+echo [Metroplex] web-ui-release build passed.
+exit /b 0
+
+:run_game
+if /i "%~2"=="50000" (
+  echo [Metroplex] Starting the playable 50,000-person city...
+  build\web-ui-release\bin\metroplex.exe --play-city=50000 --flat-terrain
+) else (
+  echo [Metroplex] Starting Metroplex...
+  build\web-ui-release\bin\metroplex.exe
+)
+exit /b %errorlevel%
+
+:clean_only
+if not exist "build\web-ui-release\CMakeCache.txt" (
+  echo [Metroplex] build\web-ui-release is not configured; nothing to clean.
+  exit /b 0
+)
+echo [Metroplex] Cleaning configured web-ui-release targets...
+cmake --build build\web-ui-release --config Release --target clean
+exit /b %errorlevel%
+
+:setup_msvc
+set "VSWHERE=%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe"
+if not exist "%VSWHERE%" (
+  echo [ERROR] MSVC is not active and vswhere.exe was not found.
+  exit /b 1
+)
+set "VSINSTALL="
+for /f "usebackq tokens=*" %%I in (`"%VSWHERE%" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set "VSINSTALL=%%I"
+if not defined VSINSTALL (
+  echo [ERROR] Visual Studio C++ Build Tools were not found.
+  exit /b 1
+)
+call "!VSINSTALL!\Common7\Tools\VsDevCmd.bat" -arch=x64 -host_arch=x64
+exit /b %errorlevel%
+
+:usage
+echo Usage: build.bat [build^|test^|run^|clean^|rebuild] [50000]
+echo   build          Configure, build every target, and verify Web UI ^(default^)
+echo   test           Build, verify Web UI, and run every CTest
+echo   run            Build and launch the normal game
+echo   run 50000      Build and launch the playable 50,000-person city
+echo   clean          Clean configured web-ui-release targets
+echo   rebuild        Clean, rebuild every target, and verify Web UI
+exit /b 2
