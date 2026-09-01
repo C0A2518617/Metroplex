@@ -159,7 +159,12 @@ GoodsFlowMetrics AggregateGoodsFlow::tick(
     std::vector<double> gateway_imported(gateways_.size(), 0.0);
     std::vector<double> gateway_exported(gateways_.size(), 0.0);
     std::vector<double> previous_inventory(chunks_.size(), 0.0);
-    std::unordered_map<RoadNodeId, FreightCostTree> freight_trees;
+    if (freight_cache_network_revision_ != network.revision() ||
+        freight_cache_cost_capacity_revision_ != network.cost_capacity_revision()) {
+        freight_distance_cache_.clear();
+        freight_cache_network_revision_ = network.revision();
+        freight_cache_cost_capacity_revision_ = network.cost_capacity_revision();
+    }
     std::unordered_map<std::uint64_t, std::size_t> chunk_by_coordinate;
     chunk_by_coordinate.reserve(world.chunks().size());
     for (std::size_t index = 0; index < world.chunks().size(); ++index) chunk_by_coordinate.emplace(coordinate_key(world.chunks()[index].coord()), index);
@@ -171,13 +176,14 @@ GoodsFlowMetrics AggregateGoodsFlow::tick(
         if (origin >= mapping.access_nodes.size() || destination >= mapping.access_nodes.size()) return std::numeric_limits<double>::infinity();
         const auto origin_node = mapping.access_nodes[origin];
         const auto destination_node = mapping.access_nodes[destination];
-        if (!freight_trees.contains(origin_node)) {
-            freight_trees.emplace(origin_node, shortest_freight_tree(network, origin_node, false));
+        auto [tree, inserted] = freight_distance_cache_.try_emplace(origin_node);
+        if (inserted) {
+            tree->second = shortest_freight_tree(network, origin_node, false).distance;
             ++freight_route_searches;
         }
-        const auto& tree = freight_trees.at(origin_node);
-        return destination_node < tree.distance.size() && std::isfinite(tree.distance[destination_node]) ?
-            tree.distance[destination_node] * congestion_multiplier : std::numeric_limits<double>::infinity();
+        const auto& distance = tree->second;
+        return destination_node < distance.size() && std::isfinite(distance[destination_node]) ?
+            distance[destination_node] * congestion_multiplier : std::numeric_limits<double>::infinity();
     };
     const auto external = economy.external_economy();
     for (std::size_t index = 0; index < chunks_.size(); ++index) {
@@ -526,6 +532,9 @@ bool AggregateGoodsFlow::restore_persistent_state(const GoodsFlowPersistentState
     metrics_ = state.metrics;
     last_update_tick_ = state.last_update_tick;
     has_update_tick_ = state.has_update_tick;
+    freight_distance_cache_.clear();
+    freight_cache_network_revision_ = 0U;
+    freight_cache_cost_capacity_revision_ = 0U;
     return validate_invariants() ? true : fail("goods state invariant failure");
 }
 

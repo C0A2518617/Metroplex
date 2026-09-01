@@ -1,0 +1,370 @@
+#pragma once
+
+#include "engine/building/parcel_building.h"
+#include "engine/graphics/road_render.h"
+#include "engine/rail/rail_network.h"
+#include "engine/transport/road_network_source.h"
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <string>
+#include <vector>
+
+namespace metroplex::terrain { class TerrainHeightfield; }
+
+namespace metroplex::app {
+
+// These enums deliberately describe the authored city pattern rather than a
+// zoning/simulation state.  They are safe metadata for the visual fixture and
+// never become a second source of economic truth.
+enum class CityDistrict : std::uint8_t {
+    StationFront,
+    Cbd,
+    Subcenter,
+    Residential,
+    Industrial,
+    Suburban,
+};
+inline constexpr std::size_t CityDistrictCount = 6;
+
+enum class OpenSpaceType : std::uint8_t {
+    None,
+    Park,
+    Greenway,
+    RiverCorridor,
+    RailCorridor,
+    School,
+    ParkingLot,
+    Yard,
+    VacantLot,
+};
+inline constexpr std::size_t OpenSpaceTypeCount = 9;
+
+enum class DevelopmentStage : std::uint8_t {
+    Existing,
+    Stable,
+    Growth,
+    Renewal,
+    Planned,
+};
+
+struct PopulationCityConfig {
+    std::uint64_t seed = 0x4D4554524F504C58ULL;
+    std::uint64_t target_population = 50'000U;
+    std::uint32_t blocks_x = 24U;
+    std::uint32_t blocks_z = 24U;
+    double block_spacing = 32.0;
+    // ParcelFormationInput is grouped by simulation chunk.  Four is the
+    // existing 50K visual fixture, while callers may use any positive count.
+    std::uint32_t chunk_count = 4U;
+    double chunk_world_size = 16.0;
+    double minimum_frontage = 4.0;
+    double maximum_frontage = 18.0;
+};
+
+// Selects a physical fixture scale for a requested simulation population.
+// The 50K profile is deliberately preserved; larger populations receive more
+// city area and simulation chunks instead of only inflating parcel capacity.
+[[nodiscard]] PopulationCityConfig population_city_config_for_target(
+    std::uint64_t target_population);
+
+// Authored growables currently support R/C/I/O only.  Station and CBD
+// mixed-use character is represented by adjacent residential/commercial lots;
+// this metadata remains extensible without emitting BuildingUse::Mixed.
+struct CityParcelBlueprint {
+    std::uint32_t chunk_index = 0U;
+    building::ParcelFormationInput::Candidate formation{};
+    CityDistrict district = CityDistrict::Residential;
+    OpenSpaceType open_space = OpenSpaceType::None;
+    DevelopmentStage stage = DevelopmentStage::Existing;
+    double renewal_priority = 0.0;
+    double initial_capacity_weight = 1.0;
+    double future_capacity_weight = 1.0;
+    std::uint16_t planned_floor_count = 1U;
+    bool buildable = true;
+};
+
+struct PopulationCityMetrics {
+    std::uint64_t target_population = 0U;
+    std::size_t total_parcels = 0U;
+    std::size_t buildable_parcels = 0U;
+    std::size_t open_space_parcels = 0U;
+    std::array<std::size_t, CityDistrictCount> parcels_by_district{};
+    std::array<std::size_t, OpenSpaceTypeCount> parcels_by_open_space{};
+    std::array<std::size_t, building::BuildingUseCount> buildable_by_use{};
+    std::size_t high_rise_parcels = 0U;
+    std::size_t curved_road_segments = 0U;
+    std::size_t irregular_road_segments = 0U;
+    std::size_t diagonal_road_segments = 0U;
+    // A short rail-parallel street belongs only to the central station
+    // catchment.  It provides a deliberate local frame before the city returns
+    // to the older orthogonal grid outside the station area.
+    std::size_t station_aligned_road_segments = 0U;
+    std::size_t station_aligned_frontage_parcels = 0U;
+    std::size_t station_transition_greenways = 0U;
+    std::size_t station_transition_plazas = 0U;
+    std::size_t station_transition_mobility_courts = 0U;
+    // Exact ground-level station envelopes consumed by both rendering and
+    // validation. The opposite landing is allowed to enter the station fence
+    // opening; every other public-realm surface must remain clear of roads,
+    // ordinary rail reserve, and generated buildings.
+    std::size_t station_public_realm_surfaces = 0U;
+    std::size_t station_public_realm_road_violations = 0U;
+    std::size_t station_public_realm_rail_violations = 0U;
+    std::size_t station_public_realm_building_violations = 0U;
+    std::size_t station_public_realm_open_space_violations = 0U;
+    std::size_t omitted_grid_segments = 0U;
+    std::size_t void_blocks = 0U;
+    std::size_t repeated_footprint_runs = 0U;
+    std::size_t maximum_same_footprint_run = 0U;
+    // Product-legality gates. These count authoritative spatial conflicts,
+    // not presentation heuristics, and must remain zero for a usable city.
+    std::size_t building_road_clearance_violations = 0U;
+    std::size_t building_rail_clearance_violations = 0U;
+    std::size_t building_building_overlap_violations = 0U;
+    std::size_t rail_crossings = 0U;
+    std::size_t unauthorized_rail_crossings = 0U;
+    // Non-crossing road carriageways, footways and end caps must remain
+    // outside the visible rail right-of-way.  This catches the former road
+    // stubs which stopped on the ballast without technically crossing the
+    // centreline.
+    std::size_t road_rail_buffer_violations = 0U;
+    std::size_t maximum_road_node_degree = 0U;
+    double residential_capacity_weight = 0.0;
+    double future_capacity_weight = 0.0;
+};
+
+struct PopulationCityBlueprint {
+    PopulationCityConfig config{};
+    transport::RoadNetworkSource roads;
+    // Inputs are ready to pass to ParcelBuildingSystem::rebuild_dirty().
+    // Open-space entries are retained in parcels for landscape systems but are
+    // omitted here because ParcelFormationInput has no non-building use.
+    std::vector<building::ParcelFormationInput> parcel_formation;
+    std::vector<CityParcelBlueprint> parcels;
+    PopulationCityMetrics metrics{};
+};
+
+struct PopulationCityLandscapeMetrics {
+    std::size_t vertex_count = 0U;
+    std::size_t index_count = 0U;
+    std::array<std::size_t, OpenSpaceTypeCount> elements_by_type{};
+    // One coherent rear court may serve several lattice cells when their
+    // shared axis has no street. This stays separate from authored public open
+    // space so tests can guard against a procedural park carpet.
+    std::size_t shared_residential_courts = 0U;
+    // Total hidden lattice cells unified by the shared-court plans above.
+    // Every authored court must serve a genuine multi-cell superblock; a
+    // normal road-bounded 32 m lot must not consume this limited visual budget.
+    std::size_t shared_residential_court_cells = 0U;
+    // Collision-free multi-cell residential backlands found before the global
+    // visual budget is applied, and the candidates that remain untreated.
+    // Keeping both visible makes a new road-omission rule unable to silently
+    // create more anonymous interior land than the landscape pass can serve.
+    std::size_t residential_backland_candidates = 0U;
+    std::size_t untreated_residential_backlands = 0U;
+    std::size_t residential_backland_coverage_tiles = 0U;
+    std::size_t suburban_backland_candidates = 0U;
+    std::size_t untreated_suburban_backlands = 0U;
+    std::size_t suburban_shared_residential_courts = 0U;
+    std::size_t residential_allotment_courts = 0U;
+    std::size_t residential_shared_garden_courts = 0U;
+    // Large occupant-free gaps in road-bounded multi-cell central blocks receive
+    // a bounded deliberate land use. Selection is component-based rather than
+    // hidden-cell based, avoiding a 32 m checkerboard while eliminating grey
+    // residuals that remain visible from the store cameras.
+    std::size_t central_superblock_reuses = 0U;
+    // Paved commercial/office/mixed lots that received deterministic rear
+    // apron parking-bay markings.
+    std::size_t dressed_paved_backlots = 0U;
+    // Residential superblocks that received a bounded private-lane / rear-lot
+    // microblock grammar. These are landscape-only details; they do not add
+    // routable roads or mutate the authoritative parcel blueprint.
+    std::size_t residential_microblock_templates = 0U;
+    std::size_t residential_private_lanes = 0U;
+    std::size_t residential_flagpole_accesses = 0U;
+    std::size_t residential_monthly_parking_pads = 0U;
+    std::size_t residential_garden_patches = 0U;
+    // Industrial blocks with one building that received one deterministic
+    // residual service yard.
+    std::size_t industrial_service_yards = 0U;
+    // Service yards whose access edge received one bounded fence-and-gate
+    // template.  Dedicated generic open-space yards are not counted here.
+    std::size_t industrial_fenced_yards = 0U;
+    // Industrial building properties whose rear residual land received one
+    // broad loading apron.  This is deliberately counted separately from
+    // small parcel-life props: the store view must read the whole property as
+    // logistics land rather than infer industry from a few containers.
+    std::size_t industrial_logistics_aprons = 0U;
+    // Aprons with a continuous road-facing access throat inside the authored
+    // industrial lot surface.
+    std::size_t industrial_logistics_accesses = 0U;
+    // Industrial building properties with one broad side work cell inside the
+    // already clearance-checked lot pad. These are large surface divisions,
+    // not small parcel-life props or routable roads.
+    std::size_t industrial_side_work_cells = 0U;
+    // Industrial road cells whose block substrate was replaced by one or more
+    // building-owned work surfaces.  These surfaces are planned from the real
+    // growable footprints. Roads, rail, authored open space and mixed occupants
+    // remain authoritative exclusions before they reach the landscape mesh.
+    std::size_t industrial_property_surfaces = 0U;
+    std::size_t industrial_property_surface_blocks = 0U;
+    std::size_t industrial_property_accesses = 0U;
+    // Broad rear loading/work bands inside the accepted ownership surfaces.
+    // They divide the property by use without adding a routable road or a
+    // collection of small decorative props.
+    std::size_t industrial_property_work_zones = 0U;
+    // Occupied central single-cell blocks that received one deterministic,
+    // occupant-safe residual open-space reuse.
+    std::size_t central_multi_building_reuses = 0U;
+    // Largest safe residuals selected from non-rectangular central components
+    // formed by diagonal roads. These eliminate untreated grey wedges without
+    // relaxing the road, rail or occupant collision contract.
+    std::size_t central_irregular_block_reuses = 0U;
+    // Bounded 5 m+ residual strips between station/CBD occupants that are too
+    // narrow for the standard 9 m open-space court but remain large enough to
+    // read as unfinished grey land from a store camera.
+    std::size_t central_residual_strip_reuses = 0U;
+    // Road/rail/parcel-safe forecourts fitted parallel to long diagonal
+    // station open-space edges where no useful axis-aligned court exists.
+    std::size_t central_irregular_microcourts = 0U;
+    std::size_t central_irregular_microcourt_divisions = 0U;
+    // Physically empty central road cells assigned a legible plaza, parking,
+    // pedestrian court or temporary vacant-land use instead of bare substrate.
+    std::size_t central_empty_block_reuses = 0U;
+    // Lattice blocks touched by the exact rail-renderer station envelopes.
+    // These are inserted into the landscape occupancy map before any empty-
+    // block or superblock reuse is planned, preventing parking/park dressing
+    // from being generated beneath the station plazas.
+    std::size_t station_public_realm_protected_blocks = 0U;
+    // Road-bounded central properties whose surface was partitioned from the
+    // actual building frontage instead of inheriting one block-wide grey pad.
+    std::size_t central_property_surfaces = 0U;
+    std::size_t central_property_surface_blocks = 0U;
+    std::size_t central_property_accesses = 0U;
+    // Central ownership surfaces large enough to read as broad land at the
+    // store camera, and the subset that received a frontage/rear use division.
+    // These totals must match so no large central property can regress to one
+    // featureless material slab.
+    std::size_t central_property_large_surfaces = 0U;
+    std::size_t central_property_large_use_divisions = 0U;
+    // Accepted central property surfaces that extend to an omitted lattice
+    // axis instead of preserving a fictitious road setback there.
+    std::size_t central_property_hidden_axis_extensions = 0U;
+    // CBD/subcentre property surfaces with one bounded rear planted court.
+    // Station-front public-realm bands retain their separate counter.
+    std::size_t central_property_residual_bands = 0U;
+    // Large CBD/subcentre business properties whose rear portion received one
+    // contrasting loading/service court instead of remaining a single grey pad.
+    std::size_t central_property_service_courts = 0U;
+    // Large CBD/subcentre properties receive both a broad road-facing court and
+    // one bounded private side-access band. Together with the rear-use counter
+    // above, these prove that store-camera-large sites are area compositions,
+    // rather than a base slab with one token decorative strip.
+    std::size_t central_property_forecourts = 0U;
+    std::size_t central_property_side_accesses = 0U;
+    // Accepted single-building central-block residual courts, and the subset
+    // split into visibly distinct working/arrival/planted areas. These totals
+    // must match: a residual court may not fall back to a featureless grey pad.
+    std::size_t central_single_building_residual_courts = 0U;
+    std::size_t central_single_building_residual_divisions = 0U;
+    // Station-front properties whose road-facing paving and rear planting
+    // strip make the public/private edge legible without changing parcels.
+    std::size_t station_property_public_realm_surfaces = 0U;
+    std::size_t central_property_candidate_blocks = 0U;
+    std::size_t central_property_axis_blocks = 0U;
+    std::size_t central_property_candidate_surfaces = 0U;
+    std::size_t central_property_road_rejections = 0U;
+    std::size_t central_property_overlap_rejections = 0U;
+    // Commercial/office frontage surfaces selected along one central
+    // collector/arterial route. Entries are short doorway links from that
+    // continuous public band to individual building fronts.
+    std::size_t central_frontage_bands = 0U;
+    std::size_t central_frontage_entries = 0U;
+    // Product-play rail/road interfaces emitted by the landscape layer.  The
+    // authoritative rails remain owned by RailNetwork; these values prove that
+    // every legal fixture crossing also received a deck and two road-facing X
+    // warnings (four paint strokes) that remain visible above the road mesh.
+    std::size_t rail_crossing_decks = 0U;
+    std::size_t rail_crossing_approach_marking_surfaces = 0U;
+    // Four embedded rail-head ribbons (two rails per track) must remain visible
+    // above every legal crossing deck after the road draw.
+    std::size_t rail_crossing_rail_head_surfaces = 0U;
+    // Continuous product-play boundary, interrupted only at the four legal
+    // crossings and three station access zones.
+    std::size_t rail_boundary_fence_spans = 0U;
+    std::size_t rail_boundary_openings = 0U;
+    // Generic district ground polygons clipped to both sides of the physical
+    // railway reserve instead of passing underneath its ballast and rails.
+    std::size_t rail_intersecting_block_surfaces_clipped = 0U;
+    // Expanded building-lot surfaces pulled back to the safe building
+    // footprint because their decorative pad would enter the rail reserve.
+    std::size_t rail_adjacent_lot_surfaces_clipped = 0U;
+    // Expanded building-lot surfaces pulled back before their paving, bay
+    // markings or rear boundary can enter the central station's authored
+    // hall, landings, forecourt park or transition greenways.
+    std::size_t station_adjacent_lot_surfaces_clipped = 0U;
+    // Ragged inactive cells immediately beside active urban blocks receive a
+    // bounded meadow/scrub transition instead of exposing uniform fixture
+    // terrain. Rail-touched inactive cells remain excluded.
+    std::size_t outer_transition_cells = 0U;
+    std::size_t outer_transition_ground_patches = 0U;
+    std::size_t outer_transition_trees = 0U;
+    // A coarse ring of large agricultural/meadow parcels makes the city edge
+    // read as a settlement boundary rather than the edge of a green test
+    // board. Only ground surfaces may pass beneath the regional railway;
+    // hedgerows and trees are accepted through the same road/building/rail
+    // footprint tests used by authored city objects.
+    std::size_t periurban_field_parcels = 0U;
+    std::size_t periurban_hedgerow_spans = 0U;
+    std::size_t periurban_access_tracks = 0U;
+    std::size_t periurban_trees = 0U;
+    std::size_t periurban_rail_bed_segments = 0U;
+    std::size_t periurban_clearance_rejections = 0U;
+    std::size_t periurban_road_clearance_violations = 0U;
+    std::size_t periurban_rail_clearance_violations = 0U;
+    std::size_t periurban_building_clearance_violations = 0U;
+    std::size_t material_color_count = 0U;
+    bool truncated = false;
+};
+
+struct PopulationCityLandscapeResult {
+    graphics::RoadRenderMesh mesh;
+    PopulationCityLandscapeMetrics metrics{};
+};
+
+[[nodiscard]] PopulationCityBlueprint make_population_city_blueprint(
+    PopulationCityConfig config = {});
+
+[[nodiscard]] PopulationCityMetrics measure_population_city_blueprint(
+    const PopulationCityBlueprint& blueprint);
+
+[[nodiscard]] bool validate_population_city_blueprint(
+    const PopulationCityBlueprint& blueprint, std::string* error = nullptr);
+
+// The production visual fixture reserves a continuous shallow-diagonal right
+// of way and supplies a small, save-compatible rail state for the normal renderer.
+// Stations are intentionally generic assets so authored station revisions can
+// replace them later without changing the city blueprint contract.
+[[nodiscard]] rail::RailPersistentState make_population_city_rail_fixture(
+    const PopulationCityBlueprint& blueprint,
+    const terrain::TerrainHeightfield& terrain);
+
+// Landscape uses the shared low-cost render vertex contract so the caller can
+// submit this mesh through the normal road/terrain basic pipeline.  The
+// optional terrain is sampled when resident; flat fixtures safely use Y=0.
+[[nodiscard]] PopulationCityLandscapeResult build_population_city_landscape_mesh(
+    const PopulationCityBlueprint& blueprint,
+    const terrain::TerrainHeightfield* terrain = nullptr,
+    // Playable rendering supplies rail geometry from RailNetwork; standalone
+    // landscape captures retain the authored rail option by default.
+    bool include_rail_visuals = true,
+    std::size_t maximum_vertices = 250'000U,
+    std::size_t maximum_indices = 500'000U);
+
+[[nodiscard]] const char* city_district_name(CityDistrict district) noexcept;
+[[nodiscard]] const char* open_space_type_name(OpenSpaceType type) noexcept;
+[[nodiscard]] const char* development_stage_name(DevelopmentStage stage) noexcept;
+
+} // namespace metroplex::app

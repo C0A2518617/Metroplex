@@ -12,6 +12,7 @@ namespace metroplex::terrain {
 class TerrainHeightfield;
 class WaterGeographySnapshot;
 }
+namespace metroplex::rail { class RailNetwork; }
 
 namespace metroplex::building {
 
@@ -27,6 +28,7 @@ struct ZonedParcelBridgeConfig {
     double frontage_row_tolerance = 1.25;
     const terrain::TerrainHeightfield* terrain = nullptr;
     const terrain::WaterGeographySnapshot* water = nullptr;
+    const rail::RailNetwork* rail = nullptr;
     double maximum_buildable_slope = 0.35;
 };
 
@@ -40,6 +42,7 @@ struct ZonedParcelBridgeMetrics {
     std::uint64_t water_sampled_parcels = 0;
     std::uint64_t steep_parcels = 0;
     std::uint64_t water_blocked_parcels = 0;
+    std::uint64_t rail_blocked_parcels = 0;
 };
 
 [[nodiscard]] std::vector<ParcelFormationInput> build_zoned_parcel_formation(

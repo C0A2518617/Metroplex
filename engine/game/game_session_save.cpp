@@ -10,7 +10,7 @@
 
 namespace metroplex::game {
 namespace {
-constexpr std::uint32_t kVersion = 3U;
+constexpr std::uint32_t kVersion = 4U;
 constexpr std::array<char, 8> kMagic{'M', 'P', 'G', 'A', 'M', 'E', 'S', '1'};
 
 template <typename T> bool write(std::ostream& out, const T& value) { out.write(reinterpret_cast<const char*>(&value), sizeof(value)); return static_cast<bool>(out); }
@@ -76,7 +76,7 @@ bool write_game_session(const std::filesystem::path& path, const GameSessionPers
     metadata.product_edition = s.rules.mode == GameMode::Demo ? ProductEdition::Demo : ProductEdition::Full;
     metadata.save_version = kVersion;
     std::ofstream out(path, std::ios::binary | std::ios::trunc); if (!out) return fail(error, "cannot open session save");
-    if (!out.write(kMagic.data(), kMagic.size()) || !write(out, kVersion) || !write_metadata(out, metadata) || !write_enum(out, s.rules.mode) || !write_enum(out, s.rules.difficulty) || !write_string(out, s.rules.city_name) || !write_string(out, s.rules.region_name) || !write(out, s.rules.seed) || !write(out, s.rules.start_year) || !write(out, s.rules.ticks_per_month) || !write(out, s.rules.months_per_year) || !write(out, s.rules.maximum_game_year) || !write(out, s.rules.maximum_elapsed_ticks) || !write(out, s.rules.auto_pause_critical) || !write(out, s.rules.tutorial_enabled) || !write(out, s.rules.events_enabled)) return fail(error, "cannot write session rules");
+    if (!out.write(kMagic.data(), kMagic.size()) || !write(out, kVersion) || !write_metadata(out, metadata) || !write_enum(out, s.rules.mode) || !write_enum(out, s.rules.difficulty) || !write_string(out, s.rules.city_id) || !write_string(out, s.rules.city_name) || !write_string(out, s.rules.region_name) || !write(out, s.rules.seed) || !write(out, s.rules.start_year) || !write(out, s.rules.ticks_per_month) || !write(out, s.rules.months_per_year) || !write(out, s.rules.maximum_game_year) || !write(out, s.rules.maximum_elapsed_ticks) || !write(out, s.rules.auto_pause_critical) || !write(out, s.rules.tutorial_enabled) || !write(out, s.rules.events_enabled)) return fail(error, "cannot write session rules");
     if (!write(out, s.start.starting_cash_override) || !write(out, s.start.initial_road_budget) || !write(out, s.start.initial_utility_budget) || !write(out, s.start.initial_zone_budget) || !write(out, s.start.initial_civic_budget) || !write(out, s.start.external_connection_access)) return fail(error, "cannot write start configuration");
     const double difficulty_values[] = {s.difficulty_config.starting_cash, s.difficulty_config.construction_cost_multiplier, s.difficulty_config.maintenance_cost_multiplier, s.difficulty_config.tax_tolerance, s.difficulty_config.demand_sensitivity, s.difficulty_config.borrowing_multiplier, s.difficulty_config.interest_multiplier, s.difficulty_config.event_severity, s.difficulty_config.recovery_assistance, s.difficulty_config.milestone_multiplier};
     for (const auto value : difficulty_values) if (!write(out, value)) return fail(error, "cannot write difficulty"); if (!write(out, s.difficulty_config.failure_grace_period)) return fail(error, "cannot write difficulty");
@@ -113,7 +113,9 @@ bool load_game_session(const std::filesystem::path& path, GameSessionPersistentS
     SaveMetadata metadata{};
     if (version >= 2U && !read_metadata(in, metadata)) return fail(error, "invalid save metadata");
     if (version == 1U) { metadata.save_version = 1U; metadata.build_version = "legacy"; }
-    if (!read_enum(in, s.rules.mode) || !read_enum(in, s.rules.difficulty) || !read_string(in, s.rules.city_name) || !read_string(in, s.rules.region_name) || !read(in, s.rules.seed) || !read(in, s.rules.start_year) || !read(in, s.rules.ticks_per_month) || !read(in, s.rules.months_per_year) || !read(in, s.rules.maximum_game_year) || (version >= 2U && !read(in, s.rules.maximum_elapsed_ticks)) || !read(in, s.rules.auto_pause_critical) || !read(in, s.rules.tutorial_enabled) || !read(in, s.rules.events_enabled)) return fail(error, "invalid session rules");
+    if (!read_enum(in, s.rules.mode) || !read_enum(in, s.rules.difficulty) ||
+        (version >= 4U && !read_string(in, s.rules.city_id)) ||
+        !read_string(in, s.rules.city_name) || !read_string(in, s.rules.region_name) || !read(in, s.rules.seed) || !read(in, s.rules.start_year) || !read(in, s.rules.ticks_per_month) || !read(in, s.rules.months_per_year) || !read(in, s.rules.maximum_game_year) || (version >= 2U && !read(in, s.rules.maximum_elapsed_ticks)) || !read(in, s.rules.auto_pause_critical) || !read(in, s.rules.tutorial_enabled) || !read(in, s.rules.events_enabled)) return fail(error, "invalid session rules");
     if (!read(in, s.start.starting_cash_override) || !read(in, s.start.initial_road_budget) || !read(in, s.start.initial_utility_budget) || !read(in, s.start.initial_zone_budget) || !read(in, s.start.initial_civic_budget) || !read(in, s.start.external_connection_access)) return fail(error, "invalid start configuration");
     double* difficulty_values[] = {&s.difficulty_config.starting_cash, &s.difficulty_config.construction_cost_multiplier, &s.difficulty_config.maintenance_cost_multiplier, &s.difficulty_config.tax_tolerance, &s.difficulty_config.demand_sensitivity, &s.difficulty_config.borrowing_multiplier, &s.difficulty_config.interest_multiplier, &s.difficulty_config.event_severity, &s.difficulty_config.recovery_assistance, &s.difficulty_config.milestone_multiplier};
     for (auto* value : difficulty_values) if (!read(in, *value)) return fail(error, "invalid difficulty"); if (!read(in, s.difficulty_config.failure_grace_period)) return fail(error, "invalid difficulty");

@@ -77,7 +77,7 @@ struct RoadCandidate {
 } // namespace
 
 PlacementResult solve(const PlacementRequest& request, const transport::RoadNetworkSource& roads,
-    std::span<const PlacementObstacle> obstacles) {
+    std::span<const PlacementObstacle> obstacles, PlacementRules rules) {
     PlacementResult result{};
     result.footprint = {request.x, request.z, request.width, request.depth, request.rotation};
     if (!std::isfinite(request.x) || !std::isfinite(request.z) ||
@@ -155,16 +155,18 @@ PlacementResult solve(const PlacementRequest& request, const transport::RoadNetw
     }
     result.road_connected = result.road_distance <= request.road_connection_radius;
     result.coverage = result.road_connected ? std::clamp(request.service_coverage, 0.0, 1.0) : 0.0;
-    if (request.require_road_connection && !result.road_connected) {
+    if (rules.require_road_connection && request.require_road_connection && !result.road_connected) {
         result.failure = PlacementFailure::NotConnected;
         result.reason = "NotConnected";
         return result;
     }
-    for (const auto& obstacle : obstacles) {
-        if (overlaps(result.footprint, obstacle)) {
-            result.failure = PlacementFailure::Collision;
-            result.reason = "Collision";
-            return result;
+    if (rules.reject_obstacle_collisions) {
+        for (const auto& obstacle : obstacles) {
+            if (overlaps(result.footprint, obstacle)) {
+                result.failure = PlacementFailure::Collision;
+                result.reason = "Collision";
+                return result;
+            }
         }
     }
     result.valid = true;

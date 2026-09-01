@@ -6,10 +6,14 @@
 #include <WebView2.h>
 
 #include <algorithm>
+#include <cstddef>
 #include <cstdio>
 #include <filesystem>
+#include <fstream>
+#include <optional>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 namespace metroplex::platform::windows {
 namespace {
@@ -44,6 +48,10 @@ struct WebView2Host::Impl {
     bool visible = true;
     bool owns_com_apartment = false;
     bool closing = false;
+    bool preview_capture_pending = false;
+    std::filesystem::path preview_capture_path;
+    ComPtr<IStream> preview_capture_stream;
+    std::optional<WebView2Host::PreviewCaptureResult> preview_capture_result;
 
     void fail(std::string message) {
         error = std::move(message);
@@ -231,9 +239,101 @@ void WebView2Host::set_visible(bool visible) noexcept {
     }
 }
 
+bool WebView2Host::request_preview_capture(
+    const std::filesystem::path& path) noexcept {
+    if (!impl_->webview || impl_->closing || impl_->preview_capture_pending ||
+        path.empty()) return false;
+    impl_->preview_capture_result.reset();
+    impl_->preview_capture_path = path;
+    impl_->preview_capture_stream.Reset();
+    if (FAILED(CreateStreamOnHGlobal(nullptr, TRUE,
+            &impl_->preview_capture_stream)) ||
+        !impl_->preview_capture_stream) {
+        impl_->preview_capture_result = PreviewCaptureResult{
+            false, path, "could not create the WebView preview stream"};
+        return false;
+    }
+    impl_->preview_capture_pending = true;
+    const auto handler = Callback<ICoreWebView2CapturePreviewCompletedHandler>(
+        [this](HRESULT result) -> HRESULT {
+            PreviewCaptureResult capture{};
+            capture.path = impl_->preview_capture_path;
+            if (SUCCEEDED(result) && impl_->preview_capture_stream) {
+                LARGE_INTEGER zero{};
+                STATSTG statistics{};
+                const bool readable = SUCCEEDED(impl_->preview_capture_stream->Seek(
+                        zero, STREAM_SEEK_SET, nullptr)) &&
+                    SUCCEEDED(impl_->preview_capture_stream->Stat(
+                        &statistics, STATFLAG_NONAME)) &&
+                    statistics.cbSize.QuadPart > 0;
+                if (readable) {
+                    const auto size = static_cast<std::size_t>(
+                        statistics.cbSize.QuadPart);
+                    std::vector<std::byte> bytes(size);
+                    ULONG read = 0U;
+                    if (SUCCEEDED(impl_->preview_capture_stream->Read(
+                            bytes.data(), static_cast<ULONG>(bytes.size()), &read)) &&
+                        read == bytes.size()) {
+                        std::error_code directory_error;
+                        if (!capture.path.parent_path().empty()) {
+                            std::filesystem::create_directories(
+                                capture.path.parent_path(), directory_error);
+                        }
+                        std::ofstream output(capture.path,
+                            std::ios::binary | std::ios::trunc);
+                        if (!directory_error && output) {
+                            output.write(reinterpret_cast<const char*>(bytes.data()),
+                                static_cast<std::streamsize>(bytes.size()));
+                            capture.success = static_cast<bool>(output);
+                        }
+                        if (!capture.success) {
+                            capture.error = directory_error ?
+                                "could not create the WebView preview directory: " +
+                                    directory_error.message() :
+                                "could not write the WebView preview PNG";
+                        }
+                    } else {
+                        capture.error = "could not read the WebView preview stream";
+                    }
+                } else {
+                    capture.error = "the WebView preview stream was empty";
+                }
+            } else {
+                capture.error = "WebView CapturePreview failed: " +
+                    result_text(result);
+            }
+            impl_->preview_capture_result = std::move(capture);
+            impl_->preview_capture_stream.Reset();
+            impl_->preview_capture_pending = false;
+            return S_OK;
+        });
+    const HRESULT request = impl_->webview->CapturePreview(
+        COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT_PNG,
+        impl_->preview_capture_stream.Get(), handler.Get());
+    if (FAILED(request)) {
+        impl_->preview_capture_pending = false;
+        impl_->preview_capture_stream.Reset();
+        impl_->preview_capture_result = PreviewCaptureResult{
+            false, path, "could not request WebView CapturePreview: " +
+                result_text(request)};
+        return false;
+    }
+    return true;
+}
+
+std::optional<WebView2Host::PreviewCaptureResult>
+WebView2Host::take_preview_capture_result() noexcept {
+    if (!impl_->preview_capture_result) return std::nullopt;
+    auto result = std::move(impl_->preview_capture_result);
+    impl_->preview_capture_result.reset();
+    return result;
+}
+
 void WebView2Host::close() noexcept {
     if (!impl_ || impl_->closing) return;
     impl_->closing = true;
+    impl_->preview_capture_stream.Reset();
+    impl_->preview_capture_pending = false;
     if (impl_->controller) impl_->controller->Close();
     impl_->webview.Reset();
     impl_->controller.Reset();

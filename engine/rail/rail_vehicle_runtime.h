@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <span>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -12,10 +13,10 @@ namespace metroplex::rail {
 
 struct TrainRuntimeSpec;
 
-// This module intentionally models only deterministic train kinematics.  It
-// does not allocate blocks, reserve paths, resolve conflicts, or claim to be
-// a signalling system.  Those responsibilities stay separate from the first
-// playable service-and-train slice.
+// Deterministic train kinematics and fixed-block movement authority. Opposing
+// directions occupy the two physical tracks of the surface corridor; trains
+// sharing one direction may enter only clear blocks and retain formation
+// length plus the configured safety overlap behind the preceding train.
 struct RailVehicleMotionSpec {
     double train_length_metres = 0.0;
     double maximum_speed_kmh = 0.0;
@@ -30,8 +31,15 @@ struct RailVehicleMotionSpec {
 // into an unbounded simulation loop.  Route and vehicle storage is allocated
 // while binding a service, never while advancing a tick.
 struct RailVehicleRuntimeConfig {
-    double fixed_tick_seconds = 0.25;
+    // The application advances authoritative simulation at 20 Hz. Keeping
+    // vehicle integration on that same 50 ms quantum makes 1x exactly one
+    // physical second per wall-clock second instead of the former accidental
+    // 5x railway speed (0.25 s advanced on every 20 Hz application tick).
+    double fixed_tick_seconds = 0.05;
     double station_dwell_seconds = 20.0;
+    double block_length_metres = 180.0;
+    double minimum_train_separation_metres = 25.0;
+    double station_stop_tolerance_metres = 0.05;
     std::size_t maximum_route_edges = 4096U;
     std::uint32_t maximum_trainsets_per_service = 64U;
     std::uint32_t maximum_segment_transitions_per_tick = 128U;
@@ -47,6 +55,7 @@ enum class RailVehicleBindStatus : std::uint8_t {
     InvalidMotionSpec,
     NoTrainsets,
     TooManyTrainsets,
+    InsufficientBlockCapacity,
     MissingRouteEdge,
     DisabledRouteEdge,
     MissingRouteNode,
@@ -72,6 +81,7 @@ struct RailVehicleBindResult {
 enum class RailVehicleStatus : std::uint8_t {
     Running,
     Dwelling,
+    SignalHeld,
     ServiceInactive,
     RouteInvalid,
     TransitionLimitReached,
@@ -86,6 +96,7 @@ struct RailVehicleState {
     std::size_t route_index = 0U;
     double metres_along_route_edge = 0.0;
     double speed_metres_per_second = 0.0;
+    double movement_authority_metres = 0.0;
     double dwell_remaining_seconds = 0.0;
     RailStationId dwelling_station_id = 0U;
     double dwelling_x = 0.0;
@@ -93,7 +104,22 @@ struct RailVehicleState {
     double dwelling_elevation = 0.0;
     std::uint64_t fixed_ticks_elapsed = 0U;
     bool travelling_forward = true;
+    bool terminal_stop_serviced = false;
     RailVehicleStatus status = RailVehicleStatus::ServiceInactive;
+};
+
+// The route plan is rebuilt from the authoritative RailNetwork on load.  Only
+// the binding inputs and fixed-tick vehicle state are persisted, so a save
+// cannot smuggle stale geometry into the running graph.
+struct RailVehicleRuntimeBindingState {
+    RailServiceId service_id = 0U;
+    RailVehicleMotionSpec motion{};
+    std::uint32_t trainsets = 0U;
+};
+
+struct RailVehicleRuntimePersistentState {
+    std::vector<RailVehicleRuntimeBindingState> bindings;
+    std::vector<RailVehicleState> vehicles;
 };
 
 struct RailVehiclePose {
@@ -109,16 +135,27 @@ struct RailVehiclePose {
     double elevation = 0.0;
     double heading_radians = 0.0;
     double speed_metres_per_second = 0.0;
+    double speed_limit_kmh = 0.0;
+    double movement_authority_metres = 0.0;
+    RailStationId next_station_id = 0U;
+    double distance_to_next_station_metres = 0.0;
+    double station_stop_error_metres = 0.0;
     bool valid = false;
     bool dwelling = false;
+    bool signal_held = false;
 };
 
 struct RailVehicleTickResult {
     std::size_t running_vehicles = 0U;
     std::size_t dwelling_vehicles = 0U;
+    std::size_t signal_held_vehicles = 0U;
     std::size_t inactive_vehicles = 0U;
     std::size_t invalid_vehicles = 0U;
     std::size_t transition_limited_vehicles = 0U;
+    std::size_t comparable_train_pairs = 0U;
+    // Smallest front-to-rear clearance between trains on one directional
+    // track after this tick. Read this only when comparable_train_pairs > 0.
+    double minimum_train_clearance_metres = 0.0;
 };
 
 class RailVehicleRuntime {
@@ -157,6 +194,11 @@ public:
         return poses_;
     }
     [[nodiscard]] std::size_t bound_service_count() const noexcept;
+    [[nodiscard]] RailVehicleRuntimePersistentState capture_persistent_state() const;
+    // Rebuilds every route from `network`, then restores vehicle positions and
+    // derives movement authority from the restored block occupancy.
+    [[nodiscard]] bool restore_persistent_state(const RailNetwork&,
+        const RailVehicleRuntimePersistentState&, std::string* error = nullptr);
 
 private:
     struct StationAnchor;
@@ -174,7 +216,11 @@ private:
         const RailService&) const noexcept;
     [[nodiscard]] bool station_is_scheduled_stop(const RoutePlan&,
         const StationAnchor&) const noexcept;
-    void advance_vehicle(const RailNetwork&, const RoutePlan&, RailVehicleState&) const noexcept;
+    [[nodiscard]] static double route_position(const RoutePlan&,
+        const RailVehicleState&) noexcept;
+    void compute_movement_authorities() noexcept;
+    void advance_vehicle(const RailNetwork&, const RoutePlan&, RailVehicleState&,
+        double movement_authority_metres, bool reversal_allowed) const noexcept;
     void update_pose(const RailNetwork&, const RoutePlan&, RailVehicleState&,
         RailVehiclePose&) const noexcept;
 
@@ -183,6 +229,8 @@ private:
     std::vector<std::size_t> vehicle_plan_indices_;
     std::vector<RailVehicleState> states_;
     std::vector<RailVehiclePose> poses_;
+    std::vector<double> movement_authorities_;
+    std::vector<std::uint8_t> reversal_permissions_;
 };
 
 } // namespace metroplex::rail

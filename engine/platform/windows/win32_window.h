@@ -19,7 +19,9 @@ public:
     Win32Window(const Win32Window&) = delete;
     Win32Window& operator=(const Win32Window&) = delete;
 
-    bool create(const wchar_t* title, std::uint32_t width, std::uint32_t height, ResizeCallback on_resize = {});
+    bool create(const wchar_t* title, std::uint32_t width, std::uint32_t height,
+        ResizeCallback on_resize = {}, bool borderless = false,
+        bool fullscreen = false);
     void destroy() noexcept;
     [[nodiscard]] bool pump_messages();
     void show(int command = SW_SHOW);

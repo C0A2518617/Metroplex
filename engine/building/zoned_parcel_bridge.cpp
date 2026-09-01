@@ -2,6 +2,7 @@
 
 #include "engine/transport/road_corridor.h"
 #include "engine/transport/road_geometry.h"
+#include "engine/rail/rail_network.h"
 #include "engine/terrain/terrain_heightfield.h"
 #include "engine/terrain/water_geography.h"
 
@@ -138,6 +139,35 @@ std::size_t chunk_index_at(const world::ChunkWorld& world, double x, double z,
     return nearest;
 }
 
+bool intersects_rail_reservation(const rail::RailNetwork& rails,
+    const ParcelFootprint& footprint) noexcept {
+    constexpr double track_half_width_with_clearance = 1.70;
+    const auto nodes = rails.nodes();
+    const auto find_node = [&](rail::RailNodeId id) -> const rail::RailNode* {
+        const auto found = std::find_if(nodes.begin(), nodes.end(),
+            [id](const rail::RailNode& node) { return node.id == id; });
+        return found == nodes.end() ? nullptr : &*found;
+    };
+    for (const auto& edge : rails.edges()) {
+        if (!edge.enabled) continue;
+        const auto* from = find_node(edge.from);
+        const auto* to = find_node(edge.to);
+        if (from != nullptr && to != nullptr &&
+            parcel_footprint_intersects_segment(footprint, from->x, from->z,
+                to->x, to->z, track_half_width_with_clearance)) return true;
+    }
+    for (const auto& station : rails.stations()) {
+        const ParcelFootprint station_footprint{station.x, station.z,
+            28.0, 18.0, rails.station_heading_radians(station.id)};
+        if (parcel_footprints_overlap(footprint, station_footprint)) return true;
+    }
+    for (const auto& depot : rails.depots()) {
+        if (parcel_footprints_overlap(footprint,
+                {depot.x, depot.z, 14.0, 14.0, 0.0})) return true;
+    }
+    return false;
+}
+
 } // namespace
 
 std::vector<ParcelFormationInput> build_zoned_parcel_formation(
@@ -272,6 +302,11 @@ std::vector<ParcelFormationInput> build_zoned_parcel_formation(
                             static_cast<double>(sample_offsets.size());
                         ++result_metrics.water_sampled_parcels;
                         if (candidate.water_exclusion > 0.50) ++result_metrics.water_blocked_parcels;
+                    }
+                    if (config.rail != nullptr &&
+                        intersects_rail_reservation(*config.rail, candidate.footprint)) {
+                        ++result_metrics.rail_blocked_parcels;
+                        continue;
                     }
                     const auto chunk_index = chunk_index_at(world, candidate.footprint.center_x,
                         candidate.footprint.center_z, config.chunk_world_size);

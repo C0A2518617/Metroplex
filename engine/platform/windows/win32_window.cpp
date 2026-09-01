@@ -14,7 +14,8 @@ constexpr wchar_t window_class_name[] = L"MetroplexWindowClass";
 
 Win32Window::~Win32Window() { destroy(); }
 
-bool Win32Window::create(const wchar_t* title, std::uint32_t width, std::uint32_t height, ResizeCallback on_resize) {
+bool Win32Window::create(const wchar_t* title, std::uint32_t width, std::uint32_t height,
+    ResizeCallback on_resize, bool borderless, bool fullscreen) {
     if (!SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) &&
         GetLastError() != ERROR_ACCESS_DENIED) {
         core::log(core::LogLevel::Warning, "Per-monitor DPI awareness could not be enabled");
@@ -32,16 +33,40 @@ bool Win32Window::create(const wchar_t* title, std::uint32_t width, std::uint32_
         return false;
     }
 
+    borderless = borderless || fullscreen;
+    int window_x = CW_USEDEFAULT;
+    int window_y = CW_USEDEFAULT;
+    if (fullscreen) {
+        MONITORINFO monitor_info{};
+        monitor_info.cbSize = sizeof(monitor_info);
+        const POINT primary_point{0, 0};
+        const HMONITOR monitor = MonitorFromPoint(primary_point,
+            MONITOR_DEFAULTTOPRIMARY);
+        if (!GetMonitorInfoW(monitor, &monitor_info)) {
+            core::log(core::LogLevel::Error,
+                "Could not query the primary monitor for borderless fullscreen");
+            return false;
+        }
+        window_x = monitor_info.rcMonitor.left;
+        window_y = monitor_info.rcMonitor.top;
+        width = static_cast<std::uint32_t>(
+            monitor_info.rcMonitor.right - monitor_info.rcMonitor.left);
+        height = static_cast<std::uint32_t>(
+            monitor_info.rcMonitor.bottom - monitor_info.rcMonitor.top);
+    }
+    const DWORD window_style = borderless ? WS_POPUP : WS_OVERLAPPEDWINDOW;
     RECT rectangle{0, 0, static_cast<LONG>(width), static_cast<LONG>(height)};
-    const UINT dpi = GetDpiForSystem();
-    if (!AdjustWindowRectExForDpi(&rectangle, WS_OVERLAPPEDWINDOW, FALSE, 0, dpi)) {
-        AdjustWindowRect(&rectangle, WS_OVERLAPPEDWINDOW, FALSE);
+    if (!fullscreen) {
+        const UINT dpi = GetDpiForSystem();
+        if (!AdjustWindowRectExForDpi(&rectangle, window_style, FALSE, 0, dpi)) {
+            AdjustWindowRect(&rectangle, window_style, FALSE);
+        }
     }
     width_ = width;
     height_ = height;
     on_resize_ = std::move(on_resize);
-    hwnd_ = CreateWindowExW(0, window_class_name, title, WS_OVERLAPPEDWINDOW,
-        CW_USEDEFAULT, CW_USEDEFAULT, rectangle.right - rectangle.left, rectangle.bottom - rectangle.top,
+    hwnd_ = CreateWindowExW(0, window_class_name, title, window_style,
+        window_x, window_y, rectangle.right - rectangle.left, rectangle.bottom - rectangle.top,
         nullptr, nullptr, instance, this);
     if (!hwnd_) {
         core::log(core::LogLevel::Error, "CreateWindowExW failed");

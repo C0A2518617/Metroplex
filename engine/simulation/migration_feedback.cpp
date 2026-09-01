@@ -336,6 +336,8 @@ MigrationTickMetrics MigrationAttractivenessSystem::tick(
     }
     std::vector<world::PopulationExternalMigration> external_changes;
     external_changes.reserve(world.chunks().size());
+    std::vector<std::uint64_t> external_in(states_.size(), 0U);
+    std::vector<std::uint64_t> external_out(states_.size(), 0U);
     double mean_attractiveness = 0.0;
     for (const auto& state : states_) mean_attractiveness += state.smoothed_attractiveness;
     mean_attractiveness = states_.empty() ? 0.5 : mean_attractiveness / static_cast<double>(states_.size());
@@ -343,6 +345,7 @@ MigrationTickMetrics MigrationAttractivenessSystem::tick(
     // An empty city cannot bootstrap external migration from a percentage of its
     // current population. Once completed housing provides real spare capacity,
     // admit one small starter household into the most attractive eligible chunk.
+    bool admitted_starter_household = false;
     if (housing_constraint_active && world.total_population() == 0U &&
         config_.external_in_migration_rate > 0.0) {
         std::size_t destination = states_.size();
@@ -355,38 +358,76 @@ MigrationTickMetrics MigrationAttractivenessSystem::tick(
         }
         if (destination < states_.size()) {
             const auto seed_population = std::min<std::uint64_t>(3U, inbound_remaining[destination]);
-            external_changes.push_back({static_cast<std::uint32_t>(destination), seed_population, 0U});
+            external_in[destination] += seed_population;
             inbound_remaining[destination] -= seed_population;
             last_metrics_.desired_population += seed_population;
+            last_destination_desired_[destination] += seed_population;
             states_[destination].desired_in_migration += static_cast<double>(seed_population);
+            admitted_starter_household = seed_population > 0U;
         }
     }
+
+    // External demand is city-wide. The old per-chunk percentage made a
+    // neighbourhood with zero residents mathematically unable to receive its
+    // first resident, even when it contained completed vacant homes. Compute a
+    // single market budget from the whole city, then allocate it to the most
+    // attractive chunks that still have housing room.
+    if (!admitted_starter_household && !states_.empty() &&
+        config_.external_in_migration_rate > 0.0) {
+        std::vector<std::size_t> destinations(states_.size());
+        std::iota(destinations.begin(), destinations.end(), 0U);
+        std::sort(destinations.begin(), destinations.end(), [&](std::size_t left,
+            std::size_t right) {
+            if (states_[left].smoothed_attractiveness !=
+                states_[right].smoothed_attractiveness) {
+                return states_[left].smoothed_attractiveness >
+                    states_[right].smoothed_attractiveness;
+            }
+            return left < right;
+        });
+        const auto market_attractiveness =
+            states_[destinations.front()].smoothed_attractiveness;
+        auto remaining = bounded_population_ceil(
+            static_cast<double>(world.total_population()),
+            config_.external_in_migration_rate * std::max(0.0,
+                market_attractiveness - config_.external_attractiveness_threshold));
+        const auto desired_external_in = remaining;
+        last_metrics_.desired_population += desired_external_in;
+        for (const auto destination : destinations) {
+            if (remaining == 0U) break;
+            const auto amount = std::min(remaining, inbound_remaining[destination]);
+            if (amount == 0U) continue;
+            external_in[destination] += amount;
+            inbound_remaining[destination] -= amount;
+            remaining -= amount;
+            last_destination_desired_[destination] += amount;
+            states_[destination].desired_in_migration += static_cast<double>(amount);
+        }
+        if (remaining > 0U) {
+            // Preserve unmet regional demand as a housing-market signal. It is
+            // fed back into next tick's development pressure instead of simply
+            // disappearing when every completed dwelling is full.
+            const auto destination = destinations.front();
+            last_metrics_.external_in_blocked_population += remaining;
+            last_destination_desired_[destination] += remaining;
+            last_destination_housing_blocked_[destination] += remaining;
+            states_[destination].desired_in_migration += static_cast<double>(remaining);
+            states_[destination].blocked_in_migration += static_cast<double>(remaining);
+        }
+    }
+
     for (std::size_t index = 0; index < states_.size(); ++index) {
         const auto population = world.chunks()[index].aggregate().population;
-        const auto advantage = states_[index].smoothed_attractiveness - mean_attractiveness;
         const auto disadvantage = mean_attractiveness - states_[index].smoothed_attractiveness;
-        // External arrivals compare the city's absolute attractiveness with the
-        // configured market threshold. Comparing only with the mean chunk made
-        // every equally serviced starter neighbourhood neutral, so a valid city
-        // could admit its seed household and then remain at three residents.
-        const auto external_attractiveness = states_[index].smoothed_attractiveness;
-        const auto desired_external_in = bounded_population_ceil(static_cast<double>(population),
-            config_.external_in_migration_rate * std::max(0.0,
-                std::max(advantage, external_attractiveness) - config_.external_attractiveness_threshold));
         const auto desired_external_out = bounded_population(static_cast<double>(population),
             config_.external_out_migration_rate * std::max(0.0, disadvantage - config_.external_attractiveness_threshold));
-        const auto external_out = std::min(desired_external_out,
+        external_out[index] = std::min(desired_external_out,
             population > internal_outgoing[index] ? population - internal_outgoing[index] : 0ULL);
-        const auto external_in = std::min(desired_external_in, inbound_remaining[index]);
-        const auto blocked = desired_external_in - external_in;
-        if (desired_external_in > 0) {
-            last_metrics_.desired_population += desired_external_in;
-            last_metrics_.external_in_blocked_population += blocked;
-        }
-        states_[index].desired_in_migration += static_cast<double>(desired_external_in);
         states_[index].desired_out_migration += static_cast<double>(desired_external_out);
-        states_[index].blocked_in_migration += static_cast<double>(blocked);
-        if (external_in > 0 || external_out > 0) external_changes.push_back({static_cast<std::uint32_t>(index), external_in, external_out});
+        if (external_in[index] > 0U || external_out[index] > 0U) {
+            external_changes.push_back({static_cast<std::uint32_t>(index),
+                external_in[index], external_out[index]});
+        }
     }
     const auto external_result = world.apply_external_migration(external_changes);
     last_metrics_.population_conserved = last_metrics_.population_conserved && external_result.valid;

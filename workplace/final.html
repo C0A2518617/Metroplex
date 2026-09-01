@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Metroplex</title>
 <style>
-/* Metroplex visual language: restrained frosted acrylic, not Liquid Glass.
-   HUD is translucent; operational panels are denser; analysis/modal surfaces are nearly opaque. */
+/* Metroplex Civic Desktop 95. The first rules establish layout; the final
+   theme block turns every player-facing surface into one municipal desktop. */
 :root {
   --glass: rgba(15, 22, 31, .64);
   --glass2: rgba(18, 27, 38, .84);
@@ -22,6 +22,8 @@
   --danger: #ff5a65;
   --ok: #6fd18c;
   --shadow: 0 10px 28px rgba(0,0,0,.34);
+  --bottom-hud-height: 82px;
+  --bottom-hud-offset: 10px;
 }
 * { box-sizing: border-box; scrollbar-width: none; -ms-overflow-style: none; }
 *::-webkit-scrollbar { width:0; height:0; display:none; }
@@ -377,7 +379,7 @@ button {
 .news-dock {
   position:absolute;
   right:12px;
-  bottom:92px;
+  bottom:calc(var(--bottom-hud-offset) + var(--bottom-hud-height) + 12px);
   display:flex;
   flex-direction:column;
   align-items:flex-end;
@@ -454,8 +456,8 @@ button {
 
 .bottom {
   position:absolute;
-  left:10px; right:10px; bottom:10px;
-  height:70px;
+  left:10px; right:10px; bottom:var(--bottom-hud-offset);
+  height:var(--bottom-hud-height);
   display:grid;
   grid-template-columns: 1.35fr 1.1fr 1.15fr 3.3fr 1.45fr;
   gap:8px;
@@ -475,7 +477,7 @@ button {
 .city {
   gap:10px;
 }
-.city-name { font-size:15px; font-weight:700; letter-spacing:.04em; cursor:pointer; outline:none; }
+.city-name { font-size:15px; line-height:1.2; font-weight:700; letter-spacing:.04em; cursor:pointer; outline:none; }
 .city-name:hover { color:var(--accent); }
 .demand { cursor:pointer; }
 .metric { cursor:pointer; }
@@ -487,6 +489,7 @@ button {
   gap:5px 8px;
   width:100%;
   font-size:10px;
+  line-height:1.15;
   color:#d8e2eb;
 }
 .bar { height:6px; border-radius:6px; background:rgba(255,255,255,.08); overflow:hidden; }
@@ -498,7 +501,7 @@ button {
   gap:4px 10px; width:100%;
 }
 .metric .label { color:var(--muted); font-size:9px; }
-.metric .value { font-weight:750; font-size:13px; }
+.metric .value { font-weight:750; font-size:13px; line-height:1.15; white-space:nowrap; }
 
 .tools {
   gap:7px;
@@ -534,6 +537,68 @@ button {
   gap:6px;
   justify-content:center;
 }
+.speed-actions { display:flex; gap:6px; align-items:center; justify-content:center; }
+#trainCabButton { width:34px; height:34px; }
+#trainCabButton[disabled] { opacity:.35; cursor:not-allowed; }
+.cab-view-hud {
+  position:absolute; left:50%; top:68px; transform:translateX(-50%);
+  z-index:82; display:none; align-items:center; gap:10px;
+  padding:7px 12px; border-radius:9px; pointer-events:none;
+  color:#eaf8ff; background:rgba(7,14,20,.76);
+  border:1px solid rgba(55,199,255,.34); box-shadow:0 8px 24px rgba(0,0,0,.24);
+  font-size:11px; letter-spacing:.03em;
+}
+.cab-view-hud.active { display:flex; }
+.cab-view-hud strong { color:#8ddfff; font-variant-numeric:tabular-nums; }
+.cab-view-hud .cab-divider { width:1px; height:17px; background:rgba(160,205,220,.28); }
+.cab-view-hud .cab-next { max-width:180px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.cab-cockpit {
+  position:absolute; inset:0; z-index:70; display:none; overflow:hidden;
+  pointer-events:none; color:#d9e5ea;
+}
+.cab-cockpit.active { display:block; }
+.cab-windshield {
+  position:absolute; left:3.5%; right:3.5%; top:1.5%; bottom:15%;
+  border:14px solid #182126; border-bottom-width:20px;
+  border-radius:22px 22px 7px 7px;
+  box-shadow:inset 0 0 0 2px rgba(180,205,215,.18),
+    inset 0 -24px 34px rgba(0,0,0,.18), 0 0 0 2px rgba(0,0,0,.7);
+}
+.cab-wiper {
+  position:absolute; bottom:17%; width:31%; height:5px; border-radius:5px;
+  background:#10171a; box-shadow:0 1px 2px rgba(0,0,0,.8);
+  transform-origin:90% 50%;
+}
+.cab-wiper.left { left:18%; transform:rotate(-13deg); }
+.cab-wiper.right { right:18%; transform-origin:10% 50%; transform:rotate(13deg); }
+.cab-console {
+  position:absolute; left:-2%; right:-2%; bottom:-1%; height:18%;
+  background:linear-gradient(#35434a 0,#222d32 22%,#121a1e 100%);
+  border-top:8px solid #0d1417; box-shadow:0 -10px 28px rgba(0,0,0,.38);
+}
+.cab-instruments {
+  position:absolute; left:43%; top:15%; transform:translateX(-50%);
+  min-width:300px; height:72px; display:grid; grid-template-columns:1fr 1.35fr 1fr;
+  align-items:center; gap:12px; padding:0 18px; border-radius:12px;
+  background:#071014; border:2px solid #52646c; box-shadow:inset 0 0 18px #000;
+  font:700 11px/1.1 ui-monospace,SFMono-Regular,Consolas,monospace;
+}
+.cab-instruments .readout { text-align:center; color:#9caeb5; }
+.cab-instruments strong { display:block; margin-top:4px; font-size:24px; color:#93e7ff; }
+.cab-instruments small { color:#71848c; }
+.cab-signal { display:inline-flex; align-items:center; justify-content:center; gap:6px; }
+.cab-signal::before { content:""; width:11px; height:11px; border-radius:50%; background:#55d879; box-shadow:0 0 10px #55d879; }
+.cab-signal.stop::before { background:#ff4c55; box-shadow:0 0 12px #ff4c55; }
+.cab-signal.stop { color:#ff8b91; }
+body.cab-mode .corner-left,
+body.cab-mode .corner-right,
+body.cab-mode .top-status,
+body.cab-mode .tutorial-card,
+body.cab-mode .side-panel,
+body.cab-mode .news-dock,
+body.cab-mode .context-dock,
+body.cab-mode .bottom,
+body.cab-mode #assetBuilderOpen { display:none !important; }
 .speed button {
   width:34px; height:34px;
   border-radius:10px;
@@ -547,7 +612,7 @@ button {
 .context-dock {
   position:absolute;
   left:50%;
-  bottom:87px;
+  bottom:calc(var(--bottom-hud-offset) + var(--bottom-hud-height) + 5px);
   transform:translate(-50%,12px);
   display:flex;
   align-items:stretch;
@@ -683,6 +748,12 @@ button {
 .assist-btn.active {
   border-color:rgba(55,199,255,.48);
   background:rgba(55,199,255,.12);
+}
+.assist-btn.anarchy { color:#ffd6a1; }
+.assist-btn.anarchy.active {
+  color:#fff4e2;
+  background:#6b251d;
+  border-color:#220b08 #ff8e72 #ff8e72 #220b08;
 }
 .assist .tip {
   top:auto;
@@ -959,6 +1030,15 @@ button {
   width:auto;
   min-width:158px;
   margin:0;
+}
+.stats-scope {
+  min-width:auto;
+  padding:7px 10px;
+  border:1px solid var(--line);
+  border-radius:9px;
+  color:var(--muted);
+  background:rgba(8,14,20,.62);
+  font-size:11px;
 }
 .win-kicker { font-size:10px; color:var(--muted); letter-spacing:.08em; margin-bottom:4px; }
 .win-title { font-size:18px; font-weight:750; margin:0; }
@@ -1329,7 +1409,7 @@ button {
 .fin-bar > i { display:block; height:100%; border-radius:6px; }
 .tax-groups {
   display:grid;
-  grid-template-columns:1fr 1fr 1fr;
+  grid-template-columns:1fr;
   gap:10px;
 }
 .tax-group {
@@ -1346,7 +1426,7 @@ button {
 }
 .tax-row {
   display:grid;
-  grid-template-columns:52px 1fr 36px;
+  grid-template-columns:64px 1fr 42px 88px;
   gap:8px;
   align-items:center;
   margin:9px 0;
@@ -1360,11 +1440,31 @@ button {
 }
 .maint-row {
   display:grid;
-  grid-template-columns:78px 1fr 36px 72px 36px;
+  grid-template-columns:72px 1fr 42px 88px;
   gap:8px;
   align-items:center;
   font-size:12px;
   margin:12px 0;
+}
+.policy-effective {
+  color:var(--muted);
+  font-size:10px;
+  font-style:normal;
+  text-align:right;
+  white-space:nowrap;
+}
+.policy-effective.pending { color:var(--warn); }
+.policy-lag-note {
+  display:flex;
+  align-items:center;
+  gap:8px;
+  margin-top:12px;
+  padding:9px 10px;
+  border-radius:10px;
+  border:1px solid rgba(55,199,255,.22);
+  background:rgba(55,199,255,.06);
+  color:var(--muted);
+  font-size:11px;
 }
 .maint-state { font-size:10px; text-align:right; }
 .maint-state.ok { color:var(--ok); }
@@ -1392,6 +1492,34 @@ button {
   position:relative;
 }
 .chart-box svg { width:100%; height:100%; display:block; }
+.chart-annotations {
+  min-height:22px;
+  display:flex;
+  gap:6px;
+  align-items:center;
+  overflow:hidden;
+  color:var(--muted);
+  font-size:10px;
+}
+.chart-annotations span {
+  padding:3px 7px;
+  border:1px solid rgba(255,179,71,.28);
+  border-radius:999px;
+  background:rgba(255,179,71,.07);
+  white-space:nowrap;
+}
+.chart-empty {
+  position:absolute;
+  inset:0;
+  display:grid;
+  place-items:center;
+  color:var(--muted);
+  font-size:12px;
+  text-align:center;
+  line-height:1.6;
+  padding:24px;
+}
+.chart-empty[hidden] { display:none; }
 .chart-tip {
   position:absolute;
   pointer-events:none;
@@ -1425,11 +1553,50 @@ button {
 .chart-meta {
   display:flex;
   justify-content:space-between;
+  align-items:flex-start;
+  gap:12px;
   margin-top:8px;
   font-size:11px;
   color:var(--muted);
   flex:none;
 }
+.chart-meta-tools { display:flex; flex-direction:column; align-items:flex-end; gap:6px; }
+.chart-summary {
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(126px,1fr));
+  gap:6px;
+  margin-top:7px;
+}
+.chart-summary:empty { display:none; }
+.chart-summary-item {
+  min-width:0;
+  padding:6px 8px;
+  border:1px solid rgba(255,255,255,.08);
+  border-left:3px solid var(--series-color,#37c7ff);
+  border-radius:7px;
+  background:rgba(255,255,255,.025);
+}
+.chart-summary-item .k { color:var(--muted); font-size:9px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.chart-summary-item .v { color:var(--text); font-size:12px; font-weight:760; font-variant-numeric:tabular-nums; }
+.chart-summary-item .d { display:block; color:#9fb0c2; font-size:9px; margin-top:2px; font-weight:500; line-height:1.35; }
+.chart-scale { font-variant-numeric:tabular-nums; color:#8da0b3; }
+.chart-compare {
+  min-height:25px;
+  padding:3px 9px;
+  border:1px solid rgba(255,255,255,.12);
+  border-radius:999px;
+  background:rgba(255,255,255,.035);
+  color:var(--muted);
+  font-size:10px;
+  cursor:pointer;
+}
+.chart-compare:hover { color:var(--text); border-color:rgba(55,199,255,.42); }
+.chart-compare.active {
+  color:#bfeeff;
+  border-color:rgba(55,199,255,.58);
+  background:rgba(55,199,255,.11);
+}
+.chart-tip .tip-delta { margin-left:8px; color:#bfeeff; font-variant-numeric:tabular-nums; }
 .adv-list { display:grid; gap:8px; }
 .adv-empty { display:none; font-size:12px; color:var(--muted); padding:24px 8px; }
 .adv-empty.show { display:block; }
@@ -1717,6 +1884,20 @@ button {
   transition:.18s ease;
 }
 .menu-layer.open { opacity:1; pointer-events:auto; }
+.load-layer { z-index:140; }
+.load-layer .menu-window { width:min(520px, 86%); }
+.load-slot-list { display:grid; gap:7px; }
+.load-city-group { display:grid; gap:5px; padding:7px; border:1px solid var(--line); background:rgba(7,20,27,.5); }
+.load-city-heading { display:flex; justify-content:space-between; gap:12px; align-items:baseline; padding:0 2px; }
+.load-city-heading strong { font-size:12px; }
+.load-city-heading span { color:var(--muted); font:9px Consolas,monospace; }
+.load-empty { padding:16px 10px; border:1px dashed var(--line); color:var(--muted); text-align:center; }
+.load-save-button { display:flex; justify-content:space-between; gap:12px; width:100%; }
+.load-slot-state { color:var(--muted); font:10px Consolas,monospace; text-align:right; }
+.load-slot-label { display:grid; gap:2px; text-align:left; }
+.load-slot-name { font-weight:800; }
+.load-slot-city { color:var(--text); font-size:11px; font-weight:650; }
+.menu-item:disabled { opacity:.45; cursor:not-allowed; }
 .menu-window {
   width:min(300px, 70%);
   background:var(--glass-modal);
@@ -1727,6 +1908,80 @@ button {
   padding:18px 16px 16px;
 }
 .menu-window h2 { margin:0 0 12px; font-size:18px; }
+.system-layer {
+  position:absolute;
+  inset:0;
+  z-index:180;
+  display:grid;
+  place-items:center;
+  padding:28px;
+  background:linear-gradient(135deg,rgba(17,33,24,.98),rgba(34,51,38,.98));
+  pointer-events:auto;
+}
+.system-layer[hidden] { display:none; }
+.system-window {
+  width:min(680px,92vw);
+  padding:4px;
+  color:var(--text);
+  background:var(--ui-face);
+  border:1px solid;
+  border-color:var(--ui-light) var(--ui-dark) var(--ui-dark) var(--ui-light);
+  box-shadow:7px 7px 0 rgba(0,0,0,.64);
+}
+.system-window-head {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  min-height:31px;
+  padding:5px 8px;
+  color:#fff;
+  background:var(--ui-title);
+  font-weight:800;
+}
+.system-window-body { display:grid; gap:8px; padding:12px; }
+.system-kicker { color:var(--muted); font:10px Consolas,monospace; letter-spacing:.08em; }
+.system-row {
+  display:grid;
+  grid-template-columns:minmax(150px,1fr) minmax(210px,1.5fr);
+  align-items:center;
+  gap:12px;
+  min-height:45px;
+  padding:7px 9px;
+  background:#1d303a;
+  border:1px solid;
+  border-color:#101b21 #718590 #718590 #101b21;
+}
+.system-label { color:#b9c8cd; font-weight:700; }
+.system-value { color:#fff; font:700 12px Consolas,monospace; }
+.system-controls { display:flex; align-items:center; justify-content:flex-end; gap:6px; flex-wrap:wrap; }
+.system-btn {
+  min-height:31px;
+  padding:5px 11px;
+  color:var(--text);
+  background:var(--ui-face-raised);
+  border:1px solid;
+  border-color:#8ba0aa var(--ui-dark) var(--ui-dark) #8ba0aa;
+  border-radius:2px;
+  box-shadow:1px 1px 0 rgba(0,0,0,.55);
+  font-weight:750;
+}
+.system-btn:hover,.system-btn.selected { background:#365464; color:#fff; }
+.system-btn:disabled { opacity:.45; cursor:not-allowed; }
+.system-btn.primary { background:#225574; border-color:#78bad5 #0b2635 #0b2635 #78bad5; }
+.system-actions { display:flex; justify-content:flex-end; gap:7px; padding-top:5px; }
+.system-note { color:var(--muted); font-size:11px; line-height:1.5; }
+.system-select {
+  min-width:180px;
+  padding:6px 8px;
+  color:#edf6fb;
+  background:#101a20;
+  border:1px solid;
+  border-color:#0b141a #78909d #78909d #0b141a;
+  border-radius:0;
+}
+@media(max-width:700px){
+  .system-layer{padding:12px}.system-row{grid-template-columns:1fr}.system-controls{justify-content:flex-start}
+}
 .menu-item {
   width:100%;
   text-align:left;
@@ -1906,12 +2161,860 @@ button {
   .bottom { grid-template-columns: 1.3fr 1fr 1fr 3fr; }
   .speed { display:none; }
 }
+
+/* Metroplex Civic Desktop 95
+   A compact municipal workstation: opaque steel surfaces, tactile bevels and
+   data-first hierarchy. This intentionally replaces the generic glass-card look. */
+:root {
+  --glass: #263640;
+  --glass2: #202f38;
+  --glass3: #101a20;
+  --glass-hud: #273944;
+  --glass-panel: #22323c;
+  --glass-modal: #1b2931;
+  --line: #0c151b;
+  --text: #f0f2e9;
+  --muted: #b5c0c4;
+  --accent: #66c8e8;
+  --warn: #f2c14f;
+  --danger: #ed665f;
+  --ok: #70c878;
+  --ui-face: #2b3e49;
+  --ui-face-raised: #354b58;
+  --ui-light: #78909d;
+  --ui-mid: #425965;
+  --ui-dark: #0b141a;
+  --ui-title: #173b5d;
+  --shadow: 2px 2px 0 rgba(0,0,0,.58);
+}
+html, body {
+  font-family: Tahoma, "MS UI Gothic", "Yu Gothic UI", sans-serif;
+}
+#frame::after {
+  box-shadow: inset 0 0 46px rgba(2,6,10,.25);
+}
+.icon-btn,
+.speed button,
+.tutorial-skip,
+.feed-filter,
+.close-x,
+.toast .toast-x,
+.menu-item,
+.data-enter {
+  border-radius:2px;
+  background:var(--ui-face);
+  border:1px solid;
+  border-color:var(--ui-light) var(--ui-dark) var(--ui-dark) var(--ui-light);
+  box-shadow:inset 1px 1px 0 rgba(255,255,255,.08), var(--shadow);
+  backdrop-filter:none;
+  transition:none;
+}
+.icon-btn:hover,
+.tutorial-skip:hover,
+.feed-filter:hover,
+.close-x:hover,
+.toast .toast-x:hover,
+.menu-item:hover {
+  transform:none;
+  color:#fff;
+  background:var(--ui-face-raised);
+  border-color:#91a6b0 var(--ui-dark) var(--ui-dark) #91a6b0;
+}
+.icon-btn:active,
+.icon-btn.active,
+.tools .icon-btn.selected,
+.speed button.active,
+.feed-filter.active {
+  transform:translate(1px,1px);
+  color:#fff;
+  background:#1b303b;
+  border-color:var(--ui-dark) var(--ui-light) var(--ui-light) var(--ui-dark);
+  box-shadow:inset 1px 1px 2px rgba(0,0,0,.55);
+}
+.tip {
+  padding:4px 6px;
+  border-radius:0;
+  color:#101417;
+  background:#fffbd8;
+  border:1px solid #101417;
+  box-shadow:2px 2px 0 rgba(0,0,0,.65);
+  transition:none;
+}
+.tutorial-card,
+.side-panel,
+.assist,
+.toast,
+.menu-window,
+.road-builder-window,
+.overview-label {
+  border-radius:2px;
+  background:var(--glass-panel);
+  border:1px solid;
+  border-color:var(--ui-light) var(--ui-dark) var(--ui-dark) var(--ui-light);
+  box-shadow:inset 1px 1px 0 rgba(255,255,255,.07), 3px 3px 0 rgba(0,0,0,.56);
+  backdrop-filter:none;
+}
+.panel-head,
+.road-builder-head {
+  padding-top:7px;
+  padding-bottom:7px;
+  color:#fff;
+  background:var(--ui-title);
+  border-bottom:2px solid var(--ui-dark);
+  letter-spacing:.03em;
+}
+.top-status {
+  gap:0;
+  padding:3px;
+  border-radius:2px;
+  background:var(--ui-face);
+  border:1px solid;
+  border-color:var(--ui-light) var(--ui-dark) var(--ui-dark) var(--ui-light);
+  box-shadow:var(--shadow);
+  backdrop-filter:none;
+}
+.status {
+  border-radius:0;
+  background:#1a2931;
+  border:0;
+  border-right:1px solid var(--ui-dark);
+  transition:none;
+}
+.status:last-child { border-right:0; }
+.status:hover {
+  background:#314754;
+}
+.news-pill {
+  height:34px;
+  padding:0 8px;
+  border-radius:2px;
+  background:var(--ui-face);
+  border:1px solid;
+  border-color:var(--ui-light) var(--ui-dark) var(--ui-dark) var(--ui-light);
+  box-shadow:var(--shadow);
+  backdrop-filter:none;
+}
+.news-pill:active {
+  transform:translate(1px,1px);
+  border-color:var(--ui-dark) var(--ui-light) var(--ui-light) var(--ui-dark);
+  box-shadow:inset 1px 1px 2px rgba(0,0,0,.55);
+}
+.badge {
+  border-radius:2px;
+  border:1px solid #571d1d;
+}
+.toast {
+  border-left:4px solid var(--ui-light);
+}
+.toast.crucial { border-left-color:var(--danger); }
+.toast.important { border-left-color:var(--warn); }
+.toast.ok { border-left-color:var(--ok); }
+.bottom {
+  gap:0;
+  padding:4px;
+  background:var(--glass-hud);
+  border:1px solid;
+  border-color:var(--ui-light) var(--ui-dark) var(--ui-dark) var(--ui-light);
+  box-shadow:inset 1px 1px 0 rgba(255,255,255,.07), 3px 3px 0 rgba(0,0,0,.62);
+}
+.block {
+  padding:5px 10px;
+  border:0;
+  border-right:1px solid var(--ui-dark);
+  border-radius:0;
+  background:transparent;
+  box-shadow:inset -1px 0 0 rgba(255,255,255,.06);
+  backdrop-filter:none;
+}
+.block:last-child {
+  border-right:0;
+  box-shadow:none;
+}
+.city-name {
+  font-size:15px;
+  letter-spacing:0;
+  text-shadow:1px 1px 0 #000;
+}
+.demand {
+  color:var(--text);
+  font-size:10px;
+}
+.bar {
+  height:8px;
+  border-radius:0;
+  background:#101a1f;
+  border:1px solid;
+  border-color:var(--ui-dark) var(--ui-light) var(--ui-light) var(--ui-dark);
+  padding:1px;
+}
+.fill {
+  background:#4db565;
+}
+.demand > .bar:nth-of-type(2) .fill { background:#4d87c7; }
+.demand > .bar:nth-of-type(3) .fill { background:#d3a845; }
+.demand > .bar:nth-of-type(4) .fill { background:#54b7c3; }
+.demand-value,
+.metric .value,
+.clock {
+  font-family:Consolas, "MS Gothic", monospace;
+  font-variant-numeric:tabular-nums;
+}
+.metric .label {
+  text-transform:uppercase;
+  letter-spacing:.06em;
+}
+.tools {
+  gap:3px;
+  padding-left:6px;
+  padding-right:6px;
+}
+.tools .icon-btn {
+  width:40px;
+  height:40px;
+  border-radius:2px;
+  background:var(--ui-face);
+  box-shadow:inset 1px 1px 0 rgba(255,255,255,.08), 1px 1px 0 rgba(0,0,0,.52);
+}
+.tools .icon-btn.selected {
+  background:#183848;
+  border-color:var(--ui-dark) var(--accent) var(--accent) var(--ui-dark);
+}
+.speed {
+  gap:3px;
+}
+.speed button {
+  width:32px;
+  height:30px;
+}
+.speed .clock {
+  width:100%;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:7px;
+}
+.speed-readout {
+  min-width:34px;
+  color:var(--warn);
+  font-size:10px;
+  text-align:right;
+}
+#trainCabButton {
+  position:relative;
+  margin-right:2px;
+}
+.speed-btns {
+  padding-left:7px;
+  border-left:1px solid var(--ui-dark);
+  box-shadow:inset 1px 0 0 rgba(255,255,255,.08);
+}
+#trainCabButton:hover .tip {
+  opacity:1;
+  transform:translate(-50%,0);
+}
+.context-dock {
+  gap:4px;
+}
+.row,
+.feed-filter,
+.road-builder-presets button,
+.road-builder-actions button,
+.road-builder-add button,
+.road-builder-foot button,
+.road-builder-modes button,
+.road-builder-name,
+.road-builder-section,
+.road-builder-options > div,
+.road-builder-fields input,
+.road-builder-fields select {
+  border-radius:2px;
+}
+.row:hover,
+.feed-item:hover {
+  background:#314752;
+}
+.menu-layer {
+  background:rgba(4,8,12,.46);
+}
+.menu-window h2 {
+  margin:-13px -11px 12px;
+  padding:6px 8px;
+  font-size:13px;
+  color:#fff;
+  background:var(--ui-title);
+  border-bottom:2px solid var(--ui-dark);
+}
+.top-status,
+.status {
+  overflow:visible;
+}
+.top-status { z-index:42; }
+.status:hover {
+  width:38px;
+  min-width:38px;
+  padding:0;
+  justify-content:center;
+}
+.status .slabel {
+  position:absolute;
+  top:calc(100% + 7px);
+  left:50%;
+  z-index:3;
+  width:max-content;
+  max-width:180px;
+  margin:0;
+  padding:4px 6px;
+  transform:translateX(-50%);
+  overflow:visible;
+  opacity:0;
+  pointer-events:none;
+  color:#101417;
+  background:#fffbd8;
+  border:1px solid #101417;
+  box-shadow:2px 2px 0 rgba(0,0,0,.65);
+  white-space:nowrap;
+}
+.status:hover .slabel {
+  width:max-content;
+  margin:0;
+  opacity:1;
+}
+.context {
+  border-radius:2px;
+  background:var(--glass-panel);
+  border:1px solid;
+  border-color:var(--ui-light) var(--ui-dark) var(--ui-dark) var(--ui-light);
+  box-shadow:inset 1px 1px 0 rgba(255,255,255,.07), 3px 3px 0 rgba(0,0,0,.56);
+  backdrop-filter:none;
+}
+.chip,
+.assist-btn,
+.assist-depth button,
+.terrain-row button,
+.terrain-row select,
+.road-grid-spacing select,
+.rail-line-actions button {
+  border-radius:2px;
+  color:var(--text);
+  background:var(--ui-face);
+  border:1px solid;
+  border-color:var(--ui-light) var(--ui-dark) var(--ui-dark) var(--ui-light);
+  box-shadow:1px 1px 0 rgba(0,0,0,.52);
+}
+.chip.active,
+.assist-btn.active,
+.terrain-row button.active {
+  background:#183848;
+  border-color:var(--ui-dark) var(--accent) var(--accent) var(--ui-dark);
+  box-shadow:inset 1px 1px 2px rgba(0,0,0,.55);
+}
+.zone-development-status,
+.rail-line-stop {
+  border-radius:0;
+}
+.title-layer[hidden] { display:none; }
+.title-layer {
+  position:absolute;
+  inset:0;
+  z-index:120;
+  display:grid;
+  align-items:center;
+  padding:7.5%;
+  overflow:hidden;
+  color:var(--text);
+  background:#16252d;
+}
+.title-layer::before {
+  content:"";
+  position:absolute;
+  inset:0;
+  background:linear-gradient(90deg, rgba(10,18,23,.94) 0%, rgba(18,32,39,.72) 46%, rgba(18,32,39,.3) 100%),
+    url("bg.jpg") center/cover no-repeat;
+  filter:saturate(.65) contrast(1.08);
+}
+.title-shell {
+  position:relative;
+  width:min(430px, 44vw);
+}
+.title-wordmark {
+  margin:0 0 14px;
+  color:#f4f3df;
+  font:700 46px/1 Tahoma, sans-serif;
+  letter-spacing:-.045em;
+  text-shadow:3px 3px 0 #071015;
+}
+.title-subtitle {
+  margin:0 0 24px 3px;
+  color:#b8c6c9;
+  font:11px/1.35 Consolas, monospace;
+  letter-spacing:.12em;
+  text-transform:uppercase;
+}
+.title-window {
+  width:310px;
+  padding:4px;
+  background:var(--ui-face);
+  border:1px solid;
+  border-color:var(--ui-light) var(--ui-dark) var(--ui-dark) var(--ui-light);
+  box-shadow:4px 4px 0 rgba(0,0,0,.66);
+}
+.title-window-head {
+  padding:6px 8px;
+  color:#fff;
+  background:var(--ui-title);
+  font-size:11px;
+  font-weight:700;
+  letter-spacing:.04em;
+}
+.title-window-body {
+  display:grid;
+  gap:5px;
+  padding:8px;
+}
+.title-action {
+  min-height:34px;
+  padding:0 10px;
+  text-align:left;
+  border-radius:2px;
+  color:var(--text);
+  background:var(--ui-face-raised);
+  border:1px solid;
+  border-color:#8ba0aa var(--ui-dark) var(--ui-dark) #8ba0aa;
+  box-shadow:1px 1px 0 rgba(0,0,0,.55);
+  font-weight:700;
+}
+.title-action:hover { background:#405967; }
+.title-action:active {
+  padding:1px 9px 0 11px;
+  background:#1b303b;
+  border-color:var(--ui-dark) var(--ui-light) var(--ui-light) var(--ui-dark);
+  box-shadow:inset 1px 1px 2px rgba(0,0,0,.55);
+}
+.title-action:disabled {
+  color:#7f8d91;
+  text-shadow:1px 1px 0 #111;
+}
+.title-footer {
+  margin-top:6px;
+  padding:6px 8px 2px;
+  border-top:1px solid var(--ui-dark);
+  color:var(--muted);
+  font:9px/1.3 Consolas, monospace;
+}
+
+/* Complete Civic Desktop 95 surface migration.
+   This deliberately removes the remaining SaaS/dashboard visual vocabulary:
+   floating cards, pills, glass blur, soft shadows and oversized round corners. */
+.modal-layer,
+.article-layer,
+.data-layer,
+.menu-layer,
+.road-builder-layer {
+  background:rgba(4,8,12,.52);
+  backdrop-filter:none;
+  transition:none;
+}
+
+.modal-window,
+.article-window,
+.data-window,
+.menu-window,
+.road-builder-window {
+  color:var(--text);
+  background:var(--ui-face);
+  border:2px solid;
+  border-color:var(--ui-light) var(--ui-dark) var(--ui-dark) var(--ui-light);
+  border-radius:0;
+  box-shadow:4px 4px 0 rgba(0,0,0,.68);
+  backdrop-filter:none;
+}
+.modal-window { padding:3px; }
+
+.win-head,
+.article-head,
+.road-builder-head {
+  min-height:29px;
+  margin:0;
+  padding:4px 4px 4px 7px;
+  color:#fff;
+  background:var(--ui-title);
+  border:0;
+  border-bottom:2px solid var(--ui-dark);
+  gap:7px;
+}
+.win-head > div:first-child,
+.article-head > div:first-child,
+.road-builder-head > div:first-child { min-width:0; }
+.win-head .win-kicker,
+.article-head .article-kicker,
+.road-builder-head .road-builder-kicker { display:none; }
+.win-title,
+.article-title,
+.road-builder-title {
+  margin:0;
+  color:#fff;
+  font-size:12px;
+  font-weight:800;
+  line-height:1.2;
+  letter-spacing:0;
+  text-shadow:1px 1px 0 #071015;
+}
+.win-head-tools { gap:4px; }
+
+.close-x,
+.route-pin {
+  width:22px;
+  height:21px;
+  padding:0;
+  border-radius:0;
+  color:var(--text);
+  background:var(--ui-face-raised);
+  border:1px solid;
+  border-color:#91a6b0 var(--ui-dark) var(--ui-dark) #91a6b0;
+  box-shadow:1px 1px 0 rgba(0,0,0,.52);
+  font:700 15px/1 Tahoma,sans-serif;
+}
+.close-x:hover,
+.route-pin:hover { color:#fff; background:#405967; }
+.close-x:active,
+.route-pin:active,
+.route-pin.active {
+  transform:translate(1px,1px);
+  background:#1b303b;
+  border-color:var(--ui-dark) var(--ui-light) var(--ui-light) var(--ui-dark);
+  box-shadow:inset 1px 1px 2px rgba(0,0,0,.55);
+}
+
+.win-split { background:var(--ui-face); }
+.win-left {
+  gap:2px;
+  padding:7px;
+  background:#253842;
+  border-right:2px solid;
+  border-color:var(--ui-dark) var(--ui-light) var(--ui-light) var(--ui-dark);
+}
+.win-right {
+  padding:9px 10px;
+  background:#1b2931;
+}
+.win-aside {
+  padding:8px;
+  background:#253842;
+  border-left:2px solid;
+  border-color:var(--ui-dark) var(--ui-light) var(--ui-light) var(--ui-dark);
+}
+
+.win-select,
+.win-select-head,
+.system-select,
+.data-field input,
+.road-builder-name,
+.road-builder-fields input,
+.road-builder-fields select,
+.terrain-row select,
+.road-grid-spacing select {
+  border-radius:0;
+  color:#fff;
+  background:#101a20;
+  border:1px solid;
+  border-color:var(--ui-dark) var(--ui-light) var(--ui-light) var(--ui-dark);
+  box-shadow:inset 1px 1px 2px rgba(0,0,0,.46);
+}
+.win-select { margin-bottom:4px; padding:5px 7px; }
+.win-select-head { min-height:22px; padding:2px 5px; }
+.stats-scope {
+  min-height:22px;
+  padding:3px 7px;
+  border-radius:0;
+  color:#fff;
+  background:#223640;
+  border:1px solid;
+  border-color:var(--ui-dark) var(--ui-light) var(--ui-light) var(--ui-dark);
+  font:10px Consolas,monospace;
+}
+
+.side-tab,
+.side-subtab {
+  min-height:26px;
+  padding:4px 7px;
+  border-radius:0;
+  color:#dce7e9;
+  background:transparent;
+  border:1px solid transparent;
+}
+.side-sub { gap:1px; padding:0 0 3px 11px; }
+.side-tab:hover,
+.side-subtab:hover { background:#314752; }
+.side-tab.active,
+.side-subtab.active {
+  color:#fff;
+  background:var(--ui-title);
+  border:1px solid #67a8c5;
+  box-shadow:inset 1px 1px 0 rgba(255,255,255,.08);
+}
+
+.debt-actions button,
+.issue-terms button,
+.issue-go,
+.side-add,
+.adv-act,
+.route-acts button,
+.rinfo-edit,
+.rte-modes button,
+.rte-add,
+.rte-runbox button,
+.rte-stock-btn,
+.chart-compare,
+.road-builder-presets button,
+.road-builder-actions button,
+.road-builder-add button,
+.road-builder-foot button,
+.road-builder-modes button {
+  border-radius:2px;
+  color:var(--text);
+  background:var(--ui-face-raised);
+  border:1px solid;
+  border-color:#8ba0aa var(--ui-dark) var(--ui-dark) #8ba0aa;
+  box-shadow:1px 1px 0 rgba(0,0,0,.55);
+}
+.debt-actions button:hover,
+.issue-go:hover,
+.side-add:hover,
+.adv-act:hover,
+.route-acts button:hover,
+.rinfo-edit:hover,
+.rte-add:hover,
+.rte-stock-btn:hover,
+.chart-compare:hover,
+.road-builder-presets button:hover,
+.road-builder-actions button:hover,
+.road-builder-add button:hover,
+.road-builder-foot button:hover,
+.road-builder-modes button:hover { color:#fff; background:#405967; }
+.issue-terms button.active,
+.rte-modes button.active,
+.chart-compare.active,
+.road-builder-modes button.active,
+.road-builder-foot .primary {
+  color:#fff;
+  background:#183848;
+  border-color:var(--ui-dark) var(--accent) var(--accent) var(--ui-dark);
+  box-shadow:inset 1px 1px 2px rgba(0,0,0,.55);
+}
+
+.kpi,
+.tax-group,
+.debt-card,
+.stack-net,
+.policy-lag-note,
+.chart-summary-item,
+.adv-card,
+.route-row,
+.rinfo-kpi,
+.road-builder-options > div,
+.load-city-group {
+  border-radius:0;
+  background:#20313a;
+  border:1px solid;
+  border-color:var(--ui-dark) var(--ui-light) var(--ui-light) var(--ui-dark);
+  box-shadow:inset 1px 1px 1px rgba(0,0,0,.32);
+}
+.kpi-row { gap:5px; margin-bottom:8px; }
+.kpi { padding:7px 9px; }
+.tax-groups { gap:6px; }
+.tax-group { padding:8px; }
+.debt-card { padding:8px 9px; margin-bottom:6px; }
+.route-row { padding:7px; margin-bottom:4px; }
+.adv-list { gap:4px; }
+.adv-card { gap:8px; padding:8px; }
+.adv-card.warn { border-left:4px solid var(--warn); }
+.adv-card.danger { border-left:4px solid var(--danger); }
+.adv-ico {
+  width:34px;
+  height:34px;
+  border-radius:0;
+  background:#17262e;
+  border:1px solid;
+  border-color:var(--ui-dark) var(--ui-light) var(--ui-light) var(--ui-dark);
+  font-size:15px;
+}
+.bond-tag,
+.route-type,
+.cause-factor,
+.chart-annotations span {
+  border-radius:0;
+  background:#263b46;
+  border:1px solid #536b77;
+  color:#dce7e9;
+}
+
+.chart-box,
+.road-builder-section,
+.vbar-track {
+  border-radius:0;
+  background:#1d2c34;
+  border:2px solid;
+  border-color:var(--ui-dark) var(--ui-light) var(--ui-light) var(--ui-dark);
+  box-shadow:inset 1px 1px 3px rgba(0,0,0,.4);
+}
+.chart-box { min-height:280px; }
+.chart-summary { gap:4px; margin-top:5px; }
+.chart-summary-item { padding:5px 7px; border-left:4px solid var(--series-color,#37c7ff); }
+.chart-meta { margin-top:5px; }
+.chart-meta-tools { gap:4px; }
+.chart-compare { min-height:24px; padding:2px 7px; }
+.chart-annotations { min-height:20px; gap:4px; }
+.chart-annotations span { padding:2px 5px; }
+.chart-legend i,
+.dot { border-radius:0; }
+
+.chart-tip,
+.budget-tip,
+.tip,
+.status .slabel {
+  border-radius:0;
+  color:#101417;
+  background:#fffbd8;
+  border:1px solid #101417;
+  box-shadow:2px 2px 0 rgba(0,0,0,.65);
+}
+.chart-tip .tip-date,
+.chart-tip .tip-row,
+.chart-tip .tip-delta,
+.budget-tip { color:#101417; }
+
+.demand-bar,
+.factor-bar,
+.ceiling-bar,
+.fin-bar,
+.fin-bar > i,
+.tutorial-progress {
+  border-radius:0;
+}
+.demand-bar,
+.factor-bar,
+.ceiling-bar,
+.fin-bar {
+  background:#101a1f;
+  border:1px solid;
+  border-color:var(--ui-dark) var(--ui-light) var(--ui-light) var(--ui-dark);
+}
+
+.article-window { padding:3px; }
+.article-body { padding:10px 11px 4px; color:#e4ecee; }
+.article-cause { margin:7px 10px 9px; padding-top:9px; }
+.cause-node {
+  border-radius:0;
+  background:#20313a;
+  border:1px solid;
+  border-color:var(--ui-dark) var(--ui-light) var(--ui-light) var(--ui-dark);
+}
+.cause-node.result { background:#43262a; border-color:#8d3b40; }
+
+.data-window { padding:3px 10px 10px; }
+.data-window .win-head { margin:0 -7px 8px; }
+.data-field { gap:3px; margin:7px 0; }
+.data-field input { padding:6px 7px; font-size:12px; }
+.data-enter { margin-top:6px; padding:6px 9px; }
+
+.menu-window { padding:4px 8px 8px; }
+.menu-window > .win-kicker { display:none; }
+.menu-window h2 {
+  min-height:28px;
+  margin:0 -4px 7px;
+  padding:5px 7px;
+  color:#fff;
+  background:var(--ui-title);
+  border-bottom:2px solid var(--ui-dark);
+  font-size:12px;
+  text-shadow:1px 1px 0 #071015;
+}
+.menu-item { min-height:30px; margin:2px 0; padding:5px 8px; }
+.load-slot-list { gap:4px; }
+.load-city-group { gap:3px; padding:5px; }
+.load-empty {
+  padding:12px 8px;
+  background:#101a20;
+  border:1px solid;
+  border-color:var(--ui-dark) var(--ui-light) var(--ui-light) var(--ui-dark);
+}
+
+.tutorial-card { padding:3px 3px 7px; }
+.tutorial-head {
+  min-height:28px;
+  padding:4px 5px;
+  color:#fff;
+  background:var(--ui-title);
+  border-bottom:2px solid var(--ui-dark);
+}
+.tutorial-head .ui-icon-sprite { color:#fff; }
+.tutorial-step { color:#f2c14f; font-size:8px; }
+.tutorial-title { font-size:11px; }
+.tutorial-copy,
+.tutorial-hint { margin-left:7px; margin-right:7px; }
+.tutorial-progress { margin:8px 7px 0; border:1px solid var(--ui-dark); }
+
+.context-top {
+  min-height:27px;
+  margin:-7px -7px 7px;
+  padding:4px 5px;
+  color:#fff;
+  background:var(--ui-title);
+  border-bottom:2px solid var(--ui-dark);
+}
+.context { padding:7px; }
+.context-title { font-size:11px; text-shadow:1px 1px 0 #071015; }
+
+.road-builder-body { padding:8px 10px; background:#1b2931; }
+.road-builder-foot {
+  padding:7px 10px;
+  background:var(--ui-face);
+  border-top:2px solid var(--ui-dark);
+}
+.road-builder-section { padding:7px; }
+.road-builder-fields { gap:6px; }
+.road-builder-options { gap:6px; }
+
+#overview.active { border-radius:0; }
 </style>
 </head>
-<body>
+<body data-ui-theme="civic95">
 <div id="metroplexCursor" aria-hidden="true"></div>
 <div id="frame">
+  <section class="title-layer" id="titleLayer" hidden aria-label="Metroplex タイトル画面">
+    <div class="title-shell">
+      <h1 class="title-wordmark">Metroplex</h1>
+      <p class="title-subtitle">Metropolitan planning and operations system</p>
+      <div class="title-window">
+        <div class="title-window-head">都市運営システム</div>
+        <div class="title-window-body">
+          <button class="title-action" id="titleContinue" data-title-control="MainContinue">都市を続ける</button>
+          <button class="title-action" id="titleLoad" data-load-open>都市を読み込む</button>
+          <button class="title-action" data-title-control="MainNewGame">新しい都市</button>
+          <button class="title-action" data-title-control="MainSettings">設定</button>
+          <button class="title-action" data-title-control="MainQuit">デスクトップへ戻る</button>
+          <div class="title-footer">METROPLEX CIVIC DESKTOP · SYSTEM READY</div>
+        </div>
+      </div>
+    </div>
+  </section>
   <div id="overview"><div class="overview-label">都市俯瞰モード — クリックで戻る</div></div>
+  <div class="cab-cockpit" id="cabCockpit" aria-hidden="true">
+    <div class="cab-windshield"></div>
+    <div class="cab-wiper left"></div><div class="cab-wiper right"></div>
+    <div class="cab-console"><div class="cab-instruments">
+      <div class="readout"><span class="cab-signal" id="cabSignal">CLEAR</span><small> ATS-P</small></div>
+      <div class="readout"><strong id="cabDeskSpeed">000</strong><small>km/h</small></div>
+      <div class="readout"><span>AUTHORITY</span><strong id="cabAuthority">—</strong><small>m</small></div>
+    </div></div>
+  </div>
+  <div class="cab-view-hud" id="cabViewHud">
+    <span>実車 前面展望</span><strong id="cabViewSpeed">0 km/h</strong>
+    <span>LIMIT <strong id="cabSpeedLimit">—</strong></span><span class="cab-divider"></span>
+    <span>NEXT <strong class="cab-next" id="cabNextStation">—</strong></span>
+    <strong id="cabNextDistance">—</strong><span id="cabStopError" hidden></span>
+    <span id="cabViewRate">×1 REAL</span><span>Vで戻る</span>
+  </div>
 
   <div class="corner-left">
     <button class="icon-btn" id="heatBtn"><span class="icon" data-ui-icon="StatusInfoViews" data-ui-icon-size="21"></span><span class="tip">情報ビュー</span></button>
@@ -2076,11 +3179,14 @@ button {
     </div>
 
     <div class="block speed">
-      <div class="clock">1950/01 · 08:00 · 朝</div>
-      <div class="speed-btns">
-        <button class="active" aria-label="一時停止"><span data-ui-icon="Pause" data-ui-icon-size="16"></span></button>
-        <button aria-label="再生"><span data-ui-icon="Play" data-ui-icon-size="16"></span></button>
-        <button aria-label="早送り"><span data-ui-icon="FastForward" data-ui-icon-size="16"></span></button>
+      <div class="clock"><span id="clockText">1950/01 · 08:00 · 朝</span><strong class="speed-readout" id="speedReadout">STOP</strong></div>
+      <div class="speed-actions">
+        <button id="trainCabButton" aria-label="列車の前面展望へ切り替え" title="列車の前面展望（速度変更ではありません） (V)"><span data-ui-icon="Train" data-ui-icon-size="17"></span><span class="tip">前面展望 · 速度変更ではありません</span></button>
+        <div class="speed-btns">
+          <button class="active" aria-label="停止（0キー）" title="停止 · 0キー"><span data-ui-icon="Pause" data-ui-icon-size="16"></span></button>
+          <button aria-label="1倍速（1キー）" title="1倍速 · 1キー"><span data-ui-icon="Play" data-ui-icon-size="16"></span></button>
+          <button aria-label="10倍速（3キー）" title="10倍速 · 3キー"><span data-ui-icon="FastForward" data-ui-icon-size="16"></span></button>
+        </div>
       </div>
     </div>
   </div>
@@ -2202,16 +3308,23 @@ button {
             <div class="tax-groups">
               <section class="tax-group">
                 <h3>用途別税率</h3>
-                <div class="tax-row" data-tax-index="0"><span>住宅</span><input type="range" min="0" max="20" step="0.1" value="0"><strong>—</strong></div>
-                <div class="tax-row" data-tax-index="1"><span>商業</span><input type="range" min="0" max="20" step="0.1" value="0"><strong>—</strong></div>
-                <div class="tax-row" data-tax-index="2"><span>工業</span><input type="range" min="0" max="20" step="0.1" value="0"><strong>—</strong></div>
-                <div class="tax-row" data-tax-index="3"><span>オフィス</span><input type="range" min="0" max="20" step="0.1" value="0"><strong>—</strong></div>
+                <div class="tax-row" data-tax-index="0"><span>住宅</span><input type="range" min="0" max="20" step="0.1" value="0"><strong>—</strong><em class="policy-effective">実効 —</em></div>
+                <div class="tax-row" data-tax-index="1"><span>商業</span><input type="range" min="0" max="20" step="0.1" value="0"><strong>—</strong><em class="policy-effective">実効 —</em></div>
+                <div class="tax-row" data-tax-index="2"><span>工業</span><input type="range" min="0" max="20" step="0.1" value="0"><strong>—</strong><em class="policy-effective">実効 —</em></div>
+                <div class="tax-row" data-tax-index="3"><span>オフィス</span><input type="range" min="0" max="20" step="0.1" value="0"><strong>—</strong><em class="policy-effective">実効 —</em></div>
               </section>
             </div>
-            <div class="note">変更はゲーム側の税収・需要計算へ反映されます。</div>
+            <div class="policy-lag-note">決定値は保存され、実効値が毎月50%ずつ追従します。税収・需要への影響は実効値から計算されます。</div>
           </div>
           <div class="win-pane" id="bud-maint">
-            <div class="note">維持費の個別設定はまだシミュレーションへ接続されていません。現在の実支出は「予算」タブで確認できます。</div>
+            <section class="tax-group">
+              <h3>公共サービス予算</h3>
+              <div class="maint-row" data-funding-index="0"><span>消防</span><input type="range" min="0" max="200" step="5" value="100"><strong>—</strong><em class="policy-effective">実効 —</em></div>
+              <div class="maint-row" data-funding-index="1"><span>警察</span><input type="range" min="0" max="200" step="5" value="100"><strong>—</strong><em class="policy-effective">実効 —</em></div>
+              <div class="maint-row" data-funding-index="2"><span>医療</span><input type="range" min="0" max="200" step="5" value="100"><strong>—</strong><em class="policy-effective">実効 —</em></div>
+              <div class="maint-row" data-funding-index="3"><span>教育</span><input type="range" min="0" max="200" step="5" value="100"><strong>—</strong><em class="policy-effective">実効 —</em></div>
+            </section>
+            <div class="policy-lag-note">実効予算が施設の処理能力と運営費へ反映されます。変更直後は移行中としてAdvisorが追跡します。</div>
           </div>
           <div class="win-pane" id="bud-debt">
             <div class="kpi-row">
@@ -2315,9 +3428,7 @@ button {
             <option value="120">直近10年</option>
             <option value="0">全履歴</option>
           </select>
-          <select class="win-select win-select-head" id="statsRegion">
-            <option value="all">全市</option>
-          </select>
+          <span class="stats-scope" id="statsRegion">全市</span>
           <button class="close-x" data-close-modal>×</button>
         </div>
       </div>
@@ -2325,7 +3436,10 @@ button {
         <div class="win-left" data-nav="stats">
           <button class="side-tab active" data-chart="pop">人口</button>
           <div class="side-sub open" id="popSubs">
-            <button class="side-subtab" disabled title="年齢別人口は未接続">年齢別（未接続）</button>
+            <button class="side-subtab active" data-series="population">総人口</button>
+            <button class="side-subtab active" data-series="childPopulation">年少人口</button>
+            <button class="side-subtab active" data-series="workingAgePopulation">生産年齢人口</button>
+            <button class="side-subtab active" data-series="seniorPopulation">高齢人口</button>
           </div>
           <button class="side-tab" data-chart="labour">労働市場</button>
           <div class="side-sub" id="labourSubs" data-chart-owner="labour">
@@ -2366,6 +3480,12 @@ button {
             <button class="side-subtab" data-series="rejectionParcelSize">敷地面積</button>
             <button class="side-subtab" data-series="rejectionFreight">貨物アクセス</button>
           </div>
+          <button class="side-tab" data-chart="construction">建設活動</button>
+          <div class="side-sub" id="constructionSubs" data-chart-owner="construction">
+            <button class="side-subtab active" data-series="constructionStartsMonthly">月間着工</button>
+            <button class="side-subtab active" data-series="constructionCompletionsMonthly">月間完成</button>
+            <button class="side-subtab active" data-series="buildingsUnderConstruction">建設中</button>
+          </div>
           <button class="side-tab" data-chart="money">資金</button>
           <button class="side-tab" data-chart="financeFlow">歳入・歳出</button>
           <div class="side-sub" id="financeFlowSubs" data-chart-owner="financeFlow">
@@ -2373,6 +3493,36 @@ button {
             <button class="side-subtab active" data-series="expenses">歳出</button>
           </div>
           <button class="side-tab" data-chart="net">収支</button>
+          <button class="side-tab" data-chart="policyTax">税率政策</button>
+          <div class="side-sub" id="policyTaxSubs" data-chart-owner="policyTax">
+            <button class="side-subtab active" data-series="taxRateResidentialTarget">住宅 決定</button>
+            <button class="side-subtab active" data-series="taxRateResidentialEffective">住宅 実効</button>
+            <button class="side-subtab" data-series="taxRateCommercialTarget">商業 決定</button>
+            <button class="side-subtab" data-series="taxRateCommercialEffective">商業 実効</button>
+            <button class="side-subtab" data-series="taxRateIndustrialTarget">工業 決定</button>
+            <button class="side-subtab" data-series="taxRateIndustrialEffective">工業 実効</button>
+            <button class="side-subtab" data-series="taxRateOfficeTarget">オフィス 決定</button>
+            <button class="side-subtab" data-series="taxRateOfficeEffective">オフィス 実効</button>
+          </div>
+          <button class="side-tab" data-chart="policyFunding">サービス予算</button>
+          <div class="side-sub" id="policyFundingSubs" data-chart-owner="policyFunding">
+            <button class="side-subtab active" data-series="fundingFireTarget">消防 決定</button>
+            <button class="side-subtab active" data-series="fundingFireEffective">消防 実効</button>
+            <button class="side-subtab" data-series="fundingPoliceTarget">警察 決定</button>
+            <button class="side-subtab" data-series="fundingPoliceEffective">警察 実効</button>
+            <button class="side-subtab" data-series="fundingHealthcareTarget">医療 決定</button>
+            <button class="side-subtab" data-series="fundingHealthcareEffective">医療 実効</button>
+            <button class="side-subtab" data-series="fundingEducationTarget">教育 決定</button>
+            <button class="side-subtab" data-series="fundingEducationEffective">教育 実効</button>
+          </div>
+          <button class="side-tab" data-chart="policyOutcomes">政策成果</button>
+          <div class="side-sub" id="policyOutcomeSubs" data-chart-owner="policyOutcomes">
+            <button class="side-subtab active" data-series="outcomePublicSafety">治安成果</button>
+            <button class="side-subtab active" data-series="outcomeHealth">健康成果</button>
+            <button class="side-subtab active" data-series="outcomeHumanCapital">人的資本</button>
+            <button class="side-subtab" data-series="outcomeFireService">消防サービス</button>
+            <button class="side-subtab" data-series="outcomePoliceService">警察サービス</button>
+          </div>
           <button class="side-tab" data-chart="zoning">ゾーニング</button>
           <div class="side-sub" id="zoningSubs" data-chart-owner="zoning">
             <button class="side-subtab active" data-series="zoningResidentialTotal">住宅 合計</button>
@@ -2401,9 +3551,15 @@ button {
           </div>
           <button class="side-tab" data-chart="traffic">交通</button>
           <button class="side-tab" data-chart="transit">鉄道利用</button>
-          <button class="side-tab" disabled title="気温シミュレーションは未接続">気温（未接続）</button>
-          <button class="side-tab" disabled title="GDP統計は未接続">GDP（未接続）</button>
-          <button class="side-tab" disabled title="地価履歴は未接続">地価（未接続）</button>
+          <button class="side-tab" data-chart="gdp">都市総生産</button>
+          <button class="side-tab" data-chart="landValue">地価指数</button>
+          <div class="side-sub" id="landValueSubs" data-chart-owner="landValue">
+            <button class="side-subtab active" data-series="landValueGeneral">全用途平均</button>
+            <button class="side-subtab" data-series="landValueResidential">住宅</button>
+            <button class="side-subtab" data-series="landValueCommercial">商業</button>
+            <button class="side-subtab" data-series="landValueIndustrial">工業</button>
+            <button class="side-subtab" data-series="landValueOffice">オフィス</button>
+          </div>
           <div class="side-adds" hidden title="カスタム統計の追加は未接続">
             <button class="side-add" id="addDataBtn" title="新しいデータを追加">+</button>
             <button class="side-add side-add-csv" id="csvDataBtn" title="CSVを読み込む">csv</button>
@@ -2412,11 +3568,18 @@ button {
         <div class="win-right">
           <div class="chart-stage">
             <div class="chart-box" id="statsChart">
+              <div class="chart-empty" id="chartEmpty" hidden>月が進むと履歴を表示します</div>
               <div class="chart-tip" id="chartTip"></div>
             </div>
+            <div class="chart-summary" id="chartSummary"></div>
+            <div class="chart-annotations" id="chartAnnotations"></div>
             <div class="chart-meta">
               <span id="statsChartLabel">人口 · 直近12か月</span>
-              <div class="chart-legend" id="chartLegend"></div>
+              <div class="chart-meta-tools">
+                <div class="chart-legend" id="chartLegend"></div>
+                <span class="chart-scale" id="statsScaleLabel">表示範囲 —</span>
+                <button class="chart-compare" id="chartCompare" type="button" title="グラフ上の月をクリックして比較基準を固定">グラフ上の月をクリックして比較</button>
+              </div>
             </div>
           </div>
         </div>
@@ -2593,18 +3756,9 @@ button {
       <button type="button" class="menu-item" data-menu="resume">ゲームに戻る</button>
       <button type="button" class="menu-item" data-menu="setting">設定</button>
       <button type="button" class="menu-item" data-menu="save">保存</button>
-      <button type="button" class="menu-item" data-menu="load" disabled title="準備中">読み込み（準備中）</button>
+      <button type="button" class="menu-item" data-menu="load">読み込み</button>
       <button type="button" class="menu-item" data-menu="mods" disabled title="準備中">MOD（準備中）</button>
       <button type="button" class="menu-item" data-menu="exit">終了</button>
-      <div id="languageSettings" hidden style="margin:10px 0;padding:12px;border:1px solid rgba(255,255,255,.12);border-radius:9px;background:rgba(255,255,255,.035)">
-        <label for="uiLanguage" style="display:grid;gap:7px;color:#d8e4ee;font-size:12px">表示言語
-          <select id="uiLanguage" style="width:100%;padding:9px;border:1px solid rgba(255,255,255,.18);border-radius:7px;color:#edf6fb;background:#111c24">
-            <option value="ja-JP">日本語</option>
-            <option value="en-US">英語</option>
-          </select>
-        </label>
-        <div style="margin-top:7px;color:#91a5b5;font-size:10px">言語設定は自動的に保存されます。</div>
-      </div>
       <div id="exitChoices" hidden>
         <button type="button" class="menu-item" data-menu="exitDesktop">デスクトップへ戻る</button>
         <button type="button" class="menu-item" data-menu="exitTitle">タイトル画面へ戻る</button>
@@ -2613,12 +3767,112 @@ button {
       <div class="menu-note" id="menuNote"></div>
     </div>
   </div>
+  <div class="menu-layer load-layer" id="loadLayer" role="dialog" aria-modal="true" aria-label="都市を読み込む">
+    <div class="menu-window">
+      <div class="win-kicker">保存データ</div>
+      <h2>都市を読み込む</h2>
+      <div class="load-slot-list" id="loadSlotList"><div class="load-empty">保存された都市はありません</div></div>
+      <button type="button" class="menu-item" data-load-close>キャンセル</button>
+      <div class="menu-note">読み込むと、現在の未保存の変更は失われます。</div>
+    </div>
+  </div>
+  <section class="system-layer" id="newWorldLayer" hidden role="dialog" aria-modal="true" aria-label="新しい都市">
+    <div class="system-window">
+      <div class="system-window-head"><span>Metroplex — New World</span><span>新しい都市</span></div>
+      <div class="system-window-body">
+        <div class="system-kicker">都市生成設定 / WORLD GENERATION</div>
+        <div class="system-row"><span class="system-label">地形プリセット</span><div class="system-controls"><button class="system-btn" data-system-control="NewGameTerrainPrev">◀</button><strong class="system-value" id="newWorldTerrain">—</strong><button class="system-btn" data-system-control="NewGameTerrainNext">▶</button></div></div>
+        <div class="system-row"><span class="system-label">ワールドシード</span><div class="system-controls"><strong class="system-value" id="newWorldSeed">—</strong><button class="system-btn" data-system-control="NewGameSeedReroll">再生成</button></div></div>
+        <div class="system-row"><span class="system-label">水位</span><div class="system-controls"><button class="system-btn" id="newWorldWaterDown" data-system-control="NewGameWaterDown">−</button><strong class="system-value" id="newWorldWater">—</strong><button class="system-btn" id="newWorldWaterUp" data-system-control="NewGameWaterUp">＋</button></div></div>
+        <div class="system-note">空の都市として開始します。道路、公共設備、ゾーンは引き継がれません。</div>
+        <div class="system-actions"><button class="system-btn" data-system-control="NewGameCancel">キャンセル</button><button class="system-btn primary" data-system-control="NewGameConfirm">都市を作成</button></div>
+      </div>
+    </div>
+  </section>
+  <section class="system-layer" id="systemSettingsLayer" hidden role="dialog" aria-modal="true" aria-label="設定">
+    <div class="system-window">
+      <div class="system-window-head"><span>Metroplex Control Panel</span><span>設定</span></div>
+      <div class="system-window-body">
+        <div class="system-kicker">表示・操作・保存 / SYSTEM SETTINGS</div>
+        <div class="system-row"><span class="system-label">表示言語</span><div class="system-controls"><select class="system-select" id="systemLanguage"><option value="ja-JP">日本語</option><option value="en-US">English</option></select></div></div>
+        <div class="system-row"><span class="system-label">グラフィック品質</span><div class="system-controls"><button class="system-btn" data-setting-graphics="Low" data-system-control="SettingsGraphicsLow">Low</button><button class="system-btn" data-setting-graphics="Medium" data-system-control="SettingsGraphicsMedium">Medium</button><button class="system-btn" data-setting-graphics="High" data-system-control="SettingsGraphicsHigh">High</button></div></div>
+        <div class="system-row"><span class="system-label">垂直同期 / FPS</span><div class="system-controls"><button class="system-btn" id="settingsVsync" data-system-control="SettingsVsync">VSync —</button><button class="system-btn" data-system-control="SettingsFrameRateDown">−</button><strong class="system-value" id="settingsFrameRate">—</strong><button class="system-btn" data-system-control="SettingsFrameRateUp">＋</button></div></div>
+        <div class="system-row"><span class="system-label">カメラ移動速度</span><div class="system-controls"><button class="system-btn" data-system-control="SettingsPanDown">−</button><strong class="system-value" id="settingsPanSpeed">—</strong><button class="system-btn" data-system-control="SettingsPanUp">＋</button></div></div>
+        <div class="system-row"><span class="system-label">ズーム速度</span><div class="system-controls"><button class="system-btn" data-system-control="SettingsZoomDown">−</button><strong class="system-value" id="settingsZoomSpeed">—</strong><button class="system-btn" data-system-control="SettingsZoomUp">＋</button></div></div>
+        <div class="system-row"><span class="system-label">操作</span><div class="system-controls"><button class="system-btn" id="settingsEdgeScroll" data-system-control="SettingsEdgeScroll">エッジスクロール —</button><button class="system-btn" id="settingsMute" data-system-control="SettingsMute">音声 —</button></div></div>
+        <div class="system-row"><span class="system-label">オートセーブ間隔</span><div class="system-controls"><button class="system-btn" data-system-control="SettingsAutosaveDown">−</button><strong class="system-value" id="settingsAutosave">—</strong><button class="system-btn" data-system-control="SettingsAutosaveUp">＋</button></div></div>
+        <div class="system-note" id="settingsSystemNote">変更は即時反映されます。「保存」で次回起動時にも適用します。</div>
+        <div class="system-actions"><button class="system-btn" data-system-control="SettingsBack">戻る</button><button class="system-btn primary" data-system-control="SettingsSave" id="settingsSystemSave">保存</button></div>
+      </div>
+    </div>
+  </section>
+  <section class="system-layer" id="demoEndingLayer" hidden role="dialog" aria-modal="true" aria-label="デモ終了">
+    <div class="system-window" style="max-width:520px">
+      <div class="system-window-head"><span>Metroplex Demonstration</span><span>デモ終了</span></div>
+      <div class="system-window-body">
+        <div class="system-kicker">DEMONSTRATION COMPLETE</div>
+        <h2 style="margin:3px 0">都市運営デモはここまでです</h2>
+        <div class="system-note">現在の都市を製品版へ引き継ぐか、タイトル画面へ戻れます。</div>
+        <div class="system-actions"><button class="system-btn" data-system-control="DemoExit">タイトルへ戻る</button><button class="system-btn primary" data-system-control="DemoContinueToFull">製品版で続ける</button></div>
+      </div>
+    </div>
+  </section>
 </div>
 
 <script>
 const metroplexCursor = document.getElementById('metroplexCursor');
+const titleLayer = document.getElementById('titleLayer');
+const titleContinue = document.getElementById('titleContinue');
+const titleLoad = document.getElementById('titleLoad');
+window.applyTitleScreen = state => {
+  const open = Boolean(state?.mainMenu);
+  titleLayer.hidden = !open;
+  titleContinue.disabled = !state?.savedGameAvailable;
+  titleContinue.title = state?.savedGameAvailable ? '' : '保存された都市はありません';
+  applySaveCatalog(state?.saveEntries || []);
+  if (!open && !state?.pauseMenuOpen) closeLoadDialog();
+};
+const postSystemControl = name => window.chrome?.webview?.postMessage({type:'control', name});
+document.querySelectorAll('[data-system-control]').forEach(button =>
+  button.addEventListener('click', () => postSystemControl(button.dataset.systemControl)));
+document.getElementById('systemLanguage').addEventListener('change', event =>
+  window.MetroplexI18n?.setLocale(event.target.value));
+document.getElementById('settingsSystemSave').addEventListener('click', () => {
+  document.getElementById('settingsSystemNote').textContent = '設定を保存しました。';
+});
+window.applySystemScreens = state => {
+  const newWorld = state?.newWorld || {};
+  const settings = state?.settings || {};
+  const demo = state?.demoEnding || {};
+  const localized = value => window.MetroplexI18n?.text(value) || value;
+  document.getElementById('newWorldLayer').hidden = !newWorld.active;
+  document.getElementById('systemSettingsLayer').hidden = !settings.active;
+  document.getElementById('demoEndingLayer').hidden = !demo.active;
+  document.getElementById('newWorldTerrain').textContent = newWorld.terrain || '—';
+  document.getElementById('newWorldSeed').textContent = String(newWorld.seed ?? '—');
+  document.getElementById('newWorldWater').textContent = newWorld.waterEnabled
+    ? `${Number(newWorld.waterLevel || 0).toFixed(1)} m` : '無効';
+  document.getElementById('newWorldWaterDown').disabled = !newWorld.waterEnabled;
+  document.getElementById('newWorldWaterUp').disabled = !newWorld.waterEnabled;
+  document.getElementById('systemLanguage').value = window.MetroplexI18n?.locale || 'ja-JP';
+  document.querySelectorAll('[data-setting-graphics]').forEach(button =>
+    button.classList.toggle('selected', button.dataset.settingGraphics === settings.graphics));
+  document.getElementById('settingsVsync').textContent = `VSync ${settings.vsync ? 'ON' : 'OFF'}`;
+  document.getElementById('settingsFrameRate').textContent = `${settings.frameRate || 60} FPS`;
+  document.getElementById('settingsPanSpeed').textContent = Number(settings.panSpeed || 1).toFixed(2);
+  document.getElementById('settingsZoomSpeed').textContent = Number(settings.zoomSpeed || 1).toFixed(2);
+  document.getElementById('settingsEdgeScroll').textContent = `${localized('エッジスクロール')} ${settings.edgeScroll ? 'ON' : 'OFF'}`;
+  document.getElementById('settingsMute').textContent = `${localized('音声')} ${settings.muted ? 'OFF' : 'ON'}`;
+  document.getElementById('settingsAutosave').textContent = `${settings.autosaveSeconds || 120} ${localized('秒')}`;
+};
+document.querySelectorAll('[data-title-control]').forEach(button => {
+  button.addEventListener('click', () => window.chrome?.webview?.postMessage({
+    type:'control', name:button.dataset.titleControl
+  }));
+});
 const uiSource = value => window.MetroplexI18n?.source(value) || String(value ?? '');
 const uiLocale = () => window.MetroplexI18n?.locale || 'ja-JP';
+const uiText = value => window.MetroplexI18n?.text(value) || String(value ?? '');
 const updateMetroplexCursorMode = () => {
   const selectedTool = document.querySelector('.tool.selected')?.dataset.tool;
   metroplexCursor.classList.toggle('road-mode', selectedTool === 'roads');
@@ -2744,6 +3998,7 @@ const toolData = {
 };
 const assistData = {
   roads: [
+    { icon:'⚠', label:'Anarchy', assist:'Anarchy', on:false, danger:true },
     { icon:'╱', label:'直線', assist:'Straight', on:true, group:'geometry' },
     { icon:'◠', label:'シンプルカーブ', assist:'Curve', on:false, group:'geometry' },
     { icon:'✎', label:'FreeMode', assist:'FreeMode', on:false, group:'geometry' },
@@ -2769,6 +4024,7 @@ const assistData = {
     { icon:'◉', label:'ブラシ範囲', on:true }
   ],
   build: [
+    { icon:'⚠', label:'Anarchy', assist:'Anarchy', on:false, danger:true },
     { icon:'⌖', label:'位置スナップ', assist:'FacilityPositionSnap', on:true },
     { icon:'∠', label:'角度スナップ', assist:'FacilityAngleSnap', on:true },
     { icon:'⊞', label:'GridMode', on:true, group:'paint' },
@@ -2776,6 +4032,7 @@ const assistData = {
     { icon:'⟳', label:'回転', assist:'Rotate', on:false }
   ],
   transit: [
+    { icon:'⚠', label:'Anarchy', assist:'Anarchy', on:false, danger:true },
     { icon:'⌖', label:'スナップ（線路端・駅番線）', assist:'RailSnap', on:true },
     { icon:'╱', label:'自動接続（2クリック）', assist:'Straight', on:true, group:'geometry' },
     { icon:'◠', label:'手動カーブ（始点→通過点→終点）', assist:'Curve', on:false, group:'geometry' }
@@ -2792,17 +4049,20 @@ const assistData = {
     { icon:'…', label:'その他', on:false, group:'target' }
   ],
   emergency: [
+    { icon:'⚠', label:'Anarchy', assist:'Anarchy', on:false, danger:true },
     { icon:'⌖', label:'スナップ', on:true },
     { icon:'⊞', label:'GridMode', on:true, group:'paint' },
     { icon:'✎', label:'FreeMode', on:false, group:'paint' }
   ],
   infra: [
+    { icon:'⚠', label:'Anarchy', assist:'Anarchy', on:false, danger:true },
     { icon:'⌖', label:'スナップ', assist:'Snap', on:true },
     { icon:'◠', label:'曲面', on:false },
     { icon:'⊞', label:'GridMode', on:true, group:'paint' },
     { icon:'✎', label:'FreeMode', on:false, group:'paint' }
   ],
   education: [
+    { icon:'⚠', label:'Anarchy', assist:'Anarchy', on:false, danger:true },
     { icon:'⌖', label:'スナップ', on:true },
     { icon:'⊞', label:'GridMode', on:true, group:'paint' },
     { icon:'✎', label:'FreeMode', on:false, group:'paint' }
@@ -3667,7 +4927,7 @@ function renderAssist(key) {
   }
   items.forEach(item => {
     const b = document.createElement('button');
-    b.className = 'assist-btn' + (item.on ? ' active' : '');
+    b.className = 'assist-btn' + (item.on ? ' active' : '') + (item.danger ? ' anarchy' : '');
     b.dataset.assist = item.assist || item.label;
     b.title = item.label;
     if (item.group) b.dataset.group = item.group;
@@ -3755,6 +5015,18 @@ function applyRoadAssistState(construction) {
   if (spacing && construction?.gridSpacing) spacing.value = String(Math.round(construction.gridSpacing));
 }
 window.applyRoadAssistState = applyRoadAssistState;
+
+function applyAnarchyAssistState(construction) {
+  const enabled = Boolean(construction?.anarchy);
+  Object.values(assistData).flat().forEach(item => {
+    if (item.assist === 'Anarchy') item.on = enabled;
+  });
+  assistList.querySelectorAll('.assist-btn[data-assist="Anarchy"]').forEach(button => {
+    button.classList.toggle('active', enabled);
+    button.setAttribute('aria-pressed', enabled ? 'true' : 'false');
+  });
+}
+window.applyAnarchyAssistState = applyAnarchyAssistState;
 
 function updateRailLineBuilder(line) {
   const panel = document.getElementById('railLineBuilder');
@@ -3877,9 +5149,9 @@ function closeContext() {
 }
 window.closeConstructionUi = closeContext;
 
-document.querySelectorAll('.speed button').forEach(btn => {
+document.querySelectorAll('.speed-btns button').forEach(btn => {
   btn.onclick = () => {
-    document.querySelectorAll('.speed button').forEach(b => b.classList.remove('active'));
+    document.querySelectorAll('.speed-btns button').forEach(b => b.classList.remove('active'));
     btn.classList.add('active');
   };
 });
@@ -4033,9 +5305,20 @@ const statsChartLabel = document.getElementById('statsChartLabel');
 const chartTip = document.getElementById('chartTip');
 const chartLegend = document.getElementById('chartLegend');
 const statsPeriod = document.getElementById('statsPeriod');
-let chartMonths = ['—','—'];
-const popTotal = [0, 0];
-const popSeries = {};
+const statsScaleLabel = document.getElementById('statsScaleLabel');
+const chartCompare = document.getElementById('chartCompare');
+const chartEmpty = document.getElementById('chartEmpty');
+const chartSummary = document.getElementById('chartSummary');
+const chartAnnotations = document.getElementById('chartAnnotations');
+let chartComparisonMonth = null;
+let chartMonths = [];
+let policyAnnotations = [];
+const popSeries = {
+  population:           { name:'総人口', color:'#37c7ff', values:[] },
+  childPopulation:      { name:'年少人口', color:'#ffe18a', values:[] },
+  workingAgePopulation: { name:'生産年齢人口', color:'#50d47b', values:[] },
+  seniorPopulation:     { name:'高齢人口', color:'#c984ff', values:[] }
+};
 const zoningSeries = {
   zoningResidentialTotal:      { name:'住宅 合計', color:'#50d47b', values:[0,0] },
   zoningResidentialPlanned:    { name:'住宅 予定', color:'#9af0b3', values:[0,0] },
@@ -4093,57 +5376,151 @@ const rejectionSeries = {
   rejectionParcelSize: { name:'敷地面積不足', color:'#ffb16c', values:[0,0] },
   rejectionFreight:    { name:'貨物アクセス不足', color:'#6fd4c8', values:[0,0] }
 };
+const constructionSeries = {
+  constructionStartsMonthly:     { name:'月間着工', color:'#ffb347', values:[] },
+  constructionCompletionsMonthly:{ name:'月間完成', color:'#50d47b', values:[] },
+  buildingsUnderConstruction:    { name:'建設中', color:'#37c7ff', values:[] }
+};
 const financeFlowSeries = {
   revenue:  { name:'歳入', color:'#50d47b', values:[0,0] },
   expenses: { name:'歳出', color:'#ff8b94', values:[0,0] }
 };
+const landValueSeries = {
+  landValueGeneral:     { name:'全用途平均', color:'#eaf4fb', values:[] },
+  landValueResidential: { name:'住宅地価', color:'#50d47b', values:[] },
+  landValueCommercial:  { name:'商業地価', color:'#37c7ff', values:[] },
+  landValueIndustrial:  { name:'工業地価', color:'#e8bf55', values:[] },
+  landValueOffice:      { name:'オフィス地価', color:'#c984ff', values:[] }
+};
+const policyTaxSeries = {
+  taxRateResidentialTarget:    { name:'住宅税 決定', color:'#9af0b3', values:[] },
+  taxRateResidentialEffective: { name:'住宅税 実効', color:'#278d4d', values:[] },
+  taxRateCommercialTarget:     { name:'商業税 決定', color:'#8ddfff', values:[] },
+  taxRateCommercialEffective:  { name:'商業税 実効', color:'#287fb7', values:[] },
+  taxRateIndustrialTarget:     { name:'工業税 決定', color:'#ffe18a', values:[] },
+  taxRateIndustrialEffective:  { name:'工業税 実効', color:'#a57424', values:[] },
+  taxRateOfficeTarget:         { name:'オフィス税 決定', color:'#e0b5ff', values:[] },
+  taxRateOfficeEffective:      { name:'オフィス税 実効', color:'#8650b8', values:[] }
+};
+const policyFundingSeries = {
+  fundingFireTarget:          { name:'消防 決定', color:'#ffb16c', values:[] },
+  fundingFireEffective:       { name:'消防 実効', color:'#d77b32', values:[] },
+  fundingPoliceTarget:        { name:'警察 決定', color:'#8ddfff', values:[] },
+  fundingPoliceEffective:     { name:'警察 実効', color:'#287fb7', values:[] },
+  fundingHealthcareTarget:    { name:'医療 決定', color:'#ff8b94', values:[] },
+  fundingHealthcareEffective: { name:'医療 実効', color:'#b94150', values:[] },
+  fundingEducationTarget:     { name:'教育 決定', color:'#ffe18a', values:[] },
+  fundingEducationEffective:  { name:'教育 実効', color:'#a57424', values:[] }
+};
+const policyOutcomeSeries = {
+  outcomePublicSafety: { name:'治安成果', color:'#e0b5ff', values:[] },
+  outcomeHealth:       { name:'健康成果', color:'#ff8b94', values:[] },
+  outcomeHumanCapital: { name:'人的資本', color:'#ffe18a', values:[] },
+  outcomeFireService:  { name:'消防サービス', color:'#ffb16c', values:[] },
+  outcomePoliceService:{ name:'警察サービス', color:'#8ddfff', values:[] }
+};
 const chartData = {
-  pop:     { label:'人口', unit:'人', color:'#37c7ff', values: popTotal, name:'総人口' },
+  pop:     { label:'人口構成', unit:'人' },
   labour:  { label:'労働市場', unit:'人' },
   unemployment: { label:'失業率', unit:'%', color:'#ff5a65', values:[0,0], name:'失業率' },
   housing: { label:'住宅供給', unit:'戸' },
   vacancy: { label:'用途別空室率', unit:'%' },
   demand:  { label:'用途別開発圧力', unit:'%' },
   rejections: { label:'建設保留敷地', unit:'区画' },
+  construction: { label:'建設活動', unit:'棟' },
   financeFlow: { label:'歳入・歳出', unit:'$' },
+  policyTax: { label:'税率政策', unit:'%' },
+  policyFunding: { label:'公共サービス予算', unit:'%' },
+  policyOutcomes: { label:'政策成果', unit:'%' },
   zoning:  { label:'ゾーニング', unit:'区画' },
   jobs:    { label:'求人・雇用', unit:'人' },
   traffic: { label:'最大道路混雑率', unit:'%', color:'#ff5a65', values:[0,0], name:'混雑率' },
   transit: { label:'鉄道旅客数', unit:'人', color:'#c984ff', values:[0,0], name:'鉄道旅客数' },
   money:   { label:'手元資金', unit:'$', color:'#a9e65f', values:[0,0], name:'資金' },
-  net:     { label:'会計収支', unit:'$', color:'#74d79a', values:[0,0], name:'収支' }
+  net:     { label:'会計収支', unit:'$', color:'#74d79a', values:[0,0], name:'収支' },
+  gdp:     { label:'都市総生産', unit:'$', color:'#ffb16c', values:[], name:'都市総生産' },
+  landValue: { label:'用途別地価指数', unit:'index' }
 };
 window.applyHistorySnapshot = (history, calendar = {}) => {
   if (!history) return;
   const normalized = values => {
-    const result = Array.isArray(values) ? values.map(Number).filter(Number.isFinite) : [];
-    if (result.length === 0) return [0, 0];
-    if (result.length === 1) return [result[0], result[0]];
-    return result;
+    if (!Array.isArray(values)) return [];
+    const result = values.map(Number);
+    return result.every(Number.isFinite) ? result : [];
   };
-  chartData.pop.values = normalized(history.population);
+  const nonnegativeHistory = values => {
+    const result = normalized(values);
+    const firstRecorded = result.findIndex(value => value >= 0);
+    return firstRecorded < 0 ? [] : result.slice(firstRecorded);
+  };
+  const monthlyFlow = values => {
+    const totals = nonnegativeHistory(values);
+    return totals.map((value, index) => Math.max(0, value - (index > 0 ? totals[index - 1] : 0)));
+  };
+  popSeries.population.values = normalized(history.population);
+  popSeries.childPopulation.values = nonnegativeHistory(history.childPopulation);
+  popSeries.workingAgePopulation.values = nonnegativeHistory(history.workingAgePopulation);
+  popSeries.seniorPopulation.values = nonnegativeHistory(history.seniorPopulation);
   Object.keys(labourSeries).forEach(key => labourSeries[key].values = normalized(history[key]));
   Object.keys(housingSeries).forEach(key => housingSeries[key].values = normalized(history[key]));
   Object.keys(demandSeries).forEach(key => demandSeries[key].values = normalized(history[key]));
   Object.keys(vacancySeries).forEach(key => vacancySeries[key].values = normalized(history[key]));
   Object.keys(rejectionSeries).forEach(key => rejectionSeries[key].values = normalized(history[key]));
+  constructionSeries.constructionStartsMonthly.values = monthlyFlow(history.constructionStartsTotal);
+  constructionSeries.constructionCompletionsMonthly.values = monthlyFlow(history.constructionCompletionsTotal);
+  constructionSeries.buildingsUnderConstruction.values = nonnegativeHistory(history.buildingsUnderConstruction);
   const pressureLength = Math.max(2, demandSeries.demandResidential.values.length);
   demandSeries.developmentThreshold.values = Array(pressureLength).fill(44);
   Object.keys(financeFlowSeries).forEach(key => financeFlowSeries[key].values = normalized(history[key]));
   Object.keys(zoningSeries).forEach(key => zoningSeries[key].values = normalized(history[key]));
   Object.keys(jobSeries).forEach(key => jobSeries[key].values = normalized(history[key]));
+  Object.keys(landValueSeries).forEach(key => landValueSeries[key].values = nonnegativeHistory(history[key]));
+  Object.keys(policyTaxSeries).forEach(key => policyTaxSeries[key].values = nonnegativeHistory(history[key]));
+  Object.keys(policyFundingSeries).forEach(key => policyFundingSeries[key].values = nonnegativeHistory(history[key]));
+  Object.keys(policyOutcomeSeries).forEach(key => policyOutcomeSeries[key].values = nonnegativeHistory(history[key]));
   chartData.unemployment.values = normalized(history.unemploymentRate);
   chartData.traffic.values = normalized(history.congestion);
   chartData.transit.values = normalized(history.railRidership);
   chartData.money.values = normalized(history.cash);
   chartData.net.values = normalized(history.net);
-  const count = Math.max(2, chartData.pop.values.length);
-  const year = Math.max(1, Number(calendar.year) || 1950);
-  const month = Math.min(12, Math.max(1, Number(calendar.month) || 1));
-  chartMonths = Array.from({length: count}, (_, index) => {
-    const offset = count - 1 - index;
-    const absolute = year * 12 + month - 1 - offset;
-    return `${Math.floor(absolute / 12)}/${String(absolute % 12 + 1).padStart(2, '0')}`;
+  chartData.gdp.values = nonnegativeHistory(history.economicOutput);
+  const rawPopulationCount = Array.isArray(history.population) ? history.population.length : 0;
+  const count = popSeries.population.values.length;
+  const dated = Array.isArray(history.dates) ? history.dates.map(String) : [];
+  if (dated.length === rawPopulationCount && dated.length > 0) {
+    chartMonths = dated;
+  } else if (count > 0) {
+    chartMonths = [];
+    const year = Math.max(1, Number(calendar.year) || 1950);
+    const month = Math.min(12, Math.max(1, Number(calendar.month) || 1));
+    chartMonths = Array.from({length: count}, (_, index) => {
+      const offset = count - 1 - index;
+      const absolute = year * 12 + month - 1 - offset;
+      return `${Math.floor(absolute / 12)}/${String(absolute % 12 + 1).padStart(2, '0')}`;
+    });
+  } else {
+    chartMonths = [];
+  }
+  const annotationDefinitions = [
+    ['taxRateResidentialTarget','住宅税率','Residential tax rate','%'],
+    ['taxRateCommercialTarget','商業税率','Commercial tax rate','%'],
+    ['taxRateIndustrialTarget','工業税率','Industrial tax rate','%'],
+    ['taxRateOfficeTarget','オフィス税率','Office tax rate','%'],
+    ['fundingFireTarget','消防予算','Fire services budget','%'],
+    ['fundingPoliceTarget','警察予算','Police budget','%'],
+    ['fundingHealthcareTarget','医療予算','Healthcare budget','%'],
+    ['fundingEducationTarget','教育予算','Education budget','%']
+  ];
+  policyAnnotations = [];
+  annotationDefinitions.forEach(([field, labelJa, labelEn, unit]) => {
+    const values = normalized(history[field]);
+    for (let index = 1; index < Math.min(values.length, dated.length); index += 1) {
+      if (values[index] < 0 || values[index - 1] < 0 || Math.abs(values[index] - values[index - 1]) < 0.049) continue;
+      policyAnnotations.push({
+        month:dated[index], labelJa, labelEn, unit,
+        before:values[index - 1], after:values[index]
+      });
+    }
   });
   const active = document.querySelector('[data-nav="stats"] .side-tab.active');
   if (modalLayer?.classList.contains('open') && active?.dataset.chart) drawChart(active.dataset.chart);
@@ -4160,15 +5537,71 @@ function axisLabel(v, unit) {
     const amount = absolute >= 10000 ? '$' + Math.round(absolute / 1000) + 'k' : '$' + Math.round(absolute);
     return v < 0 ? '−' + amount : amount;
   }
-  if (v >= 10000) return (v / 10000).toFixed(v >= 100000 ? 1 : 1) + '万';
-  return Math.round(v).toLocaleString('en-US');
+  if (v >= 10000) return uiLocale() === 'ja-JP'
+    ? (v / 10000).toFixed(1) + '万'
+    : v >= 1000000 ? (v / 1000000).toFixed(1) + 'M' : (v / 1000).toFixed(1) + 'k';
+  return Math.round(v).toLocaleString(uiLocale());
 }
-function formatVal(v, unit) {
-  if (unit === '%') return Math.round(v) + '%';
+function isJapaneseLocale(locale = uiLocale()) {
+  return String(locale).toLowerCase().startsWith('ja');
+}
+function formatPercent(v) {
+  const rounded = Math.round(v);
+  return (Math.abs(v - rounded) >= 0.049 ? v.toFixed(1) : String(rounded)) + '%';
+}
+function formatVal(v, unit, locale = uiLocale()) {
+  if (unit === '%') return formatPercent(v);
   if (unit === 'index') return String(Math.round(v));
   if (unit === '°C') return Math.round(v) + '°C';
-  if (unit === '$') return (v < 0 ? '−$' : '$') + Math.abs(Math.round(v)).toLocaleString('en-US');
-  return Math.round(v).toLocaleString('en-US');
+  if (unit === '$') return (v < 0 ? '−$' : '$') + Math.abs(Math.round(v)).toLocaleString(locale);
+  return Math.round(v).toLocaleString(locale);
+}
+function formatDelta(current, baseline, unit, locale = uiLocale()) {
+  const delta = current - baseline;
+  const japanese = isJapaneseLocale(locale);
+  if (Math.abs(delta) < 1.0e-9) {
+    const zero = unit === '$' ? '$0' : unit === '%' ?
+      (japanese ? '0ポイント' : '0 pp') : '0';
+    return `${zero}${japanese ? '（変化なし）' : ' (no change)'}`;
+  }
+  const sign = delta > 0 ? '+' : '−';
+  if (unit === '%') {
+    const magnitude = Math.abs(delta).toFixed(Math.abs(delta) < 10 ? 1 : 0);
+    return `${sign}${magnitude}${japanese ? 'ポイント' : ' pp'}`;
+  }
+  const magnitude = formatVal(Math.abs(delta), unit, locale)
+    .replace(/^[$−]/, unit === '$' ? '$' : '');
+  const relative = Math.abs(baseline) > 1.0e-9
+    ? `${delta >= 0 ? '+' : '−'}${Math.abs(delta / baseline * 100).toFixed(1)}%`
+    : '';
+  if (!relative) return sign + magnitude;
+  return japanese
+    ? `${sign}${magnitude}（${relative}）`
+    : `${sign}${magnitude} (${relative})`;
+}
+function formatComparisonDetail(current, baseline, unit, baselineMonth = '', locale = uiLocale()) {
+  const japanese = isJapaneseLocale(locale);
+  const reference = baselineMonth
+    ? (japanese ? `基準月 ${baselineMonth}` : `Baseline ${baselineMonth}`)
+    : (japanese ? '前月' : 'Previous month');
+  const change = japanese ? '差' : 'Change';
+  return `${reference}${japanese ? '：' : ':'} ${formatVal(baseline, unit, locale)} · ${change} ${formatDelta(current, baseline, unit, locale)}`;
+}
+function formatTooltipComparison(current, baseline, unit, locale = uiLocale()) {
+  const japanese = isJapaneseLocale(locale);
+  return japanese
+    ? `基準値 ${formatVal(baseline, unit, locale)} · 差 ${formatDelta(current, baseline, unit, locale)}`
+    : `Baseline ${formatVal(baseline, unit, locale)} · Change ${formatDelta(current, baseline, unit, locale)}`;
+}
+function formatPolicyAnnotation(annotation, locale = uiLocale()) {
+  const japanese = isJapaneseLocale(locale);
+  const before = annotation.unit === '%' ? formatPercent(annotation.before) :
+    formatVal(annotation.before, annotation.unit, locale);
+  const after = annotation.unit === '%' ? formatPercent(annotation.after) :
+    formatVal(annotation.after, annotation.unit, locale);
+  return japanese
+    ? `${annotation.labelJa}を${before}から${after}へ変更`
+    : `${annotation.labelEn} changed from ${before} to ${after}`;
 }
 function niceTicks(min, max, count) {
   const span = Math.max(max - min, 1);
@@ -4183,7 +5616,8 @@ function niceTicks(min, max, count) {
   return ticks;
 }
 function currentPopSeries() {
-  return [...document.querySelectorAll('#popSubs .side-subtab.active')].map(b => popSeries[b.dataset.series]);
+  return [...document.querySelectorAll('#popSubs .side-subtab.active')]
+    .map(b => popSeries[b.dataset.series]).filter(Boolean);
 }
 function selectedStatsSeries(container, source) {
   return [...document.querySelectorAll(`${container} .side-subtab.active`)]
@@ -4193,9 +5627,7 @@ function selectedStatsSeries(container, source) {
 function seriesFor(key) {
   if (key === 'pop') {
     const selected = currentPopSeries();
-    if (selected.length) return selected.map(s => ({ ...s, unit:'人' }));
-    const d = chartData.pop;
-    return [{ name:d.name, color:d.color, values:d.values, unit:d.unit }];
+    return selected.map(s => ({ ...s, unit:'人' }));
   }
   if (key === 'zoning')
     return selectedStatsSeries('#zoningSubs', zoningSeries).map(series => ({ ...series, unit:'区画' }));
@@ -4211,20 +5643,55 @@ function seriesFor(key) {
     return selectedStatsSeries('#demandSubs', demandSeries).map(series => ({ ...series, unit:'%' }));
   if (key === 'rejections')
     return selectedStatsSeries('#rejectionSubs', rejectionSeries).map(series => ({ ...series, unit:'区画' }));
+  if (key === 'construction')
+    return selectedStatsSeries('#constructionSubs', constructionSeries).map(series => ({ ...series, unit:'棟' }));
   if (key === 'financeFlow')
     return selectedStatsSeries('#financeFlowSubs', financeFlowSeries).map(series => ({ ...series, unit:'$' }));
+  if (key === 'landValue')
+    return selectedStatsSeries('#landValueSubs', landValueSeries).map(series => ({ ...series, unit:'index' }));
+  if (key === 'policyTax')
+    return selectedStatsSeries('#policyTaxSubs', policyTaxSeries).map(series => ({ ...series, unit:'%' }));
+  if (key === 'policyFunding')
+    return selectedStatsSeries('#policyFundingSubs', policyFundingSeries).map(series => ({ ...series, unit:'%' }));
+  if (key === 'policyOutcomes')
+    return selectedStatsSeries('#policyOutcomeSubs', policyOutcomeSeries).map(series => ({ ...series, unit:'%' }));
   const d = chartData[key];
   return [{ name:d.name, color:d.color, values:d.values, unit:d.unit }];
 }
 
 function drawChart(key) {
-  const sourceSeries = seriesFor(key);
+  const requestedSeries = seriesFor(key);
+  const sourceSeries = requestedSeries.filter(series => series.values.length > 0);
   const requestedPeriod = Number(statsPeriod?.value ?? 12);
-  const availableCount = Math.max(2, Math.min(chartMonths.length,
-    ...sourceSeries.map(series => series.values.length)));
+  const availableCount = sourceSeries.length > 0
+    ? Math.min(chartMonths.length, ...sourceSeries.map(series => series.values.length))
+    : 0;
   const visibleCount = requestedPeriod > 0 ? Math.min(requestedPeriod, availableCount) : availableCount;
   const series = sourceSeries.map(item => ({ ...item, values:item.values.slice(-visibleCount) }));
   const visibleMonths = chartMonths.slice(-visibleCount);
+  const regionSel = document.getElementById('statsRegion');
+  const regionName = regionSel?.tagName === 'SELECT'
+    ? regionSel.options[regionSel.selectedIndex].text
+    : (regionSel?.textContent || '全市');
+  const periodName = statsPeriod?.options[statsPeriod.selectedIndex]?.text ?? '直近12か月';
+  statsChartLabel.textContent = uiText(chartData[key].label) + ' · ' + periodName + ' · ' + regionName;
+  chartLegend.innerHTML = (sourceSeries.length ? sourceSeries : requestedSeries)
+    .map(s => `<span><i style="background:${s.color}"></i>${uiText(s.name)}</span>`).join('');
+  statsChart.querySelectorAll('svg').forEach(s => s.remove());
+  if (availableCount === 0) {
+    chartEmpty.hidden = false;
+    chartSummary.innerHTML = '';
+    chartAnnotations.innerHTML = '';
+    statsScaleLabel.textContent = uiText('履歴なし');
+    chartCompare.classList.toggle('active', chartComparisonMonth != null);
+    chartCompare.textContent = chartComparisonMonth == null
+      ? uiText('グラフ上の月をクリックして比較')
+      : `${uiText('基準月')} ${chartComparisonMonth} · ${uiText('期間外')}`;
+    hideChartTip();
+    chartView = null;
+    return;
+  }
+  chartEmpty.hidden = true;
   const unit = series[0].unit;
   const all = series.flatMap(s => s.values);
   let min = Math.min(...all);
@@ -4232,8 +5699,16 @@ function drawChart(key) {
   let ticks;
   if (unit === '%') {
     min = 0;
-    max = 100;
-    ticks = [0, 25, 50, 75, 100];
+    if (key === 'policyTax') {
+      max = 20;
+      ticks = [0, 5, 10, 15, 20];
+    } else if (key === 'policyFunding') {
+      max = 200;
+      ticks = [0, 50, 100, 150, 200];
+    } else {
+      max = 100;
+      ticks = [0, 25, 50, 75, 100];
+    }
   } else {
     const pad = (max - min) * 0.12 || 1;
     min = min < 0 ? min - pad : Math.max(0, min - pad);
@@ -4245,7 +5720,7 @@ function drawChart(key) {
   const w = 640, h = 280;
   const x0 = 54, y0 = 18, x1 = 626, y1 = 242;
   const n = visibleMonths.length;
-  const xAt = i => x0 + i * (x1 - x0) / (n - 1);
+  const xAt = i => n === 1 ? (x0 + x1) * 0.5 : x0 + i * (x1 - x0) / (n - 1);
   const yAt = v => y1 - (v - min) / (max - min) * (y1 - y0);
   const grid = ticks.map(v => {
     const y = yAt(v);
@@ -4264,28 +5739,57 @@ function drawChart(key) {
     const fill = series.length === 1
       ? `<polygon points="${xAt(0)},${fillBase} ${pts} ${xAt(n-1)},${fillBase}" fill="${s.color}" opacity=".16"></polygon>`
       : '';
-    return `${fill}<polyline points="${pts}" fill="none" stroke="${s.color}" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"></polyline>`;
+    const singlePoint = n === 1
+      ? `<circle cx="${xAt(0)}" cy="${yAt(s.values[0])}" r="3.5" fill="${s.color}"></circle>` : '';
+    return `${fill}<polyline points="${pts}" fill="none" stroke="${s.color}" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"></polyline>${singlePoint}`;
   }).join('');
+  const visibleAnnotations = policyAnnotations.filter(annotation => visibleMonths.includes(annotation.month));
+  const annotationMonths = [...new Set(visibleAnnotations.map(annotation => annotation.month))];
+  const annotationMarkers = annotationMonths.map(month => {
+    const x = xAt(visibleMonths.indexOf(month));
+    return `<line x1="${x}" x2="${x}" y1="${y0}" y2="${y1}" stroke="rgba(255,179,71,.56)" stroke-width="1.2" stroke-dasharray="4 3"/>
+      <path d="M ${x - 4} ${y0} L ${x + 4} ${y0} L ${x} ${y0 + 6} Z" fill="#ffb347"/>`;
+  }).join('');
+  const comparisonIndex = chartComparisonMonth == null ? -1 : visibleMonths.indexOf(chartComparisonMonth);
+  const comparisonX = comparisonIndex >= 0 ? xAt(comparisonIndex) : x0;
   const tipEl = chartTip;
-  statsChart.querySelectorAll('svg').forEach(s => s.remove());
   statsChart.insertAdjacentHTML('afterbegin', `<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="xMidYMid meet">
     <line x1="${x0}" y1="${y0}" x2="${x0}" y2="${y1}" stroke="rgba(255,255,255,.22)"/>
     <line x1="${x0}" y1="${y1}" x2="${x1}" y2="${y1}" stroke="rgba(255,255,255,.22)"/>
     ${grid}
     ${xLabels}
+    ${annotationMarkers}
     ${lines}
+    <g id="chartCompareMarker" opacity="${comparisonIndex >= 0 ? 1 : 0}">
+      <line x1="${comparisonX}" x2="${comparisonX}" y1="${y0}" y2="${y1}" stroke="rgba(55,199,255,.82)" stroke-width="1.5"/>
+      <path d="M ${comparisonX - 5} ${y0} L ${comparisonX + 5} ${y0} L ${comparisonX} ${y0 + 7} Z" fill="#37c7ff"/>
+    </g>
     <g id="chartHover" opacity="0">
       <line id="chartHair" y1="${y0}" y2="${y1}" stroke="rgba(237,244,251,.45)" stroke-dasharray="3 3"/>
       ${series.map((s, i) => `<circle id="chartDot${i}" r="4" fill="${s.color}" stroke="#0b1118" stroke-width="1.5"></circle>`).join('')}
     </g>
   </svg>`);
   if (tipEl && tipEl.parentNode !== statsChart) statsChart.appendChild(tipEl);
-  const regionSel = document.getElementById('statsRegion');
-  const regionName = regionSel ? regionSel.options[regionSel.selectedIndex].text : '全市';
-  const periodName = statsPeriod?.options[statsPeriod.selectedIndex]?.text ?? '直近12か月';
-  statsChartLabel.textContent = chartData[key].label + ' · ' + periodName + ' · ' + regionName;
-  chartLegend.innerHTML = series.map(s => `<span><i style="background:${s.color}"></i>${s.name}</span>`).join('');
-  chartView = { key, series, months:visibleMonths, unit, x0, y0, x1, y1, min, max, xAt, yAt, n };
+  chartLegend.innerHTML = series.map(s => `<span><i style="background:${s.color}"></i>${uiText(s.name)}</span>`).join('');
+  statsScaleLabel.textContent = `${uiText('表示範囲')} ${axisLabel(min, unit)}–${axisLabel(max, unit)}`;
+  chartCompare.classList.toggle('active', chartComparisonMonth != null);
+  chartCompare.textContent = chartComparisonMonth == null
+    ? uiText('グラフ上の月をクリックして比較')
+    : comparisonIndex >= 0
+      ? `${uiText('基準月')} ${chartComparisonMonth} · ${uiText('クリックで解除')}`
+      : `${uiText('基準月')} ${chartComparisonMonth} · ${uiText('期間外')}`;
+  const referenceIndex = comparisonIndex >= 0 ? comparisonIndex : (n > 1 ? n - 2 : -1);
+  chartSummary.innerHTML = series.map(s => {
+    const latest = s.values[n - 1];
+    const comparison = referenceIndex >= 0
+      ? `<div class="d">${formatComparisonDetail(latest, s.values[referenceIndex], unit,
+          comparisonIndex >= 0 ? visibleMonths[comparisonIndex] : '')}</div>` : '';
+    return `<div class="chart-summary-item" style="--series-color:${s.color}"><div class="k">${uiText(s.name)}</div><div class="v">${formatVal(latest, unit)}</div>${comparison}</div>`;
+  }).join('');
+  chartAnnotations.innerHTML = visibleAnnotations.slice(-4).map(annotation =>
+    `<span>${annotation.month} · ${formatPolicyAnnotation(annotation)}</span>`).join('');
+  chartView = { key, series, months:visibleMonths, unit, x0, y0, x1, y1,
+    min, max, xAt, yAt, n, comparisonIndex, annotations:visibleAnnotations };
 }
 
 function svgPoint(svg, e) {
@@ -4303,8 +5807,8 @@ statsChart.addEventListener('mousemove', e => {
   const svg = statsChart.querySelector('svg');
   if (!svg) return;
   const p = svgPoint(svg, e);
-  const { x0, x1, n, series, months, unit, xAt, yAt } = chartView;
-  let i = Math.round((p.x - x0) / (x1 - x0) * (n - 1));
+  const { x0, x1, n, series, months, unit, xAt, yAt, comparisonIndex, annotations } = chartView;
+  let i = n === 1 ? 0 : Math.round((p.x - x0) / (x1 - x0) * (n - 1));
   i = Math.max(0, Math.min(n - 1, i));
   const x = xAt(i);
   document.getElementById('chartHair').setAttribute('x1', x);
@@ -4329,11 +5833,20 @@ statsChart.addEventListener('mousemove', e => {
       if (dot) dot.setAttribute('r', si === nearest ? 5.5 : 3.5);
     });
   }
-  chartTip.innerHTML = series.length === 1
-    ? `${date}: ${formatVal(series[0].values[i], unit)}`
-    : `<div class="tip-date">${date}</div>` + series.map((s, si) =>
-        `<div class="tip-row${si === nearest ? ' hot' : ''}"${si === nearest ? ` style="color:${s.color}"` : ''}>${s.name}: ${formatVal(s.values[i], unit)}</div>`
-      ).join('');
+  const comparisonHeader = comparisonIndex >= 0
+    ? (isJapaneseLocale()
+      ? `${date}（基準月 ${months[comparisonIndex]} と比較）`
+      : `${date} (compared with ${months[comparisonIndex]})`)
+    : date;
+  const tooltipRows = series.map((s, si) => {
+    const comparison = comparisonIndex >= 0
+      ? `<span class="tip-delta">${formatTooltipComparison(
+          s.values[i], s.values[comparisonIndex], unit)}</span>` : '';
+    return `<div class="tip-row${si === nearest ? ' hot' : ''}"${si === nearest ? ` style="color:${s.color}"` : ''}>${uiText(s.name)} ${formatVal(s.values[i], unit)}${comparison}</div>`;
+  }).join('');
+  const annotationRows = annotations.filter(annotation => annotation.month === date)
+    .map(annotation => `<div class="tip-row" style="color:#ffb347">${formatPolicyAnnotation(annotation)}</div>`).join('');
+  chartTip.innerHTML = `<div class="tip-date">${comparisonHeader}</div>${tooltipRows}${annotationRows}`;
   const box = statsChart.getBoundingClientRect();
   let left = e.clientX - box.left + 12;
   let top = e.clientY - box.top + 12;
@@ -4347,6 +5860,28 @@ statsChart.addEventListener('mousemove', e => {
   chartTip.style.transform = 'none';
 });
 statsChart.addEventListener('mouseleave', hideChartTip);
+statsChart.addEventListener('click', e => {
+  if (!chartView) return;
+  const svg = statsChart.querySelector('svg');
+  if (!svg) return;
+  const p = svgPoint(svg, e);
+  const { x0, x1, n, months, key } = chartView;
+  if (p.x < x0 || p.x > x1) return;
+  const index = n === 1 ? 0 : Math.max(0, Math.min(n - 1,
+    Math.round((p.x - x0) / (x1 - x0) * (n - 1))));
+  chartComparisonMonth = months[index];
+  hideChartTip();
+  drawChart(key);
+});
+chartCompare.onclick = () => {
+  chartComparisonMonth = null;
+  const active = document.querySelector('[data-nav="stats"] .side-tab.active');
+  if (active) drawChart(active.dataset.chart);
+};
+document.addEventListener('metroplex:localechange', () => {
+  const active = document.querySelector('[data-nav="stats"] .side-tab.active');
+  if (active?.dataset.chart) drawChart(active.dataset.chart);
+});
 
 function setStatsSubs(key) {
   document.getElementById('popSubs').classList.toggle('open', key === 'pop');
@@ -4412,6 +5947,7 @@ document.querySelectorAll('[data-nav]').forEach(group => {
 document.querySelectorAll('#popSubs .side-subtab').forEach(tab => {
   tab.onclick = () => {
     tab.classList.toggle('active');
+    if (!document.querySelector('#popSubs .side-subtab.active')) tab.classList.add('active');
     document.querySelector('[data-nav="stats"] .side-tab[data-chart="pop"]').classList.add('active');
     document.querySelectorAll('[data-nav="stats"] .side-tab').forEach(t => {
       if (t.dataset.chart !== 'pop') t.classList.remove('active');
@@ -4445,22 +5981,16 @@ document.querySelectorAll('.tax-row input').forEach(input => {
   });
 });
 
-function maintLabel(v) {
-  if (v >= 85) return ['健全', 'ok'];
-  if (v >= 70) return ['良好', 'ok'];
-  if (v >= 50) return ['注意', 'warn'];
-  return ['不足', 'danger'];
-}
 document.querySelectorAll('.maint-row input').forEach(input => {
   input.oninput = () => {
     const v = Number(input.value);
     input.parentElement.querySelector('strong').textContent = v + '%';
-    const state = input.parentElement.querySelector('.maint-state');
-    const [label, cls] = maintLabel(v);
-    state.textContent = label;
-    state.className = 'maint-state ' + cls;
-    updateBudgetLive();
   };
+  input.onchange = () => window.chrome?.webview?.postMessage({
+    type:'financeFunding',
+    service:Number(input.closest('.maint-row').dataset.fundingIndex),
+    funding:Number(input.value) / 100
+  });
 });
 
 function money(n) {
@@ -4540,10 +6070,30 @@ window.applyFinanceSnapshot = finance => {
   makeRows('financeRevenueRows', revenues, Number(finance.revenueTotal) || 0);
   makeRows('financeExpenseRows', expenses, Number(finance.expenseTotal) || 0);
   document.querySelectorAll('.tax-row[data-tax-index]').forEach(row => {
-    const rate = Number(finance.taxRates?.[Number(row.dataset.taxIndex)]) * 100;
+    const index = Number(row.dataset.taxIndex);
+    const rate = Number(finance.taxRates?.[index]) * 100;
     if (!Number.isFinite(rate)) return;
     row.querySelector('input').value = rate.toFixed(1);
     row.querySelector('strong').textContent = rate.toFixed(1) + '%';
+    const effective = Number(finance.effectiveTaxRates?.[index]) * 100;
+    const effectiveLabel = row.querySelector('.policy-effective');
+    if (effectiveLabel && Number.isFinite(effective)) {
+      effectiveLabel.textContent = `実効 ${effective.toFixed(1)}%`;
+      effectiveLabel.classList.toggle('pending', Math.abs(effective - rate) >= 0.05);
+    }
+  });
+  document.querySelectorAll('.maint-row[data-funding-index]').forEach(row => {
+    const index = Number(row.dataset.fundingIndex);
+    const target = Number(finance.civicFunding?.[index]) * 100;
+    if (!Number.isFinite(target)) return;
+    row.querySelector('input').value = target.toFixed(0);
+    row.querySelector('strong').textContent = target.toFixed(0) + '%';
+    const effective = Number(finance.effectiveCivicFunding?.[index]) * 100;
+    const effectiveLabel = row.querySelector('.policy-effective');
+    if (effectiveLabel && Number.isFinite(effective)) {
+      effectiveLabel.textContent = `実効 ${effective.toFixed(0)}%`;
+      effectiveLabel.classList.toggle('pending', Math.abs(effective - target) >= 0.5);
+    }
   });
   setText('debtBal', money(Number(finance.debt) || 0));
   setText('debtGdp', `収入比 ${((Number(finance.debtToRevenue) || 0) * 100).toFixed(1)}%`);
@@ -4710,10 +6260,6 @@ document.querySelectorAll('.adv-act').forEach(btn => {
   };
 });
 
-document.getElementById('statsRegion').onchange = () => {
-  const active = document.querySelector('[data-nav="stats"] .side-tab.active');
-  if (active) drawChart(active.dataset.chart);
-};
 statsPeriod.onchange = () => {
   const active = document.querySelector('[data-nav="stats"] .side-tab.active');
   if (active) drawChart(active.dataset.chart);
@@ -4896,30 +6442,114 @@ document.getElementById('demandBlock').onclick = () => {
 };
 
 const menuLayer = document.getElementById('menuLayer');
+const loadLayer = document.getElementById('loadLayer');
 const exitChoices = document.getElementById('exitChoices');
-const languageSettings = document.getElementById('languageSettings');
-const uiLanguage = document.getElementById('uiLanguage');
 const resetExitChoices = () => {
   exitChoices.hidden = true;
-  languageSettings.hidden = true;
   document.querySelectorAll('#menuLayer > .menu-window > .menu-item').forEach(button => { button.hidden = false; });
 };
 function openMenu() {
   resetExitChoices();
-  uiLanguage.value = window.MetroplexI18n?.locale || 'ja-JP';
   document.getElementById('menuCity').textContent = cityName.textContent.trim() || '蘇我';
   document.getElementById('menuNote').textContent = '';
   menuLayer.classList.add('open');
 }
-function closeMenu() { menuLayer.classList.remove('open'); resetExitChoices(); }
+function closeMenu() { menuLayer.classList.remove('open'); closeLoadDialog(); resetExitChoices(); }
+let saveCatalogSignature = '';
+function applySaveCatalog(entries = []) {
+  const catalog = Array.isArray(entries) ? entries : [];
+  const available = catalog.length > 0;
+  const locale = uiLocale();
+  const englishUi = locale.toLowerCase().startsWith('en');
+  const signature = `${locale}:${JSON.stringify(catalog)}`;
+  if (signature !== saveCatalogSignature) {
+    saveCatalogSignature = signature;
+    const list = document.getElementById('loadSlotList');
+    list.replaceChildren();
+    if (!available) {
+      const empty = document.createElement('div');
+      empty.className = 'load-empty';
+      empty.textContent = englishUi ? 'No saved city is available' : '保存された都市はありません';
+      list.append(empty);
+    } else {
+      const groups = new Map();
+      catalog.forEach(entry => {
+        const key = entry.cityId || entry.cityName || 'legacy';
+        if (!groups.has(key)) groups.set(key, []);
+        groups.get(key).push(entry);
+      });
+      groups.forEach(cityEntries => {
+        const group = document.createElement('section');
+        group.className = 'load-city-group';
+        const heading = document.createElement('div');
+        heading.className = 'load-city-heading';
+        const cityNameLabel = document.createElement('strong');
+        cityNameLabel.textContent = cityEntries[0]?.cityName || 'Metroplex';
+        const cityMeta = document.createElement('span');
+        const newestPopulation = Number(cityEntries[0]?.population || 0).toLocaleString(locale);
+        cityMeta.textContent = `${newestPopulation}${englishUi ? '' : '人'}`;
+        heading.append(cityNameLabel, cityMeta);
+        group.append(heading);
+        cityEntries.forEach(entry => {
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.className = 'menu-item load-save-button';
+          button.dataset.saveId = entry.id || '';
+          const label = document.createElement('span');
+          label.className = 'load-slot-label';
+          const kind = document.createElement('span');
+          kind.className = 'load-slot-name';
+          if (entry.importedLegacy) kind.textContent = englishUi
+            ? 'Legacy Save (Migrate on Load)' : '旧セーブ（新方式へ移行）';
+          else if (entry.kind === 'manual') kind.textContent = englishUi ? 'Normal Save' : '通常保存';
+          else kind.textContent = entry.generation > 0
+            ? (englishUi ? `Autosave (${entry.generation} older)` : `オートセーブ（${entry.generation}つ前）`)
+            : (englishUi ? 'Autosave (Latest)' : 'オートセーブ（最新）');
+          const city = document.createElement('span');
+          city.className = 'load-slot-city';
+          const year = String(entry.year || 0).padStart(4, '0');
+          const month = String(entry.month || 0).padStart(2, '0');
+          city.textContent = `${Number(entry.population || 0).toLocaleString(locale)}${englishUi ? '' : '人'} · ${year}/${month}`;
+          label.append(kind, city);
+          const state = document.createElement('span');
+          state.className = 'load-slot-state';
+          const modified = Number(entry.modifiedUnixSeconds || 0) * 1000;
+          state.textContent = modified > 0
+            ? new Intl.DateTimeFormat(locale, {month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'}).format(modified)
+            : (englishUi ? 'Available' : '利用可能');
+          if (entry.recoveredBackup) state.textContent += englishUi ? ' · Backup recovered' : ' · バックアップ復旧';
+          button.append(label, state);
+          button.onclick = () => {
+            if (!button.dataset.saveId) return;
+            window.chrome?.webview?.postMessage({type:'loadSave', id:button.dataset.saveId});
+            closeLoadDialog();
+          };
+          group.append(button);
+        });
+        list.append(group);
+      });
+    }
+  }
+  titleLoad.disabled = !available;
+  const pauseLoad = document.querySelector('[data-menu="load"]');
+  if (pauseLoad) pauseLoad.disabled = !available;
+}
+function openLoadDialog() { loadLayer.classList.add('open'); }
+function closeLoadDialog() { loadLayer.classList.remove('open'); }
+document.querySelectorAll('[data-load-open]').forEach(button => button.onclick = openLoadDialog);
+document.querySelector('[data-load-close]').onclick = closeLoadDialog;
 window.syncPauseMenu = open => {
   if (open) {
     if (!menuLayer.classList.contains('open')) openMenu();
   } else if (menuLayer.classList.contains('open')) closeMenu();
 };
 window.handlePauseMenuEscape = () => {
+  if (loadLayer.classList.contains('open')) {
+    closeLoadDialog();
+    return 'subview';
+  }
   if (!menuLayer.classList.contains('open')) return '';
-  if (!exitChoices.hidden || !languageSettings.hidden) {
+  if (!exitChoices.hidden) {
     resetExitChoices();
     return 'subview';
   }
@@ -4930,8 +6560,7 @@ document.getElementById('settingsBtn').onclick = openMenu;
 document.getElementById('saveBtn').onclick = () => {
   closeMenu();
 };
-uiLanguage.addEventListener('change', () => window.MetroplexI18n?.setLocale(uiLanguage.value));
-document.querySelectorAll('.menu-item').forEach(btn => {
+document.querySelectorAll('#menuLayer .menu-item').forEach(btn => {
   btn.onclick = () => {
     const act = btn.dataset.menu;
     if (act === 'resume') { closeMenu(); return; }
@@ -4942,17 +6571,13 @@ document.querySelectorAll('.menu-item').forEach(btn => {
     }
     if (act === 'exitDesktop' || act === 'exitTitle') { closeMenu(); return; }
     if (act === 'exitCancel') { resetExitChoices(); return; }
-    if (act === 'setting') {
-      languageSettings.hidden = !languageSettings.hidden;
-      uiLanguage.value = window.MetroplexI18n?.locale || 'ja-JP';
-      return;
-    }
+    if (act === 'setting') { closeMenu(); return; }
     if (act === 'save') {
       document.getElementById('menuNote').textContent = '保存しました';
       return;
     }
     if (act === 'load') {
-      closeMenu();
+      openLoadDialog();
       return;
     }
     const msg = { mods: 'MOD管理画面は準備中です。' };
@@ -4966,9 +6591,9 @@ menuLayer.addEventListener('click', e => {
   }
 });
 </script>
-<button id="assetBuilderOpen" style="position:fixed;left:18px;top:128px;z-index:40;background:#18362c;color:#dfffea;border:1px solid #5bd49a;border-radius:8px;padding:8px 12px">アセット</button>
-<section id="assetBuilderModal" hidden style="position:fixed;top:0;right:0;bottom:0;width:min(680px,56vw);z-index:80;background:#10201d;color:#e6f2ea;border-left:1px solid #5bd49a;padding:20px;box-shadow:-20px 0 80px #000b;font:13px sans-serif;overflow:auto">
-  <style>#assetBuilderModal button{color:#e6f2ea;background:#1b3b31;border:1px solid #5bd49a;border-radius:6px;padding:7px 9px;cursor:pointer}#assetBuilderModal button:hover{background:#285443}#assetBuilderModal input,#assetBuilderModal select{box-sizing:border-box;width:100%;color:#e6f2ea;background:#091713;border:1px solid #527d6c;border-radius:4px;padding:6px}#assetBuilderModal label{display:grid;gap:3px;color:#b9d7c8}#assetBuilderModal h2{color:#e6f2ea}#assetBuilderModal fieldset{display:grid;gap:8px;border:1px solid #315c4b;border-radius:7px;padding:10px}#assetBuilderModal legend{color:#72d9a4;padding:0 5px}#assetBuilderModal .asset-grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}#assetBuilderModal .asset-actions{display:flex;flex-wrap:wrap;gap:5px}#assetBuilderModal #assetBuilderClose{color:#e6f2ea;background:#263d35;border-color:#709789;font-size:18px;line-height:1;padding:5px 9px}#assetBuilderModal #assetBuilderStatus{color:#9ddbb8;background:#0b1b16;border:1px solid #315c4b;border-radius:5px;padding:8px;min-height:18px}#assetBuilderModal .asset-section-title{margin:10px 0 3px;color:#72d9a4;font-weight:700}#assetBuilderModal #assetObjectList button[aria-current="true"]{background:#39735b}</style>
+<button id="assetBuilderOpen" style="position:fixed;left:18px;top:128px;z-index:10;background:#2b3e49;color:#f0f2e9;border:1px solid;border-color:#78909d #0b141a #0b141a #78909d;border-radius:2px;padding:7px 11px;box-shadow:2px 2px 0 #0009;font:13px Tahoma,sans-serif">アセット</button>
+<section id="assetBuilderModal" hidden style="position:fixed;top:0;right:0;bottom:0;width:min(680px,56vw);z-index:80;background:#22323c;color:#f0f2e9;border-left:2px solid #78909d;padding:20px;box-shadow:-8px 0 0 #0009;font:13px Tahoma,sans-serif;overflow:auto">
+  <style>#assetBuilderModal button{color:#f0f2e9;background:#2b3e49;border:1px solid;border-color:#78909d #0b141a #0b141a #78909d;border-radius:2px;padding:7px 9px;cursor:pointer;box-shadow:1px 1px 0 #0009}#assetBuilderModal button:hover{background:#354b58}#assetBuilderModal input,#assetBuilderModal select{box-sizing:border-box;width:100%;color:#f0f2e9;background:#101a20;border:1px solid;border-color:#0b141a #78909d #78909d #0b141a;border-radius:0;padding:6px}#assetBuilderModal label{display:grid;gap:3px;color:#b5c0c4}#assetBuilderModal h2{color:#fff}#assetBuilderModal fieldset{display:grid;gap:8px;border:1px solid #78909d;border-radius:0;padding:10px}#assetBuilderModal legend{color:#66c8e8;padding:0 5px}#assetBuilderModal .asset-grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}#assetBuilderModal .asset-actions{display:flex;flex-wrap:wrap;gap:5px}#assetBuilderModal #assetBuilderClose{color:#f0f2e9;background:#2b3e49;font-size:18px;line-height:1;padding:5px 9px}#assetBuilderModal #assetBuilderStatus{color:#b5c0c4;background:#101a20;border:1px solid #0b141a;border-radius:0;padding:8px;min-height:18px}#assetBuilderModal .asset-section-title{margin:10px 0 3px;color:#66c8e8;font-weight:700}#assetBuilderModal #assetObjectList button[aria-current="true"]{background:#173b5d}</style>
   <header style="display:flex;justify-content:space-between;align-items:center"><h2 style="margin:0">アセットビルダー · Phase 1</h2><button id="assetBuilderClose" aria-label="アセットビルダーを閉じる">×</button></header>
   <p style="color:#9ddbb8">直方体などを組み合わせ、側面・屋根・底面へ建物テクスチャを割り当てます。プレビュー検証後、変更不能な実行用リビジョンを作成します。</p>
   <div style="display:grid;grid-template-columns:170px minmax(0,1fr);gap:14px;margin-top:12px">

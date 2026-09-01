@@ -61,6 +61,15 @@ float metroDistanceFog(float3 world_position) {
     return far_view * smoothstep(fog_start, fog_end, distance_xz);
 }
 
+uint buildingHash(uint value) {
+    value ^= value >> 16U;
+    value *= 0x7feb352dU;
+    value ^= value >> 15U;
+    value *= 0x846ca68bU;
+    value ^= value >> 16U;
+    return value;
+}
+
 uint textureSlice(uint surface, uint assetId, uint flags) {
     const uint materialVariant = (flags >> 8) & 15;
     const uint roofVariant = (flags >> 12) & 15;
@@ -179,10 +188,54 @@ float4 mainPS(PixelInput input) : SV_TARGET {
         detailedColor.a);
     color.rgb = applyVisualState(color.rgb, input.visualFlags);
     color.rgb = applyCityLighting(color.rgb, input.surface, input.visualFlags, input.worldPosition);
-    if (input.surface == 2 && (((input.visualFlags >> 16) & 1) != 0)) {
-        // Emission must remain above 1.0 in the HDR target; tone mapping and
-        // bloom decide its final footprint on screen.
-        color.rgb += float3(1.12f, 0.72f, 0.24f) * nightFactor;
+    if (input.surface == 2U && nightFactor > 0.001f) {
+        // A whole tower no longer switches on as one rectangle. Hash a stable
+        // room-sized world cell with the asset/window variants, then apply a
+        // use-aware schedule. This mirrors authored-growable windows while
+        // keeping the procedural instanced path free of per-room geometry.
+        const int roomX = int(floor(input.worldPosition.x / 3.1f));
+        const int roomY = int(floor(input.worldPosition.y / 3.0f));
+        const int roomZ = int(floor(input.worldPosition.z / 3.1f));
+        uint roomHash = buildingHash(input.assetId * 0x9e3779b9U ^
+            ((input.visualFlags >> 16U) & 15U) * 0x85ebca6bU);
+        roomHash = buildingHash(roomHash ^ asuint(roomX) * 0xc2b2ae35U);
+        roomHash = buildingHash(roomHash ^ asuint(roomY) * 0x27d4eb2fU);
+        roomHash = buildingHash(roomHash ^ asuint(roomZ) * 0x165667b1U);
+        const float roomRandom = float(roomHash & 0xffffU) / 65535.0f;
+        const float roomVariation = float((roomHash >> 16U) & 0xffU) / 255.0f;
+        const float normalizedDay = lightPadding0;
+        const uint use = input.assetId < 10U ? 0U : input.assetId < 20U ? 1U :
+            input.assetId < 30U ? 2U : input.assetId < 40U ? 4U : 3U;
+        float occupancy = 0.0f;
+        float3 emissionTint = float3(1.0f, 0.82f, 0.58f);
+        if (use == 0U) {
+            occupancy = normalizedDay < 0.22f ? 0.32f :
+                (normalizedDay > 0.72f ? 0.62f : 0.05f);
+            emissionTint = lerp(float3(1.00f, 0.72f, 0.46f),
+                float3(1.00f, 0.91f, 0.74f), roomVariation);
+        } else if (use == 1U || use == 4U) {
+            occupancy = normalizedDay < 0.20f ? 0.08f :
+                (normalizedDay > 0.62f ? (use == 4U ? 0.56f : 0.48f) : 0.12f);
+            emissionTint = lerp(float3(1.00f, 0.70f, 0.40f),
+                float3(0.84f, 0.91f, 1.00f), roomVariation * 0.48f);
+        } else if (use == 2U) {
+            occupancy = normalizedDay < 0.24f || normalizedDay > 0.72f ? 0.16f : 0.08f;
+            emissionTint = lerp(float3(1.00f, 0.65f, 0.36f),
+                float3(0.76f, 0.88f, 1.00f), roomVariation);
+        } else {
+            occupancy = normalizedDay < 0.22f ? 0.08f :
+                (normalizedDay < 0.34f ? 0.22f :
+                (normalizedDay < 0.75f ? 0.55f :
+                (normalizedDay < 0.88f ? 0.22f : 0.06f)));
+            emissionTint = lerp(float3(0.80f, 0.90f, 1.00f),
+                float3(1.00f, 0.82f, 0.56f), roomVariation);
+        }
+        if (roomRandom < occupancy) {
+            // Keep energy above one in the HDR target so bloom receives only
+            // actually occupied rooms instead of an entire luminous facade.
+            color.rgb += emissionTint * lerp(0.78f, 1.24f, roomVariation) *
+                nightFactor;
+        }
     }
     color.rgb = lerp(color.rgb, metroFogColor(), metroDistanceFog(input.worldPosition));
     return color;

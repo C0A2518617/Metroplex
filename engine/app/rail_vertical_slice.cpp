@@ -35,7 +35,8 @@ std::uint64_t mix_binding_hash(std::uint64_t hash, std::uint64_t value) noexcept
 
 bool is_operating_vehicle(rail::RailVehicleStatus status) noexcept {
     return status == rail::RailVehicleStatus::Running ||
-        status == rail::RailVehicleStatus::Dwelling;
+        status == rail::RailVehicleStatus::Dwelling ||
+        status == rail::RailVehicleStatus::SignalHeld;
 }
 
 bool valid_asset_revision(const assets::AssetRevision& revision) noexcept {
@@ -416,6 +417,7 @@ void RailVerticalSliceRuntime::refresh_train_presentation(const rail::RailNetwor
 
     std::size_t running = 0U;
     std::size_t dwelling = 0U;
+    std::size_t signal_held = 0U;
     std::size_t inactive = 0U;
     std::size_t invalid = 0U;
     std::size_t transition_limited = 0U;
@@ -427,6 +429,10 @@ void RailVerticalSliceRuntime::refresh_train_presentation(const rail::RailNetwor
             break;
         case rail::RailVehicleStatus::Dwelling:
             if (poses[index].valid) ++dwelling;
+            else ++invalid;
+            break;
+        case rail::RailVehicleStatus::SignalHeld:
+            if (poses[index].valid) ++signal_held;
             else ++invalid;
             break;
         case rail::RailVehicleStatus::ServiceInactive:
@@ -451,13 +457,17 @@ void RailVerticalSliceRuntime::refresh_train_presentation(const rail::RailNetwor
             "Train asset stopped: the rail route has too many short transitions");
         return;
     }
-    if (inactive != 0U || running + dwelling == 0U) {
+    if (inactive != 0U || running + dwelling + signal_held == 0U) {
         set_train_presentation(false,
             "Train asset is waiting for its rail service to be activated");
         return;
     }
     if (running == 0U && dwelling != 0U) {
         set_train_presentation(true, "Train is dwelling at a station");
+        return;
+    }
+    if (running == 0U && signal_held != 0U) {
+        set_train_presentation(true, "Train is held by fixed-block signalling");
         return;
     }
     set_train_presentation(true, "Train is running on its assigned rail service");
@@ -686,6 +696,26 @@ std::span<const rail::RailVehiclePose> RailVerticalSliceRuntime::train_poses() c
         train_vehicle_runtime_->poses();
 }
 
+std::optional<rail::RailVehicleRuntimePersistentState>
+RailVerticalSliceRuntime::capture_train_runtime_state() const {
+    if (train_vehicle_runtime_ == nullptr) return std::nullopt;
+    return train_vehicle_runtime_->capture_persistent_state();
+}
+
+bool RailVerticalSliceRuntime::restore_train_runtime_state(const rail::RailNetwork& network,
+    const rail::RailVehicleRuntimePersistentState& state, std::string* error) {
+    if (!train_loaded_ || train_vehicle_runtime_ == nullptr)
+        return fail("Train runtime must be rebuilt before restoring vehicle state", error);
+    std::string restore_error;
+    if (!train_vehicle_runtime_->restore_persistent_state(network, state, &restore_error))
+        return fail(restore_error.empty() ? "Train vehicle state restore failed" :
+            restore_error, error);
+    refresh_train_presentation(network);
+    invalidate_train_visual();
+    if (error != nullptr) error->clear();
+    return true;
+}
+
 bool RailVerticalSliceRuntime::append_static_visuals(graphics::RoadRenderMesh& rail_mesh,
     const rail::RailNetwork& network, double fallback_x, double fallback_z,
     double fallback_elevation, RailVerticalSliceMeshMetrics* metrics,
@@ -738,7 +768,8 @@ bool RailVerticalSliceRuntime::append_static_visuals(graphics::RoadRenderMesh& r
 }
 
 bool RailVerticalSliceRuntime::build_train_visuals(graphics::RoadRenderMesh& train_mesh,
-    RailVerticalSliceMeshMetrics* metrics) const {
+    RailVerticalSliceMeshMetrics* metrics, rail::RailServiceId hidden_service,
+    std::uint32_t hidden_trainset) const {
     if (metrics != nullptr) *metrics = {};
     train_mesh = {};
     if (train_visible_) {
@@ -746,14 +777,23 @@ bool RailVerticalSliceRuntime::build_train_visuals(graphics::RoadRenderMesh& tra
         const auto states = train_vehicle_runtime_->states();
         const auto poses = train_vehicle_runtime_->poses();
         if (states.empty() || states.size() != poses.size()) return false;
+        std::size_t visible_pose_count = 0U;
+        std::size_t hidden_pose_count = 0U;
         for (std::size_t index = 0U; index < poses.size(); ++index) {
             if (!poses[index].valid || !is_operating_vehicle(states[index].status)) continue;
+            ++visible_pose_count;
+            if (poses[index].service_id == hidden_service &&
+                poses[index].trainset_index == hidden_trainset) {
+                ++hidden_pose_count;
+                continue;
+            }
             const graphics::RailPresetPlacement placement{poses[index].x, poses[index].z,
                 poses[index].elevation, poses[index].heading_radians};
             const auto vehicle_mesh = graphics::build_commuter_train_visual(train_document_, placement);
             if (vehicle_mesh.vertices.empty() || !append_mesh(train_mesh, vehicle_mesh)) return false;
         }
-        if (train_mesh.vertices.empty()) return false;
+        if (train_mesh.vertices.empty() &&
+            (visible_pose_count == 0U || hidden_pose_count != visible_pose_count)) return false;
     }
     if (metrics != nullptr) {
         metrics->vertices = train_mesh.vertices.size();

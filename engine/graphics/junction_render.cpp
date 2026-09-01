@@ -398,6 +398,43 @@ void append_marking_quad(RoadRenderMesh& mesh, std::array<transport::RoadGeometr
         base, base + 2U, base + 3U});
 }
 
+void append_crosswalk_quad(RoadRenderMesh& mesh,
+    std::array<transport::RoadGeometryPoint, 4U> points,
+    std::array<float, 4U> stripe_coordinates, float stripe_duty,
+    const terrain::TerrainHeightfield* terrain, std::optional<double> deck_elevation,
+    std::uint32_t profile_code) {
+    if (polygon_area(points) < 0.0) {
+        std::swap(points[1], points[3]);
+        std::swap(stripe_coordinates[1], stripe_coordinates[3]);
+    }
+    const auto base = static_cast<std::uint32_t>(mesh.vertices.size());
+    const auto flags = static_cast<std::uint32_t>(RoadRenderJunction |
+        RoadRenderCorridorBand | RoadRenderLaneMarking | RoadRenderCrosswalk) |
+        (static_cast<std::uint32_t>(corridor::CorridorElementType::VehicleLane) <<
+            road_render_element_shift) |
+        (static_cast<std::uint32_t>(corridor::CorridorSurface::Asphalt) <<
+            road_render_surface_shift);
+    for (std::size_t index = 0U; index < points.size(); ++index) {
+        const auto point = points[index];
+        const auto height = junction_surface_height(terrain, deck_elevation, point,
+            road_surface_render_offset + road_crosswalk_render_offset);
+        // Alpha zero asks the junction shader to retain its neutral asphalt in
+        // the gaps. road_coordinates.x carries stripe phase and .y the duty
+        // cycle, allowing derivative antialiasing without dozens of tiny
+        // coplanar quads.
+        RoadRenderVertex vertex{{static_cast<float>(point.x), static_cast<float>(height),
+            static_cast<float>(point.y)}, {0.0F, 0.0F, 0.0F, 0.0F}};
+        vertex.road_coordinates[0] = stripe_coordinates[index];
+        vertex.road_coordinates[1] = stripe_duty;
+        vertex.road_profile = profile_code;
+        vertex.road_flags = flags;
+        mesh.vertices.push_back(vertex);
+        mesh.structural_values.push_back(0U);
+    }
+    mesh.indices.insert(mesh.indices.end(), {base, base + 1U, base + 2U,
+        base, base + 2U, base + 3U});
+}
+
 void append_crossing_infill_quad(RoadRenderMesh& mesh,
     std::array<transport::RoadGeometryPoint, 4U> points,
     const terrain::TerrainHeightfield* terrain, std::optional<double> deck_elevation,
@@ -578,8 +615,14 @@ double approach_priority_score(const ApproachWork& approach) noexcept {
 
 void assign_junction_control(std::vector<ApproachWork>& approaches, RoadJunctionControl& control) {
     if (approaches.size() < 3U) return;
+    const auto presentation_class = [](const ApproachWork& approach) noexcept {
+        return road_presentation_profile(*approach.runtime).road_class;
+    };
+    const auto carries_major_traffic = [&](const ApproachWork& approach) noexcept {
+        return presentation_class(approach) >= RoadPresentationClass::Collector;
+    };
     const bool all_local = std::all_of(approaches.begin(), approaches.end(), [](const auto& approach) {
-        return approach.runtime->visual_style.legacy_profile_code == 1U;
+        return road_presentation_profile(*approach.runtime).road_class == RoadPresentationClass::Local;
     });
     if (all_local) {
         control = RoadJunctionControl::Uncontrolled;
@@ -623,18 +666,22 @@ void assign_junction_control(std::vector<ApproachWork>& approaches, RoadJunction
         return left.runtime->visual_style.legacy_profile_code < right.runtime->visual_style.legacy_profile_code;
     })->runtime->visual_style.legacy_profile_code;
     const auto controlled_approaches = std::count_if(approaches.begin(), approaches.end(), [](const auto& approach) {
-        return approach.runtime->visual_style.legacy_profile_code >= 2U;
+        return road_presentation_profile(*approach.runtime).road_class >= RoadPresentationClass::Collector;
     });
-    // Japanese collector/arterial junctions commonly use signals at both
-    // four-way and T layouts. Two substantial opposing/connecting approaches
-    // are enough; a single collector meeting local streets remains priority
-    // controlled so tiny neighbourhood junctions do not grow signal forests.
-    if ((approaches.size() >= 4U && minimum_code == maximum_code && maximum_code >= 2U) ||
-        controlled_approaches >= 2 || maximum_code == 3U) {
+    // Signals and zebra markings represent a crossing between substantial
+    // streets, not every local mouth along one avenue. Requiring a third major
+    // approach keeps all-major T/cross junctions controlled while an ordinary
+    // arterial-through-local node remains a quiet priority junction.
+    const bool equal_major_cross = approaches.size() >= 4U &&
+        minimum_code == maximum_code && maximum_code >= 2U;
+    if (equal_major_cross || controlled_approaches >= 3) {
         control = RoadJunctionControl::SignalizedPresentation;
         for (auto& approach : approaches) {
             approach.output.stop_control = true;
-            approach.output.pedestrian_crossing = true;
+            // Crosswalks follow the same hierarchy as signals. Local mouths
+            // at a signalized arterial junction remain traversable but do
+            // not replicate zebra furniture on every neighbourhood leg.
+            approach.output.pedestrian_crossing = carries_major_traffic(approach);
         }
         return;
     }
@@ -645,13 +692,22 @@ void assign_junction_control(std::vector<ApproachWork>& approaches, RoadJunction
     for (std::size_t index = 0U; index < approaches.size(); ++index) {
         if (index == first_priority || index == second_priority) continue;
         approaches[index].output.stop_control = true;
-        approaches[index].output.pedestrian_crossing = true;
+        approaches[index].output.pedestrian_crossing = carries_major_traffic(approaches[index]);
     }
-    // At a T junction the crossing opposite the terminating road is still a
-    // real pedestrian desire line. Mark every sidewalk-bearing mouth for a
-    // crossing; stop control remains only on the non-priority vehicle leg.
-    if (approaches.size() == 3U) {
-        for (auto& approach : approaches) approach.output.pedestrian_crossing = true;
+    // Preserve one purposeful crossing for a terminating or turning major
+    // approach. The only suppressed case is a straight major axis through
+    // otherwise local streets; repeating a zebra at every such node creates
+    // the fixture's former barcode pattern.
+    std::vector<const ApproachWork*> major_approaches;
+    for (const auto& approach : approaches)
+        if (carries_major_traffic(approach)) major_approaches.push_back(&approach);
+    const bool straight_major_axis = major_approaches.size() == 2U &&
+        std::abs(pi - angle_separation(major_approaches[0]->output.angle,
+            major_approaches[1]->output.angle)) <= 0.25;
+    if (!straight_major_axis) {
+        for (auto& approach : approaches) {
+            if (carries_major_traffic(approach)) approach.output.pedestrian_crossing = true;
+        }
     }
 }
 
@@ -885,26 +941,11 @@ RoadJunctionGeometry build_road_junction_geometry(const transport::RoadNetworkSo
     if (result.footprint.size() < 3U) return result;
     auto triangles = triangulate(result.footprint, result.used_convex_hull_fallback);
     if (triangles.empty()) return result;
-    const auto profile_asphalt = [](std::uint32_t code) {
-        return code == 1U ? std::array{0.18F, 0.19F, 0.20F} :
-            (code == 2U ? std::array{0.16F, 0.17F, 0.18F} :
-            (code == 3U ? std::array{0.20F, 0.20F, 0.19F} :
-                std::array{0.12F, 0.13F, 0.15F}));
-    };
-    const auto approach_asphalt = [&](transport::RoadGeometryPoint point) {
-        const ApproachWork* nearest = &approaches.front();
-        auto best = distance_squared(point, nearest->output.cutback.center);
-        for (const auto& approach : approaches) {
-            const auto candidate = distance_squared(point, approach.output.cutback.center);
-            if (candidate < best - junction_epsilon ||
-                (std::abs(candidate - best) <= junction_epsilon &&
-                    approach.output.segment_id < nearest->output.segment_id)) {
-                nearest = &approach;
-                best = candidate;
-            }
-        }
-        return profile_asphalt(nearest->runtime->visual_style.legacy_profile_code);
-    };
+    // One neutral junction-floor albedo prevents profile colors from being
+    // interpolated across the ear triangles as large dark wedges. Road class
+    // remains readable on each approach; only the shared asphalt core is
+    // intentionally uniform.
+    constexpr std::array<float, 3> junction_asphalt{0.17F, 0.18F, 0.185F};
     result.mesh.vertices.reserve(result.footprint.size() + triangles.size() / 3U);
     result.mesh.structural_values.reserve(result.mesh.vertices.capacity());
     for (const auto point : result.footprint) {
@@ -914,9 +955,9 @@ RoadJunctionGeometry build_road_junction_geometry(const transport::RoadNetworkSo
         // adjoining sweep mesh.  The explicit semantic also gives the shader
         // a stable material when a custom corridor has no legacy profile code;
         // the neutral vertex colour is the safe fallback for debug pipelines.
-        const auto asphalt = approach_asphalt(point);
         RoadRenderVertex vertex{{static_cast<float>(point.x), static_cast<float>(height),
-            static_cast<float>(point.y)}, {asphalt[0], asphalt[1], asphalt[2], 1.0F}};
+            static_cast<float>(point.y)}, {junction_asphalt[0], junction_asphalt[1],
+                junction_asphalt[2], 1.0F}};
         vertex.road_profile = profile_code;
         vertex.road_flags = static_cast<std::uint32_t>(RoadRenderJunction | RoadRenderCorridorBand) |
             (static_cast<std::uint32_t>(corridor::CorridorElementType::VehicleLane) <<
@@ -1190,12 +1231,14 @@ RoadJunctionGeometry build_road_junction_geometry(const transport::RoadNetworkSo
             const auto stripe_count = metre_scale ?
                 std::clamp<std::size_t>(static_cast<std::size_t>(std::floor(
                     (crossing_width + target_gap) / (target_bar + target_gap))), 3U, 40U) : 4U;
-            const auto used_width = static_cast<double>(stripe_count) * target_bar +
+            const auto target_used_width = static_cast<double>(stripe_count) * target_bar +
                 static_cast<double>(stripe_count - 1U) * target_gap;
-            const auto margin = std::max(0.0, (crossing_width - used_width) * 0.5);
-            const auto fitted_bar = used_width <= crossing_width ? target_bar :
+            const auto fitted_bar = target_used_width <= crossing_width ? target_bar :
                 crossing_width / static_cast<double>(stripe_count * 2U - 1U);
-            const auto fitted_gap = used_width <= crossing_width ? target_gap : fitted_bar;
+            const auto fitted_gap = target_used_width <= crossing_width ? target_gap : fitted_bar;
+            const auto used_width = static_cast<double>(stripe_count) * fitted_bar +
+                static_cast<double>(stripe_count - 1U) * fitted_gap;
+            const auto margin = std::max(0.0, (crossing_width - used_width) * 0.5);
 
             // A raised median is cut back through the zebra crossing and its
             // adjacent stop-line clearance. Keep that entire opening paved at
@@ -1226,22 +1269,26 @@ RoadJunctionGeometry build_road_junction_geometry(const transport::RoadNetworkSo
                 ++result.median_crossing_infills;
             }
 
-            for (std::size_t stripe = 0U; stripe < stripe_count; ++stripe) {
-                const auto lateral = crossing_minimum + margin + fitted_bar * 0.5 +
-                    static_cast<double>(stripe) * (fitted_bar + fitted_gap);
-                const auto center = add_scaled(anchors.crosswalk_center, approach.normal, lateral);
-                append_marking_quad(result.mesh, {
-                    add_scaled(add_scaled(center, approach.direction, -crosswalk_depth * 0.5),
-                        approach.normal, -fitted_bar * 0.5),
-                    add_scaled(add_scaled(center, approach.direction, crosswalk_depth * 0.5),
-                        approach.normal, -fitted_bar * 0.5),
-                    add_scaled(add_scaled(center, approach.direction, crosswalk_depth * 0.5),
-                        approach.normal, fitted_bar * 0.5),
-                    add_scaled(add_scaled(center, approach.direction, -crosswalk_depth * 0.5),
-                        approach.normal, fitted_bar * 0.5)},
-                    terrain, junction_deck_elevation, profile_code, RoadRenderCrosswalk);
-                ++result.crosswalk_stripes;
-            }
+            const auto stripe_period = fitted_bar + fitted_gap;
+            const auto stripe_duty = static_cast<float>(fitted_bar / stripe_period);
+            const auto stripe_phase_start = (1.0F - stripe_duty) * 0.5F;
+            const auto stripe_phase_end = stripe_phase_start +
+                static_cast<float>(used_width / stripe_period);
+            const auto crossing_start = crossing_minimum + margin;
+            const auto crossing_end = crossing_start + used_width;
+            const auto center = anchors.crosswalk_center;
+            append_crosswalk_quad(result.mesh, {
+                add_scaled(add_scaled(center, approach.direction, -crosswalk_depth * 0.5),
+                    approach.normal, crossing_start),
+                add_scaled(add_scaled(center, approach.direction, crosswalk_depth * 0.5),
+                    approach.normal, crossing_start),
+                add_scaled(add_scaled(center, approach.direction, crosswalk_depth * 0.5),
+                    approach.normal, crossing_end),
+                add_scaled(add_scaled(center, approach.direction, -crosswalk_depth * 0.5),
+                    approach.normal, crossing_end)},
+                {stripe_phase_start, stripe_phase_start, stripe_phase_end, stripe_phase_end},
+                stripe_duty, terrain, junction_deck_elevation, profile_code);
+            result.crosswalk_stripes += stripe_count;
 
             // Connect the zebra crossing to both sidewalks.  The ramp's two
             // carriageway-side vertices sit nearly at road level and its outer

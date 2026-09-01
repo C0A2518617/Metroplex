@@ -60,7 +60,7 @@ int main() {
     const auto first_pose = runtime.poses().front();
     double maximum_displacement = 0.0;
     bool saw_running = false;
-    for (std::uint64_t tick = 1U; tick <= 120U; ++tick) {
+    for (std::uint64_t tick = 1U; tick <= 500U; ++tick) {
         network.tick(tick);
         const auto result = runtime.tick(network);
         CHECK(result.invalid_vehicles == 0U && result.inactive_vehicles == 0U &&
@@ -70,7 +70,7 @@ int main() {
             std::hypot(pose.x - first_pose.x, pose.z - first_pose.z));
         saw_running = saw_running || !pose.dwelling;
     }
-    CHECK(runtime.states().front().fixed_ticks_elapsed == 120U);
+    CHECK(runtime.states().front().fixed_ticks_elapsed == 500U);
     CHECK(saw_running && maximum_displacement > 0.25);
     return 0;
 }

@@ -16,6 +16,24 @@ std::uint64_t mix(std::uint64_t hash, std::uint64_t value) noexcept { return (ha
 std::uint64_t bits(double value) noexcept { return std::bit_cast<std::uint64_t>(value); }
 std::uint64_t splitmix64(std::uint64_t value) noexcept { value += 0x9E3779B97F4A7C15ULL; value = (value ^ (value >> 30U)) * 0xBF58476D1CE4E5B9ULL; value = (value ^ (value >> 27U)) * 0x94D049BB133111EBULL; return value ^ (value >> 31U); }
 bool finite_nonnegative(double value) noexcept { return std::isfinite(value) && value >= 0.0; }
+double healthy_committed_vacancy(BuildingUse use) noexcept {
+    switch (use) {
+    case BuildingUse::Residential: return 0.12;
+    case BuildingUse::Commercial: return 0.16;
+    case BuildingUse::Industrial: return 0.20;
+    case BuildingUse::Mixed: return 0.14;
+    case BuildingUse::Office: return 0.16;
+    default: return 0.16;
+    }
+}
+bool committed_market_can_expand(const ParcelDevelopmentInput& input,
+    BuildingUse use) noexcept {
+    const auto index = static_cast<std::size_t>(use);
+    if (index >= BuildingUseCount || input.committed_capacity[index] <= 0.0)
+        return true;
+    return std::clamp(input.committed_vacancy[index], 0.0, 1.0) <=
+        healthy_committed_vacancy(use);
+}
 double rectangular_orientation_delta(double left, double right) noexcept {
     constexpr double pi = 3.14159265358979323846;
     // A rectangular lot occupies the same ground after a half turn. Treat that
@@ -23,7 +41,10 @@ double rectangular_orientation_delta(double left, double right) noexcept {
     // occupied building instead of producing a second overlapping parcel.
     return std::abs(std::remainder(left - right, pi));
 }
-bool footprints_overlap(const ParcelFootprint& left, const ParcelFootprint& right) noexcept {
+} // namespace
+
+bool parcel_footprints_overlap(const ParcelFootprint& left,
+    const ParcelFootprint& right) noexcept {
     const auto left_x = std::array{std::cos(left.rotation), std::sin(left.rotation)};
     const auto left_z = std::array{-std::sin(left.rotation), std::cos(left.rotation)};
     const auto right_x = std::array{std::cos(right.rotation), std::sin(right.rotation)};
@@ -45,6 +66,59 @@ bool footprints_overlap(const ParcelFootprint& left, const ParcelFootprint& righ
     }
     return true;
 }
+
+bool parcel_footprint_intersects_segment(const ParcelFootprint& footprint,
+    double first_x, double first_z, double second_x, double second_z,
+    double expansion) noexcept {
+    if (!std::isfinite(first_x) || !std::isfinite(first_z) ||
+        !std::isfinite(second_x) || !std::isfinite(second_z) ||
+        !std::isfinite(expansion) || expansion < 0.0 ||
+        !std::isfinite(footprint.center_x) || !std::isfinite(footprint.center_z) ||
+        !std::isfinite(footprint.width) || !std::isfinite(footprint.depth) ||
+        !std::isfinite(footprint.rotation) || footprint.width < 0.0 ||
+        footprint.depth < 0.0) return false;
+
+    const double cosine = std::cos(footprint.rotation);
+    const double sine = std::sin(footprint.rotation);
+    const auto local = [&](double x, double z) {
+        const double dx = x - footprint.center_x;
+        const double dz = z - footprint.center_z;
+        return std::array<double, 2U>{dx * cosine + dz * sine,
+            -dx * sine + dz * cosine};
+    };
+    const auto first = local(first_x, first_z);
+    const auto second = local(second_x, second_z);
+    const double dx = second[0] - first[0];
+    const double dz = second[1] - first[1];
+    const double half_x = footprint.width * 0.5 + expansion;
+    const double half_z = footprint.depth * 0.5 + expansion;
+    double minimum = 0.0;
+    double maximum = 1.0;
+    const auto clip = [&](double p, double q) {
+        if (std::abs(p) <= 1.0e-12) return q >= 0.0;
+        const double ratio = q / p;
+        if (p < 0.0) minimum = std::max(minimum, ratio);
+        else maximum = std::min(maximum, ratio);
+        return minimum <= maximum;
+    };
+    return clip(-dx, first[0] + half_x) &&
+        clip(dx, half_x - first[0]) &&
+        clip(-dz, first[1] + half_z) &&
+        clip(dz, half_z - first[1]);
+}
+
+bool parcel_footprint_intersects_polyline(const ParcelFootprint& footprint,
+    std::span<const std::array<double, 2U>> points, double expansion) noexcept {
+    if (points.size() < 2U) return false;
+    for (std::size_t index = 1U; index < points.size(); ++index) {
+        if (parcel_footprint_intersects_segment(footprint,
+                points[index - 1U][0], points[index - 1U][1],
+                points[index][0], points[index][1], expansion)) return true;
+    }
+    return false;
+}
+
+namespace {
 std::size_t use_index(BuildingUse use) noexcept { return static_cast<std::size_t>(use); }
 assets::GrowableBuildingUse growable_use(BuildingUse use) noexcept {
     switch (use) {
@@ -214,7 +288,7 @@ std::uint64_t ParcelBuildingSystem::rebuild_dirty(std::span<const ParcelFormatio
             std::erase_if(formed, [&](const ParcelRecord& candidate) {
                 return std::any_of(replacement.begin(), replacement.end(),
                     [&](const ParcelRecord& existing) {
-                        return footprints_overlap(candidate.footprint, existing.footprint);
+                        return parcel_footprints_overlap(candidate.footprint, existing.footprint);
                     });
             });
             for (auto& parcel : formed) {
@@ -258,6 +332,25 @@ BuildingReference ParcelBuildingSystem::create_building(ParcelReference parcel_r
     if (!defer_metric_refresh_) refresh_metrics(); return parcel->building;
 }
 
+std::vector<BuildingReference> ParcelBuildingSystem::create_buildings(
+    std::span<const BuildingCreationRequest> requests) {
+    std::vector<BuildingReference> results;
+    results.reserve(requests.size());
+    const bool previous_defer = defer_metric_refresh_;
+    defer_metric_refresh_ = true;
+    try {
+        for (const auto& request : requests)
+            results.push_back(create_building(request.parcel, request.prototype));
+    } catch (...) {
+        defer_metric_refresh_ = previous_defer;
+        if (!previous_defer) refresh_metrics();
+        throw;
+    }
+    defer_metric_refresh_ = previous_defer;
+    if (!previous_defer) refresh_metrics();
+    return results;
+}
+
 std::array<double, BuildingUseCount> ParcelBuildingSystem::pressure_for(const ParcelRecord& parcel,
     const ParcelDevelopmentInput& input) const noexcept {
     std::array<double, BuildingUseCount> result{};
@@ -267,7 +360,10 @@ std::array<double, BuildingUseCount> ParcelBuildingSystem::pressure_for(const Pa
         const double utility = std::clamp(utility_core + (use == static_cast<std::size_t>(BuildingUse::Commercial) ? input.utility_service[4] * 0.10 : 0.0), 0.0, 1.0);
         const double freight = use == static_cast<std::size_t>(BuildingUse::Industrial) || use == static_cast<std::size_t>(BuildingUse::Commercial) || use == static_cast<std::size_t>(BuildingUse::Mixed)
             ? input.freight_accessibility : 0.5;
-        const double vacancy_penalty = std::clamp(input.vacancy[use], 0.0, 1.0) * 0.30;
+        const double vacancy_penalty = std::max(
+            std::clamp(input.vacancy[use], 0.0, 1.0),
+            input.committed_capacity[use] > 0.0 ?
+                std::clamp(input.committed_vacancy[use], 0.0, 1.0) : 0.0) * 0.30;
         const double space_penalty = std::clamp(input.available_floor_space[use] /
             std::max(1.0, parcel.area * 8.0), 0.0, 1.0) * 0.12;
         const double tax_burden = use == static_cast<std::size_t>(BuildingUse::Office) ? input.office_tax_burden : input.tax_burden;
@@ -310,6 +406,12 @@ DevelopmentRejectionReason ParcelBuildingSystem::rejection_for(const ParcelRecor
     if (!starter_home && input.land_value < config_.minimum_land_value)
         return DevelopmentRejectionReason::LandValueTooLow;
     if ((use == BuildingUse::Industrial || use == BuildingUse::Commercial) && input.freight_accessibility < config_.minimum_freight_access) return DevelopmentRejectionReason::FreightConstraint;
+    // A permit is a supply commitment. Do not issue another one while the
+    // active + construction pipeline already leaves more than a healthy
+    // market buffer vacant. The starter home is the only exception needed to
+    // bootstrap an empty city.
+    if (!starter_home && !committed_market_can_expand(input, use))
+        return DevelopmentRejectionReason::InsufficientDevelopmentPressure;
     if (!starter_home && pressure < config_.development_threshold)
         return DevelopmentRejectionReason::InsufficientDevelopmentPressure;
     return DevelopmentRejectionReason::None;
@@ -346,7 +448,8 @@ BuildingReference ParcelBuildingSystem::start_development(ParcelRecord& parcel, 
 bool ParcelBuildingSystem::start_redevelopment(BuildingEntity& building,
     const ParcelDevelopmentInput& input, std::uint64_t tick_value) {
     if (building.development_level == DevelopmentDensity::High ||
-        !input.development_enabled || input.construction_material_availability < 0.25) return false;
+        !input.development_enabled || input.construction_material_availability < 0.25 ||
+        !committed_market_can_expand(input, building.land_use)) return false;
     auto* parcel = find(building.parcel);
     if (parcel == nullptr) return false;
     building.development_level = building.development_level == DevelopmentDensity::Low ?
@@ -512,6 +615,27 @@ bool ParcelBuildingSystem::demolish(BuildingReference reference) {
     refresh_metrics(); return true;
 }
 
+ParcelFootprint fitted_building_occupancy_footprint(
+    const ParcelFootprint& parcel, double authored_width, double authored_depth,
+    double selected_scale) noexcept {
+    if (!std::isfinite(parcel.width) || !std::isfinite(parcel.depth) ||
+        !std::isfinite(authored_width) || !std::isfinite(authored_depth) ||
+        !std::isfinite(selected_scale) || parcel.width <= 0.0 || parcel.depth <= 0.0 ||
+        authored_width <= 0.0 || authored_depth <= 0.0 || selected_scale <= 0.0)
+        return parcel;
+    const auto parcel_fit_scale = std::min(parcel.width / authored_width,
+        parcel.depth / authored_depth);
+    const auto scale = std::max(0.05, std::min(selected_scale, parcel_fit_scale));
+    const auto building_width = std::min(parcel.width,
+        std::max(1.0, authored_width * scale));
+    const auto building_depth = std::min(parcel.depth,
+        std::max(1.0, authored_depth * scale));
+    auto occupied = parcel;
+    occupied.width = building_width;
+    occupied.depth = building_depth;
+    return occupied;
+}
+
 const ParcelRecord* ParcelBuildingSystem::find(ParcelReference reference) const noexcept { const auto it = parcel_index_by_id_.find(reference.id); if (it == parcel_index_by_id_.end() || it->second >= parcels_.size()) return nullptr; const auto& parcel = parcels_[it->second]; return parcel.generation == reference.generation ? &parcel : nullptr; }
 const BuildingEntity* ParcelBuildingSystem::find(BuildingReference reference) const noexcept { const auto it = std::lower_bound(buildings_.begin(), buildings_.end(), reference.id, [](const auto& value, BuildingId id) { return value.id < id; }); return it != buildings_.end() && it->id == reference.id && it->generation == reference.generation ? &*it : nullptr; }
 ParcelRecord* ParcelBuildingSystem::find(ParcelReference reference) noexcept { return const_cast<ParcelRecord*>(std::as_const(*this).find(reference)); }
@@ -519,6 +643,24 @@ BuildingEntity* ParcelBuildingSystem::find(BuildingReference reference) noexcept
 
 std::span<const ParcelRecord> ParcelBuildingSystem::parcels_for_chunk(std::uint32_t chunk_index) const noexcept {
     if (chunk_index >= parcel_begin_by_chunk_.size()) return {}; return std::span<const ParcelRecord>(parcels_).subspan(parcel_begin_by_chunk_[chunk_index], parcel_count_by_chunk_[chunk_index]);
+}
+
+bool ParcelBuildingSystem::occupied_footprint_intersects(
+    const ParcelFootprint& footprint) const noexcept {
+    return std::any_of(parcels_.begin(), parcels_.end(), [&](const ParcelRecord& parcel) {
+        return parcel.building.id != 0U &&
+            parcel_footprints_overlap(parcel.footprint, footprint);
+    });
+}
+
+bool ParcelBuildingSystem::occupied_corridor_intersects(
+    std::span<const std::array<double, 2U>> points, double half_width) const noexcept {
+    if (!std::isfinite(half_width) || half_width < 0.0 || points.size() < 2U)
+        return false;
+    return std::any_of(parcels_.begin(), parcels_.end(), [&](const ParcelRecord& parcel) {
+        return parcel.building.id != 0U &&
+            parcel_footprint_intersects_polyline(parcel.footprint, points, half_width);
+    });
 }
 
 void ParcelBuildingSystem::rebuild_chunk_index() {
@@ -661,7 +803,29 @@ bool ParcelBuildingSystem::restore_persistent_state(const ParcelBuildingPersiste
     // configurations and all authoritative building/parcel state.
     restored_config.maximum_starts = std::min(
         restored_config.maximum_starts, config_.maximum_starts);
+    // Pre-reform saves evaluated development every tick and completed a
+    // building in 32/64/96 ticks. Migrate only those known fast defaults so
+    // intentional custom configurations remain authoritative.
+    if (restored_config.update_period <= 8U && config_.update_period >= 20U)
+        restored_config.update_period = config_.update_period;
+    if (restored_config.construction_duration_low <= 32U &&
+        restored_config.construction_duration_medium <= 64U &&
+        restored_config.construction_duration_high <= 96U &&
+        config_.construction_duration_low >= 400U) {
+        restored_config.construction_duration_low = config_.construction_duration_low;
+        restored_config.construction_duration_medium = config_.construction_duration_medium;
+        restored_config.construction_duration_high = config_.construction_duration_high;
+    }
     ParcelBuildingSystem candidate(state.dirty_chunks.size(), restored_config); candidate.parcels_ = state.parcels; candidate.buildings_ = state.buildings; candidate.dirty_chunks_ = state.dirty_chunks; candidate.parcel_begin_by_chunk_ = state.parcel_begin_by_chunk; candidate.parcel_count_by_chunk_ = state.parcel_count_by_chunk; candidate.metrics_ = state.metrics; candidate.next_parcel_id_ = state.next_parcel_id; candidate.next_building_id_ = state.next_building_id; candidate.chunk_aggregates_ = state.chunk_aggregates; candidate.municipality_aggregates_ = state.municipality_aggregates; candidate.parcel_cursor_ = state.parcel_cursor; candidate.building_cursor_ = state.building_cursor; candidate.last_update_tick_ = state.last_update_tick; candidate.has_update_tick_ = state.has_update_tick; candidate.asset_bindings_ = state.asset_bindings;
+    for (auto& building : candidate.buildings_) {
+        if (building.lifecycle != BuildingLifecycleState::UnderConstruction ||
+            building.construction_duration > 96U) continue;
+        building.construction_duration = building.development_level == DevelopmentDensity::High ?
+            restored_config.construction_duration_high :
+            building.development_level == DevelopmentDensity::Medium ?
+                restored_config.construction_duration_medium :
+                restored_config.construction_duration_low;
+    }
     candidate.rebuild_chunk_index(); if (!candidate.validate_invariants()) return fail("invalid parcel/building persistent state"); candidate.recompute_hash(); if (state.metrics.state_hash != 0U && candidate.metrics_.state_hash != state.metrics.state_hash) return fail("parcel/building state hash mismatch"); *this = std::move(candidate); return true;
 }
 

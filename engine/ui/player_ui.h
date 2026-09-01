@@ -23,7 +23,42 @@ namespace metroplex::ui {
 enum class BuildCategory : std::uint8_t { Roads, Rail, Zoning, Utilities, Civic, Demolition, Data };
 enum class PlayerTool : std::uint8_t { Select, Road, Rail, Zoning, Utility, Civic, Demolition, Inspect };
 enum class OverlayKind : std::uint8_t { None, LandDevelopment, Transportation, Rail, Utilities, Civic, Economy, Freight };
-enum class SimulationSpeed : std::uint8_t { Paused = 0, One = 1, Two = 2, Four = 4 };
+enum class SimulationSpeed : std::uint8_t {
+    Paused = 0,
+    One = 1,
+    Two = 2,
+    Four = 4, // Legacy native-UI/benchmark preset.
+    Ten = 10,
+    Twenty = 20,
+    Thirty = 30,
+    Forty = 40,
+    Fifty = 50,
+    SeventyFive = 75,
+    Hundred = 100
+};
+
+inline constexpr std::array<SimulationSpeed, 10> simulation_speed_digit_presets{{
+    SimulationSpeed::Paused, SimulationSpeed::One, SimulationSpeed::Two,
+    SimulationSpeed::Ten, SimulationSpeed::Twenty, SimulationSpeed::Thirty,
+    SimulationSpeed::Forty, SimulationSpeed::Fifty,
+    SimulationSpeed::SeventyFive, SimulationSpeed::Hundred
+}};
+
+[[nodiscard]] constexpr SimulationSpeed simulation_speed_for_digit(std::size_t digit) noexcept {
+    return digit < simulation_speed_digit_presets.size() ?
+        simulation_speed_digit_presets[digit] : SimulationSpeed::Paused;
+}
+
+[[nodiscard]] constexpr std::uint8_t simulation_speed_multiplier(SimulationSpeed speed) noexcept {
+    return static_cast<std::uint8_t>(speed);
+}
+
+[[nodiscard]] constexpr bool valid_simulation_speed(SimulationSpeed speed) noexcept {
+    if (speed == SimulationSpeed::Four) return true;
+    for (const auto preset : simulation_speed_digit_presets)
+        if (speed == preset) return true;
+    return false;
+}
 enum class UiScreen : std::uint8_t { City, Statistics, Finance, Municipalities, RailServices, Notifications, Settings, MainMenu, PauseMenu, ExitMenu, DemoEnding, NewGameSetup };
 
 struct UiRect {
@@ -41,7 +76,7 @@ enum class UiControlId : std::uint8_t {
     Pause, Roads, Rail, Zoning, Utilities, Civic, Demolition, Data, InspectTool,
     CityScreen, StatisticsScreen, FinanceScreen, MunicipalitiesScreen, RailServicesScreen, NotificationsScreen,
     SettingsScreen,
-    SpeedOne, SpeedTwo, SpeedFour,
+    SpeedOne, SpeedTwo, SpeedFour, TrainCabView,
     RoadLocal, RoadCollector, RoadArterial, RoadHighway,
     ZoneResidential, ZoneCommercial, ZoneIndustrial, ZoneOffice, ZoneMixed, ZoneClear,
     UtilityWater, UtilitySewage, UtilityPower,

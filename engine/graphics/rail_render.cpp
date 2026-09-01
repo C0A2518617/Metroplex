@@ -4,12 +4,18 @@
 #include <array>
 #include <cmath>
 #include <limits>
+#include <numbers>
 #include <vector>
 
 namespace metroplex::graphics {
 namespace {
 
-constexpr double rail_surface_sample_spacing_m = 64.0;
+// Sample edited terrain densely, then retain only the profile breaks that are
+// visible to the formation.  This catches ridges that a fixed 64 m chord could
+// pass through without multiplying the flat-city rail mesh.
+constexpr double rail_surface_probe_spacing_m = 8.0;
+constexpr double rail_surface_clipping_tolerance_m = 0.02;
+constexpr double rail_surface_floating_tolerance_m = 0.20;
 constexpr std::size_t maximum_rail_surface_segments = 4096U;
 
 struct RailPathSample {
@@ -17,6 +23,28 @@ struct RailPathSample {
     double z = 0.0;
     double elevation = 0.0;
 };
+
+double surface_formation_elevation(const terrain::TerrainHeightfield& terrain,
+    double x, double z, double normal_x, double normal_z) {
+    // Both tracks share one level engineered formation.  Probe every ballast
+    // edge, not only the centreline: otherwise a cross-slope can bury one
+    // running rail while the opposite rail remains clear.
+    // Generic running track uses 0.88 m; station track widens to 0.92 m.
+    // Sample the wider contract so this helper is safe for both callers.
+    constexpr double ballast_half_width = 0.92;
+    constexpr std::array<double, 5U> lateral_samples{{
+        -rail::rail_standard_station_track_offset - ballast_half_width,
+        -rail::rail_standard_station_track_offset + ballast_half_width,
+        0.0,
+        rail::rail_standard_station_track_offset - ballast_half_width,
+        rail::rail_standard_station_track_offset + ballast_half_width}};
+    double elevation = -std::numeric_limits<double>::infinity();
+    for (const double lateral : lateral_samples) {
+        elevation = std::max(elevation, static_cast<double>(terrain.sample_render_height(
+            x + normal_x * lateral, z + normal_z * lateral)));
+    }
+    return elevation;
+}
 
 bool finite_position(double x, double z, double y) noexcept {
     constexpr double maximum_float = static_cast<double>(std::numeric_limits<float>::max());
@@ -116,6 +144,36 @@ void oriented_platform(RoadRenderMesh& mesh, double center_x, double center_z, d
     }
 }
 
+void tag_recent_quad_light_coordinates(RoadRenderMesh& mesh, double length,
+    double half_width) {
+    if (mesh.vertices.size() < 4U) return;
+    const auto first = mesh.vertices.size() - 4U;
+    constexpr std::array<float, 4U> longitudinal{{0.0F, 0.0F, 1.0F, 1.0F}};
+    constexpr std::array<float, 4U> lateral{{-1.0F, 1.0F, 1.0F, -1.0F}};
+    for (std::size_t index = 0U; index < 4U; ++index) {
+        auto& vertex = mesh.vertices[first + index];
+        vertex.road_coordinates[0] = lateral[index] * static_cast<float>(half_width);
+        vertex.road_coordinates[1] = longitudinal[index] * static_cast<float>(length);
+        vertex.asset_material = rail_station_light_pool_marker;
+    }
+}
+
+void tag_recent_prism_light_coordinates(RoadRenderMesh& mesh, double length,
+    double half_width) {
+    if (mesh.vertices.size() < 8U) return;
+    const auto first = mesh.vertices.size() - 8U;
+    constexpr std::array<float, 4U> longitudinal{{0.0F, 1.0F, 1.0F, 0.0F}};
+    constexpr std::array<float, 4U> lateral{{-1.0F, -1.0F, 1.0F, 1.0F}};
+    for (std::size_t layer = 0U; layer < 2U; ++layer) {
+        for (std::size_t corner = 0U; corner < 4U; ++corner) {
+            auto& vertex = mesh.vertices[first + layer * 4U + corner];
+            vertex.road_coordinates[0] = lateral[corner] * static_cast<float>(half_width);
+            vertex.road_coordinates[1] = longitudinal[corner] * static_cast<float>(length);
+            vertex.asset_material = rail_station_light_pool_marker;
+        }
+    }
+}
+
 void offset_ribbon(RoadRenderMesh& mesh, const RailPathSample& first, const RailPathSample& second,
     double offset, double width, const float color[4], std::uint8_t visual_code, double height_offset) {
     const double dx = second.x - first.x;
@@ -137,11 +195,16 @@ void sleeper(RoadRenderMesh& mesh, const RailPathSample& first, const RailPathSa
     if (!(length > 0.001) || !std::isfinite(length)) return;
     const double tx = dx / length;
     const double tz = dz / length;
+    const double nx = -tz;
+    const double nz = tx;
     const double x = first.x + dx * local_t;
     const double z = first.z + dz * local_t;
     const double y = first.elevation + (second.elevation - first.elevation) * local_t;
-    quad(mesh, x - tx * 0.82, z - tz * 0.82, y, x + tx * 0.82, z + tz * 0.82,
-        y, 0.095, color, visual_code, 0.065);
+    // Sleepers cross the running rails. Using the track tangent here made a
+    // repeated longitudinal dash pattern that read as road lane markings from
+    // the city camera.
+    quad(mesh, x - nx * 0.82, z - nz * 0.82, y, x + nx * 0.82, z + nz * 0.82,
+        y, 0.065, color, visual_code, 0.060);
 }
 
 std::vector<RailPathSample> edge_path(const rail::RailEdge& edge, const rail::RailNode& from,
@@ -152,17 +215,22 @@ std::vector<RailPathSample> edge_path(const rail::RailEdge& edge, const rail::Ra
     if (!clip_edge_to_bounds(from, to, render_bounds, first_t, last_t)) return {};
     const double length = std::hypot(to.x - from.x, to.z - from.z) * (last_t - first_t);
     if (!(length > 0.001) || !std::isfinite(length)) return {};
+    const bool follows_surface = terrain != nullptr &&
+        edge.elevation_mode == rail::RailElevationMode::Surface;
     std::size_t segment_count = 1U;
-    if (terrain != nullptr && edge.elevation_mode == rail::RailElevationMode::Surface) {
-        const double requested_segments = std::ceil(length / rail_surface_sample_spacing_m);
+    if (follows_surface) {
+        const double requested_segments = std::ceil(length / rail_surface_probe_spacing_m);
         segment_count = requested_segments >= static_cast<double>(maximum_rail_surface_segments) ?
             maximum_rail_surface_segments : static_cast<std::size_t>(requested_segments);
-        // Protect rendering from malformed imported topology without changing
-        // the authoritative network or the ordinary regional sampling rate.
         segment_count = std::clamp<std::size_t>(segment_count, 1U, maximum_rail_surface_segments);
     }
     std::vector<RailPathSample> points;
     points.reserve(segment_count + 1U);
+    const double edge_dx = to.x - from.x;
+    const double edge_dz = to.z - from.z;
+    const double edge_length = std::hypot(edge_dx, edge_dz);
+    const double normal_x = -edge_dz / edge_length;
+    const double normal_z = edge_dx / edge_length;
     for (std::size_t index = 0U; index <= segment_count; ++index) {
         const double local_t = static_cast<double>(index) / static_cast<double>(segment_count);
         const double t = first_t + (last_t - first_t) * local_t;
@@ -171,23 +239,54 @@ std::vector<RailPathSample> edge_path(const rail::RailEdge& edge, const rail::Ra
         // Surface track is a render-time skin over the complete edited terrain
         // surface. Bridges/elevated track retain their authoritative endpoint
         // elevations and therefore remain exactly linear.
-        const double elevation = terrain != nullptr && edge.elevation_mode == rail::RailElevationMode::Surface ?
-            static_cast<double>(terrain->sample_render_height(x, z)) :
+        const double elevation = follows_surface ?
+            surface_formation_elevation(*terrain, x, z, normal_x, normal_z) :
             from.elevation + (to.elevation - from.elevation) * t;
         if (!finite_position(x, z, elevation)) return {};
         points.push_back({x, z, elevation});
     }
-    return points;
-}
+    if (!follows_surface || points.size() <= 2U) return points;
 
-double station_heading(const rail::RailNetwork& network, const rail::RailStation& station) {
-    // Station ports are real, canonical east-west RailNodes in the first
-    // playable station slice.  Do not rotate only the render asset toward an
-    // approach edge: that would make a visible platform disagree with the
-    // places a player can snap and route to.
-    (void)network;
-    (void)station;
-    return 0.0;
+    // Vertical-profile RDP: never let the simplified ballast line pass more
+    // than 2 cm below a probed formation, while allowing a modest engineered
+    // cut/fill bridge over shallow depressions.  Dense probes cost only during
+    // cached mesh construction; the retained points determine frame cost.
+    std::vector<bool> keep(points.size(), false);
+    keep.front() = true;
+    keep.back() = true;
+    std::vector<std::array<std::size_t, 2U>> pending{{{0U, points.size() - 1U}}};
+    while (!pending.empty()) {
+        const auto range = pending.back();
+        pending.pop_back();
+        if (range[1] <= range[0] + 1U) continue;
+        double worst_score = 1.0;
+        std::size_t split = range[0];
+        for (std::size_t index = range[0] + 1U; index < range[1]; ++index) {
+            const double alpha = static_cast<double>(index - range[0]) /
+                static_cast<double>(range[1] - range[0]);
+            const double line_elevation = points[range[0]].elevation +
+                (points[range[1]].elevation - points[range[0]].elevation) * alpha;
+            const double clipping = points[index].elevation - line_elevation;
+            const double floating = line_elevation - points[index].elevation;
+            const double score = std::max(
+                clipping / rail_surface_clipping_tolerance_m,
+                floating / rail_surface_floating_tolerance_m);
+            if (score > worst_score) {
+                worst_score = score;
+                split = index;
+            }
+        }
+        if (split == range[0]) continue;
+        keep[split] = true;
+        pending.push_back({split, range[1]});
+        pending.push_back({range[0], split});
+    }
+    std::vector<RailPathSample> simplified;
+    simplified.reserve(points.size());
+    for (std::size_t index = 0U; index < points.size(); ++index) {
+        if (keep[index]) simplified.push_back(points[index]);
+    }
+    return simplified;
 }
 
 void stop_marker(RoadRenderMesh& mesh, double x, double z, double elevation, double radius,
@@ -214,7 +313,140 @@ void stop_marker(RoadRenderMesh& mesh, double x, double z, double elevation, dou
     }
 }
 
+void oriented_prism(RoadRenderMesh& mesh, double x, double z, double y, double heading,
+    double length, double width, double height, const float color[4], std::uint8_t code,
+    std::uint32_t road_flags = 0U);
+void oriented_side_band(RoadRenderMesh& mesh, double x, double z, double y, double heading,
+    double length, double width, double height, const float color[4], std::uint8_t code,
+    std::uint32_t road_flags = 0U);
+void oriented_end_panel(RoadRenderMesh& mesh, double x, double z, double y, double heading,
+    double along_offset, double side_offset, double width, double height,
+    const float color[4], std::uint8_t code, std::uint32_t road_flags);
+void append_tokyo_commuter_car(RoadRenderMesh& mesh, double x, double z,
+    double elevation, double heading, double length, const float accent[4],
+    bool positive_cab, bool negative_cab, bool positive_headlights,
+    bool negative_tail_lights, bool motor_car, bool pantograph);
+
 } // namespace
+
+std::optional<RailCabView> build_rail_cab_view(
+    const rail::RailVehiclePose& previous, const rail::RailVehiclePose& current,
+    double interpolation, double train_length_metres,
+    double vertical_fov_radians) noexcept {
+    if (!previous.valid || !current.valid ||
+        previous.service_id != current.service_id ||
+        previous.trainset_index != current.trainset_index ||
+        !std::isfinite(interpolation) || !std::isfinite(train_length_metres) ||
+        train_length_metres <= 0.0 || !std::isfinite(vertical_fov_radians)) return {};
+    interpolation = std::clamp(interpolation, 0.0, 1.0);
+    const auto lerp = [interpolation](double left, double right) {
+        return std::lerp(left, right, interpolation);
+    };
+    const double heading_delta = std::remainder(
+        current.heading_radians - previous.heading_radians,
+        std::numbers::pi_v<double> * 2.0);
+    // A service reverses direction at a terminus without physically rotating
+    // the train. Do not make the driver's view spin through 180 degrees during
+    // the single interpolated frame where that state changes.
+    const double heading = std::abs(heading_delta) > std::numbers::pi_v<double> * 0.5 ?
+        current.heading_radians : previous.heading_radians + heading_delta * interpolation;
+    const double direction_x = std::cos(heading);
+    const double direction_z = std::sin(heading);
+    const double x = lerp(previous.x, current.x);
+    const double z = lerp(previous.z, current.z);
+    const double elevation = lerp(previous.elevation, current.elevation);
+
+    constexpr double cab_eye_height = 2.75;
+    // This is the driver's eye inside the leading cab, not a chase camera.
+    // The renderer omits only this occupied consist while the view is active;
+    // other authoritative trains remain visible through the windscreen.
+    constexpr double cab_eye_inset = 1.1;
+    // Japanese commuter cabs place the driver left of the track centreline.
+    // Keep the offset well inside the 3.1 m body while making the running rail
+    // read slightly to the right, as it does from the real driving position.
+    constexpr double driver_left_offset = 0.42;
+    constexpr double focus_distance = 14.0;
+    constexpr double view_pitch = 1.53588974175501; // 88 degrees, slight view toward track
+    // RailVehiclePose is sampled from the authoritative route graph. Never
+    // extrapolate a ten-car formation length along only the current edge's
+    // tangent: the front would leave a shallow curve, and a short station
+    // compatibility edge could throw the camera almost 200 m sideways. Keep
+    // the eye just inside the route-bound reference point instead.
+    const double eye_x = x + direction_x * cab_eye_inset +
+        direction_z * driver_left_offset;
+    const double eye_z = z + direction_z * cab_eye_inset -
+        direction_x * driver_left_offset;
+    const double eye_y = elevation + cab_eye_height;
+    const double forward_down = -std::cos(view_pitch);
+    const double safe_fov = std::clamp(vertical_fov_radians,
+        0.5235987755982988, 1.3962634015954636);
+
+    RailCabView result{};
+    result.camera.allow_horizon = true;
+    result.camera.projection = CameraProjection::Perspective;
+    result.camera.vertical_fov = safe_fov;
+    result.camera.pitch = view_pitch;
+    result.camera.yaw = std::remainder(std::numbers::pi_v<double> * 0.5 - heading,
+        std::numbers::pi_v<double> * 2.0);
+    result.camera.world_height = 2.0 * focus_distance * std::tan(safe_fov * 0.5);
+    result.camera.distance = focus_distance;
+    result.camera.center_x = eye_x + direction_x * std::sin(view_pitch) * focus_distance;
+    result.camera.center_y = eye_z + direction_z * std::sin(view_pitch) * focus_distance;
+    result.camera.target_height = eye_y + forward_down * focus_distance;
+    result.speed_kmh = std::max(0.0,
+        lerp(previous.speed_metres_per_second, current.speed_metres_per_second) * 3.6);
+    result.service_id = current.service_id;
+    result.trainset_index = current.trainset_index;
+    sanitize_camera(result.camera, 2.0, 250000.0);
+    return result;
+}
+
+CentralStationSpatialLayout central_station_spatial_layout(
+    double station_x, double station_z, double heading_radians,
+    double hall_side, double civic_scale) noexcept {
+    const double side = hall_side < 0.0 ? -1.0 : 1.0;
+    const double scale = std::clamp(civic_scale, 0.85, 1.50);
+    const double tx = std::cos(heading_radians);
+    const double tz = std::sin(heading_radians);
+    const double nx = -tz;
+    const double nz = tx;
+    const double hall_offset = 9.8;
+    const double hall_length = 19.5 * scale;
+    const double hall_width = 7.4;
+    const double plaza_length = 21.0;
+    const double plaza_width = 16.0;
+    const double signed_hall_offset = side * hall_offset;
+    const double hall_x = station_x + nx * signed_hall_offset;
+    const double hall_z = station_z + nz * signed_hall_offset;
+    const double signed_plaza_offset = signed_hall_offset + side *
+        (hall_width * 0.5 + plaza_width * 0.5 + 0.05);
+    const double opposite_landing_offset = 9.10;
+    const double opposite_landing_length = 14.0;
+    const double opposite_landing_depth = 9.80;
+    const double entrance_offset = signed_hall_offset + side *
+        (hall_width * 0.5 + 1.35);
+
+    CentralStationSpatialLayout layout{};
+    layout.hall = {hall_x, hall_z, hall_length, hall_width,
+        heading_radians};
+    layout.street_plaza = {
+        station_x + nx * signed_plaza_offset,
+        station_z + nz * signed_plaza_offset,
+        plaza_length, plaza_width, heading_radians};
+    // The over-track concourse has a second ground-level exit. One coherent
+    // landing reaches the railway-side footway; the city landscape no longer
+    // manufactures two independently rotated half-plazas beneath it.
+    layout.opposite_landing = {
+        station_x - nx * side * opposite_landing_offset,
+        station_z - nz * side * opposite_landing_offset,
+        opposite_landing_length, opposite_landing_depth,
+        heading_radians};
+    layout.entrance_canopy = {
+        station_x + nx * entrance_offset,
+        station_z + nz * entrance_offset,
+        9.2 * scale, 2.8, heading_radians};
+    return layout;
+}
 
 RoadRenderMesh build_rail_mesh(const rail::RailNetwork& network, double visual_time_seconds,
     const terrain::TerrainHeightfield* terrain, const RoadRenderBounds* render_bounds) {
@@ -225,10 +457,17 @@ RoadRenderMesh build_rail_mesh(const rail::RailNetwork& network, double visual_t
     RoadRenderMesh mesh;
     const float track_color[] = {0.10F, 0.12F, 0.15F, 1.0F};
     const float ballast_color[] = {0.20F, 0.17F, 0.15F, 1.0F};
-    const float sleeper_color[] = {0.30F, 0.23F, 0.17F, 1.0F};
+    // Low contrast is deliberate: dense dark sleepers alias into a giant
+    // herringbone from the metropolitan camera. The rails keep the route
+    // readable while sleepers reappear as detail at street distance.
+    const float sleeper_color[] = {0.23F, 0.20F, 0.17F, 1.0F};
     const float rail_color[] = {0.66F, 0.70F, 0.73F, 1.0F};
-    const float station_color[] = {0.56F, 0.59F, 0.60F, 1.0F};
-    const float platform_edge_color[] = {0.92F, 0.70F, 0.12F, 1.0F};
+    // Warm precast platforms stay distinct from the cool road and station-
+    // square asphalt at the product camera.  The former blue-grey surface was
+    // close enough to a carriageway that the central railway read as a road
+    // laid halfway across the tracks.
+    const float station_color[] = {0.66F, 0.64F, 0.57F, 1.0F};
+    const float platform_edge_color[] = {0.96F, 0.72F, 0.10F, 1.0F};
     const float depot_color[] = {0.92F, 0.62F, 0.18F, 1.0F};
     for (const auto& edge : network.edges()) {
         const auto from = std::find_if(network.nodes().begin(), network.nodes().end(), [&edge](const auto& node) { return node.id == edge.from; });
@@ -240,29 +479,78 @@ RoadRenderMesh build_rail_mesh(const rail::RailNetwork& network, double visual_t
         for (std::size_t index = 1U; index < path.size(); ++index) {
             const auto& first = path[index - 1U];
             const auto& second = path[index];
-            quad(mesh, first.x, first.z, first.elevation, second.x, second.z, second.elevation,
-                0.92, ballast_color, rail_track_visual_code);
-            offset_ribbon(mesh, first, second, 0.0, 0.15, track_color, rail_track_visual_code, 0.050);
-            offset_ribbon(mesh, first, second, -0.36, 0.035, rail_color, rail_track_visual_code, 0.085);
-            offset_ribbon(mesh, first, second, 0.36, 0.035, rail_color, rail_track_visual_code, 0.085);
             const double length = std::hypot(second.x - first.x, second.z - first.z);
+            const double normal_x = -(second.z - first.z) / length;
+            const double normal_z = (second.x - first.x) / length;
             const auto sleeper_count = std::min<std::size_t>(64U,
-                std::max<std::size_t>(1U, static_cast<std::size_t>(std::ceil(length / 3.0))));
-            for (std::size_t sleeper_index = 0U; sleeper_index <= sleeper_count; ++sleeper_index)
-                sleeper(mesh, first, second, static_cast<double>(sleeper_index) /
-                    static_cast<double>(sleeper_count), sleeper_color, rail_track_visual_code);
+                std::max<std::size_t>(1U, static_cast<std::size_t>(std::ceil(length / 4.5))));
+            for (const double track_offset : std::array<double, 2U>{
+                     -rail::rail_standard_station_track_offset,
+                     rail::rail_standard_station_track_offset}) {
+                const RailPathSample shifted_first{first.x + normal_x * track_offset,
+                    first.z + normal_z * track_offset, first.elevation};
+                const RailPathSample shifted_second{second.x + normal_x * track_offset,
+                    second.z + normal_z * track_offset, second.elevation};
+                quad(mesh, shifted_first.x, shifted_first.z, shifted_first.elevation,
+                    shifted_second.x, shifted_second.z, shifted_second.elevation,
+                    0.88, ballast_color, rail_track_visual_code);
+                offset_ribbon(mesh, shifted_first, shifted_second, 0.0, 0.15,
+                    track_color, rail_track_visual_code, 0.050);
+                offset_ribbon(mesh, shifted_first, shifted_second, -0.36, 0.035,
+                    rail_color, rail_track_visual_code, 0.085);
+                offset_ribbon(mesh, shifted_first, shifted_second, 0.36, 0.035,
+                    rail_color, rail_track_visual_code, 0.085);
+                for (std::size_t sleeper_index = 0U; sleeper_index <= sleeper_count;
+                     ++sleeper_index) {
+                    sleeper(mesh, shifted_first, shifted_second,
+                        static_cast<double>(sleeper_index) /
+                            static_cast<double>(sleeper_count),
+                        sleeper_color, rail_track_visual_code);
+                }
+                // The thin contact wire survives the metropolitan camera and
+                // distinguishes an electrified railway from road markings.
+                offset_ribbon(mesh, shifted_first, shifted_second, 0.0, 0.018,
+                    track_color, rail_track_visual_code, 5.05);
+            }
+
+            // One gantry per authored edge establishes the catenary rhythm.
+            // Emitting one at every terrain sample created a dense herringbone
+            // of crossarms and shadows that looked like broken track geometry
+            // in the metropolitan view.
+            if (edge.id % 3U == 0U &&
+                index == std::max<std::size_t>(1U, path.size() / 2U)) {
+                const double heading = std::atan2(second.z - first.z,
+                    second.x - first.x);
+                oriented_prism(mesh, first.x + normal_x * 4.3,
+                    first.z + normal_z * 4.3, first.elevation + 0.08, heading,
+                    0.13, 0.13, 5.14, track_color, rail_track_visual_code, 0U);
+            }
         }
     }
     for (const auto& station : network.stations()) {
         if (!point_in_bounds(station.x, station.z, render_bounds)) continue;
-        const double elevation = terrain != nullptr && station.elevation_mode == rail::RailElevationMode::Surface ?
-            terrain->sample_render_height(station.x, station.z) : station.elevation;
-        const double heading = station_heading(network, station);
+        const double heading = network.station_heading_radians(station.id);
         const auto platform_count = std::max(1U, std::min(station.platforms, 8U));
         const double tx = std::cos(heading);
         const double tz = std::sin(heading);
         const double nx = -tz;
         const double nz = tx;
+        double elevation = station.elevation;
+        if (terrain != nullptr &&
+            station.elevation_mode == rail::RailElevationMode::Surface) {
+            elevation = -std::numeric_limits<double>::infinity();
+            // A station is a single level civil structure.  Use the high point
+            // of both track beds at each end and the centre so neither the
+            // ballast nor platform is swallowed by cross-slope terrain.
+            for (const double along : std::array<double, 3U>{
+                     -rail::rail_standard_station_half_length,
+                     0.0,
+                     rail::rail_standard_station_half_length}) {
+                elevation = std::max(elevation, surface_formation_elevation(
+                    *terrain, station.x + tx * along, station.z + tz * along,
+                    nx, nz));
+            }
+        }
         if (!station.document_revision.bound()) {
             // Generic stations own their complete base visual.  A bound fixed
             // recipe is emitted by RailVerticalSliceRuntime instead, so it
@@ -294,6 +582,7 @@ RoadRenderMesh build_rail_mesh(const rail::RailNetwork& network, double visual_t
                 oriented_platform(mesh, station.x, station.z, elevation, heading,
                     18.0, 1.15, station_color, rail_station_visual_code, offset, 0.08,
                     rail_station_concrete_surface << road_render_surface_shift);
+                tag_recent_quad_light_coordinates(mesh, 18.0, 1.15);
                 oriented_platform(mesh, station.x, station.z, elevation, heading,
                     17.2, 0.055, platform_edge_color, rail_station_visual_code,
                     offset + (platform == 0U ? -0.92 : 0.92), 0.125,
@@ -301,6 +590,325 @@ RoadRenderMesh build_rail_mesh(const rail::RailNetwork& network, double visual_t
             }
             box(mesh, station.x, station.z, elevation + 0.02, 0.22F, platform_edge_color,
                 rail_station_visual_code, rail_station_tactile_dot_surface << road_render_surface_shift);
+
+            // A station must read as a place, not only as two pale strips beside
+            // the rails. Keep the topology-owned platforms above, then add a
+            // low-cost Japanese suburban station vocabulary: platform roofs,
+            // slender supports, a street-facing ticket hall, and a compact
+            // over-track concourse at the primary central stop. These pieces
+            // live in the authoritative RailNetwork mesh, so they stay aligned
+            // with edited track and never revive the old fixture-only ghost
+            // station.
+            const bool central_station = station.name.find("Central") != std::string::npos;
+            // Population fixtures encode metropolitan station capacity in the
+            // authoritative station record. The civic complex grows with that
+            // capacity, while player-built/generic stations retain the compact
+            // asset and identical topology.
+            const double station_civic_scale = central_station &&
+                station.passenger_capacity >= 5'000.0 ? 1.35 : 1.0;
+            const float canopy_color[] = {0.22F, 0.29F, 0.31F, 1.0F};
+            const float support_color[] = {0.42F, 0.46F, 0.46F, 1.0F};
+            const float hall_color[] = {0.72F, 0.68F, 0.58F, 1.0F};
+            const float glass_color[] = {0.08F, 0.23F, 0.30F, 1.0F};
+            const float sign_color[] = {0.06F, 0.38F, 0.66F, 1.0F};
+            const float warm_light_color[] = {1.00F, 0.79F, 0.48F, 1.0F};
+            const float plaza_color[] = {0.46F, 0.44F, 0.38F, 1.0F};
+            const float plaza_walk_color[] = {0.61F, 0.57F, 0.47F, 1.0F};
+            const float plaza_tactile_color[] = {0.86F, 0.62F, 0.10F, 1.0F};
+            const float planter_color[] = {0.12F, 0.28F, 0.12F, 1.0F};
+            const double canopy_length = central_station ?
+                18.0 * station_civic_scale : 12.0;
+            for (std::uint32_t platform = 0U; platform < platform_count; ++platform) {
+                const double offset = (static_cast<double>(platform) -
+                    static_cast<double>(platform_count - 1U) * 0.5) * platform_spacing;
+                const double canopy_x = station.x + nx * offset;
+                const double canopy_z = station.z + nz * offset;
+                // Keep the roof above a real driver's 2.75 m eye line.  The
+                // former 2.65 m slab put its 22 cm fascia directly through the
+                // cab camera and filled half the windscreen with a noisy wall.
+                oriented_prism(mesh, canopy_x, canopy_z, elevation + 3.35, heading,
+                    canopy_length, 1.75, 0.22, canopy_color, rail_station_visual_code, 0U);
+                // Discrete recessed fixtures replace the former two full-length
+                // emissive bars. The old geometry read as a floating white slab
+                // from the product camera rather than a real platform light.
+                for (const double light_along : {-0.33, -0.11, 0.11, 0.33}) {
+                    oriented_prism(mesh,
+                        canopy_x + tx * canopy_length * light_along,
+                        canopy_z + tz * canopy_length * light_along,
+                        elevation + 3.19, heading,
+                        0.62, 0.16, 0.065,
+                        warm_light_color, rail_station_visual_code,
+                        rail_station_warm_light_surface << road_render_surface_shift);
+                }
+                for (const double along : {-canopy_length * 0.36, canopy_length * 0.36}) {
+                    oriented_prism(mesh, canopy_x + tx * along, canopy_z + tz * along,
+                        elevation + 0.12, heading, 0.16, 0.16, 3.25,
+                        support_color, rail_station_visual_code, 0U);
+                }
+            }
+
+            const double hall_side = central_station || (station.id & 1U) != 0U ? 1.0 : -1.0;
+            const auto central_layout = central_station ?
+                central_station_spatial_layout(station.x, station.z,
+                    heading, hall_side, station_civic_scale) :
+                CentralStationSpatialLayout{};
+            const auto civil_surface_elevation = [&](const building::ParcelFootprint& surface) {
+                double result = elevation;
+                if (terrain != nullptr) {
+                    const double cosine = std::cos(surface.rotation);
+                    const double sine = std::sin(surface.rotation);
+                    for (const double local_x :
+                            {-surface.width * 0.5, 0.0, surface.width * 0.5}) {
+                        for (const double local_z :
+                                {-surface.depth * 0.5, 0.0, surface.depth * 0.5}) {
+                            const double sample_x = surface.center_x +
+                                local_x * cosine - local_z * sine;
+                            const double sample_z = surface.center_z +
+                                local_x * sine + local_z * cosine;
+                            result = std::max(result, static_cast<double>(
+                                terrain->sample_render_height(sample_x, sample_z)));
+                        }
+                    }
+                }
+                // A 10 cm civil curb keeps the level station slab above both
+                // terrain and independently sampled landscape parcels. The
+                // old 1.5 cm separation crossed those flat planes and exposed
+                // radial z-fighting streaks in the station crop.
+                return result + 0.10;
+            };
+            const double hall_offset = hall_side * (central_station ? 9.8 : 7.8);
+            const double hall_length = central_station ?
+                central_layout.hall.width : 9.5;
+            const double hall_width = central_station ?
+                central_layout.hall.depth : 4.8;
+            const double hall_height = central_station ?
+                6.2 * std::sqrt(station_civic_scale) : 3.4;
+            const double hall_x = central_station ? central_layout.hall.center_x :
+                station.x + nx * hall_offset;
+            const double hall_z = central_station ? central_layout.hall.center_z :
+                station.z + nz * hall_offset;
+            oriented_prism(mesh, hall_x, hall_z, elevation + 0.06, heading,
+                hall_length, hall_width, hall_height, hall_color,
+                rail_station_visual_code,
+                rail_station_concrete_surface << road_render_surface_shift);
+            oriented_prism(mesh, hall_x, hall_z, elevation + hall_height + 0.06,
+                heading, hall_length + 0.8, hall_width + 0.7, 0.25,
+                canopy_color, rail_station_visual_code, 0U);
+            // Both the street and platform façades receive separate occupied
+            // bays. A single long emissive prism looked like a roof light from
+            // above, while the former one-sided glazing left the camera-facing
+            // platform elevation completely dark.
+            const std::uint32_t facade_bay_count = central_station ? 4U : 3U;
+            const double facade_span = hall_length * (central_station ? 0.68 : 0.72);
+            const double facade_pitch = facade_span /
+                static_cast<double>(facade_bay_count);
+            const double facade_bay_length = facade_pitch * 0.68;
+            for (const double face_side : {-1.0, 1.0}) {
+                for (std::uint32_t bay = 0U; bay < facade_bay_count; ++bay) {
+                    const double along = -facade_span * 0.5 + facade_pitch *
+                        (static_cast<double>(bay) + 0.5);
+                    oriented_prism(mesh,
+                        hall_x + tx * along + nx * hall_side * face_side *
+                            (hall_width * 0.5 + 0.04),
+                        hall_z + tz * along + nz * hall_side * face_side *
+                            (hall_width * 0.5 + 0.04),
+                        elevation + 0.78, heading, facade_bay_length, 0.10,
+                        hall_height * 0.54, glass_color, rail_station_visual_code,
+                        rail_station_glazing_light_surface << road_render_surface_shift);
+                }
+            }
+            const double sign_face_x = hall_x + nx * hall_side *
+                (hall_width * 0.5 + 0.12);
+            const double sign_face_z = hall_z + nz * hall_side *
+                (hall_width * 0.5 + 0.12);
+            oriented_prism(mesh, sign_face_x, sign_face_z,
+                elevation + hall_height * (central_station ? 0.57 : 0.62),
+                heading, central_station ? 8.2 * station_civic_scale : 3.2,
+                central_station ? 0.22 : 0.16,
+                central_station ? 1.10 : 0.82,
+                sign_color, rail_station_visual_code,
+                rail_station_sign_light_surface << road_render_surface_shift);
+
+            if (central_station) {
+                // One continuous blue entrance frame survives the store-image
+                // downsample and gives the civic building a front. The old
+                // 4.8 m sign was technically present but read as another dark
+                // window among the surrounding towers.
+                for (const double along :
+                        {-4.0 * station_civic_scale,
+                          4.0 * station_civic_scale}) {
+                    oriented_prism(mesh,
+                        sign_face_x + tx * along,
+                        sign_face_z + tz * along,
+                        elevation + 0.72, heading,
+                        0.22, 0.22, hall_height * 0.47,
+                        sign_color, rail_station_visual_code,
+                        rail_station_sign_light_surface << road_render_surface_shift);
+                }
+                oriented_prism(mesh, hall_x, hall_z,
+                    elevation + hall_height + 0.33, heading,
+                    hall_length * 0.64, 0.52, 0.11,
+                    sign_color, rail_station_visual_code, 0U);
+
+                // Keep the over-track bridge subordinate to the street hall.
+                // A taller warm hall, a compact roof core, and a skylight make
+                // the four parts legible from the product camera instead of
+                // merging into one low grey cross over the rails.
+                oriented_prism(mesh, station.x, station.z, elevation + 3.80, heading,
+                    4.2, 10.6, 2.35, hall_color, rail_station_visual_code,
+                    rail_station_tile_surface << road_render_surface_shift);
+                oriented_prism(mesh, station.x, station.z, elevation + 6.17, heading,
+                    4.7, 11.1, 0.24, canopy_color, rail_station_visual_code, 0U);
+                oriented_prism(mesh, station.x, station.z + 0.01, elevation + 4.55,
+                    heading, 4.3, 10.7, 0.30, glass_color,
+                    rail_station_visual_code, 0U);
+
+                const double core_along = -5.8 * station_civic_scale;
+                const double core_x = hall_x + tx * core_along;
+                const double core_z = hall_z + tz * core_along;
+                oriented_prism(mesh, core_x, core_z, elevation + hall_height + 0.32,
+                    heading, 4.8 * station_civic_scale,
+                    5.0 * station_civic_scale, 2.75, hall_color,
+                    rail_station_visual_code,
+                    rail_station_concrete_surface << road_render_surface_shift);
+                oriented_prism(mesh, core_x, core_z, elevation + hall_height + 3.07,
+                    heading, 5.25 * station_civic_scale,
+                    5.45 * station_civic_scale, 0.28, canopy_color,
+                    rail_station_visual_code, 0U);
+                oriented_prism(mesh,
+                    core_x + nx * hall_side * 2.54,
+                    core_z + nz * hall_side * 2.54,
+                    elevation + hall_height + 0.92, heading,
+                    3.0, 0.12, 1.25, glass_color,
+                    rail_station_visual_code,
+                    rail_station_glazing_light_surface << road_render_surface_shift);
+                oriented_prism(mesh, hall_x + tx * 3.25, hall_z + tz * 3.25,
+                    elevation + hall_height + 0.34, heading,
+                    6.2, 1.15, 0.42, glass_color,
+                    rail_station_visual_code, 0U);
+
+                // Two attached lift/stair cores make the bridge structurally
+                // legible instead of a floating slab.
+                for (const double platform_offset : {-3.2, 3.2}) {
+                    oriented_prism(mesh,
+                        station.x + nx * platform_offset + tx * 2.65,
+                        station.z + nz * platform_offset + tz * 2.65,
+                        elevation + 0.10, heading, 1.8, 1.45, 3.50,
+                        hall_color, rail_station_visual_code, 0U);
+                }
+
+                // The street side receives an actual forecourt. Sparse taxis
+                // and a covered waiting edge provide a civic destination cue
+                // while keeping the platform/track topology authoritative.
+                const double plaza_length = central_layout.street_plaza.width;
+                const double plaza_width = central_layout.street_plaza.depth;
+                const double plaza_x = central_layout.street_plaza.center_x;
+                const double plaza_z = central_layout.street_plaza.center_z;
+                const double plaza_elevation = civil_surface_elevation(
+                    central_layout.street_plaza);
+                oriented_prism(mesh, plaza_x, plaza_z, plaza_elevation,
+                    heading, plaza_length, plaza_width, 0.055, plaza_color,
+                    rail_station_visual_code,
+                    rail_station_tile_surface << road_render_surface_shift);
+                tag_recent_prism_light_coordinates(mesh, plaza_length,
+                    plaza_width * 0.5);
+                // A broad cross-axis pedestrian spine makes the square read as
+                // public realm rather than another road slab.  It runs from the
+                // station entrance toward the street along the true hall normal;
+                // the narrow tactile strip reinforces that direction at both
+                // close and store-thumbnail scales.
+                constexpr double quarter_turn = 1.5707963267948966;
+                oriented_prism(mesh, plaza_x, plaza_z,
+                    plaza_elevation + 0.058, heading + quarter_turn,
+                    plaza_width * 0.86, 3.35, 0.020, plaza_walk_color,
+                    rail_station_visual_code,
+                    rail_station_concrete_surface << road_render_surface_shift);
+                oriented_prism(mesh, plaza_x, plaza_z,
+                    plaza_elevation + 0.081, heading + quarter_turn,
+                    plaza_width * 0.80, 0.26, 0.014, plaza_tactile_color,
+                    rail_station_visual_code,
+                    rail_station_tactile_dot_surface << road_render_surface_shift);
+
+                // The entrance canopy overlaps the hall edge and the square,
+                // visually joining station and street without inventing a
+                // second road or a topology-free pedestrian bridge.
+                const double entrance_x = central_layout.entrance_canopy.center_x;
+                const double entrance_z = central_layout.entrance_canopy.center_z;
+                oriented_prism(mesh, entrance_x, entrance_z,
+                    elevation + 3.15, heading,
+                    central_layout.entrance_canopy.width,
+                    central_layout.entrance_canopy.depth, 0.20,
+                    sign_color, rail_station_visual_code, 0U);
+                for (const double along : {-2.65, 0.0, 2.65}) {
+                    oriented_prism(mesh, entrance_x + tx * along,
+                        entrance_z + tz * along, elevation + 3.05, heading,
+                        0.72, central_layout.entrance_canopy.depth * 0.34, 0.05,
+                        warm_light_color, rail_station_visual_code,
+                        rail_station_warm_light_surface << road_render_surface_shift);
+                }
+                for (const double along : {-3.75, 3.75}) {
+                    oriented_prism(mesh, entrance_x + tx * along,
+                        entrance_z + tz * along, elevation + 0.12,
+                        heading, 0.15, 0.15, 3.03, support_color,
+                        rail_station_visual_code, 0U);
+                }
+                // Vehicle activity belongs to the road-connected lay-by in
+                // the adjacent StationFront parcel. Keeping cars here put
+                // them across the only pedestrian axis between that street
+                // and the entrance canopy.
+                for (const double along :
+                        {-8.0 * station_civic_scale,
+                          8.0 * station_civic_scale}) {
+                    oriented_prism(mesh, plaza_x + tx * along,
+                        plaza_z + tz * along, plaza_elevation + 0.065,
+                        heading, 3.1, 1.55, 0.28, planter_color,
+                        rail_station_visual_code, 0U);
+                }
+                const double shelter_normal = hall_side * 4.10;
+                const double shelter_x = plaza_x + nx * shelter_normal;
+                const double shelter_z = plaza_z + nz * shelter_normal;
+                oriented_prism(mesh, shelter_x, shelter_z,
+                    plaza_elevation + 2.395, heading, 8.2, 1.45, 0.18,
+                    canopy_color, rail_station_visual_code, 0U);
+                for (const double along : {-3.35, 3.35}) {
+                    oriented_prism(mesh, shelter_x + tx * along,
+                        shelter_z + tz * along, plaza_elevation + 0.065,
+                        heading, 0.14, 0.14, 2.33, support_color,
+                        rail_station_visual_code, 0U);
+                }
+
+                // The concourse exit on the opposite side is one station-owned
+                // landing with one heading. Previously two landscape parcels
+                // each paved a rotated half, exposing a diagonal fan seam and
+                // making the paving look like it ran into the avenue.
+                const auto& landing = central_layout.opposite_landing;
+                const double landing_elevation =
+                    civil_surface_elevation(landing);
+                oriented_prism(mesh, landing.center_x, landing.center_z,
+                    landing_elevation, heading,
+                    landing.width, landing.depth, 0.055, plaza_color,
+                    rail_station_visual_code,
+                    rail_station_tile_surface << road_render_surface_shift);
+                oriented_prism(mesh, landing.center_x, landing.center_z,
+                    landing_elevation + 0.058, heading + quarter_turn,
+                    landing.depth * 0.84, 3.05, 0.020,
+                    plaza_walk_color, rail_station_visual_code,
+                    rail_station_concrete_surface << road_render_surface_shift);
+                oriented_prism(mesh, landing.center_x, landing.center_z,
+                    landing_elevation + 0.081, heading + quarter_turn,
+                    landing.depth * 0.78, 0.26, 0.014,
+                    plaza_tactile_color, rail_station_visual_code,
+                    rail_station_tactile_dot_surface <<
+                        road_render_surface_shift);
+                for (const double along : {-5.15, 5.15}) {
+                    oriented_prism(mesh,
+                        landing.center_x + tx * along,
+                        landing.center_z + tz * along,
+                        landing_elevation + 0.065, heading,
+                        2.6, 1.25, 0.28, planter_color,
+                        rail_station_visual_code, 0U);
+                }
+            }
         }
         // Each of the two station tracks owns a visible boarding target. The
         // neutral cyan rings make a bare station legible; service planning
@@ -326,10 +934,14 @@ RoadRenderMesh build_rail_mesh(const rail::RailNetwork& network, double visual_t
 
 RoadRenderMesh build_rail_service_train_visuals(const rail::RailNetwork& network,
     double visual_time_seconds, const terrain::TerrainHeightfield* terrain,
-    const RoadRenderBounds* render_bounds) {
+    const RoadRenderBounds* render_bounds, rail::RailServiceId authored_service) {
     RoadRenderMesh mesh;
     const double safe_visual_time = std::isfinite(visual_time_seconds) ? std::max(0.0, visual_time_seconds) : 0.0;
     for (const auto& service : network.services()) {
+        // The generated formation below owns the authoritative vehicle poses
+        // for this service. Drawing the generic marker as well would create a
+        // second, unrelated train on the same timetable.
+        if (authored_service != 0U && service.id == authored_service) continue;
         if (service.state != rail::RailOperatingState::Active || service.assigned_trainsets == 0U) continue;
         for (std::uint32_t train = 0; train < std::min(service.assigned_trainsets, 32U); ++train) {
             if (service.route_edges.empty()) continue;
@@ -342,15 +954,50 @@ RoadRenderMesh build_rail_service_train_visuals(const rail::RailNetwork& network
             const auto from = std::find_if(network.nodes().begin(), network.nodes().end(), [edge](const auto& node) { return node.id == edge->from; });
             const auto to = std::find_if(network.nodes().begin(), network.nodes().end(), [edge](const auto& node) { return node.id == edge->to; });
             if (from == network.nodes().end() || to == network.nodes().end() || edge->elevation_mode == rail::RailElevationMode::Underground) continue;
-            const double t = std::fmod(safe_visual_time * std::max(0.1, service.frequency_per_hour * 0.002) +
+            const double route_t = std::fmod(safe_visual_time *
+                std::max(0.1, service.frequency_per_hour * 0.002) +
                 static_cast<double>(train) / std::max(1U, service.assigned_trainsets), 1.0);
+            // Use a real 20 m-class commuter formation whenever the current
+            // edge can contain it. Short player-built links retain one full
+            // car instead of shrinking every train into a marker.
+            constexpr double car_length = 19.35;
+            constexpr double car_gap = 0.42;
+            constexpr double car_pitch = car_length + car_gap;
+            const std::size_t visual_car_count = edge->length >= 62.0 ? 3U : 1U;
+            const double half_train_length = car_length * 0.5 +
+                static_cast<double>(visual_car_count - 1U) * car_pitch * 0.5;
+            const double edge_margin = std::clamp(
+                half_train_length / std::max(1.0, edge->length) + 0.015,
+                0.08, 0.46);
+            const double t = edge_margin + route_t * (1.0 - edge_margin * 2.0);
             const float color[] = {static_cast<float>(service.color_r), static_cast<float>(service.color_g), static_cast<float>(service.color_b), 1.0F};
             const double x = from->x + (to->x - from->x) * t;
             const double z = from->z + (to->z - from->z) * t;
             if (!point_in_bounds(x, z, render_bounds)) continue;
             const double elevation = terrain != nullptr && edge->elevation_mode == rail::RailElevationMode::Surface ?
                 terrain->sample_render_height(x, z) : from->elevation + (to->elevation - from->elevation) * t;
-            box(mesh, x, z, elevation, 0.20F, color, rail_train_visual_code);
+            const double heading = std::atan2(to->z - from->z, to->x - from->x);
+            const double tx = std::cos(heading);
+            const double tz = std::sin(heading);
+            const double nx = -tz;
+            const double nz = tx;
+            const double track_offset = (train & 1U) == 0U ?
+                -rail::rail_standard_station_track_offset :
+                rail::rail_standard_station_track_offset;
+            for (std::size_t car_index = 0U;
+                 car_index < visual_car_count; ++car_index) {
+                const double along = (static_cast<double>(car_index) -
+                    static_cast<double>(visual_car_count - 1U) * 0.5) *
+                    car_pitch;
+                const double car_x = x + tx * along + nx * track_offset;
+                const double car_z = z + tz * along + nz * track_offset;
+                const bool first = car_index == 0U;
+                const bool last = car_index + 1U == visual_car_count;
+                append_tokyo_commuter_car(mesh, car_x, car_z, elevation,
+                    heading, car_length, color, last, first, last, first,
+                    visual_car_count == 1U || car_index == visual_car_count / 2U,
+                    car_index == visual_car_count / 2U);
+            }
         }
     }
     return mesh;
@@ -449,10 +1096,11 @@ RoadRenderMesh build_rail_service_preview_mesh(const rail::RailNetwork& network,
 namespace {
 constexpr std::size_t prism_vertex_count = 8U;
 constexpr std::size_t prism_index_count = 36U;
-constexpr std::size_t side_band_vertex_count = 8U;
-constexpr std::size_t side_band_index_count = 12U;
-constexpr std::size_t commuter_vertex_count = prism_vertex_count + side_band_vertex_count;
-constexpr std::size_t commuter_index_count = prism_index_count + side_band_index_count;
+// Detailed 20 m stock remains modest at normal formation sizes, but reserve a
+// safe upper estimate so the asset preview's 1,024-car stress case does not
+// repeatedly reallocate while adding doors, bogies and roof equipment.
+constexpr std::size_t commuter_vertex_count = 384U;
+constexpr std::size_t commuter_index_count = 1152U;
 
 static_assert(maximum_commuter_visual_cars * commuter_vertex_count <=
     std::numeric_limits<std::uint32_t>::max());
@@ -504,7 +1152,7 @@ bool prism_fits_float(double x, double z, double y, double length, double width,
 
 void oriented_prism(RoadRenderMesh& mesh, double x, double z, double y, double heading,
     double length, double width, double height, const float color[4], std::uint8_t code,
-    std::uint32_t road_flags = 0U) {
+    std::uint32_t road_flags) {
     const double cosine = std::cos(heading);
     const double sine = std::sin(heading);
     const double half_length = length * 0.5;
@@ -527,7 +1175,8 @@ void oriented_prism(RoadRenderMesh& mesh, double x, double z, double y, double h
 }
 
 void oriented_side_band(RoadRenderMesh& mesh, double x, double z, double y, double heading,
-    double length, double width, double height, const float color[4], std::uint8_t code) {
+    double length, double width, double height, const float color[4], std::uint8_t code,
+    std::uint32_t road_flags) {
     const double cosine = std::cos(heading);
     const double sine = std::sin(heading);
     const double half_length = length * 0.5;
@@ -536,7 +1185,8 @@ void oriented_side_band(RoadRenderMesh& mesh, double x, double z, double y, doub
         mesh.vertices.push_back({{static_cast<float>(x + local_x * cosine - local_z * sine),
             static_cast<float>(y + local_y),
             static_cast<float>(z + local_x * sine + local_z * cosine)},
-            {color[0], color[1], color[2], color[3]}});
+            {color[0], color[1], color[2], color[3]},
+            {0.0F, static_cast<float>(local_x + half_length)}, 0U, road_flags});
         mesh.structural_values.push_back(code);
     };
 
@@ -557,6 +1207,229 @@ void oriented_side_band(RoadRenderMesh& mesh, double x, double z, double y, doub
         positive_side + 2U, positive_side, positive_side + 2U, positive_side + 3U});
 }
 
+void oriented_end_panel(RoadRenderMesh& mesh, double x, double z, double y, double heading,
+    double along_offset, double side_offset, double width, double height,
+    const float color[4], std::uint8_t code, std::uint32_t road_flags) {
+    const double cosine = std::cos(heading);
+    const double sine = std::sin(heading);
+    const double half_width = width * 0.5;
+    const auto append_vertex = [&](double local_z, double local_y) {
+        mesh.vertices.push_back({{
+            static_cast<float>(x + along_offset * cosine - local_z * sine),
+            static_cast<float>(y + local_y),
+            static_cast<float>(z + along_offset * sine + local_z * cosine)},
+            {color[0], color[1], color[2], color[3]}, {}, 0U, road_flags});
+        mesh.structural_values.push_back(code);
+    };
+    const auto base = static_cast<std::uint32_t>(mesh.vertices.size());
+    append_vertex(side_offset - half_width, 0.0);
+    append_vertex(side_offset + half_width, 0.0);
+    append_vertex(side_offset + half_width, height);
+    append_vertex(side_offset - half_width, height);
+    mesh.indices.insert(mesh.indices.end(), {base, base + 1U, base + 2U,
+        base, base + 2U, base + 3U});
+}
+
+void oriented_spatial_beam(RoadRenderMesh& mesh, double x, double z,
+    double heading, double local_x0, double y0, double local_x1, double y1,
+    double lateral, double thickness, const float color[4], std::uint8_t code) {
+    const double dx = local_x1 - local_x0;
+    const double dy = y1 - y0;
+    const double length = std::hypot(dx, dy);
+    if (!(length > 0.001) || !std::isfinite(length) ||
+        !(thickness > 0.0) || !std::isfinite(thickness))
+        return;
+    const double normal_x = -dy / length * thickness * 0.5;
+    const double normal_y = dx / length * thickness * 0.5;
+    const double half_lateral = thickness * 0.62;
+    const double cosine = std::cos(heading);
+    const double sine = std::sin(heading);
+    const auto append_vertex = [&](double local_x, double local_z,
+                                   double local_y) {
+        mesh.vertices.push_back({{
+            static_cast<float>(x + local_x * cosine - local_z * sine),
+            static_cast<float>(local_y),
+            static_cast<float>(z + local_x * sine + local_z * cosine)},
+            {color[0], color[1], color[2], color[3]}});
+        mesh.structural_values.push_back(code);
+    };
+    const auto append_end = [&](double local_x, double local_y) {
+        append_vertex(local_x - normal_x, lateral - half_lateral,
+            local_y - normal_y);
+        append_vertex(local_x - normal_x, lateral + half_lateral,
+            local_y - normal_y);
+        append_vertex(local_x + normal_x, lateral + half_lateral,
+            local_y + normal_y);
+        append_vertex(local_x + normal_x, lateral - half_lateral,
+            local_y + normal_y);
+    };
+    const auto base = static_cast<std::uint32_t>(mesh.vertices.size());
+    append_end(local_x0, y0);
+    append_end(local_x1, y1);
+    constexpr std::uint32_t faces[]{0U,1U,2U,0U,2U,3U,4U,6U,5U,4U,7U,6U,
+        0U,4U,5U,0U,5U,1U,1U,5U,6U,1U,6U,2U,2U,6U,7U,2U,7U,3U,
+        3U,7U,4U,3U,4U,0U};
+    for (const auto index : faces) mesh.indices.push_back(base + index);
+}
+
+void append_tokyo_commuter_car(RoadRenderMesh& mesh, double x, double z,
+    double elevation, double heading, double length, const float accent[4],
+    bool positive_cab, bool negative_cab, bool positive_headlights,
+    bool negative_tail_lights, bool motor_car, bool pantograph) {
+    const float body_silver[]{0.64F, 0.68F, 0.69F, 1.0F};
+    const float body_highlight[]{0.76F, 0.79F, 0.79F, 1.0F};
+    const float lower_skirt[]{0.42F, 0.46F, 0.47F, 1.0F};
+    const float door_silver[]{0.57F, 0.61F, 0.62F, 1.0F};
+    const float glazing[]{0.055F, 0.105F, 0.125F, 1.0F};
+    const float roof_silver[]{0.52F, 0.56F, 0.57F, 1.0F};
+    const float equipment[]{0.27F, 0.30F, 0.31F, 1.0F};
+    const float equipment_light[]{0.44F, 0.47F, 0.47F, 1.0F};
+    const float bogie[]{0.095F, 0.105F, 0.11F, 1.0F};
+    const float bellows[]{0.075F, 0.082F, 0.085F, 1.0F};
+    const float headlight[]{0.96F, 0.90F, 0.72F, 1.0F};
+    const float tail_light[]{0.62F, 0.035F, 0.018F, 1.0F};
+    const float destination[]{0.08F, 0.13F, 0.14F, 1.0F};
+    const std::array<float, 4U> accent_shadow{{
+        accent[0] * 0.42F, accent[1] * 0.42F,
+        accent[2] * 0.42F, 1.0F}};
+    const double tx = std::cos(heading);
+    const double tz = std::sin(heading);
+    const auto shifted = [&](double local_x) {
+        return std::array<double, 2U>{x + tx * local_x, z + tz * local_x};
+    };
+    const auto prism_at = [&](double local_x, double y, double local_length,
+                              double width, double height,
+                              const float color[4]) {
+        const auto center = shifted(local_x);
+        oriented_prism(mesh, center[0], center[1], y, heading,
+            local_length, width, height, color, rail_train_visual_code, 0U);
+    };
+    const auto side_at = [&](double local_x, double y, double local_length,
+                             double width, double height,
+                             const float color[4], std::uint32_t surface) {
+        const auto center = shifted(local_x);
+        oriented_side_band(mesh, center[0], center[1], y, heading,
+            local_length, width, height, color, rail_train_visual_code,
+            surface << road_render_surface_shift);
+    };
+
+    // The equipment sits below the body rather than being painted on its side.
+    // Two separated bogies, paired wheel silhouettes and distinct motor gear
+    // keep the train visibly rail-borne at the station camera.
+    const double bogie_offset = std::min(6.35, length * 0.33);
+    for (const double bogie_x : {-bogie_offset, bogie_offset}) {
+        prism_at(bogie_x, elevation + 0.10, 2.45, 2.30, 0.34, bogie);
+        side_at(bogie_x, elevation + 0.11, 1.90, 2.99, 0.43, bogie, 0U);
+        for (const double axle_x : {-0.62, 0.62})
+            side_at(bogie_x + axle_x, elevation + 0.075,
+                0.43, 3.015, 0.50, bellows, 0U);
+    }
+    const std::array<double, 3U> equipment_positions{{-3.25, 0.0, 3.25}};
+    for (std::size_t index = 0U; index < equipment_positions.size(); ++index) {
+        if (!motor_car && index == 1U) continue;
+        prism_at(equipment_positions[index], elevation + 0.24,
+            motor_car && index == 1U ? 2.70 : 2.05,
+            motor_car && index == 1U ? 1.82 : 1.55,
+            motor_car && index == 1U ? 0.42 : 0.32,
+            index == 1U ? equipment : equipment_light);
+    }
+
+    prism_at(0.0, elevation + 0.48, length - 0.16, 2.88, 0.36,
+        lower_skirt);
+    prism_at(0.0, elevation + 0.70, length - 0.12, 2.86, 2.94,
+        body_silver);
+    prism_at(0.0, elevation + 3.64, length - 0.52, 2.64, 0.18,
+        roof_silver);
+    side_at(0.0, elevation + 1.34, length - 0.34, 2.892, 0.24,
+        accent, 0U);
+    side_at(0.0, elevation + 1.25, length - 0.36, 2.900, 0.075,
+        accent_shadow.data(), 0U);
+
+    constexpr std::array<double, 4U> door_positions{{-6.45, -2.15, 2.15, 6.45}};
+    constexpr std::array<double, 5U> window_positions{{-8.10, -4.30, 0.0, 4.30, 8.10}};
+    for (const double door_x : door_positions) {
+        if (std::abs(door_x) + 0.72 >= length * 0.5 - 0.28) continue;
+        side_at(door_x, elevation + 1.02, 1.36, 2.910, 2.04,
+            door_silver, 0U);
+        side_at(door_x, elevation + 2.04, 0.78, 2.932, 0.61,
+            glazing, rail_train_window_light_surface);
+        side_at(door_x, elevation + 1.35, 1.37, 2.935, 0.22,
+            accent, 0U);
+    }
+    for (const double window_x : window_positions) {
+        if (std::abs(window_x) + 0.86 >= length * 0.5 - 0.24) continue;
+        side_at(window_x, elevation + 2.01, 1.68, 2.925, 0.76,
+            glazing, rail_train_window_light_surface);
+    }
+
+    // Tokyo-area commuter stock has modest roof HVAC boxes rather than one
+    // featureless lid. A single raised collector on the motor car connects the
+    // vehicle visually to the already-authored catenary.
+    for (const double roof_x : {-4.55, 4.55})
+        prism_at(roof_x, elevation + 3.83, 3.05, 1.28, 0.18,
+            equipment_light);
+    if (pantograph) {
+        prism_at(0.0, elevation + 3.83, 2.45, 1.30, 0.13, equipment);
+        for (const double lateral : {-0.32, 0.32}) {
+            oriented_spatial_beam(mesh, x, z, heading,
+                -0.94, elevation + 4.00, 0.0, elevation + 4.78,
+                lateral, 0.075, equipment, rail_train_visual_code);
+            oriented_spatial_beam(mesh, x, z, heading,
+                0.94, elevation + 4.00, 0.0, elevation + 4.78,
+                lateral, 0.075, equipment, rail_train_visual_code);
+        }
+        oriented_prism(mesh, x, z, elevation + 4.76,
+            heading + 1.5707963267948966, 1.96, 0.075, 0.075,
+            equipment, rail_train_visual_code, 0U);
+    }
+
+    const auto append_cab = [&](double end_sign, bool headlights,
+                                bool tail_lights) {
+        const double end = end_sign * (length * 0.5 + 0.012);
+        const auto cap = shifted(end_sign * (length * 0.5 - 0.23));
+        oriented_prism(mesh, cap[0], cap[1], elevation + 0.72, heading,
+            0.46, 2.72, 2.86, body_highlight,
+            rail_train_visual_code, 0U);
+        oriented_end_panel(mesh, x, z, elevation + 1.96, heading,
+            end, 0.0, 2.24, 0.92, glazing, rail_train_visual_code,
+            rail_train_window_light_surface << road_render_surface_shift);
+        oriented_end_panel(mesh, x, z, elevation + 3.11, heading,
+            end + end_sign * 0.003, 0.0, 0.76, 0.23, destination,
+            rail_train_visual_code, 0U);
+        oriented_end_panel(mesh, x, z, elevation + 1.36, heading,
+            end + end_sign * 0.005, 0.0, 2.69, 0.22, accent,
+            rail_train_visual_code, 0U);
+        if (headlights || tail_lights) {
+            const float* light_color = headlights ? headlight : tail_light;
+            const std::uint32_t surface = headlights ?
+                rail_train_head_light_surface : rail_train_tail_light_surface;
+            for (const double side : {-0.76, 0.76})
+                oriented_end_panel(mesh, x, z, elevation + 1.02, heading,
+                    end + end_sign * 0.010, side, 0.24, 0.18,
+                    light_color, rail_train_visual_code,
+                    surface << road_render_surface_shift);
+        }
+    };
+    if (positive_cab)
+        append_cab(1.0, positive_headlights, false);
+    else {
+        oriented_end_panel(mesh, x, z, elevation + 1.04, heading,
+            length * 0.5 + 0.012, 0.0, 1.24, 2.02, bellows,
+            rail_train_visual_code, 0U);
+        prism_at(length * 0.5 + 0.18, elevation + 0.48,
+            0.36, 0.36, 0.30, bellows);
+    }
+    if (negative_cab)
+        append_cab(-1.0, false, negative_tail_lights);
+    else {
+        oriented_end_panel(mesh, x, z, elevation + 1.04, heading,
+            -length * 0.5 - 0.012, 0.0, 1.24, 2.02, bellows,
+            rail_train_visual_code, 0U);
+        prism_at(-length * 0.5 - 0.18, elevation + 0.48,
+            0.36, 0.36, 0.30, bellows);
+    }
+}
+
 bool valid_placement(const RailPresetPlacement& placement) {
     return std::isfinite(placement.x) && std::isfinite(placement.z) &&
         std::isfinite(placement.elevation) && std::isfinite(placement.heading_radians);
@@ -571,35 +1444,38 @@ RoadRenderMesh build_commuter_train_visual(const rail::TrainDocument& train,
 
     double validation_cursor = 0.0;
     for (const auto& car : train.cars) {
+        if (car.length < 12.0) return {};
         const double center = validation_cursor + car.length * 0.5;
         const double x = placement.x + std::cos(placement.heading_radians) * center;
         const double z = placement.z + std::sin(placement.heading_radians) * center;
-        if (!prism_fits_float(x, z, placement.elevation, car.length, 2.95, 3.62) ||
-            !prism_fits_float(x, z, placement.elevation + 1.15,
-                car.length + 0.02, 2.97, 0.32)) {
+        if (!prism_fits_float(x, z, placement.elevation, car.length + 0.8,
+                3.10, 5.05)) {
             return {};
         }
-        validation_cursor += car.length + 0.35;
+        validation_cursor += car.length + 0.42;
         if (!std::isfinite(validation_cursor)) return {};
     }
     if (!reserve_commuter_visual(mesh, train.cars.size())) return {};
 
-    const float silver[] = {0.70F, 0.74F, 0.76F, 1.0F};
-    const float orange[] = {0.95F, 0.35F, 0.04F, 1.0F};
+    // Neutral stainless body panels are authored by
+    // append_tokyo_commuter_car; this is the Tokyo-area route stripe.
+    const float metropolitan_blue[] = {0.02F, 0.46F, 0.74F, 1.0F};
     double cursor = 0.0;
-    for (const auto& car : train.cars) {
+    for (std::size_t car_index = 0U;
+         car_index < train.cars.size(); ++car_index) {
+        const auto& car = train.cars[car_index];
         const double center = cursor + car.length * 0.5;
         const double x = placement.x + std::cos(placement.heading_radians) * center;
         const double z = placement.z + std::sin(placement.heading_radians) * center;
-        oriented_prism(mesh, x, z, placement.elevation, placement.heading_radians,
-            car.length, 2.95, 3.62, silver, rail_train_visual_code);
-        // Keep the livery outside the body instead of intersecting it. Two
-        // authored side panels remain visible from either camera side without
-        // adding a material pass or a draw call.
-        oriented_side_band(mesh, x, z, placement.elevation + 1.15,
-            placement.heading_radians, car.length + 0.02, 2.97, 0.32,
-            orange, rail_train_visual_code);
-        cursor += car.length + 0.35;
+        const bool first = car_index == 0U;
+        const bool last = car_index + 1U == train.cars.size();
+        const bool pantograph = car.motor &&
+            ((train.cars.size() <= 3U && car_index == train.cars.size() / 2U) ||
+             (train.cars.size() > 3U && car_index % 5U == 2U));
+        append_tokyo_commuter_car(mesh, x, z, placement.elevation,
+            placement.heading_radians, car.length, metropolitan_blue,
+            last, first, last, first, car.motor, pantograph);
+        cursor += car.length + 0.42;
     }
     return mesh;
 }

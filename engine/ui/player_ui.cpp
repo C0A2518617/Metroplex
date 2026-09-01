@@ -423,6 +423,7 @@ std::string_view ui_control_name(UiControlId control) noexcept {
     case UiControlId::SpeedOne: return "SpeedOne";
     case UiControlId::SpeedTwo: return "SpeedTwo";
     case UiControlId::SpeedFour: return "SpeedFour";
+    case UiControlId::TrainCabView: return "TrainCabView";
     case UiControlId::RoadLocal: return "LocalStreet";
     case UiControlId::RoadCollector: return "Collector";
     case UiControlId::RoadArterial: return "Arterial";
@@ -501,13 +502,14 @@ std::string_view ui_control_tooltip(UiControlId control) noexcept {
     switch (control) {
     case UiControlId::ToggleDataPanel: return "Status / Info Views";
     case UiControlId::Overview: return "Overview";
-    case UiControlId::QuickSave: return "Quick Save";
+    case UiControlId::QuickSave: return "Save City";
     case UiControlId::OpenMenu: return "Settings";
     case UiControlId::CloseContext: return "Close";
     case UiControlId::Pause: return "Pause";
     case UiControlId::SpeedOne: return "Play (1x)";
     case UiControlId::SpeedTwo: return "Fast Forward (2x)";
     case UiControlId::SpeedFour: return "Fast Forward (4x)";
+    case UiControlId::TrainCabView: return "Actual train cab view (V)";
     case UiControlId::Roads: return "Roads";
     case UiControlId::Rail: return "Transport";
     case UiControlId::Zoning: return "Zoning";
@@ -586,6 +588,7 @@ UiIcon ui_control_icon(UiControlId control) noexcept {
         return UiIcon::Play;
     case UiControlId::SpeedTwo: case UiControlId::SpeedFour:
         return UiIcon::FastForward;
+    case UiControlId::TrainCabView: return UiIcon::Train;
     case UiControlId::MainNewGame: return UiIcon::Terrain;
     case UiControlId::MainCredits: return UiIcon::Information;
     case UiControlId::Roads: case UiControlId::RoadLocal: case UiControlId::RoadCollector:
@@ -657,7 +660,10 @@ PlayerCommandResult validate_command(const PlayerCommand& command) noexcept {
     result.sequence = command.sequence;
     std::visit([&result](const auto& payload) {
         using T = std::decay_t<decltype(payload)>;
-        if constexpr (std::is_same_v<T, BuildRoadCommand> || std::is_same_v<T, BuildRoadGridCommand>) {
+        if constexpr (std::is_same_v<T, SetSimulationSpeedCommand>) {
+            if (!valid_simulation_speed(payload.speed))
+                result.code = CommandResultCode::InvalidInput;
+        } else if constexpr (std::is_same_v<T, BuildRoadCommand> || std::is_same_v<T, BuildRoadGridCommand>) {
             const auto validate_road = [&result](const transport::RoadPlacementRequest& request) {
                 if (request.points.size() < 2U || !finite(request.capacity) || request.capacity <= 0.0 ||
                     !finite(request.free_flow_cost) || request.free_flow_cost <= 0.0) {

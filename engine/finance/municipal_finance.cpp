@@ -16,11 +16,15 @@ std::uint64_t mix(std::uint64_t hash, std::uint64_t value) noexcept { hash ^= va
 
 MunicipalFinanceSystem::MunicipalFinanceSystem(std::size_t chunk_count, MunicipalFinanceConfig config)
     : config_(config), tax_bases_(chunk_count), cash_balance_(config.initial_cash), reserve_balance_(config.initial_reserve),
-      outstanding_debt_(std::max(0.0, config.initial_debt)), interest_rate_(config.base_interest_rate), tax_rates_(config.tax_rates), civic_funding_(config.civic_funding) {
+      outstanding_debt_(std::max(0.0, config.initial_debt)), interest_rate_(config.base_interest_rate),
+      tax_rates_(config.tax_rates), civic_funding_(config.civic_funding),
+      effective_tax_rates_(config.tax_rates), effective_civic_funding_(config.civic_funding) {
     config_.accounting_period_ticks = std::max(1U, config_.accounting_period_ticks);
     config_.annual_period_ticks = std::max(config_.accounting_period_ticks, config_.annual_period_ticks);
     for (auto& rate : tax_rates_) rate = std::clamp(std::isfinite(rate) ? rate : 0.01, 0.0, 0.20);
     for (auto& funding : civic_funding_) funding = std::clamp(std::isfinite(funding) ? funding : 1.0, 0.0, 2.0);
+    effective_tax_rates_ = tax_rates_;
+    effective_civic_funding_ = civic_funding_;
     config_.collection_efficiency = clamp01(config_.collection_efficiency, 0.94);
     config_.income_tax_rate = std::clamp(std::isfinite(config_.income_tax_rate) ? config_.income_tax_rate : 0.006, 0.0, 0.20);
     config_.sales_tax_rate = std::clamp(std::isfinite(config_.sales_tax_rate) ? config_.sales_tax_rate : 0.004, 0.0, 0.20);
@@ -36,7 +40,43 @@ MunicipalFinanceSystem::MunicipalFinanceSystem(std::size_t chunk_count, Municipa
     config_.maximum_borrowing_per_period = nonnegative(config_.maximum_borrowing_per_period);
     config_.principal_repayment_rate = clamp01(config_.principal_repayment_rate, 0.04);
     config_.tax_burden_scale = std::max(0.0, config_.tax_burden_scale);
+    config_.policy_period_ticks = std::max(1U, config_.policy_period_ticks);
+    config_.policy_response_rate = clamp01(config_.policy_response_rate, 0.50);
     recompute_hash();
+}
+
+bool MunicipalFinanceSystem::policy_transition_active() const noexcept {
+    constexpr double epsilon = 1.0e-6;
+    for (std::size_t index = 0U; index < tax_rates_.size(); ++index) {
+        if (std::abs(tax_rates_[index] - effective_tax_rates_[index]) > epsilon ||
+            std::abs(civic_funding_[index] - effective_civic_funding_[index]) > epsilon)
+            return true;
+    }
+    return false;
+}
+
+void MunicipalFinanceSystem::advance_policy(std::uint64_t tick) noexcept {
+    const auto next_period = tick / std::max<std::uint64_t>(1U, config_.policy_period_ticks);
+    if (!has_policy_period_) {
+        policy_period_ = next_period;
+        has_policy_period_ = true;
+        return;
+    }
+    if (next_period <= policy_period_) return;
+    const auto elapsed = std::min<std::uint64_t>(next_period - policy_period_, 120U);
+    const double retention = std::pow(1.0 - config_.policy_response_rate,
+        static_cast<double>(elapsed));
+    for (std::size_t index = 0U; index < tax_rates_.size(); ++index) {
+        effective_tax_rates_[index] = tax_rates_[index] +
+            (effective_tax_rates_[index] - tax_rates_[index]) * retention;
+        effective_civic_funding_[index] = civic_funding_[index] +
+            (effective_civic_funding_[index] - civic_funding_[index]) * retention;
+        if (std::abs(effective_tax_rates_[index] - tax_rates_[index]) < 1.0e-9)
+            effective_tax_rates_[index] = tax_rates_[index];
+        if (std::abs(effective_civic_funding_[index] - civic_funding_[index]) < 1.0e-9)
+            effective_civic_funding_[index] = civic_funding_[index];
+    }
+    policy_period_ = next_period;
 }
 
 bool MunicipalFinanceSystem::set_tax_rate(RevenueCategory category, double rate) noexcept {
@@ -96,9 +136,12 @@ void MunicipalFinanceSystem::set_utility_operating_cost(double amount) noexcept 
     recompute_hash();
 }
 
-void MunicipalFinanceSystem::apply_feedback(land_use::ResidentialHousingSystem& housing, land_use::GeneralizedLandUseSystem& land_use) const {
+void MunicipalFinanceSystem::apply_feedback(economy::AggregateEconomy& economy,
+    land_use::ResidentialHousingSystem& housing, land_use::GeneralizedLandUseSystem& land_use) const {
     std::vector<land_use::HousingMarketInput> housing_inputs(housing.market_inputs().begin(), housing.market_inputs().end());
     std::vector<land_use::LandUseLogisticsInput> land_inputs(land_use.chunks().size());
+    std::vector<economy::FirmInput> firm_inputs(economy.firm_inputs().begin(), economy.firm_inputs().end());
+    if (firm_inputs.size() != tax_bases_.size()) firm_inputs.assign(tax_bases_.size(), {});
     const auto land_state = land_use.capture_persistent_state();
     for (std::size_t i = 0; i < tax_bases_.size(); ++i) {
         housing_inputs[i].property_tax_burden = tax_bases_[i].residential_burden;
@@ -107,12 +150,18 @@ void MunicipalFinanceSystem::apply_feedback(land_use::ResidentialHousingSystem& 
         land_inputs[i].commercial_tax_burden = std::clamp(tax_bases_[i].commercial_burden, 0.0, 1.0);
         land_inputs[i].industrial_tax_burden = std::clamp(tax_bases_[i].industrial_burden, 0.0, 1.0);
         land_inputs[i].office_tax_burden = std::clamp(tax_bases_[i].office_burden, 0.0, 1.0);
+        firm_inputs[i].residential_tax_burden = std::clamp(tax_bases_[i].residential_burden, 0.0, 1.0);
+        firm_inputs[i].commercial_tax_burden = std::clamp(tax_bases_[i].commercial_burden, 0.0, 1.0);
+        firm_inputs[i].industrial_tax_burden = std::clamp(tax_bases_[i].industrial_burden, 0.0, 1.0);
+        firm_inputs[i].office_tax_burden = std::clamp(tax_bases_[i].office_burden, 0.0, 1.0);
+        firm_inputs[i].tax_burden = 0.0;
     }
+    economy.set_firm_inputs(firm_inputs);
     housing.set_market_inputs(housing_inputs);
     land_use.set_logistics_inputs(land_inputs);
 }
 
-FiscalMetrics MunicipalFinanceSystem::tick(std::uint64_t tick_value, const world::ChunkWorld& world, const economy::AggregateEconomy& economy,
+FiscalMetrics MunicipalFinanceSystem::tick(std::uint64_t tick_value, const world::ChunkWorld& world, economy::AggregateEconomy& economy,
     land_use::ResidentialHousingSystem& housing, land_use::GeneralizedLandUseSystem& land_use, civic::CivicServiceSystem& civic,
     const transport::RoadNetworkSource& roads) {
     const auto previous = metrics_;
@@ -123,8 +172,9 @@ FiscalMetrics MunicipalFinanceSystem::tick(std::uint64_t tick_value, const world
         metrics_ = previous; metrics_.tick = tick_value; metrics_.updated = false; return metrics_;
     }
     const auto start = std::chrono::steady_clock::now();
-    for (std::size_t service = 0; service < civic_funding_.size(); ++service) {
-        (void)civic.set_funding_level(static_cast<civic::CivicServiceType>(service), civic_funding_[service]);
+    advance_policy(tick_value);
+    for (std::size_t service = 0; service < effective_civic_funding_.size(); ++service) {
+        (void)civic.set_funding_level(static_cast<civic::CivicServiceType>(service), effective_civic_funding_[service]);
     }
     std::uint64_t total_population = 0;
     for (const auto& chunk : world.chunks()) total_population += chunk.aggregate().population;
@@ -143,15 +193,15 @@ FiscalMetrics MunicipalFinanceSystem::tick(std::uint64_t tick_value, const world
         base.sales = nonnegative(e.household_demand) + nonnegative(e.sectors[static_cast<std::size_t>(economy::Sector::Services)].sales);
         base.total = base.residential + base.commercial + base.industrial + base.office + base.income + base.sales;
         const auto capacity = std::max(1.0, static_cast<double>(world.chunks()[i].aggregate().population) * 100.0 + base.residential);
-        base.residential_burden += (std::clamp(tax_rates_[0] * base.residential / capacity * 12.0, 0.0, 1.0) - base.residential_burden) * config_.burden_smoothing;
-        base.commercial_burden += (std::clamp(tax_rates_[1] * base.commercial / std::max(1.0, base.commercial + base.income) * 12.0, 0.0, 1.0) - base.commercial_burden) * config_.burden_smoothing;
-        base.industrial_burden += (std::clamp(tax_rates_[2] * base.industrial / std::max(1.0, base.industrial + base.income) * 12.0, 0.0, 1.0) - base.industrial_burden) * config_.burden_smoothing;
-        base.office_burden += (std::clamp(tax_rates_[3] * base.office / std::max(1.0, base.office + base.income) * 12.0, 0.0, 1.0) - base.office_burden) * config_.burden_smoothing;
+        base.residential_burden += (std::clamp(effective_tax_rates_[0] * base.residential / capacity * 12.0, 0.0, 1.0) - base.residential_burden) * config_.burden_smoothing;
+        base.commercial_burden += (std::clamp(effective_tax_rates_[1] * base.commercial / std::max(1.0, base.commercial + base.income) * 12.0, 0.0, 1.0) - base.commercial_burden) * config_.burden_smoothing;
+        base.industrial_burden += (std::clamp(effective_tax_rates_[2] * base.industrial / std::max(1.0, base.industrial + base.income) * 12.0, 0.0, 1.0) - base.industrial_burden) * config_.burden_smoothing;
+        base.office_burden += (std::clamp(effective_tax_rates_[3] * base.office / std::max(1.0, base.office + base.income) * 12.0, 0.0, 1.0) - base.office_burden) * config_.burden_smoothing;
         const auto rate_factor = [&](double rate) { return config_.collection_efficiency * std::max(0.10, 1.0 - config_.high_rate_base_decay * std::pow(rate / 0.20, 1.4)); };
-        revenue_.categories[0] += tax_rates_[0] * base.residential * rate_factor(tax_rates_[0]);
-        revenue_.categories[1] += tax_rates_[1] * base.commercial * rate_factor(tax_rates_[1]);
-        revenue_.categories[2] += tax_rates_[2] * base.industrial * rate_factor(tax_rates_[2]);
-        revenue_.categories[6] += tax_rates_[3] * base.office * rate_factor(tax_rates_[3]);
+        revenue_.categories[0] += effective_tax_rates_[0] * base.residential * rate_factor(effective_tax_rates_[0]);
+        revenue_.categories[1] += effective_tax_rates_[1] * base.commercial * rate_factor(effective_tax_rates_[1]);
+        revenue_.categories[2] += effective_tax_rates_[2] * base.industrial * rate_factor(effective_tax_rates_[2]);
+        revenue_.categories[6] += effective_tax_rates_[3] * base.office * rate_factor(effective_tax_rates_[3]);
         revenue_.categories[3] += config_.income_tax_rate * base.income * rate_factor(config_.income_tax_rate);
         revenue_.categories[4] += config_.sales_tax_rate * base.sales * rate_factor(config_.sales_tax_rate);
     }
@@ -172,7 +222,7 @@ FiscalMetrics MunicipalFinanceSystem::tick(std::uint64_t tick_value, const world
     for (const auto value : revenue_.categories) revenue_.total += value;
     for (const auto& facility : civic.facilities()) {
         const auto service = static_cast<std::size_t>(facility.service);
-        if (service < 4U && facility.enabled) expenditure_.operating[service] += facility.capacity * config_.civic_cost_per_capacity[service] * civic_funding_[service];
+        if (service < 4U && facility.enabled) expenditure_.operating[service] += facility.capacity * config_.civic_cost_per_capacity[service] * effective_civic_funding_[service];
     }
     expenditure_.operating[static_cast<std::size_t>(OperatingCategory::Roads)] = roads.segments().size() * config_.road_maintenance_per_segment;
     for (const auto& segment : roads.segments()) expenditure_.operating[static_cast<std::size_t>(OperatingCategory::Roads)] += nonnegative(segment.capacity) * config_.road_maintenance_per_capacity;
@@ -211,7 +261,7 @@ FiscalMetrics MunicipalFinanceSystem::tick(std::uint64_t tick_value, const world
     metrics_.maintenance_cost = expenditure_.operating[static_cast<std::size_t>(OperatingCategory::Roads)] + expenditure_.operating[static_cast<std::size_t>(OperatingCategory::Utilities)];
     metrics_.construction_capital_spending = expenditure_.capital_total;
     metrics_.updated = true; metrics_.stable = validate_invariants(); metrics_.chunks_processed = tax_bases_.size(); metrics_.update_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
-    apply_feedback(housing, land_use);
+    apply_feedback(economy, housing, land_use);
     last_update_tick_ = tick_value; has_update_tick_ = true; recompute_hash();
     return metrics_;
 }
@@ -223,16 +273,23 @@ void MunicipalFinanceSystem::recompute_hash() noexcept {
     for (const auto value : expenditure_.operating) hash = mix(hash, bits(value));
     for (const auto value : {cash_balance_, reserve_balance_, outstanding_debt_, interest_rate_, fiscal_surplus_deficit_, fiscal_stress_index_, pending_capital_expenditure_, utility_operating_cost_}) hash = mix(hash, bits(value));
     for (const auto value : tax_rates_) hash = mix(hash, bits(value)); for (const auto value : civic_funding_) hash = mix(hash, bits(value));
+    for (const auto value : effective_tax_rates_) hash = mix(hash, bits(value));
+    for (const auto value : effective_civic_funding_) hash = mix(hash, bits(value));
     for (const auto value : smoothed_tax_burden_) hash = mix(hash, bits(value));
-    hash = mix(hash, fiscal_period_); hash = mix(hash, fiscal_year_); hash = mix(hash, last_update_tick_); metrics_.state_hash = hash;
+    hash = mix(hash, fiscal_period_); hash = mix(hash, fiscal_year_); hash = mix(hash, last_update_tick_);
+    hash = mix(hash, policy_period_); hash = mix(hash, has_policy_period_ ? 1U : 0U); metrics_.state_hash = hash;
 }
 
 bool MunicipalFinanceSystem::validate_invariants() const noexcept {
+    if (config_.policy_period_ticks == 0U || !std::isfinite(config_.policy_response_rate) ||
+        config_.policy_response_rate < 0.0 || config_.policy_response_rate > 1.0) return false;
     for (const auto& base : tax_bases_) for (const auto value : {base.residential, base.commercial, base.industrial, base.office, base.income, base.sales, base.total, base.residential_burden, base.commercial_burden, base.industrial_burden, base.office_burden}) if (!std::isfinite(value) || value < 0.0) return false;
     for (const auto rate : tax_rates_) if (!std::isfinite(rate) || rate < 0.0 || rate > 0.20) return false;
     if (!std::isfinite(config_.income_tax_rate) || config_.income_tax_rate < 0.0 || config_.income_tax_rate > 0.20 ||
         !std::isfinite(config_.sales_tax_rate) || config_.sales_tax_rate < 0.0 || config_.sales_tax_rate > 0.20) return false;
     for (const auto funding : civic_funding_) if (!std::isfinite(funding) || funding < 0.0 || funding > 2.0) return false;
+    for (const auto rate : effective_tax_rates_) if (!std::isfinite(rate) || rate < 0.0 || rate > 0.20) return false;
+    for (const auto funding : effective_civic_funding_) if (!std::isfinite(funding) || funding < 0.0 || funding > 2.0) return false;
     for (const auto burden : smoothed_tax_burden_) if (!std::isfinite(burden) || burden < 0.0 || burden > 1.0) return false;
     for (const auto value : {cash_balance_, reserve_balance_, outstanding_debt_, interest_rate_, fiscal_stress_index_, pending_capital_expenditure_, utility_operating_cost_}) if (!std::isfinite(value) || value < 0.0) return false;
     return std::isfinite(fiscal_surplus_deficit_) && std::isfinite(revenue_.total) && revenue_.total >= 0.0 && std::isfinite(expenditure_.total) && expenditure_.total >= 0.0;
@@ -240,14 +297,14 @@ bool MunicipalFinanceSystem::validate_invariants() const noexcept {
 
 MunicipalFinancePersistentState MunicipalFinanceSystem::capture_persistent_state() const {
     auto m = metrics_; m.update_ms = 0.0;
-    return {config_, tax_bases_, revenue_, expenditure_, m, cash_balance_, reserve_balance_, outstanding_debt_, interest_rate_, fiscal_surplus_deficit_, fiscal_stress_index_, pending_capital_expenditure_, tax_rates_, civic_funding_, smoothed_tax_burden_, fiscal_period_, fiscal_year_, last_update_tick_, has_update_tick_, utility_operating_cost_};
+    return {config_, tax_bases_, revenue_, expenditure_, m, cash_balance_, reserve_balance_, outstanding_debt_, interest_rate_, fiscal_surplus_deficit_, fiscal_stress_index_, pending_capital_expenditure_, tax_rates_, civic_funding_, smoothed_tax_burden_, fiscal_period_, fiscal_year_, last_update_tick_, has_update_tick_, utility_operating_cost_, effective_tax_rates_, effective_civic_funding_, policy_period_, has_policy_period_};
 }
 
 bool MunicipalFinanceSystem::restore_persistent_state(const MunicipalFinancePersistentState& state, std::string* error) {
     const auto fail = [error](const char* message) { if (error) *error = message; return false; };
     if (state.tax_bases.size() != tax_bases_.size()) return fail("finance chunk count mismatch");
     config_ = state.config; tax_bases_ = state.tax_bases; revenue_ = state.revenue; expenditure_ = state.expenditure; metrics_ = state.metrics;
-    cash_balance_ = state.cash_balance; reserve_balance_ = state.reserve_balance; outstanding_debt_ = state.outstanding_debt; interest_rate_ = state.interest_rate; fiscal_surplus_deficit_ = state.fiscal_surplus_deficit; fiscal_stress_index_ = state.fiscal_stress_index; pending_capital_expenditure_ = state.pending_capital_expenditure; tax_rates_ = state.tax_rates; civic_funding_ = state.civic_funding; smoothed_tax_burden_ = state.smoothed_tax_burden; fiscal_period_ = state.fiscal_period; fiscal_year_ = state.fiscal_year; last_update_tick_ = state.last_update_tick; has_update_tick_ = state.has_update_tick; utility_operating_cost_ = state.utility_operating_cost;
+    cash_balance_ = state.cash_balance; reserve_balance_ = state.reserve_balance; outstanding_debt_ = state.outstanding_debt; interest_rate_ = state.interest_rate; fiscal_surplus_deficit_ = state.fiscal_surplus_deficit; fiscal_stress_index_ = state.fiscal_stress_index; pending_capital_expenditure_ = state.pending_capital_expenditure; tax_rates_ = state.tax_rates; civic_funding_ = state.civic_funding; effective_tax_rates_ = state.effective_tax_rates; effective_civic_funding_ = state.effective_civic_funding; smoothed_tax_burden_ = state.smoothed_tax_burden; fiscal_period_ = state.fiscal_period; fiscal_year_ = state.fiscal_year; last_update_tick_ = state.last_update_tick; has_update_tick_ = state.has_update_tick; utility_operating_cost_ = state.utility_operating_cost; policy_period_ = state.policy_period; has_policy_period_ = state.has_policy_period;
     return validate_invariants() ? true : fail("finance invariant failure");
 }
 

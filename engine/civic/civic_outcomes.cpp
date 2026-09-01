@@ -45,8 +45,23 @@ bool valid_config(const CivicOutcomeConfig& config) noexcept {
         config.human_capital_modifier_min > 0.0 && config.human_capital_modifier_min <= config.human_capital_modifier_max &&
         config.health_modifier_min > 0.0 && config.health_modifier_min <= config.health_modifier_max &&
         config.utility_health_stress_sensitivity >= 0.0 && config.utility_health_stress_sensitivity <= 1.0 &&
+        finite(config.initial_public_safety) && finite(config.public_safety_floor) && finite(config.public_safety_ceiling) &&
+        finite(config.public_safety_target_floor) && finite(config.public_safety_service_gain) &&
+        finite(config.public_safety_improvement_rate) && finite(config.public_safety_degradation_rate) &&
+        finite(config.public_safety_neutral) && finite(config.public_safety_sensitivity) &&
+        finite(config.public_safety_modifier_min) && finite(config.public_safety_modifier_max) &&
+        config.public_safety_floor >= 0.0 && config.public_safety_floor < config.public_safety_ceiling &&
+        config.public_safety_ceiling <= 1.0 && config.public_safety_target_floor >= config.public_safety_floor &&
+        config.public_safety_target_floor <= config.public_safety_ceiling && config.public_safety_service_gain >= 0.0 &&
+        config.public_safety_service_gain <= config.public_safety_ceiling - config.public_safety_target_floor &&
+        config.public_safety_improvement_rate >= 0.0 && config.public_safety_improvement_rate <= 1.0 &&
+        config.public_safety_degradation_rate >= 0.0 && config.public_safety_degradation_rate <= 1.0 &&
+        config.public_safety_neutral >= config.public_safety_floor && config.public_safety_neutral <= config.public_safety_ceiling &&
+        config.public_safety_sensitivity >= 0.0 && config.public_safety_sensitivity <= 1.0 &&
+        config.public_safety_modifier_min > 0.0 && config.public_safety_modifier_min <= config.public_safety_modifier_max &&
         config.initial_human_capital >= config.human_capital_floor && config.initial_human_capital <= config.human_capital_ceiling &&
-        config.initial_health >= config.health_floor && config.initial_health <= config.health_ceiling;
+        config.initial_health >= config.health_floor && config.initial_health <= config.health_ceiling &&
+        config.initial_public_safety >= config.public_safety_floor && config.initial_public_safety <= config.public_safety_ceiling;
 }
 
 double interval_alpha(double rate, std::uint64_t interval) noexcept {
@@ -88,12 +103,31 @@ CivicOutcomeSystem::CivicOutcomeSystem(
     config_.health_modifier_min = finite_clamp(config_.health_modifier_min, 0.01, 1.0, 0.90);
     config_.health_modifier_max = finite_clamp(config_.health_modifier_max, config_.health_modifier_min, 2.0, 1.06);
     config_.utility_health_stress_sensitivity = finite_clamp(config_.utility_health_stress_sensitivity, 0.0, 1.0, 0.30);
+    config_.initial_public_safety = finite_clamp(config_.initial_public_safety, 0.0, 1.0, 0.78);
+    config_.public_safety_floor = finite_clamp(config_.public_safety_floor, 0.0, 1.0, 0.20);
+    config_.public_safety_ceiling = finite_clamp(config_.public_safety_ceiling, config_.public_safety_floor, 1.0, 0.98);
+    config_.public_safety_target_floor = finite_clamp(config_.public_safety_target_floor,
+        config_.public_safety_floor, config_.public_safety_ceiling, 0.28);
+    config_.public_safety_service_gain = finite_clamp(config_.public_safety_service_gain, 0.0,
+        config_.public_safety_ceiling - config_.public_safety_target_floor, 0.62);
+    config_.public_safety_improvement_rate = finite_clamp(config_.public_safety_improvement_rate, 0.0, 1.0, 0.004);
+    config_.public_safety_degradation_rate = finite_clamp(config_.public_safety_degradation_rate, 0.0, 1.0, 0.003);
+    config_.public_safety_neutral = finite_clamp(config_.public_safety_neutral,
+        config_.public_safety_floor, config_.public_safety_ceiling, 0.78);
+    config_.public_safety_sensitivity = finite_clamp(config_.public_safety_sensitivity, 0.0, 1.0, 0.08);
+    config_.public_safety_modifier_min = finite_clamp(config_.public_safety_modifier_min, 0.01, 1.0, 0.90);
+    config_.public_safety_modifier_max = finite_clamp(config_.public_safety_modifier_max,
+        config_.public_safety_modifier_min, 2.0, 1.06);
     for (std::size_t index = 0; index < chunks_.size(); ++index) {
         auto& state = chunks_[index];
         state.human_capital = finite_clamp(config_.initial_human_capital, config_.human_capital_floor, config_.human_capital_ceiling, 0.65);
         state.human_capital_target = state.human_capital;
         state.health = finite_clamp(config_.initial_health, config_.health_floor, config_.health_ceiling, 0.78);
         state.health_target = state.health;
+        state.public_safety = finite_clamp(config_.initial_public_safety,
+            config_.public_safety_floor, config_.public_safety_ceiling, 0.78);
+        state.public_safety_target = state.public_safety;
+        state.public_safety_modifier = public_safety_modifier(state.public_safety);
         for (std::size_t sector = 0; sector < economy::SectorCount; ++sector) state.human_capital_modifier[sector] = human_capital_modifier(state.human_capital, sector);
         state.health_modifier = health_modifier(state.health);
     }
@@ -113,6 +147,8 @@ std::uint64_t CivicOutcomeSystem::double_bits(double value) noexcept { return st
 std::uint64_t CivicOutcomeSystem::service_fingerprint() const noexcept {
     std::uint64_t hash = 1469598103934665603ULL;
     for (const auto& state : civic_.chunks()) {
+        hash = mix(hash, double_bits(state.service_ratio[static_cast<std::size_t>(CivicServiceType::Fire)]));
+        hash = mix(hash, double_bits(state.service_ratio[static_cast<std::size_t>(CivicServiceType::Police)]));
         hash = mix(hash, double_bits(state.service_ratio[static_cast<std::size_t>(CivicServiceType::Education)]));
         hash = mix(hash, double_bits(state.service_ratio[static_cast<std::size_t>(CivicServiceType::Healthcare)]));
     }
@@ -132,6 +168,13 @@ double CivicOutcomeSystem::health_target(std::size_t index, double healthcare_ra
     const auto stress = index < external_health_stress_.size() ? clamp01(external_health_stress_[index]) : 0.0;
     return std::clamp(config_.health_target_floor + config_.health_service_gain * clamp01(healthcare_ratio) -
         config_.utility_health_stress_sensitivity * stress, config_.health_floor, config_.health_ceiling);
+}
+
+double CivicOutcomeSystem::public_safety_target(double fire_ratio, double police_ratio) const noexcept {
+    const auto combined_service = 0.45 * clamp01(fire_ratio) + 0.55 * clamp01(police_ratio);
+    return std::clamp(config_.public_safety_target_floor +
+        config_.public_safety_service_gain * combined_service,
+        config_.public_safety_floor, config_.public_safety_ceiling);
 }
 
 void CivicOutcomeSystem::set_external_health_stress(std::span<const double> stress) {
@@ -156,17 +199,35 @@ double CivicOutcomeSystem::health_modifier(double value) const noexcept {
     return std::clamp(1.0 + config_.health_sensitivity * normalized, config_.health_modifier_min, config_.health_modifier_max);
 }
 
+double CivicOutcomeSystem::public_safety_modifier(double value) const noexcept {
+    const auto normalized = value >= config_.public_safety_neutral ?
+        (value - config_.public_safety_neutral) /
+            std::max(epsilon, config_.public_safety_ceiling - config_.public_safety_neutral) :
+        (value - config_.public_safety_neutral) /
+            std::max(epsilon, config_.public_safety_neutral - config_.public_safety_floor);
+    return std::clamp(1.0 + config_.public_safety_sensitivity * normalized,
+        config_.public_safety_modifier_min, config_.public_safety_modifier_max);
+}
+
 void CivicOutcomeSystem::derive_targets() {
     const auto civic_solved = civic_.solve_generation() != 0U;
     const auto education_slot = static_cast<std::size_t>(CivicServiceType::Education);
     const auto healthcare_slot = static_cast<std::size_t>(CivicServiceType::Healthcare);
+    const auto fire_slot = static_cast<std::size_t>(CivicServiceType::Fire);
+    const auto police_slot = static_cast<std::size_t>(CivicServiceType::Police);
     for (std::size_t index = 0; index < chunks_.size(); ++index) {
         const auto education_ratio = civic_solved && index < civic_.chunks().size() ? civic_.chunks()[index].service_ratio[education_slot] : 1.0;
         const auto healthcare_ratio = civic_solved && index < civic_.chunks().size() ? civic_.chunks()[index].service_ratio[healthcare_slot] : 1.0;
+        const auto fire_ratio = civic_solved && index < civic_.chunks().size() ? civic_.chunks()[index].service_ratio[fire_slot] : 1.0;
+        const auto police_ratio = civic_solved && index < civic_.chunks().size() ? civic_.chunks()[index].service_ratio[police_slot] : 1.0;
         chunks_[index].education_service_ratio = clamp01(education_ratio);
         chunks_[index].healthcare_service_ratio = clamp01(healthcare_ratio);
         chunks_[index].human_capital_target = human_capital_target(index, chunks_[index].education_service_ratio);
         chunks_[index].health_target = health_target(index, chunks_[index].healthcare_service_ratio);
+        chunks_[index].fire_service_ratio = clamp01(fire_ratio);
+        chunks_[index].police_service_ratio = clamp01(police_ratio);
+        chunks_[index].public_safety_target = public_safety_target(
+            chunks_[index].fire_service_ratio, chunks_[index].police_service_ratio);
     }
 }
 
@@ -177,6 +238,7 @@ void CivicOutcomeSystem::publish_modifiers() {
         if (config_.economy_feedback_enabled) {
             modifiers[index].human_capital_modifier = chunks_[index].human_capital_modifier;
             modifiers[index].health_modifier = chunks_[index].health_modifier;
+            modifiers[index].public_safety_modifier = chunks_[index].public_safety_modifier;
         }
     }
     economy_.set_outcome_modifiers(modifiers, modifier_generation_, state_age_);
@@ -192,8 +254,14 @@ void CivicOutcomeSystem::rebuild_summary() {
     summary_.health_min = 1.0;
     summary_.health_mean = 0.0;
     summary_.health_max = 0.0;
+    summary_.fire_service_mean = 0.0;
+    summary_.police_service_mean = 0.0;
+    summary_.public_safety_min = 1.0;
+    summary_.public_safety_mean = 0.0;
+    summary_.public_safety_max = 0.0;
     summary_.human_capital_modifier.fill(0.0);
     summary_.health_modifier = 0.0;
+    summary_.public_safety_modifier = 0.0;
     std::uint64_t population_weight = 0;
     std::array<double, economy::SectorCount> employment_weight{};
     for (std::size_t index = 0; index < chunks_.size(); ++index) {
@@ -203,16 +271,22 @@ void CivicOutcomeSystem::rebuild_summary() {
         summary_.human_capital_max = std::max(summary_.human_capital_max, chunks_[index].human_capital);
         summary_.health_min = std::min(summary_.health_min, chunks_[index].health);
         summary_.health_max = std::max(summary_.health_max, chunks_[index].health);
+        summary_.public_safety_min = std::min(summary_.public_safety_min, chunks_[index].public_safety);
+        summary_.public_safety_max = std::max(summary_.public_safety_max, chunks_[index].public_safety);
         summary_.education_service_mean += chunks_[index].education_service_ratio * static_cast<double>(population);
         summary_.human_capital_mean += chunks_[index].human_capital * static_cast<double>(population);
         summary_.healthcare_service_mean += chunks_[index].healthcare_service_ratio * static_cast<double>(population);
         summary_.health_mean += chunks_[index].health * static_cast<double>(population);
+        summary_.fire_service_mean += chunks_[index].fire_service_ratio * static_cast<double>(population);
+        summary_.police_service_mean += chunks_[index].police_service_ratio * static_cast<double>(population);
+        summary_.public_safety_mean += chunks_[index].public_safety * static_cast<double>(population);
         summary_.update_count += chunks_[index].update_count;
         if (index < economy_.chunk_count()) for (std::size_t sector = 0; sector < economy::SectorCount; ++sector) {
             const auto weight = economy_.chunk_at(index).sectors[sector].employment;
             employment_weight[sector] += weight;
             summary_.human_capital_modifier[sector] += chunks_[index].human_capital_modifier[sector] * weight;
             summary_.health_modifier += chunks_[index].health_modifier * weight;
+            summary_.public_safety_modifier += chunks_[index].public_safety_modifier * weight;
         }
     }
     summary_.weighted_population = population_weight;
@@ -220,14 +294,20 @@ void CivicOutcomeSystem::rebuild_summary() {
         const auto weight = static_cast<double>(population_weight);
         summary_.education_service_mean /= weight; summary_.human_capital_mean /= weight;
         summary_.healthcare_service_mean /= weight; summary_.health_mean /= weight;
+        summary_.fire_service_mean /= weight; summary_.police_service_mean /= weight;
+        summary_.public_safety_mean /= weight;
     } else {
         summary_.education_service_mean = summary_.healthcare_service_mean = 1.0;
         summary_.human_capital_mean = chunks_.empty() ? 1.0 : chunks_[0].human_capital;
         summary_.health_mean = chunks_.empty() ? 1.0 : chunks_[0].health;
+        summary_.fire_service_mean = summary_.police_service_mean = 1.0;
+        summary_.public_safety_mean = chunks_.empty() ? 1.0 : chunks_[0].public_safety;
     }
     for (std::size_t sector = 0; sector < economy::SectorCount; ++sector) summary_.human_capital_modifier[sector] = employment_weight[sector] > 0.0 ? summary_.human_capital_modifier[sector] / employment_weight[sector] : 1.0;
     const auto total_employment = employment_weight[0] + employment_weight[1] + employment_weight[2];
     summary_.health_modifier = total_employment > 0.0 ? summary_.health_modifier / total_employment : 1.0;
+    summary_.public_safety_modifier = total_employment > 0.0 ?
+        summary_.public_safety_modifier / total_employment : 1.0;
 }
 
 CivicOutcomeTickMetrics CivicOutcomeSystem::update(std::uint64_t tick) {
@@ -237,8 +317,11 @@ CivicOutcomeTickMetrics CivicOutcomeSystem::update(std::uint64_t tick) {
         for (auto& state : chunks_) {
             state.education_service_ratio = 1.0; state.human_capital_target = state.human_capital;
             state.healthcare_service_ratio = 1.0; state.health_target = state.health;
+            state.fire_service_ratio = 1.0; state.police_service_ratio = 1.0;
+            state.public_safety_target = state.public_safety;
             for (std::size_t sector = 0; sector < economy::SectorCount; ++sector) state.human_capital_modifier[sector] = 1.0;
             state.health_modifier = 1.0;
+            state.public_safety_modifier = 1.0;
         }
         ++modifier_generation_; publish_modifiers(); rebuild_summary(); metrics_.stable = validate_invariants(); metrics_.summary = summary_; return metrics_;
     }
@@ -259,10 +342,16 @@ CivicOutcomeTickMetrics CivicOutcomeSystem::update(std::uint64_t tick) {
     for (auto& state : chunks_) {
         const auto hc_alpha = interval_alpha(state.human_capital_target < state.human_capital ? config_.human_capital_degradation_rate : config_.human_capital_accumulation_rate, interval);
         const auto health_alpha = interval_alpha(state.health_target < state.health ? config_.health_degradation_rate : config_.health_recovery_rate, interval);
+        const auto safety_alpha = interval_alpha(state.public_safety_target < state.public_safety ?
+            config_.public_safety_degradation_rate : config_.public_safety_improvement_rate, interval);
         state.human_capital = std::clamp(state.human_capital + (state.human_capital_target - state.human_capital) * hc_alpha, config_.human_capital_floor, config_.human_capital_ceiling);
         state.health = std::clamp(state.health + (state.health_target - state.health) * health_alpha, config_.health_floor, config_.health_ceiling);
+        state.public_safety = std::clamp(state.public_safety +
+            (state.public_safety_target - state.public_safety) * safety_alpha,
+            config_.public_safety_floor, config_.public_safety_ceiling);
         for (std::size_t sector = 0; sector < economy::SectorCount; ++sector) state.human_capital_modifier[sector] = human_capital_modifier(state.human_capital, sector);
         state.health_modifier = health_modifier(state.health);
+        state.public_safety_modifier = public_safety_modifier(state.public_safety);
         ++state.update_count;
     }
     metrics_.update_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - update_start).count();
@@ -298,10 +387,19 @@ std::uint64_t CivicOutcomeSystem::state_hash() const noexcept {
     add_double(config_.health_service_gain); add_double(config_.health_recovery_rate); add_double(config_.health_degradation_rate); add_double(config_.human_capital_neutral);
     add_double(config_.health_neutral); for (const auto value : config_.human_capital_sector_sensitivity) add_double(value);
     add_double(config_.health_sensitivity); add_double(config_.human_capital_modifier_min); add_double(config_.human_capital_modifier_max); add_double(config_.health_modifier_min); add_double(config_.health_modifier_max); add_double(config_.utility_health_stress_sensitivity);
+    for (const auto value : {config_.initial_public_safety, config_.public_safety_floor,
+        config_.public_safety_ceiling, config_.public_safety_target_floor,
+        config_.public_safety_service_gain, config_.public_safety_improvement_rate,
+        config_.public_safety_degradation_rate, config_.public_safety_neutral,
+        config_.public_safety_sensitivity, config_.public_safety_modifier_min,
+        config_.public_safety_modifier_max}) add_double(value);
     for (const auto& state : chunks_) {
         hash = mix(hash, double_bits(state.education_service_ratio)); hash = mix(hash, double_bits(state.human_capital_target)); hash = mix(hash, double_bits(state.human_capital));
         for (const auto value : state.human_capital_modifier) hash = mix(hash, double_bits(value));
-        hash = mix(hash, double_bits(state.healthcare_service_ratio)); hash = mix(hash, double_bits(state.health_target)); hash = mix(hash, double_bits(state.health)); hash = mix(hash, double_bits(state.health_modifier)); hash = mix(hash, state.update_count);
+        hash = mix(hash, double_bits(state.healthcare_service_ratio)); hash = mix(hash, double_bits(state.health_target)); hash = mix(hash, double_bits(state.health)); hash = mix(hash, double_bits(state.health_modifier));
+        hash = mix(hash, double_bits(state.fire_service_ratio)); hash = mix(hash, double_bits(state.police_service_ratio));
+        hash = mix(hash, double_bits(state.public_safety_target)); hash = mix(hash, double_bits(state.public_safety));
+        hash = mix(hash, double_bits(state.public_safety_modifier)); hash = mix(hash, state.update_count);
     }
     for (const auto stress : external_health_stress_) hash = mix(hash, double_bits(stress));
     hash = mix(hash, outcome_generation_); hash = mix(hash, modifier_generation_); hash = mix(hash, last_service_fingerprint_); hash = mix(hash, last_update_tick_); hash = mix(hash, state_age_); hash = mix(hash, dirty_ ? 1U : 0U);
@@ -318,7 +416,12 @@ bool CivicOutcomeSystem::validate_invariants() const noexcept {
             !std::isfinite(state.healthcare_service_ratio) || state.healthcare_service_ratio < -epsilon || state.healthcare_service_ratio > 1.0 + epsilon ||
             !std::isfinite(state.health_target) || state.health_target < config_.health_floor - epsilon || state.health_target > config_.health_ceiling + epsilon ||
             !std::isfinite(state.health) || state.health < config_.health_floor - epsilon || state.health > config_.health_ceiling + epsilon ||
-            !std::isfinite(state.health_modifier) || state.health_modifier < config_.health_modifier_min - epsilon || state.health_modifier > config_.health_modifier_max + epsilon) return false;
+            !std::isfinite(state.health_modifier) || state.health_modifier < config_.health_modifier_min - epsilon || state.health_modifier > config_.health_modifier_max + epsilon ||
+            !std::isfinite(state.fire_service_ratio) || state.fire_service_ratio < -epsilon || state.fire_service_ratio > 1.0 + epsilon ||
+            !std::isfinite(state.police_service_ratio) || state.police_service_ratio < -epsilon || state.police_service_ratio > 1.0 + epsilon ||
+            !std::isfinite(state.public_safety_target) || state.public_safety_target < config_.public_safety_floor - epsilon || state.public_safety_target > config_.public_safety_ceiling + epsilon ||
+            !std::isfinite(state.public_safety) || state.public_safety < config_.public_safety_floor - epsilon || state.public_safety > config_.public_safety_ceiling + epsilon ||
+            !std::isfinite(state.public_safety_modifier) || state.public_safety_modifier < config_.public_safety_modifier_min - epsilon || state.public_safety_modifier > config_.public_safety_modifier_max + epsilon) return false;
         for (const auto modifier : state.human_capital_modifier) if (!std::isfinite(modifier) || modifier < config_.human_capital_modifier_min - epsilon || modifier > config_.human_capital_modifier_max + epsilon) return false;
     }
     return true;

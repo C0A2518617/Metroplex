@@ -12,6 +12,7 @@ namespace metroplex::graphics {
 inline constexpr std::uint64_t simulation_ticks_per_hour = 600U;
 inline constexpr std::uint64_t simulation_ticks_per_day = simulation_ticks_per_hour * 24U;
 inline constexpr double simulation_start_hour = 8.0;
+inline constexpr double real_seconds_per_solar_day = 120.0 * 60.0;
 
 enum class DayPhase : std::uint8_t { Night, Morning, Day, Evening };
 
@@ -38,6 +39,19 @@ struct SolarLighting {
     hour = std::fmod(hour, 24.0F);
     return hour < 0.0F ? hour + 24.0F : hour;
 }
+
+// Presentation clock: one full visual day is two real hours. It advances from
+// wall time only while the city is running, so 2x/4x never cause lighting to
+// jump or flicker and pause produces a stable frame.
+struct SolarClock {
+    double hour = simulation_start_hour;
+
+    void advance(double wall_seconds, bool running) noexcept {
+        if (!running || !std::isfinite(wall_seconds) || wall_seconds <= 0.0) return;
+        hour = static_cast<double>(wrap_hour(static_cast<float>(hour +
+            wall_seconds * 24.0 / real_seconds_per_solar_day)));
+    }
+};
 
 [[nodiscard]] inline DayPhase day_phase(float hour) noexcept {
     hour = wrap_hour(hour);

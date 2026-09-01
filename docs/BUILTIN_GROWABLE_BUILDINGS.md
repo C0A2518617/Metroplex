@@ -1,23 +1,47 @@
 # Built-in Growable Buildings
 
-The first authored-growable set contains 30 deterministic low-poly
-`AssetDocument` revisions. Every asset uses Box composition and the shipped
-building texture manifest, has a stable UUID/revision, and passes the same
-validation and preview compiler as an Asset Builder project.
+The built-in authored-growable set contains 43 deterministic low-poly
+`AssetDocument` revisions. Assets use the existing Box composition with a
+small, deterministic set of 8-sided Cylinder stair/core accents on selected
+medium/high variants. Low residential lots rotate between gable, hip, and
+mono-pitch roof silhouettes; same-material ridge/high-edge caps and paired eave
+fascias keep those roofs legible after store-image downsampling, while selected
+homes add a projecting ground-floor shopfront. Low commercial and office blocks
+use a non-emissive wall body, bounded daytime-glazing bays and a shallow roof
+coping instead of stretching a window photograph over the entire building face.
+Industrial lots use near-footprint production halls and rotate between three
+silhouette families: raised sawtooth roof bays, a long-span corrugated hall,
+and a monitor/clerestory roof. Selected variants expose a larger process tank,
+loading annex, and exhaust stack so the industrial skyline is legible from
+above. Their roofs stay in zinc, blue-gray, and pale-gray ranges rather than
+using the residential roof palette. Selected commercial and office variants
+add a shallow setback terrace.
+High-density residential, commercial, and office masses retain a dark window
+plane as an accent but use a bright concrete or tile secondary wall on the
+other planes and crowns, so the aerial silhouette reads as structured rather
+than as a collection of black slabs.
+Every asset uses the shipped building texture manifest, has a stable UUID/revision,
+and passes the same validation and preview compiler as an Asset Builder project.
 
 | Use | Low / level 1 | Medium / level 2 | High / level 3 |
 | --- | --- | --- | --- |
-| Residential | Maple Detached; Cedar Cottage; Canal Row House | Sakura Walkup; Riverside Flats; Garden Court | Metro Residence; Skyline Apartments |
-| Commercial | Corner Grocery; Neighborhood Cafe; Market Arcade | Central Shops; Station Mall | Commerce Plaza; Grand Department |
+| Residential | Maple Detached; Cedar Cottage; Canal Row House; Machiya Shop House; Compact Hipped House; Narrow Mono House | Sakura Walkup; Riverside Flats; Garden Court; Alley Court Flats | Metro Residence; Skyline Apartments; Terrace Residence; Twin Court |
+| Commercial | Corner Grocery; Neighborhood Cafe; Market Arcade | Central Shops; Station Mall; Corner Passage; Terrace Exchange | Commerce Plaza; Grand Department; Railway Galleria; Civic Market Tower |
 | Industrial | Repair Workshop; Light Fabrication; Local Warehouse | Assembly Works; Freight Processing | Metro Foundry; Automated Plant |
-| Office | Startup Studio; Civic Accountants; Design House | Metro Business Center; Harbor Offices; Crescent Tech | Metroplex Tower; Aurora Corporate |
+| Office | Startup Studio; Civic Accountants; Design House | Metro Business Center; Harbor Offices; Crescent Tech; Split Atrium Offices | Metroplex Tower; Aurora Corporate; Civic Step Offices; Gateway Twin Offices |
 
-The metadata footprint is the complete lot contract, including yard/setback,
-not only the visible building mass. Current built-ins target the 7×9 metre lot
-family used by the first runtime parcel slice. A 7.5 metre frontage variant is
-available only when a wider parcel fits; otherwise the selector chooses one of
-the 7 metre candidates. Selection is deterministic for a building variation
-seed.
+The metadata footprint is the visible building envelope; the parcel supplies
+the complete lot, yard, and setback contract. Selection admits an asset only
+when its authored minimum scale fits both site dimensions, including the
+scaled road frontage. This lets a 13 metre station/CBD parcel use every high
+density silhouette without crossing its authoritative parcel boundary.
+Selection remains deterministic for a building variation seed.
+
+The authored composition stays within the six-material contract and the
+ten-object gallery budget (arrayed sawtooth roof bays count as instances,
+not additional object definitions). Roof, hall, and equipment changes are
+geometric silhouette changes; they do not rely on color-only variants or
+replace the selective cylindrical stair/core accents.
 
 Built-ins are the guaranteed fallback authored set. User-published schema-v4/v5
 Building revisions with enabled growable metadata are appended to the same

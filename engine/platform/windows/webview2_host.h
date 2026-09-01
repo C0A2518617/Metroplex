@@ -6,6 +6,7 @@
 #include <filesystem>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -14,6 +15,12 @@ namespace metroplex::platform::windows {
 class WebView2Host final {
 public:
     using MessageCallback = std::function<void(std::string_view)>;
+
+    struct PreviewCaptureResult {
+        bool success = false;
+        std::filesystem::path path;
+        std::string error;
+    };
 
     WebView2Host();
     ~WebView2Host();
@@ -28,6 +35,10 @@ public:
     void resize(std::uint32_t width, std::uint32_t height) noexcept;
     bool post_json(std::string_view json) noexcept;
     void set_visible(bool visible) noexcept;
+    [[nodiscard]] bool request_preview_capture(
+        const std::filesystem::path& path) noexcept;
+    [[nodiscard]] std::optional<PreviewCaptureResult>
+        take_preview_capture_result() noexcept;
     void close() noexcept;
 
     [[nodiscard]] bool ready() const noexcept;

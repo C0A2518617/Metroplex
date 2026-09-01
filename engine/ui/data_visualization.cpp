@@ -159,6 +159,63 @@ bool HistoryStore::record(std::uint64_t tick, std::span<const double, HistoryMet
     samples_.push_back(snapshot); last_tick_ = tick; has_tick_ = true; return true;
 }
 
+bool HistoryStore::record_month(std::uint64_t tick, std::uint64_t year,
+    std::uint8_t month, std::span<const double, HistoryMetricCount> values) {
+    if (year == 0U || month == 0U || month > 12U ||
+        (has_tick_ && tick < last_tick_)) return false;
+    if (!samples_.empty()) {
+        auto& latest = samples_.back();
+        const auto latest_key = latest.year * 12U + static_cast<std::uint64_t>(latest.month - 1U);
+        const auto requested_key = year * 12U + static_cast<std::uint64_t>(month - 1U);
+        if (requested_key < latest_key) return false;
+        if (requested_key == latest_key) {
+            latest.tick = tick;
+            std::copy(values.begin(), values.end(), latest.values.begin());
+            last_tick_ = tick;
+            has_tick_ = true;
+            return true;
+        }
+    }
+    HistorySnapshot snapshot{};
+    snapshot.tick = tick;
+    snapshot.year = year;
+    snapshot.month = month;
+    std::copy(values.begin(), values.end(), snapshot.values.begin());
+    if (samples_.size() == capacity_) samples_.erase(samples_.begin());
+    samples_.push_back(snapshot);
+    last_tick_ = tick;
+    has_tick_ = true;
+    return true;
+}
+
+HistoryPersistentState HistoryStore::capture_persistent_state() const {
+    return {samples_};
+}
+
+bool HistoryStore::restore_persistent_state(const HistoryPersistentState& state) {
+    if (state.samples.size() > 2'400U) return false;
+    std::uint64_t previous_tick = 0U;
+    std::uint64_t previous_month_key = 0U;
+    bool has_previous = false;
+    for (const auto& sample : state.samples) {
+        if (sample.year == 0U || sample.month == 0U || sample.month > 12U ||
+            (has_previous && (sample.tick < previous_tick ||
+                sample.year * 12U + static_cast<std::uint64_t>(sample.month - 1U) <=
+                    previous_month_key)) ||
+            std::any_of(sample.values.begin(), sample.values.end(),
+                [](double value) { return !std::isfinite(value); })) return false;
+        previous_tick = sample.tick;
+        previous_month_key = sample.year * 12U + static_cast<std::uint64_t>(sample.month - 1U);
+        has_previous = true;
+    }
+    samples_ = state.samples;
+    if (samples_.size() > capacity_)
+        samples_.erase(samples_.begin(), samples_.end() - static_cast<std::ptrdiff_t>(capacity_));
+    has_tick_ = !samples_.empty();
+    last_tick_ = has_tick_ ? samples_.back().tick : 0U;
+    return true;
+}
+
 void HistoryStore::clear() noexcept { samples_.clear(); last_tick_ = 0U; has_tick_ = false; }
 
 std::vector<double> HistoryStore::series(HistoryMetric metric) const {

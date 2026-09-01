@@ -19,7 +19,9 @@
 #include "engine/building/building_development.h"
 #include "engine/building/parcel_building.h"
 #include "engine/rail/rail_network.h"
+#include "engine/rail/rail_vehicle_runtime.h"
 #include "engine/corridor/corridor_save.h"
+#include "engine/ui/data_visualization.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -29,7 +31,7 @@
 
 namespace metroplex::persistence {
 
-inline constexpr std::uint32_t SaveFormatVersion = 17;
+inline constexpr std::uint32_t SaveFormatVersion = 18;
 inline constexpr std::uint32_t MinimumCompatibleSaveFormatVersion = 14;
 inline constexpr std::uint32_t SaveEndianMarker = 0x01020304U;
 inline constexpr std::uint64_t SaveMagic = 0x4D504C5853415645ULL; // MPLXSAVE
@@ -55,6 +57,7 @@ enum class SaveSectionId : std::uint32_t {
     Rail = 18,
     Corridors = 19,
     ParcelBuildings = 20,
+    Chronology = 21,
 };
 
 enum class SaveErrorCode : std::uint8_t {
@@ -129,6 +132,14 @@ struct WorldSaveState {
     building::ParcelBuildingPersistentState parcel_buildings;
     finance::MunicipalFinancePersistentState municipal_finance;
     rail::RailPersistentState rail;
+    bool has_rail_vehicles = false;
+    rail::RailVehicleRuntimePersistentState rail_vehicles;
+    // Presentation chronology is intentionally stored outside authoritative
+    // simulation hashes. It survives save/load, while visual time and graph
+    // retention cannot change deterministic city outcomes.
+    bool has_chronology = false;
+    double solar_hour = 8.0;
+    ui::HistoryPersistentState history;
 };
 
 [[nodiscard]] std::uint64_t authoritative_state_hash(const WorldSaveState& state) noexcept;

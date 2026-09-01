@@ -70,6 +70,11 @@ inline constexpr double road_surface_render_offset = 0.070;
 inline constexpr double road_junction_render_offset = road_surface_render_offset;
 inline constexpr double road_element_boundary_render_offset = 0.003;
 inline constexpr double road_lane_marking_render_offset = 0.006;
+// Zebra crossings cover a wider junction patch than ordinary lane paint and
+// remain visible farther into the Near camera band. A dedicated separation
+// prevents the patch from depth-fighting the junction floor before its
+// shader-level distance fade takes over.
+inline constexpr double road_crosswalk_render_offset = 0.012;
 inline constexpr double road_sidewalk_render_offset = 0.012;
 inline constexpr double road_metre_sidewalk_render_offset = 0.14;
 inline constexpr double road_median_render_offset = 0.020;
@@ -97,6 +102,33 @@ struct RoadRenderMesh {
     std::size_t pedestrian_signal_count = 0;
     std::size_t bollard_count = 0;
     std::size_t hydrant_count = 0;
+    // Japanese roadside vocabulary. These counters are render diagnostics;
+    // the geometry remains ordinary instancing-friendly road furniture.
+    std::size_t curve_mirror_count = 0;
+    std::size_t roadside_marking_count = 0;
+    std::size_t utility_pole_count = 0;
+    std::size_t ground_equipment_count = 0;
+    // Cross-section diagnostics make the hierarchy visible to the capture
+    // and benchmark code without adding another GPU stream. These values are
+    // derived from the runtime Corridor presentation and are intentionally
+    // not persisted simulation state.
+    struct PresentationMetrics {
+        RoadPresentationClass road_class = RoadPresentationClass::Local;
+        std::size_t vehicle_lane_count = 0;
+        bool has_median = false;
+        bool has_shoulders = false;
+        double total_width = 0.0;
+        double vehicle_width = 0.0;
+        double median_width = 0.0;
+        double shoulder_width = 0.0;
+        std::size_t render_band_count = 0;
+        std::size_t lane_marking_band_count = 0;
+        std::size_t element_boundary_band_count = 0;
+        // Filled after geometry generation so per-LOD cost can be compared
+        // without reconstructing the mesh from its vertex flags.
+        std::size_t geometry_vertices = 0;
+        std::size_t geometry_indices = 0;
+    } presentation_metrics{};
 };
 
 enum class BridgePierStyle : std::uint8_t {
@@ -255,6 +287,10 @@ struct RoadRenderMetrics {
     std::size_t junctions = 0;
     std::size_t dirty_nodes = 0;
     double cpu_mesh_build_ms = 0.0;
+    // Per-presentation-class counts keep hierarchy coverage measurable in a
+    // mixed city without changing the vertex ABI.
+    std::array<std::size_t, 4U> hierarchy_segments{};
+    std::array<std::size_t, 4U> hierarchy_vertices{};
 };
 
 struct RoadRenderPageId {
@@ -324,6 +360,12 @@ struct RoadPagedRenderMetrics {
     std::size_t pedestrian_signal_count = 0;
     std::size_t bollard_count = 0;
     std::size_t hydrant_count = 0;
+    std::size_t curve_mirror_count = 0;
+    std::size_t roadside_marking_count = 0;
+    std::size_t utility_pole_count = 0;
+    std::size_t ground_equipment_count = 0;
+    std::array<std::size_t, 4U> hierarchy_segments{};
+    std::array<std::size_t, 4U> hierarchy_vertices{};
 };
 
 struct RoadDebugColor {
@@ -395,6 +437,10 @@ public:
     const RoadPagedRenderMetrics& rebuild_geometry(const transport::RoadNetworkSource& source);
     const RoadPagedRenderMetrics& update_traffic(std::span<const transport::RoadSegmentTrafficStats> statistics);
     const RoadPagedRenderMetrics& invalidate_traffic(std::span<const transport::RoadSegmentId> segments);
+    // Congestion classes are cached continuously, but only enter the rendered
+    // road surface while the player is viewing a traffic diagnostic.
+    // Selection remains visible regardless of this switch.
+    bool set_traffic_visible(bool visible);
     void set_selected(std::optional<transport::RoadSegmentId> segment);
 
     [[nodiscard]] std::span<const RoadRenderPage* const> pages() const noexcept { return page_views_; }
@@ -430,6 +476,7 @@ private:
     std::vector<const RoadRenderPage*> page_views_;
     RoadPagedRenderMetrics metrics_{};
     std::optional<transport::RoadSegmentId> selected_;
+    bool traffic_visible_ = false;
     std::uint64_t next_revision_ = 1;
     const terrain::TerrainHeightfield* terrain_ = nullptr;
     std::unordered_map<transport::RoadSegmentId, const corridor::RuntimeCorridorType*> corridor_bindings_;
@@ -446,6 +493,7 @@ inline constexpr double road_camera_minimum_pitch = 0.12;
 // metropolitan zoom this also keeps the complete rotated ground footprint,
 // including its recenter margin, inside the 256 km overview surface.
 inline constexpr double road_camera_maximum_pitch = 0.85;
+inline constexpr double road_camera_horizon_maximum_pitch = 1.5533430342749532; // 89 degrees
 
 struct RoadCamera {
     double center_x = 0.0;
@@ -457,6 +505,10 @@ struct RoadCamera {
     double target_height = 0.0;
     CameraProjection projection = CameraProjection::Perspective;
     double vertical_fov = road_camera_default_vertical_fov;
+    // Ground-edit cameras stay below the horizon so screen-to-world remains
+    // well behaved. Railway cab view explicitly opts into a near-horizontal
+    // perspective and never uses construction picking.
+    bool allow_horizon = false;
 
     [[nodiscard]] std::array<double, 3> eye_position() const noexcept;
     [[nodiscard]] transport::RoadWorldPosition screen_to_world(

@@ -14,7 +14,7 @@ The tutorial is an observer and presentation layer, not simulation authority. Co
 | Electricity | Successfully build a power connection between two distinct points. Coverage and capacity remain separate. |
 | Water | Successfully build a water connection between two distinct points. Supply capacity is still governed by the water system. |
 | Sewage | Successfully build a sewage connection. Water delivery and sewage treatment remain separate systems. |
-| Simulation | Change the current Pause / 1x / 2x / 4x state through `SetSimulationSpeedCommand`. |
+| Simulation | Use number keys 0–9 or the lower-right controls to select Stop / 1x / 2x / 10x / 20x / 30x / 40x / 50x / 75x / 100x through `SetSimulationSpeedCommand`. |
 | Inspection | Use Inspect and select an existing building, parcel, road, utility, or facility. Empty terrain does not count. |
 | Data Views | Activate any available diagnostic overlay. |
 | Finance | Open Finance and review revenue, operating expenses, cash, reserves, and debt; no financial mutation is required. |

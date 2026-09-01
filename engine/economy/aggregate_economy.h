@@ -78,8 +78,14 @@ struct FirmInput {
     double land_value = 1.0;
     double rent_pressure = 0.0;
     double utility_reliability = 1.0;
+    // Legacy generic burden retained for v1/v2 saves and non-municipal
+    // callers. Authoritative municipal policy publishes the use-specific
+    // burdens below so one tax change does not penalize every firm sector.
     double tax_burden = 0.0;
     double office_tax_burden = 0.0;
+    double residential_tax_burden = 0.0;
+    double commercial_tax_burden = 0.0;
+    double industrial_tax_burden = 0.0;
 };
 
 // Physical job slots supplied by completed growable buildings. These are
@@ -116,6 +122,7 @@ struct OutcomeModifierInput {
     world::ChunkCoord chunk{};
     std::array<double, SectorCount> human_capital_modifier{1.0, 1.0, 1.0};
     double health_modifier = 1.0;
+    double public_safety_modifier = 1.0;
 };
 
 struct InfrastructureFeedbackConfig {

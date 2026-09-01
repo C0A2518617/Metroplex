@@ -15,6 +15,26 @@ struct GrowableBuildingMeshMetrics {
     std::uint64_t construction_proxies = 0U;
     std::uint64_t missing_revisions = 0U;
     std::uint64_t skipped_limits = 0U;
+    std::uint64_t skipped_steep_terrain = 0U;
+    // Low-poly, deterministic lot dressing instances appended around the
+    // authored building (including the existing plinth and roof accents).
+    std::uint64_t dressed_props = 0U;
+    // Phase-2 roof vocabulary counters. These are diagnostics only and do not
+    // participate in simulation/save state.
+    std::uint64_t solar_panel_props = 0U;
+    std::uint64_t roof_fence_props = 0U;
+    std::uint64_t emergency_stair_props = 0U;
+    // Medium/high urban masses receive one broad podium cornice and eligible
+    // flat roofs receive a four-sided coping. These are deliberately tracked
+    // separately from small equipment because their job is block-camera
+    // architectural depth, not prop density.
+    std::uint64_t facade_cornice_props = 0U;
+    std::uint64_t roof_coping_props = 0U;
+    // Phase-3 industrial identity counters. These are diagnostics only; the
+    // props remain ordinary low-poly mesh geometry and do not become entities.
+    std::uint64_t industrial_loading_yard_props = 0U;
+    std::uint64_t industrial_tank_props = 0U;
+    std::uint64_t industrial_stack_props = 0U;
 };
 
 struct GrowableBuildingGalleryLayout {

@@ -172,6 +172,9 @@ struct RailTrackPlacementRequest {
     RailElevationMode elevation_mode = RailElevationMode::Surface;
     bool allow_automatic_bridge = true;
     double max_grade = transport::network_maximum_average_grade;
+    // Anarchy remains bounded by finite coordinates and non-zero length, but
+    // deliberately permits surface track through steep terrain or water.
+    bool ignore_environment_constraints = false;
 };
 
 struct RailConstructionResult {
@@ -342,6 +345,11 @@ public:
     // so these accessors are safe for both new games and v1 saves.
     [[nodiscard]] std::vector<RailStationPort> station_ports(RailStationId station) const;
     [[nodiscard]] std::vector<RailStationStop> station_stops(RailStationId station) const;
+    // Generic stations normally face east-west.  A restored legacy station
+    // whose centre is an endpoint of an authored approach instead inherits
+    // that approach tangent, keeping its physical ports and render asset on
+    // the same axis as the railway.
+    [[nodiscard]] double station_heading_radians(RailStationId station) const noexcept;
     [[nodiscard]] std::optional<RailStationStop> station_stop(RailStationId station,
         std::uint32_t track_index) const;
     // Validates an explicit platform stop, or resolves a legacy station-only

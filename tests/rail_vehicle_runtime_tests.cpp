@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <iostream>
+#include <limits>
 #include <string>
 #include <vector>
 
@@ -70,6 +71,34 @@ LinearNetwork make_linear_network(const TerrainHeightfield& terrain, bool revers
     return result;
 }
 
+LinearNetwork make_long_linear_network(const TerrainHeightfield& terrain) {
+    LinearNetwork result{};
+    std::vector<RailEdgeId> route;
+    route.reserve(6U);
+    for (std::uint32_t index = 0U; index < 6U; ++index) {
+        const double from = static_cast<double>(index) * 50.0;
+        const double to = from + 50.0;
+        const auto built = result.network.build_track({from, 20.0, to, 20.0}, terrain);
+        if (!built.success()) return result;
+        route.push_back(built.edge);
+    }
+    result.first_edge = route.front();
+    result.second_edge = route[1U];
+    result.first_station = result.network.add_station(0.0, 20.0, "Long A", terrain);
+    result.middle_station = result.network.add_station(150.0, 20.0, "Long B", terrain);
+    result.last_station = result.network.add_station(300.0, 20.0, "Long C", terrain);
+    const std::vector<metroplex::rail::RailStationId> stops{
+        result.first_station, result.middle_station, result.last_station};
+    result.service = result.network.create_service("Block local", RailServiceType::Local,
+        stops, route);
+    const auto depot = result.network.add_depot(0.0, 20.0, terrain, 8U);
+    if (result.service != 0U && depot != 0U && result.network.assign_depot(result.service, depot) &&
+        result.network.assign_trainsets(result.service, 6U)) {
+        (void)result.network.set_service_state(result.service, RailOperatingState::Active);
+    }
+    return result;
+}
+
 RailVehicleRuntimeConfig runtime_config() {
     RailVehicleRuntimeConfig config{};
     config.fixed_tick_seconds = 0.25;
@@ -91,6 +120,7 @@ bool nearly_equal(double first, double second, double epsilon = 1.0e-6) {
 } // namespace
 
 int main() {
+    CHECK(nearly_equal(RailVehicleRuntimeConfig{}.fixed_tick_seconds, 0.05));
     auto terrain = make_flat_terrain();
     auto linear = make_linear_network(terrain);
     CHECK(linear.service != 0U);
@@ -103,25 +133,120 @@ int main() {
     CHECK(runtime.states().front().status == RailVehicleStatus::Dwelling);
     CHECK(runtime.poses().front().valid && runtime.poses().front().dwelling &&
         runtime.poses().front().station_id == linear.first_station);
+    CHECK(runtime.poses().front().next_station_id == linear.middle_station &&
+        runtime.poses().front().distance_to_next_station_metres > 0.0 &&
+        runtime.poses().front().speed_limit_kmh > 0.0 &&
+        runtime.poses().front().station_stop_error_metres <=
+            runtime.config().station_stop_tolerance_metres);
     // A standard station maps the centre-line service stop to one of its real
     // platform stop nodes rather than leaving a train in the road-like centre.
     CHECK(nearly_equal(runtime.poses().front().x, 0.0));
     CHECK(nearly_equal(runtime.poses().front().z, -1.55));
+    // The public route is a double-track corridor centreline, not a running
+    // rail. Each direction must be projected onto one of the rendered rails.
+    CHECK(runtime.poses()[1U].valid);
+    CHECK(nearly_equal(runtime.poses()[1U].z, 1.55));
 
     bool visited_middle = false;
+    double middle_stop_error = std::numeric_limits<double>::infinity();
     double observed_speed = 0.0;
     for (std::uint32_t tick = 0U; tick < 500U; ++tick) {
         const auto tick_result = runtime.tick(linear.network);
         CHECK(tick_result.invalid_vehicles == 0U);
         for (const auto& pose : runtime.poses()) {
             observed_speed = std::max(observed_speed, pose.speed_metres_per_second);
+            if (pose.trainset_index == 0U) {
+                // Invisible legacy centre-to-platform links may remain in the
+                // route graph, but they must not pull a vehicle off the rail
+                // or turn a 195 m cab sideways between simulation ticks.
+                CHECK(nearly_equal(pose.z, -1.55));
+                CHECK(std::abs(pose.heading_radians) < 1.0e-6);
+            }
             if (pose.trainset_index == 0U && pose.dwelling &&
-                pose.station_id == linear.middle_station) visited_middle = true;
+                pose.station_id == linear.middle_station) {
+                const auto stops = linear.network.station_stops(linear.middle_station);
+                for (const auto& stop : stops) middle_stop_error = std::min(middle_stop_error,
+                    std::hypot(pose.x - stop.x, pose.z - stop.z));
+                visited_middle = true;
+            }
         }
         if (visited_middle) break;
     }
     CHECK(visited_middle);
+    CHECK(middle_stop_error <= runtime.config().station_stop_tolerance_metres);
     CHECK(observed_speed > 0.0 && observed_speed <= 120.0 / 3.6 + 1.0e-6);
+
+    // Four 195.1 m formations cannot be safely initialized on this short
+    // shuttle. Capacity validation rejects the impossible timetable instead
+    // of spawning overlapping consists.
+    RailVehicleRuntime short_capacity_runtime(runtime_config());
+    CHECK(short_capacity_runtime.bind_service(linear.network, linear.service,
+        motion_spec(), 4U).status == RailVehicleBindStatus::InsufficientBlockCapacity);
+
+    // Fixed blocks keep every same-direction formation at or above the
+    // configured clearance, including after terminal reversals. A long dwell
+    // deliberately makes a follower encounter a red movement authority.
+    auto block_line = make_long_linear_network(terrain);
+    CHECK(block_line.service != 0U);
+    auto block_config = runtime_config();
+    block_config.station_dwell_seconds = 120.0;
+    block_config.block_length_metres = 60.0;
+    block_config.minimum_train_separation_metres = 10.0;
+    RailVehicleRuntime block_runtime(block_config);
+    const RailVehicleMotionSpec short_motion{20.0, 70.0, 2.8, 4.0};
+    CHECK(block_runtime.bind_service(block_line.network, block_line.service,
+        short_motion).success());
+    bool observed_signal_hold = false;
+    for (std::uint32_t tick = 0U; tick < 20'000U; ++tick) {
+        const auto tick_result = block_runtime.tick(block_line.network);
+        CHECK(tick_result.invalid_vehicles == 0U);
+        if (tick_result.comparable_train_pairs > 0U &&
+            tick_result.minimum_train_clearance_metres + 1.0e-6 <
+                block_config.minimum_train_separation_metres) {
+            std::cerr << "unsafe clearance at tick " << tick << ": "
+                << tick_result.minimum_train_clearance_metres << '\n';
+            for (const auto& state : block_runtime.states())
+                std::cerr << "  train " << state.trainset_index << " pos-edge "
+                    << state.route_index << ':' << state.metres_along_route_edge
+                    << " forward " << state.travelling_forward << " status "
+                    << static_cast<unsigned>(state.status) << '\n';
+            return 1;
+        }
+        observed_signal_hold = observed_signal_hold || tick_result.signal_held_vehicles > 0U;
+    }
+    CHECK(observed_signal_hold);
+
+    // Save/load keeps the physical route coordinate, speed, direction, dwell
+    // and fixed-block occupancy. The route plan itself is reconstructed from
+    // RailNetwork, then both runtimes must advance identically.
+    const auto saved_block_state = block_runtime.capture_persistent_state();
+    RailVehicleRuntime restored_block_runtime(block_config);
+    std::string vehicle_restore_error;
+    CHECK(restored_block_runtime.restore_persistent_state(block_line.network,
+        saved_block_state, &vehicle_restore_error));
+    CHECK(restored_block_runtime.states().size() == block_runtime.states().size());
+    for (std::size_t index = 0U; index < block_runtime.states().size(); ++index) {
+        const auto& before = block_runtime.states()[index];
+        const auto& after = restored_block_runtime.states()[index];
+        CHECK(before.service_id == after.service_id &&
+            before.trainset_index == after.trainset_index &&
+            before.route_index == after.route_index &&
+            nearly_equal(before.metres_along_route_edge, after.metres_along_route_edge) &&
+            nearly_equal(before.speed_metres_per_second, after.speed_metres_per_second) &&
+            before.travelling_forward == after.travelling_forward &&
+            before.fixed_ticks_elapsed == after.fixed_ticks_elapsed &&
+            before.status == after.status);
+    }
+    (void)block_runtime.tick(block_line.network);
+    (void)restored_block_runtime.tick(block_line.network);
+    for (std::size_t index = 0U; index < block_runtime.states().size(); ++index) {
+        CHECK(block_runtime.states()[index].route_index ==
+            restored_block_runtime.states()[index].route_index);
+        CHECK(nearly_equal(block_runtime.states()[index].metres_along_route_edge,
+            restored_block_runtime.states()[index].metres_along_route_edge));
+        CHECK(nearly_equal(block_runtime.states()[index].speed_metres_per_second,
+            restored_block_runtime.states()[index].speed_metres_per_second));
+    }
 
     // Reversed RailEdge storage must not reverse a player-authored A -> B -> C
     // service.  Ordered connectivity resolves the first segment backwards.

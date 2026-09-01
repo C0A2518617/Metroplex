@@ -619,9 +619,11 @@ bool CivicServiceSystem::validate_invariants() const noexcept {
     for (std::size_t index = 0; index < facilities_.size(); ++index) {
         const auto& facility = facilities_[index];
         const auto& diagnostic = facility_diagnostics_[index];
+        const auto funded_capacity = facility.capacity * std::sqrt(std::clamp(
+            config_.funding_level[service_index(facility.service)], 0.0, 2.0));
         if (diagnostic.id != facility.id || !std::isfinite(diagnostic.allocated_capacity) || diagnostic.allocated_capacity < -epsilon ||
             !std::isfinite(diagnostic.unused_capacity) || diagnostic.unused_capacity < -epsilon ||
-            diagnostic.allocated_capacity + diagnostic.unused_capacity > facility.capacity + 1.0e-6) return false;
+            diagnostic.allocated_capacity + diagnostic.unused_capacity > funded_capacity + 1.0e-6) return false;
     }
     for (const auto& summary : services_) {
         if (!std::isfinite(summary.total_demand) || !std::isfinite(summary.total_capacity) || !std::isfinite(summary.total_delivered) ||

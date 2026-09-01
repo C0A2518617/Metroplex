@@ -2,6 +2,7 @@
 #include "engine/assets/growable_buildings.h"
 
 #include <iostream>
+#include <set>
 #include <string>
 
 namespace {
@@ -108,7 +109,7 @@ int main() {
 
     GrowableBuildingCatalog growables;
     growables.reset_to_builtins();
-    CHECK(growables.size() == 30U);
+    CHECK(growables.size() == 43U);
     std::array<std::array<std::size_t, 3>, 4> coverage{};
     for (const auto& asset : growables.assets()) {
         CHECK(asset.revision.revision == 1U && validate(asset.document, &error));
@@ -127,5 +128,26 @@ int main() {
         selected->revision == repeated->revision && selected->scale == repeated->scale);
     CHECK(!growables.select(GrowableBuildingUse::Office,
         GrowableBuildingDensity::High, 3U, 3.0F, 3.0F, 42U).has_value());
+    // A 13 m central frontage must be able to use every high-density office
+    // and commercial family through the authored 0.75 minimum scale. The old
+    // unscaled frontage pre-filter left only one stepped asset per use and
+    // produced the repeated station/CBD "comb" skyline.
+    std::set<std::string> narrow_high_office_assets;
+    std::set<std::string> narrow_high_commercial_assets;
+    for (std::uint64_t seed = 0U; seed < 512U; ++seed) {
+        const auto office = growables.select(GrowableBuildingUse::Office,
+            GrowableBuildingDensity::High, 3U, 13.0F, 11.0F, seed);
+        const auto commercial = growables.select(GrowableBuildingUse::Commercial,
+            GrowableBuildingDensity::High, 3U, 13.0F, 11.0F, seed);
+        CHECK(office.has_value() && commercial.has_value());
+        const auto* office_asset = growables.resolve(office->revision);
+        const auto* commercial_asset = growables.resolve(commercial->revision);
+        CHECK(office_asset != nullptr && commercial_asset != nullptr);
+        narrow_high_office_assets.insert(office_asset->name);
+        narrow_high_commercial_assets.insert(commercial_asset->name);
+        CHECK(office->scale >= 0.75F && commercial->scale >= 0.75F);
+    }
+    CHECK(narrow_high_office_assets.size() == 4U);
+    CHECK(narrow_high_commercial_assets.size() == 4U);
     return 0;
 }

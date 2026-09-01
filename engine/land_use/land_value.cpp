@@ -51,7 +51,7 @@ double LandValueSystem::clamp01(double value, double fallback) noexcept {
 double LandValueSystem::weighted_sum(const LandValueContribution& contribution) noexcept {
     return contribution.accessibility + contribution.employment + contribution.demand + contribution.income +
         contribution.infrastructure + contribution.housing_pressure + contribution.congestion + contribution.terrain +
-        contribution.road + contribution.freight;
+        contribution.road + contribution.freight + contribution.civic;
 }
 
 LandValueContribution LandValueSystem::contribution_for(
@@ -68,6 +68,7 @@ LandValueContribution LandValueSystem::contribution_for(
     const auto passenger = clamp01(input.passenger_accessibility, 0.5);
     const auto customer = clamp01(input.customer_accessibility, 0.5);
     const auto freight = clamp01(input.freight_accessibility, 0.5);
+    const auto civic = clamp01(input.civic_quality, 0.5);
     LandValueContribution contribution{};
     switch (use) {
     case LandValueUse::Residential:
@@ -80,6 +81,7 @@ LandValueContribution LandValueSystem::contribution_for(
         contribution.congestion = weights.congestion * congestion;
         contribution.terrain = weights.terrain * terrain;
         contribution.road = weights.road * road;
+        contribution.civic = weights.civic * civic;
         break;
     case LandValueUse::Commercial:
         contribution.accessibility = weights.accessibility * customer;
@@ -90,6 +92,7 @@ LandValueContribution LandValueSystem::contribution_for(
         contribution.congestion = weights.congestion * congestion;
         contribution.terrain = weights.terrain * terrain;
         contribution.road = weights.road * road;
+        contribution.civic = weights.civic * civic;
         break;
     case LandValueUse::Industrial:
         contribution.accessibility = weights.accessibility * road;
@@ -101,6 +104,7 @@ LandValueContribution LandValueSystem::contribution_for(
         contribution.terrain = weights.terrain * terrain;
         contribution.road = weights.road * road;
         contribution.freight = weights.freight * freight;
+        contribution.civic = weights.civic * civic;
         break;
     case LandValueUse::Office: {
         const auto office_access = clamp01(input.office_accessibility, passenger);
@@ -114,6 +118,7 @@ LandValueContribution LandValueSystem::contribution_for(
         contribution.congestion = weights.congestion * congestion * rent_penalty;
         contribution.terrain = weights.terrain * terrain;
         contribution.road = weights.road * road;
+        contribution.civic = weights.civic * civic;
         break;
     }
     case LandValueUse::Mixed: {
@@ -125,6 +130,7 @@ LandValueContribution LandValueSystem::contribution_for(
         contribution.infrastructure = weights.infrastructure * infrastructure * utility_reliability;
         contribution.terrain = weights.terrain * terrain;
         contribution.road = weights.road * road;
+        contribution.civic = weights.civic * civic;
         break;
     }
     }
@@ -164,6 +170,7 @@ void LandValueSystem::set_external_inputs(std::span<const LandValueExternalInput
         input.education_signal = clamp01(input.education_signal, 0.5);
         input.water_service_reliability = clamp01(input.water_service_reliability, 1.0);
         input.sewage_service_reliability = clamp01(input.sewage_service_reliability, 1.0);
+        input.civic_quality = clamp01(input.civic_quality, 0.5);
     }
 }
 
@@ -301,6 +308,7 @@ std::uint64_t LandValueSystem::state_hash() const noexcept {
         hash = mix(hash, bits(weights.terrain));
         hash = mix(hash, bits(weights.road));
         hash = mix(hash, bits(weights.freight));
+        hash = mix(hash, bits(weights.civic));
     }
     hash = mix(hash, last_update_tick_);
     for (const auto& input : external_inputs_) {
@@ -320,6 +328,7 @@ std::uint64_t LandValueSystem::state_hash() const noexcept {
         hash = mix(hash, bits(input.education_signal));
         hash = mix(hash, bits(input.water_service_reliability));
         hash = mix(hash, bits(input.sewage_service_reliability));
+        hash = mix(hash, bits(input.civic_quality));
     }
     for (const auto& state : states_) {
         for (const auto value : state.instantaneous_signal) hash = mix(hash, bits(value));
@@ -352,7 +361,8 @@ bool LandValueSystem::validate_invariants() const noexcept {
             !std::isfinite(input.office_accessibility) || input.office_accessibility < 0.0 || input.office_accessibility > 1.0 ||
             !std::isfinite(input.education_signal) || input.education_signal < 0.0 || input.education_signal > 1.0 ||
             !std::isfinite(input.water_service_reliability) || input.water_service_reliability < 0.0 || input.water_service_reliability > 1.0 ||
-            !std::isfinite(input.sewage_service_reliability) || input.sewage_service_reliability < 0.0 || input.sewage_service_reliability > 1.0) return false;
+            !std::isfinite(input.sewage_service_reliability) || input.sewage_service_reliability < 0.0 || input.sewage_service_reliability > 1.0 ||
+            !std::isfinite(input.civic_quality) || input.civic_quality < 0.0 || input.civic_quality > 1.0) return false;
     }
     for (const auto& state : states_) {
         for (const auto value : state.instantaneous_signal) if (!std::isfinite(value) || value < 0.0 || value > 1.0) return false;
@@ -363,7 +373,7 @@ bool LandValueSystem::validate_invariants() const noexcept {
                 !std::isfinite(contribution.demand) || !std::isfinite(contribution.income) ||
                 !std::isfinite(contribution.infrastructure) || !std::isfinite(contribution.housing_pressure) ||
                 !std::isfinite(contribution.congestion) || !std::isfinite(contribution.terrain) ||
-                !std::isfinite(contribution.road) || !std::isfinite(contribution.freight) ||
+                !std::isfinite(contribution.road) || !std::isfinite(contribution.freight) || !std::isfinite(contribution.civic) ||
                 !std::isfinite(weighted_sum(contribution))) return false;
         }
     }

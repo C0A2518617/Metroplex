@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <span>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 namespace metroplex::transport {
@@ -189,6 +190,14 @@ private:
     GoodsFlowMetrics metrics_{};
     std::uint64_t last_update_tick_ = 0;
     bool has_update_tick_ = false;
+    // Free-flow path costs are invariant while the compiled road topology and
+    // cost/capacity revision are unchanged.  Keeping one tree per requested
+    // origin avoids repeating the same whole-network Dijkstra searches every
+    // goods cadence tick in large cities.  This is derived runtime state and is
+    // intentionally excluded from persistence and authoritative hashes.
+    std::unordered_map<RoadNodeId, std::vector<double>> freight_distance_cache_;
+    std::uint64_t freight_cache_network_revision_ = 0U;
+    std::uint64_t freight_cache_cost_capacity_revision_ = 0U;
 };
 
 } // namespace metroplex::transport

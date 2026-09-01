@@ -13,6 +13,7 @@
 #include "engine/land_use/zoning_placement.h"
 #include "engine/power/power_utility.h"
 #include "engine/transport/multimodal_transport.h"
+#include "engine/transport/road_corridor.h"
 #include "engine/utilities/starter_utilities.h"
 #include "engine/utilities/utility_system.h"
 #include "engine/water/water_utility.h"
@@ -258,6 +259,90 @@ void parcel_building_foundation_tests() {
     auto corrupted = saved; corrupted.parcels.front().building.id = 999999U; CHECK(!restored.restore_persistent_state(corrupted, &error));
     building::ParcelBuildingSystem excluded(1U); std::vector<building::ParcelFormationInput> excluded_input(1U); excluded_input[0] = {1U, 1.0, 1U, 0.9, 1.0, building::BuildingUse::Residential, 1.0};
     CHECK(excluded.rebuild_dirty(excluded_input) == 1U); CHECK(excluded.parcels().empty());
+
+    // Gameplay infrastructure and fixture generation share this exact parcel
+    // occupancy geometry. A real BuildingEntity blocks a road/rail corridor;
+    // a vacant or demolished parcel does not reserve the ground forever.
+    const building::ParcelFootprint occupied_footprint{20.0, 30.0, 10.0, 12.0, 0.35};
+    CHECK(building::parcel_footprints_overlap(occupied_footprint,
+        {20.5, 30.0, 2.0, 2.0, 0.0}));
+    CHECK(!building::parcel_footprints_overlap(occupied_footprint,
+        {40.0, 30.0, 2.0, 2.0, 0.0}));
+    CHECK(building::parcel_footprint_intersects_segment(occupied_footprint,
+        5.0, 30.0, 35.0, 30.0, 1.0));
+    CHECK(!building::parcel_footprint_intersects_segment(occupied_footprint,
+        5.0, 50.0, 35.0, 50.0, 1.0));
+
+    building::ParcelBuildingSystem occupancy(1U);
+    std::vector<building::ParcelFormationInput> occupancy_formation(1U);
+    occupancy_formation[0].use_explicit_candidates = true;
+    occupancy_formation[0].candidates.push_back({occupied_footprint, 1U,
+        building::BuildingUse::Residential, 1U, 1.0, 1.0, 0.0});
+    CHECK(occupancy.rebuild_dirty(occupancy_formation) == 1U);
+    CHECK(occupancy.parcels().size() == 1U);
+    const std::array<std::array<double, 2U>, 2U> occupied_corridor{{
+        {5.0, 30.0}, {35.0, 30.0}}};
+    CHECK(!occupancy.occupied_corridor_intersects(occupied_corridor, 1.0));
+
+    // The visible building/plinth can be substantially smaller than its lot.
+    // Interactive infrastructure collision uses this fitted envelope so a
+    // street may connect along the frontage without requiring Anarchy.
+    const building::ParcelFootprint large_lot{0.0, 0.0, 18.0, 10.0, 0.0};
+    const auto fitted = building::fitted_building_occupancy_footprint(
+        large_lot, 6.0, 5.0, 1.0);
+    CHECK(std::abs(fitted.width - 6.0) < 1.0e-9);
+    CHECK(std::abs(fitted.depth - 5.0) < 1.0e-9);
+    const std::array frontage_connection{
+        std::array<double, 2U>{-9.0, 4.7},
+        std::array<double, 2U>{9.0, 4.7}};
+    CHECK(building::parcel_footprint_intersects_polyline(
+        large_lot, frontage_connection, 0.25));
+    CHECK(!building::parcel_footprint_intersects_polyline(
+        fitted, frontage_connection, 0.25));
+    building::BuildingEntity occupancy_building{};
+    occupancy_building.asset_id = 7U;
+    occupancy_building.floor_count = 2U;
+    occupancy_building.floor_area = 180.0;
+    occupancy_building.lifecycle = building::BuildingLifecycleState::Active;
+    const auto occupied_parcel = occupancy.parcels().front();
+    const auto occupancy_reference = occupancy.create_building(
+        {occupied_parcel.id, occupied_parcel.generation}, occupancy_building);
+    CHECK(occupancy_reference.id != 0U);
+    CHECK(occupancy.occupied_corridor_intersects(occupied_corridor, 1.0));
+    CHECK(occupancy.occupied_footprint_intersects(
+        {20.0, 30.0, 3.0, 3.0, 0.0}));
+    CHECK(occupancy.demolish(occupancy_reference));
+    CHECK(!occupancy.occupied_corridor_intersects(occupied_corridor, 1.0));
+
+    // Bulk fixture creation must be state-identical to ordinary sequential
+    // creation while avoiding a whole-city metric refresh per building.
+    std::vector<building::ParcelFormationInput> bulk_formation(1U);
+    bulk_formation[0].use_explicit_candidates = true;
+    for (std::uint32_t index = 0U; index < 3U; ++index) {
+        bulk_formation[0].candidates.push_back({
+            {10.0 + static_cast<double>(index) * 16.0, 8.0, 8.0, 10.0, 0.0},
+            10U + index, building::BuildingUse::Residential, 1U, 1.0, 1.0, 0.0});
+    }
+    building::ParcelBuildingSystem sequential(1U), batched(1U);
+    CHECK(sequential.rebuild_dirty(bulk_formation) == 1U);
+    CHECK(batched.rebuild_dirty(bulk_formation) == 1U);
+    std::vector<building::BuildingCreationRequest> requests;
+    for (const auto& bulk_parcel : batched.parcels()) {
+        building::BuildingEntity bulk_building{};
+        bulk_building.asset_id = 1U;
+        bulk_building.floor_count = 3U;
+        bulk_building.floor_area = 240.0;
+        bulk_building.lifecycle = building::BuildingLifecycleState::Active;
+        requests.push_back({{bulk_parcel.id, bulk_parcel.generation}, bulk_building});
+    }
+    for (const auto& request : requests)
+        CHECK(sequential.create_building(request.parcel, request.prototype).id != 0U);
+    const auto bulk_results = batched.create_buildings(requests);
+    CHECK(bulk_results.size() == requests.size());
+    CHECK(std::all_of(bulk_results.begin(), bulk_results.end(),
+        [](const auto reference) { return reference.id != 0U; }));
+    CHECK(batched.metrics().state_hash == sequential.metrics().state_hash);
+    CHECK(batched.validate_invariants());
 }
 
 void player_growable_bridge_scenario_tests() {
@@ -318,6 +403,32 @@ void player_growable_bridge_scenario_tests() {
         }
     }
     CHECK(saw_assembled_high_density_lot);
+
+    terrain::TerrainConfig rail_reservation_terrain_config{};
+    rail_reservation_terrain_config.fixture = terrain::TerrainFixture::Flat;
+    rail_reservation_terrain_config.water_level = -100.0;
+    rail_reservation_terrain_config.sample_spacing = 1.0;
+    terrain::TerrainHeightfield rail_reservation_terrain(
+        rail_reservation_terrain_config);
+    rail_reservation_terrain.update_residency(34.0, 20.0, 2U);
+    rail::RailNetwork parcel_exclusion_rail;
+    CHECK(parcel_exclusion_rail.build_track(
+        {34.0, 0.0, 34.0, 40.0}, rail_reservation_terrain).success());
+    building::ZonedParcelBridgeMetrics rail_exclusion_metrics{};
+    const auto rail_excluded_formation = building::build_zoned_parcel_formation(
+        world, zoning, roads, {.rail = &parcel_exclusion_rail},
+        &rail_exclusion_metrics);
+    CHECK(rail_exclusion_metrics.rail_blocked_parcels > 0U);
+    std::size_t rail_excluded_parcels = 0U;
+    for (const auto& chunk : rail_excluded_formation) {
+        rail_excluded_parcels += chunk.candidates.size();
+        for (const auto& candidate : chunk.candidates) {
+            CHECK(!building::parcel_footprint_intersects_segment(
+                candidate.footprint, 34.0, 0.0, 34.0, 40.0, 1.70));
+        }
+    }
+    CHECK(rail_excluded_parcels < bridge_metrics.formed_parcels);
+
     building::ParcelBuildingConfig legacy_frontage_config{};
     legacy_frontage_config.maximum_frontage = 8.0;
     building::ParcelBuildingSystem legacy_frontage_system(
@@ -353,10 +464,15 @@ void player_growable_bridge_scenario_tests() {
     config.update_period = 1U;
     config.maximum_parcel_evaluations = 64U;
     config.maximum_building_evaluations = 64U;
+    // This scenario tests formation and lifecycle semantics rather than the
+    // product's real-time presentation cadence.
+    config.construction_duration_low = 32U;
+    config.construction_duration_medium = 64U;
+    config.construction_duration_high = 96U;
     building::ParcelBuildingSystem buildings(world.chunks().size(), config);
     assets::GrowableBuildingCatalog catalog;
     catalog.reset_to_builtins();
-    CHECK(catalog.size() == 30U);
+    CHECK(catalog.size() == 43U);
 
     // Older saves may contain the same rectangular parcel facing 180 degrees
     // away from its road. Rebuilding must migrate the occupied parcel in place,
@@ -437,13 +553,16 @@ void player_growable_bridge_scenario_tests() {
     CHECK(buildings.rebuild_dirty(formation,
         static_cast<std::uint32_t>(formation.size())) == formation.size());
     CHECK(buildings.metrics().parcel_count == bridge_metrics.formed_parcels);
+    const auto parcel_center_offset =
+        transport::road_corridor_type(transport::RoadProfile::Local).total_width * 0.5 +
+        config.usable_depth * 0.5;
     for (const auto& parcel : buildings.parcels()) {
         CHECK(parcel.road_id == 1U);
         CHECK(parcel.land_use == building::BuildingUse::Residential);
         CHECK(parcel.footprint.width >= 4.0 && parcel.footprint.width <= 8.0);
         CHECK(std::abs(parcel.footprint.depth - 10.0) < 1.0e-9);
-        CHECK(std::abs(parcel.footprint.center_z - 10.0) < 0.25 ||
-            std::abs(parcel.footprint.center_z - 30.0) < 0.25);
+        CHECK(std::abs(parcel.footprint.center_z - (20.0 - parcel_center_offset)) < 0.25 ||
+            std::abs(parcel.footprint.center_z - (20.0 + parcel_center_offset)) < 0.25);
     }
     // Exercise the same empty-city utility path as the product New Game flow.
     // A regression here previously surfaced in the zoning UI as a misleading
@@ -593,6 +712,7 @@ void starter_utility_scenario_tests() {
 void statistical_development_scenario_tests() {
     using namespace metroplex;
     building::ParcelBuildingConfig config{}; config.update_period = 1U; config.maximum_parcel_evaluations = 64U; config.maximum_building_evaluations = 64U;
+    config.construction_duration_low = 32U; config.construction_duration_medium = 64U; config.construction_duration_high = 96U;
     building::ParcelBuildingSystem system(4U, config); std::vector<building::ParcelFormationInput> formation(4U);
     formation[0] = {1U, 1.0, 1U, 0.95, 0.0, building::BuildingUse::Residential, 0.30};
     formation[1] = {1U, 1.0, 2U, 0.95, 0.0, building::BuildingUse::Commercial, 0.30};
@@ -650,6 +770,23 @@ void statistical_development_scenario_tests() {
     (void)bootstrap.tick(0U, bootstrap_input, true);
     CHECK(bootstrap.metrics().building_count == 1U);
     CHECK(bootstrap.metrics().buildings_under_construction == 1U);
+
+    // A building under construction is already committed supply. Keep the
+    // rest of the zoning wave out of the permit queue until that capacity has
+    // enough projected occupants, then allow growth to resume.
+    bootstrap_input[0].starter_bootstrap = false;
+    bootstrap_input[0].demand[0] = 1.0;
+    bootstrap_input[0].land_value = 1.0;
+    bootstrap_input[0].accessibility = 1.0;
+    bootstrap_input[0].committed_capacity[0] = 16.0;
+    bootstrap_input[0].committed_vacancy[0] = 1.0;
+    for (std::uint64_t tick = 1U; tick < 8U; ++tick)
+        (void)bootstrap.tick(tick, bootstrap_input, true);
+    CHECK(bootstrap.metrics().building_count == 1U);
+    bootstrap_input[0].committed_vacancy[0] = 0.0;
+    for (std::uint64_t tick = 8U; tick < 16U; ++tick)
+        (void)bootstrap.tick(tick, bootstrap_input, true);
+    CHECK(bootstrap.metrics().building_count > 1U);
 
     building::ParcelBuildingSystem unserved_bootstrap(1U, config);
     CHECK(unserved_bootstrap.rebuild_dirty(bootstrap_formation) == 1U);
@@ -732,6 +869,9 @@ void authored_growable_redevelopment_tests() {
     config.update_period = 1U;
     config.maximum_parcel_evaluations = 8U;
     config.maximum_building_evaluations = 8U;
+    config.construction_duration_low = 32U;
+    config.construction_duration_medium = 64U;
+    config.construction_duration_high = 96U;
     building::ParcelBuildingSystem system(1U, config);
     system.set_growable_asset_catalog(&catalog);
     std::vector<building::ParcelFormationInput> formation(1U);
@@ -772,8 +912,64 @@ void authored_growable_redevelopment_tests() {
         std::filesystem::current_path()/"bin"/"assets", nullptr, 720U,
         night_mesh, &night_metrics, &night_mesh_error));
     CHECK(!night_mesh.vertices.empty() && night_metrics.authored_buildings==1U);
+    CHECK(night_metrics.dressed_props > 0U);
+    CHECK(night_metrics.facade_cornice_props > 0U);
     CHECK(std::all_of(night_mesh.vertices.begin(),night_mesh.vertices.end(),
         [](const auto& vertex){return (vertex.asset_material&(1U<<22U))!=0U;}));
+    CHECK(night_mesh.vertices.size() <= 1'000'000U &&
+        night_mesh.indices.size() <= 3'000'000U);
+    // Dressing is derived solely from the building seed, asset revision and
+    // parcel geometry. Rebuilding the same world/tick must not reshuffle the
+    // service props or alter their index topology.
+    graphics::RoadRenderMesh repeat_mesh;
+    graphics::GrowableBuildingMeshMetrics repeat_metrics{};
+    std::string repeat_mesh_error;
+    CHECK(graphics::build_growable_building_mesh(system, catalog,
+        std::filesystem::current_path()/"bin"/"assets", nullptr, 720U,
+        repeat_mesh, &repeat_metrics, &repeat_mesh_error));
+    CHECK(repeat_mesh.vertices.size() == night_mesh.vertices.size());
+    CHECK(repeat_mesh.indices.size() == night_mesh.indices.size());
+    CHECK(repeat_mesh.indices == night_mesh.indices);
+    CHECK(repeat_metrics.facade_cornice_props ==
+        night_metrics.facade_cornice_props);
+    CHECK(repeat_metrics.roof_coping_props ==
+        night_metrics.roof_coping_props);
+    CHECK(repeat_mesh.vertices.size() <= 1'000'000U &&
+        repeat_mesh.indices.size() <= 3'000'000U);
+    // Probe a bounded set of deterministic variation seeds so this fixture
+    // covers more than one Phase-2 family without requiring every single
+    // building to carry every rooftop accessory.
+    auto* seeded_building = system.find(building::BuildingReference{
+        stable_id, system.buildings().front().generation});
+    CHECK(seeded_building != nullptr);
+    unsigned phase2_families_seen = 0U;
+    if (seeded_building != nullptr) {
+        const auto original_seed = seeded_building->variation_seed;
+        bool saw_solar = false;
+        bool saw_fence = false;
+        bool saw_stair = false;
+        bool saw_coping = false;
+        for (std::uint64_t seed = 1U; seed <= 32U; ++seed) {
+            seeded_building->variation_seed = 0x5048415345320000ULL + seed;
+            graphics::RoadRenderMesh variant_mesh;
+            graphics::GrowableBuildingMeshMetrics variant_metrics{};
+            std::string variant_error;
+            CHECK(graphics::build_growable_building_mesh(system, catalog,
+                std::filesystem::current_path()/"bin"/"assets", nullptr, 720U,
+                variant_mesh, &variant_metrics, &variant_error));
+            saw_solar = saw_solar || variant_metrics.solar_panel_props > 0U;
+            saw_fence = saw_fence || variant_metrics.roof_fence_props > 0U;
+            saw_stair = saw_stair || variant_metrics.emergency_stair_props > 0U;
+            saw_coping = saw_coping || variant_metrics.roof_coping_props > 0U;
+            phase2_families_seen = static_cast<unsigned>(saw_solar) +
+                static_cast<unsigned>(saw_fence) + static_cast<unsigned>(saw_stair);
+            CHECK(variant_mesh.vertices.size() <= 1'000'000U &&
+                variant_mesh.indices.size() <= 3'000'000U);
+        }
+        CHECK(saw_coping);
+        seeded_building->variation_seed = original_seed;
+    }
+    CHECK(phase2_families_seen >= 2U);
 
     const auto path = std::filesystem::temp_directory_path() /
         "metroplex_authored_growable.mplxbuild";
@@ -806,6 +1002,28 @@ void authored_growable_redevelopment_tests() {
 
 void staggered_construction_permit_tests() {
     using namespace metroplex;
+    const building::ParcelBuildingConfig current_defaults{};
+    CHECK(current_defaults.update_period == 20U);
+    CHECK(current_defaults.maximum_starts == 2U);
+    CHECK(current_defaults.construction_duration_low == 400U);
+    CHECK(current_defaults.construction_duration_medium == 800U);
+    CHECK(current_defaults.construction_duration_high == 1500U);
+    auto legacy_defaults = current_defaults;
+    legacy_defaults.update_period = 1U;
+    legacy_defaults.maximum_starts = 8U;
+    legacy_defaults.construction_duration_low = 32U;
+    legacy_defaults.construction_duration_medium = 64U;
+    legacy_defaults.construction_duration_high = 96U;
+    building::ParcelBuildingSystem legacy(1U, legacy_defaults);
+    building::ParcelBuildingSystem migrated(1U, current_defaults);
+    std::string migration_error;
+    CHECK(migrated.restore_persistent_state(legacy.capture_persistent_state(),
+        &migration_error));
+    CHECK(migrated.config().update_period == 20U);
+    CHECK(migrated.config().maximum_starts == 2U);
+    CHECK(migrated.config().construction_duration_low == 400U);
+    CHECK(migrated.config().construction_duration_medium == 800U);
+    CHECK(migrated.config().construction_duration_high == 1500U);
     building::ParcelBuildingConfig config{};
     config.minimum_area = 16.0;
     config.minimum_frontage = 4.0;

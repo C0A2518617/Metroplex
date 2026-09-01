@@ -41,6 +41,7 @@ struct LandValueExternalInput {
     double education_signal = 0.50;
     double water_service_reliability = 1.0;
     double sewage_service_reliability = 1.0;
+    double civic_quality = 0.50;
 };
 
 struct LandValueContribution {
@@ -54,6 +55,7 @@ struct LandValueContribution {
     double terrain = 0.0;
     double road = 0.0;
     double freight = 0.0;
+    double civic = 0.0;
 };
 
 struct LandValueWeights {
@@ -67,6 +69,7 @@ struct LandValueWeights {
     double terrain = 0.0;
     double road = 0.0;
     double freight = 0.0;
+    double civic = 0.0;
 };
 
 struct LandValueConfig {
@@ -81,11 +84,11 @@ struct LandValueConfig {
     double maximum_density_preference = 1.25;
     std::uint64_t seed = 0x4D4554524F504C58ULL;
     std::array<LandValueWeights, LandValueUseCount> weights{
-        LandValueWeights{0.18, 0.12, 0.20, 0.10, 0.14, 0.10, 0.06, 0.05, 0.05, 0.00},
-        LandValueWeights{0.25, 0.12, 0.25, 0.06, 0.12, 0.00, 0.08, 0.04, 0.08, 0.00},
-        LandValueWeights{0.12, 0.08, 0.27, 0.03, 0.16, 0.00, 0.05, 0.08, 0.06, 0.15},
-        LandValueWeights{0.25, 0.00, 0.55, 0.00, 0.10, 0.00, 0.00, 0.05, 0.05, 0.00},
-        LandValueWeights{0.28, 0.20, 0.24, 0.10, 0.10, 0.00, 0.04, 0.02, 0.02, 0.00},
+        LandValueWeights{0.16, 0.10, 0.16, 0.10, 0.10, 0.10, 0.06, 0.05, 0.05, 0.00, 0.12},
+        LandValueWeights{0.23, 0.12, 0.21, 0.06, 0.10, 0.00, 0.08, 0.04, 0.08, 0.00, 0.08},
+        LandValueWeights{0.12, 0.08, 0.25, 0.03, 0.14, 0.00, 0.05, 0.08, 0.06, 0.15, 0.04},
+        LandValueWeights{0.24, 0.00, 0.50, 0.00, 0.10, 0.00, 0.00, 0.05, 0.05, 0.00, 0.06},
+        LandValueWeights{0.25, 0.19, 0.20, 0.10, 0.08, 0.00, 0.04, 0.02, 0.02, 0.00, 0.10},
     };
 };
 

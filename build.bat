@@ -40,7 +40,8 @@ if /i "%ACTION%"=="rebuild" (
 
 echo [Metroplex] Building every web-ui-release target...
 cmake --build build\web-ui-release --config Release --parallel
-if errorlevel 1 exit /b !errorlevel!
+set "BUILD_EXIT=!errorlevel!"
+if not "!BUILD_EXIT!"=="0" exit /b !BUILD_EXIT!
 
 echo [Metroplex] Verifying the staged Web UI...
 python3 scripts\verify_web_ui.py --build-dir build\web-ui-release
@@ -61,6 +62,15 @@ exit /b 0
 if /i "%~2"=="50000" (
   echo [Metroplex] Starting the playable 50,000-person city...
   build\web-ui-release\bin\metroplex.exe --play-city=50000 --flat-terrain
+) else if /i "%~2"=="200000" (
+  echo [Metroplex] Starting the playable 200,000-person regional city...
+  build\web-ui-release\bin\metroplex.exe --play-city=200000 --flat-terrain
+) else if /i "%~2"=="1000000" (
+  echo [Metroplex] Starting the playable 1,000,000-person metropolis...
+  build\web-ui-release\bin\metroplex.exe --play-city=1000000 --flat-terrain
+) else if /i "%~2"=="10000000" (
+  echo [Metroplex] Starting the playable 10,000,000-person megaregion...
+  build\web-ui-release\bin\metroplex.exe --play-city=10000000 --flat-terrain
 ) else (
   echo [Metroplex] Starting Metroplex...
   build\web-ui-release\bin\metroplex.exe
@@ -92,11 +102,13 @@ call "!VSINSTALL!\Common7\Tools\VsDevCmd.bat" -arch=x64 -host_arch=x64
 exit /b %errorlevel%
 
 :usage
-echo Usage: build.bat [build^|test^|run^|clean^|rebuild] [50000]
+echo Usage: build.bat [build^|test^|run^|clean^|rebuild] [50000^|200000^|1000000^|10000000]
 echo   build          Configure, build every target, and verify Web UI ^(default^)
 echo   test           Build, verify Web UI, and run every CTest
 echo   run            Build and launch the normal game
 echo   run 50000      Build and launch the playable 50,000-person city
+echo   run 200000     Build and launch the playable 200,000-person regional city
+echo   run 1000000    Build and launch the playable 1,000,000-person metropolis
 echo   clean          Clean configured web-ui-release targets
 echo   rebuild        Clean, rebuild every target, and verify Web UI
 exit /b 2

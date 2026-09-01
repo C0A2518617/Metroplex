@@ -372,7 +372,7 @@ Municipality 0 = 域外。域内 OD は regional flow、片端 0 は external。
 建設カテゴリ: Roads, Rail (track/station/depot/service), Zoning, Utilities, Civic, Demolition, Inspect, Data Views。  
 道路は直線2クリック、曲線/道路グリッド3クリック（角→幅→奥行）。軌道は2クリック、施設・駅は1クリック。Escでツール終了、右クリック（未ドラッグ）は道路グリッド等の入力を一段戻す。推定費用は HUD。成功は資本支出を財政へ。
 
-速度: Pause / 1× / 2× / 4×。`SetSimulationSpeedCommand`。
+速度: 0キーで停止、1～9キーで1× / 2× / 10× / 20× / 30× / 40× / 50× / 75× / 100×。`SetSimulationSpeedCommand`。
 
 カメラ: WASD 移動、Q/E・ホイールズーム、右ドラッグ軌道、中ドラッグパン。Settings: pan/zoom 倍率、edge scroll、VSync、Graphics Low/Medium/High（視覚 LOD のみ。高さ場 residency は変えない）。
 

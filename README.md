@@ -16,6 +16,151 @@ The repository currently contains:
 - Debug/Release/WebView CMake presets, tests, benchmarks, asset compilers, and
   fixed-scene rendering diagnostics.
 
+The current deterministic 50K visual baseline is the seven-view
+`out/store_capture/suite_v241_50k_material_life_final` set. It includes
+collision-clipped mixed-occupancy central properties and bounded parking or
+rain-garden microcourts in the remaining irregular gaps, plus a generic
+Tokyo-area 20 m-class commuter EMU with four-door sides, explicit glazing,
+bogies, underfloor equipment, roof HVAC, a pantograph, gangways and directional
+day/night lights. Rendering now adds two-scale night bloom, restrained
+screen-space contact occlusion and day/night split-tone grading, while the High
+preset adds an eight-sample reprojection TAA. Depth-based day/night aerial
+perspective now separates the far third of wide city views without fogging the
+station, train or foreground streets. Use-correlated district palettes,
+textured and edge-weathered parcel surfaces, readable residential and business
+entrances, occupancy-weighted parcel activity and room-scale deterministic
+night lighting reduce the remaining flat/repeated read. The tighter Hero makes
+the station and arriving train legible at store-thumbnail size. The central
+monotone-surface visual gate and the mandatory 22-test quick gate pass.
+
+The playable fixture also has a population-scaled 1M metropolis profile. Run
+`build.bat run 1000000` to generate its 40x40-block, 16-chunk city rather than
+inflating the 50K parcels in place. The profile currently produces about 2,900
+physical buildings, about 2,000 road segments, 1,000,000 residential capacity
+and 680,000 job capacity. Its deterministic metropolitan distribution now has
+central, eastern and western rail-led height nodes, stronger off-axis street
+variation and paired road-fronting tower lots instead of one isolated tower in
+a broad grey site. Road-clearance queries use the authoritative road spatial
+index before the unchanged exact footprint test; together with batched fixture
+building creation this reduces a measured 1M Hero generation from about 59 s
+to 6.98 s. The v244 probe has 2,916 buildings, 2,023 roads and 30 high-rises,
+with zero road/building, rail/building, building/building, unauthorised
+crossing or rail-buffer contract violations. Reference Hero and Overview
+captures are under `out/store_capture/suite_v244_1m_spatial_road_queries`, and
+the 24-frame product probe is `out/verification/city1m_v244_final.txt`.
+
+The v256 no-UI Steam lead candidate adds a dedicated metropolitan composition:
+the enlarged-capacity Central station and active railway occupy the near third,
+the primary CBD fills the middle, and the eastern rail-led high-rise centre
+continues into the background. Central keeps its authoritative two-track
+topology, while only its civic building, platform canopies and signs grow
+longitudinally for the 1M capacity profile. The capture service uses six trains
+and a bounded, deterministic traffic/pedestrian presentation baseline; ordinary
+gameplay and the 50K captures retain their existing limits. Metropolitan
+private-ground palettes now separate office, mixed, commercial and residential
+ownership, and single-tower central blocks use a warm developed-property base
+instead of an editor-grey plate. A small capture-only exposure multiplier keeps
+the thumbnail readable without changing normal gameplay grading. The final
+1920x1080 image is
+`out/store_capture/suite_v256_1m_steam_lead_final/metroplex_1m_steam_lead.bmp`
+(non-UI hash `4410bbe53faf21f2`). The mandatory quick gate passes all 22
+CTest targets and the deterministic 50K probe at population 50,352, 1,089
+buildings, 217 open spaces, 34,000 jobs and 656 roads.
+
+Between the 50K city and the 1M metropolis, `build.bat run 200000` selects the
+dedicated 200K regional-city profile. It uses 32x32 physical blocks and nine
+simulation chunks, with a central station/CBD, two lower secondary centres,
+rail-led medium density and a low-rise outer belt. The accepted deterministic
+fixture has 1,822 buildings, 1,386 roads, 13 high-rises, 366 reserved open-space
+parcels, exactly 200,000 residential capacity and 136,000 job capacity. All
+building/road, building/rail, building/building, unauthorised-crossing,
+rail-buffer and station-public-realm contract counts are zero. Runtime
+in-migration is capped by completed authored housing, so the fully occupied
+fixture cannot drift above its physical 200K capacity. Run
+`scripts\benchmark_city_200000.bat --no-pause` for the Release/VSync-off gate,
+or `scripts\capture_playable_city_200k_store.bat` for the dedicated 1920x1080
+regional city and QA-overview frames. The accepted v257 frames are under
+`out/store_capture/suite_v257_200k_regional_city`; the Hero is byte-identical
+across repeated captures.
+
+### Time, railway view, and city history
+
+The authoritative simulation runs at 20 Hz. At speed x1 one simulation second
+is one wall-clock second, and rail vehicles integrate in 0.05-second fixed
+steps using metre/second values. The City HUD and the `V` key can enter a
+66-degree front view attached to an actual scheduled service train; the camera
+uses the previous and current authoritative poses only for render interpolation
+and returns to the saved city camera when the view is closed. The unobstructed
+front window places the driver 0.42 m left of track centre and has a minimal
+wiper and instrument desk. Live speed, ATS-P clear/stop indication, movement
+authority, speed limit, next station/distance and stop error all come from the
+same authoritative vehicle pose and route plan used to move the train.
+
+Rail service movement uses deterministic 180 m fixed blocks, the authored full
+formation length and a 25 m minimum train clearance. A following train brakes
+to the last clear block; terminal reversals reserve the destination-direction
+terminal block before changing direction. A route too short for its assigned
+formation count is rejected instead of spawning overlapping trains. Scheduled
+station stops are clamped to the selected physical platform stop with a 0.05 m
+maximum placement tolerance. These contracts are exercised over repeated
+station stops, signal holds and terminal reversals by the rail runtime tests.
+The 50K front-view alpha uses a one-way regional through service rather than a
+short reversing shuttle. Its public route continues about 20 km beyond the
+city on the same visible pair of rails, so ten minutes at x1 requires neither a
+turnout nor a terminal reversal. Rail save section v5 persists service bindings,
+edge position, velocity, direction, dwell, fixed tick and block state, then
+rebuilds the route plan from the authoritative saved rail graph on load.
+
+The solar presentation clock is deliberately separate from simulation speed.
+One day lasts 120 real minutes whether the city is running at x1, x2, or x4;
+pausing freezes it. Continuous sun and exposure inputs plus shadow activation
+hysteresis avoid rapid day/night flashing at high simulation speed. The city
+calendar remains simulation-driven: one month is 2,400 ticks, or 120 real
+seconds at x1.
+
+Statistics are sampled by calendar month and retain their exact `YYYY/MM`
+labels. Population and its three age bands, gross city product, use-specific
+land-value indices, labor, housing, demand, finance, infrastructure, transport,
+and construction series keep up to 2,400 monthly samples. Construction history
+retains cumulative starts and completions plus the live work-in-progress stock;
+the Web UI converts the counters into per-month flows so a permit wave remains
+visible even when buildings complete inside one calendar month. The current simulation has
+one municipality, so the graph explicitly reports the authoritative whole-city
+scope instead of presenting an inert district selector. It supports
+12/36/60/120-month and full-history ranges, compatible multi-series overlays,
+signed automatically scaled axes, exact-date hover values, and latest-value
+summary cards. Clicking a month fixes it as a comparison baseline; subsequent
+hover and summary values show the absolute and relative change for every visible
+series, and the baseline survives range and series changes until explicitly
+cleared. Empty histories render an explicit no-data state rather than a false
+zero line. City save format v18 persists the solar hour and dated history
+alongside the authoritative city state. Chronology section v5 appends
+construction starts, completions, and work in progress after the v4 policy
+targets, effective values, and service/outcome series while preserving the
+original v1/v2/v3/v4 metric indices; older
+histories remain readable and begin unavailable appended series only when new
+authoritative samples are recorded. Compatible v14-v17 saves also remain
+readable and start a new presentation-history timeline because those formats
+did not contain chronology data.
+
+The city-management beta connects the four use-specific tax rates and the
+fire, police, healthcare, and education budgets to authoritative simulation
+commands. A policy edit changes a published target immediately, while its
+effective value moves halfway toward that target each 2,400-tick city month.
+Revenue, service expense, civic capacity, firm profitability, housing demand,
+and use-specific development use the effective values rather than the UI
+target, so policy effects are delayed and measurable instead of instantaneous.
+Fire and police delivery now accumulate into a persistent public-safety
+outcome beside health and human capital; those outcomes feed productivity,
+migration, housing, and land value. The statistics window graphs target and
+effective policies together, adds a five-series Policy Outcomes view, and marks
+dated target changes for before/after comparison. Advisor diagnoses report the
+current outcome, effective budget/tax value, and the tick of the next policy
+phase step. Municipal Finance section v3, Economy section v3, Land Value
+section v3, Outcomes section v2, and Chronology section v4 persist the complete
+loop while retaining older-save compatibility. A deterministic 60-month test
+compares do-nothing, high-tax, service-cut, and service-investment scenarios.
+
 ## Requirements
 
 - Windows 11 64-bit
@@ -41,6 +186,7 @@ build.bat
 build.bat test
 build.bat run
 build.bat run 50000
+build.bat run 1000000
 ```
 
 Run `verify_head.bat quick` at the start of a fresh development session. It
@@ -181,9 +327,9 @@ building count are zero, one serviced residential or mixed parcel may bypass
 collapsed demand and land value so the first valid home can start construction;
 road access and power/water/sewage remain mandatory. The zoning panel reports
 live zone, frontage, parcel and construction counts plus the current rejection
-reason. City save format v17
+reason. City save format v18
 retains parcel/building identity, lifecycle progress, and the selected immutable
-asset revision; compatible v14-v16 saves rebuild that derived bridge from roads
+asset revision; compatible v14-v17 saves rebuild that derived bridge from roads
 and zoning.
 
 Schema v5 adds depth-writing Alpha Mask/Cutout materials with an adjustable
@@ -195,8 +341,18 @@ source command batches live under `examples/asset_builder/utilities`.
 The visible City Feed is driven by command results, advisor diagnoses, and city
 news instead of placeholder incidents. A live toast opens the same detailed
 article as its feed entry, and an empty city no longer raises a capacity
-incident or resident civic-coverage emergency before it has any demand. Oil
-power plants, water plants, and sewage plants are separate placeable facilities
+incident or resident civic-coverage emergency before it has any demand.
+
+Adverse conditions use a staged Metroplex editorial voice rather than one
+repeated warning. Road congestion, utility service, fiscal stress, vacancy,
+rail crowding, labor shortage, commuting burden, healthcare, and education
+progress through strained optimism, dry institutional spin, and deadpan
+collapse copy before receiving a separate recovery item. Advisor text retains
+the measured cause and corrective action; News Feed text uses a more sardonic
+resident-facing headline. Stages are driven only by live simulation values and
+do not invent incidents the simulation has not observed.
+
+Oil power plants, water plants, and sewage plants are separate placeable facilities
 with a translucent low-poly 3D
 preview, road/collision/cost validation, real utility capacity, and a Phase-1
 automatic connection to the nearest aggregate service node. Opaque photographic
@@ -280,6 +436,13 @@ Runtime logs and persistent development data are outside the build tree:
 %LOCALAPPDATA%\Metroplex\assets\published\
 ```
 
+Cities are stored independently below `saves\cities\<city-id>\`. The UI shows
+the city/map name, while the stable internal ID prevents collisions when two
+cities share a name or a city is renamed. Each city has one normal save and
+three rotating autosave recovery points. Older root-level `manual`, `quick`,
+and `autosave` files remain loadable and migrate into the city library on the
+next save.
+
 The isolated probe additionally writes
 `build/web-ui/bin/web_ui_probe.log`. Generated content under `build/` may be
 discarded and must never be treated as source.
@@ -342,6 +505,35 @@ staged UI, and starts `--play-city=50000`. The playable fixture keeps the same
 commercial, industrial, and office mix, approximately 34,000 jobs, sufficient
 starter utilities and civic capacity, and a $5,000,000 sandbox treasury. Unlike
 the performance fixture it enables migration and the production WebView UI.
+
+The population-scaled regional fixture has matching play, validation, and
+capture entry points:
+
+```bat
+scripts\play_city_200000.bat
+scripts\benchmark_city_200000.bat --no-pause
+scripts\capture_playable_city_200k_store.bat
+scripts\capture_playable_city_200k_ui.bat
+```
+
+The benchmark writes `out\city_200000\steady.txt` and checks its population,
+capacity, physical contracts, skyline, mesh budgets, and 1920x1050 frame times.
+
+For borderless fullscreen play, pass `--borderless` through the play script:
+
+```bat
+scripts\play_city_200000.bat --borderless
+```
+
+Press `PrintScreen` during play to save a 1920x1080 PNG below
+`out\screenshots`. The game captures its DX12 city frame and transparent
+WebView2 product UI separately, then composites them internally. The result
+therefore includes the game UI but excludes the Windows title bar, mouse
+cursor, desktop notifications, and other applications. For a repeatable 200K
+capture that exits when the PNG is ready, run
+`scripts\capture_playable_city_200k_ui.bat`; an alternative output PNG can be
+passed as its first argument. The executable equivalents are `--borderless`
+and `--ui-screenshot="<output.png>"`.
 
 For fast building-material review without GUI interaction, run the mandatory
 `web-ui-release` build and then:

@@ -23,10 +23,10 @@ struct SeedDefinition {
     std::uint8_t detail;
 };
 
-constexpr std::array<SeedDefinition, 30> definitions{{
-    {"Maple Detached", GrowableBuildingUse::Residential, GrowableBuildingDensity::Low, 1, 4.0F, 6.0F, 5.0F, "brick001", "tile-roof", {0.92F,0.82F,0.70F,1}, 0},
-    {"Cedar Cottage", GrowableBuildingUse::Residential, GrowableBuildingDensity::Low, 1, 4.5F, 6.5F, 5.5F, "wooddeck_whity", "kawara", {0.82F,0.88F,0.80F,1}, 1},
-    {"Canal Row House", GrowableBuildingUse::Residential, GrowableBuildingDensity::Low, 1, 5.0F, 7.0F, 6.0F, "terracotta_tile_light", "tile-roof", {0.84F,0.72F,0.62F,1}, 2},
+constexpr std::array<SeedDefinition, 43> definitions{{
+    {"Maple Detached", GrowableBuildingUse::Residential, GrowableBuildingDensity::Low, 1, 4.0F, 6.0F, 5.0F, "wall_mortar_light_01", "tile-roof", {0.92F,0.82F,0.70F,1}, 0},
+    {"Cedar Cottage", GrowableBuildingUse::Residential, GrowableBuildingDensity::Low, 1, 4.5F, 6.5F, 5.5F, "wall_siding_lap_white_01", "roof_metal_faded_corrugated_01", {0.82F,0.88F,0.80F,1}, 1},
+    {"Canal Row House", GrowableBuildingUse::Residential, GrowableBuildingDensity::Low, 1, 5.0F, 7.0F, 6.0F, "wall_siding_masonry_white_01", "tile-roof", {0.84F,0.72F,0.62F,1}, 2},
     {"Sakura Walkup", GrowableBuildingUse::Residential, GrowableBuildingDensity::Medium, 2, 6.0F, 8.0F, 13.0F, "window01_light", "concrete001", {0.90F,0.82F,0.78F,1}, 1},
     {"Riverside Flats", GrowableBuildingUse::Residential, GrowableBuildingDensity::Medium, 2, 6.5F, 8.5F, 15.0F, "window02_light", "concrete001", {0.75F,0.82F,0.88F,1}, 2},
     {"Garden Court", GrowableBuildingUse::Residential, GrowableBuildingDensity::Medium, 2, 7.0F, 8.5F, 17.0F, "window03_light", "marble-wonder", {0.86F,0.86F,0.78F,1}, 3},
@@ -41,11 +41,11 @@ constexpr std::array<SeedDefinition, 30> definitions{{
     {"Commerce Plaza", GrowableBuildingUse::Commercial, GrowableBuildingDensity::High, 3, 14.0F, 10.0F, 28.0F, "window01_dark", "concrete001", {0.60F,0.68F,0.76F,1}, 2},
     {"Grand Department", GrowableBuildingUse::Commercial, GrowableBuildingDensity::High, 3, 16.0F, 10.0F, 34.0F, "window04_dark", "marble-wonder", {0.74F,0.70F,0.66F,1}, 3},
 
-    {"Repair Workshop", GrowableBuildingUse::Industrial, GrowableBuildingDensity::Low, 1, 5.0F, 7.0F, 4.5F, "totan_damaged", "totan", {0.62F,0.60F,0.54F,1}, 1},
-    {"Light Fabrication", GrowableBuildingUse::Industrial, GrowableBuildingDensity::Low, 1, 5.5F, 7.5F, 5.0F, "totan", "totan", {0.58F,0.66F,0.62F,1}, 2},
-    {"Local Warehouse", GrowableBuildingUse::Industrial, GrowableBuildingDensity::Low, 1, 6.0F, 8.0F, 5.5F, "concrete001", "totan", {0.68F,0.66F,0.60F,1}, 3},
-    {"Assembly Works", GrowableBuildingUse::Industrial, GrowableBuildingDensity::Medium, 2, 6.5F, 8.5F, 9.0F, "totan", "totan", {0.56F,0.62F,0.66F,1}, 2},
-    {"Freight Processing", GrowableBuildingUse::Industrial, GrowableBuildingDensity::Medium, 2, 7.0F, 9.0F, 11.0F, "concrete001", "totan_damaged", {0.62F,0.62F,0.58F,1}, 3},
+    {"Repair Workshop", GrowableBuildingUse::Industrial, GrowableBuildingDensity::Low, 1, 8.0F, 12.0F, 4.5F, "totan_damaged", "totan", {0.62F,0.60F,0.54F,1}, 1},
+    {"Light Fabrication", GrowableBuildingUse::Industrial, GrowableBuildingDensity::Low, 1, 9.0F, 13.5F, 5.0F, "totan", "totan", {0.58F,0.66F,0.62F,1}, 2},
+    {"Local Warehouse", GrowableBuildingUse::Industrial, GrowableBuildingDensity::Low, 1, 10.0F, 15.0F, 5.5F, "wall_concrete_stained_01", "roof_metal_folded_factory_01", {0.68F,0.66F,0.60F,1}, 3},
+    {"Assembly Works", GrowableBuildingUse::Industrial, GrowableBuildingDensity::Medium, 2, 9.5F, 13.5F, 9.0F, "totan", "totan", {0.56F,0.62F,0.66F,1}, 2},
+    {"Freight Processing", GrowableBuildingUse::Industrial, GrowableBuildingDensity::Medium, 2, 11.0F, 15.5F, 11.0F, "wall_concrete_stained_01", "roof_metal_faded_corrugated_01", {0.62F,0.62F,0.58F,1}, 3},
     {"Metro Foundry", GrowableBuildingUse::Industrial, GrowableBuildingDensity::High, 3, 14.5F, 10.0F, 17.0F, "totan_damaged", "totan", {0.50F,0.54F,0.56F,1}, 2},
     {"Automated Plant", GrowableBuildingUse::Industrial, GrowableBuildingDensity::High, 3, 16.0F, 10.0F, 20.0F, "window01_dark", "totan", {0.54F,0.60F,0.64F,1}, 3},
 
@@ -57,16 +57,49 @@ constexpr std::array<SeedDefinition, 30> definitions{{
     {"Crescent Tech", GrowableBuildingUse::Office, GrowableBuildingDensity::Medium, 2, 7.0F, 8.5F, 22.0F, "window04_dark", "concrete001", {0.58F,0.68F,0.76F,1}, 3},
     {"Metroplex Tower", GrowableBuildingUse::Office, GrowableBuildingDensity::High, 3, 13.5F, 10.0F, 36.0F, "window02_dark", "marble-wonder", {0.54F,0.64F,0.74F,1}, 2},
     {"Aurora Corporate", GrowableBuildingUse::Office, GrowableBuildingDensity::High, 3, 15.5F, 10.0F, 44.0F, "window04_dark", "granite_brown", {0.50F,0.60F,0.70F,1}, 3},
+
+    // High-density districts need more than two silhouettes per use. These
+    // six assets deliberately use the unused detail 0/1 massing contracts:
+    // one stepped form and one paired-volume form for each urban use.
+    {"Terrace Residence", GrowableBuildingUse::Residential, GrowableBuildingDensity::High, 3, 13.0F, 11.0F, 27.0F, "window01_dark", "roof_waterproof_concrete_01", {0.72F,0.68F,0.62F,1}, 1},
+    {"Twin Court", GrowableBuildingUse::Residential, GrowableBuildingDensity::High, 3, 15.0F, 11.0F, 35.0F, "window03_dark", "roof_waterproof_concrete_01", {0.68F,0.66F,0.62F,1}, 0},
+    {"Railway Galleria", GrowableBuildingUse::Commercial, GrowableBuildingDensity::High, 3, 13.0F, 11.0F, 25.0F, "window02_dark", "roof_waterproof_concrete_01", {0.66F,0.62F,0.56F,1}, 1},
+    {"Civic Market Tower", GrowableBuildingUse::Commercial, GrowableBuildingDensity::High, 3, 15.0F, 11.0F, 32.0F, "window03_dark", "roof_waterproof_concrete_01", {0.60F,0.66F,0.62F,1}, 0},
+    {"Civic Step Offices", GrowableBuildingUse::Office, GrowableBuildingDensity::High, 3, 13.0F, 11.0F, 31.0F, "window01_dark", "roof_waterproof_concrete_01", {0.58F,0.66F,0.74F,1}, 1},
+    {"Gateway Twin Offices", GrowableBuildingUse::Office, GrowableBuildingDensity::High, 3, 15.0F, 11.0F, 40.0F, "window03_dark", "roof_waterproof_concrete_01", {0.56F,0.64F,0.72F,1}, 0},
+
+    // Additional low-rise combinations keep long residential frontages from
+    // repeating the same three roof/annex contracts. Their narrow footprints
+    // remain compatible with ordinary Japanese 5--7 m street lots.
+    {"Machiya Shop House", GrowableBuildingUse::Residential, GrowableBuildingDensity::Low, 1, 4.6F, 7.8F, 7.0F, "wall_siding_masonry_white_01", "tile-roof", {0.78F,0.70F,0.62F,1}, 2},
+    {"Compact Hipped House", GrowableBuildingUse::Residential, GrowableBuildingDensity::Low, 1, 5.4F, 6.8F, 5.8F, "wall_tile_beige_01", "roof_metal_faded_corrugated_01", {0.82F,0.78F,0.70F,1}, 0},
+    {"Narrow Mono House", GrowableBuildingUse::Residential, GrowableBuildingDensity::Low, 1, 4.2F, 7.4F, 6.6F, "wall_siding_lap_white_01", "roof_metal_folded_factory_01", {0.76F,0.80F,0.78F,1}, 1},
+
+    // Append new contracts so every existing built-in keeps its stable index,
+    // UUID seed, palette choice, and deterministic massing grammar.
+    {"Corner Passage", GrowableBuildingUse::Commercial, GrowableBuildingDensity::Medium, 2, 7.5F, 9.0F, 18.0F, "window02_dark", "roof_waterproof_concrete_01", {0.70F,0.74F,0.72F,1}, 1},
+
+    // Three compact transition-zone buildings break the repeated medium-rise
+    // slab silhouette around stations and CBD edges. They deliberately reuse
+    // detail 0, which was previously absent from all medium-density families,
+    // so existing asset IDs and authored grammars remain stable.
+    {"Alley Court Flats", GrowableBuildingUse::Residential, GrowableBuildingDensity::Medium, 2, 6.2F, 8.2F, 14.5F, "window04_light", "roof_waterproof_concrete_01", {0.82F,0.76F,0.70F,1}, 0},
+    {"Terrace Exchange", GrowableBuildingUse::Commercial, GrowableBuildingDensity::Medium, 2, 6.5F, 8.0F, 15.0F, "window03_dark", "roof_waterproof_concrete_01", {0.74F,0.70F,0.62F,1}, 0},
+    {"Split Atrium Offices", GrowableBuildingUse::Office, GrowableBuildingDensity::Medium, 2, 6.2F, 8.0F, 17.0F, "window01_dark", "roof_waterproof_concrete_01", {0.64F,0.72F,0.78F,1}, 0},
 }};
 
 AssetDocument make_document(const SeedDefinition& definition, std::size_t index) {
     AssetDocument document;
     document.id = make_test_asset_uuid(0x47524F5741424C45ULL + index);
     document.name = definition.name;
-    document.provenance = "Metroplex built-in growable set v3";
+    document.provenance = "Metroplex built-in growable set v9";
     document.asset_type = AssetBuilderType::Building;
-    const auto lot_width = std::max(7.0F, definition.width);
-    const auto lot_depth = std::max(9.0F, definition.depth);
+    // The growable footprint is the visible building envelope, not an
+    // imaginary minimum lot. Treating a 4x6 m detached house as 7x9 m made the
+    // selector shrink its already-small mesh and produced the miniature-box
+    // look. Parcel dimensions continue to provide the actual lot contract.
+    const auto lot_width = definition.width;
+    const auto lot_depth = definition.depth;
     document.growable = {true, definition.use, definition.density, definition.level,
         lot_width, lot_depth, lot_width, 0.75F, 1.25F, "metroplex"};
     const bool window_facade = std::string_view(definition.facade).starts_with("window");
@@ -101,31 +134,129 @@ AssetDocument make_document(const SeedDefinition& definition, std::size_t index)
         }
     }();
     const bool lit_frontage = definition.use != GrowableBuildingUse::Industrial;
+    const bool structured_urban = definition.density != GrowableBuildingDensity::Low &&
+        (definition.use == GrowableBuildingUse::Residential ||
+            definition.use == GrowableBuildingUse::Commercial ||
+            definition.use == GrowableBuildingUse::Office);
+    const bool low_business = definition.density == GrowableBuildingDensity::Low &&
+        (definition.use == GrowableBuildingUse::Commercial ||
+            definition.use == GrowableBuildingUse::Office);
+    const bool readable_wall_facade = structured_urban || low_business;
+    // Keep the authored dark window facade as a readable accent, but give
+    // high-density masses a light concrete/tile secondary wall. This prevents
+    // an aerial view from collapsing each tower into a single black slab.
+    const bool secondary_window_facade = window_facade && !readable_wall_facade;
     constexpr std::array<const char*, 4> upper_window_textures{
         "window01_dark", "window02_dark", "window03_dark", "window04_dark"};
-    const auto upper_facade_texture = window_facade ?
+    const auto structured_facade_texture = [&definition, index]() -> const char* {
+        switch (definition.use) {
+        case GrowableBuildingUse::Residential:
+            return index % 3U == 0U ? "wall_mortar_light_01" :
+                (index % 3U == 1U ? "wall_siding_masonry_white_01" : "wall_tile_beige_01");
+        case GrowableBuildingUse::Commercial:
+            return index % 2U == 0U ? "wall_tile_beige_01" : "wall_concrete_stained_01";
+        case GrowableBuildingUse::Office:
+            return index % 2U == 0U ? "wall_mortar_light_01" : "wall_tile_beige_01";
+        default: return "concrete001";
+        }
+    }();
+    const auto upper_facade_texture = readable_wall_facade ?
+        structured_facade_texture : window_facade ?
         upper_window_textures[(index + 1U) % upper_window_textures.size()] : accent_texture;
+    const auto industrial_roof_texture = [&definition, index]() -> const char* {
+        if (definition.use != GrowableBuildingUse::Industrial) return definition.roof;
+        switch (index % 3U) {
+        case 0U: return "roof_metal_folded_factory_01";   // pale standing-seam bays
+        case 1U: return "roof_metal_faded_corrugated_01"; // aged long-span hall
+        default: return "roof_waterproof_concrete_01";    // monitor/clerestory roof
+        }
+    }();
     auto upper_tint = facade_tint;
-    upper_tint[0] = std::clamp(upper_tint[0] * 0.90F + 0.06F, 0.0F, 1.0F);
-    upper_tint[1] = std::clamp(upper_tint[1] * 0.94F + 0.04F, 0.0F, 1.0F);
-    upper_tint[2] = std::clamp(upper_tint[2] * 1.04F, 0.0F, 1.0F);
+    if (readable_wall_facade) {
+        // Window photography drives facade_tint close to white. Reusing that
+        // value made every station tower converge to the same chalk-white
+        // slab. Use restrained Japanese concrete/tile families instead: warm
+        // housing and retail, cool office walls, without adding materials.
+        switch (definition.use) {
+        case GrowableBuildingUse::Residential:
+            upper_tint = index % 2U == 0U ?
+                std::array<float, 4>{0.84F, 0.79F, 0.72F, 1.0F} :
+                std::array<float, 4>{0.80F, 0.77F, 0.71F, 1.0F};
+            break;
+        case GrowableBuildingUse::Commercial:
+            upper_tint = index % 2U == 0U ?
+                std::array<float, 4>{0.79F, 0.72F, 0.64F, 1.0F} :
+                std::array<float, 4>{0.72F, 0.76F, 0.70F, 1.0F};
+            break;
+        case GrowableBuildingUse::Office:
+            upper_tint = index % 2U == 0U ?
+                std::array<float, 4>{0.68F, 0.74F, 0.82F, 1.0F} :
+                std::array<float, 4>{0.72F, 0.76F, 0.80F, 1.0F};
+            break;
+        default: break;
+        }
+    } else {
+        upper_tint[0] = std::clamp(upper_tint[0] * 0.90F + 0.06F, 0.0F, 1.0F);
+        upper_tint[1] = std::clamp(upper_tint[1] * 0.94F + 0.04F, 0.0F, 1.0F);
+        upper_tint[2] = std::clamp(upper_tint[2] * 1.04F, 0.0F, 1.0F);
+    }
     const auto facade_scale = 2.85F + static_cast<float>(index % 4U) * 0.28F;
     const auto roof_tint = [&definition, index]() -> std::array<float, 4> {
         const auto variation = static_cast<float>(index % 3U) * 0.035F;
         switch (definition.use) {
         case GrowableBuildingUse::Residential:
-            return definition.density == GrowableBuildingDensity::Low ?
-                std::array<float, 4>{0.58F + variation, 0.52F + variation,
-                    0.48F + variation, 1.0F} :
-                std::array<float, 4>{0.68F + variation, 0.70F + variation,
-                    0.72F + variation, 1.0F};
+            if (definition.density == GrowableBuildingDensity::Low) {
+                // Detached roofs must remain distinguishable after their
+                // geometry has collapsed to an aerial silhouette.  Six
+                // restrained Japanese roof families provide a dark/light and
+                // warm/cool mosaic without adding a material or texture.
+                const auto family = index % 3U + (index >= 3U ? 3U : 0U);
+                switch (family) {
+                case 0U: return {0.40F, 0.41F, 0.42F, 1.0F}; // charcoal tile
+                case 1U: return {0.47F, 0.39F, 0.34F, 1.0F}; // brown tile
+                case 2U: return {0.42F, 0.49F, 0.55F, 1.0F}; // blue-grey metal
+                case 3U: return {0.46F, 0.52F, 0.47F, 1.0F}; // green-grey metal
+                case 4U: return {0.55F, 0.43F, 0.36F, 1.0F}; // faded brown metal
+                default: return {0.64F, 0.66F, 0.65F, 1.0F}; // aged zinc
+                }
+            }
+            return {0.68F + variation, 0.70F + variation,
+                0.72F + variation, 1.0F};
         case GrowableBuildingUse::Commercial:
             return {0.62F + variation, 0.61F + variation, 0.58F + variation, 1.0F};
         case GrowableBuildingUse::Industrial:
-            return {0.50F + variation, 0.53F + variation, 0.56F + variation, 1.0F};
+            switch (index % 3U) {
+            // Industrial roofs must separate the district from the pale
+            // concrete city at the product camera.  Keep the families muted
+            // and credible for Japanese long-span buildings, but use enough
+            // blue/green/aged-zinc chroma to survive aerial downsampling.
+            case 0U: return {0.46F + variation, 0.56F + variation,
+                0.62F + variation, 1.0F};
+            case 1U: return {0.42F + variation, 0.52F + variation,
+                0.48F + variation, 1.0F};
+            default: return {0.58F + variation, 0.60F + variation,
+                0.57F + variation, 1.0F};
+            }
         case GrowableBuildingUse::Office:
             return {0.62F + variation, 0.67F + variation, 0.74F + variation, 1.0F};
         default: return {0.70F, 0.72F, 0.74F, 1.0F};
+        }
+    }();
+    const auto daytime_glazing_tint = [&definition, index]() ->
+        std::array<float, 4> {
+        const auto variation = static_cast<float>(index & 1U) * 0.025F;
+        switch (definition.use) {
+        case GrowableBuildingUse::Residential:
+            return {0.38F + variation, 0.43F + variation,
+                0.45F + variation, 1.0F};
+        case GrowableBuildingUse::Commercial:
+            return {0.34F + variation, 0.40F + variation,
+                0.39F + variation, 1.0F};
+        case GrowableBuildingUse::Office:
+            return {0.32F + variation, 0.40F + variation,
+                0.47F + variation, 1.0F};
+        default:
+            return {0.37F, 0.42F, 0.44F, 1.0F};
         }
     }();
     document.materials = {
@@ -133,7 +264,7 @@ AssetDocument make_document(const SeedDefinition& definition, std::size_t index)
             window_facade ? 0.46F : 0.65F,
             window_facade ? (light_facade ? 0.74F : 0.58F) : 0.0F,
             facade_tint, facade_scale},
-        {"Roof", definition.roof, 0.04F, 0.82F, 0.0F, roof_tint, 3.0F},
+        {"Roof", industrial_roof_texture, 0.04F, 0.82F, 0.0F, roof_tint, 3.0F},
         {"Foundation", "concrete001", 0.02F, 0.90F, 0.0F, {0.48F,0.50F,0.52F,1.0F}, 2.0F},
         {"Road frontage", frontage_texture, lit_frontage ? 0.16F : 0.18F,
             lit_frontage ? 0.38F : 0.58F, lit_frontage ? 0.78F : 0.0F,
@@ -141,10 +272,20 @@ AssetDocument make_document(const SeedDefinition& definition, std::size_t index)
         {"Architectural accent", accent_texture,
             definition.use == GrowableBuildingUse::Industrial ? 0.20F : 0.07F,
             definition.use == GrowableBuildingUse::Industrial ? 0.52F : 0.76F,
-            0.0F, {0.78F,0.80F,0.82F,1.0F}, 2.8F},
+            0.0F, definition.use == GrowableBuildingUse::Industrial ?
+                std::array<float, 4>{0.30F,0.36F,0.38F,1.0F} :
+                std::array<float, 4>{0.78F,0.80F,0.82F,1.0F}, 2.8F},
         {"Secondary facade", upper_facade_texture,
-            window_facade ? 0.18F : 0.08F, window_facade ? 0.42F : 0.70F,
-            window_facade ? 0.62F : 0.0F, upper_tint, facade_scale * 1.08F},
+            secondary_window_facade ? 0.18F : 0.08F,
+            secondary_window_facade ? 0.42F : 0.70F,
+            secondary_window_facade ? 0.62F : 0.0F, upper_tint, facade_scale * 1.08F},
+        // The source window photographs are intentionally near-black night
+        // interiors. On a narrow projected window bay they collapse into a
+        // black slit in the daytime store camera. Structured urban buildings
+        // therefore use texture-free blue-grey glazing for their repeated
+        // openings. Ground-floor frontages retain photographed interiors.
+        {"Daytime glazing", "", 0.24F, 0.30F, 0.16F,
+            daytime_glazing_tint, 2.6F},
     };
 
     std::uint32_t next_id = 1U;
@@ -162,7 +303,8 @@ AssetDocument make_document(const SeedDefinition& definition, std::size_t index)
     };
     const auto add_cylinder = [&document, &next_id](std::string name,
         std::array<float, 3> position, std::array<float, 3> dimensions,
-        std::uint16_t material, std::uint32_t segments = 10U) {
+        std::uint16_t material, std::uint32_t segments = 10U,
+        std::uint16_t top = 1U, std::uint16_t bottom = 2U) {
         AssetObject object;
         object.id = next_id++;
         object.kind = AssetObjectKind::Cylinder;
@@ -170,8 +312,19 @@ AssetDocument make_document(const SeedDefinition& definition, std::size_t index)
         object.position = position;
         object.dimensions = dimensions;
         object.face_materials.fill(material);
+        object.face_materials[4] = top;
+        object.face_materials[5] = bottom;
         object.segments = segments;
         document.objects.push_back(std::move(object));
+    };
+    // A small number of eight-sided cores gives medium/high density buildings
+    // a rounded stair/elevator silhouette without making every lot look alike.
+    // Keep the core attached to the upper mass so it remains visible at both
+    // the street and the aerial camera, while staying inside the lot contract.
+    const auto add_round_stairwell = [&](std::array<float, 3> position,
+        float diameter, float bottom, float height) {
+        add_cylinder("Cylindrical stairwell", {position[0], bottom + height * 0.5F,
+            position[2]}, {diameter, height, diameter}, 5U, 8U, 1U, 2U);
     };
     const auto add_roof_equipment = [&]() {
         add_box("Roof equipment",
@@ -191,20 +344,282 @@ AssetDocument make_document(const SeedDefinition& definition, std::size_t index)
             definition.depth * 0.5F + depth * 0.42F},
             {definition.width * width_scale, 0.18F, depth}, 4U, 4U, 1U, 4U);
     };
+    const auto add_low_rise_roof_coping = [&]() {
+        // Flat low-rise roofs otherwise collapse into an unbounded grey plate
+        // from the product camera. Two array-backed edge objects establish a
+        // real parapet shadow without changing the building footprint.
+        constexpr float coping_height = 0.22F;
+        constexpr float coping_depth = 0.16F;
+        add_box("Low-rise roof coping front/rear",
+            {0.0F, definition.height + coping_height * 0.5F,
+                -definition.depth * 0.5F + coping_depth * 0.5F},
+            {definition.width, coping_height, coping_depth}, 1U, 1U, 1U, 1U);
+        document.objects.back().array_count = {1U, 1U, 2U};
+        document.objects.back().array_spacing = {
+            0.0F, 0.0F, definition.depth - coping_depth};
+        add_box("Low-rise roof coping sides",
+            {-definition.width * 0.5F + coping_depth * 0.5F,
+                definition.height + coping_height * 0.5F, 0.0F},
+            {coping_depth, coping_height,
+                std::max(0.2F, definition.depth - coping_depth * 2.0F)},
+            1U, 1U, 1U, 1U);
+        document.objects.back().array_count = {2U, 1U, 1U};
+        document.objects.back().array_spacing = {
+            definition.width - coping_depth, 0.0F, 0.0F};
+    };
+    const auto add_window_bays = [&](std::string name, float center_x,
+        float base_y, float center_z, float width, float height, float depth) {
+        // The window photographs are intentionally dark, but assigning them to
+        // a complete tower face turns the aerial silhouette into a black board.
+        // Keep one array-backed object, but vary the opening grammar between
+        // horizontal ribbons, short vertical bays, and a punched-window grid.
+        // This removes the repeated full-height barcode without introducing a
+        // new material or per-window entity/draw call.
+        const auto row_count = static_cast<std::uint32_t>(std::clamp(
+            std::floor(height / 3.0F), 2.0F, 7.0F));
+        const float row_span = std::max(0.0F, height - 2.30F);
+        const float row_spacing = row_count > 1U ?
+            row_span / static_cast<float>(row_count - 1U) : 0.0F;
+        const auto window_grammar = index % 3U;
+        constexpr std::uint16_t daytime_glazing = 6U;
+        if (window_grammar == 0U) {
+            add_box(std::move(name), {center_x, base_y + 1.15F,
+                center_z + depth * 0.5F + 0.075F},
+                {width * 0.72F, 0.48F, 0.15F}, daytime_glazing, 5U, 5U, 5U);
+            document.objects.back().array_count = {1U, row_count, 1U};
+            document.objects.back().array_spacing = {0.0F, row_spacing, 0.0F};
+        } else if (window_grammar == 1U) {
+            add_box(std::move(name), {center_x - width * 0.23F,
+                base_y + height * 0.50F,
+                center_z + depth * 0.5F + 0.075F},
+                {width * 0.16F, height * 0.58F, 0.15F},
+                daytime_glazing, 5U, 5U, 5U);
+            document.objects.back().array_count = {2U, 1U, 1U};
+            document.objects.back().array_spacing = {width * 0.46F, 0.0F, 0.0F};
+        } else {
+            add_box(std::move(name), {center_x - width * 0.24F,
+                base_y + 1.15F, center_z + depth * 0.5F + 0.075F},
+                {width * 0.15F, 0.62F, 0.15F}, daytime_glazing, 5U, 5U, 5U);
+            document.objects.back().array_count = {2U, row_count, 1U};
+            document.objects.back().array_spacing = {width * 0.48F, row_spacing, 0.0F};
+        }
 
+        // Oblique city cameras expose the side walls much more often than the
+        // authored +Z frontage. Give roughly two thirds of the structured
+        // urban set a low-cost side treatment, while deliberately leaving the
+        // remainder plain so the skyline does not become a uniform barcode.
+        // A single X-array-backed object serves both side walls: only its +/-X
+        // faces use the existing window material, so this adds no material or
+        // texture and keeps the authored footprint unchanged.
+        constexpr float side_projection = 0.15F;
+        const auto side_grammar = index % 3U;
+        if (index % 6U >= 4U) {
+            // A party-wall/service elevation need not pretend to have a full
+            // window grid, but leaving the complete oblique face blank creates
+            // the giant featureless slabs visible in Hero and Station. Four
+            // shallow vertical piers add scale and a shadow break without
+            // changing the authored footprint or collision envelope.
+            add_box("Side service pilasters",
+                {center_x - width * 0.5F - side_projection * 0.5F,
+                    base_y + height * 0.49F, center_z - depth * 0.24F},
+                {side_projection, height * 0.64F, depth * 0.10F},
+                5U, 5U, 5U, 5U);
+            auto& side_pilasters = document.objects.back();
+            // Keep the same wall material on the exposed faces. The shallow
+            // projection and its shadow are the cue; a contrasting texture
+            // turned these into giant decorative stripes at overview scale.
+            side_pilasters.face_materials[2] = 5U;
+            side_pilasters.face_materials[3] = 5U;
+            side_pilasters.array_count = {2U, 1U, 2U};
+            side_pilasters.array_spacing = {
+                width + side_projection, 0.0F, depth * 0.48F};
+            return;
+        }
+        if (side_grammar == 0U) {
+            const auto side_rows = static_cast<std::uint32_t>(std::clamp(
+                std::floor(height / 4.2F), 2.0F, 4.0F));
+            const auto side_span = std::max(0.0F, height - 2.60F);
+            const auto side_spacing = side_rows > 1U ?
+                side_span / static_cast<float>(side_rows - 1U) : 0.0F;
+            add_box("Side window bays horizontal ribbons",
+                {center_x - width * 0.5F - side_projection * 0.5F,
+                    base_y + 1.30F, center_z - depth * 0.04F},
+                {side_projection, 0.38F, depth * 0.62F}, 5U, 5U, 5U, 5U);
+            auto& side_bays = document.objects.back();
+            side_bays.face_materials[2] = daytime_glazing;
+            side_bays.face_materials[3] = daytime_glazing;
+            side_bays.array_count = {2U, side_rows, 1U};
+            side_bays.array_spacing = {width + side_projection, side_spacing, 0.0F};
+        } else if (side_grammar == 1U) {
+            add_box("Side window bays vertical strips",
+                {center_x - width * 0.5F - side_projection * 0.5F,
+                    base_y + height * 0.50F, center_z - depth * 0.14F},
+                {side_projection, height * 0.58F, depth * 0.18F},
+                5U, 5U, 5U, 5U);
+            auto& side_bays = document.objects.back();
+            side_bays.face_materials[2] = daytime_glazing;
+            side_bays.face_materials[3] = daytime_glazing;
+            side_bays.array_count = {2U, 1U, 1U};
+            side_bays.array_spacing = {width + side_projection, 0.0F, 0.0F};
+        } else {
+            const auto side_spacing_y = height * 0.36F;
+            add_box("Side window bays punched pairs",
+                {center_x - width * 0.5F - side_projection * 0.5F,
+                    base_y + height * 0.32F, center_z - depth * 0.22F},
+                {side_projection, 0.56F, depth * 0.18F}, 5U, 5U, 5U, 5U);
+            auto& side_bays = document.objects.back();
+            side_bays.face_materials[2] = daytime_glazing;
+            side_bays.face_materials[3] = daytime_glazing;
+            side_bays.array_count = {2U, 2U, 2U};
+            side_bays.array_spacing = {
+                width + side_projection, side_spacing_y, depth * 0.44F};
+        }
+    };
     const auto variant_offset = (static_cast<float>(index % 3U) - 1.0F) *
         definition.width * 0.08F;
+    // Alternate which broad tower plane carries the dark window material.
+    // The other plane stays on the light secondary wall so adjacent towers
+    // read as structured facades instead of repeated black boards.
+    const std::uint16_t urban_mass_front = structured_urban ? 5U : 0U;
+    // Rotated boxes keep the low-poly, instanced runtime path while making
+    // roof silhouettes readable from an aerial camera.
+    const auto add_gable_roof = [&](float roof_base, float width, float depth,
+        float center_x, float center_z, float pitch_degrees, float overhang) {
+        constexpr float degrees_to_radians = 0.01745329251994329577F;
+        const auto pitch = pitch_degrees * degrees_to_radians;
+        const auto half_run = width * 0.5F + overhang;
+        const auto roof_width = half_run / std::cos(pitch);
+        const auto roof_depth = depth + overhang * 2.0F;
+        const auto roof_y = roof_base + std::tan(pitch) * half_run * 0.5F;
+        add_box("Gable roof left", {center_x - half_run * 0.5F, roof_y, center_z},
+            {roof_width, 0.22F, roof_depth}, 1U, 1U, 1U, 1U);
+        document.objects.back().rotation_degrees[2] = -pitch_degrees;
+        add_box("Gable roof right", {center_x + half_run * 0.5F, roof_y, center_z},
+            {roof_width, 0.22F, roof_depth}, 1U, 1U, 1U, 1U);
+        document.objects.back().rotation_degrees[2] = pitch_degrees;
+    };
+    const auto add_hip_roof = [&](float roof_base, float width, float depth,
+        float center_x, float center_z, float pitch_degrees, float overhang) {
+        constexpr float degrees_to_radians = 0.01745329251994329577F;
+        const auto pitch = pitch_degrees * degrees_to_radians;
+        const auto half_run = width * 0.5F + overhang;
+        const auto roof_y = roof_base + std::tan(pitch) * half_run * 0.5F;
+        const auto side_width = half_run / std::cos(pitch);
+        const auto side_depth = depth * 0.72F;
+        add_box("Hip roof left", {center_x - half_run * 0.5F, roof_y, center_z},
+            {side_width, 0.22F, side_depth}, 1U, 1U, 1U, 1U);
+        document.objects.back().rotation_degrees[2] = -pitch_degrees;
+        add_box("Hip roof right", {center_x + half_run * 0.5F, roof_y, center_z},
+            {side_width, 0.22F, side_depth}, 1U, 1U, 1U, 1U);
+        document.objects.back().rotation_degrees[2] = pitch_degrees;
+        const auto cap_run = depth * 0.14F + overhang;
+        const auto cap_depth = cap_run / std::cos(pitch);
+        add_box("Hip roof front cap", {center_x, roof_y,
+            center_z + side_depth * 0.5F + cap_run * 0.5F - overhang * 0.5F},
+            {width * 0.66F, 0.22F, cap_depth}, 1U, 1U, 1U, 1U);
+        document.objects.back().rotation_degrees[0] = -pitch_degrees;
+        add_box("Hip roof rear cap", {center_x, roof_y,
+            center_z - side_depth * 0.5F - cap_run * 0.5F + overhang * 0.5F},
+            {width * 0.66F, 0.22F, cap_depth}, 1U, 1U, 1U, 1U);
+        document.objects.back().rotation_degrees[0] = pitch_degrees;
+    };
+    const auto add_mono_pitch_roof = [&](float roof_base, float width, float depth,
+        float center_x, float center_z, float pitch_degrees, float overhang) {
+        constexpr float degrees_to_radians = 0.01745329251994329577F;
+        const auto pitch = pitch_degrees * degrees_to_radians;
+        const auto run = width + overhang * 2.0F;
+        const auto roof_y = roof_base + std::tan(pitch) * run * 0.5F;
+        add_box("Mono-pitch roof", {center_x, roof_y, center_z},
+            {run / std::cos(pitch), 0.24F, depth + overhang * 2.0F},
+            1U, 1U, 1U, 1U);
+        document.objects.back().rotation_degrees[2] = pitch_degrees;
+    };
+    const auto add_setback_terrace = [&](std::string name, float width, float depth,
+        float height) {
+        add_box(std::move(name), {variant_offset, height, -definition.depth * 0.08F},
+            {width, 0.30F, depth}, 5U, 5U, 1U, 2U);
+    };
+    const auto add_sawtooth_roof = [&](float hall_height) {
+        AssetObject valley;
+        valley.id = next_id++;
+        valley.name = "Sawtooth roof valley";
+        valley.position = {-definition.width * 0.30F, hall_height + 0.12F, 0.0F};
+        valley.dimensions = {definition.width * 0.27F, 0.18F, definition.depth * 0.90F};
+        valley.face_materials.fill(1U);
+        valley.array_count = {3U, 1U, 1U};
+        valley.array_spacing = {definition.width * 0.29F, 0.0F, 0.0F};
+        document.objects.push_back(std::move(valley));
+        AssetObject ridge;
+        ridge.id = next_id++;
+        ridge.name = "Sawtooth roof ridge";
+        ridge.position = {-definition.width * 0.155F, hall_height + 0.62F, 0.0F};
+        ridge.dimensions = {definition.width * 0.17F, 0.26F, definition.depth * 0.94F};
+        ridge.face_materials.fill(1U);
+        ridge.array_count = {2U, 1U, 1U};
+        ridge.array_spacing = {definition.width * 0.29F, 0.0F, 0.0F};
+        document.objects.push_back(std::move(ridge));
+    };
+    const auto add_long_span_roof = [&](float hall_height) {
+        add_box("Long-span roof", {-definition.width * 0.08F, hall_height + 0.16F, 0.0F},
+            {definition.width * 0.98F, 0.30F, definition.depth * 1.02F},
+            1U, 1U, 1U, 1U);
+    };
+    const auto add_clerestory_roof = [&](float hall_height) {
+        add_box("Clerestory long roof", {-definition.width * 0.04F,
+            hall_height + 0.16F, 0.0F},
+            {definition.width * 0.96F, 0.28F, definition.depth * 1.02F},
+            1U, 1U, 1U, 1U);
+        add_box("Clerestory roof monitor", {-definition.width * 0.04F,
+            hall_height + 0.54F, -definition.depth * 0.04F},
+            {definition.width * 0.34F, 0.52F, definition.depth * 0.64F},
+            1U, 1U, 1U, 1U);
+    };
+
     switch (definition.use) {
     case GrowableBuildingUse::Residential:
         if (definition.density == GrowableBuildingDensity::Low) {
-            const auto wall_height = definition.height - 0.24F;
-            add_box("House", {0.0F, wall_height * 0.5F, 0.0F},
-                {definition.width, wall_height, definition.depth}, 0U, 0U, 1U, 2U);
-            add_box("Roof eave", {0.0F, definition.height - 0.12F, 0.0F},
-                {definition.width + 0.28F, 0.24F, definition.depth + 0.32F},
-                1U, 1U, 1U, 1U);
-            document.objects.back().rotation_degrees[2] =
-                index % 3U == 0U ? 7.0F : index % 3U == 1U ? -6.0F : 0.0F;
+            constexpr float degrees_to_radians = 0.01745329251994329577F;
+            constexpr float overhang = 0.36F;
+            const auto roof_variant = index % 3U;
+            const auto main_width = definition.width *
+                (roof_variant == 0U ? 1.0F : roof_variant == 1U ? 0.82F : 0.78F);
+            const auto main_x = roof_variant == 0U ? 0.0F : -definition.width * 0.09F;
+            const auto pitch_degrees = roof_variant == 0U ? 32.0F :
+                roof_variant == 1U ? 27.0F : 18.0F;
+            const auto pitch = pitch_degrees * degrees_to_radians;
+            const auto roof_rise = roof_variant == 2U ?
+                std::tan(pitch) * (main_width + overhang * 2.0F) :
+                std::tan(pitch) * (main_width * 0.5F + overhang);
+            const auto wall_height = std::max(3.2F, definition.height - roof_rise);
+            add_box("House", {main_x, wall_height * 0.5F, 0.0F},
+                {main_width, wall_height, definition.depth}, 0U, 0U, 1U, 2U);
+            if (roof_variant == 0U) {
+                add_gable_roof(wall_height, main_width, definition.depth,
+                    main_x, 0.0F, pitch_degrees, overhang);
+            } else if (roof_variant == 1U) {
+                add_hip_roof(wall_height, main_width, definition.depth,
+                    main_x, 0.0F, pitch_degrees, overhang);
+            } else {
+                add_mono_pitch_roof(wall_height, main_width, definition.depth,
+                    main_x, 0.0F, pitch_degrees, overhang);
+            }
+            // The roof planes already provide six silhouettes, but their top
+            // seam and eaves disappear after store-image downsampling. These
+            // same-material caps add only geometric shadow, not bright stripes.
+            const auto ridge_x = roof_variant == 2U ?
+                main_x + main_width * 0.46F : main_x;
+            const auto ridge_depth = roof_variant == 1U ?
+                definition.depth * 0.52F :
+                definition.depth + overhang * 1.20F;
+            add_box("Residential roof ridge or high-edge cap",
+                {ridge_x, wall_height + roof_rise + 0.05F, 0.0F},
+                {0.16F, 0.14F, ridge_depth}, 1U, 1U, 1U, 1U);
+            add_box("Residential eave fascia",
+                {main_x, wall_height - 0.04F, -definition.depth * 0.5F},
+                {main_width, 0.18F, 0.14F}, 1U, 1U, 1U, 1U);
+            document.objects.back().array_count = {1U, 1U, 2U};
+            document.objects.back().array_spacing = {
+                0.0F, 0.0F, definition.depth};
             if (definition.detail >= 1U) {
                 const auto annex_width = definition.width * 0.34F;
                 add_box("Side annex", {definition.width * 0.36F,
@@ -214,16 +629,81 @@ AssetDocument make_document(const SeedDefinition& definition, std::size_t index)
             }
             add_frontage("Front door and windows", 0.42F,
                 std::min(2.6F, definition.height * 0.48F), 0.18F);
-            if (definition.detail >= 2U) add_canopy(0.48F, 2.45F, 0.75F);
+            if (definition.detail >= 2U) {
+                add_box("Ground-floor storefront projection", {0.0F, 1.05F,
+                    definition.depth * 0.5F + 0.20F},
+                    {definition.width * 0.72F, 2.10F, 0.40F}, 3U, 4U, 1U, 2U);
+                add_canopy(0.48F, 2.45F, 0.75F);
+            }
         } else if (definition.density == GrowableBuildingDensity::Medium) {
             constexpr float podium_height = 3.2F;
             add_box("Residential podium", {0.0F, podium_height * 0.5F, 0.0F},
-                {definition.width, podium_height, definition.depth}, 3U, 4U, 1U, 2U);
+                {definition.width, podium_height, definition.depth}, 5U, 5U, 1U, 2U);
             const auto upper_height = definition.height - podium_height;
-            add_box("Apartment wing", {variant_offset,
-                podium_height + upper_height * 0.5F, -definition.depth * 0.08F},
-                {definition.width * (definition.detail >= 3U ? 0.76F : 0.86F),
-                    upper_height, definition.depth * 0.82F}, 0U, 5U, 1U, 2U);
+            if (definition.detail == 0U) {
+                // Two unequal wings leave a readable notch in the roof line.
+                // Both masses sit on one street-facing podium, so this remains
+                // a single building and does not create a fake internal road.
+                const auto tall_x = -definition.width * 0.22F;
+                add_box("Apartment courtyard wing", {tall_x,
+                    podium_height + upper_height * 0.5F, -definition.depth * 0.10F},
+                    {definition.width * 0.46F, upper_height,
+                        definition.depth * 0.78F}, urban_mass_front, 5U, 1U, 2U);
+                add_box("Apartment courtyard side wing", {definition.width * 0.22F,
+                    podium_height + upper_height * 0.34F, definition.depth * 0.08F},
+                    {definition.width * 0.38F, upper_height * 0.68F,
+                        definition.depth * 0.58F}, 5U, 5U, 1U, 2U);
+                add_window_bays("Apartment courtyard window bays", tall_x,
+                    podium_height, -definition.depth * 0.10F,
+                    definition.width * 0.46F, upper_height,
+                    definition.depth * 0.78F);
+            } else if (definition.detail == 1U) {
+                // A broad, shallow walk-up slab reads differently from the
+                // taller L and stepped variants even when the facade palette
+                // converges at metropolitan distance.
+                add_box("Apartment wing", {0.0F,
+                    podium_height + upper_height * 0.5F, -definition.depth * 0.14F},
+                    {definition.width * 0.92F, upper_height, definition.depth * 0.66F},
+                    urban_mass_front, 5U, 1U, 2U);
+                add_window_bays("Apartment slab window bays", 0.0F,
+                    podium_height, -definition.depth * 0.14F,
+                    definition.width * 0.92F, upper_height, definition.depth * 0.66F);
+            } else if (definition.detail == 2U) {
+                const auto main_x = -definition.width * 0.12F;
+                add_box("Apartment wing", {main_x,
+                    podium_height + upper_height * 0.5F, -definition.depth * 0.09F},
+                    {definition.width * 0.60F, upper_height, definition.depth * 0.84F},
+                    urban_mass_front, 5U, 1U, 2U);
+                add_box("Apartment side wing", {definition.width * 0.27F,
+                    podium_height + upper_height * 0.35F, definition.depth * 0.15F},
+                    {definition.width * 0.36F, upper_height * 0.70F,
+                        definition.depth * 0.48F}, 5U, 5U, 1U, 2U);
+                add_window_bays("Apartment L-wing window bays", main_x,
+                    podium_height, -definition.depth * 0.09F,
+                    definition.width * 0.60F, upper_height, definition.depth * 0.84F);
+            } else {
+                const auto lower_height = upper_height * 0.60F;
+                const auto upper_tier_height = upper_height - lower_height;
+                const auto lower_x = -definition.width * 0.06F;
+                add_box("Apartment lower wing", {lower_x,
+                    podium_height + lower_height * 0.5F, -definition.depth * 0.03F},
+                    {definition.width * 0.88F, lower_height, definition.depth * 0.82F},
+                    urban_mass_front, 5U, 1U, 2U);
+                add_box("Apartment wing", {definition.width * 0.10F,
+                    podium_height + lower_height + upper_tier_height * 0.5F,
+                    -definition.depth * 0.12F},
+                    {definition.width * 0.58F, upper_tier_height,
+                        definition.depth * 0.62F}, 5U, 5U, 1U, 2U);
+                add_window_bays("Apartment stepped window bays", lower_x,
+                    podium_height, -definition.depth * 0.03F,
+                    definition.width * 0.88F, lower_height, definition.depth * 0.82F);
+            }
+            if (definition.detail >= 2U)
+                add_round_stairwell({definition.width * 0.31F, 0.0F,
+                    -definition.depth * 0.13F}, 1.9F, podium_height, upper_height * 0.76F);
+            add_frontage("Residential entrance bay",
+                0.30F + 0.04F * static_cast<float>(definition.detail % 4U),
+                2.65F, 0.20F);
             add_canopy(0.40F, 2.75F, 0.85F);
             add_roof_equipment();
         } else {
@@ -231,21 +711,51 @@ AssetDocument make_document(const SeedDefinition& definition, std::size_t index)
             const auto crown_height = definition.height * 0.20F;
             const auto tower_height = definition.height - podium_height - crown_height;
             add_box("Residential podium", {0.0F, podium_height * 0.5F, 0.0F},
-                {definition.width, podium_height, definition.depth}, 3U, 4U, 1U, 2U);
-            add_box("Residential tower", {variant_offset,
-                podium_height + tower_height * 0.5F, -definition.depth * 0.08F},
-                {definition.width * 0.62F, tower_height, definition.depth * 0.78F},
-                0U, 5U, 1U, 2U);
-            const auto wing_height = tower_height * 0.58F;
-            const auto wing_side = index % 2U == 0U ? -1.0F : 1.0F;
-            add_box("Residential street wing", {definition.width * 0.30F * wing_side,
-                podium_height + wing_height * 0.5F, definition.depth * 0.10F},
-                {definition.width * 0.30F, wing_height, definition.depth * 0.58F},
-                5U, 0U, 1U, 2U);
+                {definition.width, podium_height, definition.depth}, 5U, 5U, 1U, 2U);
+            const auto stepped_high = definition.detail == 1U;
+            const auto paired_high = definition.detail == 0U;
+            const auto main_height = stepped_high ? tower_height * 0.62F : tower_height;
+            const auto main_width = definition.width *
+                (stepped_high ? 0.84F : paired_high ? 0.40F : 0.62F);
+            const auto main_x = paired_high ? -definition.width * 0.23F : variant_offset;
+            add_box("Residential tower", {main_x,
+                podium_height + main_height * 0.5F, -definition.depth * 0.08F},
+                {main_width, main_height, definition.depth * 0.78F},
+                urban_mass_front, 5U, 1U, 2U);
+            add_window_bays("Residential tower window bays", main_x,
+                podium_height, -definition.depth * 0.08F,
+                main_width, main_height, definition.depth * 0.78F);
+            if (stepped_high) {
+                const auto upper_height = tower_height - main_height;
+                add_box("Residential upper setback", {definition.width * 0.12F,
+                    podium_height + main_height + upper_height * 0.5F,
+                    -definition.depth * 0.15F},
+                    {definition.width * 0.50F, upper_height,
+                        definition.depth * 0.56F}, 5U, 5U, 1U, 2U);
+            } else if (paired_high) {
+                add_box("Residential paired wing", {definition.width * 0.23F,
+                    podium_height + tower_height * 0.37F, definition.depth * 0.02F},
+                    {definition.width * 0.38F, tower_height * 0.74F,
+                        definition.depth * 0.68F}, 5U, 0U, 1U, 2U);
+            } else {
+                const auto wing_height = tower_height * 0.58F;
+                const auto wing_side = index % 2U == 0U ? -1.0F : 1.0F;
+                add_box("Residential street wing", {definition.width * 0.30F * wing_side,
+                    podium_height + wing_height * 0.5F, definition.depth * 0.10F},
+                    {definition.width * 0.30F, wing_height, definition.depth * 0.58F},
+                    5U, 0U, 1U, 2U);
+            }
             add_box("Setback crown", {-variant_offset * 0.45F,
                 definition.height - crown_height * 0.5F, -definition.depth * 0.12F},
                 {definition.width * 0.62F, crown_height, definition.depth * 0.62F},
                 5U, 5U, 1U, 2U);
+            if (!stepped_high && !paired_high)
+                add_round_stairwell({definition.width * 0.31F, 0.0F,
+                    definition.depth * 0.16F}, 2.2F, podium_height,
+                    tower_height * 0.84F);
+            add_frontage("Residential entrance bay",
+                0.34F + 0.04F * static_cast<float>(definition.detail % 4U),
+                3.0F, 0.22F);
             add_canopy(0.38F, 3.15F, 0.9F);
             add_roof_equipment();
         }
@@ -253,31 +763,137 @@ AssetDocument make_document(const SeedDefinition& definition, std::size_t index)
     case GrowableBuildingUse::Commercial:
         if (definition.density == GrowableBuildingDensity::Low) {
             add_box("Shop block", {0.0F, definition.height * 0.5F, 0.0F},
-                {definition.width, definition.height, definition.depth}, 0U, 4U, 1U, 2U);
+                {definition.width, definition.height, definition.depth}, 5U, 5U, 1U, 2U);
             add_frontage("Shopfront", 0.90F, std::min(2.8F, definition.height * 0.58F), 0.24F);
             add_canopy(0.96F, std::min(3.0F, definition.height * 0.64F), 0.95F);
             add_box("Parapet sign band", {0.0F, definition.height - 0.18F,
                 definition.depth * 0.5F + 0.08F},
                 {definition.width * 0.98F, 0.36F, 0.16F}, 4U, 4U, 4U, 4U);
+            // Keep the photographic shopfront at street level, but use the
+            // texture-free glazing material for the two oblique display bays.
+            add_box("Shop side display bays",
+                {-definition.width * 0.5F - 0.04F,
+                    std::min(1.55F, definition.height * 0.35F),
+                    -definition.depth * 0.10F},
+                {0.08F, std::min(1.35F, definition.height * 0.30F),
+                    definition.depth * 0.34F}, 5U, 5U, 5U, 5U);
+            document.objects.back().face_materials[2] = 6U;
+            document.objects.back().face_materials[3] = 6U;
+            document.objects.back().array_count = {2U, 1U, 1U};
+            document.objects.back().array_spacing = {
+                definition.width + 0.08F, 0.0F, 0.0F};
+            add_low_rise_roof_coping();
+            add_roof_equipment();
         } else {
             const auto podium_height = definition.density == GrowableBuildingDensity::High ? 5.0F : 4.0F;
             const auto crown_height = definition.density == GrowableBuildingDensity::High ?
                 definition.height * 0.18F : 0.0F;
             const auto upper_height = definition.height - podium_height - crown_height;
             add_box("Retail podium", {0.0F, podium_height * 0.5F, 0.0F},
-                {definition.width, podium_height, definition.depth}, 3U, 4U, 1U, 2U);
-            add_box("Commercial upper floors", {variant_offset,
-                podium_height + upper_height * 0.5F, -definition.depth * 0.07F},
-                {definition.width * (definition.density == GrowableBuildingDensity::High ?
-                    0.66F : 0.82F), upper_height, definition.depth * 0.80F},
-                0U, 5U, 1U, 2U);
+                {definition.width, podium_height, definition.depth}, 3U, 5U, 1U, 2U);
+            const bool medium_commercial =
+                definition.density == GrowableBuildingDensity::Medium;
+            const bool stepped_medium_commercial =
+                medium_commercial && definition.detail == 0U;
+            const bool rounded_medium_commercial =
+                medium_commercial && definition.detail == 1U;
+            const bool l_shaped_commercial = medium_commercial && definition.detail >= 3U;
+            const auto commercial_x = rounded_medium_commercial ?
+                -definition.width * 0.14F : l_shaped_commercial ?
+                    -definition.width * 0.10F : medium_commercial ? 0.0F : variant_offset;
+            const auto commercial_z = medium_commercial ?
+                (rounded_medium_commercial ? -definition.depth * 0.10F :
+                    l_shaped_commercial ? -definition.depth * 0.08F :
+                        -definition.depth * 0.18F) : -definition.depth * 0.07F;
+            const auto commercial_width = definition.width *
+                (medium_commercial ? (rounded_medium_commercial ? 0.70F :
+                    l_shaped_commercial ? 0.62F : 0.92F) : 0.66F);
+            const auto commercial_depth = definition.depth *
+                (medium_commercial ? (rounded_medium_commercial ? 0.72F :
+                    l_shaped_commercial ? 0.76F : 0.58F) : 0.80F);
+            const auto stepped_high = definition.density == GrowableBuildingDensity::High &&
+                definition.detail == 1U;
+            const auto paired_high = definition.density == GrowableBuildingDensity::High &&
+                definition.detail == 0U;
+            const auto main_upper_height = (stepped_high || stepped_medium_commercial) ?
+                upper_height * 0.62F : upper_height;
+            const auto main_commercial_width = paired_high ?
+                definition.width * 0.42F : commercial_width;
+            const auto main_commercial_x = paired_high ?
+                -definition.width * 0.22F : commercial_x;
+            add_box("Commercial upper floors", {main_commercial_x,
+                podium_height + main_upper_height * 0.5F, commercial_z},
+                {main_commercial_width, main_upper_height, commercial_depth},
+                urban_mass_front, 5U, 1U, 2U);
+            if (stepped_medium_commercial) {
+                const auto upper_tier_height = upper_height - main_upper_height;
+                add_box("Commercial medium upper setback", {definition.width * 0.13F,
+                    podium_height + main_upper_height + upper_tier_height * 0.5F,
+                    -definition.depth * 0.13F},
+                    {definition.width * 0.52F, upper_tier_height,
+                        definition.depth * 0.54F}, 5U, 5U, 1U, 2U);
+            } else if (rounded_medium_commercial) {
+                const auto low_wing_height = upper_height * 0.42F;
+                add_box("Commercial low side wing", {definition.width * 0.18F,
+                    podium_height + low_wing_height * 0.5F,
+                    -definition.depth * 0.15F},
+                    {definition.width * 0.46F, low_wing_height,
+                        definition.depth * 0.42F}, 5U, 5U, 1U, 2U);
+                // One eight-sided attached core supplies a rounded street
+                // corner without introducing a high-segment unique mesh.
+                add_cylinder("Commercial rounded corner core",
+                    {definition.width * 0.30F,
+                        podium_height + upper_height * 0.36F,
+                        definition.depth * 0.13F},
+                    {definition.width * 0.30F, upper_height * 0.72F,
+                        definition.depth * 0.30F}, 5U, 8U, 1U, 2U);
+            } else if (l_shaped_commercial) {
+                add_box("Commercial medium side wing", {definition.width * 0.28F,
+                    podium_height + upper_height * 0.35F, definition.depth * 0.15F},
+                    {definition.width * 0.34F, upper_height * 0.70F,
+                        definition.depth * 0.46F}, 5U, 5U, 1U, 2U);
+            } else if (stepped_high) {
+                const auto upper_tier_height = upper_height - main_upper_height;
+                add_box("Commercial upper setback", {definition.width * 0.12F,
+                    podium_height + main_upper_height + upper_tier_height * 0.5F,
+                    -definition.depth * 0.14F},
+                    {definition.width * 0.50F, upper_tier_height,
+                        definition.depth * 0.58F}, 5U, 5U, 1U, 2U);
+            } else if (paired_high) {
+                add_box("Commercial paired wing", {definition.width * 0.23F,
+                    podium_height + upper_height * 0.38F, definition.depth * 0.01F},
+                    {definition.width * 0.40F, upper_height * 0.76F,
+                        definition.depth * 0.66F}, 5U, 0U, 1U, 2U);
+            }
+            add_window_bays("Commercial vertical window bays", main_commercial_x,
+                podium_height, commercial_z, main_commercial_width, main_upper_height,
+                commercial_depth);
+            if (!stepped_high && !paired_high && (definition.detail >= 3U ||
+                (definition.density == GrowableBuildingDensity::High && index % 2U == 0U)))
+                add_setback_terrace("Retail setback terrace",
+                    definition.width * (definition.density == GrowableBuildingDensity::High ? 0.72F : 0.86F),
+                    definition.depth * 0.82F, podium_height + upper_height * 0.58F);
             if (crown_height > 0.0F) {
                 const auto wing_height = upper_height * 0.54F;
                 const auto wing_side = index % 2U == 0U ? -1.0F : 1.0F;
-                add_box("Commercial side wing", {definition.width * 0.31F * wing_side,
-                    podium_height + wing_height * 0.5F, definition.depth * 0.08F},
-                    {definition.width * 0.30F, wing_height, definition.depth * 0.60F},
-                    5U, 0U, 1U, 2U);
+                if (stepped_high || paired_high) {
+                    // Their upper tier/paired wing is already the secondary
+                    // silhouette; do not add the legacy street wing as noise.
+                } else if (definition.detail >= 3U) {
+                    // Grand Department uses a round corner core in place of
+                    // the usual side wing; this is a deliberate silhouette
+                    // change, not a material-only variant.
+                    add_cylinder("Commercial round corner core",
+                        {definition.width * 0.31F * wing_side,
+                            podium_height + wing_height * 0.5F, definition.depth * 0.08F},
+                        {definition.width * 0.30F, wing_height, definition.depth * 0.60F},
+                        5U, 8U, 1U, 2U);
+                } else {
+                    add_box("Commercial side wing", {definition.width * 0.31F * wing_side,
+                        podium_height + wing_height * 0.5F, definition.depth * 0.08F},
+                        {definition.width * 0.30F, wing_height, definition.depth * 0.60F},
+                        5U, 0U, 1U, 2U);
+                }
                 add_box("Commercial crown", {-variant_offset * 0.5F,
                     definition.height - crown_height * 0.5F, -definition.depth * 0.10F},
                     {definition.width * 0.66F, crown_height, definition.depth * 0.64F},
@@ -291,18 +907,44 @@ AssetDocument make_document(const SeedDefinition& definition, std::size_t index)
     case GrowableBuildingUse::Industrial: {
         const auto hall_height = definition.density == GrowableBuildingDensity::Low ?
             definition.height : definition.height * 0.62F;
+        const auto hall_width = std::max(definition.width * 0.94F, lot_width * 0.65F);
+        const auto hall_depth = std::max(definition.depth * 0.96F, lot_depth * 0.82F);
         add_box("Production hall", {-definition.width * 0.08F,
             hall_height * 0.5F, 0.0F},
-            {definition.width * 0.80F, hall_height, definition.depth},
+            {hall_width, hall_height, hall_depth},
             0U, 0U, 1U, 2U);
-        const auto annex_width = definition.width * 0.34F;
+        switch (index % 3U) {
+        case 0U: add_sawtooth_roof(hall_height); break;
+        case 1U: add_long_span_roof(hall_height); break;
+        default: add_clerestory_roof(hall_height); break;
+        }
+        const auto annex_width = definition.width * 0.42F;
         add_box("Service annex", {definition.width * 0.31F,
             std::min(2.2F, hall_height * 0.42F), definition.depth * 0.29F},
-            {annex_width, std::min(4.4F, hall_height * 0.84F), definition.depth * 0.34F},
+            {annex_width, std::min(4.4F, hall_height * 0.84F), definition.depth * 0.42F},
             3U, 4U, 1U, 2U);
         add_box("Loading canopy", {definition.width * 0.18F, 2.6F,
             definition.depth * 0.5F + 0.42F},
-            {definition.width * 0.50F, 0.22F, 0.90F}, 4U, 4U, 1U, 4U);
+            {definition.width * 0.62F, 0.26F, 1.20F}, 4U, 4U, 1U, 4U);
+        // The old frontage stopped at a canopy and a low dock slab, so the
+        // building still read as an office-like grey box from above. One
+        // array-backed row gives every factory two to four full-height roller
+        // doors without spending a separate object or draw contract per bay.
+        // The row stays within the production hall width and uses the dark
+        // non-emissive metal accent rather than a painted road marking.
+        const auto loading_bay_count = static_cast<std::uint32_t>(std::clamp(
+            std::floor(hall_width / 3.5F), 2.0F, 4.0F));
+        const auto loading_bay_width = std::min(2.65F,
+            hall_width / (static_cast<float>(loading_bay_count) + 0.82F));
+        const auto loading_bay_spacing = loading_bay_width + 0.30F;
+        const auto loading_bay_span = loading_bay_spacing *
+            static_cast<float>(loading_bay_count - 1U);
+        add_box("Loading bay door row", {-definition.width * 0.08F -
+            loading_bay_span * 0.5F, 1.34F, hall_depth * 0.5F + 0.09F},
+            {loading_bay_width, 2.68F, 0.18F}, 4U, 4U, 4U, 4U);
+        document.objects.back().array_count = {loading_bay_count, 1U, 1U};
+        document.objects.back().array_spacing = {
+            loading_bay_spacing, 0.0F, 0.0F};
         if (definition.density != GrowableBuildingDensity::Low) {
             const auto process_height = definition.height - hall_height * 0.30F;
             add_box("Processing block", {-definition.width * 0.14F,
@@ -311,53 +953,139 @@ AssetDocument make_document(const SeedDefinition& definition, std::size_t index)
                 0U, 4U, 1U, 2U);
         }
         if (definition.detail >= 2U) {
-            const auto tank_height = std::min(5.2F, std::max(3.2F, hall_height * 0.68F));
+            const auto tank_height = std::min(7.5F, std::max(4.0F, hall_height * 0.55F));
+            const auto tank_bottom = hall_height * 0.66F;
+            const auto tank_diameter = std::clamp(definition.width * 0.13F, 1.6F, 2.4F);
             add_cylinder("Process tank", {definition.width * 0.34F,
-                tank_height * 0.5F, -definition.depth * 0.24F},
-                {1.25F, tank_height, 1.25F}, 4U, 12U);
+                tank_bottom + tank_height * 0.5F, -definition.depth * 0.24F},
+                {tank_diameter, tank_height, tank_diameter}, 4U, 12U);
         }
         const auto stack_height = std::max(2.2F, definition.height * 0.22F);
         add_cylinder("Exhaust stack", {definition.width * 0.28F,
             hall_height + stack_height * 0.5F, -definition.depth * 0.28F},
-            {0.52F, stack_height, 0.52F}, 4U);
+            {0.68F, stack_height, 0.68F}, 4U);
         break;
     }
     case GrowableBuildingUse::Office:
         if (definition.density == GrowableBuildingDensity::Low) {
             add_box("Office block", {0.0F, definition.height * 0.5F, 0.0F},
-                {definition.width, definition.height, definition.depth}, 0U, 5U, 1U, 2U);
+                {definition.width, definition.height, definition.depth}, 5U, 5U, 1U, 2U);
             add_frontage("Office lobby", 0.64F, 2.9F, 0.22F);
             add_canopy(0.52F, 3.05F, 0.82F);
+            const auto upper_base = 2.80F;
+            add_window_bays("Low office window bays", 0.0F, upper_base,
+                0.0F, definition.width * 0.88F,
+                std::max(2.4F, definition.height - upper_base),
+                definition.depth * 0.96F);
+            add_low_rise_roof_coping();
             add_roof_equipment();
         } else {
             const auto podium_height = 3.8F;
             const auto crown_height = definition.density == GrowableBuildingDensity::High ?
                 definition.height * 0.20F : definition.height * 0.12F;
             const auto tower_height = definition.height - podium_height - crown_height;
-            const auto tower_width_scale = definition.density == GrowableBuildingDensity::High ?
-                (index % 2U == 0U ? 0.56F : 0.68F) :
-                (index % 2U == 0U ? 0.64F : 0.80F);
-            const auto tower_depth_scale = index % 2U == 0U ? 0.86F : 0.68F;
             add_box("Office podium", {0.0F, podium_height * 0.5F, 0.0F},
-                {definition.width, podium_height, definition.depth}, 3U, 4U, 1U, 2U);
-            add_box("Office tower", {variant_offset,
-                podium_height + tower_height * 0.5F, -definition.depth * 0.08F},
-                {definition.width * tower_width_scale, tower_height,
+                {definition.width, podium_height, definition.depth}, 5U, 5U, 1U, 2U);
+            const bool medium_office =
+                definition.density == GrowableBuildingDensity::Medium;
+            const bool paired_medium_office =
+                medium_office && definition.detail == 0U;
+            const bool stepped_high = definition.density == GrowableBuildingDensity::High &&
+                definition.detail == 1U;
+            const bool paired_high = definition.density == GrowableBuildingDensity::High &&
+                definition.detail == 0U;
+            const auto tower_width_scale = medium_office ?
+                (paired_medium_office ? 0.42F : definition.detail == 1U ? 0.72F :
+                    definition.detail == 2U ? 0.68F : 0.78F) :
+                (stepped_high ? 0.82F : paired_high ? 0.42F :
+                    (index % 2U == 0U ? 0.56F : 0.68F));
+            const auto tower_depth_scale = medium_office ?
+                (paired_medium_office ? 0.82F : definition.detail == 1U ? 0.90F :
+                    definition.detail == 2U ? 0.78F : 0.78F) :
+                (stepped_high ? 0.72F : paired_high ? 0.82F :
+                    (index % 2U == 0U ? 0.86F : 0.68F));
+            const auto tower_x = medium_office ?
+                (paired_medium_office ? -definition.width * 0.23F :
+                    definition.detail == 1U ? -definition.width * 0.16F :
+                    definition.detail == 2U ? -definition.width * 0.13F :
+                        -definition.width * 0.06F) :
+                paired_high ? -definition.width * 0.23F : variant_offset;
+            const auto main_tower_height =
+                (medium_office && definition.detail >= 3U) || stepped_high ?
+                    tower_height * 0.62F : tower_height;
+            add_box("Office tower", {tower_x,
+                podium_height + main_tower_height * 0.5F, -definition.depth * 0.08F},
+                {definition.width * tower_width_scale, main_tower_height,
                     definition.depth * tower_depth_scale},
-                0U, 5U, 1U, 2U);
-            if (definition.density == GrowableBuildingDensity::High) {
+                urban_mass_front, 5U, 1U, 2U);
+            if (stepped_high) {
+                const auto upper_height = tower_height - main_tower_height;
+                add_box("Office high upper setback", {definition.width * 0.12F,
+                    podium_height + main_tower_height + upper_height * 0.5F,
+                    -definition.depth * 0.14F},
+                    {definition.width * 0.48F, upper_height,
+                        definition.depth * 0.54F}, 5U, 5U, 1U, 2U);
+            } else if (paired_high) {
+                add_box("Office paired wing", {definition.width * 0.23F,
+                    podium_height + tower_height * 0.37F, definition.depth * 0.02F},
+                    {definition.width * 0.40F, tower_height * 0.74F,
+                        definition.depth * 0.70F}, 5U, 0U, 1U, 2U);
+            } else if (paired_medium_office) {
+                add_box("Office medium paired wing", {definition.width * 0.23F,
+                    podium_height + tower_height * 0.36F, definition.depth * 0.03F},
+                    {definition.width * 0.40F, tower_height * 0.72F,
+                        definition.depth * 0.68F}, 5U, 0U, 1U, 2U);
+            } else if (medium_office && definition.detail == 1U) {
+                add_cylinder("Office service spine", {definition.width * 0.19F,
+                    podium_height + tower_height * 0.43F, -definition.depth * 0.11F},
+                    {definition.width * 0.24F, tower_height * 0.86F,
+                        definition.width * 0.24F}, 5U, 8U, 1U, 2U);
+            } else if (medium_office && definition.detail == 2U) {
+                add_box("Office medium side wing", {definition.width * 0.27F,
+                    podium_height + tower_height * 0.34F, definition.depth * 0.16F},
+                    {definition.width * 0.34F, tower_height * 0.68F,
+                        definition.depth * 0.46F}, 5U, 5U, 1U, 2U);
+            } else if (medium_office && definition.detail >= 3U) {
+                const auto upper_height = tower_height - main_tower_height;
+                add_box("Office upper setback", {definition.width * 0.12F,
+                    podium_height + main_tower_height + upper_height * 0.5F,
+                    -definition.depth * 0.13F},
+                    {definition.width * 0.48F, upper_height,
+                        definition.depth * 0.58F}, 5U, 5U, 1U, 2U);
+            }
+            add_window_bays("Office vertical window bays", tower_x,
+                podium_height, -definition.depth * 0.08F,
+                definition.width * tower_width_scale, main_tower_height,
+                definition.depth * tower_depth_scale);
+            if ((!stepped_high && !paired_high &&
+                    definition.density == GrowableBuildingDensity::High) ||
+                (medium_office && definition.detail >= 3U))
+                add_setback_terrace("Office setback terrace",
+                    definition.width * tower_width_scale * 1.08F,
+                    definition.depth * tower_depth_scale * 1.08F,
+                    podium_height + tower_height * 0.56F);
+            if (definition.density == GrowableBuildingDensity::High &&
+                !stepped_high && !paired_high) {
                 const auto wing_height = tower_height * 0.56F;
                 const auto wing_side = index % 2U == 0U ? -1.0F : 1.0F;
-                add_box("Office street wing", {definition.width * 0.30F * wing_side,
-                    podium_height + wing_height * 0.5F, definition.depth * 0.10F},
+                add_cylinder("Office rounded street wing",
+                    {definition.width * 0.30F * wing_side,
+                        podium_height + wing_height * 0.5F, definition.depth * 0.10F},
                     {definition.width * 0.28F, wing_height, definition.depth * 0.58F},
-                    5U, 0U, 1U, 2U);
+                    5U, 8U, 1U, 2U);
             }
-            add_box("Office crown", {-variant_offset * 0.60F,
+            const auto crown_x = medium_office && definition.detail >= 3U ?
+                definition.width * 0.12F : -variant_offset * 0.60F;
+            add_box("Office crown", {crown_x,
                 definition.height - crown_height * 0.5F, -definition.depth * 0.11F},
-                {definition.width * 0.60F, crown_height, definition.depth * 0.58F},
+                {definition.width * (medium_office && definition.detail >= 3U ?
+                    0.42F : 0.60F), crown_height,
+                    definition.depth * (medium_office && definition.detail >= 3U ?
+                        0.50F : 0.58F)},
                 5U, 5U, 1U, 2U);
-            add_frontage("Office lobby", 0.68F, 3.0F, 0.22F);
+            add_frontage("Office lobby",
+                0.40F + 0.04F * static_cast<float>(definition.detail % 3U),
+                3.0F, 0.22F);
             add_canopy(0.54F, 3.15F, 0.86F);
             add_roof_equipment();
         }
@@ -414,11 +1142,15 @@ std::optional<GrowableBuildingSelection> GrowableBuildingCatalog::select(
     for (const auto& asset : assets_) {
         const auto& metadata = asset.document.growable;
         if (!metadata.enabled || metadata.use != use || metadata.density != density ||
-            metadata.level != level || metadata.road_frontage > site_width) continue;
-        const auto scale = std::min(site_width / metadata.footprint_width,
+            metadata.level != level ||
+            metadata.road_frontage * metadata.minimum_scale > site_width) continue;
+        const auto fit_scale = std::min(site_width / metadata.footprint_width,
             site_depth / metadata.footprint_depth);
-        if (!std::isfinite(scale) || scale < metadata.minimum_scale ||
-            scale > metadata.maximum_scale) continue;
+        if (!std::isfinite(fit_scale) || fit_scale < metadata.minimum_scale)
+            continue;
+        // A site larger than the maximum authored scale is still a valid site:
+        // keep a yard/setback around the building instead of rejecting it.
+        const auto scale = std::min(fit_scale, metadata.maximum_scale);
         candidates.push_back({&asset, scale});
     }
     if (candidates.empty()) return {};

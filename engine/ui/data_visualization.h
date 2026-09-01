@@ -100,13 +100,49 @@ enum class HistoryMetric : std::uint8_t {
     DevelopmentPressureRejections, RoadAccessRejections, UtilityRejections,
     LandValueRejections, ZoningRejections, ParcelSizeRejections,
     FreightRejections,
+    ChildPopulation, WorkingAgePopulation, SeniorPopulation,
+    EconomicOutput,
+    ResidentialLandValue, CommercialLandValue, IndustrialLandValue,
+    OfficeLandValue, GeneralLandValue,
+    TaxRateResidentialTarget, TaxRateCommercialTarget,
+    TaxRateIndustrialTarget, TaxRateOfficeTarget,
+    TaxRateResidentialEffective, TaxRateCommercialEffective,
+    TaxRateIndustrialEffective, TaxRateOfficeEffective,
+    FundingFireTarget, FundingPoliceTarget,
+    FundingHealthcareTarget, FundingEducationTarget,
+    FundingFireEffective, FundingPoliceEffective,
+    FundingHealthcareEffective, FundingEducationEffective,
+    FireServiceOutcome, PoliceServiceOutcome,
+    HealthOutcome, HumanCapitalOutcome, PublicSafetyOutcome,
+    ConstructionStartsTotal, ConstructionCompletionsTotal,
+    BuildingsUnderConstruction,
     Count
 };
 inline constexpr std::size_t HistoryMetricCount = static_cast<std::size_t>(HistoryMetric::Count);
+// Chronology section v1 ended at FreightRejections. New metrics are appended;
+// the loader marks unavailable legacy tails with -1 so graphs do not invent
+// zero-valued historical samples.
+inline constexpr std::size_t HistoryMetricV1Count =
+    static_cast<std::size_t>(HistoryMetric::ChildPopulation);
+// Chronology section v2 ended at the all-use land-value index.
+inline constexpr std::size_t HistoryMetricV2Count =
+    static_cast<std::size_t>(HistoryMetric::TaxRateResidentialTarget);
+// Chronology section v3 ended at the adopted/effective policy series.
+inline constexpr std::size_t HistoryMetricV3Count =
+    static_cast<std::size_t>(HistoryMetric::FireServiceOutcome);
+// Chronology section v4 ended at the five policy-outcome series.
+inline constexpr std::size_t HistoryMetricV4Count =
+    static_cast<std::size_t>(HistoryMetric::ConstructionStartsTotal);
 
 struct HistorySnapshot {
     std::uint64_t tick = 0;
+    std::uint64_t year = 0;
+    std::uint8_t month = 0;
     std::array<double, HistoryMetricCount> values{};
+};
+
+struct HistoryPersistentState {
+    std::vector<HistorySnapshot> samples;
 };
 
 struct GraphRange { double minimum = 0.0; double maximum = 1.0; };
@@ -115,7 +151,14 @@ class HistoryStore {
 public:
     explicit HistoryStore(std::size_t capacity = 512U, std::uint64_t cadence = 8U);
     bool record(std::uint64_t tick, std::span<const double, HistoryMetricCount> values);
+    // Records one dated point per city month. Repeated calls in the current
+    // month update that point so an open graph remains live without inventing
+    // extra months from render cadence.
+    bool record_month(std::uint64_t tick, std::uint64_t year, std::uint8_t month,
+        std::span<const double, HistoryMetricCount> values);
     void clear() noexcept;
+    [[nodiscard]] HistoryPersistentState capture_persistent_state() const;
+    bool restore_persistent_state(const HistoryPersistentState& state);
     [[nodiscard]] std::vector<double> series(HistoryMetric metric) const;
     [[nodiscard]] GraphRange range(std::span<const HistoryMetric> metrics, bool include_zero = true) const noexcept;
     [[nodiscard]] std::span<const HistorySnapshot> samples() const noexcept { return samples_; }

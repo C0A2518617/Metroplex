@@ -129,10 +129,15 @@ public:
         draw_distance_scale_ = scale < 0.5 ? 0.5 : (scale > 2.0 ? 2.0 : scale);
     }
     void set_visual_quality(std::uint32_t quality) noexcept {
-        visual_quality_ = quality > 2U ? 2U : quality;
+        const auto clamped = quality > 2U ? 2U : quality;
+        if (clamped != visual_quality_) temporal_history_valid_ = false;
+        visual_quality_ = clamped;
     }
     void set_time_of_day(float hour) noexcept {
         time_of_day_hours_ = std::isfinite(hour) ? hour : 8.0F;
+    }
+    void set_presentation_exposure(float exposure) noexcept {
+        presentation_exposure_ = std::clamp(exposure, 0.75F, 1.25F);
     }
     void begin_resource_uploads() noexcept {
         frame_metrics_.last_upload_bytes = 0U;
@@ -374,11 +379,21 @@ private:
     static constexpr std::uint32_t shadow_map_size_ = 2048U;
     Microsoft::WRL::ComPtr<ID3D12RootSignature> post_process_root_signature_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> ssao_pipeline_state_;
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> temporal_pipeline_state_;
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> bloom_extract_pipeline_state_;
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> bloom_downsample_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> tone_map_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> post_process_rtv_heap_;
-    Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> post_process_srv_heap_;
+    Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> post_process_srv_heaps_[2];
     Microsoft::WRL::ComPtr<ID3D12Resource> hdr_scene_target_;
     Microsoft::WRL::ComPtr<ID3D12Resource> ssao_target_;
+    Microsoft::WRL::ComPtr<ID3D12Resource> temporal_targets_[2];
+    Microsoft::WRL::ComPtr<ID3D12Resource> bloom_half_target_;
+    Microsoft::WRL::ComPtr<ID3D12Resource> bloom_quarter_target_;
+    std::array<float, 16U> previous_temporal_clip_rows_{};
+    std::array<float, 2U> previous_temporal_origin_xz_{};
+    RoadCamera previous_temporal_camera_{};
+    bool temporal_history_valid_ = false;
     std::uint32_t post_process_rtv_descriptor_size_ = 0U;
     std::uint32_t post_process_srv_descriptor_size_ = 0U;
     std::uint32_t dsv_descriptor_size_ = 0;
@@ -526,6 +541,8 @@ private:
     double draw_distance_scale_ = 1.0;
     std::uint32_t visual_quality_ = 1U;
     float time_of_day_hours_ = 8.0F;
+    float presentation_exposure_ = 1.0F;
+    bool shadow_sun_active_ = true;
     std::uint32_t index_count_ = 0;
     RoadCamera camera_{};
     terrain::TerrainFixture terrain_fixture_ = terrain::TerrainFixture::Rolling;

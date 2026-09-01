@@ -124,15 +124,75 @@ int main() {
     auto caps = AssetPreviewLimits{}; caps.max_input_bytes = 1U; CHECK(!loads(root, document("models/tri.obj"), mesh, nullptr, caps)); caps = {}; caps.max_vertices = 2U; CHECK(!loads(root, document("models/tri.obj"), mesh, nullptr, caps)); caps = {}; caps.max_vertices = 4U; CHECK(!loads(root, document("models/quad.obj"), mesh, nullptr, caps)); caps = {}; caps.max_indices = 2U; CHECK(!loads(root, document("models/tri.obj"), mesh, nullptr, caps)); caps = {}; caps.max_vertices = 0U; CHECK(!loads(root, document("models/tri.obj"), mesh, nullptr, caps));
     const auto packaged_assets = std::filesystem::current_path()/"bin"/"assets";
     const auto builtins = metroplex::assets::make_builtin_growable_buildings();
-    CHECK(builtins.size() == 30U && std::filesystem::exists(packaged_assets/"textures"/"buildings"/"textures.manifest"));
+    CHECK(builtins.size() == 43U && std::filesystem::exists(packaged_assets/"textures"/"buildings"/"textures.manifest"));
+    CHECK(builtins.back().document.name == "Split Atrium Offices");
     std::size_t emissive_window_facades=0U;
     std::size_t broad_high_density_assets=0U;
+    std::size_t pitched_low_residential=0U;
+    std::size_t gable_low_residential=0U;
+    std::size_t hip_low_residential=0U;
+    std::size_t mono_pitch_low_residential=0U;
+    std::size_t l_shaped_low_residential=0U;
+    std::size_t low_residential_ridge_cues=0U;
+    std::size_t low_residential_eave_cues=0U;
+    std::size_t low_business_readable_walls=0U;
+    std::size_t low_commercial_roof_copings=0U;
+    std::size_t low_commercial_side_bays=0U;
+    std::size_t low_office_roof_copings=0U;
+    std::size_t low_office_window_bays=0U;
+    std::size_t attached_storefronts=0U;
+    std::size_t industrial_roof_variants=0U;
+    std::size_t setback_terraces=0U;
+    std::size_t high_urban_light_walls=0U;
+    std::size_t high_urban_dark_faces=0U;
+    std::size_t high_urban_warm_walls=0U;
+    std::size_t high_urban_cool_walls=0U;
+    std::size_t high_stepped_mass_assets=0U;
+    std::size_t high_paired_mass_assets=0U;
+    std::size_t structured_window_bay_assets=0U;
+    std::size_t structured_side_window_bay_assets=0U;
+    std::size_t structured_side_service_pilaster_assets=0U;
+    std::array<bool, 3U> side_window_grammars{};
+    std::size_t horizontal_window_ribbon_assets=0U;
+    std::size_t punched_window_grid_assets=0U;
+    std::size_t medium_residential_mass_variants=0U;
+    std::size_t medium_commercial_mass_variants=0U;
+    std::size_t medium_commercial_plate_assets=0U;
+    std::size_t medium_commercial_l_shaped_assets=0U;
+    std::size_t medium_commercial_rounded_assets=0U;
+    std::size_t medium_commercial_stepped_assets=0U;
+    std::size_t medium_office_mass_variants=0U;
+    std::size_t medium_residential_courtyard_assets=0U;
+    std::size_t medium_office_paired_assets=0U;
+    std::size_t medium_l_shaped_assets=0U;
+    std::size_t medium_stepped_assets=0U;
+    std::size_t industrial_wide_halls=0U;
+    std::size_t industrial_roof_materials=0U;
+    std::size_t industrial_loading_door_rows=0U;
+    std::size_t industrial_low_medium_scale_contracts=0U;
+    constexpr std::array<std::array<float, 3>, 6> low_residential_roof_palette{{
+        {0.40F, 0.41F, 0.42F}, {0.47F, 0.39F, 0.34F},
+        {0.42F, 0.49F, 0.55F}, {0.46F, 0.52F, 0.47F},
+        {0.55F, 0.43F, 0.36F}, {0.64F, 0.66F, 0.65F}}};
+    std::array<bool, low_residential_roof_palette.size()>
+        low_residential_roof_palette_seen{};
+    float minimum_low_residential_roof_luminance =
+        std::numeric_limits<float>::max();
+    float maximum_low_residential_roof_luminance = 0.0F;
+    bool industrial_sawtooth=false;
+    bool industrial_long_span=false;
+    bool industrial_clerestory=false;
+    std::array<bool, 3U> industrial_roof_palette_seen{};
     for (const auto& builtin : builtins) {
-        CHECK(builtin.document.materials.size()==6U);
+        CHECK(builtin.document.materials.size()==7U);
         CHECK(builtin.document.materials[3].name=="Road frontage");
         CHECK(builtin.document.materials[4].name=="Architectural accent");
         CHECK(builtin.document.materials[5].name=="Secondary facade");
-        CHECK(!builtin.document.objects.empty() && builtin.document.objects.size()<=8U);
+        CHECK(builtin.document.materials[6].name=="Daytime glazing");
+        CHECK(builtin.document.materials[6].texture.empty());
+        CHECK(builtin.document.materials[6].base_color[2] >
+            builtin.document.materials[6].base_color[0]);
+        CHECK(!builtin.document.objects.empty() && builtin.document.objects.size()<=10U);
         const auto& facade=builtin.document.materials.front();
         const bool window_facade=facade.texture.rfind("window",0U)==0U;
         CHECK(window_facade ? facade.emission>0.0F : facade.emission==0.0F);
@@ -147,6 +207,391 @@ int main() {
             return std::any_of(builtin.document.objects.begin(),builtin.document.objects.end(),
                 [&text](const auto& object){return object.name.find(text)!=std::string::npos;});
         };
+        const bool structured_urban = builtin.document.growable.density !=
+            metroplex::assets::GrowableBuildingDensity::Low &&
+            builtin.document.growable.use !=
+                metroplex::assets::GrowableBuildingUse::Industrial;
+        if (structured_urban) {
+            CHECK(has_named_part("window bays"));
+            const auto window_bays = std::find_if(
+                builtin.document.objects.begin(), builtin.document.objects.end(),
+                [](const auto& object) {
+                    return object.name.find("window bays") != std::string::npos;
+                });
+            CHECK(window_bays != builtin.document.objects.end());
+            CHECK(window_bays->face_materials[0] == 6U);
+            CHECK(window_bays->array_count[0] <= 2U &&
+                window_bays->array_count[1] <= 7U);
+            if (window_bays->array_count[0] == 1U &&
+                window_bays->array_count[1] >= 2U)
+                ++horizontal_window_ribbon_assets;
+            if (window_bays->array_count[0] == 2U &&
+                window_bays->array_count[1] >= 2U)
+                ++punched_window_grid_assets;
+            const auto side_window_bays = std::find_if(
+                builtin.document.objects.begin(), builtin.document.objects.end(),
+                [](const auto& object) {
+                    return object.name.find("Side window bays") != std::string::npos;
+                });
+            if (side_window_bays != builtin.document.objects.end()) {
+                CHECK(side_window_bays->face_materials[0] == 5U);
+                CHECK(side_window_bays->face_materials[1] == 5U);
+                CHECK(side_window_bays->face_materials[2] == 6U);
+                CHECK(side_window_bays->face_materials[3] == 6U);
+                CHECK(side_window_bays->face_materials[4] == 5U);
+                CHECK(side_window_bays->face_materials[5] == 5U);
+                CHECK(side_window_bays->array_count[0] == 2U);
+                CHECK(side_window_bays->array_count[1] <= 4U);
+                CHECK(side_window_bays->array_count[0] *
+                    side_window_bays->array_count[1] *
+                    side_window_bays->array_count[2] <= 8U);
+                if (side_window_bays->name.find("horizontal ribbons") !=
+                    std::string::npos)
+                    side_window_grammars[0] = true;
+                else if (side_window_bays->name.find("vertical strips") !=
+                    std::string::npos)
+                    side_window_grammars[1] = true;
+                else if (side_window_bays->name.find("punched pairs") !=
+                    std::string::npos)
+                    side_window_grammars[2] = true;
+                else
+                    CHECK(false);
+                ++structured_side_window_bay_assets;
+            } else {
+                const auto side_pilasters = std::find_if(
+                    builtin.document.objects.begin(), builtin.document.objects.end(),
+                    [](const auto& object) {
+                        return object.name == "Side service pilasters";
+                    });
+                CHECK(side_pilasters != builtin.document.objects.end());
+                CHECK(side_pilasters->face_materials[2] == 5U);
+                CHECK(side_pilasters->face_materials[3] == 5U);
+                CHECK(side_pilasters->array_count ==
+                    (std::array<std::uint32_t, 3>{2U, 1U, 2U}));
+                ++structured_side_service_pilaster_assets;
+            }
+            const auto upper_mass = std::find_if(
+                builtin.document.objects.begin(), builtin.document.objects.end(),
+                [](const auto& object) {
+                    return object.name == "Apartment wing" ||
+                        object.name == "Apartment courtyard wing" ||
+                        object.name == "Residential tower" ||
+                        object.name == "Commercial upper floors" ||
+                        object.name == "Office tower";
+                });
+            CHECK(upper_mass != builtin.document.objects.end());
+            CHECK(upper_mass->face_materials[0] == 5U);
+            const auto podium = std::find_if(
+                builtin.document.objects.begin(), builtin.document.objects.end(),
+                [](const auto& object) {
+                    return object.name == "Residential podium" ||
+                        object.name == "Retail podium" ||
+                        object.name == "Office podium";
+                });
+            CHECK(podium != builtin.document.objects.end());
+            const auto commercial = builtin.document.growable.use ==
+                metroplex::assets::GrowableBuildingUse::Commercial;
+            CHECK(podium->face_materials[0] == (commercial ? 3U : 5U));
+            CHECK(podium->face_materials[1] == 5U);
+            CHECK(podium->face_materials[2] == 5U);
+            CHECK(podium->face_materials[3] == 5U);
+            CHECK(podium->face_materials[4] == 1U);
+            CHECK(podium->face_materials[5] == 2U);
+            const auto canopy = std::find_if(
+                builtin.document.objects.begin(), builtin.document.objects.end(),
+                [](const auto& object) { return object.name == "Entrance canopy"; });
+            CHECK(canopy != builtin.document.objects.end());
+            CHECK(canopy->face_materials[0] == 4U);
+            CHECK(canopy->face_materials[1] == 4U);
+            if (builtin.document.growable.use ==
+                    metroplex::assets::GrowableBuildingUse::Residential ||
+                builtin.document.growable.use ==
+                    metroplex::assets::GrowableBuildingUse::Office) {
+                const auto entrance = std::find_if(
+                    builtin.document.objects.begin(), builtin.document.objects.end(),
+                    [](const auto& object) {
+                        return object.name == "Residential entrance bay" ||
+                            object.name == "Office lobby";
+                });
+                CHECK(entrance != builtin.document.objects.end());
+                CHECK(entrance->face_materials[0] == 3U);
+                CHECK(entrance->face_materials[1] == 4U);
+                CHECK(entrance->dimensions[0] <=
+                    builtin.document.growable.footprint_width * 0.50F);
+            } else {
+                const auto shopfront = std::find_if(
+                    builtin.document.objects.begin(), builtin.document.objects.end(),
+                    [](const auto& object) {
+                        return object.name == "Continuous shopfront";
+                    });
+                CHECK(shopfront != builtin.document.objects.end());
+                CHECK(shopfront->face_materials[0] == 3U);
+                CHECK(shopfront->face_materials[1] == 4U);
+            }
+            ++structured_window_bay_assets;
+        }
+        const bool medium_density = builtin.document.growable.density ==
+            metroplex::assets::GrowableBuildingDensity::Medium;
+        if (medium_density && builtin.document.growable.use ==
+                metroplex::assets::GrowableBuildingUse::Residential) {
+            const bool courtyard = has_named_part("Apartment courtyard side wing");
+            const bool slab = !courtyard && !has_named_part("Apartment side wing") &&
+                !has_named_part("Apartment lower wing");
+            const bool l_shape = has_named_part("Apartment side wing");
+            const bool stepped = has_named_part("Apartment lower wing");
+            CHECK(static_cast<unsigned>(slab) + static_cast<unsigned>(l_shape) +
+                static_cast<unsigned>(stepped) + static_cast<unsigned>(courtyard) == 1U);
+            medium_l_shaped_assets += l_shape ? 1U : 0U;
+            medium_stepped_assets += stepped ? 1U : 0U;
+            medium_residential_courtyard_assets += courtyard ? 1U : 0U;
+            ++medium_residential_mass_variants;
+        }
+        if (medium_density && builtin.document.growable.use ==
+                metroplex::assets::GrowableBuildingUse::Commercial) {
+            const bool l_shape = has_named_part("Commercial medium side wing");
+            const bool rounded_core = has_named_part("Commercial rounded corner core");
+            const bool stepped = has_named_part("Commercial medium upper setback");
+            const bool low_side_wing = has_named_part("Commercial low side wing");
+            CHECK(rounded_core == low_side_wing);
+            const bool plate = !l_shape && !rounded_core && !stepped;
+            CHECK(static_cast<unsigned>(plate) + static_cast<unsigned>(l_shape) +
+                static_cast<unsigned>(rounded_core) + static_cast<unsigned>(stepped) == 1U);
+            CHECK(builtin.document.growable.level == 2U);
+            CHECK(builtin.document.growable.footprint_width >= 6.5F &&
+                builtin.document.growable.footprint_width <= 7.5F);
+            CHECK(builtin.document.growable.footprint_depth >= 8.0F &&
+                builtin.document.growable.footprint_depth <= 9.0F);
+            if (rounded_core) {
+                const auto core = std::find_if(builtin.document.objects.begin(),
+                    builtin.document.objects.end(), [](const auto& object) {
+                        return object.name == "Commercial rounded corner core";
+                    });
+                const auto low_wing = std::find_if(builtin.document.objects.begin(),
+                    builtin.document.objects.end(), [](const auto& object) {
+                        return object.name == "Commercial low side wing";
+                    });
+                const auto upper = std::find_if(builtin.document.objects.begin(),
+                    builtin.document.objects.end(), [](const auto& object) {
+                        return object.name == "Commercial upper floors";
+                    });
+                CHECK(core != builtin.document.objects.end());
+                CHECK(low_wing != builtin.document.objects.end());
+                CHECK(upper != builtin.document.objects.end());
+                CHECK(core->kind == metroplex::assets::AssetObjectKind::Cylinder);
+                CHECK(core->segments == 8U);
+                CHECK(std::count_if(builtin.document.objects.begin(),
+                    builtin.document.objects.end(), [](const auto& object) {
+                        return object.kind ==
+                            metroplex::assets::AssetObjectKind::Cylinder;
+                    }) == 1);
+                CHECK(low_wing->dimensions[1] < upper->dimensions[1]);
+            }
+            medium_commercial_plate_assets += plate ? 1U : 0U;
+            medium_commercial_l_shaped_assets += l_shape ? 1U : 0U;
+            medium_commercial_rounded_assets += rounded_core ? 1U : 0U;
+            medium_commercial_stepped_assets += stepped ? 1U : 0U;
+            medium_l_shaped_assets += l_shape ? 1U : 0U;
+            ++medium_commercial_mass_variants;
+        }
+        if (medium_density && builtin.document.growable.use ==
+                metroplex::assets::GrowableBuildingUse::Office) {
+            const bool plate = has_named_part("Office service spine");
+            const bool l_shape = has_named_part("Office medium side wing");
+            const bool stepped = has_named_part("Office upper setback");
+            const bool paired = has_named_part("Office medium paired wing");
+            CHECK(static_cast<unsigned>(plate) + static_cast<unsigned>(l_shape) +
+                static_cast<unsigned>(stepped) + static_cast<unsigned>(paired) == 1U);
+            const auto tower = std::find_if(
+                builtin.document.objects.begin(), builtin.document.objects.end(),
+                [](const auto& object) { return object.name == "Office tower"; });
+            CHECK(tower != builtin.document.objects.end());
+            CHECK(tower->dimensions[0] >= builtin.document.growable.footprint_width *
+                (paired ? 0.42F : 0.68F));
+            medium_l_shaped_assets += l_shape ? 1U : 0U;
+            medium_stepped_assets += stepped ? 1U : 0U;
+            medium_office_paired_assets += paired ? 1U : 0U;
+            ++medium_office_mass_variants;
+        }
+        if (builtin.document.growable.use == metroplex::assets::GrowableBuildingUse::Residential &&
+            builtin.document.growable.density == metroplex::assets::GrowableBuildingDensity::Low) {
+            const bool has_gable = has_named_part("Gable roof");
+            const bool has_hip = has_named_part("Hip roof");
+            const bool has_mono_pitch = has_named_part("Mono-pitch roof");
+            CHECK(static_cast<unsigned>(has_gable) + static_cast<unsigned>(has_hip) +
+                static_cast<unsigned>(has_mono_pitch) == 1U);
+            if (has_gable) ++gable_low_residential;
+            if (has_hip) ++hip_low_residential;
+            if (has_mono_pitch) ++mono_pitch_low_residential;
+            ++pitched_low_residential;
+            if (has_named_part("Side annex")) ++l_shaped_low_residential;
+            if (has_named_part("Ground-floor storefront")) ++attached_storefronts;
+            CHECK(has_named_part("Residential roof ridge or high-edge cap"));
+            CHECK(has_named_part("Residential eave fascia"));
+            ++low_residential_ridge_cues;
+            ++low_residential_eave_cues;
+            const auto& roof_color = builtin.document.materials[1].base_color;
+            bool matched_roof_palette = false;
+            for (std::size_t palette_index = 0U;
+                 palette_index < low_residential_roof_palette.size();
+                 ++palette_index) {
+                const auto& expected =
+                    low_residential_roof_palette[palette_index];
+                if (std::abs(roof_color[0] - expected[0]) < 0.001F &&
+                    std::abs(roof_color[1] - expected[1]) < 0.001F &&
+                    std::abs(roof_color[2] - expected[2]) < 0.001F) {
+                    low_residential_roof_palette_seen[palette_index] = true;
+                    matched_roof_palette = true;
+                    break;
+                }
+            }
+            CHECK(matched_roof_palette);
+            const auto luminance = roof_color[0] * 0.2126F +
+                roof_color[1] * 0.7152F + roof_color[2] * 0.0722F;
+            minimum_low_residential_roof_luminance = std::min(
+                minimum_low_residential_roof_luminance, luminance);
+            maximum_low_residential_roof_luminance = std::max(
+                maximum_low_residential_roof_luminance, luminance);
+        }
+        const bool low_business = builtin.document.growable.density ==
+            metroplex::assets::GrowableBuildingDensity::Low &&
+            (builtin.document.growable.use ==
+                    metroplex::assets::GrowableBuildingUse::Commercial ||
+                builtin.document.growable.use ==
+                    metroplex::assets::GrowableBuildingUse::Office);
+        if (low_business) {
+            const auto& wall = builtin.document.materials[5];
+            CHECK(wall.texture == "wall_mortar_light_01" ||
+                wall.texture == "wall_tile_beige_01" ||
+                wall.texture == "wall_concrete_stained_01");
+            CHECK(wall.emission == 0.0F);
+            CHECK(has_named_part("Low-rise roof coping front/rear"));
+            CHECK(has_named_part("Low-rise roof coping sides"));
+            const auto body = std::find_if(builtin.document.objects.begin(),
+                builtin.document.objects.end(), [](const auto& object) {
+                    return object.name == "Shop block" ||
+                        object.name == "Office block";
+                });
+            CHECK(body != builtin.document.objects.end());
+            CHECK(body->face_materials[0] == 5U);
+            CHECK(has_named_part("Roof equipment"));
+            ++low_business_readable_walls;
+            if (builtin.document.growable.use ==
+                    metroplex::assets::GrowableBuildingUse::Commercial) {
+                const auto side_bays = std::find_if(
+                    builtin.document.objects.begin(), builtin.document.objects.end(),
+                    [](const auto& object) {
+                        return object.name == "Shop side display bays";
+                    });
+                CHECK(side_bays != builtin.document.objects.end());
+                CHECK(side_bays->face_materials[2] == 6U &&
+                    side_bays->face_materials[3] == 6U);
+                CHECK(side_bays->array_count[0] == 2U);
+                ++low_commercial_roof_copings;
+                ++low_commercial_side_bays;
+            } else {
+                const auto office_bays = std::find_if(
+                    builtin.document.objects.begin(), builtin.document.objects.end(),
+                    [](const auto& object) {
+                        return object.name == "Low office window bays";
+                    });
+                CHECK(office_bays != builtin.document.objects.end());
+                CHECK(office_bays->face_materials[0] == 6U);
+                ++low_office_roof_copings;
+                ++low_office_window_bays;
+            }
+        }
+        if (builtin.document.growable.use == metroplex::assets::GrowableBuildingUse::Industrial) {
+            if (has_named_part("Sawtooth roof")) industrial_sawtooth = true;
+            if (has_named_part("Long-span roof")) industrial_long_span = true;
+            if (has_named_part("Clerestory roof")) industrial_clerestory = true;
+            if (has_named_part("Sawtooth roof") || has_named_part("Long-span roof") ||
+                has_named_part("Clerestory roof")) ++industrial_roof_variants;
+            const auto& roof = builtin.document.materials[1];
+            CHECK(roof.texture == "roof_metal_folded_factory_01" ||
+                roof.texture == "roof_metal_faded_corrugated_01" ||
+                roof.texture == "roof_waterproof_concrete_01");
+            CHECK(roof.base_color[0] >= 0.42F && roof.base_color[0] <= 0.66F);
+            CHECK(roof.base_color[1] >= 0.52F && roof.base_color[1] <= 0.68F);
+            CHECK(roof.base_color[2] >= 0.48F && roof.base_color[2] <= 0.65F);
+            const auto industrial_roof_family =
+                builtin.document.materials[1].texture ==
+                    "roof_metal_folded_factory_01" ? 0U :
+                builtin.document.materials[1].texture ==
+                    "roof_metal_faded_corrugated_01" ? 1U : 2U;
+            industrial_roof_palette_seen[industrial_roof_family] = true;
+            ++industrial_roof_materials;
+            const auto hall = std::find_if(builtin.document.objects.begin(),
+                builtin.document.objects.end(), [](const auto& object) {
+                    return object.name == "Production hall";
+                });
+            CHECK(hall != builtin.document.objects.end());
+            CHECK(hall->dimensions[0] >= builtin.document.growable.footprint_width * 0.60F &&
+                hall->dimensions[2] >= builtin.document.growable.footprint_depth * 0.80F);
+            ++industrial_wide_halls;
+            const auto loading_doors = std::find_if(
+                builtin.document.objects.begin(), builtin.document.objects.end(),
+                [](const auto& object) {
+                    return object.name == "Loading bay door row";
+                });
+            CHECK(loading_doors != builtin.document.objects.end());
+            CHECK(loading_doors->face_materials[0] == 4U);
+            CHECK(loading_doors->array_count[0] >= 2U &&
+                loading_doors->array_count[0] <= 4U);
+            CHECK(loading_doors->dimensions[1] >= 2.5F &&
+                loading_doors->dimensions[2] <= 0.20F);
+            CHECK(builtin.document.materials[4].emission == 0.0F);
+            CHECK(builtin.document.materials[4].base_color[2] >
+                builtin.document.materials[4].base_color[0]);
+            ++industrial_loading_door_rows;
+            if (builtin.document.growable.density !=
+                    metroplex::assets::GrowableBuildingDensity::High) {
+                CHECK(builtin.document.growable.footprint_width >= 8.0F);
+                CHECK(builtin.document.growable.footprint_depth >= 12.0F);
+                CHECK(builtin.document.growable.footprint_width <= 11.0F);
+                CHECK(builtin.document.growable.footprint_depth <= 15.5F);
+                ++industrial_low_medium_scale_contracts;
+            }
+        }
+        if (has_named_part("setback terrace")) ++setback_terraces;
+        const bool high_urban = builtin.document.growable.density ==
+            metroplex::assets::GrowableBuildingDensity::High &&
+            builtin.document.growable.use != metroplex::assets::GrowableBuildingUse::Industrial;
+        if (high_urban) {
+            const auto& secondary = builtin.document.materials[5];
+            CHECK(secondary.texture == "wall_mortar_light_01" ||
+                secondary.texture == "wall_siding_masonry_white_01" ||
+                secondary.texture == "wall_tile_beige_01" ||
+                secondary.texture == "wall_concrete_stained_01");
+            CHECK(secondary.emission == 0.0F && secondary.base_color[0] >= 0.64F &&
+                secondary.base_color[1] >= 0.68F && secondary.base_color[2] >= 0.62F &&
+                secondary.base_color[0] <= 0.86F && secondary.base_color[1] <= 0.82F &&
+                secondary.base_color[2] <= 0.84F);
+            if (secondary.base_color[0] > secondary.base_color[2] + 0.05F)
+                ++high_urban_warm_walls;
+            if (secondary.base_color[2] > secondary.base_color[0] + 0.05F)
+                ++high_urban_cool_walls;
+            if (has_named_part("Residential upper setback") ||
+                has_named_part("Commercial upper setback") ||
+                has_named_part("Office high upper setback"))
+                ++high_stepped_mass_assets;
+            if (has_named_part("Residential paired wing") ||
+                has_named_part("Commercial paired wing") ||
+                has_named_part("Office paired wing"))
+                ++high_paired_mass_assets;
+            const bool has_light_face = std::any_of(builtin.document.objects.begin(),
+                builtin.document.objects.end(), [](const auto& object) {
+                    return std::any_of(object.face_materials.begin(), object.face_materials.end(),
+                        [](const auto material) { return material == 5U; });
+                });
+            const bool has_dark_face = std::any_of(builtin.document.objects.begin(),
+                builtin.document.objects.end(), [](const auto& object) {
+                    return std::any_of(object.face_materials.begin(), object.face_materials.end(),
+                        [](const auto material) { return material == 0U; });
+                });
+            CHECK(has_light_face);
+            ++high_urban_light_walls;
+            if (has_dark_face) ++high_urban_dark_faces;
+        }
         switch (builtin.document.growable.use) {
         case metroplex::assets::GrowableBuildingUse::Residential:
             CHECK(has_named_part("House") || has_named_part("Residential") ||
@@ -169,17 +614,93 @@ int main() {
         CHECK(!building_mesh.vertices.empty() && !building_mesh.indices.empty());
     }
     CHECK(emissive_window_facades>=20U);
-    CHECK(broad_high_density_assets==8U);
+    CHECK(structured_window_bay_assets==24U);
+    CHECK(structured_side_window_bay_assets==15U);
+    CHECK(structured_side_service_pilaster_assets==9U);
+    CHECK(structured_side_window_bay_assets +
+        structured_side_service_pilaster_assets ==
+        structured_window_bay_assets);
+    CHECK(std::all_of(side_window_grammars.begin(), side_window_grammars.end(),
+        [](const bool seen) { return seen; }));
+    CHECK(horizontal_window_ribbon_assets>=6U);
+    CHECK(punched_window_grid_assets>=6U);
+    CHECK(medium_residential_mass_variants==4U);
+    CHECK(medium_residential_courtyard_assets==1U);
+    CHECK(medium_commercial_mass_variants==4U);
+    CHECK(medium_commercial_plate_assets==1U);
+    CHECK(medium_commercial_l_shaped_assets==1U);
+    CHECK(medium_commercial_rounded_assets==1U);
+    CHECK(medium_commercial_stepped_assets==1U);
+    CHECK(medium_office_mass_variants==4U);
+    CHECK(medium_office_paired_assets==1U);
+    CHECK(medium_l_shaped_assets==3U);
+    CHECK(medium_stepped_assets==2U);
+    CHECK(broad_high_density_assets==14U);
+    CHECK(pitched_low_residential==6U);
+    CHECK(gable_low_residential==2U);
+    CHECK(hip_low_residential==2U);
+    CHECK(mono_pitch_low_residential==2U);
+    CHECK(l_shaped_low_residential==4U);
+    CHECK(low_residential_ridge_cues==6U);
+    CHECK(low_residential_eave_cues==6U);
+    CHECK(low_business_readable_walls==6U);
+    CHECK(low_commercial_roof_copings==3U);
+    CHECK(low_commercial_side_bays==3U);
+    CHECK(low_office_roof_copings==3U);
+    CHECK(low_office_window_bays==3U);
+    CHECK(attached_storefronts==2U);
+    CHECK(std::count(low_residential_roof_palette_seen.begin(),
+        low_residential_roof_palette_seen.end(), true) == 6);
+    CHECK(maximum_low_residential_roof_luminance -
+        minimum_low_residential_roof_luminance >= 0.20F);
+    CHECK(industrial_roof_variants==7U);
+    CHECK(industrial_roof_materials==7U);
+    CHECK(industrial_loading_door_rows==7U);
+    CHECK(std::all_of(industrial_roof_palette_seen.begin(),
+        industrial_roof_palette_seen.end(), [](const bool seen) { return seen; }));
+    CHECK(industrial_wide_halls==7U);
+    CHECK(industrial_low_medium_scale_contracts==5U);
+    CHECK(industrial_sawtooth && industrial_long_span && industrial_clerestory);
+    CHECK(setback_terraces>=4U);
+    CHECK(high_urban_light_walls==12U);
+    CHECK(high_urban_dark_faces>=6U);
+    CHECK(high_urban_warm_walls>=6U);
+    CHECK(high_urban_cool_walls>=4U);
+    CHECK(high_stepped_mass_assets==3U);
+    CHECK(high_paired_mass_assets==3U);
     metroplex::assets::GrowableBuildingCatalog gallery_catalog;
     gallery_catalog.reset_to_builtins();
     metroplex::graphics::GrowableBuildingGalleryLayout gallery_layout{};
     RoadRenderMesh gallery_mesh;
     CHECK(metroplex::graphics::build_growable_building_gallery_mesh(
         gallery_catalog, packaged_assets, gallery_mesh, &gallery_layout, &error));
-    CHECK(gallery_layout.building_count==30U);
+    CHECK(gallery_layout.building_count==43U);
     CHECK(gallery_layout.width>80.0 && gallery_layout.depth>70.0);
     CHECK(gallery_layout.maximum_height>=44.0);
     CHECK(!gallery_mesh.vertices.empty() && !gallery_mesh.indices.empty());
+    std::array<bool, 4U> medium_commercial_selection_coverage{};
+    for (std::uint64_t seed = 0U; seed < 256U; ++seed) {
+        const auto selection = gallery_catalog.select(
+            metroplex::assets::GrowableBuildingUse::Commercial,
+            metroplex::assets::GrowableBuildingDensity::Medium,
+            2U, 12.0F, 14.0F, seed);
+        CHECK(selection.has_value());
+        const auto* selected = gallery_catalog.resolve(selection->revision);
+        CHECK(selected != nullptr);
+        if (selected->name == "Central Shops")
+            medium_commercial_selection_coverage[0] = true;
+        else if (selected->name == "Station Mall")
+            medium_commercial_selection_coverage[1] = true;
+        else if (selected->name == "Corner Passage")
+            medium_commercial_selection_coverage[2] = true;
+        else if (selected->name == "Terrace Exchange")
+            medium_commercial_selection_coverage[3] = true;
+        else
+            CHECK(false);
+    }
+    CHECK(std::all_of(medium_commercial_selection_coverage.begin(),
+        medium_commercial_selection_coverage.end(),
+        [](const bool selected) { return selected; }));
     RoadRenderMesh repeated_gallery;
     metroplex::graphics::GrowableBuildingGalleryLayout repeated_layout{};
     CHECK(metroplex::graphics::build_growable_building_gallery_mesh(
@@ -197,7 +718,7 @@ int main() {
     RoadRenderMesh final_page_mesh;
     CHECK(metroplex::graphics::build_growable_building_gallery_page_mesh(
         gallery_catalog,packaged_assets,24U,12U,final_page_mesh,&final_page_layout,&error));
-    CHECK(final_page_layout.building_count==6U);
+    CHECK(final_page_layout.building_count==12U);
     auto source_root=std::filesystem::path(__FILE__).parent_path().parent_path();
     if (!std::filesystem::exists(source_root/"shaders"/"basic.hlsl"))
         source_root=std::filesystem::current_path().parent_path().parent_path();
@@ -207,6 +728,23 @@ int main() {
     CHECK(shader.find("liftedGlass")!=std::string::npos);
     CHECK(shader.find("roadMoonSpec")!=std::string::npos);
     CHECK(shader.find("streetLampPool(input, activityProfile)")!=std::string::npos);
+    const auto authoredBegin = shader.find("if (authoredAssetMaterial)");
+    const auto authoredEnd = shader.find("const bool railSurface", authoredBegin);
+    CHECK(authoredBegin != std::string::npos && authoredEnd != std::string::npos &&
+        shader.substr(authoredBegin, authoredEnd - authoredBegin).find(
+            "directionalShadowFactor(input.worldPosition, normal)") != std::string::npos &&
+        shader.substr(authoredBegin, authoredEnd - authoredBegin).find(
+            "daylight * shadow") != std::string::npos);
+    const auto rendererSource = read_text(source_root/"engine"/"graphics"/"dx12"/"dx12_renderer.cpp");
+    const auto shadowPassBegin = rendererSource.find(
+        "if (draw_local_roads && road_shadow_pipeline_state_)");
+    const auto shadowPassEnd = rendererSource.find(
+        "std::swap(to_depth.Transition.StateBefore", shadowPassBegin);
+    CHECK(shadowPassBegin != std::string::npos && shadowPassEnd != std::string::npos &&
+        rendererSource.substr(shadowPassBegin, shadowPassEnd - shadowPassBegin).find(
+            "authored_building_vertex_buffer_") != std::string::npos &&
+        rendererSource.substr(shadowPassBegin, shadowPassEnd - shadowPassBegin).find(
+            "DrawIndexedInstanced(authored_building_index_count_") != std::string::npos);
     const auto utility_projects = packaged_assets/"projects"/"utilities";
     std::size_t utility_count=0U, masked_utility_count=0U;
     for (const auto& entry:std::filesystem::directory_iterator(utility_projects)) {

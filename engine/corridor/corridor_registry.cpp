@@ -22,13 +22,16 @@ CorridorDefinition local_street() {
     value.asset_id = built_in_corridor_asset_id(BuiltInCorridorPreset::LocalStreet);
     value.name = "LocalStreet";
     value.elements = {
-        element(1U, CorridorElementType::Sidewalk, 2.0, CorridorDirection::Bidirectional,
+        // Residential local streets are compact Japanese two-way streets:
+        // 3 m lanes plus a narrow 0.75 m edge-sidewalk on each side keeps the
+        // rendered carriageway from overwhelming detached houses.
+        element(1U, CorridorElementType::Sidewalk, 0.75, CorridorDirection::Bidirectional,
             mode_mask(CorridorMode::Pedestrian), CorridorSurface::Paving, true, true, 5.0, 0.0),
         element(2U, CorridorElementType::VehicleLane, 3.0, CorridorDirection::Backward,
             road_modes, CorridorSurface::Asphalt, false, false, 40.0, 128.0),
         element(3U, CorridorElementType::VehicleLane, 3.0, CorridorDirection::Forward,
             road_modes, CorridorSurface::Asphalt, false, false, 40.0, 128.0),
-        element(4U, CorridorElementType::Sidewalk, 2.0, CorridorDirection::Bidirectional,
+        element(4U, CorridorElementType::Sidewalk, 0.75, CorridorDirection::Bidirectional,
             mode_mask(CorridorMode::Pedestrian), CorridorSurface::Paving, true, true, 5.0, 0.0)};
     value.geometry_rules = {8.0, transport::network_maximum_average_grade};
     value.simulation_rules.free_flow_cost = 1.50;
@@ -41,13 +44,15 @@ CorridorDefinition collector() {
     value.asset_id = built_in_corridor_asset_id(BuiltInCorridorPreset::Collector);
     value.name = "Collector";
     value.elements = {
-        element(1U, CorridorElementType::Sidewalk, 2.5, CorridorDirection::Bidirectional,
+        // Collector streets retain walkable edges while staying at the
+        // ten-metre city-scale threshold used by the presentation layer.
+        element(1U, CorridorElementType::Sidewalk, 1.75, CorridorDirection::Bidirectional,
             mode_mask(CorridorMode::Pedestrian), CorridorSurface::Paving, true, true, 5.0, 0.0),
         element(2U, CorridorElementType::VehicleLane, 3.25, CorridorDirection::Backward,
             road_modes, CorridorSurface::Asphalt, false, false, 50.0, 192.0),
         element(3U, CorridorElementType::VehicleLane, 3.25, CorridorDirection::Forward,
             road_modes, CorridorSurface::Asphalt, false, false, 50.0, 192.0),
-        element(4U, CorridorElementType::Sidewalk, 2.5, CorridorDirection::Bidirectional,
+        element(4U, CorridorElementType::Sidewalk, 1.75, CorridorDirection::Bidirectional,
             mode_mask(CorridorMode::Pedestrian), CorridorSurface::Paving, true, true, 5.0, 0.0)};
     value.geometry_rules = {12.0, transport::network_maximum_average_grade};
     value.simulation_rules.free_flow_cost = 1.30;

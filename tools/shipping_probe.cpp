@@ -1,6 +1,8 @@
 #include "engine/game/game_session_save.h"
+#include "engine/assets/growable_buildings.h"
 #include "engine/shipping/runtime_paths.h"
 #include "engine/shipping/save_manager.h"
+#include "engine/shipping/city_save.h"
 #include "engine/shipping/settings.h"
 #include "engine/corridor/corridor_save.h"
 #include "engine/corridor/road_builder.h"
@@ -8,10 +10,13 @@
 #include "engine/persistence/world_save.h"
 #include "engine/transport/road_network_source.h"
 #include "engine/transport/road_editing.h"
+#include "engine/transport/road_corridor.h"
 
 #include <algorithm>
 #include <filesystem>
 #include <iostream>
+#include <numeric>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 
@@ -55,8 +60,103 @@ metroplex::transport::RoadNetworkSource probe_roads() {
 } // namespace
 
 int main(int argc, char** argv) {
-    if (argc < 3) { std::cerr << "usage: metroplex_shipping_probe create-demo|validate|create-corridor|validate-corridor|create-road-builder|validate-road-builder <path>\n"; return 2; }
+    if (argc < 3) { std::cerr << "usage: metroplex_shipping_probe create-demo|validate|inspect-city|create-corridor|validate-corridor|create-road-builder|validate-road-builder <path>\n"; return 2; }
     const std::string command = argv[1]; const std::filesystem::path path = argv[2];
+    if (command == "inspect-city") {
+        metroplex::shipping::CitySaveState city{};
+        metroplex::game::SaveMetadata metadata{};
+        std::string error;
+        if (!metroplex::shipping::load_city(path, city, &error, &metadata)) {
+            std::cerr << error << '\n';
+            return 1;
+        }
+        const auto population = std::accumulate(city.world.world.chunks.begin(),
+            city.world.world.chunks.end(), std::uint64_t{0}, [](std::uint64_t total,
+                const metroplex::world::ChunkPersistentState& chunk) {
+                return total + chunk.aggregate.population;
+            });
+        metroplex::transport::RoadNetworkSource roads;
+        metroplex::assets::GrowableBuildingCatalog catalog;
+        catalog.reset_to_builtins();
+        metroplex::building::ParcelBuildingSystem buildings(
+            city.world.world.chunks.size(), city.world.parcel_buildings.config);
+        buildings.set_growable_asset_catalog(&catalog);
+        std::string restore_error;
+        std::vector<metroplex::transport::RoadSegmentId> road_building_conflicts;
+        std::vector<std::string> conflict_examples;
+        if (roads.restore_persistent_state(city.world.roads, &restore_error) &&
+            buildings.restore_persistent_state(city.world.parcel_buildings, &restore_error)) {
+            for (const auto& segment : roads.segments()) {
+                const auto* from = roads.find_node(segment.from_node);
+                const auto* to = roads.find_node(segment.to_node);
+                if (from == nullptr || to == nullptr) continue;
+                const auto centerline = metroplex::transport::segment_centerline(
+                    segment, from->position, to->position);
+                std::vector<std::array<double, 2U>> points;
+                points.reserve(centerline.size());
+                for (const auto& point : centerline) points.push_back({point.x, point.y});
+                const auto half_width = std::max(0.0,
+                    metroplex::transport::road_corridor_type(
+                        segment.profile).total_width * 0.5 - 0.25);
+                const bool conflicts = std::any_of(buildings.buildings().begin(),
+                    buildings.buildings().end(), [&](const metroplex::building::BuildingEntity& building) {
+                        if (building.lifecycle == metroplex::building::BuildingLifecycleState::Demolished)
+                            return false;
+                        const auto* parcel = buildings.find(building.parcel);
+                        if (parcel == nullptr) return false;
+                        auto occupied = parcel->footprint;
+                        const auto* binding = buildings.asset_binding(building.id);
+                        const auto* document = binding != nullptr ?
+                            catalog.resolve(binding->revision) : nullptr;
+                        if (binding != nullptr && document != nullptr) {
+                            occupied = metroplex::building::fitted_building_occupancy_footprint(
+                                parcel->footprint, document->growable.footprint_width,
+                                document->growable.footprint_depth, binding->scale);
+                        }
+                        const bool overlaps = metroplex::building::parcel_footprint_intersects_polyline(
+                            occupied, points, half_width);
+                        if (overlaps && conflict_examples.size() < 12U) {
+                            std::ostringstream example;
+                            example << "road=" << segment.id << " (" << from->position.x << ','
+                                << from->position.y << ")->(" << to->position.x << ','
+                                << to->position.y << ") hw=" << half_width << " building="
+                                << building.id << " center=(" << occupied.center_x << ','
+                                << occupied.center_z << ") size=(" << occupied.width << ','
+                                << occupied.depth << ") rotation=" << occupied.rotation;
+                            conflict_examples.push_back(example.str());
+                        }
+                        return overlaps;
+                    });
+                if (conflicts)
+                    road_building_conflicts.push_back(segment.id);
+            }
+        }
+        std::cout << "city=\"" << city.session.rules.city_name << "\""
+            << " build=" << metadata.build_version
+            << " tick=" << city.world.simulation_tick
+            << " calendar=" << city.session.calendar.year << '/'
+            << static_cast<unsigned int>(city.session.calendar.month)
+            << " population=" << population
+            << " roads=" << city.world.roads.segments.size()
+            << " zoning=" << city.world.zoning.designations.size()
+            << " parcels=" << city.world.parcel_buildings.parcels.size()
+            << " buildings=" << city.world.parcel_buildings.buildings.size()
+            << " road_building_conflicts=" << road_building_conflicts.size()
+            << " cash=" << city.world.municipal_finance.cash_balance
+            << " hash=" << metroplex::persistence::authoritative_state_hash(city.world)
+            << '\n';
+        if (!road_building_conflicts.empty()) {
+            std::cout << "conflicting_road_ids=";
+            for (std::size_t index = 0U; index < road_building_conflicts.size(); ++index) {
+                if (index != 0U) std::cout << ',';
+                std::cout << road_building_conflicts[index];
+            }
+            std::cout << '\n';
+        }
+        for (const auto& example : conflict_examples)
+            std::cout << "conflict_example " << example << '\n';
+        return 0;
+    }
     if (command == "create-demo") {
         metroplex::game::GameRules rules{}; rules.mode = metroplex::game::GameMode::Demo; rules.maximum_elapsed_ticks = 8U; rules.city_name = "Probe Demo";
         metroplex::game::GameSession session(rules); session.start_new_game(); metroplex::game::ProgressMetrics metrics{}; metrics.population = 100U; metrics.cash = 10'000.0; session.tick(8U, metrics);

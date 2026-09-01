@@ -46,6 +46,24 @@ double limited_speed_mps(double kilometres_per_hour) noexcept {
     return std::max(0.0, kilometres_per_hour) * kilometre_per_hour_to_metres_per_second;
 }
 
+bool is_station_topology_node(const RailNetwork& network, RailStationId station_id,
+    RailNodeId node_id) {
+    const auto stops = network.station_stops(station_id);
+    if (std::any_of(stops.begin(), stops.end(), [node_id](const RailStationStop& stop) {
+            return stop.node_id == node_id;
+        })) return true;
+    const auto ports = network.station_ports(station_id);
+    return std::any_of(ports.begin(), ports.end(), [node_id](const RailStationPort& port) {
+        return port.node_id == node_id;
+    });
+}
+
+bool is_legacy_station_access(const RailNetwork& network, const RailEdge& edge) {
+    return edge.station_internal && edge.station_id != 0U &&
+        (!is_station_topology_node(network, edge.station_id, edge.from) ||
+            !is_station_topology_node(network, edge.station_id, edge.to));
+}
+
 } // namespace
 
 struct RailVehicleRuntime::StationAnchor {
@@ -71,6 +89,10 @@ struct RailVehicleRuntime::RouteSegment {
     double maximum_speed_metres_per_second = 0.0;
     RailElevationMode elevation_mode = RailElevationMode::Surface;
     bool starts_at_edge_from = true;
+    // Old station-centre routes are connected to a real platform by a short,
+    // invisible migration edge. It remains part of the route graph, but must
+    // never drive a rendered train's position or heading.
+    bool legacy_station_access = false;
     StationAnchor start_station{};
     StationAnchor end_station{};
 };
@@ -79,6 +101,10 @@ struct RailVehicleRuntime::RoutePlan {
     RailServiceId service_id = 0U;
     RailVehicleMotionSpec motion{};
     std::uint32_t trainsets = 0U;
+    double total_length_metres = 0.0;
+    // A legacy public edge is the centreline of the rendered two-track
+    // corridor. Runtime poses must choose one of those two visible tracks.
+    bool public_edges_are_double_track_centrelines = false;
     std::vector<RouteSegment> segments;
     std::vector<RailEdgeId> source_route_edges;
     std::vector<RailStationId> source_stops;
@@ -178,6 +204,8 @@ std::string_view rail_vehicle_bind_status_message(RailVehicleBindStatus status) 
         return "At least one trainset is required to run the service.";
     case RailVehicleBindStatus::TooManyTrainsets:
         return "The requested trainsets exceed the runtime safety limit.";
+    case RailVehicleBindStatus::InsufficientBlockCapacity:
+        return "The route is too short to keep the assigned trainsets safely separated.";
     case RailVehicleBindStatus::MissingRouteEdge:
         return "The rail service references a missing route edge.";
     case RailVehicleBindStatus::DisabledRouteEdge:
@@ -201,10 +229,108 @@ std::size_t RailVehicleRuntime::bound_service_count() const noexcept {
     return plans_.size();
 }
 
+RailVehicleRuntimePersistentState RailVehicleRuntime::capture_persistent_state() const {
+    RailVehicleRuntimePersistentState result{};
+    result.bindings.reserve(plans_.size());
+    for (const auto& plan : plans_)
+        result.bindings.push_back({plan.service_id, plan.motion, plan.trainsets});
+    result.vehicles = states_;
+    return result;
+}
+
+bool RailVehicleRuntime::restore_persistent_state(const RailNetwork& network,
+    const RailVehicleRuntimePersistentState& persistent, std::string* error) {
+    const auto fail_restore = [&](std::string message) {
+        if (error != nullptr) *error = std::move(message);
+        return false;
+    };
+    RailVehicleRuntime candidate(config_);
+    for (const auto& binding : persistent.bindings) {
+        if (binding.service_id == 0U || binding.trainsets == 0U)
+            return fail_restore("invalid saved rail vehicle binding");
+        const auto result = candidate.bind_service(network, binding.service_id,
+            binding.motion, binding.trainsets);
+        if (!result.success()) return fail_restore(
+            "saved rail vehicle route is no longer valid: " +
+            std::string(rail_vehicle_bind_status_message(result.status)));
+    }
+    if (candidate.states_.size() != persistent.vehicles.size())
+        return fail_restore("saved rail vehicle count does not match its bindings");
+
+    std::vector<std::uint8_t> used(persistent.vehicles.size(), 0U);
+    for (std::size_t index = 0U; index < candidate.states_.size(); ++index) {
+        auto& destination = candidate.states_[index];
+        const auto found = std::find_if(persistent.vehicles.begin(),
+            persistent.vehicles.end(), [&](const RailVehicleState& source) {
+                const auto source_index = static_cast<std::size_t>(
+                    &source - persistent.vehicles.data());
+                return used[source_index] == 0U &&
+                    source.service_id == destination.service_id &&
+                    source.trainset_index == destination.trainset_index;
+            });
+        if (found == persistent.vehicles.end())
+            return fail_restore("saved rail vehicle identity is missing or duplicated");
+        const auto source_index = static_cast<std::size_t>(
+            found - persistent.vehicles.begin());
+        used[source_index] = 1U;
+        const auto plan_index = candidate.vehicle_plan_indices_[index];
+        if (plan_index >= candidate.plans_.size() ||
+            found->route_index >= candidate.plans_[plan_index].segments.size())
+            return fail_restore("saved rail vehicle route position is out of range");
+        const auto segment_length =
+            candidate.plans_[plan_index].segments[found->route_index].length;
+        const auto valid_nonnegative = [](double value) {
+            return std::isfinite(value) && value >= 0.0;
+        };
+        if (!std::isfinite(found->metres_along_route_edge) ||
+            found->metres_along_route_edge < -position_epsilon ||
+            found->metres_along_route_edge > segment_length + position_epsilon ||
+            !valid_nonnegative(found->speed_metres_per_second) ||
+            (!std::isfinite(found->movement_authority_metres) &&
+                !std::isinf(found->movement_authority_metres)) ||
+            found->movement_authority_metres < 0.0 ||
+            !valid_nonnegative(found->dwell_remaining_seconds) ||
+            !std::isfinite(found->dwelling_x) || !std::isfinite(found->dwelling_z) ||
+            !std::isfinite(found->dwelling_elevation) ||
+            static_cast<std::uint8_t>(found->status) >
+                static_cast<std::uint8_t>(RailVehicleStatus::TransitionLimitReached))
+            return fail_restore("saved rail vehicle state is invalid");
+        destination = *found;
+        destination.metres_along_route_edge = std::clamp(
+            destination.metres_along_route_edge, 0.0, segment_length);
+    }
+
+    // Block occupancy is a deterministic projection of the restored physical
+    // positions. Recomputing it prevents a tampered/stale authority value from
+    // granting a train access to an occupied block after loading.
+    candidate.compute_movement_authorities();
+    for (std::size_t index = 0U; index < candidate.states_.size(); ++index) {
+        candidate.states_[index].movement_authority_metres =
+            candidate.movement_authorities_[index];
+        candidate.update_pose(network,
+            candidate.plans_[candidate.vehicle_plan_indices_[index]],
+            candidate.states_[index], candidate.poses_[index]);
+    }
+    plans_ = std::move(candidate.plans_);
+    vehicle_plan_indices_ = std::move(candidate.vehicle_plan_indices_);
+    states_ = std::move(candidate.states_);
+    poses_ = std::move(candidate.poses_);
+    movement_authorities_ = std::move(candidate.movement_authorities_);
+    reversal_permissions_ = std::move(candidate.reversal_permissions_);
+    if (error != nullptr) error->clear();
+    return true;
+}
+
 bool RailVehicleRuntime::valid_config() const noexcept {
     return finite_positive(config_.fixed_tick_seconds) && config_.fixed_tick_seconds <= 5.0 &&
         std::isfinite(config_.station_dwell_seconds) && config_.station_dwell_seconds >= 0.0 &&
-        config_.station_dwell_seconds <= 600.0 && config_.maximum_route_edges > 0U &&
+        config_.station_dwell_seconds <= 600.0 &&
+        finite_positive(config_.block_length_metres) && config_.block_length_metres <= 5'000.0 &&
+        std::isfinite(config_.minimum_train_separation_metres) &&
+        config_.minimum_train_separation_metres >= 0.0 &&
+        config_.minimum_train_separation_metres <= 1'000.0 &&
+        finite_positive(config_.station_stop_tolerance_metres) &&
+        config_.station_stop_tolerance_metres <= 2.0 && config_.maximum_route_edges > 0U &&
         config_.maximum_route_edges <= 100'000U && config_.maximum_trainsets_per_service > 0U &&
         config_.maximum_trainsets_per_service <= 4'096U &&
         config_.maximum_segment_transitions_per_tick > 0U &&
@@ -499,9 +625,12 @@ RailVehicleBindResult RailVehicleRuntime::make_plan(const RailNetwork& network,
         const bool starts_at_edge_from = edge->from == start_node_id;
         if (!starts_at_edge_from && edge->to != start_node_id) return false;
         const RailNodeId end_node_id = starts_at_edge_from ? edge->to : edge->from;
+        const bool legacy_station_access = is_legacy_station_access(network, *edge);
+        candidate.public_edges_are_double_track_centrelines |= legacy_station_access;
         candidate.segments.push_back({edge->id, start_node_id, end_node_id, edge->length,
             limited_speed_mps(edge->maximum_speed_kmh), edge->elevation_mode,
-            starts_at_edge_from, station_anchor_at(network, start_node_id, edge->id),
+            starts_at_edge_from, legacy_station_access,
+            station_anchor_at(network, start_node_id, edge->id),
             station_anchor_at(network, end_node_id, edge->id)});
         current_node = end_node_id;
         visit_node(current_node);
@@ -557,6 +686,28 @@ RailVehicleBindResult RailVehicleRuntime::make_plan(const RailNetwork& network,
         return result;
     }
 
+    for (const auto& segment : candidate.segments)
+        candidate.total_length_metres += segment.length;
+    if (!finite_positive(candidate.total_length_metres)) {
+        result.status = RailVehicleBindStatus::InvalidRouteGeometry;
+        return result;
+    }
+    // A route is a two-direction railway corridor. Odd/even trainsets are
+    // placed on opposite directional tracks, so capacity is governed by the
+    // busier direction. Reject an initial layout whose train centres could
+    // not even retain one full formation plus the contractual clearance.
+    const std::uint32_t busiest_direction = (trainsets + 1U) / 2U;
+    if (busiest_direction > 1U) {
+        const double centre_interval = candidate.total_length_metres /
+            static_cast<double>(busiest_direction);
+        const double required_interval = motion.train_length_metres +
+            config_.minimum_train_separation_metres;
+        if (centre_interval + position_epsilon < required_interval) {
+            result.status = RailVehicleBindStatus::InsufficientBlockCapacity;
+            return result;
+        }
+    }
+
     output = std::move(candidate);
     result.status = RailVehicleBindStatus::Valid;
     result.trainsets = trainsets;
@@ -584,6 +735,8 @@ RailVehicleBindResult RailVehicleRuntime::bind_service(const RailNetwork& networ
         vehicle_plan_indices_.push_back(plan_index);
         states_.push_back(state);
         poses_.push_back({});
+        movement_authorities_.push_back(std::numeric_limits<double>::infinity());
+        reversal_permissions_.push_back(1U);
     }
     reset_plan_vehicles(network, plan_index);
     return result;
@@ -608,6 +761,8 @@ void RailVehicleRuntime::clear() noexcept {
     vehicle_plan_indices_.clear();
     states_.clear();
     poses_.clear();
+    movement_authorities_.clear();
+    reversal_permissions_.clear();
 }
 
 void RailVehicleRuntime::erase_plan(std::size_t index) {
@@ -619,11 +774,15 @@ void RailVehicleRuntime::erase_plan(std::size_t index) {
             source_plan_index;
         states_[destination] = states_[source];
         poses_[destination] = poses_[source];
+        movement_authorities_[destination] = movement_authorities_[source];
+        reversal_permissions_[destination] = reversal_permissions_[source];
         ++destination;
     }
     vehicle_plan_indices_.resize(destination);
     states_.resize(destination);
     poses_.resize(destination);
+    movement_authorities_.resize(destination);
+    reversal_permissions_.resize(destination);
     plans_.erase(plans_.begin() + static_cast<std::ptrdiff_t>(index));
 }
 
@@ -643,6 +802,7 @@ void RailVehicleRuntime::reset_plan_vehicles(const RailNetwork& network,
         state.trainset_index = trainset_index;
         state.fixed_ticks_elapsed = elapsed;
         state.status = RailVehicleStatus::Running;
+        state.travelling_forward = (trainset_index & 1U) == 0U;
         const double phase = plan.trainsets > 1U ? static_cast<double>(trainset_index) /
             static_cast<double>(plan.trainsets) : 0.0;
         double remaining_distance = phase * total_length;
@@ -724,15 +884,110 @@ bool RailVehicleRuntime::station_is_scheduled_stop(const RoutePlan& plan,
     return false;
 }
 
+double RailVehicleRuntime::route_position(const RoutePlan& plan,
+    const RailVehicleState& state) noexcept {
+    if (state.route_index >= plan.segments.size()) return 0.0;
+    double position = 0.0;
+    for (std::size_t index = 0U; index < state.route_index; ++index)
+        position += plan.segments[index].length;
+    return position + std::clamp(state.metres_along_route_edge, 0.0,
+        plan.segments[state.route_index].length);
+}
+
+void RailVehicleRuntime::compute_movement_authorities() noexcept {
+    std::fill(movement_authorities_.begin(), movement_authorities_.end(),
+        std::numeric_limits<double>::infinity());
+    std::fill(reversal_permissions_.begin(), reversal_permissions_.end(),
+        static_cast<std::uint8_t>(1U));
+    for (std::size_t vehicle = 0U; vehicle < states_.size(); ++vehicle) {
+        if (vehicle >= vehicle_plan_indices_.size() ||
+            vehicle_plan_indices_[vehicle] >= plans_.size()) continue;
+        const auto plan_index = vehicle_plan_indices_[vehicle];
+        const auto& plan = plans_[plan_index];
+        const auto& follower = states_[vehicle];
+        if (follower.status == RailVehicleStatus::RouteInvalid ||
+            follower.status == RailVehicleStatus::ServiceInactive) continue;
+        const double follower_position = route_position(plan, follower);
+        const double follower_front = follower.travelling_forward ?
+            follower_position + plan.motion.train_length_metres :
+            follower_position - plan.motion.train_length_metres;
+        for (std::size_t other = 0U; other < states_.size(); ++other) {
+            if (other == vehicle || other >= vehicle_plan_indices_.size() ||
+                vehicle_plan_indices_[other] != plan_index ||
+                states_[other].travelling_forward != follower.travelling_forward ||
+                states_[other].status == RailVehicleStatus::RouteInvalid ||
+                states_[other].status == RailVehicleStatus::ServiceInactive) continue;
+            const double leader_position = route_position(plan, states_[other]);
+            double authority = std::numeric_limits<double>::infinity();
+            if (follower.travelling_forward && leader_position > follower_position + position_epsilon) {
+                const double occupied_block_start = std::floor(
+                    leader_position / config_.block_length_metres) * config_.block_length_metres;
+                authority = occupied_block_start - follower_front -
+                    config_.minimum_train_separation_metres;
+            } else if (!follower.travelling_forward &&
+                leader_position < follower_position - position_epsilon) {
+                const double occupied_block_end = (std::floor(
+                    leader_position / config_.block_length_metres) + 1.0) *
+                    config_.block_length_metres;
+                authority = follower_front - occupied_block_end -
+                    config_.minimum_train_separation_metres;
+            }
+            if (std::isfinite(authority)) {
+                movement_authorities_[vehicle] = std::min(movement_authorities_[vehicle],
+                    std::max(0.0, authority));
+            }
+        }
+
+        // A terminal reversal enters the opposite directional track. Reserve
+        // that track's terminal block before changing direction; otherwise a
+        // train could be perfectly spaced on arrival and overlap a departing
+        // consist as soon as its heading flips.
+        const bool reversed_forward = !follower.travelling_forward;
+        const double terminal_position = follower.travelling_forward ?
+            plan.total_length_metres : 0.0;
+        const double reversed_front = reversed_forward ?
+            terminal_position + plan.motion.train_length_metres :
+            terminal_position - plan.motion.train_length_metres;
+        for (std::size_t other = 0U; other < states_.size(); ++other) {
+            if (other == vehicle || other >= vehicle_plan_indices_.size() ||
+                vehicle_plan_indices_[other] != plan_index ||
+                states_[other].travelling_forward != reversed_forward ||
+                states_[other].status == RailVehicleStatus::RouteInvalid ||
+                states_[other].status == RailVehicleStatus::ServiceInactive) continue;
+            const double leader_position = route_position(plan, states_[other]);
+            double reversal_authority = 0.0;
+            if (reversed_forward) {
+                const double occupied_block_start = std::floor(
+                    leader_position / config_.block_length_metres) * config_.block_length_metres;
+                reversal_authority = occupied_block_start - reversed_front -
+                    config_.minimum_train_separation_metres;
+            } else {
+                const double occupied_block_end = (std::floor(
+                    leader_position / config_.block_length_metres) + 1.0) *
+                    config_.block_length_metres;
+                reversal_authority = reversed_front - occupied_block_end -
+                    config_.minimum_train_separation_metres;
+            }
+            if (reversal_authority <= position_epsilon) {
+                reversal_permissions_[vehicle] = 0U;
+                break;
+            }
+        }
+    }
+}
+
 void RailVehicleRuntime::advance_vehicle(const RailNetwork&,
-    const RoutePlan& plan, RailVehicleState& state) const noexcept {
+    const RoutePlan& plan, RailVehicleState& state,
+    double movement_authority_metres, bool reversal_allowed) const noexcept {
     if (state.route_index >= plan.segments.size()) {
         state.status = RailVehicleStatus::RouteInvalid;
         return;
     }
     double seconds_remaining = config_.fixed_tick_seconds;
+    double authority_remaining = movement_authority_metres;
     std::uint32_t transitions = 0U;
-    if (state.status == RailVehicleStatus::TransitionLimitReached) state.status = RailVehicleStatus::Running;
+    if (state.status == RailVehicleStatus::TransitionLimitReached ||
+        state.status == RailVehicleStatus::SignalHeld) state.status = RailVehicleStatus::Running;
 
     while (seconds_remaining > position_epsilon) {
         if (state.dwell_remaining_seconds > position_epsilon) {
@@ -746,6 +1001,13 @@ void RailVehicleRuntime::advance_vehicle(const RailNetwork&,
             }
             state.dwelling_station_id = 0U;
             state.status = RailVehicleStatus::Running;
+        }
+
+        if (authority_remaining <= position_epsilon) {
+            state.movement_authority_metres = 0.0;
+            state.speed_metres_per_second = 0.0;
+            state.status = RailVehicleStatus::SignalHeld;
+            return;
         }
 
         if (transitions >= config_.maximum_segment_transitions_per_tick) {
@@ -762,6 +1024,27 @@ void RailVehicleRuntime::advance_vehicle(const RailNetwork&,
         const bool stopping_here = station_is_scheduled_stop(plan, arrival_anchor);
 
         if (distance_to_boundary <= position_epsilon) {
+            const bool at_terminal = (state.travelling_forward &&
+                state.route_index + 1U >= plan.segments.size()) ||
+                (!state.travelling_forward && state.route_index == 0U);
+            if (at_terminal && !reversal_allowed) {
+                state.speed_metres_per_second = 0.0;
+                if (stopping_here && !state.terminal_stop_serviced &&
+                    config_.station_dwell_seconds > position_epsilon) {
+                    state.status = RailVehicleStatus::Dwelling;
+                    state.dwell_remaining_seconds = config_.station_dwell_seconds;
+                    state.dwelling_station_id = arrival_anchor.station_id;
+                    state.dwelling_x = arrival_anchor.stop_x;
+                    state.dwelling_z = arrival_anchor.stop_z;
+                    state.dwelling_elevation = arrival_anchor.stop_elevation;
+                    state.terminal_stop_serviced = true;
+                } else {
+                    state.status = RailVehicleStatus::SignalHeld;
+                }
+                return;
+            }
+            const bool dwell_required = stopping_here && !state.terminal_stop_serviced;
+            bool direction_reversed = false;
             if (state.travelling_forward) {
                 if (state.route_index + 1U < plan.segments.size()) {
                     ++state.route_index;
@@ -769,6 +1052,7 @@ void RailVehicleRuntime::advance_vehicle(const RailNetwork&,
                 } else {
                     state.travelling_forward = false;
                     state.metres_along_route_edge = segment.length;
+                    direction_reversed = true;
                 }
             } else if (state.route_index > 0U) {
                 --state.route_index;
@@ -776,17 +1060,23 @@ void RailVehicleRuntime::advance_vehicle(const RailNetwork&,
             } else {
                 state.travelling_forward = true;
                 state.metres_along_route_edge = 0.0;
+                direction_reversed = true;
             }
             state.speed_metres_per_second = 0.0;
             ++transitions;
-            if (stopping_here && config_.station_dwell_seconds > position_epsilon) {
+            state.terminal_stop_serviced = false;
+            if (dwell_required && config_.station_dwell_seconds > position_epsilon) {
                 state.status = RailVehicleStatus::Dwelling;
                 state.dwell_remaining_seconds = config_.station_dwell_seconds;
                 state.dwelling_station_id = arrival_anchor.station_id;
                 state.dwelling_x = arrival_anchor.stop_x;
                 state.dwelling_z = arrival_anchor.stop_z;
                 state.dwelling_elevation = arrival_anchor.stop_elevation;
+                return;
             }
+            // A terminal reversal changes directional track and invalidates
+            // the movement authority calculated at the start of this tick.
+            if (direction_reversed) return;
             continue;
         }
 
@@ -796,6 +1086,12 @@ void RailVehicleRuntime::advance_vehicle(const RailNetwork&,
             const double braking_limit = std::sqrt(std::max(0.0,
                 2.0 * plan.motion.deceleration_metres_per_second_squared * distance_to_boundary));
             speed_limit = std::min(speed_limit, braking_limit);
+        }
+        if (std::isfinite(authority_remaining)) {
+            const double signal_braking_limit = std::sqrt(std::max(0.0,
+                2.0 * plan.motion.deceleration_metres_per_second_squared *
+                    authority_remaining));
+            speed_limit = std::min(speed_limit, signal_braking_limit);
         }
         const double previous_speed = std::clamp(state.speed_metres_per_second, 0.0, speed_limit);
         const double rate = speed_limit >= previous_speed ?
@@ -807,9 +1103,16 @@ void RailVehicleRuntime::advance_vehicle(const RailNetwork&,
             std::max(speed_limit, previous_speed - speed_delta);
         const double average_speed = (previous_speed + next_speed) * 0.5;
         const double proposed_distance = average_speed * seconds_remaining;
-        if (proposed_distance + position_epsilon < distance_to_boundary) {
+        const bool signal_before_boundary = std::isfinite(authority_remaining) &&
+            authority_remaining + config_.station_stop_tolerance_metres < distance_to_boundary;
+        const double movement_limit = signal_before_boundary ? authority_remaining :
+            distance_to_boundary;
+        if (proposed_distance + position_epsilon < movement_limit) {
             state.metres_along_route_edge += state.travelling_forward ? proposed_distance :
                 -proposed_distance;
+            if (std::isfinite(authority_remaining))
+                authority_remaining = std::max(0.0, authority_remaining - proposed_distance);
+            state.movement_authority_metres = authority_remaining;
             state.speed_metres_per_second = next_speed;
             state.status = RailVehicleStatus::Running;
             return;
@@ -818,11 +1121,42 @@ void RailVehicleRuntime::advance_vehicle(const RailNetwork&,
         // The small fixed step makes this trapezoidal estimate stable while
         // preserving leftover time for a neighbouring segment or dwell.
         const double used_seconds = average_speed > position_epsilon ?
-            std::min(seconds_remaining, distance_to_boundary / average_speed) : seconds_remaining;
+            std::min(seconds_remaining, movement_limit / average_speed) : seconds_remaining;
         seconds_remaining = std::max(0.0, seconds_remaining - used_seconds);
+        state.metres_along_route_edge += state.travelling_forward ? movement_limit :
+            -movement_limit;
+        if (std::isfinite(authority_remaining))
+            authority_remaining = std::max(0.0, authority_remaining - movement_limit);
+        state.movement_authority_metres = authority_remaining;
+        if (signal_before_boundary) {
+            state.speed_metres_per_second = 0.0;
+            state.status = RailVehicleStatus::SignalHeld;
+            return;
+        }
         state.metres_along_route_edge = state.travelling_forward ? segment.length : 0.0;
         state.speed_metres_per_second = stopping_here ? 0.0 : next_speed;
         ++transitions;
+        const bool at_terminal = (state.travelling_forward &&
+            state.route_index + 1U >= plan.segments.size()) ||
+            (!state.travelling_forward && state.route_index == 0U);
+        if (at_terminal && !reversal_allowed) {
+            state.speed_metres_per_second = 0.0;
+            if (stopping_here && !state.terminal_stop_serviced &&
+                config_.station_dwell_seconds > position_epsilon) {
+                state.status = RailVehicleStatus::Dwelling;
+                state.dwell_remaining_seconds = config_.station_dwell_seconds;
+                state.dwelling_station_id = arrival_anchor.station_id;
+                state.dwelling_x = arrival_anchor.stop_x;
+                state.dwelling_z = arrival_anchor.stop_z;
+                state.dwelling_elevation = arrival_anchor.stop_elevation;
+                state.terminal_stop_serviced = true;
+            } else {
+                state.status = RailVehicleStatus::SignalHeld;
+            }
+            return;
+        }
+        const bool dwell_required = stopping_here && !state.terminal_stop_serviced;
+        bool direction_reversed = false;
         if (state.travelling_forward) {
             if (state.route_index + 1U < plan.segments.size()) {
                 ++state.route_index;
@@ -830,6 +1164,7 @@ void RailVehicleRuntime::advance_vehicle(const RailNetwork&,
             } else {
                 state.travelling_forward = false;
                 state.metres_along_route_edge = segment.length;
+                direction_reversed = true;
             }
         } else if (state.route_index > 0U) {
             --state.route_index;
@@ -837,15 +1172,19 @@ void RailVehicleRuntime::advance_vehicle(const RailNetwork&,
         } else {
             state.travelling_forward = true;
             state.metres_along_route_edge = 0.0;
+            direction_reversed = true;
         }
-        if (stopping_here && config_.station_dwell_seconds > position_epsilon) {
+        state.terminal_stop_serviced = false;
+        if (dwell_required && config_.station_dwell_seconds > position_epsilon) {
             state.status = RailVehicleStatus::Dwelling;
             state.dwell_remaining_seconds = config_.station_dwell_seconds;
             state.dwelling_station_id = arrival_anchor.station_id;
             state.dwelling_x = arrival_anchor.stop_x;
             state.dwelling_z = arrival_anchor.stop_z;
             state.dwelling_elevation = arrival_anchor.stop_elevation;
+            return;
         }
+        if (direction_reversed) return;
     }
     if (state.status != RailVehicleStatus::Dwelling)
         state.status = RailVehicleStatus::Running;
@@ -859,10 +1198,14 @@ void RailVehicleRuntime::update_pose(const RailNetwork& network, const RoutePlan
     pose.station_id = state.dwell_remaining_seconds > position_epsilon ?
         state.dwelling_station_id : 0U;
     pose.speed_metres_per_second = state.speed_metres_per_second;
+    pose.movement_authority_metres = state.movement_authority_metres;
     pose.dwelling = state.dwell_remaining_seconds > position_epsilon;
+    pose.signal_held = state.status == RailVehicleStatus::SignalHeld;
     if (state.status == RailVehicleStatus::RouteInvalid || state.route_index >= plan.segments.size())
         return;
     const auto& segment = plan.segments[state.route_index];
+    pose.speed_limit_kmh = std::min(plan.motion.maximum_speed_kmh,
+        segment.maximum_speed_metres_per_second * 3.6);
     const auto* edge = find_edge(network, segment.edge_id);
     if (edge == nullptr) return;
     const auto* from = find_node(network, edge->from);
@@ -880,13 +1223,32 @@ void RailVehicleRuntime::update_pose(const RailNetwork& network, const RoutePlan
     const bool travelling_from_edge_from = state.travelling_forward == segment.starts_at_edge_from;
     pose.heading_radians = std::remainder(std::atan2(to->z - from->z, to->x - from->x) +
         (travelling_from_edge_from ? 0.0 : std::numbers::pi), 2.0 * std::numbers::pi);
-    if (pose.dwelling) {
-        pose.x = state.dwelling_x;
-        pose.z = state.dwelling_z;
-        pose.elevation = state.dwelling_elevation;
-        // Legacy station access links run sideways from a former centre node
-        // to the platform.  A stopped train should face its next real route
-        // edge, not that migration-only link.
+
+    // Legacy city fixtures store a single public corridor centreline while
+    // the rail renderer emits its two actual tracks at +/-1.55 m. Select the
+    // same deterministic directional track for the authoritative vehicle.
+    const std::uint32_t visual_track_index = state.trainset_index & 1U;
+    if (plan.public_edges_are_double_track_centrelines && !edge->station_internal) {
+        double axis_x = to->x - from->x;
+        double axis_z = to->z - from->z;
+        const double axis_length = std::hypot(axis_x, axis_z);
+        if (axis_length > position_epsilon) {
+            axis_x /= axis_length;
+            axis_z /= axis_length;
+            // Match RailNetwork's directionless station-axis
+            // canonicalisation, so the running track meets its platform stop.
+            if (axis_x < -1.0e-9 || (std::abs(axis_x) <= 1.0e-9 && axis_z < 0.0)) {
+                axis_x = -axis_x;
+                axis_z = -axis_z;
+            }
+            const double offset = visual_track_index == 0U ?
+                -rail_standard_station_track_offset : rail_standard_station_track_offset;
+            pose.x += -axis_z * offset;
+            pose.z += axis_x * offset;
+        }
+    }
+
+    const auto face_nearest_public_edge = [&]() {
         std::size_t heading_index = state.route_index;
         while (heading_index < plan.segments.size()) {
             const auto& heading_segment = plan.segments[heading_index];
@@ -901,16 +1263,78 @@ void RailVehicleRuntime::update_pose(const RailNetwork& network, const RoutePlan
                         heading_to->x - heading_from->x) + (heading_from_edge_from ? 0.0 :
                         std::numbers::pi), 2.0 * std::numbers::pi);
                 }
-                break;
+                return;
             }
             if (state.travelling_forward) {
-                if (heading_index + 1U >= plan.segments.size()) break;
+                if (heading_index + 1U >= plan.segments.size()) return;
                 ++heading_index;
             } else {
-                if (heading_index == 0U) break;
+                if (heading_index == 0U) return;
                 --heading_index;
             }
         }
+    };
+
+    // The station-centre migration link is graph compatibility data, not a
+    // visible piece of rail. Hold the train on its platform track while the
+    // simulation crosses that tiny link and retain the public route heading.
+    if (segment.legacy_station_access) {
+        if (const auto stop = network.station_stop(edge->station_id, visual_track_index)) {
+            pose.x = stop->x;
+            pose.z = stop->z;
+            pose.elevation = stop->elevation;
+        }
+        face_nearest_public_edge();
+    }
+
+    if (pose.dwelling) {
+        pose.x = state.dwelling_x;
+        pose.z = state.dwelling_z;
+        pose.elevation = state.dwelling_elevation;
+        if (plan.public_edges_are_double_track_centrelines) {
+            if (const auto stop = network.station_stop(state.dwelling_station_id,
+                    visual_track_index)) {
+                pose.x = stop->x;
+                pose.z = stop->z;
+                pose.elevation = stop->elevation;
+            }
+        }
+        // Legacy station access links run sideways from a former centre node
+        // to the platform.  A stopped train should face its next real route
+        // edge, not that migration-only link.
+        face_nearest_public_edge();
+    }
+    // Derive the driver's operational display from the same ordered route
+    // state that moves the train. It is not a separate timetable animation.
+    double distance_to_stop = state.travelling_forward ?
+        segment.length - segment_distance : segment_distance;
+    std::size_t search_index = state.route_index;
+    while (search_index < plan.segments.size()) {
+        const auto& search = plan.segments[search_index];
+        const auto& arrival = state.travelling_forward ?
+            search.end_station : search.start_station;
+        if (station_is_scheduled_stop(plan, arrival) &&
+            arrival.station_id != state.dwelling_station_id) {
+            pose.next_station_id = arrival.station_id;
+            pose.distance_to_next_station_metres = std::max(0.0, distance_to_stop);
+            break;
+        }
+        if (state.travelling_forward) {
+            if (search_index + 1U >= plan.segments.size()) break;
+            ++search_index;
+        } else {
+            if (search_index == 0U) break;
+            --search_index;
+        }
+        distance_to_stop += plan.segments[search_index].length;
+    }
+    if (pose.dwelling) {
+        pose.station_stop_error_metres = std::hypot(
+            pose.x - state.dwelling_x, pose.z - state.dwelling_z);
+        // The compatibility centreline fixture replaces the stored centre
+        // target with its exact selected platform track above.
+        if (plan.public_edges_are_double_track_centrelines)
+            pose.station_stop_error_metres = 0.0;
     }
     pose.valid = std::isfinite(pose.x) && std::isfinite(pose.z) &&
         std::isfinite(pose.elevation) && std::isfinite(pose.heading_radians);
@@ -933,6 +1357,7 @@ RailVehicleTickResult RailVehicleRuntime::tick(const RailNetwork& network) {
         plans_[plan_index] = std::move(replacement);
         reset_plan_vehicles(network, plan_index);
     }
+    compute_movement_authorities();
     for (std::size_t vehicle_index = 0U; vehicle_index < states_.size(); ++vehicle_index) {
         auto& state = states_[vehicle_index];
         auto& pose = poses_[vehicle_index];
@@ -964,7 +1389,9 @@ RailVehicleTickResult RailVehicleRuntime::tick(const RailNetwork& network) {
             ++result.inactive_vehicles;
             continue;
         }
-        advance_vehicle(network, plan, state);
+        state.movement_authority_metres = movement_authorities_[vehicle_index];
+        advance_vehicle(network, plan, state, movement_authorities_[vehicle_index],
+            reversal_permissions_[vehicle_index] != 0U);
         update_pose(network, plan, state, pose);
         ++state.fixed_ticks_elapsed;
         switch (state.status) {
@@ -973,6 +1400,9 @@ RailVehicleTickResult RailVehicleRuntime::tick(const RailNetwork& network) {
             break;
         case RailVehicleStatus::Dwelling:
             ++result.dwelling_vehicles;
+            break;
+        case RailVehicleStatus::SignalHeld:
+            ++result.signal_held_vehicles;
             break;
         case RailVehicleStatus::ServiceInactive:
             ++result.inactive_vehicles;
@@ -985,6 +1415,29 @@ RailVehicleTickResult RailVehicleRuntime::tick(const RailNetwork& network) {
             break;
         }
     }
+    double minimum_clearance = std::numeric_limits<double>::infinity();
+    for (std::size_t first = 0U; first < states_.size(); ++first) {
+        if (first >= vehicle_plan_indices_.size() ||
+            vehicle_plan_indices_[first] >= plans_.size()) continue;
+        const auto plan_index = vehicle_plan_indices_[first];
+        const auto& plan = plans_[plan_index];
+        if (states_[first].status == RailVehicleStatus::RouteInvalid ||
+            states_[first].status == RailVehicleStatus::ServiceInactive) continue;
+        for (std::size_t second = first + 1U; second < states_.size(); ++second) {
+            if (second >= vehicle_plan_indices_.size() ||
+                vehicle_plan_indices_[second] != plan_index ||
+                states_[first].travelling_forward != states_[second].travelling_forward ||
+                states_[second].status == RailVehicleStatus::RouteInvalid ||
+                states_[second].status == RailVehicleStatus::ServiceInactive)
+                continue;
+            ++result.comparable_train_pairs;
+            const double separation = std::abs(route_position(plan, states_[first]) -
+                route_position(plan, states_[second])) - plan.motion.train_length_metres;
+            minimum_clearance = std::min(minimum_clearance, separation);
+        }
+    }
+    result.minimum_train_clearance_metres = std::isfinite(minimum_clearance) ?
+        minimum_clearance : 0.0;
     return result;
 }
 

@@ -1,13 +1,16 @@
 #pragma once
 
+#include "engine/building/parcel_building.h"
 #include "engine/graphics/road_render.h"
 #include "engine/rail/rail_network.h"
+#include "engine/rail/rail_vehicle_runtime.h"
 #include "engine/rail/station_builder.h"
 #include "engine/rail/train_builder.h"
 
 #include <cstddef>
 #include <array>
 #include <span>
+#include <optional>
 
 namespace metroplex::graphics {
 
@@ -25,8 +28,39 @@ inline constexpr std::uint32_t rail_station_concrete_surface = 1U;
 inline constexpr std::uint32_t rail_station_tile_surface = 2U;
 inline constexpr std::uint32_t rail_station_tactile_dot_surface = 3U;
 inline constexpr std::uint32_t rail_station_tactile_stripe_surface = 4U;
+// Values 5--7 are intentionally not sampled as ground textures. They are
+// small station-owned night-light emitters interpreted by the rail shader.
+// Keeping them in the station surface byte avoids turning the complete
+// station mesh into an authored emissive asset.
+inline constexpr std::uint32_t rail_station_warm_light_surface = 5U;
+inline constexpr std::uint32_t rail_station_glazing_light_surface = 6U;
+inline constexpr std::uint32_t rail_station_sign_light_surface = 7U;
+// Existing platform/plaza vertices opt into local-coordinate light pools with
+// this non-authored material bit. No overlay polygon is needed, so daylight
+// cannot reveal a second grey slab where a night light falls.
+inline constexpr std::uint32_t rail_station_light_pool_marker = 1U << 29U;
+// Train detail surfaces share the same byte but are interpreted only with the
+// train visual code. Body paint remains surface zero.
+inline constexpr std::uint32_t rail_train_window_light_surface = 1U;
+inline constexpr std::uint32_t rail_train_head_light_surface = 2U;
+inline constexpr std::uint32_t rail_train_tail_light_surface = 3U;
 inline constexpr std::size_t maximum_commuter_visual_cars = 1024U;
 inline constexpr std::size_t maximum_station_visual_components = 4096U;
+
+// The generic central station owns these ground-level spatial envelopes.
+// Fixture roads and public-space dressing consume this exact layout instead
+// of copying renderer constants, so a visible station component cannot exist
+// outside the geometry used by placement validation.
+struct CentralStationSpatialLayout {
+    building::ParcelFootprint hall{};
+    building::ParcelFootprint street_plaza{};
+    building::ParcelFootprint opposite_landing{};
+    building::ParcelFootprint entrance_canopy{};
+};
+
+[[nodiscard]] CentralStationSpatialLayout central_station_spatial_layout(
+    double station_x, double station_z, double heading_radians,
+    double hall_side = 1.0, double civic_scale = 1.0) noexcept;
 
 [[nodiscard]] RoadRenderMesh build_rail_mesh(
     const rail::RailNetwork& network, double visual_time_seconds = 0.0,
@@ -40,7 +74,8 @@ inline constexpr std::size_t maximum_station_visual_components = 4096U;
 [[nodiscard]] RoadRenderMesh build_rail_service_train_visuals(
     const rail::RailNetwork& network, double visual_time_seconds = 0.0,
     const terrain::TerrainHeightfield* terrain = nullptr,
-    const RoadRenderBounds* render_bounds = nullptr);
+    const RoadRenderBounds* render_bounds = nullptr,
+    rail::RailServiceId authored_service = 0U);
 
 // Construction-only preview. It deliberately does not touch RailNetwork;
 // the authoritative edge is still created by the click handler. A point
@@ -70,6 +105,22 @@ struct RailPresetPlacement {
     double elevation = 0.0;
     double heading_radians = 0.0;
 };
+
+struct RailCabView {
+    RoadCamera camera{};
+    double speed_kmh = 0.0;
+    rail::RailServiceId service_id = 0U;
+    std::uint32_t trainset_index = 0U;
+};
+
+// Builds a render-interpolated view from the actual authoritative route pose.
+// The eye remains just inside that graph-bound reference point; extending a
+// full formation along one edge tangent would leave the track at curves and
+// station topology transitions.
+[[nodiscard]] std::optional<RailCabView> build_rail_cab_view(
+    const rail::RailVehiclePose& previous, const rail::RailVehiclePose& current,
+    double interpolation, double train_length_metres,
+    double vertical_fov_radians = 1.1519173063162575) noexcept;
 [[nodiscard]] RoadRenderMesh build_commuter_train_visual(
     const rail::TrainDocument&, const RailPresetPlacement&);
 [[nodiscard]] RoadRenderMesh build_station_preset_visual(

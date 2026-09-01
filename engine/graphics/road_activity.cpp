@@ -531,6 +531,10 @@ RoadRenderMesh build_representative_road_activity(
         config.maximum_origin_segments, 1U, 8192U);
     config.maximum_route_legs = std::clamp(config.maximum_route_legs,
         std::size_t{2U}, maximum_supported_route_legs);
+    config.minimum_vehicles_per_origin = std::min<std::size_t>(
+        config.minimum_vehicles_per_origin, 6U);
+    config.minimum_pedestrians_per_origin = std::min<std::size_t>(
+        config.minimum_pedestrians_per_origin, 3U);
     config.minimum_visible_flow = std::max(0.0, config.minimum_visible_flow);
     config.origin_query_margin = std::max(0.0, config.origin_query_margin);
     config.boundary_fade_distance = std::max(0.0, config.boundary_fade_distance);
@@ -571,11 +575,14 @@ RoadRenderMesh build_representative_road_activity(
             origin_ids.resize(config.maximum_origin_segments);
     }
 
+    // Japanese traffic is dominated by white, silver, grey, and black cars.
+    // Equal-probability saturated paint made the inhabited fixture read like
+    // a board game as soon as its warm-up activity became visible.
     constexpr std::array<std::array<float, 4>, 8U> vehicle_colors{{
-        {0.76F,0.12F,0.10F,1.0F}, {0.08F,0.23F,0.54F,1.0F},
-        {0.82F,0.82F,0.78F,1.0F}, {0.12F,0.12F,0.13F,1.0F},
-        {0.92F,0.58F,0.08F,1.0F}, {0.18F,0.50F,0.32F,1.0F},
-        {0.53F,0.18F,0.48F,1.0F}, {0.68F,0.70F,0.73F,1.0F}}};
+        {0.82F,0.82F,0.78F,1.0F}, {0.70F,0.72F,0.72F,1.0F},
+        {0.52F,0.55F,0.56F,1.0F}, {0.11F,0.12F,0.13F,1.0F},
+        {0.18F,0.20F,0.22F,1.0F}, {0.62F,0.64F,0.63F,1.0F},
+        {0.48F,0.12F,0.10F,1.0F}, {0.08F,0.20F,0.34F,1.0F}}};
     constexpr std::array<std::array<float, 4>, 6U> pedestrian_colors{{
         {0.86F,0.22F,0.18F,1.0F}, {0.12F,0.36F,0.72F,1.0F},
         {0.88F,0.67F,0.18F,1.0F}, {0.18F,0.54F,0.36F,1.0F},
@@ -593,9 +600,11 @@ RoadRenderMesh build_representative_road_activity(
             const auto flow_score = std::log2(traffic.combined_flow + 1.0) * 0.72 +
                 std::clamp(traffic.combined_vc, 0.0, 2.0) * 1.7;
             const auto vehicles = static_cast<std::size_t>(
-                std::clamp(std::floor(flow_score), 1.0, 6.0));
+                std::clamp(std::floor(flow_score),
+                    static_cast<double>(config.minimum_vehicles_per_origin), 6.0));
             const auto pedestrians = segment->profile == transport::RoadProfile::HighCapacity ? 0U :
-                static_cast<std::size_t>(std::clamp(std::floor(flow_score * 0.42), 0.0, 3.0));
+                static_cast<std::size_t>(std::clamp(std::floor(flow_score * 0.42),
+                    static_cast<double>(config.minimum_pedestrians_per_origin), 3.0));
             const auto reverse_share = segment->directionality == transport::RoadDirectionality::TwoWay &&
                 traffic.combined_flow > 1.0e-9 ?
                 std::clamp(traffic.direction_b_flow / traffic.combined_flow, 0.0, 1.0) : 0.0;

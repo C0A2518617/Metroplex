@@ -43,6 +43,26 @@ struct ParcelFootprint {
     double rotation = 0.0;
 };
 
+// Authoritative ground-occupancy geometry shared by parcel formation and
+// gameplay infrastructure tools. Edge-touching rectangular footprints are
+// legal; a corridor contact includes its boundary because roads and rails
+// require physical clearance from a building parcel.
+[[nodiscard]] bool parcel_footprints_overlap(
+    const ParcelFootprint& left, const ParcelFootprint& right) noexcept;
+[[nodiscard]] bool parcel_footprint_intersects_segment(
+    const ParcelFootprint& footprint, double first_x, double first_z,
+    double second_x, double second_z, double expansion = 0.0) noexcept;
+[[nodiscard]] bool parcel_footprint_intersects_polyline(
+    const ParcelFootprint& footprint,
+    std::span<const std::array<double, 2U>> points,
+    double expansion = 0.0) noexcept;
+// Visible building body fitted into a parcel. A developed lot is not itself a
+// solid building: roads may legally meet its street edge as long as they clear
+// the authored facade. Ground paving and the foundation plinth are not walls.
+[[nodiscard]] ParcelFootprint fitted_building_occupancy_footprint(
+    const ParcelFootprint& parcel, double authored_width, double authored_depth,
+    double selected_scale) noexcept;
+
 struct ParcelReference { ParcelId id = 0; std::uint32_t generation = 0; };
 struct BuildingReference { BuildingId id = 0; std::uint32_t generation = 0; };
 struct BuildingAssetBinding {
@@ -132,12 +152,15 @@ struct ParcelBuildingConfig {
     double terrain_suitability_threshold = 0.35;
     double maximum_water_exclusion = 0.50;
     std::uint32_t maximum_parcels_per_chunk = 16;
-    std::uint32_t update_period = 8;
+    // The authoritative simulation runs at 20 Hz. Natural development is
+    // evaluated once per real-time second at x1 so a zoning action becomes a
+    // readable permit stream instead of a frame-sized construction burst.
+    std::uint32_t update_period = 20;
     std::uint32_t maximum_parcel_evaluations = 512;
     std::uint32_t maximum_building_evaluations = 512;
     // Construction permits are intentionally a small visual/economic stream.
     // Large synchronized waves make both the city and the frame time jump.
-    std::uint32_t maximum_starts = 8;
+    std::uint32_t maximum_starts = 2;
     double development_threshold = 0.44;
     double redevelopment_threshold = 0.70;
     double minimum_utility_service = 0.35;
@@ -150,14 +173,22 @@ struct ParcelBuildingConfig {
     double decline_occupancy = 0.30;
     double abandonment_condition = 0.18;
     double recovery_occupancy = 0.48;
-    std::uint32_t construction_duration_low = 32;
-    std::uint32_t construction_duration_medium = 64;
-    std::uint32_t construction_duration_high = 96;
+    // 20/40/75 seconds at x1. The existing 16-step construction proxy can now
+    // show foundation, frame and fit-out progress instead of flashing by.
+    std::uint32_t construction_duration_low = 400;
+    std::uint32_t construction_duration_medium = 800;
+    std::uint32_t construction_duration_high = 1500;
 };
 
 struct ParcelDevelopmentInput {
     std::array<double, BuildingUseCount> demand{};
     std::array<double, BuildingUseCount> vacancy{};
+    // Capacity that is already active or under construction. Development
+    // permits must look at this committed market, not only completed floor
+    // space, otherwise a long construction lead time produces a large wave of
+    // permits before the first building appears in the vacancy statistics.
+    std::array<double, BuildingUseCount> committed_capacity{};
+    std::array<double, BuildingUseCount> committed_vacancy{};
     double land_value = 0.5;
     double accessibility = 0.5;
     double rail_accessibility = 0.0;
@@ -252,6 +283,11 @@ struct ParcelBuildingPersistentState {
     std::vector<BuildingAssetBinding> asset_bindings;
 };
 
+struct BuildingCreationRequest {
+    ParcelReference parcel{};
+    BuildingEntity prototype{};
+};
+
 class ParcelBuildingSystem {
 public:
     explicit ParcelBuildingSystem(std::size_t chunk_count, ParcelBuildingConfig config = {});
@@ -260,6 +296,11 @@ public:
     std::uint64_t rebuild_dirty(std::span<const ParcelFormationInput> inputs,
         std::uint32_t maximum_chunks = 256);
     BuildingReference create_building(ParcelReference parcel, BuildingEntity prototype);
+    // Fixture/import paths may author thousands of completed buildings at
+    // once. Refreshing whole-city metrics after every insertion is quadratic;
+    // this batch preserves create_building validation and refreshes once.
+    [[nodiscard]] std::vector<BuildingReference> create_buildings(
+        std::span<const BuildingCreationRequest> requests);
     bool demolish(BuildingReference building);
     ParcelBuildingMetrics tick(std::uint64_t tick, std::span<const ParcelDevelopmentInput> inputs,
         bool force = false);
@@ -276,6 +317,14 @@ public:
     [[nodiscard]] std::span<const ParcelRecord> parcels() const noexcept { return parcels_; }
     [[nodiscard]] const ParcelBuildingConfig& config() const noexcept { return config_; }
     [[nodiscard]] std::span<const BuildingEntity> buildings() const noexcept { return buildings_; }
+    // These queries consider only parcels which currently contain a real,
+    // non-demolished BuildingEntity. They are the game-side occupancy gate
+    // used by road, rail and station placement.
+    [[nodiscard]] bool occupied_footprint_intersects(
+        const ParcelFootprint& footprint) const noexcept;
+    [[nodiscard]] bool occupied_corridor_intersects(
+        std::span<const std::array<double, 2U>> points,
+        double half_width) const noexcept;
     [[nodiscard]] std::span<const ParcelRecord> parcels_for_chunk(std::uint32_t chunk_index) const noexcept;
     [[nodiscard]] std::vector<std::uint64_t> completed_residential_capacity_by_chunk() const;
     [[nodiscard]] std::vector<CompletedJobCapacity> completed_job_capacity_by_chunk() const;

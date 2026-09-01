@@ -93,9 +93,10 @@ Codex向け開発タスク。マーケティング作業、Steamworks入力、�
 - [x] Rail section migration、platform stops、station Asset binding、generated train Asset revisionを保存
 - [x] Web UIの楽観的Save/Load成功toastを除去し、native結果を唯一の通知に変更
 - [x] 下部需要バーと上部12状態をnative snapshotへ接続し、固定の飾り数値を除去
-- [x] 統計の人口 / 就業 / 混雑 / 鉄道旅客 / 資金 / 収支をbounded historyへ接続。未実装の気温 / GDP / 地価 / 年齢別は未接続と明示
+- [x] 統計の人口 / 年齢3区分 / 就業 / 混雑 / 鉄道旅客 / 資金 / 収支 / 都市総生産 / 用途別地価指数をbounded historyへ接続。シミュレーション値のない気温は統計候補から除外
 - [x] 統計へ住宅 / 商業 / 工業 / オフィス別のゾーン合計・予定parcel・完成物件、および用途別の求人・雇用済み系列を追加。C / I / Oは完成建物容量と実雇用へ接続し、未実装の住宅内就業は0として明示
-- [x] 統計へ失業率、労働力 / 就業者 / 失業者 / 求人総数 / 空き求人、住宅容量 / 入居戸数 / 空室率、R / C / I / O需要、歳入 / 歳出を追加し、native bounded historyと複数系列切替へ接続
+- [x] 統計へ失業率、労働力 / 就業者 / 失業者 / 求人総数 / 空き求人、住宅容量 / 入居戸数 / 空室率、R / C / I / O需要、歳入 / 歳出を追加し、native bounded historyと複数系列切替へ接続。正確な年月を保つ12/36/60/120か月・全履歴表示、符号付き自動scale、hover値、クリック固定の比較基準、全表示系列の絶対・相対差分、最新値カード、履歴なし表示まで実装。単一自治体の現仕様では範囲を「全市」と明示し、架空の地区選択は置かない
+- [x] Chronology section v4で年齢3区分・都市総生産・用途別地価指数、税率4用途と消防 / 警察 / 医療 / 教育予算の決定値・実効値に加え、消防 / 警察サービス・健康・人的資本・治安成果を追記。v1/v2/v3のmetric番号を維持し、旧履歴では新系列を未収録として扱って偽の0系列を描かない
 - [x] 住民コホートの労働力と完成建物の雇用済み枠を単一の都市雇用配分へ統合し、`就業者 > 労働人口`と固定的な失業率収束を解消。通勤需要も同じ住民就業者を使用する
 - [x] 住宅容量 / 入居戸数 / 空室率を完成Parcel容量と実世帯数へ統一し、建物表示の入居率も実住宅・求人市場の空室率へ追従させる
 - [x] 固定420トリップの道路割当を除去し、人口・職場・貨物から生成したODを渋滞、道路表示、アクセシビリティ、都市イベントへ接続する
@@ -104,15 +105,19 @@ Codex向け開発タスク。マーケティング作業、Steamworks入力、�
 - [x] 「需要」を実態に合わせて「開発圧力」へ改称し、選択用途別の現在の保留理由・圧力 / 建設基準 / 空室率を表示。住宅へ商業・工業・オフィスの空き床ペナルティが混入する不具合を修正し、用途別空室率と保留理由を履歴グラフへ追加
 - [~] GameSessionイベントの需要 / 輸出 / 失業補正をAggregate Economyへ適用し、同種イベントへ96 tickの再通知cooldownを追加。工事費 / 維持費補正と難易度倍率の全面接続は残る
 - [x] 統計の表示期間を12か月 / 3年 / 5年 / 10年 / 全履歴から切替可能にし、native snapshotの直近12件固定切捨てを除去。負の財政値を0線付きの適正な縦軸範囲へ表示
-- [x] 財政の実収支・内訳・準備金・債務・財政ストレスを表示し、住宅 / 商業 / 工業 / オフィス税率を`SetTaxRateCommand`へ接続
+- [x] 財政の実収支・内訳・準備金・債務・財政ストレスを表示し、住宅 / 商業 / 工業 / オフィス税率を`SetTaxRateCommand`へ接続。消防 / 警察 / 医療 / 教育予算も`SetFundingCommand`へ接続し、全政策を月次50%の決定値 / 実効値へ分離。税収・サービス費・施設能力、履歴グラフの変更注釈、Advisorの原因診断、保存 / 読込へ接続
+- [x] 都市経営betaとして用途別の実効税負担をAggregate Economyの住宅コホート・商業 / 工業 / オフィス企業へ接続。消防 / 警察の供給実績から永続的な治安成果を蓄積し、健康・人的資本とともに生産性、住宅、移住、開発、地価へ反映。政策成果5系列、数値付きAdvisor、60か月の無策 / 高税率 / 予算削減 / サービス投資シナリオを追加
 - [x] City Feed / Advisor / Tutorial / ポーズメニュー / Asset Builderを共通ローカライズ層へ接続し、日本語既定のままSettingsから英語へ即時切替・保存可能にする。翻訳済み表示文字列をzone / facility / terrain / rail command判定へ使わないsemantic source復元も追加
 - [x] 通常プレイのポーズメニューをWebViewへ一本化。Esc / 右上設定 / 背景クリック / 再開をnative snapshotの`pauseMenuOpen`で同期し、設定・終了確認が旧native modalを二重起動しないよう分離。WebView2 unavailable時のみnative PauseMenuへfallback
-- [~] Settingsは表示言語のみ接続済み。維持費個別設定、債券操作、Load、MOD管理、その他設定は未接続。UIは準備中表示または操作無効化済み
+- [~] Settingsは表示言語のみ接続済み。公共サービス4部門の予算は接続済みだが、道路 / 上下水道などの個別維持費、債券操作、Load、MOD管理、その他設定は未接続。UIは準備中表示または操作無効化済み
 - [x] GameSession event history overflowとAutosave failure stormを修正
 - [ ] 最終実UIでQuickSave → 終了 → Continueを再検証
 
 ### Validation record
 
+- [x] 2026-09-01 200Kを50Kの数値差し替えから独立した地域都市profileへ更新。32x32 block / 9 chunk、中心駅CBD・東西副都心・交通沿線中密度・外縁低層を持つ1,822棟、1,386道路、13高層、366空地、20万人住宅容量 / 13.6万人雇用容量を生成し、物理契約違反を全て0に固定。完成建物の都市全体住宅容量で移住受入を制限し、600-frame warmup後も人口200,000を維持。通常performance captureを本来のheadless経路へ戻し、必須`web-ui-release` build、専用fixture test、200K verifier（396.771 fps、1% low 64.484 fps、CPU 0.932 ms、GPU 1.590 ms）に成功。`out/store_capture/suite_v257_200k_regional_city`へ決定論的1920x1080 City / Overviewを採用し、Heroの反復SHA-256一致を確認
+- [x] 2026-09-01 都市経営betaとして用途別税負担、実効公共予算、治安 / 健康 / 人的資本成果を企業・住宅・移住・開発・地価へ接続し、政策成果5系列、数値付きAdvisor、Chronology v4 / Economy v3 / Land Value v3 / Outcomes v2保存、決定論的60か月比較シナリオを追加。`verify_head.bat quick`で必須`web-ui-release`全target build、配布Web UI verifier、全CTest 22 / 22、決定論的50K probe（人口50,354、1,085物件、219空地、34,000求人、656道路、166.418 fps）成功
+- [x] 2026-09-01 都市経営alphaとして用途別税率と公共サービス4部門予算を決定値 / 実効値へ分離し、月次50%の遅延効果、税収 / 支出 / 施設能力、Advisor原因診断、政策履歴 / 注釈、Municipal Finance v3 / Chronology v3保存へ接続。`verify_head.bat quick`で`web-ui-release`全target build、Web UI verifier、全CTest 22 / 22、決定論的50K probe（人口50,353、1,085物件、34,000求人、656道路、174.831 fps）成功。配布ステージの実ブラウザで政策グラフ8系列と公共サービス予算4スライダーを確認
 - [x] 2026-08-26 正規Windows入口`build.bat`、現HEAD検証`verify_head.bat`、機械可読summary、運用引継ぎ`DEVELOPMENT_HANDOFF.md`を追加。検証が検出した労働参加率急変後のLOD経済不変条件を修正し、回帰testを追加。`web-ui-release`全target build、Web UI verifier、全CTest 20 / 20、通常プレイ可能な50,000人fixture probe（人口50,248、1,024物件、34,000求人、2,112道路、62.8 fps）を確認
 - [x] 2026-08-21現HEADの`web-ui-release`全target build成功
 - [x] 全CTest 20 / 20成功。`asset-builder` labelは3 / 3成功（JSON Command CLI testを追加）

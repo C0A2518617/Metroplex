@@ -37,6 +37,13 @@ struct RoadActivityConfig {
     // fill it without paying to construct routes that cannot be drawn.
     std::size_t maximum_origin_segments = 640U;
     std::size_t maximum_route_legs = 8U;
+    // Zero-flow playable fixtures may still request a bounded inhabited-city
+    // presentation baseline before the first aggregate assignment cadence.
+    // Ordinary simulation keeps the existing one-car/no-pedestrian minimum;
+    // deterministic store captures can raise it without inventing transport
+    // state or creating persistent agents.
+    std::size_t minimum_vehicles_per_origin = 1U;
+    std::size_t minimum_pedestrians_per_origin = 0U;
     double minimum_visible_flow = 0.25;
     // Candidate origin roads are queried beyond the guard bounds so a trip
     // that started offscreen can enter without being created by the camera.

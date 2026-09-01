@@ -141,9 +141,16 @@ def main() -> int:
                   "English UI is missing static translations: " +
                   repr(missing_static_translations[:10]))
     check.require(all(token in html for token in (
-                      'id="languageSettings"', 'id="uiLanguage"',
+                      'id="systemSettingsLayer"', 'id="systemLanguage"',
                       '<script src="localization.js"></script>')),
-                  "Web UI is missing the Japanese/English language selector")
+                  "Web settings are missing the Japanese/English language selector")
+    check.require(all(token in html for token in (
+                      'data-ui-theme="civic95"',
+                      'Complete Civic Desktop 95 surface migration',
+                      '.modal-window,\n.article-window,\n.data-window,\n.menu-window,',
+                      '.chart-box,\n.road-builder-section,\n.vbar-track',
+                      '.chart-tip,\n.budget-tip,\n.tip,\n.status .slabel')),
+                  "player-facing Web surfaces have regressed from the unified Civic Desktop 95 theme")
     check.require(html.index('src="localization.js"') < html.index('src="runtime.js"'),
                   "localization must load before the native WebView runtime")
     runtime = (web_root / "runtime.js").read_text(encoding="utf-8")
@@ -156,8 +163,22 @@ def main() -> int:
                       'bool web_pause_menu_open = false;',
                       'pauseMenuOpen', 'if (web_ui_enabled)')),
                   "pause menu is not fully owned and synchronized by the WebView UI")
-    check.require("setting: 'PauseSettings'" not in runtime and "exit: 'PauseExit'" not in runtime,
-                  "Web pause subviews still open duplicate native settings or exit menus")
+    check.require("setting: 'PauseSettings'" in runtime and "exit: 'PauseExit'" not in runtime,
+                  "Web pause settings are not routed to the authoritative Web settings screen")
+    check.require(all(token in html for token in (
+                      'id="newWorldLayer"', 'id="systemSettingsLayer"',
+                      'id="demoEndingLayer"', 'window.applySystemScreens',
+                      'data-system-control="NewGameConfirm"',
+                      'data-system-control="SettingsBack"',
+                      'data-system-control="DemoContinueToFull"')) and
+                  'window.applySystemScreens?.(state)' in runtime and
+                  all(token in native_app for token in (
+                      'web_ui_screen_name(player_ui.screen)',
+                      r'\"newWorld\"', r'\"settings\"', r'\"demoEnding\"',
+                      'native_player_ui_visible = false',
+                      'renderer.set_player_ui_mesh({})')) and
+                  'set_visible(false)' not in native_app,
+                  "New World, settings, or demo-ending still depend on the legacy native UI")
     check.require('sourceText(contextChip.textContent' in runtime and
                   'sourceText(genreChip.textContent)' in runtime and
                   'uiSource(document.querySelector' in html,
@@ -191,6 +212,33 @@ def main() -> int:
                       '<option value="120">直近10年</option>', '<option value="0">全履歴</option>',
                       'min = min < 0 ? min - pad', 'const fillBase = min <= 0 && max >= 0 ? yAt(0) : y1')),
                   "statistics UI is missing selectable history periods or signed-axis rendering")
+    check.require(all(token in html for token in (
+                      'id="chartCompare"', 'id="statsScaleLabel"',
+                      'let chartComparisonMonth = null', 'function formatDelta(',
+                      'id="chartCompareMarker"', 'comparisonIndex',
+                      "statsChart.addEventListener('click'")),
+                  "statistics UI is missing pinned before/after comparison or scale readout")
+    check.require(all(token in html for token in (
+                      'function formatComparisonDetail(',
+                      'function formatTooltipComparison(',
+                      'function formatPolicyAnnotation(',
+                      "'住宅税率','Residential tax rate'",
+                      "'オフィス税率','Office tax rate'",
+                      'changed from ${before} to ${after}',
+                      '基準値 ${formatVal(baseline',
+                      'Baseline ${formatVal(baseline')) and
+                  '政策: ${annotation.label}' not in html and
+                  "return '±0'" not in html,
+                  "statistics copy has regressed to mixed-language fragments or ambiguous deltas")
+    check.require(all(token in html for token in (
+                      'data-series="childPopulation"', 'data-series="workingAgePopulation"',
+                      'data-series="seniorPopulation"', 'data-chart="gdp"',
+                      'data-chart="landValue"', 'id="landValueSubs"',
+                      'id="chartEmpty"', 'id="chartSummary"',
+                      'function drawChart(key)', 'availableCount === 0',
+                      'nonnegativeHistory')) and
+                  'GDP（未接続）' not in html and '地価（未接続）' not in html,
+                  "statistics UI still has disconnected age, output, land-value, or fake empty-history graphs")
     check.require('.slice(-12)' not in html,
                   "statistics UI still discards retained history before period selection")
     check.require(all(token in native_app for token in (
@@ -213,6 +261,36 @@ def main() -> int:
                       '"demandResidential"', '"demandOffice"', '"rejectionPressure"',
                       '"rejectionFreight"', '"revenue"', '"expenses"')),
                   "native history snapshot is missing labor, housing, demand, or finance series")
+    check.require(all(token in native_app for token in (
+                      '"childPopulation"', '"workingAgePopulation"', '"seniorPopulation"',
+                      '"economicOutput"', '"landValueResidential"',
+                      '"landValueCommercial"', '"landValueIndustrial"',
+                      '"landValueOffice"', '"landValueGeneral"')),
+                  "native history snapshot is missing age, output, or land-value series")
+    check.require(all(token in html for token in (
+                      'data-chart="policyTax"', 'data-chart="policyFunding"',
+                      'data-funding-index="0"', 'type:\'financeFunding\'',
+                      'id="chartAnnotations"', 'policyAnnotations',
+                      'effectiveTaxRates', 'effectiveCivicFunding')) and
+                  '維持費の個別設定はまだシミュレーションへ接続されていません' not in html,
+                  "city-management alpha is missing connected service budgets, effective policy values, or graph annotations")
+    check.require(all(token in native_app for token in (
+                      '"financeFunding"', 'SetFundingCommand',
+                      '"taxRateResidentialTarget"', '"taxRateResidentialEffective"',
+                      '"fundingEducationTarget"', '"fundingEducationEffective"',
+                      'policyTransitionActive')),
+                  "native city-management bridge is missing delayed policy history or service-budget commands")
+    check.require(all(token in html for token in (
+                      'data-chart="policyOutcomes"', 'id="policyOutcomeSubs"',
+                      'outcomePublicSafety', 'outcomeHealth', 'outcomeHumanCapital',
+                      'outcomeFireService', 'outcomePoliceService')) and
+                  all(token in native_app for token in (
+                      '"outcomePublicSafety"', '"outcomeHealth"', '"outcomeHumanCapital"',
+                      '"outcomeFireService"', '"outcomePoliceService"')) and
+                  all(token in runtime for token in (
+                      'civic.public_safety.outcome', 'civic.health.outcome',
+                      'civic.education.outcome', 'quantitativeCause')),
+                  "city-management beta is missing policy outcomes history or numeric advisor diagnosis")
 
     forbidden = sorted(
         path for path in web_root.rglob("*")

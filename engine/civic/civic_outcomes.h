@@ -42,6 +42,17 @@ struct CivicOutcomeConfig {
     double health_modifier_min = 0.90;
     double health_modifier_max = 1.06;
     double utility_health_stress_sensitivity = 0.30;
+    double initial_public_safety = 0.78;
+    double public_safety_floor = 0.20;
+    double public_safety_ceiling = 0.98;
+    double public_safety_target_floor = 0.28;
+    double public_safety_service_gain = 0.62;
+    double public_safety_improvement_rate = 0.004;
+    double public_safety_degradation_rate = 0.003;
+    double public_safety_neutral = 0.78;
+    double public_safety_sensitivity = 0.08;
+    double public_safety_modifier_min = 0.90;
+    double public_safety_modifier_max = 1.06;
 };
 
 struct CivicOutcomeChunkState {
@@ -53,6 +64,11 @@ struct CivicOutcomeChunkState {
     double health_target = 0.78;
     double health = 0.78;
     double health_modifier = 1.0;
+    double fire_service_ratio = 1.0;
+    double police_service_ratio = 1.0;
+    double public_safety_target = 0.78;
+    double public_safety = 0.78;
+    double public_safety_modifier = 1.0;
     std::uint64_t update_count = 0;
 };
 
@@ -67,6 +83,12 @@ struct CivicOutcomeSummary {
     double health_max = 1.0;
     std::array<double, economy::SectorCount> human_capital_modifier{1.0, 1.0, 1.0};
     double health_modifier = 1.0;
+    double fire_service_mean = 1.0;
+    double police_service_mean = 1.0;
+    double public_safety_min = 1.0;
+    double public_safety_mean = 1.0;
+    double public_safety_max = 1.0;
+    double public_safety_modifier = 1.0;
     std::uint64_t weighted_population = 0;
     std::uint64_t update_count = 0;
 };
@@ -130,8 +152,10 @@ private:
     [[nodiscard]] std::uint64_t service_fingerprint() const noexcept;
     [[nodiscard]] double human_capital_target(std::size_t index, double education_ratio) const noexcept;
     [[nodiscard]] double health_target(std::size_t index, double healthcare_ratio) const noexcept;
+    [[nodiscard]] double public_safety_target(double fire_ratio, double police_ratio) const noexcept;
     [[nodiscard]] double human_capital_modifier(double value, std::size_t sector) const noexcept;
     [[nodiscard]] double health_modifier(double value) const noexcept;
+    [[nodiscard]] double public_safety_modifier(double value) const noexcept;
     void derive_targets();
     void publish_modifiers();
     void rebuild_summary();

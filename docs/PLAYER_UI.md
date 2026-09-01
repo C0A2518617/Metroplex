@@ -34,8 +34,15 @@ The cards use translucent acrylic and layered shadows. A true backdrop-blur pass
 - Demolition: selecting the tool and clicking a road queues `RemoveRoadCommand`.
 - Inspect: the `?` button in the city block selects roads, buildings, parcels, stations, depots, rail services, civic facilities, utilities, and municipalities through generation-checked inspection models.
 - Data: Development, Land Value, Transportation, Rail Ridership, Freight, Utilities, Civic, and Economy switch existing snapshot-backed overlays.
-- Pause, 1x, 2x, and 4x use `SetSimulationSpeedCommand`. Space and Escape remain consistent shortcuts.
-- Quick Save uses the authoritative `SaveManager` quick-save slot. Metropolitan Overview changes the existing camera zoom and restores the prior view when toggled again.
+- Number keys 0–9 (including numpad) select Stop / 1x / 2x / 10x / 20x / 30x / 40x / 50x / 75x / 100x through `SetSimulationSpeedCommand`. Space and Escape remain consistent shortcuts.
+- Save writes the active city's authoritative normal save. The title and pause
+  menus open a city-grouped picker containing the normal save and up to three
+  autosave recovery generations; the selected catalog ID is restored through
+  the same authoritative city-state path as Continue. Legacy fixed-slot saves
+  are labelled as imports rather than exposing Quick/Manual as product
+  concepts. Metropolitan Overview changes the existing camera zoom and
+  restores the prior view when toggled again.
+- Construction Assist exposes one global `Anarchy` toggle in road, building, rail, emergency, utility, and education construction contexts. While active it bypasses spatial and environmental placement policy (road access, occupied footprints, grade/water rejection, and rail connection/port rules), but never bypasses available municipal funds. Finite coordinates, positive dimensions, and non-zero network spans remain mandatory so the authoritative save cannot be corrupted. Anarchy is transient and returns to off on New Game or Load.
 
 Developer hotkeys remain available, but ordinary construction and data-view selection no longer depends on them.
 
@@ -43,7 +50,7 @@ Developer hotkeys remain available, but ordinary construction and data-view sele
 
 Commands are drained in sequence order. UI timing, hover state, and frame rate are not included in simulation hashes. Selection references carry a generation and are invalidated on cancel or source rebuild, preventing stale inspection panels from dereferencing removed entities. Notifications deduplicate by message, severity, and optional location, then expire by simulation tick rather than wall-clock frame count.
 
-UI state is intentionally not serialized. Save/load restores simulation state, after which the view model and visual projections are rebuilt. The command queue should be drained before a save request; queued commands are not silently serialized.
+UI state is intentionally not serialized. Save/load restores simulation state, after which the view model and visual projections are rebuilt. This includes resetting Anarchy to off. The command queue should be drained before a save request; queued commands are not silently serialized.
 
 ## Presentation authority and current limits
 

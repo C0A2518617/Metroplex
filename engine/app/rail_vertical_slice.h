@@ -60,6 +60,10 @@ public:
     [[nodiscard]] bool train_loaded() const noexcept { return train_loaded_; }
     [[nodiscard]] bool train_operating() const noexcept { return train_visible_; }
     [[nodiscard]] std::span<const rail::RailVehiclePose> train_poses() const noexcept;
+    [[nodiscard]] std::optional<rail::RailVehicleRuntimePersistentState>
+    capture_train_runtime_state() const;
+    [[nodiscard]] bool restore_train_runtime_state(const rail::RailNetwork&,
+        const rail::RailVehicleRuntimePersistentState&, std::string* error = nullptr);
     [[nodiscard]] assets::AssetRevision dependency() const noexcept { return dependency_; }
     // The ready station preset is an immutable binding candidate.  Placement
     // owns the resulting copy on its individual RailStation; it is never a
@@ -109,7 +113,9 @@ public:
     // rebuilt only at the simulation pose cadence and is never appended to
     // the static topology mesh.
     bool build_train_visuals(graphics::RoadRenderMesh& train_mesh,
-        RailVerticalSliceMeshMetrics* metrics = nullptr) const;
+        RailVerticalSliceMeshMetrics* metrics = nullptr,
+        rail::RailServiceId hidden_service = 0U,
+        std::uint32_t hidden_trainset = ~0U) const;
 
     // Compatibility composition used by focused non-renderer tests.  Runtime
     // rendering should call the two methods above independently.

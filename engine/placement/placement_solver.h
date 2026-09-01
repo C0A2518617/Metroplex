@@ -57,9 +57,15 @@ struct PlacementResult {
     bool aligned_to_road = false;
 };
 
+struct PlacementRules {
+    bool require_road_connection = true;
+    bool reject_obstacle_collisions = true;
+};
+
 [[nodiscard]] PlacementResult solve(
     const PlacementRequest& request,
     const transport::RoadNetworkSource& roads,
-    std::span<const PlacementObstacle> obstacles = {});
+    std::span<const PlacementObstacle> obstacles = {},
+    PlacementRules rules = {});
 
 } // namespace metroplex::placement

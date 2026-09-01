@@ -278,15 +278,40 @@ int main() {
         CHECK(commuterPreset.cars[i].motor == motor);
     }
     const auto trainVisual = graphics::build_commuter_train_visual(commuterPreset, {});
-    CHECK(trainVisual.vertices.size() == 160 && trainVisual.indices.size() == 480);
+    CHECK(trainVisual.vertices.size() > 2'000 && trainVisual.indices.size() > 6'000);
     CHECK(trainVisual.structural_values.size() == trainVisual.vertices.size());
     CHECK(std::all_of(trainVisual.vertices.begin(), trainVisual.vertices.end(),
-        [](const auto& vertex) { return vertex.road_flags == 0U; }));
+        [&](const auto& vertex) {
+            const auto surface = (vertex.road_flags >>
+                graphics::road_render_surface_shift) & 0xffU;
+            return surface <= graphics::rail_train_tail_light_surface;
+        }));
+    CHECK(std::all_of(trainVisual.structural_values.begin(),
+        trainVisual.structural_values.end(), [](const auto value) {
+            return value == graphics::rail_train_visual_code;
+        }));
     const auto silverVertices = std::count_if(trainVisual.vertices.begin(), trainVisual.vertices.end(),
-        [](const auto& vertex) { return vertex.color[0] == 0.70F && vertex.color[1] == 0.74F; });
-    const auto orangeVertices = std::count_if(trainVisual.vertices.begin(), trainVisual.vertices.end(),
-        [](const auto& vertex) { return vertex.color[0] == 0.95F && vertex.color[1] == 0.35F; });
-    CHECK(silverVertices == 80 && orangeVertices == 80);
+        [](const auto& vertex) { return vertex.color[0] == 0.64F && vertex.color[1] == 0.68F; });
+    const auto blueVertices = std::count_if(trainVisual.vertices.begin(), trainVisual.vertices.end(),
+        [](const auto& vertex) { return vertex.color[0] == 0.02F && vertex.color[1] == 0.46F; });
+    const auto bogieVertices = std::count_if(trainVisual.vertices.begin(), trainVisual.vertices.end(),
+        [](const auto& vertex) { return vertex.color[0] == 0.095F && vertex.color[1] == 0.105F; });
+    std::array<std::size_t, 4U> trainSurfaceVertices{};
+    float trainMinimumY = std::numeric_limits<float>::max();
+    float trainMaximumY = std::numeric_limits<float>::lowest();
+    for (const auto& vertex : trainVisual.vertices) {
+        const auto surface = (vertex.road_flags >>
+            graphics::road_render_surface_shift) & 0xffU;
+        if (surface < trainSurfaceVertices.size())
+            ++trainSurfaceVertices[surface];
+        trainMinimumY = std::min(trainMinimumY, vertex.position[1]);
+        trainMaximumY = std::max(trainMaximumY, vertex.position[1]);
+    }
+    CHECK(silverVertices > 0 && blueVertices > 0 && bogieVertices > 0);
+    CHECK(trainSurfaceVertices[graphics::rail_train_window_light_surface] > 0U);
+    CHECK(trainSurfaceVertices[graphics::rail_train_head_light_surface] == 8U);
+    CHECK(trainSurfaceVertices[graphics::rail_train_tail_light_surface] == 8U);
+    CHECK(trainMaximumY - trainMinimumY > 4.5F);
     const auto deterministicTrainVisual = graphics::build_commuter_train_visual(commuterPreset, {});
     CHECK(deterministicTrainVisual.indices == trainVisual.indices);
     CHECK(std::memcmp(deterministicTrainVisual.vertices.data(), trainVisual.vertices.data(),
@@ -294,6 +319,9 @@ int main() {
     graphics::RailPresetPlacement invalidPlacement{};
     invalidPlacement.heading_radians = std::numeric_limits<double>::quiet_NaN();
     CHECK(graphics::build_commuter_train_visual(commuterPreset, invalidPlacement).vertices.empty());
+    auto visuallyInvalidTrain = commuterPreset;
+    visuallyInvalidTrain.cars.front().length = 8.0;
+    CHECK(graphics::build_commuter_train_visual(visuallyInvalidTrain, {}).vertices.empty());
     rail::StationComponent platformA{rail::StationComponentType::Platform, 10};
     platformA.asset = reference;
     platformA.connections = {20, 30};
@@ -947,7 +975,8 @@ int main() {
         staticVisualRevisionBeforeFirstTrainTick);
     CHECK(verticalSlice.train_visual_revision() >
         trainVisualRevisionBeforeFirstTrainTick);
-    for (std::uint32_t tick = 1U; tick < 100U; ++tick) verticalSlice.tick(network);
+    // 20 s dwell + 5 s running at the product's real 20 Hz cadence.
+    for (std::uint32_t tick = 1U; tick < 500U; ++tick) verticalSlice.tick(network);
     CHECK(verticalSlice.train_poses().front().x > initialTrainX + 1.0);
     CHECK(network.set_service_state(1U, rail::RailOperatingState::Suspended));
     verticalSlice.tick(network);
@@ -963,7 +992,8 @@ int main() {
     CHECK(verticalSlice.append_visuals(combinedRailMesh, network, 5.0,
         0.0, 0.0, 0.0, &verticalMetrics));
     CHECK(verticalSlice.revision() == revisionBeforeRailVisualAppend);
-    CHECK(verticalMetrics.vertices == 320U && verticalMetrics.indices == 1'200U);
+    CHECK(verticalMetrics.vertices > 2'000U && verticalMetrics.vertices < 20'000U);
+    CHECK(verticalMetrics.indices > 6'000U && verticalMetrics.indices < 60'000U);
     CHECK(verticalMetrics.additional_draws == 0U && verticalMetrics.additional_uploads == 0U);
     CHECK(combinedRailMesh.vertices.size() == baseRailVertices + verticalMetrics.vertices);
     CHECK(combinedRailMesh.structural_values.size() == combinedRailMesh.vertices.size());
@@ -985,6 +1015,14 @@ int main() {
         dynamicTrainMetrics.additional_uploads == 1U);
     CHECK(dynamicTrainMesh.vertices.size() == dynamicTrainMetrics.vertices &&
         dynamicTrainMesh.indices.size() == dynamicTrainMetrics.indices);
+    graphics::RoadRenderMesh cabTrainMesh;
+    app::RailVerticalSliceMeshMetrics cabTrainMetrics;
+    const auto cabPose = verticalSlice.train_poses().front();
+    CHECK(verticalSlice.build_train_visuals(cabTrainMesh, &cabTrainMetrics,
+        cabPose.service_id, cabPose.trainset_index));
+    CHECK(cabTrainMesh.vertices.empty() && cabTrainMesh.indices.empty());
+    CHECK(cabTrainMetrics.additional_draws == 0U &&
+        cabTrainMetrics.additional_uploads == 1U);
 
     app::RailVerticalSliceRuntime reloadedVerticalSlice;
     CHECK(reloadedVerticalSlice.load_station(verticalStationPath, restarted, &error));
@@ -1016,7 +1054,7 @@ int main() {
         restoredGeneratedTrain.train_poses().size() == 1U &&
         restoredGeneratedTrain.train_poses().front().valid);
     const auto restoredTrainX = restoredGeneratedTrain.train_poses().front().x;
-    for (std::uint32_t tick = 0U; tick < 100U; ++tick)
+    for (std::uint32_t tick = 0U; tick < 500U; ++tick)
         restoredGeneratedTrain.tick(network);
     CHECK(restoredGeneratedTrain.train_poses().front().x > restoredTrainX + 1.0);
     const auto restoredTrainRevision = restoredGeneratedTrain.revision();
@@ -1065,8 +1103,10 @@ int main() {
     for (std::uint32_t i = 0; i < 1024; ++i) longTrain.cars.push_back({reference, 20, 100, 120, 1, 1, i == 0, "D"});
     const auto trainStart = std::chrono::steady_clock::now(); CHECK(rail::compile_train(longTrain, network, trainRuntime, &error));
     const auto longTrainVisual = graphics::build_commuter_train_visual(longTrain, {});
-    CHECK(longTrainVisual.vertices.size() == 1024U * 16U);
-    CHECK(longTrainVisual.indices.size() == 1024U * 48U);
+    CHECK(longTrainVisual.vertices.size() > 1024U * 250U);
+    CHECK(longTrainVisual.vertices.size() < 1024U * 384U);
+    CHECK(longTrainVisual.indices.size() > 1024U * 600U);
+    CHECK(longTrainVisual.indices.size() < 1024U * 1152U);
     CHECK(longTrainVisual.structural_values.size() == longTrainVisual.vertices.size());
     longTrain.cars.push_back({reference, 20, 100, 120, 1, 1, false, "D"});
     CHECK(graphics::build_commuter_train_visual(longTrain, {}).vertices.empty());

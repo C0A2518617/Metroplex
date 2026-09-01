@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <iomanip>
 #include <sstream>
 #include <utility>
 
@@ -48,7 +49,62 @@ std::uint64_t stable_hash(std::string_view value) noexcept {
     return hash;
 }
 
+std::size_t spin_index(NotificationSeverity severity) noexcept {
+    if (severity == NotificationSeverity::Critical) return 2U;
+    if (severity == NotificationSeverity::Warning) return 1U;
+    return 0U;
+}
+
 std::string headline_for(const AdvisorIssue& issue) {
+    const auto select = [&](std::array<std::string_view, 3> copy) {
+        return std::string{copy[spin_index(issue.severity)]};
+    };
+    if (issue.issue_key == "transport.road_congestion") return select({
+        "Road use remains impressively popular",
+        "Drivers have been given more time to admire the city",
+        "Congestion measures are unnecessary while traffic is stationary"});
+    if (issue.issue_key == "transport.commuting_burden") return select({
+        "The metropolitan area is becoming more connected",
+        "Long commutes are strengthening regional integration",
+        "Housing and employment are now connected by a daily endurance event"});
+    if (issue.issue_key == "rail.capacity" ||
+        issue.issue_key == "rail.unmet_demand") return select({
+        "Public transport is receiving enthusiastic support",
+        "Rail is loved beyond its designed capacity",
+        "Passenger demand is being regulated at the platform entrance"});
+    if (issue.issue_key == "rail.frequency") return select({
+        "Passengers are learning the value of anticipation",
+        "The timetable offers generous reflection time",
+        "Service frequency has made waiting the main part of the journey"});
+    if (issue.issue_key == "economy.labor_shortage") return select({
+        "Employers are enjoying an active recruitment market",
+        "Job vacancies are performing exceptionally well",
+        "The labor market has achieved full employment of recruitment staff"});
+    if (issue.issue_key == "finance.operating_deficit" ||
+        issue.issue_key == "finance.fiscal_distress") return select({
+        "The budget is investing confidently in the future",
+        "Revenue has been given an opportunity to catch up with expenditure",
+        "The administration remains fully funded to explain why services are not"});
+    if (issue.issue_key.starts_with("utility.electricity.")) return select({
+        "Electricity demand is being successfully moderated",
+        "The city is advancing toward accidental energy conservation",
+        "Blackouts have delivered the strongest demand response on record"});
+    if (issue.issue_key.starts_with("utility.sewage.")) return select({
+        "Private sanitation initiative is expanding",
+        "Residents are pioneering alternatives to sewer capacity",
+        "Water-quality indicators have declined to endorse the innovation"});
+    if (issue.issue_key.starts_with("utility.waste.")) return select({
+        "Resident participation in waste management is increasing",
+        "Public collection is being supplemented by private initiative",
+        "Unlicensed disposal has achieved the missing service capacity"});
+    if (issue.issue_key.starts_with("civic.healthcare.")) return select({
+        "Healthcare demand is encouraging preventive behavior",
+        "Full hospitals are raising public health awareness",
+        "Waiting time is now the city's most effective health incentive"});
+    if (issue.issue_key.starts_with("civic.education.")) return select({
+        "Education demand is promoting independent study",
+        "Classroom shortages are developing student self-reliance",
+        "Education demand is beginning to adjust through family departures"});
     switch (stable_hash(issue.issue_key) % 3U) {
     case 0U: return issue.problem;
     case 1U: return issue.problem + " Requires Attention";
@@ -58,11 +114,13 @@ std::string headline_for(const AdvisorIssue& issue) {
 
 std::string body_for(const AdvisorIssue& issue) {
     const auto cause = join_causes(issue.causes);
-    switch ((stable_hash(issue.issue_key) / 3U) % 3U) {
-    case 0U: return cause;
-    case 1U: return issue.problem + ". " + cause + ".";
-    default: return cause + ". Recommended next step: " + issue.recommended_action;
-    }
+    const auto tone = spin_index(issue.severity);
+    const std::array<std::string_view, 3> closing{
+        "The figures remain within the range that can still be described positively.",
+        "The positive interpretation is becoming increasingly specific.",
+        "Further optimism would require revising the measurement method."};
+    return cause + ". " + std::string{closing[tone]} +
+        " Recommended action: " + issue.recommended_action;
 }
 
 NotificationCategory notification_category(AdvisorCategory category) noexcept {
@@ -81,6 +139,30 @@ NotificationCategory notification_category(AdvisorCategory category) noexcept {
 NotificationSeverity ratio_severity(double value, double warning, double critical, bool low_is_bad = false) noexcept {
     if (low_is_bad) return value < critical ? NotificationSeverity::Critical : value < warning ? NotificationSeverity::Warning : NotificationSeverity::Notice;
     return value > critical ? NotificationSeverity::Critical : value > warning ? NotificationSeverity::Warning : NotificationSeverity::Notice;
+}
+
+std::uint8_t high_stage(double value, double strained, double severe,
+    double collapse) noexcept {
+    return value >= collapse ? 3U : value >= severe ? 2U :
+        value >= strained ? 1U : 0U;
+}
+
+std::uint8_t low_stage(double value, double strained, double severe,
+    double collapse) noexcept {
+    return value <= collapse ? 3U : value <= severe ? 2U :
+        value <= strained ? 1U : 0U;
+}
+
+NotificationSeverity stage_severity(std::uint8_t level) noexcept {
+    return level >= 3U ? NotificationSeverity::Critical :
+        level >= 2U ? NotificationSeverity::Warning :
+        level >= 1U ? NotificationSeverity::Notice : NotificationSeverity::Info;
+}
+
+std::string percent(double value, int precision = 0) {
+    std::ostringstream stream;
+    stream << std::fixed << std::setprecision(precision) << value * 100.0 << '%';
+    return stream.str();
 }
 
 } // namespace
@@ -126,9 +208,16 @@ std::vector<AdvisorIssue> diagnose_advisor_issues(const AdvisorInputs& in) {
         "Rail assets are disconnected", {std::to_string(in.disconnected_rail_assets) + " station, depot, or service connection(s) are incomplete"},
         "Open Rail Services and connect the affected assets", screen_target(NavigationTargetKind::OpenRail, UiScreen::RailServices), 0.6);
 
-    if (in.unemployment > 0.12) add(out, "economy.unemployment", AdvisorCategory::Economy,
-        ratio_severity(in.unemployment, 0.12, 0.22), "Unemployment is high", {"Job growth is below the available workforce"},
-        "Review commercial and industrial demand constraints", data_target(DataMetric::Unemployment), in.unemployment);
+    if (in.unemployment > 0.12) {
+        std::vector<std::string> causes{"Job growth is below the available workforce"};
+        if (*std::max_element(in.tax_burden.begin(), in.tax_burden.end()) > 0.35)
+            causes.push_back("Property tax burden is suppressing business or household demand");
+        if (in.maximum_road_volume_capacity > 0.90)
+            causes.push_back("Congestion is reducing access to available jobs");
+        add(out, "economy.unemployment", AdvisorCategory::Economy,
+            ratio_severity(in.unemployment, 0.12, 0.22), "Unemployment is high", std::move(causes),
+            "Review job capacity, tax burden, and commuting access", data_target(DataMetric::Unemployment), in.unemployment);
+    }
     if (in.labor_shortage > 0.12) add(out, "economy.labor_shortage", AdvisorCategory::Economy,
         ratio_severity(in.labor_shortage, 0.12, 0.25), "Employers face a labor shortage", {"Available workers do not meet job demand"},
         "Inspect employment access, housing, and education", data_target(DataMetric::Employment), in.labor_shortage);
@@ -144,9 +233,17 @@ std::vector<AdvisorIssue> diagnose_advisor_issues(const AdvisorInputs& in) {
     if (in.office_demand > 0.70 && in.office_vacancy > 0.45) add(out, "economy.office_vacancy", AdvisorCategory::Economy, NotificationSeverity::Warning,
         "Office capacity is underused", {"Office demand exists, but a large share of office floor space is vacant"},
         "Improve access and education compatibility before zoning more offices", data_target(DataMetric::Vacancy), in.office_vacancy);
-    if (in.office_tax_burden > 0.45) add(out, "economy.office_tax_burden", AdvisorCategory::Finance, NotificationSeverity::Warning,
-        "Office taxation is constraining growth", {"The office tax burden is reducing viability and expansion"},
-        "Open Finance and review the office property tax rate", screen_target(NavigationTargetKind::OpenFinance, UiScreen::Finance), in.office_tax_burden);
+    constexpr std::array tax_use_keys{"residential", "commercial", "industrial", "office"};
+    constexpr std::array tax_use_names{"Residential", "Commercial", "Industrial", "Office"};
+    for (std::size_t index = 0U; index < in.tax_burden.size(); ++index) {
+        if (in.tax_burden[index] <= 0.45) continue;
+        add(out, std::string{"economy."} + tax_use_keys[index] + ".tax_burden",
+            AdvisorCategory::Finance, ratio_severity(in.tax_burden[index], 0.45, 0.70),
+            std::string{tax_use_names[index]} + " taxation is constraining growth",
+            {std::string{tax_use_names[index]} + " tax burden is reducing occupancy, demand, or expansion"},
+            "Open Finance and review the property tax rate",
+            screen_target(NavigationTargetKind::OpenFinance, UiScreen::Finance), in.tax_burden[index]);
+    }
     if (in.logistics_constraint > 0.15) add(out, "freight.logistics_constraint", AdvisorCategory::RailLogistics,
         ratio_severity(in.logistics_constraint, 0.15, 0.35), "Logistics capacity is constraining the economy", {"Freight demand exceeds reachable network capacity"},
         "Inspect freight bottlenecks and gateway access", data_target(DataMetric::FreightBottleneck), in.logistics_constraint);
@@ -187,6 +284,82 @@ std::vector<AdvisorIssue> diagnose_advisor_issues(const AdvisorInputs& in) {
             ratio_severity(in.civic_capacity[index], 0.75, 0.45, true), std::string{civic_names[index]} + " capacity is insufficient",
             {"Coverage exists, but reachable facilities cannot serve current demand"}, "Inspect capacity and expand or fund existing facilities",
             data_target(civic_capacity_metrics[index]), 1.0 - in.civic_capacity[index]);
+    }
+
+    if (in.population > 0U && in.public_safety_outcome < 0.68) add(out,
+        "civic.public_safety.outcome", AdvisorCategory::CivicServices,
+        ratio_severity(in.public_safety_outcome, 0.68, 0.48, true),
+        "Public safety outcomes are deteriorating",
+        {"Public safety is " + percent(in.public_safety_outcome),
+         "Effective fire/police budgets are " + percent(in.effective_civic_funding[0]) + " / " +
+            percent(in.effective_civic_funding[1])},
+        "Review the policy outcome graph, fire coverage, and police coverage",
+        screen_target(NavigationTargetKind::OpenStatistics, UiScreen::Statistics),
+        1.0 - in.public_safety_outcome);
+    if (in.population > 0U && in.health_outcome < 0.65) add(out,
+        "civic.health.outcome", AdvisorCategory::CivicServices,
+        ratio_severity(in.health_outcome, 0.65, 0.45, true),
+        "Population health is deteriorating",
+        {"Health outcome is " + percent(in.health_outcome),
+         "Effective healthcare budget is " + percent(in.effective_civic_funding[2])},
+        "Review healthcare capacity, utilities, and the policy outcome graph",
+        screen_target(NavigationTargetKind::OpenStatistics, UiScreen::Statistics),
+        1.0 - in.health_outcome);
+    if (in.population > 0U && in.human_capital_outcome < 0.55) add(out,
+        "civic.education.outcome", AdvisorCategory::CivicServices,
+        ratio_severity(in.human_capital_outcome, 0.55, 0.38, true),
+        "Human capital is deteriorating",
+        {"Human capital is " + percent(in.human_capital_outcome),
+         "Effective education budget is " + percent(in.effective_civic_funding[3])},
+        "Review education capacity and compare the policy outcome history",
+        screen_target(NavigationTargetKind::OpenStatistics, UiScreen::Statistics),
+        1.0 - in.human_capital_outcome);
+
+    constexpr std::array funding_keys{"fire", "police", "healthcare", "education"};
+    constexpr std::array funding_names{"Fire", "Police", "Healthcare", "Education"};
+    for (std::size_t index = 0U; index < in.effective_civic_funding.size(); ++index) {
+        if (in.population == 0U || in.effective_civic_funding[index] >= 0.75) continue;
+        std::vector<std::string> causes{
+            std::string{funding_names[index]} + " effective funding is below 75%"};
+        if (std::abs(in.target_civic_funding[index] - in.effective_civic_funding[index]) > 0.01)
+            causes.push_back("A recent budget decision is still phasing into service capacity");
+        add(out, std::string{"finance."} + funding_keys[index] + ".underfunded",
+            AdvisorCategory::Finance,
+            ratio_severity(in.effective_civic_funding[index], 0.75, 0.45, true),
+            std::string{funding_names[index]} + " service is underfunded", std::move(causes),
+            "Open Finance and review the public-service budget",
+            screen_target(NavigationTargetKind::OpenFinance, UiScreen::Finance),
+            1.0 - in.effective_civic_funding[index] / 0.75);
+    }
+    if (in.policy_transition_active) {
+        constexpr std::array tax_names{"Residential tax", "Commercial tax", "Industrial tax", "Office tax"};
+        constexpr std::array budget_names{"Fire budget", "Police budget", "Healthcare budget", "Education budget"};
+        double largest_gap = -1.0;
+        std::string transition_detail;
+        for (std::size_t index = 0U; index < in.target_tax_rates.size(); ++index) {
+            const auto gap = std::abs(in.target_tax_rates[index] - in.effective_tax_rates[index]);
+            if (gap > largest_gap) {
+                largest_gap = gap;
+                transition_detail = std::string{tax_names[index]} + ": target " +
+                    percent(in.target_tax_rates[index], 1) + ", effective " +
+                    percent(in.effective_tax_rates[index], 1);
+            }
+        }
+        for (std::size_t index = 0U; index < in.target_civic_funding.size(); ++index) {
+            const auto gap = std::abs(in.target_civic_funding[index] - in.effective_civic_funding[index]);
+            if (gap > largest_gap) {
+                largest_gap = gap;
+                transition_detail = std::string{budget_names[index]} + ": target " +
+                    percent(in.target_civic_funding[index], 1) + ", effective " +
+                    percent(in.effective_civic_funding[index], 1);
+            }
+        }
+        add(out, "finance.policy_transition", AdvisorCategory::Finance, NotificationSeverity::Notice,
+            "Recent policy changes are still phasing in",
+            {transition_detail, "Next 50% phase step in " +
+                std::to_string(in.policy_ticks_until_next_step) + " simulation ticks"},
+            "Use the graph annotations and effective values before changing policy again",
+            screen_target(NavigationTargetKind::OpenStatistics, UiScreen::Statistics), 0.25);
     }
 
     if (in.operating_balance < 0.0) add(out, "finance.operating_deficit", AdvisorCategory::Finance,
@@ -304,11 +477,23 @@ NewsSnapshot NewsFeed::evaluate(std::uint64_t tick, const NewsInputs& inputs) {
         if (inputs.rail_ridership >= 10'000.0) one_shot_keys_.insert("rail.ridership.10000");
         for (std::uint32_t bit = 0; bit < 64U; ++bit) if ((inputs.achieved_milestone_mask & (std::uint64_t{1} << bit)) != 0U)
             one_shot_keys_.insert("milestone.game." + std::to_string(bit));
-        congestion_crisis_ = inputs.maximum_road_volume_capacity >= 1.10;
-        utility_crisis_ = inputs.minimum_utility_service < 0.55;
-        fiscal_distress_ = inputs.fiscal_stress > 0.85;
+        congestion_level_ = high_stage(inputs.maximum_road_volume_capacity,
+            0.90, 1.10, 1.35);
+        utility_level_ = low_stage(inputs.minimum_utility_service,
+            0.85, 0.55, 0.25);
+        fiscal_level_ = high_stage(inputs.fiscal_stress, 0.65, 0.85, 0.97);
+        vacancy_level_ = high_stage(inputs.vacancy, 0.18, 0.30, 0.45);
+        rail_crowding_level_ = high_stage(inputs.rail_unmet_demand,
+            0.10, 0.30, 0.55);
+        labor_shortage_level_ = high_stage(inputs.labor_shortage,
+            0.12, 0.25, 0.45);
+        commuting_level_ = high_stage(inputs.commuting_burden,
+            0.65, 0.85, 0.95);
+        healthcare_level_ = low_stage(inputs.healthcare_capacity,
+            0.75, 0.45, 0.20);
+        education_level_ = low_stage(inputs.education_capacity,
+            0.75, 0.45, 0.20);
         recession_ = inputs.employment > 0.0 && inputs.commercial_activity < 0.35 && inputs.industrial_activity < 0.35;
-        high_vacancy_ = inputs.vacancy > 0.22;
         for (const auto& event : inputs.active_events) {
             active_events_[event.id] = event.name;
         }
@@ -343,27 +528,115 @@ NewsSnapshot NewsFeed::evaluate(std::uint64_t tick, const NewsInputs& inputs) {
     if (inputs.rail_service_count > previous_.rail_service_count) publish(tick, NewsCategory::Rail, NotificationSeverity::Notice,
         "rail.new_service." + std::to_string(inputs.rail_service_count), "New Rail Service Begins Operation", "A new passenger service has joined the city rail network.");
 
-    if (!congestion_crisis_ && inputs.maximum_road_volume_capacity >= 1.10) {
-        congestion_crisis_ = true;
-        publish(tick, NewsCategory::Transportation, NotificationSeverity::Warning, "transport.road_congestion", "Major Congestion Emerges on City Roads", "Traffic demand has exceeded practical capacity on a major corridor.");
-    } else if (congestion_crisis_ && inputs.maximum_road_volume_capacity < 0.85) {
-        congestion_crisis_ = false;
-        publish(tick, NewsCategory::Transportation, NotificationSeverity::Notice, "transport.road_congestion", "Major Congestion Has Eased", "Traffic is moving normally again after earlier network pressure.");
-    }
-    if (!utility_crisis_ && inputs.minimum_utility_service < 0.55) {
-        utility_crisis_ = true;
-        publish(tick, NewsCategory::Utilities, NotificationSeverity::Critical, "utility.crisis", "Utility Crisis Disrupts City Services", "A severe supply shortfall is leaving parts of the city without reliable service.");
-    } else if (utility_crisis_ && inputs.minimum_utility_service > 0.85) {
-        utility_crisis_ = false;
-        publish(tick, NewsCategory::Utilities, NotificationSeverity::Notice, "utility.crisis", "Utility Service Restored", "Capacity and connectivity improvements have ended the utility crisis.");
-    }
-    if (!fiscal_distress_ && inputs.fiscal_stress > 0.85) {
-        fiscal_distress_ = true;
-        publish(tick, NewsCategory::Finance, NotificationSeverity::Critical, "finance.fiscal_distress", "City Finances Enter Severe Distress", "Debt service and operating pressure have pushed the budget into a critical condition.");
-    } else if (fiscal_distress_ && inputs.fiscal_stress < 0.50) {
-        fiscal_distress_ = false;
-        publish(tick, NewsCategory::Finance, NotificationSeverity::Notice, "finance.fiscal_distress", "Fiscal Recovery Takes Hold", "The operating balance and reserves have returned to a more sustainable position.");
-    }
+    const auto update_stage = [&](std::uint8_t& stored_level,
+        std::uint8_t next_level, NewsCategory category, std::string key,
+        std::array<std::string_view, 3> headlines,
+        std::array<std::string_view, 3> summaries,
+        std::string_view recovery_headline, std::string_view recovery_summary) {
+        if (next_level > stored_level) {
+            const auto index = static_cast<std::size_t>(next_level - 1U);
+            publish(tick, category, stage_severity(next_level), std::move(key),
+                std::string{headlines[index]}, std::string{summaries[index]});
+        } else if (next_level == 0U && stored_level != 0U) {
+            publish(tick, category, NotificationSeverity::Info, std::move(key),
+                std::string{recovery_headline}, std::string{recovery_summary});
+        }
+        stored_level = next_level;
+    };
+    update_stage(congestion_level_, high_stage(inputs.maximum_road_volume_capacity,
+        0.90, 1.10, 1.35), NewsCategory::Transportation,
+        "transport.road_congestion",
+        {"Road Users Take Time to Admire the City",
+         "Traffic Speed Extends the Sightseeing Experience",
+         "City Solves Collision Risk by Stopping Traffic"},
+        {"The busiest roads are moving slowly enough for drivers to appreciate details previously seen only by pedestrians.",
+         "Capacity has been exceeded. The administration notes that nobody can accuse the road network of rushing them.",
+         "Traffic is effectively stationary. At least collision speeds have been brought under control."},
+        "Road Users Reluctantly Resume Moving",
+        "Traffic has returned to ordinary speeds, shortening the time available to admire the streetscape.");
+    update_stage(utility_level_, low_stage(inputs.minimum_utility_service,
+        0.85, 0.55, 0.25), NewsCategory::Utilities, "utility.crisis",
+        {"City Makes Unexpected Progress on Conservation",
+         "Utility Shortage Encourages Resident Initiative",
+         "Service Demand Falls Wherever Service Has Disappeared"},
+        {"Supply is below demand, producing efficiency gains that were not included in the policy plan.",
+         "Residents are finding private alternatives to infrastructure that no longer reaches them reliably.",
+         "The shortage has reduced consumption by removing access to the service itself."},
+        "Utility Service Restored",
+        "Capacity and connectivity improvements have ended the involuntary conservation program.");
+    update_stage(fiscal_level_, high_stage(inputs.fiscal_stress, 0.65, 0.85,
+        0.97), NewsCategory::Finance, "finance.fiscal_distress",
+        {"Budget Demonstrates Confidence Beyond Available Revenue",
+         "City Hall Remains Optimistic About Arithmetic",
+         "Fiscal Crisis Creates Strong Demand for Fiscal-Crisis Analysts"},
+        {"Expenditure is growing faster than the funds expected to pay for it.",
+         "Debt service and operating pressure are being described as a temporary difference of perspective.",
+         "The administration remains fully staffed to explain why other services cannot be."},
+        "Fiscal Recovery Takes Hold",
+        "The operating balance and reserves have returned to a range compatible with conventional arithmetic.");
+    update_stage(vacancy_level_, high_stage(inputs.vacancy, 0.18, 0.30, 0.45),
+        NewsCategory::Development, "economy.vacancy",
+        {"Housing Supply Gives Residents Plenty of Choice",
+         "Empty Buildings Preserve Valuable Indoor Air",
+         "Vacancy Problem Solved by Calling It Future Capacity"},
+        {"A growing share of completed floor space is available immediately and for the foreseeable future.",
+         "Development has outpaced occupancy, leaving entire buildings ready for residents who have not arrived.",
+         "Nearly half of developed capacity is empty. Officials emphasize its exceptional readiness."},
+        "Residents Begin Using the Buildings Again",
+        "Vacancy has returned to a level where empty buildings are no longer the city's largest reserve asset.");
+    update_stage(rail_crowding_level_, high_stage(inputs.rail_unmet_demand,
+        0.10, 0.30, 0.55), NewsCategory::Rail, "rail.overcrowding",
+        {"Rail Remains Extremely Popular",
+         "Full Trains Receive Another Vote of Confidence",
+         "Rail Capacity Problem Eases as Passengers Fail to Board"},
+        {"Some passenger demand cannot be served, confirming that people continue to want trains.",
+         "Crowding has reached the point where standing room is now a theoretical unit of capacity.",
+         "More than half of rail demand is unmet. Platform access is now regulating ridership on behalf of the timetable."},
+        "Rail Passengers Recover Personal Space",
+        "Capacity and demand are once again close enough for boarding to be considered part of the journey.");
+    update_stage(labor_shortage_level_, high_stage(inputs.labor_shortage,
+        0.12, 0.25, 0.45), NewsCategory::Economy, "economy.labor_shortage",
+        {"Job Market Thrives, Applicants Remain Optional",
+         "Employers Enjoy an Extended Recruitment Season",
+         "Vacancies Achieve Record Employment"},
+        {"There are plenty of jobs. The smaller issue is finding people able to fill them.",
+         "Open positions are remaining open long enough to become established members of the organization.",
+         "Recruitment teams have full workloads even where the actual jobs remain empty."},
+        "Employers Report Arrival of Employees",
+        "The labor shortage has eased and vacancies are returning to their intended temporary role.");
+    update_stage(commuting_level_, high_stage(inputs.commuting_burden,
+        0.65, 0.85, 0.95), NewsCategory::Transportation,
+        "transport.commuting_burden",
+        {"Longer Commutes Strengthen Metropolitan Unity",
+         "Residents Gain Daily Time to Reflect on Housing Choices",
+         "Commuting Becomes the City's Largest Shared Activity"},
+        {"Workers are personally connecting distant homes and workplaces every day.",
+         "Travel now takes long enough to reconsider why the cheaper home was cheaper.",
+         "Almost the entire practical journey budget is consumed by reaching work and returning from it."},
+        "Commuters Lose Some Reflection Time",
+        "Travel burden has eased, returning part of the day to activities unrelated to transportation.");
+    update_stage(healthcare_level_, low_stage(inputs.healthcare_capacity,
+        0.75, 0.45, 0.20), NewsCategory::Civic,
+        "civic.healthcare.capacity",
+        {"Hospital Demand Raises Preventive Awareness",
+         "Full Hospitals Encourage Residents Not to Get Sick",
+         "Healthcare Waiting Time Becomes Primary Treatment"},
+        {"Capacity is tight enough for residents to take prevention more seriously.",
+         "Long waits are communicating the importance of personal health with unusual clarity.",
+         "Most demand cannot be served. The strongest available intervention is avoiding care altogether."},
+        "Hospitals Resume Treating Patients",
+        "Available capacity has returned to a level where prevention is no longer the only prompt option.");
+    update_stage(education_level_, low_stage(inputs.education_capacity,
+        0.75, 0.45, 0.20), NewsCategory::Civic,
+        "civic.education.capacity",
+        {"School Shortage Expands Independent Study",
+         "Classroom Limits Build Student Self-Reliance",
+         "Education Demand Begins Correcting Through Departures"},
+        {"Some students are receiving an unscheduled opportunity to learn independently.",
+         "Education capacity is low enough for family logistics to become part of the curriculum.",
+         "Service demand is expected to fall as affected households consider leaving the city."},
+        "Schools Find Room for Students",
+        "Education capacity has recovered and independent study is optional again.");
     if (!recession_ && inputs.employment > 0.0 && inputs.commercial_activity < 0.35 && inputs.industrial_activity < 0.35) {
         recession_ = true;
         publish(tick, NewsCategory::Economy, NotificationSeverity::Warning, "economy.recession", "City Economy Enters a Downturn", "Industrial and commercial activity have both fallen sharply.");
@@ -371,11 +644,6 @@ NewsSnapshot NewsFeed::evaluate(std::uint64_t tick, const NewsInputs& inputs) {
         recession_ = false;
         publish(tick, NewsCategory::Economy, NotificationSeverity::Notice, "economy.recession", "Economic Recovery Broadens", "Business activity is recovering from the recent downturn.");
     }
-    if (!high_vacancy_ && inputs.vacancy > 0.22) {
-        high_vacancy_ = true;
-        publish(tick, NewsCategory::Development, NotificationSeverity::Warning, "economy.vacancy", "Vacancy Rises Across Developed Districts", "A growing share of homes and workplaces is standing empty.");
-    } else if (high_vacancy_ && inputs.vacancy < 0.12) high_vacancy_ = false;
-
     std::unordered_map<std::uint64_t, std::string> current_events;
     for (const auto& event : inputs.active_events) {
         current_events[event.id] = event.name;

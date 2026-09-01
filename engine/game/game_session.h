@@ -11,6 +11,11 @@
 
 namespace metroplex::game {
 
+inline constexpr std::uint32_t realtime_simulation_ticks_per_second = 20U;
+inline constexpr std::uint32_t realtime_seconds_per_city_month = 120U;
+inline constexpr std::uint32_t realtime_ticks_per_city_month =
+    realtime_simulation_ticks_per_second * realtime_seconds_per_city_month;
+
 enum class GameMode : std::uint8_t { Standard, Sandbox, Demo };
 enum class DemoState : std::uint8_t { NotApplicable, Active, Ending, Ended };
 enum class Difficulty : std::uint8_t { Easy, Normal, Hard };
@@ -59,11 +64,17 @@ struct DifficultyConfig {
 struct GameRules {
     GameMode mode = GameMode::Standard;
     Difficulty difficulty = Difficulty::Normal;
+    // Stable identity for the city across renames and save generations.
+    // Legacy saves leave this empty and receive an identity when imported.
+    std::string city_id;
     std::string city_name = "Metroplex";
     std::string region_name = "Metroplex Region";
     std::uint64_t seed = 0x4D4554524F504C58ULL;
     std::uint64_t start_year = 1'950;
-    std::uint32_t ticks_per_month = 8;
+    // A city month lasts two real minutes at 1x. Simulation speed still
+    // accelerates the city calendar, while the presentation-only solar clock
+    // remains independent from 2x/4x.
+    std::uint32_t ticks_per_month = realtime_ticks_per_city_month;
     std::uint32_t months_per_year = 12;
     std::uint32_t maximum_game_year = 0;
     std::uint64_t maximum_elapsed_ticks = 0;

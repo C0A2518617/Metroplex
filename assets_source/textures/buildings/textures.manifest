@@ -29,3 +29,16 @@ texture|27|woodsleepers_greenly|woodsleepers_greenly.jpg|BaseColor|unknown|user-
 texture|28|woodsleepers_whity|woodsleepers_whity.jpg|BaseColor|unknown|user-provided workplace|unspecified
 texture|29|iron_fence|iron_fence.png|BaseColor|unknown|user-provided workplace|unspecified
 texture|30|iron_plate|iron_plate.png|BaseColor|unknown|user-provided workplace|unspecified
+texture|31|roof_metal_faded_corrugated_01|roof_metal_faded_corrugated_01.png|BaseColor|user|ChatGPT Image 2026-08-27|user-provided
+texture|32|roof_waterproof_concrete_01|roof_waterproof_concrete_01.png|BaseColor|user|ChatGPT Image 2026-08-27|user-provided
+texture|33|roof_metal_folded_factory_01|roof_metal_folded_factory_01.png|BaseColor|user|ChatGPT Image 2026-08-27|user-provided
+texture|34|wall_mortar_light_01|wall_mortar_light_01.png|BaseColor|user|ChatGPT Image 2026-08-27|user-provided
+texture|35|wall_siding_masonry_white_01|wall_siding_masonry_white_01.png|BaseColor|user|ChatGPT Image 2026-08-27|user-provided
+texture|36|wall_siding_lap_white_01|wall_siding_lap_white_01.png|BaseColor|user|ChatGPT Image 2026-08-27|user-provided
+texture|37|wall_tile_beige_01|wall_tile_beige_01.png|BaseColor|user|ChatGPT Image 2026-08-27|user-provided
+texture|38|wall_corrugated_metal_galvanized_01|wall_corrugated_metal_galvanized_01.png|BaseColor|user|ChatGPT Image 2026-08-27|user-provided
+texture|39|wall_concrete_stained_01|wall_concrete_stained_01.png|BaseColor|user|ChatGPT Image 2026-08-27|user-provided
+texture|40|ground_compacted_earth_01|../roads/ground_compacted_earth_01.png|BaseColor|user|ChatGPT Image 2026-08-27|user-provided
+texture|41|ground_weedy_soil_01|../roads/ground_weedy_soil_01.png|BaseColor|user|ChatGPT Image 2026-08-27|user-provided
+texture|42|ground_gravel_mixed_01|../roads/ground_gravel_mixed_01.png|BaseColor|user|ChatGPT Image 2026-08-27|user-provided
+texture|43|ground_gravel_mixed_02|../roads/ground_gravel_mixed_02.png|BaseColor|user|ChatGPT Image 2026-08-27|user-provided

@@ -34,6 +34,7 @@ include(CTest)
 include(cmake/MetroplexShaders.cmake)
 
 set(METROPLEX_ENGINE_SOURCES
+    engine/app/population_city_fixture.cpp
     engine/app/rail_vertical_slice.cpp
     engine/app/render_benchmark_rail_fixture.cpp
     engine/core/log.cpp
@@ -116,6 +117,7 @@ set(METROPLEX_ENGINE_SOURCES
     engine/persistence/building_save.cpp
     engine/graphics/generalized_buildings.cpp
     engine/graphics/parcel_buildings.cpp
+    engine/graphics/parcel_life_dressing.cpp
     engine/power/power_utility.cpp
     engine/water/water_utility.cpp
     engine/utilities/starter_utilities.cpp
@@ -209,10 +211,11 @@ if(WIN32 AND METROPLEX_ENABLE_WEB_UI)
 
     add_library(metroplex_web_ui STATIC
         engine/platform/windows/webview2_host.cpp
+        engine/platform/windows/ui_screenshot.cpp
     )
     target_include_directories(metroplex_web_ui PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
     target_link_libraries(metroplex_web_ui PUBLIC
-        metroplex_engine metroplex_webview2_loader ole32 user32 version)
+        metroplex_engine metroplex_webview2_loader ole32 user32 version windowscodecs)
 
     add_executable(metroplex_web_ui_probe
         tools/web_ui_probe/main.cpp
@@ -297,6 +300,14 @@ target_link_libraries(metroplex_tests PRIVATE metroplex_engine)
 
 add_executable(metroplex_core_simulation_tests tests/core_simulation_tests.cpp)
 target_link_libraries(metroplex_core_simulation_tests PRIVATE metroplex_engine)
+
+add_executable(metroplex_population_city_fixture_tests
+    tests/population_city_fixture_tests.cpp)
+target_link_libraries(metroplex_population_city_fixture_tests PRIVATE metroplex_engine)
+
+add_executable(metroplex_parcel_life_dressing_tests
+    tests/parcel_life_dressing_tests.cpp)
+target_link_libraries(metroplex_parcel_life_dressing_tests PRIVATE metroplex_engine)
 
 add_executable(metroplex_asset_station_train_tests tests/asset_station_train_tests.cpp)
 target_link_libraries(metroplex_asset_station_train_tests PRIVATE metroplex_engine)
@@ -501,6 +512,14 @@ if(BUILD_TESTING)
     )
     set_tests_properties(metroplex_ui_icon_asset_verify PROPERTIES LABELS "assets;ui;determinism")
     add_test(NAME metroplex_core_simulation_tests COMMAND metroplex_core_simulation_tests)
+    add_test(NAME metroplex_population_city_fixture_tests
+        COMMAND metroplex_population_city_fixture_tests)
+    set_tests_properties(metroplex_population_city_fixture_tests PROPERTIES
+        LABELS "city;graphics;determinism")
+    add_test(NAME metroplex_parcel_life_dressing_tests
+        COMMAND metroplex_parcel_life_dressing_tests)
+    set_tests_properties(metroplex_parcel_life_dressing_tests PROPERTIES
+        LABELS "building;graphics;determinism")
     add_test(NAME metroplex_asset_station_train_tests COMMAND metroplex_asset_station_train_tests)
     set_tests_properties(metroplex_asset_station_train_tests PROPERTIES LABELS "asset-builder;rail")
     add_test(NAME metroplex_rail_line_builder_tests COMMAND metroplex_rail_line_builder_tests)

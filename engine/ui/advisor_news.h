@@ -92,6 +92,16 @@ struct AdvisorInputs {
     double office_demand = 0.0;
     double office_vacancy = 0.0;
     double office_tax_burden = 0.0;
+    std::array<double, 4> tax_burden{}; // residential, commercial, industrial, office
+    std::array<double, 4> target_civic_funding{1.0, 1.0, 1.0, 1.0};
+    std::array<double, 4> effective_civic_funding{1.0, 1.0, 1.0, 1.0};
+    std::array<double, 4> target_tax_rates{};
+    std::array<double, 4> effective_tax_rates{};
+    bool policy_transition_active = false;
+    std::uint64_t policy_ticks_until_next_step = 0;
+    double health_outcome = 1.0;
+    double human_capital_outcome = 1.0;
+    double public_safety_outcome = 1.0;
     double logistics_constraint = 0.0;
     double vacancy = 0.0;
     std::array<double, 4> development_blocked{}; // residential, commercial, industrial, office
@@ -148,10 +158,15 @@ struct NewsInputs {
     double maximum_road_volume_capacity = 0.0;
     std::size_t rail_service_count = 0;
     double rail_ridership = 0.0;
+    double rail_unmet_demand = 0.0;
     double minimum_utility_service = 1.0;
     double fiscal_stress = 0.0;
     double development_activity = 0.0;
     double vacancy = 0.0;
+    double labor_shortage = 0.0;
+    double commuting_burden = 0.0;
+    double healthcare_capacity = 1.0;
+    double education_capacity = 1.0;
     std::uint64_t achieved_milestone_mask = 0;
     std::span<const NewsEventState> active_events{};
 };
@@ -192,11 +207,16 @@ private:
     NewsInputs previous_{};
     std::unordered_set<std::string> one_shot_keys_;
     std::unordered_map<std::uint64_t, std::string> active_events_;
-    bool congestion_crisis_ = false;
-    bool utility_crisis_ = false;
-    bool fiscal_distress_ = false;
+    std::uint8_t congestion_level_ = 0U;
+    std::uint8_t utility_level_ = 0U;
+    std::uint8_t fiscal_level_ = 0U;
+    std::uint8_t vacancy_level_ = 0U;
+    std::uint8_t rail_crowding_level_ = 0U;
+    std::uint8_t labor_shortage_level_ = 0U;
+    std::uint8_t commuting_level_ = 0U;
+    std::uint8_t healthcare_level_ = 0U;
+    std::uint8_t education_level_ = 0U;
     bool recession_ = false;
-    bool high_vacancy_ = false;
     std::vector<NewsItem> history_;
     NewsSnapshot snapshot_{};
 };

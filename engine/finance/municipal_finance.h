@@ -54,6 +54,10 @@ struct MunicipalFinanceConfig {
     double fiscal_stress_smoothing = 0.20;
     double tax_feedback_smoothing = 0.15;
     double tax_burden_scale = 0.08;
+    // Player policy is adopted immediately, but households, firms and public
+    // services react over city months rather than in the command frame.
+    std::uint32_t policy_period_ticks = 2'400;
+    double policy_response_rate = 0.50;
     std::uint64_t government_id = 1;
     std::uint64_t seed = 0xF15CA1ULL;
 };
@@ -131,6 +135,10 @@ struct MunicipalFinancePersistentState {
     std::uint64_t last_update_tick = 0;
     bool has_update_tick = false;
     double utility_operating_cost = 0.0;
+    std::array<double, 4> effective_tax_rates{};
+    std::array<double, 4> effective_civic_funding{};
+    std::uint64_t policy_period = 0;
+    bool has_policy_period = false;
 };
 
 class MunicipalFinanceSystem {
@@ -143,12 +151,23 @@ public:
     [[nodiscard]] const FiscalExpenditureState& expenditure() const noexcept { return expenditure_; }
     [[nodiscard]] const FiscalMetrics& metrics() const noexcept { return metrics_; }
     [[nodiscard]] double cash_balance() const noexcept { return cash_balance_; }
+    [[nodiscard]] double pending_capital_expenditure() const noexcept {
+        return pending_capital_expenditure_;
+    }
+    [[nodiscard]] double available_construction_cash() const noexcept {
+        return cash_balance_ > pending_capital_expenditure_ ?
+            cash_balance_ - pending_capital_expenditure_ : 0.0;
+    }
     [[nodiscard]] double reserve_balance() const noexcept { return reserve_balance_; }
     [[nodiscard]] double outstanding_debt() const noexcept { return outstanding_debt_; }
     [[nodiscard]] double fiscal_surplus_deficit() const noexcept { return fiscal_surplus_deficit_; }
     [[nodiscard]] double fiscal_stress_index() const noexcept { return fiscal_stress_index_; }
     [[nodiscard]] std::array<double, 4> tax_rates() const noexcept { return tax_rates_; }
     [[nodiscard]] std::array<double, 4> civic_funding() const noexcept { return civic_funding_; }
+    [[nodiscard]] std::array<double, 4> effective_tax_rates() const noexcept { return effective_tax_rates_; }
+    [[nodiscard]] std::array<double, 4> effective_civic_funding() const noexcept { return effective_civic_funding_; }
+    [[nodiscard]] bool policy_transition_active() const noexcept;
+    [[nodiscard]] std::uint64_t policy_period() const noexcept { return policy_period_; }
     [[nodiscard]] std::uint64_t state_hash() const noexcept { return metrics_.state_hash; }
     [[nodiscard]] bool validate_invariants() const noexcept;
 
@@ -159,7 +178,7 @@ public:
     bool record_capital_expenditure(double amount) noexcept;
     void set_utility_operating_cost(double amount) noexcept;
 
-    FiscalMetrics tick(std::uint64_t tick, const world::ChunkWorld& world, const economy::AggregateEconomy& economy,
+    FiscalMetrics tick(std::uint64_t tick, const world::ChunkWorld& world, economy::AggregateEconomy& economy,
         land_use::ResidentialHousingSystem& housing, land_use::GeneralizedLandUseSystem& land_use,
         civic::CivicServiceSystem& civic, const transport::RoadNetworkSource& roads);
 
@@ -167,7 +186,9 @@ public:
     bool restore_persistent_state(const MunicipalFinancePersistentState& state, std::string* error = nullptr);
 
 private:
-    void apply_feedback(land_use::ResidentialHousingSystem& housing, land_use::GeneralizedLandUseSystem& land_use) const;
+    void apply_feedback(economy::AggregateEconomy& economy, land_use::ResidentialHousingSystem& housing,
+        land_use::GeneralizedLandUseSystem& land_use) const;
+    void advance_policy(std::uint64_t tick) noexcept;
     void recompute_hash() noexcept;
     MunicipalFinanceConfig config_{};
     std::vector<FiscalTaxBaseState> tax_bases_;
@@ -183,12 +204,16 @@ private:
     double pending_capital_expenditure_ = 0.0;
     std::array<double, 4> tax_rates_{};
     std::array<double, 4> civic_funding_{};
+    std::array<double, 4> effective_tax_rates_{};
+    std::array<double, 4> effective_civic_funding_{};
     std::array<double, 4> smoothed_tax_burden_{};
     std::uint64_t fiscal_period_ = 0;
     std::uint64_t fiscal_year_ = 0;
     std::uint64_t last_update_tick_ = 0;
     bool has_update_tick_ = false;
     double utility_operating_cost_ = 0.0;
+    std::uint64_t policy_period_ = 0;
+    bool has_policy_period_ = false;
 };
 
 } // namespace metroplex::finance
