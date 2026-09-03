@@ -27,6 +27,51 @@ export interface ConstructionState {
   valid?: boolean;
   reason?: string;
   cost?: number;
+  roadMode?: "Straight" | "Curve" | "Freeform" | "Grid" | string;
+  roadPhase?: string;
+  gridSpacing?: number;
+  gridRoads?: number;
+  positionSnapEnabled?: boolean;
+  angleSnapEnabled?: boolean;
+}
+
+export interface TerrainState {
+  active?: boolean;
+  radius?: number;
+  strength?: number;
+  falloff?: "Smooth" | "Linear" | "Constant" | string;
+  cut?: number;
+  fill?: number;
+  affected?: number;
+  canUndo?: boolean;
+  canRedo?: boolean;
+  underground?: boolean;
+  canInfrastructureUndo?: boolean;
+  canInfrastructureRedo?: boolean;
+}
+
+export interface DevelopmentState {
+  zoneCells?: number;
+  frontageCells?: number;
+  formedParcels?: number;
+  parcels?: number;
+  buildings?: number;
+  underConstruction?: number;
+  population?: number;
+  developmentThreshold?: number;
+  pressureByUse?: number[];
+  vacancyByUse?: number[];
+  powerService?: number;
+  waterService?: number;
+  sewageService?: number;
+  rejectionsByUse?: number[][];
+}
+
+export interface RoadBuilderAsset {
+  key: string;
+  name: string;
+  revision?: number;
+  width?: number;
 }
 
 export interface ConstructionCatalogItem {
@@ -53,6 +98,9 @@ export interface PlayerSnapshot {
   rail?: RailState;
   construction?: ConstructionState;
   roadElevation?: number;
+  terrain?: TerrainState;
+  development?: DevelopmentState;
+  roadBuilder?: { assets?: RoadBuilderAsset[] };
   [key: string]: unknown;
 }
 

@@ -185,9 +185,13 @@ def main() -> int:
                   "host document has regained inline script or style ownership")
     check.require(all(token in modular_app for token in (
                       'rail.track.double', 'rail.station.surface',
-                      'rail.service.rapid', 'protocolVersion')) and
-                  '.mp-feature-tray' in modular_css,
-                  "modular transport feature or typed bridge is missing from the bundle")
+                      'rail.service.rapid', 'road.local', 'zone.residential.0',
+                      'terrain.Raise', 'build.police', 'demolish.road',
+                      'protocolVersion')) and
+                  all(token in modular_css for token in (
+                      '.mp-feature-tray', '.mp-construction-tray',
+                      '.mp-planned-list', '.modular-construction-open .tutorial-card')),
+                  "modular construction features or typed bridge are missing from the bundle")
     check.require('MIT License' in react_license and 'Meta Platforms' in react_license,
                   "bundled React runtime is missing its distribution notice")
     check.require('window.MetroplexUI?.openFeature(key)' in legacy_app and

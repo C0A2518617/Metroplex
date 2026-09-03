@@ -4,7 +4,7 @@ import { sendCommand, sendControl, authoritativeSnapshotStore } from "../../brid
 import { useExternalStore } from "../../state/externalStore";
 import { patchUiSession, uiSessionStore } from "../../state/uiSessionStore";
 import { resolveTransportCatalog, transportCatalog, TransportCategory } from "./catalog";
-import { useEnglishUi } from "./useLocale";
+import { useEnglishUi } from "../shared/useLocale";
 
 const categoryLabels: Record<TransportCategory, [string, string]> = {
   track: ["線路", "Track"],
@@ -43,7 +43,7 @@ export function TransportTray({ close }: FeatureProps) {
     sendControl(control);
   };
   const setElevation = (height: number) => sendCommand("roadElevation", {
-    height: Math.max(-40, Math.min(80, height)),
+    height: Math.max(-12, Math.min(30, height)),
   });
 
   return <section className="mp-feature-tray" aria-label={english ? "Transport construction" : "交通建設"}>

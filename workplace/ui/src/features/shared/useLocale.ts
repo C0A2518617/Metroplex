@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 
 export function useEnglishUi(): boolean {
-  const read = () => window.MetroplexI18n?.locale === "en-US";
+  const read = () => window.MetroplexI18n?.locale?.toLowerCase().startsWith("en") ?? false;
   const [english, setEnglish] = useState(read);
   useEffect(() => {
     const update = () => setEnglish(read());

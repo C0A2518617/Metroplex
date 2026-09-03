@@ -5,6 +5,7 @@ import { patchUiSession } from "./state/uiSessionStore";
 import { transportCatalog, type TransportCategory } from "./features/transport/catalog";
 import "./styles/tokens.css";
 import "./styles/transport.css";
+import "./styles/construction.css";
 
 const host = document.getElementById("metroplexFeatureRoot");
 if (!host) throw new Error("Metroplex feature host is missing");

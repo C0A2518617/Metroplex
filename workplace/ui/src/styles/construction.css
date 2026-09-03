@@ -1,0 +1,115 @@
+.mp-construction-tray {
+  width:min(940px, calc(100% - 24px));
+  overflow:visible;
+}
+.mp-feature-title {
+  display:flex;
+  align-items:center;
+  min-width:max-content;
+  padding:0 9px;
+  color:#fff;
+  font-size:13px;
+  text-shadow:1px 1px #071015;
+}
+.mp-head-spacer { flex:1; }
+.mp-construction-tray .mp-category-tabs {
+  min-width:0;
+  overflow-x:auto;
+  scrollbar-width:thin;
+}
+.mp-construction-tray .mp-category-tabs::before { display:none; }
+.mp-construction-tray .mp-category-tabs button { min-width:max-content; padding-inline:11px; }
+.mp-construction-tray .mp-tool-grid {
+  display:flex;
+  overflow-x:auto;
+  padding:6px;
+  scrollbar-width:thin;
+}
+.mp-construction-tray .mp-tool-card { flex:1 0 170px; min-height:50px; padding:5px 8px; }
+.mp-construction-tray .mp-tool-grid.mp-columns-1 .mp-tool-card { flex:0 1 360px; }
+.mp-construction-tray .mp-tool-grid.mp-columns-2 .mp-tool-card { flex-basis:260px; }
+.mp-construction-tray .mp-assist-bar { min-height:32px; overflow-x:auto; padding-block:3px; scrollbar-width:thin; }
+.mp-construction-tray .mp-assist-bar button { min-height:24px; }
+.mp-construction-tray .mp-assist-more { background:#1d303a; }
+.mp-construction-tray .mp-assist-bar select {
+  min-height:24px;
+  padding:2px 5px;
+  color:var(--mp-ui-text);
+  background:var(--mp-ui-face);
+  border:1px solid;
+  border-color:var(--mp-ui-light) var(--mp-ui-dark) var(--mp-ui-dark) var(--mp-ui-light);
+}
+.mp-construction-tray .mp-selection-summary { min-height:31px; padding-block:3px; }
+.mp-summary-actions { display:flex; gap:4px; }
+.mp-summary-actions button { padding:3px 7px; }
+.mp-card-swatch {
+  display:inline-block;
+  width:11px;
+  height:11px;
+  margin-right:6px;
+  border:1px solid rgba(255,255,255,.55);
+  box-shadow:0 0 5px currentColor;
+  vertical-align:-1px;
+}
+.mp-planned-list {
+  grid-column:1/-1;
+  display:flex;
+  gap:4px;
+  overflow-x:auto;
+  padding-top:3px;
+  scrollbar-width:thin;
+}
+.mp-planned-list span,
+.mp-mode-chip {
+  flex:0 0 auto;
+  padding:3px 7px;
+  color:#8fa1aa;
+  background:#1b2a32;
+  border:1px dashed #506570;
+}
+.mp-mode-chip.active { color:#d8f4ff; border-style:solid; border-color:#4ea5c5; background:#173947; }
+.mp-planned-list-standalone { padding:5px 8px; background:#15242c; border-top:1px solid var(--mp-ui-dark); }
+.mp-empty-category {
+  min-height:49px;
+  display:flex;
+  align-items:center;
+  padding:6px 12px;
+  color:#91a3ac;
+  border-bottom:1px solid var(--mp-ui-dark);
+}
+.mp-empty-category span { flex:1; }
+.mp-empty-category button { padding:4px 8px; }
+.mp-compact-status {
+  min-height:28px;
+  display:flex;
+  align-items:center;
+  gap:8px;
+  padding:4px 8px;
+  color:var(--mp-ui-muted);
+  background:#102f3b;
+  border-top:1px solid var(--mp-ui-dark);
+}
+.mp-compact-status strong { color:#f0f2e9; }
+.mp-compact-status b { margin-left:auto; color:#8de7ff; }
+.mp-status-actions { display:flex; gap:4px; margin-left:auto; }
+.mp-status-actions button { padding:3px 7px; }
+.mp-muted-note { overflow:hidden; color:#8fa1aa; text-overflow:ellipsis; white-space:nowrap; }
+
+/* Construction is a focus state. Keep tutorial guidance, but collapse it to
+   one readable line instead of letting it occupy a second panel-sized block. */
+.modular-construction-open .tutorial-card { width:min(430px,calc(100% - 28px)); padding-bottom:4px; }
+.modular-construction-open .tutorial-copy {
+  margin-top:4px;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+}
+.modular-construction-open .tutorial-hint { display:none; }
+.modular-construction-open .tutorial-progress { margin-top:4px; }
+
+@media (max-width:900px) {
+  .mp-construction-tray .mp-tool-card { flex-basis:190px; }
+  .mp-construction-tray .mp-tool-grid.mp-columns-1 .mp-tool-card { flex-basis:100%; }
+  .mp-feature-title { padding-inline:5px; }
+  .mp-muted-note { display:none; }
+}
