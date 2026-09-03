@@ -86,7 +86,8 @@ ManagementResult apply_rail_service_edit(rail::RailNetwork& network, const RailS
             result.success = result.entity_id != 0U;
         } else {
             if (payload.service == 0U || find_service(network, payload.service) == nullptr) { result.message = "Rail service no longer exists"; return; }
-            if constexpr (std::is_same_v<T, SetRailPatternEdit>) result.success = network.set_service_pattern(payload.service, payload.pattern);
+            if constexpr (std::is_same_v<T, SetRailNameEdit>) result.success = network.set_service_name(payload.service, payload.name);
+            else if constexpr (std::is_same_v<T, SetRailPatternEdit>) result.success = network.set_service_pattern(payload.service, payload.pattern);
             else if constexpr (std::is_same_v<T, SetRailDepotEdit>) result.success = network.assign_depot(payload.service, payload.depot);
             else if constexpr (std::is_same_v<T, SetRailTrainsetsEdit>) result.success = network.assign_trainsets(payload.service, payload.trainsets);
             else if constexpr (std::is_same_v<T, SetRailStateEdit>) result.success = network.set_service_state(payload.service, payload.state);
@@ -94,6 +95,49 @@ ManagementResult apply_rail_service_edit(rail::RailNetwork& network, const RailS
         }
         if (result.message.empty()) result.message = result.success ? "Applied" : "Rail service edit rejected";
     }, edit);
+    return result;
+}
+
+ManagementResult auto_commission_rail_service(rail::RailNetwork& network,
+    rail::RailServiceId service_id, std::uint32_t minimum_trainsets) {
+    ManagementResult result{};
+    result.entity_id = service_id;
+    const auto* service = find_service(network, service_id);
+    if (service == nullptr) {
+        result.message = "Rail service no longer exists";
+        return result;
+    }
+    const auto desired_trainsets = std::max({1U, minimum_trainsets, service->assigned_trainsets});
+    const rail::RailDepot* selected = nullptr;
+    bool connected_depot_found = false;
+    for (const auto& depot : network.depots()) {
+        if (!depot.enabled || !network.depot_has_physical_connection(depot.id)) continue;
+        connected_depot_found = true;
+        std::uint32_t used = 0U;
+        for (const auto& candidate : network.services()) {
+            if (candidate.id != service_id && candidate.depot_id == depot.id)
+                used += candidate.assigned_trainsets;
+        }
+        if (desired_trainsets <= depot.trainset_capacity &&
+            used <= depot.trainset_capacity - desired_trainsets) {
+            if (depot.id == service->depot_id) {
+                selected = &depot;
+                break;
+            }
+            if (selected == nullptr) selected = &depot;
+        }
+    }
+    if (selected == nullptr) {
+        result.message = connected_depot_found ?
+            "Connected rail depots have no free trainset capacity" :
+            "Connect a rail depot to the track before starting this service";
+        return result;
+    }
+    result.success = network.assign_depot(service_id, selected->id) &&
+        network.assign_trainsets(service_id, desired_trainsets) &&
+        network.set_service_state(service_id, rail::RailOperatingState::Active);
+    result.message = result.success ? "Rail service started automatically" :
+        "Rail service could not be started";
     return result;
 }
 

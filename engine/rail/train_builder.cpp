@@ -107,13 +107,16 @@ bool replace_file(const std::filesystem::path& temporary, const std::filesystem:
 
 TrainDocument make_orange_line_commuter_preset(assets::AssetRevision vehicle_asset,
     RailServiceId service_id, std::uint32_t trainsets) {
+    constexpr double acceleration_metres_per_second_squared = 3.0 / 3.6;
+    constexpr double service_deceleration_metres_per_second_squared = 4.0 / 3.6;
     TrainDocument result{"Orange Line 10-car Commuter", {}, trainsets, service_id};
     result.cars.reserve(10);
     for (std::size_t index = 0; index < 10; ++index) {
         const bool lead = index == 0 || index == 9;
         const bool motor = index == 1 || index == 2 || index == 4 || index == 5 || index == 7 || index == 8;
         result.cars.push_back({vehicle_asset, lead ? 19.57 : 19.5,
-            lead ? 143U : 160U, 120.0, 3.0, 5.0, motor, "Orange Line"});
+            lead ? 143U : 160U, 120.0, acceleration_metres_per_second_squared,
+            service_deceleration_metres_per_second_squared, motor, "Orange Line"});
     }
     return result;
 }

@@ -223,6 +223,12 @@ button {
   position:relative;
   transition:.15s ease;
 }
+button.status {
+  padding:0;
+  color:inherit;
+  font:inherit;
+  cursor:pointer;
+}
 .status:hover {
   width:auto;
   min-width:92px;
@@ -313,6 +319,19 @@ button {
   font-size:12px;
 }
 .row:hover { background:rgba(255,255,255,.07); }
+button.row {
+  width:100%;
+  border:0;
+  background:transparent;
+  text-align:left;
+  font:inherit;
+  cursor:pointer;
+}
+button.row.active {
+  color:#fff;
+  background:rgba(55,199,255,.18);
+  box-shadow:inset 3px 0 0 var(--accent);
+}
 .dot { width:9px; height:9px; border-radius:50%; background:var(--accent); flex:none; }
 .feed-item {
   width:100%;
@@ -608,6 +627,12 @@ body.cab-mode #assetBuilderOpen { display:none !important; }
   background:rgba(55,199,255,.16);
   border:1px solid rgba(55,199,255,.4);
 }
+.tool:disabled,
+.side-tab:disabled {
+  opacity:.38;
+  cursor:not-allowed;
+  filter:saturate(.3);
+}
 
 .context-dock {
   position:absolute;
@@ -660,9 +685,10 @@ body.cab-mode #assetBuilderOpen { display:none !important; }
 .rail-line-builder {
   display:none;
   margin-top:8px;
-  padding-top:8px;
-  border-top:1px solid var(--line);
-  min-width:244px;
+  min-width:268px;
+  padding:9px;
+  border:1px solid rgba(55,199,255,.28);
+  background:rgba(10,29,38,.72);
 }
 .rail-line-builder.active { display:block; }
 .rail-line-head {
@@ -675,6 +701,43 @@ body.cab-mode #assetBuilderOpen { display:none !important; }
   font-weight:700;
 }
 .rail-line-count { color:var(--accent); font-variant-numeric:tabular-nums; }
+.rail-line-guide {
+  margin-top:7px;
+  color:#dcecf5;
+  font-size:11px;
+  line-height:1.4;
+}
+.rail-line-progress {
+  display:grid;
+  grid-template-columns:repeat(4,1fr);
+  gap:3px;
+  margin-top:7px;
+}
+.rail-line-step {
+  display:grid;
+  place-items:center;
+  min-height:33px;
+  padding:3px 2px;
+  border:1px solid rgba(255,255,255,.09);
+  color:#718591;
+  font-size:8px;
+  text-align:center;
+}
+.rail-line-step i {
+  display:grid;
+  place-items:center;
+  width:14px;
+  height:14px;
+  border-radius:50%;
+  background:#263944;
+  color:#9db0ba;
+  font-style:normal;
+  font-size:8px;
+}
+.rail-line-step.done { border-color:rgba(80,212,123,.38); color:#a9e7bc; }
+.rail-line-step.done i { background:#2b9250; color:white; }
+.rail-line-step.warn { border-color:rgba(255,179,71,.42); color:#ffd59b; }
+.rail-line-step.warn i { background:#8e642d; color:white; }
 .rail-line-stops {
   display:grid;
   gap:3px;
@@ -707,6 +770,7 @@ body.cab-mode #assetBuilderOpen { display:none !important; }
   white-space:nowrap;
 }
 .rail-line-actions button[data-rail-line-action="finish"] {
+  flex:1;
   border-color:rgba(55,199,255,.45);
   background:rgba(55,199,255,.12);
   color:#c6f1ff;
@@ -719,6 +783,7 @@ body.cab-mode #assetBuilderOpen { display:none !important; }
   line-height:1.35;
 }
 .rail-line-message.invalid { color:#ff8d95; }
+.rail-line-summary { margin-top:5px; color:#93a9b5; font-size:9px; }
 .assist-list {
   display:grid;
   grid-template-columns:repeat(3, 34px);
@@ -846,7 +911,7 @@ body.cab-mode #assetBuilderOpen { display:none !important; }
   min-width:0;
 }
 .context-top .close-x { margin-left:auto; flex:none; }
-.context-grid { display:flex; gap:7px; flex-wrap:wrap; }
+.context-grid { display:flex; gap:7px; flex-wrap:wrap; align-items:stretch; }
 .chip {
   padding:8px 10px; border-radius:9px;
   background:rgba(255,255,255,.055);
@@ -854,6 +919,64 @@ body.cab-mode #assetBuilderOpen { display:none !important; }
   font-size:11px;
 }
 .chip.active { border-color:rgba(55,199,255,.48); background:rgba(55,199,255,.12); }
+.context-grid .chip.build-card {
+  display:grid;
+  grid-template-columns:minmax(78px, 1fr) auto;
+  grid-template-areas:"name price" "summary summary";
+  gap:3px 10px;
+  min-width:158px;
+  text-align:left;
+}
+.build-card .build-card-name { grid-area:name; font-weight:760; color:var(--text); }
+.build-card .build-card-price { grid-area:price; color:#8de7ff; font-weight:780; white-space:nowrap; }
+.build-card .build-card-summary {
+  grid-area:summary;
+  color:var(--muted);
+  font-size:9px;
+  line-height:1.3;
+}
+.context-section-label {
+  flex:0 0 100%;
+  margin-top:2px;
+  color:#93adbc;
+  font-size:9px;
+  font-weight:800;
+  letter-spacing:.09em;
+  text-transform:uppercase;
+}
+.context-section-label.planned { margin-top:6px; padding-top:7px; border-top:1px solid var(--line); color:#8b9298; }
+.context-grid .chip.planned {
+  opacity:.52;
+  border-style:dashed;
+  cursor:not-allowed;
+}
+.context-grid .chip.planned .build-card-price { color:#a4abb0; }
+.tool-details {
+  display:grid;
+  grid-template-columns:repeat(4, minmax(92px, 1fr));
+  gap:6px;
+  margin-top:8px;
+  padding:8px;
+  border:1px solid rgba(55,199,255,.18);
+  border-radius:9px;
+  background:rgba(5,16,22,.48);
+}
+.tool-details[hidden] { display:none; }
+.tool-details .tool-detail-title { grid-column:1 / -1; display:flex; align-items:center; gap:8px; }
+.tool-details .tool-detail-title strong { font-size:11px; }
+.tool-details .tool-detail-title span { margin-left:auto; color:#80e5ff; font-size:10px; font-weight:800; }
+.tool-details .tool-detail {
+  display:grid;
+  gap:2px;
+  padding:5px 6px;
+  border-radius:7px;
+  background:rgba(255,255,255,.035);
+}
+.tool-details .tool-detail small { color:#7893a3; font-size:8px; letter-spacing:.04em; }
+.tool-details .tool-detail b { color:#d9edf7; font-size:9px; font-weight:700; }
+.tool-details .tool-detail-condition { grid-column:1 / -1; }
+.tool-details.planned { border-color:rgba(255,208,106,.20); }
+.tool-details.planned .tool-detail-title span { color:#ffd06a; }
 .chip.zone-chip {
   display:inline-flex; align-items:center; gap:7px;
   min-width:92px; padding:7px 10px;
@@ -1664,6 +1787,29 @@ body.cab-mode #assetBuilderOpen { display:none !important; }
 }
 .route-acts button:hover { background:rgba(55,199,255,.16); border-color:rgba(55,199,255,.4); }
 .route-acts .del:hover { background:rgba(255,90,101,.16); border-color:rgba(255,90,101,.4); }
+.route-createbar {
+  display:flex;
+  align-items:center;
+  gap:6px;
+  margin-bottom:8px;
+  padding:7px;
+  border:1px solid rgba(55,199,255,.25);
+  background:#172a33;
+}
+.route-createbar span { flex:1; color:#a8bbc5; font-size:10px; }
+.route-createbar button,
+.route-service-controls button {
+  min-height:27px;
+  padding:0 8px;
+  border:1px solid rgba(255,255,255,.15);
+  background:#263b46;
+  color:#dce8f3;
+}
+.route-createbar button.primary { border-color:rgba(55,199,255,.55); color:#bfefff; }
+.route-service-controls { display:flex; align-items:center; gap:3px; margin-top:6px; }
+.route-service-controls strong { min-width:44px; color:#dce8f3; font-size:10px; text-align:center; }
+.route-service-controls .service-toggle { min-width:68px; }
+.route-service-controls .service-toggle.active { border-color:rgba(80,212,123,.55); color:#9de9b4; }
 .route-pin {
   width:26px; height:26px;
   border-radius:8px;
@@ -3045,22 +3191,16 @@ html, body {
   </aside>
 
   <div id="heatmapPanel" class="side-panel">
-    <div class="panel-head"><span>VIEW</span><button class="close-x" onclick="togglePanel('heatmapPanel', false)">×</button></div>
+    <div class="panel-head"><span>情報ビュー</span><button class="close-x" data-close-data onclick="togglePanel('heatmapPanel', false)">×</button></div>
     <div class="panel-scroll">
-      <div class="row"><span class="dot"></span>土地価格</div>
-      <div class="row"><span class="dot"></span>人口密度</div>
-      <div class="row"><span class="dot"></span>雇用</div>
-      <div class="row"><span class="dot"></span>所得</div>
-      <div class="row"><span class="dot"></span>犯罪</div>
-      <div class="row"><span class="dot"></span>教育</div>
-      <div class="row"><span class="dot"></span>公害</div>
-      <div class="row"><span class="dot"></span>騒音</div>
-      <div class="row"><span class="dot"></span>交通量</div>
-      <div class="row"><span class="dot"></span>公共交通</div>
-      <div class="row"><span class="dot"></span>ゾーニング</div>
-      <div class="row"><span class="dot"></span>行政区</div>
-      <div class="row"><span class="dot"></span>電力ネットワーク</div>
-      <div class="row"><span class="dot"></span>水道ネットワーク</div>
+      <button type="button" class="row" data-view-control="DataDevelopment"><span class="dot"></span>開発圧力</button>
+      <button type="button" class="row" data-view-control="DataLandValue"><span class="dot"></span>土地価格</button>
+      <button type="button" class="row" data-view-control="DataTransportation"><span class="dot"></span>交通量・混雑</button>
+      <button type="button" class="row" data-view-control="DataRail"><span class="dot"></span>鉄道利用</button>
+      <button type="button" class="row" data-view-control="DataFreight"><span class="dot"></span>貨物流動</button>
+      <button type="button" class="row" data-view-control="DataUtilities"><span class="dot"></span>電力・上下水</button>
+      <button type="button" class="row" data-view-control="DataCivic"><span class="dot"></span>公共サービス</button>
+      <button type="button" class="row" data-view-control="DataEconomy"><span class="dot"></span>経済活動</button>
     </div>
   </div>
 
@@ -3100,12 +3240,20 @@ html, body {
         </select>
       </label>
       <div class="rail-line-builder" id="railLineBuilder" hidden>
-        <div class="rail-line-head"><span>路線を作成</span><strong class="rail-line-count" id="railLineCount">0 停車駅</strong></div>
+        <div class="rail-line-head"><span id="railLineTitle">新しい各駅停車</span><strong class="rail-line-count" id="railLineCount">0 停車駅</strong></div>
+        <div class="rail-line-guide" id="railLineGuide">最初の駅の色付き停車ポイントをクリック</div>
+        <div class="rail-line-progress" aria-label="路線開業の準備状況">
+          <div class="rail-line-step" id="railLineStepTrack"><i data-number="1">1</i><span>線路</span></div>
+          <div class="rail-line-step" id="railLineStepStations"><i data-number="2">2</i><span>2駅</span></div>
+          <div class="rail-line-step" id="railLineStepDepot"><i data-number="3">3</i><span>車両基地</span></div>
+          <div class="rail-line-step" id="railLineStepStops"><i data-number="4">4</i><span>停車駅</span></div>
+        </div>
         <ol class="rail-line-stops" id="railLineStops" aria-label="選択済み停車ポイント"></ol>
+        <div class="rail-line-summary" id="railLineSummary"></div>
         <div class="rail-line-actions">
           <button type="button" data-rail-line-action="back" id="railLineBack" title="最後に選んだ停車駅を戻す">↶ 戻す</button>
           <button type="button" data-rail-line-action="cancel" title="この路線案を破棄">取消</button>
-          <button type="button" data-rail-line-action="finish" id="railLineFinish" title="2駅以上を接続した路線を確定">路線を確定</button>
+          <button type="button" data-rail-line-action="finish" id="railLineFinish" title="2駅以上を接続した路線を確定">開業して運行開始</button>
         </div>
         <div class="rail-line-message" id="railLineMessage"></div>
       </div>
@@ -3134,6 +3282,7 @@ html, body {
         <button class="close-x" onclick="closeContext()">×</button>
       </div>
       <div class="context-grid" id="contextGrid"></div>
+      <div class="tool-details" id="toolDetails" hidden></div>
       <div class="zone-legend" id="zoneLegend" hidden></div>
       <div class="zone-development-status" id="zoneDevelopmentStatus" hidden>
         <span>開発状況</span><strong class="zone-development-state">判定待ち</strong>
@@ -3171,7 +3320,7 @@ html, body {
       <button class="icon-btn tool" data-tool="terrain"><span class="icon" data-ui-icon="District" data-ui-icon-size="21"></span><span class="tip">地形編集</span></button>
       <button class="icon-btn tool" data-tool="build"><span class="icon" data-ui-icon="CivicServices" data-ui-icon-size="21"></span><span class="tip">建築・公共施設</span></button>
       <button class="icon-btn tool" data-tool="transit"><span class="icon" data-ui-icon="Transport" data-ui-icon-size="21"></span><span class="tip">交通</span></button>
-      <button class="icon-btn tool" data-tool="districts"><span class="icon" data-ui-icon="District" data-ui-icon-size="21"></span><span class="tip">地区</span></button>
+      <button class="icon-btn tool" data-tool="districts" disabled aria-disabled="true" title="地区システムはWeb UIへ未接続"><span class="icon" data-ui-icon="District" data-ui-icon-size="21"></span><span class="tip">地区（開発予定）</span></button>
       <button class="icon-btn tool" data-tool="demolish"><span class="icon" data-ui-icon="Bulldozer" data-ui-icon-size="21"></span><span class="tip">撤去</span></button>
       <button class="icon-btn tool" data-tool="budget"><span class="icon" data-ui-icon="Budget" data-ui-icon-size="21"></span><span class="tip">予算</span></button>
       <button class="icon-btn tool" data-tool="stats"><span class="icon" data-ui-icon="Statistics" data-ui-icon-size="21"></span><span class="tip">グラフ</span></button>
@@ -3185,6 +3334,7 @@ html, body {
         <div class="speed-btns">
           <button class="active" aria-label="停止（0キー）" title="停止 · 0キー"><span data-ui-icon="Pause" data-ui-icon-size="16"></span></button>
           <button aria-label="1倍速（1キー）" title="1倍速 · 1キー"><span data-ui-icon="Play" data-ui-icon-size="16"></span></button>
+          <button aria-label="2倍速（2キー）" title="2倍速 · 2キー">2×</button>
           <button aria-label="10倍速（3キー）" title="10倍速 · 3キー"><span data-ui-icon="FastForward" data-ui-icon-size="16"></span></button>
         </div>
       </div>
@@ -3795,13 +3945,14 @@ html, body {
       <div class="system-window-body">
         <div class="system-kicker">表示・操作・保存 / SYSTEM SETTINGS</div>
         <div class="system-row"><span class="system-label">表示言語</span><div class="system-controls"><select class="system-select" id="systemLanguage"><option value="ja-JP">日本語</option><option value="en-US">English</option></select></div></div>
+        <div class="system-row"><span class="system-label">表示モード</span><div class="system-controls"><button class="system-btn" id="settingsFullscreen" data-system-control="SettingsFullscreen">フルスクリーン —</button><strong class="system-value" id="settingsResolution">—</strong></div></div>
         <div class="system-row"><span class="system-label">グラフィック品質</span><div class="system-controls"><button class="system-btn" data-setting-graphics="Low" data-system-control="SettingsGraphicsLow">Low</button><button class="system-btn" data-setting-graphics="Medium" data-system-control="SettingsGraphicsMedium">Medium</button><button class="system-btn" data-setting-graphics="High" data-system-control="SettingsGraphicsHigh">High</button></div></div>
         <div class="system-row"><span class="system-label">垂直同期 / FPS</span><div class="system-controls"><button class="system-btn" id="settingsVsync" data-system-control="SettingsVsync">VSync —</button><button class="system-btn" data-system-control="SettingsFrameRateDown">−</button><strong class="system-value" id="settingsFrameRate">—</strong><button class="system-btn" data-system-control="SettingsFrameRateUp">＋</button></div></div>
         <div class="system-row"><span class="system-label">カメラ移動速度</span><div class="system-controls"><button class="system-btn" data-system-control="SettingsPanDown">−</button><strong class="system-value" id="settingsPanSpeed">—</strong><button class="system-btn" data-system-control="SettingsPanUp">＋</button></div></div>
         <div class="system-row"><span class="system-label">ズーム速度</span><div class="system-controls"><button class="system-btn" data-system-control="SettingsZoomDown">−</button><strong class="system-value" id="settingsZoomSpeed">—</strong><button class="system-btn" data-system-control="SettingsZoomUp">＋</button></div></div>
         <div class="system-row"><span class="system-label">操作</span><div class="system-controls"><button class="system-btn" id="settingsEdgeScroll" data-system-control="SettingsEdgeScroll">エッジスクロール —</button><button class="system-btn" id="settingsMute" data-system-control="SettingsMute">音声 —</button></div></div>
         <div class="system-row"><span class="system-label">オートセーブ間隔</span><div class="system-controls"><button class="system-btn" data-system-control="SettingsAutosaveDown">−</button><strong class="system-value" id="settingsAutosave">—</strong><button class="system-btn" data-system-control="SettingsAutosaveUp">＋</button></div></div>
-        <div class="system-note" id="settingsSystemNote">変更は即時反映されます。「保存」で次回起動時にも適用します。</div>
+        <div class="system-note" id="settingsSystemNote">変更は即時反映されます。F11でもフルスクリーンを切り替えられます。「保存」で次回起動時にも適用します。</div>
         <div class="system-actions"><button class="system-btn" data-system-control="SettingsBack">戻る</button><button class="system-btn primary" data-system-control="SettingsSave" id="settingsSystemSave">保存</button></div>
       </div>
     </div>
@@ -3857,6 +4008,12 @@ window.applySystemScreens = state => {
   document.getElementById('systemLanguage').value = window.MetroplexI18n?.locale || 'ja-JP';
   document.querySelectorAll('[data-setting-graphics]').forEach(button =>
     button.classList.toggle('selected', button.dataset.settingGraphics === settings.graphics));
+  const fullscreen = Boolean(settings.fullscreen);
+  const fullscreenButton = document.getElementById('settingsFullscreen');
+  fullscreenButton.textContent = fullscreen ? localized('フルスクリーン') : localized('ウィンドウ');
+  fullscreenButton.classList.toggle('selected', fullscreen);
+  document.getElementById('settingsResolution').textContent =
+    `${Number(settings.width) || '—'} × ${Number(settings.height) || '—'}`;
   document.getElementById('settingsVsync').textContent = `VSync ${settings.vsync ? 'ON' : 'OFF'}`;
   document.getElementById('settingsFrameRate').textContent = `${settings.frameRate || 60} FPS`;
   document.getElementById('settingsPanSpeed').textContent = Number(settings.panSpeed || 1).toFixed(2);
@@ -3966,7 +4123,7 @@ const toolData = {
       { label:'地上駅', title:'2面2線の駅。各線の水色丸が停車・乗車ポイントです。' },
       { label:'高架駅', title:'高架の2面2線駅を配置します。' },
       { label:'地下駅', title:'地下の2面2線駅を配置します。' },
-      { label:'鉄道車庫', title:'地上線路のノードまたは駅番線端へカーソルが磁着した位置に設置します。接続済み車庫から路線の列車を配備できます。' },
+      { label:'鉄道車庫', title:'本線から専用の地上引込線を分岐し、その自由端へ設置します。接続済み車庫から路線の列車を配備できます。' },
       { label:'鉄道路線', title:'最初の駅の停車ポイントをクリックし、次の駅へカーソルを合わせます。色線で経路を確認してクリックします。' },
       { label:'快速路線', title:'快速用の橙色経路を確認して、2駅を選びます。' }
     ],
@@ -3996,6 +4153,82 @@ const toolData = {
     建物のみ: ['住宅', '施設', '産業']
   }
 };
+const implementedConstructionItems = {
+  roads: new Set(['2車線', '4車線', '6車線', '高速道路', 'Road Builderを開く']),
+  zones: null,
+  terrain: null,
+  build: new Set(['警察署', '消防署', '総合病院', '小学校', '石油発電所', '給水塔', '下水処理場']),
+  transit: new Set(['複線', '単線', '高架', '地下鉄', '地上駅', '高架駅', '地下駅', '鉄道車庫', '鉄道路線', '快速路線']),
+  emergency: new Set(['警察署', '消防署', '診療所', '総合病院']),
+  infra: new Set(['配電線', '火力発電所', '上水道管', '浄水場', '下水道管', '下水処理場']),
+  education: new Set(['小学校']),
+  districts: new Set(),
+  demolish: new Set(['道路'])
+};
+const civicCard = label => {
+  const healthcare = label.includes('病院') || label.includes('診療所');
+  const education = label.includes('学校') || label.includes('大学');
+  const fire = label.includes('消防');
+  const upkeep = fire ? '$350 / 会計期' : healthcare ? '$275 / 会計期' :
+    education ? '$300 / 会計期' : '$425 / 会計期';
+  return {
+    price:'$1,000', upkeep, capacity:'500',
+    footprint:healthcare ? '22 × 20m' : education ? '24 × 18m' : fire ? '18 × 14m' : '16 × 14m',
+    condition:'道路から3m以内・平坦な空き地', summary:'道路接続が必要な公共サービス施設'
+  };
+};
+function constructionItemMeta(tool, genre, label, item = {}) {
+  if (item.roadBuilder || item.assetKey || item.editAssetKey) return {
+    implemented:true, price:item.editAssetKey ? '編集' : 'カスタム', upkeep:'断面による',
+    capacity:'断面による', footprint:'道路幅による', condition:'保存済み道路アセット',
+    summary:item.editAssetKey ? '道路断面を編集' : 'Road Builderで断面と建設費を設定'
+  };
+  const allowed = implementedConstructionItems[tool];
+  const roadOptions = { Local:'2車線', Collector:'4車線', Arterial:'6車線', Highway:'高速道路' };
+  const implemented = tool === 'roads' ? roadOptions[genre] === label :
+    allowed === null || Boolean(allowed?.has(label));
+  if (!implemented) return {
+    implemented:false, price:'—', upkeep:'—', capacity:'—', footprint:'—',
+    condition:'現在のゲームロジックへ未接続', summary:'開発予定 · 配置できません'
+  };
+  if (tool === 'roads') {
+    const capacity = genre === 'Highway' ? '高速・大容量' :
+      genre === 'Arterial' ? '幹線・大容量' : genre === 'Collector' ? '集散・中容量' : '生活道路';
+    return { implemented:true, price:'基本 $220 / 区間', upkeep:'$3+ / 会計期', capacity,
+      footprint:'道路幅による', condition:'勾配・建物・既存網を自動判定', summary:'確定前に延長・土工込み総額を表示' };
+  }
+  if (tool === 'zones') return { implemented:true, price:'$0', upkeep:'$0', capacity:'需要による',
+    footprint:'道路沿いグリッド', condition:'道路・電力・上下水が開発条件', summary:'指定後、需要に応じて民間開発' };
+  if (tool === 'terrain') return { implemented:true, price:'$0（現行）', upkeep:'$0', capacity:'—',
+    footprint:'ブラシ範囲', condition:'地形編集履歴からUndo可能', summary:'半径と強度を指定して地形を編集' };
+  if (tool === 'transit') {
+    if (label === '単線') return { implemented:true, price:'$85 / m', upkeep:'運行費へ集計', capacity:'1線', footprint:'幅 3.4m', condition:'長さ・勾配・建物を判定', summary:'2クリックで地上単線を建設' };
+    if (label === '複線') return { implemented:true, price:'$170 / m', upkeep:'運行費へ集計', capacity:'2線', footprint:'幅 8.8m', condition:'駅番線では2線を一括接続', summary:'2本の線路を同一取引で建設' };
+    if (label === '高架') return { implemented:true, price:'$140 / m', upkeep:'運行費へ集計', capacity:'1線', footprint:'幅 3.4m', condition:'高架レイヤー同士を接続', summary:'高架線路を建設' };
+    if (label === '地下鉄') return { implemented:true, price:'$180 / m', upkeep:'運行費へ集計', capacity:'1線', footprint:'幅 3.4m', condition:'地下レイヤー同士を接続', summary:'地下線路を建設' };
+    if (label.includes('駅')) return { implemented:true, price:'$2,400', upkeep:'運行費へ集計', capacity:'2,400人', footprint:'28 × 28m', condition:'平坦な空き地・対応レイヤー', summary:'2面2線・色付き停車ポイント付き' };
+    if (label.includes('車庫')) return { implemented:true, price:'$3,600', upkeep:'運行費へ集計', capacity:'8編成', footprint:'45 × 29m', condition:'地上線の専用引込線終端へ接続', summary:'本線上には置けない実寸車両基地' };
+    return { implemented:true, price:'$0', upkeep:'列車運行費', capacity:'初期1編成', footprint:'既存線路', condition:'接続済み2駅・車庫が必要', summary:'停車駅を順に選び開業' };
+  }
+  if (tool === 'build' || tool === 'emergency' || tool === 'education') {
+    if (['石油発電所', '給水塔', '下水処理場'].includes(label)) {
+      const footprint = label.includes('下水') ? '48 × 44m' : label.includes('給水') ? '26 × 24m' : '40 × 34m';
+      return { implemented:true, price:'$5,000', upkeep:'需給量で変動', capacity:'250', footprint,
+        condition:'道路から3m以内・平坦な空き地', summary:'サービス網へ自動接続する大型施設' };
+    }
+    return { implemented:true, ...civicCard(label) };
+  }
+  if (tool === 'infra') {
+    if (label.includes('管') || label.includes('線')) return { implemented:true, price:'$25 / 接続', upkeep:'設備費へ集計',
+      capacity:'100', footprint:'点間接続', condition:'始点と終点をクリック', summary:'既存サービス網へ接続' };
+    const footprint = label.includes('下水') ? '48 × 44m' : label.includes('浄水') ? '26 × 24m' : '40 × 34m';
+    return { implemented:true, price:'$5,000', upkeep:'需給量で変動', capacity:'250', footprint,
+      condition:'道路から3m以内・平坦な空き地', summary:'サービス網へ自動接続する大型施設' };
+  }
+  if (tool === 'demolish') return { implemented:true, price:'$0', upkeep:'—', capacity:'—',
+    footprint:'単一道路', condition:'撤去する道路をクリック', summary:'現行は道路の単体撤去に対応' };
+  return { implemented:true, price:'$0', upkeep:'—', capacity:'—', footprint:'—', condition:'', summary:'' };
+}
 const assistData = {
   roads: [
     { icon:'⚠', label:'Anarchy', assist:'Anarchy', on:false, danger:true },
@@ -4236,6 +4469,7 @@ window.updateLiveRailRoutes = snapshot => {
     state === 'DepotUnavailable' ? '車庫未接続' : '準備中';
   routeData.rail = (snapshot.services || []).map(service => ({
     id: `rail-${service.id}`,
+    rawId: Number(service.id),
     name: service.name || `路線 ${service.id}`,
     color: service.color || '#37c7ff',
     km: Number(service.lengthKm) || 0,
@@ -4246,11 +4480,16 @@ window.updateLiveRailRoutes = snapshot => {
     stations: Array.isArray(service.stops) ? service.stops : [],
     board: [],
     state: stateName(service.state),
+    active: service.state === 'Active',
+    trainsets: Math.max(0, Number(service.trainsets) || 0),
+    headway: Math.max(0, Number(service.headwayMinutes) || 0),
+    depotId: Number(service.depotId) || 0,
     types: [{ name:typeName(service.type), color:service.color || '#37c7ff',
       runs:Number(service.frequency) || 0,
       fare:0, stops:(service.stops || []).map(() => 1), stock:[] }]
   }));
-  if (document.querySelector('.modal-window[data-win="routes"]')?.classList.contains('open'))
+  if (document.querySelector('.modal-window[data-win="routes"]')?.classList.contains('open') &&
+      !document.querySelector('[contenteditable="true"]'))
     renderRouteWindow();
 };
 const routeModeNames = { rail:'鉄道', bus:'バス', tram:'路面電車' };
@@ -4267,6 +4506,11 @@ function contrastText(hex) {
   const c = hex.replace('#','');
   const r = parseInt(c.slice(0,2),16), g = parseInt(c.slice(2,4),16), b = parseInt(c.slice(4,6),16);
   return (r*299 + g*587 + b*114) / 1000 > 158 ? '#13202c' : '#edf4fb';
+}
+function escapeHtml(value) {
+  return String(value ?? '').replace(/[&<>"']/g, ch => ({
+    '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'
+  })[ch]);
 }
 function findLine(id) {
   for (const mode of Object.keys(routeData)) {
@@ -4302,6 +4546,7 @@ function bindLineRename(el, line) {
     if (commit) {
       line.name = name;
       el.textContent = name;
+      if (line.rawId) window.sendRailService?.('rename', line.rawId, { name });
       document.querySelectorAll('.route-name').forEach(n => {
         if (n !== el && n.dataset.line === line.id) n.textContent = name;
       });
@@ -4327,28 +4572,63 @@ function renderRouteWindow() {
     const b = document.createElement('button');
     b.className = 'side-tab' + (key === routeMode ? ' active' : '');
     b.textContent = routeModeNames[key];
+    b.disabled = key !== 'rail';
+    if (b.disabled) b.title = 'この交通形態は現在のシミュレーションへ未接続です';
     b.onclick = () => { routeMode = key; renderRouteWindow(); };
     nav.appendChild(b);
   });
   const list = document.getElementById('routeList');
   const lines = routeData[routeMode];
+  list.innerHTML = '';
+  if (routeMode === 'rail') {
+    const create = document.createElement('div');
+    create.className = 'route-createbar';
+    create.innerHTML = '<span>地図上の駅を順番に選ぶだけで開業できます</span>' +
+      '<button type="button" class="primary" data-new-rail="local">＋ 各駅停車</button>' +
+      '<button type="button" data-new-rail="rapid">＋ 快速</button>';
+    create.querySelector('[data-new-rail="local"]').onclick = () => {
+      closeModal(); closeRoutePanel(); window.startRailRoute?.(false);
+    };
+    create.querySelector('[data-new-rail="rapid"]').onclick = () => {
+      closeModal(); closeRoutePanel(); window.startRailRoute?.(true);
+    };
+    list.appendChild(create);
+  }
   if (!lines.length) {
-    list.innerHTML = '<div class="note">この形態の路線はありません。</div>';
+    const empty = document.createElement('div');
+    empty.className = 'note';
+    empty.textContent = routeMode === 'rail' ?
+      'まだ路線がありません。上のボタンから最初の路線を作成できます。' :
+      'この形態の路線はありません。';
+    list.appendChild(empty);
     return;
   }
-  list.innerHTML = '';
   lines.forEach(line => {
     const row = document.createElement('div');
     row.className = 'route-row';
     row.innerHTML = `
       <div class="route-swatch" style="background:${line.color}"></div>
       <div>
-        <div class="route-name" data-line="${line.id}">${line.name}</div>
+        <div class="route-name" data-line="${line.id}">${escapeHtml(line.name)}</div>
         <div class="route-meta">総延長 ${line.km.toFixed(1)} km · ${line.stations.length} 駅${line.state ? ` · ${line.state}` : ''}</div>
-        <div class="route-types">${line.types.slice(0,5).map(t => `<span class="route-type" style="background:${t.color}33">${t.name}</span>`).join('')}</div>
+        <div class="route-types">${line.types.slice(0,5).map(t => `<span class="route-type" style="background:${t.color}33">${escapeHtml(t.name)}</span>`).join('')}</div>
+        ${routeMode === 'rail' ? `<div class="route-service-controls">
+          <button type="button" data-act="less" title="編成を減らす">−</button>
+          <strong>${line.trainsets} 編成</strong>
+          <button type="button" data-act="more" title="編成を増やす">＋</button>
+          <button type="button" class="service-toggle${line.active ? ' active' : ''}" data-act="toggle">${line.active ? '運休する' : '運行開始'}</button>
+          ${line.headway > 0 ? `<span class="route-meta">約 ${line.headway.toFixed(1)} 分間隔</span>` : ''}
+        </div>` : ''}
       </div>
       <div class="route-acts"><button type="button" data-act="see" title="路線情報">🔍</button></div>`;
     row.querySelector('[data-act="see"]').onclick = () => openRouteInfo(line.id);
+    row.querySelector('[data-act="less"]')?.addEventListener('click', () =>
+      window.sendRailService?.('trainsetsDown', line.rawId));
+    row.querySelector('[data-act="more"]')?.addEventListener('click', () =>
+      window.sendRailService?.('trainsetsUp', line.rawId));
+    row.querySelector('[data-act="toggle"]')?.addEventListener('click', () =>
+      window.sendRailService?.('toggle', line.rawId));
+    bindLineRename(row.querySelector('.route-name'), line);
     list.appendChild(row);
   });
 }
@@ -4375,7 +4655,7 @@ function renderRouteInfo() {
   const fg = contrastText(line.color);
   document.getElementById('routePanelBody').innerHTML = `
     <div class="rinfo-head" style="background:${line.color};color:${fg}">
-      <span id="routeInfoName">${line.name}</span>
+      <span id="routeInfoName">${escapeHtml(line.name)}</span>
       <div class="rte-modes">
         <button type="button" data-view="line" class="${routeView === 'line' ? 'active' : ''}">直線</button>
         <button type="button" data-view="loop" class="${routeView === 'loop' ? 'active' : ''}">環状</button>
@@ -4389,23 +4669,35 @@ function renderRouteInfo() {
           <div class="rinfo-kpi"><div class="k">総延長</div><div class="v">${line.km.toFixed(1)} km</div></div>
           <div class="rinfo-kpi"><div class="k">乗車時間目安</div><div class="v">${ride.slow}〜${ride.fast} 分</div></div>
           <div class="rinfo-kpi"><div class="k">駅数</div><div class="v">${line.stations.length} 駅${line.loop ? ' · 環状' : ''}</div></div>
-          <div class="rinfo-kpi"><div class="k">運賃</div><div class="v">$${line.fare}</div></div>
-          <div class="rinfo-kpi"><div class="k">一日利用者</div><div class="v">${line.riders.toLocaleString('en-US')}</div></div>
+          ${line.rawId ? `<div class="rinfo-kpi"><div class="k">運行状態</div><div class="v">${line.state}</div></div>` :
+            `<div class="rinfo-kpi"><div class="k">運賃</div><div class="v">$${line.fare}</div></div>`}
+          <div class="rinfo-kpi"><div class="k">一時間利用者</div><div class="v">${line.riders.toLocaleString('en-US')}</div></div>
           <div class="rinfo-kpi"><div class="k">混雑率</div><div class="v">${line.crowd}%</div></div>
         </div>
         <div class="rinfo-types">
-          ${line.types.map(t => `<div class="rinfo-type"><i style="background:${t.color}"></i>${t.name} · ${t.runs} 本</div>`).join('')}
+          ${line.types.map(t => `<div class="rinfo-type"><i style="background:${t.color}"></i>${escapeHtml(t.name)} · ${Number(t.runs).toFixed(1)} 本/時</div>`).join('')}
         </div>
-        <button type="button" class="rinfo-edit" id="routeEditBtn">✎ 編集</button>
+        ${line.rawId ? `<div class="route-service-controls">
+          <button type="button" data-live-act="less">−</button><strong>${line.trainsets} 編成</strong><button type="button" data-live-act="more">＋</button>
+          <button type="button" class="service-toggle${line.active ? ' active' : ''}" data-live-act="toggle">${line.active ? '運休する' : '運行開始'}</button>
+        </div>` : '<button type="button" class="rinfo-edit" id="routeEditBtn">✎ 編集</button>'}
       </div>
     </div>`;
   document.getElementById('routePanelClose').onclick = closeRoutePanel;
-  document.getElementById('routeEditBtn').onclick = openTypeEditor;
+  const editButton = document.getElementById('routeEditBtn');
+  if (editButton) editButton.onclick = openTypeEditor;
+  document.querySelector('[data-live-act="less"]')?.addEventListener('click', () =>
+    window.sendRailService?.('trainsetsDown', line.rawId));
+  document.querySelector('[data-live-act="more"]')?.addEventListener('click', () =>
+    window.sendRailService?.('trainsetsUp', line.rawId));
+  document.querySelector('[data-live-act="toggle"]')?.addEventListener('click', () =>
+    window.sendRailService?.('toggle', line.rawId));
   bindLineRename(document.getElementById('routeInfoName'), line);
   document.querySelectorAll('.rinfo-head .rte-modes button').forEach(btn => {
     btn.onclick = () => { routeView = btn.dataset.view; renderRouteInfo(); };
   });
   document.getElementById('rteMap').onclick = e => {
+    if (line.rawId) return;
     const c = e.target.closest('circle');
     if (!c) return;
     const ti = Number(c.dataset.ti), si = Number(c.dataset.si);
@@ -4495,7 +4787,7 @@ function routeMapSvg(line, view) {
       let nx = p2[1] - p[1], ny = p[0] - p2[0];
       const m = Math.hypot(nx, ny) || 1;
       nx /= m; ny /= m;
-      svg += `<text x="${(p[0] + nx * 26).toFixed(1)}" y="${(p[1] + ny * 26).toFixed(1)}" text-anchor="middle" dominant-baseline="middle" fill="#d8e4ef" font-size="10">${name}</text>`;
+      svg += `<text x="${(p[0] + nx * 26).toFixed(1)}" y="${(p[1] + ny * 26).toFixed(1)}" text-anchor="middle" dominant-baseline="middle" fill="#d8e4ef" font-size="10">${escapeHtml(name)}</text>`;
       types.forEach((t, ti) => {
         const pt = xy(stationS(si), outward(ti));
         if (t.stops[si]) {
@@ -4521,7 +4813,7 @@ function routeMapSvg(line, view) {
   });
   st.forEach((name, si) => {
     const y = yAt(si);
-    svg += `<text x="${left - 12}" y="${y}" text-anchor="end" dominant-baseline="middle" fill="#d8e4ef" font-size="11">${name}</text>`;
+    svg += `<text x="${left - 12}" y="${y}" text-anchor="end" dominant-baseline="middle" fill="#d8e4ef" font-size="11">${escapeHtml(name)}</text>`;
     types.forEach((t, ti) => {
       if (t.stops[si]) {
         svg += `<circle cx="${xAt(ti)}" cy="${y}" r="6" fill="#fff" stroke="${t.color}" stroke-width="2" pointer-events="none"/>`;
@@ -4623,12 +4915,12 @@ function renderTypeEditor() {
       `<td style="background:${t.color}28"><button type="button" class="rte-stop${t.stops[si] ? ' on' : ''}" data-si="${si}" data-ti="${ti}"></button></td>`
     ).join('');
     const pax = (line.board && line.board[si] != null) ? line.board[si].toLocaleString('en-US') : '—';
-    return `<tr><td>${name}</td><td>${pax}</td>${cells}<td></td></tr>`;
+    return `<tr><td>${escapeHtml(name)}</td><td>${pax}</td>${cells}<td></td></tr>`;
   }).join('');
   document.getElementById('routePanelBody').innerHTML = `
     <div class="rte-head" style="background:${line.color};color:${fg}">
       <button class="close-x" id="rteBack" style="color:${fg}">←</button>
-      <h3 id="routeEditName">${line.name}</h3>
+      <h3 id="routeEditName">${escapeHtml(line.name)}</h3>
       <div class="rte-modes">
         <button type="button" data-view="line" class="${routeView === 'line' ? 'active' : ''}">直線</button>
         <button type="button" data-view="loop" class="${routeView === 'loop' ? 'active' : ''}">環状</button>
@@ -4715,11 +5007,43 @@ function renderChips(el, items, onPick) {
     el.appendChild(c);
   });
 }
+let activeContextKey = 'roads';
+let activeContextGenre = 'Local';
+function renderToolDetails(item, meta) {
+  const details = document.getElementById('toolDetails');
+  if (!details || !item || !meta) { if (details) details.hidden = true; return; }
+  details.hidden = false;
+  details.classList.toggle('planned', !meta.implemented);
+  details.innerHTML = '';
+  const title = document.createElement('div');
+  title.className = 'tool-detail-title';
+  const name = document.createElement('strong');
+  name.textContent = item.label || '';
+  const state = document.createElement('span');
+  state.textContent = meta.implemented ? meta.price : '開発予定 · 選択不可';
+  title.append(name, state);
+  details.appendChild(title);
+  [['建設費', meta.price], ['維持費', meta.upkeep], ['能力', meta.capacity], ['敷地', meta.footprint]].forEach(([label, value]) => {
+    const row = document.createElement('div');
+    row.className = 'tool-detail';
+    const small = document.createElement('small'); small.textContent = label;
+    const content = document.createElement('b'); content.textContent = value || '—';
+    row.append(small, content); details.appendChild(row);
+  });
+  const condition = document.createElement('div');
+  condition.className = 'tool-detail tool-detail-condition';
+  const conditionLabel = document.createElement('small'); conditionLabel.textContent = '配置条件';
+  const conditionValue = document.createElement('b');
+  conditionValue.textContent = meta.condition || '条件なし';
+  condition.append(conditionLabel, conditionValue); details.appendChild(condition);
+}
 function renderContext(key) {
+  activeContextKey = key;
   contextTitle.textContent = toolNames[key];
   const groups = toolData[key];
   const genres = Object.keys(groups).filter(g => g);
   if (!genres.length) {
+    activeContextGenre = '';
     contextGenres.style.display = 'none';
     contextGenres.innerHTML = '';
     fillItems(groups[''] || []);
@@ -4729,9 +5053,11 @@ function renderContext(key) {
   }
   contextGenres.style.display = '';
   renderChips(contextGenres, genres, genre => {
+    activeContextGenre = genre;
     fillItems(groups[genre]);
     renderZoneLegend(key === 'zones' ? genre : '');
   });
+  activeContextGenre = genres[0];
   fillItems(groups[genres[0]]);
   renderZoneLegend(key === 'zones' ? genres[0] : '');
   renderZoneDevelopmentStatus();
@@ -4740,6 +5066,7 @@ function fillItems(items) {
   if (!items || !items.length) {
     contextGrid.style.display = 'none';
     contextGrid.innerHTML = '';
+    renderToolDetails(null, null);
     document.getElementById('zoneLegend')?.setAttribute('hidden', '');
     return;
   }
@@ -4747,11 +5074,39 @@ function fillItems(items) {
   const zoneGenre = uiSource(document.querySelector('#contextGenres .chip.active')?.textContent || '');
   const palette = zonePalette[zoneGenre];
   contextGrid.innerHTML = '';
-  items.forEach((entry, index) => {
+  const normalized = items.map((entry, index) => {
     const item = typeof entry === 'string' ? { label:entry } : entry;
     const label = item.label || '';
+    return { item, label, index, meta:constructionItemMeta(activeContextKey, activeContextGenre, label, item) };
+  });
+  const ordered = palette ? normalized : [
+    ...normalized.filter(value => value.meta.implemented),
+    ...normalized.filter(value => !value.meta.implemented)
+  ];
+  let section = '';
+  let firstImplemented = null;
+  ordered.forEach(({ item, label, index, meta }) => {
+    if (!palette) {
+      const nextSection = meta.implemented ? 'available' : 'planned';
+      if (nextSection !== section) {
+        section = nextSection;
+        const heading = document.createElement('div');
+        heading.className = `context-section-label${section === 'planned' ? ' planned' : ''}`;
+        heading.textContent = section === 'planned' ? '開発予定 · 未接続' : '利用可能';
+        contextGrid.appendChild(heading);
+      }
+    }
     const c = document.createElement('button');
-    c.className = 'chip' + (index === 0 ? ' active' : '');
+    c.className = 'chip';
+    c.dataset.label = label;
+    if (!meta.implemented) {
+      c.classList.add('planned');
+      c.disabled = true;
+      c.setAttribute('aria-disabled', 'true');
+    } else if (firstImplemented === null) {
+      c.classList.add('active');
+      firstImplemented = { item, meta };
+    }
     if (item.roadBuilder) c.dataset.roadBuilder = 'open';
     if (item.assetKey) c.dataset.roadAsset = item.assetKey;
     if (item.editAssetKey) c.dataset.editRoadAsset = item.editAssetKey;
@@ -4763,14 +5118,23 @@ function fillItems(items) {
       c.dataset.zoneType = palette.type;
       c.dataset.zoneDensity = String(density);
       c.innerHTML = `<i class="zone-swatch" style="background:${color};color:${color}"></i><span>${label}</span><small>${zoneDensityNames[density]}</small>`;
-    } else c.textContent = label;
+    } else {
+      c.classList.add('build-card');
+      const name = document.createElement('span'); name.className = 'build-card-name'; name.textContent = label;
+      const price = document.createElement('span'); price.className = 'build-card-price'; price.textContent = meta.price;
+      const summary = document.createElement('small'); summary.className = 'build-card-summary'; summary.textContent = meta.summary;
+      c.append(name, price, summary);
+    }
     c.onclick = () => {
       contextGrid.querySelectorAll('.chip').forEach(x => x.classList.remove('active'));
       c.classList.add('active');
+      renderToolDetails(item, meta);
       if (item.roadBuilder && !window.chrome?.webview) roadBuilderAction('openPreset', { preset:'Local' });
     };
     contextGrid.appendChild(c);
   });
+  if (firstImplemented) renderToolDetails(firstImplemented.item, firstImplemented.meta);
+  else if (ordered.length) renderToolDetails(ordered[0].item, ordered[0].meta);
 }
 
 const roadBuilderLayer = document.getElementById('roadBuilderLayer');
@@ -5037,18 +5401,36 @@ function updateRailLineBuilder(line) {
   if (!active) return;
   const count = Math.max(0, Number(line.stopCount) || 0);
   const countElement = document.getElementById('railLineCount');
+  const title = document.getElementById('railLineTitle');
+  const guide = document.getElementById('railLineGuide');
+  const summary = document.getElementById('railLineSummary');
   const stopsElement = document.getElementById('railLineStops');
   const message = document.getElementById('railLineMessage');
   const back = document.getElementById('railLineBack');
   const finish = document.getElementById('railLineFinish');
+  if (title) title.textContent = line.type === 'Rapid' ? '新しい快速' : '新しい各駅停車';
   if (countElement) countElement.textContent = `${count} 停車駅`;
+  if (guide) guide.textContent = count === 0 ? '最初の駅の色付き停車ポイントをクリック' :
+    count === 1 ? '次の駅の停車ポイントをクリック' :
+    '駅を追加するか、開業して運行を開始します';
+  const markStep = (id, done, warn = false) => {
+    const step = document.getElementById(id);
+    if (!step) return;
+    step.classList.toggle('done', Boolean(done));
+    step.classList.toggle('warn', !done && Boolean(warn));
+    const icon = step.querySelector('i');
+    if (icon) icon.textContent = done ? '✓' : icon.dataset.number || icon.textContent;
+  };
+  markStep('railLineStepTrack', line.trackReady);
+  markStep('railLineStepStations', Number(line.stationCount) >= 2);
+  markStep('railLineStepDepot', line.depotReady, true);
+  markStep('railLineStepStops', count >= 2);
   if (stopsElement) {
     stopsElement.replaceChildren();
     const stops = Array.isArray(line?.stops) ? line.stops : [];
     stops.forEach((stop, index) => {
-      const stationId = Number(stop?.stationId);
       const trackIndex = Number(stop?.trackIndex);
-      const station = Number.isFinite(stationId) ? `駅 ${stationId}` : '駅';
+      const station = String(stop?.stationName || '駅');
       const track = Number.isFinite(trackIndex) ? `${trackIndex + 1}番線` : '番線未指定';
       const item = document.createElement('li');
       item.className = 'rail-line-stop';
@@ -5062,9 +5444,26 @@ function updateRailLineBuilder(line) {
     });
   }
   if (back) back.disabled = count === 0;
-  if (finish) finish.disabled = !line.canFinish;
+  if (finish) {
+    finish.disabled = !line.canFinish;
+    finish.textContent = line.depotReady ? '開業して運行開始' : '路線を保存';
+    finish.title = line.depotReady ? '標準車両1編成を自動配置して運行を開始' :
+      '路線は保存できます。運行には線路へ接続した車両基地が必要です';
+  }
+  if (summary) {
+    const length = Math.max(0, Number(line.lengthKm) || 0);
+    summary.textContent = `${length.toFixed(1)} km · ${line.depotReady ?
+      '車両基地から標準車両を自動配置' : '車両基地を接続すると自動運行'}`;
+  }
   if (message) {
-    const text = line.message || (count < 2 ? '停車ポイントを2つ以上選択してください' : '路線を確定できます');
+    const translations = {
+      'Select the first coloured station stop point.':'最初の駅をクリックしてください',
+      'Select a coloured station stop point.':'駅の色付き停車ポイントをクリックしてください',
+      'Choose the next coloured stop point.':'次の駅をクリックしてください',
+      'Add more stops or confirm the line.':'駅を追加するか、路線を確定してください'
+    };
+    const text = translations[line.message] || line.message ||
+      (count < 2 ? '停車ポイントを2つ以上選択してください' : '路線を確定できます');
     message.textContent = text;
     message.classList.toggle('invalid', Boolean(line.invalid));
   }
@@ -5909,6 +6308,38 @@ function closeModal() {
   document.querySelectorAll('.modal-window').forEach(w => w.classList.remove('open'));
 }
 
+window.closeTopUiLayer = () => {
+  if (!roadBuilderLayer.hidden) {
+    roadBuilderAction('close');
+    return 'local';
+  }
+  const route = document.getElementById('routePanel');
+  if (route.classList.contains('open')) {
+    closeRoutePanel();
+    return 'local';
+  }
+  if (articleLayer.classList.contains('open')) {
+    closeArticle();
+    return 'local';
+  }
+  if (modalLayer.classList.contains('open')) {
+    closeModal();
+    document.querySelectorAll('.tool').forEach(button => button.classList.remove('selected'));
+    return 'city';
+  }
+  const feed = document.getElementById('feedPanel');
+  if (feed.classList.contains('open')) {
+    togglePanel('feedPanel', false);
+    return 'local';
+  }
+  const heat = document.getElementById('heatmapPanel');
+  if (heat.classList.contains('open')) {
+    togglePanel('heatmapPanel', false);
+    return 'data';
+  }
+  return '';
+};
+
 document.querySelectorAll('[data-close-modal]').forEach(btn => {
   btn.onclick = () => {
     closeModal();
@@ -6318,7 +6749,11 @@ csvAddLayer.addEventListener('keydown', e => {
 });
 
 const cityName = document.getElementById('cityName');
+let cityNameBeforeEdit = cityName.textContent.trim();
+let cityRenameCancelled = false;
 cityName.onclick = () => {
+  cityNameBeforeEdit = cityName.textContent.trim();
+  cityRenameCancelled = false;
   cityName.contentEditable = 'true';
   cityName.focus();
   const range = document.createRange();
@@ -6329,12 +6764,24 @@ cityName.onclick = () => {
 };
 cityName.addEventListener('keydown', e => {
   if (e.key === 'Enter') { e.preventDefault(); cityName.blur(); }
+  if (e.key === 'Escape') {
+    e.preventDefault();
+    cityRenameCancelled = true;
+    cityName.textContent = cityNameBeforeEdit;
+    cityName.blur();
+  }
 });
 cityName.addEventListener('blur', () => {
   cityName.contentEditable = 'false';
-  const name = cityName.textContent.trim() || '蘇我';
+  if (cityRenameCancelled) {
+    cityRenameCancelled = false;
+    return;
+  }
+  const normalized = cityName.textContent.trim().replace(/\s+/g, ' ') || 'Metroplex';
+  const name = Array.from(normalized).slice(0, 24).join('');
   cityName.textContent = name;
   document.getElementById('menuCity').textContent = name;
+  window.dispatchEvent(new CustomEvent('city-name-change', { detail:{ name } }));
 });
 
 function openStatsChart(key) {

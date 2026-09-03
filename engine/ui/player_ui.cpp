@@ -295,6 +295,7 @@ PlayerUiLayout build_player_ui_layout(std::uint32_t width, std::uint32_t height,
         modal_button(UiControlId::NotificationAcknowledge, 114.0F, 360.0F, "X", "DISMISS");
     } else if (state.screen == UiScreen::Settings) {
         modal_button(UiControlId::SettingsMute, 24.0F, 64.0F, "M", "MUTE");
+        modal_button(UiControlId::SettingsFullscreen, 114.0F, 64.0F, "F11", "FULLSCREEN");
         modal_button(UiControlId::SettingsAutosaveDown, 24.0F, 110.0F, "-", "AUTOSAVE");
         modal_button(UiControlId::SettingsAutosaveUp, 114.0F, 110.0F, "+", "AUTOSAVE");
         modal_button(UiControlId::SettingsGraphicsLow, 24.0F, 166.0F, "L", "LOW");
@@ -487,7 +488,8 @@ std::string_view ui_control_name(UiControlId control) noexcept {
     case UiControlId::SettingsGraphicsMedium: return "SettingsGraphicsMedium"; case UiControlId::SettingsGraphicsHigh: return "SettingsGraphicsHigh";
     case UiControlId::SettingsPanDown: return "SettingsPanDown"; case UiControlId::SettingsPanUp: return "SettingsPanUp";
     case UiControlId::SettingsZoomDown: return "SettingsZoomDown"; case UiControlId::SettingsZoomUp: return "SettingsZoomUp";
-    case UiControlId::SettingsEdgeScroll: return "SettingsEdgeScroll"; case UiControlId::SettingsVsync: return "SettingsVsync";
+    case UiControlId::SettingsEdgeScroll: return "SettingsEdgeScroll"; case UiControlId::SettingsFullscreen: return "SettingsFullscreen";
+    case UiControlId::SettingsVsync: return "SettingsVsync";
     case UiControlId::SettingsFrameRateDown: return "SettingsFrameRateDown"; case UiControlId::SettingsFrameRateUp: return "SettingsFrameRateUp";
     case UiControlId::SettingsSave: return "SettingsSave"; case UiControlId::SettingsBack: return "SettingsBack";
     case UiControlId::NewGameTerrainPrev: return "NewGameTerrainPrev"; case UiControlId::NewGameTerrainNext: return "NewGameTerrainNext";

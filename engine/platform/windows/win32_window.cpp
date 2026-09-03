@@ -2,6 +2,7 @@
 
 #include "engine/core/log.h"
 
+#include <algorithm>
 #include <exception>
 #include <imm.h>
 #include <string>
@@ -33,6 +34,8 @@ bool Win32Window::create(const wchar_t* title, std::uint32_t width, std::uint32_
         return false;
     }
 
+    const std::uint32_t requested_width = width;
+    const std::uint32_t requested_height = height;
     borderless = borderless || fullscreen;
     int window_x = CW_USEDEFAULT;
     int window_y = CW_USEDEFAULT;
@@ -65,12 +68,46 @@ bool Win32Window::create(const wchar_t* title, std::uint32_t width, std::uint32_
     width_ = width;
     height_ = height;
     on_resize_ = std::move(on_resize);
+    fullscreen_ = fullscreen;
     hwnd_ = CreateWindowExW(0, window_class_name, title, window_style,
         window_x, window_y, rectangle.right - rectangle.left, rectangle.bottom - rectangle.top,
         nullptr, nullptr, instance, this);
     if (!hwnd_) {
         core::log(core::LogLevel::Error, "CreateWindowExW failed");
         return false;
+    }
+    if (fullscreen_) {
+        windowed_style_ = WS_OVERLAPPEDWINDOW;
+        RECT windowed_rect{0, 0, static_cast<LONG>(requested_width),
+            static_cast<LONG>(requested_height)};
+        const UINT dpi = GetDpiForWindow(hwnd_);
+        if (!AdjustWindowRectExForDpi(&windowed_rect,
+                static_cast<DWORD>(windowed_style_), FALSE, 0, dpi)) {
+            AdjustWindowRectEx(&windowed_rect,
+                static_cast<DWORD>(windowed_style_), FALSE, 0);
+        }
+        const LONG fallback_width = windowed_rect.right - windowed_rect.left;
+        const LONG fallback_height = windowed_rect.bottom - windowed_rect.top;
+        windowed_placement_.showCmd = SW_SHOWNORMAL;
+        windowed_placement_.rcNormalPosition = {
+            100, 100, 100 + fallback_width, 100 + fallback_height};
+        MONITORINFO monitor_info{};
+        monitor_info.cbSize = sizeof(monitor_info);
+        const HMONITOR monitor = MonitorFromWindow(hwnd_, MONITOR_DEFAULTTONEAREST);
+        if (GetMonitorInfoW(monitor, &monitor_info)) {
+            const LONG windowed_width = windowed_rect.right - windowed_rect.left;
+            const LONG windowed_height = windowed_rect.bottom - windowed_rect.top;
+            const LONG work_width = monitor_info.rcWork.right - monitor_info.rcWork.left;
+            const LONG work_height = monitor_info.rcWork.bottom - monitor_info.rcWork.top;
+            const LONG left = monitor_info.rcWork.left + std::max(0L, (work_width - windowed_width) / 2L);
+            const LONG top = monitor_info.rcWork.top + std::max(0L, (work_height - windowed_height) / 2L);
+            windowed_placement_.rcNormalPosition = {
+                left, top, left + windowed_width, top + windowed_height};
+        }
+    } else {
+        windowed_style_ = GetWindowLongPtrW(hwnd_, GWL_STYLE);
+        windowed_placement_.length = sizeof(windowed_placement_);
+        (void)GetWindowPlacement(hwnd_, &windowed_placement_);
     }
     return true;
 }
@@ -93,6 +130,43 @@ bool Win32Window::pump_messages() {
 }
 
 void Win32Window::show(int command) { ShowWindow(hwnd_, command); UpdateWindow(hwnd_); }
+
+bool Win32Window::set_fullscreen(bool fullscreen) noexcept {
+    if (!hwnd_) return false;
+    if (fullscreen == fullscreen_) return true;
+
+    if (fullscreen) {
+        windowed_style_ = GetWindowLongPtrW(hwnd_, GWL_STYLE);
+        windowed_placement_.length = sizeof(windowed_placement_);
+        if (!GetWindowPlacement(hwnd_, &windowed_placement_)) return false;
+
+        MONITORINFO monitor_info{};
+        monitor_info.cbSize = sizeof(monitor_info);
+        const HMONITOR monitor = MonitorFromWindow(hwnd_, MONITOR_DEFAULTTONEAREST);
+        if (!GetMonitorInfoW(monitor, &monitor_info)) return false;
+
+        SetLastError(ERROR_SUCCESS);
+        if (SetWindowLongPtrW(hwnd_, GWL_STYLE, WS_POPUP | WS_VISIBLE) == 0 &&
+            GetLastError() != ERROR_SUCCESS) return false;
+        if (!SetWindowPos(hwnd_, HWND_TOP,
+                monitor_info.rcMonitor.left, monitor_info.rcMonitor.top,
+                monitor_info.rcMonitor.right - monitor_info.rcMonitor.left,
+                monitor_info.rcMonitor.bottom - monitor_info.rcMonitor.top,
+                SWP_FRAMECHANGED | SWP_NOOWNERZORDER)) return false;
+    } else {
+        SetLastError(ERROR_SUCCESS);
+        if (SetWindowLongPtrW(hwnd_, GWL_STYLE, windowed_style_) == 0 &&
+            GetLastError() != ERROR_SUCCESS) return false;
+        windowed_placement_.length = sizeof(windowed_placement_);
+        if (!SetWindowPlacement(hwnd_, &windowed_placement_)) return false;
+        if (!SetWindowPos(hwnd_, nullptr, 0, 0, 0, 0,
+                SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE |
+                    SWP_NOOWNERZORDER | SWP_NOZORDER)) return false;
+    }
+
+    fullscreen_ = fullscreen;
+    return true;
+}
 
 bool Win32Window::consume_left_click() noexcept { const bool value = left_click_; left_click_ = false; return value; }
 bool Win32Window::consume_right_click() noexcept { const bool value = right_click_; right_click_ = false; return value; }

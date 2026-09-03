@@ -42,9 +42,10 @@ housing demand/pressure; generalized land use consumes the resulting per-use
 signals. The saved market state includes the smoothing and construction phase
 needed to make `1000 -> save/load -> 1000` equal to uninterrupted `2000`.
 
-Runtime views are available with F11-F14:
+Runtime views are available with Shift+F11 and F12-F14. Plain F11 is reserved
+for the global windowed/fullscreen toggle:
 
-* F11: housing price/rent index;
+* Shift+F11: housing price/rent index;
 * F12: vacancy;
 * F13: residential development pressure;
 * F14: residential density versus permitted capacity.

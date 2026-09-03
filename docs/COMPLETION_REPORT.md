@@ -41,7 +41,7 @@
 - Generalized building catalog expanded to 20+ reusable archetypes with rectangle, L-shape, stepped, podium/tower, warehouse and pitched-house shape metadata.
 - Materials retain BaseColor/Normal/ORM/Emissive slots, world-scale tiling metadata, category defaults and optional-map fallback resolution.
 - Building shader now applies a bounded directional/hemisphere lighting baseline. Window lighting is derived from building ID, land use and day phase.
-- Audio Runtime supports data-driven clips, built-in placeholder cues, category volumes, mute, missing-file fallback, representative spatial emitters and a 64-emitter safety cap.
+- Audio Runtime supports shipped effects and ambient loops through XAudio2, category volumes, mute, missing-file fallback, representative spatial emitters and a 64-emitter safety cap. The click sample is UI-confirmation-only. Train motor, regenerative-braking, wheel/rail/body and aerodynamic sound are synthesized from live rail speed and acceleration, with seam-safe loops, smoothed pitch/gain and stable near-field stereo. The supplied level-crossing WAV is converted to a positional warning loop and triggered from the exact rendered crossing coordinates.
 - Production UI includes a Settings screen for audio levels and mute. Build and notification commands emit UI/build/notification cues through the runtime.
 - Camera sanitization clamps NaN, invalid altitude, pitch and distance before terrain queries and picking.
 - Demo mode uses the normal GameSession rules with configurable elapsed-tick limits, explicit ending states, retained saves, and Demo-to-Full continuation.
@@ -68,10 +68,10 @@
 - Fresh-process save create/load CTest passed; a copied portable package launched from a different working directory and passed DX12 smoke plus session and city `--validate-save`.
 - Release lifecycle benchmark passed with `stable=true`, `deterministic=true`, and `save_continuation=true`.
 - Release lifecycle benchmark passed for all 12 scenarios at both the shipping 64-tick gate and the 10,000-tick stability gate.
-- Asset catalog, material fallback, window determinism, audio registry/missing fallback/emitter cap, UI settings and camera safety are covered by unit tests.
+- Asset catalog, material fallback, window determinism, audio registry/missing fallback/emitter cap, motor-acoustic response, UI settings and camera safety are covered by unit tests. The XAudio2 audio probe validates effects, six ambient layers, the level-crossing loop and procedural train voices against staged release assets.
 
 ## Known limitations
 
-- Audio Runtime is backend-neutral; platform playback (XAudio2/WASAPI) is intentionally deferred. Built-in cues provide production-safe event plumbing without shipping binary clips.
+- The six adaptive BGM states remain silent placeholders until licensed music tracks are supplied. Effects, ambience and procedural rail traction are playable through the Windows XAudio2 backend.
 - Full PBR normal/ORM sampling and advanced shadow/AO passes remain outside the low-cost baseline; the fallback and shader interfaces are ready for a later renderer pass.
 - Screenshot capture, VRAM telemetry and automated image regression remain validation tooling rather than gameplay dependencies.

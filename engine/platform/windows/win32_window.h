@@ -25,6 +25,8 @@ public:
     void destroy() noexcept;
     [[nodiscard]] bool pump_messages();
     void show(int command = SW_SHOW);
+    bool set_fullscreen(bool fullscreen) noexcept;
+    [[nodiscard]] bool fullscreen() const noexcept { return fullscreen_; }
     [[nodiscard]] bool consume_left_click() noexcept;
     [[nodiscard]] bool left_button_down() const noexcept { return left_button_down_; }
     [[nodiscard]] bool consume_right_click() noexcept;
@@ -70,6 +72,9 @@ private:
     std::int32_t middle_drag_delta_y_ = 0;
     float wheel_delta_ = 0.0F;
     std::wstring text_input_;
+    WINDOWPLACEMENT windowed_placement_{sizeof(WINDOWPLACEMENT)};
+    LONG_PTR windowed_style_ = WS_OVERLAPPEDWINDOW;
+    bool fullscreen_ = false;
 };
 
 } // namespace metroplex::platform::windows

@@ -49,6 +49,7 @@
 #include "engine/game/game_session_save.h"
 #include "engine/audio/audio_runtime.h"
 #include "engine/audio/audio_system.h"
+#include "engine/audio/train_motor_audio.h"
 #include "engine/graphics/world_scale.h"
 #include "engine/graphics/window_lighting.h"
 #include "engine/graphics/day_night.h"
@@ -5895,6 +5896,8 @@ void player_ui_command_tests() {
         [](const auto& control) { return control.id == UiControlId::SettingsPanUp; }));
     CHECK(std::any_of(settings_layout.controls.begin(), settings_layout.controls.end(),
         [](const auto& control) { return control.id == UiControlId::SettingsVsync; }));
+    CHECK(std::any_of(settings_layout.controls.begin(), settings_layout.controls.end(),
+        [](const auto& control) { return control.id == UiControlId::SettingsFullscreen; }));
     PlayerUiPresentation settings_presentation{}; settings_presentation.hud = hud_a;
     settings_presentation.perf.visible = true; settings_presentation.perf.fps = 60.0;
     settings_presentation.perf.cpu_ms = 4.0; settings_presentation.perf.gpu_ms = 3.0;
@@ -6204,13 +6207,16 @@ void management_ui_tests() {
     const CreateRailServiceEdit create{"Local", rail::RailServiceType::Local, {station_a, station_mid, station_b}, {edge.edge}};
     const auto created = apply_rail_service_edit(network, create);
     CHECK(created.success && created.entity_id != 0U);
-    CHECK(apply_rail_service_edit(network, SetRailDepotEdit{created.entity_id, depot}).success);
-    CHECK(apply_rail_service_edit(network, SetRailTrainsetsEdit{created.entity_id, 2U}).success);
+    const auto commissioned = auto_commission_rail_service(network, created.entity_id, 2U);
+    CHECK(commissioned.success);
+    CHECK(apply_rail_service_edit(network, SetRailNameEdit{created.entity_id, "City Loop"}).success);
     CHECK(apply_rail_service_edit(network, SetRailPatternEdit{created.entity_id, {1U, 0U, 1U}}).success);
-    CHECK(apply_rail_service_edit(network, SetRailStateEdit{created.entity_id, rail::RailOperatingState::Active}).success);
     network.tick(8U);
     const auto services = build_rail_service_models(network);
     CHECK(services.size() == 1U);
+    CHECK(services.front().name == "City Loop");
+    CHECK(services.front().state == rail::RailOperatingState::Active);
+    CHECK(services.front().depot == depot);
     CHECK(services.front().trainsets == 2U);
     CHECK(services.front().stopping_pattern == std::vector<std::uint8_t>({1U, 0U, 1U}));
     CHECK(!apply_rail_service_edit(network, SetRailTrainsetsEdit{999U, 1U}).success);
@@ -8778,6 +8784,29 @@ void rail_tests() {
         graphics::rail_station_visual_code) != mesh.structural_values.end());
     CHECK(std::find(mesh.structural_values.begin(), mesh.structural_values.end(),
         graphics::rail_depot_visual_code) != mesh.structural_values.end());
+    float depot_min_x = std::numeric_limits<float>::max();
+    float depot_max_x = std::numeric_limits<float>::lowest();
+    float depot_min_z = std::numeric_limits<float>::max();
+    float depot_max_z = std::numeric_limits<float>::lowest();
+    float depot_min_y = std::numeric_limits<float>::max();
+    float depot_max_y = std::numeric_limits<float>::lowest();
+    std::size_t depot_vertex_count = 0U;
+    for (std::size_t index = 0U; index < mesh.vertices.size(); ++index) {
+        if (mesh.structural_values[index] != graphics::rail_depot_visual_code) continue;
+        ++depot_vertex_count;
+        depot_min_x = std::min(depot_min_x, mesh.vertices[index].position[0]);
+        depot_max_x = std::max(depot_max_x, mesh.vertices[index].position[0]);
+        depot_min_z = std::min(depot_min_z, mesh.vertices[index].position[2]);
+        depot_max_z = std::max(depot_max_z, mesh.vertices[index].position[2]);
+        depot_min_y = std::min(depot_min_y, mesh.vertices[index].position[1]);
+        depot_max_y = std::max(depot_max_y, mesh.vertices[index].position[1]);
+    }
+    // A depot is a full yard with a shed, storage roads and lighting, not the
+    // former four-vertex placement marker.
+    CHECK(depot_vertex_count > 700U);
+    CHECK(std::max(depot_max_x - depot_min_x, depot_max_z - depot_min_z) > 40.0F);
+    CHECK(std::min(depot_max_x - depot_min_x, depot_max_z - depot_min_z) > 25.0F);
+    CHECK(depot_max_y - depot_min_y > 7.0F);
     float station_min_y = std::numeric_limits<float>::max();
     float station_max_y = std::numeric_limits<float>::lowest();
     std::array<std::size_t, 8U> station_surface_vertices{};
@@ -9050,6 +9079,13 @@ void game_session_tests() {
     GameSession session{rules};
     session.start_new_game();
     CHECK(session.started());
+    std::string rename_error;
+    CHECK(session.set_city_name("A better city", &rename_error));
+    CHECK(session.rules().city_name == "A better city");
+    CHECK(!session.set_city_name("", &rename_error));
+    CHECK(session.rules().city_name == "A better city");
+    CHECK(!session.set_city_name(std::string(97U, 'x'), &rename_error));
+    CHECK(!session.set_city_name("bad\nname", &rename_error));
     CHECK(session.calendar().year == 2025U && session.calendar().month == 1U);
     CHECK(rules.ticks_per_month == realtime_ticks_per_city_month);
     CHECK(session.starting_cash() == DifficultyConfig{}.starting_cash);
@@ -9997,6 +10033,9 @@ void audio_event_foundation_tests() {
     system.update(12U);
     CHECK(backend.requests.size() == 2U);
     CHECK(backend.requests.back().event.type == AudioEventType::CivicBuilt);
+    bridge.command_succeeded(PlayerAudioAction::Other, 13U);
+    system.update(13U);
+    CHECK(backend.requests.size() == 2U);
 
     bridge.update_milestones(1U << 3U, 20U);
     system.update(20U);
@@ -10091,6 +10130,28 @@ void audio_event_foundation_tests() {
     AudioSystem disabled_audio(null_backend); disabled_audio.set_settings({1.0F, 1.0F, 1.0F, 1.0F, 1.0F, true});
     disabled_audio.emit(make_audio_event(AudioEventType::GameEnter, 0U)); disabled_audio.update(0U);
     CHECK(enabled_session.state_hash() == disabled_session.state_hash());
+
+    const auto stopped_motor = simulate_train_motor_acoustics({});
+    CHECK(stopped_motor.traction_gain == 0.0F && stopped_motor.regenerative_gain == 0.0F &&
+        stopped_motor.rolling_gain == 0.0F && stopped_motor.aerodynamic_gain == 0.0F &&
+        stopped_motor.rail_joint_gain == 0.0F &&
+        stopped_motor.recorded_running_gain == 0.0F &&
+        stopped_motor.recorded_bridge_gain == 0.0F);
+    const auto accelerating_motor = simulate_train_motor_acoustics({15.0F, 0.8F, 6U, false, false});
+    const auto braking_motor = simulate_train_motor_acoustics({15.0F, -0.8F, 6U, false, false});
+    const auto faster_motor = simulate_train_motor_acoustics({25.0F, 0.8F, 6U, false, false});
+    CHECK(accelerating_motor.traction_gain > accelerating_motor.regenerative_gain);
+    CHECK(braking_motor.regenerative_gain > braking_motor.traction_gain);
+    CHECK(faster_motor.motor_frequency_ratio > accelerating_motor.motor_frequency_ratio);
+    CHECK(faster_motor.rolling_gain > accelerating_motor.rolling_gain);
+    CHECK(faster_motor.aerodynamic_gain > accelerating_motor.aerodynamic_gain);
+    CHECK(faster_motor.rail_joint_gain > accelerating_motor.rail_joint_gain);
+    CHECK(faster_motor.rail_joint_frequency_ratio >
+        accelerating_motor.rail_joint_frequency_ratio);
+    const auto bridge_motor = simulate_train_motor_acoustics(
+        {25.0F, 0.0F, 6U, false, false, true});
+    CHECK(bridge_motor.recorded_bridge_gain > 0.0F);
+    CHECK(bridge_motor.recorded_running_gain < faster_motor.recorded_running_gain);
 }
 
 void shipping_demo_save_tests() {
@@ -10185,10 +10246,10 @@ void shipping_demo_save_tests() {
 
     shipping::SettingsState settings = shipping::default_settings(); settings.width = 1920U; settings.autosave_interval_seconds = 300U; settings.muted = true;
     CHECK(settings.frame_rate_limit == 60U);
-    settings.pan_speed = 1.5F; settings.zoom_speed = 0.75F; settings.edge_scroll = true; settings.vsync = false;
+    settings.pan_speed = 1.5F; settings.zoom_speed = 0.75F; settings.edge_scroll = true; settings.vsync = false; settings.fullscreen = true;
     settings.frame_rate_limit = 120U;
     CHECK(shipping::save_settings(paths.settings_path, settings, &error)); shipping::SettingsState restored_settings{}; CHECK(shipping::load_settings(paths.settings_path, restored_settings, &error)); CHECK(restored_settings.width == 1920U && restored_settings.muted && restored_settings.autosave_interval_seconds == 300U);
-    CHECK(restored_settings.pan_speed == 1.5F && restored_settings.zoom_speed == 0.75F && restored_settings.edge_scroll && !restored_settings.vsync);
+    CHECK(restored_settings.pan_speed == 1.5F && restored_settings.zoom_speed == 0.75F && restored_settings.edge_scroll && !restored_settings.vsync && restored_settings.fullscreen);
     CHECK(restored_settings.frame_rate_limit == 120U);
     restored_settings.frame_rate_limit = 29U; CHECK(!restored_settings.valid());
     restored_settings.frame_rate_limit = 241U; CHECK(!restored_settings.valid());

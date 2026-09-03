@@ -34,6 +34,12 @@
   // Asset Builder uses the same bridge namespace as the existing Road Builder
   // but keeps its payload isolated from player construction commands.
   window.sendAssetBuilder = (action, payload = {}) => send({ type: 'assetBuilder', action, ...payload });
+  window.sendRailService = (action, serviceId, payload = {}) =>
+    send({ type: 'railService', action, serviceId, ...payload });
+  window.startRailRoute = rapid => {
+    send({ type: 'control', name: 'Rail' });
+    send({ type: 'control', name: rapid ? 'RailServiceRapid' : 'RailService' });
+  };
   send({ type: 'ready' });
   const controlMap = {
     roads: 'Roads', zones: 'Zoning', build: 'InspectTool', transit: 'Rail',
@@ -183,6 +189,7 @@
     NotConnected:'道路またはネットワークへ接続されていません', CapacityConstraint:'処理能力の条件を満たしていません',
     InvalidGeometry:'形状が無効です', Protected:'保護対象のため変更できません', InvalidInput:'入力値が無効です',
     'City saved':'都市を保存しました', Saved:'保存しました', 'Unable to save':'保存できませんでした',
+    'City name changed':'都市名を変更しました',
     'Unable to load save':'セーブを読み込めませんでした', 'No active city':'進行中の都市がありません',
     'Infrastructure history is empty':'元に戻せるインフラ操作がありません', 'Road asset saved':'道路アセットを保存しました',
     'Nothing to inspect here':'ここには調査できる対象がありません', 'No removable road here':'ここには撤去できる道路がありません',
@@ -316,15 +323,23 @@
     const tray = document.getElementById('topStatus');
     if (!tray) return;
     tray.replaceChildren();
+    const statusViews = {
+      power:'DataUtilities', water:'DataUtilities', sewage:'DataUtilities',
+      fire:'DataCivic', police:'DataCivic', health:'DataCivic', education:'DataCivic',
+      road:'DataTransportation', housing:'DataDevelopment', employment:'DataEconomy',
+      finance:'DataEconomy', rail:'DataRail'
+    };
     statuses.slice(0, 12).forEach(status => {
       const quality = Math.max(0, Math.min(1, Number(status.quality) || 0));
       const idle = Boolean(status.idle);
       const state = idle ? 'idle' : quality >= 0.80 ? 'ok' : quality >= 0.55 ? 'warn' : 'danger';
       const percent = `${Math.round(quality * 100)}%`;
-      const item = document.createElement('div');
+      const item = document.createElement('button');
+      item.type = 'button';
       item.className = `status ${state}`;
       item.dataset.statusKey = status.key || '';
-      item.title = `${status.label || '都市状態'} · ${idle ? '需要なし／未整備' : percent}`;
+      item.dataset.viewControl = statusViews[status.key] || 'DataDevelopment';
+      item.title = `${status.label || '都市状態'} · ${idle ? '需要なし／未整備' : percent} · クリックして情報ビューを表示`;
       const icon = document.createElement('span');
       icon.className = 'sicon';
       icon.dataset.uiIcon = status.icon || 'StatusInfoViews';
@@ -490,7 +505,7 @@
   const contextControl = chip => {
     const tool = document.querySelector('.tool.selected')?.dataset.tool;
     const genre = sourceText(document.querySelector('#contextGenres .chip.active')?.textContent || '');
-    const item = sourceText(chip.textContent || '');
+    const item = sourceText(chip.dataset.label || chip.textContent || '');
     if (tool === 'roads') {
       if (genre === 'My Roads') return [];
       if (genre === 'Collector') return ['RoadCollector'];
@@ -519,14 +534,19 @@
       if (item.includes('路線')) return ['RailService'];
       return ['RailTrackSingle'];
     }
-    if (tool === 'build') {
+    if (tool === 'build' || tool === 'emergency' || tool === 'education') {
       if (item.includes('消防')) return ['Civic', 'CivicFire'];
       if (item.includes('警察') || item.includes('交番')) return ['Civic', 'CivicPolice'];
-      if (item.includes('病院')) return ['Civic', 'CivicHealthcare'];
+      if (item.includes('病院') || item.includes('診療所')) return ['Civic', 'CivicHealthcare'];
       if (item.includes('学校') || item.includes('大学')) return ['Civic', 'CivicEducation'];
       if (item.includes('送電線')) return ['Utilities', 'UtilityPower'];
       if (item.includes('下水管')) return ['Utilities', 'UtilitySewage'];
       if (item.includes('水道管')) return ['Utilities', 'UtilityWater'];
+    }
+    if (tool === 'infra') {
+      if (item.includes('下水道管')) return ['Utilities', 'UtilitySewage'];
+      if (item.includes('上水道管')) return ['Utilities', 'UtilityWater'];
+      if (item.includes('配電線')) return ['Utilities', 'UtilityPower'];
     }
     return [];
   };
@@ -557,14 +577,15 @@
         return;
       }
       if (document.querySelector('.tool.selected')?.dataset.tool === 'terrain') {
-        const label = sourceText(contextChip.textContent || '');
+        const label = contextChip.dataset.label || sourceText(contextChip.textContent || '');
         const mode = label.includes('削') ? 'Lower' : label.includes('平坦') ? 'Level' :
           label.includes('滑らか') ? 'Smooth' : label.includes('勾配') ? 'Slope' : 'Raise';
         send({ type:'terrainTool', mode });
         return;
       }
-      if (document.querySelector('.tool.selected')?.dataset.tool === 'build') {
-        const label = sourceText(contextChip.textContent || '');
+      const selectedTool = document.querySelector('.tool.selected')?.dataset.tool;
+      if (selectedTool === 'build' || selectedTool === 'infra') {
+        const label = contextChip.dataset.label || sourceText(contextChip.textContent || '');
         const facilityKind = label.includes('下水') ? 'Sewage' :
           label.includes('給水') || label.includes('浄水') || label.includes('揚水') ? 'Water' :
           label.includes('変電') || label.includes('発電') ? 'Power' : '';
@@ -578,7 +599,7 @@
       if (document.querySelector('.tool.selected')?.dataset.tool === 'zones') {
         send({ type: 'zoneStyle', density: Number(contextChip.dataset.zoneDensity || 2) });
       }
-      if (!controls.length && document.querySelector('.tool.selected')?.dataset.tool === 'build')
+      if (!controls.length && ['build', 'emergency', 'education', 'infra'].includes(selectedTool))
         pushToast({ title: 'この施設は現在のゲームロジックへ未接続です', tag: 'PROTOTYPE', tier: 'important' });
       return;
     }
@@ -594,6 +615,13 @@
       }
       return;
     }
+    const view = event.target.closest('[data-view-control]');
+    if (view && !view.disabled) {
+      send({ type:'control', name:view.dataset.viewControl });
+      document.querySelectorAll('[data-view-control]').forEach(button =>
+        button.classList.toggle('active', button.dataset.viewControl === view.dataset.viewControl));
+      return;
+    }
     const tool = event.target.closest('[data-tool]');
     if (tool?.dataset.tool === 'terrain') {
       send({ type:'terrainTool', mode:'Raise' });
@@ -603,6 +631,8 @@
       send({ type: 'control', name: controlMap[tool.dataset.tool] });
       return;
     }
+    if (event.target.closest('[data-close-modal]')) send({ type:'control', name:'CityScreen' });
+    if (event.target.closest('[data-close-data]')) send({ type:'control', name:'ToggleDataPanel' });
     if (event.target.closest('#saveBtn')) send({ type: 'control', name: 'SaveCity' });
     else if (event.target.closest('#settingsBtn')) send({ type: 'control', name: 'OpenMenu' });
     else if (event.target.closest('#mapBtn')) send({ type: 'control', name: 'Overview' });
@@ -626,9 +656,12 @@
 
   document.querySelectorAll('.speed-btns button').forEach((button, index) => {
     button.addEventListener('click', () => {
-      send({ type: 'speed', value: [0, 1, 10][index] });
+      send({ type: 'speed', value: [0, 1, 2, 10][index] });
     }, true);
   });
+
+  window.addEventListener('city-name-change', event =>
+    send({ type:'cityName', value:String(event.detail?.name || '') }));
 
   let terrainSettings = { radius:8, strength:0.8, falloff:'Smooth' };
   const publishTerrainSettings = () => send({ type:'terrainSettings', ...terrainSettings });
@@ -700,7 +733,17 @@
     target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement ||
     target?.isContentEditable;
   document.addEventListener('keydown', event => {
+    if (event.key === 'F11') {
+      if (!event.repeat) send({ type: 'key', phase: 'down', key: event.keyCode });
+      event.preventDefault();
+      return;
+    }
     if (textEntry(event.target)) return;
+    if (event.ctrlKey && !event.altKey && event.key.toLowerCase() === 's') {
+      send({ type:'control', name:'SaveCity' });
+      event.preventDefault();
+      return;
+    }
     if (event.key === 'PrintScreen') {
       send({ type: 'screenshot' });
       event.preventDefault();
@@ -718,15 +761,28 @@
         event.preventDefault();
         return;
       }
+      const layerAction = window.closeTopUiLayer?.();
+      if (layerAction) {
+        if (layerAction === 'city') send({ type:'control', name:'CityScreen' });
+        else if (layerAction === 'data') send({ type:'control', name:'ToggleDataPanel' });
+        event.preventDefault();
+        return;
+      }
       window.closeConstructionUi?.();
     }
     send({ type: 'key', phase: 'down', key: event.keyCode });
   });
   document.addEventListener('keyup', event => {
+    if (event.key === 'F11') {
+      send({ type: 'key', phase: 'up', key: event.keyCode });
+      event.preventDefault();
+      return;
+    }
     if (!textEntry(event.target))
       send({ type: 'key', phase: 'up', key: event.keyCode });
   });
 
+  let lastConstructionReceiptRevision = 0;
   window.chrome.webview.addEventListener('message', event => {
     const state = event.data;
     if (!state || state.type !== 'snapshot') return;
@@ -748,6 +804,17 @@
     const speedMultiplier = Math.max(0, Math.round(Number(state.speed) || 0));
     const speedReadout = document.getElementById('speedReadout');
     if (speedReadout) speedReadout.textContent = speedMultiplier === 0 ? 'STOP' : `x${speedMultiplier}`;
+    const heatmapPanel = document.getElementById('heatmapPanel');
+    heatmapPanel?.classList.toggle('open', Boolean(state.dataPanelOpen));
+    document.getElementById('heatBtn')?.classList.toggle('active', Boolean(state.dataPanelOpen));
+    const activeDataControls = {
+      Development:'DataDevelopment', LandValue:'DataLandValue',
+      Transportation:'DataTransportation', RailData:'DataRail', Freight:'DataFreight',
+      UtilityData:'DataUtilities', CivicData:'DataCivic', Economy:'DataEconomy'
+    };
+    const activeDataControl = activeDataControls[state.activeDataView] || '';
+    document.querySelectorAll('[data-view-control]').forEach(button =>
+      button.classList.toggle('active', button.dataset.viewControl === activeDataControl));
     const cabButton = document.getElementById('trainCabButton');
     const cabHud = document.getElementById('cabViewHud');
     const cabCockpit = document.getElementById('cabCockpit');
@@ -833,6 +900,17 @@
         TooShort: '線路が短すぎます',
         SharpAngle: '接続角度が急すぎます',
         ManualControl: '通過点を選択してください'
+        ,BuildingOccupied: '建物の占有範囲と重なっています'
+        ,RailOccupied: '別の線路と敷地が重なっています'
+        ,RoadOccupied: '道路と敷地が重なっています'
+        ,DepotNeedsSpur: '専用引込線の自由端へ接続してください'
+        ,TerrainUneven: '敷地全体の起伏が大きすぎます'
+        ,SelectStart: '始点を選択してください'
+        ,SelectEnd: '終点を選択してください'
+        ,PairedPortRequiresFreeOrPort: '複線は空き地または駅番線同士を接続してください'
+        ,PairedPortTrackMismatch: '同じ番線番号同士を接続してください'
+        ,PairedPortUnavailable: '駅番線端を選び直してください'
+        ,PairedPathInvalid: '対になる線路の形状が無効です'
         ,Anarchy: 'Anarchy · 配置制約を無視'
         ,GridWidthTooShort: '基準辺が短すぎます'
         ,GridDepthTooShort: '奥行きが短すぎます'
@@ -844,7 +922,8 @@
         const phase = {
           Start: '始点を選択',
           Control: '通過点を選択',
-          End: '終点を選択'
+          End: '終点を選択',
+          Place: '配置位置を選択'
         }[railBuild.phase] || '建設準備';
         const snap = railBuild.snapped ? ` · ${railBuild.snapLabel || 'スナップ'}` : '';
         const curve = railBuild.manualCurve ? ' · 手動カーブ' :
@@ -852,8 +931,15 @@
         const approach = railBuild.singleApproach ? ' · 番線へ単線接続' : '';
         const guide = Number(railBuild.distance) > 0 ?
           ` · ${Number(railBuild.distance).toFixed(1)}m` : '';
+        const kind = railBuild.kind === 'Station' ? '鉄道駅' :
+          railBuild.kind === 'Depot' ? '鉄道車庫' : '線路';
+        const footprint = Number(railBuild.footprintWidth) > 0 ?
+          ` · 敷地 ${Number(railBuild.footprintWidth).toFixed(0)}×${Number(railBuild.footprintDepth).toFixed(0)}m` : '';
+        const capacity = Number(railBuild.capacity) > 0 ?
+          ` · 能力 ${Math.round(Number(railBuild.capacity)).toLocaleString(currentLocale())}${railBuild.kind === 'Depot' ? '編成' : '人'}` : '';
+        const cost = ` · 費用 $${Math.round(Number(railBuild.cost) || 0).toLocaleString(currentLocale())}`;
         const verdict = valid ? '建設可能' : '建設不可';
-        construction.textContent = `線路 · ${verdict}${anarchy} · ${phase}${snap}${curve}${approach}${guide}` +
+        construction.textContent = `${kind} · ${verdict}${anarchy} · ${phase}${snap}${curve}${approach}${guide}${footprint}${capacity}${cost}` +
           `${railBuild.reason ? ` · ${reasons[railBuild.reason] || railBuild.reason}` : ''}`;
       } else if (build.active) {
         const anarchy = build.anarchy ? ' · ANARCHY' : '';
@@ -866,9 +952,25 @@
         const snap = `${positionSnap}${angleSnap}`;
         const gridPhase = build.roadMode === 'Grid' ? ` · ${build.roadPhase === 'Width' ? '2点目: 幅を指定' :
           build.roadPhase === 'Depth' ? `3点目: 奥行きを指定 · ${Number(build.gridRoads) || 0}本` : '1点目: 始点を指定'}` : '';
-        construction.textContent = `${build.valid ? '建設可能' : '建設不可'}${anarchy} · ${reasons[build.reason] || build.reason || '建設可能'}${gridPhase}${snap}${guide} · 費用 $${Math.round(Number(build.cost) || 0).toLocaleString(currentLocale())}`;
+        const footprint = Number(build.footprintWidth) > 0 ?
+          ` · 敷地 ${Number(build.footprintWidth).toFixed(0)}×${Number(build.footprintDepth).toFixed(0)}m` : '';
+        const operating = Number(build.upkeep) > 0 ?
+          ` · 維持 $${Math.round(Number(build.upkeep)).toLocaleString(currentLocale())}/会計期` : '';
+        const capacity = Number(build.capacity) > 0 ?
+          ` · 能力 ${Math.round(Number(build.capacity)).toLocaleString(currentLocale())}` : '';
+        construction.textContent = `${build.valid ? '建設可能' : '建設不可'}${anarchy} · ${reasons[build.reason] || build.reason || '建設可能'}${gridPhase}${snap}${guide}${footprint}${operating}${capacity} · 費用 $${Math.round(Number(build.cost) || 0).toLocaleString(currentLocale())}`;
       } else {
         construction.textContent = '';
+      }
+      const receipt = build.lastTransaction || {};
+      const receiptRevision = Math.max(0, Number(receipt.revision) || 0);
+      if (receiptRevision > lastConstructionReceiptRevision) {
+        lastConstructionReceiptRevision = receiptRevision;
+        pushToast({
+          title:`${receipt.label || '建設'} −$${Math.round(Number(receipt.cost) || 0).toLocaleString(currentLocale())}`,
+          tag:`残高 $${Math.round(Number(receipt.cashAfter) || 0).toLocaleString(currentLocale())}`,
+          tier:'ok', linger:7000
+        });
       }
     }
     window.applyUtilityAssistState?.(state.construction || {});
@@ -908,7 +1010,8 @@
     if (undergroundView) undergroundView.classList.toggle('active', Boolean(terrain.underground));
     if (infrastructureUndo) infrastructureUndo.disabled = !terrain.canInfrastructureUndo;
     if (infrastructureRedo) infrastructureRedo.disabled = !terrain.canInfrastructureRedo;
-    const speedIndex = speedMultiplier === 0 ? 0 : speedMultiplier >= 2 ? 2 : 1;
+    const speedIndex = speedMultiplier === 0 ? 0 : speedMultiplier === 1 ? 1 :
+      speedMultiplier === 2 ? 2 : 3;
     document.querySelectorAll('.speed-btns button').forEach((button, index) =>
       button.classList.toggle('active', index === speedIndex));
     window.syncPauseMenu?.(Boolean(state.pauseMenuOpen));

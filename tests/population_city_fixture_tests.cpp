@@ -1605,14 +1605,49 @@ int main() {
     metroplex::terrain::TerrainConfig terrain_config{};
     terrain_config.fixture = metroplex::terrain::TerrainFixture::Flat;
     metroplex::terrain::TerrainHeightfield terrain(terrain_config);
+    const auto crossing_audio_points = population_city_rail_crossings(first, &terrain);
+    std::vector<PopulationCityLevelCrossingGateState> open_crossing_gates;
+    std::vector<PopulationCityLevelCrossingGateState> closed_crossing_gates;
+    open_crossing_gates.reserve(crossing_audio_points.size());
+    closed_crossing_gates.reserve(crossing_audio_points.size());
+    for (const auto& crossing : crossing_audio_points) {
+        open_crossing_gates.push_back({crossing, 0.0, false});
+        closed_crossing_gates.push_back({crossing, 1.0, true});
+    }
+    const auto open_crossing_gate_mesh =
+        build_population_city_level_crossing_gates(open_crossing_gates, 0.0);
+    const auto closed_crossing_gate_mesh =
+        build_population_city_level_crossing_gates(closed_crossing_gates, 0.5);
     const auto rail_state = make_population_city_rail_fixture(first, terrain);
     metroplex::rail::RailNetwork rail_network;
     if (check(rail_state.nodes.size() == 24U) != 0 ||
         check(rail_state.edges.size() == 23U) != 0 ||
         check(rail_state.stations.size() == 4U) != 0 ||
+        check(crossing_audio_points.size() == first.metrics.rail_crossings) != 0 ||
+        check(std::all_of(crossing_audio_points.begin(), crossing_audio_points.end(),
+            [](const auto& crossing) {
+                return std::isfinite(crossing.x) && std::isfinite(crossing.z) &&
+                    std::isfinite(crossing.elevation) &&
+                    std::isfinite(crossing.heading_radians);
+            })) != 0 ||
+        check(!open_crossing_gate_mesh.vertices.empty()) != 0 ||
+        check(open_crossing_gate_mesh.vertices.size() ==
+            closed_crossing_gate_mesh.vertices.size()) != 0 ||
+        check(open_crossing_gate_mesh.indices.size() ==
+            closed_crossing_gate_mesh.indices.size()) != 0 ||
         check(rail_network.restore_persistent_state(rail_state, &error)) != 0 ||
         check(rail_network.validate_invariants()) != 0 ||
         check(rail_network.stations().size() == 4U) != 0) return 10;
+    const auto maximum_gate_height = [](const auto& mesh) {
+        double maximum = -std::numeric_limits<double>::infinity();
+        for (const auto& vertex : mesh.vertices)
+            maximum = std::max(maximum,
+                static_cast<double>(vertex.position[1]));
+        return maximum;
+    };
+    if (check(maximum_gate_height(open_crossing_gate_mesh) >
+            maximum_gate_height(closed_crossing_gate_mesh) + 4.0) != 0)
+        return 33;
     for (const auto& station : rail_network.stations())
         if (check(!station.connected_edges.empty() && station.platforms == 2U) != 0) return 11;
     if (check(std::abs(rail_network.stations().front().z - rail_network.stations().back().z) > 1.0e-3) != 0) return 14;

@@ -123,6 +123,7 @@ void AudioSystem::set_settings(AudioSettings settings) noexcept {
     settings.effects = clamp_volume(settings.effects); settings.ambient = clamp_volume(settings.ambient);
     settings.music = clamp_volume(settings.music); settings_ = settings;
     diagnostics_.master_volume = settings_.master;
+    backend_.set_settings(settings_);
 }
 
 void AudioSystem::set_suppression_policy(AudioEventType type, AudioSuppressionPolicy policy) noexcept {
@@ -201,7 +202,7 @@ void AudioPresentationBridge::command_succeeded(PlayerAudioAction action, std::u
     case PlayerAudioAction::Civic: type = AudioEventType::CivicBuilt; break;
     case PlayerAudioAction::Utility: type = AudioEventType::UtilityBuilt; break;
     case PlayerAudioAction::Demolition: type = AudioEventType::Demolition; break;
-    case PlayerAudioAction::Other: break;
+    case PlayerAudioAction::Other: return;
     }
     auto event = make_audio_event(type, tick); event.world_position = position; event.spatial = position.has_value(); system_.emit(std::move(event));
 }
@@ -275,6 +276,99 @@ bool register_default_builtin_audio_assets(AudioRuntime& runtime, std::string* e
                 1.0F, 1.0F, true, false, 128U}, error)) return false;
     }
     return true;
+}
+
+bool register_shipped_audio_assets(AudioRuntime& runtime,
+    const std::filesystem::path& asset_root, std::string* error) {
+    struct ShippedClip {
+        AudioAssetId id;
+        const char* name;
+        const char* relative_path;
+        AudioCategory category;
+        float volume;
+        bool loop;
+        bool spatial;
+    };
+    // Keep the click sample exclusive to UiConfirm. Semantic events without a
+    // suitable source remain valid silent clips until purpose-built audio is supplied.
+    constexpr std::array<const char*, 21U> event_files{
+        "sfx/click.wav", "sfx/error.wav", nullptr, nullptr,
+        nullptr, "sfx/train_eruption.wav", nullptr, nullptr,
+        nullptr, nullptr, "sfx/warning.wav", "sfx/error.wav",
+        "sfx/warning.wav", "sfx/train_eruption.wav", "sfx/train_klaxon.wav",
+        "sfx/warning.wav", "sfx/error.wav", nullptr, nullptr, nullptr, nullptr,
+    };
+    bool complete = true;
+    std::string first_missing;
+    for (std::uint32_t value = 1; value < static_cast<std::uint32_t>(AudioAssetId::MusicMainMenu); ++value) {
+        const auto type = static_cast<AudioEventType>(value - 1U);
+        const auto category = make_audio_event(type).category;
+        const auto* relative_path = event_files[value - 1U];
+        if (relative_path == nullptr) {
+            if (!runtime.register_builtin_clip({value,
+                    "semantic_audio_" + std::to_string(value), {}, category,
+                    1.0F, 1.0F, false, false, 128U}, error)) return false;
+            continue;
+        }
+        const auto path = asset_root / "audio" / relative_path;
+        if (std::filesystem::is_regular_file(path)) {
+            if (!runtime.register_clip({value, "shipped_audio_" + std::to_string(value), path,
+                    category, 1.0F, 1.0F, false,
+                    type == AudioEventType::RoadBuilt || type == AudioEventType::RailBuilt ||
+                        type == AudioEventType::CivicBuilt || type == AudioEventType::UtilityBuilt ||
+                        type == AudioEventType::Demolition || type == AudioEventType::TrainPass,
+                    128U}, error)) return false;
+        } else {
+            complete = false;
+            if (first_missing.empty()) first_missing = path.string();
+            if (!runtime.register_builtin_clip({value, "semantic_audio_" + std::to_string(value), {},
+                    category, 1.0F, 1.0F, false, false, 128U}, error)) return false;
+        }
+    }
+
+    for (std::uint32_t value = static_cast<std::uint32_t>(AudioAssetId::MusicMainMenu);
+            value <= static_cast<std::uint32_t>(AudioAssetId::MusicCrisis); ++value) {
+        if (!runtime.register_builtin_clip({value, "semantic_music_" + std::to_string(value), {},
+                AudioCategory::Music, 1.0F, 1.0F, true, false, 128U}, error)) return false;
+    }
+
+    constexpr std::array ambient_clips{
+        ShippedClip{AudioAssetId::AmbientResidential, "ambient_residential",
+            "ambient/quiet_residential.wav", AudioCategory::Ambient, 0.48F, true, false},
+        ShippedClip{AudioAssetId::AmbientCityRoad, "ambient_city_road",
+            "ambient/city_road.wav", AudioCategory::Ambient, 0.44F, true, false},
+        ShippedClip{AudioAssetId::AmbientMetropolis, "ambient_metropolis",
+            "ambient/metropolis.wav", AudioCategory::Ambient, 0.42F, true, false},
+        ShippedClip{AudioAssetId::AmbientIndustrial, "ambient_industrial",
+            "ambient/industrial.wav", AudioCategory::Ambient, 0.34F, true, false},
+        ShippedClip{AudioAssetId::AmbientWaterfront, "ambient_waterfront",
+            "ambient/coast_calm_1.wav", AudioCategory::Ambient, 0.38F, true, false},
+        ShippedClip{AudioAssetId::AmbientRailStation, "ambient_rail_station",
+            "ambient/station_gates.wav", AudioCategory::Ambient, 0.32F, true, false},
+        ShippedClip{AudioAssetId::LevelCrossing, "level_crossing",
+            "sfx/level_crossing.wav", AudioCategory::Transport, 0.82F, true, true},
+        ShippedClip{AudioAssetId::TrainRailJoint, "train_rail_joint",
+            "sfx/train_rail_joint.wav", AudioCategory::Transport, 1.0F, true, true},
+        ShippedClip{AudioAssetId::TrainRunningBed, "train_running_bed",
+            "sfx/train_running_bed.wav", AudioCategory::Transport, 1.0F, true, true},
+        ShippedClip{AudioAssetId::TrainBridgeBed, "train_bridge_bed",
+            "sfx/train_bridge_bed.wav", AudioCategory::Transport, 1.0F, true, true},
+    };
+    for (const auto& shipped : ambient_clips) {
+        const auto path = asset_root / "audio" / shipped.relative_path;
+        const auto id = static_cast<AudioClipId>(shipped.id);
+        if (std::filesystem::is_regular_file(path)) {
+            if (!runtime.register_clip({id, shipped.name, path, shipped.category, shipped.volume,
+                    1.0F, shipped.loop, shipped.spatial, 96U}, error)) return false;
+        } else {
+            complete = false;
+            if (first_missing.empty()) first_missing = path.string();
+            if (!runtime.register_builtin_clip({id, shipped.name, {}, shipped.category,
+                    shipped.volume, 1.0F, shipped.loop, shipped.spatial, 96U}, error)) return false;
+        }
+    }
+    if (!complete && error != nullptr) *error = "shipped audio file missing: " + first_missing;
+    return complete;
 }
 
 } // namespace metroplex::audio

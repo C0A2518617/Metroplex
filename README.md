@@ -102,7 +102,9 @@ to the last clear block; terminal reversals reserve the destination-direction
 terminal block before changing direction. A route too short for its assigned
 formation count is rejected instead of spawning overlapping trains. Scheduled
 station stops are clamped to the selected physical platform stop with a 0.05 m
-maximum placement tolerance. These contracts are exercised over repeated
+maximum placement tolerance. Service braking looks across intervening track
+segments to the next scheduled platform, so a short station throat cannot cause
+a last-moment speed collapse. These contracts are exercised over repeated
 station stops, signal holds and terminal reversals by the rail runtime tests.
 The 50K front-view alpha uses a one-way regional through service rather than a
 short reversing shuttle. Its public route continues about 20 km beyond the
@@ -524,6 +526,10 @@ For borderless fullscreen play, pass `--borderless` through the play script:
 ```bat
 scripts\play_city_200000.bat --borderless
 ```
+
+During normal play, press `F11` to switch between the saved windowed size and
+borderless fullscreen. The same display-mode switch and current resolution are
+available in Settings. `Shift+F11` opens the housing price/rent debug view.
 
 Press `PrintScreen` during play to save a 1920x1080 PNG below
 `out\screenshots`. The game captures its DX12 city frame and transparent

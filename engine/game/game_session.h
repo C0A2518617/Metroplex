@@ -197,6 +197,7 @@ public:
     bool record_action(TutorialAction action, std::uint64_t simulation_tick, bool successful = true);
     void skip_tutorial() noexcept;
     void acknowledge_critical_pause() noexcept { paused_for_critical_ = false; }
+    bool set_city_name(std::string name, std::string* error = nullptr);
 
     [[nodiscard]] const GameRules& rules() const noexcept { return rules_; }
     [[nodiscard]] const DifficultyConfig& difficulty_config() const noexcept { return difficulty_config_; }

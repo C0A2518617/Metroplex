@@ -53,6 +53,20 @@ void GameSession::start_new_game() {
     }
 }
 
+bool GameSession::set_city_name(std::string name, std::string* error) {
+    const auto fail = [error](const char* message) {
+        if (error != nullptr) *error = message;
+        return false;
+    };
+    if (name.empty()) return fail("city name cannot be empty");
+    if (name.size() > 96U) return fail("city name is too long");
+    if (std::any_of(name.begin(), name.end(), [](unsigned char value) {
+            return value < 0x20U || value == 0x7FU;
+        })) return fail("city name contains a control character");
+    rules_.city_name = std::move(name);
+    return true;
+}
+
 DifficultyConfig GameSession::difficulty_config_for(Difficulty difficulty) noexcept {
     switch (difficulty) {
     case Difficulty::Easy: return {12'500.0, 0.85, 0.85, 1.20, 0.80, 1.20, 0.80, 0.70, 1.50, 0.85, 128};
@@ -297,6 +311,10 @@ GameSessionPersistentState GameSession::capture_persistent_state() const {
 bool GameSession::valid_state(std::string* error) const {
     const auto fail = [error](const char* message) { if (error != nullptr) *error = message; return false; };
     if (static_cast<std::uint8_t>(rules_.mode) > static_cast<std::uint8_t>(GameMode::Demo) || static_cast<std::uint8_t>(rules_.difficulty) > static_cast<std::uint8_t>(Difficulty::Hard)) return fail("invalid game mode or difficulty");
+    if (rules_.city_name.empty() || rules_.city_name.size() > 96U ||
+        std::any_of(rules_.city_name.begin(), rules_.city_name.end(), [](unsigned char value) {
+            return value < 0x20U || value == 0x7FU;
+        })) return fail("invalid city name");
     if (rules_.ticks_per_month == 0U || rules_.months_per_year == 0U || calendar_.month == 0U || calendar_.month > rules_.months_per_year) return fail("invalid game calendar");
     if (milestones_.size() != 5U || objectives_.size() != 6U || active_events_.size() > 8U || event_history_.size() > maximum_event_history) return fail("invalid session collection size");
     if (!finite(difficulty_config_.starting_cash) || difficulty_config_.starting_cash < 0.0 || difficulty_config_.construction_cost_multiplier <= 0.0 || difficulty_config_.maintenance_cost_multiplier <= 0.0 || difficulty_config_.event_severity < 0.0 || difficulty_config_.recovery_assistance < 0.0) return fail("invalid difficulty configuration");

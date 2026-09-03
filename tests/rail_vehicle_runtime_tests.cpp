@@ -176,6 +176,47 @@ int main() {
     CHECK(middle_stop_error <= runtime.config().station_stop_tolerance_metres);
     CHECK(observed_speed > 0.0 && observed_speed <= 120.0 / 3.6 + 1.0e-6);
 
+    // A station may sit behind a short throat segment. Braking must begin on
+    // the preceding long segment and may not collapse the remaining speed at
+    // the platform boundary in one simulation tick.
+    RailNetwork throat_network;
+    const auto long_approach = throat_network.build_track({0.0, 45.0, 180.0, 45.0}, terrain);
+    const auto short_throat = throat_network.build_track({180.0, 45.0, 200.0, 45.0}, terrain);
+    CHECK(long_approach.success() && short_throat.success());
+    const auto throat_a = throat_network.add_station(0.0, 45.0, "Throat A", terrain);
+    const auto throat_b = throat_network.add_station(200.0, 45.0, "Throat B", terrain);
+    const std::vector<metroplex::rail::RailStationId> throat_stops{throat_a, throat_b};
+    const std::vector<RailEdgeId> throat_route{long_approach.edge, short_throat.edge};
+    const auto throat_service = throat_network.create_service("Short throat local",
+        RailServiceType::Local, throat_stops, throat_route);
+    CHECK(throat_service != 0U);
+    const auto throat_depot = throat_network.add_depot(0.0, 45.0, terrain, 2U);
+    CHECK(throat_depot != 0U && throat_network.assign_depot(throat_service, throat_depot) &&
+        throat_network.assign_trainsets(throat_service, 1U) &&
+        throat_network.set_service_state(throat_service, RailOperatingState::Active));
+    RailVehicleRuntime throat_runtime(runtime_config());
+    constexpr double throat_deceleration = 1.0;
+    CHECK(throat_runtime.bind_service(throat_network, throat_service,
+        {50.0, 120.0, 1.0, throat_deceleration}, 1U).success());
+    double previous_throat_speed = 0.0;
+    bool throat_train_moved = false;
+    bool throat_train_stopped = false;
+    for (std::uint32_t tick = 0U; tick < 8'000U; ++tick) {
+        CHECK(throat_runtime.tick(throat_network).invalid_vehicles == 0U);
+        const auto& pose = throat_runtime.poses().front();
+        if (throat_train_moved) {
+            CHECK(previous_throat_speed - pose.speed_metres_per_second <=
+                throat_deceleration * throat_runtime.config().fixed_tick_seconds + 1.0e-6);
+        }
+        throat_train_moved = throat_train_moved || pose.speed_metres_per_second > 0.0;
+        previous_throat_speed = pose.speed_metres_per_second;
+        if (throat_train_moved && pose.dwelling && pose.station_id == throat_b) {
+            throat_train_stopped = true;
+            break;
+        }
+    }
+    CHECK(throat_train_stopped);
+
     // Four 195.1 m formations cannot be safely initialized on this short
     // shuttle. Capacity validation rejects the impossible timetable instead
     // of spawning overlapping consists.

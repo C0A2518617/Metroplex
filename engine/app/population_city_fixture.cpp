@@ -2632,6 +2632,80 @@ rail::RailPersistentState make_population_city_rail_fixture(
     return state;
 }
 
+std::vector<PopulationCityRailCrossing> population_city_rail_crossings(
+    const PopulationCityBlueprint& blueprint,
+    const terrain::TerrainHeightfield* terrain) {
+    std::vector<double> crossing_xs;
+    const double city_width = static_cast<double>(blueprint.config.blocks_x) *
+        blueprint.config.block_spacing;
+    const double city_depth = static_cast<double>(blueprint.config.blocks_z) *
+        blueprint.config.block_spacing;
+    if (!(city_width > 0.0)) return {};
+    const auto centreline = [&](double x) {
+        return rail_corridor_z_at(blueprint.config, city_width, city_depth, x);
+    };
+    const auto add_crossing = [&](double x) {
+        if (x < 0.0 || x > city_width) return;
+        if (std::none_of(crossing_xs.begin(), crossing_xs.end(), [x](double other) {
+                return std::abs(other - x) < 7.0;
+            })) crossing_xs.push_back(x);
+    };
+    for (const auto& segment : blueprint.roads.segments()) {
+        if (segment.grade != transport::RoadGrade::AtGrade) continue;
+        const auto* from = blueprint.roads.find_node(segment.from_node);
+        const auto* to = blueprint.roads.find_node(segment.to_node);
+        if (from == nullptr || to == nullptr) continue;
+        const auto point_at = [&](double t) {
+            if (segment.curve) {
+                const auto& curve = *segment.curve;
+                const double u = 1.0 - t;
+                return transport::RoadGeometryPoint{
+                    u * u * u * curve.p0.x + 3.0 * u * u * t * curve.p1.x +
+                        3.0 * u * t * t * curve.p2.x + t * t * t * curve.p3.x,
+                    u * u * u * curve.p0.y + 3.0 * u * u * t * curve.p1.y +
+                        3.0 * u * t * t * curve.p2.y + t * t * t * curve.p3.y};
+            }
+            return transport::RoadGeometryPoint{
+                from->position.x + (to->position.x - from->position.x) * t,
+                from->position.y + (to->position.y - from->position.y) * t};
+        };
+        constexpr std::size_t road_samples = 16U;
+        auto previous = point_at(0.0);
+        double previous_error = previous.y - centreline(previous.x);
+        for (std::size_t sample = 1U; sample <= road_samples; ++sample) {
+            const double t = static_cast<double>(sample) /
+                static_cast<double>(road_samples);
+            const auto current = point_at(t);
+            const double current_error = current.y - centreline(current.x);
+            const bool crosses = (previous_error <= 0.0 && current_error >= 0.0) ||
+                (previous_error >= 0.0 && current_error <= 0.0);
+            if (crosses) {
+                const double denominator = previous_error - current_error;
+                const double fraction = std::abs(denominator) > 1.0e-9 ?
+                    std::clamp(previous_error / denominator, 0.0, 1.0) : 0.0;
+                add_crossing(previous.x + (current.x - previous.x) * fraction);
+            }
+            previous = current;
+            previous_error = current_error;
+        }
+    }
+    std::sort(crossing_xs.begin(), crossing_xs.end());
+    std::vector<PopulationCityRailCrossing> result;
+    result.reserve(crossing_xs.size());
+    for (const double x : crossing_xs) {
+        const double z = centreline(x);
+        const double ground = terrain == nullptr ? 0.04 :
+            static_cast<double>(terrain->sample_render_height(x, z)) + 0.04;
+        constexpr double tangent_sample = 0.50;
+        const double before_x = std::max(0.0, x - tangent_sample);
+        const double after_x = std::min(city_width, x + tangent_sample);
+        const double heading = std::atan2(centreline(after_x) - centreline(before_x),
+            after_x - before_x);
+        result.push_back({x, z, ground + 1.35, heading});
+    }
+    return result;
+}
+
 bool validate_population_city_blueprint(const PopulationCityBlueprint& blueprint, std::string* error) {
     if (blueprint.config.chunk_count == 0U || blueprint.parcel_formation.size() != blueprint.config.chunk_count) {
         set_error(error, "parcel formation chunk count mismatch"); return false;
@@ -2835,6 +2909,54 @@ struct LandscapeWriter {
             {{0U, 4U, 5U}}, {{0U, 5U, 1U}}, {{1U, 5U, 6U}}, {{1U, 6U, 2U}},
             {{2U, 6U, 7U}}, {{2U, 7U, 3U}}, {{3U, 7U, 4U}}, {{3U, 4U, 0U}}}};
         for (const auto face : faces) if (!triangle(indices[face[0]], indices[face[1]], indices[face[2]])) return false;
+        return true;
+    }
+
+    // A rectangular prism whose long axis may pitch vertically.  Crossing
+    // arms use this instead of a yaw-only box so the same physical boom can
+    // travel continuously between its road-blocking and raised positions.
+    bool oriented_box(const std::array<double, 3>& center,
+                      const std::array<double, 3>& long_axis,
+                      const std::array<double, 3>& side_axis,
+                      double length, double height, double depth,
+                      const std::array<float, 4>& color) {
+        if (!can_add(8U, 36U)) return false;
+        const std::array<double, 3> thickness_axis{
+            long_axis[1] * side_axis[2] - long_axis[2] * side_axis[1],
+            long_axis[2] * side_axis[0] - long_axis[0] * side_axis[2],
+            long_axis[0] * side_axis[1] - long_axis[1] * side_axis[0]};
+        const auto point = [&](double along, double vertical, double lateral) {
+            return std::array<float, 3>{
+                static_cast<float>(center[0] + long_axis[0] * along +
+                    thickness_axis[0] * vertical + side_axis[0] * lateral),
+                static_cast<float>(center[1] + long_axis[1] * along +
+                    thickness_axis[1] * vertical + side_axis[1] * lateral),
+                static_cast<float>(center[2] + long_axis[2] * along +
+                    thickness_axis[2] * vertical + side_axis[2] * lateral)};
+        };
+        const double half_length = length * 0.5;
+        const double half_height = height * 0.5;
+        const double half_depth = depth * 0.5;
+        const std::array<std::array<float, 3>, 8U> points{{
+            point(-half_length, -half_height, -half_depth),
+            point(half_length, -half_height, -half_depth),
+            point(half_length, -half_height, half_depth),
+            point(-half_length, -half_height, half_depth),
+            point(-half_length, half_height, -half_depth),
+            point(half_length, half_height, -half_depth),
+            point(half_length, half_height, half_depth),
+            point(-half_length, half_height, half_depth)}};
+        std::array<std::uint32_t, 8U> vertices{};
+        for (std::size_t index = 0U; index < points.size(); ++index)
+            vertices[index] = vertex(points[index][0], points[index][1],
+                points[index][2], color);
+        constexpr std::array<std::array<std::uint32_t, 3>, 12U> faces{{
+            {{0U, 1U, 2U}}, {{0U, 2U, 3U}}, {{4U, 6U, 5U}}, {{4U, 7U, 6U}},
+            {{0U, 4U, 5U}}, {{0U, 5U, 1U}}, {{1U, 5U, 6U}}, {{1U, 6U, 2U}},
+            {{2U, 6U, 7U}}, {{2U, 7U, 3U}}, {{3U, 7U, 4U}}, {{3U, 4U, 0U}}}};
+        for (const auto& face : faces)
+            if (!triangle(vertices[face[0]], vertices[face[1]],
+                    vertices[face[2]])) return false;
         return true;
     }
 
@@ -4624,52 +4746,9 @@ void append_population_city_rail_corridor(
     // Detecting the actual centreline crossing keeps panels off parallel roads
     // and deduplicates the two source segments that can meet at one crossing.
     std::vector<double> crossings;
-    const auto add_crossing = [&](double x) {
-        if (x < 0.0 || x > city_width) return;
-        if (std::none_of(crossings.begin(), crossings.end(), [x](double other) {
-                return std::abs(other - x) < 7.0;
-            })) crossings.push_back(x);
-    };
-    for (const auto& segment : blueprint.roads.segments()) {
-        if (segment.grade != transport::RoadGrade::AtGrade) continue;
-        const auto* from = blueprint.roads.find_node(segment.from_node);
-        const auto* to = blueprint.roads.find_node(segment.to_node);
-        if (from == nullptr || to == nullptr) continue;
-        const auto point_at = [&](double t) {
-            if (segment.curve) {
-                const auto& curve = *segment.curve;
-                const double u = 1.0 - t;
-                return transport::RoadGeometryPoint{
-                    u * u * u * curve.p0.x + 3.0 * u * u * t * curve.p1.x +
-                        3.0 * u * t * t * curve.p2.x + t * t * t * curve.p3.x,
-                    u * u * u * curve.p0.y + 3.0 * u * u * t * curve.p1.y +
-                        3.0 * u * t * t * curve.p2.y + t * t * t * curve.p3.y};
-            }
-            return transport::RoadGeometryPoint{
-                from->position.x + (to->position.x - from->position.x) * t,
-                from->position.y + (to->position.y - from->position.y) * t};
-        };
-        constexpr std::size_t road_samples = 16U;
-        auto previous = point_at(0.0);
-        double previous_error = previous.y - centreline(previous.x);
-        for (std::size_t sample = 1U; sample <= road_samples; ++sample) {
-            const double t = static_cast<double>(sample) /
-                static_cast<double>(road_samples);
-            const auto current = point_at(t);
-            const double current_error = current.y - centreline(current.x);
-            const bool crosses = (previous_error <= 0.0 && current_error >= 0.0) ||
-                (previous_error >= 0.0 && current_error <= 0.0);
-            if (crosses) {
-                const double denominator = previous_error - current_error;
-                const double fraction = std::abs(denominator) > 1.0e-9 ?
-                    std::clamp(previous_error / denominator, 0.0, 1.0) : 0.0;
-                add_crossing(previous.x + (current.x - previous.x) * fraction);
-            }
-            previous = current;
-            previous_error = current_error;
-        }
-    }
-    std::sort(crossings.begin(), crossings.end());
+    const auto crossing_points = population_city_rail_crossings(blueprint, terrain);
+    crossings.reserve(crossing_points.size());
+    for (const auto& crossing : crossing_points) crossings.push_back(crossing.x);
     constexpr std::array<double, 3U> station_fractions{{0.18, 0.50, 0.82}};
     const auto near_feature = [](double x, const auto& values, double radius) {
         return std::any_of(values.begin(), values.end(), [x, radius](double value) {
@@ -4710,7 +4789,6 @@ void append_population_city_rail_corridor(
             }
         }
         constexpr std::array<float, 4> crossing_yellow{{0.92F, 0.66F, 0.08F, 1.0F}};
-        constexpr std::array<float, 4> crossing_dark{{0.12F, 0.13F, 0.12F, 1.0F}};
         constexpr std::array<float, 4> crossing_white{{0.86F, 0.86F, 0.78F, 1.0F}};
         for (const double side : {-1.0, 1.0}) {
             const double stop_offset = side * rail_corridor_width * 0.72;
@@ -4718,10 +4796,6 @@ void append_population_city_rail_corridor(
             const double stop_z = z + normal_z * stop_offset;
             writer.quad_rotated(stop_x, y + 0.018, stop_z, 7.0, 0.34,
                 angle, crossing_white);
-            writer.box_rotated(stop_x, y + 0.05, stop_z, 0.32, 2.35, 0.32,
-                angle, crossing_dark);
-            writer.box_rotated(stop_x, y + 1.42, stop_z, 6.2, 0.14, 0.16,
-                angle, crossing_yellow);
             // Landscape panels at track height are intentionally hidden by the
             // authoritative road/rail meshes.  Put the warning on the actual
             // approach instead: two broad diagonal strokes form a readable X
@@ -9240,6 +9314,103 @@ PopulationCityLandscapeResult build_population_city_landscape_mesh(
     // court palettes.
     result.metrics.material_color_count = 45U;
     result.metrics.truncated = writer.truncated;
+    return result;
+}
+
+graphics::RoadRenderMesh build_population_city_level_crossing_gates(
+    std::span<const PopulationCityLevelCrossingGateState> gates,
+    double visual_time_seconds) {
+    graphics::RoadRenderMesh result;
+    // Two gates per crossing, each with a striped arm and small warning head.
+    // This bound is deliberately local and much smaller than the landscape
+    // budget because the mesh is rebuilt only while a gate is moving/flashing.
+    LandscapeWriter writer{result, gates.size() * 360U, gates.size() * 1'600U};
+    constexpr std::array<float, 4U> yellow{{0.94F, 0.68F, 0.05F, 1.0F}};
+    constexpr std::array<float, 4U> dark{{0.075F, 0.080F, 0.075F, 1.0F}};
+    constexpr std::array<float, 4U> metal{{0.27F, 0.29F, 0.28F, 1.0F}};
+    constexpr std::array<float, 4U> lamp_off{{0.22F, 0.025F, 0.020F, 1.0F}};
+    constexpr std::array<float, 4U> lamp_on{{1.00F, 0.035F, 0.020F, 1.0F}};
+    constexpr double boom_length = 6.40;
+    constexpr std::size_t stripe_count = 10U;
+    constexpr double raised_angle = 78.0 * pi / 180.0;
+    const auto flash_index = static_cast<std::uint64_t>(std::max(
+        0.0, std::floor(visual_time_seconds * 2.4))) & 1U;
+    for (const auto& gate : gates) {
+        const auto& crossing = gate.crossing;
+        if (!std::isfinite(crossing.x) || !std::isfinite(crossing.z) ||
+            !std::isfinite(crossing.elevation) ||
+            !std::isfinite(crossing.heading_radians)) continue;
+        const double heading = crossing.heading_radians;
+        const double tangent_x = std::cos(heading);
+        const double tangent_z = std::sin(heading);
+        const double normal_x = -tangent_z;
+        const double normal_z = tangent_x;
+        const double ground = crossing.elevation - 1.35;
+        const double closure = std::clamp(gate.closure, 0.0, 1.0);
+        const double smooth_closure = closure * closure * (3.0 - 2.0 * closure);
+        const double boom_angle = std::lerp(raised_angle, 0.0, smooth_closure);
+        for (const double approach : {-1.0, 1.0}) {
+            // Opposite shoulders receive diagonally opposed mechanisms, as on
+            // a Japanese left-running road.  The arm extends from its shoulder
+            // across the carriageway instead of rotating around the road centre.
+            const double approach_offset = approach * rail_corridor_width * 0.72;
+            const double shoulder_sign = approach;
+            const double pivot_x = crossing.x + normal_x * approach_offset +
+                tangent_x * shoulder_sign * 3.18;
+            const double pivot_z = crossing.z + normal_z * approach_offset +
+                tangent_z * shoulder_sign * 3.18;
+            writer.box_rotated(pivot_x, ground + 0.04, pivot_z,
+                0.68, 0.26, 0.62, heading, dark);
+            writer.box_rotated(pivot_x, ground + 0.29, pivot_z,
+                0.22, 1.05, 0.22, heading, metal);
+            writer.box_rotated(pivot_x, ground + 1.13, pivot_z,
+                0.82, 0.56, 0.34, heading, dark);
+
+            // Two warning lamps face both road directions. Their alternating
+            // red cadence shares the gate warning state and never runs alone.
+            for (const double lamp_side : {-1.0, 1.0}) {
+                const bool illuminated = gate.warning &&
+                    ((lamp_side < 0.0 ? 0U : 1U) == flash_index);
+                const double lamp_x = pivot_x + tangent_x * lamp_side * 0.22;
+                const double lamp_z = pivot_z + tangent_z * lamp_side * 0.22;
+                writer.box_rotated(lamp_x, ground + 1.31, lamp_z,
+                    0.23, 0.23, 0.37, heading,
+                    illuminated ? lamp_on : lamp_off);
+            }
+
+            const double arm_sign = -shoulder_sign;
+            const std::array<double, 3U> arm_axis{
+                tangent_x * arm_sign * std::cos(boom_angle),
+                std::sin(boom_angle),
+                tangent_z * arm_sign * std::cos(boom_angle)};
+            const std::array<double, 3U> side_axis{normal_x, 0.0, normal_z};
+            const std::array<double, 3U> pivot{
+                pivot_x, ground + 1.31, pivot_z};
+            constexpr double stripe_length = boom_length /
+                static_cast<double>(stripe_count);
+            for (std::size_t stripe = 0U; stripe < stripe_count; ++stripe) {
+                const double along = (static_cast<double>(stripe) + 0.5) *
+                    stripe_length;
+                const std::array<double, 3U> center{
+                    pivot[0] + arm_axis[0] * along,
+                    pivot[1] + arm_axis[1] * along,
+                    pivot[2] + arm_axis[2] * along};
+                writer.oriented_box(center, arm_axis, side_axis,
+                    stripe_length + 0.012, 0.16, 0.15,
+                    stripe % 2U == 0U ? yellow : dark);
+            }
+            // A short counterweight behind the hinge makes the rotation read
+            // as a working barrier instead of a floating striped stick.
+            const std::array<double, 3U> counter_center{
+                pivot[0] - arm_axis[0] * 0.30,
+                pivot[1] - arm_axis[1] * 0.30,
+                pivot[2] - arm_axis[2] * 0.30};
+            writer.oriented_box(counter_center, arm_axis, side_axis,
+                0.60, 0.27, 0.25, dark);
+            writer.cylinder(pivot_x, ground + 1.17, pivot_z,
+                0.20, 0.28, yellow, 10U);
+        }
+    }
     return result;
 }
 

@@ -142,6 +142,7 @@ def main() -> int:
                   repr(missing_static_translations[:10]))
     check.require(all(token in html for token in (
                       'id="systemSettingsLayer"', 'id="systemLanguage"',
+                      'id="settingsFullscreen"', 'data-system-control="SettingsFullscreen"',
                       '<script src="localization.js"></script>')),
                   "Web settings are missing the Japanese/English language selector")
     check.require(all(token in html for token in (
@@ -195,6 +196,29 @@ def main() -> int:
                       "power_network.generators().empty()", "water_network.sources().empty()",
                       "sewage_network.treatments().empty()")),
                   "city status treats zero demand as unmeasured even when utility service is installed")
+    check.require(all(f'data-view-control="{name}"' in html for name in (
+                      'DataDevelopment', 'DataLandValue', 'DataTransportation', 'DataRail',
+                      'DataFreight', 'DataUtilities', 'DataCivic', 'DataEconomy')) and
+                  all(f'if (name == "{name}")' in native_app for name in (
+                      'DataDevelopment', 'DataLandValue', 'DataTransportation', 'DataRail',
+                      'DataFreight', 'DataUtilities', 'DataCivic', 'DataEconomy')) and
+                  "document.createElement('button')" in runtime and 'statusViews' in runtime,
+                  "info views or city-status shortcuts are not connected to authoritative controls")
+    check.require('[0, 1, 2, 10][index]' in runtime and
+                  '2倍速（2キー）' in html,
+                  "simulation controls still jump directly from normal to maximum speed")
+    check.require('visual_finance_config.accounting_period_ticks =' in native_app and
+                  'game::realtime_ticks_per_city_month' in native_app and
+                  'visual_finance_config.initial_cash = playable_city_fixture' in native_app,
+                  "playable-city finance cadence or construction cash is not aligned to the displayed calendar")
+    check.require("type:'cityName'" in runtime and
+                  'if (*type == "cityName")' in native_app and
+                  'set_city_name(std::string name' in
+                      (root / "engine/game/game_session.cpp").read_text(encoding="utf-8"),
+                  "city rename is still presentation-only")
+    check.require('data-tool="districts" disabled' in html and
+                  "b.disabled = key !== 'rail'" in html,
+                  "unavailable districts or transport modes still look actionable")
     check.require(all(token in html for token in (
                       'data-chart="zoning"', 'id="zoningSubs"', 'id="jobSubs"',
                       'zoningResidentialTotal', 'zoningOfficeProperties',

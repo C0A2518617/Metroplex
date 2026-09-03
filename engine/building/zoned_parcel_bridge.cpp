@@ -162,8 +162,30 @@ bool intersects_rail_reservation(const rail::RailNetwork& rails,
         if (parcel_footprints_overlap(footprint, station_footprint)) return true;
     }
     for (const auto& depot : rails.depots()) {
-        if (parcel_footprints_overlap(footprint,
-                {depot.x, depot.z, 14.0, 14.0, 0.0})) return true;
+        double heading = 0.0;
+        for (const auto edge_id : depot.connected_edges) {
+            const auto edge = std::find_if(rails.edges().begin(), rails.edges().end(),
+                [edge_id](const auto& value) {
+                    return value.id == edge_id && value.enabled && !value.station_internal;
+                });
+            if (edge == rails.edges().end()) continue;
+            const auto* from = find_node(edge->from);
+            const auto* to = find_node(edge->to);
+            if (from == nullptr || to == nullptr) continue;
+            const double from_distance = std::hypot(depot.x - from->x, depot.z - from->z);
+            const double to_distance = std::hypot(depot.x - to->x, depot.z - to->z);
+            heading = from_distance <= to_distance ?
+                std::atan2(to->z - from->z, to->x - from->x) :
+                std::atan2(from->z - to->z, from->x - to->x);
+            break;
+        }
+        // Reserve the same full yard used by the renderer and placement
+        // preview, not merely a marker around its snapped throat.
+        const ParcelFootprint depot_site{
+            depot.x - std::cos(heading) * 22.0,
+            depot.z - std::sin(heading) * 22.0,
+            45.0, 29.0, heading};
+        if (parcel_footprints_overlap(footprint, depot_site)) return true;
     }
     return false;
 }

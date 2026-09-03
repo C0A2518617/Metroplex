@@ -8,6 +8,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -334,6 +335,22 @@ struct PopulationCityLandscapeResult {
     PopulationCityLandscapeMetrics metrics{};
 };
 
+struct PopulationCityRailCrossing {
+    double x = 0.0;
+    double z = 0.0;
+    // Height of the warning-light centre.  The gate pedestal is 1.35 m below
+    // this point, matching the spatial audio origin used by the cab view.
+    double elevation = 0.0;
+    double heading_radians = 0.0;
+};
+
+struct PopulationCityLevelCrossingGateState {
+    PopulationCityRailCrossing crossing{};
+    // 0 is fully raised, 1 is fully lowered across the road.
+    double closure = 0.0;
+    bool warning = false;
+};
+
 [[nodiscard]] PopulationCityBlueprint make_population_city_blueprint(
     PopulationCityConfig config = {});
 
@@ -350,6 +367,20 @@ struct PopulationCityLandscapeResult {
 [[nodiscard]] rail::RailPersistentState make_population_city_rail_fixture(
     const PopulationCityBlueprint& blueprint,
     const terrain::TerrainHeightfield& terrain);
+
+// Returns the same at-grade road/rail intersections used by the authored
+// crossing decks. Audio and rendering consume this shared geometry so a bell
+// cannot drift away from its visible crossing.
+[[nodiscard]] std::vector<PopulationCityRailCrossing> population_city_rail_crossings(
+    const PopulationCityBlueprint& blueprint,
+    const terrain::TerrainHeightfield* terrain = nullptr);
+
+// Animated gate furniture is kept out of the immutable landscape mesh.  The
+// caller advances closure from the same train-approach state that drives the
+// crossing bell, then appends this compact mesh to the dynamic rail overlay.
+[[nodiscard]] graphics::RoadRenderMesh build_population_city_level_crossing_gates(
+    std::span<const PopulationCityLevelCrossingGateState> gates,
+    double visual_time_seconds = 0.0);
 
 // Landscape uses the shared low-cost render vertex contract so the caller can
 // submit this mesh through the normal road/terrain basic pipeline.  The

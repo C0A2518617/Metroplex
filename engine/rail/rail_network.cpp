@@ -347,10 +347,8 @@ RailConstructionResult RailNetwork::build_track(const RailTrackPlacementRequest&
         result.applied_mode == RailElevationMode::Underground ? 90.0 : 120.0,
         result.applied_mode == RailElevationMode::Bridge ? 18.0 : 24.0,
         result.applied_mode, result.crosses_water, true, 0.0, 0.0});
-    const double unit_cost = result.applied_mode == RailElevationMode::Underground ? 180.0 :
-        result.applied_mode == RailElevationMode::Elevated ? 140.0 :
-        result.applied_mode == RailElevationMode::Bridge ? 125.0 : 85.0;
-    result.estimated_cost = result.length * unit_cost;
+    result.estimated_cost = result.length *
+        rail_track_construction_cost_per_metre(result.applied_mode);
     result.status = RailConstructionStatus::Valid;
     recompute_connectivity();
     recompute_hash();
@@ -841,6 +839,17 @@ bool RailNetwork::set_service_pattern(RailServiceId id, std::span<const std::uin
     service->stopping_pattern.assign(stopping_pattern.size(), false);
     for (std::size_t index = 0; index < stopping_pattern.size(); ++index) service->stopping_pattern[index] = stopping_pattern[index] != 0U;
     if (std::count(service->stopping_pattern.begin(), service->stopping_pattern.end(), true) < 2) return false;
+    recompute_hash();
+    return true;
+}
+
+bool RailNetwork::set_service_name(RailServiceId id, std::string name) {
+    auto* service = find_service(id);
+    const bool invalid_character = std::any_of(name.begin(), name.end(), [](unsigned char value) {
+        return value < 0x20U || value == 0x7FU;
+    });
+    if (service == nullptr || name.empty() || name.size() > 96U || invalid_character) return false;
+    service->name = std::move(name);
     recompute_hash();
     return true;
 }

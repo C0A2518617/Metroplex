@@ -1768,9 +1768,24 @@ void Dx12Renderer::invalidate_staged_road_lod_traffic(CorridorRenderLod lod) noe
 }
 
 bool Dx12Renderer::activate_staged_road_lod(CorridorRenderLod lod) {
-    if (lod == active_road_lod_) return false;
     auto& staged = staged_road_pages_[road_lod_index(lod)];
     if (staged.empty()) return false;
+    if (lod == active_road_lod_) {
+        // The application and renderer can briefly disagree about the active
+        // LOD when a camera mode changes between CPU prewarm and GPU
+        // activation.  The freshly staged pages are authoritative, so replace
+        // the active set in place instead of rejecting the transition and
+        // forcing the application to terminate.
+        for (auto& [id, page] : road_pages_) {
+            (void)id;
+            retire_default_buffer(page.vertices);
+            retire_default_buffer(page.indices);
+            retire_default_buffer(page.traffic);
+        }
+        road_pages_.clear();
+        road_pages_.swap(staged);
+        return true;
+    }
     auto& previous = staged_road_pages_[road_lod_index(active_road_lod_)];
     for (auto& [id, page] : previous) {
         (void)id;

@@ -140,6 +140,7 @@ set(METROPLEX_ENGINE_SOURCES
     engine/game/game_session_save.cpp
     engine/audio/audio_runtime.cpp
     engine/audio/audio_system.cpp
+    engine/audio/train_motor_audio.cpp
     engine/shipping/runtime_paths.cpp
     engine/shipping/settings.cpp
     engine/shipping/save_manager.cpp
@@ -173,14 +174,18 @@ endif()
 if(WIN32)
     add_library(metroplex_dx12 STATIC
         engine/platform/windows/win32_window.cpp
+        engine/platform/windows/xaudio2_backend.cpp
         engine/graphics/dx12/dx12_renderer.cpp
     )
     target_include_directories(metroplex_dx12 PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
-    target_link_libraries(metroplex_dx12 PUBLIC metroplex_engine d3d12 dxgi dxguid windowscodecs ole32 imm32)
+    target_link_libraries(metroplex_dx12 PUBLIC metroplex_engine d3d12 dxgi dxguid windowscodecs ole32 imm32 xaudio2)
     target_compile_definitions(metroplex_dx12 PUBLIC
         $<$<BOOL:${METROPLEX_ENABLE_DX12_DEBUG_LAYER}>:METROPLEX_ENABLE_DX12_DEBUG_LAYER=1>
         $<$<BOOL:${METROPLEX_ENABLE_GPU_VALIDATION}>:METROPLEX_ENABLE_GPU_VALIDATION=1>
     )
+
+    add_executable(metroplex_audio_probe tools/audio_probe.cpp)
+    target_link_libraries(metroplex_audio_probe PRIVATE metroplex_dx12)
 endif()
 
 if(WIN32 AND METROPLEX_ENABLE_WEB_UI)
@@ -479,6 +484,9 @@ add_custom_target(metroplex_runtime_assets ALL
     COMMAND ${CMAKE_COMMAND} -E copy_directory
         "${CMAKE_SOURCE_DIR}/assets_source/geodata"
         "${METROPLEX_STAGED_ASSET_ROOT}/geodata"
+    COMMAND ${CMAKE_COMMAND} -E copy_directory
+        "${CMAKE_SOURCE_DIR}/assets_source/audio"
+        "${METROPLEX_STAGED_ASSET_ROOT}/audio"
     DEPENDS "${METROPLEX_UI_ICON_STAGED_ASSET}"
     VERBATIM
 )

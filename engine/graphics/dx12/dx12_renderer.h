@@ -87,6 +87,8 @@ public:
         std::size_t upload_budget_bytes = 4U * 1024U * 1024U,
         std::size_t* uploaded_bytes = nullptr,
         bool* capacity_rejected = nullptr);
+    // Activates a completed staged set. Staging the currently active LOD is a
+    // valid full replacement used to recover from caller/renderer LOD drift.
     [[nodiscard]] bool activate_staged_road_lod(CorridorRenderLod lod);
     void reset_road_lod(CorridorRenderLod lod) noexcept;
     void invalidate_staged_road_lod_traffic(CorridorRenderLod lod) noexcept;

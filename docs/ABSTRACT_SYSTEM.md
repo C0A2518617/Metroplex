@@ -404,7 +404,7 @@ Inspect: Building, Parcel, Road, RailTrack, Station, Depot, Service, Utility, Ci
 
 データビュー `DataViewDefinition`: 人口、地価、開発圧、空室、雇用、渋滞、貨物、上下水電力、civic。正規化 linear/log/diverging。HistoryStore は別カデンズのリングバッファ。
 
-開発 overlay（本番必須ではない）: F1–F4 地価、F5–F8 civic、F11–F14 住宅、F21–F24 移住、Insert 開発、Home/End 貨物 等。
+開発 overlay（本番必須ではない）: F1–F4 地価、F5–F8 civic、Shift+F11/F12–F14 住宅、F21–F24 移住、Insert 開発、Home/End 貨物 等。F11 はウィンドウ／フルスクリーン切替。
 
 ---
 

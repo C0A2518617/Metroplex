@@ -98,7 +98,7 @@ enum class UiControlId : std::uint8_t {
     ExitDesktop, ExitTitle, ExitCancel,
     DemoContinueToFull, DemoExit,
     SettingsMute, SettingsAutosaveDown, SettingsAutosaveUp, SettingsGraphicsLow, SettingsGraphicsMedium, SettingsGraphicsHigh,
-    SettingsPanDown, SettingsPanUp, SettingsZoomDown, SettingsZoomUp, SettingsEdgeScroll, SettingsVsync,
+    SettingsPanDown, SettingsPanUp, SettingsZoomDown, SettingsZoomUp, SettingsEdgeScroll, SettingsFullscreen, SettingsVsync,
     SettingsFrameRateDown, SettingsFrameRateUp, SettingsSave, SettingsBack,
     NewGameTerrainPrev, NewGameTerrainNext, NewGameSeedReroll, NewGameWaterDown, NewGameWaterUp, NewGameConfirm, NewGameCancel,
 };
@@ -182,6 +182,11 @@ struct RemoveRoadCommand { transport::RoadSegmentId segment_id = 0; };
 struct PlaceCivicCommand {
     civic::CivicServiceType service = civic::CivicServiceType::Fire;
     world::ChunkCoord chunk{};
+    // Preserve the exact road-snapped preview footprint through commit.  The
+    // chunk remains the service simulation anchor; x/z/rotation own placement.
+    double x = 0.0;
+    double z = 0.0;
+    double rotation = 0.0;
     double capacity = 0.0;
     civic::CivicFacilityArchetype archetype = civic::CivicFacilityArchetype::Standard;
 };

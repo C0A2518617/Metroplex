@@ -71,14 +71,19 @@ struct RailServiceModel {
 [[nodiscard]] std::vector<RailServiceModel> build_rail_service_models(const rail::RailNetwork& network);
 
 struct CreateRailServiceEdit { std::string name; rail::RailServiceType type = rail::RailServiceType::Local; std::vector<rail::RailStationId> stops; std::vector<rail::RailEdgeId> route; };
+struct SetRailNameEdit { rail::RailServiceId service = 0; std::string name; };
 struct SetRailPatternEdit { rail::RailServiceId service = 0; std::vector<std::uint8_t> pattern; };
 struct SetRailDepotEdit { rail::RailServiceId service = 0; rail::RailDepotId depot = 0; };
 struct SetRailTrainsetsEdit { rail::RailServiceId service = 0; std::uint32_t trainsets = 0; };
 struct SetRailStateEdit { rail::RailServiceId service = 0; rail::RailOperatingState state = rail::RailOperatingState::Suspended; };
-using RailServiceEdit = std::variant<CreateRailServiceEdit, SetRailPatternEdit, SetRailDepotEdit, SetRailTrainsetsEdit, SetRailStateEdit>;
+using RailServiceEdit = std::variant<CreateRailServiceEdit, SetRailNameEdit, SetRailPatternEdit, SetRailDepotEdit, SetRailTrainsetsEdit, SetRailStateEdit>;
 
 struct ManagementResult { bool success = false; std::uint64_t entity_id = 0; std::string message; };
 [[nodiscard]] ManagementResult apply_rail_service_edit(rail::RailNetwork& network, const RailServiceEdit& edit);
+// Cities-style convenience: select a connected depot with enough capacity,
+// allocate a default formation, and open the line as one atomic UI action.
+[[nodiscard]] ManagementResult auto_commission_rail_service(rail::RailNetwork& network,
+    rail::RailServiceId service, std::uint32_t minimum_trainsets = 1U);
 
 struct MunicipalityModel {
     regional::MunicipalityId id = 0;

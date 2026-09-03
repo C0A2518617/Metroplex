@@ -273,8 +273,8 @@ int main() {
         CHECK(commuterPreset.cars[i].length == (lead ? 19.57 : 19.5));
         CHECK(commuterPreset.cars[i].capacity == (lead ? 143U : 160U));
         CHECK(commuterPreset.cars[i].max_speed_kmh == 120.0);
-        CHECK(commuterPreset.cars[i].acceleration == 3.0);
-        CHECK(commuterPreset.cars[i].deceleration == 5.0);
+        CHECK(std::abs(commuterPreset.cars[i].acceleration - 3.0 / 3.6) < 1.0e-12);
+        CHECK(std::abs(commuterPreset.cars[i].deceleration - 4.0 / 3.6) < 1.0e-12);
         CHECK(commuterPreset.cars[i].motor == motor);
     }
     const auto trainVisual = graphics::build_commuter_train_visual(commuterPreset, {});

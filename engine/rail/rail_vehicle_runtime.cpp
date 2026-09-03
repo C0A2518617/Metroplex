@@ -1062,7 +1062,8 @@ void RailVehicleRuntime::advance_vehicle(const RailNetwork&,
                 state.metres_along_route_edge = 0.0;
                 direction_reversed = true;
             }
-            state.speed_metres_per_second = 0.0;
+            if (dwell_required || direction_reversed)
+                state.speed_metres_per_second = 0.0;
             ++transitions;
             state.terminal_stop_serviced = false;
             if (dwell_required && config_.station_dwell_seconds > position_epsilon) {
@@ -1082,18 +1083,49 @@ void RailVehicleRuntime::advance_vehicle(const RailNetwork&,
 
         double speed_limit = std::min(limited_speed_mps(plan.motion.maximum_speed_kmh),
             segment.maximum_speed_metres_per_second);
-        if (stopping_here) {
-            const double braking_limit = std::sqrt(std::max(0.0,
-                2.0 * plan.motion.deceleration_metres_per_second_squared * distance_to_boundary));
+        // Look through intervening route segments to the next scheduled stop.
+        // Limiting braking to the final segment made a short station throat
+        // trigger an impossible last-moment speed drop at the platform.
+        double distance_to_scheduled_stop = distance_to_boundary;
+        bool scheduled_stop_ahead = false;
+        std::size_t stop_search_index = state.route_index;
+        while (stop_search_index < plan.segments.size()) {
+            const auto& stop_search_segment = plan.segments[stop_search_index];
+            const auto& stop_search_anchor = state.travelling_forward ?
+                stop_search_segment.end_station : stop_search_segment.start_station;
+            if (station_is_scheduled_stop(plan, stop_search_anchor)) {
+                scheduled_stop_ahead = true;
+                break;
+            }
+            if (state.travelling_forward) {
+                if (stop_search_index + 1U >= plan.segments.size()) break;
+                ++stop_search_index;
+            } else {
+                if (stop_search_index == 0U) break;
+                --stop_search_index;
+            }
+            distance_to_scheduled_stop += plan.segments[stop_search_index].length;
+        }
+        if (scheduled_stop_ahead) {
+            // Target the speed at the end of this fixed step. Using the
+            // instantaneous sqrt(2ad) curve delayed the first brake step and
+            // left a small but visible residual speed to discard at the stop.
+            const double braking_limit = std::max(0.0, std::sqrt(std::max(0.0,
+                2.0 * plan.motion.deceleration_metres_per_second_squared *
+                    distance_to_scheduled_stop)) -
+                plan.motion.deceleration_metres_per_second_squared * seconds_remaining);
             speed_limit = std::min(speed_limit, braking_limit);
         }
         if (std::isfinite(authority_remaining)) {
-            const double signal_braking_limit = std::sqrt(std::max(0.0,
+            const double signal_braking_limit = std::max(0.0, std::sqrt(std::max(0.0,
                 2.0 * plan.motion.deceleration_metres_per_second_squared *
-                    authority_remaining));
+                    authority_remaining)) -
+                plan.motion.deceleration_metres_per_second_squared * seconds_remaining);
             speed_limit = std::min(speed_limit, signal_braking_limit);
         }
-        const double previous_speed = std::clamp(state.speed_metres_per_second, 0.0, speed_limit);
+        // Never clamp the physical state directly to a newly lowered target;
+        // approach it through the train's authored service-brake rate.
+        const double previous_speed = std::max(0.0, state.speed_metres_per_second);
         const double rate = speed_limit >= previous_speed ?
             plan.motion.acceleration_metres_per_second_squared :
             plan.motion.deceleration_metres_per_second_squared;

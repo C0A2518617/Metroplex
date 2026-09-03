@@ -32,6 +32,9 @@ enum class AudioAssetId : std::uint32_t {
     MilestoneReached, RailServiceCreated, TrainPass, FiscalWarning, UtilityCrisis,
     MenuEnter, GameEnter, Pause, Resume,
     MusicMainMenu, MusicCalmCity, MusicGrowingCity, MusicBusyCity, MusicStress, MusicCrisis,
+    AmbientResidential, AmbientCityRoad, AmbientMetropolis, AmbientIndustrial,
+    AmbientWaterfront, AmbientRailStation, LevelCrossing, TrainRailJoint,
+    TrainRunningBed, TrainBridgeBed,
 };
 
 struct AudioWorldPosition { float x = 0.0F; float y = 0.0F; float z = 0.0F; };
@@ -80,6 +83,7 @@ public:
     virtual bool play(const AudioPlaybackRequest& request, std::string* error = nullptr) = 0;
     virtual bool transition_music(AudioAssetId asset, const MusicTransition& transition, std::string* error = nullptr) = 0;
     virtual void set_ambient_mix(const AmbientMix& mix) noexcept = 0;
+    virtual void set_settings(const AudioSettings&) noexcept {}
     [[nodiscard]] virtual std::size_t active_voice_count() const noexcept = 0;
     [[nodiscard]] virtual std::size_t active_voice_count(AudioAssetId asset) const noexcept = 0;
 };
@@ -201,5 +205,7 @@ private:
 };
 
 bool register_default_builtin_audio_assets(AudioRuntime& runtime, std::string* error = nullptr);
+bool register_shipped_audio_assets(AudioRuntime& runtime,
+    const std::filesystem::path& asset_root, std::string* error = nullptr);
 
 } // namespace metroplex::audio

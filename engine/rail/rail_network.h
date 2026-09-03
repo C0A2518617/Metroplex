@@ -21,6 +21,12 @@ using RailDepotId = std::uint64_t;
 using RailServiceId = std::uint64_t;
 
 enum class RailElevationMode : std::uint8_t { Surface, Elevated, Underground, Bridge };
+inline constexpr double rail_track_construction_cost_per_metre(
+    RailElevationMode mode) noexcept {
+    return mode == RailElevationMode::Underground ? 180.0 :
+        mode == RailElevationMode::Elevated ? 140.0 :
+        mode == RailElevationMode::Bridge ? 125.0 : 85.0;
+}
 // A placed station keeps the immutable authored recipe it was built from.
 // `None` is the intentional compatibility spelling for pre-Asset-Builder
 // stations, which continue to use the generic rail-station presentation.
@@ -375,6 +381,7 @@ public:
     [[nodiscard]] std::optional<RailSnapTarget> find_snap_target(const RailSnapQuery& query) const;
     bool set_service_pattern(RailServiceId id, std::span<const bool> stopping_pattern);
     bool set_service_pattern(RailServiceId id, std::span<const std::uint8_t> stopping_pattern);
+    bool set_service_name(RailServiceId id, std::string name);
     bool assign_depot(RailServiceId id, RailDepotId depot);
     bool assign_trainsets(RailServiceId id, std::uint32_t trainsets);
     bool set_service_vehicle_asset(RailServiceId id,
