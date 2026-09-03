@@ -4713,6 +4713,61 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 document->growable.footprint_width,
                 document->growable.footprint_depth, binding->scale);
         };
+        const auto pick_building_from_ray = [&](const double origin[3],
+            const double direction[3]) -> const building::BuildingEntity* {
+            const building::BuildingEntity* result = nullptr;
+            double nearest_t = std::numeric_limits<double>::infinity();
+            for (const auto& entity : parcel_buildings.buildings()) {
+                if (entity.lifecycle == building::BuildingLifecycleState::Vacant ||
+                    entity.lifecycle == building::BuildingLifecycleState::Planned ||
+                    entity.lifecycle == building::BuildingLifecycleState::Demolished) continue;
+                const auto footprint = occupied_building_footprint(entity);
+                if (footprint.width <= 0.0 || footprint.depth <= 0.0) continue;
+                const double cosine = std::cos(footprint.rotation);
+                const double sine = std::sin(footprint.rotation);
+                const double relative_x = origin[0] - footprint.center_x;
+                const double relative_z = origin[2] - footprint.center_z;
+                const double local_origin[3]{
+                    relative_x * cosine + relative_z * sine,
+                    origin[1],
+                    -relative_x * sine + relative_z * cosine};
+                const double local_direction[3]{
+                    direction[0] * cosine + direction[2] * sine,
+                    direction[1],
+                    -direction[0] * sine + direction[2] * cosine};
+                const double ground = terrain_heightfield.sample_render_height(
+                    footprint.center_x, footprint.center_z);
+                const double completed_height = std::max(2.8,
+                    static_cast<double>(std::max<std::uint16_t>(
+                        std::uint16_t{1}, entity.floor_count)) * 3.2);
+                const double height = entity.lifecycle ==
+                    building::BuildingLifecycleState::UnderConstruction ?
+                    std::max(2.5, completed_height * 0.45) : completed_height;
+                double enter = 0.0;
+                double leave = nearest_t;
+                const auto clip_axis = [&](double ray_origin, double ray_direction,
+                    double minimum, double maximum) {
+                    if (std::abs(ray_direction) <= 1.0e-9)
+                        return ray_origin >= minimum && ray_origin <= maximum;
+                    double first = (minimum - ray_origin) / ray_direction;
+                    double second = (maximum - ray_origin) / ray_direction;
+                    if (first > second) std::swap(first, second);
+                    enter = std::max(enter, first);
+                    leave = std::min(leave, second);
+                    return leave >= enter;
+                };
+                if (!clip_axis(local_origin[0], local_direction[0],
+                        footprint.width * -0.5, footprint.width * 0.5) ||
+                    !clip_axis(local_origin[1], local_direction[1], ground,
+                        ground + height) ||
+                    !clip_axis(local_origin[2], local_direction[2],
+                        footprint.depth * -0.5, footprint.depth * 0.5) ||
+                    enter < 0.0 || enter >= nearest_t) continue;
+                nearest_t = enter;
+                result = &entity;
+            }
+            return result;
+        };
         const auto occupied_building_footprint_intersects = [&](const building::ParcelFootprint& query) {
             return std::any_of(parcel_buildings.buildings().begin(),
                 parcel_buildings.buildings().end(), [&](const building::BuildingEntity& building) {
@@ -8591,6 +8646,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             }
             transport::RoadWorldPosition cursor{};
             transport::RoadWorldPosition rail_cursor{};
+            double cursor_ray_origin[3]{};
+            double cursor_ray_direction[3]{};
             std::optional<rail::RailSnapTarget> rail_cursor_snap;
             std::vector<RailWorldPoint> rail_current_path;
             std::vector<RailWorldPoint> rail_current_paired_path;
@@ -8648,9 +8705,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     benchmark_world_authority_ready = benchmark_elapsed;
                     core::log(core::LogLevel::Info, "Render benchmark: automated New Game started");
                 }
-                double ray_origin[3]{}; double ray_direction[3]{};
-                camera.screen_ray(window.mouse_x(), window.mouse_y(), window.width(), window.height(), ray_origin, ray_direction);
-                const auto terrain_pick = graphics::pick_terrain_ray(terrain_heightfield, ray_origin, ray_direction);
+                camera.screen_ray(window.mouse_x(), window.mouse_y(), window.width(), window.height(),
+                    cursor_ray_origin, cursor_ray_direction);
+                const auto terrain_pick = graphics::pick_terrain_ray(terrain_heightfield,
+                    cursor_ray_origin, cursor_ray_direction);
                 const auto projected_cursor = camera.screen_to_world(window.mouse_x(), window.mouse_y(), window.width(), window.height());
                 cursor = {terrain_pick.status == terrain::TerrainSampleStatus::Resident ? terrain_pick.world_x : projected_cursor.x,
                     terrain_pick.status == terrain::TerrainSampleStatus::Resident ? terrain_pick.world_z : projected_cursor.y};
@@ -8664,14 +8722,14 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 if (road_pointer_active && road_snap.enabled && (road_snap.node || road_snap.segment)) {
                     const auto magnetic_margin = std::clamp(camera.world_height * 0.006, 0.5, 3.0);
                     const auto road_hit = terrain::find_road_surface_ray(terrain_heightfield,
-                        road_source, ray_origin, ray_direction, magnetic_margin,
+                        road_source, cursor_ray_origin, cursor_ray_direction, magnetic_margin,
                         &terrain_road_dependencies);
                     double terrain_ray_distance = std::numeric_limits<double>::infinity();
                     if (terrain_pick.status == terrain::TerrainSampleStatus::Resident) {
                         terrain_ray_distance =
-                            (terrain_pick.world_x - ray_origin[0]) * ray_direction[0] +
-                            (static_cast<double>(terrain_pick.height) - ray_origin[1]) * ray_direction[1] +
-                            (terrain_pick.world_z - ray_origin[2]) * ray_direction[2];
+                            (terrain_pick.world_x - cursor_ray_origin[0]) * cursor_ray_direction[0] +
+                            (static_cast<double>(terrain_pick.height) - cursor_ray_origin[1]) * cursor_ray_direction[1] +
+                            (terrain_pick.world_z - cursor_ray_origin[2]) * cursor_ray_direction[2];
                     }
                     // Only a road surface in front of the terrain may capture the
                     // pointer. The target itself is the centreline, producing the
@@ -10101,11 +10159,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     world_selection.clear(); selected.reset(); road_cache.set_selected({});
                     double nearest_distance = std::numeric_limits<double>::infinity();
                     ui::SelectionRef nearest_selection{};
-                    for (const auto& entity : parcel_buildings.buildings()) {
-                        const auto* parcel = parcel_buildings.find(entity.parcel); if (parcel == nullptr) continue;
-                        const auto distance = std::hypot(parcel->footprint.center_x - cursor.x, parcel->footprint.center_z - cursor.y);
-                        const auto radius = std::max(2.0, std::hypot(parcel->footprint.width, parcel->footprint.depth) * 0.5);
-                        if (distance <= radius && distance < nearest_distance) { nearest_distance = distance; nearest_selection = {ui::SelectionKind::Building, entity.id, entity.generation}; }
+                    if (const auto* entity = pick_building_from_ray(
+                            cursor_ray_origin, cursor_ray_direction)) {
+                        nearest_selection = {ui::SelectionKind::Building,
+                            entity->id, entity->generation};
+                        nearest_distance = 0.0;
                     }
                     for (const auto& station : rail_network.stations()) {
                         const auto distance = std::hypot(station.x - cursor.x, station.z - cursor.y);
@@ -12395,8 +12453,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     }
                     const auto save_catalog = save_manager.catalog();
                     const building::ParcelRecord* web_hover_parcel = nullptr;
+                    if (const auto* building = pick_building_from_ray(
+                            cursor_ray_origin, cursor_ray_direction))
+                        web_hover_parcel = parcel_buildings.find(building->parcel);
                     double web_hover_parcel_distance = std::numeric_limits<double>::infinity();
                     for (const auto& parcel : parcel_buildings.parcels()) {
+                        if (web_hover_parcel != nullptr) break;
                         const double dx = cursor.x - parcel.footprint.center_x;
                         const double dz = cursor.y - parcel.footprint.center_z;
                         const double cosine = std::cos(parcel.footprint.rotation);
