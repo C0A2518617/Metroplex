@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatPlacementHint } from "./PlacementHint";
+import { calculatePlacementHintPosition, formatPlacementHint } from "./PlacementHint";
 
 describe("placement hint", () => {
   it("turns authoritative placement state into compact localized feedback", () => {
@@ -14,5 +14,19 @@ describe("placement hint", () => {
 
   it("stays hidden outside an active placement operation", () => {
     expect(formatPlacementHint({ active:false }, true)).toBeNull();
+  });
+
+  it("follows above and to the right of the pointer when space allows", () => {
+    expect(calculatePlacementHintPosition({
+      pointerX:400, pointerY:300, hintWidth:240, hintHeight:60,
+      viewportWidth:1280, viewportHeight:720,
+    })).toEqual({ x:416, y:224 });
+  });
+
+  it("flips at viewport edges and remains fully visible", () => {
+    expect(calculatePlacementHintPosition({
+      pointerX:1270, pointerY:20, hintWidth:240, hintHeight:60,
+      viewportWidth:1280, viewportHeight:720,
+    })).toEqual({ x:1014, y:36 });
   });
 });

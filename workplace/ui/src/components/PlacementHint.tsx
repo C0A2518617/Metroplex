@@ -47,6 +47,35 @@ export interface PlacementHintSource {
   distance?: number;
 }
 
+export interface PlacementHintPositionInput {
+  pointerX: number;
+  pointerY: number;
+  hintWidth: number;
+  hintHeight: number;
+  viewportWidth: number;
+  viewportHeight: number;
+  gap?: number;
+  edge?: number;
+}
+
+export function calculatePlacementHintPosition({
+  pointerX, pointerY, hintWidth, hintHeight, viewportWidth, viewportHeight,
+  gap = 16, edge = 10,
+}: PlacementHintPositionInput) {
+  const maxX = Math.max(edge, viewportWidth - edge - hintWidth);
+  const maxY = Math.max(edge, viewportHeight - edge - hintHeight);
+  const x = pointerX + gap + hintWidth <= viewportWidth - edge
+    ? pointerX + gap
+    : pointerX - gap - hintWidth;
+  const y = pointerY - gap - hintHeight >= edge
+    ? pointerY - gap - hintHeight
+    : pointerY + gap;
+  return {
+    x: Math.min(Math.max(edge, x), maxX),
+    y: Math.min(Math.max(edge, y), maxY),
+  };
+}
+
 export function formatPlacementHint(source: PlacementHintSource | null, english: boolean) {
   if (!source?.active) return null;
   const valid = source.valid !== false;
@@ -76,17 +105,22 @@ export function PlacementHint() {
   } : null;
 
   useEffect(() => {
-    const element = ref.current;
-    if (!element) return;
     const move = (event: PointerEvent) => {
+      const element = ref.current;
+      if (!element) return;
       const target = event.target instanceof Element ? event.target : null;
       const overUi = Boolean(target?.closest("button, input, select, .mp-feature-tray, .bottom, .side-panel, .tutorial-card, .corner-left, .corner-right, .top-status, .news-dock"));
-      const width = Math.min(330, window.innerWidth - 20);
-      const height = 62;
-      const x = event.clientX + width + 30 > window.innerWidth ? event.clientX - width - 18 : event.clientX + 18;
-      const y = event.clientY + height + 24 > window.innerHeight ? event.clientY - height - 16 : event.clientY + 18;
-      element.style.left = `${Math.max(10, x)}px`;
-      element.style.top = `${Math.max(10, y)}px`;
+      const bounds = element.getBoundingClientRect();
+      const position = calculatePlacementHintPosition({
+        pointerX:event.clientX,
+        pointerY:event.clientY,
+        hintWidth:bounds.width,
+        hintHeight:bounds.height,
+        viewportWidth:window.innerWidth,
+        viewportHeight:window.innerHeight,
+      });
+      element.style.left = `${position.x}px`;
+      element.style.top = `${position.y}px`;
       element.classList.toggle("over-ui", overUi);
     };
     document.addEventListener("pointermove", move, { passive:true });
