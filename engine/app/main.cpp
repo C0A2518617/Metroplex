@@ -976,8 +976,11 @@ metroplex::graphics::RoadRenderMesh land_value_overlay_mesh(
         const auto use = use_override.value_or(static_cast<metroplex::land_use::LandValueUse>(
             std::min<std::size_t>(static_cast<std::size_t>(parcel.land_use),
                 metroplex::land_use::LandValueUseCount - 1U)));
-        const auto value = states[parcel.chunk_index].value[static_cast<std::size_t>(use)];
-        const auto normalized = metroplex::ui::normalize_data_value(definition, value);
+        const auto price = states[parcel.chunk_index]
+            .market_price_index[static_cast<std::size_t>(use)];
+        const auto normalized = metroplex::ui::normalize_data_value(definition,
+            std::clamp((std::log(std::clamp(price, 0.25, 4.0)) - std::log(0.25)) /
+                std::log(16.0), 0.0, 1.0));
         const auto sampled = metroplex::ui::sample_color_ramp(definition, normalized);
         const std::array color{sampled.red, sampled.green, sampled.blue,
             std::clamp(sampled.alpha * 0.48F, 0.28F, 0.44F)};
@@ -1011,8 +1014,10 @@ land_value_building_colors(
         metroplex::ui::DataMetric::LandValue);
     for (std::size_t chunk = 0U; chunk < states.size(); ++chunk) {
         for (std::size_t use = 0U; use < metroplex::building::BuildingUseCount; ++use) {
+            const auto price = states[chunk].market_price_index[use];
             const auto normalized = metroplex::ui::normalize_data_value(
-                definition, states[chunk].value[use]);
+                definition, std::clamp((std::log(std::clamp(price, 0.25, 4.0)) -
+                    std::log(0.25)) / std::log(16.0), 0.0, 1.0));
             const auto sampled = metroplex::ui::sample_color_ramp(definition, normalized);
             colors[chunk][use] = {sampled.red, sampled.green, sampled.blue,
                 std::clamp(sampled.alpha * 0.82F, 0.54F, 0.74F)};
@@ -11094,7 +11099,15 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                                     input.starter_bootstrap = true;
                                 }
                             }
-                            input.land_value = std::clamp(visual_land_value.value(i, land_use::LandValueUse::Residential), 0.0, 1.0); input.accessibility = visual_land_value_inputs[i].passenger_accessibility; input.freight_accessibility = visual_land_value_inputs[i].freight_accessibility; input.utility_service = {power_ratio, utility.water_service_reliability, utility.sewage_service_reliability, 1.0, 1.0}; input.utility_capacity = std::min({power_ratio, utility.water_service_reliability, utility.sewage_service_reliability}); input.civic_quality = visual_outcomes.chunks()[i].health * 0.30 + visual_outcomes.chunks()[i].human_capital * 0.30 + visual_outcomes.chunks()[i].public_safety * 0.40; input.tax_burden = i < visual_finance.tax_bases().size() ? visual_finance.tax_bases()[i].residential_burden : 0.0; input.office_tax_burden = i < visual_finance.tax_bases().size() ? visual_finance.tax_bases()[i].office_burden : 0.0;
+                            const auto residential_market_stress = visual_land_value.market_stress(
+                                i, land_use::LandValueUse::Residential);
+                            const auto residential_market_return = visual_land_value.chunks()[i]
+                                .price_return[static_cast<std::size_t>(land_use::LandValueUse::Residential)];
+                            input.land_value = std::clamp(
+                                visual_land_value.value(i, land_use::LandValueUse::Residential) +
+                                    0.25 * std::max(0.0, residential_market_return) -
+                                    0.70 * residential_market_stress,
+                                0.0, 1.0); input.accessibility = visual_land_value_inputs[i].passenger_accessibility; input.freight_accessibility = visual_land_value_inputs[i].freight_accessibility; input.utility_service = {power_ratio, utility.water_service_reliability, utility.sewage_service_reliability, 1.0, 1.0}; input.utility_capacity = std::min({power_ratio, utility.water_service_reliability, utility.sewage_service_reliability}); input.civic_quality = visual_outcomes.chunks()[i].health * 0.30 + visual_outcomes.chunks()[i].human_capital * 0.30 + visual_outcomes.chunks()[i].public_safety * 0.40; input.tax_burden = i < visual_finance.tax_bases().size() ? visual_finance.tax_bases()[i].residential_burden : 0.0; input.office_tax_burden = i < visual_finance.tax_bases().size() ? visual_finance.tax_bases()[i].office_burden : 0.0;
                         }
                         const auto parcel_hash_before = parcel_buildings.metrics().state_hash;
                         (void)parcel_buildings.tick(utility_tick + 8U, parcel_development_inputs);
@@ -11115,6 +11128,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         (void)visual_outcomes.update(utility_tick);
                         (void)visual_finance.tick(utility_tick, utility_world, visual_economy,
                             visual_housing, visual_land_use, visual_civic, road_source);
+                        visual_land_value.apply_economy_feedback(visual_economy);
                     });
                     measure_simulation_phase(frame_simulation_diagnostics.session_ms, [&] {
                         const auto economy_totals = visual_economy.totals();
@@ -11858,9 +11872,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     std::array<double, land_use::LandValueUseCount> land_value_sums{};
                     double general_land_value = 0.0;
                     for (const auto& state : visual_land_value.chunks()) {
-                        for (std::size_t index = 0U; index < state.value.size(); ++index)
-                            land_value_sums[index] += state.value[index];
-                        general_land_value += state.general_value;
+                        for (std::size_t index = 0U;
+                             index < state.market_price_index.size(); ++index)
+                            land_value_sums[index] += state.market_price_index[index];
+                        general_land_value += state.general_market_price_index;
                     }
                     const double land_value_divisor = visual_land_value.chunks().empty() ?
                         1.0 : static_cast<double>(visual_land_value.chunks().size());
@@ -12512,9 +12527,20 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                                 const auto use = std::min<std::size_t>(
                                     static_cast<std::size_t>(web_hover_parcel->land_use),
                                     land_use::LandValueUseCount - 1U);
-                                const auto value = visual_land_value.chunks()[chunk].value[use];
-                                set_web_data_hover("地価指数",
-                                    std::to_string(static_cast<int>(std::lround(value * 100.0))) + " / 100");
+                                const auto market_use = static_cast<land_use::LandValueUse>(use);
+                                const auto price = visual_land_value.market_price_per_square_metre(
+                                    chunk, market_use);
+                                const auto price_return = visual_land_value.chunks()[chunk]
+                                    .price_return[use] * 100.0;
+                                const auto phase = visual_land_value.market_phase(chunk, market_use);
+                                const std::array phase_labels{"安定", "好況", "バブル",
+                                    "調整", "暴落", "恐慌", "回復"};
+                                std::ostringstream value;
+                                value << '$' << static_cast<std::uint64_t>(std::llround(price))
+                                    << "/m² · " << (price_return >= 0.0 ? "+" : "")
+                                    << std::fixed << std::setprecision(1) << price_return << "% · "
+                                    << phase_labels[static_cast<std::size_t>(phase)];
+                                set_web_data_hover("土地価格", value.str());
                             } else if (option == ui::UiControlId::DataDevelopment &&
                                 chunk < visual_development.units().size()) {
                                 const auto& pressure = visual_development.units()[chunk].pressure;

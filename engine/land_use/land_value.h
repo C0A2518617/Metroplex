@@ -24,6 +24,16 @@ enum class LandValueUse : std::uint8_t {
 
 inline constexpr std::size_t LandValueUseCount = 5;
 
+enum class LandMarketPhase : std::uint8_t {
+    Stable = 0,
+    Boom = 1,
+    Bubble = 2,
+    Correction = 3,
+    Crash = 4,
+    Depression = 5,
+    Recovery = 6,
+};
+
 struct LandValueExternalInput {
     double passenger_accessibility = 0.50;
     double customer_accessibility = 0.50;
@@ -77,7 +87,7 @@ struct LandValueConfig {
     std::uint32_t update_period = 32;
     double smoothing_rate = 0.20;
     double development_modifier_strength = 0.30;
-    double minimum_development_modifier = 0.70;
+    double minimum_development_modifier = 0.45;
     double maximum_development_modifier = 1.30;
     double density_modifier_strength = 0.20;
     double minimum_density_preference = 0.85;
@@ -90,6 +100,29 @@ struct LandValueConfig {
         LandValueWeights{0.24, 0.00, 0.50, 0.00, 0.10, 0.00, 0.00, 0.05, 0.05, 0.00, 0.06},
         LandValueWeights{0.25, 0.19, 0.20, 0.10, 0.08, 0.00, 0.04, 0.02, 0.02, 0.00, 0.10},
     };
+    // The bounded quality score above answers "how good is this location?".
+    // The market layer below answers "what are buyers currently paying?".
+    // Keeping the two separate allows bubbles and crashes without corrupting
+    // the underlying accessibility and service signals.
+    std::array<double, LandValueUseCount> base_price_per_square_metre{220.0, 300.0, 140.0, 260.0, 360.0};
+    double minimum_market_price_index = 0.10;
+    double maximum_market_price_index = 12.0;
+    double fundamental_smoothing = 0.08;
+    double quality_price_elasticity = 1.10;
+    double demand_price_elasticity = 0.45;
+    double income_price_elasticity = 0.30;
+    double rent_price_elasticity = 0.12;
+    double fundamental_price_response = 0.10;
+    double momentum_retention = 0.65;
+    double credit_price_sensitivity = 0.025;
+    double speculation_price_sensitivity = 0.055;
+    double speculation_smoothing = 0.15;
+    double bubble_threshold = 1.15;
+    double fragility_threshold = 0.70;
+    double fragility_recovery = 0.005;
+    double distress_recovery = 0.025;
+    double crash_price_drag = 0.18;
+    double maximum_price_return = 0.20;
 };
 
 struct LandValueChunkState {
@@ -99,6 +132,14 @@ struct LandValueChunkState {
     double general_value = 0.5;
     LandValueUse dominant_use = LandValueUse::Residential;
     std::uint64_t update_count = 0;
+    std::array<double, LandValueUseCount> fundamental_price_index{1.0, 1.0, 1.0, 1.0, 1.0};
+    std::array<double, LandValueUseCount> market_price_index{1.0, 1.0, 1.0, 1.0, 1.0};
+    std::array<double, LandValueUseCount> price_return{};
+    std::array<double, LandValueUseCount> speculative_pressure{};
+    std::array<double, LandValueUseCount> credit_stress{};
+    std::array<std::uint8_t, LandValueUseCount> crash_active{};
+    double general_market_price_index = 1.0;
+    double general_market_stress = 0.0;
 };
 
 struct LandValueTickMetrics {
@@ -108,6 +149,10 @@ struct LandValueTickMetrics {
     double minimum_value = 1.0;
     double maximum_value = 0.0;
     double mean_value = 0.0;
+    double minimum_market_price_index = 1.0;
+    double maximum_market_price_index = 1.0;
+    double mean_market_price_index = 1.0;
+    double maximum_market_stress = 0.0;
 };
 
 struct LandValuePersistentState {
@@ -135,11 +180,17 @@ public:
     [[nodiscard]] bool validate_invariants() const noexcept;
     [[nodiscard]] double value(std::size_t chunk_index, LandValueUse use) const noexcept;
     [[nodiscard]] double instantaneous_signal(std::size_t chunk_index, LandValueUse use) const noexcept;
+    [[nodiscard]] double fundamental_price_index(std::size_t chunk_index, LandValueUse use) const noexcept;
+    [[nodiscard]] double market_price_index(std::size_t chunk_index, LandValueUse use) const noexcept;
+    [[nodiscard]] double market_price_per_square_metre(std::size_t chunk_index, LandValueUse use) const noexcept;
+    [[nodiscard]] double market_stress(std::size_t chunk_index, LandValueUse use) const noexcept;
+    [[nodiscard]] LandMarketPhase market_phase(std::size_t chunk_index, LandValueUse use) const noexcept;
     [[nodiscard]] double development_modifier(std::size_t chunk_index, LandValueUse use) const noexcept;
     [[nodiscard]] double density_preference(std::size_t chunk_index, LandValueUse use) const noexcept;
 
     void set_external_inputs(std::span<const LandValueExternalInput> inputs);
     LandValueTickMetrics update(std::uint64_t tick);
+    void apply_economy_feedback(economy::AggregateEconomy& economy) const;
 
     [[nodiscard]] LandValuePersistentState capture_persistent_state() const;
     bool restore_persistent_state(const LandValuePersistentState& state, std::string* error = nullptr);
@@ -151,6 +202,9 @@ private:
         std::size_t chunk_index, LandValueUse use, double income_signal, double employment_signal,
         double residential_demand_signal, double housing_pressure, double commercial_pressure,
         double industrial_pressure, double office_pressure) const noexcept;
+    void update_market(
+        LandValueChunkState& state, LandValueUse use, double demand, double vacancy,
+        double income_signal, double rent_index) const noexcept;
     void refresh_diagnostics(LandValueChunkState& state) const noexcept;
 
     const world::ChunkWorld& world_;

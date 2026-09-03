@@ -352,6 +352,17 @@ void write_land_value_config(Writer& w, const land_use::LandValueConfig& c) {
         w.f64(weights.infrastructure); w.f64(weights.housing_pressure); w.f64(weights.congestion); w.f64(weights.terrain);
         w.f64(weights.road); w.f64(weights.freight); w.f64(weights.civic);
     }
+    for (const auto value : c.base_price_per_square_metre) w.f64(value);
+    for (const auto value : {c.minimum_market_price_index,
+            c.maximum_market_price_index, c.fundamental_smoothing,
+            c.quality_price_elasticity, c.demand_price_elasticity,
+            c.income_price_elasticity, c.rent_price_elasticity,
+            c.fundamental_price_response, c.momentum_retention,
+            c.credit_price_sensitivity, c.speculation_price_sensitivity,
+            c.speculation_smoothing, c.bubble_threshold,
+            c.fragility_threshold, c.fragility_recovery,
+            c.distress_recovery, c.crash_price_drag,
+            c.maximum_price_return}) w.f64(value);
 }
 bool read_land_value_config(Reader& r, land_use::LandValueConfig& c, std::uint32_t section_version) {
     if (!r.boolean(c.enabled) || !r.u32(c.update_period) || !r.f64(c.smoothing_rate) || !r.f64(c.development_modifier_strength) ||
@@ -365,6 +376,21 @@ bool read_land_value_config(Reader& r, land_use::LandValueConfig& c, std::uint32
             !r.f64(weights.road) || !r.f64(weights.freight) ||
             (section_version >= 3U && !r.f64(weights.civic))) return false;
         if (section_version < 3U) weights.civic = 0.0;
+    }
+    if (section_version >= 4U) {
+        for (auto& value : c.base_price_per_square_metre)
+            if (!r.f64(value)) return false;
+        for (auto* value : {&c.minimum_market_price_index,
+                &c.maximum_market_price_index, &c.fundamental_smoothing,
+                &c.quality_price_elasticity, &c.demand_price_elasticity,
+                &c.income_price_elasticity, &c.rent_price_elasticity,
+                &c.fundamental_price_response, &c.momentum_retention,
+                &c.credit_price_sensitivity,
+                &c.speculation_price_sensitivity,
+                &c.speculation_smoothing, &c.bubble_threshold,
+                &c.fragility_threshold, &c.fragility_recovery,
+                &c.distress_recovery, &c.crash_price_drag,
+                &c.maximum_price_return}) if (!r.f64(*value)) return false;
     }
     return true;
 }
@@ -384,6 +410,14 @@ void write_land_value(Writer& w, const land_use::LandValuePersistentState& s) {
             w.f64(contribution.road); w.f64(contribution.freight); w.f64(contribution.civic);
         }
         w.f64(state.general_value); w.u8(static_cast<std::uint8_t>(state.dominant_use)); w.u64(state.update_count);
+        for (const auto value : state.fundamental_price_index) w.f64(value);
+        for (const auto value : state.market_price_index) w.f64(value);
+        for (const auto value : state.price_return) w.f64(value);
+        for (const auto value : state.speculative_pressure) w.f64(value);
+        for (const auto value : state.credit_stress) w.f64(value);
+        for (const auto value : state.crash_active) w.u8(value);
+        w.f64(state.general_market_price_index);
+        w.f64(state.general_market_stress);
     }
 }
 bool read_land_value(Reader& r, land_use::LandValuePersistentState& s, std::uint32_t section_version) {
@@ -393,7 +427,7 @@ bool read_land_value(Reader& r, land_use::LandValuePersistentState& s, std::uint
                 r.f64(input.road_access) && r.f64(input.terrain_suitability) && r.f64(input.congestion) && r.f64(input.commercial_rent) && r.f64(input.industrial_rent) && r.f64(input.commercial_pressure) && r.f64(input.industrial_pressure) &&
                 (section_version < 2U || (r.f64(input.office_rent) && r.f64(input.office_pressure) && r.f64(input.office_accessibility) && r.f64(input.education_signal))) && r.f64(input.water_service_reliability) && r.f64(input.sewage_service_reliability) &&
                 (section_version < 3U || r.f64(input.civic_quality));
-        }) || !read_vector(r, s.states, 10'000'000ULL, [&r, section_version](Reader&, land_use::LandValueChunkState& state) {
+        }) || !read_vector(r, s.states, 10'000'000ULL, [&r, section_version, &s](Reader&, land_use::LandValueChunkState& state) {
             const auto count = section_version >= 2U ? state.instantaneous_signal.size() : state.instantaneous_signal.size() - 1U;
             for (std::size_t i = 0; i < count; ++i) if (!r.f64(state.instantaneous_signal[i])) return false;
             for (std::size_t i = 0; i < count; ++i) if (!r.f64(state.value[i])) return false;
@@ -407,6 +441,34 @@ bool read_land_value(Reader& r, land_use::LandValuePersistentState& s, std::uint
             std::uint8_t dominant{};
             if (!r.f64(state.general_value) || !r.u8(dominant) || dominant > static_cast<std::uint8_t>(land_use::LandValueUse::Office) || !r.u64(state.update_count)) return false;
             state.dominant_use = static_cast<land_use::LandValueUse>(dominant);
+            if (section_version >= 4U) {
+                for (auto& value : state.fundamental_price_index)
+                    if (!r.f64(value)) return false;
+                for (auto& value : state.market_price_index)
+                    if (!r.f64(value)) return false;
+                for (auto& value : state.price_return)
+                    if (!r.f64(value)) return false;
+                for (auto& value : state.speculative_pressure)
+                    if (!r.f64(value)) return false;
+                for (auto& value : state.credit_stress)
+                    if (!r.f64(value)) return false;
+                for (auto& value : state.crash_active)
+                    if (!r.u8(value)) return false;
+                if (!r.f64(state.general_market_price_index) ||
+                    !r.f64(state.general_market_stress)) return false;
+            } else {
+                state.general_market_price_index = 0.0;
+                for (std::size_t use = 0; use < state.value.size(); ++use) {
+                    const auto migrated = std::clamp(std::exp(
+                        s.config.quality_price_elasticity *
+                            (state.value[use] - 0.5) * 2.0), 0.20, 5.0);
+                    state.fundamental_price_index[use] = migrated;
+                    state.market_price_index[use] = migrated;
+                    state.general_market_price_index += migrated;
+                }
+                state.general_market_price_index /=
+                    static_cast<double>(state.value.size());
+            }
             return true;
         })) return false;
     return true;
@@ -1326,7 +1388,8 @@ std::uint32_t section_version(SaveSectionId id) noexcept {
     if (id == SaveSectionId::Chronology) return 5U;
     if (id == SaveSectionId::ParcelBuildings) return BuildingSaveVersion;
     if (id == SaveSectionId::MunicipalFinance) return 3U;
-    if (id == SaveSectionId::Economy || id == SaveSectionId::LandValue) return 3U;
+    if (id == SaveSectionId::LandValue) return 4U;
+    if (id == SaveSectionId::Economy) return 3U;
     if (id == SaveSectionId::HousingLandUse || id == SaveSectionId::Outcomes) return 2U;
     return 1U;
 }
@@ -1736,6 +1799,18 @@ bool decode_sections(const std::vector<std::uint8_t>& bytes, WorldSaveState& sta
         land_value_state.config.update_period == 0U) {
         error(error_out, SaveErrorCode::InvalidRecord, "land-value chunk count or configuration mismatch"); return false;
     }
+    if (!std::isfinite(land_value_state.config.minimum_market_price_index) ||
+        !std::isfinite(land_value_state.config.maximum_market_price_index) ||
+        land_value_state.config.minimum_market_price_index < 0.01 ||
+        land_value_state.config.maximum_market_price_index <
+            land_value_state.config.minimum_market_price_index ||
+        land_value_state.config.maximum_market_price_index > 100.0 ||
+        !std::isfinite(land_value_state.config.maximum_price_return) ||
+        land_value_state.config.maximum_price_return < 0.01 ||
+        land_value_state.config.maximum_price_return > 1.0) {
+        error(error_out, SaveErrorCode::InvalidRecord,
+            "land-market configuration out of bounds"); return false;
+    }
     for (const auto& input : land_value_state.external_inputs) {
         if (!finite01(input.passenger_accessibility) || !finite01(input.customer_accessibility) ||
             !finite01(input.freight_accessibility) || !finite01(input.road_access) ||
@@ -1759,6 +1834,47 @@ bool decode_sections(const std::vector<std::uint8_t>& bytes, WorldSaveState& sta
         }
         if (!finite01(chunk.general_value)) {
             error(error_out, SaveErrorCode::InvalidRecord, "land-value general value out of bounds"); return false;
+        }
+        for (const auto value : chunk.fundamental_price_index)
+            if (!std::isfinite(value) || value < 0.20 || value > 5.0) {
+                error(error_out, SaveErrorCode::InvalidRecord,
+                    "land-market fundamental out of bounds"); return false;
+            }
+        for (const auto value : chunk.market_price_index)
+            if (!std::isfinite(value) ||
+                value < land_value_state.config.minimum_market_price_index ||
+                value > land_value_state.config.maximum_market_price_index) {
+                error(error_out, SaveErrorCode::InvalidRecord,
+                    "land-market price out of bounds"); return false;
+            }
+        for (const auto value : chunk.price_return)
+            if (!std::isfinite(value) || std::abs(value) >
+                land_value_state.config.maximum_price_return) {
+                error(error_out, SaveErrorCode::InvalidRecord,
+                    "land-market return out of bounds"); return false;
+            }
+        for (const auto value : chunk.speculative_pressure)
+            if (!finite01(value)) {
+                error(error_out, SaveErrorCode::InvalidRecord,
+                    "land-market speculation out of bounds"); return false;
+            }
+        for (const auto value : chunk.credit_stress)
+            if (!finite01(value)) {
+                error(error_out, SaveErrorCode::InvalidRecord,
+                    "land-market stress out of bounds"); return false;
+            }
+        for (const auto value : chunk.crash_active) if (value > 1U) {
+            error(error_out, SaveErrorCode::InvalidRecord,
+                "land-market crash state is invalid"); return false;
+        }
+        if (!std::isfinite(chunk.general_market_price_index) ||
+            chunk.general_market_price_index <
+                land_value_state.config.minimum_market_price_index ||
+            chunk.general_market_price_index >
+                land_value_state.config.maximum_market_price_index ||
+            !finite01(chunk.general_market_stress)) {
+            error(error_out, SaveErrorCode::InvalidRecord,
+                "land-market aggregate out of bounds"); return false;
         }
         for (const auto& contribution : chunk.contributions) {
             for (const auto value : {contribution.accessibility, contribution.employment, contribution.demand,

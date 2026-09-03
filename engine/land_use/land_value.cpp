@@ -35,13 +35,34 @@ LandValueSystem::LandValueSystem(
       states_(world.chunks().size()), external_inputs_(world.chunks().size()) {
     config_.update_period = std::max<std::uint32_t>(1U, config_.update_period);
     config_.smoothing_rate = finite_clamp(config_.smoothing_rate, 0.0, 1.0, 0.20);
-    config_.minimum_development_modifier = finite_clamp(config_.minimum_development_modifier, 0.0, 1.0, 0.70);
+    config_.minimum_development_modifier = finite_clamp(config_.minimum_development_modifier, 0.0, 1.0, 0.45);
     config_.maximum_development_modifier = std::max(config_.minimum_development_modifier,
         finite_clamp(config_.maximum_development_modifier, config_.minimum_development_modifier, 2.0, 1.30));
     config_.density_modifier_strength = finite_clamp(config_.density_modifier_strength, 0.0, 1.0, 0.20);
     config_.minimum_density_preference = finite_clamp(config_.minimum_density_preference, 0.25, 1.0, 0.85);
     config_.maximum_density_preference = std::max(config_.minimum_density_preference,
         finite_clamp(config_.maximum_density_preference, config_.minimum_density_preference, 2.0, 1.25));
+    for (auto& price : config_.base_price_per_square_metre)
+        price = finite_clamp(price, 1.0, 1.0e9, 220.0);
+    config_.minimum_market_price_index = finite_clamp(config_.minimum_market_price_index, 0.01, 1.0, 0.10);
+    config_.maximum_market_price_index = std::max(config_.minimum_market_price_index,
+        finite_clamp(config_.maximum_market_price_index, config_.minimum_market_price_index, 100.0, 12.0));
+    config_.fundamental_smoothing = finite_clamp(config_.fundamental_smoothing, 0.0, 1.0, 0.08);
+    config_.quality_price_elasticity = finite_clamp(config_.quality_price_elasticity, 0.0, 4.0, 1.10);
+    config_.demand_price_elasticity = finite_clamp(config_.demand_price_elasticity, 0.0, 4.0, 0.45);
+    config_.income_price_elasticity = finite_clamp(config_.income_price_elasticity, 0.0, 4.0, 0.30);
+    config_.rent_price_elasticity = finite_clamp(config_.rent_price_elasticity, 0.0, 2.0, 0.12);
+    config_.fundamental_price_response = finite_clamp(config_.fundamental_price_response, 0.0, 1.0, 0.10);
+    config_.momentum_retention = finite_clamp(config_.momentum_retention, 0.0, 0.99, 0.65);
+    config_.credit_price_sensitivity = finite_clamp(config_.credit_price_sensitivity, 0.0, 1.0, 0.025);
+    config_.speculation_price_sensitivity = finite_clamp(config_.speculation_price_sensitivity, 0.0, 1.0, 0.055);
+    config_.speculation_smoothing = finite_clamp(config_.speculation_smoothing, 0.0, 1.0, 0.15);
+    config_.bubble_threshold = finite_clamp(config_.bubble_threshold, 1.0, 4.0, 1.15);
+    config_.fragility_threshold = finite_clamp(config_.fragility_threshold, 0.05, 1.0, 0.70);
+    config_.fragility_recovery = finite_clamp(config_.fragility_recovery, 0.0, 0.25, 0.005);
+    config_.distress_recovery = finite_clamp(config_.distress_recovery, 0.001, 0.25, 0.025);
+    config_.crash_price_drag = finite_clamp(config_.crash_price_drag, 0.0, 1.0, 0.18);
+    config_.maximum_price_return = finite_clamp(config_.maximum_price_return, 0.01, 1.0, 0.20);
 }
 
 double LandValueSystem::clamp01(double value, double fallback) noexcept {
@@ -137,8 +158,100 @@ LandValueContribution LandValueSystem::contribution_for(
     return contribution;
 }
 
+void LandValueSystem::update_market(
+    LandValueChunkState& state, LandValueUse use, double demand, double vacancy,
+    double income_signal, double rent_index) const noexcept {
+    const auto slot = static_cast<std::size_t>(use);
+    demand = clamp01(demand, 0.5);
+    vacancy = clamp01(vacancy);
+    income_signal = clamp01(income_signal, 0.5);
+    rent_index = finite_clamp(rent_index, 0.25, 4.0, 1.0);
+
+    const auto exponent = config_.quality_price_elasticity * (state.value[slot] - 0.5) * 2.0 +
+        config_.demand_price_elasticity * (demand - 0.5) * 2.0 +
+        config_.income_price_elasticity * (income_signal - 0.5) * 2.0;
+    const auto fundamental_target = finite_clamp(
+        std::exp(std::clamp(exponent, -8.0, 8.0)) *
+            std::pow(rent_index, config_.rent_price_elasticity),
+        0.20, 5.0, 1.0);
+    auto& fundamental = state.fundamental_price_index[slot];
+    fundamental = finite_clamp(fundamental, 0.20, 5.0, fundamental_target);
+    fundamental += (fundamental_target - fundamental) * config_.fundamental_smoothing;
+
+    auto& price = state.market_price_index[slot];
+    auto& momentum = state.price_return[slot];
+    auto& speculation = state.speculative_pressure[slot];
+    auto& stress = state.credit_stress[slot];
+    auto& crash = state.crash_active[slot];
+    price = finite_clamp(price, config_.minimum_market_price_index,
+        config_.maximum_market_price_index, fundamental);
+    momentum = finite_clamp(momentum, -config_.maximum_price_return,
+        config_.maximum_price_return, 0.0);
+    speculation = clamp01(speculation);
+    stress = clamp01(stress);
+    crash = crash == 0U ? 0U : 1U;
+
+    const auto external = economy_.external_economy();
+    const auto interest_rate = finite_clamp(external.interest_rate, 0.0, 1.0, 0.035);
+    const auto regional_condition = clamp01(external.regional_condition, 1.0);
+    const auto easy_credit = clamp01(external.capital_availability / 2.0) *
+        clamp01(1.0 - interest_rate / 0.12);
+    const auto valuation_ratio = price / std::max(0.01, fundamental);
+    auto speculation_target = clamp01(easy_credit *
+        (0.15 + 4.0 * std::max(0.0, momentum) +
+            0.35 * std::max(0.0, valuation_ratio - 1.0)) *
+        (0.40 + 0.60 * demand));
+    if (crash != 0U) speculation_target = 0.0;
+    speculation += (speculation_target - speculation) * config_.speculation_smoothing;
+
+    const auto rate_shock = clamp01((interest_rate - 0.055) / 0.065);
+    if (crash == 0U) {
+        const auto fragility_change =
+            0.035 * std::max(0.0, valuation_ratio - config_.bubble_threshold) +
+            0.025 * speculation + 0.012 * std::max(0.0, demand - 0.75) +
+            0.015 * std::max(0.0, vacancy - 0.18) +
+            0.030 * rate_shock + 0.040 * (1.0 - regional_condition) -
+            config_.fragility_recovery;
+        stress = clamp01(stress + fragility_change);
+        if (stress >= config_.fragility_threshold) {
+            // Crossing the threshold represents lenders simultaneously
+            // tightening credit. Resetting to one gives the contraction
+            // persistence instead of a one-tick price correction.
+            stress = 1.0;
+            crash = 1U;
+        }
+    } else {
+        const auto recovery = valuation_ratio < 0.90 ?
+            config_.distress_recovery : config_.distress_recovery * 0.32;
+        stress = std::max(0.0, stress - recovery);
+        if (stress <= 0.05 && valuation_ratio <= 1.05) {
+            stress = 0.0;
+            crash = 0U;
+        }
+    }
+
+    auto price_change =
+        config_.fundamental_price_response * std::log(std::max(0.01, fundamental) / std::max(0.01, price)) +
+        0.025 * (demand - 0.5) +
+        config_.credit_price_sensitivity * (easy_credit - 0.25) +
+        config_.momentum_retention * momentum +
+        config_.speculation_price_sensitivity * speculation -
+        0.030 * vacancy - 0.080 * (1.0 - regional_condition) -
+        0.060 * rate_shock;
+    if (crash != 0U)
+        price_change -= 0.04 + config_.crash_price_drag * stress;
+    price_change = finite_clamp(price_change, -config_.maximum_price_return,
+        config_.maximum_price_return, 0.0);
+    price = finite_clamp(price * std::exp(price_change),
+        config_.minimum_market_price_index, config_.maximum_market_price_index,
+        fundamental);
+    momentum = price_change;
+}
+
 void LandValueSystem::refresh_diagnostics(LandValueChunkState& state) const noexcept {
     state.general_value = 0.0;
+    state.general_market_price_index = 0.0;
+    state.general_market_stress = 0.0;
     state.dominant_use = LandValueUse::Residential;
     for (std::size_t use = 0; use < LandValueUseCount; ++use) {
         state.value[use] = clamp01(state.value[use], 0.5);
@@ -146,8 +259,22 @@ void LandValueSystem::refresh_diagnostics(LandValueChunkState& state) const noex
             state.general_value = state.value[use];
             state.dominant_use = static_cast<LandValueUse>(use);
         }
+        state.fundamental_price_index[use] = finite_clamp(
+            state.fundamental_price_index[use], 0.20, 5.0, 1.0);
+        state.market_price_index[use] = finite_clamp(state.market_price_index[use],
+            config_.minimum_market_price_index, config_.maximum_market_price_index,
+            state.fundamental_price_index[use]);
+        state.price_return[use] = finite_clamp(state.price_return[use],
+            -config_.maximum_price_return, config_.maximum_price_return, 0.0);
+        state.speculative_pressure[use] = clamp01(state.speculative_pressure[use]);
+        state.credit_stress[use] = clamp01(state.credit_stress[use]);
+        state.crash_active[use] = state.crash_active[use] == 0U ? 0U : 1U;
+        state.general_market_price_index += state.market_price_index[use];
+        state.general_market_stress = std::max(state.general_market_stress,
+            state.credit_stress[use]);
     }
     state.general_value = clamp01(state.general_value, 0.5);
+    state.general_market_price_index /= static_cast<double>(LandValueUseCount);
 }
 
 void LandValueSystem::set_external_inputs(std::span<const LandValueExternalInput> inputs) {
@@ -177,6 +304,9 @@ void LandValueSystem::set_external_inputs(std::span<const LandValueExternalInput
 LandValueTickMetrics LandValueSystem::update(std::uint64_t tick) {
     LandValueTickMetrics metrics{};
     if (!config_.enabled || tick % config_.update_period != 0U) return metrics;
+    metrics.minimum_market_price_index = config_.maximum_market_price_index;
+    metrics.maximum_market_price_index = config_.minimum_market_price_index;
+    metrics.mean_market_price_index = 0.0;
     const auto start = std::chrono::steady_clock::now();
     double regional_income_per_household = 0.0;
     std::size_t income_chunks = 0;
@@ -234,6 +364,23 @@ LandValueTickMetrics LandValueSystem::update(std::uint64_t tick) {
             state.value[use] = clamp01(state.value[use] +
                 (state.instantaneous_signal[use] - state.value[use]) * config_.smoothing_rate, 0.5);
         }
+        const std::array<double, LandValueUseCount> market_demand{
+            housing_pressure, commercial_pressure, industrial_pressure,
+            std::sqrt(std::max(0.0, housing_pressure * commercial_pressure)),
+            office_pressure};
+        const std::array<double, LandValueUseCount> market_vacancy{
+            vacancy, clamp01((1.0 - commercial_pressure) * 0.60),
+            clamp01((1.0 - industrial_pressure) * 0.60),
+            clamp01((vacancy + (1.0 - commercial_pressure) * 0.60) * 0.50),
+            clamp01((1.0 - office_pressure) * 0.60)};
+        const std::array<double, LandValueUseCount> market_rent{
+            finite_clamp(housing_state.rent_index, 0.25, 4.0, 1.0),
+            input.commercial_rent, input.industrial_rent,
+            std::sqrt(std::max(0.0625, housing_state.rent_index * input.commercial_rent)),
+            input.office_rent};
+        for (std::size_t use = 0; use < LandValueUseCount; ++use)
+            update_market(state, static_cast<LandValueUse>(use), market_demand[use],
+                market_vacancy[use], income_signal, market_rent[use]);
         refresh_diagnostics(state);
         ++state.update_count;
         ++metrics.chunks_processed;
@@ -242,10 +389,22 @@ LandValueTickMetrics LandValueSystem::update(std::uint64_t tick) {
             metrics.maximum_value = std::max(metrics.maximum_value, value);
             metrics.mean_value += value;
         }
+        for (const auto price : state.market_price_index) {
+            metrics.minimum_market_price_index = std::min(
+                metrics.minimum_market_price_index, price);
+            metrics.maximum_market_price_index = std::max(
+                metrics.maximum_market_price_index, price);
+            metrics.mean_market_price_index += price;
+        }
+        metrics.maximum_market_stress = std::max(metrics.maximum_market_stress,
+            state.general_market_stress);
     }
     last_update_tick_ = tick;
     metrics.updated = true;
     metrics.mean_value = states_.empty() ? 0.0 : metrics.mean_value / static_cast<double>(states_.size() * LandValueUseCount);
+    metrics.mean_market_price_index = states_.empty() ? 0.0 :
+        metrics.mean_market_price_index /
+            static_cast<double>(states_.size() * LandValueUseCount);
     metrics.update_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
     return metrics;
 }
@@ -258,16 +417,106 @@ double LandValueSystem::instantaneous_signal(std::size_t chunk_index, LandValueU
     return chunk_index < states_.size() ? states_[chunk_index].instantaneous_signal[static_cast<std::size_t>(use)] : 0.0;
 }
 
+double LandValueSystem::fundamental_price_index(
+    std::size_t chunk_index, LandValueUse use) const noexcept {
+    return chunk_index < states_.size() ?
+        states_[chunk_index].fundamental_price_index[static_cast<std::size_t>(use)] : 1.0;
+}
+
+double LandValueSystem::market_price_index(
+    std::size_t chunk_index, LandValueUse use) const noexcept {
+    return chunk_index < states_.size() ?
+        states_[chunk_index].market_price_index[static_cast<std::size_t>(use)] : 1.0;
+}
+
+double LandValueSystem::market_price_per_square_metre(
+    std::size_t chunk_index, LandValueUse use) const noexcept {
+    const auto slot = static_cast<std::size_t>(use);
+    const auto currency = finite_clamp(economy_.external_economy().currency_index,
+        0.0, 4.0, 1.0);
+    return config_.base_price_per_square_metre[slot] *
+        market_price_index(chunk_index, use) * currency;
+}
+
+double LandValueSystem::market_stress(
+    std::size_t chunk_index, LandValueUse use) const noexcept {
+    return chunk_index < states_.size() ?
+        states_[chunk_index].credit_stress[static_cast<std::size_t>(use)] : 0.0;
+}
+
+LandMarketPhase LandValueSystem::market_phase(
+    std::size_t chunk_index, LandValueUse use) const noexcept {
+    if (chunk_index >= states_.size()) return LandMarketPhase::Stable;
+    const auto slot = static_cast<std::size_t>(use);
+    const auto& state = states_[chunk_index];
+    const auto ratio = state.market_price_index[slot] /
+        std::max(0.01, state.fundamental_price_index[slot]);
+    const auto momentum = state.price_return[slot];
+    const auto stress = state.credit_stress[slot];
+    if (state.crash_active[slot] != 0U) {
+        if (ratio < 0.80 && stress >= 0.45) return LandMarketPhase::Depression;
+        if (stress < 0.45 && momentum > 0.005) return LandMarketPhase::Recovery;
+        return LandMarketPhase::Crash;
+    }
+    if (ratio >= config_.bubble_threshold && momentum >= 0.0)
+        return LandMarketPhase::Bubble;
+    if (momentum > 0.012) return LandMarketPhase::Boom;
+    if (momentum < -0.012) return LandMarketPhase::Correction;
+    return LandMarketPhase::Stable;
+}
+
 double LandValueSystem::development_modifier(std::size_t chunk_index, LandValueUse use) const noexcept {
     const auto normalized = value(chunk_index, use);
-    return std::clamp(1.0 + config_.development_modifier_strength * (normalized * 2.0 - 1.0),
+    const auto fundamental = fundamental_price_index(chunk_index, use);
+    const auto market = market_price_index(chunk_index, use);
+    const auto valuation_ratio = market / std::max(0.01, fundamental);
+    const auto cycle = chunk_index < states_.size() ?
+        std::clamp(states_[chunk_index].price_return[static_cast<std::size_t>(use)], -0.20, 0.20) : 0.0;
+    const auto market_adjustment = 0.60 * std::max(0.0, cycle) -
+        0.16 * std::max(0.0, valuation_ratio - 1.20) -
+        0.48 * market_stress(chunk_index, use);
+    return std::clamp(1.0 + config_.development_modifier_strength * (normalized * 2.0 - 1.0) +
+        market_adjustment,
         config_.minimum_development_modifier, config_.maximum_development_modifier);
 }
 
 double LandValueSystem::density_preference(std::size_t chunk_index, LandValueUse use) const noexcept {
     const auto normalized = value(chunk_index, use);
-    return std::clamp(1.0 + config_.density_modifier_strength * (normalized * 2.0 - 1.0),
+    const auto valuation_ratio = market_price_index(chunk_index, use) /
+        std::max(0.01, fundamental_price_index(chunk_index, use));
+    return std::clamp(1.0 + config_.density_modifier_strength * (normalized * 2.0 - 1.0) +
+        0.08 * std::log(std::max(0.25, valuation_ratio)) -
+        0.20 * market_stress(chunk_index, use),
         config_.minimum_density_preference, config_.maximum_density_preference);
+}
+
+void LandValueSystem::apply_economy_feedback(
+    economy::AggregateEconomy& economy) const {
+    if (economy.chunk_count() != states_.size()) return;
+    std::vector<economy::FirmInput> inputs(
+        economy.firm_inputs().begin(), economy.firm_inputs().end());
+    if (inputs.size() != states_.size()) inputs.assign(states_.size(), {});
+    for (std::size_t chunk = 0; chunk < states_.size(); ++chunk) {
+        const auto& state = states_[chunk];
+        constexpr std::array market_uses{LandValueUse::Commercial,
+            LandValueUse::Industrial, LandValueUse::Office};
+        double market_price = 0.0;
+        double fundamental = 0.0;
+        double stress = 0.0;
+        for (const auto use : market_uses) {
+            const auto slot = static_cast<std::size_t>(use);
+            market_price += state.market_price_index[slot];
+            fundamental += state.fundamental_price_index[slot];
+            stress = std::max(stress, state.credit_stress[slot]);
+        }
+        market_price /= static_cast<double>(market_uses.size());
+        fundamental /= static_cast<double>(market_uses.size());
+        const auto overvaluation = std::max(0.0,
+            market_price / std::max(0.01, fundamental) - 1.0);
+        inputs[chunk].land_value = finite_clamp(market_price, 0.0, 4.0, 1.0);
+        inputs[chunk].rent_pressure = clamp01(0.35 * overvaluation + 0.75 * stress);
+    }
+    economy.set_firm_inputs(inputs);
 }
 
 LandValuePersistentState LandValueSystem::capture_persistent_state() const {
@@ -310,6 +559,19 @@ std::uint64_t LandValueSystem::state_hash() const noexcept {
         hash = mix(hash, bits(weights.freight));
         hash = mix(hash, bits(weights.civic));
     }
+    for (const auto value : config_.base_price_per_square_metre)
+        hash = mix(hash, bits(value));
+    for (const auto value : {config_.minimum_market_price_index,
+            config_.maximum_market_price_index, config_.fundamental_smoothing,
+            config_.quality_price_elasticity, config_.demand_price_elasticity,
+            config_.income_price_elasticity, config_.rent_price_elasticity,
+            config_.fundamental_price_response, config_.momentum_retention,
+            config_.credit_price_sensitivity,
+            config_.speculation_price_sensitivity,
+            config_.speculation_smoothing, config_.bubble_threshold,
+            config_.fragility_threshold, config_.fragility_recovery,
+            config_.distress_recovery, config_.crash_price_drag,
+            config_.maximum_price_return}) hash = mix(hash, bits(value));
     hash = mix(hash, last_update_tick_);
     for (const auto& input : external_inputs_) {
         hash = mix(hash, bits(input.passenger_accessibility));
@@ -336,12 +598,38 @@ std::uint64_t LandValueSystem::state_hash() const noexcept {
         hash = mix(hash, bits(state.general_value));
         hash = mix(hash, static_cast<std::uint64_t>(state.dominant_use));
         hash = mix(hash, state.update_count);
+        for (const auto value : state.fundamental_price_index)
+            hash = mix(hash, bits(value));
+        for (const auto value : state.market_price_index)
+            hash = mix(hash, bits(value));
+        for (const auto value : state.price_return)
+            hash = mix(hash, bits(value));
+        for (const auto value : state.speculative_pressure)
+            hash = mix(hash, bits(value));
+        for (const auto value : state.credit_stress)
+            hash = mix(hash, bits(value));
+        for (const auto value : state.crash_active) hash = mix(hash, value);
+        hash = mix(hash, bits(state.general_market_price_index));
+        hash = mix(hash, bits(state.general_market_stress));
     }
     return hash;
 }
 
 bool LandValueSystem::validate_invariants() const noexcept {
     if (states_.size() != world_.chunks().size() || external_inputs_.size() != states_.size()) return false;
+    if (config_.update_period == 0U ||
+        !std::isfinite(config_.minimum_market_price_index) ||
+        !std::isfinite(config_.maximum_market_price_index) ||
+        config_.minimum_market_price_index < 0.01 ||
+        config_.maximum_market_price_index < config_.minimum_market_price_index ||
+        config_.maximum_market_price_index > 100.0 ||
+        !std::isfinite(config_.fundamental_smoothing) ||
+        config_.fundamental_smoothing < 0.0 || config_.fundamental_smoothing > 1.0 ||
+        !std::isfinite(config_.maximum_price_return) ||
+        config_.maximum_price_return < 0.01 || config_.maximum_price_return > 1.0)
+        return false;
+    for (const auto price : config_.base_price_per_square_metre)
+        if (!std::isfinite(price) || price < 1.0 || price > 1.0e9) return false;
     for (const auto& input : external_inputs_) {
         if (!std::isfinite(input.passenger_accessibility) || !std::isfinite(input.customer_accessibility) ||
             !std::isfinite(input.freight_accessibility) || !std::isfinite(input.road_access) ||
@@ -368,6 +656,23 @@ bool LandValueSystem::validate_invariants() const noexcept {
         for (const auto value : state.instantaneous_signal) if (!std::isfinite(value) || value < 0.0 || value > 1.0) return false;
         for (const auto value : state.value) if (!std::isfinite(value) || value < 0.0 || value > 1.0) return false;
         if (!std::isfinite(state.general_value) || state.general_value < 0.0 || state.general_value > 1.0) return false;
+        for (const auto value : state.fundamental_price_index)
+            if (!std::isfinite(value) || value < 0.20 || value > 5.0) return false;
+        for (const auto value : state.market_price_index)
+            if (!std::isfinite(value) || value < config_.minimum_market_price_index ||
+                value > config_.maximum_market_price_index) return false;
+        for (const auto value : state.price_return)
+            if (!std::isfinite(value) || std::abs(value) > config_.maximum_price_return) return false;
+        for (const auto value : state.speculative_pressure)
+            if (!std::isfinite(value) || value < 0.0 || value > 1.0) return false;
+        for (const auto value : state.credit_stress)
+            if (!std::isfinite(value) || value < 0.0 || value > 1.0) return false;
+        for (const auto value : state.crash_active) if (value > 1U) return false;
+        if (!std::isfinite(state.general_market_price_index) ||
+            state.general_market_price_index < config_.minimum_market_price_index ||
+            state.general_market_price_index > config_.maximum_market_price_index ||
+            !std::isfinite(state.general_market_stress) ||
+            state.general_market_stress < 0.0 || state.general_market_stress > 1.0) return false;
         for (const auto& contribution : state.contributions) {
             if (!std::isfinite(contribution.accessibility) || !std::isfinite(contribution.employment) ||
                 !std::isfinite(contribution.demand) || !std::isfinite(contribution.income) ||

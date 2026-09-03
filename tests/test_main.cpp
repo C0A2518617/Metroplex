@@ -7912,7 +7912,7 @@ void land_value_tests() {
         chunks[3].value[static_cast<std::size_t>(land_use::LandValueUse::Residential)]);
     for (std::size_t index = 0; index < chunks.size(); ++index) {
         for (std::size_t use = 0; use < land_use::LandValueUseCount; ++use) {
-            CHECK(values.development_modifier(index, static_cast<land_use::LandValueUse>(use)) >= 0.70);
+            CHECK(values.development_modifier(index, static_cast<land_use::LandValueUse>(use)) >= 0.45);
             CHECK(values.development_modifier(index, static_cast<land_use::LandValueUse>(use)) <= 1.30);
             CHECK(values.density_preference(index, static_cast<land_use::LandValueUse>(use)) >= 0.85);
             CHECK(values.density_preference(index, static_cast<land_use::LandValueUse>(use)) <= 1.25);
@@ -7928,6 +7928,58 @@ void land_value_tests() {
     CHECK(land_use_system.validate_invariants());
     CHECK(land_use_system.chunks()[0].land_value_density_feedback != 1.0 ||
         land_use_system.chunks()[1].land_value_density_feedback != 1.0);
+
+    // Sustained demand and easy credit first detach market prices from their
+    // fundamentals, then accumulated fragility forces a persistent crash.
+    auto bubble_external = economy.external_economy();
+    bubble_external.capital_availability = 1.75;
+    bubble_external.interest_rate = 0.025;
+    economy.set_external_economy(bubble_external);
+    land_use::LandValueConfig bubble_config{};
+    bubble_config.update_period = 1;
+    bubble_config.smoothing_rate = 1.0;
+    bubble_config.fragility_threshold = 0.24;
+    bubble_config.fragility_recovery = 0.001;
+    land_use::LandValueSystem bubble(world, economy, housing, bubble_config);
+    std::vector<land_use::LandValueExternalInput> bubble_inputs(
+        world.chunks().size());
+    for (auto& input : bubble_inputs) {
+        input.passenger_accessibility = 0.95;
+        input.customer_accessibility = 0.95;
+        input.road_access = 0.90;
+        input.commercial_pressure = 1.0;
+        input.commercial_rent = 1.35;
+        input.office_pressure = 0.90;
+    }
+    bubble.set_external_inputs(bubble_inputs);
+    const auto commercial = land_use::LandValueUse::Commercial;
+    double peak_price = 0.0;
+    double crash_price = std::numeric_limits<double>::max();
+    bool saw_bubble = false;
+    bool saw_crash = false;
+    bool saw_depression = false;
+    bool saw_recovery = false;
+    for (std::uint64_t tick = 0; tick < 320; ++tick) {
+        CHECK(bubble.update(tick).updated);
+        const auto price = bubble.market_price_index(0, commercial);
+        peak_price = std::max(peak_price, price);
+        const auto phase = bubble.market_phase(0, commercial);
+        saw_bubble = saw_bubble || phase == land_use::LandMarketPhase::Bubble;
+        saw_crash = saw_crash || phase == land_use::LandMarketPhase::Crash;
+        saw_depression = saw_depression || phase == land_use::LandMarketPhase::Depression;
+        saw_recovery = saw_recovery || phase == land_use::LandMarketPhase::Recovery;
+        if (saw_crash) crash_price = std::min(crash_price, price);
+    }
+    CHECK(saw_bubble);
+    CHECK(saw_crash);
+    CHECK(saw_depression);
+    CHECK(saw_recovery);
+    CHECK(crash_price < peak_price * 0.65);
+    CHECK(bubble.market_price_per_square_metre(0, commercial) > 0.0);
+    CHECK(bubble.validate_invariants());
+    bubble.apply_economy_feedback(economy);
+    CHECK(economy.firm_inputs()[0].land_value > 0.0);
+    CHECK(economy.firm_inputs()[0].rent_pressure > 0.0);
 }
 
 void civic_service_tests() {
@@ -8346,7 +8398,7 @@ void persistence_tests() {
     const auto land_value_section = std::find_if(save_report.sections.begin(), save_report.sections.end(), [](const auto& section) {
         return section.id == persistence::SaveSectionId::LandValue;
     });
-    CHECK(land_value_section != save_report.sections.end() && land_value_section->version == 3U);
+    CHECK(land_value_section != save_report.sections.end() && land_value_section->version == 4U);
     const auto outcome_section = std::find_if(save_report.sections.begin(), save_report.sections.end(), [](const auto& section) {
         return section.id == persistence::SaveSectionId::Outcomes;
     });
@@ -8385,6 +8437,12 @@ void persistence_tests() {
     CHECK(loaded.history.samples.front().values[static_cast<std::size_t>(ui::HistoryMetric::ConstructionCompletionsTotal)] == 9.0);
     CHECK(loaded.history.samples.front().values[static_cast<std::size_t>(ui::HistoryMetric::BuildingsUnderConstruction)] == 5.0);
     CHECK(loaded.land_value.external_inputs.front().civic_quality == 0.55);
+    CHECK(loaded.land_value.states.front().market_price_index ==
+        state.land_value.states.front().market_price_index);
+    CHECK(loaded.land_value.states.front().fundamental_price_index ==
+        state.land_value.states.front().fundamental_price_index);
+    CHECK(loaded.land_value.states.front().credit_stress ==
+        state.land_value.states.front().credit_stress);
     CHECK(loaded.outcomes.chunks.front().public_safety >= loaded.outcomes.config.public_safety_floor);
     CHECK(loaded.economy.outcome_modifiers.front().public_safety_modifier >= 0.5);
     CHECK(std::abs(loaded.zoning.designations.front().area.rotation - 0.625) < 1.0e-12);

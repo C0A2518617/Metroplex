@@ -843,7 +843,7 @@
     if (dataHoverTooltip) {
       const hover = state.dataHover || {};
       const hoverLabels = {
-        '地価指数':'Land Value Index', '開発圧力':'Development Pressure',
+        '地価指数':'Land Value Index', '土地価格':'Land Price', '開発圧力':'Development Pressure',
         'インフラ供給率':'Infrastructure Service',
         '公共サービス供給率':'Public Service Coverage',
         '経済活動':'Economic Activity', '貨物流動':'Freight Flow',
@@ -858,7 +858,7 @@
     }
     const viewDefinitions = {
       Development:{ ja:'開発圧力', en:'Development Pressure', unitJa:'指数', unitEn:'Index', min:'−1', mid:'0', max:'+1', ramp:'linear-gradient(90deg,#2961e6,#ccdcdc,#e61f29)' },
-      LandValue:{ ja:'土地価格', en:'Land Price', unitJa:'指数', unitEn:'Index', min:'0', mid:'0.5', max:'1', ramp:'linear-gradient(90deg,#0d1a29 0%,#14597a 25%,#1aaeae 50%,#b3d140 75%,#ff731f 100%)' },
+      LandValue:{ ja:'土地価格', en:'Land Price', unitJa:'$/m²（対数）', unitEn:'$/m² (log)', min:'$55', mid:'$220', max:'$880+', ramp:'linear-gradient(90deg,#0d1a29 0%,#14597a 25%,#1aaeae 50%,#b3d140 75%,#ff731f 100%)' },
       Transportation:{ ja:'交通量・混雑', en:'Traffic / Congestion', unitJa:'交通量/容量', unitEn:'Volume / Capacity', min:'0', mid:'0.75', max:'1.5', ramp:'linear-gradient(90deg,#19c76f,#a6d12f,#faac1a,#f14720,#b80a24)' },
       RailData:{ ja:'鉄道利用', en:'Rail Ridership', unitJa:'乗客/時', unitEn:'Passengers/h', min:'0', mid:'100', max:'10k', ramp:'linear-gradient(90deg,#0d1a29,#19aeae,#ff731f)' },
       Freight:{ ja:'貨物流動', en:'Freight Flow', unitJa:'流動指数', unitEn:'Flow Index', min:'0', mid:'0.5', max:'1', ramp:'linear-gradient(90deg,#2961e6,#ccdcdc,#e61f29)' },
