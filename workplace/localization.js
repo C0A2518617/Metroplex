@@ -193,7 +193,7 @@
     '4車線（白線あり）':'4 lanes (with markings)', '6車線（白線あり）':'6 lanes (with markings)',
     '8車線（白線あり）':'8 lanes (with markings)', '路面を+6mに設定（床版下は概ね5.5mで、一般道路を跨ぐための標準高さ）':'Set road elevation to +6 m (about 5.5 m clearance, standard for crossing normal roads)',
     '← 移動':'← Move', '移動 →':'Move →', '↶ 戻す':'↶ Undo', '↷ やり直す':'↷ Redo', '取消':'Cancel',
-    '閉じる':'Close', 'ウィンドウを固定':'Pin Window', 'クリックして改名':'Click to Rename',
+    '閉じる':'Close', 'ウィンドウを固定':'Pin Window', 'クリックして改名':'Click to Rename', '街名':'City name',
     '交通路線':'Transit Routes', '鉄道車両':'Rail Vehicles', '交通 · Route 4':'Transport · Route 4',
     '雇用':'Employment', '貨物アクセス':'Freight Access', '電力・上下水':'Power / Water / Sewage',
     '水道ネットワーク':'Water Network', '電力ネットワーク':'Power Network', '建築・公共施設':'Buildings & Public Services',

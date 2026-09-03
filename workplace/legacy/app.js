@@ -2803,10 +2803,12 @@ csvAddLayer.addEventListener('keydown', e => {
 const cityName = document.getElementById('cityName');
 let cityNameBeforeEdit = cityName.textContent.trim();
 let cityRenameCancelled = false;
-cityName.onclick = () => {
+const beginCityNameEdit = () => {
+  if (cityName.isContentEditable) return;
   cityNameBeforeEdit = cityName.textContent.trim();
   cityRenameCancelled = false;
   cityName.contentEditable = 'true';
+  cityName.classList.add('editing');
   cityName.focus();
   const range = document.createRange();
   range.selectNodeContents(cityName);
@@ -2814,8 +2816,17 @@ cityName.onclick = () => {
   sel.removeAllRanges();
   sel.addRange(range);
 };
+cityName.onclick = beginCityNameEdit;
 cityName.addEventListener('keydown', e => {
-  if (e.key === 'Enter') { e.preventDefault(); cityName.blur(); }
+  if (!cityName.isContentEditable && (e.key === 'Enter' || e.key === 'F2')) {
+    e.preventDefault();
+    beginCityNameEdit();
+    return;
+  }
+  if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) {
+    e.preventDefault();
+    cityName.blur();
+  }
   if (e.key === 'Escape') {
     e.preventDefault();
     cityRenameCancelled = true;
@@ -2825,6 +2836,7 @@ cityName.addEventListener('keydown', e => {
 });
 cityName.addEventListener('blur', () => {
   cityName.contentEditable = 'false';
+  cityName.classList.remove('editing');
   if (cityRenameCancelled) {
     cityRenameCancelled = false;
     return;

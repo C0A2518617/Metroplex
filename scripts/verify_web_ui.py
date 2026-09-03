@@ -194,11 +194,16 @@ def main() -> int:
                   "modular construction features or typed bridge are missing from the bundle")
     check.require(all(token in html for token in (
                       'class="hud-cluster hud-city-cluster"',
+                      'class="tool-group-divider"', 'role="textbox"',
                       'data-ui-density="compact"', 'data-ui-density="standard"',
                       'data-ui-density="accessible"')) and
                   all(token in legacy_app for token in (
-                      'metroplex.ui.density', 'applyUiDensity')) and
+                      'metroplex.ui.density', 'applyUiDensity',
+                      'beginCityNameEdit', 'e.isComposing')) and
                   '.hud-city-cluster' in legacy_css and
+                  '.tool-group-divider' in legacy_css and
+                  '.hud-city-cluster .city { display:none; }' not in legacy_css and
+                  '.hud-city-cluster { display:none; }' not in legacy_css and
                   '.mp-placement-hint' in modular_css and
                   'mp-placement-hint' in modular_app and
                   'id="constructionReadout"' not in html,

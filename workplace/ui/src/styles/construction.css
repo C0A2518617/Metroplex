@@ -9,7 +9,7 @@
   min-width:max-content;
   padding:0 9px;
   color:#fff;
-  font-size:13px;
+  font-size:12px;
   text-shadow:1px 1px #071015;
 }
 .mp-head-spacer { flex:1; }
@@ -139,7 +139,10 @@
 
 body[data-ui-density="standard"] { --mp-bottom-height:76px; }
 body[data-ui-density="accessible"] { --mp-bottom-height:88px; }
+body[data-ui-density="standard"] .mp-feature-tray { font-size:12px; }
 body[data-ui-density="accessible"] .mp-feature-tray { font-size:14px; }
+body[data-ui-density="standard"] .mp-feature-title { font-size:13px; }
+body[data-ui-density="accessible"] .mp-feature-title { font-size:15px; }
 body[data-ui-density="accessible"] .mp-construction-tray .mp-tool-card { min-height:62px; }
 
 /* Construction is a focus state. Keep tutorial guidance, but collapse it to

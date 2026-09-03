@@ -180,7 +180,8 @@
   <div class="bottom">
     <div class="hud-cluster hud-city-cluster">
       <div class="block city">
-        <div class="city-name" id="cityName" title="クリックして改名">蘇我</div>
+        <div class="city-name" id="cityName" role="textbox" tabindex="0"
+          aria-label="街名" aria-multiline="false" spellcheck="false" title="クリックして改名">蘇我</div>
       </div>
 
       <div class="block demand-block">
@@ -210,6 +211,7 @@
       <button class="icon-btn tool" data-tool="transit"><span class="icon" data-ui-icon="Transport" data-ui-icon-size="21"></span><span class="tip">交通</span></button>
       <button class="icon-btn tool" data-tool="districts" disabled aria-disabled="true" title="地区システムはWeb UIへ未接続"><span class="icon" data-ui-icon="District" data-ui-icon-size="21"></span><span class="tip">地区（開発予定）</span></button>
       <button class="icon-btn tool" data-tool="demolish"><span class="icon" data-ui-icon="Bulldozer" data-ui-icon-size="21"></span><span class="tip">撤去</span></button>
+      <span class="tool-group-divider" aria-hidden="true"></span>
       <button class="icon-btn tool" data-tool="budget"><span class="icon" data-ui-icon="Budget" data-ui-icon-size="21"></span><span class="tip">予算</span></button>
       <button class="icon-btn tool" data-tool="stats"><span class="icon" data-ui-icon="Statistics" data-ui-icon-size="21"></span><span class="tip">グラフ</span></button>
       <button class="icon-btn tool" data-tool="routes"><span class="icon" data-ui-icon="TransitRouteMap" data-ui-icon-size="21"></span><span class="tip">路線図</span></button>
