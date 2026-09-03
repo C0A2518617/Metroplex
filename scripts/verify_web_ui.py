@@ -274,8 +274,13 @@ def main() -> int:
                       'viewDefinitions', 'state.activeDataView', "button.setAttribute('aria-pressed'")) and
                   all(token in native_app for token in (
                       'rail_ridership_overlay_mesh(', 'ui::DataMetric::RailRidership',
-                      'player_ui.active_option == ui::UiControlId::DataRail')),
+                      'player_ui.active_option == ui::UiControlId::DataRail',
+                      'parcel_buildings.parcels(), visual_land_value.chunks()')),
                   "info views are missing their live legend, selected state, or rail overlay")
+    check.require("value.className = 'svalue'" in runtime and
+                  '.status .svalue' in legacy_css and
+                  'value.textContent = idle ?' in runtime,
+                  "top status values are still hidden until pointer hover")
     check.require(all(token in runtime for token in (
                       "#mapBtn, #overview", 'Boolean(state.overviewActive)')) and
                   all(token in native_app for token in (

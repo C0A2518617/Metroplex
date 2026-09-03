@@ -966,25 +966,41 @@ std::array<float, 4> land_value_color(double value) noexcept {
 }
 
 metroplex::graphics::RoadRenderMesh land_value_overlay_mesh(
-    std::span<const metroplex::world::Chunk> chunks,
+    std::span<const metroplex::building::ParcelRecord> parcels,
     std::span<const metroplex::land_use::LandValueChunkState> states,
-    metroplex::land_use::LandValueUse use,
+    std::optional<metroplex::land_use::LandValueUse> use_override,
     const metroplex::terrain::TerrainHeightfield* terrain) {
     metroplex::graphics::RoadRenderMesh mesh;
-    const auto count = std::min(chunks.size(), states.size());
-    for (std::size_t index = 0; index < count; ++index) {
-        const auto coord = chunks[index].coord();
-        const auto color = land_value_color(states[index].value[static_cast<std::size_t>(use)]);
-        const auto x = static_cast<double>(coord.x);
-        const auto z = static_cast<double>(coord.y);
-        double height = 0.0;
-        if (terrain != nullptr) height = terrain->sample_height(x + 0.5, z + 0.5).height;
-        const auto y = static_cast<float>(height + 0.10);
+    mesh.vertices.reserve(parcels.size() * 4U);
+    mesh.indices.reserve(parcels.size() * 6U);
+    const auto& definition = metroplex::ui::data_view_definition(
+        metroplex::ui::DataMetric::LandValue);
+    for (const auto& parcel : parcels) {
+        if (parcel.chunk_index >= states.size() || parcel.footprint.width <= 0.0 ||
+            parcel.footprint.depth <= 0.0) continue;
+        const auto use = use_override.value_or(static_cast<metroplex::land_use::LandValueUse>(
+            std::min<std::size_t>(static_cast<std::size_t>(parcel.land_use),
+                metroplex::land_use::LandValueUseCount - 1U)));
+        const auto value = states[parcel.chunk_index].value[static_cast<std::size_t>(use)];
+        const auto normalized = metroplex::ui::normalize_data_value(definition, value);
+        const auto sampled = metroplex::ui::sample_color_ramp(definition, normalized);
+        const std::array color{sampled.red, sampled.green, sampled.blue,
+            std::max(0.72F, sampled.alpha)};
+        const double cosine = std::cos(parcel.footprint.rotation);
+        const double sine = std::sin(parcel.footprint.rotation);
+        const double half_width = std::max(0.05, parcel.footprint.width * 0.5 - 0.12);
+        const double half_depth = std::max(0.05, parcel.footprint.depth * 0.5 - 0.12);
+        const std::array<std::array<double, 2U>, 4U> local_corners{{
+            {-half_width, -half_depth}, {half_width, -half_depth},
+            {half_width, half_depth}, {-half_width, half_depth}}};
         const auto base = static_cast<std::uint32_t>(mesh.vertices.size());
-        mesh.vertices.push_back({{static_cast<float>(x), y, static_cast<float>(z)}, {color[0], color[1], color[2], color[3]}});
-        mesh.vertices.push_back({{static_cast<float>(x + 1.0), y, static_cast<float>(z)}, {color[0], color[1], color[2], color[3]}});
-        mesh.vertices.push_back({{static_cast<float>(x + 1.0), y, static_cast<float>(z + 1.0)}, {color[0], color[1], color[2], color[3]}});
-        mesh.vertices.push_back({{static_cast<float>(x), y, static_cast<float>(z + 1.0)}, {color[0], color[1], color[2], color[3]}});
+        for (const auto& local : local_corners) {
+            const double x = parcel.footprint.center_x + local[0] * cosine - local[1] * sine;
+            const double z = parcel.footprint.center_z + local[0] * sine + local[1] * cosine;
+            const double height = terrain == nullptr ? 0.0 : terrain->sample_height(x, z).height;
+            mesh.vertices.push_back({{static_cast<float>(x), static_cast<float>(height + 0.16),
+                static_cast<float>(z)}, {color[0], color[1], color[2], color[3]}});
+        }
         mesh.indices.insert(mesh.indices.end(), {base, base + 1U, base + 2U, base, base + 2U, base + 3U});
     }
     return mesh;
@@ -13147,7 +13163,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     } else if (civic_view) {
                         renderer.set_preview_mesh(civic_overlay_mesh(utility_world.chunks(), visual_civic.chunks(), civic_service, &terrain_heightfield));
                     } else if (land_value_view) {
-                        renderer.set_preview_mesh(land_value_overlay_mesh(utility_world.chunks(), visual_land_value.chunks(), land_value_use, &terrain_heightfield));
+                        const auto selected_use = player_ui.active_option == ui::UiControlId::DataLandValue ?
+                            std::optional<land_use::LandValueUse>{} :
+                            std::optional<land_use::LandValueUse>{land_value_use};
+                        renderer.set_preview_mesh(land_value_overlay_mesh(
+                            parcel_buildings.parcels(), visual_land_value.chunks(),
+                            selected_use, &terrain_heightfield));
                     } else if (zoning_view) {
                         const auto preview = zoning_tool.preview();
                         const auto& available_grid = ensure_visible_zoning_grid(

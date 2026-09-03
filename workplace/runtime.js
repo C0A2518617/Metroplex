@@ -347,7 +347,10 @@
       const label = document.createElement('span');
       label.className = 'slabel';
       label.textContent = `${status.label || '状態'} ${idle ? '—' : percent}`;
-      item.append(icon, label);
+      const value = document.createElement('span');
+      value.className = 'svalue';
+      value.textContent = idle ? '—' : percent;
+      item.append(icon, value, label);
       tray.appendChild(item);
     });
     window.MetroplexIcons?.render(tray);
@@ -823,7 +826,7 @@
     });
     const viewDefinitions = {
       Development:{ ja:'開発圧力', en:'Development Pressure', unitJa:'指数', unitEn:'Index', min:'−1', mid:'0', max:'+1', ramp:'linear-gradient(90deg,#2961e6,#ccdcdc,#e61f29)' },
-      LandValue:{ ja:'土地価格', en:'Land Value', unitJa:'指数', unitEn:'Index', min:'0', mid:'0.5', max:'1', ramp:'linear-gradient(90deg,#0d1a29,#19aeae,#ff731f)' },
+      LandValue:{ ja:'土地価格', en:'Land Price', unitJa:'指数', unitEn:'Index', min:'0', mid:'0.5', max:'1', ramp:'linear-gradient(90deg,#0d1a29 0%,#14597a 25%,#1aaeae 50%,#b3d140 75%,#ff731f 100%)' },
       Transportation:{ ja:'交通量・混雑', en:'Traffic / Congestion', unitJa:'交通量/容量', unitEn:'Volume / Capacity', min:'0', mid:'0.75', max:'1.5', ramp:'linear-gradient(90deg,#2961e6,#ccdcdc,#e61f29)' },
       RailData:{ ja:'鉄道利用', en:'Rail Ridership', unitJa:'乗客/時', unitEn:'Passengers/h', min:'0', mid:'100', max:'10k', ramp:'linear-gradient(90deg,#0d1a29,#19aeae,#ff731f)' },
       Freight:{ ja:'貨物流動', en:'Freight Flow', unitJa:'流動指数', unitEn:'Flow Index', min:'0', mid:'0.5', max:'1', ramp:'linear-gradient(90deg,#2961e6,#ccdcdc,#e61f29)' },

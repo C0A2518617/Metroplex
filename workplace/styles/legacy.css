@@ -238,6 +238,16 @@ button.status {
   width:18px;
   height:18px;
 }
+.status .svalue {
+  display:block;
+  flex:none;
+  color:#dce9ec;
+  font-size:8px;
+  font-variant-numeric:tabular-nums;
+  font-weight:700;
+  line-height:1;
+  white-space:nowrap;
+}
 .status .slabel {
   width:0;
   overflow:hidden;
@@ -2600,6 +2610,16 @@ html, body {
   min-width:38px;
   padding:0;
   justify-content:center;
+}
+.status {
+  width:44px;
+  height:44px;
+  flex-direction:column;
+  gap:3px;
+}
+.status:hover {
+  width:44px;
+  min-width:44px;
 }
 .status .slabel {
   position:absolute;
