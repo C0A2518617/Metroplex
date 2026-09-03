@@ -1,0 +1,41 @@
+import { createExternalStore } from "../state/externalStore";
+import {
+  isPlayerSnapshot,
+  PlayerSnapshot,
+  UI_PROTOCOL_VERSION,
+  UiCommand,
+} from "./protocol";
+
+export const authoritativeSnapshotStore = createExternalStore<PlayerSnapshot | null>(null);
+
+let requestId = 0;
+let started = false;
+
+export function startWebViewBridge(): void {
+  if (started) return;
+  started = true;
+  window.chrome?.webview?.addEventListener("message", (event) => {
+    if (isPlayerSnapshot(event.data)) authoritativeSnapshotStore.set(event.data);
+  });
+}
+
+export function sendCommand(
+  type: string,
+  payload: Record<string, unknown> = {},
+): void {
+  const command: UiCommand = {
+    protocolVersion: UI_PROTOCOL_VERSION,
+    requestId: ++requestId,
+    type,
+    payload,
+    // Compatibility fields remain top-level while the native bridge migrates.
+    ...payload,
+  };
+  window.chrome?.webview?.postMessage(command);
+  if (!window.chrome?.webview)
+    window.dispatchEvent(new CustomEvent("metroplex:mock-command", { detail: command }));
+}
+
+export function sendControl(name: string): void {
+  sendCommand("control", { name });
+}

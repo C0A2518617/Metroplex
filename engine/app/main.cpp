@@ -12275,7 +12275,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             cab_next_station_name = next_station->name;
                     }
                     const auto save_catalog = save_manager.catalog();
-                    snapshot << "{\"type\":\"snapshot\",\"population\":" << hud.population
+                    snapshot << "{\"type\":\"snapshot\",\"protocolVersion\":1"
+                        << ",\"capabilities\":{\"modularTransportUi\":true,\"constructionCatalog\":false}"
+                        << ",\"population\":" << hud.population
                         << ",\"uiScreen\":\"" << web_ui_screen_name(player_ui.screen) << "\""
                         << ",\"mainMenu\":" << (player_ui.screen == ui::UiScreen::MainMenu ? "true" : "false")
                         << ",\"savedGameAvailable\":" << (player_ui.saved_game_available ? "true" : "false")

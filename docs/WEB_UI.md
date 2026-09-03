@@ -21,6 +21,12 @@ C++ PlayerUiPresentation -- JSON snapshot/patch --> WebView2 DOM
 C++ PlayerCommandQueue    <-- semantic command --- WebView2 DOM
 ```
 
+Snapshots publish a protocol version and capability flags. Modular feature
+code accesses the native host only through the typed bridge adapter under
+`workplace/ui/src/bridge`; direct `window.chrome.webview` access remains only
+in transitional legacy code. The migration structure and invariants are
+documented in `docs/UI_ARCHITECTURE.md`.
+
 JavaScript must not calculate or commit money, population, tax, construction,
 simulation, save-game, or entity state. DOM element identifiers are not native
 command identifiers. Messages use versioned semantic names and malformed or

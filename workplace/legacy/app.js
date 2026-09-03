@@ -1,0 +1,3076 @@
+const metroplexCursor = document.getElementById('metroplexCursor');
+const titleLayer = document.getElementById('titleLayer');
+const titleContinue = document.getElementById('titleContinue');
+const titleLoad = document.getElementById('titleLoad');
+window.applyTitleScreen = state => {
+  const open = Boolean(state?.mainMenu);
+  titleLayer.hidden = !open;
+  titleContinue.disabled = !state?.savedGameAvailable;
+  titleContinue.title = state?.savedGameAvailable ? '' : '保存された都市はありません';
+  applySaveCatalog(state?.saveEntries || []);
+  if (!open && !state?.pauseMenuOpen) closeLoadDialog();
+};
+const postSystemControl = name => window.chrome?.webview?.postMessage({type:'control', name});
+document.querySelectorAll('[data-system-control]').forEach(button =>
+  button.addEventListener('click', () => postSystemControl(button.dataset.systemControl)));
+document.getElementById('systemLanguage').addEventListener('change', event =>
+  window.MetroplexI18n?.setLocale(event.target.value));
+document.getElementById('settingsSystemSave').addEventListener('click', () => {
+  document.getElementById('settingsSystemNote').textContent = '設定を保存しました。';
+});
+window.applySystemScreens = state => {
+  const newWorld = state?.newWorld || {};
+  const settings = state?.settings || {};
+  const demo = state?.demoEnding || {};
+  const localized = value => window.MetroplexI18n?.text(value) || value;
+  document.getElementById('newWorldLayer').hidden = !newWorld.active;
+  document.getElementById('systemSettingsLayer').hidden = !settings.active;
+  document.getElementById('demoEndingLayer').hidden = !demo.active;
+  document.getElementById('newWorldTerrain').textContent = newWorld.terrain || '—';
+  document.getElementById('newWorldSeed').textContent = String(newWorld.seed ?? '—');
+  document.getElementById('newWorldWater').textContent = newWorld.waterEnabled
+    ? `${Number(newWorld.waterLevel || 0).toFixed(1)} m` : '無効';
+  document.getElementById('newWorldWaterDown').disabled = !newWorld.waterEnabled;
+  document.getElementById('newWorldWaterUp').disabled = !newWorld.waterEnabled;
+  document.getElementById('systemLanguage').value = window.MetroplexI18n?.locale || 'ja-JP';
+  document.querySelectorAll('[data-setting-graphics]').forEach(button =>
+    button.classList.toggle('selected', button.dataset.settingGraphics === settings.graphics));
+  const fullscreen = Boolean(settings.fullscreen);
+  const fullscreenButton = document.getElementById('settingsFullscreen');
+  fullscreenButton.textContent = fullscreen ? localized('フルスクリーン') : localized('ウィンドウ');
+  fullscreenButton.classList.toggle('selected', fullscreen);
+  document.getElementById('settingsResolution').textContent =
+    `${Number(settings.width) || '—'} × ${Number(settings.height) || '—'}`;
+  document.getElementById('settingsVsync').textContent = `VSync ${settings.vsync ? 'ON' : 'OFF'}`;
+  document.getElementById('settingsFrameRate').textContent = `${settings.frameRate || 60} FPS`;
+  document.getElementById('settingsPanSpeed').textContent = Number(settings.panSpeed || 1).toFixed(2);
+  document.getElementById('settingsZoomSpeed').textContent = Number(settings.zoomSpeed || 1).toFixed(2);
+  document.getElementById('settingsEdgeScroll').textContent = `${localized('エッジスクロール')} ${settings.edgeScroll ? 'ON' : 'OFF'}`;
+  document.getElementById('settingsMute').textContent = `${localized('音声')} ${settings.muted ? 'OFF' : 'ON'}`;
+  document.getElementById('settingsAutosave').textContent = `${settings.autosaveSeconds || 120} ${localized('秒')}`;
+};
+document.querySelectorAll('[data-title-control]').forEach(button => {
+  button.addEventListener('click', () => window.chrome?.webview?.postMessage({
+    type:'control', name:button.dataset.titleControl
+  }));
+});
+const uiSource = value => window.MetroplexI18n?.source(value) || String(value ?? '');
+const uiLocale = () => window.MetroplexI18n?.locale || 'ja-JP';
+const uiText = value => window.MetroplexI18n?.text(value) || String(value ?? '');
+const updateMetroplexCursorMode = () => {
+  const selectedTool = document.querySelector('.tool.selected')?.dataset.tool;
+  metroplexCursor.classList.toggle('road-mode', selectedTool === 'roads');
+};
+document.addEventListener('pointermove', event => {
+  metroplexCursor.style.left = `${event.clientX}px`;
+  metroplexCursor.style.top = `${event.clientY}px`;
+  metroplexCursor.classList.add('visible');
+  updateMetroplexCursorMode();
+}, { passive:true });
+document.addEventListener('pointerdown', () => metroplexCursor.classList.add('pressed'));
+document.addEventListener('pointerup', () => metroplexCursor.classList.remove('pressed'));
+document.documentElement.addEventListener('mouseleave', () => metroplexCursor.classList.remove('visible'));
+window.addEventListener('blur', () => metroplexCursor.classList.remove('visible'));
+
+const heatBtn = document.getElementById('heatBtn');
+const feedBtn = document.getElementById('feedBtn');
+const mapBtn = document.getElementById('mapBtn');
+const overview = document.getElementById('overview');
+const contextDock = document.getElementById('contextDock');
+const contextTitle = document.getElementById('contextTitle');
+const contextGrid = document.getElementById('contextGrid');
+const contextGenres = document.getElementById('contextGenres');
+const assistPanel = document.getElementById('assistPanel');
+const assistList = document.getElementById('assistList');
+
+function togglePanel(id, force) {
+  const el = document.getElementById(id);
+  const shouldOpen = force === undefined ? !el.classList.contains('open') : force;
+  el.classList.toggle('open', shouldOpen);
+}
+heatBtn.onclick = () => togglePanel('heatmapPanel');
+feedBtn.onclick = () => {
+  closeRoutePanel();
+  togglePanel('feedPanel');
+};
+
+function pushToast({ title, tag, tier, feed, liveItem, linger }) {
+  const stack = document.getElementById('toastStack');
+  const el = document.createElement('button');
+  el.className = 'toast ' + (tier || 'ok');
+  el.innerHTML = `<span class="toast-title">${title}</span><span class="toast-x">×</span><span class="toast-tag">${tag || ''}</span>`;
+  const remove = () => { el.remove(); };
+  el.querySelector('.toast-x').onclick = e => { e.stopPropagation(); remove(); };
+  el.onclick = () => {
+    if (liveItem && window.openLiveCityFeedArticle) window.openLiveCityFeedArticle(liveItem);
+    else if (feed) openArticle(feed);
+    remove();
+  };
+  stack.appendChild(el);
+  if (stack.children.length > 4) stack.firstElementChild.remove();
+  if (linger !== false) setTimeout(() => { if (el.parentNode) remove(); }, linger || (tier === 'crucial' ? 12000 : 5000));
+}
+
+mapBtn.onclick = () => overview.classList.toggle('active');
+overview.onclick = () => overview.classList.remove('active');
+
+const toolData = {
+  roads: {
+    Local: ['2車線', '2車線 歩道', '4車線', '砂利道', '一方通行'],
+    Collector: ['4車線', '4車線 中央分離', '6車線', 'バスレーン', '一方通行'],
+    Arterial: ['6車線', '6車線 中央分離', '8車線'],
+    Highway: ['高速道路', 'ランプ', 'ジャンクション'],
+    'My Roads': [{ label:'Road Builderを開く', roadBuilder:true }],
+    駐車場: ['路上駐車', '平面駐車場', '立体駐車場', '地下駐車場']
+  },
+  zones: {
+    住宅: ['自由', '低密度', '中密度', '高密度', '低密度複合'],
+    商業: ['自由', '低密度', '中密度', '高密度', '観光'],
+    工業: ['自由', '一般工業', '倉庫', '先端産業'],
+    オフィス: ['自由', '低密度', '高密度']
+  },
+  terrain: {
+    地形編集: ['盛る', '削る', '平坦化', '滑らか', '勾配']
+  },
+  build: {
+    アクティビティ: ['公園', '市民会館', '図書館', 'スポーツ施設'],
+    ランドマーク: ['タワー', 'スタジアム', '博物館'],
+    公共安全: ['交番', '警察署', '消防署', '総合病院'],
+    教育: ['小学校', '中学校', '高校', '大学'],
+    生活インフラ: ['石油発電所', '給水塔', '下水処理場', '焼却場'],
+    特殊建設: ['空港', '港湾', '大学病院'],
+    追加アセットまとめ: ['アセット一覧', '名前で検索']
+  },
+  transit: {
+    鉄道: [
+      { label:'複線', title:'始点と終点をクリック。既存の線路端に近づけると磁着して接続します。' },
+      { label:'単線', title:'始点と終点をクリック。既存の線路端に近づけると磁着して接続します。' },
+      { label:'高架', title:'高架線路を建設します。地上線とは別レイヤーです。' },
+      { label:'地下鉄', title:'地下線路を建設します。' },
+      { label:'地上駅', title:'2面2線の駅。各線の水色丸が停車・乗車ポイントです。' },
+      { label:'高架駅', title:'高架の2面2線駅を配置します。' },
+      { label:'地下駅', title:'地下の2面2線駅を配置します。' },
+      { label:'鉄道車庫', title:'本線から専用の地上引込線を分岐し、その自由端へ設置します。接続済み車庫から路線の列車を配備できます。' },
+      { label:'鉄道路線', title:'最初の駅の停車ポイントをクリックし、次の駅へカーソルを合わせます。色線で経路を確認してクリックします。' },
+      { label:'快速路線', title:'快速用の橙色経路を確認して、2駅を選びます。' }
+    ],
+    バス: ['停留所', 'バスレーン', 'BRT', 'バス車庫']
+  },
+  emergency: {
+    警察: ['交番', '警察署', 'パトカー車庫'],
+    消防: ['消防署', '出張所', '防火水槽'],
+    医療: ['診療所', '総合病院', '救急ヘリポート']
+  },
+  infra: {
+    電気: ['高圧電線', '配電線', '変電所', '火力発電所', '風力発電所', '太陽光発電所', '原子力発電所'],
+    上水: ['上水道管', '浄水場', 'ポンプ場'],
+    下水: ['下水道管', '下水処理場'],
+    ゴミ: ['収集所', '焼却場', '埋立地', 'リサイクルセンター']
+  },
+  education: {
+    教育施設: ['小学校', '中学校', '高校', '大学']
+  },
+  districts: {
+    '': ['行政地区', '地区', '用途ゾーン']
+  },
+  demolish: {
+    単体撤去: ['建物', '道路', '線路', '電線'],
+    範囲撤去: ['全撤去', '建物のみ', 'ネットワークのみ'],
+    道路のみ: ['車線', '交差点', '歩道'],
+    建物のみ: ['住宅', '施設', '産業']
+  }
+};
+const implementedConstructionItems = {
+  roads: new Set(['2車線', '4車線', '6車線', '高速道路', 'Road Builderを開く']),
+  zones: null,
+  terrain: null,
+  build: new Set(['警察署', '消防署', '総合病院', '小学校', '石油発電所', '給水塔', '下水処理場']),
+  transit: new Set(['複線', '単線', '高架', '地下鉄', '地上駅', '高架駅', '地下駅', '鉄道車庫', '鉄道路線', '快速路線']),
+  emergency: new Set(['警察署', '消防署', '診療所', '総合病院']),
+  infra: new Set(['配電線', '火力発電所', '上水道管', '浄水場', '下水道管', '下水処理場']),
+  education: new Set(['小学校']),
+  districts: new Set(),
+  demolish: new Set(['道路'])
+};
+const civicCard = label => {
+  const healthcare = label.includes('病院') || label.includes('診療所');
+  const education = label.includes('学校') || label.includes('大学');
+  const fire = label.includes('消防');
+  const upkeep = fire ? '$350 / 会計期' : healthcare ? '$275 / 会計期' :
+    education ? '$300 / 会計期' : '$425 / 会計期';
+  return {
+    price:'$1,000', upkeep, capacity:'500',
+    footprint:healthcare ? '22 × 20m' : education ? '24 × 18m' : fire ? '18 × 14m' : '16 × 14m',
+    condition:'道路から3m以内・平坦な空き地', summary:'道路接続が必要な公共サービス施設'
+  };
+};
+function constructionItemMeta(tool, genre, label, item = {}) {
+  if (item.roadBuilder || item.assetKey || item.editAssetKey) return {
+    implemented:true, price:item.editAssetKey ? '編集' : 'カスタム', upkeep:'断面による',
+    capacity:'断面による', footprint:'道路幅による', condition:'保存済み道路アセット',
+    summary:item.editAssetKey ? '道路断面を編集' : 'Road Builderで断面と建設費を設定'
+  };
+  const allowed = implementedConstructionItems[tool];
+  const roadOptions = { Local:'2車線', Collector:'4車線', Arterial:'6車線', Highway:'高速道路' };
+  const implemented = tool === 'roads' ? roadOptions[genre] === label :
+    allowed === null || Boolean(allowed?.has(label));
+  if (!implemented) return {
+    implemented:false, price:'—', upkeep:'—', capacity:'—', footprint:'—',
+    condition:'現在のゲームロジックへ未接続', summary:'開発予定 · 配置できません'
+  };
+  if (tool === 'roads') {
+    const capacity = genre === 'Highway' ? '高速・大容量' :
+      genre === 'Arterial' ? '幹線・大容量' : genre === 'Collector' ? '集散・中容量' : '生活道路';
+    return { implemented:true, price:'基本 $220 / 区間', upkeep:'$3+ / 会計期', capacity,
+      footprint:'道路幅による', condition:'勾配・建物・既存網を自動判定', summary:'確定前に延長・土工込み総額を表示' };
+  }
+  if (tool === 'zones') return { implemented:true, price:'$0', upkeep:'$0', capacity:'需要による',
+    footprint:'道路沿いグリッド', condition:'道路・電力・上下水が開発条件', summary:'指定後、需要に応じて民間開発' };
+  if (tool === 'terrain') return { implemented:true, price:'$0（現行）', upkeep:'$0', capacity:'—',
+    footprint:'ブラシ範囲', condition:'地形編集履歴からUndo可能', summary:'半径と強度を指定して地形を編集' };
+  if (tool === 'transit') {
+    if (label === '単線') return { implemented:true, price:'$85 / m', upkeep:'運行費へ集計', capacity:'1線', footprint:'幅 3.4m', condition:'長さ・勾配・建物を判定', summary:'2クリックで地上単線を建設' };
+    if (label === '複線') return { implemented:true, price:'$170 / m', upkeep:'運行費へ集計', capacity:'2線', footprint:'幅 8.8m', condition:'駅番線では2線を一括接続', summary:'2本の線路を同一取引で建設' };
+    if (label === '高架') return { implemented:true, price:'$140 / m', upkeep:'運行費へ集計', capacity:'1線', footprint:'幅 3.4m', condition:'高架レイヤー同士を接続', summary:'高架線路を建設' };
+    if (label === '地下鉄') return { implemented:true, price:'$180 / m', upkeep:'運行費へ集計', capacity:'1線', footprint:'幅 3.4m', condition:'地下レイヤー同士を接続', summary:'地下線路を建設' };
+    if (label.includes('駅')) return { implemented:true, price:'$2,400', upkeep:'運行費へ集計', capacity:'2,400人', footprint:'28 × 28m', condition:'平坦な空き地・対応レイヤー', summary:'2面2線・色付き停車ポイント付き' };
+    if (label.includes('車庫')) return { implemented:true, price:'$3,600', upkeep:'運行費へ集計', capacity:'8編成', footprint:'45 × 29m', condition:'地上線の専用引込線終端へ接続', summary:'本線上には置けない実寸車両基地' };
+    return { implemented:true, price:'$0', upkeep:'列車運行費', capacity:'初期1編成', footprint:'既存線路', condition:'接続済み2駅・車庫が必要', summary:'停車駅を順に選び開業' };
+  }
+  if (tool === 'build' || tool === 'emergency' || tool === 'education') {
+    if (['石油発電所', '給水塔', '下水処理場'].includes(label)) {
+      const footprint = label.includes('下水') ? '48 × 44m' : label.includes('給水') ? '26 × 24m' : '40 × 34m';
+      return { implemented:true, price:'$5,000', upkeep:'需給量で変動', capacity:'250', footprint,
+        condition:'道路から3m以内・平坦な空き地', summary:'サービス網へ自動接続する大型施設' };
+    }
+    return { implemented:true, ...civicCard(label) };
+  }
+  if (tool === 'infra') {
+    if (label.includes('管') || label.includes('線')) return { implemented:true, price:'$25 / 接続', upkeep:'設備費へ集計',
+      capacity:'100', footprint:'点間接続', condition:'始点と終点をクリック', summary:'既存サービス網へ接続' };
+    const footprint = label.includes('下水') ? '48 × 44m' : label.includes('浄水') ? '26 × 24m' : '40 × 34m';
+    return { implemented:true, price:'$5,000', upkeep:'需給量で変動', capacity:'250', footprint,
+      condition:'道路から3m以内・平坦な空き地', summary:'サービス網へ自動接続する大型施設' };
+  }
+  if (tool === 'demolish') return { implemented:true, price:'$0', upkeep:'—', capacity:'—',
+    footprint:'単一道路', condition:'撤去する道路をクリック', summary:'現行は道路の単体撤去に対応' };
+  return { implemented:true, price:'$0', upkeep:'—', capacity:'—', footprint:'—', condition:'', summary:'' };
+}
+const assistData = {
+  roads: [
+    { icon:'⚠', label:'Anarchy', assist:'Anarchy', on:false, danger:true },
+    { icon:'╱', label:'直線', assist:'Straight', on:true, group:'geometry' },
+    { icon:'◠', label:'シンプルカーブ', assist:'Curve', on:false, group:'geometry' },
+    { icon:'✎', label:'FreeMode', assist:'FreeMode', on:false, group:'geometry' },
+    { icon:'▦', label:'道路グリッド（3クリック）', assist:'RoadGrid', on:false, group:'geometry' },
+    { icon:'✣', label:'スナップ全体', assist:'SnapMaster', on:true },
+    { icon:'◇', label:'道路ノード', assist:'SnapNode', on:true },
+    { icon:'□', label:'道路中心線', assist:'SnapSegment', on:true },
+    { icon:'⊥', label:'直角', assist:'SnapOrthogonal', on:false },
+    { icon:'↦', label:'角度ガイド', assist:'SnapGuideline', on:true },
+    { icon:'↔', label:'長さ', assist:'SnapLength', on:false },
+    { icon:'▦', label:'座標グリッドへ吸着', assist:'SnapGrid', on:true },
+    { icon:'☰', label:'並行', assist:'Parallel', on:false }
+  ],
+  zones: [
+    { icon:'⊞', label:'GridMode', on:true, group:'alignment' },
+    { icon:'✎', label:'FreeMode', on:false, group:'alignment' },
+    { icon:'•', label:'Brush', assist:'Brush', on:true, group:'selection' },
+    { icon:'▦', label:'Marquee', assist:'Marquee', on:false, group:'selection' },
+    { icon:'▤', label:'Fill', assist:'Fill', on:false, group:'selection' },
+    { icon:'↔', label:'最大奥行', on:false }
+  ],
+  terrain: [
+    { icon:'◉', label:'ブラシ範囲', on:true }
+  ],
+  build: [
+    { icon:'⚠', label:'Anarchy', assist:'Anarchy', on:false, danger:true },
+    { icon:'⌖', label:'位置スナップ', assist:'FacilityPositionSnap', on:true },
+    { icon:'∠', label:'角度スナップ', assist:'FacilityAngleSnap', on:true },
+    { icon:'⊞', label:'GridMode', on:true, group:'paint' },
+    { icon:'✎', label:'FreeMode', on:false, group:'paint' },
+    { icon:'⟳', label:'回転', assist:'Rotate', on:false }
+  ],
+  transit: [
+    { icon:'⚠', label:'Anarchy', assist:'Anarchy', on:false, danger:true },
+    { icon:'⌖', label:'スナップ（線路端・駅番線）', assist:'RailSnap', on:true },
+    { icon:'╱', label:'自動接続（2クリック）', assist:'Straight', on:true, group:'geometry' },
+    { icon:'◠', label:'手動カーブ（始点→通過点→終点）', assist:'Curve', on:false, group:'geometry' }
+  ],
+  districts: [
+    { icon:'⌖', label:'スナップ', on:true }
+  ],
+  demolish: [
+    { icon:'•', label:'単体', on:true, group:'mode' },
+    { icon:'▦', label:'範囲', on:false, group:'mode' },
+    { icon:'🛣', label:'道路', on:true, group:'target' },
+    { icon:'⌂', label:'建物', on:false, group:'target' },
+    { icon:'🌿', label:'自然', on:false, group:'target' },
+    { icon:'…', label:'その他', on:false, group:'target' }
+  ],
+  emergency: [
+    { icon:'⚠', label:'Anarchy', assist:'Anarchy', on:false, danger:true },
+    { icon:'⌖', label:'スナップ', on:true },
+    { icon:'⊞', label:'GridMode', on:true, group:'paint' },
+    { icon:'✎', label:'FreeMode', on:false, group:'paint' }
+  ],
+  infra: [
+    { icon:'⚠', label:'Anarchy', assist:'Anarchy', on:false, danger:true },
+    { icon:'⌖', label:'スナップ', assist:'Snap', on:true },
+    { icon:'◠', label:'曲面', on:false },
+    { icon:'⊞', label:'GridMode', on:true, group:'paint' },
+    { icon:'✎', label:'FreeMode', on:false, group:'paint' }
+  ],
+  education: [
+    { icon:'⚠', label:'Anarchy', assist:'Anarchy', on:false, danger:true },
+    { icon:'⌖', label:'スナップ', on:true },
+    { icon:'⊞', label:'GridMode', on:true, group:'paint' },
+    { icon:'✎', label:'FreeMode', on:false, group:'paint' }
+  ]
+};
+const zonePalette = {
+  住宅: { type:'residential', colors:['#a4efbf','#70df9c','#39c67a','#169b58','#0b6b3a'] },
+  商業: { type:'commercial', colors:['#b9d4ff','#82b2ff','#4b8ff5','#2564c7','#173e83'] },
+  工業: { type:'industrial', colors:['#fff0a6','#f9dc6b','#f2c94c','#c39a1d','#80620b'] },
+  オフィス: { type:'office', colors:['#dfc9ff','#c09aff','#a66cff','#7b47ce','#4d2888'] }
+};
+const zoneDensityNames = ['自由', '低密度', '中密度', '高密度', '特化'];
+const zoneDensity = (label, index) => {
+  if (label.includes('自由')) return 0;
+  if (label.includes('低密度')) return 1;
+  if (label.includes('中密度')) return 2;
+  if (label.includes('高密度')) return 3;
+  return Math.min(4, Math.max(1, index + 1));
+};
+const renderZoneLegend = genre => {
+  const legend = document.getElementById('zoneLegend');
+  const palette = zonePalette[genre];
+  if (!legend || !palette) { if (legend) legend.hidden = true; return; }
+  legend.hidden = false;
+  legend.innerHTML = `<span class="legend-title">${genre}</span>` +
+    palette.colors.map((color, index) =>
+      `<span class="legend-item"><i class="legend-swatch" style="background:${color}"></i>${zoneDensityNames[index]}</span>`).join('');
+};
+let latestDevelopmentSnapshot = null;
+let previousDevelopmentRejections = null;
+let previousDevelopmentAttempts = null;
+let previousDevelopmentTopology = '';
+let latestDevelopmentRejectionDelta = null;
+const developmentRejectionLabels = [
+  '', '開発圧力不足', '道路アクセス不足', '電力・上下水不足', '地価不足',
+  'ゾーン用途の不一致', '敷地面積不足', '貨物アクセス不足', '建設件数の上限'
+];
+function renderZoneDevelopmentStatus() {
+  const status = document.getElementById('zoneDevelopmentStatus');
+  if (!status) return;
+  const zoningOpen = uiSource(document.getElementById('contextTitle')?.textContent) === toolNames.zones;
+  status.hidden = !zoningOpen;
+  if (!zoningOpen) return;
+  const snapshot = latestDevelopmentSnapshot;
+  const state = status.querySelector('.zone-development-state');
+  const metrics = status.querySelector('.zone-development-metrics');
+  status.classList.remove('good', 'warn', 'bad');
+  if (!snapshot) {
+    state.textContent = '判定待ち';
+    metrics.textContent = 'ゾーンと道路沿い敷地を確認しています。';
+    return;
+  }
+  const zoneCells = Math.max(0, Number(snapshot.zoneCells) || 0);
+  const frontage = Math.max(0, Number(snapshot.frontageCells) || 0);
+  const parcels = Math.max(0, Number(snapshot.formedParcels ?? snapshot.parcels) || 0);
+  const buildings = Math.max(0, Number(snapshot.buildings) || 0);
+  const construction = Math.max(0, Number(snapshot.underConstruction) || 0);
+  const population = Math.max(0, Number(snapshot.population) || 0);
+  const servicePercent = value => `${Math.round(Math.max(0, Math.min(1, Number(value) || 0)) * 100)}%`;
+  const activeGenre = uiSource(document.querySelector('#contextGenres .chip.active')?.textContent || '住宅');
+  const useIndex = activeGenre === '商業' ? 1 : activeGenre === '工業' ? 2 :
+    activeGenre === 'オフィス' ? 3 : 0;
+  const byUse = Array.isArray(snapshot.rejectionsByUse) ? snapshot.rejectionsByUse : [];
+  const counts = Array.isArray(byUse[useIndex]) ? byUse[useIndex] :
+    Array.isArray(latestDevelopmentRejectionDelta) ? latestDevelopmentRejectionDelta : [];
+  let mainReason = 0;
+  let mainReasonCount = 0;
+  for (let index = 1; index < Math.min(counts.length, developmentRejectionLabels.length); ++index) {
+    if ((counts[index] || 0) > mainReasonCount) {
+      mainReason = index;
+      mainReasonCount = counts[index] || 0;
+    }
+  }
+  if (construction > 0) {
+    status.classList.add('good');
+    state.textContent = `${construction.toLocaleString(uiLocale())}棟を建設中`;
+  } else if (zoneCells <= 0) {
+    status.classList.add('warn');
+    state.textContent = 'ゾーンがありません';
+  } else if (frontage <= 0 || parcels <= 0) {
+    status.classList.add('bad');
+    state.textContent = frontage <= 0 ? '道路に接していません' : '建築可能な敷地を作れません';
+  } else if (mainReason > 0) {
+    status.classList.add(mainReason === 8 ? 'warn' : 'bad');
+    state.textContent = mainReason === 1 && population === 0 && activeGenre !== '住宅' ?
+      '建設保留：まず住宅ゾーンが必要' :
+      `建設保留：${developmentRejectionLabels[mainReason]}`;
+  } else if (buildings > 0) {
+    status.classList.add('good');
+    state.textContent = `${buildings.toLocaleString(uiLocale())}棟が完成`;
+  } else {
+    status.classList.add('warn');
+    state.textContent = '開発判定中';
+  }
+  const pressure = Array.isArray(snapshot.pressureByUse) ? snapshot.pressureByUse[useIndex] : 0;
+  const threshold = Math.max(0, Number(snapshot.developmentThreshold) || 0.44);
+  const vacancy = Array.isArray(snapshot.vacancyByUse) ? snapshot.vacancyByUse[useIndex] : 0;
+  metrics.textContent = `ゾーン ${zoneCells.toLocaleString(uiLocale())}セル · 接道 ${frontage.toLocaleString(uiLocale())}セル · 敷地 ${parcels.toLocaleString(uiLocale())}区画 · ${activeGenre}の開発圧力 ${servicePercent(pressure)}（基準${servicePercent(threshold)}）· 空室率 ${servicePercent(vacancy)} · 供給 電力${servicePercent(snapshot.powerService)} / 上水${servicePercent(snapshot.waterService)} / 下水${servicePercent(snapshot.sewageService)}`;
+}
+window.applyDevelopmentSnapshot = snapshot => {
+  if (!snapshot) return;
+  latestDevelopmentSnapshot = snapshot;
+  const current = Array.isArray(snapshot.rejections) ? snapshot.rejections.map(value =>
+    Math.max(0, Number(value) || 0)) : [];
+  const attempts = Math.max(0, Number(snapshot.developmentAttempts) || 0);
+  const topology = [snapshot.zoneCells, snapshot.frontageCells,
+    snapshot.formedParcels ?? snapshot.parcels].map(value => Math.max(0, Number(value) || 0)).join(':');
+  const countersReset = Array.isArray(previousDevelopmentRejections) && current.some((value, index) =>
+    value < (previousDevelopmentRejections[index] || 0));
+  const delta = current.map((value, index) => Math.max(0, value -
+    (previousDevelopmentRejections?.[index] ?? value)));
+  if (!previousDevelopmentRejections || countersReset || topology !== previousDevelopmentTopology) {
+    // A new city or changed zoning has not been evaluated yet. Never revive a
+    // cumulative historical rejection as if it described the current lots.
+    latestDevelopmentRejectionDelta = null;
+  } else if (attempts !== previousDevelopmentAttempts && delta.some(value => value > 0)) {
+    latestDevelopmentRejectionDelta = delta;
+  }
+  previousDevelopmentRejections = current;
+  previousDevelopmentAttempts = attempts;
+  previousDevelopmentTopology = topology;
+  renderZoneDevelopmentStatus();
+};
+const toolNames = {
+  map:'マップ', roads:'道路', zones:'ゾーニング', terrain:'地形編集', build:'建築', transit:'交通',
+  emergency:'緊急', infra:'生活インフラ', education:'教育',
+  districts:'地区', demolish:'撤去', budget:'予算',
+  stats:'グラフ', routes:'路線図', advisor:'アドバイザー'
+};
+
+document.querySelectorAll('.tool').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.tool').forEach(b => b.classList.remove('selected'));
+    btn.classList.add('selected');
+    const key = btn.dataset.tool;
+    if (key === 'map') {
+      window.MetroplexUI?.closeFeature();
+      overview.classList.add('active');
+      contextDock.classList.remove('open');
+      closeModal();
+      return;
+    }
+    if (key === 'budget' || key === 'stats' || key === 'advisor' || key === 'routes') {
+      window.MetroplexUI?.closeFeature();
+      contextDock.classList.remove('open');
+      closeArticle();
+      openModal(key);
+      return;
+    }
+    closeModal();
+    if (window.MetroplexUI?.openFeature(key)) {
+      contextDock.classList.remove('open');
+      return;
+    }
+    renderAssist(key);
+    const contextPanel = document.getElementById('contextPanel');
+    if (key === 'demolish') {
+      contextPanel.classList.add('ghost');
+    } else {
+      contextPanel.classList.remove('ghost');
+      renderContext(key);
+    }
+    contextDock.classList.add('open');
+  });
+});
+
+const extraTypeNames = ['急行', '特急', '通勤快速', '区間快速', '準急'];
+const extraTypeColors = ['#ffb347', '#c984ff', '#50d47b', '#8fd4ff', '#ff7a84'];
+// The route window is fed by the running RailNetwork. Empty categories are
+// intentional: it must never present a fictional timetable as city state.
+const routeData = { rail: [], bus: [], tram: [] };
+window.updateLiveRailRoutes = snapshot => {
+  if (!snapshot) return;
+  const typeName = type => type === 'Rapid' ? '快速' : type === 'Express' ? '急行' :
+    type === 'Freight' ? '貨物' : '各駅停車';
+  const stateName = state => state === 'Active' ? '運行中' : state === 'Disconnected' ? '未接続' :
+    state === 'DepotUnavailable' ? '車庫未接続' : '準備中';
+  routeData.rail = (snapshot.services || []).map(service => ({
+    id: `rail-${service.id}`,
+    rawId: Number(service.id),
+    name: service.name || `路線 ${service.id}`,
+    color: service.color || '#37c7ff',
+    km: Number(service.lengthKm) || 0,
+    riders: Number(service.riders) || 0,
+    crowd: Math.round(Math.max(0, Number(service.load) || 0) * 100),
+    fare: 0,
+    loop: false,
+    stations: Array.isArray(service.stops) ? service.stops : [],
+    board: [],
+    state: stateName(service.state),
+    active: service.state === 'Active',
+    trainsets: Math.max(0, Number(service.trainsets) || 0),
+    headway: Math.max(0, Number(service.headwayMinutes) || 0),
+    depotId: Number(service.depotId) || 0,
+    types: [{ name:typeName(service.type), color:service.color || '#37c7ff',
+      runs:Number(service.frequency) || 0,
+      fare:0, stops:(service.stops || []).map(() => 1), stock:[] }]
+  }));
+  if (document.querySelector('.modal-window[data-win="routes"]')?.classList.contains('open') &&
+      !document.querySelector('[contenteditable="true"]'))
+    renderRouteWindow();
+};
+const routeModeNames = { rail:'鉄道', bus:'バス', tram:'路面電車' };
+let routeMode = 'rail';
+let inspectId = null;
+let routeView = 'line';
+let routePinned = false;
+document.getElementById('routePin').onclick = () => {
+  routePinned = !routePinned;
+  document.getElementById('routePin').classList.toggle('active', routePinned);
+};
+
+function contrastText(hex) {
+  const c = hex.replace('#','');
+  const r = parseInt(c.slice(0,2),16), g = parseInt(c.slice(2,4),16), b = parseInt(c.slice(4,6),16);
+  return (r*299 + g*587 + b*114) / 1000 > 158 ? '#13202c' : '#edf4fb';
+}
+function escapeHtml(value) {
+  return String(value ?? '').replace(/[&<>"']/g, ch => ({
+    '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'
+  })[ch]);
+}
+function findLine(id) {
+  for (const mode of Object.keys(routeData)) {
+    const i = routeData[mode].findIndex(l => l.id === id);
+    if (i >= 0) return { mode, i, line: routeData[mode][i] };
+  }
+  return null;
+}
+function rideTimes(line) {
+  const n = line.stations.length;
+  const times = line.types.map(t => {
+    const stops = t.stops.filter(Boolean).length;
+    return stops * 2.6 + (n - stops) * 0.9 + 3.5;
+  });
+  return { slow: Math.round(Math.max(...times)), fast: Math.round(Math.min(...times)) };
+}
+function bindLineRename(el, line) {
+  el.title = 'クリックして改名';
+  const start = () => {
+    if (el.isContentEditable) return;
+    el.contentEditable = 'true';
+    el.focus();
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    const sel = window.getSelection();
+    sel.removeAllRanges();
+    sel.addRange(range);
+  };
+  const finish = commit => {
+    if (!el.isContentEditable) return;
+    el.contentEditable = 'false';
+    const name = el.textContent.trim() || line.name;
+    if (commit) {
+      line.name = name;
+      el.textContent = name;
+      if (line.rawId) window.sendRailService?.('rename', line.rawId, { name });
+      document.querySelectorAll('.route-name').forEach(n => {
+        if (n !== el && n.dataset.line === line.id) n.textContent = name;
+      });
+      const info = document.getElementById('routeInfoName');
+      if (info && info !== el && inspectId === line.id) info.textContent = name;
+      const ed = document.getElementById('routeEditName');
+      if (ed && ed !== el && inspectId === line.id) ed.textContent = name;
+    } else {
+      el.textContent = line.name;
+    }
+  };
+  el.addEventListener('click', e => { e.stopPropagation(); start(); });
+  el.addEventListener('keydown', e => {
+    if (e.key === 'Enter') { e.preventDefault(); el.blur(); }
+    if (e.key === 'Escape') { e.preventDefault(); finish(false); el.blur(); }
+  });
+  el.addEventListener('blur', () => finish(true));
+}
+function renderRouteWindow() {
+  const nav = document.getElementById('routeModeNav');
+  nav.innerHTML = '';
+  Object.keys(routeModeNames).forEach(key => {
+    const b = document.createElement('button');
+    b.className = 'side-tab' + (key === routeMode ? ' active' : '');
+    b.textContent = routeModeNames[key];
+    b.disabled = key !== 'rail';
+    if (b.disabled) b.title = 'この交通形態は現在のシミュレーションへ未接続です';
+    b.onclick = () => { routeMode = key; renderRouteWindow(); };
+    nav.appendChild(b);
+  });
+  const list = document.getElementById('routeList');
+  const lines = routeData[routeMode];
+  list.innerHTML = '';
+  if (routeMode === 'rail') {
+    const create = document.createElement('div');
+    create.className = 'route-createbar';
+    create.innerHTML = '<span>地図上の駅を順番に選ぶだけで開業できます</span>' +
+      '<button type="button" class="primary" data-new-rail="local">＋ 各駅停車</button>' +
+      '<button type="button" data-new-rail="rapid">＋ 快速</button>';
+    create.querySelector('[data-new-rail="local"]').onclick = () => {
+      closeModal(); closeRoutePanel(); window.startRailRoute?.(false);
+    };
+    create.querySelector('[data-new-rail="rapid"]').onclick = () => {
+      closeModal(); closeRoutePanel(); window.startRailRoute?.(true);
+    };
+    list.appendChild(create);
+  }
+  if (!lines.length) {
+    const empty = document.createElement('div');
+    empty.className = 'note';
+    empty.textContent = routeMode === 'rail' ?
+      'まだ路線がありません。上のボタンから最初の路線を作成できます。' :
+      'この形態の路線はありません。';
+    list.appendChild(empty);
+    return;
+  }
+  lines.forEach(line => {
+    const row = document.createElement('div');
+    row.className = 'route-row';
+    row.innerHTML = `
+      <div class="route-swatch" style="background:${line.color}"></div>
+      <div>
+        <div class="route-name" data-line="${line.id}">${escapeHtml(line.name)}</div>
+        <div class="route-meta">総延長 ${line.km.toFixed(1)} km · ${line.stations.length} 駅${line.state ? ` · ${line.state}` : ''}</div>
+        <div class="route-types">${line.types.slice(0,5).map(t => `<span class="route-type" style="background:${t.color}33">${escapeHtml(t.name)}</span>`).join('')}</div>
+        ${routeMode === 'rail' ? `<div class="route-service-controls">
+          <button type="button" data-act="less" title="編成を減らす">−</button>
+          <strong>${line.trainsets} 編成</strong>
+          <button type="button" data-act="more" title="編成を増やす">＋</button>
+          <button type="button" class="service-toggle${line.active ? ' active' : ''}" data-act="toggle">${line.active ? '運休する' : '運行開始'}</button>
+          ${line.headway > 0 ? `<span class="route-meta">約 ${line.headway.toFixed(1)} 分間隔</span>` : ''}
+        </div>` : ''}
+      </div>
+      <div class="route-acts"><button type="button" data-act="see" title="路線情報">🔍</button></div>`;
+    row.querySelector('[data-act="see"]').onclick = () => openRouteInfo(line.id);
+    row.querySelector('[data-act="less"]')?.addEventListener('click', () =>
+      window.sendRailService?.('trainsetsDown', line.rawId));
+    row.querySelector('[data-act="more"]')?.addEventListener('click', () =>
+      window.sendRailService?.('trainsetsUp', line.rawId));
+    row.querySelector('[data-act="toggle"]')?.addEventListener('click', () =>
+      window.sendRailService?.('toggle', line.rawId));
+    bindLineRename(row.querySelector('.route-name'), line);
+    list.appendChild(row);
+  });
+}
+function closeRoutePanel() {
+  document.getElementById('routePanel').classList.remove('open', 'editor');
+  inspectId = null;
+}
+function openRouteInfo(id) {
+  inspectId = id;
+  togglePanel('feedPanel', false);
+  if (!routePinned) closeModal();
+  const found = findLine(id);
+  if (found) routeView = found.line.loop ? 'loop' : 'line';
+  const panel = document.getElementById('routePanel');
+  panel.classList.add('open');
+  panel.classList.remove('editor');
+  renderRouteInfo();
+}
+function renderRouteInfo() {
+  const found = findLine(inspectId);
+  if (!found) { closeRoutePanel(); return; }
+  const { line } = found;
+  const ride = rideTimes(line);
+  const fg = contrastText(line.color);
+  document.getElementById('routePanelBody').innerHTML = `
+    <div class="rinfo-head" style="background:${line.color};color:${fg}">
+      <span id="routeInfoName">${escapeHtml(line.name)}</span>
+      <div class="rte-modes">
+        <button type="button" data-view="line" class="${routeView === 'line' ? 'active' : ''}">直線</button>
+        <button type="button" data-view="loop" class="${routeView === 'loop' ? 'active' : ''}">環状</button>
+      </div>
+      <button class="close-x" id="routePanelClose" style="color:${fg}">×</button>
+    </div>
+    <div class="rte-body">
+      <div class="rte-map" id="rteMap">${routeMapSvg(line, routeView)}</div>
+      <div class="rinfo-body">
+        <div class="rinfo-kpis">
+          <div class="rinfo-kpi"><div class="k">総延長</div><div class="v">${line.km.toFixed(1)} km</div></div>
+          <div class="rinfo-kpi"><div class="k">乗車時間目安</div><div class="v">${ride.slow}〜${ride.fast} 分</div></div>
+          <div class="rinfo-kpi"><div class="k">駅数</div><div class="v">${line.stations.length} 駅${line.loop ? ' · 環状' : ''}</div></div>
+          ${line.rawId ? `<div class="rinfo-kpi"><div class="k">運行状態</div><div class="v">${line.state}</div></div>` :
+            `<div class="rinfo-kpi"><div class="k">運賃</div><div class="v">$${line.fare}</div></div>`}
+          <div class="rinfo-kpi"><div class="k">一時間利用者</div><div class="v">${line.riders.toLocaleString('en-US')}</div></div>
+          <div class="rinfo-kpi"><div class="k">混雑率</div><div class="v">${line.crowd}%</div></div>
+        </div>
+        <div class="rinfo-types">
+          ${line.types.map(t => `<div class="rinfo-type"><i style="background:${t.color}"></i>${escapeHtml(t.name)} · ${Number(t.runs).toFixed(1)} 本/時</div>`).join('')}
+        </div>
+        ${line.rawId ? `<div class="route-service-controls">
+          <button type="button" data-live-act="less">−</button><strong>${line.trainsets} 編成</strong><button type="button" data-live-act="more">＋</button>
+          <button type="button" class="service-toggle${line.active ? ' active' : ''}" data-live-act="toggle">${line.active ? '運休する' : '運行開始'}</button>
+        </div>` : '<button type="button" class="rinfo-edit" id="routeEditBtn">✎ 編集</button>'}
+      </div>
+    </div>`;
+  document.getElementById('routePanelClose').onclick = closeRoutePanel;
+  const editButton = document.getElementById('routeEditBtn');
+  if (editButton) editButton.onclick = openTypeEditor;
+  document.querySelector('[data-live-act="less"]')?.addEventListener('click', () =>
+    window.sendRailService?.('trainsetsDown', line.rawId));
+  document.querySelector('[data-live-act="more"]')?.addEventListener('click', () =>
+    window.sendRailService?.('trainsetsUp', line.rawId));
+  document.querySelector('[data-live-act="toggle"]')?.addEventListener('click', () =>
+    window.sendRailService?.('toggle', line.rawId));
+  bindLineRename(document.getElementById('routeInfoName'), line);
+  document.querySelectorAll('.rinfo-head .rte-modes button').forEach(btn => {
+    btn.onclick = () => { routeView = btn.dataset.view; renderRouteInfo(); };
+  });
+  document.getElementById('rteMap').onclick = e => {
+    if (line.rawId) return;
+    const c = e.target.closest('circle');
+    if (!c) return;
+    const ti = Number(c.dataset.ti), si = Number(c.dataset.si);
+    line.types[ti].stops[si] = line.types[ti].stops[si] ? 0 : 1;
+    renderRouteInfo();
+  };
+}
+function routeMapSvg(line, view) {
+  const st = line.stations;
+  const n = st.length;
+  const types = line.types;
+  const typeSpan = t => {
+    let first = -1, last = -1;
+    t.stops.forEach((on, i) => { if (on) { if (first < 0) first = i; last = i; } });
+    return { first, last };
+  };
+  if (view === 'loop') {
+    const W = 320, H = 340, cx = 160, cy = 172, r = 58, L = 102;
+    const Q = Math.PI * r / 2;
+    const P = 4 * Q + 2 * L;
+    const cuts = [0, Q, Q + L, Q + L + Q, Q + L + 2 * Q, Q + L + 2 * Q + L, P];
+    const xy = (s, rad) => {
+      s = ((s % P) + P) % P;
+      const top = cy - L / 2, bot = cy + L / 2;
+      if (s < Q) {
+        const a = -Math.PI / 2 + (s / Q) * (Math.PI / 2);
+        return [cx + rad * Math.cos(a), top + rad * Math.sin(a)];
+      }
+      s -= Q;
+      if (s < L) return [cx + rad, top + s];
+      s -= L;
+      if (s < 2 * Q) {
+        const a = (s / (2 * Q)) * Math.PI;
+        return [cx + rad * Math.cos(a), bot + rad * Math.sin(a)];
+      }
+      s -= 2 * Q;
+      if (s < L) return [cx - rad, bot - s];
+      s -= L;
+      const a = Math.PI + (s / Q) * (Math.PI / 2);
+      return [cx + rad * Math.cos(a), top + rad * Math.sin(a)];
+    };
+    const outward = ti => r + (ti - (types.length - 1) / 2) * 12;
+    const pathSpan = (s0, s1, rad) => {
+      const len = s1 - s0;
+      if (len <= 0.2) return '';
+      const p0 = xy(s0, rad);
+      let d = `M ${p0[0].toFixed(2)} ${p0[1].toFixed(2)}`;
+      let s = s0;
+      const dest = s0 + len;
+      while (dest - s > 0.15) {
+        let bound = dest;
+        for (let k = 1; k <= 12; k++) {
+          const c = cuts[k % 6] + Math.floor(k / 6) * P;
+          if (c > s + 0.15) { bound = Math.min(bound, c); break; }
+        }
+        const t = Math.min(bound, dest);
+        const p = xy(t, rad);
+        const sm = ((s % P) + P) % P;
+        let seg = 5;
+        for (let i = 0; i < 6; i++) {
+          if (sm < cuts[i + 1] - 0.001) { seg = i; break; }
+        }
+        const arc = seg === 0 || seg === 2 || seg === 3 || seg === 5;
+        d += arc
+          ? ` A ${Math.max(8, rad).toFixed(2)} ${Math.max(8, rad).toFixed(2)} 0 0 1 ${p[0].toFixed(2)} ${p[1].toFixed(2)}`
+          : ` L ${p[0].toFixed(2)} ${p[1].toFixed(2)}`;
+        s = t;
+      }
+      return d;
+    };
+    const stationS = i => (i / n) * P;
+    let svg = `<svg viewBox="0 0 ${W} ${H}"><path d="${pathSpan(0, P, r)}" fill="none" stroke="${line.color}" stroke-width="5" opacity=".55" stroke-linecap="round"/>`;
+    types.forEach((t, ti) => {
+      const { first, last } = typeSpan(t);
+      if (first < 0 || first === last) return;
+      const rad = Math.max(10, outward(ti));
+      let d = pathSpan(stationS(first), stationS(last), rad);
+      if (line.loop && t.stops[0] && t.stops[n - 1]) {
+        const extra = pathSpan(stationS(n - 1), P, rad);
+        d += extra.replace(/^M[^A-Z]+/, ' ');
+      }
+      if (d) svg += `<path d="${d}" fill="none" stroke="${t.color}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>`;
+    });
+    st.forEach((name, si) => {
+      const p = xy(stationS(si), r);
+      const p2 = xy(stationS(si) + 1.5, r);
+      let nx = p2[1] - p[1], ny = p[0] - p2[0];
+      const m = Math.hypot(nx, ny) || 1;
+      nx /= m; ny /= m;
+      svg += `<text x="${(p[0] + nx * 26).toFixed(1)}" y="${(p[1] + ny * 26).toFixed(1)}" text-anchor="middle" dominant-baseline="middle" fill="#d8e4ef" font-size="10">${escapeHtml(name)}</text>`;
+      types.forEach((t, ti) => {
+        const pt = xy(stationS(si), outward(ti));
+        if (t.stops[si]) {
+          svg += `<circle cx="${pt[0].toFixed(1)}" cy="${pt[1].toFixed(1)}" r="6" fill="#fff" stroke="${t.color}" stroke-width="2" pointer-events="none"/>`;
+        }
+        svg += `<circle data-si="${si}" data-ti="${ti}" cx="${pt[0].toFixed(1)}" cy="${pt[1].toFixed(1)}" r="9" fill="transparent" stroke="none"/>`;
+      });
+    });
+    return svg + '</svg>';
+  }
+  const gap = 34;
+  const top = 16;
+  const left = 86;
+  const H = top * 2 + (n - 1) * gap;
+  const W = Math.max(240, left + types.length * 22 + 16);
+  const yAt = i => top + i * gap;
+  const xAt = ti => left + 18 + ti * 22;
+  let svg = `<svg viewBox="0 0 ${W} ${H}"><line x1="${left}" y1="${top}" x2="${left}" y2="${yAt(n - 1)}" stroke="${line.color}" stroke-width="4" opacity=".55"/>`;
+  types.forEach((t, ti) => {
+    const { first, last } = typeSpan(t);
+    if (first < 0 || first === last) return;
+    svg += `<line x1="${xAt(ti)}" y1="${yAt(first)}" x2="${xAt(ti)}" y2="${yAt(last)}" stroke="${t.color}" stroke-width="3" stroke-linecap="round"/>`;
+  });
+  st.forEach((name, si) => {
+    const y = yAt(si);
+    svg += `<text x="${left - 12}" y="${y}" text-anchor="end" dominant-baseline="middle" fill="#d8e4ef" font-size="11">${escapeHtml(name)}</text>`;
+    types.forEach((t, ti) => {
+      if (t.stops[si]) {
+        svg += `<circle cx="${xAt(ti)}" cy="${y}" r="6" fill="#fff" stroke="${t.color}" stroke-width="2" pointer-events="none"/>`;
+      }
+      svg += `<circle data-si="${si}" data-ti="${ti}" cx="${xAt(ti)}" cy="${y}" r="9" fill="transparent" stroke="none"/>`;
+    });
+  });
+  return svg + '</svg>';
+}
+function openTypeEditor() {
+  const found = findLine(inspectId);
+  if (!found) return;
+  routeView = found.line.loop ? 'loop' : 'line';
+  document.getElementById('routePanel').classList.add('open', 'editor');
+  renderTypeEditor();
+}
+function stockTotal(t) {
+  return (t.stock || []).reduce((s, x) => s + x.sets, 0);
+}
+function stockListForMode() {
+  return routeMode === 'bus' ? ['エルガ','ブルーリボン','エアロスター','ポンチョ']
+    : routeMode === 'tram' ? ['1000形','2000形','3000形']
+    : ['E235系','E233系','E231系','209系','E217系'];
+}
+function ensureType(t, line) {
+  if (t.fare == null) t.fare = line.fare || 200;
+  const catalog = stockListForMode();
+  const byName = {};
+  (t.stock || []).forEach(s => { byName[s.name] = s.sets; });
+  t.stock = catalog.map(name => ({ name, sets: byName[name] || 0 }));
+}
+
+let stockTypeIndex = 0;
+function renderStockTable(line) {
+  const t = line.types[stockTypeIndex];
+  if (!t) return;
+  ensureType(t, line);
+  document.getElementById('stockTitle').textContent = t.name + ' の編成';
+  const body = t.stock.map((s, i) => `
+    <tr>
+      <td style="text-align:left">${s.name}</td>
+      <td>
+        <div class="rte-runbox">
+          <button type="button" data-set="-" data-i="${i}">−</button>
+          <strong>${s.sets}</strong>
+          <button type="button" data-set="+" data-i="${i}">+</button>
+        </div>
+      </td>
+    </tr>`).join('');
+  document.getElementById('stockTable').innerHTML = `
+    <thead><tr><th>車両名</th><th>編成数</th></tr></thead>
+    <tbody>${body}</tbody>`;
+  document.querySelectorAll('#stockTable [data-set]').forEach(btn => {
+    btn.onclick = () => {
+      const i = Number(btn.dataset.i);
+      const d = btn.dataset.set === '+' ? 1 : -1;
+      t.stock[i].sets = Math.max(0, Math.min(99, t.stock[i].sets + d));
+      renderStockTable(line);
+      const b = document.querySelector(`.rte-stock-btn[data-stock="${stockTypeIndex}"]`);
+      if (b) b.textContent = stockTotal(t);
+    };
+  });
+}
+function openStock(line, ti) {
+  stockTypeIndex = ti;
+  renderStockTable(line);
+  document.getElementById('stockLayer').classList.add('open');
+}
+function closeStock() {
+  document.getElementById('stockLayer').classList.remove('open');
+}
+document.getElementById('stockClose').onclick = closeStock;
+document.getElementById('stockLayer').addEventListener('click', e => {
+  if (e.target.id === 'stockLayer') closeStock();
+});
+
+function renderTypeEditor() {
+  const found = findLine(inspectId);
+  if (!found) { closeRoutePanel(); return; }
+  const { line } = found;
+  line.types.forEach(t => ensureType(t, line));
+  const fg = contrastText(line.color);
+  const addBtn = line.types.length >= 5 ? '' : '<button type="button" class="rte-add" id="rteAdd">追加する</button>';
+  const head = ['<th>種別</th>','<th>乗降客数</th>'].concat(line.types.map(t =>
+    `<th style="background:${t.color}44">${t.name}</th>`
+  )).concat([`<th>${addBtn}</th>`]).join('');
+  const metaCell = (t, inner) => `<td style="background:${t.color}28">${inner}</td>`;
+  const runs = ['<td>運用数</td>','<td></td>'].concat(line.types.map((t, ti) =>
+    metaCell(t, `<div class="rte-runbox"><button type="button" data-run="-" data-ti="${ti}">−</button><strong>${t.runs}</strong><button type="button" data-run="+" data-ti="${ti}">+</button></div>`)
+  )).concat(['<td></td>']).join('');
+  const fares = ['<td>運賃</td>','<td></td>'].concat(line.types.map((t, ti) =>
+    metaCell(t, `<div class="rte-runbox"><button type="button" data-fare="-" data-ti="${ti}">−</button><strong>$${t.fare}</strong><button type="button" data-fare="+" data-ti="${ti}">+</button></div>`)
+  )).concat(['<td></td>']).join('');
+  const stocks = ['<td>編成数</td>','<td></td>'].concat(line.types.map((t, ti) =>
+    metaCell(t, `<button type="button" class="rte-stock-btn" data-stock="${ti}">${stockTotal(t)}</button>`)
+  )).concat(['<td></td>']).join('');
+  const rows = line.stations.map((name, si) => {
+    const cells = line.types.map((t, ti) =>
+      `<td style="background:${t.color}28"><button type="button" class="rte-stop${t.stops[si] ? ' on' : ''}" data-si="${si}" data-ti="${ti}"></button></td>`
+    ).join('');
+    const pax = (line.board && line.board[si] != null) ? line.board[si].toLocaleString('en-US') : '—';
+    return `<tr><td>${escapeHtml(name)}</td><td>${pax}</td>${cells}<td></td></tr>`;
+  }).join('');
+  document.getElementById('routePanelBody').innerHTML = `
+    <div class="rte-head" style="background:${line.color};color:${fg}">
+      <button class="close-x" id="rteBack" style="color:${fg}">←</button>
+      <h3 id="routeEditName">${escapeHtml(line.name)}</h3>
+      <div class="rte-modes">
+        <button type="button" data-view="line" class="${routeView === 'line' ? 'active' : ''}">直線</button>
+        <button type="button" data-view="loop" class="${routeView === 'loop' ? 'active' : ''}">環状</button>
+      </div>
+      <button class="close-x" id="routePanelClose" style="color:${fg}">×</button>
+    </div>
+    <div class="rte-body">
+      <div class="rte-map" id="rteMap">${routeMapSvg(line, routeView)}</div>
+      <div class="rte-table-wrap">
+        <table class="rte-table">
+          <thead><tr>${head}</tr></thead>
+          <tbody><tr>${runs}</tr><tr>${fares}</tr><tr>${stocks}</tr>${rows}</tbody>
+        </table>
+      </div>
+    </div>`;
+  document.getElementById('routePanelClose').onclick = closeRoutePanel;
+  document.getElementById('rteBack').onclick = () => {
+    document.getElementById('routePanel').classList.remove('editor');
+    renderRouteInfo();
+  };
+  bindLineRename(document.getElementById('routeEditName'), line);
+  document.querySelectorAll('.rte-modes button').forEach(btn => {
+    btn.onclick = () => { routeView = btn.dataset.view; renderTypeEditor(); };
+  });
+  const add = document.getElementById('rteAdd');
+  if (add) add.onclick = () => {
+    if (line.types.length >= 5) return;
+    const i = line.types.length - 1;
+    line.types.push({
+      name: extraTypeNames[i] || ('種別' + (line.types.length + 1)),
+      color: extraTypeColors[i] || '#37c7ff',
+      runs: 2,
+      fare: line.fare || 200,
+      stops: line.stations.map((_, si) => si === 0 || si === line.stations.length - 1 ? 1 : 0),
+      stock: stockListForMode().map((name, i) => ({ name, sets: i === 0 ? 2 : 0 }))
+    });
+    renderTypeEditor();
+    renderRouteWindow();
+  };
+  document.querySelectorAll('[data-run]').forEach(btn => {
+    btn.onclick = () => {
+      const ti = Number(btn.dataset.ti);
+      const d = btn.dataset.run === '+' ? 1 : -1;
+      line.types[ti].runs = Math.max(0, Math.min(99, line.types[ti].runs + d));
+      btn.parentElement.querySelector('strong').textContent = line.types[ti].runs;
+    };
+  });
+  document.querySelectorAll('[data-fare]').forEach(btn => {
+    btn.onclick = () => {
+      const ti = Number(btn.dataset.ti);
+      const d = btn.dataset.fare === '+' ? 10 : -10;
+      line.types[ti].fare = Math.max(0, Math.min(990, line.types[ti].fare + d));
+      btn.parentElement.querySelector('strong').textContent = '$' + line.types[ti].fare;
+    };
+  });
+  document.querySelectorAll('.rte-stock-btn').forEach(btn => {
+    btn.onclick = () => openStock(line, Number(btn.dataset.stock));
+  });
+  const toggle = (si, ti) => {
+    line.types[ti].stops[si] = line.types[ti].stops[si] ? 0 : 1;
+    renderTypeEditor();
+  };
+  document.querySelectorAll('.rte-stop').forEach(btn => {
+    btn.onclick = () => toggle(Number(btn.dataset.si), Number(btn.dataset.ti));
+  });
+  document.getElementById('rteMap').onclick = e => {
+    const c = e.target.closest('circle');
+    if (!c) return;
+    toggle(Number(c.dataset.si), Number(c.dataset.ti));
+  };
+}
+
+function renderChips(el, items, onPick) {
+  el.innerHTML = '';
+  items.forEach((t, i) => {
+    const c = document.createElement('button');
+    c.className = 'chip' + (i === 0 ? ' active' : '');
+    c.textContent = t;
+    c.onclick = () => {
+      el.querySelectorAll('.chip').forEach(x => x.classList.remove('active'));
+      c.classList.add('active');
+      if (onPick) onPick(t);
+    };
+    el.appendChild(c);
+  });
+}
+let activeContextKey = 'roads';
+let activeContextGenre = 'Local';
+function renderToolDetails(item, meta) {
+  const details = document.getElementById('toolDetails');
+  if (!details || !item || !meta) { if (details) details.hidden = true; return; }
+  details.hidden = false;
+  details.classList.toggle('planned', !meta.implemented);
+  details.innerHTML = '';
+  const title = document.createElement('div');
+  title.className = 'tool-detail-title';
+  const name = document.createElement('strong');
+  name.textContent = item.label || '';
+  const state = document.createElement('span');
+  state.textContent = meta.implemented ? meta.price : '開発予定 · 選択不可';
+  title.append(name, state);
+  details.appendChild(title);
+  [['建設費', meta.price], ['維持費', meta.upkeep], ['能力', meta.capacity], ['敷地', meta.footprint]].forEach(([label, value]) => {
+    const row = document.createElement('div');
+    row.className = 'tool-detail';
+    const small = document.createElement('small'); small.textContent = label;
+    const content = document.createElement('b'); content.textContent = value || '—';
+    row.append(small, content); details.appendChild(row);
+  });
+  const condition = document.createElement('div');
+  condition.className = 'tool-detail tool-detail-condition';
+  const conditionLabel = document.createElement('small'); conditionLabel.textContent = '配置条件';
+  const conditionValue = document.createElement('b');
+  conditionValue.textContent = meta.condition || '条件なし';
+  condition.append(conditionLabel, conditionValue); details.appendChild(condition);
+}
+function renderContext(key) {
+  activeContextKey = key;
+  contextTitle.textContent = toolNames[key];
+  const groups = toolData[key];
+  const genres = Object.keys(groups).filter(g => g);
+  if (!genres.length) {
+    activeContextGenre = '';
+    contextGenres.style.display = 'none';
+    contextGenres.innerHTML = '';
+    fillItems(groups[''] || []);
+    renderZoneLegend('');
+    renderZoneDevelopmentStatus();
+    return;
+  }
+  contextGenres.style.display = '';
+  renderChips(contextGenres, genres, genre => {
+    activeContextGenre = genre;
+    fillItems(groups[genre]);
+    renderZoneLegend(key === 'zones' ? genre : '');
+  });
+  activeContextGenre = genres[0];
+  fillItems(groups[genres[0]]);
+  renderZoneLegend(key === 'zones' ? genres[0] : '');
+  renderZoneDevelopmentStatus();
+}
+function fillItems(items) {
+  if (!items || !items.length) {
+    contextGrid.style.display = 'none';
+    contextGrid.innerHTML = '';
+    renderToolDetails(null, null);
+    document.getElementById('zoneLegend')?.setAttribute('hidden', '');
+    return;
+  }
+  contextGrid.style.display = '';
+  const zoneGenre = uiSource(document.querySelector('#contextGenres .chip.active')?.textContent || '');
+  const palette = zonePalette[zoneGenre];
+  contextGrid.innerHTML = '';
+  const normalized = items.map((entry, index) => {
+    const item = typeof entry === 'string' ? { label:entry } : entry;
+    const label = item.label || '';
+    return { item, label, index, meta:constructionItemMeta(activeContextKey, activeContextGenre, label, item) };
+  });
+  const ordered = palette ? normalized : [
+    ...normalized.filter(value => value.meta.implemented),
+    ...normalized.filter(value => !value.meta.implemented)
+  ];
+  let section = '';
+  let firstImplemented = null;
+  ordered.forEach(({ item, label, index, meta }) => {
+    if (!palette) {
+      const nextSection = meta.implemented ? 'available' : 'planned';
+      if (nextSection !== section) {
+        section = nextSection;
+        const heading = document.createElement('div');
+        heading.className = `context-section-label${section === 'planned' ? ' planned' : ''}`;
+        heading.textContent = section === 'planned' ? '開発予定 · 未接続' : '利用可能';
+        contextGrid.appendChild(heading);
+      }
+    }
+    const c = document.createElement('button');
+    c.className = 'chip';
+    c.dataset.label = label;
+    if (!meta.implemented) {
+      c.classList.add('planned');
+      c.disabled = true;
+      c.setAttribute('aria-disabled', 'true');
+    } else if (firstImplemented === null) {
+      c.classList.add('active');
+      firstImplemented = { item, meta };
+    }
+    if (item.roadBuilder) c.dataset.roadBuilder = 'open';
+    if (item.assetKey) c.dataset.roadAsset = item.assetKey;
+    if (item.editAssetKey) c.dataset.editRoadAsset = item.editAssetKey;
+    c.title = item.title || label;
+    if (palette) {
+      const density = zoneDensity(label, index);
+      const color = palette.colors[density];
+      c.classList.add('zone-chip');
+      c.dataset.zoneType = palette.type;
+      c.dataset.zoneDensity = String(density);
+      c.innerHTML = `<i class="zone-swatch" style="background:${color};color:${color}"></i><span>${label}</span><small>${zoneDensityNames[density]}</small>`;
+    } else {
+      c.classList.add('build-card');
+      const name = document.createElement('span'); name.className = 'build-card-name'; name.textContent = label;
+      const price = document.createElement('span'); price.className = 'build-card-price'; price.textContent = meta.price;
+      const summary = document.createElement('small'); summary.className = 'build-card-summary'; summary.textContent = meta.summary;
+      c.append(name, price, summary);
+    }
+    c.onclick = () => {
+      contextGrid.querySelectorAll('.chip').forEach(x => x.classList.remove('active'));
+      c.classList.add('active');
+      renderToolDetails(item, meta);
+      if (item.roadBuilder && !window.chrome?.webview) roadBuilderAction('openPreset', { preset:'Local' });
+    };
+    contextGrid.appendChild(c);
+  });
+  if (firstImplemented) renderToolDetails(firstImplemented.item, firstImplemented.meta);
+  else if (ordered.length) renderToolDetails(ordered[0].item, ordered[0].meta);
+}
+
+const roadBuilderLayer = document.getElementById('roadBuilderLayer');
+let roadBuilderState = null;
+const roadBuilderAction = (action, detail = {}) => {
+  window.dispatchEvent(new CustomEvent('road-builder-action', { detail:{ action, ...detail } }));
+  if (!window.chrome?.webview) roadBuilderLocalAction(action, detail);
+};
+const roadElementLabel = element => {
+  if (element.type === 'VehicleLane') return `${element.direction === 'Backward' ? '←' : element.direction === 'Bidirectional' ? '↔' : '→'} 車線`;
+  return { Sidewalk:'歩道', Median:'中央帯', Shoulder:'路肩' }[element.type] || element.type;
+};
+window.updateRoadBuilder = state => {
+  roadBuilderState = state || {};
+  const assets = roadBuilderState.assets || [];
+  const myRoads = [{ label:'Road Builderを開く', roadBuilder:true }];
+  assets.forEach(asset => {
+    myRoads.push({ label:`${asset.name} · rev ${asset.revision}`, assetKey:asset.key });
+    myRoads.push({ label:`編集: ${asset.name}`, editAssetKey:asset.key });
+  });
+  toolData.roads['My Roads'] = myRoads;
+  const activeGenre = uiSource(document.querySelector('#contextGenres .chip.active')?.textContent);
+  if (document.querySelector('.tool.selected')?.dataset.tool === 'roads' && activeGenre === 'My Roads') fillItems(myRoads);
+
+  roadBuilderLayer.hidden = !roadBuilderState.open;
+  if (!roadBuilderState.open) return;
+  const draft = roadBuilderState.draft;
+  document.getElementById('roadBuilderName').value = draft?.name || '';
+  document.getElementById('roadBuilderWidth').textContent = draft ? `総幅: ${Number(draft.totalWidth).toFixed(1)} m` : '総幅: —';
+  const validation = document.getElementById('roadBuilderValidation');
+  validation.textContent = draft ? (draft.valid ? 'VALID · 建設可能' : `INVALID · ${draft.validation || '断面を確認してください'}`) : '未コンパイル';
+  validation.className = `road-builder-validation ${draft?.valid ? 'ok' : 'error'}`;
+  document.getElementById('roadBuilderRevision').textContent = draft?.revision ? `保存済み rev ${draft.revision} · 編集すると次のrevisionになります` : '新規Asset · 保存時にrev 1を作成';
+  const section = document.getElementById('roadBuilderSection');
+  section.innerHTML = '';
+  (draft?.elements || []).forEach(element => {
+    const button = document.createElement('button');
+    button.className = `road-builder-element${element.selected ? ' selected' : ''}`;
+    button.dataset.kind = element.type;
+    button.style.flexBasis = `${Math.max(48, Number(element.width) * 27)}px`;
+    button.innerHTML = `<strong>${roadElementLabel(element)}</strong><small>${Number(element.width).toFixed(1)} m</small>`;
+    button.onclick = () => roadBuilderAction('selectElement', { elementId:Number(element.id) });
+    section.appendChild(button);
+  });
+  if (!section.children.length) section.innerHTML = '<div class="road-builder-empty">Elementがありません</div>';
+  const selected = (draft?.elements || []).find(element => element.selected);
+  document.getElementById('roadBuilderElementWidth').value = selected?.width ?? '';
+  document.getElementById('roadBuilderDirection').value = selected?.direction || 'Forward';
+  document.getElementById('roadBuilderSpeed').value = selected?.speed ?? '';
+  document.getElementById('roadBuilderElementType').value = selected ? roadElementLabel(selected) : '';
+  document.getElementById('roadBuilderDirection').disabled = selected?.type !== 'VehicleLane';
+  document.getElementById('roadBuilderSpeed').disabled = selected?.type !== 'VehicleLane';
+  document.querySelectorAll('#roadBuilderModes [data-mode]').forEach(button => {
+    button.classList.toggle('active', Boolean(Number(selected?.modes || 0) & Number(button.dataset.mode)));
+    button.disabled = selected?.type !== 'VehicleLane';
+  });
+  document.querySelectorAll('[data-toggle-field]').forEach(button => button.classList.toggle('active', Boolean(selected?.[button.dataset.toggleField])));
+};
+function roadBuilderLocalAction(action, detail) {
+  const presets = {
+    Local:[['Sidewalk',2,'Bidirectional'],['VehicleLane',3.2,'Backward'],['VehicleLane',3.2,'Forward'],['Sidewalk',2,'Bidirectional']],
+    Collector:[['Sidewalk',2.5,'Bidirectional'],['VehicleLane',3.2,'Backward'],['VehicleLane',3.2,'Forward'],['Sidewalk',2.5,'Bidirectional']],
+    Arterial:[['Sidewalk',2,'Bidirectional'],['VehicleLane',3.2,'Backward'],['VehicleLane',3.2,'Backward'],['Median',1,'None'],['VehicleLane',3.2,'Forward'],['VehicleLane',3.2,'Forward'],['Sidewalk',2,'Bidirectional']],
+    Highway:[['Shoulder',1,'None'],['VehicleLane',3.5,'Backward'],['VehicleLane',3.5,'Backward'],['Median',2,'None'],['VehicleLane',3.5,'Forward'],['VehicleLane',3.5,'Forward'],['Shoulder',1,'None']],
+    Japanese2Lane:[['Sidewalk',2.5,'Bidirectional'],['VehicleLane',3.25,'Backward'],['VehicleLane',3.25,'Forward'],['Sidewalk',2.5,'Bidirectional']],
+    Japanese2LaneMarked:[['Sidewalk',2.5,'Bidirectional'],['VehicleLane',3.25,'Backward'],['VehicleLane',3.25,'Forward'],['Sidewalk',2.5,'Bidirectional']],
+    Japanese4Lane:[['Sidewalk',3,'Bidirectional'],['VehicleLane',3.25,'Backward'],['VehicleLane',3.25,'Backward'],['Median',1.2,'None'],['VehicleLane',3.25,'Forward'],['VehicleLane',3.25,'Forward'],['Sidewalk',3,'Bidirectional']],
+    Japanese6Lane:[['Sidewalk',3,'Bidirectional'],['VehicleLane',3.25,'Backward'],['VehicleLane',3.25,'Backward'],['VehicleLane',3.25,'Backward'],['Median',2,'None'],['VehicleLane',3.25,'Forward'],['VehicleLane',3.25,'Forward'],['VehicleLane',3.25,'Forward'],['Sidewalk',3,'Bidirectional']],
+    Japanese8Lane:[['Sidewalk',3.5,'Bidirectional'],['Shoulder',.5,'None'],['VehicleLane',3.25,'Backward'],['VehicleLane',3.25,'Backward'],['VehicleLane',3.25,'Backward'],['VehicleLane',3.25,'Backward'],['Median',3,'None'],['VehicleLane',3.25,'Forward'],['VehicleLane',3.25,'Forward'],['VehicleLane',3.25,'Forward'],['VehicleLane',3.25,'Forward'],['Shoulder',.5,'None'],['Sidewalk',3.5,'Bidirectional']]
+  };
+  if (action === 'openPreset') {
+    const preset = detail.preset || 'Local';
+    const elements = (presets[preset] || presets.Local).map((value, index) => ({
+      id:index + 1, type:value[0], width:value[1], direction:value[2],
+      speed:value[0] === 'VehicleLane' ? 50 : value[0] === 'Sidewalk' ? 5 : 0,
+      modes:value[0] === 'VehicleLane' ? 62 : value[0] === 'Sidewalk' ? 1 : 0,
+      access:value[0] === 'Sidewalk', zoning:value[0] === 'Sidewalk', selected:index === 0
+    }));
+    updateRoadBuilder({ open:true, dirty:true, assets:roadBuilderState?.assets || [], draft:{
+      name:`${preset} Copy`, revision:0, totalWidth:elements.reduce((sum, element) => sum + element.width, 0),
+      valid:true, validation:'', elements
+    }});
+    return;
+  }
+  if (!roadBuilderState?.draft) {
+    if (action === 'close') updateRoadBuilder({ ...(roadBuilderState || {}), open:false });
+    return;
+  }
+  const state = structuredClone(roadBuilderState);
+  const draft = state.draft;
+  const selectedIndex = draft.elements.findIndex(element => element.selected);
+  const selected = draft.elements[selectedIndex];
+  if (action === 'close') state.open = false;
+  else if (action === 'selectElement') draft.elements.forEach(element => { element.selected = element.id === detail.elementId; });
+  else if (action === 'setName') draft.name = detail.value;
+  else if (action === 'setWidth' && selected) selected.width = Math.max(.1, Math.round(Number(detail.value) * 10) / 10);
+  else if (action === 'setDirection' && selected) selected.direction = detail.value;
+  else if (action === 'setSpeed' && selected) selected.speed = Number(detail.value);
+  else if (action === 'toggleMode' && selected) selected.modes ^= Number(detail.mode);
+  else if (action === 'setAccess' && selected) selected.access = Boolean(detail.enabled);
+  else if (action === 'setZoning' && selected) selected.zoning = Boolean(detail.enabled);
+  else if (action === 'duplicateElement' && selected) {
+    const copy = { ...selected, id:Math.max(...draft.elements.map(element => element.id)) + 1 };
+    selected.selected = false; copy.selected = true; draft.elements.splice(selectedIndex + 1, 0, copy);
+  } else if (action === 'removeElement' && selected && draft.elements.length > 1) {
+    draft.elements.splice(selectedIndex, 1); draft.elements[Math.min(selectedIndex, draft.elements.length - 1)].selected = true;
+  } else if (action === 'moveElement' && selected) {
+    const target = selectedIndex + Number(detail.direction);
+    if (target >= 0 && target < draft.elements.length) [draft.elements[selectedIndex], draft.elements[target]] = [draft.elements[target], draft.elements[selectedIndex]];
+  } else if (action === 'addElement') {
+    const type = detail.elementType;
+    draft.elements.forEach(element => { element.selected = false; });
+    const element = { id:Math.max(...draft.elements.map(item => item.id)) + 1, type,
+      width:type === 'VehicleLane' ? 3.2 : type === 'Sidewalk' ? 2 : 1,
+      direction:type === 'VehicleLane' ? 'Forward' : type === 'Sidewalk' ? 'Bidirectional' : 'None',
+      speed:type === 'VehicleLane' ? 50 : type === 'Sidewalk' ? 5 : 0,
+      modes:type === 'VehicleLane' ? 62 : type === 'Sidewalk' ? 1 : 0,
+      access:type === 'Sidewalk', zoning:type === 'Sidewalk', selected:true };
+    draft.elements.splice(selectedIndex + 1, 0, element);
+  } else if (action === 'save') {
+    draft.revision = (draft.revision || 0) + 1;
+    const key = `preview:${state.assets.length + 1}:${draft.revision}`;
+    state.assets = [...state.assets.filter(asset => asset.name !== draft.name), { name:draft.name, revision:draft.revision, key }];
+  }
+  draft.totalWidth = draft.elements.reduce((sum, element) => sum + Number(element.width), 0);
+  draft.valid = draft.name.trim().length > 0 && draft.elements.some(element => element.type === 'VehicleLane' && (element.direction === 'Forward' || element.direction === 'Bidirectional'));
+  draft.validation = draft.valid ? '' : '前進または双方向の車線が必要です';
+  state.dirty = action !== 'save';
+  updateRoadBuilder(state);
+}
+document.querySelectorAll('[data-road-builder-preset]').forEach(button => button.onclick = () => roadBuilderAction('openPreset', { preset:button.dataset.roadBuilderPreset }));
+document.querySelectorAll('[data-road-builder-action]').forEach(button => button.onclick = () => roadBuilderAction(button.dataset.roadBuilderAction));
+document.querySelectorAll('[data-road-builder-add]').forEach(button => button.onclick = () => roadBuilderAction('addElement', { elementType:button.dataset.roadBuilderAdd }));
+document.querySelectorAll('[data-road-builder-move]').forEach(button => button.onclick = () => roadBuilderAction('moveElement', { direction:Number(button.dataset.roadBuilderMove) }));
+document.querySelectorAll('#roadBuilderModes [data-mode]').forEach(button => button.onclick = () => roadBuilderAction('toggleMode', { mode:Number(button.dataset.mode) }));
+document.querySelectorAll('[data-toggle-field]').forEach(button => button.onclick = () => roadBuilderAction(button.dataset.toggleField === 'access' ? 'setAccess' : 'setZoning', { enabled:!button.classList.contains('active') }));
+document.getElementById('roadBuilderName').onchange = event => roadBuilderAction('setName', { value:event.target.value });
+document.getElementById('roadBuilderElementWidth').onchange = event => roadBuilderAction('setWidth', { value:Number(event.target.value) });
+document.getElementById('roadBuilderDirection').onchange = event => roadBuilderAction('setDirection', { value:event.target.value });
+document.getElementById('roadBuilderSpeed').onchange = event => roadBuilderAction('setSpeed', { value:Number(event.target.value) });
+
+function renderAssist(key) {
+  assistValueKey = key;
+  const items = assistData[key] || [];
+  const gridSpacingControl = document.getElementById('roadGridSpacingControl');
+  if (gridSpacingControl) gridSpacingControl.hidden =
+    !(key === 'roads' && items.some(item => item.assist === 'RoadGrid' && item.on));
+  assistList.innerHTML = '';
+  assistList.classList.toggle('demolish-list', key === 'demolish');
+  assistList.classList.remove('cols-2');
+  if (!items.length) {
+    assistPanel.classList.remove('open');
+    return;
+  }
+  items.forEach(item => {
+    const b = document.createElement('button');
+    b.className = 'assist-btn' + (item.on ? ' active' : '') + (item.danger ? ' anarchy' : '');
+    b.dataset.assist = item.assist || item.label;
+    b.title = item.label;
+    if (item.group) b.dataset.group = item.group;
+    b.innerHTML = key === 'demolish'
+      ? item.label
+      : `${item.icon}<span class="tip">${item.label}</span>`;
+    b.onclick = () => {
+      if (item.group) {
+        assistList.querySelectorAll(`.assist-btn[data-group="${item.group}"]`).forEach(x => x.classList.remove('active'));
+        items.filter(x => x.group === item.group).forEach(x => { x.on = false; });
+        item.on = true;
+        b.classList.add('active');
+        document.getElementById('roadGridSpacingControl').hidden =
+          !(key === 'roads' && item.assist === 'RoadGrid');
+        return;
+      }
+      item.on = !item.on;
+      b.classList.toggle('active');
+    };
+    assistList.appendChild(b);
+  });
+  assistPanel.classList.add('open');
+  updateDepthUI();
+}
+
+document.getElementById('roadGridSpacing').onchange = event =>
+  window.chrome?.webview?.postMessage({ type:'roadGridSpacing', spacing:Number(event.target.value) });
+
+// The native simulation owns rail construction state.  Keep these assist
+// buttons as a reflection of that state rather than a client-only toggle;
+// otherwise a highlighted Curve button can silently leave the builder in
+// straight-track mode.
+function applyRailAssistState(rail) {
+  const transitItems = assistData.transit || [];
+  const desired = {
+    RailSnap: rail?.snapEnabled !== false,
+    Straight: !rail?.manualCurve,
+    Curve: Boolean(rail?.manualCurve)
+  };
+  Object.entries(desired).forEach(([assist, enabled]) => {
+    const item = transitItems.find(value => value.assist === assist);
+    if (item) item.on = enabled;
+    const button = assistList.querySelector(`.assist-btn[data-assist="${assist}"]`);
+    if (button) {
+      button.classList.toggle('active', enabled);
+      button.setAttribute('aria-pressed', enabled ? 'true' : 'false');
+    }
+  });
+}
+window.applyRailAssistState = applyRailAssistState;
+
+function applyUtilityAssistState(construction) {
+  const utilityItems = assistData.build || [];
+  const desired = {
+    FacilityPositionSnap: construction?.positionSnapEnabled !== false,
+    FacilityAngleSnap: construction?.angleSnapEnabled !== false
+  };
+  Object.entries(desired).forEach(([assist, enabled]) => {
+    const item = utilityItems.find(value => value.assist === assist);
+    if (item) item.on = enabled;
+    const button = assistList.querySelector(`.assist-btn[data-assist="${assist}"]`);
+    if (button) {
+      button.classList.toggle('active', enabled);
+      button.setAttribute('aria-pressed', enabled ? 'true' : 'false');
+    }
+  });
+}
+window.applyUtilityAssistState = applyUtilityAssistState;
+
+function applyRoadAssistState(construction) {
+  const mode = construction?.roadMode || 'Straight';
+  const desired = {
+    Straight: mode === 'Straight', Curve: mode === 'Curve',
+    FreeMode: mode === 'Freeform', RoadGrid: mode === 'Grid'
+  };
+  (assistData.roads || []).forEach(item => {
+    if (!(item.assist in desired)) return;
+    item.on = desired[item.assist];
+    const button = assistList.querySelector(`.assist-btn[data-assist="${item.assist}"]`);
+    if (button) button.classList.toggle('active', item.on);
+  });
+  const control = document.getElementById('roadGridSpacingControl');
+  if (control) control.hidden = !(assistValueKey === 'roads' && mode === 'Grid');
+  const spacing = document.getElementById('roadGridSpacing');
+  if (spacing && construction?.gridSpacing) spacing.value = String(Math.round(construction.gridSpacing));
+}
+window.applyRoadAssistState = applyRoadAssistState;
+
+function applyAnarchyAssistState(construction) {
+  const enabled = Boolean(construction?.anarchy);
+  Object.values(assistData).flat().forEach(item => {
+    if (item.assist === 'Anarchy') item.on = enabled;
+  });
+  assistList.querySelectorAll('.assist-btn[data-assist="Anarchy"]').forEach(button => {
+    button.classList.toggle('active', enabled);
+    button.setAttribute('aria-pressed', enabled ? 'true' : 'false');
+  });
+}
+window.applyAnarchyAssistState = applyAnarchyAssistState;
+
+function updateRailLineBuilder(line) {
+  const panel = document.getElementById('railLineBuilder');
+  if (!panel) return;
+  const active = Boolean(line?.active);
+  panel.hidden = !active;
+  panel.classList.toggle('active', active);
+  if (!active) return;
+  const count = Math.max(0, Number(line.stopCount) || 0);
+  const countElement = document.getElementById('railLineCount');
+  const title = document.getElementById('railLineTitle');
+  const guide = document.getElementById('railLineGuide');
+  const summary = document.getElementById('railLineSummary');
+  const stopsElement = document.getElementById('railLineStops');
+  const message = document.getElementById('railLineMessage');
+  const back = document.getElementById('railLineBack');
+  const finish = document.getElementById('railLineFinish');
+  if (title) title.textContent = line.type === 'Rapid' ? '新しい快速' : '新しい各駅停車';
+  if (countElement) countElement.textContent = `${count} 停車駅`;
+  if (guide) guide.textContent = count === 0 ? '最初の駅の色付き停車ポイントをクリック' :
+    count === 1 ? '次の駅の停車ポイントをクリック' :
+    '駅を追加するか、開業して運行を開始します';
+  const markStep = (id, done, warn = false) => {
+    const step = document.getElementById(id);
+    if (!step) return;
+    step.classList.toggle('done', Boolean(done));
+    step.classList.toggle('warn', !done && Boolean(warn));
+    const icon = step.querySelector('i');
+    if (icon) icon.textContent = done ? '✓' : icon.dataset.number || icon.textContent;
+  };
+  markStep('railLineStepTrack', line.trackReady);
+  markStep('railLineStepStations', Number(line.stationCount) >= 2);
+  markStep('railLineStepDepot', line.depotReady, true);
+  markStep('railLineStepStops', count >= 2);
+  if (stopsElement) {
+    stopsElement.replaceChildren();
+    const stops = Array.isArray(line?.stops) ? line.stops : [];
+    stops.forEach((stop, index) => {
+      const trackIndex = Number(stop?.trackIndex);
+      const station = String(stop?.stationName || '駅');
+      const track = Number.isFinite(trackIndex) ? `${trackIndex + 1}番線` : '番線未指定';
+      const item = document.createElement('li');
+      item.className = 'rail-line-stop';
+      item.title = `停車 ${index + 1}: ${station}・${track}。色付きの丸を選ぶと、その番線に停車します。`;
+      item.textContent = `停車 ${index + 1}: ${station}・${track}`;
+      const label = document.createElement('span');
+      label.className = 'rail-line-stop-track';
+      label.textContent = ' ●';
+      item.append(label);
+      stopsElement.append(item);
+    });
+  }
+  if (back) back.disabled = count === 0;
+  if (finish) {
+    finish.disabled = !line.canFinish;
+    finish.textContent = line.depotReady ? '開業して運行開始' : '路線を保存';
+    finish.title = line.depotReady ? '標準車両1編成を自動配置して運行を開始' :
+      '路線は保存できます。運行には線路へ接続した車両基地が必要です';
+  }
+  if (summary) {
+    const length = Math.max(0, Number(line.lengthKm) || 0);
+    summary.textContent = `${length.toFixed(1)} km · ${line.depotReady ?
+      '車両基地から標準車両を自動配置' : '車両基地を接続すると自動運行'}`;
+  }
+  if (message) {
+    const translations = {
+      'Select the first coloured station stop point.':'最初の駅をクリックしてください',
+      'Select a coloured station stop point.':'駅の色付き停車ポイントをクリックしてください',
+      'Choose the next coloured stop point.':'次の駅をクリックしてください',
+      'Add more stops or confirm the line.':'駅を追加するか、路線を確定してください'
+    };
+    const text = translations[line.message] || line.message ||
+      (count < 2 ? '停車ポイントを2つ以上選択してください' : '路線を確定できます');
+    message.textContent = text;
+    message.classList.toggle('invalid', Boolean(line.invalid));
+  }
+}
+window.updateRailLineBuilder = updateRailLineBuilder;
+
+const DEPTH_STEPS = [1, 2, 5, 10];
+let depthStep = 1;
+let assistValueKey = 'roads';
+const assistValues = { roads:0, zones:10 };
+const depthStepBtn = document.getElementById('depthStep');
+const assistDepthVal = document.getElementById('assistDepthVal');
+const assistDepthLabel = document.getElementById('assistDepthLabel');
+const assistDepthControls = document.getElementById('assistDepthControls');
+const depthBridgeBtn = document.getElementById('depthBridge');
+const terrainControls = document.getElementById('terrainControls');
+function formatDepth(v) {
+  if (assistValueKey === 'roads' && v === 0) return '0m';
+  return (v > 0 ? '+' : '') + v + 'm';
+}
+function clampDepth(v) {
+  return assistValueKey === 'roads'
+    ? Math.max(-12, Math.min(30, v))
+    : Math.max(1, Math.min(12, v));
+}
+function publishAssistValue() {
+  if (!window.chrome?.webview) return;
+  const value = assistValues[assistValueKey] ?? 0;
+  if (assistValueKey === 'roads') {
+    window.chrome.webview.postMessage({ type:'roadElevation', height:value });
+  } else if (assistValueKey === 'zones') {
+    window.chrome.webview.postMessage({ type:'zoningDepth', depth:value });
+  }
+}
+function updateDepthUI() {
+  const supported = assistValueKey === 'roads' || assistValueKey === 'zones';
+  assistDepthControls.hidden = !supported;
+  terrainControls.hidden = assistValueKey !== 'terrain';
+  assistDepthLabel.textContent = assistValueKey === 'roads' ? '高さ' : '奥行';
+  depthBridgeBtn.hidden = assistValueKey !== 'roads';
+  depthStepBtn.textContent = depthStep + 'm';
+  const value = assistValues[assistValueKey] ?? 0;
+  assistDepthVal.textContent = formatDepth(value);
+  assistDepthVal.title = assistValueKey !== 'roads' ? '区画の奥行' :
+    value === 0 ? '通常は地形追従。両端0mの間に十分高い山がある場合は固定縦断のトンネルへ自動切替' :
+    value > 0 && value < 4.5 ? '低い盛土・低高架。道路を跨ぐ用途には高架6mを使用' :
+    value >= 4.5 ? '高架道路の路面高さ' : '地下・掘割道路の路面高さ';
+}
+document.getElementById('depthMinus').onclick = () => {
+  assistValues[assistValueKey] = clampDepth((assistValues[assistValueKey] ?? 0) - depthStep);
+  updateDepthUI();
+  publishAssistValue();
+};
+document.getElementById('depthPlus').onclick = () => {
+  assistValues[assistValueKey] = clampDepth((assistValues[assistValueKey] ?? 0) + depthStep);
+  updateDepthUI();
+  publishAssistValue();
+};
+depthStepBtn.onclick = () => {
+  depthStep = DEPTH_STEPS[(DEPTH_STEPS.indexOf(depthStep) + 1) % DEPTH_STEPS.length];
+  updateDepthUI();
+};
+document.getElementById('depthReset').onclick = () => {
+  assistValues[assistValueKey] = assistValueKey === 'roads' ? 0 : 10;
+  updateDepthUI();
+  publishAssistValue();
+};
+depthBridgeBtn.onclick = () => {
+  assistValues.roads = 6;
+  updateDepthUI();
+  publishAssistValue();
+};
+window.addEventListener('metroplex-road-elevation', event => {
+  assistValues.roads = clampDepth(Number(event.detail) || 0);
+  if (assistValueKey === 'roads') updateDepthUI();
+});
+updateDepthUI();
+
+function closeContext() {
+  window.MetroplexUI?.closeFeature();
+  contextDock.classList.remove('open');
+  document.querySelectorAll('.tool').forEach(b => b.classList.remove('selected'));
+}
+window.closeConstructionUi = closeContext;
+document.addEventListener('metroplex:featureclosed', () => {
+  document.querySelectorAll('.tool').forEach(b => b.classList.remove('selected'));
+});
+
+document.querySelectorAll('.speed-btns button').forEach(btn => {
+  btn.onclick = () => {
+    document.querySelectorAll('.speed-btns button').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+  };
+});
+
+const feedArticles = {
+  blackout: {
+    cat:'電力', time:'18:51', tier:'CRUCIAL',
+    title:'West Industrial で広域停電',
+    body:'変電所の過負荷で West Industrial の3街区が停電した。工場ラインは停止し、信号も消えている。復旧見込みは 90 分。夜間に入ると二次災害のリスクが上がる。',
+    chain:['変電所過負荷','広域停電','工場停止'],
+    factors:['予備回線なし','信号の消灯']
+  },
+  sinkhole: {
+    cat:'災害', time:'18:47', tier:'CRUCIAL',
+    title:'Route 4 の路面が陥没',
+    body:'老朽化した埋設管の漏水が路面を空洞化させ、Route 4 下りが幅 12m にわたって陥没した。通行止めは少なくとも翌朝まで。迂回は住宅街へ流れている。',
+    chain:['埋設管の漏水','路面空洞化','陥没・通行止'],
+    factors:['維持費の先送り','ピーク交通']
+  },
+  storm: {
+    cat:'災害', time:'18:44', tier:'CRUCIAL',
+    title:'強風で足場が倒壊、3街区が通行止',
+    body:'秋の強風が Midtown の工事足場を倒し、隣接する歩道と車線を塞いだ。けが人は確認されていないが、落下物の回収が終わるまで3街区は進入禁止。',
+    chain:['強風','足場倒壊','街区封鎖'],
+    factors:['養生の不足','工事中の高層']
+  },
+  hospital: {
+    cat:'医療', time:'18:42', tier:'IMPORTANT',
+    title:'Central Hospital が定員を超過',
+    body:'Midtown 周辺の住宅不足が患者の集中を招き、Central Hospital の稼働率は 118% に達した。病床は 320 のままで、救急の待ち時間が平均 47 分まで伸びている。近隣クリニックの夜間閉鎖も流入を加速させている。',
+    chain:['住宅不足','患者集中','定員超過'],
+    factors:['病床 320 のまま','夜間診療の縮小']
+  },
+  housing: {
+    cat:'住宅市場', time:'18:35', tier:'IMPORTANT',
+    title:'Midtown の住宅価格が 12% 上昇',
+    body:'都心通勤需要と供給不足が重なり、Midtown の平均住宅価格は前月比 12% 上昇した。新規着工は許可待ちで止まっており、中所得層の転出が始まっている。',
+    chain:['通勤需要','住宅不足','価格 +12%'],
+    factors:['着工許可の停滞','中所得層の転出']
+  },
+  traffic: {
+    cat:'交通', time:'18:28', tier:'IMPORTANT',
+    title:'Route 4 が容量の 112% に到達',
+    body:'West Industrial への通勤流入と Route 4 の車線不足が重なり、夕方ピークは容量の 112% で停滞している。並行する公共交通の本数が少なく、乗用車への依存が解けていない。',
+    chain:['通勤流入','車線不足','混雑 112%'],
+    factors:['バス減便','代替道路なし']
+  },
+  jobs: {
+    cat:'雇用', time:'18:15', tier:'IMPORTANT',
+    title:'West Industrial の失業率が 8.4%',
+    body:'輸出停滞で工場の操業度が落ち、West Industrial の失業率が 8.4% まで上昇した。通勤時間の悪化が求職圏を狭めており、再就職までの期間も延びている。',
+    chain:['輸出停滞','操業低下','失業率 8.4%'],
+    factors:['通勤時間の悪化','職業訓練の不足']
+  },
+  bond: {
+    cat:'財政', time:'17:40', tier:'IMPORTANT',
+    title:'市債利回りが 4.2% に上昇',
+    body:'医療と交通の補正支出が続き、市債の入札利回りは 4.2% へ上昇した。税収は人口増で伸びているが、インフラ更新の先送りがリスクプレミアムを押し上げている。',
+    chain:['補正支出','債務懸念','利回り 4.2%'],
+    factors:['インフラ更新の先送り','税収の遅れ']
+  },
+  hiho: {
+    cat:'日常', time:'16:12', tier:'DAILY',
+    title:'工場のシムが「ハイホー」を合唱中',
+    body:'West Industrial の組立ラインで、シムたちが「ハイホー、ハイホー、仕事が楽しいな」を口ずさんでいる。生産性への影響は測定不能。近所のカフェは「今日は耳が休まない」と報告した。',
+    chain:['退屈なシフト','ハイホー合唱','特に何も起きない'],
+    factors:['作業歌の伝播','窓が開いている']
+  },
+  pigeon: {
+    cat:'日常', time:'15:48', tier:'DAILY',
+    title:'鳩が市庁舎の屋根を占拠した',
+    body:'市庁舎の銅板屋根に鳩が 40 羽ほど集まり、議会の議事を見守っている。市長は「クーという声は議事録に残さない」と発表した。観光客は写真を撮っている。',
+    chain:['日向の屋根','鳩の集合','議事は続行'],
+    factors:['パンの売り切れ','警備は静観']
+  },
+  bench: {
+    cat:'日常', time:'14:20', tier:'DAILY',
+    title:'交差点にベンチが1つ、置かれた',
+    body:'Midtown の交差点に、誰が置いたのかわからないベンチが1つ現れた。座っている人はいない。信号待ちのシムは「便利そう」と見ているが、まだ座らない。都市計画課は管轄外と回答した。',
+    chain:['謎のベンチ','誰も座らない','交差点は平常'],
+    factors:['設置許可なし','日当たりは良い']
+  },
+  cloud: {
+    cat:'日常', time:'13:05', tier:'DAILY',
+    title:'信号待ちの市民が雲を品評している',
+    body:'Route 4 入口の信号が長いせいで、シムたちが空の雲を「羊」「島」「市長の横顔」と品評し始めた。渋滞は減っていない。気象台は「ただの積雲です」とコメントした。',
+    chain:['長い赤信号','雲の品評会','渋滞は変わらず'],
+    factors:['秋晴れ','信号サイクル']
+  }
+};
+
+const articleLayer = document.getElementById('articleLayer');
+const articleKicker = document.getElementById('articleKicker');
+const articleTitle = document.getElementById('articleTitle');
+const articleBody = document.getElementById('articleBody');
+const articleChain = document.getElementById('articleChain');
+const articleFactors = document.getElementById('articleFactors');
+
+function openArticle(id) {
+  const a = feedArticles[id];
+  if (!a) return;
+  articleKicker.textContent = `${a.tier} · ${a.cat} · ${a.time}`;
+  articleTitle.textContent = a.title;
+  articleBody.textContent = a.body;
+  articleChain.innerHTML = '';
+  a.chain.forEach((label, i) => {
+    if (i) {
+      const arr = document.createElement('span');
+      arr.className = 'cause-arr';
+      articleChain.appendChild(arr);
+    }
+    const node = document.createElement('div');
+    node.className = 'cause-node' + (i === a.chain.length - 1 ? ' result' : '');
+    node.textContent = label;
+    articleChain.appendChild(node);
+  });
+  articleFactors.innerHTML = '';
+  a.factors.forEach(label => {
+    const f = document.createElement('span');
+    f.className = 'cause-factor';
+    f.textContent = label;
+    articleFactors.appendChild(f);
+  });
+  articleLayer.classList.add('open');
+  closeModal();
+}
+function closeArticle() {
+  articleLayer.classList.remove('open');
+}
+document.querySelectorAll('.feed-item').forEach(btn => {
+  btn.onclick = () => openArticle(btn.dataset.feed);
+});
+document.querySelectorAll('.feed-filter').forEach(btn => {
+  btn.onclick = () => {
+    document.querySelectorAll('.feed-filter').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    const tier = btn.dataset.tier;
+    document.querySelectorAll('.feed-item').forEach(item => {
+      item.hidden = tier !== 'all' && item.dataset.tier !== tier;
+    });
+  };
+});
+document.getElementById('articleClose').onclick = closeArticle;
+articleLayer.addEventListener('click', e => {
+  if (e.target === articleLayer) closeArticle();
+});
+
+const modalLayer = document.getElementById('modalLayer');
+const statsChart = document.getElementById('statsChart');
+const statsChartLabel = document.getElementById('statsChartLabel');
+const chartTip = document.getElementById('chartTip');
+const chartLegend = document.getElementById('chartLegend');
+const statsPeriod = document.getElementById('statsPeriod');
+const statsScaleLabel = document.getElementById('statsScaleLabel');
+const chartCompare = document.getElementById('chartCompare');
+const chartEmpty = document.getElementById('chartEmpty');
+const chartSummary = document.getElementById('chartSummary');
+const chartAnnotations = document.getElementById('chartAnnotations');
+let chartComparisonMonth = null;
+let chartMonths = [];
+let policyAnnotations = [];
+const popSeries = {
+  population:           { name:'総人口', color:'#37c7ff', values:[] },
+  childPopulation:      { name:'年少人口', color:'#ffe18a', values:[] },
+  workingAgePopulation: { name:'生産年齢人口', color:'#50d47b', values:[] },
+  seniorPopulation:     { name:'高齢人口', color:'#c984ff', values:[] }
+};
+const zoningSeries = {
+  zoningResidentialTotal:      { name:'住宅 合計', color:'#50d47b', values:[0,0] },
+  zoningResidentialPlanned:    { name:'住宅 予定', color:'#9af0b3', values:[0,0] },
+  zoningResidentialProperties: { name:'住宅 物件', color:'#278d4d', values:[0,0] },
+  zoningCommercialTotal:       { name:'商業 合計', color:'#37c7ff', values:[0,0] },
+  zoningCommercialPlanned:     { name:'商業 予定', color:'#8ddfff', values:[0,0] },
+  zoningCommercialProperties:  { name:'商業 物件', color:'#287fb7', values:[0,0] },
+  zoningIndustrialTotal:       { name:'工業 合計', color:'#e8bf55', values:[0,0] },
+  zoningIndustrialPlanned:     { name:'工業 予定', color:'#ffe18a', values:[0,0] },
+  zoningIndustrialProperties:  { name:'工業 物件', color:'#a57424', values:[0,0] },
+  zoningOfficeTotal:           { name:'オフィス 合計', color:'#c984ff', values:[0,0] },
+  zoningOfficePlanned:         { name:'オフィス 予定', color:'#e0b5ff', values:[0,0] },
+  zoningOfficeProperties:      { name:'オフィス 物件', color:'#8650b8', values:[0,0] }
+};
+const jobSeries = {
+  jobsResidentialAvailable: { name:'求人 R', color:'#9af0b3', values:[0,0] },
+  jobsCommercialAvailable:  { name:'求人 C', color:'#8ddfff', values:[0,0] },
+  jobsIndustrialAvailable:  { name:'求人 I', color:'#ffe18a', values:[0,0] },
+  jobsOfficeAvailable:      { name:'求人 O', color:'#e0b5ff', values:[0,0] },
+  jobsResidentialFilled:    { name:'雇用済 R', color:'#50d47b', values:[0,0] },
+  jobsCommercialFilled:     { name:'雇用済 C', color:'#338cff', values:[0,0] },
+  jobsIndustrialFilled:     { name:'雇用済 I', color:'#d89b2b', values:[0,0] },
+  jobsOfficeFilled:         { name:'雇用済 O', color:'#9b62e8', values:[0,0] }
+};
+const labourSeries = {
+  laborForce:         { name:'労働力人口', color:'#8ddfff', values:[0,0] },
+  employment:         { name:'就業者', color:'#50d47b', values:[0,0] },
+  unemployedCount:    { name:'失業者', color:'#ff8b94', values:[0,0] },
+  jobsAvailableTotal: { name:'求人総数', color:'#ffe18a', values:[0,0] },
+  jobVacancies:       { name:'空き求人', color:'#c984ff', values:[0,0] }
+};
+const housingSeries = {
+  housingCapacity: { name:'住宅容量', color:'#9af0b3', values:[0,0] },
+  housingOccupied: { name:'入居戸数', color:'#278d4d', values:[0,0] }
+};
+const demandSeries = {
+  demandResidential:   { name:'住宅開発圧力', color:'#50d47b', values:[0,0] },
+  demandCommercial:    { name:'商業開発圧力', color:'#37c7ff', values:[0,0] },
+  demandIndustrial:    { name:'工業開発圧力', color:'#e8bf55', values:[0,0] },
+  demandOffice:        { name:'オフィス開発圧力', color:'#c984ff', values:[0,0] },
+  developmentThreshold:{ name:'建設基準', color:'#ff8b94', values:[44,44] }
+};
+const vacancySeries = {
+  vacancyResidential: { name:'住宅空室率', color:'#50d47b', values:[0,0] },
+  vacancyCommercial:  { name:'商業空室率', color:'#37c7ff', values:[0,0] },
+  vacancyIndustrial:  { name:'工業空室率', color:'#e8bf55', values:[0,0] },
+  vacancyOffice:      { name:'オフィス空室率', color:'#c984ff', values:[0,0] }
+};
+const rejectionSeries = {
+  rejectionPressure:   { name:'開発圧力不足', color:'#ff8b94', values:[0,0] },
+  rejectionRoad:       { name:'接道不足', color:'#8ddfff', values:[0,0] },
+  rejectionUtility:    { name:'電力・上下水不足', color:'#e8bf55', values:[0,0] },
+  rejectionLandValue:  { name:'地価不足', color:'#c984ff', values:[0,0] },
+  rejectionZoning:     { name:'用途不一致', color:'#a9e65f', values:[0,0] },
+  rejectionParcelSize: { name:'敷地面積不足', color:'#ffb16c', values:[0,0] },
+  rejectionFreight:    { name:'貨物アクセス不足', color:'#6fd4c8', values:[0,0] }
+};
+const constructionSeries = {
+  constructionStartsMonthly:     { name:'月間着工', color:'#ffb347', values:[] },
+  constructionCompletionsMonthly:{ name:'月間完成', color:'#50d47b', values:[] },
+  buildingsUnderConstruction:    { name:'建設中', color:'#37c7ff', values:[] }
+};
+const financeFlowSeries = {
+  revenue:  { name:'歳入', color:'#50d47b', values:[0,0] },
+  expenses: { name:'歳出', color:'#ff8b94', values:[0,0] }
+};
+const landValueSeries = {
+  landValueGeneral:     { name:'全用途平均', color:'#eaf4fb', values:[] },
+  landValueResidential: { name:'住宅地価', color:'#50d47b', values:[] },
+  landValueCommercial:  { name:'商業地価', color:'#37c7ff', values:[] },
+  landValueIndustrial:  { name:'工業地価', color:'#e8bf55', values:[] },
+  landValueOffice:      { name:'オフィス地価', color:'#c984ff', values:[] }
+};
+const policyTaxSeries = {
+  taxRateResidentialTarget:    { name:'住宅税 決定', color:'#9af0b3', values:[] },
+  taxRateResidentialEffective: { name:'住宅税 実効', color:'#278d4d', values:[] },
+  taxRateCommercialTarget:     { name:'商業税 決定', color:'#8ddfff', values:[] },
+  taxRateCommercialEffective:  { name:'商業税 実効', color:'#287fb7', values:[] },
+  taxRateIndustrialTarget:     { name:'工業税 決定', color:'#ffe18a', values:[] },
+  taxRateIndustrialEffective:  { name:'工業税 実効', color:'#a57424', values:[] },
+  taxRateOfficeTarget:         { name:'オフィス税 決定', color:'#e0b5ff', values:[] },
+  taxRateOfficeEffective:      { name:'オフィス税 実効', color:'#8650b8', values:[] }
+};
+const policyFundingSeries = {
+  fundingFireTarget:          { name:'消防 決定', color:'#ffb16c', values:[] },
+  fundingFireEffective:       { name:'消防 実効', color:'#d77b32', values:[] },
+  fundingPoliceTarget:        { name:'警察 決定', color:'#8ddfff', values:[] },
+  fundingPoliceEffective:     { name:'警察 実効', color:'#287fb7', values:[] },
+  fundingHealthcareTarget:    { name:'医療 決定', color:'#ff8b94', values:[] },
+  fundingHealthcareEffective: { name:'医療 実効', color:'#b94150', values:[] },
+  fundingEducationTarget:     { name:'教育 決定', color:'#ffe18a', values:[] },
+  fundingEducationEffective:  { name:'教育 実効', color:'#a57424', values:[] }
+};
+const policyOutcomeSeries = {
+  outcomePublicSafety: { name:'治安成果', color:'#e0b5ff', values:[] },
+  outcomeHealth:       { name:'健康成果', color:'#ff8b94', values:[] },
+  outcomeHumanCapital: { name:'人的資本', color:'#ffe18a', values:[] },
+  outcomeFireService:  { name:'消防サービス', color:'#ffb16c', values:[] },
+  outcomePoliceService:{ name:'警察サービス', color:'#8ddfff', values:[] }
+};
+const chartData = {
+  pop:     { label:'人口構成', unit:'人' },
+  labour:  { label:'労働市場', unit:'人' },
+  unemployment: { label:'失業率', unit:'%', color:'#ff5a65', values:[0,0], name:'失業率' },
+  housing: { label:'住宅供給', unit:'戸' },
+  vacancy: { label:'用途別空室率', unit:'%' },
+  demand:  { label:'用途別開発圧力', unit:'%' },
+  rejections: { label:'建設保留敷地', unit:'区画' },
+  construction: { label:'建設活動', unit:'棟' },
+  financeFlow: { label:'歳入・歳出', unit:'$' },
+  policyTax: { label:'税率政策', unit:'%' },
+  policyFunding: { label:'公共サービス予算', unit:'%' },
+  policyOutcomes: { label:'政策成果', unit:'%' },
+  zoning:  { label:'ゾーニング', unit:'区画' },
+  jobs:    { label:'求人・雇用', unit:'人' },
+  traffic: { label:'最大道路混雑率', unit:'%', color:'#ff5a65', values:[0,0], name:'混雑率' },
+  transit: { label:'鉄道旅客数', unit:'人', color:'#c984ff', values:[0,0], name:'鉄道旅客数' },
+  money:   { label:'手元資金', unit:'$', color:'#a9e65f', values:[0,0], name:'資金' },
+  net:     { label:'会計収支', unit:'$', color:'#74d79a', values:[0,0], name:'収支' },
+  gdp:     { label:'都市総生産', unit:'$', color:'#ffb16c', values:[], name:'都市総生産' },
+  landValue: { label:'用途別地価指数', unit:'index' }
+};
+window.applyHistorySnapshot = (history, calendar = {}) => {
+  if (!history) return;
+  const normalized = values => {
+    if (!Array.isArray(values)) return [];
+    const result = values.map(Number);
+    return result.every(Number.isFinite) ? result : [];
+  };
+  const nonnegativeHistory = values => {
+    const result = normalized(values);
+    const firstRecorded = result.findIndex(value => value >= 0);
+    return firstRecorded < 0 ? [] : result.slice(firstRecorded);
+  };
+  const monthlyFlow = values => {
+    const totals = nonnegativeHistory(values);
+    return totals.map((value, index) => Math.max(0, value - (index > 0 ? totals[index - 1] : 0)));
+  };
+  popSeries.population.values = normalized(history.population);
+  popSeries.childPopulation.values = nonnegativeHistory(history.childPopulation);
+  popSeries.workingAgePopulation.values = nonnegativeHistory(history.workingAgePopulation);
+  popSeries.seniorPopulation.values = nonnegativeHistory(history.seniorPopulation);
+  Object.keys(labourSeries).forEach(key => labourSeries[key].values = normalized(history[key]));
+  Object.keys(housingSeries).forEach(key => housingSeries[key].values = normalized(history[key]));
+  Object.keys(demandSeries).forEach(key => demandSeries[key].values = normalized(history[key]));
+  Object.keys(vacancySeries).forEach(key => vacancySeries[key].values = normalized(history[key]));
+  Object.keys(rejectionSeries).forEach(key => rejectionSeries[key].values = normalized(history[key]));
+  constructionSeries.constructionStartsMonthly.values = monthlyFlow(history.constructionStartsTotal);
+  constructionSeries.constructionCompletionsMonthly.values = monthlyFlow(history.constructionCompletionsTotal);
+  constructionSeries.buildingsUnderConstruction.values = nonnegativeHistory(history.buildingsUnderConstruction);
+  const pressureLength = Math.max(2, demandSeries.demandResidential.values.length);
+  demandSeries.developmentThreshold.values = Array(pressureLength).fill(44);
+  Object.keys(financeFlowSeries).forEach(key => financeFlowSeries[key].values = normalized(history[key]));
+  Object.keys(zoningSeries).forEach(key => zoningSeries[key].values = normalized(history[key]));
+  Object.keys(jobSeries).forEach(key => jobSeries[key].values = normalized(history[key]));
+  Object.keys(landValueSeries).forEach(key => landValueSeries[key].values = nonnegativeHistory(history[key]));
+  Object.keys(policyTaxSeries).forEach(key => policyTaxSeries[key].values = nonnegativeHistory(history[key]));
+  Object.keys(policyFundingSeries).forEach(key => policyFundingSeries[key].values = nonnegativeHistory(history[key]));
+  Object.keys(policyOutcomeSeries).forEach(key => policyOutcomeSeries[key].values = nonnegativeHistory(history[key]));
+  chartData.unemployment.values = normalized(history.unemploymentRate);
+  chartData.traffic.values = normalized(history.congestion);
+  chartData.transit.values = normalized(history.railRidership);
+  chartData.money.values = normalized(history.cash);
+  chartData.net.values = normalized(history.net);
+  chartData.gdp.values = nonnegativeHistory(history.economicOutput);
+  const rawPopulationCount = Array.isArray(history.population) ? history.population.length : 0;
+  const count = popSeries.population.values.length;
+  const dated = Array.isArray(history.dates) ? history.dates.map(String) : [];
+  if (dated.length === rawPopulationCount && dated.length > 0) {
+    chartMonths = dated;
+  } else if (count > 0) {
+    chartMonths = [];
+    const year = Math.max(1, Number(calendar.year) || 1950);
+    const month = Math.min(12, Math.max(1, Number(calendar.month) || 1));
+    chartMonths = Array.from({length: count}, (_, index) => {
+      const offset = count - 1 - index;
+      const absolute = year * 12 + month - 1 - offset;
+      return `${Math.floor(absolute / 12)}/${String(absolute % 12 + 1).padStart(2, '0')}`;
+    });
+  } else {
+    chartMonths = [];
+  }
+  const annotationDefinitions = [
+    ['taxRateResidentialTarget','住宅税率','Residential tax rate','%'],
+    ['taxRateCommercialTarget','商業税率','Commercial tax rate','%'],
+    ['taxRateIndustrialTarget','工業税率','Industrial tax rate','%'],
+    ['taxRateOfficeTarget','オフィス税率','Office tax rate','%'],
+    ['fundingFireTarget','消防予算','Fire services budget','%'],
+    ['fundingPoliceTarget','警察予算','Police budget','%'],
+    ['fundingHealthcareTarget','医療予算','Healthcare budget','%'],
+    ['fundingEducationTarget','教育予算','Education budget','%']
+  ];
+  policyAnnotations = [];
+  annotationDefinitions.forEach(([field, labelJa, labelEn, unit]) => {
+    const values = normalized(history[field]);
+    for (let index = 1; index < Math.min(values.length, dated.length); index += 1) {
+      if (values[index] < 0 || values[index - 1] < 0 || Math.abs(values[index] - values[index - 1]) < 0.049) continue;
+      policyAnnotations.push({
+        month:dated[index], labelJa, labelEn, unit,
+        before:values[index - 1], after:values[index]
+      });
+    }
+  });
+  const active = document.querySelector('[data-nav="stats"] .side-tab.active');
+  if (modalLayer?.classList.contains('open') && active?.dataset.chart) drawChart(active.dataset.chart);
+};
+
+let chartView = null;
+
+function axisLabel(v, unit) {
+  if (unit === '%') return Math.round(v) + '%';
+  if (unit === 'index') return String(Math.round(v));
+  if (unit === '°C') return Math.round(v) + '°';
+  if (unit === '$') {
+    const absolute = Math.abs(v);
+    const amount = absolute >= 10000 ? '$' + Math.round(absolute / 1000) + 'k' : '$' + Math.round(absolute);
+    return v < 0 ? '−' + amount : amount;
+  }
+  if (v >= 10000) return uiLocale() === 'ja-JP'
+    ? (v / 10000).toFixed(1) + '万'
+    : v >= 1000000 ? (v / 1000000).toFixed(1) + 'M' : (v / 1000).toFixed(1) + 'k';
+  return Math.round(v).toLocaleString(uiLocale());
+}
+function isJapaneseLocale(locale = uiLocale()) {
+  return String(locale).toLowerCase().startsWith('ja');
+}
+function formatPercent(v) {
+  const rounded = Math.round(v);
+  return (Math.abs(v - rounded) >= 0.049 ? v.toFixed(1) : String(rounded)) + '%';
+}
+function formatVal(v, unit, locale = uiLocale()) {
+  if (unit === '%') return formatPercent(v);
+  if (unit === 'index') return String(Math.round(v));
+  if (unit === '°C') return Math.round(v) + '°C';
+  if (unit === '$') return (v < 0 ? '−$' : '$') + Math.abs(Math.round(v)).toLocaleString(locale);
+  return Math.round(v).toLocaleString(locale);
+}
+function formatDelta(current, baseline, unit, locale = uiLocale()) {
+  const delta = current - baseline;
+  const japanese = isJapaneseLocale(locale);
+  if (Math.abs(delta) < 1.0e-9) {
+    const zero = unit === '$' ? '$0' : unit === '%' ?
+      (japanese ? '0ポイント' : '0 pp') : '0';
+    return `${zero}${japanese ? '（変化なし）' : ' (no change)'}`;
+  }
+  const sign = delta > 0 ? '+' : '−';
+  if (unit === '%') {
+    const magnitude = Math.abs(delta).toFixed(Math.abs(delta) < 10 ? 1 : 0);
+    return `${sign}${magnitude}${japanese ? 'ポイント' : ' pp'}`;
+  }
+  const magnitude = formatVal(Math.abs(delta), unit, locale)
+    .replace(/^[$−]/, unit === '$' ? '$' : '');
+  const relative = Math.abs(baseline) > 1.0e-9
+    ? `${delta >= 0 ? '+' : '−'}${Math.abs(delta / baseline * 100).toFixed(1)}%`
+    : '';
+  if (!relative) return sign + magnitude;
+  return japanese
+    ? `${sign}${magnitude}（${relative}）`
+    : `${sign}${magnitude} (${relative})`;
+}
+function formatComparisonDetail(current, baseline, unit, baselineMonth = '', locale = uiLocale()) {
+  const japanese = isJapaneseLocale(locale);
+  const reference = baselineMonth
+    ? (japanese ? `基準月 ${baselineMonth}` : `Baseline ${baselineMonth}`)
+    : (japanese ? '前月' : 'Previous month');
+  const change = japanese ? '差' : 'Change';
+  return `${reference}${japanese ? '：' : ':'} ${formatVal(baseline, unit, locale)} · ${change} ${formatDelta(current, baseline, unit, locale)}`;
+}
+function formatTooltipComparison(current, baseline, unit, locale = uiLocale()) {
+  const japanese = isJapaneseLocale(locale);
+  return japanese
+    ? `基準値 ${formatVal(baseline, unit, locale)} · 差 ${formatDelta(current, baseline, unit, locale)}`
+    : `Baseline ${formatVal(baseline, unit, locale)} · Change ${formatDelta(current, baseline, unit, locale)}`;
+}
+function formatPolicyAnnotation(annotation, locale = uiLocale()) {
+  const japanese = isJapaneseLocale(locale);
+  const before = annotation.unit === '%' ? formatPercent(annotation.before) :
+    formatVal(annotation.before, annotation.unit, locale);
+  const after = annotation.unit === '%' ? formatPercent(annotation.after) :
+    formatVal(annotation.after, annotation.unit, locale);
+  return japanese
+    ? `${annotation.labelJa}を${before}から${after}へ変更`
+    : `${annotation.labelEn} changed from ${before} to ${after}`;
+}
+function niceTicks(min, max, count) {
+  const span = Math.max(max - min, 1);
+  const raw = span / count;
+  const mag = Math.pow(10, Math.floor(Math.log10(raw)));
+  const err = raw / mag;
+  const step = err >= 7.5 ? mag * 10 : err >= 3 ? mag * 5 : err >= 1.5 ? mag * 2 : mag;
+  const start = Math.floor(min / step) * step;
+  const end = Math.ceil(max / step) * step;
+  const ticks = [];
+  for (let v = start; v <= end + step * 0.01; v += step) ticks.push(v);
+  return ticks;
+}
+function currentPopSeries() {
+  return [...document.querySelectorAll('#popSubs .side-subtab.active')]
+    .map(b => popSeries[b.dataset.series]).filter(Boolean);
+}
+function selectedStatsSeries(container, source) {
+  return [...document.querySelectorAll(`${container} .side-subtab.active`)]
+    .map(button => source[button.dataset.series])
+    .filter(Boolean);
+}
+function seriesFor(key) {
+  if (key === 'pop') {
+    const selected = currentPopSeries();
+    return selected.map(s => ({ ...s, unit:'人' }));
+  }
+  if (key === 'zoning')
+    return selectedStatsSeries('#zoningSubs', zoningSeries).map(series => ({ ...series, unit:'区画' }));
+  if (key === 'jobs')
+    return selectedStatsSeries('#jobSubs', jobSeries).map(series => ({ ...series, unit:'人' }));
+  if (key === 'labour')
+    return selectedStatsSeries('#labourSubs', labourSeries).map(series => ({ ...series, unit:'人' }));
+  if (key === 'housing')
+    return selectedStatsSeries('#housingSubs', housingSeries).map(series => ({ ...series, unit:'戸' }));
+  if (key === 'vacancy')
+    return selectedStatsSeries('#vacancySubs', vacancySeries).map(series => ({ ...series, unit:'%' }));
+  if (key === 'demand')
+    return selectedStatsSeries('#demandSubs', demandSeries).map(series => ({ ...series, unit:'%' }));
+  if (key === 'rejections')
+    return selectedStatsSeries('#rejectionSubs', rejectionSeries).map(series => ({ ...series, unit:'区画' }));
+  if (key === 'construction')
+    return selectedStatsSeries('#constructionSubs', constructionSeries).map(series => ({ ...series, unit:'棟' }));
+  if (key === 'financeFlow')
+    return selectedStatsSeries('#financeFlowSubs', financeFlowSeries).map(series => ({ ...series, unit:'$' }));
+  if (key === 'landValue')
+    return selectedStatsSeries('#landValueSubs', landValueSeries).map(series => ({ ...series, unit:'index' }));
+  if (key === 'policyTax')
+    return selectedStatsSeries('#policyTaxSubs', policyTaxSeries).map(series => ({ ...series, unit:'%' }));
+  if (key === 'policyFunding')
+    return selectedStatsSeries('#policyFundingSubs', policyFundingSeries).map(series => ({ ...series, unit:'%' }));
+  if (key === 'policyOutcomes')
+    return selectedStatsSeries('#policyOutcomeSubs', policyOutcomeSeries).map(series => ({ ...series, unit:'%' }));
+  const d = chartData[key];
+  return [{ name:d.name, color:d.color, values:d.values, unit:d.unit }];
+}
+
+function drawChart(key) {
+  const requestedSeries = seriesFor(key);
+  const sourceSeries = requestedSeries.filter(series => series.values.length > 0);
+  const requestedPeriod = Number(statsPeriod?.value ?? 12);
+  const availableCount = sourceSeries.length > 0
+    ? Math.min(chartMonths.length, ...sourceSeries.map(series => series.values.length))
+    : 0;
+  const visibleCount = requestedPeriod > 0 ? Math.min(requestedPeriod, availableCount) : availableCount;
+  const series = sourceSeries.map(item => ({ ...item, values:item.values.slice(-visibleCount) }));
+  const visibleMonths = chartMonths.slice(-visibleCount);
+  const regionSel = document.getElementById('statsRegion');
+  const regionName = regionSel?.tagName === 'SELECT'
+    ? regionSel.options[regionSel.selectedIndex].text
+    : (regionSel?.textContent || '全市');
+  const periodName = statsPeriod?.options[statsPeriod.selectedIndex]?.text ?? '直近12か月';
+  statsChartLabel.textContent = uiText(chartData[key].label) + ' · ' + periodName + ' · ' + regionName;
+  chartLegend.innerHTML = (sourceSeries.length ? sourceSeries : requestedSeries)
+    .map(s => `<span><i style="background:${s.color}"></i>${uiText(s.name)}</span>`).join('');
+  statsChart.querySelectorAll('svg').forEach(s => s.remove());
+  if (availableCount === 0) {
+    chartEmpty.hidden = false;
+    chartSummary.innerHTML = '';
+    chartAnnotations.innerHTML = '';
+    statsScaleLabel.textContent = uiText('履歴なし');
+    chartCompare.classList.toggle('active', chartComparisonMonth != null);
+    chartCompare.textContent = chartComparisonMonth == null
+      ? uiText('グラフ上の月をクリックして比較')
+      : `${uiText('基準月')} ${chartComparisonMonth} · ${uiText('期間外')}`;
+    hideChartTip();
+    chartView = null;
+    return;
+  }
+  chartEmpty.hidden = true;
+  const unit = series[0].unit;
+  const all = series.flatMap(s => s.values);
+  let min = Math.min(...all);
+  let max = Math.max(...all);
+  let ticks;
+  if (unit === '%') {
+    min = 0;
+    if (key === 'policyTax') {
+      max = 20;
+      ticks = [0, 5, 10, 15, 20];
+    } else if (key === 'policyFunding') {
+      max = 200;
+      ticks = [0, 50, 100, 150, 200];
+    } else {
+      max = 100;
+      ticks = [0, 25, 50, 75, 100];
+    }
+  } else {
+    const pad = (max - min) * 0.12 || 1;
+    min = min < 0 ? min - pad : Math.max(0, min - pad);
+    max = max > 0 ? max + pad : 0;
+    ticks = niceTicks(min, max, 4);
+    min = Math.min(min, ticks[0]);
+    max = Math.max(max, ticks[ticks.length - 1]);
+  }
+  const w = 640, h = 280;
+  const x0 = 54, y0 = 18, x1 = 626, y1 = 242;
+  const n = visibleMonths.length;
+  const xAt = i => n === 1 ? (x0 + x1) * 0.5 : x0 + i * (x1 - x0) / (n - 1);
+  const yAt = v => y1 - (v - min) / (max - min) * (y1 - y0);
+  const grid = ticks.map(v => {
+    const y = yAt(v);
+    const zeroLine = Math.abs(v) < 1.0e-9 && min < 0 && max > 0;
+    return `<line x1="${x0}" y1="${y}" x2="${x1}" y2="${y}" stroke="${zeroLine ? 'rgba(237,244,251,.46)' : 'rgba(255,255,255,.08)'}"${zeroLine ? ' stroke-width="1.4"' : ''}/>
+      <text x="${x0 - 8}" y="${y + 3}" text-anchor="end" fill="#9fb0c2" font-size="10">${axisLabel(v, unit)}</text>`;
+  }).join('');
+  const labelStep = Math.max(1, Math.ceil((n - 1) / 6));
+  const xLabels = visibleMonths.map((m, i) => {
+    if (i % labelStep !== 0 && i !== n - 1) return '';
+    return `<text x="${xAt(i)}" y="${h - 12}" text-anchor="middle" fill="#9fb0c2" font-size="10">${m.slice(2)}</text>`;
+  }).join('');
+  const lines = series.map(s => {
+    const pts = s.values.map((v, i) => `${xAt(i)},${yAt(v)}`).join(' ');
+    const fillBase = min <= 0 && max >= 0 ? yAt(0) : y1;
+    const fill = series.length === 1
+      ? `<polygon points="${xAt(0)},${fillBase} ${pts} ${xAt(n-1)},${fillBase}" fill="${s.color}" opacity=".16"></polygon>`
+      : '';
+    const singlePoint = n === 1
+      ? `<circle cx="${xAt(0)}" cy="${yAt(s.values[0])}" r="3.5" fill="${s.color}"></circle>` : '';
+    return `${fill}<polyline points="${pts}" fill="none" stroke="${s.color}" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"></polyline>${singlePoint}`;
+  }).join('');
+  const visibleAnnotations = policyAnnotations.filter(annotation => visibleMonths.includes(annotation.month));
+  const annotationMonths = [...new Set(visibleAnnotations.map(annotation => annotation.month))];
+  const annotationMarkers = annotationMonths.map(month => {
+    const x = xAt(visibleMonths.indexOf(month));
+    return `<line x1="${x}" x2="${x}" y1="${y0}" y2="${y1}" stroke="rgba(255,179,71,.56)" stroke-width="1.2" stroke-dasharray="4 3"/>
+      <path d="M ${x - 4} ${y0} L ${x + 4} ${y0} L ${x} ${y0 + 6} Z" fill="#ffb347"/>`;
+  }).join('');
+  const comparisonIndex = chartComparisonMonth == null ? -1 : visibleMonths.indexOf(chartComparisonMonth);
+  const comparisonX = comparisonIndex >= 0 ? xAt(comparisonIndex) : x0;
+  const tipEl = chartTip;
+  statsChart.insertAdjacentHTML('afterbegin', `<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="xMidYMid meet">
+    <line x1="${x0}" y1="${y0}" x2="${x0}" y2="${y1}" stroke="rgba(255,255,255,.22)"/>
+    <line x1="${x0}" y1="${y1}" x2="${x1}" y2="${y1}" stroke="rgba(255,255,255,.22)"/>
+    ${grid}
+    ${xLabels}
+    ${annotationMarkers}
+    ${lines}
+    <g id="chartCompareMarker" opacity="${comparisonIndex >= 0 ? 1 : 0}">
+      <line x1="${comparisonX}" x2="${comparisonX}" y1="${y0}" y2="${y1}" stroke="rgba(55,199,255,.82)" stroke-width="1.5"/>
+      <path d="M ${comparisonX - 5} ${y0} L ${comparisonX + 5} ${y0} L ${comparisonX} ${y0 + 7} Z" fill="#37c7ff"/>
+    </g>
+    <g id="chartHover" opacity="0">
+      <line id="chartHair" y1="${y0}" y2="${y1}" stroke="rgba(237,244,251,.45)" stroke-dasharray="3 3"/>
+      ${series.map((s, i) => `<circle id="chartDot${i}" r="4" fill="${s.color}" stroke="#0b1118" stroke-width="1.5"></circle>`).join('')}
+    </g>
+  </svg>`);
+  if (tipEl && tipEl.parentNode !== statsChart) statsChart.appendChild(tipEl);
+  chartLegend.innerHTML = series.map(s => `<span><i style="background:${s.color}"></i>${uiText(s.name)}</span>`).join('');
+  statsScaleLabel.textContent = `${uiText('表示範囲')} ${axisLabel(min, unit)}–${axisLabel(max, unit)}`;
+  chartCompare.classList.toggle('active', chartComparisonMonth != null);
+  chartCompare.textContent = chartComparisonMonth == null
+    ? uiText('グラフ上の月をクリックして比較')
+    : comparisonIndex >= 0
+      ? `${uiText('基準月')} ${chartComparisonMonth} · ${uiText('クリックで解除')}`
+      : `${uiText('基準月')} ${chartComparisonMonth} · ${uiText('期間外')}`;
+  const referenceIndex = comparisonIndex >= 0 ? comparisonIndex : (n > 1 ? n - 2 : -1);
+  chartSummary.innerHTML = series.map(s => {
+    const latest = s.values[n - 1];
+    const comparison = referenceIndex >= 0
+      ? `<div class="d">${formatComparisonDetail(latest, s.values[referenceIndex], unit,
+          comparisonIndex >= 0 ? visibleMonths[comparisonIndex] : '')}</div>` : '';
+    return `<div class="chart-summary-item" style="--series-color:${s.color}"><div class="k">${uiText(s.name)}</div><div class="v">${formatVal(latest, unit)}</div>${comparison}</div>`;
+  }).join('');
+  chartAnnotations.innerHTML = visibleAnnotations.slice(-4).map(annotation =>
+    `<span>${annotation.month} · ${formatPolicyAnnotation(annotation)}</span>`).join('');
+  chartView = { key, series, months:visibleMonths, unit, x0, y0, x1, y1,
+    min, max, xAt, yAt, n, comparisonIndex, annotations:visibleAnnotations };
+}
+
+function svgPoint(svg, e) {
+  const pt = svg.createSVGPoint();
+  pt.x = e.clientX; pt.y = e.clientY;
+  return pt.matrixTransform(svg.getScreenCTM().inverse());
+}
+function hideChartTip() {
+  if (chartTip) chartTip.classList.remove('show');
+  const hover = document.getElementById('chartHover');
+  if (hover) hover.setAttribute('opacity', '0');
+}
+statsChart.addEventListener('mousemove', e => {
+  if (!chartView) return;
+  const svg = statsChart.querySelector('svg');
+  if (!svg) return;
+  const p = svgPoint(svg, e);
+  const { x0, x1, n, series, months, unit, xAt, yAt, comparisonIndex, annotations } = chartView;
+  let i = n === 1 ? 0 : Math.round((p.x - x0) / (x1 - x0) * (n - 1));
+  i = Math.max(0, Math.min(n - 1, i));
+  const x = xAt(i);
+  document.getElementById('chartHair').setAttribute('x1', x);
+  document.getElementById('chartHair').setAttribute('x2', x);
+  series.forEach((s, si) => {
+    const dot = document.getElementById('chartDot' + si);
+    if (!dot) return;
+    dot.setAttribute('cx', x);
+    dot.setAttribute('cy', yAt(s.values[i]));
+  });
+  document.getElementById('chartHover').setAttribute('opacity', '1');
+  const date = months[i];
+  let nearest = 0;
+  if (series.length > 1) {
+    let best = Infinity;
+    series.forEach((s, si) => {
+      const dy = Math.abs(p.y - yAt(s.values[i]));
+      if (dy < best) { best = dy; nearest = si; }
+    });
+    series.forEach((s, si) => {
+      const dot = document.getElementById('chartDot' + si);
+      if (dot) dot.setAttribute('r', si === nearest ? 5.5 : 3.5);
+    });
+  }
+  const comparisonHeader = comparisonIndex >= 0
+    ? (isJapaneseLocale()
+      ? `${date}（基準月 ${months[comparisonIndex]} と比較）`
+      : `${date} (compared with ${months[comparisonIndex]})`)
+    : date;
+  const tooltipRows = series.map((s, si) => {
+    const comparison = comparisonIndex >= 0
+      ? `<span class="tip-delta">${formatTooltipComparison(
+          s.values[i], s.values[comparisonIndex], unit)}</span>` : '';
+    return `<div class="tip-row${si === nearest ? ' hot' : ''}"${si === nearest ? ` style="color:${s.color}"` : ''}>${uiText(s.name)} ${formatVal(s.values[i], unit)}${comparison}</div>`;
+  }).join('');
+  const annotationRows = annotations.filter(annotation => annotation.month === date)
+    .map(annotation => `<div class="tip-row" style="color:#ffb347">${formatPolicyAnnotation(annotation)}</div>`).join('');
+  chartTip.innerHTML = `<div class="tip-date">${comparisonHeader}</div>${tooltipRows}${annotationRows}`;
+  const box = statsChart.getBoundingClientRect();
+  let left = e.clientX - box.left + 12;
+  let top = e.clientY - box.top + 12;
+  chartTip.classList.add('show');
+  const tw = chartTip.offsetWidth;
+  const th = chartTip.offsetHeight;
+  if (left + tw > box.width - 8) left = e.clientX - box.left - tw - 8;
+  if (top + th > box.height - 8) top = e.clientY - box.top - th - 8;
+  chartTip.style.left = left + 'px';
+  chartTip.style.top = top + 'px';
+  chartTip.style.transform = 'none';
+});
+statsChart.addEventListener('mouseleave', hideChartTip);
+statsChart.addEventListener('click', e => {
+  if (!chartView) return;
+  const svg = statsChart.querySelector('svg');
+  if (!svg) return;
+  const p = svgPoint(svg, e);
+  const { x0, x1, n, months, key } = chartView;
+  if (p.x < x0 || p.x > x1) return;
+  const index = n === 1 ? 0 : Math.max(0, Math.min(n - 1,
+    Math.round((p.x - x0) / (x1 - x0) * (n - 1))));
+  chartComparisonMonth = months[index];
+  hideChartTip();
+  drawChart(key);
+});
+chartCompare.onclick = () => {
+  chartComparisonMonth = null;
+  const active = document.querySelector('[data-nav="stats"] .side-tab.active');
+  if (active) drawChart(active.dataset.chart);
+};
+document.addEventListener('metroplex:localechange', () => {
+  const active = document.querySelector('[data-nav="stats"] .side-tab.active');
+  if (active?.dataset.chart) drawChart(active.dataset.chart);
+});
+
+function setStatsSubs(key) {
+  document.getElementById('popSubs').classList.toggle('open', key === 'pop');
+  document.querySelectorAll('[data-nav="stats"] .side-sub[data-chart-owner]').forEach(group =>
+    group.classList.toggle('open', group.dataset.chartOwner === key));
+}
+
+function openModal(key) {
+  modalLayer.classList.add('open');
+  document.querySelectorAll('.modal-window').forEach(w => {
+    w.classList.toggle('open', w.dataset.win === key);
+  });
+  if (key === 'stats') {
+    const active = document.querySelector('[data-nav="stats"] .side-tab.active');
+    setStatsSubs(active.dataset.chart);
+    drawChart(active.dataset.chart);
+  }
+  if (key === 'advisor') filterAdvisors();
+  if (key === 'budget') updateBudgetLive();
+  if (key === 'routes') renderRouteWindow();
+  if (key === 'demand') renderDemand();
+}
+function closeModal() {
+  modalLayer.classList.remove('open');
+  document.querySelectorAll('.modal-window').forEach(w => w.classList.remove('open'));
+}
+
+window.closeTopUiLayer = () => {
+  if (!roadBuilderLayer.hidden) {
+    roadBuilderAction('close');
+    return 'local';
+  }
+  const route = document.getElementById('routePanel');
+  if (route.classList.contains('open')) {
+    closeRoutePanel();
+    return 'local';
+  }
+  if (articleLayer.classList.contains('open')) {
+    closeArticle();
+    return 'local';
+  }
+  if (modalLayer.classList.contains('open')) {
+    closeModal();
+    document.querySelectorAll('.tool').forEach(button => button.classList.remove('selected'));
+    return 'city';
+  }
+  const feed = document.getElementById('feedPanel');
+  if (feed.classList.contains('open')) {
+    togglePanel('feedPanel', false);
+    return 'local';
+  }
+  const heat = document.getElementById('heatmapPanel');
+  if (heat.classList.contains('open')) {
+    togglePanel('heatmapPanel', false);
+    return 'data';
+  }
+  return '';
+};
+
+document.querySelectorAll('[data-close-modal]').forEach(btn => {
+  btn.onclick = () => {
+    closeModal();
+    document.querySelectorAll('.tool').forEach(b => b.classList.remove('selected'));
+  };
+});
+modalLayer.addEventListener('click', e => {
+  if (e.target === modalLayer) {
+    closeModal();
+    document.querySelectorAll('.tool').forEach(b => b.classList.remove('selected'));
+  }
+});
+
+document.querySelectorAll('[data-nav]').forEach(group => {
+  group.querySelectorAll('.side-tab').forEach(tab => {
+    tab.onclick = () => {
+      group.querySelectorAll('.side-tab').forEach(t => t.classList.remove('active'));
+      tab.classList.add('active');
+      const win = tab.closest('.modal-window');
+      if (group.dataset.nav === 'stats') {
+        setStatsSubs(tab.dataset.chart);
+        drawChart(tab.dataset.chart);
+        return;
+      }
+      if (group.dataset.nav === 'demand') {
+        renderDemand(tab.dataset.demand);
+        return;
+      }
+      win.querySelectorAll('.win-pane').forEach(p => {
+        p.classList.toggle('active', p.id === tab.dataset.pane);
+      });
+    };
+  });
+});
+
+document.querySelectorAll('#popSubs .side-subtab').forEach(tab => {
+  tab.onclick = () => {
+    tab.classList.toggle('active');
+    if (!document.querySelector('#popSubs .side-subtab.active')) tab.classList.add('active');
+    document.querySelector('[data-nav="stats"] .side-tab[data-chart="pop"]').classList.add('active');
+    document.querySelectorAll('[data-nav="stats"] .side-tab').forEach(t => {
+      if (t.dataset.chart !== 'pop') t.classList.remove('active');
+    });
+    setStatsSubs('pop');
+    drawChart('pop');
+  };
+});
+
+document.querySelectorAll('[data-nav="stats"] .side-sub[data-chart-owner] .side-subtab').forEach(tab => {
+  tab.onclick = () => {
+    const group = tab.closest('.side-sub');
+    const key = group.dataset.chartOwner;
+    tab.classList.toggle('active');
+    if (!group.querySelector('.side-subtab.active')) tab.classList.add('active');
+    document.querySelectorAll('[data-nav="stats"] .side-tab').forEach(button =>
+      button.classList.toggle('active', button.dataset.chart === key));
+    setStatsSubs(key);
+    drawChart(key);
+  };
+});
+
+document.querySelectorAll('.tax-row input').forEach(input => {
+  input.oninput = () => {
+    input.parentElement.querySelector('strong').textContent = Number(input.value).toFixed(1) + '%';
+  };
+  input.onchange = () => window.chrome?.webview?.postMessage({
+    type:'financeTax',
+    category:Number(input.closest('.tax-row').dataset.taxIndex),
+    rate:Number(input.value) / 100
+  });
+});
+
+document.querySelectorAll('.maint-row input').forEach(input => {
+  input.oninput = () => {
+    const v = Number(input.value);
+    input.parentElement.querySelector('strong').textContent = v + '%';
+  };
+  input.onchange = () => window.chrome?.webview?.postMessage({
+    type:'financeFunding',
+    service:Number(input.closest('.maint-row').dataset.fundingIndex),
+    funding:Number(input.value) / 100
+  });
+});
+
+function money(n) {
+  return '$' + Math.round(n).toLocaleString('en-US');
+}
+function renderVBar(track, parts, maxTotal) {
+  track.innerHTML = '';
+  parts.forEach(p => {
+    if (p.v <= 0 || maxTotal <= 0) return;
+    const seg = document.createElement('i');
+    seg.style.height = (p.v / maxTotal * 100) + '%';
+    seg.style.background = p.color;
+    seg.dataset.name = p.name;
+    seg.dataset.val = money(p.v);
+    seg.dataset.color = p.color;
+    track.appendChild(seg);
+  });
+}
+function updateBudgetLive() {
+  const finance = window.latestFinanceSnapshot;
+  if (!finance) return;
+  const revenueNames = ['住宅税','商業税','工業税','所得税','売上税','その他収入','オフィス税'];
+  const revenueColors = ['#50d47b','#6fd18c','#a9e65f','#5ee0c8','#8fd4ff','#c8f08a','#c984ff'];
+  const expenseNames = ['教育','医療','警察','消防','道路','インフラ','その他運営'];
+  const expenseColors = ['#ffd166','#ff5a65','#8fd4ff','#ff7a84','#ffb347','#37c7ff','#9fb0c2'];
+  const incParts = (finance.revenueCategories || []).map((value, index) => ({
+    name:revenueNames[index] || `収入 ${index + 1}`, v:Number(value) || 0,
+    color:revenueColors[index] || '#74d79a'
+  }));
+  const expParts = (finance.operatingCategories || []).map((value, index) => ({
+    name:expenseNames[index] || `支出 ${index + 1}`, v:Number(value) || 0,
+    color:expenseColors[index] || '#ff7a84'
+  }));
+  if (Number(finance.capitalTotal) > 0) expParts.push({name:'建設投資',v:Number(finance.capitalTotal),color:'#ff9a4a'});
+  if (Number(finance.debtService) > 0) expParts.push({name:'債務返済',v:Number(finance.debtService),color:'#c984ff'});
+  const incTotal = incParts.reduce((s, p) => s + p.v, 0);
+  const expTotal = expParts.reduce((s, p) => s + p.v, 0);
+  document.getElementById('liveIncome').textContent = money(incTotal);
+  document.getElementById('liveExpense').textContent = money(expTotal);
+  const net = incTotal - expTotal;
+  const netEl = document.getElementById('liveNet');
+  netEl.textContent = (net >= 0 ? '+' : '') + money(net);
+  netEl.style.color = net >= 0 ? '#74d79a' : '#ff7a84';
+  const maxTotal = Math.max(incTotal, expTotal, 1);
+  renderVBar(document.getElementById('incomeStack'), incParts, maxTotal);
+  renderVBar(document.getElementById('expenseStack'), expParts, maxTotal);
+}
+window.applyFinanceSnapshot = finance => {
+  if (!finance) return;
+  window.latestFinanceSnapshot = finance;
+  const balance = Number(finance.totalBalance) || 0;
+  const setText = (id, value) => { const element = document.getElementById(id); if (element) element.textContent = value; };
+  setText('financeCash', money(Number(finance.cash) || 0));
+  setText('financeReserve', `準備金 ${money(Number(finance.reserve) || 0)}`);
+  setText('financeBalance', `${balance >= 0 ? '+' : '−'}${money(Math.abs(balance))}`);
+  const balanceElement = document.getElementById('financeBalance');
+  if (balanceElement) balanceElement.style.color = balance >= 0 ? '#74d79a' : '#ff7a84';
+  setText('financeTotals', `収入 ${money(Number(finance.revenueTotal) || 0)} / 支出 ${money(Number(finance.expenseTotal) || 0)}`);
+  setText('financeStress', `${Math.round((Number(finance.stress) || 0) * 100)}%`);
+  setText('financeDebtSummary', `債務 ${money(Number(finance.debt) || 0)}`);
+  setText('financeRevenueTotal', money(Number(finance.revenueTotal) || 0));
+  setText('financeExpenseTotal', money(Number(finance.expenseTotal) || 0));
+  setText('financeNote', balance >= 0 ? '現在の会計期間は黒字です。' : '現在の会計期間は赤字です。税率と建設支出を確認してください。');
+  const makeRows = (hostId, parts, total) => {
+    const host = document.getElementById(hostId);
+    if (!host) return;
+    host.innerHTML = parts.map(part => `<div class="fin-row"><span>${part.name}</span><div class="fin-bar"><i style="width:${total > 0 ? Math.min(100, part.v / total * 100) : 0}%;background:${part.color}"></i></div><span>${money(part.v)}</span></div>`).join('');
+  };
+  const revenueNames = ['住宅税','商業税','工業税','所得税','売上税','その他収入','オフィス税'];
+  const revenueColors = ['#50d47b','#6fd18c','#a9e65f','#5ee0c8','#8fd4ff','#c8f08a','#c984ff'];
+  const expenseNames = ['教育','医療','警察','消防','道路','インフラ','その他運営'];
+  const expenseColors = ['#ffd166','#ff5a65','#8fd4ff','#ff7a84','#ffb347','#37c7ff','#9fb0c2'];
+  const revenues = (finance.revenueCategories || []).map((v,i) => ({name:revenueNames[i],v:Number(v)||0,color:revenueColors[i]}));
+  const expenses = (finance.operatingCategories || []).map((v,i) => ({name:expenseNames[i],v:Number(v)||0,color:expenseColors[i]}));
+  if (Number(finance.capitalTotal) > 0) expenses.push({name:'建設投資',v:Number(finance.capitalTotal),color:'#ff9a4a'});
+  if (Number(finance.debtService) > 0) expenses.push({name:'債務返済',v:Number(finance.debtService),color:'#c984ff'});
+  makeRows('financeRevenueRows', revenues, Number(finance.revenueTotal) || 0);
+  makeRows('financeExpenseRows', expenses, Number(finance.expenseTotal) || 0);
+  document.querySelectorAll('.tax-row[data-tax-index]').forEach(row => {
+    const index = Number(row.dataset.taxIndex);
+    const rate = Number(finance.taxRates?.[index]) * 100;
+    if (!Number.isFinite(rate)) return;
+    row.querySelector('input').value = rate.toFixed(1);
+    row.querySelector('strong').textContent = rate.toFixed(1) + '%';
+    const effective = Number(finance.effectiveTaxRates?.[index]) * 100;
+    const effectiveLabel = row.querySelector('.policy-effective');
+    if (effectiveLabel && Number.isFinite(effective)) {
+      effectiveLabel.textContent = `実効 ${effective.toFixed(1)}%`;
+      effectiveLabel.classList.toggle('pending', Math.abs(effective - rate) >= 0.05);
+    }
+  });
+  document.querySelectorAll('.maint-row[data-funding-index]').forEach(row => {
+    const index = Number(row.dataset.fundingIndex);
+    const target = Number(finance.civicFunding?.[index]) * 100;
+    if (!Number.isFinite(target)) return;
+    row.querySelector('input').value = target.toFixed(0);
+    row.querySelector('strong').textContent = target.toFixed(0) + '%';
+    const effective = Number(finance.effectiveCivicFunding?.[index]) * 100;
+    const effectiveLabel = row.querySelector('.policy-effective');
+    if (effectiveLabel && Number.isFinite(effective)) {
+      effectiveLabel.textContent = `実効 ${effective.toFixed(0)}%`;
+      effectiveLabel.classList.toggle('pending', Math.abs(effective - target) >= 0.5);
+    }
+  });
+  setText('debtBal', money(Number(finance.debt) || 0));
+  setText('debtGdp', `収入比 ${((Number(finance.debtToRevenue) || 0) * 100).toFixed(1)}%`);
+  const health = Math.max(0, 100 - Math.round((Number(finance.stress) || 0) * 100));
+  setText('debtRate', `${health}/100`);
+  setText('debtPay', money(Number(finance.debtService) || 0));
+  const debtPayDetail = document.getElementById('debtPay')?.nextElementSibling;
+  if (debtPayDetail) debtPayDetail.textContent = `利息 ${money(Number(finance.interest) || 0)} / 元金 ${money(Number(finance.principal) || 0)}`;
+  updateBudgetLive();
+};
+const budgetTip = document.getElementById('budgetTip');
+const budgetAside = document.querySelector('.win-aside');
+budgetAside.addEventListener('mousemove', e => {
+  const seg = e.target.closest('.vbar-track i');
+  if (!seg) {
+    budgetTip.classList.remove('show');
+    return;
+  }
+  budgetTip.innerHTML = `<b style="background:${seg.dataset.color}"></b>${seg.dataset.name} ${seg.dataset.val}`;
+  const box = budgetAside.getBoundingClientRect();
+  let left = e.clientX - box.left + 10;
+  let top = e.clientY - box.top + 10;
+  budgetTip.classList.add('show');
+  const tw = budgetTip.offsetWidth;
+  const th = budgetTip.offsetHeight;
+  if (left + tw > box.width - 6) left = e.clientX - box.left - tw - 8;
+  if (top + th > box.height - 6) top = e.clientY - box.top - th - 8;
+  budgetTip.style.left = left + 'px';
+  budgetTip.style.top = top + 'px';
+});
+budgetAside.addEventListener('mouseleave', () => budgetTip.classList.remove('show'));
+let debtPayMonthly = 1329;
+let issueTerm = 10;
+function mill(n) {
+  return '$' + n.toFixed(1) + 'M';
+}
+function bondTotals() {
+  let bal = 0;
+  let interest = 0;
+  document.querySelectorAll('#bondBody tr').forEach(row => {
+    const b = Number(row.dataset.bal);
+    const r = Number(row.dataset.rate);
+    bal += b;
+    interest += b * 1e6 * r / 100 / 12;
+  });
+  return { bal, interest };
+}
+function refreshDebt() {
+  const { bal, interest } = bondTotals();
+  const principal = Math.max(200, bal * 1e6 * 0.0115 / 12);
+  debtPayMonthly = Math.round(interest + principal);
+  document.getElementById('debtBal').textContent = mill(bal);
+  document.getElementById('debtGdp').textContent = 'GDP 比 ' + Math.round(bal / 2.29) + '%';
+  document.getElementById('debtPay').textContent = money(debtPayMonthly);
+  document.getElementById('debtPay').nextElementSibling.textContent =
+    '利息 ' + money(interest) + ' / 元金 ' + money(principal);
+  const used = bal / 80 * 100;
+  document.getElementById('debtUsed').textContent = '使用 ' + used.toFixed(1) + '%';
+  document.getElementById('debtUsedBar').style.width = used + '%';
+  const rateEl = document.getElementById('debtRate');
+  if (used > 70) { rateEl.textContent = 'BBB+'; }
+  else if (used > 55) { rateEl.textContent = 'A-'; }
+  else { rateEl.textContent = 'A'; }
+  updateBudgetLive();
+}
+function offerRate() {
+  return +(4.1 + issueTerm * 0.05).toFixed(1);
+}
+function issuePreview() {
+  const amt = Number(document.getElementById('issueRange').value) / 10;
+  const rate = offerRate();
+  document.getElementById('issueAmt').textContent = mill(amt);
+  document.getElementById('offerRate').textContent = rate + '%';
+  document.getElementById('issueCost').textContent = '+' + money(amt * 1e6 * rate / 100 / 12);
+}
+document.getElementById('issueRange').oninput = issuePreview;
+document.querySelectorAll('.issue-terms button').forEach(btn => {
+  btn.onclick = () => {
+    document.querySelectorAll('.issue-terms button').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    issueTerm = Number(btn.dataset.term);
+    issuePreview();
+  };
+});
+document.getElementById('issueGo').onclick = () => {
+  const amt = Number(document.getElementById('issueRange').value) / 10;
+  const { bal } = bondTotals();
+  if (bal + amt > 80) {
+    document.getElementById('debtLog').textContent = '上限 $80.0M を超えるため発行できない。';
+    return;
+  }
+  const year = 2030 + issueTerm;
+  const rate = offerRate();
+  const tr = document.createElement('tr');
+  tr.dataset.bal = amt.toFixed(1);
+  tr.dataset.rate = String(rate);
+  tr.innerHTML = `<td>蘇我 ${year}</td><td><span class="bond-tag">新規</span></td><td>${mill(amt)}</td><td>${rate}%</td><td>${year}/12</td>`;
+  document.getElementById('bondBody').appendChild(tr);
+  document.getElementById('debtLog').textContent = mill(amt) + ' を ' + rate + '% / ' + issueTerm + '年で発行した。';
+  refreshDebt();
+};
+document.querySelectorAll('[data-debt]').forEach(btn => {
+  btn.onclick = () => {
+    const rows = [...document.querySelectorAll('#bondBody tr')];
+    if (!rows.length) return;
+    if (btn.dataset.debt === 'pay') {
+      const row = rows[0];
+      const bal = Number(row.dataset.bal);
+      const cut = Math.min(bal, 2);
+      const next = +(bal - cut).toFixed(1);
+      if (next <= 0) row.remove();
+      else {
+        row.dataset.bal = String(next);
+        row.children[2].textContent = mill(next);
+      }
+      document.getElementById('debtLog').textContent = mill(cut) + ' を繰上償還した。手元資金が減少する。';
+    } else {
+      const row = rows.reduce((a, b) => Number(b.dataset.rate) > Number(a.dataset.rate) ? b : a);
+      const old = Number(row.dataset.rate);
+      const next = Math.max(2.4, +(old - 0.4).toFixed(1));
+      row.dataset.rate = String(next);
+      row.children[3].textContent = next + '%';
+      document.getElementById('debtLog').textContent = row.children[0].textContent + ' を ' + old + '% → ' + next + '% に借り換えた。';
+    }
+    refreshDebt();
+  };
+});
+issuePreview();
+
+function filterAdvisors() {
+  const region = document.getElementById('advRegion').value;
+  const cat = document.querySelector('.modal-window[data-win="advisor"] .side-tab.active').dataset.filter;
+  let shown = 0;
+  document.querySelectorAll('#advList .adv-card').forEach(card => {
+    const catOk = cat === 'all' || card.dataset.cat === cat;
+    const regions = card.dataset.region.split(' ');
+    const regionOk = region === 'all' || regions.includes(region);
+    const vis = catOk && regionOk;
+    card.style.display = vis ? '' : 'none';
+    if (vis) shown += 1;
+  });
+  document.getElementById('advEmpty').classList.toggle('show', shown === 0);
+}
+document.getElementById('advRegion').onchange = filterAdvisors;
+document.querySelectorAll('.modal-window[data-win="advisor"] .side-tab').forEach(tab => {
+  tab.onclick = () => {
+    document.querySelectorAll('.modal-window[data-win="advisor"] .side-tab').forEach(t => t.classList.remove('active'));
+    tab.classList.add('active');
+    filterAdvisors();
+  };
+});
+
+document.querySelectorAll('.adv-act').forEach(btn => {
+  btn.onclick = () => {
+    const act = btn.dataset.act;
+    if (act === 'budget') {
+      document.querySelector('.tool[data-tool="budget"]').click();
+      return;
+    }
+    closeModal();
+    const target = document.querySelector(`.tool[data-tool="${act}"]`);
+    const fallback = document.querySelector('.tool[data-tool="build"]');
+    (target || fallback)?.click();
+  };
+});
+
+statsPeriod.onchange = () => {
+  const active = document.querySelector('[data-nav="stats"] .side-tab.active');
+  if (active) drawChart(active.dataset.chart);
+};
+
+const dataAddLayer = document.getElementById('dataAddLayer');
+function openDataAdd() {
+  document.getElementById('dataAddName').value = '';
+  document.getElementById('dataAddExpr').value = '';
+  dataAddLayer.classList.add('open');
+  document.getElementById('dataAddName').focus();
+}
+function closeDataAdd() {
+  dataAddLayer.classList.remove('open');
+}
+document.getElementById('addDataBtn').onclick = e => {
+  e.stopPropagation();
+  openDataAdd();
+};
+document.getElementById('dataAddClose').onclick = closeDataAdd;
+document.getElementById('dataAddEnter').onclick = closeDataAdd;
+dataAddLayer.addEventListener('click', e => {
+  if (e.target === dataAddLayer) closeDataAdd();
+});
+dataAddLayer.addEventListener('keydown', e => {
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    closeDataAdd();
+  }
+});
+
+const csvAddLayer = document.getElementById('csvAddLayer');
+function openCsvAdd() {
+  document.getElementById('csvAddFile').value = '';
+  document.getElementById('csvAddCol').value = '';
+  csvAddLayer.classList.add('open');
+  document.getElementById('csvAddFile').focus();
+}
+function closeCsvAdd() {
+  csvAddLayer.classList.remove('open');
+}
+document.getElementById('csvDataBtn').onclick = e => {
+  e.stopPropagation();
+  openCsvAdd();
+};
+document.getElementById('csvAddClose').onclick = closeCsvAdd;
+document.getElementById('csvAddEnter').onclick = closeCsvAdd;
+csvAddLayer.addEventListener('click', e => {
+  if (e.target === csvAddLayer) closeCsvAdd();
+});
+csvAddLayer.addEventListener('keydown', e => {
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    closeCsvAdd();
+  }
+});
+
+const cityName = document.getElementById('cityName');
+let cityNameBeforeEdit = cityName.textContent.trim();
+let cityRenameCancelled = false;
+cityName.onclick = () => {
+  cityNameBeforeEdit = cityName.textContent.trim();
+  cityRenameCancelled = false;
+  cityName.contentEditable = 'true';
+  cityName.focus();
+  const range = document.createRange();
+  range.selectNodeContents(cityName);
+  const sel = window.getSelection();
+  sel.removeAllRanges();
+  sel.addRange(range);
+};
+cityName.addEventListener('keydown', e => {
+  if (e.key === 'Enter') { e.preventDefault(); cityName.blur(); }
+  if (e.key === 'Escape') {
+    e.preventDefault();
+    cityRenameCancelled = true;
+    cityName.textContent = cityNameBeforeEdit;
+    cityName.blur();
+  }
+});
+cityName.addEventListener('blur', () => {
+  cityName.contentEditable = 'false';
+  if (cityRenameCancelled) {
+    cityRenameCancelled = false;
+    return;
+  }
+  const normalized = cityName.textContent.trim().replace(/\s+/g, ' ') || 'Metroplex';
+  const name = Array.from(normalized).slice(0, 24).join('');
+  cityName.textContent = name;
+  document.getElementById('menuCity').textContent = name;
+  window.dispatchEvent(new CustomEvent('city-name-change', { detail:{ name } }));
+});
+
+function openStatsChart(key) {
+  document.querySelectorAll('.tool').forEach(b => b.classList.remove('selected'));
+  const statsBtn = document.querySelector('.tool[data-tool="stats"]');
+  if (statsBtn) statsBtn.classList.add('selected');
+  contextDock.classList.remove('open');
+  closeArticle();
+  openModal('stats');
+  const group = document.querySelector('[data-nav="stats"]');
+  group.querySelectorAll('.side-tab').forEach(t => t.classList.toggle('active', t.dataset.chart === key));
+  setStatsSubs(key);
+  drawChart(key);
+}
+document.querySelectorAll('.metric[data-chart]').forEach(el => {
+  el.onclick = () => openStatsChart(el.dataset.chart);
+});
+
+const demandData = Object.fromEntries([
+  ['住宅', '#50d47b'], ['商業', '#6fd18c'],
+  ['工業', '#a9e65f'], ['オフィス', '#37c7ff']
+].map(([name, color]) => [name, {
+  pct:0, delta:'履歴蓄積中', tone:'シミュレーションと同期中',
+  hint:'開発条件を計算しています', color, values:[0, 0],
+  causes:['開発圧力データを待っています。']
+}]));
+
+function demandTone(value) {
+  if (value >= 70) return '開発圧力が強い';
+  if (value >= 44) return '建設基準を満たす';
+  if (value > 0) return '建設基準を下回る';
+  return '現在の開発圧力はない';
+}
+
+window.applyDemandSnapshot = snapshot => {
+  if (!snapshot || !Array.isArray(snapshot.values)) return;
+  const names = ['住宅', '商業', '工業', 'オフィス'];
+  const history = Array.isArray(snapshot.history) ? snapshot.history : [];
+  names.forEach((name, index) => {
+    const current = Math.round(Math.max(0, Math.min(1, Number(snapshot.values[index]) || 0)) * 100);
+    const rawHistory = Array.isArray(history[index]) ? history[index] : [];
+    const values = rawHistory.map(value =>
+      Math.round(Math.max(0, Math.min(1, Number(value) || 0)) * 100));
+    if (!values.length || values[values.length - 1] !== current) values.push(current);
+    while (values.length > 12) values.shift();
+    while (values.length < 2) values.unshift(current);
+    const previous = values.length > 1 ? values[values.length - 2] : current;
+    const delta = current - previous;
+    const causes = [];
+    if (Number(snapshot.infrastructureShortage) > 0.25)
+      causes.push('電力・上下水・交通などのインフラ不足が開発を抑えています。');
+    if (Number(snapshot.zoningMismatch) > 0.25)
+      causes.push('現在の需要と用意されたゾーンの用途が一致していません。');
+    if (Number(snapshot.accessibility) < 0.65)
+      causes.push('道路や公共交通からの到達性が低く、立地条件が悪化しています。');
+    if (name === '住宅' && Number(snapshot.vacancy) > 0.18)
+      causes.push('空室率が高いため、新しい住宅開発が抑制されています。');
+    if (name === '商業' && Number(snapshot.unemployment) > 0.12)
+      causes.push('失業率が高く、世帯消費と商業需要が弱まっています。');
+    if (name === '工業' && Number(snapshot.freightConstraint) > 0.20)
+      causes.push('貨物輸送の制約が工業立地を妨げています。');
+    if (!causes.length)
+      causes.push(current > 0 ? '重大な共通阻害要因は検出されていません。道路沿いの空きゾーンと敷地条件を確認してください。' :
+        '現在の経済・人口条件では、この用途の新規開発圧力はほとんどありません。');
+    Object.assign(demandData[name], {
+      pct:current,
+      delta:delta === 0 ? '前回比 0pt' : `前回比 ${delta > 0 ? '+' : '−'}${Math.abs(delta)}pt`,
+      tone:demandTone(current),
+      hint:delta > 0 ? '開発圧力は上昇傾向' : delta < 0 ? '開発圧力は低下傾向' : '開発圧力は横ばい',
+      values, causes
+    });
+    document.querySelector(`[data-demand-fill="${index}"]`)?.style.setProperty('width', `${current}%`);
+    const value = document.querySelector(`[data-demand-value="${index}"]`);
+    if (value) value.textContent = String(current);
+  });
+  const active = document.querySelector('[data-nav="demand"] .side-tab.active')?.dataset.demand;
+  if (active) renderDemand(active);
+};
+function renderDemand(key) {
+  const k = key || document.querySelector('[data-nav="demand"] .side-tab.active').dataset.demand;
+  const d = demandData[k];
+  document.getElementById('demandPct').textContent = d.pct + '%';
+  document.getElementById('demandTone').textContent = d.tone;
+  document.getElementById('demandDelta').textContent = d.delta;
+  document.getElementById('demandHint').textContent = d.hint;
+  document.getElementById('demandCause').innerHTML = d.causes.map(c => `<div class="note">${c}</div>`).join('');
+  const w = 640, h = 220, x0 = 36, y0 = 16, x1 = 620, y1 = 190;
+  const n = d.values.length;
+  const min = Math.max(0, Math.min(...d.values) - 4);
+  const max = Math.min(100, Math.max(min + 8, Math.max(...d.values) + 4));
+  const xAt = i => x0 + i * (x1 - x0) / (n - 1);
+  const yAt = v => y1 - (v - min) / (max - min) * (y1 - y0);
+  const pts = d.values.map((v, i) => `${xAt(i)},${yAt(v)}`).join(' ');
+  document.getElementById('demandChart').innerHTML = `<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="xMidYMid meet">
+    <line x1="${x0}" y1="${y1}" x2="${x1}" y2="${y1}" stroke="rgba(255,255,255,.22)"/>
+    <polygon points="${xAt(0)},${y1} ${pts} ${xAt(n-1)},${y1}" fill="${d.color}" opacity=".16"></polygon>
+    <polyline points="${pts}" fill="none" stroke="${d.color}" stroke-width="2.2" stroke-linejoin="round"></polyline>
+  </svg>`;
+}
+document.getElementById('demandBlock').onclick = () => {
+  document.querySelectorAll('.tool').forEach(b => b.classList.remove('selected'));
+  contextDock.classList.remove('open');
+  closeArticle();
+  openModal('demand');
+};
+
+const menuLayer = document.getElementById('menuLayer');
+const loadLayer = document.getElementById('loadLayer');
+const exitChoices = document.getElementById('exitChoices');
+const resetExitChoices = () => {
+  exitChoices.hidden = true;
+  document.querySelectorAll('#menuLayer > .menu-window > .menu-item').forEach(button => { button.hidden = false; });
+};
+function openMenu() {
+  resetExitChoices();
+  document.getElementById('menuCity').textContent = cityName.textContent.trim() || '蘇我';
+  document.getElementById('menuNote').textContent = '';
+  menuLayer.classList.add('open');
+}
+function closeMenu() { menuLayer.classList.remove('open'); closeLoadDialog(); resetExitChoices(); }
+let saveCatalogSignature = '';
+function applySaveCatalog(entries = []) {
+  const catalog = Array.isArray(entries) ? entries : [];
+  const available = catalog.length > 0;
+  const locale = uiLocale();
+  const englishUi = locale.toLowerCase().startsWith('en');
+  const signature = `${locale}:${JSON.stringify(catalog)}`;
+  if (signature !== saveCatalogSignature) {
+    saveCatalogSignature = signature;
+    const list = document.getElementById('loadSlotList');
+    list.replaceChildren();
+    if (!available) {
+      const empty = document.createElement('div');
+      empty.className = 'load-empty';
+      empty.textContent = englishUi ? 'No saved city is available' : '保存された都市はありません';
+      list.append(empty);
+    } else {
+      const groups = new Map();
+      catalog.forEach(entry => {
+        const key = entry.cityId || entry.cityName || 'legacy';
+        if (!groups.has(key)) groups.set(key, []);
+        groups.get(key).push(entry);
+      });
+      groups.forEach(cityEntries => {
+        const group = document.createElement('section');
+        group.className = 'load-city-group';
+        const heading = document.createElement('div');
+        heading.className = 'load-city-heading';
+        const cityNameLabel = document.createElement('strong');
+        cityNameLabel.textContent = cityEntries[0]?.cityName || 'Metroplex';
+        const cityMeta = document.createElement('span');
+        const newestPopulation = Number(cityEntries[0]?.population || 0).toLocaleString(locale);
+        cityMeta.textContent = `${newestPopulation}${englishUi ? '' : '人'}`;
+        heading.append(cityNameLabel, cityMeta);
+        group.append(heading);
+        cityEntries.forEach(entry => {
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.className = 'menu-item load-save-button';
+          button.dataset.saveId = entry.id || '';
+          const label = document.createElement('span');
+          label.className = 'load-slot-label';
+          const kind = document.createElement('span');
+          kind.className = 'load-slot-name';
+          if (entry.importedLegacy) kind.textContent = englishUi
+            ? 'Legacy Save (Migrate on Load)' : '旧セーブ（新方式へ移行）';
+          else if (entry.kind === 'manual') kind.textContent = englishUi ? 'Normal Save' : '通常保存';
+          else kind.textContent = entry.generation > 0
+            ? (englishUi ? `Autosave (${entry.generation} older)` : `オートセーブ（${entry.generation}つ前）`)
+            : (englishUi ? 'Autosave (Latest)' : 'オートセーブ（最新）');
+          const city = document.createElement('span');
+          city.className = 'load-slot-city';
+          const year = String(entry.year || 0).padStart(4, '0');
+          const month = String(entry.month || 0).padStart(2, '0');
+          city.textContent = `${Number(entry.population || 0).toLocaleString(locale)}${englishUi ? '' : '人'} · ${year}/${month}`;
+          label.append(kind, city);
+          const state = document.createElement('span');
+          state.className = 'load-slot-state';
+          const modified = Number(entry.modifiedUnixSeconds || 0) * 1000;
+          state.textContent = modified > 0
+            ? new Intl.DateTimeFormat(locale, {month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'}).format(modified)
+            : (englishUi ? 'Available' : '利用可能');
+          if (entry.recoveredBackup) state.textContent += englishUi ? ' · Backup recovered' : ' · バックアップ復旧';
+          button.append(label, state);
+          button.onclick = () => {
+            if (!button.dataset.saveId) return;
+            window.chrome?.webview?.postMessage({type:'loadSave', id:button.dataset.saveId});
+            closeLoadDialog();
+          };
+          group.append(button);
+        });
+        list.append(group);
+      });
+    }
+  }
+  titleLoad.disabled = !available;
+  const pauseLoad = document.querySelector('[data-menu="load"]');
+  if (pauseLoad) pauseLoad.disabled = !available;
+}
+function openLoadDialog() { loadLayer.classList.add('open'); }
+function closeLoadDialog() { loadLayer.classList.remove('open'); }
+document.querySelectorAll('[data-load-open]').forEach(button => button.onclick = openLoadDialog);
+document.querySelector('[data-load-close]').onclick = closeLoadDialog;
+window.syncPauseMenu = open => {
+  if (open) {
+    if (!menuLayer.classList.contains('open')) openMenu();
+  } else if (menuLayer.classList.contains('open')) closeMenu();
+};
+window.handlePauseMenuEscape = () => {
+  if (loadLayer.classList.contains('open')) {
+    closeLoadDialog();
+    return 'subview';
+  }
+  if (!menuLayer.classList.contains('open')) return '';
+  if (!exitChoices.hidden) {
+    resetExitChoices();
+    return 'subview';
+  }
+  closeMenu();
+  return 'resume';
+};
+document.getElementById('settingsBtn').onclick = openMenu;
+document.getElementById('saveBtn').onclick = () => {
+  closeMenu();
+};
+document.querySelectorAll('#menuLayer .menu-item').forEach(btn => {
+  btn.onclick = () => {
+    const act = btn.dataset.menu;
+    if (act === 'resume') { closeMenu(); return; }
+    if (act === 'exit') {
+      document.querySelectorAll('#menuLayer > .menu-window > .menu-item').forEach(button => { button.hidden = true; });
+      exitChoices.hidden = false;
+      return;
+    }
+    if (act === 'exitDesktop' || act === 'exitTitle') { closeMenu(); return; }
+    if (act === 'exitCancel') { resetExitChoices(); return; }
+    if (act === 'setting') { closeMenu(); return; }
+    if (act === 'save') {
+      document.getElementById('menuNote').textContent = '保存しました';
+      return;
+    }
+    if (act === 'load') {
+      openLoadDialog();
+      return;
+    }
+    const msg = { mods: 'MOD管理画面は準備中です。' };
+    document.getElementById('menuNote').textContent = msg[act] || '';
+  };
+});
+menuLayer.addEventListener('click', e => {
+  if (e.target === menuLayer) {
+    closeMenu();
+    window.chrome?.webview?.postMessage({ type:'control', name:'PauseResume' });
+  }
+});

@@ -403,9 +403,58 @@ if(WIN32 AND METROPLEX_ENABLE_WEB_UI)
     )
     add_custom_target(metroplex_web_ui_icon_assets
         DEPENDS "${METROPLEX_WEB_UI_ICON_PNG}" "${METROPLEX_WEB_UI_ICON_METADATA}")
+
+    find_program(METROPLEX_NPM_EXECUTABLE NAMES npm.cmd npm REQUIRED)
+    set(METROPLEX_WEB_UI_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/workplace/ui")
+    set(METROPLEX_WEB_UI_BUNDLE_DIR "${CMAKE_BINARY_DIR}/generated/web_ui/app")
+    set(METROPLEX_WEB_UI_NPM_STAMP "${CMAKE_BINARY_DIR}/generated/web_ui/npm.stamp")
+    set(METROPLEX_WEB_UI_CHECK_STAMP "${CMAKE_BINARY_DIR}/generated/web_ui/check.stamp")
+    set(METROPLEX_WEB_UI_BUNDLE_JS "${METROPLEX_WEB_UI_BUNDLE_DIR}/metroplex-ui.js")
+    set(METROPLEX_WEB_UI_BUNDLE_CSS "${METROPLEX_WEB_UI_BUNDLE_DIR}/metroplex-ui.css")
+    file(GLOB_RECURSE METROPLEX_WEB_UI_SOURCES CONFIGURE_DEPENDS
+        "${METROPLEX_WEB_UI_SOURCE_DIR}/src/*.ts"
+        "${METROPLEX_WEB_UI_SOURCE_DIR}/src/*.tsx"
+        "${METROPLEX_WEB_UI_SOURCE_DIR}/src/*.css")
+    add_custom_command(
+        OUTPUT "${METROPLEX_WEB_UI_NPM_STAMP}"
+        COMMAND "${METROPLEX_NPM_EXECUTABLE}" ci --ignore-scripts --no-audit --no-fund
+        COMMAND ${CMAKE_COMMAND} -E touch "${METROPLEX_WEB_UI_NPM_STAMP}"
+        WORKING_DIRECTORY "${METROPLEX_WEB_UI_SOURCE_DIR}"
+        DEPENDS
+            "${METROPLEX_WEB_UI_SOURCE_DIR}/package.json"
+            "${METROPLEX_WEB_UI_SOURCE_DIR}/package-lock.json"
+        COMMENT "Installing locked Metroplex Web UI build dependencies"
+        VERBATIM
+    )
+    add_custom_command(
+        OUTPUT "${METROPLEX_WEB_UI_CHECK_STAMP}"
+        COMMAND "${METROPLEX_NPM_EXECUTABLE}" run check
+        COMMAND ${CMAKE_COMMAND} -E touch "${METROPLEX_WEB_UI_CHECK_STAMP}"
+        WORKING_DIRECTORY "${METROPLEX_WEB_UI_SOURCE_DIR}"
+        DEPENDS "${METROPLEX_WEB_UI_NPM_STAMP}" ${METROPLEX_WEB_UI_SOURCES}
+            "${METROPLEX_WEB_UI_SOURCE_DIR}/tsconfig.json"
+            "${METROPLEX_WEB_UI_SOURCE_DIR}/vite.config.ts"
+        COMMENT "Type-checking and testing the modular Metroplex Web UI"
+        VERBATIM
+    )
+    add_custom_command(
+        OUTPUT "${METROPLEX_WEB_UI_BUNDLE_JS}" "${METROPLEX_WEB_UI_BUNDLE_CSS}"
+        COMMAND ${CMAKE_COMMAND} -E make_directory "${METROPLEX_WEB_UI_BUNDLE_DIR}"
+        COMMAND "${METROPLEX_NPM_EXECUTABLE}" run build -- --outDir "${METROPLEX_WEB_UI_BUNDLE_DIR}"
+        WORKING_DIRECTORY "${METROPLEX_WEB_UI_SOURCE_DIR}"
+        DEPENDS "${METROPLEX_WEB_UI_CHECK_STAMP}" ${METROPLEX_WEB_UI_SOURCES}
+            "${METROPLEX_WEB_UI_SOURCE_DIR}/vite.config.ts"
+        COMMENT "Bundling the modular Metroplex Web UI"
+        VERBATIM
+    )
+    add_custom_target(metroplex_web_ui_bundle
+        DEPENDS "${METROPLEX_WEB_UI_BUNDLE_JS}" "${METROPLEX_WEB_UI_BUNDLE_CSS}")
     add_custom_target(metroplex_web_ui_runtime_files
         COMMAND ${CMAKE_COMMAND} -E make_directory
             "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/web_ui/icons"
+            "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/web_ui/app"
+            "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/web_ui/styles"
+            "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/web_ui/legacy"
         COMMAND ${CMAKE_COMMAND} -E copy_if_different
             "${CMAKE_CURRENT_SOURCE_DIR}/workplace/final.html"
             "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/web_ui/final.html"
@@ -421,18 +470,38 @@ if(WIN32 AND METROPLEX_ENABLE_WEB_UI)
         COMMAND ${CMAKE_COMMAND} -E copy_if_different
             "${CMAKE_CURRENT_SOURCE_DIR}/workplace/web_icons.js"
             "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/web_ui/web_icons.js"
+        COMMAND ${CMAKE_COMMAND} -E copy_directory
+            "${CMAKE_CURRENT_SOURCE_DIR}/workplace/styles"
+            "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/web_ui/styles"
+        COMMAND ${CMAKE_COMMAND} -E copy_directory
+            "${CMAKE_CURRENT_SOURCE_DIR}/workplace/legacy"
+            "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/web_ui/legacy"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${METROPLEX_WEB_UI_BUNDLE_JS}"
+            "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/web_ui/app/metroplex-ui.js"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${METROPLEX_WEB_UI_BUNDLE_CSS}"
+            "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/web_ui/app/metroplex-ui.css"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${CMAKE_CURRENT_SOURCE_DIR}/third_party/react/LICENSE"
+            "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/web_ui/REACT-LICENSE.txt"
         COMMAND ${CMAKE_COMMAND} -E copy_if_different
             "${METROPLEX_WEB_UI_ICON_PNG}"
             "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/web_ui/icons/metroplex_ui_icons.png"
         COMMAND ${CMAKE_COMMAND} -E copy_if_different
             "${METROPLEX_WEB_UI_ICON_METADATA}"
             "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/web_ui/icons/metroplex_ui_icons.js"
-        DEPENDS metroplex_web_ui_icon_assets
+        DEPENDS metroplex_web_ui_icon_assets metroplex_web_ui_bundle
             "${CMAKE_CURRENT_SOURCE_DIR}/workplace/final.html"
             "${CMAKE_CURRENT_SOURCE_DIR}/workplace/bg.jpg"
             "${CMAKE_CURRENT_SOURCE_DIR}/workplace/runtime.js"
             "${CMAKE_CURRENT_SOURCE_DIR}/workplace/localization.js"
             "${CMAKE_CURRENT_SOURCE_DIR}/workplace/web_icons.js"
+            "${CMAKE_CURRENT_SOURCE_DIR}/workplace/styles/legacy.css"
+            "${CMAKE_CURRENT_SOURCE_DIR}/workplace/styles/asset-builder.css"
+            "${CMAKE_CURRENT_SOURCE_DIR}/workplace/legacy/app.js"
+            "${CMAKE_CURRENT_SOURCE_DIR}/workplace/legacy/asset-builder.js"
+            "${CMAKE_CURRENT_SOURCE_DIR}/third_party/react/LICENSE"
         VERBATIM
     )
     add_dependencies(metroplex metroplex_web_ui_runtime_files)

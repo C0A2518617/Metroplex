@@ -1,8 +1,9 @@
 # Third-party components
 
-Metroplex's runtime code currently uses only the C++ standard library and
-Windows SDK / DirectX 12 APIs. The game also redistributes the selected
-third-party content asset listed below.
+Metroplex's native runtime uses the C++ standard library and Windows SDK /
+DirectX 12 APIs. Its player-facing WebView bundle also includes the React
+runtime. The game redistributes the selected third-party components and content
+assets listed below.
 
 | Name | URL | Version | License | Use |
 | --- | --- | --- | --- | --- |
@@ -12,6 +13,10 @@ third-party content asset listed below.
 | Tracy (optional) | https://github.com/wolfpld/tracy | User-selected | BSD-3-Clause | Optional CPU profiler integration |
 | Tabler Icons | https://github.com/tabler/tabler-icons | v3.46.0 (`8ac7d81b72ece11072ef25ea9fd92e80c6f3c9fc`) | MIT | Source artwork for the Metroplex UI icon atlas |
 | Microsoft Edge WebView2 SDK | https://www.nuget.org/packages/Microsoft.Web.WebView2/ | 1.0.4078.44 | Microsoft software license | Optional HTML/CSS UI technology probe only |
+| React / React DOM | https://react.dev/ | 19.2.8 | MIT | Player-facing modular WebView UI runtime |
+| Scheduler | https://www.npmjs.com/package/scheduler | 0.27.0 | MIT | React rendering scheduler bundled into the WebView UI |
+| Node.js / npm | https://nodejs.org/ | Build toolchain | Various | Locked Web UI dependency installation |
+| TypeScript / Vite / Vitest | Project lockfile | Locked by `workplace/ui/package-lock.json` | Various permissive licenses | Web UI compilation and tests; not shipped as build tools |
 
 ## Tabler Icons
 
@@ -32,8 +37,15 @@ modification, redistribution, sublicensing, and sale, including use in a
 commercial game; it does not require Metroplex source disclosure or on-screen
 branding.
 
-vcpkg is supported as the dependency manager, but no additional third-party
-runtime code dependency is required at this stage.
+vcpkg remains available for native dependencies. Web build dependencies are
+managed separately through the committed npm lockfile.
+
+## React runtime
+
+The mandatory Web UI build bundles React, React DOM, and Scheduler into
+`web_ui/app/metroplex-ui.js`. Exact versions and integrity hashes are locked in
+`workplace/ui/package-lock.json`. Their MIT notice is retained at
+`third_party/react/LICENSE` and staged as `web_ui/REACT-LICENSE.txt`.
 
 ## Optional WebView2 UI probe
 

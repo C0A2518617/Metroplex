@@ -394,8 +394,9 @@ silently diverging:
 
 | Concern | Authoritative source | Do not edit |
 | --- | --- | --- |
-| HTML/CSS layout and interactions | `workplace/final.html` | `build/web-ui/bin/web_ui/final.html` |
-| Native bridge behavior | `workplace/runtime.js` and `engine/app/main.cpp` | staged copies under `build/` |
+| Web host and legacy DOM | `workplace/final.html`, `workplace/styles`, `workplace/legacy` | staged copies under `build/` |
+| Modular UI features | `workplace/ui/src` | generated bundles under `build/` or `workplace/ui/dist` |
+| Native bridge behavior | `workplace/ui/src/bridge`, `workplace/runtime.js`, and `engine/app/main.cpp` | staged copies under `build/` |
 | Web icon rendering | `workplace/web_icons.js` | generated/staged icon JavaScript |
 | Semantic icon selection | `assets_source/ui/icons/icon_manifest.inc` | generated PNG, JS, or `.masset` |
 | Simulation and saved state | C++ systems under `engine/` | DOM state or JavaScript calculations |

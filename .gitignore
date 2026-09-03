@@ -32,3 +32,5 @@ __pycache__/
 
 # Local environment files
 .env
+/workplace/ui/node_modules/
+/workplace/ui/dist/

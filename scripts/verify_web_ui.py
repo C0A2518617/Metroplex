@@ -73,11 +73,20 @@ def main() -> int:
     html_path = web_root / "final.html"
     localization_path = web_root / "localization.js"
     icon_runtime_path = web_root / "web_icons.js"
+    legacy_app_path = web_root / "legacy" / "app.js"
+    legacy_asset_builder_path = web_root / "legacy" / "asset-builder.js"
+    legacy_css_path = web_root / "styles" / "legacy.css"
+    asset_builder_css_path = web_root / "styles" / "asset-builder.css"
+    modular_app_path = web_root / "app" / "metroplex-ui.js"
+    modular_css_path = web_root / "app" / "metroplex-ui.css"
+    react_license_path = web_root / "REACT-LICENSE.txt"
     native_atlas_path = build_dir / "bin" / "assets" / "ui" / "icons" / "metroplex_ui_icons.masset"
 
     check = Verification()
     required = (manifest, metadata_path, png_path, html_path, localization_path,
-                icon_runtime_path, native_atlas_path)
+                icon_runtime_path, legacy_app_path, legacy_asset_builder_path,
+                legacy_css_path, asset_builder_css_path, modular_app_path,
+                modular_css_path, react_license_path, native_atlas_path)
     for path in required:
         check.require(path.is_file(), f"required file is missing: {path}")
     if check.errors:
@@ -91,6 +100,16 @@ def main() -> int:
         html = html_path.read_text(encoding="utf-8")
         localization = localization_path.read_text(encoding="utf-8")
         icon_runtime = icon_runtime_path.read_text(encoding="utf-8")
+        legacy_app = legacy_app_path.read_text(encoding="utf-8")
+        legacy_asset_builder = legacy_asset_builder_path.read_text(encoding="utf-8")
+        legacy_css = legacy_css_path.read_text(encoding="utf-8")
+        asset_builder_css = asset_builder_css_path.read_text(encoding="utf-8")
+        modular_app = modular_app_path.read_text(encoding="utf-8")
+        modular_css = modular_css_path.read_text(encoding="utf-8")
+        react_license = react_license_path.read_text(encoding="utf-8")
+        ui_source = "\n".join((html, legacy_app, legacy_asset_builder,
+                               legacy_css, asset_builder_css, modular_app,
+                               modular_css))
         native_app = (root / "engine/app/main.cpp").read_text(encoding="utf-8")
         native_renderer = (root / "engine/graphics/dx12/dx12_renderer.cpp").read_text(encoding="utf-8")
         width, height, color_type = read_png_header(png_path)
@@ -140,12 +159,12 @@ def main() -> int:
     check.require(not missing_static_translations,
                   "English UI is missing static translations: " +
                   repr(missing_static_translations[:10]))
-    check.require(all(token in html for token in (
+    check.require(all(token in ui_source for token in (
                       'id="systemSettingsLayer"', 'id="systemLanguage"',
                       'id="settingsFullscreen"', 'data-system-control="SettingsFullscreen"',
                       '<script src="localization.js"></script>')),
                   "Web settings are missing the Japanese/English language selector")
-    check.require(all(token in html for token in (
+    check.require(all(token in ui_source for token in (
                       'data-ui-theme="civic95"',
                       'Complete Civic Desktop 95 surface migration',
                       '.modal-window,\n.article-window,\n.data-window,\n.menu-window,',
@@ -154,8 +173,31 @@ def main() -> int:
                   "player-facing Web surfaces have regressed from the unified Civic Desktop 95 theme")
     check.require(html.index('src="localization.js"') < html.index('src="runtime.js"'),
                   "localization must load before the native WebView runtime")
-    runtime = (web_root / "runtime.js").read_text(encoding="utf-8")
     check.require(all(token in html for token in (
+                      'href="styles/legacy.css"', 'href="app/metroplex-ui.css"',
+                      'id="metroplexFeatureRoot"', 'src="legacy/app.js"',
+                      'type="module" src="app/metroplex-ui.js"')),
+                  "host document is missing modular or transitional UI assets")
+    check.require('../bg.jpg' in legacy_css and 'url("bg.jpg")' not in legacy_css,
+                  "extracted legacy CSS no longer resolves the staged background")
+    check.require(re.search(r'<script(?![^>]*\bsrc=)[^>]*>', html) is None and
+                  '<style' not in html,
+                  "host document has regained inline script or style ownership")
+    check.require(all(token in modular_app for token in (
+                      'rail.track.double', 'rail.station.surface',
+                      'rail.service.rapid', 'protocolVersion')) and
+                  '.mp-feature-tray' in modular_css,
+                  "modular transport feature or typed bridge is missing from the bundle")
+    check.require('MIT License' in react_license and 'Meta Platforms' in react_license,
+                  "bundled React runtime is missing its distribution notice")
+    check.require('window.MetroplexUI?.openFeature(key)' in legacy_app and
+                  'window.MetroplexUI?.closeFeature()' in legacy_app,
+                  "legacy construction navigation is not routed through the feature registry")
+    check.require(all(token in native_app for token in (
+                      r'\"protocolVersion\":1', r'\"modularTransportUi\":true')),
+                  "native snapshots do not advertise the versioned modular UI contract")
+    runtime = (web_root / "runtime.js").read_text(encoding="utf-8")
+    check.require(all(token in ui_source for token in (
                       'window.syncPauseMenu', 'window.handlePauseMenuEscape',
                       "window.chrome?.webview?.postMessage({ type:'control', name:'PauseResume' })")) and
                   all(token in runtime for token in (
@@ -166,7 +208,7 @@ def main() -> int:
                   "pause menu is not fully owned and synchronized by the WebView UI")
     check.require("setting: 'PauseSettings'" in runtime and "exit: 'PauseExit'" not in runtime,
                   "Web pause settings are not routed to the authoritative Web settings screen")
-    check.require(all(token in html for token in (
+    check.require(all(token in ui_source for token in (
                       'id="newWorldLayer"', 'id="systemSettingsLayer"',
                       'id="demoEndingLayer"', 'window.applySystemScreens',
                       'data-system-control="NewGameConfirm"',
@@ -182,21 +224,21 @@ def main() -> int:
                   "New World, settings, or demo-ending still depend on the legacy native UI")
     check.require('sourceText(contextChip.textContent' in runtime and
                   'sourceText(genreChip.textContent)' in runtime and
-                  'uiSource(document.querySelector' in html,
+                  'uiSource(document.querySelector' in ui_source,
                   "localized labels are still being used as gameplay command identifiers")
-    check.require('id="tutorialCard"' in html and 'updateTutorial' in runtime,
+    check.require('id="tutorialCard"' in ui_source and 'updateTutorial' in runtime,
                   "Web UI is missing the native tutorial presentation bridge")
     check.require('https://metroplex.local/' in (root / "engine/platform/windows/webview2_host.cpp").read_text(encoding="utf-8"),
                   "WebView host is not using the same-origin virtual host")
-    check.require('latestDevelopmentRejectionDelta = delta.some(value => value > 0) ? delta : current' not in html,
+    check.require('latestDevelopmentRejectionDelta = delta.some(value => value > 0) ? delta : current' not in ui_source,
                   "zoning status revives cumulative historical rejection reasons")
-    check.require('まず住宅ゾーンが必要' in html and 'powerService' in html and 'developmentAttempts' in html,
+    check.require('まず住宅ゾーンが必要' in ui_source and 'powerService' in ui_source and 'developmentAttempts' in ui_source,
                   "zoning status is missing actionable empty-city or live utility diagnostics")
     check.require(all(token in native_app for token in (
                       "power_network.generators().empty()", "water_network.sources().empty()",
                       "sewage_network.treatments().empty()")),
                   "city status treats zero demand as unmeasured even when utility service is installed")
-    check.require(all(f'data-view-control="{name}"' in html for name in (
+    check.require(all(f'data-view-control="{name}"' in ui_source for name in (
                       'DataDevelopment', 'DataLandValue', 'DataTransportation', 'DataRail',
                       'DataFreight', 'DataUtilities', 'DataCivic', 'DataEconomy')) and
                   all(f'if (name == "{name}")' in native_app for name in (
@@ -205,7 +247,7 @@ def main() -> int:
                   "document.createElement('button')" in runtime and 'statusViews' in runtime,
                   "info views or city-status shortcuts are not connected to authoritative controls")
     check.require('[0, 1, 2, 10][index]' in runtime and
-                  '2倍速（2キー）' in html,
+                  '2倍速（2キー）' in ui_source,
                   "simulation controls still jump directly from normal to maximum speed")
     check.require('visual_finance_config.accounting_period_ticks =' in native_app and
                   'game::realtime_ticks_per_city_month' in native_app and
@@ -216,33 +258,33 @@ def main() -> int:
                   'set_city_name(std::string name' in
                       (root / "engine/game/game_session.cpp").read_text(encoding="utf-8"),
                   "city rename is still presentation-only")
-    check.require('data-tool="districts" disabled' in html and
-                  "b.disabled = key !== 'rail'" in html,
+    check.require('data-tool="districts" disabled' in ui_source and
+                  "b.disabled = key !== 'rail'" in ui_source,
                   "unavailable districts or transport modes still look actionable")
-    check.require(all(token in html for token in (
+    check.require(all(token in ui_source for token in (
                       'data-chart="zoning"', 'id="zoningSubs"', 'id="jobSubs"',
                       'zoningResidentialTotal', 'zoningOfficeProperties',
                       'jobsCommercialAvailable', 'jobsOfficeFilled')),
                   "statistics UI is missing zoning or R/C/I/O employment series controls")
-    check.require(all(token in html for token in (
+    check.require(all(token in ui_source for token in (
                       'data-chart="labour"', 'data-chart="unemployment"',
                       'id="housingSubs"', 'id="vacancySubs"', 'id="demandSubs"',
                       'id="rejectionSubs"', 'id="financeFlowSubs"',
                       'unemployedCount', 'jobVacancies', 'vacancyResidential',
                       'demandOffice', 'rejectionPressure', 'revenue', 'expenses')),
                   "statistics UI is missing labor, housing, demand, or finance history controls")
-    check.require(all(token in html for token in (
+    check.require(all(token in ui_source for token in (
                       'id="statsPeriod"', '<option value="36">直近3年</option>',
                       '<option value="120">直近10年</option>', '<option value="0">全履歴</option>',
                       'min = min < 0 ? min - pad', 'const fillBase = min <= 0 && max >= 0 ? yAt(0) : y1')),
                   "statistics UI is missing selectable history periods or signed-axis rendering")
-    check.require(all(token in html for token in (
+    check.require(all(token in ui_source for token in (
                       'id="chartCompare"', 'id="statsScaleLabel"',
                       'let chartComparisonMonth = null', 'function formatDelta(',
                       'id="chartCompareMarker"', 'comparisonIndex',
                       "statsChart.addEventListener('click'")),
                   "statistics UI is missing pinned before/after comparison or scale readout")
-    check.require(all(token in html for token in (
+    check.require(all(token in ui_source for token in (
                       'function formatComparisonDetail(',
                       'function formatTooltipComparison(',
                       'function formatPolicyAnnotation(',
@@ -251,19 +293,19 @@ def main() -> int:
                       'changed from ${before} to ${after}',
                       '基準値 ${formatVal(baseline',
                       'Baseline ${formatVal(baseline')) and
-                  '政策: ${annotation.label}' not in html and
-                  "return '±0'" not in html,
+                  '政策: ${annotation.label}' not in ui_source and
+                  "return '±0'" not in ui_source,
                   "statistics copy has regressed to mixed-language fragments or ambiguous deltas")
-    check.require(all(token in html for token in (
+    check.require(all(token in ui_source for token in (
                       'data-series="childPopulation"', 'data-series="workingAgePopulation"',
                       'data-series="seniorPopulation"', 'data-chart="gdp"',
                       'data-chart="landValue"', 'id="landValueSubs"',
                       'id="chartEmpty"', 'id="chartSummary"',
                       'function drawChart(key)', 'availableCount === 0',
                       'nonnegativeHistory')) and
-                  'GDP（未接続）' not in html and '地価（未接続）' not in html,
+                  'GDP（未接続）' not in ui_source and '地価（未接続）' not in ui_source,
                   "statistics UI still has disconnected age, output, land-value, or fake empty-history graphs")
-    check.require('.slice(-12)' not in html,
+    check.require('.slice(-12)' not in ui_source,
                   "statistics UI still discards retained history before period selection")
     check.require(all(token in native_app for token in (
                       'for (std::size_t sample = 0U; sample < series.size(); ++sample)',
@@ -291,12 +333,12 @@ def main() -> int:
                       '"landValueCommercial"', '"landValueIndustrial"',
                       '"landValueOffice"', '"landValueGeneral"')),
                   "native history snapshot is missing age, output, or land-value series")
-    check.require(all(token in html for token in (
+    check.require(all(token in ui_source for token in (
                       'data-chart="policyTax"', 'data-chart="policyFunding"',
                       'data-funding-index="0"', 'type:\'financeFunding\'',
                       'id="chartAnnotations"', 'policyAnnotations',
                       'effectiveTaxRates', 'effectiveCivicFunding')) and
-                  '維持費の個別設定はまだシミュレーションへ接続されていません' not in html,
+                  '維持費の個別設定はまだシミュレーションへ接続されていません' not in ui_source,
                   "city-management alpha is missing connected service budgets, effective policy values, or graph annotations")
     check.require(all(token in native_app for token in (
                       '"financeFunding"', 'SetFundingCommand',
@@ -304,7 +346,7 @@ def main() -> int:
                       '"fundingEducationTarget"', '"fundingEducationEffective"',
                       'policyTransitionActive')),
                   "native city-management bridge is missing delayed policy history or service-budget commands")
-    check.require(all(token in html for token in (
+    check.require(all(token in ui_source for token in (
                       'data-chart="policyOutcomes"', 'id="policyOutcomeSubs"',
                       'outcomePublicSafety', 'outcomeHealth', 'outcomeHumanCapital',
                       'outcomeFireService', 'outcomePoliceService')) and

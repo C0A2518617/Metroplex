@@ -24,7 +24,7 @@ The layout is anchored and resolution-independent. It is validated at 1280×720,
 - Right side: the combined command/advisor/news city feed or the selected entity's inspector.
 - Management layer: dimmed statistics, finance, municipality, rail-service, notification, settings, menu, and setup modals.
 
-`engine/ui/production_ui.*` defines reusable fallback widgets and the native read models. `workplace/runtime.js` owns the WebView bridge binding, `workplace/localization.js` owns the presentation locale, and `workplace/final.html` owns the player-facing layout and presentation-only formatting.
+`engine/ui/production_ui.*` defines reusable fallback widgets and the native read models. `workplace/runtime.js` remains the compatibility bridge for legacy surfaces, `workplace/localization.js` owns the presentation locale, and `workplace/final.html` is the stable host document. New feature slices use the typed bridge and state boundaries under `workplace/ui`; transitional styles and behavior live under `workplace/styles` and `workplace/legacy`. See `docs/UI_ARCHITECTURE.md`.
 
 ## Input ownership
 
