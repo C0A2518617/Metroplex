@@ -71,6 +71,7 @@ document.querySelectorAll('[data-title-control]').forEach(button => {
 });
 const uiSource = value => window.MetroplexI18n?.source(value) || String(value ?? '');
 const uiLocale = () => window.MetroplexI18n?.locale || 'ja-JP';
+const uiString = (ja, en) => uiLocale().toLowerCase().startsWith('ja') ? ja : en;
 const uiText = value => window.MetroplexI18n?.text(value) || String(value ?? '');
 const updateMetroplexCursorMode = () => {
   const selectedTool = document.querySelector('.tool.selected')?.dataset.tool;
@@ -103,7 +104,15 @@ function togglePanel(id, force) {
   const shouldOpen = force === undefined ? !el.classList.contains('open') : force;
   el.classList.toggle('open', shouldOpen);
 }
-heatBtn.onclick = () => togglePanel('heatmapPanel');
+heatBtn.onclick = () => {
+  const opening = !document.getElementById('heatmapPanel').classList.contains('open');
+  if (opening) {
+    window.MetroplexUI?.closeFeature();
+    contextDock.classList.remove('open');
+    closeModal();
+  }
+  togglePanel('heatmapPanel');
+};
 feedBtn.onclick = () => {
   closeRoutePanel();
   togglePanel('feedPanel');
@@ -126,8 +135,15 @@ function pushToast({ title, tag, tier, feed, liveItem, linger }) {
   if (linger !== false) setTimeout(() => { if (el.parentNode) remove(); }, linger || (tier === 'crucial' ? 12000 : 5000));
 }
 
-mapBtn.onclick = () => overview.classList.toggle('active');
-overview.onclick = () => overview.classList.remove('active');
+// Overview visibility follows the authoritative native camera state. Direct
+// DOM toggles previously exposed a static screenshot instead of the city.
+mapBtn.onclick = () => {
+  window.MetroplexUI?.closeFeature();
+  contextDock.classList.remove('open');
+  togglePanel('heatmapPanel', false);
+  closeModal();
+};
+overview.onclick = () => {};
 
 const toolData = {
   roads: {
@@ -236,7 +252,7 @@ function constructionItemMeta(tool, genre, label, item = {}) {
   if (tool === 'roads') {
     const capacity = genre === 'Highway' ? '高速・大容量' :
       genre === 'Arterial' ? '幹線・大容量' : genre === 'Collector' ? '集散・中容量' : '生活道路';
-    return { implemented:true, price:'基本 $220 / 区間', upkeep:'$3+ / 会計期', capacity,
+    return { implemented:true, price:'$11 / m', upkeep:'$3+ / 会計期', capacity,
       footprint:'道路幅による', condition:'勾配・建物・既存網を自動判定', summary:'確定前に延長・土工込み総額を表示' };
   }
   if (tool === 'zones') return { implemented:true, price:'$0', upkeep:'$0', capacity:'需要による',
@@ -475,7 +491,6 @@ document.querySelectorAll('.tool').forEach(btn => {
     const key = btn.dataset.tool;
     if (key === 'map') {
       window.MetroplexUI?.closeFeature();
-      overview.classList.add('active');
       contextDock.classList.remove('open');
       closeModal();
       return;
@@ -2492,23 +2507,40 @@ function renderVBar(track, parts, maxTotal) {
     track.appendChild(seg);
   });
 }
+function budgetCategoryNames() {
+  return {
+    revenue:[
+      uiString('住宅税', 'Residential Tax'), uiString('商業税', 'Commercial Tax'),
+      uiString('工業税', 'Industrial Tax'), uiString('所得税', 'Income Tax'),
+      uiString('売上税', 'Sales Tax'), uiString('その他収入', 'Other Revenue'),
+      uiString('オフィス税', 'Office Tax')
+    ],
+    expense:[
+      uiString('教育', 'Education'), uiString('医療', 'Healthcare'),
+      uiString('警察', 'Police'), uiString('消防', 'Fire'),
+      uiString('道路', 'Roads'), uiString('インフラ', 'Utilities'),
+      uiString('その他運営', 'Other Operations')
+    ]
+  };
+}
 function updateBudgetLive() {
   const finance = window.latestFinanceSnapshot;
   if (!finance) return;
-  const revenueNames = ['住宅税','商業税','工業税','所得税','売上税','その他収入','オフィス税'];
+  const names = budgetCategoryNames();
+  const revenueNames = names.revenue;
   const revenueColors = ['#50d47b','#6fd18c','#a9e65f','#5ee0c8','#8fd4ff','#c8f08a','#c984ff'];
-  const expenseNames = ['教育','医療','警察','消防','道路','インフラ','その他運営'];
+  const expenseNames = names.expense;
   const expenseColors = ['#ffd166','#ff5a65','#8fd4ff','#ff7a84','#ffb347','#37c7ff','#9fb0c2'];
   const incParts = (finance.revenueCategories || []).map((value, index) => ({
-    name:revenueNames[index] || `収入 ${index + 1}`, v:Number(value) || 0,
+    name:revenueNames[index] || uiString(`収入 ${index + 1}`, `Revenue ${index + 1}`), v:Number(value) || 0,
     color:revenueColors[index] || '#74d79a'
   }));
   const expParts = (finance.operatingCategories || []).map((value, index) => ({
-    name:expenseNames[index] || `支出 ${index + 1}`, v:Number(value) || 0,
+    name:expenseNames[index] || uiString(`支出 ${index + 1}`, `Expense ${index + 1}`), v:Number(value) || 0,
     color:expenseColors[index] || '#ff7a84'
   }));
-  if (Number(finance.capitalTotal) > 0) expParts.push({name:'建設投資',v:Number(finance.capitalTotal),color:'#ff9a4a'});
-  if (Number(finance.debtService) > 0) expParts.push({name:'債務返済',v:Number(finance.debtService),color:'#c984ff'});
+  if (Number(finance.capitalTotal) > 0) expParts.push({name:uiString('建設投資', 'Capital Construction'),v:Number(finance.capitalTotal),color:'#ff9a4a'});
+  if (Number(finance.debtService) > 0) expParts.push({name:uiString('債務返済', 'Debt Service'),v:Number(finance.debtService),color:'#c984ff'});
   const incTotal = incParts.reduce((s, p) => s + p.v, 0);
   const expTotal = expParts.reduce((s, p) => s + p.v, 0);
   document.getElementById('liveIncome').textContent = money(incTotal);
@@ -2527,29 +2559,32 @@ window.applyFinanceSnapshot = finance => {
   const balance = Number(finance.totalBalance) || 0;
   const setText = (id, value) => { const element = document.getElementById(id); if (element) element.textContent = value; };
   setText('financeCash', money(Number(finance.cash) || 0));
-  setText('financeReserve', `準備金 ${money(Number(finance.reserve) || 0)}`);
+  setText('financeReserve', `${uiString('準備金', 'Reserves')} ${money(Number(finance.reserve) || 0)}`);
   setText('financeBalance', `${balance >= 0 ? '+' : '−'}${money(Math.abs(balance))}`);
   const balanceElement = document.getElementById('financeBalance');
   if (balanceElement) balanceElement.style.color = balance >= 0 ? '#74d79a' : '#ff7a84';
-  setText('financeTotals', `収入 ${money(Number(finance.revenueTotal) || 0)} / 支出 ${money(Number(finance.expenseTotal) || 0)}`);
+  setText('financeTotals', `${uiString('収入', 'Revenue')} ${money(Number(finance.revenueTotal) || 0)} / ${uiString('支出', 'Expenses')} ${money(Number(finance.expenseTotal) || 0)}`);
   setText('financeStress', `${Math.round((Number(finance.stress) || 0) * 100)}%`);
-  setText('financeDebtSummary', `債務 ${money(Number(finance.debt) || 0)}`);
+  setText('financeDebtSummary', `${uiString('債務', 'Debt')} ${money(Number(finance.debt) || 0)}`);
   setText('financeRevenueTotal', money(Number(finance.revenueTotal) || 0));
   setText('financeExpenseTotal', money(Number(finance.expenseTotal) || 0));
-  setText('financeNote', balance >= 0 ? '現在の会計期間は黒字です。' : '現在の会計期間は赤字です。税率と建設支出を確認してください。');
+  setText('financeNote', balance >= 0 ?
+    uiString('現在の会計期間は黒字です。', 'The current accounting period is in surplus.') :
+    uiString('現在の会計期間は赤字です。税率と建設支出を確認してください。', 'The current accounting period is in deficit. Review tax rates and construction spending.'));
   const makeRows = (hostId, parts, total) => {
     const host = document.getElementById(hostId);
     if (!host) return;
     host.innerHTML = parts.map(part => `<div class="fin-row"><span>${part.name}</span><div class="fin-bar"><i style="width:${total > 0 ? Math.min(100, part.v / total * 100) : 0}%;background:${part.color}"></i></div><span>${money(part.v)}</span></div>`).join('');
   };
-  const revenueNames = ['住宅税','商業税','工業税','所得税','売上税','その他収入','オフィス税'];
+  const names = budgetCategoryNames();
+  const revenueNames = names.revenue;
   const revenueColors = ['#50d47b','#6fd18c','#a9e65f','#5ee0c8','#8fd4ff','#c8f08a','#c984ff'];
-  const expenseNames = ['教育','医療','警察','消防','道路','インフラ','その他運営'];
+  const expenseNames = names.expense;
   const expenseColors = ['#ffd166','#ff5a65','#8fd4ff','#ff7a84','#ffb347','#37c7ff','#9fb0c2'];
   const revenues = (finance.revenueCategories || []).map((v,i) => ({name:revenueNames[i],v:Number(v)||0,color:revenueColors[i]}));
   const expenses = (finance.operatingCategories || []).map((v,i) => ({name:expenseNames[i],v:Number(v)||0,color:expenseColors[i]}));
-  if (Number(finance.capitalTotal) > 0) expenses.push({name:'建設投資',v:Number(finance.capitalTotal),color:'#ff9a4a'});
-  if (Number(finance.debtService) > 0) expenses.push({name:'債務返済',v:Number(finance.debtService),color:'#c984ff'});
+  if (Number(finance.capitalTotal) > 0) expenses.push({name:uiString('建設投資', 'Capital Construction'),v:Number(finance.capitalTotal),color:'#ff9a4a'});
+  if (Number(finance.debtService) > 0) expenses.push({name:uiString('債務返済', 'Debt Service'),v:Number(finance.debtService),color:'#c984ff'});
   makeRows('financeRevenueRows', revenues, Number(finance.revenueTotal) || 0);
   makeRows('financeExpenseRows', expenses, Number(finance.expenseTotal) || 0);
   document.querySelectorAll('.tax-row[data-tax-index]').forEach(row => {
@@ -2561,7 +2596,7 @@ window.applyFinanceSnapshot = finance => {
     const effective = Number(finance.effectiveTaxRates?.[index]) * 100;
     const effectiveLabel = row.querySelector('.policy-effective');
     if (effectiveLabel && Number.isFinite(effective)) {
-      effectiveLabel.textContent = `実効 ${effective.toFixed(1)}%`;
+      effectiveLabel.textContent = `${uiString('実効', 'Effective')} ${effective.toFixed(1)}%`;
       effectiveLabel.classList.toggle('pending', Math.abs(effective - rate) >= 0.05);
     }
   });
@@ -2574,17 +2609,17 @@ window.applyFinanceSnapshot = finance => {
     const effective = Number(finance.effectiveCivicFunding?.[index]) * 100;
     const effectiveLabel = row.querySelector('.policy-effective');
     if (effectiveLabel && Number.isFinite(effective)) {
-      effectiveLabel.textContent = `実効 ${effective.toFixed(0)}%`;
+      effectiveLabel.textContent = `${uiString('実効', 'Effective')} ${effective.toFixed(0)}%`;
       effectiveLabel.classList.toggle('pending', Math.abs(effective - target) >= 0.5);
     }
   });
   setText('debtBal', money(Number(finance.debt) || 0));
-  setText('debtGdp', `収入比 ${((Number(finance.debtToRevenue) || 0) * 100).toFixed(1)}%`);
+  setText('debtGdp', `${uiString('収入比', 'Share of Revenue')} ${((Number(finance.debtToRevenue) || 0) * 100).toFixed(1)}%`);
   const health = Math.max(0, 100 - Math.round((Number(finance.stress) || 0) * 100));
   setText('debtRate', `${health}/100`);
   setText('debtPay', money(Number(finance.debtService) || 0));
   const debtPayDetail = document.getElementById('debtPay')?.nextElementSibling;
-  if (debtPayDetail) debtPayDetail.textContent = `利息 ${money(Number(finance.interest) || 0)} / 元金 ${money(Number(finance.principal) || 0)}`;
+  if (debtPayDetail) debtPayDetail.textContent = `${uiString('利息', 'Interest')} ${money(Number(finance.interest) || 0)} / ${uiString('元金', 'Principal')} ${money(Number(finance.principal) || 0)}`;
   updateBudgetLive();
 };
 const budgetTip = document.getElementById('budgetTip');

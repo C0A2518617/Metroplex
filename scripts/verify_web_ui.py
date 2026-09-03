@@ -111,6 +111,7 @@ def main() -> int:
                                legacy_css, asset_builder_css, modular_app,
                                modular_css))
         native_app = (root / "engine/app/main.cpp").read_text(encoding="utf-8")
+        corridor_definition = (root / "engine/corridor/corridor_definition.h").read_text(encoding="utf-8")
         native_renderer = (root / "engine/graphics/dx12/dx12_renderer.cpp").read_text(encoding="utf-8")
         width, height, color_type = read_png_header(png_path)
     except (OSError, UnicodeError, ValueError) as error:
@@ -266,6 +267,33 @@ def main() -> int:
                       'DataFreight', 'DataUtilities', 'DataCivic', 'DataEconomy')) and
                   "document.createElement('button')" in runtime and 'statusViews' in runtime,
                   "info views or city-status shortcuts are not connected to authoritative controls")
+    check.require(all(token in html for token in (
+                      'id="infoViewLegend"', 'id="infoViewRamp"', 'id="infoViewMin"',
+                      'id="infoViewMid"', 'id="infoViewMax"')) and
+                  all(token in runtime for token in (
+                      'viewDefinitions', 'state.activeDataView', "button.setAttribute('aria-pressed'")) and
+                  all(token in native_app for token in (
+                      'rail_ridership_overlay_mesh(', 'ui::DataMetric::RailRidership',
+                      'player_ui.active_option == ui::UiControlId::DataRail')),
+                  "info views are missing their live legend, selected state, or rail overlay")
+    check.require(all(token in runtime for token in (
+                      "#mapBtn, #overview", 'Boolean(state.overviewActive)')) and
+                  all(token in native_app for token in (
+                      r'\"overviewActive\":', 'camera_maximum_world_height()',
+                      'overview_return_world_height = camera.world_height')) and
+                  re.search(r'#overview\s*\{[^}]*\burl\(', legacy_css, re.DOTALL) is None,
+                  "city overview has regressed to a presentation-only image")
+    check.require('road_construction_reference_length_metres = 20.0' in corridor_definition and
+                  'road_construction_cost(' in corridor_definition and
+                  'preview.distance, reference_cost' in native_app and
+                  '$11 / m' in ui_source and '$220 / segment' not in ui_source and
+                  '$220 / \u533a\u9593' not in ui_source,
+                  "road construction pricing is not consistently length-based")
+    check.require(all(token in legacy_app for token in (
+                      "uiString('\u5b9f\u52b9', 'Effective')",
+                      "uiString('\u4f4f\u5b85\u7a0e', 'Residential Tax')",
+                      "uiString('\u5229\u606f', 'Interest')")),
+                  "live finance labels can still mix Japanese into the English UI")
     check.require('[0, 1, 2, 10][index]' in runtime and
                   '2倍速（2キー）' in ui_source,
                   "simulation controls still jump directly from normal to maximum speed")

@@ -52,7 +52,7 @@ export function RoadsTray({ close }: FeatureProps) {
     if (!entry || category === "parking") return { items:[] as CompactItem[], planned:[...(entry?.[english ? "en" : "labels"] ?? [])] };
     const names = entry[english ? "en" : "labels"];
     const item: CompactItem = {
-      id:`road.${category}`, label:names[0], price:english ? "Base $220 / segment" : "基本 $220 / 区間",
+      id:`road.${category}`, label:names[0], price:english ? "$11 / m" : "$11 / m",
       summary:english ? "Shows length and earthwork cost before confirmation" : "確定前に延長・土工込み総額を表示",
       upkeep:english ? "$3+ / period" : "$3+ / 会計期", capacity:english ? entry.capacity.replace("生活道路", "Local access").replace("集散・中容量", "Collector · medium").replace("幹線・大容量", "Arterial · high").replace("高速・大容量", "High-speed · high") : entry.capacity,
       footprint:english ? "Depends on road width" : "道路幅による", condition:english ? "Checks grade, buildings and network" : "勾配・建物・既存網を自動判定",

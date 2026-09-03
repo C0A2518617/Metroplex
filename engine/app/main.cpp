@@ -1338,6 +1338,30 @@ metroplex::graphics::RoadRenderMesh outcome_overlay_mesh(
     return mesh;
 }
 
+metroplex::graphics::RoadRenderMesh rail_ridership_overlay_mesh(
+    const metroplex::rail::RailNetwork& network,
+    const metroplex::terrain::TerrainHeightfield* terrain) {
+    metroplex::graphics::RoadRenderMesh mesh;
+    const auto& definition = metroplex::ui::data_view_definition(
+        metroplex::ui::DataMetric::RailRidership);
+    for (const auto& service : network.services()) {
+        if (service.route_edges.empty()) continue;
+        const auto normalized = metroplex::ui::normalize_data_value(
+            definition, service.ridership_per_hour);
+        const auto sampled = metroplex::ui::sample_color_ramp(
+            definition, normalized);
+        const std::array color{sampled.red, sampled.green, sampled.blue,
+            std::max(0.62F, sampled.alpha)};
+        const auto part = service.stop_points.empty() ?
+            metroplex::graphics::build_rail_service_preview_mesh(network,
+                service.route_edges, service.stops, color, terrain) :
+            metroplex::graphics::build_rail_service_preview_mesh(network,
+                service.route_edges, service.stop_points, color, terrain);
+        if (!append_rail_preview_mesh(mesh, part)) break;
+    }
+    return mesh;
+}
+
 metroplex::transport::RoadNetworkSource make_render_fixture(std::uint64_t count, bool curves) {
     using namespace metroplex::transport;
     RoadNetworkSource source;
@@ -4868,9 +4892,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 preview.edit.failure = transport::RoadEditFailure::None;
                 preview.edit.error.clear();
             }
-            const auto unit_cost = runtime == nullptr ? visual_finance.config().capital_cost_per_road_segment :
-                runtime->construction_rules.capital_cost_per_segment;
-            const auto planned_cost = static_cast<double>(preview.edit.placed_segments.size()) * unit_cost +
+            const auto reference_cost = runtime == nullptr ?
+                visual_finance.config().capital_cost_per_road_reference_length :
+                runtime->construction_rules.capital_cost_per_reference_length;
+            const auto planned_cost = corridor::road_construction_cost(
+                    preview.distance, reference_cost) +
                 preview.infrastructure_cost.estimated_earthwork_cost +
                 preview.infrastructure_cost.estimated_tunnel_cost;
             if (preview.valid && planned_cost > visual_finance.available_construction_cash() + 1.0e-6) {
@@ -5968,7 +5994,21 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             if (control == TutorialSkip) { game_session.skip_tutorial(); player_ui.tutorial_active = false; return; }
             if (control == ToggleDataPanel) {
                 player_ui.data_panel_open = !player_ui.data_panel_open;
-                if (player_ui.data_panel_open) player_ui.context_panel_open = false;
+                if (player_ui.data_panel_open) {
+                    player_ui.context_panel_open = false;
+                    if (player_ui.category != ui::BuildCategory::Data) {
+                        clear_player_views();
+                        player_ui.screen = ui::UiScreen::City;
+                        player_ui.category = ui::BuildCategory::Data;
+                        player_ui.tool = ui::PlayerTool::Select;
+                        player_ui.active_option = DataDevelopment;
+                        development_view = true;
+                        player_ui.overlay = ui::OverlayKind::LandDevelopment;
+                        preview_upload_required = true;
+                        (void)game_session.record_action(
+                            game::TutorialAction::DataViewOpened, utility_tick);
+                    }
+                }
                 return;
             }
             if (control == CloseContext) { player_ui.context_panel_open = false; return; }
@@ -6006,6 +6046,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             }
             if (control == Overview) {
                 if (!player_ui.overview_active) {
+                    clear_player_views();
+                    player_ui.data_panel_open = false;
+                    player_ui.context_panel_open = false;
                     overview_return_world_height = camera.world_height;
                     camera.world_height = camera_maximum_world_height();
                 } else {
@@ -12356,6 +12399,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             train_cab_current_pose->station_stop_error_metres : 0.0)
                         << ",\"pauseMenuOpen\":" << (web_pause_menu_open ? "true" : "false")
                         << ",\"dataPanelOpen\":" << (player_ui.data_panel_open ? "true" : "false")
+                        << ",\"overviewActive\":" << (player_ui.overview_active ? "true" : "false")
                         << ",\"activeDataView\":\"" << json_escape(
                             player_ui.category == ui::BuildCategory::Data ?
                                 ui::ui_control_name(player_ui.active_option) : std::string_view{}) << "\""
@@ -13068,6 +13112,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         renderer.set_preview_mesh(utility_overlay_mesh(utility_world.chunks(), utility_loop.services(), power_loop.services(), &terrain_heightfield));
                     } else if (player_ui.category == ui::BuildCategory::Data && player_ui.active_option == ui::UiControlId::DataEconomy) {
                         renderer.set_preview_mesh(economy_overlay_mesh(utility_world.chunks(), visual_economy.chunks(), &terrain_heightfield));
+                    } else if (player_ui.category == ui::BuildCategory::Data && player_ui.active_option == ui::UiControlId::DataRail) {
+                        renderer.set_preview_mesh(rail_ridership_overlay_mesh(
+                            rail_network, &terrain_heightfield));
                     } else if (development_view) {
                         renderer.set_preview_mesh(development_overlay_mesh(utility_world.chunks(), visual_development.units(), visual_development.buildings(), development_view_mode, &terrain_heightfield));
                     } else if (property_view) {

@@ -2813,6 +2813,9 @@ void corridor_phase_one_compatibility_tests() {
     CHECK(registry.runtime_types().size() == 9U);
     CHECK(registry.state_hash() != 0U);
     CHECK(registry.state_hash() == built_in_corridor_registry().state_hash());
+    CHECK(std::abs(road_construction_cost_per_metre(220.0) - 11.0) < 1.0e-12);
+    CHECK(std::abs(road_construction_cost(100.0, 220.0) - 1100.0) < 1.0e-12);
+    CHECK(road_construction_cost(0.0, 220.0) == 0.0);
 
     struct Expected {
         RoadProfile profile;

@@ -772,7 +772,7 @@ void write_municipal_finance(Writer& w, const finance::MunicipalFinancePersisten
     for (const auto v : c.tax_rates) w.f64(v); w.f64(c.income_tax_rate); w.f64(c.sales_tax_rate); w.f64(c.collection_efficiency); w.f64(c.high_rate_base_decay); w.f64(c.burden_smoothing);
     for (const auto v : c.civic_funding) w.f64(v); for (const auto v : c.civic_cost_per_capacity) w.f64(v);
     w.f64(c.road_maintenance_per_segment); w.f64(c.road_maintenance_per_capacity); w.f64(c.utility_cost_per_chunk); w.f64(c.utility_cost_per_person); w.f64(c.other_operating_cost);
-    w.f64(c.capital_cost_per_road_segment); w.f64(c.capital_cost_per_civic_capacity); w.f64(c.reserve_target); w.f64(c.reserve_allocation_rate); w.f64(c.initial_cash); w.f64(c.initial_reserve); w.f64(c.initial_debt);
+    w.f64(c.capital_cost_per_road_reference_length); w.f64(c.capital_cost_per_civic_capacity); w.f64(c.reserve_target); w.f64(c.reserve_allocation_rate); w.f64(c.initial_cash); w.f64(c.initial_reserve); w.f64(c.initial_debt);
     w.f64(c.base_interest_rate); w.f64(c.risk_premium); w.f64(c.debt_ceiling_revenue_ratio); w.f64(c.debt_service_revenue_ratio); w.f64(c.maximum_borrowing_per_period); w.f64(c.principal_repayment_rate); w.f64(c.fiscal_stress_smoothing); w.f64(c.tax_feedback_smoothing); w.f64(c.tax_burden_scale); w.u64(c.government_id); w.u64(c.seed);
     write_count(w, s.tax_bases); for (const auto& v : s.tax_bases) for (const auto x : {v.residential, v.commercial, v.industrial, v.office, v.income, v.sales, v.total, v.residential_burden, v.commercial_burden, v.industrial_burden, v.office_burden}) w.f64(x);
     for (const auto v : s.revenue.categories) w.f64(v); w.f64(s.revenue.total);
@@ -792,7 +792,7 @@ bool read_municipal_finance(Reader& r, finance::MunicipalFinancePersistentState&
     if (!r.boolean(c.enabled) || !r.u32(c.accounting_period_ticks) || !r.u32(c.annual_period_ticks)) return false;
     for (std::size_t i = 0; i < (section_version >= 2U ? c.tax_rates.size() : 3U); ++i) if (!r.f64(c.tax_rates[i])) return false; if (!r.f64(c.income_tax_rate) || !r.f64(c.sales_tax_rate) || !r.f64(c.collection_efficiency) || !r.f64(c.high_rate_base_decay) || !r.f64(c.burden_smoothing)) return false;
     for (auto& v : c.civic_funding) if (!r.f64(v)) return false; for (auto& v : c.civic_cost_per_capacity) if (!r.f64(v)) return false;
-    if (!r.f64(c.road_maintenance_per_segment) || !r.f64(c.road_maintenance_per_capacity) || !r.f64(c.utility_cost_per_chunk) || !r.f64(c.utility_cost_per_person) || !r.f64(c.other_operating_cost) || !r.f64(c.capital_cost_per_road_segment) || !r.f64(c.capital_cost_per_civic_capacity) || !r.f64(c.reserve_target) || !r.f64(c.reserve_allocation_rate) || !r.f64(c.initial_cash) || !r.f64(c.initial_reserve) || !r.f64(c.initial_debt) || !r.f64(c.base_interest_rate) || !r.f64(c.risk_premium) || !r.f64(c.debt_ceiling_revenue_ratio) || !r.f64(c.debt_service_revenue_ratio) || !r.f64(c.maximum_borrowing_per_period) || !r.f64(c.principal_repayment_rate) || !r.f64(c.fiscal_stress_smoothing) || !r.f64(c.tax_feedback_smoothing) || !r.f64(c.tax_burden_scale) || !r.u64(c.government_id) || !r.u64(c.seed)) return false;
+    if (!r.f64(c.road_maintenance_per_segment) || !r.f64(c.road_maintenance_per_capacity) || !r.f64(c.utility_cost_per_chunk) || !r.f64(c.utility_cost_per_person) || !r.f64(c.other_operating_cost) || !r.f64(c.capital_cost_per_road_reference_length) || !r.f64(c.capital_cost_per_civic_capacity) || !r.f64(c.reserve_target) || !r.f64(c.reserve_allocation_rate) || !r.f64(c.initial_cash) || !r.f64(c.initial_reserve) || !r.f64(c.initial_debt) || !r.f64(c.base_interest_rate) || !r.f64(c.risk_premium) || !r.f64(c.debt_ceiling_revenue_ratio) || !r.f64(c.debt_service_revenue_ratio) || !r.f64(c.maximum_borrowing_per_period) || !r.f64(c.principal_repayment_rate) || !r.f64(c.fiscal_stress_smoothing) || !r.f64(c.tax_feedback_smoothing) || !r.f64(c.tax_burden_scale) || !r.u64(c.government_id) || !r.u64(c.seed)) return false;
     if (!read_vector(r, s.tax_bases, 10'000'000ULL, [&r, section_version](Reader&, finance::FiscalTaxBaseState& v) { return r.f64(v.residential) && r.f64(v.commercial) && r.f64(v.industrial) && (section_version < 2U || r.f64(v.office)) && r.f64(v.income) && r.f64(v.sales) && r.f64(v.total) && r.f64(v.residential_burden) && r.f64(v.commercial_burden) && r.f64(v.industrial_burden) && (section_version < 2U || r.f64(v.office_burden)); })) return false;
     for (std::size_t i = 0; i < (section_version >= 2U ? s.revenue.categories.size() : 6U); ++i) if (!r.f64(s.revenue.categories[i])) return false; if (!r.f64(s.revenue.total)) return false;
     for (auto& v : s.expenditure.operating) if (!r.f64(v)) return false; if (!r.f64(s.expenditure.operating_total) || !r.f64(s.expenditure.capital_total) || !r.f64(s.expenditure.interest) || !r.f64(s.expenditure.principal_repayment) || !r.f64(s.expenditure.debt_service) || !r.f64(s.expenditure.total)) return false;
@@ -868,7 +868,7 @@ void write_corridor_definition(Writer& w, const corridor::CorridorDefinition& de
     w.boolean(definition.node_rules.allow_at_grade_intersections);
     w.boolean(definition.node_rules.reject_unsupported_intersections);
     w.f64(definition.simulation_rules.free_flow_cost);
-    w.f64(definition.construction_rules.capital_cost_per_segment);
+    w.f64(definition.construction_rules.capital_cost_per_reference_length);
     w.f64(definition.construction_rules.maintenance_cost_per_segment);
     w.f64(definition.construction_rules.maintenance_cost_per_capacity);
     w.u8(static_cast<std::uint8_t>(definition.visual_style.surface));
@@ -912,7 +912,7 @@ bool read_corridor_definition(Reader& r, corridor::CorridorDefinition& definitio
         !r.boolean(definition.node_rules.allow_at_grade_intersections) ||
         !r.boolean(definition.node_rules.reject_unsupported_intersections) ||
         !r.f64(definition.simulation_rules.free_flow_cost) ||
-        !r.f64(definition.construction_rules.capital_cost_per_segment) ||
+        !r.f64(definition.construction_rules.capital_cost_per_reference_length) ||
         !r.f64(definition.construction_rules.maintenance_cost_per_segment) ||
         !r.f64(definition.construction_rules.maintenance_cost_per_capacity) ||
         !r.u8(visual_surface) || visual_surface > static_cast<std::uint8_t>(corridor::CorridorSurface::Platform) ||

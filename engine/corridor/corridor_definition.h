@@ -93,10 +93,26 @@ struct CorridorSimulationRules {
 };
 
 struct CorridorConstructionRules {
-    double capital_cost_per_segment = 220.0;
+    // Stored as the cost of a stable reference length so existing corridor
+    // assets and saves retain their economics. Player construction is charged
+    // continuously per metre; graph segmentation must never affect price.
+    double capital_cost_per_reference_length = 220.0;
     double maintenance_cost_per_segment = 3.0;
     double maintenance_cost_per_capacity = 0.015;
 };
+
+inline constexpr double road_construction_reference_length_metres = 20.0;
+
+[[nodiscard]] constexpr double road_construction_cost_per_metre(
+    double reference_length_cost) noexcept {
+    return reference_length_cost / road_construction_reference_length_metres;
+}
+
+[[nodiscard]] constexpr double road_construction_cost(
+    double length_metres, double reference_length_cost) noexcept {
+    return length_metres <= 0.0 || reference_length_cost <= 0.0 ? 0.0 :
+        length_metres * road_construction_cost_per_metre(reference_length_cost);
+}
 
 struct CorridorVisualStyle {
     CorridorSurface surface = CorridorSurface::Asphalt;

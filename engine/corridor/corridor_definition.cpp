@@ -54,7 +54,7 @@ CorridorCompileResult compile_corridor_definition(const CorridorDefinition& defi
         definition.geometry_rules.maximum_grade > 1.0 ||
         !std::isfinite(definition.simulation_rules.free_flow_cost) ||
         definition.simulation_rules.free_flow_cost <= 0.0 ||
-        !finite_nonnegative(definition.construction_rules.capital_cost_per_segment) ||
+        !finite_nonnegative(definition.construction_rules.capital_cost_per_reference_length) ||
         !finite_nonnegative(definition.construction_rules.maintenance_cost_per_segment) ||
         !finite_nonnegative(definition.construction_rules.maintenance_cost_per_capacity) ||
         !finite_nonnegative(definition.visual_style.lane_visual_width) ||
@@ -159,7 +159,7 @@ CorridorCompileResult compile_corridor_definition(const CorridorDefinition& defi
     hash = mix(hash, definition.node_rules.allow_at_grade_intersections ? 1U : 0U);
     hash = mix(hash, definition.node_rules.reject_unsupported_intersections ? 1U : 0U);
     hash = mix(hash, bits(definition.simulation_rules.free_flow_cost));
-    hash = mix(hash, bits(definition.construction_rules.capital_cost_per_segment));
+    hash = mix(hash, bits(definition.construction_rules.capital_cost_per_reference_length));
     hash = mix(hash, bits(definition.construction_rules.maintenance_cost_per_segment));
     hash = mix(hash, bits(definition.construction_rules.maintenance_cost_per_capacity));
     hash = mix(hash, static_cast<std::uint8_t>(definition.visual_style.surface));

@@ -635,7 +635,7 @@
     if (event.target.closest('[data-close-data]')) send({ type:'control', name:'ToggleDataPanel' });
     if (event.target.closest('#saveBtn')) send({ type: 'control', name: 'SaveCity' });
     else if (event.target.closest('#settingsBtn')) send({ type: 'control', name: 'OpenMenu' });
-    else if (event.target.closest('#mapBtn')) send({ type: 'control', name: 'Overview' });
+    else if (event.target.closest('#mapBtn, #overview')) send({ type: 'control', name: 'Overview' });
     else if (event.target.closest('#heatBtn')) send({ type: 'control', name: 'ToggleDataPanel' });
     if (event.target.closest('#tutorialSkip')) {
       send({ type: 'control', name: 'TutorialSkip' });
@@ -807,14 +807,42 @@
     const heatmapPanel = document.getElementById('heatmapPanel');
     heatmapPanel?.classList.toggle('open', Boolean(state.dataPanelOpen));
     document.getElementById('heatBtn')?.classList.toggle('active', Boolean(state.dataPanelOpen));
+    const overview = document.getElementById('overview');
+    overview?.classList.toggle('active', Boolean(state.overviewActive));
+    document.getElementById('mapBtn')?.classList.toggle('active', Boolean(state.overviewActive));
     const activeDataControls = {
       Development:'DataDevelopment', LandValue:'DataLandValue',
       Transportation:'DataTransportation', RailData:'DataRail', Freight:'DataFreight',
       UtilityData:'DataUtilities', CivicData:'DataCivic', Economy:'DataEconomy'
     };
     const activeDataControl = activeDataControls[state.activeDataView] || '';
-    document.querySelectorAll('[data-view-control]').forEach(button =>
-      button.classList.toggle('active', button.dataset.viewControl === activeDataControl));
+    document.querySelectorAll('[data-view-control]').forEach(button => {
+      const active = button.dataset.viewControl === activeDataControl;
+      button.classList.toggle('active', active);
+      button.setAttribute('aria-pressed', active ? 'true' : 'false');
+    });
+    const viewDefinitions = {
+      Development:{ ja:'開発圧力', en:'Development Pressure', unitJa:'指数', unitEn:'Index', min:'−1', mid:'0', max:'+1', ramp:'linear-gradient(90deg,#2961e6,#ccdcdc,#e61f29)' },
+      LandValue:{ ja:'土地価格', en:'Land Value', unitJa:'指数', unitEn:'Index', min:'0', mid:'0.5', max:'1', ramp:'linear-gradient(90deg,#0d1a29,#19aeae,#ff731f)' },
+      Transportation:{ ja:'交通量・混雑', en:'Traffic / Congestion', unitJa:'交通量/容量', unitEn:'Volume / Capacity', min:'0', mid:'0.75', max:'1.5', ramp:'linear-gradient(90deg,#2961e6,#ccdcdc,#e61f29)' },
+      RailData:{ ja:'鉄道利用', en:'Rail Ridership', unitJa:'乗客/時', unitEn:'Passengers/h', min:'0', mid:'100', max:'10k', ramp:'linear-gradient(90deg,#0d1a29,#19aeae,#ff731f)' },
+      Freight:{ ja:'貨物流動', en:'Freight Flow', unitJa:'流動指数', unitEn:'Flow Index', min:'0', mid:'0.5', max:'1', ramp:'linear-gradient(90deg,#2961e6,#ccdcdc,#e61f29)' },
+      UtilityData:{ ja:'電力・上下水', en:'Power / Water / Sewage', unitJa:'供給率', unitEn:'Service Ratio', min:'0%', mid:'50%', max:'100%', ramp:'linear-gradient(90deg,#d11f29,#edbf2e,#1ad6c2)' },
+      CivicData:{ ja:'公共サービス', en:'Public Services', unitJa:'供給率', unitEn:'Service Ratio', min:'0%', mid:'50%', max:'100%', ramp:'linear-gradient(90deg,#d11f29,#edbf2e,#1ad6c2)' },
+      Economy:{ ja:'経済活動', en:'Economic Activity', unitJa:'相対活動量', unitEn:'Relative Activity', min:'0', mid:'50%', max:'100%', ramp:'linear-gradient(90deg,#0d1a29,#19aeae,#ff731f)' }
+    };
+    const viewDefinition = viewDefinitions[state.activeDataView];
+    const legend = document.getElementById('infoViewLegend');
+    if (legend) legend.hidden = !viewDefinition;
+    if (viewDefinition) {
+      const english = currentLocale().toLowerCase().startsWith('en');
+      document.getElementById('infoViewTitle').textContent = english ? viewDefinition.en : viewDefinition.ja;
+      document.getElementById('infoViewUnit').textContent = english ? viewDefinition.unitEn : viewDefinition.unitJa;
+      document.getElementById('infoViewMin').textContent = viewDefinition.min;
+      document.getElementById('infoViewMid').textContent = viewDefinition.mid;
+      document.getElementById('infoViewMax').textContent = viewDefinition.max;
+      document.getElementById('infoViewRamp').style.background = viewDefinition.ramp;
+    }
     const cabButton = document.getElementById('trainCabButton');
     const cabHud = document.getElementById('cabViewHud');
     const cabCockpit = document.getElementById('cabCockpit');
