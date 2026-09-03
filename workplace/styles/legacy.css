@@ -83,6 +83,29 @@ html, body, #frame, #frame * { cursor:none !important; }
   transform:none;
 }
 #metroplexCursor.pressed { transform:translate(-50%,-50%) scale(.82); }
+.data-hover-tooltip {
+  position:fixed;
+  left:0;
+  top:0;
+  z-index:99999;
+  pointer-events:none;
+  max-width:230px;
+  padding:6px 9px;
+  border:1px solid rgba(91,211,255,.50);
+  border-radius:5px;
+  color:#f3f8fc;
+  background:rgba(8,17,25,.92);
+  box-shadow:0 5px 16px rgba(0,0,0,.40);
+  font-size:12px;
+  font-weight:700;
+  line-height:1.25;
+  letter-spacing:.01em;
+  white-space:nowrap;
+  opacity:0;
+  transition:opacity .08s ease;
+}
+.data-hover-tooltip.visible { opacity:1; }
+.data-hover-tooltip strong { color:#74dcff; }
 #frame {
   position: relative;
   width: min(100vw, calc(100vh * 16 / 9));

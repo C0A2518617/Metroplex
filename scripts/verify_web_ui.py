@@ -277,8 +277,15 @@ def main() -> int:
                       'player_ui.active_option == ui::UiControlId::DataRail',
                       'parcel_buildings.parcels(), visual_land_value.chunks()',
                       'build_growable_building_data_overlay_mesh(',
-                      'set_information_view_strength(land_value_view ?')),
+                      'parcel_data_overlay_mesh(', 'chunk_data_overlay_colors(',
+                      'set_information_view_strength(information_view_active ?')),
                   "info views are missing their live legend, selected state, or rail overlay")
+    check.require('id="dataHoverTooltip"' in html and 'state.dataHover' in runtime and
+                  r'\"dataHover\":{\"visible\":' in native_app,
+                  "information views are missing the cursor-local value readout")
+    check.require('data-tool="select"' in html and "select: 'InspectTool'" in runtime and
+                  'player_ui.tool = ui::PlayerTool::Inspect' in native_app,
+                  "city interaction does not expose a stable select/inspect mode")
     check.require("value.className = 'svalue'" in runtime and
                   '.status .svalue' in legacy_css and
                   'value.textContent = idle ?' in runtime,

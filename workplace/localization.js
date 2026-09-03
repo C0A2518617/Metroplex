@@ -292,6 +292,7 @@
     '0は停止、1は1倍、2は2倍、3以降は10～100倍です。':'0 stops; 1 is 1x; 2 is 2x; keys 3–9 range from 10x to 100x.',
     '速度ボタンは画面右下にあります。':'Speed controls are in the lower-right dock.', '現在とは異なる速度を選びます。':'Choose a speed different from the current one.',
     '都市を調査':'Inspect the City', '調査ツールを選び、建物・道路・施設・インフラのいずれかを選択してください。':'Choose Inspect and select a building, road, facility, or utility.',
+    '選択・調査':'Select / Inspect', '建設パネルを閉じて選択モードへ戻る':'Close construction and return to Select mode',
     '疑問符の付いた調査ツールを選びます。':'Choose the Inspect tool.', '何もない地面ではなく、既存の対象をクリックして詳細を開きます。':'Click an existing entity, not empty terrain, to open its details.',
     '情報ビューを開き、利用可能な診断オーバーレイを1つ有効にしてください。':'Open Info Views and enable one available diagnostic overlay.',
     '左上の情報ビューボタンを使います。':'Use the Info Views button in the upper left.', '開発、インフラ、交通、地価から確認するのがおすすめです。':'Development, utilities, traffic, and land value are good places to start.',

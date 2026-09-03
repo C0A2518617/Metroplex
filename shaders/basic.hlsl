@@ -31,13 +31,14 @@ float4 trafficColor(uint value) {
         return float4(0.10f + 0.18f * t, 0.22f + 0.30f * t, 0.12f + 0.12f * t, 1.0f);
     }
     if (value == 255) return float4(0.15f, 0.85f, 1.0f, 1.0f);
-    // Normal roads are asphalt; only the congestion bands add restrained
-    // color so the network remains legible without a data overlay.
+    // Values 1-5 only exist while the traffic information view is active.
+    // Keep 0 as ordinary asphalt and make every congestion band legible.
     if (value == 0) return float4(0.13f, 0.15f, 0.18f, 1.0f);
-    if (value == 1) return float4(0.28f, 0.34f, 0.24f, 1.0f);
-    if (value == 2) return float4(0.78f, 0.55f, 0.18f, 1.0f);
-    if (value == 3) return float4(0.78f, 0.24f, 0.16f, 1.0f);
-    return float4(0.72f, 0.08f, 0.16f, 1.0f);
+    if (value == 1) return float4(0.10f, 0.78f, 0.42f, 1.0f);
+    if (value == 2) return float4(0.65f, 0.82f, 0.18f, 1.0f);
+    if (value == 3) return float4(0.98f, 0.68f, 0.10f, 1.0f);
+    if (value == 4) return float4(0.96f, 0.28f, 0.10f, 1.0f);
+    return float4(0.72f, 0.04f, 0.12f, 1.0f);
 }
 
 struct PixelInput {
@@ -335,10 +336,11 @@ float3 roadMaterial(PixelInput input) {
         }
         if (input.traffic == 255U) return lerp(bandColor, float3(0.15f, 0.85f, 1.0f), 0.78f);
         if (elementType == 0U && !laneMarking && !elementBoundary) {
-            if (input.traffic == 1U) bandColor = lerp(bandColor, float3(0.48f, 0.54f, 0.26f), 0.18f);
-            else if (input.traffic == 2U) bandColor = lerp(bandColor, float3(0.92f, 0.58f, 0.14f), 0.28f);
-            else if (input.traffic == 3U) bandColor = lerp(bandColor, float3(0.86f, 0.22f, 0.12f), 0.34f);
-            else if (input.traffic == 4U) bandColor = lerp(bandColor, float3(0.62f, 0.05f, 0.10f), 0.42f);
+            if (input.traffic == 1U) bandColor = lerp(bandColor, float3(0.10f, 0.78f, 0.42f), 0.78f);
+            else if (input.traffic == 2U) bandColor = lerp(bandColor, float3(0.65f, 0.82f, 0.18f), 0.80f);
+            else if (input.traffic == 3U) bandColor = lerp(bandColor, float3(0.98f, 0.68f, 0.10f), 0.84f);
+            else if (input.traffic == 4U) bandColor = lerp(bandColor, float3(0.96f, 0.28f, 0.10f), 0.88f);
+            else if (input.traffic == 5U) bandColor = lerp(bandColor, float3(0.72f, 0.04f, 0.12f), 0.92f);
         }
         return bandColor;
     }
@@ -367,13 +369,14 @@ float3 roadMaterial(PixelInput input) {
         color = lerp(color, float3(0.88f, 0.89f, 0.86f), saturate(white * detailFade));
     }
 
-    // Congestion is a readable tint, not a replacement material. Selection
-    // remains intentionally obvious.
+    // Traffic values are emitted only while its information view is active,
+    // so the strong tint cannot leak into normal city presentation.
     if (input.traffic == 255U) return lerp(color, float3(0.15f, 0.85f, 1.0f), 0.78f);
-    if (input.traffic == 1U) color = lerp(color, float3(0.48f, 0.54f, 0.26f), 0.18f);
-    else if (input.traffic == 2U) color = lerp(color, float3(0.92f, 0.58f, 0.14f), 0.28f);
-    else if (input.traffic == 3U) color = lerp(color, float3(0.86f, 0.22f, 0.12f), 0.34f);
-    else if (input.traffic == 4U) color = lerp(color, float3(0.62f, 0.05f, 0.10f), 0.42f);
+    if (input.traffic == 1U) color = lerp(color, float3(0.10f, 0.78f, 0.42f), 0.78f);
+    else if (input.traffic == 2U) color = lerp(color, float3(0.65f, 0.82f, 0.18f), 0.80f);
+    else if (input.traffic == 3U) color = lerp(color, float3(0.98f, 0.68f, 0.10f), 0.84f);
+    else if (input.traffic == 4U) color = lerp(color, float3(0.96f, 0.28f, 0.10f), 0.88f);
+    else if (input.traffic == 5U) color = lerp(color, float3(0.72f, 0.04f, 0.12f), 0.92f);
     return color;
 }
 
@@ -864,6 +867,8 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     }
     const bool dataOverlay =
         (input.assetMaterial & 0x10000000U) != 0U;
+    const bool trafficOverlay = input.roadProfile != 0U &&
+        input.traffic >= 1U && input.traffic <= 5U;
     if (dataOverlay) {
         float3 dpdx = ddx(input.worldPosition);
         float3 dpdy = ddy(input.worldPosition);
@@ -878,7 +883,7 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     if (debugMode == 0) {
         lit = lerp(lit, metroFogColor(), metroDistanceFog(input.worldPosition));
     }
-    if (!dataOverlay && informationViewStrength > 0.001f) {
+    if (!dataOverlay && !trafficOverlay && informationViewStrength > 0.001f) {
         const float luminance = dot(lit, float3(0.299f, 0.587f, 0.114f));
         const float3 backdrop = luminance * float3(0.52f, 0.60f, 0.64f);
         lit = lerp(lit, backdrop, informationViewStrength);

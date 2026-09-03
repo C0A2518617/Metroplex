@@ -13,6 +13,7 @@
       background: transparent !important;
     }
     html.native-runtime #frame::after { box-shadow: none; }
+    html.native-runtime .side-panel { transition: none; }
     html.native-runtime .native-help {
       position: absolute; left: 50%; top: 68px; transform: translateX(-50%);
       z-index: 80; padding: 6px 10px; border-radius: 8px;
@@ -42,7 +43,7 @@
   };
   send({ type: 'ready' });
   const controlMap = {
-    roads: 'Roads', zones: 'Zoning', build: 'InspectTool', transit: 'Rail',
+    select: 'InspectTool', roads: 'Roads', zones: 'Zoning', build: 'InspectTool', transit: 'Rail',
     districts: 'MunicipalitiesScreen', demolish: 'Demolition',
     budget: 'FinanceScreen', stats: 'StatisticsScreen',
     routes: 'RailServicesScreen'
@@ -634,6 +635,10 @@
       send({ type: 'control', name: controlMap[tool.dataset.tool] });
       return;
     }
+    if (event.target.closest('[data-close-context]')) {
+      send({ type:'control', name:'CloseContext' });
+      return;
+    }
     if (event.target.closest('[data-close-modal]')) send({ type:'control', name:'CityScreen' });
     if (event.target.closest('[data-close-data]')) send({ type:'control', name:'ToggleDataPanel' });
     if (event.target.closest('#saveBtn')) send({ type: 'control', name: 'SaveCity' });
@@ -819,15 +824,42 @@
       UtilityData:'DataUtilities', CivicData:'DataCivic', Economy:'DataEconomy'
     };
     const activeDataControl = activeDataControls[state.activeDataView] || '';
+    if (activeDataControl)
+      document.querySelectorAll('.tool').forEach(button => button.classList.remove('selected'));
     document.querySelectorAll('[data-view-control]').forEach(button => {
       const active = button.dataset.viewControl === activeDataControl;
       button.classList.toggle('active', active);
       button.setAttribute('aria-pressed', active ? 'true' : 'false');
     });
+    const activeTool = {
+      Inspect:'select', Road:'roads', Rail:'transit', Zoning:'zones',
+      Demolition:'demolish'
+    }[state.activeTool];
+    if (activeTool && !(activeTool === 'select' && window.MetroplexUI?.activeFeature?.())) {
+      document.querySelectorAll('.tool').forEach(button =>
+        button.classList.toggle('selected', button.dataset.tool === activeTool));
+    }
+    const dataHoverTooltip = document.getElementById('dataHoverTooltip');
+    if (dataHoverTooltip) {
+      const hover = state.dataHover || {};
+      const hoverLabels = {
+        '地価指数':'Land Value Index', '開発圧力':'Development Pressure',
+        'インフラ供給率':'Infrastructure Service',
+        '公共サービス供給率':'Public Service Coverage',
+        '経済活動':'Economic Activity', '貨物流動':'Freight Flow',
+        '道路混雑度':'Road Congestion', '駅利用者':'Station Ridership'
+      };
+      const hoverLabel = currentLocale().toLowerCase().startsWith('en')
+        ? (hoverLabels[hover.label] || hover.label) : hover.label;
+      dataHoverTooltip.dataset.available = hover.visible ? 'true' : 'false';
+      dataHoverTooltip.hidden = !hover.visible;
+      dataHoverTooltip.textContent = hover.visible ? `${hoverLabel}: ${hover.value}` : '';
+      if (!hover.visible) dataHoverTooltip.classList.remove('visible');
+    }
     const viewDefinitions = {
       Development:{ ja:'開発圧力', en:'Development Pressure', unitJa:'指数', unitEn:'Index', min:'−1', mid:'0', max:'+1', ramp:'linear-gradient(90deg,#2961e6,#ccdcdc,#e61f29)' },
       LandValue:{ ja:'土地価格', en:'Land Price', unitJa:'指数', unitEn:'Index', min:'0', mid:'0.5', max:'1', ramp:'linear-gradient(90deg,#0d1a29 0%,#14597a 25%,#1aaeae 50%,#b3d140 75%,#ff731f 100%)' },
-      Transportation:{ ja:'交通量・混雑', en:'Traffic / Congestion', unitJa:'交通量/容量', unitEn:'Volume / Capacity', min:'0', mid:'0.75', max:'1.5', ramp:'linear-gradient(90deg,#2961e6,#ccdcdc,#e61f29)' },
+      Transportation:{ ja:'交通量・混雑', en:'Traffic / Congestion', unitJa:'交通量/容量', unitEn:'Volume / Capacity', min:'0', mid:'0.75', max:'1.5', ramp:'linear-gradient(90deg,#19c76f,#a6d12f,#faac1a,#f14720,#b80a24)' },
       RailData:{ ja:'鉄道利用', en:'Rail Ridership', unitJa:'乗客/時', unitEn:'Passengers/h', min:'0', mid:'100', max:'10k', ramp:'linear-gradient(90deg,#0d1a29,#19aeae,#ff731f)' },
       Freight:{ ja:'貨物流動', en:'Freight Flow', unitJa:'流動指数', unitEn:'Flow Index', min:'0', mid:'0.5', max:'1', ramp:'linear-gradient(90deg,#2961e6,#ccdcdc,#e61f29)' },
       UtilityData:{ ja:'電力・上下水', en:'Power / Water / Sewage', unitJa:'供給率', unitEn:'Service Ratio', min:'0%', mid:'50%', max:'100%', ramp:'linear-gradient(90deg,#d11f29,#edbf2e,#1ad6c2)' },

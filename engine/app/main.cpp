@@ -960,11 +960,6 @@ metroplex::graphics::RoadRenderMesh zoning_overlay_mesh(
     return mesh;
 }
 
-std::array<float, 4> land_value_color(double value) noexcept {
-    const auto t = static_cast<float>(std::clamp(value, 0.0, 1.0));
-    return {0.20f + 0.80f * t, 0.20f + 0.55f * (1.0f - std::abs(2.0f * t - 1.0f)), 0.92f - 0.70f * t, 0.58f};
-}
-
 metroplex::graphics::RoadRenderMesh land_value_overlay_mesh(
     std::span<const metroplex::building::ParcelRecord> parcels,
     std::span<const metroplex::land_use::LandValueChunkState> states,
@@ -1026,91 +1021,54 @@ land_value_building_colors(
     return colors;
 }
 
-metroplex::graphics::RoadRenderMesh utility_overlay_mesh(
-    std::span<const metroplex::world::Chunk> chunks,
-    std::span<const metroplex::water::ChunkUtilityService> water_services,
-    std::span<const metroplex::power::ChunkPowerService> power_services,
-    const metroplex::terrain::TerrainHeightfield* terrain) {
-    metroplex::graphics::RoadRenderMesh mesh;
-    const auto count = std::min({chunks.size(), water_services.size(), power_services.size()});
-    for (std::size_t index = 0; index < count; ++index) {
-        const auto reliability = std::clamp(std::min({water_services[index].water_service_reliability,
-            water_services[index].sewage_service_reliability, power_services[index].service_ratio}), 0.0, 1.0);
-        const auto t = static_cast<float>(reliability);
-        const auto color = std::array<float, 4>{0.92F - 0.70F * t, 0.18F + 0.72F * t,
-            0.16F + 0.18F * (1.0F - t), 0.62F};
-        const auto coord = chunks[index].coord();
-        double height = 0.0;
-        if (terrain != nullptr) height = terrain->sample_height(static_cast<double>(coord.x) + 0.5,
-            static_cast<double>(coord.y) + 0.5).height;
-        const auto y = static_cast<float>(height + 0.21);
-        const auto x = static_cast<float>(coord.x);
-        const auto z = static_cast<float>(coord.y);
-        const auto base = static_cast<std::uint32_t>(mesh.vertices.size());
-        mesh.vertices.push_back({{x, y, z}, {color[0], color[1], color[2], color[3]}});
-        mesh.vertices.push_back({{x + 1.0F, y, z}, {color[0], color[1], color[2], color[3]}});
-        mesh.vertices.push_back({{x + 1.0F, y, z + 1.0F}, {color[0], color[1], color[2], color[3]}});
-        mesh.vertices.push_back({{x, y, z + 1.0F}, {color[0], color[1], color[2], color[3]}});
-        mesh.indices.insert(mesh.indices.end(), {base, base + 1U, base + 2U, base, base + 2U, base + 3U});
+std::vector<metroplex::graphics::BuildingDataOverlayChunk>
+chunk_data_overlay_colors(std::span<const double> values,
+    metroplex::ui::DataMetric metric) {
+    std::vector<metroplex::graphics::BuildingDataOverlayChunk> colors(values.size());
+    const auto& definition = metroplex::ui::data_view_definition(metric);
+    for (std::size_t chunk = 0U; chunk < values.size(); ++chunk) {
+        const auto normalized = metroplex::ui::normalize_data_value(definition, values[chunk]);
+        const auto sampled = metroplex::ui::sample_color_ramp(definition, normalized);
+        const std::array<float, 4> color{sampled.red, sampled.green, sampled.blue,
+            std::clamp(sampled.alpha * 0.82F, 0.54F, 0.74F)};
+        colors[chunk].fill(color);
     }
-    return mesh;
+    return colors;
 }
 
-metroplex::graphics::RoadRenderMesh economy_overlay_mesh(
-    std::span<const metroplex::world::Chunk> chunks,
-    std::span<const metroplex::economy::EconomyChunkState> states,
+metroplex::graphics::RoadRenderMesh parcel_data_overlay_mesh(
+    std::span<const metroplex::building::ParcelRecord> parcels,
+    std::span<const metroplex::graphics::BuildingDataOverlayChunk> colors,
     const metroplex::terrain::TerrainHeightfield* terrain) {
     metroplex::graphics::RoadRenderMesh mesh;
-    const auto count = std::min(chunks.size(), states.size());
-    double maximum_output = 0.0;
-    for (std::size_t index = 0; index < count; ++index) maximum_output = std::max(maximum_output, states[index].economic_output);
-    for (std::size_t index = 0; index < count; ++index) {
-        const auto value = maximum_output > 0.0 ? std::clamp(states[index].economic_output / maximum_output, 0.0, 1.0) : 0.0;
-        const auto color = land_value_color(value);
-        const auto coord = chunks[index].coord();
-        double height = 0.0;
-        if (terrain != nullptr) height = terrain->sample_height(static_cast<double>(coord.x) + 0.5,
-            static_cast<double>(coord.y) + 0.5).height;
-        const auto y = static_cast<float>(height + 0.21);
-        const auto x = static_cast<float>(coord.x);
-        const auto z = static_cast<float>(coord.y);
+    mesh.vertices.reserve(parcels.size() * 4U);
+    mesh.indices.reserve(parcels.size() * 6U);
+    for (const auto& parcel : parcels) {
+        if (parcel.chunk_index >= colors.size() || parcel.footprint.width <= 0.0 ||
+            parcel.footprint.depth <= 0.0) continue;
+        const auto use = std::min<std::size_t>(static_cast<std::size_t>(parcel.land_use),
+            metroplex::building::BuildingUseCount - 1U);
+        auto color = colors[parcel.chunk_index][use];
+        color[3] = std::clamp(color[3] * 0.58F, 0.28F, 0.44F);
+        const double cosine = std::cos(parcel.footprint.rotation);
+        const double sine = std::sin(parcel.footprint.rotation);
+        const double half_width = std::max(0.05, parcel.footprint.width * 0.5 - 0.12);
+        const double half_depth = std::max(0.05, parcel.footprint.depth * 0.5 - 0.12);
+        const std::array<std::array<double, 2U>, 4U> local_corners{{
+            {-half_width, -half_depth}, {half_width, -half_depth},
+            {half_width, half_depth}, {-half_width, half_depth}}};
         const auto base = static_cast<std::uint32_t>(mesh.vertices.size());
-        mesh.vertices.push_back({{x, y, z}, {color[0], color[1], color[2], color[3]}});
-        mesh.vertices.push_back({{x + 1.0F, y, z}, {color[0], color[1], color[2], color[3]}});
-        mesh.vertices.push_back({{x + 1.0F, y, z + 1.0F}, {color[0], color[1], color[2], color[3]}});
-        mesh.vertices.push_back({{x, y, z + 1.0F}, {color[0], color[1], color[2], color[3]}});
-        mesh.indices.insert(mesh.indices.end(), {base, base + 1U, base + 2U, base, base + 2U, base + 3U});
-    }
-    return mesh;
-}
-
-std::array<float, 4> civic_service_color(double ratio) noexcept {
-    const auto t = static_cast<float>(std::clamp(ratio, 0.0, 1.0));
-    return {0.92f - 0.70f * t, 0.18f + 0.72f * t, 0.16f + 0.18f * (1.0f - t), 0.62f};
-}
-
-metroplex::graphics::RoadRenderMesh civic_overlay_mesh(
-    std::span<const metroplex::world::Chunk> chunks,
-    std::span<const metroplex::civic::CivicChunkServiceState> states,
-    metroplex::civic::CivicServiceType service,
-    const metroplex::terrain::TerrainHeightfield* terrain) {
-    metroplex::graphics::RoadRenderMesh mesh;
-    const auto count = std::min(chunks.size(), states.size());
-    const auto slot = static_cast<std::size_t>(service);
-    for (std::size_t index = 0; index < count; ++index) {
-        const auto coord = chunks[index].coord();
-        const auto color = civic_service_color(states[index].service_ratio[slot]);
-        const auto x = static_cast<double>(coord.x);
-        const auto z = static_cast<double>(coord.y);
-        double height = 0.0;
-        if (terrain != nullptr) height = terrain->sample_height(x + 0.5, z + 0.5).height;
-        const auto y = static_cast<float>(height + 0.12);
-        const auto base = static_cast<std::uint32_t>(mesh.vertices.size());
-        mesh.vertices.push_back({{static_cast<float>(x), y, static_cast<float>(z)}, {color[0], color[1], color[2], color[3]}});
-        mesh.vertices.push_back({{static_cast<float>(x + 1.0), y, static_cast<float>(z)}, {color[0], color[1], color[2], color[3]}});
-        mesh.vertices.push_back({{static_cast<float>(x + 1.0), y, static_cast<float>(z + 1.0)}, {color[0], color[1], color[2], color[3]}});
-        mesh.vertices.push_back({{static_cast<float>(x), y, static_cast<float>(z + 1.0)}, {color[0], color[1], color[2], color[3]}});
-        mesh.indices.insert(mesh.indices.end(), {base, base + 1U, base + 2U, base, base + 2U, base + 3U});
+        for (const auto& local : local_corners) {
+            const double x = parcel.footprint.center_x + local[0] * cosine - local[1] * sine;
+            const double z = parcel.footprint.center_z + local[0] * sine + local[1] * cosine;
+            const double height = terrain == nullptr ? 0.0 : terrain->sample_height(x, z).height;
+            mesh.vertices.push_back({{static_cast<float>(x), static_cast<float>(height + 0.16),
+                static_cast<float>(z)}, {color[0], color[1], color[2], color[3]}});
+            mesh.vertices.back().asset_material =
+                metroplex::graphics::data_overlay_material_marker;
+        }
+        mesh.indices.insert(mesh.indices.end(),
+            {base, base + 1U, base + 2U, base, base + 2U, base + 3U});
     }
     return mesh;
 }
@@ -1395,6 +1353,8 @@ metroplex::graphics::RoadRenderMesh rail_ridership_overlay_mesh(
                 service.route_edges, service.stop_points, color, terrain);
         if (!append_rail_preview_mesh(mesh, part)) break;
     }
+    for (auto& vertex : mesh.vertices)
+        vertex.asset_material = metroplex::graphics::data_overlay_material_marker;
     return mesh;
 }
 
@@ -2009,7 +1969,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 "ui-screenshot cannot be combined with a headless or no-UI capture mode");
         if (!ui_screenshot_view.empty() && ui_screenshot_path.empty())
             throw std::runtime_error("ui-screenshot-view requires ui-screenshot");
-        if (!ui_screenshot_view.empty() && ui_screenshot_view != L"land-price")
+        if (!ui_screenshot_view.empty() && ui_screenshot_view != L"land-price" &&
+            ui_screenshot_view != L"traffic" && ui_screenshot_view != L"utilities" &&
+            ui_screenshot_view != L"selection")
             throw std::runtime_error("unknown ui-screenshot-view");
 #if !defined(METROPLEX_WEB_UI_AVAILABLE)
         if (!ui_screenshot_path.empty())
@@ -3126,8 +3088,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         std::uint8_t development_view_mode = 0;
         bool migration_view = false;
         std::uint8_t migration_view_mode = 0;
-        bool transport_view = false;
-        std::uint8_t transport_view_mode = 0;
+        bool transport_view = ui_screenshot_view == L"traffic";
+        std::uint8_t transport_view_mode = transport_view ? 4U : 0U;
         bool goods_view = false;
         std::uint8_t goods_view_mode = 0;
         ui::PlayerUiState player_ui;
@@ -3136,6 +3098,18 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             player_ui.tool = ui::PlayerTool::Select;
             player_ui.active_option = ui::UiControlId::DataLandValue;
             player_ui.overlay = ui::OverlayKind::LandDevelopment;
+            player_ui.data_panel_open = true;
+        } else if (transport_view) {
+            player_ui.category = ui::BuildCategory::Data;
+            player_ui.tool = ui::PlayerTool::Select;
+            player_ui.active_option = ui::UiControlId::DataTransportation;
+            player_ui.overlay = ui::OverlayKind::Transportation;
+            player_ui.data_panel_open = true;
+        } else if (ui_screenshot_view == L"utilities") {
+            player_ui.category = ui::BuildCategory::Data;
+            player_ui.tool = ui::PlayerTool::Select;
+            player_ui.active_option = ui::UiControlId::DataUtilities;
+            player_ui.overlay = ui::OverlayKind::Utilities;
             player_ui.data_panel_open = true;
         }
         // The product pause overlay lives in WebView. Keep its visibility
@@ -4273,6 +4247,36 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         graphics::RoadRenderMesh land_value_overlay_cache;
         std::uint64_t land_value_overlay_revision = 0U;
         bool land_value_overlay_revision_valid = false;
+        const auto build_chunk_data_overlay = [&](std::span<const double> values,
+            ui::DataMetric metric, std::string_view diagnostic_name) {
+            const auto colors = chunk_data_overlay_colors(values, metric);
+            auto combined = parcel_data_overlay_mesh(
+                parcel_buildings.parcels(), colors, &terrain_heightfield);
+            graphics::RoadRenderMesh building_overlay;
+            std::string overlay_error;
+            if (!graphics::build_growable_building_data_overlay_mesh(
+                    parcel_buildings, growable_building_catalog,
+                    runtime_paths.asset_root, &terrain_heightfield,
+                    utility_tick, colors, {}, building_overlay, &overlay_error)) {
+                core::log_format(core::LogLevel::Warning,
+                    "{} building overlay skipped: {}", diagnostic_name, overlay_error);
+            } else {
+                (void)append_rail_preview_mesh(combined, building_overlay);
+            }
+            return combined;
+        };
+        const auto utility_coverage_at = [&](std::size_t index) {
+            double water = 1.0;
+            double sewage = 1.0;
+            double power = 1.0;
+            if (index < utility_loop.services().size()) {
+                water = utility_loop.services()[index].water_service_reliability;
+                sewage = utility_loop.services()[index].sewage_service_reliability;
+            }
+            if (index < power_loop.services().size())
+                power = power_loop.services()[index].service_ratio;
+            return std::clamp(std::min({water, sewage, power}), 0.0, 1.0);
+        };
         const auto rebuild_authored_buildings = [&] {
             if (building_visual_capture || japan_night_showcase) return true;
             auto revision = graphics::growable_building_mesh_revision(
@@ -5769,7 +5773,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         };
         const auto return_to_city = [&] {
             player_ui.screen = ui::UiScreen::City;
-            player_ui.tool = ui::PlayerTool::Select;
+            player_ui.tool = ui::PlayerTool::Inspect;
             player_ui.speed = ui::SimulationSpeed::One;
             player_ui.data_panel_open = false;
             player_ui.context_panel_open = false;
@@ -6060,10 +6064,21 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         (void)game_session.record_action(
                             game::TutorialAction::DataViewOpened, utility_tick);
                     }
+                } else if (player_ui.category == ui::BuildCategory::Data) {
+                    clear_player_views();
+                    player_ui.tool = ui::PlayerTool::Inspect;
+                    player_ui.active_option = ui::UiControlId::CaptureOnly;
                 }
                 return;
             }
-            if (control == CloseContext) { player_ui.context_panel_open = false; return; }
+            if (control == CloseContext) {
+                clear_player_views();
+                player_ui.screen = ui::UiScreen::City;
+                player_ui.tool = ui::PlayerTool::Inspect;
+                player_ui.data_panel_open = false;
+                player_ui.context_panel_open = false;
+                return;
+            }
             if (control == TrainCabView) {
                 if (train_cab_view) {
                     camera = train_cab_return_camera;
@@ -9442,7 +9457,14 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 }
                 else if (land_value_view || civic_view || outcome_view || housing_view || property_view || development_view || migration_view || transport_view || goods_view) {
                     player_ui.category = ui::BuildCategory::Data; player_ui.tool = ui::PlayerTool::Select;
-                } else { player_ui.category = ui::BuildCategory::Roads; player_ui.tool = ui::PlayerTool::Road; }
+                } else if (player_ui.tool == ui::PlayerTool::Road) {
+                    player_ui.category = ui::BuildCategory::Roads;
+                } else {
+                    // Neutral city interaction is inspection/selection. Do not
+                    // silently reactivate road placement when a panel closes,
+                    // Escape is pressed, or a save is loaded.
+                    player_ui.tool = ui::PlayerTool::Inspect;
+                }
                 if (player_ui.category == ui::BuildCategory::Data && player_ui.active_option == ui::UiControlId::DataUtilities) player_ui.overlay = ui::OverlayKind::Utilities;
                 else if (player_ui.category == ui::BuildCategory::Data && player_ui.active_option == ui::UiControlId::DataEconomy) player_ui.overlay = ui::OverlayKind::Economy;
                 else if (transport_view) player_ui.overlay = ui::OverlayKind::Transportation;
@@ -12372,6 +12394,97 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             cab_next_station_name = next_station->name;
                     }
                     const auto save_catalog = save_manager.catalog();
+                    const building::ParcelRecord* web_hover_parcel = nullptr;
+                    double web_hover_parcel_distance = std::numeric_limits<double>::infinity();
+                    for (const auto& parcel : parcel_buildings.parcels()) {
+                        const double dx = cursor.x - parcel.footprint.center_x;
+                        const double dz = cursor.y - parcel.footprint.center_z;
+                        const double cosine = std::cos(parcel.footprint.rotation);
+                        const double sine = std::sin(parcel.footprint.rotation);
+                        const double local_x = dx * cosine + dz * sine;
+                        const double local_z = -dx * sine + dz * cosine;
+                        if (std::abs(local_x) > parcel.footprint.width * 0.5 + 0.35 ||
+                            std::abs(local_z) > parcel.footprint.depth * 0.5 + 0.35) continue;
+                        const double distance = std::hypot(dx, dz);
+                        if (distance < web_hover_parcel_distance) {
+                            web_hover_parcel_distance = distance;
+                            web_hover_parcel = &parcel;
+                        }
+                    }
+                    bool web_data_hover_visible = false;
+                    std::string web_data_hover_label;
+                    std::string web_data_hover_value;
+                    const auto set_web_data_hover = [&](std::string_view label,
+                        std::string value) {
+                        web_data_hover_visible = true;
+                        web_data_hover_label = label;
+                        web_data_hover_value = std::move(value);
+                    };
+                    if (player_ui.category == ui::BuildCategory::Data &&
+                        player_ui.data_panel_open) {
+                        const auto option = player_ui.active_option;
+                        if (option == ui::UiControlId::DataTransportation) {
+                            const auto road = graphics::pick_road_segment(road_source, cursor,
+                                std::max(1.5, camera.world_height * 0.015));
+                            if (road) {
+                                const auto ratio = std::max(0.0,
+                                    routing.segment_statistics(*road).combined_vc);
+                                set_web_data_hover("道路混雑度",
+                                    std::to_string(static_cast<int>(std::lround(ratio * 100.0))) + "%");
+                            }
+                        } else if (option == ui::UiControlId::DataRail) {
+                            const auto station = std::min_element(rail_network.stations().begin(),
+                                rail_network.stations().end(), [&](const auto& left, const auto& right) {
+                                    return std::hypot(left.x - cursor.x, left.z - cursor.y) <
+                                        std::hypot(right.x - cursor.x, right.z - cursor.y);
+                                });
+                            if (station != rail_network.stations().end() &&
+                                std::hypot(station->x - cursor.x, station->z - cursor.y) <= 4.0) {
+                                set_web_data_hover("駅利用者",
+                                    ui::format_compact_number(station->usage) + " 人/時");
+                            }
+                        } else if (web_hover_parcel != nullptr) {
+                            const auto chunk = web_hover_parcel->chunk_index;
+                            if (option == ui::UiControlId::DataLandValue &&
+                                chunk < visual_land_value.chunks().size()) {
+                                const auto use = std::min<std::size_t>(
+                                    static_cast<std::size_t>(web_hover_parcel->land_use),
+                                    land_use::LandValueUseCount - 1U);
+                                const auto value = visual_land_value.chunks()[chunk].value[use];
+                                set_web_data_hover("地価指数",
+                                    std::to_string(static_cast<int>(std::lround(value * 100.0))) + " / 100");
+                            } else if (option == ui::UiControlId::DataDevelopment &&
+                                chunk < visual_development.units().size()) {
+                                const auto& pressure = visual_development.units()[chunk].pressure;
+                                const auto value = std::accumulate(pressure.begin(),
+                                    pressure.begin() + 4U, 0.0) / 4.0;
+                                set_web_data_hover("開発圧力",
+                                    std::to_string(static_cast<int>(std::lround(value * 100.0))) + "%");
+                            } else if (option == ui::UiControlId::DataUtilities &&
+                                chunk < utility_world.chunks().size()) {
+                                const auto value = utility_coverage_at(chunk);
+                                set_web_data_hover("インフラ供給率",
+                                    std::to_string(static_cast<int>(std::lround(value * 100.0))) + "%");
+                            } else if (option == ui::UiControlId::DataCivic &&
+                                chunk < visual_civic.chunks().size()) {
+                                const auto value = std::clamp(visual_civic.chunks()[chunk]
+                                    .service_ratio[static_cast<std::size_t>(civic_service)], 0.0, 1.0);
+                                set_web_data_hover("公共サービス供給率",
+                                    std::to_string(static_cast<int>(std::lround(value * 100.0))) + "%");
+                            } else if (option == ui::UiControlId::DataEconomy &&
+                                chunk < visual_economy.chunks().size()) {
+                                set_web_data_hover("経済活動",
+                                    ui::format_compact_number(std::max(0.0,
+                                        visual_economy.chunks()[chunk].economic_output)));
+                            } else if (option == ui::UiControlId::DataFreight &&
+                                chunk < visual_goods.chunks().size()) {
+                                const auto& goods = visual_goods.chunks()[chunk];
+                                set_web_data_hover("貨物流動",
+                                    ui::format_compact_number(std::max(0.0,
+                                        goods.freight_generated + goods.freight_received)));
+                            }
+                        }
+                    }
                     snapshot << "{\"type\":\"snapshot\",\"protocolVersion\":1"
                         << ",\"capabilities\":{\"modularTransportUi\":true,\"constructionCatalog\":false}"
                         << ",\"population\":" << hud.population
@@ -12454,9 +12567,14 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         << ",\"pauseMenuOpen\":" << (web_pause_menu_open ? "true" : "false")
                         << ",\"dataPanelOpen\":" << (player_ui.data_panel_open ? "true" : "false")
                         << ",\"overviewActive\":" << (player_ui.overview_active ? "true" : "false")
+                        << ",\"activeTool\":\"" << ui::tool_name(player_ui.tool) << "\""
                         << ",\"activeDataView\":\"" << json_escape(
                             player_ui.category == ui::BuildCategory::Data ?
                                 ui::ui_control_name(player_ui.active_option) : std::string_view{}) << "\""
+                        << ",\"dataHover\":{\"visible\":"
+                        << (web_data_hover_visible ? "true" : "false")
+                        << ",\"label\":\"" << json_escape(web_data_hover_label)
+                        << "\",\"value\":\"" << json_escape(web_data_hover_value) << "\"}"
                         << ",\"roadElevation\":" << road_height_offset
                         << ",\"terrain\":{\"active\":" << (terrain_tool_mode != TerrainToolMode::None ? "true" : "false")
                         << ",\"mode\":\"" << terrain_tool_mode_name(terrain_tool_mode) << "\""
@@ -12859,10 +12977,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 if (player_ui.active_option == ui::UiControlId::DataLandValue) active_metric = ui::DataMetric::LandValue;
                 else if (player_ui.active_option == ui::UiControlId::DataTransportation) active_metric = ui::DataMetric::Congestion;
                 else if (player_ui.active_option == ui::UiControlId::DataRail) active_metric = ui::DataMetric::RailRidership;
-                else if (player_ui.active_option == ui::UiControlId::DataFreight) active_metric = ui::DataMetric::FreightBottleneck;
-                else if (player_ui.active_option == ui::UiControlId::DataUtilities) active_metric = ui::DataMetric::PowerStress;
+                else if (player_ui.active_option == ui::UiControlId::DataFreight) active_metric = ui::DataMetric::FreightFlow;
+                else if (player_ui.active_option == ui::UiControlId::DataUtilities) active_metric = ui::DataMetric::PowerCoverage;
                 else if (player_ui.active_option == ui::UiControlId::DataCivic) active_metric = ui::DataMetric::FireCoverage;
-                else if (player_ui.active_option == ui::UiControlId::DataEconomy) active_metric = ui::DataMetric::Employment;
+                else if (player_ui.active_option == ui::UiControlId::DataEconomy) active_metric = ui::DataMetric::CommercialActivity;
                 const auto& data_definition = ui::data_view_definition(active_metric);
                 const auto data_legend = ui::build_data_legend(data_definition);
                 player_ui.feed_visible = !notification_feed.visible().empty() ||
@@ -12891,7 +13009,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 presentation.clock_minute = clock.minute;
                 presentation.day_phase = graphics::day_phase_name_ja(clock.phase);
                 renderer.set_time_of_day(clock.hour);
-                renderer.set_information_view_strength(land_value_view ? 0.68F : 0.0F);
+                const bool information_view_active =
+                    player_ui.category == ui::BuildCategory::Data && player_ui.data_panel_open;
+                renderer.set_information_view_strength(information_view_active ? 0.68F : 0.0F);
                 presentation.demand_values = city_demand;
                 presentation.city_feed = city_feed_items;
                 presentation.city_status = city_status;
@@ -13164,14 +13284,32 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         renderer.set_preview_mesh(terrain_brush_mesh(terrain_heightfield,
                             current_terrain_brush, terrain_tool_mode, terrain_slope_start.has_value()));
                     } else if (player_ui.category == ui::BuildCategory::Data && player_ui.active_option == ui::UiControlId::DataUtilities) {
-                        renderer.set_preview_mesh(utility_overlay_mesh(utility_world.chunks(), utility_loop.services(), power_loop.services(), &terrain_heightfield));
+                        std::vector<double> values;
+                        values.reserve(utility_world.chunks().size());
+                        for (std::size_t index = 0U;
+                             index < utility_world.chunks().size(); ++index)
+                            values.push_back(utility_coverage_at(index));
+                        renderer.set_preview_mesh(build_chunk_data_overlay(values,
+                            ui::DataMetric::PowerCoverage, "Utility"));
                     } else if (player_ui.category == ui::BuildCategory::Data && player_ui.active_option == ui::UiControlId::DataEconomy) {
-                        renderer.set_preview_mesh(economy_overlay_mesh(utility_world.chunks(), visual_economy.chunks(), &terrain_heightfield));
+                        std::vector<double> values;
+                        values.reserve(visual_economy.chunks().size());
+                        for (const auto& state : visual_economy.chunks())
+                            values.push_back(std::max(0.0, state.economic_output));
+                        renderer.set_preview_mesh(build_chunk_data_overlay(values,
+                            ui::DataMetric::CommercialActivity, "Economy"));
                     } else if (player_ui.category == ui::BuildCategory::Data && player_ui.active_option == ui::UiControlId::DataRail) {
                         renderer.set_preview_mesh(rail_ridership_overlay_mesh(
                             rail_network, &terrain_heightfield));
                     } else if (development_view) {
-                        renderer.set_preview_mesh(development_overlay_mesh(utility_world.chunks(), visual_development.units(), visual_development.buildings(), development_view_mode, &terrain_heightfield));
+                        std::vector<double> values;
+                        values.reserve(visual_development.units().size());
+                        for (const auto& unit : visual_development.units()) {
+                            values.push_back(std::accumulate(unit.pressure.begin(),
+                                unit.pressure.begin() + 4U, 0.0) / 4.0);
+                        }
+                        renderer.set_preview_mesh(build_chunk_data_overlay(values,
+                            ui::DataMetric::DevelopmentPressure, "Development"));
                     } else if (property_view) {
                         renderer.set_preview_mesh(property_overlay_mesh(utility_world.chunks(), visual_land_use.chunks(), property_view_mode, &terrain_heightfield));
                     } else if (migration_view) {
@@ -13200,7 +13338,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         renderer.set_preview_mesh(placement_preview_mesh(
                             rail_depot_placement_preview, &terrain_heightfield));
                     } else if (civic_view) {
-                        renderer.set_preview_mesh(civic_overlay_mesh(utility_world.chunks(), visual_civic.chunks(), civic_service, &terrain_heightfield));
+                        std::vector<double> values;
+                        values.reserve(visual_civic.chunks().size());
+                        const auto slot = static_cast<std::size_t>(civic_service);
+                        for (const auto& state : visual_civic.chunks())
+                            values.push_back(std::clamp(state.service_ratio[slot], 0.0, 1.0));
+                        renderer.set_preview_mesh(build_chunk_data_overlay(values,
+                            ui::DataMetric::FireCoverage, "Civic"));
                     } else if (land_value_view) {
                         const auto selected_use = player_ui.active_option == ui::UiControlId::DataLandValue ?
                             std::optional<land_use::LandValueUse>{} :
@@ -13273,9 +13417,18 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             &terrain_heightfield);
                         renderer.set_preview_mesh(std::move(zoning_mesh));
                     } else if (transport_view) {
-                        renderer.set_preview_mesh(transport_overlay_mesh(utility_world.chunks(), visual_transport.chunks(), transport_view_mode, &terrain_heightfield));
+                        // Congestion is a road-network property. The road cache
+                        // carries the per-segment V/C classes; tinting nearby
+                        // buildings here would imply a false parcel metric.
+                        renderer.set_preview_mesh({});
                     } else if (goods_view) {
-                        renderer.set_preview_mesh(goods_overlay_mesh(utility_world.chunks(), visual_goods.chunks(), goods_view_mode, &terrain_heightfield));
+                        std::vector<double> values;
+                        values.reserve(visual_goods.chunks().size());
+                        for (const auto& state : visual_goods.chunks())
+                            values.push_back(std::max(0.0,
+                                state.freight_generated + state.freight_received));
+                        renderer.set_preview_mesh(build_chunk_data_overlay(values,
+                            ui::DataMetric::FreightFlow, "Freight"));
                     } else if (player_ui.category == ui::BuildCategory::Rail &&
                         player_ui.tool == ui::PlayerTool::Rail &&
                         (player_ui.active_option == ui::UiControlId::RailTrack ||

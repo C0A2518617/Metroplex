@@ -98,6 +98,14 @@ std::uint8_t packed_road_visual_value(const RoadRenderVertex& vertex,
     return display != 0U ? display : structural;
 }
 
+std::uint8_t traffic_display_value(std::uint8_t traffic_class) noexcept {
+    // Zero means "no information view" in the render buffer. Offset the
+    // simulation's 0-4 congestion classes while the traffic view is visible
+    // so free-flowing roads still receive the first legend colour.
+    return static_cast<std::uint8_t>(std::min<unsigned>(5U,
+        static_cast<unsigned>(traffic_class) + 1U));
+}
+
 transport::RoadStructuralType structure_at(const terrain::RoadStructuralProfile& profile, double distance) noexcept {
     for (const auto span : profile.spans) {
         if (distance >= span.start_distance - 1.0e-7 && distance <= span.end_distance + 1.0e-7) return span.type;
@@ -1940,7 +1948,7 @@ void RoadRenderPageCache::rebuild_page(PageEntry& entry) {
         page.structural_values.insert(page.structural_values.end(), part.structural_values.begin(), part.structural_values.end());
         const auto traffic = selected_ && *selected_ == id ? std::uint8_t{255U} :
             (traffic_visible_ && traffic_classes_.contains(id) ?
-                traffic_classes_.at(id) : std::uint8_t{0U});
+                traffic_display_value(traffic_classes_.at(id)) : std::uint8_t{0U});
         for (std::size_t index = 0U; index < part.vertices.size(); ++index) {
             const auto structural = index < part.structural_values.size() ?
                 part.structural_values[index] : std::uint8_t{0U};
@@ -2194,7 +2202,8 @@ const RoadPagedRenderMetrics& RoadRenderPageCache::update_traffic(std::span<cons
     std::unordered_set<RoadRenderPageId, RoadRenderPageIdHash> changed_pages;
     changed_pages.reserve(std::min(changed.size(), page_entries_.size()));
     for (const auto& value : changed) {
-        const auto display_value = selected_ && *selected_ == value.segment_id ? std::uint8_t{255U} : value.value;
+        const auto display_value = selected_ && *selected_ == value.segment_id ?
+            std::uint8_t{255U} : traffic_display_value(value.value);
         for (std::size_t index = value.range.first; index < value.range.first + value.range.second; ++index) {
             const auto structural = index < value.page->page.structural_values.size() ?
                 value.page->page.structural_values[index] : std::uint8_t{0U};
@@ -2228,7 +2237,7 @@ bool RoadRenderPageCache::set_traffic_visible(bool visible) {
             const auto display = selected_ && *selected_ == segment_id ?
                 std::uint8_t{255U} :
                 (traffic_visible_ && traffic_classes_.contains(segment_id) ?
-                    traffic_classes_.at(segment_id) : std::uint8_t{0U});
+                    traffic_display_value(traffic_classes_.at(segment_id)) : std::uint8_t{0U});
             for (std::size_t index = range.first;
                  index < range.first + range.second; ++index) {
                 const auto structural =
@@ -2268,7 +2277,7 @@ void RoadRenderPageCache::set_selected(std::optional<transport::RoadSegmentId> s
         if (range == page->second.vertex_ranges.end()) return;
         const auto value = selected ? std::uint8_t{255U} :
             (traffic_visible_ && traffic_classes_.contains(id) ?
-                traffic_classes_.at(id) : std::uint8_t{0U});
+                traffic_display_value(traffic_classes_.at(id)) : std::uint8_t{0U});
         for (std::size_t index = range->second.first; index < range->second.first + range->second.second; ++index) {
             const auto structural = index < page->second.page.structural_values.size() ?
                 page->second.page.structural_values[index] : std::uint8_t{0U};

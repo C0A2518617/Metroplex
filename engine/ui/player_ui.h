@@ -273,16 +273,16 @@ private:
 
 struct PlayerUiState {
     BuildCategory category = BuildCategory::Roads;
-    PlayerTool tool = PlayerTool::Road;
+    PlayerTool tool = PlayerTool::Inspect;
     OverlayKind overlay = OverlayKind::None;
     SimulationSpeed speed = SimulationSpeed::One;
-    UiControlId active_option = UiControlId::RoadLocal;
+    UiControlId active_option = UiControlId::CaptureOnly;
     UiScreen screen = UiScreen::City;
     bool ui_capture = false;
     bool confirmation_pending = false;
     bool tutorial_active = false;
     bool data_panel_open = false;
-    bool context_panel_open = true;
+    bool context_panel_open = false;
     bool overview_active = false;
     bool feed_visible = false;
     bool saved_game_available = false;

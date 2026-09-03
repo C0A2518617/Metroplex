@@ -801,7 +801,7 @@ std::size_t NotificationFeed::warning_count() const noexcept {
 
 void PlayerUiState::cancel() noexcept {
     confirmation_pending = false;
-    tool = PlayerTool::Select;
+    tool = PlayerTool::Inspect;
     screen = UiScreen::City;
     data_panel_open = false;
     context_panel_open = false;

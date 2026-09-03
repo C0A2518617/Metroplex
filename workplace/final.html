@@ -11,6 +11,7 @@
 </head>
 <body data-ui-theme="civic95">
 <div id="metroplexCursor" aria-hidden="true"></div>
+<div id="dataHoverTooltip" class="data-hover-tooltip" hidden aria-live="polite"></div>
 <div id="frame">
   <section class="title-layer" id="titleLayer" hidden aria-label="Metroplex タイトル画面">
     <div class="title-shell">
@@ -168,7 +169,7 @@
       <div class="context-top">
         <div class="context-title" id="contextTitle">道路</div>
         <div class="context-genres" id="contextGenres"></div>
-        <button class="close-x" onclick="closeContext()">×</button>
+        <button class="close-x" data-close-context onclick="closeContext()" aria-label="建設パネルを閉じて選択モードへ戻る">×</button>
       </div>
       <div class="context-grid" id="contextGrid"></div>
       <div class="tool-details" id="toolDetails" hidden></div>
@@ -209,6 +210,7 @@
     </div>
 
     <div class="block tools">
+      <button class="icon-btn tool" data-tool="select"><span class="icon" data-ui-icon="Search" data-ui-icon-size="21"></span><span class="tip">選択・調査</span></button>
       <button class="icon-btn tool" data-tool="roads"><span class="icon" data-ui-icon="Roads" data-ui-icon-size="21"></span><span class="tip">道路</span></button>
       <button class="icon-btn tool" data-tool="zones"><span class="icon" data-ui-icon="Zoning" data-ui-icon-size="21"></span><span class="tip">ゾーニング</span></button>
       <button class="icon-btn tool" data-tool="terrain"><span class="icon" data-ui-icon="District" data-ui-icon-size="21"></span><span class="tip">地形編集</span></button>

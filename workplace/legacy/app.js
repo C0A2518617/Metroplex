@@ -1,4 +1,5 @@
 const metroplexCursor = document.getElementById('metroplexCursor');
+const dataHoverTooltip = document.getElementById('dataHoverTooltip');
 const uiDensityStorageKey = 'metroplex.ui.density';
 const validUiDensities = new Set(['compact', 'standard', 'accessible']);
 const initialUiDensity = localStorage.getItem(uiDensityStorageKey) ||
@@ -82,11 +83,32 @@ document.addEventListener('pointermove', event => {
   metroplexCursor.style.top = `${event.clientY}px`;
   metroplexCursor.classList.add('visible');
   updateMetroplexCursorMode();
+  if (dataHoverTooltip) {
+    const overUi = Boolean(event.target.closest?.(
+      'button, input, select, textarea, .panel, .hud, .modal-window, .context-dock, ' +
+      '.side-panel, .top-status, .bottom, .news-dock, .tutorial-card, .corner-left, .corner-right'));
+    const visible = dataHoverTooltip.dataset.available === 'true' && !overUi;
+    dataHoverTooltip.classList.toggle('visible', visible);
+    if (visible) {
+      const width = dataHoverTooltip.offsetWidth || 160;
+      const height = dataHoverTooltip.offsetHeight || 30;
+      const left = Math.max(8, Math.min(innerWidth - width - 8, event.clientX + 16));
+      const top = Math.max(8, Math.min(innerHeight - height - 8, event.clientY - height - 12));
+      dataHoverTooltip.style.left = `${left}px`;
+      dataHoverTooltip.style.top = `${top}px`;
+    }
+  }
 }, { passive:true });
 document.addEventListener('pointerdown', () => metroplexCursor.classList.add('pressed'));
 document.addEventListener('pointerup', () => metroplexCursor.classList.remove('pressed'));
-document.documentElement.addEventListener('mouseleave', () => metroplexCursor.classList.remove('visible'));
-window.addEventListener('blur', () => metroplexCursor.classList.remove('visible'));
+document.documentElement.addEventListener('mouseleave', () => {
+  metroplexCursor.classList.remove('visible');
+  dataHoverTooltip?.classList.remove('visible');
+});
+window.addEventListener('blur', () => {
+  metroplexCursor.classList.remove('visible');
+  dataHoverTooltip?.classList.remove('visible');
+});
 
 const heatBtn = document.getElementById('heatBtn');
 const feedBtn = document.getElementById('feedBtn');
@@ -478,7 +500,7 @@ window.applyDevelopmentSnapshot = snapshot => {
   renderZoneDevelopmentStatus();
 };
 const toolNames = {
-  map:'マップ', roads:'道路', zones:'ゾーニング', terrain:'地形編集', build:'建築', transit:'交通',
+  select:'選択・調査', map:'マップ', roads:'道路', zones:'ゾーニング', terrain:'地形編集', build:'建築', transit:'交通',
   emergency:'緊急', infra:'生活インフラ', education:'教育',
   districts:'地区', demolish:'撤去', budget:'予算',
   stats:'グラフ', routes:'路線図', advisor:'アドバイザー'
@@ -489,6 +511,12 @@ document.querySelectorAll('.tool').forEach(btn => {
     document.querySelectorAll('.tool').forEach(b => b.classList.remove('selected'));
     btn.classList.add('selected');
     const key = btn.dataset.tool;
+    if (key === 'select') {
+      window.MetroplexUI?.closeFeature();
+      contextDock.classList.remove('open');
+      closeModal();
+      return;
+    }
     if (key === 'map') {
       window.MetroplexUI?.closeFeature();
       contextDock.classList.remove('open');

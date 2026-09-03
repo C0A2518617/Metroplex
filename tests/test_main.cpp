@@ -4868,7 +4868,7 @@ void road_render_and_interactive_edit_tests() {
     CHECK(!page_cache.set_traffic_visible(false));
     for (const auto* page : page_cache.pages())
         CHECK(std::find(page->traffic_values.begin(), page->traffic_values.end(),
-            std::uint8_t{3U}) == page->traffic_values.end());
+            std::uint8_t{4U}) == page->traffic_values.end());
     page_cache.set_selected(source.segments().front().id);
     CHECK(std::any_of(page_cache.pages().begin(), page_cache.pages().end(),
         [](const auto* page) {
@@ -4881,7 +4881,7 @@ void road_render_and_interactive_edit_tests() {
     CHECK(std::any_of(page_cache.pages().begin(), page_cache.pages().end(),
         [](const auto* page) {
             return std::find(page->traffic_values.begin(),
-                page->traffic_values.end(), std::uint8_t{3U}) !=
+                page->traffic_values.end(), std::uint8_t{4U}) !=
                 page->traffic_values.end();
         }));
 
@@ -5624,7 +5624,7 @@ void player_ui_command_tests() {
     CHECK(!state.selection_valid(8U));
     state.cancel();
     CHECK(!state.selected_entity.has_value());
-    CHECK(state.tool == PlayerTool::Select);
+    CHECK(state.tool == PlayerTool::Inspect);
     CHECK(state.screen == UiScreen::City);
     CHECK(!state.data_panel_open);
     CHECK(!state.context_panel_open);
@@ -9282,7 +9282,9 @@ void tutorial_system_tests() {
     GameSession hints{rules}; hints.start_new_game(); (void)hints.record_action(TutorialAction::CameraPan, 1U);
     const auto hint = build_tutorial_snapshot(hints.tutorial(), 21.0);
     CHECK(hint.visible && !hint.hint.empty() && hint.progress > 0.0F);
-    PlayerUiState ui_state{}; ui_state.category = BuildCategory::Utilities;
+    PlayerUiState ui_state{};
+    ui_state.category = BuildCategory::Utilities;
+    ui_state.context_panel_open = true;
     CHECK(tutorial_highlight_control(TutorialHighlightTarget::ElectricityTool, ui_state) == UiControlId::UtilityPower);
     ui_state.data_panel_open = false;
     CHECK(tutorial_highlight_control(TutorialHighlightTarget::DataViewButton, ui_state) == UiControlId::ToggleDataPanel);
