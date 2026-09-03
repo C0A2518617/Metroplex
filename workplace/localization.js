@@ -237,7 +237,7 @@
     '空の都市として開始します。道路、公共設備、ゾーンは引き継がれません。':'Starts a blank city. Roads, public services, and zones are not carried over.',
     '都市を作成':'Create City', '表示・操作・保存':'Display, Controls & Saves',
     '表示・操作・保存 / SYSTEM SETTINGS':'SYSTEM SETTINGS', '戻る':'Back',
-    '表示モード':'Display Mode', 'フルスクリーン':'Fullscreen', 'フルスクリーン —':'Fullscreen —', 'ウィンドウ':'Windowed',
+    '表示モード':'Display Mode', 'UI密度':'UI Density', 'フルスクリーン':'Fullscreen', 'フルスクリーン —':'Fullscreen —', 'ウィンドウ':'Windowed',
     'グラフィック品質':'Graphics Quality', '垂直同期 / FPS':'Vertical Sync / FPS',
     'カメラ移動速度':'Camera Pan Speed', 'ズーム速度':'Zoom Speed', '操作':'Controls',
     'エッジスクロール':'Edge Scrolling', 'エッジスクロール —':'Edge Scrolling —',

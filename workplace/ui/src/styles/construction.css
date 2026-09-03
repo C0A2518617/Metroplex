@@ -1,6 +1,7 @@
 .mp-construction-tray {
   width:min(940px, calc(100% - 24px));
   overflow:visible;
+  border-radius:5px;
 }
 .mp-feature-title {
   display:flex;
@@ -30,7 +31,20 @@
 .mp-construction-tray .mp-tool-grid.mp-columns-2 .mp-tool-card { flex-basis:260px; }
 .mp-construction-tray .mp-assist-bar { min-height:32px; overflow-x:auto; padding-block:3px; scrollbar-width:thin; }
 .mp-construction-tray .mp-assist-bar button { min-height:24px; }
-.mp-construction-tray .mp-assist-more { background:#1d303a; }
+.mp-construction-tray .mp-assist-more {
+  position:absolute;
+  right:6px;
+  bottom:calc(100% + 6px);
+  width:max-content;
+  max-width:calc(100% - 12px);
+  min-height:34px;
+  overflow-x:auto;
+  color:var(--mp-ui-muted);
+  background:rgba(22,39,48,.94);
+  border:1px solid #607985;
+  box-shadow:0 8px 20px rgba(0,0,0,.36);
+  z-index:4;
+}
 .mp-construction-tray .mp-assist-bar select {
   min-height:24px;
   padding:2px 5px;
@@ -94,6 +108,39 @@
 .mp-status-actions { display:flex; gap:4px; margin-left:auto; }
 .mp-status-actions button { padding:3px 7px; }
 .mp-muted-note { overflow:hidden; color:#8fa1aa; text-overflow:ellipsis; white-space:nowrap; }
+
+.mp-placement-hint {
+  position:fixed;
+  left:calc(50% + 18px);
+  top:42%;
+  z-index:46;
+  width:max-content;
+  min-width:210px;
+  max-width:min(330px,calc(100vw - 20px));
+  padding:6px 8px;
+  pointer-events:none;
+  color:#eef8fb;
+  background:rgba(13,25,31,.88);
+  border:1px solid rgba(123,161,176,.72);
+  border-left:4px solid #67d98a;
+  border-radius:4px;
+  box-shadow:0 7px 18px rgba(0,0,0,.32);
+  backdrop-filter:blur(7px);
+  transition:opacity .08s linear;
+}
+.mp-placement-hint.invalid { border-left-color:#ed665f; }
+.mp-placement-hint.over-ui { opacity:0; }
+.mp-placement-verdict { display:flex; align-items:center; justify-content:space-between; gap:18px; }
+.mp-placement-verdict strong { color:#84e4a1; font-size:11px; letter-spacing:.04em; }
+.mp-placement-hint.invalid .mp-placement-verdict strong { color:#ff8580; }
+.mp-placement-verdict b { color:#8de7ff; font-size:12px; }
+.mp-placement-detail { display:flex; gap:7px; margin-top:2px; overflow:hidden; color:#b9c9ce; font-size:10px; white-space:nowrap; }
+.mp-placement-detail span { overflow:hidden; text-overflow:ellipsis; }
+
+body[data-ui-density="standard"] { --mp-bottom-height:76px; }
+body[data-ui-density="accessible"] { --mp-bottom-height:88px; }
+body[data-ui-density="accessible"] .mp-feature-tray { font-size:14px; }
+body[data-ui-density="accessible"] .mp-construction-tray .mp-tool-card { min-height:62px; }
 
 /* Construction is a focus state. Keep tutorial guidance, but collapse it to
    one readable line instead of letting it occupy a second panel-sized block. */

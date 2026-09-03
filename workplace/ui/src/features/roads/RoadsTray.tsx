@@ -95,11 +95,9 @@ export function RoadsTray({ close }: FeatureProps) {
     </div>}
   </>;
 
-  const status = construction.active && <><strong>{construction.valid === false ? (english ? "Cannot build" : "建設不可") : (english ? "Buildable" : "建設可能")}</strong><span>{construction.reason || (english ? "Select the next point" : "次の点を選択")}</span><b>${Math.round(Number(construction.cost) || 0).toLocaleString()}</b></>;
-
   return <CompactConstructionTray ariaLabel={english ? "Road construction" : "道路建設"} title={english ? "Roads" : "道路"}
     categories={categories} category={category} onCategory={pickCategory} items={items} planned={planned} selectedId={selectedId}
-    onSelect={select} close={close} assist={assist} status={status} {...text}
+    onSelect={select} close={close} assist={assist} {...text}
     detailsExpanded={detailsExpanded} plannedExpanded={plannedExpanded}
     onToggleDetails={() => { setDetailsExpanded(!detailsExpanded); setPlannedExpanded(false); }} onTogglePlanned={() => { setPlannedExpanded(!plannedExpanded); setDetailsExpanded(false); }} />;
 }

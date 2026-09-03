@@ -115,7 +115,6 @@
     <div class="assist" id="assistPanel">
       <div class="assist-title">建設補助</div>
       <div class="assist-list" id="assistList"></div>
-      <div class="construction-readout" id="constructionReadout"></div>
       <label class="road-grid-spacing" id="roadGridSpacingControl" hidden>
         <span>街区間隔</span>
         <select id="roadGridSpacing" aria-label="道路グリッドの街区間隔">
@@ -179,25 +178,27 @@
   <div id="metroplexFeatureRoot" aria-live="polite"></div>
 
   <div class="bottom">
-    <div class="block city">
-      <div class="city-name" id="cityName" title="クリックして改名">蘇我</div>
-    </div>
-
-    <div class="block">
-      <div class="demand" id="demandBlock" title="用途別の開発圧力 0–100。クリックで要因を表示">
-        <span>住宅</span><div class="bar"><div class="fill" data-demand-fill="0" style="width:0%"></div></div><span class="demand-value" data-demand-value="0">0</span>
-        <span>商業</span><div class="bar"><div class="fill" data-demand-fill="1" style="width:0%"></div></div><span class="demand-value" data-demand-value="1">0</span>
-        <span>工業</span><div class="bar"><div class="fill" data-demand-fill="2" style="width:0%"></div></div><span class="demand-value" data-demand-value="2">0</span>
-        <span>オフィス</span><div class="bar"><div class="fill" data-demand-fill="3" style="width:0%"></div></div><span class="demand-value" data-demand-value="3">0</span>
+    <div class="hud-cluster hud-city-cluster">
+      <div class="block city">
+        <div class="city-name" id="cityName" title="クリックして改名">蘇我</div>
       </div>
-    </div>
 
-    <div class="block">
-      <div class="vitals">
-        <div class="metric" data-chart="temp" aria-disabled="true" title="気温シミュレーションは未接続"><div class="label">気温</div><div class="value">—</div></div>
-        <div class="metric" data-chart="pop"><div class="label">人口</div><div class="value">0</div></div>
-        <div class="metric" data-chart="money"><div class="label">資金</div><div class="value">$0</div></div>
-        <div class="metric" data-chart="net"><div class="label">収支</div><div class="value">$0/月</div></div>
+      <div class="block demand-block">
+        <div class="demand" id="demandBlock" title="用途別の開発圧力 0–100。クリックで要因を表示">
+          <span>住宅</span><div class="bar"><div class="fill" data-demand-fill="0" style="width:0%"></div></div><span class="demand-value" data-demand-value="0">0</span>
+          <span>商業</span><div class="bar"><div class="fill" data-demand-fill="1" style="width:0%"></div></div><span class="demand-value" data-demand-value="1">0</span>
+          <span>工業</span><div class="bar"><div class="fill" data-demand-fill="2" style="width:0%"></div></div><span class="demand-value" data-demand-value="2">0</span>
+          <span>オフィス</span><div class="bar"><div class="fill" data-demand-fill="3" style="width:0%"></div></div><span class="demand-value" data-demand-value="3">0</span>
+        </div>
+      </div>
+
+      <div class="block vitals-block">
+        <div class="vitals">
+          <div class="metric" data-chart="temp" aria-disabled="true" title="気温シミュレーションは未接続"><div class="label">気温</div><div class="value">—</div></div>
+          <div class="metric" data-chart="pop"><div class="label">人口</div><div class="value">0</div></div>
+          <div class="metric" data-chart="money"><div class="label">資金</div><div class="value">$0</div></div>
+          <div class="metric" data-chart="net"><div class="label">収支</div><div class="value">$0/月</div></div>
+        </div>
       </div>
     </div>
 
@@ -833,6 +834,7 @@
         <div class="system-kicker">表示・操作・保存 / SYSTEM SETTINGS</div>
         <div class="system-row"><span class="system-label">表示言語</span><div class="system-controls"><select class="system-select" id="systemLanguage"><option value="ja-JP">日本語</option><option value="en-US">English</option></select></div></div>
         <div class="system-row"><span class="system-label">表示モード</span><div class="system-controls"><button class="system-btn" id="settingsFullscreen" data-system-control="SettingsFullscreen">フルスクリーン —</button><strong class="system-value" id="settingsResolution">—</strong></div></div>
+        <div class="system-row"><span class="system-label">UI密度</span><div class="system-controls"><button class="system-btn" data-ui-density="compact">Compact</button><button class="system-btn" data-ui-density="standard">Standard</button><button class="system-btn" data-ui-density="accessible">Accessible</button></div></div>
         <div class="system-row"><span class="system-label">グラフィック品質</span><div class="system-controls"><button class="system-btn" data-setting-graphics="Low" data-system-control="SettingsGraphicsLow">Low</button><button class="system-btn" data-setting-graphics="Medium" data-system-control="SettingsGraphicsMedium">Medium</button><button class="system-btn" data-setting-graphics="High" data-system-control="SettingsGraphicsHigh">High</button></div></div>
         <div class="system-row"><span class="system-label">垂直同期 / FPS</span><div class="system-controls"><button class="system-btn" id="settingsVsync" data-system-control="SettingsVsync">VSync —</button><button class="system-btn" data-system-control="SettingsFrameRateDown">−</button><strong class="system-value" id="settingsFrameRate">—</strong><button class="system-btn" data-system-control="SettingsFrameRateUp">＋</button></div></div>
         <div class="system-row"><span class="system-label">カメラ移動速度</span><div class="system-controls"><button class="system-btn" data-system-control="SettingsPanDown">−</button><strong class="system-value" id="settingsPanSpeed">—</strong><button class="system-btn" data-system-control="SettingsPanUp">＋</button></div></div>

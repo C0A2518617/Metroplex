@@ -962,16 +962,18 @@
       } else {
         construction.textContent = '';
       }
-      const receipt = build.lastTransaction || {};
-      const receiptRevision = Math.max(0, Number(receipt.revision) || 0);
-      if (receiptRevision > lastConstructionReceiptRevision) {
-        lastConstructionReceiptRevision = receiptRevision;
-        pushToast({
-          title:`${receipt.label || '建設'} −$${Math.round(Number(receipt.cost) || 0).toLocaleString(currentLocale())}`,
-          tag:`残高 $${Math.round(Number(receipt.cashAfter) || 0).toLocaleString(currentLocale())}`,
-          tier:'ok', linger:7000
-        });
-      }
+    }
+    // Transaction receipts remain a global HUD concern after placement feedback
+    // moved out of the legacy construction panel and into the cursor overlay.
+    const receipt = state.construction?.lastTransaction || {};
+    const receiptRevision = Math.max(0, Number(receipt.revision) || 0);
+    if (receiptRevision > lastConstructionReceiptRevision) {
+      lastConstructionReceiptRevision = receiptRevision;
+      pushToast({
+        title:`${receipt.label || '建設'} −$${Math.round(Number(receipt.cost) || 0).toLocaleString(currentLocale())}`,
+        tag:`残高 $${Math.round(Number(receipt.cashAfter) || 0).toLocaleString(currentLocale())}`,
+        tier:'ok', linger:7000
+      });
     }
     window.applyUtilityAssistState?.(state.construction || {});
     window.applyRoadAssistState?.(state.construction || {});

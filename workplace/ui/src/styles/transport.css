@@ -14,10 +14,11 @@
   pointer-events:auto;
   overflow:auto;
   color:var(--mp-ui-text);
-  background:#22323c;
+  background:rgba(26,43,53,.91);
   border:1px solid;
   border-color:var(--mp-ui-light) var(--mp-ui-dark) var(--mp-ui-dark) var(--mp-ui-light);
-  box-shadow:3px 3px 0 rgba(0,0,0,.62);
+  box-shadow:0 10px 26px rgba(0,0,0,.34), inset 0 1px rgba(255,255,255,.06);
+  backdrop-filter:blur(8px) saturate(108%);
   font:12px/1.3 Inter, "Segoe UI", "Yu Gothic UI", sans-serif;
 }
 .mp-feature-tray button {
@@ -41,7 +42,7 @@
   align-items:stretch;
   gap:4px;
   padding:3px;
-  background:var(--mp-ui-title);
+  background:rgba(25,70,109,.92);
   border-bottom:2px solid var(--mp-ui-dark);
 }
 .mp-primary-tabs,.mp-category-tabs { display:flex; gap:3px; }
@@ -57,7 +58,7 @@
   padding:4px 7px;
   color:var(--mp-ui-muted);
   border-bottom:1px solid var(--mp-ui-dark);
-  background:#263943;
+  background:rgba(38,57,67,.86);
   white-space:nowrap;
 }
 .mp-assist-bar button { min-height:26px; padding:3px 7px; }

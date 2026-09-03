@@ -56,10 +56,9 @@ export function BuildTray({ close }: FeatureProps) {
     <button className={construction.angleSnapEnabled === false ? "" : "active"} onClick={() => sendCommand("assist", { name:"FacilityAngleSnap" })}>∠ {english ? "Angle snap" : "角度スナップ"}</button>
     <button onClick={() => sendCommand("assist", { name:"Rotate" })}>⟳ {english ? "Rotate" : "回転"}</button>
   </div>;
-  const status = construction.active && <><strong>{construction.valid === false ? (english ? "Cannot place" : "配置不可") : (english ? "Placeable" : "配置可能")}</strong><span>{construction.reason || (english ? "Choose a site" : "敷地を選択")}</span><b>${Math.round(Number(construction.cost) || 0).toLocaleString()}</b></>;
   const categoryPlanned = english ? plannedEn[category as keyof typeof plannedEn] : planned[category as keyof typeof planned];
   return <CompactConstructionTray ariaLabel={english ? "Buildings and services" : "建築・公共施設"} title={english ? "Build" : "建築"}
     categories={categories} category={category} onCategory={(next) => { setCategory(next); setSelectedId(buildItems(next, english)[0]?.id ?? ""); setPlannedExpanded(false); setDetailsExpanded(false); }}
-    items={items} planned={categoryPlanned} selectedId={selectedId} onSelect={select} close={close} assist={assist} status={status} {...text}
+    items={items} planned={categoryPlanned} selectedId={selectedId} onSelect={select} close={close} assist={assist} {...text}
     detailsExpanded={detailsExpanded} plannedExpanded={plannedExpanded} onToggleDetails={() => { setDetailsExpanded(!detailsExpanded); setPlannedExpanded(false); }} onTogglePlanned={() => { setPlannedExpanded(!plannedExpanded); setDetailsExpanded(false); }} />;
 }

@@ -1,4 +1,18 @@
 const metroplexCursor = document.getElementById('metroplexCursor');
+const uiDensityStorageKey = 'metroplex.ui.density';
+const validUiDensities = new Set(['compact', 'standard', 'accessible']);
+const initialUiDensity = localStorage.getItem(uiDensityStorageKey) ||
+  (innerWidth <= 1920 ? 'compact' : 'standard');
+const applyUiDensity = (value, persist = false) => {
+  const density = validUiDensities.has(value) ? value : 'compact';
+  document.body.dataset.uiDensity = density;
+  document.querySelectorAll('[data-ui-density]').forEach(button =>
+    button.classList.toggle('selected', button.dataset.uiDensity === density));
+  if (persist) localStorage.setItem(uiDensityStorageKey, density);
+};
+applyUiDensity(initialUiDensity);
+document.querySelectorAll('[data-ui-density]').forEach(button =>
+  button.addEventListener('click', () => applyUiDensity(button.dataset.uiDensity, true)));
 const titleLayer = document.getElementById('titleLayer');
 const titleContinue = document.getElementById('titleContinue');
 const titleLoad = document.getElementById('titleLoad');
@@ -33,6 +47,7 @@ window.applySystemScreens = state => {
   document.getElementById('newWorldWaterDown').disabled = !newWorld.waterEnabled;
   document.getElementById('newWorldWaterUp').disabled = !newWorld.waterEnabled;
   document.getElementById('systemLanguage').value = window.MetroplexI18n?.locale || 'ja-JP';
+  applyUiDensity(document.body.dataset.uiDensity);
   document.querySelectorAll('[data-setting-graphics]').forEach(button =>
     button.classList.toggle('selected', button.dataset.settingGraphics === settings.graphics));
   const fullscreen = Boolean(settings.fullscreen);

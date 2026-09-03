@@ -19,6 +19,16 @@ export interface RailState {
   snapEnabled?: boolean;
   manualCurve?: boolean;
   line?: RailLineState;
+  construction?: {
+    active?: boolean;
+    valid?: boolean;
+    kind?: string;
+    phase?: string;
+    reason?: string;
+    cost?: number;
+    distance?: number;
+    snapped?: boolean;
+  };
 }
 
 export interface ConstructionState {
@@ -33,6 +43,12 @@ export interface ConstructionState {
   gridRoads?: number;
   positionSnapEnabled?: boolean;
   angleSnapEnabled?: boolean;
+  kind?: string;
+  phase?: string;
+  distance?: number;
+  grade?: number;
+  positionSnapped?: boolean;
+  angleSnapped?: boolean;
 }
 
 export interface TerrainState {

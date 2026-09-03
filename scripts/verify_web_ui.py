@@ -192,6 +192,17 @@ def main() -> int:
                       '.mp-feature-tray', '.mp-construction-tray',
                       '.mp-planned-list', '.modular-construction-open .tutorial-card')),
                   "modular construction features or typed bridge are missing from the bundle")
+    check.require(all(token in html for token in (
+                      'class="hud-cluster hud-city-cluster"',
+                      'data-ui-density="compact"', 'data-ui-density="standard"',
+                      'data-ui-density="accessible"')) and
+                  all(token in legacy_app for token in (
+                      'metroplex.ui.density', 'applyUiDensity')) and
+                  '.hud-city-cluster' in legacy_css and
+                  '.mp-placement-hint' in modular_css and
+                  'mp-placement-hint' in modular_app and
+                  'id="constructionReadout"' not in html,
+                  "map-first HUD islands, density modes, or cursor placement feedback are missing")
     check.require('MIT License' in react_license and 'Meta Platforms' in react_license,
                   "bundled React runtime is missing its distribution notice")
     check.require('window.MetroplexUI?.openFeature(key)' in legacy_app and

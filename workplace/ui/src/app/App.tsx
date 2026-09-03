@@ -1,6 +1,7 @@
 import { discoverFeatures, FeatureModule } from "./featureRegistry";
 import { patchUiSession, uiSessionStore } from "../state/uiSessionStore";
 import { useExternalStore } from "../state/externalStore";
+import { PlacementHint } from "../components/PlacementHint";
 
 const featureModules = import.meta.glob<FeatureModule>("../features/*/index.tsx", {
   eager: true,
@@ -35,14 +36,14 @@ export function installFeatureController(): void {
 
 export function App() {
   const session = useExternalStore(uiSessionStore);
-  if (!session.activeFeature) return null;
+  if (!session.activeFeature) return <PlacementHint />;
   const feature = features.get(session.activeFeature);
-  if (!feature) return null;
+  if (!feature) return <PlacementHint />;
   const close = () => {
     window.MetroplexUI?.closeFeature();
     document.dispatchEvent(new CustomEvent("metroplex:featureclosed", {
       detail: { id: feature.id },
     }));
   };
-  return <feature.Component close={close} />;
+  return <><PlacementHint /><feature.Component close={close} /></>;
 }
