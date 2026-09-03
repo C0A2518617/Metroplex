@@ -275,7 +275,9 @@ def main() -> int:
                   all(token in native_app for token in (
                       'rail_ridership_overlay_mesh(', 'ui::DataMetric::RailRidership',
                       'player_ui.active_option == ui::UiControlId::DataRail',
-                      'parcel_buildings.parcels(), visual_land_value.chunks()')),
+                      'parcel_buildings.parcels(), visual_land_value.chunks()',
+                      'build_growable_building_data_overlay_mesh(',
+                      'set_information_view_strength(land_value_view ?')),
                   "info views are missing their live legend, selected state, or rail overlay")
     check.require("value.className = 'svalue'" in runtime and
                   '.status .svalue' in legacy_css and

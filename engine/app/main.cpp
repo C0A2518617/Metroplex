@@ -985,7 +985,7 @@ metroplex::graphics::RoadRenderMesh land_value_overlay_mesh(
         const auto normalized = metroplex::ui::normalize_data_value(definition, value);
         const auto sampled = metroplex::ui::sample_color_ramp(definition, normalized);
         const std::array color{sampled.red, sampled.green, sampled.blue,
-            std::max(0.72F, sampled.alpha)};
+            std::clamp(sampled.alpha * 0.48F, 0.28F, 0.44F)};
         const double cosine = std::cos(parcel.footprint.rotation);
         const double sine = std::sin(parcel.footprint.rotation);
         const double half_width = std::max(0.05, parcel.footprint.width * 0.5 - 0.12);
@@ -1000,10 +1000,30 @@ metroplex::graphics::RoadRenderMesh land_value_overlay_mesh(
             const double height = terrain == nullptr ? 0.0 : terrain->sample_height(x, z).height;
             mesh.vertices.push_back({{static_cast<float>(x), static_cast<float>(height + 0.16),
                 static_cast<float>(z)}, {color[0], color[1], color[2], color[3]}});
+            mesh.vertices.back().asset_material =
+                metroplex::graphics::data_overlay_material_marker;
         }
         mesh.indices.insert(mesh.indices.end(), {base, base + 1U, base + 2U, base, base + 2U, base + 3U});
     }
     return mesh;
+}
+
+std::vector<metroplex::graphics::BuildingDataOverlayChunk>
+land_value_building_colors(
+    std::span<const metroplex::land_use::LandValueChunkState> states) {
+    std::vector<metroplex::graphics::BuildingDataOverlayChunk> colors(states.size());
+    const auto& definition = metroplex::ui::data_view_definition(
+        metroplex::ui::DataMetric::LandValue);
+    for (std::size_t chunk = 0U; chunk < states.size(); ++chunk) {
+        for (std::size_t use = 0U; use < metroplex::building::BuildingUseCount; ++use) {
+            const auto normalized = metroplex::ui::normalize_data_value(
+                definition, states[chunk].value[use]);
+            const auto sampled = metroplex::ui::sample_color_ramp(definition, normalized);
+            colors[chunk][use] = {sampled.red, sampled.green, sampled.blue,
+                std::clamp(sampled.alpha * 0.82F, 0.54F, 0.74F)};
+        }
+    }
+    return colors;
 }
 
 metroplex::graphics::RoadRenderMesh utility_overlay_mesh(
@@ -1966,6 +1986,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         std::filesystem::path ui_screenshot_path;
         if (const auto value = argument_value(L"--ui-screenshot="); !value.empty())
             ui_screenshot_path = value;
+        const auto ui_screenshot_view = argument_value(L"--ui-screenshot-view=");
         const bool borderless_fullscreen_requested =
             arguments.find(L"--borderless") != std::wstring::npos ||
             !ui_screenshot_path.empty();
@@ -1986,6 +2007,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             playable_city_capture || building_visual_capture || japan_night_showcase))
             throw std::runtime_error(
                 "ui-screenshot cannot be combined with a headless or no-UI capture mode");
+        if (!ui_screenshot_view.empty() && ui_screenshot_path.empty())
+            throw std::runtime_error("ui-screenshot-view requires ui-screenshot");
+        if (!ui_screenshot_view.empty() && ui_screenshot_view != L"land-price")
+            throw std::runtime_error("unknown ui-screenshot-view");
 #if !defined(METROPLEX_WEB_UI_AVAILABLE)
         if (!ui_screenshot_path.empty())
             throw std::runtime_error("ui-screenshot requires the web-ui build");
@@ -3086,7 +3111,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         };
         std::int64_t zoning_hover_cell_x = std::numeric_limits<std::int64_t>::min();
         std::int64_t zoning_hover_cell_z = std::numeric_limits<std::int64_t>::min();
-        bool land_value_view = false;
+        bool land_value_view = ui_screenshot_view == L"land-price";
         land_use::LandValueUse land_value_use = land_use::LandValueUse::Residential;
         bool civic_view = false;
         bool civic_placement_mode = false;
@@ -3106,6 +3131,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         bool goods_view = false;
         std::uint8_t goods_view_mode = 0;
         ui::PlayerUiState player_ui;
+        if (land_value_view) {
+            player_ui.category = ui::BuildCategory::Data;
+            player_ui.tool = ui::PlayerTool::Select;
+            player_ui.active_option = ui::UiControlId::DataLandValue;
+            player_ui.overlay = ui::OverlayKind::LandDevelopment;
+            player_ui.data_panel_open = true;
+        }
         // The product pause overlay lives in WebView. Keep its visibility
         // separate from UiScreen so the native city renderer remains active;
         // UiScreen::PauseMenu is retained only as the WebView2 fallback.
@@ -4238,6 +4270,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         bool authored_building_upload_required = true;
         std::uint64_t authored_building_revision = 0U;
         bool authored_building_revision_valid = false;
+        graphics::RoadRenderMesh land_value_overlay_cache;
+        std::uint64_t land_value_overlay_revision = 0U;
+        bool land_value_overlay_revision_valid = false;
         const auto rebuild_authored_buildings = [&] {
             if (building_visual_capture || japan_night_showcase) return true;
             auto revision = graphics::growable_building_mesh_revision(
@@ -4296,6 +4331,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             authored_building_revision_valid = true;
             ++metro_structure_generation;
             authored_building_upload_required = true;
+            if (land_value_view) preview_upload_required = true;
             return true;
         };
         transport::RoadWorldPosition uploaded_road_cursor{
@@ -10905,7 +10941,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                                 visual_outcomes.chunks()[i].public_safety * 0.40;
                         }
                         visual_land_value.set_external_inputs(visual_land_value_inputs);
-                        (void)visual_land_value.update(utility_tick);
+                        const auto land_value_update = visual_land_value.update(utility_tick);
+                        if (land_value_update.updated && land_value_view)
+                            preview_upload_required = true;
                         (void)visual_land_use.update(utility_tick);
                     });
                     measure_simulation_phase(frame_simulation_diagnostics.civic_development_ms, [&] {
@@ -12853,6 +12891,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 presentation.clock_minute = clock.minute;
                 presentation.day_phase = graphics::day_phase_name_ja(clock.phase);
                 renderer.set_time_of_day(clock.hour);
+                renderer.set_information_view_strength(land_value_view ? 0.68F : 0.0F);
                 presentation.demand_values = city_demand;
                 presentation.city_feed = city_feed_items;
                 presentation.city_status = city_status;
@@ -13166,9 +13205,47 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         const auto selected_use = player_ui.active_option == ui::UiControlId::DataLandValue ?
                             std::optional<land_use::LandValueUse>{} :
                             std::optional<land_use::LandValueUse>{land_value_use};
-                        renderer.set_preview_mesh(land_value_overlay_mesh(
-                            parcel_buildings.parcels(), visual_land_value.chunks(),
-                            selected_use, &terrain_heightfield));
+                        const auto mix_overlay_revision = [](std::uint64_t hash,
+                            std::uint64_t value) {
+                            return hash ^ (value + 0x9E3779B97F4A7C15ULL +
+                                (hash << 6U) + (hash >> 2U));
+                        };
+                        auto overlay_revision = visual_land_value.state_hash();
+                        overlay_revision = mix_overlay_revision(overlay_revision,
+                            parcel_buildings.metrics().state_hash);
+                        overlay_revision = mix_overlay_revision(overlay_revision,
+                            terrain_heightfield.state_hash());
+                        overlay_revision = mix_overlay_revision(overlay_revision,
+                            selected_use ? static_cast<std::uint64_t>(*selected_use) :
+                                std::uint64_t{0xffU});
+                        if (!land_value_overlay_revision_valid ||
+                            overlay_revision != land_value_overlay_revision) {
+                            auto combined = land_value_overlay_mesh(
+                                parcel_buildings.parcels(), visual_land_value.chunks(),
+                                selected_use, &terrain_heightfield);
+                            graphics::RoadRenderMesh building_overlay;
+                            std::string overlay_error;
+                            const auto building_use = selected_use ?
+                                std::optional<building::BuildingUse>{
+                                    static_cast<building::BuildingUse>(*selected_use)} :
+                                std::optional<building::BuildingUse>{};
+                            const auto colors = land_value_building_colors(
+                                visual_land_value.chunks());
+                            if (!graphics::build_growable_building_data_overlay_mesh(
+                                    parcel_buildings, growable_building_catalog,
+                                    runtime_paths.asset_root, &terrain_heightfield,
+                                    utility_tick, colors, building_use,
+                                    building_overlay, &overlay_error)) {
+                                core::log_format(core::LogLevel::Warning,
+                                    "Land-price building overlay skipped: {}", overlay_error);
+                            } else {
+                                (void)append_rail_preview_mesh(combined, building_overlay);
+                            }
+                            land_value_overlay_cache = std::move(combined);
+                            land_value_overlay_revision = overlay_revision;
+                            land_value_overlay_revision_valid = true;
+                        }
+                        renderer.set_preview_mesh(land_value_overlay_cache);
                     } else if (zoning_view) {
                         const auto preview = zoning_tool.preview();
                         const auto& available_grid = ensure_visible_zoning_grid(
@@ -13510,7 +13587,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     if (web_ui_enabled && web_ui.ready() && web_ui.visible() &&
                         last_web_ui_snapshot != std::chrono::steady_clock::time_point::min()) {
                         ++ui_screenshot_ready_frames;
-                        if (ui_screenshot_ready_frames >= 15U) {
+                        const auto ui_ready_seconds = std::chrono::duration<double>(
+                            frame_time - ui_screenshot_armed_at).count();
+                        // CSS side panels animate for 180 ms. Frame count alone
+                        // can elapse much faster than wall time on a capture run.
+                        const bool settled_view = ui_screenshot_view.empty() ||
+                            ui_ready_seconds >= 0.75;
+                        if (ui_screenshot_ready_frames >= 15U && settled_view) {
                             ui_screenshot_city_frame = ui_screenshot_output;
                             ui_screenshot_city_frame += L".city.tmp.bmp";
                             ui_screenshot_ui_preview = ui_screenshot_output;

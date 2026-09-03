@@ -96,7 +96,7 @@ cbuffer SceneLightConstants : register(b3) {
     float nightFactor;
     float lightPadding0;
     float3 sunColor;
-    float lightPadding1;
+    float informationViewStrength;
 };
 
 float3 sceneAmbientColor() {
@@ -862,8 +862,26 @@ float4 mainPS(PixelInput input) : SV_TARGET {
             lit += cityLight * windowField * nightFactor * 0.52f;
         }
     }
+    const bool dataOverlay =
+        (input.assetMaterial & 0x10000000U) != 0U;
+    if (dataOverlay) {
+        float3 dpdx = ddx(input.worldPosition);
+        float3 dpdy = ddy(input.worldPosition);
+        float3 normal = normalize(cross(dpdx, dpdy));
+        if (normal.y < -0.01f) normal = -normal;
+        const float hemi = saturate(normal.y * 0.5f + 0.5f);
+        const float ndotl = saturate(dot(normal, normalize(sunDirection)));
+        // Retain the exact information-view hue while giving roofs and walls
+        // enough value separation for the building silhouette to stay legible.
+        lit *= 0.70f + hemi * 0.18f + ndotl * 0.14f;
+    }
     if (debugMode == 0) {
         lit = lerp(lit, metroFogColor(), metroDistanceFog(input.worldPosition));
+    }
+    if (!dataOverlay && informationViewStrength > 0.001f) {
+        const float luminance = dot(lit, float3(0.299f, 0.587f, 0.114f));
+        const float3 backdrop = luminance * float3(0.52f, 0.60f, 0.64f);
+        lit = lerp(lit, backdrop, informationViewStrength);
     }
     return float4(lit, input.color.a);
 }

@@ -3290,6 +3290,7 @@ void Dx12Renderer::render_frame() {
     light_constants[28] = solar_lighting.sun_color[0];
     light_constants[29] = solar_lighting.sun_color[1];
     light_constants[30] = solar_lighting.sun_color[2];
+    light_constants[31] = information_view_strength_;
     command_list_->SetGraphicsRoot32BitConstants(4U, 32U, light_constants.data(), 0U);
 
     if (shadow_enabled) {
@@ -3626,24 +3627,6 @@ void Dx12Renderer::render_frame() {
         ++frame_metrics_.draw_calls;
         frame_metrics_.triangles += authored_building_index_count_ / 3U;
     }
-    if (preview_vertex_buffers_[frame_index_] && preview_index_buffers_[frame_index_] &&
-        preview_traffic_buffers_[frame_index_] && !pending_preview_.indices.empty()) {
-        if (building_texture_heap_) {
-            ID3D12DescriptorHeap* descriptor_heaps[]{building_texture_heap_.Get()};
-            command_list_->SetDescriptorHeaps(1U, descriptor_heaps);
-            command_list_->SetGraphicsRootDescriptorTable(1U,
-                building_texture_heap_->GetGPUDescriptorHandleForHeapStart());
-            command_list_->SetGraphicsRoot32BitConstant(2U, building_texture_slices_, 0U);
-        }
-        const D3D12_VERTEX_BUFFER_VIEW vertex_views[] = {preview_vertex_buffers_[frame_index_]->vertex_buffer_view(sizeof(RoadRenderVertex)),
-            preview_traffic_buffers_[frame_index_]->vertex_buffer_view(sizeof(std::uint8_t))};
-        const auto index_view = preview_index_buffers_[frame_index_]->index_buffer_view();
-        command_list_->IASetVertexBuffers(0, 2, vertex_views);
-        command_list_->IASetIndexBuffer(&index_view);
-        command_list_->DrawIndexedInstanced(static_cast<UINT>(pending_preview_.indices.size()), 1, 0, 0, 0);
-        ++frame_metrics_.draw_calls;
-        frame_metrics_.triangles += static_cast<std::size_t>(pending_preview_.indices.size()) / 3U;
-    }
     if (draw_buildings && !instance_batches_.empty() && building_vertex_buffer_ && building_index_buffer_ && building_index_counts_[0] > 0U) {
         if (building_texture_heap_) {
             ID3D12DescriptorHeap* descriptor_heaps[]{building_texture_heap_.Get()};
@@ -3682,6 +3665,31 @@ void Dx12Renderer::render_frame() {
             (void)key;
             frame_metrics_.culled_buildings += batch.instance_count;
         }
+    }
+    // Preview/data geometry is composited last. Exact building-data shells can
+    // therefore tint authored facades without being hidden by a later fallback
+    // instancing pass, while depth still protects unrelated foreground geometry.
+    if (preview_vertex_buffers_[frame_index_] && preview_index_buffers_[frame_index_] &&
+        preview_traffic_buffers_[frame_index_] && !pending_preview_.indices.empty()) {
+        if (building_texture_heap_) {
+            ID3D12DescriptorHeap* descriptor_heaps[]{building_texture_heap_.Get()};
+            command_list_->SetDescriptorHeaps(1U, descriptor_heaps);
+            command_list_->SetGraphicsRootDescriptorTable(1U,
+                building_texture_heap_->GetGPUDescriptorHandleForHeapStart());
+            command_list_->SetGraphicsRoot32BitConstant(2U, building_texture_slices_, 0U);
+        }
+        command_list_->SetPipelineState(preview_pipeline_state_.Get());
+        const D3D12_VERTEX_BUFFER_VIEW vertex_views[] = {
+            preview_vertex_buffers_[frame_index_]->vertex_buffer_view(sizeof(RoadRenderVertex)),
+            preview_traffic_buffers_[frame_index_]->vertex_buffer_view(sizeof(std::uint8_t))};
+        const auto index_view = preview_index_buffers_[frame_index_]->index_buffer_view();
+        command_list_->IASetVertexBuffers(0, 2, vertex_views);
+        command_list_->IASetIndexBuffer(&index_view);
+        command_list_->DrawIndexedInstanced(static_cast<UINT>(pending_preview_.indices.size()),
+            1, 0, 0, 0);
+        ++frame_metrics_.draw_calls;
+        frame_metrics_.triangles +=
+            static_cast<std::size_t>(pending_preview_.indices.size()) / 3U;
     }
 
     D3D12_RESOURCE_BARRIER post_barriers[3]{};

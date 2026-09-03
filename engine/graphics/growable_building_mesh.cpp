@@ -236,7 +236,8 @@ assets::AssetDocument construction_proxy(const assets::AssetDocument& source,
 bool append_transformed(RoadRenderMesh& destination, const RoadRenderMesh& source,
     const building::ParcelRecord& parcel, float scale, float ground_height,
     std::uint64_t visual_seed, assets::GrowableBuildingUse use,
-    float vertical_scale = 1.0F) {
+    float vertical_scale = 1.0F,
+    const BuildingDataOverlayColor* overlay_color = nullptr) {
     if (destination.vertices.size() + source.vertices.size() > maximum_vertices ||
         destination.indices.size() + source.indices.size() > maximum_indices) return false;
     const auto base = static_cast<std::uint32_t>(destination.vertices.size());
@@ -256,10 +257,19 @@ bool append_transformed(RoadRenderMesh& destination, const RoadRenderMesh& sourc
         vertex.position[1] = ground_height + vertex.position[1] * scale *
             variation.height_factor * vertical_scale;
         vertex.position[2] = static_cast<float>(parcel.footprint.center_z) + x * sine + z * cosine;
-        vertex.color[0] = std::clamp(vertex.color[0] * tint[0], 0.0F, 1.0F);
-        vertex.color[1] = std::clamp(vertex.color[1] * tint[1], 0.0F, 1.0F);
-        vertex.color[2] = std::clamp(vertex.color[2] * tint[2], 0.0F, 1.0F);
-        vertex.asset_material |= lighting_metadata;
+        if (overlay_color != nullptr) {
+            std::copy(overlay_color->begin(), overlay_color->end(), vertex.color);
+            vertex.road_coordinates[0] = 0.0F;
+            vertex.road_coordinates[1] = 0.0F;
+            vertex.road_profile = 0U;
+            vertex.road_flags = 0U;
+            vertex.asset_material = data_overlay_material_marker;
+        } else {
+            vertex.color[0] = std::clamp(vertex.color[0] * tint[0], 0.0F, 1.0F);
+            vertex.color[1] = std::clamp(vertex.color[1] * tint[1], 0.0F, 1.0F);
+            vertex.color[2] = std::clamp(vertex.color[2] * tint[2], 0.0F, 1.0F);
+            vertex.asset_material |= lighting_metadata;
+        }
         destination.vertices.push_back(vertex);
     }
     destination.indices.reserve(destination.indices.size() + source.indices.size());
@@ -1118,6 +1128,91 @@ bool build_growable_building_mesh(const building::ParcelBuildingSystem& system,
     }
     output = std::move(generated);
     if (output_metrics != nullptr) *output_metrics = metrics;
+    if (error != nullptr) error->clear();
+    return true;
+}
+
+bool build_growable_building_data_overlay_mesh(
+    const building::ParcelBuildingSystem& system,
+    const assets::GrowableBuildingCatalog& catalog,
+    const std::filesystem::path& asset_root,
+    const terrain::TerrainHeightfield* terrain,
+    std::uint64_t tick,
+    std::span<const BuildingDataOverlayChunk> chunk_colors,
+    std::optional<building::BuildingUse> use_override,
+    RoadRenderMesh& output,
+    std::string* error) {
+    RoadRenderMesh generated;
+    const auto building_count = system.buildings().size();
+    generated.vertices.reserve(std::min(maximum_vertices,
+        building_count > maximum_vertices / 240U ? maximum_vertices :
+            building_count * 240U));
+    generated.indices.reserve(std::min(maximum_indices,
+        building_count > maximum_indices / 720U ? maximum_indices :
+            building_count * 720U));
+    auto& templates = mesh_template_cache(asset_root);
+    for (const auto& building : system.buildings()) {
+        if (building.lifecycle == building::BuildingLifecycleState::Demolished) continue;
+        const auto* binding = system.asset_binding(building.id);
+        const auto* parcel = system.find(building.parcel);
+        if (binding == nullptr || parcel == nullptr ||
+            parcel->chunk_index >= chunk_colors.size()) continue;
+        const auto* document = catalog.resolve(binding->revision);
+        if (document == nullptr) continue;
+
+        RoadRenderMesh body;
+        if (building.lifecycle == building::BuildingLifecycleState::UnderConstruction) {
+            const ConstructionMeshKey key{binding->revision,
+                construction_step(building, tick)};
+            const auto found = templates.construction.find(key);
+            if (found == templates.construction.end()) {
+                const auto proxy = construction_proxy(*document, key.step);
+                if (!build_asset_preview_mesh(asset_root, proxy, body, error)) return false;
+                templates.construction.emplace(key, body);
+            } else body = found->second;
+        } else {
+            const auto found = templates.authored.find(binding->revision);
+            if (found == templates.authored.end()) {
+                if (!build_asset_preview_mesh(asset_root, *document, body, error)) return false;
+                templates.authored.emplace(binding->revision, body);
+            } else body = found->second;
+        }
+
+        const auto parcel_fit_scale = std::min(
+            static_cast<float>(parcel->footprint.width) /
+                std::max(0.01F, document->growable.footprint_width),
+            static_cast<float>(parcel->footprint.depth) /
+                std::max(0.01F, document->growable.footprint_depth));
+        const auto effective_scale = std::max(0.05F,
+            std::min(binding->scale, parcel_fit_scale));
+        const auto grounding = sample_building_grounding(terrain,
+            parcel->footprint.center_x, parcel->footprint.center_z,
+            parcel->footprint.rotation,
+            static_cast<double>(document->growable.footprint_width) * effective_scale,
+            static_cast<double>(document->growable.footprint_depth) * effective_scale);
+        float authored_height = 3.0F;
+        for (const auto& object : document->objects)
+            authored_height = std::max(authored_height,
+                object.position[1] + object.dimensions[1] * 0.5F);
+        const auto maximum_foundation = std::max(0.8F,
+            authored_height * effective_scale * 0.30F);
+        if (!grounding.valid || grounding.footprint_slope > 0.30 ||
+            grounding.foundation_depth > maximum_foundation) continue;
+
+        const auto vertical_scale = building.floor_count >= 40U ?
+            std::min(1.70F, 1.15F +
+                static_cast<float>(building.floor_count - 40U) * 0.035F) : 1.0F;
+        const auto use = use_override.value_or(parcel->land_use);
+        const auto use_index = std::min<std::size_t>(
+            static_cast<std::size_t>(use), building::BuildingUseCount - 1U);
+        const auto& color = chunk_colors[parcel->chunk_index][use_index];
+        const auto visual_seed = building.variation_seed == 0U ?
+            building.id : building.variation_seed;
+        if (!append_transformed(generated, body, *parcel, effective_scale,
+                grounding.placement_height, visual_seed, document->growable.use,
+                vertical_scale, &color)) break;
+    }
+    output = std::move(generated);
     if (error != nullptr) error->clear();
     return true;
 }

@@ -44,7 +44,7 @@ cbuffer SceneLightConstants : register(b3) {
     float2 lightOriginXZ; float shadowEnabled; float shadowStrength;
     float3 sunDirection; float shadowTexelSize;
     float shadowQuality; float daylight; float nightFactor; float lightPadding0;
-    float3 sunColor; float lightPadding1;
+    float3 sunColor; float informationViewStrength;
 };
 
 float3 sceneAmbientColor() {
@@ -410,6 +410,11 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     }
     if (debugMode == 0) {
         debug = lerp(debug, metroFogColor(), metroDistanceFog(input.worldPosition));
+        if (informationViewStrength > 0.001f) {
+            const float luminance = dot(debug, float3(0.299f, 0.587f, 0.114f));
+            const float3 backdrop = luminance * float3(0.52f, 0.60f, 0.64f);
+            debug = lerp(debug, backdrop, informationViewStrength);
+        }
     }
     // Overview is drawn first and remains the authoritative map-scale water
     // coverage. Fade the resident terrain's water/shore material to that color

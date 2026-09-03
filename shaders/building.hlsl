@@ -40,7 +40,7 @@ cbuffer SceneLightConstants : register(b3) {
     float2 lightOriginXZ; float shadowEnabled; float shadowStrength;
     float3 sunDirection; float shadowTexelSize;
     float shadowQuality; float daylight; float nightFactor; float lightPadding0;
-    float3 sunColor; float lightPadding1;
+    float3 sunColor; float informationViewStrength;
 };
 
 float3 sceneAmbientColor() {
@@ -238,5 +238,10 @@ float4 mainPS(PixelInput input) : SV_TARGET {
         }
     }
     color.rgb = lerp(color.rgb, metroFogColor(), metroDistanceFog(input.worldPosition));
+    if (informationViewStrength > 0.001f) {
+        const float luminance = dot(color.rgb, float3(0.299f, 0.587f, 0.114f));
+        const float3 backdrop = luminance * float3(0.52f, 0.60f, 0.64f);
+        color.rgb = lerp(color.rgb, backdrop, informationViewStrength);
+    }
     return color;
 }

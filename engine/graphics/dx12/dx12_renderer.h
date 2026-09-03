@@ -141,6 +141,9 @@ public:
     void set_presentation_exposure(float exposure) noexcept {
         presentation_exposure_ = std::clamp(exposure, 0.75F, 1.25F);
     }
+    void set_information_view_strength(float strength) noexcept {
+        information_view_strength_ = std::clamp(strength, 0.0F, 1.0F);
+    }
     void begin_resource_uploads() noexcept {
         frame_metrics_.last_upload_bytes = 0U;
         frame_metrics_.terrain_upload_pages = 0U;
@@ -492,6 +495,7 @@ private:
     std::uint64_t preview_buffer_revisions_[frame_count]{};
     RoadRenderMesh pending_preview_;
     std::uint64_t preview_revision_ = 1;
+    float information_view_strength_ = 0.0F;
     std::unique_ptr<Dx12Buffer> water_vertex_buffers_[frame_count];
     std::unique_ptr<Dx12Buffer> water_index_buffers_[frame_count];
     std::unique_ptr<Dx12Buffer> water_traffic_buffers_[frame_count];

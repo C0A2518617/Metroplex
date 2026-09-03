@@ -30,6 +30,11 @@ struct RoadRenderVertex {
     std::uint32_t asset_material = 0;
 };
 
+// Preview/data meshes use this otherwise-unused asset-material bit to remain
+// fully saturated while an information view desaturates the ordinary world.
+// It belongs to the shared basic-pipeline metadata, not RoadRenderFlags.
+inline constexpr std::uint32_t data_overlay_material_marker = 1U << 28U;
+
 enum RoadRenderFlags : std::uint32_t {
     RoadRenderJunction = 1U << 0U,
     RoadRenderCorridorBand = 1U << 1U,

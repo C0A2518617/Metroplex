@@ -918,6 +918,23 @@ void authored_growable_redevelopment_tests() {
         [](const auto& vertex){return (vertex.asset_material&(1U<<22U))!=0U;}));
     CHECK(night_mesh.vertices.size() <= 1'000'000U &&
         night_mesh.indices.size() <= 3'000'000U);
+    std::array<graphics::BuildingDataOverlayChunk, 1U> overlay_colors{};
+    for (auto& color : overlay_colors.front())
+        color = {0.12F, 0.68F, 0.44F, 0.82F};
+    graphics::RoadRenderMesh data_overlay;
+    std::string data_overlay_error;
+    CHECK(graphics::build_growable_building_data_overlay_mesh(system, catalog,
+        std::filesystem::current_path()/"bin"/"assets", nullptr, 720U,
+        overlay_colors, std::nullopt, data_overlay, &data_overlay_error));
+    CHECK(!data_overlay.vertices.empty() && !data_overlay.indices.empty());
+    CHECK(data_overlay.vertices.size() < night_mesh.vertices.size());
+    CHECK(std::all_of(data_overlay.vertices.begin(), data_overlay.vertices.end(),
+        [](const auto& vertex) {
+            return vertex.color[0] == 0.12F && vertex.color[1] == 0.68F &&
+                vertex.color[2] == 0.44F && vertex.color[3] == 0.82F &&
+                vertex.road_profile == 0U && vertex.road_flags == 0U &&
+                vertex.asset_material == graphics::data_overlay_material_marker;
+        }));
     // Dressing is derived solely from the building seed, asset revision and
     // parcel geometry. Rebuilding the same world/tick must not reshuffle the
     // service props or alter their index topology.

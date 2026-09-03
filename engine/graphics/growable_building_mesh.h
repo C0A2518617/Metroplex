@@ -5,7 +5,10 @@
 #include "engine/graphics/road_render.h"
 
 #include <cstdint>
+#include <array>
 #include <filesystem>
+#include <optional>
+#include <span>
 #include <string>
 
 namespace metroplex::graphics {
@@ -46,6 +49,10 @@ struct GrowableBuildingGalleryLayout {
     double maximum_height = 0.0;
 };
 
+using BuildingDataOverlayColor = std::array<float, 4U>;
+using BuildingDataOverlayChunk =
+    std::array<BuildingDataOverlayColor, building::BuildingUseCount>;
+
 // Hash only inputs that can change the authored world geometry. Simulation
 // values such as occupancy, condition, and age must not force a full-city mesh
 // rebuild. Construction progress is deliberately quantized to bounded visual
@@ -63,6 +70,21 @@ struct GrowableBuildingGalleryLayout {
     std::uint64_t tick,
     RoadRenderMesh& output,
     GrowableBuildingMeshMetrics* metrics = nullptr,
+    std::string* error = nullptr);
+
+// Builds only the authored building bodies, preserving their exact world
+// transforms while replacing material color with a simulation-data color.
+// Lot dressing stays in the subdued base scene, so trees, cars and props do
+// not masquerade as land-price samples.
+[[nodiscard]] bool build_growable_building_data_overlay_mesh(
+    const building::ParcelBuildingSystem& system,
+    const assets::GrowableBuildingCatalog& catalog,
+    const std::filesystem::path& asset_root,
+    const terrain::TerrainHeightfield* terrain,
+    std::uint64_t tick,
+    std::span<const BuildingDataOverlayChunk> chunk_colors,
+    std::optional<building::BuildingUse> use_override,
+    RoadRenderMesh& output,
     std::string* error = nullptr);
 
 // Builds one deterministic instance of every published growable asset. This
