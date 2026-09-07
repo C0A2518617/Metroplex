@@ -16,6 +16,8 @@
 #include <fstream>
 #include <iostream>
 #include <limits>
+#include <numeric>
+#include <numbers>
 #include <sstream>
 
 #define CHECK(condition) do { if (!(condition)) { std::cerr << "FAIL " << __FILE__ << ":" << __LINE__ << ": " << #condition << "\n"; return 1; } } while (false)
@@ -277,7 +279,8 @@ int main() {
         CHECK(std::abs(commuterPreset.cars[i].deceleration - 4.0 / 3.6) < 1.0e-12);
         CHECK(commuterPreset.cars[i].motor == motor);
     }
-    const auto trainVisual = graphics::build_commuter_train_visual(commuterPreset, {});
+    const auto trainVisual = graphics::build_commuter_train_visual(commuterPreset,
+        graphics::RailPresetPlacement{});
     CHECK(trainVisual.vertices.size() > 2'000 && trainVisual.indices.size() > 6'000);
     CHECK(trainVisual.structural_values.size() == trainVisual.vertices.size());
     CHECK(std::all_of(trainVisual.vertices.begin(), trainVisual.vertices.end(),
@@ -312,7 +315,8 @@ int main() {
     CHECK(trainSurfaceVertices[graphics::rail_train_head_light_surface] == 8U);
     CHECK(trainSurfaceVertices[graphics::rail_train_tail_light_surface] == 8U);
     CHECK(trainMaximumY - trainMinimumY > 4.5F);
-    const auto deterministicTrainVisual = graphics::build_commuter_train_visual(commuterPreset, {});
+    const auto deterministicTrainVisual = graphics::build_commuter_train_visual(commuterPreset,
+        graphics::RailPresetPlacement{});
     CHECK(deterministicTrainVisual.indices == trainVisual.indices);
     CHECK(std::memcmp(deterministicTrainVisual.vertices.data(), trainVisual.vertices.data(),
         trainVisual.vertices.size() * sizeof(trainVisual.vertices.front())) == 0);
@@ -321,7 +325,8 @@ int main() {
     CHECK(graphics::build_commuter_train_visual(commuterPreset, invalidPlacement).vertices.empty());
     auto visuallyInvalidTrain = commuterPreset;
     visuallyInvalidTrain.cars.front().length = 8.0;
-    CHECK(graphics::build_commuter_train_visual(visuallyInvalidTrain, {}).vertices.empty());
+    CHECK(graphics::build_commuter_train_visual(visuallyInvalidTrain,
+        graphics::RailPresetPlacement{}).vertices.empty());
     rail::StationComponent platformA{rail::StationComponentType::Platform, 10};
     platformA.asset = reference;
     platformA.connections = {20, 30};
@@ -524,6 +529,52 @@ int main() {
     CHECK(parallelPort && parallelPort->node_id == portsA[3].node_id);
     CHECK(!topologyNetwork.station_port(topologyStationA, 2U, 0U));
     CHECK(!topologyNetwork.parallel_station_port(topologyStationA, 0U, 2U));
+    topologyTerrain.update_residency(300.0, 0.0, 4U);
+    const auto localStation = topologyNetwork.add_station(160.0, 0.0,
+        "Demo local", topologyTerrain, 2U, rail::RailElevationMode::Surface, {},
+        rail::RailStationLayout::LocalThreeCar,
+        std::numbers::pi_v<double> * 0.5);
+    const auto centralStation = topologyNetwork.add_station(320.0, 0.0,
+        "Demo central", topologyTerrain, 2U, rail::RailElevationMode::Surface, {},
+        rail::RailStationLayout::CentralTenCar);
+    const auto localPorts = topologyNetwork.station_ports(localStation);
+    const auto centralPorts = topologyNetwork.station_ports(centralStation);
+    const auto centralStops = topologyNetwork.station_stops(centralStation);
+    CHECK(localPorts.size() == 4U);
+    CHECK(centralPorts.size() == 8U && centralStops.size() == 4U);
+    CHECK(std::abs(topologyNetwork.station_heading_radians(localStation) -
+        std::numbers::pi_v<double> * 0.5) < 1.0e-9);
+    CHECK(std::abs(localPorts[0].x - 162.2) < 1.0e-9);
+    CHECK(std::abs(localPorts[0].z + 34.0) < 1.0e-9);
+    CHECK(std::abs(centralPorts[0].x - (320.0 - 104.0)) < 1.0e-9);
+    CHECK(std::abs(centralPorts[0].z + 10.4) < 1.0e-9);
+    // Each central island lies between its two boarding tracks with visible
+    // ballast clearance. This guards against passing a full platform width to
+    // the renderer's half-width parameter or reverting to uniform track pitch.
+    for (std::uint32_t platform = 0U; platform < 2U; ++platform) {
+        const double platform_offset = rail::rail_station_platform_offset(
+            rail::RailStationLayout::CentralTenCar, platform);
+        const auto first_track = platform * 2U;
+        for (std::uint32_t track_index = first_track;
+             track_index < first_track + 2U;
+             ++track_index) {
+            const double clearance = std::abs(rail::rail_station_track_offset(
+                rail::RailStationLayout::CentralTenCar, track_index) - platform_offset) -
+                rail::rail_station_platform_half_width(
+                    rail::RailStationLayout::CentralTenCar);
+            // Tokyo commuter stock is 2.9 m wide in the renderer. Keep at
+            // least a half-car width between its centreline and the slab.
+            CHECK(clearance >= 1.49);
+        }
+    }
+    const auto centralParallel = topologyNetwork.parallel_station_port(
+        centralStation, 2U, 1U);
+    CHECK(centralParallel && centralParallel->track_index == 3U &&
+        centralParallel->node_id == centralPorts[7].node_id);
+    // The layout checks temporarily move terrain residency to the two large
+    // station sites. Restore the original test corridor before constructing
+    // its paired approaches.
+    topologyTerrain.update_residency(32.0, 0.0, 2U);
     const auto portSnap = topologyNetwork.find_snap_target({portsA[1].x + 0.1, portsA[1].z, 1.0,
         rail::RailElevationMode::Surface, false, true, false});
     CHECK(portSnap && portSnap->kind == rail::RailSnapKind::StationPort && portSnap->node_id == portsA[1].node_id);
@@ -628,6 +679,20 @@ int main() {
             return std::find(pairedApproach.edge_ids.begin(), pairedApproach.edge_ids.end(), edge) !=
                 pairedApproach.edge_ids.end();
         }));
+    const auto automaticFirstStop = topologyNetwork.preferred_service_stop(topologyStationA);
+    CHECK(automaticFirstStop && automaticFirstStop->track_index == 0U);
+    const auto explicitFirstStop = topologyNetwork.station_stop(topologyStationA, 1U);
+    rail::RailServiceStop explicitFirstRef{};
+    CHECK(explicitFirstStop);
+    if (explicitFirstStop) {
+        explicitFirstRef.station_id = explicitFirstStop->station_id;
+        explicitFirstRef.stop_node_id = explicitFirstStop->node_id;
+        explicitFirstRef.track_index = explicitFirstStop->track_index;
+    }
+    const auto automaticConnectedStop = topologyNetwork.preferred_service_stop(
+        topologyStationB, explicitFirstRef);
+    CHECK(automaticConnectedStop && automaticConnectedStop->track_index == 1U);
+    CHECK(!topologyNetwork.preferred_service_stop(topologyStationA, explicitFirstRef));
     const auto topologyDepot = topologyNetwork.add_depot(portsA[1].x, portsA[1].z, topologyTerrain);
     CHECK(topologyNetwork.depot_has_physical_connection(topologyDepot));
     const std::array<rail::RailStationId, 2U> topologyStops{topologyStationA, topologyStationB};
@@ -645,9 +710,80 @@ int main() {
         {24.0, 8.5, portsB[2].x, portsB[2].z},
         {0.0, 0.0, 0.1, 0.0},
     }};
+    const auto invalidPreview = topologyNetwork.validate_track(
+        atomicRequests.back(), topologyTerrain);
+    CHECK(!invalidPreview.success());
+    CHECK(topologyNetwork.edges().size() == topologyEdgeCount &&
+        topologyNetwork.state_hash() == topologyHash);
+    const auto validPreview = topologyNetwork.validate_track(
+        atomicRequests.front(), topologyTerrain);
+    CHECK(validPreview.success() && validPreview.estimated_cost > 0.0);
+    CHECK(topologyNetwork.edges().size() == topologyEdgeCount &&
+        topologyNetwork.state_hash() == topologyHash);
     const auto failedBatch = topologyNetwork.build_tracks_atomic(atomicRequests, topologyTerrain);
     CHECK(!failedBatch.success() && failedBatch.failed_segment == 2U && failedBatch.edge_ids.empty());
     CHECK(topologyNetwork.edges().size() == topologyEdgeCount && topologyNetwork.state_hash() == topologyHash);
+
+    // A cursor over the middle of a public track projects onto the rail rather
+    // than pretending only endpoints exist. Building from that target splits
+    // the old edge into two real graph edges and keeps an operating service's
+    // station-to-station route continuous.
+    const auto splitSourceId = topologyRoute.front();
+    const auto splitSource = std::find_if(topologyNetwork.edges().begin(),
+        topologyNetwork.edges().end(), [splitSourceId](const auto& edge) {
+            return edge.id == splitSourceId;
+        });
+    CHECK(splitSource != topologyNetwork.edges().end());
+    const auto splitFrom = splitSource == topologyNetwork.edges().end() ?
+        topologyNetwork.nodes().end() :
+        std::find_if(topologyNetwork.nodes().begin(), topologyNetwork.nodes().end(),
+            [splitSource](const auto& node) { return node.id == splitSource->from; });
+    const auto splitTo = splitSource == topologyNetwork.edges().end() ?
+        topologyNetwork.nodes().end() :
+        std::find_if(topologyNetwork.nodes().begin(), topologyNetwork.nodes().end(),
+            [splitSource](const auto& node) { return node.id == splitSource->to; });
+    CHECK(splitFrom != topologyNetwork.nodes().end() &&
+        splitTo != topologyNetwork.nodes().end());
+    const double splitX = splitFrom == topologyNetwork.nodes().end() ||
+            splitTo == topologyNetwork.nodes().end() ? 0.0 :
+        std::midpoint(splitFrom->x, splitTo->x);
+    const double splitZ = splitFrom == topologyNetwork.nodes().end() ||
+            splitTo == topologyNetwork.nodes().end() ? 0.0 :
+        std::midpoint(splitFrom->z, splitTo->z);
+    const double splitDx = splitFrom == topologyNetwork.nodes().end() ||
+            splitTo == topologyNetwork.nodes().end() ? 1.0 :
+        splitTo->x - splitFrom->x;
+    const double splitDz = splitFrom == topologyNetwork.nodes().end() ||
+            splitTo == topologyNetwork.nodes().end() ? 0.0 :
+        splitTo->z - splitFrom->z;
+    const double splitLength = std::max(1.0e-9, std::hypot(splitDx, splitDz));
+    const auto middleSnap = topologyNetwork.find_snap_target({
+        splitX - splitDz / splitLength, splitZ + splitDx / splitLength,
+        3.0, rail::RailElevationMode::Surface, true, false, false});
+    CHECK(middleSnap && middleSnap->kind == rail::RailSnapKind::EdgePoint &&
+        middleSnap->edge_id == splitSourceId &&
+        std::abs(middleSnap->x - splitX) < 1.0e-9 &&
+        std::abs(middleSnap->z - splitZ) < 1.0e-9);
+    const auto edgeCountBeforeSplit = topologyNetwork.edges().size();
+    const auto serviceRouteSizeBeforeSplit = topologyNetwork.services().front().route_edges.size();
+    const auto branch = middleSnap ? topologyNetwork.build_track({middleSnap->x,
+        middleSnap->z, middleSnap->x, middleSnap->z + 18.0}, topologyTerrain) :
+        rail::RailConstructionResult{};
+    CHECK(branch.success() && topologyNetwork.edges().size() == edgeCountBeforeSplit + 2U);
+    const auto junctionDegree = branch.success() ? std::count_if(topologyNetwork.edges().begin(),
+        topologyNetwork.edges().end(), [&branch](const auto& edge) {
+            return edge.from == branch.from || edge.to == branch.from;
+        }) : 0;
+    CHECK(branch.success() && junctionDegree == 3);
+    const auto junctionSnap = topologyNetwork.find_snap_target({splitX, splitZ, 1.0,
+        rail::RailElevationMode::Surface, true, false, false});
+    CHECK(junctionSnap && junctionSnap->kind == rail::RailSnapKind::Node &&
+        junctionSnap->node_id == branch.from);
+    CHECK(topologyNetwork.services().front().state == rail::RailOperatingState::Active &&
+        topologyNetwork.services().front().route_edges.size() ==
+            serviceRouteSizeBeforeSplit + 1U &&
+        !topologyNetwork.route_between_stops(explicitFirstRef,
+            *automaticConnectedStop).empty() && topologyNetwork.validate_invariants());
 
     // A double approach may terminate in open terrain.  Its companion still
     // starts at the real parallel station port and gets a separate free end;
@@ -674,6 +810,115 @@ int main() {
         portFreeBuild.segments[0].to == portFreeBuild.segments[1].from &&
         portFreeBuild.segments[2].to == portFreeBuild.segments[3].from &&
         portFreeBuild.segments[1].to != portFreeBuild.segments[3].to &&
+        portFreeNetwork.validate_invariants());
+
+    // Snapping either an endpoint or the middle of one rail in a generic
+    // double track resolves the matching point on its physical companion.
+    // UI construction uses these exact points instead of silently reducing a
+    // requested double track to one rail.
+    rail::RailNetwork genericPairNetwork;
+    const std::array<rail::RailTrackPlacementRequest, 2U> genericPairRequests{{
+        {-20.0, -45.0, 40.0, -45.0},
+        {-20.0, -40.6, 40.0, -40.6},
+    }};
+    const auto genericPairBuild = genericPairNetwork.build_tracks_atomic(
+        genericPairRequests, topologyTerrain);
+    const auto genericEndpoint = genericPairNetwork.find_snap_target({-20.0, -45.0,
+        1.0, rail::RailElevationMode::Surface, true, false, false});
+    const auto genericMiddle = genericPairNetwork.find_snap_target({10.0, -45.0,
+        1.0, rail::RailElevationMode::Surface, true, false, false});
+    const auto endpointCompanion = genericEndpoint ?
+        genericPairNetwork.parallel_track_target(*genericEndpoint) :
+        std::optional<rail::RailSnapTarget>{};
+    const auto middleCompanion = genericMiddle ?
+        genericPairNetwork.parallel_track_target(*genericMiddle) :
+        std::optional<rail::RailSnapTarget>{};
+    CHECK(genericPairBuild.success() && genericEndpoint && endpointCompanion &&
+        endpointCompanion->kind == rail::RailSnapKind::Node &&
+        std::abs(endpointCompanion->x + 20.0) < 1.0e-9 &&
+        std::abs(endpointCompanion->z + 40.6) < 1.0e-9);
+    CHECK(genericMiddle && genericMiddle->kind == rail::RailSnapKind::EdgePoint &&
+        middleCompanion && middleCompanion->kind == rail::RailSnapKind::EdgePoint &&
+        std::abs(middleCompanion->x - 10.0) < 1.0e-9 &&
+        std::abs(middleCompanion->z + 40.6) < 1.0e-9);
+
+    // Depots are now placed before their approach track. Their throat is a
+    // real isolated node, exposed as a distinct magnetic snap target, and the
+    // first surface track reuses it rather than creating a visual near miss.
+    topologyTerrain.ensure_resident({-1, -3});
+    topologyTerrain.ensure_resident({0, -3});
+    topologyTerrain.ensure_resident({1, -3});
+    rail::RailNetwork depotFirstNetwork;
+    const auto depotFirst = depotFirstNetwork.add_depot(20.0, -70.0,
+        topologyTerrain);
+    CHECK(depotFirst != 0U && !depotFirstNetwork.depot_has_physical_connection(depotFirst));
+    const auto depotPortSnap = depotFirstNetwork.find_snap_target({25.5, -70.0, 8.0,
+        rail::RailElevationMode::Surface, true, false, false});
+    CHECK(depotPortSnap && depotPortSnap->kind == rail::RailSnapKind::DepotPort &&
+        depotPortSnap->depot_id == depotFirst);
+    const auto depotApproach = depotPortSnap ? depotFirstNetwork.build_track(
+        {depotPortSnap->x, depotPortSnap->z, 48.0, -70.0}, topologyTerrain) :
+        rail::RailConstructionResult{};
+    CHECK(depotPortSnap && depotApproach.success() &&
+        depotApproach.from == depotPortSnap->node_id &&
+        depotFirstNetwork.depot_has_physical_connection(depotFirst) &&
+        depotFirstNetwork.validate_invariants());
+
+    // A normal free endpoint can likewise be acquired from the wider
+    // city-view magnetic radius and is topologically reused by construction.
+    rail::RailNetwork endpointSnapNetwork;
+    const auto endpointSeed = endpointSnapNetwork.build_track(
+        {-20.0, -85.0, 0.0, -85.0}, topologyTerrain);
+    const auto endpointSnap = endpointSnapNetwork.find_snap_target({6.0, -85.0, 8.0,
+        rail::RailElevationMode::Surface, true, false, false});
+    CHECK(endpointSeed.success() && endpointSnap &&
+        endpointSnap->kind == rail::RailSnapKind::Node &&
+        endpointSnap->node_id == endpointSeed.to);
+    const auto endpointContinuation = endpointSnap ? endpointSnapNetwork.build_track(
+        {endpointSnap->x, endpointSnap->z, 24.0, -85.0}, topologyTerrain) :
+        rail::RailConstructionResult{};
+    CHECK(endpointContinuation.success() &&
+        endpointContinuation.from == endpointSeed.to &&
+        endpointSnapNetwork.validate_invariants());
+
+    // Connecting a spur changes only depot connectivity. Its authored
+    // quarter-turn yard footprint must not rotate or appear to move.
+    rail::RailNetwork fixedDepotNetwork;
+    const auto fixedDepot = fixedDepotNetwork.add_depot(-20.0, -60.0,
+        topologyTerrain, 8U, std::numbers::pi_v<double> * 0.5);
+    const auto fixedDepotTrack = fixedDepotNetwork.build_track(
+        {-20.0, -60.0, -20.0, -30.0}, topologyTerrain);
+    const auto fixedDepotMesh = graphics::build_rail_mesh(
+        fixedDepotNetwork, 0.0, &topologyTerrain);
+    float fixedDepotMinX = std::numeric_limits<float>::max();
+    float fixedDepotMaxX = std::numeric_limits<float>::lowest();
+    float fixedDepotMinZ = std::numeric_limits<float>::max();
+    float fixedDepotMaxZ = std::numeric_limits<float>::lowest();
+    for (std::size_t index = 0U; index < fixedDepotMesh.vertices.size(); ++index) {
+        if (fixedDepotMesh.structural_values[index] != graphics::rail_depot_visual_code) continue;
+        fixedDepotMinX = std::min(fixedDepotMinX, fixedDepotMesh.vertices[index].position[0]);
+        fixedDepotMaxX = std::max(fixedDepotMaxX, fixedDepotMesh.vertices[index].position[0]);
+        fixedDepotMinZ = std::min(fixedDepotMinZ, fixedDepotMesh.vertices[index].position[2]);
+        fixedDepotMaxZ = std::max(fixedDepotMaxZ, fixedDepotMesh.vertices[index].position[2]);
+    }
+    CHECK(fixedDepot != 0U && fixedDepotTrack.success() &&
+        fixedDepotNetwork.depot_has_physical_connection(fixedDepot));
+    CHECK(std::abs(fixedDepotNetwork.depots().front().heading_radians -
+        std::numbers::pi_v<double> * 0.5) < 1.0e-9);
+    CHECK(fixedDepotMaxZ - fixedDepotMinZ > 40.0F &&
+        fixedDepotMaxX - fixedDepotMinX > 25.0F &&
+        fixedDepotMaxX - fixedDepotMinX < 35.0F);
+    CHECK(fixedDepotNetwork.remove_depot(fixedDepot) &&
+        fixedDepotNetwork.depots().empty() && !fixedDepotNetwork.edges().empty() &&
+        fixedDepotNetwork.validate_invariants());
+
+    const auto removableStationCount = portFreeNetwork.stations().size();
+    const auto removablePublicEdgeCount = std::count_if(portFreeNetwork.edges().begin(),
+        portFreeNetwork.edges().end(), [](const auto& edge) { return !edge.station_internal; });
+    CHECK(portFreeNetwork.remove_station(portFreeStation) &&
+        portFreeNetwork.stations().size() + 1U == removableStationCount &&
+        std::count_if(portFreeNetwork.edges().begin(), portFreeNetwork.edges().end(),
+            [](const auto& edge) { return !edge.station_internal; }) == removablePublicEdgeCount &&
         portFreeNetwork.validate_invariants());
 
     // v1 saves only had a station centre plus a nearby endpoint.  Restoring
@@ -959,6 +1204,7 @@ int main() {
     CHECK(std::filesystem::exists(verticalTrainPath));
     CHECK(verticalSlice.station_visible() && verticalSlice.train_loaded() &&
         verticalSlice.train_visible());
+    CHECK(verticalSlice.visible_train_service_id() == 1U);
     CHECK(verticalSlice.train_poses().size() == 1U &&
         verticalSlice.train_poses().front().valid);
     const auto initialTrainX = verticalSlice.train_poses().front().x;
@@ -981,9 +1227,11 @@ int main() {
     CHECK(network.set_service_state(1U, rail::RailOperatingState::Suspended));
     verticalSlice.tick(network);
     CHECK(verticalSlice.train_loaded() && !verticalSlice.train_visible());
+    CHECK(verticalSlice.visible_train_service_id() == 0U);
     CHECK(network.set_service_state(1U, rail::RailOperatingState::Active));
     verticalSlice.tick(network);
     CHECK(verticalSlice.train_visible() && verticalSlice.train_poses().front().valid);
+    CHECK(verticalSlice.visible_train_service_id() == 1U);
 
     auto combinedRailMesh = graphics::build_rail_mesh(network);
     const auto baseRailVertices = combinedRailMesh.vertices.size();
@@ -1004,7 +1252,8 @@ int main() {
         &staticVisualMetrics));
     graphics::RoadRenderMesh dynamicTrainMesh;
     app::RailVerticalSliceMeshMetrics dynamicTrainMetrics;
-    CHECK(verticalSlice.build_train_visuals(dynamicTrainMesh, &dynamicTrainMetrics));
+    CHECK(verticalSlice.build_train_visuals(dynamicTrainMesh, network,
+        &dynamicTrainMetrics));
     CHECK(staticVisualMetrics.vertices + dynamicTrainMetrics.vertices ==
         verticalMetrics.vertices);
     CHECK(staticVisualMetrics.indices + dynamicTrainMetrics.indices ==
@@ -1018,7 +1267,7 @@ int main() {
     graphics::RoadRenderMesh cabTrainMesh;
     app::RailVerticalSliceMeshMetrics cabTrainMetrics;
     const auto cabPose = verticalSlice.train_poses().front();
-    CHECK(verticalSlice.build_train_visuals(cabTrainMesh, &cabTrainMetrics,
+    CHECK(verticalSlice.build_train_visuals(cabTrainMesh, network, &cabTrainMetrics,
         cabPose.service_id, cabPose.trainset_index));
     CHECK(cabTrainMesh.vertices.empty() && cabTrainMesh.indices.empty());
     CHECK(cabTrainMetrics.additional_draws == 0U &&
@@ -1102,16 +1351,19 @@ int main() {
     rail::TrainDocument longTrain{"long", {}}; longTrain.cars.reserve(1024);
     for (std::uint32_t i = 0; i < 1024; ++i) longTrain.cars.push_back({reference, 20, 100, 120, 1, 1, i == 0, "D"});
     const auto trainStart = std::chrono::steady_clock::now(); CHECK(rail::compile_train(longTrain, network, trainRuntime, &error));
-    const auto longTrainVisual = graphics::build_commuter_train_visual(longTrain, {});
+    const auto longTrainVisual = graphics::build_commuter_train_visual(longTrain,
+        graphics::RailPresetPlacement{});
     CHECK(longTrainVisual.vertices.size() > 1024U * 250U);
     CHECK(longTrainVisual.vertices.size() < 1024U * 384U);
     CHECK(longTrainVisual.indices.size() > 1024U * 600U);
     CHECK(longTrainVisual.indices.size() < 1024U * 1152U);
     CHECK(longTrainVisual.structural_values.size() == longTrainVisual.vertices.size());
     longTrain.cars.push_back({reference, 20, 100, 120, 1, 1, false, "D"});
-    CHECK(graphics::build_commuter_train_visual(longTrain, {}).vertices.empty());
+    CHECK(graphics::build_commuter_train_visual(longTrain,
+        graphics::RailPresetPlacement{}).vertices.empty());
     const auto visualStart = std::chrono::steady_clock::now();
-    for (int i = 0; i < 100; ++i) CHECK(!graphics::build_commuter_train_visual(commuterPreset, {}).vertices.empty());
+    for (int i = 0; i < 100; ++i) CHECK(!graphics::build_commuter_train_visual(
+        commuterPreset, graphics::RailPresetPlacement{}).vertices.empty());
     const auto trainVisualMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - visualStart).count();
     const auto stationVisualStart = std::chrono::steady_clock::now();
     for (int i = 0; i < 1000; ++i) CHECK(!graphics::build_station_preset_visual(stationPresetRuntime, {}).vertices.empty());

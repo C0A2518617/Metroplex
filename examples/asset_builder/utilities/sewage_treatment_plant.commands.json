@@ -155,6 +155,69 @@
     },
     {
       "op": "upsert_object",
+      "name": "Basin Water",
+      "kind": "cylinder",
+      "position": [
+        -8,
+        3.08,
+        -6
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        8.7,
+        0.12,
+        8.7
+      ],
+      "materials": "Window",
+      "array_count": [
+        2,
+        1,
+        2
+      ],
+      "array_spacing": [
+        13,
+        0,
+        13
+      ],
+      "segments": 20
+    },
+    {
+      "op": "upsert_object",
+      "name": "Basin Service Bridges",
+      "kind": "box",
+      "position": [
+        -8,
+        3.35,
+        -6
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        9.4,
+        0.35,
+        0.45
+      ],
+      "materials": "IronPlate",
+      "array_count": [
+        2,
+        1,
+        2
+      ],
+      "array_spacing": [
+        13,
+        0,
+        13
+      ]
+    },
+    {
+      "op": "upsert_object",
       "name": "Treatment Hall",
       "kind": "box",
       "position": [
@@ -173,6 +236,49 @@
         20
       ],
       "materials": "IronPlate"
+    },
+    {
+      "op": "upsert_object",
+      "name": "Treatment Hall Roof",
+      "kind": "box",
+      "position": [
+        14,
+        8.25,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        12.5,
+        0.5,
+        8.5
+      ],
+      "materials": "Roof"
+    },
+    {
+      "op": "upsert_object",
+      "name": "Treatment Vent",
+      "kind": "cylinder",
+      "position": [
+        14,
+        12.5,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.0,
+        5,
+        1.0
+      ],
+      "materials": "IronPlate",
+      "segments": 8
     },
     {
       "op": "upsert_object",
@@ -205,6 +311,81 @@
         0
       ],
       "segments": 16
+    },
+    {
+      "op": "upsert_object",
+      "name": "Digester Collars",
+      "kind": "cylinder",
+      "position": [
+        -1.5,
+        8.25,
+        16
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        7.6,
+        0.5,
+        7.6
+      ],
+      "materials": "IronPlate",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        10,
+        0,
+        0
+      ],
+      "segments": 16
+    },
+    {
+      "op": "upsert_object",
+      "name": "Digester Header",
+      "kind": "cylinder",
+      "position": [
+        3.5,
+        8.8,
+        16
+      ],
+      "rotation": [
+        0,
+        0,
+        90
+      ],
+      "dimensions": [
+        0.55,
+        9,
+        0.55
+      ],
+      "materials": "IronPlate",
+      "segments": 10
+    },
+    {
+      "op": "upsert_object",
+      "name": "Service Yard",
+      "kind": "box",
+      "position": [
+        8,
+        0.15,
+        -15
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        24,
+        0.3,
+        8
+      ],
+      "materials": "Asphalt"
     },
     {
       "op": "upsert_object",

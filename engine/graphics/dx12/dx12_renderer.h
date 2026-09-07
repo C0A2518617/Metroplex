@@ -1,6 +1,9 @@
 #pragma once
 
 #include "engine/graphics/rhi/rhi.h"
+#include "engine/graphics/upload_delta.h"
+#include "engine/graphics/mesh_visibility.h"
+#include "engine/graphics/fallback_building_mesh.h"
 #include "engine/graphics/road_render.h"
 #include "engine/graphics/metro_view.h"
 #include "engine/graphics/residential_buildings.h"
@@ -41,16 +44,20 @@ public:
     [[nodiscard]] D3D12_VERTEX_BUFFER_VIEW vertex_buffer_view(std::uint32_t stride_bytes) const noexcept;
     [[nodiscard]] D3D12_INDEX_BUFFER_VIEW index_buffer_view() const noexcept;
     void update(std::span<const std::byte> data);
+    void mark_updated();
+    [[nodiscard]] std::uint64_t revision() const { return revision_; }
 
 private:
     Microsoft::WRL::ComPtr<ID3D12Resource> resource_;
     std::uint64_t size_bytes_ = 0;
     bool cpu_visible_ = false;
+    std::uint64_t revision_ = 0;
 };
 
 class Dx12Renderer final : public rhi::RenderDevice {
 public:
     static constexpr std::uint32_t frame_count = 2;
+    static constexpr std::uint32_t timestamps_per_frame = 14;
 
     Dx12Renderer() = default;
     ~Dx12Renderer() override;
@@ -127,6 +134,15 @@ public:
         terrain_debug_mode_ = debug;
     }
     void set_vsync(bool enabled) noexcept { vsync_ = enabled; }
+    void set_shadow_cache(bool enabled) noexcept { shadow_cache_enabled_ = enabled; }
+    void set_stable_authored_indices(bool enabled) noexcept { stable_authored_indices_ = enabled; }
+    void set_full_spatial_rebuilds(bool enabled) noexcept { full_spatial_rebuilds_ = enabled; }
+    void set_authored_culling(bool enabled) noexcept { authored_culling_ = enabled; }
+    void set_full_authored_uploads(bool enabled) noexcept { full_authored_uploads_ = enabled; }
+    struct AuthoredUploadMetrics { std::uint64_t requested = 0, transferred = 0, updates = 0, spatial_reused = 0, spatial_rebuilt = 0; double spatial_ms = 0; std::uint64_t shadow_reused = 0, shadow_rendered = 0; };
+    [[nodiscard]] const AuthoredUploadMetrics& authored_upload_metrics() const { return authored_upload_metrics_; }
+    // Explicit test-only readback, after rendering; never part of normal frames.
+    [[nodiscard]] bool verify_authored_uploads();
     void set_draw_distance_scale(double scale) noexcept {
         draw_distance_scale_ = scale < 0.5 ? 0.5 : (scale > 2.0 ? 2.0 : scale);
     }
@@ -137,6 +153,9 @@ public:
     }
     void set_time_of_day(float hour) noexcept {
         time_of_day_hours_ = std::isfinite(hour) ? hour : 8.0F;
+    }
+    void set_animation_time(double seconds) noexcept {
+        water_animation_time_ = std::isfinite(seconds) ? static_cast<float>(seconds) : 0.0F;
     }
     void set_presentation_exposure(float exposure) noexcept {
         presentation_exposure_ = std::clamp(exposure, 0.75F, 1.25F);
@@ -259,6 +278,8 @@ public:
         double water_install_ms = 0.0;
         double resource_creation_ms = 0.0;
         double ui_gpu_ms = 0.0;
+        // Shadow, terrain/roads, buildings, water, post-process, native UI.
+        std::array<double, 6> gpu_phase_ms{};
         // Synchronous screenshot capture is deliberately kept separate from
         // normal render-frame work.  A benchmark can exclude a frame whenever
         // either of the first two flags is set, yet still publish the full
@@ -301,6 +322,7 @@ public:
     [[nodiscard]] std::uint64_t prewarm_capacity_rejections() const noexcept {
         return prewarm_capacity_rejections_;
     }
+    [[nodiscard]] std::uint64_t local_video_memory_usage() const noexcept;
     [[nodiscard]] std::string_view adapter_name() const noexcept { return adapter_name_; }
     [[nodiscard]] std::string_view adapter_driver_version() const noexcept { return adapter_driver_version_; }
     [[nodiscard]] std::uint32_t adapter_vendor_id() const noexcept { return adapter_vendor_id_; }
@@ -317,9 +339,10 @@ private:
     void create_terrain_pipeline();
     void create_building_pipeline();
     void create_ui_pipeline();
-    void create_building_mesh();
+    void create_building_mesh(const BuildingAssetCatalog& assets);
     void create_building_textures();
     void create_road_textures();
+    void write_scene_sampling_descriptors();
     void create_depth_buffer();
     void create_shadow_resources();
     void create_post_process_resources();
@@ -368,6 +391,7 @@ private:
     Microsoft::WRL::ComPtr<ID3D12PipelineState> pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> road_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> preview_pipeline_state_;
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> water_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> overview_overlay_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> terrain_pipeline_state_;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> terrain_overview_pipeline_state_;
@@ -391,6 +415,7 @@ private:
     Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> post_process_rtv_heap_;
     Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> post_process_srv_heaps_[2];
     Microsoft::WRL::ComPtr<ID3D12Resource> hdr_scene_target_;
+    Microsoft::WRL::ComPtr<ID3D12Resource> water_scene_copy_;
     Microsoft::WRL::ComPtr<ID3D12Resource> ssao_target_;
     Microsoft::WRL::ComPtr<ID3D12Resource> temporal_targets_[2];
     Microsoft::WRL::ComPtr<ID3D12Resource> bloom_half_target_;
@@ -475,7 +500,8 @@ private:
     std::unordered_map<StaticInstanceBatchKey, GpuInstanceBatch, StaticInstanceBatchKeyHash> instance_batches_;
     std::unique_ptr<Dx12Buffer> building_vertex_buffer_;
     std::unique_ptr<Dx12Buffer> building_index_buffer_;
-    std::array<std::uint32_t, 3> building_index_counts_{};
+    std::vector<FallbackBuildingMeshPrototype> building_mesh_prototypes_;
+    std::uint64_t building_mesh_catalog_hash_ = 0U;
     Microsoft::WRL::ComPtr<ID3D12Resource> building_texture_array_;
     Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> building_texture_heap_;
     std::uint32_t building_texture_slices_ = 0;
@@ -485,6 +511,17 @@ private:
     std::unique_ptr<Dx12Buffer> authored_building_traffic_buffer_;
     std::uint32_t authored_building_index_count_ = 0U;
     std::size_t authored_building_used_bytes_ = 0U;
+    UploadDeltaTracker authored_vertex_delta_, authored_index_delta_, authored_traffic_delta_;
+    AuthoredUploadMetrics authored_upload_metrics_;
+    bool full_authored_uploads_ = false;
+    bool authored_culling_ = true;
+    std::vector<MeshVisibilityRange> authored_visibility_ranges_;
+    SpatialMeshCache authored_spatial_cache_;
+    StableSpatialIndices authored_stable_indices_;
+    bool stable_authored_indices_ = true;
+    bool full_spatial_rebuilds_ = false;
+    bool shadow_cache_enabled_ = true;
+    std::vector<std::uint64_t> shadow_cache_key_;
     Microsoft::WRL::ComPtr<ID3D12Resource> road_texture_array_;
     Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> road_texture_heap_;
     std::uint32_t road_texture_slices_ = 0;
@@ -496,6 +533,7 @@ private:
     RoadRenderMesh pending_preview_;
     std::uint64_t preview_revision_ = 1;
     float information_view_strength_ = 0.0F;
+    float water_animation_time_ = 0.0F;
     std::unique_ptr<Dx12Buffer> water_vertex_buffers_[frame_count];
     std::unique_ptr<Dx12Buffer> water_index_buffers_[frame_count];
     std::unique_ptr<Dx12Buffer> water_traffic_buffers_[frame_count];

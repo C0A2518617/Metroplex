@@ -149,6 +149,14 @@ void append_bridge_pier(RoadRenderMesh& mesh, BridgePierStyle style,
     double ground_y, double deck_bottom_y, double corridor_half_width,
     bool cantilever_positive_side = true);
 
+using RoadCarriagewayExclusion = std::array<transport::RoadGeometryPoint, 4U>;
+
+// Remove pedestrian surfaces that would intrude into a connected carriageway.
+// The same local footprints clip the node's corner patches and its segment
+// ribbons, including joins whose short approaches cannot be cut back fully.
+void clip_road_pedestrian_surfaces(RoadRenderMesh& mesh,
+    std::span<const RoadCarriagewayExclusion> exclusions);
+
 struct RoadSegmentEndpointCutback {
     transport::RoadSourceNodeId node_id = 0;
     double distance = 0.0;
@@ -161,6 +169,7 @@ struct RoadSegmentEndpointCutback {
     transport::RoadGeometryPoint center{};
     transport::RoadGeometryPoint clockwise_edge{};
     transport::RoadGeometryPoint counter_clockwise_edge{};
+    std::vector<RoadCarriagewayExclusion> carriageway_exclusions;
 };
 
 struct RoadSegmentCutbacks {

@@ -60,7 +60,8 @@ exit /b 0
 
 :run_game
 if /i "%~2"=="50000" (
-  echo [Metroplex] Starting the playable 50,000-person city...
+  echo [Metroplex] Starting the prebuilt 50,000-person visual and construction sandbox...
+  echo [Metroplex] Run build.bat run without a population to test New Game progression.
   build\web-ui-release\bin\metroplex.exe --play-city=50000 --flat-terrain
 ) else if /i "%~2"=="200000" (
   echo [Metroplex] Starting the playable 200,000-person regional city...
@@ -106,7 +107,7 @@ echo Usage: build.bat [build^|test^|run^|clean^|rebuild] [50000^|200000^|1000000
 echo   build          Configure, build every target, and verify Web UI ^(default^)
 echo   test           Build, verify Web UI, and run every CTest
 echo   run            Build and launch the normal game
-echo   run 50000      Build and launch the playable 50,000-person city
+echo   run 50000      Build and launch the prebuilt 50K visual/construction sandbox
 echo   run 200000     Build and launch the playable 200,000-person regional city
 echo   run 1000000    Build and launch the playable 1,000,000-person metropolis
 echo   clean          Clean configured web-ui-release targets

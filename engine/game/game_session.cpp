@@ -19,7 +19,6 @@ std::uint64_t bits(double value) noexcept { std::uint64_t raw{}; std::memcpy(&ra
 bool finite(double value) noexcept { return std::isfinite(value); }
 
 constexpr std::size_t maximum_event_history = 256U;
-constexpr std::uint64_t event_repeat_cooldown_ticks = 96U;
 
 template <typename T>
 bool contains(std::span<const T> values, T value) noexcept { return std::find(values.begin(), values.end(), value) != values.end(); }
@@ -69,8 +68,10 @@ bool GameSession::set_city_name(std::string name, std::string* error) {
 
 DifficultyConfig GameSession::difficulty_config_for(Difficulty difficulty) noexcept {
     switch (difficulty) {
-    case Difficulty::Easy: return {12'500.0, 0.85, 0.85, 1.20, 0.80, 1.20, 0.80, 0.70, 1.50, 0.85, 128};
-    case Difficulty::Hard: return {7'500.0, 1.20, 1.25, 0.85, 1.20, 0.80, 1.25, 1.35, 0.65, 1.20, 64};
+    case Difficulty::Easy: return {650'000.0, 0.85, 0.85, 1.20, 0.80, 1.20, 0.80, 0.70, 1.50, 0.85,
+        realtime_ticks_per_city_month * 6U};
+    case Difficulty::Hard: return {400'000.0, 1.20, 1.25, 0.85, 1.20, 0.80, 1.25, 1.35, 0.65, 1.20,
+        realtime_ticks_per_city_month * 3U};
     case Difficulty::Normal: return {};
     }
     return {};
@@ -96,23 +97,24 @@ void GameSession::update_milestones(std::uint64_t tick, const ProgressMetrics& m
         }
         return 0.0;
     };
+    // Milestones are a progression, not five independent achievements.  Only
+    // the first incomplete milestone is allowed to advance on a tick.
     for (auto& milestone : milestones_) if (!milestone.completed) {
         milestone.progress = requirement(milestone.id);
         if (milestone.progress >= 1.0) { milestone.completed = true; milestone.completion_tick = tick; unlock_for(milestone.id); }
+        break;
     }
 }
 
 void GameSession::unlock_for(MilestoneId milestone) {
-    constexpr std::array<std::array<UnlockId, 5>, 5> rewards{{
-        {UnlockId::Collector, UnlockId::Arterial, UnlockId::Industrial, UnlockId::CivicServices, UnlockId::Rail},
-        {UnlockId::Highway, UnlockId::RapidRail, UnlockId::AdvancedUtilities, UnlockId::AdvancedCivic, UnlockId::RegionalTools},
-        {UnlockId::Highway, UnlockId::RapidRail, UnlockId::AdvancedUtilities, UnlockId::AdvancedCivic, UnlockId::RegionalTools},
-        {UnlockId::RegionalTools, UnlockId::RapidRail, UnlockId::AdvancedUtilities, UnlockId::AdvancedCivic, UnlockId::Highway},
-        {UnlockId::RegionalTools, UnlockId::RapidRail, UnlockId::AdvancedUtilities, UnlockId::AdvancedCivic, UnlockId::Highway}}};
-    const auto index = static_cast<std::size_t>(milestone);
-    if (index >= rewards.size()) return;
-    const auto count = index == 0U ? 5U : index == 1U ? 5U : 5U;
-    for (std::size_t i = 0U; i < count; ++i) if (!unlock_exists(rewards[index][i])) unlocked_.push_back(rewards[index][i]);
+    constexpr std::array settlement_rewards{UnlockId::Collector, UnlockId::Arterial,
+        UnlockId::Industrial, UnlockId::CivicServices, UnlockId::Rail};
+    constexpr std::array town_rewards{UnlockId::Highway, UnlockId::RapidRail,
+        UnlockId::AdvancedUtilities, UnlockId::AdvancedCivic, UnlockId::RegionalTools};
+    const std::span<const UnlockId> rewards = milestone == MilestoneId::Settlement ?
+        std::span<const UnlockId>{settlement_rewards} : milestone == MilestoneId::Town ?
+            std::span<const UnlockId>{town_rewards} : std::span<const UnlockId>{};
+    for (const auto reward : rewards) if (!unlock_exists(reward)) unlocked_.push_back(reward);
 }
 
 bool GameSession::unlock_exists(UnlockId id) const noexcept { return contains<UnlockId>(unlocked_, id); }
@@ -141,7 +143,10 @@ void GameSession::update_events(std::uint64_t tick, const ProgressMetrics& metri
                 event_history_.size() - maximum_event_history));
     }
     active_events_.erase(std::remove_if(active_events_.begin(), active_events_.end(), [](const auto& event) { return event.resolved; }), active_events_.end());
-    if (!rules_.events_enabled || rules_.mode == GameMode::Sandbox || tick % 24U != 0U) return;
+    const auto event_check_period = std::max<std::uint64_t>(1U, rules_.ticks_per_month / 4U);
+    const auto event_repeat_cooldown_ticks = std::max<std::uint64_t>(1U,
+        static_cast<std::uint64_t>(rules_.ticks_per_month) * 6U);
+    if (!rules_.events_enabled || rules_.mode == GameMode::Sandbox || tick % event_check_period != 0U) return;
     const auto active = [&](EventType type) { return std::any_of(active_events_.begin(), active_events_.end(), [type](const auto& event) { return event.type == type; }); };
     const auto cooling_down = [&](EventType type) {
         return std::any_of(event_history_.rbegin(), event_history_.rend(), [&](const auto& entry) {
@@ -153,21 +158,23 @@ void GameSession::update_events(std::uint64_t tick, const ProgressMetrics& metri
         if (active(type) || cooling_down(type)) return;
         active_events_.push_back({type, category, event_sequence_++, tick, tick + duration, severity, modifier, false});
     };
-    if (metrics.unemployment > 0.14) spawn(EventType::RegionalRecession, EventCategory::Economic, 1, 48, {-0.12 * difficulty_config_.event_severity, -0.10, 0.08, 0.0, 0.05});
-    else if (metrics.employment > 2'000.0 && metrics.unemployment < 0.06) spawn(EventType::IndustrialBoom, EventCategory::PositiveOpportunity, 1, 32, {0.10, 0.12, -0.04, 0.0, 0.0});
+    const auto city_month = std::max<std::uint64_t>(1U, rules_.ticks_per_month);
+    if (metrics.unemployment > 0.14) spawn(EventType::RegionalRecession, EventCategory::Economic, 1, city_month * 3U, {-0.12 * difficulty_config_.event_severity, -0.10, 0.08, 0.0, 0.05});
+    else if (metrics.employment > 2'000.0 && metrics.unemployment < 0.06) spawn(EventType::IndustrialBoom, EventCategory::PositiveOpportunity, 1, city_month * 2U, {0.10, 0.12, -0.04, 0.0, 0.0});
     if ((metrics.population > 0U || metrics.developed_floor_area > 0.0) &&
         metrics.utility_coverage < 0.55)
-        spawn(EventType::UtilityIncident, EventCategory::Infrastructure, 1, 16,
+        spawn(EventType::UtilityIncident, EventCategory::Infrastructure, 1, city_month,
             {-0.04, 0.0, 0.05, 0.08 * difficulty_config_.event_severity,
                 0.12 * difficulty_config_.event_severity});
-    if (metrics.congestion > 1.10) spawn(EventType::MajorRoadDisruption, EventCategory::Transport, 1, 12, {-0.03, 0.0, 0.03, 0.0, 0.15 * difficulty_config_.event_severity});
-    if (metrics.rail_ridership > 500.0 && metrics.congestion < 0.80) spawn(EventType::TradeOpportunity, EventCategory::PositiveOpportunity, 1, 40, {0.05, 0.15, -0.03, 0.0, 0.0});
+    if (metrics.congestion > 1.10) spawn(EventType::MajorRoadDisruption, EventCategory::Transport, 1, city_month, {-0.03, 0.0, 0.03, 0.0, 0.15 * difficulty_config_.event_severity});
+    if (metrics.rail_ridership > 500.0 && metrics.congestion < 0.80) spawn(EventType::TradeOpportunity, EventCategory::PositiveOpportunity, 1, city_month * 2U, {0.05, 0.15, -0.03, 0.0, 0.0});
     if (active_events_.size() > 8U) active_events_.erase(active_events_.begin());
 }
 
 void GameSession::update_failure(std::uint64_t tick, const ProgressMetrics& metrics) {
     const auto previous_failure_state = failure_state_;
-    const bool insolvency = metrics.cash < 0.0 && metrics.fiscal_stress > 0.80;
+    const bool insolvency = (metrics.cash < 0.0 || metrics.unfunded_expenditure > 0.0) &&
+        metrics.fiscal_stress > 0.80;
     const bool impossible_debt = metrics.debt > std::max(1'000.0, metrics.municipal_revenue * 4.0) && metrics.fiscal_stress > 0.90;
     // A blank New Game intentionally starts with zero population.  Treat an
     // empty map as healthy until the player has created developed floor area;
@@ -175,26 +182,37 @@ void GameSession::update_failure(std::uint64_t tick, const ProgressMetrics& metr
     // build-from-scratch opening unplayable.
     const bool no_population = metrics.population == 0U && metrics.developed_floor_area > 0.0;
     if (rules_.mode == GameMode::Sandbox) { failure_state_ = FailureState::Healthy; failure_ticks_ = 0; return; }
-    if (insolvency || impossible_debt || no_population) ++failure_ticks_; else if (failure_ticks_ > 0U) --failure_ticks_;
+    if (insolvency || impossible_debt || no_population) {
+        ++failure_ticks_;
+    } else if (failure_ticks_ > 0U) {
+        const auto recovery = std::max(0.10, difficulty_config_.recovery_assistance);
+        if (recovery >= 1.0) {
+            failure_ticks_ -= std::min(failure_ticks_,
+                static_cast<std::uint32_t>(std::floor(recovery)));
+        } else {
+            const auto cadence = static_cast<std::uint64_t>(std::ceil(1.0 / recovery));
+            if (tick % cadence == 0U) --failure_ticks_;
+        }
+    }
     const auto grace = std::max<std::uint32_t>(difficulty_config_.failure_grace_period, 1U);
     if (failure_ticks_ == 0U) failure_state_ = FailureState::Healthy;
     else if (failure_ticks_ < grace / 4U) failure_state_ = FailureState::Warning;
     else if (failure_ticks_ < grace / 2U) failure_state_ = FailureState::FiscalDistress;
+    else if (failure_ticks_ < grace * 3U / 4U) failure_state_ = FailureState::Critical;
     else if (failure_ticks_ < grace) failure_state_ = FailureState::FailureCandidate;
     else failure_state_ = FailureState::Failed;
-    if (rules_.auto_pause_critical && failure_state_ == FailureState::FailureCandidate &&
-        previous_failure_state != FailureState::FailureCandidate) {
+    if (rules_.auto_pause_critical && failure_state_ == FailureState::Critical &&
+        previous_failure_state != FailureState::Critical) {
         paused_for_critical_ = true;
     }
-    (void)tick;
 }
 
 void GameSession::tick(std::uint64_t simulation_tick, const ProgressMetrics& metrics) {
     if (!started_) start_new_game();
     if (demo_state_ == DemoState::Ended) return;
     if (demo_state_ == DemoState::Ending) { demo_state_ = DemoState::Ended; return; }
-    if (simulation_tick < last_tick_) return;
-    update_calendar(simulation_tick); update_milestones(simulation_tick, metrics); update_objectives(metrics); update_events(simulation_tick, metrics); update_failure(simulation_tick, metrics); last_tick_ = simulation_tick;
+    if (started_ && simulation_tick <= last_tick_) return;
+    update_calendar(simulation_tick); update_milestones(simulation_tick, metrics); update_objectives(metrics); update_events(simulation_tick, metrics); update_failure(simulation_tick, metrics); update_tutorial(simulation_tick, metrics); last_tick_ = simulation_tick;
     if (rules_.maximum_game_year != 0U && calendar_.year >= rules_.maximum_game_year) paused_for_critical_ = true;
     if (rules_.mode == GameMode::Demo && ((rules_.maximum_elapsed_ticks != 0U && calendar_.elapsed_ticks >= rules_.maximum_elapsed_ticks) ||
         (rules_.maximum_game_year != 0U && calendar_.year >= rules_.maximum_game_year))) {
@@ -203,15 +221,58 @@ void GameSession::tick(std::uint64_t simulation_tick, const ProgressMetrics& met
     }
 }
 
+void GameSession::update_tutorial(std::uint64_t tick, const ProgressMetrics& metrics) {
+    if (!tutorial_.enabled || !tutorial_.active || tutorial_.completed || tutorial_.skipped) return;
+    const auto update_utility = [&](std::size_t step, std::uint64_t facilities,
+                                    std::uint64_t lines, bool connected) {
+        if (facilities > 0U) tutorial_.progress_flags |= 1U;
+        if (lines > 0U) tutorial_.progress_flags |= 2U;
+        if (connected) tutorial_.progress_flags |= 4U;
+        tutorial_.substep = (tutorial_.progress_flags & 1U) == 0U ? 0U :
+            (tutorial_.progress_flags & 2U) == 0U ? 1U :
+            (tutorial_.progress_flags & 4U) == 0U ? 2U : 3U;
+        if ((tutorial_.progress_flags & 7U) == 7U) complete_tutorial_step(step, tick);
+    };
+    switch (tutorial_.current) {
+    case TutorialStepId::Electricity:
+        update_utility(3U, metrics.power_facilities, metrics.power_lines,
+            metrics.power_network_connected);
+        break;
+    case TutorialStepId::Water:
+        update_utility(4U, metrics.water_facilities, metrics.water_lines,
+            metrics.water_network_connected);
+        break;
+    case TutorialStepId::Sewage:
+        update_utility(5U, metrics.sewage_facilities, metrics.sewage_lines,
+            metrics.sewage_network_connected);
+        break;
+    case TutorialStepId::Residents:
+        if (metrics.residential_construction_starts > 0U ||
+            metrics.residential_capacity > 0.0 || metrics.population > 0U)
+            tutorial_.progress_flags |= 1U;
+        if (metrics.residential_capacity > 0.0 || metrics.population > 0U)
+            tutorial_.progress_flags |= 2U;
+        if (metrics.population > 0U) tutorial_.progress_flags |= 4U;
+        tutorial_.substep = (tutorial_.progress_flags & 1U) == 0U ? 0U :
+            (tutorial_.progress_flags & 2U) == 0U ? 1U :
+            (tutorial_.progress_flags & 4U) == 0U ? 2U : 3U;
+        if ((tutorial_.progress_flags & 7U) == 7U) complete_tutorial_step(6U, tick);
+        break;
+    default: break;
+    }
+}
+
 void GameSession::complete_tutorial_step(std::size_t index, std::uint64_t tick) {
     if (!tutorial_.enabled || !tutorial_.active || tutorial_.completed || index >= tutorial_.completed_steps.size() ||
         index != static_cast<std::size_t>(tutorial_.current)) return;
     tutorial_.completed_steps[index] = true;
-    tutorial_.current = static_cast<TutorialStepId>(index + 1U);
+    const bool course_complete = index + 1U >= tutorial_step_count(rules_.tutorial_course);
+    tutorial_.current = course_complete ? TutorialStepId::Complete :
+        static_cast<TutorialStepId>(index + 1U);
     tutorial_.substep = 0U;
     tutorial_.progress_flags = 0U;
     tutorial_.rail_stations_built = 0U;
-    if (tutorial_.current == TutorialStepId::Complete) {
+    if (course_complete) {
         tutorial_.completed = true;
         tutorial_.active = false;
         tutorial_.completed_tick = tick;
@@ -239,17 +300,26 @@ bool GameSession::record_action(TutorialAction action, std::uint64_t simulation_
         if (action == TutorialAction::ZoneAppliedResidential) complete_tutorial_step(2U, simulation_tick);
         break;
     case TutorialStepId::Electricity:
-        if (action == TutorialAction::ElectricityBuilt) complete_tutorial_step(3U, simulation_tick);
+        if (action == TutorialAction::ElectricityFacilityBuilt) tutorial_.progress_flags |= 1U;
+        else if (action == TutorialAction::ElectricityLineBuilt) tutorial_.progress_flags |= 2U;
+        tutorial_.substep = (tutorial_.progress_flags & 1U) == 0U ? 0U :
+            (tutorial_.progress_flags & 2U) == 0U ? 1U : 2U;
         break;
     case TutorialStepId::Water:
-        if (action == TutorialAction::WaterBuilt) complete_tutorial_step(4U, simulation_tick);
+        if (action == TutorialAction::WaterFacilityBuilt) tutorial_.progress_flags |= 1U;
+        else if (action == TutorialAction::WaterLineBuilt) tutorial_.progress_flags |= 2U;
+        tutorial_.substep = (tutorial_.progress_flags & 1U) == 0U ? 0U :
+            (tutorial_.progress_flags & 2U) == 0U ? 1U : 2U;
         break;
     case TutorialStepId::Sewage:
-        if (action == TutorialAction::SewageBuilt) complete_tutorial_step(5U, simulation_tick);
+        if (action == TutorialAction::SewageFacilityBuilt) tutorial_.progress_flags |= 1U;
+        else if (action == TutorialAction::SewageLineBuilt) tutorial_.progress_flags |= 2U;
+        tutorial_.substep = (tutorial_.progress_flags & 1U) == 0U ? 0U :
+            (tutorial_.progress_flags & 2U) == 0U ? 1U : 2U;
         break;
-    case TutorialStepId::Simulation:
+    case TutorialStepId::Residents:
         if (action == TutorialAction::SimulationStarted || action == TutorialAction::SimulationSpeedChanged)
-            complete_tutorial_step(6U, simulation_tick);
+            tutorial_.progress_flags |= 8U;
         break;
     case TutorialStepId::Inspection:
         if (action == TutorialAction::EntityInspected) complete_tutorial_step(7U, simulation_tick);
@@ -258,7 +328,23 @@ bool GameSession::record_action(TutorialAction action, std::uint64_t simulation_
         if (action == TutorialAction::DataViewOpened) complete_tutorial_step(8U, simulation_tick);
         break;
     case TutorialStepId::Finance:
-        if (action == TutorialAction::FinanceOpened) complete_tutorial_step(9U, simulation_tick);
+        if (action == TutorialAction::FinanceOpened) tutorial_.progress_flags |= 1U;
+        else if (action == TutorialAction::FinanceTaxViewed &&
+            (tutorial_.progress_flags & 1U) != 0U) tutorial_.progress_flags |= 2U;
+        else if (action == TutorialAction::FinanceMaintenanceViewed &&
+            (tutorial_.progress_flags & 3U) == 3U) tutorial_.progress_flags |= 4U;
+        else if (action == TutorialAction::FinanceDebtViewed &&
+            (tutorial_.progress_flags & 7U) == 7U) tutorial_.progress_flags |= 8U;
+        else if (action == TutorialAction::FinanceClosed &&
+            (tutorial_.progress_flags & 15U) == 15U) {
+            tutorial_.progress_flags |= 16U;
+            complete_tutorial_step(9U, simulation_tick);
+            break;
+        }
+        tutorial_.substep = (tutorial_.progress_flags & 1U) == 0U ? 0U :
+            (tutorial_.progress_flags & 2U) == 0U ? 1U :
+            (tutorial_.progress_flags & 4U) == 0U ? 2U :
+            (tutorial_.progress_flags & 8U) == 0U ? 3U : 4U;
         break;
     case TutorialStepId::Civic:
         if (action == TutorialAction::CivicFacilityBuilt) complete_tutorial_step(10U, simulation_tick);
@@ -270,8 +356,10 @@ bool GameSession::record_action(TutorialAction action, std::uint64_t simulation_
         else if (action == TutorialAction::RailDepotBuilt) tutorial_.progress_flags |= 2U;
         else if (action == TutorialAction::RailServiceCreated && (tutorial_.progress_flags & 3U) == 3U && tutorial_.rail_stations_built >= 2U)
             tutorial_.progress_flags |= 4U;
-        tutorial_.substep = (tutorial_.progress_flags & 1U) == 0U ? 0U : tutorial_.rail_stations_built < 2U ? 1U :
-            (tutorial_.progress_flags & 2U) == 0U ? 2U : (tutorial_.progress_flags & 4U) == 0U ? 3U : 4U;
+        tutorial_.substep = tutorial_.rail_stations_built < 2U ? 0U :
+            (tutorial_.progress_flags & 2U) == 0U ? 1U :
+            (tutorial_.progress_flags & 1U) == 0U ? 2U :
+            (tutorial_.progress_flags & 4U) == 0U ? 3U : 4U;
         if ((tutorial_.progress_flags & 7U) == 7U && tutorial_.rail_stations_built >= 2U)
             complete_tutorial_step(11U, simulation_tick);
         break;
@@ -310,7 +398,7 @@ GameSessionPersistentState GameSession::capture_persistent_state() const {
 
 bool GameSession::valid_state(std::string* error) const {
     const auto fail = [error](const char* message) { if (error != nullptr) *error = message; return false; };
-    if (static_cast<std::uint8_t>(rules_.mode) > static_cast<std::uint8_t>(GameMode::Demo) || static_cast<std::uint8_t>(rules_.difficulty) > static_cast<std::uint8_t>(Difficulty::Hard)) return fail("invalid game mode or difficulty");
+    if (static_cast<std::uint8_t>(rules_.mode) > static_cast<std::uint8_t>(GameMode::Demo) || static_cast<std::uint8_t>(rules_.difficulty) > static_cast<std::uint8_t>(Difficulty::Hard) || static_cast<std::uint8_t>(rules_.tutorial_course) > static_cast<std::uint8_t>(TutorialCourse::FirstCity)) return fail("invalid game mode, difficulty, or tutorial course");
     if (rules_.city_name.empty() || rules_.city_name.size() > 96U ||
         std::any_of(rules_.city_name.begin(), rules_.city_name.end(), [](unsigned char value) {
             return value < 0x20U || value == 0x7FU;
@@ -335,6 +423,6 @@ bool GameSession::restore_persistent_state(const GameSessionPersistentState& sta
 std::string_view GameSession::milestone_name(MilestoneId id) noexcept { constexpr std::array names{"Settlement", "Town", "City", "Regional Center", "Metropolis"}; return names[static_cast<std::size_t>(id)]; }
 std::string_view GameSession::unlock_name(UnlockId id) noexcept { constexpr std::array names{"Local Street", "Residential", "Commercial", "Basic Electricity", "Basic Water", "Basic Sewage", "Collector", "Arterial", "Industrial", "Civic Services", "Rail", "Highway", "Rapid Rail", "Advanced Utilities", "Advanced Civic", "Regional Tools", "Count"}; return names[static_cast<std::size_t>(id)]; }
 std::string_view GameSession::event_name(EventType type) noexcept { constexpr std::array names{"Regional Recession", "Industrial Boom", "Commercial Demand Shift", "Utility Capacity Incident", "Rail Disruption", "Major Road Disruption", "Migration Surge", "Population Decline", "Investment Boom", "Trade Opportunity", "Regional Migration Inflow"}; return names[static_cast<std::size_t>(type)]; }
-std::string_view GameSession::tutorial_instruction(TutorialStepId id) noexcept { constexpr std::array names{"Move the camera to survey the map", "Build a road", "Apply a zone", "Place electricity", "Place water", "Place sewage", "Advance or pause simulation", "Inspect a building or road", "Open a Data View", "Open Finance", "Place a civic service", "Build rail and a station", "Tutorial complete"}; return names[static_cast<std::size_t>(id)]; }
+std::string_view GameSession::tutorial_instruction(TutorialStepId id) noexcept { constexpr std::array names{"Move the camera to survey the map", "Build a road", "Apply a zone", "Connect an electricity facility and line", "Connect a water facility and pipe", "Connect a sewage facility and pipe", "Wait for the first home and resident", "Inspect a building or road", "Open a Data View", "Open Finance", "Place a civic service", "Build rail and a station", "Tutorial complete"}; return names[static_cast<std::size_t>(id)]; }
 
 } // namespace metroplex::game

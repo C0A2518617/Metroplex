@@ -12,11 +12,17 @@ assets listed below.
 | Ninja | https://ninja-build.org/ | 1.13+ | Apache-2.0 | Build backend |
 | Tracy (optional) | https://github.com/wolfpld/tracy | User-selected | BSD-3-Clause | Optional CPU profiler integration |
 | Tabler Icons | https://github.com/tabler/tabler-icons | v3.46.0 (`8ac7d81b72ece11072ef25ea9fd92e80c6f3c9fc`) | MIT | Source artwork for the Metroplex UI icon atlas |
-| Microsoft Edge WebView2 SDK | https://www.nuget.org/packages/Microsoft.Web.WebView2/ | 1.0.4078.44 | Microsoft software license | Optional HTML/CSS UI technology probe only |
+| Microsoft Edge WebView2 SDK | https://www.nuget.org/packages/Microsoft.Web.WebView2/ | 1.0.4078.44 | Microsoft software license | Windows 11 player UI host; SDK is statically linked and its notice is packaged |
 | React / React DOM | https://react.dev/ | 19.2.8 | MIT | Player-facing modular WebView UI runtime |
 | Scheduler | https://www.npmjs.com/package/scheduler | 0.27.0 | MIT | React rendering scheduler bundled into the WebView UI |
 | Node.js / npm | https://nodejs.org/ | Build toolchain | Various | Locked Web UI dependency installation |
 | TypeScript / Vite / Vitest | Project lockfile | Locked by `workplace/ui/package-lock.json` | Various permissive licenses | Web UI compilation and tests; not shipped as build tools |
+| Sound Effect Lab | https://soundeffect-lab.info/ | Source files listed in `assets_source/audio_sources/PROVENANCE.md` | Site terms | Identified ambient audio in the commercial game; not exposed as a reusable sound library |
+
+Release effects are generated from code in `scripts/generate_project_sfx.py`.
+They do not derive from imported audio; the generated SHA-256 manifest ships
+with the WAV files. Unidentified legacy effect imports remain excluded from the
+runtime and release package.
 
 ## Tabler Icons
 
@@ -47,12 +53,11 @@ The mandatory Web UI build bundles React, React DOM, and Scheduler into
 `workplace/ui/package-lock.json`. Their MIT notice is retained at
 `third_party/react/LICENSE` and staged as `web_ui/REACT-LICENSE.txt`.
 
-## Optional WebView2 UI probe
+## WebView2 player UI
 
 `METROPLEX_ENABLE_WEB_UI=ON` downloads the pinned Microsoft.Web.WebView2 NuGet
-SDK at configure time and links its static loader into the standalone probe.
-The option is off by default. The SDK package is held in the build tree and is
-not committed or included in normal Metroplex packages. The SDK license and
-notice are staged beside the probe executable. Running the probe also requires
-the Microsoft Edge WebView2 Evergreen Runtime installed on Windows. This is an
-explicit experimental dependency and is not yet a shipping-game requirement.
+SDK at configure time and links its static loader into the Windows application.
+The mandatory `web-ui-release` preset enables it. The SDK package remains in the
+build tree; release packages contain its required license and notice. Running
+the player UI requires the Microsoft Edge WebView2 Evergreen Runtime available
+with supported Windows 11 installations.

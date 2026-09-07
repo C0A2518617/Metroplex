@@ -151,6 +151,11 @@ struct PopulationCityLandscapeMetrics {
     std::size_t vertex_count = 0U;
     std::size_t index_count = 0U;
     std::array<std::size_t, OpenSpaceTypeCount> elements_by_type{};
+    // River corridors used to be one saturated rectangular water quad per
+    // block.  Keep the composed channel visible in diagnostics so a future
+    // simplification cannot silently turn it back into a row of blue pools.
+    std::size_t river_corridor_water_segments = 0U;
+    std::size_t river_corridor_footbridges = 0U;
     // One coherent rear court may serve several lattice cells when their
     // shared axis has no street. This stays separate from authored public open
     // space so tests can guard against a procedural park carpet.
@@ -351,6 +356,16 @@ struct PopulationCityLevelCrossingGateState {
     bool warning = false;
 };
 
+enum class PopulationCityRailServicePattern : std::uint8_t {
+    Urban,
+    RegionalThrough,
+};
+
+struct PopulationCityRailServicePlan {
+    std::vector<rail::RailStationId> stops;
+    std::vector<rail::RailEdgeId> route;
+};
+
 [[nodiscard]] PopulationCityBlueprint make_population_city_blueprint(
     PopulationCityConfig config = {});
 
@@ -367,6 +382,13 @@ struct PopulationCityLevelCrossingGateState {
 [[nodiscard]] rail::RailPersistentState make_population_city_rail_fixture(
     const PopulationCityBlueprint& blueprint,
     const terrain::TerrainHeightfield& terrain);
+
+// Selects the real operating route for the authored fixture. The ordinary
+// urban service terminates at the visible edge stations; the regional pattern
+// retains the distant control point needed by the long-running cab demo.
+[[nodiscard]] PopulationCityRailServicePlan make_population_city_rail_service_plan(
+    const PopulationCityBlueprint& blueprint, const rail::RailNetwork& network,
+    PopulationCityRailServicePattern pattern);
 
 // Returns the same at-grade road/rail intersections used by the authored
 // crossing decks. Audio and rendering consume this shared geometry so a bell

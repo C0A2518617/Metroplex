@@ -90,6 +90,16 @@ CorridorRenderSection build_corridor_render_section(
     result.right_extent = runtime.right_extent;
     if (runtime.total_width <= 0.0 || runtime.bands.empty()) return result;
 
+    // At metropolitan zoom, narrow sidewalks, medians and paint strips are
+    // below a pixel and alternating coverage makes them sparkle. One stable
+    // road silhouette preserves the network shape until a closer LOD is used.
+    if (lod == CorridorRenderLod::Far) {
+        result.bands.push_back({-runtime.left_extent, runtime.right_extent,
+            corridor::CorridorElementType::VehicleLane, runtime.visual_style.surface,
+            CorridorRenderBandRole::Element, false, false});
+        return result;
+    }
+
     result.bands.reserve(runtime.bands.size() * 2U + 4U);
     for (const auto& band : runtime.bands) {
         result.bands.push_back({band.minimum_offset, band.maximum_offset, band.type, band.surface,
@@ -97,7 +107,12 @@ CorridorRenderSection build_corridor_render_section(
     }
 
     const double automatic_marking_width = std::min(0.12, runtime.total_width * 0.0125);
-    const double marking_width = std::max(runtime.visual_style.marking_width, automatic_marking_width);
+    const double base_marking_width = std::max(runtime.visual_style.marking_width,
+        automatic_marking_width);
+    // Stable solid dividers survive the medium LOD, so give them a minimum
+    // world width instead of letting a sub-pixel strip flash on and off.
+    const double marking_width = lod == CorridorRenderLod::Medium ?
+        std::max(base_marking_width, 0.32) : base_marking_width;
     const double boundary_width = std::min(marking_width * 0.45, runtime.total_width * 0.004);
     const auto presentation = road_presentation_profile(runtime);
     const auto policy = road_marking_policy(runtime);

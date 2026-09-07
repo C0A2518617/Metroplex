@@ -142,6 +142,70 @@ std::uint16_t floors_for(DevelopmentDensity density) noexcept {
     return density == DevelopmentDensity::High ? 12U :
         density == DevelopmentDensity::Medium ? 5U : 2U;
 }
+
+template <std::size_t Size>
+AssetId select_fallback_candidate(const std::array<AssetId, Size>& candidates,
+    std::uint64_t deterministic_seed) noexcept {
+    static_assert(Size > 0U);
+    return candidates[static_cast<std::size_t>(deterministic_seed % Size)];
+}
+
+AssetId fallback_asset_for(BuildingUse use, DevelopmentDensity density,
+    std::uint64_t deterministic_seed) noexcept {
+    // Keep this table in the same stable ID order as the generalized fallback
+    // catalog.  A fallback is selected from the exact use/density intersection;
+    // density is never inferred from an ID band after the fact.
+    constexpr std::array<AssetId, 3U> residential_low{1U, 2U, 5U};
+    constexpr std::array<AssetId, 3U> residential_medium{2U, 3U, 6U};
+    constexpr std::array<AssetId, 3U> residential_high{3U, 4U, 7U};
+    constexpr std::array<AssetId, 1U> commercial_low{10U};
+    constexpr std::array<AssetId, 3U> commercial_medium{10U, 11U, 14U};
+    constexpr std::array<AssetId, 3U> commercial_high{11U, 12U, 13U};
+    constexpr std::array<AssetId, 1U> industrial_low{20U};
+    constexpr std::array<AssetId, 3U> industrial_medium{20U, 21U, 23U};
+    constexpr std::array<AssetId, 2U> industrial_high{22U, 23U};
+    constexpr std::array<AssetId, 1U> mixed_low{30U};
+    constexpr std::array<AssetId, 3U> mixed_medium{30U, 31U, 33U};
+    constexpr std::array<AssetId, 2U> mixed_high{31U, 32U};
+    constexpr std::array<AssetId, 1U> office_low{40U};
+    constexpr std::array<AssetId, 2U> office_medium{40U, 41U};
+    constexpr std::array<AssetId, 2U> office_high{41U, 42U};
+
+    switch (use) {
+    case BuildingUse::Residential:
+        if (density == DevelopmentDensity::Low)
+            return select_fallback_candidate(residential_low, deterministic_seed);
+        if (density == DevelopmentDensity::Medium)
+            return select_fallback_candidate(residential_medium, deterministic_seed);
+        return select_fallback_candidate(residential_high, deterministic_seed);
+    case BuildingUse::Commercial:
+        if (density == DevelopmentDensity::Low)
+            return select_fallback_candidate(commercial_low, deterministic_seed);
+        if (density == DevelopmentDensity::Medium)
+            return select_fallback_candidate(commercial_medium, deterministic_seed);
+        return select_fallback_candidate(commercial_high, deterministic_seed);
+    case BuildingUse::Industrial:
+        if (density == DevelopmentDensity::Low)
+            return select_fallback_candidate(industrial_low, deterministic_seed);
+        if (density == DevelopmentDensity::Medium)
+            return select_fallback_candidate(industrial_medium, deterministic_seed);
+        return select_fallback_candidate(industrial_high, deterministic_seed);
+    case BuildingUse::Mixed:
+        if (density == DevelopmentDensity::Low)
+            return select_fallback_candidate(mixed_low, deterministic_seed);
+        if (density == DevelopmentDensity::Medium)
+            return select_fallback_candidate(mixed_medium, deterministic_seed);
+        return select_fallback_candidate(mixed_high, deterministic_seed);
+    case BuildingUse::Office:
+        if (density == DevelopmentDensity::Low)
+            return select_fallback_candidate(office_low, deterministic_seed);
+        if (density == DevelopmentDensity::Medium)
+            return select_fallback_candidate(office_medium, deterministic_seed);
+        return select_fallback_candidate(office_high, deterministic_seed);
+    }
+    return residential_low.front();
+}
+
 }
 
 ParcelBuildingSystem::ParcelBuildingSystem(std::size_t chunk_count, ParcelBuildingConfig config)
@@ -182,16 +246,26 @@ bool ParcelBuildingSystem::authored_asset_available(BuildingId building_id) cons
 
 void ParcelBuildingSystem::bind_asset(const BuildingEntity& building, const ParcelRecord& parcel) {
     if (growable_assets_ == nullptr) return;
+    const auto found = std::lower_bound(asset_bindings_.begin(), asset_bindings_.end(), building.id,
+        [](const BuildingAssetBinding& value, BuildingId id) { return value.building_id < id; });
+    const auto clear_stale_binding = [&] {
+        if (found != asset_bindings_.end() && found->building_id == building.id)
+            asset_bindings_.erase(found);
+    };
     const auto use = growable_use(building.land_use);
-    if (use == assets::GrowableBuildingUse::None) return;
+    if (use == assets::GrowableBuildingUse::None) {
+        clear_stale_binding();
+        return;
+    }
     const auto selected = growable_assets_->select(use, growable_density(building.development_level),
         static_cast<std::uint8_t>(building.development_level) + 1U,
         static_cast<float>(parcel.footprint.width), static_cast<float>(parcel.footprint.depth),
         building.variation_seed);
-    if (!selected) return;
+    if (!selected) {
+        clear_stale_binding();
+        return;
+    }
     BuildingAssetBinding binding{building.id, selected->revision, selected->scale};
-    const auto found = std::lower_bound(asset_bindings_.begin(), asset_bindings_.end(), building.id,
-        [](const BuildingAssetBinding& value, BuildingId id) { return value.building_id < id; });
     if (found != asset_bindings_.end() && found->building_id == building.id) *found = binding;
     else asset_bindings_.insert(found, binding);
 }
@@ -422,6 +496,12 @@ BuildingReference ParcelBuildingSystem::start_development(ParcelRecord& parcel, 
     BuildingEntity building{}; building.asset_id = 1U + static_cast<std::uint64_t>(use) * 10U;
     const double intensity = std::clamp(input.land_value * 0.40 + input.accessibility * 0.35 + input.rail_accessibility * 0.25, 0.0, 1.0);
     building.development_level = intensity >= 0.72 ? DevelopmentDensity::High : intensity >= 0.45 ? DevelopmentDensity::Medium : DevelopmentDensity::Low;
+    // Resolve the actual fallback archetype before persistence. The same seed
+    // survives redevelopment; only the use/density-compatible candidate set
+    // changes.
+    building.variation_seed = splitmix64(config_.seed ^ next_building_id_);
+    building.asset_id = fallback_asset_for(use, building.development_level,
+        building.variation_seed);
     const std::uint16_t floors = floors_for(building.development_level);
     building.floor_count = floors; building.floor_area = parcel.area * 0.55 * static_cast<double>(floors); building.land_use = use;
     building.use_shares = {};
@@ -454,6 +534,8 @@ bool ParcelBuildingSystem::start_redevelopment(BuildingEntity& building,
     if (parcel == nullptr) return false;
     building.development_level = building.development_level == DevelopmentDensity::Low ?
         DevelopmentDensity::Medium : DevelopmentDensity::High;
+    building.asset_id = fallback_asset_for(building.land_use,
+        building.development_level, building.variation_seed);
     building.floor_count = floors_for(building.development_level);
     building.floor_area = parcel->area * 0.55 * static_cast<double>(building.floor_count);
     building.residential_capacity = building.floor_area * building.use_shares[0] / 45.0;
@@ -784,11 +866,31 @@ bool ParcelBuildingSystem::validate_invariants() const noexcept {
     return true;
 }
 
+bool ParcelBuildingSystem::rename(BuildingReference reference, const std::string& name) {
+    if (!find(reference) || name.empty() || name.size() >= 192U ||
+        std::any_of(name.begin(), name.end(), [](unsigned char c) { return c < 32U; })) return false;
+    auto it = std::find_if(names_.begin(), names_.end(), [&](const auto& item) {
+        return item.id == reference.id && item.generation == reference.generation;
+    });
+    BuildingName entry{};
+    entry.id = reference.id;
+    entry.generation = reference.generation;
+    std::copy(name.begin(), name.end(), entry.text.begin());
+    if (it == names_.end()) names_.push_back(entry); else *it = entry;
+    recompute_hash();
+    return true;
+}
+std::string ParcelBuildingSystem::custom_name(BuildingReference reference) const {
+    for (const auto& item : names_)
+        if (item.id == reference.id && item.generation == reference.generation)
+            return std::string(item.text.data());
+    return {};
+}
 ParcelBuildingPersistentState ParcelBuildingSystem::capture_persistent_state() const {
     return {config_, parcels_, buildings_, dirty_chunks_, parcel_begin_by_chunk_,
         parcel_count_by_chunk_, metrics_, next_parcel_id_, next_building_id_,
         chunk_aggregates_, municipality_aggregates_, parcel_cursor_, building_cursor_,
-        last_update_tick_, has_update_tick_, asset_bindings_};
+        last_update_tick_, has_update_tick_, asset_bindings_, names_};
 }
 bool ParcelBuildingSystem::restore_persistent_state(const ParcelBuildingPersistentState& state, std::string* error) {
     const auto fail = [&](const char* message) { if (error != nullptr) *error = message; return false; };
@@ -816,7 +918,8 @@ bool ParcelBuildingSystem::restore_persistent_state(const ParcelBuildingPersiste
         restored_config.construction_duration_medium = config_.construction_duration_medium;
         restored_config.construction_duration_high = config_.construction_duration_high;
     }
-    ParcelBuildingSystem candidate(state.dirty_chunks.size(), restored_config); candidate.parcels_ = state.parcels; candidate.buildings_ = state.buildings; candidate.dirty_chunks_ = state.dirty_chunks; candidate.parcel_begin_by_chunk_ = state.parcel_begin_by_chunk; candidate.parcel_count_by_chunk_ = state.parcel_count_by_chunk; candidate.metrics_ = state.metrics; candidate.next_parcel_id_ = state.next_parcel_id; candidate.next_building_id_ = state.next_building_id; candidate.chunk_aggregates_ = state.chunk_aggregates; candidate.municipality_aggregates_ = state.municipality_aggregates; candidate.parcel_cursor_ = state.parcel_cursor; candidate.building_cursor_ = state.building_cursor; candidate.last_update_tick_ = state.last_update_tick; candidate.has_update_tick_ = state.has_update_tick; candidate.asset_bindings_ = state.asset_bindings;
+    ParcelBuildingSystem candidate(state.dirty_chunks.size(), restored_config); candidate.parcels_ = state.parcels; candidate.buildings_ = state.buildings; candidate.dirty_chunks_ = state.dirty_chunks; candidate.parcel_begin_by_chunk_ = state.parcel_begin_by_chunk; candidate.parcel_count_by_chunk_ = state.parcel_count_by_chunk; candidate.metrics_ = state.metrics; candidate.next_parcel_id_ = state.next_parcel_id; candidate.next_building_id_ = state.next_building_id; candidate.chunk_aggregates_ = state.chunk_aggregates; candidate.municipality_aggregates_ = state.municipality_aggregates; candidate.parcel_cursor_ = state.parcel_cursor; candidate.building_cursor_ = state.building_cursor; candidate.last_update_tick_ = state.last_update_tick; candidate.has_update_tick_ = state.has_update_tick; candidate.asset_bindings_ = state.asset_bindings; candidate.names_ = state.names;
+    for (const auto& entry : candidate.names_) if (entry.text.back() != 0) return fail("invalid building name");
     for (auto& building : candidate.buildings_) {
         if (building.lifecycle != BuildingLifecycleState::UnderConstruction ||
             building.construction_duration > 96U) continue;
@@ -833,6 +936,10 @@ void ParcelBuildingSystem::recompute_hash() noexcept {
     auto hash = Offset; hash = mix(hash, next_parcel_id_); hash = mix(hash, next_building_id_); hash = mix(hash, parcel_cursor_); hash = mix(hash, building_cursor_); hash = mix(hash, last_update_tick_); hash = mix(hash, has_update_tick_ ? 1U : 0U);
     for (const auto& parcel : parcels_) { hash = mix(hash, parcel.id); hash = mix(hash, parcel.generation); hash = mix(hash, parcel.chunk_index); hash = mix(hash, parcel.municipality); hash = mix(hash, bits(parcel.footprint.center_x)); hash = mix(hash, bits(parcel.footprint.center_z)); hash = mix(hash, bits(parcel.footprint.width)); hash = mix(hash, bits(parcel.footprint.depth)); hash = mix(hash, bits(parcel.area)); hash = mix(hash, bits(parcel.road_access)); hash = mix(hash, parcel.road_id); hash = mix(hash, static_cast<std::uint8_t>(parcel.land_use)); hash = mix(hash, static_cast<std::uint8_t>(parcel.development_state)); hash = mix(hash, parcel.building.id); hash = mix(hash, parcel.building.generation); }
     for (const auto& building : buildings_) { hash = mix(hash, building.id); hash = mix(hash, building.generation); hash = mix(hash, building.parcel.id); hash = mix(hash, building.parcel.generation); hash = mix(hash, building.asset_id); hash = mix(hash, building.municipality); hash = mix(hash, static_cast<std::uint8_t>(building.land_use)); hash = mix(hash, static_cast<std::uint8_t>(building.development_level)); hash = mix(hash, building.floor_count); hash = mix(hash, bits(building.floor_area)); for (const auto value : building.use_shares) hash = mix(hash, bits(value)); for (const auto value : {building.residential_capacity, building.commercial_capacity, building.industrial_capacity, building.employment_capacity, building.residential_occupancy, building.commercial_occupancy, building.industrial_occupancy, building.employment_occupancy, building.condition}) hash = mix(hash, bits(value)); hash = mix(hash, static_cast<std::uint8_t>(building.lifecycle)); hash = mix(hash, building.age_ticks); hash = mix(hash, building.variation_seed); }
+    for (const auto& entry : names_) {
+        hash = mix(hash, entry.id); hash = mix(hash, entry.generation);
+        for (unsigned char c : entry.text) hash = mix(hash, c);
+    }
     for (const auto& binding : asset_bindings_) {
         hash = mix(hash, binding.building_id);
         for (const auto word : binding.revision.id.words) hash = mix(hash, word);

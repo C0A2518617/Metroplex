@@ -205,7 +205,14 @@ bool compile_station(const StationDocument& document, const assets::PublishedAss
     out = std::move(candidate); return true;
 }
 
-bool bind_station(RailNetwork& network, const StationRuntimeDescriptor& d, double x, double z, const terrain::TerrainHeightfield& terrain, RailStationId& out, std::string*) { out = network.add_station(x, z, d.name, terrain, d.platforms); return out != 0; }
+bool bind_station(RailNetwork& network, const StationRuntimeDescriptor& d, double x, double z, const terrain::TerrainHeightfield& terrain, RailStationId& out, std::string*) {
+    // StationBuilder is authoring-only for Demo 1. Preserve its historical
+    // compact topology when a developer explicitly binds an old artifact;
+    // player construction uses the two fixed gameplay layouts instead.
+    out = network.add_station(x, z, d.name, terrain, d.platforms,
+        d.elevation_mode, {}, RailStationLayout::LegacyCompact);
+    return out != 0;
+}
 
 bool save_station_document(const std::filesystem::path& path, const StationDocument& document, std::string* error) {
     if (error) error->clear();

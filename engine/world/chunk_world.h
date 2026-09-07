@@ -171,6 +171,12 @@ public:
     [[nodiscard]] std::span<const Chunk> chunks() const noexcept { return chunks_; }
     [[nodiscard]] Chunk* find(ChunkCoord coord) noexcept;
     [[nodiscard]] const Chunk* find(ChunkCoord coord) const noexcept;
+    // Gameplay geometry uses world metres while the simulation stores compact
+    // aggregate chunk coordinates. Prefer the exact spatial chunk, then fall
+    // back to the nearest aggregate chunk when the playable map extends beyond
+    // that compact strip.
+    [[nodiscard]] const Chunk* find_nearest_world_chunk(
+        double world_x, double world_z, double chunk_world_size) const noexcept;
 
     bool set_state(ChunkCoord coord, ChunkState state);
     bool set_resident(ChunkCoord coord, bool resident);

@@ -2,11 +2,65 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 namespace metroplex::graphics {
 namespace {
 std::uint8_t visual_class(double value) { return static_cast<std::uint8_t>(std::clamp(static_cast<int>(std::floor(std::clamp(value, 0.0, 1.0) * 4.0)), 0, 3)); }
 std::uint64_t mix(std::uint64_t hash, std::uint64_t value) { hash ^= value + 0x9E3779B97F4A7C15ULL + (hash << 6U) + (hash >> 2U); return hash; }
+
+std::uint8_t fallback_use_bit(building::BuildingUse use) noexcept {
+    switch (use) {
+    case building::BuildingUse::Residential:
+        return static_cast<std::uint8_t>(BuildingUse::Residential);
+    case building::BuildingUse::Commercial:
+        return static_cast<std::uint8_t>(BuildingUse::Commercial);
+    case building::BuildingUse::Industrial:
+        return static_cast<std::uint8_t>(BuildingUse::Industrial);
+    case building::BuildingUse::Mixed:
+        return static_cast<std::uint8_t>(BuildingUse::Mixed);
+    case building::BuildingUse::Office:
+        return static_cast<std::uint8_t>(BuildingUse::Office);
+    }
+    return 0U;
+}
+
+std::uint8_t fallback_density_bit(building::DevelopmentDensity density) noexcept {
+    switch (density) {
+    case building::DevelopmentDensity::Low:
+        return static_cast<std::uint8_t>(BuildingDensityMask::Low);
+    case building::DevelopmentDensity::Medium:
+        return static_cast<std::uint8_t>(BuildingDensityMask::Medium);
+    case building::DevelopmentDensity::High:
+        return static_cast<std::uint8_t>(BuildingDensityMask::High);
+    }
+    return 0U;
+}
+
+const BuildingArchetype* compatible_fallback_asset(
+    const BuildingAssetCatalog& catalog,
+    const building::BuildingEntity& building) noexcept {
+    const auto use = fallback_use_bit(building.land_use);
+    const auto density = fallback_density_bit(building.development_level);
+    const auto compatible = [use, density](const BuildingArchetype& asset) {
+        return (asset.usage_mask & use) != 0U &&
+            (asset.density_mask & density) != 0U;
+    };
+    if (building.asset_id <= std::numeric_limits<std::uint16_t>::max()) {
+        if (const auto* selected = catalog.find(
+                static_cast<std::uint16_t>(building.asset_id));
+            selected != nullptr && compatible(*selected)) return selected;
+    }
+    const auto candidates = static_cast<std::size_t>(std::count_if(
+        catalog.archetypes().begin(), catalog.archetypes().end(), compatible));
+    if (candidates == 0U) return nullptr;
+    auto desired = static_cast<std::size_t>(building.variation_seed % candidates);
+    for (const auto& asset : catalog.archetypes()) {
+        if (!compatible(asset)) continue;
+        if (desired-- == 0U) return &asset;
+    }
+    return nullptr;
+}
 }
 
 std::vector<BuildingVisualPage> project_parcel_buildings(
@@ -29,13 +83,17 @@ std::vector<BuildingVisualPage> project_parcel_buildings(
     for (const auto& building : system.buildings()) {
         if (building.lifecycle == building::BuildingLifecycleState::Demolished) { ++metrics.skipped_demolished; continue; }
         if (system.authored_asset_available(building.id)) { ++metrics.authored_buildings; continue; }
-        const auto* parcel = system.find(building.parcel); const auto* asset = assets.find(static_cast<std::uint16_t>(building.asset_id));
+        const auto* parcel = system.find(building.parcel);
+        const auto* asset = compatible_fallback_asset(assets, building);
         if (parcel == nullptr || asset == nullptr || parcel->chunk_index >= pages.size()) { ++metrics.skipped_missing_asset; continue; }
-        auto& page = pages[parcel->chunk_index]; const auto lod = static_cast<std::uint8_t>(building.development_level == building::DevelopmentDensity::High ? BuildingVisualLod::Near : building.development_level == building::DevelopmentDensity::Medium ? BuildingVisualLod::Medium : BuildingVisualLod::Far);
+        // This projection has no camera-distance input. Keep the full facade and
+        // attachment vocabulary until a camera-aware LOD pass owns the choice.
+        auto& page = pages[parcel->chunk_index];
+        constexpr auto lod = static_cast<std::uint8_t>(BuildingVisualLod::Near);
         const auto age = tick > building.age_ticks ? building.age_ticks : tick;
         BuildingInstance instance{};
         instance.stable_id = building.id; instance.visual_seed = building.variation_seed; instance.chunk_index = parcel->chunk_index;
-        instance.candidate_index = static_cast<std::uint32_t>(building.id & 0xffffffffU); instance.asset_id = static_cast<std::uint16_t>(building.asset_id);
+        instance.candidate_index = static_cast<std::uint32_t>(building.id & 0xffffffffU); instance.asset_id = asset->id;
         instance.flags = building.lifecycle == building::BuildingLifecycleState::UnderConstruction ? 4U : building.lifecycle == building::BuildingLifecycleState::Abandoned ? 8U : 1U;
         instance.lod = lod; instance.value_class = visual_class(std::clamp(building.tax_base_contribution / std::max(1.0, building.floor_area), 0.0, 1.0));
         instance.age_class = visual_class(std::min(1.0, static_cast<double>(age) / 4096.0)); instance.condition_class = visual_class(1.0 - building.condition);

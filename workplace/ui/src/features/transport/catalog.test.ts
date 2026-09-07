@@ -12,14 +12,38 @@ describe("transport catalog", () => {
       expect(transportCatalog.filter((item) => item.category === category).length).toBeLessThanOrEqual(4);
   });
 
-  it("overlays authoritative dynamic values without replacing presentation metadata", () => {
+  it("overlays authoritative prices without replacing localized presentation metadata", () => {
     const resolved = resolveTransportCatalog([{
       id:"rail.track.double", feature:"transit", category:"track",
       available:true, price:"$200 / m", capacity:"4線",
     }]);
     const doubleTrack = resolved.find((item) => item.id === "rail.track.double");
     expect(doubleTrack?.price).toBe("$200 / m");
-    expect(doubleTrack?.capacity).toBe("4線");
-    expect(doubleTrack?.labelEn).toBe("Double Track");
+    expect(doubleTrack?.capacity).toBe("線路2本（レール4本）");
+    expect(doubleTrack?.labelEn).toBe("Double track (2 tracks)");
+  });
+
+  it("states physical tracks and steel rails without conflating them", () => {
+    const single = transportCatalog.find((item) => item.id === "rail.track.single");
+    const double = transportCatalog.find((item) => item.id === "rail.track.double");
+    expect(single?.summaryJa).toContain("線路1本・レール2本");
+    expect(double?.summaryJa).toContain("線路2本・レール4本");
+  });
+
+  it("describes the depot as place-first construction", () => {
+    const depot = transportCatalog.find((item) => item.id === "rail.depot");
+    expect(depot?.summaryJa).toContain("先に配置");
+    expect(depot?.conditionJa).toContain("配置後");
+    expect(depot?.summaryEn).toContain("then connect");
+  });
+
+  it("exposes only the two finished Demo 1 station products", () => {
+    const stations = transportCatalog.filter((item) =>
+      item.id.startsWith("rail.station."));
+    expect(stations.map((item) => item.id)).toEqual([
+      "rail.station.local", "rail.station.central",
+    ]);
+    expect(stations[0]?.summaryJa).toBe("3両・2面2線");
+    expect(stations[1]?.summaryJa).toBe("10両・2面4線");
   });
 });

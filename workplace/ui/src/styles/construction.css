@@ -163,3 +163,5 @@ body[data-ui-density="accessible"] .mp-construction-tray .mp-tool-card { min-hei
   .mp-feature-title { padding-inline:5px; }
   .mp-muted-note { display:none; }
 }
+
+.mp-placement-remedy { font-size:12px; line-height:1.5; color:#ffe0b2; white-space:normal; max-width:320px; }

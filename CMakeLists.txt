@@ -2,11 +2,17 @@ cmake_minimum_required(VERSION 3.25)
 
 project(Metroplex VERSION 0.1.0 LANGUAGES CXX)
 
+if(MSVC)
+    # Release packages must run on a clean Windows 11 installation without a
+    # separately installed Visual C++ Redistributable.
+    set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+endif()
+
 option(METROPLEX_ENABLE_TRACY "Enable Tracy profiling integration when headers are available" OFF)
 option(METROPLEX_ENABLE_DX12_DEBUG_LAYER "Enable the DirectX 12 debug layer in Debug builds" ON)
 option(METROPLEX_ENABLE_GPU_VALIDATION "Enable DirectX 12 GPU-based validation" OFF)
 option(METROPLEX_DEMO_BUILD "Build with Demo branding and Demo rules enabled" OFF)
-option(METROPLEX_ENABLE_WEB_UI "Build the optional WebView2 UI technology probe" OFF)
+option(METROPLEX_ENABLE_WEB_UI "Build the WebView2 player UI and its probe" OFF)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -49,6 +55,7 @@ set(METROPLEX_ENGINE_SOURCES
     engine/assets/growable_buildings.cpp
     engine/assets/published_asset_catalog.cpp
     engine/graphics/asset_preview.cpp
+    engine/graphics/fallback_building_mesh.cpp
     engine/graphics/growable_building_mesh.cpp
     engine/graphics/rhi/rhi.cpp
     engine/graphics/corridor_render.cpp
@@ -57,12 +64,15 @@ set(METROPLEX_ENGINE_SOURCES
     engine/graphics/road_activity.cpp
     engine/graphics/rail_render.cpp
     engine/graphics/road_visuals.cpp
+    engine/graphics/civic_facility_render.cpp
+    engine/graphics/utility_facility_render.cpp
     engine/graphics/residential_buildings.cpp
     engine/graphics/static_instances.cpp
     engine/graphics/terrain_render.cpp
     engine/graphics/metro_view.cpp
     engine/graphics/japan_night_showcase.cpp
     engine/terrain/terrain_heightfield.cpp
+    engine/terrain/terrain_footprint.cpp
     engine/terrain/terrain_edit.cpp
     engine/terrain/road_elevation.cpp
     engine/terrain/road_construction.cpp
@@ -95,6 +105,7 @@ set(METROPLEX_ENGINE_SOURCES
     engine/transport/network_assignment.cpp
     engine/transport/congestion_assignment.cpp
     engine/rail/rail_network.cpp
+    engine/rail/rail_upgrade.cpp
     engine/rail/rail_line_builder.cpp
     engine/rail/rail_vehicle_runtime.cpp
     engine/rail/station_builder.cpp
@@ -118,8 +129,10 @@ set(METROPLEX_ENGINE_SOURCES
     engine/graphics/generalized_buildings.cpp
     engine/graphics/parcel_buildings.cpp
     engine/graphics/parcel_life_dressing.cpp
+    engine/graphics/terrain_vegetation.cpp
     engine/power/power_utility.cpp
     engine/water/water_utility.cpp
+    engine/utilities/shared_utility_node.cpp
     engine/utilities/starter_utilities.cpp
     engine/utilities/utility_system.cpp
     engine/freight/logistics_system.cpp
@@ -256,6 +269,10 @@ if(WIN32 AND METROPLEX_ENABLE_WEB_UI)
     )
 endif()
 
+file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/generated")
+add_custom_target(metroplex_build_identity
+    COMMAND "${CMAKE_COMMAND}" "-DROOT=${CMAKE_CURRENT_SOURCE_DIR}" "-DOUTPUT=${CMAKE_CURRENT_BINARY_DIR}/generated/build_identity.h" -P "${CMAKE_CURRENT_SOURCE_DIR}/scripts/write_build_identity.cmake"
+    BYPRODUCTS "${CMAKE_CURRENT_BINARY_DIR}/generated/build_identity.h")
 add_executable(metroplex engine/app/main.cpp)
 target_link_libraries(metroplex PRIVATE metroplex_engine)
 if(WIN32)
@@ -292,6 +309,14 @@ if(WIN32 AND METROPLEX_ENABLE_WEB_UI)
 endif()
 
 add_executable(metroplex_render_benchmark engine/app/main.cpp)
+foreach(identity_target IN ITEMS metroplex metroplex_render_benchmark)
+    add_dependencies(${identity_target} metroplex_build_identity)
+    if(WIN32)
+        target_link_libraries(${identity_target} PRIVATE psapi)
+    endif()
+    target_include_directories(${identity_target} PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
+endforeach()
+
 target_compile_definitions(metroplex_render_benchmark PRIVATE METROPLEX_RENDER_BENCHMARK=1)
 target_link_libraries(metroplex_render_benchmark PRIVATE metroplex_engine)
 if(WIN32)
@@ -300,6 +325,13 @@ if(WIN32)
     set_target_properties(metroplex_render_benchmark PROPERTIES WIN32_EXECUTABLE TRUE)
 endif()
 
+add_executable(metroplex_performance_statistics_tests tests/performance_statistics_tests.cpp)
+target_link_libraries(metroplex_performance_statistics_tests PRIVATE metroplex_engine)
+add_executable(metroplex_mesh_visibility_tests tests/mesh_visibility_tests.cpp)
+target_link_libraries(metroplex_mesh_visibility_tests PRIVATE metroplex_engine)
+
+add_executable(metroplex_upload_delta_tests tests/upload_delta_tests.cpp)
+target_link_libraries(metroplex_upload_delta_tests PRIVATE metroplex_engine)
 add_executable(metroplex_tests tests/test_main.cpp)
 target_link_libraries(metroplex_tests PRIVATE metroplex_engine)
 
@@ -323,12 +355,34 @@ target_link_libraries(metroplex_rail_line_builder_tests PRIVATE metroplex_engine
 add_executable(metroplex_rail_vehicle_runtime_tests tests/rail_vehicle_runtime_tests.cpp)
 target_link_libraries(metroplex_rail_vehicle_runtime_tests PRIVATE metroplex_engine)
 
+add_executable(metroplex_rail_upgrade_tests tests/rail_upgrade_tests.cpp)
+target_link_libraries(metroplex_rail_upgrade_tests PRIVATE metroplex_engine)
+
+add_executable(metroplex_road_upgrade_tests tests/road_upgrade_tests.cpp)
+target_link_libraries(metroplex_road_upgrade_tests PRIVATE metroplex_engine)
+
 add_executable(metroplex_render_benchmark_rail_fixture_tests
     tests/render_benchmark_rail_fixture_tests.cpp)
 target_link_libraries(metroplex_render_benchmark_rail_fixture_tests PRIVATE metroplex_engine)
 
 add_executable(metroplex_asset_preview_tests tests/asset_preview_tests.cpp)
 target_link_libraries(metroplex_asset_preview_tests PRIVATE metroplex_engine)
+
+add_executable(metroplex_fallback_building_mesh_tests
+    tests/fallback_building_mesh_tests.cpp)
+target_link_libraries(metroplex_fallback_building_mesh_tests PRIVATE metroplex_engine)
+
+add_executable(metroplex_civic_facility_render_tests
+    tests/civic_facility_render_tests.cpp)
+target_link_libraries(metroplex_civic_facility_render_tests PRIVATE metroplex_engine)
+
+add_executable(metroplex_utility_facility_render_tests
+    tests/utility_facility_render_tests.cpp)
+target_link_libraries(metroplex_utility_facility_render_tests PRIVATE metroplex_engine)
+
+add_executable(metroplex_terrain_footprint_tests
+    tests/terrain_footprint_tests.cpp)
+target_link_libraries(metroplex_terrain_footprint_tests PRIVATE metroplex_engine)
 
 add_executable(metroplex_asset_command_tests tests/asset_command_tests.cpp)
 target_link_libraries(metroplex_asset_command_tests PRIVATE metroplex_engine)
@@ -576,6 +630,9 @@ add_dependencies(metroplex_rail_line_builder_tests metroplex_runtime_assets)
 add_dependencies(metroplex_rail_vehicle_runtime_tests metroplex_runtime_assets)
 add_dependencies(metroplex_render_benchmark_rail_fixture_tests metroplex_runtime_assets)
 add_dependencies(metroplex_asset_preview_tests metroplex_runtime_assets)
+add_dependencies(metroplex_fallback_building_mesh_tests metroplex_runtime_assets)
+add_dependencies(metroplex_civic_facility_render_tests metroplex_runtime_assets)
+add_dependencies(metroplex_utility_facility_render_tests metroplex_runtime_assets)
 add_dependencies(metroplex_asset_command_tests metroplex_runtime_assets)
 add_dependencies(metroplex_terrain_render_staging_tests metroplex_runtime_assets)
 
@@ -601,10 +658,28 @@ if(BUILD_TESTING)
     set_tests_properties(metroplex_asset_station_train_tests PROPERTIES LABELS "asset-builder;rail")
     add_test(NAME metroplex_rail_line_builder_tests COMMAND metroplex_rail_line_builder_tests)
     add_test(NAME metroplex_rail_vehicle_runtime_tests COMMAND metroplex_rail_vehicle_runtime_tests)
+    add_test(NAME metroplex_rail_upgrade_tests COMMAND metroplex_rail_upgrade_tests)
+    add_test(NAME metroplex_road_upgrade_tests COMMAND metroplex_road_upgrade_tests)
     add_test(NAME metroplex_render_benchmark_rail_fixture_tests
         COMMAND metroplex_render_benchmark_rail_fixture_tests)
     add_test(NAME metroplex_asset_preview_tests COMMAND metroplex_asset_preview_tests)
     set_tests_properties(metroplex_asset_preview_tests PROPERTIES LABELS "asset-builder;graphics")
+    add_test(NAME metroplex_fallback_building_mesh_tests
+        COMMAND metroplex_fallback_building_mesh_tests)
+    set_tests_properties(metroplex_fallback_building_mesh_tests PROPERTIES
+        LABELS "building;graphics;determinism")
+    add_test(NAME metroplex_civic_facility_render_tests
+        COMMAND metroplex_civic_facility_render_tests)
+    set_tests_properties(metroplex_civic_facility_render_tests PROPERTIES
+        LABELS "civic;graphics;determinism")
+    add_test(NAME metroplex_utility_facility_render_tests
+        COMMAND metroplex_utility_facility_render_tests)
+    set_tests_properties(metroplex_utility_facility_render_tests PROPERTIES
+        LABELS "utilities;graphics;determinism")
+    add_test(NAME metroplex_terrain_footprint_tests
+        COMMAND metroplex_terrain_footprint_tests)
+    set_tests_properties(metroplex_terrain_footprint_tests PROPERTIES
+        LABELS "terrain;placement;determinism")
     add_test(NAME metroplex_asset_command_tests COMMAND metroplex_asset_command_tests)
     set_tests_properties(metroplex_asset_command_tests PROPERTIES LABELS "asset-builder;cli")
     add_test(NAME metroplex_terrain_render_staging_tests COMMAND metroplex_terrain_render_staging_tests)
@@ -616,15 +691,50 @@ if(BUILD_TESTING)
     add_test(NAME metroplex_fresh_process_save_create COMMAND $<TARGET_FILE:metroplex_shipping_probe> create-demo "${CMAKE_CURRENT_BINARY_DIR}/shipping_probe_demo.mplxsave")
     add_test(NAME metroplex_fresh_process_save_load COMMAND $<TARGET_FILE:metroplex_shipping_probe> validate "${CMAKE_CURRENT_BINARY_DIR}/shipping_probe_demo.mplxsave")
     set_tests_properties(metroplex_fresh_process_save_load PROPERTIES DEPENDS metroplex_fresh_process_save_create LABELS "save;fresh-process")
+    add_test(NAME metroplex_utility_node_allocation_probe
+        COMMAND $<TARGET_FILE:metroplex_shipping_probe>
+            validate-utility-node-allocation "${CMAKE_CURRENT_BINARY_DIR}/utility_node_probe.tmp")
+    set_tests_properties(metroplex_utility_node_allocation_probe PROPERTIES
+        LABELS "utilities;shipping;regression")
     add_test(NAME metroplex_corridor_save_v2_create COMMAND $<TARGET_FILE:metroplex_shipping_probe> create-corridor "${CMAKE_CURRENT_BINARY_DIR}/corridor_save_v2_probe.mplxsave")
     add_test(NAME metroplex_corridor_save_v2_load COMMAND $<TARGET_FILE:metroplex_shipping_probe> validate-corridor "${CMAKE_CURRENT_BINARY_DIR}/corridor_save_v2_probe.mplxsave")
     set_tests_properties(metroplex_corridor_save_v2_load PROPERTIES DEPENDS metroplex_corridor_save_v2_create LABELS "save;corridor;fresh-process;determinism")
     add_test(NAME metroplex_road_builder_e2e_create COMMAND $<TARGET_FILE:metroplex_shipping_probe> create-road-builder "${CMAKE_CURRENT_BINARY_DIR}/road_builder_e2e_probe.mplxsave")
     add_test(NAME metroplex_road_builder_e2e_load COMMAND $<TARGET_FILE:metroplex_shipping_probe> validate-road-builder "${CMAKE_CURRENT_BINARY_DIR}/road_builder_e2e_probe.mplxsave")
     set_tests_properties(metroplex_road_builder_e2e_load PROPERTIES DEPENDS metroplex_road_builder_e2e_create LABELS "save;corridor;road-builder;fresh-process;e2e")
+    foreach(acceptance_difficulty IN ITEMS easy normal hard)
+        add_test(NAME metroplex_standard_acceptance_${acceptance_difficulty}_create
+            COMMAND $<TARGET_FILE:metroplex_shipping_probe> create-standard-acceptance
+                "${CMAKE_CURRENT_BINARY_DIR}/standard_acceptance_${acceptance_difficulty}.mplxsave"
+                ${acceptance_difficulty})
+        add_test(NAME metroplex_standard_acceptance_${acceptance_difficulty}_load
+            COMMAND $<TARGET_FILE:metroplex_shipping_probe> validate-standard-acceptance
+                "${CMAKE_CURRENT_BINARY_DIR}/standard_acceptance_${acceptance_difficulty}.mplxsave"
+                ${acceptance_difficulty})
+        set_tests_properties(metroplex_standard_acceptance_${acceptance_difficulty}_create
+            PROPERTIES LABELS "acceptance;standard;new-game;${acceptance_difficulty}")
+        set_tests_properties(metroplex_standard_acceptance_${acceptance_difficulty}_load
+            PROPERTIES
+                DEPENDS metroplex_standard_acceptance_${acceptance_difficulty}_create
+                LABELS "acceptance;standard;new-game;save;fresh-process;${acceptance_difficulty}")
+    endforeach()
+    add_test(NAME metroplex_performance_statistics_tests COMMAND metroplex_performance_statistics_tests)
+    add_test(NAME metroplex_mesh_visibility_tests COMMAND metroplex_mesh_visibility_tests)
+    add_test(NAME metroplex_upload_delta_tests COMMAND metroplex_upload_delta_tests)
+    add_test(NAME metroplex_city_load_safety
+        COMMAND $<TARGET_FILE:metroplex_shipping_probe> validate-city-load-safety
+            "${CMAKE_CURRENT_BINARY_DIR}/standard_acceptance_normal.mplxsave")
+    set_tests_properties(metroplex_city_load_safety PROPERTIES
+        DEPENDS metroplex_standard_acceptance_normal_create TIMEOUT 90 LABELS "save;regression;concurrency")
     if(WIN32)
         add_test(NAME metroplex_dx12_smoke COMMAND $<TARGET_FILE:metroplex> --smoke-test --flat-terrain)
         set_tests_properties(metroplex_dx12_smoke PROPERTIES TIMEOUT 30 LABELS "dx12;smoke")
+        add_test(NAME metroplex_playable_city_night_capture
+            COMMAND python3 "${CMAKE_SOURCE_DIR}/scripts/verify_playable_city_night_capture.py"
+                --executable $<TARGET_FILE:metroplex>
+                --output-dir "${CMAKE_CURRENT_BINARY_DIR}/night_capture_test")
+        set_tests_properties(metroplex_playable_city_night_capture PROPERTIES
+            TIMEOUT 60 LABELS "dx12;visual;city;determinism")
     endif()
 endif()
 

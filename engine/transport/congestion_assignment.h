@@ -151,7 +151,8 @@ struct CongestionMetrics {
 
 class AggregateCongestionAssignment {
 public:
-    explicit AggregateCongestionAssignment(CongestionConfig config = {});
+    explicit AggregateCongestionAssignment(CongestionConfig config = {},
+        std::shared_ptr<jobs::JobSystem> job_system = {});
 
     [[nodiscard]] const CongestionConfig& config() const noexcept { return config_; }
     [[nodiscard]] const CongestionMetrics& metrics() const noexcept { return metrics_; }
@@ -167,6 +168,25 @@ public:
 private:
     CongestionConfig config_{};
     CongestionMetrics metrics_{};
+    // One cache per MSA iteration.  The edge-cost vector for an iteration is
+    // stable across ordinary cadence updates, while adjacent iterations use
+    // different costs. Sharing one cache caused each iteration to evict the
+    // preceding one and forced every shortest path to be solved again.
+    std::vector<AggregateNetworkAssignment> iteration_assignments_;
+    // Cadence updates use the same graph size. Retaining these buffers avoids
+    // repeatedly allocating and releasing the MSA workspace on the frame that
+    // performs transport assignment.
+    std::vector<double> costs_;
+    std::vector<double> previous_costs_;
+    std::vector<double> previous_passenger_;
+    std::vector<double> previous_freight_;
+    std::vector<double> candidate_passenger_;
+    std::vector<double> candidate_freight_;
+    std::vector<double> previous_road_flows_;
+    std::vector<std::uint8_t> active_edge_flags_;
+    std::vector<RoadEdgeId> active_edges_;
+    std::vector<double> iteration4_flows_;
+    std::vector<double> iteration4_vc_;
 };
 
 } // namespace metroplex::transport

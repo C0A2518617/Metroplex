@@ -86,6 +86,10 @@ struct FirmInput {
     double residential_tax_burden = 0.0;
     double commercial_tax_burden = 0.0;
     double industrial_tax_burden = 0.0;
+    // Derived municipal household policy, expressed per resident and period.
+    // Positive support raises disposable income; fees lower it.
+    std::array<double, HouseholdClassCount> household_support_per_resident{};
+    std::array<double, HouseholdClassCount> healthcare_fee_per_resident{};
 };
 
 // Physical job slots supplied by completed growable buildings. These are

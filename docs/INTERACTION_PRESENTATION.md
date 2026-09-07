@@ -16,7 +16,7 @@ This document tracks Interaction / Presentation work. After GPU instancing, the 
 ### Camera / controls
 
 - Settings persist `pan_speed`, `zoom_speed`, `edge_scroll`, and `vsync`.
-- WASD pan and Q/E + wheel zoom honor those multipliers.
+- WASD pan and wheel zoom honor those multipliers. Q/E rotates the camera horizontally.
 - Middle-mouse drag pans. Optional edge scroll is off by default.
 - Right-drag still orbits (yaw/pitch).
 - Normal play uses a 42-degree perspective projection. The target follows terrain smoothly and the eye maintains terrain clearance; orthographic projection remains an explicit legacy map/debug path.

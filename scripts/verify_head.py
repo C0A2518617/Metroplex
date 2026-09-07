@@ -64,6 +64,12 @@ if not capture.is_file():
 metrics = parse_capture(capture)
 failures: list[str] = []
 require(metrics.get("target_population") == 50_000, "target population is not 50,000", failures)
+require(metrics.get("fixture_game_mode") == "sandbox",
+        f"playable fixture is not a sandbox: {metrics.get('fixture_game_mode')}", failures)
+require(metrics.get("fixture_all_tools_unlocked") == 1,
+        "playable fixture does not expose every implemented construction tool", failures)
+require(metrics.get("fixture_civic_unlocked") == 1,
+        "playable fixture keeps Public Safety/Education locked", failures)
 population = int(metrics.get("fixture_population", 0))
 require(45_000 <= population <= 55_000, f"playable population is implausible: {population}", failures)
 for key, expected in {

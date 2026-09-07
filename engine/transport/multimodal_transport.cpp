@@ -46,8 +46,7 @@ MultimodalMetrics MultimodalTransportSystem::tick(std::uint64_t tick_value, cons
     double rail_capacity = 0.0, weighted_rail_time = 0.0, frequency = 0.0, rail_access = config_.rail_access_floor;
     for (const auto& service : rail_network.services()) {
         if (service.state != rail::RailOperatingState::Active || service.capacity_per_hour <= 0.0) continue;
-        const auto stop_count = static_cast<double>(std::count(service.stopping_pattern.begin(), service.stopping_pattern.end(), true));
-        const double effective_time = std::max(1.0, service.cycle_time_minutes * 0.5 + stop_count * config_.station_stop_minutes +
+        const double effective_time = std::max(1.0, service.journey_minutes +
             service.waiting_time_minutes + (service.type == rail::RailServiceType::Rapid ? 0.0 : config_.transfer_penalty_minutes * 0.25));
         services_.push_back({service.id, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, service.operating_cost_per_hour,
             service.capacity_per_hour * 0.02, effective_time});

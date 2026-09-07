@@ -110,7 +110,22 @@ void CivicServiceSystem::set_road_network(const transport::RoadNetwork* network)
 CivicFacilityId CivicServiceSystem::create_facility(
     CivicServiceType service, world::ChunkCoord chunk, double capacity,
     CivicFacilityArchetype archetype, bool enabled) {
-    CivicFacility facility{next_facility_id_++, service, chunk, capacity, enabled, archetype};
+    return create_facility(service, chunk, capacity, archetype, enabled,
+        std::numeric_limits<double>::quiet_NaN(),
+        std::numeric_limits<double>::quiet_NaN(), 0.0);
+}
+
+CivicFacilityId CivicServiceSystem::create_facility(
+    CivicServiceType service, world::ChunkCoord chunk, double capacity,
+    CivicFacilityArchetype archetype, bool enabled, double x, double z,
+    double rotation) {
+    // Legacy callers supplied only a chunk.  Their visual pose is therefore
+    // deterministically anchored at that chunk until a real placement pose is
+    // provided by the player command.
+    if (!std::isfinite(x)) x = static_cast<double>(chunk.x);
+    if (!std::isfinite(z)) z = static_cast<double>(chunk.y);
+    CivicFacility facility{next_facility_id_++, service, chunk, capacity, enabled,
+        archetype, x, z, rotation};
     if (!add_facility(facility)) return 0;
     return facility.id;
 }
@@ -120,7 +135,9 @@ bool CivicServiceSystem::add_facility(CivicFacility facility) {
         !valid_service(static_cast<std::uint8_t>(facility.service)) ||
         !valid_archetype(static_cast<std::uint8_t>(facility.archetype)) ||
         chunk_index(facility.chunk) == std::numeric_limits<std::size_t>::max() ||
-        !std::isfinite(facility.capacity) || facility.capacity < 0.0) return false;
+        !std::isfinite(facility.capacity) || facility.capacity < 0.0 ||
+        !std::isfinite(facility.x) || !std::isfinite(facility.z) ||
+        !std::isfinite(facility.rotation)) return false;
     facilities_.push_back(facility);
     std::sort(facilities_.begin(), facilities_.end(), [](const auto& left, const auto& right) { return left.id < right.id; });
     next_facility_id_ = std::max(next_facility_id_, facility.id + 1U);
@@ -516,7 +533,9 @@ bool CivicServiceSystem::restore_persistent_state(const CivicPersistentState& st
         const auto& facility = state.facilities[index];
         if (facility.id == 0 || !ids.insert(facility.id).second || !valid_service(static_cast<std::uint8_t>(facility.service)) ||
             !valid_archetype(static_cast<std::uint8_t>(facility.archetype)) || chunk_index(facility.chunk) == std::numeric_limits<std::size_t>::max() ||
-            !std::isfinite(facility.capacity) || facility.capacity < 0.0) return fail("invalid civic facility");
+            !std::isfinite(facility.capacity) || facility.capacity < 0.0 ||
+            !std::isfinite(facility.x) || !std::isfinite(facility.z) ||
+            !std::isfinite(facility.rotation)) return fail("invalid civic facility");
         if (index > 0 && state.facilities[index - 1].id >= facility.id) return fail("civic facilities are not sorted");
         if (state.facility_diagnostics[index].id != facility.id ||
             !valid_service(static_cast<std::uint8_t>(state.facility_diagnostics[index].service))) return fail("invalid civic diagnostic");
@@ -570,6 +589,8 @@ std::uint64_t CivicServiceSystem::state_hash() const noexcept {
         hash = mix(hash, static_cast<std::uint32_t>(facility.chunk.x)); hash = mix(hash, static_cast<std::uint32_t>(facility.chunk.y));
         hash = mix(hash, double_bits(facility.capacity)); hash = mix(hash, facility.enabled ? 1U : 0U);
         hash = mix(hash, static_cast<std::uint64_t>(facility.archetype));
+        hash = mix(hash, double_bits(facility.x)); hash = mix(hash, double_bits(facility.z));
+        hash = mix(hash, double_bits(facility.rotation));
     }
     for (const auto& chunk : chunks_) {
         for (const auto value : chunk.demand) hash = mix(hash, double_bits(value));
@@ -604,7 +625,8 @@ bool CivicServiceSystem::validate_invariants() const noexcept {
     std::unordered_set<CivicFacilityId> ids;
     for (const auto& facility : facilities_) {
         if (facility.id == 0 || !ids.insert(facility.id).second || !valid_service(static_cast<std::uint8_t>(facility.service)) ||
-            !valid_archetype(static_cast<std::uint8_t>(facility.archetype)) || !std::isfinite(facility.capacity) || facility.capacity < 0.0) return false;
+            !valid_archetype(static_cast<std::uint8_t>(facility.archetype)) || !std::isfinite(facility.capacity) || facility.capacity < 0.0 ||
+            !std::isfinite(facility.x) || !std::isfinite(facility.z) || !std::isfinite(facility.rotation)) return false;
     }
     for (const auto& chunk : chunks_) {
         for (std::size_t service = 0; service < CivicServiceTypeCount; ++service) {

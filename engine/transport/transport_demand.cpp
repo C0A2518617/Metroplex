@@ -1,4 +1,5 @@
 #include "engine/transport/transport_demand.h"
+#include "engine/jobs/job_system.h"
 
 #include <algorithm>
 #include <bit>
@@ -6,8 +7,6 @@
 #include <cmath>
 #include <limits>
 #include <numeric>
-#include <queue>
-#include <unordered_map>
 
 namespace metroplex::transport {
 namespace {
@@ -28,44 +27,48 @@ double decay_cost(double cost, double decay) noexcept {
     return std::clamp(1.0 / (1.0 + decay * cost), 0.0, 1.0);
 }
 
-struct CostTree {
-    std::vector<double> distance;
-    std::uint64_t settled = 0;
-};
-
-CostTree shortest_cost_tree(const RoadNetwork& network, RoadNodeId origin, bool congested) {
-    CostTree result;
-    result.distance.assign(network.nodes().size(), std::numeric_limits<double>::infinity());
-    if (origin >= result.distance.size()) return result;
+void shortest_cost_tree(const RoadNetwork& network, RoadNodeId origin,
+    bool congested, std::vector<double>& distance) {
+    distance.resize(network.nodes().size());
+    std::fill(distance.begin(), distance.end(),
+        std::numeric_limits<double>::infinity());
+    if (origin >= distance.size()) return;
     using QueueEntry = std::pair<double, RoadNodeId>;
-    std::priority_queue<QueueEntry, std::vector<QueueEntry>, std::greater<>> queue;
-    result.distance[origin] = 0.0;
-    queue.emplace(0.0, origin);
+    thread_local std::vector<QueueEntry> queue;
+    queue.clear();
+    if (queue.capacity() < network.edges().size())
+        queue.reserve(network.edges().size());
+    distance[origin] = 0.0;
+    queue.emplace_back(0.0, origin);
     while (!queue.empty()) {
-        const auto [distance, node] = queue.top();
-        queue.pop();
-        if (distance != result.distance[node]) continue;
-        ++result.settled;
+        std::pop_heap(queue.begin(), queue.end(), std::greater<>{});
+        const auto [current_distance, node] = queue.back();
+        queue.pop_back();
+        if (current_distance != distance[node]) continue;
         for (const auto edge_id : network.outgoing_edges(node)) {
             if (edge_id >= network.edges().size()) continue;
             const auto& edge = network.edges()[edge_id];
-            if (edge.to >= result.distance.size()) continue;
+            if (edge.to >= distance.size()) continue;
             const auto cost = congested ? edge.congested_cost : edge.free_flow_cost;
             if (!edge.enabled || !std::isfinite(cost) || cost < 0.0) continue;
-            const auto candidate = distance + cost;
-            if (candidate < result.distance[edge.to]) {
-                result.distance[edge.to] = candidate;
-                queue.emplace(candidate, edge.to);
+            const auto candidate = current_distance + cost;
+            if (candidate < distance[edge.to]) {
+                distance[edge.to] = candidate;
+                queue.emplace_back(candidate, edge.to);
+                std::push_heap(queue.begin(), queue.end(), std::greater<>{});
             }
         }
     }
-    return result;
 }
 
 } // namespace
 
 AggregateTransportDemand::AggregateTransportDemand(std::size_t chunk_count, TransportDemandConfig config)
-    : config_(config), chunks_(chunk_count) {
+    : config_(config),
+      job_system_(config.congestion.threads > 1U ?
+          std::make_shared<jobs::JobSystem>(config.congestion.threads) : nullptr),
+      congestion_assignment_(config.congestion, job_system_),
+      chunks_(chunk_count) {
     config_.update_period = std::max(1U, config_.update_period);
     config_.accessibility_decay = finite_clamp(config_.accessibility_decay, 0.001, 8.0, 0.12);
     config_.unreachable_cost = finite_clamp(config_.unreachable_cost, 1.0, 1.0e12, 1.0e6);
@@ -107,18 +110,22 @@ TransportDemandMetrics AggregateTransportDemand::tick(
     AggregateMobilityDemand demand(mobility_config);
     if (!demand.generate(world, economy, tick_value)) return metrics_;
     last_commute_od_.assign(demand.passenger_od().commuting.begin(), demand.passenger_od().commuting.end());
+    double road_commuters = 0.0, diverted_commuters = 0.0;
+    for (auto& flow : last_commute_od_) {
+        const double original = flow.quantity;
+        if (flow.origin < rail_shares_.size()) flow.quantity *= 1.0 - std::clamp(rail_shares_[flow.origin], 0.0, 1.0);
+        road_commuters += flow.quantity; diverted_commuters += original - flow.quantity;
+    }
+    std::erase_if(last_commute_od_, [](const auto& flow) { return flow.quantity <= 0.0; });
     metrics_.generation_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
-    metrics_.total_commute_demand = static_cast<std::uint64_t>(std::max(0.0, demand.metrics().commuter_volume));
+    metrics_.total_commute_demand = static_cast<std::uint64_t>(std::max(0.0, demand.metrics().commuter_volume - diverted_commuters));
     metrics_.od_pair_count = last_commute_od_.size();
     metrics_.freight_od_pairs = freight.size();
     metrics_.candidate_pairs_evaluated = demand.metrics().candidate_pairs_evaluated;
 
     const auto assignment_start = std::chrono::steady_clock::now();
-    CongestionConfig congestion_config = config_.congestion;
-    congestion_config.threads = std::max<std::size_t>(1U, congestion_config.threads);
-    AggregateCongestionAssignment assignment(congestion_config);
-    assignment.assign(network, mapping, last_commute_od_, freight);
-    const auto& assignment_metrics = assignment.metrics();
+    congestion_assignment_.assign(network, mapping, last_commute_od_, freight);
+    const auto& assignment_metrics = congestion_assignment_.metrics();
     metrics_.assignment_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - assignment_start).count();
     metrics_.assigned_commute_demand = static_cast<std::uint64_t>(std::max(0.0, assignment_metrics.routed_passenger_volume));
     metrics_.unreachable_commute_demand = static_cast<std::uint64_t>(std::max(0.0, assignment_metrics.unrouted_passenger_volume));
@@ -160,9 +167,86 @@ TransportDemandMetrics AggregateTransportDemand::tick(
     }
 
     std::vector<std::uint8_t> origin_seen(world.chunks().size(), 0U);
-    std::unordered_map<RoadNodeId, CostTree> congested_trees;
-    std::unordered_map<RoadNodeId, CostTree> free_flow_trees;
     const auto accessibility_start = std::chrono::steady_clock::now();
+    constexpr auto invalid_tree_index = std::numeric_limits<std::size_t>::max();
+    const bool mapping_changed =
+        accessibility_mapping_nodes_.size() != mapping.access_nodes.size() ||
+        !std::equal(accessibility_mapping_nodes_.begin(),
+            accessibility_mapping_nodes_.end(), mapping.access_nodes.begin(),
+            mapping.access_nodes.end());
+    if (mapping_changed ||
+        accessibility_tree_index_by_node_.size() != network.nodes().size()) {
+        accessibility_mapping_nodes_.assign(mapping.access_nodes.begin(),
+            mapping.access_nodes.end());
+        accessibility_trees_.clear();
+        accessibility_trees_.reserve(mapping.access_nodes.size());
+        accessibility_tree_index_by_node_.assign(network.nodes().size(),
+            invalid_tree_index);
+        for (const auto node : mapping.access_nodes) {
+            if (node >= accessibility_tree_index_by_node_.size() ||
+                accessibility_tree_index_by_node_[node] != invalid_tree_index)
+                continue;
+            accessibility_tree_index_by_node_[node] = accessibility_trees_.size();
+            accessibility_trees_.push_back({node});
+        }
+        free_flow_cache_network_revision_ = 0U;
+        free_flow_cache_cost_revision_ = 0U;
+    }
+    for (auto& trees : accessibility_trees_)
+        trees.needs_free_flow = false;
+    std::vector<std::uint8_t> free_flow_needed(network.nodes().size(), 0U);
+    for (const auto& flow : last_commute_od_) {
+        if (flow.origin >= chunks_.size() || flow.destination >= chunks_.size() ||
+            flow.origin == flow.destination || !std::isfinite(flow.quantity) ||
+            flow.quantity <= 0.0) continue;
+        const auto node = mapping.access_nodes[flow.origin];
+        if (node < free_flow_needed.size()) free_flow_needed[node] = 1U;
+    }
+    for (auto& trees : accessibility_trees_)
+        trees.needs_free_flow = free_flow_needed[trees.node] != 0U;
+    const bool free_flow_cache_valid =
+        free_flow_cache_network_revision_ == network.revision() &&
+        free_flow_cache_cost_revision_ == network.cost_capacity_revision();
+    if (!free_flow_cache_valid) {
+        // A tree that is not needed on this update must not retain distances
+        // from an older road generation.  Clearing keeps the allocation for
+        // reuse while forcing a lazy rebuild if that origin becomes active on
+        // a later update of the current network.
+        for (auto& trees : accessibility_trees_)
+            trees.free_flow.clear();
+    }
+    const auto build_tree_range = [&](std::size_t begin, std::size_t end) {
+        for (auto index = begin; index < end; ++index) {
+            auto& trees = accessibility_trees_[index];
+            shortest_cost_tree(network, trees.node, true, trees.congested);
+            if (trees.needs_free_flow &&
+                (!free_flow_cache_valid ||
+                    trees.free_flow.size() != network.nodes().size()))
+                shortest_cost_tree(network, trees.node, false, trees.free_flow);
+        }
+    };
+    if (job_system_ && accessibility_trees_.size() > 1U) {
+        const auto job_count = std::min(job_system_->worker_count() + 1U,
+            accessibility_trees_.size());
+        const auto trees_per_job =
+            (accessibility_trees_.size() + job_count - 1U) / job_count;
+        std::vector<std::function<void()>> jobs;
+        jobs.reserve(job_count - 1U);
+        for (std::size_t job = 1U; job < job_count; ++job) {
+            const auto begin = job * trees_per_job;
+            const auto end = std::min(accessibility_trees_.size(), begin + trees_per_job);
+            if (begin >= end) continue;
+            jobs.emplace_back([&, begin, end] { build_tree_range(begin, end); });
+        }
+        job_system_->submit_many(std::move(jobs));
+        build_tree_range(0U, std::min(accessibility_trees_.size(), trees_per_job));
+        job_system_->wait_idle();
+    } else {
+        build_tree_range(0U, accessibility_trees_.size());
+    }
+    free_flow_cache_network_revision_ = network.revision();
+    free_flow_cache_cost_revision_ = network.cost_capacity_revision();
+    const auto& tree_index_by_node = accessibility_tree_index_by_node_;
     double weighted_cost = 0.0;
     double weighted_free_cost = 0.0;
     for (const auto& flow : last_commute_od_) {
@@ -171,14 +255,17 @@ TransportDemandMetrics AggregateTransportDemand::tick(
         const auto origin_node = mapping.access_nodes[flow.origin];
         const auto destination_node = mapping.access_nodes[flow.destination];
         origin_seen[flow.origin] = 1U;
-        if (!congested_trees.contains(origin_node)) {
-            congested_trees.emplace(origin_node, shortest_cost_tree(network, origin_node, true));
-            free_flow_trees.emplace(origin_node, shortest_cost_tree(network, origin_node, false));
+        const auto tree_index = origin_node < tree_index_by_node.size() ?
+            tree_index_by_node[origin_node] : invalid_tree_index;
+        if (tree_index == invalid_tree_index) {
+            chunks_[flow.origin].unreachable_commute_demand += flow.quantity;
+            unreachable_total += flow.quantity;
+            continue;
         }
-        const auto& congested = congested_trees.at(origin_node);
-        const auto& free_flow = free_flow_trees.at(origin_node);
-        const auto congested_cost = destination_node < congested.distance.size() ? congested.distance[destination_node] : std::numeric_limits<double>::infinity();
-        const auto free_cost = destination_node < free_flow.distance.size() ? free_flow.distance[destination_node] : std::numeric_limits<double>::infinity();
+        const auto& congested = accessibility_trees_[tree_index].congested;
+        const auto& free_flow = accessibility_trees_[tree_index].free_flow;
+        const auto congested_cost = destination_node < congested.size() ? congested[destination_node] : std::numeric_limits<double>::infinity();
+        const auto free_cost = destination_node < free_flow.size() ? free_flow[destination_node] : std::numeric_limits<double>::infinity();
         if (!std::isfinite(congested_cost) || congested_cost >= config_.unreachable_cost) {
             chunks_[flow.origin].unreachable_commute_demand += flow.quantity;
             unreachable_total += flow.quantity;
@@ -209,7 +296,7 @@ TransportDemandMetrics AggregateTransportDemand::tick(
     metrics_.congestion_delay = std::max(0.0, metrics_.average_commute_cost - metrics_.average_free_flow_cost);
     metrics_.assigned_commute_demand = static_cast<std::uint64_t>(std::max(0.0, assigned_total));
     metrics_.unreachable_commute_demand = static_cast<std::uint64_t>(std::max(0.0, unreachable_total));
-    metrics_.passenger_conservation_residual = std::abs(std::max(0.0, demand.metrics().commuter_volume) - assigned_total - unreachable_total);
+    metrics_.passenger_conservation_residual = std::abs(std::max(0.0, demand.metrics().commuter_volume - diverted_commuters) - assigned_total - unreachable_total);
     metrics_.job_capacity_residual = std::abs(demand.metrics().destination_capacity_residual);
 
     constexpr std::size_t kMaximumAccessibilityDestinations = 64;
@@ -248,13 +335,16 @@ TransportDemandMetrics AggregateTransportDemand::tick(
     std::vector<double> accessible_jobs(world.chunks().size(), 0.0);
     for (std::size_t origin = 0; origin < world.chunks().size(); ++origin) {
         const auto origin_node = mapping.access_nodes[origin];
-        if (!congested_trees.contains(origin_node)) congested_trees.emplace(origin_node, shortest_cost_tree(network, origin_node, true));
-        const auto& tree = congested_trees.at(origin_node);
+        const auto tree_index = origin_node < tree_index_by_node.size() ?
+            tree_index_by_node[origin_node] : invalid_tree_index;
+        if (tree_index == invalid_tree_index) continue;
+        const auto& tree = accessibility_trees_[tree_index].congested;
         for (const auto destination : accessibility_destinations) {
             const auto node = mapping.access_nodes[destination];
-            if (node >= tree.distance.size()) continue;
+            if (node >= tree.size()) continue;
             ++metrics_.accessibility_destination_evaluations;
-            accessible_jobs[origin] += total_jobs[destination] * decay_cost(tree.distance[node], config_.accessibility_decay);
+            accessible_jobs[origin] += total_jobs[destination] *
+                decay_cost(tree[node], config_.accessibility_decay);
         }
     }
     const auto accessibility_job_total = std::accumulate(accessibility_destinations.begin(), accessibility_destinations.end(), 0.0,
@@ -397,6 +487,15 @@ bool AggregateTransportDemand::restore_persistent_state(const TransportDemandPer
             !std::isfinite(flow.quantity) || flow.quantity <= 0.0) return fail("invalid transport OD flow");
     }
     config_ = state.config;
+    job_system_ = config_.congestion.threads > 1U ?
+        std::make_shared<jobs::JobSystem>(config_.congestion.threads) : nullptr;
+    congestion_assignment_ = AggregateCongestionAssignment(config_.congestion,
+        job_system_);
+    accessibility_mapping_nodes_.clear();
+    accessibility_trees_.clear();
+    accessibility_tree_index_by_node_.clear();
+    free_flow_cache_network_revision_ = 0U;
+    free_flow_cache_cost_revision_ = 0U;
     chunks_ = state.chunks;
     last_commute_od_ = state.last_commute_od;
     metrics_ = state.metrics;
@@ -412,7 +511,7 @@ void AggregateTransportDemand::apply_economy_feedback(economy::AggregateEconomy&
     for (std::size_t index = 0; index < inputs.size(); ++index) {
         const auto worker_access = std::clamp(chunks_[index].worker_accessibility, 0.0, 1.0);
         const auto job_access = std::clamp(chunks_[index].employment_accessibility, 0.0, 1.0);
-        inputs[index].accessibility = std::clamp(0.65 * worker_access + 0.35 * job_access, 0.0, 1.0);
+        inputs[index].accessibility = std::clamp(0.65 * worker_access + 0.35 * job_access + (index < rail_shares_.size() ? rail_shares_[index] * 0.25 : 0.0), 0.0, 1.0);
     }
     economy.set_firm_inputs(inputs);
 }

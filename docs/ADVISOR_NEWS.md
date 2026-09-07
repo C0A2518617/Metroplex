@@ -72,7 +72,7 @@ UI が screen、data view、chunk、selection を解釈して移動する。実�
 
 ## Text generation and determinism
 
-runtime LLM と外部 API は使用しない。headline と body は template-based で、variant は `IssueKey` の stable FNV-1a hash から選ぶ。frame RNG、unordered container の iteration order、locale-dependent formatter を選択に使わない。数値は既存診断値だけを表示し、名前がない entity を創作しない。
+runtime LLM と外部 API は使用しない。headline と body は template-based で、severity ごとの factual な定型文から決定論的に選ぶ。皮肉や楽観的な言い換えで問題を隠さず、cause と recommended action を本文へ残す。frame RNG、unordered container の iteration order、locale-dependent formatter を選択に使わない。数値は既存診断値だけを表示し、名前がない entity を創作しない。
 
 ## News triggers
 
@@ -93,6 +93,8 @@ News は状態そのものではなく、意味のある threshold crossing ま�
 Milestone は one-shot key set で一度だけ発行する。危機、回復、event は latch または active event map の edge で発行する。入力が同じまま tick だけ進んでも history は増えない。history は bounded で、`expires_tick` を過ぎた記事は active `NewsSnapshot` から外れる。event name cache は現在 active な event だけを所有し、終了済み event の増加に応じて残留しない。
 
 Advisor は action-oriented な problem/cause/action、News は city narrative の headline/summary とし、同じ状態を扱っても目的を混同しない。
+
+Web UI の City Feed badge は active issue 総数ではなく、この UI session で新しく届いた Warning/Critical の未読数だけを示す。初回 snapshot は baseline として既読扱いにし、feed を開くと未読を消す。画面を遮る toast は新規 Critical のみに限定し、自動的に閉じる。継続中の問題は Advisor/Feed には残るため、未読表示を消しても診断情報は失われない。
 
 ## Save / load policy
 

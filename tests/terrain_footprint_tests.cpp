@@ -1,0 +1,160 @@
+#include "engine/terrain/terrain_footprint.h"
+#include "engine/terrain/terrain_heightfield.h"
+
+#include <cmath>
+#include <bit>
+#include <cstdint>
+#include <iostream>
+#include <limits>
+#include <string_view>
+
+namespace {
+
+bool require(bool condition, std::string_view message) {
+    if (!condition)
+        std::cerr << "terrain footprint test failed: " << message << '\n';
+    return condition;
+}
+
+bool nearly_equal(double left, double right) noexcept {
+    return std::abs(left - right) <= 1.0e-9;
+}
+
+void set_lattice_height(metroplex::terrain::TerrainPage& page,
+    std::uint32_t x, std::uint32_t z, float height) {
+    page.heights[static_cast<std::size_t>(z) * page.resolution + x] = height;
+}
+
+} // namespace
+
+int main() {
+    using metroplex::terrain::RotatedTerrainFootprint;
+    using metroplex::terrain::TerrainConfig;
+    using metroplex::terrain::TerrainFixture;
+    using metroplex::terrain::TerrainHeightfield;
+    using metroplex::terrain::sample_footprint_render_height_extrema;
+
+    TerrainConfig flat_config{};
+    flat_config.resolution = 65U;
+    flat_config.sample_spacing = 1.0;
+    flat_config.fixture = TerrainFixture::Flat;
+    flat_config.amplitude = 0.0;
+    TerrainHeightfield flat(flat_config);
+
+    const auto flat_extrema = sample_footprint_render_height_extrema(
+        flat, {13.25, 21.75, 24.0, 18.0, 0.61});
+    if (!require(flat_extrema.has_value(),
+            "valid rotated footprint was rejected") ||
+        !require(nearly_equal(flat_extrema->minimum, 0.0) &&
+            nearly_equal(flat_extrema->maximum, 0.0) &&
+            nearly_equal(flat_extrema->relief(), 0.0),
+            "flat terrain did not produce zero extrema")) {
+        return 1;
+    }
+
+    // These isolated edits lie inside a thin footprint rotated 45 degrees,
+    // but not at its centre or corners.  A five-point probe misses both.  The
+    // outliers farther along the perpendicular axis must not contaminate it.
+    TerrainHeightfield edited(flat_config);
+    auto& page = edited.ensure_resident({0, 0});
+    set_lattice_height(page, 20U, 19U, 11.0F);
+    set_lattice_height(page, 13U, 14U, -7.0F);
+    set_lattice_height(page, 24U, 24U, 100.0F);
+    set_lattice_height(page, 8U, 24U, -100.0F);
+    page.edited = true;
+    page.dirty = true;
+    ++page.version;
+    if (!require(edited.release({0, 0}),
+            "edited page could not be evicted for stored-page coverage")) {
+        return 1;
+    }
+    constexpr double quarter_turn = 0.78539816339744830962;
+    const auto edited_extrema = sample_footprint_render_height_extrema(
+        edited, {16.0, 16.0, 10.0, 4.0, quarter_turn});
+    if (!require(edited_extrema.has_value(),
+            "rotated footprint over an edited stored page was rejected") ||
+        !require(nearly_equal(edited_extrema->minimum, -7.0),
+            "isolated edited pit was missed") ||
+        !require(nearly_equal(edited_extrema->maximum, 11.0),
+            "isolated edited peak was missed") ||
+        !require(nearly_equal(edited_extrema->relief(), 18.0),
+            "edited terrain relief is incorrect")) {
+        return 1;
+    }
+
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    const double infinity = std::numeric_limits<double>::infinity();
+    const double maximum = std::numeric_limits<double>::max();
+    constexpr RotatedTerrainFootprint zero_width{0.0, 0.0, 0.0, 2.0, 0.0};
+    constexpr RotatedTerrainFootprint negative_depth{0.0, 0.0, 2.0, -1.0, 0.0};
+    const RotatedTerrainFootprint nonfinite_center{nan, 0.0, 2.0, 2.0, 0.0};
+    const RotatedTerrainFootprint nonfinite_rotation{0.0, 0.0, 2.0, 2.0, infinity};
+    const RotatedTerrainFootprint overflowing_bounds{maximum, 0.0, 2.0, 2.0, 0.0};
+    constexpr RotatedTerrainFootprint outside_world_bounds{
+        1.0e12, 0.0, 2.0, 2.0, 0.0};
+    constexpr RotatedTerrainFootprint unbounded_work{0.0, 0.0,
+        1'000'000.0, 1'000'000.0, 0.0};
+    if (!require(!sample_footprint_render_height_extrema(flat, zero_width),
+            "zero-width footprint was accepted") ||
+        !require(!sample_footprint_render_height_extrema(flat, negative_depth),
+            "negative-depth footprint was accepted") ||
+        !require(!sample_footprint_render_height_extrema(flat, nonfinite_center),
+            "non-finite footprint centre was accepted") ||
+        !require(!sample_footprint_render_height_extrema(flat, nonfinite_rotation),
+            "non-finite footprint rotation was accepted") ||
+        !require(!sample_footprint_render_height_extrema(flat, overflowing_bounds),
+            "overflowing footprint bounds were accepted") ||
+        !require(!sample_footprint_render_height_extrema(flat, outside_world_bounds),
+            "footprint outside the heightfield world bounds was accepted") ||
+        !require(!sample_footprint_render_height_extrema(flat, unbounded_work),
+            "pathologically large lattice walk was accepted")) {
+        return 1;
+    }
+
+    // Cache identity must survive streaming, but invalidate on edits and loads.
+    TerrainHeightfield cache_terrain;
+    const auto initial_content = cache_terrain.render_content_hash();
+    cache_terrain.ensure_resident({0, 0});
+    cache_terrain.update_residency(200, 200, 1);
+    if (!require(cache_terrain.render_content_hash() == initial_content,
+            "camera residency invalidates landscape content")) return 1;
+    auto& edited_page = cache_terrain.ensure_resident({0, 0});
+    edited_page.heights[0] += 3.0F;
+    edited_page.edited = true;
+    ++edited_page.version;
+    const auto edited_content = cache_terrain.render_content_hash();
+    if (!require(edited_content != initial_content, "edit did not invalidate content")) return 1;
+    cache_terrain.release({0, 0});
+    if (!require(cache_terrain.render_content_hash() == edited_content,
+            "evicting an edited page changed content identity")) return 1;
+    TerrainHeightfield loaded;
+    if (!require(loaded.restore_persistent_state(cache_terrain.capture_persistent_state()),
+            "cache regression restore failed") ||
+        !require(loaded.render_content_hash() == edited_content,
+            "loading identical terrain changed content identity")) return 1;
+    TerrainConfig other_config;
+    ++other_config.seed;
+    TerrainHeightfield other(other_config);
+    if (!require(other.render_content_hash() != initial_content,
+            "different generator reused content identity")) return 1;
+
+    for (auto fixture : {TerrainFixture::Flat, TerrainFixture::Rolling, TerrainFixture::RiverValley}) {
+        TerrainConfig config; config.fixture=fixture;
+        TerrainHeightfield field(config);
+        auto& batch_page=field.ensure_resident({0,0});
+        batch_page.heights[5]=10; batch_page.edited=true;
+        for (int phase=0; phase<3; ++phase) {
+            if (phase==1) field.release({0,0});
+            if (phase==2) field.ensure_resident({0,0});
+            TerrainHeightfield::RenderSampler sampler(field);
+            for (int i=0; i<3000; ++i) {
+                const double x=(i%90)-45.0+.055, z=(i%73)-36.0-.055;
+                if (!require(std::bit_cast<std::uint32_t>(sampler.sample(x,z)) ==
+                    std::bit_cast<std::uint32_t>(field.sample_render_height(x,z)), "batch terrain differs from scalar")) return 1;
+            }
+        }
+    }
+
+    std::cout << "terrain footprint extrema tests passed\n";
+    return 0;
+}

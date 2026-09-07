@@ -4,6 +4,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -17,13 +18,6 @@ struct TrainRuntimeSpec;
 // directions occupy the two physical tracks of the surface corridor; trains
 // sharing one direction may enter only clear blocks and retain formation
 // length plus the configured safety overlap behind the preceding train.
-struct RailVehicleMotionSpec {
-    double train_length_metres = 0.0;
-    double maximum_speed_kmh = 0.0;
-    double acceleration_metres_per_second_squared = 0.0;
-    double deceleration_metres_per_second_squared = 0.0;
-};
-
 [[nodiscard]] RailVehicleMotionSpec make_rail_vehicle_motion_spec(
     const TrainRuntimeSpec&) noexcept;
 
@@ -178,8 +172,31 @@ public:
     [[nodiscard]] RailVehicleBindResult bind_train(const RailNetwork&,
         const TrainRuntimeSpec&);
 
+    // Keeps the ordinary in-game fleet aligned with the authoritative service
+    // table. Suspended services remain bound (and therefore keep their exact
+    // position) but are not advanced until resumed. Disconnected, deleted, or
+    // zero-trainset services are removed. An excluded service is also removed
+    // and never rebound; this lets a separately authored runtime own one
+    // service without producing a duplicate generic consist. The first
+    // rejected binding is returned so callers can surface a useful diagnostic
+    // without inventing a second vehicle state model.
+    [[nodiscard]] std::optional<RailVehicleBindResult> synchronize_services(
+        const RailNetwork&, RailVehicleMotionSpec,
+        RailServiceId excluded_service_id = 0U);
+
     bool unbind_service(RailServiceId);
     void clear() noexcept;
+
+    // Free-running round trip using exactly the same integration and stop geometry.
+    // Bounded to four physical hours; no signal delay is included.
+    struct ServiceTiming {
+        bool valid = false;
+        double cycle_minutes = 0, running_minutes = 0, dwell_minutes = 0, turnaround_minutes = 0;
+        double journey_minutes = 0;
+        std::vector<double> forward_arrivals, backward_arrivals;
+    };
+    [[nodiscard]] ServiceTiming estimate_service_timing(const RailNetwork&, RailServiceId,
+        RailVehicleMotionSpec) const;
 
     // Advances exactly one configured fixed tick.  Steady-state advancement
     // performs no dynamic allocation.  A service route or platform-stop
@@ -193,6 +210,13 @@ public:
     [[nodiscard]] std::span<const RailVehiclePose> poses() const noexcept {
         return poses_;
     }
+    // Returns the pose of a signed offset from the vehicle's route reference,
+    // walking across route-segment boundaries. Positive values follow the
+    // current direction and negative values walk behind it. At terminal route
+    // ends the pose continues along the end tangent, preserving car spacing.
+    // Renderers use this to centre every car on the authoritative route.
+    [[nodiscard]] std::optional<RailVehiclePose> pose_at_formation_offset(
+        const RailNetwork&, std::size_t vehicle_index, double metres_ahead) const noexcept;
     [[nodiscard]] std::size_t bound_service_count() const noexcept;
     [[nodiscard]] RailVehicleRuntimePersistentState capture_persistent_state() const;
     // Rebuilds every route from `network`, then restores vehicle positions and
@@ -220,7 +244,7 @@ private:
         const RailVehicleState&) noexcept;
     void compute_movement_authorities() noexcept;
     void advance_vehicle(const RailNetwork&, const RoutePlan&, RailVehicleState&,
-        double movement_authority_metres, bool reversal_allowed) const noexcept;
+        double movement_authority_metres, bool reversal_allowed, bool apply_timetable = true) const noexcept;
     void update_pose(const RailNetwork&, const RoutePlan&, RailVehicleState&,
         RailVehiclePose&) const noexcept;
 

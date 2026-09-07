@@ -188,7 +188,8 @@ bool compile_train(const TrainDocument& document, const RailNetwork& network, Tr
 bool bind_train(RailNetwork& network, const TrainRuntimeSpec& specification, std::string* error) {
     if (!specification.service_id || specification.trainsets == 0) return fail(error, "train has no service");
     if (!network.assign_trainsets(specification.service_id, specification.trainsets)) return fail(error, "assign trainsets failed");
-    return true;
+    return network.set_service_formation(specification.service_id,
+        {specification.length, specification.max_speed_kmh, specification.acceleration, specification.deceleration}, specification.capacity);
 }
 
 bool compile_train(const TrainDocument& document, const RailNetwork& network, const assets::PublishedAssetCatalog& catalog, TrainRuntimeSpec& out, std::string* error) {

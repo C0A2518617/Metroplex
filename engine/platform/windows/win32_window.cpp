@@ -131,6 +131,28 @@ bool Win32Window::pump_messages() {
 
 void Win32Window::show(int command) { ShowWindow(hwnd_, command); UpdateWindow(hwnd_); }
 
+void Win32Window::set_close_request_callback(CloseRequestCallback callback) {
+    on_close_request_ = std::move(callback);
+}
+
+void Win32Window::set_input_enabled(bool enabled) noexcept {
+    input_enabled_ = enabled;
+    if (enabled) return;
+    pressed_keys_.fill(false);
+    down_keys_.fill(false);
+    left_click_ = false;
+    left_button_down_ = false;
+    right_click_ = false;
+    right_dragging_ = false;
+    right_moved_ = false;
+    middle_dragging_ = false;
+    drag_delta_x_ = drag_delta_y_ = 0;
+    middle_drag_delta_x_ = middle_drag_delta_y_ = 0;
+    wheel_delta_ = 0.0F;
+    text_input_.clear();
+    if (hwnd_ && GetCapture() == hwnd_) ReleaseCapture();
+}
+
 bool Win32Window::set_fullscreen(bool fullscreen) noexcept {
     if (!hwnd_) return false;
     if (fullscreen == fullscreen_) return true;
@@ -194,7 +216,9 @@ void Win32Window::inject_mouse_button(std::uint8_t button, bool pressed,
     else if (button == 2U) message = pressed ? WM_RBUTTONDOWN : WM_RBUTTONUP;
     if (message != 0U) (void)handle_message(message, 0U, MAKELPARAM(x, y));
 }
-void Win32Window::inject_mouse_wheel(float delta) noexcept { wheel_delta_ += delta; }
+void Win32Window::inject_mouse_wheel(float delta) noexcept {
+    if (input_enabled_) wheel_delta_ += delta;
+}
 void Win32Window::inject_key(std::uint8_t virtual_key, bool pressed) {
     (void)handle_message(pressed ? WM_KEYDOWN : WM_KEYUP,
         static_cast<WPARAM>(virtual_key), 0U);
@@ -231,7 +255,40 @@ LRESULT CALLBACK Win32Window::window_proc(HWND hwnd, UINT message, WPARAM wparam
 }
 
 LRESULT Win32Window::handle_message(UINT message, WPARAM wparam, LPARAM lparam) {
+    if (!input_enabled_) {
+        switch (message) {
+        case WM_KEYDOWN:
+        case WM_KEYUP:
+        case WM_CHAR:
+        case WM_IME_COMPOSITION:
+        case WM_MOUSEMOVE:
+        case WM_MOUSEWHEEL:
+        case WM_LBUTTONDOWN:
+        case WM_LBUTTONUP:
+        case WM_RBUTTONDOWN:
+        case WM_RBUTTONUP:
+        case WM_MBUTTONDOWN:
+        case WM_MBUTTONUP:
+            return 0;
+        default:
+            break;
+        }
+    }
     switch (message) {
+    case WM_CLOSE:
+        try {
+            if (on_close_request_ && !on_close_request_()) return 0;
+        } catch (const std::exception& error) {
+            core::log_format(core::LogLevel::Error,
+                "Close request callback failed: {}", error.what());
+            return 0;
+        } catch (...) {
+            core::log(core::LogLevel::Error,
+                "Close request callback failed with an unknown exception");
+            return 0;
+        }
+        DestroyWindow(hwnd_);
+        return 0;
     case WM_SIZE:
         width_ = LOWORD(lparam);
         height_ = HIWORD(lparam);

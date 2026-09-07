@@ -35,6 +35,17 @@ Texture2D<float> directionalShadow : register(t1);
 SamplerState buildingSampler : register(s0);
 SamplerComparisonState shadowSampler : register(s1);
 
+static const uint SurfaceWall = 0U;
+static const uint SurfaceRoof = 1U;
+static const uint SurfaceWindow = 2U;
+static const uint SurfaceEntrance = 3U;
+static const uint SurfaceAttachment = 4U;
+static const uint SurfaceFoundation = 5U;
+static const uint SurfaceTileRoof = 6U;
+static const uint SurfaceMetalRoof = 7U;
+static const uint SurfaceSolarPanel = 8U;
+static const uint SurfaceSignage = 9U;
+
 cbuffer SceneLightConstants : register(b3) {
     float4 lightRow0; float4 lightRow1; float4 lightRow2; float4 lightRow3;
     float2 lightOriginXZ; float shadowEnabled; float shadowStrength;
@@ -75,19 +86,53 @@ uint textureSlice(uint surface, uint assetId, uint flags) {
     const uint roofVariant = (flags >> 12) & 15;
     const uint windowVariant = (flags >> 16) & 15;
     uint slice = 2;
-    if (surface == 0) {
-        if (assetId <= 3) slice = 1 + (materialVariant % 4);
-        else if (assetId >= 20 && assetId <= 22) slice = 2;
-        else if (assetId >= 30 && assetId <= 31) slice = 4;
-        else slice = (materialVariant % 2 == 0) ? 1 : 2;
-    } else if (surface == 1) {
-        const uint roofs[4] = {5, 8, 11, 12}; slice = roofs[roofVariant % 4];
-    } else if (surface == 2) {
-        slice = 14 + (windowVariant % 8);
-    } else if (surface == 3) {
-        slice = 22 + (materialVariant % 4);
+    if (surface == SurfaceWall) {
+        // Catalog use is encoded in stable id bands. The curated 34-45
+        // facade range gives each fallback use a coherent material family;
+        // geometry still carries the authoritative storefront/window rhythm.
+        if (assetId < 10U) {
+            const uint residentialWalls[4] = {33U, 34U, 35U, 36U};
+            slice = residentialWalls[(materialVariant + assetId) % 4U];
+        } else if (assetId < 20U) {
+            const uint commercialWalls[4] = {1U, 36U, 43U, 34U};
+            slice = commercialWalls[(materialVariant + assetId) % 4U];
+        } else if (assetId < 30U) {
+            const uint industrialWalls[4] = {37U, 38U, 44U, 2U};
+            slice = industrialWalls[(materialVariant + assetId) % 4U];
+        } else if (assetId < 40U) {
+            const uint mixedWalls[4] = {36U, 43U, 1U, 34U};
+            slice = mixedWalls[(materialVariant + assetId) % 4U];
+        } else {
+            const uint officeWalls[4] = {38U, 43U, 6U, 36U};
+            slice = officeWalls[(materialVariant + assetId) % 4U];
+        }
+    } else if (surface == SurfaceRoof) {
+        slice = 31U; // waterproof concrete flat roof
+    } else if (surface == SurfaceWindow) {
+        // Only the four dark members of the dark/light window pairs are used
+        // as daylight albedo; night occupancy remains procedural below.
+        slice = 14U + (windowVariant % 4U) * 2U;
+    } else if (surface == SurfaceEntrance) {
+        slice = assetId >= 20U && assetId < 30U ? 29U :
+            22U + (materialVariant % 4U);
+    } else if (surface == SurfaceAttachment) {
+        // Opaque rooftop/wall equipment. Slice 28 is chain-link and requires
+        // alpha handling that this opaque instanced pass intentionally lacks.
+        slice = 29U;
+    } else if (surface == SurfaceFoundation) {
+        slice = 2U;
+    } else if (surface == SurfaceTileRoof) {
+        const uint tileRoofs[3] = {5U, 8U, 11U};
+        slice = tileRoofs[roofVariant % 3U];
+    } else if (surface == SurfaceMetalRoof) {
+        const uint metalRoofs[4] = {12U, 13U, 30U, 32U};
+        slice = metalRoofs[roofVariant % 4U];
+    } else if (surface == SurfaceSolarPanel) {
+        slice = 14U + (windowVariant % 4U) * 2U;
+    } else if (surface == SurfaceSignage) {
+        slice = 22U + (materialVariant % 4U);
     } else {
-        slice = 12 + (materialVariant % 2);
+        slice = 29U;
     }
     return textureSliceCount > 0 ? slice % textureSliceCount : 0;
 }
@@ -113,23 +158,47 @@ float shadowFactor(float3 worldPosition, float3 normal) {
     const float2 uv = float2(clip.x * 0.5f + 0.5f, 0.5f - clip.y * 0.5f);
     if (clip.z <= 0.0f || clip.z >= 1.0f || any(uv < 0.0f) || any(uv > 1.0f)) return 1.0f;
     float visibility = 0.0f;
-    float samples = 0.0f;
-    const int radius = shadowQuality > 1.5f ? 2 : 1;
-    [loop] for (int y = -radius; y <= radius; ++y) [loop] for (int x = -radius; x <= radius; ++x) {
-        if (shadowQuality < 0.5f && (x == 0 || y == 0)) continue;
-        visibility += directionalShadow.SampleCmpLevelZero(shadowSampler,
-            uv + float2(x, y) * shadowTexelSize, clip.z - 0.0008f);
-        samples += 1.0f;
+    // Fixed quality kernels preserve tap positions, count and summation order.
+    if (shadowQuality > 1.5f) {
+        [unroll] for (int y = -2; y <= 2; y += 1) {
+            [unroll] for (int x = -2; x <= 2; x += 1) {
+                visibility += directionalShadow.SampleCmpLevelZero(shadowSampler,
+                    uv + float2(x, y) * shadowTexelSize, clip.z - 0.0008f);
+            }
+        }
+        visibility /= 25.0f;
     }
-    return lerp(1.0f, visibility / max(samples, 1.0f), shadowStrength);
+    else if (shadowQuality < 0.5f) {
+        [unroll] for (int y = -1; y <= 1; y += 2) {
+            [unroll] for (int x = -1; x <= 1; x += 2) {
+                visibility += directionalShadow.SampleCmpLevelZero(shadowSampler,
+                    uv + float2(x, y) * shadowTexelSize, clip.z - 0.0008f);
+            }
+        }
+        visibility /= 4.0f;
+    }
+    else {
+        [unroll] for (int y = -1; y <= 1; y += 1) {
+            [unroll] for (int x = -1; x <= 1; x += 1) {
+                visibility += directionalShadow.SampleCmpLevelZero(shadowSampler,
+                    uv + float2(x, y) * shadowTexelSize, clip.z - 0.0008f);
+            }
+        }
+        visibility /= 9.0f;
+    }
+
+    return lerp(1.0f, visibility, shadowStrength);
 }
 
 float3 applyCityLighting(float3 color, uint surface, uint flags, float3 worldPosition) {
     // A cheap directional/hemisphere baseline keeps low-poly silhouettes readable
     // without a per-building shadow caster or an expensive global illumination pass.
     const float3 lightDirection = normalize(sunDirection);
-    const float3 pseudoNormal = surface == 1 ? float3(0.0f, 1.0f, 0.0f) :
-        surface == 2 ? float3(0.0f, 0.35f, -0.94f) : float3(-0.62f, 0.32f, -0.72f);
+    const bool roofLike = surface == SurfaceRoof || surface == SurfaceTileRoof ||
+        surface == SurfaceMetalRoof || surface == SurfaceSolarPanel;
+    const float3 pseudoNormal = roofLike ? float3(0.0f, 1.0f, 0.0f) :
+        surface == SurfaceWindow ? float3(0.0f, 0.35f, 0.94f) :
+        float3(-0.62f, 0.32f, 0.72f);
     const float diffuse = saturate(dot(normalize(pseudoNormal), lightDirection));
     const float ageLift = 1.0f + 0.04f * ((flags >> 4) & 3);
     const float shadow = shadowFactor(worldPosition, normalize(pseudoNormal));
@@ -138,7 +207,8 @@ float3 applyCityLighting(float3 color, uint surface, uint flags, float3 worldPos
     const float3 moonDirection = normalize(float3(-lightDirection.x, max(0.32f, lightDirection.y), -lightDirection.z));
     const float moonDiffuse = saturate(dot(normalize(pseudoNormal), moonDirection));
     const float3 moonColor = float3(0.15f, 0.20f, 0.34f) * nightFactor;
-    const float roughness = surface == 1U ? 0.82f : (surface == 2U ? 0.42f : 0.68f);
+    const float roughness = surface == SurfaceSolarPanel ? 0.24f :
+        (roofLike ? 0.82f : (surface == SurfaceWindow ? 0.42f : 0.68f));
     const float broadSpec = pow(saturate(dot(reflect(-lightDirection, normalize(pseudoNormal)), float3(0.0f, 1.0f, 0.0f))), 10.0f + roughness * 26.0f);
     const float moonSpec = pow(saturate(dot(reflect(-moonDirection, normalize(pseudoNormal)),
         float3(0.0f, 1.0f, 0.0f))), 10.0f + roughness * 26.0f);
@@ -154,7 +224,7 @@ PixelInput main(VertexInput input) {
     const float c = cos(rotation);
     const float s = sin(rotation);
     float3 local = input.position * input.instanceSize * scale;
-    if (input.surface == 5U) {
+    if (input.surface == SurfaceFoundation) {
         local.xz = input.position.xz * input.instanceSize.xz * scale;
         local.y = input.position.y * max(0.18f, input.foundationDepth);
     }
@@ -178,17 +248,17 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     const float4 detailedColor = buildingTextures.SampleBias(buildingSampler,
         float3(input.uv, (float)slice), lodBias);
     const float4 broadColor = buildingTextures.SampleLevel(buildingSampler,
-        float3(input.uv, (float)slice), input.surface == 2U ? 4.0f : 6.0f);
+        float3(input.uv, (float)slice), input.surface == SurfaceWindow ? 4.0f : 6.0f);
     // Wall photography contains excellent large forms but too much sub-pixel
     // detail for low-poly city scale. Roofs/foundations retain their original
     // sampling; facade and window surfaces blend toward a stable mip average.
-    const float wallDetail = input.surface == 2U ? lerp(0.66f, 0.30f, stabilization) :
-        (input.surface == 0U ? lerp(0.24f, 0.08f, stabilization) : 1.0f);
+    const float wallDetail = input.surface == SurfaceWindow ? lerp(0.66f, 0.30f, stabilization) :
+        (input.surface == SurfaceWall ? lerp(0.24f, 0.08f, stabilization) : 1.0f);
     float4 color = float4(lerp(broadColor.rgb, detailedColor.rgb, wallDetail),
         detailedColor.a);
     color.rgb = applyVisualState(color.rgb, input.visualFlags);
     color.rgb = applyCityLighting(color.rgb, input.surface, input.visualFlags, input.worldPosition);
-    if (input.surface == 2U && nightFactor > 0.001f) {
+    if (input.surface == SurfaceWindow && nightFactor > 0.001f) {
         // A whole tower no longer switches on as one rectangle. Hash a stable
         // room-sized world cell with the asset/window variants, then apply a
         // use-aware schedule. This mirrors authored-growable windows while

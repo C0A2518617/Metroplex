@@ -190,6 +190,43 @@ bool PowerNetwork::add_demand(PowerDemand demand) {
     demands_.push_back(demand); ++network_generation_; return true;
 }
 
+bool PowerNetwork::remove_line(std::uint64_t line_id) {
+    const auto found = std::find_if(lines_.begin(), lines_.end(),
+        [line_id](const auto& line) { return line.id == line_id; });
+    if (found == lines_.end()) return false;
+    line_ids_.erase(line_id);
+    lines_.erase(found);
+    ++network_generation_;
+    return true;
+}
+
+bool PowerNetwork::remove_generator(std::uint64_t generator_id) {
+    const auto found = std::find_if(generators_.begin(), generators_.end(),
+        [generator_id](const auto& generator) { return generator.id == generator_id; });
+    if (found == generators_.end()) return false;
+    generator_ids_.erase(generator_id);
+    generators_.erase(found);
+    ++network_generation_;
+    return true;
+}
+
+bool PowerNetwork::remove_node(std::uint64_t node_id) {
+    if (!node_ids_.contains(node_id)) return false;
+    if (std::any_of(lines_.begin(), lines_.end(), [node_id](const auto& line) {
+            return line.from == node_id || line.to == node_id;
+        }) || std::any_of(generators_.begin(), generators_.end(), [node_id](const auto& generator) {
+            return generator.node == node_id;
+        }) || std::any_of(demands_.begin(), demands_.end(), [node_id](const auto& demand) {
+            return demand.node == node_id;
+        })) return false;
+    node_ids_.erase(node_id);
+    nodes_.erase(std::remove_if(nodes_.begin(), nodes_.end(), [node_id](const auto& node) {
+        return node.id == node_id;
+    }), nodes_.end());
+    ++network_generation_;
+    return true;
+}
+
 bool PowerNetwork::set_generator_capacity(std::uint64_t generator_id, double capacity) {
     if (!finite_nonnegative(capacity)) return false;
     for (auto& generator : generators_) if (generator.id == generator_id) {

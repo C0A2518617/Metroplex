@@ -103,6 +103,7 @@ struct InfrastructureVisualAsset {
     std::uint8_t lod = static_cast<std::uint8_t>(RoadVisualLod::Far);
     std::uint8_t material_variant = 0;
     bool enabled = true;
+    double rotation = 0.0;
 };
 
 struct InfrastructureVisualSnapshot {

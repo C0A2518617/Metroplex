@@ -768,14 +768,17 @@ bool RailVerticalSliceRuntime::append_static_visuals(graphics::RoadRenderMesh& r
 }
 
 bool RailVerticalSliceRuntime::build_train_visuals(graphics::RoadRenderMesh& train_mesh,
-    RailVerticalSliceMeshMetrics* metrics, rail::RailServiceId hidden_service,
-    std::uint32_t hidden_trainset) const {
+    const rail::RailNetwork& network, RailVerticalSliceMeshMetrics* metrics,
+    rail::RailServiceId hidden_service,
+    std::uint32_t hidden_trainset,
+    double fixed_tick_interpolation) const {
     if (metrics != nullptr) *metrics = {};
     train_mesh = {};
     if (train_visible_) {
         if (train_vehicle_runtime_ == nullptr) return false;
         const auto states = train_vehicle_runtime_->states();
         const auto poses = train_vehicle_runtime_->poses();
+        const double interpolation = std::clamp(fixed_tick_interpolation, 0.0, 1.0);
         if (states.empty() || states.size() != poses.size()) return false;
         std::size_t visible_pose_count = 0U;
         std::size_t hidden_pose_count = 0U;
@@ -787,9 +790,43 @@ bool RailVerticalSliceRuntime::build_train_visuals(graphics::RoadRenderMesh& tra
                 ++hidden_pose_count;
                 continue;
             }
-            const graphics::RailPresetPlacement placement{poses[index].x, poses[index].z,
-                poses[index].elevation, poses[index].heading_radians};
-            const auto vehicle_mesh = graphics::build_commuter_train_visual(train_document_, placement);
+            std::vector<graphics::RailPresetPlacement> car_placements;
+            car_placements.reserve(train_document_.cars.size());
+            double formation_length = 0.0;
+            for (const auto& car : train_document_.cars) formation_length += car.length;
+            if (!train_document_.cars.empty())
+                formation_length += 0.42 * static_cast<double>(train_document_.cars.size() - 1U);
+            double formation_cursor = -formation_length * 0.5;
+            for (const auto& car : train_document_.cars) {
+                const double formation_offset = formation_cursor + car.length * 0.5;
+                std::optional<rail::RailVehiclePose> car_pose;
+                if (poses[index].dwelling) {
+                    car_pose = poses[index];
+                    car_pose->x += std::cos(poses[index].heading_radians) * formation_offset;
+                    car_pose->z += std::sin(poses[index].heading_radians) * formation_offset;
+                } else {
+                    car_pose = train_vehicle_runtime_->pose_at_formation_offset(
+                        network, index, formation_offset);
+                }
+                if (!car_pose) {
+                    car_placements.clear();
+                    break;
+                }
+                if (!poses[index].dwelling && !poses[index].signal_held &&
+                    poses[index].speed_metres_per_second > 0.0) {
+                    const double rewind = poses[index].speed_metres_per_second *
+                        train_vehicle_runtime_->config().fixed_tick_seconds *
+                        (1.0 - interpolation);
+                    car_pose->x -= std::cos(car_pose->heading_radians) * rewind;
+                    car_pose->z -= std::sin(car_pose->heading_radians) * rewind;
+                }
+                car_placements.push_back({car_pose->x, car_pose->z,
+                    car_pose->elevation, car_pose->heading_radians});
+                formation_cursor += car.length + 0.42;
+            }
+            if (car_placements.size() != train_document_.cars.size()) return false;
+            const auto vehicle_mesh = graphics::build_commuter_train_visual(
+                train_document_, car_placements);
             if (vehicle_mesh.vertices.empty() || !append_mesh(train_mesh, vehicle_mesh)) return false;
         }
         if (train_mesh.vertices.empty() &&
@@ -819,7 +856,8 @@ bool RailVerticalSliceRuntime::append_visuals(graphics::RoadRenderMesh& rail_mes
     if (!append_static_visuals(rail_mesh, network, fallback_x, fallback_z,
             fallback_elevation, &static_metrics)) return false;
     graphics::RoadRenderMesh train_mesh;
-    if (!build_train_visuals(train_mesh, &train_metrics) || !append_mesh(rail_mesh, train_mesh))
+    if (!build_train_visuals(train_mesh, network, &train_metrics) ||
+        !append_mesh(rail_mesh, train_mesh))
         return false;
     if (metrics != nullptr) {
         metrics->vertices = static_metrics.vertices + train_metrics.vertices;

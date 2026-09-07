@@ -9,7 +9,10 @@
 namespace metroplex::transport {
 
 struct RoadGridConfig {
-    double block_spacing = 32.0;
+    // 48 m leaves two useful 10 m roadside development bands plus a
+    // meaningful rear-yard/interior strip. The former 32 m default made
+    // every generated block feel cramped once real road width was included.
+    double block_spacing = 48.0;
     double minimum_extent = 2.0;
     std::size_t maximum_lines_per_axis = 32U;
     std::size_t maximum_roads = 64U;

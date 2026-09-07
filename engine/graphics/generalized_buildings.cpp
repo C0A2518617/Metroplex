@@ -135,13 +135,156 @@ BuildingAssetCatalog BuildingAssetCatalog::make_procedural_generalized() {
     };
     for (auto& asset : catalog.archetypes_) {
         asset.floor_height = asset.height >= 30.0F ? 3.2F : asset.height <= 8.0F ? 3.8F : 3.0F;
-        asset.shape = asset.id == 7U || asset.id == 13U || asset.id == 32U ? BuildingShapeFamily::PodiumTower :
-            asset.id == 23U ? BuildingShapeFamily::ShallowWarehouse : asset.id == 5U ? BuildingShapeFamily::PitchedHouse :
-            asset.id == 6U || asset.id == 31U ? BuildingShapeFamily::Stepped : asset.id == 30U || asset.id == 33U ? BuildingShapeFamily::LShape : BuildingShapeFamily::Rectangle;
-        asset.roof = asset.id == 5U ? BuildingRoofFamily::Pitched : asset.id >= 20U && asset.id < 30U ? BuildingRoofFamily::Industrial : asset.id == 30U ? BuildingRoofFamily::Tile : BuildingRoofFamily::Flat;
-        asset.facade = (asset.id >= 10U && asset.id < 20U) || (asset.id >= 40U && asset.id < 50U) ? BuildingFacadeFamily::OfficeGrid : asset.id >= 20U && asset.id < 30U ? BuildingFacadeFamily::IndustrialSparse : asset.id >= 30U ? BuildingFacadeFamily::MixedUse : BuildingFacadeFamily::Residential;
-        asset.attachment_mask = asset.id >= 20U && asset.id < 30U ? AttachmentHvac | AttachmentTank : asset.id >= 10U && asset.id < 20U ? AttachmentSign : asset.id == 7U || asset.id == 32U ? AttachmentBalcony | AttachmentAntenna : asset.id == 5U ? AttachmentChimney : AttachmentAc;
         asset.material_variant_count = asset.id >= 20U ? 4U : 3U;
+        // These fields are consumed by the shared fallback mesh atlas. Keep the
+        // catalog explicit: broad id-range defaults previously made shops look
+        // like offices and silently discarded several advertised attachments.
+        switch (asset.id) {
+        case 1U:
+            asset.shape = BuildingShapeFamily::PitchedHouse;
+            asset.roof = BuildingRoofFamily::Pitched;
+            asset.facade = BuildingFacadeFamily::Residential;
+            asset.attachment_mask = AttachmentAc | AttachmentChimney;
+            break;
+        case 2U:
+            asset.shape = BuildingShapeFamily::Rectangle;
+            asset.roof = BuildingRoofFamily::Tile;
+            asset.facade = BuildingFacadeFamily::Residential;
+            asset.attachment_mask = AttachmentAc;
+            break;
+        case 3U:
+            asset.shape = BuildingShapeFamily::LShape;
+            asset.roof = BuildingRoofFamily::Flat;
+            asset.facade = BuildingFacadeFamily::Residential;
+            asset.attachment_mask = AttachmentAc | AttachmentBalcony;
+            break;
+        case 4U:
+            asset.shape = BuildingShapeFamily::TwinBlock;
+            asset.roof = BuildingRoofFamily::Flat;
+            asset.facade = BuildingFacadeFamily::Residential;
+            asset.attachment_mask = AttachmentAc | AttachmentBalcony | AttachmentAntenna;
+            break;
+        case 5U:
+            asset.shape = BuildingShapeFamily::PitchedHouse;
+            asset.roof = BuildingRoofFamily::Pitched;
+            asset.facade = BuildingFacadeFamily::Residential;
+            asset.attachment_mask = AttachmentChimney | AttachmentSolar;
+            break;
+        case 6U:
+            asset.shape = BuildingShapeFamily::Stepped;
+            asset.roof = BuildingRoofFamily::Flat;
+            asset.facade = BuildingFacadeFamily::Residential;
+            asset.attachment_mask = AttachmentAc | AttachmentBalcony;
+            break;
+        case 7U:
+            asset.shape = BuildingShapeFamily::PodiumTower;
+            asset.roof = BuildingRoofFamily::Flat;
+            asset.facade = BuildingFacadeFamily::Residential;
+            asset.attachment_mask = AttachmentHvac | AttachmentAntenna | AttachmentBalcony;
+            break;
+        case 10U:
+            asset.shape = BuildingShapeFamily::Rectangle;
+            asset.roof = BuildingRoofFamily::Flat;
+            asset.facade = BuildingFacadeFamily::Storefront;
+            asset.attachment_mask = AttachmentAwning | AttachmentSign;
+            break;
+        case 11U:
+            asset.shape = BuildingShapeFamily::LShape;
+            asset.roof = BuildingRoofFamily::Flat;
+            asset.facade = BuildingFacadeFamily::OfficeGrid;
+            asset.attachment_mask = AttachmentHvac | AttachmentSign;
+            break;
+        case 12U:
+            asset.shape = BuildingShapeFamily::LShape;
+            asset.roof = BuildingRoofFamily::Flat;
+            asset.facade = BuildingFacadeFamily::Storefront;
+            asset.attachment_mask = AttachmentHvac | AttachmentAwning | AttachmentSign;
+            break;
+        case 13U:
+            asset.shape = BuildingShapeFamily::PodiumTower;
+            asset.roof = BuildingRoofFamily::Flat;
+            asset.facade = BuildingFacadeFamily::OfficeGrid;
+            asset.attachment_mask = AttachmentHvac | AttachmentAntenna | AttachmentSign;
+            break;
+        case 14U:
+            asset.shape = BuildingShapeFamily::LShape;
+            asset.roof = BuildingRoofFamily::Tile;
+            asset.facade = BuildingFacadeFamily::Storefront;
+            asset.attachment_mask = AttachmentAc | AttachmentAwning | AttachmentSign;
+            break;
+        case 20U:
+            asset.shape = BuildingShapeFamily::Rectangle;
+            asset.roof = BuildingRoofFamily::Industrial;
+            asset.facade = BuildingFacadeFamily::IndustrialSparse;
+            asset.attachment_mask = AttachmentHvac | AttachmentChimney;
+            break;
+        case 21U:
+            asset.shape = BuildingShapeFamily::ShallowWarehouse;
+            asset.roof = BuildingRoofFamily::Industrial;
+            asset.facade = BuildingFacadeFamily::IndustrialSparse;
+            asset.attachment_mask = AttachmentHvac | AttachmentTank;
+            break;
+        case 22U:
+            asset.shape = BuildingShapeFamily::TwinBlock;
+            asset.roof = BuildingRoofFamily::Industrial;
+            asset.facade = BuildingFacadeFamily::IndustrialSparse;
+            asset.attachment_mask = AttachmentHvac | AttachmentTank | AttachmentChimney;
+            break;
+        case 23U:
+            asset.shape = BuildingShapeFamily::ShallowWarehouse;
+            asset.roof = BuildingRoofFamily::Industrial;
+            asset.facade = BuildingFacadeFamily::IndustrialSparse;
+            asset.attachment_mask = AttachmentHvac | AttachmentTank | AttachmentSolar;
+            break;
+        case 30U:
+            asset.shape = BuildingShapeFamily::LShape;
+            asset.roof = BuildingRoofFamily::Tile;
+            asset.facade = BuildingFacadeFamily::MixedUse;
+            asset.attachment_mask = AttachmentAc | AttachmentAwning | AttachmentSign;
+            break;
+        case 31U:
+            asset.shape = BuildingShapeFamily::Stepped;
+            asset.roof = BuildingRoofFamily::Flat;
+            asset.facade = BuildingFacadeFamily::MixedUse;
+            asset.attachment_mask = AttachmentHvac | AttachmentAwning | AttachmentSign | AttachmentBalcony;
+            break;
+        case 32U:
+            asset.shape = BuildingShapeFamily::PodiumTower;
+            asset.roof = BuildingRoofFamily::Flat;
+            asset.facade = BuildingFacadeFamily::MixedUse;
+            asset.attachment_mask = AttachmentHvac | AttachmentAntenna | AttachmentSign | AttachmentBalcony;
+            break;
+        case 33U:
+            asset.shape = BuildingShapeFamily::ShallowWarehouse;
+            asset.roof = BuildingRoofFamily::Industrial;
+            asset.facade = BuildingFacadeFamily::MixedUse;
+            asset.attachment_mask = AttachmentHvac | AttachmentAwning | AttachmentSign | AttachmentSolar;
+            break;
+        case 40U:
+            asset.shape = BuildingShapeFamily::LShape;
+            asset.roof = BuildingRoofFamily::Flat;
+            asset.facade = BuildingFacadeFamily::OfficeGrid;
+            asset.attachment_mask = AttachmentHvac | AttachmentSign;
+            break;
+        case 41U:
+            asset.shape = BuildingShapeFamily::Stepped;
+            asset.roof = BuildingRoofFamily::Flat;
+            asset.facade = BuildingFacadeFamily::OfficeGrid;
+            asset.attachment_mask = AttachmentHvac | AttachmentSolar;
+            break;
+        case 42U:
+            asset.shape = BuildingShapeFamily::PodiumTower;
+            asset.roof = BuildingRoofFamily::Flat;
+            asset.facade = BuildingFacadeFamily::OfficeGrid;
+            asset.attachment_mask = AttachmentHvac | AttachmentAntenna | AttachmentSolar;
+            break;
+        default:
+            asset.shape = BuildingShapeFamily::Rectangle;
+            asset.roof = BuildingRoofFamily::Flat;
+            asset.facade = BuildingFacadeFamily::Residential;
+            asset.attachment_mask = AttachmentAc;
+            break;
+        }
     }
     return catalog;
 }
@@ -309,7 +452,8 @@ void GeneralizedLandUseVisualProjection::generate_lots(std::size_t chunk_index, 
                         (static_cast<std::uint64_t>(interval * 2U + side)));
                     output.push_back({mix(config_.lots.seed, stable_seed), static_cast<std::uint32_t>(chunk_index), interval * 2U + side,
                         road_id, t * length - width * 0.5, t * length + width * 0.5, width, config_.lots.lot_depth,
-                        config_.lots.residential_setback, std::atan2(dz, dx), center_x, center_z,
+                        config_.lots.residential_setback,
+                        std::atan2(dz, dx) + (side == 0U ? pi : 0.0), center_x, center_z,
                         static_cast<std::uint8_t>(BuildingUseMask::Any), stable_seed});
                 }
             }
@@ -421,8 +565,10 @@ bool GeneralizedLandUseVisualProjection::project_chunk(std::size_t chunk_index) 
             ++page.rejected_slope;
             continue;
         }
-        const auto desired_lod = static_cast<std::uint8_t>(density == static_cast<std::uint8_t>(BuildingDensityMask::High) ? BuildingVisualLod::Near :
-            density == static_cast<std::uint8_t>(BuildingDensityMask::Medium) ? BuildingVisualLod::Medium : BuildingVisualLod::Far);
+        // The projection owns no camera-distance input. Density is an asset
+        // eligibility constraint, not a substitute for distance LOD; retain
+        // close facade/roof details until the renderer can choose by camera.
+        constexpr auto desired_lod = static_cast<std::uint8_t>(BuildingVisualLod::Near);
         const auto lod = select_lod(*asset, desired_lod);
         const auto residential_capacity = capacity_for(*asset, land_use::LandUseComponent::Residential);
         const auto commercial_capacity = capacity_for(*asset, land_use::LandUseComponent::Commercial);

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "engine/transport/road_editing.h"
+#include "engine/transport/road_geometry.h"
 #include "engine/transport/road_grid.h"
 
 #include <optional>
@@ -24,6 +25,41 @@ struct RoadSnapSettings {
 struct RoadToolCommit {
     RoadEditResult edit;
     bool network_dirty = false;
+};
+
+enum class RoadSnapKind : std::uint8_t {
+    None,
+    Coordinate,
+    Direction,
+    Node,
+    Centerline,
+    Continuation,
+    Perpendicular,
+};
+
+// One authoritative result for preview, click locking and the eventual edit.
+// Keeping the winning target and its identity together prevents the cursor
+// from visually choosing one constraint while the edit code chooses another.
+struct RoadSnapSolution {
+    RoadWorldPosition position{};
+    RoadSnapKind kind = RoadSnapKind::None;
+    RoadSourceNodeId node_id = 0;
+    RoadSegmentId segment_id = 0;
+    RoadWorldPosition guide_direction{};
+    double distance = 0.0;
+    double score = 0.0;
+};
+
+class RoadSnapSolver {
+public:
+    [[nodiscard]] std::optional<RoadSnapSolution> solve(const RoadNetworkSource& source,
+        RoadWorldPosition cursor, std::optional<RoadWorldPosition> origin,
+        const RoadSnapSettings& settings, double capture_radius);
+    void reset() noexcept { previous_.reset(); previous_topology_version_ = 0; }
+
+private:
+    std::optional<RoadSnapSolution> previous_;
+    std::uint64_t previous_topology_version_ = 0;
 };
 
 class RoadPlacementTool {
@@ -57,6 +93,10 @@ public:
     void set_magnetic_target(std::optional<RoadWorldPosition> position) noexcept {
         magnetic_target_ = position;
     }
+    void set_snap_solution(std::optional<RoadSnapSolution> solution) noexcept {
+        snap_solution_ = std::move(solution);
+        magnetic_target_ = snap_solution_ ? std::optional{snap_solution_->position} : std::nullopt;
+    }
     void cancel() noexcept;
     // Cancels only the most recently locked point. Returns false when no road
     // placement stage was active.
@@ -83,6 +123,9 @@ public:
     [[nodiscard]] const std::optional<RoadWorldPosition>& magnetic_target() const noexcept {
         return magnetic_target_;
     }
+    [[nodiscard]] const std::optional<RoadSnapSolution>& snap_solution() const noexcept {
+        return snap_solution_;
+    }
 
 private:
     RoadProfile profile_ = RoadProfile::Local;
@@ -99,6 +142,7 @@ private:
     std::optional<RoadWorldPosition> curve_anchor_;
     std::optional<RoadWorldPosition> grid_width_anchor_;
     std::optional<RoadWorldPosition> magnetic_target_;
+    std::optional<RoadSnapSolution> snap_solution_;
     RoadWorldPosition cursor_{};
     RoadGridConfig grid_config_{};
 };

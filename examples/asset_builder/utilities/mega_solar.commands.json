@@ -123,43 +123,95 @@
     },
     {
       "op": "upsert_object",
-      "name": "Solar Panels",
-      "kind": "plane",
+      "name": "Service Lane",
+      "kind": "box",
       "position": [
-        -10,
-        2.4,
-        -12
+        24,
+        0.1,
+        1
       ],
       "rotation": [
-        -12,
+        0,
         0,
         0
       ],
       "dimensions": [
-        5.5,
-        1,
-        3
+        7,
+        0.2,
+        42
       ],
-      "materials": "IronPlate",
-      "array_count": [
-        5,
+      "materials": "Asphalt"
+    },
+    {
+      "op": "upsert_object",
+      "name": "North Panel Tables",
+      "kind": "plane",
+      "position": [
+        -19,
+        2.5,
+        -17
+      ],
+      "rotation": [
+        -14,
+        0,
+        0
+      ],
+      "dimensions": [
+        5.2,
         1,
-        7
+        3.4
+      ],
+      "materials": "Window",
+      "array_count": [
+        7,
+        1,
+        4
       ],
       "array_spacing": [
-        5,
+        5.7,
         0,
-        4
+        5.0
       ]
     },
     {
       "op": "upsert_object",
-      "name": "Inverter House",
-      "kind": "box",
+      "name": "South Panel Tables",
+      "kind": "plane",
       "position": [
-        14,
-        2,
-        13
+        -19,
+        2.5,
+        4
+      ],
+      "rotation": [
+        -14,
+        0,
+        0
+      ],
+      "dimensions": [
+        5.2,
+        1,
+        3.4
+      ],
+      "materials": "Window",
+      "array_count": [
+        7,
+        1,
+        4
+      ],
+      "array_spacing": [
+        5.7,
+        0,
+        5.0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "North Tracker Posts",
+      "kind": "cylinder",
+      "position": [
+        -19,
+        1.15,
+        -17
       ],
       "rotation": [
         0,
@@ -167,11 +219,295 @@
         0
       ],
       "dimensions": [
+        0.28,
+        2.3,
+        0.28
+      ],
+      "materials": "IronPlate",
+      "array_count": [
+        7,
+        1,
+        4
+      ],
+      "array_spacing": [
+        5.7,
+        0,
+        5.0
+      ],
+      "segments": 8
+    },
+    {
+      "op": "upsert_object",
+      "name": "South Tracker Posts",
+      "kind": "cylinder",
+      "position": [
+        -19,
+        1.15,
+        4
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.28,
+        2.3,
+        0.28
+      ],
+      "materials": "IronPlate",
+      "array_count": [
+        7,
+        1,
+        4
+      ],
+      "array_spacing": [
+        5.7,
+        0,
+        5.0
+      ],
+      "segments": 8
+    },
+    {
+      "op": "upsert_object",
+      "name": "Combiner Boxes",
+      "kind": "box",
+      "position": [
+        -19,
+        0.8,
+        1
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.7,
+        1.6,
+        0.6
+      ],
+      "materials": "IronPlate",
+      "array_count": [
+        7,
+        1,
+        1
+      ],
+      "array_spacing": [
+        5.7,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "Inverter Skids",
+      "kind": "box",
+      "position": [
+        23,
+        1.2,
+        -13
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        4.5,
+        2.4,
+        3.2
+      ],
+      "materials": "IronPlate",
+      "array_count": [
+        1,
+        1,
+        4
+      ],
+      "array_spacing": [
+        0,
+        0,
+        8.0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "Inverter Sunshades",
+      "kind": "box",
+      "position": [
+        23,
+        2.65,
+        -13
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        5.0,
+        0.5,
+        3.7
+      ],
+      "materials": "Roof",
+      "array_count": [
+        1,
+        1,
+        4
+      ],
+      "array_spacing": [
+        0,
+        0,
+        8.0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "Main Transformer",
+      "kind": "box",
+      "position": [
+        18,
+        1.6,
+        20
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        5.0,
+        3.2,
+        4.5
+      ],
+      "materials": "Concrete"
+    },
+    {
+      "op": "upsert_object",
+      "name": "Switchgear",
+      "kind": "box",
+      "position": [
         8,
+        1.2,
+        20
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        3.0,
+        2.4,
+        2.4
+      ],
+      "materials": "IronPlate",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        4.0,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "Substation Posts",
+      "kind": "cylinder",
+      "position": [
+        -4,
+        2.5,
+        20
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.35,
+        5.0,
+        0.35
+      ],
+      "materials": "IronPlate",
+      "array_count": [
+        3,
+        1,
+        1
+      ],
+      "array_spacing": [
+        3.5,
+        0,
+        0
+      ],
+      "segments": 8
+    },
+    {
+      "op": "upsert_object",
+      "name": "Substation Bus",
+      "kind": "cylinder",
+      "position": [
+        -0.5,
+        5.1,
+        20
+      ],
+      "rotation": [
+        0,
+        0,
+        90
+      ],
+      "dimensions": [
+        0.32,
+        7.0,
+        0.32
+      ],
+      "materials": "IronPlate",
+      "segments": 8
+    },
+    {
+      "op": "upsert_object",
+      "name": "Control Hut",
+      "kind": "box",
+      "position": [
+        -25,
+        2.0,
+        19
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        6,
         4,
         6
       ],
-      "materials": "IronPlate"
+      "materials": "Concrete"
+    },
+    {
+      "op": "upsert_object",
+      "name": "Control Hut Roof",
+      "kind": "box",
+      "position": [
+        -25,
+        4.35,
+        19
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        6.6,
+        0.7,
+        6.6
+      ],
+      "materials": "Roof"
     },
     {
       "op": "upsert_object",
@@ -180,7 +516,7 @@
       "position": [
         0,
         1.1,
-        -19.0
+        -25.0
       ],
       "rotation": [
         90,
@@ -188,7 +524,7 @@
         0
       ],
       "dimensions": [
-        48,
+        62,
         1,
         2.2
       ],
@@ -201,7 +537,7 @@
       "position": [
         0,
         1.1,
-        19.0
+        25.0
       ],
       "rotation": [
         90,
@@ -209,7 +545,7 @@
         0
       ],
       "dimensions": [
-        48,
+        62,
         1,
         2.2
       ],
@@ -220,7 +556,7 @@
       "name": "Fence West",
       "kind": "plane",
       "position": [
-        -24.0,
+        -31.0,
         1.1,
         0
       ],
@@ -230,7 +566,7 @@
         0
       ],
       "dimensions": [
-        38,
+        50,
         1,
         2.2
       ],
@@ -241,7 +577,7 @@
       "name": "Fence East",
       "kind": "plane",
       "position": [
-        24.0,
+        31.0,
         1.1,
         0
       ],
@@ -251,7 +587,7 @@
         0
       ],
       "dimensions": [
-        38,
+        50,
         1,
         2.2
       ],

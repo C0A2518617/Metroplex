@@ -123,54 +123,32 @@
     },
     {
       "op": "upsert_object",
+      "name": "Site Apron",
+      "kind": "box",
+      "position": [
+        0,
+        0.1,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        32,
+        0.2,
+        26
+      ],
+      "materials": "Asphalt"
+    },
+    {
+      "op": "upsert_object",
       "name": "Wet Well",
       "kind": "cylinder",
       "position": [
-        -4,
-        2,
-        0
-      ],
-      "rotation": [
-        0,
-        0,
-        0
-      ],
-      "dimensions": [
-        8,
-        4,
-        8
-      ],
-      "materials": "Concrete",
-      "segments": 16
-    },
-    {
-      "op": "upsert_object",
-      "name": "Pump House",
-      "kind": "box",
-      "position": [
-        5,
-        3,
-        0
-      ],
-      "rotation": [
-        0,
-        0,
-        0
-      ],
-      "dimensions": [
-        10,
-        6,
-        9
-      ],
-      "materials": "IronPlate"
-    },
-    {
-      "op": "upsert_object",
-      "name": "Vent",
-      "kind": "cylinder",
-      "position": [
-        8,
-        7,
+        -7,
+        2.0,
         2
       ],
       "rotation": [
@@ -179,12 +157,344 @@
         0
       ],
       "dimensions": [
+        9,
+        4,
+        9
+      ],
+      "materials": "Concrete",
+      "segments": 20
+    },
+    {
+      "op": "upsert_object",
+      "name": "Wet Well Rim",
+      "kind": "cylinder",
+      "position": [
+        -7,
+        4.15,
+        2
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        9.8,
+        0.5,
+        9.8
+      ],
+      "materials": "IronPlate",
+      "segments": 20
+    },
+    {
+      "op": "upsert_object",
+      "name": "Access Covers",
+      "kind": "cylinder",
+      "position": [
+        -8.5,
+        4.45,
+        2
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        2.1,
+        0.25,
+        2.1
+      ],
+      "materials": "Asphalt",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        3,
+        0,
+        0
+      ],
+      "segments": 16
+    },
+    {
+      "op": "upsert_object",
+      "name": "Pump House",
+      "kind": "box",
+      "position": [
+        7,
+        3.2,
+        1
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        11,
+        6.4,
+        10
+      ],
+      "materials": "IronPlate"
+    },
+    {
+      "op": "upsert_object",
+      "name": "Pump House Roof",
+      "kind": "box",
+      "position": [
+        7,
+        6.75,
+        1
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        11.8,
+        0.7,
+        10.8
+      ],
+      "materials": "Roof"
+    },
+    {
+      "op": "upsert_object",
+      "name": "Service Door",
+      "kind": "plane",
+      "position": [
+        7,
+        3.1,
+        6.05
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "dimensions": [
+        3.2,
+        1,
+        4.5
+      ],
+      "materials": "Window"
+    },
+    {
+      "op": "upsert_object",
+      "name": "Inlet Sewer",
+      "kind": "cylinder",
+      "position": [
+        -13,
+        1.4,
+        2
+      ],
+      "rotation": [
+        0,
+        0,
+        90
+      ],
+      "dimensions": [
         1.2,
-        8,
+        10,
         1.2
       ],
       "materials": "IronPlate",
+      "segments": 12
+    },
+    {
+      "op": "upsert_object",
+      "name": "Force Main",
+      "kind": "cylinder",
+      "position": [
+        4,
+        4.8,
+        -6
+      ],
+      "rotation": [
+        0,
+        0,
+        90
+      ],
+      "dimensions": [
+        0.8,
+        19,
+        0.8
+      ],
+      "materials": "IronPlate",
+      "segments": 10
+    },
+    {
+      "op": "upsert_object",
+      "name": "Pump Risers",
+      "kind": "cylinder",
+      "position": [
+        -9,
+        4.5,
+        -1
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.55,
+        5,
+        0.55
+      ],
+      "materials": "IronPlate",
+      "array_count": [
+        3,
+        1,
+        1
+      ],
+      "array_spacing": [
+        2.0,
+        0,
+        0
+      ],
       "segments": 8
+    },
+    {
+      "op": "upsert_object",
+      "name": "Valve Chamber",
+      "kind": "box",
+      "position": [
+        -5,
+        1.2,
+        -8
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        10,
+        2.4,
+        5
+      ],
+      "materials": "Concrete"
+    },
+    {
+      "op": "upsert_object",
+      "name": "Valve Actuators",
+      "kind": "cylinder",
+      "position": [
+        -8,
+        2.9,
+        -8
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.2,
+        1.0,
+        1.2
+      ],
+      "materials": "Roof",
+      "array_count": [
+        3,
+        1,
+        1
+      ],
+      "array_spacing": [
+        3,
+        0,
+        0
+      ],
+      "segments": 10
+    },
+    {
+      "op": "upsert_object",
+      "name": "Odor Control Tank",
+      "kind": "cylinder",
+      "position": [
+        13,
+        3.0,
+        -7
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        4.5,
+        6,
+        4.5
+      ],
+      "materials": "IronPlate",
+      "segments": 16
+    },
+    {
+      "op": "upsert_object",
+      "name": "Odor Control Skid",
+      "kind": "box",
+      "position": [
+        8,
+        1.2,
+        -8
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        4,
+        2.4,
+        3
+      ],
+      "materials": "Concrete"
+    },
+    {
+      "op": "upsert_object",
+      "name": "Vent Stack",
+      "kind": "cylinder",
+      "position": [
+        12,
+        8.0,
+        4
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.2,
+        12,
+        1.2
+      ],
+      "materials": "IronPlate",
+      "segments": 10
+    },
+    {
+      "op": "upsert_object",
+      "name": "Control Cabinet",
+      "kind": "box",
+      "position": [
+        13,
+        1.5,
+        8
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        2.5,
+        3,
+        1.8
+      ],
+      "materials": "Window"
     },
     {
       "op": "upsert_object",
@@ -193,7 +503,7 @@
       "position": [
         0,
         1.1,
-        -10.0
+        -15.0
       ],
       "rotation": [
         90,
@@ -201,7 +511,7 @@
         0
       ],
       "dimensions": [
-        25,
+        36,
         1,
         2.2
       ],
@@ -214,7 +524,7 @@
       "position": [
         0,
         1.1,
-        10.0
+        15.0
       ],
       "rotation": [
         90,
@@ -222,7 +532,7 @@
         0
       ],
       "dimensions": [
-        25,
+        36,
         1,
         2.2
       ],
@@ -233,7 +543,7 @@
       "name": "Fence West",
       "kind": "plane",
       "position": [
-        -12.5,
+        -18.0,
         1.1,
         0
       ],
@@ -243,7 +553,7 @@
         0
       ],
       "dimensions": [
-        20,
+        30,
         1,
         2.2
       ],
@@ -254,7 +564,7 @@
       "name": "Fence East",
       "kind": "plane",
       "position": [
-        12.5,
+        18.0,
         1.1,
         0
       ],
@@ -264,7 +574,7 @@
         0
       ],
       "dimensions": [
-        20,
+        30,
         1,
         2.2
       ],

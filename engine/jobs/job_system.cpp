@@ -4,6 +4,11 @@
 #include <stdexcept>
 
 namespace metroplex::jobs {
+namespace {
+
+thread_local const JobSystem* executing_pool = nullptr;
+
+} // namespace
 
 JobSystem::JobSystem(std::size_t worker_count) {
     if (worker_count == 0) {
@@ -40,7 +45,23 @@ void JobSystem::submit(std::function<void()> job) {
     work_available_.notify_one();
 }
 
+void JobSystem::submit_many(std::vector<std::function<void()>> jobs) {
+    if (jobs.empty()) return;
+    {
+        std::scoped_lock lock(mutex_);
+        if (stopping_) {
+            throw std::runtime_error("cannot submit work after JobSystem shutdown");
+        }
+        for (auto& job : jobs) queue_.push(std::move(job));
+    }
+    work_available_.notify_all();
+}
+
 void JobSystem::wait_idle() {
+    if (executing_pool == this) {
+        throw std::logic_error(
+            "a JobSystem worker cannot wait for its own pool to become idle");
+    }
     std::unique_lock lock(mutex_);
     idle_.wait(lock, [this] { return queue_.empty() && active_jobs_ == 0; });
 }
@@ -59,12 +80,15 @@ void JobSystem::worker_loop() {
             ++active_jobs_;
         }
 
+        const auto* previous_pool = executing_pool;
+        executing_pool = this;
         try {
             job();
         } catch (...) {
             // Jobs are fire-and-forget at this layer. Callers should capture
             // failure state explicitly when they need to propagate an error.
         }
+        executing_pool = previous_pool;
 
         {
             std::scoped_lock lock(mutex_);

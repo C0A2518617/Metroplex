@@ -6,6 +6,8 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <chrono>
+#include <future>
 #include <limits>
 #include <queue>
 #include <tuple>
@@ -34,6 +36,7 @@ struct RoadPolyline {
     transport::RoadSegmentId id = 0;
     double half_width = 0.4;
     bool creates_frontage = true;
+    ZoningRect bounds{};
 };
 
 struct SpatialKey {
@@ -112,32 +115,47 @@ bool cell_intersects_road(const ZoningRect& cell, const RoadPolyline& road) noex
     return false;
 }
 
-bool rectangles_overlap(const ZoningRect& left, const ZoningRect& right) noexcept {
-    const auto left_corners = zoning_rect_corners(left);
-    const auto right_corners = zoning_rect_corners(right);
-    const std::array<ZoningPoint, 4> axes{{
-        {std::cos(left.rotation), std::sin(left.rotation)},
-        {-std::sin(left.rotation), std::cos(left.rotation)},
-        {std::cos(right.rotation), std::sin(right.rotation)},
-        {-std::sin(right.rotation), std::cos(right.rotation)}}};
-    for (const auto axis : axes) {
-        auto left_min = std::numeric_limits<double>::infinity();
-        auto left_max = -std::numeric_limits<double>::infinity();
-        auto right_min = std::numeric_limits<double>::infinity();
-        auto right_max = -std::numeric_limits<double>::infinity();
-        for (const auto point : left_corners) {
-            const auto projection = point.x * axis.x + point.z * axis.z;
-            left_min = std::min(left_min, projection);
-            left_max = std::max(left_max, projection);
+struct PreparedRectangle {
+    std::array<ZoningPoint,4> corners;
+    std::array<ZoningPoint,2> axes;
+    std::array<double,2> minimum{}, maximum{};
+};
+PreparedRectangle prepare_rectangle(const ZoningRect& rect) noexcept {
+    PreparedRectangle result{zoning_rect_corners(rect), {{{std::cos(rect.rotation),std::sin(rect.rotation)},
+        {-std::sin(rect.rotation),std::cos(rect.rotation)}}}};
+    for (std::size_t axis=0; axis<2; ++axis) {
+        result.minimum[axis]=std::numeric_limits<double>::infinity();
+        result.maximum[axis]=-result.minimum[axis];
+        for (const auto point : result.corners) {
+            const auto value=point.x*result.axes[axis].x+point.z*result.axes[axis].z;
+            result.minimum[axis]=std::min(result.minimum[axis],value);
+            result.maximum[axis]=std::max(result.maximum[axis],value);
         }
-        for (const auto point : right_corners) {
-            const auto projection = point.x * axis.x + point.z * axis.z;
-            right_min = std::min(right_min, projection);
-            right_max = std::max(right_max, projection);
-        }
-        if (std::min(left_max, right_max) - std::max(left_min, right_min) <= 1.0e-5) return false;
     }
-    return true;
+    return result;
+}
+bool prepared_overlap(const PreparedRectangle& left, const PreparedRectangle& right) noexcept {
+    // Own-axis projections are immutable. Reuse them with the same arithmetic
+    // and epsilon; only the other rectangle needs projection onto each axis.
+    const auto separated = [](const PreparedRectangle& owner, const PreparedRectangle& other, std::size_t i) {
+        const auto axis=owner.axes[i];
+        double minimum=std::numeric_limits<double>::infinity(), maximum=-minimum;
+        if (axis.x==other.axes[i].x && axis.z==other.axes[i].z) {
+            minimum=other.minimum[i]; maximum=other.maximum[i];
+        } else for (const auto point : other.corners) {
+            const auto value=point.x*axis.x+point.z*axis.z;
+            minimum=std::min(minimum,value); maximum=std::max(maximum,value);
+        }
+        return std::min(owner.maximum[i],maximum)-std::max(owner.minimum[i],minimum)<=1.0e-5;
+    };
+    if (separated(left,right,0) || separated(left,right,1)) return false;
+    if (left.axes[0].x==right.axes[0].x && left.axes[0].z==right.axes[0].z &&
+        left.axes[1].x==right.axes[1].x && left.axes[1].z==right.axes[1].z) return true;
+    return !separated(right,left,0) && !separated(right,left,1);
+}
+
+bool rectangles_overlap_impl(const ZoningRect& left, const ZoningRect& right) noexcept {
+    return prepared_overlap(prepare_rectangle(left),prepare_rectangle(right));
 }
 
 double parallel_angle_difference(double left, double right) noexcept {
@@ -160,17 +178,26 @@ std::vector<ZoningRect> build_roadside_zoning_grid_impl(
         !std::isfinite(config.cell_size) || config.cell_size <= 0.05 ||
         !std::isfinite(config.frontage_depth) || config.frontage_depth < config.cell_size ||
         !std::isfinite(config.query_radius) || config.query_radius <= 0.0 ||
+        !std::isfinite(config.query_half_width) || config.query_half_width < 0.0 ||
+        !std::isfinite(config.query_half_depth) || config.query_half_depth < 0.0 ||
+        !std::isfinite(config.refresh_distance) || config.refresh_distance < 0.0 ||
         config.maximum_cells == 0U) return cells;
 
     config.frontage_depth = std::clamp(config.frontage_depth, config.cell_size, 12.0);
     config.query_radius = std::clamp(config.query_radius, config.cell_size, 256.0);
+    const bool rectangular_query = query_center && config.query_half_width > 0.0 &&
+        config.query_half_depth > 0.0;
+    const auto query_half_width = rectangular_query ?
+        std::max(config.cell_size, config.query_half_width) : config.query_radius;
+    const auto query_half_depth = rectangular_query ?
+        std::max(config.cell_size, config.query_half_depth) : config.query_radius;
     const auto padding = config.frontage_depth + 2.0;
     const transport::RoadWorldPosition minimum{
-        query_center ? query_center->x - config.query_radius - padding : 0.0,
-        query_center ? query_center->z - config.query_radius - padding : 0.0};
+        query_center ? query_center->x - query_half_width - padding : 0.0,
+        query_center ? query_center->z - query_half_depth - padding : 0.0};
     const transport::RoadWorldPosition maximum{
-        query_center ? query_center->x + config.query_radius + padding : 0.0,
-        query_center ? query_center->z + config.query_radius + padding : 0.0};
+        query_center ? query_center->x + query_half_width + padding : 0.0,
+        query_center ? query_center->z + query_half_depth + padding : 0.0};
 
     std::vector<RoadPolyline> polylines;
     std::vector<transport::RoadSegmentId> segment_ids;
@@ -197,17 +224,55 @@ std::vector<ZoningRect> build_roadside_zoning_grid_impl(
         const auto& runtime = transport::road_corridor_type(segment->profile);
         polylines.push_back({std::move(points), segment_id, road_width(segment->profile) * 0.5,
             runtime.supports_zoning_left || runtime.supports_zoning_right});
+        auto& road = polylines.back();
+        road.bounds = {road.points.front().x, road.points.front().y,
+            road.points.front().x, road.points.front().y};
+        for (const auto point : road.points) {
+            road.bounds.minimum_x = std::min(road.bounds.minimum_x, point.x);
+            road.bounds.minimum_z = std::min(road.bounds.minimum_z, point.y);
+            road.bounds.maximum_x = std::max(road.bounds.maximum_x, point.x);
+            road.bounds.maximum_z = std::max(road.bounds.maximum_z, point.y);
+        }
+        // The narrow phase accepts curb contact within 1e-6. Apply that
+        // same radius to its conservative AABB: tiny floating-point curb
+        // overlaps must not send every frontage cell through edge distances.
+        const auto collision_radius=config.spatial_road_index ?
+            std::max(0.0,road.half_width-1.0e-6) : road.half_width;
+        road.bounds.minimum_x -= collision_radius;
+        road.bounds.minimum_z -= collision_radius;
+        road.bounds.maximum_x += collision_radius;
+        road.bounds.maximum_z += collision_radius;
     }
     if (polylines.empty()) return cells;
     std::sort(polylines.begin(), polylines.end(), [](const RoadPolyline& left, const RoadPolyline& right) {
         return left.id < right.id;
     });
 
+    // Broad phase only: retain the exact corridor test for nearby roads.
+    constexpr double road_bucket_size = 32.0;
+    std::unordered_map<SpatialKey, std::vector<std::size_t>, SpatialKeyHash> road_buckets;
+    bool index_available = config.spatial_road_index;
+    std::size_t bucket_entries = 0;
+    for (std::size_t i=0; index_available && i<polylines.size(); ++i) {
+        const auto& bounds = polylines[i].bounds;
+        const double nx=std::floor(bounds.maximum_x/road_bucket_size)-std::floor(bounds.minimum_x/road_bucket_size)+1;
+        const double nz=std::floor(bounds.maximum_z/road_bucket_size)-std::floor(bounds.minimum_z/road_bucket_size)+1;
+        if (!std::isfinite(nx*nz) || nx*nz > 262144.0 - bucket_entries ||
+            std::max({std::abs(bounds.minimum_x),std::abs(bounds.maximum_x),
+                      std::abs(bounds.minimum_z),std::abs(bounds.maximum_z)}) > 1e15) {
+            index_available=false; road_buckets.clear(); break;
+        }
+        bucket_entries += static_cast<std::size_t>(nx*nz);
+        for (auto x=static_cast<std::int64_t>(std::floor(bounds.minimum_x/road_bucket_size));
+             x<=static_cast<std::int64_t>(std::floor(bounds.maximum_x/road_bucket_size)); ++x)
+            for (auto z=static_cast<std::int64_t>(std::floor(bounds.minimum_z/road_bucket_size));
+                 z<=static_cast<std::int64_t>(std::floor(bounds.maximum_z/road_bucket_size)); ++z)
+                road_buckets[{x,z}].push_back(i);
+    }
     cells.reserve(std::min<std::size_t>(config.maximum_cells, 4096U));
-    std::vector<transport::RoadSegmentId> cell_owners;
-    cell_owners.reserve(std::min<std::size_t>(config.maximum_cells, 4096U));
     std::unordered_map<SpatialKey, std::vector<std::size_t>, SpatialKeyHash> spatial_cells;
     std::unordered_set<GridKey, GridKeyHash> seen;
+    std::vector<PreparedRectangle> prepared_cells;
     const auto quantization = std::max(0.02, config.cell_size * 0.12);
     const auto depth_cells = std::max<std::size_t>(1U,
         static_cast<std::size_t>(std::floor(config.frontage_depth / config.cell_size + 1.0e-6)));
@@ -252,15 +317,34 @@ std::vector<ZoningRect> build_roadside_zoning_grid_impl(
                 const auto offset = frontage.half_width + (static_cast<double>(depth) + 0.5) * config.cell_size;
                 const auto x = road_x + normal_x * side * offset;
                 const auto z = road_z + normal_z * side * offset;
-                if (query_center && std::hypot(x - query_center->x, z - query_center->z) >
-                    config.query_radius) continue;
+                if (query_center && (rectangular_query ?
+                        (std::abs(x - query_center->x) > query_half_width ||
+                            std::abs(z - query_center->z) > query_half_depth) :
+                        std::hypot(x - query_center->x, z - query_center->z) >
+                            config.query_radius)) continue;
                 const auto half = config.cell_size * 0.5;
                 const ZoningRect candidate{x - half, z - half, x + half, z + half, rotation};
+                const auto bounds = zoning_rect_bounds(candidate);
                 bool intersects_road = false;
-                for (const auto& road : polylines) {
-                    if (cell_intersects_road(candidate, road)) {
-                        intersects_road = true;
-                        break;
+                if (!index_available) {
+                    for (const auto& road : polylines) {
+                        if (bounds.maximum_x <= road.bounds.minimum_x || bounds.minimum_x >= road.bounds.maximum_x ||
+                            bounds.maximum_z <= road.bounds.minimum_z || bounds.minimum_z >= road.bounds.maximum_z) continue;
+                        if (cell_intersects_road(candidate, road)) { intersects_road=true; break; }
+                    }
+                }
+                for (auto bx=static_cast<std::int64_t>(std::floor(bounds.minimum_x/road_bucket_size));
+                     index_available && bx<=static_cast<std::int64_t>(std::floor(bounds.maximum_x/road_bucket_size)) && !intersects_road; ++bx) {
+                    for (auto bz=static_cast<std::int64_t>(std::floor(bounds.minimum_z/road_bucket_size));
+                         bz<=static_cast<std::int64_t>(std::floor(bounds.maximum_z/road_bucket_size)) && !intersects_road; ++bz) {
+                        const auto found=road_buckets.find({bx,bz});
+                        if (found==road_buckets.end()) continue;
+                        for (auto index : found->second) {
+                            const auto& road=polylines[index];
+                            if (bounds.maximum_x <= road.bounds.minimum_x || bounds.minimum_x >= road.bounds.maximum_x ||
+                                bounds.maximum_z <= road.bounds.minimum_z || bounds.minimum_z >= road.bounds.maximum_z) continue;
+                            if (cell_intersects_road(candidate, road)) { intersects_road=true; break; }
+                        }
                     }
                 }
                 if (intersects_road) continue;
@@ -271,13 +355,16 @@ std::vector<ZoningRect> build_roadside_zoning_grid_impl(
                 const auto bucket_size = config.cell_size * 2.0;
                 const SpatialKey bucket{static_cast<std::int64_t>(std::floor(x / bucket_size)),
                     static_cast<std::int64_t>(std::floor(z / bucket_size))};
+                const auto prepared_candidate=prepare_rectangle(candidate);
                 bool overlaps_other_grid = false;
                 for (std::int64_t bx = bucket.x - 1; bx <= bucket.x + 1 && !overlaps_other_grid; ++bx) {
                     for (std::int64_t bz = bucket.z - 1; bz <= bucket.z + 1 && !overlaps_other_grid; ++bz) {
                         const auto found = spatial_cells.find({bx, bz});
                         if (found == spatial_cells.end()) continue;
                         for (const auto index : found->second) {
-                            if (cell_owners[index] != frontage.id && rectangles_overlap(candidate, cells[index])) {
+                            // A curve or an L-shaped polyline can overlap its own
+                            // frontage too. Every square owns its ground once.
+                            if (prepared_overlap(prepared_candidate, prepared_cells[index])) {
                                 overlaps_other_grid = true;
                                 break;
                             }
@@ -287,7 +374,7 @@ std::vector<ZoningRect> build_roadside_zoning_grid_impl(
                 if (overlaps_other_grid) continue;
                 spatial_cells[bucket].push_back(cells.size());
                 cells.push_back(candidate);
-                cell_owners.push_back(frontage.id);
+                prepared_cells.push_back(prepared_candidate);
                 if (cells.size() >= config.maximum_cells) break;
             }
         }
@@ -306,8 +393,171 @@ std::vector<ZoningRect> build_complete_roadside_zoning_grid(
     return build_roadside_zoning_grid_impl(roads, std::nullopt, config);
 }
 
+bool zoning_rectangles_overlap(
+    const ZoningRect& left, const ZoningRect& right) noexcept {
+    return rectangles_overlap_impl(left, right);
+}
+
+std::vector<ZoningRect> exclude_zoning_footprints(
+    std::span<const ZoningRect> cells,
+    std::span<const ZoningRect> excluded_footprints) {
+    std::vector<ZoningRect> available;
+    available.reserve(cells.size());
+    std::vector<ZoningRect> bounds;
+    bounds.reserve(excluded_footprints.size());
+    for (const auto& footprint : excluded_footprints) bounds.push_back(zoning_rect_bounds(footprint));
+    for (const auto& cell : cells) {
+        const auto cell_bounds = zoning_rect_bounds(cell);
+        bool occupied = false;
+        for (std::size_t i=0; i<bounds.size(); ++i) {
+            const auto& other=bounds[i];
+            if (cell_bounds.maximum_x < other.minimum_x || other.maximum_x < cell_bounds.minimum_x ||
+                cell_bounds.maximum_z < other.minimum_z || other.maximum_z < cell_bounds.minimum_z) continue;
+            if (zoning_rectangles_overlap(cell, excluded_footprints[i])) { occupied=true; break; }
+        }
+        if (!occupied) available.push_back(cell);
+    }
+    return available;
+}
+
+const std::vector<ZoningRect>& RoadsideZoningGridCache::update(
+    const transport::RoadNetworkSource& roads, double center_x, double center_z,
+    RoadsideZoningGridConfig config) {
+    const auto refresh_distance = config.refresh_distance > 0.0 ? config.refresh_distance :
+        std::max(8.0, config.query_radius * 0.25);
+    if (!valid_ || topology_version_ != roads.topology_version() ||
+        profile_version_ != roads.cost_capacity_version() ||
+        config.spatial_road_index != config_.spatial_road_index ||
+        config.cell_size != config_.cell_size || config.frontage_depth != config_.frontage_depth ||
+        config.query_radius != config_.query_radius || config.maximum_cells != config_.maximum_cells ||
+        config.query_half_width != config_.query_half_width ||
+        config.query_half_depth != config_.query_half_depth ||
+        config.refresh_distance != config_.refresh_distance ||
+        std::hypot(center_x - center_x_, center_z - center_z_) >= refresh_distance) {
+        cells_ = build_roadside_zoning_grid(roads, center_x, center_z, config);
+        config_ = config;
+        center_x_ = center_x;
+        center_z_ = center_z;
+        topology_version_ = roads.topology_version();
+        profile_version_ = roads.cost_capacity_version();
+        valid_ = true;
+        ++revision_;
+    }
+    return cells_;
+}
+
+void RoadsideZoningGridCache::invalidate() noexcept {
+    cells_.clear();
+    valid_ = false;
+}
+
+AsyncRoadsideZoningGridCache::RegionKey AsyncRoadsideZoningGridCache::region_key(
+    const transport::RoadNetworkSource& roads, double center_x, double center_z,
+    RoadsideZoningGridConfig config) noexcept {
+    const auto refresh_distance = config.refresh_distance > 0.0 ? config.refresh_distance :
+        std::max(8.0, config.query_radius * 0.25);
+    const auto region_size = refresh_distance * 2.0;
+    // The display query already carries 25% overscan. Anchoring its centre to
+    // an overscan-backed region grid keeps the visible footprint covered while
+    // making camera revisits resolve to the same reusable region.
+    const auto quantize = [region_size](double value) {
+        return std::round(value / region_size) * region_size;
+    };
+    return {config, quantize(center_x), quantize(center_z),
+        roads.topology_version(), roads.cost_capacity_version()};
+}
+
+void AsyncRoadsideZoningGridCache::activate(Region region) {
+    if (active_) {
+        cached_.erase(std::remove_if(cached_.begin(), cached_.end(), [&](const Region& entry) {
+            return entry.key == active_->key;
+        }), cached_.end());
+        cached_.insert(cached_.begin(), std::move(*active_));
+        if (cached_.size() > 7U) cached_.resize(7U);
+    }
+    last_build_ms_ = region.build_ms;
+    active_ = std::move(region);
+    ready_ = true;
+    ++revision_;
+}
+
+const std::vector<ZoningRect>& AsyncRoadsideZoningGridCache::update(
+    const transport::RoadNetworkSource& roads, double center_x, double center_z,
+    RoadsideZoningGridConfig config) {
+    static const std::vector<ZoningRect> empty;
+    const auto desired = region_key(roads, center_x, center_z, config);
+
+    if (pending_.valid() && pending_.wait_for(std::chrono::seconds{0}) ==
+            std::future_status::ready) {
+        auto completed = pending_.get();
+        if (completed.epoch == epoch_) {
+            if (completed.key == desired) activate(std::move(completed));
+            else {
+                cached_.erase(std::remove_if(cached_.begin(), cached_.end(), [&](const Region& entry) {
+                    return entry.key == completed.key;
+                }), cached_.end());
+                cached_.insert(cached_.begin(), std::move(completed));
+                if (cached_.size() > 7U) cached_.resize(7U);
+            }
+        }
+    }
+
+    if (active_ && active_->key == desired) {
+        ready_ = true;
+        return active_->cells;
+    }
+    const auto cached = std::find_if(cached_.begin(), cached_.end(), [&](const Region& entry) {
+        return entry.key == desired;
+    });
+    if (cached != cached_.end()) {
+        Region region = std::move(*cached);
+        cached_.erase(cached);
+        activate(std::move(region));
+        return active_->cells;
+    }
+
+    ready_ = false;
+    if (!pending_.valid()) {
+        auto road_snapshot = roads;
+        const auto request_epoch = epoch_;
+        pending_ = std::async(std::launch::async,
+            [roads = std::move(road_snapshot), desired, request_epoch]() mutable {
+                const auto began = std::chrono::steady_clock::now();
+                auto cells = build_roadside_zoning_grid(roads, desired.center_x,
+                    desired.center_z, desired.config);
+                const auto build_ms = std::chrono::duration<double, std::milli>(
+                    std::chrono::steady_clock::now() - began).count();
+                return Region{desired, std::move(cells), request_epoch, build_ms};
+            });
+    }
+    return active_ ? active_->cells : empty;
+}
+
+void AsyncRoadsideZoningGridCache::invalidate() noexcept {
+    ++epoch_;
+    active_.reset();
+    cached_.clear();
+    ready_ = false;
+    ++revision_;
+}
+
+std::size_t AsyncRoadsideZoningGridCache::cached_regions() const noexcept {
+    return cached_.size() + (active_ ? 1U : 0U);
+}
+
+double AsyncRoadsideZoningGridCache::active_center_x() const noexcept {
+    return active_ ? active_->key.center_x : 0.0;
+}
+
+double AsyncRoadsideZoningGridCache::active_center_z() const noexcept {
+    return active_ ? active_->key.center_z : 0.0;
+}
+
 void ZoningPlacementTool::set_cell_size(double size) noexcept {
-    if (std::isfinite(size) && size > 0.05) cell_size_ = size;
+    if (std::isfinite(size) && size > 0.05 && cell_size_ != size) {
+        cell_size_ = size;
+        fill_selection_valid_ = false;
+    }
 }
 
 void ZoningPlacementTool::set_frontage_depth(double depth) noexcept {
@@ -317,6 +567,7 @@ void ZoningPlacementTool::set_frontage_depth(double depth) noexcept {
 void ZoningPlacementTool::set_grid_cells(std::vector<ZoningRect> cells) {
     if (!active()) {
         grid_cells_ = std::move(cells);
+        fill_selection_valid_ = false;
         return;
     }
     if (!selection_rotation_set_ && start_ && !cells.empty()) {
@@ -351,7 +602,10 @@ void ZoningPlacementTool::set_grid_cells(std::vector<ZoningRect> cells) {
             static_cast<std::int64_t>(std::llround(cell.rotation * 1000.0))};
     };
     for (const auto& cell : grid_cells_) seen.insert(key(cell));
-    for (const auto& cell : cells) if (seen.insert(key(cell)).second) grid_cells_.push_back(cell);
+    for (const auto& cell : cells) if (seen.insert(key(cell)).second) {
+        grid_cells_.push_back(cell);
+        fill_selection_valid_ = false;
+    }
 }
 
 double ZoningPlacementTool::snap(double value) const noexcept {
@@ -360,6 +614,7 @@ double ZoningPlacementTool::snap(double value) const noexcept {
 
 void ZoningPlacementTool::begin(double x, double z) noexcept {
     grid_cells_.clear();
+    fill_selection_valid_ = false;
     selection_rotation_ = 0.0;
     selection_rotation_set_ = false;
     start_ = ZoningRect{x, z, x, z};
@@ -377,6 +632,14 @@ void ZoningPlacementTool::move(double x, double z) noexcept {
         (stroke_points_.empty() || std::hypot(x - stroke_points_.back().x, z - stroke_points_.back().z) >= cell_size_ * 0.15)) {
         stroke_points_.push_back({x, z});
     }
+}
+
+void ZoningPlacementTool::hover(double x, double z) noexcept {
+    start_ = ZoningRect{x, z, x, z};
+    cursor_x_ = x;
+    cursor_z_ = z;
+    stroke_points_.clear();
+    stroke_points_.push_back({x, z});
 }
 
 void ZoningPlacementTool::cancel() noexcept {
@@ -429,13 +692,29 @@ ZoningPlacementPreview ZoningPlacementTool::preview() const {
             result.reason = "NoRoadFrontage";
             return result;
         }
-        std::vector<bool> fill_selected(grid_cells_.size(), false);
         if (mode_ == ZoningToolMode::Fill) {
             auto seed = grid_cells_.size();
             for (std::size_t index = 0U; index < grid_cells_.size(); ++index) {
                 if (zoning_rect_contains(grid_cells_[index], cursor_x_, cursor_z_)) { seed = index; break; }
             }
-            if (seed != grid_cells_.size()) {
+            if (seed == grid_cells_.size()) {
+                result.valid = false;
+                result.reason = "NoRoadFrontage";
+                return result;
+            }
+            if (!fill_selection_valid_ || !fill_selection_[seed]) {
+                fill_selection_.assign(grid_cells_.size(), false);
+                std::vector<int> zone_cache(grid_cells_.size(), -1);
+                const auto zone_at = [&](std::size_t index) {
+                    if (zone_cache[index] >= 0) return static_cast<ZoningDesignationType>(zone_cache[index]);
+                    const auto center = zoning_rect_center(grid_cells_[index]);
+                    auto type = ZoningDesignationType::Unrestricted;
+                    for (const auto& zone : existing_zones_)
+                        if (zoning_rect_contains(zone.area, center.x, center.z)) type = zone.type;
+                    zone_cache[index] = static_cast<int>(type);
+                    return type;
+                };
+                const auto seed_type = zone_at(seed);
                 const auto adjacency_bucket_size = cell_size_ * 1.08;
                 std::unordered_map<SpatialKey, std::vector<std::size_t>, SpatialKeyHash> adjacency;
                 adjacency.reserve(grid_cells_.size());
@@ -445,7 +724,7 @@ ZoningPlacementPreview ZoningPlacementTool::preview() const {
                         static_cast<std::int64_t>(std::floor(center.z / adjacency_bucket_size))}].push_back(index);
                 }
                 std::queue<std::size_t> frontier;
-                fill_selected[seed] = true;
+                fill_selection_[seed] = true;
                 frontier.push(seed);
                 while (!frontier.empty()) {
                     const auto current = frontier.front();
@@ -459,17 +738,19 @@ ZoningPlacementPreview ZoningPlacementTool::preview() const {
                             const auto found = adjacency.find({bx, bz});
                             if (found == adjacency.end()) continue;
                             for (const auto candidate : found->second) {
-                                if (fill_selected[candidate]) continue;
+                                if (fill_selection_[candidate]) continue;
+                                if (zone_at(candidate) != seed_type) continue;
                                 const auto candidate_center = zoning_rect_center(grid_cells_[candidate]);
                                 if (std::hypot(candidate_center.x - current_center.x, candidate_center.z - current_center.z) <= cell_size_ * 1.08 &&
                                     parallel_angle_difference(grid_cells_[current].rotation, grid_cells_[candidate].rotation) <= 0.35) {
-                                    fill_selected[candidate] = true;
+                                    fill_selection_[candidate] = true;
                                     frontier.push(candidate);
                                 }
                             }
                         }
                     }
                 }
+                fill_selection_valid_ = true;
             }
         }
         for (std::size_t index = 0U; index < grid_cells_.size(); ++index) {
@@ -486,7 +767,7 @@ ZoningPlacementPreview ZoningPlacementTool::preview() const {
                 }
             } else if (mode_ == ZoningToolMode::Marquee) {
                 selected = zoning_rect_contains(result.area, center.x, center.z);
-            } else selected = fill_selected[index];
+            } else selected = fill_selection_[index];
             if (selected)
                 result.cells.push_back(cell);
         }

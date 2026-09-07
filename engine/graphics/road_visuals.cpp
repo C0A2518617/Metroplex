@@ -168,9 +168,10 @@ InfrastructureVisualSnapshot build_infrastructure_visual_snapshot(std::span<cons
     snapshot.source_hash = source_hash;
     for (const auto& facility : civic_facilities) {
         const auto seed = splitmix64(facility.id);
-        snapshot.assets.push_back({facility.id, civic_type(facility.service), facility.chunk, static_cast<double>(facility.chunk.x),
-            static_cast<double>(facility.chunk.y), facility.archetype == civic::CivicFacilityArchetype::Major ? 1.5 : 1.0,
-            static_cast<std::uint8_t>(RoadVisualLod::Far), static_cast<std::uint8_t>(seed & 3U), facility.enabled});
+        snapshot.assets.push_back({facility.id, civic_type(facility.service), facility.chunk, facility.x,
+            facility.z, facility.archetype == civic::CivicFacilityArchetype::Major ? 1.5 : 1.0,
+            static_cast<std::uint8_t>(RoadVisualLod::Far), static_cast<std::uint8_t>(seed & 3U), facility.enabled,
+            facility.rotation});
     }
     for (const auto& gateway : gateways) snapshot.assets.push_back({gateway.id, InfrastructureVisualType::ExternalGateway,
         {}, static_cast<double>(gateway.chunk_index), 0.0, 1.25, static_cast<std::uint8_t>(RoadVisualLod::Far), 0U, gateway.enabled});
@@ -184,7 +185,7 @@ InfrastructureVisualSnapshot build_infrastructure_visual_snapshot(std::span<cons
 
 std::uint64_t InfrastructureVisualSnapshot::state_hash() const noexcept {
     std::uint64_t hash = source_hash;
-    for (const auto& asset : assets) { hash = mix(hash, asset.logical_id); hash = mix(hash, static_cast<std::uint8_t>(asset.type)); hash = mix(hash, bits(asset.x)); hash = mix(hash, bits(asset.z)); hash = mix(hash, bits(asset.scale)); hash = mix(hash, asset.lod); hash = mix(hash, asset.material_variant); hash = mix(hash, asset.enabled ? 1U : 0U); }
+    for (const auto& asset : assets) { hash = mix(hash, asset.logical_id); hash = mix(hash, static_cast<std::uint8_t>(asset.type)); hash = mix(hash, bits(asset.x)); hash = mix(hash, bits(asset.z)); hash = mix(hash, bits(asset.scale)); hash = mix(hash, bits(asset.rotation)); hash = mix(hash, asset.lod); hash = mix(hash, asset.material_variant); hash = mix(hash, asset.enabled ? 1U : 0U); }
     return hash;
 }
 

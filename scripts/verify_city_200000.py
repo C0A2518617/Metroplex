@@ -42,6 +42,12 @@ high_rises = int(metrics.get("fixture_high_rise_buildings", 0))
 
 require(metrics.get("scenario") == "city200k",
         f"capture is not the 200K scenario: {metrics.get('scenario')}")
+require(metrics.get("fixture_game_mode") == "sandbox",
+        f"playable fixture is not a sandbox: {metrics.get('fixture_game_mode')}")
+require(metrics.get("fixture_all_tools_unlocked") == 1,
+        "playable fixture does not expose every implemented construction tool")
+require(metrics.get("fixture_civic_unlocked") == 1,
+        "playable fixture keeps Public Safety/Education locked")
 require(metrics.get("build") == "Release",
         f"capture is not a Release build: {metrics.get('build')}")
 require(metrics.get("width") == 1920 and metrics.get("height") == 1050,

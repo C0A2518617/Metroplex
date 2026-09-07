@@ -2,7 +2,9 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <utility>
+#include <vector>
 
 namespace metroplex::transport {
 namespace {
@@ -39,7 +41,142 @@ RoadWorldPosition snap_from(RoadWorldPosition origin, RoadWorldPosition endpoint
     return endpoint;
 }
 
+double distance(RoadWorldPosition a, RoadWorldPosition b) noexcept {
+    return std::hypot(a.x - b.x, a.y - b.y);
+}
+
+RoadWorldPosition project_segment(RoadWorldPosition point, RoadWorldPosition a,
+    RoadWorldPosition b, bool clamp_to_segment = true) noexcept {
+    const double dx = b.x - a.x;
+    const double dy = b.y - a.y;
+    const double length_squared = dx * dx + dy * dy;
+    if (length_squared <= 1.0e-12) return a;
+    double t = ((point.x - a.x) * dx + (point.y - a.y) * dy) / length_squared;
+    if (clamp_to_segment) t = std::clamp(t, 0.0, 1.0);
+    return {a.x + dx * t, a.y + dy * t};
+}
+
+double snap_priority(RoadSnapKind kind) noexcept {
+    switch (kind) {
+    case RoadSnapKind::Node: return -0.34;
+    case RoadSnapKind::Centerline: return -0.24;
+    case RoadSnapKind::Continuation: return -0.16;
+    case RoadSnapKind::Perpendicular: return -0.12;
+    case RoadSnapKind::Direction: return -0.05;
+    case RoadSnapKind::Coordinate: return -0.02;
+    default: return 0.0;
+    }
+}
+
 } // namespace
+
+std::optional<RoadSnapSolution> RoadSnapSolver::solve(const RoadNetworkSource& source,
+    RoadWorldPosition cursor, std::optional<RoadWorldPosition> origin,
+    const RoadSnapSettings& settings, double capture_radius) {
+    if (!settings.enabled || !std::isfinite(capture_radius) || capture_radius <= 0.0) {
+        reset();
+        return std::nullopt;
+    }
+
+    capture_radius = std::clamp(capture_radius, 0.5, 24.0);
+    std::vector<RoadSnapSolution> candidates;
+    candidates.reserve(32);
+    const auto add = [&](RoadSnapSolution candidate) {
+        candidate.distance = distance(cursor, candidate.position);
+        if (candidate.distance > capture_radius || !std::isfinite(candidate.distance)) return;
+        candidate.score = candidate.distance / capture_radius + snap_priority(candidate.kind);
+        candidates.push_back(candidate);
+    };
+
+    if (origin && (settings.grid || settings.guideline || settings.orthogonal || settings.length)) {
+        const auto position = snap_from(*origin, cursor, settings);
+        add({position, settings.guideline || settings.orthogonal ? RoadSnapKind::Direction :
+            RoadSnapKind::Coordinate});
+    }
+
+    const RoadWorldPosition minimum{cursor.x - capture_radius, cursor.y - capture_radius};
+    const RoadWorldPosition maximum{cursor.x + capture_radius, cursor.y + capture_radius};
+    if (settings.node) {
+        for (const auto node_id : source.nodes_in_bounds(minimum, maximum)) {
+            if (const auto* node = source.find_node(node_id)) {
+                add({node->position, RoadSnapKind::Node, node_id});
+            }
+        }
+    }
+
+    if (settings.segment || settings.guideline) {
+        for (const auto segment_id : source.segments_in_bounds(minimum, maximum)) {
+            const auto* segment = source.find_segment(segment_id);
+            if (!segment) continue;
+            const auto* from = source.find_node(segment->from_node);
+            const auto* to = source.find_node(segment->to_node);
+            if (!from || !to) continue;
+            const auto centerline = segment_centerline(*segment, from->position, to->position);
+            for (std::size_t index = 1; index < centerline.size(); ++index) {
+                const RoadWorldPosition a{centerline[index - 1].x, centerline[index - 1].y};
+                const RoadWorldPosition b{centerline[index].x, centerline[index].y};
+                const double dx = b.x - a.x;
+                const double dy = b.y - a.y;
+                const double length = std::hypot(dx, dy);
+                if (length <= 1.0e-9) continue;
+                if (settings.segment) {
+                    auto projected = project_segment(cursor, a, b);
+                    add({projected, RoadSnapKind::Centerline, 0, segment_id,
+                        {dx / length, dy / length}});
+                }
+                if (settings.guideline && origin) {
+                    const RoadWorldPosition perpendicular{-dy / length, dx / length};
+                    const double along = (cursor.x - origin->x) * perpendicular.x +
+                        (cursor.y - origin->y) * perpendicular.y;
+                    const RoadWorldPosition projected{origin->x + perpendicular.x * along,
+                        origin->y + perpendicular.y * along};
+                    add({projected, RoadSnapKind::Perpendicular, 0, segment_id, perpendicular});
+                }
+            }
+
+            if (settings.guideline) {
+                const auto continuation = [&](const RoadSourceNode& endpoint,
+                    const RoadSourceNode& inward) {
+                    if (source.node_degree(endpoint.id) > 1U) return;
+                    const double dx = endpoint.position.x - inward.position.x;
+                    const double dy = endpoint.position.y - inward.position.y;
+                    const double length = std::hypot(dx, dy);
+                    if (length <= 1.0e-9) return;
+                    const RoadWorldPosition direction{dx / length, dy / length};
+                    const double along = (cursor.x - endpoint.position.x) * direction.x +
+                        (cursor.y - endpoint.position.y) * direction.y;
+                    if (along < 0.0) return;
+                    add({{endpoint.position.x + direction.x * along,
+                              endpoint.position.y + direction.y * along},
+                        RoadSnapKind::Continuation, endpoint.id, segment_id, direction});
+                };
+                continuation(*from, *to);
+                continuation(*to, *from);
+            }
+        }
+    }
+
+    if (candidates.empty()) {
+        previous_.reset();
+        previous_topology_version_ = source.topology_version();
+        return std::nullopt;
+    }
+    auto winner = *std::min_element(candidates.begin(), candidates.end(),
+        [](const auto& a, const auto& b) { return a.score < b.score; });
+
+    // A modest release radius stops endpoint/centerline targets flickering as
+    // the cursor crosses their score boundary.
+    if (previous_ && previous_topology_version_ == source.topology_version() &&
+        distance(cursor, previous_->position) <= capture_radius * 1.35 &&
+        previous_->score <= winner.score + 0.10) {
+        winner = *previous_;
+        winner.distance = distance(cursor, winner.position);
+        winner.score = winner.distance / capture_radius + snap_priority(winner.kind);
+    }
+    previous_ = winner;
+    previous_topology_version_ = source.topology_version();
+    return winner;
+}
 
 void RoadPlacementTool::cycle_profile() noexcept {
     profile_ = profile_ == RoadProfile::Local ? RoadProfile::Collector :
@@ -66,7 +203,7 @@ void RoadPlacementTool::set_mode(RoadToolMode mode) noexcept {
     grid_width_anchor_.reset();
 }
 void RoadPlacementTool::set_grid_spacing(double spacing) noexcept {
-    if (std::isfinite(spacing)) grid_config_.block_spacing = std::clamp(spacing, 8.0, 128.0);
+    if (std::isfinite(spacing)) grid_config_.block_spacing = std::clamp(spacing, 8.0, 192.0);
 }
 void RoadPlacementTool::begin(RoadWorldPosition position) noexcept {
     start_ = position;
@@ -79,6 +216,8 @@ void RoadPlacementTool::cancel() noexcept {
     start_.reset();
     curve_anchor_.reset();
     grid_width_anchor_.reset();
+    snap_solution_.reset();
+    magnetic_target_.reset();
 }
 
 bool RoadPlacementTool::cancel_step() noexcept {

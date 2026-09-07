@@ -748,6 +748,47 @@ RailVehicleBindResult RailVehicleRuntime::bind_train(const RailNetwork& network,
         train.trainsets);
 }
 
+std::optional<RailVehicleBindResult> RailVehicleRuntime::synchronize_services(
+    const RailNetwork& network, RailVehicleMotionSpec motion,
+    RailServiceId excluded_service_id) {
+    // Work backwards because erase_plan compacts both the plan and vehicle
+    // arrays. A manually suspended service deliberately remains bound so
+    // Start resumes the same consist instead of making it vanish and respawn.
+    for (std::size_t index = plans_.size(); index > 0U; --index) {
+        const auto plan_index = index - 1U;
+        const auto* service = find_service(network, plans_[plan_index].service_id);
+        const bool retain = plans_[plan_index].service_id != excluded_service_id &&
+            service != nullptr && service->assigned_trainsets != 0U &&
+            !service->route_edges.empty() &&
+            (service->state == RailOperatingState::Active ||
+                service->state == RailOperatingState::Suspended);
+        if (!retain) erase_plan(plan_index);
+    }
+
+    std::optional<RailVehicleBindResult> first_failure;
+    for (const auto& service : network.services()) {
+        if (service.id == excluded_service_id || service.assigned_trainsets == 0U ||
+            service.route_edges.empty() ||
+            (service.state != RailOperatingState::Active &&
+                service.state != RailOperatingState::Suspended)) continue;
+        const auto existing = std::find_if(plans_.begin(), plans_.end(),
+            [&service](const RoutePlan& plan) { return plan.service_id == service.id; });
+        if (existing != plans_.end() &&
+            existing->trainsets == service.assigned_trainsets &&
+            plan_matches_service(network, *existing, service)) continue;
+
+        const auto result = bind_service(network, service.id, motion,
+            service.assigned_trainsets);
+        if (result.success()) continue;
+        // bind_service preserves an old valid plan when replacement validation
+        // fails. That is useful for editors, but the live fleet must never draw
+        // a ghost on geometry that no longer represents this service.
+        (void)unbind_service(service.id);
+        if (!first_failure) first_failure = result;
+    }
+    return first_failure;
+}
+
 bool RailVehicleRuntime::unbind_service(RailServiceId service_id) {
     const auto found = std::find_if(plans_.begin(), plans_.end(), [service_id](
         const RoutePlan& plan) { return plan.service_id == service_id; });
@@ -884,6 +925,60 @@ bool RailVehicleRuntime::station_is_scheduled_stop(const RoutePlan& plan,
     return false;
 }
 
+RailVehicleRuntime::ServiceTiming RailVehicleRuntime::estimate_service_timing(
+    const RailNetwork& network, RailServiceId id, RailVehicleMotionSpec motion) const {
+    ServiceTiming result;
+    RoutePlan plan;
+    if (!make_plan(network, id, motion, 1U, plan).success()) return result;
+    RailVehicleState state{};
+    state.service_id = id;
+    state.status = RailVehicleStatus::Running;
+    const auto count = plan.source_stops.size();
+    result.forward_arrivals.assign(count, -1.0);
+    result.backward_arrivals.assign(count, -1.0);
+    result.forward_arrivals.front() = 0.0;
+    double elapsed = 0.0, reverse_start = 0.0, dwell = 0.0, terminal = 0.0;
+    bool returned = false;
+    const auto limit = static_cast<std::uint64_t>(14400.0 / config_.fixed_tick_seconds);
+    for (std::uint64_t tick = 0; tick < limit; ++tick) {
+        const auto before = state;
+        advance_vehicle(network, plan, state, std::numeric_limits<double>::infinity(), true, false);
+        elapsed += config_.fixed_tick_seconds;
+        if (before.status == RailVehicleStatus::Dwelling) {
+            if (before.dwelling_station_id == plan.source_stops.front() ||
+                before.dwelling_station_id == plan.source_stops.back()) terminal += config_.fixed_tick_seconds;
+            else dwell += config_.fixed_tick_seconds;
+        }
+        const bool arrival = state.status == RailVehicleStatus::Dwelling &&
+            (before.status != RailVehicleStatus::Dwelling || before.dwelling_station_id != state.dwelling_station_id);
+        if (arrival) {
+            for (std::size_t i = 0; i < count; ++i) {
+                if (plan.source_stops[i] != state.dwelling_station_id) continue;
+                auto& times = returned ? result.backward_arrivals : result.forward_arrivals;
+                if (times[i] < 0.0) times[i] = (elapsed - (returned ? reverse_start : 0.0)) / 60.0;
+            }
+        }
+        if (before.travelling_forward && !state.travelling_forward) {
+            returned = true;
+            result.journey_minutes = elapsed / 60.0;
+            result.forward_arrivals.back() = result.journey_minutes;
+            result.backward_arrivals.back() = 0.0;
+            reverse_start = elapsed + config_.station_dwell_seconds;
+        } else if (returned && !before.travelling_forward && state.travelling_forward) {
+            result.backward_arrivals.front() = (elapsed - reverse_start) / 60.0;
+            // The arrival tick starts the final terminal dwell. Include it once.
+            result.cycle_minutes = (elapsed + config_.station_dwell_seconds) / 60.0;
+            result.dwell_minutes = dwell / 60.0;
+            result.turnaround_minutes = (terminal + config_.station_dwell_seconds) / 60.0;
+            result.running_minutes = result.cycle_minutes - result.dwell_minutes - result.turnaround_minutes;
+            result.valid = true;
+            return result;
+        }
+        if (state.status == RailVehicleStatus::RouteInvalid || state.status == RailVehicleStatus::TransitionLimitReached) return result;
+    }
+    return result;
+}
+
 double RailVehicleRuntime::route_position(const RoutePlan& plan,
     const RailVehicleState& state) noexcept {
     if (state.route_index >= plan.segments.size()) return 0.0;
@@ -976,12 +1071,20 @@ void RailVehicleRuntime::compute_movement_authorities() noexcept {
     }
 }
 
-void RailVehicleRuntime::advance_vehicle(const RailNetwork&,
+void RailVehicleRuntime::advance_vehicle(const RailNetwork& network,
     const RoutePlan& plan, RailVehicleState& state,
-    double movement_authority_metres, bool reversal_allowed) const noexcept {
+    double movement_authority_metres, bool reversal_allowed, bool apply_timetable) const noexcept {
     if (state.route_index >= plan.segments.size()) {
         state.status = RailVehicleStatus::RouteInvalid;
         return;
+    }
+    double terminal_dwell = config_.station_dwell_seconds;
+    if (apply_timetable) {
+        const auto* service = find_service(network, plan.service_id);
+        if (service && service->frequency_per_hour > 0.0) {
+            const double scheduled_cycle = 60.0 * service->assigned_trainsets / service->frequency_per_hour;
+            terminal_dwell += std::max(0.0, scheduled_cycle - service->cycle_time_minutes) * 30.0;
+        }
     }
     double seconds_remaining = config_.fixed_tick_seconds;
     double authority_remaining = movement_authority_metres;
@@ -1068,7 +1171,7 @@ void RailVehicleRuntime::advance_vehicle(const RailNetwork&,
             state.terminal_stop_serviced = false;
             if (dwell_required && config_.station_dwell_seconds > position_epsilon) {
                 state.status = RailVehicleStatus::Dwelling;
-                state.dwell_remaining_seconds = config_.station_dwell_seconds;
+                state.dwell_remaining_seconds = at_terminal ? terminal_dwell : config_.station_dwell_seconds;
                 state.dwelling_station_id = arrival_anchor.station_id;
                 state.dwelling_x = arrival_anchor.stop_x;
                 state.dwelling_z = arrival_anchor.stop_z;
@@ -1176,7 +1279,7 @@ void RailVehicleRuntime::advance_vehicle(const RailNetwork&,
             if (stopping_here && !state.terminal_stop_serviced &&
                 config_.station_dwell_seconds > position_epsilon) {
                 state.status = RailVehicleStatus::Dwelling;
-                state.dwell_remaining_seconds = config_.station_dwell_seconds;
+                state.dwell_remaining_seconds = at_terminal ? terminal_dwell : config_.station_dwell_seconds;
                 state.dwelling_station_id = arrival_anchor.station_id;
                 state.dwelling_x = arrival_anchor.stop_x;
                 state.dwelling_z = arrival_anchor.stop_z;
@@ -1370,6 +1473,85 @@ void RailVehicleRuntime::update_pose(const RailNetwork& network, const RoutePlan
     }
     pose.valid = std::isfinite(pose.x) && std::isfinite(pose.z) &&
         std::isfinite(pose.elevation) && std::isfinite(pose.heading_radians);
+}
+
+std::optional<RailVehiclePose> RailVehicleRuntime::pose_at_formation_offset(
+    const RailNetwork& network, std::size_t vehicle_index,
+    double metres_ahead) const noexcept {
+    if (vehicle_index >= states_.size() ||
+        vehicle_index >= vehicle_plan_indices_.size() ||
+        !std::isfinite(metres_ahead)) return std::nullopt;
+    const auto plan_index = vehicle_plan_indices_[vehicle_index];
+    if (plan_index >= plans_.size()) return std::nullopt;
+    const auto& plan = plans_[plan_index];
+    if (plan.segments.empty()) return std::nullopt;
+
+    auto sampled_state = states_[vehicle_index];
+    if (sampled_state.route_index >= plan.segments.size()) return std::nullopt;
+    sampled_state.metres_along_route_edge = std::clamp(
+        sampled_state.metres_along_route_edge, 0.0,
+        plan.segments[sampled_state.route_index].length);
+    const bool reference_direction = sampled_state.travelling_forward;
+    const bool route_forward = metres_ahead >= 0.0 ?
+        reference_direction : !reference_direction;
+    double remaining = std::abs(metres_ahead);
+    double terminal_excess = 0.0;
+    while (remaining > position_epsilon) {
+        const auto& segment = plan.segments[sampled_state.route_index];
+        const double available = route_forward ?
+            segment.length - sampled_state.metres_along_route_edge :
+            sampled_state.metres_along_route_edge;
+        if (remaining <= available + position_epsilon) {
+            sampled_state.metres_along_route_edge += route_forward ?
+                remaining : -remaining;
+            remaining = 0.0;
+            break;
+        }
+        remaining -= std::max(0.0, available);
+        if (route_forward) {
+            if (sampled_state.route_index + 1U >= plan.segments.size()) {
+                sampled_state.metres_along_route_edge = segment.length;
+                terminal_excess = remaining;
+                remaining = 0.0;
+                break;
+            }
+            ++sampled_state.route_index;
+            sampled_state.metres_along_route_edge = 0.0;
+        } else {
+            if (sampled_state.route_index == 0U) {
+                sampled_state.metres_along_route_edge = 0.0;
+                terminal_excess = remaining;
+                remaining = 0.0;
+                break;
+            }
+            --sampled_state.route_index;
+            sampled_state.metres_along_route_edge =
+                plan.segments[sampled_state.route_index].length;
+        }
+    }
+    sampled_state.travelling_forward = reference_direction;
+
+    // The reference may currently be dwelling, but offset car centres must
+    // remain spread over the route instead of all inheriting the same stop
+    // coordinate from update_pose's dwell correction.
+    sampled_state.dwell_remaining_seconds = 0.0;
+    sampled_state.dwelling_station_id = 0U;
+    sampled_state.status = RailVehicleStatus::Running;
+    RailVehiclePose pose{};
+    update_pose(network, plan, sampled_state, pose);
+    if (!pose.valid) return std::nullopt;
+    // A formation can extend beyond its route reference at a terminal while
+    // approaching or dwelling. Clamping every out-of-route car centre to the
+    // same end node collapses those cars into one another for the last frame
+    // before the dwelling layout takes over. Continue along the terminal
+    // tangent so the requested spacing remains stable through that transition.
+    if (terminal_excess > position_epsilon) {
+        const double signed_excess = metres_ahead >= 0.0 ?
+            terminal_excess : -terminal_excess;
+        pose.x += std::cos(pose.heading_radians) * signed_excess;
+        pose.z += std::sin(pose.heading_radians) * signed_excess;
+    }
+    return pose;
 }
 
 RailVehicleTickResult RailVehicleRuntime::tick(const RailNetwork& network) {

@@ -1,9 +1,9 @@
 export function trayText(english: boolean) {
   return english ? {
-    detailsLabel:"Details", lessLabel:"Less", plannedLabel:"Planned", emptyText:"No usable item in this category yet.",
+    detailsLabel:"Details", lessLabel:"Less", emptyText:"No available item in this category.",
     detailLabels:["Construction", "Maintenance", "Capacity", "Footprint"] as [string,string,string,string],
   } : {
-    detailsLabel:"詳細", lessLabel:"閉じる", plannedLabel:"開発予定", emptyText:"このカテゴリは開発予定です。",
+    detailsLabel:"詳細", lessLabel:"閉じる", emptyText:"このカテゴリで利用できる項目はありません。",
     detailLabels:["建設費", "維持費", "能力", "敷地"] as [string,string,string,string],
   };
 }

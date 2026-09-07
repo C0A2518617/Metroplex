@@ -481,6 +481,17 @@ bool RoadNetworkSource::update_segment_directionality(RoadSegmentId segment_id, 
     return true;
 }
 
+bool RoadNetworkSource::update_segment_free_flow_cost(RoadSegmentId segment_id, double free_flow_cost) {
+    const auto index = find_segment_index(segment_id);
+    if (index == std::numeric_limits<std::size_t>::max() ||
+        !std::isfinite(free_flow_cost) || free_flow_cost <= 0.0) return false;
+    if (active_transaction_ != nullptr && !active_transaction_->replaying_)
+        active_transaction_->record_segment_updated(segments_[index]);
+    segments_[index].free_flow_cost = free_flow_cost;
+    ++cost_capacity_version_;
+    return true;
+}
+
 bool RoadNetworkSource::validate(std::string* error) const {
     std::unordered_set<RoadSourceNodeId> node_ids;
     std::unordered_set<RoadSegmentId> segment_ids;

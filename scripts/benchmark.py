@@ -8,7 +8,7 @@ from pathlib import Path
 parser = argparse.ArgumentParser()
 parser.add_argument("workload", choices=("population", "buildings", "roads", "chunks", "economy"))
 parser.add_argument("count", type=int)
-parser.add_argument("--config", choices=("dev", "release"), default="dev")
+parser.add_argument("--config", choices=("web-ui-release",), default="web-ui-release")
 parser.add_argument("--threads", type=int, default=1)
 args = parser.parse_args()
 

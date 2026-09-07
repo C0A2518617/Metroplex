@@ -111,6 +111,7 @@ def main() -> int:
                                legacy_css, asset_builder_css, modular_app,
                                modular_css))
         native_app = (root / "engine/app/main.cpp").read_text(encoding="utf-8")
+        finance_model = (root / "engine/finance/municipal_finance.cpp").read_text(encoding="utf-8")
         corridor_definition = (root / "engine/corridor/corridor_definition.h").read_text(encoding="utf-8")
         native_renderer = (root / "engine/graphics/dx12/dx12_renderer.cpp").read_text(encoding="utf-8")
         width, height, color_type = read_png_header(png_path)
@@ -179,15 +180,20 @@ def main() -> int:
                       'id="metroplexFeatureRoot"', 'src="legacy/app.js"',
                       'type="module" src="app/metroplex-ui.js"')),
                   "host document is missing modular or transitional UI assets")
+    check.require(all(token not in html for token in (
+                      'data-asset-action="generateStation"',
+                      'data-asset-action="loadStation"',
+                      'data-asset-action="clearStation"')),
+                  "Station Builder actions are exposed in the Demo 1 host UI")
     check.require('../bg.jpg' in legacy_css and 'url("bg.jpg")' not in legacy_css,
                   "extracted legacy CSS no longer resolves the staged background")
     check.require(re.search(r'<script(?![^>]*\bsrc=)[^>]*>', html) is None and
                   '<style' not in html,
                   "host document has regained inline script or style ownership")
     check.require(all(token in modular_app for token in (
-                      'rail.track.double', 'rail.station.surface',
-                      'rail.service.rapid', 'road.local', 'zone.residential.0',
-                      'terrain.Raise', 'build.police', 'demolish.road',
+                      'rail.track.double', 'rail.station.local', 'rail.station.central',
+                      'rail.service.rapid', 'road.local', 'zone.residential.2',
+                      'ZoneClear', 'terrain.Raise', 'build.police', 'demolish.any',
                       'protocolVersion')) and
                   all(token in modular_css for token in (
                       '.mp-feature-tray', '.mp-construction-tray',
@@ -214,10 +220,32 @@ def main() -> int:
     check.require('window.MetroplexUI?.openFeature(key)' in legacy_app and
                   'window.MetroplexUI?.closeFeature()' in legacy_app,
                   "legacy construction navigation is not routed through the feature registry")
+    check.require('CloseContext' in modular_app and 'action: "back"' in modular_app and
+                  'if (name == "CloseContext") return CloseContext;' in native_app and
+                  'if (name == "ZoneClear") return ZoneClear;' in native_app and
+                  'if (action == "back")' in native_app and
+                  'if (control == CloseContext)' in native_app,
+                  "construction cancel, zone erase, or rail stop undo is not connected to an authoritative native control")
     check.require(all(token in native_app for token in (
                       r'\"protocolVersion\":1', r'\"modularTransportUi\":true')),
                   "native snapshots do not advertise the versioned modular UI contract")
     runtime = (web_root / "runtime.js").read_text(encoding="utf-8")
+    advisor_news = (root / "engine/ui/advisor_news.cpp").read_text(encoding="utf-8")
+    check.require(all(token in runtime for token in (
+                      'const unreadCityFeedIds = new Set()',
+                      "tier === 'crucial'", 'linger: 8000',
+                      'window.markCityFeedRead', 'unreadCityFeedIds.clear()')) and
+                  'linger: tier === \'crucial\' ? false' not in runtime and
+                  'window.markCityFeedRead?.()' in legacy_app,
+                  "City Feed does not use dismissible critical alerts and an unread-only badge")
+    satirical_feed_phrases = (
+        'admire the city', 'optimistic about arithmetic',
+        'fully funded to explain', "city's largest shared activity",
+        'ゆっくり街を鑑賞', '行政は算数', '都市最大の共通行事',
+    )
+    check.require(not any(phrase.lower() in (runtime + advisor_news).lower()
+                          for phrase in satirical_feed_phrases),
+                  "player-facing City Feed still contains misleading satirical incident copy")
     check.require(all(token in ui_source for token in (
                       'window.syncPauseMenu', 'window.handlePauseMenuEscape',
                       "window.chrome?.webview?.postMessage({ type:'control', name:'PauseResume' })")) and
@@ -243,9 +271,16 @@ def main() -> int:
                       'renderer.set_player_ui_mesh({})')) and
                   'set_visible(false)' not in native_app,
                   "New World, settings, or demo-ending still depend on the legacy native UI")
-    check.require('sourceText(contextChip.textContent' in runtime and
-                  'sourceText(genreChip.textContent)' in runtime and
-                  'uiSource(document.querySelector' in ui_source,
+    check.require(all(token in legacy_app for token in (
+                      "controls:['RoadLocal']", "terrainMode:'Raise'",
+                      "utilityKind:'Power'", "zoneDensity:1",
+                      "c.dataset.controls = (item.controls || []).join(',')")) and
+                  all(token in runtime for token in (
+                      'contextChip.dataset.terrainMode',
+                      'contextChip.dataset.utilityKind',
+                      'contextChip.dataset.controls',
+                      'contextChip.dataset.zoneDensity')) and
+                  'constructionItemCommand' not in ui_source,
                   "localized labels are still being used as gameplay command identifiers")
     check.require('id="tutorialCard"' in ui_source and 'updateTutorial' in runtime,
                   "Web UI is missing the native tutorial presentation bridge")
@@ -256,15 +291,18 @@ def main() -> int:
     check.require('まず住宅ゾーンが必要' in ui_source and 'powerService' in ui_source and 'developmentAttempts' in ui_source,
                   "zoning status is missing actionable empty-city or live utility diagnostics")
     check.require(all(token in native_app for token in (
-                      "power_network.generators().empty()", "water_network.sources().empty()",
-                      "sewage_network.treatments().empty()")),
-                  "city status treats zero demand as unmeasured even when utility service is installed")
+                      "capacityRatio", "available_generation", "available_supply", "sewage_treatment_capacity")) and
+                  all(token in runtime for token in (
+                      "hasCapacity ? capacityRatio : quality", "Actually supplied", "No demand")),
+                  "city status must show uncapped capacity ratios, actual service quality, and undefined zero-demand ratios")
     check.require(all(f'data-view-control="{name}"' in ui_source for name in (
                       'DataDevelopment', 'DataLandValue', 'DataTransportation', 'DataRail',
-                      'DataFreight', 'DataUtilities', 'DataCivic', 'DataEconomy')) and
+                      'DataFreight', 'DataPower', 'DataWater', 'DataSewage',
+                      'DataCivic', 'DataEconomy')) and
                   all(f'if (name == "{name}")' in native_app for name in (
                       'DataDevelopment', 'DataLandValue', 'DataTransportation', 'DataRail',
-                      'DataFreight', 'DataUtilities', 'DataCivic', 'DataEconomy')) and
+                      'DataFreight', 'DataPower', 'DataWater', 'DataSewage',
+                      'DataCivic', 'DataEconomy')) and
                   "document.createElement('button')" in runtime and 'statusViews' in runtime,
                   "info views or city-status shortcuts are not connected to authoritative controls")
     check.require(all(token in html for token in (
@@ -283,12 +321,21 @@ def main() -> int:
     check.require('id="dataHoverTooltip"' in html and 'state.dataHover' in runtime and
                   r'\"dataHover\":{\"visible\":' in native_app,
                   "information views are missing the cursor-local value readout")
+    check.require(all(token in legacy_css for token in (
+                      '--scroll-thumb:', '*::-webkit-scrollbar-thumb',
+                      'scrollbar-color:var(--scroll-thumb) var(--scroll-track)',
+                      '.load-slot-list {', 'overflow-y:auto;',
+                      'grid-template-rows:auto minmax(0, 1fr) auto auto;',
+                      '.system-window-body {', 'scrollbar-gutter:stable;')) and
+                  '*::-webkit-scrollbar { width:0' not in legacy_css and
+                  '.win-left::-webkit-scrollbar { width:0' not in legacy_css,
+                  "bounded GUI surfaces can clip content or expose an unthemed HTML scrollbar")
     check.require('data-tool="select"' in html and "select: 'InspectTool'" in runtime and
                   'player_ui.tool = ui::PlayerTool::Inspect' in native_app,
                   "city interaction does not expose a stable select/inspect mode")
     check.require("value.className = 'svalue'" in runtime and
                   '.status .svalue' in legacy_css and
-                  'value.textContent = idle ?' in runtime,
+                  'value.textContent = idle && !metricDetail ?' in runtime,
                   "top status values are still hidden until pointer hover")
     check.require(all(token in runtime for token in (
                       "#mapBtn, #overview", 'Boolean(state.overviewActive)')) and
@@ -300,7 +347,10 @@ def main() -> int:
     check.require('road_construction_reference_length_metres = 20.0' in corridor_definition and
                   'road_construction_cost(' in corridor_definition and
                   'preview.distance, reference_cost' in native_app and
-                  '$11 / m' in ui_source and '$220 / segment' not in ui_source and
+                  'construction_catalog <<' in native_app and
+                  'corridor::road_construction_reference_length_metres' in native_app and
+                  'constructionCatalog' in modular_app and 'road.local' in modular_app and
+                  '$220 / segment' not in ui_source and
                   '$220 / \u533a\u9593' not in ui_source,
                   "road construction pricing is not consistently length-based")
     check.require(all(token in legacy_app for token in (
@@ -311,17 +361,23 @@ def main() -> int:
     check.require('[0, 1, 2, 10][index]' in runtime and
                   '2倍速（2キー）' in ui_source,
                   "simulation controls still jump directly from normal to maximum speed")
-    check.require('visual_finance_config.accounting_period_ticks =' in native_app and
-                  'game::realtime_ticks_per_city_month' in native_app and
-                  'visual_finance_config.initial_cash = playable_city_fixture' in native_app,
+    check.require('finance_config_for_difficulty(' in native_app and
+                  'config.accounting_period_ticks = metroplex::game::realtime_ticks_per_city_month' in native_app and
+                  'auto visual_finance_config = finance_config_for_difficulty(' in native_app and
+                  'game_start.starting_cash_override = playable_city_fixture' in native_app and
+                  'auto finance_config = finance_config_for_difficulty(' in native_app,
                   "playable-city finance cadence or construction cash is not aligned to the displayed calendar")
     check.require("type:'cityName'" in runtime and
                   'if (*type == "cityName")' in native_app and
                   'set_city_name(std::string name' in
                       (root / "engine/game/game_session.cpp").read_text(encoding="utf-8"),
                   "city rename is still presentation-only")
-    check.require('data-tool="districts" disabled' in ui_source and
-                  "b.disabled = key !== 'rail'" in ui_source,
+    check.require('data-tool="districts"' not in html and
+                  'data-tool="transit" disabled' in html and
+                  'button.disabled = !constructionUnlocks.rail' in legacy_app and
+                  "['rail'].forEach(key =>" in legacy_app and
+                  'data-route-mode="bus"' not in ui_source and
+                  'data-route-mode="tram"' not in ui_source,
                   "unavailable districts or transport modes still look actionable")
     check.require(all(token in ui_source for token in (
                       'data-chart="zoning"', 'id="zoningSubs"', 'id="jobSubs"',
@@ -376,7 +432,8 @@ def main() -> int:
     check.require(re.search(r'append_asset_mesh\([^;]*authored_building_mesh', native_app) is None and
                   'renderer.set_authored_building_mesh(authored_building_mesh)' in native_app and
                   'void Dx12Renderer::set_authored_building_mesh' in native_renderer and
-                  'growable_building_mesh_revision(' in native_app,
+                  'growable_building_revisions(' in native_app and
+                  'auto revision = building_revisions.scene;' in native_app,
                   "authored city buildings have regressed into transient preview uploads")
     check.require(all(token in native_app for token in (
                       '"zoningResidentialTotal"', '"zoningOfficeProperties"',
@@ -408,6 +465,21 @@ def main() -> int:
                       '"fundingEducationTarget"', '"fundingEducationEffective"',
                       'policyTransitionActive')),
                   "native city-management bridge is missing delayed policy history or service-budget commands")
+    check.require(all(token in ui_source for token in (
+                      'id="bondBody"', "type:'financeDebt'", "action:'issue'",
+                      "action:'redeem'", "action:'refinance'")) and
+                  all(token in native_app for token in (
+                      '"financeDebt"', 'IssueMunicipalBondCommand',
+                      'RedeemMunicipalBondCommand', 'RefinanceMunicipalBondCommand',
+                      r'\"bonds\":[')) and
+                  all(token in finance_model for token in (
+                      'MunicipalFinanceSystem::issue_bond',
+                      'MunicipalFinanceSystem::redeem_bond',
+                      'MunicipalFinanceSystem::refinance_bond')) and
+                  '[hidden] { display:none !important; }' in legacy_css and
+                  all(fake not in html for fake in (
+                      '蘇我 2026', '投資家需要', '年金 42% · 銀行 31% · 個人 27%')),
+                  "municipal bonds are not fully connected or mock debt controls became visible")
     check.require(all(token in ui_source for token in (
                       'data-chart="policyOutcomes"', 'id="policyOutcomeSubs"',
                       'outcomePublicSafety', 'outcomeHealth', 'outcomeHumanCapital',

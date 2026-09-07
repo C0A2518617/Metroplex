@@ -10,6 +10,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <vector>
 
 namespace metroplex::graphics {
 
@@ -38,6 +39,18 @@ struct GrowableBuildingMeshMetrics {
     std::uint64_t industrial_loading_yard_props = 0U;
     std::uint64_t industrial_tank_props = 0U;
     std::uint64_t industrial_stack_props = 0U;
+    // Usage-specific facade cues. These are mesh diagnostics only; the
+    // geometry remains presentation-only and never enters simulation state.
+    std::uint64_t residential_balcony_props = 0U;
+    std::uint64_t commercial_sign_props = 0U;
+    std::uint64_t office_mullion_props = 0U;
+    std::uint64_t industrial_pipe_bridge_props = 0U;
+    // Stable IDs for bodies that were actually emitted into the returned
+    // mesh.  Presentation passes use this instead of guessing from the asset
+    // binding: a valid binding can still be rejected by terrain or the hard
+    // mesh budget, and dressing an empty lot would expose that rejection as a
+    // floating car park or garden.
+    std::vector<building::BuildingId> rendered_building_ids;
 };
 
 struct GrowableBuildingGalleryLayout {
@@ -53,11 +66,21 @@ using BuildingDataOverlayColor = std::array<float, 4U>;
 using BuildingDataOverlayChunk =
     std::array<BuildingDataOverlayColor, building::BuildingUseCount>;
 
-// Hash only inputs that can change the authored world geometry. Simulation
-// values such as occupancy, condition, and age must not force a full-city mesh
-// rebuild. Construction progress is deliberately quantized to bounded visual
-// steps so a growing city cannot rebuild every authored building every tick.
+// Hash only inputs that can change authored world geometry or parcel-life
+// selection. Continuous occupancy is reduced to the same four activity states
+// used by dressing, and construction progress is likewise quantized, so a
+// growing city cannot rebuild every authored building every tick.
 [[nodiscard]] std::uint64_t growable_building_mesh_revision(
+    const building::ParcelBuildingSystem& system,
+    const terrain::TerrainHeightfield* terrain,
+    std::uint64_t tick);
+
+// Body/architectural mesh excludes occupancy-driven parcel-life props.
+struct GrowableBuildingRevisions { std::uint64_t body = 0, scene = 0; };
+[[nodiscard]] GrowableBuildingRevisions growable_building_revisions(
+    const building::ParcelBuildingSystem& system,
+    const terrain::TerrainHeightfield* terrain, std::uint64_t tick);
+[[nodiscard]] std::uint64_t growable_building_body_revision(
     const building::ParcelBuildingSystem& system,
     const terrain::TerrainHeightfield* terrain,
     std::uint64_t tick);

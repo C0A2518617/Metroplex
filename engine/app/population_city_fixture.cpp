@@ -2632,6 +2632,42 @@ rail::RailPersistentState make_population_city_rail_fixture(
     return state;
 }
 
+PopulationCityRailServicePlan make_population_city_rail_service_plan(
+    const PopulationCityBlueprint& blueprint, const rail::RailNetwork& network,
+    PopulationCityRailServicePattern pattern) {
+    PopulationCityRailServicePlan plan;
+    const double city_width = static_cast<double>(blueprint.config.blocks_x) *
+        blueprint.config.block_spacing;
+    const double city_depth = static_cast<double>(blueprint.config.blocks_z) *
+        blueprint.config.block_spacing;
+    constexpr double bounds_epsilon = 1.0e-6;
+    plan.stops.reserve(network.stations().size());
+    for (const auto& station : network.stations()) {
+        const bool inside_authored_city =
+            station.x >= -bounds_epsilon && station.x <= city_width + bounds_epsilon &&
+            station.z >= -bounds_epsilon && station.z <= city_depth + bounds_epsilon;
+        if (pattern == PopulationCityRailServicePattern::RegionalThrough ||
+            inside_authored_city) {
+            plan.stops.push_back(station.id);
+        }
+    }
+    if (plan.stops.size() < 2U) return {};
+
+    for (std::size_t stop = 1U; stop < plan.stops.size(); ++stop) {
+        const auto leg = network.route_between_stations(
+            plan.stops[stop - 1U], plan.stops[stop]);
+        if (leg.empty()) return {};
+        for (const auto edge : leg) {
+            if (std::find(plan.route.begin(), plan.route.end(), edge) ==
+                plan.route.end()) {
+                plan.route.push_back(edge);
+            }
+        }
+    }
+    if (plan.route.empty()) return {};
+    return plan;
+}
+
 std::vector<PopulationCityRailCrossing> population_city_rail_crossings(
     const PopulationCityBlueprint& blueprint,
     const terrain::TerrainHeightfield* terrain) {
@@ -2982,6 +3018,67 @@ struct LandscapeWriter {
         return true;
     }
 
+    // A small faceted broadleaf crown. Varying ring radii and centres gives
+    // the city a tree silhouette instead of the former green cylinder while
+    // staying cheap enough for the 50K fixture.
+    bool foliage_crown(double cx, double y, double cz, double radius,
+                       double height, const std::array<float, 4>& color,
+                       std::uint64_t shape_seed, std::uint32_t segments = 10U) {
+        constexpr std::size_t ring_count = 4U;
+        if (segments < 6U || radius <= 0.0 || height <= 0.0 ||
+            !can_add(ring_count * static_cast<std::size_t>(segments) + 2U,
+                static_cast<std::size_t>(segments) * 24U)) return false;
+
+        constexpr std::array<double, ring_count> ring_height{{0.08, 0.34, 0.68, 0.92}};
+        constexpr std::array<double, ring_count> ring_radius{{0.42, 1.00, 0.82, 0.34}};
+        const auto signed_unit = [](std::uint64_t bits) {
+            return static_cast<double>(bits & 0xFFU) / 127.5 - 1.0;
+        };
+        const double offset_x = signed_unit(shape_seed >> 8U) * radius * 0.12;
+        const double offset_z = signed_unit(shape_seed >> 20U) * radius * 0.12;
+        const double phase = static_cast<double>((shape_seed >> 32U) & 0xFFU) /
+            255.0 * 2.0 * pi;
+
+        const auto bottom_center = vertex(static_cast<float>(cx),
+            static_cast<float>(y), static_cast<float>(cz), color);
+        const auto top_center = vertex(static_cast<float>(cx + offset_x),
+            static_cast<float>(y + height), static_cast<float>(cz + offset_z), color);
+        std::array<std::vector<std::uint32_t>, ring_count> rings;
+        for (std::size_t ring = 0U; ring < ring_count; ++ring) {
+            rings[ring].reserve(segments);
+            const double amount = ring_height[ring];
+            const double ring_cx = cx + offset_x * amount;
+            const double ring_cz = cz + offset_z * amount;
+            for (std::uint32_t index = 0U; index < segments; ++index) {
+                const double angle = phase + 2.0 * pi *
+                    static_cast<double>(index) / static_cast<double>(segments) +
+                    (ring & 1U ? pi / static_cast<double>(segments) : 0.0);
+                const double irregular = 1.0 + 0.055 *
+                    std::sin(angle * 3.0 + static_cast<double>(ring));
+                rings[ring].push_back(vertex(
+                    static_cast<float>(ring_cx + std::cos(angle) * radius *
+                        ring_radius[ring] * irregular),
+                    static_cast<float>(y + height * amount),
+                    static_cast<float>(ring_cz + std::sin(angle) * radius *
+                        ring_radius[ring] * irregular), color));
+            }
+        }
+        for (std::uint32_t index = 0U; index < segments; ++index) {
+            const auto next = (index + 1U) % segments;
+            if (!triangle(bottom_center, rings[0U][next], rings[0U][index]))
+                return false;
+            for (std::size_t ring = 0U; ring + 1U < ring_count; ++ring) {
+                if (!triangle(rings[ring][index], rings[ring][next],
+                        rings[ring + 1U][next]) ||
+                    !triangle(rings[ring][index], rings[ring + 1U][next],
+                        rings[ring + 1U][index])) return false;
+            }
+            if (!triangle(rings[ring_count - 1U][index],
+                    rings[ring_count - 1U][next], top_center)) return false;
+        }
+        return true;
+    }
+
     bool disk(double cx, double y, double cz, double radius, const std::array<float, 4>& color, std::uint32_t segments = 8U) {
         if (segments < 3U || !can_add(static_cast<std::size_t>(segments) + 1U, static_cast<std::size_t>(segments) * 3U)) return false;
         const auto center = vertex(static_cast<float>(cx), static_cast<float>(y), static_cast<float>(cz), color);
@@ -3155,9 +3252,9 @@ void append_population_city_periurban_band(
         const double height = 1.90 + unit(random >> 27U) * 0.90;
         const bool stem = writer.cylinder(
             x, y, z, 0.11, height, trunk, 6U);
-        const bool crown = writer.cylinder(
-            x, y + height * 0.58, z, radius,
-            height * 0.68, canopy, 8U);
+        const bool crown = writer.foliage_crown(
+            x, y + height * 0.52, z, radius,
+            std::max(height * 0.72, radius * 1.45), canopy, random, 10U);
         if (stem && crown) ++metrics->periurban_trees;
     };
 
@@ -3778,7 +3875,9 @@ void append_buildable_lot_ground(LandscapeWriter& writer, const CityParcelBluepr
 void append_open_space(LandscapeWriter& writer, const CityParcelBlueprint& parcel,
                        const PopulationCityConfig& config,
                        const terrain::TerrainHeightfield* terrain,
-                       std::size_t* industrial_fenced_yards = nullptr) {
+                       std::size_t* industrial_fenced_yards = nullptr,
+                       std::size_t* river_water_segments = nullptr,
+                       std::size_t* river_footbridges = nullptr) {
     const auto& footprint = parcel.formation.footprint;
     const double x = footprint.center_x;
     const double z = footprint.center_z;
@@ -3862,6 +3961,21 @@ void append_open_space(LandscapeWriter& writer, const CityParcelBlueprint& parce
     };
     const auto random = mix(config.seed ^ static_cast<std::uint64_t>(std::llround(x * 10.0)) ^
         (static_cast<std::uint64_t>(std::llround(z * 10.0)) << 32U));
+    const auto tree_local = [&](double local_x, double local_z,
+                                double crown_radius, double trunk_height,
+                                std::uint64_t tree_seed,
+                                double base_y_offset = 0.0) {
+        const auto point = local_point(local_x, local_z);
+        const auto crown_color = (tree_seed & 1U) == 0U ? canopy :
+            std::array<float, 4>{{0.075F, 0.29F, 0.085F, 1.0F}};
+        const double trunk_radius = std::clamp(crown_radius * 0.115, 0.09, 0.22);
+        const double crown_height = std::max(1.25, crown_radius * 1.55);
+        if (!writer.cylinder(point[0], y + base_y_offset, point[1],
+                trunk_radius, trunk_height, trunk, 8U)) return false;
+        return writer.foliage_crown(point[0],
+            y + base_y_offset + trunk_height * 0.52, point[1],
+            crown_radius, crown_height, crown_color, tree_seed, 10U);
+    };
     const bool rail_residual =
         std::abs(parcel.renewal_priority - 0.09) < 1.0e-6;
     const bool central_station_forecourt =
@@ -3991,10 +4105,11 @@ void append_open_space(LandscapeWriter& writer, const CityParcelBlueprint& parce
                 for (const double along : {-0.22, 0.23}) {
                     const double tree_x = side * width * 0.30;
                     const double tree_z = depth * along;
-                    cylinder_local(tree_x, tree_z, tree_scale * 0.020,
-                        1.85 + (along > 0.0 ? 0.25 : 0.0), trunk, 0.055);
-                    cylinder_local(tree_x, tree_z, tree_scale * 0.065,
-                        1.20, canopy, 0.98);
+                    tree_local(tree_x, tree_z, tree_scale * 0.065,
+                        1.85 + (along > 0.0 ? 0.25 : 0.0),
+                        mix(random ^ static_cast<std::uint64_t>(
+                            std::llround((side + 2.0) * 100.0 +
+                                (along + 1.0) * 1000.0))), 0.055);
                 }
                 box_local(side * width * 0.28, 0.0,
                     1.65, 0.36, 0.42, trunk, 0.058);
@@ -4031,10 +4146,10 @@ void append_open_space(LandscapeWriter& writer, const CityParcelBlueprint& parce
             }
             const double tree_scale = std::min(width, depth);
             for (const double tree_z : {-depth * 0.17, depth * 0.23}) {
-                cylinder_local(planted_side * width * 0.25, tree_z,
-                    tree_scale * 0.020, 1.85, trunk, 0.05);
-                cylinder_local(planted_side * width * 0.25, tree_z,
-                    tree_scale * 0.065, 1.20, canopy, 0.94);
+                tree_local(planted_side * width * 0.25, tree_z,
+                    tree_scale * 0.065, 1.85,
+                    mix(random ^ static_cast<std::uint64_t>(
+                        std::llround((tree_z + depth) * 100.0))), 0.05);
             }
             box_local(-planted_side * width * 0.18, depth * 0.04,
                 1.80, 0.36, 0.44, trunk, 0.055);
@@ -4098,15 +4213,8 @@ void append_open_space(LandscapeWriter& writer, const CityParcelBlueprint& parce
                 tree_x = -width * (0.10 + unit(tree_random) * 0.19);
                 tree_z = (unit(tree_random >> 19U) - 0.5) * depth * 0.48;
             }
-            cylinder_local(tree_x, tree_z, tree_scale * 0.022,
-                2.0 + static_cast<double>(index) * 0.12, trunk);
-            // Two overlapping small crowns form an irregular silhouette; the
-            // old single large cylinder read as a row of green lollipops.
-            cylinder_local(tree_x - tree_scale * 0.022, tree_z,
-                tree_scale * 0.080, 1.25, canopy, 1.05);
-            cylinder_local(tree_x + tree_scale * 0.035,
-                tree_z + tree_scale * 0.025, tree_scale * 0.064,
-                1.15, canopy, 1.42);
+            tree_local(tree_x, tree_z, tree_scale * 0.080,
+                2.0 + static_cast<double>(index) * 0.12, tree_random);
         }
         if ((random & 4U) != 0U)
             box_local((unit(random >> 44U) - 0.5) * width * 0.36,
@@ -4154,10 +4262,9 @@ void append_open_space(LandscapeWriter& writer, const CityParcelBlueprint& parce
                         (unit(random >> (12U + tree * 9U)) - 0.5) * 2.2;
                     const double tree_z = depth *
                         (0.18 + unit(random >> (31U + tree * 7U)) * 0.12);
-                    cylinder_local(tree_x, tree_z, tree_scale * 0.020,
-                        1.85 + static_cast<double>(tree) * 0.18, trunk, 0.05);
-                    cylinder_local(tree_x, tree_z, tree_scale * 0.072,
-                        1.18, canopy, 0.93);
+                    tree_local(tree_x, tree_z, tree_scale * 0.072,
+                        1.85 + static_cast<double>(tree) * 0.18,
+                        mix(random ^ (0x53544154494f4eULL + tree)), 0.05);
                 }
                 quad_local(-cluster_side * width * 0.30, depth * 0.24,
                     width * 0.12, depth * 0.12, hedge, 0.052);
@@ -4173,10 +4280,9 @@ void append_open_space(LandscapeWriter& writer, const CityParcelBlueprint& parce
                     static_cast<double>(config.blocks_x) *
                         config.block_spacing * 0.50 ? 1.0 : -1.0;
                 const double plaza_tree_x = -station_side * width * 0.32;
-                cylinder_local(plaza_tree_x, depth * 0.24,
-                    tree_scale * 0.022, 2.1, trunk, 0.05);
-                cylinder_local(plaza_tree_x, depth * 0.24,
-                    tree_scale * 0.090, 1.28, canopy, 1.02);
+                tree_local(plaza_tree_x, depth * 0.24,
+                    tree_scale * 0.090, 2.1,
+                    mix(random ^ 0x504c415a41545245ULL), 0.05);
                 box_local(station_side * width * 0.29, depth * 0.24,
                     1.35, 0.36, 0.24, trunk, 0.06);
             } else {
@@ -4207,10 +4313,9 @@ void append_open_space(LandscapeWriter& writer, const CityParcelBlueprint& parce
                     }
                 }
                 const double tree_x = -pocket_side * width * 0.31;
-                cylinder_local(tree_x, depth * 0.28,
-                    tree_scale * 0.020, 1.9, trunk, 0.05);
-                cylinder_local(tree_x, depth * 0.28,
-                    tree_scale * 0.072, 1.2, canopy, 0.94);
+                tree_local(tree_x, depth * 0.28,
+                    tree_scale * 0.072, 1.9,
+                    mix(random ^ 0x504f434b45545452ULL), 0.05);
             }
             break;
         }
@@ -4229,10 +4334,10 @@ void append_open_space(LandscapeWriter& writer, const CityParcelBlueprint& parce
                 depth * 0.18, asphalt, 0.047);
             const double tree_scale = std::min(width, depth);
             for (const double tree_z : {-depth * 0.25, depth * 0.25}) {
-                cylinder_local(-width * 0.34, tree_z,
-                    tree_scale * 0.018, 1.80, trunk, 0.05);
-                cylinder_local(-width * 0.34, tree_z,
-                    tree_scale * 0.058, 1.15, canopy, 0.90);
+                tree_local(-width * 0.34, tree_z,
+                    tree_scale * 0.058, 1.80,
+                    mix(random ^ static_cast<std::uint64_t>(
+                        std::llround((tree_z + depth) * 100.0))), 0.05);
             }
             box_local(width * 0.23, depth * 0.23, 1.70, 0.34, 0.42,
                 trunk, 0.05);
@@ -4247,21 +4352,132 @@ void append_open_space(LandscapeWriter& writer, const CityParcelBlueprint& parce
                 (side < 0.0 ? 7U : 15U)) * 0.08);
             const auto tree_z = (unit(random >> (side < 0.0 ? 22U : 30U)) - 0.5) *
                 depth * 0.46;
-            cylinder_local(tree_x, tree_z, tree_scale * 0.020, 1.9, trunk);
-            cylinder_local(tree_x, tree_z, tree_scale * 0.075,
-                1.25, canopy, 1.0);
+            tree_local(tree_x, tree_z, tree_scale * 0.075, 1.9,
+                mix(random ^ static_cast<std::uint64_t>(side < 0.0 ? 17U : 29U)));
         }
         if ((random & 1U) == 0U)
             quad_local(width * 0.28, depth * 0.18, width * 0.04,
                 depth * 0.30, hedge, 0.06);
         break;
     }
-    case OpenSpaceType::RiverCorridor:
-        quad_local(0.0, 0.0, width, depth, bank);
-        quad_local(0.0, 0.0, width * 0.40, depth * 0.96, water, 0.06);
-        quad_local(-width * 0.30, 0.0, width * 0.06, depth * 0.95, hedge, 0.08);
-        quad_local(width * 0.30, 0.0, width * 0.06, depth * 0.95, hedge, 0.08);
+    case OpenSpaceType::RiverCorridor: {
+        // This is a narrow urban drainage channel, not a swimming pool.  The
+        // former single cyan 40%-wide quad repeated once per road block and
+        // read as a row of missing-texture rectangles from the normal 50K
+        // camera.  A muted riparian floor, stepped earth bank and four joined
+        // slightly meandering reaches preserve the same collision footprint
+        // while giving the corridor a continuous direction and useful scale.
+        constexpr std::array<float, 4> riparian_grass{{
+            0.18F, 0.30F, 0.15F, 1.0F}};
+        constexpr std::array<float, 4> damp_bank{{
+            0.27F, 0.27F, 0.21F, 1.0F}};
+        constexpr std::array<std::array<float, 4>, 2U> channel_water{{
+            {{0.055F, 0.19F, 0.23F, 1.0F}},
+            {{0.065F, 0.22F, 0.25F, 1.0F}}}};
+        constexpr std::array<float, 4> reed{{
+            0.30F, 0.38F, 0.12F, 1.0F}};
+
+        quad_local(0.0, 0.0, width, depth, riparian_grass, 0.0,
+            textured_ground(graphics::parcel_life_ground_weedy_soil_texture));
+        quad_local(0.0, 0.0, width * 0.56, depth * 0.98,
+            damp_bank, 0.040,
+            textured_ground(graphics::parcel_life_ground_compacted_earth_texture));
+
+        const double bend_sign = (random & 1U) == 0U ? -1.0 : 1.0;
+        const double bend = bend_sign * std::min(width * 0.040, 1.20);
+        const std::array<std::array<double, 2U>, 5U> channel_points{{
+            {{0.0, -depth * 0.49}},
+            {{bend * 0.55, -depth * 0.245}},
+            {{-bend * 0.32, 0.0}},
+            {{bend * 0.72, depth * 0.245}},
+            {{0.0, depth * 0.49}}}};
+        const double channel_width = std::clamp(width * 0.265, 3.2, 8.4);
+        // Build one watertight ribbon.  Separate rotated quads leave tiny
+        // wedges at bends which become conspicuous tan cracks in a high
+        // oblique view even when the segment centres technically overlap.
+        if (writer.can_add(channel_points.size() * 2U,
+                (channel_points.size() - 1U) * 6U)) {
+            std::array<std::array<std::uint32_t, 2U>, 5U> ribbon{};
+            for (std::size_t point_index = 0U;
+                 point_index < channel_points.size(); ++point_index) {
+                const auto previous = point_index == 0U ? point_index : point_index - 1U;
+                const auto next = point_index + 1U == channel_points.size() ?
+                    point_index : point_index + 1U;
+                double tangent_x = channel_points[next][0] -
+                    channel_points[previous][0];
+                double tangent_z = channel_points[next][1] -
+                    channel_points[previous][1];
+                const double tangent_length = std::hypot(tangent_x, tangent_z);
+                tangent_x /= tangent_length;
+                tangent_z /= tangent_length;
+                const double normal_x = -tangent_z;
+                const double normal_z = tangent_x;
+                for (std::size_t side_index = 0U; side_index < 2U; ++side_index) {
+                    const double side = side_index == 0U ? -1.0 : 1.0;
+                    const auto ribbon_point = local_point(
+                        channel_points[point_index][0] + normal_x *
+                            channel_width * 0.5 * side,
+                        channel_points[point_index][1] + normal_z *
+                            channel_width * 0.5 * side);
+                    ribbon[point_index][side_index] = writer.vertex(
+                        static_cast<float>(ribbon_point[0]),
+                        static_cast<float>(y + 0.065),
+                        static_cast<float>(ribbon_point[1]),
+                        channel_water[(point_index + (random >> 8U)) & 1U]);
+                }
+            }
+            for (std::size_t reach = 1U; reach < channel_points.size(); ++reach) {
+                writer.triangle(ribbon[reach - 1U][0U], ribbon[reach][0U],
+                    ribbon[reach][1U]);
+                writer.triangle(ribbon[reach - 1U][0U], ribbon[reach][1U],
+                    ribbon[reach - 1U][1U]);
+                if (river_water_segments != nullptr) ++*river_water_segments;
+            }
+        }
+
+        // A maintenance path, sparse reeds and occasional footbridge make the
+        // channel's purpose legible without carpeting every bank in props.
+        const double path_side = bend_sign * width * 0.39;
+        quad_local(path_side, 0.0, std::clamp(width * 0.055, 1.1, 1.8),
+            depth * 0.88, pedestrian_paver, 0.052,
+            textured_ground(graphics::parcel_life_ground_concrete_texture));
+        for (std::size_t cluster = 0U; cluster < 6U; ++cluster) {
+            const auto cluster_random = mix(random ^
+                (0x524545440001ULL + static_cast<std::uint64_t>(cluster) *
+                    0x9E3779B9ULL));
+            const double side = (cluster & 1U) == 0U ? -1.0 : 1.0;
+            const double reed_x = side * channel_width *
+                (0.54 + unit(cluster_random) * 0.08);
+            const double reed_z = -depth * 0.38 +
+                static_cast<double>(cluster) * depth * 0.152;
+            cylinder_local(reed_x, reed_z, 0.10 +
+                unit(cluster_random >> 19U) * 0.05,
+                0.42 + unit(cluster_random >> 37U) * 0.28,
+                reed, 0.068);
+        }
+        for (const double side : {-1.0, 1.0}) {
+            const double tree_x = side * width * 0.38;
+            const double tree_z = side * bend_sign * depth * 0.27;
+            tree_local(tree_x, tree_z,
+                std::clamp(std::min(width, depth) * 0.058, 0.65, 1.20),
+                1.85, mix(random ^ static_cast<std::uint64_t>(
+                    side < 0.0 ? 0x52495645524cULL : 0x524956455252ULL)),
+                0.052);
+        }
+        if ((random & 2U) != 0U) {
+            const double bridge_z = bend_sign * depth * 0.12;
+            const double bridge_span = std::min(width * 0.68,
+                channel_width + 3.2);
+            quad_local(0.0, bridge_z, bridge_span, 1.35,
+                pedestrian_paver, 0.115,
+                textured_ground(graphics::parcel_life_ground_concrete_texture));
+            for (const double edge : {-0.61, 0.61})
+                box_local(0.0, bridge_z + edge, bridge_span,
+                    0.62, 0.07, hedge, 0.120);
+            if (river_footbridges != nullptr) ++*river_footbridges;
+        }
         break;
+    }
     case OpenSpaceType::RailCorridor: {
         // The continuous city-wide railway layer below owns ballast shoulders,
         // boundary fences and station openings.  Parcel-local paving used to
@@ -4301,10 +4517,9 @@ void append_open_space(LandscapeWriter& writer, const CityParcelBlueprint& parce
             }
             quad_local(-width * 0.34, 0.0, width * 0.14,
                 depth * 0.62, grass, 0.052);
-            cylinder_local(-width * 0.34, depth * 0.18,
-                std::min(width, depth) * 0.020, 1.75, trunk, 0.055);
-            cylinder_local(-width * 0.34, depth * 0.18,
-                std::min(width, depth) * 0.060, 1.15, canopy, 0.88);
+            tree_local(-width * 0.34, depth * 0.18,
+                std::min(width, depth) * 0.060, 1.75,
+                mix(random ^ 0x5041524b494e4754ULL), 0.055);
             box_local(width * 0.20, 0.0, 1.65, 0.62, 3.65,
                 (random & 1U) == 0U ? water : white, 0.06);
             break;
@@ -4512,10 +4727,9 @@ void append_open_space(LandscapeWriter& writer, const CityParcelBlueprint& parce
                 std::min(2.4, width * 0.16), 1.75,
                 std::min(2.8, depth * 0.18), school, 0.055);
             if ((random & 2U) != 0U) {
-                cylinder_local(-width * 0.30, depth * 0.28,
-                    std::min(width, depth) * 0.020, 1.80, trunk, 0.05);
-                cylinder_local(-width * 0.30, depth * 0.28,
-                    std::min(width, depth) * 0.065, 1.20, canopy, 0.90);
+                tree_local(-width * 0.30, depth * 0.28,
+                    std::min(width, depth) * 0.065, 1.80,
+                    mix(random ^ 0x564143414e545452ULL), 0.05);
             }
         } else if (parcel.district == CityDistrict::Industrial &&
                    width >= 10.0 && depth >= 10.0) {
@@ -7698,9 +7912,10 @@ PopulationCityLandscapeResult build_population_city_landscape_mesh(
                         unit(tree_random >> 41U) * 0.30;
                     const bool trunk_added = writer.cylinder(tree_x, tree_y,
                         tree_z, 0.10, tree_height, trunk, 6U);
-                    const bool crown_added = writer.cylinder(tree_x,
-                        tree_y + tree_height * 0.62, tree_z, crown_radius,
-                        tree_height * 0.62, canopy, 8U);
+                    const bool crown_added = writer.foliage_crown(tree_x,
+                        tree_y + tree_height * 0.52, tree_z, crown_radius,
+                        std::max(tree_height * 0.72, crown_radius * 1.45),
+                        canopy, tree_random, 10U);
                     if (trunk_added && crown_added)
                         ++result.metrics.outer_transition_trees;
                 }
@@ -8568,8 +8783,9 @@ PopulationCityLandscapeResult build_population_city_landscape_mesh(
                                 } else if (prop_roll < 78U) {
                                     writer.cylinder(plot_x, y + 0.060, prop_z, 0.16,
                                         1.65, tree_trunk, 6U);
-                                    writer.cylinder(plot_x, y + 1.35, prop_z, 0.72,
-                                        1.15, tree_canopy, 8U);
+                                    writer.foliage_crown(plot_x, y + 1.35,
+                                        prop_z, 0.72, 1.25, tree_canopy,
+                                        plot_random, 10U);
                                 }
                             }
                         } else {
@@ -8615,8 +8831,9 @@ PopulationCityLandscapeResult build_population_city_landscape_mesh(
                                 } else if (prop_roll < 78U) {
                                     writer.cylinder(prop_x, y + 0.060, plot_z, 0.16,
                                         1.65, tree_trunk, 6U);
-                                    writer.cylinder(prop_x, y + 1.35, plot_z, 0.72,
-                                        1.15, tree_canopy, 8U);
+                                    writer.foliage_crown(prop_x, y + 1.35,
+                                        plot_z, 0.72, 1.25, tree_canopy,
+                                        plot_random, 10U);
                                 }
                             }
                         }
@@ -8939,9 +9156,10 @@ PopulationCityLandscapeResult build_population_city_landscape_mesh(
                     divided = writer.cylinder(tree_x,
                         forecourt_y + 0.205, tree_z, 0.16, 1.75,
                         trunk, 6U) && divided;
-                    divided = writer.cylinder(tree_x,
-                        forecourt_y + 1.565, tree_z, 0.70, 1.15,
-                        canopy, 8U) && divided;
+                    divided = writer.foliage_crown(tree_x,
+                        forecourt_y + 1.565, tree_z, 0.70, 1.25,
+                        canopy, mix(block_random ^
+                            (0x4d4943524f545245ULL + court_index)), 10U) && divided;
                 }
                 if (base_ok) ++result.metrics.central_irregular_microcourts;
                 if (divided)
@@ -9223,8 +9441,10 @@ PopulationCityLandscapeResult build_population_city_landscape_mesh(
                                     std::min(2.2, court_depth * 0.34), planted_edge);
                             writer.cylinder(island_x, y + 0.195, island_z,
                                 0.17, 1.8, trunk, 6U);
-                            writer.cylinder(island_x, y + 1.615, island_z,
-                                0.76, 1.25, canopy, 8U);
+                            writer.foliage_crown(island_x, y + 1.615,
+                                island_z, 0.76, 1.34, canopy,
+                                block_random ^ static_cast<std::uint64_t>(
+                                    side < 0.0 ? 0x11U : 0x29U), 10U);
                         }
                     }
                     const double verge_offset = vertical_gap ?
@@ -9256,7 +9476,9 @@ PopulationCityLandscapeResult build_population_city_landscape_mesh(
                 result.metrics.station_adjacent_lot_surfaces_clipped);
             if (writer.truncated) break;
         } else if (parcel.open_space != OpenSpaceType::None) {
-            append_open_space(writer, parcel, blueprint.config, terrain);
+            append_open_space(writer, parcel, blueprint.config, terrain,
+                nullptr, &result.metrics.river_corridor_water_segments,
+                &result.metrics.river_corridor_footbridges);
             const auto index = static_cast<std::size_t>(parcel.open_space);
             if (index < OpenSpaceTypeCount) ++result.metrics.elements_by_type[index];
             if (writer.truncated) break;

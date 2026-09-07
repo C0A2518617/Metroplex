@@ -51,6 +51,6 @@ export function TerrainTray({ close }: FeatureProps) {
   const status = <><strong>CUT {Number(terrain.cut || 0).toFixed(1)}m³ · FILL {Number(terrain.fill || 0).toFixed(1)}m³</strong><span>{Number(terrain.affected || 0).toLocaleString()} {english ? "points affected" : "点を編集"}</span><span className="mp-status-actions"><button disabled={terrain.canInfrastructureUndo === false} onClick={() => sendCommand("infrastructureHistory", { action:"undo" })}>{english ? "Road undo" : "道路を戻す"}</button><button disabled={terrain.canInfrastructureRedo === false} onClick={() => sendCommand("infrastructureHistory", { action:"redo" })}>{english ? "Road redo" : "道路をやり直す"}</button></span></>;
   return <CompactConstructionTray ariaLabel={english ? "Terrain tools" : "地形編集"} title={english ? "Terrain" : "地形編集"}
     items={items} selectedId={selectedId} onSelect={(item) => { setSelectedId(item.id); setDetailsExpanded(false); sendCommand("terrainTool", { mode:item.id.slice(8) }); }}
-    close={close} assist={assist} status={status} {...text} detailsExpanded={detailsExpanded} plannedExpanded={false}
-    onToggleDetails={() => setDetailsExpanded(!detailsExpanded)} onTogglePlanned={() => {}} />;
+    close={close} assist={assist} status={status} {...text} detailsExpanded={detailsExpanded}
+    onToggleDetails={() => setDetailsExpanded(!detailsExpanded)} />;
 }

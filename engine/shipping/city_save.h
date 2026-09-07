@@ -16,6 +16,6 @@ struct CitySaveState {
 bool save_city(const std::filesystem::path& path, const CitySaveState& state,
     const game::SaveMetadata& metadata = {}, std::string* error = nullptr);
 bool load_city(const std::filesystem::path& path, CitySaveState& state,
-    std::string* error = nullptr, game::SaveMetadata* metadata = nullptr);
+    std::string* error = nullptr, game::SaveMetadata* metadata = nullptr, persistence::LoadMemoryBudget* budget = nullptr);
 
 } // namespace metroplex::shipping

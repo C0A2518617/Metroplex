@@ -67,6 +67,10 @@ struct RoadActivityMetrics {
     // simulation remains unchanged.
     std::size_t collision_rejected_vehicle_count = 0U;
     std::size_t multi_segment_trip_count = 0U;
+    // Representatives currently following a rounded connector through a road
+    // node. This is presentation-only, but guards against the old behaviour
+    // where a complete car snapped sideways at the exact junction centre.
+    std::size_t turning_vehicle_count = 0U;
     std::size_t flow_ribbon_count = 0U;
 };
 

@@ -67,15 +67,36 @@ float shadowFactor(float3 worldPosition, float3 normal) {
     if (clip.z <= 0.0f || clip.z >= 1.0f || any(uv < 0.0f) || any(uv > 1.0f)) return 1.0f;
     const float bias = 0.0005f + (1.0f - saturate(dot(normal, sunDirection))) * 0.001f;
     float visibility = 0.0f;
-    float samples = 0.0f;
-    const int radius = shadowQuality > 1.5f ? 2 : 1;
-    [loop] for (int y = -radius; y <= radius; ++y) [loop] for (int x = -radius; x <= radius; ++x) {
-        if (shadowQuality < 0.5f && (x == 0 || y == 0)) continue;
-        visibility += directionalShadow.SampleCmpLevelZero(shadowSampler,
-            uv + float2(x, y) * shadowTexelSize, clip.z - bias);
-        samples += 1.0f;
+    // Fixed quality kernels preserve tap positions, count and summation order.
+    if (shadowQuality > 1.5f) {
+        [unroll] for (int y = -2; y <= 2; y += 1) {
+            [unroll] for (int x = -2; x <= 2; x += 1) {
+                visibility += directionalShadow.SampleCmpLevelZero(shadowSampler,
+                    uv + float2(x, y) * shadowTexelSize, clip.z - bias);
+            }
+        }
+        visibility /= 25.0f;
     }
-    return lerp(1.0f, visibility / max(samples, 1.0f), shadowStrength);
+    else if (shadowQuality < 0.5f) {
+        [unroll] for (int y = -1; y <= 1; y += 2) {
+            [unroll] for (int x = -1; x <= 1; x += 2) {
+                visibility += directionalShadow.SampleCmpLevelZero(shadowSampler,
+                    uv + float2(x, y) * shadowTexelSize, clip.z - bias);
+            }
+        }
+        visibility /= 4.0f;
+    }
+    else {
+        [unroll] for (int y = -1; y <= 1; y += 1) {
+            [unroll] for (int x = -1; x <= 1; x += 1) {
+                visibility += directionalShadow.SampleCmpLevelZero(shadowSampler,
+                    uv + float2(x, y) * shadowTexelSize, clip.z - bias);
+            }
+        }
+        visibility /= 9.0f;
+    }
+
+    return lerp(1.0f, visibility, shadowStrength);
 }
 
 static const float overviewDepthSeparation = 0.75f;
@@ -266,6 +287,57 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     const float luma = dot(color, float3(0.30f, 0.59f, 0.11f));
     color = lerp(color, luma.xxx, highland * highland_desat);
     const float detail = 1.0f - lod;
+    float surface_roughness = 0.90f;
+    if (roadTextureSliceCount >= 13U && detail > 0.0f) {
+        const float2 groundUv = input.worldPosition.xz / 8.0f;
+        const float footprint = max(length(ddx(groundUv)), length(ddy(groundUv)));
+        const float textureFade = detail * (1.0f - representation_unification) *
+            (1.0f - smoothstep(0.14f, 0.58f, footprint));
+        // Compute gradients before material-dependent branches so mip selection
+        // remains defined at material boundaries. Zero-weight layers contribute
+        // nothing and do not need a texture fetch.
+
+        const float2 groundDx = ddx(groundUv);
+        const float2 groundDy = ddy(groundUv);
+        const float2 dryUv = groundUv * 0.72f + 0.31f, soilUv = groundUv * 0.88f, sandUv = groundUv * 0.64f;
+        const float2 dryDx = ddx(dryUv), dryDy = ddy(dryUv), soilDx = ddx(soilUv), soilDy = ddy(soilUv);
+        const float2 sandDx = ddx(sandUv), sandDy = ddy(sandUv);
+        const float2 rockUvX = input.worldPosition.zy / 6.5f, rockUvY = input.worldPosition.xz / 6.5f, rockUvZ = input.worldPosition.xy / 6.5f;
+        const float2 rockDxX = ddx(rockUvX), rockDyX = ddy(rockUvX), rockDxY = ddx(rockUvY), rockDyY = ddy(rockUvY);
+        const float2 rockDxZ = ddx(rockUvZ), rockDyZ = ddy(rockUvZ);
+        const float dryAmount = saturate(highland * 0.48f + medium_noise * 0.28f);
+        float4 meadowTex = 0.0f, dryTex = 0.0f, soilTex = 0.0f, sandTex = 0.0f, rockTex = 0.0f;
+        [branch] if (grass_f > 0.0f) {
+            meadowTex = roadTextures.SampleGrad(roadTextureSampler, float3(groundUv, 8.0f), groundDx, groundDy);
+            dryTex = roadTextures.SampleGrad(roadTextureSampler,
+                float3(dryUv, 9.0f), dryDx, dryDy);
+        }
+        [branch] if (soil_f > 0.0f) soilTex = roadTextures.SampleGrad(roadTextureSampler,
+            float3(soilUv, 10.0f), soilDx, soilDy);
+        [branch] if (shore_f > 0.0f) sandTex = roadTextures.SampleGrad(roadTextureSampler,
+            float3(sandUv, 12.0f), sandDx, sandDy);
+        [branch] if (rock_f > 0.0f) {
+            float3 weights = pow(abs(normal), 4.0f);
+            weights /= max(0.001f, weights.x + weights.y + weights.z);
+            float4 rockX = 0.0f, rockY = 0.0f, rockZ = 0.0f;
+            [branch] if (weights.x > 0.0f) rockX = roadTextures.SampleGrad(roadTextureSampler,
+                float3(rockUvX, 11.0f), rockDxX, rockDyX);
+            [branch] if (weights.y > 0.0f) rockY = roadTextures.SampleGrad(roadTextureSampler,
+                float3(rockUvY, 11.0f), rockDxY, rockDyY);
+            [branch] if (weights.z > 0.0f) rockZ = roadTextures.SampleGrad(roadTextureSampler,
+                float3(rockUvZ, 11.0f), rockDxZ, rockDyZ);
+            rockTex = rockX * weights.x + rockY * weights.y + rockZ * weights.z;
+        }
+        const float4 grassTex = lerp(meadowTex, dryTex, dryAmount);
+        float4 materialTex = grassTex * grass_f + soilTex * soil_f +
+            rockTex * rock_f + sandTex * shore_f;
+        const float materialSum = max(0.001f, grass_f + soil_f + rock_f + shore_f);
+        materialTex /= materialSum;
+        const float texLuma = dot(materialTex.rgb, float3(0.30f, 0.59f, 0.11f));
+        color *= lerp(1.0f.xxx, 0.68f + materialTex.rgb * 0.62f +
+            (texLuma - 0.5f) * 0.10f, textureFade * 0.62f);
+        surface_roughness = lerp(surface_roughness, materialTex.a, textureFade);
+    }
     if (roadTextureSliceCount >= 6U && detail > 0.0f && grass_f > 0.05f) {
         const float2 grassUv = input.worldPosition.xz / 7.5f;
         const float footprint = max(length(ddx(grassUv)), length(ddy(grassUv)));
@@ -296,11 +368,12 @@ float4 mainPS(PixelInput input) : SV_TARGET {
         sunColor * (ndotl * 0.82f * shadow * daylight);
     // A restrained broad highlight gives rock and wet soil a readable value
     // response without another texture sample or a new render pass.
-    const float terrainSpec = pow(saturate(dot(reflect(-sun, normal), normalize(float3(0.0f, 1.0f, 0.0f)))), 20.0f);
+    const float specular_power = lerp(54.0f, 9.0f, saturate(surface_roughness));
+    const float terrainSpec = pow(saturate(dot(reflect(-sun, normal), normalize(float3(0.0f, 1.0f, 0.0f)))), specular_power);
     const float moonSpec = pow(saturate(dot(reflect(-moonDirection, normal),
         normalize(float3(0.0f, 1.0f, 0.0f)))), 20.0f);
     float3 lit = saturate(color * lighting +
-        terrainSpec * (0.018f + highland * 0.022f) * sunColor * daylight +
+        terrainSpec * (0.010f + (1.0f - surface_roughness) * 0.075f + highland * 0.012f) * sunColor * daylight +
         moonSpec * (0.012f + highland * 0.016f) * moonColor);
     const float national_lod = smoothstep(500000.0f, 900000.0f, cameraWorldHeight);
     const bool on_water = water_type != 0 &&

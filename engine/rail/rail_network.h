@@ -20,6 +20,18 @@ using RailStationId = std::uint64_t;
 using RailDepotId = std::uint64_t;
 using RailServiceId = std::uint64_t;
 
+// Metroplex compresses real railway scale, but curves below this radius make
+// multi-car vehicles visibly fold through turnouts and platform approaches.
+inline constexpr double rail_minimum_curve_radius_metres = 20.0;
+
+struct RailAlignmentPoint {
+    double x = 0.0;
+    double z = 0.0;
+};
+
+[[nodiscard]] double rail_alignment_minimum_curve_radius(
+    std::span<const RailAlignmentPoint> points) noexcept;
+
 enum class RailElevationMode : std::uint8_t { Surface, Elevated, Underground, Bridge };
 inline constexpr double rail_track_construction_cost_per_metre(
     RailElevationMode mode) noexcept {
@@ -34,11 +46,81 @@ enum class StationDocumentKind : std::uint8_t { None, SurfaceSidePlatform };
 enum class RailServiceType : std::uint8_t { Local, Rapid, Express, Freight };
 enum class RailOperatingState : std::uint8_t { Suspended, Active, Disconnected, DepotUnavailable };
 enum class RailConstructionStatus : std::uint8_t { Valid, InvalidCoordinate, InvalidGrade, RequiresBridge, RequiresTunnel, InvalidWaterCrossing };
-enum class RailSnapKind : std::uint8_t { None, Node, StationPort, StationStop };
+enum class RailSnapKind : std::uint8_t {
+    None, Node, StationPort, StationStop, DepotPort, EdgePoint
+};
 
-// The first playable station slice is deliberately fixed at two tracks.  The
-// values mirror the station renderer and are public so construction and UI
-// code can present the same ports without duplicating magic coordinates.
+// Demo 1 exposes two complete, non-editable station products.  LegacyCompact
+// is retained only so pre-v6 saves and low-level fixtures keep their original
+// 21 metre topology; it is never offered by the construction UI.
+enum class RailStationLayout : std::uint8_t {
+    LegacyCompact, LocalThreeCar, CentralTenCar
+};
+
+struct RailStationLayoutSpec {
+    std::uint32_t platforms = 2U;
+    std::uint32_t tracks = 2U;
+    std::uint32_t maximum_cars = 3U;
+    double platform_length = 18.0;
+    double half_track_length = 10.5;
+    double track_spacing = 3.1;
+    double footprint_length = 28.0;
+    double footprint_width = 28.0;
+};
+
+[[nodiscard]] constexpr RailStationLayoutSpec rail_station_layout_spec(
+    RailStationLayout layout) noexcept {
+    switch (layout) {
+    case RailStationLayout::LocalThreeCar:
+        return {2U, 2U, 3U, 65.0, 34.0, 4.4, 75.0, 22.0};
+    case RailStationLayout::CentralTenCar:
+        return {2U, 4U, 10U, 205.0, 104.0, 4.4, 220.0, 38.0};
+    case RailStationLayout::LegacyCompact:
+    default:
+        return {};
+    }
+}
+
+[[nodiscard]] constexpr double rail_station_track_offset(
+    RailStationLayout layout, std::uint32_t track_index) noexcept {
+    const auto spec = rail_station_layout_spec(layout);
+    // A 2-platform/4-track station is two island platforms, not four tracks
+    // at one uniform 4.4 m pitch.  The outer tracks need a real platform bay
+    // between them and the inner pair; otherwise the platform slab is drawn
+    // over both rails.  The inner pair retain the ordinary double-track pitch.
+    if (layout == RailStationLayout::CentralTenCar) {
+        switch (track_index) {
+        case 0U: return -10.4;
+        case 1U: return -2.2;
+        case 2U: return 2.2;
+        default: return 10.4;
+        }
+    }
+    return (static_cast<double>(track_index) -
+        static_cast<double>(spec.tracks - 1U) * 0.5) * spec.track_spacing;
+}
+
+[[nodiscard]] constexpr double rail_station_platform_offset(
+    RailStationLayout layout, std::uint32_t platform_index,
+    std::uint32_t platform_count = 2U) noexcept {
+    if (layout == RailStationLayout::CentralTenCar)
+        return platform_index == 0U ? -6.3 : 6.3;
+    if (layout == RailStationLayout::LocalThreeCar)
+        return platform_index == 0U ? -4.4 : 4.4;
+    const double spacing = platform_count == 2U ? 6.4 : 3.0;
+    return (static_cast<double>(platform_index) -
+        static_cast<double>(platform_count - 1U) * 0.5) * spacing;
+}
+
+// `oriented_platform` consumes a half-width. Keep that unit explicit here so
+// a seemingly harmless full-width value cannot cover a station track again.
+[[nodiscard]] constexpr double rail_station_platform_half_width(
+    RailStationLayout layout) noexcept {
+    return layout == RailStationLayout::CentralTenCar ? 2.6 : 1.45;
+}
+
+// Compatibility geometry for old saves and low-level fixtures. New gameplay
+// placement obtains its dimensions from rail_station_layout_spec instead.
 inline constexpr std::uint32_t rail_standard_station_track_count = 2U;
 inline constexpr double rail_standard_station_track_offset = 1.55;
 inline constexpr double rail_standard_station_half_length = 10.5;
@@ -107,6 +189,12 @@ struct RailStation {
     // Trailing to preserve existing aggregate initializers and binary v1/v2
     // migration defaults.  A zero record denotes the generic station asset.
     StationDocumentRevision document_revision{};
+    // Appended in Rail save v6. Old saves deliberately restore as
+    // LegacyCompact so their existing approach nodes never move.
+    RailStationLayout layout = RailStationLayout::LegacyCompact;
+    // Appended in Rail save v7.  New fixed-layout stations own their authored
+    // transform; connecting track must never rotate the already placed asset.
+    double heading_radians = 0.0;
 };
 
 // A physical endpoint of a station track.  There are always two endpoints
@@ -157,6 +245,12 @@ struct RailSnapTarget {
     double elevation = 0.0;
     double distance = 0.0;
     RailElevationMode elevation_mode = RailElevationMode::Surface;
+    // Only populated for DepotPort. Kept trailing so existing aggregate
+    // initializers and the binary save schema remain compatible.
+    RailDepotId depot_id = 0;
+    // Only populated for EdgePoint. Construction projects this point onto the
+    // same edge again, splits it, and reuses the resulting junction node.
+    RailEdgeId edge_id = 0;
 };
 
 struct RailDepot {
@@ -168,6 +262,9 @@ struct RailDepot {
     std::uint32_t assigned_trainsets = 0;
     std::vector<RailEdgeId> connected_edges;
     bool enabled = true;
+    // Appended in Rail save v7. The depot throat remains x/z; this heading
+    // points from the yard towards that throat and fixes the visible site.
+    double heading_radians = 0.0;
 };
 
 struct RailTrackPlacementRequest {
@@ -218,7 +315,7 @@ struct RailBatchConstructionResult {
 // is deterministically resolved to track zero by RailNetwork.  Persisted
 // services always contain the resolved real node.  `port_node_id` and
 // `platform_index` are source-compatibility fields from the first line-draft
-// prototype; platform_index must be zero for the fixed two-track slice.
+// prototype; new callers use track_index for either supported station layout.
 struct RailServiceStop {
     RailStationId station_id = 0;
     union {
@@ -244,6 +341,17 @@ struct RailServiceStop {
     }
 };
 
+// Shared by the physical fleet and timetable estimator.
+struct RailVehicleMotionSpec {
+    double train_length_metres = 0.0;
+    double maximum_speed_kmh = 0.0;
+    double acceleration_metres_per_second_squared = 0.0;
+    double deceleration_metres_per_second_squared = 0.0;
+};
+inline constexpr std::uint32_t default_rail_car_count = 3U;
+inline constexpr std::uint32_t default_rail_capacity_per_car = 80U;
+inline constexpr RailVehicleMotionSpec default_rail_service_motion_spec{58.89, 100.0, 1.0, 1.3};
+
 struct RailService {
     RailServiceId id = 0;
     std::string name;
@@ -261,6 +369,16 @@ struct RailService {
     double color_r = 0.25;
     double color_g = 0.75;
     double color_b = 1.0;
+    // Resolved formation is persisted; timing data below is rebuilt from topology.
+    RailVehicleMotionSpec motion = default_rail_service_motion_spec;
+    std::uint32_t vehicle_capacity = default_rail_car_count * default_rail_capacity_per_car;
+    std::uint64_t timing_signature = 0U;
+    double running_minutes = 0.0;
+    double intermediate_dwell_minutes = 0.0;
+    double turnaround_minutes = 0.0;
+    double journey_minutes = 0.0;
+    std::vector<double> forward_arrivals;
+    std::vector<double> backward_arrivals;
     double cycle_time_minutes = 0.0;
     double headway_minutes = 0.0;
     double frequency_per_hour = 0.0;
@@ -273,6 +391,14 @@ struct RailService {
     // train after loading a city.  Empty is the compatibility value for
     // Rail v1-v3 services and preserves their historic state hash.
     assets::AssetRevision vehicle_asset{};
+    // A physical passenger line may expose several stopping patterns.  Each
+    // pattern remains an independently operated service, while line_id lets
+    // the player UI manage Local/Rapid siblings in one authoritative sheet.
+    // Old saves migrate to line_id == id.
+    std::uint64_t line_id = 0U;
+    // Fare paid once for boarding this service.  It participates in both
+    // passenger choice and municipal rail revenue.
+    double fare = 2.5;
 };
 
 struct RailOperationsMetrics {
@@ -309,12 +435,33 @@ struct RailPersistentState {
     RailServiceId next_service_id = 1;
 };
 
+// Derived hourly demand inputs. Population/jobs are supplied by the live city,
+// never inferred from train capacity. Distances are in metres.
+struct RailDemandLocation {
+    double x = 0.0, z = 0.0;
+    double residents = 0.0, workers = 0.0, jobs = 0.0, customers = 0.0;
+    std::size_t chunk = 0;
+};
+struct RailStationDemand {
+    RailStationId id = 0;
+    double boardings = 0.0, alightings = 0.0, waiting = 0.0, denied_per_hour = 0.0;
+};
+struct RailDemandSummary {
+    double trips = 0.0, served = 0.0, denied = 0.0;
+    double fare_per_hour = 0.0, operating_per_hour = 0.0;
+    std::vector<double> chunk_share;
+    std::vector<RailStationDemand> stations;
+};
 class RailNetwork {
 public:
     RailNetwork() = default;
 
     RailConstructionResult build_track(const RailTrackPlacementRequest& request,
         const terrain::TerrainHeightfield& terrain, const terrain::WaterGeographySnapshot* water = nullptr);
+    [[nodiscard]] RailConstructionResult validate_track(
+        const RailTrackPlacementRequest& request,
+        const terrain::TerrainHeightfield& terrain,
+        const terrain::WaterGeographySnapshot* water = nullptr) const;
     [[nodiscard]] RailBatchConstructionResult build_tracks_atomic(
         std::span<const RailTrackPlacementRequest> requests,
         const terrain::TerrainHeightfield& terrain,
@@ -322,13 +469,22 @@ public:
     RailStationId add_station(double x, double z, std::string name,
         const terrain::TerrainHeightfield& terrain, std::uint32_t platforms = 2,
         RailElevationMode elevation_mode = RailElevationMode::Surface,
-        StationDocumentRevision document_revision = {});
+        StationDocumentRevision document_revision = {},
+        RailStationLayout layout = RailStationLayout::LegacyCompact,
+        double heading_radians = 0.0);
     // Retargeting is intentionally explicit and revision-valued: callers
     // cannot mutate the document behind already-placed stations.
     bool set_station_document(RailStationId station, StationDocumentRevision document_revision);
     RailDepotId add_depot(double x, double z, const terrain::TerrainHeightfield& terrain,
-        std::uint32_t trainset_capacity = 8);
+        std::uint32_t trainset_capacity = 8, double heading_radians = 0.0);
+    bool set_service_formation(RailServiceId, RailVehicleMotionSpec, std::uint32_t capacity);
     bool remove_edge(RailEdgeId id);
+    // Removes the continuous player-built section containing `id`. Sampled
+    // curve edges are treated as one visible construction piece and traversal
+    // stops at stations, endpoints, junctions, sharp corners, or elevation changes.
+    [[nodiscard]] std::size_t remove_track_section(RailEdgeId id);
+    bool remove_station(RailStationId id);
+    bool remove_depot(RailDepotId id);
     RailServiceId create_service(std::string name, RailServiceType type,
         std::span<const RailStationId> stops, std::span<const RailEdgeId> route_edges);
     // Creates a service pinned to real station stop nodes.  The legacy
@@ -336,6 +492,14 @@ public:
     // each station to its track-zero stop before delegating here.
     RailServiceId create_service(std::string name, RailServiceType type,
         std::span<const RailServiceStop> stops, std::span<const RailEdgeId> route_edges);
+    // Adds another stopping pattern to an existing physical line.  The new
+    // service shares the source route and station/platform sequence, starts
+    // suspended with no assigned trainsets, and receives a deterministic
+    // endpoint-only pattern for rapid/express operation.
+    RailServiceId create_service_variant(RailServiceId source,
+        RailServiceType type);
+    bool remove_service(RailServiceId id);
+    [[nodiscard]] std::size_t remove_line(std::uint64_t line_id);
     // Returns the shortest enabled physical rail path between station
     // connection points.  An empty result means the stations are not joined
     // by snapped rail nodes, so callers must not present a fictional route.
@@ -356,12 +520,23 @@ public:
     // that approach tangent, keeping its physical ports and render asset on
     // the same axis as the railway.
     [[nodiscard]] double station_heading_radians(RailStationId station) const noexcept;
+    // Selection covers the visible station site instead of a tiny radius at
+    // its topology centre. This includes platforms, canopies and the ticket
+    // hall while remaining rotation-aware for road-aligned placement.
+    [[nodiscard]] bool station_contains_point(RailStationId station,
+        double x, double z, double padding = 0.75) const noexcept;
     [[nodiscard]] std::optional<RailStationStop> station_stop(RailStationId station,
         std::uint32_t track_index) const;
     // Validates an explicit platform stop, or resolves a legacy station-only
     // request to its deterministic track-zero stop.
     [[nodiscard]] std::optional<RailServiceStop> resolve_service_stop(
         const RailServiceStop& stop) const;
+    // Chooses a deterministic platform for a broad station click. With a
+    // previous stop, the shortest connected platform wins; direct stop-point
+    // clicks may still bypass this helper to explicitly select a track.
+    [[nodiscard]] std::optional<RailServiceStop> preferred_service_stop(
+        RailStationId station,
+        const std::optional<RailServiceStop>& previous = std::nullopt) const;
     // Resolve a canonical endpoint of the fixed two-track station.  The
     // parallel helper returns the other track at the same throat; the
     // opposite helper stays on the same track and returns its other throat.
@@ -378,16 +553,25 @@ public:
     // non-port target is rejected instead of guessing a different endpoint.
     [[nodiscard]] std::optional<RailStationPort> parallel_station_port(
         const RailSnapTarget& target) const;
+    // Resolves the other physical rail beside a snapped public track. This is
+    // used by double-track construction so snapping one member never silently
+    // downgrades the requested pair to a single track.
+    [[nodiscard]] std::optional<RailSnapTarget> parallel_track_target(
+        const RailSnapTarget& target, double nominal_spacing = 4.4) const;
     [[nodiscard]] std::optional<RailSnapTarget> find_snap_target(const RailSnapQuery& query) const;
     bool set_service_pattern(RailServiceId id, std::span<const bool> stopping_pattern);
     bool set_service_pattern(RailServiceId id, std::span<const std::uint8_t> stopping_pattern);
     bool set_service_name(RailServiceId id, std::string name);
+    bool set_line_name(std::uint64_t line_id, std::string name);
+    bool set_service_fare(RailServiceId id, double fare);
     bool assign_depot(RailServiceId id, RailDepotId depot);
     bool assign_trainsets(RailServiceId id, std::uint32_t trainsets);
     bool set_service_vehicle_asset(RailServiceId id,
         assets::AssetRevision vehicle_asset);
     bool set_service_state(RailServiceId id, RailOperatingState state);
     void tick(std::uint64_t tick);
+    void update_passenger_demand(std::span<const RailDemandLocation> locations, std::size_t chunk_count);
+    [[nodiscard]] const RailDemandSummary& demand() const noexcept { return demand_; }
 
     [[nodiscard]] std::span<const RailNode> nodes() const noexcept { return nodes_; }
     [[nodiscard]] std::span<const RailEdge> edges() const noexcept { return edges_; }
@@ -402,6 +586,7 @@ public:
     bool restore_persistent_state(const RailPersistentState& state, std::string* error = nullptr);
 
 private:
+    RailDemandSummary demand_{};
     [[nodiscard]] RailNode* find_node(RailNodeId id) noexcept;
     [[nodiscard]] RailEdge* find_edge(RailEdgeId id) noexcept;
     [[nodiscard]] RailStation* find_station(RailStationId id) noexcept;
@@ -411,7 +596,12 @@ private:
     [[nodiscard]] const RailEdge* find_edge(RailEdgeId id) const noexcept;
     [[nodiscard]] const RailStation* find_station(RailStationId id) const noexcept;
     [[nodiscard]] const RailDepot* find_depot(RailDepotId id) const noexcept;
+    [[nodiscard]] RailNodeId split_edge_at(RailEdgeId edge, double x, double z);
+    void reroute_services_after_split(std::span<const RailServiceId> services);
     void ensure_station_topology();
+    // A depot can exist before its approach track. Its throat is backed by an
+    // isolated surface node which later construction snaps to and reuses.
+    void ensure_depot_topology();
     void recompute_hash() noexcept;
     void recompute_connectivity();
 

@@ -554,6 +554,169 @@ std::size_t RoadRenderPageIdHash::operator()(RoadRenderPageId page) const noexce
     return static_cast<std::size_t>(value);
 }
 
+void clip_road_pedestrian_surfaces(RoadRenderMesh& mesh,
+    std::span<const RoadCarriagewayExclusion> exclusions) {
+    if (exclusions.empty()) return;
+    using Polygon = std::vector<RoadRenderVertex>;
+    const auto interpolate = [](const RoadRenderVertex& first, const RoadRenderVertex& second,
+        double fraction) {
+        auto result = first;
+        const auto blend = static_cast<float>(fraction);
+        for (std::size_t index = 0U; index < 3U; ++index)
+            result.position[index] = std::lerp(first.position[index], second.position[index], blend);
+        for (std::size_t index = 0U; index < 4U; ++index)
+            result.color[index] = std::lerp(first.color[index], second.color[index], blend);
+        for (std::size_t index = 0U; index < 2U; ++index)
+            result.road_coordinates[index] = std::lerp(
+                first.road_coordinates[index], second.road_coordinates[index], blend);
+        return result;
+    };
+    const auto clip_half_plane = [&interpolate](const Polygon& polygon,
+        transport::RoadGeometryPoint first, transport::RoadGeometryPoint second, bool inside) {
+        Polygon result;
+        if (polygon.empty()) return result;
+        const auto signed_distance = [first, second, inside](const RoadRenderVertex& vertex) {
+            const auto cross = (second.x - first.x) * (vertex.position[2] - first.y) -
+                (second.y - first.y) * (vertex.position[0] - first.x);
+            return inside ? cross : -cross;
+        };
+        auto previous = polygon.back();
+        auto previous_distance = signed_distance(previous);
+        for (const auto& current : polygon) {
+            const auto current_distance = signed_distance(current);
+            if ((previous_distance >= 0.0) != (current_distance >= 0.0)) {
+                result.push_back(interpolate(previous, current,
+                    previous_distance / (previous_distance - current_distance)));
+            }
+            if (current_distance >= 0.0) result.push_back(current);
+            previous = current;
+            previous_distance = current_distance;
+        }
+        return result;
+    };
+    const auto has_area = [](const Polygon& polygon) {
+        // Curb faces are vertical: an XZ-only area check would discard them.
+        if (polygon.size() < 3U) return false;
+        for (std::size_t index = 2U; index < polygon.size(); ++index) {
+            double a[3]{}, b[3]{};
+            for (std::size_t axis = 0U; axis < 3U; ++axis) {
+                a[axis] = polygon[index - 1U].position[axis] - polygon[0].position[axis];
+                b[axis] = polygon[index].position[axis] - polygon[0].position[axis];
+            }
+            const auto x = a[1] * b[2] - a[2] * b[1];
+            const auto y = a[2] * b[0] - a[0] * b[2];
+            const auto z = a[0] * b[1] - a[1] * b[0];
+            if (x * x + y * y + z * z > 1.0e-12) return true;
+        }
+        return false;
+    };
+    struct Bounds { double min_x, min_z, max_x, max_z; };
+    std::vector<Bounds> exclusion_bounds;
+    exclusion_bounds.reserve(exclusions.size());
+    for (const auto& exclusion : exclusions) {
+        Bounds bounds{exclusion[0].x, exclusion[0].y, exclusion[0].x, exclusion[0].y};
+        for (const auto point : exclusion) {
+            bounds.min_x = std::min(bounds.min_x, point.x);
+            bounds.min_z = std::min(bounds.min_z, point.y);
+            bounds.max_x = std::max(bounds.max_x, point.x);
+            bounds.max_z = std::max(bounds.max_z, point.y);
+        }
+        exclusion_bounds.push_back(bounds);
+    }
+    std::vector<std::uint32_t> indices;
+    indices.reserve(mesh.indices.size());
+    for (std::size_t triangle = 0U; triangle + 2U < mesh.indices.size(); triangle += 3U) {
+        const auto first_index = mesh.indices[triangle];
+        const auto flags = mesh.vertices[first_index].road_flags;
+        const bool pedestrian_surface = (flags & RoadRenderCorridorBand) != 0U &&
+            ((flags >> road_render_element_shift) & 0xffU) ==
+                static_cast<std::uint32_t>(corridor::CorridorElementType::Sidewalk) &&
+            (flags & (RoadRenderRoadsideProp | RoadRenderStreetLight |
+                RoadRenderTrafficSignal | RoadRenderPedestrianFence)) == 0U;
+        bool changed = false;
+        std::vector<Polygon> remaining;
+        std::vector<std::size_t> candidates;
+        if (pedestrian_surface) {
+            const auto& first = mesh.vertices[first_index];
+            Bounds triangle_bounds{first.position[0], first.position[2],
+                first.position[0], first.position[2]};
+            for (std::size_t corner = 1U; corner < 3U; ++corner) {
+                const auto& vertex = mesh.vertices[mesh.indices[triangle + corner]];
+                triangle_bounds.min_x = std::min(triangle_bounds.min_x, static_cast<double>(vertex.position[0]));
+                triangle_bounds.min_z = std::min(triangle_bounds.min_z, static_cast<double>(vertex.position[2]));
+                triangle_bounds.max_x = std::max(triangle_bounds.max_x, static_cast<double>(vertex.position[0]));
+                triangle_bounds.max_z = std::max(triangle_bounds.max_z, static_cast<double>(vertex.position[2]));
+            }
+            for (std::size_t index = 0U; index < exclusion_bounds.size(); ++index) {
+                const auto& bounds = exclusion_bounds[index];
+                if (triangle_bounds.max_x >= bounds.min_x && triangle_bounds.min_x <= bounds.max_x &&
+                    triangle_bounds.max_z >= bounds.min_z && triangle_bounds.min_z <= bounds.max_z)
+                    candidates.push_back(index);
+            }
+        }
+        if (!candidates.empty()) {
+            remaining.push_back({mesh.vertices[first_index], mesh.vertices[mesh.indices[triangle + 1U]],
+                mesh.vertices[mesh.indices[triangle + 2U]]});
+            for (const auto exclusion_index : candidates) {
+                const auto& exclusion = exclusions[exclusion_index];
+                const auto& bounds = exclusion_bounds[exclusion_index];
+                std::vector<Polygon> outside;
+                for (const auto& polygon : remaining) {
+                    if (std::all_of(polygon.begin(), polygon.end(), [&bounds](const auto& vertex) {
+                            return vertex.position[0] < bounds.min_x;
+                        }) || std::all_of(polygon.begin(), polygon.end(), [&bounds](const auto& vertex) {
+                            return vertex.position[0] > bounds.max_x;
+                        }) || std::all_of(polygon.begin(), polygon.end(), [&bounds](const auto& vertex) {
+                            return vertex.position[2] < bounds.min_z;
+                        }) || std::all_of(polygon.begin(), polygon.end(), [&bounds](const auto& vertex) {
+                            return vertex.position[2] > bounds.max_z;
+                        })) {
+                        outside.push_back(polygon);
+                        continue;
+                    }
+                    auto overlap = polygon;
+                    for (std::size_t edge = 0U; edge < exclusion.size(); ++edge)
+                        overlap = clip_half_plane(overlap, exclusion[edge],
+                            exclusion[(edge + 1U) % exclusion.size()], true);
+                    if (!has_area(overlap)) {
+                        outside.push_back(polygon);
+                        continue;
+                    }
+                    changed = true;
+                    auto inside = polygon;
+                    // Successive outside half-planes partition the difference
+                    // into disjoint convex pieces; no hull can refill the lane.
+                    for (std::size_t edge = 0U; edge < exclusion.size(); ++edge) {
+                        const auto first = exclusion[edge];
+                        const auto second = exclusion[(edge + 1U) % exclusion.size()];
+                        auto piece = clip_half_plane(inside, first, second, false);
+                        if (has_area(piece)) outside.push_back(std::move(piece));
+                        inside = clip_half_plane(inside, first, second, true);
+                        if (inside.empty()) break;
+                    }
+                }
+                remaining = std::move(outside);
+                if (remaining.empty()) break;
+            }
+        }
+        if (!changed) {
+            indices.insert(indices.end(), mesh.indices.begin() + triangle,
+                mesh.indices.begin() + triangle + 3U);
+            continue;
+        }
+        const auto structural = mesh.structural_values.empty() ? std::uint8_t{0U} :
+            mesh.structural_values[first_index];
+        for (const auto& polygon : remaining) {
+            const auto base = static_cast<std::uint32_t>(mesh.vertices.size());
+            mesh.vertices.insert(mesh.vertices.end(), polygon.begin(), polygon.end());
+            mesh.structural_values.insert(mesh.structural_values.end(), polygon.size(), structural);
+            for (std::uint32_t index = 2U; index < polygon.size(); ++index)
+                indices.insert(indices.end(), {base, base + index - 1U, base + index});
+        }
+    }
+    mesh.indices = std::move(indices);
+}
+
 RoadRenderMesh build_road_segment_mesh(const transport::RoadNetworkSource& source,
     const transport::RoadSourceSegment& segment, const transport::RoadSegmentTrafficStats* traffic,
     const terrain::TerrainHeightfield* terrain_heightfield, const corridor::RuntimeCorridorType* runtime_override,
@@ -1082,6 +1245,47 @@ RoadRenderMesh build_road_segment_mesh(const transport::RoadNetworkSource& sourc
                 road_surface_render_offset + additional_offset);
         };
 
+        // Roadside objects used to be emitted by unrelated passes. A lamp,
+        // utility pole, sign, mirror and cabinet could consequently occupy the
+        // same few metres. Keep one longitudinal occupancy list for the whole
+        // segment so every later pass participates in the same spacing rule.
+        struct FurnitureClaim {
+            double distance = 0.0;
+            double clearance = 0.0;
+        };
+        std::vector<FurnitureClaim> furniture_claims;
+        const auto claim_furniture = [&](double distance, double clearance) {
+            if (!std::isfinite(distance) || distance < furniture_start - epsilon ||
+                distance > furniture_end + epsilon) return false;
+            for (const auto& claim : furniture_claims) {
+                if (std::abs(claim.distance - distance) <
+                    claim.clearance + clearance) return false;
+            }
+            furniture_claims.push_back(FurnitureClaim{distance, clearance});
+            return true;
+        };
+
+        // Safety/wayfinding furniture reserves space before decorative lamps
+        // and utilities. Local 40 km/h streets do not need a speed-limit sign
+        // on every generated block; collectors and larger roads retain them.
+        const bool speed_signs_enabled = lod == CorridorRenderLod::Near &&
+            presentation.road_class >= RoadPresentationClass::Collector &&
+            presentation.maximum_speed_kmh >= 40.0 &&
+            furniture_end - furniture_start > scale * 18.0;
+        const double start_speed_sign_distance = furniture_start + scale * 6.0;
+        const double end_speed_sign_distance = furniture_end - scale * 6.0;
+        const bool start_speed_sign_reserved = speed_signs_enabled &&
+            claim_furniture(start_speed_sign_distance, scale * 3.0);
+        const bool end_speed_sign_reserved = speed_signs_enabled &&
+            claim_furniture(end_speed_sign_distance, scale * 3.0);
+
+        const bool curved_mirror_reserved = presentation.metre_scale &&
+            presentation.road_class <= RoadPresentationClass::Collector &&
+            segment.curve.has_value() &&
+            furniture_end - furniture_start > scale * 10.0 &&
+            claim_furniture((furniture_start + furniture_end) * 0.5,
+                scale * 3.0);
+
         const bool has_bridge_span = structural_profile.complete &&
             std::any_of(structural_profile.spans.begin(), structural_profile.spans.end(),
                 [furniture_start, furniture_end](const auto& span) {
@@ -1207,6 +1411,7 @@ RoadRenderMesh build_road_segment_mesh(const transport::RoadNetworkSource& sourc
                 if (!sample_render_path(points, elevations, distances, distance, point, tangent, elevation)) continue;
                 if (structural_profile.complete &&
                     structure_at(structural_profile, distance) == transport::RoadStructuralType::Tunnel) continue;
+                if (!claim_furniture(distance, scale * 4.5)) continue;
                 double lateral = 0.0;
                 double inward_sign = 1.0;
                 if (median_center && (presentation.lane_count >= 6U ||
@@ -1299,64 +1504,11 @@ RoadRenderMesh build_road_segment_mesh(const transport::RoadNetworkSource& sourc
             }
         }
 
-        // Stop bars plus a compact diamond warning symbol are generated at a
-        // clipped local/collector approach. This is deliberately geometric:
-        // the shader's lane-marking branch supplies the paint, avoiding a
-        // Japanese text texture while remaining legible from a game camera.
-        if (presentation.metre_scale && presentation.road_class <= RoadPresentationClass::Collector &&
-            cutbacks != nullptr && lod != CorridorRenderLod::Far) {
-            const auto append_stop_approach = [&](const RoadSegmentEndpointCutback& cutback,
-                bool at_from) {
-                if (cutback.marking_clearance <= epsilon) return;
-                transport::RoadGeometryPoint point{}, tangent{};
-                double elevation = 0.0;
-                const auto total_distance = unclipped_distances.back();
-                if (!std::isfinite(total_distance) || total_distance <= epsilon ||
-                    !std::isfinite(cutback.distance) || !std::isfinite(cutback.marking_clearance)) return;
-                // Endpoint cutbacks are measured outward from their owning
-                // junction node. The segment path, however, is always stored
-                // from `from` to `to`, so the to-side distance must be mirrored
-                // into that coordinate system before sampling.
-                const auto requested_distance = at_from ?
-                    cutback.distance + cutback.marking_clearance :
-                    total_distance - cutback.distance - cutback.marking_clearance;
-                if (!std::isfinite(requested_distance)) return;
-                const auto sample_distance = std::clamp(requested_distance, 0.0, total_distance);
-                if (!sample_render_path(unclipped_points, unclipped_elevations, unclipped_distances,
-                    sample_distance, point, tangent, elevation)) return;
-                const auto normal = transport::RoadGeometryPoint{-tangent.y, tangent.x};
-                const auto direction = at_from ? tangent : transport::RoadGeometryPoint{-tangent.x, -tangent.y};
-                const auto center_lateral = (vehicle_minimum + vehicle_maximum) * 0.5;
-                const auto lane_half_width = std::max(scale * 0.55,
-                    (vehicle_maximum - vehicle_minimum) * 0.5);
-                const auto base_height = furniture_base(point, tangent, center_lateral, elevation);
-                const auto stop_half_depth = scale * 0.055;
-                const auto stop_center = transport::RoadGeometryPoint{
-                    point.x + direction.x * stop_half_depth - tangent.y * center_lateral,
-                    point.y + direction.y * stop_half_depth + tangent.x * center_lateral};
-                append_oriented_box(mesh, stop_center.x, base_height + road_lane_marking_render_offset,
-                    stop_center.y, normal.x, normal.y, lane_half_width, stop_half_depth,
-                    scale * 0.012, profile_code, RoadRenderLaneMarking | RoadRenderStopLine,
-                    corridor::CorridorElementType::VehicleLane);
-                ++mesh.roadside_marking_count;
-                if (lod != CorridorRenderLod::Near) return;
-                const auto diamond_center = transport::RoadGeometryPoint{
-                    point.x + direction.x * scale * 2.20 - tangent.y * center_lateral,
-                    point.y + direction.y * scale * 2.20 + tangent.x * center_lateral};
-                const auto diamond_length = std::min(lane_half_width * 0.82, scale * 1.05);
-                for (const auto diamond_direction : std::array<transport::RoadGeometryPoint, 2U>{
-                    transport::RoadGeometryPoint{normal.x + tangent.x, normal.y + tangent.y},
-                    transport::RoadGeometryPoint{normal.x - tangent.x, normal.y - tangent.y}}) {
-                    append_oriented_box(mesh, diamond_center.x, base_height + road_lane_marking_render_offset,
-                        diamond_center.y, diamond_direction.x, diamond_direction.y,
-                        diamond_length, scale * 0.045, scale * 0.012, profile_code,
-                        RoadRenderLaneMarking, corridor::CorridorElementType::VehicleLane);
-                    ++mesh.roadside_marking_count;
-                }
-            };
-            if (cutbacks->from) append_stop_approach(*cutbacks->from, true);
-            if (cutbacks->to) append_stop_approach(*cutbacks->to, false);
-        }
+        // JunctionRender owns stop control, stop bars and crossings.  Endpoint
+        // marking clearance only clips this segment's longitudinal paint; it
+        // does not mean that the approach is stop-controlled.  Keeping that
+        // distinction here prevents the old white X from appearing in the
+        // middle of ordinary junction approaches.
 
         // Utility poles are a high-value Japanese residential cue. They are
         // round, low-poly and only appear on selected local/collector segments;
@@ -1366,8 +1518,8 @@ RoadRenderMesh build_road_segment_mesh(const transport::RoadNetworkSource& sourc
             (presentation.road_class == RoadPresentationClass::Local ||
                 (presentation.road_class == RoadPresentationClass::Collector &&
                     roadside_style_hash(static_cast<std::uint64_t>(segment.id) ^ 0x504f4c455354594cULL) < 0.34));
-        const double utility_probability = presentation.road_class == RoadPresentationClass::Local ? 0.36 : 0.42;
-        if (utility_candidate && roadside_style_hash(static_cast<std::uint64_t>(segment.id) ^ 0x5554494c49545950ULL) <
+        const double utility_probability = presentation.road_class == RoadPresentationClass::Local ? 0.22 : 0.26;
+        if (utility_candidate && roadside_style_hash(static_cast<std::uint64_t>(segment.id) ^ 0x504f574552504f4cULL) <
                 utility_probability) {
             const auto spacing = scale * (presentation.road_class == RoadPresentationClass::Local ? 70.0 : 52.0);
             std::size_t pole_index = 0U;
@@ -1378,6 +1530,7 @@ RoadRenderMesh build_road_segment_mesh(const transport::RoadNetworkSource& sourc
                 if (!sample_render_path(points, elevations, distances, distance, point, tangent, elevation)) continue;
                 if (structural_profile.complete && structure_at(structural_profile, distance) !=
                     transport::RoadStructuralType::Surface) continue;
+                if (!claim_furniture(distance, scale * 4.5)) continue;
                 const bool minimum_side = ((pole_index + segment.id) & 1U) == 0U;
                 const auto sidewalk_width = minimum_side ? minimum_sidewalk_width : maximum_sidewalk_width;
                 const auto lateral = minimum_side ?
@@ -1400,7 +1553,7 @@ RoadRenderMesh build_road_segment_mesh(const transport::RoadNetworkSource& sourc
                     transformer_position.y, tangent.x, tangent.y, scale * 0.27, scale * 0.23,
                     scale * 0.48, profile_code, RoadRenderRoadsideProp,
                     corridor::CorridorElementType::ParkingLane);
-                if (roadside_style_hash(static_cast<std::uint64_t>(segment.id) + pole_index * 17U) < 0.46) {
+                if (roadside_style_hash(static_cast<std::uint64_t>(segment.id) + pole_index * 17U) < 0.18) {
                     const auto cabinet_lateral = lateral + (minimum_side ? scale * 0.45 : -scale * 0.45);
                     const transport::RoadGeometryPoint cabinet_position{
                         point.x + normal.x * cabinet_lateral, point.y + normal.y * cabinet_lateral};
@@ -1419,18 +1572,21 @@ RoadRenderMesh build_road_segment_mesh(const transport::RoadNetworkSource& sourc
         // straight local/collector roads use a segment-seeded probability and
         // therefore do not form a repetitive picket fence. The mirror face is
         // a low-poly vertical disc; Far omits the entire prop.
-        const bool mirror_candidate = presentation.metre_scale &&
-            presentation.road_class <= RoadPresentationClass::Collector &&
-            (segment.curve.has_value() ||
+        const bool mirror_candidate = curved_mirror_reserved ||
+            (presentation.metre_scale && !segment.curve.has_value() &&
+                presentation.road_class <= RoadPresentationClass::Collector &&
                 roadside_style_hash(static_cast<std::uint64_t>(segment.id) ^ 0x4d4952524f525354ULL) <
-                    (presentation.road_class == RoadPresentationClass::Local ? 0.48 : 0.16));
+                    (presentation.road_class == RoadPresentationClass::Local ? 0.08 : 0.05));
         if (mirror_candidate && furniture_end - furniture_start > scale * 10.0) {
             const auto mirror_distance = segment.curve.has_value() ?
                 (furniture_start + furniture_end) * 0.5 :
                 furniture_start + (furniture_end - furniture_start) * 0.32;
+            const bool mirror_space_available = segment.curve.has_value() ?
+                curved_mirror_reserved : claim_furniture(mirror_distance, scale * 3.0);
             transport::RoadGeometryPoint point{}, tangent{};
             double elevation = 0.0;
-            if (sample_render_path(points, elevations, distances, mirror_distance,
+            if (mirror_space_available &&
+                sample_render_path(points, elevations, distances, mirror_distance,
                 point, tangent, elevation) &&
                 (!structural_profile.complete || structure_at(structural_profile, mirror_distance) ==
                     transport::RoadStructuralType::Surface)) {
@@ -1475,6 +1631,8 @@ RoadRenderMesh build_road_segment_mesh(const transport::RoadNetworkSource& sourc
                 const auto face_sign = minimum_side ? 1.0 : -1.0;
                 const transport::RoadGeometryPoint face_direction{
                     tangent.x * face_sign, tangent.y * face_sign};
+                const transport::RoadGeometryPoint face_right{
+                    face_direction.y, -face_direction.x};
                 const transport::RoadGeometryPoint position{
                     point.x + normal.x * lateral, point.y + normal.y * lateral};
                 const auto base_height = furniture_base(point, tangent, lateral, elevation,
@@ -1488,18 +1646,25 @@ RoadRenderMesh build_road_segment_mesh(const transport::RoadNetworkSource& sourc
                     tangent.x, tangent.y, pole_width, pole_width, pole_height,
                     profile_code, RoadRenderRoadsideProp,
                     corridor::CorridorElementType::Separator);
-                // Japan's maximum-speed sign is a circular red ring with a
-                // white face and dark-blue numerals. Separate discs avoid the
-                // red rectangular backing that read as a temporary billboard.
+                // Keep only the pole and thin metal body genuinely 3D. The
+                // coloured sign artwork sits on the traffic-facing side of a
+                // grey backing, so the rear no longer shows mirrored digits.
                 append_vertical_disc(mesh, position.x, base_height + scale * 2.03, position.y,
-                    face_direction.x, face_direction.y, scale * 0.43, scale * 0.07,
+                    face_direction.x, face_direction.y, scale * 0.44, scale * 0.08,
+                    profile_code, RoadRenderRoadsideProp,
+                    corridor::CorridorElementType::Separator);
+                append_vertical_disc(mesh,
+                    position.x + face_direction.x * scale * 0.044,
+                    base_height + scale * 2.03,
+                    position.y + face_direction.y * scale * 0.044,
+                    face_direction.x, face_direction.y, scale * 0.43, scale * 0.006,
                     profile_code, RoadRenderRoadsideProp,
                     corridor::CorridorElementType::Platform);
                 append_vertical_disc(mesh,
-                    position.x + face_direction.x * scale * 0.048,
+                    position.x + face_direction.x * scale * 0.050,
                     base_height + scale * 2.03,
-                    position.y + face_direction.y * scale * 0.048,
-                    face_direction.x, face_direction.y, scale * 0.32, scale * 0.015,
+                    position.y + face_direction.y * scale * 0.050,
+                    face_direction.x, face_direction.y, scale * 0.32, scale * 0.006,
                     profile_code, RoadRenderRoadsideProp,
                     corridor::CorridorElementType::ParkingLane);
                 constexpr std::array<std::uint8_t, 10U> digit_segments{
@@ -1516,16 +1681,16 @@ RoadRenderMesh build_road_segment_mesh(const transport::RoadNetworkSource& sourc
                     digit_gap * static_cast<double>(speed_text.size() - 1U);
                 const auto digit_base_height = base_height + scale * 1.855;
                 const transport::RoadGeometryPoint face_center{
-                    position.x + face_direction.x * scale * 0.078,
-                    position.y + face_direction.y * scale * 0.078};
+                    position.x + face_direction.x * scale * 0.058,
+                    position.y + face_direction.y * scale * 0.058};
                 const auto append_digit_box = [&](double horizontal, double vertical,
                     double half_length, double height) {
                     const transport::RoadGeometryPoint digit_position{
-                        face_center.x + normal.x * horizontal,
-                        face_center.y + normal.y * horizontal};
+                        face_center.x + face_right.x * horizontal,
+                        face_center.y + face_right.y * horizontal};
                     append_oriented_box(mesh, digit_position.x,
                         digit_base_height + vertical, digit_position.y,
-                        normal.x, normal.y, half_length, scale * 0.012, height,
+                        face_right.x, face_right.y, half_length, scale * 0.004, height,
                         profile_code, RoadRenderRoadsideProp,
                         corridor::CorridorElementType::BikeLane);
                 };
@@ -1553,12 +1718,17 @@ RoadRenderMesh build_road_segment_mesh(const transport::RoadNetworkSource& sourc
                 }
                 ++mesh.speed_sign_count;
             };
-            if (presentation.maximum_speed_kmh >= 40.0) {
-                append_speed_sign(furniture_start + scale * 6.0, true);
-                append_speed_sign(furniture_end - scale * 6.0, false);
-            }
+            if (start_speed_sign_reserved)
+                append_speed_sign(start_speed_sign_distance, false);
+            if (end_speed_sign_reserved)
+                append_speed_sign(end_speed_sign_distance, true);
 
-            if (presentation.road_class != RoadPresentationClass::Expressway &&
+            const bool hydrants_enabled =
+                presentation.road_class >= RoadPresentationClass::Collector &&
+                presentation.road_class != RoadPresentationClass::Expressway &&
+                roadside_style_hash(static_cast<std::uint64_t>(segment.id) ^
+                    0x48594452414e5453ULL) < 0.18;
+            if (hydrants_enabled &&
                 (minimum_sidewalk_width > 0.0 || maximum_sidewalk_width > 0.0)) {
                 const auto hydrant_spacing = scale * 55.0;
                 std::size_t hydrant_index = 0U;
@@ -1569,6 +1739,7 @@ RoadRenderMesh build_road_segment_mesh(const transport::RoadNetworkSource& sourc
                     double elevation = 0.0;
                     if (!sample_render_path(points, elevations, distances, distance,
                         point, tangent, elevation)) continue;
+                    if (!claim_furniture(distance, scale * 3.0)) continue;
                     const bool minimum_side = ((hydrant_index + segment.id) & 1U) == 0U;
                     const auto sidewalk_width = minimum_side ? minimum_sidewalk_width : maximum_sidewalk_width;
                     if (sidewalk_width <= 0.0) continue;
@@ -1715,6 +1886,12 @@ RoadRenderMesh build_road_segment_mesh(const transport::RoadNetworkSource& sourc
                 corridor::CorridorElementType::Separator, tunnel_visual);
             ++mesh.tunnel_portal_count;
         }
+    }
+    if (cutbacks != nullptr) {
+        if (cutbacks->from)
+            clip_road_pedestrian_surfaces(mesh, cutbacks->from->carriageway_exclusions);
+        if (cutbacks->to)
+            clip_road_pedestrian_surfaces(mesh, cutbacks->to->carriageway_exclusions);
     }
     if (road_lighting_metadata != 0U)
         for (auto& vertex : mesh.vertices)

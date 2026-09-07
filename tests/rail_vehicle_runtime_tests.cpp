@@ -146,6 +146,59 @@ int main() {
     // rail. Each direction must be projected onto one of the rendered rails.
     CHECK(runtime.poses()[1U].valid);
     CHECK(nearly_equal(runtime.poses()[1U].z, 1.55));
+    const auto first_car = runtime.pose_at_formation_offset(linear.network, 0U, 10.0);
+    const auto distant_car = runtime.pose_at_formation_offset(linear.network, 0U, 130.0);
+    CHECK(first_car && distant_car && first_car->valid && distant_car->valid);
+    CHECK(first_car->x < distant_car->x && distant_car->edge_id == linear.second_edge);
+    CHECK(nearly_equal(first_car->z, -1.55) && nearly_equal(distant_car->z, -1.55));
+    CHECK(!runtime.pose_at_formation_offset(linear.network, runtime.states().size(), 1.0));
+    const auto rear_car = runtime.pose_at_formation_offset(linear.network, 0U, -1.0);
+    const auto distant_rear_car = runtime.pose_at_formation_offset(linear.network, 0U, -30.0);
+    CHECK(rear_car && distant_rear_car && rear_car->valid && distant_rear_car->valid);
+    CHECK(nearly_equal(rear_car->x, -1.0) && nearly_equal(distant_rear_car->x, -30.0));
+    CHECK(nearly_equal(rear_car->z, -1.55) && nearly_equal(distant_rear_car->z, -1.55));
+
+    // The live fleet synchronizer keeps a suspended formation allocated at its
+    // exact route position, hides it through ServiceInactive, and resumes it
+    // without inventing a second animation or losing the assigned consist.
+    auto synchronized_line = make_linear_network(terrain);
+    RailVehicleRuntime synchronized(runtime_config());
+    CHECK(!synchronized.synchronize_services(synchronized_line.network,
+        motion_spec()).has_value());
+    CHECK(synchronized.bound_service_count() == 1U &&
+        synchronized.states().size() == 2U);
+    CHECK(synchronized_line.network.set_service_state(synchronized_line.service,
+        RailOperatingState::Suspended));
+    CHECK(!synchronized.synchronize_services(synchronized_line.network,
+        motion_spec()).has_value());
+    const auto suspended_tick = synchronized.tick(synchronized_line.network);
+    CHECK(suspended_tick.inactive_vehicles == 2U &&
+        synchronized.states().size() == 2U);
+    CHECK(synchronized_line.network.set_service_state(synchronized_line.service,
+        RailOperatingState::Active));
+    CHECK(!synchronized.synchronize_services(synchronized_line.network,
+        motion_spec()).has_value());
+    const auto resumed_tick = synchronized.tick(synchronized_line.network);
+    CHECK(resumed_tick.invalid_vehicles == 0U &&
+        std::all_of(synchronized.poses().begin(), synchronized.poses().end(),
+            [](const auto& pose) { return pose.valid; }));
+
+    // A service owned by the authored vertical slice must never also acquire a
+    // generic consist. This applies to already-restored bindings as well as to
+    // every subsequent frame synchronization.
+    const auto synchronized_state = synchronized.capture_persistent_state();
+    RailVehicleRuntime restored_excluded(runtime_config());
+    std::string excluded_restore_error;
+    CHECK(restored_excluded.restore_persistent_state(synchronized_line.network,
+        synchronized_state, &excluded_restore_error));
+    CHECK(restored_excluded.bound_service_count() == 1U);
+    CHECK(!restored_excluded.synchronize_services(synchronized_line.network,
+        motion_spec(), synchronized_line.service).has_value());
+    CHECK(restored_excluded.bound_service_count() == 0U &&
+        restored_excluded.states().empty() && restored_excluded.poses().empty());
+    CHECK(!restored_excluded.synchronize_services(synchronized_line.network,
+        motion_spec(), synchronized_line.service).has_value());
+    CHECK(restored_excluded.bound_service_count() == 0U);
 
     bool visited_middle = false;
     double middle_stop_error = std::numeric_limits<double>::infinity();
@@ -449,6 +502,75 @@ int main() {
     RailVehicleRuntime train_runtime(runtime_config());
     CHECK(train_runtime.bind_train(train_linear.network, train).success());
     CHECK(train_runtime.poses().size() == 1U);
+
+    // The planner must match the physical integrator, not a second speed formula.
+    auto timed = make_linear_network(terrain);
+    CHECK(timed.network.assign_trainsets(timed.service, 1U));
+    const auto shared_motion = metroplex::rail::default_rail_service_motion_spec;
+    RailVehicleRuntime timing_runtime;
+    const auto plan = timing_runtime.estimate_service_timing(timed.network, timed.service, shared_motion);
+    CHECK(plan.valid && plan.cycle_minutes > 0 && plan.journey_minutes > 0);
+    CHECK(std::abs(plan.cycle_minutes - plan.running_minutes - plan.dwell_minutes - plan.turnaround_minutes) < 1e-8);
+    CHECK(plan.dwell_minutes > 0.6 && plan.turnaround_minutes > 0.6);
+    CHECK(timing_runtime.bind_service(timed.network, timed.service, shared_motion, 1U).success());
+    auto departure = timing_runtime.capture_persistent_state();
+    departure.vehicles.front().status = RailVehicleStatus::Running;
+    departure.vehicles.front().dwell_remaining_seconds = 0;
+    CHECK(timing_runtime.restore_persistent_state(timed.network, departure));
+    bool reverse_seen = false;
+    double elapsed = 0;
+    for (unsigned tick = 0; tick < 20000; ++tick) {
+        (void)timing_runtime.tick(timed.network);
+        elapsed += timing_runtime.config().fixed_tick_seconds;
+        if (!timing_runtime.states().front().travelling_forward) reverse_seen = true;
+        if (reverse_seen && timing_runtime.states().front().travelling_forward) break;
+    }
+    CHECK(reverse_seen);
+    CHECK(std::abs(plan.cycle_minutes * 60 - elapsed - timing_runtime.config().station_dwell_seconds) < 0.11);
+    auto slower = shared_motion; slower.maximum_speed_kmh = 10;
+    const auto slow_plan = timing_runtime.estimate_service_timing(timed.network, timed.service, slower);
+    CHECK(slow_plan.valid && slow_plan.cycle_minutes > plan.cycle_minutes);
+    auto restricted = make_linear_network(terrain);
+    auto restricted_state = restricted.network.capture_persistent_state();
+    for (auto& edge : restricted_state.edges) edge.maximum_speed_kmh = 8.0;
+    CHECK(restricted.network.restore_persistent_state(restricted_state));
+    CHECK(timing_runtime.estimate_service_timing(restricted.network, restricted.service, shared_motion).cycle_minutes > plan.cycle_minutes);
+    auto weak = shared_motion; weak.acceleration_metres_per_second_squared = 0.2;
+    CHECK(timing_runtime.estimate_service_timing(timed.network, timed.service, weak).cycle_minutes > plan.cycle_minutes);
+    timed.network.tick(1);
+    // Enforced track path limit becomes terminal holding in the physical fleet.
+    RailVehicleRuntime scheduled;
+    CHECK(scheduled.bind_service(timed.network, timed.service, shared_motion, 1U).success());
+    auto scheduled_start = scheduled.capture_persistent_state();
+    scheduled_start.vehicles.front().status = RailVehicleStatus::Running;
+    scheduled_start.vehicles.front().dwell_remaining_seconds = 0;
+    CHECK(scheduled.restore_persistent_state(timed.network, scheduled_start));
+    double scheduled_seconds = 0; bool scheduled_reversed = false;
+    for (unsigned tick = 0; tick < 20000; ++tick) {
+        (void)scheduled.tick(timed.network); scheduled_seconds += scheduled.config().fixed_tick_seconds;
+        if (!scheduled.states().front().travelling_forward) scheduled_reversed = true;
+        if (scheduled_reversed && scheduled.states().front().travelling_forward) {
+            scheduled_seconds += scheduled.states().front().dwell_remaining_seconds;
+            break;
+        }
+    }
+    CHECK(scheduled_reversed);
+    CHECK(std::abs(scheduled_seconds - 3600.0 / timed.network.services().front().frequency_per_hour) < 0.2);
+    const auto first_frequency = timed.network.services().front().frequency_per_hour;
+    CHECK(first_frequency > 0);
+    CHECK(std::abs(timed.network.services().front().cycle_time_minutes - plan.cycle_minutes) < 1e-9);
+    CHECK(timed.network.set_service_formation(timed.service, shared_motion, 500));
+    timed.network.tick(2);
+    CHECK(std::abs(timed.network.services().front().capacity_per_hour - first_frequency * 500) < 1e-8);
+    CHECK(timed.network.assign_trainsets(timed.service, 2));
+    timed.network.tick(3);
+    CHECK(timed.network.services().front().frequency_per_hour >= first_frequency);
+    // Skipping an intermediate stop removes both its dwell and braking/acceleration.
+    const std::vector<std::uint8_t> express_pattern{1,0,1};
+    CHECK(timed.network.set_service_pattern(timed.service, express_pattern));
+    timed.network.tick(4);
+    CHECK(timed.network.services().front().cycle_time_minutes < plan.cycle_minutes);
+    CHECK(timed.network.services().front().intermediate_dwell_minutes == 0);
 
     return 0;
 }

@@ -39,6 +39,12 @@ struct CivicFacility {
     double capacity = 0.0;
     bool enabled = true;
     CivicFacilityArchetype archetype = CivicFacilityArchetype::Standard;
+    // The simulation service anchor remains `chunk`, while these fields own
+    // the exact player-facing building pose.  Keep them at the end so legacy
+    // aggregate initialization remains source-compatible.
+    double x = 0.0;
+    double z = 0.0;
+    double rotation = 0.0;
 };
 
 struct CivicServiceDemandConfig {
@@ -174,6 +180,9 @@ public:
 
     CivicFacilityId create_facility(CivicServiceType service, world::ChunkCoord chunk, double capacity,
         CivicFacilityArchetype archetype = CivicFacilityArchetype::Standard, bool enabled = true);
+    CivicFacilityId create_facility(CivicServiceType service, world::ChunkCoord chunk, double capacity,
+        CivicFacilityArchetype archetype, bool enabled, double x, double z,
+        double rotation);
     bool add_facility(CivicFacility facility);
     bool remove_facility(CivicFacilityId id);
     bool set_capacity(CivicFacilityId id, double capacity);

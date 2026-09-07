@@ -194,6 +194,10 @@ void AggregateEconomy::set_firm_inputs(std::span<const FirmInput> inputs) {
         input.residential_tax_burden = std::clamp(clamp_finite(input.residential_tax_burden, 0.0, 1.0, 0.0), 0.0, 1.0);
         input.commercial_tax_burden = std::clamp(clamp_finite(input.commercial_tax_burden, 0.0, 1.0, 0.0), 0.0, 1.0);
         input.industrial_tax_burden = std::clamp(clamp_finite(input.industrial_tax_burden, 0.0, 1.0, 0.0), 0.0, 1.0);
+        for (auto& value : input.household_support_per_resident)
+            value = clamp_finite(value, 0.0, 500.0, 0.0);
+        for (auto& value : input.healthcare_fee_per_resident)
+            value = clamp_finite(value, 0.0, 500.0, 0.0);
         for (auto& multiplier : input.capacity_multiplier) multiplier = std::clamp(clamp_finite(multiplier, 0.0, 4.0, 1.0), 0.0, 4.0);
     }
 }
@@ -395,7 +399,12 @@ void AggregateEconomy::update_household_and_firm_state(const EconomyShock& shock
             cohort.wage_income = wage_weight_total > 0.0 ? chunk.household_income * cohort.employed * kHouseholdClassWageWeights[class_index] / wage_weight_total : 0.0;
             const auto housing_cost = cohort.wage_income * cohort.housing_cost_burden;
             const auto tax = cohort.wage_income * cohort.tax_burden;
-            cohort.disposable_income = std::max(0.0, cohort.wage_income - housing_cost - tax);
+            const auto residents = static_cast<double>(cohort.population);
+            const auto household_policy = residents *
+                (input.household_support_per_resident[class_index] -
+                    input.healthcare_fee_per_resident[class_index]);
+            cohort.disposable_income = std::max(0.0,
+                cohort.wage_income - housing_cost - tax + household_policy);
             cohort.consumption_capacity = cohort.disposable_income * config_.consumption_propensity[class_index];
             chunk.disposable_income += cohort.disposable_income;
             chunk.consumption_capacity += cohort.consumption_capacity;
@@ -1073,6 +1082,8 @@ std::uint64_t AggregateEconomy::state_hash() const noexcept {
         for (const auto value : {input.accessibility, input.land_value, input.rent_pressure, input.utility_reliability,
             input.tax_burden, input.office_tax_burden, input.residential_tax_burden,
             input.commercial_tax_burden, input.industrial_tax_burden}) hash = mix(hash, double_bits(value));
+        for (const auto value : input.household_support_per_resident) hash = mix(hash, double_bits(value));
+        for (const auto value : input.healthcare_fee_per_resident) hash = mix(hash, double_bits(value));
     }
     for (const auto value : {external_economy_.consumer_demand_index, external_economy_.industrial_demand_index,
         external_economy_.labor_supply_index, external_economy_.goods_supply_index, external_economy_.capital_availability,
@@ -1161,6 +1172,10 @@ bool AggregateEconomy::validate_invariants() const noexcept {
         for (const auto value : {input.tax_burden, input.office_tax_burden, input.residential_tax_burden,
             input.commercial_tax_burden, input.industrial_tax_burden})
             if (!std::isfinite(value) || value < 0.0 || value > 1.0) return false;
+        for (const auto value : input.household_support_per_resident)
+            if (!std::isfinite(value) || value < 0.0 || value > 500.0) return false;
+        for (const auto value : input.healthcare_fee_per_resident)
+            if (!std::isfinite(value) || value < 0.0 || value > 500.0) return false;
     }
     const auto& external = external_economy_;
     for (const auto value : {external.consumer_demand_index, external.industrial_demand_index, external.labor_supply_index,

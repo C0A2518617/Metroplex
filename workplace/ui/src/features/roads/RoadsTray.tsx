@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { FeatureProps } from "../../app/featureRegistry";
 import { CompactConstructionTray, type CompactItem } from "../../components/CompactConstructionTray";
 import { authoritativeSnapshotStore, sendCommand, sendControl } from "../../bridge/webViewBridge";
@@ -6,13 +6,12 @@ import { useExternalStore } from "../../state/externalStore";
 import { useEnglishUi } from "../shared/useLocale";
 import { previewCategory, trayText } from "../shared/trayText";
 
-const categoryIds = ["local", "collector", "arterial", "highway", "custom", "parking"] as const;
+const categoryIds = ["local", "collector", "arterial", "highway", "custom"] as const;
 const data = {
-  local: { labels:["2車線", "2車線 歩道", "4車線", "砂利道", "一方通行"], en:["Two-lane Road", "Two-lane with Sidewalks", "Four-lane Road", "Gravel Road", "One-way Road"], control:"RoadLocal", capacity:"生活道路" },
-  collector: { labels:["4車線", "4車線 中央分離", "6車線", "バスレーン", "一方通行"], en:["Four-lane Road", "Divided Four-lane", "Six-lane Road", "Bus Lanes", "One-way Road"], control:"RoadCollector", capacity:"集散・中容量" },
-  arterial: { labels:["6車線", "6車線 中央分離", "8車線"], en:["Six-lane Road", "Divided Six-lane", "Eight-lane Road"], control:"RoadArterial", capacity:"幹線・大容量" },
-  highway: { labels:["高速道路", "ランプ", "ジャンクション"], en:["Highway", "Ramp", "Junction"], control:"RoadHighway", capacity:"高速・大容量" },
-  parking: { labels:["路上駐車", "平面駐車場", "立体駐車場", "地下駐車場"], en:["Street Parking", "Surface Lot", "Parking Garage", "Underground Parking"], control:"", capacity:"—" },
+  local: { labels:["2車線"], en:["Two-lane Road"], control:"RoadLocal", capacity:"生活道路" },
+  collector: { labels:["4車線"], en:["Four-lane Road"], control:"RoadCollector", capacity:"集散・中容量" },
+  arterial: { labels:["6車線"], en:["Six-lane Road"], control:"RoadArterial", capacity:"幹線・大容量" },
+  highway: { labels:["高速道路"], en:["Highway"], control:"RoadHighway", capacity:"高速・大容量" },
 } as const;
 
 export function RoadsTray({ close }: FeatureProps) {
@@ -22,16 +21,31 @@ export function RoadsTray({ close }: FeatureProps) {
   const [category, setCategory] = useState(() => previewCategory(categoryIds, "local"));
   const [selectedId, setSelectedId] = useState("road.local");
   const [detailsExpanded, setDetailsExpanded] = useState(new URLSearchParams(location.search).get("details") === "1");
-  const [plannedExpanded, setPlannedExpanded] = useState(false);
   const [moreAids, setMoreAids] = useState(false);
   const construction = snapshot?.construction ?? {};
+  const unlocks = snapshot?.unlocks ?? {};
+  const constructionMultiplier = Number(snapshot?.constructionCostMultiplier) || 1;
+  const maintenanceMultiplier = Number(snapshot?.maintenanceCostMultiplier) || 1;
+  const nativeCatalog = snapshot?.constructionCatalog?.items;
   const elevation = Math.round(Number(snapshot?.roadElevation) || 0);
+  const upgrading = Boolean(snapshot?.upgrade?.active && snapshot.upgrade.kind === "Road");
 
-  const categories = categoryIds.map((id) => ({ id, label: english ? {
-    local:"Local", collector:"Collector", arterial:"Arterial", highway:"Highway", custom:"My Roads", parking:"Parking",
-  }[id] : { local:"生活道路", collector:"集散道路", arterial:"幹線道路", highway:"高速道路", custom:"マイ道路", parking:"駐車場" }[id] }));
+  const categoryAvailable = (id: typeof categoryIds[number]) => id === "local" || id === "custom" ||
+    (id === "collector" && unlocks.collector === true) ||
+    (id === "arterial" && unlocks.arterial === true) ||
+    (id === "highway" && unlocks.highway === true);
+  const availableCategoryIds = categoryIds.filter(categoryAvailable);
+  const categories = availableCategoryIds.map((id) => ({ id, label: english ? {
+    local:"Local", collector:"Collector", arterial:"Arterial", highway:"Highway", custom:"My Roads",
+  }[id] : { local:"生活道路", collector:"集散道路", arterial:"幹線道路", highway:"高速道路", custom:"マイ道路" }[id] }));
+  useEffect(() => {
+    if (!availableCategoryIds.includes(category as typeof categoryIds[number])) {
+      setCategory("local");
+      setSelectedId("road.local");
+    }
+  }, [category, unlocks.collector, unlocks.arterial, unlocks.highway]);
 
-  const { items, planned } = useMemo(() => {
+  const items = useMemo(() => {
     if (category === "custom") {
       const builder: CompactItem = {
         id:"road.builder", label:english ? "Open Road Builder" : "Road Builderを開く", price:english ? "Custom" : "カスタム",
@@ -40,28 +54,32 @@ export function RoadsTray({ close }: FeatureProps) {
         footprint:english ? "By road width" : "道路幅による", condition:english ? "Create or edit a saved road" : "保存済み道路を作成・編集",
       };
       const assets = snapshot?.roadBuilder?.assets ?? [];
-      return { items:[builder, ...assets.map((asset) => ({
+      return [builder, ...assets.map((asset) => ({
         id:`asset:${asset.key}`, label:`${asset.name} · rev ${asset.revision ?? 0}`, price:english ? "Saved" : "保存済み",
         summary:english ? "Select this custom cross-section" : "このカスタム断面を選択",
         upkeep:english ? "By cross-section" : "断面による", capacity:english ? "Custom" : "断面による",
         footprint:asset.width ? `${asset.width.toFixed(1)}m` : (english ? "By road width" : "道路幅による"),
         condition:english ? "Saved Road Builder asset" : "Road Builder保存アセット",
-      }))], planned:[] as string[] };
+      }))];
     }
     const entry = data[category as keyof typeof data];
-    if (!entry || category === "parking") return { items:[] as CompactItem[], planned:[...(entry?.[english ? "en" : "labels"] ?? [])] };
+    if (!entry || !categoryAvailable(category as typeof categoryIds[number]))
+      return [] as CompactItem[];
     const names = entry[english ? "en" : "labels"];
+    const native = nativeCatalog?.find((item) => item.id === `road.${category}`);
+    const nativeUpkeep = native?.upkeep?.replace("/ month", english ? "/ month" : "/ 月");
     const item: CompactItem = {
-      id:`road.${category}`, label:names[0], price:english ? "$11 / m" : "$11 / m",
+      id:`road.${category}`, label:names[0], price:native?.price ?? `$${Math.round(11 * constructionMultiplier).toLocaleString()} / m`,
       summary:english ? "Shows length and earthwork cost before confirmation" : "確定前に延長・土工込み総額を表示",
-      upkeep:english ? "$3+ / period" : "$3+ / 会計期", capacity:english ? entry.capacity.replace("生活道路", "Local access").replace("集散・中容量", "Collector · medium").replace("幹線・大容量", "Arterial · high").replace("高速・大容量", "High-speed · high") : entry.capacity,
-      footprint:english ? "Depends on road width" : "道路幅による", condition:english ? "Checks grade, buildings and network" : "勾配・建物・既存網を自動判定",
+      upkeep:nativeUpkeep ?? (english ? `$${Math.round(3 * maintenanceMultiplier).toLocaleString()}+ / month` : `$${Math.round(3 * maintenanceMultiplier).toLocaleString()}+ / 月`), capacity:english ? entry.capacity.replace("生活道路", "Local access").replace("集散・中容量", "Collector · medium").replace("幹線・大容量", "Arterial · high").replace("高速・大容量", "High-speed · high") : entry.capacity,
+      footprint:native?.footprint ?? (english ? "Depends on road width" : "道路幅による"), condition:english ? "Checks grade, buildings and network" : "勾配・建物・既存網を自動判定",
     };
-    return { items:[item], planned:[...names.slice(1)] };
-  }, [category, english, snapshot?.roadBuilder?.assets]);
+    return [item];
+  }, [category, english, snapshot?.roadBuilder?.assets, nativeCatalog, constructionMultiplier, maintenanceMultiplier,
+    unlocks.collector, unlocks.arterial, unlocks.highway]);
 
   const pickCategory = (next: string) => {
-    setCategory(next); setPlannedExpanded(false); setDetailsExpanded(false);
+    setCategory(next); setDetailsExpanded(false);
     setSelectedId(next === "custom" ? "road.builder" : `road.${next}`);
     const entry = data[next as keyof typeof data];
     if (entry?.control) sendControl(entry.control);
@@ -74,30 +92,63 @@ export function RoadsTray({ close }: FeatureProps) {
   };
   const setElevation = (height: number) => sendCommand("roadElevation", { height:Math.max(-12, Math.min(30, height)) });
   const mode = construction.roadMode ?? "Straight";
-  const spacing = Math.round(Number(construction.gridSpacing) || 24);
+  const spacing = Math.round(Number(construction.gridSpacing) || 48);
+  const roadSnapEnabled = construction.roadSnapEnabled !== false;
+  const snapAidActive: Record<string, boolean> = {
+    SnapNode: construction.roadSnapNode !== false,
+    SnapSegment: construction.roadSnapSegment !== false,
+    SnapOrthogonal: construction.roadSnapOrthogonal === true,
+    SnapGuideline: construction.roadSnapGuideline !== false,
+    SnapLength: construction.roadSnapLength === true,
+    SnapGrid: construction.roadSnapGrid !== false,
+    Parallel: construction.roadParallel === true,
+  };
 
   const assist = <>
     <div className="mp-assist-bar">
       <span className="mp-assist-label">{english ? "AIDS" : "建設補助"}</span>
+      <button className={upgrading ? "active" : ""} aria-pressed={upgrading}
+        title={english ? "Select a road type, then click an existing road to replace it. Alignment and height are preserved." : "変更先を選び、既存道路をクリック。位置と高さは維持します。"}
+        onClick={() => sendCommand("networkUpgrade", { kind:"Road", enabled:!upgrading })}>
+        ⇄ {english ? "Upgrade" : "アップグレード"}</button>
       <button className={construction.anarchy ? "danger active" : "danger"} onClick={() => sendCommand("assist", { name:"Anarchy" })}>⚠ {english ? "Anarchy" : "制約無視"}</button>
-      {[["Straight", "╱", english ? "Straight" : "直線"], ["Curve", "◠", english ? "Curve" : "カーブ"], ["Freeform", "✎", "Free"], ["Grid", "▦", english ? "Grid" : "グリッド"]].map(([name, icon, label]) =>
+      {!upgrading && [["Straight", "╱", english ? "Straight" : "直線"], ["Curve", "◠", english ? "Curve" : "カーブ"], ["Freeform", "✎", "Free"], ["Grid", "▦", english ? "Grid" : "グリッド"]].map(([name, icon, label]) =>
         <button key={name} className={mode === name ? "active" : ""} onClick={() => sendCommand("assist", { name:name === "Freeform" ? "FreeMode" : name === "Grid" ? "RoadGrid" : name })}>{icon} {label}</button>)}
-      <button className="active" onClick={() => sendCommand("assist", { name:"SnapMaster" })}>⌖ {english ? "Snap" : "スナップ"}</button>
-      <span className="mp-assist-separator" />
+      <button className={roadSnapEnabled ? "active" : ""} aria-pressed={roadSnapEnabled}
+        onClick={() => sendCommand("assist", { name:"SnapMaster" })}>⌖ {english ? "Snap" : "スナップ"}</button>
+      {!upgrading && <><span className="mp-assist-separator" />
       <span>{english ? "Height" : "高さ"}</span><button onClick={() => setElevation(elevation - 1)}>−</button><strong>{elevation}m</strong><button onClick={() => setElevation(elevation + 1)}>＋</button>
       <button onClick={() => setElevation(0)}>{english ? "Ground" : "地表"}</button><button onClick={() => setElevation(6)}>{english ? "+6m" : "高架6m"}</button>
-      <button onClick={() => setMoreAids(!moreAids)} aria-expanded={moreAids}>•••</button>
+      <button onClick={() => setMoreAids(!moreAids)} aria-expanded={moreAids}>•••</button></>}
     </div>
-    {moreAids && <div className="mp-assist-bar mp-assist-more">
+    {!upgrading && moreAids && <div className="mp-assist-bar mp-assist-more">
       <span>{english ? "Snap to" : "吸着"}</span>
-      {[["SnapNode", english ? "Nodes" : "ノード"], ["SnapSegment", english ? "Centerline" : "中心線"], ["SnapOrthogonal", english ? "90°" : "直角"], ["SnapGuideline", english ? "Guides" : "角度ガイド"], ["SnapLength", english ? "Length" : "長さ"], ["SnapGrid", english ? "Coordinates" : "座標"], ["Parallel", english ? "Parallel" : "並行"]].map(([name,label]) => <button key={name} onClick={() => sendCommand("assist", { name })}>{label}</button>)}
-      {mode === "Grid" && <><span className="mp-assist-separator"/><span>{english ? "Spacing" : "間隔"}</span><button onClick={() => sendCommand("roadGridSpacing", { spacing:Math.max(4, spacing - 2) })}>−</button><strong>{spacing}m</strong><button onClick={() => sendCommand("roadGridSpacing", { spacing:Math.min(80, spacing + 2) })}>＋</button></>}
+      {[["SnapNode", english ? "Nodes" : "ノード"], ["SnapSegment", english ? "Centerline" : "中心線"], ["SnapOrthogonal", english ? "90°" : "直角"], ["SnapGuideline", english ? "Guides" : "角度ガイド"], ["SnapLength", english ? "Length" : "長さ"], ["SnapGrid", english ? "Coordinates" : "座標"], ["Parallel", english ? "Parallel" : "並行"]].map(([name,label]) =>
+        <button key={name} className={snapAidActive[name] ? "active" : ""} aria-pressed={snapAidActive[name]}
+          onClick={() => sendCommand("assist", { name })}>{label}</button>)}
+    </div>}
+    {!upgrading && mode === "Grid" && <div className="mp-assist-bar mp-assist-more">
+      <span>{english ? "Block spacing" : "街区間隔"}</span>
+      {[24, 32, 48, 64, 96].map((value) =>
+        <button key={value} className={spacing === value ? "active" : ""}
+          aria-pressed={spacing === value}
+          title={english ? `${value} m between road centerlines` : `道路中心間 ${value} m`}
+          onClick={() => sendCommand("roadGridSpacing", { spacing:value })}>{value}m</button>)}
+      <span className="mp-assist-separator" />
+      <button aria-label={english ? "Narrow block spacing" : "街区間隔を狭める"}
+        onClick={() => sendCommand("roadGridSpacing", { spacing:Math.max(8, spacing - 4) })}>−</button>
+      <strong>{spacing}m</strong>
+      <button aria-label={english ? "Widen block spacing" : "街区間隔を広げる"}
+        onClick={() => sendCommand("roadGridSpacing", { spacing:Math.min(192, spacing + 4) })}>＋</button>
+      {Number(construction.gridRoads) > 0 && <span className="mp-assist-summary">
+        {english ? `${construction.gridRoads} roads · ${Math.round(Number(construction.gridWidth) || 0)} × ${Math.round(Number(construction.gridDepth) || 0)} m` :
+          `${construction.gridRoads}本・${Math.round(Number(construction.gridWidth) || 0)}×${Math.round(Number(construction.gridDepth) || 0)}m`}
+      </span>}
     </div>}
   </>;
 
   return <CompactConstructionTray ariaLabel={english ? "Road construction" : "道路建設"} title={english ? "Roads" : "道路"}
-    categories={categories} category={category} onCategory={pickCategory} items={items} planned={planned} selectedId={selectedId}
+    categories={categories} category={category} onCategory={pickCategory} items={items} selectedId={selectedId}
     onSelect={select} close={close} assist={assist} {...text}
-    detailsExpanded={detailsExpanded} plannedExpanded={plannedExpanded}
-    onToggleDetails={() => { setDetailsExpanded(!detailsExpanded); setPlannedExpanded(false); }} onTogglePlanned={() => { setPlannedExpanded(!plannedExpanded); setDetailsExpanded(false); }} />;
+    detailsExpanded={detailsExpanded} onToggleDetails={() => setDetailsExpanded(!detailsExpanded)} />;
 }

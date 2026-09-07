@@ -76,6 +76,9 @@ public:
         SaveLoadReport* report = nullptr) const;
     [[nodiscard]] std::vector<CitySaveCatalogEntry> catalog() const;
     [[nodiscard]] std::optional<std::string> continue_save_id() const;
+    // A background writer uses an independent SaveManager instance. Call this
+    // after it completes so the foreground library reflects new generations.
+    void invalidate_catalog_cache() noexcept;
 
     void set_autosave_interval(std::chrono::seconds interval) noexcept;
     [[nodiscard]] bool autosave_due(std::chrono::steady_clock::time_point now) const noexcept;

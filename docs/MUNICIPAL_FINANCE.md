@@ -21,10 +21,13 @@ capacity by a bounded square-root modifier while geographic reachability and
 coverage remain supplied by the civic/road solver. Education and healthcare
 therefore retain the existing delayed Human Capital and Health feedback.
 
-Road and civic placement can record capital expenditure. Capital spending is
-held separately from operating cost and is charged at the next accounting
-period. Cash first receives recurring fiscal balance; reserves cover negative
-cash before borrowing. Automatic borrowing is bounded by a per-period limit,
+Road, rail, civic, and utility construction records capital expenditure.
+Construction is an immediate cash purchase and is kept out of the recurring
+monthly budget. The current-month cash ledger retains construction, bond issue,
+early redemption, and reserve-transfer transactions; the prior month retains
+its opening and closing cash plus actual recurring revenue, operating expense,
+and debt service. At month end cash receives the recurring fiscal balance,
+reserves cover negative cash before borrowing. Automatic borrowing is bounded by a per-period limit,
 debt-to-annual-revenue ceiling, and debt-service constraints. Interest uses a
 base municipal rate plus a bounded debt risk premium. Unfunded expenditure is
 preserved as a diagnostic when borrowing capacity is insufficient.
@@ -38,7 +41,7 @@ population or goods flow.
 Accounting runs at `accounting_period_ticks`; annualized values use
 `annual_period_ticks`. Save format version 15 stores policies, smoothing,
 accrual state, cash/reserve/debt, tax bases, budget categories, fiscal phase,
-and diagnostics. The finance section is mandatory and malformed fiscal data
+cash-flow ledgers, and diagnostics. The finance section is mandatory and malformed fiscal data
 is rejected transactionally with the rest of the save.
 
 The simulation-facing command surface is intentionally small: `set_tax_rate`
@@ -47,7 +50,7 @@ rates, `set_civic_funding` controls service funding, and `borrow`, `repay`,
 and `record_capital_expenditure` make explicit fiscal actions. All commands
 reject non-finite or out-of-policy values and update the authoritative hash.
 
-Known limitations: there is one municipality, no bond maturities or market
-interest model, no progressive taxation, and capital spending is currently
-recorded by placement callers rather than a full project queue. These are
+Known limitations: there is one municipality, no progressive taxation, and
+capital spending is currently recorded by placement callers rather than a
+full project queue. These are
 deliberate aggregate-phase boundaries.

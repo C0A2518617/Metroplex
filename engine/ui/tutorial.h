@@ -16,6 +16,7 @@ enum class TutorialHighlightTarget : std::uint8_t {
 
 struct TutorialSnapshot {
     game::TutorialStepId step = game::TutorialStepId::Camera;
+    std::size_t step_count = 12U;
     std::uint32_t substep = 0U;
     std::string_view title;
     std::string_view instruction;
@@ -24,11 +25,22 @@ struct TutorialSnapshot {
     bool visible = false;
     bool can_skip = false;
     bool waiting_for_simulation = false;
+    bool waiting_for_unlock = false;
+    float unlock_progress = 0.0F;
+    std::uint32_t checklist_flags = 0U;
     TutorialHighlightTarget highlight = TutorialHighlightTarget::None;
 };
 
+struct TutorialContext {
+    bool civic_unlocked = true;
+    bool rail_unlocked = true;
+    float settlement_progress = 1.0F;
+};
+
 [[nodiscard]] TutorialSnapshot build_tutorial_snapshot(
-    const game::TutorialState& state, double step_elapsed_seconds) noexcept;
+    const game::TutorialState& state, double step_elapsed_seconds,
+    TutorialContext context = {},
+    game::TutorialCourse course = game::TutorialCourse::FirstCity) noexcept;
 [[nodiscard]] std::optional<UiControlId> tutorial_highlight_control(
     TutorialHighlightTarget target, const PlayerUiState& state) noexcept;
 

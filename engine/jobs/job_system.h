@@ -19,6 +19,9 @@ public:
     JobSystem& operator=(const JobSystem&) = delete;
 
     void submit(std::function<void()> job);
+    void submit_many(std::vector<std::function<void()>> jobs);
+    // Global owner-side barrier. Calling it from one of this pool's jobs is a
+    // logic error rather than an unbounded self-wait.
     void wait_idle();
     [[nodiscard]] std::size_t worker_count() const noexcept { return workers_.size(); }
 

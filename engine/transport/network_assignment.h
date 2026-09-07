@@ -5,9 +5,14 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <span>
 #include <unordered_map>
 #include <vector>
+
+namespace metroplex::jobs {
+class JobSystem;
+}
 
 namespace metroplex::transport {
 
@@ -19,6 +24,9 @@ enum class RoutingStrategy : std::uint8_t {
 struct NetworkAssignmentConfig {
     RoutingStrategy strategy = RoutingStrategy::OriginGrouped;
     bool enable_path_cache = true;
+    // Congestion's internal MSA passes consume routes and flows, but not the
+    // standalone assignment's path-length, memory, and V/C report.
+    bool collect_diagnostics = true;
     std::size_t threads = 1;
 };
 
@@ -72,7 +80,8 @@ struct NetworkAssignmentMetrics {
 
 class AggregateNetworkAssignment {
 public:
-    explicit AggregateNetworkAssignment(NetworkAssignmentConfig config = {});
+    explicit AggregateNetworkAssignment(NetworkAssignmentConfig config = {},
+        std::shared_ptr<jobs::JobSystem> job_system = {});
 
     [[nodiscard]] const NetworkAssignmentConfig& config() const noexcept { return config_; }
     [[nodiscard]] const NetworkAssignmentMetrics& metrics() const noexcept { return metrics_; }
@@ -88,7 +97,20 @@ public:
         std::span<const double> edge_costs = {});
 
 private:
+    struct Request {
+        RoadNodeId origin = 0;
+        RoadNodeId destination = 0;
+        double quantity = 0.0;
+        bool is_freight = false;
+    };
+    struct ResolvedPath {
+        bool resolved = false;
+        bool routable = false;
+        std::vector<RoadEdgeId> edges;
+    };
+
     NetworkAssignmentConfig config_{};
+    std::shared_ptr<jobs::JobSystem> job_system_;
     NetworkAssignmentMetrics metrics_{};
     std::uint64_t cache_revision_ = 0;
     std::uint64_t cache_cost_hash_ = 0;
@@ -97,6 +119,8 @@ private:
         std::vector<RoadEdgeId> edges;
     };
     std::unordered_map<std::uint64_t, CachedPath> path_cache_;
+    std::vector<Request> requests_;
+    std::vector<ResolvedPath> resolved_paths_;
     std::vector<std::uint64_t> route_hashes_;
 };
 

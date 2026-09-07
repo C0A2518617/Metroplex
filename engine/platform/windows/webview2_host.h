@@ -31,7 +31,9 @@ public:
     // Starts asynchronous WebView2 creation. The caller must keep pumping the
     // parent window's STA message loop until ready() becomes true.
     bool initialize(HWND parent, const std::filesystem::path& document,
-        bool transparent, MessageCallback on_message = {});
+        const std::filesystem::path& user_data_folder, bool transparent,
+        MessageCallback on_message = {},
+        std::wstring_view query = {});
     void resize(std::uint32_t width, std::uint32_t height) noexcept;
     bool post_json(std::string_view json) noexcept;
     void set_visible(bool visible) noexcept;
@@ -39,6 +41,11 @@ public:
         const std::filesystem::path& path) noexcept;
     [[nodiscard]] std::optional<PreviewCaptureResult>
         take_preview_capture_result() noexcept;
+    bool exercise_test_control(std::uint32_t index) noexcept;
+    // Strictly bounded selectors used by the opt-in construction acceptance
+    // scenario. This still clicks the shipped Web UI; it does not post native
+    // controls or mutate gameplay state directly.
+    bool exercise_test_construction_control(std::uint32_t index) noexcept;
     void close() noexcept;
 
     [[nodiscard]] bool ready() const noexcept;

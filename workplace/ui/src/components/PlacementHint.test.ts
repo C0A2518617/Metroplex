@@ -8,6 +8,7 @@ describe("placement hint", () => {
       cost:1234.6, distance:18.25,
     }, false)).toEqual({
       valid:false, kind:"公共施設", reason:"資金が不足しています",
+      remedy:"建設規模を小さくするか、予算パネルで資金を確保してください。",
       cost:1235, distance:18.25,
     });
   });

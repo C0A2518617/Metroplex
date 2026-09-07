@@ -115,7 +115,7 @@ Audio も tick 後の一方向 presentation。`Simulation / UI / Player Action �
 
 - **Mode**: `Standard` / `Sandbox` / `Demo`
 - **Difficulty**: Easy / Normal / Hard → `DifficultyConfig`（初期現金、建設/維持倍率、税率耐性、需要感度、借入、金利、イベント強度、回復、マイルストーン倍率、失敗猶予）
-- **Calendar**: 決定的 tick。`ticks_per_month`（既定 8）× 12 月。開始年 1950
+- **Calendar**: 20 tick/s の決定的 tick。`ticks_per_month`（既定 2,400 = 1xで実時間120秒）× 12月。開始年1950
 - **Sandbox**: 全 unlock、イベント無し、失敗無し
 - **Demo**: 同一シミュレーション + 経過 tick 上限。`Active → Ending → Ended`。セーブ形式は Full と共通
 - **開始**: Standard は生活道路・住居/商業区・基本上下水電力。外部接続あり
@@ -138,15 +138,15 @@ Unlock 例: LocalStreet, Residential, Commercial, BasicElectricity/Water/Sewage,
 
 ### イベント (`EventState`)
 
-データ。スクリプト無し。最大 8 同時。24 tick ごとに条件判定。重複抑制。Sandbox は発生しない。  
+データ。スクリプト無し。最大8同時。四半月（既定600 tick）ごとに条件判定し、同種イベントは解決後6か月のクールダウン。Sandboxでは発生しない。
 型: 不況、工業ブーム、商業需要シフト、インフラ事故、鉄道/道路途絶、移住急増、人口減、投資ブーム、交易機会、域外流入。  
 `EventModifier` は需要・輸出容量・失業・建設/維持コスト。`effective_modifiers()` が difficulty と合成。建物やパイプを直接壊さない。
 
 ### チュートリアル
 
-12 段: Camera, Road, Zoning, Electricity, Water, Sewage, Simulation, Inspection, DataViews, Finance, Civic, Rail。Standard / Demo では非モーダル表示、Sandbox では無効。`GameSession::record_action()` は成功して状態を変更した通常コマンド/APIの意味イベントだけを観測し、失敗・preview・cancel・空クリック・重複では進まない。Camera は pan+zoom、Rail は track+2 stations+depot+有効 service の substep。Tutorial は world/cash/unlock を直接変更しない。
+タイトル画面のTutorial Libraryから、基本操作3段、都市基盤7段、はじめての都市12段を選ぶ。通常のNew Cityでは開始しない。完全版は Camera, Road, Zoning, Electricity, Water, Sewage, First Residents, Inspection, DataViews, Finance, Civic, Rail。Demoでは完全版を有効化でき、Sandbox fixtureでは無効。`GameSession::record_action()` は成功して状態を変更した通常コマンド/APIの意味イベントだけを観測し、失敗・preview・cancel・空クリック・重複では進まない。Camera は pan+zoom、Rail は track+2 stations+depot+有効 service の substep。Tutorial は world/cash/unlock を直接変更しない。
 
-`TutorialState`（current/substep/flags/active/completed/skipped）は session save format 3 で保存し、load 後に途中から再開する。`TutorialSnapshot` は instruction/hint/progress/highlight/skip を UI へ渡す read-only model。hint の実時間、camera、hover、tutorial進捗は simulation `state_hash` 非依存。Advisor/News/Notification とは別レイヤで共存する。詳細は [TUTORIAL.md](TUTORIAL.md)。
+`TutorialState`（current/substep/flags/active/completed/skipped）と選択コースは session save format 5 で保存し、load 後に途中から再開する。`TutorialSnapshot` は instruction/hint/progress/step count/highlight/skip を UI へ渡す read-only model。hint の実時間、camera、hover、tutorial進捗は simulation `state_hash` 非依存。Advisor/News/Notification とは別レイヤで共存する。詳細は [TUTORIAL.md](TUTORIAL.md)。
 
 ---
 
@@ -350,10 +350,11 @@ Education → Human Capital ストック、Healthcare → Health ストック。
 
 - 税: 住居 / 商業 / 工業（＋任意の所得・売上）。法定税率 ≠ 実収（徴収効率、高税率による税基減衰）
 - 歳出: civic（サービス別）、道路（区間×容量）、utility、その他。資本支出は営業と別、次会計期に計上
-- 現金 → 不足は準備金 → 自動借入（期制限、債務/歳入天井、債務サービス）。金利 = 基準 + 債務リスクプレミアム
+- 現金 → 不足は準備金 → 自動市債発行（期制限、債務/歳入天井、債務サービス）。市債は元本、固定年利、発行会計期、期間を持ち、満期元金を会計処理する
+- 任意発行は5年・10年・20年。提示金利 = 基準 + 債務リスク + 期間premium。銘柄単位で全額繰上償還または現在条件へ借換えできる
 - 税負担は平滑して住宅賃料・C/I 存続へ。人口を直接減らさない
 
-コマンド: `set_tax_rate`, `set_civic_funding`, `borrow`, `repay`, `record_capital_expenditure`。
+コマンド: `set_tax_rate`, `set_civic_funding`, `borrow`, `repay`, `issue_bond`, `redeem_bond`, `refinance_bond`, `record_capital_expenditure`。
 
 ### 6.24 地域 `RegionalSystem`
 
@@ -374,7 +375,7 @@ Municipality 0 = 域外。域内 OD は regional flow、片端 0 は external。
 
 速度: 0キーで停止、1～9キーで1× / 2× / 10× / 20× / 30× / 40× / 50× / 75× / 100×。`SetSimulationSpeedCommand`。
 
-カメラ: WASD 移動、Q/E・ホイールズーム、右ドラッグ軌道、中ドラッグパン。Settings: pan/zoom 倍率、edge scroll、VSync、Graphics Low/Medium/High（視覚 LOD のみ。高さ場 residency は変えない）。
+カメラ: WASD 移動、ホイールズーム、Q/E水平回転、R/F上下回転、右ドラッグ軌道、中ドラッグパン。Settings: pan/zoom 倍率、edge scroll、VSync、Graphics Low/Medium/High（視覚 LOD のみ。高さ場 residency は変えない）。
 
 Inspect: Building, Parcel, Road, RailTrack, Station, Depot, Service, Utility, Civic, Municipality。generation 付き参照。Why = problem / cause / action。
 
@@ -410,7 +411,7 @@ Inspect: Building, Parcel, Road, RailTrack, Station, Depot, Service, Utility, Ci
 
 ## 9. 永続化
 
-ワールドコンテナ magic `MPLXSAVE`、現行 format **15**（minimum compatible 14）、little-endian、セクション checksum、トランザクション読込（壊れたら live を部分置換しない）。Terrain section v2 は generator version を保存し、format 14 は legacy generator として読み込む。
+ワールドコンテナ magic `MPLXSAVE`、現行 format **20**（minimum compatible 14）、little-endian、セクション checksum、トランザクション読込（壊れたら live を部分置換しない）。Terrain section v2 は generator version を保存し、format 14 は legacy generator として読み込む。Rail section v11は駅内edgeの駅ID・track index、車両仕様、路線ID、種別別運賃を保持する。
 
 必須セクション概略: World, Economy, Terrain (設定+編集ページ), Roads (source), Zoning, Housing/LandUse, LandValue, Migration, TransportDemand, GoodsFlow, Water, Sewage, Power, Civic, Outcomes, MunicipalFinance, BuildingDevelopment, Rail。
 

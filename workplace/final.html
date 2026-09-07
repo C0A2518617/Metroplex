@@ -23,6 +23,7 @@
           <button class="title-action" id="titleContinue" data-title-control="MainContinue">都市を続ける</button>
           <button class="title-action" id="titleLoad" data-load-open>都市を読み込む</button>
           <button class="title-action" data-title-control="MainNewGame">新しい都市</button>
+          <button class="title-action" data-tutorial-library-open>チュートリアル</button>
           <button class="title-action" data-title-control="MainSettings">設定</button>
           <button class="title-action" data-title-control="MainQuit">デスクトップへ戻る</button>
           <div class="title-footer">METROPLEX CIVIC DESKTOP · SYSTEM READY</div>
@@ -58,8 +59,8 @@
     <button class="icon-btn" id="settingsBtn"><span class="icon" data-ui-icon="Settings" data-ui-icon-size="21"></span><span class="tip">設定</span></button>
   </div>
 
-  <div class="top-status" id="topStatus" aria-label="都市サービス状態" aria-live="polite">
-    <div class="status idle" title="シミュレーションと同期中"><span class="sicon" data-ui-icon="StatusInfoViews" data-ui-icon-size="18"></span><span class="slabel">同期中</span></div>
+  <div class="top-status" id="topStatus" aria-label="都市サービス状態">
+    <button type="button" class="status idle" title="シミュレーションと同期中"><span class="sicon" data-ui-icon="StatusInfoViews" data-ui-icon-size="18"></span><span class="svalue">—</span><span class="slabel">同期中</span></button>
   </div>
 
   <aside class="tutorial-card" id="tutorialCard" hidden aria-live="polite">
@@ -70,8 +71,12 @@
         <div class="tutorial-title" id="tutorialTitle"></div>
       </div>
       <button class="tutorial-skip" id="tutorialSkip">スキップ</button>
+      <button class="close-x tutorial-close" id="tutorialClose" hidden
+        aria-label="チュートリアルを閉じる" title="閉じる">×</button>
     </div>
     <div class="tutorial-copy" id="tutorialInstruction"></div>
+    <div class="tutorial-checks" id="tutorialChecks" hidden></div>
+    <div class="tutorial-status" id="tutorialStatus" hidden></div>
     <div class="tutorial-hint" id="tutorialHint"></div>
     <div class="tutorial-progress" aria-hidden="true"><span id="tutorialProgress"></span></div>
   </aside>
@@ -84,7 +89,9 @@
       <button type="button" class="row" data-view-control="DataTransportation"><span class="dot"></span>交通量・混雑</button>
       <button type="button" class="row" data-view-control="DataRail"><span class="dot"></span>鉄道利用</button>
       <button type="button" class="row" data-view-control="DataFreight"><span class="dot"></span>貨物流動</button>
-      <button type="button" class="row" data-view-control="DataUtilities"><span class="dot"></span>電力・上下水</button>
+      <button type="button" class="row" data-view-control="DataPower"><span class="dot"></span>電力</button>
+      <button type="button" class="row" data-view-control="DataWater"><span class="dot"></span>上水</button>
+      <button type="button" class="row" data-view-control="DataSewage"><span class="dot"></span>下水</button>
       <button type="button" class="row" data-view-control="DataCivic"><span class="dot"></span>公共サービス</button>
       <button type="button" class="row" data-view-control="DataEconomy"><span class="dot"></span>経済活動</button>
     </div>
@@ -94,6 +101,40 @@
       <div class="info-view-scale"><span id="infoViewMin"></span><span id="infoViewMid"></span><span id="infoViewMax"></span></div>
     </div>
   </div>
+
+  <aside id="inspectorPanel" class="side-panel" aria-live="polite" aria-label="選択対象の詳細">
+    <div class="panel-head">
+      <span>選択対象の詳細</span>
+      <div class="inspection-panel-actions">
+        <button type="button" class="inspection-mode-toggle" id="inspectionModeToggle"
+          aria-pressed="false" aria-label="分析表示に切り替える">分析</button>
+        <button class="close-x" id="inspectorClose" aria-label="詳細を閉じる">×</button>
+      </div>
+    </div>
+    <div class="inspection-body">
+      <div class="inspection-heading">
+        <div class="inspection-identity">
+          <strong id="inspectionTitle">—</strong>
+          <span id="inspectionSubtitle"></span>
+        </div>
+        <span class="inspection-status-pill" id="inspectionStatusPill">良好</span>
+      </div>
+      <div class="inspection-overview" id="inspectionOverview">
+        <strong id="inspectionStatusTitle">問題はありません</strong>
+        <span id="inspectionStatusHint">現在の利用状況と接続状態は良好です。</span>
+      </div>
+      <div class="inspection-highlights" id="inspectionHighlights"></div>
+      <div class="inspection-reasons" id="inspectionReasons" hidden></div>
+      <div class="inspection-sections" id="inspectionSections"></div>
+      <details class="inspection-technical" id="inspectionTechnical" hidden>
+        <summary>識別情報</summary>
+        <dl class="inspection-rows" id="inspectionRows"></dl>
+      </details>
+      <button type="button" class="inspection-info-view" id="inspectionInfoView" hidden>
+        周辺を情報ビューで確認
+      </button>
+    </div>
+  </aside>
 
   <div id="feedPanel" class="side-panel">
     <div class="panel-head"><span>都市フィード · 最新情報</span><button class="close-x" onclick="togglePanel('feedPanel', false)">×</button></div>
@@ -130,7 +171,7 @@
         </select>
       </label>
       <div class="rail-line-builder" id="railLineBuilder" hidden>
-        <div class="rail-line-head"><span id="railLineTitle">新しい各駅停車</span><strong class="rail-line-count" id="railLineCount">0 停車駅</strong></div>
+        <div class="rail-line-head"><span id="railLineTitle">新しい路線</span><strong class="rail-line-count" id="railLineCount">0 停車駅</strong></div>
         <div class="rail-line-guide" id="railLineGuide">最初の駅の色付き停車ポイントをクリック</div>
         <div class="rail-line-progress" aria-label="路線開業の準備状況">
           <div class="rail-line-step" id="railLineStepTrack"><i data-number="1">1</i><span>線路</span></div>
@@ -161,7 +202,7 @@
         <div class="terrain-row"><span>強さ</span><button data-terrain-setting="strength" data-delta="-1">−</button><button data-terrain-setting="strength" data-delta="1">＋</button><strong id="terrainStrengthVal">80%</strong></div>
         <div class="terrain-row"><span>減衰</span><select id="terrainFalloff"><option value="Smooth">滑らか</option><option value="Linear">線形</option><option value="Constant">一定</option></select></div>
         <div class="terrain-row"><button id="terrainUndo">↶ Undo</button><button id="terrainRedo">↷ Redo</button><button id="undergroundView">地下表示</button></div>
-        <div class="terrain-row"><span>道路</span><button id="infrastructureUndo">↶ 戻す</button><button id="infrastructureRedo">↷ やり直す</button></div>
+        <div class="terrain-row"><span>建設</span><button id="infrastructureUndo">↶ 戻す</button><button id="infrastructureRedo">↷ やり直す</button></div>
         <div class="terrain-readout" id="terrainReadout">CUT 0m³ · FILL 0m³</div>
       </div>
     </div>
@@ -201,7 +242,6 @@
 
       <div class="block vitals-block">
         <div class="vitals">
-          <div class="metric" data-chart="temp" aria-disabled="true" title="気温シミュレーションは未接続"><div class="label">気温</div><div class="value">—</div></div>
           <div class="metric" data-chart="pop"><div class="label">人口</div><div class="value">0</div></div>
           <div class="metric" data-chart="money"><div class="label">資金</div><div class="value">$0</div></div>
           <div class="metric" data-chart="net"><div class="label">収支</div><div class="value">$0/月</div></div>
@@ -215,13 +255,12 @@
       <button class="icon-btn tool" data-tool="zones"><span class="icon" data-ui-icon="Zoning" data-ui-icon-size="21"></span><span class="tip">ゾーニング</span></button>
       <button class="icon-btn tool" data-tool="terrain"><span class="icon" data-ui-icon="District" data-ui-icon-size="21"></span><span class="tip">地形編集</span></button>
       <button class="icon-btn tool" data-tool="build"><span class="icon" data-ui-icon="CivicServices" data-ui-icon-size="21"></span><span class="tip">建築・公共施設</span></button>
-      <button class="icon-btn tool" data-tool="transit"><span class="icon" data-ui-icon="Transport" data-ui-icon-size="21"></span><span class="tip">交通</span></button>
-      <button class="icon-btn tool" data-tool="districts" disabled aria-disabled="true" title="地区システムはWeb UIへ未接続"><span class="icon" data-ui-icon="District" data-ui-icon-size="21"></span><span class="tip">地区（開発予定）</span></button>
+      <button class="icon-btn tool" data-tool="transit" disabled title="集落マイルストーン達成後に利用できます"><span class="icon" data-ui-icon="Transport" data-ui-icon-size="21"></span><span class="tip">交通</span></button>
       <button class="icon-btn tool" data-tool="demolish"><span class="icon" data-ui-icon="Bulldozer" data-ui-icon-size="21"></span><span class="tip">撤去</span></button>
       <span class="tool-group-divider" aria-hidden="true"></span>
       <button class="icon-btn tool" data-tool="budget"><span class="icon" data-ui-icon="Budget" data-ui-icon-size="21"></span><span class="tip">予算</span></button>
       <button class="icon-btn tool" data-tool="stats"><span class="icon" data-ui-icon="Statistics" data-ui-icon-size="21"></span><span class="tip">グラフ</span></button>
-      <button class="icon-btn tool" data-tool="routes"><span class="icon" data-ui-icon="TransitRouteMap" data-ui-icon-size="21"></span><span class="tip">路線図</span></button>
+      <button class="icon-btn tool" data-tool="routes" disabled title="集落マイルストーン達成後に利用できます"><span class="icon" data-ui-icon="TransitRouteMap" data-ui-icon-size="21"></span><span class="tip">路線図</span></button>
     </div>
 
     <div class="block speed">
@@ -292,7 +331,7 @@
           <label>選択Element<input id="roadBuilderElementType" type="text" readonly></label>
         </div>
         <div class="road-builder-options">
-          <div><div class="win-kicker">ALLOWED MODE</div><div class="road-builder-modes" id="roadBuilderModes"><button data-mode="2">一般</button><button data-mode="4">バス</button><button data-mode="16">貨物</button><button data-mode="32">緊急</button></div></div>
+          <div><div class="win-kicker">ALLOWED MODE</div><div class="road-builder-modes" id="roadBuilderModes"><button data-mode="2">一般</button><button data-mode="16">貨物</button><button data-mode="32">緊急</button></div></div>
           <div><div class="win-kicker">ROAD EDGE</div><div class="road-builder-modes"><button data-toggle-field="access">アクセス</button><button data-toggle-field="zoning">ゾーニング</button></div></div>
         </div>
         <div class="road-builder-actions">
@@ -321,22 +360,24 @@
       <div class="win-head">
         <div>
           <div class="win-kicker">CITY FINANCE</div>
-          <h2 class="win-title">予算</h2>
+          <h2 class="win-title">財政</h2>
         </div>
         <button class="close-x" data-close-modal>×</button>
       </div>
       <div class="win-split">
         <div class="win-left" data-nav="budget">
-          <button class="side-tab active" data-pane="bud-main">予算</button>
+          <button class="side-tab active" data-pane="bud-main">予算・方針</button>
+          <button class="side-tab" data-pane="bud-month">今月の収支</button>
           <button class="side-tab" data-pane="bud-tax">税率</button>
           <button class="side-tab" data-pane="bud-maint">維持費</button>
+          <button class="side-tab" data-pane="bud-citizen">利用料・給付</button>
           <button class="side-tab" data-pane="bud-debt">債務</button>
         </div>
         <div class="win-right">
           <div class="win-pane active" id="bud-main">
             <div class="kpi-row">
               <div class="kpi"><div class="k">資金</div><div class="v" id="financeCash">—</div><div class="d" id="financeReserve">準備金 —</div></div>
-              <div class="kpi"><div class="k">会計期間収支</div><div class="v" id="financeBalance">—</div><div class="d" id="financeTotals">収入 — / 支出 —</div></div>
+              <div class="kpi"><div class="k">月次経常収支</div><div class="v" id="financeBalance">—</div><div class="d" id="financeTotals">収入 — / 支出 —</div></div>
               <div class="kpi"><div class="k">財政ストレス</div><div class="v" id="financeStress">—</div><div class="d" id="financeDebtSummary">債務 —</div></div>
             </div>
             <div class="fin-cols">
@@ -349,7 +390,41 @@
                 <div id="financeExpenseRows"></div>
               </div>
             </div>
-            <div class="note" id="financeNote">ゲーム内会計の最新値を表示します。</div>
+            <div class="note" id="financeNote">現在の税率と運営費による月次見込みです。建設費は含みません。</div>
+          </div>
+          <div class="win-pane" id="bud-month">
+            <div class="month-head">
+              <div class="month-period"><span>会計期間</span><strong id="monthPeriod">—</strong></div>
+              <div class="month-status" id="monthStatus">進行中</div>
+            </div>
+            <div class="kpi-row month-kpis">
+              <div class="kpi"><div class="k">月初資金</div><div class="v" id="monthOpeningCash">—</div><div class="d">今月の開始時点</div></div>
+              <div class="kpi"><div class="k">現在資金</div><div class="v" id="monthCurrentCash">—</div><div class="d" id="monthImmediateNet">臨時収支 —</div></div>
+              <div class="kpi"><div class="k">月末予測</div><div class="v" id="monthForecastCash">—</div><div class="d" id="monthForecastNet">経常収支 —</div></div>
+            </div>
+            <div class="month-flow-grid">
+              <section class="month-card">
+                <h3>今月の資金移動</h3>
+                <div class="month-flow-row"><span>建設費</span><strong id="monthConstruction">—</strong></div>
+                <div class="month-flow-row"><span>市債発行・借入</span><strong id="monthBorrowing">—</strong></div>
+                <div class="month-flow-row"><span>繰上償還</span><strong id="monthDebtRepayment">—</strong></div>
+                <div class="month-flow-row"><span>準備金移動</span><strong id="monthReserveTransfer">—</strong></div>
+              </section>
+              <section class="month-card">
+                <h3>前月実績</h3>
+                <div class="month-flow-row"><span>経常収支</span><strong id="previousRecurringNet">—</strong></div>
+                <div class="month-flow-row"><span>建設費</span><strong id="previousConstruction">—</strong></div>
+                <div class="month-flow-row"><span>資金増減</span><strong id="previousCashChange">—</strong></div>
+                <div class="month-flow-row"><span>月末資金</span><strong id="previousClosingCash">—</strong></div>
+              </section>
+            </div>
+            <section class="month-ledger">
+              <div class="fin-head"><span>今月の取引明細</span><span id="monthTransactionCount">0件</span></div>
+              <div id="monthTransactionRows" class="month-transaction-rows">
+                <div class="month-empty">今月の臨時取引はありません</div>
+              </div>
+            </section>
+            <div class="note">税収・運営費・定期返済は月末に確定します。建設費、市債、繰上償還は実行時に資金へ反映されます。</div>
           </div>
           <div class="win-pane" id="bud-tax">
             <div class="tax-groups">
@@ -373,69 +448,85 @@
             </section>
             <div class="policy-lag-note">実効予算が施設の処理能力と運営費へ反映されます。変更直後は移行中としてAdvisorが追跡します。</div>
           </div>
+          <div class="win-pane" id="bud-citizen">
+            <div class="citizen-policy-head">
+              <div><span>医療利用料収入</span><strong id="citizenFeeRevenue">—</strong></div>
+              <div><span>生活支援支出</span><strong id="citizenSupportExpense">—</strong></div>
+              <div><span>差引</span><strong id="citizenPolicyNet">—</strong></div>
+            </div>
+            <div class="citizen-policy-grid">
+              <section class="tax-group">
+                <h3>所得別 医療利用料</h3>
+                <p class="citizen-policy-copy">100%は現在の1受診あたり医療費に相当します。高い利用料ほど受診控えが増えます。</p>
+                <div class="citizen-row fee" data-citizen-tier="0"><span>低所得</span><input type="range" min="0" max="200" step="5" value="50"><strong>50%</strong><em class="policy-effective">実効 50%</em></div>
+                <div class="citizen-row fee" data-citizen-tier="1"><span>中所得</span><input type="range" min="0" max="200" step="5" value="100"><strong>100%</strong><em class="policy-effective">実効 100%</em></div>
+                <div class="citizen-row fee" data-citizen-tier="2"><span>高所得</span><input type="range" min="0" max="200" step="5" value="150"><strong>150%</strong><em class="policy-effective">実効 150%</em></div>
+                <div class="access-table" id="healthcareAccessRows"></div>
+              </section>
+              <section class="tax-group">
+                <h3>所得別 生活支援</h3>
+                <p class="citizen-policy-copy">市民1人へ毎月支給します。対象人口に比例して支出へ計上されます。</p>
+                <div class="citizen-row support" data-citizen-tier="0"><span>低所得</span><input type="range" min="0" max="500" step="5" value="0"><strong>$0</strong><em class="policy-effective">実効 $0</em></div>
+                <div class="citizen-row support" data-citizen-tier="1"><span>中所得</span><input type="range" min="0" max="500" step="5" value="0"><strong>$0</strong><em class="policy-effective">実効 $0</em></div>
+                <div class="citizen-row support" data-citizen-tier="2"><span>高所得</span><input type="range" min="0" max="500" step="5" value="0"><strong>$0</strong><em class="policy-effective">実効 $0</em></div>
+                <div class="citizen-policy-warning" id="citizenPolicyWarning">利用料収入と給付支出は次の会計更新で反映されます。</div>
+              </section>
+            </div>
+            <div class="policy-lag-note">所得階層ごとの人口・受診行動を使って月次収支を計算します。決定値には他の財政政策と同じ反映遅延があります。</div>
+          </div>
           <div class="win-pane" id="bud-debt">
             <div class="kpi-row">
               <div class="kpi"><div class="k">債務残高</div><div class="v" id="debtBal">—</div><div class="d" id="debtGdp">収入比 —</div></div>
               <div class="kpi"><div class="k">財政健全度</div><div class="v" id="debtRate">—</div><div class="d">実会計値から算出</div></div>
               <div class="kpi"><div class="k">返済額</div><div class="v" id="debtPay">—</div><div class="d">利息 — / 元金 —</div></div>
             </div>
-            <div class="note" id="debtActualNote">借入・借換・任意返済の操作はまだシミュレーションへ接続されていません。</div>
-            <div class="ceiling" hidden>
-              <div class="ceiling-top"><span>債務上限 $80.0M</span><span id="debtUsed">使用 51.5%</span></div>
+            <div class="note" id="debtActualNote">市債は固定利率です。発行額は現金へ入り、利払い・満期償還・繰上償還は実会計へ反映されます。</div>
+            <div class="ceiling">
+              <div class="ceiling-top"><span id="debtCeilingLabel">債務上限 —</span><span id="debtUsed">使用 —</span></div>
               <div class="ceiling-bar"><i id="debtUsedBar"></i></div>
             </div>
-            <div class="debt-grid" hidden>
+            <div class="debt-grid">
               <div>
                 <table class="bond-table">
                   <thead>
-                    <tr><th>銘柄</th><th>用途</th><th>残高</th><th>利率</th><th>償還</th></tr>
+                    <tr><th>銘柄</th><th>状態</th><th>残高</th><th>利率</th><th>残存</th></tr>
                   </thead>
-                  <tbody id="bondBody">
-                    <tr data-bal="8.4" data-rate="3.1"><td>蘇我 2026</td><td><span class="bond-tag warn">満期近</span></td><td>$8.4M</td><td>3.1%</td><td>2026/03</td></tr>
-                    <tr data-bal="12.1" data-rate="3.6"><td>蘇我 2028</td><td><span class="bond-tag">道路</span></td><td>$12.1M</td><td>3.6%</td><td>2028/09</td></tr>
-                    <tr data-bal="14.8" data-rate="4.2"><td>蘇我 2030</td><td><span class="bond-tag">病院</span></td><td>$14.8M</td><td>4.2%</td><td>2030/12</td></tr>
-                    <tr data-bal="5.9" data-rate="4.8"><td>復興 2032</td><td><span class="bond-tag ok">復興</span></td><td>$5.9M</td><td>4.8%</td><td>2032/06</td></tr>
-                  </tbody>
+                  <tbody id="bondBody"><tr><td colspan="5">発行済み市債はありません</td></tr></tbody>
                 </table>
                 <div class="debt-actions">
-                  <button type="button" data-debt="pay">繰上償還</button>
-                  <button type="button" data-debt="refi">借換</button>
+                  <button type="button" data-debt="pay" disabled>選択銘柄を繰上償還</button>
+                  <button type="button" data-debt="refi" disabled>選択銘柄を借換</button>
                 </div>
-                <div class="debt-log" id="debtLog">次の利払い 2030/11/01 · 特約: BBB+ 割れで +0.5%</div>
+                <div class="debt-log" id="debtLog" role="status" aria-live="polite">銘柄を選択すると償還・借換えできます。</div>
               </div>
               <div>
                 <div class="debt-card">
                   <h3>債券市場</h3>
-                  <div class="issue-row"><span>投資家需要</span><strong>強い</strong></div>
-                  <div class="demand-bar"><i style="width:78%;background:linear-gradient(90deg,#50d47b,#37c7ff)"></i></div>
+                  <div class="issue-row"><span>発行可能額</span><strong id="debtCapacity">—</strong></div>
+                  <div class="issue-row"><span>債務上限</span><strong id="debtCeilingMarket">—</strong></div>
                   <div class="issue-row"><span>提示金利</span><strong id="offerRate">4.6%</strong></div>
-                  <div class="issue-row"><span>投資家構成</span><span>年金 42% · 銀行 31% · 個人 27%</span></div>
                 </div>
                 <div class="debt-card">
                   <h3>新規発行</h3>
-                  <div class="issue-row"><span>発行額</span><strong id="issueAmt">$5.0M</strong></div>
-                  <input type="range" id="issueRange" min="10" max="200" value="50" step="10">
+                  <div class="issue-row"><span>発行額</span><strong id="issueAmt">$1,000</strong></div>
+                  <input type="range" id="issueRange" min="100" max="10000" value="1000" step="100">
                   <div class="issue-terms">
                     <button type="button" data-term="5">5年</button>
                     <button type="button" class="active" data-term="10">10年</button>
                     <button type="button" data-term="20">20年</button>
                   </div>
-                  <div class="issue-row"><span>月次負担</span><strong id="issueCost">+$22,917</strong></div>
+                  <div class="issue-row"><span>期間利払い</span><strong id="issueCost">—</strong></div>
                   <button type="button" class="issue-go" id="issueGo">市債を発行</button>
                 </div>
                 <div class="debt-card">
                   <h3>格付け要因</h3>
-                  <div class="factor-row"><span>税収安定</span><div class="factor-bar"><i style="width:72%;background:#50d47b"></i></div><span>72</span></div>
-                  <div class="factor-row"><span>流動性</span><div class="factor-bar"><i style="width:64%;background:#37c7ff"></i></div><span>64</span></div>
-                  <div class="factor-row"><span>成長</span><div class="factor-bar"><i style="width:41%;background:#ffb347"></i></div><span>41</span></div>
-                  <div class="factor-row"><span>政治</span><div class="factor-bar"><i style="width:55%;background:#c984ff"></i></div><span>55</span></div>
+                  <div class="issue-row"><span>財政ストレス</span><strong id="bondStress">—</strong></div>
+                  <div class="issue-row"><span>債務 / 年間収入</span><strong id="bondDebtRatio">—</strong></div>
+                  <div class="issue-row"><span>手元資金</span><strong id="bondCash">—</strong></div>
                 </div>
                 <div class="debt-card">
                   <h3>償還カレンダー</h3>
-                  <div class="cal-row"><span class="when">11/01</span><span>全銘柄 利払い</span><strong>$862</strong></div>
-                  <div class="cal-row"><span class="when">2026/03</span><span>蘇我 2026 満期</span><strong>$8.4M</strong></div>
-                  <div class="cal-row"><span class="when">2028/09</span><span>蘇我 2028 満期</span><strong>$12.1M</strong></div>
-                  <div class="cal-row"><span class="when">2030/12</span><span>蘇我 2030 満期</span><strong>$14.8M</strong></div>
+                  <div id="bondCalendar"><div class="cal-row"><span class="when">—</span><span>発行済み市債なし</span><strong>—</strong></div></div>
                 </div>
               </div>
             </div>
@@ -453,7 +544,7 @@
             </div>
           </div>
           <div class="stack-net">
-            <div class="k">現在の会計収支</div>
+            <div class="k">月次経常収支</div>
             <div class="v" id="liveNet">$0</div>
           </div>
           <div class="budget-tip" id="budgetTip"></div>
@@ -587,11 +678,9 @@
           </div>
           <button class="side-tab" data-chart="jobs">求人・雇用</button>
           <div class="side-sub" id="jobSubs" data-chart-owner="jobs">
-            <button class="side-subtab" data-series="jobsResidentialAvailable" title="住宅用途の求人。在宅雇用は未実装のため現在は0です">求人 R</button>
             <button class="side-subtab active" data-series="jobsCommercialAvailable">求人 C</button>
             <button class="side-subtab" data-series="jobsIndustrialAvailable">求人 I</button>
             <button class="side-subtab" data-series="jobsOfficeAvailable">求人 O</button>
-            <button class="side-subtab" data-series="jobsResidentialFilled" title="住宅用途の雇用。在宅雇用は未実装のため現在は0です">雇用済 R</button>
             <button class="side-subtab active" data-series="jobsCommercialFilled">雇用済 C</button>
             <button class="side-subtab" data-series="jobsIndustrialFilled">雇用済 I</button>
             <button class="side-subtab" data-series="jobsOfficeFilled">雇用済 O</button>
@@ -675,53 +764,7 @@
           <button class="side-tab active" data-filter="all">すべて</button>
         </div>
         <div class="win-right">
-          <div class="adv-list" id="advList" aria-busy="true">
-            <div class="adv-card danger" data-cat="住宅" data-region="midtown">
-              <div class="adv-ico">⌂</div>
-              <div>
-                <div class="adv-who">住宅 · Midtown</div>
-                <div class="adv-ttl">Midtown の住宅不足が成長を止めている</div>
-                <div class="adv-txt">価格は前月比 12% 上昇。低〜中密度住宅を Route 4 沿いに足さないと、税収の伸びより転出が先に来る。</div>
-              </div>
-              <button class="adv-act" data-act="zones">住宅を増やす</button>
-            </div>
-            <div class="adv-card danger" data-cat="医療" data-region="central midtown">
-              <div class="adv-ico">✚</div>
-              <div>
-                <div class="adv-who">医療 · Central</div>
-                <div class="adv-ttl">Central Hospital が定員の 118%</div>
-                <div class="adv-txt">救急待ち 47 分。病床 320 のままだと、近隣の住宅を増やしても病院がボトルネックになる。</div>
-              </div>
-              <button class="adv-act" data-act="emergency">病院を拡張</button>
-            </div>
-            <div class="adv-card warn" data-cat="交通" data-region="route4 west">
-              <div class="adv-ico">🚗</div>
-              <div>
-                <div class="adv-who">交通 · Route 4</div>
-                <div class="adv-ttl">Route 4 が容量の 112%</div>
-                <div class="adv-txt">West Industrial への通勤が乗用車に偏っている。車線追加より、バス本数と並行路線の方が効く。</div>
-              </div>
-              <button class="adv-act" data-act="transit">公共交通を強化</button>
-            </div>
-            <div class="adv-card warn" data-cat="財政" data-region="all">
-              <div class="adv-ico">▤</div>
-              <div>
-                <div class="adv-who">財政 · 全市</div>
-                <div class="adv-ttl">市債利回り 4.2% は警告域</div>
-                <div class="adv-txt">補正の連発がリスクプレミアムを上げている。医療と交通は投資、減税と維持費カットは逆効果。</div>
-              </div>
-              <button class="adv-act" data-act="budget">予算を見る</button>
-            </div>
-            <div class="adv-card warn" data-cat="雇用" data-region="west">
-              <div class="adv-ico">◔</div>
-              <div>
-                <div class="adv-who">雇用 · West Industrial</div>
-                <div class="adv-ttl">失業率が 8.4% まで上昇</div>
-                <div class="adv-txt">輸出停滞に加え、通勤時間の悪化が求職圏を狭めている。職業訓練とバス接続が先に効く。</div>
-              </div>
-              <button class="adv-act" data-act="transit">交通を見る</button>
-            </div>
-          </div>
+          <div class="adv-list" id="advList" aria-busy="true"></div>
           <div class="adv-empty" id="advEmpty">この条件に該当する提言はありません。</div>
         </div>
       </div>
@@ -804,7 +847,6 @@
       <button type="button" class="menu-item" data-menu="setting">設定</button>
       <button type="button" class="menu-item" data-menu="save">保存</button>
       <button type="button" class="menu-item" data-menu="load">読み込み</button>
-      <button type="button" class="menu-item" data-menu="mods" disabled title="準備中">MOD（準備中）</button>
       <button type="button" class="menu-item" data-menu="exit">終了</button>
       <div id="exitChoices" hidden>
         <button type="button" class="menu-item" data-menu="exitDesktop">デスクトップへ戻る</button>
@@ -823,15 +865,43 @@
       <div class="menu-note">読み込むと、現在の未保存の変更は失われます。</div>
     </div>
   </div>
+  <section class="system-layer" id="tutorialLibraryLayer" hidden role="dialog" aria-modal="true" aria-label="チュートリアルを選ぶ">
+    <div class="system-window tutorial-library-window">
+      <div class="system-window-head"><span>Metroplex — Tutorial Library</span><span>チュートリアル</span></div>
+      <div class="system-window-body">
+        <div class="system-kicker">学びたい内容を選択 / SELECT A COURSE</div>
+        <div class="tutorial-course-list">
+          <button class="tutorial-course" data-tutorial-course="FirstSteps">
+            <span class="tutorial-course-meta">3ステップ · 約5分</span>
+            <strong>基本操作</strong>
+            <span>カメラ、道路建設、住宅ゾーニング</span>
+          </button>
+          <button class="tutorial-course" data-tutorial-course="CityFoundation">
+            <span class="tutorial-course-meta">7ステップ · 約15分</span>
+            <strong>都市基盤</strong>
+            <span>基本操作に加え、電気・上水・下水を整えて最初の住民を迎える</span>
+          </button>
+          <button class="tutorial-course recommended" data-tutorial-course="FirstCity">
+            <span class="tutorial-course-meta">12ステップ · 約30分 · おすすめ</span>
+            <strong>はじめての都市</strong>
+            <span>都市基盤、調査、情報ビュー、財政、公共サービス、鉄道開業まで</span>
+          </button>
+        </div>
+        <div class="system-note">選んだコース用の新しい都市を作成します。通常の「新しい都市」ではチュートリアルは始まりません。</div>
+        <div class="system-actions"><button class="system-btn" data-tutorial-library-close>戻る</button></div>
+      </div>
+    </div>
+  </section>
   <section class="system-layer" id="newWorldLayer" hidden role="dialog" aria-modal="true" aria-label="新しい都市">
     <div class="system-window">
       <div class="system-window-head"><span>Metroplex — New World</span><span>新しい都市</span></div>
       <div class="system-window-body">
-        <div class="system-kicker">都市生成設定 / WORLD GENERATION</div>
+        <div class="system-kicker" id="newWorldKicker">都市生成設定 / WORLD GENERATION</div>
         <div class="system-row"><span class="system-label">地形プリセット</span><div class="system-controls"><button class="system-btn" data-system-control="NewGameTerrainPrev">◀</button><strong class="system-value" id="newWorldTerrain">—</strong><button class="system-btn" data-system-control="NewGameTerrainNext">▶</button></div></div>
         <div class="system-row"><span class="system-label">ワールドシード</span><div class="system-controls"><strong class="system-value" id="newWorldSeed">—</strong><button class="system-btn" data-system-control="NewGameSeedReroll">再生成</button></div></div>
+        <div class="system-row"><span class="system-label">難易度</span><div class="system-controls"><button class="system-btn" data-new-game-difficulty="Easy">Easy</button><button class="system-btn" data-new-game-difficulty="Normal">Normal</button><button class="system-btn" data-new-game-difficulty="Hard">Hard</button></div></div>
         <div class="system-row"><span class="system-label">水位</span><div class="system-controls"><button class="system-btn" id="newWorldWaterDown" data-system-control="NewGameWaterDown">−</button><strong class="system-value" id="newWorldWater">—</strong><button class="system-btn" id="newWorldWaterUp" data-system-control="NewGameWaterUp">＋</button></div></div>
-        <div class="system-note">空の都市として開始します。道路、公共設備、ゾーンは引き継がれません。</div>
+        <div class="system-note" id="newWorldNote">空の都市として開始します。道路、公共設備、ゾーンは引き継がれません。</div>
         <div class="system-actions"><button class="system-btn" data-system-control="NewGameCancel">キャンセル</button><button class="system-btn primary" data-system-control="NewGameConfirm">都市を作成</button></div>
       </div>
     </div>
@@ -849,6 +919,10 @@
         <div class="system-row"><span class="system-label">カメラ移動速度</span><div class="system-controls"><button class="system-btn" data-system-control="SettingsPanDown">−</button><strong class="system-value" id="settingsPanSpeed">—</strong><button class="system-btn" data-system-control="SettingsPanUp">＋</button></div></div>
         <div class="system-row"><span class="system-label">ズーム速度</span><div class="system-controls"><button class="system-btn" data-system-control="SettingsZoomDown">−</button><strong class="system-value" id="settingsZoomSpeed">—</strong><button class="system-btn" data-system-control="SettingsZoomUp">＋</button></div></div>
         <div class="system-row"><span class="system-label">操作</span><div class="system-controls"><button class="system-btn" id="settingsEdgeScroll" data-system-control="SettingsEdgeScroll">エッジスクロール —</button><button class="system-btn" id="settingsMute" data-system-control="SettingsMute">音声 —</button></div></div>
+        <div class="system-row"><span class="system-label">Master</span><div class="system-controls"><input id="settingsMasterVolume" data-audio-channel="master" type="range" min="0" max="1" step="0.05"><strong class="system-value" data-audio-value="master">100%</strong></div></div>
+        <div class="system-row"><span class="system-label">BGM</span><div class="system-controls"><input id="settingsMusicVolume" data-audio-channel="music" type="range" min="0" max="1" step="0.05"><strong class="system-value" data-audio-value="music">60%</strong></div></div>
+        <div class="system-row"><span class="system-label">SE</span><div class="system-controls"><input id="settingsEffectsVolume" data-audio-channel="effects" type="range" min="0" max="1" step="0.05"><strong class="system-value" data-audio-value="effects">100%</strong></div></div>
+        <div class="system-row"><span class="system-label">Environment</span><div class="system-controls"><input id="settingsAmbientVolume" data-audio-channel="ambient" type="range" min="0" max="1" step="0.05"><strong class="system-value" data-audio-value="ambient">80%</strong></div></div>
         <div class="system-row"><span class="system-label">オートセーブ間隔</span><div class="system-controls"><button class="system-btn" data-system-control="SettingsAutosaveDown">−</button><strong class="system-value" id="settingsAutosave">—</strong><button class="system-btn" data-system-control="SettingsAutosaveUp">＋</button></div></div>
         <div class="system-note" id="settingsSystemNote">変更は即時反映されます。F11でもフルスクリーンを切り替えられます。「保存」で次回起動時にも適用します。</div>
         <div class="system-actions"><button class="system-btn" data-system-control="SettingsBack">戻る</button><button class="system-btn primary" data-system-control="SettingsSave" id="settingsSystemSave">保存</button></div>
@@ -869,7 +943,7 @@
 </div>
 
 <script src="legacy/app.js"></script>
-<button id="assetBuilderOpen" style="position:fixed;left:18px;top:128px;z-index:10;background:#2b3e49;color:#f0f2e9;border:1px solid;border-color:#78909d #0b141a #0b141a #78909d;border-radius:2px;padding:7px 11px;box-shadow:2px 2px 0 #0009;font:13px Tahoma,sans-serif">アセット</button>
+<button id="assetBuilderOpen" hidden aria-hidden="true">アセット</button>
 <section id="assetBuilderModal" hidden style="position:fixed;top:0;right:0;bottom:0;width:min(680px,56vw);z-index:80;background:#22323c;color:#f0f2e9;border-left:2px solid #78909d;padding:20px;box-shadow:-8px 0 0 #0009;font:13px Tahoma,sans-serif;overflow:auto">
 
   <header style="display:flex;justify-content:space-between;align-items:center"><h2 style="margin:0">アセットビルダー · Phase 1</h2><button id="assetBuilderClose" aria-label="アセットビルダーを閉じる">×</button></header>
@@ -893,7 +967,7 @@
         <div class="asset-grid3"><label>反射率 <input name="facadeReflectivity" type="number" min="0" max="1" step=".01"></label><label>粗さ <input name="facadeRoughness" type="number" min="0" max="1" step=".01"></label><label>発光 <input name="facadeEmission" type="number" min="0" max="1000" step=".01"></label><label>テクスチャ実寸(m) <input name="facadeTextureScale" type="number" min=".01" step=".1"></label><label>透過方式 <select name="facadeAlphaMode"><option value="0">不透明</option><option value="1">マスク / 切り抜き</option></select></label><label>透過しきい値 <input name="facadeAlphaCutoff" type="number" min="0" max="1" step=".05"></label><label style="display:flex;align-items:center;gap:6px;margin-top:18px"><input name="facadeDoubleSided" type="checkbox" style="width:auto">両面表示</label><label>色 R <input name="facadeR" type="number" min="0" max="1" step=".05"></label><label>色 G <input name="facadeG" type="number" min="0" max="1" step=".05"></label><label>色 B <input name="facadeB" type="number" min="0" max="1" step=".05"></label></div>
       </fieldset>
       <div id="assetBuilderMetrics" style="color:#9db9ae">オブジェクト 0</div><div id="assetBuilderStatus">プロジェクト未選択</div><div class="asset-actions"><button type="button" data-asset-action="preview">プレビュー / 検証</button><button type="button" data-asset-action="save">プロジェクト保存</button><button type="button" data-asset-action="saveAs">別名保存</button><button type="button" data-asset-action="publish">実行用にビルド</button><button type="button" data-asset-action="place">完成物を配置</button></div>
-      <fieldset><legend>鉄道用プリセット</legend><div id="railPresetStatus" style="color:#9ddbb8;min-height:18px">未生成</div><div class="asset-actions"><button type="button" data-asset-action="generateStation">駅を生成</button><button type="button" data-asset-action="loadStationPreset">駅を再読込</button><button type="button" data-asset-action="clearStationPreset">駅を削除</button><button type="button" data-asset-action="generateTrain">列車を生成</button><button type="button" data-asset-action="loadTrainPreset">列車を再読込</button><button type="button" data-asset-action="clearTrainPreset">列車を削除</button></div></fieldset>
+      <fieldset><legend>列車プリセット</legend><div id="railPresetStatus" style="color:#9ddbb8;min-height:18px">未生成</div><div class="asset-actions"><button type="button" data-asset-action="generateTrain">列車を生成</button><button type="button" data-asset-action="loadTrainPreset">列車を再読込</button><button type="button" data-asset-action="clearTrainPreset">列車を削除</button></div></fieldset>
     </form>
   </div>
 </section>

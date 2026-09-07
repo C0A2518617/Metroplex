@@ -1,4 +1,5 @@
 #pragma once
+#include "engine/persistence/load_memory_budget.h"
 
 #include "engine/building/parcel_building.h"
 
@@ -11,7 +12,7 @@
 namespace metroplex::persistence {
 
 inline constexpr std::uint64_t BuildingSaveMagic = 0x4D504C584255494CULL; // MPLXBUIL
-inline constexpr std::uint32_t BuildingSaveVersion = 2U;
+inline constexpr std::uint32_t BuildingSaveVersion = 3U;
 
 enum class BuildingSaveErrorCode : std::uint8_t { None, Io, BadMagic, UnsupportedVersion, Truncated, Bounds, ChecksumMismatch, InvalidState };
 struct BuildingSaveError { BuildingSaveErrorCode code = BuildingSaveErrorCode::None; std::string message; };
@@ -22,6 +23,6 @@ bool encode_building_state(const building::ParcelBuildingPersistentState& state,
     std::vector<std::uint8_t>& bytes, BuildingSaveError* error = nullptr);
 bool decode_building_state(std::span<const std::uint8_t> bytes,
     building::ParcelBuildingPersistentState& state, BuildingSaveError* error = nullptr,
-    std::uint32_t version = BuildingSaveVersion);
+    std::uint32_t version = BuildingSaveVersion, LoadMemoryBudget* budget = nullptr);
 
 } // namespace metroplex::persistence

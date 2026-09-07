@@ -51,6 +51,7 @@ struct PixelInput {
     nointerpolation uint roadFlags : TEXCOORD4;
     float4 materialTint : TEXCOORD5;
     nointerpolation uint assetMaterial : TEXCOORD6;
+    float3 cameraRelativePosition : TEXCOORD7;
 };
 
 cbuffer CameraConstants : register(b0) {
@@ -66,6 +67,8 @@ cbuffer CameraConstants : register(b0) {
 cbuffer RoadTextureConstants : register(b1) { uint roadTextureSliceCount; };
 Texture2DArray roadTextures : register(t0);
 Texture2D<float> directionalShadow : register(t1);
+Texture2D<float4> opaqueScene : register(t2);
+Texture2D<float> opaqueDepth : register(t3);
 SamplerState roadTextureSampler : register(s0);
 SamplerComparisonState shadowSampler : register(s1);
 
@@ -81,6 +84,12 @@ cbuffer TerrainMaterialConstants : register(b2) {
     float clipMaxX;
     float clipMaxZ;
 };
+
+// Water is drawn in its own pass with clipping disabled, so the last four
+// terrain constants safely carry water-only camera/time data without growing
+// the already full 64-DWORD root signature.
+#define cameraEyeRelative float3(clipMinX, clipMinZ, clipMaxX)
+#define waterAnimationTime clipMaxZ
 
 cbuffer SceneLightConstants : register(b3) {
     float4 lightRow0;
@@ -145,6 +154,53 @@ float water_hash01(float2 world, uint seed, float scale) {
     return lerp(lerp(a, b, t.x), lerp(c, d, t.x), t.y);
 }
 
+float2 water_scene_dimensions() {
+    uint width, height;
+    opaqueScene.GetDimensions(width, height);
+    return float2(max(width, 1U), max(height, 1U));
+}
+
+float4 load_opaque_scene(float2 uv) {
+    const float2 dimensions = water_scene_dimensions();
+    const int2 pixel = int2(clamp(uv * dimensions, float2(0.0f, 0.0f), dimensions - 1.0f));
+    return opaqueScene.Load(int3(pixel, 0));
+}
+
+float load_opaque_depth(float2 uv) {
+    uint width, height;
+    opaqueDepth.GetDimensions(width, height);
+    const float2 dimensions = float2(max(width, 1U), max(height, 1U));
+    const int2 pixel = int2(clamp(uv * dimensions, float2(0.0f, 0.0f), dimensions - 1.0f));
+    return opaqueDepth.Load(int3(pixel, 0));
+}
+
+bool trace_water_reflection(float3 origin, float3 direction, out float3 reflection) {
+    const int maximumSteps = shadowQuality > 1.5f ? 28 : (shadowQuality > 0.5f ? 18 : 10);
+    float distanceAlongRay = max(0.65f, cameraWorldHeight * 0.0025f);
+    const float maximumDistance = clamp(cameraWorldHeight * 1.35f, 80.0f, 1800.0f);
+    [loop] for (int step = 0; step < 28; ++step) {
+        if (step >= maximumSteps || distanceAlongRay > maximumDistance) break;
+        const float3 rayPosition = origin + direction * distanceAlongRay;
+        const float4 world = float4(rayPosition, 1.0f);
+        const float4 clip = float4(dot(cameraRow0, world), dot(cameraRow1, world),
+            dot(cameraRow2, world), dot(cameraRow3, world));
+        if (clip.w <= 0.0f) break;
+        const float3 ndc = clip.xyz / clip.w;
+        const float2 uv = float2(ndc.x * 0.5f + 0.5f, 0.5f - ndc.y * 0.5f);
+        if (any(uv <= 0.002f) || any(uv >= 0.998f)) break;
+        const float sceneDepth = load_opaque_depth(uv);
+        const float delta = ndc.z - sceneDepth;
+        const float thickness = 0.0018f + distanceAlongRay / maximumDistance * 0.009f;
+        if (sceneDepth < 0.9998f && delta >= -0.001f && delta <= thickness) {
+            reflection = load_opaque_scene(uv).rgb;
+            return true;
+        }
+        distanceAlongRay += max(0.75f, distanceAlongRay * 0.16f);
+    }
+    reflection = 0.0f.xxx;
+    return false;
+}
+
 PixelInput main(VertexInput input) {
     PixelInput output;
     float3 relative = input.position;
@@ -166,7 +222,22 @@ PixelInput main(VertexInput input) {
     output.roadFlags = input.roadFlags;
     output.materialTint = input.vertexColor;
     output.assetMaterial = input.assetMaterial;
+    // Interpolate the small camera-relative coordinates independently. Taking
+    // derivatives after interpolation of absolute map coordinates loses the
+    // sub-pixel differences on distant lots, turning flat walls into speckles.
+    output.cameraRelativePosition = relative;
     return output;
+}
+
+float3 surfaceNormal(PixelInput input) {
+    const float3 dx = ddx(input.cameraRelativePosition);
+    const float3 dy = ddy(input.cameraRelativePosition);
+    const float3 crossProduct = cross(dx, dy);
+    // Keep degenerate/sub-pixel triangles finite as well as vertical walls
+    // stable. Preserve the existing upward convention for two-sided meshes.
+    float3 normal = crossProduct * rsqrt(max(dot(crossProduct, crossProduct), 1.0e-20f));
+    if (normal.y < -0.01f) normal = -normal;
+    return normal;
 }
 
 float antialiasedBand(float value, float center, float halfWidth) {
@@ -192,17 +263,36 @@ float directionalShadowFactor(float3 worldPosition, float3 normal) {
     if (clip.z <= 0.0f || clip.z >= 1.0f || any(uv < 0.0f) || any(uv > 1.0f)) return 1.0f;
     const float normalBias = 0.00045f + (1.0f - saturate(dot(normal, sunDirection))) * 0.0012f;
     float visibility = 0.0f;
-    float samples = 0.0f;
-    const int radius = shadowQuality > 1.5f ? 2 : 1;
-    [loop] for (int y = -radius; y <= radius; ++y) {
-        [loop] for (int x = -radius; x <= radius; ++x) {
-            if (shadowQuality < 0.5f && (x == 0 || y == 0)) continue;
-            visibility += directionalShadow.SampleCmpLevelZero(shadowSampler,
-                uv + float2(x, y) * shadowTexelSize, clip.z - normalBias);
-            samples += 1.0f;
+    // Fixed quality kernels preserve tap positions, count and summation order.
+    if (shadowQuality > 1.5f) {
+        [unroll] for (int y = -2; y <= 2; y += 1) {
+            [unroll] for (int x = -2; x <= 2; x += 1) {
+                visibility += directionalShadow.SampleCmpLevelZero(shadowSampler,
+                    uv + float2(x, y) * shadowTexelSize, clip.z - normalBias);
+            }
         }
+        visibility /= 25.0f;
     }
-    return lerp(1.0f, visibility / max(samples, 1.0f), shadowStrength);
+    else if (shadowQuality < 0.5f) {
+        [unroll] for (int y = -1; y <= 1; y += 2) {
+            [unroll] for (int x = -1; x <= 1; x += 2) {
+                visibility += directionalShadow.SampleCmpLevelZero(shadowSampler,
+                    uv + float2(x, y) * shadowTexelSize, clip.z - normalBias);
+            }
+        }
+        visibility /= 4.0f;
+    }
+    else {
+        [unroll] for (int y = -1; y <= 1; y += 1) {
+            [unroll] for (int x = -1; x <= 1; x += 1) {
+                visibility += directionalShadow.SampleCmpLevelZero(shadowSampler,
+                    uv + float2(x, y) * shadowTexelSize, clip.z - normalBias);
+            }
+        }
+        visibility /= 9.0f;
+    }
+
+    return lerp(1.0f, visibility, shadowStrength);
 }
 
 float3 roadMaterial(PixelInput input) {
@@ -213,14 +303,17 @@ float3 roadMaterial(PixelInput input) {
     const float lateral = input.roadCoordinates.x;
     const float longitudinal = input.roadCoordinates.y;
     const bool junction = (input.roadFlags & 1U) != 0U;
-    if (junction) asphalt = lerp(float3(0.17f, 0.18f, 0.185f),
+    if (junction) asphalt = lerp(float3(0.205f, 0.210f, 0.210f),
         input.materialTint.rgb, saturate(input.materialTint.a));
     const float detailFade = 1.0f - smoothstep(80.0f, 280.0f, cameraWorldHeight);
     const uint roadSeed = seedLo ^ (seedHi * 0x9e3779b9U) ^ 0x51f15e5dU;
-    const float asphaltGrain = water_hash01(input.worldPosition.xz, roadSeed, 0.28f) - 0.5f;
-    const float asphaltPatch = water_hash01(input.worldPosition.xz + float2(13.7f, -9.1f),
-        roadSeed ^ 0x85ebca6bU, 3.2f) - 0.5f;
-    asphalt *= 1.0f + detailFade * (asphaltGrain * 0.075f + asphaltPatch * 0.10f);
+    float asphaltPatch = 0.0f;
+    [branch] if (detailFade > 0.0f) {
+        const float asphaltGrain = water_hash01(input.worldPosition.xz, roadSeed, 0.28f) - 0.5f;
+        asphaltPatch = water_hash01(input.worldPosition.xz + float2(13.7f, -9.1f),
+            roadSeed ^ 0x85ebca6bU, 3.2f) - 0.5f;
+        asphalt *= 1.0f + detailFade * (asphaltGrain * 0.075f + asphaltPatch * 0.10f);
+    }
     if (roadTextureSliceCount >= 3U && detailFade > 0.0f) {
         const float3 asphaltTexture = roadTextures.Sample(roadTextureSampler,
             float3(input.worldPosition.xz / 3.6f, 0.0f)).rgb;
@@ -332,7 +425,15 @@ float3 roadMaterial(PixelInput input) {
                 const float paintLuma = dot(paintTexture, float3(0.299f, 0.587f, 0.114f));
                 markingColor *= lerp(1.0f, 0.72f + paintLuma * 0.34f, detailFade * 0.55f);
             }
-            bandColor = lerp(asphalt, markingColor, mask * max(detailFade, 0.28f));
+            // Paint smaller than a pixel must fade before the mesh LOD drops
+            // it, otherwise camera motion turns it into temporal glitter.
+            float markingVisibility = 1.0f - smoothstep(240.0f, 700.0f,
+                cameraWorldHeight);
+            if (dashedMarking) {
+                markingVisibility *= 1.0f - smoothstep(120.0f, 210.0f,
+                    cameraWorldHeight);
+            }
+            bandColor = lerp(asphalt, markingColor, mask * markingVisibility);
         }
         if (input.traffic == 255U) return lerp(bandColor, float3(0.15f, 0.85f, 1.0f), 0.78f);
         if (elementType == 0U && !laneMarking && !elementBoundary) {
@@ -497,19 +598,34 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     }
     const bool waterSurface = input.traffic == 20 || input.traffic == 22 || input.traffic == 23;
     if (waterSurface) {
-        float3 dpdx = ddx(input.worldPosition);
-        float3 dpdy = ddy(input.worldPosition);
-        float3 base_n = normalize(cross(dpdx, dpdy));
-        if (base_n.y < 0.0f) base_n = -base_n;
+        const float3 base_n = surfaceNormal(input);
         const float lod = saturate((cameraWorldHeight - 24.0f) / 160.0f);
         const uint seed = seedLo ^ seedHi;
         const float2 xz = input.worldPosition.xz;
         const float scale = input.traffic == 23 ? 3.5f : (input.traffic == 22 ? 8.0f : 14.0f);
-        const float2 ripple_uv = input.traffic == 23 ? float2(xz.x * 0.45f, xz.y) : xz;
-        const float hx = water_hash01(ripple_uv, seed, scale);
-        const float hz = water_hash01(ripple_uv + float2(17.0f, -9.0f), seed ^ 0x9e3779b9U, scale * 1.7f);
-        const float ripple = (1.0f - lod) * (input.traffic == 23 ? 0.18f : 0.10f);
-        float3 normal = normalize(base_n + float3((hx - 0.5f) * ripple, 0.0f, (hz - 0.5f) * ripple));
+        const float flowSpeed = input.traffic == 23 ? 1.15f : 0.32f;
+        const float2 flow = input.traffic == 23 ? float2(0.18f, 1.0f) : float2(0.82f, 0.34f);
+        const float2 ripple_uv = (input.traffic == 23 ? float2(xz.x * 0.45f, xz.y) : xz) +
+            flow * waterAnimationTime * flowSpeed;
+        const float epsilon = max(0.20f, scale * 0.035f);
+        const float hxp = water_hash01(ripple_uv + float2(epsilon, 0.0f), seed, scale);
+        const float hxn = water_hash01(ripple_uv - float2(epsilon, 0.0f), seed, scale);
+        const float hzp = water_hash01(ripple_uv + float2(0.0f, epsilon), seed, scale);
+        const float hzn = water_hash01(ripple_uv - float2(0.0f, epsilon), seed, scale);
+        const float2 secondaryUv = ripple_uv * 1.71f + float2(-0.41f, 0.73f) *
+            waterAnimationTime * flowSpeed;
+        const float secondaryX = water_hash01(secondaryUv + float2(epsilon, 0.0f),
+            seed ^ 0x9e3779b9U, scale * 0.46f) -
+            water_hash01(secondaryUv - float2(epsilon, 0.0f),
+            seed ^ 0x9e3779b9U, scale * 0.46f);
+        const float secondaryZ = water_hash01(secondaryUv + float2(0.0f, epsilon),
+            seed ^ 0x85ebca6bU, scale * 0.46f) -
+            water_hash01(secondaryUv - float2(0.0f, epsilon),
+            seed ^ 0x85ebca6bU, scale * 0.46f);
+        const float ripple = (1.0f - lod * 0.78f) * (input.traffic == 23 ? 1.15f : 0.76f);
+        float3 normal = normalize(base_n + float3(
+            ((hxn - hxp) + secondaryX * 0.36f) * ripple,
+            0.0f, ((hzn - hzp) + secondaryZ * 0.36f) * ripple));
         const float3 sun = normalize(sunDirection);
         const float ndotl = saturate(dot(normal, sun));
         const float hemi = saturate(normal.y * 0.5f + 0.5f);
@@ -517,15 +633,43 @@ float4 mainPS(PixelInput input) : SV_TARGET {
         // replace only part of an Overview-classified river while pages stream;
         // a different albedo or light model exposes that page footprint as a
         // dark rectangle even when both meshes have complete coverage.
-        const float spec = pow(saturate(dot(normal, normalize(sun + float3(0.0f, 1.0f, 0.0f)))), 48.0f);
-        const float fresnel = pow(1.0f - saturate(normal.y), 5.0f);
+        const float3 viewDirection = normalize(input.cameraRelativePosition - cameraEyeRelative);
+        const float3 reflectionDirection = normalize(reflect(viewDirection, normal));
+        const float spec = pow(saturate(dot(reflectionDirection, sun)), 180.0f);
+        const float fresnel = 0.025f + 0.975f * pow(1.0f -
+            saturate(dot(-viewDirection, normal)), 5.0f);
         float3 albedo = input.traffic == 20 ? float3(0.07f, 0.22f, 0.42f) :
             (input.traffic == 22 ? float3(0.10f, 0.28f, 0.36f) : float3(0.08f, 0.20f, 0.28f));
-        albedo *= lerp(0.92f + (hx - 0.5f) * 0.08f, 1.0f, lod);
+        const float broadWave = water_hash01(ripple_uv, seed, scale * 2.4f);
+        albedo *= lerp(0.94f + (broadWave - 0.5f) * 0.07f, 1.0f, lod);
         const float3 lighting = sceneAmbientColor() * (0.90f + hemi * 0.34f) +
             sunColor * (ndotl * 0.52f * daylight);
-        const float highlight = spec * 0.16f + fresnel * 0.10f;
-        lit = saturate(albedo * lighting + highlight * sunColor * daylight);
+        float3 screenReflection;
+        const bool reflectionHit = trace_water_reflection(
+            input.cameraRelativePosition + normal * 0.12f,
+            reflectionDirection, screenReflection);
+        const float horizon = saturate(reflectionDirection.y * 0.5f + 0.5f);
+        float3 skyReflection = lerp(float3(0.075f, 0.11f, 0.16f),
+            lerp(float3(0.13f, 0.23f, 0.36f), float3(0.38f, 0.52f, 0.68f), daylight),
+            smoothstep(0.06f, 0.88f, horizon));
+        skyReflection += sunColor * spec * daylight * 2.8f;
+        // A low-frequency mirrored color fallback fills rays that leave the
+        // screen before SSR can hit. It is intentionally weak; the analytic
+        // sky remains the stable planar component while SSR supplies nearby
+        // buildings, bridges and shoreline objects.
+        const float2 sceneDimensions = water_scene_dimensions();
+        const float2 screenUv = input.position.xy / sceneDimensions;
+        const float2 planarUv = float2(screenUv.x,
+            saturate(1.0f - screenUv.y + normal.z * 0.025f));
+        const float3 planarFallback = load_opaque_scene(planarUv).rgb;
+        const float3 reflectedScene = reflectionHit ? screenReflection :
+            lerp(skyReflection, planarFallback, 0.16f * (1.0f - lod));
+        const float turbidity = input.traffic == 23 ? 0.62f :
+            (input.traffic == 22 ? 0.48f : 0.34f);
+        const float3 transmitted = albedo * lighting * (0.82f + turbidity * 0.22f);
+        lit = saturate(lerp(transmitted, reflectedScene,
+            saturate(fresnel * (0.72f + (1.0f - turbidity) * 0.22f))) +
+            sunColor * spec * daylight * 0.42f);
     }
     // Asset Builder preview meshes and asset-backed station decorators share
     // the reserved high-bit material contract. Decorators carry traffic=29
@@ -535,14 +679,7 @@ float4 mainPS(PixelInput input) : SV_TARGET {
         (input.traffic == 254U || input.traffic == 29U) &&
         (input.roadFlags & 0x80000000U) != 0U;
     if (authoredAssetMaterial) {
-        float3 dpdx = ddx(input.worldPosition);
-        float3 dpdy = ddy(input.worldPosition);
-        float3 normal = normalize(cross(dpdx, dpdy));
-        // A vertical face has normal.y ~= 0.  Flipping on the exact sign made
-        // derivative round-off alternate the complete wall normal between
-        // adjacent 2x2 pixel quads, producing crawling black grain whenever
-        // the camera moved.  Only correct an unambiguously downward face.
-        if (normal.y < -0.01f) normal = -normal;
+        const float3 normal = surfaceNormal(input);
         const float reflectivity = float(input.roadFlags & 0xffU) / 255.0f;
         const float roughness = float((input.roadFlags >> 8U) & 0xffU) / 255.0f;
         const float emission = float((input.roadFlags >> 16U) & 0xffU) / 255.0f;
@@ -699,10 +836,7 @@ float4 mainPS(PixelInput input) : SV_TARGET {
         (input.traffic == 21U || input.traffic == 29U ||
             input.traffic == 30U || input.traffic == 31U || input.traffic == 50U);
     if (!waterSurface && !authoredAssetMaterial && railSurface) {
-        float3 dpdx = ddx(input.worldPosition);
-        float3 dpdy = ddy(input.worldPosition);
-        float3 normal = normalize(cross(dpdx, dpdy));
-        if (normal.y < -0.01f) normal = -normal;
+        const float3 normal = surfaceNormal(input);
         const float shadow = directionalShadowFactor(input.worldPosition, normal);
         const float ndotl = saturate(dot(normal, normalize(sunDirection)));
         const float hemi = saturate(normal.y * 0.5f + 0.5f);
@@ -717,7 +851,14 @@ float4 mainPS(PixelInput input) : SV_TARGET {
             moonColor * moonNdotl * 0.18f +
             sunColor * (ndotl * 0.64f * shadow * daylight);
         lit *= lighting;
-        const float roughness = (input.traffic == 31U || input.traffic == 50U) ? 0.38f :
+        const bool runningSteel = input.traffic == 21U &&
+            min(input.color.r, min(input.color.g, input.color.b)) > 0.48f;
+        if (input.traffic == 21U && !runningSteel) {
+            const float detailFade = 1.0f - smoothstep(0.15f, 0.8f,
+                max(length(ddx(input.worldPosition.xz)), length(ddy(input.worldPosition.xz))));
+            lit *= 1.0f + (water_hash01(input.worldPosition.xz, 713U, 0.12f) - 0.5f) * 0.20f * detailFade;
+        }
+        const float roughness = runningSteel ? 0.26f : (input.traffic == 31U || input.traffic == 50U) ? 0.38f :
             (input.traffic == 21U ? 0.76f : 0.88f);
         const float railSpec = pow(saturate(dot(reflect(-normalize(sunDirection), normal),
             float3(0.0f, 1.0f, 0.0f))), lerp(10.0f, 36.0f, 1.0f - roughness));
@@ -812,10 +953,7 @@ float4 mainPS(PixelInput input) : SV_TARGET {
     if (!waterSurface && input.traffic != 254U &&
         (input.roadProfile != 0U || input.traffic == 40U || input.traffic == 41U ||
             overviewStructure || overviewTransport)) {
-        float3 dpdx = ddx(input.worldPosition);
-        float3 dpdy = ddy(input.worldPosition);
-        float3 normal = normalize(cross(dpdx, dpdy));
-        if (normal.y < -0.01f) normal = -normal;
+        const float3 normal = surfaceNormal(input);
         const float shadow = directionalShadowFactor(input.worldPosition, normal);
         const float ndotl = saturate(dot(normal, normalize(sunDirection)));
         const float hemi = saturate(normal.y * 0.5f + 0.5f);

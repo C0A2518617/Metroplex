@@ -197,6 +197,7 @@ float procedural_height(const TerrainConfig& config, double world_x, double worl
             const double value = regional + local;
             return std::isfinite(value) ? static_cast<float>(std::clamp(value, -5000.0, 8000.0)) : 0.0F;
         }
+        if (config.generator_version == 2U) {
         // Build the world in several scales instead of repeating sine waves. The
         // large warp prevents drainage from lining up into parallel bands while
         // preserving stable, seed-driven terrain across streamed pages.
@@ -221,6 +222,40 @@ float procedural_height(const TerrainConfig& config, double world_x, double worl
         const double local_scale = std::clamp(1.0 - plains * 0.68 - spawn_plain * 0.82, 0.08, 1.0);
         regional = rolling_relief * (0.52 * continental + 0.26 * region + 0.08 * hills);
         local = amp * (0.72 * hills + 0.28 * detail) * local_scale;
+        } else {
+            // V3 combines a broad domain-warped landform with flow-like
+            // incision and deposition masks. It produces buildable terraces,
+            // drainage valleys and asymmetric hills without baking a finite
+            // height map, so streamed page borders remain exact.
+            const double warp_x = world_x + 2100.0 * fractal_noise(world_x, world_z,
+                config.seed ^ 0x56335741525058ULL, 11000.0, 2, 0.52);
+            const double warp_z = world_z + 2100.0 * fractal_noise(world_x, world_z,
+                config.seed ^ 0x5633574152505AULL, 11000.0, 2, 0.52);
+            const double continent = fractal_noise(warp_x, warp_z,
+                config.seed ^ 0x5633434F4E544EULL, 26000.0, 4, 0.54);
+            const double landform = fractal_noise(warp_x, warp_z,
+                config.seed ^ 0x56334C414E4446ULL, 7200.0, 4, 0.51);
+            const double ridged = 1.0 - std::abs(fractal_noise(warp_x, warp_z,
+                config.seed ^ 0x56335249444745ULL, 2400.0, 3, 0.55));
+            const double flow_a = std::abs(fractal_noise(warp_x + 330.0, warp_z - 190.0,
+                config.seed ^ 0x5633464C4F5741ULL, 1750.0, 2, 0.58));
+            const double flow_b = std::abs(fractal_noise(warp_x - 240.0, warp_z + 410.0,
+                config.seed ^ 0x5633464C4F5742ULL, 980.0, 2, 0.56));
+            const double channels = std::pow(std::max(0.0, 1.0 - flow_a * 2.8), 3.0) * 0.70 +
+                std::pow(std::max(0.0, 1.0 - flow_b * 3.8), 4.0) * 0.30;
+            const double terraces = std::round(landform * 7.0) / 7.0;
+            const double terrace_mix = 0.12 * (1.0 - smoothstep(0.12, 0.72, std::abs(landform)));
+            const double spawn_plain = std::exp(-(world_x * world_x + world_z * world_z) /
+                (1500.0 * 1500.0));
+            const double relief_scale = std::clamp(1.0 - spawn_plain * 0.78, 0.16, 1.0);
+            const double rolling_relief = std::max(34.0, std::abs(amp) * 16.0);
+            regional = rolling_relief * (continent * 0.46 +
+                (landform + (terraces - landform) * terrace_mix) * 0.36 +
+                (ridged - 0.62) * 0.17) * relief_scale;
+            local = amp * (fractal_noise(warp_x, warp_z,
+                config.seed ^ 0x563344455441494CULL, 96.0, 4, 0.46) * 0.42 -
+                channels * 1.8) * relief_scale;
+        }
     } else if (config.fixture == TerrainFixture::Ridge) {
         if (config.generator_version == terrain_generator_legacy_version) {
             const double macro_noise = value_noise(world_x, world_z, config.seed ^ 0x4D4143524FULL, 18000.0);
@@ -234,7 +269,7 @@ float procedural_height(const TerrainConfig& config, double world_x, double worl
             const double distance = (world_z - center) * freq * 0.55;
             local = amp * 0.35 * (1.35 * std::exp(-distance * distance * 1.8) - 0.25 +
                 0.12 * std::sin(world_x * freq * 1.7 + p1) + 0.20 * local_noise);
-        } else {
+        } else if (config.generator_version == 2U) {
             // A broad, warped range supplies a readable silhouette while two
             // lower-frequency noise layers break the old repeated Gaussian
             // ribbon into foothills and rock faces. Keep the origin subdued so
@@ -260,8 +295,51 @@ float procedural_height(const TerrainConfig& config, double world_x, double worl
             const double relief_scale = 1.0 - spawn_plain * 0.90;
             regional = mountain_relief * (1.20 * ridge - 0.22 + 0.22 * foothills) * relief_scale;
             local = amp * (16.0 * ridge * rock_faces + 2.5 * detail) * relief_scale;
+        } else {
+            const double warp_x = world_x + 1450.0 * fractal_noise(world_x, world_z,
+                config.seed ^ 0x5633525741525058ULL, 9200.0, 3, 0.54);
+            const double warp_z = world_z + 1200.0 * fractal_noise(world_x, world_z,
+                config.seed ^ 0x563352574152505AULL, 9200.0, 3, 0.54);
+            const double spine_noise = fractal_noise(warp_x, warp_z,
+                config.seed ^ 0x5633525350494E45ULL, 12500.0, 2, 0.55);
+            const double center = spine_noise * 2100.0;
+            const double cross = (warp_z - center) / 3300.0;
+            const double main_ridge = std::exp(-cross * cross * 1.12);
+            const double ridge_detail = 1.0 - std::abs(fractal_noise(warp_x, warp_z,
+                config.seed ^ 0x5633524445544149ULL, 1900.0, 4, 0.56));
+            const double drainage = std::pow(std::max(0.0, 1.0 - std::abs(fractal_noise(
+                warp_x + 270.0, warp_z - 510.0, config.seed ^ 0x563352445241494EULL,
+                1250.0, 3, 0.60)) * 3.1), 3.0);
+            const double foothills = fractal_noise(warp_x, warp_z,
+                config.seed ^ 0x563352464F4F54ULL, 4300.0, 3, 0.52);
+            const double spawn_plain = std::exp(-(world_x * world_x + world_z * world_z) /
+                (1100.0 * 1100.0));
+            const double relief_scale = 1.0 - spawn_plain * 0.88;
+            const double mountain_relief = std::max(300.0, std::abs(amp) * 112.0);
+            regional = mountain_relief * (main_ridge * (0.92 + ridge_detail * 0.38) -
+                0.20 + foothills * 0.17) * relief_scale;
+            local = amp * (ridge_detail * 9.0 - drainage * 12.0) *
+                (0.25 + main_ridge * 0.75) * relief_scale;
         }
     } else if (config.fixture == TerrainFixture::Coastal) {
+        if (config.generator_version >= 3U) {
+            const double along = world_z + 850.0 * fractal_noise(world_x, world_z,
+                config.seed ^ 0x5633434F415354ULL, 6600.0, 3, 0.54);
+            const double coast_offset = 620.0 * fractal_noise(along, 0.0,
+                config.seed ^ 0x5633434F41535432ULL, 3900.0, 3, 0.56);
+            const double coast_x = world_x - coast_offset;
+            const double shelf = 105.0 * std::tanh(coast_x / 2400.0);
+            const double dunes = std::exp(-(coast_x * coast_x) / (650.0 * 650.0)) *
+                (4.0 + 5.0 * fractal_noise(world_x, world_z,
+                    config.seed ^ 0x563344554E4553ULL, 210.0, 3, 0.50));
+            const double hinterland = fractal_noise(world_x, world_z,
+                config.seed ^ 0x563348494E5445ULL, 5200.0, 4, 0.53);
+            const double estuary = std::pow(std::max(0.0, 1.0 - std::abs(fractal_noise(
+                world_x, world_z, config.seed ^ 0x5633455354554152ULL, 1500.0, 2, 0.58)) * 3.5), 3.0);
+            regional = shelf + std::max(24.0, std::abs(amp) * 12.0) * hinterland *
+                smoothstep(-500.0, 2600.0, coast_x);
+            local = dunes - estuary * 7.0 * smoothstep(-200.0, 1600.0, coast_x);
+        } else {
         const double macro_noise = value_noise(world_x, world_z, config.seed ^ 0x4D4143524FULL, 18000.0);
         const double local_noise = value_noise(world_x, world_z, config.seed ^ 0x4C4F43414CULL, 240.0);
         const double beach = world_x * 0.08 * std::exp(-(world_x * world_x) / (400.0 * 400.0));
@@ -270,7 +348,23 @@ float procedural_height(const TerrainConfig& config, double world_x, double worl
             relief * 0.10 * std::cos(world_x * macro_freq * 1.7 + p1) + 14.0 * macro_noise;
         local = beach + amp * 0.22 * std::sin(world_z * freq * 0.8 + p0) +
             amp * 0.12 * std::cos(world_x * freq * 1.7 + p1) + amp * 0.18 * local_noise;
+        }
     } else {
+        if (config.generator_version >= 3U) {
+            const double meander = 210.0 * fractal_noise(world_z, world_z * 0.17,
+                config.seed ^ 0x56335249564552ULL, 2100.0, 3, 0.56);
+            const double river_distance = world_x - meander;
+            const double floodplain = std::exp(-(river_distance * river_distance) / (410.0 * 410.0));
+            const double channel = std::exp(-(river_distance * river_distance) / (74.0 * 74.0));
+            const double valley_sides = std::min(42.0, std::abs(river_distance) * 0.026);
+            const double terraces = std::floor(valley_sides / 5.5) * 5.5;
+            const double basin_noise = fractal_noise(world_x, world_z,
+                config.seed ^ 0x56335256414C4C59ULL, 3600.0, 3, 0.52);
+            const double alluvium = fractal_noise(world_x, world_z,
+                config.seed ^ 0x5633414C4C555649ULL, 260.0, 3, 0.48);
+            regional = 18.0 + valley_sides + (terraces - valley_sides) * 0.28 + basin_noise * 8.0;
+            local = -channel * 24.0 - floodplain * 4.0 + alluvium * amp * 0.22;
+        } else {
         const double macro_noise = value_noise(world_x, world_z, config.seed ^ 0x4D4143524FULL, 18000.0);
         const double local_noise = value_noise(world_x, world_z, config.seed ^ 0x4C4F43414CULL, 240.0);
         // Keep the river corridor broad and buildable: a shallow, smooth basin
@@ -281,6 +375,7 @@ float procedural_height(const TerrainConfig& config, double world_x, double worl
         local = std::abs(world_x) * 0.02 * std::exp(-(world_x * world_x) / (700.0 * 700.0)) +
             amp * 0.16 * std::cos(world_z * freq * 0.55 + p1) - amp * 0.35 * std::exp(-(world_x * world_x) * 0.006) +
             amp * 0.08 * local_noise;
+        }
     }
     const double value = regional + local;
     if (!std::isfinite(value)) return 0.0f;
@@ -495,6 +590,47 @@ float TerrainHeightfield::sample_render_height(double world_x, double world_z) c
     return std::isfinite(height) ? static_cast<float>(height) : 0.0F;
 }
 
+float TerrainHeightfield::RenderSampler::sample(double world_x, double world_z) {
+    if (terrain_.config_.fixture == TerrainFixture::Flat) return terrain_.sample_render_height(world_x,world_z);
+    const auto resident = terrain_.sample_height(world_x, world_z);
+    if (resident.status == TerrainSampleStatus::InvalidCoordinate) return 0.0F;
+    if (resident.status == TerrainSampleStatus::Resident && std::isfinite(resident.height)) {
+        return static_cast<float>(resident.height);
+    }
+
+    const auto coord = terrain_.page_coord(world_x, world_z);
+    if (const auto stored = terrain_.stored_pages_.find(coord);
+        stored != terrain_.stored_pages_.end() && stored->second.edited && page_is_sampleable(stored->second)) {
+        const double edited_height = sample_page_height(stored->second, terrain_.page_extent_, world_x, world_z);
+        if (std::isfinite(edited_height)) return static_cast<float>(edited_height);
+    }
+
+    // Match the bilinear surface of a generated resident page. Using the older
+    // nearest-grid helper here would make collision and Overview jump by up to
+    // one sample when an otherwise unedited page changes residency.
+    const double grid_x = world_x / terrain_.config_.sample_spacing;
+    const double grid_z = world_z / terrain_.config_.sample_spacing;
+    const auto x0 = static_cast<std::int64_t>(std::floor(grid_x));
+    const auto z0 = static_cast<std::int64_t>(std::floor(grid_z));
+    const double tx = grid_x - static_cast<double>(x0);
+    const double tz = grid_z - static_cast<double>(z0);
+    const auto generated_height = [&](std::int64_t x, std::int64_t z) {
+        const Key key{x,z};
+        if (const auto found=generated_.find(key); found!=generated_.end()) return found->second;
+        const auto value=terrain_.generated_height(x,z);
+        generated_.emplace(key,value);
+        return value;
+    };
+    const double a0 = static_cast<double>(generated_height(x0, z0));
+    const double a1 = static_cast<double>(generated_height(x0 + 1, z0));
+    const double b0 = static_cast<double>(generated_height(x0, z0 + 1));
+    const double b1 = static_cast<double>(generated_height(x0 + 1, z0 + 1));
+    const double a = a0 + (a1 - a0) * tx;
+    const double b = b0 + (b1 - b0) * tx;
+    const double height = a + (b - a) * tz;
+    return std::isfinite(height) ? static_cast<float>(height) : 0.0F;
+}
+
 TerrainGradientSample TerrainHeightfield::sample_gradient(double world_x, double world_z) const noexcept {
     if (!std::isfinite(world_x) || !std::isfinite(world_z)) return {TerrainSampleStatus::InvalidCoordinate};
     const double page_x = std::floor(world_x / page_extent_);
@@ -592,6 +728,14 @@ void TerrainHeightfield::publish_pages() {
 }
 
 std::uint64_t TerrainHeightfield::state_hash() const noexcept {
+    return hash_pages(false);
+}
+
+std::uint64_t TerrainHeightfield::render_content_hash() const noexcept {
+    return hash_pages(true);
+}
+
+std::uint64_t TerrainHeightfield::hash_pages(bool edited_only) const noexcept {
     std::uint64_t hash = 0x5445525241494E48ULL;
     hash = mix(hash, config_.resolution);
     hash = mix(hash, std::bit_cast<std::uint64_t>(config_.sample_spacing));
@@ -603,8 +747,8 @@ std::uint64_t TerrainHeightfield::state_hash() const noexcept {
     hash = mix(hash, config_.generator_version);
     std::vector<const TerrainPage*> pages;
     pages.reserve(pages_.size() + stored_pages_.size());
-    for (const auto& [coord, page] : pages_) { (void)coord; pages.push_back(&page); }
-    for (const auto& [coord, page] : stored_pages_) { (void)coord; pages.push_back(&page); }
+    for (const auto& [coord, page] : pages_) { (void)coord; if (!edited_only || page.edited) pages.push_back(&page); }
+    for (const auto& [coord, page] : stored_pages_) { (void)coord; if (!edited_only || page.edited) pages.push_back(&page); }
     std::sort(pages.begin(), pages.end(), [](const auto* left, const auto* right) {
         return left->coord.z != right->coord.z ? left->coord.z < right->coord.z : left->coord.x < right->coord.x;
     });

@@ -123,11 +123,11 @@
     },
     {
       "op": "upsert_object",
-      "name": "Tower",
+      "name": "Foundation Pad",
       "kind": "cylinder",
       "position": [
         0,
-        14,
+        0.35,
         0
       ],
       "rotation": [
@@ -136,12 +136,77 @@
         0
       ],
       "dimensions": [
-        1.5,
-        28,
-        1.5
+        8,
+        0.7,
+        8
+      ],
+      "materials": "Concrete",
+      "segments": 20
+    },
+    {
+      "op": "upsert_object",
+      "name": "Tower Lower",
+      "kind": "cylinder",
+      "position": [
+        0,
+        8.5,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        2.8,
+        17,
+        2.8
       ],
       "materials": "IronPlate",
-      "segments": 12
+      "segments": 16
+    },
+    {
+      "op": "upsert_object",
+      "name": "Tower Upper",
+      "kind": "cylinder",
+      "position": [
+        0,
+        23.5,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.9,
+        13,
+        1.9
+      ],
+      "materials": "IronPlate",
+      "segments": 16
+    },
+    {
+      "op": "upsert_object",
+      "name": "Tower Access Door",
+      "kind": "box",
+      "position": [
+        0,
+        1.8,
+        1.45
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.1,
+        2.4,
+        0.18
+      ],
+      "materials": "Window"
     },
     {
       "op": "upsert_object",
@@ -149,7 +214,7 @@
       "kind": "box",
       "position": [
         0,
-        28.5,
+        30.5,
         0
       ],
       "rotation": [
@@ -158,11 +223,33 @@
         0
       ],
       "dimensions": [
-        4.8,
-        2.0,
-        2.0
+        5.5,
+        2.4,
+        2.3
       ],
       "materials": "IronPlate"
+    },
+    {
+      "op": "upsert_object",
+      "name": "Rotor Hub",
+      "kind": "cylinder",
+      "position": [
+        0,
+        30.5,
+        1.8
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "dimensions": [
+        2.2,
+        2.8,
+        2.2
+      ],
+      "materials": "IronPlate",
+      "segments": 16
     },
     {
       "op": "upsert_object",
@@ -170,8 +257,8 @@
       "kind": "box",
       "position": [
         0,
-        34,
-        0.8
+        37.0,
+        3.1
       ],
       "rotation": [
         0,
@@ -179,9 +266,9 @@
         0
       ],
       "dimensions": [
-        0.55,
-        11,
-        0.28
+        0.7,
+        13,
+        0.35
       ],
       "materials": "IronPlate"
     },
@@ -190,19 +277,19 @@
       "name": "Blade B",
       "kind": "box",
       "position": [
-        -4.75,
-        25.75,
-        0.8
+        -5.63,
+        27.25,
+        3.1
       ],
       "rotation": [
         0,
         0,
-        60
+        120
       ],
       "dimensions": [
-        0.55,
-        11,
-        0.28
+        0.7,
+        13,
+        0.35
       ],
       "materials": "IronPlate"
     },
@@ -211,21 +298,222 @@
       "name": "Blade C",
       "kind": "box",
       "position": [
-        4.75,
-        25.75,
-        0.8
+        5.63,
+        27.25,
+        3.1
       ],
       "rotation": [
         0,
         0,
-        -60
+        -120
       ],
       "dimensions": [
-        0.55,
-        11,
-        0.28
+        0.7,
+        13,
+        0.35
       ],
       "materials": "IronPlate"
+    },
+    {
+      "op": "upsert_object",
+      "name": "Blade A Tip",
+      "kind": "box",
+      "position": [
+        0,
+        42.2,
+        3.15
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.85,
+        2.6,
+        0.45
+      ],
+      "materials": "Roof"
+    },
+    {
+      "op": "upsert_object",
+      "name": "Blade B Tip",
+      "kind": "box",
+      "position": [
+        -10.13,
+        24.65,
+        3.15
+      ],
+      "rotation": [
+        0,
+        0,
+        120
+      ],
+      "dimensions": [
+        0.85,
+        2.6,
+        0.45
+      ],
+      "materials": "Roof"
+    },
+    {
+      "op": "upsert_object",
+      "name": "Blade C Tip",
+      "kind": "box",
+      "position": [
+        10.13,
+        24.65,
+        3.15
+      ],
+      "rotation": [
+        0,
+        0,
+        -120
+      ],
+      "dimensions": [
+        0.85,
+        2.6,
+        0.45
+      ],
+      "materials": "Roof"
+    },
+    {
+      "op": "upsert_object",
+      "name": "Aviation Beacon",
+      "kind": "cylinder",
+      "position": [
+        0,
+        32.15,
+        -0.4
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.45,
+        0.7,
+        0.45
+      ],
+      "materials": "Window",
+      "segments": 10
+    },
+    {
+      "op": "upsert_object",
+      "name": "Transformer Plinth",
+      "kind": "box",
+      "position": [
+        7,
+        0.3,
+        2
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        5,
+        0.6,
+        4
+      ],
+      "materials": "Concrete"
+    },
+    {
+      "op": "upsert_object",
+      "name": "Pad Transformer",
+      "kind": "box",
+      "position": [
+        7,
+        1.5,
+        2
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        3.5,
+        2.4,
+        2.8
+      ],
+      "materials": "IronPlate"
+    },
+    {
+      "op": "upsert_object",
+      "name": "Crane Hardstand",
+      "kind": "box",
+      "position": [
+        0,
+        0.1,
+        -10
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        18,
+        0.2,
+        12
+      ],
+      "materials": "Asphalt"
+    },
+    {
+      "op": "upsert_object",
+      "name": "Access Track",
+      "kind": "box",
+      "position": [
+        0,
+        0.08,
+        -24
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        5,
+        0.16,
+        22
+      ],
+      "materials": "Asphalt"
+    },
+    {
+      "op": "upsert_object",
+      "name": "Cable Marker Posts",
+      "kind": "cylinder",
+      "position": [
+        4,
+        0.7,
+        -18
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.25,
+        1.4,
+        0.25
+      ],
+      "materials": "Roof",
+      "array_count": [
+        1,
+        1,
+        4
+      ],
+      "array_spacing": [
+        0,
+        0,
+        4
+      ],
+      "segments": 8
     }
   ]
 }

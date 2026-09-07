@@ -15,32 +15,32 @@ struct TutorialText {
 };
 
 constexpr std::array<TutorialText, 13> texts{{
-    {"カメラ操作", "WASDまたは中ボタンドラッグで移動し、ホイールかQ/Eでズームしてください。",
-        "WASDを押すか、マウスの中ボタンを押したまま動かします。", "ホイールを回すか、Q/Eを押してズームを変更します。", TutorialHighlightTarget::None},
+    {"カメラ操作", "WASDまたは中ボタンドラッグで移動し、ホイールでズームしてください。Q/Eはカメラの水平回転です。",
+        "WASDを押すか、マウスの中ボタンを押したまま動かします。", "ホイールを回してズームを変更します。Q/Eを押すとカメラが水平回転します。", TutorialHighlightTarget::None},
     {"道路を建設", "道路メニューで一般道路を選び、始点と終点をクリックしてください。",
         "下部の建設メニューから道路を選びます。", "一般道路を選んで2地点をクリックします。プレビューや取消だけでは完了しません。", TutorialHighlightTarget::RoadMenu},
     {"住宅ゾーンを指定", "ゾーニングを開き、道路沿いを住宅ゾーンに指定してください。",
         "ゾーニングを開いて住宅を選びます。", "ゾーンは建設を許可します。実際の着工時期は需要・道路・インフラで決まります。", TutorialHighlightTarget::ZoningMenu},
-    {"電力網", "生活インフラから電力を選び、異なる2地点を送電線で接続してください。",
-        "生活インフラを開いて電力を選びます。", "始点と終点をクリックします。送電線の建設に成功すると完了です。", TutorialHighlightTarget::ElectricityTool},
-    {"上水道", "生活インフラで上水を選び、異なる2地点の間に水道管を建設してください。",
-        "生活インフラを開いて上水を選びます。", "2地点をクリックします。管の接続と供給能力は別々に判定されます。", TutorialHighlightTarget::WaterTool},
-    {"下水道", "生活インフラで下水を選び、上水とは別の下水管を接続してください。",
-        "生活インフラを開いて下水を選びます。", "2地点をクリックします。下水処理能力は上水供給とは別に必要です。", TutorialHighlightTarget::SewageTool},
-    {"シミュレーション速度", "0～9キー、または画面右下の停止・1倍・10倍ボタンで速度を変更してください。",
-        "0は停止、1は1倍、2は2倍、3以降は10～100倍です。", "現在とは異なる速度を選びます。", TutorialHighlightTarget::SimulationControls},
+    {"電力を接続", "生活インフラで発電所を道路沿いに建設してください。",
+        "生活インフラを開き、発電所を選びます。", "施設は道路接続が必要です。発電所の接続点から送電線を延ばします。", TutorialHighlightTarget::ElectricityTool},
+    {"上水を接続", "生活インフラで浄水場を道路沿いに建設してください。",
+        "生活インフラを開き、浄水場を選びます。", "施設の接続点から住宅地へ水道管を延ばします。", TutorialHighlightTarget::WaterTool},
+    {"下水を接続", "生活インフラで下水処理場を道路沿いに建設してください。",
+        "生活インフラを開き、下水処理場を選びます。", "上水とは別に、処理場の接続点から下水管を延ばします。", TutorialHighlightTarget::SewageTool},
+    {"最初の住民", "時間を進め、住宅の着工・完成と最初の住民の入居を待ってください。",
+        "右下の1倍または10倍を選ぶと時間が進みます。", "建設が始まらない場合は道路沿いの住宅ゾーンと3種類のインフラ接続を確認します。", TutorialHighlightTarget::SimulationControls},
     {"都市を調査", "調査ツールを選び、建物・道路・施設・インフラのいずれかを選択してください。",
         "疑問符の付いた調査ツールを選びます。", "何もない地面ではなく、既存の対象をクリックして詳細を開きます。", TutorialHighlightTarget::InspectTool},
     {"情報ビュー", "情報ビューを開き、利用可能な診断オーバーレイを1つ有効にしてください。",
         "左上の情報ビューボタンを使います。", "開発、インフラ、交通、地価から確認するのがおすすめです。", TutorialHighlightTarget::DataViewButton},
-    {"都市財政", "財政画面を開き、収入・経常支出・現金・準備金・債務を確認してください。",
-        "下部メニューから財政を選びます。", "画面を開くだけで完了します。税率や予算を変更する必要はありません。", TutorialHighlightTarget::FinanceButton},
+    {"都市財政", "財政画面を開いてください。画面内を順番に案内します。",
+        "下部メニューから財政を選びます。", "収支、税率、サービス予算、市債を順に確認します。数値を変更する必要はありません。", TutorialHighlightTarget::FinanceButton},
     {"公共サービス", "公共施設を1つ建設してください。到達範囲と処理能力は別の指標です。",
         "公共施設を開き、消防・警察・医療・教育から建設可能な施設を選びます。", "範囲内でも、利用者が多すぎると処理能力不足になります。", TutorialHighlightTarget::CivicMenu},
-    {"鉄道路線を開設", "線路、2駅、車両基地を建設し、有効な普通列車の路線を作成してください。",
-        "まず地上線路を敷き、経路上に2駅を配置します。", "車両基地を接続し、路線作成で駅を順番に選びます。通常の接続条件も必要です。", TutorialHighlightTarget::RailMenu},
-    {"チュートリアル完了", "学んだ機能を使って、このまま都市を発展させられます。",
-        "", "", TutorialHighlightTarget::None},
+    {"鉄道路線を開設", "2駅と車両基地を先に配置し、接続口どうしを線路で結んで普通列車の路線を作成してください。",
+        "まず平坦で長い空き地にローカル駅を2つ配置します。", "駅と車庫の接続口を線路で結び、路線作成で駅を順番に選びます。", TutorialHighlightTarget::RailMenu},
+    {"チュートリアル完了", "基本操作は完了です。次は雇用、黒字化、交通容量、公共サービスを整えて都市を発展させましょう。",
+        "情報ビューで不足を探し、財政画面で毎月の収支を確認します。", "鉄道は利用者数だけでなく、運行間隔と混雑率も確認すると改善点が見つかります。", TutorialHighlightTarget::None},
 }};
 
 float step_fraction(const game::TutorialState& state) noexcept {
@@ -55,31 +55,121 @@ float step_fraction(const game::TutorialState& state) noexcept {
         completed += (state.progress_flags & 4U) != 0U ? 1.0F : 0.0F;
         return completed * 0.25F;
     }
+    if (state.current == game::TutorialStepId::Finance) {
+        float completed = 0.0F;
+        for (std::uint32_t bit = 0U; bit < 5U; ++bit)
+            completed += (state.progress_flags & (1U << bit)) != 0U ? 1.0F : 0.0F;
+        return completed * 0.2F;
+    }
+    if (state.current == game::TutorialStepId::Electricity ||
+        state.current == game::TutorialStepId::Water ||
+        state.current == game::TutorialStepId::Sewage ||
+        state.current == game::TutorialStepId::Residents) {
+        float completed = (state.progress_flags & 1U) != 0U ? 1.0F : 0.0F;
+        completed += (state.progress_flags & 2U) != 0U ? 1.0F : 0.0F;
+        completed += (state.progress_flags & 4U) != 0U ? 1.0F : 0.0F;
+        return completed / 3.0F;
+    }
     return 0.0F;
 }
 
 } // namespace
 
-TutorialSnapshot build_tutorial_snapshot(const game::TutorialState& state, double step_elapsed_seconds) noexcept {
+TutorialSnapshot build_tutorial_snapshot(const game::TutorialState& state,
+                                          double step_elapsed_seconds,
+                                          TutorialContext context,
+                                          game::TutorialCourse course) noexcept {
     TutorialSnapshot snapshot{};
     snapshot.step = state.current;
+    snapshot.step_count = game::tutorial_step_count(course);
     snapshot.substep = state.substep;
-    snapshot.visible = state.active || (state.completed && !state.skipped && step_elapsed_seconds < 10.0);
+    snapshot.visible = state.active || (state.completed && !state.skipped && step_elapsed_seconds < 45.0);
     snapshot.can_skip = state.active && !state.completed && !state.skipped;
     const auto index = std::min<std::size_t>(static_cast<std::size_t>(state.current), texts.size() - 1U);
     const auto& text = texts[index];
     snapshot.title = text.title;
     snapshot.instruction = text.instruction;
     snapshot.highlight = text.highlight;
+    snapshot.checklist_flags = state.progress_flags & 31U;
     if (step_elapsed_seconds >= 20.0) snapshot.hint = text.hint_two;
     else if (step_elapsed_seconds >= 8.0) snapshot.hint = text.hint_one;
-    constexpr float step_count = 12.0F;
+    if (state.current == game::TutorialStepId::Complete) {
+        if (course == game::TutorialCourse::FirstSteps) {
+            snapshot.title = "基本操作 完了";
+            snapshot.instruction = "カメラ、道路、ゾーニングの基本操作を完了しました。次は都市基盤でインフラと住民の迎え方を学べます。";
+            snapshot.hint = "タイトル画面のチュートリアルから、都市基盤またははじめての都市を選べます。";
+        } else if (course == game::TutorialCourse::CityFoundation) {
+            snapshot.title = "都市基盤 完了";
+            snapshot.instruction = "道路、住宅、電気、上水、下水を整え、最初の住民を迎えました。";
+            snapshot.hint = "次は情報ビュー、財政、公共サービス、鉄道を含む「はじめての都市」に挑戦できます。";
+        }
+    }
+    const auto step_count = static_cast<float>(snapshot.step_count);
     snapshot.progress = state.current == game::TutorialStepId::Complete ? 1.0F :
         std::clamp((static_cast<float>(index) + step_fraction(state)) / step_count, 0.0F, 1.0F);
-    if (state.current == game::TutorialStepId::Rail) {
-        if (state.substep == 1U) snapshot.instruction = "線路沿いに駅を2つ配置してください。";
-        else if (state.substep == 2U) snapshot.instruction = "鉄道網へ接続した車両基地を建設してください。";
-        else if (state.substep == 3U) snapshot.instruction = "駅と線路を使い、有効な普通列車の路線を作成してください。";
+    if (state.current == game::TutorialStepId::Electricity) {
+        if (state.substep == 1U) snapshot.instruction = "発電所の接続点から住宅地へ送電線を延ばしてください。";
+        else if (state.substep == 2U) {
+            snapshot.instruction = "発電所と送電線を同じ電力網へ接続し、時間を進めて接続を確認してください。";
+            snapshot.hint = "接続は電気が届く経路、発電能力は供給できる量です。需要超過は電力ビューで確認できます。";
+            snapshot.waiting_for_simulation = true;
+        }
+    } else if (state.current == game::TutorialStepId::Water) {
+        if (state.substep == 1U) snapshot.instruction = "浄水場の接続点から住宅地へ水道管を延ばしてください。";
+        else if (state.substep == 2U) {
+            snapshot.instruction = "浄水場と水道管を同じ上水網へ接続し、時間を進めて接続を確認してください。";
+            snapshot.hint = "管の到達範囲と浄水場の供給能力は別です。不足は上水ビューで確認できます。";
+            snapshot.waiting_for_simulation = true;
+        }
+    } else if (state.current == game::TutorialStepId::Sewage) {
+        if (state.substep == 1U) snapshot.instruction = "下水処理場の接続点から住宅地へ下水管を延ばしてください。";
+        else if (state.substep == 2U) {
+            snapshot.instruction = "下水処理場と下水管を同じ下水網へ接続し、時間を進めて接続を確認してください。";
+            snapshot.hint = "管の到達範囲と処理場の処理能力は別です。不足は下水ビューで確認できます。";
+            snapshot.waiting_for_simulation = true;
+        }
+    } else if (state.current == game::TutorialStepId::Residents) {
+        snapshot.waiting_for_simulation = true;
+        if (state.substep == 1U) snapshot.instruction = "住宅が着工しました。時間を進めて完成を待ってください。";
+        else if (state.substep == 2U) snapshot.instruction = "住宅が完成しました。最初の住民が入居するまで時間を進めてください。";
+    } else if (state.current == game::TutorialStepId::Finance) {
+        if (state.substep == 1U) {
+            snapshot.instruction = "予算タブでは、今期の収入と支出、手元資金、準備金を確認できます。次に「税率」を開いてください。";
+            snapshot.hint = "黒字なら資金が増え、赤字なら減ります。税率を上げると収入は増えますが、需要に影響します。";
+        } else if (state.substep == 2U) {
+            snapshot.instruction = "税率タブでは住宅・商業・工業・オフィスの税率を調整できます。次に「維持費」を開いてください。";
+            snapshot.hint = "税率は用途ごとの需要と税収へ反映されます。ここでは確認だけで進められます。";
+        } else if (state.substep == 3U) {
+            snapshot.instruction = "維持費タブのサービス予算は、消防・警察・医療・教育の能力と運営費を調整します。次に「債務」を開いてください。";
+            snapshot.hint = "予算を下げると支出は減りますが、施設の処理能力も下がります。到達範囲とは別の指標です。";
+        } else if (state.substep == 4U) {
+            snapshot.instruction = "債務タブでは市債の発行、利払い、満期、繰上償還を管理できます。確認できたら財政画面を閉じてください。";
+            snapshot.hint = "市債は建設資金を先に得る手段です。返済額と利払いは将来の会計へ反映されます。";
+        }
+    } else if (state.current == game::TutorialStepId::Civic && !context.civic_unlocked) {
+        snapshot.instruction = "公共施設はSettlement到達で解禁されます。人口または開発床面積を増やしてください。";
+        snapshot.hint = "住宅を増やしてSettlementの解禁進捗を100%にします。";
+        snapshot.waiting_for_unlock = true;
+        snapshot.unlock_progress = std::clamp(context.settlement_progress, 0.0F, 1.0F);
+    } else if (state.current == game::TutorialStepId::Rail && !context.rail_unlocked) {
+        snapshot.instruction = "鉄道はSettlement到達で解禁されます。人口または開発床面積を増やしてください。";
+        snapshot.hint = "住宅を増やしてSettlementの解禁進捗を100%にします。";
+        snapshot.waiting_for_unlock = true;
+        snapshot.unlock_progress = std::clamp(context.settlement_progress, 0.0F, 1.0F);
+    } else if (state.current == game::TutorialStepId::Rail) {
+        if (state.substep == 0U) {
+            snapshot.instruction = "「駅・車庫」を開き、平坦で長い空き地にローカル駅を2つ配置してください。";
+            snapshot.hint = "駅の両端には線路をつなぐ接続口があります。あとで線路を延ばせる空間を残してください。";
+        } else if (state.substep == 1U) {
+            snapshot.instruction = "続けて「駅・車庫」で鉄道車庫を配置してください。";
+            snapshot.hint = "車庫の短辺側に線路の接続口があります。駅へ線路を延ばせる空間を残してください。";
+        } else if (state.substep == 2U) {
+            snapshot.instruction = "「線路」で複線を選び、駅の接続口どうしと車庫の接続口をクリックして鉄道網へつないでください。";
+            snapshot.hint = "接続口へ近づけるとスナップします。赤いプレビューでは勾配、急カーブ、衝突など表示された理由を確認してください。";
+        } else if (state.substep == 3U) {
+            snapshot.instruction = "「路線」を開き、「新しい路線を作る」から駅を順番に選んで開業してください。";
+            snapshot.hint = "水色の停車ポイントを2駅分選び、「開業して運行開始」で確定します。";
+        }
     }
     return snapshot;
 }

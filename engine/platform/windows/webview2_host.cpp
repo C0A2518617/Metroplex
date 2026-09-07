@@ -37,6 +37,8 @@ std::string result_text(HRESULT result) {
 struct WebView2Host::Impl {
     HWND parent = nullptr;
     std::filesystem::path document;
+    std::filesystem::path user_data_folder;
+    std::wstring query;
     MessageCallback on_message;
     ComPtr<ICoreWebView2Environment> environment;
     ComPtr<ICoreWebView2Controller> controller;
@@ -137,6 +139,10 @@ struct WebView2Host::Impl {
         controller->put_IsVisible(visible ? TRUE : FALSE);
         auto uri = std::wstring(web_ui_origin) + document.filename().wstring();
         if (transparent) uri += L"?native=1";
+        if (!query.empty()) {
+            uri += transparent ? L'&' : L'?';
+            uri += query;
+        }
         const HRESULT navigation = webview->Navigate(uri.c_str());
         if (FAILED(navigation)) fail("Navigation failed: " + result_text(navigation));
         else core::log_format(core::LogLevel::Info, "Web UI loaded {}", document.string());
@@ -148,9 +154,11 @@ WebView2Host::WebView2Host() : impl_(std::make_unique<Impl>()) {}
 WebView2Host::~WebView2Host() { close(); }
 
 bool WebView2Host::initialize(HWND parent, const std::filesystem::path& document,
-    bool transparent, MessageCallback on_message) {
-    if (parent == nullptr || !std::filesystem::is_regular_file(document)) {
-        impl_->fail("A valid parent window and HTML document are required");
+    const std::filesystem::path& user_data_folder, bool transparent,
+    MessageCallback on_message, std::wstring_view query) {
+    if (parent == nullptr || !std::filesystem::is_regular_file(document) ||
+        user_data_folder.empty()) {
+        impl_->fail("A valid parent window, HTML document, and user-data folder are required");
         return false;
     }
     if (impl_->environment || impl_->controller) {
@@ -159,6 +167,14 @@ bool WebView2Host::initialize(HWND parent, const std::filesystem::path& document
     }
     impl_->parent = parent;
     impl_->document = document;
+    std::error_code directory_error;
+    impl_->user_data_folder = std::filesystem::absolute(user_data_folder);
+    std::filesystem::create_directories(impl_->user_data_folder, directory_error);
+    if (directory_error || !std::filesystem::is_directory(impl_->user_data_folder)) {
+        impl_->fail("Could not create the WebView2 user-data folder");
+        return false;
+    }
+    impl_->query.assign(query);
     impl_->transparent = transparent;
     impl_->on_message = std::move(on_message);
     const HRESULT apartment = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
@@ -203,7 +219,7 @@ bool WebView2Host::initialize(HWND parent, const std::filesystem::path& document
             return S_OK;
         });
     const HRESULT creation = CreateCoreWebView2EnvironmentWithOptions(
-        nullptr, nullptr, nullptr, environment_handler.Get());
+        nullptr, impl_->user_data_folder.c_str(), nullptr, environment_handler.Get());
     if (FAILED(creation)) {
         impl_->fail("Could not request environment creation: " + result_text(creation));
         return false;
@@ -342,6 +358,48 @@ void WebView2Host::close() noexcept {
         CoUninitialize();
         impl_->owns_com_apartment = false;
     }
+}
+
+bool WebView2Host::exercise_test_control(std::uint32_t index) noexcept {
+    if (!impl_->webview) return false;
+    // Fixed product controls only; used by the isolated UI soak CLI.
+    static const wchar_t* selectors[] = {L"[data-tool=select]", L"[data-tool=budget]", L"[data-tool=stats]",
+        L"[data-tool=routes]", L"#feedBtn", L"[data-tool=roads]", L"[data-tool=zones]", L"[data-tool=select]"};
+    if (index >= 8) return false;
+    const std::wstring script = std::wstring(L"(()=>{const b=document.querySelector('") + selectors[index] +
+        L"');if(!b||b.disabled)return false;b.click();return true;})()";
+    return SUCCEEDED(impl_->webview->ExecuteScript(script.c_str(), nullptr));
+}
+
+bool WebView2Host::exercise_test_construction_control(std::uint32_t index) noexcept {
+    if (!impl_->webview) return false;
+    // Keep this list fixed so the test harness cannot become a general script
+    // injection surface. Category buttons exercise React-only tray state;
+    // item buttons then cross the normal WebView/native command bridge.
+    static const wchar_t* selectors[] = {
+        L"[data-tool=roads]",
+        L"[data-mp-item-id=\"road.local\"]",
+        L"[data-tool=zones]",
+        L"[data-mp-item-id=\"zone.residential.2\"]",
+        L"[data-tool=build]",
+        L"[data-mp-category-id=safety]",
+        L"[data-mp-item-id=\"build.fire\"]",
+        L"[data-tool=transit]",
+        L"[data-mp-category-id=station]",
+        L"[data-mp-item-id=\"rail.station.local\"]",
+        L"[data-mp-category-id=track]",
+        L"[data-mp-item-id=\"rail.track.single\"]",
+        L"[data-tool=demolish]",
+        L"[data-mp-item-id=\"demolish.any\"]",
+    };
+    if (index >= std::size(selectors)) return false;
+    const std::wstring script = std::wstring(L"(()=>{const b=document.querySelector('") +
+        selectors[index] + L"');const found=!!b;const disabled=!!b?.disabled;" +
+        L"window.chrome?.webview?.postMessage({type:'constructionExerciseDiagnostic',index:" +
+        std::to_wstring(index) +
+        L",found,disabled,activeFeature:window.MetroplexUI?.activeFeature?.()??''});" +
+        L"if(!b||b.disabled)return false;b.click();return true;})()";
+    return SUCCEEDED(impl_->webview->ExecuteScript(script.c_str(), nullptr));
 }
 
 bool WebView2Host::ready() const noexcept { return impl_->webview != nullptr; }

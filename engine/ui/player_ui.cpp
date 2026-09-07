@@ -74,7 +74,7 @@ PlayerUiLayout build_player_ui_layout(std::uint32_t width, std::uint32_t height,
     layout.context_panel = state.context_panel_open ? UiRect{
         (static_cast<float>(width) - panel_width) * 0.5F,
         layout.bottom_hud.y - panel_height - gap, panel_width, panel_height} : UiRect{};
-    const float data_height = std::min(356.0F * s, layout.bottom_hud.y - 76.0F * s);
+    const float data_height = std::min(426.0F * s, layout.bottom_hud.y - 76.0F * s);
     layout.data_panel = state.data_panel_open ? UiRect{12.0F * s, 67.0F * s,
         220.0F * s, std::max(0.0F, data_height)} : UiRect{};
     layout.news_dock = {static_cast<float>(width) - 166.0F * s,
@@ -150,10 +150,11 @@ PlayerUiLayout build_player_ui_layout(std::uint32_t width, std::uint32_t height,
         state.tool == PlayerTool::Inspect);
 
     if (state.data_panel_open) {
-        constexpr std::array<std::pair<UiControlId, std::string_view>, 8> data_views{{
+        constexpr std::array<std::pair<UiControlId, std::string_view>, 10> data_views{{
             {UiControlId::DataDevelopment, "DEVELOPMENT"}, {UiControlId::DataLandValue, "LAND VALUE"},
             {UiControlId::DataTransportation, "TRANSPORT"}, {UiControlId::DataRail, "RAIL RIDERSHIP"},
-            {UiControlId::DataFreight, "FREIGHT"}, {UiControlId::DataUtilities, "UTILITIES"},
+            {UiControlId::DataFreight, "FREIGHT"}, {UiControlId::DataPower, "ELECTRICITY"},
+            {UiControlId::DataWater, "WATER"}, {UiControlId::DataSewage, "SEWAGE"},
             {UiControlId::DataCivic, "CIVIC SERVICES"}, {UiControlId::DataEconomy, "ECONOMY"}}};
         float data_y = layout.data_panel.y + 42.0F * s;
         for (const auto [id, label] : data_views) {
@@ -245,7 +246,9 @@ PlayerUiLayout build_player_ui_layout(std::uint32_t width, std::uint32_t height,
         panel(UiControlId::DataTransportation, "T", "TRANSPORT", state.overlay == OverlayKind::Transportation);
         panel(UiControlId::DataRail, "R", "RAIL RIDERSHIP", state.active_option == UiControlId::DataRail);
         panel(UiControlId::DataFreight, "F", "FREIGHT", state.overlay == OverlayKind::Freight);
-        panel(UiControlId::DataUtilities, "U", "UTILITIES", state.overlay == OverlayKind::Utilities);
+        panel(UiControlId::DataPower, "P", "ELECTRICITY", state.overlay == OverlayKind::Power);
+        panel(UiControlId::DataWater, "W", "WATER", state.overlay == OverlayKind::Water);
+        panel(UiControlId::DataSewage, "S", "SEWAGE", state.overlay == OverlayKind::Sewage);
         panel(UiControlId::DataCivic, "C", "CIVIC", state.overlay == OverlayKind::Civic);
         panel(UiControlId::DataEconomy, "E", "ECONOMY", state.overlay == OverlayKind::Economy);
         break;
@@ -451,6 +454,8 @@ std::string_view ui_control_name(UiControlId control) noexcept {
     case UiControlId::RailStationSurface: return "RailStationSurface";
     case UiControlId::RailStationElevated: return "RailStationElevated";
     case UiControlId::RailStationUnderground: return "RailStationUnderground";
+    case UiControlId::RailStationLocal: return "RailStationLocal";
+    case UiControlId::RailStationCentral: return "RailStationCentral";
     case UiControlId::RailDepot: return "RailDepot";
     case UiControlId::RailService: return "RailService";
     case UiControlId::RailServiceRapid: return "RailServiceRapid";
@@ -460,6 +465,9 @@ std::string_view ui_control_name(UiControlId control) noexcept {
     case UiControlId::DataRail: return "RailData";
     case UiControlId::DataFreight: return "Freight";
     case UiControlId::DataUtilities: return "UtilityData";
+    case UiControlId::DataPower: return "PowerData";
+    case UiControlId::DataWater: return "WaterData";
+    case UiControlId::DataSewage: return "SewageData";
     case UiControlId::DataCivic: return "CivicData";
     case UiControlId::DataEconomy: return "Economy";
     case UiControlId::TaxResidentialDown: return "TaxResidentialDown"; case UiControlId::TaxResidentialUp: return "TaxResidentialUp";
@@ -554,6 +562,8 @@ std::string_view ui_control_tooltip(UiControlId control) noexcept {
     case UiControlId::RailStationSurface: return "Surface Station";
     case UiControlId::RailStationElevated: return "Elevated Station";
     case UiControlId::RailStationUnderground: return "Underground Station";
+    case UiControlId::RailStationLocal: return "Local Station (3 cars, 2 platforms, 2 tracks)";
+    case UiControlId::RailStationCentral: return "Central Station (10 cars, 2 platforms, 4 tracks)";
     case UiControlId::RailDepot: return "Depot";
     case UiControlId::RailService: return "Rail Route";
     case UiControlId::RailServiceRapid: return "Rapid Service";
@@ -563,6 +573,9 @@ std::string_view ui_control_tooltip(UiControlId control) noexcept {
     case UiControlId::DataRail: return "Transit View";
     case UiControlId::DataFreight: return "Freight View";
     case UiControlId::DataUtilities: return "Utilities View";
+    case UiControlId::DataPower: return "Electricity View";
+    case UiControlId::DataWater: return "Water View";
+    case UiControlId::DataSewage: return "Sewage View";
     case UiControlId::DataCivic: return "Services View";
     case UiControlId::DataEconomy: return "Economy View";
     default: return ui_control_name(control);
@@ -600,7 +613,7 @@ UiIcon ui_control_icon(UiControlId control) noexcept {
     case UiControlId::Zoning: case UiControlId::ZoneMixed:
         return UiIcon::Zoning;
     case UiControlId::Utilities: case UiControlId::UtilitySewage:
-    case UiControlId::DataUtilities:
+    case UiControlId::DataUtilities: case UiControlId::DataSewage:
         return UiIcon::WaterSewage;
     case UiControlId::Civic: return UiIcon::CivicServices;
     case UiControlId::Demolition: case UiControlId::ZoneClear:
@@ -618,8 +631,8 @@ UiIcon ui_control_icon(UiControlId control) noexcept {
     case UiControlId::ZoneCommercial: return UiIcon::Commercial;
     case UiControlId::ZoneIndustrial: return UiIcon::Industrial;
     case UiControlId::ZoneOffice: return UiIcon::Office;
-    case UiControlId::UtilityWater: return UiIcon::Water;
-    case UiControlId::UtilityPower: return UiIcon::Electricity;
+    case UiControlId::UtilityWater: case UiControlId::DataWater: return UiIcon::Water;
+    case UiControlId::UtilityPower: case UiControlId::DataPower: return UiIcon::Electricity;
     case UiControlId::CivicFire: return UiIcon::Fire;
     case UiControlId::CivicPolice: return UiIcon::Police;
     case UiControlId::CivicHealthcare: return UiIcon::Healthcare;
@@ -629,7 +642,8 @@ UiIcon ui_control_icon(UiControlId control) noexcept {
     case UiControlId::RailTrackElevated: case UiControlId::RailTrackUnderground: return UiIcon::Rail;
     case UiControlId::RailStation: return UiIcon::Station;
     case UiControlId::RailStationSurface: case UiControlId::RailStationElevated:
-    case UiControlId::RailStationUnderground: return UiIcon::Station;
+    case UiControlId::RailStationUnderground: case UiControlId::RailStationLocal:
+    case UiControlId::RailStationCentral: return UiIcon::Station;
     case UiControlId::RailDepot: return UiIcon::Depot;
     case UiControlId::RailService: return UiIcon::Route;
     case UiControlId::RailServiceRapid: return UiIcon::Train;
@@ -715,11 +729,28 @@ PlayerCommandResult validate_command(const PlayerCommand& command) noexcept {
         } else if constexpr (std::is_same_v<T, PlaceCivicCommand>) {
             if (!finite(payload.capacity) || payload.capacity <= 0.0) result.code = CommandResultCode::CapacityConstraint;
         } else if constexpr (std::is_same_v<T, PlaceUtilityLineCommand>) {
-            if (payload.from == 0U || payload.to == 0U || payload.from == payload.to || !finite(payload.capacity) || payload.capacity <= 0.0) {
+            const bool from_valid = payload.from != 0U || payload.from_segment != 0U ||
+                (payload.create_from && finite(payload.from_x) && finite(payload.from_z));
+            const bool to_valid = payload.to != 0U || payload.to_segment != 0U ||
+                (payload.create_to && finite(payload.to_x) && finite(payload.to_z));
+            const bool same_existing_node = payload.from != 0U &&
+                payload.to != 0U && payload.from == payload.to;
+            const bool same_new_position = payload.create_from && payload.create_to &&
+                std::hypot(payload.to_x - payload.from_x,
+                    payload.to_z - payload.from_z) <= 0.25;
+            const bool same_existing_segment = payload.from_segment != 0U &&
+                payload.from_segment == payload.to_segment;
+            if (!from_valid || !to_valid || same_existing_node || same_existing_segment || same_new_position ||
+                !finite(payload.capacity) || payload.capacity <= 0.0) {
                 result.code = CommandResultCode::InfrastructureConflict;
             }
         } else if constexpr (std::is_same_v<T, PlaceUtilityFacilityCommand>) {
-            if (!finite(payload.x) || !finite(payload.z) || !finite(payload.rotation))
+            const bool playable_kind = payload.kind == UtilityFacilityKind::WaterPlant ||
+                payload.kind == UtilityFacilityKind::SewagePlant ||
+                payload.kind == UtilityFacilityKind::OilPowerPlant;
+            if (!playable_kind)
+                result.code = CommandResultCode::InvalidInput;
+            else if (!finite(payload.x) || !finite(payload.z) || !finite(payload.rotation))
                 result.code = CommandResultCode::InvalidLocation;
             else if (!finite(payload.capacity) || payload.capacity <= 0.0)
                 result.code = CommandResultCode::CapacityConstraint;
@@ -727,6 +758,24 @@ PlayerCommandResult validate_command(const PlayerCommand& command) noexcept {
             if (!finite(payload.rate) || payload.rate < 0.0 || payload.rate > 0.20) result.code = CommandResultCode::InvalidInput;
         } else if constexpr (std::is_same_v<T, SetFundingCommand>) {
             if (!finite(payload.funding) || payload.funding < 0.0 || payload.funding > 2.0) result.code = CommandResultCode::InvalidInput;
+        } else if constexpr (std::is_same_v<T, SetHealthcareFeeCommand>) {
+            if (static_cast<std::size_t>(payload.tier) >= finance::IncomeTierCount ||
+                !finite(payload.rate) || payload.rate < 0.0 || payload.rate > 2.0)
+                result.code = CommandResultCode::InvalidInput;
+        } else if constexpr (std::is_same_v<T, SetHouseholdSupportCommand>) {
+            if (static_cast<std::size_t>(payload.tier) >= finance::IncomeTierCount ||
+                !finite(payload.amount_per_resident) || payload.amount_per_resident < 0.0 ||
+                payload.amount_per_resident > 500.0)
+                result.code = CommandResultCode::InvalidInput;
+        } else if constexpr (std::is_same_v<T, IssueMunicipalBondCommand>) {
+            if (!finite(payload.amount) || payload.amount <= 0.0 || payload.term_years == 0U ||
+                payload.term_years > 50U) result.code = CommandResultCode::InvalidInput;
+        } else if constexpr (std::is_same_v<T, RedeemMunicipalBondCommand>) {
+            if (payload.bond_id == 0U || !finite(payload.amount) || payload.amount <= 0.0)
+                result.code = CommandResultCode::InvalidInput;
+        } else if constexpr (std::is_same_v<T, RefinanceMunicipalBondCommand>) {
+            if (payload.bond_id == 0U || payload.term_years == 0U || payload.term_years > 50U)
+                result.code = CommandResultCode::InvalidInput;
         }
         if (result.code != CommandResultCode::Success) result.message_key = command_result_text(result.code);
     }, command.payload);
@@ -770,6 +819,9 @@ std::string_view overlay_name(OverlayKind overlay) noexcept {
     case OverlayKind::Transportation: return "Transportation";
     case OverlayKind::Rail: return "Rail";
     case OverlayKind::Utilities: return "Utilities";
+    case OverlayKind::Power: return "Electricity";
+    case OverlayKind::Water: return "Water";
+    case OverlayKind::Sewage: return "Sewage";
     case OverlayKind::Civic: return "Civic";
     case OverlayKind::Economy: return "Economy/Finance";
     case OverlayKind::Freight: return "Freight";

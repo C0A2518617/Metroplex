@@ -326,10 +326,34 @@ bool register_shipped_audio_assets(AudioRuntime& runtime,
         }
     }
 
-    for (std::uint32_t value = static_cast<std::uint32_t>(AudioAssetId::MusicMainMenu);
-            value <= static_cast<std::uint32_t>(AudioAssetId::MusicCrisis); ++value) {
-        if (!runtime.register_builtin_clip({value, "semantic_music_" + std::to_string(value), {},
-                AudioCategory::Music, 1.0F, 1.0F, true, false, 128U}, error)) return false;
+    constexpr std::array music_clips{
+        ShippedClip{AudioAssetId::MusicMainMenu, "music_main_menu",
+            "ambient/coast_calm_4.wav", AudioCategory::Music, 0.42F, true, false},
+        ShippedClip{AudioAssetId::MusicCalmCity, "music_calm_city",
+            "ambient/spring_mountain.wav", AudioCategory::Music, 0.34F, true, false},
+        ShippedClip{AudioAssetId::MusicGrowingCity, "music_growing_city",
+            "ambient/quiet_residential.wav", AudioCategory::Music, 0.38F, true, false},
+        ShippedClip{AudioAssetId::MusicBusyCity, "music_busy_city",
+            "ambient/metropolis.wav", AudioCategory::Music, 0.38F, true, false},
+        ShippedClip{AudioAssetId::MusicStress, "music_stress",
+            "ambient/industrial.wav", AudioCategory::Music, 0.30F, true, false},
+        ShippedClip{AudioAssetId::MusicCrisis, "music_crisis",
+            "ambient/nightlife.wav", AudioCategory::Music, 0.34F, true, false},
+    };
+    for (const auto& shipped : music_clips) {
+        const auto path = asset_root / "audio" / shipped.relative_path;
+        const auto id = static_cast<AudioClipId>(shipped.id);
+        if (std::filesystem::is_regular_file(path)) {
+            if (!runtime.register_clip({id, shipped.name, path, shipped.category,
+                    shipped.volume, 1.0F, shipped.loop, shipped.spatial, 128U}, error))
+                return false;
+        } else {
+            complete = false;
+            if (first_missing.empty()) first_missing = path.string();
+            if (!runtime.register_builtin_clip({id, shipped.name, {}, shipped.category,
+                    shipped.volume, 1.0F, shipped.loop, shipped.spatial, 128U}, error))
+                return false;
+        }
     }
 
     constexpr std::array ambient_clips{

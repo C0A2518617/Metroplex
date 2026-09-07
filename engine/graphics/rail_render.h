@@ -39,6 +39,10 @@ inline constexpr std::uint32_t rail_station_sign_light_surface = 7U;
 // this non-authored material bit. No overlay polygon is needed, so daylight
 // cannot reveal a second grey slab where a night light falls.
 inline constexpr std::uint32_t rail_station_light_pool_marker = 1U << 29U;
+// Station passengers live in the lightweight dynamic rail overlay.  The
+// marker makes that presentation contract testable without consuming a
+// station material surface or affecting simulation state.
+inline constexpr std::uint32_t rail_station_passenger_marker = 1U << 27U;
 // Train detail surfaces share the same byte but are interpreted only with the
 // train visual code. Body paint remains surface zero.
 inline constexpr std::uint32_t rail_train_window_light_surface = 1U;
@@ -67,15 +71,28 @@ struct CentralStationSpatialLayout {
     const terrain::TerrainHeightfield* terrain = nullptr,
     const RoadRenderBounds* render_bounds = nullptr);
 
-// Moving service markers are deliberately separate from build_rail_mesh().
-// The rail alignment/station mesh can then remain immutable while a service
-// advances at the deterministic simulation cadence. visual_time_seconds is
-// retained on build_rail_mesh for source compatibility with older callers.
+// Moving service trains are deliberately separate from build_rail_mesh(). The
+// supplied runtime is the same fixed-tick authority used for platform entry,
+// dwell, reversal and train separation; rendering never invents an unrelated
+// constant-speed timetable.
 [[nodiscard]] RoadRenderMesh build_rail_service_train_visuals(
-    const rail::RailNetwork& network, double visual_time_seconds = 0.0,
+    const rail::RailNetwork& network, const rail::RailVehicleRuntime& runtime,
     const terrain::TerrainHeightfield* terrain = nullptr,
     const RoadRenderBounds* render_bounds = nullptr,
-    rail::RailServiceId authored_service = 0U);
+    rail::RailServiceId authored_service = 0U,
+    double fixed_tick_interpolation = 1.0);
+
+// Cab view uses the extended form to omit the consist occupied by the camera.
+// Keep the ordinary five-argument entry point stable for fixture and tool
+// consumers that do not need a hidden vehicle.
+[[nodiscard]] RoadRenderMesh build_rail_service_train_visuals(
+    const rail::RailNetwork& network, const rail::RailVehicleRuntime& runtime,
+    const terrain::TerrainHeightfield* terrain,
+    const RoadRenderBounds* render_bounds,
+    rail::RailServiceId authored_service,
+    rail::RailServiceId hidden_service,
+    std::uint32_t hidden_trainset,
+    double fixed_tick_interpolation = 1.0);
 
 // Construction-only preview. It deliberately does not touch RailNetwork;
 // the authoritative edge is still created by the click handler. A point
@@ -123,6 +140,10 @@ struct RailCabView {
     double vertical_fov_radians = 1.1519173063162575) noexcept;
 [[nodiscard]] RoadRenderMesh build_commuter_train_visual(
     const rail::TrainDocument&, const RailPresetPlacement&);
+// One placement per car. Used by the operating railway so each car follows
+// the route independently through curves and station throats.
+[[nodiscard]] RoadRenderMesh build_commuter_train_visual(
+    const rail::TrainDocument&, std::span<const RailPresetPlacement> car_placements);
 [[nodiscard]] RoadRenderMesh build_station_preset_visual(
     const rail::StationRuntimeDescriptor&, const RailPresetPlacement&);
 

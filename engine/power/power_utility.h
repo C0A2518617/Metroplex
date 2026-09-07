@@ -106,6 +106,9 @@ public:
     bool add_line(PowerLine line);
     bool add_generator(PowerGenerator generator);
     bool add_demand(PowerDemand demand);
+    bool remove_node(std::uint64_t node_id);
+    bool remove_line(std::uint64_t line_id);
+    bool remove_generator(std::uint64_t generator_id);
     void clear_demands() noexcept { demands_.clear(); demand_ids_.clear(); ++network_generation_; }
 
     [[nodiscard]] std::span<const PowerNode> nodes() const noexcept { return nodes_; }

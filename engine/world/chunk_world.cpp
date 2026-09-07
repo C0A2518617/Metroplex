@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <limits>
 #include <stdexcept>
 
@@ -347,6 +348,33 @@ Chunk* ChunkWorld::find(ChunkCoord coord) noexcept {
 const Chunk* ChunkWorld::find(ChunkCoord coord) const noexcept {
     const auto found = index_.find(coord);
     return found == index_.end() ? nullptr : &chunks_[found->second];
+}
+
+const Chunk* ChunkWorld::find_nearest_world_chunk(
+    double world_x, double world_z, double chunk_world_size) const noexcept {
+    if (!std::isfinite(world_x) || !std::isfinite(world_z) ||
+        !std::isfinite(chunk_world_size) || chunk_world_size <= 0.0 ||
+        chunks_.empty()) return nullptr;
+
+    const ChunkCoord target{
+        static_cast<std::int32_t>(std::floor(world_x / chunk_world_size)),
+        static_cast<std::int32_t>(std::floor(world_z / chunk_world_size))};
+    if (const auto* exact = find(target)) return exact;
+
+    const Chunk* nearest = nullptr;
+    double nearest_distance = std::numeric_limits<double>::infinity();
+    for (const auto& chunk : chunks_) {
+        const auto dx = static_cast<double>(chunk.coord().x) -
+            static_cast<double>(target.x);
+        const auto dz = static_cast<double>(chunk.coord().y) -
+            static_cast<double>(target.y);
+        const auto distance = dx * dx + dz * dz;
+        if (distance < nearest_distance) {
+            nearest = &chunk;
+            nearest_distance = distance;
+        }
+    }
+    return nearest;
 }
 
 bool ChunkWorld::set_state(ChunkCoord coord, ChunkState state) {

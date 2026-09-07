@@ -162,6 +162,7 @@ public:
     bool remove_segment(RoadSegmentId segment_id);
     bool update_segment_profile(RoadSegmentId segment_id, RoadProfile profile);
     bool update_segment_capacity(RoadSegmentId segment_id, double capacity);
+    bool update_segment_free_flow_cost(RoadSegmentId segment_id, double free_flow_cost);
     bool update_segment_directionality(RoadSegmentId segment_id, RoadDirectionality directionality);
 
     [[nodiscard]] bool validate(std::string* error = nullptr) const;

@@ -144,6 +144,48 @@
     },
     {
       "op": "upsert_object",
+      "name": "Tipping Hall Canopy",
+      "kind": "box",
+      "position": [
+        -6,
+        10.5,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        20.5,
+        0.7,
+        16.5
+      ],
+      "materials": "Roof"
+    },
+    {
+      "op": "upsert_object",
+      "name": "Receiving Opening",
+      "kind": "box",
+      "position": [
+        -6,
+        4.8,
+        -8.1
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        14,
+        7,
+        0.3
+      ],
+      "materials": "Window"
+    },
+    {
+      "op": "upsert_object",
       "name": "Boiler Hall",
       "kind": "box",
       "position": [
@@ -162,6 +204,27 @@
         13
       ],
       "materials": "Roof"
+    },
+    {
+      "op": "upsert_object",
+      "name": "Boiler Hall Roof",
+      "kind": "box",
+      "position": [
+        9,
+        14.3,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        10.5,
+        0.6,
+        13.5
+      ],
+      "materials": "IronPlate"
     },
     {
       "op": "upsert_object",
@@ -187,6 +250,28 @@
     },
     {
       "op": "upsert_object",
+      "name": "Flue Stack Cap",
+      "kind": "cylinder",
+      "position": [
+        14,
+        34.5,
+        7
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        3.6,
+        0.8,
+        3.6
+      ],
+      "materials": "IronPlate",
+      "segments": 12
+    },
+    {
+      "op": "upsert_object",
       "name": "Ash Bunker",
       "kind": "box",
       "position": [
@@ -205,6 +290,48 @@
         6
       ],
       "materials": "Concrete"
+    },
+    {
+      "op": "upsert_object",
+      "name": "Ash Transfer",
+      "kind": "box",
+      "position": [
+        0,
+        7.2,
+        8
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        8,
+        0.8,
+        1.0
+      ],
+      "materials": "IronPlate"
+    },
+    {
+      "op": "upsert_object",
+      "name": "Truck Apron",
+      "kind": "box",
+      "position": [
+        -5,
+        0.15,
+        12
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        22,
+        0.3,
+        8
+      ],
+      "materials": "Asphalt"
     },
     {
       "op": "upsert_object",

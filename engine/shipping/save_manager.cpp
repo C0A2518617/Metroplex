@@ -88,7 +88,9 @@ bool SaveManager::load(SaveSlot slot, game::GameSessionPersistentState& state, S
         target->user_message = "Loaded backup save after the primary save was corrupted.";
         return true;
     }
-    target->user_message = "Unable to load save. Save data is corrupted or incompatible.";
+    target->user_message = (error.find("memory") != std::string::npos || backup_error.find("memory") != std::string::npos)
+        ? "Unable to load save. The save exceeds the load memory budget or available memory. Current city was not changed."
+        : "Unable to load save. Save data is corrupted or incompatible.";
     target->diagnostic += "; backup: " + backup_error;
     return false;
 }
@@ -99,7 +101,9 @@ bool SaveManager::load(SaveSlot slot, CitySaveState& state, SaveLoadReport* repo
     if (load_city(slot_path(slot), state, &error, &target->metadata)) { target->user_message.clear(); target->diagnostic.clear(); return true; }
     target->diagnostic = error; std::string backup_error;
     if (load_city(backup_path(slot), state, &backup_error, &target->metadata)) { target->recovered_backup = true; target->user_message = "Loaded backup save after the primary save was corrupted."; return true; }
-    target->user_message = "Unable to load save. Save data is corrupted or incompatible."; target->diagnostic += "; backup: " + backup_error; return false;
+    target->user_message = (error.find("memory") != std::string::npos || backup_error.find("memory") != std::string::npos)
+        ? "Unable to load save. The save exceeds the load memory budget or available memory. Current city was not changed."
+        : "Unable to load save. Save data is corrupted or incompatible."; target->diagnostic += "; backup: " + backup_error; return false;
 }
 
 bool SaveManager::has_save(SaveSlot slot) const {
@@ -309,6 +313,12 @@ bool SaveManager::save_autosave(const CitySaveState& state,
     return saved;
 }
 
+void SaveManager::invalidate_catalog_cache() noexcept {
+    path_summary_cache_.clear();
+    catalog_cache_.clear();
+    catalog_cache_initialized_ = false;
+}
+
 std::vector<CitySaveCatalogEntry> SaveManager::catalog() const {
     if (catalog_cache_initialized_) return catalog_cache_;
     std::vector<CitySaveCatalogEntry> result;
@@ -388,7 +398,9 @@ bool SaveManager::load_path(const std::filesystem::path& path, CitySaveState& st
         target->user_message = "Loaded backup save after the primary save was corrupted.";
         return true;
     }
-    target->user_message = "Unable to load save. Save data is corrupted or incompatible.";
+    target->user_message = (error.find("memory") != std::string::npos || backup_error.find("memory") != std::string::npos)
+        ? "Unable to load save. The save exceeds the load memory budget or available memory. Current city was not changed."
+        : "Unable to load save. Save data is corrupted or incompatible.";
     target->diagnostic += "; backup: " + backup_error;
     return false;
 }

@@ -17,17 +17,45 @@ document.querySelectorAll('[data-ui-density]').forEach(button =>
 const titleLayer = document.getElementById('titleLayer');
 const titleContinue = document.getElementById('titleContinue');
 const titleLoad = document.getElementById('titleLoad');
+const tutorialLibraryLayer = document.getElementById('tutorialLibraryLayer');
+const tutorialLibraryOpen = document.querySelector('[data-tutorial-library-open]');
+const closeTutorialLibrary = (restoreFocus = true) => {
+  tutorialLibraryLayer.hidden = true;
+  if (restoreFocus) tutorialLibraryOpen?.focus();
+};
+tutorialLibraryOpen?.addEventListener('click', () => {
+  tutorialLibraryLayer.hidden = false;
+  tutorialLibraryLayer.querySelector('[data-tutorial-course]')?.focus();
+});
+document.querySelector('[data-tutorial-library-close]')?.addEventListener('click', closeTutorialLibrary);
+document.querySelectorAll('[data-tutorial-course]').forEach(button =>
+  button.addEventListener('click', () => {
+    window.chrome?.webview?.postMessage({type:'tutorialSelect', course:button.dataset.tutorialCourse});
+    closeTutorialLibrary(false);
+  }));
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && !tutorialLibraryLayer.hidden) closeTutorialLibrary();
+});
 window.applyTitleScreen = state => {
   const open = Boolean(state?.mainMenu);
   titleLayer.hidden = !open;
   titleContinue.disabled = !state?.savedGameAvailable;
   titleContinue.title = state?.savedGameAvailable ? '' : '保存された都市はありません';
   applySaveCatalog(state?.saveEntries || []);
+  if (!open) closeTutorialLibrary(false);
   if (!open && !state?.pauseMenuOpen) closeLoadDialog();
 };
 const postSystemControl = name => window.chrome?.webview?.postMessage({type:'control', name});
 document.querySelectorAll('[data-system-control]').forEach(button =>
   button.addEventListener('click', () => postSystemControl(button.dataset.systemControl)));
+document.querySelectorAll('[data-new-game-difficulty]').forEach(button =>
+  button.addEventListener('click', () => window.chrome?.webview?.postMessage({
+    type:'newGameDifficulty', value:button.dataset.newGameDifficulty
+  })));
+document.querySelectorAll('[data-audio-channel]').forEach(input =>
+  input.addEventListener('input', () => window.chrome?.webview?.postMessage({
+    type:'audioSettings', channel:input.dataset.audioChannel, value:Number(input.value)
+  })));
 document.getElementById('systemLanguage').addEventListener('change', event =>
   window.MetroplexI18n?.setLocale(event.target.value));
 document.getElementById('settingsSystemSave').addEventListener('click', () => {
@@ -43,10 +71,21 @@ window.applySystemScreens = state => {
   document.getElementById('demoEndingLayer').hidden = !demo.active;
   document.getElementById('newWorldTerrain').textContent = newWorld.terrain || '—';
   document.getElementById('newWorldSeed').textContent = String(newWorld.seed ?? '—');
+  document.querySelectorAll('[data-new-game-difficulty]').forEach(button =>
+    button.classList.toggle('selected', button.dataset.newGameDifficulty === (newWorld.difficulty || 'Normal')));
   document.getElementById('newWorldWater').textContent = newWorld.waterEnabled
     ? `${Number(newWorld.waterLevel || 0).toFixed(1)} m` : '無効';
   document.getElementById('newWorldWaterDown').disabled = !newWorld.waterEnabled;
   document.getElementById('newWorldWaterUp').disabled = !newWorld.waterEnabled;
+  const tutorialCourse = localized(newWorld.tutorialCourse || 'はじめての都市');
+  const english = (window.MetroplexI18n?.locale || 'ja-JP').toLowerCase().startsWith('en');
+  document.getElementById('newWorldKicker').textContent = newWorld.tutorialEnabled
+    ? `${english ? 'Tutorial' : 'チュートリアル'}「${tutorialCourse}」/ TUTORIAL WORLD`
+    : localized('都市生成設定 / WORLD GENERATION');
+  document.getElementById('newWorldNote').textContent = newWorld.tutorialEnabled
+    ? (english ? `Creates a new city for “${tutorialCourse}”. Progress is saved with the city.` :
+      `「${tutorialCourse}」を開始する新しい都市です。進行状況は都市と一緒に保存されます。`)
+    : localized('空の都市として開始します。道路、公共設備、ゾーンは引き継がれません。');
   document.getElementById('systemLanguage').value = window.MetroplexI18n?.locale || 'ja-JP';
   applyUiDensity(document.body.dataset.uiDensity);
   document.querySelectorAll('[data-setting-graphics]').forEach(button =>
@@ -63,6 +102,16 @@ window.applySystemScreens = state => {
   document.getElementById('settingsZoomSpeed').textContent = Number(settings.zoomSpeed || 1).toFixed(2);
   document.getElementById('settingsEdgeScroll').textContent = `${localized('エッジスクロール')} ${settings.edgeScroll ? 'ON' : 'OFF'}`;
   document.getElementById('settingsMute').textContent = `${localized('音声')} ${settings.muted ? 'OFF' : 'ON'}`;
+  const audioValues = {
+    master:Number(settings.masterVolume ?? 1), music:Number(settings.musicVolume ?? 0.6),
+    effects:Number(settings.effectsVolume ?? 1), ambient:Number(settings.ambientVolume ?? 0.8)
+  };
+  document.querySelectorAll('[data-audio-channel]').forEach(input => {
+    const value = audioValues[input.dataset.audioChannel] ?? 1;
+    input.value = String(value);
+    const output = document.querySelector(`[data-audio-value="${input.dataset.audioChannel}"]`);
+    if (output) output.textContent = `${Math.round(value * 100)}%`;
+  });
   document.getElementById('settingsAutosave').textContent = `${settings.autosaveSeconds || 120} ${localized('秒')}`;
 };
 document.querySelectorAll('[data-title-control]').forEach(button => {
@@ -137,7 +186,9 @@ heatBtn.onclick = () => {
 };
 feedBtn.onclick = () => {
   closeRoutePanel();
+  const opening = !document.getElementById('feedPanel').classList.contains('open');
   togglePanel('feedPanel');
+  if (opening) window.markCityFeedRead?.();
 };
 
 function pushToast({ title, tag, tier, feed, liveItem, linger }) {
@@ -169,90 +220,125 @@ overview.onclick = () => {};
 
 const toolData = {
   roads: {
-    Local: ['2車線', '2車線 歩道', '4車線', '砂利道', '一方通行'],
-    Collector: ['4車線', '4車線 中央分離', '6車線', 'バスレーン', '一方通行'],
-    Arterial: ['6車線', '6車線 中央分離', '8車線'],
-    Highway: ['高速道路', 'ランプ', 'ジャンクション'],
-    'My Roads': [{ label:'Road Builderを開く', roadBuilder:true }],
-    駐車場: ['路上駐車', '平面駐車場', '立体駐車場', '地下駐車場']
+    Local: [{ label:'2車線', controls:['RoadLocal'] }],
+    Collector: [{ label:'4車線', controls:['RoadCollector'] }],
+    Arterial: [{ label:'6車線', controls:['RoadArterial'] }],
+    Highway: [{ label:'高速道路', controls:['RoadHighway'] }],
+    'My Roads': [{ label:'Road Builderを開く', roadBuilder:true }]
   },
   zones: {
-    住宅: ['自由', '低密度', '中密度', '高密度', '低密度複合'],
-    商業: ['自由', '低密度', '中密度', '高密度', '観光'],
-    工業: ['自由', '一般工業', '倉庫', '先端産業'],
-    オフィス: ['自由', '低密度', '高密度']
+    住宅: [
+      { label:'自由', controls:['ZoneClear'], zoneDensity:0 },
+      { label:'低密度', controls:['ZoneResidential'], zoneDensity:1 },
+      { label:'中密度', controls:['ZoneResidential'], zoneDensity:2 },
+      { label:'高密度', controls:['ZoneResidential'], zoneDensity:3 },
+      { label:'低密度複合', controls:['ZoneMixed'], zoneDensity:1 }
+    ],
+    商業: [
+      { label:'自由', controls:['ZoneClear'], zoneDensity:0 },
+      { label:'低密度', controls:['ZoneCommercial'], zoneDensity:1 },
+      { label:'中密度', controls:['ZoneCommercial'], zoneDensity:2 },
+      { label:'高密度', controls:['ZoneCommercial'], zoneDensity:3 },
+      { label:'観光', controls:['ZoneCommercial'], zoneDensity:4 }
+    ],
+    工業: [
+      { label:'自由', controls:['ZoneClear'], zoneDensity:0 },
+      { label:'一般工業', controls:['ZoneIndustrial'], zoneDensity:1 },
+      { label:'倉庫', controls:['ZoneIndustrial'], zoneDensity:2 },
+      { label:'先端産業', controls:['ZoneIndustrial'], zoneDensity:3 }
+    ],
+    オフィス: [
+      { label:'自由', controls:['ZoneClear'], zoneDensity:0 },
+      { label:'低密度', controls:['ZoneOffice'], zoneDensity:1 },
+      { label:'高密度', controls:['ZoneOffice'], zoneDensity:3 }
+    ]
   },
   terrain: {
-    地形編集: ['盛る', '削る', '平坦化', '滑らか', '勾配']
+    地形編集: [
+      { label:'盛る', terrainMode:'Raise' }, { label:'削る', terrainMode:'Lower' },
+      { label:'平坦化', terrainMode:'Level' }, { label:'滑らか', terrainMode:'Smooth' },
+      { label:'勾配', terrainMode:'Slope' }
+    ]
   },
   build: {
-    アクティビティ: ['公園', '市民会館', '図書館', 'スポーツ施設'],
-    ランドマーク: ['タワー', 'スタジアム', '博物館'],
-    公共安全: ['交番', '警察署', '消防署', '総合病院'],
-    教育: ['小学校', '中学校', '高校', '大学'],
-    生活インフラ: ['石油発電所', '給水塔', '下水処理場', '焼却場'],
-    特殊建設: ['空港', '港湾', '大学病院'],
-    追加アセットまとめ: ['アセット一覧', '名前で検索']
+    公共安全: [
+      { label:'警察署', controls:['Civic', 'CivicPolice'] },
+      { label:'消防署', controls:['Civic', 'CivicFire'] },
+      { label:'総合病院', controls:['Civic', 'CivicHealthcare'] }
+    ],
+    教育: [{ label:'小学校', controls:['Civic', 'CivicEducation'] }],
+    生活インフラ: [
+      { label:'石油発電所', utilityKind:'Power' },
+      { label:'給水塔', utilityKind:'Water' },
+      { label:'下水処理場', utilityKind:'Sewage' }
+    ]
   },
   transit: {
     鉄道: [
-      { label:'複線', title:'始点と終点をクリック。既存の線路端に近づけると磁着して接続します。' },
-      { label:'単線', title:'始点と終点をクリック。既存の線路端に近づけると磁着して接続します。' },
-      { label:'高架', title:'高架線路を建設します。地上線とは別レイヤーです。' },
-      { label:'地下鉄', title:'地下線路を建設します。' },
-      { label:'地上駅', title:'2面2線の駅。各線の水色丸が停車・乗車ポイントです。' },
-      { label:'高架駅', title:'高架の2面2線駅を配置します。' },
-      { label:'地下駅', title:'地下の2面2線駅を配置します。' },
-      { label:'鉄道車庫', title:'本線から専用の地上引込線を分岐し、その自由端へ設置します。接続済み車庫から路線の列車を配備できます。' },
-      { label:'鉄道路線', title:'最初の駅の停車ポイントをクリックし、次の駅へカーソルを合わせます。色線で経路を確認してクリックします。' },
-      { label:'快速路線', title:'快速用の橙色経路を確認して、2駅を選びます。' }
-    ],
-    バス: ['停留所', 'バスレーン', 'BRT', 'バス車庫']
-  },
-  emergency: {
-    警察: ['交番', '警察署', 'パトカー車庫'],
-    消防: ['消防署', '出張所', '防火水槽'],
-    医療: ['診療所', '総合病院', '救急ヘリポート']
-  },
-  infra: {
-    電気: ['高圧電線', '配電線', '変電所', '火力発電所', '風力発電所', '太陽光発電所', '原子力発電所'],
-    上水: ['上水道管', '浄水場', 'ポンプ場'],
-    下水: ['下水道管', '下水処理場'],
-    ゴミ: ['収集所', '焼却場', '埋立地', 'リサイクルセンター']
-  },
-  education: {
-    教育施設: ['小学校', '中学校', '高校', '大学']
-  },
-  districts: {
-    '': ['行政地区', '地区', '用途ゾーン']
+      { label:'複線', controls:['RailTrackDouble'], title:'始点と終点をクリック。線路端・線路途中・駅・車庫へ磁着し、途中では分岐を作ります。' },
+      { label:'単線', controls:['RailTrackSingle'], title:'始点と終点をクリック。線路端・線路途中・駅・車庫へ磁着し、途中では分岐を作ります。' },
+      { label:'高架', controls:['RailTrackElevated'], title:'高架線路を建設します。同じ高さの線路端・途中へ磁着します。' },
+      { label:'地下鉄', controls:['RailTrackUnderground'], title:'地下線路を建設します。同じ深さの線路端・途中へ磁着します。' },
+      { label:'ローカル駅', controls:['RailStationLocal'], title:'3両・2面2線。地上・高架・地下は構造ボタンで選択します。' },
+      { label:'中央駅', controls:['RailStationCentral'], title:'10両・2面4線。長い用地が必要です。' },
+      { label:'鉄道車庫', controls:['RailDepot'], title:'平坦な空き地へ先に配置し、水色の接続口へ地上線をつなぎます。接続後は路線の列車を配備できます。' },
+      { label:'鉄道路線', controls:['RailService'], title:'最初の駅の停車ポイントをクリックし、次の駅へカーソルを合わせます。色線で経路を確認してクリックします。' },
+      { label:'快速路線', controls:['RailServiceRapid'], title:'快速用の橙色経路を確認して、2駅を選びます。' }
+    ]
   },
   demolish: {
-    単体撤去: ['建物', '道路', '線路', '電線'],
-    範囲撤去: ['全撤去', '建物のみ', 'ネットワークのみ'],
-    道路のみ: ['車線', '交差点', '歩道'],
-    建物のみ: ['住宅', '施設', '産業']
+    汎用撤去: [{ label:'汎用撤去', controls:['Demolition'] }]
   }
 };
-const implementedConstructionItems = {
-  roads: new Set(['2車線', '4車線', '6車線', '高速道路', 'Road Builderを開く']),
-  zones: null,
-  terrain: null,
-  build: new Set(['警察署', '消防署', '総合病院', '小学校', '石油発電所', '給水塔', '下水処理場']),
-  transit: new Set(['複線', '単線', '高架', '地下鉄', '地上駅', '高架駅', '地下駅', '鉄道車庫', '鉄道路線', '快速路線']),
-  emergency: new Set(['警察署', '消防署', '診療所', '総合病院']),
-  infra: new Set(['配電線', '火力発電所', '上水道管', '浄水場', '下水道管', '下水処理場']),
-  education: new Set(['小学校']),
-  districts: new Set(),
-  demolish: new Set(['道路'])
+let constructionUnlocks = {
+  collector:false, arterial:false, industrial:false, civic:false,
+  rail:false, highway:false, rapidRail:false
+};
+let gameTuning = { construction:1, maintenance:1 };
+const tunedMoney = (value, kind = 'construction') => '$' + Math.round(
+  value * gameTuning[kind]).toLocaleString();
+window.updateGameTuning = state => {
+  const next = {
+    construction:Number(state?.constructionCostMultiplier) || 1,
+    maintenance:Number(state?.maintenanceCostMultiplier) || 1
+  };
+  if (next.construction === gameTuning.construction && next.maintenance === gameTuning.maintenance) return;
+  gameTuning = next;
+  if (contextDock?.classList.contains('open')) renderContext(activeContextKey);
+};
+const constructionItemUnlocked = (tool, genre, label) => {
+  if (tool === 'roads') {
+    if (genre === 'Collector') return constructionUnlocks.collector;
+    if (genre === 'Arterial') return constructionUnlocks.arterial;
+    if (genre === 'Highway') return constructionUnlocks.highway;
+  }
+  if (tool === 'zones' && genre === '工業') return constructionUnlocks.industrial;
+  if (tool === 'transit') return label === '快速路線' ? constructionUnlocks.rapidRail : constructionUnlocks.rail;
+  if ((tool === 'build' || tool === 'emergency' || tool === 'education') &&
+      !['石油発電所', '給水塔', '下水処理場'].includes(label)) return constructionUnlocks.civic;
+  return true;
+};
+window.updateConstructionAvailability = unlocks => {
+  const next = { ...constructionUnlocks, ...(unlocks || {}) };
+  if (JSON.stringify(next) === JSON.stringify(constructionUnlocks)) return;
+  constructionUnlocks = next;
+  const railTool = document.querySelector('.tool[data-tool="transit"]');
+  const routesTool = document.querySelector('.tool[data-tool="routes"]');
+  [railTool, routesTool].forEach(button => {
+    if (!button) return;
+    button.disabled = !constructionUnlocks.rail;
+    button.title = constructionUnlocks.rail ? '' : '集落マイルストーン達成後に利用できます';
+  });
+  if (contextDock?.classList.contains('open')) renderContext(activeContextKey);
 };
 const civicCard = label => {
   const healthcare = label.includes('病院') || label.includes('診療所');
-  const education = label.includes('学校') || label.includes('大学');
+  const education = label.includes('学校');
   const fire = label.includes('消防');
-  const upkeep = fire ? '$350 / 会計期' : healthcare ? '$275 / 会計期' :
-    education ? '$300 / 会計期' : '$425 / 会計期';
+  const upkeep = tunedMoney(fire ? 350 : healthcare ? 275 : education ? 300 : 425,
+    'maintenance') + ' / 月';
   return {
-    price:'$1,000', upkeep, capacity:'500',
+    price:tunedMoney(1000), upkeep, capacity:'500',
     footprint:healthcare ? '22 × 20m' : education ? '24 × 18m' : fire ? '18 × 14m' : '16 × 14m',
     condition:'道路から3m以内・平坦な空き地', summary:'道路接続が必要な公共サービス施設'
   };
@@ -263,51 +349,43 @@ function constructionItemMeta(tool, genre, label, item = {}) {
     capacity:'断面による', footprint:'道路幅による', condition:'保存済み道路アセット',
     summary:item.editAssetKey ? '道路断面を編集' : 'Road Builderで断面と建設費を設定'
   };
-  const allowed = implementedConstructionItems[tool];
-  const roadOptions = { Local:'2車線', Collector:'4車線', Arterial:'6車線', Highway:'高速道路' };
-  const implemented = tool === 'roads' ? roadOptions[genre] === label :
-    allowed === null || Boolean(allowed?.has(label));
-  if (!implemented) return {
-    implemented:false, price:'—', upkeep:'—', capacity:'—', footprint:'—',
-    condition:'現在のゲームロジックへ未接続', summary:'開発予定 · 配置できません'
-  };
   if (tool === 'roads') {
     const capacity = genre === 'Highway' ? '高速・大容量' :
       genre === 'Arterial' ? '幹線・大容量' : genre === 'Collector' ? '集散・中容量' : '生活道路';
-    return { implemented:true, price:'$11 / m', upkeep:'$3+ / 会計期', capacity,
+    return { implemented:true, price:`${tunedMoney(11)} / m`, upkeep:`${tunedMoney(3, 'maintenance')}+ / 月`, capacity,
       footprint:'道路幅による', condition:'勾配・建物・既存網を自動判定', summary:'確定前に延長・土工込み総額を表示' };
   }
   if (tool === 'zones') return { implemented:true, price:'$0', upkeep:'$0', capacity:'需要による',
     footprint:'道路沿いグリッド', condition:'道路・電力・上下水が開発条件', summary:'指定後、需要に応じて民間開発' };
-  if (tool === 'terrain') return { implemented:true, price:'$0（現行）', upkeep:'$0', capacity:'—',
+  if (tool === 'terrain') return { implemented:true, price:'$0（現行）', upkeep:'$0', capacity:'地形変形',
     footprint:'ブラシ範囲', condition:'地形編集履歴からUndo可能', summary:'半径と強度を指定して地形を編集' };
   if (tool === 'transit') {
-    if (label === '単線') return { implemented:true, price:'$85 / m', upkeep:'運行費へ集計', capacity:'1線', footprint:'幅 3.4m', condition:'長さ・勾配・建物を判定', summary:'2クリックで地上単線を建設' };
-    if (label === '複線') return { implemented:true, price:'$170 / m', upkeep:'運行費へ集計', capacity:'2線', footprint:'幅 8.8m', condition:'駅番線では2線を一括接続', summary:'2本の線路を同一取引で建設' };
-    if (label === '高架') return { implemented:true, price:'$140 / m', upkeep:'運行費へ集計', capacity:'1線', footprint:'幅 3.4m', condition:'高架レイヤー同士を接続', summary:'高架線路を建設' };
-    if (label === '地下鉄') return { implemented:true, price:'$180 / m', upkeep:'運行費へ集計', capacity:'1線', footprint:'幅 3.4m', condition:'地下レイヤー同士を接続', summary:'地下線路を建設' };
-    if (label.includes('駅')) return { implemented:true, price:'$2,400', upkeep:'運行費へ集計', capacity:'2,400人', footprint:'28 × 28m', condition:'平坦な空き地・対応レイヤー', summary:'2面2線・色付き停車ポイント付き' };
-    if (label.includes('車庫')) return { implemented:true, price:'$3,600', upkeep:'運行費へ集計', capacity:'8編成', footprint:'45 × 29m', condition:'地上線の専用引込線終端へ接続', summary:'本線上には置けない実寸車両基地' };
+    if (label === '単線') return { implemented:true, price:`${tunedMoney(85)} / m`, upkeep:'運行費へ集計', capacity:'1線', footprint:'幅 3.4m', condition:'長さ・勾配・建物を判定', summary:'2クリックで地上単線を建設' };
+    if (label === '複線') return { implemented:true, price:`${tunedMoney(170)} / m`, upkeep:'運行費へ集計', capacity:'2線', footprint:'幅 8.8m', condition:'駅番線では2線を一括接続', summary:'2本の線路を同一取引で建設' };
+    if (label === '高架') return { implemented:true, price:`${tunedMoney(140)} / m`, upkeep:'運行費へ集計', capacity:'1線', footprint:'幅 3.4m', condition:'高架レイヤー同士を接続', summary:'高架線路を建設' };
+    if (label === '地下鉄') return { implemented:true, price:`${tunedMoney(180)} / m`, upkeep:'運行費へ集計', capacity:'1線', footprint:'幅 3.4m', condition:'地下レイヤー同士を接続', summary:'地下線路を建設' };
+    if (label.includes('駅')) return { implemented:true, price:tunedMoney(2400), upkeep:'運行費へ集計', capacity:'2,400人', footprint:'28 × 28m', condition:'平坦な空き地・対応レイヤー', summary:'2面2線・色付き停車ポイント付き' };
+    if (label.includes('車庫')) return { implemented:true, price:tunedMoney(3600), upkeep:'運行費へ集計', capacity:'8編成', footprint:'45 × 29m', condition:'平坦な空き地へ配置後、接続口へ地上線をつなぐ', summary:'先に配置してから線路を接続する実寸車両基地' };
     return { implemented:true, price:'$0', upkeep:'列車運行費', capacity:'初期1編成', footprint:'既存線路', condition:'接続済み2駅・車庫が必要', summary:'停車駅を順に選び開業' };
   }
   if (tool === 'build' || tool === 'emergency' || tool === 'education') {
     if (['石油発電所', '給水塔', '下水処理場'].includes(label)) {
       const footprint = label.includes('下水') ? '48 × 44m' : label.includes('給水') ? '26 × 24m' : '40 × 34m';
-      return { implemented:true, price:'$5,000', upkeep:'需給量で変動', capacity:'250', footprint,
+      return { implemented:true, price:tunedMoney(5000), upkeep:'需給量で変動', capacity:'250', footprint,
         condition:'道路から3m以内・平坦な空き地', summary:'サービス網へ自動接続する大型施設' };
     }
     return { implemented:true, ...civicCard(label) };
   }
   if (tool === 'infra') {
-    if (label.includes('管') || label.includes('線')) return { implemented:true, price:'$25 / 接続', upkeep:'設備費へ集計',
+    if (label.includes('管') || label.includes('線')) return { implemented:true, price:`${tunedMoney(25)} / 接続`, upkeep:'設備費へ集計',
       capacity:'100', footprint:'点間接続', condition:'始点と終点をクリック', summary:'既存サービス網へ接続' };
     const footprint = label.includes('下水') ? '48 × 44m' : label.includes('浄水') ? '26 × 24m' : '40 × 34m';
-    return { implemented:true, price:'$5,000', upkeep:'需給量で変動', capacity:'250', footprint,
+    return { implemented:true, price:tunedMoney(5000), upkeep:'需給量で変動', capacity:'250', footprint,
       condition:'道路から3m以内・平坦な空き地', summary:'サービス網へ自動接続する大型施設' };
   }
-  if (tool === 'demolish') return { implemented:true, price:'$0', upkeep:'—', capacity:'—',
-    footprint:'単一道路', condition:'撤去する道路をクリック', summary:'現行は道路の単体撤去に対応' };
-  return { implemented:true, price:'$0', upkeep:'—', capacity:'—', footprint:'—', condition:'', summary:'' };
+  if (tool === 'demolish') return { implemented:true, price:'$0', upkeep:'$0', capacity:'1対象',
+    footprint:'カーソル位置の対象', condition:'撤去したい建物・施設・道路・線路・駅・車庫・ゾーンをクリック', summary:'対象を自動判別する汎用撤去' };
+  return { implemented:true, price:'$0', upkeep:'$0', capacity:'対象固有', footprint:'対象固有', condition:'対象の配置条件に従う', summary:'' };
 }
 const assistData = {
   roads: [
@@ -346,7 +424,7 @@ const assistData = {
   ],
   transit: [
     { icon:'⚠', label:'Anarchy', assist:'Anarchy', on:false, danger:true },
-    { icon:'⌖', label:'スナップ（線路端・駅番線）', assist:'RailSnap', on:true },
+    { icon:'⌖', label:'スナップ（線路端・途中・駅・車庫）', assist:'RailSnap', on:true },
     { icon:'╱', label:'自動接続（2クリック）', assist:'Straight', on:true, group:'geometry' },
     { icon:'◠', label:'手動カーブ（始点→通過点→終点）', assist:'Curve', on:false, group:'geometry' }
   ],
@@ -354,12 +432,7 @@ const assistData = {
     { icon:'⌖', label:'スナップ', on:true }
   ],
   demolish: [
-    { icon:'•', label:'単体', on:true, group:'mode' },
-    { icon:'▦', label:'範囲', on:false, group:'mode' },
-    { icon:'🛣', label:'道路', on:true, group:'target' },
-    { icon:'⌂', label:'建物', on:false, group:'target' },
-    { icon:'🌿', label:'自然', on:false, group:'target' },
-    { icon:'…', label:'その他', on:false, group:'target' }
+    { icon:'•', label:'カーソル下の対象を自動判別', on:true }
   ],
   emergency: [
     { icon:'⚠', label:'Anarchy', assist:'Anarchy', on:false, danger:true },
@@ -547,8 +620,6 @@ document.querySelectorAll('.tool').forEach(btn => {
   });
 });
 
-const extraTypeNames = ['急行', '特急', '通勤快速', '区間快速', '準急'];
-const extraTypeColors = ['#ffb347', '#c984ff', '#50d47b', '#8fd4ff', '#ff7a84'];
 // The route window is fed by the running RailNetwork. Empty categories are
 // intentional: it must never present a fictional timetable as city state.
 const routeData = { rail: [], bus: [], tram: [] };
@@ -556,34 +627,87 @@ window.updateLiveRailRoutes = snapshot => {
   if (!snapshot) return;
   const typeName = type => type === 'Rapid' ? '快速' : type === 'Express' ? '急行' :
     type === 'Freight' ? '貨物' : '各駅停車';
-  const stateName = state => state === 'Active' ? '運行中' : state === 'Disconnected' ? '未接続' :
-    state === 'DepotUnavailable' ? '車庫未接続' : '準備中';
-  routeData.rail = (snapshot.services || []).map(service => ({
-    id: `rail-${service.id}`,
-    rawId: Number(service.id),
-    name: service.name || `路線 ${service.id}`,
-    color: service.color || '#37c7ff',
-    km: Number(service.lengthKm) || 0,
-    riders: Number(service.riders) || 0,
-    crowd: Math.round(Math.max(0, Number(service.load) || 0) * 100),
-    fare: 0,
-    loop: false,
-    stations: Array.isArray(service.stops) ? service.stops : [],
-    board: [],
-    state: stateName(service.state),
-    active: service.state === 'Active',
-    trainsets: Math.max(0, Number(service.trainsets) || 0),
-    headway: Math.max(0, Number(service.headwayMinutes) || 0),
-    depotId: Number(service.depotId) || 0,
-    types: [{ name:typeName(service.type), color:service.color || '#37c7ff',
+  const stateName = state => state === 'Active' ? '運行中' : state === 'Suspended' ? '運休中' :
+    state === 'Disconnected' ? '未接続' : state === 'DepotUnavailable' ? '車庫未接続' : '状態不明';
+  const lines = new Map();
+  (snapshot.services || []).forEach(service => {
+    const serviceId = Number(service.id);
+    const lineId = Number(service.lineId) || serviceId;
+    const stations = Array.isArray(service.stops) ? service.stops : [];
+    const pattern = Array.isArray(service.stoppingPattern) &&
+      service.stoppingPattern.length === stations.length ?
+      service.stoppingPattern.map(Boolean) : stations.map(() => true);
+    let line = lines.get(lineId);
+    if (!line) {
+      line = {
+        id:`rail-line-${lineId}`, rawId:serviceId, rawLineId:lineId,
+        name:service.name || `路線 ${lineId}`, color:service.color || '#37c7ff',
+        km:Number(service.lengthKm) || 0, riders:0, crowd:0, loop:false,
+        stations, board:[], active:false, trainsets:0, types:[]
+      };
+      lines.set(lineId, line);
+    }
+    const active = service.state === 'Active';
+    line.riders += Number(service.riders) || 0;
+    line.crowd = Math.max(line.crowd,
+      Math.round(Math.max(0, Number(service.load) || 0) * 100));
+    line.active = line.active || active;
+    line.trainsets += Math.max(0, Number(service.trainsets) || 0);
+    line.types.push({
+      rawId:serviceId, type:service.type || 'Local', name:typeName(service.type),
+      color:service.color || '#37c7ff', state:stateName(service.state), active,
+      trainsets:Math.max(0, Number(service.trainsets) || 0),
       runs:Number(service.frequency) || 0,
-      fare:0, stops:(service.stops || []).map(() => 1), stock:[] }]
-  }));
+      fare:Math.max(0, Number(service.fare) || 0), stops:pattern,
+      riders:Number(service.riders) || 0,
+      crowd:Math.round(Math.max(0, Number(service.load) || 0) * 100),
+      journeyMinutes:Number(service.journeyMinutes) || 0,
+      runningMinutes:Number(service.runningMinutes) || 0,
+      dwellMinutes:Number(service.dwellMinutes) || 0,
+      turnaroundMinutes:Number(service.turnaroundMinutes) || 0,
+      holdingMinutes:Number(service.holdingMinutes) || 0,
+      vehicleCapacity:Number(service.vehicleCapacity) || 0,
+      cycleMinutes:Number.isFinite(service.cycleMinutes) && service.cycleMinutes > 0 ? service.cycleMinutes : null,
+      headway:Math.max(0, Number(service.headwayMinutes) || 0),
+      depotId:Number(service.depotId) || 0
+    });
+  });
+  routeData.rail = Array.from(lines.values()).map(line => {
+    line.types.sort((a, b) => ['Local','Rapid','Express','Freight'].indexOf(a.type) -
+      ['Local','Rapid','Express','Freight'].indexOf(b.type));
+    const activeCount = line.types.filter(type => type.active).length;
+    line.state = activeCount === line.types.length ? '全種別運行中' :
+      activeCount > 0 ? `${activeCount}/${line.types.length}種別運行中` :
+      line.types.map(type => type.state).join('・');
+    const primary = line.types[0];
+    line.journeyMinutes = primary?.journeyMinutes || 0;
+    line.runningMinutes = primary?.runningMinutes || 0;
+    line.dwellMinutes = primary?.dwellMinutes || 0;
+    line.turnaroundMinutes = primary?.turnaroundMinutes || 0;
+    line.holdingMinutes = primary?.holdingMinutes || 0;
+    line.vehicleCapacity = primary?.vehicleCapacity || 0;
+    line.cycleMinutes = primary?.cycleMinutes ?? null;
+    line.headway = primary?.headway || 0;
+    line.depotId = primary?.depotId || 0;
+    return line;
+  });
   if (document.querySelector('.modal-window[data-win="routes"]')?.classList.contains('open') &&
       !document.querySelector('[contenteditable="true"]'))
     renderRouteWindow();
+  // Refresh open details when authoritative values change, preserving control focus.
+  const panel = document.getElementById('routePanel');
+  if (panel?.classList.contains('open') && !panel.querySelector('[contenteditable="true"]')) {
+    const signature = JSON.stringify(findLine(inspectId)?.line);
+    if (panel.dataset.liveSignature !== signature) {
+      const action = document.activeElement?.dataset.liveAct;
+      if (panel.classList.contains('editor')) renderTypeEditor();
+      else renderRouteInfo();
+      panel.dataset.liveSignature = signature;
+      if (action) panel.querySelector(`[data-live-act="${action}"]`)?.focus();
+    }
+  }
 };
-const routeModeNames = { rail:'鉄道', bus:'バス', tram:'路面電車' };
+const routeModeNames = { rail:'鉄道' };
 let routeMode = 'rail';
 let inspectId = null;
 let routeView = 'line';
@@ -610,14 +734,6 @@ function findLine(id) {
   }
   return null;
 }
-function rideTimes(line) {
-  const n = line.stations.length;
-  const times = line.types.map(t => {
-    const stops = t.stops.filter(Boolean).length;
-    return stops * 2.6 + (n - stops) * 0.9 + 3.5;
-  });
-  return { slow: Math.round(Math.max(...times)), fast: Math.round(Math.min(...times)) };
-}
 function bindLineRename(el, line) {
   el.title = 'クリックして改名';
   const start = () => {
@@ -637,7 +753,7 @@ function bindLineRename(el, line) {
     if (commit) {
       line.name = name;
       el.textContent = name;
-      if (line.rawId) window.sendRailService?.('rename', line.rawId, { name });
+      if (line.rawId) window.sendRailService?.('renameLine', line.rawId, { name });
       document.querySelectorAll('.route-name').forEach(n => {
         if (n !== el && n.dataset.line === line.id) n.textContent = name;
       });
@@ -659,12 +775,10 @@ function bindLineRename(el, line) {
 function renderRouteWindow() {
   const nav = document.getElementById('routeModeNav');
   nav.innerHTML = '';
-  Object.keys(routeModeNames).forEach(key => {
+  ['rail'].forEach(key => {
     const b = document.createElement('button');
     b.className = 'side-tab' + (key === routeMode ? ' active' : '');
     b.textContent = routeModeNames[key];
-    b.disabled = key !== 'rail';
-    if (b.disabled) b.title = 'この交通形態は現在のシミュレーションへ未接続です';
     b.onclick = () => { routeMode = key; renderRouteWindow(); };
     nav.appendChild(b);
   });
@@ -675,8 +789,8 @@ function renderRouteWindow() {
     const create = document.createElement('div');
     create.className = 'route-createbar';
     create.innerHTML = '<span>地図上の駅を順番に選ぶだけで開業できます</span>' +
-      '<button type="button" class="primary" data-new-rail="local">＋ 各駅停車</button>' +
-      '<button type="button" data-new-rail="rapid">＋ 快速</button>';
+      '<button type="button" class="primary" data-new-rail="local">＋ 新しい路線を作る</button>' +
+      '<button type="button" data-new-rail="rapid">＋ 快速路線を作る</button>';
     create.querySelector('[data-new-rail="local"]').onclick = () => {
       closeModal(); closeRoutePanel(); window.startRailRoute?.(false);
     };
@@ -701,24 +815,16 @@ function renderRouteWindow() {
       <div class="route-swatch" style="background:${line.color}"></div>
       <div>
         <div class="route-name" data-line="${line.id}">${escapeHtml(line.name)}</div>
-        <div class="route-meta">総延長 ${line.km.toFixed(1)} km · ${line.stations.length} 駅${line.state ? ` · ${line.state}` : ''}</div>
+        <div class="route-meta">総延長 ${line.km.toFixed(1)} km · ${line.stations.length} 駅
+          ${routeMode === 'rail' && line.state ? `<span class="service-state ${line.active ? 'active' : 'inactive'}">● ${escapeHtml(line.state)}</span>` : ''}</div>
         <div class="route-types">${line.types.slice(0,5).map(t => `<span class="route-type" style="background:${t.color}33">${escapeHtml(t.name)}</span>`).join('')}</div>
         ${routeMode === 'rail' ? `<div class="route-service-controls">
-          <button type="button" data-act="less" title="編成を減らす">−</button>
-          <strong>${line.trainsets} 編成</strong>
-          <button type="button" data-act="more" title="編成を増やす">＋</button>
-          <button type="button" class="service-toggle${line.active ? ' active' : ''}" data-act="toggle">${line.active ? '運休する' : '運行開始'}</button>
-          ${line.headway > 0 ? `<span class="route-meta">約 ${line.headway.toFixed(1)} 分間隔</span>` : ''}
+          <strong>${line.types.length} 種別 · ${line.trainsets} 編成</strong>
+          <span class="route-meta">種別ごとの運用・運賃・停車駅は詳細で編集</span>
         </div>` : ''}
       </div>
-      <div class="route-acts"><button type="button" data-act="see" title="路線情報">🔍</button></div>`;
+      <div class="route-acts"><button type="button" data-act="see" title="路線情報">管理</button></div>`;
     row.querySelector('[data-act="see"]').onclick = () => openRouteInfo(line.id);
-    row.querySelector('[data-act="less"]')?.addEventListener('click', () =>
-      window.sendRailService?.('trainsetsDown', line.rawId));
-    row.querySelector('[data-act="more"]')?.addEventListener('click', () =>
-      window.sendRailService?.('trainsetsUp', line.rawId));
-    row.querySelector('[data-act="toggle"]')?.addEventListener('click', () =>
-      window.sendRailService?.('toggle', line.rawId));
     bindLineRename(row.querySelector('.route-name'), line);
     list.appendChild(row);
   });
@@ -742,7 +848,7 @@ function renderRouteInfo() {
   const found = findLine(inspectId);
   if (!found) { closeRoutePanel(); return; }
   const { line } = found;
-  const ride = rideTimes(line);
+
   const fg = contrastText(line.color);
   document.getElementById('routePanelBody').innerHTML = `
     <div class="rinfo-head" style="background:${line.color};color:${fg}">
@@ -758,31 +864,21 @@ function renderRouteInfo() {
       <div class="rinfo-body">
         <div class="rinfo-kpis">
           <div class="rinfo-kpi"><div class="k">総延長</div><div class="v">${line.km.toFixed(1)} km</div></div>
-          <div class="rinfo-kpi"><div class="k">乗車時間目安</div><div class="v">${ride.slow}〜${ride.fast} 分</div></div>
+          <div class="rinfo-kpi"><div class="k">運行周期（計画値・折返し含む）</div><div class="v">${line.cycleMinutes == null ? "—" : line.cycleMinutes.toFixed(1) + " " + uiString("分", "min")}</div><div class="route-meta">${uiString('走行', 'Running')} ${line.runningMinutes.toFixed(1)} · ${uiString('途中停車', 'Stops')} ${line.dwellMinutes.toFixed(1)} · ${uiString('折返し', 'Turnaround')} ${line.turnaroundMinutes.toFixed(1)} · ${uiString("間隔調整", "Holding")} ${line.holdingMinutes.toFixed(1)} ${uiString('分', 'min')}</div></div>
           <div class="rinfo-kpi"><div class="k">駅数</div><div class="v">${line.stations.length} 駅${line.loop ? ' · 環状' : ''}</div></div>
-          ${line.rawId ? `<div class="rinfo-kpi"><div class="k">運行状態</div><div class="v">${line.state}</div></div>` :
-            `<div class="rinfo-kpi"><div class="k">運賃</div><div class="v">$${line.fare}</div></div>`}
-          <div class="rinfo-kpi"><div class="k">一時間利用者</div><div class="v">${line.riders.toLocaleString('en-US')}</div></div>
-          <div class="rinfo-kpi"><div class="k">混雑率</div><div class="v">${line.crowd}%</div></div>
+          <div class="rinfo-kpi service-kpi ${line.active ? 'active' : 'inactive'}"><div class="k">運行状態</div><div class="v"><span class="service-state ${line.active ? 'active' : 'inactive'}">● ${escapeHtml(line.state)}</span></div></div>
+          <div class="rinfo-kpi"><div class="k">一時間利用者</div><div class="v">${Math.round(line.riders).toLocaleString('en-US')}</div></div>
+          <div class="rinfo-kpi"><div class="k">輸送力利用率（利用者 / 毎時輸送力）</div><div class="v">${line.crowd}%</div><div class="route-meta">${line.vehicleCapacity} ${uiString('人／編成', 'people / train')} · ${uiString('信号待ちを除く計画値', 'Plan excludes signal delays')}</div></div>
         </div>
         <div class="rinfo-types">
           ${line.types.map(t => `<div class="rinfo-type"><i style="background:${t.color}"></i>${escapeHtml(t.name)} · ${Number(t.runs).toFixed(1)} 本/時</div>`).join('')}
         </div>
-        ${line.rawId ? `<div class="route-service-controls">
-          <button type="button" data-live-act="less">−</button><strong>${line.trainsets} 編成</strong><button type="button" data-live-act="more">＋</button>
-          <button type="button" class="service-toggle${line.active ? ' active' : ''}" data-live-act="toggle">${line.active ? '運休する' : '運行開始'}</button>
-        </div>` : '<button type="button" class="rinfo-edit" id="routeEditBtn">✎ 編集</button>'}
+        <button type="button" class="rinfo-edit" id="routeEditBtn">種別・運用・停車駅を編集</button>
       </div>
     </div>`;
   document.getElementById('routePanelClose').onclick = closeRoutePanel;
   const editButton = document.getElementById('routeEditBtn');
   if (editButton) editButton.onclick = openTypeEditor;
-  document.querySelector('[data-live-act="less"]')?.addEventListener('click', () =>
-    window.sendRailService?.('trainsetsDown', line.rawId));
-  document.querySelector('[data-live-act="more"]')?.addEventListener('click', () =>
-    window.sendRailService?.('trainsetsUp', line.rawId));
-  document.querySelector('[data-live-act="toggle"]')?.addEventListener('click', () =>
-    window.sendRailService?.('toggle', line.rawId));
   bindLineRename(document.getElementById('routeInfoName'), line);
   document.querySelectorAll('.rinfo-head .rte-modes button').forEach(btn => {
     btn.onclick = () => { routeView = btn.dataset.view; renderRouteInfo(); };
@@ -921,92 +1017,49 @@ function openTypeEditor() {
   document.getElementById('routePanel').classList.add('open', 'editor');
   renderTypeEditor();
 }
-function stockTotal(t) {
-  return (t.stock || []).reduce((s, x) => s + x.sets, 0);
-}
-function stockListForMode() {
-  return routeMode === 'bus' ? ['エルガ','ブルーリボン','エアロスター','ポンチョ']
-    : routeMode === 'tram' ? ['1000形','2000形','3000形']
-    : ['E235系','E233系','E231系','209系','E217系'];
-}
-function ensureType(t, line) {
-  if (t.fare == null) t.fare = line.fare || 200;
-  const catalog = stockListForMode();
-  const byName = {};
-  (t.stock || []).forEach(s => { byName[s.name] = s.sets; });
-  t.stock = catalog.map(name => ({ name, sets: byName[name] || 0 }));
-}
-
-let stockTypeIndex = 0;
-function renderStockTable(line) {
-  const t = line.types[stockTypeIndex];
-  if (!t) return;
-  ensureType(t, line);
-  document.getElementById('stockTitle').textContent = t.name + ' の編成';
-  const body = t.stock.map((s, i) => `
-    <tr>
-      <td style="text-align:left">${s.name}</td>
-      <td>
-        <div class="rte-runbox">
-          <button type="button" data-set="-" data-i="${i}">−</button>
-          <strong>${s.sets}</strong>
-          <button type="button" data-set="+" data-i="${i}">+</button>
-        </div>
-      </td>
-    </tr>`).join('');
-  document.getElementById('stockTable').innerHTML = `
-    <thead><tr><th>車両名</th><th>編成数</th></tr></thead>
-    <tbody>${body}</tbody>`;
-  document.querySelectorAll('#stockTable [data-set]').forEach(btn => {
-    btn.onclick = () => {
-      const i = Number(btn.dataset.i);
-      const d = btn.dataset.set === '+' ? 1 : -1;
-      t.stock[i].sets = Math.max(0, Math.min(99, t.stock[i].sets + d));
-      renderStockTable(line);
-      const b = document.querySelector(`.rte-stock-btn[data-stock="${stockTypeIndex}"]`);
-      if (b) b.textContent = stockTotal(t);
-    };
-  });
-}
-function openStock(line, ti) {
-  stockTypeIndex = ti;
-  renderStockTable(line);
-  document.getElementById('stockLayer').classList.add('open');
-}
-function closeStock() {
-  document.getElementById('stockLayer').classList.remove('open');
-}
-document.getElementById('stockClose').onclick = closeStock;
-document.getElementById('stockLayer').addEventListener('click', e => {
-  if (e.target.id === 'stockLayer') closeStock();
-});
-
 function renderTypeEditor() {
   const found = findLine(inspectId);
   if (!found) { closeRoutePanel(); return; }
   const { line } = found;
-  line.types.forEach(t => ensureType(t, line));
   const fg = contrastText(line.color);
-  const addBtn = line.types.length >= 5 ? '' : '<button type="button" class="rte-add" id="rteAdd">追加する</button>';
-  const head = ['<th>種別</th>','<th>乗降客数</th>'].concat(line.types.map(t =>
-    `<th style="background:${t.color}44">${t.name}</th>`
-  )).concat([`<th>${addBtn}</th>`]).join('');
+  const typeCatalog = [
+    { type:'Local', label:'各駅停車' },
+    { type:'Rapid', label:'快速' },
+    { type:'Express', label:'急行' }
+  ];
+  const addButtons = typeCatalog.filter(candidate =>
+    !line.types.some(type => type.type === candidate.type)).map(candidate =>
+      `<button type="button" class="rte-add" data-add-type="${candidate.type}">＋ ${candidate.label}</button>`
+    ).join('');
+  const head = ['<th>項目</th>'].concat(line.types.map(t =>
+    `<th style="background:${t.color}44"><span>${escapeHtml(t.name)}</span>` +
+      (line.types.length > 1 ? `<button type="button" class="rte-type-delete" data-delete-type="${t.rawId}" title="この種別だけ削除">×</button>` : '') +
+      '</th>'
+  )).join('');
   const metaCell = (t, inner) => `<td style="background:${t.color}28">${inner}</td>`;
-  const runs = ['<td>運用数</td>','<td></td>'].concat(line.types.map((t, ti) =>
-    metaCell(t, `<div class="rte-runbox"><button type="button" data-run="-" data-ti="${ti}">−</button><strong>${t.runs}</strong><button type="button" data-run="+" data-ti="${ti}">+</button></div>`)
-  )).concat(['<td></td>']).join('');
-  const fares = ['<td>運賃</td>','<td></td>'].concat(line.types.map((t, ti) =>
-    metaCell(t, `<div class="rte-runbox"><button type="button" data-fare="-" data-ti="${ti}">−</button><strong>$${t.fare}</strong><button type="button" data-fare="+" data-ti="${ti}">+</button></div>`)
-  )).concat(['<td></td>']).join('');
-  const stocks = ['<td>編成数</td>','<td></td>'].concat(line.types.map((t, ti) =>
-    metaCell(t, `<button type="button" class="rte-stock-btn" data-stock="${ti}">${stockTotal(t)}</button>`)
-  )).concat(['<td></td>']).join('');
+  const stateRow = ['<td>運行状態</td>'].concat(line.types.map(t =>
+    metaCell(t, `<button type="button" class="service-toggle ${t.active ? 'suspend' : 'start'}" data-service-state="${t.rawId}" data-active="${t.active ? '1' : '0'}" data-live-act="state-${t.rawId}">${t.active ? '運行を休止' : '運行開始'}</button><small>${escapeHtml(t.state)}</small>`)
+  )).join('');
+  const trainsets = ['<td>運用編成数</td>'].concat(line.types.map(t =>
+    metaCell(t, `<div class="rte-runbox"><button type="button" data-trainsets="down" data-id="${t.rawId}" data-live-act="sets-down-${t.rawId}">−</button><strong>${t.trainsets}</strong><button type="button" data-trainsets="up" data-id="${t.rawId}" data-live-act="sets-up-${t.rawId}">＋</button></div>`)
+  )).join('');
+  const runs = ['<td>運行本数／時</td>'].concat(line.types.map(t =>
+    metaCell(t, `<strong>${Number(t.runs).toFixed(1)}</strong><small>自動計算</small>`)
+  )).join('');
+  const headways = ['<td>運行間隔</td>'].concat(line.types.map(t =>
+    metaCell(t, `<strong>${t.headway > 0 ? t.headway.toFixed(1) + '分' : '—'}</strong>`)
+  )).join('');
+  const fares = ['<td>運賃</td>'].concat(line.types.map((t, ti) =>
+    metaCell(t, `<div class="rte-runbox"><button type="button" data-fare="-" data-ti="${ti}" data-live-act="fare-down-${t.rawId}">−</button><strong>$${Number(t.fare).toFixed(2)}</strong><button type="button" data-fare="+" data-ti="${ti}" data-live-act="fare-up-${t.rawId}">＋</button></div><small>需要と収入に反映</small>`)
+  )).join('');
+  const riders = ['<td>利用者／時</td>'].concat(line.types.map(t =>
+    metaCell(t, `<strong>${Math.round(t.riders).toLocaleString('en-US')}</strong><small>輸送力利用率 ${t.crowd}%</small>`)
+  )).join('');
   const rows = line.stations.map((name, si) => {
     const cells = line.types.map((t, ti) =>
-      `<td style="background:${t.color}28"><button type="button" class="rte-stop${t.stops[si] ? ' on' : ''}" data-si="${si}" data-ti="${ti}"></button></td>`
+      `<td style="background:${t.color}28"><button type="button" class="rte-stop${t.stops[si] ? ' on' : ''}" data-si="${si}" data-ti="${ti}" data-live-act="stop-${t.rawId}-${si}" aria-label="${escapeHtml(name)} ${escapeHtml(t.name)} ${t.stops[si] ? '停車' : '通過'}">${t.stops[si] ? '●' : '｜'}</button></td>`
     ).join('');
-    const pax = (line.board && line.board[si] != null) ? line.board[si].toLocaleString('en-US') : '—';
-    return `<tr><td>${escapeHtml(name)}</td><td>${pax}</td>${cells}<td></td></tr>`;
+    return `<tr><td>${escapeHtml(name)}</td>${cells}</tr>`;
   }).join('');
   document.getElementById('routePanelBody').innerHTML = `
     <div class="rte-head" style="background:${line.color};color:${fg}">
@@ -1016,15 +1069,18 @@ function renderTypeEditor() {
         <button type="button" data-view="line" class="${routeView === 'line' ? 'active' : ''}">直線</button>
         <button type="button" data-view="loop" class="${routeView === 'loop' ? 'active' : ''}">環状</button>
       </div>
+      <button type="button" class="rte-delete-line" id="rteDeleteLine">路線を削除</button>
       <button class="close-x" id="routePanelClose" style="color:${fg}">×</button>
     </div>
     <div class="rte-body">
       <div class="rte-map" id="rteMap">${routeMapSvg(line, routeView)}</div>
       <div class="rte-table-wrap">
+        <div class="rte-add-row">${addButtons || '<span>追加できる旅客種別はありません</span>'}</div>
         <table class="rte-table">
           <thead><tr>${head}</tr></thead>
-          <tbody><tr>${runs}</tr><tr>${fares}</tr><tr>${stocks}</tr>${rows}</tbody>
+          <tbody><tr>${stateRow}</tr><tr>${trainsets}</tr><tr>${runs}</tr><tr>${headways}</tr><tr>${fares}</tr><tr>${riders}</tr>${rows}</tbody>
         </table>
+        <p class="route-meta">●は停車、｜は通過です。最低2駅は停車させてください。</p>
       </div>
     </div>`;
   document.getElementById('routePanelClose').onclick = closeRoutePanel;
@@ -1036,43 +1092,43 @@ function renderTypeEditor() {
   document.querySelectorAll('.rte-modes button').forEach(btn => {
     btn.onclick = () => { routeView = btn.dataset.view; renderTypeEditor(); };
   });
-  const add = document.getElementById('rteAdd');
-  if (add) add.onclick = () => {
-    if (line.types.length >= 5) return;
-    const i = line.types.length - 1;
-    line.types.push({
-      name: extraTypeNames[i] || ('種別' + (line.types.length + 1)),
-      color: extraTypeColors[i] || '#37c7ff',
-      runs: 2,
-      fare: line.fare || 200,
-      stops: line.stations.map((_, si) => si === 0 || si === line.stations.length - 1 ? 1 : 0),
-      stock: stockListForMode().map((name, i) => ({ name, sets: i === 0 ? 2 : 0 }))
-    });
-    renderTypeEditor();
-    renderRouteWindow();
+  document.querySelectorAll('[data-add-type]').forEach(btn => {
+    btn.onclick = () => window.sendRailService?.('addType', line.rawId,
+      { serviceType:btn.dataset.addType });
+  });
+  document.getElementById('rteDeleteLine').onclick = () => {
+    if (!window.confirm(`「${line.name}」と全種別を削除しますか？\n駅と線路は残ります。`)) return;
+    window.sendRailService?.('deleteLine', line.rawId);
+    closeRoutePanel();
   };
-  document.querySelectorAll('[data-run]').forEach(btn => {
+  document.querySelectorAll('[data-delete-type]').forEach(btn => {
     btn.onclick = () => {
-      const ti = Number(btn.dataset.ti);
-      const d = btn.dataset.run === '+' ? 1 : -1;
-      line.types[ti].runs = Math.max(0, Math.min(99, line.types[ti].runs + d));
-      btn.parentElement.querySelector('strong').textContent = line.types[ti].runs;
+      const type = line.types.find(candidate => candidate.rawId === Number(btn.dataset.deleteType));
+      if (!type || !window.confirm(`「${type.name}」だけを削除しますか？\n駅・線路・他の種別は残ります。`)) return;
+      window.sendRailService?.('deleteType', type.rawId);
     };
+  });
+  document.querySelectorAll('[data-service-state]').forEach(btn => {
+    btn.onclick = () => window.sendRailService?.(
+      btn.dataset.active === '1' ? 'suspend' : 'start', Number(btn.dataset.serviceState));
+  });
+  document.querySelectorAll('[data-trainsets]').forEach(btn => {
+    btn.onclick = () => window.sendRailService?.(
+      btn.dataset.trainsets === 'up' ? 'trainsetsUp' : 'trainsetsDown', Number(btn.dataset.id));
   });
   document.querySelectorAll('[data-fare]').forEach(btn => {
     btn.onclick = () => {
       const ti = Number(btn.dataset.ti);
-      const d = btn.dataset.fare === '+' ? 10 : -10;
-      line.types[ti].fare = Math.max(0, Math.min(990, line.types[ti].fare + d));
-      btn.parentElement.querySelector('strong').textContent = '$' + line.types[ti].fare;
+      const type = line.types[ti];
+      const d = btn.dataset.fare === '+' ? 0.5 : -0.5;
+      const fare = Math.max(0, Math.min(50, Math.round((type.fare + d) * 100) / 100));
+      window.sendRailService?.('setFare', type.rawId, { fare });
     };
   });
-  document.querySelectorAll('.rte-stock-btn').forEach(btn => {
-    btn.onclick = () => openStock(line, Number(btn.dataset.stock));
-  });
   const toggle = (si, ti) => {
-    line.types[ti].stops[si] = line.types[ti].stops[si] ? 0 : 1;
-    renderTypeEditor();
+    const type = line.types[ti];
+    if (type.stops[si] && type.stops.filter(Boolean).length <= 2) return;
+    window.sendRailService?.('toggleStop', type.rawId, { stopIndex:si });
   };
   document.querySelectorAll('.rte-stop').forEach(btn => {
     btn.onclick = () => toggle(Number(btn.dataset.si), Number(btn.dataset.ti));
@@ -1104,14 +1160,14 @@ function renderToolDetails(item, meta) {
   const details = document.getElementById('toolDetails');
   if (!details || !item || !meta) { if (details) details.hidden = true; return; }
   details.hidden = false;
-  details.classList.toggle('planned', !meta.implemented);
+  details.classList.remove('planned');
   details.innerHTML = '';
   const title = document.createElement('div');
   title.className = 'tool-detail-title';
   const name = document.createElement('strong');
   name.textContent = item.label || '';
   const state = document.createElement('span');
-  state.textContent = meta.implemented ? meta.price : '開発予定 · 選択不可';
+  state.textContent = meta.price;
   title.append(name, state);
   details.appendChild(title);
   [['建設費', meta.price], ['維持費', meta.upkeep], ['能力', meta.capacity], ['敷地', meta.footprint]].forEach(([label, value]) => {
@@ -1132,12 +1188,13 @@ function renderContext(key) {
   activeContextKey = key;
   contextTitle.textContent = toolNames[key];
   const groups = toolData[key];
-  const genres = Object.keys(groups).filter(g => g);
+  const availableItems = (_genre, items) => items || [];
+  const genres = Object.keys(groups).filter(g => g && availableItems(g, groups[g]).length);
   if (!genres.length) {
     activeContextGenre = '';
     contextGenres.style.display = 'none';
     contextGenres.innerHTML = '';
-    fillItems(groups[''] || []);
+    fillItems(availableItems('', groups[''] || []));
     renderZoneLegend('');
     renderZoneDevelopmentStatus();
     return;
@@ -1145,11 +1202,11 @@ function renderContext(key) {
   contextGenres.style.display = '';
   renderChips(contextGenres, genres, genre => {
     activeContextGenre = genre;
-    fillItems(groups[genre]);
+    fillItems(availableItems(genre, groups[genre]));
     renderZoneLegend(key === 'zones' ? genre : '');
   });
   activeContextGenre = genres[0];
-  fillItems(groups[genres[0]]);
+  fillItems(availableItems(genres[0], groups[genres[0]]));
   renderZoneLegend(key === 'zones' ? genres[0] : '');
   renderZoneDevelopmentStatus();
 }
@@ -1170,40 +1227,30 @@ function fillItems(items) {
     const label = item.label || '';
     return { item, label, index, meta:constructionItemMeta(activeContextKey, activeContextGenre, label, item) };
   });
-  const ordered = palette ? normalized : [
-    ...normalized.filter(value => value.meta.implemented),
-    ...normalized.filter(value => !value.meta.implemented)
-  ];
-  let section = '';
+  const ordered = normalized;
   let firstImplemented = null;
   ordered.forEach(({ item, label, index, meta }) => {
-    if (!palette) {
-      const nextSection = meta.implemented ? 'available' : 'planned';
-      if (nextSection !== section) {
-        section = nextSection;
-        const heading = document.createElement('div');
-        heading.className = `context-section-label${section === 'planned' ? ' planned' : ''}`;
-        heading.textContent = section === 'planned' ? '開発予定 · 未接続' : '利用可能';
-        contextGrid.appendChild(heading);
-      }
-    }
     const c = document.createElement('button');
     c.className = 'chip';
     c.dataset.label = label;
-    if (!meta.implemented) {
-      c.classList.add('planned');
+    c.dataset.controls = (item.controls || []).join(',');
+    if (item.terrainMode) c.dataset.terrainMode = item.terrainMode;
+    if (item.utilityKind) c.dataset.utilityKind = item.utilityKind;
+    const unlocked = constructionItemUnlocked(activeContextKey, activeContextGenre, label);
+    if (!unlocked) {
       c.disabled = true;
       c.setAttribute('aria-disabled', 'true');
-    } else if (firstImplemented === null) {
+    }
+    if (unlocked && firstImplemented === null) {
       c.classList.add('active');
       firstImplemented = { item, meta };
     }
     if (item.roadBuilder) c.dataset.roadBuilder = 'open';
     if (item.assetKey) c.dataset.roadAsset = item.assetKey;
     if (item.editAssetKey) c.dataset.editRoadAsset = item.editAssetKey;
-    c.title = item.title || label;
+    c.title = unlocked ? (item.title || label) : 'マイルストーン達成後に利用できます';
     if (palette) {
-      const density = zoneDensity(label, index);
+      const density = Number.isInteger(item.zoneDensity) ? item.zoneDensity : zoneDensity(label, index);
       const color = palette.colors[density];
       c.classList.add('zone-chip');
       c.dataset.zoneType = palette.type;
@@ -1499,7 +1546,7 @@ function updateRailLineBuilder(line) {
   const message = document.getElementById('railLineMessage');
   const back = document.getElementById('railLineBack');
   const finish = document.getElementById('railLineFinish');
-  if (title) title.textContent = line.type === 'Rapid' ? '新しい快速' : '新しい各駅停車';
+  if (title) title.textContent = line.type === 'Rapid' ? '新しい路線（快速）' : '新しい路線';
   if (countElement) countElement.textContent = `${count} 停車駅`;
   if (guide) guide.textContent = count === 0 ? '最初の駅の色付き停車ポイントをクリック' :
     count === 1 ? '次の駅の停車ポイントをクリック' :
@@ -2399,8 +2446,10 @@ function openModal(key) {
   if (key === 'demand') renderDemand();
 }
 function closeModal() {
+  const closingBudget = document.querySelector('[data-win="budget"].open') !== null;
   modalLayer.classList.remove('open');
   document.querySelectorAll('.modal-window').forEach(w => w.classList.remove('open'));
+  if (closingBudget) window.sendTutorialFinance?.('closed');
 }
 
 window.closeTopUiLayer = () => {
@@ -2466,6 +2515,12 @@ document.querySelectorAll('[data-nav]').forEach(group => {
       win.querySelectorAll('.win-pane').forEach(p => {
         p.classList.toggle('active', p.id === tab.dataset.pane);
       });
+      if (group.dataset.nav === 'budget') {
+        const financeAction = {
+          'bud-tax':'tax', 'bud-maint':'maintenance', 'bud-citizen':'citizen', 'bud-debt':'debt'
+        }[tab.dataset.pane];
+        if (financeAction) window.sendTutorialFinance?.(financeAction);
+      }
     };
   });
 });
@@ -2496,6 +2551,43 @@ document.querySelectorAll('[data-nav="stats"] .side-sub[data-chart-owner] .side-
   };
 });
 
+const financeSliderEdits = new WeakMap();
+document.querySelectorAll('.tax-row input, .maint-row input, .citizen-row input').forEach(input => {
+  input.addEventListener('pointerdown', event => {
+    financeSliderEdits.set(input, { active:true });
+    input.dataset.originalStep = input.step;
+    if (event.ctrlKey && input.closest('.tax-row')) input.step = '0.2';
+  });
+  input.addEventListener('input', () => financeSliderEdits.set(input, { active:true }));
+  input.addEventListener('pointermove', event => {
+    if (event.buttons && input.closest('.tax-row'))
+      input.step = event.ctrlKey ? '0.2' : (input.dataset.originalStep || '0.1');
+  });
+  input.addEventListener('pointerup', () => setTimeout(() => {
+    if (financeSliderEdits.get(input)?.active) financeSliderEdits.delete(input);
+    if (input.dataset.originalStep) input.step = input.dataset.originalStep;
+  }, 0));
+  input.addEventListener('pointercancel', () => financeSliderEdits.delete(input));
+  input.addEventListener('change', () => {
+    financeSliderEdits.set(input, { value:Number(input.value), until:performance.now() + 3000 });
+    if (input.dataset.originalStep) input.step = input.dataset.originalStep;
+  });
+  input.addEventListener('blur', () => {
+    const edit = financeSliderEdits.get(input);
+    if (edit?.active) financeSliderEdits.delete(input);
+  });
+});
+function preserveFinanceSlider(row, target) {
+  const input = row.querySelector('input');
+  const edit = financeSliderEdits.get(input);
+  if (!edit) return false;
+  if (edit.active) return true;
+  if (Math.abs(edit.value - target) < 0.001 || performance.now() > edit.until) {
+    financeSliderEdits.delete(input);
+    return false;
+  }
+  return true;
+}
 document.querySelectorAll('.tax-row input').forEach(input => {
   input.oninput = () => {
     input.parentElement.querySelector('strong').textContent = Number(input.value).toFixed(1) + '%';
@@ -2519,8 +2611,66 @@ document.querySelectorAll('.maint-row input').forEach(input => {
   });
 });
 
+function citizenPolicyDraft() {
+  return {
+    fees:[...document.querySelectorAll('.citizen-row.fee input')].map(input => Number(input.value) / 100),
+    support:[...document.querySelectorAll('.citizen-row.support input')].map(input => Number(input.value))
+  };
+}
+document.querySelectorAll('.citizen-row.fee input').forEach(input => {
+  input.oninput = () => {
+    input.parentElement.querySelector('strong').textContent = `${Number(input.value).toFixed(0)}%`;
+    renderCitizenPolicy(window.latestFinanceSnapshot, citizenPolicyDraft());
+  };
+  input.onchange = () => window.chrome?.webview?.postMessage({
+    type:'financeCitizenPolicy', policy:'healthcareFee',
+    tier:Number(input.closest('.citizen-row').dataset.citizenTier), value:Number(input.value) / 100
+  });
+});
+document.querySelectorAll('.citizen-row.support input').forEach(input => {
+  input.oninput = () => {
+    input.parentElement.querySelector('strong').textContent = money(Number(input.value));
+    renderCitizenPolicy(window.latestFinanceSnapshot, citizenPolicyDraft());
+  };
+  input.onchange = () => window.chrome?.webview?.postMessage({
+    type:'financeCitizenPolicy', policy:'householdSupport',
+    tier:Number(input.closest('.citizen-row').dataset.citizenTier), value:Number(input.value)
+  });
+});
+
 function money(n) {
   return '$' + Math.round(n).toLocaleString('en-US');
+}
+function renderCitizenPolicy(finance, draft = null) {
+  if (!finance) return;
+  const policy = finance.citizenPolicy || {};
+  const population = (policy.population || [0,0,0]).map(Number);
+  const fees = draft?.fees || (finance.effectiveHealthcareFees || [0.5,1,1.5]).map(Number);
+  const support = draft?.support || (finance.effectiveHouseholdSupport || [0,0,0]).map(Number);
+  const elasticity = (finance.healthcareFeeElasticity || [0.5,0.25,0.1]).map(Number);
+  const totalPopulation = population.reduce((sum, value) => sum + value, 0);
+  const baseline = Number(policy.baselineVisits) || 0;
+  const unitCost = (Number(finance.healthcareOperatingCost) || 0) / Math.max(1, baseline);
+  const collection = Number(finance.collectionEfficiency) || 0;
+  const access = fees.map((fee, index) => Math.max(.15, Math.min(1, Math.exp(-elasticity[index] * fee))));
+  const visits = access.map((value, index) => baseline * (totalPopulation > 0 ? population[index] / totalPopulation : 0) * value);
+  const feeRevenue = visits.reduce((sum, value, index) => sum + value * unitCost * fees[index] * collection, 0);
+  const supportExpense = support.reduce((sum, value, index) => sum + value * population[index], 0);
+  const net = feeRevenue - supportExpense;
+  document.getElementById('citizenFeeRevenue').textContent = money(feeRevenue);
+  document.getElementById('citizenSupportExpense').textContent = money(supportExpense);
+  const netElement = document.getElementById('citizenPolicyNet');
+  netElement.textContent = `${net >= 0 ? '+' : '−'}${money(Math.abs(net))}`;
+  netElement.style.color = net >= 0 ? '#74d79a' : '#ff8a92';
+  const labels = [uiString('低所得','Low'), uiString('中所得','Middle'), uiString('高所得','High')];
+  document.getElementById('healthcareAccessRows').innerHTML = access.map((value, index) =>
+    `<div class="access-row"><span>${labels[index]}</span><i><b style="width:${value * 100}%"></b></i><span>${(value * 100).toFixed(1)}% / ${Math.round(population[index]).toLocaleString('en-US')}人</span></div>`).join('');
+  const avoided = Math.max(0, baseline - visits.reduce((sum, value) => sum + value, 0));
+  document.getElementById('citizenPolicyWarning').textContent = baseline > 0 ?
+    uiString(`予測受診控え ${avoided.toFixed(1)}件 / 会計期間。給付は市民の可処分所得を下支えします。`,
+      `Projected deferred care: ${avoided.toFixed(1)} visits per period. Benefits support disposable income.`) :
+    uiString('医療施設の利用実績ができると、収入と受診控えを予測できます。',
+      'Revenue and deferred-care forecasts appear after healthcare activity is recorded.');
 }
 function renderVBar(track, parts, maxTotal) {
   track.innerHTML = '';
@@ -2551,6 +2701,58 @@ function budgetCategoryNames() {
     ]
   };
 }
+function renderMonthlyCashFlow(finance) {
+  const current = finance.currentCashFlow || {};
+  const previous = finance.previousCashFlow || {};
+  const number = value => Number(value) || 0;
+  const signedMoney = value => {
+    const amount = number(value);
+    return `${amount >= 0 ? '+' : '−'}${money(Math.abs(amount))}`;
+  };
+  const cashMoney = value => number(value) < 0 ?
+    `−${money(Math.abs(number(value)))}` : money(number(value));
+  const set = (id, value, tone) => {
+    const element = document.getElementById(id);
+    if (!element) return;
+    element.textContent = value;
+    if (tone === 'signed') element.style.color = number(value) >= 0 ? '#74d79a' : '#ff8a92';
+  };
+  const currentImmediate = number(current.closingCash) - number(current.openingCash);
+  const forecastNet = number(finance.totalBalance);
+  const previousRecurring = number(previous.recurringRevenue) -
+    number(previous.operatingExpense) - number(previous.debtService);
+  const previousChange = number(previous.closingCash) - number(previous.openingCash);
+  set('monthPeriod', `${uiString('第', 'Period ')}${number(current.period).toLocaleString('en-US')}${uiString('期', '')}`);
+  set('monthOpeningCash', money(number(current.openingCash)));
+  set('monthCurrentCash', money(number(current.closingCash)));
+  set('monthForecastCash', cashMoney(finance.forecastClosingCash));
+  set('monthImmediateNet', `${uiString('臨時収支', 'One-time net')} ${signedMoney(currentImmediate)}`);
+  set('monthForecastNet', `${uiString('経常収支', 'Recurring net')} ${signedMoney(forecastNet)}`);
+  set('monthConstruction', `−${money(number(current.construction))}`);
+  set('monthBorrowing', `+${money(number(current.borrowing))}`);
+  set('monthDebtRepayment', `−${money(number(current.debtRepayment))}`);
+  set('monthReserveTransfer', signedMoney(number(current.reserveTransfer)));
+  set('previousRecurringNet', signedMoney(previousRecurring));
+  set('previousConstruction', `−${money(number(previous.construction))}`);
+  set('previousCashChange', signedMoney(previousChange));
+  set('previousClosingCash', number(previous.period) > 0 ? money(number(previous.closingCash)) : '—');
+  const transactions = Array.isArray(current.transactions) ? [...current.transactions].reverse() : [];
+  set('monthTransactionCount', `${transactions.length.toLocaleString('en-US')}${uiString('件', '')}`);
+  const host = document.getElementById('monthTransactionRows');
+  if (!host) return;
+  if (!transactions.length) {
+    host.innerHTML = `<div class="month-empty">${uiString('今月の臨時取引はありません', 'No one-time transactions this month')}</div>`;
+    return;
+  }
+  const kinds = [uiString('建設', 'Construction'), uiString('市債', 'Borrowing'),
+    uiString('償還', 'Redemption'), uiString('準備金', 'Reserves')];
+  host.innerHTML = transactions.map(transaction => {
+    const amount = number(transaction.amount);
+    const defaultLabel = kinds[number(transaction.kind)] || uiString('取引', 'Transaction');
+    const label = number(transaction.kind) === 0 && transaction.label ? transaction.label : defaultLabel;
+    return `<div class="month-transaction"><span class="kind">${defaultLabel}</span><span>${escapeHtml(label)}</span><span class="amount ${amount >= 0 ? 'in' : 'out'}">${signedMoney(amount)}</span></div>`;
+  }).join('');
+}
 function updateBudgetLive() {
   const finance = window.latestFinanceSnapshot;
   if (!finance) return;
@@ -2567,7 +2769,6 @@ function updateBudgetLive() {
     name:expenseNames[index] || uiString(`支出 ${index + 1}`, `Expense ${index + 1}`), v:Number(value) || 0,
     color:expenseColors[index] || '#ff7a84'
   }));
-  if (Number(finance.capitalTotal) > 0) expParts.push({name:uiString('建設投資', 'Capital Construction'),v:Number(finance.capitalTotal),color:'#ff9a4a'});
   if (Number(finance.debtService) > 0) expParts.push({name:uiString('債務返済', 'Debt Service'),v:Number(finance.debtService),color:'#c984ff'});
   const incTotal = incParts.reduce((s, p) => s + p.v, 0);
   const expTotal = expParts.reduce((s, p) => s + p.v, 0);
@@ -2584,6 +2785,15 @@ function updateBudgetLive() {
 window.applyFinanceSnapshot = finance => {
   if (!finance) return;
   window.latestFinanceSnapshot = finance;
+  const financeNote = document.getElementById('financeNote');
+  if (financeNote) {
+    let railNote = document.getElementById('financeRailEstimate');
+    if (!railNote) { railNote = document.createElement('p'); railNote.id = 'financeRailEstimate'; financeNote.after(railNote); }
+    railNote.textContent = uiString('鉄道の月次見込：運賃 ', 'Rail monthly estimate: fares ') + money(Number(finance.railFareEstimate) || 0) +
+      uiString(' / 運行・維持費 ', ' / operations and upkeep ') + money(Number(finance.railCostEstimate) || 0) +
+      uiString('。次回決算でその他収入・その他運営に計上。', '. Posted under other revenue/operations at the next settlement.');
+  }
+
   const balance = Number(finance.totalBalance) || 0;
   const setText = (id, value) => { const element = document.getElementById(id); if (element) element.textContent = value; };
   setText('financeCash', money(Number(finance.cash) || 0));
@@ -2597,8 +2807,8 @@ window.applyFinanceSnapshot = finance => {
   setText('financeRevenueTotal', money(Number(finance.revenueTotal) || 0));
   setText('financeExpenseTotal', money(Number(finance.expenseTotal) || 0));
   setText('financeNote', balance >= 0 ?
-    uiString('現在の会計期間は黒字です。', 'The current accounting period is in surplus.') :
-    uiString('現在の会計期間は赤字です。税率と建設支出を確認してください。', 'The current accounting period is in deficit. Review tax rates and construction spending.'));
+    uiString('現在の月次経常予算は黒字です。建設費は今月の収支で確認できます。', 'The recurring monthly budget is in surplus. Construction appears in This Month.') :
+    uiString('現在の月次経常予算は赤字です。税率と運営費を確認してください。', 'The recurring monthly budget is in deficit. Review tax rates and operating costs.'));
   const makeRows = (hostId, parts, total) => {
     const host = document.getElementById(hostId);
     if (!host) return;
@@ -2611,7 +2821,6 @@ window.applyFinanceSnapshot = finance => {
   const expenseColors = ['#ffd166','#ff5a65','#8fd4ff','#ff7a84','#ffb347','#37c7ff','#9fb0c2'];
   const revenues = (finance.revenueCategories || []).map((v,i) => ({name:revenueNames[i],v:Number(v)||0,color:revenueColors[i]}));
   const expenses = (finance.operatingCategories || []).map((v,i) => ({name:expenseNames[i],v:Number(v)||0,color:expenseColors[i]}));
-  if (Number(finance.capitalTotal) > 0) expenses.push({name:uiString('建設投資', 'Capital Construction'),v:Number(finance.capitalTotal),color:'#ff9a4a'});
   if (Number(finance.debtService) > 0) expenses.push({name:uiString('債務返済', 'Debt Service'),v:Number(finance.debtService),color:'#c984ff'});
   makeRows('financeRevenueRows', revenues, Number(finance.revenueTotal) || 0);
   makeRows('financeExpenseRows', expenses, Number(finance.expenseTotal) || 0);
@@ -2619,6 +2828,7 @@ window.applyFinanceSnapshot = finance => {
     const index = Number(row.dataset.taxIndex);
     const rate = Number(finance.taxRates?.[index]) * 100;
     if (!Number.isFinite(rate)) return;
+    if (preserveFinanceSlider(row, rate)) return;
     row.querySelector('input').value = rate.toFixed(1);
     row.querySelector('strong').textContent = rate.toFixed(1) + '%';
     const effective = Number(finance.effectiveTaxRates?.[index]) * 100;
@@ -2632,6 +2842,7 @@ window.applyFinanceSnapshot = finance => {
     const index = Number(row.dataset.fundingIndex);
     const target = Number(finance.civicFunding?.[index]) * 100;
     if (!Number.isFinite(target)) return;
+    if (preserveFinanceSlider(row, target)) return;
     row.querySelector('input').value = target.toFixed(0);
     row.querySelector('strong').textContent = target.toFixed(0) + '%';
     const effective = Number(finance.effectiveCivicFunding?.[index]) * 100;
@@ -2641,6 +2852,36 @@ window.applyFinanceSnapshot = finance => {
       effectiveLabel.classList.toggle('pending', Math.abs(effective - target) >= 0.5);
     }
   });
+  document.querySelectorAll('.citizen-row.fee[data-citizen-tier]').forEach(row => {
+    const index = Number(row.dataset.citizenTier);
+    const target = Number(finance.healthcareFees?.[index]) * 100;
+    if (!Number.isFinite(target)) return;
+    if (preserveFinanceSlider(row, target)) return;
+    row.querySelector('input').value = target.toFixed(0);
+    row.querySelector('strong').textContent = target.toFixed(0) + '%';
+    const effective = Number(finance.effectiveHealthcareFees?.[index]) * 100;
+    const label = row.querySelector('.policy-effective');
+    if (label && Number.isFinite(effective)) {
+      label.textContent = `${uiString('実効','Effective')} ${effective.toFixed(0)}%`;
+      label.classList.toggle('pending', Math.abs(effective - target) >= 0.5);
+    }
+  });
+  document.querySelectorAll('.citizen-row.support[data-citizen-tier]').forEach(row => {
+    const index = Number(row.dataset.citizenTier);
+    const target = Number(finance.householdSupport?.[index]);
+    if (!Number.isFinite(target)) return;
+    if (preserveFinanceSlider(row, target)) return;
+    row.querySelector('input').value = target.toFixed(0);
+    row.querySelector('strong').textContent = money(target);
+    const effective = Number(finance.effectiveHouseholdSupport?.[index]);
+    const label = row.querySelector('.policy-effective');
+    if (label && Number.isFinite(effective)) {
+      label.textContent = `${uiString('実効','Effective')} ${money(effective)}`;
+      label.classList.toggle('pending', Math.abs(effective - target) >= 0.5);
+    }
+  });
+  renderCitizenPolicy(finance);
+  renderMonthlyCashFlow(finance);
   setText('debtBal', money(Number(finance.debt) || 0));
   setText('debtGdp', `${uiString('収入比', 'Share of Revenue')} ${((Number(finance.debtToRevenue) || 0) * 100).toFixed(1)}%`);
   const health = Math.max(0, 100 - Math.round((Number(finance.stress) || 0) * 100));
@@ -2648,6 +2889,7 @@ window.applyFinanceSnapshot = finance => {
   setText('debtPay', money(Number(finance.debtService) || 0));
   const debtPayDetail = document.getElementById('debtPay')?.nextElementSibling;
   if (debtPayDetail) debtPayDetail.textContent = `${uiString('利息', 'Interest')} ${money(Number(finance.interest) || 0)} / ${uiString('元金', 'Principal')} ${money(Number(finance.principal) || 0)}`;
+  renderDebt(finance);
   updateBudgetLive();
 };
 const budgetTip = document.getElementById('budgetTip');
@@ -2671,49 +2913,133 @@ budgetAside.addEventListener('mousemove', e => {
   budgetTip.style.top = top + 'px';
 });
 budgetAside.addEventListener('mouseleave', () => budgetTip.classList.remove('show'));
-let debtPayMonthly = 1329;
 let issueTerm = 10;
-function mill(n) {
-  return '$' + n.toFixed(1) + 'M';
+let selectedBondId = null;
+let lastDebtStatusRevision = 0;
+function debtCapacity(finance, term = issueTerm) {
+  return Number(finance?.[`borrowingCapacity${term}`]) || 0;
 }
-function bondTotals() {
-  let bal = 0;
-  let interest = 0;
-  document.querySelectorAll('#bondBody tr').forEach(row => {
-    const b = Number(row.dataset.bal);
-    const r = Number(row.dataset.rate);
-    bal += b;
-    interest += b * 1e6 * r / 100 / 12;
+function offerRate(finance = window.latestFinanceSnapshot) {
+  return Number(finance?.[`offeredRate${issueTerm}`]) || 0;
+}
+function bondRemainingPeriods(bond, finance) {
+  const perYear = Math.max(1, Number(finance.periodsPerYear) || 12);
+  return Math.max(0, Number(bond.issuedPeriod) + Number(bond.termYears) * perYear -
+    (Number(finance.fiscalPeriod) || 0));
+}
+function debtStatusText(code) {
+  const labels = {
+    issued:uiString('市債を発行し、発行額を手元資金へ反映しました。', 'Bond issued; proceeds were added to cash.'),
+    redeemed:uiString('選択した市債を繰上償還しました。', 'The selected bond was redeemed early.'),
+    refinanced:uiString('選択した市債を現在の提示条件で借り換えました。', 'The selected bond was refinanced at the current terms.'),
+    limit:uiString('債務上限または債務返済比率を超えるため発行できません。', 'Issuance would exceed the debt or debt-service limit.'),
+    funds:uiString('手元資金が不足しているため繰上償還できません。', 'Cash is insufficient for early redemption.'),
+    unchanged:uiString('同じ条件のため借換えは行われませんでした。', 'Refinancing was skipped because the terms are unchanged.'),
+    invalid:uiString('市債操作の入力が不正です。', 'The bond request is invalid.')
+  };
+  return labels[code] || uiString('銘柄を選択すると償還・借換えできます。', 'Select a bond to redeem or refinance it.');
+}
+function renderDebt(finance) {
+  const bonds = Array.isArray(finance.bonds) ? [...finance.bonds] : [];
+  bonds.sort((a, b) => bondRemainingPeriods(a, finance) - bondRemainingPeriods(b, finance));
+  if (selectedBondId !== null && !bonds.some(bond => Number(bond.id) === selectedBondId)) selectedBondId = null;
+  const body = document.getElementById('bondBody');
+  body.replaceChildren();
+  if (!bonds.length) {
+    const row = document.createElement('tr');
+    const cell = document.createElement('td');
+    cell.colSpan = 5;
+    cell.textContent = uiString('発行済み市債はありません', 'No bonds issued');
+    row.appendChild(cell);
+    body.appendChild(row);
+  } else {
+    bonds.forEach(bond => {
+      const id = Number(bond.id);
+      const remaining = bondRemainingPeriods(bond, finance);
+      const perYear = Math.max(1, Number(finance.periodsPerYear) || 12);
+      const row = document.createElement('tr');
+      row.dataset.bondId = String(id);
+      row.tabIndex = 0;
+      row.setAttribute('aria-selected', String(id === selectedBondId));
+      if (id === selectedBondId) row.classList.add('selected');
+      const status = remaining <= perYear ? uiString('満期近', 'Near maturity') : uiString('返済中', 'Active');
+      const remainingText = remaining <= 0 ? uiString('満期', 'Due') :
+        `${Math.ceil(remaining / perYear)}${uiString('年', 'y')}`;
+      [
+        `${uiString('市債', 'Bond')} #${id}`,
+        status,
+        money(Number(bond.principal) || 0),
+        `${((Number(bond.annualRate) || 0) * 100).toFixed(2)}%`,
+        remainingText
+      ].forEach((text, index) => {
+        const cell = document.createElement('td');
+        if (index === 1) {
+          const tag = document.createElement('span');
+          tag.className = `bond-tag${remaining <= perYear ? ' warn' : ''}`;
+          tag.textContent = text;
+          cell.appendChild(tag);
+        } else cell.textContent = text;
+        row.appendChild(cell);
+      });
+      const select = () => { selectedBondId = id; renderDebt(finance); };
+      row.onclick = select;
+      row.onkeydown = event => {
+        if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); select(); }
+      };
+      body.appendChild(row);
+    });
+  }
+  const debt = Number(finance.debt) || 0;
+  const ceiling = Number(finance.debtCeiling) || 0;
+  const used = ceiling > 0 ? debt / ceiling * 100 : 0;
+  document.getElementById('debtCeilingLabel').textContent = `${uiString('債務上限', 'Debt ceiling')} ${money(ceiling)}`;
+  document.getElementById('debtCeilingMarket').textContent = money(ceiling);
+  document.getElementById('debtUsed').textContent = `${uiString('使用', 'Used')} ${used.toFixed(1)}%`;
+  document.getElementById('debtUsedBar').style.width = `${Math.min(100, used)}%`;
+  document.getElementById('bondStress').textContent = `${Math.round((Number(finance.stress) || 0) * 100)}%`;
+  document.getElementById('bondDebtRatio').textContent = `${((Number(finance.debtToRevenue) || 0) * 100).toFixed(1)}%`;
+  document.getElementById('bondCash').textContent = money(Number(finance.cash) || 0);
+  const selected = bonds.find(bond => Number(bond.id) === selectedBondId);
+  document.querySelector('[data-debt="pay"]').disabled = !selected || Number(finance.cash) + 1e-6 < Number(selected.principal);
+  document.querySelector('[data-debt="refi"]').disabled = !selected;
+  const calendar = document.getElementById('bondCalendar');
+  calendar.replaceChildren();
+  if (!bonds.length) {
+    const empty = document.createElement('div');
+    empty.className = 'cal-row';
+    empty.textContent = uiString('発行済み市債なし', 'No bonds issued');
+    calendar.appendChild(empty);
+  } else bonds.slice(0, 4).forEach(bond => {
+    const row = document.createElement('div');
+    row.className = 'cal-row';
+    const years = Math.ceil(bondRemainingPeriods(bond, finance) / Math.max(1, Number(finance.periodsPerYear) || 12));
+    const when = document.createElement('span'); when.className = 'when'; when.textContent = years > 0 ? `${years}${uiString('年後', 'y')}` : uiString('今期', 'Now');
+    const name = document.createElement('span'); name.textContent = `${uiString('市債', 'Bond')} #${bond.id}`;
+    const principal = document.createElement('strong'); principal.textContent = money(Number(bond.principal) || 0);
+    row.append(when, name, principal); calendar.appendChild(row);
   });
-  return { bal, interest };
-}
-function refreshDebt() {
-  const { bal, interest } = bondTotals();
-  const principal = Math.max(200, bal * 1e6 * 0.0115 / 12);
-  debtPayMonthly = Math.round(interest + principal);
-  document.getElementById('debtBal').textContent = mill(bal);
-  document.getElementById('debtGdp').textContent = 'GDP 比 ' + Math.round(bal / 2.29) + '%';
-  document.getElementById('debtPay').textContent = money(debtPayMonthly);
-  document.getElementById('debtPay').nextElementSibling.textContent =
-    '利息 ' + money(interest) + ' / 元金 ' + money(principal);
-  const used = bal / 80 * 100;
-  document.getElementById('debtUsed').textContent = '使用 ' + used.toFixed(1) + '%';
-  document.getElementById('debtUsedBar').style.width = used + '%';
-  const rateEl = document.getElementById('debtRate');
-  if (used > 70) { rateEl.textContent = 'BBB+'; }
-  else if (used > 55) { rateEl.textContent = 'A-'; }
-  else { rateEl.textContent = 'A'; }
-  updateBudgetLive();
-}
-function offerRate() {
-  return +(4.1 + issueTerm * 0.05).toFixed(1);
+  const revision = Number(finance.debtStatusRevision) || 0;
+  if (revision > lastDebtStatusRevision) {
+    lastDebtStatusRevision = revision;
+    document.getElementById('debtLog').textContent = debtStatusText(finance.debtStatusCode);
+  }
+  issuePreview();
 }
 function issuePreview() {
-  const amt = Number(document.getElementById('issueRange').value) / 10;
-  const rate = offerRate();
-  document.getElementById('issueAmt').textContent = mill(amt);
-  document.getElementById('offerRate').textContent = rate + '%';
-  document.getElementById('issueCost').textContent = '+' + money(amt * 1e6 * rate / 100 / 12);
+  const finance = window.latestFinanceSnapshot || {};
+  const capacity = debtCapacity(finance);
+  const range = document.getElementById('issueRange');
+  const usableMaximum = Math.max(100, Math.floor(capacity / 100) * 100);
+  range.max = String(Math.min(100000, usableMaximum));
+  if (Number(range.value) > usableMaximum) range.value = String(usableMaximum);
+  const amt = Number(range.value);
+  const rate = offerRate(finance);
+  const periods = Math.max(1, Number(finance.periodsPerYear) || 12);
+  document.getElementById('issueAmt').textContent = money(amt);
+  document.getElementById('offerRate').textContent = (rate * 100).toFixed(2) + '%';
+  document.getElementById('issueCost').textContent = money(amt * rate / periods);
+  document.getElementById('debtCapacity').textContent = money(capacity);
+  document.getElementById('issueGo').disabled = capacity < 100 || amt > capacity + 1e-6;
 }
 document.getElementById('issueRange').oninput = issuePreview;
 document.querySelectorAll('.issue-terms button').forEach(btn => {
@@ -2725,46 +3051,22 @@ document.querySelectorAll('.issue-terms button').forEach(btn => {
   };
 });
 document.getElementById('issueGo').onclick = () => {
-  const amt = Number(document.getElementById('issueRange').value) / 10;
-  const { bal } = bondTotals();
-  if (bal + amt > 80) {
-    document.getElementById('debtLog').textContent = '上限 $80.0M を超えるため発行できない。';
-    return;
-  }
-  const year = 2030 + issueTerm;
-  const rate = offerRate();
-  const tr = document.createElement('tr');
-  tr.dataset.bal = amt.toFixed(1);
-  tr.dataset.rate = String(rate);
-  tr.innerHTML = `<td>蘇我 ${year}</td><td><span class="bond-tag">新規</span></td><td>${mill(amt)}</td><td>${rate}%</td><td>${year}/12</td>`;
-  document.getElementById('bondBody').appendChild(tr);
-  document.getElementById('debtLog').textContent = mill(amt) + ' を ' + rate + '% / ' + issueTerm + '年で発行した。';
-  refreshDebt();
+  const amount = Number(document.getElementById('issueRange').value);
+  document.getElementById('debtLog').textContent = uiString('発行処理中…', 'Issuing bond…');
+  window.chrome?.webview?.postMessage({type:'financeDebt',action:'issue',amount,termYears:issueTerm});
 };
 document.querySelectorAll('[data-debt]').forEach(btn => {
   btn.onclick = () => {
-    const rows = [...document.querySelectorAll('#bondBody tr')];
-    if (!rows.length) return;
+    const finance = window.latestFinanceSnapshot;
+    const bond = finance?.bonds?.find(value => Number(value.id) === selectedBondId);
+    if (!bond) return;
     if (btn.dataset.debt === 'pay') {
-      const row = rows[0];
-      const bal = Number(row.dataset.bal);
-      const cut = Math.min(bal, 2);
-      const next = +(bal - cut).toFixed(1);
-      if (next <= 0) row.remove();
-      else {
-        row.dataset.bal = String(next);
-        row.children[2].textContent = mill(next);
-      }
-      document.getElementById('debtLog').textContent = mill(cut) + ' を繰上償還した。手元資金が減少する。';
+      document.getElementById('debtLog').textContent = uiString('繰上償還処理中…', 'Redeeming bond…');
+      window.chrome?.webview?.postMessage({type:'financeDebt',action:'redeem',bondId:selectedBondId,amount:Number(bond.principal)});
     } else {
-      const row = rows.reduce((a, b) => Number(b.dataset.rate) > Number(a.dataset.rate) ? b : a);
-      const old = Number(row.dataset.rate);
-      const next = Math.max(2.4, +(old - 0.4).toFixed(1));
-      row.dataset.rate = String(next);
-      row.children[3].textContent = next + '%';
-      document.getElementById('debtLog').textContent = row.children[0].textContent + ' を ' + old + '% → ' + next + '% に借り換えた。';
+      document.getElementById('debtLog').textContent = uiString('借換処理中…', 'Refinancing bond…');
+      window.chrome?.webview?.postMessage({type:'financeDebt',action:'refinance',bondId:selectedBondId,termYears:issueTerm});
     }
-    refreshDebt();
   };
 });
 issuePreview();
@@ -3154,8 +3456,7 @@ document.querySelectorAll('#menuLayer .menu-item').forEach(btn => {
       openLoadDialog();
       return;
     }
-    const msg = { mods: 'MOD管理画面は準備中です。' };
-    document.getElementById('menuNote').textContent = msg[act] || '';
+    document.getElementById('menuNote').textContent = '';
   };
 });
 menuLayer.addEventListener('click', e => {

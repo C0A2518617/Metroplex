@@ -12,6 +12,7 @@ namespace metroplex::platform::windows {
 class Win32Window {
 public:
     using ResizeCallback = std::function<void(std::uint32_t, std::uint32_t)>;
+    using CloseRequestCallback = std::function<bool()>;
 
     Win32Window() = default;
     ~Win32Window();
@@ -25,6 +26,12 @@ public:
     void destroy() noexcept;
     [[nodiscard]] bool pump_messages();
     void show(int command = SW_SHOW);
+    // Return false from the callback to keep the window open. This lets the
+    // application finish or cancel a save before WM_CLOSE destroys the window.
+    void set_close_request_callback(CloseRequestCallback callback);
+    // Fixed visual captures still pump window messages, but must not accept
+    // camera/gameplay input from the user's keyboard or mouse.
+    void set_input_enabled(bool enabled) noexcept;
     bool set_fullscreen(bool fullscreen) noexcept;
     [[nodiscard]] bool fullscreen() const noexcept { return fullscreen_; }
     [[nodiscard]] bool consume_left_click() noexcept;
@@ -56,6 +63,8 @@ private:
     std::uint32_t width_ = 0;
     std::uint32_t height_ = 0;
     ResizeCallback on_resize_;
+    CloseRequestCallback on_close_request_;
+    bool input_enabled_ = true;
     std::array<bool, 256> pressed_keys_{};
     std::array<bool, 256> down_keys_{};
     std::int32_t mouse_x_ = 0;

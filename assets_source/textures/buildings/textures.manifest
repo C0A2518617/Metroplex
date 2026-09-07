@@ -1,44 +1,46 @@
 # kind|id|name|relative file|usage|author|source|license
-texture|1|asphalt001|asphalt001.jpg|BaseColor|unknown|user-provided workplace|unspecified
-texture|2|brick001|brick001.jpg|BaseColor|unknown|user-provided workplace|unspecified
-texture|3|concrete001|concrete001.jpg|BaseColor|unknown|user-provided workplace|unspecified
-texture|4|corkboard001|corkboard001.png|BaseColor|unknown|user-provided workplace|unspecified
-texture|5|granite_brown|granite_brown.png|BaseColor|unknown|user-provided workplace|unspecified
-texture|6|kawara|kawara.jpg|BaseColor|unknown|user-provided workplace|unspecified
-texture|7|marble_wonder|marble-wonder.png|BaseColor|unknown|user-provided workplace|unspecified
-texture|8|tapa001|tapa001.jpg|BaseColor|unknown|user-provided workplace|unspecified
-texture|9|terracotta_tile_dark|terracotta_tile_dark.png|BaseColor|unknown|user-provided workplace|unspecified
-texture|10|terracotta_tile_light|terracotta_tile_light.png|BaseColor|unknown|user-provided workplace|unspecified
-texture|11|terracotta_tile_mid|terracotta_tile_mid.png|BaseColor|unknown|user-provided workplace|unspecified
-texture|12|tile_roof|tile-roof.jpg|BaseColor|unknown|user-provided workplace|unspecified
-texture|13|totan|totan.jpg|BaseColor|unknown|user-provided workplace|unspecified
-texture|14|totan_damaged|totan_damaged.jpg|BaseColor|unknown|user-provided workplace|unspecified
-texture|15|window01_dark|window01_dark.jpg|BaseColor|unknown|user-provided workplace|unspecified
-texture|16|window01_light|window01_light.jpg|Emissive|unknown|user-provided workplace|unspecified
-texture|17|window02_dark|window02_dark.jpg|BaseColor|unknown|user-provided workplace|unspecified
-texture|18|window02_light|window02_light.jpg|Emissive|unknown|user-provided workplace|unspecified
-texture|19|window03_dark|window03_dark.jpg|BaseColor|unknown|user-provided workplace|unspecified
-texture|20|window03_light|window03_light.jpg|Emissive|unknown|user-provided workplace|unspecified
-texture|21|window04_dark|window04_dark.jpg|BaseColor|unknown|user-provided workplace|unspecified
-texture|22|window04_light|window04_light.jpg|Emissive|unknown|user-provided workplace|unspecified
-texture|23|wooddeck_grayly|wooddeck_grayly.jpg|BaseColor|unknown|user-provided workplace|unspecified
-texture|24|wooddeck_used|wooddeck_used.jpg|BaseColor|unknown|user-provided workplace|unspecified
-texture|25|wooddeck_whity|wooddeck_whity.jpg|BaseColor|unknown|user-provided workplace|unspecified
-texture|26|woodsleepers|woodsleepers.jpg|BaseColor|unknown|user-provided workplace|unspecified
-texture|27|woodsleepers_greenly|woodsleepers_greenly.jpg|BaseColor|unknown|user-provided workplace|unspecified
-texture|28|woodsleepers_whity|woodsleepers_whity.jpg|BaseColor|unknown|user-provided workplace|unspecified
-texture|29|iron_fence|iron_fence.png|BaseColor|unknown|user-provided workplace|unspecified
-texture|30|iron_plate|iron_plate.png|BaseColor|unknown|user-provided workplace|unspecified
-texture|31|roof_metal_faded_corrugated_01|roof_metal_faded_corrugated_01.png|BaseColor|user|ChatGPT Image 2026-08-27|user-provided
-texture|32|roof_waterproof_concrete_01|roof_waterproof_concrete_01.png|BaseColor|user|ChatGPT Image 2026-08-27|user-provided
-texture|33|roof_metal_folded_factory_01|roof_metal_folded_factory_01.png|BaseColor|user|ChatGPT Image 2026-08-27|user-provided
-texture|34|wall_mortar_light_01|wall_mortar_light_01.png|BaseColor|user|ChatGPT Image 2026-08-27|user-provided
-texture|35|wall_siding_masonry_white_01|wall_siding_masonry_white_01.png|BaseColor|user|ChatGPT Image 2026-08-27|user-provided
-texture|36|wall_siding_lap_white_01|wall_siding_lap_white_01.png|BaseColor|user|ChatGPT Image 2026-08-27|user-provided
-texture|37|wall_tile_beige_01|wall_tile_beige_01.png|BaseColor|user|ChatGPT Image 2026-08-27|user-provided
-texture|38|wall_corrugated_metal_galvanized_01|wall_corrugated_metal_galvanized_01.png|BaseColor|user|ChatGPT Image 2026-08-27|user-provided
-texture|39|wall_concrete_stained_01|wall_concrete_stained_01.png|BaseColor|user|ChatGPT Image 2026-08-27|user-provided
-texture|40|ground_compacted_earth_01|../roads/ground_compacted_earth_01.png|BaseColor|user|ChatGPT Image 2026-08-27|user-provided
-texture|41|ground_weedy_soil_01|../roads/ground_weedy_soil_01.png|BaseColor|user|ChatGPT Image 2026-08-27|user-provided
-texture|42|ground_gravel_mixed_01|../roads/ground_gravel_mixed_01.png|BaseColor|user|ChatGPT Image 2026-08-27|user-provided
-texture|43|ground_gravel_mixed_02|../roads/ground_gravel_mixed_02.png|BaseColor|user|ChatGPT Image 2026-08-27|user-provided
+texture|1|asphalt001|asphalt001.jpg|BaseColor|OpenAI|ChatGPT-generated; owner confirmed 2026-09-06|project-generated
+texture|2|brick001|brick001.jpg|BaseColor|OpenAI|ChatGPT-generated; owner confirmed 2026-09-06|project-generated
+texture|3|concrete001|concrete001.jpg|BaseColor|OpenAI|ChatGPT-generated; owner confirmed 2026-09-06|project-generated
+texture|4|corkboard001|corkboard001.png|BaseColor|OpenAI|ChatGPT-generated; owner confirmed 2026-09-06|project-generated
+texture|5|granite_brown|granite_brown.png|BaseColor|OpenAI|ChatGPT-generated; owner confirmed 2026-09-06|project-generated
+texture|6|kawara|kawara.jpg|BaseColor|OpenAI|ChatGPT-generated; owner confirmed 2026-09-06|project-generated
+texture|7|marble_wonder|marble-wonder.png|BaseColor|OpenAI|ChatGPT-generated; owner confirmed 2026-09-06|project-generated
+texture|8|tapa001|tapa001.jpg|BaseColor|OpenAI|ChatGPT-generated; owner confirmed 2026-09-06|project-generated
+texture|9|terracotta_tile_dark|terracotta_tile_dark.png|BaseColor|OpenAI|ChatGPT-generated; owner confirmed 2026-09-06|project-generated
+texture|10|terracotta_tile_light|terracotta_tile_light.png|BaseColor|OpenAI|ChatGPT-generated; owner confirmed 2026-09-06|project-generated
+texture|11|terracotta_tile_mid|terracotta_tile_mid.png|BaseColor|OpenAI|ChatGPT-generated; owner confirmed 2026-09-06|project-generated
+texture|12|tile_roof|tile-roof.jpg|BaseColor|OpenAI|ChatGPT-generated; owner confirmed 2026-09-06|project-generated
+texture|13|totan|totan.jpg|BaseColor|OpenAI|ChatGPT-generated; owner confirmed 2026-09-06|project-generated
+texture|14|totan_damaged|totan_damaged.jpg|BaseColor|OpenAI|ChatGPT-generated; owner confirmed 2026-09-06|project-generated
+texture|15|window01_dark|window01_dark.jpg|BaseColor|OpenAI|ChatGPT-generated; owner confirmed 2026-09-06|project-generated
+texture|16|window01_light|window01_light.jpg|Emissive|OpenAI|ChatGPT-generated; owner confirmed 2026-09-06|project-generated
+texture|17|window02_dark|window02_dark.jpg|BaseColor|OpenAI|ChatGPT-generated; owner confirmed 2026-09-06|project-generated
+texture|18|window02_light|window02_light.jpg|Emissive|OpenAI|ChatGPT-generated; owner confirmed 2026-09-06|project-generated
+texture|19|window03_dark|window03_dark.jpg|BaseColor|OpenAI|ChatGPT-generated; owner confirmed 2026-09-06|project-generated
+texture|20|window03_light|window03_light.jpg|Emissive|OpenAI|ChatGPT-generated; owner confirmed 2026-09-06|project-generated
+texture|21|window04_dark|window04_dark.jpg|BaseColor|OpenAI|ChatGPT-generated; owner confirmed 2026-09-06|project-generated
+texture|22|window04_light|window04_light.jpg|Emissive|OpenAI|ChatGPT-generated; owner confirmed 2026-09-06|project-generated
+texture|23|wooddeck_grayly|wooddeck_grayly.jpg|BaseColor|OpenAI|ChatGPT-generated; owner confirmed 2026-09-06|project-generated
+texture|24|wooddeck_used|wooddeck_used.jpg|BaseColor|OpenAI|ChatGPT-generated; owner confirmed 2026-09-06|project-generated
+texture|25|wooddeck_whity|wooddeck_whity.jpg|BaseColor|OpenAI|ChatGPT-generated; owner confirmed 2026-09-06|project-generated
+texture|26|woodsleepers|woodsleepers.jpg|BaseColor|OpenAI|ChatGPT-generated; owner confirmed 2026-09-06|project-generated
+texture|27|woodsleepers_greenly|woodsleepers_greenly.jpg|BaseColor|OpenAI|ChatGPT-generated; owner confirmed 2026-09-06|project-generated
+texture|28|woodsleepers_whity|woodsleepers_whity.jpg|BaseColor|OpenAI|ChatGPT-generated; owner confirmed 2026-09-06|project-generated
+texture|29|iron_fence|iron_fence.png|BaseColor|OpenAI|ChatGPT-generated; owner confirmed 2026-09-06|project-generated
+texture|30|iron_plate|iron_plate.png|BaseColor|OpenAI|ChatGPT-generated; owner confirmed 2026-09-06|project-generated
+texture|31|roof_metal_faded_corrugated_01|roof_metal_faded_corrugated_01.png|BaseColor|OpenAI|ChatGPT Image 2026-08-27|project-generated
+texture|32|roof_waterproof_concrete_01|roof_waterproof_concrete_01.png|BaseColor|OpenAI|ChatGPT Image 2026-08-27|project-generated
+texture|33|roof_metal_folded_factory_01|roof_metal_folded_factory_01.png|BaseColor|OpenAI|ChatGPT Image 2026-08-27|project-generated
+texture|34|wall_mortar_light_01|wall_mortar_light_01.png|BaseColor|OpenAI|ChatGPT Image 2026-08-27|project-generated
+texture|35|wall_siding_masonry_white_01|wall_siding_masonry_white_01.png|BaseColor|OpenAI|ChatGPT Image 2026-08-27|project-generated
+texture|36|wall_siding_lap_white_01|wall_siding_lap_white_01.png|BaseColor|OpenAI|ChatGPT Image 2026-08-27|project-generated
+texture|37|wall_tile_beige_01|wall_tile_beige_01.png|BaseColor|OpenAI|ChatGPT Image 2026-08-27|project-generated
+texture|38|wall_corrugated_metal_galvanized_01|wall_corrugated_metal_galvanized_01.png|BaseColor|OpenAI|ChatGPT Image 2026-08-27|project-generated
+texture|39|wall_concrete_stained_01|wall_concrete_stained_01.png|BaseColor|OpenAI|ChatGPT Image 2026-08-27|project-generated
+texture|40|ground_compacted_earth_01|../roads/ground_compacted_earth_01.png|BaseColor|OpenAI|ChatGPT Image 2026-08-27|project-generated
+texture|41|ground_weedy_soil_01|../roads/ground_weedy_soil_01.png|BaseColor|OpenAI|ChatGPT Image 2026-08-27|project-generated
+texture|42|ground_gravel_mixed_01|../roads/ground_gravel_mixed_01.png|BaseColor|OpenAI|ChatGPT Image 2026-08-27|project-generated
+texture|43|ground_gravel_mixed_02|../roads/ground_gravel_mixed_02.png|BaseColor|OpenAI|ChatGPT Image 2026-08-27|project-generated
+texture|44|wall_microtile_warm_02|wall_microtile_warm_02.png|BaseColor|OpenAI|OpenAI ImageGen 2026-09-04|project-generated
+texture|45|wall_corrugated_zinc_bluegrey_02|wall_corrugated_zinc_bluegrey_02.png|BaseColor|OpenAI|OpenAI ImageGen 2026-09-04|project-generated

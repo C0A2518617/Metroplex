@@ -1,4 +1,5 @@
 #include "engine/assets/asset_builder.h"
+#include "engine/assets/asset_command.h"
 #include "engine/assets/growable_buildings.h"
 #include "engine/graphics/asset_preview.h"
 #include "engine/graphics/growable_building_mesh.h"
@@ -462,7 +463,8 @@ int main() {
             const auto& wall = builtin.document.materials[5];
             CHECK(wall.texture == "wall_mortar_light_01" ||
                 wall.texture == "wall_tile_beige_01" ||
-                wall.texture == "wall_concrete_stained_01");
+                wall.texture == "wall_concrete_stained_01" ||
+                wall.texture == "wall_microtile_warm_02");
             CHECK(wall.emission == 0.0F);
             CHECK(has_named_part("Low-rise roof coping front/rear"));
             CHECK(has_named_part("Low-rise roof coping sides"));
@@ -561,7 +563,8 @@ int main() {
             CHECK(secondary.texture == "wall_mortar_light_01" ||
                 secondary.texture == "wall_siding_masonry_white_01" ||
                 secondary.texture == "wall_tile_beige_01" ||
-                secondary.texture == "wall_concrete_stained_01");
+                secondary.texture == "wall_concrete_stained_01" ||
+                secondary.texture == "wall_microtile_warm_02");
             CHECK(secondary.emission == 0.0F && secondary.base_color[0] >= 0.64F &&
                 secondary.base_color[1] >= 0.68F && secondary.base_color[2] >= 0.62F &&
                 secondary.base_color[0] <= 0.86F && secondary.base_color[1] <= 0.82F &&
@@ -735,6 +738,21 @@ int main() {
             "directionalShadowFactor(input.worldPosition, normal)") != std::string::npos &&
         shader.substr(authoredBegin, authoredEnd - authoredBegin).find(
             "daylight * shadow") != std::string::npos);
+    const auto buildingShader=read_text(source_root/"shaders"/"building.hlsl");
+    const auto attachmentBegin=buildingShader.find(
+        "else if (surface == SurfaceAttachment)");
+    const auto attachmentEnd=buildingShader.find("else if",attachmentBegin+1U);
+    CHECK(buildingShader.find("static const uint SurfaceTileRoof = 6U;")!=
+            std::string::npos &&
+        buildingShader.find("static const uint SurfaceMetalRoof = 7U;")!=
+            std::string::npos &&
+        buildingShader.find("static const uint SurfaceSolarPanel = 8U;")!=
+            std::string::npos &&
+        attachmentBegin!=std::string::npos && attachmentEnd!=std::string::npos &&
+        buildingShader.substr(attachmentBegin,attachmentEnd-attachmentBegin).find(
+            "slice = 29U")!=std::string::npos &&
+        buildingShader.substr(attachmentBegin,attachmentEnd-attachmentBegin).find(
+            "28U")==std::string::npos);
     const auto rendererSource = read_text(source_root/"engine"/"graphics"/"dx12"/"dx12_renderer.cpp");
     const auto shadowPassBegin = rendererSource.find(
         "if (draw_local_roads && road_shadow_pipeline_state_)");
@@ -744,9 +762,10 @@ int main() {
         rendererSource.substr(shadowPassBegin, shadowPassEnd - shadowPassBegin).find(
             "authored_building_vertex_buffer_") != std::string::npos &&
         rendererSource.substr(shadowPassBegin, shadowPassEnd - shadowPassBegin).find(
-            "DrawIndexedInstanced(authored_building_index_count_") != std::string::npos);
+            "light_camera_constants, false, draw_shadow_range, authored_culling_") != std::string::npos);
     const auto utility_projects = packaged_assets/"projects"/"utilities";
     std::size_t utility_count=0U, masked_utility_count=0U;
+    std::size_t replayed_utility_count=0U, upgraded_utility_count=0U;
     for (const auto& entry:std::filesystem::directory_iterator(utility_projects)) {
         if (!entry.is_regular_file() || entry.path().extension()!=".massetproj") continue;
         metroplex::assets::AssetDocument utility;
@@ -758,9 +777,124 @@ int main() {
         if (std::any_of(utility_mesh.vertices.begin(),utility_mesh.vertices.end(),
             [](const auto& vertex){return (vertex.asset_material&1U)!=0U;}))
             ++masked_utility_count;
+        const auto slug=entry.path().stem().string();
+        const bool upgraded=slug=="coal_power_plant" ||
+            slug=="nuclear_power_plant" || slug=="mega_solar" ||
+            slug=="wind_turbine" || slug=="water_pump_station" ||
+            slug=="sewage_pump_station";
+
+        // Every checked-in command batch is the editable source of truth, not
+        // just the six projects refreshed for this visual-quality pass. A
+        // direct replay must produce byte-for-byte-equivalent asset state.
+        const auto command_path=source_root/"examples"/"asset_builder"/
+            "utilities"/(slug+".commands.json");
+        CHECK(std::filesystem::exists(command_path));
+        metroplex::assets::AssetDocument replayed;
+        metroplex::assets::AssetCommandReport command_report;
+        CHECK(metroplex::assets::apply_asset_command_json(
+            read_text(command_path),replayed,&command_report,&error));
+        CHECK(metroplex::assets::deterministic_hash(replayed)==
+            metroplex::assets::deterministic_hash(utility));
+        CHECK(command_report.commands_applied==utility.materials.size()+
+            utility.objects.size()+2U);
+        ++replayed_utility_count;
+
+        if (upgraded) {
+            CHECK(utility.objects.size()>=12U && utility.objects.size()<=20U);
+            std::size_t expanded_instances=0U;
+            std::array<bool,64U> used_materials{};
+            for (const auto& object:utility.objects) {
+                expanded_instances+=static_cast<std::size_t>(object.array_count[0])*
+                    object.array_count[1]*object.array_count[2];
+                CHECK(object.face_materials[0]<used_materials.size());
+                used_materials[object.face_materials[0]]=true;
+            }
+            CHECK(expanded_instances>=20U);
+            CHECK(std::count(used_materials.begin(),used_materials.end(),true)>=5);
+            CHECK(utility_mesh.indices.size()/3U>=500U);
+
+            std::array<float,3U> minimum{
+                std::numeric_limits<float>::infinity(),
+                std::numeric_limits<float>::infinity(),
+                std::numeric_limits<float>::infinity()};
+            std::array<float,3U> maximum{
+                -std::numeric_limits<float>::infinity(),
+                -std::numeric_limits<float>::infinity(),
+                -std::numeric_limits<float>::infinity()};
+            for (const auto& vertex:utility_mesh.vertices)
+                for (std::size_t axis=0U;axis<3U;++axis) {
+                    minimum[axis]=std::min(minimum[axis],vertex.position[axis]);
+                    maximum[axis]=std::max(maximum[axis],vertex.position[axis]);
+                }
+            const auto span_x=maximum[0]-minimum[0];
+            const auto span_z=maximum[2]-minimum[2];
+            const auto has_part=[&](const std::string& name) {
+                return std::any_of(utility.objects.begin(),utility.objects.end(),
+                    [&](const auto& object){return object.name==name;});
+            };
+            const auto has_secure_perimeter=has_part("Fence North") &&
+                has_part("Fence South") && has_part("Fence West") &&
+                has_part("Fence East");
+
+            if (slug=="coal_power_plant") {
+                CHECK(has_part("Boiler House") && has_part("Coal Conveyor Gallery") &&
+                    has_part("Flue Stack") && has_part("Steam Header") &&
+                    has_part("Transformer Yard"));
+                CHECK(has_secure_perimeter && span_x>=50.0F && span_z>=42.0F &&
+                    maximum[1]>=30.0F);
+            } else if (slug=="nuclear_power_plant") {
+                CHECK(has_part("Reactor Containment") &&
+                    has_part("Containment Service Ring") && has_part("Cooling Towers") &&
+                    has_part("Cooling Water Header") && has_part("Emergency Generators"));
+                CHECK(has_secure_perimeter && span_x>=60.0F && span_z>=54.0F &&
+                    maximum[1]>=24.0F);
+            } else if (slug=="mega_solar") {
+                CHECK(has_part("North Panel Tables") && has_part("South Panel Tables") &&
+                    has_part("Inverter Skids") && has_part("Main Transformer") &&
+                    has_part("Substation Bus"));
+                CHECK(has_secure_perimeter && expanded_instances>=140U &&
+                    span_x>=62.0F && span_z>=50.0F && maximum[1]>=5.0F);
+            } else if (slug=="wind_turbine") {
+                CHECK(has_part("Tower Lower") && has_part("Tower Upper") &&
+                    has_part("Rotor Hub") && has_part("Blade A") &&
+                    has_part("Blade B") && has_part("Blade C") &&
+                    has_part("Pad Transformer"));
+                const auto blade_b=std::find_if(utility.objects.begin(),utility.objects.end(),
+                    [](const auto& object){return object.name=="Blade B";});
+                const auto blade_c=std::find_if(utility.objects.begin(),utility.objects.end(),
+                    [](const auto& object){return object.name=="Blade C";});
+                const auto blade_b_tip=std::find_if(utility.objects.begin(),utility.objects.end(),
+                    [](const auto& object){return object.name=="Blade B Tip";});
+                const auto blade_c_tip=std::find_if(utility.objects.begin(),utility.objects.end(),
+                    [](const auto& object){return object.name=="Blade C Tip";});
+                CHECK(blade_b!=utility.objects.end() && blade_c!=utility.objects.end() &&
+                    blade_b_tip!=utility.objects.end() && blade_c_tip!=utility.objects.end());
+                CHECK(std::abs(blade_b->rotation_degrees[2]-120.0F)<0.01F &&
+                    std::abs(blade_c->rotation_degrees[2]+120.0F)<0.01F &&
+                    std::abs(blade_b_tip->rotation_degrees[2]-120.0F)<0.01F &&
+                    std::abs(blade_c_tip->rotation_degrees[2]+120.0F)<0.01F);
+                CHECK(!has_secure_perimeter && maximum[1]>=43.0F &&
+                    span_x>=18.0F && span_z>=36.0F);
+            } else if (slug=="water_pump_station") {
+                CHECK(has_part("Intake Basin Water") && has_part("Intake Pump Casings") &&
+                    has_part("Suction Header") && has_part("Discharge Header") &&
+                    has_part("Valve Actuators"));
+                CHECK(has_secure_perimeter && span_x>=42.0F && span_z>=36.0F &&
+                    maximum[1]>=7.5F);
+            } else if (slug=="sewage_pump_station") {
+                CHECK(has_part("Wet Well") && has_part("Inlet Sewer") &&
+                    has_part("Force Main") && has_part("Odor Control Tank") &&
+                    has_part("Valve Actuators"));
+                CHECK(has_secure_perimeter && span_x>=36.0F && span_z>=30.0F &&
+                    maximum[1]>=14.0F);
+            }
+            ++upgraded_utility_count;
+        }
         ++utility_count;
     }
-    CHECK(utility_count==11U && masked_utility_count==10U);
+    CHECK(utility_count==11U && replayed_utility_count==utility_count &&
+        masked_utility_count==10U &&
+        upgraded_utility_count==6U);
     std::filesystem::remove_all(root, ec);
     return 0;
 }

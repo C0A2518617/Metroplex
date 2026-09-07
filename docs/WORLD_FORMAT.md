@@ -8,7 +8,7 @@ wall-clock timings.
 
 ## Container
 
-The current format version is `14`. All integer and floating-point fields are
+The current format version is `20`; the minimum compatible version is `14`. All integer and floating-point fields are
 written explicitly in little-endian form. The fixed header is 40 bytes:
 
 | offset | size | field |
@@ -32,12 +32,12 @@ live world.
 
 ## Sections and authority
 
-Version 14 contains the following mandatory sections:
+Version 20 contains the following mandatory sections:
 
 | section | authoritative contents | reconstructed after load |
 |---|---|---|
 | World | chunk coordinates/state, aggregate/detail population, counters, seed/config | chunk index maps |
-| Economy | sector ledgers, local tick phase, infrastructure/outcome feedback age/generation, stage totals | none required |
+| Economy | sector ledgers, local tick phase, infrastructure/outcome feedback age/generation, stage totals, income-tier household support and healthcare-fee inputs | none required |
 | Terrain | terrain config and edited sparse pages | procedural untouched pages |
 | Roads | source nodes/segments, stable IDs, geometry, topology/cost versions | spatial lookup maps |
 | Zoning | designation rectangles, type, priority, next ID | per-chunk policies/permissions |
@@ -51,7 +51,7 @@ Version 14 contains the following mandatory sections:
 | Power | network topology/generators/lines and population service snapshots | network lookup maps |
 | Civic | stable facility records, demand/results, coverage, accessible capacity, delivery, diagnostics, generations, cadence state | road accessibility labels and heatmap geometry |
 | Outcomes | Education/Healthcare service ratios, Human Capital/Health targets and stocks, smoothing rates/configuration, modifiers, generations, scheduler age | economy input vector is republished after restore |
-| MunicipalFinance | government policy, tax bases, revenue/expenditure ledgers, cash/reserve/debt, interest, fiscal stress, tax-burden smoothing, accounting phase | annualized/diagnostic views only |
+| MunicipalFinance | government policy, tax bases, recurring revenue/expenditure, current/prior-month cash ledgers, income-tier healthcare fees and household support, cash/reserve/debt, interest, fiscal stress, tax-burden smoothing, accounting phase | annualized/diagnostic views only |
 | BuildingDevelopment | stable development-unit IDs, building generations, use/density/state, capacity and occupancy, construction/redevelopment queues, condition/viability, blocked reasons, scheduler cursors, and bounded-evaluation diagnostics | visual lots, archetypes, meshes, GPU pages |
 | Rail | rail graph, stations, depots, services, stopping patterns, assignments, operating state, and aggregate operations | visual train transforms and renderer mesh |
 
@@ -118,6 +118,6 @@ Save format 15 adds Office fields to Economy, Housing/Land Use, Land Value,
 Municipal Finance, Water, and Power sections. Office zoning, property-market
 state, building capacity/occupancy, jobs, demand, Office tax rate/base/revenue,
 and utility coefficients are authoritative. These sections are versioned
-independently (current version 2); version-1 payloads default missing Office
-fields to safe zero/default values, so older saves remain readable. The
+independently; legacy payloads default missing Office fields to safe zero/default
+values, so older saves remain readable. The
 deterministic continuation hash includes the restored Office state.

@@ -43,13 +43,7 @@ std::string join_causes(std::span<const std::string> causes) {
     return result;
 }
 
-std::uint64_t stable_hash(std::string_view value) noexcept {
-    std::uint64_t hash = 1469598103934665603ULL;
-    for (const unsigned char byte : value) { hash ^= byte; hash *= 1099511628211ULL; }
-    return hash;
-}
-
-std::size_t spin_index(NotificationSeverity severity) noexcept {
+std::size_t severity_index(NotificationSeverity severity) noexcept {
     if (severity == NotificationSeverity::Critical) return 2U;
     if (severity == NotificationSeverity::Warning) return 1U;
     return 0U;
@@ -57,70 +51,62 @@ std::size_t spin_index(NotificationSeverity severity) noexcept {
 
 std::string headline_for(const AdvisorIssue& issue) {
     const auto select = [&](std::array<std::string_view, 3> copy) {
-        return std::string{copy[spin_index(issue.severity)]};
+        return std::string{copy[severity_index(issue.severity)]};
     };
     if (issue.issue_key == "transport.road_congestion") return select({
-        "Road use remains impressively popular",
-        "Drivers have been given more time to admire the city",
-        "Congestion measures are unnecessary while traffic is stationary"});
+        "Road congestion is increasing",
+        "Road capacity is under pressure",
+        "Severe road network overload"});
     if (issue.issue_key == "transport.commuting_burden") return select({
-        "The metropolitan area is becoming more connected",
-        "Long commutes are strengthening regional integration",
-        "Housing and employment are now connected by a daily endurance event"});
+        "Commute times are increasing",
+        "Commuting burden is high",
+        "Commuting burden is critical"});
     if (issue.issue_key == "rail.capacity" ||
         issue.issue_key == "rail.unmet_demand") return select({
-        "Public transport is receiving enthusiastic support",
-        "Rail is loved beyond its designed capacity",
-        "Passenger demand is being regulated at the platform entrance"});
+        "Rail capacity is nearing its limit",
+        "Rail capacity is overloaded",
+        "Rail demand greatly exceeds capacity"});
     if (issue.issue_key == "rail.frequency") return select({
-        "Passengers are learning the value of anticipation",
-        "The timetable offers generous reflection time",
-        "Service frequency has made waiting the main part of the journey"});
+        "Rail frequency is below demand",
+        "Rail waiting times are excessive",
+        "Rail service frequency is critically low"});
     if (issue.issue_key == "economy.labor_shortage") return select({
-        "Employers are enjoying an active recruitment market",
-        "Job vacancies are performing exceptionally well",
-        "The labor market has achieved full employment of recruitment staff"});
+        "Employers face a labor shortage",
+        "Labor shortage is constraining businesses",
+        "Severe labor shortage is disrupting the economy"});
     if (issue.issue_key == "finance.operating_deficit" ||
         issue.issue_key == "finance.fiscal_distress") return select({
-        "The budget is investing confidently in the future",
-        "Revenue has been given an opportunity to catch up with expenditure",
-        "The administration remains fully funded to explain why services are not"});
+        "Operating costs exceed revenue",
+        "The city is under severe fiscal pressure",
+        "The city is in a fiscal emergency"});
     if (issue.issue_key.starts_with("utility.electricity.")) return select({
-        "Electricity demand is being successfully moderated",
-        "The city is advancing toward accidental energy conservation",
-        "Blackouts have delivered the strongest demand response on record"});
+        "Electricity supply is below demand",
+        "Power shortages are affecting the city",
+        "Critical power failure"});
     if (issue.issue_key.starts_with("utility.sewage.")) return select({
-        "Private sanitation initiative is expanding",
-        "Residents are pioneering alternatives to sewer capacity",
-        "Water-quality indicators have declined to endorse the innovation"});
+        "Sewage capacity is below demand",
+        "Sewage service is severely constrained",
+        "Critical sewage service failure"});
     if (issue.issue_key.starts_with("utility.waste.")) return select({
-        "Resident participation in waste management is increasing",
-        "Public collection is being supplemented by private initiative",
-        "Unlicensed disposal has achieved the missing service capacity"});
+        "Waste collection is below demand",
+        "Waste processing capacity is overloaded",
+        "Critical waste service failure"});
     if (issue.issue_key.starts_with("civic.healthcare.")) return select({
-        "Healthcare demand is encouraging preventive behavior",
-        "Full hospitals are raising public health awareness",
-        "Waiting time is now the city's most effective health incentive"});
+        "Healthcare capacity is under pressure",
+        "Healthcare demand exceeds capacity",
+        "Critical healthcare capacity shortage"});
     if (issue.issue_key.starts_with("civic.education.")) return select({
-        "Education demand is promoting independent study",
-        "Classroom shortages are developing student self-reliance",
-        "Education demand is beginning to adjust through family departures"});
-    switch (stable_hash(issue.issue_key) % 3U) {
-    case 0U: return issue.problem;
-    case 1U: return issue.problem + " Requires Attention";
-    default: return issue.problem + " Detected";
-    }
+        "Education capacity is under pressure",
+        "Education demand exceeds capacity",
+        "Critical education capacity shortage"});
+    return issue.problem;
 }
 
 std::string body_for(const AdvisorIssue& issue) {
-    const auto cause = join_causes(issue.causes);
-    const auto tone = spin_index(issue.severity);
-    const std::array<std::string_view, 3> closing{
-        "The figures remain within the range that can still be described positively.",
-        "The positive interpretation is becoming increasingly specific.",
-        "Further optimism would require revising the measurement method."};
-    return cause + ". " + std::string{closing[tone]} +
-        " Recommended action: " + issue.recommended_action;
+    auto body = join_causes(issue.causes);
+    if (body.empty()) body = issue.problem;
+    if (!body.empty() && body.back() != '.') body += '.';
+    return body + " Recommended action: " + issue.recommended_action;
 }
 
 NotificationCategory notification_category(AdvisorCategory category) noexcept {
@@ -546,97 +532,97 @@ NewsSnapshot NewsFeed::evaluate(std::uint64_t tick, const NewsInputs& inputs) {
     update_stage(congestion_level_, high_stage(inputs.maximum_road_volume_capacity,
         0.90, 1.10, 1.35), NewsCategory::Transportation,
         "transport.road_congestion",
-        {"Road Users Take Time to Admire the City",
-         "Traffic Speed Extends the Sightseeing Experience",
-         "City Solves Collision Risk by Stopping Traffic"},
-        {"The busiest roads are moving slowly enough for drivers to appreciate details previously seen only by pedestrians.",
-         "Capacity has been exceeded. The administration notes that nobody can accuse the road network of rushing them.",
-         "Traffic is effectively stationary. At least collision speeds have been brought under control."},
-        "Road Users Reluctantly Resume Moving",
-        "Traffic has returned to ordinary speeds, shortening the time available to admire the streetscape.");
+        {"Road Congestion Detected",
+         "Road Network Over Capacity",
+         "Severe Road Network Overload"},
+        {"The busiest corridors are approaching practical capacity and travel times are increasing.",
+         "Several corridors are over practical capacity, causing widespread delays.",
+         "The road network is severely overloaded and traffic is close to stationary."},
+        "Road Congestion Eases",
+        "Traffic has returned to a sustainable level and journey times are recovering.");
     update_stage(utility_level_, low_stage(inputs.minimum_utility_service,
         0.85, 0.55, 0.25), NewsCategory::Utilities, "utility.crisis",
-        {"City Makes Unexpected Progress on Conservation",
-         "Utility Shortage Encourages Resident Initiative",
-         "Service Demand Falls Wherever Service Has Disappeared"},
-        {"Supply is below demand, producing efficiency gains that were not included in the policy plan.",
-         "Residents are finding private alternatives to infrastructure that no longer reaches them reliably.",
-         "The shortage has reduced consumption by removing access to the service itself."},
+        {"Utility Supply Below Demand",
+         "Widespread Utility Shortage",
+         "Critical Utility Service Failure"},
+        {"At least one utility network is no longer meeting current demand.",
+         "Utility capacity or connectivity is failing across a substantial part of the city.",
+         "A utility service has fallen to a critical level and requires immediate intervention."},
         "Utility Service Restored",
-        "Capacity and connectivity improvements have ended the involuntary conservation program.");
+        "Capacity and connectivity have returned utility service to a sustainable level.");
     update_stage(fiscal_level_, high_stage(inputs.fiscal_stress, 0.65, 0.85,
         0.97), NewsCategory::Finance, "finance.fiscal_distress",
-        {"Budget Demonstrates Confidence Beyond Available Revenue",
-         "City Hall Remains Optimistic About Arithmetic",
-         "Fiscal Crisis Creates Strong Demand for Fiscal-Crisis Analysts"},
-        {"Expenditure is growing faster than the funds expected to pay for it.",
-         "Debt service and operating pressure are being described as a temporary difference of perspective.",
-         "The administration remains fully staffed to explain why other services cannot be."},
+        {"Operating Deficit Detected",
+         "Severe Fiscal Pressure",
+         "Fiscal Emergency"},
+        {"Recurring expenditure is growing faster than available revenue.",
+         "Debt service and operating costs are placing severe pressure on the budget.",
+         "Available funds can no longer sustain current services without immediate changes."},
         "Fiscal Recovery Takes Hold",
-        "The operating balance and reserves have returned to a range compatible with conventional arithmetic.");
+        "The operating balance and reserves have returned to a sustainable range.");
     update_stage(vacancy_level_, high_stage(inputs.vacancy, 0.18, 0.30, 0.45),
         NewsCategory::Development, "economy.vacancy",
-        {"Housing Supply Gives Residents Plenty of Choice",
-         "Empty Buildings Preserve Valuable Indoor Air",
-         "Vacancy Problem Solved by Calling It Future Capacity"},
-        {"A growing share of completed floor space is available immediately and for the foreseeable future.",
-         "Development has outpaced occupancy, leaving entire buildings ready for residents who have not arrived.",
-         "Nearly half of developed capacity is empty. Officials emphasize its exceptional readiness."},
-        "Residents Begin Using the Buildings Again",
-        "Vacancy has returned to a level where empty buildings are no longer the city's largest reserve asset.");
+        {"Vacancy Is Increasing",
+         "High Vacancy Across the City",
+         "Severe Vacancy Crisis"},
+        {"Completed floor space is growing faster than occupancy.",
+         "Development has substantially outpaced demand, leaving many buildings unused.",
+         "Nearly half of developed capacity is empty, weakening land value and new development."},
+        "Vacancy Returns to a Sustainable Level",
+        "Occupancy has recovered and the share of empty buildings is no longer excessive.");
     update_stage(rail_crowding_level_, high_stage(inputs.rail_unmet_demand,
         0.10, 0.30, 0.55), NewsCategory::Rail, "rail.overcrowding",
-        {"Rail Remains Extremely Popular",
-         "Full Trains Receive Another Vote of Confidence",
-         "Rail Capacity Problem Eases as Passengers Fail to Board"},
-        {"Some passenger demand cannot be served, confirming that people continue to want trains.",
-         "Crowding has reached the point where standing room is now a theoretical unit of capacity.",
-         "More than half of rail demand is unmet. Platform access is now regulating ridership on behalf of the timetable."},
-        "Rail Passengers Recover Personal Space",
-        "Capacity and demand are once again close enough for boarding to be considered part of the journey.");
+        {"Rail Demand Exceeds Available Capacity",
+         "Severe Rail Overcrowding",
+         "Critical Rail Capacity Shortage"},
+        {"Some passenger demand cannot be served with the current timetable and train allocation.",
+         "Rail crowding is causing long waits and leaving passengers behind.",
+         "More than half of rail demand is unmet and immediate capacity increases are required."},
+        "Rail Crowding Eases",
+        "Service capacity and passenger demand have returned to a manageable balance.");
     update_stage(labor_shortage_level_, high_stage(inputs.labor_shortage,
         0.12, 0.25, 0.45), NewsCategory::Economy, "economy.labor_shortage",
-        {"Job Market Thrives, Applicants Remain Optional",
-         "Employers Enjoy an Extended Recruitment Season",
-         "Vacancies Achieve Record Employment"},
-        {"There are plenty of jobs. The smaller issue is finding people able to fill them.",
-         "Open positions are remaining open long enough to become established members of the organization.",
-         "Recruitment teams have full workloads even where the actual jobs remain empty."},
-        "Employers Report Arrival of Employees",
-        "The labor shortage has eased and vacancies are returning to their intended temporary role.");
+        {"Labor Shortage Emerging",
+         "Labor Shortage Constrains Businesses",
+         "Severe Labor Shortage"},
+        {"Available workers are no longer keeping pace with job growth.",
+         "Long-running vacancies are reducing business output and expansion.",
+         "A severe lack of workers is disrupting economic activity across the city."},
+        "Labor Shortage Eases",
+        "The available workforce is once again keeping pace with job demand.");
     update_stage(commuting_level_, high_stage(inputs.commuting_burden,
         0.65, 0.85, 0.95), NewsCategory::Transportation,
         "transport.commuting_burden",
-        {"Longer Commutes Strengthen Metropolitan Unity",
-         "Residents Gain Daily Time to Reflect on Housing Choices",
-         "Commuting Becomes the City's Largest Shared Activity"},
-        {"Workers are personally connecting distant homes and workplaces every day.",
-         "Travel now takes long enough to reconsider why the cheaper home was cheaper.",
-         "Almost the entire practical journey budget is consumed by reaching work and returning from it."},
-        "Commuters Lose Some Reflection Time",
-        "Travel burden has eased, returning part of the day to activities unrelated to transportation.");
+        {"Commute Times Are Increasing",
+         "Commuting Burden Is High",
+         "Commuting Burden Is Critical"},
+        {"Longer trips between homes and workplaces are reducing effective access to jobs.",
+         "Travel times are severely limiting access between residential and employment areas.",
+         "Most practical journey time is being consumed by commuting and the network needs immediate changes."},
+        "Commute Times Improve",
+        "Travel burden has eased and access between homes and workplaces is recovering.");
     update_stage(healthcare_level_, low_stage(inputs.healthcare_capacity,
         0.75, 0.45, 0.20), NewsCategory::Civic,
         "civic.healthcare.capacity",
-        {"Hospital Demand Raises Preventive Awareness",
-         "Full Hospitals Encourage Residents Not to Get Sick",
-         "Healthcare Waiting Time Becomes Primary Treatment"},
-        {"Capacity is tight enough for residents to take prevention more seriously.",
-         "Long waits are communicating the importance of personal health with unusual clarity.",
-         "Most demand cannot be served. The strongest available intervention is avoiding care altogether."},
-        "Hospitals Resume Treating Patients",
-        "Available capacity has returned to a level where prevention is no longer the only prompt option.");
+        {"Healthcare Capacity Is Tight",
+         "Healthcare Demand Exceeds Capacity",
+         "Critical Healthcare Capacity Shortage"},
+        {"Available healthcare capacity is close to its limit.",
+         "Long waits are preventing facilities from serving current demand effectively.",
+         "Most healthcare demand cannot be served and additional capacity is needed immediately."},
+        "Healthcare Capacity Recovers",
+        "Available healthcare capacity has returned to a sustainable level.");
     update_stage(education_level_, low_stage(inputs.education_capacity,
         0.75, 0.45, 0.20), NewsCategory::Civic,
         "civic.education.capacity",
-        {"School Shortage Expands Independent Study",
-         "Classroom Limits Build Student Self-Reliance",
-         "Education Demand Begins Correcting Through Departures"},
-        {"Some students are receiving an unscheduled opportunity to learn independently.",
-         "Education capacity is low enough for family logistics to become part of the curriculum.",
-         "Service demand is expected to fall as affected households consider leaving the city."},
-        "Schools Find Room for Students",
-        "Education capacity has recovered and independent study is optional again.");
+        {"Education Capacity Is Tight",
+         "Education Demand Exceeds Capacity",
+         "Critical Education Capacity Shortage"},
+        {"Available classroom capacity is close to its limit.",
+         "School capacity is insufficient for current education demand.",
+         "Most education demand cannot be served and additional capacity is needed immediately."},
+        "Education Capacity Recovers",
+        "Available education capacity has returned to a sustainable level.");
     if (!recession_ && inputs.employment > 0.0 && inputs.commercial_activity < 0.35 && inputs.industrial_activity < 0.35) {
         recession_ = true;
         publish(tick, NewsCategory::Economy, NotificationSeverity::Warning, "economy.recession", "City Economy Enters a Downturn", "Industrial and commercial activity have both fallen sharply.");

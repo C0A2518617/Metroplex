@@ -154,6 +154,37 @@
     },
     {
       "op": "upsert_object",
+      "name": "Waste Cell Berms",
+      "kind": "box",
+      "position": [
+        -10,
+        3.9,
+        -7
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        12,
+        1.8,
+        9
+      ],
+      "materials": "Asphalt",
+      "array_count": [
+        2,
+        1,
+        2
+      ],
+      "array_spacing": [
+        18,
+        0,
+        14
+      ]
+    },
+    {
+      "op": "upsert_object",
       "name": "Gate House",
       "kind": "box",
       "position": [
@@ -172,6 +203,27 @@
         5
       ],
       "materials": "IronPlate"
+    },
+    {
+      "op": "upsert_object",
+      "name": "Gate House Roof",
+      "kind": "box",
+      "position": [
+        13,
+        4.3,
+        14
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        7.5,
+        0.6,
+        5.5
+      ],
+      "materials": "Roof"
     },
     {
       "op": "upsert_object",
@@ -194,6 +246,71 @@
       ],
       "materials": "IronPlate",
       "segments": 12
+    },
+    {
+      "op": "upsert_object",
+      "name": "Leachate Pond",
+      "kind": "cylinder",
+      "position": [
+        6,
+        0.12,
+        -13
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        8,
+        0.24,
+        5
+      ],
+      "materials": "Window",
+      "segments": 12
+    },
+    {
+      "op": "upsert_object",
+      "name": "Leachate Header",
+      "kind": "cylinder",
+      "position": [
+        10,
+        5.0,
+        -13
+      ],
+      "rotation": [
+        0,
+        0,
+        90
+      ],
+      "dimensions": [
+        0.4,
+        8,
+        0.4
+      ],
+      "materials": "IronPlate",
+      "segments": 8
+    },
+    {
+      "op": "upsert_object",
+      "name": "Truck Apron",
+      "kind": "box",
+      "position": [
+        10,
+        0.15,
+        10
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        15,
+        0.3,
+        7
+      ],
+      "materials": "Asphalt"
     },
     {
       "op": "upsert_object",

@@ -145,6 +145,50 @@
     },
     {
       "op": "upsert_object",
+      "name": "Tank Collar",
+      "kind": "cylinder",
+      "position": [
+        0,
+        13.6,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        11.6,
+        0.6,
+        11.6
+      ],
+      "materials": "IronPlate",
+      "segments": 16
+    },
+    {
+      "op": "upsert_object",
+      "name": "Tank Roof",
+      "kind": "cylinder",
+      "position": [
+        0,
+        21.0,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        9.8,
+        1.2,
+        9.8
+      ],
+      "materials": "IronPlate",
+      "segments": 16
+    },
+    {
+      "op": "upsert_object",
       "name": "Legs",
       "kind": "cylinder",
       "position": [
@@ -177,6 +221,80 @@
     },
     {
       "op": "upsert_object",
+      "name": "Leg Braces",
+      "kind": "box",
+      "position": [
+        0,
+        7.0,
+        -3.2
+      ],
+      "rotation": [
+        0,
+        0,
+        28
+      ],
+      "dimensions": [
+        0.35,
+        8.8,
+        0.35
+      ],
+      "materials": "IronPlate",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        0,
+        0,
+        6.4
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "Tank Ladder",
+      "kind": "box",
+      "position": [
+        5.1,
+        7.8,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        0.35,
+        12,
+        0.25
+      ],
+      "materials": "IronPlate"
+    },
+    {
+      "op": "upsert_object",
+      "name": "Outlet Pipe",
+      "kind": "cylinder",
+      "position": [
+        3.5,
+        1.1,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        90
+      ],
+      "dimensions": [
+        0.55,
+        7,
+        0.55
+      ],
+      "materials": "IronPlate",
+      "segments": 8
+    },
+    {
+      "op": "upsert_object",
       "name": "Service Hut",
       "kind": "box",
       "position": [
@@ -195,6 +313,27 @@
         7
       ],
       "materials": "Concrete"
+    },
+    {
+      "op": "upsert_object",
+      "name": "Service Hut Roof",
+      "kind": "box",
+      "position": [
+        8,
+        4.35,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        6.5,
+        0.7,
+        7.5
+      ],
+      "materials": "Roof"
     },
     {
       "op": "upsert_object",

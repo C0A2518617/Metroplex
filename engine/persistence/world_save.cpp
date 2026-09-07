@@ -32,7 +32,9 @@ public:
 
 class Reader {
 public:
-    explicit Reader(std::span<const std::uint8_t> input) : input_(input) {}
+    explicit Reader(std::span<const std::uint8_t> input, LoadMemoryBudget* budget = nullptr) : input_(input), budget_(budget) {}
+    template<class T> void reserve_records(std::uint64_t count) { if (budget_) budget_->records<T>(count); }
+    LoadMemoryBudget* budget() { return budget_; }
     bool u8(std::uint8_t& value) { if (!take(1U)) return false; value = input_[position_++]; return true; }
     bool u32(std::uint32_t& value) { value = 0; for (unsigned shift = 0; shift < 32; shift += 8) { std::uint8_t part{}; if (!u8(part)) return false; value |= static_cast<std::uint32_t>(part) << shift; } return true; }
     bool u64(std::uint64_t& value) { value = 0; for (unsigned shift = 0; shift < 64; shift += 8) { std::uint8_t part{}; if (!u8(part)) return false; value |= static_cast<std::uint64_t>(part) << shift; } return true; }
@@ -40,12 +42,13 @@ public:
     bool f32(float& value) { std::uint32_t raw{}; if (!u32(raw)) return false; value = std::bit_cast<float>(raw); return std::isfinite(value); }
     bool f64(double& value) { std::uint64_t raw{}; if (!u64(raw)) return false; value = std::bit_cast<double>(raw); return std::isfinite(value); }
     bool boolean(bool& value) { std::uint8_t raw{}; if (!u8(raw) || raw > 1U) return false; value = raw != 0U; return true; }
-    bool string(std::string& value) { std::uint64_t count{}; if (!u64(count) || count > 1'000'000ULL) return false; std::span<const std::uint8_t> raw; if (!this->raw(raw, static_cast<std::size_t>(count))) return false; value.assign(reinterpret_cast<const char*>(raw.data()), raw.size()); return true; }
+    bool string(std::string& value) { std::uint64_t count{}; if (!u64(count) || count > 1'000'000ULL) return false; std::span<const std::uint8_t> raw; if (!this->raw(raw, static_cast<std::size_t>(count))) return false; reserve_records<char>(count + 1); value.assign(reinterpret_cast<const char*>(raw.data()), raw.size()); return true; }
     bool raw(std::span<const std::uint8_t>& value, std::size_t count) { if (!take(count)) return false; value = input_.subspan(position_, count); position_ += count; return true; }
     [[nodiscard]] std::size_t remaining() const noexcept { return input_.size() - position_; }
 private:
     bool take(std::size_t count) const noexcept { return count <= input_.size() - position_; }
     std::span<const std::uint8_t> input_;
+    LoadMemoryBudget* budget_;
     std::size_t position_ = 0;
 };
 
@@ -63,14 +66,16 @@ template <typename T>
 void write_count(Writer& writer, const std::vector<T>& values) { writer.u64(static_cast<std::uint64_t>(values.size())); }
 
 bool read_count(Reader& reader, std::uint64_t& count, std::uint64_t maximum) {
-    return reader.u64(count) && count <= maximum;
+    return reader.u64(count) && count <= maximum && count <= reader.remaining();
 }
 
 template <typename T, typename F>
 bool read_vector(Reader& reader, std::vector<T>& values, std::uint64_t maximum, F&& read_value) {
     std::uint64_t count{};
     if (!read_count(reader, count, maximum)) return false;
-    values.clear(); values.reserve(static_cast<std::size_t>(count));
+    reader.reserve_records<T>(count);
+    // Decode before growing: a forged count must not trigger a large reservation.
+    values.clear();
     for (std::uint64_t index = 0; index < count; ++index) { T value{}; if (!read_value(reader, value)) return false; values.push_back(std::move(value)); }
     return true;
 }
@@ -111,7 +116,9 @@ bool read_world(Reader& r, WorldSaveState& s) {
         std::uint8_t state{}; std::uint64_t detail_count{};
         if (!r.i32(c.coord.x) || !r.i32(c.coord.y) || !r.u8(state) || state > static_cast<std::uint8_t>(world::ChunkState::Cold) || !r.boolean(c.resident) ||
             !read_aggregate(r, c.aggregate) || !r.u64(c.hot_update_count) || !r.u64(c.aggregate_update_count) || !r.u64(c.seed) || !read_count(r, detail_count, 100'000'000ULL)) return false;
-        c.state = static_cast<world::ChunkState>(state); c.detail.reserve(static_cast<std::size_t>(detail_count));
+        if (detail_count > r.remaining() / 32U) return false;
+        r.reserve_records<world::PopulationRecord>(detail_count);
+        c.state = static_cast<world::ChunkState>(state);
         for (std::uint64_t i = 0; i < detail_count; ++i) { world::PopulationRecord p{}; if (!read_population_record(r, p)) return false; c.detail.push_back(p); }
         return true;
     })) return false;
@@ -235,7 +242,7 @@ void write_economy(Writer& w, const economy::AggregateEconomyPersistentState& s)
     }
     w.u64(s.outcome_input_generation); w.u64(s.outcome_state_age);
     write_count(w, s.firm_inputs);
-    for (const auto& input : s.firm_inputs) { w.i32(input.chunk.x); w.i32(input.chunk.y); for (const auto v : input.capacity_multiplier) w.f64(v); w.f64(input.accessibility); w.f64(input.land_value); w.f64(input.rent_pressure); w.f64(input.utility_reliability); w.f64(input.tax_burden); w.f64(input.office_tax_burden); w.f64(input.residential_tax_burden); w.f64(input.commercial_tax_burden); w.f64(input.industrial_tax_burden); }
+    for (const auto& input : s.firm_inputs) { w.i32(input.chunk.x); w.i32(input.chunk.y); for (const auto v : input.capacity_multiplier) w.f64(v); w.f64(input.accessibility); w.f64(input.land_value); w.f64(input.rent_pressure); w.f64(input.utility_reliability); w.f64(input.tax_burden); w.f64(input.office_tax_burden); w.f64(input.residential_tax_burden); w.f64(input.commercial_tax_burden); w.f64(input.industrial_tax_burden); for (const auto v : input.household_support_per_resident) w.f64(v); for (const auto v : input.healthcare_fee_per_resident) w.f64(v); }
     const auto& external = s.external_economy;
     for (const auto v : {external.consumer_demand_index, external.industrial_demand_index, external.labor_supply_index,
         external.goods_supply_index, external.capital_availability, external.import_capacity, external.export_capacity,
@@ -259,9 +266,15 @@ bool read_economy(Reader& r, economy::AggregateEconomyPersistentState& s, std::u
         if (!r.f64(input.accessibility) || !r.f64(input.land_value) || !r.f64(input.rent_pressure) ||
             !r.f64(input.utility_reliability) || !r.f64(input.tax_burden) ||
             (section_version >= 2U && !r.f64(input.office_tax_burden))) return false;
-        if (section_version >= 3U)
-            return r.f64(input.residential_tax_burden) && r.f64(input.commercial_tax_burden) &&
-                r.f64(input.industrial_tax_burden);
+        if (section_version >= 3U) {
+            if (!r.f64(input.residential_tax_burden) || !r.f64(input.commercial_tax_burden) ||
+                !r.f64(input.industrial_tax_burden)) return false;
+            if (section_version >= 4U) {
+                for (auto& value : input.household_support_per_resident) if (!r.f64(value)) return false;
+                for (auto& value : input.healthcare_fee_per_resident) if (!r.f64(value)) return false;
+            }
+            return true;
+        }
         input.residential_tax_burden = input.tax_burden;
         input.commercial_tax_burden = input.tax_burden;
         input.industrial_tax_burden = input.tax_burden;
@@ -301,10 +314,12 @@ bool read_housing(Reader& r, land_use::ResidentialHousingPersistentState& s) {
         !read_vector(r, s.last_housing_blocked_inbound, 10'000'000ULL, [](Reader& r, std::uint64_t& v) { return r.u64(v); }) ||
         !read_vector(r, s.market_inputs, 10'000'000ULL, [&r](Reader&, land_use::HousingMarketInput& input) { return r.f64(input.residential_land_value) && r.f64(input.accessibility) && r.f64(input.civic_outcome) && r.f64(input.property_tax_burden) && r.f64(input.water_service_reliability) && r.f64(input.sewage_service_reliability); })) return false;
     std::uint64_t batch_count = 0;
-    if (!r.u64(batch_count) || batch_count > 10'000'000ULL) return false;
+    if (!r.u64(batch_count) || batch_count > 10'000'000ULL || batch_count > r.remaining() / 8U) return false;
+    r.reserve_records<decltype(s.construction_batches)::value_type>(batch_count);
     s.construction_batches.resize(static_cast<std::size_t>(batch_count));
     for (auto& batches : s.construction_batches) {
-        if (!r.u64(batch_count) || batch_count > 1'000'000ULL) return false;
+        if (!r.u64(batch_count) || batch_count > 1'000'000ULL || batch_count > r.remaining() / 16U) return false;
+        r.reserve_records<std::remove_reference_t<decltype(batches)>::value_type>(batch_count);
         batches.resize(static_cast<std::size_t>(batch_count));
         for (auto& batch : batches) if (!r.u64(batch.units) || !r.u64(batch.completion_tick)) return false;
     }
@@ -501,6 +516,7 @@ void write_civic(Writer& w, const civic::CivicPersistentState& s) {
     for (const auto& f : s.facilities) {
         w.u64(f.id); w.u8(static_cast<std::uint8_t>(f.service)); w.i32(f.chunk.x); w.i32(f.chunk.y); w.f64(f.capacity);
         w.boolean(f.enabled); w.u8(static_cast<std::uint8_t>(f.archetype));
+        w.f64(f.x); w.f64(f.z); w.f64(f.rotation);
     }
     write_count(w, s.chunks);
     for (const auto& c : s.chunks) {
@@ -526,7 +542,7 @@ void write_civic(Writer& w, const civic::CivicPersistentState& s) {
     w.u64(s.next_facility_id); w.u64(s.facility_generation); w.u64(s.demand_generation); w.u64(s.accessibility_generation); w.u64(s.solve_generation);
     w.u64(s.last_demand_fingerprint); w.u64(s.last_network_revision); w.u64(s.last_cost_revision); w.u64(s.last_solve_tick); w.u64(s.service_state_age); w.boolean(s.dirty);
 }
-bool read_civic(Reader& r, civic::CivicPersistentState& s) {
+bool read_civic(Reader& r, civic::CivicPersistentState& s, std::uint32_t section_version) {
     if (!read_civic_config(r, s.config) || s.config.update_period == 0U || s.config.max_access_labels_per_node == 0U || s.config.max_access_labels_per_node > 32U) return false;
     for (std::size_t service = 0; service < civic::CivicServiceTypeCount; ++service) {
         if (s.config.maximum_travel_cost[service] <= 0.0 || s.config.impedance_scale[service] <= 0.0 || s.config.impedance_exponent[service] <= 0.0) return false;
@@ -538,12 +554,14 @@ bool read_civic(Reader& r, civic::CivicPersistentState& s) {
         d.healthcare_population, d.education_child_population, d.education_fallback_child_fraction}) {
         if (value < 0.0) return false;
     }
-    if (!read_vector(r, s.facilities, 10'000'000ULL, [&r](Reader&, civic::CivicFacility& f) {
+    if (!read_vector(r, s.facilities, 10'000'000ULL, [&r, section_version](Reader&, civic::CivicFacility& f) {
         std::uint8_t service{}, archetype{};
         return r.u64(f.id) && r.u8(service) && service < static_cast<std::uint8_t>(civic::CivicServiceTypeCount) &&
             r.i32(f.chunk.x) && r.i32(f.chunk.y) && r.f64(f.capacity) && r.boolean(f.enabled) && r.u8(archetype) &&
             archetype <= static_cast<std::uint8_t>(civic::CivicFacilityArchetype::Major) &&
-            (f.service = static_cast<civic::CivicServiceType>(service), f.archetype = static_cast<civic::CivicFacilityArchetype>(archetype), true);
+            (f.service = static_cast<civic::CivicServiceType>(service), f.archetype = static_cast<civic::CivicFacilityArchetype>(archetype), true) &&
+            (section_version < 2U ? (f.x = static_cast<double>(f.chunk.x), f.z = static_cast<double>(f.chunk.y), f.rotation = 0.0, true) :
+                (r.f64(f.x) && r.f64(f.z) && r.f64(f.rotation)));
     })) return false;
     std::unordered_set<civic::CivicFacilityId> ids;
     for (const auto& f : s.facilities) if (f.id == 0 || !ids.insert(f.id).second || f.capacity < 0.0) return false;
@@ -828,6 +846,38 @@ bool read_goods_flow(Reader& r, transport::GoodsFlowPersistentState& s) {
         r.u64(s.last_update_tick) && r.boolean(s.has_update_tick);
 }
 
+void write_monthly_cash_flow(Writer& w, const finance::MonthlyCashFlowState& flow) {
+    w.u64(flow.fiscal_period);
+    for (const auto value : {flow.opening_cash, flow.closing_cash,
+        flow.recurring_revenue, flow.operating_expenditure, flow.debt_service,
+        flow.capital_expenditure, flow.borrowing, flow.debt_repayment,
+        flow.reserve_transfer}) w.f64(value);
+    write_count(w, flow.transactions);
+    for (const auto& transaction : flow.transactions) {
+        w.u64(transaction.id);
+        w.u8(static_cast<std::uint8_t>(transaction.kind));
+        w.string(transaction.label);
+        w.f64(transaction.amount);
+    }
+}
+
+bool read_monthly_cash_flow(Reader& r, finance::MonthlyCashFlowState& flow) {
+    if (!r.u64(flow.fiscal_period) || !r.f64(flow.opening_cash) ||
+        !r.f64(flow.closing_cash) || !r.f64(flow.recurring_revenue) ||
+        !r.f64(flow.operating_expenditure) || !r.f64(flow.debt_service) ||
+        !r.f64(flow.capital_expenditure) || !r.f64(flow.borrowing) ||
+        !r.f64(flow.debt_repayment) || !r.f64(flow.reserve_transfer)) return false;
+    return read_vector(r, flow.transactions, 128ULL,
+        [&r](Reader&, finance::CashTransactionState& transaction) {
+            std::uint8_t kind{};
+            if (!r.u64(transaction.id) || !r.u8(kind) ||
+                kind > static_cast<std::uint8_t>(finance::CashTransactionKind::ReserveTransfer) ||
+                !r.string(transaction.label) || !r.f64(transaction.amount)) return false;
+            transaction.kind = static_cast<finance::CashTransactionKind>(kind);
+            return transaction.label.size() <= 256U;
+        });
+}
+
 void write_municipal_finance(Writer& w, const finance::MunicipalFinancePersistentState& s) {
     const auto& c = s.config;
     w.boolean(c.enabled); w.u32(c.accounting_period_ticks); w.u32(c.annual_period_ticks);
@@ -847,6 +897,29 @@ void write_municipal_finance(Writer& w, const finance::MunicipalFinancePersisten
     for (const auto v : s.effective_tax_rates) w.f64(v);
     for (const auto v : s.effective_civic_funding) w.f64(v);
     w.u64(s.policy_period); w.boolean(s.has_policy_period);
+    write_count(w, s.bonds);
+    for (const auto& bond : s.bonds) {
+        w.u64(bond.id); w.f64(bond.principal); w.f64(bond.annual_interest_rate);
+        w.u64(bond.issued_fiscal_period); w.u32(bond.term_years);
+    }
+    w.u64(s.next_bond_id);
+    for (const auto v : c.healthcare_fee_elasticity) w.f64(v);
+    for (const auto v : s.healthcare_user_fee_rates) w.f64(v);
+    for (const auto v : s.household_support_per_resident) w.f64(v);
+    for (const auto v : s.effective_healthcare_user_fee_rates) w.f64(v);
+    for (const auto v : s.effective_household_support_per_resident) w.f64(v);
+    for (const auto v : s.citizen_policy.population) w.u64(v);
+    for (const auto v : s.citizen_policy.healthcare_access) w.f64(v);
+    for (const auto v : s.citizen_policy.healthcare_visits) w.f64(v);
+    for (const auto v : s.citizen_policy.healthcare_avoided_visits) w.f64(v);
+    w.f64(s.citizen_policy.baseline_healthcare_visits);
+    w.f64(s.citizen_policy.realized_healthcare_visits);
+    w.f64(s.citizen_policy.healthcare_fee_revenue);
+    w.f64(s.citizen_policy.household_support_expense);
+    w.f64(s.citizen_policy.net_revenue);
+    write_monthly_cash_flow(w, s.current_cash_flow);
+    write_monthly_cash_flow(w, s.previous_cash_flow);
+    w.u64(s.next_cash_transaction_id);
 }
 
 bool read_municipal_finance(Reader& r, finance::MunicipalFinancePersistentState& s, std::uint32_t section_version) {
@@ -867,7 +940,52 @@ bool read_municipal_finance(Reader& r, finance::MunicipalFinancePersistentState&
         if (!r.u32(c.policy_period_ticks) || !r.f64(c.policy_response_rate)) return false;
         for (auto& v : s.effective_tax_rates) if (!r.f64(v)) return false;
         for (auto& v : s.effective_civic_funding) if (!r.f64(v)) return false;
-        return r.u64(s.policy_period) && r.boolean(s.has_policy_period);
+        if (!r.u64(s.policy_period) || !r.boolean(s.has_policy_period)) return false;
+        if (section_version >= 4U) {
+            if (!read_vector(r, s.bonds, 1'000'000ULL,
+                    [&r](Reader&, finance::MunicipalBondState& bond) {
+                        return r.u64(bond.id) && r.f64(bond.principal) &&
+                            r.f64(bond.annual_interest_rate) &&
+                            r.u64(bond.issued_fiscal_period) && r.u32(bond.term_years);
+                    }) || !r.u64(s.next_bond_id)) return false;
+        }
+        if (section_version >= 5U) {
+            for (auto& v : c.healthcare_fee_elasticity) if (!r.f64(v)) return false;
+            for (auto& v : s.healthcare_user_fee_rates) if (!r.f64(v)) return false;
+            for (auto& v : s.household_support_per_resident) if (!r.f64(v)) return false;
+            for (auto& v : s.effective_healthcare_user_fee_rates) if (!r.f64(v)) return false;
+            for (auto& v : s.effective_household_support_per_resident) if (!r.f64(v)) return false;
+            for (auto& v : s.citizen_policy.population) if (!r.u64(v)) return false;
+            for (auto& v : s.citizen_policy.healthcare_access) if (!r.f64(v)) return false;
+            for (auto& v : s.citizen_policy.healthcare_visits) if (!r.f64(v)) return false;
+            for (auto& v : s.citizen_policy.healthcare_avoided_visits) if (!r.f64(v)) return false;
+            if (!r.f64(s.citizen_policy.baseline_healthcare_visits) ||
+                !r.f64(s.citizen_policy.realized_healthcare_visits) ||
+                !r.f64(s.citizen_policy.healthcare_fee_revenue) ||
+                !r.f64(s.citizen_policy.household_support_expense) ||
+                !r.f64(s.citizen_policy.net_revenue)) return false;
+        }
+        if (section_version >= 6U) {
+            if (!read_monthly_cash_flow(r, s.current_cash_flow) ||
+                !read_monthly_cash_flow(r, s.previous_cash_flow) ||
+                !r.u64(s.next_cash_transaction_id)) return false;
+        } else {
+            s.current_cash_flow = {};
+            s.current_cash_flow.fiscal_period = s.fiscal_period + 1U;
+            s.current_cash_flow.opening_cash = s.cash_balance;
+            if (s.pending_capital_expenditure > 0.0) {
+                const auto paid = std::min(s.cash_balance, s.pending_capital_expenditure);
+                s.cash_balance -= paid;
+                s.current_cash_flow.capital_expenditure = paid;
+                s.current_cash_flow.transactions.push_back({1U,
+                    finance::CashTransactionKind::Construction,
+                    "Legacy construction", -paid});
+                s.next_cash_transaction_id = 2U;
+            }
+            s.current_cash_flow.closing_cash = s.cash_balance;
+            s.previous_cash_flow = {};
+        }
+        return true;
     }
     // v1/v2 applied policy targets immediately. Preserve that behavior on the
     // first load and let future changes enter the delayed policy pipeline.
@@ -886,7 +1004,7 @@ void write_terrain(Writer& w, const terrain::TerrainPersistentState& s) {
 }
 bool read_terrain(Reader& r, terrain::TerrainPersistentState& s, std::uint32_t section_version) {
     if (!read_terrain_config(r, s.config, section_version)) return false;
-    return read_vector(r, s.edited_pages, 100'000ULL, [&r](Reader&, terrain::TerrainPage& p) { std::uint64_t count{}; if (!r.i32(p.coord.x) || !r.i32(p.coord.z) || !r.u32(p.resolution) || !r.f64(p.sample_spacing) || !r.u64(p.version) || !r.boolean(p.dirty) || !r.boolean(p.edited) || !read_count(r, count, 20'000'000ULL)) return false; p.heights.resize(static_cast<std::size_t>(count)); for (auto& v : p.heights) if (!r.f32(v)) return false; return p.validate(); });
+    return read_vector(r, s.edited_pages, 100'000ULL, [&r](Reader&, terrain::TerrainPage& p) { std::uint64_t count{}; if (!r.i32(p.coord.x) || !r.i32(p.coord.z) || !r.u32(p.resolution) || !r.f64(p.sample_spacing) || !r.u64(p.version) || !r.boolean(p.dirty) || !r.boolean(p.edited) || !read_count(r, count, 20'000'000ULL)) return false; if (count > r.remaining() / sizeof(float)) return false; r.reserve_records<float>(count); p.heights.resize(static_cast<std::size_t>(count)); for (auto& v : p.heights) if (!r.f32(v)) return false; return p.validate(); });
 }
 
 void write_road_position(Writer& w, const transport::RoadWorldPosition& p) { w.f64(p.x); w.f64(p.y); }
@@ -910,7 +1028,7 @@ void write_roads(Writer& w, const transport::RoadNetworkSourcePersistentState& s
     write_count(w, s.segments); for (const auto& segment : s.segments) write_road_segment(w, segment);
 }
 bool read_roads(Reader& r, transport::RoadNetworkSourcePersistentState& s) {
-    if (!r.f64(s.spatial_bucket_size) || !r.u32(s.grid_width) || !r.u32(s.grid_height) || !r.u64(s.topology_version) || !r.u64(s.cost_capacity_version) || !r.u64(s.next_node_id) || !r.u64(s.next_segment_id) || !read_vector(r, s.nodes, 10'000'000ULL, [&r](Reader&, transport::RoadSourceNode& n) { std::uint64_t count{}; if (!r.u64(n.id) || !read_road_position(r, n.position) || !read_count(r, count, 10'000'000ULL)) return false; n.connected_segments.resize(static_cast<std::size_t>(count)); for (auto& id : n.connected_segments) if (!r.u64(id)) return false; return true; }) || !read_vector(r, s.segments, 10'000'000ULL, [&r](Reader&, transport::RoadSourceSegment& v) { return read_road_segment(r, v); })) return false;
+    if (!r.f64(s.spatial_bucket_size) || !r.u32(s.grid_width) || !r.u32(s.grid_height) || !r.u64(s.topology_version) || !r.u64(s.cost_capacity_version) || !r.u64(s.next_node_id) || !r.u64(s.next_segment_id) || !read_vector(r, s.nodes, 10'000'000ULL, [&r](Reader&, transport::RoadSourceNode& n) { std::uint64_t count{}; if (!r.u64(n.id) || !read_road_position(r, n.position) || !read_count(r, count, 10'000'000ULL)) return false; if (count > r.remaining() / sizeof(std::uint64_t)) return false; r.reserve_records<std::uint64_t>(count); n.connected_segments.resize(static_cast<std::size_t>(count)); for (auto& id : n.connected_segments) if (!r.u64(id)) return false; return true; }) || !read_vector(r, s.segments, 10'000'000ULL, [&r](Reader&, transport::RoadSourceSegment& v) { return read_road_segment(r, v); })) return false;
     return true;
 }
 
@@ -1173,6 +1291,7 @@ bool read_building_development(Reader& r, building::BuildingDevelopmentPersisten
     if (section_version < 2U) {
         std::vector<building::BuildingRecord> expanded;
         if (s.units.size() * 4U != s.buildings.size()) return false;
+        r.reserve_records<building::BuildingRecord>(s.units.size() * building::BuildingUseCount);
         expanded.reserve(s.units.size() * building::BuildingUseCount);
         for (std::size_t chunk = 0; chunk < s.units.size(); ++chunk) {
             for (std::size_t use = 0; use < 4U; ++use) expanded.push_back(s.buildings[chunk * 4U + use]);
@@ -1203,7 +1322,7 @@ bool read_parcel_buildings(Reader& reader, WorldSaveState& state, std::uint32_t 
     if (!reader.raw(bytes, static_cast<std::size_t>(size))) return false;
     BuildingSaveError ignored;
     return decode_building_state(bytes, state.parcel_buildings, &ignored,
-        std::min(section_version, BuildingSaveVersion));
+        std::min(section_version, BuildingSaveVersion), reader.budget());
 }
 
 void write_asset_revision(Writer& w, const assets::AssetRevision& revision) {
@@ -1236,23 +1355,10 @@ bool read_station_document_revision(Reader& r,
     return read_asset_revision(r, revision.source_asset) && r.u64(revision.layout_hash);
 }
 
-void write_rail(Writer& w, const WorldSaveState& state) {
-    const auto& s = state.rail;
-    write_count(w, s.nodes);
-    for (const auto& v : s.nodes) { w.u64(v.id); w.f64(v.x); w.f64(v.z); w.f64(v.elevation); }
-    write_count(w, s.edges);
-    for (const auto& v : s.edges) { w.u64(v.id); w.u64(v.from); w.u64(v.to); w.f64(v.length); w.f64(v.maximum_grade); w.f64(v.maximum_speed_kmh); w.f64(v.capacity_paths_per_hour); w.u8(static_cast<std::uint8_t>(v.elevation_mode)); w.boolean(v.crosses_water); w.boolean(v.enabled); w.f64(v.service_usage); w.f64(v.volume_capacity_ratio); }
-    write_count(w, s.stations);
-    for (const auto& v : s.stations) { w.u64(v.id); w.string(v.name); w.f64(v.x); w.f64(v.z); w.f64(v.elevation); w.u32(v.platforms); w.f64(v.platform_capacity); w.f64(v.passenger_capacity); w.f64(v.access); w.u8(static_cast<std::uint8_t>(v.elevation_mode)); write_count(w, v.connected_edges); for (const auto id : v.connected_edges) w.u64(id); w.f64(v.waiting_passengers); w.f64(v.usage); write_station_document_revision(w, v.document_revision); }
-    write_count(w, s.depots);
-    for (const auto& v : s.depots) { w.u64(v.id); w.f64(v.x); w.f64(v.z); w.f64(v.elevation); w.u32(v.trainset_capacity); w.u32(v.assigned_trainsets); write_count(w, v.connected_edges); for (const auto id : v.connected_edges) w.u64(id); w.boolean(v.enabled); }
-    write_count(w, s.services);
-    for (const auto& v : s.services) { w.u64(v.id); w.string(v.name); w.u8(static_cast<std::uint8_t>(v.type)); w.u8(static_cast<std::uint8_t>(v.state)); w.u64(v.depot_id); write_count(w, v.route_edges); for (const auto id : v.route_edges) w.u64(id); write_count(w, v.stops); for (const auto id : v.stops) w.u64(id); write_count(w, v.stop_points); for (const auto& stop : v.stop_points) { w.u64(stop.station_id); w.u64(stop.stop_node_id); w.u32(stop.track_index); } write_count(w, v.stopping_pattern); for (const auto stop : v.stopping_pattern) w.boolean(stop); w.u32(v.assigned_trainsets); w.f64(v.color_r); w.f64(v.color_g); w.f64(v.color_b); w.f64(v.cycle_time_minutes); w.f64(v.headway_minutes); w.f64(v.frequency_per_hour); w.f64(v.capacity_per_hour); w.f64(v.ridership_per_hour); w.f64(v.waiting_time_minutes); w.f64(v.load_factor); w.f64(v.operating_cost_per_hour); write_asset_revision(w, v.vehicle_asset); }
-    const auto& m = s.metrics; w.u64(m.tick); w.u64(m.passenger_trips); w.u64(m.unserved_passengers); w.f64(m.mean_headway_minutes); w.f64(m.mean_waiting_time_minutes); w.f64(m.mean_travel_time_minutes); w.f64(m.mean_load_factor); w.f64(m.rail_mode_share); w.f64(m.road_relief); w.f64(m.accessibility); w.u64(m.overloaded_services); w.u64(m.overloaded_stations); w.u64(m.congested_edges); w.u64(m.evaluated_station_candidates); w.u64(m.transfer_candidates); w.f64(m.operations_ms); w.u64(m.state_hash); w.u64(s.next_node_id); w.u64(s.next_edge_id); w.u64(s.next_station_id); w.u64(s.next_depot_id); w.u64(s.next_service_id);
-    w.boolean(state.has_rail_vehicles);
-    if (!state.has_rail_vehicles) return;
-    write_count(w, state.rail_vehicles.bindings);
-    for (const auto& binding : state.rail_vehicles.bindings) {
+void write_rail_vehicle_runtime(Writer& w,
+    const rail::RailVehicleRuntimePersistentState& state) {
+    write_count(w, state.bindings);
+    for (const auto& binding : state.bindings) {
         w.u64(binding.service_id);
         w.f64(binding.motion.train_length_metres);
         w.f64(binding.motion.maximum_speed_kmh);
@@ -1260,8 +1366,8 @@ void write_rail(Writer& w, const WorldSaveState& state) {
         w.f64(binding.motion.deceleration_metres_per_second_squared);
         w.u32(binding.trainsets);
     }
-    write_count(w, state.rail_vehicles.vehicles);
-    for (const auto& vehicle : state.rail_vehicles.vehicles) {
+    write_count(w, state.vehicles);
+    for (const auto& vehicle : state.vehicles) {
         w.u64(vehicle.service_id); w.u32(vehicle.trainset_index);
         w.u64(static_cast<std::uint64_t>(vehicle.route_index));
         w.f64(vehicle.metres_along_route_edge); w.f64(vehicle.speed_metres_per_second);
@@ -1276,13 +1382,89 @@ void write_rail(Writer& w, const WorldSaveState& state) {
     }
 }
 
+bool read_rail_vehicle_runtime(Reader& r,
+    rail::RailVehicleRuntimePersistentState& state) {
+    return read_vector(r, state.bindings, 4'096ULL,
+        [&r](Reader&, rail::RailVehicleRuntimeBindingState& binding) {
+            return r.u64(binding.service_id) &&
+                r.f64(binding.motion.train_length_metres) &&
+                r.f64(binding.motion.maximum_speed_kmh) &&
+                r.f64(binding.motion.acceleration_metres_per_second_squared) &&
+                r.f64(binding.motion.deceleration_metres_per_second_squared) &&
+                r.u32(binding.trainsets);
+        }) &&
+        read_vector(r, state.vehicles, 65'536ULL,
+            [&r](Reader&, rail::RailVehicleState& vehicle) {
+                std::uint64_t route_index = 0U;
+                std::uint8_t status = 0U;
+                double encoded_authority = 0.0;
+                if (!r.u64(vehicle.service_id) || !r.u32(vehicle.trainset_index) ||
+                    !r.u64(route_index) ||
+                    route_index > std::numeric_limits<std::size_t>::max() ||
+                    !r.f64(vehicle.metres_along_route_edge) ||
+                    !r.f64(vehicle.speed_metres_per_second) ||
+                    !r.f64(encoded_authority) || encoded_authority < -1.0 ||
+                    !r.f64(vehicle.dwell_remaining_seconds) ||
+                    !r.u64(vehicle.dwelling_station_id) ||
+                    !r.f64(vehicle.dwelling_x) || !r.f64(vehicle.dwelling_z) ||
+                    !r.f64(vehicle.dwelling_elevation) ||
+                    !r.u64(vehicle.fixed_ticks_elapsed) ||
+                    !r.boolean(vehicle.travelling_forward) ||
+                    !r.boolean(vehicle.terminal_stop_serviced) || !r.u8(status) ||
+                    status > static_cast<std::uint8_t>(
+                        rail::RailVehicleStatus::TransitionLimitReached)) return false;
+                vehicle.route_index = static_cast<std::size_t>(route_index);
+                vehicle.movement_authority_metres = encoded_authority < 0.0 ?
+                    std::numeric_limits<double>::infinity() : encoded_authority;
+                vehicle.status = static_cast<rail::RailVehicleStatus>(status);
+                return true;
+            });
+}
+
+void write_rail(Writer& w, const WorldSaveState& state) {
+    const auto& s = state.rail;
+    write_count(w, s.nodes);
+    for (const auto& v : s.nodes) { w.u64(v.id); w.f64(v.x); w.f64(v.z); w.f64(v.elevation); }
+    write_count(w, s.edges);
+    for (const auto& v : s.edges) { w.u64(v.id); w.u64(v.from); w.u64(v.to); w.f64(v.length); w.f64(v.maximum_grade); w.f64(v.maximum_speed_kmh); w.f64(v.capacity_paths_per_hour); w.u8(static_cast<std::uint8_t>(v.elevation_mode)); w.boolean(v.crosses_water); w.boolean(v.enabled); w.f64(v.service_usage); w.f64(v.volume_capacity_ratio); w.boolean(v.station_internal); w.u64(v.station_id); w.u8(v.station_track_index); }
+    write_count(w, s.stations);
+    for (const auto& v : s.stations) { w.u64(v.id); w.string(v.name); w.f64(v.x); w.f64(v.z); w.f64(v.elevation); w.u32(v.platforms); w.f64(v.platform_capacity); w.f64(v.passenger_capacity); w.f64(v.access); w.u8(static_cast<std::uint8_t>(v.elevation_mode)); write_count(w, v.connected_edges); for (const auto id : v.connected_edges) w.u64(id); w.f64(v.waiting_passengers); w.f64(v.usage); write_station_document_revision(w, v.document_revision); w.u8(static_cast<std::uint8_t>(v.layout)); w.f64(v.heading_radians); }
+    write_count(w, s.depots);
+    for (const auto& v : s.depots) { w.u64(v.id); w.f64(v.x); w.f64(v.z); w.f64(v.elevation); w.u32(v.trainset_capacity); w.u32(v.assigned_trainsets); write_count(w, v.connected_edges); for (const auto id : v.connected_edges) w.u64(id); w.boolean(v.enabled); w.f64(v.heading_radians); }
+    write_count(w, s.services);
+    for (const auto& v : s.services) { w.u64(v.id); w.string(v.name); w.u8(static_cast<std::uint8_t>(v.type)); w.u8(static_cast<std::uint8_t>(v.state)); w.u64(v.depot_id); write_count(w, v.route_edges); for (const auto id : v.route_edges) w.u64(id); write_count(w, v.stops); for (const auto id : v.stops) w.u64(id); write_count(w, v.stop_points); for (const auto& stop : v.stop_points) { w.u64(stop.station_id); w.u64(stop.stop_node_id); w.u32(stop.track_index); } write_count(w, v.stopping_pattern); for (const auto stop : v.stopping_pattern) w.boolean(stop); w.u32(v.assigned_trainsets); w.f64(v.color_r); w.f64(v.color_g); w.f64(v.color_b); w.f64(v.cycle_time_minutes); w.f64(v.headway_minutes); w.f64(v.frequency_per_hour); w.f64(v.capacity_per_hour); w.f64(v.ridership_per_hour); w.f64(v.waiting_time_minutes); w.f64(v.load_factor); w.f64(v.operating_cost_per_hour); write_asset_revision(w, v.vehicle_asset); w.f64(v.motion.train_length_metres); w.f64(v.motion.maximum_speed_kmh); w.f64(v.motion.acceleration_metres_per_second_squared); w.f64(v.motion.deceleration_metres_per_second_squared); w.u32(v.vehicle_capacity); w.u64(v.line_id); w.f64(v.fare); }
+    const auto& m = s.metrics; w.u64(m.tick); w.u64(m.passenger_trips); w.u64(m.unserved_passengers); w.f64(m.mean_headway_minutes); w.f64(m.mean_waiting_time_minutes); w.f64(m.mean_travel_time_minutes); w.f64(m.mean_load_factor); w.f64(m.rail_mode_share); w.f64(m.road_relief); w.f64(m.accessibility); w.u64(m.overloaded_services); w.u64(m.overloaded_stations); w.u64(m.congested_edges); w.u64(m.evaluated_station_candidates); w.u64(m.transfer_candidates); w.f64(m.operations_ms); w.u64(m.state_hash); w.u64(s.next_node_id); w.u64(s.next_edge_id); w.u64(s.next_station_id); w.u64(s.next_depot_id); w.u64(s.next_service_id);
+    w.boolean(state.has_rail_vehicles);
+    if (state.has_rail_vehicles)
+        write_rail_vehicle_runtime(w, state.rail_vehicles);
+    w.boolean(state.has_generic_rail_vehicles);
+    if (state.has_generic_rail_vehicles)
+        write_rail_vehicle_runtime(w, state.generic_rail_vehicles);
+}
+
 bool read_rail(Reader& r, WorldSaveState& state, std::uint32_t section_version) {
     auto& s = state.rail;
     if (!read_vector(r, s.nodes, 10'000'000ULL, [&r](Reader&, rail::RailNode& v) { return r.u64(v.id) && r.f64(v.x) && r.f64(v.z) && r.f64(v.elevation); })) return false;
-    if (!read_vector(r, s.edges, 10'000'000ULL, [&r](Reader&, rail::RailEdge& v) { std::uint8_t mode{}; return r.u64(v.id) && r.u64(v.from) && r.u64(v.to) && r.f64(v.length) && r.f64(v.maximum_grade) && r.f64(v.maximum_speed_kmh) && r.f64(v.capacity_paths_per_hour) && r.u8(mode) && mode <= static_cast<std::uint8_t>(rail::RailElevationMode::Bridge) && (v.elevation_mode = static_cast<rail::RailElevationMode>(mode), true) && r.boolean(v.crosses_water) && r.boolean(v.enabled) && r.f64(v.service_usage) && r.f64(v.volume_capacity_ratio); })) return false;
-    if (!read_vector(r, s.stations, 1'000'000ULL, [&r, section_version](Reader&, rail::RailStation& v) { std::uint8_t mode{}; return r.u64(v.id) && r.string(v.name) && r.f64(v.x) && r.f64(v.z) && r.f64(v.elevation) && r.u32(v.platforms) && r.f64(v.platform_capacity) && r.f64(v.passenger_capacity) && r.f64(v.access) && r.u8(mode) && mode <= static_cast<std::uint8_t>(rail::RailElevationMode::Bridge) && (v.elevation_mode = static_cast<rail::RailElevationMode>(mode), true) && read_vector(r, v.connected_edges, 10'000'000ULL, [&r](Reader&, rail::RailEdgeId& id) { return r.u64(id); }) && r.f64(v.waiting_passengers) && r.f64(v.usage) && (section_version < 3U || read_station_document_revision(r, v.document_revision)); })) return false;
-    if (!read_vector(r, s.depots, 1'000'000ULL, [&r](Reader&, rail::RailDepot& v) { return r.u64(v.id) && r.f64(v.x) && r.f64(v.z) && r.f64(v.elevation) && r.u32(v.trainset_capacity) && r.u32(v.assigned_trainsets) && read_vector(r, v.connected_edges, 10'000'000ULL, [&r](Reader&, rail::RailEdgeId& id) { return r.u64(id); }) && r.boolean(v.enabled); })) return false;
-    if (!read_vector(r, s.services, 1'000'000ULL, [&r, section_version](Reader&, rail::RailService& v) { std::uint8_t type{}, state{}; return r.u64(v.id) && r.string(v.name) && r.u8(type) && type <= static_cast<std::uint8_t>(rail::RailServiceType::Freight) && (v.type = static_cast<rail::RailServiceType>(type), true) && r.u8(state) && state <= static_cast<std::uint8_t>(rail::RailOperatingState::DepotUnavailable) && (v.state = static_cast<rail::RailOperatingState>(state), true) && r.u64(v.depot_id) && read_vector(r, v.route_edges, 10'000'000ULL, [&r](Reader&, rail::RailEdgeId& id) { return r.u64(id); }) && read_vector(r, v.stops, 1'000'000ULL, [&r](Reader&, rail::RailStationId& id) { return r.u64(id); }) && (section_version < 2U || read_vector(r, v.stop_points, 1'000'000ULL, [&r](Reader&, rail::RailServiceStop& stop) { return r.u64(stop.station_id) && r.u64(stop.stop_node_id) && r.u32(stop.track_index); })) && read_vector(r, v.stopping_pattern, 1'000'000ULL, [&r](Reader&, bool& stop) { return r.boolean(stop); }) && r.u32(v.assigned_trainsets) && r.f64(v.color_r) && r.f64(v.color_g) && r.f64(v.color_b) && r.f64(v.cycle_time_minutes) && r.f64(v.headway_minutes) && r.f64(v.frequency_per_hour) && r.f64(v.capacity_per_hour) && r.f64(v.ridership_per_hour) && r.f64(v.waiting_time_minutes) && r.f64(v.load_factor) && r.f64(v.operating_cost_per_hour) && (section_version < 4U || read_asset_revision(r, v.vehicle_asset)); })) return false;
+    if (!read_vector(r, s.edges, 10'000'000ULL, [&r, section_version](Reader&, rail::RailEdge& v) { std::uint8_t mode{}; return r.u64(v.id) && r.u64(v.from) && r.u64(v.to) && r.f64(v.length) && r.f64(v.maximum_grade) && r.f64(v.maximum_speed_kmh) && r.f64(v.capacity_paths_per_hour) && r.u8(mode) && mode <= static_cast<std::uint8_t>(rail::RailElevationMode::Bridge) && (v.elevation_mode = static_cast<rail::RailElevationMode>(mode), true) && r.boolean(v.crosses_water) && r.boolean(v.enabled) && r.f64(v.service_usage) && r.f64(v.volume_capacity_ratio) && (section_version < 9U || (r.boolean(v.station_internal) && r.u64(v.station_id) && r.u8(v.station_track_index))); })) return false;
+    if (!read_vector(r, s.stations, 1'000'000ULL, [&r, section_version](Reader&, rail::RailStation& v) {
+        std::uint8_t mode{};
+        std::uint8_t layout = static_cast<std::uint8_t>(rail::RailStationLayout::LegacyCompact);
+        return r.u64(v.id) && r.string(v.name) && r.f64(v.x) && r.f64(v.z) &&
+            r.f64(v.elevation) && r.u32(v.platforms) && r.f64(v.platform_capacity) &&
+            r.f64(v.passenger_capacity) && r.f64(v.access) && r.u8(mode) &&
+            mode <= static_cast<std::uint8_t>(rail::RailElevationMode::Bridge) &&
+            (v.elevation_mode = static_cast<rail::RailElevationMode>(mode), true) &&
+            read_vector(r, v.connected_edges, 10'000'000ULL,
+                [&r](Reader&, rail::RailEdgeId& id) { return r.u64(id); }) &&
+            r.f64(v.waiting_passengers) && r.f64(v.usage) &&
+            (section_version < 3U || read_station_document_revision(r, v.document_revision)) &&
+            (section_version < 6U || (r.u8(layout) &&
+                layout <= static_cast<std::uint8_t>(rail::RailStationLayout::CentralTenCar))) &&
+            (section_version < 7U || r.f64(v.heading_radians)) &&
+            (v.layout = static_cast<rail::RailStationLayout>(layout), true);
+    })) return false;
+    if (!read_vector(r, s.depots, 1'000'000ULL, [&r, section_version](Reader&, rail::RailDepot& v) { return r.u64(v.id) && r.f64(v.x) && r.f64(v.z) && r.f64(v.elevation) && r.u32(v.trainset_capacity) && r.u32(v.assigned_trainsets) && read_vector(r, v.connected_edges, 10'000'000ULL, [&r](Reader&, rail::RailEdgeId& id) { return r.u64(id); }) && r.boolean(v.enabled) && (section_version < 7U || r.f64(v.heading_radians)); })) return false;
+    if (!read_vector(r, s.services, 1'000'000ULL, [&r, section_version](Reader&, rail::RailService& v) { std::uint8_t type{}, state{}; return r.u64(v.id) && r.string(v.name) && r.u8(type) && type <= static_cast<std::uint8_t>(rail::RailServiceType::Freight) && (v.type = static_cast<rail::RailServiceType>(type), true) && r.u8(state) && state <= static_cast<std::uint8_t>(rail::RailOperatingState::DepotUnavailable) && (v.state = static_cast<rail::RailOperatingState>(state), true) && r.u64(v.depot_id) && read_vector(r, v.route_edges, 10'000'000ULL, [&r](Reader&, rail::RailEdgeId& id) { return r.u64(id); }) && read_vector(r, v.stops, 1'000'000ULL, [&r](Reader&, rail::RailStationId& id) { return r.u64(id); }) && (section_version < 2U || read_vector(r, v.stop_points, 1'000'000ULL, [&r](Reader&, rail::RailServiceStop& stop) { return r.u64(stop.station_id) && r.u64(stop.stop_node_id) && r.u32(stop.track_index); })) && read_vector(r, v.stopping_pattern, 1'000'000ULL, [&r](Reader&, bool& stop) { return r.boolean(stop); }) && r.u32(v.assigned_trainsets) && r.f64(v.color_r) && r.f64(v.color_g) && r.f64(v.color_b) && r.f64(v.cycle_time_minutes) && r.f64(v.headway_minutes) && r.f64(v.frequency_per_hour) && r.f64(v.capacity_per_hour) && r.f64(v.ridership_per_hour) && r.f64(v.waiting_time_minutes) && r.f64(v.load_factor) && r.f64(v.operating_cost_per_hour) && (section_version < 4U || read_asset_revision(r, v.vehicle_asset)) && (section_version < 10U || (r.f64(v.motion.train_length_metres) && r.f64(v.motion.maximum_speed_kmh) && r.f64(v.motion.acceleration_metres_per_second_squared) && r.f64(v.motion.deceleration_metres_per_second_squared) && r.u32(v.vehicle_capacity))) && (section_version < 11U ? (v.line_id = v.id, v.fare = 2.5, true) : (r.u64(v.line_id) && r.f64(v.fare))); })) return false;
     auto& m = s.metrics;
     if (!(r.u64(m.tick) && r.u64(m.passenger_trips) && r.u64(m.unserved_passengers) && r.f64(m.mean_headway_minutes) && r.f64(m.mean_waiting_time_minutes) && r.f64(m.mean_travel_time_minutes) && r.f64(m.mean_load_factor) && r.f64(m.rail_mode_share) && r.f64(m.road_relief) && r.f64(m.accessibility) && r.u64(m.overloaded_services) && r.u64(m.overloaded_stations) && r.u64(m.congested_edges) && r.u64(m.evaluated_station_candidates) && r.u64(m.transfer_candidates) && r.f64(m.operations_ms) && r.u64(m.state_hash) && r.u64(s.next_node_id) && r.u64(s.next_edge_id) && r.u64(s.next_station_id) && r.u64(s.next_depot_id) && r.u64(s.next_service_id))) return false;
     if (section_version < 2U) {
@@ -1296,45 +1478,17 @@ bool read_rail(Reader& r, WorldSaveState& state, std::uint32_t section_version) 
     }
     state.has_rail_vehicles = false;
     state.rail_vehicles = {};
+    state.has_generic_rail_vehicles = false;
+    state.generic_rail_vehicles = {};
     if (section_version >= 5U) {
         if (!r.boolean(state.has_rail_vehicles)) return false;
-        if (state.has_rail_vehicles) {
-            if (!read_vector(r, state.rail_vehicles.bindings, 4'096ULL,
-                    [&r](Reader&, rail::RailVehicleRuntimeBindingState& binding) {
-                        return r.u64(binding.service_id) &&
-                            r.f64(binding.motion.train_length_metres) &&
-                            r.f64(binding.motion.maximum_speed_kmh) &&
-                            r.f64(binding.motion.acceleration_metres_per_second_squared) &&
-                            r.f64(binding.motion.deceleration_metres_per_second_squared) &&
-                            r.u32(binding.trainsets);
-                    })) return false;
-            if (!read_vector(r, state.rail_vehicles.vehicles, 65'536ULL,
-                    [&r](Reader&, rail::RailVehicleState& vehicle) {
-                        std::uint64_t route_index = 0U;
-                        std::uint8_t status = 0U;
-                        double encoded_authority = 0.0;
-                        if (!r.u64(vehicle.service_id) || !r.u32(vehicle.trainset_index) ||
-                            !r.u64(route_index) ||
-                            route_index > std::numeric_limits<std::size_t>::max() ||
-                            !r.f64(vehicle.metres_along_route_edge) ||
-                            !r.f64(vehicle.speed_metres_per_second) ||
-                            !r.f64(encoded_authority) || encoded_authority < -1.0 ||
-                            !r.f64(vehicle.dwell_remaining_seconds) ||
-                            !r.u64(vehicle.dwelling_station_id) ||
-                            !r.f64(vehicle.dwelling_x) || !r.f64(vehicle.dwelling_z) ||
-                            !r.f64(vehicle.dwelling_elevation) ||
-                            !r.u64(vehicle.fixed_ticks_elapsed) ||
-                            !r.boolean(vehicle.travelling_forward) ||
-                            !r.boolean(vehicle.terminal_stop_serviced) || !r.u8(status) ||
-                            status > static_cast<std::uint8_t>(
-                                rail::RailVehicleStatus::TransitionLimitReached)) return false;
-                        vehicle.route_index = static_cast<std::size_t>(route_index);
-                        vehicle.movement_authority_metres = encoded_authority < 0.0 ?
-                            std::numeric_limits<double>::infinity() : encoded_authority;
-                        vehicle.status = static_cast<rail::RailVehicleStatus>(status);
-                        return true;
-                    })) return false;
-        }
+        if (state.has_rail_vehicles &&
+            !read_rail_vehicle_runtime(r, state.rail_vehicles)) return false;
+    }
+    if (section_version >= 8U) {
+        if (!r.boolean(state.has_generic_rail_vehicles)) return false;
+        if (state.has_generic_rail_vehicles &&
+            !read_rail_vehicle_runtime(r, state.generic_rail_vehicles)) return false;
     }
     return true;
 }
@@ -1376,6 +1530,121 @@ bool read_chronology(Reader& reader, WorldSaveState& state,
     return validator.restore_persistent_state(state.history);
 }
 
+void write_utility_facilities(Writer& writer, const WorldSaveState& state) {
+    writer.boolean(state.has_utility_facilities);
+    if (!state.has_utility_facilities) return;
+    const auto& facilities = state.utility_facilities;
+    writer.u64(facilities.next_node_id);
+    writer.u64(facilities.next_record_id);
+    writer.u64(facilities.next_connection_id);
+    write_count(writer, facilities.placements);
+    for (const auto& placement : facilities.placements) {
+        writer.u64(placement.utility_node_id);
+        writer.u8(static_cast<std::uint8_t>(placement.kind));
+        writer.f64(placement.x);
+        writer.f64(placement.z);
+        writer.f64(placement.width);
+        writer.f64(placement.depth);
+        writer.f64(placement.rotation);
+    }
+}
+
+bool read_utility_facilities(Reader& reader, WorldSaveState& state,
+    std::uint32_t) {
+    state.has_utility_facilities = false;
+    state.utility_facilities = {};
+    if (!reader.boolean(state.has_utility_facilities)) return false;
+    if (!state.has_utility_facilities) return true;
+    auto& facilities = state.utility_facilities;
+    if (!reader.u64(facilities.next_node_id) ||
+        !reader.u64(facilities.next_record_id) ||
+        !reader.u64(facilities.next_connection_id)) return false;
+    return read_vector(reader, facilities.placements, 1'000'000ULL,
+        [&reader](Reader&, UtilityFacilityPlacementSaveState& placement) {
+            std::uint8_t kind = 0U;
+            if (!reader.u64(placement.utility_node_id) || !reader.u8(kind) ||
+                kind > static_cast<std::uint8_t>(
+                    UtilityFacilitySaveKind::WasteIncinerator) ||
+                !reader.f64(placement.x) || !reader.f64(placement.z) ||
+                !reader.f64(placement.width) || !reader.f64(placement.depth) ||
+                !reader.f64(placement.rotation)) return false;
+            placement.kind = static_cast<UtilityFacilitySaveKind>(kind);
+            return true;
+        });
+}
+
+bool validate_utility_facilities(const WorldSaveState& state,
+    SaveError* error_out) {
+    if (!state.has_utility_facilities) return true;
+    const auto& saved = state.utility_facilities;
+    if (saved.next_node_id == 0U || saved.next_record_id == 0U ||
+        saved.next_connection_id == 0U) {
+        error(error_out, SaveErrorCode::InvalidRecord,
+            "utility facility allocation cursor is invalid");
+        return false;
+    }
+    std::unordered_set<std::uint64_t> water_nodes;
+    std::unordered_set<std::uint64_t> sewage_nodes;
+    std::unordered_set<std::uint64_t> power_nodes;
+    water_nodes.reserve(state.water.nodes.size());
+    sewage_nodes.reserve(state.sewage.nodes.size());
+    power_nodes.reserve(state.power.nodes.size());
+    for (const auto& node : state.water.nodes) water_nodes.insert(node.id);
+    for (const auto& node : state.sewage.nodes) sewage_nodes.insert(node.id);
+    for (const auto& node : state.power.nodes) power_nodes.insert(node.id);
+    std::unordered_set<std::uint64_t> placed_nodes;
+    placed_nodes.reserve(saved.placements.size());
+    for (const auto& placement : saved.placements) {
+        const auto kind = static_cast<std::uint8_t>(placement.kind);
+        if (placement.utility_node_id == 0U ||
+            kind > static_cast<std::uint8_t>(
+                UtilityFacilitySaveKind::WasteIncinerator) ||
+            !placed_nodes.insert(placement.utility_node_id).second ||
+            !std::isfinite(placement.x) || !std::isfinite(placement.z) ||
+            !std::isfinite(placement.width) || placement.width <= 0.0 ||
+            placement.width > 10'000.0 ||
+            !std::isfinite(placement.depth) || placement.depth <= 0.0 ||
+            placement.depth > 10'000.0 ||
+            !std::isfinite(placement.rotation) ||
+            !water_nodes.contains(placement.utility_node_id) ||
+            !sewage_nodes.contains(placement.utility_node_id) ||
+            !power_nodes.contains(placement.utility_node_id)) {
+            error(error_out, SaveErrorCode::InvalidReference,
+                "utility facility placement or node reference is invalid");
+            return false;
+        }
+        bool has_operating_record = false;
+        switch (placement.kind) {
+        case UtilityFacilitySaveKind::WaterPlant:
+            has_operating_record = std::any_of(state.water.sources.begin(),
+                state.water.sources.end(), [&](const auto& source) {
+                    return source.node == placement.utility_node_id;
+                });
+            break;
+        case UtilityFacilitySaveKind::SewagePlant:
+            has_operating_record = std::any_of(state.sewage.treatments.begin(),
+                state.sewage.treatments.end(), [&](const auto& treatment) {
+                    return treatment.node == placement.utility_node_id;
+                });
+            break;
+        case UtilityFacilitySaveKind::OilPowerPlant:
+        case UtilityFacilitySaveKind::Landfill:
+        case UtilityFacilitySaveKind::WasteIncinerator:
+            has_operating_record = std::any_of(state.power.generators.begin(),
+                state.power.generators.end(), [&](const auto& generator) {
+                    return generator.node == placement.utility_node_id;
+                });
+            break;
+        }
+        if (!has_operating_record) {
+            error(error_out, SaveErrorCode::InvalidReference,
+                "utility facility has no matching simulation record");
+            return false;
+        }
+    }
+    return true;
+}
+
 using SectionBytes = std::pair<SaveSectionId, std::vector<std::uint8_t>>;
 
 std::uint32_t section_version(SaveSectionId id) noexcept {
@@ -1384,12 +1653,13 @@ std::uint32_t section_version(SaveSectionId id) noexcept {
     if (id == SaveSectionId::Power) return 2U;
     if (id == SaveSectionId::BuildingDevelopment) return 2U;
     if (id == SaveSectionId::Zoning) return 2U;
-    if (id == SaveSectionId::Rail) return 5U;
+    if (id == SaveSectionId::Rail) return 11U;
     if (id == SaveSectionId::Chronology) return 5U;
     if (id == SaveSectionId::ParcelBuildings) return BuildingSaveVersion;
-    if (id == SaveSectionId::MunicipalFinance) return 3U;
+    if (id == SaveSectionId::MunicipalFinance) return 6U;
     if (id == SaveSectionId::LandValue) return 4U;
-    if (id == SaveSectionId::Economy) return 3U;
+    if (id == SaveSectionId::Economy) return 4U;
+    if (id == SaveSectionId::Civic) return 2U;
     if (id == SaveSectionId::HousingLandUse || id == SaveSectionId::Outcomes) return 2U;
     return 1U;
 }
@@ -1418,6 +1688,7 @@ std::vector<SectionBytes> build_sections(const WorldSaveState& state) {
     add(SaveSectionId::MunicipalFinance, [&state](Writer& w) { write_municipal_finance(w, state.municipal_finance); });
     add(SaveSectionId::BuildingDevelopment, [&state](Writer& w) { write_building_development(w, state.building_development); });
     add(SaveSectionId::ParcelBuildings, [&state](Writer& w) { write_parcel_buildings(w, state); });
+    add(SaveSectionId::UtilityFacilities, [&state](Writer& w) { write_utility_facilities(w, state); });
     add(SaveSectionId::Chronology, [&state](Writer& w) { write_chronology(w, state); });
     // Rail remains the final payload for the focused v2/v3 migration fixtures,
     // which truncate only the tail introduced by newer Rail section versions.
@@ -1429,7 +1700,7 @@ void write_header(Writer& w, std::uint32_t section_count, std::uint64_t file_siz
     w.u64(SaveMagic); w.u32(SaveFormatVersion); w.u32(SaveEndianMarker); w.u32(40U); w.u32(section_count); w.u64(file_size); w.u64(checksum);
 }
 
-bool decode_sections(const std::vector<std::uint8_t>& bytes, WorldSaveState& state, SaveReport* report, SaveError* error_out) {
+bool decode_sections(const std::vector<std::uint8_t>& bytes, WorldSaveState& state, SaveReport* report, SaveError* error_out, LoadMemoryBudget& budget) {
     Reader header_reader(bytes);
     std::uint64_t magic{}, file_size{}, whole_checksum{}; std::uint32_t version{}, endian{}, header_size{}, section_count{};
     if (!header_reader.u64(magic) || !header_reader.u32(version) || !header_reader.u32(endian) || !header_reader.u32(header_size) || !header_reader.u32(section_count) || !header_reader.u64(file_size) || !header_reader.u64(whole_checksum)) { error(error_out, SaveErrorCode::Truncated, "save header is truncated"); return false; }
@@ -1438,6 +1709,7 @@ bool decode_sections(const std::vector<std::uint8_t>& bytes, WorldSaveState& sta
     if (report != nullptr) report->format_version = version;
     if (endian != SaveEndianMarker || header_size != 40U || section_count == 0U || section_count > 64U || file_size != bytes.size()) { error(error_out, SaveErrorCode::InvalidHeader, "invalid save header"); return false; }
     if (bytes.size() < 40U + static_cast<std::size_t>(section_count) * 32U) { error(error_out, SaveErrorCode::Truncated, "save directory is truncated"); return false; }
+    budget.bytes(bytes.size());
     auto checksum_bytes = bytes; for (std::size_t i = 32; i < 40; ++i) checksum_bytes[i] = 0;
     if (hash_bytes(checksum_bytes) != whole_checksum) { error(error_out, SaveErrorCode::ChecksumMismatch, "whole-file checksum mismatch"); return false; }
     struct DirectoryEntry { SaveSectionId id{}; std::uint32_t version = 0; std::uint64_t offset = 0; std::uint64_t size = 0; std::uint64_t checksum = 0; };
@@ -1450,11 +1722,11 @@ bool decode_sections(const std::vector<std::uint8_t>& bytes, WorldSaveState& sta
         entry.id = static_cast<SaveSectionId>(id); entry.version = section_version; directory.push_back(entry);
         if (report != nullptr) report->sections.push_back({entry.id, entry.version, entry.size});
     }
-    bool world_seen = false, economy_seen = false, terrain_seen = false, roads_seen = false, corridors_seen = false, zoning_seen = false, land_use_seen = false, migration_seen = false, water_seen = false, sewage_seen = false, power_seen = false, land_value_seen = false, civic_seen = false, outcomes_seen = false, transport_seen = false, goods_seen = false, finance_seen = false, building_seen = false, parcel_buildings_seen = false, rail_seen = false, chronology_seen = false;
+    bool world_seen = false, economy_seen = false, terrain_seen = false, roads_seen = false, corridors_seen = false, zoning_seen = false, land_use_seen = false, migration_seen = false, water_seen = false, sewage_seen = false, power_seen = false, land_value_seen = false, civic_seen = false, outcomes_seen = false, transport_seen = false, goods_seen = false, finance_seen = false, building_seen = false, parcel_buildings_seen = false, rail_seen = false, chronology_seen = false, utility_facilities_seen = false;
     for (const auto& entry : directory) {
         const auto payload = std::span<const std::uint8_t>(bytes).subspan(static_cast<std::size_t>(entry.offset), static_cast<std::size_t>(entry.size));
         if (hash_bytes(payload) != entry.checksum) { error(error_out, SaveErrorCode::ChecksumMismatch, "section checksum mismatch"); return false; }
-        Reader reader(payload); bool ok = true;
+        Reader reader(payload, &budget); bool ok = true;
         switch (entry.id) {
         case SaveSectionId::World: world_seen = true; ok = read_world(reader, state); break;
         case SaveSectionId::Economy: economy_seen = true; ok = read_economy(reader, state.economy, entry.version); break;
@@ -1468,13 +1740,14 @@ bool decode_sections(const std::vector<std::uint8_t>& bytes, WorldSaveState& sta
         case SaveSectionId::Sewage: sewage_seen = true; ok = read_sewage(reader, state.sewage); break;
         case SaveSectionId::Power: power_seen = true; ok = read_power(reader, state.power) && read_power_loop(reader, state.power_loop, entry.version); break;
         case SaveSectionId::LandValue: land_value_seen = true; ok = read_land_value(reader, state.land_value, entry.version); break;
-        case SaveSectionId::Civic: civic_seen = true; ok = read_civic(reader, state.civic); break;
+        case SaveSectionId::Civic: civic_seen = true; ok = read_civic(reader, state.civic, entry.version); break;
         case SaveSectionId::Outcomes: outcomes_seen = true; ok = read_outcomes(reader, state.outcomes, entry.version); break;
         case SaveSectionId::TransportDemand: transport_seen = true; ok = read_transport_demand(reader, state.transport_demand); break;
         case SaveSectionId::GoodsFlow: goods_seen = true; ok = read_goods_flow(reader, state.goods_flow); break;
         case SaveSectionId::MunicipalFinance: finance_seen = true; ok = read_municipal_finance(reader, state.municipal_finance, entry.version); break;
         case SaveSectionId::BuildingDevelopment: building_seen = true; ok = read_building_development(reader, state.building_development, entry.version); break;
         case SaveSectionId::ParcelBuildings: parcel_buildings_seen = true; ok = read_parcel_buildings(reader, state, entry.version); break;
+        case SaveSectionId::UtilityFacilities: utility_facilities_seen = true; ok = read_utility_facilities(reader, state, entry.version); break;
         case SaveSectionId::Rail: rail_seen = true; ok = read_rail(reader, state, entry.version); break;
         case SaveSectionId::Chronology: chronology_seen = true; ok = read_chronology(reader, state, entry.version); break;
         default: ok = true; break;
@@ -1483,7 +1756,8 @@ bool decode_sections(const std::vector<std::uint8_t>& bytes, WorldSaveState& sta
     }
     if (!(world_seen && economy_seen && terrain_seen && roads_seen && zoning_seen && land_use_seen && migration_seen && water_seen && sewage_seen && power_seen && land_value_seen && civic_seen && outcomes_seen && transport_seen && goods_seen && finance_seen && building_seen && rail_seen) ||
         (version >= 16U && !corridors_seen) || (version >= 17U && !parcel_buildings_seen) ||
-        (version >= 18U && !chronology_seen)) {
+        (version >= 18U && !chronology_seen) ||
+        (version >= 20U && !utility_facilities_seen)) {
         error(error_out, SaveErrorCode::MissingSection, "mandatory save section is missing"); return false;
     }
     state.has_chronology = chronology_seen;
@@ -1519,6 +1793,29 @@ bool decode_sections(const std::vector<std::uint8_t>& bytes, WorldSaveState& sta
             return false;
         }
     }
+    if (state.has_generic_rail_vehicles) {
+        rail::RailVehicleRuntime vehicle_validator;
+        if (!vehicle_validator.restore_persistent_state(
+                rail_validator, state.generic_rail_vehicles, &rail_error)) {
+            error(error_out, SaveErrorCode::InvalidReference,
+                "invalid generic rail vehicle save state");
+            return false;
+        }
+    }
+    if (state.has_rail_vehicles && state.has_generic_rail_vehicles) {
+        std::unordered_set<rail::RailServiceId> managed_services;
+        managed_services.reserve(state.rail_vehicles.bindings.size());
+        for (const auto& binding : state.rail_vehicles.bindings)
+            managed_services.insert(binding.service_id);
+        for (const auto& binding : state.generic_rail_vehicles.bindings) {
+            if (managed_services.contains(binding.service_id)) {
+                error(error_out, SaveErrorCode::InvalidReference,
+                    "rail service is duplicated across managed and generic vehicle state");
+                return false;
+            }
+        }
+    }
+    if (!validate_utility_facilities(state, error_out)) return false;
     const auto& housing = state.housing;
     const auto chunk_count = state.world.chunks.size();
     if ((!state.water_loop.services.empty() && state.water_loop.services.size() != chunk_count) || state.water_loop.demand_inputs.size() != chunk_count ||
@@ -1651,6 +1948,24 @@ bool decode_sections(const std::vector<std::uint8_t>& bytes, WorldSaveState& sta
     for (const auto rate : finance_state.effective_tax_rates) if (!std::isfinite(rate) || rate < 0.0 || rate > 0.20) { error(error_out, SaveErrorCode::InvalidRecord, "effective municipal tax rate out of bounds"); return false; }
     for (const auto funding : finance_state.effective_civic_funding) if (!std::isfinite(funding) || funding < 0.0 || funding > 2.0) { error(error_out, SaveErrorCode::InvalidRecord, "effective civic funding out of bounds"); return false; }
     for (const auto burden : finance_state.smoothed_tax_burden) if (!std::isfinite(burden) || burden < 0.0 || burden > 1.0) { error(error_out, SaveErrorCode::InvalidRecord, "municipal tax feedback out of bounds"); return false; }
+    double saved_bond_principal = 0.0;
+    std::unordered_set<std::uint64_t> saved_bond_ids;
+    std::uint64_t greatest_saved_bond_id = 0U;
+    for (const auto& bond : finance_state.bonds) {
+        if (bond.id == 0U || !saved_bond_ids.insert(bond.id).second ||
+            !std::isfinite(bond.principal) || bond.principal <= 0.0 ||
+            !std::isfinite(bond.annual_interest_rate) || bond.annual_interest_rate < 0.0 ||
+            bond.annual_interest_rate > 1.0 || bond.term_years == 0U || bond.term_years > 50U) {
+            error(error_out, SaveErrorCode::InvalidRecord, "municipal bond record out of bounds"); return false;
+        }
+        greatest_saved_bond_id = std::max(greatest_saved_bond_id, bond.id);
+        saved_bond_principal += bond.principal;
+    }
+    if (finance_state.next_bond_id == 0U || finance_state.next_bond_id <= greatest_saved_bond_id ||
+        (!finance_state.bonds.empty() && std::abs(saved_bond_principal - finance_state.outstanding_debt) >
+            1.0e-6 * std::max(1.0, finance_state.outstanding_debt))) {
+        error(error_out, SaveErrorCode::InvalidRecord, "municipal bond portfolio is inconsistent"); return false;
+    }
     for (const auto& base : finance_state.tax_bases) for (const auto value : {base.residential, base.commercial, base.industrial, base.office, base.income, base.sales, base.total, base.residential_burden, base.commercial_burden, base.industrial_burden, base.office_burden}) if (!std::isfinite(value) || value < 0.0) { error(error_out, SaveErrorCode::InvalidRecord, "municipal tax base out of bounds"); return false; }
     const auto& migration = state.migration;
     const auto finite_migration = [](double value) { return std::isfinite(value); };
@@ -1890,6 +2205,9 @@ bool decode_sections(const std::vector<std::uint8_t>& bytes, WorldSaveState& sta
     for (const auto& facility : state.civic.facilities) {
         const auto found = std::find_if(state.world.chunks.begin(), state.world.chunks.end(), [&](const auto& chunk) { return chunk.coord == facility.chunk; });
         if (found == state.world.chunks.end()) { error(error_out, SaveErrorCode::InvalidReference, "civic facility references unknown chunk"); return false; }
+        if (!std::isfinite(facility.x) || !std::isfinite(facility.z) || !std::isfinite(facility.rotation)) {
+            error(error_out, SaveErrorCode::InvalidRecord, "civic facility pose is invalid"); return false;
+        }
     }
     if (state.economy.firm_inputs.size() != chunk_count) {
         error(error_out, SaveErrorCode::InvalidRecord, "economy firm input count mismatch"); return false;
@@ -1986,6 +2304,7 @@ std::uint64_t authoritative_state_hash(const WorldSaveState& state) noexcept {
 bool save_world(const std::filesystem::path& path, const WorldSaveState& state, SaveReport* report, SaveError* error_out) {
     const auto total_start = std::chrono::steady_clock::now();
     if (report != nullptr) *report = {};
+    if (!validate_utility_facilities(state, error_out)) return false;
     if (state.has_parcel_buildings) {
         std::vector<std::uint8_t> validation_bytes;
         BuildingSaveError building_error;
@@ -2016,19 +2335,27 @@ bool save_world(const std::filesystem::path& path, const WorldSaveState& state, 
     return true;
 }
 
-bool load_world(const std::filesystem::path& path, WorldSaveState& state, SaveReport* report, SaveError* error_out) {
+bool load_world(const std::filesystem::path& path, WorldSaveState& state, SaveReport* report, SaveError* error_out, LoadMemoryBudget* shared_budget) try {
+    LoadMemoryBudget local_budget;
+    auto& budget = shared_budget ? *shared_budget : local_budget;
+    budget.bytes(sizeof(WorldSaveState), 4);
     const auto total_start = std::chrono::steady_clock::now();
     if (report != nullptr) *report = {};
     const auto read_start = std::chrono::steady_clock::now();
     std::ifstream input(path, std::ios::binary | std::ios::ate); if (!input) { error(error_out, SaveErrorCode::Io, "cannot open save file"); return false; }
     const auto end = input.tellg(); if (end < 0 || static_cast<std::uint64_t>(end) > 2ULL * 1024ULL * 1024ULL * 1024ULL) { error(error_out, SaveErrorCode::Bounds, "save file is too large"); return false; }
+    budget.bytes(static_cast<std::uint64_t>(end));
     std::vector<std::uint8_t> bytes(static_cast<std::size_t>(end)); input.seekg(0); input.read(reinterpret_cast<char*>(bytes.data()), static_cast<std::streamsize>(bytes.size())); if (!input && !bytes.empty()) { error(error_out, SaveErrorCode::Truncated, "save file read failed"); return false; }
     const auto read_end = std::chrono::steady_clock::now();
-    WorldSaveState decoded{}; const auto decode_start = read_end; if (!decode_sections(bytes, decoded, report, error_out)) return false; const auto decode_end = std::chrono::steady_clock::now();
+    WorldSaveState decoded{}; const auto decode_start = read_end; if (!decode_sections(bytes, decoded, report, error_out, budget)) return false; const auto decode_end = std::chrono::steady_clock::now();
     if (decoded.asset_schema_version != 1U || decoded.projection_version != 1U) { error(error_out, SaveErrorCode::AssetVersionMismatch, "save requires an unsupported asset or projection version"); return false; }
     state = std::move(decoded);
     if (report != nullptr) { report->file_size = bytes.size(); report->file_read_ms = std::chrono::duration<double, std::milli>(read_end - read_start).count(); report->decode_ms = std::chrono::duration<double, std::milli>(decode_end - decode_start).count(); report->authoritative_hash_after = authoritative_state_hash(state); report->total_load_ms = std::chrono::duration<double, std::milli>(decode_end - total_start).count(); }
     return true;
+} catch (const LoadMemoryExceeded& e) {
+    error(error_out, SaveErrorCode::Bounds, e.what()); return false;
+} catch (const std::bad_alloc&) {
+    error(error_out, SaveErrorCode::Bounds, "not enough memory to load save; current city was not changed"); return false;
 }
 
 } // namespace metroplex::persistence

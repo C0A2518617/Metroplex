@@ -53,6 +53,7 @@ struct DemandIndicator {
 
 struct RailServiceModel {
     rail::RailServiceId id = 0;
+    std::uint64_t line_id = 0;
     std::string name;
     rail::RailServiceType type = rail::RailServiceType::Local;
     rail::RailOperatingState state = rail::RailOperatingState::Suspended;
@@ -66,17 +67,26 @@ struct RailServiceModel {
     double ridership_per_hour = 0.0;
     double unmet_demand = 0.0;
     double load_factor = 0.0;
+    double fare = 2.5;
 };
 
 [[nodiscard]] std::vector<RailServiceModel> build_rail_service_models(const rail::RailNetwork& network);
 
 struct CreateRailServiceEdit { std::string name; rail::RailServiceType type = rail::RailServiceType::Local; std::vector<rail::RailStationId> stops; std::vector<rail::RailEdgeId> route; };
 struct SetRailNameEdit { rail::RailServiceId service = 0; std::string name; };
+struct SetRailLineNameEdit { std::uint64_t line = 0; std::string name; };
 struct SetRailPatternEdit { rail::RailServiceId service = 0; std::vector<std::uint8_t> pattern; };
+struct SetRailFareEdit { rail::RailServiceId service = 0; double fare = 2.5; };
 struct SetRailDepotEdit { rail::RailServiceId service = 0; rail::RailDepotId depot = 0; };
 struct SetRailTrainsetsEdit { rail::RailServiceId service = 0; std::uint32_t trainsets = 0; };
 struct SetRailStateEdit { rail::RailServiceId service = 0; rail::RailOperatingState state = rail::RailOperatingState::Suspended; };
-using RailServiceEdit = std::variant<CreateRailServiceEdit, SetRailNameEdit, SetRailPatternEdit, SetRailDepotEdit, SetRailTrainsetsEdit, SetRailStateEdit>;
+struct AddRailServiceVariantEdit { rail::RailServiceId source = 0; rail::RailServiceType type = rail::RailServiceType::Rapid; };
+struct RemoveRailServiceEdit { rail::RailServiceId service = 0; };
+struct RemoveRailLineEdit { std::uint64_t line = 0; };
+using RailServiceEdit = std::variant<CreateRailServiceEdit, SetRailNameEdit,
+    SetRailLineNameEdit, SetRailPatternEdit, SetRailFareEdit, SetRailDepotEdit,
+    SetRailTrainsetsEdit, SetRailStateEdit, AddRailServiceVariantEdit,
+    RemoveRailServiceEdit, RemoveRailLineEdit>;
 
 struct ManagementResult { bool success = false; std::uint64_t entity_id = 0; std::string message; };
 [[nodiscard]] ManagementResult apply_rail_service_edit(rail::RailNetwork& network, const RailServiceEdit& edit);

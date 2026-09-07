@@ -24,7 +24,6 @@ interface CompactConstructionTrayProps {
   category?: string;
   onCategory?: (id: string) => void;
   items: readonly CompactItem[];
-  planned?: readonly string[];
   selectedId?: string;
   onSelect: (item: CompactItem) => void;
   close: () => void;
@@ -33,18 +32,15 @@ interface CompactConstructionTrayProps {
   emptyText?: string;
   detailsLabel: string;
   lessLabel: string;
-  plannedLabel: string;
   detailLabels: [string, string, string, string];
   detailsExpanded: boolean;
-  plannedExpanded: boolean;
   onToggleDetails: () => void;
-  onTogglePlanned: () => void;
 }
 
 export function CompactConstructionTray({
-  ariaLabel, title, categories, category, onCategory, items, planned = [], selectedId,
-  onSelect, close, assist, status, emptyText, detailsLabel, lessLabel, plannedLabel,
-  detailLabels, detailsExpanded, plannedExpanded, onToggleDetails, onTogglePlanned,
+  ariaLabel, title, categories, category, onCategory, items, selectedId,
+  onSelect, close, assist, status, emptyText, detailsLabel, lessLabel,
+  detailLabels, detailsExpanded, onToggleDetails,
 }: CompactConstructionTrayProps) {
   const selected = items.find((item) => item.id === selectedId) ?? items[0];
   return <section className="mp-feature-tray mp-construction-tray" aria-label={ariaLabel}>
@@ -53,6 +49,7 @@ export function CompactConstructionTray({
       {categories?.length ? <div className="mp-category-tabs" role="tablist">
         {categories.map((entry) => <button
           key={entry.id}
+          data-mp-category-id={entry.id}
           className={entry.id === category ? "active" : ""}
           role="tab"
           aria-selected={entry.id === category}
@@ -67,6 +64,7 @@ export function CompactConstructionTray({
     {items.length ? <div className={`mp-tool-grid mp-columns-${Math.min(5, items.length)}`}>
       {items.map((item) => <button
         key={item.id}
+        data-mp-item-id={item.id}
         className={`mp-tool-card${item.id === selected?.id ? " active" : ""}`}
         aria-pressed={item.id === selected?.id}
         onClick={() => onSelect(item)}
@@ -78,12 +76,7 @@ export function CompactConstructionTray({
         <strong>{item.price}</strong>
         <small>{item.summary}</small>
       </button>)}
-    </div> : <div className="mp-empty-category">
-      <span>{emptyText}</span>
-      {planned.length > 0 && <button onClick={onTogglePlanned} aria-expanded={plannedExpanded}>{plannedLabel} {planned.length}</button>}
-    </div>}
-
-    {!selected && plannedExpanded && <div className="mp-planned-list mp-planned-list-standalone">{planned.map((label) => <span key={label}>{label}</span>)}</div>}
+    </div> : <div className="mp-empty-category"><span>{emptyText}</span></div>}
 
     {selected && <div className={`mp-selection-summary${detailsExpanded ? " expanded" : ""}`}>
       <strong>{selected.label}</strong>
@@ -91,19 +84,15 @@ export function CompactConstructionTray({
       <span>{selected.footprint}</span>
       <span>{selected.condition}</span>
       <div className="mp-summary-actions">
-        {planned.length > 0 && <button onClick={onTogglePlanned} aria-expanded={plannedExpanded}>
-          {plannedLabel} {planned.length}
-        </button>}
         <button onClick={onToggleDetails} aria-expanded={detailsExpanded}>
           {detailsExpanded ? lessLabel : detailsLabel}
         </button>
       </div>
-      {plannedExpanded && <div className="mp-planned-list">{planned.map((label) => <span key={label}>{label}</span>)}</div>}
       {detailsExpanded && <div className="mp-detail-grid">
         <div><small>{detailLabels[0]}</small><b>{selected.price}</b></div>
-        <div><small>{detailLabels[1]}</small><b>{selected.upkeep ?? "—"}</b></div>
-        <div><small>{detailLabels[2]}</small><b>{selected.capacity ?? "—"}</b></div>
-        <div><small>{detailLabels[3]}</small><b>{selected.footprint ?? "—"}</b></div>
+        <div><small>{detailLabels[1]}</small><b>{selected.upkeep ?? "Not applicable"}</b></div>
+        <div><small>{detailLabels[2]}</small><b>{selected.capacity ?? "Not applicable"}</b></div>
+        <div><small>{detailLabels[3]}</small><b>{selected.footprint ?? "Not applicable"}</b></div>
       </div>}
     </div>}
     {status && <div className="mp-compact-status">{status}</div>}

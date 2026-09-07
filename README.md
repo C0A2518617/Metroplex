@@ -109,9 +109,10 @@ station stops, signal holds and terminal reversals by the rail runtime tests.
 The 50K front-view alpha uses a one-way regional through service rather than a
 short reversing shuttle. Its public route continues about 20 km beyond the
 city on the same visible pair of rails, so ten minutes at x1 requires neither a
-turnout nor a terminal reversal. Rail save section v5 persists service bindings,
-edge position, velocity, direction, dwell, fixed tick and block state, then
-rebuilds the route plan from the authoritative saved rail graph on load.
+turnout nor a terminal reversal. Rail save section v9 persists service bindings,
+edge position, velocity, direction, dwell, fixed tick and block state, plus the
+station identity of station-internal edges, then rebuilds the route plan from
+the authoritative saved rail graph on load. Older Rail sections remain readable.
 
 The solar presentation clock is deliberately separate from simulation speed.
 One day lasts 120 real minutes whether the city is running at x1, x2, or x4;
@@ -158,7 +159,8 @@ migration, housing, and land value. The statistics window graphs target and
 effective policies together, adds a five-series Policy Outcomes view, and marks
 dated target changes for before/after comparison. Advisor diagnoses report the
 current outcome, effective budget/tax value, and the tick of the next policy
-phase step. Municipal Finance section v3, Economy section v3, Land Value
+phase step. Municipal Finance section v4 persists the municipal-bond portfolio
+and its fixed rates, issue periods, and terms. Economy section v3, Land Value
 section v3, Outcomes section v2, and Chronology section v4 persist the complete
 loop while retaining older-save compatibility. A deterministic 60-month test
 compares do-nothing, high-tax, service-cut, and service-investment scenarios.
@@ -296,7 +298,9 @@ input, performance, and acceptance rules that govern any production migration.
 
 ### Asset Builder Phase 1
 
-Open **Asset** in the running game, then choose **New Building**. The current
+Asset Builder is not exposed in the normal player HUD. Start its dedicated
+workspace with `build\web-ui-release\bin\metroplex.exe --asset-builder`, then
+choose **New Building**. The current
 working vertical slice supports Box, Plane, and Cylinder objects; multiple
 objects; XYZ position/rotation/dimensions; editable XYZ arrays; and separate
 Facade, Roof, and Foundation materials. A Box maps these materials onto its four
@@ -343,16 +347,19 @@ source command batches live under `examples/asset_builder/utilities`.
 The visible City Feed is driven by command results, advisor diagnoses, and city
 news instead of placeholder incidents. A live toast opens the same detailed
 article as its feed entry, and an empty city no longer raises a capacity
-incident or resident civic-coverage emergency before it has any demand.
+incident or resident civic-coverage emergency before it has any demand. Its
+badge counts only new unread warnings, clears when the feed is opened, and does
+not turn every active diagnostic into a permanent red counter. Only newly
+critical conditions interrupt play with a toast, which dismisses automatically.
 
-Adverse conditions use a staged Metroplex editorial voice rather than one
-repeated warning. Road congestion, utility service, fiscal stress, vacancy,
-rail crowding, labor shortage, commuting burden, healthcare, and education
-progress through strained optimism, dry institutional spin, and deadpan
-collapse copy before receiving a separate recovery item. Advisor text retains
-the measured cause and corrective action; News Feed text uses a more sardonic
-resident-facing headline. Stages are driven only by live simulation values and
-do not invent incidents the simulation has not observed.
+Adverse conditions use factual staged copy rather than one repeated warning.
+Road congestion, utility service, fiscal stress, vacancy, rail crowding, labor
+shortage, commuting burden, healthcare, and education progress through clear
+strained, severe, and critical states before receiving a separate recovery
+item. Advisor text retains the measured cause and corrective action; News Feed
+headlines state the observed change without jokes that obscure the problem.
+Stages are driven only by live simulation values and do not invent incidents
+the simulation has not observed.
 
 Oil power plants, water plants, and sewage plants are separate placeable facilities
 with a translucent low-poly 3D
@@ -490,8 +497,8 @@ configuration and run:
 scripts\benchmark_city_50000.bat
 ```
 
-The batch creates a deterministic 50,000-person fixture with a 32 x 32 road
-grid and 1,024 authored growable properties. It records both a steady city and
+The batch creates a deterministic 50,000-person performance fixture with a
+32 x 32 road grid and 1,024 authored growable properties. It records both a steady city and
 a synchronized construction burst in `out\city_50000`. The text captures
 include average FPS, 1% low, CPU/GPU/simulation time, uploads/rebuilds, geometry
 counts, and fixture validation counts. Pass `--no-pause` for CI or scripted use.
@@ -503,11 +510,16 @@ scripts\play_city_50000.bat
 ```
 
 This configures and builds the mandatory `web-ui-release` target, verifies its
-staged UI, and starts `--play-city=50000`. The playable fixture keeps the same
-32 x 32 road grid and 1,024 properties but uses a 70/10/10/10 residential,
-commercial, industrial, and office mix, approximately 34,000 jobs, sufficient
-starter utilities and civic capacity, and a $5,000,000 sandbox treasury. Unlike
-the performance fixture it enables migration and the production WebView UI.
+staged UI, and starts `--play-city=50000`. This is a prebuilt visual and
+construction sandbox, not the empty-city Demo 1 opening: all implemented build
+tools are available immediately, the tutorial is disabled, and the city starts
+with a $5,000,000 treasury plus sufficient utility and civic capacity. The
+current playable layout uses a 24 x 24 block plan with roughly 1,085 growable
+buildings, 219 open-space parcels, approximately 34,000 jobs, migration, the
+normal simulation systems, save/load, and the production WebView UI. Use
+`build.bat run` to judge New Game progression, the tutorial, starting balance,
+and development from an empty map; use this script to judge a populated city,
+construction tools, railway operation, presentation, and save/load under load.
 
 The population-scaled regional fixture has matching play, validation, and
 capture entry points:
@@ -549,11 +561,11 @@ For fast building-material review without GUI interaction, run the mandatory
 scripts\capture_building_visuals.bat --no-pause
 ```
 
-The command arranges all 30 built-in growable buildings in a deterministic QA
+The command arranges all 43 built-in growable buildings in a deterministic QA
 gallery, fixes the camera at 45-degree yaw and 45-degree pitch, and hides the UI.
 It writes the complete-gallery `buildings_0000.bmp` and `buildings_1200.bmp`,
-then five closer six-building pages at both times as
-`buildings_page_01_0000.bmp` through `buildings_page_05_1200.bmp`. A text
+then eight closer pages at both times as
+`buildings_page_01_0000.bmp` through `buildings_page_08_1200.bmp`. A text
 manifest records every page's asset names and non-UI pixel hashes in
 `out\building_visuals`. An alternative output directory can be passed as the
 first argument. The executable form is

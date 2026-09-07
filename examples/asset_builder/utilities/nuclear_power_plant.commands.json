@@ -123,11 +123,54 @@
     },
     {
       "op": "upsert_object",
+      "name": "Security Apron",
+      "kind": "box",
+      "position": [
+        0,
+        0.12,
+        -18
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        48,
+        0.24,
+        10
+      ],
+      "materials": "Asphalt"
+    },
+    {
+      "op": "upsert_object",
+      "name": "Reactor Base",
+      "kind": "cylinder",
+      "position": [
+        -13,
+        0.7,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        19,
+        1.4,
+        19
+      ],
+      "materials": "Concrete",
+      "segments": 24
+    },
+    {
+      "op": "upsert_object",
       "name": "Reactor Containment",
       "kind": "cylinder",
       "position": [
-        -8,
-        8,
+        -13,
+        9.5,
         0
       ],
       "rotation": [
@@ -137,19 +180,19 @@
       ],
       "dimensions": [
         15,
-        16,
+        19,
         15
       ],
       "materials": "Concrete",
-      "segments": 20
+      "segments": 24
     },
     {
       "op": "upsert_object",
       "name": "Containment Cap",
       "kind": "cylinder",
       "position": [
-        -8,
-        17,
+        -13,
+        20.0,
         0
       ],
       "rotation": [
@@ -158,21 +201,43 @@
         0
       ],
       "dimensions": [
-        10,
-        3,
-        10
+        10.5,
+        2.0,
+        10.5
       ],
       "materials": "IronPlate",
-      "segments": 20
+      "segments": 24
+    },
+    {
+      "op": "upsert_object",
+      "name": "Containment Service Ring",
+      "kind": "cylinder",
+      "position": [
+        -13,
+        12.5,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        16.8,
+        0.8,
+        16.8
+      ],
+      "materials": "Roof",
+      "segments": 24
     },
     {
       "op": "upsert_object",
       "name": "Turbine Hall",
       "kind": "box",
       "position": [
-        9,
+        8,
         5,
-        0
+        -3
       ],
       "rotation": [
         0,
@@ -180,20 +245,62 @@
         0
       ],
       "dimensions": [
-        18,
+        22,
         10,
-        13
+        14
       ],
       "materials": "IronPlate"
+    },
+    {
+      "op": "upsert_object",
+      "name": "Turbine Hall Roof",
+      "kind": "box",
+      "position": [
+        8,
+        10.4,
+        -3
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        23,
+        0.8,
+        15
+      ],
+      "materials": "Roof"
+    },
+    {
+      "op": "upsert_object",
+      "name": "Turbine Window Ribbon",
+      "kind": "plane",
+      "position": [
+        8,
+        5.2,
+        4.05
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "dimensions": [
+        15,
+        1,
+        4
+      ],
+      "materials": "Window"
     },
     {
       "op": "upsert_object",
       "name": "Cooling Towers",
       "kind": "cylinder",
       "position": [
-        -5,
-        10,
-        16
+        -9,
+        12,
+        18
       ],
       "rotation": [
         0,
@@ -202,7 +309,7 @@
       ],
       "dimensions": [
         11,
-        20,
+        24,
         11
       ],
       "materials": "Concrete",
@@ -212,11 +319,190 @@
         1
       ],
       "array_spacing": [
-        15,
+        18,
         0,
         0
       ],
-      "segments": 20
+      "segments": 24
+    },
+    {
+      "op": "upsert_object",
+      "name": "Cooling Tower Collars",
+      "kind": "cylinder",
+      "position": [
+        -9,
+        18,
+        18
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        11.8,
+        1.0,
+        11.8
+      ],
+      "materials": "Roof",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        18,
+        0,
+        0
+      ],
+      "segments": 24
+    },
+    {
+      "op": "upsert_object",
+      "name": "Cooling Water Header",
+      "kind": "cylinder",
+      "position": [
+        0,
+        3.0,
+        12
+      ],
+      "rotation": [
+        0,
+        0,
+        90
+      ],
+      "dimensions": [
+        0.9,
+        18,
+        0.9
+      ],
+      "materials": "IronPlate",
+      "segments": 10
+    },
+    {
+      "op": "upsert_object",
+      "name": "Auxiliary Building",
+      "kind": "box",
+      "position": [
+        19,
+        3,
+        11
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        8,
+        6,
+        10
+      ],
+      "materials": "Concrete"
+    },
+    {
+      "op": "upsert_object",
+      "name": "Auxiliary Building Roof",
+      "kind": "box",
+      "position": [
+        19,
+        6.35,
+        11
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        8.6,
+        0.7,
+        10.6
+      ],
+      "materials": "Roof"
+    },
+    {
+      "op": "upsert_object",
+      "name": "Transformer Yard",
+      "kind": "box",
+      "position": [
+        10,
+        1.3,
+        -19
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        3,
+        2.6,
+        2.6
+      ],
+      "materials": "IronPlate",
+      "array_count": [
+        3,
+        1,
+        1
+      ],
+      "array_spacing": [
+        4.2,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "Emergency Generators",
+      "kind": "box",
+      "position": [
+        -24,
+        1.5,
+        -17
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        3.2,
+        3,
+        5
+      ],
+      "materials": "IronPlate",
+      "array_count": [
+        2,
+        1,
+        1
+      ],
+      "array_spacing": [
+        4.5,
+        0,
+        0
+      ]
+    },
+    {
+      "op": "upsert_object",
+      "name": "Security Checkpoint",
+      "kind": "box",
+      "position": [
+        0,
+        1.6,
+        -23
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        6,
+        3.2,
+        4
+      ],
+      "materials": "Window"
     },
     {
       "op": "upsert_object",
@@ -225,7 +511,7 @@
       "position": [
         0,
         1.1,
-        -24.0
+        -27.0
       ],
       "rotation": [
         90,
@@ -233,7 +519,7 @@
         0
       ],
       "dimensions": [
-        48,
+        60,
         1,
         2.2
       ],
@@ -246,7 +532,7 @@
       "position": [
         0,
         1.1,
-        24.0
+        27.0
       ],
       "rotation": [
         90,
@@ -254,7 +540,7 @@
         0
       ],
       "dimensions": [
-        48,
+        60,
         1,
         2.2
       ],
@@ -265,7 +551,7 @@
       "name": "Fence West",
       "kind": "plane",
       "position": [
-        -24.0,
+        -30.0,
         1.1,
         0
       ],
@@ -275,7 +561,7 @@
         0
       ],
       "dimensions": [
-        48,
+        54,
         1,
         2.2
       ],
@@ -286,7 +572,7 @@
       "name": "Fence East",
       "kind": "plane",
       "position": [
-        24.0,
+        30.0,
         1.1,
         0
       ],
@@ -296,7 +582,7 @@
         0
       ],
       "dimensions": [
-        48,
+        54,
         1,
         2.2
       ],

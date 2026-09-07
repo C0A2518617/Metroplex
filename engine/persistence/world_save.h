@@ -1,4 +1,5 @@
 #pragma once
+#include "engine/persistence/load_memory_budget.h"
 
 #include "engine/economy/aggregate_economy.h"
 #include "engine/civic/civic_services.h"
@@ -31,7 +32,7 @@
 
 namespace metroplex::persistence {
 
-inline constexpr std::uint32_t SaveFormatVersion = 19;
+inline constexpr std::uint32_t SaveFormatVersion = 20;
 inline constexpr std::uint32_t MinimumCompatibleSaveFormatVersion = 14;
 inline constexpr std::uint32_t SaveEndianMarker = 0x01020304U;
 inline constexpr std::uint64_t SaveMagic = 0x4D504C5853415645ULL; // MPLXSAVE
@@ -58,6 +59,7 @@ enum class SaveSectionId : std::uint32_t {
     Corridors = 19,
     ParcelBuildings = 20,
     Chronology = 21,
+    UtilityFacilities = 22,
 };
 
 enum class SaveErrorCode : std::uint8_t {
@@ -104,6 +106,35 @@ struct SaveReport {
     std::vector<SaveSectionReport> sections;
 };
 
+// Save data owns a stable facility vocabulary instead of depending on the
+// construction UI enum.  These records are authoritative placement data: the
+// utility networks retain capacity/connectivity while this section retains the
+// building kind and exact footprint needed to reconstruct the 3D city.
+enum class UtilityFacilitySaveKind : std::uint8_t {
+    WaterPlant,
+    SewagePlant,
+    OilPowerPlant,
+    Landfill,
+    WasteIncinerator,
+};
+
+struct UtilityFacilityPlacementSaveState {
+    std::uint64_t utility_node_id = 0U;
+    UtilityFacilitySaveKind kind = UtilityFacilitySaveKind::OilPowerPlant;
+    double x = 0.0;
+    double z = 0.0;
+    double width = 0.0;
+    double depth = 0.0;
+    double rotation = 0.0;
+};
+
+struct UtilityFacilityPersistentState {
+    std::vector<UtilityFacilityPlacementSaveState> placements;
+    std::uint64_t next_node_id = 1U;
+    std::uint64_t next_record_id = 1U;
+    std::uint64_t next_connection_id = 1U;
+};
+
 struct WorldSaveState {
     std::uint64_t simulation_tick = 0;
     std::uint32_t asset_schema_version = 1;
@@ -134,6 +165,13 @@ struct WorldSaveState {
     rail::RailPersistentState rail;
     bool has_rail_vehicles = false;
     rail::RailVehicleRuntimePersistentState rail_vehicles;
+    // Ordinary service vehicles use a separate versioned state from the one
+    // optional authored/managed train above.  A service may occur in only one
+    // persisted state, preventing two saved positions for the same train.
+    bool has_generic_rail_vehicles = false;
+    rail::RailVehicleRuntimePersistentState generic_rail_vehicles;
+    bool has_utility_facilities = false;
+    UtilityFacilityPersistentState utility_facilities;
     // Presentation chronology is intentionally stored outside authoritative
     // simulation hashes. It survives save/load, while visual time and graph
     // retention cannot change deterministic city outcomes.
@@ -147,6 +185,6 @@ struct WorldSaveState {
 bool save_world(const std::filesystem::path& path, const WorldSaveState& state,
     SaveReport* report = nullptr, SaveError* error = nullptr);
 bool load_world(const std::filesystem::path& path, WorldSaveState& state,
-    SaveReport* report = nullptr, SaveError* error = nullptr);
+    SaveReport* report = nullptr, SaveError* error = nullptr, LoadMemoryBudget* budget = nullptr);
 
 } // namespace metroplex::persistence

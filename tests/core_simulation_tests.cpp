@@ -15,6 +15,7 @@
 #include "engine/transport/multimodal_transport.h"
 #include "engine/transport/road_corridor.h"
 #include "engine/utilities/starter_utilities.h"
+#include "engine/utilities/shared_utility_node.h"
 #include "engine/utilities/utility_system.h"
 #include "engine/water/water_utility.h"
 #include "engine/world/chunk_world.h"
@@ -89,6 +90,106 @@ void utility_phase_tests() {
     CHECK(empty.metrics().services[0].demand == 0.0);
 }
 
+void shared_utility_node_allocation_tests() {
+    using namespace metroplex;
+    water::WaterNetwork water;
+    water::SewageNetwork sewage;
+    power::PowerNetwork power;
+
+    // Chunk (0, 0) owns node 1. This is the exact New Game collision that
+    // previously made the first facility mutate the aggregate service anchor.
+    CHECK(water::chunk_utility_node_id({0, 0}) == 1U);
+    CHECK(water.add_node({1U, 0.0, 0.0}));
+    CHECK(sewage.add_node({1U, 0.0, 0.0}));
+    CHECK(power.add_node({1U, 0.0, 0.0}));
+    CHECK(water.add_node({2U, 2.0, 0.0}));
+    CHECK(sewage.add_node({3U, 3.0, 0.0}));
+    CHECK(power.add_node({4U, 4.0, 0.0}));
+
+    std::uint64_t cursor = 1U;
+    const auto allocated = utilities::add_shared_utility_node(
+        water, sewage, power, cursor, 12.0, -4.0);
+    CHECK(allocated.has_value());
+    CHECK(allocated.value_or(0U) == 5U);
+    CHECK(cursor == 6U);
+    CHECK(utilities::shared_utility_node_exists(
+        water, sewage, power, allocated.value_or(0U)));
+    CHECK(utilities::shared_utility_node_exists(water, sewage, power, 1U));
+
+    const auto water_size = water.nodes().size();
+    const auto sewage_size = sewage.nodes().size();
+    const auto power_size = power.nodes().size();
+    const auto cursor_before_rejection = cursor;
+    CHECK(!utilities::add_shared_utility_node(water, sewage, power, cursor,
+        std::numeric_limits<double>::quiet_NaN(), 0.0));
+    CHECK(cursor == cursor_before_rejection);
+    CHECK(water.nodes().size() == water_size);
+    CHECK(sewage.nodes().size() == sewage_size);
+    CHECK(power.nodes().size() == power_size);
+
+    CHECK(power.add_node({std::numeric_limits<std::uint64_t>::max(), 0.0, 0.0}));
+    cursor = std::numeric_limits<std::uint64_t>::max();
+    CHECK(!utilities::first_unused_shared_utility_node_id(
+        water, sewage, power, cursor));
+    CHECK(!utilities::add_shared_utility_node(
+        water, sewage, power, cursor, 1.0, 1.0));
+    CHECK(cursor == std::numeric_limits<std::uint64_t>::max());
+
+    const auto offset = utilities::chunk_utility_node_world_position({3, -2}, 16.0);
+    CHECK(offset.x == 48.0);
+    CHECK(offset.z == -32.0);
+    CHECK(!std::isfinite(utilities::chunk_utility_node_world_position(
+        {1, 1}, 0.0).x));
+
+    world::ChunkWorld chunk_world({0U, 3U, 77U});
+    water::WaterNetwork legacy_water;
+    water::SewageNetwork legacy_sewage;
+    power::PowerNetwork legacy_power;
+    for (const auto& chunk : chunk_world.chunks()) {
+        const auto id = water::chunk_utility_node_id(chunk.coord());
+        CHECK(legacy_water.add_node({id, static_cast<double>(chunk.coord().x),
+            static_cast<double>(chunk.coord().y)}));
+        CHECK(legacy_sewage.add_node({id, static_cast<double>(chunk.coord().x),
+            static_cast<double>(chunk.coord().y)}));
+        CHECK(legacy_power.add_node({id, static_cast<double>(chunk.coord().x),
+            static_cast<double>(chunk.coord().y)}));
+    }
+    const auto first_id = water::chunk_utility_node_id(
+        chunk_world.chunks()[0].coord());
+    const auto second_id = water::chunk_utility_node_id(
+        chunk_world.chunks()[1].coord());
+    CHECK(legacy_water.add_pipe({91U, first_id, second_id, 100.0, true, true}));
+    CHECK(legacy_sewage.add_pipe({92U, first_id, second_id, 100.0, true, true}));
+    CHECK(legacy_power.add_line({93U, first_id, second_id, 100.0, true, true}));
+    const auto water_generation = legacy_water.network_generation();
+    const auto sewage_generation = legacy_sewage.network_generation();
+    const auto power_generation = legacy_power.network_generation();
+    std::string position_error;
+    CHECK(utilities::synchronize_aggregate_utility_node_positions(chunk_world,
+        16.0, legacy_water, legacy_sewage, legacy_power, &position_error));
+    const auto find_node = [second_id](const auto& network) {
+        return std::find_if(network.nodes().begin(), network.nodes().end(),
+            [second_id](const auto& node) { return node.id == second_id; });
+    };
+    const auto water_second = find_node(legacy_water);
+    const auto sewage_second = find_node(legacy_sewage);
+    const auto power_second = find_node(legacy_power);
+    CHECK(water_second != legacy_water.nodes().end());
+    CHECK(sewage_second != legacy_sewage.nodes().end());
+    CHECK(power_second != legacy_power.nodes().end());
+    if (water_second != legacy_water.nodes().end()) CHECK(water_second->x == 16.0);
+    if (sewage_second != legacy_sewage.nodes().end()) CHECK(sewage_second->x == 16.0);
+    if (power_second != legacy_power.nodes().end()) CHECK(power_second->x == 16.0);
+    CHECK(legacy_water.pipes().size() == 1U);
+    CHECK(legacy_sewage.pipes().size() == 1U);
+    CHECK(legacy_power.lines().size() == 1U);
+    CHECK(legacy_water.network_generation() == water_generation);
+    CHECK(legacy_sewage.network_generation() == sewage_generation);
+    CHECK(legacy_power.network_generation() == power_generation);
+    CHECK(!utilities::synchronize_aggregate_utility_node_positions(chunk_world,
+        0.0, legacy_water, legacy_sewage, legacy_power, &position_error));
+}
+
 metroplex::freight::LogisticsSystem make_logistics(std::size_t chunks, double capacity_scale = 1.0) {
     using namespace metroplex::freight;
     LogisticsConfig config{}; config.update_period = 1U; config.road_capacity = 1.0e9; config.rail_capacity = 1.0e9;
@@ -154,6 +255,127 @@ metroplex::rail::RailNetwork make_rail() {
     const std::uint8_t rapid_pattern[]{1U, 0U, 1U}; CHECK(network.set_service_pattern(rapid, rapid_pattern));
     CHECK(network.set_service_state(local, rail::RailOperatingState::Active)); CHECK(network.set_service_state(rapid, rail::RailOperatingState::Active));
     network.tick(0U); return network;
+}
+
+void spatial_rail_demand_tests() {
+    using namespace metroplex;
+    auto network = make_rail();
+    network.update_passenger_demand({}, 2);
+    CHECK(network.demand().served == 0.0);
+    CHECK(network.demand().fare_per_hour == 0.0);
+    CHECK(network.demand().operating_per_hour > 0.0);
+    const std::vector<rail::RailDemandLocation> points{{1,1,1000,600,0,0,0},{15,1,0,0,600,200,1}};
+    network.update_passenger_demand(points, 2);
+    const double served = network.demand().served;
+    CHECK(served > 0.0); CHECK(served <= 800.0);
+    CHECK(network.demand().stations.front().boardings > 0.0);
+    CHECK(network.demand().stations.back().alightings > 0.0);
+    CHECK(network.demand().stations.front().alightings == 0.0);
+    CHECK(std::abs(network.demand().fare_per_hour - served * 2.5) < 1.0e-9);
+    CHECK(network.demand().chunk_share[0] > 0.0); CHECK(network.demand().chunk_share[1] == 0.0);
+    rail::RailNetwork restored; std::string error;
+    CHECK(restored.restore_persistent_state(network.capture_persistent_state(), &error));
+    restored.tick(1); restored.update_passenger_demand(points, 2);
+    CHECK(std::abs(restored.demand().served - served) < 1.0e-9);
+    const auto operational_state = network.capture_persistent_state();
+    auto disconnected_state = operational_state;
+    for (auto& edge : disconnected_state.edges) edge.enabled = false;
+    disconnected_state.metrics.state_hash = 0;
+    rail::RailNetwork disconnected;
+    CHECK(disconnected.restore_persistent_state(disconnected_state, &error));
+    disconnected.tick(2); disconnected.update_passenger_demand(points, 2);
+    CHECK(disconnected.demand().served == 0.0);
+    auto expanded = make_rail();
+    const auto local_id = expanded.services().front().id;
+    const auto rapid_id = expanded.services().back().id;
+    CHECK(expanded.set_service_state(rapid_id, rail::RailOperatingState::Suspended));
+    CHECK(expanded.assign_trainsets(local_id, 1));
+    expanded.tick(3); expanded.update_passenger_demand(points, 2);
+    const auto low_frequency_served = expanded.demand().served;
+    CHECK(expanded.assign_trainsets(local_id, 8));
+    expanded.tick(4); expanded.update_passenger_demand(points, 2);
+    CHECK(expanded.demand().served >= low_frequency_served);
+    auto remote = points; remote[1].x = 10000;
+    restored.update_passenger_demand(remote, 2);
+    CHECK(restored.demand().served == 0.0);
+    auto crowded = points; crowded[0].residents *= 10000; crowded[0].workers *= 10000;
+    network.update_passenger_demand(crowded, 2);
+    CHECK(network.demand().denied > 0.0);
+    for (const auto& service : network.services()) CHECK(service.load_factor <= 1.000001);
+    std::vector<rail::RailServiceId> ids;
+    for (const auto& service : network.services()) ids.push_back(service.id);
+    for (auto id : ids) CHECK(network.set_service_state(id, rail::RailOperatingState::Suspended));
+    network.tick(2); network.update_passenger_demand(points, 2);
+    CHECK(network.demand().served == 0.0); CHECK(network.demand().fare_per_hour == 0.0);
+    CHECK(network.demand().operating_per_hour > 0.0);
+}
+
+void rail_service_sheet_tests() {
+    using namespace metroplex;
+    auto network = make_rail();
+    const auto local_id = network.services().front().id;
+    const auto original_line = network.services().front().line_id;
+    CHECK(original_line == local_id);
+    CHECK(network.set_service_fare(local_id, 4.5));
+    const auto variant = network.create_service_variant(local_id,
+        rail::RailServiceType::Rapid);
+    CHECK(variant != 0U);
+    const auto variant_it = std::find_if(network.services().begin(), network.services().end(),
+        [variant](const auto& service) { return service.id == variant; });
+    CHECK(variant_it != network.services().end());
+    if (variant_it != network.services().end()) {
+        CHECK(variant_it->line_id == original_line);
+        CHECK(variant_it->fare == 4.5);
+        CHECK(variant_it->assigned_trainsets == 0U);
+        CHECK(variant_it->stopping_pattern.front());
+        CHECK(!variant_it->stopping_pattern[1]);
+        CHECK(variant_it->stopping_pattern.back());
+    }
+    CHECK(network.create_service_variant(local_id, rail::RailServiceType::Rapid) == 0U);
+    CHECK(network.set_line_name(original_line, "Metro Line"));
+    for (const auto& service : network.services())
+        if (service.line_id == original_line) CHECK(service.name == "Metro Line");
+
+    const auto before_pattern = network.services().front().stopping_pattern;
+    const std::uint8_t invalid_pattern[]{1U, 0U, 0U};
+    CHECK(!network.set_service_pattern(local_id, invalid_pattern));
+    CHECK(network.services().front().stopping_pattern == before_pattern);
+
+    rail::RailNetwork restored;
+    std::string error;
+    CHECK(restored.restore_persistent_state(network.capture_persistent_state(), &error));
+    const auto restored_variant = std::find_if(restored.services().begin(), restored.services().end(),
+        [variant](const auto& service) { return service.id == variant; });
+    CHECK(restored_variant != restored.services().end());
+    if (restored_variant != restored.services().end()) {
+        CHECK(restored_variant->line_id == original_line);
+        CHECK(restored_variant->fare == 4.5);
+    }
+    CHECK(restored.remove_service(variant));
+    CHECK(restored.remove_line(original_line) == 1U);
+    CHECK(restored.services().size() == 1U);
+    CHECK(restored.validate_invariants());
+
+    const std::vector<rail::RailDemandLocation> points{
+        {1,1,1000,600,0,0,0},{15,1,0,0,600,200,1}};
+    auto cheap = make_rail();
+    for (const auto& service : cheap.services())
+        CHECK(cheap.set_service_fare(service.id, 0.5));
+    cheap.tick(1U);
+    cheap.update_passenger_demand(points, 2U);
+    const auto cheap_riders = cheap.demand().served;
+    double expected_revenue = 0.0;
+    for (const auto& service : cheap.services())
+        expected_revenue += service.ridership_per_hour * service.fare;
+    CHECK(std::abs(cheap.demand().fare_per_hour - expected_revenue) < 1.0e-9);
+
+    auto expensive = make_rail();
+    for (const auto& service : expensive.services())
+        CHECK(expensive.set_service_fare(service.id, 20.0));
+    expensive.tick(1U);
+    expensive.update_passenger_demand(points, 2U);
+    CHECK(expensive.demand().served < cheap_riders);
+    CHECK(expensive.demand().fare_per_hour > 0.0);
 }
 
 void transportation_phase_tests() {
@@ -861,10 +1083,13 @@ void authored_growable_redevelopment_tests() {
     assets::GrowableBuildingCatalog catalog;
     catalog.reset_to_builtins();
     building::ParcelBuildingConfig config{};
-    config.chunk_world_size = 8.0;
+    // Keep the redevelopment parcel large enough for a genuine high-density
+    // authored asset. Otherwise a failed high-density bind can only exercise
+    // the procedural fallback path, not the authored rebind assertions below.
+    config.chunk_world_size = 16.0;
     config.minimum_area = 20.0;
     config.minimum_frontage = 4.0;
-    config.maximum_frontage = 8.0;
+    config.maximum_frontage = 16.0;
     config.usable_depth = 10.0;
     config.update_period = 1U;
     config.maximum_parcel_evaluations = 8U;
@@ -905,6 +1130,23 @@ void authored_growable_redevelopment_tests() {
     const auto visual_revision = graphics::growable_building_mesh_revision(system, nullptr, 700U);
     for (std::uint64_t tick = 700U; tick < 720U; ++tick) (void)system.tick(tick, input, true);
     CHECK(graphics::growable_building_mesh_revision(system, nullptr, 720U) == visual_revision);
+    const auto body_revision = graphics::growable_building_body_revision(system, nullptr, 720U);
+    auto* body_entity = system.find(building::BuildingReference{stable_id, system.buildings().front().generation});
+    CHECK(body_entity != nullptr);
+    if (body_entity != nullptr) {
+        const auto original_occupancy = body_entity->residential_occupancy;
+        body_entity->residential_occupancy = 0.0;
+        CHECK(graphics::growable_building_body_revision(system, nullptr, 720U) == body_revision);
+        body_entity->residential_occupancy = original_occupancy;
+        ++body_entity->floor_count;
+        CHECK(graphics::growable_building_body_revision(system, nullptr, 720U) != body_revision);
+        --body_entity->floor_count;
+        const auto original_lifecycle = body_entity->lifecycle;
+        body_entity->lifecycle = building::BuildingLifecycleState::Demolished;
+        CHECK(graphics::growable_building_body_revision(system, nullptr, 720U) != body_revision);
+        body_entity->lifecycle = original_lifecycle;
+        CHECK(graphics::growable_building_body_revision(system, nullptr, 720U) == body_revision);
+    }
     graphics::RoadRenderMesh night_mesh;
     graphics::GrowableBuildingMeshMetrics night_metrics{};
     std::string night_mesh_error;
@@ -912,8 +1154,11 @@ void authored_growable_redevelopment_tests() {
         std::filesystem::current_path()/"bin"/"assets", nullptr, 720U,
         night_mesh, &night_metrics, &night_mesh_error));
     CHECK(!night_mesh.vertices.empty() && night_metrics.authored_buildings==1U);
+    CHECK(night_metrics.rendered_building_ids ==
+        std::vector<building::BuildingId>{stable_id});
     CHECK(night_metrics.dressed_props > 0U);
     CHECK(night_metrics.facade_cornice_props > 0U);
+    CHECK(night_metrics.residential_balcony_props > 0U);
     CHECK(std::all_of(night_mesh.vertices.begin(),night_mesh.vertices.end(),
         [](const auto& vertex){return (vertex.asset_material&(1U<<22U))!=0U;}));
     CHECK(night_mesh.vertices.size() <= 1'000'000U &&
@@ -951,6 +1196,10 @@ void authored_growable_redevelopment_tests() {
         night_metrics.facade_cornice_props);
     CHECK(repeat_metrics.roof_coping_props ==
         night_metrics.roof_coping_props);
+    CHECK(repeat_metrics.residential_balcony_props ==
+        night_metrics.residential_balcony_props);
+    CHECK(repeat_metrics.rendered_building_ids ==
+        night_metrics.rendered_building_ids);
     CHECK(repeat_mesh.vertices.size() <= 1'000'000U &&
         repeat_mesh.indices.size() <= 3'000'000U);
     // Probe a bounded set of deterministic variation seeds so this fixture
@@ -991,6 +1240,8 @@ void authored_growable_redevelopment_tests() {
     const auto path = std::filesystem::temp_directory_path() /
         "metroplex_authored_growable.mplxbuild";
     persistence::BuildingSaveError save_error{};
+    CHECK(system.rename({stable_id, system.buildings().front().generation}, "New Palace"));
+    CHECK(!system.rename({stable_id, system.buildings().front().generation}, "\n"));
     CHECK(persistence::save_buildings(path, system.capture_persistent_state(), &save_error));
     building::ParcelBuildingPersistentState loaded{};
     CHECK(persistence::load_buildings(path, loaded, &save_error));
@@ -998,6 +1249,7 @@ void authored_growable_redevelopment_tests() {
     std::string restore_error;
     CHECK(restored.restore_persistent_state(loaded, &restore_error));
     const auto* restored_binding = restored.asset_binding(stable_id);
+    CHECK(restored.custom_name({stable_id, restored.buildings().front().generation}) == "New Palace");
     CHECK(restored_binding != nullptr && high_binding != nullptr &&
         restored_binding->revision == high_binding->revision &&
         restored_binding->scale == high_binding->scale);
@@ -1103,9 +1355,13 @@ int main() {
     staggered_construction_permit_tests();
     std::cout << "core: utilities\n" << std::flush;
     utility_phase_tests();
+    std::cout << "core: shared utility node allocation\n" << std::flush;
+    shared_utility_node_allocation_tests();
     std::cout << "core: freight\n" << std::flush;
     freight_phase_tests();
     std::cout << "core: transport\n" << std::flush;
+    spatial_rail_demand_tests();
+    rail_service_sheet_tests();
     transportation_phase_tests();
     std::cout << "core: regional/save\n" << std::flush;
     regional_phase_and_integrated_save_tests();

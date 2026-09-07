@@ -22,7 +22,11 @@ namespace metroplex::ui {
 
 enum class BuildCategory : std::uint8_t { Roads, Rail, Zoning, Utilities, Civic, Demolition, Data };
 enum class PlayerTool : std::uint8_t { Select, Road, Rail, Zoning, Utility, Civic, Demolition, Inspect };
-enum class OverlayKind : std::uint8_t { None, LandDevelopment, Transportation, Rail, Utilities, Civic, Economy, Freight };
+enum class OverlayKind : std::uint8_t {
+    None, LandDevelopment, Transportation, Rail, Utilities,
+    Power, Water, Sewage,
+    Civic, Economy, Freight
+};
 enum class SimulationSpeed : std::uint8_t {
     Paused = 0,
     One = 1,
@@ -61,6 +65,11 @@ inline constexpr std::array<SimulationSpeed, 10> simulation_speed_digit_presets{
 }
 enum class UiScreen : std::uint8_t { City, Statistics, Finance, Municipalities, RailServices, Notifications, Settings, MainMenu, PauseMenu, ExitMenu, DemoEnding, NewGameSetup };
 
+[[nodiscard]] constexpr bool screen_allows_simulation(UiScreen screen) noexcept {
+    return screen == UiScreen::City || screen == UiScreen::Statistics || screen == UiScreen::Finance ||
+        screen == UiScreen::Municipalities || screen == UiScreen::RailServices || screen == UiScreen::Notifications;
+}
+
 struct UiRect {
     float x = 0.0F;
     float y = 0.0F;
@@ -86,7 +95,12 @@ enum class UiControlId : std::uint8_t {
     // controls above remain the native/default surface options.
     RailTrackSingle, RailTrackDouble, RailTrackElevated, RailTrackUnderground,
     RailStationSurface, RailStationElevated, RailStationUnderground,
-    DataDevelopment, DataLandValue, DataTransportation, DataRail, DataFreight, DataUtilities, DataCivic, DataEconomy,
+    RailStationLocal, RailStationCentral,
+    DataDevelopment, DataLandValue, DataTransportation, DataRail, DataFreight,
+    // DataUtilities remains as a legacy bridge identifier. The player-facing
+    // Info Views are deliberately separated so selecting a power, water or
+    // sewage asset never opens an ambiguous combined heatmap.
+    DataUtilities, DataPower, DataWater, DataSewage, DataCivic, DataEconomy,
     TaxResidentialDown, TaxResidentialUp, TaxCommercialDown, TaxCommercialUp, TaxIndustrialDown, TaxIndustrialUp, TaxOfficeDown, TaxOfficeUp,
     FundingFireDown, FundingFireUp, FundingPoliceDown, FundingPoliceUp,
     FundingHealthcareDown, FundingHealthcareUp, FundingEducationDown, FundingEducationUp,
@@ -157,7 +171,17 @@ enum class CommandResultCode : std::uint8_t {
 
 enum class NotificationSeverity : std::uint8_t { Info, Notice, Warning, Critical };
 enum class UtilityNetworkKind : std::uint8_t { Water, Sewage, Power };
-enum class UtilityFacilityKind : std::uint8_t { WaterPlant, SewagePlant, OilPowerPlant };
+// Landfill and WasteIncinerator are authored here so their finished visual
+// assets can be exercised and validated without exposing a non-functional
+// waste-construction button in the Demo 1 UI.  The playable waste service must
+// be wired to an authoritative simulation before either option is surfaced.
+enum class UtilityFacilityKind : std::uint8_t {
+    WaterPlant,
+    SewagePlant,
+    OilPowerPlant,
+    Landfill,
+    WasteIncinerator,
+};
 
 struct BuildRoadCommand {
     transport::RoadPlacementRequest request{};
@@ -195,6 +219,19 @@ struct PlaceUtilityLineCommand {
     std::uint64_t from = 0;
     std::uint64_t to = 0;
     double capacity = 0.0;
+    // A zero endpoint may be materialized at its world position when the
+    // player starts or ends a physical pipe/power-line away from an existing
+    // network node. Older callers that pass node ids remain valid.
+    double from_x = 0.0;
+    double from_z = 0.0;
+    double to_x = 0.0;
+    double to_z = 0.0;
+    bool create_from = false;
+    bool create_to = false;
+    // Optional authored corridor hit. A non-zero id asks the authoritative
+    // command handler to split that physical segment at the supplied point.
+    std::uint64_t from_segment = 0;
+    std::uint64_t to_segment = 0;
 };
 struct PlaceUtilityFacilityCommand {
     UtilityFacilityKind kind = UtilityFacilityKind::OilPowerPlant;
@@ -205,10 +242,17 @@ struct PlaceUtilityFacilityCommand {
 };
 struct SetTaxRateCommand { finance::RevenueCategory category = finance::RevenueCategory::ResidentialProperty; double rate = 0.0; };
 struct SetFundingCommand { civic::CivicServiceType service = civic::CivicServiceType::Fire; double funding = 1.0; };
+struct SetHealthcareFeeCommand { finance::IncomeTier tier = finance::IncomeTier::Low; double rate = 0.0; };
+struct SetHouseholdSupportCommand { finance::IncomeTier tier = finance::IncomeTier::Low; double amount_per_resident = 0.0; };
+struct IssueMunicipalBondCommand { double amount = 0.0; std::uint32_t term_years = 10U; };
+struct RedeemMunicipalBondCommand { std::uint64_t bond_id = 0U; double amount = 0.0; };
+struct RefinanceMunicipalBondCommand { std::uint64_t bond_id = 0U; std::uint32_t term_years = 10U; };
 struct SetSimulationSpeedCommand { SimulationSpeed speed = SimulationSpeed::One; };
 
 using PlayerCommandPayload = std::variant<BuildRoadCommand, BuildRoadGridCommand, ApplyZoneCommand, ClearZoneCommand, RemoveRoadCommand,
     PlaceCivicCommand, PlaceUtilityLineCommand, PlaceUtilityFacilityCommand, SetTaxRateCommand, SetFundingCommand,
+    SetHealthcareFeeCommand, SetHouseholdSupportCommand,
+    IssueMunicipalBondCommand, RedeemMunicipalBondCommand, RefinanceMunicipalBondCommand,
     SetSimulationSpeedCommand>;
 
 struct PlayerCommand {

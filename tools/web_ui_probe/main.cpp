@@ -46,7 +46,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int command) {
     }
 
     const auto document = executable_directory() / L"web_ui" / L"final.html";
-    if (!web_ui.initialize(window.native_handle(), document, false,
+    const auto user_data = std::filesystem::temp_directory_path() /
+        L"MetroplexWebUiProbe";
+    if (!web_ui.initialize(window.native_handle(), document, user_data, false,
         [](std::string_view message) {
             core::log_format(core::LogLevel::Info, "Web UI message: {}", message);
         })) {

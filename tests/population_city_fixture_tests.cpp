@@ -1148,6 +1148,10 @@ int main() {
             landscape.metrics.industrial_property_accesses <<
         " industrial_property_work_zones=" <<
             landscape.metrics.industrial_property_work_zones <<
+        " river_reaches=" <<
+            landscape.metrics.river_corridor_water_segments <<
+        " river_footbridges=" <<
+            landscape.metrics.river_corridor_footbridges <<
         " crossing_decks=" << landscape.metrics.rail_crossing_decks <<
         " crossing_markings=" <<
             landscape.metrics.rail_crossing_approach_marking_surfaces <<
@@ -1367,6 +1371,17 @@ int main() {
              landscape_repeat.metrics.industrial_fenced_yards) != 0 ||
          check(landscape.metrics.industrial_fenced_yards <=
              landscape.metrics.industrial_service_yards) != 0 ||
+         check(landscape.metrics.river_corridor_water_segments ==
+             landscape.metrics.elements_by_type[static_cast<std::size_t>(
+                 OpenSpaceType::RiverCorridor)] * 4U) != 0 ||
+         check(landscape.metrics.river_corridor_water_segments ==
+             landscape_repeat.metrics.river_corridor_water_segments) != 0 ||
+         check(landscape.metrics.river_corridor_footbridges > 0U) != 0 ||
+         check(landscape.metrics.river_corridor_footbridges <=
+             landscape.metrics.elements_by_type[static_cast<std::size_t>(
+                 OpenSpaceType::RiverCorridor)]) != 0 ||
+         check(landscape.metrics.river_corridor_footbridges ==
+             landscape_repeat.metrics.river_corridor_footbridges) != 0 ||
          check(landscape.metrics.industrial_logistics_aprons > 0U) != 0 ||
          check(landscape.metrics.industrial_logistics_aprons ==
              landscape_repeat.metrics.industrial_logistics_aprons) != 0 ||
@@ -1512,6 +1527,10 @@ int main() {
                 landscape.metrics.industrial_property_accesses
             << " industrial_property_work_zones=" <<
                 landscape.metrics.industrial_property_work_zones
+            << " river_reaches=" <<
+                landscape.metrics.river_corridor_water_segments
+            << " river_footbridges=" <<
+                landscape.metrics.river_corridor_footbridges
             << " crossing_decks=" << landscape.metrics.rail_crossing_decks
             << " crossing_markings=" <<
                 landscape.metrics.rail_crossing_approach_marking_surfaces
@@ -1672,40 +1691,173 @@ int main() {
         if (check(std::cos(actual_heading - expected_heading) > 0.99) != 0) return 26;
     }
 
+    const auto urban_plan = make_population_city_rail_service_plan(first, rail_network,
+        PopulationCityRailServicePattern::Urban);
+    const auto regional_plan = make_population_city_rail_service_plan(first, rail_network,
+        PopulationCityRailServicePattern::RegionalThrough);
+    if (check(urban_plan.stops.size() == 3U &&
+            urban_plan.stops[0U] == rail_network.stations()[0U].id &&
+            urban_plan.stops[1U] == rail_network.stations()[1U].id &&
+            urban_plan.stops[2U] == rail_network.stations()[2U].id &&
+            !urban_plan.route.empty() &&
+            std::find(urban_plan.route.begin(), urban_plan.route.end(),
+                rail_state.edges.back().id) == urban_plan.route.end() &&
+            regional_plan.stops.size() == 4U &&
+            regional_plan.stops.back() == rail_network.stations().back().id &&
+            std::find(regional_plan.route.begin(), regional_plan.route.end(),
+                rail_state.edges.back().id) != regional_plan.route.end() &&
+            regional_plan.route.size() > urban_plan.route.size()) != 0) {
+        std::cerr << "fixture service plans invalid: urban stops=" <<
+            urban_plan.stops.size() << " route=" << urban_plan.route.size() <<
+            " regional stops=" << regional_plan.stops.size() << " route=" <<
+            regional_plan.route.size() << '\n';
+        return 35;
+    }
+    metroplex::rail::RailNetwork urban_network;
+    if (check(urban_network.restore_persistent_state(rail_state, &error)) != 0)
+        return 35;
+    const auto urban_service = urban_network.create_service("Fixture urban",
+        metroplex::rail::RailServiceType::Local, urban_plan.stops, urban_plan.route);
+    metroplex::rail::RailVehicleRuntime urban_runtime;
+    const auto urban_bound = urban_runtime.bind_service(urban_network, urban_service,
+        metroplex::rail::default_rail_service_motion_spec, 4U);
+    const auto& central_station = urban_network.stations()[1U];
+    const bool train_at_central = urban_runtime.poses().size() > 2U &&
+        urban_runtime.poses()[2U].valid &&
+        std::hypot(urban_runtime.poses()[2U].x - central_station.x,
+            urban_runtime.poses()[2U].z - central_station.z) < city_width * 0.025;
+    if (check(urban_service != 0U && urban_bound.success() &&
+            urban_runtime.poses().size() == 4U && train_at_central) != 0) {
+        std::cerr << "urban capture phase invalid: service=" << urban_service <<
+            " bind=" << static_cast<unsigned>(urban_bound.status) << " poses=" <<
+            urban_runtime.poses().size() << " central=" << train_at_central << '\n';
+        return 36;
+    }
+
     // Front-view alpha contract: the 50K regional service runs for ten real
     // minutes at the production 20 Hz fixed tick without reaching a reversal,
     // leaving its rendered running rail, teleporting, or changing heading
     // discontinuously. Public edges are corridor centrelines and the two
     // physical graph lanes are their deterministic +/-1.55 m offsets.
     const auto& depot_node = rail_network.nodes()[3U];
-    terrain.update_residency(depot_node.x, depot_node.z, 1U);
+    const double depot_x = depot_node.x;
+    const double depot_z = depot_node.z + 30.0;
+    terrain.update_residency(depot_x, depot_z, 1U);
     const auto depot = rail_network.add_depot(
-        depot_node.x, depot_node.z, terrain, 2U);
-    std::vector<metroplex::rail::RailStationId> through_stops;
-    for (const auto& station : rail_network.stations()) through_stops.push_back(station.id);
-    std::vector<metroplex::rail::RailEdgeId> through_route;
-    for (const auto& edge : rail_network.edges())
-        if (!edge.station_internal && edge.id >= 3U) through_route.push_back(edge.id);
-    std::sort(through_route.begin(), through_route.end());
+        depot_x, depot_z, terrain, 2U);
+    metroplex::rail::RailTrackPlacementRequest depot_spur_request{
+        depot_x, depot_z, depot_node.x, depot_node.z};
+    depot_spur_request.ignore_environment_constraints = true;
+    const auto depot_spur = rail_network.build_track(depot_spur_request, terrain);
     const auto through_service = rail_network.create_service("Alpha through",
-        metroplex::rail::RailServiceType::Local, through_stops, through_route);
-    if (check(depot != 0U && through_service != 0U &&
-            rail_network.assign_depot(through_service, depot) &&
-            rail_network.assign_trainsets(through_service, 1U) &&
-            rail_network.set_service_state(through_service,
-                metroplex::rail::RailOperatingState::Active)) != 0) return 27;
+        metroplex::rail::RailServiceType::Local, regional_plan.stops,
+        regional_plan.route);
+    const bool depot_assigned = depot != 0U && depot_spur.success() &&
+        through_service != 0U &&
+        rail_network.assign_depot(through_service, depot);
+    const bool trainset_assigned = depot_assigned &&
+        rail_network.assign_trainsets(through_service, 1U);
+    const bool service_started = trainset_assigned &&
+        rail_network.set_service_state(through_service,
+            metroplex::rail::RailOperatingState::Active);
+    if (check(depot != 0U && through_service != 0U && depot_assigned &&
+            trainset_assigned && service_started) != 0) {
+        std::cerr << "through-service setup failed: depot=" << depot
+            << " service=" << through_service << " route=" << regional_plan.route.size()
+            << " depot_assigned=" << depot_assigned << " trainset_assigned="
+            << trainset_assigned << " service_started=" << service_started << '\n';
+        return 27;
+    }
     metroplex::rail::RailVehicleRuntime through_runtime;
     const auto bound = through_runtime.bind_service(rail_network, through_service,
         {195.1, 110.0, 0.85, 1.10}, 1U);
     if (check(bound.success() && through_runtime.poses().size() == 1U) != 0) return 28;
+    const auto formation_follows_station = [&]() {
+        const auto& lead = through_runtime.poses().front();
+        if (!lead.valid) return false;
+        constexpr std::array<double, 3U> car_centres{{9.675, 29.445, 49.215}};
+        std::optional<metroplex::rail::RailVehiclePose> previous;
+        for (const double offset : car_centres) {
+            const auto car = through_runtime.pose_at_formation_offset(
+                rail_network, 0U, offset);
+            const auto edge = !car ? rail_network.edges().end() :
+                std::find_if(rail_network.edges().begin(), rail_network.edges().end(),
+                    [&car](const auto& candidate) { return candidate.id == car->edge_id; });
+            const auto from = edge == rail_network.edges().end() ? rail_network.nodes().end() :
+                std::find_if(rail_network.nodes().begin(), rail_network.nodes().end(),
+                    [&edge](const auto& node) { return node.id == edge->from; });
+            const auto to = edge == rail_network.edges().end() ? rail_network.nodes().end() :
+                std::find_if(rail_network.nodes().begin(), rail_network.nodes().end(),
+                    [&edge](const auto& node) { return node.id == edge->to; });
+            const double track_heading = edge != rail_network.edges().end() &&
+                    edge->station_internal && edge->station_id != 0U ?
+                rail_network.station_heading_radians(edge->station_id) :
+                from != rail_network.nodes().end() && to != rail_network.nodes().end() ?
+                    std::atan2(to->z - from->z, to->x - from->x) : 0.0;
+            if (!car || !car->valid || edge == rail_network.edges().end() ||
+                from == rail_network.nodes().end() || to == rail_network.nodes().end() ||
+                std::abs(std::cos(car->heading_radians - track_heading)) < 0.97) {
+                std::cerr << "formation heading mismatch at " << offset
+                    << " m: track=" << track_heading << " car="
+                    << (car ? car->heading_radians : 0.0) << '\n';
+                return false;
+            }
+            if (previous && std::hypot(car->x - previous->x,
+                    car->z - previous->z) < 15.0) {
+                std::cerr << "station formation cars overlap at " << offset << " m\n";
+                return false;
+            }
+            previous = car;
+        }
+        return true;
+    };
+    if (check(formation_follows_station()) != 0) return 34;
+    const auto rendered_formation_follows_station = [&](auto station_id) {
+        const auto train_mesh = metroplex::graphics::build_rail_service_train_visuals(
+            rail_network, through_runtime, nullptr, nullptr);
+        const double heading = rail_network.station_heading_radians(station_id);
+        const double tx = std::cos(heading);
+        const double tz = std::sin(heading);
+        double along_min = std::numeric_limits<double>::infinity();
+        double along_max = -std::numeric_limits<double>::infinity();
+        double across_min = std::numeric_limits<double>::infinity();
+        double across_max = -std::numeric_limits<double>::infinity();
+        for (const auto& vertex : train_mesh.vertices) {
+            const double x = vertex.position[0];
+            const double z = vertex.position[2];
+            const double along = x * tx + z * tz;
+            const double across = -x * tz + z * tx;
+            along_min = std::min(along_min, along);
+            along_max = std::max(along_max, along);
+            across_min = std::min(across_min, across);
+            across_max = std::max(across_max, across);
+        }
+        const bool aligned = !train_mesh.vertices.empty() &&
+            along_max - along_min > (across_max - across_min) * 4.0;
+        if (!aligned)
+            std::cerr << "rendered station formation is sideways: along="
+                << along_max - along_min << " across=" << across_max - across_min << '\n';
+        return aligned;
+    };
+    if (check(rendered_formation_follows_station(
+            through_runtime.poses().front().station_id)) != 0) return 34;
     const double starting_x = through_runtime.poses().front().x;
     double previous_heading = through_runtime.poses().front().heading_radians;
+    metroplex::rail::RailStationId last_render_checked_station =
+        through_runtime.poses().front().station_id;
     for (std::uint32_t tick = 0U; tick < 12'000U; ++tick) {
         const auto result = through_runtime.tick(rail_network);
         if (check(result.invalid_vehicles == 0U &&
                 result.transition_limited_vehicles == 0U) != 0) return 29;
         const auto& vehicle = through_runtime.states().front();
         const auto& pose = through_runtime.poses().front();
+        if (check(formation_follows_station()) != 0) return 34;
+        if (pose.dwelling && pose.station_id != 0U &&
+            pose.station_id != last_render_checked_station) {
+            if (check(rendered_formation_follows_station(pose.station_id)) != 0)
+                return 34;
+            last_render_checked_station = pose.station_id;
+        }
         if (check(vehicle.travelling_forward && pose.valid &&
                 std::abs(std::remainder(pose.heading_radians - previous_heading,
                     2.0 * std::numbers::pi)) < std::numbers::pi * 0.5) != 0) return 30;

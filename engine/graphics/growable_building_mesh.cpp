@@ -1,6 +1,7 @@
 #include "engine/graphics/growable_building_mesh.h"
 
 #include "engine/graphics/asset_preview.h"
+#include "engine/graphics/parcel_life_dressing.h"
 #include "engine/graphics/residential_buildings.h"
 
 #include <algorithm>
@@ -446,6 +447,22 @@ void append_lot_dressing(RoadRenderMesh& mesh, const building::ParcelRecord& par
         if (appended && prop_count != nullptr) ++*prop_count;
         return appended;
     };
+    const auto count_balcony = [&](bool appended) {
+        if (appended && phase2_metrics != nullptr)
+            ++phase2_metrics->residential_balcony_props;
+    };
+    const auto count_sign = [&](bool appended) {
+        if (appended && phase2_metrics != nullptr)
+            ++phase2_metrics->commercial_sign_props;
+    };
+    const auto count_mullion = [&](bool appended) {
+        if (appended && phase2_metrics != nullptr)
+            ++phase2_metrics->office_mullion_props;
+    };
+    const auto count_pipe_bridge = [&](bool appended) {
+        if (appended && phase2_metrics != nullptr)
+            ++phase2_metrics->industrial_pipe_bridge_props;
+    };
 
     // A slightly oversized plinth removes the floating-box look and gives a
     // stable material transition even when the terrain slopes between samples.
@@ -759,6 +776,34 @@ void append_lot_dressing(RoadRenderMesh& mesh, const building::ParcelRecord& par
                 -building_depth * 0.12F, 0.22F, 0.08F, 8U,
                 service_metal, service_material);
         }
+        // Mid/high-rise Japanese apartments read as homes when a few slab
+        // balconies interrupt the otherwise abstract window bands. Keep them
+        // on the street elevation, with one level on medium buildings and two
+        // on towers. Each level is a slab plus a single guardrail, so the
+        // silhouette survives an overview camera without a per-window mesh.
+        if (density != assets::GrowableBuildingDensity::Low &&
+            building_width > 3.0F && building_depth > 4.0F) {
+            const auto level_count = density == assets::GrowableBuildingDensity::High ?
+                2U : 1U;
+            const auto balcony_width = std::min(3.4F, building_width * 0.30F);
+            const auto balcony_z = building_depth * 0.5F + 0.34F;
+            const auto balcony_x = (visual_variation.hash & 1U) != 0U ?
+                -building_width * 0.16F : building_width * 0.16F;
+            const std::array<float, 4> balcony_slab{0.47F,0.45F,0.42F,1.0F};
+            const std::array<float, 4> balcony_rail{0.26F,0.30F,0.31F,1.0F};
+            const auto balcony_material = authored_material_flags(0.08F, 0.72F);
+            const auto rail_material = authored_material_flags(0.18F, 0.52F);
+            for (std::uint32_t level = 0U; level < level_count; ++level) {
+                const auto level_y = ground_height + 3.55F +
+                    static_cast<float>(level) * 3.35F;
+                count_balcony(add_box(balcony_x, level_y, balcony_z,
+                    balcony_width, 0.12F, 0.68F, balcony_slab,
+                    balcony_material));
+                count_balcony(add_box(balcony_x, level_y + 0.12F,
+                    balcony_z + 0.27F, balcony_width, 0.05F, 0.06F,
+                    balcony_rail, rail_material));
+            }
+        }
     } else if (use == assets::GrowableBuildingUse::Commercial) {
         // Shops expose their mechanical clutter to the rear/service alley.
         if (prop_chance(visual_variation.hash, 0xAC020001ULL, 50000U)) {
@@ -787,6 +832,19 @@ void append_lot_dressing(RoadRenderMesh& mesh, const building::ParcelRecord& par
             add_cylinder(building_width * 0.22F, roof_y + 0.52F,
                 -building_depth * 0.16F, 0.045F, 0.80F, 6U,
                 pipe_metal, pipe_material);
+        }
+        // A shallow fascia above the street frontage keeps medium/high retail
+        // identifiable after the authored window texture is mipmapped away.
+        // The strip is deliberately quiet and material-only: no logo texture
+        // or extra asset dependency is needed for a readable shop band.
+        if (density != assets::GrowableBuildingDensity::Low) {
+            const auto sign_y = ground_height +
+                (density == assets::GrowableBuildingDensity::High ? 3.95F : 3.35F);
+            const std::array<float, 4> sign_band{0.62F,0.47F,0.30F,1.0F};
+            count_sign(add_box(0.0F, sign_y,
+                building_depth * 0.5F + 0.27F,
+                building_width * 0.70F, 0.24F, 0.08F, sign_band,
+                authored_material_flags(0.06F, 0.70F)));
         }
     } else if (use == assets::GrowableBuildingUse::Industrial) {
         const auto count_loading_yard = [&](bool appended) {
@@ -879,6 +937,18 @@ void append_lot_dressing(RoadRenderMesh& mesh, const building::ParcelRecord& par
                 -building_depth * 0.24F, 0.48F, 1.15F, 8U,
                 service_metal, service_material);
         }
+        // Process cells get one compact pipe bridge between the rear tank
+        // risers. The horizontal member is a strong industrial cue at block
+        // scale, while the single segment keeps the prop budget bounded.
+        if (industrial_profile == 1U && building_width > 5.0F) {
+            const auto bridge_height = std::clamp(roof_height * 0.24F,
+                1.55F, 3.6F);
+            const std::array<float, 4> bridge_color{0.26F,0.29F,0.29F,1.0F};
+            count_pipe_bridge(add_box(building_width * 0.32F,
+                ground_height + bridge_height, -building_depth * 0.24F,
+                building_width * 0.18F, 0.12F, 0.12F, bridge_color,
+                pipe_material));
+        }
     } else if (use == assets::GrowableBuildingUse::Office) {
         // Offices keep equipment mostly on the roof, with a restrained mast
         // silhouette rather than residential clutter on every floor.
@@ -899,6 +969,32 @@ void append_lot_dressing(RoadRenderMesh& mesh, const building::ParcelRecord& par
             add_box(-side_x, ground_height + 1.05F,
                 front_z - 0.10F, 0.16F, std::clamp(roof_height * 0.62F,
                 2.8F, 8.0F), 0.22F, service_metal, service_material);
+        }
+        // A few vertical curtain-wall mullions give offices a deliberate
+        // structural rhythm. They sit over the upper glazing only, stay below
+        // the roofline, and are capped at three strips to preserve the low-poly
+        // budget on large fixtures.
+        if (density != assets::GrowableBuildingDensity::Low &&
+            building_width > 5.0F && roof_height > 7.0F) {
+            const auto mullion_count = density == assets::GrowableBuildingDensity::High ?
+                3U : 2U;
+            const auto mullion_height = std::min(roof_height - 3.35F,
+                std::max(3.5F, roof_height * 0.58F));
+            const auto mullion_width = std::clamp(building_width * 0.018F,
+                0.08F, 0.16F);
+            const auto mullion_span = std::min(building_width * 0.62F,
+                building_width - 0.80F);
+            const auto mullion_z = building_depth * 0.5F + 0.17F;
+            const std::array<float, 4> mullion_color{0.17F,0.24F,0.29F,1.0F};
+            const auto mullion_material = authored_material_flags(0.24F, 0.38F);
+            for (std::uint32_t index = 0U; index < mullion_count; ++index) {
+                const auto fraction = mullion_count == 1U ? 0.5F :
+                    static_cast<float>(index) / static_cast<float>(mullion_count - 1U);
+                count_mullion(add_box(-mullion_span * 0.5F +
+                    mullion_span * fraction, ground_height + 3.25F,
+                    mullion_z, mullion_width, mullion_height, 0.08F,
+                    mullion_color, mullion_material));
+            }
         }
     }
 
@@ -991,18 +1087,22 @@ void append_lot_dressing(RoadRenderMesh& mesh, const building::ParcelRecord& par
 
 } // namespace
 
-std::uint64_t growable_building_mesh_revision(
+static std::uint64_t building_mesh_revision(
     const building::ParcelBuildingSystem& system,
     const terrain::TerrainHeightfield* terrain,
     std::uint64_t tick) {
     auto hash = revision_offset;
-    hash = mix_revision(hash, 0x4255494C44564154ULL); // visual variation v4
+    hash = mix_revision(hash, 0x4255494C44564155ULL); // visual variation v5
     for (const auto& building : system.buildings()) {
         if (building.lifecycle == building::BuildingLifecycleState::Demolished) continue;
-        const auto* binding = system.asset_binding(building.id);
         const auto* parcel = system.find(building.parcel);
-        if (binding == nullptr || parcel == nullptr) continue;
+        if (parcel == nullptr) continue;
+        const auto* binding = system.asset_binding(building.id);
+        if (binding == nullptr) continue;
         hash = mix_revision(hash, building.id);
+        hash = mix_revision(hash, building.floor_count);
+        hash = mix_revision(hash, std::bit_cast<std::uint64_t>(parcel->footprint.width));
+        hash = mix_revision(hash, std::bit_cast<std::uint64_t>(parcel->footprint.depth));
         for (const auto word : binding->revision.id.words) hash = mix_revision(hash, word);
         hash = mix_revision(hash, binding->revision.revision);
         hash = mix_revision(hash, std::bit_cast<std::uint32_t>(binding->scale));
@@ -1031,6 +1131,29 @@ std::uint64_t growable_building_mesh_revision(
     return hash;
 }
 
+std::uint64_t growable_building_mesh_revision(const building::ParcelBuildingSystem& system,
+    const terrain::TerrainHeightfield* terrain, std::uint64_t tick) {
+    return growable_building_revisions(system, terrain, tick).scene;
+}
+
+std::uint64_t growable_building_body_revision(const building::ParcelBuildingSystem& system,
+    const terrain::TerrainHeightfield* terrain, std::uint64_t tick) {
+    return building_mesh_revision(system, terrain, tick);
+}
+
+GrowableBuildingRevisions growable_building_revisions(const building::ParcelBuildingSystem& system,
+    const terrain::TerrainHeightfield* terrain, std::uint64_t tick) {
+    GrowableBuildingRevisions result;
+    result.body = building_mesh_revision(system, terrain, tick);
+    result.scene = result.body;
+    for (const auto& building : system.buildings()) {
+        if (building.lifecycle == building::BuildingLifecycleState::Demolished) continue;
+        if (const auto* parcel = system.find(building.parcel))
+            result.scene = mix_revision(result.scene, parcel_life_dressing_revision(*parcel, building));
+    }
+    return result;
+}
+
 bool build_growable_building_mesh(const building::ParcelBuildingSystem& system,
     const assets::GrowableBuildingCatalog& catalog, const std::filesystem::path& asset_root,
     const terrain::TerrainHeightfield* terrain, std::uint64_t tick, RoadRenderMesh& output,
@@ -1044,6 +1167,7 @@ bool build_growable_building_mesh(const building::ParcelBuildingSystem& system,
     // conservative template estimates; hard limits still protect unusually
     // large imported assets.
     const auto building_count = system.buildings().size();
+    metrics.rendered_building_ids.reserve(building_count);
     generated.vertices.reserve(std::min(maximum_vertices,
         building_count > maximum_vertices / 320U ? maximum_vertices :
             building_count * 320U));
@@ -1124,6 +1248,7 @@ bool build_growable_building_mesh(const building::ParcelBuildingSystem& system,
         }
         append_lot_dressing(generated, *parcel, *document, effective_scale, ground,
             grounding.foundation_depth, building, &metrics.dressed_props, &metrics);
+        metrics.rendered_building_ids.push_back(building.id);
         ++metrics.authored_buildings;
     }
     output = std::move(generated);

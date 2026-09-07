@@ -264,6 +264,11 @@ struct ParcelBuildingMetrics {
     std::uint64_t state_hash = 0;
 };
 
+struct BuildingName {
+    BuildingId id = 0;
+    std::uint32_t generation = 0;
+    std::array<char, 192> text{};
+};
 struct ParcelBuildingPersistentState {
     ParcelBuildingConfig config{};
     std::vector<ParcelRecord> parcels;
@@ -281,6 +286,7 @@ struct ParcelBuildingPersistentState {
     std::uint64_t last_update_tick = 0;
     bool has_update_tick = false;
     std::vector<BuildingAssetBinding> asset_bindings;
+    std::vector<BuildingName> names;
 };
 
 struct BuildingCreationRequest {
@@ -290,6 +296,8 @@ struct BuildingCreationRequest {
 
 class ParcelBuildingSystem {
 public:
+    bool rename(BuildingReference reference, const std::string& name);
+    [[nodiscard]] std::string custom_name(BuildingReference reference) const;
     explicit ParcelBuildingSystem(std::size_t chunk_count, ParcelBuildingConfig config = {});
 
     bool mark_chunk_dirty(std::uint32_t chunk_index) noexcept;
@@ -376,6 +384,7 @@ private:
     bool defer_metric_refresh_ = false;
     const assets::GrowableBuildingCatalog* growable_assets_ = nullptr;
     std::vector<BuildingAssetBinding> asset_bindings_;
+    std::vector<BuildingName> names_;
 };
 
 } // namespace metroplex::building

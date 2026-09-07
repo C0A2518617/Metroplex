@@ -19,6 +19,7 @@ inline constexpr std::uint32_t realtime_ticks_per_city_month =
 enum class GameMode : std::uint8_t { Standard, Sandbox, Demo };
 enum class DemoState : std::uint8_t { NotApplicable, Active, Ending, Ended };
 enum class Difficulty : std::uint8_t { Easy, Normal, Hard };
+enum class TutorialCourse : std::uint8_t { FirstSteps, CityFoundation, FirstCity };
 enum class FailureState : std::uint8_t { Healthy, Warning, FiscalDistress, Critical, FailureCandidate, Failed };
 enum class MilestoneId : std::uint8_t { Settlement, Town, City, RegionalCenter, Metropolis };
 enum class UnlockId : std::uint8_t {
@@ -32,23 +33,28 @@ enum class EventType : std::uint8_t {
     MajorRoadDisruption, MigrationSurge, PopulationDecline, InvestmentBoom, TradeOpportunity, RegionalInflow
 };
 enum class TutorialStepId : std::uint8_t {
-    Camera, Road, Zoning, Electricity, Water, Sewage, Simulation, Inspection, DataViews, Finance, Civic, Rail, Complete
+    Camera, Road, Zoning, Electricity, Water, Sewage, Residents, Inspection, DataViews, Finance, Civic, Rail, Complete
 };
 enum class TutorialAction : std::uint8_t {
     CameraPan, CameraZoom, CameraRotate,
     RoadPreview, RoadCancelled, RoadBuilt,
     ZoneAppliedResidential, ZoneAppliedOther,
-    ElectricityBuilt, WaterBuilt, SewageBuilt,
+    ElectricityFacilityBuilt, ElectricityLineBuilt,
+    WaterFacilityBuilt, WaterLineBuilt,
+    SewageFacilityBuilt, SewageLineBuilt,
     SimulationStarted, SimulationSpeedChanged,
     EntityInspected, InvalidInspection,
-    DataViewOpened, FinanceOpened, CivicFacilityBuilt,
+    DataViewOpened, FinanceOpened, FinanceTaxViewed, FinanceMaintenanceViewed,
+    FinanceDebtViewed, FinanceClosed, CivicFacilityBuilt,
     RailTrackBuilt, RailStationBuilt, RailDepotBuilt, RailServiceCreated,
     Unrelated
 };
 enum class ObjectiveType : std::uint8_t { ReachPopulation, MaintainBudget, ReachEmployment, ProvideServiceCoverage, ReachTransitRidership, ReduceCongestion };
 
 struct DifficultyConfig {
-    double starting_cash = 10'000.0;
+    // Product-scale values.  This is the single source of truth used by both
+    // GameSession and MunicipalFinance when a new city is created.
+    double starting_cash = 500'000.0;
     double construction_cost_multiplier = 1.0;
     double maintenance_cost_multiplier = 1.0;
     double tax_tolerance = 1.0;
@@ -58,7 +64,8 @@ struct DifficultyConfig {
     double event_severity = 1.0;
     double recovery_assistance = 1.0;
     double milestone_multiplier = 1.0;
-    std::uint32_t failure_grace_period = 96;
+    // Consecutive simulation ticks in distress before the city fails.
+    std::uint32_t failure_grace_period = realtime_ticks_per_city_month * 4U;
 };
 
 struct GameRules {
@@ -80,8 +87,18 @@ struct GameRules {
     std::uint64_t maximum_elapsed_ticks = 0;
     bool auto_pause_critical = true;
     bool tutorial_enabled = true;
+    TutorialCourse tutorial_course = TutorialCourse::FirstCity;
     bool events_enabled = true;
 };
+
+[[nodiscard]] constexpr std::size_t tutorial_step_count(TutorialCourse course) noexcept {
+    switch (course) {
+    case TutorialCourse::FirstSteps: return 3U;
+    case TutorialCourse::CityFoundation: return 7U;
+    case TutorialCourse::FirstCity: return 12U;
+    }
+    return 12U;
+}
 
 struct StartConfiguration {
     double starting_cash_override = -1.0;
@@ -95,6 +112,8 @@ struct StartConfiguration {
 struct ProgressMetrics {
     std::uint64_t population = 0;
     double developed_floor_area = 0.0;
+    double residential_capacity = 0.0;
+    std::uint64_t residential_construction_starts = 0;
     double municipal_revenue = 0.0;
     double employment = 0.0;
     double service_coverage = 0.0;
@@ -104,9 +123,19 @@ struct ProgressMetrics {
     double cash = 0.0;
     double debt = 0.0;
     double fiscal_stress = 0.0;
+    double unfunded_expenditure = 0.0;
     double unemployment = 0.0;
     double freight_access = 0.0;
     double infrastructure_scale = 0.0;
+    std::uint64_t power_facilities = 0;
+    std::uint64_t power_lines = 0;
+    bool power_network_connected = false;
+    std::uint64_t water_facilities = 0;
+    std::uint64_t water_lines = 0;
+    bool water_network_connected = false;
+    std::uint64_t sewage_facilities = 0;
+    std::uint64_t sewage_lines = 0;
+    bool sewage_network_connected = false;
 };
 
 struct EventModifier {
@@ -235,6 +264,7 @@ private:
     void update_objectives(const ProgressMetrics& metrics);
     void update_events(std::uint64_t tick, const ProgressMetrics& metrics);
     void update_failure(std::uint64_t tick, const ProgressMetrics& metrics);
+    void update_tutorial(std::uint64_t tick, const ProgressMetrics& metrics);
     void complete_tutorial_step(std::size_t index, std::uint64_t tick);
     void unlock_for(MilestoneId milestone);
     [[nodiscard]] bool unlock_exists(UnlockId id) const noexcept;

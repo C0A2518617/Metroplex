@@ -7,12 +7,31 @@ $required = @(
     'VERSION.txt',
     'THIRD_PARTY_NOTICES.txt',
     'licenses\Tabler-Icons-LICENSE.txt',
+    'licenses\WebView2-LICENSE.txt',
+    'licenses\WebView2-NOTICE.txt',
+    'licenses\Audio-Provenance.txt',
     'shaders\basic_vs.cso',
     'shaders\basic_ps.cso',
     'shaders\building_vs.cso',
     'shaders\building_ps.cso',
     'shaders\ui_vs.cso',
     'shaders\ui_ps.cso',
+    'web_ui\final.html',
+    'web_ui\runtime.js',
+    'web_ui\localization.js',
+    'web_ui\app\metroplex-ui.js',
+    'web_ui\app\metroplex-ui.css',
+    'web_ui\REACT-LICENSE.txt',
+    'assets\audio\ambient\quiet_residential.wav',
+    'assets\audio\ambient\city_road.wav',
+    'assets\audio\ambient\metropolis.wav',
+    'assets\audio\sfx\click.wav',
+    'assets\audio\sfx\level_crossing.wav',
+    'assets\audio\sfx\train_running_bed.wav',
+    'assets\audio\sfx\generated.manifest',
+    'assets\buildings\detached_house.mtx',
+    'assets\materials\buildings.manifest',
+    'assets\geodata\japan_national.mjp',
     'assets\textures\buildings\textures.manifest',
     'assets\ui\icons\metroplex_ui_icons.masset'
 )
@@ -20,14 +39,49 @@ foreach ($file in $required) { if (-not (Test-Path -LiteralPath (Join-Path $root
 $manifest = Get-Content -LiteralPath (Join-Path $root 'assets\textures\buildings\textures.manifest')
 foreach ($line in $manifest) {
     if ($line -like 'texture|*') {
-        $fields = $line.Split('|'); $texture = Join-Path $root ('assets\textures\buildings\' + $fields[3])
+        $fields = $line.Split('|')
+        if ($fields.Count -ne 8) { throw "Invalid texture provenance record: $line" }
+        if ($fields[5] -match '^(unknown|unspecified)$' -or
+            $fields[6] -match '^(unknown|unspecified)$' -or
+            $fields[7] -match '^(unknown|unspecified)$') {
+            throw "Unresolved texture provenance: $($fields[2])"
+        }
+        $texture = Join-Path $root ('assets\textures\buildings\' + $fields[3])
         if (-not (Test-Path -LiteralPath $texture -PathType Leaf)) { throw "Missing texture: $($fields[3])" }
     }
 }
-$absolute = Get-ChildItem -LiteralPath $root -Recurse -File | Select-String -Pattern 'C:\\Users\\|C:\\Program Files\\|assets_source'
-if ($absolute) { throw 'Package contains a developer-only absolute/source path' }
+$audioProvenance = Get-Content -LiteralPath (Join-Path $root 'licenses\Audio-Provenance.txt') -Raw
+$generatedSfxManifest = Get-Content -LiteralPath (Join-Path $root 'assets\audio\sfx\generated.manifest')
+if ($generatedSfxManifest.Count -ne 9) {
+    throw "Expected 9 generated SFX records, found $($generatedSfxManifest.Count)"
+}
+foreach ($line in $generatedSfxManifest) {
+    $fields = $line.Split('|')
+    if ($fields.Count -ne 4 -or $fields[0] -ne 'file' -or
+        $fields[2] -notmatch '^[A-F0-9]{64}$' -or
+        $fields[3] -ne 'Metroplex procedural generator v1') {
+        throw "Invalid generated SFX provenance record: $line"
+    }
+    if ([System.IO.Path]::GetFileName($fields[1]) -ne $fields[1]) {
+        throw "Generated SFX record contains a path: $($fields[1])"
+    }
+    $effect = Join-Path $root ('assets\audio\sfx\' + $fields[1])
+    if (-not (Test-Path -LiteralPath $effect -PathType Leaf)) {
+        throw "Missing generated SFX: $($fields[1])"
+    }
+    $actualHash = (Get-FileHash -LiteralPath $effect -Algorithm SHA256).Hash
+    if ($actualHash -ne $fields[2]) {
+        throw "Generated SFX hash mismatch: $($fields[1])"
+    }
+}
+$absolute = Get-ChildItem -LiteralPath $root -Recurse -File |
+    Select-String -Pattern '[A-Za-z]:\\Users\\|[A-Za-z]:\\Program Files\\'
+if ($absolute) { throw 'Package contains a developer-only absolute path' }
 $sourceSvg = Get-ChildItem -LiteralPath $root -Recurse -File -Filter '*.svg'
 if ($sourceSvg) { throw 'Package contains development SVG icon sources instead of only the compiled atlas' }
+if (Test-Path -LiteralPath (Join-Path $root 'web_ui\.vite')) {
+    throw 'Package contains a development Vite cache'
+}
 $iconAsset = Join-Path $root 'assets\ui\icons\metroplex_ui_icons.masset'
 $iconBytes = [System.IO.File]::ReadAllBytes($iconAsset)
 if ($iconBytes.Length -lt 24) { throw 'Packaged UI icon atlas is truncated' }
@@ -42,5 +96,8 @@ if ($containerMagic -ne 0x584C504D -or $containerVersion -ne 1 -or $containerTyp
 }
 if ($payloadBytes -ne ($iconBytes.Length - 16) -or $payloadMagic -ne 0x4149554D -or $payloadVersion -ne 1) {
     throw 'Packaged UI icon atlas payload header or size is invalid'
+}
+if ($audioProvenance -match 'BLOCKED FOR PUBLIC RELEASE') {
+    throw 'Audio provenance still contains files blocked for public release'
 }
 Write-Output (@{ package = $root; required = $required.Count; manifest_entries = ($manifest | Where-Object { $_ -like 'texture|*' }).Count; status = 'PASS' } | ConvertTo-Json -Compress)

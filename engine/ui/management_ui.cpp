@@ -1,5 +1,7 @@
 #include "engine/ui/management_ui.h"
 
+#include "engine/rail/rail_vehicle_runtime.h"
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -7,6 +9,16 @@
 
 namespace metroplex::ui {
 namespace {
+
+bool validate_service_formation(rail::RailNetwork& network,
+    rail::RailServiceId service_id, std::string& message) {
+    rail::RailVehicleRuntime validator;
+    const auto result = validator.bind_service(network, service_id,
+        rail::default_rail_service_motion_spec);
+    if (result.success()) return true;
+    message = std::string(rail::rail_vehicle_bind_status_message(result.status));
+    return false;
+}
 
 constexpr std::array RevenueNames{"Residential property", "Commercial property", "Industrial property", "Income", "Sales", "Other", "Office property"};
 constexpr std::array ExpenseNames{"Education", "Healthcare", "Police", "Fire", "Roads", "Utilities", "Other"};
@@ -65,12 +77,14 @@ std::array<DemandIndicator, 3> build_demand_indicators(double residential, doubl
 std::vector<RailServiceModel> build_rail_service_models(const rail::RailNetwork& network) {
     std::vector<RailServiceModel> result; result.reserve(network.services().size());
     for (const auto& service : network.services()) {
-        RailServiceModel model{}; model.id = service.id; model.name = service.name; model.type = service.type; model.state = service.state;
+        RailServiceModel model{}; model.id = service.id; model.line_id = service.line_id;
+        model.name = service.name; model.type = service.type; model.state = service.state;
         model.depot = service.depot_id; model.trainsets = service.assigned_trainsets; model.stops = service.stops;
         model.stopping_pattern.reserve(service.stopping_pattern.size()); for (const auto stop : service.stopping_pattern) model.stopping_pattern.push_back(stop ? 1U : 0U);
         model.headway_minutes = service.headway_minutes; model.frequency_per_hour = service.frequency_per_hour;
         model.capacity_per_hour = service.capacity_per_hour; model.ridership_per_hour = service.ridership_per_hour;
-        model.unmet_demand = std::max(0.0, service.ridership_per_hour - service.capacity_per_hour); model.load_factor = service.load_factor;
+        model.unmet_demand = std::max(0.0, service.ridership_per_hour - service.capacity_per_hour);
+        model.load_factor = service.load_factor; model.fare = service.fare;
         result.push_back(std::move(model));
     }
     return result;
@@ -84,12 +98,35 @@ ManagementResult apply_rail_service_edit(rail::RailNetwork& network, const RailS
             if (payload.name.empty() || payload.stops.size() < 2U || payload.route.empty()) { result.message = "A service needs a name, two stops, and a route"; return; }
             result.entity_id = network.create_service(payload.name, payload.type, payload.stops, payload.route);
             result.success = result.entity_id != 0U;
+        } else if constexpr (std::is_same_v<T, SetRailLineNameEdit>) {
+            result.entity_id = payload.line;
+            result.success = network.set_line_name(payload.line, payload.name);
+        } else if constexpr (std::is_same_v<T, AddRailServiceVariantEdit>) {
+            result.entity_id = network.create_service_variant(payload.source, payload.type);
+            result.success = result.entity_id != 0U;
+        } else if constexpr (std::is_same_v<T, RemoveRailServiceEdit>) {
+            result.entity_id = payload.service;
+            result.success = network.remove_service(payload.service);
+        } else if constexpr (std::is_same_v<T, RemoveRailLineEdit>) {
+            result.entity_id = payload.line;
+            result.success = network.remove_line(payload.line) != 0U;
         } else {
             if (payload.service == 0U || find_service(network, payload.service) == nullptr) { result.message = "Rail service no longer exists"; return; }
             if constexpr (std::is_same_v<T, SetRailNameEdit>) result.success = network.set_service_name(payload.service, payload.name);
             else if constexpr (std::is_same_v<T, SetRailPatternEdit>) result.success = network.set_service_pattern(payload.service, payload.pattern);
+            else if constexpr (std::is_same_v<T, SetRailFareEdit>) result.success = network.set_service_fare(payload.service, payload.fare);
             else if constexpr (std::is_same_v<T, SetRailDepotEdit>) result.success = network.assign_depot(payload.service, payload.depot);
-            else if constexpr (std::is_same_v<T, SetRailTrainsetsEdit>) result.success = network.assign_trainsets(payload.service, payload.trainsets);
+            else if constexpr (std::is_same_v<T, SetRailTrainsetsEdit>) {
+                const auto before = network.capture_persistent_state();
+                result.success = network.assign_trainsets(payload.service, payload.trainsets);
+                if (result.success && payload.trainsets != 0U &&
+                    !validate_service_formation(network, payload.service, result.message)) {
+                    std::string rollback_error;
+                    result.success = false;
+                    if (!network.restore_persistent_state(before, &rollback_error))
+                        result.message += "; rail service rollback failed: " + rollback_error;
+                }
+            }
             else if constexpr (std::is_same_v<T, SetRailStateEdit>) result.success = network.set_service_state(payload.service, payload.state);
             result.entity_id = payload.service;
         }
@@ -133,11 +170,18 @@ ManagementResult auto_commission_rail_service(rail::RailNetwork& network,
             "Connect a rail depot to the track before starting this service";
         return result;
     }
+    const auto before = network.capture_persistent_state();
     result.success = network.assign_depot(service_id, selected->id) &&
         network.assign_trainsets(service_id, desired_trainsets) &&
         network.set_service_state(service_id, rail::RailOperatingState::Active);
+    if (result.success && !validate_service_formation(network, service_id, result.message)) {
+        std::string rollback_error;
+        result.success = false;
+        if (!network.restore_persistent_state(before, &rollback_error))
+            result.message += "; rail service rollback failed: " + rollback_error;
+    }
     result.message = result.success ? "Rail service started automatically" :
-        "Rail service could not be started";
+        (result.message.empty() ? "Rail service could not be started" : result.message);
     return result;
 }
 

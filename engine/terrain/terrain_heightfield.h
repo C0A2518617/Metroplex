@@ -23,7 +23,7 @@ enum class TerrainFixture : std::uint8_t { Flat, Rolling, Ridge, Coastal, RiverV
 enum class TerrainSampleStatus : std::uint8_t { Resident, NotResident, InvalidCoordinate };
 
 inline constexpr std::uint32_t terrain_generator_legacy_version = 1U;
-inline constexpr std::uint32_t terrain_generator_current_version = 2U;
+inline constexpr std::uint32_t terrain_generator_current_version = 3U;
 
 [[nodiscard]] inline bool terrain_has_standing_water(TerrainFixture fixture) noexcept {
     return fixture == TerrainFixture::Coastal || fixture == TerrainFixture::RiverValley;
@@ -90,6 +90,22 @@ struct TerrainResidencyMetrics {
 class TerrainHeightfield {
 public:
     explicit TerrainHeightfield(TerrainConfig config = {});
+    // Batch-local memoization of immutable procedural samples. Resident and
+    // stored edits are still consulted for every point. Do not retain across
+    // generator changes; construct one sampler for each mesh build.
+    class RenderSampler {
+    public:
+        explicit RenderSampler(const TerrainHeightfield& terrain) : terrain_(terrain) {}
+        float sample(double world_x, double world_z);
+    private:
+        const TerrainHeightfield& terrain_;
+        struct Key { std::int64_t x,z; friend bool operator==(const Key&,const Key&)=default; };
+        struct Hash { std::size_t operator()(Key key) const noexcept {
+            auto h=static_cast<std::uint64_t>(key.x)*0x9E3779B97F4A7C15ULL ^ static_cast<std::uint64_t>(key.z);
+            h^=h>>30; h*=0xBF58476D1CE4E5B9ULL; h^=h>>27; return static_cast<std::size_t>(h);
+        } };
+        std::unordered_map<Key,float,Hash> generated_;
+    };
 
     TerrainPage& ensure_resident(TerrainPageCoord coord);
     bool release(TerrainPageCoord coord);
@@ -117,10 +133,13 @@ public:
     [[nodiscard]] const TerrainResidencyMetrics& residency_metrics() const noexcept { return residency_metrics_; }
     [[nodiscard]] std::uint64_t state_hash() const noexcept;
     [[nodiscard]] std::size_t stored_edited_pages() const noexcept { return stored_pages_.size(); }
+    // Geometry depends on the generator and edits, not camera-driven residency.
+    [[nodiscard]] std::uint64_t render_content_hash() const noexcept;
     [[nodiscard]] TerrainPersistentState capture_persistent_state() const;
     bool restore_persistent_state(const TerrainPersistentState& state, std::string* error = nullptr);
 
 private:
+    [[nodiscard]] std::uint64_t hash_pages(bool edited_only) const noexcept;
     [[nodiscard]] TerrainPage generate_page(TerrainPageCoord coord) const;
     [[nodiscard]] float generated_height(std::int64_t sample_x, std::int64_t sample_z) const noexcept;
     void publish_pages();

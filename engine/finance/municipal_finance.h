@@ -12,6 +12,7 @@
 #include <cstdint>
 #include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace metroplex::finance {
@@ -20,6 +21,14 @@ enum class RevenueCategory : std::uint8_t { ResidentialProperty = 0, CommercialP
 enum class OperatingCategory : std::uint8_t { Education = 0, Healthcare = 1, Police = 2, Fire = 3, Roads = 4, Utilities = 5, Other = 6 };
 inline constexpr std::size_t RevenueCategoryCount = 7;
 inline constexpr std::size_t OperatingCategoryCount = 7;
+enum class IncomeTier : std::uint8_t { Low = 0, Middle = 1, High = 2 };
+inline constexpr std::size_t IncomeTierCount = 3;
+enum class CashTransactionKind : std::uint8_t {
+    Construction = 0,
+    Borrowing = 1,
+    DebtRepayment = 2,
+    ReserveTransfer = 3
+};
 
 struct MunicipalFinanceConfig {
     bool enabled = true;
@@ -60,8 +69,23 @@ struct MunicipalFinanceConfig {
     // services react over city months rather than in the command frame.
     std::uint32_t policy_period_ticks = 2'400;
     double policy_response_rate = 0.50;
+    // A 100% healthcare fee recovers the current cost per delivered visit
+    // when demand is unchanged. Actual revenue falls when residents defer care.
+    std::array<double, IncomeTierCount> healthcare_fee_elasticity{0.50, 0.25, 0.10};
     std::uint64_t government_id = 1;
     std::uint64_t seed = 0xF15CA1ULL;
+};
+
+struct CitizenPolicyState {
+    std::array<std::uint64_t, IncomeTierCount> population{};
+    std::array<double, IncomeTierCount> healthcare_access{};
+    std::array<double, IncomeTierCount> healthcare_visits{};
+    std::array<double, IncomeTierCount> healthcare_avoided_visits{};
+    double baseline_healthcare_visits = 0.0;
+    double realized_healthcare_visits = 0.0;
+    double healthcare_fee_revenue = 0.0;
+    double household_support_expense = 0.0;
+    double net_revenue = 0.0;
 };
 
 struct FiscalTaxBaseState {
@@ -116,6 +140,35 @@ struct FiscalMetrics {
     std::uint64_t state_hash = 0;
 };
 
+struct MunicipalBondState {
+    std::uint64_t id = 0;
+    double principal = 0.0;
+    double annual_interest_rate = 0.0;
+    std::uint64_t issued_fiscal_period = 0;
+    std::uint32_t term_years = 10;
+};
+
+struct CashTransactionState {
+    std::uint64_t id = 0;
+    CashTransactionKind kind = CashTransactionKind::Construction;
+    std::string label;
+    double amount = 0.0; // Signed cash movement: inflows are positive.
+};
+
+struct MonthlyCashFlowState {
+    std::uint64_t fiscal_period = 0;
+    double opening_cash = 0.0;
+    double closing_cash = 0.0;
+    double recurring_revenue = 0.0;
+    double operating_expenditure = 0.0;
+    double debt_service = 0.0;
+    double capital_expenditure = 0.0;
+    double borrowing = 0.0;
+    double debt_repayment = 0.0;
+    double reserve_transfer = 0.0;
+    std::vector<CashTransactionState> transactions;
+};
+
 struct MunicipalFinancePersistentState {
     MunicipalFinanceConfig config{};
     std::vector<FiscalTaxBaseState> tax_bases;
@@ -141,6 +194,16 @@ struct MunicipalFinancePersistentState {
     std::array<double, 4> effective_civic_funding{};
     std::uint64_t policy_period = 0;
     bool has_policy_period = false;
+    std::vector<MunicipalBondState> bonds;
+    std::uint64_t next_bond_id = 1;
+    std::array<double, IncomeTierCount> healthcare_user_fee_rates{0.50, 1.00, 1.50};
+    std::array<double, IncomeTierCount> household_support_per_resident{};
+    std::array<double, IncomeTierCount> effective_healthcare_user_fee_rates{0.50, 1.00, 1.50};
+    std::array<double, IncomeTierCount> effective_household_support_per_resident{};
+    CitizenPolicyState citizen_policy{};
+    MonthlyCashFlowState current_cash_flow{};
+    MonthlyCashFlowState previous_cash_flow{};
+    std::uint64_t next_cash_transaction_id = 1;
 };
 
 class MunicipalFinanceSystem {
@@ -157,11 +220,15 @@ public:
         return pending_capital_expenditure_;
     }
     [[nodiscard]] double available_construction_cash() const noexcept {
-        return cash_balance_ > pending_capital_expenditure_ ?
-            cash_balance_ - pending_capital_expenditure_ : 0.0;
+        return cash_balance_;
     }
     [[nodiscard]] double reserve_balance() const noexcept { return reserve_balance_; }
     [[nodiscard]] double outstanding_debt() const noexcept { return outstanding_debt_; }
+    [[nodiscard]] double interest_rate() const noexcept { return interest_rate_; }
+    [[nodiscard]] std::span<const MunicipalBondState> bonds() const noexcept { return bonds_; }
+    [[nodiscard]] double debt_ceiling() const noexcept;
+    [[nodiscard]] double borrowing_capacity(std::uint32_t term_years = 10) const noexcept;
+    [[nodiscard]] double offered_bond_rate(std::uint32_t term_years) const noexcept;
     [[nodiscard]] double fiscal_surplus_deficit() const noexcept { return fiscal_surplus_deficit_; }
     [[nodiscard]] double fiscal_stress_index() const noexcept { return fiscal_stress_index_; }
     [[nodiscard]] std::array<double, 4> tax_rates() const noexcept { return tax_rates_; }
@@ -170,15 +237,28 @@ public:
     [[nodiscard]] std::array<double, 4> effective_civic_funding() const noexcept { return effective_civic_funding_; }
     [[nodiscard]] bool policy_transition_active() const noexcept;
     [[nodiscard]] std::uint64_t policy_period() const noexcept { return policy_period_; }
+    [[nodiscard]] std::array<double, IncomeTierCount> healthcare_user_fee_rates() const noexcept { return healthcare_user_fee_rates_; }
+    [[nodiscard]] std::array<double, IncomeTierCount> household_support_per_resident() const noexcept { return household_support_per_resident_; }
+    [[nodiscard]] std::array<double, IncomeTierCount> effective_healthcare_user_fee_rates() const noexcept { return effective_healthcare_user_fee_rates_; }
+    [[nodiscard]] std::array<double, IncomeTierCount> effective_household_support_per_resident() const noexcept { return effective_household_support_per_resident_; }
+    [[nodiscard]] const CitizenPolicyState& citizen_policy() const noexcept { return citizen_policy_; }
+    [[nodiscard]] const MonthlyCashFlowState& current_cash_flow() const noexcept { return current_cash_flow_; }
+    [[nodiscard]] const MonthlyCashFlowState& previous_cash_flow() const noexcept { return previous_cash_flow_; }
     [[nodiscard]] std::uint64_t state_hash() const noexcept { return metrics_.state_hash; }
     [[nodiscard]] bool validate_invariants() const noexcept;
 
     bool set_tax_rate(RevenueCategory category, double rate) noexcept;
     bool set_civic_funding(civic::CivicServiceType service, double funding) noexcept;
+    bool set_healthcare_user_fee(IncomeTier tier, double rate) noexcept;
+    bool set_household_support(IncomeTier tier, double amount_per_resident) noexcept;
     bool borrow(double amount) noexcept;
     bool repay(double amount) noexcept;
-    bool record_capital_expenditure(double amount) noexcept;
+    bool issue_bond(double amount, std::uint32_t term_years) noexcept;
+    bool redeem_bond(std::uint64_t bond_id, double amount) noexcept;
+    bool refinance_bond(std::uint64_t bond_id, std::uint32_t term_years) noexcept;
+    bool record_capital_expenditure(double amount, std::string_view label = {}) noexcept;
     void set_utility_operating_cost(double amount) noexcept;
+    void set_rail_cash_flow(double fares, double costs) noexcept;
 
     FiscalMetrics tick(std::uint64_t tick, const world::ChunkWorld& world, economy::AggregateEconomy& economy,
         land_use::ResidentialHousingSystem& housing, land_use::GeneralizedLandUseSystem& land_use,
@@ -191,6 +271,11 @@ private:
     void apply_feedback(economy::AggregateEconomy& economy, land_use::ResidentialHousingSystem& housing,
         land_use::GeneralizedLandUseSystem& land_use) const;
     void advance_policy(std::uint64_t tick) noexcept;
+    void add_bond(double principal, std::uint32_t term_years, double annual_rate) noexcept;
+    void reduce_bonds(double amount) noexcept;
+    void refresh_debt_totals() noexcept;
+    void record_cash_transaction(CashTransactionKind kind, std::string_view label,
+        double amount) noexcept;
     void recompute_hash() noexcept;
     MunicipalFinanceConfig config_{};
     std::vector<FiscalTaxBaseState> tax_bases_;
@@ -214,8 +299,19 @@ private:
     std::uint64_t last_update_tick_ = 0;
     bool has_update_tick_ = false;
     double utility_operating_cost_ = 0.0;
+    double rail_fares_ = 0.0, rail_costs_ = 0.0;
     std::uint64_t policy_period_ = 0;
     bool has_policy_period_ = false;
+    std::vector<MunicipalBondState> bonds_;
+    std::uint64_t next_bond_id_ = 1;
+    std::array<double, IncomeTierCount> healthcare_user_fee_rates_{0.50, 1.00, 1.50};
+    std::array<double, IncomeTierCount> household_support_per_resident_{};
+    std::array<double, IncomeTierCount> effective_healthcare_user_fee_rates_{0.50, 1.00, 1.50};
+    std::array<double, IncomeTierCount> effective_household_support_per_resident_{};
+    CitizenPolicyState citizen_policy_{};
+    MonthlyCashFlowState current_cash_flow_{};
+    MonthlyCashFlowState previous_cash_flow_{};
+    std::uint64_t next_cash_transaction_id_ = 1;
 };
 
 } // namespace metroplex::finance

@@ -7,6 +7,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <span>
 #include <string>
 #include <vector>
@@ -124,6 +125,9 @@ public:
     [[nodiscard]] std::span<const TransportChunkState> chunks() const noexcept { return chunks_; }
     [[nodiscard]] std::span<const PassengerODFlow> last_commute_od() const noexcept { return last_commute_od_; }
     [[nodiscard]] const TransportDemandMetrics& metrics() const noexcept { return metrics_; }
+    [[nodiscard]] const CongestionMetrics& congestion_metrics() const noexcept {
+        return congestion_assignment_.metrics();
+    }
     [[nodiscard]] std::uint64_t state_hash() const noexcept { return metrics_.state_hash; }
     [[nodiscard]] bool validate_invariants() const noexcept;
     [[nodiscard]] TransportDemandPersistentState capture_persistent_state() const;
@@ -147,8 +151,25 @@ public:
         const ChunkAccessMapping& mapping,
         std::span<const FreightODFlow> freight);
 
+public:
+    void set_rail_shares(std::span<const double> shares) { rail_shares_.assign(shares.begin(), shares.end()); }
 private:
+    std::vector<double> rail_shares_;
+    struct AccessibilityTreeWorkspace {
+        RoadNodeId node = 0U;
+        std::vector<double> congested;
+        std::vector<double> free_flow;
+        bool needs_free_flow = false;
+    };
+
     TransportDemandConfig config_{};
+    std::shared_ptr<jobs::JobSystem> job_system_;
+    AggregateCongestionAssignment congestion_assignment_;
+    std::vector<RoadNodeId> accessibility_mapping_nodes_;
+    std::vector<AccessibilityTreeWorkspace> accessibility_trees_;
+    std::vector<std::size_t> accessibility_tree_index_by_node_;
+    std::uint64_t free_flow_cache_network_revision_ = 0U;
+    std::uint64_t free_flow_cache_cost_revision_ = 0U;
     std::vector<TransportChunkState> chunks_;
     std::vector<PassengerODFlow> last_commute_od_;
     TransportDemandMetrics metrics_{};

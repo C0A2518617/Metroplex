@@ -16,7 +16,6 @@ Rail Services exposes Local/Rapid/Express/Freight type, stop/pass pattern, depot
 
 Finance exposes cash, revenue, operating/capital expenses, interest, operating/total balance, debt, reserve, fiscal stress, revenue categories, operating categories, three development tax controls, and four real civic funding controls. Demand indicators explain housing vacancy, unemployment/spending, freight access, and utility constraints.
 
-Camera: WASD pans, Q/E and mouse wheel zoom, right-drag orbits, middle-drag pans. Settings store pan/zoom multipliers, optional edge scroll, VSync, and graphics preset. Graphics quality changes visual LOD/cull only; it does not change heightfield residency or other simulation state.
+Camera: WASD pans, the mouse wheel zooms, Q/E rotates horizontally, R/F rotates vertically, right-drag orbits, and middle-drag pans. Settings store pan/zoom multipliers, optional edge scroll, VSync, and graphics preset. Graphics quality changes visual LOD/cull only; it does not change heightfield residency or other simulation state.
 
 Keyboard-only debug visualizations remain developer diagnostics; no required production construction, time control, inspection, data, finance, rail, or notification flow depends on them.
-

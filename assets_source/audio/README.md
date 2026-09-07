@@ -5,8 +5,9 @@ These files are normalized runtime derivatives prepared by
 
 - `ambient/*.wav`: 48 kHz stereo Microsoft ADPCM, normalized to a restrained
   ambience target. Long clips remain compressed in the shipped package.
-- `sfx/*.wav`: 48 kHz mono PCM16, normalized for positional one-shot playback.
-  `level_crossing.wav` is a seam-shaped 650 ms positional warning loop.
+- `sfx/*.wav`: deterministic 48 kHz mono PCM16 sounds created by
+  `scripts/generate_project_sfx.py`. They do not derive from imported audio.
+  `generated.manifest` records each release file's SHA-256 digest.
 
 The application currently crossfades `quiet_residential`, `city_road`, and
 `metropolis` from population density, then layers `industrial`,

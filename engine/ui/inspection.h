@@ -42,6 +42,9 @@ struct InspectionModel {
     std::vector<InspectionRow> rows;
     std::vector<DiagnosticReason> reasons;
     bool valid = false;
+    // Optional simulation-facing values shown only when the player switches
+    // the product inspector from the standard view to the analysis view.
+    std::vector<InspectionRow> advanced_rows;
 };
 
 class SelectionState {
@@ -58,13 +61,24 @@ private:
     std::uint64_t revision_ = 0;
 };
 
+// Stable player-facing identities derived from saved simulation data. Roads
+// do not yet have authored names, so aligned segments share a geometry-derived
+// street name while buildings use their persisted variation seed.
+[[nodiscard]] std::string display_district_name(double x, double z,
+    regional::MunicipalityId municipality);
+[[nodiscard]] std::string display_road_name(
+    const transport::RoadSourceSegment& segment,
+    const transport::RoadNetworkSource& roads);
+[[nodiscard]] std::string display_building_name(
+    const building::BuildingEntity& building, std::string_view district);
+
 [[nodiscard]] InspectionModel inspect_building(const building::BuildingEntity& entity,
     const building::ParcelRecord* parcel = nullptr, const building::ParcelDevelopmentInput* environment = nullptr);
 [[nodiscard]] InspectionModel inspect_parcel(const building::ParcelRecord& parcel);
 [[nodiscard]] InspectionModel inspect_road(const transport::RoadSourceSegment& segment,
     double length, double passenger_flow, double freight_flow, double volume_capacity);
 [[nodiscard]] InspectionModel inspect_station(const rail::RailStation& station,
-    std::span<const rail::RailService> services);
+    std::span<const rail::RailService> services, const rail::RailStationDemand* demand = nullptr);
 [[nodiscard]] InspectionModel inspect_depot(const rail::RailDepot& depot,
     std::span<const rail::RailService> services);
 [[nodiscard]] InspectionModel inspect_service(const rail::RailService& service);

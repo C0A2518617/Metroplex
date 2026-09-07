@@ -32,8 +32,9 @@ echo [Metroplex] Verifying staged Web UI...
 python3 scripts\verify_web_ui.py --build-dir build\web-ui-release
 if errorlevel 1 exit /b 1
 
-echo [Metroplex] Starting the 50,000-person sandbox...
-build\web-ui-release\bin\metroplex.exe --play-city=50000 --flat-terrain
+echo [Metroplex] Starting the 50,000-person visual and construction sandbox...
+echo [Metroplex] Use build.bat run to test the empty-city Demo 1 game loop.
+build\web-ui-release\bin\metroplex.exe --play-city=50000 --flat-terrain %*
 exit /b %errorlevel%
 
 :setup_msvc

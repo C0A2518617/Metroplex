@@ -11,13 +11,22 @@ export interface RailLineState {
   hasTrack?: boolean;
   hasStations?: boolean;
   hasDepot?: boolean;
-  stops?: Array<string | { name?: string; label?: string }>;
+  stops?: Array<string | {
+    name?: string;
+    label?: string;
+    stationName?: string;
+    stationId?: number;
+    trackIndex?: number;
+    stopNodeId?: number;
+  }>;
   message?: string;
 }
 
 export interface RailState {
   snapEnabled?: boolean;
   manualCurve?: boolean;
+  trackCount?: 1 | 2 | number;
+  elevationMode?: "Surface" | "Elevated" | "Underground" | string;
   line?: RailLineState;
   construction?: {
     active?: boolean;
@@ -38,9 +47,21 @@ export interface ConstructionState {
   reason?: string;
   cost?: number;
   roadMode?: "Straight" | "Curve" | "Freeform" | "Grid" | string;
+  roadSnapEnabled?: boolean;
+  roadSnapNode?: boolean;
+  roadSnapSegment?: boolean;
+  roadSnapGuideline?: boolean;
+  roadSnapOrthogonal?: boolean;
+  roadSnapLength?: boolean;
+  roadSnapGrid?: boolean;
+  roadParallel?: boolean;
   roadPhase?: string;
   gridSpacing?: number;
   gridRoads?: number;
+  gridWidth?: number;
+  gridDepth?: number;
+  gridWidthLines?: number;
+  gridDepthLines?: number;
   positionSnapEnabled?: boolean;
   angleSnapEnabled?: boolean;
   kind?: string;
@@ -83,6 +104,16 @@ export interface DevelopmentState {
   rejectionsByUse?: number[][];
 }
 
+export interface UnlockState {
+  collector?: boolean;
+  arterial?: boolean;
+  industrial?: boolean;
+  civic?: boolean;
+  rail?: boolean;
+  highway?: boolean;
+  rapidRail?: boolean;
+}
+
 export interface RoadBuilderAsset {
   key: string;
   name: string;
@@ -104,6 +135,14 @@ export interface ConstructionCatalogItem {
 
 export interface PlayerSnapshot {
   type: "snapshot";
+  upgrade?: {
+    active: boolean;
+    kind: "Road" | "Track";
+    valid: boolean;
+    reason: string;
+    cost: number;
+    distance: number;
+  };
   protocolVersion?: number;
   snapshotRevision?: number;
   capabilities?: Record<string, boolean>;
@@ -113,10 +152,33 @@ export interface PlayerSnapshot {
   };
   rail?: RailState;
   construction?: ConstructionState;
+  unlocks?: UnlockState;
+  difficulty?: "Easy" | "Normal" | "Hard" | string;
+  constructionCostMultiplier?: number;
+  maintenanceCostMultiplier?: number;
   roadElevation?: number;
   terrain?: TerrainState;
   development?: DevelopmentState;
   roadBuilder?: { assets?: RoadBuilderAsset[] };
+  inspection?: {
+    visible?: boolean;
+    id?: number;
+    kind?: "building" | "parcel" | "road" | "rail-track" | "station" |
+      "depot" | "service" | "utility" | "civic" | "municipality" | "none" | string;
+    title?: string;
+    subtitle?: string;
+    displayName?: string;
+    address?: string;
+    infoView?: string;
+    rows?: Array<{ label?: string; value?: string }>;
+    advancedRows?: Array<{ label?: string; value?: string }>;
+    reasons?: Array<{
+      problem?: string;
+      cause?: string;
+      action?: string;
+      severity?: "info" | "warning" | "critical" | string;
+    }>;
+  };
   [key: string]: unknown;
 }
 

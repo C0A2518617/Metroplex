@@ -127,7 +127,8 @@ AssetDocument make_document(const SeedDefinition& definition, std::size_t index)
             return index % 2U == 0U ? "brick001" : "wooddeck_used";
         case GrowableBuildingUse::Commercial:
             return index % 2U == 0U ? "granite_brown" : "terracotta_tile_dark";
-        case GrowableBuildingUse::Industrial: return "iron_plate";
+        case GrowableBuildingUse::Industrial:
+            return "wall_corrugated_zinc_bluegrey_02";
         case GrowableBuildingUse::Office:
             return index % 2U == 0U ? "marble-wonder" : "concrete001";
         default: return "concrete001";
@@ -151,12 +152,12 @@ AssetDocument make_document(const SeedDefinition& definition, std::size_t index)
     const auto structured_facade_texture = [&definition, index]() -> const char* {
         switch (definition.use) {
         case GrowableBuildingUse::Residential:
-            return index % 3U == 0U ? "wall_mortar_light_01" :
+            return index % 3U == 0U ? "wall_microtile_warm_02" :
                 (index % 3U == 1U ? "wall_siding_masonry_white_01" : "wall_tile_beige_01");
         case GrowableBuildingUse::Commercial:
-            return index % 2U == 0U ? "wall_tile_beige_01" : "wall_concrete_stained_01";
+            return index % 2U == 0U ? "wall_microtile_warm_02" : "wall_concrete_stained_01";
         case GrowableBuildingUse::Office:
-            return index % 2U == 0U ? "wall_mortar_light_01" : "wall_tile_beige_01";
+            return index % 2U == 0U ? "wall_mortar_light_01" : "wall_microtile_warm_02";
         default: return "concrete001";
         }
     }();
@@ -493,10 +494,10 @@ AssetDocument make_document(const SeedDefinition& definition, std::size_t index)
         const auto roof_y = roof_base + std::tan(pitch) * half_run * 0.5F;
         add_box("Gable roof left", {center_x - half_run * 0.5F, roof_y, center_z},
             {roof_width, 0.22F, roof_depth}, 1U, 1U, 1U, 1U);
-        document.objects.back().rotation_degrees[2] = -pitch_degrees;
+        document.objects.back().rotation_degrees[2] = pitch_degrees;
         add_box("Gable roof right", {center_x + half_run * 0.5F, roof_y, center_z},
             {roof_width, 0.22F, roof_depth}, 1U, 1U, 1U, 1U);
-        document.objects.back().rotation_degrees[2] = pitch_degrees;
+        document.objects.back().rotation_degrees[2] = -pitch_degrees;
     };
     const auto add_hip_roof = [&](float roof_base, float width, float depth,
         float center_x, float center_z, float pitch_degrees, float overhang) {
@@ -508,20 +509,20 @@ AssetDocument make_document(const SeedDefinition& definition, std::size_t index)
         const auto side_depth = depth * 0.72F;
         add_box("Hip roof left", {center_x - half_run * 0.5F, roof_y, center_z},
             {side_width, 0.22F, side_depth}, 1U, 1U, 1U, 1U);
-        document.objects.back().rotation_degrees[2] = -pitch_degrees;
+        document.objects.back().rotation_degrees[2] = pitch_degrees;
         add_box("Hip roof right", {center_x + half_run * 0.5F, roof_y, center_z},
             {side_width, 0.22F, side_depth}, 1U, 1U, 1U, 1U);
-        document.objects.back().rotation_degrees[2] = pitch_degrees;
+        document.objects.back().rotation_degrees[2] = -pitch_degrees;
         const auto cap_run = depth * 0.14F + overhang;
         const auto cap_depth = cap_run / std::cos(pitch);
         add_box("Hip roof front cap", {center_x, roof_y,
             center_z + side_depth * 0.5F + cap_run * 0.5F - overhang * 0.5F},
             {width * 0.66F, 0.22F, cap_depth}, 1U, 1U, 1U, 1U);
-        document.objects.back().rotation_degrees[0] = -pitch_degrees;
+        document.objects.back().rotation_degrees[0] = pitch_degrees;
         add_box("Hip roof rear cap", {center_x, roof_y,
             center_z - side_depth * 0.5F - cap_run * 0.5F + overhang * 0.5F},
             {width * 0.66F, 0.22F, cap_depth}, 1U, 1U, 1U, 1U);
-        document.objects.back().rotation_degrees[0] = pitch_degrees;
+        document.objects.back().rotation_degrees[0] = -pitch_degrees;
     };
     const auto add_mono_pitch_roof = [&](float roof_base, float width, float depth,
         float center_x, float center_z, float pitch_degrees, float overhang) {
