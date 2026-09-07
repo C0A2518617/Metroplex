@@ -482,6 +482,42 @@ void job_tests() {
     });
     jobs.wait_idle();
     CHECK(nested_wait_rejected.load(std::memory_order_relaxed));
+
+    jobs.submit_named("intentional failure", [] {
+        throw std::runtime_error("diagnostic payload");
+    });
+    bool named_failure_propagated = false;
+    try {
+        jobs.wait_idle();
+    } catch (const std::runtime_error& error) {
+        const std::string message = error.what();
+        named_failure_propagated = message.find("intentional failure") != std::string::npos &&
+            message.find("diagnostic payload") != std::string::npos;
+    }
+    CHECK(named_failure_propagated);
+
+    jobs.submit_named("polled failure", [] { throw 7; });
+    std::vector<metroplex::jobs::JobFailure> polled_failures;
+    const auto poll_deadline = std::chrono::steady_clock::now() + std::chrono::seconds{2};
+    while (polled_failures.empty() && std::chrono::steady_clock::now() < poll_deadline) {
+        polled_failures = jobs.take_failures();
+        std::this_thread::yield();
+    }
+    CHECK(polled_failures.size() == 1U);
+    if (!polled_failures.empty()) {
+        CHECK(polled_failures.front().name == "polled failure");
+        CHECK(polled_failures.front().message == "non-standard exception");
+    }
+
+    std::vector<std::function<void()>> invalid_batch;
+    invalid_batch.emplace_back([&counter] { counter.fetch_add(1000); });
+    invalid_batch.emplace_back();
+    bool invalid_batch_rejected = false;
+    try { jobs.submit_many(std::move(invalid_batch)); }
+    catch (const std::invalid_argument&) { invalid_batch_rejected = true; }
+    CHECK(invalid_batch_rejected);
+    jobs.wait_idle();
+    CHECK(counter == 64);
 }
 
 void chunk_world_tests() {

@@ -25,6 +25,7 @@
           <button class="title-action" data-title-control="MainNewGame">新しい都市</button>
           <button class="title-action" data-tutorial-library-open>チュートリアル</button>
           <button class="title-action" data-title-control="MainSettings">設定</button>
+          <button class="title-action" data-title-control="MainCredits">クレジット</button>
           <button class="title-action" data-title-control="MainQuit">デスクトップへ戻る</button>
           <div class="title-footer">METROPLEX CIVIC DESKTOP · SYSTEM READY</div>
         </div>
@@ -926,6 +927,21 @@
         <div class="system-row"><span class="system-label">オートセーブ間隔</span><div class="system-controls"><button class="system-btn" data-system-control="SettingsAutosaveDown">−</button><strong class="system-value" id="settingsAutosave">—</strong><button class="system-btn" data-system-control="SettingsAutosaveUp">＋</button></div></div>
         <div class="system-note" id="settingsSystemNote">変更は即時反映されます。F11でもフルスクリーンを切り替えられます。「保存」で次回起動時にも適用します。</div>
         <div class="system-actions"><button class="system-btn" data-system-control="SettingsBack">戻る</button><button class="system-btn primary" data-system-control="SettingsSave" id="settingsSystemSave">保存</button></div>
+      </div>
+    </div>
+  </section>
+  <section class="system-layer" id="creditsLayer" hidden role="dialog" aria-modal="true" aria-label="クレジット">
+    <div class="system-window" style="max-width:680px">
+      <div class="system-window-head"><span>Metroplex — Credits</span><span>クレジット</span></div>
+      <div class="system-window-body">
+        <div class="system-kicker">制作・素材・依存関係 / CREDITS &amp; LICENSES</div>
+        <div class="system-row"><span class="system-label">ゲーム・エンジン</span><strong>Metroplex project contributors</strong></div>
+        <div class="system-row"><span class="system-label">UIアイコン</span><strong>Tabler Icons — MIT License</strong></div>
+        <div class="system-row"><span class="system-label">Web UI</span><strong>Microsoft Edge WebView2 / React</strong></div>
+        <div class="system-row"><span class="system-label">音響</span><strong>Metroplex procedural SFX / credited source material</strong></div>
+        <div class="system-row"><span class="system-label">バージョン</span><strong id="creditsVersion">—</strong></div>
+        <div class="system-note">詳細な著作権表示と素材由来は、配布物の THIRD_PARTY_NOTICES.txt、licenses/、Audio-Provenance.txt に収録しています。</div>
+        <div class="system-actions"><button class="system-btn primary" data-system-control="SettingsBack">戻る</button></div>
       </div>
     </div>
   </section>

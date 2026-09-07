@@ -12,7 +12,6 @@ describe("rail line editor commands", () => {
 
     expect(postMessage).toHaveBeenCalledWith(expect.objectContaining({
       type: "railLine",
-      payload: { action: "back" },
       action: "back",
     }));
   });
@@ -25,7 +24,6 @@ describe("rail line editor commands", () => {
 
     expect(postMessage).toHaveBeenCalledWith(expect.objectContaining({
       type: "control",
-      payload: { name: "RailService" },
       name: "RailService",
     }));
   });

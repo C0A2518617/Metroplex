@@ -137,5 +137,3 @@ int main() {
     strips = {}; positions.update(strips);
     std::cout << "mesh visibility passed\n";
 }
-
-\n

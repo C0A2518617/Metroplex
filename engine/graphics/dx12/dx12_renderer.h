@@ -213,6 +213,9 @@ public:
     void resize(std::uint32_t width, std::uint32_t height);
     [[nodiscard]] std::unique_ptr<rhi::Buffer> create_buffer(const rhi::BufferDesc& description, std::span<const std::byte> initial_data = {}) override;
     void wait_idle() override;
+    // Deterministic shipping-test hook for the same error-reporting path used
+    // by Present, queue signaling, resize and fence timeouts.
+    void simulate_device_failure_for_test() const;
     [[nodiscard]] std::string_view backend_name() const noexcept override { return "DirectX 12"; }
 
     struct FrameMetrics {
@@ -371,6 +374,8 @@ private:
         std::uint64_t frame_serial,
         FrameMetrics& metrics);
     static void throw_if_failed(HRESULT result, const char* operation);
+    void throw_if_device_failed(HRESULT result, const char* operation) const;
+    void wait_for_gpu_fence(const char* operation) const;
 
     struct PendingDefaultCopy {
         ID3D12Resource* destination = nullptr;

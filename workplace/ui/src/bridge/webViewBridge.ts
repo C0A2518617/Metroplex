@@ -27,8 +27,8 @@ export function sendCommand(
     protocolVersion: UI_PROTOCOL_VERSION,
     requestId: ++requestId,
     type,
-    payload,
-    // Compatibility fields remain top-level while the native bridge migrates.
+    // Native commands intentionally stay flat. This keeps the host-side parser
+    // small and makes the exact accepted surface auditable.
     ...payload,
   };
   window.chrome?.webview?.postMessage(command);

@@ -808,6 +808,14 @@
       health:'Healthcare', education:'Education', road:'Roads', housing:'Housing',
       employment:'Employment', finance:'Finance', rail:'Rail'
     };
+    const compactRatio = ratio => {
+      if (!Number.isFinite(ratio) || ratio < 0) return '—';
+      if (ratio >= 99.5) return '>99×';
+      if (ratio >= 10) return `${Math.round(ratio)}×`;
+      if (ratio >= 2) return `${ratio.toFixed(1)}×`;
+      return `${Math.round(ratio * 100)}%`;
+    };
+    const detailedRatio = ratio => `${Math.round(Math.max(0, ratio) * 100).toLocaleString(english ? 'en-US' : 'ja-JP')}%`;
     statuses.slice(0, 12).forEach((status, index) => {
       const quality = Math.max(0, Math.min(1, Number(status.quality) || 0));
       const idle = Boolean(status.idle);
@@ -815,7 +823,7 @@
       const capacityRatio = status.capacityRatio == null ? NaN : Number(status.capacityRatio);
       const hasCapacity = ['power', 'water', 'sewage'].includes(status.key) &&
         Number.isFinite(capacityRatio) && capacityRatio >= 0;
-      const percent = `${Math.round((hasCapacity ? capacityRatio : quality) * 100)}%`;
+      const percent = compactRatio(hasCapacity ? capacityRatio : quality);
       const labelText = english ? (englishLabels[status.key] || status.label || 'City status') :
         (status.label || '都市状態');
       const servicePercent = `${Math.round(quality * 100)}%`;
@@ -829,8 +837,8 @@
       };
       let metricDetail = '';
       if (metricNames[status.key]) {
-        displayPercent = status.displayRatio != null && Number.isFinite(raw) ? `${Math.round(Math.max(0, raw) * 100)}%` : '—';
-        metricDetail = `${metricNames[status.key]} ${displayPercent}`;
+        displayPercent = status.displayRatio != null && Number.isFinite(raw) ? compactRatio(raw) : '—';
+        metricDetail = `${metricNames[status.key]} ${status.displayRatio != null && Number.isFinite(raw) ? detailedRatio(raw) : '—'}`;
         if (status.key === 'road') state = raw < 0.8 ? 'ok' : raw <= 1 ? 'warn' : 'danger';
         if (status.key === 'housing') state = 'idle'; // Demand is an opportunity, not a service failure.
       }

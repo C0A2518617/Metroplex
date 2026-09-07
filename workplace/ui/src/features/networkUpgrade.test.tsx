@@ -81,7 +81,7 @@ describe("network upgrade controls", () => {
     expect(button(tree, "Upgrade").props["aria-pressed"]).toBe(false);
     button(tree, "Upgrade").props.onClick?.();
     expect(postMessage).toHaveBeenLastCalledWith(expect.objectContaining({
-      type: "networkUpgrade", payload: { kind: "Road", enabled: true },
+      type: "networkUpgrade", kind: "Road", enabled: true,
     }));
 
     authoritativeSnapshotStore.set(snapshot({ upgrade: upgrade("Road") }));
@@ -91,7 +91,7 @@ describe("network upgrade controls", () => {
     expect(buttons(tree).some((entry) => textContent(entry.props.children).includes("Straight"))).toBe(false);
     button(tree, "Upgrade").props.onClick?.();
     expect(postMessage).toHaveBeenLastCalledWith(expect.objectContaining({
-      type: "networkUpgrade", payload: { kind: "Road", enabled: false },
+      type: "networkUpgrade", kind: "Road", enabled: false,
     }));
   });
 
@@ -100,7 +100,7 @@ describe("network upgrade controls", () => {
     button(trayTree(RoadsTray), "Collector").props.onClick?.();
     expect(postMessage).toHaveBeenCalledTimes(1);
     expect(postMessage).toHaveBeenLastCalledWith(expect.objectContaining({
-      type: "control", payload: { name: "RoadCollector" },
+      type: "control", name: "RoadCollector",
     }));
     expect(button(trayTree(RoadsTray), "Upgrade").props["aria-pressed"]).toBe(true);
   });
@@ -117,7 +117,7 @@ describe("network upgrade controls", () => {
     expect(textContent(tree)).toContain("12 roads · 144 × 96 m");
     button(tree, "96m").props.onClick?.();
     expect(postMessage).toHaveBeenLastCalledWith(expect.objectContaining({
-      type: "roadGridSpacing", payload: { spacing: 96 },
+      type: "roadGridSpacing", spacing: 96,
     }));
   });
 
@@ -130,12 +130,12 @@ describe("network upgrade controls", () => {
     button(tree, "Single track").props.onClick?.();
     expect(postMessage).toHaveBeenCalledTimes(1);
     expect(postMessage).toHaveBeenLastCalledWith(expect.objectContaining({
-      type: "railTrackConfig", payload: { tracks: 1, elevation: "Elevated" },
+      type: "railTrackConfig", tracks: 1, elevation: "Elevated",
     }));
     expect(button(trayTree(TransportTray), "Upgrade").props["aria-pressed"]).toBe(true);
     button(tree, "Upgrade").props.onClick?.();
     expect(postMessage).toHaveBeenLastCalledWith(expect.objectContaining({
-      type: "networkUpgrade", payload: { kind: "Track", enabled: false },
+      type: "networkUpgrade", kind: "Track", enabled: false,
     }));
   });
 
@@ -145,7 +145,7 @@ describe("network upgrade controls", () => {
     expect(button(tree, "Upgrade").props["aria-pressed"]).toBe(false);
     button(tree, "Upgrade").props.onClick?.();
     expect(postMessage).toHaveBeenLastCalledWith(expect.objectContaining({
-      type: "networkUpgrade", payload: { kind: "Track", enabled: true },
+      type: "networkUpgrade", kind: "Track", enabled: true,
     }));
   });
 
@@ -153,7 +153,7 @@ describe("network upgrade controls", () => {
     authoritativeSnapshotStore.set(snapshot({ upgrade: upgrade("Track") }));
     button(trayTree(TransportTray), "Stations & Depot").props.onClick?.();
     expect(postMessage).toHaveBeenLastCalledWith(expect.objectContaining({
-      type: "networkUpgrade", payload: { kind: "Track", enabled: false },
+      type: "networkUpgrade", kind: "Track", enabled: false,
     }));
     authoritativeSnapshotStore.set(snapshot({ upgrade: upgrade("Track", false) }));
     const tree = trayTree(TransportTray);

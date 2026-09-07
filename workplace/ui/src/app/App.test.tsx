@@ -27,7 +27,6 @@ describe("feature controller", () => {
     expect(postMessage).toHaveBeenCalledTimes(1);
     expect(postMessage).toHaveBeenCalledWith(expect.objectContaining({
       type: "control",
-      payload: { name: "CloseContext" },
       name: "CloseContext",
     }));
     expect(toggleClass).toHaveBeenLastCalledWith("modular-construction-open", false);

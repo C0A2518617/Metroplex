@@ -1,5 +1,7 @@
 #pragma once
 
+#include "engine/shipping/build_info.h"
+
 #include "engine/game/game_session.h"
 
 #include <filesystem>
@@ -13,7 +15,7 @@ enum class ProductEdition : std::uint8_t { Full, Demo };
 struct SaveMetadata {
     ProductEdition product_edition = ProductEdition::Full;
     GameMode game_mode = GameMode::Standard;
-    std::string build_version = "1.0.0";
+    std::string build_version = std::string(shipping::build_version);
     std::uint32_t save_version = 5U;
 };
 

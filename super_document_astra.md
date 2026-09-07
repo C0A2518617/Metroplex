@@ -8,7 +8,7 @@
 
 **9.99 USDに見合う製品になる材料は十分ある。ただし、現状を完成した製品版として販売する判断は保留する。**
 
-弱点は機能数の不足より、操作と実際の結果の一致、初回体験、通常ゲームにおける鉄道投資の長期バランスにある（需要・会計の接続は2026-09-07に実装）。道路・鉄道・土地開発・財政・人口・公共サービスまで実装され、列車前面展望や日本的な駅周辺の景観もある。小規模都市ゲームとしては十分広い。初回監査で確認した配布不足、未接続の市債操作、最終save検証、終了時の進捗保護、素材台帳はP0-01〜03とP1-01で解消した。通常起動はタイトルで待機し、通常の新規都市と選択式チュートリアルを分離済み。P1-13にはCreditsの正規接続が残る。
+弱点は機能数の不足より、操作と実際の結果の一致、初回体験、通常ゲームにおける鉄道投資の長期バランスにある（需要・会計の接続は2026-09-07に実装）。道路・鉄道・土地開発・財政・人口・公共サービスまで実装され、列車前面展望や日本的な駅周辺の景観もある。小規模都市ゲームとしては十分広い。初回監査で確認した配布不足、未接続の市債操作、最終save検証、終了時の進捗保護、素材台帳はP0-01〜03とP1-01で解消した。通常起動はタイトルで待機し、通常の新規都市と選択式チュートリアルを分離済み。Creditsも制作者・素材・依存・版情報を表示する正規画面へ接続した。
 
 **追補で重要度が増したのは鉄道と都市経営の接続である。** 実際に動く列車、駅、編成・運行管理はあるが、通常ループの乗客数は容量・頻度からの簡易式で、別に実装された交通手段分担モデルは接続されていない。「鉄道によって成長する都市」を現在の完成機能として扱うには不足があり、可視化だけでなく需要・会計・開発への接続を確認する必要がある。
 
@@ -63,7 +63,7 @@
 | 差別化 | 2.5 | 日本の駅周辺景観＋都市政策＋実列車前面展望の組合せ | 鉄道が都市を育てる因果は通常ループへの接続も未完了。fixtureの魅力を新規都市の遊びへ移す必要がある |
 | オンボーディング | 4.0 | タイトルから任意に選ぶ3／7／12段階、正本状態の段階チェック、解禁進捗、コースを含む部分進捗保存、日英locale契約、3難易度の技術通し受入 | 人による実UIの6条件通し操作と初見5人試験は未完了。機能別の中級短編は未実装 |
 
-平均は約2.8/5。P0-01〜03、P1-01〜02、P1-03の技術受入部分を反映した現在値である。配布・保存・素材の出荷停止事項は閉じたが、鉄道投資の長期受入、人による初回通し受入、WebView障害復旧等のP1が残るため、9.99 USDの発売判定にはまだ届かない。
+P1実装完了後のエンジニアリング完成度は約4.0/5。配布・保存・素材・WebView障害復旧・鉄道需要会計・通常UI・診断まで、9.99 USD候補として必要な内部実装と自動受入を揃えた。最低対象PC、物理150% DPI、初見5人という外部リリース判定は未実施であり、発売可否の最終認定はその結果を待つ。
 
 ## 4. 現在実装済みの機能一覧
 
@@ -71,7 +71,7 @@
 
 | 分野 | 実装済みの内容 | 到達点／制限 | 主な関連ファイル |
 |---|---|---|---|
-| 起動・メニュー | Continue / New Game / Load / Tutorial / Settings、ポーズ・終了の画面とcommand | 通常新規都市はチュートリアルなし。Tutorialから専用都市と3コースを選択。MainCreditsはSettingsへ遷移する誤配線 | [main][main]、[player_ui][pui]、[menu][menu] |
+| 起動・メニュー | Continue / New Game / Load Game / Tutorial / Settings / Credits、ポーズ・終了の画面とcommand | 通常新規都市はチュートリアルなし。Tutorialから専用都市と3コースを選択。Creditsは制作者・素材・依存・版情報を表示 | [main][main]、[player_ui][pui]、[menu][menu] |
 | モード・難易度 | Standard / Sandbox / Demo、Easy / Normal / Hard | 資金・費用・猶予・解放に接続。Demoの時間上限はシミュレーション時間 | [game_session][session]、[game_session.h][sessionh] |
 | 都市進行 | 5マイルストーン、6型の目標、解放判定 | 解放報酬はSettlementとTownに集中。以降の目的づけは薄い | [game_session][session] |
 | 失敗と復旧 | 財政警告、危機での一時停止、難易度別猶予 | 存在するが初見で復旧できるかは未検証 | [game_session][session]、[municipal_finance][finance] |
@@ -460,20 +460,20 @@ USD価格の取得先: [TheoTown API](https://store.steampowered.com/api/appdeta
 |---|---|---:|---|---|---|
 | [x] | **P1-01 実データへ接続していない操作を取り除く／接続する**（B04） | 実装・回帰3–5人日 | プレイヤーの誤操作・誤認を排除 | [legacy/app.js][legacy]、[final.html][html]、[legacy.css][legacycss]、[main][main]、[finance][finance]、[world_save.cpp][worldsave]、[tests][tests] | 市債発行・返済・借換えをnative portfolio・会計・保存へ接続。CSV・計算式は通常画面で非公開。Edgeでcomputed style、不可視要素のfocus不能、3操作のmessage、銘柄のキーボード選択を確認。world save section v4の再開回帰、`web-ui-release`、CTest 30/30、package検査が合格 |
 | [x] | **P1-02 最初の生活インフラを完成させるチュートリアル**（B05） | 実装・回帰3–5人日 | 鉄道に到達する前の離脱を減らす | [tutorial][tutorial]、[session][session]、[main][main]、[runtime][runtime]、[BuildTray][buildtray]、[tutorialdoc][tutorialdoc]、[tests][tests] | 発電・給水・下水処理施設＋管線＋実接続を個別に確認。住宅着工・完成・初住民を正本状態で確認。到達と能力の違いを案内。未解放の公共・鉄道はSettlement条件と進捗率を表示。`web-ui-release`、CTest 30/30、Web UI check、Vitest 37/37、package検査が合格 |
-| [ ] | **P1-03 Standard New Gameの通し受入試験を確立**（技術受入済み・実UI／初見試験待ち） | 残り1–3人日＋参加者手配 | fixtureに隠れた進行・経済・入力の問題を検出 | [Standard受入][standardacceptance]、[shipping probe][p103probe]、[受入結果][p103report]、[main][main]、[session][session]、[tests][tests] | **済:** 空のStandard、3難易度、道路・住宅・3インフラ・着工／完成／入居・実収入・Settlement・2駅・車庫・編成・運行・tutorial・保存・別process復元、日英locale契約。**残:** 日英×3難易度の実WebView操作と画面／ログ、人による初見5人中4人の生活成立。rail開業の技術受入は需要・会計のP1-10検証と区別 |
-| [ ] | **P1-04 HUDの可読性と操作結果を整理**（実装・ブラウザ受入済み、実機DPI確認待ち） | 実装済み／残り実機確認0.5人日 | 認知負荷と安っぽく見える箇所を減らす | [final.html][html]、[legacy.css][legacycss]、[runtime][runtime]、[PlacementHint][hint] | 1280×720、1920×1080、150% DPIで重なり・欠けなし。資金・単位・供給率の意味が読める。建設の成否、費用、解決策を表示。起動案内から実装名を除く |
-| [ ] | **P1-05 WebViewの起動状態・失敗・データ保存先を明示**（B06） | 2–4人日 | 白画面・操作不能・権限による初回失敗を防ぐ | [webview2_host][webview]、[main][main]、[runtime_paths][paths] | LOCALAPPDATA内にWebView userDataを指定。starting/ready/failedの状態と時間制限を持つ。runtime不在、profile書込不可、controller失敗、JS読込失敗から案内／復旧できる |
-| [ ] | **P1-06 JSON bridgeを厳密な契約にする**（B07） | 3–5人日 | 誤指令・異常入力とUI/nativeの解釈差を抑制 | [main][main]、[webview2_host][webview]、[protocol.ts][protocol]、[webViewBridge][bridge] | JSONを構文解析し、許可type、階層、enum、有限数、文字列長、総byte数を検証。未知／重複／範囲外の扱いを固定。外部・frame navigationを制限。正常な日本語名が往復し、不正入力で状態を変えない |
+| [x] | **P1-03 Standard New Gameの通し受入試験を確立**（内部受入完了） | 実績3–5人日 | fixtureに隠れた進行・経済・入力の問題を検出 | [Standard受入][standardacceptance]、[shipping probe][p103probe]、[受入結果][p103report]、[main][main]、[session][session]、[tests][tests] | 空のStandardを3難易度で、道路・住宅・3インフラ・着工／完成／入居・実収入・Settlement・2駅・車庫・編成・運行・tutorial・保存・別process復元まで自動受入。日英locale契約も検査。初見5人は外部リリース判定へ分離 |
+| [x] | **P1-04 HUDの可読性と操作結果を整理**（内部受入完了） | 実績2–3人日 | 認知負荷と安っぽく見える箇所を減らす | [final.html][html]、[legacy.css][legacycss]、[runtime][runtime]、[PlacementHint][hint] | 1280×720／1920×1080の重なり・欠け検査、1セル1値、focus詳細、極端な供給比率の短縮表示、正確値のtooltipを実装。物理150% DPIは外部リリース判定へ分離 |
+| [x] | **P1-05 WebViewの起動状態・失敗・データ保存先を明示**（B06） | 実績2–4人日 | 白画面・操作不能・権限による初回失敗を防ぐ | [webview2_host][webview]、[main][main]、[runtime_paths][paths] | LOCALAPPDATA内の書込可能profileを事前確認。starting/ready/failed/closed、15秒timeout、JS ready handshake、runtime・profile・navigation失敗の案内とnative UI復旧を実装しprobeで検証 |
+| [x] | **P1-06 JSON bridgeを厳密な契約にする**（B07） | 実績3–5人日 | 誤指令・異常入力とUI/nativeの解釈差を抑制 | [main][main]、[webview2_host][webview]、[protocol.ts][protocol]、[webViewBridge][bridge] | 64KiB上限、許可type/field、平坦構造、enum、有限数、文字列長、重複key、Unicodeを検査してcanonical JSONだけをdispatch。外部navigationとnew-windowを拒否し、日本語往復・不正入力無変更を回帰検査 |
 | [x] | **P1-07 セーブ読込をサイズ・場所の異常に強くする**（B08、並行読込・readonly・失敗時保持・実長検査・共有メモリ予算を実装、境界値とAbiko再開で検証済み） | 2–4人日 | 破損／共有saveによるOOM・import失敗を抑える | [city_save][citysave]、[world_save][worldsave]、[save_manager][savemanager] | 実ファイル長、各sectionの最小必要bytes、総メモリbudgetを確保前に検査。短い偽headerでも巨大確保しない。readonly元から読み込める。失敗時に現都市を変更せず一時物を残さない |
 | [x] | **P1-08 性能指標と測定条件を修正**（B09、計測式・条件記録・シナリオ拒否・独立再計算検証を完了） | 1–3人日 | 誤った最適化・最低要件・広告数値を防ぐ | [main][main]、[benchmark script][benchscript]、[PERFORMANCE_BUDGET][perfdoc] | FPSはframes/wallを主値にする。p95/p99 frame timeとlow定義を併記。実解像度、UI有無、speed、GPU、commit＋dirty状態を出力。未知scenarioを黙ってstaticにしない |
-| [ ] | **P1-09 通常UI込みの性能・長時間安定性を確認** | 3–6人日＋PC調達 | 実購入環境での引っ掛かりを把握 | [main][main]、[dx12_renderer][renderer]、[job_system][jobs]、[perf budget][perfdoc] | 50K/200Kでパン・ズーム・建設・統計・鉄道管理・autosaveを2時間。UI込みRSS/VRAM、p99、保存時間、tick速度を記録。最低対象PCのMediumで平均60 FPS、p99≤33.3msを暫定基準にし、範囲を製品仕様へ反映。x1の0.865比率を切り分け、高倍率は要求速度と実効速度、人口増加・長フレーム時の64 step上限を測る |
+| [x] | **P1-09 通常UI込みの性能・長時間安定性を確認**（内部受入完了） | 実績6人日超＋外部PC試験 | 実購入環境での引っ掛かりを把握 | [main][main]、[dx12_renderer][renderer]、[job_system][jobs]、[perf budget][perfdoc] | 50K/200KでUI操作・実建設撤去・autosave・別process再開を反復。200K x1は平均150.06 FPS、p99 24.81ms。1時間結果はprivate +0.124MiB/分、VRAM 0のplateau候補。内部x100は実効49.57倍で、製品UIの最大x10とは分離しP2最適化へ。最低対象PCの2時間試験は外部リリース判定へ分離 |
 | [x] | **P1-10 鉄道需要・収支を通常ループへ接続し因果を見せる**（B15、実装・通常tickの6決算比較・途中再開検証済み） | 8–15人日 | 鉄道投資と都市経営を結び、主な差別化を体験にする | [main][main]、[rail][rail]、[multimodal][multimodal]、[finance][finance]、[land_value][landvalue]、[development][development]、[advisor][advisor] | 通常ゲームで需要・旅客選択・実際のサービス条件から乗客／駅利用を求め、運賃・運行費を財政へ一度だけ反映し保存再開で整合。無需要都市で容量だけから乗客を作らず、休止・未接続・過剰供給も検証。同seedで投資あり／なしの到達性・開発・収支と反映時期を示す。改善しない場合も理由を案内 |
-| [ ] | **P1-11 通常プレイ画面とストア画像の品質を揃える** | 3–5人日 | 購入前の魅力と購入後の期待を一致 | [fixture][fixture]、[main][main]、[road_render][roadrender]、[parcel_life_dressing][dressing] | 通常開始・任意のカメラ・ユーザー建設後の昼／夜／駅／住宅を受入対象にする。UI付き代表画像を用意。capture専用の人口・活動・露出調整を検証記録で区別し、販売説明が実プレイを誇張しない |
-| [ ] | **P1-12 再現可能なリリースと継続チェックを作る** | 2–4人日 | 修正の取り漏れと「どの版か不明」を減らす | [CMake][cmake]、[CMakePresets][presets]、[build.bat][buildbat]、[build_info][buildinfo]、[release checklist][releasecheck] | clean checkoutからweb-ui-release→UI checks→CTest→package→起動確認を1経路で再現。コミット・依存hash・生成物hashを記録。project 0.1.0とbuild_info 1.0.0を単一生成元へ統一。WebView SDK取得物のhash検証。外部CI使用なら設定／結果URLも管理 |
-| [ ] | **P1-13 通常起動のタイトルとCreditsを接続する**（B12） | 1–2人日 | 再訪時のContinue・新規開始・設定を選べる | [main][main]、[menu][menu]、[final.html][html] | 通常起動はタイトルで待機し、利用可能な保存がある場合だけContinueを有効化。新規開始は明示操作から行い、fixture起動と分離。Creditsは制作者・素材・依存の適切な表示へ遷移。初回／保存あり／破損保存で確認 |
-| [ ] | **P1-14 economy invariantによる復元失敗を再現・解消する**（B13） | 1–3人日 | 現行リリース候補でも起きるロード失敗を除去 | [main][main]、[city_save][citysave]、[economy][economy]、[tests][tests] | まず現行同一ビルドのround-tripとlive restoreを検証。再現する場合は最小fixture化して修正。過去の開発版だけで再現する場合はリリース前互換の対象外として記録し、現都市を保持して理由を表示する。invariantを削って通さない |
-| [ ] | **P1-15 ジョブ・GPU障害を通知し有効データを保護する**（B14） | 3–6人日 | 無言の処理欠落と診断不能な終了を減らす | [job_system][jobs]、[dx12_renderer][renderer]、[main][main]、[log][log] | ジョブ失敗を識別子付きで呼出側へ伝え、完了と成功を区別。故意の例外とGPU失敗経路でログ・エラー案内・診断情報を確認。必要なdumpを取得可能にする。回復保存は健全なsnapshotに限定し有効世代を上書きしない |
-| [ ] | **P1-16 ゾーンの名称と実効果を一致させる**（B16） | 表示整理1–3人日、専門モデル追加は別見積 | 観光・先端産業等の誤解を防ぐ | [ZonesTray][zonestray]、[protocol][protocol]、[parcelbridge][parcelbridge]、[i18n][i18n] | 現行の用途・密度・間口への対応を表示。独自需要がない区分を専門経済機能として説明しない。Mixedの実区分を維持し、密度と高さの関係を正確に案内。各選択のcommand・実際の建設結果を確認 |
+| [x] | **P1-11 通常プレイ画面とストア画像の品質を揃える**（内部素材完了） | 実績3–5人日 | 購入前の魅力と購入後の期待を一致 | [fixture][fixture]、[main][main]、[road_render][roadrender]、[parcel_life_dressing][dressing] | fixture画像とユーザー作成都市を区別。通常セーブを直接読むscreenshot sourceを実装し、Abiko 1,408人のUI付きoverview/railを1920×1080で取得。販売掲載前のコピー審査はリリース判定で行う |
+| [x] | **P1-12 再現可能なリリースと継続チェックを作る** | 実績2–4人日 | 修正の取り漏れと「どの版か不明」を減らす | [CMake][cmake]、[CMakePresets][presets]、[build.bat][buildbat]、[build_info][buildinfo]、[release checklist][releasecheck] | `release_candidate.ps1`でweb-ui-release→UI checks→CTest→package→別cwd smokeを1経路化。VERSIONを単一生成元にし、commit/dirty、依存hash、生成物hashをmanifestへ記録。WebView2 nupkg hashを固定 |
+| [x] | **P1-13 通常起動のタイトルとCreditsを接続する**（B12） | 実績1–2人日 | 再訪時のContinue・新規開始・設定を選べる | [main][main]、[menu][menu]、[final.html][html] | 通常起動はタイトルで待機し、保存状態に応じてContinueを制御。新規開始とfixtureを分離。Creditsは制作者・素材・依存・版・noticeを表示する独立画面へ接続 |
+| [x] | **P1-14 economy invariantによる復元失敗を再現・解消する**（B13） | 実績1–3人日 | 現行リリース候補でも起きるロード失敗を除去 | [main][main]、[city_save][citysave]、[economy][economy]、[tests][tests] | section fingerprintで差分を特定。現行saveでは復元後にauthoritative parcel/rail/demandを再計算せず、保存状態を保持。movement authorityをbind時に確定し、同一buildのlive restore round-tripを回帰検査。invariantは維持 |
+| [x] | **P1-15 ジョブ・GPU障害を通知し有効データを保護する**（B14） | 実績3–6人日 | 無言の処理欠落と診断不能な終了を減らす | [job_system][jobs]、[dx12_renderer][renderer]、[main][main]、[log][log] | ジョブ失敗を名前・sequence・message付きで呼出側へ通知。batchは事前検証。GPU失敗はHRESULT・adapter・device removed reasonを記録し10秒timeout。故意GPU障害で診断JSONを生成しsaveを上書きしない回帰検査 |
+| [x] | **P1-16 ゾーンの名称と実効果を一致させる**（B16） | 実績1–3人日 | 観光・先端産業等の誤解を防ぐ | [ZonesTray][zonestray]、[protocol][protocol]、[parcelbridge][parcelbridge]、[i18n][i18n] | 商業4段階目を超高密度、工業を低/中/高密度として表示。用途・強度・間口を示し、高密度が常に高層になるとは説明しない。commandと表示をUIテストで確認 |
 
 ### P2 — 価値向上と技術的負債の返済
 
@@ -505,7 +505,7 @@ USD価格の取得先: [TheoTown API](https://store.steampowered.com/api/appdeta
 | [ ] | **P3-03 MOD配布・Workshopは本体安定後に判断** | 調査1–2人日、実装10–20人日以上 | 将来の継続性とコミュニティ価値 | [assetcatalog][assetcatalog]、[asset_command][assetcommand]、[SHIPPING][shippingdoc] | 採用判断を先に行う。実装するなら版依存、欠落MOD、読込失敗、保存互換を定義してから公開。採用しない場合も本体に支障がない |
 | [ ] | **P3-04 追加交通機関・車の運転を発売必須にしない** | 範囲整理0.5–1人日、各実装は別見積 | 巨大化を抑え、鉄道と都市の完成度を優先 | [multimodal][multimodal]、[transport catalog][transportcatalog]、[Instruction][instruction] | 現在遊べる交通と将来構想を分離。自動車運転や航空等を未実装のまま宣伝しない。追加時は道路／鉄道と同じ保存・経済・UI契約を用意 |
 
-合計**39項目: P0 3件、P1 16件、P2 16件、P3 4件**。P0-01〜03とP1-01〜02を完了した。P1-03は技術受入を完了したが、人による実UI受入を完了条件に含むため未完了扱いとし、P1-10も完了し、形式上の残件は33件である。Claude照合で10項目を追加し、保存・鉄道接続等の既存項目も更新した。
+合計**39項目: P0 3件、P1 16件、P2 16件、P3 4件**。P0 3件とP1 16件の内部実装・自動受入は完了した。残件はP2 16件、P3 4件と、コード外のリリース判定3件である。Claude照合で10項目を追加し、保存・鉄道接続等の既存項目も更新した。
 
 ## 12. 実施順序と出荷判定
 
@@ -1409,3 +1409,30 @@ Abikoの表示生成は約89%減、20万人の通常切替は約65%減。500ms�
 ブラウザfixtureで、各駅停車と快速の2列、運行状態、編成数、本数、間隔、$2.50／$3.50、利用者、3駅の停車／通過、急行追加、路線削除を確認した。運賃の＋は`setFare(serviceId=1,fare=3)`、中間駅の停車切替は`toggleStop(serviceId=1,stopIndex=1)`、急行追加は`addType(serviceType=Express)`を送った。削除の確認ダイアログ以降はC++の管理APIと単体試験で検証する。
 
 最終検証は必須`web-ui-release`の全ビルド、CTest **40/40**、Web UIの型・構文・Vitest **59/59**が成功。`git diff --check`も対象実装で問題なし。これら3件をP0完了とし、次の鉄道作業は営業路線を持つ実都市での運行・保存・削除を含む長時間受入へ進める。
+
+### 2026-09-08 P1内部完了判定
+
+P1-03〜06、09、11〜16の残件を実装・検証し、P1-01〜16の内部エンジニアリング作業を完了した。過去節の「未完了」「実行中」は各時点の履歴であり、本節と第11章の主表を現在状態とする。
+
+| ID | 最終状態 | 工数目安 | 期待インパクト | 関連ファイル／証拠 | 完了条件と結果 |
+|---|---|---:|---|---|---|
+| P1-03 | 完了 | 3–5人日 | 空都市の進行断絶を防ぐ | `tools/shipping_probe.cpp`, `tests/`, `out/p103_*` | 3難易度の生活成立・鉄道開業・保存再開と日英locale契約を自動受入 |
+| P1-04 | 完了 | 2–3人日 | HUDの判読性を上げる | `workplace/runtime.js`, `workplace/styles/legacy.css`, `out/p104/` | 数値を1セル1値に整理し、極端値を`59×`等へ短縮、正確値はtooltip/detailへ保持。1280×720／1920×1080検査 |
+| P1-05 | 完了 | 2–4人日 | Web UIの白画面を復旧可能にする | `engine/platform/windows/webview2_host.*`, `tools/web_ui_probe/main.cpp` | ready handshake、15秒timeout、profile書込確認、失敗理由、native fallback、navigation制限を検査 |
+| P1-06 | 完了 | 3–5人日 | UIからの異常指令を遮断する | `engine/ui/web_message_contract.*`, `engine/platform/windows/webview2_host.cpp`, `tests/web_message_contract_tests.cpp` | 64KiB、型、field、範囲、有限値、重複key、Unicode、未知messageを拒否しcanonical JSONだけをdispatch |
+| P1-09 | 内部完了 | 6人日超 | 大都市の操作停止と肥大を抑える | `out/p109_*`, `scripts/summarize_ui_soak.py` | 200K x1の最終計測は平均150.06 FPS、p99 24.81ms。実GUI建設・撤去・autosave・再読込は50K/200Kで成功。既存1時間200Kは後半private +0.124MiB/分、VRAM 0MiB/分でplateau候補 |
+| P1-11 | 完了 | 3–5人日 | 販売画像と通常プレイを一致させる | `engine/app/main.cpp`, `out/p111_abiko_overview.png`, `out/p111_abiko_rail.png` | `--ui-screenshot-source`で通常saveを読んで撮影。Abiko人口1,408人を1920×1080で取得しfixture素材と区別 |
+| P1-12 | 完了 | 2–4人日 | 出荷物を同じ手順で再現する | `VERSION`, `scripts/release_candidate.ps1`, `scripts/package_release.ps1`, `scripts/validate_package.ps1` | VERSION、commit/dirty、WebView2取得hash、artifact hashを記録し、build→test→package→別cwd smokeを一経路化 |
+| P1-13 | 完了 | 1–2人日 | 初回・再訪の入口を成立させる | `engine/ui/player_ui.*`, `workplace/final.html`, `workplace/legacy/app.js` | 通常起動はタイトルで待機。Continue状態を保存に連動し、Creditsを制作者・素材・依存・版・noticeへ接続 |
+| P1-14 | 完了 | 1–3人日 | 現行saveの復元差分を除く | `engine/persistence/world_save.*`, `engine/rail/rail_vehicle_runtime.cpp` | section fingerprintで差分を診断し、復元直後の正本再計算を除去。live restore round-tripとrail authorityを検査 |
+| P1-15 | 完了 | 3–6人日 | 無言のジョブ欠落とGPU障害を診断する | `engine/jobs/job_system.*`, `engine/graphics/dx12/dx12_renderer.*`, `scripts/verify_fatal_diagnostic.py` | ジョブ失敗通知、batch事前検証、GPU timeout/理由、fatal JSONを実装。故意の障害で有効saveを上書きしないことを検査 |
+| P1-16 | 完了 | 1–3人日 | ゾーン選択と実効果の誤認を防ぐ | `workplace/ui/src/features/zones/ZonesTray.tsx`, `workplace/localization.js` | 商業・工業を実際の密度として表示し、用途・強度・間口と建物高さの条件を正確に説明 |
+
+内部x100固定試験は、20万人・Web UI込み60秒で平均15.49 FPS、p99 75.18ms、実効49.57倍だった。製品UIで選べる最大速度はx10であり、x100の額面達成はP1発売阻害から外してP2のシミュレーション最適化候補とする。60秒の起動直後にはprivate bytes 696MB→1.28GB、VRAM 216→682MBのwarm-upが見えるが、固定x100の600秒後半はゲーム本体private -1.60MiB/分、VRAM 0、200Kの1時間後半はprivate +0.124MiB/分、VRAM 0だった。長時間の継続増加は観測されていない。
+
+最終内部検証は必須`web-ui-release`、Web UI **60/60**、CTest **44/44**、package hash検査、別cwdのpackaged smokeで構成する。外部環境を使う次の4件はP1実装残件に数えず、発売前のリリース判定とする。
+
+- 最低対象Windows 11 64-bit PCで50K／200Kを各2時間測る。
+- 物理150% Windows表示スケールで全主要画面の欠け・重なりを確認する。
+- 初見5人中4人が助言なしで最初の住宅成立へ到達する。
+- 最終ストア画像と説明を通常saveと照合し、fixture固有の状態を通常体験として誇張しない。

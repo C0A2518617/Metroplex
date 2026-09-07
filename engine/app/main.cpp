@@ -2162,6 +2162,7 @@ std::optional<metroplex::ui::UiControlId> web_ui_control(std::string_view name) 
     if (name == "MainContinue") return MainContinue;
     if (name == "MainNewGame") return MainNewGame;
     if (name == "MainSettings") return MainSettings;
+    if (name == "MainCredits") return MainCredits;
     if (name == "MainQuit") return MainQuit;
     if (name == "DemoContinueToFull") return DemoContinueToFull;
     if (name == "DemoExit") return DemoExit;
@@ -2203,6 +2204,7 @@ std::string_view web_ui_screen_name(metroplex::ui::UiScreen screen) noexcept {
     case RailServices: return "RailServices";
     case Notifications: return "Notifications";
     case Settings: return "Settings";
+    case Credits: return "Credits";
     case MainMenu: return "MainMenu";
     case PauseMenu: return "PauseMenu";
     case ExitMenu: return "ExitMenu";
@@ -2364,6 +2366,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         if (const auto value = argument_value(L"--ui-screenshot="); !value.empty())
             ui_screenshot_path = value;
         const auto ui_screenshot_view = argument_value(L"--ui-screenshot-view=");
+        const auto ui_screenshot_source = argument_value(L"--ui-screenshot-source=");
         const bool borderless_fullscreen_requested =
             arguments.find(L"--borderless") != std::wstring::npos ||
             !ui_screenshot_path.empty();
@@ -2390,11 +2393,14 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 "ui-screenshot cannot be combined with a headless or no-UI capture mode");
         if (!ui_screenshot_view.empty() && ui_screenshot_path.empty())
             throw std::runtime_error("ui-screenshot-view requires ui-screenshot");
+        if (!ui_screenshot_source.empty() && ui_screenshot_path.empty())
+            throw std::runtime_error("ui-screenshot-source requires ui-screenshot");
         if (!ui_screenshot_view.empty() && ui_screenshot_view != L"land-price" &&
             ui_screenshot_view != L"traffic" && ui_screenshot_view != L"utilities" &&
             ui_screenshot_view != L"selection" &&
             ui_screenshot_view != L"selection-analysis" &&
-            ui_screenshot_view != L"selection-road")
+            ui_screenshot_view != L"selection-road" &&
+            ui_screenshot_view != L"rail")
             throw std::runtime_error("unknown ui-screenshot-view");
 #if !defined(METROPLEX_WEB_UI_AVAILABLE)
         if (!ui_screenshot_path.empty())
@@ -2594,6 +2600,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         std::deque<std::string> web_ui_messages;
         platform::windows::WebView2Host web_ui;
         bool web_ui_enabled = false;
+        bool web_ui_failure_reported = false;
+        std::string web_ui_startup_error;
 #endif
         if (!window.create(L"Metroplex", shipping_settings.width, shipping_settings.height, [&](std::uint32_t width, std::uint32_t height) {
                 renderer.resize(width, height);
@@ -2610,6 +2618,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         window.set_input_enabled(!playable_city_capture && !catalog_visual_capture &&
             !japan_night_capture && ui_icon_capture_path.empty());
         renderer.initialize(window.native_handle(), window.width(), window.height());
+        if (arguments.find(L"--simulate-gpu-failure") != std::wstring::npos)
+            renderer.simulate_device_failure_for_test();
         renderer.set_vsync(shipping_settings.vsync);
         renderer.set_shadow_cache(arguments.find(L"--perf-no-shadow-cache") == std::wstring::npos);
         renderer.set_stable_authored_indices(arguments.find(L"--perf-packed-authored-indices") == std::wstring::npos);
@@ -2629,11 +2639,24 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 }, asset_builder_mode ? L"assetBuilder=1" :
                     ui_screenshot_view == L"selection-analysis" ?
                         L"inspectionMode=advanced" : L"");
-            if (!web_ui_enabled)
+            if (!web_ui_enabled) {
+                web_ui_startup_error = std::string(web_ui.error());
                 core::log_format(core::LogLevel::Warning, "Web UI unavailable; using native UI: {}", web_ui.error());
+            }
         }
 #endif
         window.show();
+#if defined(METROPLEX_WEB_UI_AVAILABLE)
+        if (!web_ui_startup_error.empty()) {
+            const auto message = std::wstring(L"Metroplex could not start its Web interface.\n\n") +
+                std::wstring(web_ui_startup_error.begin(), web_ui_startup_error.end()) +
+                L"\n\nThe game will continue with the native fallback interface. "
+                L"Install or repair Microsoft Edge WebView2 Runtime, then restart Metroplex.";
+            MessageBoxW(window.native_handle(), message.c_str(),
+                L"Metroplex - Interface recovery", MB_OK | MB_ICONWARNING);
+            web_ui_failure_reported = true;
+        }
+#endif
         core::log_format(core::LogLevel::Info, "Metroplex started with {} backend", renderer.backend_name());
         core::log_format(core::LogLevel::Info, "Metroplex build {}", shipping::build_version);
 
@@ -3989,8 +4012,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         rail::RailServiceId managed_rail_service = 0U;
         std::size_t managed_municipality = 0U;
         const auto log_utility_service = [&] {
-            (void)utility_loop.update(utility_tick, true);
-            (void)power_loop.update(utility_tick, true);
+            (void)utility_loop.update(utility_tick, false);
+            (void)power_loop.update(utility_tick, false);
             if (utility_mode == UtilityMode::Water) {
                 const auto& metrics = water_network.metrics();
                 core::log_format(core::LogLevel::Info, "Water utility: population {}, chunks {}, demand {:.1f}, supply {:.1f}, delivered {:.1f}, unmet {:.1f}, served population {}, solve {:.3f} ms",
@@ -4576,7 +4599,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             const auto page_size = road_cache.page_size();
             road_lod_in_flight = lod;
             road_lod_in_flight_generation = generation;
-            road_lod_prewarm_jobs.submit([
+            road_lod_prewarm_jobs.submit_named("road/overview prewarm", [
                 generation, lod, page_size, source_snapshot = std::move(source_snapshot),
                 terrain_state = std::move(terrain_state), corridor_snapshot = std::move(corridor_snapshot),
                 &road_lod_prewarm_mutex, &completed_road_lods]() mutable {
@@ -4765,7 +4788,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 metro_overview_active_request_hash = request_hash;
                 metro_overview_active_generation = request.generation;
             }
-            road_lod_prewarm_jobs.submit([
+            road_lod_prewarm_jobs.submit_named("road/overview prewarm", [
                 request = std::move(request), &road_lod_prewarm_mutex,
                 &completed_metro_overviews, &pending_metro_overview_request,
                 &metro_overview_worker_running, &metro_overview_active_request_hash,
@@ -5376,7 +5399,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             core::log(core::LogLevel::Warning,
                 "Initial civic facility mesh rebuild skipped");
         building::ZonedParcelBridgeMetrics zoned_parcel_metrics{};
-        const auto refresh_zoned_parcels = [&] {
+        const auto refresh_zoned_parcels = [&](bool rebuild_authoritative_parcels = true) {
             parcel_formation = building::build_zoned_parcel_formation(utility_world, zoning,
                 road_source, {.chunk_world_size = zoning.config().chunk_world_size,
                     .frontage_cell_size = 1.0,
@@ -5389,10 +5412,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     .water = &water_geography,
                     .rail = &rail_network},
                 &zoned_parcel_metrics);
-            for (std::uint32_t chunk = 0U; chunk < parcel_buildings.chunk_count(); ++chunk)
-                (void)parcel_buildings.mark_chunk_dirty(chunk);
-            const auto rebuilt = parcel_buildings.rebuild_dirty(parcel_formation,
-                static_cast<std::uint32_t>(parcel_buildings.chunk_count()));
+            std::uint64_t rebuilt = 0U;
+            if (rebuild_authoritative_parcels) {
+                for (std::uint32_t chunk = 0U; chunk < parcel_buildings.chunk_count(); ++chunk)
+                    (void)parcel_buildings.mark_chunk_dirty(chunk);
+                rebuilt = parcel_buildings.rebuild_dirty(parcel_formation,
+                    static_cast<std::uint32_t>(parcel_buildings.chunk_count()));
+            }
             parcel_visual_pages = graphics::project_parcel_buildings(parcel_buildings,
                 building_projection.assets(), utility_tick, nullptr, &terrain_heightfield);
             (void)rebuild_authored_buildings();
@@ -5857,7 +5883,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             preview_upload_required = true;
         };
         const auto capture_city_state = [&] {
-            (void)utility_loop.update(utility_tick, true); (void)power_loop.update(utility_tick, true);
+            // A snapshot may materialize an initial or genuinely stale solve, but
+            // repeated snapshots at the same tick must be side-effect free.
+            (void)utility_loop.update(utility_tick, false);
+            (void)power_loop.update(utility_tick, false);
             // A save can be requested before the first simulation frame (for example by
             // the shipping self-test or immediately after New Game).  Materialize the
             // derived civic/outcome state once so the persisted snapshot is restorable
@@ -6181,13 +6210,16 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 !parcel_buildings.restore_persistent_state(city.world.parcel_buildings, error)) return false;
             parcel_buildings.set_growable_asset_catalog(&growable_building_catalog);
             parcel_development_inputs.assign(utility_world.chunks().size(), {});
-            // Network solve metrics are deliberately derived rather than
-            // serialized.  Rebuild them before the first post-load snapshot;
-            // otherwise a populated save briefly (or while paused,
-            // indefinitely) reports "—" and feeds stale service into growth.
-            (void)utility_loop.update(utility_tick, true);
-            (void)power_loop.update(utility_tick, true);
-            refresh_zoned_parcels();
+            // Current saves retain the last solved service state. Recompute only
+            // when a legacy state is uninitialized or network/population
+            // generations differ; a forced solve here would age reliability and
+            // mutate an otherwise exact load while the game is paused.
+            (void)utility_loop.update(utility_tick, false);
+            (void)power_loop.update(utility_tick, false);
+            // Current saves already contain authoritative parcel identity,
+            // construction and custom names. Rebuild only the derived formation
+            // inputs; legacy saves without parcel data still need materialization.
+            refresh_zoned_parcels(!city.world.has_parcel_buildings);
             // The authoring artifact is optional and may have been moved or
             // deleted between sessions. Reconstruct one deterministic visible
             // train from an active bound service (then lowest ID) in
@@ -6310,8 +6342,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             preview_upload_required = true; page_upload_required = true; building_upload_required = true;
             player_ui.overview_active = false;
             overview_return_world_height = camera.world_height;
-            rail_network.tick(utility_tick);
-            refresh_rail_demand();
+            // Rail demand, vehicle progress and stop dwell state are serialized.
+            // Advancing the network during restore made Load itself consume a
+            // simulation tick and changed a save before the player resumed it.
             return true;
         };
         const auto schedule_routing_rebuild = [&] {
@@ -8435,7 +8468,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 audio_system.emit(audio::make_audio_event(audio::AudioEventType::UiOpen, utility_tick));
                 return;
             }
-            if (control == MainCredits) { player_ui.screen = ui::UiScreen::Settings; return; }
+            if (control == MainCredits) {
+                player_ui.screen = ui::UiScreen::Credits;
+                player_ui.speed = ui::SimulationSpeed::Paused;
+                audio_system.emit(audio::make_audio_event(
+                    audio::AudioEventType::UiOpen, utility_tick));
+                return;
+            }
             if (control == SettingsMute) {
                 shipping_settings.muted = !shipping_settings.muted;
                 audio_system.set_settings({shipping_settings.master_volume, shipping_settings.ui_volume, shipping_settings.effects_volume,
@@ -8484,6 +8523,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 return;
             }
             if (control == SettingsBack) {
+                if (player_ui.screen == ui::UiScreen::Credits) {
+                    player_ui.screen = ui::UiScreen::MainMenu;
+                    player_ui.speed = ui::SimulationSpeed::Paused;
+                    audio_system.emit(audio::make_audio_event(
+                        audio::AudioEventType::UiClose, utility_tick));
+                    return;
+                }
 #if defined(METROPLEX_WEB_UI_AVAILABLE)
                 if (web_ui_enabled) {
                     if (game_active && web_settings_return_to_pause) {
@@ -8829,18 +8875,45 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             if (const auto source = argument_value(L"--save-self-test-source="); !source.empty()) {
                 shipping::CitySaveState input{};
                 std::string input_error;
-                if (!shipping::load_city(std::filesystem::path(source), input, &input_error) ||
-                    !restore_city_state(input, &input_error)) {
+                if (!shipping::load_city(std::filesystem::path(source), input, &input_error)) {
                     core::log_format(core::LogLevel::Error, "City source live restore failed: {}", input_error);
                     renderer.shutdown(); core::shutdown_logging(); return 3;
                 }
-                rail_network.tick(utility_tick);
-                refresh_rail_demand();
+                const auto input_hash = persistence::authoritative_state_hash(input.world);
+                const auto input_sections =
+                    persistence::authoritative_section_fingerprints(input.world);
+                if (!restore_city_state(input, &input_error)) {
+                    core::log_format(core::LogLevel::Error, "City source live restore failed: {}", input_error);
+                    renderer.shutdown(); core::shutdown_logging(); return 3;
+                }
+                const auto immediate = capture_city_state();
+                const auto immediate_hash =
+                    persistence::authoritative_state_hash(immediate.world);
+                core::log_format(input_hash == immediate_hash ? core::LogLevel::Info :
+                    core::LogLevel::Warning,
+                    "City source immediate restore hash: input={} restored={}", input_hash,
+                    immediate_hash);
+                if (input_hash != immediate_hash) {
+                    const auto restored_sections =
+                        persistence::authoritative_section_fingerprints(immediate.world);
+                    for (std::size_t index = 0;
+                        index < std::min(input_sections.size(), restored_sections.size()); ++index) {
+                        if (input_sections[index].hash == restored_sections[index].hash &&
+                            input_sections[index].bytes == restored_sections[index].bytes) continue;
+                        core::log_format(core::LogLevel::Warning,
+                            "Restore normalization section {}: bytes {} -> {}, hash {} -> {}",
+                            static_cast<std::uint32_t>(input_sections[index].id),
+                            input_sections[index].bytes, restored_sections[index].bytes,
+                            input_sections[index].hash, restored_sections[index].hash);
+                    }
+                }
                 core::log_format(core::LogLevel::Info, "City source live restore passed: {}", input.session.rules.city_name);
-                core::log_format(core::LogLevel::Info, "Rail demand: trips={} served={} denied={} fare={} operating={}",
-                    rail_network.demand().trips, rail_network.demand().served, rail_network.demand().denied,
-                    rail_network.demand().fare_per_hour, rail_network.demand().operating_per_hour);
                 if (arguments.find(L"--rail-demand-test") != std::wstring::npos) {
+                    rail_network.tick(utility_tick);
+                    refresh_rail_demand();
+                    core::log_format(core::LogLevel::Info, "Rail demand: trips={} served={} denied={} fare={} operating={}",
+                        rail_network.demand().trips, rail_network.demand().served, rail_network.demand().denied,
+                        rail_network.demand().fare_per_hour, rail_network.demand().operating_per_hour);
                     const auto active_state = rail_network.capture_persistent_state();
                     const auto active_demand = rail_network.demand();
                     for (const auto& service : active_state.services)
@@ -8859,13 +8932,42 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     core::log(core::LogLevel::Info, "Rail counterfactual and restore passed");
                 }
             }
-            const auto city = capture_city_state(); std::string save_error;
+            const auto city = capture_city_state();
+            const auto saved_hash = persistence::authoritative_state_hash(city.world);
+            std::string save_error;
             const bool saved = save_manager.save(shipping::SaveSlot::ManualSave, city, {}, &save_error);
             shipping::CitySaveState loaded{}; shipping::SaveLoadReport report{}; const bool loaded_ok = saved && save_manager.load(shipping::SaveSlot::ManualSave, loaded, &report);
+            const auto loaded_hash = loaded_ok ?
+                persistence::authoritative_state_hash(loaded.world) : 0U;
             std::string restore_error; const bool restored = loaded_ok && restore_city_state(loaded, &restore_error);
-            core::log_format((saved && loaded_ok && restored) ? core::LogLevel::Info : core::LogLevel::Error,
-                "City save self-test {}", (saved && loaded_ok && restored) ? "passed" : (save_error + "; " + report.diagnostic + "; " + restore_error));
-            renderer.shutdown(); core::shutdown_logging(); return (saved && loaded_ok && restored) ? 0 : 3;
+            const auto live_hash = restored ? persistence::authoritative_state_hash(
+                capture_city_state().world) : 0U;
+            const bool hashes_equal = saved_hash == loaded_hash && saved_hash == live_hash;
+            if (restored && saved_hash != live_hash) {
+                const auto saved_sections =
+                    persistence::authoritative_section_fingerprints(city.world);
+                const auto live_sections = persistence::authoritative_section_fingerprints(
+                    capture_city_state().world);
+                for (std::size_t index = 0;
+                    index < std::min(saved_sections.size(), live_sections.size()); ++index) {
+                    if (saved_sections[index].hash == live_sections[index].hash &&
+                        saved_sections[index].bytes == live_sections[index].bytes) continue;
+                    core::log_format(core::LogLevel::Error,
+                        "Live round-trip section {} changed: bytes {} -> {}, hash {} -> {}",
+                        static_cast<std::uint32_t>(saved_sections[index].id),
+                        saved_sections[index].bytes, live_sections[index].bytes,
+                        saved_sections[index].hash, live_sections[index].hash);
+                }
+            }
+            const bool passed = saved && loaded_ok && restored && hashes_equal;
+            core::log_format(hashes_equal ? core::LogLevel::Info : core::LogLevel::Error,
+                "City save self-test hashes: saved={} loaded={} live={}", saved_hash,
+                loaded_hash, live_hash);
+            core::log_format(passed ? core::LogLevel::Info : core::LogLevel::Error,
+                "City save self-test {}", passed ? "passed" :
+                (save_error + "; " + report.diagnostic + "; " + restore_error +
+                    (hashes_equal ? "" : "; authoritative state changed during round-trip")));
+            renderer.shutdown(); core::shutdown_logging(); return passed ? 0 : 3;
         }
 
         std::uint64_t city_soak_end = 0;
@@ -9031,6 +9133,61 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 !restore_city_state(saved, &error)) throw std::runtime_error("perf city restore: " + error);
             game_active = true; player_ui.screen = ui::UiScreen::City;
             player_ui.speed = ui::SimulationSpeed::One;
+        }
+        if (!ui_screenshot_source.empty()) {
+            shipping::CitySaveState saved;
+            std::string error;
+            if (!shipping::load_city(std::filesystem::path(ui_screenshot_source), saved, &error) ||
+                !restore_city_state(saved, &error))
+                throw std::runtime_error("UI screenshot city restore: " + error);
+            game_active = true;
+            player_ui.screen = ui::UiScreen::City;
+            player_ui.speed = ui::SimulationSpeed::Paused;
+            if (!road_source.nodes().empty()) {
+                double minimum_x = road_source.nodes().front().position.x;
+                double maximum_x = minimum_x;
+                double minimum_z = road_source.nodes().front().position.y;
+                double maximum_z = minimum_z;
+                for (const auto& node : road_source.nodes()) {
+                    minimum_x = std::min(minimum_x, node.position.x);
+                    maximum_x = std::max(maximum_x, node.position.x);
+                    minimum_z = std::min(minimum_z, node.position.y);
+                    maximum_z = std::max(maximum_z, node.position.y);
+                }
+                const auto aspect = window.height() == 0U ? 1.0 :
+                    static_cast<double>(window.width()) / static_cast<double>(window.height());
+                const auto visible_width = std::max(maximum_x - minimum_x,
+                    (maximum_z - minimum_z) * aspect);
+                camera.center_x = (minimum_x + maximum_x) * 0.5;
+                camera.center_y = (minimum_z + maximum_z) * 0.5;
+                camera.world_height = graphics::world_height_for_visible_width(
+                    std::max(visible_width * 1.16, 80.0), aspect);
+                camera.distance = std::max(80.0, camera.world_height * 1.8);
+                camera.yaw = 0.48;
+                camera.pitch = 0.72;
+                camera.target_height = 4.0;
+            }
+            if (ui_screenshot_view == L"rail" && !rail_network.nodes().empty()) {
+                double minimum_x = rail_network.nodes().front().x;
+                double maximum_x = minimum_x;
+                double minimum_z = rail_network.nodes().front().z;
+                double maximum_z = minimum_z;
+                for (const auto& node : rail_network.nodes()) {
+                    minimum_x = std::min(minimum_x, node.x);
+                    maximum_x = std::max(maximum_x, node.x);
+                    minimum_z = std::min(minimum_z, node.z);
+                    maximum_z = std::max(maximum_z, node.z);
+                }
+                const auto aspect = window.height() == 0U ? 1.0 :
+                    static_cast<double>(window.width()) / static_cast<double>(window.height());
+                const auto visible_width = std::max(maximum_x - minimum_x,
+                    (maximum_z - minimum_z) * aspect);
+                camera.center_x = (minimum_x + maximum_x) * 0.5;
+                camera.center_y = (minimum_z + maximum_z) * 0.5;
+                camera.world_height = graphics::world_height_for_visible_width(
+                    std::clamp(visible_width * 1.20, 160.0, 900.0), aspect);
+                camera.distance = std::max(80.0, camera.world_height * 1.8);
+            }
         }
         if (perf_ui_soak && perf_fixed_speed != 0U) {
             player_ui.speed = perf_fixed_speed == 100U ? ui::SimulationSpeed::Hundred :
@@ -10484,6 +10641,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 const auto type = web_json_string(message, "type");
                 if (!type) continue;
                 if (*type == "ready") {
+                    web_ui.mark_document_ready();
                     core::log(core::LogLevel::Info, "Web UI bridge ready; world input forwarding enabled");
                     continue;
                 }
@@ -11558,7 +11716,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         };
         // A playable fixture is already a fully initialized game. Starting a
         // second blank game here would discard it just before the first frame.
-        if (web_ui_enabled && !playable_city_fixture && !perf_ui_soak) start_new_game();
+        // Normal launch waits at the title screen. New Game and Continue are
+        // explicit player actions; fixtures and acceptance modes initialize
+        // their authored city through their own paths.
         if (ui_screenshot_view == L"selection" ||
             ui_screenshot_view == L"selection-analysis") {
             if (parcel_buildings.buildings().empty())
@@ -11675,6 +11835,17 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             const auto previous_congestion_metrics = visual_transport.congestion_metrics();
             const double frame_delta = std::clamp(raw_frame_delta, 0.0, 0.10);
             last_frame_time = frame_time;
+            const auto report_background_failures = [&](jobs::JobSystem& pool) {
+                for (auto& failure : pool.take_failures()) {
+                    const auto message = "Background task failed: " + failure.name +
+                        " (" + failure.message + ")";
+                    core::log_format(core::LogLevel::Error, "{}", message);
+                    notification_feed.push(message, ui::NotificationSeverity::Critical,
+                        utility_tick);
+                }
+            };
+            report_background_failures(terrain_generation_jobs);
+            report_background_failures(road_lod_prewarm_jobs);
             solar_clock.advance(frame_delta, !forced_time_of_day && game_active &&
                 ui::screen_allows_simulation(player_ui.screen) &&
                 player_ui.speed != ui::SimulationSpeed::Paused);
@@ -11715,12 +11886,29 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             bool housing_price_shortcut_pressed = false;
 #if defined(METROPLEX_WEB_UI_AVAILABLE)
             if (web_ui_enabled) {
+                web_ui.update(frame_time);
                 process_web_ui_messages();
+                if (web_ui.status() == platform::windows::WebView2Host::Status::Failed) {
+                    web_ui_enabled = false;
+                    const auto failure = std::string(web_ui.error());
+                    core::log_format(core::LogLevel::Warning,
+                        "Web UI startup failed; native fallback restored: {}", failure);
+                    if (!web_ui_failure_reported && interactive_window_mode) {
+                        const auto message = std::wstring(
+                            L"Metroplex could not finish loading its Web interface.\n\n") +
+                            std::wstring(failure.begin(), failure.end()) +
+                            L"\n\nThe native fallback interface is now active. "
+                            L"Restart after repairing Microsoft Edge WebView2 Runtime or the user profile permissions.";
+                        MessageBoxW(window.native_handle(), message.c_str(),
+                            L"Metroplex - Interface recovery", MB_OK | MB_ICONWARNING);
+                        web_ui_failure_reported = true;
+                    }
+                }
                 // The WebView owns every product screen, including New World,
                 // Settings, and Demo Ending. Never reveal the legacy native
                 // UI while switching screens or waiting for WebView readiness.
-                native_player_ui_visible = false;
-                if (!web_ui.visible()) {
+                native_player_ui_visible = !web_ui_enabled;
+                if (web_ui_enabled && !web_ui.visible()) {
                     web_ui.set_visible(true);
                     last_ui_build_time = std::chrono::steady_clock::time_point::min();
                 }
@@ -13541,7 +13729,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         }
                         if (!submit) continue;
                         const auto generation_config = terrain_heightfield.config();
-                        terrain_generation_jobs.submit([
+                        terrain_generation_jobs.submit_named("terrain page generation", [
                             generation_config, coord, request_epoch,
                             &terrain_generation_mutex, &completed_terrain_pages] {
                             terrain::TerrainHeightfield generator(generation_config);
@@ -17375,6 +17563,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         << ",\"width\":" << window.width()
                         << ",\"height\":" << window.height()
                         << "}"
+                        << ",\"credits\":{\"active\":"
+                        << (player_ui.screen == ui::UiScreen::Credits ? "true" : "false")
+                        << ",\"version\":\"" << json_escape(shipping::build_version) << "\"}"
                         << ",\"demoEnding\":{\"active\":"
                         << (player_ui.screen == ui::UiScreen::DemoEnding ? "true" : "false")
                         << "}"
@@ -17880,9 +18071,17 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         if (news_count++ >= 4U) break;
                         management_row(item.headline, item.summary);
                     }
-                    if (management_storage.empty()) management_row("City status", "No active problems or recent news");
+                } else if (player_ui.screen == ui::UiScreen::Credits) {
+                    management_title = "CREDITS / BUILD " +
+                        std::string(shipping::build_version);
+                    management_row("Game and engine", "Metroplex project contributors");
+                    management_row("UI icons", "Tabler Icons / MIT License");
+                    management_row("Web interface", "Microsoft Edge WebView2 and React");
+                    management_row("Audio", "Metroplex procedural SFX and credited source material");
+                    management_row("Licenses", "See THIRD_PARTY_NOTICES.txt and licenses/ in the release package");
                 } else if (player_ui.screen == ui::UiScreen::Settings) {
-                    management_title = "SETTINGS / BUILD 1.0.0";
+                    management_title = "SETTINGS / BUILD " +
+                        std::string(shipping::build_version);
                     management_row("Graphics", shipping_settings.graphics == shipping::GraphicsPreset::Low ? "Low" : shipping_settings.graphics == shipping::GraphicsPreset::High ? "High" : "Medium");
                     management_row("VSync", shipping_settings.vsync ? "On" : "Off");
                     management_row("Display mode", window.fullscreen() ? "Fullscreen (F11)" : "Windowed (F11)");
@@ -18158,7 +18357,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         active_road_lod = upload_desired_road_lod;
                         ready_road_lod_gpu[target_index] = false;
                         page_upload_required = false;
-                        road_lod_prewarm_jobs.submit([retired = std::move(retired)] {});
+                        road_lod_prewarm_jobs.submit_named("road/overview prewarm", [retired = std::move(retired)] {});
                         core::log_format(core::LogLevel::Info,
                             "Empty road network LOD {} activated without GPU staging",
                             static_cast<unsigned>(active_road_lod));
@@ -18214,7 +18413,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                                 // Destruction of the previous LOD can release hundreds of
                                 // megabytes of vector storage. Retire it on the same serial
                                 // worker after generation instead of charging the switch frame.
-                                road_lod_prewarm_jobs.submit([retired = std::move(retired)] {});
+                                road_lod_prewarm_jobs.submit_named("road/overview prewarm", [retired = std::move(retired)] {});
                                 page_upload_required = false;
                                 core::log_format(core::LogLevel::Info,
                                     "Road LOD activation {} completed in {:.3f} ms",
@@ -20314,7 +20513,39 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         return render_benchmark && (correctness_failed || performance_failed) ? 4 : 0;
     } catch (const std::exception& error) {
         core::log_format(core::LogLevel::Fatal, "Metroplex terminated with error: {}", error.what());
+        const auto diagnostic_path = runtime_paths.log_root / "fatal_diagnostic.json";
+        std::error_code diagnostic_error;
+        std::filesystem::create_directories(runtime_paths.log_root, diagnostic_error);
+        if (!diagnostic_error) {
+            const auto temporary_path = diagnostic_path.string() + ".tmp";
+            std::ofstream diagnostic(temporary_path, std::ios::binary | std::ios::trunc);
+            const auto timestamp = std::chrono::duration_cast<std::chrono::milliseconds>(
+                std::chrono::system_clock::now().time_since_epoch()).count();
+            diagnostic << "{\n  \"schema\":1,\n  \"timeUnixMs\":" << timestamp
+                << ",\n  \"version\":\"" << json_escape(shipping::build_version)
+                << "\",\n  \"commit\":\"" << METROPLEX_BUILD_COMMIT
+                << "\",\n  \"dirty\":\"" << METROPLEX_BUILD_DIRTY
+                << "\",\n  \"error\":\"" << json_escape(error.what())
+                << "\",\n  \"saveAction\":\"preserved previous validated save; no crash-state overwrite\"\n}\n";
+            diagnostic.close();
+            if (diagnostic) {
+                std::filesystem::rename(temporary_path, diagnostic_path, diagnostic_error);
+                if (diagnostic_error) {
+                    std::filesystem::remove(diagnostic_path, diagnostic_error);
+                    diagnostic_error.clear();
+                    std::filesystem::rename(temporary_path, diagnostic_path, diagnostic_error);
+                }
+            }
+        }
         core::shutdown_logging();
+        if (command_line == nullptr || *command_line == L'\0') {
+            const auto message = std::wstring(
+                L"Metroplex encountered a fatal error and stopped.\n\n"
+                L"Your previous validated save was preserved. Diagnostic details were written to:\n") +
+                diagnostic_path.wstring();
+            MessageBoxW(nullptr, message.c_str(), L"Metroplex - Fatal error",
+                MB_OK | MB_ICONERROR);
+        }
         return 1;
     }
 }

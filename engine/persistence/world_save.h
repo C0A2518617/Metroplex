@@ -89,6 +89,13 @@ struct SaveSectionReport {
     std::uint64_t bytes = 0;
 };
 
+struct SaveSectionFingerprint {
+    SaveSectionId id{};
+    std::uint32_t version = 1;
+    std::uint64_t bytes = 0;
+    std::uint64_t hash = 0;
+};
+
 struct SaveReport {
     std::uint32_t format_version = SaveFormatVersion;
     std::uint64_t file_size = 0;
@@ -181,6 +188,8 @@ struct WorldSaveState {
 };
 
 [[nodiscard]] std::uint64_t authoritative_state_hash(const WorldSaveState& state) noexcept;
+[[nodiscard]] std::vector<SaveSectionFingerprint> authoritative_section_fingerprints(
+    const WorldSaveState& state);
 
 bool save_world(const std::filesystem::path& path, const WorldSaveState& state,
     SaveReport* report = nullptr, SaveError* error = nullptr);

@@ -1,12 +1,14 @@
 #include "engine/platform/windows/webview2_host.h"
 
 #include "engine/core/log.h"
+#include "engine/ui/web_message_contract.h"
 
 #include <wrl.h>
 #include <WebView2.h>
 
 #include <algorithm>
 #include <cstddef>
+#include <chrono>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
@@ -54,9 +56,14 @@ struct WebView2Host::Impl {
     std::filesystem::path preview_capture_path;
     ComPtr<IStream> preview_capture_stream;
     std::optional<WebView2Host::PreviewCaptureResult> preview_capture_result;
+    WebView2Host::Status status = WebView2Host::Status::Idle;
+    std::chrono::steady_clock::time_point started_at{};
 
     void fail(std::string message) {
+        if (status == WebView2Host::Status::Closed) return;
         error = std::move(message);
+        status = WebView2Host::Status::Failed;
+        if (controller) controller->put_IsVisible(FALSE);
         core::log_format(core::LogLevel::Error, "Web UI: {}", error);
     }
 
@@ -110,10 +117,55 @@ struct WebView2Host::Impl {
             return S_OK;
         }
 
+        EventRegistrationToken navigation_starting_token{};
+        const auto navigation_starting = Callback<ICoreWebView2NavigationStartingEventHandler>(
+            [](ICoreWebView2*, ICoreWebView2NavigationStartingEventArgs* args) -> HRESULT {
+                if (args == nullptr) return S_OK;
+                wchar_t* uri = nullptr;
+                if (FAILED(args->get_Uri(&uri)) || uri == nullptr) return S_OK;
+                const std::wstring_view value(uri);
+                const bool trusted = value.starts_with(web_ui_origin);
+                CoTaskMemFree(uri);
+                if (!trusted) {
+                    args->put_Cancel(TRUE);
+                    core::log(core::LogLevel::Warning,
+                        "Web UI blocked navigation outside metroplex.local");
+                }
+                return S_OK;
+            });
+        webview->add_NavigationStarting(navigation_starting.Get(),
+            &navigation_starting_token);
+
+        EventRegistrationToken navigation_completed_token{};
+        const auto navigation_completed = Callback<ICoreWebView2NavigationCompletedEventHandler>(
+            [this](ICoreWebView2*, ICoreWebView2NavigationCompletedEventArgs* args) -> HRESULT {
+                if (closing || args == nullptr) return S_OK;
+                BOOL succeeded = FALSE;
+                if (FAILED(args->get_IsSuccess(&succeeded)) || !succeeded) {
+                    COREWEBVIEW2_WEB_ERROR_STATUS status_code{};
+                    (void)args->get_WebErrorStatus(&status_code);
+                    fail("Document navigation failed (WebView2 status " +
+                        std::to_string(static_cast<unsigned>(status_code)) + ")");
+                }
+                return S_OK;
+            });
+        webview->add_NavigationCompleted(navigation_completed.Get(),
+            &navigation_completed_token);
+
+        EventRegistrationToken new_window_token{};
+        const auto new_window = Callback<ICoreWebView2NewWindowRequestedEventHandler>(
+            [](ICoreWebView2*, ICoreWebView2NewWindowRequestedEventArgs* args) -> HRESULT {
+                if (args != nullptr) args->put_Handled(TRUE);
+                core::log(core::LogLevel::Warning,
+                    "Web UI blocked a new-window request");
+                return S_OK;
+            });
+        webview->add_NewWindowRequested(new_window.Get(), &new_window_token);
+
         EventRegistrationToken token{};
         const auto message_handler = Callback<ICoreWebView2WebMessageReceivedEventHandler>(
             [this](ICoreWebView2*, ICoreWebView2WebMessageReceivedEventArgs* args) -> HRESULT {
-                if (closing || args == nullptr || !on_message) return S_OK;
+                if (closing || args == nullptr) return S_OK;
                 wchar_t* source = nullptr;
                 if (FAILED(args->get_Source(&source)) || source == nullptr) return S_OK;
                 const std::wstring_view source_view(source);
@@ -130,7 +182,17 @@ struct WebView2Host::Impl {
                     utf8.pop_back();
                 }
                 CoTaskMemFree(json);
-                on_message(utf8);
+                const auto validation = ui::validate_web_message(utf8);
+                if (!validation.accepted) {
+                    core::log_format(core::LogLevel::Warning,
+                        "Web UI rejected message: {}", validation.error);
+                    return S_OK;
+                }
+                if (validation.type == "ready" && status == WebView2Host::Status::Starting) {
+                    status = WebView2Host::Status::Ready;
+                    error.clear();
+                }
+                if (on_message) on_message(validation.canonical_json);
                 return S_OK;
             });
         webview->add_WebMessageReceived(message_handler.Get(), &token);
@@ -174,9 +236,22 @@ bool WebView2Host::initialize(HWND parent, const std::filesystem::path& document
         impl_->fail("Could not create the WebView2 user-data folder");
         return false;
     }
+    const auto write_probe = impl_->user_data_folder / ".metroplex-write-test";
+    {
+        std::ofstream output(write_probe, std::ios::binary | std::ios::trunc);
+        output << "ok";
+        if (!output) {
+            impl_->fail("The WebView2 user-data folder is not writable");
+            return false;
+        }
+    }
+    std::filesystem::remove(write_probe, directory_error);
+    directory_error.clear();
     impl_->query.assign(query);
     impl_->transparent = transparent;
     impl_->on_message = std::move(on_message);
+    impl_->status = Status::Starting;
+    impl_->started_at = std::chrono::steady_clock::now();
     const HRESULT apartment = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
     if (FAILED(apartment)) {
         impl_->fail(apartment == RPC_E_CHANGED_MODE ?
@@ -354,6 +429,7 @@ void WebView2Host::close() noexcept {
     impl_->webview.Reset();
     impl_->controller.Reset();
     impl_->environment.Reset();
+    impl_->status = Status::Closed;
     if (impl_->owns_com_apartment) {
         CoUninitialize();
         impl_->owns_com_apartment = false;
@@ -369,6 +445,20 @@ bool WebView2Host::exercise_test_control(std::uint32_t index) noexcept {
     const std::wstring script = std::wstring(L"(()=>{const b=document.querySelector('") + selectors[index] +
         L"');if(!b||b.disabled)return false;b.click();return true;})()";
     return SUCCEEDED(impl_->webview->ExecuteScript(script.c_str(), nullptr));
+}
+
+void WebView2Host::mark_document_ready() noexcept {
+    if (impl_->status == Status::Starting && impl_->webview) {
+        impl_->status = Status::Ready;
+        impl_->error.clear();
+    }
+}
+
+void WebView2Host::update(std::chrono::steady_clock::time_point now) noexcept {
+    if (impl_->status != Status::Starting ||
+        impl_->started_at == std::chrono::steady_clock::time_point{}) return;
+    if (now - impl_->started_at >= std::chrono::seconds{15})
+        impl_->fail("Web UI startup timed out before the JavaScript ready handshake");
 }
 
 bool WebView2Host::exercise_test_construction_control(std::uint32_t index) noexcept {
@@ -402,7 +492,8 @@ bool WebView2Host::exercise_test_construction_control(std::uint32_t index) noexc
     return SUCCEEDED(impl_->webview->ExecuteScript(script.c_str(), nullptr));
 }
 
-bool WebView2Host::ready() const noexcept { return impl_->webview != nullptr; }
+bool WebView2Host::ready() const noexcept { return impl_->status == Status::Ready; }
+WebView2Host::Status WebView2Host::status() const noexcept { return impl_->status; }
 bool WebView2Host::visible() const noexcept { return impl_->visible; }
 std::string_view WebView2Host::error() const noexcept { return impl_->error; }
 

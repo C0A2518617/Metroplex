@@ -12,21 +12,19 @@ describe("WebView command bridge", () => {
     });
   });
 
-  it("sends a versioned envelope with transition-compatible fields", () => {
+  it("sends a versioned flat command", () => {
     sendControl("RailTrackDouble");
     expect(postMessage).toHaveBeenCalledWith(expect.objectContaining({
       protocolVersion: 1,
       type: "control",
-      payload: { name:"RailTrackDouble" },
       name: "RailTrackDouble",
     }));
   });
 
-  it("keeps non-control payloads available to the native parser", () => {
+  it("keeps non-control fields available to the native parser", () => {
     sendCommand("roadElevation", { height:6 });
     expect(postMessage).toHaveBeenCalledWith(expect.objectContaining({
       type: "roadElevation",
-      payload: { height:6 },
       height: 6,
     }));
   });

@@ -1,6 +1,11 @@
 cmake_minimum_required(VERSION 3.25)
 
-project(Metroplex VERSION 0.1.0 LANGUAGES CXX)
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/VERSION" METROPLEX_PRODUCT_VERSION
+    LIMIT_COUNT 1)
+if(NOT METROPLEX_PRODUCT_VERSION MATCHES "^[0-9]+\\.[0-9]+\\.[0-9]+$")
+    message(FATAL_ERROR "VERSION must contain one semantic version such as 0.1.0")
+endif()
+project(Metroplex VERSION "${METROPLEX_PRODUCT_VERSION}" LANGUAGES CXX)
 
 if(MSVC)
     # Release packages must run on a clean Windows 11 installation without a
@@ -20,6 +25,9 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
 set(CMAKE_LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib")
 set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib")
+file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/generated")
+configure_file(engine/shipping/product_version.h.in
+    "${CMAKE_CURRENT_BINARY_DIR}/generated/product_version.h" @ONLY)
 
 if(MSVC)
     add_compile_options(/W4 /WX /permissive- /EHsc /Zc:__cplusplus /utf-8)
@@ -149,6 +157,7 @@ set(METROPLEX_ENGINE_SOURCES
     engine/ui/notification_center.cpp
     engine/ui/advisor_news.cpp
     engine/ui/tutorial.cpp
+    engine/ui/web_message_contract.cpp
     engine/game/game_session.cpp
     engine/game/game_session_save.cpp
     engine/audio/audio_runtime.cpp
@@ -162,7 +171,8 @@ set(METROPLEX_ENGINE_SOURCES
 )
 
 add_library(metroplex_engine STATIC ${METROPLEX_ENGINE_SOURCES})
-target_include_directories(metroplex_engine PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
+target_include_directories(metroplex_engine PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}"
+    "${CMAKE_CURRENT_BINARY_DIR}/generated")
 if(WIN32)
     target_link_libraries(metroplex_engine PUBLIC dwrite)
 endif()
@@ -211,6 +221,7 @@ if(WIN32 AND METROPLEX_ENABLE_WEB_UI)
         "Microsoft.Web.WebView2 NuGet SDK version used by the optional UI probe")
     FetchContent_Declare(metroplex_webview2_sdk
         URL "https://www.nuget.org/api/v2/package/Microsoft.Web.WebView2/${METROPLEX_WEBVIEW2_SDK_VERSION}"
+        URL_HASH SHA256=DC4D1D9168DF26B830398303E50210B6E1729F6CE5A7AC69D2C766852F489962
         DOWNLOAD_EXTRACT_TIMESTAMP TRUE
     )
     FetchContent_MakeAvailable(metroplex_webview2_sdk)
@@ -269,7 +280,6 @@ if(WIN32 AND METROPLEX_ENABLE_WEB_UI)
     )
 endif()
 
-file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/generated")
 add_custom_target(metroplex_build_identity
     COMMAND "${CMAKE_COMMAND}" "-DROOT=${CMAKE_CURRENT_SOURCE_DIR}" "-DOUTPUT=${CMAKE_CURRENT_BINARY_DIR}/generated/build_identity.h" -P "${CMAKE_CURRENT_SOURCE_DIR}/scripts/write_build_identity.cmake"
     BYPRODUCTS "${CMAKE_CURRENT_BINARY_DIR}/generated/build_identity.h")
@@ -332,6 +342,9 @@ target_link_libraries(metroplex_mesh_visibility_tests PRIVATE metroplex_engine)
 
 add_executable(metroplex_upload_delta_tests tests/upload_delta_tests.cpp)
 target_link_libraries(metroplex_upload_delta_tests PRIVATE metroplex_engine)
+add_executable(metroplex_web_message_contract_tests
+    tests/web_message_contract_tests.cpp)
+target_link_libraries(metroplex_web_message_contract_tests PRIVATE metroplex_engine)
 add_executable(metroplex_tests tests/test_main.cpp)
 target_link_libraries(metroplex_tests PRIVATE metroplex_engine)
 
@@ -721,12 +734,32 @@ if(BUILD_TESTING)
     add_test(NAME metroplex_performance_statistics_tests COMMAND metroplex_performance_statistics_tests)
     add_test(NAME metroplex_mesh_visibility_tests COMMAND metroplex_mesh_visibility_tests)
     add_test(NAME metroplex_upload_delta_tests COMMAND metroplex_upload_delta_tests)
+    add_test(NAME metroplex_web_message_contract_tests
+        COMMAND metroplex_web_message_contract_tests)
     add_test(NAME metroplex_city_load_safety
         COMMAND $<TARGET_FILE:metroplex_shipping_probe> validate-city-load-safety
             "${CMAKE_CURRENT_BINARY_DIR}/standard_acceptance_normal.mplxsave")
     set_tests_properties(metroplex_city_load_safety PROPERTIES
         DEPENDS metroplex_standard_acceptance_normal_create TIMEOUT 90 LABELS "save;regression;concurrency")
     if(WIN32)
+        add_test(NAME metroplex_web_ui_ready_handshake
+            COMMAND $<TARGET_FILE:metroplex_web_ui_probe> --self-test)
+        set_tests_properties(metroplex_web_ui_ready_handshake PROPERTIES
+            TIMEOUT 30 LABELS "web-ui;startup;shipping")
+        add_test(NAME metroplex_city_live_restore_roundtrip
+            COMMAND $<TARGET_FILE:metroplex>
+                --save-self-test-source=${CMAKE_CURRENT_BINARY_DIR}/standard_acceptance_normal.mplxsave
+                --flat-terrain)
+        set_tests_properties(metroplex_city_live_restore_roundtrip PROPERTIES
+            DEPENDS metroplex_standard_acceptance_normal_create TIMEOUT 30
+            ENVIRONMENT "LOCALAPPDATA=${CMAKE_CURRENT_BINARY_DIR}/city_live_restore_profile"
+            LABELS "save;regression;dx12;live-restore")
+        add_test(NAME metroplex_fatal_diagnostic
+            COMMAND python3 "${CMAKE_SOURCE_DIR}/scripts/verify_fatal_diagnostic.py"
+                --executable $<TARGET_FILE:metroplex>
+                --profile "${CMAKE_CURRENT_BINARY_DIR}/fatal_diagnostic_profile")
+        set_tests_properties(metroplex_fatal_diagnostic PROPERTIES
+            TIMEOUT 30 LABELS "dx12;failure;shipping;save")
         add_test(NAME metroplex_dx12_smoke COMMAND $<TARGET_FILE:metroplex> --smoke-test --flat-terrain)
         set_tests_properties(metroplex_dx12_smoke PROPERTIES TIMEOUT 30 LABELS "dx12;smoke")
         add_test(NAME metroplex_playable_city_night_capture

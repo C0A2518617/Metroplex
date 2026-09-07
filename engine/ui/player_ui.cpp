@@ -314,6 +314,13 @@ PlayerUiLayout build_player_ui_layout(std::uint32_t width, std::uint32_t height,
         modal_button(UiControlId::SettingsFrameRateUp, 114.0F, 312.0F, "+", "FPS LIMIT");
         modal_button(UiControlId::SettingsSave, 24.0F, 360.0F, "S", "SAVE SETTINGS");
         modal_button(UiControlId::SettingsBack, 114.0F, 360.0F, "B", "BACK");
+    } else if (state.screen == UiScreen::Credits) {
+        layout.controls.clear();
+        modal_button(UiControlId::SettingsBack, 114.0F, 360.0F, "B", "BACK");
+        for (auto& control : layout.controls) {
+            control.hovered = state.hovered_control && *state.hovered_control == control.id;
+        }
+        return layout;
     } else if (state.screen == UiScreen::NewGameSetup) {
         layout.controls.clear();
         modal_button(UiControlId::NewGameTerrainPrev, 24.0F, 64.0F, "<", "PRESET");

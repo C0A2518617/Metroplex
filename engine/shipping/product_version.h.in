@@ -1,0 +1,9 @@
+#pragma once
+
+#include <string_view>
+
+namespace metroplex::shipping {
+
+inline constexpr std::string_view generated_build_version = "@METROPLEX_PRODUCT_VERSION@";
+
+} // namespace metroplex::shipping

@@ -739,6 +739,13 @@ RailVehicleBindResult RailVehicleRuntime::bind_service(const RailNetwork& networ
         reversal_permissions_.push_back(1U);
     }
     reset_plan_vehicles(network, plan_index);
+    // A newly bound fleet is immediately eligible for saving, before its
+    // first simulation tick. Persist the same deterministic block authority
+    // that restore computes so save -> load is byte-stable and a train cannot
+    // briefly start with infinite authority.
+    compute_movement_authorities();
+    for (std::size_t index = 0U; index < states_.size(); ++index)
+        states_[index].movement_authority_metres = movement_authorities_[index];
     return result;
 }
 

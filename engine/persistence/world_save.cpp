@@ -2301,6 +2301,18 @@ std::uint64_t authoritative_state_hash(const WorldSaveState& state) noexcept {
     return hash;
 }
 
+std::vector<SaveSectionFingerprint> authoritative_section_fingerprints(
+    const WorldSaveState& state) {
+    const auto sections = build_sections(state);
+    std::vector<SaveSectionFingerprint> result;
+    result.reserve(sections.size());
+    for (const auto& section : sections) {
+        result.push_back({section.first, section_version(section.first),
+            section.second.size(), hash_bytes(section.second)});
+    }
+    return result;
+}
+
 bool save_world(const std::filesystem::path& path, const WorldSaveState& state, SaveReport* report, SaveError* error_out) {
     const auto total_start = std::chrono::steady_clock::now();
     if (report != nullptr) *report = {};

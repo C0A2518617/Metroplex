@@ -41,9 +41,14 @@ for speed, group in simulation_by_speed.items():
     group["requested_seconds"] = requested
     group["completion_ratio"] = simulated / requested if requested else 0.0
     group["ticks_per_wall_second"] = group["ticks"] / group["wall_seconds"]
+ready_seen = False
 for row in telemetry:
     assert int(row["save_failures"]) == 0
-    assert row["web_ready"] == "1"
+    if row["web_ready"] == "1":
+        ready_seen = True
+    elif ready_seen:
+        raise AssertionError("Web UI lost readiness after startup")
+assert ready_seen, "Web UI never became ready"
 result = {"completion":completed,"metrics":fields,"speed_groups":by_speed,
           "simulation_speed_groups":simulation_by_speed,"last_telemetry":telemetry[-1]}
 for key in ("working_set","private_bytes","dedicated_gpu_bytes"):

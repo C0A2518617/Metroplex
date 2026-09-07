@@ -3732,10 +3732,10 @@ body[data-ui-density="accessible"] .hud-city-cluster .metric .value { font-size:
 #topStatus .svalue { font-size:12px; line-height:1.1; }
 #topStatus .status:focus-visible { outline:2px solid #ffe278; outline-offset:-3px; }
 #topStatus .slabel, #topStatus .status:hover .slabel {
-  position:fixed; left:0; top:calc(100% + 8px); transform:none;
-  width:100%; max-width:none; margin:0; padding:10px 12px;
+  position:fixed; left:50%; top:76px; transform:translateX(-50%);
+  width:min(660px,calc(100vw - 24px)); max-width:none; margin:0; padding:10px 12px;
   font-size:13px; line-height:1.6; white-space:normal; overflow-wrap:anywhere;
-  visibility:hidden; opacity:0;
+  visibility:hidden; opacity:0; z-index:180;
 }
 #topStatus .status:hover .slabel, #topStatus .status:focus-visible .slabel {
   visibility:visible; opacity:1;

@@ -1,5 +1,7 @@
 #pragma once
 
+#include "engine/shipping/build_info.h"
+
 #include "engine/ui/player_ui.h"
 #include "engine/ui/tutorial.h"
 #include "engine/ui/font.h"
@@ -85,7 +87,7 @@ struct PlayerUiPresentation {
     std::array<double, 5> legend_values{};
     std::uint8_t legend_value_count = 0U;
     std::span<const double> graph_values;
-    std::string_view build_version = "1.0.0";
+    std::string_view build_version = shipping::build_version;
     std::string_view product_label = "METROPLEX";
     std::string_view city_name = "METROPLEX";
     std::uint64_t calendar_year = 1950U;

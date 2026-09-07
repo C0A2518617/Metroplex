@@ -82,7 +82,7 @@ const fs = require('node:fs');
       assert.equal(await first.locator('.ui-icon-sprite').count(),1);
       assert.equal(await first.locator('.svalue').textContent(),'40%');
       assert.equal(await first.locator('.slabel').evaluate(e=>getComputedStyle(e).opacity),'1');
-      assert.match(await first.locator('.slabel').textContent(),/13160%/);
+      assert.match(await first.locator('.slabel').textContent(),/>99×/);
       await page.screenshot({path:`${output}/${locale}-${width}-${scale}-detail.png`});
       await page.keyboard.press('Enter');
       assert.equal(await page.evaluate(()=>window.sent.some(x=>x.type==='control'&&x.name==='DataPower')),true);
@@ -105,6 +105,3 @@ const fs = require('node:fs');
     assert.deepEqual(errors,[]);
   } finally { await browser.close(); }
 })().catch(error=>{console.error(error);process.exitCode=1;});
-
-
-\n

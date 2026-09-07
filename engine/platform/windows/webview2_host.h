@@ -3,6 +3,7 @@
 #include <Windows.h>
 
 #include <cstdint>
+#include <chrono>
 #include <filesystem>
 #include <functional>
 #include <memory>
@@ -15,6 +16,8 @@ namespace metroplex::platform::windows {
 class WebView2Host final {
 public:
     using MessageCallback = std::function<void(std::string_view)>;
+
+    enum class Status : std::uint8_t { Idle, Starting, Ready, Failed, Closed };
 
     struct PreviewCaptureResult {
         bool success = false;
@@ -46,9 +49,15 @@ public:
     // scenario. This still clicks the shipped Web UI; it does not post native
     // controls or mutate gameplay state directly.
     bool exercise_test_construction_control(std::uint32_t index) noexcept;
+    // Completes the startup handshake after runtime.js posts {type:"ready"}.
+    void mark_document_ready() noexcept;
+    // Advances the startup watchdog. A stalled navigation/JS load becomes a
+    // recoverable Failed state instead of hiding the native UI forever.
+    void update(std::chrono::steady_clock::time_point now) noexcept;
     void close() noexcept;
 
     [[nodiscard]] bool ready() const noexcept;
+    [[nodiscard]] Status status() const noexcept;
     [[nodiscard]] bool visible() const noexcept;
     [[nodiscard]] std::string_view error() const noexcept;
 

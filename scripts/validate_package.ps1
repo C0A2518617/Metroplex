@@ -6,6 +6,7 @@ $required = @(
     'metroplex.exe',
     'VERSION.txt',
     'THIRD_PARTY_NOTICES.txt',
+    'RELEASE_MANIFEST.json',
     'licenses\Tabler-Icons-LICENSE.txt',
     'licenses\WebView2-LICENSE.txt',
     'licenses\WebView2-NOTICE.txt',
@@ -99,5 +100,23 @@ if ($payloadBytes -ne ($iconBytes.Length - 16) -or $payloadMagic -ne 0x4149554D 
 }
 if ($audioProvenance -match 'BLOCKED FOR PUBLIC RELEASE') {
     throw 'Audio provenance still contains files blocked for public release'
+}
+$releaseManifest = Get-Content -LiteralPath (Join-Path $root 'RELEASE_MANIFEST.json') -Raw |
+    ConvertFrom-Json
+if ($releaseManifest.schema -ne 1 -or -not $releaseManifest.version -or
+    $releaseManifest.dependencies.webView2.sha256 -notmatch '^[A-F0-9]{64}$') {
+    throw 'Release manifest is missing versioned dependency identity'
+}
+foreach ($artifact in $releaseManifest.artifacts) {
+    $artifactPath = [System.IO.Path]::GetFullPath((Join-Path $root $artifact.path))
+    if (-not $artifactPath.StartsWith($root + [System.IO.Path]::DirectorySeparatorChar,
+            [System.StringComparison]::OrdinalIgnoreCase) -or
+        -not (Test-Path -LiteralPath $artifactPath -PathType Leaf)) {
+        throw "Release manifest points outside or to a missing artifact: $($artifact.path)"
+    }
+    $actualHash = (Get-FileHash -LiteralPath $artifactPath -Algorithm SHA256).Hash
+    if ($actualHash -ne $artifact.sha256) {
+        throw "Release artifact hash mismatch: $($artifact.path)"
+    }
 }
 Write-Output (@{ package = $root; required = $required.Count; manifest_entries = ($manifest | Where-Object { $_ -like 'texture|*' }).Count; status = 'PASS' } | ConvertTo-Json -Compress)

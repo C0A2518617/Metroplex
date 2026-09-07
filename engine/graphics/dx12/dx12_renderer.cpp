@@ -256,6 +256,25 @@ void Dx12Renderer::throw_if_failed(HRESULT result, const char* operation) {
     }
 }
 
+void Dx12Renderer::throw_if_device_failed(HRESULT result, const char* operation) const {
+    if (SUCCEEDED(result)) return;
+    const HRESULT removed_reason = device_ ? device_->GetDeviceRemovedReason() : S_OK;
+    throw std::runtime_error(std::format(
+        "{} failed (HRESULT 0x{:08X}, adapter '{}', device-removed reason 0x{:08X})",
+        operation, static_cast<unsigned long>(result), adapter_name_,
+        static_cast<unsigned long>(removed_reason)));
+}
+
+void Dx12Renderer::wait_for_gpu_fence(const char* operation) const {
+    const DWORD result = WaitForSingleObject(fence_event_, 10'000U);
+    if (result == WAIT_OBJECT_0) return;
+    const HRESULT removed_reason = device_ ? device_->GetDeviceRemovedReason() : S_OK;
+    throw std::runtime_error(std::format(
+        "{} did not complete within 10 seconds (wait {}, adapter '{}', device-removed reason 0x{:08X})",
+        operation, static_cast<unsigned long>(result), adapter_name_,
+        static_cast<unsigned long>(removed_reason)));
+}
+
 void Dx12Renderer::initialize(HWND window, std::uint32_t width, std::uint32_t height) {
     METROPLEX_ASSERT(window != nullptr);
     METROPLEX_ASSERT(width > 0 && height > 0);
@@ -2810,7 +2829,7 @@ void Dx12Renderer::wait_for_frame(std::uint32_t frame) {
     const auto value = fence_values_[frame];
     if (value == 0 || fence_->GetCompletedValue() >= value) return;
     throw_if_failed(fence_->SetEventOnCompletion(value, fence_event_), "SetEventOnCompletion");
-    WaitForSingleObject(fence_event_, INFINITE);
+    wait_for_gpu_fence("Frame fence");
 }
 
 void Dx12Renderer::replace_default_buffer(std::unique_ptr<Dx12Buffer>& slot, std::size_t capacity) {
@@ -4265,12 +4284,12 @@ void Dx12Renderer::render_frame() {
     const UINT present_interval = vsync_ ? 1U : 0U;
     const UINT present_flags = (!vsync_ && tearing_supported_) ? DXGI_PRESENT_ALLOW_TEARING : 0U;
     const auto present_started = std::chrono::steady_clock::now();
-    throw_if_failed(swapchain_->Present(present_interval, present_flags), "Present");
+    throw_if_device_failed(swapchain_->Present(present_interval, present_flags), "Present");
     frame_metrics_.present_ms = std::chrono::duration<double, std::milli>(
         std::chrono::steady_clock::now() - present_started).count();
     const auto submitted_value = next_fence_value_++;
     const auto queue_signal_started = std::chrono::steady_clock::now();
-    throw_if_failed(command_queue_->Signal(fence_.Get(), submitted_value), "Signal fence");
+    throw_if_device_failed(command_queue_->Signal(fence_.Get(), submitted_value), "Signal fence");
     frame_metrics_.queue_signal_ms = std::chrono::duration<double, std::milli>(
         std::chrono::steady_clock::now() - queue_signal_started).count();
     fence_values_[frame_index_] = submitted_value;
@@ -4280,7 +4299,7 @@ void Dx12Renderer::render_frame() {
         if (fence_->GetCompletedValue() < submitted_value) {
             throw_if_failed(fence_->SetEventOnCompletion(submitted_value, fence_event_),
                 "SetEventOnCompletion capture fence");
-            WaitForSingleObject(fence_event_, INFINITE);
+            wait_for_gpu_fence("Capture fence");
         }
         frame_metrics_.frame_capture_fence_wait_ms =
             std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - capture_wait_started).count();
@@ -4308,7 +4327,8 @@ void Dx12Renderer::resize(std::uint32_t width, std::uint32_t height) {
     depth_buffer_.Reset();
     dsv_heap_.Reset();
     const UINT swapchain_flags = tearing_supported_ ? DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING : 0U;
-    throw_if_failed(swapchain_->ResizeBuffers(frame_count, width, height, DXGI_FORMAT_R8G8B8A8_UNORM, swapchain_flags), "ResizeBuffers");
+    throw_if_device_failed(swapchain_->ResizeBuffers(frame_count, width, height,
+        DXGI_FORMAT_R8G8B8A8_UNORM, swapchain_flags), "ResizeBuffers");
     extent_ = {width, height};
     frame_index_ = swapchain_->GetCurrentBackBufferIndex();
     create_render_targets();
@@ -4320,9 +4340,13 @@ void Dx12Renderer::wait_idle() {
     if (!command_queue_ || !fence_) return;
     ++frame_metrics_.wait_idle_calls;
     const auto value = next_fence_value_++;
-    throw_if_failed(command_queue_->Signal(fence_.Get(), value), "Signal idle fence");
+    throw_if_device_failed(command_queue_->Signal(fence_.Get(), value), "Signal idle fence");
     throw_if_failed(fence_->SetEventOnCompletion(value, fence_event_), "SetEventOnCompletion idle fence");
-    WaitForSingleObject(fence_event_, INFINITE);
+    wait_for_gpu_fence("Idle fence");
+}
+
+void Dx12Renderer::simulate_device_failure_for_test() const {
+    throw_if_device_failed(DXGI_ERROR_DEVICE_REMOVED, "Simulated GPU operation");
 }
 
 void Dx12Renderer::shutdown() noexcept {

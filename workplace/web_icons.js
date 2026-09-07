@@ -70,24 +70,8 @@
 
   render();
   const imageProbe = new Image();
-  imageProbe.addEventListener('load', () => requestAnimationFrame(() => {
-    const first = document.querySelector('.ui-icon-sprite');
-    const computed = first ? getComputedStyle(first) : null;
-    window.chrome?.webview?.postMessage({
-      type: 'iconsReady',
-      rendered: document.querySelectorAll('.ui-icon-sprite').length,
-      semanticIcons: Object.keys(atlas.icons).length,
-      contentHash: atlas.contentHash,
-      imageWidth: imageProbe.naturalWidth,
-      imageHeight: imageProbe.naturalHeight,
-      maskImage: computed?.webkitMaskImage || computed?.maskImage || '',
-      maskSize: computed?.webkitMaskSize || computed?.maskSize || '',
-      maskPosition: computed?.webkitMaskPosition || computed?.maskPosition || ''
-    });
-  }));
-  imageProbe.addEventListener('error', () => window.chrome?.webview?.postMessage({
-    type: 'iconsError', image: imageUrl
-  }));
+  imageProbe.addEventListener('error', () =>
+    console.error(`Metroplex Web UI icon atlas failed to load: ${imageUrl}`));
   imageProbe.src = imageUrl;
   new MutationObserver(records => records.forEach(record =>
     record.addedNodes.forEach(node => {

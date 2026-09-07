@@ -57,7 +57,7 @@ describe("native utility capacity HUD", () => {
       capacityRatio: 131.6, idle: false }]);
     expect(power.children[1].textContent).toBe("40%");
     expect(power.className).toBe("status danger");
-    expect(power.title).toContain("供給能力 / 需要 13160%");
+    expect(power.title).toContain("供給能力 / 需要 >99×");
     expect(power.title).toContain("実供給率 40%");
     expect(power.title).toContain("接続不足");
     expect(power.attributes["aria-label"]).toBe(power.title);
@@ -111,6 +111,12 @@ describe("native utility capacity HUD", () => {
     expect(road.children[1].textContent).toBe("145%");
     expect(road.className).toBe("status danger");
     expect(missing.children[1].textContent).toBe("—");
+  });
+
+  it("keeps extreme overload values legible while preserving the exact ratio in the explanation", () => {
+    const [road] = renderStatuses([{key:"road", quality:0, displayRatio:58.51}]);
+    expect(road.children[1].textContent).toBe("59×");
+    expect(road.title).toContain("5,851%");
   });
 
 });

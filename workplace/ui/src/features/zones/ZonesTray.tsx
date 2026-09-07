@@ -9,8 +9,8 @@ import { previewCategory, trayText } from "../shared/trayText";
 const categoryIds = ["residential", "commercial", "industrial", "office"] as const;
 const zoneData = {
   residential: { ja:["自由", "低密度", "中密度", "高密度", "低密度複合"], en:["Unzoned", "Low Density", "Medium Density", "High Density", "Low-density Mixed Use"], colors:["#a4efbf", "#70df9c", "#39c67a", "#169b58", "#0b6b3a"], control:"ZoneResidential" },
-  commercial: { ja:["自由", "低密度", "中密度", "高密度", "観光"], en:["Unzoned", "Low Density", "Medium Density", "High Density", "Tourism"], colors:["#b9d4ff", "#82b2ff", "#4b8ff5", "#2564c7", "#173e83"], control:"ZoneCommercial" },
-  industrial: { ja:["自由", "一般工業", "倉庫", "先端産業"], en:["Unzoned", "General Industry", "Warehousing", "Advanced Industry"], colors:["#fff0a6", "#f9dc6b", "#f2c94c", "#c39a1d"], control:"ZoneIndustrial" },
+  commercial: { ja:["自由", "低密度", "中密度", "高密度", "超高密度"], en:["Unzoned", "Low Density", "Medium Density", "High Density", "Very High Density"], colors:["#b9d4ff", "#82b2ff", "#4b8ff5", "#2564c7", "#173e83"], control:"ZoneCommercial" },
+  industrial: { ja:["自由", "低密度", "中密度", "高密度"], en:["Unzoned", "Low Density", "Medium Density", "High Density"], colors:["#fff0a6", "#f9dc6b", "#f2c94c", "#c39a1d"], control:"ZoneIndustrial" },
   office: { ja:["自由", "低密度", "高密度"], en:["Unzoned", "Low Density", "High Density"], colors:["#dfc9ff", "#c09aff", "#7b47ce"], control:"ZoneOffice" },
 } as const;
 
@@ -65,8 +65,10 @@ export function ZonesTray({ close }: FeatureProps) {
   }, [category, industrialUnlocked]);
   const items = useMemo<CompactItem[]>(() => (english ? entry.en : entry.ja).map((label, index) => ({
     id:`zone.${category}.${index}`, label, price:"$0", accent:entry.colors[index],
-    summary:english ? (index === 0 ? "Clear zoning from painted cells" : "Develops automatically when demand and services allow") :
-      (index === 0 ? "塗ったセルのゾーン指定を解除" : "需要とサービス条件に応じて自動開発"),
+    summary:english ? (index === 0 ? "Clear zoning from painted cells" :
+      "Sets land use and development intensity; height still depends on parcel size, demand and viability") :
+      (index === 0 ? "塗ったセルのゾーン指定を解除" :
+        "用途と開発強度を指定。建物の高さは敷地・需要・採算でも変わります"),
     upkeep:"$0", capacity:english ? "Demand based" : "需要による", footprint:english ? "Roadside grid" : "道路沿いグリッド",
     condition:english ? "Road, power, water and sewage" : "道路・電力・上下水が開発条件",
   })), [category, english, entry]);

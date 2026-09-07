@@ -1,0 +1,500 @@
+#include "engine/ui/web_message_contract.h"
+
+#include <algorithm>
+#include <charconv>
+#include <cmath>
+#include <cstdint>
+#include <exception>
+#include <initializer_list>
+#include <limits>
+#include <optional>
+#include <string>
+#include <unordered_set>
+#include <utility>
+#include <vector>
+
+namespace metroplex::ui {
+namespace {
+
+constexpr std::size_t maximum_message_bytes = 64U * 1024U;
+constexpr std::size_t maximum_fields = 96U;
+constexpr std::size_t maximum_string_bytes = 2U * 1024U;
+
+enum class ValueKind : std::uint8_t { String, Number, Boolean };
+
+struct Field {
+    std::string key;
+    ValueKind kind = ValueKind::String;
+    std::string string_value;
+    double number_value = 0.0;
+    bool boolean_value = false;
+};
+
+void append_utf8(std::string& output, std::uint32_t codepoint) {
+    if (codepoint <= 0x7FU) output.push_back(static_cast<char>(codepoint));
+    else if (codepoint <= 0x7FFU) {
+        output.push_back(static_cast<char>(0xC0U | (codepoint >> 6U)));
+        output.push_back(static_cast<char>(0x80U | (codepoint & 0x3FU)));
+    } else if (codepoint <= 0xFFFFU) {
+        output.push_back(static_cast<char>(0xE0U | (codepoint >> 12U)));
+        output.push_back(static_cast<char>(0x80U | ((codepoint >> 6U) & 0x3FU)));
+        output.push_back(static_cast<char>(0x80U | (codepoint & 0x3FU)));
+    } else {
+        output.push_back(static_cast<char>(0xF0U | (codepoint >> 18U)));
+        output.push_back(static_cast<char>(0x80U | ((codepoint >> 12U) & 0x3FU)));
+        output.push_back(static_cast<char>(0x80U | ((codepoint >> 6U) & 0x3FU)));
+        output.push_back(static_cast<char>(0x80U | (codepoint & 0x3FU)));
+    }
+}
+
+class Parser {
+public:
+    explicit Parser(std::string_view input) : input_(input) {}
+
+    bool parse(std::vector<Field>& fields, std::string& error) {
+        skip_space();
+        if (!consume('{')) return fail(error, "message must be a JSON object");
+        skip_space();
+        if (consume('}')) return finish(error);
+        std::unordered_set<std::string> keys;
+        for (;;) {
+            if (fields.size() >= maximum_fields)
+                return fail(error, "message contains too many fields");
+            Field field;
+            if (!parse_string(field.key, error)) return false;
+            if (field.key.empty() || field.key.size() > 64U)
+                return fail(error, "field name is empty or too long");
+            if (!keys.insert(field.key).second)
+                return fail(error, "message contains a duplicate field");
+            skip_space();
+            if (!consume(':')) return fail(error, "field is missing ':'");
+            skip_space();
+            if (peek() == '"') {
+                field.kind = ValueKind::String;
+                if (!parse_string(field.string_value, error)) return false;
+                if (field.string_value.size() > maximum_string_bytes)
+                    return fail(error, "string value is too long");
+            } else if (starts_with("true")) {
+                position_ += 4U; field.kind = ValueKind::Boolean; field.boolean_value = true;
+            } else if (starts_with("false")) {
+                position_ += 5U; field.kind = ValueKind::Boolean; field.boolean_value = false;
+            } else {
+                field.kind = ValueKind::Number;
+                const auto* begin = input_.data() + position_;
+                const auto* end = input_.data() + input_.size();
+                const auto parsed = std::from_chars(begin, end, field.number_value);
+                if (parsed.ec != std::errc{} || parsed.ptr == begin ||
+                    !std::isfinite(field.number_value))
+                    return fail(error, "field value must be a finite primitive");
+                position_ = static_cast<std::size_t>(parsed.ptr - input_.data());
+            }
+            fields.push_back(std::move(field));
+            skip_space();
+            if (consume('}')) return finish(error);
+            if (!consume(',')) return fail(error, "fields must be comma separated");
+            skip_space();
+        }
+    }
+
+private:
+    char peek() const noexcept { return position_ < input_.size() ? input_[position_] : '\0'; }
+    bool consume(char value) noexcept {
+        if (peek() != value) return false;
+        ++position_; return true;
+    }
+    bool starts_with(std::string_view value) const noexcept {
+        return input_.substr(position_, value.size()) == value;
+    }
+    void skip_space() noexcept {
+        while (position_ < input_.size() &&
+            (input_[position_] == ' ' || input_[position_] == '\t' ||
+             input_[position_] == '\r' || input_[position_] == '\n')) ++position_;
+    }
+    bool finish(std::string& error) {
+        skip_space();
+        return position_ == input_.size() || fail(error, "trailing JSON data is not allowed");
+    }
+    static bool fail(std::string& error, std::string message) {
+        error = std::move(message); return false;
+    }
+    static std::optional<std::uint32_t> hex_digit(char value) noexcept {
+        if (value >= '0' && value <= '9') return static_cast<std::uint32_t>(value - '0');
+        if (value >= 'a' && value <= 'f') return 10U + static_cast<std::uint32_t>(value - 'a');
+        if (value >= 'A' && value <= 'F') return 10U + static_cast<std::uint32_t>(value - 'A');
+        return {};
+    }
+    bool parse_hex4(std::uint32_t& value) {
+        if (position_ + 4U > input_.size()) return false;
+        value = 0U;
+        for (std::size_t i = 0U; i < 4U; ++i) {
+            const auto digit = hex_digit(input_[position_++]);
+            if (!digit) return false;
+            value = value * 16U + *digit;
+        }
+        return true;
+    }
+    bool parse_string(std::string& output, std::string& error) {
+        if (!consume('"')) return fail(error, "expected JSON string");
+        output.clear();
+        while (position_ < input_.size()) {
+            const auto character = static_cast<unsigned char>(input_[position_++]);
+            if (character == '"') return true;
+            if (character < 0x20U) return fail(error, "unescaped control character in string");
+            if (character != '\\') { output.push_back(static_cast<char>(character)); continue; }
+            if (position_ >= input_.size()) return fail(error, "truncated string escape");
+            const char escaped = input_[position_++];
+            switch (escaped) {
+            case '"': output.push_back('"'); break;
+            case '\\': output.push_back('\\'); break;
+            case '/': output.push_back('/'); break;
+            case 'b': output.push_back('\b'); break;
+            case 'f': output.push_back('\f'); break;
+            case 'n': output.push_back('\n'); break;
+            case 'r': output.push_back('\r'); break;
+            case 't': output.push_back('\t'); break;
+            case 'u': {
+                std::uint32_t codepoint = 0U;
+                if (!parse_hex4(codepoint)) return fail(error, "invalid Unicode escape");
+                if (codepoint >= 0xD800U && codepoint <= 0xDBFFU) {
+                    if (position_ + 2U > input_.size() || input_[position_] != '\\' ||
+                        input_[position_ + 1U] != 'u')
+                        return fail(error, "unpaired Unicode surrogate");
+                    position_ += 2U;
+                    std::uint32_t low = 0U;
+                    if (!parse_hex4(low) || low < 0xDC00U || low > 0xDFFFU)
+                        return fail(error, "invalid Unicode surrogate pair");
+                    codepoint = 0x10000U + ((codepoint - 0xD800U) << 10U) +
+                        (low - 0xDC00U);
+                } else if (codepoint >= 0xDC00U && codepoint <= 0xDFFFU) {
+                    return fail(error, "unpaired Unicode surrogate");
+                }
+                append_utf8(output, codepoint);
+                break;
+            }
+            default: return fail(error, "unsupported string escape");
+            }
+        }
+        return fail(error, "unterminated JSON string");
+    }
+
+    std::string_view input_;
+    std::size_t position_ = 0U;
+};
+
+const Field* find_field(const std::vector<Field>& fields, std::string_view key) noexcept {
+    const auto it = std::find_if(fields.begin(), fields.end(), [&](const Field& field) {
+        return field.key == key;
+    });
+    return it == fields.end() ? nullptr : &*it;
+}
+
+bool one_of(std::string_view value, std::initializer_list<std::string_view> values) noexcept {
+    return std::find(values.begin(), values.end(), value) != values.end();
+}
+
+std::string_view allowed_keys(std::string_view type) noexcept {
+    if (type == "ready" || type == "clearSelection" || type == "screenshot" ||
+        type == "toggleUi" || type == "tutorialDismissed") return "type";
+    if (type == "constructionExerciseDiagnostic") return "type index found disabled activeFeature";
+    if (type == "renameBuilding") return "type id name";
+    if (type == "newGameDifficulty") return "type value";
+    if (type == "audioSettings") return "type channel value";
+    if (type == "financeTax") return "type category rate";
+    if (type == "financeFunding") return "type service funding";
+    if (type == "financeDebt") return "type action amount bondId termYears";
+    if (type == "zoneStyle") return "type density";
+    if (type == "utilityFacility") return "type kind";
+    if (type == "zoningDepth") return "type depth";
+    if (type == "railTrackConfig") return "type tracks elevation";
+    if (type == "roadElevation") return "type height";
+    if (type == "roadGridSpacing") return "type spacing";
+    if (type == "terrainTool") return "type mode";
+    if (type == "terrainSettings") return "type radius strength falloff";
+    if (type == "terrainHistory" || type == "infrastructureHistory") return "type action";
+    if (type == "undergroundView") return "type enabled";
+    if (type == "tutorialShown") return "type step";
+    if (type == "financeCitizenPolicy") return "type policy tier value";
+    if (type == "tutorialSelect") return "type course";
+    if (type == "tutorialFinance" || type == "railLine") return "type action";
+    if (type == "cityName") return "type value";
+    if (type == "roadBuilder") return "type action preset assetKey elementId value direction mode enabled elementType";
+    if (type == "assetBuilder") return
+        "type action assetKey assetType groundOffset meshPath name objectKind objectName orientation "
+        "positionX positionZ projectId selectedObject size targetObject facadeTexture facadeReflectivity "
+        "facadeRoughness facadeEmission facadeTextureScale facadeAlphaMode facadeAlphaCutoff facadeDoubleSided "
+        "facadeR facadeG facadeB roofTexture roofReflectivity roofRoughness roofEmission roofTextureScale "
+        "roofAlphaMode roofAlphaCutoff roofDoubleSided roofR roofG roofB foundationTexture foundationReflectivity "
+        "foundationRoughness foundationEmission foundationTextureScale foundationAlphaMode foundationAlphaCutoff "
+        "foundationDoubleSided foundationR foundationG foundationB objectX objectY objectZ rotationX rotationY "
+        "rotationZ dimensionX dimensionY dimensionZ spacingX spacingY spacingZ countX countY countZ "
+        "sideMaterial topMaterial bottomMaterial segments";
+    if (type == "railService") return "type action serviceId name fare stopIndex serviceType";
+    if (type == "loadSave") return "type id";
+    if (type == "control") return "type name";
+    if (type == "networkUpgrade") return "type kind enabled";
+    if (type == "assist") return "type name";
+    if (type == "speed") return "type value";
+    if (type == "pointer") return "type phase button x y viewportWidth viewportHeight";
+    if (type == "wheel") return "type delta x y viewportWidth viewportHeight";
+    if (type == "key") return "type phase key";
+    return {};
+}
+
+bool key_allowed(std::string_view allowed, std::string_view key) noexcept {
+    if (key == "protocolVersion" || key == "requestId") return true;
+    std::size_t position = 0U;
+    while (position < allowed.size()) {
+        while (position < allowed.size() && allowed[position] == ' ') ++position;
+        const auto end = allowed.find(' ', position);
+        const auto token = allowed.substr(position,
+            end == std::string_view::npos ? allowed.size() - position : end - position);
+        if (token == key) return true;
+        if (end == std::string_view::npos) break;
+        position = end + 1U;
+    }
+    return false;
+}
+
+bool require(const std::vector<Field>& fields, std::string_view keys, std::string& error) {
+    std::size_t position = 0U;
+    while (position < keys.size()) {
+        while (position < keys.size() && keys[position] == ' ') ++position;
+        const auto end = keys.find(' ', position);
+        const auto key = keys.substr(position,
+            end == std::string_view::npos ? keys.size() - position : end - position);
+        if (!key.empty() && find_field(fields, key) == nullptr) {
+            error = "message is missing required field '" + std::string(key) + "'";
+            return false;
+        }
+        if (end == std::string_view::npos) break;
+        position = end + 1U;
+    }
+    return true;
+}
+
+bool integer_in_range(const Field& field, double low, double high) noexcept {
+    return field.kind == ValueKind::Number && field.number_value >= low &&
+        field.number_value <= high && std::floor(field.number_value) == field.number_value;
+}
+
+bool number_in_range(const Field& field, double low, double high) noexcept {
+    return field.kind == ValueKind::Number && field.number_value >= low && field.number_value <= high;
+}
+
+bool validate_schema(const std::vector<Field>& fields, std::string_view type,
+    std::string& error) {
+    const auto allowed = allowed_keys(type);
+    if (allowed.empty()) { error = "unknown message type"; return false; }
+    for (const auto& field : fields) {
+        if (!key_allowed(allowed, field.key)) {
+            error = "field '" + field.key + "' is not allowed for type '" +
+                std::string(type) + "'";
+            return false;
+        }
+    }
+    const auto required = [&]() -> std::string_view {
+        if (type == "renameBuilding") return "id name";
+        if (type == "newGameDifficulty" || type == "zoneStyle" || type == "zoningDepth" ||
+            type == "roadElevation" || type == "roadGridSpacing" || type == "speed") return "value";
+        if (type == "audioSettings") return "channel value";
+        if (type == "financeTax") return "category rate";
+        if (type == "financeFunding") return "service funding";
+        if (type == "financeDebt" || type == "terrainHistory" ||
+            type == "infrastructureHistory" || type == "tutorialFinance" ||
+            type == "roadBuilder" || type == "assetBuilder" || type == "railService" ||
+            type == "railLine") return "action";
+        if (type == "utilityFacility") return "kind";
+        if (type == "railTrackConfig") return "tracks elevation";
+        if (type == "terrainTool") return "mode";
+        if (type == "terrainSettings") return "radius strength falloff";
+        if (type == "undergroundView") return "enabled";
+        if (type == "tutorialShown") return "step";
+        if (type == "financeCitizenPolicy") return "policy tier value";
+        if (type == "tutorialSelect") return "course";
+        if (type == "cityName") return "value";
+        if (type == "loadSave") return "id";
+        if (type == "control") return "name";
+        if (type == "networkUpgrade") return "kind enabled";
+        if (type == "assist") return "name";
+        if (type == "pointer") return "phase button x y viewportWidth viewportHeight";
+        if (type == "wheel") return "delta x y viewportWidth viewportHeight";
+        if (type == "key") return "phase key";
+        return {};
+    }();
+    if (!require(fields, required, error)) return false;
+
+    const auto string_is = [&](std::string_view key,
+        std::initializer_list<std::string_view> values) {
+        const auto* field = find_field(fields, key);
+        return field != nullptr && field->kind == ValueKind::String &&
+            one_of(field->string_value, values);
+    };
+    const auto number_is = [&](std::string_view key, double low, double high,
+        bool integer = false) {
+        const auto* field = find_field(fields, key);
+        return field != nullptr && (integer ? integer_in_range(*field, low, high) :
+            number_in_range(*field, low, high));
+    };
+    const auto bool_is = [&](std::string_view key) {
+        const auto* field = find_field(fields, key);
+        return field != nullptr && field->kind == ValueKind::Boolean;
+    };
+    const auto string_field = [&](std::string_view key) {
+        const auto* field = find_field(fields, key);
+        return field != nullptr && field->kind == ValueKind::String;
+    };
+    const auto optional_protocol_valid = [&] {
+        const auto* version = find_field(fields, "protocolVersion");
+        const auto* request = find_field(fields, "requestId");
+        return (version == nullptr || integer_in_range(*version, 1.0, 1.0)) &&
+            (request == nullptr || integer_in_range(*request, 1.0, 9'007'199'254'740'991.0));
+    };
+    if (!optional_protocol_valid()) {
+        error = "protocolVersion or requestId is invalid";
+        return false;
+    }
+    bool valid = true;
+    if (type == "constructionExerciseDiagnostic") {
+        valid = number_is("index", 0.0, 999.0, true) && bool_is("found") &&
+            bool_is("disabled") && string_field("activeFeature");
+    }
+    else if (type == "renameBuilding") valid = number_is("id", 1.0, 9'007'199'254'740'991.0, true) && string_field("name");
+    else if (type == "newGameDifficulty") valid = string_is("value", {"Easy", "Normal", "Hard"});
+    else if (type == "audioSettings") valid = string_is("channel", {"master", "effects", "ambient", "music"}) && number_is("value", 0.0, 1.0);
+    else if (type == "financeTax") valid = number_is("category", 0.0, 3.0, true) && number_is("rate", 0.0, 0.20);
+    else if (type == "financeFunding") valid = number_is("service", 0.0, 3.0, true) && number_is("funding", 0.0, 2.0);
+    else if (type == "financeDebt") {
+        const auto issue = string_is("action", {"issue"});
+        const auto redeem = string_is("action", {"redeem"});
+        const auto refinance = string_is("action", {"refinance"});
+        const auto valid_term = number_is("termYears", 5.0, 5.0, true) ||
+            number_is("termYears", 10.0, 10.0, true) ||
+            number_is("termYears", 20.0, 20.0, true);
+        const auto valid_bond = number_is("bondId", 1.0, 9'007'199'254'740'991.0, true);
+        const auto valid_amount = number_is("amount", std::numeric_limits<double>::min(), 1.0e15);
+        valid = (issue && valid_amount && valid_term) ||
+            (redeem && valid_bond && valid_amount) ||
+            (refinance && valid_bond && valid_term);
+    }
+    else if (type == "zoneStyle") valid = number_is("density", 0.0, 4.0, true);
+    else if (type == "utilityFacility") valid = string_is("kind", {"Power", "Water", "Sewage", "Landfill", "WasteIncinerator"});
+    else if (type == "zoningDepth") valid = number_is("depth", 1.0, 12.0, true);
+    else if (type == "railTrackConfig") valid = number_is("tracks", 1.0, 2.0, true) && string_is("elevation", {"Surface", "Elevated", "Underground"});
+    else if (type == "roadElevation") valid = number_is("height", -12.0, 30.0);
+    else if (type == "roadGridSpacing") valid = number_is("spacing", 4.0, 512.0);
+    else if (type == "terrainTool") valid = string_is("mode", {"Raise", "Lower", "Level", "Smooth", "Slope", "None"});
+    else if (type == "terrainSettings") valid = number_is("radius", 1.0, 64.0) && number_is("strength", 0.05, 1.0) && string_is("falloff", {"Smooth", "Linear", "Sharp"});
+    else if (type == "terrainHistory" || type == "infrastructureHistory") valid = string_is("action", {"undo", "redo"});
+    else if (type == "undergroundView") valid = bool_is("enabled");
+    else if (type == "tutorialShown") valid = number_is("step", 0.0, 64.0, true);
+    else if (type == "financeCitizenPolicy") valid = string_is("policy", {"healthcareFee", "householdSupport"}) && number_is("tier", 0.0, 2.0, true) && number_is("value", 0.0, 1000000.0);
+    else if (type == "tutorialSelect") valid = string_is("course", {"FirstSteps", "CityFoundation", "FirstCity"});
+    else if (type == "tutorialFinance") valid = string_is("action", {"closed", "debt", "maintenance", "tax"});
+    else if (type == "roadBuilder") valid = string_is("action", {"addElement", "close", "duplicateElement", "editAsset", "moveElement", "openPreset", "removeElement", "save", "selectAsset", "selectElement", "setAccess", "setDirection", "setName", "setSpeed", "setWidth", "setZoning", "toggleMode"});
+    else if (type == "assetBuilder") valid = string_is("action", {"addBox", "addCylinder", "addPlane", "clearStationPreset", "clearTrainPreset", "close", "deleteObject", "duplicateObject", "generateStation", "generateTrain", "load", "loadProject", "loadStationPreset", "loadTrainPreset", "new", "open", "place", "preview", "publish", "save", "saveAs", "select", "selectObject"});
+    else if (type == "railService") {
+        valid = string_is("action", {"addType", "deleteLine", "deleteType", "rename", "renameLine", "select", "setFare", "start", "suspend", "toggle", "toggleStop", "trainsetsDown", "trainsetsUp"}) &&
+            number_is("serviceId", 1.0, 4'294'967'295.0, true);
+        if (string_is("action", {"rename", "renameLine"})) valid = valid && string_field("name");
+        else if (string_is("action", {"setFare"})) valid = valid && number_is("fare", 0.0, 1.0e6);
+        else if (string_is("action", {"toggleStop"})) valid = valid && number_is("stopIndex", 0.0, 1.0e6, true);
+        else if (string_is("action", {"addType"})) valid = valid && string_is("serviceType", {"Local", "Rapid", "Express"});
+    }
+    else if (type == "railLine") valid = string_is("action", {"back", "cancel", "finish"});
+    else if (type == "networkUpgrade") valid = string_is("kind", {"Road", "Rail"}) && bool_is("enabled");
+    else if (type == "cityName") valid = string_field("value");
+    else if (type == "loadSave") valid = string_field("id");
+    else if (type == "control") valid = string_field("name");
+    else if (type == "assist") valid = string_is("name", {"Anarchy", "RailSnap", "FacilityPositionSnap", "FacilityAngleSnap", "Snap", "SnapMaster", "スナップ", "SnapNode", "SnapSegment", "Angle", "SnapGuideline", "角度", "SnapOrthogonal", "Length", "SnapLength", "長さ", "SnapGrid", "GridMode", "FreeMode", "Brush", "Marquee", "Fill", "Rotate", "Parallel", "並行", "RoadGrid", "Straight", "Curve", "曲面"});
+    else if (type == "speed") valid = number_is("value", 0.0, 10.0, true);
+    else if (type == "pointer") valid = string_is("phase", {"down", "move", "up"}) && number_is("button", 0.0, 2.0, true) && number_is("x", -100000.0, 100000.0) && number_is("y", -100000.0, 100000.0) && number_is("viewportWidth", 1.0, 100000.0) && number_is("viewportHeight", 1.0, 100000.0);
+    else if (type == "wheel") valid = number_is("delta", -8.0, 8.0) && number_is("x", -100000.0, 100000.0) && number_is("y", -100000.0, 100000.0) && number_is("viewportWidth", 1.0, 100000.0) && number_is("viewportHeight", 1.0, 100000.0);
+    else if (type == "key") valid = string_is("phase", {"down", "up"}) && number_is("key", 0.0, 255.0, true);
+    if (!valid) error = "message field type, enum, or numeric range is invalid";
+    return valid;
+}
+
+void append_escaped(std::string& output, std::string_view value) {
+    output.push_back('"');
+    for (const unsigned char character : value) {
+        switch (character) {
+        case '"': output += "\\\""; break;
+        case '\\': output += "\\\\"; break;
+        case '\b': output += "\\b"; break;
+        case '\f': output += "\\f"; break;
+        case '\n': output += "\\n"; break;
+        case '\r': output += "\\r"; break;
+        case '\t': output += "\\t"; break;
+        default:
+            if (character < 0x20U) {
+                constexpr char hex[] = "0123456789abcdef";
+                output += "\\u00";
+                output.push_back(hex[character >> 4U]);
+                output.push_back(hex[character & 0x0FU]);
+            } else output.push_back(static_cast<char>(character));
+        }
+    }
+    output.push_back('"');
+}
+
+std::string canonical_json(const std::vector<Field>& fields) {
+    std::string output{"{"};
+    for (std::size_t index = 0U; index < fields.size(); ++index) {
+        if (index != 0U) output.push_back(',');
+        append_escaped(output, fields[index].key);
+        output.push_back(':');
+        if (fields[index].kind == ValueKind::String) {
+            append_escaped(output, fields[index].string_value);
+        } else if (fields[index].kind == ValueKind::Boolean) {
+            output += fields[index].boolean_value ? "true" : "false";
+        } else {
+            char buffer[64]{};
+            const auto result = std::to_chars(buffer, buffer + sizeof(buffer),
+                fields[index].number_value, std::chars_format::general,
+                std::numeric_limits<double>::max_digits10);
+            output.append(buffer, result.ptr);
+        }
+    }
+    output.push_back('}');
+    return output;
+}
+
+} // namespace
+
+WebMessageValidationResult validate_web_message(std::string_view json) noexcept {
+    WebMessageValidationResult result;
+    try {
+        if (json.empty() || json.size() > maximum_message_bytes) {
+            result.error = "message byte length is outside the allowed range";
+            return result;
+        }
+        std::vector<Field> fields;
+        Parser parser(json);
+        if (!parser.parse(fields, result.error)) return result;
+        const auto* type = find_field(fields, "type");
+        if (type == nullptr || type->kind != ValueKind::String || type->string_value.size() > 48U) {
+            result.error = "message requires a short string type";
+            return result;
+        }
+        result.type = type->string_value;
+        if (!validate_schema(fields, result.type, result.error)) return result;
+        for (const auto& field : fields) {
+            const auto limit = field.key == "meshPath" || field.key.ends_with("Texture") ?
+                1024U : (field.key == "name" || field.key == "value" ||
+                    field.key == "objectName" ? 128U : maximum_string_bytes);
+            if (field.kind == ValueKind::String && field.string_value.size() > limit) {
+                result.error = "string field exceeds its byte limit";
+                return result;
+            }
+        }
+        result.canonical_json = canonical_json(fields);
+        result.accepted = true;
+    } catch (const std::exception& exception) {
+        result.error = exception.what();
+    } catch (...) {
+        result.error = "unexpected message validation failure";
+    }
+    return result;
+}
+
+} // namespace metroplex::ui

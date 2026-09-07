@@ -1,6 +1,7 @@
 #include "engine/jobs/job_system.h"
 
 #include <algorithm>
+#include <exception>
 #include <stdexcept>
 
 namespace metroplex::jobs {
@@ -35,24 +36,34 @@ JobSystem::~JobSystem() {
 }
 
 void JobSystem::submit(std::function<void()> job) {
+    submit_named("unnamed job", std::move(job));
+}
+
+void JobSystem::submit_named(std::string name, std::function<void()> job) {
+    if (!job) throw std::invalid_argument("cannot submit an empty job");
+    if (name.empty()) name = "unnamed job";
     {
         std::scoped_lock lock(mutex_);
         if (stopping_) {
             throw std::runtime_error("cannot submit work after JobSystem shutdown");
         }
-        queue_.push(std::move(job));
+        queue_.push(QueuedJob{next_sequence_++, std::move(name), std::move(job)});
     }
     work_available_.notify_one();
 }
 
 void JobSystem::submit_many(std::vector<std::function<void()>> jobs) {
     if (jobs.empty()) return;
+    if (std::any_of(jobs.begin(), jobs.end(), [](const auto& job) { return !job; }))
+        throw std::invalid_argument("cannot submit an empty job");
     {
         std::scoped_lock lock(mutex_);
         if (stopping_) {
             throw std::runtime_error("cannot submit work after JobSystem shutdown");
         }
-        for (auto& job : jobs) queue_.push(std::move(job));
+        for (auto& job : jobs) {
+            queue_.push(QueuedJob{next_sequence_++, "batch job", std::move(job)});
+        }
     }
     work_available_.notify_all();
 }
@@ -64,11 +75,25 @@ void JobSystem::wait_idle() {
     }
     std::unique_lock lock(mutex_);
     idle_.wait(lock, [this] { return queue_.empty() && active_jobs_ == 0; });
+    if (!failures_.empty()) {
+        auto failure = std::move(failures_.front());
+        failures_.erase(failures_.begin());
+        lock.unlock();
+        throw std::runtime_error("background job '" + failure.name + "' failed: " +
+            failure.message);
+    }
+}
+
+std::vector<JobFailure> JobSystem::take_failures() {
+    std::scoped_lock lock(mutex_);
+    auto failures = std::move(failures_);
+    failures_.clear();
+    return failures;
 }
 
 void JobSystem::worker_loop() {
     while (true) {
-        std::function<void()> job;
+        QueuedJob job;
         {
             std::unique_lock lock(mutex_);
             work_available_.wait(lock, [this] { return stopping_ || !queue_.empty(); });
@@ -83,10 +108,14 @@ void JobSystem::worker_loop() {
         const auto* previous_pool = executing_pool;
         executing_pool = this;
         try {
-            job();
+            job.function();
+        } catch (const std::exception& error) {
+            std::scoped_lock lock(mutex_);
+            failures_.push_back(JobFailure{job.sequence, std::move(job.name), error.what()});
         } catch (...) {
-            // Jobs are fire-and-forget at this layer. Callers should capture
-            // failure state explicitly when they need to propagate an error.
+            std::scoped_lock lock(mutex_);
+            failures_.push_back(JobFailure{job.sequence, std::move(job.name),
+                "non-standard exception"});
         }
         executing_pool = previous_pool;
 

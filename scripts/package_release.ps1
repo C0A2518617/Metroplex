@@ -58,11 +58,8 @@ Copy-Item -LiteralPath (Join-Path $bin 'WebView2-LICENSE.txt') -Destination (Joi
 Copy-Item -LiteralPath (Join-Path $bin 'WebView2-NOTICE.txt') -Destination (Join-Path $packageRoot 'licenses\WebView2-NOTICE.txt') -Force
 Copy-Item -LiteralPath (Join-Path $repo 'assets_source\audio_sources\PROVENANCE.md') -Destination (Join-Path $packageRoot 'licenses\Audio-Provenance.txt') -Force
 
-$buildInfo = Get-Content -LiteralPath (Join-Path $repo 'engine\shipping\build_info.h') -Raw
-if ($buildInfo -notmatch 'build_version\s*=\s*"([^"]+)"') {
-    throw 'Could not read build_version from engine/shipping/build_info.h'
-}
-$buildVersion = $Matches[1]
+$buildVersion = (Get-Content -LiteralPath (Join-Path $repo 'VERSION') -Raw).Trim()
+if ($buildVersion -notmatch '^\d+\.\d+\.\d+$') { throw 'Invalid root VERSION' }
 @("Metroplex", "BuildVersion=$buildVersion", "Configuration=$buildConfig", "Platform=Windows 11 x64", "Assets=relative to executable") |
     Set-Content -LiteralPath (Join-Path $packageRoot 'VERSION.txt')
 @(
@@ -74,6 +71,45 @@ $buildVersion = $Matches[1]
     "Only the compiled Metroplex UI icon atlas is shipped; source SVG files are development inputs.",
     "Generated/project runtime texture provenance is recorded in assets/textures/buildings/textures.manifest."
 ) | Set-Content -LiteralPath (Join-Path $packageRoot 'THIRD_PARTY_NOTICES.txt')
+
+$cmakeSource = Get-Content -LiteralPath (Join-Path $repo 'CMakeLists.txt') -Raw
+$webViewVersionMatch = [regex]::Match($cmakeSource,
+    'METROPLEX_WEBVIEW2_SDK_VERSION\s+"([^"]+)"')
+$webViewHashMatch = [regex]::Match($cmakeSource, 'URL_HASH SHA256=([A-Fa-f0-9]{64})')
+if (-not $webViewVersionMatch.Success -or -not $webViewHashMatch.Success) {
+    throw 'Could not read the pinned WebView2 version and SHA-256 from CMakeLists.txt'
+}
+$webViewVersion = $webViewVersionMatch.Groups[1].Value
+$webViewHash = $webViewHashMatch.Groups[1].Value.ToUpperInvariant()
+$commit = (& git -C $repo rev-parse HEAD).Trim()
+if ($LASTEXITCODE -ne 0) { $commit = 'unknown' }
+$dirty = [bool]((& git -C $repo status --porcelain) -join '')
+$artifactHashes = @(
+    Get-ChildItem -LiteralPath $packageRoot -Recurse -File |
+        Sort-Object FullName |
+        ForEach-Object {
+            [ordered]@{
+                path = [System.IO.Path]::GetRelativePath($packageRoot, $_.FullName).Replace('\', '/')
+                sha256 = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash
+                bytes = $_.Length
+            }
+        }
+)
+$releaseManifest = [ordered]@{
+    schema = 1
+    product = 'Metroplex'
+    version = $buildVersion
+    configuration = $buildConfig
+    platform = 'Windows 11 x64'
+    commit = $commit
+    dirty = $dirty
+    dependencies = [ordered]@{
+        webView2 = [ordered]@{ version = $webViewVersion; sha256 = $webViewHash }
+    }
+    artifacts = $artifactHashes
+}
+$releaseManifest | ConvertTo-Json -Depth 6 |
+    Set-Content -LiteralPath (Join-Path $packageRoot 'RELEASE_MANIFEST.json') -Encoding utf8
 
 & (Join-Path $PSScriptRoot 'validate_package.ps1') -PackageDir $packageRoot
 Write-Output "Portable package ready: $packageRoot"

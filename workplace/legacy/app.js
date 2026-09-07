@@ -65,10 +65,13 @@ window.applySystemScreens = state => {
   const newWorld = state?.newWorld || {};
   const settings = state?.settings || {};
   const demo = state?.demoEnding || {};
+  const credits = state?.credits || {};
   const localized = value => window.MetroplexI18n?.text(value) || value;
   document.getElementById('newWorldLayer').hidden = !newWorld.active;
   document.getElementById('systemSettingsLayer').hidden = !settings.active;
   document.getElementById('demoEndingLayer').hidden = !demo.active;
+  document.getElementById('creditsLayer').hidden = !credits.active;
+  document.getElementById('creditsVersion').textContent = credits.version || '—';
   document.getElementById('newWorldTerrain').textContent = newWorld.terrain || '—';
   document.getElementById('newWorldSeed').textContent = String(newWorld.seed ?? '—');
   document.querySelectorAll('[data-new-game-difficulty]').forEach(button =>
@@ -239,13 +242,13 @@ const toolData = {
       { label:'低密度', controls:['ZoneCommercial'], zoneDensity:1 },
       { label:'中密度', controls:['ZoneCommercial'], zoneDensity:2 },
       { label:'高密度', controls:['ZoneCommercial'], zoneDensity:3 },
-      { label:'観光', controls:['ZoneCommercial'], zoneDensity:4 }
+      { label:'超高密度', controls:['ZoneCommercial'], zoneDensity:4 }
     ],
     工業: [
       { label:'自由', controls:['ZoneClear'], zoneDensity:0 },
-      { label:'一般工業', controls:['ZoneIndustrial'], zoneDensity:1 },
-      { label:'倉庫', controls:['ZoneIndustrial'], zoneDensity:2 },
-      { label:'先端産業', controls:['ZoneIndustrial'], zoneDensity:3 }
+      { label:'低密度', controls:['ZoneIndustrial'], zoneDensity:1 },
+      { label:'中密度', controls:['ZoneIndustrial'], zoneDensity:2 },
+      { label:'高密度', controls:['ZoneIndustrial'], zoneDensity:3 }
     ],
     オフィス: [
       { label:'自由', controls:['ZoneClear'], zoneDensity:0 },
