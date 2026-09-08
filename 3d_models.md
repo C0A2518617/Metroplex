@@ -2,6 +2,38 @@
 
 監査日: 2026-09-08 / 対象ソース: `8ba5412` / 基準: 日本瓦住宅 published revision 7。
 
+## 工業全件の再監査と修正（2026-09-08）
+
+直前の工業監査で見つけた問題を、growable #16〜22の7件と既存fallbackの工業系5件へ反映した。以下を工業の最新評価とし、後続の初回P2評価は履歴として残す。utility発電所・公共施設・住宅・商業は今回の変更対象外。
+
+| growable / 工業登録（維持） | 今回の主な修正 | objects / preview triangles |
+|---|---|---|
+| #16 Repair Workshop / 低密度L1 | 白いシャッター縞を細い暗溝へ。職員入口と搬入口を分離、庇へ接地柱 | 22 / 796 |
+| #17 Light Fabrication / 低密度L1 | タンクを壁の内側へ移し、煙突との交差を解消。折板と管理室の材質を分離 | 22 / 796 |
+| #18 Local Warehouse / 低密度L1 | 抽象的なruntime屋上枠・板を除外。コンクリート壁、ドック緩衝材、職員入口 | 24 / 832 |
+| #19 Assembly Works / 中密度L2 | 上部の黒い壁を不透明コンクリートへ。支持基壇つき排気設備とルーバー | 29 / 1,072 |
+| #20 Freight Processing / 中密度L2 | 上部屋根から外れる灰色箱を撤去し屋根内へ設備を設計。管理棟と搬入口の干渉を解消 | 29 / 1,048 |
+| #21 Metro Foundry / 高密度L3 | 浮遊ソーラーパネル3枚・柵等の追加を停止。屋根内の支持設備へ置換、側背面ルーバー | 29 / 1,036 |
+| #22 Automated Plant / 高密度L3 | 共通工業詳細へ合流。上部黒壁・背面の無情報面を改善。大面積発光を再導入せず既存高窓を維持 | 33 / 1,216 |
+
+全7件8材質、2,000 triangles未満。日本らしさは折板、経年コンクリート、実用的なシャッター、人用扉、小さな管理室窓、雨樋・換気から表現し、住宅の複製や造形の過剰な分節は行わない。既存の3屋根形状・屋根色系統・用途・密度・レベル・登録ID・敷地寸法を維持。新規テクスチャは不要で、既存の汎用素材を使用。
+
+根因と採用経路: `growable_building_mesh.cpp::append_lot_dressing` の最高屋根高と敷地全幅を組み合わせる汎用屋上配置が、小さい上部棟の横へ設備を浮かせていた。工業7件は既存AssetDocument内で設備を所有し、`Factory rear service door` を所有判定として汎用屋上追加を抑止する。上部設備の基壇幅はProcessing blockの実幅から計算する。ground dressingと別経路のparcel-life外構は維持。別の建物カタログ・published複製・proceduralへの同モデル再実装は追加しない。
+
+fallbackはindex 15/16/17/18/22（ID 20/21/22/23/33）。既存の正規化メッシュへ側面高窓と背面サービス扉・換気を追加。TwinBlockは中庭の空隙をまたがず翼に付ける。Near/Mediumへ側背面を実装しFarは既存の簡略形状を維持。屋根妻の三角面がWindow材質になっていた点もWallへ修正し、三角面の黒潰れ／夜間発光を解消した。
+
+検証:
+
+- 必須 `build.bat test`: web-ui-release全targetビルド、Web UI配置検査、CTest **44/44成功**。`asset_preview_tests`で7件native validation、材質、屋根基壇／機器の接触と支持範囲、タンクの平面収まり、既存形状／予算を確認。
+- `core_simulation_tests`: 7件×32seed、実際の保存binding→runtime描画経路で各1件描画、missing revisionなし、汎用solar／roof fence／emergency stair／copingの追加0を検査。
+- `fallback_building_mesh_tests`: Near/Medium両側と背面の存在、敷地内頂点、妻面の窓化防止、Near > Medium > Farの予算を確認。
+- `scripts/capture_model_quality.ps1 -OutputDirectory build/industrial-fixed-final -Kinds industrial,industrial-street -Hours 12,0`: 単体28枚＋各12棟反復28枚。fallbackは同出力先へ `-Kinds fallback -Indices 15,16,17,18,22 -Hours 12,0` で20枚。全76枚を正面／反対方向・昼夜で目視比較。従来のindustrial上限6を7へ修正し、Automated Plantの撮影漏れを防止。
+- 50k playable cityの工業ビューを昼夜追加撮影（`city-day.bmp` / `city-night.bmp`）。道路側の搬入口、接地、支持設備、周辺外構、窓だけの夜間点灯を実シーンで確認。画像とmanifestはローカル生成物 `build/industrial-fixed-final/`。
+
+結果: 監査で指摘した浮遊・交差・黒い上部壁・強いシャッター縞・片面だけのfallback・妻面発光は修正済み。growableはB、工業fallbackはC→B−（用途と側背面は改善、近接品質はgrowableより簡略）。これは全条件でのA評価ではない。可読な社名・ドック番号、新規normal map、growable専用LOD、移動中の全LOD遷移／全傾斜／自然成長での全件出現は未追加・未網羅。反復fixtureは診断用配置で自然成長ではなく、端の一部は画角にかかるため単体画像を併用した。設備所有のname判定のsemantic field化も残課題。
+
+関連: `engine/assets/growable_buildings.cpp`、`engine/assets/urban_building_details.h`、`engine/graphics/growable_building_mesh.cpp`、`engine/graphics/fallback_building_mesh.cpp`、`engine/app/main.cpp`、`scripts/capture_model_quality.ps1`、上記3テスト。
+
 ## 集合住宅の過密な反復を修正（2026-09-08）
 
 前回の単体重視の評価を訂正する。段状の棟へ小窓・独立バルコニーを全面配列すると、街路で連続した際に黒い穴と白い縁が密集して見えた。対象は中高密度住宅8件（#4〜8、31〜32、41）。基準住宅・戸建て・商業・officeの形状は変更しない。

@@ -254,7 +254,7 @@ void append_hip_roof(LocalMesh& mesh, const BuildingArchetype& asset) {
 
 void append_industrial_bays(LocalMesh& mesh, const BuildingArchetype& asset,
     float x_min, float x_max, float z_min, float z_max, float eave,
-    std::uint32_t bay_count, bool detailed) {
+    std::uint32_t bay_count, bool /*detailed*/) {
     const float width = (x_max - x_min) / static_cast<float>(bay_count);
     for (std::uint32_t bay = 0U; bay < bay_count; ++bay) {
         const float x0 = x_min + width * static_cast<float>(bay);
@@ -268,7 +268,7 @@ void append_industrial_bays(LocalMesh& mesh, const BuildingArchetype& asset,
         append_triangle(mesh, {x0,eave,z_min}, {x1,eave,z_min},
             {ridge,ridge_y,z_min}, Surface::Wall);
         append_triangle(mesh, {x1,eave,z_max}, {x0,eave,z_max},
-            {ridge,ridge_y,z_max}, detailed ? Surface::Window : Surface::Wall);
+            {ridge,ridge_y,z_max}, Surface::Wall);
     }
 }
 
@@ -450,6 +450,33 @@ void append_mixed_facade(LocalMesh& mesh, const BuildingArchetype& asset,
 
 void append_facade(LocalMesh& mesh, const BuildingArchetype& asset,
     bool medium) {
+    if (asset.roof==BuildingRoofFamily::Industrial) {
+        // Rear service openings and side clerestories follow the existing mass.
+        // TwinBlock's rear opening belongs on a wing, never across its void.
+        const bool warehouse=asset.shape==BuildingShapeFamily::ShallowWarehouse;
+        const bool twin=asset.shape==BuildingShapeFamily::TwinBlock;
+        const float profile=static_cast<float>(asset.id%3U)*.012F;
+        const float x=warehouse ? .49F : twin ? .46F : .46F-profile;
+        const float z=warehouse ? .46F : twin ? .40F : .44F;
+        const float y=body_top(asset)*.62F;
+        for (const float side : {-1.0F,1.0F}) {
+            for (unsigned i=0; i<(medium ? 1U : 3U); ++i) {
+                const float center=medium ? 0.0F : -.25F+static_cast<float>(i)*.25F;
+                append_box(mesh,side*x-.004F,y,center-.065F,
+                    side*x+.004F,y+.10F,center+.065F,Surface::Window);
+            }
+        }
+        const float rear_x=twin ? -.25F : .18F;
+        append_box(mesh,rear_x-.055F,.01F,-z-.004F,rear_x+.055F,.28F,-z+.004F,
+            Surface::Attachment);
+        if (!medium) {
+            for (unsigned i=0; i<4U; ++i) {
+                const float h=.40F+static_cast<float>(i)*.025F;
+                append_box(mesh,-.33F,h,-z-.006F,-.16F,h+.008F,-z+.002F,
+                    Surface::Attachment);
+            }
+        }
+    }
     switch (asset.facade) {
     case BuildingFacadeFamily::Residential:
         append_residential_facade(mesh, asset, medium);

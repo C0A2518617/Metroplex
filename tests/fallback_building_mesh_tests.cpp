@@ -406,12 +406,30 @@ int main() {
                         "normalized mesh escaped its authoritative footprint")) return 1;
             }
         }
-        if (!require(surface_vertices_are_on_positive_z(atlas, prototype->lods[0],
-                    FallbackBuildingSurface::Window) &&
+        if (!require((asset.roof==BuildingRoofFamily::Industrial ||
+                surface_vertices_are_on_positive_z(atlas, prototype->lods[0],
+                    FallbackBuildingSurface::Window)) &&
                 surface_vertices_are_on_positive_z(atlas, prototype->lods[0],
                     FallbackBuildingSurface::Entrance),
                 "facade geometry is not on the local +Z road frontage")) return 1;
         shapes.insert(asset.shape);
+        if (asset.roof==BuildingRoofFamily::Industrial) {
+            for (unsigned lod=0;lod<2U;++lod) {
+                bool left=false,right=false,rear=false;
+                const auto& range=prototype->lods[lod];
+                for (std::uint32_t i=0;i<range.index_count;++i) {
+                    const auto& v=atlas.vertices[atlas.indices[range.first_index+i]];
+                    if (v.surface==static_cast<std::uint32_t>(FallbackBuildingSurface::Window)) {
+                        if (!require(v.position[1]<=.86F,"industrial gable is incorrectly emissive glazing")) return 1;
+                        left=left || (v.position[0]<-.40F && std::abs(v.position[2])<.32F);
+                        right=right || (v.position[0]>.40F && std::abs(v.position[2])<.32F);
+                    }
+                    rear=rear || (v.surface==static_cast<std::uint32_t>(FallbackBuildingSurface::Attachment)
+                        && v.position[2]<-.39F && v.position[1]<.30F);
+                }
+                if (!require(left && right && rear,"industrial side/rear details missing in near/medium LOD")) return 1;
+            }
+        }
         roofs.insert(asset.roof);
         facades.insert(asset.facade);
     }

@@ -3,7 +3,7 @@ $ErrorActionPreference = 'Stop'
 $repo = Split-Path $PSScriptRoot -Parent
 $exe = Join-Path $repo 'build/web-ui-release/bin/metroplex.exe'
 if (!(Test-Path -LiteralPath $exe)) { throw 'Build web-ui-release first.' }
-$counts = @{ 'apartment-street'=8; apartment=8; industrial=6; civic=4; utility=7; station=5; project=11; fallback=23 }
+$counts = @{ 'industrial-street'=7; 'apartment-street'=8; apartment=8; industrial=7; civic=4; utility=7; station=5; project=11; fallback=23 }
 foreach ($kind in $Kinds) {
     if (!$counts.ContainsKey($kind)) { throw "Unknown kind: $kind" }
     for ($index=0; $index -lt $counts[$kind]; $index++) {

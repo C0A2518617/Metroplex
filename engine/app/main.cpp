@@ -3834,7 +3834,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 if (!graphics::build_growable_building_gallery_page_mesh(growable_building_catalog,
                         runtime_paths.asset_root,indices[quality_index],1U,specimen,nullptr,&error))
                     throw std::runtime_error(error);
-            } else if (quality_kind==L"industrial" && quality_index<6) {
+            } else if (quality_kind==L"industrial-street" && quality_index<7) {
+                std::string error;
+                if (!graphics::build_growable_building_street_mesh(growable_building_catalog,
+                        runtime_paths.asset_root,15U+static_cast<std::size_t>(quality_index),specimen,&error))
+                    throw std::runtime_error(error);
+            } else if (quality_kind==L"industrial" && quality_index<7) {
                 std::string error;
                 if (!graphics::build_growable_building_gallery_page_mesh(growable_building_catalog,
                         runtime_paths.asset_root,15U+static_cast<std::size_t>(quality_index),1U,
@@ -3849,7 +3854,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 maxy=std::max(maxy,v.position[1]);
             }
             asset_utility_gallery_layout={};
-            asset_utility_gallery_layout.building_count=quality_kind==L"apartment-street" ? 12U : 1U;
+            asset_utility_gallery_layout.building_count=(quality_kind==L"apartment-street" ||
+                quality_kind==L"industrial-street") ? 12U : 1U;
             asset_utility_gallery_layout.center_x=(minx+maxx)*.5;
             asset_utility_gallery_layout.center_z=(minz+maxz)*.5;
             asset_utility_gallery_layout.width=maxx-minx;

@@ -1617,3 +1617,19 @@ utilityの正本は引き続き `engine/graphics/utility_facility_render.cpp`。
 必須 `build.bat test` のweb-ui-release全targetビルド、Web UI検査、CTest44/44成功。`tests/asset_preview_tests.cpp` に連続腰壁・端壁・材質と不要な段状形態の不在を追加し、従来の段状／双塔件数期待値を新方針に合わせた。`3d_models.md` 最新節に詳細を記録。
 
 制約: 同じモデルの連続を禁止する選択処理、配置・道路・敷地サイズの変更、専用LOD、住戸仕切り・生活小物は今回追加していない。反復fixtureの外周は一部画角端へかかるため単体も併用。商業・officeの複雑な形状は本変更の対象外。全斜面・全seed・LOD遷移の目視保証はしない。
+
+## 2026-09-08 工業全件の浮遊・材質・側背面修正
+
+直前の工業監査に対する「全部治す」を実施。対象はgrowable工業7件（#16〜18 低密度L1、#19〜20 中密度L2、#21〜22 高密度L3）と工業系fallback5件（ID20〜23、33）。登録ID・敷地寸法・選択区分は維持し、utilityや他用途へ変更を広げていない。
+
+`engine/assets/growable_buildings.cpp` と `urban_building_details.h` で、タンクの側壁突出／煙突との交差、管理室による搬入口の隠れ、強すぎるシャッター縞、黒い上部加工棟を修正。庇柱、小管理窓、人用入口、換気・雨樋、倉庫のドック緩衝材を既存AssetDocumentへ追加。折板とコンクリート系の汎用材質を使い、日本の実用的な工場・倉庫へ寄せた。全件8材質、22〜33 objects、796〜1,216 preview triangles。
+
+`engine/graphics/growable_building_mesh.cpp` は工業側の設備所有を認識し、最高屋根高×敷地全幅の汎用設備追加を止める。Foundryの浮遊パネル、Freightの屋根外箱、倉庫の抽象的な屋上枠を排除し、上部棟内の基壇付き排気設備へ統一。ground dressing・parcel-lifeは既存経路を維持し、別runtimeカタログや同モデルの二重実装は増やしていない。
+
+`engine/graphics/fallback_building_mesh.cpp` はNear/Mediumへ側面高窓、背面サービス扉・換気を追加。TwinBlockの空隙を守り、屋根妻のWindow誤指定もWallへ訂正して三角面の夜間発光を解消。Farは既存簡略形状を維持。
+
+必須 `build.bat test` でweb-ui-release全target、Web UI配置検査、CTest44/44成功。`tests/asset_preview_tests.cpp` は全7件native validation・支持範囲・接触・予算、`tests/core_simulation_tests.cpp` は全7件×32seedの実binding描画と余計な屋上props不在、`tests/fallback_building_mesh_tests.cpp` は側背面・妻面・3段階LOD予算を検査。
+
+`engine/app/main.cpp` と `scripts/capture_model_quality.ps1` のindustrial撮影を7件へ拡張しindustrial-streetを追加。`build/industrial-fixed-final/` へ単体28、12棟反復28、fallback20の計76画像と50k実都市工業ビュー昼夜2画像を生成して確認した。詳細な対象別結果・再現コマンドは `3d_models.md` 最新節。静止画で浮遊・交差・大壁面発光は見られない。
+
+残る制約: 可読な社名・ドック番号、normal map、growable専用LOD、全傾斜・自然成長全件・移動中LOD遷移の網羅検証は未追加。fallbackは近接でgrowableより簡略。設備所有は従来設計に合わせたname判定でありsemantic field化していない。診断用反復配置だけで自然な街並みの多様性を保証せず、元の共通屋根3系統と棟seedによる変動を維持する。

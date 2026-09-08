@@ -1246,6 +1246,40 @@ void authored_growable_redevelopment_tests() {
     }
     CHECK(phase2_families_seen == 0U);
 
+    // Every industrial catalogue model owns its services. Exercise the actual
+    // saved binding/runtime path across seeds, not only the preview document.
+    for (std::size_t industrial=15U;industrial<=21U;++industrial) {
+        auto fixture=system.capture_persistent_state();
+        fixture.metrics.state_hash=0U; // Deliberately synthesized render fixture.
+        fixture.asset_bindings.front().revision=catalog.assets()[industrial].revision;
+        fixture.asset_bindings.front().scale=1.0F;
+        fixture.parcels.front().footprint.width=20.0;
+        fixture.parcels.front().footprint.depth=20.0;
+        fixture.parcels.front().area=400.0;
+        fixture.parcels.front().land_use=building::BuildingUse::Industrial;
+        fixture.buildings.front().land_use=building::BuildingUse::Industrial;
+        fixture.buildings.front().use_shares={0,0,1,0,0};
+        fixture.buildings.front().lifecycle=building::BuildingLifecycleState::Active;
+        building::ParcelBuildingSystem industrial_system(0U);
+        industrial_system.set_growable_asset_catalog(&catalog);
+        std::string industrial_error;
+        CHECK(industrial_system.restore_persistent_state(fixture,&industrial_error));
+        industrial_system.set_growable_asset_catalog(&catalog);
+        auto* entity=industrial_system.find(building::BuildingReference{stable_id,fixture.buildings.front().generation});
+        CHECK(entity!=nullptr);
+        if (entity==nullptr) continue;
+        for (std::uint64_t seed=0;seed<32U;++seed) {
+            entity->variation_seed=seed;
+            graphics::RoadRenderMesh mesh;
+            graphics::GrowableBuildingMeshMetrics metrics;
+            CHECK(graphics::build_growable_building_mesh(industrial_system,catalog,
+                std::filesystem::current_path()/"bin"/"assets",nullptr,720U,mesh,&metrics,&industrial_error));
+            CHECK(metrics.authored_buildings==1U && metrics.missing_revisions==0U);
+            CHECK(metrics.solar_panel_props==0U && metrics.roof_fence_props==0U &&
+                metrics.emergency_stair_props==0U && metrics.roof_coping_props==0U);
+        }
+    }
+
     const auto path = std::filesystem::temp_directory_path() /
         "metroplex_authored_growable.mplxbuild";
     persistence::BuildingSaveError save_error{};

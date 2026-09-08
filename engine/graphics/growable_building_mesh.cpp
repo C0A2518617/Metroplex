@@ -590,7 +590,8 @@ void append_lot_dressing(RoadRenderMesh& mesh, const building::ParcelRecord& par
     // These catalogue models own their roof supports, sashes and services.
     // Generic lot-envelope equipment/mullions would float beside setback wings.
     if (std::any_of(document.objects.begin(), document.objects.end(),
-        [](const auto& object) { return object.name == "Urban roof service plinth"; })) return;
+        [](const auto& object) { return object.name == "Urban roof service plinth" ||
+            object.name == "Factory rear service door"; })) return;
     const auto roof_height = authored_roof * scale * visual_variation.height_factor;
     const auto roof_y = ground_height + roof_height + 0.02F;
     float roof_min_x = std::numeric_limits<float>::max();

@@ -600,6 +600,12 @@ int main() {
                     return object.name == "Production hall";
                 });
             CHECK(hall != builtin.document.objects.end());
+            for (const auto& object : builtin.document.objects) {
+                if (object.name!="Process tank") continue;
+                for (const auto axis : {0U,2U}) CHECK(
+                    std::abs(object.position[axis]-hall->position[axis])+object.dimensions[axis]*.5F
+                    <=hall->dimensions[axis]*.5F);
+            }
             CHECK(hall->dimensions[0] >= builtin.document.growable.footprint_width * 0.60F &&
                 hall->dimensions[2] >= builtin.document.growable.footprint_depth * 0.80F);
             ++industrial_wide_halls;
@@ -609,7 +615,31 @@ int main() {
                     return object.name == "Loading bay door row";
                 });
             CHECK(loading_doors != builtin.document.objects.end());
-            CHECK(loading_doors->face_materials[0] == 4U);
+            CHECK(loading_doors->face_materials[0] == 7U);
+            CHECK(has_named_part("Factory rear service door"));
+            CHECK(has_named_part("Factory side ventilation blades"));
+            const auto find_part=[&](const char* name) {
+                return std::find_if(builtin.document.objects.begin(),builtin.document.objects.end(),
+                    [&](const auto& o){return o.name==name;});
+            };
+            const auto process=find_part("Processing block");
+            if (process!=builtin.document.objects.end()) {
+                CHECK(std::none_of(process->face_materials.begin(),process->face_materials.end(),
+                    [](auto mat){return mat==4U;}));
+                const auto plinth=find_part("Factory roof service plinth");
+                const auto unit=find_part("Factory roof extraction unit");
+                CHECK(plinth!=builtin.document.objects.end() && unit!=builtin.document.objects.end());
+                CHECK(std::abs(plinth->position[1]-plinth->dimensions[1]*.5F-
+                    process->position[1]-process->dimensions[1]*.5F)<.001F);
+                CHECK(std::abs(unit->position[1]-unit->dimensions[1]*.5F-
+                    plinth->position[1]-plinth->dimensions[1]*.5F)<.001F);
+                for (const auto axis : {0U,2U}) {
+                    CHECK(std::abs(plinth->position[axis]-process->position[axis])+
+                        plinth->dimensions[axis]*.5F<=process->dimensions[axis]*.5F);
+                    CHECK(std::abs(unit->position[axis]-plinth->position[axis])+
+                        unit->dimensions[axis]*.5F<=plinth->dimensions[axis]*.5F);
+                }
+            }
             CHECK(loading_doors->array_count[0] >= 2U &&
                 loading_doors->array_count[0] <= 4U);
             CHECK(loading_doors->dimensions[1] >= 2.5F &&
@@ -688,7 +718,7 @@ int main() {
         CHECK(metroplex::graphics::build_asset_preview_mesh(
             packaged_assets,builtin.document,building_mesh,&error));
         CHECK(!building_mesh.vertices.empty() && !building_mesh.indices.empty());
-        if (!detailed) {
+        if (builtin.document.growable.use==metroplex::assets::GrowableBuildingUse::Industrial) {
             CHECK(metroplex::assets::validate(builtin.document,&error));
             CHECK(building_mesh.indices.size()/3U<2000U);
             std::cout << "Industrial " << builtin.document.name << " objects="

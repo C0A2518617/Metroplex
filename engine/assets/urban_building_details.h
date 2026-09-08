@@ -11,12 +11,25 @@
 namespace metroplex::assets {
 inline void detail_industrial_building(AssetDocument& doc) {
     doc.growable.theme = "japan";
-    doc.materials.push_back({"Galvanized frames", "", .25F,.55F,0,
-        {.68F,.71F,.70F,1},1.0F});
+    doc.provenance = "Metroplex Japanese industrial set v12; supported services and opaque process walls";
+    if (doc.materials.size()==7U) doc.materials.push_back({});
+    doc.materials[7] = {"Galvanized frames", "", .25F,.55F,0,
+        {.38F,.42F,.42F,1},1.0F};
     doc.materials[0] = {"Factory cladding","wall_corrugated_zinc_bluegrey_02",
-        .12F,.75F,0,{.80F,.83F,.82F,1},2.0F};
+        .12F,.75F,0,{.80F,.83F,.82F,1},1.0F};
     doc.materials[6] = {"Daytime glazing","window01_dark",.22F,.35F,.25F,
         {.76F,.83F,.85F,1},1.2F};
+    doc.materials[5] = {"Secondary facade","wall_concrete_stained_01",.06F,.82F,0,
+        {.78F,.77F,.72F,1},3.0F};
+    // Sheet metal, not black glass, on the service and processing masses.
+    for (auto& o : doc.objects) {
+        if (o.name=="Processing block" || o.name=="Service annex") {
+            for (unsigned face=0;face<4U;++face) o.face_materials[face]=5U;
+        }
+        if (o.name=="Production hall" && (doc.name=="Local Warehouse" || doc.name=="Freight Processing"))
+            for (unsigned face=0;face<4U;++face) o.face_materials[face]=5U;
+        if (o.name=="Loading bay door row") o.face_materials.fill(7U);
+    }
     const auto originals=doc.objects;
     const auto add=[&](std::string name, std::array<float,3> p,
         std::array<float,3> size, std::uint16_t mat,
@@ -28,15 +41,34 @@ inline void detail_industrial_building(AssetDocument& doc) {
         doc.objects.push_back(std::move(o));
     };
     for (const auto& o: originals) {
+        if (o.name=="Service annex") {
+            const float front=o.position[2]+o.dimensions[2]*.5F;
+            add("Factory staff entrance",{o.position[0]+o.dimensions[0]*.25F,1.05F,front+.045F},
+                {.80F,2.1F,.09F},7);
+            add("Factory office window frame",{o.position[0]-o.dimensions[0]*.23F,1.65F,front+.045F},
+                {o.dimensions[0]*.35F,.90F,.09F},7);
+            add("Factory office window",{o.position[0]-o.dimensions[0]*.23F,1.65F,front+.10F},
+                {o.dimensions[0]*.35F-.14F,.72F,.025F},6);
+        }
+        if (o.name=="Loading canopy") {
+            const float bottom=o.position[1]-o.dimensions[1]*.5F;
+            add("Factory canopy posts",{o.position[0]-o.dimensions[0]*.5F+.08F,
+                bottom*.5F,o.position[2]+o.dimensions[2]*.5F-.12F},
+                {.12F,bottom,.12F},7,{2,1,1},{o.dimensions[0]-.16F,0,0});
+        }
         if (o.name=="Loading bay door row") {
             auto p=o.position; p[1]=.28F; p[2]+=.11F;
             auto count=o.array_count; count[1]=9;
             auto spacing=o.array_spacing; spacing[1]=.26F;
-            add("Factory shutter slats",p,{o.dimensions[0]-.12F,.035F,.04F},7,count,spacing);
+            add("Factory shutter slats",p,{o.dimensions[0]-.12F,.018F,.018F},4,count,spacing);
             p[1]=1.34F; p[0]-=o.dimensions[0]*.5F;
             add("Factory dock jambs",p,{.10F,2.68F,.12F},7,o.array_count,o.array_spacing);
             p[0]+=o.dimensions[0];
             add("Factory dock opposite jambs",p,{.10F,2.68F,.12F},7,o.array_count,o.array_spacing);
+            if (doc.name=="Local Warehouse" || doc.name=="Freight Processing") {
+                p=o.position;p[1]=.30F;p[2]+=.16F;p[0]-=o.dimensions[0]*.42F;
+                add("Factory freight dock bumpers",p,{.16F,.60F,.20F},4,o.array_count,o.array_spacing);
+            }
         }
         if (o.name=="Production hall") {
             const float side=o.position[0]-o.dimensions[0]*.5F;
@@ -49,6 +81,32 @@ inline void detail_industrial_building(AssetDocument& doc) {
                 {.85F,2.1F,.08F},7);
             add("Factory ventilation slats",{o.position[0]+1.1F,2.7F,-o.dimensions[2]*.5F-.08F},
                 {1.3F,.06F,.10F},7,{1,5,1},{0,.16F,0});
+            const float opposite=o.position[0]+o.dimensions[0]*.5F;
+            add("Factory side ventilation frames",{opposite+.04F,top-1.0F,o.dimensions[2]*.15F},
+                {.08F,.80F,1.3F},7,{1,1,2},{0,0,o.dimensions[2]*.22F});
+            add("Factory side ventilation blades",{opposite+.09F,top-1.30F,o.dimensions[2]*.15F},
+                {.04F,.04F,1.14F},4,{1,5,2},{0,.15F,o.dimensions[2]*.22F});
+            add("Factory rainwater pipe",{side-.09F,top*.5F,-o.dimensions[2]*.46F},
+                {.10F,top,.10F},7);
+            add("Factory entrance sign backing",{o.position[0],3.15F,o.dimensions[2]*.5F+.07F},
+                {2.1F,.38F,.12F},7);
+        }
+        if (o.name=="Processing block") {
+            const float top=o.position[1]+o.dimensions[1]*.5F;
+            const float rear=o.position[2]-o.dimensions[2]*.5F;
+            const float width=std::min(2.4F,o.dimensions[0]*.45F);
+            // One authored, fully supported service unit replaces runtime lot-wide
+            // panels/rails. Its footprint is derived from this roof, not the lot.
+            add("Factory roof service plinth",{o.position[0],top+.10F,o.position[2]},
+                {width+.24F,.20F,1.44F},7);
+            add("Factory roof extraction unit",{o.position[0],top+.55F,o.position[2]},
+                {width,.70F,1.20F},0);
+            add("Factory extraction grille",{o.position[0],top+.31F,o.position[2]+.62F},
+                {width-.16F,.04F,.04F},7,{1,4,1},{0,.15F,0});
+            add("Factory process rear louvers",{o.position[0],top-1.6F,rear-.05F},
+                {o.dimensions[0]*.58F,.07F,.10F},7,{1,6,1},{0,.19F,0});
+            add("Factory process side louvers",{o.position[0]-o.dimensions[0]*.5F-.05F,top-1.6F,o.position[2]},
+                {.10F,.07F,o.dimensions[2]*.5F},7,{1,6,1},{0,.19F,0});
         }
     }
 }

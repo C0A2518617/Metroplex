@@ -732,14 +732,24 @@ AssetDocument make_document(const SeedDefinition& definition, std::size_t index)
         // doors without spending a separate object or draw contract per bay.
         // The row stays within the production hall width and uses the dark
         // non-emissive metal accent rather than a painted road marking.
+        // Reserve the right-hand frontage for the administration annex.
+        const auto loading_width = hall_width * 0.64F;
+        const auto loading_center = -definition.width * 0.08F - hall_width * 0.18F;
         const auto loading_bay_count = static_cast<std::uint32_t>(std::clamp(
-            std::floor(hall_width / 3.5F), 2.0F, 4.0F));
+            std::floor(loading_width / 3.5F), 2.0F, 4.0F));
         const auto loading_bay_width = std::min(2.65F,
-            hall_width / (static_cast<float>(loading_bay_count) + 0.82F));
+            loading_width / (static_cast<float>(loading_bay_count) + 0.82F));
         const auto loading_bay_spacing = loading_bay_width + 0.30F;
         const auto loading_bay_span = loading_bay_spacing *
             static_cast<float>(loading_bay_count - 1U);
-        add_box("Loading bay door row", {-definition.width * 0.08F -
+        for (auto& object : document.objects) {
+            if (object.name=="Loading canopy") {
+                object.position[0]=loading_center;
+                object.position[2]=hall_depth*.5F+.52F;
+                object.dimensions[0]=loading_width+.12F;
+            }
+        }
+        add_box("Loading bay door row", {loading_center -
             loading_bay_span * 0.5F, 1.34F, hall_depth * 0.5F + 0.09F},
             {loading_bay_width, 2.68F, 0.18F}, 4U, 4U, 4U, 4U);
         document.objects.back().array_count = {loading_bay_count, 1U, 1U};
@@ -756,13 +766,13 @@ AssetDocument make_document(const SeedDefinition& definition, std::size_t index)
             const auto tank_height = std::min(7.5F, std::max(4.0F, hall_height * 0.55F));
             const auto tank_bottom = hall_height * 0.66F;
             const auto tank_diameter = std::clamp(definition.width * 0.13F, 1.6F, 2.4F);
-            add_cylinder("Process tank", {definition.width * 0.34F,
+            add_cylinder("Process tank", {definition.width * 0.25F,
                 tank_bottom + tank_height * 0.5F, -definition.depth * 0.24F},
                 {tank_diameter, tank_height, tank_diameter}, 4U, 12U);
         }
         const auto stack_height = std::max(2.2F, definition.height * 0.22F);
-        add_cylinder("Exhaust stack", {definition.width * 0.28F,
-            hall_height + stack_height * 0.5F, -definition.depth * 0.28F},
+        add_cylinder("Exhaust stack", {definition.width * 0.10F,
+            hall_height + stack_height * 0.5F, -definition.depth * 0.42F},
             {0.68F, stack_height, 0.68F}, 4U);
         break;
     }
@@ -890,7 +900,7 @@ AssetDocument make_document(const SeedDefinition& definition, std::size_t index)
     }
     if (structured_urban || low_business || index == 21U)
         detail_urban_building(document,index);
-    if (index >= 15U && index <= 20U) detail_industrial_building(document);
+    if (index >= 15U && index <= 21U) detail_industrial_building(document);
     document.preview.camera = "orbit:32,24,32";
     return document;
 }
