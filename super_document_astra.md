@@ -1559,3 +1559,15 @@ Model Workbenchで制作した「瓦屋根の二階建て民家」を、最初�
 拡大画像で屋根が「くの字」でなくX字に見えた原因は、妻壁用三角柱の断面が横向きで瓦面へ食い込んでいた初期rotationだった。縦向き断面へ修正し、屋根板厚を0.12 mへ抑え、棟を八角柱に変更した。瓦textureは単に高解像度化せず、既存`kawara`の反復を2.0 mから0.75 mへ、material tintを明るいneutral greyへ調整し、製品cameraのmipmap後にも瓦列が残るようにした。
 
 最終検証は必須`web-ui-release`の全ビルド、Web UI型・構文・Vitest、CTest **44/44**、`git diff --check`が成功した。portable previewはHTML／OBJ／MTLを生成して形状・材質・texture参照を検査し、最終的な表示判定は同じrevisionを読む製品DX12 rendererの昼夜captureで行った。
+
+### 2026-09-08 日本瓦住宅の近景ディテール（revision 7）
+
+「近くでもローポリだが寂しくない」という追加要望に対応。正本`tools-external/model-workbench/commands/japanese-kawara-house.commands.json`とbriefを更新し、native CLIで`assets_source/projects/buildings/japanese-kawara-house.massetproj`および`assets_source/published/e4f509c6-3733ab74-52db258b-dee7669c-7.mplxasset`を生成した。旧同梱revision 6は削除し、Git履歴で復元可能。登録はresidential／low／level 1／Japan、敷地10×11 m、+Z道路正面、Y=0のまま。既存procedural 43件を維持し、正式published catalog経由の1件のみを更新した。
+
+`shaders/basic.hlsl`では瓦・木・コンクリート等のテクスチャが平均色へ完全に平滑化されていた。既存汎用建築素材について近景で模様を残し、遠景では画面微分による平滑化を維持するよう変更。新規画像生成は不要。モデルは明色サッシ、窓台、水切り、取手、妻壁換気口、室外機格子、砂利帯、舗装目地を追加し、40 objects／109 instances／8 materials／1,328 trianglesとした。瓦反復1.0 m、Glass反復1.15 m。瓦の凹凸感はカラー画像表現であり、normal mapや瓦一枚ごとのgeometryは未追加。
+
+`engine/graphics/growable_building_mesh.cpp`は既に玄関を持つ住宅への自動玄関と段差の追加を抑止し、庭に浮いていた青い板を除去。現状はオブジェクト名の`entrance door`／`Entrance door`判定であり、明示semantic field化は今後の設計課題。`tests/asset_preview_tests.cpp`でrevision、予算、材質、通常選択、接地・敷地、夜間材質、庭端の重複玄関不在を回帰検査する。
+
+`engine/app/main.cpp`と`scripts/capture_building_visuals.bat`へ単体近景page 09を追加。`build/kawara-near-detail/`のDX12昼夜画像で瓦列、壁、サッシ、砂利、室外機格子、窓の散在点灯を目視確認し、page 08の通常距離およびpage 07の既存モデルも確認した。遠景の既存district overview LOD方式は変更しない。portable validate／previewはerror 0・object目安32超過のwarning 1、native apply／validate／buildは成功。HTML／OBJ／MTLも再生成した（HTMLは従来どおり仮色の形状ビューアで、製品テクスチャの最終検証はDX12画像）。
+
+最終検証: `build.bat build`成功、`build.bat test`で必須web-ui-release再ビルド・Web UI配置検査・CTest **44/44成功**、`python3 tools-external/model-workbench/workbench.py selftest` **6/6成功**、`git diff --check`成功。32 objectsのsoft target超過以外にportable警告なし。今回の近景改善に伴う追加の専用LOD／新規texture／外部依存はなし。

@@ -14,7 +14,7 @@ if not exist "%METROPLEX_EXE%" (
 
 if not exist "%RESULT_DIR%" mkdir "%RESULT_DIR%"
 
-echo Capturing the 44-building overview plus eight detail pages...
+echo Capturing the 44-building overview plus nine detail pages...
 echo Camera: 45 degree yaw / 45 degree pitch. Times: 00:00 and 12:00.
 "%METROPLEX_EXE%" --building-visual-capture="%RESULT_DIR%"
 if errorlevel 1 exit /b %errorlevel%
@@ -24,7 +24,7 @@ type "%RESULT_DIR%\building_visual_capture.txt"
 echo.
 echo Midnight: %RESULT_DIR%\buildings_0000.bmp
 echo Noon:     %RESULT_DIR%\buildings_1200.bmp
-echo Details:  %RESULT_DIR%\buildings_page_01_*.bmp through buildings_page_08_*.bmp
+echo Details:  %RESULT_DIR%\buildings_page_01_*.bmp through buildings_page_09_*.bmp
 echo Metadata: %RESULT_DIR%\building_visual_capture.txt
 
 if /i not "%~1"=="--no-pause" if /i not "%~2"=="--no-pause" pause

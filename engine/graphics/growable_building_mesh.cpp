@@ -504,17 +504,24 @@ void append_lot_dressing(RoadRenderMesh& mesh, const building::ParcelRecord& par
         // seed-selected side prevents a full row of perfectly centered doors.
         const auto entrance_x = variant == 1U ? -building_width * 0.20F :
             variant == 2U ? building_width * 0.20F : 0.0F;
+        const bool authored_entrance = std::any_of(document.objects.begin(),
+            document.objects.end(), [](const auto& object) {
+                return object.name.find("entrance door") != std::string::npos ||
+                    object.name.find("Entrance door") != std::string::npos;
+            });
         const std::array<std::array<float, 4U>, 4U> residential_doors{{
             {0.24F,0.18F,0.13F,1.0F}, {0.16F,0.24F,0.30F,1.0F},
             {0.32F,0.29F,0.22F,1.0F}, {0.20F,0.28F,0.20F,1.0F}}};
-        add_box(entrance_x, ground_height + 0.06F,
-            building_depth * 0.5F + 0.025F,
-            std::min(1.15F, building_width * 0.18F), 2.05F, 0.07F,
-            residential_doors[variant], authored_material_flags(0.08F, 0.54F));
-        add_box(entrance_x, ground_height + 0.025F,
-            building_depth * 0.5F + 0.30F,
-            std::min(1.45F, building_width * 0.23F), 0.055F, 0.62F,
-            plinth_color, authored_material_flags(0.03F, 0.88F));
+        if (!authored_entrance) {
+            add_box(entrance_x, ground_height + 0.06F,
+                building_depth * 0.5F + 0.025F,
+                std::min(1.15F, building_width * 0.18F), 2.05F, 0.07F,
+                residential_doors[variant], authored_material_flags(0.08F, 0.54F));
+            add_box(entrance_x, ground_height + 0.025F,
+                building_depth * 0.5F + 0.30F,
+                std::min(1.45F, building_width * 0.23F), 0.055F, 0.62F,
+                plinth_color, authored_material_flags(0.03F, 0.88F));
+        }
     } else if (use == assets::GrowableBuildingUse::Industrial) {
         const std::array<float, 4> dock{0.28F,0.29F,0.30F,1.0F};
         add_box(0.0F, ground_height + 0.08F, front_z,

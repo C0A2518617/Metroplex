@@ -694,6 +694,11 @@ float4 mainPS(PixelInput input) : SV_TARGET {
             // on deliberately simple low-poly utility geometry.
             const bool windowGraphic = encodedTexture >= 15U && encodedTexture <= 22U;
             const bool citySurfaceTexture = encodedTexture >= 31U && encodedTexture <= 39U;
+            // Reusable architectural surfaces need visible joints/grain close
+            // to the camera. Derivative-based fading preserves distant stability.
+            const bool architecturalTexture = encodedTexture == 3U || encodedTexture == 6U ||
+                (encodedTexture >= 23U && encodedTexture <= 28U) ||
+                (encodedTexture >= 42U && encodedTexture <= 45U);
             assetWindowGraphic = windowGraphic;
             // Window pairs are stored dark/light.  The dark image remains the
             // physical base color in daylight; the matching light image is a
@@ -707,7 +712,8 @@ float4 mainPS(PixelInput input) : SV_TARGET {
             const float windowStabilization = smoothstep(0.018f, 0.12f, textureFootprint);
             const float lodBias = (input.assetMaterial & 1U) != 0U ? 0.90f :
                 (windowGraphic ? lerp(1.35f, 2.85f, windowStabilization) :
-                (citySurfaceTexture ? lerp(1.45f, 3.15f, windowStabilization) : 3.25f));
+                (architecturalTexture ? lerp(0.25f, 2.50f, windowStabilization) :
+                (citySurfaceTexture ? lerp(0.75f, 3.15f, windowStabilization) : 3.25f)));
             const float4 detailedTexture = roadTextures.SampleBias(roadTextureSampler,
                 float3(input.roadCoordinates, float(darkWindowTexture - 1U)), lodBias);
             const float4 broadTexture = roadTextures.SampleLevel(roadTextureSampler,
@@ -721,7 +727,8 @@ float4 mainPS(PixelInput input) : SV_TARGET {
             const float detailAmount = windowGraphic ?
                 lerp(0.68f, 0.26f, windowStabilization) :
                 (maskedGraphic ? 0.38f :
-                (citySurfaceTexture ? lerp(0.52f, 0.12f, windowStabilization) : 0.0f));
+                (architecturalTexture ? lerp(0.90f, 0.10f, windowStabilization) :
+                (citySurfaceTexture ? lerp(0.65f, 0.12f, windowStabilization) : 0.0f)));
             const float4 assetTexture = float4(
                 lerp(broadTexture.rgb, detailedTexture.rgb, detailAmount), detailedTexture.a);
             if (windowGraphic && emission > 0.0f && nightFactor > 0.001f &&

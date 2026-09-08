@@ -4500,7 +4500,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             // projected height of a tower at the fixed 45-degree pitch.
             camera.world_height = detail_page ?
                 std::max({layout.width / 1.10, layout.depth * 1.18,
-                    layout.maximum_height * 1.65, 42.0}) :
+                    layout.maximum_height * 1.65, layout.building_count == 1U ? 18.0 : 42.0}) :
                 std::max({layout.width / 1.25, layout.depth * 1.55,
                     layout.maximum_height * 3.10, 132.0});
             camera.yaw = std::numbers::pi / 4.0;
@@ -10563,7 +10563,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             std::size_t building_count = 0U;
             bool detail_page = false;
         };
-        constexpr std::size_t building_capture_detail_page_count = 8U;
+        constexpr std::size_t building_capture_detail_page_count = 9U;
         constexpr std::array<BuildingVisualCaptureJob,
             2U + building_capture_detail_page_count * 2U> building_capture_jobs{{
             {"buildings_0000.bmp", 0.0F, 0U, 44U, false},
@@ -10584,6 +10584,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             {"buildings_page_07_1200.bmp", 12.0F, 36U, 6U, true},
             {"buildings_page_08_0000.bmp", 0.0F, 42U, 2U, true},
             {"buildings_page_08_1200.bmp", 12.0F, 42U, 2U, true},
+            {"buildings_page_09_0000.bmp", 0.0F, 43U, 1U, true},
+            {"buildings_page_09_1200.bmp", 12.0F, 43U, 1U, true},
         }};
         std::array<graphics::dx12::Dx12Renderer::FrameCaptureResult,
             building_capture_jobs.size()>

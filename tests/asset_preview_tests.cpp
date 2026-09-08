@@ -137,7 +137,7 @@ int main() {
     CHECK(shipped_catalog.size() == 1U);
     const auto shipped_revisions = shipped_catalog.revisions();
     CHECK(shipped_revisions.size() == 1U);
-    CHECK(shipped_revisions.front().revision == 6U);
+    CHECK(shipped_revisions.front().revision == 7U);
     const auto* kawara_house = shipped_catalog.resolve(shipped_revisions.front());
     CHECK(kawara_house != nullptr && kawara_house->name == "瓦屋根の二階建て民家");
     CHECK(kawara_house->preview.camera == "orbit:18,14,22" &&
@@ -150,7 +150,7 @@ int main() {
         kawara_house->growable.footprint_depth == 11.0F &&
         kawara_house->growable.road_frontage == 10.0F &&
         kawara_house->growable.theme == "japan");
-    CHECK(kawara_house->materials.size() == 6U && kawara_house->objects.size() == 32U);
+    CHECK(kawara_house->materials.size() == 8U && kawara_house->objects.size() == 40U);
     const auto glass_material = std::find_if(kawara_house->materials.begin(),
         kawara_house->materials.end(), [](const auto& material) {
             return material.name == "Glass";
@@ -158,7 +158,8 @@ int main() {
     CHECK(glass_material != kawara_house->materials.end() &&
         glass_material->texture == "window01_dark" &&
         glass_material->emission > 0.99F &&
-        glass_material->texture_scale_m < 0.50F);
+        glass_material->texture_scale_m > 1.0F &&
+        glass_material->base_color[0] > 0.60F);
     const auto roof_material = std::find_if(kawara_house->materials.begin(),
         kawara_house->materials.end(), [](const auto& material) {
             return material.name == "Roof";
@@ -174,7 +175,7 @@ int main() {
     CHECK(roof_material != kawara_house->materials.end() &&
         plaster_material != kawara_house->materials.end() &&
         gable_infill != kawara_house->objects.end() &&
-        roof_material->texture_scale_m < 0.80F &&
+        roof_material->texture_scale_m == 1.0F &&
         roof_material->base_color[0] > 0.55F &&
         gable_infill->rotation_degrees[0] == -90.0F &&
         gable_infill->rotation_degrees[2] == 0.0F &&
@@ -202,8 +203,10 @@ int main() {
     RoadRenderMesh kawara_preview;
     CHECK(metroplex::graphics::build_asset_preview_mesh(packaged_assets,
         *kawara_house, kawara_preview, &error));
-    CHECK(kawara_preview.vertices.size() == 1694U &&
-        kawara_preview.indices.size() / 3U == 836U);
+    CHECK(has_object("Side sash meeting rails") &&
+        has_object("Gravel side drainage beds") && has_object("Door pull handle"));
+    CHECK(kawara_preview.vertices.size() == 2678U &&
+        kawara_preview.indices.size() / 3U == 1328U);
     std::array<float, 3U> kawara_minimum{
         std::numeric_limits<float>::infinity(),
         std::numeric_limits<float>::infinity(),
@@ -255,6 +258,12 @@ int main() {
                 return (vertex.asset_material & (1U << 22U)) != 0U &&
                     ((vertex.road_flags >> 16U) & 0xffU) > 0U;
             }));
+    // Detail pages rotate the authored +Z frontage toward world -Z. An
+    // existing entrance must not acquire a second, floating lot-edge door.
+    CHECK(std::none_of(shipped_gallery_page.vertices.begin(),
+        shipped_gallery_page.vertices.end(), [](const auto& vertex) {
+            return vertex.position[2] < -5.4F && vertex.position[1] > 1.5F;
+        }));
     std::size_t emissive_window_facades=0U;
     std::size_t broad_high_density_assets=0U;
     std::size_t pitched_low_residential=0U;
