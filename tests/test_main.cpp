@@ -11770,6 +11770,61 @@ void shipping_demo_save_tests() {
     CHECK(loaded_alpha.session.rules.city_name == "Alpha");
     CHECK(manager.continue_save_id().has_value());
 
+    // Save catalogs use a compact, signature-bound sidecar. A fresh manager
+    // must be able to enumerate a realistic library without restoring any
+    // world, while a missing/corrupt sidecar is migrated exactly once.
+    auto catalog_paths = paths;
+    catalog_paths.user_data_root = root / "catalog-performance";
+    catalog_paths.save_root = catalog_paths.user_data_root / "saves";
+    catalog_paths.settings_path = catalog_paths.user_data_root / "settings.ini";
+    shipping::SaveManager catalog_writer(catalog_paths);
+    for (std::uint32_t index = 0U; index < 50U; ++index) {
+        auto catalog_city = summary_city;
+        catalog_city.session.rules.city_id = std::format("catalog-city-{:02}", index);
+        catalog_city.session.rules.city_name = std::format("Catalog City {:02}", index);
+        catalog_city.world.simulation_tick = 1000U + index;
+        CHECK(catalog_writer.save_manual(catalog_city, {}, &error));
+    }
+    for (std::uint32_t index = 0U; index < 50U; ++index) {
+        const auto save = catalog_paths.save_root / "cities" /
+            std::format("catalog-city-{:02}", index) / "city.mplxsave";
+        CHECK(std::filesystem::remove(save.string() + ".meta", cleanup));
+    }
+    shipping::SaveManager legacy_catalog_reader(catalog_paths);
+    CHECK(legacy_catalog_reader.catalog().size() == 50U);
+    CHECK(legacy_catalog_reader.last_catalog_metrics().full_save_fallbacks == 50U);
+    CHECK(legacy_catalog_reader.last_catalog_metrics().metadata_rebuilt == 50U);
+    std::cout << "save_catalog_50_legacy_migration_ms=" <<
+        legacy_catalog_reader.last_catalog_metrics().elapsed_milliseconds << '\n';
+
+    shipping::SaveManager catalog_reader(catalog_paths);
+    const auto fifty_city_catalog = catalog_reader.catalog();
+    const auto fifty_city_metrics = catalog_reader.last_catalog_metrics();
+    CHECK(fifty_city_catalog.size() == 50U);
+    CHECK(fifty_city_metrics.metadata_hits == 50U);
+    CHECK(fifty_city_metrics.full_save_fallbacks == 0U);
+    std::cout << "save_catalog_50_metadata_ms=" <<
+        fifty_city_metrics.elapsed_milliseconds << '\n';
+
+    const auto migration_save = catalog_paths.save_root / "cities" /
+        "catalog-city-17" / "city.mplxsave";
+    { std::ofstream corrupt_metadata(migration_save.string() + ".meta",
+          std::ios::binary | std::ios::trunc);
+        corrupt_metadata << "invalid metadata"; }
+    shipping::SaveManager migrating_reader(catalog_paths);
+    CHECK(migrating_reader.catalog().size() == 50U);
+    CHECK(migrating_reader.last_catalog_metrics().full_save_fallbacks == 1U);
+    CHECK(migrating_reader.last_catalog_metrics().metadata_rebuilt == 1U);
+    shipping::SaveManager migrated_reader(catalog_paths);
+    CHECK(migrated_reader.catalog().size() == 50U);
+    CHECK(migrated_reader.last_catalog_metrics().metadata_hits == 50U);
+    CHECK(migrated_reader.last_catalog_metrics().full_save_fallbacks == 0U);
+
+    CHECK(std::filesystem::is_regular_file(paths.save_root / "cities" /
+        "city-alpha" / "autosave_0.mplxsave.meta"));
+    CHECK(std::filesystem::is_regular_file(paths.save_root / "cities" /
+        "city-alpha" / "autosave_1.mplxsave.meta"));
+
     // Saving over a corrupt primary must not copy that corruption onto the
     // last known-good backup. A later failure of the replacement must still
     // be recoverable from the original verified generation.

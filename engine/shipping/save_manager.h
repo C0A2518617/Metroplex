@@ -50,6 +50,14 @@ struct CitySaveCatalogEntry {
     SaveSlotSummary summary{};
 };
 
+struct SaveCatalogMetrics {
+    std::uint32_t entries_inspected = 0;
+    std::uint32_t metadata_hits = 0;
+    std::uint32_t full_save_fallbacks = 0;
+    std::uint32_t metadata_rebuilt = 0;
+    double elapsed_milliseconds = 0.0;
+};
+
 class SaveManager {
 public:
     explicit SaveManager(RuntimePaths paths);
@@ -76,6 +84,9 @@ public:
         SaveLoadReport* report = nullptr) const;
     [[nodiscard]] std::vector<CitySaveCatalogEntry> catalog() const;
     [[nodiscard]] std::optional<std::string> continue_save_id() const;
+    [[nodiscard]] const SaveCatalogMetrics& last_catalog_metrics() const noexcept {
+        return last_catalog_metrics_;
+    }
     // A background writer uses an independent SaveManager instance. Call this
     // after it completes so the foreground library reflects new generations.
     void invalidate_catalog_cache() noexcept;
@@ -100,6 +111,15 @@ private:
 
     [[nodiscard]] static std::size_t slot_index(SaveSlot slot) noexcept;
     [[nodiscard]] static FileSignature file_signature(const std::filesystem::path& path) noexcept;
+    [[nodiscard]] static SaveSlotSummary summary_from_state(
+        const CitySaveState& state, const FileSignature& signature);
+    [[nodiscard]] static std::filesystem::path metadata_path(
+        const std::filesystem::path& save_path);
+    [[nodiscard]] static bool read_summary_metadata(const std::filesystem::path& save_path,
+        const FileSignature& signature, SaveSlotSummary& summary) noexcept;
+    static bool write_summary_metadata(const std::filesystem::path& save_path,
+        const SaveSlotSummary& summary) noexcept;
+    static void remove_summary_metadata(const std::filesystem::path& save_path) noexcept;
     [[nodiscard]] SaveSlotSummary inspect_path(const std::filesystem::path& path) const;
     [[nodiscard]] std::filesystem::path city_directory(std::string_view city_id) const;
     [[nodiscard]] std::filesystem::path city_save_path(std::string_view city_id,
@@ -116,6 +136,8 @@ private:
     mutable std::unordered_map<std::string, SummaryCacheEntry> path_summary_cache_;
     mutable std::vector<CitySaveCatalogEntry> catalog_cache_;
     mutable bool catalog_cache_initialized_ = false;
+    mutable SaveCatalogMetrics last_catalog_metrics_{};
+    mutable bool building_catalog_ = false;
     std::chrono::seconds autosave_interval_{120};
     std::chrono::steady_clock::time_point last_autosave_{};
 };

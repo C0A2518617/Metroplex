@@ -8,6 +8,8 @@ Writes use a same-directory temporary file, validation read-back where the city-
 
 New saves live below `saves/cities/<city-id>/`. Each city has `city.mplxsave` plus three rotating recovery files, `autosave_0.mplxsave` through `autosave_2.mplxsave`. The opaque city ID survives visible city-name changes. The save picker sends IDs to native code and never accepts filesystem paths from WebView content. Legacy root-level `autosave.mplxsave`, `quick.mplxsave`, and `manual.mplxsave` files remain readable imports and are not deleted during migration.
 
+Each successfully written city save also has a small `.meta` sidecar used by the save picker. It contains only catalog fields such as city identity, visible name, date, population, and structure counts. The sidecar is bound to the save file's size and high-resolution modification token, carries its own checksum, and is replaced atomically. Missing, stale, or corrupt metadata never blocks loading: Metroplex decodes that save once, rebuilds the sidecar when the folder is writable, and uses the verified save or its `.bak` recovery generation. Sidecars are caches rather than part of the city save format and can be deleted safely.
+
 ## Current world sections
 
 | Section | Version | Compatibility note |

@@ -485,7 +485,7 @@ USD価格の取得先: [TheoTown API](https://store.steampowered.com/api/appdeta
 | [x] | **P2-04 中盤以降の選択と達成条件を追加**（B10） | 実績4–8人日 | 継続プレイと再挑戦の理由を増やす | [session][session]、[PROGRESSION][progressdoc]、[advisor][advisor] | **完了**。City以降にサービス80%、鉄道500人/時、混雑70%以下を各3か月かつ健全財政で維持する都市プログラムを追加。失敗時は継続月をリセットし、建設費-8%、需要+5%、輸出容量+8%の恒久報酬を実計算・UI・session v6保存へ接続 |
 | [ ] | **P2-05 音楽・効果音の仕上げ** | 2–5人日＋音源制作／購入 | 長く街を眺める体験を改善 | [audio][audio]、[AUDIO_RUNTIME][audiodoc]、[audio sources][audiorights] | 許諾済みの少数BGMで選択・音量・ループ・場面切替を確認。建設成功／失敗の適切な音を設ける。踏切・車内音との音量競合を実際に聴いて受入 |
 | [ ] | **P2-06 アクセシビリティと入力設定** | 3–6人日 | 小画面・高DPI・色覚・入力の選択肢を改善 | [settings][settings]、[legacycss][legacycss]、[i18n][i18n]、[window][window] | UI/文字倍率、キー再割当、色以外の状態識別、focusとEsc動作を確認。拡大しても配置不能にならず、設定が再起動後も維持される |
-| [ ] | **P2-07 保存一覧と保存停止時間を改善** | 3–5人日 | 都市数増加時の待ち時間と操作中断を減らす | [save_manager][savemanager]、[city_save][citysave]、[main][main] | 一覧表示のために全都市のworldを毎回復元しないmetadata設計。50都市程度で開く時間を測る。snapshotとI/Oを分離する場合もシミュレーション整合性を保つ |
+| [x] | **P2-07 保存一覧と保存停止時間を改善** | 実績2–3人日 | 都市数増加時の待ち時間と操作中断を減らす | [save_manager][savemanager]、[city_save][citysave]、[main][main] | **完了**。署名・checksum付きmetadataを原子的に保存し、通常の一覧ではworldを復元しない。旧save／欠落／破損metadataは該当saveだけを一度復元して自動再生成。50都市を全metadata hit・full復元0・56.88msで列挙。autosaveのsnapshotだけをframe内、rotation・serialize・I/O・検証をframe外で維持 |
 | [x] | **P2-08 文書と互換表を現行版に合わせる**（B11） | 実績1人日未満 | 古い完了印による誤判断・再調査を減らす | [README][readme]、[TUTORIAL][tutorialdoc]、[SAVE_COMPATIBILITY][savedoc]、[THIRD_PARTY][thirdparty]、[release checklist][releasecheck] | **完了・追随済み**。0.1.0／2026-09-08を基準に製品UI、44/44検証、world format 20、session v6、UtilityFacilities v2を含む全22 section版、既知制約を統一。現在状態を主表と末尾完了節へ集約し、旧結果は日付付き履歴として保持 |
 | [x] | **P2-09 障害報告とサポート導線** | 実績1人日 | 販売後の調査・復旧を速める | [build_info][buildinfo]、[log][log]、[runtime_paths][paths]、[main][main]、`docs/SUPPORT.md`、`docs/KNOWN_ISSUES.md` | **完了**。Credits & Supportでversion/commit、logフォルダー、診断概要copy、配布guideへ到達。添付内容・privacy・backup復元・連絡先・既知問題を表示／配布し、情報を自動送信しない |
 | [ ] | **P2-10 Steam機能を製品方針に合わせて整備** | 2–5人日＋Steam側設定 | PC移行と再訪の利便性を改善 | [save_manager][savemanager]、[runtime_paths][paths]、[build_info][buildinfo]、[SHIPPING][shippingdoc] | 実績は少数でも実状態へ接続。Cloudを採用する場合は都市ID・世代・競合・設定分離を検証。Steam Auto-Cloud等の外部設定も確認。未採用機能をストアで表示しない |
@@ -505,7 +505,7 @@ USD価格の取得先: [TheoTown API](https://store.steampowered.com/api/appdeta
 | [ ] | **P3-03 MOD配布・Workshopは本体安定後に判断** | 調査1–2人日、実装10–20人日以上 | 将来の継続性とコミュニティ価値 | [assetcatalog][assetcatalog]、[asset_command][assetcommand]、[SHIPPING][shippingdoc] | 採用判断を先に行う。実装するなら版依存、欠落MOD、読込失敗、保存互換を定義してから公開。採用しない場合も本体に支障がない |
 | [ ] | **P3-04 追加交通機関・車の運転を発売必須にしない** | 範囲整理0.5–1人日、各実装は別見積 | 巨大化を抑え、鉄道と都市の完成度を優先 | [multimodal][multimodal]、[transport catalog][transportcatalog]、[Instruction][instruction] | 現在遊べる交通と将来構想を分離。自動車運転や航空等を未実装のまま宣伝しない。追加時は道路／鉄道と同じ保存・経済・UI契約を用意 |
 
-合計**39項目: P0 3件、P1 16件、P2 16件、P3 4件**。P0 3件、P1 16件、P2のうち9件（P2-04、08、09、11〜16）の内部実装・自動受入は完了した。残件はP2 7件、P3 4件と、コード外のリリース判定である。Claude照合で10項目を追加し、保存・鉄道接続等の既存項目も更新した。
+合計**39項目: P0 3件、P1 16件、P2 16件、P3 4件**。P0 3件、P1 16件、P2のうち10件（P2-04、07〜09、11〜16）の内部実装・自動受入は完了した。残件はP2 6件、P3 4件と、コード外のリリース判定である。Claude照合で10項目を追加し、保存・鉄道接続等の既存項目も更新した。
 
 ## 12. 実施順序と出荷判定
 
@@ -1472,3 +1472,18 @@ P1-03〜06、09、11〜16の残件を実装・検証し、P1-01〜16の内部エ
 | P0 | タイトルからAbikoを選ぶと無反応 | 0.5人日 | 既存都市を失わず再開でき、失敗時も原因を判断できる | `engine/game/game_session_save.cpp`, `engine/app/main.cpp`, `workplace/final.html`, `workplace/legacy/app.js` | v5以前の達成済み目標をv6へ正規化してAbikoを復元。読込中はダイアログを閉じず、失敗理由と診断詳細を同画面へ表示。実Abikoの別process復元で確認 |
 
 修正前の実Abikoはファイル検査には合格したが、live復元で`invalid objective state`を記録した。修正後は元セーブを変更しない隔離プロファイルで同じファイルを起動し、人口都市のゾーン28,024セル・道路75区間を復元してcity soakを終了コード0で完走した。必須`web-ui-release`のCTest **44/44**とWeb UI検査も合格した。
+
+### 2026-09-08 P2-07 保存一覧と保存停止時間を完了
+
+保存一覧は従来、各候補のsessionとworldを一時ディレクトリへ展開し、道路・建物・人口等を全復元して表示用の数項目を作っていた。都市数とsave容量に比例してタイトル画面や保存ダイアログが停止する構造だったため、保存本体ごとに小さな`.meta`サイドカーを持つ方式へ変更した。
+
+| 優先度 | 作業 | 工数実績 | 期待インパクト | 関連ファイル | 完了条件／結果 |
+|---|---|---:|---|---|---|
+| P2 | 一覧専用metadata | 1–2人日 | 都市数×world復元を除き、一覧の待ち時間と一時メモリを削減 | `engine/shipping/save_manager.*` | city ID・表示名・日付・人口・tick・道路／建物数を保存成功時に生成。save本体のsize・高精度更新tokenとmetadata checksumを照合し、原子的に置換 |
+| P2 | 旧save移行と破損回復 | 0.5人日 | 既存都市を捨てず、cache破損をロード不能にしない | `engine/shipping/save_manager.cpp`, `docs/SAVE_COMPATIBILITY.md` | metadata欠落・不一致・破損時は該当saveだけを全復元し、書込可能なら再生成。primary失敗時の`.bak`にも同じ処理。metadataは削除可能なcacheとしてsave format versionから分離 |
+| P2 | autosave世代とframe分離 | 0.5人日 | 回復世代の表示を正しく保ち、操作中の保存停止を増やさない | `engine/app/main.cpp`, `engine/shipping/save_manager.cpp` | autosave 0→1→2のコピー時に有効なsummaryを新しいfile signatureへ再結合。状態snapshotだけをframe内で採取し、rotation・serialize・I/O・読戻し検証は既存のbackground futureを維持 |
+| P2 | 50都市回帰・計測 | 0.5人日 | 都市が増えても旧実装へ戻らないことを自動検知 | `tests/test_main.cpp` | 新規process相当の50都市一覧でmetadata hit 50、world full復元0、56.88ms。全metadata欠落時はfull復元・再生成各50件で315.58ms、次回はhit 50へ移行。1件破損時だけfull復元1・再生成1。autosave 0/1のmetadata追従も検査 |
+
+計測はWindows 11の`web-ui-release` Release buildで、同一テスト状態から作成した50都市を新しい`SaveManager`で初回列挙した値である。実都市のworld容量に依存する処理を0件にしたことを主判定とし、56.88msと旧save移行315.58msはこのPC・このファイルシステム・小規模テストworldでの参考値とする。実都市の旧saveは容量に応じて初回移行が長くなるため、最初の一回が同じ時間になるとは扱わない。
+
+最終検証は必須`web-ui-release`の全ビルドとCTest **44/44**が成功した。既存のsave container v1、session v1〜6、world v14〜20の互換範囲は変更していない。

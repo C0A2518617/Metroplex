@@ -1,11 +1,15 @@
 #include "engine/shipping/save_manager.h"
 
+#include "engine/core/atomic_file.h"
+
 #include <algorithm>
 #include <array>
 #include <cctype>
+#include <fstream>
 #include <format>
 #include <limits>
 #include <numeric>
+#include <type_traits>
 #include <unordered_set>
 
 namespace metroplex::shipping {
@@ -33,6 +37,48 @@ SaveManager::FileSignature SaveManager::file_signature(
 
 namespace {
 
+constexpr std::array<char, 8> summary_metadata_magic{
+    'M', 'P', 'L', 'X', 'M', 'E', 'T', 'A'};
+constexpr std::uint32_t summary_metadata_version = 1U;
+constexpr std::uintmax_t maximum_summary_metadata_bytes = 64U * 1024U;
+
+template <typename T>
+void append_integer(std::vector<char>& bytes, T value) {
+    using U = std::make_unsigned_t<T>;
+    U encoded = static_cast<U>(value);
+    for (std::size_t index = 0; index < sizeof(T); ++index) {
+        bytes.push_back(static_cast<char>((encoded >> (index * 8U)) & U{0xFF}));
+    }
+}
+
+template <typename T>
+bool read_integer(const std::vector<char>& bytes, std::size_t& offset,
+    const std::size_t limit, T& value) noexcept {
+    if (offset > limit || sizeof(T) > limit - offset) return false;
+    using U = std::make_unsigned_t<T>;
+    U decoded = 0;
+    for (std::size_t index = 0; index < sizeof(T); ++index) {
+        decoded |= static_cast<U>(static_cast<unsigned char>(bytes[offset + index]))
+            << (index * 8U);
+    }
+    offset += sizeof(T);
+    value = static_cast<T>(decoded);
+    return true;
+}
+
+std::uint64_t metadata_checksum(const char* bytes, std::size_t size) noexcept {
+    std::uint64_t hash = 1469598103934665603ULL;
+    for (std::size_t index = 0; index < size; ++index) {
+        hash ^= static_cast<unsigned char>(bytes[index]);
+        hash *= 1099511628211ULL;
+    }
+    return hash;
+}
+
+std::uint64_t file_time_token(std::filesystem::file_time_type value) noexcept {
+    return static_cast<std::uint64_t>(value.time_since_epoch().count());
+}
+
 std::int64_t unix_seconds(std::filesystem::file_time_type value) noexcept {
     if (value == std::filesystem::file_time_type{}) return 0;
     const auto system_time = std::chrono::time_point_cast<std::chrono::seconds>(
@@ -42,6 +88,151 @@ std::int64_t unix_seconds(std::filesystem::file_time_type value) noexcept {
 }
 
 } // namespace
+
+std::filesystem::path SaveManager::metadata_path(
+    const std::filesystem::path& save_path) {
+    return std::filesystem::path{save_path.string() + ".meta"};
+}
+
+SaveSlotSummary SaveManager::summary_from_state(const CitySaveState& state,
+    const FileSignature& signature) {
+    SaveSlotSummary summary{};
+    summary.available = signature.exists;
+    summary.city_id = state.session.rules.city_id.empty() ?
+        legacy_city_id(state) : state.session.rules.city_id;
+    summary.city_name = state.session.rules.city_name;
+    summary.population = std::accumulate(state.world.world.chunks.begin(),
+        state.world.world.chunks.end(), std::uint64_t{0},
+        [](std::uint64_t total, const world::ChunkPersistentState& chunk) {
+            return total + chunk.aggregate.population;
+        });
+    summary.simulation_tick = state.world.simulation_tick;
+    summary.year = state.session.calendar.year;
+    summary.month = state.session.calendar.month;
+    summary.road_count = state.world.roads.segments.size();
+    summary.building_count = state.world.has_parcel_buildings ?
+        state.world.parcel_buildings.buildings.size() : 0U;
+    summary.modified_unix_seconds = unix_seconds(signature.modified);
+    return summary;
+}
+
+bool SaveManager::read_summary_metadata(const std::filesystem::path& save_path,
+    const FileSignature& signature, SaveSlotSummary& summary) noexcept try {
+    if (!signature.exists) return false;
+    const auto sidecar = metadata_path(save_path);
+    std::error_code error;
+    const auto sidecar_size = std::filesystem::file_size(sidecar, error);
+    if (error || sidecar_size < summary_metadata_magic.size() + sizeof(std::uint32_t) +
+            sizeof(std::uint64_t) * 8U + sizeof(std::uint8_t) +
+            sizeof(std::uint32_t) * 2U ||
+        sidecar_size > maximum_summary_metadata_bytes) return false;
+
+    std::ifstream input(sidecar, std::ios::binary);
+    if (!input) return false;
+    std::vector<char> bytes(static_cast<std::size_t>(sidecar_size));
+    if (!input.read(bytes.data(), static_cast<std::streamsize>(bytes.size())))
+        return false;
+    const auto payload_size = bytes.size() - sizeof(std::uint64_t);
+    std::size_t checksum_offset = payload_size;
+    std::uint64_t stored_checksum = 0;
+    if (!read_integer(bytes, checksum_offset, bytes.size(), stored_checksum) ||
+        stored_checksum != metadata_checksum(bytes.data(), payload_size)) return false;
+
+    std::size_t offset = 0;
+    if (!std::equal(summary_metadata_magic.begin(), summary_metadata_magic.end(),
+            bytes.begin())) return false;
+    offset += summary_metadata_magic.size();
+    std::uint32_t version = 0;
+    std::uint64_t save_size = 0;
+    std::uint64_t modified_token = 0;
+    SaveSlotSummary decoded{};
+    std::uint32_t city_id_size = 0;
+    std::uint32_t city_name_size = 0;
+    if (!read_integer(bytes, offset, payload_size, version) ||
+        version != summary_metadata_version ||
+        !read_integer(bytes, offset, payload_size, save_size) ||
+        !read_integer(bytes, offset, payload_size, modified_token) ||
+        save_size != signature.size ||
+        modified_token != file_time_token(signature.modified) ||
+        !read_integer(bytes, offset, payload_size, decoded.population) ||
+        !read_integer(bytes, offset, payload_size, decoded.simulation_tick) ||
+        !read_integer(bytes, offset, payload_size, decoded.year) ||
+        !read_integer(bytes, offset, payload_size, decoded.month) ||
+        !read_integer(bytes, offset, payload_size, decoded.road_count) ||
+        !read_integer(bytes, offset, payload_size, decoded.building_count) ||
+        !read_integer(bytes, offset, payload_size, city_id_size) ||
+        !read_integer(bytes, offset, payload_size, city_name_size) ||
+        city_id_size == 0U || city_id_size > 80U || city_name_size > 4096U ||
+        offset > payload_size ||
+        static_cast<std::size_t>(city_id_size) + city_name_size !=
+            payload_size - offset) return false;
+    decoded.city_id.assign(bytes.data() + offset, city_id_size);
+    offset += city_id_size;
+    decoded.city_name.assign(bytes.data() + offset, city_name_size);
+    if (!valid_city_id(decoded.city_id)) return false;
+    decoded.available = true;
+    decoded.modified_unix_seconds = unix_seconds(signature.modified);
+    summary = std::move(decoded);
+    return true;
+} catch (...) {
+    return false;
+}
+
+bool SaveManager::write_summary_metadata(const std::filesystem::path& save_path,
+    const SaveSlotSummary& summary) noexcept try {
+    const auto signature = file_signature(save_path);
+    if (!signature.exists || !summary.available ||
+        !valid_city_id(summary.city_id) || summary.city_name.size() > 4096U)
+        return false;
+    std::vector<char> bytes;
+    bytes.reserve(128U + summary.city_id.size() + summary.city_name.size());
+    bytes.insert(bytes.end(), summary_metadata_magic.begin(), summary_metadata_magic.end());
+    append_integer(bytes, summary_metadata_version);
+    append_integer(bytes, static_cast<std::uint64_t>(signature.size));
+    append_integer(bytes, file_time_token(signature.modified));
+    append_integer(bytes, summary.population);
+    append_integer(bytes, summary.simulation_tick);
+    append_integer(bytes, summary.year);
+    append_integer(bytes, summary.month);
+    append_integer(bytes, summary.road_count);
+    append_integer(bytes, summary.building_count);
+    append_integer(bytes, static_cast<std::uint32_t>(summary.city_id.size()));
+    append_integer(bytes, static_cast<std::uint32_t>(summary.city_name.size()));
+    bytes.insert(bytes.end(), summary.city_id.begin(), summary.city_id.end());
+    bytes.insert(bytes.end(), summary.city_name.begin(), summary.city_name.end());
+    append_integer(bytes, metadata_checksum(bytes.data(), bytes.size()));
+
+    const auto sidecar = metadata_path(save_path);
+    const auto staging = std::filesystem::path{sidecar.string() + ".tmp"};
+    std::ofstream output(staging, std::ios::binary | std::ios::trunc);
+    if (!output || !output.write(bytes.data(),
+            static_cast<std::streamsize>(bytes.size()))) {
+        output.close();
+        std::error_code cleanup;
+        std::filesystem::remove(staging, cleanup);
+        return false;
+    }
+    output.flush();
+    const bool flushed = static_cast<bool>(output);
+    output.close();
+    if (!flushed || !output) {
+        std::error_code cleanup;
+        std::filesystem::remove(staging, cleanup);
+        return false;
+    }
+    std::string replace_error;
+    return core::replace_file_atomically(staging, sidecar, &replace_error);
+} catch (...) {
+    return false;
+}
+
+void SaveManager::remove_summary_metadata(
+    const std::filesystem::path& save_path) noexcept {
+    std::error_code error;
+    std::filesystem::remove(metadata_path(save_path), error);
+    error.clear();
+    std::filesystem::remove(metadata_path(save_path).string() + ".tmp", error);
+}
 
 std::filesystem::path SaveManager::slot_path(SaveSlot slot) const {
     const auto name = slot == SaveSlot::Autosave ? "autosave" : slot == SaveSlot::QuickSave ? "quick" : "manual";
@@ -63,8 +254,12 @@ bool SaveManager::save(SaveSlot slot, const game::GameSessionPersistentState& st
 }
 
 bool SaveManager::save(SaveSlot slot, const CitySaveState& state, const game::SaveMetadata& metadata, std::string* error) {
-    const bool result = save_city(slot_path(slot), state, metadata, error);
+    const auto path = slot_path(slot);
+    const bool result = save_city(path, state, metadata, error);
     if (result) {
+        const auto signature = file_signature(path);
+        const auto summary = summary_from_state(state, signature);
+        if (!write_summary_metadata(path, summary)) remove_summary_metadata(path);
         summary_cache_[slot_index(slot)].initialized = false;
         catalog_cache_initialized_ = false;
     }
@@ -114,43 +309,42 @@ bool SaveManager::has_save(SaveSlot slot) const {
 }
 
 SaveSlotSummary SaveManager::inspect(SaveSlot slot) const {
-    const auto primary = file_signature(slot_path(slot));
-    const auto backup = file_signature(backup_path(slot));
+    const auto primary_path = slot_path(slot);
+    const auto fallback_path = backup_path(slot);
+    const auto primary = file_signature(primary_path);
+    const auto backup = file_signature(fallback_path);
     auto& cached = summary_cache_[slot_index(slot)];
     if (cached.initialized && cached.primary == primary && cached.backup == backup)
         return cached.summary;
 
     SaveSlotSummary summary{};
-    CitySaveState city{};
-    game::SaveMetadata metadata{};
-    std::string error;
-    const FileSignature* selected = nullptr;
-    if (primary.exists && load_city(slot_path(slot), city, &error, &metadata)) {
-        selected = &primary;
-    } else {
-        error.clear();
-        if (backup.exists && load_city(backup_path(slot), city, &error, &metadata)) {
-            selected = &backup;
-            summary.recovered_backup = true;
+    bool used_full_save = false;
+    bool rebuilt_metadata = false;
+    const auto try_inspect = [&](const std::filesystem::path& path,
+                                 const FileSignature& signature,
+                                 bool recovered) {
+        if (!signature.exists) return false;
+        if (read_summary_metadata(path, signature, summary)) {
+            summary.recovered_backup = recovered;
+            if (building_catalog_) ++last_catalog_metrics_.metadata_hits;
+            return true;
         }
-    }
-    if (selected != nullptr) {
-        summary.available = true;
-        summary.city_id = city.session.rules.city_id.empty() ?
-            legacy_city_id(city) : city.session.rules.city_id;
-        summary.city_name = city.session.rules.city_name;
-        summary.population = std::accumulate(city.world.world.chunks.begin(),
-            city.world.world.chunks.end(), std::uint64_t{0},
-            [](std::uint64_t total, const world::ChunkPersistentState& chunk) {
-                return total + chunk.aggregate.population;
-            });
-        summary.simulation_tick = city.world.simulation_tick;
-        summary.year = city.session.calendar.year;
-        summary.month = city.session.calendar.month;
-        summary.road_count = city.world.roads.segments.size();
-        summary.building_count = city.world.has_parcel_buildings ?
-            city.world.parcel_buildings.buildings.size() : 0U;
-        summary.modified_unix_seconds = unix_seconds(selected->modified);
+        used_full_save = true;
+        CitySaveState city{};
+        game::SaveMetadata metadata{};
+        std::string error;
+        if (!load_city(path, city, &error, &metadata)) return false;
+        summary = summary_from_state(city, signature);
+        summary.recovered_backup = recovered;
+        rebuilt_metadata = write_summary_metadata(path, summary);
+        return true;
+    };
+    (void)(try_inspect(primary_path, primary, false) ||
+        try_inspect(fallback_path, backup, true));
+    if (building_catalog_) {
+        ++last_catalog_metrics_.entries_inspected;
+        if (used_full_save) ++last_catalog_metrics_.full_save_fallbacks;
+        if (rebuilt_metadata) ++last_catalog_metrics_.metadata_rebuilt;
     }
     cached = {primary, backup, summary, true};
     return summary;
@@ -217,44 +411,41 @@ std::string SaveManager::catalog_id(std::string_view city_id, CitySaveKind kind,
 
 SaveSlotSummary SaveManager::inspect_path(const std::filesystem::path& path) const {
     const auto primary = file_signature(path);
-    const auto backup = file_signature(path.string() + ".bak");
+    const auto fallback_path = std::filesystem::path{path.string() + ".bak"};
+    const auto backup = file_signature(fallback_path);
     const auto key = path.lexically_normal().generic_string();
     auto& cached = path_summary_cache_[key];
     if (cached.initialized && cached.primary == primary && cached.backup == backup)
         return cached.summary;
 
     SaveSlotSummary summary{};
-    CitySaveState city{};
-    game::SaveMetadata metadata{};
-    std::string error;
-    const FileSignature* selected = nullptr;
-    if (primary.exists && load_city(path, city, &error, &metadata)) {
-        selected = &primary;
-    } else {
-        error.clear();
-        const auto backup_path = std::filesystem::path(path.string() + ".bak");
-        if (backup.exists && load_city(backup_path, city, &error, &metadata)) {
-            selected = &backup;
-            summary.recovered_backup = true;
+    bool used_full_save = false;
+    bool rebuilt_metadata = false;
+    const auto try_inspect = [&](const std::filesystem::path& candidate,
+                                 const FileSignature& signature,
+                                 bool recovered) {
+        if (!signature.exists) return false;
+        if (read_summary_metadata(candidate, signature, summary)) {
+            summary.recovered_backup = recovered;
+            if (building_catalog_) ++last_catalog_metrics_.metadata_hits;
+            return true;
         }
-    }
-    if (selected != nullptr) {
-        summary.available = true;
-        summary.city_id = city.session.rules.city_id.empty() ?
-            legacy_city_id(city) : city.session.rules.city_id;
-        summary.city_name = city.session.rules.city_name;
-        summary.population = std::accumulate(city.world.world.chunks.begin(),
-            city.world.world.chunks.end(), std::uint64_t{0},
-            [](std::uint64_t total, const world::ChunkPersistentState& chunk) {
-                return total + chunk.aggregate.population;
-            });
-        summary.simulation_tick = city.world.simulation_tick;
-        summary.year = city.session.calendar.year;
-        summary.month = city.session.calendar.month;
-        summary.road_count = city.world.roads.segments.size();
-        summary.building_count = city.world.has_parcel_buildings ?
-            city.world.parcel_buildings.buildings.size() : 0U;
-        summary.modified_unix_seconds = unix_seconds(selected->modified);
+        used_full_save = true;
+        CitySaveState city{};
+        game::SaveMetadata metadata{};
+        std::string error;
+        if (!load_city(candidate, city, &error, &metadata)) return false;
+        summary = summary_from_state(city, signature);
+        summary.recovered_backup = recovered;
+        rebuilt_metadata = write_summary_metadata(candidate, summary);
+        return true;
+    };
+    (void)(try_inspect(path, primary, false) ||
+        try_inspect(fallback_path, backup, true));
+    if (building_catalog_) {
+        ++last_catalog_metrics_.entries_inspected;
+        if (used_full_save) ++last_catalog_metrics_.full_save_fallbacks;
+        if (rebuilt_metadata) ++last_catalog_metrics_.metadata_rebuilt;
     }
     cached = {primary, backup, summary, true};
     return summary;
@@ -267,6 +458,9 @@ bool SaveManager::save_manual(const CitySaveState& state,
     const auto path = city_save_path(state.session.rules.city_id, CitySaveKind::Manual);
     const bool saved = save_city(path, state, metadata, error);
     if (saved) {
+        const auto signature = file_signature(path);
+        const auto summary = summary_from_state(state, signature);
+        if (!write_summary_metadata(path, summary)) remove_summary_metadata(path);
         path_summary_cache_.clear();
         catalog_cache_initialized_ = false;
     }
@@ -300,15 +494,28 @@ bool SaveManager::save_autosave(const CitySaveState& state,
         }
         const auto destination = city_save_path(state.session.rules.city_id,
             CitySaveKind::Autosave, generation);
+        SaveSlotSummary rotated_summary{};
+        const auto source_signature = file_signature(source);
+        const bool has_source_metadata = read_summary_metadata(
+            source, source_signature, rotated_summary);
         std::filesystem::copy_file(source, destination,
             std::filesystem::copy_options::overwrite_existing, fs_error);
         if (fs_error) {
             mark_autosave(std::chrono::steady_clock::now());
             return error != nullptr ? (*error = "cannot rotate city autosaves", false) : false;
         }
+        if (!has_source_metadata ||
+            !write_summary_metadata(destination, rotated_summary))
+            remove_summary_metadata(destination);
     }
-    const bool saved = save_city(city_save_path(state.session.rules.city_id,
-        CitySaveKind::Autosave, 0U), state, metadata, error);
+    const auto newest = city_save_path(state.session.rules.city_id,
+        CitySaveKind::Autosave, 0U);
+    const bool saved = save_city(newest, state, metadata, error);
+    if (saved) {
+        const auto signature = file_signature(newest);
+        const auto summary = summary_from_state(state, signature);
+        if (!write_summary_metadata(newest, summary)) remove_summary_metadata(newest);
+    }
     mark_autosave(std::chrono::steady_clock::now());
     return saved;
 }
@@ -321,6 +528,9 @@ void SaveManager::invalidate_catalog_cache() noexcept {
 
 std::vector<CitySaveCatalogEntry> SaveManager::catalog() const {
     if (catalog_cache_initialized_) return catalog_cache_;
+    const auto began = std::chrono::steady_clock::now();
+    last_catalog_metrics_ = {};
+    building_catalog_ = true;
     std::vector<CitySaveCatalogEntry> result;
     std::unordered_set<std::string> library_city_ids;
     const auto cities_root = paths_.save_root / "cities";
@@ -381,6 +591,10 @@ std::vector<CitySaveCatalogEntry> SaveManager::catalog() const {
     });
     catalog_cache_ = result;
     catalog_cache_initialized_ = true;
+    building_catalog_ = false;
+    last_catalog_metrics_.elapsed_milliseconds =
+        std::chrono::duration<double, std::milli>(
+            std::chrono::steady_clock::now() - began).count();
     return catalog_cache_;
 }
 
