@@ -2203,6 +2203,7 @@ std::optional<metroplex::ui::UiControlId> web_ui_control(std::string_view name) 
     if (name == "SettingsVsync") return SettingsVsync;
     if (name == "SettingsFrameRateDown") return SettingsFrameRateDown;
     if (name == "SettingsFrameRateUp") return SettingsFrameRateUp;
+    if (name == "SettingsPerformanceOverlay") return SettingsPerformanceOverlay;
     if (name == "SettingsSave") return SettingsSave;
     if (name == "SettingsBack") return SettingsBack;
     if (name == "SupportOpenLogs") return SupportOpenLogs;
@@ -8717,6 +8718,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             if (control == SettingsFrameRateUp) {
                 shipping_settings.frame_rate_limit = std::min(240U, shipping_settings.frame_rate_limit + 30U); return;
             }
+            if (control == SettingsPerformanceOverlay) {
+                shipping_settings.performance_overlay = !shipping_settings.performance_overlay;
+                return;
+            }
             if (control == SettingsSave) {
                 if (interactive_window_mode) {
                     shipping_settings.fullscreen = window.fullscreen();
@@ -9637,6 +9642,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
         std::size_t perf_terrain_max_changed_pages = 0U;
         std::size_t perf_terrain_changed_samples = 0U;
         auto last_frame_time = std::chrono::steady_clock::now();
+        double smoothed_frame_seconds = 1.0 / 60.0;
         auto last_ui_build_time = std::chrono::steady_clock::time_point::min();
 #if defined(METROPLEX_WEB_UI_AVAILABLE)
         auto last_web_ui_snapshot = std::chrono::steady_clock::time_point::min();
@@ -11856,7 +11862,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         else if (*name == "Marquee") zoning_tool.set_mode(land_use::ZoningToolMode::Marquee);
                         else if (*name == "Fill") zoning_tool.set_mode(land_use::ZoningToolMode::Fill);
                         else if (*name == "Rotate") {
-                            if (utility_facility_mode) utility_facility_rotation += 3.14159265358979323846 * 0.5;
+                            bool rotated = false;
+                            if (utility_facility_mode) {
+                                utility_facility_rotation += 3.14159265358979323846 * 0.5;
+                                rotated = true;
+                            }
                             else if (player_ui.category == ui::BuildCategory::Rail &&
                                 (player_ui.active_option == ui::UiControlId::RailStation ||
                                     player_ui.active_option == ui::UiControlId::RailStationSurface ||
@@ -11864,9 +11874,15 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                                     player_ui.active_option == ui::UiControlId::RailStationUnderground ||
                                     player_ui.active_option == ui::UiControlId::RailStationLocal ||
                                     player_ui.active_option == ui::UiControlId::RailStationCentral ||
-                                    player_ui.active_option == ui::UiControlId::RailDepot))
+                                    player_ui.active_option == ui::UiControlId::RailDepot)) {
                                 rail_placement_rotation += 3.14159265358979323846 * 0.5;
-                            else civic_placement_rotation += 3.14159265358979323846 * 0.5;
+                                rotated = true;
+                            }
+                            else if (civic_placement_mode) {
+                                civic_placement_rotation += 3.14159265358979323846 * 0.5;
+                                rotated = true;
+                            }
+                            if (rotated) preview_upload_required = true;
                         }
                         else if (*name == "Parallel" || *name == "並行") road_tool.toggle_parallel();
                         else if (*name == "RoadGrid")
@@ -11916,6 +11932,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                     const auto button_value = web_json_number(message, "button").value_or(0.0);
                     const auto button = static_cast<std::uint8_t>(std::clamp(button_value, 0.0, 2.0));
                     if (*phase == "move") window.inject_mouse_move(x, y);
+                    else if (*phase == "cancel") window.inject_mouse_cancel(button, x, y);
                     else window.inject_mouse_button(button, *phase == "down", x, y);
                     continue;
                 }
@@ -12044,6 +12061,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             const auto frame_time = std::chrono::steady_clock::now();
             const double raw_frame_delta = std::max(0.0,
                 std::chrono::duration<double>(frame_time - last_frame_time).count());
+            // A short exponential window keeps the player-facing FPS value
+            // readable while still exposing camera-movement stalls quickly.
+            if (raw_frame_delta >= 0.0001 && raw_frame_delta <= 0.25) {
+                const double smoothing = 1.0 - std::exp(-raw_frame_delta * 5.0);
+                smoothed_frame_seconds +=
+                    (raw_frame_delta - smoothed_frame_seconds) * smoothing;
+            }
             // raw_frame_delta describes the loop iteration that just finished,
             // so retain its renderer/simulation diagnostics before this frame
             // resets and overwrites them. This makes tail-latency captures
@@ -12184,14 +12208,17 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         construction_acceptance.stage == AcceptanceStage::AwaitSave ? 45.0 : 12.0;
                 if (elapsed - construction_acceptance.stage_started > timeout) {
                     throw std::runtime_error(std::format(
-                        "construction acceptance timed out at {} (tool={} category={} option={} civic_mode={} civic_unlock={} rail_unlock={})",
+                        "construction acceptance timed out at {} (tool={} category={} option={} civic_mode={} civic_unlock={} rail_unlock={} road_placing={} road_valid={} road_reason={} road_distance={:.1f} road_grade={:.1f}%)",
                         construction_stage_name(construction_acceptance.stage),
                         static_cast<unsigned>(player_ui.tool),
                         static_cast<unsigned>(player_ui.category),
                         static_cast<unsigned>(player_ui.active_option),
                         civic_placement_mode,
                         game_session.is_unlocked(game::UnlockId::CivicServices),
-                        game_session.is_unlocked(game::UnlockId::Rail)));
+                        game_session.is_unlocked(game::UnlockId::Rail),
+                        road_tool.placing(), road_preview_state.valid,
+                        road_preview_state.reason, road_preview_state.distance,
+                        road_preview_state.maximum_grade * 100.0));
                 }
                 if (elapsed >= construction_acceptance.next_action) {
                     switch (construction_acceptance.stage) {
@@ -13685,9 +13712,27 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             game::TutorialAction::CameraPan, utility_tick);
                     }
                 }
+                const bool rotatable_placement = civic_placement_mode || utility_facility_mode ||
+                    rail_station_active || rail_depot_active;
+                if (rotatable_placement && window.consume_key('R')) {
+                    constexpr double quarter_turn = std::numbers::pi_v<double> * 0.5;
+                    if (utility_facility_mode)
+                        utility_facility_rotation = std::remainder(
+                            utility_facility_rotation + quarter_turn,
+                            std::numbers::pi_v<double> * 2.0);
+                    else if (rail_station_active || rail_depot_active)
+                        rail_placement_rotation = std::remainder(
+                            rail_placement_rotation + quarter_turn,
+                            std::numbers::pi_v<double> * 2.0);
+                    else
+                        civic_placement_rotation = std::remainder(
+                            civic_placement_rotation + quarter_turn,
+                            std::numbers::pi_v<double> * 2.0);
+                    preview_upload_required = true;
+                }
                 const double keyboard_rotation = ((window.key_down('E') ? 1.0 : 0.0) -
                     (window.key_down('Q') ? 1.0 : 0.0)) * frame_delta * 1.7;
-                const double keyboard_angle = ((window.key_down('R') ? 1.0 : 0.0) -
+                const double keyboard_angle = rotatable_placement ? 0.0 : ((window.key_down('R') ? 1.0 : 0.0) -
                     (window.key_down('F') ? 1.0 : 0.0)) * frame_delta * 1.2;
                 if (keyboard_rotation != 0.0 || keyboard_angle != 0.0) {
                     camera.yaw += keyboard_rotation;
@@ -17902,6 +17947,17 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                                 utility_facility_gameplay_spec(facility.kind).capacity;
                     }
                     const auto web_road_grid_layout = road_tool.grid_layout();
+                    const auto normalized_degrees = [](double radians) {
+                        double degrees = std::fmod(radians * 180.0 /
+                            std::numbers::pi_v<double>, 360.0);
+                        if (degrees < 0.0) degrees += 360.0;
+                        return degrees;
+                    };
+                    const bool web_rotatable_placement = civic_placement_mode ||
+                        utility_facility_mode || web_rail_station_active || web_rail_depot_active;
+                    const double web_placement_rotation = utility_facility_mode ?
+                        utility_facility_rotation : web_rail_station_active || web_rail_depot_active ?
+                            rail_placement_rotation : civic_placement_rotation;
                     snapshot << "{\"type\":\"snapshot\",\"protocolVersion\":1"
                         << ",\"capabilities\":{\"modularTransportUi\":true,\"constructionCatalog\":true}"
                         << ",\"constructionCatalog\":" << construction_catalog.str()
@@ -17988,6 +18044,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         << "\",\"vsync\":" << (shipping_settings.vsync ? "true" : "false")
                         << ",\"fullscreen\":" << (window.fullscreen() ? "true" : "false")
                         << ",\"frameRate\":" << shipping_settings.frame_rate_limit
+                        << ",\"performanceOverlay\":" << (shipping_settings.performance_overlay ? "true" : "false")
                         << ",\"panSpeed\":" << shipping_settings.pan_speed
                         << ",\"zoomSpeed\":" << shipping_settings.zoom_speed
                         << ",\"edgeScroll\":" << (shipping_settings.edge_scroll ? "true" : "false")
@@ -18014,6 +18071,19 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         << ",\"revenue\":" << hud.revenue
                         << ",\"expenses\":" << hud.expenses
                         << ",\"speed\":" << static_cast<unsigned int>(hud.speed)
+                        << ",\"performance\":{\"visible\":"
+                        << (shipping_settings.performance_overlay ? "true" : "false")
+                        << ",\"fps\":" << (smoothed_frame_seconds > 0.0 ?
+                            1.0 / smoothed_frame_seconds : 0.0)
+                        << ",\"cpuMs\":" << previous_render_metrics.cpu_submission_ms
+                        << ",\"gpuMs\":" << previous_render_metrics.gpu_frame_ms
+                        << ",\"simulationMs\":" << previous_simulation_ms
+                        << ",\"drawCalls\":" << previous_render_metrics.scene_draw_calls
+                        << ",\"cameraYawDegrees\":" << normalized_degrees(camera.yaw)
+                        << ",\"cameraPitchDegrees\":" << normalized_degrees(camera.pitch)
+                        << ",\"placementActive\":" << (web_rotatable_placement ? "true" : "false")
+                        << ",\"placementDegrees\":" << normalized_degrees(web_placement_rotation)
+                        << "}"
                         << ",\"cabView\":" << (train_cab_view ? "true" : "false")
                         << ",\"cabAvailable\":" << (select_cab_pose().has_value() ? "true" : "false")
                         << ",\"cabSpeedKmh\":" << train_cab_speed_kmh
@@ -18226,6 +18296,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                         << ",\"angleSnapEnabled\":" << (utility_facility_mode && utility_facility_angle_snap_enabled ? "true" : "false")
                         << ",\"positionSnapped\":" << (utility_facility_mode && utility_facility_preview.snapped_to_road ? "true" : "false")
                         << ",\"angleSnapped\":" << (utility_facility_mode && utility_facility_preview.aligned_to_road ? "true" : "false")
+                        << ",\"rotationActive\":" << ((utility_facility_mode || civic_placement_mode) ? "true" : "false")
+                        << ",\"rotationDegrees\":" << normalized_degrees(web_placement_rotation)
                         << ",\"roadMode\":\"" << (road_tool.mode() == transport::RoadToolMode::Grid ? "Grid" :
                             road_tool.mode() == transport::RoadToolMode::Curve ? "Curve" :
                             road_tool.mode() == transport::RoadToolMode::Freeform ? "Freeform" : "Straight") << "\""
@@ -18292,6 +18364,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                             (rail_station_layout_for_control(player_ui.active_option) ==
                                 rail::RailStationLayout::CentralTenCar ? 9600.0 : 2400.0) :
                             web_rail_depot_active ? 8.0 : 0.0)
+                        << ",\"rotationActive\":" << ((web_rail_station_active || web_rail_depot_active) ? "true" : "false")
+                        << ",\"rotationDegrees\":" << normalized_degrees(rail_placement_rotation)
                         << ",\"reason\":\"" << json_escape(web_rail_reason) << "\"}"
                         << ",\"trackCount\":" << (rail_double_track ? 2 : 1)
                         << ",\"elevationMode\":\"" <<
@@ -18681,7 +18755,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 presentation.city_feed = city_feed_items;
                 presentation.city_status = city_status;
                 presentation.city_status_count = static_cast<std::uint8_t>(presentation.city_status.size());
-                presentation.perf.visible = false;
+                presentation.perf.visible = shipping_settings.performance_overlay;
                 presentation.perf.fps = frame_delta > 0.0 ? 1.0 / frame_delta : 0.0;
                 presentation.perf.cpu_ms = renderer.frame_metrics().cpu_submission_ms;
                 presentation.perf.gpu_ms = renderer.frame_metrics().gpu_frame_ms;

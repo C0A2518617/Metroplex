@@ -408,7 +408,7 @@ bool validate_schema(const std::vector<Field>& fields, std::string_view type,
     else if (type == "control") valid = string_field("name");
     else if (type == "assist") valid = string_is("name", {"Anarchy", "RailSnap", "FacilityPositionSnap", "FacilityAngleSnap", "Snap", "SnapMaster", "スナップ", "SnapNode", "SnapSegment", "Angle", "SnapGuideline", "角度", "SnapOrthogonal", "Length", "SnapLength", "長さ", "SnapGrid", "GridMode", "FreeMode", "Brush", "Marquee", "Fill", "Rotate", "Parallel", "並行", "RoadGrid", "Straight", "Curve", "曲面"});
     else if (type == "speed") valid = number_is("value", 0.0, 10.0, true);
-    else if (type == "pointer") valid = string_is("phase", {"down", "move", "up"}) && number_is("button", 0.0, 2.0, true) && number_is("x", -100000.0, 100000.0) && number_is("y", -100000.0, 100000.0) && number_is("viewportWidth", 1.0, 100000.0) && number_is("viewportHeight", 1.0, 100000.0);
+    else if (type == "pointer") valid = string_is("phase", {"down", "move", "up", "cancel"}) && number_is("button", 0.0, 2.0, true) && number_is("x", -100000.0, 100000.0) && number_is("y", -100000.0, 100000.0) && number_is("viewportWidth", 1.0, 100000.0) && number_is("viewportHeight", 1.0, 100000.0);
     else if (type == "wheel") valid = number_is("delta", -8.0, 8.0) && number_is("x", -100000.0, 100000.0) && number_is("y", -100000.0, 100000.0) && number_is("viewportWidth", 1.0, 100000.0) && number_is("viewportHeight", 1.0, 100000.0);
     else if (type == "key") valid = string_is("phase", {"down", "up"}) && number_is("key", 0.0, 255.0, true);
     if (!valid) error = "message field type, enum, or numeric range is invalid";

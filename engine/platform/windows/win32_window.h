@@ -46,6 +46,7 @@ public:
     void inject_mouse_move(std::int32_t x, std::int32_t y);
     void inject_mouse_button(std::uint8_t button, bool pressed,
         std::int32_t x, std::int32_t y);
+    void inject_mouse_cancel(std::uint8_t button, std::int32_t x, std::int32_t y) noexcept;
     void inject_mouse_wheel(float delta) noexcept;
     void inject_key(std::uint8_t virtual_key, bool pressed);
 

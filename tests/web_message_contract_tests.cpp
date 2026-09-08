@@ -29,6 +29,8 @@ int main() {
     CHECK(validate_web_message(
         R"({"type":"pointer","phase":"down","button":0,"x":10,"y":20,"viewportWidth":1920,"viewportHeight":1080})").accepted);
     CHECK(validate_web_message(
+        R"({"type":"pointer","phase":"cancel","button":2,"x":10,"y":20,"viewportWidth":1920,"viewportHeight":1080})").accepted);
+    CHECK(validate_web_message(
         R"({"type":"financeTax","category":3,"rate":0.102})").accepted);
     CHECK(validate_web_message(
         R"({"type":"assetBuilder","action":"preview","name":"station","positionX":12.5,"facadeDoubleSided":true})").accepted);

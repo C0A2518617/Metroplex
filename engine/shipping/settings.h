@@ -18,6 +18,7 @@ struct SettingsState {
     float pan_speed = 1.0F;
     float zoom_speed = 1.0F;
     bool edge_scroll = false;
+    bool performance_overlay = false;
     float master_volume = 1.0F;
     float ui_volume = 1.0F;
     float effects_volume = 1.0F;

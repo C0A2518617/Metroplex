@@ -233,10 +233,32 @@ void Win32Window::inject_mouse_button(std::uint8_t button, bool pressed,
         if (pressed) {
             right_dragging_ = true;
             right_moved_ = false;
+            drag_delta_x_ = 0;
+            drag_delta_y_ = 0;
         } else {
             right_dragging_ = false;
             right_click_ = !right_moved_;
         }
+    }
+}
+void Win32Window::inject_mouse_cancel(std::uint8_t button,
+    std::int32_t x, std::int32_t y) noexcept {
+    if (!input_enabled_) return;
+    mouse_x_ = x;
+    mouse_y_ = y;
+    if (button == 0U) {
+        left_button_down_ = false;
+        left_click_ = false;
+    } else if (button == 1U) {
+        middle_dragging_ = false;
+        middle_drag_delta_x_ = 0;
+        middle_drag_delta_y_ = 0;
+    } else if (button == 2U) {
+        right_dragging_ = false;
+        right_click_ = false;
+        right_moved_ = false;
+        drag_delta_x_ = 0;
+        drag_delta_y_ = 0;
     }
 }
 void Win32Window::inject_mouse_wheel(float delta) noexcept {

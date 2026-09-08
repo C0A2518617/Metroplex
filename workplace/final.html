@@ -56,6 +56,9 @@
   </div>
 
   <div class="corner-right">
+    <div class="performance-hud" id="performanceHud" hidden role="status" aria-label="パフォーマンス">
+      <strong id="performanceFps">— FPS</strong><span id="performanceDetail">CPU — · GPU —</span>
+    </div>
     <button class="icon-btn" id="saveBtn"><span class="icon" data-ui-icon="Save" data-ui-icon-size="21"></span><span class="tip">保存</span></button>
     <button class="icon-btn" id="settingsBtn"><span class="icon" data-ui-icon="Settings" data-ui-icon-size="21"></span><span class="tip">設定</span></button>
   </div>
@@ -269,10 +272,10 @@
       <div class="speed-actions">
         <button id="trainCabButton" aria-label="列車の前面展望へ切り替え" title="列車の前面展望（速度変更ではありません） (V)"><span data-ui-icon="Train" data-ui-icon-size="17"></span><span class="tip">前面展望 · 速度変更ではありません</span></button>
         <div class="speed-btns">
-          <button class="active" aria-label="停止（0キー）" title="停止 · 0キー"><span data-ui-icon="Pause" data-ui-icon-size="16"></span></button>
-          <button aria-label="1倍速（1キー）" title="1倍速 · 1キー"><span data-ui-icon="Play" data-ui-icon-size="16"></span></button>
-          <button aria-label="2倍速（2キー）" title="2倍速 · 2キー">2×</button>
-          <button aria-label="10倍速（3キー）" title="10倍速 · 3キー"><span data-ui-icon="FastForward" data-ui-icon-size="16"></span></button>
+          <button class="active" data-speed="0" aria-pressed="true" aria-label="停止（0キー）" title="停止 · 0キー"><span data-ui-icon="Pause" data-ui-icon-size="16"></span></button>
+          <button data-speed="1" aria-pressed="false" aria-label="1倍速（1キー）" title="1倍速 · 1キー"><span data-ui-icon="Play" data-ui-icon-size="16"></span></button>
+          <button data-speed="2" aria-pressed="false" aria-label="2倍速（2キー）" title="2倍速 · 2キー">2×</button>
+          <button data-speed="10" aria-pressed="false" aria-label="10倍速以上（3〜9キー）" title="10倍速（3キー）／20〜100倍速（4〜9キー）"><span data-ui-icon="FastForward" data-ui-icon-size="16"></span></button>
         </div>
       </div>
     </div>
@@ -927,6 +930,7 @@
         <div class="system-row"><span class="system-label">UI密度</span><div class="system-controls"><button class="system-btn" data-ui-density="compact">Compact</button><button class="system-btn" data-ui-density="standard">Standard</button><button class="system-btn" data-ui-density="accessible">Accessible</button></div></div>
         <div class="system-row"><span class="system-label">グラフィック品質</span><div class="system-controls"><button class="system-btn" data-setting-graphics="Low" data-system-control="SettingsGraphicsLow">Low</button><button class="system-btn" data-setting-graphics="Medium" data-system-control="SettingsGraphicsMedium">Medium</button><button class="system-btn" data-setting-graphics="High" data-system-control="SettingsGraphicsHigh">High</button></div></div>
         <div class="system-row"><span class="system-label">垂直同期 / FPS</span><div class="system-controls"><button class="system-btn" id="settingsVsync" data-system-control="SettingsVsync">VSync —</button><button class="system-btn" data-system-control="SettingsFrameRateDown">−</button><strong class="system-value" id="settingsFrameRate">—</strong><button class="system-btn" data-system-control="SettingsFrameRateUp">＋</button></div></div>
+        <div class="system-row"><span class="system-label">パフォーマンス表示</span><div class="system-controls"><button class="system-btn" id="settingsPerformanceOverlay" data-system-control="SettingsPerformanceOverlay" aria-pressed="false">FPS表示 OFF</button><span class="system-hint">FPSとCPU/GPU時間を保存ボタンの左に表示</span></div></div>
         <div class="system-row"><span class="system-label">カメラ移動速度</span><div class="system-controls"><button class="system-btn" data-system-control="SettingsPanDown">−</button><strong class="system-value" id="settingsPanSpeed">—</strong><button class="system-btn" data-system-control="SettingsPanUp">＋</button></div></div>
         <div class="system-row"><span class="system-label">ズーム速度</span><div class="system-controls"><button class="system-btn" data-system-control="SettingsZoomDown">−</button><strong class="system-value" id="settingsZoomSpeed">—</strong><button class="system-btn" data-system-control="SettingsZoomUp">＋</button></div></div>
         <div class="system-row"><span class="system-label">操作</span><div class="system-controls"><button class="system-btn" id="settingsEdgeScroll" data-system-control="SettingsEdgeScroll">エッジスクロール —</button><button class="system-btn" id="settingsMute" data-system-control="SettingsMute">音声 —</button></div></div>

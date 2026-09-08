@@ -22,6 +22,7 @@ const fs = require('node:fs');
         const keys=['power','water','sewage','fire','police','health','education','road','housing','employment','finance','rail'];
         const icons=['Electricity','Water','WaterSewage','Fire','Police','Healthcare','Education','Roads','Residential','Employment','Budget','Transport'];
         window.testSnapshot={type:'snapshot',population:1408123,cash:1234567890,revenue:0,expenses:987654321,year:1952,month:9,speed:1,
+          settings:{performanceOverlay:true},performance:{visible:true,fps:59.6,cpuMs:1.2,gpuMs:4.8,simulationMs:.3,drawCalls:123,cameraYawDegrees:42,cameraPitchDegrees:37,placementActive:false,placementDegrees:0},
           cityStatus:keys.map((key,i)=>({key,label:['電力','上水','下水','消防','警察','医療','教育','道路','住宅','雇用','財政','鉄道'][i],quality:i===0?.4:1,displayRatio:0.97,activeServices:2,serviceCount:3,capacityRatio:131.6,icon:icons[i]}))};
         window.emitTest=()=>window.nativeListeners.forEach(fn=>fn({data:structuredClone(window.testSnapshot)})); window.emitTest();
         document.querySelector('#frame').style.setProperty('background','#405644','important');
@@ -47,8 +48,16 @@ const fs = require('node:fs');
         });
         assert.deepEqual(issues,[],`${locale} ${width} ${density}`);
         assert.equal(await page.locator('#topStatus button:visible').count(),12);
+        assert.equal(await page.locator('#performanceFps').textContent(),'60 FPS');
+        assert.equal(await page.locator('#performanceHud').getAttribute('hidden'),null);
+        assert.equal(await page.evaluate(()=>document.getElementById('performanceHud').getBoundingClientRect().right <=
+          document.getElementById('saveBtn').getBoundingClientRect().left),true);
         await page.screenshot({path:`${output}/${locale}-${width}-${scale}-${density}.png`});
       }
+      await page.evaluate(()=>{
+        window.testSnapshot.speed=2;window.emitTest();
+      });
+      assert.equal(await page.locator('.speed-btns button[aria-pressed="true"]').getAttribute('data-speed'),'2');
       await page.evaluate(()=>{
         window.testSnapshot.rail={services:[
           {id:1,lineId:1,name:'Test Rail',state:'Active',type:'Local',lengthKm:0.2,riders:28,load:0.01,frequency:13,headwayMinutes:4.6,cycleMinutes:9.2,runningMinutes:7.2,dwellMinutes:1,turnaroundMinutes:1,holdingMinutes:0,vehicleCapacity:240,trainsets:2,fare:2.5,stops:['A','B','C'],stoppingPattern:[true,true,true]},

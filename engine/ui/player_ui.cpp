@@ -312,6 +312,7 @@ PlayerUiLayout build_player_ui_layout(std::uint32_t width, std::uint32_t height,
         modal_button(UiControlId::SettingsVsync, 204.0F, 266.0F, "V", "VSYNC");
         modal_button(UiControlId::SettingsFrameRateDown, 24.0F, 312.0F, "-", "FPS LIMIT");
         modal_button(UiControlId::SettingsFrameRateUp, 114.0F, 312.0F, "+", "FPS LIMIT");
+        modal_button(UiControlId::SettingsPerformanceOverlay, 204.0F, 312.0F, "P", "PERF HUD");
         modal_button(UiControlId::SettingsSave, 24.0F, 360.0F, "S", "SAVE SETTINGS");
         modal_button(UiControlId::SettingsBack, 114.0F, 360.0F, "B", "BACK");
     } else if (state.screen == UiScreen::Credits) {
@@ -509,6 +510,7 @@ std::string_view ui_control_name(UiControlId control) noexcept {
     case UiControlId::SettingsEdgeScroll: return "SettingsEdgeScroll"; case UiControlId::SettingsFullscreen: return "SettingsFullscreen";
     case UiControlId::SettingsVsync: return "SettingsVsync";
     case UiControlId::SettingsFrameRateDown: return "SettingsFrameRateDown"; case UiControlId::SettingsFrameRateUp: return "SettingsFrameRateUp";
+    case UiControlId::SettingsPerformanceOverlay: return "SettingsPerformanceOverlay";
     case UiControlId::SettingsSave: return "SettingsSave"; case UiControlId::SettingsBack: return "SettingsBack";
     case UiControlId::SupportOpenLogs: return "SupportOpenLogs"; case UiControlId::SupportCopySummary: return "SupportCopySummary";
     case UiControlId::SupportOpenGuide: return "SupportOpenGuide";

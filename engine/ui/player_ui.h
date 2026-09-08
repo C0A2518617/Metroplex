@@ -113,7 +113,7 @@ enum class UiControlId : std::uint8_t {
     DemoContinueToFull, DemoExit,
     SettingsMute, SettingsAutosaveDown, SettingsAutosaveUp, SettingsGraphicsLow, SettingsGraphicsMedium, SettingsGraphicsHigh,
     SettingsPanDown, SettingsPanUp, SettingsZoomDown, SettingsZoomUp, SettingsEdgeScroll, SettingsFullscreen, SettingsVsync,
-    SettingsFrameRateDown, SettingsFrameRateUp, SettingsSave, SettingsBack,
+    SettingsFrameRateDown, SettingsFrameRateUp, SettingsPerformanceOverlay, SettingsSave, SettingsBack,
     SupportOpenLogs, SupportCopySummary, SupportOpenGuide,
     NewGameTerrainPrev, NewGameTerrainNext, NewGameSeedReroll, NewGameWaterDown, NewGameWaterUp, NewGameConfirm, NewGameCancel,
 };

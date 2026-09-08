@@ -352,6 +352,9 @@
     '表示・操作・保存 / SYSTEM SETTINGS':'SYSTEM SETTINGS', '戻る':'Back',
     '表示モード':'Display Mode', 'UI密度':'UI Density', 'フルスクリーン':'Fullscreen', 'フルスクリーン —':'Fullscreen —', 'ウィンドウ':'Windowed',
     'グラフィック品質':'Graphics Quality', '垂直同期 / FPS':'Vertical Sync / FPS',
+    'パフォーマンス':'Performance', 'パフォーマンス表示':'Performance Overlay', 'FPS表示 OFF':'Show FPS OFF', 'FPS表示 ON':'Show FPS ON',
+    'FPSとCPU/GPU時間を保存ボタンの左に表示':'Shows FPS and CPU/GPU time left of Save',
+    '10倍速以上（3〜9キー）':'10× or faster (keys 3–9)', '10倍速（3キー）／20〜100倍速（4〜9キー）':'10× (key 3) / 20–100× (keys 4–9)',
     'カメラ移動速度':'Camera Pan Speed', 'ズーム速度':'Zoom Speed', '操作':'Controls',
     'エッジスクロール':'Edge Scrolling', 'エッジスクロール —':'Edge Scrolling —',
     '音声':'Audio', '音声 —':'Audio —', 'オートセーブ間隔':'Autosave Interval', '秒':'sec',
@@ -447,6 +450,7 @@
     '基本操作は完了です。次は雇用、黒字化、交通容量、公共サービスを整えて都市を発展させましょう。':'The basics are complete. Next, develop your city by improving jobs, profitability, transport capacity, and public services.',
     '情報ビューで不足を探し、財政画面で毎月の収支を確認します。':'Use data views to find shortages and check the monthly balance in City Finances.',
     '鉄道は利用者数だけでなく、運行間隔と混雑率も確認すると改善点が見つかります。':'For rail, check headway and crowding as well as ridership to find what to improve.',
+    '90°回転 (R)':'Rotate 90° (R)', '駅・車庫を90°回転 (R)':'Rotate station/depot 90° (R)',
     '運行を休止':'Suspend service', '運行開始':'Start service', '運行中':'In service', '運休中':'Suspended'
   }));
 

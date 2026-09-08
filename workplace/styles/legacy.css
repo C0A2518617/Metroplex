@@ -394,6 +394,24 @@ button.status {
 }
 .corner-left { left:12px; }
 .corner-right { right:12px; }
+.performance-hud {
+  min-height:44px;
+  display:flex;
+  flex-direction:column;
+  justify-content:center;
+  align-items:flex-end;
+  padding:4px 9px;
+  color:#dbe9ee;
+  background:rgba(14,31,40,.92);
+  border:1px solid #58717d;
+  box-shadow:2px 2px 0 rgba(0,0,0,.55), inset 1px 1px 0 rgba(255,255,255,.08);
+  font:600 9px/1.25 ui-monospace,SFMono-Regular,Consolas,monospace;
+  font-variant-numeric:tabular-nums;
+  pointer-events:auto;
+}
+.performance-hud[hidden] { display:none; }
+.performance-hud strong { color:#7de2ff; font-size:13px; }
+.performance-hud.slow strong { color:#ffbe55; }
 
 .side-panel {
   position:absolute;
@@ -847,8 +865,10 @@ body.cab-mode #assetBuilderOpen { display:none !important; }
   background:rgba(255,255,255,.06);
 }
 .speed button.active {
-  background:rgba(55,199,255,.16);
-  border:1px solid rgba(55,199,255,.4);
+  color:#fff;
+  background:#17485d;
+  border:2px solid #66dcff;
+  box-shadow:0 0 0 2px rgba(55,199,255,.22), inset 0 -3px 0 #32bce8;
 }
 .tool:disabled,
 .side-tab:disabled {
@@ -2520,6 +2540,12 @@ body.cab-mode #assetBuilderOpen { display:none !important; }
 .system-label { color:#b9c8cd; font-weight:700; }
 .system-value { color:#fff; font:700 12px Consolas,monospace; }
 .system-controls { display:flex; align-items:center; justify-content:flex-end; gap:6px; flex-wrap:wrap; }
+.system-hint { max-width:260px; color:var(--muted); font-size:10px; line-height:1.25; }
+
+@media (max-width: 1450px) {
+  .performance-hud { min-width:58px; align-items:center; }
+  .performance-hud #performanceDetail { display:none; }
+}
 .system-btn {
   min-height:31px;
   padding:5px 11px;
@@ -3612,6 +3638,16 @@ html, body {
 .road-builder-options { gap:6px; }
 
 #overview.active { border-radius:0; }
+
+/* Speed is authoritative native state. Keep keyboard-selected speed as
+   visible as a pressed transport control after the Civic 95 overrides. */
+.speed-btns button.active,
+.speed-btns button[aria-pressed="true"] {
+  color:#fff;
+  background:#17485d;
+  border:2px solid #66dcff;
+  box-shadow:0 0 0 2px rgba(55,199,255,.22), inset 0 -3px 0 #32bce8;
+}
 
 /* Map-first player HUD: independent edge clusters preserve a clear central
    workspace instead of presenting the whole lower edge as one opaque window. */

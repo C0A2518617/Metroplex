@@ -358,9 +358,11 @@ def main() -> int:
                       "uiString('\u4f4f\u5b85\u7a0e', 'Residential Tax')",
                       "uiString('\u5229\u606f', 'Interest')")),
                   "live finance labels can still mix Japanese into the English UI")
-    check.require('[0, 1, 2, 10][index]' in runtime and
+    check.require("Number(button.dataset.speed)" in runtime and
+                  'data-speed="0"' in ui_source and 'data-speed="1"' in ui_source and
+                  'data-speed="2"' in ui_source and 'data-speed="10"' in ui_source and
                   '2倍速（2キー）' in ui_source,
-                  "simulation controls still jump directly from normal to maximum speed")
+                  "simulation speed controls do not expose the expected staged values")
     check.require('finance_config_for_difficulty(' in native_app and
                   'config.accounting_period_ticks = metroplex::game::realtime_ticks_per_city_month' in native_app and
                   'auto visual_finance_config = finance_config_for_difficulty(' in native_app and

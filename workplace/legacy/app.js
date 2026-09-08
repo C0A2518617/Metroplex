@@ -132,6 +132,12 @@ window.applySystemScreens = state => {
   document.getElementById('settingsResolution').textContent =
     `${Number(settings.width) || '—'} × ${Number(settings.height) || '—'}`;
   document.getElementById('settingsVsync').textContent = `VSync ${settings.vsync ? 'ON' : 'OFF'}`;
+  const performanceButton = document.getElementById('settingsPerformanceOverlay');
+  if (performanceButton) {
+    performanceButton.textContent = localized(settings.performanceOverlay ? 'FPS表示 ON' : 'FPS表示 OFF');
+    performanceButton.classList.toggle('selected', Boolean(settings.performanceOverlay));
+    performanceButton.setAttribute('aria-pressed', settings.performanceOverlay ? 'true' : 'false');
+  }
   document.getElementById('settingsFrameRate').textContent = `${settings.frameRate || 60} FPS`;
   document.getElementById('settingsPanSpeed').textContent = Number(settings.panSpeed || 1).toFixed(2);
   document.getElementById('settingsZoomSpeed').textContent = Number(settings.zoomSpeed || 1).toFixed(2);
@@ -455,13 +461,14 @@ const assistData = {
     { icon:'∠', label:'角度スナップ', assist:'FacilityAngleSnap', on:true },
     { icon:'⊞', label:'GridMode', on:true, group:'paint' },
     { icon:'✎', label:'FreeMode', on:false, group:'paint' },
-    { icon:'⟳', label:'回転', assist:'Rotate', on:false }
+    { icon:'⟳', label:'90°回転 (R)', assist:'Rotate', on:false }
   ],
   transit: [
     { icon:'⚠', label:'Anarchy', assist:'Anarchy', on:false, danger:true },
     { icon:'⌖', label:'スナップ（線路端・途中・駅・車庫）', assist:'RailSnap', on:true },
     { icon:'╱', label:'自動接続（2クリック）', assist:'Straight', on:true, group:'geometry' },
-    { icon:'◠', label:'手動カーブ（始点→通過点→終点）', assist:'Curve', on:false, group:'geometry' }
+    { icon:'◠', label:'手動カーブ（始点→通過点→終点）', assist:'Curve', on:false, group:'geometry' },
+    { icon:'⟳', label:'駅・車庫を90°回転 (R)', assist:'Rotate', on:false }
   ],
   districts: [
     { icon:'⌖', label:'スナップ', on:true }
@@ -1472,6 +1479,7 @@ function renderAssist(key) {
       ? item.label
       : `${item.icon}<span class="tip">${item.label}</span>`;
     b.onclick = () => {
+      if (item.assist === 'Rotate') return;
       if (item.group) {
         assistList.querySelectorAll(`.assist-btn[data-group="${item.group}"]`).forEach(x => x.classList.remove('active'));
         items.filter(x => x.group === item.group).forEach(x => { x.on = false; });
@@ -1513,6 +1521,8 @@ function applyRailAssistState(rail) {
       button.setAttribute('aria-pressed', enabled ? 'true' : 'false');
     }
   });
+  const rotate = assistList.querySelector('.assist-btn[data-assist="Rotate"]');
+  if (rotate) rotate.hidden = !['Station', 'Depot'].includes(rail?.construction?.kind);
 }
 window.applyRailAssistState = applyRailAssistState;
 
@@ -1723,13 +1733,6 @@ function closeContext() {
 window.closeConstructionUi = closeContext;
 document.addEventListener('metroplex:featureclosed', () => {
   document.querySelectorAll('.tool').forEach(b => b.classList.remove('selected'));
-});
-
-document.querySelectorAll('.speed-btns button').forEach(btn => {
-  btn.onclick = () => {
-    document.querySelectorAll('.speed-btns button').forEach(b => b.classList.remove('active'));
-    btn.classList.add('active');
-  };
 });
 
 const feedArticles = {

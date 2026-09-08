@@ -1279,9 +1279,9 @@
   document.getElementById('trainCabButton')?.addEventListener('click', () =>
     send({ type:'control', name:'TrainCabView' }), true);
 
-  document.querySelectorAll('.speed-btns button').forEach((button, index) => {
+  document.querySelectorAll('.speed-btns button[data-speed]').forEach(button => {
     button.addEventListener('click', () => {
-      send({ type: 'speed', value: [0, 1, 2, 10][index] });
+      send({ type: 'speed', value: Number(button.dataset.speed) });
     }, true);
   });
 
@@ -1331,8 +1331,7 @@
   });
   frame.addEventListener('pointerdown', event => {
     if (event.target !== frame) return;
-    worldPointer = null;
-    worldPointer = event.pointerId;
+    worldPointer = { id:event.pointerId, button:event.button };
     frame.setPointerCapture(event.pointerId);
     send({ type: 'pointer', phase: 'down', button: event.button, ...coordinates(event) });
     event.preventDefault();
@@ -1344,13 +1343,13 @@
     send({ type: 'pointer', phase: 'move', button: event.button, ...coordinates(event) });
   });
   frame.addEventListener('pointerup', event => {
-    if (worldPointer !== event.pointerId) return;
+    if (worldPointer?.id !== event.pointerId) return;
     send({ type: 'pointer', phase: 'up', button: event.button, ...coordinates(event) });
     worldPointer = null;
   });
   const cancelWorldPointer = event => {
-    if (worldPointer !== event.pointerId) return;
-    send({ type: 'pointer', phase: 'up', button: 0, ...coordinates(event) });
+    if (worldPointer?.id !== event.pointerId) return;
+    send({ type: 'pointer', phase: 'cancel', button: worldPointer.button, ...coordinates(event) });
     worldPointer = null;
   };
   frame.addEventListener('pointercancel', cancelWorldPointer);
@@ -1463,6 +1462,32 @@
     const speedMultiplier = Math.max(0, Math.round(Number(state.speed) || 0));
     const speedReadout = document.getElementById('speedReadout');
     if (speedReadout) speedReadout.textContent = speedMultiplier === 0 ? 'STOP' : `x${speedMultiplier}`;
+    document.querySelectorAll('.speed-btns button[data-speed]').forEach(button => {
+      const buttonSpeed = Number(button.dataset.speed);
+      const selected = buttonSpeed === speedMultiplier ||
+        (buttonSpeed === 10 && speedMultiplier > 10);
+      button.classList.toggle('active', selected);
+      button.setAttribute('aria-pressed', selected ? 'true' : 'false');
+    });
+    const performance = state.performance || {};
+    const performanceHud = document.getElementById('performanceHud');
+    const performanceFps = document.getElementById('performanceFps');
+    const performanceDetail = document.getElementById('performanceDetail');
+    if (performanceHud) {
+      performanceHud.hidden = !performance.visible;
+      const fps = Math.max(0, Number(performance.fps) || 0);
+      const cpu = Math.max(0, Number(performance.cpuMs) || 0);
+      const gpu = Math.max(0, Number(performance.gpuMs) || 0);
+      const simulation = Math.max(0, Number(performance.simulationMs) || 0);
+      if (performanceFps) performanceFps.textContent = `${Math.round(fps)} FPS`;
+      if (performanceDetail) performanceDetail.textContent =
+        `CPU ${cpu.toFixed(1)} · GPU ${gpu.toFixed(1)} · SIM ${simulation.toFixed(1)} ms`;
+      const camera = `CAM ${Math.round(Number(performance.cameraYawDegrees) || 0)}° / ${Math.round(Number(performance.cameraPitchDegrees) || 0)}°`;
+      const placement = performance.placementActive ?
+        ` · 配置 ${Math.round(Number(performance.placementDegrees) || 0)}°` : '';
+      performanceHud.title = `${camera}${placement} · ${Math.round(Number(performance.drawCalls) || 0)} draws`;
+      performanceHud.classList.toggle('slow', fps > 0 && fps < 45);
+    }
     const heatmapPanel = document.getElementById('heatmapPanel');
     heatmapPanel?.classList.toggle('open', Boolean(state.dataPanelOpen));
     document.getElementById('heatBtn')?.classList.toggle('active', Boolean(state.dataPanelOpen));
@@ -1669,9 +1694,11 @@
           ` · 敷地 ${Number(railBuild.footprintWidth).toFixed(0)}×${Number(railBuild.footprintDepth).toFixed(0)}m` : '';
         const capacity = Number(railBuild.capacity) > 0 ?
           ` · 能力 ${Math.round(Number(railBuild.capacity)).toLocaleString(currentLocale())}${railBuild.kind === 'Depot' ? '編成' : '人'}` : '';
+        const rotation = railBuild.rotationActive ?
+          ` · 向き ${Math.round(Number(railBuild.rotationDegrees) || 0)}° (R / 中ドラッグ)` : '';
         const cost = ` · 費用 $${Math.round(Number(railBuild.cost) || 0).toLocaleString(currentLocale())}`;
         const verdict = valid ? '建設可能' : '建設不可';
-        construction.textContent = `${kind} · ${verdict}${anarchy} · ${phase}${snap}${curve}${approach}${guide}${grade}${footprint}${capacity}${cost}` +
+        construction.textContent = `${kind} · ${verdict}${anarchy} · ${phase}${snap}${curve}${approach}${guide}${grade}${rotation}${footprint}${capacity}${cost}` +
           `${railBuild.reason ? ` · ${reasons[railBuild.reason] || railBuild.reason}` : ''}`;
       } else if (build.active) {
         const anarchy = build.anarchy ? ' · ANARCHY' : '';
@@ -1690,7 +1717,9 @@
           ` · 維持 $${Math.round(Number(build.upkeep)).toLocaleString(currentLocale())}/会計期` : '';
         const capacity = Number(build.capacity) > 0 ?
           ` · 能力 ${Math.round(Number(build.capacity)).toLocaleString(currentLocale())}` : '';
-        construction.textContent = `${build.valid ? '建設可能' : '建設不可'}${anarchy} · ${reasons[build.reason] || build.reason || '建設可能'}${gridPhase}${snap}${guide}${footprint}${operating}${capacity} · 費用 $${Math.round(Number(build.cost) || 0).toLocaleString(currentLocale())}`;
+        const rotation = build.rotationActive ?
+          ` · 向き ${Math.round(Number(build.rotationDegrees) || 0)}° (R / 中ドラッグ)` : '';
+        construction.textContent = `${build.valid ? '建設可能' : '建設不可'}${anarchy} · ${reasons[build.reason] || build.reason || '建設可能'}${gridPhase}${snap}${guide}${rotation}${footprint}${operating}${capacity} · 費用 $${Math.round(Number(build.cost) || 0).toLocaleString(currentLocale())}`;
       } else {
         construction.textContent = '';
       }
@@ -1744,10 +1773,6 @@
     if (undergroundView) undergroundView.classList.toggle('active', Boolean(terrain.underground));
     if (infrastructureUndo) infrastructureUndo.disabled = !terrain.canInfrastructureUndo;
     if (infrastructureRedo) infrastructureRedo.disabled = !terrain.canInfrastructureRedo;
-    const speedIndex = speedMultiplier === 0 ? 0 : speedMultiplier === 1 ? 1 :
-      speedMultiplier === 2 ? 2 : 3;
-    document.querySelectorAll('.speed-btns button').forEach((button, index) =>
-      button.classList.toggle('active', index === speedIndex));
     window.syncPauseMenu?.(Boolean(state.pauseMenuOpen));
     window.updateRoadBuilder?.(state.roadBuilder);
     window.updateLiveRailRoutes?.(state.rail);

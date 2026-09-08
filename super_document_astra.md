@@ -1487,3 +1487,20 @@ P1-03〜06、09、11〜16の残件を実装・検証し、P1-01〜16の内部エ
 計測はWindows 11の`web-ui-release` Release buildで、同一テスト状態から作成した50都市を新しい`SaveManager`で初回列挙した値である。実都市のworld容量に依存する処理を0件にしたことを主判定とし、56.88msと旧save移行315.58msはこのPC・このファイルシステム・小規模テストworldでの参考値とする。実都市の旧saveは容量に応じて初回移行が長くなるため、最初の一回が同じ時間になるとは扱わない。
 
 最終検証は必須`web-ui-release`の全ビルドとCTest **44/44**が成功した。既存のsave container v1、session v1〜6、world v14〜20の互換範囲は変更していない。
+
+### 2026-09-08 入力状態の可視化・パフォーマンス表示を完了
+
+マウスとキーボードの操作結果を画面上で確認できるようにし、入力最適化後に残っていたpointer cancelの回帰も修正した。カメラはQ/Eの水平回転、R/Fの上下回転、右ドラッグのorbitを維持する。公共施設・インフラ施設・駅・車庫の配置中はRで90度回転し、建設ステータスへ現在角度と「R / 中ドラッグ」を表示する。Web UIの回転ボタンは有効な配置対象だけを回し、そのframeでpreview meshを更新する。
+
+| 優先度 | 作業 | 工数実績 | 期待インパクト | 関連ファイル | 完了条件／結果 |
+|---|---|---:|---|---|---|
+| P1 | カメラ／建物回転の操作確認 | 0.5人日 | 入力が効いているかを推測せず、配置方向を確定前に確認できる | `engine/app/main.cpp`, `workplace/legacy/app.js`, `workplace/runtime.js`, `docs/PLAYER_INTERACTION.md` | Rの90度回転、回転ボタンの即時preview更新、配置角度表示を実装。駅・車庫以外の鉄道建設時は回転ボタンを隠す |
+| P1 | キーボード速度の選択表示 | 0.25人日 | 数字キーとボタン表示の食い違いをなくす | `workplace/final.html`, `workplace/runtime.js`, `workplace/styles/legacy.css` | native snapshotを正本として0／1／2／10倍ボタンの押下状態と`aria-pressed`を同期。4〜9キーの20〜100倍は高速ボタンを選択表示 |
+| P1 | 任意のパフォーマンスHUD | 0.5人日 | 重さをFPS、CPU、GPU、simulationへ切り分け、再現報告を具体化する | `engine/shipping/settings.*`, `engine/app/main.cpp`, `workplace/final.html`, `workplace/runtime.js`, `workplace/styles/legacy.css` | Settingsで永続ON/OFF。Saveの左へFPSを表示し、横幅に余裕があればCPU/GPU/SIM msも表示。tooltipへcamera yaw/pitch、配置角度、draw callを保持。45 FPS未満は警告色 |
+| P0 | pointer cancel時の回転・パン固着 | 0.25人日 | WebView外へカーソルが抜けた後の誤操作と入力不能を防ぐ | `engine/platform/windows/win32_window.*`, `engine/ui/web_message_contract.cpp`, `workplace/runtime.js` | cancelした実buttonをnativeへ渡し、left/right/middleを別々に解除。右cancelを右クリックへ変換せず、次の右ドラッグ開始時に古いdeltaを消去。message契約回帰を追加 |
+
+実Abikoを1920×1080・Medium・カメラ移動・60 FPS上限で30秒測った結果は、修正前平均58.98 FPS／p95 17.19ms／p99 17.26ms、修正後平均59.00 FPS／p95 17.19ms／p99 17.32msで、HUD追加による継続的な性能低下は観測されなかった。上限なしの同都市は平均734.95 FPS、p95 2.03ms、p99 5.88msだった。起動直後のmesh構築や撮影時には一時的な低下があるため、HUDの瞬間値と30秒計測を区別する。
+
+高速化で壊れた機能の横断確認として、Web UIの道路・ゾーン・消防署・駅・線路を実ボタンとworld clickで建設し、同じUIで撤去、autosave、再読込まで通した。50K fixtureの90秒試験は14 UI click／12 world click、全5建設、全撤去、保存1/1、保存前後hash一致で完走し、平均57.91 FPS、p99 19.41msだった。実Abikoへ同じ固定建設座標を適用すると`BuildingOccupied`で正しく拒否されたため、道路入力の故障とは判定しない。失敗ログには今後、previewのvalid・reason・距離・勾配も記録する。
+
+最終完了条件は必須`web-ui-release`の全ビルド、CTest **44/44**、Web UI型・構文・Vitest **61/61**、`git diff --check`、package hash検査、別cwd packaged smokeの成功とする。

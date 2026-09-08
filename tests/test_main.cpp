@@ -6686,6 +6686,8 @@ void player_ui_command_tests() {
         [](const auto& control) { return control.id == UiControlId::SettingsVsync; }));
     CHECK(std::any_of(settings_layout.controls.begin(), settings_layout.controls.end(),
         [](const auto& control) { return control.id == UiControlId::SettingsFullscreen; }));
+    CHECK(std::any_of(settings_layout.controls.begin(), settings_layout.controls.end(),
+        [](const auto& control) { return control.id == UiControlId::SettingsPerformanceOverlay; }));
     PlayerUiPresentation settings_presentation{}; settings_presentation.hud = hud_a;
     settings_presentation.perf.visible = true; settings_presentation.perf.fps = 60.0;
     settings_presentation.perf.cpu_ms = 4.0; settings_presentation.perf.gpu_ms = 3.0;
@@ -11885,10 +11887,10 @@ void shipping_demo_save_tests() {
 
     shipping::SettingsState settings = shipping::default_settings(); settings.width = 1920U; settings.autosave_interval_seconds = 300U; settings.muted = true;
     CHECK(settings.frame_rate_limit == 60U);
-    settings.pan_speed = 1.5F; settings.zoom_speed = 0.75F; settings.edge_scroll = true; settings.vsync = false; settings.fullscreen = true;
+    settings.pan_speed = 1.5F; settings.zoom_speed = 0.75F; settings.edge_scroll = true; settings.performance_overlay = true; settings.vsync = false; settings.fullscreen = true;
     settings.frame_rate_limit = 120U;
     CHECK(shipping::save_settings(paths.settings_path, settings, &error)); shipping::SettingsState restored_settings{}; CHECK(shipping::load_settings(paths.settings_path, restored_settings, &error)); CHECK(restored_settings.width == 1920U && restored_settings.muted && restored_settings.autosave_interval_seconds == 300U);
-    CHECK(restored_settings.pan_speed == 1.5F && restored_settings.zoom_speed == 0.75F && restored_settings.edge_scroll && !restored_settings.vsync && restored_settings.fullscreen);
+    CHECK(restored_settings.pan_speed == 1.5F && restored_settings.zoom_speed == 0.75F && restored_settings.edge_scroll && restored_settings.performance_overlay && !restored_settings.vsync && restored_settings.fullscreen);
     CHECK(restored_settings.frame_rate_limit == 120U);
     restored_settings.frame_rate_limit = 29U; CHECK(!restored_settings.valid());
     restored_settings.frame_rate_limit = 241U; CHECK(!restored_settings.valid());
