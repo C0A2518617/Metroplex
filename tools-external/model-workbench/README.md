@@ -23,9 +23,9 @@ Windows:
 ```bat
 cd tools-external\model-workbench
 powershell -ExecutionPolicy Bypass -File bootstrap.ps1
-model-workbench.bat doctor
-model-workbench.bat new --template japanese-lowrise-office --name "大町駅前ビル" --slug omachi-ekimae-building
-model-workbench.bat pipeline commands\omachi-ekimae-building.commands.json
+.\model-workbench.ps1 doctor
+.\model-workbench.ps1 new --template japanese-lowrise-office --name "大町駅前ビル" --slug omachi-ekimae-building
+.\model-workbench.ps1 preview commands\omachi-ekimae-building.commands.json --open
 ```
 
 macOS or Linux:
@@ -35,17 +35,17 @@ cd tools-external/model-workbench
 ./bootstrap.sh
 python3 workbench.py doctor
 python3 workbench.py new --template japanese-lowrise-office --name '大町駅前ビル' --slug omachi-ekimae-building
-python3 workbench.py pipeline commands/omachi-ekimae-building.commands.json
+python3 workbench.py preview commands/omachi-ekimae-building.commands.json --open
 ```
 
 After bootstrap, `./model-workbench.sh` is a shorter equivalent on macOS and
 Linux. Fill `templates/model-brief.md` before asking an AI to produce a model.
 
-`new` copies a valid starter and assigns a UUID. `pipeline` performs portable
-validation, writes `reports/<slug>.json`, and exports
-`previews/<slug>.obj` plus its MTL file. Open the OBJ in Blender, Preview-capable
-DCC software, or the dependency-free `viewer/index.html`. The viewer accepts an
-OBJ through its file picker or drag and drop, then supports orbit and zoom.
+`new` copies a valid starter and assigns a UUID. `preview --open` validates the
+source, exports `previews/<slug>.obj` plus its MTL file and a self-contained HTML
+preview, then opens that preview in the default browser. Drag rotates the model
+and the wheel zooms it. The OBJ can also be opened in Blender or loaded manually
+into the dependency-free `viewer/index.html`.
 
 The workbench does not call a paid model-generation API by itself. Codex or
 another coding agent can work directly in this folder using
@@ -55,7 +55,7 @@ the same checks usable offline and avoids binding source assets to one vendor.
 On Windows, build Metroplex first with `build.bat build`. Then add `--native`:
 
 ```bat
-model-workbench.bat pipeline commands\omachi-ekimae-building.commands.json --native
+.\model-workbench.ps1 pipeline commands\omachi-ekimae-building.commands.json --native
 ```
 
 This invokes `build/web-ui-release/bin/metroplex_asset_cli.exe`, writes the
@@ -63,13 +63,16 @@ editable project to `build/projects/`, validates it against `assets_source`, and
 publishes an immutable runtime revision below `build/published/`. Set
 `METROPLEX_ASSET_CLI` when the CLI lives elsewhere.
 
+Use `model-workbench.ps1` from PowerShell. The BAT wrapper remains available for
+`cmd.exe` and also works for previewing existing files.
+
 ## Commands
 
 ```text
 doctor                         Check Python, paths, textures, and native CLI
 new                            Create a command batch from a starter template
 validate FILE                  Validate and print/write a machine-readable report
-preview FILE                   Export a portable OBJ/MTL preview
+preview FILE [--open]          Export OBJ/MTL/HTML and optionally open the viewer
 pipeline FILE [--native]       Validate, preview, and optionally build natively
 catalog [DIRECTORY]            Summarize all command batches into one JSON report
 selftest                       Run the bundled unit tests

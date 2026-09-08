@@ -32,6 +32,7 @@
 'use strict';
 const canvas=document.querySelector('#canvas'), ctx=canvas.getContext('2d');
 const fileInput=document.querySelector('#file'), drop=document.querySelector('#drop');
+const EMBEDDED_OBJ_BASE64=null;
 let vertices=[], faces=[], yaw=-0.72, pitch=0.55, zoom=1, dragging=false, px=0, py=0;
 function colorFor(name){ let h=2166136261; for(const c of name) h=Math.imul(h^c.charCodeAt(0),16777619); return `hsl(${Math.abs(h)%360} 25% 56%)`; }
 function parseObj(text){
@@ -69,7 +70,11 @@ canvas.onpointermove=e=>{if(!dragging)return;yaw+=(e.clientX-px)*.008;pitch=Math
 canvas.onpointerup=()=>{dragging=false;canvas.classList.remove('dragging');};
 canvas.onwheel=e=>{e.preventDefault();zoom=Math.max(.25,Math.min(8,zoom*Math.exp(-e.deltaY*.001)));render();};
 document.querySelector('#reset').onclick=()=>{yaw=-.72;pitch=.55;zoom=1;render();};
-new ResizeObserver(render).observe(canvas); render();
+new ResizeObserver(render).observe(canvas);
+if(EMBEDDED_OBJ_BASE64){
+  const bytes=Uint8Array.from(atob(EMBEDDED_OBJ_BASE64),c=>c.charCodeAt(0));
+  parseObj(new TextDecoder().decode(bytes)); document.querySelector('#name').textContent='Generated preview';
+} else render();
 </script>
 </body>
 </html>

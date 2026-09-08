@@ -32,7 +32,7 @@ Open `viewer/index.html`, load the generated OBJ, and inspect every acceptance
 view from the style guide. On Windows, also run:
 
 ```bat
-model-workbench.bat pipeline commands\<asset>.commands.json --native
+.\model-workbench.ps1 pipeline commands\<asset>.commands.json --native
 ```
 
 Report the source file, footprint, object/material/instance/triangle counts,

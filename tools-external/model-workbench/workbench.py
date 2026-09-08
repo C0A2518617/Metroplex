@@ -9,6 +9,7 @@ remains the authority for publication.
 from __future__ import annotations
 
 import argparse
+import base64
 import copy
 import json
 import math
@@ -20,6 +21,7 @@ import subprocess
 import sys
 import tempfile
 import unicodedata
+import webbrowser
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 from typing import Any, Iterable
@@ -128,6 +130,10 @@ def safe_relative(path_text: str) -> bool:
 
 def has_control(value: str) -> bool:
     return any(ord(character) < 32 or ord(character) == 127 for character in value)
+
+
+def has_replacement(value: str) -> bool:
+    return "\ufffd" in value
 
 
 def new_asset_id() -> str:
@@ -372,12 +378,12 @@ def validate_material(material: dict[str, Any], index: int, result: Result) -> N
     label = f"material[{index}]"
     if not isinstance(material.get("name"), str) or not material["name"].strip():
         result.error(f"{label} name must be non-empty")
-    elif has_control(material["name"]):
-        result.error(f"{label}.name contains a control character")
+    elif has_control(material["name"]) or has_replacement(material["name"]):
+        result.error(f"{label}.name contains an invalid character")
     if not isinstance(material.get("texture"), str):
         result.error(f"{label}.texture must be a string")
-    elif has_control(material["texture"]):
-        result.error(f"{label}.texture contains a control character")
+    elif has_control(material["texture"]) or has_replacement(material["texture"]):
+        result.error(f"{label}.texture contains an invalid character")
     for key in ("reflectivity", "roughness", "alpha_cutoff"):
         value = material.get(key)
         if not is_number(value) or not 0 <= float(value) <= 1:
@@ -511,8 +517,8 @@ def validate_document(document: dict[str, Any], result: Result, asset_root: Path
         result.error("asset id must contain four groups of eight hexadecimal digits")
     if not isinstance(document.get("name"), str) or not document["name"].strip():
         result.error("asset name must be non-empty")
-    elif has_control(document["name"]):
-        result.error("asset name contains a control character")
+    elif has_control(document["name"]) or has_replacement(document["name"]):
+        result.error("asset name contains an invalid character; on Windows use model-workbench.ps1 or python3 instead of passing Japanese text through the BAT wrapper")
     if document.get("asset_type") not in ASSET_TYPES:
         result.error("asset_type is invalid")
     size = document.get("size")
@@ -535,8 +541,8 @@ def validate_document(document: dict[str, Any], result: Result, asset_root: Path
         value = document.get(key)
         if not isinstance(value, str):
             result.error(f"{key} must be a string")
-        elif has_control(value):
-            result.error(f"{key} contains a control character")
+        elif has_control(value) or has_replacement(value):
+            result.error(f"{key} contains an invalid character")
     if len(document["materials"]) > MAX_MATERIALS:
         result.error(f"material count exceeds {MAX_MATERIALS}")
     if len(document["objects"]) > MAX_OBJECTS:
@@ -660,6 +666,12 @@ def validate_document(document: dict[str, Any], result: Result, asset_root: Path
 
 def validate_file(path: Path, asset_root: Path | None = None) -> Result:
     result = Result(str(path))
+    if not path.is_file():
+        result.error(
+            f"source file does not exist: {path}. Create it with the 'new' command "
+            "or preview a file from templates/."
+        )
+        return result
     try:
         root = load_json(path)
         nodes, depth = json_complexity(root)
@@ -709,7 +721,7 @@ def primitive_faces(obj: dict[str, Any]) -> Iterable[tuple[str, list[tuple[float
             yield "bottom", [(0, -hy, 0), p1, p0]
 
 
-def write_preview(result: Result, output: Path, asset_root: Path | None) -> None:
+def write_preview(result: Result, output: Path, asset_root: Path | None) -> Path:
     if not result.ok or result.document is None:
         raise ValueError("preview requires a valid command file")
     document = result.document
@@ -750,6 +762,16 @@ def write_preview(result: Result, output: Path, asset_root: Path | None) -> None
             mtl.append(f"map_Kd {relative}")
         mtl.append("")
     mtl_path.write_text("\n".join(mtl), encoding="utf-8")
+    viewer_template = Path(__file__).resolve().parent / "viewer" / "index.html"
+    preview_page = output.with_suffix(".html")
+    encoded = base64.b64encode(output.read_bytes()).decode("ascii")
+    html = viewer_template.read_text(encoding="utf-8").replace(
+        "const EMBEDDED_OBJ_BASE64=null;",
+        f"const EMBEDDED_OBJ_BASE64={json.dumps(encoded)};",
+        1,
+    )
+    preview_page.write_text(html, encoding="utf-8")
+    return preview_page
 
 
 def repo_root() -> Path:
@@ -824,6 +846,12 @@ def cmd_new(args: argparse.Namespace) -> int:
     if not template.is_file():
         print(json.dumps({"ok": False, "error": f"template not found: {template}"}, ensure_ascii=False), file=sys.stderr)
         return 1
+    if has_replacement(args.name) or (args.provenance and has_replacement(args.provenance)):
+        print(json.dumps({
+            "ok": False,
+            "error": "text was damaged by Windows command-line encoding; use .\\model-workbench.ps1 or python3 workbench.py for Japanese arguments",
+        }, ensure_ascii=False), file=sys.stderr)
+        return 1
     root = load_json(template)
     first = root["commands"][0]
     first["name"] = args.name
@@ -850,11 +878,15 @@ def cmd_preview(args: argparse.Namespace) -> int:
     asset_root = resolve_asset_root(args.asset_root)
     result = validate_file(source, asset_root)
     output = Path(args.output).resolve() if args.output else Path(__file__).resolve().parent / "previews" / f"{source_slug(source)}.obj"
+    preview_page = None
     if result.ok:
-        write_preview(result, output, asset_root)
+        preview_page = write_preview(result, output, asset_root)
+        if args.open:
+            webbrowser.open(preview_page.as_uri())
     public = result.public()
     public["preview"] = str(output) if result.ok else None
     public["material_library"] = str(output.with_suffix(".mtl")) if result.ok else None
+    public["viewer"] = str(preview_page) if preview_page else None
     dump_json(public)
     return 0 if result.ok else 1
 
@@ -881,8 +913,9 @@ def cmd_pipeline(args: argparse.Namespace) -> int:
     report["preview"] = None
     report["native"] = []
     if result.ok:
-        write_preview(result, preview, asset_root)
+        preview_page = write_preview(result, preview, asset_root)
         report["preview"] = str(preview)
+        report["viewer"] = str(preview_page)
 
     if args.native and result.ok:
         cli = resolve_cli(Path(args.metroplex_root).resolve() if args.metroplex_root else repo_root())
@@ -958,6 +991,7 @@ def build_parser() -> argparse.ArgumentParser:
     preview.add_argument("file")
     preview.add_argument("--asset-root")
     preview.add_argument("--output")
+    preview.add_argument("--open", action="store_true", help="open the self-contained preview page in the default browser")
     preview.set_defaults(func=cmd_preview)
 
     pipeline = sub.add_parser("pipeline", help="validate, preview, and optionally publish with the native CLI")

@@ -1,5 +1,6 @@
 @echo off
 setlocal
+chcp 65001 >nul
 cd /d "%~dp0"
 where python3 >nul 2>nul
 if errorlevel 1 (

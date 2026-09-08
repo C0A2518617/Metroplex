@@ -74,9 +74,11 @@ class WorkbenchTests(unittest.TestCase):
         result = wb.validate_file(source, self.asset_root)
         with tempfile.TemporaryDirectory() as folder:
             output = Path(folder) / "house.obj"
-            wb.write_preview(result, output, self.asset_root)
+            viewer = wb.write_preview(result, output, self.asset_root)
             self.assertIn("mtllib house.mtl", output.read_text(encoding="utf-8"))
             self.assertIn("map_Kd", output.with_suffix(".mtl").read_text(encoding="utf-8"))
+            self.assertTrue(viewer.is_file())
+            self.assertNotIn("const EMBEDDED_OBJ_BASE64=null;", viewer.read_text(encoding="utf-8"))
 
     def test_new_assigns_stable_metroplex_id(self):
         parser = wb.build_parser()
