@@ -9612,15 +9612,20 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 graphics::sanitize_camera(camera);
             }
         }
-        struct PerfFrameTimer {
+        struct FrameTimer {
             HANDLE handle = nullptr;
-            ~PerfFrameTimer() { if (handle) CloseHandle(handle); }
-        } perf_frame_timer;
+            ~FrameTimer() { if (handle) CloseHandle(handle); }
+        } frame_timer;
         const bool perf_cap_60 = perf_ui_soak && arguments.find(L"--perf-cap-60") != std::wstring::npos;
-        if (perf_cap_60) {
-            perf_frame_timer.handle = CreateWaitableTimerExW(nullptr, nullptr, 0x00000002, TIMER_ALL_ACCESS);
-            if (!perf_frame_timer.handle) throw std::runtime_error("high resolution perf timer unavailable");
-        }
+        // Windows' ordinary sleep_until can oversleep a sub-millisecond
+        // remainder by a full scheduler quantum. After Present has already
+        // consumed nearly 16 ms this turns a nominal 60 FPS cap into ~32 FPS.
+        // Use the same high-resolution waitable timer in normal play that the
+        // capped performance acceptance path uses.
+        frame_timer.handle = CreateWaitableTimerExW(
+            nullptr, nullptr, 0x00000002, TIMER_ALL_ACCESS);
+        if (!frame_timer.handle && perf_cap_60)
+            throw std::runtime_error("high resolution frame timer unavailable");
         const bool perf_still_camera = perf_ui_soak && arguments.find(L"--perf-still-camera") != std::wstring::npos;
         const bool perf_static_scene = perf_ui_soak && arguments.find(L"--perf-static-scene") != std::wstring::npos;
         const auto soak_camera_origin = camera;
@@ -12133,6 +12138,14 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
             if (web_ui_enabled) {
                 web_ui.update(frame_time);
                 process_web_ui_messages();
+                POINT physical_cursor{};
+                if (GetCursorPos(&physical_cursor) &&
+                    ScreenToClient(window.native_handle(), &physical_cursor) &&
+                    physical_cursor.x >= 0 && physical_cursor.y >= 0 &&
+                    physical_cursor.x < static_cast<LONG>(window.width()) &&
+                    physical_cursor.y < static_cast<LONG>(window.height())) {
+                    window.sync_hover_position(physical_cursor.x, physical_cursor.y);
+                }
                 if (web_ui.status() == platform::windows::WebView2Host::Status::Failed) {
                     web_ui_enabled = false;
                     const auto failure = std::string(web_ui.error());
@@ -21023,16 +21036,23 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR command_line, int) {
                 !catalog_visual_capture && !japan_night_capture && !playable_city_capture) || perf_cap_60) {
                 const auto target_frame_time = std::chrono::duration_cast<std::chrono::steady_clock::duration>(
                     std::chrono::duration<double>{1.0 / static_cast<double>(perf_ui_soak ? 60U : shipping_settings.frame_rate_limit)});
-                if (perf_cap_60) {
-                    const auto remaining = frame_time + target_frame_time - std::chrono::steady_clock::now();
-                    if (remaining > std::chrono::steady_clock::duration::zero()) {
+                const auto deadline = frame_time + target_frame_time;
+                const auto remaining = deadline - std::chrono::steady_clock::now();
+                if (remaining > std::chrono::steady_clock::duration::zero()) {
+                    bool waited = false;
+                    if (frame_timer.handle) {
                         LARGE_INTEGER due{};
-                        due.QuadPart = -std::max<LONGLONG>(1, std::chrono::duration_cast<std::chrono::nanoseconds>(remaining).count() / 100);
-                        if (!SetWaitableTimer(perf_frame_timer.handle, &due, 0, nullptr, nullptr, FALSE) ||
-                            WaitForSingleObject(perf_frame_timer.handle, 1000) != WAIT_OBJECT_0)
-                            throw std::runtime_error("perf frame timer failed");
+                        due.QuadPart = -std::max<LONGLONG>(1,
+                            std::chrono::duration_cast<std::chrono::nanoseconds>(remaining).count() / 100);
+                        waited = SetWaitableTimer(frame_timer.handle, &due, 0, nullptr, nullptr, FALSE) &&
+                            WaitForSingleObject(frame_timer.handle, 1000) == WAIT_OBJECT_0;
                     }
-                } else std::this_thread::sleep_until(frame_time + target_frame_time);
+                    if (!waited) {
+                        if (perf_cap_60)
+                            throw std::runtime_error("high resolution frame timer failed");
+                        std::this_thread::sleep_until(deadline);
+                    }
+                }
             }
 #endif
         }

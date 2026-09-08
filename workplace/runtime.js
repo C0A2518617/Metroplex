@@ -1417,6 +1417,13 @@
       }
       window.closeConstructionUi?.();
     }
+    // Native input tracks the held state until keyup. Forwarding browser
+    // auto-repeat as fresh key presses makes one-shot commands such as Space
+    // toggle more than once during a normal press.
+    if (event.repeat) {
+      event.preventDefault();
+      return;
+    }
     send({ type: 'key', phase: 'down', key: event.keyCode });
   });
   document.addEventListener('keyup', event => {

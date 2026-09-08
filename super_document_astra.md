@@ -1504,3 +1504,13 @@ P1-03〜06、09、11〜16の残件を実装・検証し、P1-01〜16の内部エ
 高速化で壊れた機能の横断確認として、Web UIの道路・ゾーン・消防署・駅・線路を実ボタンとworld clickで建設し、同じUIで撤去、autosave、再読込まで通した。50K fixtureの90秒試験は14 UI click／12 world click、全5建設、全撤去、保存1/1、保存前後hash一致で完走し、平均57.91 FPS、p99 19.41msだった。実Abikoへ同じ固定建設座標を適用すると`BuildingOccupied`で正しく拒否されたため、道路入力の故障とは判定しない。失敗ログには今後、previewのvalid・reason・距離・勾配も記録する。
 
 最終完了条件は必須`web-ui-release`の全ビルド、CTest **44/44**、Web UI型・構文・Vitest **61/61**、`git diff --check`、package hash検査、別cwd packaged smokeの成功とする。
+
+### 2026-09-08 32 FPS・クリック前座標・Space再開の回帰修正
+
+| 優先度 | 問題 | 工数実績 | 期待インパクト | 関連ファイル | 完了条件／結果 |
+|---|---|---:|---|---|---|
+| P0 | 60 FPS設定でも通常プレイが約32 FPS | 0.5人日 | 入力遅延とカメラ移動の引っ掛かりを半減し、GPU余力を実フレームへ使う | `engine/app/main.cpp`, `docs/PERFORMANCE_BUDGET.md` | 通常プレイをWindows高精度waitable timerのdeadline待機へ統一。Abiko・1920×1080・Medium・VSync OFF・通常60 FPS設定の起動途中captureで56 FPSを確認。既存30秒受入の持続59 FPSを基準とする |
+| P0 | WebViewを一度クリックするまでworld座標が更新されない | 0.5人日 | 道路・線路・施設のプレビューをクリック前から追従させ、誤配置を防ぐ | `engine/app/main.cpp`, `engine/platform/windows/win32_window.*`, `workplace/runtime.js` | ボタン操作中でないhover座標をWindowsから毎frame同期。ドラッグ中はWebViewのpointer経路だけを使い、カメラ／配置回転deltaを二重加算しない |
+| P0 | Spaceで停止後、押したままのkey repeatにより再生へ戻る | 0.25人日 | ポーズを信頼できる操作に戻し、意図しない都市進行を防ぐ | `engine/platform/windows/win32_window.cpp`, `workplace/runtime.js` | Web側でrepeat keydownを送らず、native注入もdown状態からrepeat bitを復元。同じ押下のSpaceを一度だけ処理し、keyup後の次押下でのみ再開 |
+
+必須`web-ui-release`の全ビルドとCTest **44/44**、Web UI型・構文・Vitest **61/61**が成功した。通常frame limiterを通るAbiko UI captureは`out/latest_input_framepace/fps-hud.png`に保存した。元のAbiko saveは隔離profileから読み、変更していない。package検査と別cwd smokeを最終工程で実行する。

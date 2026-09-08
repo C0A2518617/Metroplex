@@ -208,6 +208,11 @@ std::string Win32Window::consume_text_input() {
 void Win32Window::inject_mouse_move(std::int32_t x, std::int32_t y) {
     (void)handle_message(WM_MOUSEMOVE, 0U, MAKELPARAM(x, y));
 }
+void Win32Window::sync_hover_position(std::int32_t x, std::int32_t y) noexcept {
+    if (!input_enabled_ || left_button_down_ || right_dragging_ || middle_dragging_) return;
+    mouse_x_ = x;
+    mouse_y_ = y;
+}
 void Win32Window::inject_mouse_button(std::uint8_t button, bool pressed,
     std::int32_t x, std::int32_t y) {
     if (!input_enabled_) return;
@@ -265,8 +270,10 @@ void Win32Window::inject_mouse_wheel(float delta) noexcept {
     if (input_enabled_) wheel_delta_ += delta;
 }
 void Win32Window::inject_key(std::uint8_t virtual_key, bool pressed) {
+    const LPARAM repeat_flag = pressed && down_keys_[virtual_key] ?
+        static_cast<LPARAM>(1ULL << 30U) : 0U;
     (void)handle_message(pressed ? WM_KEYDOWN : WM_KEYUP,
-        static_cast<WPARAM>(virtual_key), 0U);
+        static_cast<WPARAM>(virtual_key), repeat_flag);
 }
 bool Win32Window::consume_right_drag(std::int32_t& delta_x, std::int32_t& delta_y) noexcept {
     delta_x = drag_delta_x_; delta_y = drag_delta_y_; drag_delta_x_ = 0; drag_delta_y_ = 0;

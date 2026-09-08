@@ -336,3 +336,16 @@ ten-minute observation: it shows a parent/VRAM plateau candidate, not proof that
 the application is leak-free. Keep P1-09 open for at least one fixed one-hour run,
 minimum-target-PC testing, actual GUI construction/demolition and operating-rail
 coverage. Detailed completion criteria remain in `super_document_astra.md`.
+
+## 2026-09-08 Normal 60 FPS pacing correction
+
+The normal Windows frame limiter used `std::this_thread::sleep_until`, while the
+60 FPS acceptance path used a high-resolution waitable timer. Near a 16.67 ms
+deadline, a short requested sleep could occupy another scheduler quantum after
+Present and produce a stable player-visible 32 FPS even though the renderer had
+ample headroom. Normal play now uses the same high-resolution deadline wait and
+falls back to `sleep_until` only when that Windows timer is unavailable. An Abiko
+1920x1080 Medium UI capture with VSync disabled and the ordinary 60 FPS setting
+reported 56 FPS while startup smoothing was still converging, versus the reported
+32 FPS before this correction. The existing capped 30-second Abiko acceptance
+remains the sustained 59 FPS reference.
